@@ -638,12 +638,14 @@ PY
     db_sql "SELECT resolved_input->'waarden'->'scenarios' FROM analytics.runs WHERE id = '$uitkering_run'"
     cp "$out" "$scratch/r2-scenarios.json"
     python3 - "$scratch/ahold-uitkeringen.json" "$scratch/r2-scenarios.json" "$scratch/uitkering-run.json" <<'PY' >"$scratch/ahold-r2.json"
-import json, sys
+import json, re, sys
 from decimal import Decimal
+# Decimalen exact: een float zou een opgeslagen aanname (zoals de eigenvermogenskosten)
+# afronden, waardoor de gevoeligheid ook die zou wijzigen.
 with open(sys.argv[1]) as bestand:
-    aannames = json.load(bestand)
+    aannames = json.load(bestand, parse_float=Decimal)
 with open(sys.argv[2]) as bestand:
-    scenarios = json.loads(bestand.read().strip())
+    scenarios = json.loads(bestand.read().strip(), parse_float=Decimal)
 with open(sys.argv[3]) as bestand:
     p0 = Decimal(json.load(bestand)["samenvatting"]["p0"])
 verkoop = str((p0 * Decimal("0.8")).quantize(Decimal("0.01")))
@@ -659,10 +661,39 @@ aannames["waarderingsbasis"] = {
     "waarde": {"maatstaf_op_h": 2.6, "netto_brug_op_h": {
         rol: 0 for rol in ("negatief", "bescheiden tegenvaller", "basis", "positief")}},
     "reden": "Proefinvoer acceptatie R2: winst per aandeel op H; netto brug nul."}
-print(json.dumps(aannames))
+# Een Decimal als JSON-getal met precies zijn cijfers.
+print(re.sub(r'"@@([^"@]*)@@"', r"\1", json.dumps(aannames, default=lambda d: f"@@{d}@@")))
 PY
     must analyse_stdin "$scratch/ahold-r2.json" run --effect "$security_id" --snapshot "$snapshot_id"
     r2_run=$(awk '/^Run / {print $2}' "$out")
+    # Bewijs op de opgeslagen decimalen dat de derde gevoeligheid tegenover de centrale
+    # invoer van de run alleen de verkoopaanname wijzigt.
+    db_sql "SELECT jsonb_build_array(resolved_input->'waarden'->'scenarios',
+        resolved_input->'aanvullend'->'gevoeligheden'->2)::text
+        FROM analytics.runs WHERE id = '$r2_run'"
+    cp "$out" "$scratch/r2-gevoeligheid.json"
+    cat >"$scratch/r2-gevoeligheid.py" <<'PY'
+import json, sys
+from decimal import Decimal
+with open(sys.argv[1]) as bestand:
+    centraal, lager = json.loads(bestand.read().strip(), parse_float=Decimal)
+def bladeren(waarde, pad=""):
+    if isinstance(waarde, dict):
+        return {k: v for s, w in waarde.items() for k, v in bladeren(w, f"{pad}.{s}").items()}
+    if isinstance(waarde, list):
+        return {k: v for i, w in enumerate(waarde) for k, v in bladeren(w, f"{pad}[{i}]").items()}
+    return {pad: waarde}
+assert lager["naam"] == "Lagere verkoopwaardering", lager["naam"]
+assert list(lager["wijzigingen"]) == ["scenarios"], list(lager["wijzigingen"])
+oud, nieuw = bladeren(centraal), bladeren(lager["wijzigingen"]["scenarios"])
+anders = sorted(p for p in oud.keys() | nieuw.keys()
+                if oud.get(p, "ontbreekt") != nieuw.get(p, "ontbreekt"))
+assert anders and all(".verkoopaanname." in p for p in anders), anders
+gedeeld = len(oud.keys() & nieuw.keys())
+print("ALLEEN VERKOOPAANNAME", len(anders), "bladeren anders,", gedeeld, "gedeeld:", anders)
+PY
+    must python3 "$scratch/r2-gevoeligheid.py" "$scratch/r2-gevoeligheid.json"
+    expect "ALLEEN VERKOOPAANNAME"
 
     begin "R2: twee proefdocumenten, een keuze voor de omzetbron en een later snapshot"
     later_dag=$(date -u +%F)
@@ -698,7 +729,8 @@ def omzet_2025(snapshot):
     rij = next(w for w in snapshot.values if w.concept == "netto_omzet"
                and w.period is not None and w.period.label == "2025")
     return {"waarde": str(rij.value), "herkomst": rij.origin,
-            "bronnen": sorted({b.source for b in rij.sources})}
+            "bronnen": sorted({b.source for b in rij.sources}),
+            "oorsprongen": sorted({b.origin for b in rij.sources})}
 
 def slotkoers(snapshot):
     rij = next(w for w in snapshot.values if w.concept == "slotkoers")
@@ -721,11 +753,14 @@ try:
         uitlezen(document.id)
     # Het latere snapshot: een latere peildatum (andere slotkoers) en voor de netto-omzet
     # 2025 een gekozen documentwaarde in plaats van de ESEF-waarde van het runsnapshot.
-    use_cases.record_observation(runtime.securities, runtime.evidence, effect,
+    # De keuze noemt de proefwaarneming bij haar ID (haar Evidence-oorsprong): het ingelezen
+    # Q4-bericht biedt voor dezelfde combinatie een andere documentwaarde.
+    waarneming = use_cases.record_observation(runtime.securities, runtime.evidence, effect,
         ObservationInput("netto_omzet", "2025", "1000", "EUR", upload.id, 2,
                          "Proefwaarneming acceptatie R2"), nu())
     use_cases.record_choice(runtime.securities, runtime.evidence, effect,
-        ChoiceInput("netto_omzet", "2025", "document", "Proefkeuze acceptatie R2"), nu())
+        ChoiceInput("netto_omzet", "2025", "document", "Proefkeuze acceptatie R2",
+                    origin=str(waarneming.id)), nu())
     later = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, later_dag,
                                     nu()).snapshot
     oud = use_cases.snapshot(runtime.securities, runtime.evidence, effect, run_snapshot)
@@ -737,6 +772,7 @@ try:
     assert verschil["later"]["slotkoers"]["waarde"] != verschil["run"]["slotkoers"]["waarde"], verschil
     assert verschil["later"]["omzet"]["waarde"] != verschil["run"]["omzet"]["waarde"], verschil
     assert verschil["later"]["omzet"]["bronnen"] == ["document"], verschil
+    assert verschil["later"]["omzet"]["oorsprongen"] == [str(waarneming.id)], verschil
     assert "document" not in verschil["run"]["omzet"]["bronnen"], verschil
     print("SNAPSHOTS", json.dumps(verschil))
     print(json.dumps({"publicatie": str(publicatie.id), "upload": str(upload.id)}))

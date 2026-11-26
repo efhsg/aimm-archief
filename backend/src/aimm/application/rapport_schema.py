@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
@@ -72,7 +72,13 @@ def getal(waarde: Json) -> float | None:
         return None
     if isinstance(waarde, bool) or not isinstance(waarde, int | Decimal | str):
         raise ValueError(f"Ongeldig getal in de run: {waarde!r}")
-    return float(Decimal(waarde))
+    try:
+        decimaal = Decimal(waarde)
+    except InvalidOperation:
+        raise ValueError(f"Ongeldig getal in de run: {waarde!r}") from None
+    if not decimaal.is_finite():
+        raise ValueError(f"Ongeldig getal in de run: {waarde!r}")
+    return float(decimaal)
 
 
 @dataclass(frozen=True, slots=True)
@@ -274,13 +280,13 @@ class _Context:
 
 def _koersdatum(waarden: Document) -> date:
     dag = _object(waarden.get("peildatum"), "peildatum")
-    delen = [getal(dag.get(veld)) for veld in ("jaar", "maand", "dag")]
+    delen = [dag.get(veld) for veld in ("jaar", "maand", "dag")]
     if any(deel is None for deel in delen):
         raise ValueError("peildatum (jaar, maand, dag) ontbreekt in de run")
     try:
-        return date(*(int(deel or 0) for deel in delen))
+        return date(*(int(getal(deel) or 0) for deel in delen))
     except ValueError:
-        raise ValueError("peildatum in de run is geen geldige datum") from None
+        raise ValueError(f"peildatum in de run is geen geldige datum: {dag}") from None
 
 
 def _context(invoer: Rapportinvoer) -> _Context:
@@ -388,15 +394,24 @@ def _schaal(waarden: list[float]) -> tuple[float, str]:
 
 
 def _p0_bronnen(ctx: _Context) -> list[int]:
-    """De bron van P0: de slotkoers uit het runsnapshot met deze waarde en handelsdatum
-    (de bronpeildatum; het snapshot zelf kan een latere peildatum hebben), anders de
-    analistinvoer."""
-    for waarde in _standen(ctx, "slotkoers"):
-        dagen = {waarde.on_date} | {b.on_date for b in waarde.sources}
-        if ctx.koersdatum in dagen and float(waarde.value) == ctx.p0:
-            return ctx.bronnen.snapshotwaarde(waarde, ctx.invoer.snapshot)
+    """De bron van P0 volgens de vastgelegde herkomst: de snapshotwaarde waarnaar de run
+    verwijst (ook bij een latere snapshotpeildatum), anders de analistinvoer, ook als een
+    slotkoers toevallig hetzelfde bedrag heeft."""
     bron = _object(ctx.herkomst.get("p0", {}), "herkomst.p0")
-    return ctx.bronnen.analist(bron.get("reden") or "P0 uit het aannamebestand")
+    verwijzing = bron.get("verwijzing")
+    if verwijzing is None:
+        return ctx.bronnen.analist(bron.get("reden") or "P0 uit het aannamebestand")
+    verwezen = _object(verwijzing, "herkomst.p0.verwijzing")
+    periode = verwezen.get("periode")
+    label = periode.get("label") if isinstance(periode, dict) else periode
+    for waarde in ctx.invoer.snapshot.values:
+        if waarde.concept == verwezen.get("snapshot") and (
+            str(waarde.on_date) == verwezen.get("datum")
+            if "datum" in verwezen
+            else waarde.period is not None and waarde.period.label == label
+        ):
+            return ctx.bronnen.snapshotwaarde(waarde, ctx.invoer.snapshot)
+    raise ValueError(f"herkomst.p0 verwijst naar {verwezen} buiten het runsnapshot")
 
 
 def _uitkering(ctx: _Context) -> Data:
@@ -952,6 +967,10 @@ def _feiten(
     }
 
 
+def _refs(nummers: list[int]) -> str:
+    return " ".join(f"[{n}]" for n in nummers) or "–"
+
+
 def _pagina4(ctx: _Context) -> Data:
     omzet = _jaarwaarden(ctx, "netto_omzet")
     ebit = {
@@ -995,6 +1014,14 @@ def _pagina4(ctx: _Context) -> Data:
             )
     kwaliteit = ctx.oordelen.get("kwaliteitsoordeel")
     snapshot = ctx.invoer.snapshot
+    historie_rijen = [(w, w.period.label if w.period else "", n) for w, n in omzet[-4:]]
+    # Per boekjaar de bronnen van omzet en EBIT; harde spaties houden een jaar op één regel.
+    koppeling = [
+        f"{label} {_refs(n)} / {_refs(ebit[label][1]) if label in ebit else '–'}".replace(
+            " ", "\u00a0"
+        )
+        for _, label, n in historie_rijen
+    ]
     return {
         "layout": "fundamentals",
         "headline": kwaliteit or {"label": "O", "text": ontbreekt("kwaliteitsoordeel")},
@@ -1015,23 +1042,26 @@ def _pagina4(ctx: _Context) -> Data:
             "decimals": 1,
             "secondary_decimals": 1,
             "scenario_type": "basis",
+            # De bronnen staan per waarde in de noot, niet als één reeks in de kopregel.
             "history": [
                 {
-                    "period": w.period.label if w.period else "",
+                    "period": label,
                     "value": float(w.value) / deler,
                     "secondary": geschaald(ebit[label][0]) if label in ebit else None,
                     "period_end": w.period.end.isoformat() if w.period else None,
-                    "source_refs": sorted(set(n) | set(ebit[label][1] if label in ebit else [])),
+                    "source_refs": [],
                 }
-                for w, n in omzet[-4:]
-                for label in [w.period.label if w.period else ""]
+                for w, label, _ in historie_rijen
             ],
             "forecast": [
                 {**p, "value": p["value"] / deler, "secondary": geschaald(p["secondary"])}
                 for p in prognose[:4]
             ],
-            "note": "Grijs: snapshot (F); kleur: Basispad van de run (M). Cijfers onder de "
-            "staven: EBIT.",
+            "note": (
+                "Bronnen omzet / EBIT: " + " · ".join(koppeling) + "."
+                if koppeling
+                else "Kleur: Basispad van de run (M). Cijfers onder de staven: EBIT."
+            ),
             "missing": ontbreekt("kerncijfers"),
         },
         "vulnerability": _feiten(

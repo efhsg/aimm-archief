@@ -82,6 +82,27 @@ Het script is live niet gedraaid. Wel gedraaid: `sh -n` gaf exit 0.
 
 De volledige integratiesuite heb ik niet zelf gedraaid; dat doet de server in de lus.
 
+## Herstel na review R2
+
+Dit herstel vervangt twee mechanismen uit het vorige herstel: de P0-bron van R1-F4 en de
+bronnen per historische rij van R1-F3.
+
+| Bevinding | Waarom de eis nu geldt | Bewijs |
+|---|---|---|
+| R2-F1 · afgeronde eigenvermogenskosten | Het script leest het aannamebestand en de opgeslagen scenario's met `parse_float=Decimal` en schrijft elke Decimal terug met precies zijn cijfers. De derde gevoeligheid krijgt dus de centrale scenario's, met alleen een andere verkoopaanname. Na de run leest het script uit `analytics.runs` de centrale scenario's en de gevoeligheid. Het eist dat elk afwijkend blad onder `verkoopaanname` valt. P. 1 toetst de volledige regel: ‘verkoop ‹80% van P0› per aandeel, bij P0 ‹P0›’, gewogen IRR en zone. | Omzetting los getoetst: `0.081234567890123456789`, `31122.000000000004` en `1E-7` komen exact terug. `sh -n` exit 0. Live niet gedraaid (zie Open). |
+| R2-F2 · acht bronmarkeringen op p. 4 | De kopregel van het groeiblok toont geen bronreeks meer. De noot koppelt per boekjaar: ‘Bronnen omzet / EBIT: 2022 [3] / [10] · …’. Harde spaties houden een jaar op één regel. Het renderblok is ongewijzigd. | `test_vier_boekjaren_met_eigen_vindplaatsen_geven_vijf_paginas`: vier boekjaren, elk met een eigen ESEF-vindplaats voor omzet en EBIT. Elk jaar wijst naar zijn eigen twee vindplaatsen en de PDF heeft vijf pagina's. `test_omzet_en_ebit_uit_een_filing_houden_elk_hun_vindplaats` leest nu de noot. P. 4 bekeken als PNG (`vier-boekjaren-p4.png`, uit `vier_boekjaren.py`). |
+| R2-F3 · P0-bron | `_p0_bronnen` volgt `herkomst.p0` van de run. Met een `verwijzing` is de bron de snapshotwaarde waarnaar de run verwijst, ook bij een latere snapshotpeildatum. Zonder verwijzing is de bron de analistinvoer, ook als een slotkoers hetzelfde bedrag heeft. Een verwijzing buiten het runsnapshot geeft ValueError (409). | `test_p0_volgt_de_vastgelegde_herkomst`: een handmatige P0 van 100 naast een slotkoers van 100 op de handelsdatum geeft de analistbron. Een verwijzing naar de slotkoers in een snapshot met latere peildatum geeft die snapshotbron. |
+| R2-F4 · `peildatum.dag` = `"onbekend"` | `getal` zet een ongeldig of niet-eindig getal om in ValueError. `_koersdatum` meldt ‘peildatum in de run is geen geldige datum’ met de opgeslagen waarde. `rapport_pdf` zet ook een ArithmeticError om in een weigering. | HTTP: `test_rapport_integration.py` zet in PostgreSQL `waarden.peildatum.dag` op `"onbekend"`. Dat geeft 409, geen `%PDF` en de oorzaak in `detail`. Ook in `test_onvolledige_run_geeft_een_weigering_met_oorzaak`. |
+| R2-F5 · keuze voor de documentwaarde | Het script legt de keuze vast met `origin` = de ID van de proefwaarneming, haar Evidence-oorsprong. Een andere documentwaarde voor dezelfde combinatie, zoals uit het Q4-bericht, maakt de keuze dus niet dubbelzinnig. Het script eist ook dat de omzet van het latere snapshot precies die oorsprong heeft. Daarnaast blijven koers, omzetwaarde en omzetbron getoetst tegen het runsnapshot. | `sh -n` exit 0. Live niet gedraaid. |
+
+| Opdracht (herstel R2) | Uitkomst en log in `artifacts/r2-rapport/` |
+|---|---|
+| `uv run --locked pytest tests/test_rapport.py` | 16 geslaagd |
+| `sh scripts/check.sh` | Exit 0, `LAAG 1 GESLAAGD`, 587 geslaagd. `check-5.log`. De eerste twee rondes faalden op opmaak (`check-4.log`) en op PLR0915 in de integratietest; beide zijn hersteld. |
+| `docker compose run --build --rm -T test pytest -o addopts= -q -m integration tests/test_rapport_integration.py` | Exit 0, 1 geslaagd. `pytest-integratie-6.log` (eindcode) |
+| `sh -n scripts/verify-ahold-keten-live.sh` | Exit 0 |
+| `sh scripts/verify-ahold-keten-live.sh --acceptatie` | Exit 1 in stap 0: ‘commit eerst de werkboom; verify test de gecommitte HEAD’. `ahold-live.log` en `artifacts/verify-ahold-keten-live-20261126T014916Z.log`. De lus commit; ik heb niet zelf gecommit. |
+
 ## Bestanden en controles
 
 - **Nieuw**: `backend/src/aimm/report/` (10 bestanden), `application/rapport.py`, `application/rapport_schema.py`, migratie `0029_onderbouwing.py`, `tests/rapport_fixture.py`, `tests/test_rapport.py`, `tests/test_onderbouwing_integration.py` en `tests/test_rapport_integration.py`.
@@ -102,6 +123,6 @@ aangepast en de herhaling slaagde.
 
 ## Open
 
-- **Acceptatiescript**: de live acceptatie met `--acceptatie` is niet gedraaid, ook niet na het herstel. Onbewezen zijn dus: de keuze voor de documentwaarde van netto-omzet 2025, de afwijkende slotkoers op de proefdag, het advies met vaste eerdere tijd en de omslagpunten op p. 3 met de proefwaarderingsbasis. Het script faalt hard als een van deze niet uitkomt.
+- **Acceptatiescript**: de live acceptatie met `--acceptatie` is ook na herstel R2 niet uitgevoerd. De acceptatieomgeving bestaat: `pm36-wt245-0e1407`, alleen `db` draait, gestart vanuit deze werkboom. Het script weigert een niet-gecommitte werkboom en de lus maakt de commit. Onbewezen zijn dus nog: de exacte decimalen in de derde gevoeligheid (R2-F1), de keuze via de waarneming-ID naast het Q4-bericht (R2-F5), de afwijkende slotkoers op de proefdag, het advies met vaste eerdere tijd en de omslagpunten op p. 3. Het script faalt hard als een van deze niet uitkomt. `scripts/verify-select.sh` (na de commit) is om dezelfde reden niet gedraaid.
 - **Browser**: Analyse met de knop **Rapport** is niet bekeken op 375 en 1280 px.
 - **Ontbrekende gegevens**: AIMM heeft geen sector, koersbereik over 12 maanden, sectorgenoten, omzetblootstelling of controlepunten. Het rapport toont daarvoor ‘[ontbreekt: …]’.

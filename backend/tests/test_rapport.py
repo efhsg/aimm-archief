@@ -6,6 +6,7 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 """
 
 import copy
+import re
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -155,8 +156,10 @@ def _met_waarden(*waarden: SnapshotValue, **run: Any) -> dict[str, Any]:
     return schema8(replace(invoer, snapshot=snapshot))
 
 
-def _waarde(concept: str, bron: SnapshotSource, *, op: date | None = None) -> SnapshotValue:
-    periode = ReportingPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31))
+def _waarde(
+    concept: str, bron: SnapshotSource, *, op: date | None = None, jaar: int = 2025
+) -> SnapshotValue:
+    periode = ReportingPeriod("boekjaar", str(jaar), date(jaar, 1, 1), date(jaar, 12, 31))
     eenheid: Any = "bedrag" if op is None else "bedrag_per_aandeel"
     return SnapshotValue(
         concept,
@@ -175,33 +178,73 @@ def _bronnen(data: dict[str, Any]) -> dict[int, dict[str, Any]]:
     return {b["id"]: b for b in data["sources7"]}
 
 
+_EBIT_PAD = "ifrs:ProfitLossFromOperatingActivities"
+
+
+def _koppeling(data: dict[str, Any]) -> dict[str, tuple[set[str], set[str]]]:
+    """Per boekjaar de vindplaatsen achter omzet en EBIT, gelezen uit de noot op p. 4."""
+    noot = data["company_page"]["growth"]["note"].removeprefix("Bronnen omzet / EBIT: ")
+    plaatsen = _bronnen(data)
+    uitkomst = {}
+    for deel in noot.rstrip(".").split(" · "):
+        jaar, _, refs = deel.partition("\u00a0")
+        omzet, ebit = (
+            {plaatsen[int(n)]["location"] for n in re.findall(r"\[(\d+)\]", kant)}
+            for kant in refs.split("\u00a0/\u00a0")
+        )
+        uitkomst[jaar] = (omzet, ebit)
+    return uitkomst
+
+
 def test_omzet_en_ebit_uit_een_filing_houden_elk_hun_vindplaats() -> None:
-    ebit = SnapshotSource(
-        "esef", "filing 2025", "ifrs:ProfitLossFromOperatingActivities", Decimal(80)
-    )
+    ebit = SnapshotSource("esef", "filing 2025", _EBIT_PAD, Decimal(80))
     data = _met_waarden(_waarde("bedrijfsresultaat_ifrs", ebit))
-    rij = data["company_page"]["growth"]["history"][-1]
-    plaatsen = {_bronnen(data)[n]["location"] for n in rij["source_refs"]}
-    assert plaatsen == {"ifrs:Revenue", "ifrs:ProfitLossFromOperatingActivities"}
-    assert rij["secondary"] == 80.0
+    assert _koppeling(data) == {"2025": ({"ifrs:Revenue"}, {_EBIT_PAD})}
+    assert data["company_page"]["growth"]["history"][-1]["secondary"] == 80.0
     # Dezelfde vindplaats in dezelfde filing blijft één bron.
     zelfde = SnapshotSource("esef", "filing 2025", "ifrs:Revenue", Decimal(1000))
     data = _met_waarden(_waarde("netto_omzet", zelfde))
     assert len([b for b in data["sources7"] if b["location"] == "ifrs:Revenue"]) == 1
 
 
-def test_p0_volgt_de_slotkoers_van_het_runsnapshot_ook_bij_een_latere_peildatum() -> None:
+def test_vier_boekjaren_met_eigen_vindplaatsen_geven_vijf_paginas() -> None:
+    waarden = []
+    for jaar in range(2022, 2026):
+        for begrip, pad, bedrag in (
+            ("netto_omzet", f"ifrs:Revenue {jaar}", 1000 + jaar),
+            ("bedrijfsresultaat_ifrs", f"{_EBIT_PAD} {jaar}", 80),
+        ):
+            bron = SnapshotSource("esef", f"filing {jaar}", pad, Decimal(bedrag))
+            waarden.append(_waarde(begrip, bron, jaar=jaar))
+    invoer = rapportinvoer()
+    data = schema8(replace(invoer, snapshot=replace(invoer.snapshot, values=tuple(waarden))))
+    assert _koppeling(data) == {
+        str(j): ({f"ifrs:Revenue {j}"}, {f"{_EBIT_PAD} {j}"}) for j in range(2022, 2026)
+    }
+    pdf = render(data)
+    assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
+
+
+def test_p0_volgt_de_vastgelegde_herkomst() -> None:
     later = date(2026, 11, 25)
     koers = SnapshotSource("eodhd", "levering 1", f"{KOERSDATUM}.close", Decimal(100), KOERSDATUM)
-    data = _met_waarden(_waarde("slotkoers", koers, op=later))
+    slotkoers = _waarde("slotkoers", koers, op=later)
+    # Handmatige P0 met hetzelfde bedrag als de slotkoers op de handelsdatum: de analist.
+    data = _met_waarden(slotkoers)
+    (nummer,) = data["cover"]["price_refs"]
+    assert _bronnen(data)[nummer]["kind"] == "analist"
+    # Een snapshotverwijzing in een snapshot met latere peildatum: die slotkoers.
+    run: Any = run_document()
+    run["_opgelost"]["herkomst"]["p0"] = {
+        "verwijzing": {"snapshot": "slotkoers", "datum": later.isoformat()},
+        "valuta": "EUR",
+    }
+    invoer = rapportinvoer(run)
+    snapshot = replace(invoer.snapshot, values=(slotkoers,), reference_date=later)
+    data = schema8(replace(invoer, snapshot=snapshot))
     (nummer,) = data["cover"]["price_refs"]
     assert _bronnen(data)[nummer]["kind"] == "snapshot"
     assert _bronnen(data)[nummer]["location"] == f"{KOERSDATUM}.close"
-    # Een andere koers dan P0 is niet de bron van P0: dan het aannamebestand.
-    andere = replace(koers, value=Decimal(99))
-    data = _met_waarden(_waarde("slotkoers", andere, op=later))
-    (nummer,) = data["cover"]["price_refs"]
-    assert _bronnen(data)[nummer]["kind"] == "analist"
 
 
 def test_kasstroompaden_van_nul_blijven_zonder_snapshothistorie() -> None:
@@ -224,6 +267,9 @@ def test_kasstroompaden_van_nul_blijven_zonder_snapshothistorie() -> None:
 
 def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.MonkeyPatch) -> None:
     run: Any = run_document()
+    run["_opgelost"]["waarden"]["peildatum"]["dag"] = "onbekend"
+    with pytest.raises(ValueError, match="peildatum in de run is geen geldige datum"):
+        schema8(rapportinvoer(copy.deepcopy(run)))
     del run["_opgelost"]["waarden"]["peildatum"]["dag"]
     with pytest.raises(ValueError, match="peildatum"):
         schema8(rapportinvoer(run))

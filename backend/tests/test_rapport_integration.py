@@ -50,7 +50,7 @@ def _pdf_tekst(pdf: bytes, tmp_path: Path) -> list[str]:
     return uitvoer.split("\f")[:-1]
 
 
-def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0917 — één keten
+def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 — één keten
     runtime: Runtime,
     client: TestClient,
     analyse: Analyse,
@@ -130,6 +130,16 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0917 — één
     assert "positie onbekend" in paginas[0]
     assert "Prijsdruk raakt de marge." in "".join(paginas)
     assert "passage 2" in paginas[4] and "publicatiedatum onbekend" in paginas[4]
+
+    # Een ongeldige opgeslagen peildatum: 409 met de oorzaak, geen PDF.
+    _execute(
+        test_database_url,
+        "UPDATE analytics.runs SET resolved_input = jsonb_set(resolved_input, "  # noqa: S608
+        f"'{{waarden,peildatum,dag}}', '\"onbekend\"') WHERE id = '{run}'",
+    )
+    respons = client.get(pad, headers=_HEADERS)
+    assert respons.status_code == 409 and b"%PDF" not in respons.content, respons.text
+    assert "peildatum in de run is geen geldige datum" in respons.json()["detail"]
 
     _execute(
         test_database_url,
