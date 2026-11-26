@@ -3,11 +3,13 @@
 # docker/db-init.sh maakt aimm_test_gw0 t/m aimm_test_gw3 alleen bij een nieuw volume;
 # dit script maakt op een bestaand volume alleen de ontbrekende, als migratierol, met
 # eigenaar aimm_test en de effectieve ACL van aimm_test (geen rechten voor PUBLIC, geen
-# CONNECT voor aimm_app). Een ontbrekende ontstaat eerst onder de eigen werknaam
-# <naam>_onvoltooid, onbereikbaar; één transactie geeft haar de rechten, opent haar en
-# geeft haar de definitieve naam. Een onderbroken aanroep laat alleen zo'n werknaam
-# achter; de volgende maakt die af. Bestaande werkerdatabases (ook een bewust gesloten),
-# rollen en lidmaatschappen blijven ongemoeid; herhalen wijzigt niets.
+# CONNECT voor aimm_app). Een ontbrekende ontstaat eerst onbereikbaar onder een vrije
+# werknaam van deze aanroep, <naam>_w<token>; één transactie geeft haar de rechten, eist
+# eigenaar en rechten, opent haar en geeft haar dan pas de definitieve naam. Alleen een
+# database die deze aanroep zelf aanmaakte krijgt een definitieve naam. Een onderbroken
+# aanroep laat hooguit een onbereikbare werknaam achter; een nieuwe aanroep gebruikt een
+# eigen werknaam en laat die oude, net als elke andere bestaande database (ook een bewust
+# gesloten werkerdatabase), rollen en lidmaatschappen ongemoeid; herhalen wijzigt niets.
 #
 # Gebruik vanuit de worktree-root (de db-dienst draait):
 #   sh scripts/test-databases.sh [--env-file <bestand>]   standaard .env
@@ -41,52 +43,68 @@ DO $$ BEGIN
         RAISE EXCEPTION 'rol aimm_test ontbreekt; dit volume heeft geen testrol';
     END IF;
 END $$;
--- Een ontbrekende werkerdatabase ontstaat onder haar werknaam, onbereikbaar: zonder
--- ALLOW_CONNECTIONS kan niemand verbinden, ook niet via de standaardrechten van PUBLIC.
--- Een werknaam van een onderbroken aanroep blijft staan en wordt hieronder afgemaakt.
-SELECT format('CREATE DATABASE %I OWNER aimm_test ALLOW_CONNECTIONS false', name || '_onvoltooid')
+-- Een vrije werknaam per aanroep: een willekeurig token. Bestaat de werknaam toch al, dan
+-- faalt CREATE DATABASE en stopt de aanroep vóór rechten, openen of hernoemen.
+SELECT 'w' || substr(md5(random()::text || clock_timestamp()::text || pg_backend_pid()), 1, 16) AS token
+\gset
+-- Een ontbrekende werkerdatabase ontstaat onder de werknaam van deze aanroep, onbereikbaar:
+-- zonder ALLOW_CONNECTIONS kan niemand verbinden, ook niet via de standaardrechten van PUBLIC.
+SELECT format('CREATE DATABASE %I OWNER aimm_test ALLOW_CONNECTIONS false', name || '_' || :'token')
 FROM unnest(ARRAY['aimm_test_gw0', 'aimm_test_gw1', 'aimm_test_gw2', 'aimm_test_gw3']) AS name
-WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname IN (name, name || '_onvoltooid'))
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = name)
 \gexec
--- Alleen eigen onvoltooid werk (een werknaam waarvan de werkerdatabase nog ontbreekt)
--- krijgt in één transactie de effectieve ACL van aimm_test, zonder rechten voor PUBLIC
--- en zonder CONNECT voor aimm_app, daarna verbindingen en als laatste de definitieve
--- naam. Een onderbreking laat de werknaam onbereikbaar staan; de volgende aanroep
--- begint opnieuw. Bestaande werkerdatabases komen hier niet in voor.
+-- Alleen de werknamen van deze aanroep krijgen in één transactie de effectieve ACL van
+-- aimm_test, zonder rechten voor PUBLIC en zonder CONNECT voor aimm_app. Pas als eigenaar
+-- en rechten kloppen gaan verbindingen open en volgt de definitieve naam. Een onderbreking
+-- laat de werknaam onbereikbaar staan.
 BEGIN;
-WITH target AS (
+CREATE TEMPORARY TABLE target ON COMMIT DROP AS
     SELECT d.datname, w.name
     FROM unnest(ARRAY['aimm_test_gw0', 'aimm_test_gw1', 'aimm_test_gw2', 'aimm_test_gw3']) AS w(name)
-    JOIN pg_database d ON d.datname = w.name || '_onvoltooid'
-    WHERE NOT EXISTS (SELECT FROM pg_database e WHERE e.datname = w.name)
-), current_acl AS (
-    -- Alles wat er nu staat (standaard: eigenaar en PUBLIC) gaat eruit.
-    SELECT DISTINCT t.datname, a.grantee
-    FROM target t JOIN pg_database d USING (datname),
-         aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
-), source_acl AS (
+    JOIN pg_database d ON d.datname = w.name || '_' || :'token'
+    WHERE NOT d.datallowconn AND NOT EXISTS (SELECT FROM pg_database e WHERE e.datname = w.name);
+CREATE TEMPORARY TABLE source_acl ON COMMIT DROP AS
     SELECT a.grantee, a.privilege_type, a.is_grantable
     FROM pg_database d, aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
     WHERE d.datname = 'aimm_test'
       AND a.grantee <> 0
-      AND NOT (a.grantee = 'aimm_app'::regrole AND a.privilege_type = 'CONNECT')
-), statement AS (
-    -- Als superuser verleent en intrekt de migratierol namens de eigenaar aimm_test.
-    SELECT 1 AS step, datname, format('REVOKE ALL ON DATABASE %I FROM %s CASCADE', datname,
-        CASE grantee WHEN 0 THEN 'PUBLIC' ELSE grantee::regrole::text END) AS sql
-    FROM current_acl
+      AND NOT (a.grantee = 'aimm_app'::regrole AND a.privilege_type = 'CONNECT');
+-- Als superuser verleent en intrekt de migratierol namens de eigenaar aimm_test. Alles wat
+-- er nu staat (standaard: eigenaar en PUBLIC) gaat eruit.
+SELECT sql FROM (
+    SELECT DISTINCT 1 AS step, t.datname, format('REVOKE ALL ON DATABASE %I FROM %s CASCADE', t.datname,
+        CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END) AS sql
+    FROM target t JOIN pg_database d USING (datname),
+         aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
     UNION ALL
     SELECT 2, t.datname, format('GRANT %s ON DATABASE %I TO %s%s', s.privilege_type, t.datname,
         s.grantee::regrole::text, CASE WHEN s.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END)
     FROM target t, source_acl s
-    UNION ALL
-    SELECT 3, datname, format('ALTER DATABASE %I WITH ALLOW_CONNECTIONS true', datname)
+) statement ORDER BY datname, step, sql
+\gexec
+-- Eigenaar en rechten moeten kloppen vóór de database open gaat.
+DO $$ BEGIN
+    IF EXISTS (
+        SELECT FROM target t JOIN pg_database d USING (datname)
+        WHERE d.datdba <> 'aimm_test'::regrole OR d.datallowconn OR EXISTS (
+            (SELECT a.grantee, a.privilege_type, a.is_grantable
+             FROM aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+             EXCEPT SELECT * FROM source_acl)
+            UNION ALL
+            (SELECT * FROM source_acl
+             EXCEPT SELECT a.grantee, a.privilege_type, a.is_grantable
+             FROM aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a))
+    ) THEN
+        RAISE EXCEPTION 'eigenaar of rechten van een nieuwe werkerdatabase wijken af; niets geopend';
+    END IF;
+END $$;
+SELECT sql FROM (
+    SELECT 1 AS step, datname, format('ALTER DATABASE %I WITH ALLOW_CONNECTIONS true', datname) AS sql
     FROM target
     UNION ALL
-    SELECT 4, datname, format('ALTER DATABASE %I RENAME TO %I', datname, name)
+    SELECT 2, datname, format('ALTER DATABASE %I RENAME TO %I', datname, name)
     FROM target
-)
-SELECT sql FROM statement ORDER BY datname, step, sql
+) statement ORDER BY datname, step
 \gexec
 COMMIT;
 \pset tuples_only on

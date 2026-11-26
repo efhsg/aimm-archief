@@ -8,10 +8,12 @@
 #   backend/tests/test_testdatabases.py);
 # - scripts/test-databases.sh op een bestaand volume zonder aimm_test_gw2, met een
 #   bewust gesloten aimm_test_gw1 (ALLOW_CONNECTIONS false) en waar aimm_app TEMPORARY
-#   maar geen CONNECT op aimm_test heeft: een onderbroken aanroep laat alleen de
-#   onbereikbare werknaam aimm_test_gw2_onvoltooid achter; de volgende maakt die af tot
+#   maar geen CONNECT op aimm_test heeft, met een vreemde bereikbare database
+#   aimm_test_gw2_onvoltooid (eigenaar aimm, met proefrij) en een onbereikbare werknaam
+#   van een onderbroken aanroep: de eerste aanroep maakt onder een eigen werknaam
 #   aimm_test_gw2, met eigenaar en effectieve ACL van aimm_test (ook die TEMPORARY)
-#   zonder CONNECT voor aimm_app; gw1 blijft gesloten met dezelfde ACL; rollen,
+#   zonder CONNECT voor aimm_app; beide andere databases blijven gelijk (naam, eigenaar,
+#   rechten, verbindingsstatus, proefrij); gw1 blijft gesloten met dezelfde ACL; rollen,
 #   lidmaatschappen en proefrijen blijven gelijk; herhalen wijzigt niets;
 # - script en suite weigeren een nagebootst aimm-dev vóór databasecontact; beide
 #   README-commando's stoppen al bij het laden, vóór Compose de Engine of de db-dienst
@@ -136,39 +138,54 @@ case $(acl_of "$databases_before" aimm_test_gw1) in
     *) fail "aimm_test_gw1 is niet gesloten met de oorspronkelijke ACL" ;;
 esac
 
-begin "Onderbroken scriptaanroep: alleen de werknaam aimm_test_gw2_onvoltooid, onbereikbaar"
-# De eerste stap van het script; daarna valt de verbinding weg.
-db_in aimm "CREATE DATABASE aimm_test_gw2_onvoltooid OWNER aimm_test ALLOW_CONNECTIONS false"
-run dc exec -T db psql -X -U aimm_app -d aimm_test_gw2_onvoltooid -c "SELECT 1" &&
-    fail "aimm_app kan verbinden met de onderbroken aimm_test_gw2_onvoltooid"
+begin "Bestaande databases met een werknaam: een vreemde aimm_test_gw2_onvoltooid en een onderbroken aanroep"
+# R3-F1: een database met een werknaam die deze aanroep niet zelf aanmaakte, hier van
+# eigenaar aimm, bereikbaar en met een proefrij, mag nooit aimm_test_gw2 worden.
+db_in aimm "CREATE DATABASE aimm_test_gw2_onvoltooid OWNER aimm"
+proefrij aimm_test_gw2_onvoltooid
+# Wat een onderbroken aanroep achterlaat: een onbereikbare werknaam van eigenaar aimm_test.
+interrupted=aimm_test_gw2_w0123456789abcdef
+db_in aimm "CREATE DATABASE $interrupted OWNER aimm_test ALLOW_CONNECTIONS false"
+run dc exec -T db psql -X -U aimm_app -d "$interrupted" -c "SELECT 1" &&
+    fail "aimm_app kan verbinden met de onderbroken $interrupted"
 expect "is not currently accepting connections"
-say "aimm_app kan niet verbinden met de onderbroken aimm_test_gw2_onvoltooid; aimm_test_gw2 ontbreekt nog"
+databases_before=$(databases)
+foreign_before=$(printf '%s\n' $databases_before | grep '^aimm_test_gw2_onvoltooid|')
+case $foreign_before in 'aimm_test_gw2_onvoltooid|'*'|aimm|'*'|-1|t') ;; *) fail "aimm_test_gw2_onvoltooid niet van eigenaar aimm of niet bereikbaar: $foreign_before" ;; esac
+printf '%s\n' $databases_before | grep -q '^aimm_test_gw2|' && fail "aimm_test_gw2 bestaat al"
+say "Vóór de aanroep: aimm_test_gw2 ontbreekt; $foreign_before; onderbroken $interrupted onbereikbaar"
 
-begin "Provisioningsscript: maakt alleen aimm_test_gw2 af, gw1 blijft gesloten, rollen en proefrijen blijven"
+begin "Provisioningsscript: maakt alleen aimm_test_gw2, de andere databases blijven gelijk"
 # aimm_test_gw1 is gesloten: haar inhoud volgt na heropenen.
-existing="aimm_test aimm_test_gw0 aimm_test_gw3"
+existing="aimm_test aimm_test_gw0 aimm_test_gw3 aimm_test_gw2_onvoltooid"
 contents_before=$(contents $existing)
+case $contents_before in *"aimm_test_gw2_onvoltooid|public.proef|proefrij-aimm_test_gw2_onvoltooid"*) ;; *) fail "geen proefrij in aimm_test_gw2_onvoltooid" ;; esac
 must sh scripts/test-databases.sh --env-file "$env_file"
 databases_first=$(databases)
-case $databases_first in *_onvoltooid*) fail "een werknaam bleef staan: $databases_first" ;; esac
+expected_names=$( (printf '%s\n' $databases_before | cut -d'|' -f1; echo aimm_test_gw2) | sort | tr '\n' ' ')
+[ "$(printf '%s\n' $databases_first | cut -d'|' -f1 | sort | tr '\n' ' ')" = "$expected_names" ] ||
+    fail "andere testdatabases dan vooraf plus aimm_test_gw2 (een werknaam bleef staan): $databases_first"
 [ "$(acl_of "$databases_first" aimm_test_gw2)" = "$(acl_of "$databases_first" aimm_test)" ] ||
     fail "aimm_test_gw2 wijkt af van aimm_test: $(acl_of "$databases_first" aimm_test_gw2)"
-say "aimm_test_gw2_onvoltooid afgemaakt tot aimm_test_gw2"
 case $(acl_of "$databases_first" aimm_test_gw2) in
     'aimm_test|{aimm_test=CTc/aimm_test,aimm_app=T/aimm_test}|-1|t') ;;
     *) fail "aimm_test_gw2 mist eigenaar aimm_test of de TEMPORARY-toekenning" ;;
 esac
 db_in aimm "SELECT has_database_privilege('aimm_app', 'aimm_test_gw2', 'CONNECT') || ' ' || has_database_privilege('aimm_app', 'aimm_test_gw2', 'TEMPORARY') || ' ' || (SELECT datallowconn FROM pg_database WHERE datname = 'aimm_test_gw2')" >/dev/null
 [ "$(value)" = "false true true" ] || fail "aimm_test_gw2: CONNECT, TEMPORARY, bereikbaar voor aimm_app = $(value)"
-say "aimm_test_gw2: eigenaar en ACL gelijk aan aimm_test, TEMPORARY zonder CONNECT voor aimm_app, bereikbaar"
-for database in $existing aimm_test_gw1; do
+db_in aimm_test_gw2 "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')" >/dev/null
+[ "$(value)" = 0 ] || fail "aimm_test_gw2 is niet leeg: geen nieuwe database"
+say "aimm_test_gw2 nieuw en leeg: $(acl_of "$databases_first" aimm_test_gw2); TEMPORARY zonder CONNECT voor aimm_app"
+for database in $existing aimm_test_gw1 $interrupted; do
     old=$(printf '%s\n' $databases_before | grep "^$database|")
     new=$(printf '%s\n' $databases_first | grep "^$database|")
     [ "$old" = "$new" ] || fail "$database is gewijzigd door het script ($old -> $new)"
 done
+say "Ongewijzigd (naam, oid, eigenaar, rechten, limiet, verbindingsstatus): $(printf '%s\n' $databases_first | grep -E '^aimm_test_gw2_(onvoltooid|w)' | tr '\n' ' ')"
 [ "$(roles)" = "$roles_before" ] || fail "rollen of lidmaatschappen gewijzigd door het script"
 [ "$(contents $existing)" = "$contents_before" ] || fail "proefrijen of tabellen gewijzigd door het script"
 case $contents_before in "aimm_test|"*"|proefrij-aimm_test "*) ;; *) fail "geen proefrij in aimm_test" ;; esac
+say "Proefrijen ongewijzigd: $contents_before"
 
 begin "Provisioningsscript opnieuw: toestand gelijk"
 must sh scripts/test-databases.sh --env-file "$env_file"

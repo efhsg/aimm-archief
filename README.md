@@ -1434,9 +1434,10 @@ Een nieuw databasevolume van een testproject krijgt de werkerdatabases van
 `docker/db-init.sh`. Op een bestaand volume maakt dit script alleen de ontbrekende aan, als
 migratierol en met eigenaar en effectieve rechten van `aimm_test` (zonder rechten voor
 `PUBLIC` en zonder `CONNECT` voor `aimm_app`); pas daarna is ze bereikbaar onder haar naam.
-Bestaande werkerdatabases, ook een bewust gesloten, rollen en data blijven staan; herhalen,
-ook na een onderbroken aanroep (werknaam `<naam>_onvoltooid`), maakt het werk af en wijzigt
-verder niets. Het weigert voor `aimm-dev` of zonder projectnaam:
+Een nieuwe ontstaat onbereikbaar onder een eigen werknaam van de aanroep (`<naam>_w<token>`)
+en krijgt pas na de controle van eigenaar en rechten haar naam. Bestaande databases, ook een
+bewust gesloten werkerdatabase of een werknaam van een onderbroken aanroep, rollen en data
+blijven staan; herhalen wijzigt niets. Het weigert voor `aimm-dev` of zonder projectnaam:
 
 ```sh
 docker compose up -d db
