@@ -107,3 +107,21 @@ over wat binnen het gewenste gedrag valt.
   bruikbare, niet-numerieke, ontbrekende en omgekeerde bandgrenzen. Ruff-formaatcontrole en
   Ruff-lint slaagden voor beide gewijzigde Python-bestanden. Mypy controleerde 167
   bronbestanden zonder fouten. `git diff --check` slaagde.
+
+- R3-F1. De Balans toont standen van het laatste volledige boekjaar. De filter liet
+  standen met uitsluitend documentbronnen door op basis van de einddatum. Het rapport
+  koppelt een documentbron in het snapshot nu via het waarnemings-ID aan de vastgelegde
+  periodesoort, het label en de einddatum. Een stand uit alleen een Q4-document geeft
+  daardoor `[ontbreekt: Liquide middelen]`.
+- R3-F2. Dezelfde regel geldt als Evidence meerdere bronnen voor één bedrag bewaart.
+  De filter sloot de jaarstand uit zodra de documentbron vergezeld ging van een
+  EODHD-kwartaalbron met hetzelfde bedrag. Eén bron voor het juiste boekjaar volstaat
+  nu. Ook een later ingetrokken waarneming blijft via haar ID bruikbaar voor het
+  historische snapshot waarin zij is opgenomen.
+- Vóór de reparatie faalden 3 gerichte gevallen en slaagden er 4. Na de reparatie
+  slaagden alle 8 geselecteerde tests, inclusief de bestaande test voor een weigering
+  bij onvolledige invoer. De tests dekten jaar- en Q4-documenten met en zonder gelijke
+  EODHD-kwartaalbron en een afwijkend boekjaarlabel op dezelfde einddatum.
+  Ruff-formaatcontrole en Ruff-lint slaagden voor de drie gewijzigde Python-bestanden.
+  Mypy controleerde 167 bronbestanden zonder fouten. De importcontrole meldde 15
+  geldige contracten. `git diff --check` slaagde.

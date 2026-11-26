@@ -22,7 +22,7 @@ from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
 from aimm.application.analysis_read import verkoopsoort
 from aimm.application.use_cases import snapshot_boekjaren
 from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
-from aimm.evidence.contracts import Citation, Snapshot, SnapshotValue
+from aimm.evidence.contracts import Citation, ManualObservation, Snapshot, SnapshotValue
 from aimm.evidence.contracts import Document as EvidenceDocument
 from aimm.securities.contracts import Security
 
@@ -52,6 +52,7 @@ class Rapportinvoer:
     aanbeveling: Aanbeveling
     citaten: dict[UUID, Citation]
     documenten: dict[UUID, EvidenceDocument]
+    waarnemingen: tuple[ManualObservation, ...] = ()
 
 
 def ontbreekt(reden: str) -> str:
@@ -1131,20 +1132,28 @@ def _pagina4(ctx: _Context) -> Data:
     jaarwaarden = {
         w.concept: w for w in snapshot.values if periode is not None and w.period == periode
     }
-    # Een documentvindplaats bevestigt het bedrag, maar bewaart de periodesoort niet.
+    # De snapshotbron verwijst naar de vastgelegde periode via het waarnemings-ID.
+    jaardocumenten = {
+        str(w.id)
+        for w in ctx.invoer.waarnemingen
+        if periode is not None
+        and w.period_kind == periode.kind
+        and w.period_label == periode.label
+        and w.period_end == periode.end
+    }
     standen = {
         w.concept: w
         for w in snapshot.values
         if periode is not None
         and w.period is None
         and w.on_date == periode.end
-        and (
-            any(
-                b.source == "esef" or b.source_path.startswith("Financials.Balance_Sheet.yearly.")
-                for b in w.sources
-                if b.source != "document"
+        and any(
+            b.source == "esef"
+            or (
+                b.source == "eodhd" and b.source_path.startswith("Financials.Balance_Sheet.yearly.")
             )
-            or (w.sources and all(b.source == "document" for b in w.sources))
+            or (b.source == "document" and b.origin in jaardocumenten)
+            for b in w.sources
         )
     }
     historie_rijen = [(w, w.period.label if w.period else "", n) for w, n in omzet[-4:]]

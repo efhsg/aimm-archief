@@ -6,11 +6,12 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 """
 
 import copy
+from contextlib import nullcontext
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import uuid4
 
 import pytest
@@ -18,7 +19,13 @@ from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
 
 from aimm.application import rapport
 from aimm.application.rapport_schema import schema8
-from aimm.evidence.contracts import ReportingPeriod, SnapshotSource, SnapshotValue
+from aimm.application.use_cases import OpenDossier
+from aimm.evidence.contracts import (
+    ManualObservation,
+    ReportingPeriod,
+    SnapshotSource,
+    SnapshotValue,
+)
 from aimm.report import ReportError, render
 
 
@@ -326,6 +333,85 @@ def test_feitenkaarten_gebruiken_hetzelfde_afgesloten_boekjaar(met_document: boo
     render(data)
 
 
+@pytest.mark.parametrize(
+    ("periodesoort", "periodelabel", "met_eodhd", "zichtbaar"),
+    [
+        ("kwartaal", "2025-Q4", False, False),
+        ("kwartaal", "2025-Q4", True, False),
+        ("boekjaar", "2025", False, True),
+        ("boekjaar", "2025", True, True),
+        ("boekjaar", "2024", False, False),
+    ],
+)
+def test_balans_volgt_de_periode_van_de_snapshotdocumentbron(
+    monkeypatch: pytest.MonkeyPatch,
+    periodesoort: Literal["boekjaar", "kwartaal"],
+    periodelabel: str,
+    met_eodhd: bool,
+    zichtbaar: bool,
+) -> None:
+    invoer = rapportinvoer()
+    einddatum = date(2025, 12, 31)
+    waarneming = ManualObservation(
+        id=uuid4(),
+        company_id=invoer.security.company_id,
+        concept="liquide_middelen",
+        period_kind=periodesoort,
+        period_label=periodelabel,
+        period_start=None,
+        period_end=einddatum,
+        value=Decimal(3),
+        unit="bedrag",
+        currency="EUR",
+        document_id=uuid4(),
+        document_security_id=invoer.security.id,
+        filename="Verslag.pdf",
+        media_type="application/pdf",
+        position=4,
+        reason="Vastgelegde stand",
+        recorded_at=datetime(2026, 1, 1, tzinfo=UTC),
+        withdrawn_at=datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    bron = SnapshotSource("document", str(waarneming.id), waarneming.location, waarneming.value)
+    kas = _waarde("liquide_middelen", bron, op=einddatum)
+    kwartaalbron = SnapshotSource(
+        "eodhd", "levering", "Financials.Balance_Sheet.quarterly.2025-12-31.cash", kas.value
+    )
+    kas = replace(
+        kas,
+        unit="bedrag",
+        origin="keuze",
+        sources=(kwartaalbron, bron) if met_eodhd else (bron,),
+        document_confirmed=True,
+        choice_id=uuid4(),
+        choice_reason="Stand uit het verslag",
+    )
+    snapshot = replace(invoer.snapshot, values=(*invoer.snapshot.values, kas))
+    dossier = SimpleNamespace(
+        securities=SimpleNamespace(get_security=lambda _: invoer.security),
+        analytics=SimpleNamespace(toon=lambda _: invoer.run),
+        equity_intelligence=SimpleNamespace(recommendations=lambda _: (invoer.aanbeveling,)),
+        evidence=SimpleNamespace(
+            snapshot=lambda *_: snapshot,
+            citations=lambda _: invoer.citaten,
+            documents=lambda _: tuple(invoer.documenten.values()),
+            manual_observations=lambda _: (waarneming,),
+        ),
+    )
+
+    def controleer_balans(data: dict[str, Any]) -> bytes:
+        balans = data["company_page"]["balance"]
+        assert balans["period"] == "2025"
+        bedragen = {item["name"]: item["value"] for item in balans["items"]}
+        assert bedragen == ({"Liquide middelen": 3.0} if zichtbaar else {})
+        assert ("[ontbreekt: Liquide middelen]" in balans["note"]) is not zichtbaar
+        return render(data)
+
+    monkeypatch.setattr(rapport, "render", controleer_balans)
+    open_dossier = cast(OpenDossier, lambda: nullcontext(dossier))
+    rapport.rapport_pdf(open_dossier, invoer.security.id, invoer.run.id)
+
+
 def _bronnen(data: dict[str, Any]) -> dict[int, dict[str, Any]]:
     return {b["id"]: b for b in data["sources7"]}
 
@@ -536,10 +622,7 @@ def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.Mon
     with pytest.raises(ValueError, match="peildatum"):
         schema8(rapportinvoer(run))
     # Elk ander ontbrekend veld wordt in de use-case een weigering (409) met de oorzaak.
-    velden = ("security", "run", "snapshot", "aanbeveling", "citaten", "documenten")
-    gelezen = SimpleNamespace(**dict.fromkeys(velden))
-    monkeypatch.setattr(rapport, "_lees", lambda *_: gelezen)
-    monkeypatch.setattr(rapport, "Rapportinvoer", lambda *_: None)
+    monkeypatch.setattr(rapport, "_lees", lambda *_: None)
 
     def ontbreekt(_: object) -> None:
         raise KeyError("houdgrens")
