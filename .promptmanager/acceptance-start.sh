@@ -1,21 +1,35 @@
 #!/bin/sh
 # Acceptatieomgeving van een PromptManager-loop (stack compose). PromptManager roept het
-# aan als `sh .promptmanager/acceptance-start.sh <naam>` met de worktreeroot als werkmap
-# en een minimale omgeving (PATH, HOME, DOCKER_HOST), nadat compose-setup.sh de .env
-# met COMPOSE_PROJECT_NAME=<naam> heeft gemaakt.
+# aan als `timeout 1800 sh .promptmanager/acceptance-start.sh <naam>` met de worktreeroot
+# als werkmap en een minimale omgeving (PATH, HOME, DOCKER_HOST en eventueel
+# PROMPTMANAGER_TASK_PATH, de opdrachtmap .ai/features/<x> of .ai/bugfix/<x>), nadat
+# compose-setup.sh de .env met COMPOSE_PROJECT_NAME=<naam> heeft gemaakt.
 # Contract: docs/techdoc/worktree-details.md (compose runner) in PromptManager.
 #
-# Het script bouwt de images, start db, migreert, seedt fictieve testdata en start api
-# en web met --wait. De dienst backup start het niet. De laatste regel van de uitvoer is
+# Het script bouwt de images, start db, migreert en start api en web met --wait. De dienst
+# backup start het niet. Daarna, vóór de laatste regel:
+# - Opdracht met voorbereidingsregel: in 'Acceptatietest eigenaar' (spec.md) of
+#   'Acceptatie' (report.md) begint één regel met
+#   `sh scripts/verify-<naam>-live.sh --acceptatie` (toelichting erna mag). De hook draait
+#   dat script eenmaal; het leegt en vult de omgeving. Uitvoer, zonder de twee geheimen
+#   die de hook meegeeft, staat in artifacts/acceptatie/verify-<naam>-live.log. Succes is
+#   exit 0 plus een regel met ACCEPTATIEOMGEVING. Een ongeldige of dubbele regel weigert
+#   vóór elke Docker-actie.
+# - Anders: de herhaalbare seed met fictieve testdata; bestaande data blijft staan.
+# De laatste regel van de uitvoer is bij succes
 #   ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>
-# PromptManager bewaart alleen die regel. Opnieuw draaien bouwt opnieuw en laat bestaande
-# data staan; de seed is herhaalbaar. De omgeving krijgt geen geheimen van aimm-dev,
-# behalve de EODHD-sleutel (compose-setup.sh): de .env van de worktree heeft verder eigen
-# geheimen (docker/setup-env.sh).
+# PromptManager bewaart alleen die regel. De omgeving krijgt geen geheimen van aimm-dev,
+# behalve de EODHD-sleutel en de Claude-login (compose-setup.sh).
 # Weigert altijd in de hoofdmap: daar draait aimm-dev.
+#
+# Tijd: de hook blijft binnen de 1800 s van PromptManager. Het script krijgt hooguit
+# 1500 s en hooguit de resterende hooktijd min 30 s reserve voor afbreken en melden.
+# Alleen voor scripts/verify-acceptance-start.sh mogen AIMM_ACCEPTATIE_HOOKTIJD en
+# AIMM_ACCEPTATIE_SCRIPTTIJD (seconden) die grenzen verkorten, nooit verlengen.
 #
 # Exit: 0 geslaagd, 1 geweigerd of mislukt, 2 ongeldige aanroep.
 set -eu
+started=$(date +%s)
 
 usage() {
     echo "Gebruik: sh .promptmanager/acceptance-start.sh <naam>   (Compose-projectnaam: a-z, 0-9, _ en -)" >&2
@@ -54,17 +68,124 @@ if [ "$host" != "$name.localhost" ] || [ -z "$port" ]; then
     exit 1
 fi
 
+refuse() {
+    echo "Geweigerd: $*" >&2
+    exit 1
+}
+
+# Tijdgrenzen; een override verkort alleen.
+limit() {
+    case ${2:-} in
+        '' | *[!0-9]*) echo "$1" ;;
+        *) if [ "$2" -lt "$1" ]; then echo "$2"; else echo "$1"; fi ;;
+    esac
+}
+hook_time=$(limit 1800 "${AIMM_ACCEPTATIE_HOOKTIJD:-}")
+script_time=$(limit 1500 "${AIMM_ACCEPTATIE_SCRIPTTIJD:-}")
+reserve=30
+
+# De voorbereidingsregel van de opdracht, vóór elke Docker-actie.
+task_file=
+section=
+case ${PROMPTMANAGER_TASK_PATH:-} in
+    .ai/features/?*) task_file=$PROMPTMANAGER_TASK_PATH/spec.md section='Acceptatietest eigenaar' ;;
+    .ai/bugfix/?*) task_file=$PROMPTMANAGER_TASK_PATH/report.md section='Acceptatie' ;;
+esac
+script=
+if [ -n "$task_file" ] && [ -f "$task_file" ]; then
+    # Regels van de sectie die met een codefragment `sh ... beginnen.
+    rules=$(awk -v kop="$section" '
+        /^#+[[:space:]]/ { kop_regel = $0; sub(/^#+[[:space:]]+/, "", kop_regel); sub(/[[:space:]]+$/, "", kop_regel); binnen = (kop_regel == kop); next }
+        binnen && /^[[:space:]]*`sh[[:space:]]/ { sub(/^[[:space:]]*/, ""); print }
+    ' "$task_file")
+    if [ -n "$rules" ]; then
+        [ "$(printf '%s\n' "$rules" | wc -l)" -eq 1 ] ||
+            refuse "$task_file heeft meer dan één voorbereidingsregel onder '$section'"
+        # Het codefragment: van de eerste tot de tweede backtick.
+        command=$(printf '%s\n' "$rules" | sed -n 's/^`\([^`]*\)`.*$/\1/p')
+        printf '%s\n' "$command" | grep -Eqx 'sh scripts/verify-[a-z0-9-]+-live\.sh --acceptatie' ||
+            refuse "voorbereidingsregel in $task_file moet precies \`sh scripts/verify-<naam>-live.sh --acceptatie\` zijn: $rules"
+        script=${command#sh }
+        script=${script% --acceptatie}
+        [ -f "$script" ] || refuse "$script uit $task_file bestaat niet"
+    fi
+fi
+
 docker compose build db api web
 docker compose up -d --wait db
 docker compose run --rm migrate
-# Dit dossier heeft twee varianten nodig in de applicatiedatabase.
-case $(git branch --show-current) in
-    delivery/run-*-variant-liquiditeit)
-        docker compose run --rm -T api python -c "$(cat scripts/verify-variant-liquiditeit-live.py)" \
-            --acceptatie < backend/tests/fixtures/analytics-aannamebestand.json
-        ;;
-    *) docker compose run --rm api aimm seed ;;
-esac
+if [ -z "$script" ]; then
+    docker compose run --rm api aimm seed
+fi
 docker compose up -d --wait api web
+
+if [ -n "$script" ]; then
+    log_dir=artifacts/acceptatie
+    base=$(basename "$script" .sh)
+    log=$log_dir/$base.log
+    mkdir -p "$log_dir"
+    rm -f "$log"
+    available=$((hook_time - ($(date +%s) - started) - reserve))
+    [ "$available" -lt "$script_time" ] || available=$script_time
+    if [ "$available" -le 0 ]; then
+        echo "Voorbereiding niet gestart: geen scripttijd over binnen de hooktijd van $hook_time s." >&2
+        exit 1
+    fi
+    # Alleen deze twee waarden komen erbij, en alleen als ze in de .env staan.
+    secret() { sed -n "s/^$1=\(..*\)\$/\1/p" .env | tail -n 1; }
+    eodhd=$(secret EODHD_API_KEY)
+    claude=$(secret CLAUDE_CODE_OAUTH_TOKEN)
+    if [ -n "$eodhd" ]; then EODHD_API_KEY=$eodhd && export EODHD_API_KEY; fi
+    if [ -n "$claude" ]; then CLAUDE_CODE_OAUTH_TOKEN=$claude && export CLAUDE_CODE_OAUTH_TOKEN; fi
+    # Vervangt beide waarden letterlijk door ***; ze staan niet in de awk-argumenten.
+    redact() {
+        awk 'BEGIN { split("EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN", k, " ") }
+        {
+            line = $0
+            for (i = 1; i <= 2; i++) {
+                v = ENVIRON[k[i]]
+                if (v == "") continue
+                out = ""
+                while ((p = index(line, v)) > 0) {
+                    out = out substr(line, 1, p - 1) "***"
+                    line = substr(line, p + length(v))
+                }
+                line = out line
+            }
+            print line
+            fflush()
+        }'
+    }
+    own_logs() { for own in artifacts/"$base"-*.log; do [ ! -f "$own" ] || echo "$own"; done; }
+    before=$(own_logs)
+    rc_file=$(mktemp)
+    echo "Voorbereiding: sh $script --acceptatie (hooguit $available s); log: $log"
+    { timeout -k 10 "$available" sh "$script" --acceptatie 2>&1; echo $? >"$rc_file"; } </dev/null | redact >"$log"
+    rc=$(cat "$rc_file")
+    rm -f "$rc_file"
+    # Ook het eigen log van het script (artifacts/<script>-<UTC>.log) van deze aanroep.
+    for own in $(own_logs); do
+        case "
+$before
+" in *"
+$own
+"*) continue ;; esac
+        redact <"$own" >"$own.tmp" && mv "$own.tmp" "$own"
+    done
+    case $rc in
+        124 | 137)
+            echo "Voorbereiding afgebroken: time-out na $available s; log: $log" >&2
+            exit 1
+            ;;
+        0) ;;
+        *)
+            echo "Voorbereiding mislukt (exit $rc); log: $log" >&2
+            exit 1
+            ;;
+    esac
+    grep -q 'ACCEPTATIEOMGEVING' "$log" ||
+        { echo "Voorbereiding gaf exit 0 zonder regel ACCEPTATIEOMGEVING; log: $log" >&2; exit 1; }
+    echo "Voorbereiding geslaagd; log: $log"
+fi
 
 echo "ACCEPTANCE_URL=http://$host:$port"
