@@ -1,11 +1,11 @@
 # Rapport weigert geldige aanbevelingen en lange effectnamen
 
-**Status:** open
+**Status:** opgelost in `5694e21` (27 november 2026)
 **Vastgelegd:** 26 november 2026 (verzoek Erwin: rapport van de nieuwe Ahold-run)
 **Herkomst:** Ahold-run `519e64a2` met aanbeveling `d1f8f78d` op aimm-dev; rapport alleen-lezend gegenereerd in de
 API-container, varianten alleen in het geheugen.
 **Git-basis bij onderzoek:** `8804ff8b8141bcc77ceed67102cf3e0b27e849d0`
-**Spec:** [R2-rapport](../../features/.archive/r2-rapport/spec.md), vijf pagina’s met herleidbare onderbouwing.
+**Spec:** [R2-rapport](../../../features/.archive/r2-rapport/spec.md), vijf pagina’s met herleidbare onderbouwing.
 
 ## Symptoom
 

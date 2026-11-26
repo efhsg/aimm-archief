@@ -4298,3 +4298,19 @@ naar `origin/main`. Release-log: `artifacts/release-20261125T120308Z.log`; deplo
 `/srv/aimm-backups/aimm-20261125T120322Z-manual.dump`.
 
 DEPLOY GESLAAGD: aimm-dev op 6fd3246.
+
+## Merge en deploy bugfix rapport-tekstruimte (27 november 2026)
+
+Loop-run 216 bouwde de reparatie op `delivery/run-216-rapport-tekstruimte`; de acceptatie liep
+vast op pagina 5 (‘Verantwoording: tekst buiten pagina’). `0544d40` zet bronnen en begrippen op
+pagina 5 op 7,5 pt en laat de rapportdownload in het acceptatiescript de weigering loggen.
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` op `0544d40`: exit 0, "VERIFICATIE
+GESLAAGD", inclusief stap 21 (grensproef). Opdracht:
+[report.md](../.ai/bugfix/.archive/rapport-tekstruimte/report.md).
+
+`sh scripts/release.sh delivery/run-216-rapport-tekstruimte`, exit 0: merge-commit `5694e21`
+gepusht naar `origin/main`. Release-log: `artifacts/release-20261126T235751Z.log`; deploylog:
+`artifacts/deploy-20261126T235758Z.log`. Back-up vooraf:
+`/srv/aimm-backups/aimm-20261126T235805Z-manual.dump`.
+
+DEPLOY GESLAAGD: aimm-dev op 5694e21.
