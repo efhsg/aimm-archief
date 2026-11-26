@@ -1,0 +1,96 @@
+# Rapport weigert geldige aanbevelingen en lange effectnamen
+
+**Status:** open
+**Vastgelegd:** 26 november 2026 (verzoek Erwin: rapport van de nieuwe Ahold-run)
+**Herkomst:** Ahold-run `519e64a2` met aanbeveling `d1f8f78d` op aimm-dev; rapport alleen-lezend gegenereerd in de
+API-container, varianten alleen in het geheugen.
+**Git-basis bij onderzoek:** `8804ff8b8141bcc77ceed67102cf3e0b27e849d0`
+**Spec:** [R2-rapport](../../features/.archive/r2-rapport/spec.md), vijf pagina’s met herleidbare onderbouwing.
+
+## Symptoom
+
+De aanbeveling voor ‘Koninklijke Ahold Delhaize NV’ werd zonder fout vastgelegd. Bij het genereren van het rapport
+liepen de onderzochte varianten op drie plaatsen vast.
+
+1. ‘Pagina 3: tekst te lang’ bij een risicotekst van 210 tekens met één bron.
+2. ‘Het bedrijf: oordeelkop en duiding overlappen de inhoud’ bij een kwaliteitsoordeel van 60 tekens. Een variant
+   met een oordeel van één woord paste.
+3. ‘Verantwoording: tekst te lang’ bij ‘M · Koninklijke Ahold Delhaize NV’, welke aanbeveling ook.
+
+Met de naam ‘Ahold Delhaize’ en vier onderbouwingen van hooguit 45 tekens komt er wel een PDF.
+
+## Oorzaak
+
+Vastleggen staat per onderbouwingsveld 300 tekens toe (`ONDERBOUWING_MAX_LENGTH`), maar het rapport heeft daar geen
+ruimte voor:
+
+1. `backend/src/aimm/report/valuation.py` (regel 128): risico en kans krijgen met de bronvermelding hooguit drie regels
+   van 246 pt bij 9 pt.
+2. `backend/src/aimm/report/company.py` (regel 98): het kwaliteitsoordeel is de kop (19,5 pt vet, twee regels). Bij
+   twee regels houdt de vaste duiding uit `rapport_schema.py` (regel 1168, met twee `[ontbreekt: …]`) één regel over,
+   terwijl ze er twee nodig heeft.
+3. `backend/src/aimm/report/audit.py` (regel 142): het label van de aandeelrij is één regel van 130 pt vet. De
+   volledige effectnaam past daar niet in.
+
+Dezelfde invoer staat op meer plaatsen. Op de voorpagina deelt de effectnaam een kopregel met de ticker en staan
+kans en risico elk in een vak met vaste hoogte (`cover.py`, `_header` en `_event`). Op pagina 2 deelt de naam
+de kopregel met het advies en de datumaanduiding (`price_quality.py`, `draw`). Ook pagina 3 en 4 hebben een vaste
+hoogte voor de naam. Op pagina 5 delen de vier oordelen, hun vindplaatsen en de begrippenlijst de ruimte boven de
+voettekst. Deze grenzen tellen mee bij de proef met de langste invoer.
+
+## Gewenst gedrag
+
+- Bij een verder rapporteerbare run passen een effectnaam tot en met 80 tekens en één tot vier ingevulde
+  onderbouwingsvelden van elk 1 tot en met 300 tekens tegelijk op de vijf bestaande pagina’s. Dit geldt bij één
+  bronmarkering per ingevuld veld en vindplaatsen die op de bronnenpagina passen. Ook de bestaande R2-proef
+  met twee vindplaatsen bij één risico blijft een volledig rapport geven.
+- Elke bestaande weergave toont de volledige naam of veldtekst met de bijbehorende bronmarkeringen. De tekst mag
+  over regels lopen. Naam, onderbouwing en bijbehorende markeringen blijven na schaling in de uiteindelijke PDF
+  minimaal 7,5 pt, binnen het afdrukgebied en vrij van overlap.
+- Vastleggen behoudt zijn bestaande tekstgrenzen en accepteert meerdere bronnen per veld. De renderer gebruikt de
+  opgeslagen aanbeveling ongewijzigd. Extra bronnen worden volledig weergegeven zolang ze passen. Als de
+  bronvermeldingen of overige inhoud overlopen, geeft de download HTTP 409 met de paginanaam uit `ReportError`.
+
+## Reproduceerbare proefinvoer
+
+Gebruik de v5-proefrun, de publicatie en de upload uit het bestaande R2-acceptatiescript. Alle onderstaande
+teksten zijn synthetisch. Herhaal de zin uit de tabel met telkens een spatie ertussen. Neem de eerste
+`n - 1` tekens en voeg een punt toe om een veld van precies `n` tekens te krijgen.
+
+| Veld | Zin | Vindplaats | Lengte in de Ahold-proef |
+| --- | --- | --- | ---: |
+| Kwaliteitsoordeel | De winkelomzet ondersteunt het oordeel over de marge | Upload, passage 1 | 183 |
+| Risico | De winkelmarges komen onder druk door hogere inkoopprijzen | Publicatie, passage 1 | 210 |
+| Kans | Een hogere winkelomzet geeft ruimte voor herstel | Upload, passage 2 | 189 |
+| Volgmoment | Volg de ontwikkeling van de winkelmarge bij de jaarcijfers | Publicatie, passage 1 | 186 |
+
+De Ahold-proef gebruikt de effectnaam `Koninklijke Ahold Delhaize NV`. De grensproef gebruikt dezelfde zinnen
+met `n = 300` voor elk veld en de effectnaam
+`Koninklijke Proefmaatschappij voor Voedingsmiddelen en Supermarkten Nederland NV` (80 tekens).
+Vul hiervoor het veld `name` van het aandeel in. De rapportkoppen en de aandeelrij lezen dat veld.
+
+## Acceptatie
+
+- Isoleer bij de reproductie op de genoemde Git-basis de drie gemelde weigeringen. Begin met ‘Ahold Delhaize’ en
+  de vier veldteksten ‘Sterk’, ‘Prijsdruk’, ‘Herstel’ en ‘Jaarcijfers’ in tabelvolgorde. Verander per variant
+  één invoer. De risicotekst van 210 tekens hierboven moet vastlopen op pagina 3, het kwaliteitsoordeel
+  ‘Winkelomzet en winkelmarges wegen zwaar mee bij dit oordeel.’ op pagina 4 en de volledige Ahold-naam op
+  pagina 5. Leg de waargenomen fout per variant vast. Na herstel geven de drie varianten en beide gecombineerde
+  proeven een PDF van vijf pagina’s.
+- Vergelijk in beide gecombineerde proeven de uitgelezen tekst per pagina met de proefinvoer. Normaliseer
+  witruimte bij regelafbrekingen. Controleer de volledige effectnaam in alle vijf koppen én in de aandeelrij op
+  pagina 5. Controleer kans en risico op pagina 1 en 3, het kwaliteitsoordeel op pagina 4 en alle vier velden op
+  pagina 5. Volg per veld de markering naar het juiste document en de juiste passage op pagina 5.
+- Controleer in de grensproef de effectieve lettergrootte van de betrokken tekst in de PDF en hergebruik de
+  bestaande R2-controles op overlap en afdrukgebied. De bestaande R2-proef met twee bronmarkeringen bij één
+  risico slaagt. De bestaande proef met een te lange vindplaats geeft 409 met ‘Verantwoording’.
+- `sh scripts/check.sh` slaagt.
+
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` uitbreiden zodat het in de acceptatieomgeving beide
+gecombineerde proeven voorbereidt, de PDF’s via de rapportdownload ophaalt en hun paginatekst controleert.
+Laat de grensproef als laatste klaarstaan. Erwin opent de gemelde run-URL, klikt op **Rapport** en kan de
+volledige naam, de vier onderbouwingen en hun vindplaatsen lezen.
+
+## Buiten deze opdracht
+
+These, tegenbewijs en dragende aannames (vastleggen tot 2.000 tekens) en verdere lay-out van het rapport.
