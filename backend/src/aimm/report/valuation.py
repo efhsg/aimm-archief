@@ -106,7 +106,7 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
         )
         t(row["value"], x + 8, 182.4, width - 16, 17, True, maxh=21)
         t(row["sub"], x + 8, 203, width - 16, 8.5, color=MUTED, maxh=20.4)
-    p.box(30, 238, 535, 292, NEUTRAL)
+    p.box(30, 238, 535, 300, NEUTRAL)
     t(
         "F/M · Wat levert het op bij welke waardering over " + horizon + " jaar?",
         42,
@@ -171,9 +171,50 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
     data = v["curve"]
     points = data["points"]
     t = p.text
+    paths = " · ".join(
+        f"{row['label']} {number(row['value'])}×"
+        if row["value"] is not None
+        else f"[ontbreekt: {row['label']}]"
+        for row in data.get("paths", [])
+    )
+    bottom, top, left, right = 474.0, 302, 85, 537
+    notes = list(v["notes"])
+    if (norm := data.get("norm")) is not None:
+        notes.append("Gewogen norm voor q " + number(norm) + "×.")
+    limitations = " ".join(notes + data["limitations"]) if points else ""
+    notes_top = bottom + (43 if paths else 32)
+    if limitations:
+        # Maak ruimte voor de beperkingen en behoud ook bij de compacte
+        # zonelegenda minstens 80 punten voor de grafiek.
+        notes_space = 538 - notes_top
+        extra_space = bottom - 318 - 80
+        used = t(
+            limitations,
+            42,
+            notes_top,
+            511,
+            8.5,
+            color=MUTED,
+            maxh=notes_space + extra_space,
+            measure=True,
+        )
+        shift = max(0.0, used - notes_space)
+        bottom -= shift
+        notes_top -= shift
+    if paths:
+        t("Omslag per pad · " + paths, 42, bottom + 32, 511, 8.5, color=MUTED, maxh=11)
     if not points:
+        summary = []
+        if metric := data.get("metric_label"):
+            summary.append(metric)
+            if (now := data["multiple"].get("now")) is not None:
+                summary.append("Nu bij P0 " + number(now) + "×")
+            if history := data["history"]:
+                summary.append(
+                    "Historie " + number(history["low"]) + "–" + number(history["high"]) + "×"
+                )
         t(
-            "Niet berekenbaar: " + " ".join(data["limitations"]),
+            " · ".join(summary + notes + data["limitations"]),
             42,
             300,
             511,
@@ -185,7 +226,6 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
     q = spec["required_return"]
     h = q if spec["hold_floor"] is None else spec["hold_floor"]
     low, high = data["domain"]
-    bottom, top, left, right = 474, 302, 85, 537
     x: float
     y: float
     ylow, yhigh, ticks = axis_ticks([0, h, q] + [row["annual_return"] for row in points])
@@ -216,7 +256,7 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
         path = c.beginPath()
         path.rect(a, 842 - bottom, b - a, bottom - top)
         c.clipPath(path, stroke=0)
-        for x in range(int(a) - (bottom - top), int(b) + 10, 7):
+        for x in range(int(a - (bottom - top)), int(b) + 10, 7):
             p.line(x, bottom, x + bottom - top, top, "#bac4ce", 0.35)
         c.restoreState()
         for x in (a, b):
@@ -330,38 +370,40 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
         t(marker["label"], x, y, w, 8.5, True, marker["color"], maxh=11)
         occupied.append((x, y, w, 11))
     _, _, xticks = axis_ticks([low, high])
-    xticks = sorted({low, high, *[n for n in xticks if low < n < high]})
-    for tick in xticks:
+    # De uiteinden hebben voorrang boven ronde tussenlabels die te dichtbij vallen.
+    label_bounds: list[tuple[float, float]] = []
+    for tick in (low, high, *(n for n in xticks if low < n < high)):
+        label = number(tick, 0 if tick == int(tick) else 2 if abs(tick) < 0.1 else 1) + "×"
+        width = max(32, label_width(label, 8.5))
+        x = xx(tick) - width / 2
+        if any(x < end and x + width > start for start, end in label_bounds):
+            continue
         t(
-            number(tick, 0 if tick == int(tick) else 2 if abs(tick) < 0.1 else 1) + "×",
-            xx(tick) - 16,
-            479,
-            32,
+            label,
+            x,
+            bottom + 5,
+            width,
             8.5,
             color=MUTED,
             maxh=11,
             align=1,
         )
+        label_bounds.append((x, x + width))
     t(
         "waardering bij verkoop over "
         + _horizon(v["horizon_years"])
         + " jaar · "
         + data["metric_label"],
         42,
-        493,
+        bottom + 19,
         511,
         8.5,
         color=MUTED,
         maxh=11,
         align=1,
     )
-    notes = (
-        (["Geen vergelijkbare historie opgegeven."] if not history else [])
-        + v["notes"]
-        + data["limitations"]
-    )
-    if notes:
-        t(" ".join(notes), 42, 506, 511, 8.5, color=MUTED, maxh=20.4)
+    if limitations:
+        t(limitations, 42, notes_top, 511, 8.5, color=MUTED, maxh=538 - notes_top)
 
 
 def place_curve_label(

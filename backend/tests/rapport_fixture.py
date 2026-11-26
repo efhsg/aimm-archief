@@ -3,19 +3,20 @@
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any, cast
+from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
-from test_analytics import JAAR, PEILDATUM, _invoer, _met_verkoop, _verkoop
+from test_analytics import JAAR, PEILDATUM, _ev_invoer, _invoer, _met_verkoop, _verkoop
 
 from aimm.analytics._run_input import document_van
-from aimm.analytics.contracts import EvEbitdaVerkoop, EvPosten
+from aimm.analytics.contracts import EvEbitdaVerkoop, EvPosten, FcfeVerkoop
 from aimm.analytics.run_contracts import Document, Run
 from aimm.analytics.run_output import bereken_run
 from aimm.application.rapport_schema import Rapportinvoer
 from aimm.equity_intelligence.contracts import Aanbeveling, Bronvermelding, Onderbouwingsregel
 from aimm.evidence.contracts import (
     Citation,
+    CompletenessResult,
     DocumentOrigin,
     ReportingPeriod,
     Snapshot,
@@ -48,6 +49,7 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
     q: str = ".10",
     lacunes: tuple[str, ...] = (),
     ebitda_nul: bool = False,
+    verkoopmaatstaf: Literal["p_fcfe", "ev_ebitda"] | None = None,
 ) -> Document:
     """Een berekende v5-run; `ebitda_nul` geeft EV/EBITDA-verkoop met EBITDA nul op elk pad."""
     if ebitda_nul:
@@ -57,6 +59,13 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
         )
         basis = replace(
             basis, ev_posten=EvPosten(kortlopende_beleggingen=D(0), minderheidsbelangen=D(0))
+        )
+    elif verkoopmaatstaf == "ev_ebitda":
+        basis = _ev_invoer()
+    elif verkoopmaatstaf == "p_fcfe":
+        basis = _met_verkoop(
+            _invoer(jaren=(replace(JAAR, capexratio=D(".05")),)),
+            FcfeVerkoop(naam="P/FCFE", p_fcfe="zonder herwaardering"),
         )
     else:
         basis = _met_verkoop(_invoer(), _verkoop(verkoop))
@@ -113,9 +122,10 @@ def rapportinvoer(
         uuid4(), effect, uuid4(), None, {}, opgelost, uitvoer, 5, "3.0", "", datetime.now(UTC)
     )
     periode = ReportingPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31))
+    bedrijf = uuid4()
     snapshot = Snapshot(
         uuid4(),
-        uuid4(),
+        bedrijf,
         KOERSDATUM,
         1,
         datetime.now(UTC),
@@ -132,7 +142,7 @@ def rapportinvoer(
                 False,
             ),
         ),
-        cast(Any, None),
+        CompletenessResult(bedrijf, KOERSDATUM, 1, "volledig", (), ()),
     )
     upload, publicatie = uuid4(), uuid4()
     documenten = {

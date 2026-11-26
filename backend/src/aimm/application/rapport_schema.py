@@ -17,6 +17,9 @@ from typing import Any
 from uuid import UUID
 
 from aimm.analytics.run_contracts import Document, Json, Run
+from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
+from aimm.application.analysis_read import verkoopsoort
+from aimm.application.use_cases import snapshot_boekjaren
 from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
 from aimm.evidence.contracts import Citation, Snapshot, SnapshotValue
 from aimm.evidence.contracts import Document as EvidenceDocument
@@ -395,13 +398,6 @@ def _jaarwaarden(ctx: _Context, begrip: str) -> list[tuple[SnapshotValue, list[i
     return [(w, ctx.bronnen.snapshotwaarde(w)) for w in _boekjaarwaarden(ctx, begrip)]
 
 
-def _standen(ctx: _Context, begrip: str) -> list[SnapshotValue]:
-    snapshot = ctx.invoer.snapshot
-    rijen = [w for w in snapshot.values if w.concept == begrip]
-    rijen.sort(key=lambda w: (w.period.end if w.period else w.on_date) or date.min)
-    return rijen
-
-
 def _schaal(waarden: list[float]) -> tuple[float, str]:
     grootste = max((abs(w) for w in waarden), default=0)
     for deler, naam in ((1e9, "mrd"), (1e6, "mln")):
@@ -588,8 +584,7 @@ def _pagina1(ctx: _Context) -> Data:
             }
         )
     historie = _object(run.get("historie"), "historie")
-    bij_p0 = _object(_object(historie.get("bij_p0"), "bij_p0").get("ev_ebitda"), "ev_ebitda")
-    ev_p0 = maat(bij_p0, "historie.bij_p0.ev_ebitda")
+    ev_p0 = _ev_bij_p0(historie)
     punten = []
     for jaar in _lijst(historie.get("boekjaren", []), "boekjaren"):
         gegevens = _object(jaar, "boekjaren[]")
@@ -748,39 +743,111 @@ def _fan(ctx: _Context, titel: str, begrip: str, eindveld: str) -> Data:
     }
 
 
-def _pagina2(ctx: _Context) -> Data:
+def _multiple(document: Document, sleutel: str) -> float | None:
+    if (waarde := document.get(sleutel)) is None:
+        return None
+    m = maat(waarde, sleutel)
+    return m.waarde if m.bruikbaar else None
+
+
+def _ev_bij_p0(historie: Document) -> Maat:
+    bij_p0 = historie.get("bij_p0")
+    ev = bij_p0.get("ev_ebitda") if isinstance(bij_p0, dict) else None
+    return (
+        maat(ev, "historie.bij_p0.ev_ebitda")
+        if ev is not None
+        else Maat(None, ontbreekt("EV/EBITDA bij P0"), ())
+    )
+
+
+def _verkoopwaardering(
+    ctx: _Context, basis: Document, curve: Document, grondslag: Document
+) -> Data:
+    soort = verkoopsoort(basis)
+    naam = {"P/FCFE": "koers/FCFE", "EV/EBITDA": "EV/EBITDA"}.get(soort or "")
+    if naam is None:
+        return {"reason": ontbreekt("maatstaf")}
+
+    run = ctx.uitvoer
+    historie = _object(run.get("historie"), "historie")
+    band: Document = {}
+    if soort == "P/FCFE":
+        toets = run.get("p_fcfe_toets")
+        nu = getal(toets.get("multiple")) if isinstance(toets, dict) else None
+    else:
+        ev_p0 = _ev_bij_p0(historie)
+        nu = ev_p0.waarde if ev_p0.bruikbaar else None
+        ev_band = historie.get("ev_band")
+        if isinstance(ev_band, dict):
+            band = ev_band
+    if band.get("laag") is None or band.get("hoog") is None:
+        curveband = curve.get("historische_band")
+        invoerband = grondslag.get("historische_band")
+        if isinstance(curveband, dict) and curveband.get("status") == "bruikbaar":
+            bandsoort = curveband.get("maatstaf")
+            if bandsoort is None and isinstance(invoerband, dict):
+                bandsoort = invoerband.get("maatstaf")
+            if bandsoort in (soort, naam):
+                band = curveband
+    laag, hoog = getal(band.get("laag")), getal(band.get("hoog"))
+    historisch = [laag, hoog] if laag is not None and hoog is not None else []
+
+    scenarios = ctx.scenarios()
+    stress = _object(run.get("stress", {}), "stress").get("rol")
+    # Het stresspad en vaste verkoopprijzen bepalen de eenheid van de gewogen norm niet.
+    normsoorten = {verkoopsoort(s) for s in scenarios if s.get("rol") != stress} & {
+        "P/FCFE",
+        "EV/EBITDA",
+    }
+    norm = _multiple(run, "gewogen_omslagmultiple") if normsoorten == {soort} else None
+    lacunes = [
+        ontbreekt(label)
+        for label, waarde in (("nu", nu), ("historie", historisch or None), ("norm", norm))
+        if waarde is None
+    ]
+    paths: list[Data] = []
+    for scenario in scenarios:
+        rol = str(scenario.get("rol"))
+        waarde = _multiple(scenario, "omslagmultiple") if verkoopsoort(scenario) == soort else None
+        paths.append(
+            {
+                "kind": _SKILLROL.get(rol, "basis"),
+                "label": _ROLLEN.get(rol, rol),
+                "value": waarde,
+            }
+        )
+    padlacunes = [ontbreekt(p["label"]) for p in paths if p["value"] is None]
+    normmaat = run.get("gewogen_omslagmultiple")
+    if norm is None and normmaat is not None:
+        m = maat(normmaat, "gewogen_omslagmultiple")
+        if m.redenen:
+            padlacunes.append("Omslagmultiple " + m.kort())
+    return {
+        "metric_label": naam,
+        "current": nu,
+        "norm": norm,
+        "scenarios": [p for p in paths if p["value"] is not None],
+        "paths": paths,
+        "history": historisch,
+        "limitations": lacunes,
+        "note": " ".join(
+            [f"{naam} · nu bij P0 · omslagmultiples voor q (M).", *lacunes, *padlacunes]
+        ),
+    }
+
+
+def _pagina2(ctx: _Context, ladder: Data) -> Data:
     run = ctx.uitvoer
     toets = _object(run.get("omgekeerde_toets"), "omgekeerde_toets")
     groei = maat(toets.get("omzetgroei"), "omgekeerde_toets.omzetgroei")
-    gewogen_multiple = maat(run.get("gewogen_omslagmultiple"), "gewogen_omslagmultiple")
-    historie = _object(run.get("historie"), "historie")
-    band = _object(historie.get("ev_band"), "ev_band")
-    ev_p0 = maat(
-        _object(_object(historie.get("bij_p0"), "bij_p0").get("ev_ebitda"), "ev_ebitda"),
-        "ev_ebitda",
-    )
     afstand = maat(_object(run.get("grensafstanden"), "grensafstanden").get("koopgrens"), "afstand")
-    scenarios = []
-    multiples = []
-    for scenario in ctx.scenarios():
-        soort = _SKILLROL.get(str(scenario.get("rol")), "basis")
-        scenarios.append({"kind": soort, "weight": getal(scenario.get("gewicht")) or 0.0})
-        omslag = scenario.get("omslagmultiple")
-        if isinstance(omslag, dict):
-            m = maat(omslag, "omslagmultiple")
-            if m.bruikbaar and m.waarde is not None:
-                multiples.append({"kind": soort, "value": m.waarde})
-    ladder: Data = {
-        "current": ev_p0.waarde if ev_p0.bruikbaar else None,
-        "norm": gewogen_multiple.waarde if gewogen_multiple.bruikbaar else None,
-        "scenarios": multiples,
-        "history": [getal(band["laag"]), getal(band["hoog"])] if "laag" in band else None,
-        "note": "EV/EBITDA: nu bij P0 (F/M), norm = gewogen omslagmultiple voor q (M), "
-        "scenario's = omslagmultiple per pad (M); historie = band uit de run.",
-        "reason": "omslagmultiple " + gewogen_multiple.kort(),
-    }
-    if not ladder["history"]:
-        ladder.pop("history")
+    scenarios = [
+        {
+            "kind": _SKILLROL.get(str(s.get("rol")), "basis"),
+            "weight": getal(s.get("gewicht")) or 0.0,
+        }
+        for s in ctx.scenarios()
+    ]
     advies = ctx.advies
     zone = _zonelabel(run.get("modelzone")) or _zone_tekst(ctx.modelzone)
     groei_tekst = procent(groei.waarde) if groei.bruikbaar and groei.waarde is not None else None
@@ -831,36 +898,74 @@ def _pagina2(ctx: _Context) -> Data:
 # ------------------------------------------------------------------------ pagina 3
 
 
-def _pagina3(ctx: _Context) -> Data:
-    run = ctx.uitvoer
-    waardering = _object(run.get("waardering"), "waardering")
-    curve = _object(waardering.get("curve"), "waardering.curve")
-    ankers = _object(curve.get("ankers", {}), "ankers")
+def _rapportcurve(ctx: _Context, curve: Document, ladder: Data, passend: bool) -> Data:
+    ankers = _object(curve.get("ankers", {}), "ankers") if passend else {}
 
     def anker(naam: str) -> float | None:
         if naam not in ankers:
             return None
-        m = maat(ankers[naam], f"curve.ankers.{naam}")
-        return m.waarde
+        return maat(ankers[naam], f"curve.ankers.{naam}").waarde
 
     punten = []
-    for punt in _lijst(curve.get("punten", []), "curve.punten"):
-        gegevens = _object(punt, "punt")
-        irr = maat(gegevens.get("irr"), "punt.irr")
-        if irr.waarde is not None:
-            punten.append(
-                {"multiple": getal(gegevens.get("multiple")), "annual_return": irr.waarde}
-            )
-    status = str(curve.get("status"))
+    status = curve.get("status")
+    if passend and status in ("bruikbaar", "conditioneel"):
+        for punt in _lijst(curve.get("punten", []), "curve.punten"):
+            gegevens = _object(punt, "punt")
+            irr = maat(gegevens.get("irr"), "punt.irr")
+            if irr.waarde is not None and (multiple := getal(gegevens.get("multiple"))) is not None:
+                punten.append({"multiple": multiple, "annual_return": irr.waarde})
     redenen = [str(r) for r in _lijst(curve.get("redenen", []), "curve.redenen")]
-    band = _object(curve.get("historische_band", {}), "historische_band")
-    history = (
-        {"low": getal(band["laag"]), "high": getal(band["hoog"]), "label": "band"}
-        if "laag" in band and band.get("status") == "bruikbaar"
-        else None
-    )
-    domein = curve.get("domein")
+    nu = ladder.get("current")
+    band = ladder.get("history")
     kopen, houden = anker("q"), anker("houdgrens")
+    model, fundamenteel = anker("model"), anker("fundamenteel")
+    bereik = [p["multiple"] for p in punten]
+    bereik.extend(
+        w for w in (nu, model, fundamenteel, kopen, houden, *(band or [])) if w is not None
+    )
+    domein = curve.get("domein") if punten else None
+    if isinstance(domein, list) and len(domein) == 2:
+        bereik.extend(waarde for w in domein if (waarde := getal(w)) is not None)
+    laag, hoog = (min(bereik), max(bereik)) if bereik else (0.0, 1.0)
+    if laag == hoog:
+        laag, hoog = laag - 1, hoog + 1
+    naam = ladder.get("metric_label")
+    lacunes = list(ladder.get("limitations", []))
+    if naam is None:
+        lacunes = [ontbreekt("maatstaf")]
+    elif not punten:
+        lacunes.append(ontbreekt("curve"))
+    else:
+        if kopen is None:
+            lacunes.append(ontbreekt("curve-omslagpunt voor q"))
+        if houden is None and ctx.houdgrens is not None:
+            lacunes.append(ontbreekt("houdgrens"))
+    if naam is not None and (status != "bruikbaar" or not punten):
+        lacunes.extend(redenen)
+    return {
+        "points": punten,
+        "domain": [laag, hoog],
+        "history": {"low": band[0], "high": band[1], "label": "band"} if band else None,
+        "multiple": {
+            "now": nu,
+            "model": model,
+            "hold": houden,
+            "required": kopen,
+            "constant_return": None,
+        },
+        "fundamental": fundamenteel,
+        "ke": getal(ctx.uitvoer.get("eigenvermogenskosten")),
+        "now_label": "bij P0",
+        "metric_label": naam,
+        "norm": ladder.get("norm"),
+        "paths": ladder.get("paths", []),
+        "limitations": lacunes,
+    }
+
+
+def _pagina3(ctx: _Context, waardering: Document, curve: Data) -> Data:
+    run = ctx.uitvoer
+    kopen, houden = curve["multiple"]["required"], curve["multiple"]["hold"]
     zinnen = []
     if kopen is not None:
         zinnen.append(f"modelzone KOPEN vanaf {kopen:.1f}×".replace(".", ","))
@@ -909,25 +1014,7 @@ def _pagina3(ctx: _Context) -> Data:
             "judgment_style": {"background": "#e8eef6", "color": "#1d2a3a"},
             "qualification": "modelzone (M)",
             "tiles": tegels,
-            "curve": {
-                "points": punten if status in ("bruikbaar", "conditioneel") else [],
-                "domain": [getal(domein[0]), getal(domein[1])]
-                if isinstance(domein, list) and len(domein) == 2
-                else [0.0, 1.0],
-                "history": history,
-                "multiple": {
-                    "now": anker("nu"),
-                    "model": anker("model"),
-                    "hold": houden,
-                    "required": kopen,
-                    "constant_return": None,
-                },
-                "fundamental": anker("fundamenteel"),
-                "ke": getal(run.get("eigenvermogenskosten")),
-                "now_label": "bij P0",
-                "metric_label": "multiple van de verkoopmaatstaf (waarderingsbasis)",
-                "limitations": redenen if not punten or status != "bruikbaar" else [],
-            },
+            "curve": curve,
             "evidence": {"lower": lager, "higher": hoger},
             "notes": [],
             "footnote": "Curve, omslagpunten en tegels uit de run (rekenversie 5); "
@@ -948,24 +1035,21 @@ def _feiten(
     ctx: _Context,
     titel: str,
     begrippen: tuple[tuple[str, str, str], ...],
-    deler: float,
-    eenheid: str,
+    boekjaar: tuple[str, dict[str, SnapshotValue]],
+    schaal: tuple[float, str],
 ) -> Data:
-    """Standen of jaarstromen uit het snapshot op hun laatste datum, met bronnen (F)."""
+    """Waarden uit hetzelfde boekjaar, met bronnen (F)."""
+    periode, waarden = boekjaar
+    deler, eenheid = schaal
     items: list[Data] = []
     refs: set[int] = set()
-    periode = ""
+    lacunes = []
     for begrip, naam, soort in begrippen:
-        rijen = _standen(ctx, begrip)
-        if not rijen:
+        waarde = waarden.get(begrip)
+        if waarde is None:
+            lacunes.append(ontbreekt(naam))
             continue
-        waarde = rijen[-1]
         refs.update(ctx.bronnen.snapshotwaarde(waarde))
-        if waarde.period is not None:
-            label = waarde.period.label
-        else:
-            label = "" if waarde.on_date is None else datum_kort(waarde.on_date)
-        periode = periode or label
         items.append(
             {
                 "name": naam,
@@ -979,11 +1063,11 @@ def _feiten(
         )
     return {
         "title": {"label": "F", "text": titel},
-        "period": periode or ontbreekt("kerncijfers"),
+        "period": periode,
         "source_refs": sorted(refs),
         "mode": "bars",
         "items": items,
-        "note": "" if items else ontbreekt("kerncijfers"),
+        "note": " ".join(lacunes),
     }
 
 
@@ -1031,6 +1115,17 @@ def _pagina4(ctx: _Context) -> Data:
             )
     kwaliteit = ctx.oordelen.get("kwaliteitsoordeel")
     snapshot = ctx.invoer.snapshot
+    boekjaren = snapshot_boekjaren(snapshot)
+    periode = boekjaren[-1] if boekjaren else None
+    jaarlabel = periode.label if periode is not None else ontbreekt("boekjaar")
+    jaarwaarden = {
+        w.concept: w for w in snapshot.values if periode is not None and w.period == periode
+    }
+    standen = {
+        w.concept: w
+        for w in snapshot.values
+        if periode is not None and w.period is None and w.on_date == periode.end
+    }
     historie_rijen = [(w, w.period.label if w.period else "", n) for w, n in omzet[-4:]]
     ebit_bronnen = {
         label: ctx.bronnen.snapshotwaarde(ebit[label])
@@ -1092,8 +1187,8 @@ def _pagina4(ctx: _Context) -> Data:
                 ("betaald_dividend", "Betaald dividend", "commitment"),
                 ("inkoop_eigen_aandelen", "Inkoop eigen aandelen", "commitment"),
             ),
-            deler,
-            eenheid,
+            (jaarlabel, jaarwaarden),
+            (deler, eenheid),
         ),
         "quality": {
             "title": {"label": "M", "text": "EBIT-marge per boekjaar (run)"},
@@ -1111,8 +1206,8 @@ def _pagina4(ctx: _Context) -> Data:
                 ("bruto_schuld_zonder_leases", "Bruto schuld zonder leases", "debt"),
                 ("leaseverplichtingen", "Leaseverplichtingen", "debt"),
             ),
-            deler,
-            eenheid,
+            (jaarlabel, standen | jaarwaarden),
+            (deler, eenheid),
         ),
     }
 
@@ -1427,8 +1522,23 @@ def schema8(invoer: Rapportinvoer) -> Data:
     """Het schema-8-object voor `aimm.report.render`; ValueError bij onvolledige invoer."""
     ctx = _context(invoer)
     cover = _pagina1(ctx)
-    pagina2 = _pagina2(ctx)
-    pagina3 = _pagina3(ctx)
+    waardering = _object(ctx.uitvoer.get("waardering"), "waardering")
+    curve = _object(waardering.get("curve"), "waardering.curve")
+    extra = _object(invoer.run.opgeloste_invoer.get("aanvullend", {}), "aanvullend")
+    opgeslagen_grondslag = extra.get("waarderingsbasis")
+    grondslag = opgeslagen_grondslag if isinstance(opgeslagen_grondslag, dict) else {}
+    scenarios = ctx.scenarios()
+    basis = next((s for s in scenarios if s.get("rol") == "basis"), {})
+    ladder = _verkoopwaardering(ctx, basis, curve, grondslag)
+    soort = verkoopsoort(basis)
+    passend = (
+        "metric_label" in ladder
+        and bool(curve.get("punten"))
+        and all(not getal(s.get("gewicht")) or verkoopsoort(s) == soort for s in scenarios)
+        and curve_heeft_verkoopmaatstaf(grondslag, basis)
+    )
+    pagina2 = _pagina2(ctx, ladder)
+    pagina3 = _pagina3(ctx, waardering, _rapportcurve(ctx, curve, ladder, passend))
     pagina4 = _pagina4(ctx)
     pagina5 = _pagina5(ctx)  # na de andere pagina's: het bronregister is dan volledig
     security = invoer.security

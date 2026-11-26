@@ -7,8 +7,18 @@ from math import ceil, floor
 from typing import cast
 
 from aimm.analytics._run_input import NORMEN, _decimaal, document_van, rekeninvoer
+from aimm.analytics._run_input import _object as lees_object
 from aimm.analytics.api import bereken, historische_multiples, horizonmultiples
-from aimm.analytics.contracts import Invoer, Maat, Multiples, Uitvoer
+from aimm.analytics.contracts import (
+    EvEbitdaVerkoop,
+    FcfeVerkoop,
+    Horizonbrug,
+    Invoer,
+    Maat,
+    Multiples,
+    Multipleverkoop,
+    Uitvoer,
+)
 from aimm.analytics.decision import (
     _getal,
     alternatieven,
@@ -17,11 +27,12 @@ from aimm.analytics.decision import (
     stock_distribution,
     uitkeringsrendement,
 )
-from aimm.analytics.projection import EEN, NUL
+from aimm.analytics.projection import EEN, NUL, controle
 from aimm.analytics.returns import (
     benodigde_verkoop,
     gewogen_omslagmultiple,
     horizonrendement,
+    multiplebasis,
     niet_van_toepassing,
 )
 from aimm.analytics.run_contracts import Document, Json
@@ -236,6 +247,40 @@ def _curveanker(waarde: Decimal | None, verkoop: Maat, reden: str) -> Maat:
     if waarde is None:
         return niet_van_toepassing(reden)
     return Maat(waarde, verkoop.status, verkoop.redenen)
+
+
+def curve_heeft_verkoopmaatstaf(grondslag: Document, basis: Document) -> bool:
+    """Vergelijk de grondslagen van de opgeslagen curve en de basisverkoop op H."""
+    bruggen = grondslag.get("netto_brug_op_h")
+    horizon = basis.get("horizonbrug")
+    aanname = basis.get("verkoopaanname")
+    if not all(isinstance(w, dict) for w in (bruggen, horizon, aanname)):
+        return False
+    brug = cast(Horizonbrug, lees_object(Horizonbrug, horizon, "horizonbrug"))
+    verkoop: Multipleverkoop
+    if "p_fcfe" in _object(aanname):
+        verkoop = cast(FcfeVerkoop, lees_object(FcfeVerkoop, aanname, "verkoopaanname"))
+    elif brug.ev_posten is not None and "ev_ebitda" in _object(aanname):
+        verkoop = cast(EvEbitdaVerkoop, lees_object(EvEbitdaVerkoop, aanname, "verkoopaanname"))
+    else:
+        return False
+    noemer = _getal(grondslag.get("maatstaf_op_h"))
+    netto = _getal(_object(bruggen).get("basis"))
+    if noemer is None or noemer <= NUL or netto is None:
+        return False
+    with localcontext(Context(prec=34)):
+        maatbasis = multiplebasis(brug, verkoop)
+        if isinstance(maatbasis, Maat):
+            return False
+        kasstroom, correctie = maatbasis
+        return all(
+            controle(naam, verwacht / brug.aandelen, opgeslagen, "bedrag per aandeel").status
+            == "geslaagd"
+            for naam, verwacht, opgeslagen in (
+                ("maatstaf op H", kasstroom, noemer),
+                ("netto brug op H", correctie, netto),
+            )
+        )
 
 
 def _waarderingscurve(

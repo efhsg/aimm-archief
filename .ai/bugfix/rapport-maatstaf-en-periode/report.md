@@ -55,3 +55,23 @@ over wat binnen het gewenste gedrag valt.
   van boekjaar 2025.
 
 `sh scripts/verify-ahold-keten-live.sh --acceptatie` bereidt de Ahold-run in de acceptatieomgeving voor.
+
+## Reparatie
+
+- Pagina 2 combineerde EV/EBITDA bij P0 en uit de historische band met omslagmultiples in de
+  verkoopmaatstaf van de run. Op pagina 3 had de curve een generiek aslabel. Beide kaarten volgen nu
+  de verkoopaanname van het basispad en tonen opgeslagen waarden in die maatstaf. Een afwijkende
+  aanname of een ontbrekende waarde geeft een lacune. De curve verschijnt als haar grondslag past
+  bij het basispad en de paden met gewicht dezelfde maatstaf gebruiken. Het bereik omvat alle
+  getekende waarden. De Ahold-proefinvoer gebruikt de FCFE-grondslag op H uit de bestaande proefrun.
+- De feitenkaarten selecteerden per begrip de laatste datum. Daardoor konden Q4 en het boekjaar
+  door elkaar staan. Beide kaarten gebruiken nu het laatste afgesloten boekjaar in het snapshot.
+  De balans gebruikt ook de standen op het einde van dat boekjaar. Ontbrekende begrippen staan
+  met naam op de kaart.
+- `uv run --locked pytest tests/test_rapport.py -q` gaf vanuit `backend` 20 geslaagde tests.
+  De regressieproeven controleerden beide maatstaven, ontbrekende en afwijkende waarden,
+  PDF-opbouw en het jaardividend naast een nulwaarde voor Q4 op dezelfde einddatum.
+- Ruff-formaatcontrole en Ruff-lint slaagden voor de tien gewijzigde Python-bestanden.
+  Mypy controleerde 167 bronbestanden zonder fouten. De importcontrole meldde 15 geldige
+  contracten. De shellsyntax van het Ahold-script, compilatie van de elf Python-blokken
+  daarin en `git diff --check` slaagden.

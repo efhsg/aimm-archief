@@ -1607,7 +1607,7 @@ def analyse_run(
             raise ValueError("Een run vereist een effect en snapshot")
         security = dossier.securities.get_security(effect_id)
         bron = dossier.evidence.snapshot(security.company_id, snapshot_id)
-        boekjaren = _snapshot_boekjaren(bron)
+        boekjaren = snapshot_boekjaren(bron)
         koersen = dossier.evidence.snapshot_year_end_closes(bron, tuple(p.end for p in boekjaren))
         historie: list[AnalyseDocument] = [
             {
@@ -1689,7 +1689,7 @@ class Multiplevergelijking:
     op_h: Multiples
 
 
-def _snapshot_boekjaren(snapshot: Snapshot) -> list[ReportingPeriod]:
+def snapshot_boekjaren(snapshot: Snapshot) -> list[ReportingPeriod]:
     rijen: tuple[CombinationResult | SnapshotValue, ...] = (
         *snapshot.completeness.combinations,
         *snapshot.values,
@@ -1710,7 +1710,7 @@ def analyse_multiples(dossier: Dossier, run: Run) -> Multiplevergelijking:
     """Reken de kruistoets bij het tonen met de onveranderlijke snapshotbronnen."""
     security = dossier.securities.get_security(run.effect_id)
     snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
-    perioden = _snapshot_boekjaren(snapshot)
+    perioden = snapshot_boekjaren(snapshot)
     koersen = dossier.evidence.snapshot_year_end_closes(
         snapshot, tuple(periode.end for periode in perioden)
     )

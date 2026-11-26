@@ -264,7 +264,7 @@ def _scenarios(run: Run) -> tuple[Document, ...]:
     return _objecten(run.uitvoer["scenarios"])
 
 
-def _verkoopsoort(scenario: Document) -> str | None:
+def verkoopsoort(scenario: Document) -> str | None:
     aanname = _optioneel(scenario.get("verkoopaanname"))
     if aanname is None:
         return None
@@ -312,7 +312,7 @@ def _samenvatting(
     gewogen = _object(run.uitvoer["gewogen"])
     koopgrens = _koopgrens(gewogen["koopgrens"])
     p0 = _getal(waarden["p0"])
-    soorten = {_verkoopsoort(scenario) for scenario in _scenarios(run)}
+    soorten = {verkoopsoort(scenario) for scenario in _scenarios(run)}
     aannames = dict.fromkeys(
         Aannamepad(v.aannamepad.scenario, v.aannamepad.aanname, None) for v in verschillen
     )
@@ -391,7 +391,7 @@ def _multiples(dossier: Dossier, run: Run) -> AnalyseMultiples:
 def _scenario(scenario: Document) -> AnalyseScenario:
     waardering = _object(scenario["waardering"])
     horizon = _object(scenario["horizonrendement"])
-    soort = _verkoopsoort(scenario)
+    soort = verkoopsoort(scenario)
     gewicht = scenario.get("gewicht")
     return AnalyseScenario(
         rol=str(scenario["rol"]),

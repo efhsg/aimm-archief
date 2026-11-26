@@ -170,7 +170,7 @@ def _lees(soort: object, waarde: Json, pad: str) -> object:  # noqa: PLR0911
         )
     if get_origin(soort) is Literal and waarde in get_args(soort):
         return waarde
-    if soort in (int, str) and type(waarde) is soort:
+    if soort in (bool, int, str) and type(waarde) is soort:
         return waarde
     if isinstance(soort, type) and is_dataclass(soort):
         return _object(soort, waarde, pad)

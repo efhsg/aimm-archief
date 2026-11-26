@@ -10,7 +10,7 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 import pytest
@@ -138,14 +138,82 @@ def test_geblokkeerde_ev_ebitda_run_geeft_vijf_paginas_met_status_zonder_getalle
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
 
 
-def test_omslagpunt_op_p3_benoemt_alleen_de_modelzone() -> None:
-    subtitle = _schema()["confidence_page"]["valuation_view"]["subtitle"]
-    assert subtitle.startswith("Omslagpunten: modelzone KOPEN vanaf ")
-    run: Any = run_document()
-    run["waardering"]["curve"]["ankers"] = {}
-    assert schema8(rapportinvoer(run))["confidence_page"]["valuation_view"]["subtitle"] == (
-        "Geen omslagpunt van de modelzone binnen het bereik."
+def test_basisverkoop_zonder_multiple_geeft_maatstaflacune_op_beide_paginas() -> None:
+    data = _schema()
+    assert data["business_page"]["price_quality_data"]["valuation"]["reason"] == (
+        "[ontbreekt: maatstaf]"
     )
+    curve = data["confidence_page"]["valuation_view"]["curve"]
+    assert curve["points"] == [] and curve["limitations"] == ["[ontbreekt: maatstaf]"]
+
+
+@pytest.mark.parametrize(
+    ("soort", "naam", "grondslag_op_h", "nu", "band"),
+    [
+        ("p_fcfe", "koers/FCFE", ("5", "5"), 24, [12, 18]),
+        ("ev_ebitda", "EV/EBITDA", ("10", "-26"), 6, [6, 7]),
+    ],
+)
+def test_verkoopwaardering_volgt_de_maatstaf_van_het_basispad(
+    soort: Literal["p_fcfe", "ev_ebitda"],
+    naam: str,
+    grondslag_op_h: tuple[str, str],
+    nu: int,
+    band: list[int],
+) -> None:
+    run: Any = run_document(verkoopmaatstaf=soort)
+    run["historie"]["bij_p0"]["ev_ebitda"] = {"waarde": 6, "status": "bruikbaar"}
+    run["historie"]["ev_band"] = {"laag": 6, "hoog": 7}
+    run["p_fcfe_toets"]["multiple"] = 24
+    grondslag = run["_opgelost"]["aanvullend"]["waarderingsbasis"]
+    noemer, brug = grondslag_op_h
+    grondslag.update(
+        maatstaf_op_h=Decimal(noemer),
+        netto_brug_op_h={"basis": Decimal(brug)},
+        historische_band={"maatstaf": "P/FCFE", "laag": 12, "hoog": 18},
+    )
+    opgeslagen_curve = run["waardering"]["curve"]
+    opgeslagen_curve.update(
+        status="bruikbaar",
+        historische_band={"status": "bruikbaar", "laag": 12, "hoog": 18},
+        domein=[15, 22],
+        ankers={"q": {"waarde": 21, "status": "bruikbaar"}},
+        punten=[
+            {"multiple": x, "irr": {"waarde": rendement, "status": "bruikbaar"}}
+            for x, rendement in ((15, ".01"), (21, ".10"), (22, ".12"))
+        ],
+    )
+
+    data = schema8(rapportinvoer(run))
+    ladder = data["business_page"]["price_quality_data"]["valuation"]
+    view = data["confidence_page"]["valuation_view"]
+    curve = view["curve"]
+    assert ladder["metric_label"] == curve["metric_label"] == naam
+    assert ladder["current"] == curve["multiple"]["now"] == nu
+    assert ladder["history"] == [curve["history"]["low"], curve["history"]["high"]] == band
+    assert ladder["norm"] == curve["norm"] == float(run["gewogen_omslagmultiple"]["waarde"])
+    assert [m["value"] for m in ladder["scenarios"]] == [
+        float(s["omslagmultiple"]["waarde"]) for s in run["scenarios"]
+    ]
+    assert curve["points"] and curve["domain"] == [min(15, nu, band[0]), max(22, nu)]
+    assert view["subtitle"].startswith("Omslagpunten: modelzone KOPEN vanaf ")
+    render(data)
+
+    positief = next(s for s in run["scenarios"] if s["rol"] == "positief")
+    positief["verkoopaanname"] = {"ev_ebitda" if soort == "p_fcfe" else "p_fcfe": 20}
+    grondslag["historische_band"]["maatstaf"] = "koers/winst"
+    run["historie"]["ev_band"] = {}
+    run["historie"].pop("bij_p0")
+    run.pop("p_fcfe_toets")
+    data = schema8(rapportinvoer(run))
+    ladder = data["business_page"]["price_quality_data"]["valuation"]
+    curve = data["confidence_page"]["valuation_view"]["curve"]
+    assert ladder["current"] is None and ladder["norm"] is None and ladder["history"] == []
+    for veld in ("Positief", "nu", "norm", "historie"):
+        assert f"[ontbreekt: {veld}]" in ladder["note"]
+    assert curve["points"] == [] and "[ontbreekt: curve]" in curve["limitations"]
+    assert next(p for p in curve["paths"] if p["kind"] == "positief")["value"] is None
+    render(data)
 
 
 def _met_waarden(*waarden: SnapshotValue, **run: Any) -> dict[str, Any]:
@@ -170,6 +238,28 @@ def _waarde(
         (bron,),
         False,
     )
+
+
+def test_feitenkaarten_gebruiken_hetzelfde_afgesloten_boekjaar() -> None:
+    bron = SnapshotSource("esef", "filing 2025", "ifrs:DividendsPaid", Decimal(1))
+    dividend = _waarde("betaald_dividend", bron)
+    einddatum = date(2025, 12, 31)
+    kwartaal = ReportingPeriod("kwartaal", "2025-Q4", date(2025, 10, 1), einddatum)
+    kwartaaldividend = replace(dividend, period=kwartaal, value=Decimal(0))
+    vorig_jaar = _waarde("operationele_kasstroom", bron, jaar=2024)
+    kas = _waarde("liquide_middelen", replace(bron, value=Decimal(3)), op=einddatum)
+    kwartaalstand = replace(kas, period=kwartaal, on_date=None, value=Decimal(9))
+    data = _met_waarden(dividend, vorig_jaar, kas, kwartaaldividend, kwartaalstand)
+    kasstroom = data["company_page"]["vulnerability"]
+    balans = data["company_page"]["balance"]
+    assert kasstroom["period"] == balans["period"] == "2025"
+    assert {item["name"]: item["value"] for item in kasstroom["items"]} == {
+        "Betaald dividend": 1.0,
+    }
+    assert "[ontbreekt: Operationele kasstroom]" in kasstroom["note"]
+    assert {item["name"]: item["value"] for item in balans["items"]} == {"Liquide middelen": 3.0}
+    assert "[ontbreekt: Leaseverplichtingen]" in balans["note"]
+    render(data)
 
 
 def _bronnen(data: dict[str, Any]) -> dict[int, dict[str, Any]]:
