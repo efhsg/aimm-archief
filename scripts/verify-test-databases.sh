@@ -129,7 +129,7 @@ for database in $existing; do
 done
 [ "$(roles)" = "$roles_before" ] || fail "rollen of lidmaatschappen gewijzigd door het script"
 [ "$(contents $existing)" = "$contents_before" ] || fail "proefrijen of tabellen gewijzigd door het script"
-case $contents_before in *"aimm_test|public.proef|proefrij-aimm_test "*) ;; *) fail "geen proefrij in aimm_test" ;; esac
+case $contents_before in "aimm_test|"*"|proefrij-aimm_test "*) ;; *) fail "geen proefrij in aimm_test" ;; esac
 
 begin "Provisioningsscript opnieuw: toestand gelijk"
 must sh scripts/test-databases.sh --env-file "$env_file"
