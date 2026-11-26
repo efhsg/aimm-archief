@@ -35,6 +35,7 @@ def _schema(**run: Any) -> dict[str, Any]:
 
 def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
     invoer = rapportinvoer()
+    invoer = replace(invoer, security=replace(invoer.security, name="Financieel advies Groep NV"))
     eerste, tweede = render(schema8(invoer)), render(schema8(invoer))
     assert eerste == tweede
     assert eerste.count(b"/Type /Page\n") + eerste.count(b"/Type /Page ") == 5

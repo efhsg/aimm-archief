@@ -412,10 +412,11 @@ def draw(c: Any, data: Data, source_page: int) -> None:
     c.scale(A4[0] / 794, A4[1] / 1123)
     p = Pen(c)
     rightw = stringWidth(d["dateline"], "C", 12) + 2
+    heading, _, advice = d["header"].rpartition(" · advies ")
+    advice = advice.removesuffix(" (p.1)")
     header = (
-        escape(d["header"])
-        .replace("advies ", '<font color="#1b2430">advies ')
-        .replace(" (p.1)", '</font> <font name="C">(p.1)</font>')
+        f'{escape(heading)} · <font color="{INK}">advies {escape(advice)}</font> '
+        '<font name="C">(p.1)</font>'
     )
     width = 706 - rightw - 12
     header_height = p.text(

@@ -117,3 +117,22 @@ toetst de paginatekst en laat de Ahold-naam en -aanbeveling op de gemelde run st
   op alle betrokken pagina’s. Ook één en vier velden van 300 brede tekens pasten.
 - Shellsyntax, Ruff-formatcontrole en -lint voor de rapportmodule, mypy, de 15 importcontracten
   en `git diff --check` slaagden.
+
+### R1-F3
+
+Op pagina 2 voegde een globale tekstvervanging ook bij ‘advies ’ en ‘ (p.1)’ in de
+effectnaam opmaaktags toe. Bij ‘Financieel advies Groep NV’ bleef daardoor een
+`<font>`-tag open en stopte ReportLab, waardoor de PDF met de volledige naam uitbleef.
+De renderer splitst de kop nu bij het laatste ‘ · advies ’. Eerdere treffers blijven
+gewone tekst. De bestaande opmaak geldt voor het advies en de afsluitende paginaverwijzing.
+
+- De bestaande vijfpaginatest met ‘Financieel advies Groep NV’ gaf vóór de wijziging
+  de parsefout. Na de reparatie slaagden alle 30 tests in `tests/test_rapport.py`.
+- Poppler las bij de gemelde naam, de Ahold- en grensproef en een tweede naam van
+  80 tekens met ‘ · advies ’, ‘(p.1)’ en ‘&’ alle vijf koppen en de aandeelrij volledig uit.
+  Het advies en de paginaverwijzing stonden in alle vier PDF’s op pagina 2 binnen het
+  afdrukgebied en zonder overlap. De getoetste veldteksten en bronmarkeringen verwezen
+  naar de verwachte documenten en passages, ook bij het risico met twee bronnen.
+  Een niet-passende naam van 200 tekens gaf een `ReportError` met ‘Voorpagina’.
+- Ruff-formatcontrole en -lint voor beide gewijzigde Python-bestanden en
+  `git diff --check` slaagden.
