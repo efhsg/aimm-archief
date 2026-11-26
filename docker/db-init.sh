@@ -4,6 +4,10 @@
 #              (eigenaar van de tabellen blijft POSTGRES_USER, de migratierol);
 #              de rechten per tabel geeft de migratie.
 #   aimm_test  eigenaar van de aparte testdatabase aimm_test, voor integratietests.
+#              Alleen in een testproject (niet aimm-dev, niet onbekend) ook van de
+#              werkerdatabases aimm_test_gw0 t/m aimm_test_gw3 voor de parallelle suite,
+#              met dezelfde rechten; scripts/test-databases.sh maakt ze op een bestaand
+#              volume.
 # Elke rol mag alleen verbinden met zijn eigen database.
 #
 # Alleen in een geïsoleerde testomgeving (AIMM_DB_TEST_AS_APP=1; docker/setup-env.sh zet
@@ -19,16 +23,18 @@ case ${AIMM_DB_TEST_AS_APP:-} in
     '' | 0) test_as_app=false ;;
     *) echo "AIMM_DB_TEST_AS_APP moet 1, 0 of leeg zijn" >&2; exit 1 ;;
 esac
-if [ "$test_as_app" = true ]; then
-    case ${AIMM_COMPOSE_PROJECT:-} in
-        '' | aimm-dev)
-            echo "Geweigerd: AIMM_DB_TEST_AS_APP=1 alleen in een testomgeving, niet voor project '${AIMM_COMPOSE_PROJECT:-onbekend}'" >&2
-            exit 1 ;;
-    esac
+case ${AIMM_COMPOSE_PROJECT:-} in
+    '' | aimm-dev) test_project=false ;;
+    *) test_project=true ;;
+esac
+if [ "$test_as_app" = true ] && [ "$test_project" = false ]; then
+    echo "Geweigerd: AIMM_DB_TEST_AS_APP=1 alleen in een testomgeving, niet voor project '${AIMM_COMPOSE_PROJECT:-onbekend}'" >&2
+    exit 1
 fi
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
     -v app_db="$POSTGRES_DB" \
     -v test_as_app="$test_as_app" \
+    -v test_project="$test_project" \
     -v app_password="$AIMM_DB_APP_PASSWORD" \
     -v test_password="$AIMM_DB_TEST_PASSWORD" <<'SQL'
 CREATE ROLE aimm_app LOGIN PASSWORD :'app_password'
@@ -42,5 +48,13 @@ REVOKE ALL ON DATABASE aimm_test FROM PUBLIC;
 GRANT CONNECT, TEMPORARY ON DATABASE aimm_test TO aimm_test;
 \if :test_as_app
 GRANT aimm_app TO aimm_test WITH ADMIN FALSE, INHERIT FALSE, SET TRUE;
+\endif
+-- Werkerdatabases: zelfde eigenaar en ACL als aimm_test (gelijk aan scripts/test-databases.sh).
+\if :test_project
+SELECT format('CREATE DATABASE %I OWNER aimm_test', name),
+       format('REVOKE ALL ON DATABASE %I FROM PUBLIC', name),
+       format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO aimm_test', name)
+FROM unnest(ARRAY['aimm_test_gw0', 'aimm_test_gw1', 'aimm_test_gw2', 'aimm_test_gw3']) AS name
+\gexec
 \endif
 SQL
