@@ -3,7 +3,7 @@
 Geport uit aandeel 3.57.2: audit_alternatives_layout.py (_draw, _alternatives, _glossary,
 diamond, text_height). Aangepast voor AIMM: kolom 'gewicht verliesscenario's', rijen met alleen
 een status, risico's en volgmomenten als oordeel (O) met bronnen, en een volledige bronnenlijst
-met vindplaats en publicatiedatum.
+met vindplaats en publicatiedatum, gegroepeerd per gedeelde herkomst.
 """
 
 # ruff: noqa: PLR0912, PLR0915, RUF001 — letterlijke handoffgeometrie met Nederlandse typografie
@@ -250,26 +250,36 @@ def _risks(view: Data, p: Drawing, top: float) -> float:
     return float(y)
 
 
+def _source_label(row: Data) -> str:
+    """Badge, gedeelde herkomst en per bronmarkering de vindplaats. Binnen een groep houdt
+    een harde spatie de markering op de regel van haar vindplaats."""
+    gap = " " if len(row["items"]) == 1 else "\u00a0"
+    items = "; ".join("[" + str(item["id"]) + "]" + gap + item["title"] for item in row["items"])
+    return str(row["badge"] + (" · " + row["title"] + ": " if row["title"] else " ") + items)
+
+
 def _sources(view: Data, p: Drawing, top: float) -> float:
     """Alle bronnen van het rapport: Evidence-herkomst (F), aannamebestand (F) en de
-    vastgelegde vindplaats van elk oordeel (O), met publicatiedatum of 'onbekend'."""
+    vastgelegde vindplaats van elk oordeel (O), met publicatiedatum of 'onbekend'.
+
+    AIMM: een gedeelde herkomst staat één keer, met per bronmarkering de eigen vindplaats en
+    datum. Losse bronnen staan in twee kolommen, een herkomst met meerdere markeringen over
+    de volle breedte.
+    """
     t = p.text
     t("F/O · Bronnen en vindplaatsen", 30, top, 535, 10.5, True, maxh=16)
     y = top + 20
-    rows = view["sources_view"]
-    count = max(1, (len(rows) + 1) // 2)
+    labels = [(row, _source_label(row)) for row in view["sources_view"]]
+    single = [entry for entry in labels if len(entry[0]["items"]) == 1]
+    count = (len(single) + 1) // 2
     for row_index in range(count):
         selected = [
-            (col, rows[col * count + row_index])
+            (col, *single[col * count + row_index])
             for col in range(2)
-            if col * count + row_index < len(rows)
+            if col * count + row_index < len(single)
         ]
-        labels = [
-            (col, row, row["badge"] + " [" + str(row["id"]) + "] " + row["title"])
-            for col, row in selected
-        ]
-        height = max(text_height(p, label, 262) for _, _, label in labels) + 3
-        for col, row, label in labels:
+        height = max(text_height(p, label, 262) for _, _, label in selected) + 3
+        for col, row, label in selected:
             x = 30 + col * 273
             t(label, x, y, 262, 8.5, color=MUTED, maxh=height)
             if row.get("url"):
@@ -277,6 +287,9 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
                     row["url"], (x, 842 - y - height, x + 262, 842 - y), relative=0, thickness=0
                 )
         y += height
+    for row, label in labels:
+        if len(row["items"]) > 1:
+            y += t(label, 30, y, 535, 8.5, color=MUTED, maxh=1000) + 3
     return float(y)
 
 

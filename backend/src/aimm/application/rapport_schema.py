@@ -66,8 +66,8 @@ def _lijst(waarde: Json, pad: str) -> list[Json]:
     return waarde
 
 
-def getal(waarde: Json) -> float | None:
-    """Een opgeslagen Decimal als float voor de geometrie; None blijft None."""
+def _decimaal(waarde: Json) -> Decimal | None:
+    """Een opgeslagen getal op zijn opgeslagen precisie; None blijft None."""
     if waarde is None:
         return None
     if isinstance(waarde, bool) or not isinstance(waarde, int | Decimal | str):
@@ -78,7 +78,13 @@ def getal(waarde: Json) -> float | None:
         raise ValueError(f"Ongeldig getal in de run: {waarde!r}") from None
     if not decimaal.is_finite():
         raise ValueError(f"Ongeldig getal in de run: {waarde!r}")
-    return float(decimaal)
+    return decimaal
+
+
+def getal(waarde: Json) -> float | None:
+    """Een opgeslagen Decimal als float voor de geometrie; None blijft None."""
+    decimaal = _decimaal(waarde)
+    return None if decimaal is None else float(decimaal)
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,6 +186,10 @@ class Bronnen:
                     ("snapshot", bron.source, bron.origin, bron.source_path or ""),
                     {
                         "title": f"{soort} · {bron.origin}",
+                        # P. 5 noemt de gedeelde herkomst één keer; de vindplaats staat er
+                        # zonder het herhaalde oorsprong-ID.
+                        "group": f"{soort} · {bron.origin}",
+                        "place": bron.source_path.removeprefix(f"{bron.origin} "),
                         "short_title": soort,
                         "kind": "snapshot",
                         "url": None,
@@ -218,6 +228,8 @@ class Bronnen:
                 ("analist", str(item)),
                 {
                     "title": f"Aannamebestand · {item}",
+                    "group": "Aannamebestand · analistinvoer bij de run",
+                    "place": str(item),
                     "short_title": "Aannamebestand",
                     "kind": "analist",
                     "url": None,
@@ -284,9 +296,10 @@ def _koersdatum(waarden: Document) -> date:
     if any(deel is None for deel in delen):
         raise ValueError("peildatum (jaar, maand, dag) ontbreekt in de run")
     try:
-        getallen = [getal(deel) for deel in delen]
-        # Eerst toetsen dat elk deel een geheel getal is; int() zou een fractie afkappen.
-        if not all(g is not None and g.is_integer() for g in getallen):
+        # Toets op de opgeslagen precisie dat elk deel een geheel getal is: een float rondt
+        # 20.0000000000000001 af tot 20 en int() kapt een fractie af.
+        getallen = [_decimaal(deel) for deel in delen]
+        if not all(g is not None and g == g.to_integral_value() for g in getallen):
             raise ValueError
         return date(*(int(g) for g in getallen if g is not None))
     except ValueError:
@@ -1272,19 +1285,32 @@ def _pagina5(ctx: _Context) -> Data:
                 "signal": "O" if oordeel else "—",
             }
         )
-    bronnen = []
+    # Een gedeelde herkomst (Evidence-bron met oorsprong, of het aannamebestand) staat één
+    # keer; elke bronmarkering houdt daaronder haar eigen vindplaats en datum.
+    bronnen: list[Data] = []
+    groepen: dict[str, Data] = {}
     for bron in ctx.bronnen.rijen:
         datum = bron.get("date")
         datumtekst = datum_kort(date.fromisoformat(datum)) if datum else "publicatiedatum onbekend"
-        onderdelen = [bron["title"], bron.get("location"), datumtekst, bron.get("detail")]
-        bronnen.append(
-            {
-                "id": bron["id"],
+        herkomst = bron.get("group")
+        groep = groepen.get(herkomst) if herkomst else None
+        if groep is None:
+            groep = {
                 "badge": {"snapshot": "F", "document": "O", "analist": "F"}[bron["kind"]],
-                "title": " · ".join(str(o) for o in onderdelen if o),
+                "title": herkomst or "",
                 "url": bron.get("url"),
-                "kind": bron["kind"],
+                "items": [],
             }
+            bronnen.append(groep)
+            if herkomst:
+                groepen[herkomst] = groep
+        onderdelen = (
+            [bron["place"], datumtekst]
+            if herkomst
+            else [bron["title"], bron.get("location"), datumtekst, bron.get("detail")]
+        )
+        groep["items"].append(
+            {"id": bron["id"], "title": " · ".join(str(o) for o in onderdelen if o)}
         )
     zone = _zonelabel(ctx.uitvoer.get("modelzone"))
     return {

@@ -122,6 +122,28 @@ Dit herstel vervangt de bronnoot van R2-F2. P. 4 heeft nu een eigen brontabel.
 | `sh -n scripts/verify-ahold-keten-live.sh` | Exit 0 |
 | `sh scripts/verify-ahold-keten-live.sh --acceptatie` | Niet gedraaid. Het herstel is niet gecommit en het script test alleen de gecommitte HEAD. Ik commit niet zelf; dat doet de lus. |
 
+## Herstel na review R4
+
+Dit herstel vervangt de bronnenlijst van p. 5 uit R3-F1 en de datumcontrole van R3-F3.
+
+| Bevinding | Waarom de eis nu geldt | Bewijs |
+|---|---|---|
+| R4-F1 · bronnenlijst op p. 5 loopt over | P. 5 noemt een gedeelde herkomst één keer: ‘ESEF · ‹filing-ID›’, ‘EODHD · ‹levering›’ of ‘Aannamebestand · analistinvoer bij de run’. Daaronder staat per bronmarkering de eigen vindplaats en de datum, of ‘publicatiedatum onbekend’. Het filing-ID dat Evidence vóór een ESEF-vindplaats zet, staat alleen in de kop. Een herkomst met meerdere markeringen loopt over de volle breedte; elke regel begint met haar markering. Losse bronnen, zoals citaten, blijven in twee kolommen met hun link. Het register (`sources7`) en de markeringen op p. 1–4 zijn ongewijzigd. Past de lijst niet, dan blijft het een weigering (409). | Download via HTTP (`_vier_boekjaren_in_de_download`). De proefwaarden hebben nu de vorm van Evidence: ‘‹filing-ID› ifrs-full:Revenue ‹periode›’ en ‘Financials.Income_Statement.yearly.‹datum›.totalRevenue’ met een leverings-UUID. De download geeft 200 en vijf pagina's. Geen twee woordvakken overlappen meer dan een halve punt (`pdftotext -bbox`, alle pagina's). Elke markering van p. 4 leidt op p. 5 naar de herkomst, vindplaats en datum van die waarde. Met de oude code gaf dezelfde test 409 ‘inhoud past niet op pagina’ (`pytest-integratie-rood-f1.log`). Daarnaast `test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas`, ook met een weigering bij een te lange lijst. P. 4 en p. 5 van de download bekeken als PNG (`r4-download-p4.png`, `r4-download-p5.png`). |
+| R4-F2 · `peildatum.dag` = `20.0000000000000001` | `_koersdatum` toetst jaar, maand en dag als Decimal, op de opgeslagen precisie. Pas een geheel getal wordt een datumdeel. Er is geen omzetting naar `float` meer vóór de controle. | HTTP: `test_rapport_integration.py` zet `dag` op `"onbekend"`, `"20.5"`, het getal `20.0000000000000001` en dezelfde waarde als tekst. Elk geeft 409, geen `%PDF` en de oorzaak in `detail`. Daarna staat de opgeslagen dag terug: 200, dezelfde bytes als vóór de proef, een ongewijzigde runrij en ‘koers 21 nov 2026’ op p. 1. Met de oude code gaf het getal 200 met een PDF (`pytest-integratie-rood-f2.log`). Ook in `test_onvolledige_run_geeft_een_weigering_met_oorzaak`. |
+
+Gemeten ruimte op p. 5 (onderkant van de inhoud, grens 755): 727 in de download met vier
+boekjaren, 750 in de kerntest. Vóór het herstel was de lijst 359 punten hoog, nu 245.
+
+| Opdracht (herstel R4) | Uitkomst en log in `artifacts/r2-rapport/` |
+|---|---|
+| `uv run --locked pytest -q tests/test_rapport.py` | 16 geslaagd |
+| `docker compose run --build --rm -T test pytest -o addopts= -q -m integration tests/test_rapport_integration.py` | Exit 0, 1 geslaagd. `pytest-integratie-11.log` |
+| Dezelfde test met de oude `rapport_schema.py` en `audit.py` | Exit 1, twee keer: 409 bij vier boekjaren en 200 bij `20.0000000000000001`. `pytest-integratie-rood-f1.log`, `pytest-integratie-rood-f2.log` |
+| `sh scripts/check.sh` | Exit 0, `LAAG 1 GESLAAGD`, 587 geslaagd. `check-8.log` |
+| `twee_renders.py` in de testimage (na de rendererwijziging) | 5 pagina's, tekst en pixels gelijk. `twee-renders-5.log` |
+| `sh -n scripts/verify-ahold-keten-live.sh` | Exit 0 |
+| `sh scripts/verify-ahold-keten-live.sh --acceptatie` | Niet gedraaid. `git status --short` toont gewijzigde bestanden en het script test alleen de gecommitte HEAD. Ik commit niet zelf; dat doet de lus. |
+
 ## Bestanden en controles
 
 - **Nieuw**: `backend/src/aimm/report/` (10 bestanden), `application/rapport.py`, `application/rapport_schema.py`, migratie `0029_onderbouwing.py`, `tests/rapport_fixture.py`, `tests/test_rapport.py`, `tests/test_onderbouwing_integration.py` en `tests/test_rapport_integration.py`.
@@ -142,7 +164,8 @@ aangepast en de herhaling slaagde.
 
 ## Open
 
-- **Acceptatiescript**: de live acceptatie met `--acceptatie` is ook na herstel R3 niet uitgevoerd. Blokkade: het herstel is niet gecommit en het script test alleen de gecommitte HEAD. De acceptatieomgeving bestaat: `pm36-wt245-0e1407`, alleen `db` draait, en haar database bevat nog geen runs. Onbewezen zijn dus nog: de exacte decimalen in de derde gevoeligheid (R2-F1), de keuze via de waarneming-ID naast het Q4-bericht (R2-F5, R3-F2), de afwijkende slotkoers op de proefdag, het advies met vaste eerdere tijd en de omslagpunten op p. 3. Het script faalt hard als een van deze niet uitkomt. `scripts/verify-select.sh` (na de commit) is om dezelfde reden niet gedraaid.
-- **Ruimte voor bronnen op p. 5**: elke vindplaats krijgt een eigen nummer. Een vindplaats met een lange naam beslaat twee regels. P. 5 heeft ruimte voor ongeveer 20 tot 36 bronnen. Een echt Ahold-snapshot kan meer bronnen hebben: omzet en vrije kasstroom over alle boekjaren op p. 2, en zeven feiten op p. 4, elk met ESEF en EODHD. Dat is niet getoetst, want er is geen echt snapshot beschikbaar buiten `aimm-dev`. Past de lijst niet, dan geeft de download 409 ‘Het rapport past niet’ en geen onjuiste PDF. De liveproef laat zien of dit speelt. Zo ja, dan is een keuze nodig over het groeperen van bronnen op p. 5.
+- **Acceptatiescript**: de live acceptatie met `--acceptatie` is ook na herstel R4 niet uitgevoerd. Blokkade: het herstel is niet gecommit en het script test alleen de gecommitte HEAD. De acceptatieomgeving bestaat (`pm36-wt245-0e1407`, alleen `db` draait). Onbewezen zijn dus nog: de exacte decimalen in de derde gevoeligheid (R2-F1), de keuze via de waarneming-ID naast het Q4-bericht (R2-F5, R3-F2), de afwijkende slotkoers op de proefdag, het advies met vaste eerdere tijd en de omslagpunten op p. 3. Het script faalt hard als een van deze niet uitkomt. `scripts/verify-select.sh` (na de commit) is om dezelfde reden niet gedraaid.
+- **Ruimte voor bronnen op p. 5**: groeperen haalt de herhaalde herkomst weg, maar een vindplaats in de vorm van Evidence vult zelf bijna een regel. Elke bronmarkering kost dus ongeveer één regel van 10 punten. Met één alternatievenrij passen de zestien vindplaatsen van de proef plus ongeveer twee regels. Elke extra alternatievenrij kost 33 punten. Een echt Ahold-snapshot heeft meer bronnen: de voorpagina, omzet en vrije kasstroom per boekjaar op p. 2 en zeven feiten op p. 4, elk met ESEF en EODHD. Ik schat dat op ongeveer veertig markeringen; geteld is dat niet, want er is geen echt snapshot buiten `aimm-dev`. De liveproef geeft dan waarschijnlijk 409 ‘Het rapport past niet’ en geen onjuiste PDF. Dat vraagt een keuze die deze opdracht niet maakt: een kortere notatie van de vindplaats, of minder markeringen op p. 2 en p. 4.
+- **Rand op p. 4**: in de download staat ‘EBIT · EUR’ direct onder de rij EBIT-cijfers. De woordvakken raken elkaar (0,02 punt ertussen) en overlappen niet. Dit is niet gewijzigd.
 - **Browser**: Analyse met de knop **Rapport** is niet bekeken op 375 en 1280 px.
 - **Ontbrekende gegevens**: AIMM heeft geen sector, koersbereik over 12 maanden, sectorgenoten, omzetblootstelling of controlepunten. Het rapport toont daarvoor ‘[ontbreekt: …]’.

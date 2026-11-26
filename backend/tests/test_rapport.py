@@ -103,9 +103,8 @@ def test_lacunes_worden_benoemd() -> None:
 def test_bronnen_koppelen_oordeel_aan_vindplaats_en_publicatiedatum() -> None:
     data = _schema()
     risico = data["cover"]["risico"]
-    titels = {b["id"]: b["title"] for b in data["audit_page"]["prepared"]["sources_view"]}
     assert len(risico["source_refs"]) == 2
-    getoond = [titels[n] for n in risico["source_refs"]]
+    getoond = [vindplaatsen_p5(data)[n][1] for n in risico["source_refs"]]
     assert any("passage 2" in t and "publicatiedatum onbekend" in t for t in getoond)
     assert any("passage 1" in t and "24 nov 2026" in t for t in getoond)
 
@@ -192,6 +191,13 @@ def _koppeling(data: dict[str, Any]) -> dict[str, tuple[set[str], set[str]]]:
     }
 
 
+def _nummers(data: dict[str, Any], waarde: SnapshotValue) -> list[int]:
+    """De bronnummers van één snapshotwaarde, in de volgorde van haar bronnen."""
+    nummers = {(b["title"], b["location"]): b["id"] for b in data["sources7"]}
+    soort = {"esef": "ESEF", "eodhd": "EODHD"}
+    return [nummers[f"{soort[b.source]} · {b.origin}", b.source_path] for b in waarde.sources]
+
+
 def test_omzet_en_ebit_uit_een_filing_houden_elk_hun_vindplaats() -> None:
     ebit = SnapshotSource("esef", "filing 2025", _EBIT_PAD, Decimal(80))
     data = _met_waarden(_waarde("bedrijfsresultaat_ifrs", ebit))
@@ -203,33 +209,71 @@ def test_omzet_en_ebit_uit_een_filing_houden_elk_hun_vindplaats() -> None:
     assert len([b for b in data["sources7"] if b["location"] == "ifrs:Revenue"]) == 1
 
 
+_LEVERING = "0b2f6c1e-5d3a-4e58-9c57-3f1a2b4c5d6e"
+
+
 def vier_boekjaren() -> tuple[SnapshotValue, ...]:
-    """Vier boekjaren waarin ESEF en EODHD elk omzet en EBIT bevestigen: zestien bronnen."""
+    """Vier boekjaren waarin ESEF en EODHD elk omzet en EBIT bevestigen: zestien bronnen, met
+    vindplaatsen zoals Evidence ze vastlegt (filing-ID met feit en periode, leveringspad)."""
     waarden = []
     for jaar in range(2022, 2026):
-        for begrip, pad, eodhd_pad, bedrag in (
-            ("netto_omzet", f"ifrs:Revenue {jaar}", f"{jaar}.totalRevenue", 1000 + jaar),
-            ("bedrijfsresultaat_ifrs", f"{_EBIT_PAD} {jaar}", f"{jaar}.operatingIncome", 80),
+        filing = str(5520000 + jaar)
+        periode = f"{jaar - 1}-12-30T00:00:00/{jaar}-12-29T00:00:00"
+        for begrip, feit, veld, bedrag in (
+            ("netto_omzet", "ifrs-full:Revenue", "totalRevenue", 1000 + jaar),
+            (
+                "bedrijfsresultaat_ifrs",
+                _EBIT_PAD.replace("ifrs:", "ifrs-full:"),
+                "operatingIncome",
+                80,
+            ),
         ):
-            esef = SnapshotSource("esef", f"filing {jaar}", pad, Decimal(bedrag))
-            eodhd = SnapshotSource("eodhd", "levering 1", eodhd_pad, Decimal(bedrag))
+            esef = SnapshotSource("esef", filing, f"{filing} {feit} {periode}", Decimal(bedrag))
+            eodhd_pad = f"Financials.Income_Statement.yearly.{jaar}-12-31.{veld}"
+            eodhd = SnapshotSource("eodhd", _LEVERING, eodhd_pad, Decimal(bedrag))
             waarde = _waarde(begrip, esef, jaar=jaar)
             waarden.append(replace(waarde, sources=(esef, eodhd)))
     return tuple(waarden)
 
 
+def vindplaatsen_p5(data: dict[str, Any]) -> dict[int, tuple[str, str]]:
+    """Per bronmarkering de herkomst en de eigen regel (vindplaats en datum) op p. 5."""
+    return {
+        item["id"]: (rij["title"], item["title"])
+        for rij in data["audit_page"]["prepared"]["sources_view"]
+        for item in rij["items"]
+    }
+
+
 def test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas() -> None:
     invoer = rapportinvoer()
-    data = schema8(replace(invoer, snapshot=replace(invoer.snapshot, values=vier_boekjaren())))
+    waarden = vier_boekjaren()
+    data = schema8(replace(invoer, snapshot=replace(invoer.snapshot, values=waarden)))
     assert _koppeling(data) == {
-        str(j): (
-            {f"ifrs:Revenue {j}", f"{j}.totalRevenue"},
-            {f"{_EBIT_PAD} {j}", f"{j}.operatingIncome"},
+        w.period.label: tuple(  # type: ignore[union-attr]
+            {b.source_path for b in v.sources} for v in waarden if v.period == w.period
         )
-        for j in range(2022, 2026)
+        for w in waarden
     }
+    # P. 5 noemt elke gedeelde herkomst één keer; elke markering houdt haar eigen vindplaats
+    # (zonder het herhaalde filing-ID) en haar datum.
+    rijen = data["audit_page"]["prepared"]["sources_view"]
+    assert len([r for r in rijen if r["title"] == f"EODHD · {_LEVERING}"]) == 1
+    assert len([r for r in rijen if r["title"].startswith("ESEF · ")]) == 4
+    getoond = vindplaatsen_p5(data)
+    for waarde in waarden:
+        assert waarde.period is not None
+        jaar = waarde.period.label
+        for bron, nummer in zip(waarde.sources, _nummers(data, waarde), strict=True):
+            soort = "ESEF" if bron.source == "esef" else "EODHD"
+            plaats = bron.source_path.removeprefix(bron.origin + " ")
+            assert getoond[nummer] == (f"{soort} · {bron.origin}", f"{plaats} · 31 dec {jaar}")
     pdf = render(data)
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
+    # Past de gegroepeerde lijst niet op p. 5, dan blijft het een weigering.
+    rijen.extend(copy.deepcopy(rijen) * 2)
+    with pytest.raises(ReportError, match="Verantwoording"):
+        render(data)
 
 
 def test_p0_volgt_de_vastgelegde_herkomst() -> None:
@@ -274,10 +318,13 @@ def test_kasstroompaden_van_nul_blijven_zonder_snapshothistorie() -> None:
 
 def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.MonkeyPatch) -> None:
     run: Any = run_document()
-    for dag in ("onbekend", "20.5"):
+    # Een fractie onder de precisie van een float blijft een fractie.
+    for dag in ("onbekend", "20.5", Decimal("20.0000000000000001")):
         run["_opgelost"]["waarden"]["peildatum"]["dag"] = dag
         with pytest.raises(ValueError, match="peildatum in de run is geen geldige datum"):
             schema8(rapportinvoer(copy.deepcopy(run)))
+    run["_opgelost"]["waarden"]["peildatum"]["dag"] = KOERSDATUM.day
+    assert schema8(rapportinvoer(copy.deepcopy(run)))["as_of"] == KOERSDATUM.isoformat()
     del run["_opgelost"]["waarden"]["peildatum"]["dag"]
     with pytest.raises(ValueError, match="peildatum"):
         schema8(rapportinvoer(run))
