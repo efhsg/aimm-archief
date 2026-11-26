@@ -434,7 +434,7 @@ function ReportDownload({ run, securityId, onLocked }: { run: Analysis; security
         {busy ? "Bezig…" : "Rapport"}
       </button>
       {downloaded && <StatusLine>Rapport gedownload · {formatDateTime(downloaded)}</StatusLine>}
-      {failure && <p role="alert">Geen rapport: {failure}</p>}
+      {failure && <LoadError onRetry={() => void download()}>Geen rapport: {failure}</LoadError>}
     </div>
   </section>;
 }

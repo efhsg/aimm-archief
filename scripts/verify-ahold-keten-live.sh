@@ -634,7 +634,7 @@ PY
     say "Ahold met uitgifte en gevoeligheden: $origin/aandelen/$security_id#analyse/$uitkering_run"
     say "$(grep '^Netto uitkeringsrendement' "$out")"
 
-    begin "R2: run met lagere verkoopwaardering als derde gevoeligheid"
+    begin "R2: run met lagere verkoopwaardering als derde gevoeligheid en een waarderingsbasis"
     db_sql "SELECT resolved_input->'waarden'->'scenarios' FROM analytics.runs WHERE id = '$uitkering_run'"
     cp "$out" "$scratch/r2-scenarios.json"
     python3 - "$scratch/ahold-uitkeringen.json" "$scratch/r2-scenarios.json" "$scratch/uitkering-run.json" <<'PY' >"$scratch/ahold-r2.json"
@@ -652,12 +652,20 @@ for scenario in scenarios:
 aannames["gevoeligheden"].append({
     "waarde": {"naam": "Lagere verkoopwaardering", "wijzigingen": {"scenarios": scenarios}},
     "reden": "Proefinvoer acceptatie R2: verkoop op H tegen 80% van P0 in elk scenario."})
+# Proefinvoer: een verkoopmaatstaf per aandeel op H en een expliciete netto brug van nul,
+# zodat de waarderingscurve op p. 3 omslagpunten van de modelzone heeft.
+aannames["waarderingsbasis"] = {
+    # JSON-getallen: lees_document leest ze als Decimal.
+    "waarde": {"maatstaf_op_h": 2.6, "netto_brug_op_h": {
+        rol: 0 for rol in ("negatief", "bescheiden tegenvaller", "basis", "positief")}},
+    "reden": "Proefinvoer acceptatie R2: winst per aandeel op H; netto brug nul."}
 print(json.dumps(aannames))
 PY
     must analyse_stdin "$scratch/ahold-r2.json" run --effect "$security_id" --snapshot "$snapshot_id"
     r2_run=$(awk '/^Run / {print $2}' "$out")
 
-    begin "R2: twee proefdocumenten, twee onderbouwde adviezen en een later snapshot"
+    begin "R2: twee proefdocumenten, een keuze voor de omzetbron en een later snapshot"
+    later_dag=$(date -u +%F)
     cat >"$scratch/r2-voorbereiding.py" <<'PY'
 import json, sys
 from datetime import UTC, date, datetime
@@ -667,7 +675,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
 from aimm.evidence.contracts import ChoiceInput, DocumentUpload, ObservationInput, WebPage
 
-effect = UUID(sys.argv[1])
+effect, run_snapshot, later_dag = UUID(sys.argv[1]), UUID(sys.argv[2]), date.fromisoformat(sys.argv[3])
 runtime = Runtime(load_settings())
 nu = lambda: datetime.now(UTC)
 HTML = (b"<html><head><title>Proefpublicatie acceptatie R2</title>"
@@ -686,6 +694,16 @@ def uitlezen(document_id: UUID) -> None:
                                        document_id, start.run_id, nu)
     assert gelezen is not None and gelezen.status == "gereed", gelezen
 
+def omzet_2025(snapshot):
+    rij = next(w for w in snapshot.values if w.concept == "netto_omzet"
+               and w.period is not None and w.period.label == "2025")
+    return {"waarde": str(rij.value), "herkomst": rij.origin,
+            "bronnen": sorted({b.source for b in rij.sources})}
+
+def slotkoers(snapshot):
+    rij = next(w for w in snapshot.values if w.concept == "slotkoers")
+    return {"waarde": str(rij.value), "handelsdatum": str(rij.sources[0].on_date)}
+
 try:
     publicatie = use_cases.add_document_from_url(
         runtime.securities, runtime.evidence, runtime.document_storage,
@@ -701,18 +719,70 @@ try:
                        "overig", "Proefupload zonder URL"), nu()).document
     for document in (publicatie, upload):
         uitlezen(document.id)
-    # Een later snapshot met een andere waarde en bron voor de netto-omzet 2025.
+    # Het latere snapshot: een latere peildatum (andere slotkoers) en voor de netto-omzet
+    # 2025 een gekozen documentwaarde in plaats van de ESEF-waarde van het runsnapshot.
     use_cases.record_observation(runtime.securities, runtime.evidence, effect,
         ObservationInput("netto_omzet", "2025", "1000", "EUR", upload.id, 2,
                          "Proefwaarneming acceptatie R2"), nu())
+    use_cases.record_choice(runtime.securities, runtime.evidence, effect,
+        ChoiceInput("netto_omzet", "2025", "document", "Proefkeuze acceptatie R2"), nu())
+    later = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, later_dag,
+                                    nu()).snapshot
+    oud = use_cases.snapshot(runtime.securities, runtime.evidence, effect, run_snapshot)
+    verschil = {"run": {"id": str(oud.id), "peildatum": str(oud.reference_date),
+                        "slotkoers": slotkoers(oud), "omzet": omzet_2025(oud)},
+                "later": {"id": str(later.id), "peildatum": str(later.reference_date),
+                          "slotkoers": slotkoers(later), "omzet": omzet_2025(later)}}
+    assert verschil["later"]["id"] != verschil["run"]["id"], verschil
+    assert verschil["later"]["slotkoers"]["waarde"] != verschil["run"]["slotkoers"]["waarde"], verschil
+    assert verschil["later"]["omzet"]["waarde"] != verschil["run"]["omzet"]["waarde"], verschil
+    assert verschil["later"]["omzet"]["bronnen"] == ["document"], verschil
+    assert "document" not in verschil["run"]["omzet"]["bronnen"], verschil
+    print("SNAPSHOTS", json.dumps(verschil))
     print(json.dumps({"publicatie": str(publicatie.id), "upload": str(upload.id)}))
 finally:
     runtime.dispose()
 PY
-    must dc exec -T api python -c "$(cat "$scratch/r2-voorbereiding.py")" "$security_id"
+    must dc exec -T api python -c "$(cat "$scratch/r2-voorbereiding.py")" "$security_id" "$snapshot_id" "$later_dag"
+    expect "SNAPSHOTS"
+    grep '^SNAPSHOTS ' "$out" | sed 's/^SNAPSHOTS //' >"$scratch/r2-snapshots.json"
     tail -n 1 "$out" >"$scratch/r2-documenten.json"
+
+    begin "R2: twee onderbouwde adviezen op verschillende dagen"
+    # Het oudere advies krijgt een vaste eerdere dag via de echte use-case; het nieuwste
+    # wordt nu vastgelegd, na de publicatie van 24 november.
+    cat >"$scratch/r2-advies.py" <<'PY'
+import sys
+from datetime import UTC, datetime
+from uuid import UUID
+from pydantic import TypeAdapter
+from aimm.application import analysis_decisions
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.equity_intelligence.contracts import AanbevelingInput
+
+if len(sys.argv) > 2:
+    moment = datetime.fromisoformat(sys.argv[2])
+    assert moment < datetime.now(UTC), moment
+
+    class Eerder(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return moment
+
+    analysis_decisions.datetime = Eerder
+runtime = Runtime(load_settings())
+try:
+    advies = TypeAdapter(AanbevelingInput).validate_json(sys.stdin.read())
+    vastgelegd = analysis_decisions.aanbeveling_vastleggen(runtime.dossier, UUID(sys.argv[1]), advies)
+    print("AANBEVELING", vastgelegd.id, vastgelegd.tijdstip.date().isoformat())
+finally:
+    runtime.dispose()
+PY
     r2_advies() {
-        python3 - "$scratch/r2-documenten.json" "$1" <<'PY' >"$scratch/r2-advies-$1.json"
+        soort=$1
+        shift
+        python3 - "$scratch/r2-documenten.json" "$soort" <<'PY' >"$scratch/r2-advies-$soort.json"
 import json, sys
 documenten = json.load(open(sys.argv[1]))
 pub, upload = documenten["publicatie"], documenten["upload"]
@@ -732,13 +802,16 @@ advies |= {"dragende_aannames": ["Gewogen IRR uit de run boven q"],
            "auteur": "AIMM-acceptatie R2"}
 print(json.dumps(advies))
 PY
-        dc exec -T api aimm aanbeveling vastleggen "$r2_run" <"$scratch/r2-advies-$1.json"
+        dc exec -T api python -c "$(cat "$scratch/r2-advies.py")" "$r2_run" "$@" \
+            <"$scratch/r2-advies-$soort.json"
     }
-    must r2_advies oud
+    must r2_advies oud 2026-11-21T09:00:00+00:00
+    expect "AANBEVELING"
+    oud_advies=$(awk '/^AANBEVELING / {print $3}' "$out")
     must r2_advies nieuw
-    must call_api "$security_id" snapshot
-    later_snapshot=$(cat "$out")
-    [ "$later_snapshot" != "$snapshot_id" ] || fail "het latere snapshot is gelijk aan dat van de run"
+    expect "AANBEVELING"
+    nieuw_advies=$(awk '/^AANBEVELING / {print $3}' "$out")
+    [ "$oud_advies" != "$nieuw_advies" ] || fail "beide adviezen hebben datum $oud_advies"
 
     begin "R2: rapport downloaden en per pagina toetsen"
     rapport_pdf() {
@@ -753,36 +826,70 @@ with urllib.request.urlopen(req, timeout=180) as answer:
 ' "$1" "$2" >"$3"
     }
     rapport_pdf "$security_id" "$r2_run" "$scratch/r2-rapport.pdf" || fail "rapport niet gedownload"
-    dc exec -T api pdftotext -layout - - <"$scratch/r2-rapport.pdf" >"$scratch/r2-rapport.txt" \
+    # -raw volgt de tekenvolgorde: een alinea blijft aaneen, ook naast een andere kolom.
+    dc exec -T api pdftotext -raw - - <"$scratch/r2-rapport.pdf" >"$scratch/r2-rapport.txt" \
         || fail "pdftotext faalde"
     must call_api "$security_id" analyse "$r2_run"
     cp "$out" "$scratch/r2-run.json"
     cat >"$scratch/r2-controle.py" <<'PY'
-import json, sys
+import json, re, sys
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 paginas = open(sys.argv[1]).read().split("\f")[:-1]
 analyse = json.load(open(sys.argv[2]))
+snapshots = json.load(open(sys.argv[3]))
+oud_advies, nieuw_advies = date.fromisoformat(sys.argv[4]), date.fromisoformat(sys.argv[5])
 assert len(paginas) == 5, len(paginas)
-p1, p3, p5 = paginas[0], paginas[2], paginas[4]
+p1, p3, p5 = (" ".join(paginas[i].split()) for i in (0, 2, 4))
+MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
+def dag(d):
+    return f"{d.day} {MAANDEN[d.month - 1]} {d.year}"
 def euro(waarde):
     tekst = f"{Decimal(waarde).quantize(Decimal('.01'), ROUND_HALF_UP):,.2f}"
-    return tekst.replace(",", " ").replace(".", ",").replace(" ", ".")
+    return "€" + tekst.replace(",", " ").replace(".", ",").replace(" ", ".")
 def pct(waarde):
     return f"{(Decimal(waarde) * 100).quantize(Decimal('.1'), ROUND_HALF_UP)}".replace(".", ",") + "%"
 s = analyse["samenvatting"]
-for tekst in ("feit", "model", "oordeel", "positie onbekend", "HOUDEN", "KOPEN",
+koersdatum = date.fromisoformat(s["koersdatum"])
+assert oud_advies < nieuw_advies and koersdatum < date(2026, 11, 24) <= nieuw_advies, (
+    koersdatum, oud_advies, nieuw_advies)
+# Het feit (F) uit het runsnapshot: netto-omzet 2025 op de weergaveprecisie van p. 1.
+omzet = Decimal(snapshots["run"]["omzet"]["waarde"])
+deler, naam = next(((d, n) for d, n in ((Decimal("1e9"), "mrd"), (Decimal("1e6"), "mln"))
+                    if abs(omzet) >= d), (Decimal(1), ""))
+feit = f"Netto-omzet boekjaar 2025 (F): {omzet / deler:.1f}".replace(".", ",") + f" {naam} EUR ["
+lager = next(g for g in analyse["gevoeligheden"] if g["naam"] == "Lagere verkoopwaardering")
+assert lager["modelzone"]["waarde"] not in (None, "KOPEN"), lager
+verkoop = (Decimal(s["p0"]) * Decimal("0.8")).quantize(Decimal("0.01"))
+for tekst in ("feit", "model", "oordeel", "positie onbekend",
+              f"koers {dag(koersdatum)} · advies {dag(nieuw_advies)}",
+              "Advies HOUDEN (O) · modelzone KOPEN (M)",
+              "Proef: houden; de publicatie van 24 november meldt aanhoudende prijsdruk.",
               euro(s["p0"]), euro(s["koopgrens"]["waarde"]), pct(s["irr"]["waarde"]),
               "Netto uitkeringsrendement", pct(analyse["uitkeringsrendement"]["totaal"]["waarde"]),
-              "Lagere verkoopwaardering", "Financiering Tesco-overname",
+              f"Lagere verkoopwaardering (verkoop {euro(verkoop)} per aandeel, bij P0 "
+              f"{euro(s['p0'])}): gewogen IRR {pct(lager['irr']['waarde'])} → modelzone "
+              f"{lager['modelzone']['waarde']} · andere zone",
+              "Financiering Tesco-overname: geblokkeerd: Financiering van de Tesco-overname "
+              "niet vastgesteld. · geen zoneomslag",
+              feit,
               "Operationele kasstroom min investeringen plus netto schuldopname."):
-    assert tekst in " ".join(p1.split()), ("p. 1", tekst)
-assert "modelzone" in p3.lower() and "advies" not in p3.lower(), "p. 3"
+    assert tekst in p1, ("p. 1", tekst)
+assert dag(oud_advies) not in p1, ("p. 1 toont het oudere advies", dag(oud_advies))
+# P. 3: een werkelijk omslagpunt dat alleen de modelzone benoemt.
+assert re.search(r"Omslagpunten: modelzone (KOPEN|HOUDEN) vanaf \d+,\d×", p3), p3[:400]
+assert "Geen omslagpunt" not in p3 and "advies" not in p3.lower(), "p. 3"
 for tekst in ("proef-r2-notitie.txt", "publicatiedatum onbekend", "passage 2", "24 nov 2026"):
-    assert tekst in " ".join(p5.split()), ("p. 5", tekst)
+    assert tekst in p5, ("p. 5", tekst)
 print("RAPPORT GETOETST", s["id"])
+print("Later snapshot", snapshots["later"]["peildatum"], "slotkoers",
+      snapshots["run"]["slotkoers"]["waarde"], "→", snapshots["later"]["slotkoers"]["waarde"],
+      "· netto-omzet 2025", snapshots["run"]["omzet"], "→", snapshots["later"]["omzet"])
 PY
-    must python3 "$scratch/r2-controle.py" "$scratch/r2-rapport.txt" "$scratch/r2-run.json"
+    must python3 "$scratch/r2-controle.py" "$scratch/r2-rapport.txt" "$scratch/r2-run.json" \
+        "$scratch/r2-snapshots.json" "$oud_advies" "$nieuw_advies"
     expect "RAPPORT GETOETST"
+    say "$(grep '^Later snapshot' "$out")"
     say "Rapport R2: $origin/aandelen/$security_id#analyse/$r2_run (klik Rapport)"
 fi
 

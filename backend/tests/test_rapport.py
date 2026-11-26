@@ -5,13 +5,20 @@ gevoeligheid die ten onrechte als zoneomslag telt, een gestapelde negatieve inko
 verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst laat overlopen.
 """
 
+import copy
 from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
+from uuid import uuid4
 
 import pytest
-from rapport_fixture import rapportinvoer, run_document
+from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
 
+from aimm.application import rapport
 from aimm.application.rapport_schema import schema8
+from aimm.evidence.contracts import ReportingPeriod, SnapshotSource, SnapshotValue
 from aimm.report import ReportError, render
 
 
@@ -50,9 +57,22 @@ def test_voorpagina_volgt_de_run_en_de_nieuwste_aanbeveling() -> None:
 
 def test_gevoeligheid_telt_alleen_als_omslag_bij_een_ander_zonelabel() -> None:
     hoger, blokkade = _schema()["cover"]["sensitivities"]
-    assert (hoger["zone"], hoger["flip"], hoger["assumption"]) == ("HOUDEN", True, "q")
+    assert (hoger["zone"], hoger["flip"], hoger["assumption"]) == ("HOUDEN", True, "q 20,0%")
     assert (blokkade["zone"], blokkade["flip"]) == (None, False)
     assert blokkade["zone_label"] == "geblokkeerd: Financiering niet vastgesteld."
+
+
+def test_gewijzigde_verkoopwaardering_staat_met_bedrag_en_p0_bij_de_gevoeligheid() -> None:
+    run: Any = run_document()
+    scenarios = copy.deepcopy(run["_opgelost"]["waarden"]["scenarios"])
+    for scenario in scenarios:
+        scenario["verkoopaanname"] = {"naam": "Lager", "bedrag_per_aandeel": "80.00"}
+    run["gevoeligheden"][0]["wijzigingen"] = {"scenarios": scenarios}
+    lager = schema8(rapportinvoer(run))["cover"]["sensitivities"][0]
+    assert lager["assumption"] == "verkoop €80,00 per aandeel, bij P0 €100,00"
+    # Gelijk aan de centrale invoer: geen gewijzigde aanname, alleen de sleutel.
+    run["gevoeligheden"][0]["wijzigingen"] = {"q": run["_opgelost"]["waarden"]["q"]}
+    assert schema8(rapportinvoer(run))["cover"]["sensitivities"][0]["assumption"] == "q"
 
 
 def test_negatieve_netto_inkoop_houdt_haar_teken_zonder_stapel() -> None:
@@ -77,6 +97,7 @@ def test_lacunes_worden_benoemd() -> None:
     assert data["business_page"]["price_quality_data"]["watch_reason"] == (
         "[ontbreekt: controlepunten]"
     )
+    assert "[ontbreekt: deeloordelen]" in data["company_page"]["summary"]["text"]
 
 
 def test_bronnen_koppelen_oordeel_aan_vindplaats_en_publicatiedatum() -> None:
@@ -101,15 +122,120 @@ def test_tekstoverloop_en_ontbrekend_citaat_geven_een_weigering() -> None:
         schema8(rapportinvoer(run))
 
 
-def test_geblokkeerde_run_toont_status_zonder_getallen() -> None:
-    reden = "EBITDA ≤ 0, ook op het stresspad."
-    run: Any = run_document(lacunes=(reden,))
-    # Zoals bij EV/EBITDA-verkoop zonder positieve EBITDA: de IRR zelf is onbeschikbaar.
-    run["gewogen"]["irr"] = {"waarde": None, "status": "onbeschikbaar", "redenen": [reden]}
+def test_geblokkeerde_ev_ebitda_run_geeft_vijf_paginas_met_status_zonder_getallen() -> None:
+    # EV/EBITDA-verkoop met EBITDA nul op elk pad, ook het stresspad: berekend door de rekenkern.
+    run: Any = run_document(ebitda_nul=True)
+    assert run["gewogen"]["irr"]["waarde"] is None
     data = schema8(rapportinvoer(run, uitkomst="ONVOLDOENDE BASIS"))
     tegels = data["cover"]["tiles"]
     assert [t["value"] for t in tegels] == [None, None, None]
-    assert all(t["status"] != "" for t in tegels)
-    assert reden in tegels[1]["status"]
+    assert all("EBITDA niet positief" in t["status"] for t in tegels)
+    # Elke opgeslagen reden blijft staan, één keer per reden met de paden erbij.
+    assert data["cover"]["modelzone_label"].startswith(
+        "geblokkeerd: EBITDA niet positief (alle scenario's)."
+    )
     assert data["confidence_page"]["weighted_return"] is None
-    assert len(render(data)) > 0
+    pdf = render(data)
+    assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
+
+
+def test_omslagpunt_op_p3_benoemt_alleen_de_modelzone() -> None:
+    subtitle = _schema()["confidence_page"]["valuation_view"]["subtitle"]
+    assert subtitle.startswith("Omslagpunten: modelzone KOPEN vanaf ")
+    run: Any = run_document()
+    run["waardering"]["curve"]["ankers"] = {}
+    assert schema8(rapportinvoer(run))["confidence_page"]["valuation_view"]["subtitle"] == (
+        "Geen omslagpunt van de modelzone binnen het bereik."
+    )
+
+
+def _met_waarden(*waarden: SnapshotValue, **run: Any) -> dict[str, Any]:
+    invoer = rapportinvoer(run_document(**run))
+    snapshot = replace(invoer.snapshot, values=invoer.snapshot.values + waarden)
+    return schema8(replace(invoer, snapshot=snapshot))
+
+
+def _waarde(concept: str, bron: SnapshotSource, *, op: date | None = None) -> SnapshotValue:
+    periode = ReportingPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31))
+    eenheid: Any = "bedrag" if op is None else "bedrag_per_aandeel"
+    return SnapshotValue(
+        concept,
+        periode if op is None else None,
+        op,
+        bron.value,
+        eenheid,
+        "EUR",
+        "bevestigd",
+        (bron,),
+        False,
+    )
+
+
+def _bronnen(data: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    return {b["id"]: b for b in data["sources7"]}
+
+
+def test_omzet_en_ebit_uit_een_filing_houden_elk_hun_vindplaats() -> None:
+    ebit = SnapshotSource(
+        "esef", "filing 2025", "ifrs:ProfitLossFromOperatingActivities", Decimal(80)
+    )
+    data = _met_waarden(_waarde("bedrijfsresultaat_ifrs", ebit))
+    rij = data["company_page"]["growth"]["history"][-1]
+    plaatsen = {_bronnen(data)[n]["location"] for n in rij["source_refs"]}
+    assert plaatsen == {"ifrs:Revenue", "ifrs:ProfitLossFromOperatingActivities"}
+    assert rij["secondary"] == 80.0
+    # Dezelfde vindplaats in dezelfde filing blijft één bron.
+    zelfde = SnapshotSource("esef", "filing 2025", "ifrs:Revenue", Decimal(1000))
+    data = _met_waarden(_waarde("netto_omzet", zelfde))
+    assert len([b for b in data["sources7"] if b["location"] == "ifrs:Revenue"]) == 1
+
+
+def test_p0_volgt_de_slotkoers_van_het_runsnapshot_ook_bij_een_latere_peildatum() -> None:
+    later = date(2026, 11, 25)
+    koers = SnapshotSource("eodhd", "levering 1", f"{KOERSDATUM}.close", Decimal(100), KOERSDATUM)
+    data = _met_waarden(_waarde("slotkoers", koers, op=later))
+    (nummer,) = data["cover"]["price_refs"]
+    assert _bronnen(data)[nummer]["kind"] == "snapshot"
+    assert _bronnen(data)[nummer]["location"] == f"{KOERSDATUM}.close"
+    # Een andere koers dan P0 is niet de bron van P0: dan het aannamebestand.
+    andere = replace(koers, value=Decimal(99))
+    data = _met_waarden(_waarde("slotkoers", andere, op=later))
+    (nummer,) = data["cover"]["price_refs"]
+    assert _bronnen(data)[nummer]["kind"] == "analist"
+
+
+def test_kasstroompaden_van_nul_blijven_zonder_snapshothistorie() -> None:
+    run: Any = run_document()
+    for scenario in run["scenarios"]:
+        for jaar in scenario["jaren"]:
+            jaar["cash_fcf"] = "0"
+    data = schema8(rapportinvoer(run))
+    kasstroom = data["business_page"]["price_quality_data"]["charts"][1]
+    assert [e["value"] for e in kasstroom["ends"]] == [0.0, 0.0, 0.0, 0.0]
+    assert kasstroom["history"] == []
+    assert kasstroom["history_reason"] == "Historie: [ontbreekt: kerncijfers] in het snapshot."
+    render(data)
+    # Zonder scenariopad op H in de run: de lacune.
+    for scenario in run["scenarios"]:
+        scenario["jaren"] = []
+    kasstroom = schema8(rapportinvoer(run))["business_page"]["price_quality_data"]["charts"][1]
+    assert kasstroom["reason"].startswith("[ontbreekt: kerncijfers]")
+
+
+def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.MonkeyPatch) -> None:
+    run: Any = run_document()
+    del run["_opgelost"]["waarden"]["peildatum"]["dag"]
+    with pytest.raises(ValueError, match="peildatum"):
+        schema8(rapportinvoer(run))
+    # Elk ander ontbrekend veld wordt in de use-case een weigering (409) met de oorzaak.
+    velden = ("security", "run", "snapshot", "aanbeveling", "citaten", "documenten")
+    gelezen = SimpleNamespace(**dict.fromkeys(velden))
+    monkeypatch.setattr(rapport, "_lees", lambda *_: gelezen)
+    monkeypatch.setattr(rapport, "Rapportinvoer", lambda *_: None)
+
+    def ontbreekt(_: object) -> None:
+        raise KeyError("houdgrens")
+
+    monkeypatch.setattr(rapport, "schema8", ontbreekt)
+    with pytest.raises(rapport.RapportGeweigerdError, match="'houdgrens' ontbreekt"):
+        rapport.rapport_pdf(lambda: None, uuid4(), uuid4())  # type: ignore[arg-type, return-value]

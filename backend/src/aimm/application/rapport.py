@@ -78,6 +78,14 @@ def rapport_pdf(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> byt
         )
     except ValueError as error:
         raise RapportGeweigerdError(f"Onvolledige of ongeldige invoer: {error}") from None
+    except (KeyError, IndexError, TypeError) as error:
+        # Een opgeslagen veld ontbreekt of heeft een andere vorm dan schema 8 vraagt.
+        oorzaak = (
+            f"veld {error} ontbreekt in de opgeslagen run"
+            if isinstance(error, KeyError)
+            else f"{type(error).__name__}: {error}"
+        )
+        raise RapportGeweigerdError(f"Onvolledige of ongeldige invoer: {oorzaak}") from None
     try:
         return render(data)
     except ReportError as error:

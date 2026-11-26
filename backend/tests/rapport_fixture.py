@@ -6,9 +6,10 @@ from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-from test_analytics import PEILDATUM, _invoer, _met_verkoop, _verkoop
+from test_analytics import JAAR, PEILDATUM, _invoer, _met_verkoop, _verkoop
 
 from aimm.analytics._run_input import document_van
+from aimm.analytics.contracts import EvEbitdaVerkoop, EvPosten
 from aimm.analytics.run_contracts import Document, Run
 from aimm.analytics.run_output import bereken_run
 from aimm.application.rapport_schema import Rapportinvoer
@@ -39,17 +40,27 @@ def _bron(bedrag: object) -> Document:
     }
 
 
-def run_document(
+def run_document(  # noqa: PLR0913 — proefknoppen van één run
     *,
     verkoop: str = "110",
     houdgrens: str = ".05",
     uitgifte: int = 0,
     q: str = ".10",
     lacunes: tuple[str, ...] = (),
+    ebitda_nul: bool = False,
 ) -> Document:
-    invoer = replace(
-        _met_verkoop(_invoer(), _verkoop(verkoop)), p0=D(100), q=D(q), beslissende_lacunes=lacunes
-    )
+    """Een berekende v5-run; `ebitda_nul` geeft EV/EBITDA-verkoop met EBITDA nul op elk pad."""
+    if ebitda_nul:
+        basis = _met_verkoop(
+            _invoer(jaren=(replace(JAAR, ebitmarge=D(0)),)),
+            EvEbitdaVerkoop(naam="EV/EBITDA", ev_ebitda=D(6)),
+        )
+        basis = replace(
+            basis, ev_posten=EvPosten(kortlopende_beleggingen=D(0), minderheidsbelangen=D(0))
+        )
+    else:
+        basis = _met_verkoop(_invoer(), _verkoop(verkoop))
+    invoer = replace(basis, p0=D(100), q=D(q), beslissende_lacunes=lacunes)
     uitgiftebron = _bron(uitgifte)
     gevoeligheid: Document = {
         "naam": "Hogere koopnorm",
@@ -70,6 +81,12 @@ def run_document(
         "aanvullend": {
             "historie": [],
             "gevoeligheden": [gevoeligheid, blokkade],
+            "waarderingsbasis": {
+                "maatstaf_op_h": D(10),
+                "netto_brug_op_h": {
+                    rol: D(0) for rol in ("negatief", "bescheiden tegenvaller", "basis", "positief")
+                },
+            },
             "uitkeringen": {
                 "dividend": _bron(3),
                 "inkoop": _bron(500),

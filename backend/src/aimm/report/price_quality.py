@@ -216,7 +216,7 @@ def fan(p: Pen, d: Data, x: float, y: float, w: float) -> None:
     history = d.get("history", [])
     ends = d.get("ends", [])
     guide = d.get("guidance")
-    if not history or not ends:
+    if not ends:
         p.text(
             _unavailable(d.get("reason", "vergelijkbare historie of modelreeks ontbreekt.")),
             x,
@@ -256,11 +256,24 @@ def fan(p: Pen, d: Data, x: float, y: float, w: float) -> None:
         p.line(xx(xa), yy(a["value"]), xx(xb), yy(b["value"]), AXIS, 2 * scale)
     for r, q in zip(rows, xs, strict=False):
         p.dot(xx(q), yy(r["value"]), 2.5 * scale, AXIS)
-    for r, q in ((rows[0], xs[0]), (rows[-1], xs[-1])):
-        p.label(fmt(r["value"]), xx(q), yy(r["value"]) - 15 * scale, x, x + w, 8 * scale)
-        p.label(r["label"], xx(q), top + 106 * scale, x, x + w, 8 * scale)
-    startx = xs[-1]
-    startv = rows[-1]["value"]
+    startx: float | None = None
+    startv = 0.0
+    if rows:
+        for r, q in ((rows[0], xs[0]), (rows[-1], xs[-1])):
+            p.label(fmt(r["value"]), xx(q), yy(r["value"]) - 15 * scale, x, x + w, 8 * scale)
+            p.label(r["label"], xx(q), top + 106 * scale, x, x + w, 8 * scale)
+        startx, startv = xs[-1], rows[-1]["value"]
+    else:
+        # AIMM: scenariopaden zonder snapshothistorie; de lacune staat waar de historie hoort.
+        p.text(
+            d.get("history_reason", ""),
+            xx(20),
+            top + 8 * scale,
+            120 * scale,
+            8 * scale,
+            color=MUTED,
+            maxh=40 * scale,
+        )
     if guide:
         p.dot(xx(150), yy(guide["value"]), 3.5 * scale, AXIS, True)
         p.label(guide["label"], xx(150), top + 106 * scale, x, x + w, 8 * scale)
@@ -270,15 +283,16 @@ def fan(p: Pen, d: Data, x: float, y: float, w: float) -> None:
             startx, startv = 150, guide["value"]
     for row in ends:
         kind = row["kind"]
-        p.line(
-            xx(startx),
-            yy(startv),
-            xx(205),
-            yy(row["value"]),
-            COLORS[kind],
-            1.6 * scale if kind == "basis" else scale,
-            None if kind == "basis" else [3 * scale, 2 * scale],
-        )
+        if startx is not None:
+            p.line(
+                xx(startx),
+                yy(startv),
+                xx(205),
+                yy(row["value"]),
+                COLORS[kind],
+                1.6 * scale if kind == "basis" else scale,
+                None if kind == "basis" else [3 * scale, 2 * scale],
+            )
         p.dot(xx(205), yy(row["value"]), (4 if kind == "basis" else 3.5) * scale, COLORS[kind])
     packed = pack([(yy(r["value"]), r) for r in ends], top + 8, top + 98 * scale, 11 * scale)
     for ly, r in packed:

@@ -57,6 +57,31 @@ weigering (`tekst te lang`, `tekst buiten pagina`) en dus 409. De proefpagina's
 
 Het script is live niet gedraaid. Wel gedraaid: `sh -n` gaf exit 0.
 
+## Herstel na review R1
+
+| Bevinding | Waarom de eis nu geldt | Bewijs |
+|---|---|---|
+| R1-F1 · geblokkeerde EV/EBITDA-run | `maat()` bundelt de opgeslagen redenen: een reden die op meerdere scenariopaden terugkomt (`rol: reden`) staat één keer, met de paden erachter (‘alle scenario's’). Er valt geen reden weg. De scenariotabel op p. 1 toont in haar smalle vak alleen de status; de redenen staan bij de gewogen IRR. Een punt in een reden wordt niet meer in een komma veranderd. | `test_geblokkeerde_ev_ebitda_run_geeft_vijf_paginas_met_status_zonder_getallen`: een door de rekenkern berekende run (EV/EBITDA-verkoop, EBITDA nul op elk pad, ONVOLDOENDE BASIS) geeft vijf pagina's zonder getallen voor K(q), IRR en positielimiet. Bekeken als PNG (`e1.png`). Overloop blijft 409: `test_tekstoverloop_en_ontbrekend_citaat_geven_een_weigering`. |
+| R1-F2 · aanname bij de zoneomslag | `_aanname` vergelijkt de `wijzigingen` van een gevoeligheid met de centrale invoer van de run. Elk afwijkend blad staat er met zijn opgeslagen waarde, één keer per waarde. Bij een gewijzigde verkoopaanname staat P0 erbij: ‘verkoop €27,66 per aandeel, bij P0 €34,58’. | `test_gewijzigde_verkoopwaardering_staat_met_bedrag_en_p0_bij_de_gevoeligheid`; `q 20,0%` in `test_gevoeligheid_telt_alleen_als_omslag_bij_een_ander_zonelabel`. |
+| R1-F3 · omzet en EBIT | De sleutel van een snapshotbron bevat nu ook de vindplaats (`source_path`). Elke historische rij op p. 4 draagt de bronnen van omzet én EBIT. Alle bronnen van een waarde tellen, niet alleen de eerste. | `test_omzet_en_ebit_uit_een_filing_houden_elk_hun_vindplaats` (ook: dezelfde vindplaats blijft één bron). |
+| R1-F4 · herkomst van P0 | De slotkoers telt als bron van P0 als haar waarde P0 is en de koersdatum gelijk is aan de datum van de waarde of van een bronwaarde (`SnapshotSource.on_date`, de handelsdatum). | `test_p0_volgt_de_slotkoers_van_het_runsnapshot_ook_bij_een_latere_peildatum` (ook: een andere koers valt terug op het aannamebestand). |
+| R1-F5 · kasstroom nul zonder historie | Een scenariograaf op p. 2 heeft alleen eindwaarden op H nodig. Zonder snapshothistorie tekent de renderer de vier punten en zet ‘Historie: [ontbreekt: kerncijfers] in het snapshot.’ waar de historie hoort. Nul blijft nul. | `test_kasstroompaden_van_nul_blijven_zonder_snapshothistorie` (ook: zonder pad in de run de lacune). Bekeken als PNG (`z2.png`). |
+| R1-F6 · ontbrekende `peildatum.dag` | `_koersdatum` geeft een ValueError met de oorzaak. `rapport_pdf` zet daarnaast elke KeyError, IndexError of TypeError uit schema 8 om in een weigering (409) met de oorzaak. | `test_onvolledige_run_geeft_een_weigering_met_oorzaak`. |
+| R1-F7 · later snapshot en adviesdatums | Het script legt een waarneming en een keuze vast voor de documentwaarde van netto-omzet 2025, en maakt dan een snapshot op de dag van de proef (`date -u +%F`). Het toetst dat dit snapshot in koers, omzetwaarde en omzetbron (`document` tegenover geen `document`) verschilt van het runsnapshot. Het oudere advies loopt door de echte use-case met een vaste tijd (21 november 2026). Het nieuwste krijgt de tijd van nu. P. 1 moet ‘koers ‹koersdatum› · advies ‹nieuwste datum›’ tonen, niet de oudere datum. | `sh -n` exit 0. Live niet gedraaid. |
+| R1-F8 · omslagpunt op p. 3 | De R2-proefrun krijgt een `waarderingsbasis` (maatstaf 2,6 per aandeel op H, netto brug nul per scenario). De controle eist `Omslagpunten: modelzone KOPEN/HOUDEN vanaf x×` en weigert ‘Geen omslagpunt’. P. 1 controleert ook de volledige omslagregel (aanname, IRR, zone) en de blokkaderegel. `pdftotext -raw` houdt een alinea aaneen naast een andere kolom. | `test_omslagpunt_op_p3_benoemt_alleen_de_modelzone`; script: `sh -n` exit 0. |
+| R1-F9 · deeloordelen | De samenvatting op p. 4 noemt ‘Deeloordelen: [ontbreekt: deeloordelen]’. | `test_lacunes_worden_benoemd`; `pdftotext` van p. 4. |
+| R1-F10 · foutweergave | **Rapport** toont een fout met de gedeelde `LoadError` (`role="alert"`, ‘Opnieuw proberen’ start de download opnieuw), met ‘Geen rapport: ’ en de oorzaak uit de 409. | `tsc` en `eslint` in `check.sh`. Niet in een browser bekeken. |
+
+| Opdracht (herstel) | Uitkomst en log in `artifacts/r2-rapport/` |
+|---|---|
+| `uv run --locked pytest tests/test_rapport.py` | 15 geslaagd |
+| `sh scripts/check.sh` | Exit 0, `LAAG 1 GESLAAGD`, 586 geslaagd. `check-3.log` |
+| `docker compose run --build --rm -T test pytest -o addopts= -q -m integration tests/test_rapport_integration.py` | Exit 0, 1 geslaagd. `pytest-integratie-4.log` |
+| `twee_renders.py` in de testimage (na de rendererwijziging) | 5 pagina's, tekst en pixels gelijk. `twee-renders-2.log` |
+| `sh -n scripts/verify-ahold-keten-live.sh` | Exit 0 |
+
+De volledige integratiesuite heb ik niet zelf gedraaid; dat doet de server in de lus.
+
 ## Bestanden en controles
 
 - **Nieuw**: `backend/src/aimm/report/` (10 bestanden), `application/rapport.py`, `application/rapport_schema.py`, migratie `0029_onderbouwing.py`, `tests/rapport_fixture.py`, `tests/test_rapport.py`, `tests/test_onderbouwing_integration.py` en `tests/test_rapport_integration.py`.
@@ -77,7 +102,6 @@ aangepast en de herhaling slaagde.
 
 ## Open
 
-- **Acceptatiescript**: de live acceptatie met `--acceptatie` is niet gedraaid. Ook onbekend: of het latere snapshot in de echte keten ‘netto-omzet 2025’ met de proefwaarneming overneemt of als conflict laat staan.
+- **Acceptatiescript**: de live acceptatie met `--acceptatie` is niet gedraaid, ook niet na het herstel. Onbewezen zijn dus: de keuze voor de documentwaarde van netto-omzet 2025, de afwijkende slotkoers op de proefdag, het advies met vaste eerdere tijd en de omslagpunten op p. 3 met de proefwaarderingsbasis. Het script faalt hard als een van deze niet uitkomt.
 - **Browser**: Analyse met de knop **Rapport** is niet bekeken op 375 en 1280 px.
 - **Ontbrekende gegevens**: AIMM heeft geen sector, koersbereik over 12 maanden, sectorgenoten, omzetblootstelling of controlepunten. Het rapport toont daarvoor ‘[ontbreekt: …]’.
-- **Getoonde aanname**: bij een gevoeligheid toont het rapport de naam plus de gewijzigde invoersleutels (bijvoorbeeld ‘scenarios’), niet de gewijzigde waarde.
