@@ -160,7 +160,11 @@ if [ -n "$script" ]; then
     before=$(own_logs)
     rc_file=$(mktemp)
     echo "Voorbereiding: sh $script --acceptatie (hooguit $available s); log: $log"
-    { timeout -k 10 "$available" sh "$script" --acceptatie 2>&1; echo $? >"$rc_file"; } </dev/null | redact >"$log"
+    # set -e zou de subshell bij een exit ≠ 0 vóór de echo beëindigen.
+    {
+        if timeout -k 10 "$available" sh "$script" --acceptatie 2>&1; then rc=0; else rc=$?; fi
+        echo "$rc" >"$rc_file"
+    } </dev/null | redact >"$log"
     rc=$(cat "$rc_file")
     rm -f "$rc_file"
     # Ook het eigen log van het script (artifacts/<script>-<UTC>.log) van deze aanroep.
