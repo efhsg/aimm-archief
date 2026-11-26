@@ -8,7 +8,8 @@
 # Toetst: één aanroep met losse argumenten en alleen EODHD_API_KEY en
 # CLAUDE_CODE_OAUTH_TOKEN erbij (feature en bugfix), herstart leegt de omgeving, de seed
 # zonder regel of taakpad, weigeringen vóór de eerste Docker-actie, falen, time-out en
-# geen geheimen in uitvoer of logs, en de weigeringen van live_project.
+# geen geheimen in uitvoer of logs (ook niet tijdens het schrijven van het eigen log), en
+# de weigeringen van live_project vóór elke Compose-actie; een nieuwe omgeving start.
 # De geheimen zijn synthetisch.
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-acceptance-start.sh' >&2; exit 2; }
@@ -57,7 +58,7 @@ expect_no_url() { expect_not ACCEPTANCE_URL; }
 calls() { if [ -f "$ctl/calls" ]; then wc -l <"$ctl/calls" | tr -d ' '; else echo 0; fi; }
 expect_calls() { [ "$(calls)" -eq "$1" ] || fail "verwacht $1 aanroep(en) van het proefscript, kreeg $(calls)"; }
 expect_no_docker() { [ ! -s "$state/calls" ] || fail "Docker aangeroepen vóór de weigering: $(head -n 1 "$state/calls")"; }
-expect_no_reset() { if grep -q 'down --volumes' "$state/calls"; then fail "de omgeving is geleegd"; fi; }
+expect_no_compose() { if grep -q '^compose ' "$state/calls"; then fail "Compose aangeroepen vóór de weigering: $(grep -m 1 '^compose ' "$state/calls")"; fi; }
 expect_log_ref() { expect "log: $hook_log"; }
 mode() { echo "$1" >"$ctl/mode"; }
 
@@ -123,9 +124,9 @@ cat >"$fakebin/docker" <<FAKE
 #!/bin/sh
 printf '%s\n' "\$*" >>"$state/calls"
 case "\$*" in
-    "compose up -d --wait db") [ ! -f "$state/delay" ] || sleep "\$(cat "$state/delay")" ;;
+    "compose up -d --wait db") [ ! -f "$state/delay" ] || sleep "\$(cat "$state/delay")"; : >"$state/running" ;;
     "compose run --rm api aimm seed") echo "Seed gereed (nagebootst)" ;;
-    "ps -aq --filter label=com.docker.compose.project="*) echo nagebootst1 ;;
+    "ps -aq --filter label=com.docker.compose.project="*) [ ! -f "$state/running" ] || echo nagebootst1 ;;
     "inspect -f "*) cat "$state/working_dir" ;;
     *" down --volumes"*) rm -rf "$state/volume" && mkdir "$state/volume" ;;
 esac
@@ -172,6 +173,7 @@ spec_with extra-argument '`sh scripts/verify-proef-live.sh --acceptatie --keep`'
 spec_with puntkomma '`sh scripts/verify-proef-live.sh --acceptatie; true`'
 spec_with en '`sh scripts/verify-proef-live.sh --acceptatie && true`'
 spec_with pijp '`sh scripts/verify-proef-live.sh --acceptatie | cat`'
+spec_with bash '`bash scripts/verify-proef-live.sh --acceptatie`'
 mkdir -p "$clone/.ai/bugfix/proef-bugfix"
 printf '# Bugfix\n\n## Acceptatie\n\n%s met toelichting.\n\n## Reparatie\n\nNiets.\n' "$rule" >"$clone/.ai/bugfix/proef-bugfix/report.md"
 must git -C "$clone" add -A
@@ -199,7 +201,8 @@ expect_rc 0
 cmp -s "$out" "$base/seed-variant.out" || fail "uitvoer wijkt af van het standaardpad"
 expect_calls 0
 
-begin "Feature met regel: één aanroep, succes"
+begin "Feature met regel, nieuwe omgeving zonder containers: één aanroep, succes"
+rm -f "$state/running"
 mode ok
 feature proef
 expect_success
@@ -224,7 +227,7 @@ feature toelichting
 expect_success
 expect_calls 1
 
-for case in twee-regels onbekend-script keep extra-argument puntkomma en pijp; do
+for case in twee-regels onbekend-script keep extra-argument puntkomma en pijp bash; do
     begin "Weigering vóór Docker: $case"
     feature "$case"
     expect_rc 1
@@ -241,6 +244,8 @@ expect_rc 1
 expect_log_ref
 expect_no_url
 grep -qF 'diagnose: EODHD_API_KEY=***' "$tree/$hook_log" || fail "geen diagnostiek in $hook_log"
+own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)
+grep -qF 'diagnose: EODHD_API_KEY=*** CLAUDE_CODE_OAUTH_TOKEN=***' "$own" || fail "geen gefilterde diagnostiek in ${own#"$base"/}"
 expect_no_secrets
 
 begin "Exit 0 zonder ACCEPTATIEOMGEVING"
@@ -295,9 +300,10 @@ echo proef >"$state/volume/herkenbaar"
 hook_name=aimm-dev
 feature proef
 expect_rc 1
+expect 'weigert project aimm-dev'
 expect_no_url
-expect_no_reset
-grep -qF 'weigert project aimm-dev' "$tree/$hook_log" || fail "geen weigering van live_project in $hook_log"
+expect_no_compose
+expect_calls 0
 [ -e "$state/volume/herkenbaar" ] || fail "het gegeven is verdwenen"
 hook_name=$name
 worktree_env "$name"
@@ -306,9 +312,10 @@ begin "Project gestart vanuit een andere working_dir: weigering zonder reset"
 printf '%s' /elders/worktree >"$state/working_dir"
 feature proef
 expect_rc 1
+expect 'is gestart vanuit /elders/worktree'
 expect_no_url
-expect_no_reset
-grep -qF 'is gestart vanuit /elders/worktree' "$tree/$hook_log" || fail "geen weigering van live_project in $hook_log"
+expect_no_compose
+expect_calls 0
 [ -e "$state/volume/herkenbaar" ] || fail "het gegeven is verdwenen"
 
 source_commit end

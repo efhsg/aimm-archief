@@ -13,8 +13,10 @@
 #   `sh scripts/verify-<naam>-live.sh --acceptatie` (toelichting erna mag). De hook draait
 #   dat script eenmaal; het leegt en vult de omgeving. Uitvoer, zonder de twee geheimen
 #   die de hook meegeeft, staat in artifacts/acceptatie/verify-<naam>-live.log. Succes is
-#   exit 0 plus een regel met ACCEPTATIEOMGEVING. Een ongeldige of dubbele regel weigert
-#   vóór elke Docker-actie.
+#   exit 0 plus een regel met ACCEPTATIEOMGEVING. Elke regel die begint met een
+#   codefragment met --acceptatie of -live.sh telt mee; een afwijkende of dubbele regel
+#   weigert vóór elke Docker-actie. Daarna, vóór elke Compose-actie, de weigeringen van
+#   live_project (scripts/acceptatie-project.sh); een project zonder containers start.
 # - Anders: de herhaalbare seed met fictieve testdata; bestaande data blijft staan.
 # De laatste regel van de uitvoer is bij succes
 #   ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>
@@ -93,10 +95,10 @@ case ${PROMPTMANAGER_TASK_PATH:-} in
 esac
 script=
 if [ -n "$task_file" ] && [ -f "$task_file" ]; then
-    # Regels van de sectie die met een codefragment `sh ... beginnen.
+    # Regels van de sectie die beginnen met een codefragment met --acceptatie of -live.sh.
     rules=$(awk -v kop="$section" '
         /^#+[[:space:]]/ { kop_regel = $0; sub(/^#+[[:space:]]+/, "", kop_regel); sub(/[[:space:]]+$/, "", kop_regel); binnen = (kop_regel == kop); next }
-        binnen && /^[[:space:]]*`sh[[:space:]]/ { sub(/^[[:space:]]*/, ""); print }
+        binnen && /^[[:space:]]*`[^`]*(--acceptatie|-live\.sh)/ { sub(/^[[:space:]]*/, ""); print }
     ' "$task_file")
     if [ -n "$rules" ]; then
         [ "$(printf '%s\n' "$rules" | wc -l)" -eq 1 ] ||
@@ -109,6 +111,14 @@ if [ -n "$task_file" ] && [ -f "$task_file" ]; then
         script=${script% --acceptatie}
         [ -f "$script" ] || refuse "$script uit $task_file bestaat niet"
     fi
+fi
+
+# Vóór elke Compose-actie: een vreemd project zou Compose anders kunnen vervangen.
+if [ -n "$script" ]; then
+    fail() { refuse "$*"; }
+    # shellcheck source=scripts/acceptatie-project.sh
+    . scripts/acceptatie-project.sh
+    acceptatie_project nieuw
 fi
 
 docker compose build db api web
@@ -137,7 +147,8 @@ if [ -n "$script" ]; then
     claude=$(secret CLAUDE_CODE_OAUTH_TOKEN)
     if [ -n "$eodhd" ]; then EODHD_API_KEY=$eodhd && export EODHD_API_KEY; fi
     if [ -n "$claude" ]; then CLAUDE_CODE_OAUTH_TOKEN=$claude && export CLAUDE_CODE_OAUTH_TOKEN; fi
-    # Vervangt beide waarden letterlijk door ***; ze staan niet in de awk-argumenten.
+    # Vervangt beide waarden letterlijk door ***; ze staan niet in de awk-argumenten. Het
+    # eigen log van het script filtert verify-lib.sh al bij het schrijven (say, stamp).
     redact() {
         awk 'BEGIN { split("EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN", k, " ") }
         {
@@ -156,8 +167,6 @@ if [ -n "$script" ]; then
             fflush()
         }'
     }
-    own_logs() { for own in artifacts/"$base"-*.log; do [ ! -f "$own" ] || echo "$own"; done; }
-    before=$(own_logs)
     rc_file=$(mktemp)
     echo "Voorbereiding: sh $script --acceptatie (hooguit $available s); log: $log"
     # set -e zou de subshell bij een exit ≠ 0 vóór de echo beëindigen.
@@ -167,15 +176,6 @@ if [ -n "$script" ]; then
     } </dev/null | redact >"$log"
     rc=$(cat "$rc_file")
     rm -f "$rc_file"
-    # Ook het eigen log van het script (artifacts/<script>-<UTC>.log) van deze aanroep.
-    for own in $(own_logs); do
-        case "
-$before
-" in *"
-$own
-"*) continue ;; esac
-        redact <"$own" >"$own.tmp" && mv "$own.tmp" "$own"
-    done
     case $rc in
         124 | 137)
             echo "Voorbereiding afgebroken: time-out na $available s; log: $log" >&2
