@@ -882,11 +882,17 @@ PY
     begin "R2: rapport downloaden en per pagina toetsen"
     rapport_pdf() {
         dc exec -T api python -c '
-import os, sys, urllib.request
+import os, sys, urllib.error, urllib.request
 req = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1] +
     "/analyses/" + sys.argv[2] + "/rapport.pdf",
     headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]})
-with urllib.request.urlopen(req, timeout=180) as answer:
+try:
+    answer = urllib.request.urlopen(req, timeout=180)
+except urllib.error.HTTPError as error:
+    # De weigering staat in de body (paginanaam uit ReportError); zonder die regel blijft de oorzaak onbekend.
+    print("RAPPORT GEWEIGERD HTTP", error.code, error.read().decode("utf-8", "replace")[:2000], file=sys.stderr)
+    sys.exit(1)
+with answer:
     assert answer.headers["Content-Type"] == "application/pdf"
     sys.stdout.buffer.write(answer.read())
 ' "$1" "$2" >"$3"

@@ -28,6 +28,8 @@ BLUE = "#2b5fa8"
 LINE = "#dfe3e8"
 ORANGE = "#b4501a"
 GLYPHS = "−→×≈≥≤↻–—"
+# Bronnen en begrippen delen pagina 5 met vier oordelen van 300 tekens; 7,5 pt is de rapportgrens.
+SOURCE_SIZE = 7.5
 
 
 def diamond(p: Drawing, x: float, y: float, color: str = INK, r: float = 4) -> None:
@@ -43,8 +45,10 @@ def diamond(p: Drawing, x: float, y: float, color: str = INK, r: float = 4) -> N
     c.restoreState()
 
 
-def text_height(p: Drawing, value: str, width: float, *, bold: bool = False) -> float:
-    return p.text(value, 30, 0, width, 8.5, bold, maxh=1000, measure=True)
+def text_height(
+    p: Drawing, value: str, width: float, *, bold: bool = False, size: float = 8.5
+) -> float:
+    return p.text(value, 30, 0, width, size, bold, maxh=1000, measure=True)
 
 
 def _draw(c: Any, view: Data) -> None:
@@ -310,10 +314,10 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
             for col in range(2)
             if col * count + row_index < len(single)
         ]
-        height = max(text_height(p, label, 262) for _, _, label in selected) + 3
+        height = max(text_height(p, label, 262, size=SOURCE_SIZE) for _, _, label in selected) + 3
         for col, row, label in selected:
             x = 30 + col * 273
-            t(label, x, y, 262, 8.5, color=MUTED, maxh=height)
+            t(label, x, y, 262, SOURCE_SIZE, color=MUTED, maxh=height)
             if row.get("url"):
                 p.canvas.linkURL(
                     row["url"], (x, 842 - y - height, x + 262, 842 - y), relative=0, thickness=0
@@ -321,13 +325,17 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
         y += height
     for row in view["sources_view"]:
         if "groups" in row:
-            y += t(_kind_label(row), 30, y, 535, 8.5, color=MUTED, maxh=1000, markup=True) + 3
+            y += (
+                t(_kind_label(row), 30, y, 535, SOURCE_SIZE, color=MUTED, maxh=1000, markup=True)
+                + 3
+            )
     return float(y)
 
 
 def _glossary(view: Data, p: Drawing, top: float) -> float:
     p.text("Begrippen", 30, top, 535, 10.5, True, maxh=15)
-    return _two_columns(p, top + 17, [(r["term"], r["definition"]) for r in view["glossary"]])
+    entries = [(r["term"], r["definition"]) for r in view["glossary"]]
+    return _two_columns(p, top + 17, entries, size=SOURCE_SIZE)
 
 
 def _two_columns(
