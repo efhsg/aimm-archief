@@ -3,9 +3,11 @@
 # docker/db-init.sh maakt aimm_test_gw0 t/m aimm_test_gw3 alleen bij een nieuw volume;
 # dit script maakt op een bestaand volume alleen de ontbrekende, als migratierol, met
 # eigenaar aimm_test en de effectieve ACL van aimm_test (geen rechten voor PUBLIC, geen
-# CONNECT voor aimm_app); pas daarna is ze bereikbaar. Rollen, lidmaatschappen en
-# bereikbare databases blijven ongemoeid; herhalen wijzigt niets, ook niet na een
-# onderbroken aanroep.
+# CONNECT voor aimm_app). Een ontbrekende ontstaat eerst onder de eigen werknaam
+# <naam>_onvoltooid, onbereikbaar; één transactie geeft haar de rechten, opent haar en
+# geeft haar de definitieve naam. Een onderbroken aanroep laat alleen zo'n werknaam
+# achter; de volgende maakt die af. Bestaande werkerdatabases (ook een bewust gesloten),
+# rollen en lidmaatschappen blijven ongemoeid; herhalen wijzigt niets.
 #
 # Gebruik vanuit de worktree-root (de db-dienst draait):
 #   sh scripts/test-databases.sh [--env-file <bestand>]   standaard .env
@@ -39,21 +41,24 @@ DO $$ BEGIN
         RAISE EXCEPTION 'rol aimm_test ontbreekt; dit volume heeft geen testrol';
     END IF;
 END $$;
--- Een ontbrekende werkerdatabase ontstaat onbereikbaar: zonder ALLOW_CONNECTIONS kan
--- niemand verbinden, ook niet via de standaardrechten van PUBLIC.
-SELECT format('CREATE DATABASE %I OWNER aimm_test ALLOW_CONNECTIONS false', name)
+-- Een ontbrekende werkerdatabase ontstaat onder haar werknaam, onbereikbaar: zonder
+-- ALLOW_CONNECTIONS kan niemand verbinden, ook niet via de standaardrechten van PUBLIC.
+-- Een werknaam van een onderbroken aanroep blijft staan en wordt hieronder afgemaakt.
+SELECT format('CREATE DATABASE %I OWNER aimm_test ALLOW_CONNECTIONS false', name || '_onvoltooid')
 FROM unnest(ARRAY['aimm_test_gw0', 'aimm_test_gw1', 'aimm_test_gw2', 'aimm_test_gw3']) AS name
-WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = name)
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname IN (name, name || '_onvoltooid'))
 \gexec
--- Elke nog onbereikbare werkerdatabase (nieuw, of van een onderbroken aanroep) krijgt in
--- één transactie de effectieve ACL van aimm_test, zonder rechten voor PUBLIC en zonder
--- CONNECT voor aimm_app, en pas daarna verbindingen. Een onderbreking laat haar
--- onbereikbaar; de volgende aanroep begint opnieuw. Bereikbare databases blijven ongemoeid.
+-- Alleen eigen onvoltooid werk (een werknaam waarvan de werkerdatabase nog ontbreekt)
+-- krijgt in één transactie de effectieve ACL van aimm_test, zonder rechten voor PUBLIC
+-- en zonder CONNECT voor aimm_app, daarna verbindingen en als laatste de definitieve
+-- naam. Een onderbreking laat de werknaam onbereikbaar staan; de volgende aanroep
+-- begint opnieuw. Bestaande werkerdatabases komen hier niet in voor.
 BEGIN;
 WITH target AS (
-    SELECT datname FROM pg_database
-    WHERE datname IN ('aimm_test_gw0', 'aimm_test_gw1', 'aimm_test_gw2', 'aimm_test_gw3')
-      AND NOT datallowconn
+    SELECT d.datname, w.name
+    FROM unnest(ARRAY['aimm_test_gw0', 'aimm_test_gw1', 'aimm_test_gw2', 'aimm_test_gw3']) AS w(name)
+    JOIN pg_database d ON d.datname = w.name || '_onvoltooid'
+    WHERE NOT EXISTS (SELECT FROM pg_database e WHERE e.datname = w.name)
 ), current_acl AS (
     -- Alles wat er nu staat (standaard: eigenaar en PUBLIC) gaat eruit.
     SELECT DISTINCT t.datname, a.grantee
@@ -76,6 +81,9 @@ WITH target AS (
     FROM target t, source_acl s
     UNION ALL
     SELECT 3, datname, format('ALTER DATABASE %I WITH ALLOW_CONNECTIONS true', datname)
+    FROM target
+    UNION ALL
+    SELECT 4, datname, format('ALTER DATABASE %I RENAME TO %I', datname, name)
     FROM target
 )
 SELECT sql FROM statement ORDER BY datname, step, sql
