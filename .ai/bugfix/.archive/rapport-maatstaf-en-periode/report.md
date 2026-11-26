@@ -5,7 +5,7 @@
 **Herkomst:** vergelijking van het AIMM-rapport `rapport-analyse-11.pdf` (run `9ce9f129`, snapshot 20 nov 2026)
 met het skillrapport `Ahold_Delhaize_analyse_2026-11-02.pdf`.
 **Git-basis bij onderzoek:** `064b555b4a1de362ba8bc714102357349b87bb37` (checkpoint van lus #203)
-**Spec:** [R2-rapport](../../features/r2-rapport/spec.md), pagina 2 (prijs en kwaliteit) en pagina 4 (het bedrijf).
+**Spec:** [R2-rapport](../../../features/r2-rapport/spec.md), pagina 2 (prijs en kwaliteit) en pagina 4 (het bedrijf).
 
 ## Symptoom
 
@@ -125,3 +125,56 @@ over wat binnen het gewenste gedrag valt.
   Ruff-formaatcontrole en Ruff-lint slaagden voor de drie gewijzigde Python-bestanden.
   Mypy controleerde 167 bronbestanden zonder fouten. De importcontrole meldde 15
   geldige contracten. `git diff --check` slaagde.
+
+<!-- promptmanager-loop-run-trace run=211 -->
+### Runspoor looprun #211
+
+Dit runspoor vat het opgeslagen bewijs van looprun #211 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 211
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-211-rapport-maatstaf-en-periode` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `90a19431a412`, spec `8addd85088df`
+
+#### Release
+
+- Releasecommit: `2bf9f35ecfa9`
+- Mergecommit: `bd0be285578d`
+- Gedeployde commit: `bd0be285578d`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `90a19431a412`, spec `8addd85088df`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `90a19431a412`, spec `8addd85088df`
+- Eerdere controlerondes: 3
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `fe360b50b65e`, spec `8addd85088df`, bevindingen: 2
+  - hoog: De Balans neemt een Q4-stand van liquide middelen op onder boekjaar 2025 zodra de einddatum samenvalt: in een proef verscheen €9 miljard uit 'Financials.Balance\_Sheet.quarterly' op 28 december terwijl het snapshot voor dat begrip geen jaarwaarde bevatte en de kaart '\[ontbreekt: Liquide middelen\]' m…
+  - hoog: Een koers/FCFE-run met een opgeslagen koers/FCFE-historieband van 12–18× toont op beide pagina’s '\[ontbreekt: historie\]' zodra de curve geen netto brug heeft, doordat de adapter de band alleen uit de curve overneemt terwijl de getypeerde band al in de opgeslagen runinvoer staat.
+  - Tegelijk met de controles (item #3261): controles green in 110 s, review in 295 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `3847f4420606`, spec `8addd85088df`, bevindingen: 2
+  - hoog: De Balans toont €9 miljard aan liquide middelen onder boekjaar 2025 terwijl beide bronnen uitsluitend Q4 betreffen, want in een proef met samenvallende einddatums liet de filter de EODHD-kwartaalstand door zodra een Q4-document dezelfde waarde bevestigde, terwijl de kaart '\[ontbreekt: Liquide midde…
+  - hoog: Een opgeslagen koers/FCFE-run zonder curve en met 'n.v.t.' als ondergrens van de historieband levert sinds de terugval op de invoerband HTTP 409 op, want in een proef gaf de nieuwe adapter een 'ValueError' waar de vorige versie een PDF opleverde en beide kaarten '\[ontbreekt: historie\]' moeten tonen.
+  - Tegelijk met de controles (item #3268): controles green in 103 s, review in 178 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `2ce0289f391f`, spec `8addd85088df`, bevindingen: 2
+  - hoog: Bij samenvallende einddatums toont de Balans een gekozen stand van liquide middelen uit uitsluitend een Q4-document onder boekjaar 2025, omdat de filter elke stand met alleen documentbronnen doorlaat, terwijl de kaart '\[ontbreekt: Liquide middelen\]' moet tonen.
+  - hoog: Sinds deze reparatie toont de Balans '\[ontbreekt: Liquide middelen\]' voor een geldige stand uit het jaarverslag 2025 zodra een EODHD-Q4-bron op dezelfde datum hetzelfde bedrag geeft, omdat Evidence beide bronnen in het snapshot bewaart en de nieuwe filter die combinatie uitsluit terwijl het jaarbed…
+  - Tegelijk met de controles (item #3275): controles green in 129 s, review in 87 s
+- Reviewronde 4: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `90a19431a412`, spec `8addd85088df`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #3282): controles green in 105 s, review in 94 s
+
+#### Acceptatieproeven
+
+- Versie `2bf9f35ecfa9`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-11-26 16:25:54: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
