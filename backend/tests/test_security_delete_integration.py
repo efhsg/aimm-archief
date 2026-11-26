@@ -54,6 +54,7 @@ _OF_DOSSIER = {
     "evidence.document_origins": f"document_id IN ({_DOCS})",
     "evidence.document_withdrawals": f"document_id IN ({_DOCS})",
     "evidence.figure_runs": f"document_id IN ({_DOCS})",
+    "evidence.citations": f"document_id IN ({_DOCS})",
     "evidence.report_searches": "security_id = :s",
     "evidence.fiscal_periods": "company_id = :c",
     "evidence.manual_observations": "company_id = :c",
@@ -206,6 +207,9 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
             (id, run_id, tijdstip, uitkomst, these, dragende_aannames, tegenbewijs, auteur)
         VALUES (:advice, :run, :now, 'HOUDEN', 'Proefthese', ARRAY['Proefaanname'],
                 'Proeftegenbewijs', 'Proef');
+        INSERT INTO evidence.citations
+            (id, document_id, position, extraction_run, location, text, cited_at)
+        VALUES (gen_random_uuid(), :shared, 1, gen_random_uuid(), 'pagina 1', 'Proef', :now);
         INSERT INTO equity_intelligence.decisions
             (id, run_id, tijdstip, keuze, reden, aanbeveling_id)
         VALUES (gen_random_uuid(), :run, :now, 'HOUDEN', 'Proefreden', :advice);

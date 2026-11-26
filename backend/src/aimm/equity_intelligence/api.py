@@ -18,12 +18,16 @@ from aimm.equity_intelligence.contracts import (
     NOTE_HIT_LIMIT,
     NOTE_SCHEMA_VERSION,
     NOTE_TERM_MAX_LENGTH,
+    ONDERBOUWING_MAX_LENGTH,
+    ONDERBOUWINGSVELDEN,
     Aanbeveling,
     AanbevelingInput,
     Beslissing,
     BeslissingInput,
+    Bronverwijzing,
     InvalidNoteError,
     InvalidNoteTermError,
+    InvalidOnderbouwingError,
     Keuze,
     Note,
     NoteInput,
@@ -31,6 +35,8 @@ from aimm.equity_intelligence.contracts import (
     NoteRevisionConflictError,
     NoteSearch,
     NoteSummary,
+    Onderbouwingsdeel,
+    Onderbouwingsregel,
     PreparedNote,
     SearchRebuild,
     SourceReference,
@@ -49,6 +55,70 @@ def prepare_note(note: NoteInput) -> PreparedNote:
 def note_references(note: Note) -> tuple[SourceReference, ...]:
     """De bronverwijzingen van een opgeslagen notitie, in leesvolgorde, elk één keer."""
     return _content.source_references(note.content)
+
+
+def _onderbouwingstekst(veld: str, tekst: object) -> str:
+    if (
+        not isinstance(tekst, str)
+        or not 1 <= len(tekst) <= ONDERBOUWING_MAX_LENGTH
+        or not tekst.strip()
+        or any(category(c) in {"Cc", "Cs"} for c in tekst)
+    ):
+        raise InvalidOnderbouwingError(
+            f"{veld}.tekst: geef 1 tot {ONDERBOUWING_MAX_LENGTH} tekens niet-lege tekst "
+            "zonder stuurtekens"
+        )
+    return tekst
+
+
+def _bron(veld: str, bron: object) -> Bronverwijzing:
+    if not isinstance(bron, dict) or set(bron) != {"document_id", "positie"}:
+        raise InvalidOnderbouwingError(f"{veld}.bronnen: geef per bron document_id en positie")
+    document_id, positie = bron["document_id"], bron["positie"]
+    if not isinstance(document_id, str):
+        raise InvalidOnderbouwingError(f"{veld}.bronnen: document_id is een UUID als tekst")
+    try:
+        document = UUID(document_id)
+    except ValueError:
+        raise InvalidOnderbouwingError(f"{veld}.bronnen: ongeldige document_id") from None
+    if type(positie) is not int or positie < 1:
+        raise InvalidOnderbouwingError(f"{veld}.bronnen: positie is een geheel getal vanaf 1")
+    return Bronverwijzing(document, positie)
+
+
+def check_onderbouwing(onderbouwing: object) -> tuple[Onderbouwingsdeel, ...]:
+    """Controleer de onderbouwing van een aanbeveling, zonder opslag of netwerk.
+
+    Weglaten (None) en `{}` zijn afwezig. Alleen kwaliteitsoordeel, risico, kans en
+    volgmoment, elk optioneel, met `tekst` (1 tot 300 tekens niet-lege tekst) en minstens één bron
+    (`document_id` en `positie`, een geheel getal vanaf 1). Alleen bronposities zijn numeriek.
+    Of de bron bij het effect hoort, controleert Application via Evidence.
+    """
+    if onderbouwing is None:
+        return ()
+    if not isinstance(onderbouwing, dict):
+        raise InvalidOnderbouwingError("onderbouwing is een object")
+    onbekend = sorted(set(onderbouwing) - set(ONDERBOUWINGSVELDEN))
+    if onbekend:
+        raise InvalidOnderbouwingError(f"Onbekend onderbouwingsveld: {', '.join(onbekend)}")
+    delen: list[Onderbouwingsdeel] = []
+    for veld in ONDERBOUWINGSVELDEN:
+        if veld not in onderbouwing:
+            continue
+        waarde = onderbouwing[veld]
+        if not isinstance(waarde, dict) or set(waarde) != {"tekst", "bronnen"}:
+            raise InvalidOnderbouwingError(f"{veld}: geef precies tekst en bronnen")
+        bronnen = waarde["bronnen"]
+        if not isinstance(bronnen, list) or not bronnen:
+            raise InvalidOnderbouwingError(f"{veld}.bronnen: geef minstens één bron")
+        delen.append(
+            Onderbouwingsdeel(
+                veld,
+                _onderbouwingstekst(veld, waarde["tekst"]),
+                tuple(_bron(veld, bron) for bron in bronnen),
+            )
+        )
+    return tuple(delen)
 
 
 def note_term(raw: str) -> str:
@@ -215,12 +285,31 @@ class EquityIntelligence:
     def _refuse(self, security_id: UUID, note_id: UUID) -> NoReturn:
         raise NoteRevisionConflictError(self.note(security_id, note_id).revision)
 
-    def recommend(self, run_id: UUID, advice: AanbevelingInput, now: datetime) -> Aanbeveling:
+    def recommend(
+        self,
+        run_id: UUID,
+        advice: AanbevelingInput,
+        now: datetime,
+        onderbouwing: tuple[Onderbouwingsregel, ...] = (),
+    ) -> Aanbeveling:
+        """Leg de aanbeveling onveranderlijk vast. `onderbouwing` is de gecontroleerde
+        onderbouwing uit `check_onderbouwing` (dezelfde velden, teksten en bronnen) met per
+        bron het citaat dat Evidence vastlegde."""
         if not 1 <= len(advice.dragende_aannames) <= 3:
             raise ValueError("Geef één tot drie dragende aannames")
         for value in (advice.these, *advice.dragende_aannames, advice.tegenbewijs, advice.auteur):
             if not 1 <= len(value) <= 2000 or any(category(c) in {"Cc", "Cs"} for c in value):
                 raise ValueError("Gebruik per tekst 1 tot 2.000 tekens zonder stuurtekens")
+        verwacht = check_onderbouwing(advice.onderbouwing)
+        if tuple((d.veld, d.tekst, d.bronnen) for d in verwacht) != tuple(
+            (
+                r.veld,
+                r.tekst,
+                tuple(Bronverwijzing(b.document_id, b.positie) for b in r.bronnen),
+            )
+            for r in onderbouwing
+        ):
+            raise InvalidOnderbouwingError("De bronnen horen niet bij deze onderbouwing")
         record = Aanbeveling(
             advice.uitkomst,
             advice.these,
@@ -229,6 +318,7 @@ class EquityIntelligence:
             advice.auteur,
             uuid4(),
             now,
+            onderbouwing,
         )
         self._store.add_recommendation(run_id, record)
         return record

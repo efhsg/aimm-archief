@@ -3,7 +3,7 @@
 **Doel** — Download vanuit Analyse het vijfpagina-rapport van de skill `aandeel` voor een AIMM-run.
 **Vereiste kwaliteit** — Behoud de skillopmaak en F/M/O-legenda. De lezer kan feiten, modeluitkomsten en oordeel herleiden en ziet waarom het advies afwijkt van de modelzone.
 **Bron** — `/projects/aim/aandeel-report-handoff` (buiten Git, `SHA256SUMS`), export 3.57.2, `source/aandeel/scripts`.
-Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Vereist** — R1 en [R1-herstel](../.archive/r1-herstel/spec.md) (rekenversie 5).
+Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Vereist** — R1 en [R1-herstel](../r1-herstel/spec.md) (rekenversie 5).
 
 ## Resultaat
 
@@ -36,9 +36,9 @@ Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Ve
    oordeeltekst aan de vastgelegde vindplaats. Een lokale vindplaats volstaat. Toon ‘publicatiedatum onbekend’ bij een ontbrekende datum.
    Toon ‘[ontbreekt: reden]’ bij lacunes in sector, kerncijfers, omzetblootstelling, sectorgenoten, controlepunten en deeloordelen
    (sector: ‘[ontbreekt: sector]’). Behoud nul, teken en R1-status ‘niet van toepassing’ met reden.
-4. **Download.** `GET /api/v1/securities/{id}/analyses/{run_id}/rapport.pdf` volgt [opdracht 18](../.archive/18-analysescherm/spec.md) voor toegang en effect-/runcontrole.
+4. **Download.** `GET /api/v1/securities/{id}/analyses/{run_id}/rapport.pdf` volgt [opdracht 18](../18-analysescherm/spec.md) voor toegang en effect-/runcontrole.
    Een rekenversie lager dan 5, ontbrekend advies of onderbouwing, ongeldige of volgens Resultaat 3 onvolledige invoer en geweigerde tekstoverloop geven 409 zonder PDF.
-   **Rapport** toont de oorzaak uit de foutrespons in Analyse volgens de [UI-regels](../../../.claude/rules/ui.md).
+   **Rapport** toont de oorzaak uit de foutrespons in Analyse volgens de [UI-regels](../../../../.claude/rules/ui.md).
 
 ## Meetbare acceptatie
 
@@ -50,7 +50,7 @@ Tekenpad `report7_pdf.render` → `report7.validate` en vijf draw-functies. **Ve
    Twee adviezen verschillen in datum, uitkomst, these en bron. Het nieuwste motiveert HOUDEN met een publicatie van ná de koersdatum.
    P. 1 toont beide datums uit run en aanbeveling, ‘positie onbekend’, modelzone KOPEN (M), HOUDEN (O) en de reden uit de nieuwste these.
    Volg de bronmarkering van het nieuwste onderbouwingsveld naar beide uploads en posities op p. 5. Bij de latere publicatie staat de datum, bij de ongedateerde upload zonder URL ‘publicatiedatum onbekend’.
-   Het acceptatiescript voegt aan de [R1-herstel](../.archive/r1-herstel/implementation/report.md#acceptatiescript)-run een gevoeligheid toe waarin een lagere verkoopwaardering de zone KOPEN wijzigt.
+   Het acceptatiescript voegt aan de [R1-herstel](../r1-herstel/implementation/report.md#acceptatiescript)-run een gevoeligheid toe waarin een lagere verkoopwaardering de zone KOPEN wijzigt.
    Vergelijk aanname, gewogen IRR (op 0,1 procentpunt) en zone op p. 1 met die R1-uitkomst. ‘Financiering Tesco-overname’ staat er met status en reden, zonder zoneomslag. De omslagtekst op p. 3 beschrijft uitsluitend de modelzone.
    P. 1 toont netto uitkeringsrendement, dividend en netto inkoop met periode en grondslag, gelijk aan `uitkeringsrendement` in de Analyse-API op weergaveprecisie.
    Een proefrun met negatieve netto inkoop houdt het teken. De p. 5-proefinvoer uit R1 (H = 3, 13 niet-overlappende vensters) toont geen band en wel de opgeslagen limitation.

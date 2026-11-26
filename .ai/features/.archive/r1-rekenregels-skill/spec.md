@@ -7,7 +7,7 @@
 
 ## Resultaat
 
-1. **Run-uitvoer.** Bewaar [financiële R2-uitkomsten](../../r2-rapport/spec.md#resultaat), ook grensafstanden en afleidingen uit
+1. **Run-uitvoer.** Bewaar [financiële R2-uitkomsten](../r2-rapport/spec.md#resultaat), ook grensafstanden en afleidingen uit
    snapshothistorie, als waarde of status met reden. Horizon-IRR volgt uitsluitend uit gewogen kasstromen en verkoop.
    Bruto uitkeringsrendement = dividend per aandeel / koers + bruto jaarinkoop / beurswaarde. Bewaar per component
    periode, bron en grondslag (gerealiseerd of aangekondigd). Vereis positieve delers, niet-negatieve uitkeringen en passende
@@ -98,6 +98,6 @@ Beheer → Persoonlijke normen en de gemelde run met de scriptuitvoer.
 
 ## Buiten deze opdracht
 
-PDF, rapportmodule, adapter naar schema 8 en inhoudelijke adviesonderbouwing vallen onder [R2](../../r2-rapport/spec.md).
+PDF, rapportmodule, adapter naar schema 8 en inhoudelijke adviesonderbouwing vallen onder [R2](../r2-rapport/spec.md).
 Bij gelijke normen en een bruikbare positieve K(q) toont de R2-koersgrafiek die exacte theoretische prijsgrens.
 De voorpagina onderscheidt die grens zichtbaar van de opgeslagen actuele modelzone.
