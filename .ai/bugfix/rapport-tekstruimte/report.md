@@ -43,10 +43,13 @@ voettekst. Deze grenzen tellen mee bij de proef met de langste invoer.
 - Bij een verder rapporteerbare run passen een effectnaam tot en met 80 tekens en één tot vier ingevulde
   onderbouwingsvelden van elk 1 tot en met 300 tekens tegelijk op de vijf bestaande pagina’s. Dit geldt bij één
   bronmarkering per ingevuld veld en vindplaatsen die op de bronnenpagina passen. Ook de bestaande R2-proef
-  met twee vindplaatsen bij één risico blijft een volledig rapport geven.
+  met twee vindplaatsen bij één risico blijft een volledig rapport geven. Securities staat namen tot 200 tekens toe;
+  een langere naam die niet past, geeft HTTP 409 met de paginanaam uit `ReportError`.
 - Elke bestaande weergave toont de volledige naam of veldtekst met de bijbehorende bronmarkeringen. De tekst mag
   over regels lopen. Naam, onderbouwing en bijbehorende markeringen blijven na schaling in de uiteindelijke PDF
-  minimaal 7,5 pt, binnen het afdrukgebied en vrij van overlap.
+  minimaal 7,5 pt, binnen het afdrukgebied en vrij van overlap. Let op de voorpagina: die schaalt met
+  `A4[0] / 900` (`cover.py`, regel 257), en kans en risico staan in `_event` op 11 in paginamaat, effectief
+  7,3 pt. Die tekst gaat naar minimaal 11,4 in paginamaat; het vak groeit mee.
 - Vastleggen behoudt zijn bestaande tekstgrenzen en accepteert meerdere bronnen per veld. De renderer gebruikt de
   opgeslagen aanbeveling ongewijzigd. Extra bronnen worden volledig weergegeven zolang ze passen. Als de
   bronvermeldingen of overige inhoud overlopen, geeft de download HTTP 409 met de paginanaam uit `ReportError`.
@@ -71,12 +74,7 @@ Vul hiervoor het veld `name` van het aandeel in. De rapportkoppen en de aandeelr
 
 ## Acceptatie
 
-- Isoleer bij de reproductie op de genoemde Git-basis de drie gemelde weigeringen. Begin met ‘Ahold Delhaize’ en
-  de vier veldteksten ‘Sterk’, ‘Prijsdruk’, ‘Herstel’ en ‘Jaarcijfers’ in tabelvolgorde. Verander per variant
-  één invoer. De risicotekst van 210 tekens hierboven moet vastlopen op pagina 3, het kwaliteitsoordeel
-  ‘Winkelomzet en winkelmarges wegen zwaar mee bij dit oordeel.’ op pagina 4 en de volledige Ahold-naam op
-  pagina 5. Leg de waargenomen fout per variant vast. Na herstel geven de drie varianten en beide gecombineerde
-  proeven een PDF van vijf pagina’s.
+- Beide gecombineerde proeven geven een PDF van vijf pagina’s; met de huidige code weigert de Ahold-proef.
 - Vergelijk in beide gecombineerde proeven de uitgelezen tekst per pagina met de proefinvoer. Normaliseer
   witruimte bij regelafbrekingen. Controleer de volledige effectnaam in alle vijf koppen én in de aandeelrij op
   pagina 5. Controleer kans en risico op pagina 1 en 3, het kwaliteitsoordeel op pagina 4 en alle vier velden op
@@ -88,8 +86,9 @@ Vul hiervoor het veld `name` van het aandeel in. De rapportkoppen en de aandeelr
 
 `sh scripts/verify-ahold-keten-live.sh --acceptatie` uitbreiden zodat het in de acceptatieomgeving beide
 gecombineerde proeven voorbereidt, de PDF’s via de rapportdownload ophaalt en hun paginatekst controleert.
-Laat de grensproef als laatste klaarstaan. Erwin opent de gemelde run-URL, klikt op **Rapport** en kan de
-volledige naam, de vier onderbouwingen en hun vindplaatsen lezen.
+De grensproef draait eerst; daarna krijgt het aandeel de naam ‘Koninklijke Ahold Delhaize NV’ en blijft de
+Ahold-proef klaarstaan. Latere opdrachten op dit script, zoals nieuwe-analyse, treffen die naam aan. Erwin opent
+de gemelde run-URL, klikt op **Rapport** en kan de volledige naam, de vier onderbouwingen en hun vindplaatsen lezen.
 
 ## Buiten deze opdracht
 

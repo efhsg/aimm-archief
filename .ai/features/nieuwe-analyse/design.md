@@ -25,11 +25,13 @@ Er is geen zijkolom en geen stappenbalk.
 ## Kaart 1 — de gekozen analyse
 
 **Kop.** Links de titel ‘Analyse nr. 10’ (h2) met daaronder, klein en gedempt,
-‘26 nov 2026, 16:59 · snapshot 26 nov 2026, de nieuwste’. Is het snapshot niet het nieuwste, dan vervalt
-‘, de nieuwste’. Rechts twee knoppen: **Nieuwe analyse** en **Rapport maken** (met downloadicoon). De primaire stijl
-staat op de knop van de volgende stap:
+‘26 nov 2026, 16:59 · snapshot 26 nov 2026, de nieuwste’. ‘, de nieuwste’ staat er alleen als het snapshot het
+laatst vastgelegde toegelaten snapshot is. Rechts twee knoppen: **Nieuwe analyse** en **Rapport maken** (met
+downloadicoon). De primaire stijl staat op de knop van de volgende stap:
 
-- er is een nieuwer snapshot dan deze analyse: Nieuwe analyse primair, Rapport maken secundair;
+- er is een toegelaten snapshot dat later is vastgelegd dan dat van de nieuwste analyse (niet: de gekozen
+  analyse): Nieuwe analyse primair, Rapport maken secundair;
+- de gekozen analyse valt onder rekenversie 5: alleen Nieuwe analyse, primair;
 - anders: Rapport maken primair, Nieuwe analyse secundair.
 
 Op de telefoon staan de knoppen op een eigen regel en delen ze de breedte.
@@ -70,8 +72,12 @@ Op de telefoon: ‘Netto uitkering’ en ‘Stressverlies’, onderschrift van I
 > **Beslissend:** voor 10% is verkoop tegen gewogen 7,06× EV/EBITDA nodig; de hoogste eigen waarneming (2021–2025)
 > is 6,82×.
 
-De multiple en de waarneming staan in dezelfde maatstaf als de verkoopmethode van de run. Ontbreekt een waarde, dan
-staat er de opgeslagen status in plaats van de zin.
+De multiple en de waarneming staan in dezelfde maatstaf als de verkoopmethode van de run en komen uit de
+runprojectie; het scherm rekent niets. Varianten van de regel:
+
+- omslag onbruikbaar: ‘**Beslissend:** [opgeslagen omslagstatus]’;
+- geen waarnemingsband in de maatstaf (zoals P/FCFE): ‘**Beslissend:** voor 10% is verkoop tegen gewogen [m]×
+  P/FCFE nodig; geen eigen waarnemingen in P/FCFE.’
 
 **Ingeklapt: ‘Waarom deze uitkomst’.** Een `details` onderaan de kaart, standaard dicht, met:
 
@@ -93,8 +99,13 @@ Twee helften naast elkaar (telefoon onder elkaar).
   modelzone’. Daaronder de uitkomst groot en vet, de these in één zin, en de link ‘These en tegenbewijs’.
   - Wijkt de uitkomst af van de modelzone: ‘wijkt af van de modelzone ([zone])’ in plaats van ‘gelijk aan de
     modelzone’.
-  - Zonder eigen aanbeveling: ‘Nog geen aanbeveling bij deze analyse. Het rapport volgt de modelzone.’ Heeft een
-    ouderanalyse er wel een, dan noemt de kaart die als ‘De laatste aanbeveling, [uitkomst], hoort bij nr. [N].’
+  - Zonder eigen aanbeveling: ‘Nog geen aanbeveling bij deze analyse. Het rapport volgt de modelzone.’ Een
+    aanbeveling van een andere analyse noemt de kaart niet.
+  - Nieuwste aanbeveling zonder onderbouwing: de uitkomst staat er, met ‘Zonder onderbouwing; het rapport volgt de
+    modelzone.’ in plaats van ‘gelijk aan de modelzone’.
+  - Zone zonder handelingslabel en geen onderbouwde aanbeveling: ‘Het rapport geeft geen advies: [status].’
+  - ‘These en tegenbewijs’ klapt onder de twee helften een `details` open met alle velden van de aanbeveling en de
+    geschiedenis van aanbevelingen en beslissingen, nieuwste eerst, met hun koppelingen, zoals in Beslissen.
 - **Rechts, beslissing.** Gedempt ‘Jouw beslissing’, de keuze groot en vet of ‘—’, ‘Nog niet vastgelegd.’ en de
   knop **Beslissing vastleggen** (secundair; telefoon volle breedte). Het formulier zelf blijft zoals nu.
 
@@ -104,7 +115,7 @@ Kop ‘Alle analyses’ met rechts ‘10 · per snapshot’.
 
 **Desktop:** tabel met kolommen Nr., Tijdstip, Herkomst, IRR, Modelzone, Aanbeveling. Groepsrijen
 ‘Snapshot 26 nov 2026’ (nieuwste snapshot eerst, binnen een groep nieuwste run eerst). Het nummer is de link naar
-de analyse; de gekozen rij is gemarkeerd. Herkomst is ‘nieuw’, ‘variant van nr. N’ of ‘nieuw · [korte reden]’.
+de analyse; de gekozen rij is gemarkeerd. Herkomst is ‘nieuw’ of ‘variant van nr. N’.
 Aanbeveling ‘—’ als er geen is.
 
 **Telefoon:** een lijst in plaats van de tabel. Per run één regel ‘nr · zone · IRR’ met daaronder klein
@@ -118,13 +129,14 @@ Aanbeveling ‘—’ als er geen is.
 
 Artboard ‘toestanden’, alleen de eerste kaart.
 
-**A — nieuwer snapshot.** Kop met Nieuwe analyse primair. Onder de kop een melding (waarschuwingsstijl):
-‘Snapshot [nieuwe peildatum] is nieuwer dan deze analyse. Maak een nieuwe analyse om de actuele koers en cijfers te
-gebruiken.’
+**A — nieuwer snapshot.** Er is een toegelaten snapshot dat later is vastgelegd dan dat van de nieuwste analyse.
+Kop met Nieuwe analyse primair. Onder de kop een melding (waarschuwingsstijl): ‘Snapshot [peildatum] is later
+vastgelegd dan dat van de nieuwste analyse. Maak een nieuwe analyse om de actuele koers en cijfers te gebruiken.’
 
 **B — paneel Nieuwe analyse.** De knoppen in de kop verdwijnen; onder de kop een formulier:
 
-- twee keuzelijsten naast elkaar (telefoon onder elkaar): **Snapshot** (nieuwste eerst, met ‘(nieuwste)’) en
+- twee keuzelijsten naast elkaar (telefoon onder elkaar): **Snapshot** (alleen toegelaten snapshots, laatst vastgelegd eerst, met ‘(nieuwste)’; bij een lege lijst de
+  oorzaak) en
   **Aannames van** (standaard de gekozen analyse, als ‘nr. 10 · HOUDEN’);
 - uitleg: ‘Neemt de aannames van nr. 10 over; koers, aandelen en jaarcijfers komen uit het snapshot. Er komt een
   nieuwe analyse bij, nr. 10 blijft staan. Andere aannames, zoals nieuwe scenario's of gewichten, stelt de agent
@@ -135,8 +147,8 @@ Een weigering van de API staat als fout in het paneel, met het ontbrekende begri
 
 **C — nieuwe analyse gemaakt.** De nieuwe analyse is geopend (‘Analyse nr. 11’, snapshot de nieuwste). Rapport maken
 is primair. Statusregel (`role="status"`, ok-kleur): ‘Analyse nr. 11 gemaakt · [tijdstip]’. Daarna de gewone kaart;
-in het canvas samengevat als modelzone plus de regel: ‘**Aanbeveling:** nog geen bij nr. 11. De laatste aanbeveling,
-HOUDEN, hoort bij nr. 10. Het rapport volgt de modelzone.’
+in het canvas samengevat als modelzone plus de regel: ‘**Aanbeveling:** nog geen bij nr. 11. Het rapport volgt de
+modelzone.’
 
 **D — rapport gemaakt.** Statusregel ‘Rapport van nr. 11 gemaakt · [tijdstip]’; de PDF wordt gedownload. Een
 weigering van het rapport staat als fout met de reden.
