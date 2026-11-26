@@ -633,19 +633,22 @@ def test_lease_definitie_na_een_herstart_blokkeren_open_runs_niet(
 
 @contextmanager
 def _refuse_test_database_connections(control: Connection) -> Iterator[None]:
-    # Sluit alleen API-verbindingen. De beheer- en fixtureverbindingen blijven open.
-    control.execute(text("ALTER DATABASE aimm_test CONNECTION LIMIT 0"))
+    # Alleen de toegewezen testdatabase (die van `control`) en daarin alleen de
+    # API-verbindingen. De beheer- en fixtureverbindingen blijven open.
+    database = control.scalar(text("SELECT quote_ident(current_database())"))
+    control.execute(text(f"ALTER DATABASE {database} CONNECTION LIMIT 0"))
     try:
         stopped = control.scalars(
             text(
                 "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity "
-                "WHERE datname = 'aimm_test' AND application_name = 'aimm_documentcijfers'"
+                "WHERE datname = current_database() "
+                "AND application_name = 'aimm_documentcijfers'"
             )
         ).all()
         assert stopped and all(stopped)
         yield
     finally:
-        control.execute(text("ALTER DATABASE aimm_test CONNECTION LIMIT -1"))
+        control.execute(text(f"ALTER DATABASE {database} CONNECTION LIMIT -1"))
 
 
 def test_lease_definitie_herstelt_actieve_bulk_na_databaseuitval(  # noqa: PLR0915 — één tijdlijn, één API

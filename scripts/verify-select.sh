@@ -24,6 +24,8 @@ backend/*                                 test
 compose.yaml                              verify-1b
 docker/*.Dockerfile                       verify-1b
 docker/db-init.sh                         verify-1b
+docker/db-init.sh                         verify-test-databases
+backend/tests/conftest.py                 verify-test-databases
 docker/setup-env.sh                       verify-1b
 frontend/next.config.ts                   verify-1b
 backend/src/aimm/application/auth.py      verify-1b

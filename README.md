@@ -17,6 +17,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `frontend/` | Next.js App Router; `src/lib/api-client.ts` is de enige API-client, `src/generated/` komt uit OpenAPI |
 | `docker/` | Dockerfiles (`tooling`-, `lockcheck`-, `app`-, `test`- en `e2e`-stage; `db.Dockerfile` met de stages `db` en `backup`), `setup-env.sh`, `db-init.sh` (databaserollen), `backup.sh` (back-updienst) en `eodhd-search.env` (leverancierssleutel naar `api`, alleen als `.env` er een heeft) |
 | `scripts/check.sh` | Laag 1 in één commando, ook in CI; controleert ook dat elk verify-script in `verify-select.sh` staat |
+| `scripts/test-databases.sh` | Maakt ontbrekende werkerdatabases van de parallelle integratietests op een bestaand volume ([Integratietests](#integratietests)) |
 | `scripts/api-types.sh` | OpenAPI-export en TypeScript-typen; `--check` is de driftcontrole |
 | `scripts/verify-1b.sh` | Laag-2-verificatie van fase 1 in één doorloop, op de host of in de runner |
 | `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up, inclusief herstel van een EODHD-dataset |
@@ -299,9 +300,9 @@ een client op dezelfde machine, zoals DBeaver, rechtstreeks verbindt:
 | Database | `aimm` |
 | Gebruiker | `aimm` met wachtwoord `POSTGRES_PASSWORD` (eigenaar, migratierechten), of `aimm_app` met `AIMM_DB_APP_PASSWORD` voor alleen applicatierechten |
 
-De database `aimm_test` (gebruiker `aimm_test`) is van de integratietests; die wissen
-daar hun gegevens. Vanuit de PromptManager-runner is `127.0.0.1` van de host niet
-bereikbaar; gebruik daar `docker compose exec db psql -U aimm -d aimm`.
+De databases `aimm_test` en `aimm_test_gw0` t/m `aimm_test_gw3` (gebruiker `aimm_test`)
+zijn van de integratietests; die wissen daar hun gegevens. Vanuit de PromptManager-runner
+is `127.0.0.1` van de host niet bereikbaar; gebruik daar `docker compose exec db psql -U aimm -d aimm`.
 
 ## Docker-commando's
 
@@ -315,7 +316,7 @@ bereikbaar; gebruik daar `docker compose exec db psql -U aimm -d aimm`.
 | Migreren | `docker compose run --rm migrate` | `Running upgrade  -> 0001`, `0001 -> 0002`, `0002 -> 0003`, `0003 -> 0004` en `0004 -> 0005`; een volgende run toont geen upgrade |
 | Seeden | `docker compose run --rm api aimm seed` | `Seed gereed: AIMM-DEMO 'AIMM Demo-aandeel' (id …)`; herhalen geeft hetzelfde id en laat een gewijzigde naam staan |
 | Applicatie starten | `docker compose up -d web api backup` | `api` en `web` worden `healthy`; `backup` draait en maakt de dagelijkse back-up |
-| Integratietests | `docker compose run --rm test` | `8 passed` (testdatabase `aimm_test`; wist alleen daar) |
+| Integratietests | `docker compose run --rm test` | Vier werkers met elk een eigen testdatabase, of serieel op `aimm_test`; wist alleen daar ([Integratietests](#integratietests)) |
 | Status en logs | `docker compose ps`, `docker compose logs api web` | Requestregels met request-ID, zonder payloads, headers of cookies |
 | Readiness | `docker compose exec web node -e "fetch('http://api:8000/health/ready').then(async (r) => console.log(r.status, await r.text()))"` | `200 {"status":"ready"}`; zonder database of migratie `503 {"status":"not_ready"}` |
 | Stoppen | `docker compose down` (zonder `--volumes`) | Containers en netwerk weg; de volumes (`db-data`, `documents`, `backups`) blijven |
@@ -1410,6 +1411,38 @@ database, driftcontrole van de API-typen) staan in [project.md](.claude/config/p
 `sh scripts/check.sh` draait ze allemaal, in de PromptManager-runner, in CI of in een
 omgeving met dezelfde toolversies. Tests die PostgreSQL nodig hebben krijgen de marker
 `integration` en draaien met een verse image: `docker compose run --build --rm test`.
+
+### Integratietests
+
+Tests met de marker `integration` draaien in de dienst `test` tegen de testdatabases van
+het eigen Compose-project, nooit tegen `aimm-dev`: zonder projectnaam of voor `aimm-dev`
+weigert de suite vóór databasecontact. Vanuit de worktree-root:
+
+```sh
+docker compose run --build --rm test                                                 # parallel: vier werkers
+docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider  # serieel: nul werkers
+```
+
+Parallel krijgt werker `gwN` de eigen database `aimm_test_gwN` (`aimm_test_gw0` t/m
+`aimm_test_gw3`); serieel is dat `aimm_test`. Vóór de eerste test kiest de suite vier
+werkers als elke werkerdatabase bereikbaar is als `aimm_test` met de verwachte naam; anders
+draait ze met nul werkers en meldt ze het provisioningsscript. Vóór elk wissen eist de
+fixture exact de toegewezen database en gebruiker `aimm_test`.
+
+Een nieuw databasevolume van een testproject krijgt de werkerdatabases van
+`docker/db-init.sh`. Op een bestaand volume maakt dit script alleen de ontbrekende aan, als
+migratierol en met eigenaar en rechten van `aimm_test`; rollen en data blijven staan en
+herhalen wijzigt niets. Het weigert voor `aimm-dev` of zonder projectnaam:
+
+```sh
+docker compose up -d db
+sh scripts/test-databases.sh
+```
+
+Rechtentests (verwijderen en waarnemen als `aimm_app`, en de weigering van een andere
+gebruiker door de fixture) slagen alleen met `AIMM_DB_TEST_AS_APP=1`: alleen dan is
+`aimm_test` lid van `aimm_app`, met `INHERIT FALSE`, `ADMIN FALSE` en `SET TRUE`
+([Opbouw](#opbouw), Databaserollen).
 
 Na een API-wijziging: `sh scripts/api-types.sh` genereert `frontend/src/generated/`
 opnieuw (OpenAPI-export zonder database of sleutel, daarna openapi-typescript). Bewerk

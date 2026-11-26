@@ -116,6 +116,41 @@ role_sql aimm_app aimm_test "SELECT 1" && fail "aimm_app kan verbinden met de te
 role_sql aimm_test aimm_test "SELECT 1" || fail "aimm_test kan de testdatabase niet bereiken"
 role_sql aimm_test app "SELECT 1" && fail "aimm_test kan verbinden met de applicatiedatabase"
 
+begin "Werkerdatabases: eigenaar en ACL van aimm_test, lidmaatschap met vlaggen, geen kruisverbinding"
+# Testdatabase en vier werkerdatabases: eigenaar aimm_test, alleen aimm_test CONNECT en
+# TEMPORARY, niets voor PUBLIC of aimm_app.
+db_sql "SELECT datname, pg_get_userbyid(datdba), datacl::text, has_database_privilege('public', oid, 'CONNECT'), has_database_privilege('aimm_app', oid, 'CONNECT'), has_database_privilege('aimm_test', oid, 'CONNECT') FROM pg_database WHERE datname LIKE 'aimm\\_test%' ORDER BY datname"
+expected=
+for database in aimm_test aimm_test_gw0 aimm_test_gw1 aimm_test_gw2 aimm_test_gw3; do
+    expected="$expected$database|aimm_test|{aimm_test=CTc/aimm_test}|f|f|t "
+done
+[ "$(value | tr '\n' ' ')" = "$expected" ] || fail "testdatabases wijken af van eigenaar en ACL van aimm_test"
+db_sql "SELECT r.rolname, m.rolname, a.admin_option, a.inherit_option, a.set_option FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.roleid JOIN pg_roles m ON m.oid = a.member WHERE 'aimm_app' IN (r.rolname, m.rolname) OR 'aimm_test' IN (r.rolname, m.rolname)"
+[ "$(value)" = "aimm_app|aimm_test|f|f|t" ] || fail "lidmaatschap van aimm_test in aimm_app wijkt af (verwacht INHERIT FALSE, ADMIN FALSE, SET TRUE)"
+for database in aimm_test_gw0 aimm_test_gw1 aimm_test_gw2 aimm_test_gw3; do
+    role_sql aimm_test "$database" "SELECT current_database() || ' ' || current_user" || fail "aimm_test kan $database niet bereiken"
+    expect "$database aimm_test"
+    role_sql aimm_app "$database" "SELECT 1" && fail "aimm_app kan verbinden met $database"
+done
+
+begin "Nagebootste aimm-dev-initialisatie (AIMM_DB_TEST_AS_APP=0) maakt geen werkerdatabases"
+# Een losse container van dezelfde db-image met een eigen anoniem volume en
+# wegwerpwaarden, niet het volume of de .env van aimm-dev.
+simulated="$project-aimm-dev-init"
+must docker run -d --name "$simulated" --label "nl.aimm.verify=$project" --user postgres \
+    -e POSTGRES_USER=aimm -e POSTGRES_PASSWORD=nagebootst -e POSTGRES_DB=aimm \
+    -e AIMM_DB_APP_PASSWORD=nagebootst -e AIMM_DB_TEST_PASSWORD=nagebootst \
+    -e AIMM_COMPOSE_PROJECT=aimm-dev -e AIMM_DB_TEST_AS_APP=0 "$project-db"
+claim_volume "$simulated"
+deadline=$(($(date +%s) + 60))
+until docker exec "$simulated" pg_isready -h 127.0.0.1 -U aimm -d aimm >/dev/null 2>&1; do
+    [ "$(date +%s)" -lt "$deadline" ] || fail "nagebootste aimm-dev-database werd niet gereed"
+    sleep 1
+done
+must docker exec "$simulated" psql -X -U aimm -d aimm -Atc "SELECT count(*) FILTER (WHERE datname LIKE 'aimm\\_test\\_gw%'), count(*) FILTER (WHERE datname = 'aimm_test') FROM pg_database"
+[ "$(value)" = "0|1" ] || fail "nagebootste aimm-dev-initialisatie maakte werkerdatabases"
+must docker rm -fv "$simulated"
+
 begin "web en api starten (lege database)"
 must dc up -d --wait --wait-timeout 180 web api
 

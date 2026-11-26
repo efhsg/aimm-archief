@@ -152,7 +152,8 @@ services:
     restart: unless-stopped
 
   # Integratietests tegen de aparte testdatabase aimm_test (eigen gebruiker), los van
-  # de applicatiedatabase: `docker compose run --rm test`.
+  # de applicatiedatabase: `docker compose run --rm test` (vier werkers met elk een eigen
+  # database aimm_test_gwN, of serieel; README: Integratietests).
   test:
     <<: *hardening
     profiles: [tools]
@@ -163,6 +164,8 @@ services:
     image: ${COMPOSE_PROJECT_NAME:?}-backend-test
     environment:
       TEST_DATABASE_URL: postgresql+psycopg://aimm_test:${AIMM_DB_TEST_PASSWORD:?}@db:5432/aimm_test
+      # Projectgrens: de suite weigert vóór databasecontact voor aimm-dev of zonder naam.
+      AIMM_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:?}
       # Korte tracebacks tonen geen frame-argumenten; psycopg krijgt het wachtwoord
       # als argument mee en de standaardstijl zou het bij een verbindingsfout tonen.
       PYTEST_ADDOPTS: --tb=short
