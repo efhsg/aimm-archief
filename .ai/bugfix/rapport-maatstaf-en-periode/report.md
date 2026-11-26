@@ -1,0 +1,48 @@
+# Rapport mengt waarderingsmaatstaven en perioden
+
+**Status:** open; vastgelegd voor na de release van R2 (lus #203)
+**Vastgelegd:** 26 november 2026 (besluit Erwin: R2 accepteren, deze fouten apart herstellen)
+**Herkomst:** vergelijking van het AIMM-rapport `rapport-analyse-11.pdf` (run `9ce9f129`, snapshot 20 nov 2026)
+met het skillrapport `Ahold_Delhaize_analyse_2026-11-02.pdf`.
+**Git-basis bij onderzoek:** `064b555b4a1de362ba8bc714102357349b87bb37` (checkpoint van lus #203)
+**Spec:** [R2-rapport](../../features/r2-rapport/spec.md), pagina 2 (prijs en kwaliteit) en pagina 4 (het bedrijf).
+
+## Symptoom
+
+1. **Pagina 2, ‘Prijs: welke verkoopmultiple is nodig?’** toont alleen ‘nu 6,4×’ en de historieband 6–7× op een as
+   van 4× tot 8×. De norm en de scenariomultiples ontbreken. De noot noemt alles EV/EBITDA. Pagina 3 zet dezelfde
+   verkoopwaardering op een as van 14× tot 24× met omslagpunten 15,8× en 21,4×, zonder de maatstaf te noemen.
+2. **Pagina 4, ‘Kasstroom en uitkeringen’** staat onder ‘2025-Q4’ en toont operationele kasstroom 2,7, investeringen
+   2,6, betaald dividend 0,0 en inkoop 0,2 (mrd EUR). Ahold keert in het vierde kwartaal geen dividend uit; over 2025
+   wel.
+
+## Oorzaak
+
+1. `_pagina2` in `backend/src/aimm/application/rapport_schema.py` (regel 751) zet ‘nu’ op EV/EBITDA bij P0 en de
+   historie op de EV/EBITDA-band, maar de norm op `gewogen_omslagmultiple` en de scenario's op `omslagmultiple`. Die
+   volgen de verkoopaanname van de run; in deze run is dat koers / FCFE (kasstroombasis op pagina 1: operationele
+   kasstroom min investeringen plus netto schuldopname). Waarden buiten de as vallen zonder melding weg. Pagina 3
+   (regel 928) noemt de maatstaf alleen ‘verkoopmaatstaf (waarderingsbasis)’.
+2. `_feiten` (regel 947) neemt per begrip de laatste waarde uit het snapshot, ongeacht of dat een kwartaal of een
+   boekjaar is, en geeft de kaart het periodelabel van de eerste regel. Kwartaal Q4 en boekjaar 2025 eindigen allebei
+   op 28 december 2025. Zo staan kwartaalwaarden (kasstroom, dividend, inkoop) naast een jaarwaarde (investeringen)
+   onder één label.
+
+## Gewenst gedrag
+
+- Pagina 2 en 3 gebruiken dezelfde maatstaf als de verkoopaanname van de run (EV/EBITDA of koers/FCFE) en noemen
+  die met naam. ‘Nu’, historie, norm en scenario's staan in die maatstaf. Ontbreekt een van die waarden in die
+  maatstaf, dan meldt de kaart dat met `[ontbreekt: …]`; een waarde verdwijnt nooit buiten de as.
+- Een feitenkaart bevat één periodesoort: het laatste volledige boekjaar in het snapshot, met dat boekjaar als label.
+  Een begrip zonder waarde voor dat boekjaar staat als `[ontbreekt: …]` op de kaart.
+
+## Acceptatie
+
+- Een run met verkoop koers/FCFE: pagina 2 toont ‘nu’, norm en scenario's op één as met de naam koers/FCFE, en
+  pagina 3 noemt dezelfde maatstaf. Een run met EV/EBITDA-verkoop toont dezelfde opbouw in EV/EBITDA.
+- Een snapshot met kwartaal- en jaarwaarden die op dezelfde datum eindigen: ‘Kasstroom en uitkeringen’ en ‘Balans’
+  tonen alleen jaarwaarden van het laatste volledige boekjaar, met dat boekjaar als label; het betaalde dividend van
+  Ahold over 2025 is niet 0.
+- `sh scripts/check.sh` slaagt.
+- Erwin opent het rapport van de Ahold-run en ziet op pagina 2 en 3 dezelfde maatstaf en op pagina 4 de kasstroom
+  van boekjaar 2025.
