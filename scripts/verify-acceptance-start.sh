@@ -177,10 +177,13 @@ spec_with puntkomma '`sh scripts/verify-proef-live.sh --acceptatie; true`'
 spec_with en '`sh scripts/verify-proef-live.sh --acceptatie && true`'
 spec_with pijp '`sh scripts/verify-proef-live.sh --acceptatie | cat`'
 spec_with bash '`bash scripts/verify-proef-live.sh --acceptatie`'
+spec_with pijp-zonder-live '`sh scripts/verify-proef.sh | cat`'
 mkdir -p "$clone/.ai/bugfix/proef-bugfix"
 printf '# Bugfix\n\n## Acceptatie\n\n%s met toelichting.\n\n## Reparatie\n\nNiets.\n' "$rule" >"$clone/.ai/bugfix/proef-bugfix/report.md"
 mkdir -p "$clone/.ai/bugfix/keep-bugfix"
 printf '# Bugfix\n\n## Acceptatie\n\n%s\n\n## Reparatie\n\nNiets.\n' '`sh scripts/verify-proef.sh --keep`' >"$clone/.ai/bugfix/keep-bugfix/report.md"
+mkdir -p "$clone/.ai/bugfix/pijp-bugfix"
+printf '# Bugfix\n\n## Acceptatie\n\n%s\n\n## Reparatie\n\nNiets.\n' '`sh scripts/verify-proef.sh | cat`' >"$clone/.ai/bugfix/pijp-bugfix/report.md"
 must git -C "$clone" add -A
 must git -C "$clone" -c user.name=verify -c user.email=verify@localhost commit --quiet -m proef
 must git -C "$clone" worktree add --quiet -b delivery/run-1-variant-liquiditeit "$tree" HEAD
@@ -232,7 +235,7 @@ feature toelichting
 expect_success
 expect_calls 1
 
-for case in twee-regels onbekend-script keep keep-zonder-live extra-argument puntkomma en pijp bash bugfix/keep-bugfix; do
+for case in twee-regels onbekend-script keep keep-zonder-live extra-argument puntkomma en pijp bash pijp-zonder-live bugfix/keep-bugfix bugfix/pijp-bugfix; do
     begin "Weigering vóór Docker: $case"
     case $case in
         bugfix/*) hook PROMPTMANAGER_TASK_PATH=.ai/"$case" ;;
