@@ -39,7 +39,7 @@ revisie. Testdekking, uitkomsten, rollen en rechten blijven behouden.
    heeft geen `CONNECT` op de applicatiedatabase, `aimm_app` geen `CONNECT` op de testdatabases. Een nagebootste
    `aimm-dev`-initialisatie met `AIMM_DB_TEST_AS_APP=0` maakt nul werkerdatabases aan.
 6. Begin met een bestaand geïsoleerd volume dat aan de rolvoorwaarden uit punt 5 voldoet. Zie de
-   [eenmalige voorbereiding voor oudere volumes](../../../README.md#opbouw). Leg vast welke werkerdatabase ontbreekt.
+   [eenmalige voorbereiding voor oudere volumes](../../../../README.md#opbouw). Leg vast welke werkerdatabase ontbreekt.
    Na de eerste scriptaanroep bestaat die en kloppen eigenaar, rollen en rechten volgens punt 5. Rollen,
    lidmaatschappen en een bestaande proefrij blijven gelijk. Herhaling laat de toestand gelijk. Script en suite
    weigeren nagebootst `aimm-dev` vóór databasecontact. Uitvoer en logs van de terugval- en scriptproef bevatten ook
@@ -59,7 +59,7 @@ alleen met `AIMM_DB_TEST_AS_APP=1`. Alleen dan bestaat het lidmaatschap van `aim
 ## Acceptatietest eigenaar
 
 Erwin vergelijkt in de detailuitvoer van de runsporen de duur van het testcommando uit punt 2 voor deze lus en de
-[geslaagde integratiecontrole van lus #202](../.archive/r1-herstel/implementation/report.md#controles) bij item #3002.
+[geslaagde integratiecontrole van lus #202](../r1-herstel/implementation/report.md#controles) bij item #3002.
 
 ## Buiten deze opdracht
 
