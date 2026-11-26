@@ -30,9 +30,13 @@ met het skillrapport `Ahold_Delhaize_analyse_2026-11-02.pdf`.
 
 ## Gewenst gedrag
 
-- Pagina 2 en 3 gebruiken dezelfde maatstaf als de verkoopaanname van de run (EV/EBITDA of koers/FCFE) en noemen
-  die met naam. ‘Nu’, historie, norm en scenario's staan in die maatstaf. Ontbreekt een van die waarden in die
-  maatstaf, dan meldt de kaart dat met `[ontbreekt: …]`; een waarde verdwijnt nooit buiten de as.
+- Pagina 2 en 3 gebruiken de maatstaf van de verkoopaanname in het basispad (EV/EBITDA of koers/FCFE) en noemen
+  die met naam. ‘Nu’, historie, norm en scenario's staan in die maatstaf. Een pad met een andere verkoopaanname
+  telt als ontbrekend. Ontbreekt een waarde in die maatstaf, dan meldt de kaart dat met `[ontbreekt: …]`; een waarde
+  verdwijnt nooit buiten de as. Heeft het basispad een andere verkoopaanname, dan melden beide kaarten
+  `[ontbreekt: maatstaf]`.
+- De reparatie toont alleen waarden die de run in die maatstaf vastlegt. Ze rekent geen waarden om tussen maatstaven
+  en herberekent geen opgeslagen runs.
 - Een feitenkaart bevat één periodesoort: het laatste volledige boekjaar in het snapshot, met dat boekjaar als label.
   Een begrip zonder waarde voor dat boekjaar staat als `[ontbreekt: …]` op de kaart.
 
@@ -46,3 +50,5 @@ met het skillrapport `Ahold_Delhaize_analyse_2026-11-02.pdf`.
 - `sh scripts/check.sh` slaagt.
 - Erwin opent het rapport van de Ahold-run en ziet op pagina 2 en 3 dezelfde maatstaf en op pagina 4 de kasstroom
   van boekjaar 2025.
+
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` bereidt de Ahold-run in de acceptatieomgeving voor.
