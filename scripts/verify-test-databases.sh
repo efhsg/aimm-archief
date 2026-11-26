@@ -7,12 +7,13 @@
 #   werkerdatabases draaien vier werkers (de afwijkende databasenaam dekt
 #   backend/tests/test_testdatabases.py);
 # - scripts/test-databases.sh op een bestaand volume zonder aimm_test_gw2, met een
-#   bewust gesloten aimm_test_gw1 (ALLOW_CONNECTIONS false) en waar aimm_app TEMPORARY
-#   maar geen CONNECT op aimm_test heeft, met een vreemde bereikbare database
+#   bewust gesloten aimm_test_gw1 (ALLOW_CONNECTIONS false) en waar aimm_app geen CONNECT
+#   op aimm_test heeft maar wel TEMPORARY van de eigenaar én TEMPORARY WITH GRANT OPTION
+#   van een tweede bevoegde rol (R4-F1), met een vreemde bereikbare database
 #   aimm_test_gw2_onvoltooid (eigenaar aimm, met proefrij) en een onbereikbare werknaam
 #   van een onderbroken aanroep: de eerste aanroep maakt onder een eigen werknaam
-#   aimm_test_gw2, met eigenaar en effectieve ACL van aimm_test (ook die TEMPORARY)
-#   zonder CONNECT voor aimm_app; beide andere databases blijven gelijk (naam, eigenaar,
+#   aimm_test_gw2, met eigenaar aimm_test en dezelfde effectieve rechten (TEMPORARY WITH
+#   GRANT OPTION voor aimm_app), zonder rechten voor PUBLIC en CONNECT voor aimm_app; beide andere databases blijven gelijk (naam, eigenaar,
 #   rechten, verbindingsstatus, proefrij); gw1 blijft gesloten met dezelfde ACL; rollen,
 #   lidmaatschappen en proefrijen blijven gelijk; herhalen wijzigt niets;
 # - script en suite weigeren een nagebootst aimm-dev vóór databasecontact; beide
@@ -126,8 +127,16 @@ done
 begin "Terugval: één werkerdatabase ontbreekt"
 fallback "ontbrekende aimm_test_gw2"
 
-begin "Geldige extra toekenning: aimm_app krijgt TEMPORARY, geen CONNECT, op aimm_test"
+begin "Geldige extra toekenningen op aimm_test: aimm_app krijgt TEMPORARY van de eigenaar en TEMPORARY WITH GRANT OPTION van een tweede rol, geen CONNECT"
 db_in aimm "GRANT TEMPORARY ON DATABASE aimm_test TO aimm_app"
+# R4-F1: een tweede bevoegde rol geeft dezelfde TEMPORARY door, met grant option.
+db_in aimm "CREATE ROLE aimm_proef_beheer NOLOGIN; GRANT TEMPORARY ON DATABASE aimm_test TO aimm_proef_beheer WITH GRANT OPTION; SET ROLE aimm_proef_beheer; GRANT TEMPORARY ON DATABASE aimm_test TO aimm_app WITH GRANT OPTION; RESET ROLE"
+db_in aimm "SELECT datacl::text FROM pg_database WHERE datname = 'aimm_test'" >/dev/null
+case $(value) in
+    *aimm_app=T/aimm_test*aimm_app=T\*/aimm_proef_beheer*) ;;
+    *) fail "aimm_test mist de twee TEMPORARY-toekenningen aan aimm_app: $(value)" ;;
+esac
+say "ACL van aimm_test: $(value)"
 
 begin "Bewust gesloten werkerdatabase: aimm_test_gw1 krijgt ALLOW_CONNECTIONS false"
 contents_gw1=$(contents aimm_test_gw1)
@@ -165,17 +174,22 @@ databases_first=$(databases)
 expected_names=$( (printf '%s\n' $databases_before | cut -d'|' -f1; echo aimm_test_gw2) | sort | tr '\n' ' ')
 [ "$(printf '%s\n' $databases_first | cut -d'|' -f1 | sort | tr '\n' ' ')" = "$expected_names" ] ||
     fail "andere testdatabases dan vooraf plus aimm_test_gw2 (een werknaam bleef staan): $databases_first"
-[ "$(acl_of "$databases_first" aimm_test_gw2)" = "$(acl_of "$databases_first" aimm_test)" ] ||
-    fail "aimm_test_gw2 wijkt af van aimm_test: $(acl_of "$databases_first" aimm_test_gw2)"
 case $(acl_of "$databases_first" aimm_test_gw2) in
-    'aimm_test|{aimm_test=CTc/aimm_test,aimm_app=T/aimm_test}|-1|t') ;;
-    *) fail "aimm_test_gw2 mist eigenaar aimm_test of de TEMPORARY-toekenning" ;;
+    'aimm_test|'*'|-1|t') ;;
+    *) fail "aimm_test_gw2 heeft niet eigenaar aimm_test of is niet bereikbaar: $(acl_of "$databases_first" aimm_test_gw2)" ;;
 esac
-db_in aimm "SELECT has_database_privilege('aimm_app', 'aimm_test_gw2', 'CONNECT') || ' ' || has_database_privilege('aimm_app', 'aimm_test_gw2', 'TEMPORARY') || ' ' || (SELECT datallowconn FROM pg_database WHERE datname = 'aimm_test_gw2')" >/dev/null
-[ "$(value)" = "false true true" ] || fail "aimm_test_gw2: CONNECT, TEMPORARY, bereikbaar voor aimm_app = $(value)"
+# Effectieve rechten: per ontvanger en privilege, met grant option als één toekenning die geeft.
+db_in aimm "SELECT d.datname || '=' || string_agg(format('%s:%s:%s', e.grantee, e.privilege_type, e.grantable), ',' ORDER BY e.grantee, e.privilege_type) FROM pg_database d, LATERAL (SELECT CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END AS grantee, a.privilege_type, bool_or(a.is_grantable) AS grantable FROM aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a GROUP BY 1, 2) e WHERE d.datname IN ('aimm_test', 'aimm_test_gw2') GROUP BY d.datname ORDER BY d.datname" >/dev/null
+effective=$(value | tr '\n' ' ')
+[ "$effective" = "aimm_test=aimm_app:TEMPORARY:t,aimm_proef_beheer:TEMPORARY:t,aimm_test:CONNECT:f,aimm_test:CREATE:f,aimm_test:TEMPORARY:f aimm_test_gw2=aimm_app:TEMPORARY:t,aimm_proef_beheer:TEMPORARY:t,aimm_test:CONNECT:f,aimm_test:CREATE:f,aimm_test:TEMPORARY:f " ] ||
+    fail "effectieve rechten van aimm_test_gw2 wijken af van aimm_test: $effective"
+say "Effectieve rechten gelijk: $effective"
+db_in aimm "SELECT string_agg(has_database_privilege(r, 'aimm_test_gw2', p)::text, ' ' ORDER BY n) FROM (VALUES (1, 'aimm_app', 'CONNECT'), (2, 'aimm_app', 'TEMPORARY WITH GRANT OPTION'), (3, 'aimm_proef_beheer', 'TEMPORARY WITH GRANT OPTION'), (4, 'public', 'CONNECT'), (5, 'public', 'TEMPORARY'), (6, 'public', 'CREATE')) v(n, r, p)" >/dev/null
+[ "$(value)" = "false true true false false false" ] ||
+    fail "aimm_test_gw2: CONNECT aimm_app, TEMPORARY* aimm_app en aimm_proef_beheer, PUBLIC CONNECT/TEMPORARY/CREATE = $(value)"
 db_in aimm_test_gw2 "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')" >/dev/null
 [ "$(value)" = 0 ] || fail "aimm_test_gw2 is niet leeg: geen nieuwe database"
-say "aimm_test_gw2 nieuw en leeg: $(acl_of "$databases_first" aimm_test_gw2); TEMPORARY zonder CONNECT voor aimm_app"
+say "aimm_test_gw2 nieuw en leeg: $(acl_of "$databases_first" aimm_test_gw2); TEMPORARY WITH GRANT OPTION zonder CONNECT voor aimm_app; PUBLIC zonder rechten"
 for database in $existing aimm_test_gw1 $interrupted; do
     old=$(printf '%s\n' $databases_before | grep "^$database|")
     new=$(printf '%s\n' $databases_first | grep "^$database|")
