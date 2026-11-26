@@ -63,6 +63,7 @@ class Pen:
         maxh: float = 30,
         align: int = 0,
         markup: bool = False,
+        measure: bool = False,
     ) -> float:
         s = str(s)
         content = s if markup else escape(s)
@@ -85,7 +86,8 @@ class Pen:
             raise ValueError(
                 "Prijs en kwaliteit: kort inhoudelijk in; tekst past niet in handoff: " + s[:100]
             )
-        p.drawOn(self.c, x, 1123 - y - h)
+        if not measure:
+            p.drawOn(self.c, x, 1123 - y - h)
         return float(h)
 
     def line(
@@ -410,15 +412,24 @@ def draw(c: Any, data: Data, source_page: int) -> None:
     c.scale(A4[0] / 794, A4[1] / 1123)
     p = Pen(c)
     rightw = stringWidth(d["dateline"], "C", 12) + 2
+    heading, _, advice = d["header"].rpartition(" · advies ")
+    advice = advice.removesuffix(" (p.1)")
     header = (
-        escape(d["header"])
-        .replace("advies ", '<font color="#1b2430">advies ')
-        .replace(" (p.1)", '</font> <font name="C">(p.1)</font>')
+        f'{escape(heading)} · <font color="{INK}">advies {escape(advice)}</font> '
+        '<font name="C">(p.1)</font>'
     )
-    p.text(header, 44, 40, 706 - rightw - 12, 13, True, MUTED, leading=15, maxh=17, markup=True)
+    width = 706 - rightw - 12
+    header_height = p.text(
+        header, 44, 40, width, 13, True, MUTED, leading=15, maxh=1000, markup=True, measure=True
+    )
+    size, leading = (13, 15) if header_height <= 30 else (10.1, 10.5)
+    header_height = p.text(
+        header, 44, 40, width, size, True, MUTED, leading=leading, maxh=42, markup=True
+    )
     p.text(d["dateline"], 750 - rightw, 40, rightw, 12, color=MUTED, leading=15, align=2, maxh=17)
-    p.line(44, 62, 750, 62, INK, 1.5)
-    p.text(d["title"], 44, 86, 706, 24, True, leading=28.8, maxh=58)
+    rule = max(62, 44 + header_height)
+    p.line(44, rule, 750, rule, INK, 1.5)
+    p.text(d["title"], 44, max(86, rule + 4), 706, 24, True, leading=28.8, maxh=58)
     p.text(d["subtitle"], 44, 150, 706, 13, color=SECOND, leading=18.2, maxh=37)
     xs = [44, 283.333, 522.667]
     w = 227.333
