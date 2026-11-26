@@ -133,7 +133,10 @@ CMD ["uvicorn", "aimm.application.http:create_app", "--factory", "--host", "0.0.
 # testdatabase (`docker compose run --rm test`, laag 2). Geen bronmounts. `-n auto`:
 # vier werkers als elke werkerdatabase klopt, anders serieel (backend/tests/conftest.py).
 FROM tooling AS test
-ENV UV_NO_CACHE=1
+# Voorgecompileerde bytecode: elke werker van de parallelle suite start zonder eerst
+# de dependencies te compileren (PYTHONDONTWRITEBYTECODE laat geen cache achter).
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_NO_CACHE=1
 WORKDIR /app
 COPY --from=manifests --chown=1000:1000 / ./
 RUN uv sync --locked --no-install-project
