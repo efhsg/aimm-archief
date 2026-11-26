@@ -1,75 +1,63 @@
 # Nieuwe analyse en rapport vanuit Analyse
 
-**Doel** — Analyse toont eerst de uitkomst. Erwin maakt per aandeel een snapshotvariant met bestaande aannames en
-het rapport, zonder CLI of agent.
+**Doel** — Uitkomst eerst. Erwin maakt per aandeel een snapshotvariant met bestaande aannames en downloadt het rapport, zonder CLI of agent.
 **Vereiste kwaliteit** — Hergebruik de variantroute van `analyse_run` en het [R2-rapport](../.archive/r2-rapport/spec.md).
-**Ontwerp** — Volg [ui.md](../../../.claude/rules/ui.md) en [design.md](design.md), de tekstvorm van de artboards uit
-het canvas AIMM schermen.
+**Ontwerp** — [UI-regels](../../../.claude/rules/ui.md) en [artboards](design.md).
 
 ## Resultaat
 
-1. **Nieuwe analyse.** Een nieuwe POST maakt een variant met de bronanalyse als ouder, volgens het
-   [schrijfcontract van Beslissen](../.archive/19-beslissen/spec.md#resultaat) met effect-/runcontrole. Het paneel
-   toont uit de [gedeelde snapshotlijst](../.archive/f2-9-dossier-snapshot/spec.md#resultaat) alleen snapshots
-   waarvan de slotkoers van dit aandeel komt; de POST weigert andere. `GET …/snapshots` blijft ongewijzigd. Evidence
-   krijgt één contractfunctie die per snapshot het effect van de slotkoersbron geeft.
-   Verwijs P0 (slotkoers) en `opening.aandelen` (uitstaande aandelen) naar het doelsnapshot. Behoud overige aannames
-   en los verwijzingen daar op met ongewijzigde datum of periode. Weiger met begripsmelding, reden en zonder opslag bij
-   ongeldige verwijzingen (ook EV-posten buiten het laatste afgesloten boekjaar), ontbrekende of niet-positieve koers
-   of aandelen, of openingsaandelen die meer dan een factor 2 afwijken van die van de ouderrun (schaalreden).
-   Een opgegeven `uitkeringen.beurswaarde` wordt f × P0 × openingsaandelen, met beide bronnen en de P0-handelsdatum.
-   f is de macht van tien die binnen [A.13-tolerantie](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles)
-   gelijk is aan beurswaarde ÷ (P0 × openingsaandelen) in de ouderrun. Bestaat zo'n f niet, dan bewaart de variant
-   de beurswaarde als onbeschikbaar en meldt de oorzaak bij de getroffen uitkeringsrendementen.
-   Geef `Nieuwe analyse op snapshot <peildatum>` als reden bij gewijzigde snapshotinvoer.
-   Gebruik de huidige rekenversie en erf weggelaten normen uit het actuele beslisprofiel. Dezelfde ouder, snapshot,
-   effectieve invoer en versies geven dezelfde run-ID.
-2. **Rapport op modelzone.** Zonder aanbeveling of zonder onderbouwing bij de nieuwste geeft de PDF zoneadvies (M)
-   met ‘advies volgens modelzone, geen aanbeveling’ en `[ontbreekt: …]` bij ontbrekende oordelen. Gebruik bij deze
-   terugval zonder zonelabel ‘geen advies’ met opgeslagen status en reden. Volg verder R2.
-3. **Analyse.** Meld een toegelaten snapshot dat later is vastgelegd dan dat van de nieuwste analyse. Maak dan
-   **Nieuwe analyse** primair, anders **Rapport maken**. Onder rekenversie 5 ontbreekt **Rapport maken** en is
-   **Nieuwe analyse** primair.
-   - ‘Snapshot’ toont laatst vastgelegd eerst, met oorzaak bij lege lijst. ‘Aannames van’ start op de gekozen analyse.
-     Open de variant met statusregel. Toon bij weigering de oorzaak in de gekozen analyse.
-   - De uitlegzin noemt koersdatum en ‘Slotkoers’ of ‘Handmatige koers’. Bruto uitkeringsrendement vóór v5, netto
-     vanaf v5. ‘Beslissend’ vergelijkt de bruikbare gewogen omslagmultiple met de hoogste
-     eigen waarneming in dezelfde maatstaf. Bij onbruikbare omslag toont de regel de opgeslagen omslagstatus. Levert de
-     runprojectie geen waarnemingsband in die maatstaf (zoals bij P/FCFE), dan toont ze de multiple met ‘geen eigen
-     waarnemingen in [maatstaf]’. Het scherm rekent niets zelf. Klap scenario's en rekendetails in, inclusief de
-     [bestaande variantvergelijking](../.archive/18-analysescherm/spec.md#resultaat).
-   - Prijsladder met gedeelde schaal, marge en labels zonder overlap voor koopgrens, koers en houdprijs. Gelijke
-     bruikbare grenzen geven één grens en twee zones. Geef alle getoonde waarden in de toegankelijke naam en de
-     status bij weggelaten grenzen.
-   - ‘Aanbeveling en beslissing’ noemt de analyse en toont alleen haar advies. Meld afwijking van de modelzone in
-     tekst en bij terugval ‘modelzone’ of ‘geen advies’ volgens Resultaat 2. Formulier, geschiedenis en koppelingen
-     volgen [Beslissen](../.archive/19-beslissen/spec.md#resultaat).
-   - ‘Alle analyses’ groepeert per snapshot, nieuwste eerst, met ‘variant van nr. N’. Klap runs onder rekenversie 5 in.
+1. **Nieuwe analyse.** POST maakt een variant met schrijfcontract en effect-/oudercontrole volgens [Beslissen](../.archive/19-beslissen/spec.md#resultaat).
+   Evidence levert het ID van de slotkoersnotering. Application beperkt paneel en POST via het Securities-contract
+   tot snapshots waarvan die notering bij het effect hoort.
+   [GET …/snapshots](../.archive/f2-9-dossier-snapshot/spec.md#resultaat) blijft de gedeelde ondernemingslijst.
+   Verwijs P0 en `opening.aandelen` naar het doelsnapshot. Behoud overige aannames, verwijzingsdatums en -perioden.
+   Weiger zonder opslag, met begrip en specifieke reden, bij ongeldige verwijzingen (zoals EV-posten buiten het laatste
+   afgesloten boekjaar), ontbrekende of niet-positieve P0 of openingsaandelen, doelaandelen buiten factor 2 van de ouderrun
+   (schaalreden, factor 2 toegestaan) of aantoonbaar valutaconflict tussen P0 en overgenomen financiële invoer.
+   Voor `uitkeringen.beurswaarde` sluit f × P0 × openingsaandelen van de ouderrun aan op de ouderbeurswaarde in dezelfde
+   eenheid en valuta binnen [A.13](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles). Bewaar
+   f × P0 × openingsaandelen van het doelsnapshot met beide bronnen en P0-handelsdatum. Zonder unieke passende macht van
+   tien f of zonder vergelijkbare positieve ouderbeurswaarde blijft beurswaarde onbeschikbaar, met schaalreden bij getroffen rendementen.
+   Motiveer gewijzigde snapshotinvoer met `Nieuwe analyse op snapshot <peildatum>`. Gebruik de huidige rekenversie,
+   met het actuele beslisprofiel voor weggelaten normen. Sta v4 → v5 toe op hetzelfde snapshot met ongewijzigde invoer en normen.
+   Gelijke ouder, snapshot, effectieve invoer en versies geven dezelfde run-ID.
+2. **Rapport.** Zonder aanbeveling of onderbouwing bij de nieuwste geeft de PDF ‘advies volgens modelzone, geen
+   aanbeveling’, zoneadvies (M) en `[ontbreekt: …]` bij ontbrekende oordelen. Bij terugval zonder zonelabel geeft ze
+   ‘geen advies’ met opgeslagen status en reden. Volg verder R2.
+3. **Analyse.** Rapport vanaf v5. Open de variant met statusregel. Toon bij weigering de reden in de gekozen analyse.
+   Toon koersdatum en ‘Slotkoers’ of ‘Handmatige koers’.
+   Toon bij uitkeringsrendement in v4 bruto, vanaf v5 netto en onder v4 ‘niet in deze versie’. ‘Beslissend’ volgt de runprojectie,
+   met opgeslagen status bij onbruikbare omslag en een aparte melding bij bruikbare omslag zonder passende historie.
+   Klap de [variantvergelijking](../.archive/18-analysescherm/spec.md#resultaat) in. Gelijke bruikbare laddergrenzen geven één grens en twee zones.
+   Advies en koppelingen volgen Beslissen, terugval volgt Resultaat 2.
 
 ## Meetbare acceptatie
 
-- `sh scripts/verify-ahold-keten-live.sh --acceptatie` maakt na de bestaande stap ‘Leverancierstoegang sluiten en
-  Evidence tellen’, dus zonder leverancier of Claude, via de API een variant op een later snapshot met gewijzigde
-  koers, aandelenstand en geërfde norm. Toets ouder, aannames en redenen volgens Resultaat 1, bronvelden en herkomst
-  exact, en beurswaarde en netto-inkooprendement tegen voorbereide bronbedragen binnen A.13-tolerantie. Oudere bron
-  geeft v5, `herhaal` nul verschillen en dezelfde aanvraag bij gelijk profiel dezelfde run-ID. Meld de variant-URL en
-  toets de modelzonetekst in de PDF-download.
-- API-integratieproef, per regel één normaal en één faalgeval. Normaal: een geldige variant met overgenomen
-  beurswaarde. Weigering zonder opslag: een slotkoers van een ander effect van dezelfde onderneming, en
-  openingsaandelen in volledige aantallen bij een ouderrun in miljoenen (schaalreden). Opslag met onbeschikbare
-  beurswaarde: een ouderrun waarvan de beurswaarde geen macht-van-tien-factor geeft.
-- R2-PDF-proef. Een run zonder aanbeveling geeft de modelzonetekst, de opgeslagen zone als advies (M) en voor elk
-  van de vier oordelen een `[ontbreekt: …]` op elke plek waar R2 dat oordeel toont.
-  Een zone zonder label geeft ‘geen advies’ met status en reden. De bestaande R2-proeven blijven slagen.
+- `sh scripts/verify-ahold-keten-live.sh --acceptatie` maakt na ‘Leverancierstoegang sluiten en Evidence tellen’ via de API
+  een v5-variant uit een oudere run op een later snapshot met gewijzigde koers, aandelenstand en geërfde norm, zonder
+  leverancier of Claude. Toets ouder, aannames, redenen en herkomst exact volgens Resultaat 1. Toets beurswaarde en
+  netto-inkooprendement aan voorbereide bronbedragen binnen A.13. Verwacht `herhaal` zonder verschillen, dezelfde run-ID
+  bij herinzending met gelijk profiel en modelzonetekst in de PDF. Meld de variant-URL.
+- API-integratieproef volgens Resultaat 1. V4 → v5 slaagt via POST. `aimm analyse variant` weigert dezelfde invoer
+  zonder opslag. Toets invoerweigeringen, waaronder USD-koers met EUR-kasstromen, oplosbare EV-verwijzing
+  naar vorig boekjaar en volledige tegenover miljoenen aandelen. GET toont het wegens koersherkomst geweigerde snapshot.
+  Toets 401, 403, 415 en 404 (ouder onder ander effect) volgens Beslissen, zonder opslag. Verwacht opslag bij verdubbelde
+  openingsaandelen en f ≠ 1. Toets beurswaarde en netto-inkooprendement aan voorbereide bronbedragen binnen A.13.
+  Bewaak daarbij nul webpogingen (R2-netwerkblokkade) en lees ouderrun, aanbeveling en gekoppelde beslissing identiek terug.
+  Verwacht bij onbruikbare ouderbeurswaarde of meerdere passende factoren telkens opslag met onbeschikbare beurswaarde,
+  schaalreden bij getroffen rendementen en bruikbaar dividendrendement.
+- R2-PDF-proef. Vervang de 409-verwachtingen zonder aanbeveling of zonder nieuwste onderbouwing (weggelaten of leeg,
+  na een onderbouwde) door Resultaat 2. Toets `[ontbreekt: …]` op alle R2-vindplaatsen van de vier oordelen, afwezigheid
+  van ouder advies en terugval zonder zonelabel. Behoud overige R2-controles.
 - `sh scripts/check.sh` slaagt.
 
 ## Beoordeelbare acceptatie
 
-Toets Resultaat 3 met design.md op 375 en 1280 px, licht en donker. Gebruik een leeg dossier, door koersherkomst lege
-snapshotlijst, handmatige P0 en oudere runs voor bruto/netto. Toets rapportmelding bij beide terugvalgevallen en de
-advieskoppeling op de ouderrun. Wijs één variantwijziging aan met bron, reden en effect. Vergelijk op schermprecisie
-‘Beslissend’ met de runprojectie met en zonder passende historie, en op 375 px laddervolgorde, schaal, marge, labels
-en toegankelijke naam met opgeslagen prijzen bij nabije waarden en ontbrekende of gelijke grenzen.
+Toets Resultaat 3 en het [schermgedrag](design.md) op 375 en 1280 px, licht en donker. Gebruik een dossier met een later
+vastgelegd toegelaten snapshot, een leeg dossier, een lege snapshotlijst door koersherkomst, handmatige P0, v3/v4/v5,
+geslaagde en geweigerde inzending, beide rapportmeldingen en advieskoppeling op de ouder. Wijs één variantwijziging aan
+met bron, reden en effect. Vergelijk ‘Beslissend’ op schermprecisie met de runprojectie bij passende of ontbrekende historie
+en bij onbruikbare omslag. Vergelijk de ladder op 375 px met opgeslagen prijzen bij nabije waarden en ontbrekende of gelijke grenzen.
 
 ## Beschermde invarianten
 
@@ -79,8 +67,8 @@ en toegankelijke naam met opgeslagen prijzen bij nabije waarden en ontbrekende o
 
 ## Acceptatietest eigenaar
 
-`sh scripts/verify-ahold-keten-live.sh --acceptatie` bereidt de variant voor. Erwin opent de gemelde variant, ziet
-de modelzone en klikt in de kop op **Rapport maken**. Hij ziet de status en gedownloade PDF.
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` bereidt de variant voor. Erwin opent de variant, ziet de modelzone
+en kiest **Rapport maken** in de kop. Hij ziet de status en PDF-download.
 
 ## Buiten deze opdracht
 
