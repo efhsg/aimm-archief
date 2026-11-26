@@ -328,3 +328,84 @@ vindplaats en datum uit de gedownloade PDF en vergeleek die met de vastgelegde i
 met 37 bronnen past, tot 665,6 pt (`herstel-37.log`). De gerichte HTTP-integratietest op
 commit `9de337f` slaagde in 5,15 seconden. De volledige laag 1 en integratiesuite zijn
 servercontroles in deze lus. Voor deze herstelcommit is hun uitkomst nog open.
+
+<!-- promptmanager-loop-run-trace run=203 -->
+## Runspoor looprun #203
+
+Dit runspoor vat het opgeslagen bewijs van looprun #203 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 203
+- Keten: `Implementation loop`
+- Branch: `delivery/run-203-r2-rapport` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `edebf8f63513`, spec `39b2c3795762`
+
+### Release
+
+- Releasecommit: `064b555b4a1d`
+- Mergecommit: `63de186709fd`
+- Gedeployde commit: `63de186709fd`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `edebf8f63513`, spec `39b2c3795762`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `edebf8f63513`, spec `39b2c3795762`
+- Eerdere controlerondes: 5
+
+### Hoofdbranch
+
+- Hoofdbranch `d9fa31ecf35c` samengevoegd vóór de review: merge `b402612e5345`
+- Controles op het samengevoegde resultaat (item #3041): uitkomst green
+- Hoofdbranch `f4501bf22bb1` samengevoegd vóór de review: merge `064b555b4a1d`
+- Controles op het samengevoegde resultaat (item #3058): uitkomst green
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 4, gecontroleerde versie inhoud `1f84cd50d157`, spec `39b2c3795762`, bevindingen: 10
+  - hoog: Een berekende v5-run met EV/EBITDA-verkoop, EBITDA nul op alle paden en onderbouwd advies ONVOLDOENDE BASIS loopt op de voorpagina vast op de samengestelde blokkadereden en geeft 409, terwijl Meetbare acceptatie 1 voor deze invoer vijf pagina’s vereist.
+  - hoog: Bij de voorgeschreven Ahold-gevoeligheid verschijnt op p. 1 alleen ‘Lagere verkoopwaardering (scenarios)’, waardoor de opgeslagen aanname van €27,66 per aandeel bij P0 €34,58 onzichtbaar blijft en de lezer de zoneomslag niet aan de gewijzigde verkoopwaardering kan koppelen zoals Resultaat 3.1 verei…
+  - hoog: Bij omzet en EBIT uit dezelfde ESEF-filing verwijst p. 4 voor beide waarden naar 'ifrs:Revenue', omdat het bronregister vindplaatsen binnen één filing samenvoegt en de EBIT-reeks geen eigen bronverwijzing krijgt, in strijd met de herleidbaarheid die Resultaat 3 vereist.
+  - hoog: Bij een slotkoers uit een snapshot met een latere peildatum dan de handelsdatum wijst p. 1 naar het aannamebestand, omdat de adapter op de handelsdatum zoekt in 'SnapshotValue.on\_date', waardoor de werkelijke Evidence-herkomst uit het runsnapshot verloren gaat.
+  - hoog: Een v5-run met opgeslagen kasstroomuitkomsten van nul op alle vier scenariopaden krijgt op p. 2 alleen een lacunemelding zodra het snapshot geen kasstroomhistorie bevat, terwijl Resultaat 3.2 de beschikbare R1-scenariopaden vereist en Resultaat 3 nul expliciet behoudt.
+  - hoog: Een onvolledige v5-run waarin 'peildatum.dag' ontbreekt laat een 'KeyError' uit de adapter ontsnappen en geeft HTTP 500, terwijl Resultaat 4 voor onvolledige invoer HTTP 409 met de oorzaak vereist.
+  - hoog: De eigenaarstest maakt het tweede Ahold-snapshot opnieuw op 20 november 2026 zonder een andere slotkoers of een keuze voor de nieuwe omzetbron vast te leggen, en schrijft beide adviezen achter elkaar op dezelfde dag, waardoor de verschillen uit Meetbare acceptatie 1 onbewezen blijven.
+  - hoog: De eigenaarstest kan slagen zonder een omslagpunt op p. 3, omdat de Ahold-proefrun geen 'waarderingsbasis' opgeeft en de controle ook de tekst ‘Geen omslagpunt van de modelzone binnen het bereik’ accepteert, terwijl Meetbare acceptatie 1 een omslagtekst over de modelzone vereist.
+  - middel: P. 4 toont bij een run zonder deeloordelen geen ‘\[ontbreekt: deeloordelen\]’, hoewel Resultaat 3 die lacune expliciet vereist en de ontbrekende deeloordelen ook op de meegeleverde proefpagina onbenoemd blijven.
+  - middel: De rapportfout toont de oorzaak uit de 409-respons, maar mist de gedeelde foutweergave met ‘Opnieuw proberen’ uit de UI-regels waarnaar Resultaat 4 verwijst.
+  - Tegelijk met de controles (item #3012): controles green in 183 s, review in 282 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `c7b2de6c0593`, spec `39b2c3795762`, bevindingen: 5
+  - hoog: Bij de Ahold-proef op P0 €34,58 rondt 'json.loads' de opgeslagen eigenvermogenskosten af, waardoor de gevoeligheid naast de verkoopprijs ook die aanname wijzigt en de controle op de voorgeschreven verkoopwaardering van €27,66 per aandeel faalt (Meetbare acceptatie 1).
+  - hoog: Met vier boekjaren met elk een ESEF-vindplaats voor omzet en EBIT lopen de acht bronmarkeringen op p. 4 over in één tekstvak, waardoor de download 409 geeft waar Resultaat 3.4 en Meetbare acceptatie 1 vijf pagina’s met herleidbare snapshotfeiten vereisen.
+  - hoog: Een handmatig vastgelegde P0 van €34,58 krijgt sinds het herstel ten onrechte een Evidence-verwijzing als hetzelfde bedrag als slotkoers op de handelsdatum in een snapshot met latere peildatum staat, terwijl Resultaat 3 herleidbaarheid naar de werkelijke herkomst vereist.
+  - hoog: Een opgeslagen v5-run met 'peildatum.dag' gelijk aan '"onbekend"' laat 'decimal.InvalidOperation' ontsnappen en geeft HTTP 500, terwijl Resultaat 4 bij ongeldige invoer HTTP 409 met de oorzaak vereist.
+  - hoog: Als het ingelezen Q4-bericht de Ahold-omzet van €92,352 miljard bevestigt en de proefupload €1.000 noemt, weigert Evidence de ongespecificeerde bronkeuze 'document', waardoor de eigenaarstest het latere snapshot met afwijkende omzetbron uit Meetbare acceptatie 1 niet bereikt.
+  - Tegelijk met de controles (item #3019): controles green in 224 s, review in 245 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `5c913acdf5dc`, spec `39b2c3795762`, bevindingen: 3
+  - hoog: Bij vier boekjaren waarin ESEF en EODHD dezelfde omzet en EBIT bevestigen, lopen de zestien bronmarkeringen op p. 4 over en geeft de download 409, terwijl Resultaat 3.4 en Meetbare acceptatie 1 vijf pagina’s met herleidbare snapshotfeiten vereisen.
+  - hoog: Als het Q4-bericht de ESEF-omzet van €92,352 miljard bevestigt, bewaart Evidence beide bronnen in het runsnapshot en stopt de eigenaarstest op de eis dat daar geen documentbron staat, ook al kiest het latere snapshot correct de proefupload van €1.000 zoals Meetbare acceptatie 1 verlangt.
+  - hoog: Een opgeslagen v5-run met 'peildatum.dag' gelijk aan '20.5' levert een PDF met koersdatum 20 november doordat de adapter de fractie afkapt, terwijl Resultaat 4 bij ongeldige invoer HTTP 409 met de oorzaak vereist.
+  - Tegelijk met de controles (item #3026): controles green in 197 s, review in 188 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `9aac6c923b58`, spec `39b2c3795762`, bevindingen: 2
+  - hoog: Bij vier boekjaren met door ESEF en EODHD bevestigde omzet en EBIT geeft de download HTTP 409 zodra de zestien vindplaatsen de gebruikelijke Evidence-vorm hebben, doordat de bronnenlijst op p. 5 overloopt en de vijf pagina’s met herleidbare snapshotfeiten uit Resultaat 3 en Meetbare acceptatie 1 ui…
+  - hoog: Een v5-run met opgeslagen 'peildatum.dag' van '20.0000000000000001' geeft HTTP 200 met koersdatum 20 november doordat de omzetting naar 'float' de fractie afrondt vóór de controle, terwijl Resultaat 4 voor deze ongeldige invoer HTTP 409 met de oorzaak vereist.
+  - Tegelijk met de controles (item #3033): controles green in 219 s, review in 158 s
+- Reviewronde 5: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `2fe0296f555e`, spec `39b2c3795762`, bevindingen: 1
+  - hoog: Een onafhankelijke HTTP-proef met de Ahold-v5-aannames, P0 €34,58, vier nagebootste boekjaren met ESEF- en EODHD-vindplaatsen voor omzet en EBIT en twee adviescitaten gaf 409 zonder PDF doordat p. 5 met 21 bronnen tot 763,6 pt kwam bij een grens van 755 pt, waardoor de vijf pagina’s met herleidbare…
+- Reviewronde 6: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `edebf8f63513`, spec `39b2c3795762`, bevindingen: 1
+  - middel: De laatste eigenaarstest bereikte de PDF-download uit Meetbare acceptatie 1 niet doordat de Claude API bij het uitlezen van het Ahold-Q4-bericht over 2021 HTTP 429 (rate\_limit\_error) gaf.
+  - Tegelijk met de controles (item #3058): controles green in 100 s, review in 191 s
+
+### Acceptatieproeven
+
+- Versie `064b555b4a1d`: AFKEUREN
+  - P1-F1: Expected: Het script bewijst de PDF-download van de Ahold-v5-run, meldt de run-URL en eindigt met exit 0. Observed: Het script stopte met exit 1 bij stap 4. De Claude CLI gaf een fout bij het Ahold-Q4-bericht over 2021. Evidence: artifacts/verify-ahold-keten-live-20261126T033041Z.log:365–372. Om 03…
+
+### Eigenaarsbesluiten
+
+- 2026-11-26 10:22:56: release geaccepteerd, archiveren gekozen
+- 2026-11-26 10:08:29: herstelbudget verhoogd naar 7; instructie voor de bouwer: code hoeft niet hersteld te worden
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
