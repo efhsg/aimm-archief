@@ -8,7 +8,7 @@
 # Toetst: één aanroep met losse argumenten en alleen EODHD_API_KEY en
 # CLAUDE_CODE_OAUTH_TOKEN erbij (feature en bugfix), herstart leegt de omgeving, de seed
 # zonder regel of taakpad, weigeringen vóór de eerste Docker-actie, falen, time-out en
-# geen geheimen in uitvoer of logs (ook niet tijdens het schrijven van het eigen log), en
+# geen geheimen in uitvoer, logs of de .out van run (ook niet tijdens de aanroep), en
 # de weigeringen van live_project vóór elke Compose-actie; een nieuwe omgeving start.
 # De geheimen zijn synthetisch.
 set -u
@@ -34,7 +34,7 @@ dir=$tree
 hook_name=$name
 hook() {
     : >"$state/calls"
-    rm -f "$ctl/calls" "$ctl/env" "$ctl/args"
+    rm -f "$ctl/calls" "$ctl/env" "$ctl/args" "$ctl/run.out"
     say "\$ (cd ${dir#"$base"/} && env -i PATH HOME DOCKER_HOST $* sh .promptmanager/acceptance-start.sh $hook_name)"
     t0=$(date +%s)
     { (cd "$dir" && env -i PATH="$fakebin:$PATH" HOME="$HOME" DOCKER_HOST=unix:///nagebootst "$@" \
@@ -153,6 +153,8 @@ live_project
 case \$(cat "$ctl/mode") in
     ok) keep_project ;;
     fail)
+        # Diagnostiek via run; de aanroep kopieert \$out terwijl run nog loopt.
+        run sh -c 'printf "diagnose via run: %s %s\\n" "\$1" "\$2"; sleep 1; cp "\$3" "\$4"' _ "\$key" "\$token" "\$out" "$ctl/run.out"
         say "diagnose: EODHD_API_KEY=\$key CLAUDE_CODE_OAUTH_TOKEN=\$token"
         echo "diagnose op stderr: \$key \$token" >&2
         fail "nagebootste fout"
@@ -169,6 +171,7 @@ spec_with twee-regels "$rule
 $rule"
 spec_with onbekend-script '`sh scripts/verify-bestaat-niet-live.sh --acceptatie`'
 spec_with keep '`sh scripts/verify-proef-live.sh --keep`'
+spec_with keep-zonder-live '`sh scripts/verify-proef.sh --keep`'
 spec_with extra-argument '`sh scripts/verify-proef-live.sh --acceptatie --keep`'
 spec_with puntkomma '`sh scripts/verify-proef-live.sh --acceptatie; true`'
 spec_with en '`sh scripts/verify-proef-live.sh --acceptatie && true`'
@@ -176,6 +179,8 @@ spec_with pijp '`sh scripts/verify-proef-live.sh --acceptatie | cat`'
 spec_with bash '`bash scripts/verify-proef-live.sh --acceptatie`'
 mkdir -p "$clone/.ai/bugfix/proef-bugfix"
 printf '# Bugfix\n\n## Acceptatie\n\n%s met toelichting.\n\n## Reparatie\n\nNiets.\n' "$rule" >"$clone/.ai/bugfix/proef-bugfix/report.md"
+mkdir -p "$clone/.ai/bugfix/keep-bugfix"
+printf '# Bugfix\n\n## Acceptatie\n\n%s\n\n## Reparatie\n\nNiets.\n' '`sh scripts/verify-proef.sh --keep`' >"$clone/.ai/bugfix/keep-bugfix/report.md"
 must git -C "$clone" add -A
 must git -C "$clone" -c user.name=verify -c user.email=verify@localhost commit --quiet -m proef
 must git -C "$clone" worktree add --quiet -b delivery/run-1-variant-liquiditeit "$tree" HEAD
@@ -227,9 +232,12 @@ feature toelichting
 expect_success
 expect_calls 1
 
-for case in twee-regels onbekend-script keep extra-argument puntkomma en pijp bash; do
+for case in twee-regels onbekend-script keep keep-zonder-live extra-argument puntkomma en pijp bash bugfix/keep-bugfix; do
     begin "Weigering vóór Docker: $case"
-    feature "$case"
+    case $case in
+        bugfix/*) hook PROMPTMANAGER_TASK_PATH=.ai/"$case" ;;
+        *) feature "$case" ;;
+    esac
     expect_rc 1
     expect Geweigerd
     expect_no_url
@@ -246,6 +254,11 @@ expect_no_url
 grep -qF 'diagnose: EODHD_API_KEY=***' "$tree/$hook_log" || fail "geen diagnostiek in $hook_log"
 own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)
 grep -qF 'diagnose: EODHD_API_KEY=*** CLAUDE_CODE_OAUTH_TOKEN=***' "$own" || fail "geen gefilterde diagnostiek in ${own#"$base"/}"
+grep -qF 'diagnose via run: *** ***' "$ctl/run.out" || fail "geen gefilterde diagnostiek in de .out van run tijdens de aanroep"
+for secret in "$fake_key" "$fake_token"; do
+    if grep -qF -- "$secret" "$ctl/run.out"; then fail "geheim in de .out van run tijdens de aanroep"; fi
+done
+say "  .out van run tijdens de aanroep zonder geheimen"
 expect_no_secrets
 
 begin "Exit 0 zonder ACCEPTATIEOMGEVING"

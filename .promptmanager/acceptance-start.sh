@@ -14,9 +14,10 @@
 #   dat script eenmaal; het leegt en vult de omgeving. Uitvoer, zonder de twee geheimen
 #   die de hook meegeeft, staat in artifacts/acceptatie/verify-<naam>-live.log. Succes is
 #   exit 0 plus een regel met ACCEPTATIEOMGEVING. Elke regel die begint met een
-#   codefragment met --acceptatie of -live.sh telt mee; een afwijkende of dubbele regel
-#   weigert vóór elke Docker-actie. Daarna, vóór elke Compose-actie, de weigeringen van
-#   live_project (scripts/acceptatie-project.sh); een project zonder containers start.
+#   codefragment met --acceptatie, --keep of -live.sh telt mee; een afwijkende of
+#   dubbele regel weigert vóór elke Docker-actie. Daarna, vóór elke Compose-actie, de
+#   weigeringen van live_project (scripts/acceptatie-project.sh); een project zonder
+#   containers start.
 # - Anders: de herhaalbare seed met fictieve testdata; bestaande data blijft staan.
 # De laatste regel van de uitvoer is bij succes
 #   ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>
@@ -95,10 +96,10 @@ case ${PROMPTMANAGER_TASK_PATH:-} in
 esac
 script=
 if [ -n "$task_file" ] && [ -f "$task_file" ]; then
-    # Regels van de sectie die beginnen met een codefragment met --acceptatie of -live.sh.
+    # Regels van de sectie die beginnen met een codefragment met --acceptatie, --keep of -live.sh.
     rules=$(awk -v kop="$section" '
         /^#+[[:space:]]/ { kop_regel = $0; sub(/^#+[[:space:]]+/, "", kop_regel); sub(/[[:space:]]+$/, "", kop_regel); binnen = (kop_regel == kop); next }
-        binnen && /^[[:space:]]*`[^`]*(--acceptatie|-live\.sh)/ { sub(/^[[:space:]]*/, ""); print }
+        binnen && /^[[:space:]]*`[^`]*(--acceptatie|--keep|-live\.sh)/ { sub(/^[[:space:]]*/, ""); print }
     ' "$task_file")
     if [ -n "$rules" ]; then
         [ "$(printf '%s\n' "$rules" | wc -l)" -eq 1 ] ||

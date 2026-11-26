@@ -19,7 +19,7 @@
 # Live-scripts laden de uitbreiding scripts/verify-live-lib.sh; die levert keep_project.
 # `source_commit start` en `source_commit end` leggen de gecommitte bronversie vast en
 # controleren die aan het eind; elk verify-script roept beide aan.
-# Verder: tijdgestempeld loggen zonder meegekregen geheimen (say, stamp), stappen (begin), uitvoeren en controleren
+# Verder: tijdgestempeld loggen zonder meegekregen geheimen (say, stamp, run), stappen (begin), uitvoeren en controleren
 # (run, must, expect, expect_regex, expect_not, expect_status, fail, fail_without_logs), env_value,
 # container en wait_healthy.
 
@@ -89,6 +89,17 @@ hide() {
         hide_text=$hide_out$hide_text
     done
     printf '%s' "$hide_text"
+}
+
+# Regels van stdin zonder de geheimen; zonder geheimen ongewijzigd doorgegeven.
+hide_lines() {
+    if [ -z "$hidden_eodhd$hidden_claude${EODHD_API_KEY:-}${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+        cat
+        return
+    fi
+    while IFS= read -r hide_line || [ -n "$hide_line" ]; do
+        printf '%s\n' "$(hide "$hide_line")"
+    done
 }
 
 say() { printf '%s %s\n' "$(ts)" "$(hide "$*")" | tee -a "$log"; }
@@ -214,10 +225,11 @@ begin() {
     say "=== Stap $step: $*"
 }
 
-# Voert een commando uit; uitvoer naar terminal en log, en ruw naar $out voor controles.
+# Voert een commando uit; uitvoer naar terminal en log, en naar $out voor controles. De
+# geheimen verdwijnen vóór tee, zodat ook $out ze nooit bevat.
 run() {
     say "\$ $*"
-    { "$@" 2>&1; echo $? >"$rc_file"; } </dev/null | tee "$out" | stamp
+    { "$@" 2>&1; echo $? >"$rc_file"; } </dev/null | hide_lines | tee "$out" | stamp
     rc=$(cat "$rc_file")
     say "  exit $rc"
     return "$rc"
