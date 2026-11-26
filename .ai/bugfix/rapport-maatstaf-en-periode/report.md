@@ -28,7 +28,7 @@ met het skillrapport `Ahold_Delhaize_analyse_2026-11-02.pdf`.
    op 28 december 2025. Zo staan kwartaalwaarden (kasstroom, dividend, inkoop) naast een jaarwaarde (investeringen)
    onder één label.
 
-Een eerdere poging staat op branch `delivery/run-209-rapport-maatstaf-en-periode` (lus #209, gestopt). Neem daaruit
+Een eerdere poging staat op branch `delivery/run-210-rapport-maatstaf-en-periode` (lus #210, gestopt). Neem daaruit
 over wat binnen het gewenste gedrag valt.
 
 ## Gewenst gedrag
