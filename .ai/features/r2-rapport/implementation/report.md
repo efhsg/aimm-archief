@@ -103,6 +103,25 @@ bronnen per historische rij van R1-F3.
 | `sh -n scripts/verify-ahold-keten-live.sh` | Exit 0 |
 | `sh scripts/verify-ahold-keten-live.sh --acceptatie` | Exit 1 in stap 0: ‘commit eerst de werkboom; verify test de gecommitte HEAD’. `ahold-live.log` en `artifacts/verify-ahold-keten-live-20261126T014916Z.log`. De lus commit; ik heb niet zelf gecommit. |
 
+## Herstel na review R3
+
+Dit herstel vervangt de bronnoot van R2-F2. P. 4 heeft nu een eigen brontabel.
+
+| Bevinding | Waarom de eis nu geldt | Bewijs |
+|---|---|---|
+| R3-F1 · zestien bronmarkeringen op p. 4 | Schema 8 geeft per getoond boekjaar een rij `source_rows` met alle bronnummers van de omzet en alle bronnummers van de EBIT. De renderer tekent die als tabel **F · Bronnen per boekjaar** (Boekjaar, Netto-omzet, EBIT) onder de onderste twee blokken. Die ruimte was leeg. Een cel mag meerdere regels beslaan. Past de tabel niet boven de voetlijn, dan volgt een weigering (409). Alleen de getoonde boekjaren krijgen EBIT-bronnummers. Op p. 5 noemt een snapshotbron niet meer per regel ‘snapshot ‹datum› · herkomst ‹status›’. De snapshotdatum staat al in de voetnoot. De status hoorde bij één waarde, terwijl een bron bij meerdere waarden kan horen. Bron, oorsprong, vindplaats en datum blijven staan. Zo passen 21 bronnen op p. 5 (onderkant van de inhoud 742, grens 755). | Download via HTTP (`_vier_boekjaren_in_de_download` in `test_rapport_integration.py`). Het snapshot van de run krijgt vier boekjaren waarin ESEF en EODHD omzet en EBIT bevestigen. De download geeft 200 en vijf pagina's. Op p. 4 staan de rijen 2022–2025. Elke markering wijst op p. 5 naar precies de ESEF- en EODHD-vindplaats van die waarde. Daarnaast `test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas`. P. 4 en p. 5 bekeken als PNG (`vier-boekjaren-p-4.png`, `vier-boekjaren-p-5.png`). |
+| R3-F2 · Q4-bericht in het runsnapshot | Het script vergelijkt nu de concrete Evidence-herkomst van de omzet 2025: de lijst (bron, oorsprong, vindplaats). Een documentbron in het runsnapshot mag; het Q4-bericht kan de ESEF-omzet daar bevestigen. De proefwaarneming mag niet tussen de oorsprongen van het runsnapshot staan. In het latere snapshot is de proefwaarneming de enige bron. Koers en omzetwaarde moeten blijven verschillen. | `sh -n` exit 0. Live niet gedraaid (zie Open). |
+| R3-F3 · `peildatum.dag` = `20.5` | `_koersdatum` toetst eerst dat jaar, maand en dag gehele getallen zijn. Pas daarna zet ze die om. Een fractie geeft ‘peildatum in de run is geen geldige datum’ en dus 409. | HTTP: `test_rapport_integration.py` zet `dag` op `"onbekend"` en op `"20.5"`. Beide geven 409, geen `%PDF` en de oorzaak in `detail`. Ook in `test_onvolledige_run_geeft_een_weigering_met_oorzaak`. |
+
+| Opdracht (herstel R3) | Uitkomst en log in `artifacts/r2-rapport/` |
+|---|---|
+| `uv run --locked pytest -q tests/test_rapport.py` | 16 geslaagd |
+| `docker compose run --build --rm -T test pytest -o addopts= -q -m integration tests/test_rapport_integration.py` | Exit 0, 1 geslaagd. `pytest-integratie-8.log`. De eerste ronde (`pytest-integratie-7.log`) faalde in de test zelf: `-raw` voegt de twee cellen van een rij samen. P. 4 wordt nu met `-layout` gelezen. |
+| `sh scripts/check.sh` | Exit 0, `LAAG 1 GESLAAGD`, 587 geslaagd. `check-6.log` |
+| `twee_renders.py` in de testimage (na de rendererwijziging) | 5 pagina's, tekst en pixels gelijk. `twee-renders-3.log` |
+| `sh -n scripts/verify-ahold-keten-live.sh` | Exit 0 |
+| `sh scripts/verify-ahold-keten-live.sh --acceptatie` | Niet gedraaid. Het herstel is niet gecommit en het script test alleen de gecommitte HEAD. Ik commit niet zelf; dat doet de lus. |
+
 ## Bestanden en controles
 
 - **Nieuw**: `backend/src/aimm/report/` (10 bestanden), `application/rapport.py`, `application/rapport_schema.py`, migratie `0029_onderbouwing.py`, `tests/rapport_fixture.py`, `tests/test_rapport.py`, `tests/test_onderbouwing_integration.py` en `tests/test_rapport_integration.py`.
@@ -123,6 +142,7 @@ aangepast en de herhaling slaagde.
 
 ## Open
 
-- **Acceptatiescript**: de live acceptatie met `--acceptatie` is ook na herstel R2 niet uitgevoerd. De acceptatieomgeving bestaat: `pm36-wt245-0e1407`, alleen `db` draait, gestart vanuit deze werkboom. Het script weigert een niet-gecommitte werkboom en de lus maakt de commit. Onbewezen zijn dus nog: de exacte decimalen in de derde gevoeligheid (R2-F1), de keuze via de waarneming-ID naast het Q4-bericht (R2-F5), de afwijkende slotkoers op de proefdag, het advies met vaste eerdere tijd en de omslagpunten op p. 3. Het script faalt hard als een van deze niet uitkomt. `scripts/verify-select.sh` (na de commit) is om dezelfde reden niet gedraaid.
+- **Acceptatiescript**: de live acceptatie met `--acceptatie` is ook na herstel R3 niet uitgevoerd. Blokkade: het herstel is niet gecommit en het script test alleen de gecommitte HEAD. De acceptatieomgeving bestaat: `pm36-wt245-0e1407`, alleen `db` draait, en haar database bevat nog geen runs. Onbewezen zijn dus nog: de exacte decimalen in de derde gevoeligheid (R2-F1), de keuze via de waarneming-ID naast het Q4-bericht (R2-F5, R3-F2), de afwijkende slotkoers op de proefdag, het advies met vaste eerdere tijd en de omslagpunten op p. 3. Het script faalt hard als een van deze niet uitkomt. `scripts/verify-select.sh` (na de commit) is om dezelfde reden niet gedraaid.
+- **Ruimte voor bronnen op p. 5**: elke vindplaats krijgt een eigen nummer. Een vindplaats met een lange naam beslaat twee regels. P. 5 heeft ruimte voor ongeveer 20 tot 36 bronnen. Een echt Ahold-snapshot kan meer bronnen hebben: omzet en vrije kasstroom over alle boekjaren op p. 2, en zeven feiten op p. 4, elk met ESEF en EODHD. Dat is niet getoetst, want er is geen echt snapshot beschikbaar buiten `aimm-dev`. Past de lijst niet, dan geeft de download 409 ‘Het rapport past niet’ en geen onjuiste PDF. De liveproef laat zien of dit speelt. Zo ja, dan is een keuze nodig over het groeperen van bronnen op p. 5.
 - **Browser**: Analyse met de knop **Rapport** is niet bekeken op 375 en 1280 px.
 - **Ontbrekende gegevens**: AIMM heeft geen sector, koersbereik over 12 maanden, sectorgenoten, omzetblootstelling of controlepunten. Het rapport toont daarvoor ‘[ontbreekt: …]’.

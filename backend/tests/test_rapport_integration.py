@@ -6,10 +6,12 @@ rekenversie of zonder onderbouwd advies, en een leespad dat schrijft of een webr
 
 import io
 import json
+import re
 import shutil
 import socket
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import NoReturn
 from uuid import uuid4
@@ -17,11 +19,13 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from test_keuze_snapshot_integration import client, runtime
+from test_rapport import vier_boekjaren
 from test_runopslag_integration import Analyse, _aannames, _nieuwe_run, _rij, _snapshot, analyse
 from test_security_delete_integration import _execute
 from test_security_identity import ASML
 from test_waarneming_integration import _HEADERS, _cli, _scalar, _security, _upload
 
+from aimm.application import rapport
 from aimm.application.bootstrap import Runtime
 
 __all__ = ("analyse", "client", "runtime")
@@ -37,7 +41,7 @@ _ADVIES = {
 }
 
 
-def _pdf_tekst(pdf: bytes, tmp_path: Path) -> list[str]:
+def _pdf_tekst(pdf: bytes, tmp_path: Path, modus: str = "-layout") -> list[str]:
     """De tekst per pagina via pdftotext (poppler, in de backendimage)."""
     pdftotext = shutil.which("pdftotext")
     if pdftotext is None:
@@ -45,9 +49,47 @@ def _pdf_tekst(pdf: bytes, tmp_path: Path) -> list[str]:
     pad = tmp_path / "rapport.pdf"
     pad.write_bytes(pdf)
     uitvoer = subprocess.run(  # noqa: S603 — vaste opdracht op een eigen bestand
-        [pdftotext, "-layout", str(pad), "-"], capture_output=True, check=True, text=True
+        [pdftotext, modus, str(pad), "-"], capture_output=True, check=True, text=True
     ).stdout
     return uitvoer.split("\f")[:-1]
+
+
+def _vier_boekjaren_in_de_download(
+    client: TestClient, pad: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Vier boekjaren waarin ESEF en EODHD omzet en EBIT bevestigen: vijf pagina's, en elke
+    bronmarkering op p. 4 leidt op p. 5 naar de vindplaats van die waarde."""
+    lees = rapport._lees  # alleen het snapshot krijgt de proefwaarden
+    waarden = vier_boekjaren()
+
+    def met_vier_boekjaren(*args: object) -> object:
+        gelezen = lees(*args)  # type: ignore[arg-type]
+        snapshot = replace(gelezen.snapshot, values=gelezen.snapshot.values + waarden)
+        return replace(gelezen, snapshot=snapshot)
+
+    monkeypatch.setattr(rapport, "_lees", met_vier_boekjaren)
+    respons = client.get(pad, headers=_HEADERS)
+    monkeypatch.undo()
+    assert respons.status_code == 200, respons.text
+    paginas = [" ".join(p.split()) for p in _pdf_tekst(respons.content, tmp_path, "-raw")]
+    assert len(paginas) == 5
+    # P. 4 in kolommen: boekjaar, bronnen van de omzet, bronnen van de EBIT.
+    p4 = _pdf_tekst(respons.content, tmp_path)[3]
+    verwacht = {
+        (w.period.label, w.concept): {b.source_path for b in w.sources}
+        for w in waarden
+        if w.period is not None
+    }
+    rijen = re.findall(r"(?m)^\s*(20\d\d)\s{2,}((?:\[\d+\] ?)+)\s{2,}((?:\[\d+\] ?)+)$", p4)
+    assert [jaar for jaar, _, _ in rijen] == ["2022", "2023", "2024", "2025"]
+    for jaar, omzet, ebit in rijen:
+        for begrip, cel in (("netto_omzet", omzet), ("bedrijfsresultaat_ifrs", ebit)):
+            plaatsen = set()
+            for nummer in re.findall(r"\[(\d+)\]", cel):
+                regel = re.search(rf"\[{nummer}\] (?:ESEF|EODHD) · [^·]+ · ([^·]+?) · ", paginas[4])
+                assert regel is not None, (nummer, paginas[4])
+                plaatsen.add(regel[1])
+            assert plaatsen == verwacht[(jaar, begrip)]
 
 
 def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 — één keten
@@ -131,15 +173,19 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
     assert "Prijsdruk raakt de marge." in "".join(paginas)
     assert "passage 2" in paginas[4] and "publicatiedatum onbekend" in paginas[4]
 
-    # Een ongeldige opgeslagen peildatum: 409 met de oorzaak, geen PDF.
-    _execute(
-        test_database_url,
-        "UPDATE analytics.runs SET resolved_input = jsonb_set(resolved_input, "  # noqa: S608
-        f"'{{waarden,peildatum,dag}}', '\"onbekend\"') WHERE id = '{run}'",
-    )
-    respons = client.get(pad, headers=_HEADERS)
-    assert respons.status_code == 409 and b"%PDF" not in respons.content, respons.text
-    assert "peildatum in de run is geen geldige datum" in respons.json()["detail"]
+    _vier_boekjaren_in_de_download(client, pad, monkeypatch, tmp_path)
+
+    # Een ongeldige opgeslagen peildatum, ook een dag met een fractie: 409 met de oorzaak,
+    # geen PDF.
+    for dag in ('"onbekend"', '"20.5"'):
+        _execute(
+            test_database_url,
+            "UPDATE analytics.runs SET resolved_input = jsonb_set(resolved_input, "  # noqa: S608
+            f"'{{waarden,peildatum,dag}}', '{dag}') WHERE id = '{run}'",
+        )
+        respons = client.get(pad, headers=_HEADERS)
+        assert respons.status_code == 409 and b"%PDF" not in respons.content, respons.text
+        assert "peildatum in de run is geen geldige datum" in respons.json()["detail"]
 
     _execute(
         test_database_url,

@@ -2,7 +2,8 @@
 
 Geport uit aandeel 3.57.2: company_layout.py (draw, _scorecard, _growth, _conversion, _facts,
 _quality), company_page.py (exporteert draw) en model_display.py (scenario_color).
-Alleen layout fundamentals; lege reeksen en blokken tonen een lacune.
+Alleen layout fundamentals; lege reeksen en blokken tonen een lacune. AIMM-toevoeging:
+_source_rows, de bronnen per boekjaar en waarde onder de onderste blokken.
 """
 
 # ruff: noqa: PLR0912, PLR0913, PLR0915, PLR0917, RUF001 — letterlijke handoffgeometrie met Nederlandse typografie
@@ -121,6 +122,8 @@ def draw(c: Any, data: Data) -> None:
     box(331, row3, 228, 196, border=LINE)
     _quality(cp["quality"], row3, text, line, box)
     _facts(cp["balance"], 331, row3, 228, 196, text, line, box)
+    if cp["growth"].get("source_rows"):
+        _source_rows(cp["growth"], row3 + 205, 784, text, line, box)
     line(x, 789, x + w, 789)
     history = cp["growth"]["history"]
     last = history[-1]["period_end"] if history else None
@@ -309,6 +312,43 @@ def _growth(g: Data, top: float, text: TextFn, line: LineFn, box: BoxFn) -> None
     )
     text(caption, x, top + 189, w, 8.5, color=MUTED, maxh=12)
     text(g.get("interpretation") or g.get("note"), x, top + 228, w, 8.7, maxh=24)
+
+
+def _source_rows(g: Data, top: float, limit: float, text: TextFn, line: LineFn, box: BoxFn) -> None:
+    """AIMM: per boekjaar en per waarde alle bronnummers; een cel mag meerdere regels
+    beslaan. Wat niet boven `limit` past, wordt geweigerd."""
+    x = 48
+    w = 499
+    colw = (w - 70) / 2
+    cols = ((x, 66.0), (x + 70, colw - 6), (x + 70 + colw, colw - 6))
+    title = labelled_text({"label": "F", "text": "Bronnen per boekjaar"})
+    th = text(title, x, top + 10, w, 11.1, True, maxh=28, measure=True)
+    rows = []
+    cursor = top + 31 + th
+    for row in g["source_rows"]:
+        cells = (
+            row["period"],
+            citation_text(row["primary_refs"]) or "–",
+            citation_text(row["secondary_refs"]) or "–",
+        )
+        room = limit - 6 - cursor
+        require(room > 0, "bronnen per boekjaar passen niet op de pagina.")
+        height = max(
+            text(cell, left, cursor, width, 8.5, maxh=room, measure=True)
+            for (left, width), cell in zip(cols, cells, strict=True)
+        )
+        rows.append((cursor, height, cells))
+        cursor += height + 5
+    box(36, top, 523, cursor + 1 - top, border=LINE)
+    text(title, x, top + 10, w, 11.1, True, maxh=28)
+    for (left, width), label in zip(
+        cols, ("Boekjaar", g["primary"]["label"], g["secondary"]["label"]), strict=True
+    ):
+        text(label, left, top + 16 + th, width, 8.5, True, MUTED, maxh=12)
+    for y, height, cells in rows:
+        line(x, y - 3, x + w, y - 3, "#E2E6EB", 0.4)
+        for (left, width), cell in zip(cols, cells, strict=True):
+            text(cell, left, y, width, 8.5, maxh=height)
 
 
 def _conversion(conv: Data, top: float, text: TextFn, line: LineFn, box: BoxFn) -> None:

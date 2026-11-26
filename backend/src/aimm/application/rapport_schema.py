@@ -169,7 +169,7 @@ class Bronnen:
             self.rijen.append({"id": nummer, **bron})
         return self._sleutels[sleutel]
 
-    def snapshotwaarde(self, waarde: SnapshotValue, snapshot: Snapshot) -> list[int]:
+    def snapshotwaarde(self, waarde: SnapshotValue) -> list[int]:
         """De Evidence-herkomst van een snapshotwaarde: per bronwaarde de bron en vindplaats."""
         nummers: list[int] = []
         for bron in waarde.sources:
@@ -185,8 +185,8 @@ class Bronnen:
                         "url": None,
                         "date": None if dag is None else dag.isoformat(),
                         "location": bron.source_path,
-                        "detail": f"snapshot {snapshot.reference_date.isoformat()} · "
-                        f"herkomst {waarde.origin}",
+                        # De snapshotdatum staat één keer in de voetnoot van p. 5.
+                        "detail": None,
                     },
                 )
             )
@@ -284,7 +284,11 @@ def _koersdatum(waarden: Document) -> date:
     if any(deel is None for deel in delen):
         raise ValueError("peildatum (jaar, maand, dag) ontbreekt in de run")
     try:
-        return date(*(int(getal(deel) or 0) for deel in delen))
+        getallen = [getal(deel) for deel in delen]
+        # Eerst toetsen dat elk deel een geheel getal is; int() zou een fractie afkappen.
+        if not all(g is not None and g.is_integer() for g in getallen):
+            raise ValueError
+        return date(*(int(g) for g in getallen if g is not None))
     except ValueError:
         raise ValueError(f"peildatum in de run is geen geldige datum: {dag}") from None
 
@@ -362,17 +366,20 @@ def _of_ontbreekt(m: Maat, veld: str, opmaak: str, *, kort: bool = False) -> str
 # ------------------------------------------------------------------------ snapshot
 
 
-def _jaarwaarden(ctx: _Context, begrip: str) -> list[tuple[SnapshotValue, list[int]]]:
-    """De boekjaarwaarden van één begrip uit het snapshot van de run, oudste eerst, met
-    hun bronnummers."""
-    snapshot = ctx.invoer.snapshot
+def _boekjaarwaarden(ctx: _Context, begrip: str) -> list[SnapshotValue]:
+    """De boekjaarwaarden van één begrip uit het snapshot van de run, oudste eerst."""
     rijen = [
         w
-        for w in snapshot.values
+        for w in ctx.invoer.snapshot.values
         if w.concept == begrip and w.period is not None and w.period.kind == "boekjaar"
     ]
     rijen.sort(key=lambda w: w.period.end if w.period else date.min)
-    return [(w, ctx.bronnen.snapshotwaarde(w, snapshot)) for w in rijen]
+    return rijen
+
+
+def _jaarwaarden(ctx: _Context, begrip: str) -> list[tuple[SnapshotValue, list[int]]]:
+    """De boekjaarwaarden van één begrip met hun bronnummers."""
+    return [(w, ctx.bronnen.snapshotwaarde(w)) for w in _boekjaarwaarden(ctx, begrip)]
 
 
 def _standen(ctx: _Context, begrip: str) -> list[SnapshotValue]:
@@ -410,7 +417,7 @@ def _p0_bronnen(ctx: _Context) -> list[int]:
             if "datum" in verwezen
             else waarde.period is not None and waarde.period.label == label
         ):
-            return ctx.bronnen.snapshotwaarde(waarde, ctx.invoer.snapshot)
+            return ctx.bronnen.snapshotwaarde(waarde)
     raise ValueError(f"herkomst.p0 verwijst naar {verwezen} buiten het runsnapshot")
 
 
@@ -940,7 +947,7 @@ def _feiten(
         if not rijen:
             continue
         waarde = rijen[-1]
-        refs.update(ctx.bronnen.snapshotwaarde(waarde, ctx.invoer.snapshot))
+        refs.update(ctx.bronnen.snapshotwaarde(waarde))
         if waarde.period is not None:
             label = waarde.period.label
         else:
@@ -967,15 +974,12 @@ def _feiten(
     }
 
 
-def _refs(nummers: list[int]) -> str:
-    return " ".join(f"[{n}]" for n in nummers) or "–"
-
-
 def _pagina4(ctx: _Context) -> Data:
     omzet = _jaarwaarden(ctx, "netto_omzet")
+    # Alleen de getoonde boekjaren krijgen bronnummers (zie historie_rijen).
     ebit = {
-        (w.period.label if w.period else ""): (float(w.value), nummers)
-        for w, nummers in _jaarwaarden(ctx, "bedrijfsresultaat_ifrs")
+        (w.period.label if w.period else ""): w
+        for w in _boekjaarwaarden(ctx, "bedrijfsresultaat_ifrs")
     }
     basis = next((s for s in ctx.scenarios() if s.get("rol") == "basis"), None)
     prognose: list[Data] = []
@@ -1015,13 +1019,11 @@ def _pagina4(ctx: _Context) -> Data:
     kwaliteit = ctx.oordelen.get("kwaliteitsoordeel")
     snapshot = ctx.invoer.snapshot
     historie_rijen = [(w, w.period.label if w.period else "", n) for w, n in omzet[-4:]]
-    # Per boekjaar de bronnen van omzet en EBIT; harde spaties houden een jaar op één regel.
-    koppeling = [
-        f"{label} {_refs(n)} / {_refs(ebit[label][1]) if label in ebit else '–'}".replace(
-            " ", "\u00a0"
-        )
-        for _, label, n in historie_rijen
-    ]
+    ebit_bronnen = {
+        label: ctx.bronnen.snapshotwaarde(ebit[label])
+        for _, label, _ in historie_rijen
+        if label in ebit
+    }
     return {
         "layout": "fundamentals",
         "headline": kwaliteit or {"label": "O", "text": ontbreekt("kwaliteitsoordeel")},
@@ -1042,12 +1044,12 @@ def _pagina4(ctx: _Context) -> Data:
             "decimals": 1,
             "secondary_decimals": 1,
             "scenario_type": "basis",
-            # De bronnen staan per waarde in de noot, niet als één reeks in de kopregel.
+            # De bronnen staan per boekjaar en waarde in een eigen tabel, niet in de kopregel.
             "history": [
                 {
                     "period": label,
                     "value": float(w.value) / deler,
-                    "secondary": geschaald(ebit[label][0]) if label in ebit else None,
+                    "secondary": geschaald(float(ebit[label].value)) if label in ebit else None,
                     "period_end": w.period.end.isoformat() if w.period else None,
                     "source_refs": [],
                 }
@@ -1057,11 +1059,15 @@ def _pagina4(ctx: _Context) -> Data:
                 {**p, "value": p["value"] / deler, "secondary": geschaald(p["secondary"])}
                 for p in prognose[:4]
             ],
-            "note": (
-                "Bronnen omzet / EBIT: " + " · ".join(koppeling) + "."
-                if koppeling
-                else "Kleur: Basispad van de run (M). Cijfers onder de staven: EBIT."
-            ),
+            "source_rows": [
+                {
+                    "period": label,
+                    "primary_refs": n,
+                    "secondary_refs": ebit_bronnen.get(label, []),
+                }
+                for _, label, n in historie_rijen
+            ],
+            "note": "Kleur: Basispad van de run (M). Cijfers onder de staven: EBIT.",
             "missing": ontbreekt("kerncijfers"),
         },
         "vulnerability": _feiten(

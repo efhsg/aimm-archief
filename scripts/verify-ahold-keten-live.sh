@@ -730,7 +730,8 @@ def omzet_2025(snapshot):
                and w.period is not None and w.period.label == "2025")
     return {"waarde": str(rij.value), "herkomst": rij.origin,
             "bronnen": sorted({b.source for b in rij.sources}),
-            "oorsprongen": sorted({b.origin for b in rij.sources})}
+            "oorsprongen": sorted({b.origin for b in rij.sources}),
+            "vindplaatsen": sorted([b.source, b.origin, b.source_path] for b in rij.sources)}
 
 def slotkoers(snapshot):
     rij = next(w for w in snapshot.values if w.concept == "slotkoers")
@@ -773,7 +774,10 @@ try:
     assert verschil["later"]["omzet"]["waarde"] != verschil["run"]["omzet"]["waarde"], verschil
     assert verschil["later"]["omzet"]["bronnen"] == ["document"], verschil
     assert verschil["later"]["omzet"]["oorsprongen"] == [str(waarneming.id)], verschil
-    assert "document" not in verschil["run"]["omzet"]["bronnen"], verschil
+    # De concrete Evidence-herkomst verschilt. Een documentbron in het runsnapshot mag: het
+    # Q4-bericht kan de ESEF-omzet daar bevestigen. De proefwaarneming bestond toen niet.
+    assert str(waarneming.id) not in verschil["run"]["omzet"]["oorsprongen"], verschil
+    assert verschil["later"]["omzet"]["vindplaatsen"] != verschil["run"]["omzet"]["vindplaatsen"], verschil
     print("SNAPSHOTS", json.dumps(verschil))
     print(json.dumps({"publicatie": str(publicatie.id), "upload": str(upload.id)}))
 finally:

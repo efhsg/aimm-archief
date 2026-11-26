@@ -6,7 +6,6 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 """
 
 import copy
-import re
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -182,18 +181,15 @@ _EBIT_PAD = "ifrs:ProfitLossFromOperatingActivities"
 
 
 def _koppeling(data: dict[str, Any]) -> dict[str, tuple[set[str], set[str]]]:
-    """Per boekjaar de vindplaatsen achter omzet en EBIT, gelezen uit de noot op p. 4."""
-    noot = data["company_page"]["growth"]["note"].removeprefix("Bronnen omzet / EBIT: ")
+    """Per boekjaar de vindplaatsen achter omzet en EBIT, uit de brontabel op p. 4."""
     plaatsen = _bronnen(data)
-    uitkomst = {}
-    for deel in noot.rstrip(".").split(" · "):
-        jaar, _, refs = deel.partition("\u00a0")
-        omzet, ebit = (
-            {plaatsen[int(n)]["location"] for n in re.findall(r"\[(\d+)\]", kant)}
-            for kant in refs.split("\u00a0/\u00a0")
+    return {
+        rij["period"]: tuple(  # type: ignore[misc]
+            {plaatsen[n]["location"] for n in rij[kant]}
+            for kant in ("primary_refs", "secondary_refs")
         )
-        uitkomst[jaar] = (omzet, ebit)
-    return uitkomst
+        for rij in data["company_page"]["growth"]["source_rows"]
+    }
 
 
 def test_omzet_en_ebit_uit_een_filing_houden_elk_hun_vindplaats() -> None:
@@ -207,19 +203,30 @@ def test_omzet_en_ebit_uit_een_filing_houden_elk_hun_vindplaats() -> None:
     assert len([b for b in data["sources7"] if b["location"] == "ifrs:Revenue"]) == 1
 
 
-def test_vier_boekjaren_met_eigen_vindplaatsen_geven_vijf_paginas() -> None:
+def vier_boekjaren() -> tuple[SnapshotValue, ...]:
+    """Vier boekjaren waarin ESEF en EODHD elk omzet en EBIT bevestigen: zestien bronnen."""
     waarden = []
     for jaar in range(2022, 2026):
-        for begrip, pad, bedrag in (
-            ("netto_omzet", f"ifrs:Revenue {jaar}", 1000 + jaar),
-            ("bedrijfsresultaat_ifrs", f"{_EBIT_PAD} {jaar}", 80),
+        for begrip, pad, eodhd_pad, bedrag in (
+            ("netto_omzet", f"ifrs:Revenue {jaar}", f"{jaar}.totalRevenue", 1000 + jaar),
+            ("bedrijfsresultaat_ifrs", f"{_EBIT_PAD} {jaar}", f"{jaar}.operatingIncome", 80),
         ):
-            bron = SnapshotSource("esef", f"filing {jaar}", pad, Decimal(bedrag))
-            waarden.append(_waarde(begrip, bron, jaar=jaar))
+            esef = SnapshotSource("esef", f"filing {jaar}", pad, Decimal(bedrag))
+            eodhd = SnapshotSource("eodhd", "levering 1", eodhd_pad, Decimal(bedrag))
+            waarde = _waarde(begrip, esef, jaar=jaar)
+            waarden.append(replace(waarde, sources=(esef, eodhd)))
+    return tuple(waarden)
+
+
+def test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas() -> None:
     invoer = rapportinvoer()
-    data = schema8(replace(invoer, snapshot=replace(invoer.snapshot, values=tuple(waarden))))
+    data = schema8(replace(invoer, snapshot=replace(invoer.snapshot, values=vier_boekjaren())))
     assert _koppeling(data) == {
-        str(j): ({f"ifrs:Revenue {j}"}, {f"{_EBIT_PAD} {j}"}) for j in range(2022, 2026)
+        str(j): (
+            {f"ifrs:Revenue {j}", f"{j}.totalRevenue"},
+            {f"{_EBIT_PAD} {j}", f"{j}.operatingIncome"},
+        )
+        for j in range(2022, 2026)
     }
     pdf = render(data)
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
@@ -267,9 +274,10 @@ def test_kasstroompaden_van_nul_blijven_zonder_snapshothistorie() -> None:
 
 def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.MonkeyPatch) -> None:
     run: Any = run_document()
-    run["_opgelost"]["waarden"]["peildatum"]["dag"] = "onbekend"
-    with pytest.raises(ValueError, match="peildatum in de run is geen geldige datum"):
-        schema8(rapportinvoer(copy.deepcopy(run)))
+    for dag in ("onbekend", "20.5"):
+        run["_opgelost"]["waarden"]["peildatum"]["dag"] = dag
+        with pytest.raises(ValueError, match="peildatum in de run is geen geldige datum"):
+            schema8(rapportinvoer(copy.deepcopy(run)))
     del run["_opgelost"]["waarden"]["peildatum"]["dag"]
     with pytest.raises(ValueError, match="peildatum"):
         schema8(rapportinvoer(run))
