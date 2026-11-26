@@ -201,7 +201,7 @@ def test_verkoopwaardering_volgt_de_maatstaf_van_het_basispad(
 
     # De getypeerde invoerband is bruikbaar als de curve door een ontbrekende brug uitvalt.
     bruggen = grondslag.pop("netto_brug_op_h")
-    grondslag["historische_band"]["maatstaf"] = naam
+    grondslag["historische_band"] = {"maatstaf": naam, "laag": "12", "hoog": "18"}
     run["historie"]["ev_band"] = {}
     run["waardering"]["curve"] = {"status": "onbeschikbaar", "punten": []}
     data = schema8(rapportinvoer(run))
@@ -231,6 +231,27 @@ def test_verkoopwaardering_volgt_de_maatstaf_van_het_basispad(
     render(data)
 
 
+@pytest.mark.parametrize(
+    ("laag", "hoog"),
+    [("n.v.t.", 18), (12, "n.v.t."), (None, 18), (18, 12)],
+)
+def test_onbruikbare_invoerband_zonder_curve_geeft_historielacune(
+    laag: str | int | None, hoog: str | int
+) -> None:
+    run: Any = run_document(verkoopmaatstaf="p_fcfe")
+    grondslag = run["_opgelost"]["aanvullend"]["waarderingsbasis"]
+    grondslag["historische_band"] = {"maatstaf": "P/FCFE", "laag": laag, "hoog": hoog}
+    run["waardering"]["curve"] = {"status": "onbeschikbaar", "punten": []}
+
+    data = schema8(rapportinvoer(run))
+    ladder = data["business_page"]["price_quality_data"]["valuation"]
+    curve = data["confidence_page"]["valuation_view"]["curve"]
+    assert ladder["history"] == [] and curve["history"] is None
+    assert "[ontbreekt: historie]" in ladder["limitations"]
+    assert "[ontbreekt: historie]" in curve["limitations"]
+    render(data)
+
+
 def _met_waarden(*waarden: SnapshotValue, **run: Any) -> dict[str, Any]:
     invoer = rapportinvoer(run_document(**run))
     snapshot = replace(invoer.snapshot, values=invoer.snapshot.values + waarden)
@@ -255,7 +276,8 @@ def _waarde(
     )
 
 
-def test_feitenkaarten_gebruiken_hetzelfde_afgesloten_boekjaar() -> None:
+@pytest.mark.parametrize("met_document", [False, True])
+def test_feitenkaarten_gebruiken_hetzelfde_afgesloten_boekjaar(met_document: bool) -> None:
     bron = SnapshotSource("esef", "filing 2025", "ifrs:DividendsPaid", Decimal(1))
     dividend = _waarde("betaald_dividend", bron)
     einddatum = date(2025, 12, 31)
@@ -269,8 +291,11 @@ def test_feitenkaarten_gebruiken_hetzelfde_afgesloten_boekjaar() -> None:
         jaarbron, source_path="Financials.Balance_Sheet.quarterly.2025-12-31.cash"
     )
     kas = _waarde("liquide_middelen", jaarbron, op=einddatum)
+    kwartaalbronnen: tuple[SnapshotSource, ...] = (replace(kwartaalbron, value=Decimal(9)),)
+    if met_document:
+        kwartaalbronnen += (SnapshotSource("document", "waarneming", "Q4.pdf p. 4", Decimal(9)),)
     kwartaalstand = replace(
-        kas, value=Decimal(9), sources=(replace(kwartaalbron, value=Decimal(9)),)
+        kas, value=Decimal(9), sources=kwartaalbronnen, document_confirmed=met_document
     )
     data = _met_waarden(dividend, vorig_jaar, kwartaaldividend, kwartaalstand)
     kasstroom = data["company_page"]["vulnerability"]
@@ -283,7 +308,11 @@ def test_feitenkaarten_gebruiken_hetzelfde_afgesloten_boekjaar() -> None:
     assert balans["items"] == []
     assert "[ontbreekt: Liquide middelen]" in balans["note"]
 
-    kas = replace(kas, sources=(kwartaalbron, jaarbron))
+    kas = replace(
+        kas,
+        sources=(*(replace(b, value=kas.value) for b in kwartaalbronnen), jaarbron),
+        document_confirmed=met_document,
+    )
     data = _met_waarden(
         dividend,
         vorig_jaar,

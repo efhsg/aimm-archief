@@ -10,6 +10,7 @@ Een ontbrekend of ongeldig verplicht veld geeft ValueError met de oorzaak.
 from __future__ import annotations
 
 import re
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -778,8 +779,7 @@ def _verkoopwaardering(
         ev_p0 = _ev_bij_p0(historie)
         nu = ev_p0.waarde if ev_p0.bruikbaar else None
         ev_band = historie.get("ev_band")
-        if isinstance(ev_band, dict):
-            band = ev_band
+        band = ev_band if isinstance(ev_band, dict) else {}
     invoerband = grondslag.get("historische_band")
     if band.get("laag") is None or band.get("hoog") is None:
         curveband = curve.get("historische_band")
@@ -794,8 +794,12 @@ def _verkoopwaardering(
         and isinstance(invoerband, dict)
         and invoerband.get("maatstaf") in (soort, naam)
     ):
-        band = invoerband
-    laag, hoog = getal(band.get("laag")), getal(band.get("hoog"))
+        # De optionele invoerband kan een niet-numerieke grens uit een oudere run bevatten.
+        laag = hoog = None
+        with suppress(ValueError):
+            laag, hoog = getal(invoerband.get("laag")), getal(invoerband.get("hoog"))
+    else:
+        laag, hoog = getal(band.get("laag")), getal(band.get("hoog"))
     historisch = [laag, hoog] if laag is not None and hoog is not None and laag <= hoog else []
 
     scenarios = ctx.scenarios()
@@ -1127,16 +1131,20 @@ def _pagina4(ctx: _Context) -> Data:
     jaarwaarden = {
         w.concept: w for w in snapshot.values if periode is not None and w.period == periode
     }
-    # EODHD-standen bewaren hun periodesoort in het bronpad, ook als Q4 en boekjaar samenvallen.
+    # Een documentvindplaats bevestigt het bedrag, maar bewaart de periodesoort niet.
     standen = {
         w.concept: w
         for w in snapshot.values
         if periode is not None
         and w.period is None
         and w.on_date == periode.end
-        and any(
-            b.source != "eodhd" or b.source_path.startswith("Financials.Balance_Sheet.yearly.")
-            for b in w.sources
+        and (
+            any(
+                b.source == "esef" or b.source_path.startswith("Financials.Balance_Sheet.yearly.")
+                for b in w.sources
+                if b.source != "document"
+            )
+            or (w.sources and all(b.source == "document" for b in w.sources))
         )
     }
     historie_rijen = [(w, w.period.label if w.period else "", n) for w, n in omzet[-4:]]

@@ -92,3 +92,18 @@ over wat binnen het gewenste gedrag valt.
   en zonder jaarbron en een opgeslagen historieband zonder curve voor beide maatstaven.
   Ruff-formaatcontrole en Ruff-lint slaagden voor beide gewijzigde Python-bestanden.
   Mypy controleerde 167 bronbestanden zonder fouten. `git diff --check` slaagde.
+
+- R2-F1. Een balansstand op een gedeelde einddatum moet bij het laatste volledige boekjaar
+  horen. De balans liet een EODHD-kwartaalstand door zodra ook een document dezelfde waarde
+  droeg. Bij een stand met EODHD-bronnen vereist de balans nu een EODHD-jaarbron of een
+  ESEF-bron. Zonder die jaaronderbouwing toont de kaart de lacune.
+- R2-F2. Beide waarderingskaarten moeten een ontbrekende historieband melden. De terugval
+  op de opgeslagen invoerband liet de getalconversie mislukken bij een niet-numerieke grens.
+  Een onbruikbare grens in die invoerband geeft nu op beide kaarten `[ontbreekt: historie]`
+  en de PDF wordt opgebouwd. Een bruikbare invoerband in de juiste maatstaf blijft zichtbaar.
+- De gerichte rapporttests gaven vóór de reparatie 3 mislukkingen en 5 geslaagde gevallen.
+  Na de reparatie slaagden alle 8 gevallen, met 17 tests gedeselecteerd. De tests controleerden
+  kwartaalstanden met en zonder document, een stand met een jaarbron en PDF-opbouw bij
+  bruikbare, niet-numerieke, ontbrekende en omgekeerde bandgrenzen. Ruff-formaatcontrole en
+  Ruff-lint slaagden voor beide gewijzigde Python-bestanden. Mypy controleerde 167
+  bronbestanden zonder fouten. `git diff --check` slaagde.
