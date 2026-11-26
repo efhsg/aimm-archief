@@ -93,3 +93,27 @@ de gemelde run-URL, klikt op **Rapport** en kan de volledige naam, de vier onder
 ## Buiten deze opdracht
 
 These, tegenbewijs en dragende aannames (vastleggen tot 2.000 tekens) en verdere lay-out van het rapport.
+
+## Reparatie
+
+De vaste teksthoogtes hielden geen rekening met het aantal regels na afbreken. Daardoor liepen
+de effectnaam, de oordelen of hun bronmarkeringen uit hun vak. Op de voorpagina kwam 11 pt
+door de paginaschaling bovendien uit op circa 7,3 pt.
+
+De vijf PDF-pagina’s geven de naam en de onderbouwingen ruimte om over regels te lopen.
+Aangrenzende onderdelen schuiven mee waar dat nodig is. Op de voorpagina staan kans en risico
+op 11,4 pt vóór schaling (circa 7,54 pt in de PDF). De opgeslagen teksten en bronnen blijven
+de invoer van de renderer. In het bestaande Ahold-script volgen na de tweebronnenproef de
+grensproef en daarna de Ahold-proef. Het script haalt beide PDF’s op via de rapportdownload,
+toetst de paginatekst en laat de Ahold-naam en -aanbeveling op de gemelde run staan.
+
+- De gerichte rapportproeven in Docker slaagden (31 tests). Via HTTP leverden de twee
+  gecombineerde proeven elk vijf pagina’s met de volledige naam, de vier velden en
+  bronmarkeringen die naar de juiste documenten en passages verwijzen. De bestaande R2-proef
+  met twee markeringen slaagde. Een te lange vindplaats gaf 409 met ‘Verantwoording’ en een
+  niet-passende naam van 200 tekens gaf 409 met ‘Voorpagina’.
+- De bestaande R2-controles vonden in beide PDF’s geen overlap of tekst buiten het afdrukgebied.
+  Poppler bevestigde in de grensproef minstens 7,5 pt voor de naam, velden en bronmarkeringen
+  op alle betrokken pagina’s. Ook één en vier velden van 300 brede tekens pasten.
+- Shellsyntax, Ruff-formatcontrole en -lint voor de rapportmodule, mypy, de 15 importcontracten
+  en `git diff --check` slaagden.

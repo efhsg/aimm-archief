@@ -211,11 +211,14 @@ class Drawing:
         align: int = 0,
         markup: bool = False,
         measure: bool = False,
+        min_size: float | None = None,
+        preferred_height: float | None = None,
     ) -> float:
         size = self.size if size is None else size
         maxh = self.maxh if maxh is None else maxh
-        if size < 8.5:
-            raise ValueError(self.prefix + ": lettergrootte onder 8,5 pt.")
+        fit_height = maxh if preferred_height is None else preferred_height
+        if min(size, min_size or size) < 7.5:
+            raise ValueError(self.prefix + ": lettergrootte onder 7,5 pt.")
         color = self.ink if color is None else color
         original = content
         content = self.normalizer(content)
@@ -226,18 +229,28 @@ class Drawing:
                 lambda m: '<font name="D">' + m[0] + "</font>",
                 content,
             )
-        p = TaggedParagraph(
-            content,
-            ParagraphStyle(
-                "report",
-                fontName=self.bold_font if bold else self.font,
-                fontSize=size,
-                leading=size * self.leading,
-                textColor=HexColor(color),
-                alignment=align,
-            ),
-        )
-        _, height = p.wrap(width, 1000)
+        attempts = [(size, content)]
+        if min_size is not None:
+            # ReportLab splitst een te breed woord op tekengrenzen. Gebruik dat
+            # alleen als gewone woordafbreking zelfs op de kleinere maat overloopt.
+            parts = re.split(r"(<[^>]+>)", content)
+            parts[::2] = [part.replace(" ", "\u00a0") for part in parts[::2]]
+            attempts.extend(((min_size, content), (min_size, "".join(parts))))
+        for font_size, wrapped_content in attempts:
+            p = TaggedParagraph(
+                wrapped_content,
+                ParagraphStyle(
+                    "report",
+                    fontName=self.bold_font if bold else self.font,
+                    fontSize=font_size,
+                    leading=font_size * self.leading,
+                    textColor=HexColor(color),
+                    alignment=align,
+                ),
+            )
+            _, height = p.wrap(width, 1000)
+            if height <= fit_height + 0.01:
+                break
         if height > maxh + 0.01:
             raise ValueError(
                 self.prefix + ": tekst te lang; kort inhoudelijk in: " + str(original)[:120]

@@ -46,7 +46,6 @@ PANELS = {
     "business": (458, 414, 402, 382),
     "outcomes": (40, 812, 402, 211),
     "switches": (458, 812, 402, 211),
-    "event": (40, 1039, 820, 103),
 }
 _MONTHS = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 _REMOVED = {
@@ -102,6 +101,7 @@ class Pen:
         align: int = 0,
         markup: bool = False,
         measure: bool = False,
+        leading: float | None = None,
     ) -> float:
         if isinstance(text, dict):
             text = text.get("text", "")
@@ -111,7 +111,7 @@ class Pen:
                 "cover",
                 fontName="IS" if bold == "semi" else "IB" if bold else "I",
                 fontSize=size,
-                leading=size * 1.2,
+                leading=leading or size * 1.2,
                 textColor=HexColor(color),
                 alignment=align,
             ),
@@ -266,8 +266,16 @@ def draw(c: Any, data: Data, source_page: int) -> str:
     _judgment(d, p)
     _outcomes(d, p)
     _limits(d, p)
-    _event(d, p)
-    p.text("Kasstroombasis: " + d["cashflow_definition"], 40, 1162, 820, 12, color=MUTED, maxh=48)
+    cashflow_top = max(1162, _event(d, p) + 8)
+    p.text(
+        "Kasstroombasis: " + d["cashflow_definition"],
+        40,
+        cashflow_top,
+        820,
+        12,
+        color=MUTED,
+        maxh=min(48, 1218 - cashflow_top),
+    )
     p.line(40, 1222, 860, 1222)
     legend = (
         "F feit · M model · O oordeel · bronnen: "
@@ -281,26 +289,24 @@ def draw(c: Any, data: Data, source_page: int) -> str:
 
 
 def _header(d: Data, data: Data, p: Pen) -> None:
-    p.text(
-        "<b>"
-        + escape(data["company"])
-        + '</b> <font color="#5B6470">· '
-        + escape(data["ticker"])
-        + "</font>",
-        40,
-        34,
-        600,
-        28,
-        maxh=36,
-        markup=True,
+    company, ticker = data["company"], data["ticker"]
+    title = f'<b>{escape(company)}</b> <font color="#5B6470">· {escape(ticker)}</font>'
+    title_width = pdfmetrics.stringWidth(company, "IB", 28) + pdfmetrics.stringWidth(
+        " · " + ticker, "I", 28
     )
+    size = 28.0 if title_width <= 600 else 14.0
+    if size == 14 and p.text(title, 40, 34, 600, size, maxh=200, markup=True, measure=True) > 36:
+        size = 11.4
+    title_top = 38 if size == 11.4 else 34
+    title_height = p.text(title, 40, title_top, 600, size, maxh=42, markup=True)
     price = d["price_label"]
     if pdfmetrics.stringWidth(price, "IB", 28) > 180:
         price = d["currency_symbol"] + compact_number(d["price"])
     p.text(price, 680, 34, 180, 28, True, maxh=36, align=2)
-    p.text(d["header_line"], 40, 74, 560, 13, color=MUTED, maxh=18)
+    note_top = max(74, title_top + title_height + 4)
+    p.text(d["header_line"], 40, note_top, 560, 13, color=MUTED, maxh=18)
     note = d["quote_note"] + " " + citation_text(d.get("price_refs", []))
-    p.text(note, 600, 74, 260, 13, color=MUTED, maxh=18, align=2)
+    p.text(note, 600, note_top, 260, 13, color=MUTED, maxh=18, align=2)
     p.line(40, 99, 860, 99, INK, 2)
 
 
@@ -638,10 +644,40 @@ def _limits(d: Data, p: Pen) -> None:
         raise ValueError("Voorpagina: tekst te lang voor vast handoff-vak: grenzen")
 
 
-def _event(d: Data, p: Pen) -> None:
-    p.box(*PANELS["event"], color=PANEL, radius=10)
-    p.text("Kansen en risico's", 56, 1051, 300, 16, True, maxh=23)
-    chip(p, "O", 230, 1053)
-    for i, (label, key) in enumerate((("Kans", "kans"), ("Risico", "risico"))):
-        x = 56 + i * 400
-        p.text(label + ": " + _tagged(d.get(key), key), x, 1078, 388, 11, maxh=60)
+def _event(d: Data, p: Pen) -> float:
+    entries = [
+        (56, "Kans: " + _tagged(d.get("kans"), "kans")),
+        (456, "Risico: " + _tagged(d.get("risico"), "risico")),
+    ]
+    size = 11.4
+    height = max(p.text(text, x, 0, 388, size, maxh=1000, measure=True) for x, text in entries)
+    leading = size * 1.2 if height <= 79 else size
+    height *= leading / (size * 1.2)
+    if height > 103:
+        return _stacked_event(p, [text for _, text in entries], size)
+    top = max(1054, min(1078, 1157 - height))
+    heading = min(1051, top - 21)
+    panel_top = min(1039, heading - 7)
+    bottom = max(1142, top + height + 5)
+    p.box(40, panel_top, 820, bottom - panel_top, color=PANEL, radius=10)
+    p.text("Kansen en risico's", 56, heading, 300, 16, True, maxh=23)
+    chip(p, "O", 230, heading + 2)
+    for x, text in entries:
+        p.text(text, x, top, 388, size, maxh=1157 - top, leading=leading)
+    return bottom
+
+
+def _stacked_event(p: Pen, entries: list[str], size: float) -> float:
+    # Brede woorden krijgen de volle breedte als de twee kolommen te veel regels vragen.
+    heights = [
+        p.text(text, 56, 0, 788, size, leading=size, maxh=1000, measure=True) for text in entries
+    ]
+    top = 1050.0
+    bottom = top + sum(heights) + 9
+    p.box(40, 1026, 820, bottom - 1026, color=PANEL, radius=10)
+    p.text("Kansen en risico's", 56, 1029, 300, 16, True, maxh=23)
+    chip(p, "O", 230, 1031)
+    for text, height in zip(entries, heights, strict=True):
+        p.text(text, 56, top, 788, size, leading=size, maxh=height)
+        top += height + 4
+    return bottom

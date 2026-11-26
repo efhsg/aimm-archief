@@ -82,7 +82,10 @@ def draw(c: Any, data: Data) -> None:
     pen = Drawing(c, prefix="Het bedrijf", normalizer=plain, glyphs="−→←≈≥≤")
     text, line, box = pen.text, pen.line, pen.box
     c.saveState()
-    text(data["company"] + " · het bedrijf", x, 30, 310, 10.5, True, MUTED, maxh=15)
+    header_height = text(
+        data["company"] + " · het bedrijf", x, 30, 298, 10.5, True, MUTED, maxh=42, min_size=8.5
+    )
+    header_shift = max(0.0, header_height - 15)
     money = data["currency"] + " " + f"{data['cover']['price']:.2f}".replace(".", ",")
     text(
         display_date(data["as_of"]) + " · koers " + money,
@@ -94,23 +97,19 @@ def draw(c: Any, data: Data) -> None:
         maxh=15,
         align=2,
     )
-    line(x, 51, x + w, 51, INK, 1.4)
-    headlineh = text(cp["headline"], x, 62, w, 19.5, True, maxh=47)
-    summary_top = max(100, 62 + headlineh + 4)
-    summaryh = text(cp["summary"], x, summary_top, w, 9.8, maxh=24, measure=True)
-    require(
-        summary_top + summaryh <= 128,
-        "oordeelkop en duiding overlappen de inhoud; kort inhoudelijk in.",
-    )
-    text(cp["summary"], x, summary_top, w, 9.8, maxh=24)
+    line(x, 51 + header_shift, x + w, 51 + header_shift, INK, 1.4)
+    headline_top = 62 + header_shift
+    headlineh = text(cp["headline"], x, headline_top, w, 19.5, True, maxh=67, min_size=8.5)
+    summary_top = max(100 + header_shift, headline_top + headlineh + 4)
+    summaryh = text(cp["summary"], x, summary_top, w, 9.8, maxh=24)
+    row2 = max(132, summary_top + summaryh + 4)
     cards = cp.get("scorecard") or []
     if cards:
-        _scorecard(cards, text, box)
+        _scorecard(cards, row2, text, box)
         score_height = 52 * math.ceil(len(cards) / 3) + 9 * (math.ceil(len(cards) / 3) - 1)
-        row2 = 132 + score_height + 10
-    else:
-        row2 = 132
+        row2 += score_height + 10
     row3 = row2 + 265
+    require(row3 + 196 <= 784, "inhoud past niet op pagina; kort inhoudelijk in.")
     box(36, row2, 257, 254, border=LINE)
     box(302, row2, 257, 254, border=LINE)
     _growth(cp["growth"], row2, text, line, box)
@@ -144,11 +143,11 @@ def draw(c: Any, data: Data) -> None:
     c.restoreState()
 
 
-def _scorecard(cards: list[Data], text: TextFn, box: BoxFn) -> None:
+def _scorecard(cards: list[Data], start: float, text: TextFn, box: BoxFn) -> None:
     cw = (523 - 14) / 3
     for i, card in enumerate(cards):
         x = 36 + (i % 3) * (cw + 7)
-        top = 132 + (i // 3) * 61
+        top = start + (i // 3) * 61
         box(x, top, cw, 52, border=LINE)
         label, bg, fg = STATUS[card["status"]]
         chipw = math.ceil(stringWidth(label, "CB", 8.5)) + 12

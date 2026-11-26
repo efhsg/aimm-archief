@@ -60,7 +60,7 @@ def _draw(c: Any, view: Data) -> None:
     )
     t, line, box = p.text, p.line, p.box
     header_height = max(
-        t(view["header_left"], 30, 25, 365, 9, True, MUTED, maxh=22),
+        t(view["header_left"], 30, 25, 365, 9, True, MUTED, maxh=33),
         t(view["header_right"], 407, 25, 158, 8.5, color=MUTED, maxh=22, align=2),
     )
     rule = 25 + header_height + 5
@@ -89,7 +89,7 @@ def _draw(c: Any, view: Data) -> None:
     footnote = " ".join(view["footnotes"])
     footer_y = 837 - text_height(p, footnote, 510)
     if top + 10 > footer_y:
-        raise ValueError("Verantwoording: inhoud past niet op pagina bij 8,5 pt.")
+        raise ValueError("Verantwoording: inhoud past niet op pagina.")
     line(30, footer_y - 5, 565, footer_y - 5)
     t(footnote, 30, footer_y, 510, 8.5, color=MUTED, maxh=51)
     t("5", 551, 827, 14, 8.5, color=MUTED, maxh=11, align=2)
@@ -114,7 +114,11 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
     rows = view["rows"]
     first = top + 67
     pitch = 33
-    end = first + (len(rows) - 1) * pitch
+    stock_label = rows[0]["provenance"] + " · " + rows[0]["label"]
+    stock_height = t(stock_label, 30, 0, 134, 8.5, True, maxh=68, min_size=7.5, measure=True)
+    stock_raise = min(12.0, max(0.0, stock_height - 10.2))
+    stock_extra = max(0.0, stock_height - stock_raise - 18)
+    end = first + (len(rows) - 1) * pitch + stock_extra
     if axis["low"] < 0:
         box(left, first - 14, xx(0) - left, end - first + 29, "#fff2e8", 0)
     for value in axis["ticks"]:
@@ -138,9 +142,15 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
         maxh=12,
     )
     for i, row in enumerate(rows):
-        y = first + i * pitch
-        t(row["provenance"] + " · " + row["label"], 30, y - 8, 130, 8.5, True, maxh=11)
-        t(row["basis_label"], 30, y + 6, 130, 8.5, color=MUTED, maxh=11)
+        y = first + i * pitch + (stock_extra if i else 0)
+        label = row["provenance"] + " · " + row["label"]
+        label_top = y - 8 - (stock_raise if i == 0 else 0)
+        if i == 0:
+            height = t(label, 30, label_top, 134, 8.5, True, maxh=68, min_size=7.5)
+        else:
+            height = t(label, 30, label_top, 130, 8.5, True, maxh=11)
+        basis_top = max(y + 6, label_top + height + 3.8)
+        t(row["basis_label"], 30, basis_top, 130, 8.5, color=MUTED, maxh=11)
         if row["kind"] == "stock":
             line(xx(row["min"]), y, xx(row["max"]), y, BLUE, 0.8, [1, 2])
             for point in row["points"]:
@@ -251,7 +261,7 @@ def _risks(view: Data, p: Drawing, top: float) -> float:
         (row["name"], row["detail"] + " " + citation_text(row["source_refs"]))
         for row in view["risks"]
     ]
-    return _two_columns(p, top + 17, entries)
+    return _two_columns(p, top + 17, entries, size=7.5, preferred_height=81)
 
 
 def _source_label(row: Data) -> str:
@@ -320,13 +330,31 @@ def _glossary(view: Data, p: Drawing, top: float) -> float:
     return _two_columns(p, top + 17, [(r["term"], r["definition"]) for r in view["glossary"]])
 
 
-def _two_columns(p: Drawing, top: float, entries: list[tuple[str, str]]) -> float:
+def _two_columns(
+    p: Drawing,
+    top: float,
+    entries: list[tuple[str, str]],
+    *,
+    size: float = 8.5,
+    preferred_height: float | None = None,
+) -> float:
     """Iedere rij schuift door met de hoogte van haar langste alinea."""
     for index in range(0, len(entries), 2):
         heights = []
         for col, (label, detail) in enumerate(entries[index : index + 2]):
             content = "<b>" + escape(label) + "</b> " + escape(detail)
-            heights.append(p.text(content, 30 + col * 273, top, 262, 8.5, maxh=1000, markup=True))
+            height = p.text(
+                content,
+                30 + col * 273,
+                top,
+                262,
+                size,
+                maxh=1000,
+                markup=True,
+                min_size=size if preferred_height is not None else None,
+                preferred_height=preferred_height,
+            )
+            heights.append(height)
         top += max(heights) + 3
     return top
 

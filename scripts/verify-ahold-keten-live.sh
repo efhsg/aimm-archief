@@ -849,6 +849,20 @@ else:
                   "tekst": "Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie.",
                   "bronnen": [{"document_id": pub, "positie": 1},
                               {"document_id": upload, "positie": 2}]}}}
+if sys.argv[2] in ("grens", "ahold"):
+    velden = (
+        ("kwaliteitsoordeel", "De winkelomzet ondersteunt het oordeel over de marge", upload, 1, 183),
+        ("risico", "De winkelmarges komen onder druk door hogere inkoopprijzen", pub, 1, 210),
+        ("kans", "Een hogere winkelomzet geeft ruimte voor herstel", upload, 2, 189),
+        ("volgmoment", "Volg de ontwikkeling van de winkelmarge bij de jaarcijfers", pub, 1, 186),
+    )
+    advies["onderbouwing"] = {}
+    for veld, zin, document, positie, lengte in velden:
+        n = 300 if sys.argv[2] == "grens" else lengte
+        tekst = ((zin + " ") * n)[:n - 1] + "."
+        advies["onderbouwing"][veld] = {
+            "tekst": tekst, "bronnen": [{"document_id": document, "positie": positie}],
+        }
 advies |= {"dragende_aannames": ["Gewogen IRR uit de run boven q"],
            "tegenbewijs": "Herstel van de Amerikaanse marge ontkracht de these.",
            "auteur": "AIMM-acceptatie R2"}
@@ -957,6 +971,51 @@ PY
         "$scratch/r2-snapshots.json" "$oud_advies" "$nieuw_advies" "$scratch/r2-documenten.json"
     expect "RAPPORT GETOETST"
     say "$(grep '^Later snapshot' "$out")"
+    cat >"$scratch/r2-tekstruimte.py" <<'PY'
+import json, re, sys
+
+naam, pdftekst, advies, documenten = sys.argv[1:]
+paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
+assert len(paginas) == 5, len(paginas)
+for nr, pagina in enumerate(paginas, 1):
+    assert pagina.startswith(naam + " "), (nr, naam)
+assert paginas[4].count(naam) == 2, ("aandeelrij", naam)
+bronnen = paginas[4].split("Bronnen en vindplaatsen", 1)[1].split(" Begrippen ", 1)[0]
+documenten = json.load(open(documenten))
+bestanden = {
+    documenten["upload"]: ("proef-r2-notitie.txt", "publicatiedatum onbekend"),
+    documenten["publicatie"]: ("Proefpublicatie acceptatie R2.html", "24 nov 2026"),
+}
+weergaven = {"kans": (1, 3, 5), "risico": (1, 3, 5), "kwaliteitsoordeel": (4, 5), "volgmoment": (5,)}
+for veld, inhoud in json.load(open(advies))["onderbouwing"].items():
+    (vindplaats,) = inhoud["bronnen"]
+    document, positie = vindplaats["document_id"], vindplaats["positie"]
+    bestand, datum = bestanden[document]
+    revisie = documenten["revisies"][document]
+    markering = re.search(re.escape(inhoud["tekst"]) + r" (\[\d+\])", paginas[4])
+    assert markering, (5, veld)
+    citaat = f"O {markering[1]} {bestand} · passage {positie} · {datum} · revisie {revisie}"
+    assert citaat in bronnen, (5, veld, citaat)
+    for nr in weergaven[veld]:
+        assert markering[0] in paginas[nr - 1], (nr, veld, markering[0])
+print("TEKSTRUIMTE GETOETST", naam)
+PY
+    for proef in grens ahold; do
+        begin "R2: tekstruimte $proef"
+        case "$proef" in
+            grens) naam="Koninklijke Proefmaatschappij voor Voedingsmiddelen en Supermarkten Nederland NV" ;;
+            ahold) naam="Koninklijke Ahold Delhaize NV" ;;
+        esac
+        db_sql "UPDATE securities.securities SET name = '$naam' WHERE id = '$security_id'"
+        must r2_advies "$proef"
+        expect "AANBEVELING"
+        rapport_pdf "$security_id" "$r2_run" "$scratch/r2-$proef.pdf" || fail "rapport niet gedownload"
+        dc exec -T api pdftotext -raw - - <"$scratch/r2-$proef.pdf" >"$scratch/r2-$proef.txt" \
+            || fail "pdftotext faalde"
+        must python3 "$scratch/r2-tekstruimte.py" "$naam" "$scratch/r2-$proef.txt" \
+            "$scratch/r2-advies-$proef.json" "$scratch/r2-documenten.json"
+        expect "TEKSTRUIMTE GETOETST"
+    done
     say "Rapport R2: $origin/aandelen/$security_id#analyse/$r2_run (klik Rapport)"
 fi
 

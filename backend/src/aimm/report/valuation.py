@@ -42,14 +42,15 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
     h = q if spec["hold_floor"] is None else spec["hold_floor"]
     hold = "uit" if spec["hold_floor"] is None else pct(h)
     horizon = _horizon(v["horizon_years"])
-    t(
+    header_height = t(
         pdf["company"] + " · " + pdf["ticker"] + " · is het aandeel goedkoop?",
         30,
-        27,
-        285,
+        25,
+        290,
         9,
         True,
-        maxh=22,
+        maxh=33,
+        min_size=7.5,
     )
     t(
         display_date(pdf["as_of"])
@@ -62,15 +63,16 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
         + pct(q)
         + " · houd "
         + hold,
-        318,
+        326,
         27,
-        247,
+        239,
         8.5,
         color=MUTED,
         maxh=22,
         align=2,
     )
-    p.line(30, 49, 565, 49)
+    rule = max(49, 27 + header_height)
+    p.line(30, rule, 565, rule)
     t(v.get("headline_provenance", "O") + " · " + v["headline"], 30, 61, 393, 18, True, maxh=43.2)
     t(v["subtitle"], 30, 112, 393, 10, color=MUTED, maxh=36)
     style = v["judgment_style"]
@@ -118,14 +120,14 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
     )
     t("% per jaar", 455, 250, 98, 8.5, color=MUTED, maxh=11, align=2)
     _curve(p, v, spec)
-    p.box(30, 542, 535, 178, border=LINE)
+    p.box(30, 542, 535, 203, border=LINE)
     t("F/O · Waarom niet goedkoper, waarom niet duurder?", 42, 554, 511, 11, True, maxh=15)
     for side, x, title, color in [
         ("lower", 42, "Spreekt voor een lagere waardering", ORANGE),
         ("higher", 307, "Spreekt voor een gelijke of hogere waardering", BLUE),
     ]:
         t(title, x, 578, 246, 9, True, color, maxh=22)
-        y = 608.0
+        y = 603.0
         items = v["evidence"][side]
         for item in items:
             used = t(
@@ -135,11 +137,12 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
                 246,
                 9,
                 color=MUTED,
-                maxh=32.4,
+                maxh=112.2,
+                min_size=7.5,
             )
-            y += used + 9
+            y += used + 4
         if len(items) < 2:
-            t(
+            y += t(
                 "Beperking: minder dan twee onderbouwde argumenten aangeleverd.",
                 x,
                 y,
@@ -148,15 +151,14 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
                 color=MUTED,
                 maxh=32.4,
             )
-            y += 32.4
-        if y > 720:
+        if y > 741:
             raise ValueError("Pagina 3: tekst te lang in bewijspaneel.")
     omitted = v.get("omitted", [])
     if omitted:
         t(
             "Wegens ruimte in rekenbijlage: " + ", ".join(omitted) + ".",
             30,
-            735,
+            751,
             535,
             8.5,
             color=MUTED,
