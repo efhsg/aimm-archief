@@ -6,21 +6,25 @@
 
 ## Resultaat
 
-1. **Nieuwe analyse.** POST maakt een variant met schrijfcontract en effect-/oudercontrole volgens [Beslissen](../.archive/19-beslissen/spec.md#resultaat).
-   Evidence levert het ID van de slotkoersnotering. Application beperkt paneel en POST via het Securities-contract
-   tot snapshots waarvan die notering bij het effect hoort.
-   [GET …/snapshots](../.archive/f2-9-dossier-snapshot/spec.md#resultaat) blijft de gedeelde ondernemingslijst.
-   Verwijs P0 en `opening.aandelen` naar het doelsnapshot. Behoud overige aannames, verwijzingsdatums en -perioden.
-   Weiger zonder opslag, met begrip en specifieke reden, bij ongeldige verwijzingen (zoals EV-posten buiten het laatste
-   afgesloten boekjaar), ontbrekende of niet-positieve P0 of openingsaandelen, doelaandelen buiten factor 2 van de ouderrun
-   (schaalreden, factor 2 toegestaan) of aantoonbaar valutaconflict tussen P0 en overgenomen financiële invoer.
-   Voor `uitkeringen.beurswaarde` sluit f × P0 × openingsaandelen van de ouderrun aan op de ouderbeurswaarde in dezelfde
-   eenheid en valuta binnen [A.13](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles). Bewaar
-   f × P0 × openingsaandelen van het doelsnapshot met beide bronnen en P0-handelsdatum. Zonder unieke passende macht van
-   tien f of zonder vergelijkbare positieve ouderbeurswaarde blijft beurswaarde onbeschikbaar, met schaalreden bij getroffen rendementen.
-   Motiveer gewijzigde snapshotinvoer met `Nieuwe analyse op snapshot <peildatum>`. Gebruik de huidige rekenversie,
-   met het actuele beslisprofiel voor weggelaten normen. Sta v4 → v5 toe op hetzelfde snapshot met ongewijzigde invoer en normen.
-   Gelijke ouder, snapshot, effectieve invoer en versies geven dezelfde run-ID.
+1. **Nieuwe analyse.** POST maakt een variant van een ouderrun.
+   - **Toegang.** Schrijfcontract en effect-/oudercontrole volgen [Beslissen](../.archive/19-beslissen/spec.md#resultaat).
+   - **Snapshots.** Evidence levert het ID van de slotkoersnotering. Application beperkt paneel en POST via het
+     Securities-contract tot snapshots waarvan die notering bij het effect hoort.
+     [GET …/snapshots](../.archive/f2-9-dossier-snapshot/spec.md#resultaat) blijft de gedeelde ondernemingslijst.
+   - **Invoer.** Verwijs P0 en `opening.aandelen` naar het doelsnapshot. Behoud overige aannames, verwijzingsdatums en
+     -perioden. Motiveer gewijzigde snapshotinvoer met `Nieuwe analyse op snapshot <peildatum>`.
+   - **Weigering.** Weiger zonder opslag, met begrip en specifieke reden, bij:
+     ongeldige verwijzingen (zoals EV-posten buiten het laatste afgesloten boekjaar); ontbrekende of niet-positieve P0
+     of openingsaandelen; doelaandelen buiten factor 2 van de ouderrun (schaalreden; precies factor 2 is toegestaan);
+     een vastgelegde valuta van P0 die afwijkt van de vastgelegde valuta van de overgenomen financiële invoer.
+   - **Beurswaarde.** Voor `uitkeringen.beurswaarde` is f de unieke macht van tien waarvoor f × P0 × openingsaandelen
+     van de ouderrun aansluit op de ouderbeurswaarde, in dezelfde eenheid en valuta, binnen
+     [A.13](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles). Bewaar f × P0 ×
+     openingsaandelen van het doelsnapshot, met beide bronnen en de P0-handelsdatum. Zonder zo'n f of zonder
+     vergelijkbare positieve ouderbeurswaarde blijft de beurswaarde onbeschikbaar, met schaalreden bij getroffen rendementen.
+   - **Versie en identiteit.** Gebruik de huidige rekenversie, met het actuele beslisprofiel voor weggelaten normen.
+     Sta v4 → v5 toe op hetzelfde snapshot met ongewijzigde invoer en normen. Gelijke ouder, snapshot, effectieve invoer
+     en versies geven dezelfde run-ID.
 2. **Rapport.** Zonder aanbeveling of onderbouwing bij de nieuwste geeft de PDF ‘advies volgens modelzone, geen
    aanbeveling’, zoneadvies (M) en `[ontbreekt: …]` bij ontbrekende oordelen. Bij terugval zonder zonelabel geeft ze
    ‘geen advies’ met opgeslagen status en reden. Volg verder R2.
