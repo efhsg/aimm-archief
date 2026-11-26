@@ -1,55 +1,65 @@
 # Parallelle integratietests — Servercontroles sneller klaar
 
-**Doel** — De integratiesuite draait met vier werkers, zodat de servercontroles van de lus veel sneller klaar zijn
-en de review er na een herstelronde niet meer minutenlang op wacht. Gemeten op 26 november 2026: los 115 s
-(72 s tests, 36 s leegmaken vóór elke test), in de lus 180–220 s; over 17 rondes van vijf lussen wachtte de review
-samen ongeveer 18 minuten op de controles. Geen enkele test valt op; de tijd zit verspreid over de suite.
-**Vereiste kwaliteit** — Elke test begint nog steeds in een lege, eigen testdatabase. Rollen en rechten blijven
-gelijk. De parallelle run voert dezelfde tests uit met dezelfde uitkomsten als de seriële run.
+**Doel** — Vier werkers verkorten de integratiecontrole van de lus en daarmee de wachttijd na herstel.
+**Vereiste kwaliteit** — Elke test begint in de toegewezen database in de bestaande schone toestand op de gevraagde
+revisie. Testdekking, uitkomsten, rollen en rechten blijven behouden.
 
 ## Resultaat
 
-1. **Werkerdatabases.** Naast `aimm_test` bestaan `aimm_test_gw0` tot en met `aimm_test_gw3`, met dezelfde eigenaar,
-   rechten en `REVOKE … FROM PUBLIC` als `aimm_test`. `docker/db-init.sh` maakt ze bij een nieuw volume. Voor een
-   bestaand volume maakt `scripts/test-databases.sh` de ontbrekende idempotent aan als migratierol, zonder rollen te
-   wijzigen of data aan te raken; het weigert voor `aimm-dev`.
-2. **Aantal werkers.** Het testimage draait `pytest -m integration -n auto`. Vóór enige test kiest de suite vier
-   werkers als alle vier werkerdatabases bereikbaar zijn met identiteit (database, `aimm_test`), en anders nul,
-   met een melding die het script uit Resultaat 1 noemt. Er wordt niets gewist voordat die keuze vastligt.
-3. **Identiteit per verbinding.** De fixture gebruikt de database van de eigen werker (`gwN`, serieel `aimm_test`) en
-   geeft die URL ook aan Alembic. Vóór elke `TRUNCATE` en `DROP SCHEMA` eist hij exact die database en
-   `current_user = aimm_test`; anders faalt de test zonder iets te wissen.
-4. **README.** ‘Integratietests’ geeft het volledige Compose-commando voor parallel en serieel (`-n 0`), het script
-   uit Resultaat 1 en de vereiste dat rechtentests alleen in een geïsoleerde instantie met `AIMM_DB_TEST_AS_APP=1`
-   draaien, nooit op `aimm-dev`.
+1. **Werkerdatabases.** `docker/db-init.sh` maakt `aimm_test_gw0` t/m `aimm_test_gw3` alleen op nieuwe volumes van
+   geïsoleerde Compose-projecten. Ze delen eigenaar `aimm_test` en de database-ACL van `aimm_test`, zonder rechten
+   voor `PUBLIC`. Op bestaande testvolumes maakt `scripts/test-databases.sh` als migratierol alleen de ontbrekende
+   databases aan. Rollen en data blijven intact. Hergebruik de rollencontrole in `scripts/verify-1b.sh`.
+2. **Aantal werkers.** De suite voert `integration` uit. Vóór de eerste test en vóór wissen kiest ze vier werkers
+   als elke werkerdatabase bereikbaar is met de verwachte naam en gebruiker `aimm_test`. Anders draait ze met nul
+   werkers en verwijst de melding naar het provisioningsscript. Met `-n 0` kiest de aanroeper expliciet serieel.
+3. **Identiteit per verbinding.** Fixture en Alembic gebruiken de toegewezen database (`gwN` of serieel `aimm_test`).
+   Vóór elke `TRUNCATE` en `DROP SCHEMA` eist de fixture exact die database en `current_user = aimm_test`. Bij een
+   afwijking faalt de test vóór wissen. De bestaande database-uitvalproef beperkt storing en herstel tot die database.
+4. **README.** ‘Integratietests’ geeft de volledige Compose-commando’s voor beide modi, het provisioningsscript en
+   de voorwaarde voor rechtentests uit de invarianten.
 
 ## Meetbare acceptatie
 
-1. In een lus-worktree draaien serieel en met vier werkers op dezelfde commit en `integration`-selectie dezelfde
-   test-ID's met dezelfde uitkomsten (geslaagd, overgeslagen, xfail).
-2. Gemeten zonder imagebuild en databaseopstart, vanuit dezelfde schemastaat: vier werkers duren hooguit de helft van
-   serieel op dezelfde machine. Referentie: 115 s los, 180–220 s in de lus.
-3. Met precies één ontbrekende werkerdatabase draait de suite serieel met de melding; geen werkerdatabase is gewijzigd.
-4. De fixture weigert vóór `TRUNCATE` en `DROP SCHEMA` bij de database van een andere werker, een naam buiten de vijf
-   en een andere gebruiker.
-5. Op een nieuw volume: `aimm_test` en `aimm_app` houden `NOSUPERUSER NOCREATEDB NOCREATEROLE`; `aimm_test` heeft geen
-   `CONNECT` op de applicatiedatabase; `aimm_app` geen `CONNECT` op `aimm_test` en de werkerdatabases.
-6. `scripts/test-databases.sh` maakt op een bestaand testvolume de ontbrekende aan, laat bestaande staan en weigert
-   voor `aimm-dev`. `sh scripts/check.sh` slaagt.
+1. Leg vóór de wijziging de seriële `integration`-test-ID’s en hun uitkomsten vast (geslaagd, overgeslagen, xfail).
+   Draai beide README-commando’s op de beoordeelde commit in een lus-worktree met vier bruikbare werkerdatabases. Het
+   seriële commando gebruikt nul werkers. Beide runs tonen dezelfde ID’s en uitkomsten, inclusief alle vastgelegde
+   ID’s met hun oorspronkelijke uitkomst. Controleer ook de scriptverwijzing en de voorwaarde voor rechtentests.
+2. Het runspoor van die commit toont vier actieve werkers en exit 0 bij `docker compose run --build --rm test`
+   uit `.ai/loop.json`. De parallelle suite duurt hooguit 50% van de seriële op die commit, vanaf hetzelfde meetpunt,
+   op dezelfde machine en schemastaat, zonder imagebuild en databaseopstart.
+3. Bij precies één ontbrekende of onbereikbare werkerdatabase, of één bereikbare werkerverbinding met afwijkende
+   databasenaam of gebruiker, volgen dezelfde herstelmelding en nul werkers. Alle werkerdatabases blijven ongewijzigd.
+4. De fixture weigert vóór `TRUNCATE` en `DROP SCHEMA` bij een andere werkerdatabase, een naam buiten de vijf of een
+   andere gebruiker. Eén proef bevestigt dat Alembic een nieuwe werkerdatabase opbouwt tot de gevraagde revisie,
+   schrijft daar een rij en wijzigt het beslisprofiel. De volgende test daar krijgt een schoon beslisprofiel met de
+   migratiestandaarden en ziet de proefrij niet. De uitvalproef toont storing en herstel alleen op de toegewezen database.
+5. Op een nieuw geïsoleerd testvolume kloppen eigenaar en effectieve ACL volgens Resultaat 1 en het lidmaatschap
+   met zijn vlaggen volgens de invarianten. Beide rollen houden `NOSUPERUSER NOCREATEDB NOCREATEROLE`. `aimm_test`
+   heeft geen `CONNECT` op de applicatiedatabase, `aimm_app` geen `CONNECT` op de testdatabases. Een nagebootste
+   `aimm-dev`-initialisatie met `AIMM_DB_TEST_AS_APP=0` maakt nul werkerdatabases aan.
+6. Begin met een bestaand geïsoleerd volume dat aan de rolvoorwaarden uit punt 5 voldoet. Zie de
+   [eenmalige voorbereiding voor oudere volumes](../../../README.md#opbouw). Leg vast welke werkerdatabase ontbreekt.
+   Na de eerste scriptaanroep bestaat die en kloppen eigenaar, rollen en rechten volgens punt 5. Rollen,
+   lidmaatschappen en een bestaande proefrij blijven gelijk. Herhaling laat de toestand gelijk. Script en suite
+   weigeren nagebootst `aimm-dev` vóór databasecontact. Uitvoer en logs van de terugval- en scriptproef bevatten ook
+   bij verbindingsfouten geen synthetisch wachtwoord. `sh scripts/check.sh` slaagt.
 
 ## Beoordeelbare acceptatie
 
-Erwin ziet in het runspoor van deze lus dat de servercontroles duidelijk korter duren dan de 180–220 s van eerdere lussen.
+De integratiecontrole duurt duidelijk korter volgens de vergelijking in Acceptatietest eigenaar.
 
 ## Beschermde invarianten
 
-Rollen behouden hun eigenschappen; de koppeling blijft `INHERIT FALSE`, `ADMIN FALSE`, `SET TRUE` en alleen met
-`AIMM_DB_TEST_AS_APP=1`. Geen test of script raakt de database van `aimm-dev`. Geen geheimen in uitvoer.
+Geen test of script raakt de database van `aimm-dev`. De suite en het provisioningsscript controleren de bestaande
+Compose-projectgrens vóór databasecontact en gebruiken alleen de eigen geïsoleerde `db`-dienst. Rechtentests draaien
+alleen met `AIMM_DB_TEST_AS_APP=1`. Alleen dan bestaat het lidmaatschap van `aimm_test` in `aimm_app`, met
+`INHERIT FALSE`, `ADMIN FALSE`, `SET TRUE`. Geen geheimen in uitvoer of logs.
 
 ## Acceptatietest eigenaar
 
-Geen live-script. Erwin vergelijkt in het runspoor de duur van de servercontroles van deze lus met die van lus #202
-(ongeveer 200 s per ronde).
+Erwin vergelijkt in de detailuitvoer van de runsporen de duur van het testcommando uit punt 2 voor deze lus en de
+[geslaagde integratiecontrole van lus #202](../.archive/r1-herstel/implementation/report.md#controles) bij item #3002.
 
 ## Buiten deze opdracht
 
