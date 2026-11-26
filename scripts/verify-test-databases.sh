@@ -195,7 +195,7 @@ begin "Nagebootst aimm-dev: de suite weigert vóór databasecontact (database ge
 must dc stop db
 # Een echt project aimm-dev raakt deze proef niet: DOCKER_HOST wijst naar een socket
 # zonder Engine. Zonder weigering zou Compose die eerst aanroepen (tegenproef hieronder).
-no_engine="unix://$fake_dir/geen-engine.sock"
+no_engine=unix:///nonexistent/aimm-geen-engine.sock
 for args in "" "pytest -m integration -n 0 -p no:cacheprovider"; do
     # shellcheck disable=SC2086 # de README-argumenten bewust gesplitst
     run env DOCKER_HOST="$no_engine" docker compose -f "$root/compose.yaml" --project-directory "$root" \
