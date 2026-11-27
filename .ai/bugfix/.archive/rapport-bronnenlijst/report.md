@@ -1,11 +1,11 @@
 # Rapport weigert een volledige analyse door de bronnenlijst
 
-**Status:** open
+**Status:** opgelost in `0540ae4` (27 november 2026)
 **Vastgelegd:** 27 november 2026 (verzoek Erwin: rapport gelijk aan dat van de Codex-skill)
 **Herkomst:** Ahold-run `3527a014` (nr. 13) met aanbeveling `c176852e` op aimm-dev. Het rapport is alleen-lezend
 in de API-container gemaakt; varianten bestonden alleen in het geheugen.
 **Git-basis bij onderzoek:** `e9aaf09518de0f109437d03d4ebc773e7487d84d`
-**Spec:** [R2-rapport](../../features/.archive/r2-rapport/spec.md), vijf pagina’s met herleidbare onderbouwing.
+**Spec:** [R2-rapport](../../../features/.archive/r2-rapport/spec.md), vijf pagina’s met herleidbare onderbouwing.
 **Voorbeeld:** het Ahold-rapport van de skill (`aandeel-report-handoff/examples/Ahold/analyse.pdf`, p. 5) noemt
 per bron één markering met korte titel en datum, zoals ‘[2] Ahold jaar 2025 · 11 feb 2026’.
 
@@ -57,7 +57,7 @@ haar volledige vindplaats op p. 5. Ze delen alleen een gemeenschappelijk padsegm
   ‘publicatiedatum onbekend’, en revisie.
 - **Analistinvoer:** bronnen uit het aannamebestand blijven volledig staan, met een eigen markering.
 - **Rest van het rapport:** ongewijzigd. Lettergrootte, afdrukgebied en de 409 bij echte overloop (`ReportError`
-  met paginanaam) blijven zoals R2 en [rapport-tekstruimte](../.archive/rapport-tekstruimte/report.md) ze
+  met paginanaam) blijven zoals R2 en [rapport-tekstruimte](../rapport-tekstruimte/report.md) ze
   vastleggen.
 
 ## Reproduceerbare proefinvoer

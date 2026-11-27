@@ -4314,3 +4314,19 @@ gepusht naar `origin/main`. Release-log: `artifacts/release-20261126T235751Z.log
 `/srv/aimm-backups/aimm-20261126T235805Z-manual.dump`.
 
 DEPLOY GESLAAGD: aimm-dev op 5694e21.
+
+## Merge en deploy bugfix rapport-bronnenlijst (27 november 2026)
+
+Loop-run 221 bouwde de reparatie op `delivery/run-221-rapport-bronnenlijst`; de laatste review
+gaf PASS (score 9). De acceptatieomgeving startte niet: stap 22 van
+`scripts/verify-ahold-keten-live.sh` eiste proefbronnen van 180 tot 220 tekens en bron 1 had er
+225. `df5e028` kortte die bron in tot 219 tekens. Daarna weigerde de lus de release, omdat de
+servercontroles bij een oudere versie hoorden; Erwin stopte de lus en accepteerde de feature.
+Opdracht: [report.md](../.ai/bugfix/.archive/rapport-bronnenlijst/report.md).
+
+`sh scripts/release.sh delivery/run-221-rapport-bronnenlijst`, exit 0: merge-commit `0540ae4`
+gepusht naar `origin/main`. Release-log: `artifacts/release-20261127T194042Z.log`; deploylog:
+`artifacts/deploy-20261127T194049Z.log`. Back-up vooraf:
+`/srv/aimm-backups/aimm-20261127T194053Z-manual.dump`.
+
+DEPLOY GESLAAGD: aimm-dev op 0540ae4.
