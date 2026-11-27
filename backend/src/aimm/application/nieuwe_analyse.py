@@ -5,14 +5,15 @@ variant via de bestaande variantroute bewaren (`Runs.nieuwe_analyse` → `Runs.m
 weigering is een ValueError met begrip en reden en slaat niets op. Geen webrequest.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import date, datetime
 from uuid import UUID
 
 from aimm.analytics.run_contracts import RunMade
-from aimm.application.analysis_read import dossier_run
-from aimm.application.use_cases import OpenDossier, slotkoersweigering, snapshot_invoer
+from aimm.application.analysis_read import AnalyseSamenvatting, dossier_run
+from aimm.application.use_cases import Dossier, OpenDossier, slotkoersweigering, snapshot_invoer
 from aimm.evidence.contracts import InvalidSnapshotError
+from aimm.securities.contracts import Security
 
 
 class SnapshotNotFoundError(LookupError):
@@ -29,10 +30,26 @@ class AnalyseSnapshot:
     later_dan_nieuwste_analyse: bool
 
 
+@dataclass(frozen=True, slots=True)
+class NieuweAnalyse(AnalyseSamenvatting):
+    """Antwoord op een nieuwe analyse: de samenvatting plus de toegelaten snapshots, gelezen na
+    de opslag. Zo blijven primaire knop en snapshotmelding kloppen als de herlezing mislukt."""
+
+    snapshots: tuple[AnalyseSnapshot, ...]
+
+    @classmethod
+    def van(
+        cls, samenvatting: AnalyseSamenvatting, snapshots: tuple[AnalyseSnapshot, ...]
+    ) -> NieuweAnalyse:
+        velden = {veld.name: getattr(samenvatting, veld.name) for veld in fields(samenvatting)}
+        return cls(**velden, snapshots=snapshots)
+
+
 def nieuwe_analyse(
     open_dossier: OpenDossier, effect_id: UUID, ouder_id: UUID, snapshot_id: UUID
-) -> RunMade:
-    """Maak (of vind) de variant van `ouder_id` op `snapshot_id`.
+) -> tuple[RunMade, tuple[AnalyseSnapshot, ...]]:
+    """Maak (of vind) de variant van `ouder_id` op `snapshot_id`, met de toegelaten snapshots
+    in dezelfde transactie gelezen: faalt die lezing, dan is ook niets opgeslagen.
 
     Onbekend aandeel geeft SecurityNotFoundError, een ouder van een ander aandeel
     AnalysisNotFoundError en een snapshot van een andere onderneming SnapshotNotFoundError.
@@ -47,22 +64,26 @@ def nieuwe_analyse(
         weigering = slotkoersweigering(dossier, security, bron)
         if weigering is not None:
             raise ValueError(weigering)
-        return dossier.analytics.nieuwe_analyse(security.id, snapshot_invoer(dossier, bron), ouder)
+        made = dossier.analytics.nieuwe_analyse(security.id, snapshot_invoer(dossier, bron), ouder)
+        return made, _snapshots(dossier, security)
 
 
 def analyse_snapshots(open_dossier: OpenDossier, effect_id: UUID) -> tuple[AnalyseSnapshot, ...]:
     """De toegelaten snapshots van het aandeel, laatst vastgelegd eerst."""
     with open_dossier() as dossier:
-        security = dossier.securities.get_security(effect_id)
-        snapshots = dossier.evidence.snapshots(security.company_id)
-        runs = dossier.analytics.voor_effect(effect_id)
-        vastgelegd = {snapshot.id: snapshot.recorded_at for snapshot in snapshots}
-        grens = vastgelegd.get(runs[0].snapshot_id) if runs else None
-        toegelaten = [
-            snapshot
-            for snapshot in snapshots
-            if slotkoersweigering(dossier, security, snapshot) is None
-        ]
+        return _snapshots(dossier, dossier.securities.get_security(effect_id))
+
+
+def _snapshots(dossier: Dossier, security: Security) -> tuple[AnalyseSnapshot, ...]:
+    snapshots = dossier.evidence.snapshots(security.company_id)
+    runs = dossier.analytics.voor_effect(security.id)
+    vastgelegd = {snapshot.id: snapshot.recorded_at for snapshot in snapshots}
+    grens = vastgelegd.get(runs[0].snapshot_id) if runs else None
+    toegelaten = [
+        snapshot
+        for snapshot in snapshots
+        if slotkoersweigering(dossier, security, snapshot) is None
+    ]
     return tuple(
         AnalyseSnapshot(
             snapshot.id,

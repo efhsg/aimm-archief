@@ -1154,7 +1154,7 @@ export async function listAnalysisSnapshots(securityId: string, signal: AbortSig
 // 201 is een nieuwe run; 200 geeft de bestaande run met gelijke invoer en rekenversie terug.
 export async function createAnalysis(
   securityId: string, body: NewAnalysisInput, signal: AbortSignal,
-): Promise<{ analysis: AnalysisSummary; created: boolean }> {
+): Promise<{ analysis: AnalysisSummary; snapshots: AnalysisSnapshot[]; created: boolean }> {
   const response = await request(analysesPath(securityId), signal, { method: "POST", body });
   let json: unknown;
   try {
@@ -1163,7 +1163,8 @@ export async function createAnalysis(
     if (signal.aborted) throw error;
     throw new ApiError("invalid-response", "De API gaf een onleesbaar antwoord.");
   }
-  return { analysis: parseAnalysisSummary(json), created: response.status === 201 };
+  const analysis = parseAnalysisSummary(json);
+  return { analysis, snapshots: list(record(json).snapshots, parseAnalysisSnapshot), created: response.status === 201 };
 }
 
 export async function listAnalyses(securityId: string, signal: AbortSignal): Promise<AnalysisSummary[]> {

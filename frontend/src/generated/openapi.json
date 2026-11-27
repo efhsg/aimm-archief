@@ -2668,7 +2668,7 @@
       },
       "post": {
         "summary": "Create Analysis",
-        "description": "Nieuwe analyse: de aannames van `ouder_id` op `snapshot_id`, met de huidige\nrekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Geen webrequest.",
+        "description": "Nieuwe analyse: de aannames van `ouder_id` op `snapshot_id`, met de huidige\nrekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt\nook de toegelaten snapshots met hun vergelijking na de opslag. Geen webrequest.",
         "operationId": "create_analysis_api_v1_securities__security_id__analyses_post",
         "security": [
           {
@@ -2706,7 +2706,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AnalyseSamenvatting"
+                  "$ref": "#/components/schemas/NieuweAnalyse"
                 }
               }
             }
@@ -7130,6 +7130,169 @@
           "snapshot_id"
         ],
         "title": "NewAnalysisRequest"
+      },
+      "NieuweAnalyse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nummer": {
+            "type": "integer",
+            "title": "Nummer"
+          },
+          "tijdstip": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Tijdstip"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Snapshot Id"
+          },
+          "snapshot_peildatum": {
+            "type": "string",
+            "format": "date",
+            "title": "Snapshot Peildatum"
+          },
+          "snapshot_vastgelegd": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Vastgelegd"
+          },
+          "rekenversie": {
+            "type": "integer",
+            "title": "Rekenversie"
+          },
+          "modelzone": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "koersdatum": {
+            "type": "string",
+            "format": "date",
+            "title": "Koersdatum"
+          },
+          "p0": {
+            "type": "string",
+            "title": "P0"
+          },
+          "valuta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valuta"
+          },
+          "q": {
+            "type": "string",
+            "title": "Q"
+          },
+          "verkoopmethode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verkoopmethode"
+          },
+          "koopgrens": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "irr": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "q_bij_p0": {
+            "type": "string",
+            "title": "Q Bij P0"
+          },
+          "ouder_nummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ouder Nummer"
+          },
+          "gewijzigde_aannames": {
+            "items": {
+              "$ref": "#/components/schemas/Aannamepad"
+            },
+            "type": "array",
+            "title": "Gewijzigde Aannames"
+          },
+          "uitkomst": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Uitkomst"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keuze": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Keuze"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyseSnapshot"
+            },
+            "type": "array",
+            "title": "Snapshots"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nummer",
+          "tijdstip",
+          "snapshot_id",
+          "snapshot_peildatum",
+          "snapshot_vastgelegd",
+          "rekenversie",
+          "modelzone",
+          "koersdatum",
+          "p0",
+          "valuta",
+          "q",
+          "verkoopmethode",
+          "koopgrens",
+          "irr",
+          "q_bij_p0",
+          "ouder_nummer",
+          "gewijzigde_aannames",
+          "uitkomst",
+          "keuze",
+          "snapshots"
+        ],
+        "title": "NieuweAnalyse",
+        "description": "Antwoord op een nieuwe analyse: de samenvatting plus de toegelaten snapshots, gelezen na\nde opslag. Zo blijven primaire knop en snapshotmelding kloppen als de herlezing mislukt."
       },
       "NoteConflictResponse": {
         "properties": {

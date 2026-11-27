@@ -2525,11 +2525,12 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
     )
     def create_analysis(
         security_id: UUID, body: NewAnalysisRequest, response: Response
-    ) -> analysis_read.AnalyseSamenvatting:
+    ) -> nieuwe_analyse.NieuweAnalyse:
         """Nieuwe analyse: de aannames van `ouder_id` op `snapshot_id`, met de huidige
-        rekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Geen webrequest."""
+        rekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt
+        ook de toegelaten snapshots met hun vergelijking na de opslag. Geen webrequest."""
         try:
-            made = nieuwe_analyse.nieuwe_analyse(
+            made, snapshots = nieuwe_analyse.nieuwe_analyse(
                 runtime.dossier, security_id, body.ouder_id, body.snapshot_id
             )
             gemaakt = analysis_read.analyse(runtime.dossier, made.run.id, effect_id=security_id)
@@ -2545,7 +2546,7 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
             raise HTTPException(status_code=422, detail=str(error)) from None
         if not made.created:
             response.status_code = 200
-        return gemaakt.samenvatting
+        return nieuwe_analyse.NieuweAnalyse.van(gemaakt.samenvatting, snapshots)
 
     @router.get("/snapshots")
     def list_analysis_snapshots(
