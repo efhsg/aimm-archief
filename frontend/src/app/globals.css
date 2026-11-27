@@ -2215,8 +2215,384 @@ button.link-quiet:hover {
 
 .analysis {
   display: grid;
-  gap: var(--s4);
+  gap: var(--s6);
+  max-width: 960px;
   min-width: 0;
+}
+
+.analysis > .card {
+  margin: 0;
+}
+
+/* Nieuwe analyse: kaart 1 met kop, uitkomst, prijsladder en kerncijfers */
+.analysis-head p {
+  margin: var(--s1) 0 0;
+  font-size: var(--fs-2);
+}
+
+.analysis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.analysis-notice {
+  margin: 0 0 var(--s4);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+}
+
+.analysis-card .card-b > .status-line,
+.analysis-card .card-b > [role="alert"] {
+  margin-bottom: var(--s4);
+}
+
+.analysis-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin: 0 0 var(--s2);
+}
+
+.analysis-zone strong,
+.analysis-big {
+  font-size: var(--fs-6);
+  font-weight: 700;
+}
+
+.analysis-big {
+  margin: var(--s1) 0;
+}
+
+.analysis-sentence {
+  margin: 0 0 var(--s5);
+  font-size: var(--fs-4);
+}
+
+.ladder {
+  position: relative;
+  margin: 0 0 var(--s5);
+  padding: 22px 0 0;
+  overflow-x: clip;
+}
+
+.ladder-bar {
+  position: relative;
+  height: 32px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+
+.ladder-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ladder-kopen {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.ladder-houden {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.ladder-verkopen {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.ladder-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--border-strong);
+}
+
+.ladder-line.ladder-price {
+  width: 4px;
+  margin-left: -2px;
+  background: var(--text);
+}
+
+.ladder-price-label,
+.ladder-label {
+  position: absolute;
+  font-size: var(--fs-2);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.ladder-price-label {
+  top: 0;
+  font-weight: 600;
+}
+
+.ladder-labels {
+  position: relative;
+  height: 22px;
+  margin-top: var(--s1);
+}
+
+.ladder-label-left {
+  transform: translateX(-100%);
+  padding-right: var(--s1);
+}
+
+.ladder-label-right {
+  transform: none;
+  padding-left: var(--s1);
+}
+
+.ladder-short {
+  display: none;
+}
+
+.ladder-axis {
+  position: relative;
+  height: 18px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: var(--fs-1);
+}
+
+.ladder-axis > span {
+  position: absolute;
+  top: 2px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.ladder-axis > .ladder-axis-last {
+  transform: translateX(-100%);
+}
+
+.ladder figcaption {
+  margin-top: var(--s2);
+  border-radius: var(--radius);
+}
+
+.ladder figcaption span {
+  display: block;
+}
+
+.analysis-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s3);
+  margin: 0 0 var(--s4);
+}
+
+.analysis-figures > div {
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.analysis-figures dt {
+  color: var(--text-2);
+  font-size: var(--fs-2);
+}
+
+.analysis-figures dd {
+  margin: var(--s1) 0 0;
+  font-size: var(--fs-5);
+}
+
+.analysis-figures small {
+  color: var(--text-2);
+  font-size: var(--fs-1);
+}
+
+.analysis-decisive {
+  margin: 0 0 var(--s4);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--elevated);
+}
+
+.analysis-why > summary,
+.analysis-history > summary,
+.analysis-older > summary {
+  min-height: 44px;
+  padding-block: var(--s3);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.analysis-older .phone-only {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .analysis-older .phone-only {
+    display: inline;
+  }
+}
+
+.analysis-truths {
+  margin: 0;
+}
+
+.analysis-truths > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--s3);
+  padding: var(--s2) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.analysis-truths dd {
+  margin: 0;
+  text-align: right;
+}
+
+.analysis-truths dd.muted {
+  grid-column: 1 / -1;
+  text-align: left;
+  font-size: var(--fs-2);
+}
+
+.analysis-panel {
+  display: grid;
+  gap: var(--s3);
+  margin: 0 0 var(--s5);
+}
+
+.analysis-panel-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+}
+
+.analysis-panel .card-note {
+  border: 0;
+  border-radius: var(--radius);
+}
+
+.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.analysis-advice > section > p {
+  margin: 0 0 var(--s2);
+}
+
+.analysis-history article {
+  padding: var(--s2) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.analysis-group th {
+  background: var(--elevated);
+  text-align: left;
+  font-weight: 600;
+}
+
+.analysis-runs-list {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.analysis-runs-list a {
+  display: block;
+  min-height: 44px;
+  padding: var(--s2) var(--s4);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.analysis-runs-list a[aria-current] {
+  background: var(--elevated);
+  font-weight: 600;
+}
+
+.analysis-runs-list small {
+  display: block;
+}
+
+.analysis-none {
+  text-align: center;
+}
+
+.analysis-none p {
+  max-width: 560px;
+  margin: var(--s2) auto 0;
+}
+
+@media (max-width: 480px) {
+  .analysis {
+    gap: var(--s4);
+  }
+
+  .analysis-actions {
+    width: 100%;
+  }
+
+  .analysis-actions > button,
+  .analysis-wide {
+    flex: 1 1 0;
+    width: 100%;
+  }
+
+  .analysis-sentence {
+    font-size: var(--fs-3);
+  }
+
+  .ladder-long {
+    display: none;
+  }
+
+  .ladder-short {
+    display: inline;
+  }
+
+  .analysis-figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .analysis-figures > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--s2);
+  }
+
+  .analysis-figures small {
+    flex-basis: 100%;
+  }
+
+  .analysis-panel-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .analysis-runs-table {
+    display: none;
+  }
+
+  .analysis-runs-list {
+    display: block;
+  }
 }
 
 .analysis-section {
@@ -2287,6 +2663,18 @@ button.link-quiet:hover {
 
 .analysis-selected {
   background: var(--elevated);
+}
+
+/* Het rijnummer is de link; zij vult de hele cel, minstens 44 × 32 px (kleine rijbediening). */
+.analysis-runs-table .table td.num:first-child {
+  padding: 0;
+}
+
+.analysis-runs-table .table td.num:first-child a {
+  display: block;
+  min-width: 44px;
+  min-height: 32px;
+  padding: var(--s2) var(--s3);
 }
 
 @media (min-width: 481px) {

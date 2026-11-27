@@ -30,6 +30,9 @@ en downloadt de PDF zonder CLI of agent.
      of bij een gekozen run onder v5. Anders is **Rapport maken** primair. Die knop verschijnt vanaf v5.
    - Snapshotmelding en paneeluitleg volgen de invoer in 1. Open de variant met aanmaakstatus. Weigering verschijnt
      in het paneel bij de opengebleven analyse.
+   - Na geslaagde opslag geldt de eis voor de ouderkeuze in het opnieuw geopende paneel zodra de analyselijst
+     succesvol is herlezen. De eisen voor de primaire knop en snapshotmelding gelden na opslag zodra de snapshotlijst
+     succesvol is herlezen. Het gedrag van deze onderdelen bij HTTP 503 op de bijbehorende herlezing is vervolgwerk.
    - Kerncijfers, ‘Beslissend’ en prijsladder volgen de run. Uitkeringsrendement volgt [R1-herstel](../.archive/r1-herstel/spec.md#resultaat).
      Toon ‘niet in deze versie’ alleen bij ontbrekende maat.
    - Toon alleen de aanbeveling van de gekozen analyse. Formulier, geschiedenis en koppelingen volgen Beslissen.

@@ -53,7 +53,11 @@ class AnalyseSamenvatting:
     id: UUID
     nummer: int
     tijdstip: datetime
+    snapshot_id: UUID
     snapshot_peildatum: date
+    snapshot_vastgelegd: datetime | None
+    rekenversie: int
+    modelzone: AnalyseDocument
     koersdatum: date
     p0: Decimal
     valuta: str | None
@@ -299,9 +303,10 @@ def koopstatus(run: Run) -> str:
     return q_status(_koopgrens(grens), _getal(waarden["p0"]))
 
 
-def _samenvatting(
+def _samenvatting(  # noqa: PLR0913, PLR0917 — de gelezen delen blijven expliciet
     run: Run,
     nummers: dict[UUID, int],
+    vastgelegd: dict[UUID, datetime],
     verschillen: tuple[Invoerverschil, ...],
     uitkomst: Uitkomst | None,
     keuze: Keuze | None,
@@ -320,7 +325,11 @@ def _samenvatting(
         run.id,
         nummers[run.id],
         run.tijdstip,
+        run.snapshot_id,
         date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"])),
+        vastgelegd.get(run.snapshot_id),
+        run.calculation_version,
+        _versieveld(run, "modelzone"),
         koersdatum,
         p0,
         _valuta(run),
@@ -418,7 +427,8 @@ def _nummers(runs: tuple[Run, ...]) -> dict[UUID, int]:
 
 def analyses(open_dossier: OpenDossier, effect_id: UUID) -> tuple[AnalyseSamenvatting, ...]:
     with open_dossier() as dossier:
-        dossier.securities.get_security(effect_id)
+        security = dossier.securities.get_security(effect_id)
+        vastgelegd = {s.id: s.recorded_at for s in dossier.evidence.snapshots(security.company_id)}
         runs = dossier.analytics.voor_effect(effect_id)
         nummers = _nummers(runs)
         per_id = {run.id: run for run in runs}
@@ -429,6 +439,7 @@ def analyses(open_dossier: OpenDossier, effect_id: UUID) -> tuple[AnalyseSamenva
             _samenvatting(
                 run,
                 nummers,
+                vastgelegd,
                 _verschillen(per_id.get(run.ouder_id) if run.ouder_id else None, run),
                 uitkomsten.get(run.id),
                 keuzes.get(run.id),
@@ -456,6 +467,8 @@ def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None =
         vergelijking = _multiples(dossier, run)
         nummers = _nummers(dossier.analytics.voor_effect(run.effect_id))
         ouder = None if run.ouder_id is None else dossier.analytics.toon(run.ouder_id)
+        security = dossier.securities.get_security(run.effect_id)
+        snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
 
     verschillen = _verschillen(ouder, run)
     waarden = _object(run.opgeloste_invoer["waarden"])
@@ -470,6 +483,7 @@ def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None =
         samenvatting=_samenvatting(
             run,
             nummers,
+            {snapshot.id: snapshot.recorded_at},
             verschillen,
             aanbevelingen[0].uitkomst if aanbevelingen else None,
             beslissingen[0].keuze if beslissingen else None,

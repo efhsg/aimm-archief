@@ -1247,6 +1247,11 @@ class PostgresEvidenceStore:
             report_id=row.report_id,
         )
 
+    def delivery_listing(self, delivery_id: UUID) -> UUID | None:
+        return self._session.execute(
+            text("SELECT listing_id FROM evidence.deliveries WHERE id = :id"), {"id": delivery_id}
+        ).scalar_one_or_none()
+
     def delivered_shares(self, delivery_id: UUID, source_path: str) -> FinancialObservation | None:
         row = self._session.execute(
             text(

@@ -429,6 +429,15 @@ met `kind`, `label`, `start` en `end`. Een datumverwijzing gebruikt de datum van
 snapshotwaarde. Bij P0 levert de bron de handelsdatum en bij een aanname bevat het
 bestand de koersdatum in `peildatum`.
 
+Nieuwe analyse (nieuwe-analyse): `POST /api/v1/securities/{id}/analyses` met ouder en snapshot
+roept `application/nieuwe_analyse.py` aan. Die leest aandeel, ouder en snapshot in één
+transactie en eist een slotkoers uit een levering waarvan Evidence de notering kent
+(`Evidence.snapshot_close_listings`) en die bij het aandeel hoort; `GET …/analyses/snapshots`
+geeft die toegelaten snapshots. `Runs.nieuwe_analyse` leidt met de pure functie
+`analytics/snapshotvariant.py` de aannames af (P0 en openingsaandelen naar het snapshot, andere
+verwijzingen opnieuw opgelost, beurswaarde f × P0 × openingsaandelen) en gebruikt `Runs.maak`,
+de bestaande variantroute.
+
 ### Rapport
 
 Tekent het vijfpagina-rapport van de skill `aandeel` (export 3.57.2) als PDF: `aimm/report/`,
@@ -441,9 +450,11 @@ van AIMM (import-linter). Alleen Application importeert haar.
 `application/rapport.py` is de enige adapter naar schema 8. De use-case leest run, snapshot
 (`snapshot_id` van de run), effect, de nieuwste aanbeveling met haar onderbouwing en de
 citaten met hun documenten in één korte leestransactie, en rendert daarna buiten elke
-transactie. Een rekenversie onder 5, een ontbrekend advies of ontbrekende onderbouwing,
-ongeldige of onvolledige invoer en tekstoverloop geven `RapportGeweigerdError`; HTTP maakt daar
-409 van, zonder PDF (`GET /api/v1/securities/{id}/analyses/{run_id}/rapport.pdf`).
+transactie. Zonder aanbeveling of als de nieuwste geen onderbouwing heeft, volgt het rapport de
+modelzone (M), of zegt bij een zone zonder handelingslabel ‘geen advies’ met status en reden.
+Een rekenversie onder 5, ongeldige of onvolledige invoer en tekstoverloop geven
+`RapportGeweigerdError`; HTTP maakt daar 409 van, zonder PDF
+(`GET /api/v1/securities/{id}/analyses/{run_id}/rapport.pdf`).
 
 De onderbouwing van een aanbeveling (`aimm aanbeveling vastleggen`) is optioneel: Equity
 Intelligence toetst de velden (`check_onderbouwing`), Application toetst elke bron via

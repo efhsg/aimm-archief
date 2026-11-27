@@ -417,6 +417,10 @@ class _EvidenceStore(Protocol):
         geslaagde import haar publiceerde; ook als een nieuwere levering haar weglaat."""
         ...
 
+    def delivery_listing(self, delivery_id: UUID) -> UUID | None:
+        """De notering van deze levering; None als de levering niet bestaat."""
+        ...
+
     def find_document(self, security_id: UUID, sha256: str) -> Document | None: ...
 
     def add_document(self, document: Document, storage_ref: str) -> Document:
@@ -2241,6 +2245,30 @@ class Evidence:
                 f"Snapshot {snapshot_id} hoort bij een andere onderneming dan dit effect"
             )
         return found
+
+    def snapshot_close_listings(self, snapshot: Snapshot) -> tuple[UUID | None, ...] | None:
+        """De notering per bron van de slotkoers op de peildatum, uit de levering die haar
+        aanwijst; None per bron die niet naar een levering wijst, en None zonder slotkoers."""
+        close = next(
+            (
+                value
+                for value in snapshot.values
+                if value.concept == "slotkoers" and value.on_date == snapshot.reference_date
+            ),
+            None,
+        )
+        if close is None:
+            return None
+        listings: list[UUID | None] = []
+        for source in close.sources:
+            try:
+                delivery_id = UUID(source.origin) if source.source == "eodhd" else None
+            except ValueError:
+                delivery_id = None
+            listings.append(
+                None if delivery_id is None else self._store.delivery_listing(delivery_id)
+            )
+        return tuple(listings)
 
     def snapshot_year_end_closes(
         self, snapshot: Snapshot, year_ends: tuple[date, ...]

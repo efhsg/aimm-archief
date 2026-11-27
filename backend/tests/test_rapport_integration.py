@@ -387,26 +387,93 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
     ):
         respons = client.get(fout, headers=_HEADERS)
         assert respons.status_code == 404 and b"%PDF" not in respons.content
-    assert "geen aanbeveling" in weigering()
+
+    def geen_netwerk(*_: object, **__: object) -> NoReturn:
+        raise AssertionError("netwerk geopend")
+
+    # R2-rijtelling: analyseruns, aanbevelingen en Evidence-citaten.
+    aantallen = (
+        "SELECT array[(SELECT count(*) FROM equity_intelligence.recommendations), "
+        "(SELECT count(*) FROM evidence.citations), (SELECT count(*) FROM analytics.runs)]"
+    )
+
+    def besluit(run_id: str = run) -> None:
+        """Een beslissing, gekoppeld aan een bestaande aanbeveling zodra die er is."""
+        detail = f"/api/v1/securities/{effect}/analyses/{run_id}"
+        adviezen = client.get(detail, headers=_HEADERS).json()["aanbevelingen"]
+        respons = client.post(
+            f"{detail}/decisions",
+            headers=_HEADERS,
+            json={
+                "keuze": "HOUDEN",
+                "reden": "Proefreden",
+                "aanbeveling_id": adviezen[0]["id"] if adviezen else None,
+            },
+        )
+        assert respons.status_code == 201, respons.text
+
+    def terugval(run_id: str = run, *, zonelabel: bool = True) -> str:
+        """Nieuwe analyse, Resultaat 2: de PDF volgt de modelzone; runs en adviezen blijven."""
+        detail = f"/api/v1/securities/{effect}/analyses/{run_id}"
+        rij = _rij(test_database_url, run_id)
+        tellingen = _scalar(test_database_url, aantallen)
+        voor = client.get(detail, headers=_HEADERS).json()
+        # Er valt iets te vergelijken: een beslissing, en bij een aanbeveling een gekoppelde.
+        assert voor["beslissingen"], voor
+        if voor["aanbevelingen"]:
+            gekoppeld = {b["aanbeveling_id"] for b in voor["beslissingen"]}
+            assert gekoppeld & {a["id"] for a in voor["aanbevelingen"]}, voor
+        with monkeypatch.context() as patch:
+            patch.setattr(socket, "getaddrinfo", geen_netwerk)
+            respons = client.get(f"{detail}/rapport.pdf", headers=_HEADERS)
+        assert respons.status_code == 200, respons.text
+        assert _rij(test_database_url, run_id) == rij
+        assert _scalar(test_database_url, aantallen) == tellingen
+        na = client.get(detail, headers=_HEADERS).json()
+        assert (na["aanbevelingen"], na["beslissingen"]) == (
+            voor["aanbevelingen"],
+            voor["beslissingen"],
+        )
+        paginas = _pdf_tekst(respons.content, tmp_path)
+        assert len(paginas) == 5
+        tekst = " ".join(" ".join(paginas).split())
+        zone = na["modelzone"]
+        assert (zone["waarde"] is not None) == zonelabel, zone
+        if zone["waarde"] is None:
+            reden = " ".join(zone["redenen"][0].split())
+            assert "GEEN ADVIES" in tekst, tekst
+            assert f"geen advies: {zone['status']}: {reden}" in tekst, (zone, tekst)
+        else:
+            assert "advies volgens modelzone, geen aanbeveling" in tekst
+            assert f"Advies {zone['waarde']} (M)" in tekst
+        assert "[ontbreekt: kans]" in tekst and "[ontbreekt: risico]" in tekst
+        assert "Prijsdruk raakt de marge." not in tekst
+        return tekst
+
+    besluit()
+    terugval()
     advies(onderbouwing=onderbouwing)
     advies(onderbouwing={})
-    assert "geen onderbouwing" in weigering()
+    besluit()
+    terugval()
     advies()
-    assert "geen onderbouwing" in weigering()
+    terugval()
+
+    # Zone zonder label: een beslissende lacune blokkeert de modelzone. Een opgeslagen
+    # aanbeveling zonder onderbouwing met haar gekoppelde beslissing blijft bij de download.
+    geblokkeerd_aannames = _aannames()
+    geblokkeerd_aannames["beslissende_lacunes"] = ["Proef: financiering niet vastgesteld."]
+    geblokkeerd = _nieuwe_run(analyse, snapshot, effect, geblokkeerd_aannames)
+    advies(geblokkeerd)
+    besluit(geblokkeerd)
+    terugval(geblokkeerd, zonelabel=False)
 
     advies(these="Lang. " * 330, onderbouwing=onderbouwing)
     assert "past niet" in weigering()
 
     advies(onderbouwing=onderbouwing)
     rij_voor = _rij(test_database_url, run)
-    aantallen = (
-        "SELECT array[(SELECT count(*) FROM equity_intelligence.recommendations), "
-        "(SELECT count(*) FROM evidence.citations), (SELECT count(*) FROM analytics.runs)]"
-    )
     tellingen = _scalar(test_database_url, aantallen)
-
-    def geen_netwerk(*_: object, **__: object) -> NoReturn:
-        raise AssertionError("netwerk geopend")
 
     monkeypatch.setattr(socket, "getaddrinfo", geen_netwerk)
     eerste = client.get(pad, headers=_HEADERS)

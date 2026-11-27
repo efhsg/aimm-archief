@@ -31,16 +31,12 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
                 f"{RAPPORT_REKENVERSIE}. Maak een nieuwe analyse."
             )
         aanbevelingen = dossier.equity_intelligence.recommendations(run.id)
-        if not aanbevelingen:
-            raise RapportGeweigerdError("Deze analyse heeft geen aanbeveling.")
-        nieuwste = aanbevelingen[0]
-        if not nieuwste.onderbouwing:
-            raise RapportGeweigerdError(
-                "De nieuwste aanbeveling heeft geen onderbouwing. Leg een aanbeveling met "
-                "onderbouwing vast."
-            )
+        # Zonder aanbeveling, of als de nieuwste geen onderbouwing heeft, volgt het rapport
+        # de modelzone (M); een oudere onderbouwde aanbeveling telt dan niet.
+        nieuwste = aanbevelingen[0] if aanbevelingen and aanbevelingen[0].onderbouwing else None
         snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
-        ids = tuple(b.citaat_id for regel in nieuwste.onderbouwing for b in regel.bronnen)
+        regels = () if nieuwste is None else nieuwste.onderbouwing
+        ids = tuple(b.citaat_id for regel in regels for b in regel.bronnen)
         citaten = dossier.evidence.citations(ids)
         documenten = {d.id: d for d in dossier.evidence.documents(effect_id)}
         waarnemingen = dossier.evidence.manual_observations(security.company_id)

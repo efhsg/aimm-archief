@@ -32,6 +32,7 @@ from aimm.analytics.run_contracts import (
     Verschil,
 )
 from aimm.analytics.run_output import alle_normen, bereken_run
+from aimm.analytics.snapshotvariant import snapshotvariant
 
 __all__ = ("RunStore", "Runs", "invoerverschillen", "json_tekst", "json_waarde", "lees_document")
 
@@ -230,6 +231,10 @@ class Runs:
                 tijdstip=datetime.now(UTC),
             )
         )
+
+    def nieuwe_analyse(self, effect_id: UUID, snapshot: SnapshotInvoer, ouder: Run) -> RunMade:
+        """Een variant van de ouder op dit snapshot via `maak`; zie `snapshotvariant`."""
+        return self.maak(effect_id, snapshot, snapshotvariant(ouder, snapshot), ouder)
 
     def toon(self, run_id: UUID) -> Run:
         run = self._store.get(run_id)
