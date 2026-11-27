@@ -88,3 +88,16 @@ geslaagde snapshotlezing kon binnenkomen; het scherm had bij een 503 geen server
   - zonder het overnemen van de lijst uit het POST-antwoord faalt de stap met 27 november (melding blijft staan).
   - Of de oude component ook bij geval 2 faalt, is niet apart gedraaid: die proef stopte al bij geval 1.
 - Het volledige `sh scripts/check.sh` heb ik niet zelf gedraaid; dat doet de server in de lus.
+
+**Herstel R1-F1 (27 november 2026).**
+
+- Oorzaak: de route las de snapshotlijst voor het POST-antwoord in een eigen transactie ná de commit van de variant.
+  Een databasefout in die lezing gaf HTTP 503 terwijl de variant al was opgeslagen; het paneel bevestigde haar dan niet.
+- Wijziging: `nieuwe_analyse` in `backend/src/aimm/application/nieuwe_analyse.py` leest de toegelaten snapshots nu in
+  dezelfde transactie als de opslag (gedeelde hulpfunctie `_snapshots`, ook gebruikt door `analyse_snapshots`) en
+  geeft ze samen met de run terug. Faalt die lezing, dan draait de opslag mee terug: een 503 betekent dan dat niets is
+  opgeslagen. `create_analysis` in `http.py` doet geen aparte snapshotlezing meer. Antwoord en OpenAPI zijn gelijk.
+- Controles: `ruff format --check`, `ruff check`, `mypy` op de twee bestanden, `lint-imports` en
+  `sh scripts/api-types.sh --check`: exit 0. `docker compose run --rm test uv run --locked pytest -m integration
+  tests/test_nieuwe_analyse_integration.py -n 0`: 1 passed, exit 0; die test toetst dat `snapshots` in het
+  POST-antwoord gelijk is aan een herlezing, dus ook dat de lezing binnen de transactie de nieuwe analyse ziet.

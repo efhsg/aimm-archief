@@ -2530,11 +2530,10 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
         rekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt
         ook de toegelaten snapshots met hun vergelijking na de opslag. Geen webrequest."""
         try:
-            made = nieuwe_analyse.nieuwe_analyse(
+            made, snapshots = nieuwe_analyse.nieuwe_analyse(
                 runtime.dossier, security_id, body.ouder_id, body.snapshot_id
             )
             gemaakt = analysis_read.analyse(runtime.dossier, made.run.id, effect_id=security_id)
-            snapshots = nieuwe_analyse.analyse_snapshots(runtime.dossier, security_id)
         except (
             SecurityNotFoundError,
             analysis_read.AnalysisNotFoundError,
