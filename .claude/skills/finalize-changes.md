@@ -5,7 +5,7 @@ description: Rond een AIMM-wijzigingsset af: opdracht, bewijs, verslag, todo en 
 
 # Finalize Changes
 
-Stap 4 van `.claude/rules/workflow.md` → Ontwikkelcyclus: maak de branch klaar voor
+Maak de branch klaar voor
 `/merge-deploy`. Dit commando bouwt en herstelt niet; ontbreekt iets of faalt iets, dan
 meldt het dat.
 
@@ -29,5 +29,5 @@ meldt het dat.
 ## Uitvoer
 
 Branch, eindtoestand gehaald of wat ontbreekt, bewijs per controle, commit en open punten.
-De volgende stap is `/merge-deploy`: zet `/merge-deploy / Stoppen?` als laatste regel,
+Na een geslaagde afronding is de volgende stap `/merge-deploy`: zet `/merge-deploy / Stoppen?` als laatste regel,
 zodat Erwin het met één klik start.

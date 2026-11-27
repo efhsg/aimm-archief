@@ -5,8 +5,7 @@ description: Merge een goedgekeurde AIMM-branch en deploy hem naar aimm-dev met 
 
 # Merge Deploy
 
-Stap 5–6 van `.claude/rules/workflow.md` → Ontwikkelcyclus. Erwin start `/merge-deploy
-<branch>` als de branch is goedgekeurd. Dat autoriseert de merge, de push, de deploy van
+Erwin start `/merge-deploy <branch>` als de branch is goedgekeurd. Dat autoriseert de merge, de push, de deploy van
 aimm-dev, de DOC-commit op `main` en het opruimen van de worktree.
 
 ## Algoritme

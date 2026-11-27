@@ -7,8 +7,7 @@ argument-hint: '[commitbericht]'
 
 # Commit and Push
 
-Lees `.claude/skills/commit-push.md` volledig en volg dat contract. Dit bestand bevat alleen
-de aanroep; het skillbestand is de bron.
+Lees `.claude/skills/commit-push.md` en volg dat contract.
 
 ## Task
 

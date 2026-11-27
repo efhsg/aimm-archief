@@ -7,8 +7,7 @@
   webrequest.
 - De use-case bepaalt de transactie; adapters committen niet; geen HTTP of LLM binnen een
   open transactie.
-- mypy en TypeScript strict; frontendtypen komen uit OpenAPI. `sh scripts/check.sh` dwingt
-  stijl, typen en importgrenzen af.
+- Genereer frontendtypen uit OpenAPI.
 
 ## Referentiepatroon: Securities
 

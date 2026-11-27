@@ -8,17 +8,8 @@ argument-hint: '<module> [volledig | scan]'
 
 # Module Review
 
-Lees `.claude/skills/module-review.md` volledig en volg dat contract. Dit bestand
-bevat alleen de aanroep; het skillbestand is de bron.
-
-Schrijf alleen `project/onderhoud/<module>.md`. Wijzig geen code, tests of andere
-documentatie en commit niets.
+Lees `.claude/skills/module-review.md` en volg dat contract.
 
 ## Task
 
 $ARGUMENTS
-
-Gebruik:
-
-- `/module-review <module>` — een scan als er een moduleverslag is, anders een volledige ronde
-- `/module-review <module> volledig` of `/module-review <module> scan` — expliciete modus

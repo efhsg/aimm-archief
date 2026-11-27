@@ -1,14 +1,13 @@
 ---
-description: Merge een afgeronde AIMM-worktree en voer check, push, deploy, verslag en opruimen in volgorde uit
+description: Release een goedgekeurde branch naar aimm-dev, leg het bewijs vast en ruim de worktree op
 label: Merge Deploy
 min_level: standard
-argument-hint: '{worktree of branch}'
+argument-hint: '<branch>'
 ---
 
 # Merge Deploy
 
-Lees `.claude/skills/merge-deploy.md` volledig en volg dat contract. Dit bestand bevat alleen
-de aanroep; het skillbestand is de bron.
+Lees `.claude/skills/merge-deploy.md` en volg dat contract.
 
 ## Task
 

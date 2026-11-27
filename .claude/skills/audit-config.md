@@ -5,13 +5,10 @@ description: Snoei het AIMM-agentharnas tot een minimale set simpele regels en h
 
 # Audit Config — snoeironde
 
-Een agent leest zo weinig mogelijk: een kleine kern van heldere doelen en simpele regels.
-Haal ruis weg zonder een regel te verliezen die een terugkerende, dure fout voorkomt.
-
 ## Principes
 
 1. Een regel alleen voor een fout die terugkomt en duur is; de rest is oordeel van de agent.
-2. Eén regel erin, één eruit. Elke afspraak heeft één eigenaar; de rest verwijst.
+2. Elke afspraak heeft één eigenaar; de rest verwijst.
 
 ## Scope
 
@@ -41,11 +38,10 @@ een voorstel voor een branch.
 3. **Voorstel.** Per bestand wat blijft, wat weg kan en waarom, met de omvang vóór en na.
    Onder de grens, zonder dubbeling of tegenstrijdigheid: meld *niets te doen* en stop.
 4. **Doorvoeren na akkoord.** Laat koppen staan waar ankers naar verwijzen
-   (`grep -rn "<bestand>.md#" .claude docs CLAUDE.md AGENTS.md`).
+   (`git grep -nF -- "<bestand>.md#"`).
 5. **Controleren.** Geen testrun ([testing.md](../rules/testing.md#wanneer-testen)). Zoek
-   dode verwijzingen met dezelfde `grep` op geraakte bestandsnamen en koppen, en per
-   geschrapte regel of term wie ernaar verwijst (`grep -rn "<term>" .claude docs CLAUDE.md
-   AGENTS.md`). Een verwijzing die nog werkt maar weggehaalde inhoud belooft, is ook dood.
+   dode verwijzingen met dezelfde zoekactie op geraakte bestandsnamen en koppen, en per
+   geschrapte regel of term wie ernaar verwijst (`git grep -nF -- "<term>"`). Een verwijzing die nog werkt maar weggehaalde inhoud belooft, is ook dood.
 6. **Vastleggen.** Commit als `DOC:` op `main` volgens [commits.md](../rules/commits.md),
    push, en meld per bestand de omvang vóór en na en wat bewust bleef staan. Niet tijdens een
    lopende Loop: dat geeft een extra server-update.

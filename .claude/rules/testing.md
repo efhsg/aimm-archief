@@ -2,15 +2,16 @@
 
 ## Wanneer testen
 
-- Draai alleen tests als de wijziging verandert wat het product doet en dat gedrag nog niet
-  bewezen is. Anders volstaan syntax- en linkcontroles.
-- Draai altijd de kleinste set die de wijziging dekt. Nooit meer.
+Bij alleen Markdown volstaan syntax- en linkcontroles. Elk ander gewijzigd pad selecteert laag 1.
+Draai aanvullende gedragstests alleen voor gewijzigd productgedrag dat nog bewijs vraagt.
 
 ## Welke controles
 
-`sh scripts/verify-select.sh [<base>]` noemt de set; draai die na de commit, tegelijk. In de
-lus draait de server `check.sh` en de integratiesuite; draai daar zelf alleen gerichte tests
-en de verify-scripts uit de set. EODHD-aanvragen zijn een abonnement.
+`sh scripts/verify-select.sh [<base>]` noemt de kleinste set. Herkent de selector alleen
+commentaar of lege regels in een bestaand bestand, dan selecteert dat pad geen extra controle.
+Draai ontbrekende controles na de commit tegelijk. In de lus draait de server laag 1 en de
+integratiesuite. Draai daar zelf alleen gerichte tests en geselecteerde verify-scripts. Live-proeven
+gebruiken echte bronnen (EODHD op abonnement) en draaien op aanvraag of bij de afgesproken acceptatie.
 
 ## Alleen de kern testen
 

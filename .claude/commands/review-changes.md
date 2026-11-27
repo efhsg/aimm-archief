@@ -8,16 +8,8 @@ argument-hint: '[branch | base..sha]'
 
 # Review Changes
 
-Lees `.claude/skills/review-changes.md` volledig en volg dat contract. Dit bestand
-bevat alleen de aanroep; het skillbestand is de bron.
-
-Je bent de reviewer, niet de bouwer. Wijzig geen bestanden en voer geen herstel uit.
+Lees `.claude/skills/review-changes.md` en volg dat contract.
 
 ## Task
 
 $ARGUMENTS
-
-Gebruik:
-
-- `/review-changes` — de branch van de huidige worktree tegen `main`
-- `/review-changes <branch>` of `/review-changes <base>..<sha>` — een expliciete scope

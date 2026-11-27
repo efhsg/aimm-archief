@@ -5,8 +5,7 @@ description: Onafhankelijke review van een AIMM-branch met eindoordeel PASS of F
 
 # Review Changes
 
-Stap 2 van `.claude/rules/workflow.md` → Ontwikkelcyclus: een controle van de code, geen
-zoektocht. De review wijzigt geen bestanden en draait geen controles.
+De review wijzigt geen bestanden en draait geen controles.
 
 ## Algoritme
 
@@ -31,9 +30,8 @@ zoektocht. De review wijzigt geen bestanden en draait geen controles.
      een niet-essentiële nieuwe test is een bevinding (laag).
    - Omvang en hergebruik: alleen wat de taak vraagt; een dubbeling is middel.
    Wat `check.sh` al afdwingt meld je niet, tenzij de wijziging die controle omzeilt.
-5. **Bewijs.** Ontbreekt in het verslag het bewijs van `check.sh` of de benodigde
-   `verify-*.sh` voor de eindstand, noem het onder Open vóór merge. Verandert de wijziging
-   niet wat het product doet, dan is geen testbewijs nodig. Een verschil tussen bronnen
+5. **Bewijs.** Bepaal met [testing.md](../rules/testing.md#welke-controles) welk bewijs bij de
+   eindstand hoort. Noem ontbrekend bewijs onder Open vóór merge. Een verschil tussen bronnen
    binnen de precisie uit de spec of [workflow.md](../rules/workflow.md#ontwikkelcyclus) is geen bevinding.
 
 ## Oordeel

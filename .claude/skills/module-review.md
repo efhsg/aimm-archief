@@ -15,7 +15,8 @@ geldige uitkomst. Voorbeeld: [Securities](../../project/onderhoud/securities.md)
 
 - `module`: de naam onder `backend/src/aimm/`.
 - `modus`: `volledig` (de eerste keer, of na een signaal uit een scan) of `scan` (bij de
-  afsluiting van een fase, of als een trigger van een open punt afgaat).
+  afsluiting van een fase, of als een trigger van een open punt afgaat). Standaard: scan bij
+  een bestaand verslag, anders volledig.
 
 ## Grenzen
 
