@@ -4349,3 +4349,18 @@ Na de deploy gaven de vijf Ahold-runs met rekenversie 5 (`3527a014`, `519e64a2`,
 p. 1–4 op p. 5, geen ongebruikte herkomst en geen XBRL-concept of EODHD-veldpad.
 
 DEPLOY GESLAAGD: aimm-dev op dce6d44.
+
+### Reviewherstel rapport-herkomsten (27 november 2026)
+
+De review na de release gaf PASS met twee lage punten. `5d0191e` laat de p. 2-grafiek de historie
+tekenen die het schema levert (`rows = history`), zodat alleen `_jaarwaarden` het aantal jaren bepaalt,
+en corrigeert het commentaar bij p. 4. `sh scripts/check.sh`: exit 0; `docker compose run --build --rm
+test` in de worktree: 204 geslaagd.
+
+`sh scripts/release.sh bugfix/rapport-herkomsten`, exit 0: merge-commit `101c118` gepusht naar
+`origin/main`. Release-log: `artifacts/release-20261127T203441Z.log`; deploylog:
+`artifacts/deploy-20261127T203448Z.log`. Back-up vooraf:
+`/srv/aimm-backups/aimm-20261127T203454Z-manual.dump`. Het rapport van run 13 (`3527a014`) gaf daarna
+vijf pagina’s.
+
+DEPLOY GESLAAGD: aimm-dev op 101c118.
