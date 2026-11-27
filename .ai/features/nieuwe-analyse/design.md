@@ -3,8 +3,8 @@
 Dit bestand legt de opbouw vast van drie artboards in het canvas
 [AIMM schermen](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr): ‘Dossier: Analyse – nieuw’ (1280 px),
 ‘Telefoon: Dossier: Analyse – nieuw’ (375 px) en ‘Dossier: Analyse, nieuwe analyse en rapport (toestanden) – nieuw’.
-Het canvas is privé; een agent volgt dit bestand. Bij verschil gaan [spec.md](spec.md) en de
-[UI-regels](../../../.claude/rules/ui.md) voor. Kleuren, letters, knoppen, kaarten en tabellen komen uit de
+Het canvas is privé; een agent volgt dit bestand. Dit bestand legt opbouw en teksten vast; gedrag staat in
+[spec.md](spec.md). Bij verschil gaan de spec en de [UI-regels](../../../.claude/rules/ui.md) voor. Kleuren, letters, knoppen, kaarten en tabellen komen uit de
 bestaande huisstijl; dit bestand noemt alleen wat Analyse nieuw of anders doet.
 
 De getallen komen van Ahold-analyse nr. 10 (run `519e64a2`) op aimm-dev en zijn een voorbeeld. Het scherm toont
@@ -27,12 +27,7 @@ Er is geen zijkolom en geen stappenbalk.
 **Kop.** Links de titel ‘Analyse nr. 10’ (h2) met daaronder, klein en gedempt,
 ‘26 nov 2026, 16:59 · snapshot 26 nov 2026, de nieuwste’. ‘, de nieuwste’ staat er alleen als het snapshot het
 laatst vastgelegde toegelaten snapshot is. Rechts twee knoppen: **Nieuwe analyse** en **Rapport maken** (met
-downloadicoon). De primaire stijl staat op de knop van de volgende stap:
-
-- er is een toegelaten snapshot dat later is vastgelegd dan dat van de nieuwste analyse (niet: de gekozen
-  analyse): Nieuwe analyse primair, Rapport maken secundair;
-- de gekozen analyse valt onder rekenversie 5: alleen Nieuwe analyse, primair;
-- anders: Rapport maken primair, Nieuwe analyse secundair.
+downloadicoon). Welke primair is, staat in de spec; de andere is secundair.
 
 Op de telefoon staan de knoppen op een eigen regel en delen ze de breedte.
 
@@ -56,6 +51,7 @@ bij de laatste.
 - De toegankelijke naam noemt alle waarden: ‘Prijsladder: koopgrens 31,63 EUR, koers 35,73 EUR, houdprijs 36,00 EUR.
   Tot en met de koopgrens KOPEN, tot de houdprijs HOUDEN, daarboven VERKOPEN.’
 - Ontbreekt een grens, dan tekent de ladder die streep en zone niet en noemt de kaart de opgeslagen status.
+- Zijn koopgrens en houdprijs gelijk, dan is er één streep en vervalt de zone HOUDEN.
 
 **Kerncijfers.** Drie vakken naast elkaar (telefoon onder elkaar, label en waarde op één regel):
 
@@ -67,16 +63,15 @@ bij de laatste.
 
 Op de telefoon: ‘Netto uitkering’ en ‘Stressverlies’, onderschrift van IRR alleen ‘koopnorm 10%’.
 
-Het uitkeringsrendement hangt af van de rekenversie van de run: vanaf v5 ‘Netto uitkeringsrendement’, in v4
-‘Bruto uitkeringsrendement’ en onder v4 het label ‘Uitkeringsrendement’ met de waarde ‘niet in deze versie’.
+Het label zegt ‘Netto’ of ‘Bruto’ zoals de run het rendement opslaat; zonder waarde staat er
+‘Uitkeringsrendement’ met ‘niet in deze versie’.
 
 **Beslissend.** Een licht omkaderde regel:
 
 > **Beslissend:** voor 10% is verkoop tegen gewogen 7,06× EV/EBITDA nodig; de hoogste eigen waarneming (2021–2025)
 > is 6,82×.
 
-De multiple en de waarneming staan in dezelfde maatstaf als de verkoopmethode van de run en komen uit de
-runprojectie; het scherm rekent niets. Varianten van de regel:
+De multiple en de waarneming staan in dezelfde maatstaf als de verkoopmethode van de run. Varianten van de regel:
 
 - omslag onbruikbaar: ‘**Beslissend:** [opgeslagen omslagstatus]’;
 - omslag bruikbaar, maar geen passende eigen historie in de maatstaf (zoals P/FCFE): ‘**Beslissend:** voor 10% is verkoop tegen gewogen [m]×
@@ -92,7 +87,9 @@ runprojectie; het scherm rekent niets. Varianten van de regel:
     investeringen en financiering.’
   - Kapitaalkosten waarbij de zone omslaat — 7,07% — ‘Tegen kₑ 8,30% in deze analyse.’
 
-Overige rekendetails van de huidige pagina horen ook in dit ingeklapte deel, niet in de zichtbare kaart.
+Overige rekendetails van de huidige pagina horen ook in dit ingeklapte deel, niet in de zichtbare kaart. Daaronder
+valt de bestaande variantvergelijking: per gewijzigde aanname de oude en nieuwe waarde, met bron en reden, tegenover
+de ouder.
 
 ## Kaart 2 — Aanbeveling en beslissing
 
@@ -117,7 +114,7 @@ Twee helften naast elkaar (telefoon onder elkaar).
 Kop ‘Alle analyses’ met rechts ‘10 · per snapshot’.
 
 **Desktop:** tabel met kolommen Nr., Tijdstip, Herkomst, IRR, Modelzone, Aanbeveling. Groepsrijen
-‘Snapshot 26 nov 2026’ (nieuwste snapshot eerst, binnen een groep nieuwste run eerst). Het nummer is de link naar
+‘Snapshot 26 nov 2026’ (laatst vastgelegd snapshot eerst, binnen een groep nieuwste run eerst). Het nummer is de link naar
 de analyse; de gekozen rij is gemarkeerd. Herkomst is ‘nieuw’ of ‘variant van nr. N’.
 Aanbeveling ‘—’ als er geen is.
 
@@ -132,25 +129,22 @@ Aanbeveling ‘—’ als er geen is.
 
 Artboard ‘toestanden’, alleen de eerste kaart.
 
-**A — nieuwer snapshot.** Er is een toegelaten snapshot dat later is vastgelegd dan dat van de nieuwste analyse.
-Kop met Nieuwe analyse primair. Onder de kop een melding (waarschuwingsstijl): ‘Snapshot [peildatum] is later
+**A — nieuwer snapshot.** Onder de kop een melding (waarschuwingsstijl): ‘Snapshot [peildatum] is later
 vastgelegd dan dat van de nieuwste analyse. Maak een nieuwe analyse om de actuele koers en cijfers te gebruiken.’
 
 **B — paneel Nieuwe analyse.** De knoppen in de kop verdwijnen; onder de kop een formulier:
 
-- twee keuzelijsten naast elkaar (telefoon onder elkaar): **Snapshot** (alleen toegelaten snapshots, laatst vastgelegd eerst, met ‘(nieuwste)’; bij een lege lijst de
-  oorzaak) en
+- twee keuzelijsten naast elkaar (telefoon onder elkaar): **Snapshot** (alleen toegelaten snapshots, laatst vastgelegd eerst, met ‘(nieuwste)’; bij een lege lijst
+  ‘Geen snapshot met een slotkoers van dit aandeel. Maak er een op het tabblad Snapshots.’) en
   **Aannames van** (standaard de gekozen analyse, als ‘nr. 10 · HOUDEN’);
 - uitleg: ‘Neemt de aannames van nr. 10 over; koers, aandelen en jaarcijfers komen uit het snapshot. Er komt een
   nieuwe analyse bij, nr. 10 blijft staan. Andere aannames, zoals nieuwe scenario's of gewichten, stelt de agent
   op.’;
 - knoppen **Annuleren** (ghost) en **Analyse maken** (primair).
 
-Een weigering van de API staat als fout (`role="alert"`) in het paneel, met begrip en reden. De gekozen analyse
-blijft open; er wordt niets opgeslagen.
+Een weigering staat als fout (`role="alert"`) in het paneel, met begrip en reden.
 
-**C — nieuwe analyse gemaakt.** De nieuwe analyse is geopend (‘Analyse nr. 11’, snapshot de nieuwste). Rapport maken
-is primair. Statusregel (`role="status"`, ok-kleur): ‘Analyse nr. 11 gemaakt · [tijdstip]’. Daarna de gewone kaart;
+**C — nieuwe analyse gemaakt.** De nieuwe analyse is geopend (‘Analyse nr. 11’, snapshot de nieuwste). Statusregel (`role="status"`, ok-kleur): ‘Analyse nr. 11 gemaakt · [tijdstip]’. Daarna de gewone kaart;
 in het canvas samengevat als modelzone plus de regel: ‘**Aanbeveling:** nog geen bij nr. 11. Het rapport volgt de
 modelzone.’
 
