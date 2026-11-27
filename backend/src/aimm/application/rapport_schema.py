@@ -10,7 +10,6 @@ Een ontbrekend of ongeldig verplicht veld geeft ValueError met de oorzaak.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date
@@ -200,15 +199,6 @@ class Bronnen:
         vindplaats per waarde blijft in Evidence en het snapshot.
         """
         return sorted({self._herkomst(bron, waarde) for bron in waarde.sources})
-
-    def overige_herkomsten(self, waarden: Iterable[SnapshotValue]) -> None:
-        """Registreer de herkomsten van het runsnapshot die p. 1-4 niet gebruiken, met hun
-        eigen waarden, zodat p. 5 elke herkomst van de run noemt."""
-        gebruikt = set(self._sleutels)
-        for waarde in waarden:
-            for bron in waarde.sources:
-                if ("snapshot", bron.source, bron.origin) not in gebruikt:
-                    self._herkomst(bron, waarde)
 
     def _herkomst(self, bron: SnapshotSource, waarde: SnapshotValue) -> int:
         soort = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}[bron.source]
@@ -1601,8 +1591,6 @@ def schema8(invoer: Rapportinvoer) -> Data:
     pagina2 = _pagina2(ctx, ladder)
     pagina3 = _pagina3(ctx, waardering, _rapportcurve(ctx, curve, ladder, passend))
     pagina4 = _pagina4(ctx)
-    # P. 5 noemt elke herkomst van het runsnapshot, ook een die p. 1-4 niet gebruiken.
-    ctx.bronnen.overige_herkomsten(invoer.snapshot.values)
     pagina5 = _pagina5(ctx)  # na de andere pagina's: het bronregister is dan volledig
     security = invoer.security
     return {

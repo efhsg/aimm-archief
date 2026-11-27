@@ -565,7 +565,7 @@ def test_documentbron_noemt_bestand_en_pagina() -> None:
     assert _bronnen(data)[dividend["source_refs"][0]]["title"] == "Document · 7c9e6679"
 
 
-def test_p5_noemt_elke_herkomst_en_een_vindplaats_een_keer() -> None:
+def test_p5_noemt_alleen_gebruikte_herkomsten_een_keer() -> None:
     # Omzet staat op p. 1 en p. 4; haar vindplaats bevat een komma.
     omzet = SnapshotSource("document", "7c9e6679-aaaa", "Ahold, jaarverslag.pdf p. 4", Decimal(9))
     # Een herkomst die alleen pensioenverplichtingen staaft, staat op p. 1-4 nergens.
@@ -573,7 +573,8 @@ def test_p5_noemt_elke_herkomst_en_een_vindplaats_een_keer() -> None:
     data = _met_waarden(_waarde("netto_omzet", omzet), _waarde("pensioenverplichtingen", pensioen))
     regels = vindplaatsen_p5(data).values()
     assert "Document · 7c9e6679 · Ahold, jaarverslag.pdf p. 4 · 31 dec 2025" in regels
-    assert "Document · 1f2e3d4c · Pensioen.pdf p. 7 · 31 dec 2025" in regels
+    # P. 5 noemt alleen wat p. 1-4 gebruiken; een Ahold-snapshot heeft tientallen herkomsten.
+    assert not any("1f2e3d4c" in regel for regel in regels)
 
 
 def test_p0_volgt_de_vastgelegde_herkomst() -> None:
