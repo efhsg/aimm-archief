@@ -1134,7 +1134,7 @@ def _feiten(
 
 def _pagina4(ctx: _Context) -> Data:
     omzet = _jaarwaarden(ctx, "netto_omzet", 4)
-    # Alleen de getoonde boekjaren krijgen bronnummers (zie historie_rijen).
+    # Alleen de getoonde boekjaren krijgen bronnummers (zie _jaarwaarden).
     ebit = {
         (w.period.label if w.period else ""): w
         for w in _boekjaarwaarden(ctx, "bedrijfsresultaat_ifrs")
