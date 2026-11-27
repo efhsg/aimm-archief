@@ -106,4 +106,23 @@ Nog open:
 - `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement). R1-F4 en R2-F2 zijn daarom alleen syntactisch en met de losse controle aangetoond.
 - `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
 - R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.
-- Mislukt een verversing van de snapshotlijst, dan vervangt de foutmelding van het onderdeel het paneel nog steeds. Dat breekt een lopende aanvraag af. De spec vraagt hiervoor geen terugval; daarom is dit niet veranderd.
+- Mislukt een verversing van de snapshotlijst, dan vervangt de foutmelding van het onderdeel het paneel nog steeds. Dat breekt een lopende aanvraag af. De spec vraagt hiervoor geen terugval; daarom is dit niet veranderd. (Hersteld in ronde 4, R4-F1.)
+
+## Herstel ronde 4 (R4-F1)
+
+| Bevinding | Wijziging en waarom de eis nu geldt | Bewijs |
+|---|---|---|
+| R4-F1 · variant bij mislukte herlezing | Resultaat 3: de variant opent met aanmaakstatus. In `SecurityAnalyses` vervangt een mislukte lezing van de toegelaten snapshots niet langer een eerder geladen lijst (`keepSnapshots`). Dat geldt voor de herlezing bij terugkeer en na opslag, en voor de herlezing na een nieuwe analyse of beslissing. De fout staat apart als `alert` boven in Analyse, met **Opnieuw proberen**. Het paneel blijft dus gemonteerd en de lopende POST wordt niet afgebroken; bij het antwoord opent de variant via `onCreated`. **Opnieuw proberen** verhoogt alleen `snapshotRetry`, dat alleen `GET …/analyses/snapshots` opnieuw start. Zonder eerder geladen lijst blijft de bestaande foutweergave van het onderdeel gelden. Bij 401/403 roept de code zoals voorheen `onLocked` aan. | Browserproef stap ‘R4’ (`artifacts/proef-ui.mjs`, niet gecommit). De server slaat de variant op (`route.fetch`: 201 · nr. 4 op het eerder toegelaten snapshot 24 nov); het antwoord aan de browser wordt vastgehouden. Een snapshotopslag (25 nov, 201) laat Analyse herlezen; elke herlezing krijgt 503 (2 keer). Vóór het antwoord: melding ‘Toegelaten snapshots niet opnieuw gelezen: De API is niet bereikbaar.’, lijst gelijk aan die vóór de stap, keuze 24 nov behouden, knop ‘Bezig…’. Na vrijgave opent precies nr. 4: adres `#analyse/<id uit het opgeslagen antwoord>`, ‘Modelzone KOPEN q gehaald’, statusregel ‘Analyse nr. 4 gemaakt · 27 nov 2026, 01:53’. **Opnieuw proberen** gaf alleen `GET /analyses/snapshots` (200); daarna begint de keuze met ‘25 nov 2026 (nieuwste)’. |
+
+Controles ronde 4:
+
+- `npx tsc --noEmit -p .` en `npx eslint src/components/security-analyses.tsx` in `frontend/`: exit 0.
+- Browserproef (`artifacts/proef-ui.sh` en `proef-ui.mjs`, niet gecommit): PROEF GESLAAGD, exit 0, log `artifacts/proef-ui-nieuwe-analyse-20261127T015241Z.log`. De geslaagde stap R3-F1 met een succesvolle herlezing is in dezelfde run opnieuw geslaagd (201 · nr. 3, keuze 3 nov behouden, statusregel ‘Analyse nr. 3 gemaakt ·’). `scrollWidth` is 1280 op 1280 px en 375 op 375 px, licht en donker.
+- `sh scripts/check.sh` is in deze ronde niet zelf gedraaid; dat doet de server in de lus.
+
+Nog open:
+
+- De proef is alleen met de herstelde code gedraaid; dat de oude code faalde, volgt uit de bevinding en codelezing.
+- `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement).
+- `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
+- R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
 import { conceptName } from "@/components/dossier-overview";
 import { Badge, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent } from "@/components/ui";
 import type { components } from "@/generated/api";
@@ -935,6 +935,14 @@ function NoAnalysis({ snapshots }: { snapshots: AnalysisSnapshot[] }) {
   </article>;
 }
 
+// Een mislukte lezing van de toegelaten snapshots houdt een eerder geladen lijst vast en meldt
+// de fout apart; zonder geladen lijst wordt de fout de toestand van het onderdeel.
+function keepSnapshots(failure: unknown, setSnapshots: Dispatch<SetStateAction<State<AnalysisSnapshot[]>>>,
+  setSnapshotFailure: (failure: unknown) => void) {
+  setSnapshots((current) => current !== null && "data" in current ? current : { failure });
+  setSnapshotFailure(failure);
+}
+
 export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevision, reselection, onLocked }: {
   securityId: string; name: string; runId: string; active: boolean; snapshotRevision: number; reselection: number;
   onLocked: () => void;
@@ -943,6 +951,8 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   const [snapshots, setSnapshots] = useState<State<AnalysisSnapshot[]>>(null);
   const [attempt, setAttempt] = useState(0);
   const [created, setCreated] = useState<Created | null>(null);
+  const [snapshotFailure, setSnapshotFailure] = useState<unknown>(null);
+  const [snapshotRetry, setSnapshotRetry] = useState(0);
   // Elke lezing van de toegelaten snapshots krijgt een volgnummer; alleen de laatst gestarte
   // zet de lijst, zodat een ouder antwoord een nieuwer niet overschrijft.
   const snapshotRead = useRef(0);
@@ -957,35 +967,50 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     listAnalyses(securityId, controller.signal).then(
       (data) => { if (!controller.signal.aborted) setRuns({ data }); }, (failure: unknown) => fail(failure, setRuns));
     listAnalysisSnapshots(securityId, controller.signal).then(
-      (data) => { if (!controller.signal.aborted && read === snapshotRead.current) setSnapshots({ data }); },
-      (failure: unknown) => { if (read === snapshotRead.current) fail(failure, setSnapshots); });
+      (data) => {
+        if (controller.signal.aborted || read !== snapshotRead.current) return;
+        setSnapshots({ data });
+        setSnapshotFailure(null);
+      },
+      (failure: unknown) => {
+        if (read === snapshotRead.current) fail(failure, (state) => keepSnapshots(state.failure, setSnapshots, setSnapshotFailure));
+      });
     return () => controller.abort();
   }, [securityId, onLocked, attempt]);
   // Lees de toegelaten snapshots opnieuw bij terugkeer naar Analyse en na elke geslaagde
   // snapshotopslag, ook als die pas afrondt nadat Analyse al weer in beeld is. Knop, melding
   // en snapshotkeuze volgen dan zonder herladen.
-  const seen = useRef({ active, snapshotRevision });
+  // Mislukt een herlezing, dan blijft de laatst geladen lijst staan en blijven paneel en lopende
+  // aanvraag intact; Opnieuw proberen herhaalt alleen die herlezing.
+  const seen = useRef({ active, snapshotRevision, snapshotRetry });
   useEffect(() => {
     const returned = active && !seen.current.active;
     const saved = snapshotRevision !== seen.current.snapshotRevision;
-    seen.current = { active, snapshotRevision };
-    if (!returned && !saved) return;
+    const retried = snapshotRetry !== seen.current.snapshotRetry;
+    seen.current = { active, snapshotRevision, snapshotRetry };
+    if (!returned && !saved && !retried) return;
     const controller = new AbortController();
     const read = ++snapshotRead.current;
     listAnalysisSnapshots(securityId, controller.signal).then(
-      (data) => { if (!controller.signal.aborted && read === snapshotRead.current) setSnapshots({ data }); },
+      (data) => {
+        if (controller.signal.aborted || read !== snapshotRead.current) return;
+        setSnapshots({ data });
+        setSnapshotFailure(null);
+      },
       (failure: unknown) => {
         if (controller.signal.aborted || read !== snapshotRead.current) return;
         if (isUnauthorized(failure)) onLocked();
-        else setSnapshots({ failure });
+        else keepSnapshots(failure, setSnapshots, setSnapshotFailure);
       });
     return () => controller.abort();
-  }, [active, snapshotRevision, securityId, onLocked]);
+  }, [active, snapshotRevision, snapshotRetry, securityId, onLocked]);
 
   if (runs === null || snapshots === null) return <div className="card card-b"><Loading>Analyses laden…</Loading></div>;
   if ("failure" in runs || "failure" in snapshots) {
     const failure = "failure" in runs ? runs.failure : "failure" in snapshots ? snapshots.failure : null;
-    return <LoadError onRetry={() => { setRuns(null); setSnapshots(null); setAttempt((value) => value + 1); }}>
+    return <LoadError onRetry={() => {
+      setRuns(null); setSnapshots(null); setSnapshotFailure(null); setAttempt((value) => value + 1);
+    }}>
       {errorMessage(failure)}
     </LoadError>;
   }
@@ -993,6 +1018,9 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   const chosen = runId || (runs.data[0]?.id ?? "");
   const known = runs.data.some((run) => run.id === chosen);
   return <section className="analysis">
+    {snapshotFailure !== null && <LoadError onRetry={() => { setSnapshotFailure(null); setSnapshotRetry((value) => value + 1); }}>
+      Toegelaten snapshots niet opnieuw gelezen: {errorMessage(snapshotFailure)}
+    </LoadError>}
     {known ? <AnalysisRequest key={chosen} securityId={securityId} name={name} runId={chosen} runs={runs.data}
       snapshots={snapshots.data} created={created} reselection={reselection} onLocked={onLocked}
       onChanged={() => setAttempt((value) => value + 1)}
