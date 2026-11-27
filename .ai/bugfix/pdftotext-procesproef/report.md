@@ -42,3 +42,27 @@ extractieproces wel is gestopt.
 ## Buiten deze opdracht
 
 Het gedrag van `PdfText` zelf en de limieten van documentextractie.
+
+## Reparatie
+
+**Oorzaak:** `_pdftotext_processes()` telde elk `pdftotext`-proces in de container, ook dat van een andere
+parallelle test of van `PdfText.version()`.
+
+**Wijziging** (alleen `backend/tests/test_document_text_integration.py`): `_pdftotext_processes(documents)` telt
+nog alleen `pdftotext`-processen met een argument onder de (opgeloste) documentmap van deze test. De
+extractieopdracht krijgt het opgeloste pad uit `LocalDocumentFiles`, dus het eigen proces valt er altijd onder;
+`pdftotext -v` en processen van andere tests (eigen `tmp_path`) niet. De proef geeft `tmp_path / "docs"` mee.
+Geen nieuwe testfuncties; adapter en limieten ongewijzigd.
+
+**Controles** (gericht, `docker compose run --build --rm test ... pytest -m integration -n 0 -k
+test_a_limit_fails_the_extraction_and_stops_the_process`, logs onder `artifacts/bugfix-pdftotext/`):
+
+- Acceptatie 1: met een levend vreemd proces `sleep 600 | pdftotext - -` en een lus van 200× `pdftotext -v`
+  tijdens de proef: 3 passed, exit 0 (`acceptatie1.log`). Controle met de oude proef onder hetzelfde vreemde
+  proces: 3 failed met `assert ['pdftotext - - '] == []`, exit 1 (`controle-oud.log`).
+- Acceptatie 2: adapter tijdelijk laten lekken met `subprocess.Popen(command[5:], stdout=PIPE)` (eigen
+  extractieproces op het eigen pad, blijft hangen): 3 failed, exit 1 (`acceptatie2-sabotage.log`); sabotage
+  daarna teruggedraaid. Een eerste sabotage via `prlimit` liet de geheugenvariant slagen, omdat het gelekte proces
+  zelf aan de 16 MiB-grens stierf; daarom zonder `prlimit` herhaald.
+- `ruff format --check` en `ruff check` op het testbestand: geslaagd; `uv run --locked mypy`: geen fouten.
+- `sh scripts/check.sh` en de volledige integratiesuite niet zelf gedraaid; die draait de server in de lus.
