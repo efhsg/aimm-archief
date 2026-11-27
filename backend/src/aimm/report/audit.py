@@ -275,21 +275,15 @@ def _source_label(row: Data) -> str:
 
 
 def _kind_label(row: Data) -> str:
-    """Een bronsoort met per herkomst (vet) haar bronmarkeringen. Een deel met meerdere
-    markeringen noemt eerst wat ze delen: de vindplaats met '…' op de plek van het eigen
-    stuk, en de datum. Harde spaties houden een markering bij haar eigen stuk en een datum
-    bijeen."""
+    """Een bronsoort met per herkomst (vet) haar bronmarkeringen per datum. Harde spaties
+    houden een markering bij haar eigen stuk en een datum bijeen."""
     groups = []
     for group in row["groups"]:
         parts = []
         for part in group["parts"]:
             date = part["date"].replace(" ", "\u00a0")
             items = "; ".join("[" + str(i["id"]) + "]\u00a0" + i["own"] for i in part["items"])
-            if len(part["items"]) == 1:
-                parts.append(items + " · " + date)
-            else:
-                shared = part["shared"] + " · " if part["shared"] else ""
-                parts.append(shared + date + ": " + items)
+            parts.append(items + " · " + date if len(part["items"]) == 1 else date + ": " + items)
         groups.append("<b>" + escape(group["title"]) + "</b>: " + escape(" | ".join(parts)))
     return "<b>" + escape(row["badge"] + " · " + row["title"]) + "</b> · " + " — ".join(groups)
 
@@ -298,13 +292,12 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
     """Alle bronnen van het rapport: Evidence-herkomst (F), aannamebestand (F) en de
     vastgelegde vindplaats van elk oordeel (O), met publicatiedatum of 'onbekend'.
 
-    AIMM: losse bronnen staan in twee kolommen. Een bronsoort met gedeelde herkomsten is één
-    alinea over de volle breedte: elke herkomst één keer, met per bronmarkering de eigen
-    vindplaats en datum; een padsegment dat markeringen delen staat er één keer.
+    AIMM: losse bronnen, zoals één Evidence-herkomst, staan in twee kolommen. Het
+    aannamebestand is één alinea over de volle breedte, met per bronmarkering de eigen
+    vindplaats en datum.
     """
     t = p.text
     t("F/O · Bronnen en vindplaatsen", 30, top, 190, 10.5, True, maxh=16)
-    t("… = het eigen stuk achter elke markering", 225, top + 2, 340, 8.5, color=MUTED, maxh=12)
     y = top + 20
     single = [(row, _source_label(row)) for row in view["sources_view"] if "items" in row]
     count = (len(single) + 1) // 2

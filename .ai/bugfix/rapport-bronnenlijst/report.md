@@ -102,3 +102,49 @@ de vier oordelen en een korte bronnenlijst.
 
 Weergave van gevoeligheden en argumenten, de lacunes van groep 3 (sector, sectorgenoten, omzetblootstelling,
 deeloordelen, controlepunten, koersbereik) en een overzichtsregel zoals ‘16 primair · 1 secundair’.
+
+## Reparatie
+
+**Oorzaak.** `Bronnen.snapshotwaarde` gaf elke snapshotwaarde een eigen bronnummer: de sleutel bevatte naast bronsoort en
+oorsprong ook `source_path`. P. 5 zette elk nummer met zijn volledige vindplaats (XBRL-concept, EODHD-veldpad, volledige
+UUID) in een alinea per bronsoort. Bij run 13 werd die lijst te hoog zodra de alternatiefrij erbij kwam.
+
+**Wijziging.**
+
+- `backend/src/aimm/application/rapport_schema.py`: de sleutel is nu bronsoort en oorsprong. De bronregel heet
+  `<bronsoort> · <filing-ID of eerste acht tekens van de UUID>`. Bij een document staan de gebruikte vindplaatsen
+  (bestandsnaam en pagina of passage) in `location`. `date_from` en `date` houden de vroegste en laatste datum van de
+  gebruikte waarden bij; p. 5 toont één datum of een bereik (‘31 dec 2022–31 dec 2025’). Een snapshotherkomst is
+  daardoor een losse regel in de bestaande tweekolommenlijst, net als een citaat. Alleen het aannamebestand blijft een
+  gegroepeerde alinea; `_delen` groepeert daarvoor nog alleen per datum, zonder padsegmenten.
+- `backend/src/aimm/report/audit.py`: `_kind_label` zonder gedeeld padsegment; de uitleg ‘… = het eigen stuk achter
+  elke markering’ boven de lijst is weg. Citaten, analistinvoer, lettergrootte, afdrukgebied en de `ReportError` bij
+  overloop zijn ongewijzigd.
+- `backend/tests/test_rapport.py`: de tests op volledige vindplaatsen en gedeelde padsegmenten zijn vervangen door:
+  waarden uit één herkomst delen één markering en een andere filing krijgt een eigen markering; vier boekjaren ESEF en
+  EODHD geven vijf F-regels (vier filings, één levering met datumbereik), zonder `ifrs-full:` of `Financials.`, en elke
+  markering van p. 4 staat op p. 5; een documentbron noemt bestand en pagina. De overloopproef herhaalt de lijst nu
+  twintig keer in plaats van vijf, omdat vijf keer de korte lijst nog past.
+- `backend/tests/test_rapport_integration.py`: de Ahold-download controleert herkomst en datum per markering, vijf
+  snapshotherkomsten en geen ruwe vindplaats op p. 4–5. De proef met een te lange vindplaats gebruikt een documentbron,
+  omdat een ESEF-vindplaats niet meer in de PDF staat.
+- `scripts/verify-ahold-keten-live.sh`: na de bestaande R2-toets maakt het script een variant van de R2-run met alleen
+  `alternatieven` (EUR, één `capm_required`-rij met `as_of` gelijk aan de koersdatum, horizon H, kosten en belasting
+  ‘before’, twee analistbronnen van 180–220 tekens). Het controleert dat de rij bruikbaar is. Daarna draaien de
+  grensproef en de Ahold-proef op die variant; de rapportlink wijst ernaar. De paginatoets eist daarnaast: de
+  alternatiefrij op p. 5, geen `ifrs-full:` of `Financials.`, elke F-snapshotregel één keer en afkomstig uit de
+  herkomsten van het runsnapshot, en elke markering van p. 1–4 op p. 5.
+
+**Controles (uitgevoerd in deze stap).**
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 31 geslaagd.
+- `uv run --locked mypy` op de vier gewijzigde Python-bestanden: geen fouten. `ruff format --check .` en `ruff check .`
+  in `backend`: geslaagd. `sh -n scripts/verify-ahold-keten-live.sh`: geslaagd.
+- Losse proef: een documentbron met een vindplaats van ruim 6.800 tekens geeft `ReportError` ‘Verantwoording: tekst
+  buiten pagina.’
+- `tests/test_rapport_integration.py` weigert lokaal (‘integratietests alleen in een testomgeving’); niet gedraaid.
+  `sh scripts/check.sh`, de integratiesuite en `sh scripts/verify-ahold-keten-live.sh --acceptatie` zijn in deze stap
+  niet gedraaid; de 409 van de huidige code met alternatief is niet opnieuw gemeten.
+- Open punt in de acceptatietoets: ‘aantal F-markeringen gelijk aan het aantal herkomsten’ is getoetst als ‘elke
+  herkomst één markering, en alleen herkomsten uit het runsnapshot’. Het snapshot kan herkomsten bevatten waarvan het
+  rapport geen waarde gebruikt; het script meldt beide aantallen (`HERKOMSTEN OP P. 5`).

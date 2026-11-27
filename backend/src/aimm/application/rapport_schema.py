@@ -185,30 +185,39 @@ class Bronnen:
         return self._sleutels[sleutel]
 
     def snapshotwaarde(self, waarde: SnapshotValue) -> list[int]:
-        """De Evidence-herkomst van een snapshotwaarde: per bronwaarde de bron en vindplaats."""
+        """De Evidence-herkomst van een snapshotwaarde: één nummer per bronsoort en oorsprong.
+
+        De bronregel noemt de oorsprong (een UUID verkort tot acht tekens), bij een document de
+        gebruikte vindplaatsen, en de datum of het datumbereik van de gebruikte waarden. De
+        vindplaats per waarde blijft in Evidence en het snapshot.
+        """
         nummers: list[int] = []
         for bron in waarde.sources:
             soort = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}[bron.source]
-            dag = bron.on_date or (waarde.period.end if waarde.period else waarde.on_date)
-            nummers.append(
-                self.nummer(
-                    ("snapshot", bron.source, bron.origin, bron.source_path or ""),
-                    {
-                        "title": f"{soort} · {bron.origin}",
-                        # P. 5 noemt de gedeelde herkomst één keer; de vindplaats staat er
-                        # zonder het herhaalde oorsprong-ID.
-                        "group": f"{soort} · {bron.origin}",
-                        "place": bron.source_path.removeprefix(f"{bron.origin} "),
-                        "short_title": soort,
-                        "kind": "snapshot",
-                        "url": None,
-                        "date": None if dag is None else dag.isoformat(),
-                        "location": bron.source_path,
-                        # De snapshotdatum staat één keer in de voetnoot van p. 5.
-                        "detail": None,
-                    },
-                )
+            label = bron.origin if bron.source == "esef" else bron.origin[:8]
+            nummer = self.nummer(
+                ("snapshot", bron.source, bron.origin),
+                {
+                    "title": f"{soort} · {label}",
+                    "short_title": soort,
+                    "kind": "snapshot",
+                    "url": None,
+                    "date_from": None,
+                    "date": None,
+                    "location": None,
+                    # De snapshotdatum staat één keer in de voetnoot van p. 5.
+                    "detail": None,
+                },
             )
+            rij = self.rijen[nummer - 1]
+            dag = bron.on_date or (waarde.period.end if waarde.period else waarde.on_date)
+            if dag is not None:
+                rij["date_from"] = min(rij["date_from"] or dag.isoformat(), dag.isoformat())
+                rij["date"] = max(rij["date"] or dag.isoformat(), dag.isoformat())
+            plaatsen = rij["location"].split(", ") if rij["location"] else []
+            if bron.source == "document" and bron.source_path not in plaatsen:
+                rij["location"] = ", ".join([*plaatsen, bron.source_path])
+            nummers.append(nummer)
         return sorted(set(nummers))
 
     def citaat(self, citaat: Citation, document: EvidenceDocument | None) -> int:
@@ -1418,56 +1427,12 @@ def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
     return rijen, notities
 
 
-_SEGMENTGRENS = re.compile(r"([ .]|:(?=[A-Za-z]))")
-
-
-def _delen(bronnen: list[tuple[int, str, str]], paden: bool) -> list[Data]:
-    """De bronmarkeringen van één herkomst, zo dat een gedeeld padsegment één keer staat.
-
-    Een deel bundelt de markeringen met dezelfde datum en hetzelfde begin of hetzelfde slot
-    van de vindplaats. `shared` toont wat ze delen, met '…' op de plek van het eigen stuk
-    (`own`) van elke markering: 'shared' met `own` op die plek is de volledige vindplaats. Er
-    valt geen teken weg. Een segment eindigt bij een spatie, een punt of het voorvoegsel van
-    een feit ('ifrs-full:'). Van de twee indelingen (zelfde begin, zelfde slot) telt de
-    kortste. Zonder paden (analistinvoer) deelt een groep alleen de datum.
-    """
-
-    def indeling(sleutel: int) -> list[Data]:
-        groepen: dict[tuple[str, object], list[tuple[int, list[str]]]] = {}
-        for nummer, plaats, datum in bronnen:
-            segmenten = [s for s in _SEGMENTGRENS.split(plaats) if s] if paden else [plaats]
-            kenmerk = tuple(segmenten[:-1]) if sleutel == 0 else segmenten[-1]
-            groepen.setdefault((datum, kenmerk), []).append((nummer, segmenten))
-        delen: list[Data] = []
-        for (datum, _), leden in groepen.items():
-            ruimte = min(len(segmenten) for _, segmenten in leden) - 1
-            voor = na = 0
-            if len(leden) > 1:
-                while voor < ruimte and len({s[voor] for _, s in leden}) == 1:
-                    voor += 1
-                while na < ruimte - voor and len({s[-1 - na] for _, s in leden}) == 1:
-                    na += 1
-            eerste = leden[0][1]
-            delen.append(
-                {
-                    "shared": "".join(eerste[:voor]) + "…" + "".join(eerste[len(eerste) - na :])
-                    if voor or na
-                    else "",
-                    "date": datum,
-                    "items": [
-                        {"id": nummer, "own": "".join(s[voor : len(s) - na])} for nummer, s in leden
-                    ],
-                }
-            )
-        return delen
-
-    def lengte(delen: list[Data]) -> int:
-        return sum(
-            len(d["shared"]) + len(d["date"]) + sum(len(i["own"]) + 6 for i in d["items"])
-            for d in delen
-        )
-
-    return min((indeling(0), indeling(1)), key=lengte)
+def _delen(bronnen: list[tuple[int, str, str]]) -> list[Data]:
+    """De bronmarkeringen van één herkomst per datum, elk met haar volledige vindplaats."""
+    delen: dict[str, list[Data]] = {}
+    for nummer, plaats, datum in bronnen:
+        delen.setdefault(datum, []).append({"id": nummer, "own": plaats})
+    return [{"date": datum, "items": items} for datum, items in delen.items()]
 
 
 def _pagina5(ctx: _Context) -> Data:
@@ -1497,15 +1462,18 @@ def _pagina5(ctx: _Context) -> Data:
                 "signal": "O" if oordeel else "—",
             }
         )
-    # Een losse bron, zoals een citaat, houdt haar eigen regel (`items`). Een bronsoort met een
-    # gedeelde herkomst (Evidence-bron met oorsprong, of het aannamebestand) staat één keer, met
-    # per herkomst (`groups`) haar bronmarkeringen per datum en gedeeld padsegment (`parts`).
+    # Een losse bron, zoals een citaat of een Evidence-herkomst, houdt haar eigen regel
+    # (`items`). Het aannamebestand staat één keer, met (`groups`) haar bronmarkeringen per
+    # datum (`parts`).
     badges = {"snapshot": "F", "document": "O", "analist": "F"}
     bronnen: list[Data] = []
     soorten: dict[tuple[str, str], dict[str, list[tuple[int, str, str]]]] = {}
     for bron in ctx.bronnen.rijen:
         datum = bron.get("date")
         datumtekst = datum_kort(date.fromisoformat(datum)) if datum else "publicatiedatum onbekend"
+        vanaf = bron.get("date_from")
+        if vanaf and vanaf != datum:
+            datumtekst = datum_kort(date.fromisoformat(vanaf)) + "–" + datumtekst
         herkomst = bron.get("group")
         if herkomst:
             soort = bron["short_title"]
@@ -1529,7 +1497,7 @@ def _pagina5(ctx: _Context) -> Data:
             "badge": badges[kind],
             "title": soort,
             "groups": [
-                {"title": oorsprong, "parts": _delen(markeringen, kind == "snapshot")}
+                {"title": oorsprong, "parts": _delen(markeringen)}
                 for oorsprong, markeringen in herkomsten.items()
             ],
         }
