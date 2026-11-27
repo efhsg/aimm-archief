@@ -4385,3 +4385,25 @@ filtert ook `AIMM_API_KEY` uit het log. Dit volgt het hookcontract van PromptMan
 `/srv/aimm-backups/aimm-20261127T211951Z-manual.dump`.
 
 DEPLOY GESLAAGD: aimm-dev op b9e1cc1.
+
+## Merge en deploy bugfix acceptatiehook-vrije-tekst (27 november 2026)
+
+Loop-run 222 gaf PASS (score 8), maar de acceptatiehook weigerde: een opsomming in de sectie Acceptatie liep
+door op een regel die met een verify-script in proza begon, en de hook eiste precies één voorbereidingsregel.
+`e602674` laat de hook alleen het exacte codefragment `sh scripts/verify-<naam>-live.sh --acceptatie` zoeken;
+de eerste treffer telt en andere tekst telt niet. Zonder treffer volgt de standaardseed; een genoemd script dat
+niet bestaat, blijft een weigering. Opdracht: [report.md](../.ai/bugfix/.archive/acceptatiehook-vrije-tekst/report.md).
+
+| Controle | Uitkomst |
+|---|---|
+| `sh scripts/verify-acceptance-start.sh` | VERIFICATIE GESLAAGD, 29 stappen, waaronder ‘Exact commando, rest genegeerd: proza’ |
+| `sh scripts/verify-compose-setup.sh` | COMPOSE-SETUP VERIFICATIE GESLAAGD |
+| Parser op het rapport van run 222 | vindt `sh scripts/verify-ahold-keten-live.sh --acceptatie` |
+| `sh scripts/check.sh` | Niet gedraaid; Erwin koos merge zonder (alleen shellwijzigingen) |
+
+`sh scripts/release.sh bugfix/acceptatiehook-vrije-tekst`, exit 0: merge-commit `a90093f` gepusht naar
+`origin/main`. Release-log: `artifacts/release-20261127T220610Z.log`; deploylog:
+`artifacts/deploy-20261127T220617Z.log`. Back-up vooraf:
+`/srv/aimm-backups/aimm-20261127T220620Z-manual.dump`.
+
+DEPLOY GESLAAGD: aimm-dev op a90093f.
