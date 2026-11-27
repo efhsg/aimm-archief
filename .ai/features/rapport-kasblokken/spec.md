@@ -4,8 +4,7 @@
 van de skill (`aandeel-report-handoff/examples/Ahold/analyse.pdf`). De rekenkern berekent deze uitkomsten al
 ([MVP A.9 en A.11](../../../project/aimm_mvp.md#a9-rendement-herwaardering-en-veiligheidsmarge)); alleen het rapport
 toont ze niet.
-**Vereiste kwaliteit** — Alleen opgeslagen runvelden tonen, op weergaveprecisie. De adapter rekent niets na. Geen
-nieuwe rekenregel of rekenversie; [R2](../.archive/r2-rapport/spec.md) blijft gelden.
+**Vereiste kwaliteit** — De nieuwe modelwaarden komen uit opgeslagen runvelden. [R2](../.archive/r2-rapport/spec.md) blijft gelden.
 
 ## Resultaat
 
@@ -15,29 +14,32 @@ nieuwe rekenregel of rekenversie; [R2](../.archive/r2-rapport/spec.md) blijft ge
    - **Omslag-k_e:** `omslag_k_e`, tegenover `eigenvermogenskosten`.
    - **Tegenover historie:** EV/EBITDA bij P0 tegenover de historische band uit `historie`.
 
-   Elke tegel toont bij een onbruikbare maat de opgeslagen status en reden.
-2. **P. 4, kasbrug J1 (M).** Dit blok vervangt ‘EBIT-marge per boekjaar’. Het toont uit `scenarios[basis].jaren[0]`
-   de posten operationele kasstroom, investeringen, nieuwe schuld, aflossing, FCFE, kas begin, buffer en uitkeerbaar
-   (`dividend`), met hun opgeslagen bedragen.
-3. **P. 4, kasbuffer (M).** Dit blok vervangt ‘Balans’. Het toont `scenarios[basis].liquiditeit` per jaar: kas,
-   buffer en ruimte of tekort.
-4. **Voetnoot p. 4:** ‘Basispad van de run (M); uitkeerbaar is capaciteit, geen dividendprognose.’
+   Elke onbruikbare maat toont haar opgeslagen status en reden. Ontbreekt de historische band, toon dan
+   `historie.ev_band.reden` als lacune en behoud een bruikbare EV/EBITDA bij P0.
+2. **P. 4, kasbrug J1 (M).** Vervangt ‘EBIT-marge per boekjaar’. Toon uit `scenarios[basis].jaren[0]` beginkas,
+   operationele kasstroom, investeringen, nieuwe schuld, aflossing, FCFE, `dividend`, eindkas en buffer,
+   plus emissieopbrengst en inkoopcash bij een niet-nulbedrag. Gebruik volgens `methode.uitkeringsbasis`
+   ‘Uitkeerbaar’ bij `capaciteit` en ‘Dividend volgens beleid’ bij `beleid`. De voetnoot noemt het Basispad
+   van de run (M) en de grondslag van `dividend` als economische uitkeringscapaciteit of dividendbeleid.
+3. **P. 4, kasbuffer (M).** Dit blok vervangt ‘Balans’. Het toont uit `scenarios[basis].liquiditeit` per jaar kas,
+   buffer en bufferruimte (`ruimte`). Bij een tekort toont het in plaats van bufferruimte het opgeslagen `tekort`,
+   met ‘Buffertekort’ of ‘Financieringstekort’ volgens `soort`.
 
 ## Meetbare acceptatie
 
-- **Eenheidstests, per blok een normaal geval en een faalgeval:** een bruikbare run, en een run met een onbruikbare
-  maat waarvan status en reden zichtbaar zijn.
-- **Waarden:** elke getoonde waarde is gelijk aan het opgeslagen runveld op weergaveprecisie.
-- **Kasbrug:** in de Ahold-proef sluiten de posten van de kasbrug in de opgeslagen bedragen aan op uitkeerbaar, binnen
-  [A.13-tolerantie](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles). De test toetst dit;
-  de adapter doet het niet.
+- Vergelijk in de R2-PDF-proef elke nieuwe modelwaarde met de run op weergaveprecisie. Toets de status en reden
+  bij een onbruikbare maat en de bandlacune naast een bruikbare P0-maat (Resultaat 1). Toets het J1-label en de voetnoot
+  voor beide grondslagen (Resultaat 2), met nul dividend en eindkas boven de buffer in de beleidsrun.
+  Bij kas −5 en buffer 30 toont p. 4 ‘Financieringstekort’ met 5, zie [MVP A.12, voorbeeld 5](../../../project/aimm_mvp.md#a12-doorgerekende-voorbeelden).
+- De opgeslagen jaarbrugcontrole `jaar 1 cash` van het Basispad in de Ahold-proef slaagt binnen haar
+  [A.13-tolerantie](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles).
 - **Paginering:** het rapport blijft vijf pagina’s, ook bij de grensproef van rapport-tekstruimte.
 - `sh scripts/check.sh` slaagt.
 
 ## Beoordeelbare acceptatie
 
-Erwin herkent op p. 3 de skilltegels (waarde bij k_e, ingeprijsde groei) en op p. 4 hoe kas uitkeerbaar wordt en
-hoeveel buffer er is.
+Erwin herkent op p. 3 de skilltegels (waarde bij k_e, ingeprijsde groei). Op p. 4 volgt hij de kasbrug tot eindkas en
+ziet hij de uitkeringsgrondslag en hoeveel kas er is ten opzichte van de buffer.
 
 ## Beschermde invarianten
 
@@ -47,8 +49,8 @@ hoeveel buffer er is.
 
 ## Acceptatietest eigenaar
 
-`sh scripts/verify-ahold-keten-live.sh --acceptatie` laat de Ahold-proef klaarstaan. Erwin opent de gemelde run-URL,
-klikt op **Rapport** en ziet p. 3 en 4 met de nieuwe blokken.
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` laat de Ahold-proef klaarstaan. Erwin opent de URL bij ‘Rapport R2’
+in de uitvoer, klikt op **Rapport maken** en bekijkt de nieuwe blokken op p. 3 en 4.
 
 ## Buiten deze opdracht
 
