@@ -4,7 +4,7 @@ Dit bestand legt de opbouw vast van drie artboards in het canvas
 [AIMM schermen](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr): ‘Dossier: Analyse – nieuw’ (1280 px),
 ‘Telefoon: Dossier: Analyse – nieuw’ (375 px) en ‘Dossier: Analyse, nieuwe analyse en rapport (toestanden) – nieuw’.
 Het canvas is privé; een agent volgt dit bestand. Dit bestand legt opbouw en teksten vast; gedrag staat in
-[spec.md](spec.md). Bij verschil gaan de spec en de [UI-regels](../../../.claude/rules/ui.md) voor. Kleuren, letters, knoppen, kaarten en tabellen komen uit de
+[spec.md](spec.md). Bij verschil gaan de spec en de [UI-regels](../../../../.claude/rules/ui.md) voor. Kleuren, letters, knoppen, kaarten en tabellen komen uit de
 bestaande huisstijl; dit bestand noemt alleen wat Analyse nieuw of anders doet.
 
 De getallen komen van Ahold-analyse nr. 10 (run `519e64a2`) op aimm-dev en zijn een voorbeeld. Het scherm toont

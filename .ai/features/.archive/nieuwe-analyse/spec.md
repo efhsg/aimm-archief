@@ -2,12 +2,12 @@
 
 **Doel** — Erwin maakt in Analyse voor elk aandeel een snapshotvariant met bestaande aannames, ziet direct de uitkomst
 en downloadt de PDF zonder CLI of agent.
-**Vereiste kwaliteit** — Hergebruik de variantroute van `analyse_run` en [R2](../.archive/r2-rapport/spec.md).
+**Vereiste kwaliteit** — Hergebruik de variantroute van `analyse_run` en [R2](../r2-rapport/spec.md).
 **Ontwerp** — [design.md](design.md).
 
 ## Resultaat
 
-1. **Nieuwe analyse.** POST volgens het [schrijfcontract van Beslissen](../.archive/19-beslissen/spec.md#resultaat).
+1. **Nieuwe analyse.** POST volgens het [schrijfcontract van Beslissen](../19-beslissen/spec.md#resultaat).
    ‘Aannames van’ kiest de ouder. Ouder van een ander aandeel dan in de URL geeft 404 zonder opslag.
    - **Snapshots.** Paneel en POST eisen een slotkoers met herleidbaar notering-ID (Evidence) van het aandeel in
      de URL (Securities). `GET …/snapshots` blijft gelijk.
@@ -16,7 +16,7 @@ en downloadt de PDF zonder CLI of agent.
      Reken met de huidige versie. Vul weggelaten normen aan uit het actuele beslisprofiel en behoud overige aannames.
      Herhaalde POST met gelijke opgeloste invoer en rekenversie geeft dezelfde run-ID.
    - **Beurswaarde.** Gebruik f × P0 × openingsaandelen. Kies macht van tien f zodat dit bij de ouder binnen
-     [A.13](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles) aansluit op `uitkeringen.beurswaarde`.
+     [A.13](../../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles) aansluit op `uitkeringen.beurswaarde`.
      Vereis positief bedrag met bron, op handelsdatum en in valuta van ouder-P0. Bewaar het variantbedrag met beide
      herkomsten, handelsdatum en valuta van nieuwe P0. Zonder bruikbare grondslag of passende f geldt ‘niet van toepassing’ met oorzaak.
    - **Weigering.** Weiger zonder opslag met begrip en reden bij ongeldige verwijzing, ontbrekende of niet-positieve P0
@@ -33,7 +33,7 @@ en downloadt de PDF zonder CLI of agent.
    - Na geslaagde opslag geldt de eis voor de ouderkeuze in het opnieuw geopende paneel zodra de analyselijst
      succesvol is herlezen. De eisen voor de primaire knop en snapshotmelding gelden na opslag zodra de snapshotlijst
      succesvol is herlezen. Het gedrag van deze onderdelen bij HTTP 503 op de bijbehorende herlezing is vervolgwerk.
-   - Kerncijfers, ‘Beslissend’ en prijsladder volgen de run. Uitkeringsrendement volgt [R1-herstel](../.archive/r1-herstel/spec.md#resultaat).
+   - Kerncijfers, ‘Beslissend’ en prijsladder volgen de run. Uitkeringsrendement volgt [R1-herstel](../r1-herstel/spec.md#resultaat).
      Toon ‘niet in deze versie’ alleen bij ontbrekende maat.
    - Toon alleen de aanbeveling van de gekozen analyse. Formulier, geschiedenis en koppelingen volgen Beslissen.
 
@@ -45,7 +45,7 @@ en downloadt de PDF zonder CLI of agent.
   openingsaandelen en beurswaarde op proefschaal binnen A.13. Toets behouden handmatige waarde, opnieuw opgeloste
   verwijzing met andere waarde of bron, gelijke run-ID bij herhaling, nul verschillen bij `herhaal` en PDF-download
   via HTTP. Meld de run-URL.
-- API-integratieproef. Toets 401/403/415 volgens [Beslissen](../.archive/19-beslissen/spec.md#meetbare-acceptatie) en
+- API-integratieproef. Toets 401/403/415 volgens [Beslissen](../19-beslissen/spec.md#meetbare-acceptatie) en
   404 bij geldige ouder en snapshot van een ander aandeel. Toets weigering volgens 1 bij koers van een ander effect
   binnen dezelfde onderneming, onherleidbare notering, stuks tegen miljoenen, afwijkende of onbewezen valuta bij
   hetzelfde aandeel. Runaantal blijft gelijk bij weigering. Precies factor 2 slaagt. Toets opgeslagen status en reden
@@ -59,7 +59,7 @@ en downloadt de PDF zonder CLI of agent.
 
 ## Beoordeelbare acceptatie
 
-Volg ‘Breedte en bediening’ in de [UI-regels](../../../.claude/rules/ui.md). Kies bij de voorbereide ouder **Snapshot**
+Volg ‘Breedte en bediening’ in de [UI-regels](../../../../.claude/rules/ui.md). Kies bij de voorbereide ouder **Snapshot**
 en **Aannames van**. Na **Analyse maken** opent de variant met modelzone en aanmaakstatus. Toets de primaire knop zonder
 later toegelaten snapshot, geen analyse, lege en gefilterde snapshotkeuze, weigering, nabije, gelijke en ontbrekende
 laddergrenzen, v4-rendement, v5-status met reden, advieshistorie en besliskoppeling. Vergelijk kerncijfers en ‘Beslissend’

@@ -237,3 +237,81 @@ Nog open:
 - `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement).
 - `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
 - R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.
+
+<!-- promptmanager-loop-run-trace run=218 -->
+## Runspoor looprun #218
+
+Dit runspoor vat het opgeslagen bewijs van looprun #218 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 218
+- Keten: `Implementation loop`
+- Branch: `delivery/run-218-nieuwe-analyse` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `23a410d2ddc4`, spec `a3bf063f52b0`
+
+### Release
+
+- Releasecommit: `efaa30e8ebe3`
+- Mergecommit: `65304fb970ee`
+- Gedeployde commit: `65304fb970ee`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `ac2ccf011b66`, spec `d7b7fd767cf3`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `ac2ccf011b66`, spec `d7b7fd767cf3`
+- Eerdere controlerondes: 8
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `bf4fe487fc8f`, spec `d7b7fd767cf3`, bevindingen: 8
+  - hoog: Resultaat 1 vereist een bruikbare bron en dezelfde handelsdatum: bij ouder-P0 12,34 EUR, één openingsaandeel en beurswaarde 12.340.000 EUR levert een bronlijst met alleen witruimte toch een bruikbare variantbeurswaarde van 26.000.000 EUR op, terwijl een geldige bron met '20261102' ten onrechte word…
+  - hoog: Resultaat 3 vereist dat een later vastgelegd toegelaten snapshot Nieuwe analyse primair maakt, maar wie bij een v5-run eerst Rapport maken als primaire knop ziet, vervolgens in Snapshots zo’n snapshot maakt en terugkeert naar Analyse, houdt de oude knop, melding en snapshotkeuze totdat de pagina op…
+  - hoog: Resultaat 3 en het ontwerp vereisen dat de prijsladder de opgeslagen grenzen volgt en de zone bij een ontbrekende grens weglaat, maar bij een bruikbare koopgrens van 100 en een uitgeschakelde houdgrens tekent de ladder toch VERKOPEN boven 100.
+  - hoog: Meetbare acceptatie eist dat de herkomst van P0 en openingsaandelen exact tegen de proefinvoer wordt getoetst, maar de proef slaagt ook als beide opgeslagen leverings-ID’s verkeerd zijn en dezelfde verkeerde herkomsten in de beurswaardemetadata terugkomen.
+  - hoog: Meetbare acceptatie eist bij PDF-terugval een exacte vergelijking van een bestaande aanbeveling en haar gekoppelde beslissing vóór en na de download, maar de proef slaat geen beslissing op en vergelijkt daardoor in elke terugvalsituatie twee lege beslissingslijsten.
+  - middel: In een PDF zonder aanbeveling zet de voorpagina het advies bij modelzone KOPEN terecht onder M, terwijl het begrippenblok op pagina 5 hetzelfde advies als oordeel (O) omschrijft.
+  - middel: Bij een herhaalde POST die HTTP 200 met een bestaande run teruggeeft, meldt Analyse opnieuw ‘Analyse nr. N gemaakt’ met het oorspronkelijke tijdstip, waardoor de aanmaakstatus de hergebruikte run als zojuist aangemaakt presenteert.
+  - middel: Op 1280 px is in Alle analyses alleen het cijfer van het analyserijnummer klikbaar, waardoor het klikdoel zelfs de ondergrens van 32 px voor kleine rijbediening uit de vereiste UI-regels niet haalt.
+  - Tegelijk met de controles (item #3356): controles green in 52 s, review in 222 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `26e76c815df8`, spec `d7b7fd767cf3`, bevindingen: 3
+  - hoog: Volgens Resultaat 3 moet Nieuwe analyse primair zijn zodra een later toegelaten snapshot is vastgelegd, maar als de gebruiker tijdens het opslaan terugkeert naar Analyse en de snapshotlijst vóór de opslag wordt gelezen, blijven Rapport maken en de oude snapshotkeuze zichtbaar nadat de opslag is vol…
+  - hoog: Meetbare acceptatie vereist een vergelijking van de beurswaarde met de proefinvoer binnen A.13, maar bij een proefkoers van 40 EUR en 1 miljard aandelen accepteert het script opgeslagen waarden van 40,00000036 EUR en 1.000.000.009 aandelen met een beurswaarde van circa 40.000.000.720 EUR, die buite…
+  - hoog: Meetbare acceptatie vraagt bij PDF-terugval om rijbehoud, nul webrequests en een exacte vergelijking van aanbeveling en gekoppelde beslissing per download, maar het geblokkeerde proefgeval zonder zonelabel wordt alleen direct gerenderd in de unitproef en doorloopt die HTTP-controles niet.
+  - Tegelijk met de controles (item #3363): controles green in 53 s, review in 136 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `048f95d81951`, spec `d7b7fd767cf3`, bevindingen: 2
+  - hoog: Resultaat 3 vereist dat een geslaagde variant opent met aanmaakstatus, maar als de gebruiker tijdens een snapshotopslag terugkeert naar Analyse en op een reeds toegelaten snapshot een variant maakt, kan de daaropvolgende lijstverversing het paneel opnieuw monteren en de lopende POST afbreken, waard…
+  - hoog: Meetbare acceptatie vereist de R2-controles op rijbehoud bij PDF-terugval, maar de nieuwe HTTP-proef zonder zonelabel zou ook slagen als de download een extra Evidence-citaat opslaat, omdat de bestaande R2-rijtelling ontbreekt in de terugvalcontrole.
+  - Tegelijk met de controles (item #3370): controles green in 54 s, review in 75 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `ad3d0721e615`, spec `d7b7fd767cf3`, bevindingen: 2
+  - hoog: Resultaat 3 eist dat een geslaagde variant opent met aanmaakstatus, maar als na een snapshotopslag de achtergrondlezing van de toegelaten snapshots HTTP 503 geeft terwijl de variant op een eerder toegelaten snapshot al is opgeslagen en het POST-antwoord nog onderweg is, vervangt de foutmelding het …
+  - middel: Wie tijdens een snapshotopslag met het standaard geselecteerde snapshot van 21 november op Analyse maken klikt, ziet bij een geslaagde lijstverversing de uitgeschakelde keuzelijst naar 24 november springen terwijl de lopende POST nog het snapshot van 21 november gebruikt.
+  - Tegelijk met de controles (item #3377): controles green in 53 s, review in 66 s
+- Reviewronde 5: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `165dfbcfd289`, spec `d7b7fd767cf3`, bevindingen: 1
+  - hoog: Resultaat 3 vereist Rapport maken als primaire knop voor een v5-run zonder later toegelaten snapshot, maar als de variant op het nieuwste toegelaten snapshot slaagt en de daaropvolgende snapshotlezing HTTP 503 geeft, blijft Nieuwe analyse primair en meldt de kaart ten onrechte dat het snapshot van …
+  - Tegelijk met de controles (item #3384): controles green in 50 s, review in 64 s
+- Reviewronde 6: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `06d03c418bf2`, spec `d7b7fd767cf3`, bevindingen: 1
+  - hoog: Resultaat 3 vereist Rapport maken als primaire knop voor een v5-run zonder later toegelaten snapshot, terwijl na opslag van analyse nr. 5 op het nieuwste snapshot van 25 november in een tweede browsertab de eerste tab bij terugkeer naar Analyse Nieuwe analyse primair houdt en 25 november als later …
+  - Tegelijk met de controles (item #3391): controles green in 55 s, review in 58 s
+- Reviewronde 7: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `88034388d714`, spec `d7b7fd767cf3`, bevindingen: 2
+  - hoog: Resultaat 3 vereist Rapport maken als primaire knop voor een v5-run zonder later toegelaten snapshot, maar als bij terugkeer naar Analyse de analyselijst nr. 4 leest vlak vóór tab 2 nr. 5 op het nieuwste snapshot van 25 november opslaat en de snapshotlijst vlak erna leest, tonen de twee succesvolle…
+  - hoog: Resultaat 3 vereist dat de gemaakte variant opent met aanmaakstatus, maar in de browserproef geeft de POST voor nr. 6 HTTP 201 en blokkeert een 503 op alleen de analyselijst het ophalen van het analysedetail, waardoor tot een handmatige klik op Opnieuw proberen geen analysekaart, modelzone of aanma…
+  - Tegelijk met de controles (item #3398): controles red in 51 s, review in 86 s
+- Reviewronde 8: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `ac2ccf011b66`, spec `d7b7fd767cf3`, bevindingen: 3
+  - hoog: Resultaat 1 vereist dat ‘Aannames van’ de ouder kiest, maar als nr. 6 na HTTP 201 opent terwijl de analyselijst HTTP 503 geeft en nog met nr. 5 begint, toont het opnieuw geopende paneel nr. 5 als geselecteerde ouder en verstuurt ‘Analyse maken’ zonder wijziging de ID van nr. 6.
+  - hoog: Resultaat 3 vereist ‘Nieuwe analyse’ als primaire knop bij een later vastgelegd toegelaten snapshot, maar als de geladen lijst 27 november bevat, de gebruiker met succes een v5-variant op 25 november maakt en alleen de herlezing van de snapshots HTTP 503 geeft, verdwijnt de melding over 27 november…
+  - laag: Vervolg: bugfix. De bestaande integratieproef telt alle pdftotext-processen in de container en kan daardoor falen op een versieopvraag uit een ander proces, zoals met 'pdftotext -v' is gereproduceerd in 'artifacts/it-3398.log'.
+  - Tegelijk met de controles (item #3408): controles green in 64 s, review in 97 s
+- Reviewronde 9: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `23a410d2ddc4`, spec `a3bf063f52b0`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `efaa30e8ebe3`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-27 09:51:04: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
