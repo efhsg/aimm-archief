@@ -100,15 +100,24 @@ def _passage(client: TestClient, security_id: UUID, document_id: object, positio
     return response.json()["text"] if response.status_code == 200 else response.status_code
 
 
-def _pdftotext_processes() -> list[str]:
-    """De opdrachtregels van alle pdftotext-processen in deze container."""
+def _pdftotext_processes(documents: Path) -> list[str]:
+    """De opdrachtregels van de pdftotext-processen die een bestand uit `documents` lezen.
+
+    Alleen die van deze test: andere tests draaien parallel pdftotext, ook `pdftotext -v`.
+    """
+    prefix = bytes(documents.resolve())
     found = []
     for entry in Path("/proc").iterdir():
         try:
             command = (entry / "cmdline").read_bytes().split(b"\x00")
         except OSError:
             continue
-        if entry.name.isdigit() and command and command[0].endswith(b"pdftotext"):
+        if (
+            entry.name.isdigit()
+            and command
+            and command[0].endswith(b"pdftotext")
+            and any(part.startswith(prefix) for part in command)
+        ):
             found.append(b" ".join(command).decode(errors="replace"))
     return found
 
@@ -174,6 +183,7 @@ def test_a_limit_fails_the_extraction_and_stops_the_process(
     make_client: Callable[[PdfText | None], tuple[Runtime, TestClient]],
     limited: PdfText,
     reason: str,
+    tmp_path: Path,
 ) -> None:
     runtime, client = make_client(limited)
     ahold = use_cases.create_security(runtime.securities, AHOLD).id
@@ -183,7 +193,7 @@ def test_a_limit_fails_the_extraction_and_stops_the_process(
     extraction = _extraction(client, ahold, added["id"])
     assert extraction["status"] == "mislukt"
     assert reason in str(extraction["reason"])
-    assert _pdftotext_processes() == []
+    assert _pdftotext_processes(tmp_path / "docs") == []
     assert _passage(client, ahold, added["id"], 1) == 404
 
 
