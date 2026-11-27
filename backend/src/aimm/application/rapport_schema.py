@@ -10,7 +10,6 @@ Een ontbrekend of ongeldig verplicht veld geeft ValueError met de oorzaak.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date
@@ -200,15 +199,6 @@ class Bronnen:
         vindplaats per waarde blijft in Evidence en het snapshot.
         """
         return sorted({self._herkomst(bron, waarde) for bron in waarde.sources})
-
-    def overige_herkomsten(self, waarden: Iterable[SnapshotValue]) -> None:
-        """Registreer de herkomsten van het runsnapshot die p. 1-4 niet gebruiken, met hun
-        eigen waarden, zodat p. 5 elke herkomst van de run noemt."""
-        gebruikt = set(self._sleutels)
-        for waarde in waarden:
-            for bron in waarde.sources:
-                if ("snapshot", bron.source, bron.origin) not in gebruikt:
-                    self._herkomst(bron, waarde)
 
     def _herkomst(self, bron: SnapshotSource, waarde: SnapshotValue) -> int:
         soort = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}[bron.source]
@@ -440,9 +430,10 @@ def _boekjaarwaarden(ctx: _Context, begrip: str) -> list[SnapshotValue]:
     return rijen
 
 
-def _jaarwaarden(ctx: _Context, begrip: str) -> list[tuple[SnapshotValue, list[int]]]:
-    """De boekjaarwaarden van één begrip met hun bronnummers."""
-    return [(w, ctx.bronnen.snapshotwaarde(w)) for w in _boekjaarwaarden(ctx, begrip)]
+def _jaarwaarden(ctx: _Context, begrip: str, aantal: int) -> list[tuple[SnapshotValue, list[int]]]:
+    """De laatste `aantal` boekjaarwaarden van één begrip met hun bronnummers. Alleen een
+    getoond boekjaar krijgt een bronnummer, zodat p. 5 geen ongebruikte bron noemt."""
+    return [(w, ctx.bronnen.snapshotwaarde(w)) for w in _boekjaarwaarden(ctx, begrip)[-aantal:]]
 
 
 def _schaal(waarden: list[float]) -> tuple[float, str]:
@@ -642,7 +633,7 @@ def _pagina1(ctx: _Context) -> Data:
             )
     if ev_p0.bruikbaar and ev_p0.waarde is not None:
         punten.append({"label": "nu", "value": ev_p0.waarde, "kind": "current"})
-    omzet = _jaarwaarden(ctx, "netto_omzet")
+    omzet = _jaarwaarden(ctx, "netto_omzet", 1)
     if omzet:
         laatste, nummers = omzet[-1]
         deler, naam = _schaal([float(laatste.value)])
@@ -765,7 +756,7 @@ def _pagina1(ctx: _Context) -> Data:
 
 def _fan(ctx: _Context, titel: str, begrip: str, eindveld: str) -> Data:
     """Snapshothistorie (F) en de eindwaarde van elk scenariopad op H (M), in één schaal."""
-    historie = _jaarwaarden(ctx, begrip)
+    historie = _jaarwaarden(ctx, begrip, 3)  # de grafiek tekent de laatste drie jaren
     einden: list[tuple[str, float]] = []
     for scenario in ctx.scenarios():
         jaren = _lijst(scenario.get("jaren"), "jaren")
@@ -1142,7 +1133,7 @@ def _feiten(
 
 
 def _pagina4(ctx: _Context) -> Data:
-    omzet = _jaarwaarden(ctx, "netto_omzet")
+    omzet = _jaarwaarden(ctx, "netto_omzet", 4)
     # Alleen de getoonde boekjaren krijgen bronnummers (zie historie_rijen).
     ebit = {
         (w.period.label if w.period else ""): w
@@ -1215,7 +1206,7 @@ def _pagina4(ctx: _Context) -> Data:
             for b in w.sources
         )
     }
-    historie_rijen = [(w, w.period.label if w.period else "", n) for w, n in omzet[-4:]]
+    historie_rijen = [(w, w.period.label if w.period else "", n) for w, n in omzet]
     ebit_bronnen = {
         label: ctx.bronnen.snapshotwaarde(ebit[label])
         for _, label, _ in historie_rijen
@@ -1601,8 +1592,6 @@ def schema8(invoer: Rapportinvoer) -> Data:
     pagina2 = _pagina2(ctx, ladder)
     pagina3 = _pagina3(ctx, waardering, _rapportcurve(ctx, curve, ladder, passend))
     pagina4 = _pagina4(ctx)
-    # P. 5 noemt elke herkomst van het runsnapshot, ook een die p. 1-4 niet gebruiken.
-    ctx.bronnen.overige_herkomsten(invoer.snapshot.values)
     pagina5 = _pagina5(ctx)  # na de andere pagina's: het bronregister is dan volledig
     security = invoer.security
     return {

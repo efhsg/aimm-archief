@@ -1207,15 +1207,17 @@ for nr, pagina in enumerate(paginas, 1):
     assert pagina.startswith(naam + " "), (nr, naam)
 assert paginas[4].count(naam) == 2, ("aandeelrij", naam)
 bronnen = paginas[4].split("Bronnen en vindplaatsen", 1)[1].split(" Begrippen ", 1)[0]
-# Geen XBRL-concept of EODHD-veldpad; één F-markering per herkomst van het runsnapshot;
-# elke markering van p. 1-4 staat op p. 5.
+# Geen XBRL-concept of EODHD-veldpad; één F-markering per herkomst die p. 1-4 gebruiken, uit
+# het runsnapshot; elke markering van p. 1-4 staat op p. 5.
 assert not any("ifrs-full:" in p or "Financials." in p for p in paginas), "ruwe vindplaats"
 herkomsten = set(json.load(open(herkomsten)))
-labels = re.findall(r"F \[\d+\] ((?:ESEF|EODHD|Document) · \S+) · ", bronnen)
-assert len(labels) == len(set(labels)) and set(labels) == herkomsten, (labels, herkomsten)
-for nr in range(4):
-    for marker in sorted(set(re.findall(r"\[\d+\]", paginas[nr]))):
-        assert marker in bronnen, (nr + 1, marker)
+regels = re.findall(r"F (\[\d+\]) ((?:ESEF|EODHD|Document) · \S+) · ", bronnen)
+labels = [label for _, label in regels]
+gebruikt = {m for p in paginas[:4] for m in re.findall(r"\[\d+\]", p)}
+assert len(labels) == len(set(labels)) and set(labels) <= herkomsten, (labels, herkomsten)
+assert {marker for marker, _ in regels} <= gebruikt, ("ongebruikte herkomst op p. 5", regels)
+for marker in sorted(gebruikt):
+    assert marker in bronnen, ("markering van p. 1-4 ontbreekt op p. 5", marker)
 print("HERKOMSTEN OP P. 5", naam, len(labels), "van", len(herkomsten), sorted(labels))
 documenten = json.load(open(documenten))
 bestanden = {
