@@ -629,6 +629,19 @@ function useReport(run: Analysis, securityId: string, onLocked: () => void) {
   return { busy, failure, made, download, clear };
 }
 
+// Een vastleggingstijd als [seconden, fractie]: Date houdt alleen milliseconden, de API levert
+// microseconden. De fractie wordt aangevuld tot gelijke lengte en als tekst vergeleken.
+function instant(value: string): [number, string] {
+  const match = /^(.*T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(.*)$/.exec(value);
+  return match ? [Date.parse(`${match[1]}${match[3]}`), (match[2] ?? "").padEnd(12, "0")] : [Date.parse(value), ""];
+}
+
+function recordedAfter(value: string, reference: string): boolean {
+  const [seconds, fraction] = instant(value);
+  const [limit, limitFraction] = instant(reference);
+  return seconds !== limit ? seconds > limit : fraction > limitFraction;
+}
+
 function AnalysisCard({ run, runs, snapshots, created, reselection, securityId, onLocked, onCreated }: {
   run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; created: Created | null;
   reselection: number; securityId: string; onLocked: () => void; onCreated: (made: Created) => void;
@@ -647,7 +660,10 @@ function AnalysisCard({ run, runs, snapshots, created, reselection, securityId, 
   }, [reselection]);
   const head = run.samenvatting;
   const money = amount(head.valuta);
-  const newer = snapshots.find((snapshot) => snapshot.later_dan_nieuwste_analyse);
+  // Dezelfde vergelijking bepaalt primaire knop en melding: een toegelaten snapshot dat later is
+  // vastgelegd dan dat van de nieuwste analyse, ook als een oudere analyse open staat.
+  const reference = runs[0]?.snapshot_vastgelegd;
+  const newer = reference == null ? undefined : snapshots.find((snapshot) => recordedAfter(snapshot.vastgelegd, reference));
   const reportable = run.rekenversie >= 5;
   const newPrimary = newer !== undefined || !reportable;
   const latest = snapshots[0]?.id === run.snapshot_id;

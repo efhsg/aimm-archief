@@ -126,3 +126,32 @@ Nog open:
 - `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement).
 - `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
 - R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.
+
+## Herstel ronde 5 (R5-F1)
+
+| Bevinding | Wijziging en waarom de eis nu geldt | Bewijs |
+|---|---|---|
+| R5-F1 · variant op het nieuwste snapshot bij mislukte herlezing | Resultaat 3: **Nieuwe analyse** is alleen primair bij een toegelaten snapshot dat later is vastgelegd dan dat van de nieuwste analyse, of bij een run onder v5. De kaart las daarvoor de vlag `later_dan_nieuwste_analyse` uit de laatst geladen snapshotlijst. Faalde de herlezing na een nieuwe analyse, dan bleef die vlag van vóór de variant staan. Nu vergelijkt `AnalysisCard` de bestaande vastleggingstijden zelf: `vastgelegd` van elk toegelaten snapshot tegen `snapshot_vastgelegd` van de nieuwste analyse (`runs[0]`; de API levert de runs nieuwste eerst, `recorded_at DESC, id DESC`). De analyselijst wordt na een nieuwe analyse wel opnieuw gelezen, dus de referentie is altijd de nieuwe variant. Dezelfde uitkomst (`newer`) bepaalt de primaire knop en de melding. De referentie is ook de nieuwste analyse als een oudere analyse open staat. `recordedAfter` vergelijkt op volledige precisie: seconden via `Date.parse`, de fractie (microseconden) apart als tekst van gelijke lengte. Zonder vastleggingstijd van de nieuwste analyse geldt geen later snapshot, net als in de serverregel. De API, inclusief de vlag, is ongewijzigd. | Browserproef stap ‘R5’ (`artifacts/proef-ui.mjs`, niet gecommit), log `artifacts/proef-ui-nieuwe-analyse-20261127T015738Z.log`, zie hieronder. Tegenproef met de oude kaartcode (`git show HEAD:…security-analyses.tsx`, daarna teruggezet): de stap faalt, log `artifacts/proef-ui-nieuwe-analyse-20261127T015837Z.log`. |
+
+Verloop van de proef (herstelde code):
+
+1. **Werkelijk later snapshot.** Na R4 is nr. 4 (snapshot 24 nov) de nieuwste analyse en is 25 nov daarna vastgelegd. De proef eist **Nieuwe analyse** primair en de melding ‘Snapshot 25 nov 2026 is later vastgelegd …’. Geslaagd. De laatst geladen lijst bevat 25 nov met `vastgelegd` `2026-11-27T01:58:22.454094Z` en serververgelijking `true`.
+2. **Variant op het nieuwste snapshot, herlezing 503.** Elke `GET …/analyses/snapshots` krijgt 503. Keuze ‘25 nov 2026 (nieuwste)’, **Analyse maken**: 201 · nr. 5. Eén 503-antwoord. Vóór **Opnieuw proberen**: adres `#analyse/<id uit het antwoord>`, statusregel ‘Analyse nr. 5 gemaakt · 27 nov 2026, 01:58’, **Rapport maken** primair, geen melding. De fout ‘Toegelaten snapshots niet opnieuw gelezen’ staat er wel. De kaart toont dus de oude lijst.
+3. **Oudere analyse open.** Nr. 4 geopend via Alle analyses, lijst nog verouderd: **Rapport maken** primair, geen melding.
+4. **Na Opnieuw proberen.** 200; **Rapport maken** blijft primair, geen melding.
+
+Tegenproef (oude code, zelfde proef): bij stap 2 staat **Nieuwe analyse** primair met de melding ‘Snapshot 25 nov 2026 is later vastgelegd dan dat van de nieuwste analyse’. Dat is precies R5-F1. De proef stopt met ‘MISLUKT Error: variant op nieuwste snapshot: verkeerde primaire knop, melding of aanmaakstatus’ en ‘VERIFICATIE MISLUKT’, exit 1.
+
+Controles ronde 5:
+
+- `npx tsc --noEmit -p .` en `npx eslint src/components/security-analyses.tsx` in `frontend/`: exit 0.
+- Vergelijkingsfunctie los met `node` getoetst: microseconde later, gelijk, met en zonder fractie in beide richtingen, `+01:00` tegen `Z`, en fracties van verschillende lengte. Alle zes ‘ok’.
+- Browserproef (`artifacts/proef-ui.sh` en `proef-ui.mjs`, niet gecommit): PROEF GESLAAGD, exit 0, log `artifacts/proef-ui-nieuwe-analyse-20261127T015738Z.log`. R3-F1 en R4-F1 slaagden in dezelfde run opnieuw. Bij R4 gaven 2 herlezingen 503, lijst en keuze 24 nov bleven behouden en nr. 4 opende. **Opnieuw proberen** las alleen `/analyses/snapshots`. `scrollWidth` is 1280 op 1280 px en 375 op 375 px, licht en donker.
+- `sh scripts/check.sh` is in deze ronde niet zelf gedraaid; dat doet de server in de lus.
+
+Nog open:
+
+- De schermregel vergelijkt nu zelf twee opgeslagen tijdstempels. Dat is geen berekening van een waarde, maar wel dezelfde vergelijking als `later_dan_nieuwste_analyse` in de API. Die vlag gebruikt het scherm niet meer; de API blijft ongewijzigd.
+- `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement).
+- `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
+- R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.
