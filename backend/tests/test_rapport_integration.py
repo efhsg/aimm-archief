@@ -87,6 +87,7 @@ _AHOLD = Path(__file__).parent / "fixtures/ahold-aannames.json"
 _KOERSDAG = date(2026, 11, 20)
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _DATUM = r"(?:\d{1,2} [a-z]{3} \d{4}|publicatiedatum onbekend)"
+_TOT = "\N{EN DASH}"
 
 
 def _buiten_afdrukgebied(pdf: bytes, tmp_path: Path) -> list[tuple[int, str]]:
@@ -104,25 +105,27 @@ def _buiten_afdrukgebied(pdf: bytes, tmp_path: Path) -> list[tuple[int, str]]:
 
 
 def _bronnen_p5(p5: str) -> dict[int, tuple[str, str, str]]:
-    """Per bronmarkering van een gedeelde herkomst op p. 5: herkomst, volledige vindplaats en
-    datum. Het eigen stuk van een markering staat op de plek van '…' in wat haar deel deelt."""
+    """Per bronmarkering op p. 5 herkomst, vindplaats en datum: een Evidence-herkomst als
+    eigen regel ('F [n] ESEF · <filing> · <datum of bereik>'), het aannamebestand als één
+    alinea met per markering haar vindplaats."""
     lijst = p5.split("Bronnen en vindplaatsen", 1)[1].split(" Begrippen ", 1)[0]
-    koppen = list(re.finditer(r" F (ESEF|EODHD|Aannamebestand) · ", lijst))
-    gevonden: dict[int, tuple[str, str, str]] = {}
-    for kop, einde in zip(koppen, [k.start() for k in koppen[1:]] + [len(lijst)], strict=True):
-        for groep in lijst[kop.end() : einde].split(" — "):
-            oorsprong, _, delen = groep.partition(": ")
-            herkomst = f"{kop[1]} · {oorsprong}"
-            for deel in delen.split(" | "):
-                los = re.fullmatch(rf"\[(\d+)\] (.+) · ({_DATUM})", deel)
-                if los is not None:
-                    gevonden[int(los[1])] = (herkomst, los[2], los[3])
-                    continue
-                samen = re.fullmatch(rf"(?:(.+) · )?({_DATUM}): (\[\d+\] .+)", deel)
-                assert samen is not None, deel
-                for nummer, eigen in re.findall(r"\[(\d+)\] (.+?)(?=; \[\d+\] |$)", samen[3]):
-                    plaats = samen[1].replace("…", eigen) if samen[1] else eigen
-                    gevonden[int(nummer)] = (herkomst, plaats, samen[2])
+    gevonden = {
+        int(n): (f"{soort} · {oorsprong}", "", datum)
+        for n, soort, oorsprong, datum in re.findall(
+            rf"F \[(\d+)\] (ESEF|EODHD|Document) · (\S+) · ({_DATUM}(?:{_TOT}{_DATUM})?)", lijst
+        )
+    }
+    kop = lijst.split(" F Aannamebestand · ", 1)[1]
+    oorsprong, _, delen = kop.partition(": ")
+    for deel in delen.split(" | "):
+        los = re.fullmatch(rf"\[(\d+)\] (.+) · ({_DATUM})", deel)
+        if los is not None:
+            gevonden[int(los[1])] = (f"Aannamebestand · {oorsprong}", los[2], los[3])
+            continue
+        samen = re.fullmatch(rf"({_DATUM}): (\[\d+\] .+)", deel)
+        assert samen is not None, deel
+        for nummer, eigen in re.findall(r"\[(\d+)\] (.+?)(?=; \[\d+\] |$)", samen[2]):
+            gevonden[int(nummer)] = (f"Aannamebestand · {oorsprong}", eigen, samen[1])
     return gevonden
 
 
@@ -209,7 +212,7 @@ def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0917 — één HTTP-proef
     """De proef van R5-F1 via HTTP: de Ahold-v5-aannames met P0 €34,58, vier boekjaren waarin
     ESEF en EODHD omzet en EBIT bevestigen, en een nieuwste advies met twee citaten. Vijf
     pagina's zonder overlap of tekst buiten het afdrukgebied; elke bronmarkering leidt op
-    p. 5 naar haar herkomst, volledige vindplaats en datum."""
+    p. 5 naar haar herkomst en datum."""
     basis: dict[str, Any] = dict(lees_document(_AHOLD.read_text()))
     p0_reden = "Slotkoers AD.AS op Euronext Amsterdam, 20 november 2026"
     basis["p0"] = {"waarde": "34.58", "reden": p0_reden}
@@ -281,7 +284,9 @@ def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0917 — één HTTP-proef
     # Een geldige vindplaats die te veel regels vraagt, blijft een weigering op p. 5.
     eerste, *rest = waarden
     bron, *overige = eerste.sources
-    lang = replace(bron, source_path=bron.source_path + " rapportonderdeel" * 400)
+    lang = replace(
+        bron, source="document", source_path="Jaarverslag.pdf p. 4" + " rapportonderdeel" * 400
+    )
     waarden = (replace(eerste, sources=(lang, *overige)), *rest)
     with monkeypatch.context() as patch:
         patch.setattr(rapport, "_lees", met_vier_boekjaren)
@@ -294,9 +299,15 @@ def _controleer_ahold_bronnen(
     p4: str, p5: str, waarden: tuple[SnapshotValue, ...], p0_reden: str
 ) -> None:
     # P. 4 in kolommen: boekjaar, bronnen van de omzet, bronnen van de EBIT. Elke markering
-    # leidt op p. 5 naar de herkomst, de volledige vindplaats en de datum van die waarde.
+    # leidt op p. 5 naar haar herkomst (bronsoort en oorsprong, een UUID verkort) en de datum.
     verwacht = {
-        (w.period.label, w.concept): {(b.source, b.origin, b.source_path) for b in w.sources}
+        (w.period.label, w.concept): {
+            (
+                "ESEF" if b.source == "esef" else "EODHD",
+                b.origin[: 8 if b.source == "eodhd" else None],
+            )
+            for b in w.sources
+        }
         for w in waarden
         if w.period is not None
     }
@@ -306,26 +317,20 @@ def _controleer_ahold_bronnen(
     snapshotbronnen = set()
     for jaar, omzet, ebit in rijen:
         for begrip, cel in (("netto_omzet", omzet), ("bedrijfsresultaat_ifrs", ebit)):
-            plaatsen = set()
+            herkomsten = set()
             for nummer in map(int, re.findall(r"\[(\d+)\]", cel)):
-                herkomst, plaats, datum = getoond[nummer]
+                herkomst, _, datum = getoond[nummer]
                 soort, oorsprong = herkomst.split(" · ")
-                assert datum == f"31 dec {jaar}"
-                esef = soort == "ESEF"
-                plaatsen.add(
-                    (
-                        "esef" if esef else "eodhd",
-                        oorsprong,
-                        f"{oorsprong} {plaats}" if esef else plaats,
-                    )
-                )
+                bereik = f"31 dec {jaar}" if soort == "ESEF" else f"31 dec 2022{_TOT}31 dec 2025"
+                assert datum == bereik
+                herkomsten.add((soort, oorsprong))
                 snapshotbronnen.add(nummer)
-            assert plaatsen == verwacht[(jaar, begrip)]
-    # De volledige bronset van de proef: zestien vindplaatsen uit het snapshot, drie uit het
-    # aannamebestand en beide citaten van het nieuwste advies. De bronsoort en een gedeeld
-    # padsegment staan er één keer.
+            assert herkomsten == verwacht[(jaar, begrip)]
+    # De volledige bronset van de proef: vijf herkomsten uit het snapshot (vier filings en
+    # één levering), drie bronnen uit het aannamebestand en beide citaten van het nieuwste
+    # advies. Geen XBRL-concept of EODHD-veldpad.
     analist = {n: v for n, v in getoond.items() if v[0].startswith("Aannamebestand")}
-    assert len(snapshotbronnen) == 16 and set(getoond) == snapshotbronnen | set(analist)
+    assert len(snapshotbronnen) == 5 and set(getoond) == snapshotbronnen | set(analist)
     assert sorted(analist.values()) == [
         ("Aannamebestand · analistinvoer bij de run", tekst, "publicatiedatum onbekend")
         for tekst in sorted(
@@ -337,11 +342,10 @@ def _controleer_ahold_bronnen(
         p5,
     )
     assert sorted(positie for _, positie in citaten) == ["1", "2"]
-    assert len(getoond) + len(citaten) == 21
+    assert len(getoond) + len(citaten) == 10
     risico = "Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie."
     assert f"{risico} [{citaten[0][0]}] [{citaten[1][0]}]" in p5
-    for eenmaal in ("F ESEF · ", "F EODHD · ", "Financials.Income_Statement.yearly.2025-12-31.…"):
-        assert p5.count(eenmaal) == 1, eenmaal
+    assert "ifrs-full:" not in p4 + p5 and "Financials." not in p4 + p5
 
 
 def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 — één keten

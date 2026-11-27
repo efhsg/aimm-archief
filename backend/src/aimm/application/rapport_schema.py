@@ -10,6 +10,7 @@ Een ontbrekend of ongeldig verplicht veld geeft ValueError met de oorzaak.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date
@@ -22,7 +23,13 @@ from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
 from aimm.application.analysis_read import verkoopsoort
 from aimm.application.use_cases import snapshot_boekjaren
 from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
-from aimm.evidence.contracts import Citation, ManualObservation, Snapshot, SnapshotValue
+from aimm.evidence.contracts import (
+    Citation,
+    ManualObservation,
+    Snapshot,
+    SnapshotSource,
+    SnapshotValue,
+)
 from aimm.evidence.contracts import Document as EvidenceDocument
 from aimm.securities.contracts import Security
 
@@ -176,6 +183,7 @@ class Bronnen:
 
     rijen: list[Data] = field(default_factory=list)
     _sleutels: dict[tuple[str, ...], int] = field(default_factory=dict)
+    _plaatsen: dict[int, list[str]] = field(default_factory=dict)
 
     def nummer(self, sleutel: tuple[str, ...], bron: Data) -> int:
         if sleutel not in self._sleutels:
@@ -185,31 +193,51 @@ class Bronnen:
         return self._sleutels[sleutel]
 
     def snapshotwaarde(self, waarde: SnapshotValue) -> list[int]:
-        """De Evidence-herkomst van een snapshotwaarde: per bronwaarde de bron en vindplaats."""
-        nummers: list[int] = []
-        for bron in waarde.sources:
-            soort = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}[bron.source]
-            dag = bron.on_date or (waarde.period.end if waarde.period else waarde.on_date)
-            nummers.append(
-                self.nummer(
-                    ("snapshot", bron.source, bron.origin, bron.source_path or ""),
-                    {
-                        "title": f"{soort} · {bron.origin}",
-                        # P. 5 noemt de gedeelde herkomst één keer; de vindplaats staat er
-                        # zonder het herhaalde oorsprong-ID.
-                        "group": f"{soort} · {bron.origin}",
-                        "place": bron.source_path.removeprefix(f"{bron.origin} "),
-                        "short_title": soort,
-                        "kind": "snapshot",
-                        "url": None,
-                        "date": None if dag is None else dag.isoformat(),
-                        "location": bron.source_path,
-                        # De snapshotdatum staat één keer in de voetnoot van p. 5.
-                        "detail": None,
-                    },
-                )
-            )
-        return sorted(set(nummers))
+        """De Evidence-herkomst van een snapshotwaarde: één nummer per bronsoort en oorsprong.
+
+        De bronregel noemt de oorsprong (een UUID verkort tot acht tekens), bij een document de
+        gebruikte vindplaatsen, en de datum of het datumbereik van de gebruikte waarden. De
+        vindplaats per waarde blijft in Evidence en het snapshot.
+        """
+        return sorted({self._herkomst(bron, waarde) for bron in waarde.sources})
+
+    def overige_herkomsten(self, waarden: Iterable[SnapshotValue]) -> None:
+        """Registreer de herkomsten van het runsnapshot die p. 1-4 niet gebruiken, met hun
+        eigen waarden, zodat p. 5 elke herkomst van de run noemt."""
+        gebruikt = set(self._sleutels)
+        for waarde in waarden:
+            for bron in waarde.sources:
+                if ("snapshot", bron.source, bron.origin) not in gebruikt:
+                    self._herkomst(bron, waarde)
+
+    def _herkomst(self, bron: SnapshotSource, waarde: SnapshotValue) -> int:
+        soort = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}[bron.source]
+        label = bron.origin if bron.source == "esef" else bron.origin[:8]
+        nummer = self.nummer(
+            ("snapshot", bron.source, bron.origin),
+            {
+                "title": f"{soort} · {label}",
+                "short_title": soort,
+                "kind": "snapshot",
+                "url": None,
+                "date_from": None,
+                "date": None,
+                "location": None,
+                # De snapshotdatum staat één keer in de voetnoot van p. 5.
+                "detail": None,
+            },
+        )
+        rij = self.rijen[nummer - 1]
+        dag = bron.on_date or (waarde.period.end if waarde.period else waarde.on_date)
+        if dag is not None:
+            rij["date_from"] = min(rij["date_from"] or dag.isoformat(), dag.isoformat())
+            rij["date"] = max(rij["date"] or dag.isoformat(), dag.isoformat())
+        # Een vindplaats mag zelf een komma bevatten: houd de lijst apart bij.
+        plaatsen = self._plaatsen.setdefault(nummer, [])
+        if bron.source == "document" and bron.source_path not in plaatsen:
+            plaatsen.append(bron.source_path)
+            rij["location"] = ", ".join(plaatsen)
+        return nummer
 
     def citaat(self, citaat: Citation, document: EvidenceDocument | None) -> int:
         """Een vastgelegd citaat: document, vindplaats, revisie en publicatiedatum."""
@@ -754,18 +782,21 @@ def _fan(ctx: _Context, titel: str, begrip: str, eindveld: str) -> Data:
     if not einden:
         return {"title": titel, "reason": ontbreekt("kerncijfers") + " in de run."}
     deler, naam = _schaal([float(w.value) for w, _ in historie] + [w for _, w in einden])
-    refs = sorted({n for _, nummers in historie for n in nummers})
     eind = ctx.koersdatum.year + ctx.h
     return {
         "title": f"{titel} ({naam} {ctx.valuta})".replace("( ", "("),
         "history_reason": "Historie: " + ontbreekt("kerncijfers") + " in het snapshot.",
         "history": [
-            {"label": w.period.label if w.period else "", "value": float(w.value) / deler}
-            for w, _ in historie
+            {
+                "label": w.period.label if w.period else "",
+                "value": float(w.value) / deler,
+                "source_refs": sorted(set(nummers)),
+            }
+            for w, nummers in historie
         ],
         "ends": [{"kind": soort, "value": w / deler} for soort, w in einden],
         "end_label": str(eind),
-        "note": (f"Grijs: snapshot (F) {' '.join(f'[{n}]' for n in refs)}; " if refs else "")
+        "note": ("Grijs: snapshot (F); " if historie else "")
         + "kleur: scenariopad op H uit de run (M).",
     }
 
@@ -889,7 +920,8 @@ def _pagina2(ctx: _Context, ladder: Data) -> Data:
     groei_tekst = procent(groei.waarde) if groei.bruikbaar and groei.waarde is not None else None
     return {
         "header": f"{ctx.invoer.security.name} · prijs en kwaliteit · advies {advies} (p.1)",
-        "dateline": f"{datum_kort(ctx.koersdatum)} · {ctx.geld(ctx.p0)}",
+        "dateline": f"{datum_kort(ctx.koersdatum)} · {ctx.geld(ctx.p0)} "
+        + " ".join(f"[{n}]" for n in _p0_bronnen(ctx)),
         "title": "Wat zit er in de koers, en wat leveren de scenario's?",
         "subtitle": f"Modelzone {zone} (M) bij q {procent(ctx.q)}; scenariopaden en "
         "waarderingsmaten uit de run, historie uit het snapshot.",
@@ -897,7 +929,10 @@ def _pagina2(ctx: _Context, ladder: Data) -> Data:
             {
                 "label": "KOERS P0 · F",
                 "value": ctx.geld(ctx.p0),
-                "lines": [f"koersdatum {datum_kort(ctx.koersdatum)}"],
+                "lines": [
+                    f"koersdatum {datum_kort(ctx.koersdatum)} "
+                    + " ".join(f"[{n}]" for n in _p0_bronnen(ctx))
+                ],
             },
             {
                 "label": "KOOPGRENS K(q) · M",
@@ -1078,17 +1113,17 @@ def _feiten(
     periode, waarden = boekjaar
     deler, eenheid = schaal
     items: list[Data] = []
-    refs: set[int] = set()
     lacunes = []
     for begrip, naam, soort in begrippen:
         waarde = waarden.get(begrip)
         if waarde is None:
             lacunes.append(ontbreekt(naam))
             continue
-        refs.update(ctx.bronnen.snapshotwaarde(waarde))
         items.append(
             {
                 "name": naam,
+                # Elk bedrag draagt de markeringen van zijn eigen herkomsten.
+                "source_refs": ctx.bronnen.snapshotwaarde(waarde),
                 "value": float(waarde.value) / deler,
                 "unit": eenheid,
                 "format": "number",
@@ -1100,7 +1135,6 @@ def _feiten(
     return {
         "title": {"label": "F", "text": titel},
         "period": periode,
-        "source_refs": sorted(refs),
         "mode": "bars",
         "items": items,
         "note": " ".join(lacunes),
@@ -1418,56 +1452,12 @@ def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
     return rijen, notities
 
 
-_SEGMENTGRENS = re.compile(r"([ .]|:(?=[A-Za-z]))")
-
-
-def _delen(bronnen: list[tuple[int, str, str]], paden: bool) -> list[Data]:
-    """De bronmarkeringen van één herkomst, zo dat een gedeeld padsegment één keer staat.
-
-    Een deel bundelt de markeringen met dezelfde datum en hetzelfde begin of hetzelfde slot
-    van de vindplaats. `shared` toont wat ze delen, met '…' op de plek van het eigen stuk
-    (`own`) van elke markering: 'shared' met `own` op die plek is de volledige vindplaats. Er
-    valt geen teken weg. Een segment eindigt bij een spatie, een punt of het voorvoegsel van
-    een feit ('ifrs-full:'). Van de twee indelingen (zelfde begin, zelfde slot) telt de
-    kortste. Zonder paden (analistinvoer) deelt een groep alleen de datum.
-    """
-
-    def indeling(sleutel: int) -> list[Data]:
-        groepen: dict[tuple[str, object], list[tuple[int, list[str]]]] = {}
-        for nummer, plaats, datum in bronnen:
-            segmenten = [s for s in _SEGMENTGRENS.split(plaats) if s] if paden else [plaats]
-            kenmerk = tuple(segmenten[:-1]) if sleutel == 0 else segmenten[-1]
-            groepen.setdefault((datum, kenmerk), []).append((nummer, segmenten))
-        delen: list[Data] = []
-        for (datum, _), leden in groepen.items():
-            ruimte = min(len(segmenten) for _, segmenten in leden) - 1
-            voor = na = 0
-            if len(leden) > 1:
-                while voor < ruimte and len({s[voor] for _, s in leden}) == 1:
-                    voor += 1
-                while na < ruimte - voor and len({s[-1 - na] for _, s in leden}) == 1:
-                    na += 1
-            eerste = leden[0][1]
-            delen.append(
-                {
-                    "shared": "".join(eerste[:voor]) + "…" + "".join(eerste[len(eerste) - na :])
-                    if voor or na
-                    else "",
-                    "date": datum,
-                    "items": [
-                        {"id": nummer, "own": "".join(s[voor : len(s) - na])} for nummer, s in leden
-                    ],
-                }
-            )
-        return delen
-
-    def lengte(delen: list[Data]) -> int:
-        return sum(
-            len(d["shared"]) + len(d["date"]) + sum(len(i["own"]) + 6 for i in d["items"])
-            for d in delen
-        )
-
-    return min((indeling(0), indeling(1)), key=lengte)
+def _delen(bronnen: list[tuple[int, str, str]]) -> list[Data]:
+    """De bronmarkeringen van één herkomst per datum, elk met haar volledige vindplaats."""
+    delen: dict[str, list[Data]] = {}
+    for nummer, plaats, datum in bronnen:
+        delen.setdefault(datum, []).append({"id": nummer, "own": plaats})
+    return [{"date": datum, "items": items} for datum, items in delen.items()]
 
 
 def _pagina5(ctx: _Context) -> Data:
@@ -1497,15 +1487,18 @@ def _pagina5(ctx: _Context) -> Data:
                 "signal": "O" if oordeel else "—",
             }
         )
-    # Een losse bron, zoals een citaat, houdt haar eigen regel (`items`). Een bronsoort met een
-    # gedeelde herkomst (Evidence-bron met oorsprong, of het aannamebestand) staat één keer, met
-    # per herkomst (`groups`) haar bronmarkeringen per datum en gedeeld padsegment (`parts`).
+    # Een losse bron, zoals een citaat of een Evidence-herkomst, houdt haar eigen regel
+    # (`items`). Het aannamebestand staat één keer, met (`groups`) haar bronmarkeringen per
+    # datum (`parts`).
     badges = {"snapshot": "F", "document": "O", "analist": "F"}
     bronnen: list[Data] = []
     soorten: dict[tuple[str, str], dict[str, list[tuple[int, str, str]]]] = {}
     for bron in ctx.bronnen.rijen:
         datum = bron.get("date")
         datumtekst = datum_kort(date.fromisoformat(datum)) if datum else "publicatiedatum onbekend"
+        vanaf = bron.get("date_from")
+        if vanaf and vanaf != datum:
+            datumtekst = datum_kort(date.fromisoformat(vanaf)) + "–" + datumtekst
         herkomst = bron.get("group")
         if herkomst:
             soort = bron["short_title"]
@@ -1529,7 +1522,7 @@ def _pagina5(ctx: _Context) -> Data:
             "badge": badges[kind],
             "title": soort,
             "groups": [
-                {"title": oorsprong, "parts": _delen(markeringen, kind == "snapshot")}
+                {"title": oorsprong, "parts": _delen(markeringen)}
                 for oorsprong, markeringen in herkomsten.items()
             ],
         }
@@ -1608,6 +1601,8 @@ def schema8(invoer: Rapportinvoer) -> Data:
     pagina2 = _pagina2(ctx, ladder)
     pagina3 = _pagina3(ctx, waardering, _rapportcurve(ctx, curve, ladder, passend))
     pagina4 = _pagina4(ctx)
+    # P. 5 noemt elke herkomst van het runsnapshot, ook een die p. 1-4 niet gebruiken.
+    ctx.bronnen.overige_herkomsten(invoer.snapshot.values)
     pagina5 = _pagina5(ctx)  # na de andere pagina's: het bronregister is dan volledig
     security = invoer.security
     return {

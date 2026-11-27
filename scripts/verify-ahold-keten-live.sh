@@ -1139,16 +1139,84 @@ PY
         "$scratch/r2-snapshots.json" "$oud_advies" "$nieuw_advies" "$scratch/r2-documenten.json"
     expect "RAPPORT GETOETST"
     say "$(grep '^Later snapshot' "$out")"
+
+    begin "R2: variant met één alternatief en twee analistbronnen"
+    # Rapport-bronnenlijst: de grensproef en de Ahold-proef draaien op een variant van de
+    # R2-run die alleen `alternatieven` toevoegt; de rapportlink hieronder wijst naar die variant.
+    python3 - "$scratch/ahold-r2.json" "$scratch/r2-run.json" <<'PY' >"$scratch/ahold-r2-alternatief.json"
+import json, re, sys
+from decimal import Decimal
+with open(sys.argv[1]) as bestand:
+    aannames = json.load(bestand, parse_float=Decimal)
+koersdatum = json.load(open(sys.argv[2]))["samenvatting"]["koersdatum"]
+assert "alternatieven" not in aannames, "de R2-run heeft al alternatieven"
+bronnen = [
+    "Proefinvoer acceptatie rapport-bronnenlijst, bron 1: vereist rendement volgens CAPM voor "
+    "een Europese aandelenindex in euro, met de risicovrije rente en de marktpremie die "
+    "de proefomgeving voor deze acceptatie vastlegt.",
+    "Proefinvoer acceptatie rapport-bronnenlijst, bron 2: bèta van de index ten opzichte van de "
+    "markt gelijk aan één, vóór kosten en belasting, over de horizon van de run en in de "
+    "beleggersvaluta euro, zonder valutarisico.",
+]
+assert all(180 <= len(b) <= 220 for b in bronnen), [len(b) for b in bronnen]
+aannames["alternatieven"] = {
+    "waarde": {"beleggersvaluta": "EUR", "rijen": [{
+        "name": "Europese aandelen (CAPM)", "role": "benchmark",
+        "return_kind": "capm_required", "annual_return": Decimal("0.07"), "currency": "EUR",
+        "as_of": koersdatum, "source_refs": bronnen,
+        "comparison": {"horizon_years": aannames["h"]["waarde"], "costs": "before", "tax": "before"},
+    }]},
+    "reden": "Proefinvoer acceptatie rapport-bronnenlijst: één alternatief naast de aandeelrij."}
+print(re.sub(r'"@@([^"@]*)@@"', r"\1", json.dumps(aannames, default=lambda d: f"@@{d}@@")))
+PY
+    must analyse_stdin "$scratch/ahold-r2-alternatief.json" variant "$r2_run"
+    r2_run=$(awk '/^Run / {print $2}' "$out")
+    [ -n "$r2_run" ] || fail "geen variant met alternatief"
+    db_sql "SELECT output->'alternatieven'->'rijen'->0->>'status' FROM analytics.runs WHERE id = '$r2_run'"
+    [ "$(cat "$out")" = bruikbaar ] || fail "alternatief niet bruikbaar: $(cat "$out")"
+    # De herkomsten (bronsoort en oorsprong) van het runsnapshot, zoals p. 5 ze noemt.
+    cat >"$scratch/r2-herkomsten.py" <<'PY'
+import json, sys
+from uuid import UUID
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+
+runtime = Runtime(load_settings())
+try:
+    snapshot = use_cases.snapshot(runtime.securities, runtime.evidence, UUID(sys.argv[1]),
+                                  UUID(sys.argv[2]))
+    soort = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}
+    herkomsten = {f"{soort[b.source]} · {b.origin if b.source == 'esef' else b.origin[:8]}"
+                  for w in snapshot.values for b in w.sources}
+    print("HERKOMSTEN", json.dumps(sorted(herkomsten)))
+finally:
+    runtime.dispose()
+PY
+    must dc exec -T api python -c "$(cat "$scratch/r2-herkomsten.py")" "$security_id" "$snapshot_id"
+    expect "HERKOMSTEN"
+    grep '^HERKOMSTEN ' "$out" | sed 's/^HERKOMSTEN //' >"$scratch/r2-herkomsten.json"
     cat >"$scratch/r2-tekstruimte.py" <<'PY'
 import json, re, sys
 
-naam, pdftekst, advies, documenten = sys.argv[1:]
+naam, pdftekst, advies, documenten, herkomsten = sys.argv[1:]
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
 assert len(paginas) == 5, len(paginas)
+assert "Europese aandelen (CAPM)" in paginas[4], "alternatiefrij op p. 5"
 for nr, pagina in enumerate(paginas, 1):
     assert pagina.startswith(naam + " "), (nr, naam)
 assert paginas[4].count(naam) == 2, ("aandeelrij", naam)
 bronnen = paginas[4].split("Bronnen en vindplaatsen", 1)[1].split(" Begrippen ", 1)[0]
+# Geen XBRL-concept of EODHD-veldpad; één F-markering per herkomst van het runsnapshot;
+# elke markering van p. 1-4 staat op p. 5.
+assert not any("ifrs-full:" in p or "Financials." in p for p in paginas), "ruwe vindplaats"
+herkomsten = set(json.load(open(herkomsten)))
+labels = re.findall(r"F \[\d+\] ((?:ESEF|EODHD|Document) · \S+) · ", bronnen)
+assert len(labels) == len(set(labels)) and set(labels) == herkomsten, (labels, herkomsten)
+for nr in range(4):
+    for marker in sorted(set(re.findall(r"\[\d+\]", paginas[nr]))):
+        assert marker in bronnen, (nr + 1, marker)
+print("HERKOMSTEN OP P. 5", naam, len(labels), "van", len(herkomsten), sorted(labels))
 documenten = json.load(open(documenten))
 bestanden = {
     documenten["upload"]: ("proef-r2-notitie.txt", "publicatiedatum onbekend"),
@@ -1181,7 +1249,8 @@ PY
         dc exec -T api pdftotext -raw - - <"$scratch/r2-$proef.pdf" >"$scratch/r2-$proef.txt" \
             || fail "pdftotext faalde"
         must python3 "$scratch/r2-tekstruimte.py" "$naam" "$scratch/r2-$proef.txt" \
-            "$scratch/r2-advies-$proef.json" "$scratch/r2-documenten.json"
+            "$scratch/r2-advies-$proef.json" "$scratch/r2-documenten.json" \
+            "$scratch/r2-herkomsten.json"
         expect "TEKSTRUIMTE GETOETST"
     done
     say "Rapport R2: $origin/aandelen/$security_id#analyse/$r2_run (klik Rapport)"

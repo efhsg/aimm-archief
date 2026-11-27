@@ -87,6 +87,7 @@ def draw(c: Any, data: Data) -> None:
     )
     header_shift = max(0.0, header_height - 15)
     money = data["currency"] + " " + f"{data['cover']['price']:.2f}".replace(".", ",")
+    money += " " + citation_text(data["cover"].get("price_refs", []))
     text(
         display_date(data["as_of"]) + " · koers " + money,
         341,
@@ -550,8 +551,9 @@ def _facts(
                 valuew = 60 if shared else 88
                 amount = number(item["value"], item) if shared else value(item["value"], item)
                 name_left = inner + (6 if mode == "cards" else 0)
+                name = " ".join([item["name"], citation_text(item.get("source_refs", []))])
                 th = text(
-                    item["name"],
+                    name.strip(),
                     name_left,
                     cursor + 3,
                     iw - valuew - 5,
@@ -574,7 +576,7 @@ def _facts(
                 itemh = max(th, vh)
                 if mode == "cards":
                     box(inner, cursor, iw, max(30, itemh + 11), "#F4F6F8", 4)
-                text(item["name"], name_left, cursor + 3, iw - valuew - 5, 8.7, True, maxh=22)
+                text(name.strip(), name_left, cursor + 3, iw - valuew - 5, 8.7, True, maxh=22)
                 text(amount, inner + iw - valuew, cursor + 3, valuew, 8.7, True, maxh=22, align=2)
                 if mode != "cards":
                     a = inner + (0 - lo) / (hi - lo) * iw

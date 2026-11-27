@@ -26,7 +26,7 @@ from aimm.evidence.contracts import (
     SnapshotSource,
     SnapshotValue,
 )
-from aimm.report import ReportError, render
+from aimm.report import ReportError, price_quality, render
 
 
 def _schema(**run: Any) -> dict[str, Any]:
@@ -112,7 +112,7 @@ def test_bronnen_koppelen_oordeel_aan_vindplaats_en_publicatiedatum() -> None:
     data = _schema()
     risico = data["cover"]["risico"]
     assert len(risico["source_refs"]) == 2
-    getoond = [vindplaatsen_p5(data)[n][1] for n in risico["source_refs"]]
+    getoond = [vindplaatsen_p5(data)[n] for n in risico["source_refs"]]
     assert any("passage 2" in t and "publicatiedatum onbekend" in t for t in getoond)
     assert any("passage 1" in t and "24 nov 2026" in t for t in getoond)
 
@@ -448,34 +448,19 @@ def _bronnen(data: dict[str, Any]) -> dict[int, dict[str, Any]]:
 _EBIT_PAD = "ifrs:ProfitLossFromOperatingActivities"
 
 
-def _koppeling(data: dict[str, Any]) -> dict[str, tuple[set[str], set[str]]]:
-    """Per boekjaar de vindplaatsen achter omzet en EBIT, uit de brontabel op p. 4."""
-    plaatsen = _bronnen(data)
-    return {
-        rij["period"]: tuple(  # type: ignore[misc]
-            {plaatsen[n]["location"] for n in rij[kant]}
-            for kant in ("primary_refs", "secondary_refs")
-        )
-        for rij in data["company_page"]["growth"]["source_rows"]
-    }
-
-
-def _nummers(data: dict[str, Any], waarde: SnapshotValue) -> list[int]:
-    """De bronnummers van één snapshotwaarde, in de volgorde van haar bronnen."""
-    nummers = {(b["title"], b["location"]): b["id"] for b in data["sources7"]}
-    soort = {"esef": "ESEF", "eodhd": "EODHD"}
-    return [nummers[f"{soort[b.source]} · {b.origin}", b.source_path] for b in waarde.sources]
-
-
-def test_omzet_en_ebit_uit_een_filing_houden_elk_hun_vindplaats() -> None:
+def test_waarden_uit_een_herkomst_delen_een_markering() -> None:
     ebit = SnapshotSource("esef", "filing 2025", _EBIT_PAD, Decimal(80))
     data = _met_waarden(_waarde("bedrijfsresultaat_ifrs", ebit))
-    assert _koppeling(data) == {"2025": ({"ifrs:Revenue"}, {_EBIT_PAD})}
+    (rij,) = data["company_page"]["growth"]["source_rows"]
+    assert rij["primary_refs"] == rij["secondary_refs"]
+    assert _bronnen(data)[rij["primary_refs"][0]]["title"] == "ESEF · filing 2025"
     assert data["company_page"]["growth"]["history"][-1]["secondary"] == 80.0
-    # Dezelfde vindplaats in dezelfde filing blijft één bron.
-    zelfde = SnapshotSource("esef", "filing 2025", "ifrs:Revenue", Decimal(1000))
-    data = _met_waarden(_waarde("netto_omzet", zelfde))
-    assert len([b for b in data["sources7"] if b["location"] == "ifrs:Revenue"]) == 1
+    # Een andere filing is een andere herkomst, met een eigen markering.
+    ebit = replace(ebit, origin="filing 2024")
+    (rij,) = _met_waarden(_waarde("bedrijfsresultaat_ifrs", ebit))["company_page"]["growth"][
+        "source_rows"
+    ]
+    assert rij["primary_refs"] != rij["secondary_refs"]
 
 
 _LEVERING = "0b2f6c1e-5d3a-4e58-9c57-3f1a2b4c5d6e"
@@ -505,97 +490,90 @@ def vier_boekjaren() -> tuple[SnapshotValue, ...]:
     return tuple(waarden)
 
 
-def vindplaatsen_p5(data: dict[str, Any]) -> dict[int, tuple[str, str]]:
-    """Per bronmarkering de herkomst en de volledige vindplaats met datum op p. 5: het eigen
-    stuk van de markering op de plek van '…' in wat haar deel deelt."""
+def vindplaatsen_p5(data: dict[str, Any]) -> dict[int, str]:
+    """Per bronmarkering haar regel op p. 5; bij het aannamebestand met herkomst en datum."""
     getoond = {}
     for rij in data["audit_page"]["prepared"]["sources_view"]:
         for item in rij.get("items", []):
-            getoond[item["id"]] = ("", item["title"])
+            getoond[item["id"]] = item["title"]
         for groep in rij.get("groups", []):
             for deel in groep["parts"]:
                 for item in deel["items"]:
-                    plaats = deel["shared"].replace("…", item["own"]) or item["own"]
-                    herkomst = f"{rij['title']} · {groep['title']}"
-                    getoond[item["id"]] = (herkomst, f"{plaats} · {deel['date']}")
+                    getoond[item["id"]] = f"{groep['title']} · {item['own']} · {deel['date']}"
     return getoond
 
 
-def _delen(data: dict[str, Any], soort: str) -> dict[str, list[tuple[str, list[str]]]]:
-    """Per herkomst van een bronsoort op p. 5: wat elk deel deelt en de eigen stukken."""
-    (rij,) = [r for r in data["audit_page"]["prepared"]["sources_view"] if r.get("title") == soort]
-    return {
-        groep["title"]: [(d["shared"], [i["own"] for i in d["items"]]) for d in groep["parts"]]
-        for groep in rij["groups"]
-    }
-
-
-def test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas() -> None:
+def test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     invoer = rapportinvoer()
     waarden = vier_boekjaren()
     data = schema8(replace(invoer, snapshot=replace(invoer.snapshot, values=waarden)))
-    assert _koppeling(data) == {
-        w.period.label: tuple(  # type: ignore[union-attr]
-            {b.source_path for b in v.sources} for v in waarden if v.period == w.period
-        )
-        for w in waarden
-    }
-    # P. 5 noemt elke bronsoort en elke herkomst één keer. Een padsegment dat markeringen
-    # delen staat er één keer: de periode van een filing, het boekjaar van een levering.
-    esef, eodhd = _delen(data, "ESEF"), _delen(data, "EODHD")
-    assert list(esef) == [str(5520000 + jaar) for jaar in range(2022, 2026)]
-    assert esef["5522025"] == [
-        (
-            "ifrs-full:… 2024-12-30T00:00:00/2025-12-29T00:00:00",
-            ["Revenue", "ProfitLossFromOperatingActivities"],
-        )
-    ]
-    assert list(eodhd) == [_LEVERING] and eodhd[_LEVERING][-1] == (
-        "Financials.Income_Statement.yearly.2025-12-31.…",
-        ["totalRevenue", "operatingIncome"],
-    )
-    # Elke markering houdt haar herkomst, haar volledige vindplaats (zonder het herhaalde
-    # filing-ID) en haar datum.
+    # Elke waarde draagt de markering van elk van haar herkomsten; p. 5 noemt elke herkomst
+    # één keer, met haar datum of datumbereik en zonder XBRL-concept of EODHD-veldpad.
     getoond = vindplaatsen_p5(data)
-    for waarde in waarden:
-        assert waarde.period is not None
-        jaar = waarde.period.label
-        for bron, nummer in zip(waarde.sources, _nummers(data, waarde), strict=True):
-            soort = "ESEF" if bron.source == "esef" else "EODHD"
-            plaats = bron.source_path.removeprefix(bron.origin + " ")
-            assert getoond[nummer] == (f"{soort} · {bron.origin}", f"{plaats} · 31 dec {jaar}")
+    titels = {b["id"]: b["title"] for b in data["sources7"]}
+    for rij in data["company_page"]["growth"]["source_rows"]:
+        for nummers in (rij["primary_refs"], rij["secondary_refs"]):
+            assert {titels[n] for n in nummers} == {
+                f"ESEF · {5520000 + int(rij['period'])}",
+                "EODHD · 0b2f6c1e",
+            }
+            assert set(nummers) <= set(getoond)
+    snapshot = sorted(t for t in getoond.values() if t.startswith(("ESEF", "EODHD")))
+    assert snapshot == [
+        "EODHD · 0b2f6c1e · 31 dec 2022\N{EN DASH}31 dec 2025",
+        *(f"ESEF · {5520000 + jaar} · 31 dec {jaar}" for jaar in range(2022, 2026)),
+    ]
+    assert not any("ifrs-full:" in t or "Financials." in t for t in getoond.values())
+    # In de omzetgrafiek op p. 2 draagt elk boekjaar zijn eigen markeringen.
+    omzet = data["business_page"]["price_quality_data"]["charts"][0]
+    for punt in omzet["history"]:
+        assert {titels[n] for n in punt["source_refs"]} == {
+            f"ESEF · {5520000 + int(punt['label'])}",
+            "EODHD · 0b2f6c1e",
+        }
+    # Elk getekend punt van de grafiek toont zijn eigen markeringen.
+    getekend: list[str] = []
+    tekst = price_quality.Pen.text
+
+    def noteer(pen: Any, s: str, *args: Any, **kwargs: Any) -> float:
+        getekend.append(s)
+        return tekst(pen, s, *args, **kwargs)
+
+    monkeypatch.setattr(price_quality.Pen, "text", noteer)
     pdf = render(data)
+    for punt in omzet["history"][-3:]:
+        refs = "".join(f" [{n}]" for n in punt["source_refs"])
+        assert price_quality.fmt(punt["value"]) + refs in getekend
+    monkeypatch.undo()
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
     # Past de lijst niet op p. 5, dan blijft het een weigering.
     rijen = data["audit_page"]["prepared"]["sources_view"]
-    rijen.extend(copy.deepcopy(rijen) * 4)
+    rijen.extend(copy.deepcopy(rijen) * 20)
     with pytest.raises(ReportError, match="Verantwoording"):
         render(data)
 
 
-def test_zonder_gedeeld_padsegment_blijft_elke_vindplaats_heel() -> None:
-    # Een vindplaats die in haar geheel het slot van een andere is, en een derde die niets
-    # deelt: er valt geen teken weg en er staat geen '…'.
-    def bron(pad: str) -> SnapshotSource:
-        return SnapshotSource("eodhd", "levering", pad, Decimal(1))
+def test_documentbron_noemt_bestand_en_pagina() -> None:
+    waarneming = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+    bron = SnapshotSource("document", waarneming, "Verslag.pdf p. 4", Decimal(1))
+    data = _met_waarden(_waarde("betaald_dividend", bron))
+    assert "Document · 7c9e6679 · Verslag.pdf p. 4 · 31 dec 2025" in vindplaatsen_p5(data).values()
+    # Het bedrag op p. 4 draagt de markering van zijn eigen herkomst.
+    (dividend,) = data["company_page"]["vulnerability"]["items"]
+    assert _bronnen(data)[dividend["source_refs"][0]]["title"] == "Document · 7c9e6679"
 
-    omzet = _waarde("netto_omzet", bron("Highlights"))
-    ebit = _waarde("bedrijfsresultaat_ifrs", bron("General.Highlights"))
-    eerder = _waarde("netto_omzet", bron("Earnings.Trend"), jaar=2024)
-    invoer = rapportinvoer()
-    waarden = (eerder, omzet, ebit)
-    data = schema8(replace(invoer, snapshot=replace(invoer.snapshot, values=waarden)))
-    assert _delen(data, "EODHD")["levering"] == [
-        ("", ["Earnings.Trend"]),
-        ("", ["Highlights", "General.Highlights"]),
-    ]
-    getoond = vindplaatsen_p5(data)
-    assert {t for herkomst, t in getoond.values() if herkomst == "EODHD · levering"} == {
-        "Earnings.Trend · 31 dec 2024",
-        "Highlights · 31 dec 2025",
-        "General.Highlights · 31 dec 2025",
-    }
-    render(data)
+
+def test_p5_noemt_elke_herkomst_en_een_vindplaats_een_keer() -> None:
+    # Omzet staat op p. 1 en p. 4; haar vindplaats bevat een komma.
+    omzet = SnapshotSource("document", "7c9e6679-aaaa", "Ahold, jaarverslag.pdf p. 4", Decimal(9))
+    # Een herkomst die alleen pensioenverplichtingen staaft, staat op p. 1-4 nergens.
+    pensioen = SnapshotSource("document", "1f2e3d4c-bbbb", "Pensioen.pdf p. 7", Decimal(2))
+    data = _met_waarden(_waarde("netto_omzet", omzet), _waarde("pensioenverplichtingen", pensioen))
+    regels = vindplaatsen_p5(data).values()
+    assert "Document · 7c9e6679 · Ahold, jaarverslag.pdf p. 4 · 31 dec 2025" in regels
+    assert "Document · 1f2e3d4c · Pensioen.pdf p. 7 · 31 dec 2025" in regels
 
 
 def test_p0_volgt_de_vastgelegde_herkomst() -> None:
@@ -617,7 +595,11 @@ def test_p0_volgt_de_vastgelegde_herkomst() -> None:
     data = schema8(replace(invoer, snapshot=snapshot))
     (nummer,) = data["cover"]["price_refs"]
     assert _bronnen(data)[nummer]["kind"] == "snapshot"
-    assert _bronnen(data)[nummer]["location"] == f"{KOERSDATUM}.close"
+    assert _bronnen(data)[nummer]["title"] == "EODHD · levering"
+    # De koers op p. 2 draagt dezelfde markering.
+    koerstegel = data["business_page"]["price_quality_data"]["tiles"][0]
+    assert koerstegel["lines"][0].endswith(f" [{nummer}]")
+    assert data["business_page"]["price_quality_data"]["dateline"].endswith(f" [{nummer}]")
 
 
 def test_kasstroompaden_van_nul_blijven_zonder_snapshothistorie() -> None:

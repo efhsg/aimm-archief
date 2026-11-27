@@ -57,6 +57,8 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
         + " · "
         + pdf["currency"]
         + number(spec["price"], 2)
+        + " "
+        + citation_text(pdf["cover"].get("price_refs", []))
         + " · horizon "
         + horizon
         + " jaar · norm "
