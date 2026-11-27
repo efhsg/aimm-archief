@@ -2,7 +2,7 @@
 
 **Status:** opgelost in `a90093f` (27 november 2026)
 **Vastgelegd:** 27 november 2026 (verzoek Erwin: KISS, geen poorten die de voortgang remmen)
-**Herkomst:** loop-run 222, opdracht [rapport-gevoeligheden-argumenten](../rapport-gevoeligheden-argumenten/report.md).
+**Herkomst:** loop-run 222, opdracht [rapport-gevoeligheden-argumenten](../../rapport-gevoeligheden-argumenten/report.md).
 
 ## Symptoom
 
