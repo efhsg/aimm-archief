@@ -42,7 +42,7 @@ Op de telefoon staan de knoppen op een eigen regel en delen ze de breedte.
 > Bij de slotkoers van 35,73 EUR (25 nov 2026) levert het aandeel gewogen 5,29% per jaar over 3 jaar op: onder je
 > koopnorm van 10%, net boven je houdgrens van 5%.
 
-Slotkoers en koersdatum komen van P0; horizon, koopnorm en houdgrens uit de run. Getallen in monospace.
+Is P0 een handmatige koers, dan begint de zin met ‘Bij de handmatige koers van …’. Koers en koersdatum komen van P0; horizon, koopnorm en houdgrens uit de run. Getallen in monospace.
 
 **Prijsladder.** Een horizontale balk in drie zones: KOPEN (ok-kleur) tot en met de koopgrens, HOUDEN (info) tot de
 houdprijs, VERKOPEN (waarschuwing) daarboven. Zonenamen staan in de balk. Verticale strepen markeren koopgrens en
@@ -67,6 +67,9 @@ bij de laatste.
 
 Op de telefoon: ‘Netto uitkering’ en ‘Stressverlies’, onderschrift van IRR alleen ‘koopnorm 10%’.
 
+Het uitkeringsrendement hangt af van de rekenversie van de run: vanaf v5 ‘Netto uitkeringsrendement’, in v4
+‘Bruto uitkeringsrendement’ en onder v4 het label ‘Uitkeringsrendement’ met de waarde ‘niet in deze versie’.
+
 **Beslissend.** Een licht omkaderde regel:
 
 > **Beslissend:** voor 10% is verkoop tegen gewogen 7,06× EV/EBITDA nodig; de hoogste eigen waarneming (2021–2025)
@@ -76,7 +79,7 @@ De multiple en de waarneming staan in dezelfde maatstaf als de verkoopmethode va
 runprojectie; het scherm rekent niets. Varianten van de regel:
 
 - omslag onbruikbaar: ‘**Beslissend:** [opgeslagen omslagstatus]’;
-- geen waarnemingsband in de maatstaf (zoals P/FCFE): ‘**Beslissend:** voor 10% is verkoop tegen gewogen [m]×
+- omslag bruikbaar, maar geen passende eigen historie in de maatstaf (zoals P/FCFE): ‘**Beslissend:** voor 10% is verkoop tegen gewogen [m]×
   P/FCFE nodig; geen eigen waarnemingen in P/FCFE.’
 
 **Ingeklapt: ‘Waarom deze uitkomst’.** Een `details` onderaan de kaart, standaard dicht, met:
@@ -143,7 +146,8 @@ vastgelegd dan dat van de nieuwste analyse. Maak een nieuwe analyse om de actuel
   op.’;
 - knoppen **Annuleren** (ghost) en **Analyse maken** (primair).
 
-Een weigering van de API staat als fout in het paneel, met het ontbrekende begrip.
+Een weigering van de API staat als fout (`role="alert"`) in het paneel, met begrip en reden. De gekozen analyse
+blijft open; er wordt niets opgeslagen.
 
 **C — nieuwe analyse gemaakt.** De nieuwe analyse is geopend (‘Analyse nr. 11’, snapshot de nieuwste). Rapport maken
 is primair. Statusregel (`role="status"`, ok-kleur): ‘Analyse nr. 11 gemaakt · [tijdstip]’. Daarna de gewone kaart;
