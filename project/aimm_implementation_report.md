@@ -4377,7 +4377,7 @@ filtert ook `AIMM_API_KEY` uit het log. Dit volgt het hookcontract van PromptMan
 |---|---|
 | `sh scripts/verify-acceptance-start.sh` | VERIFICATIE GESLAAGD, 28 stappen, waaronder ‘Scriptfalen met diagnostiek: exit 3, stap en URL, geen geheimen’ |
 | `sh scripts/verify-compose-setup.sh` | COMPOSE-SETUP VERIFICATIE GESLAAGD |
-| `sh scripts/check.sh` | Groen (gedraaid door Erwin in de runner) |
+| `sh scripts/check.sh` op `main` na de deploy | LAAG 1 GESLAAGD: 617 tests geslaagd, 15 contracten behouden; een eerdere run in de worktree brak af doordat de worktree tijdens de run werd verwijderd |
 
 `sh scripts/release.sh bugfix/acceptatiehook-proeffout`, exit 0: merge-commit `b9e1cc1` gepusht naar
 `origin/main`. Release-log: `artifacts/release-20261127T211936Z.log`; deploylog:
