@@ -4407,3 +4407,24 @@ niet bestaat, blijft een weigering. Opdracht: [report.md](../.ai/bugfix/.archive
 `/srv/aimm-backups/aimm-20261127T220620Z-manual.dump`.
 
 DEPLOY GESLAAGD: aimm-dev op a90093f.
+
+## Merge en deploy bugfix rapport-gevoeligheden-argumenten (27 november 2026)
+
+Loop-run 222 bouwde de reparatie op `delivery/run-222-rapport-gevoeligheden-argumenten`; review 2 gaf PASS
+(score 8). De acceptatiehook van de run weigerde op een vermelding van een verify-script in proza (zie
+[acceptatiehook-vrije-tekst](../.ai/bugfix/.archive/acceptatiehook-vrije-tekst/report.md)); Erwin stopte de lus.
+Opdracht: [report.md](../.ai/bugfix/.archive/rapport-gevoeligheden-argumenten/report.md).
+
+| Controle | Uitkomst |
+|---|---|
+| Acceptatiehook van `main` op de worktree van run 222 (`pm36-wt260-44d0bc`) | Exit 0, ‘Voorbereiding geslaagd’; `verify-ahold-keten-live.sh --acceptatie`: VERIFICATIE GESLAAGD, met ‘GEVOELIGHEID GETOETST’ voor EV/EBITDA per scenario en ander scenariogewicht |
+| `check.sh` in `release.sh` (main had code die de branch niet had) | Groen |
+| Run 13 (`3527a014`) op aimm-dev vóór de deploy | p. 1 ‘ev ebitda 4,986, ev ebitda 5,724’; p. 3 twee keer ‘Beperking: minder dan twee onderbouwde argumenten’ |
+| Run 13 na de deploy | ‘EV/EBITDA Negatief 4,986×; Tegenvaller, …’, ‘gewicht Negatief 0,2; Basis 0,4’, geen beperkingsregel |
+| Vijf Ahold-runs met rekenversie 5 na de deploy | Elk vijf pagina’s, geen `ev ebitda` of `p fcfe`, geen beperkingsregel |
+
+`sh scripts/release.sh delivery/run-222-rapport-gevoeligheden-argumenten`, exit 0: merge-commit `a4dd792`
+gepusht naar `origin/main`. Release-log: `artifacts/release-20261127T221949Z.log`; deploylog:
+`artifacts/deploy-20261127T222127Z.log`. Back-up vooraf: `/srv/aimm-backups/aimm-20261127T222131Z-manual.dump`.
+
+DEPLOY GESLAAGD: aimm-dev op a4dd792.

@@ -1,10 +1,10 @@
 # Rapport toont gevoeligheden onleesbaar en meldt altijd te weinig argumenten
 
-**Status:** open
+**Status:** opgelost in `a4dd792` (27 november 2026)
 **Vastgelegd:** 27 november 2026 (verzoek Erwin: rapport gelijk aan dat van de Codex-skill)
 **Herkomst:** Ahold-run `3527a014` (nr. 13) op aimm-dev, op `101c118`; alleen-lezend gerenderd in de API-container.
 **Git-basis bij onderzoek:** `16225d3`
-**Spec:** [R2-rapport](../../features/.archive/r2-rapport/spec.md), Resultaat 3.1 en 3.3.
+**Spec:** [R2-rapport](../../../features/.archive/r2-rapport/spec.md), Resultaat 3.1 en 3.3.
 
 ## Symptoom
 
