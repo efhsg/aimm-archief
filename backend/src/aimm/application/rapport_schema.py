@@ -521,6 +521,16 @@ def _rolbladen(waarde: Json, sleutel: str) -> dict[tuple[str | None, str], Json]
     return {(None, pad): v for pad, v in _bladeren(waarde, sleutel).items()}
 
 
+def _gelijk(centraal: Json, waarde: Json) -> bool:
+    """Gelijke opgeslagen waarden; een getal als string ('0.2') is gelijk aan zijn Decimal."""
+    if centraal == waarde:
+        return True
+    try:
+        return Decimal(str(centraal)) == Decimal(str(waarde))
+    except InvalidOperation:
+        return False
+
+
 # Bladen die per scenario met de scenarionamen van p. 1 verschijnen: begrip en weergave.
 _PER_SCENARIO = {
     "ev_ebitda": ("EV/EBITDA", "{}×"),
@@ -546,7 +556,7 @@ def _aanname(ctx: _Context, wijzigingen: Document) -> str:
             key=lambda b: volgorde.index(b[0][0]) if b[0][0] in volgorde else len(volgorde),
         ):
             naam = re.sub(r"\[\d+\]", "", pad).rsplit(".", 1)[-1]
-            if ((rol, pad) in centraal and centraal[rol, pad] == waarde) or naam == "naam":
+            if ((rol, pad) in centraal and _gelijk(centraal[rol, pad], waarde)) or naam == "naam":
                 continue
             verkoop = verkoop or "verkoopaanname" in pad
             if rol is not None and naam in _PER_SCENARIO:

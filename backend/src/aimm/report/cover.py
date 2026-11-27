@@ -578,21 +578,32 @@ def _judgment(d: Data, p: Pen) -> None:
         y += p.text(
             "[ontbreekt: gevoeligheden in de run]", left, y, width, 11, color=MUTED, maxh=17
         )
-    for row in rows:
-        if row["zone"] is None:
-            text = row["name"] + ": " + row["zone_label"] + " · geen zoneomslag"
-        else:
-            text = (
-                row["name"]
-                + " ("
-                + row["assumption"]
-                + "): gewogen IRR "
-                + row["irr_label"]
-                + " → modelzone "
-                + row["zone"]
-                + (" · andere zone" if row["flip"] else "")
-            )
-        y += p.text(text, left, y, width, 11, bool(row["flip"]), maxh=max(14.0, bottom - y)) + 4
+    texts = [
+        (
+            row["name"] + ": " + row["zone_label"] + " · geen zoneomslag"
+            if row["zone"] is None
+            else row["name"]
+            + " ("
+            + row["assumption"]
+            + "): gewogen IRR "
+            + row["irr_label"]
+            + " → modelzone "
+            + row["zone"]
+            + (" · andere zone" if row["flip"] else ""),
+            bool(row["flip"]),
+        )
+        for row in rows
+    ]
+    # De aanname noemt de scenario's; past de lijst niet op 11 pt, dan een kleinere maat.
+    for size in (11, 10, 9):
+        need = sum(
+            p.text(text, left, 0, width, size, flip, maxh=2000, measure=True) + 4
+            for text, flip in texts
+        )
+        if y + need <= bottom:
+            break
+    for text, flip in texts:
+        y += p.text(text, left, y, width, size, flip, maxh=max(14.0, bottom - y)) + 4
     if y > bottom:
         raise ValueError("Voorpagina: tekst te lang voor vast handoff-vak: advies en modelzone")
 

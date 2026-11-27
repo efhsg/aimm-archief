@@ -91,3 +91,27 @@ minder dan twee argumenten per kant, terwijl `_pagina3` er per kant hooguit éé
   tekstoverloop op p. 1.
 - `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (live-data, acceptatieomgeving);
   het resultaat daarvan is onbekend.
+
+**Herstelronde R1 (R1-F1, R1-F2):**
+- *R1-F1, geschonden regel ‘noemt alleen de echt gewijzigde waarde’:* `_aanname` vergeleek het blad van de
+  variant met `==`; de centrale invoer bevat `Decimal('1')`, de variant kan dezelfde waarde als toegestane
+  string (`"1"`, `"1.0"`) bevatten, en die telde als wijziging. Nieuwe `_gelijk` in `rapport_schema.py`
+  vergelijkt eerst gewoon en daarna als `Decimal`; niet-getallen (zoals ‘zonder herwaardering’) vallen terug
+  op ongelijk. Dit geldt voor elk blad, dus ook EV/EBITDA, q en het verkoopbedrag.
+- *R1-F2, geschonden regel ‘invoer die op de broncommit een PDF gaf, geeft er nog een’:* de scenarionamen
+  maken de aanname langer, zodat de gevoeligheden naast een lange these niet meer in het vaste vak op
+  p. 1 pasten. `_business` in `backend/src/aimm/report/cover.py` meet nu eerst alle regels en kiest de
+  grootste maat uit 11, 10 en 9 pt waarop ze passen; wat op 11 pt paste, tekent ongewijzigd. Past het ook
+  op 9 pt niet, dan blijft de bestaande overloopfout.
+- *Tests in `backend/tests/test_rapport.py`:* de volgordetest krijgt ongewijzigde gewichten als string
+  (`"1"`, `"1.0"`, `"1.00"`) en verwacht nog steeds alleen ‘gewicht Basis 0,4’; nieuwe test met de vijf
+  R2-gevoeligheden (alle met zoneomslag) en een these van 540 tekens die een PDF geeft, en met 900 tekens
+  de overloopfout.
+
+**Controles herstelronde (waargenomen):**
+- `uv run pytest -q tests/test_rapport.py`: 36 passed. Met alleen `cover.py` en `rapport_schema.py` op de
+  vorige stand falen de twee aangepaste/nieuwe tests (2 failed, 34 passed).
+- Losse proef (`/tmp/r222/repro.py`) met de vijf gevoeligheden: vóór de herstelronde faalde de nieuwe tekst
+  vanaf een these van 450 tekens waar de oude tekst nog paste; nu geven these-lengtes 400–600 een PDF.
+- `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’ (log `/tmp/r222/check.log`).
+- R1-F3 en R1-F5 (niet blokkerend) zijn niet aangepakt.

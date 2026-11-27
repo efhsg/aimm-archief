@@ -119,8 +119,37 @@ def test_gevoeligheid_vergelijkt_scenarios_op_rol_niet_op_volgorde() -> None:
     assert scenarios[0]["rol"] == "positief"
     # Zelfde invoer in andere volgorde: niets gewijzigd, alleen de sleutel.
     assert _aanname(copy.deepcopy(run), scenarios) == "scenarios"
+    # Ongewijzigde gewichten als decimale string (centraal Decimal('1')) tellen niet mee.
+    for scenario, tekst in zip(scenarios, ("1", "1.0", "1", "1.00"), strict=True):
+        scenario["gewicht"] = tekst
+    assert _aanname(copy.deepcopy(run), scenarios) == "scenarios"
     next(s for s in scenarios if s["rol"] == "basis")["gewicht"] = "0.4"
     assert _aanname(copy.deepcopy(run), scenarios) == "gewicht Basis 0,4"
+
+
+def test_vijf_gevoeligheden_per_scenario_passen_naast_een_lange_these() -> None:
+    data = _schema()
+    cover = data["cover"]
+    aannames = {
+        "Hogere koopnorm": "q 12,0%",
+        "Financiering Tesco-overname": "beslissende lacunes Financiering van de Tesco-overname "
+        "niet vastgesteld.",
+        "Lagere verkoopwaardering": "verkoop €28,58 per aandeel, bij P0 €35,73",
+        "EV/EBITDA per scenario": "EV/EBITDA Negatief 5,54\N{MULTIPLICATION SIGN}; Tegenvaller, "
+        "Basis, Positief 6,36\N{MULTIPLICATION SIGN}, bij P0 €35,73",
+        "Ander scenariogewicht": "gewicht Negatief 0,35; Basis 0,15",
+    }
+    rij = cover["sensitivities"][0]
+    cover["sensitivities"] = [
+        dict(rij, name=naam, assumption=tekst, zone="KOPEN", irr_label="10,0%", flip=True)
+        for naam, tekst in aannames.items()
+    ]
+    # Op de broncommit paste dit met de oude veldpadteksten; de scenarionamen mogen dat niet breken.
+    cover["these"] = {"label": "O", "text": ("Woordje " * 70)[:540], "source_refs": []}
+    assert render(data).startswith(b"%PDF")
+    cover["these"]["text"] = ("Woordje " * 120)[:900]
+    with pytest.raises(ReportError, match="tekst te lang"):
+        render(data)
 
 
 def test_beperking_staat_alleen_aan_een_kant_zonder_argument(
