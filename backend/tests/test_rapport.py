@@ -146,6 +146,27 @@ def test_geblokkeerde_ev_ebitda_run_geeft_vijf_paginas_met_status_zonder_getalle
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
 
 
+def test_zonder_onderbouwd_advies_volgt_het_rapport_de_modelzone() -> None:
+    """Nieuwe analyse, Resultaat 2: advies volgens modelzone (M) en lacunes bij oordelen."""
+    data = schema8(replace(rapportinvoer(), aanbeveling=None))
+    cover = data["cover"]
+    assert (data["advice"], cover["action_label"], cover["modelzone"]) == ("KOPEN",) * 3
+    assert cover["advice_provenance"] == "M" and cover["these"] is None
+    assert cover["advice_note"] == "advies volgens modelzone, geen aanbeveling"
+    assert cover["quote_note"] == "koers 21 nov 2026 · geen aanbeveling"
+    assert (cover["kans"], cover["risico"]) == (None, None)
+    pdf = render(data)
+    assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
+
+    # Zone zonder handelingslabel: geen advies, met opgeslagen status en reden.
+    geblokkeerd = schema8(replace(rapportinvoer(run_document(ebitda_nul=True)), aanbeveling=None))
+    cover = geblokkeerd["cover"]
+    assert geblokkeerd["advice"] == cover["action_label"] == "GEEN ADVIES"
+    assert cover["advice_note"].startswith("geen advies: geblokkeerd: EBITDA niet positief")
+    pdf = render(geblokkeerd)
+    assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
+
+
 def test_basisverkoop_zonder_multiple_geeft_maatstaflacune_op_beide_paginas() -> None:
     data = _schema()
     assert data["business_page"]["price_quality_data"]["valuation"]["reason"] == (

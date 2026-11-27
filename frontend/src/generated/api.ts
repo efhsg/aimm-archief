@@ -693,6 +693,32 @@ export interface paths {
         /** List Analyses */
         get: operations["list_analyses_api_v1_securities__security_id__analyses_get"];
         put?: never;
+        /**
+         * Create Analysis
+         * @description Nieuwe analyse: de aannames van `ouder_id` op `snapshot_id`, met de huidige
+         *     rekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Geen webrequest.
+         */
+        post: operations["create_analysis_api_v1_securities__security_id__analyses_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/analyses/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Analysis Snapshots
+         * @description De snapshots met een slotkoers van een notering van dit aandeel, laatst vastgelegd
+         *     eerst; alleen deze dragen een nieuwe analyse.
+         */
+        get: operations["list_analysis_snapshots_api_v1_securities__security_id__analyses_snapshots_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1006,10 +1032,20 @@ export interface components {
              */
             tijdstip: string;
             /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            /**
              * Snapshot Peildatum
              * Format: date
              */
             snapshot_peildatum: string;
+            /** Snapshot Vastgelegd */
+            snapshot_vastgelegd: string | null;
+            /** Rekenversie */
+            rekenversie: number;
+            modelzone: components["schemas"]["AnalyseDocument"];
             /**
              * Koersdatum
              * Format: date
@@ -1055,6 +1091,29 @@ export interface components {
             /** Multiplemaat */
             multiplemaat: string | null;
             horizonbrug: components["schemas"]["AnalyseDocument"] | null;
+        };
+        /**
+         * AnalyseSnapshot
+         * @description Een snapshot dat een nieuwe analyse van dit aandeel draagt.
+         */
+        AnalyseSnapshot: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Peildatum
+             * Format: date
+             */
+            peildatum: string;
+            /**
+             * Vastgelegd
+             * Format: date-time
+             */
+            vastgelegd: string;
+            /** Later Dan Nieuwste Analyse */
+            later_dan_nieuwste_analyse: boolean;
         };
         AnalyseWaarde: components["schemas"]["JsonValue"];
         /** BackupFileResponse */
@@ -2177,6 +2236,19 @@ export interface components {
         MarketSummary: {
             prices: components["schemas"]["PriceSummary"];
             dividends: components["schemas"]["DividendSummary"];
+        };
+        /** NewAnalysisRequest */
+        NewAnalysisRequest: {
+            /**
+             * Ouder Id
+             * Format: uuid
+             */
+            ouder_id: string;
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
         };
         /** NoteConflictResponse */
         NoteConflictResponse: {
@@ -5462,6 +5534,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnalyseSamenvatting"][];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of analyse */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_analysis_api_v1_securities__security_id__analyses_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAnalysisRequest"];
+            };
+        };
+        responses: {
+            /** @description Bestond al met dezelfde opgeloste invoer en rekenversie */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyseSamenvatting"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of analyse */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Verwacht application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ongeldige invoer of geweigerd, met begrip en reden */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_analysis_snapshots_api_v1_securities__security_id__analyses_snapshots_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyseSnapshot"][];
                 };
             };
             /** @description Niet ontgrendeld */

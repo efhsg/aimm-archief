@@ -29,6 +29,8 @@ from aimm.securities.contracts import Security
 type Data = dict[str, Any]
 
 FCFE_DEFINITIE = "Operationele kasstroom min investeringen plus netto schuldopname."
+GEEN_ADVIES = "GEEN ADVIES"
+VOLGENS_MODELZONE = "advies volgens modelzone, geen aanbeveling"
 _MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 _ROLLEN = {
     "negatief": "Negatief",
@@ -49,7 +51,9 @@ class Rapportinvoer:
     security: Security
     run: Run
     snapshot: Snapshot
-    aanbeveling: Aanbeveling
+    # None: geen aanbeveling of de nieuwste heeft geen onderbouwing; het rapport volgt de
+    # modelzone (M).
+    aanbeveling: Aanbeveling | None
     citaten: dict[UUID, Citation]
     documenten: dict[UUID, EvidenceDocument]
     waarnemingen: tuple[ManualObservation, ...] = ()
@@ -324,11 +328,24 @@ def _context(invoer: Rapportinvoer) -> _Context:
     p0_bron = _object(herkomst.get("p0", {}), "herkomst.p0")
     valuta = p0_bron.get("valuta")
     bronnen = Bronnen()
-    oordelen: dict[str, Data] = {
-        regel.veld: onderbouwingstekst(regel, invoer, bronnen)
-        for regel in invoer.aanbeveling.onderbouwing
-    }
+    oordelen: dict[str, Data] = (
+        {}
+        if invoer.aanbeveling is None
+        else {
+            regel.veld: onderbouwingstekst(regel, invoer, bronnen)
+            for regel in invoer.aanbeveling.onderbouwing
+        }
+    )
     gewogen = _object(uitvoer.get("gewogen"), "gewogen")
+    modelzone = statusmaat(uitvoer.get("modelzone"), "modelzone")
+    zone = _zonelabel(uitvoer.get("modelzone"))
+    advies = (
+        invoer.aanbeveling.uitkomst
+        if invoer.aanbeveling is not None
+        else zone
+        if zone is not None
+        else GEEN_ADVIES
+    )
     return _Context(
         invoer=invoer,
         bronnen=bronnen,
@@ -341,8 +358,8 @@ def _context(invoer: Rapportinvoer) -> _Context:
         q=q,
         houdgrens=maat(uitvoer.get("houdgrens"), "houdgrens").waarde,
         h=int(h),
-        advies=invoer.aanbeveling.uitkomst,
-        modelzone=statusmaat(uitvoer.get("modelzone"), "modelzone"),
+        advies=advies,
+        modelzone=modelzone,
         irr=maat(gewogen.get("irr"), "gewogen.irr"),
         koopgrens=maat(gewogen.get("koopgrens"), "gewogen.koopgrens"),
         houdprijs=maat(uitvoer.get("houdprijs"), "houdprijs"),
@@ -553,7 +570,7 @@ def _pagina1(ctx: _Context) -> Data:
         raise ValueError("kasstroombasis ontbreekt of is onbekend")
     zone = _zonelabel(run.get("modelzone"))
     aanbeveling = ctx.invoer.aanbeveling
-    afwijkend = zone is None or zone != ctx.advies
+    afwijkend = aanbeveling is not None and (zone is None or zone != ctx.advies)
     q_tekst = procent(ctx.q, 1).replace(",0%", "%")
     h_tekst = "uit" if ctx.houdgrens is None else procent(ctx.houdgrens, 1).replace(",0%", "%")
     irr_waarde = ctx.irr.waarde if ctx.irr.bruikbaar else None
@@ -612,7 +629,15 @@ def _pagina1(ctx: _Context) -> Data:
     else:
         feit = "Netto-omzet (F): " + ontbreekt("kerncijfers")
     p0_refs = _p0_bronnen(ctx)
-    these = {"label": "O", "text": aanbeveling.these, "source_refs": []}
+    these = {"label": "O", "text": aanbeveling.these, "source_refs": []} if aanbeveling else None
+    if aanbeveling is not None:
+        adviesdatum = "advies " + datum_kort(aanbeveling.tijdstip.date())
+        adviesnoot = "Modelzone " + (zone or ctx.modelzone.status) + " (M)"
+    elif zone is not None:
+        adviesdatum, adviesnoot = "geen aanbeveling", VOLGENS_MODELZONE
+    else:
+        adviesdatum = "geen advies"
+        adviesnoot = "geen advies: " + ctx.modelzone.kort()
     return {
         "cashflow_definition": FCFE_DEFINITIE,
         "price": ctx.p0,
@@ -625,13 +650,13 @@ def _pagina1(ctx: _Context) -> Data:
         "horizon_label": f"{ctx.h} jaar",
         "header_line": f"{ontbreekt('sector')} · horizon {ctx.h} jaar · q {q_tekst} · houdgrens "
         f"{h_tekst} · positie onbekend",
-        "quote_note": f"koers {datum_kort(ctx.koersdatum)} · advies "
-        f"{datum_kort(aanbeveling.tijdstip.date())}",
+        "quote_note": f"koers {datum_kort(ctx.koersdatum)} · {adviesdatum}",
         "action_label": ctx.advies,
         "formal_advice": ctx.advies,
+        "advice_provenance": "O" if aanbeveling is not None else "M",
         "modelzone": zone,
         "modelzone_label": zone if zone is not None else _zone_tekst(ctx.modelzone),
-        "advice_note": "Modelzone " + (zone or ctx.modelzone.status) + " (M)",
+        "advice_note": adviesnoot,
         "deviates": afwijkend,
         "these": these if afwijkend else None,
         "tiles": [

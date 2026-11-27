@@ -506,6 +506,146 @@ for id in "$run_id" "$variant_id"; do
     must compare_analysis "$id"
 done
 
+begin "Nieuwe analyse via HTTP op een later snapshot"
+# Proefinvoer: een ouder onder rekenversie 5 met een omzetverwijzing, handmatige overige
+# openingswaarden en een beurswaarde gelijk aan P0 maal openingsaandelen (f = 1). Het latere
+# snapshot krijgt een andere koers (peildatum vandaag) en in een proefkopie een andere
+# aandelenstand en netto-omzet 2025.
+na_dag=$(date -u +%F)
+python3 - "$aannames" "$scratch/api-$run_id.json" <<'PY' >"$scratch/na-ouder.json"
+import json, sys
+from decimal import Decimal
+with open(sys.argv[1]) as bestand:
+    aannames = json.load(bestand)
+with open(sys.argv[2]) as bestand:
+    api = json.load(bestand)
+p0, dag = Decimal(api["samenvatting"]["p0"]), api["samenvatting"]["koersdatum"]
+aandelen = Decimal(api["opening"]["aandelen"])
+aannames["opening"]["omzet"] = {
+    "waarde": {"snapshot": "netto_omzet", "periode": "2025"},
+    "reden": "Proefinvoer nieuwe analyse: netto-omzet boekjaar 2025 uit het snapshot.",
+}
+aannames["uitkeringen"] = {"waarde": {"beurswaarde": {
+    "bedrag": "__BEURSWAARDE__", "valuta": "EUR", "peildatum": dag,
+    "bron": ["Proefinvoer nieuwe analyse: P0 maal openingsaandelen"],
+}}, "reden": "Proefinvoer nieuwe analyse."}
+# Een JSON-getal zonder floatafronding; lees_document leest het als Decimal.
+print(json.dumps(aannames).replace('"__BEURSWAARDE__"', str(p0 * aandelen)))
+PY
+must analyse_stdin "$scratch/na-ouder.json" run --effect "$security_id" --snapshot "$snapshot_id"
+na_ouder=$(awk '/^Run / {print $2}' "$out")
+db_sql "UPDATE analytics.runs SET calculation_version = 4 WHERE id = '$na_ouder'"
+expect "UPDATE 1"
+must dc exec -T api python -c '
+import sys
+from datetime import UTC, date, datetime
+from uuid import UUID
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+runtime = Runtime(load_settings())
+try:
+    made = use_cases.make_snapshot(runtime.securities, runtime.evidence, UUID(sys.argv[1]),
+                                   date.fromisoformat(sys.argv[2]), datetime.now(UTC))
+    print(made.snapshot.id)
+finally:
+    runtime.dispose()
+' "$security_id" "$na_dag"
+na_bron=$(tail -n 1 "$out")
+na_snapshot=$(python3 -c 'import uuid; print(uuid.uuid4())')
+db_sql "INSERT INTO evidence.snapshots (id, company_id, reference_date, catalog_version,
+        outcome, fingerprint, snapshot_values, completeness, recorded_at)
+    SELECT '$na_snapshot', company_id, reference_date, catalog_version, outcome,
+        md5('$na_snapshot'),
+        (SELECT jsonb_agg(CASE
+            WHEN v->>'concept' = 'aandelen_uitstaand' AND v->>'on_date' = reference_date::text
+                AND jsonb_typeof(v->'period') = 'null'
+            THEN v || jsonb_build_object('value', round((v->>'value')::numeric * 1.05)::text)
+            WHEN v->>'concept' = 'netto_omzet' AND v->'period'->>'kind' = 'boekjaar'
+                AND v->'period'->>'label' = '2025'
+            THEN v || jsonb_build_object('value', round((v->>'value')::numeric * 1.01)::text)
+            ELSE v END ORDER BY i)
+         FROM jsonb_array_elements(snapshot_values) WITH ORDINALITY AS e(v, i)),
+        completeness, recorded_at + interval '1 second'
+    FROM evidence.snapshots WHERE id = '$na_bron'"
+expect "INSERT 0 1"
+cat >"$scratch/na-controle.py" <<'PY'
+import json, os, sys, urllib.error, urllib.request
+from decimal import Decimal
+
+effect, ouder, snapshot, dag = sys.argv[1:5]
+base = "http://127.0.0.1:8000/api/v1/securities/" + effect
+reden = "Nieuwe analyse op snapshot " + dag
+
+def request(path, data=None):
+    headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(base + path, headers=headers,
+        data=None if data is None else json.dumps(data).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=180) as answer:
+            return answer.status, answer.headers.get("Content-Type"), answer.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers.get("Content-Type"), error.read()
+
+def binnen(a, b):
+    a, b = Decimal(a), Decimal(b)
+    return abs(a - b) <= max(Decimal("1e-9"), Decimal("1e-8") * max(abs(a), abs(b)))
+
+body = {"ouder_id": ouder, "snapshot_id": snapshot}
+eerste = request("/analyses", body)
+tweede = request("/analyses", body)
+assert eerste[0] == 201, eerste
+assert tweede[0] == 200, tweede
+run = json.loads(eerste[2])["id"]
+assert json.loads(tweede[2])["id"] == run, (eerste, tweede)
+detail = json.loads(request("/analyses/" + run)[2])
+oud = json.loads(request("/analyses/" + ouder)[2])
+proef = {w["concept"] + "@" + str((w["period"] or {}).get("label") or w["on_date"]): w
+         for w in json.loads(request("/snapshots/" + snapshot)[2])["values"]}
+koers, aandelen, omzet = proef["slotkoers@" + dag], proef["aandelen_uitstaand@" + dag], proef["netto_omzet@2025"]
+
+assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ouder, snapshot, 5), detail
+assert oud["rekenversie"] == 4, oud["rekenversie"]
+p0 = detail["p0_bron"]
+assert p0["verwijzing"] == {"snapshot": "slotkoers", "datum": dag}, p0
+assert (p0["reden"], p0["handelsdatum"], p0["valuta"]) == (reden, koers["sources"][0]["on_date"], "EUR"), p0
+assert binnen(detail["samenvatting"]["p0"], koers["value"]), (detail["samenvatting"]["p0"], koers)
+assert detail["samenvatting"]["p0"] != oud["samenvatting"]["p0"], "koers niet gewijzigd"
+stand = detail["openingsherkomst"]["aandelen"]
+assert stand["verwijzing"] == {"snapshot": "aandelen_uitstaand", "datum": dag}, stand
+assert stand["reden"] == reden, stand
+assert binnen(detail["opening"]["aandelen"], aandelen["value"]), (detail["opening"], aandelen)
+assert Decimal(detail["opening"]["aandelen"]) != Decimal(oud["opening"]["aandelen"]), "aandelen gelijk"
+# Opnieuw opgeloste verwijzing: andere waarde, met de reden van de nieuwe analyse.
+omzetbron = detail["openingsherkomst"]["omzet"]
+assert omzetbron["verwijzing"] == {"snapshot": "netto_omzet", "periode": "2025"}, omzetbron
+assert omzetbron["reden"] == reden, omzetbron
+assert binnen(detail["opening"]["omzet"], omzet["value"]), (detail["opening"], omzet)
+assert Decimal(detail["opening"]["omzet"]) != Decimal(oud["opening"]["omzet"]), "omzet gelijk"
+# Behouden handmatige waarde.
+for veld in ("cash", "bruto_schuld", "werkkapitaal"):
+    assert Decimal(detail["opening"][veld]) == Decimal(oud["opening"][veld]), veld
+    assert detail["openingsherkomst"][veld] == oud["openingsherkomst"][veld], veld
+markt = detail["uitkeringsrendement"]["beurswaarde"]
+verwacht = Decimal(detail["samenvatting"]["p0"]) * Decimal(detail["opening"]["aandelen"])
+assert markt["status"] == "bruikbaar" and binnen(markt["bedrag"], verwacht), (markt, verwacht)
+assert (markt["peildatum"], markt["valuta"], Decimal(markt["factor"])) == (p0["handelsdatum"], "EUR", 1), markt
+zonder = {k: v for k, v in p0.items() if k not in ("verwijzing", "reden", "handelsdatum")}
+assert markt["herkomst"] == {"p0": zonder, "opening.aandelen": {
+    k: v for k, v in stand.items() if k not in ("verwijzing", "reden")}}, markt["herkomst"]
+pdf = request("/analyses/" + run + "/rapport.pdf")
+assert pdf[0] == 200 and pdf[1] == "application/pdf" and pdf[2].startswith(b"%PDF"), pdf[:2]
+print("NIEUWE ANALYSE", run, "P0", detail["samenvatting"]["p0"], "aandelen",
+      detail["opening"]["aandelen"], "beurswaarde", markt["bedrag"], "PDF", len(pdf[2]), "bytes")
+PY
+must dc exec -T api python -c "$(cat "$scratch/na-controle.py")" "$security_id" "$na_ouder" "$na_snapshot" "$na_dag"
+expect "NIEUWE ANALYSE"
+na_run=$(awk '/^NIEUWE ANALYSE/ {print $3}' "$out")
+must dc exec -T api aimm analyse herhaal "$na_run"
+expect "0 verschillen"
+
 if [ -n "$acceptatie" ]; then
     begin "Ahold-run met persoonlijke normen uit Beheer"
     python3 - "$aannames" <<'PY' >"$scratch/ahold-beslisprofiel.json"
@@ -1157,6 +1297,7 @@ say "VERIFICATIE GESLAAGD"
 if [ "$mode" = keep ]; then
     say "Ahold-ouderrun: $origin/aandelen/$security_id#analyse/$run_id"
     say "Ahold-margevariant: $origin/aandelen/$security_id#analyse/$variant_id"
+    say "Nieuwe analyse (variant van een ouder onder v5): $origin/aandelen/$security_id#analyse/$na_run (klik Rapport maken)"
     say "Ahold-runs: ouder $run_id, marge $variant_id, EV/EBITDA $ev_id, P/FCFE $fcfe_id, stress $stress_id"
     say "USD-ouderrun: $origin/aandelen/$usd_security#analyse/$usd_ouder"
     say "USD-koersvariant: $origin/aandelen/$usd_security#analyse/$usd_koers"

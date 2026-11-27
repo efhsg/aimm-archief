@@ -387,12 +387,44 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
     ):
         respons = client.get(fout, headers=_HEADERS)
         assert respons.status_code == 404 and b"%PDF" not in respons.content
-    assert "geen aanbeveling" in weigering()
+
+    def geen_netwerk(*_: object, **__: object) -> NoReturn:
+        raise AssertionError("netwerk geopend")
+
+    def terugval() -> str:
+        """Nieuwe analyse, Resultaat 2: de PDF volgt de modelzone; runs en adviezen blijven."""
+        rij = _rij(test_database_url, run)
+        detailpad = pad.removesuffix("/rapport.pdf")
+        voor = client.get(detailpad, headers=_HEADERS).json()
+        with monkeypatch.context() as patch:
+            patch.setattr(socket, "getaddrinfo", geen_netwerk)
+            respons = client.get(pad, headers=_HEADERS)
+        assert respons.status_code == 200, respons.text
+        assert _rij(test_database_url, run) == rij
+        na = client.get(detailpad, headers=_HEADERS).json()
+        assert (na["aanbevelingen"], na["beslissingen"]) == (
+            voor["aanbevelingen"],
+            voor["beslissingen"],
+        )
+        paginas = _pdf_tekst(respons.content, tmp_path)
+        assert len(paginas) == 5
+        tekst = " ".join(" ".join(paginas).split())
+        zone = na["modelzone"]
+        if zone["waarde"] is None:
+            assert "GEEN ADVIES" in tekst and f"geen advies: {zone['status']}" in tekst
+        else:
+            assert "advies volgens modelzone, geen aanbeveling" in tekst
+            assert f"Advies {zone['waarde']} (M)" in tekst
+        assert "[ontbreekt: kans]" in tekst and "[ontbreekt: risico]" in tekst
+        assert "Prijsdruk raakt de marge." not in tekst
+        return tekst
+
+    terugval()
     advies(onderbouwing=onderbouwing)
     advies(onderbouwing={})
-    assert "geen onderbouwing" in weigering()
+    terugval()
     advies()
-    assert "geen onderbouwing" in weigering()
+    terugval()
 
     advies(these="Lang. " * 330, onderbouwing=onderbouwing)
     assert "past niet" in weigering()
@@ -404,9 +436,6 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
         "(SELECT count(*) FROM evidence.citations), (SELECT count(*) FROM analytics.runs)]"
     )
     tellingen = _scalar(test_database_url, aantallen)
-
-    def geen_netwerk(*_: object, **__: object) -> NoReturn:
-        raise AssertionError("netwerk geopend")
 
     monkeypatch.setattr(socket, "getaddrinfo", geen_netwerk)
     eerste = client.get(pad, headers=_HEADERS)

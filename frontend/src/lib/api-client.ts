@@ -1101,6 +1101,8 @@ export async function getSnapshot(securityId: string, snapshotId: string, signal
 export type AnalysisSummary = components["schemas"]["AnalyseSamenvatting"];
 export type Analysis = components["schemas"]["Analyse"];
 export type DecisionInput = components["schemas"]["DecisionRequest"];
+export type NewAnalysisInput = components["schemas"]["NewAnalysisRequest"];
+export type AnalysisSnapshot = components["schemas"]["AnalyseSnapshot"];
 export type Decision = components["schemas"]["Beslissing"];
 
 function analysesPath(securityId: string): string {
@@ -1115,7 +1117,10 @@ function parseAnalysisSummary(value: unknown): AnalysisSummary {
   const item = record(value);
   text(item.id);
   text(item.tijdstip);
+  text(item.snapshot_id);
   text(item.snapshot_peildatum);
+  nullableText(item.snapshot_vastgelegd);
+  record(item.modelzone);
   text(item.koersdatum);
   text(item.p0);
   text(item.q);
@@ -1126,8 +1131,28 @@ function parseAnalysisSummary(value: unknown): AnalysisSummary {
   nullableText(item.keuze);
   record(item.koopgrens);
   record(item.irr);
-  if (typeof item.nummer !== "number" || !Array.isArray(item.gewijzigde_aannames)) throw unexpected();
+  if (typeof item.nummer !== "number" || typeof item.rekenversie !== "number" ||
+      !Array.isArray(item.gewijzigde_aannames)) throw unexpected();
   return item as AnalysisSummary;
+}
+
+function parseAnalysisSnapshot(value: unknown): AnalysisSnapshot {
+  const item = record(value);
+  text(item.id);
+  text(item.peildatum);
+  text(item.vastgelegd);
+  if (typeof item.later_dan_nieuwste_analyse !== "boolean") throw unexpected();
+  return item as AnalysisSnapshot;
+}
+
+// De snapshots die een nieuwe analyse dragen, laatst vastgelegd eerst.
+export async function listAnalysisSnapshots(securityId: string, signal: AbortSignal): Promise<AnalysisSnapshot[]> {
+  return list(await requestJson(`${analysesPath(securityId)}/snapshots`, signal), parseAnalysisSnapshot);
+}
+
+// Nieuwe analyse: 201 als nieuw, 200 met dezelfde analyse; een weigering (422) draagt begrip en reden.
+export async function createAnalysis(securityId: string, body: NewAnalysisInput, signal: AbortSignal): Promise<AnalysisSummary> {
+  return parseAnalysisSummary(await requestJson(analysesPath(securityId), signal, { method: "POST", body }));
 }
 
 export async function listAnalyses(securityId: string, signal: AbortSignal): Promise<AnalysisSummary[]> {

@@ -1,0 +1,74 @@
+"""Nieuwe analyse vanuit Analyse: een variant van een ouderrun op een toegelaten snapshot.
+
+Eén transactie leest aandeel, ouder en snapshot, toetst de slotkoers en laat Analytics de
+variant via de bestaande variantroute bewaren (`Runs.nieuwe_analyse` → `Runs.maak`). Een
+weigering is een ValueError met begrip en reden en slaat niets op. Geen webrequest.
+"""
+
+from dataclasses import dataclass
+from datetime import date, datetime
+from uuid import UUID
+
+from aimm.analytics.run_contracts import RunMade
+from aimm.application.analysis_read import dossier_run
+from aimm.application.use_cases import OpenDossier, slotkoersweigering, snapshot_invoer
+from aimm.evidence.contracts import InvalidSnapshotError
+
+
+class SnapshotNotFoundError(LookupError):
+    """Het snapshot bestaat niet bij de onderneming van dit aandeel (HTTP 404)."""
+
+
+@dataclass(frozen=True, slots=True)
+class AnalyseSnapshot:
+    """Een snapshot dat een nieuwe analyse van dit aandeel draagt."""
+
+    id: UUID
+    peildatum: date
+    vastgelegd: datetime
+    later_dan_nieuwste_analyse: bool
+
+
+def nieuwe_analyse(
+    open_dossier: OpenDossier, effect_id: UUID, ouder_id: UUID, snapshot_id: UUID
+) -> RunMade:
+    """Maak (of vind) de variant van `ouder_id` op `snapshot_id`.
+
+    Onbekend aandeel geeft SecurityNotFoundError, een ouder van een ander aandeel
+    AnalysisNotFoundError en een snapshot van een andere onderneming SnapshotNotFoundError.
+    """
+    with open_dossier() as dossier:
+        security = dossier.securities.get_security(effect_id)
+        ouder = dossier_run(dossier, ouder_id, effect_id)
+        try:
+            bron = dossier.evidence.snapshot(security.company_id, snapshot_id)
+        except InvalidSnapshotError as error:
+            raise SnapshotNotFoundError(str(error)) from None
+        weigering = slotkoersweigering(dossier, security, bron)
+        if weigering is not None:
+            raise ValueError(weigering)
+        return dossier.analytics.nieuwe_analyse(security.id, snapshot_invoer(dossier, bron), ouder)
+
+
+def analyse_snapshots(open_dossier: OpenDossier, effect_id: UUID) -> tuple[AnalyseSnapshot, ...]:
+    """De toegelaten snapshots van het aandeel, laatst vastgelegd eerst."""
+    with open_dossier() as dossier:
+        security = dossier.securities.get_security(effect_id)
+        snapshots = dossier.evidence.snapshots(security.company_id)
+        runs = dossier.analytics.voor_effect(effect_id)
+        vastgelegd = {snapshot.id: snapshot.recorded_at for snapshot in snapshots}
+        grens = vastgelegd.get(runs[0].snapshot_id) if runs else None
+        toegelaten = [
+            snapshot
+            for snapshot in snapshots
+            if slotkoersweigering(dossier, security, snapshot) is None
+        ]
+    return tuple(
+        AnalyseSnapshot(
+            snapshot.id,
+            snapshot.reference_date,
+            snapshot.recorded_at,
+            grens is not None and snapshot.recorded_at > grens,
+        )
+        for snapshot in sorted(toegelaten, key=lambda s: s.recorded_at, reverse=True)
+    )

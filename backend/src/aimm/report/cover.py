@@ -313,7 +313,8 @@ def _header(d: Data, data: Data, p: Pen) -> None:
 def _tiles(d: Data, p: Pen) -> None:
     """Advies (O) en drie modeltegels (M): waarde, of de opgeslagen status met reden."""
     p.box(*PANELS["advice"], color=INK, radius=10)
-    p.text("ADVIES · O", 56, 128, 200, 12, True, "#C9D3DE", maxh=16)
+    herkomst = d.get("advice_provenance", "O")
+    p.text("ADVIES · " + herkomst, 56, 128, 200, 12, True, "#C9D3DE", maxh=16)
     # Een lang handelingslabel (ONVOLDOENDE BASIS) mag over twee regels.
     height = p.text(d["action_label"], 56, 146, 200, 22, True, "#FFFFFF", maxh=54)
     p.text(d["advice_note"], 56, 150 + height, 200, 12, color="#E3E8EE", maxh=78 - height)
@@ -544,7 +545,11 @@ def _judgment(d: Data, p: Pen) -> None:
     y = float(top + 46)
     y += (
         p.text(
-            "Advies " + d["action_label"] + " (O) · modelzone " + d["modelzone_label"] + " (M)",
+            "Advies "
+            + d["action_label"]
+            + f" ({d.get('advice_provenance', 'O')}) · modelzone "
+            + d["modelzone_label"]
+            + " (M)",
             left,
             y,
             width,

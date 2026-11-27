@@ -1607,26 +1607,47 @@ def analyse_run(
             raise ValueError("Een run vereist een effect en snapshot")
         security = dossier.securities.get_security(effect_id)
         bron = dossier.evidence.snapshot(security.company_id, snapshot_id)
-        boekjaren = snapshot_boekjaren(bron)
-        koersen = dossier.evidence.snapshot_year_end_closes(bron, tuple(p.end for p in boekjaren))
-        historie: list[AnalyseDocument] = [
-            {
-                "jaar": periode.label,
-                "begin": periode.start.isoformat(),
-                "einde": periode.end.isoformat(),
-                "koers": bronkoers(koersen.get(periode.end)),
-                "waarden": dict(_boekjaarwaarden(bron, periode)),
-            }
-            for periode in boekjaren
-        ]
-        invoer = SnapshotInvoer(
-            bron.id,
-            bron.reference_date,
-            tuple(_analysewaarde(waarde) for waarde in bron.values),
-            boekjaren[-1].end if boekjaren else None,
-            tuple(historie),
-        )
+        invoer = snapshot_invoer(dossier, bron)
         return dossier.analytics.maak(security.id, invoer, aannames, ouder)
+
+
+def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
+    """Het snapshot als gewone waarden voor de runopslag, met de boekjaarhistorie."""
+    boekjaren = snapshot_boekjaren(bron)
+    koersen = dossier.evidence.snapshot_year_end_closes(bron, tuple(p.end for p in boekjaren))
+    historie: list[AnalyseDocument] = [
+        {
+            "jaar": periode.label,
+            "begin": periode.start.isoformat(),
+            "einde": periode.end.isoformat(),
+            "koers": bronkoers(koersen.get(periode.end)),
+            "waarden": dict(_boekjaarwaarden(bron, periode)),
+        }
+        for periode in boekjaren
+    ]
+    return SnapshotInvoer(
+        bron.id,
+        bron.reference_date,
+        tuple(_analysewaarde(waarde) for waarde in bron.values),
+        boekjaren[-1].end if boekjaren else None,
+        tuple(historie),
+    )
+
+
+def slotkoersweigering(dossier: Dossier, security: Security, bron: Snapshot) -> str | None:
+    """Waarom het snapshot geen nieuwe analyse van dit aandeel draagt, of None.
+
+    De slotkoers op de peildatum moet uit een levering komen waarvan Evidence de notering
+    kent, en die notering moet bij dit aandeel horen (Securities)."""
+    noteringen = dossier.evidence.snapshot_close_listings(bron)
+    if noteringen is None:
+        return "slotkoers: het snapshot heeft geen slotkoers op de peildatum"
+    if not noteringen or None in noteringen:
+        return "slotkoers: de notering van de slotkoers is niet herleidbaar"
+    eigen = {listing.id for listing in security.listings}
+    if any(notering not in eigen for notering in noteringen):
+        return "slotkoers: de koers hoort bij een notering van een ander aandeel"
+    return None
 
 
 def lees_beslisprofiel(open_analytics: Callable[[], AbstractContextManager[Runs]]) -> Beslisprofiel:

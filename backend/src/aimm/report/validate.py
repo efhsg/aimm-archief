@@ -12,7 +12,8 @@ from aimm.report.cover import validate_template
 
 REPORT_SCHEMA_VERSION = 8
 PAGE_LAYOUTS = ("cover", "business", "confidence", "company", "audit")
-ADVICE = ("KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN", "ONVOLDOENDE BASIS")
+# GEEN ADVIES: AIMM-terugval zonder aanbeveling bij een modelzone zonder handelingslabel.
+ADVICE = ("KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN", "ONVOLDOENDE BASIS", "GEEN ADVIES")
 
 
 def _require(ok: bool, message: str) -> None:

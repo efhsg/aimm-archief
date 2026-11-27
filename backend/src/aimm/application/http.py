@@ -43,7 +43,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from aimm.analytics.run_contracts import Beslisprofiel
-from aimm.application import analysis_decisions, analysis_read, rapport, use_cases
+from aimm.application import analysis_decisions, analysis_read, nieuwe_analyse, rapport, use_cases
 from aimm.application.auth import issue_session_token, key_matches, session_token_valid
 from aimm.application.bootstrap import Runtime, eodhd_client, instrument_search
 from aimm.application.config import (
@@ -1046,6 +1046,7 @@ class _Access:
                         "/withdrawal",
                         "/snapshots",
                         "/decisions",
+                        "/analyses",
                         "/notes",
                         "/fiscal-calendar",
                     )
@@ -2483,6 +2484,12 @@ def _beslisprofiel_router(runtime: Runtime, access: _Access) -> APIRouter:
     return router
 
 
+class NewAnalysisRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ouder_id: UUID
+    snapshot_id: UUID
+
+
 class DecisionRequest(BaseModel):
     keuze: Keuze
     reden: StrictStr
@@ -2504,6 +2511,50 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
     def list_analyses(security_id: UUID) -> tuple[analysis_read.AnalyseSamenvatting, ...]:
         try:
             return analysis_read.analyses(runtime.dossier, security_id)
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+
+    @router.post(
+        "",
+        status_code=201,
+        responses={
+            200: {"description": "Bestond al met dezelfde opgeloste invoer en rekenversie"},
+            415: {"description": "Verwacht application/json"},
+            422: {"description": "Ongeldige invoer of geweigerd, met begrip en reden"},
+        },
+    )
+    def create_analysis(
+        security_id: UUID, body: NewAnalysisRequest, response: Response
+    ) -> analysis_read.AnalyseSamenvatting:
+        """Nieuwe analyse: de aannames van `ouder_id` op `snapshot_id`, met de huidige
+        rekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Geen webrequest."""
+        try:
+            made = nieuwe_analyse.nieuwe_analyse(
+                runtime.dossier, security_id, body.ouder_id, body.snapshot_id
+            )
+            gemaakt = analysis_read.analyse(runtime.dossier, made.run.id, effect_id=security_id)
+        except (
+            SecurityNotFoundError,
+            analysis_read.AnalysisNotFoundError,
+            nieuwe_analyse.SnapshotNotFoundError,
+        ):
+            raise HTTPException(
+                status_code=404, detail="Analyse of snapshot niet gevonden"
+            ) from None
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        if not made.created:
+            response.status_code = 200
+        return gemaakt.samenvatting
+
+    @router.get("/snapshots")
+    def list_analysis_snapshots(
+        security_id: UUID,
+    ) -> tuple[nieuwe_analyse.AnalyseSnapshot, ...]:
+        """De snapshots met een slotkoers van een notering van dit aandeel, laatst vastgelegd
+        eerst; alleen deze dragen een nieuwe analyse."""
+        try:
+            return nieuwe_analyse.analyse_snapshots(runtime.dossier, security_id)
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
 
