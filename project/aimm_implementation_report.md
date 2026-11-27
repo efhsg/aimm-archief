@@ -4330,3 +4330,22 @@ gepusht naar `origin/main`. Release-log: `artifacts/release-20261127T194042Z.log
 `/srv/aimm-backups/aimm-20261127T194053Z-manual.dump`.
 
 DEPLOY GESLAAGD: aimm-dev op 0540ae4.
+
+## Merge en deploy bugfix rapport-herkomsten (27 november 2026)
+
+Na `0540ae4` gaf elk Ahold-rapport met rekenversie 5 een 409 op p. 5, ook run 10 die eerder paste:
+p. 5 noemde alle 90 herkomsten van het runsnapshot, waarvan 83 documentwaarnemingen. `a4434b2` noemt
+alleen de herkomsten die p. 1–4 gebruiken; `0029652` geeft alleen getoonde boekjaren een bronnummer.
+`uv run --locked pytest -q tests/test_rapport.py`: 32 geslaagd. Opdracht:
+[report.md](../.ai/bugfix/.archive/rapport-herkomsten/report.md).
+
+`sh scripts/release.sh bugfix/rapport-herkomsten`, exit 0: merge-commit `dce6d44` gepusht naar
+`origin/main`. Release-log: `artifacts/release-20261127T202726Z.log`; deploylog:
+`artifacts/deploy-20261127T202734Z.log`. Back-up vooraf:
+`/srv/aimm-backups/aimm-20261127T202740Z-manual.dump`.
+
+Na de deploy gaven de vijf Ahold-runs met rekenversie 5 (`3527a014`, `519e64a2`, `214e4fc1`,
+`db3af7bd`, `e4c33904`) elk HTTP 200 met vijf pagina’s: negen F-regels op p. 5, elke markering van
+p. 1–4 op p. 5, geen ongebruikte herkomst en geen XBRL-concept of EODHD-veldpad.
+
+DEPLOY GESLAAGD: aimm-dev op dce6d44.

@@ -1,8 +1,8 @@
 # Rapport weigert elke Ahold-run door ongebruikte herkomsten op p. 5
 
-**Status:** open
+**Status:** opgelost in `dce6d44` (27 november 2026)
 **Vastgelegd:** 27 november 2026 (verzoek Erwin: herstel en deploy)
-**Herkomst:** aimm-dev op `0540ae4`, na [rapport-bronnenlijst](../.archive/rapport-bronnenlijst/report.md).
+**Herkomst:** aimm-dev op `0540ae4`, na [rapport-bronnenlijst](../rapport-bronnenlijst/report.md).
 
 ## Symptoom
 
