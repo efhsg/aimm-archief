@@ -4,7 +4,7 @@
 **Vastgelegd:** 27 november 2026 (besluit Erwin bij Loop #218: vervolgbugfix, geen extra herstelronde)
 **Herkomst:** Loop #218 (nieuwe-analyse), Review R8-F1 en R8-F2 (hoog) en R4-F2 (middel), open bij release
 **Git-basis bij onderzoek:** `bd13d0d` (na merge `65304fb` van Loop #218)
-**Spec:** [nieuwe-analyse](../../features/.archive/nieuwe-analyse/spec.md), Resultaat 1 en 3. Resultaat 3 noemt het
+**Spec:** [nieuwe-analyse](../../../features/.archive/nieuwe-analyse/spec.md), Resultaat 1 en 3. Resultaat 3 noemt het
 gedrag bij HTTP 503 op de herlezing na opslag vervolgwerk; deze opdracht is dat vervolgwerk.
 
 ## Symptoom
@@ -101,3 +101,52 @@ geslaagde snapshotlezing kon binnenkomen; het scherm had bij een 503 geen server
   `sh scripts/api-types.sh --check`: exit 0. `docker compose run --rm test uv run --locked pytest -m integration
   tests/test_nieuwe_analyse_integration.py -n 0`: 1 passed, exit 0; die test toetst dat `snapshots` in het
   POST-antwoord gelijk is aan een herlezing, dus ook dat de lezing binnen de transactie de nieuwe analyse ziet.
+
+<!-- promptmanager-loop-run-trace run=220 -->
+### Runspoor looprun #220
+
+Dit runspoor vat het opgeslagen bewijs van looprun #220 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 220
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-220-analyse-herlezing-na-opslag` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `a3aae9e8d8bd`, spec `50f75d16fc6c`
+
+#### Release
+
+- Releasecommit: `0de75a086284`
+- Mergecommit: `b4e7973ec0c2`
+- Gedeployde commit: `b4e7973ec0c2`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `a3aae9e8d8bd`, spec `50f75d16fc6c`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `a3aae9e8d8bd`, spec `50f75d16fc6c`
+- Eerdere controlerondes: 1
+
+#### Hoofdbranch
+
+- Hoofdbranch `ca02f4de1d35` samengevoegd na de acceptatie: merge `0de75a086284`
+- Controles op het samengevoegde resultaat (item #3455): uitkomst green; deze controles gaven de geaccepteerde release vrij
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `5ff4b6ad9702`, spec `50f75d16fc6c`, bevindingen: 1
+  - hoog: Bij de variant op 25 november kan een databasefout in de toegevoegde snapshotlezing na de commit (nieuwe\_analyse.py:55–65) de POST een 503 laten teruggeven (http.py:1246–1253), waardoor het paneel ‘Geen nieuwe analyse’ toont voor een opgeslagen variant die bevestigd had moeten worden, met bij een m…
+  - Tegelijk met de controles (item #3439): controles green in 84 s, review in 110 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `a3aae9e8d8bd`, spec `50f75d16fc6c`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #3446): controles green in 87 s, review in 52 s
+
+#### Acceptatieproeven
+
+- Versie `e7d10a780c9c`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-11-27 14:32:48: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
