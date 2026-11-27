@@ -56,3 +56,38 @@
 toe: EV/EBITDA per scenario en een ander gewicht voor Negatief en Basis. Het script haalt de PDF op en toetst op
 p. 1 de waarden per scenario, en op p. 3 twee gevulde argumentkolommen zonder beperkingsregel. Erwin opent de gemelde
 run-URL, klikt op **Rapport** en ziet leesbare gevoeligheden en geen beperkingsregel.
+
+## Reparatie
+
+**Oorzaak (bevestigd):** zoals hierboven. `_aanname` koppelde centrale en gewijzigde scenariobladen op
+lijstpositie (`scenarios[i]`) en toonde alleen de laatste padnaam; `valuation.py` toonde de beperking bij
+minder dan twee argumenten per kant, terwijl `_pagina3` er per kant hooguit één levert.
+
+**Wijziging:**
+- `backend/src/aimm/application/rapport_schema.py`: nieuwe `_rolbladen` sleutelt scenariobladen op
+  `(rol, pad)`, zodat volgorde niet meer telt. `_aanname` groepeert `ev_ebitda`, `p_fcfe` en `gewicht`
+  per waarde met de scenarionamen van p. 1 (`_ROLLEN`, in rolvolgorde): ‘EV/EBITDA Negatief 4,986×;
+  Tegenvaller, Basis, Positief 5,724×’, ‘Negatief, … P/FCFE zonder herwaardering’, ‘gewicht Negatief 0,2;
+  Basis 0,4’. Overige bladen (verkoopbedrag, q, houdgrens, lijsten) en ‘bij P0’ zijn ongewijzigd.
+- `backend/src/aimm/report/valuation.py`: de beperking staat alleen bij een lege kant, met de tekst
+  ‘Beperking: geen onderbouwd argument aangeleverd.’
+- `backend/tests/test_rapport.py`: drie tests (EV/EBITDA, P/FCFE en gewicht per scenario; andere volgorde
+  zonder en met één echte wijziging; beperking bij één en bij nul argumenten).
+- `scripts/verify-ahold-keten-live.sh`: de R2-run krijgt `ev_posten` (dezelfde snapshotverwijzing als de
+  EV-proef, nodig voor de EV/EBITDA-variant) en twee extra gevoeligheden achter ‘Lagere
+  verkoopwaardering’ (EV/EBITDA 5,54 voor Negatief en 6,36 voor de rest; gewicht Negatief 0,35 en Basis
+  0,15). `r2-controle.py` toetst de teksten per scenario op p. 1 en de afwezigheid van veldpaden;
+  `r2-tekstruimte.py` toetst op p. 3 dat er bij risico en kans geen beperkingsregel staat. De bestaande
+  toets op ‘Lagere verkoopwaardering (verkoop € … per aandeel, bij P0 …)’ is ongewijzigd.
+
+**Controles (waargenomen):**
+- `uv run pytest -q tests/test_rapport.py`: 35 passed. Met alleen de broncode teruggezet falen de drie
+  nieuwe tests (3 failed, 32 passed).
+- `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’ (log `/tmp/r222-check.log`).
+- `sh -n scripts/verify-ahold-keten-live.sh` en `py_compile` van de drie gewijzigde ingebedde
+  Python-blokken: geslaagd. De gewijzigde generator draaide op nepinvoer en gaf de verwachte
+  gevoeligheden, teksten en `ev_posten`.
+- Lokale render van de proefrun met vijf gevoeligheden, waaronder de twee nieuwe, en een these: geen
+  tekstoverloop op p. 1.
+- `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (live-data, acceptatieomgeving);
+  het resultaat daarvan is onbekend.
