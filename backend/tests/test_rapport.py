@@ -570,11 +570,21 @@ def test_p5_noemt_alleen_gebruikte_herkomsten_een_keer() -> None:
     omzet = SnapshotSource("document", "7c9e6679-aaaa", "Ahold, jaarverslag.pdf p. 4", Decimal(9))
     # Een herkomst die alleen pensioenverplichtingen staaft, staat op p. 1-4 nergens.
     pensioen = SnapshotSource("document", "1f2e3d4c-bbbb", "Pensioen.pdf p. 7", Decimal(2))
-    data = _met_waarden(_waarde("netto_omzet", omzet), _waarde("pensioenverplichtingen", pensioen))
+    # Een vijfde, ouder omzetjaar met een eigen herkomst toont geen pagina: p. 4 toont 2022-2025
+    # (2025 uit het proefsnapshot).
+    oud = SnapshotSource("document", "5a6b7c8d-cccc", "Oud.pdf p. 3", Decimal(5))
+    data = _met_waarden(
+        _waarde("netto_omzet", oud, jaar=2020),
+        *(_waarde("netto_omzet", omzet, jaar=jaar) for jaar in range(2022, 2025)),
+        _waarde("pensioenverplichtingen", pensioen),
+    )
     regels = vindplaatsen_p5(data).values()
-    assert "Document · 7c9e6679 · Ahold, jaarverslag.pdf p. 4 · 31 dec 2025" in regels
+    assert (
+        "Document · 7c9e6679 · Ahold, jaarverslag.pdf p. 4 · 31 dec 2022\N{EN DASH}31 dec 2024"
+        in regels
+    )
     # P. 5 noemt alleen wat p. 1-4 gebruiken; een Ahold-snapshot heeft tientallen herkomsten.
-    assert not any("1f2e3d4c" in regel for regel in regels)
+    assert not any("1f2e3d4c" in regel or "5a6b7c8d" in regel for regel in regels)
 
 
 def test_p0_volgt_de_vastgelegde_herkomst() -> None:
