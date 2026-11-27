@@ -261,10 +261,15 @@ def fan(p: Pen, d: Data, x: float, y: float, w: float) -> None:
     startx: float | None = None
     startv = 0.0
     if rows:
-        for r, q in ((rows[0], xs[0]), (rows[-1], xs[-1])):
+        for i, (r, q) in enumerate(zip(rows, xs, strict=False)):
             refs = "".join(f" [{n}]" for n in r.get("source_refs", []))
-            p.label(fmt(r["value"]) + refs, xx(q), yy(r["value"]) - 15 * scale, x, x + w, 8 * scale)
-            p.label(r["label"], xx(q), top + 106 * scale, x, x + w, 8 * scale)
+            # Eindpunten boven hun punt met jaartal; een middenpunt eronder, zodat het niet
+            # over de labels van de eindpunten valt.
+            end = i in (0, len(rows) - 1)
+            ly = yy(r["value"]) + (-15 if end else 5) * scale
+            p.label(fmt(r["value"]) + refs, xx(q), ly, x, x + w, 8 * scale)
+            if end:
+                p.label(r["label"], xx(q), top + 106 * scale, x, x + w, 8 * scale)
         startx, startv = xs[-1], rows[-1]["value"]
     else:
         # AIMM: scenariopaden zonder snapshothistorie; de lacune staat waar de historie hoort.

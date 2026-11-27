@@ -26,7 +26,7 @@ from aimm.evidence.contracts import (
     SnapshotSource,
     SnapshotValue,
 )
-from aimm.report import ReportError, render
+from aimm.report import ReportError, price_quality, render
 
 
 def _schema(**run: Any) -> dict[str, Any]:
@@ -503,7 +503,9 @@ def vindplaatsen_p5(data: dict[str, Any]) -> dict[int, str]:
     return getoond
 
 
-def test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas() -> None:
+def test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     invoer = rapportinvoer()
     waarden = vier_boekjaren()
     data = schema8(replace(invoer, snapshot=replace(invoer.snapshot, values=waarden)))
@@ -531,7 +533,20 @@ def test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas() -> None:
             f"ESEF · {5520000 + int(punt['label'])}",
             "EODHD · 0b2f6c1e",
         }
+    # Elk getekend punt van de grafiek toont zijn eigen markeringen.
+    getekend: list[str] = []
+    tekst = price_quality.Pen.text
+
+    def noteer(pen: Any, s: str, *args: Any, **kwargs: Any) -> float:
+        getekend.append(s)
+        return tekst(pen, s, *args, **kwargs)
+
+    monkeypatch.setattr(price_quality.Pen, "text", noteer)
     pdf = render(data)
+    for punt in omzet["history"][-3:]:
+        refs = "".join(f" [{n}]" for n in punt["source_refs"])
+        assert price_quality.fmt(punt["value"]) + refs in getekend
+    monkeypatch.undo()
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
     # Past de lijst niet op p. 5, dan blijft het een weigering.
     rijen = data["audit_page"]["prepared"]["sources_view"]

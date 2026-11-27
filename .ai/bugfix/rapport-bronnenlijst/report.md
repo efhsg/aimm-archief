@@ -208,3 +208,27 @@ UUID) in een alinea per bronsoort. Bij run 13 werd die lijst te hoog zodra de al
   en `tests/test_rapport.py`: geen fouten.
 - Niet gedraaid: `tests/test_rapport_integration.py`, `sh scripts/check.sh` en
   `sh scripts/verify-ahold-keten-live.sh --acceptatie`.
+
+**Herstel van R3-F1.**
+
+- Regel: elke waarde op p. 1–4 draagt de markering van haar herkomst. Oorzaak: `fan` in
+  `backend/src/aimm/report/price_quality.py` tekent de laatste drie historiepunten, maar zette waarde en markeringen
+  alleen bij het eerste en laatste punt. Bij vier boekjaren had het middelste getekende punt (2024) dus geen
+  markeringen.
+- Wijziging: `fan` zet bij elk getekend punt de waarde met zijn eigen markeringen. De eindpunten houden hun plaats
+  boven het punt en hun jaartal; een middenpunt krijgt zijn label onder het punt, zodat het niet over de labels van de
+  eindpunten valt.
+- `backend/tests/test_rapport.py`: de vierjarentest legt de tekst vast die de grafiek tekent en eist voor elk getekend
+  punt ‘waarde [ESEF] [EODHD]’ met de eigen markeringen van dat boekjaar.
+
+**Controles van R3-F1 (uitgevoerd in deze stap).**
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 32 geslaagd. Met de vorige `price_quality.py` faalt de
+  vierjarentest (1 gefaald, 31 geslaagd).
+- Losse render van de vierjarenproef, met de tekst die het canvas tekent: p. 2 ‘3023,0 [4] [5]’ en ‘3025,0 [4] [7]’
+  op y 470, ‘3024,0 [4] [6]’ op y 498 (x 107–175); de labels overlappen niet.
+- `ruff format --check .` en `ruff check .` in `backend`: geslaagd. `uv run --locked mypy` op `price_quality.py` en
+  `tests/test_rapport.py`: geen fouten.
+- Niet gedraaid: `tests/test_rapport_integration.py`, `sh scripts/check.sh` en
+  `sh scripts/verify-ahold-keten-live.sh --acceptatie`. Niet beoordeeld: of de grijze lijn bij een sterk stijgende
+  reeks het label van het middenpunt raakt.
