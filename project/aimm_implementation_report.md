@@ -4399,7 +4399,7 @@ niet bestaat, blijft een weigering. Opdracht: [report.md](../.ai/bugfix/.archive
 | `sh scripts/verify-acceptance-start.sh` | VERIFICATIE GESLAAGD, 29 stappen, waaronder ‘Exact commando, rest genegeerd: proza’ |
 | `sh scripts/verify-compose-setup.sh` | COMPOSE-SETUP VERIFICATIE GESLAAGD |
 | Parser op het rapport van run 222 | vindt `sh scripts/verify-ahold-keten-live.sh --acceptatie` |
-| `sh scripts/check.sh` | Niet gedraaid; Erwin koos merge zonder (alleen shellwijzigingen) |
+| `sh scripts/check.sh` op `main` na de deploy | LAAG 1 GESLAAGD: 617 tests geslaagd, 15 contracten behouden, frontend en API-typen actueel |
 
 `sh scripts/release.sh bugfix/acceptatiehook-vrije-tekst`, exit 0: merge-commit `a90093f` gepusht naar
 `origin/main`. Release-log: `artifacts/release-20261127T220610Z.log`; deploylog:
