@@ -86,3 +86,24 @@ Nog open:
 - `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement). R1-F4 en R2-F2 zijn daarom alleen syntactisch en met de losse controle aangetoond.
 - `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
 - R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.
+
+## Herstel ronde 3 (R3-F1 en R3-F2)
+
+| Bevinding | Wijziging en waarom de eis nu geldt | Bewijs |
+|---|---|---|
+| R3-F1 · variant tijdens snapshotopslag | `NewAnalysisPanel` had `key={snapshots[0]?.id}`. Een verversing met een nieuwer snapshot monteerde het paneel daarom opnieuw, en de opruiming brak de lopende POST af. De key is weg; het paneel blijft gemonteerd en de aanvraag loopt door. De snapshotkeuze is nu afgeleid: een gekozen snapshot dat nog in de lijst staat, blijft gekozen. Zonder keuze, of als de keuze uit de lijst verdwijnt, volgt het paneel het nieuwste snapshot. Een nieuw snapshot verschijnt dus in de lijst (R1-F2 en R2-F1 blijven gelden). | Browserproef `artifacts/proef-ui.mjs` (niet gecommit), stap ‘R3-F1’: de snapshotopslag wordt vastgehouden. Analyse leest de oude lijst. In het paneel wordt 3 nov gekozen en **Analyse maken** geklikt; die POST wordt ook vastgehouden. Daarna rondt de opslag af. De proef eist vóór het POST-antwoord: lijst ververst met ‘24 nov 2026 (nieuwste)’, keuze 3 nov behouden, knop ‘Bezig…’. Daarna 201, statusregel ‘Analyse nr. N gemaakt ·’ en het adres `#analyse/<id van het antwoord>`. Uitkomst: zie Controles ronde 3. |
+| R3-F2 · R2-rijtelling bij PDF-terugval | De R2-telling (`aantallen`: aanbevelingen, Evidence-citaten, analyseruns) staat nu vóór `terugval()` en wordt gebruikt. `terugval()` telt vóór en na elke HTTP-download, ook de download zonder zonelabel, en eist gelijke aantallen. Een extra Evidence-citaat laat de proef dus falen. De controles op nul webrequests (`getaddrinfo` geblokkeerd), op de runrij en op exacte aanbevelingen, beslissingen en koppelingen via het analysedetail zijn ongewijzigd. De latere R2-download gebruikt dezelfde telling. | `docker compose run --build --rm test pytest -m integration -n 0 tests/test_rapport_integration.py -k test_rapport_toegang_weigeringen_en_pdf`: 1 geslaagd, exit 0 (`artifacts/it-r3.log`). |
+
+Controles ronde 3:
+
+- `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’, 616 geslaagd (`artifacts/check-r3.log`).
+- Integratie `test_rapport_toegang_weigeringen_en_pdf`: 1 geslaagd, exit 0 (`artifacts/it-r3.log`).
+- Browserproef (`artifacts/proef-ui.sh` en `proef-ui.mjs`, niet gecommit): PROEF GESLAAGD, exit 0, log `artifacts/proef-ui-nieuwe-analyse-20261127T014614Z.log`. Stap R3-F1: ‘aanvraag vastgehouden: true’. De lijst ververste vóór het POST-antwoord naar ‘24 nov 2026 (nieuwste)’, 21 nov, 21 nov, 3 nov. ‘gekozen 3 nov behouden: true’, knop ‘Bezig…’. Daarna 201 · nr. 3. De kaart opent ‘Analyse nr. 3’, ‘snapshot 3 nov 2026 · variant van nr. 2’, met statusregel ‘Analyse nr. 3 gemaakt · 27 nov 2026, 01:47’. Het adres eindigt op `#analyse/<id uit het antwoord>`. Daarna staan de melding over 24 nov en de snapshotkeuzes zoals in R2-F1. `scrollWidth` is 1280 op 1280 px en 375 op 375 px, licht en donker.
+
+Nog open:
+
+- De proef is alleen met de herstelde code gedraaid. Dat de oude `key` faalde, volgt uit codelezing (hermonteren → `abort()` in de opruiming) en is niet als tegenproef gedraaid.
+- `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement). R1-F4 en R2-F2 zijn daarom alleen syntactisch en met de losse controle aangetoond.
+- `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
+- R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.
+- Mislukt een verversing van de snapshotlijst, dan vervangt de foutmelding van het onderdeel het paneel nog steeds. Dat breekt een lopende aanvraag af. De spec vraagt hiervoor geen terugval; daarom is dit niet veranderd.

@@ -391,6 +391,12 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
     def geen_netwerk(*_: object, **__: object) -> NoReturn:
         raise AssertionError("netwerk geopend")
 
+    # R2-rijtelling: analyseruns, aanbevelingen en Evidence-citaten.
+    aantallen = (
+        "SELECT array[(SELECT count(*) FROM equity_intelligence.recommendations), "
+        "(SELECT count(*) FROM evidence.citations), (SELECT count(*) FROM analytics.runs)]"
+    )
+
     def besluit(run_id: str = run) -> None:
         """Een beslissing, gekoppeld aan een bestaande aanbeveling zodra die er is."""
         detail = f"/api/v1/securities/{effect}/analyses/{run_id}"
@@ -410,6 +416,7 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
         """Nieuwe analyse, Resultaat 2: de PDF volgt de modelzone; runs en adviezen blijven."""
         detail = f"/api/v1/securities/{effect}/analyses/{run_id}"
         rij = _rij(test_database_url, run_id)
+        tellingen = _scalar(test_database_url, aantallen)
         voor = client.get(detail, headers=_HEADERS).json()
         # Er valt iets te vergelijken: een beslissing, en bij een aanbeveling een gekoppelde.
         assert voor["beslissingen"], voor
@@ -421,6 +428,7 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
             respons = client.get(f"{detail}/rapport.pdf", headers=_HEADERS)
         assert respons.status_code == 200, respons.text
         assert _rij(test_database_url, run_id) == rij
+        assert _scalar(test_database_url, aantallen) == tellingen
         na = client.get(detail, headers=_HEADERS).json()
         assert (na["aanbevelingen"], na["beslissingen"]) == (
             voor["aanbevelingen"],
@@ -465,10 +473,6 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
 
     advies(onderbouwing=onderbouwing)
     rij_voor = _rij(test_database_url, run)
-    aantallen = (
-        "SELECT array[(SELECT count(*) FROM equity_intelligence.recommendations), "
-        "(SELECT count(*) FROM evidence.citations), (SELECT count(*) FROM analytics.runs)]"
-    )
     tellingen = _scalar(test_database_url, aantallen)
 
     monkeypatch.setattr(socket, "getaddrinfo", geen_netwerk)

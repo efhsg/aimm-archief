@@ -534,7 +534,10 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
   run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; securityId: string;
   onCancel: () => void; onCreated: (made: Created) => void; onLocked: () => void;
 }) {
-  const [snapshot, setSnapshot] = useState(snapshots[0]?.id ?? "");
+  // Een geldige keuze blijft staan als de lijst ververst; zonder keuze volgt het paneel het
+  // nieuwste snapshot. Het paneel blijft gemonteerd, zodat een lopende aanvraag doorloopt.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const snapshot = chosen !== null && snapshots.some((item) => item.id === chosen) ? chosen : snapshots[0]?.id ?? "";
   const [parent, setParent] = useState(run.samenvatting.id);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -566,7 +569,7 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
       <div className="form-row">
         <label htmlFor="analysis-snapshot">Snapshot</label>
         {snapshots.length === 0 ? <p className="muted">Geen snapshot met een slotkoers van dit aandeel. Maak er een op het tabblad Snapshots.</p> :
-          <select id="analysis-snapshot" value={snapshot} disabled={busy} onChange={(event) => setSnapshot(event.target.value)}>
+          <select id="analysis-snapshot" value={snapshot} disabled={busy} onChange={(event) => setChosen(event.target.value)}>
             {snapshots.map((item, i) => <option key={item.id} value={item.id}>
               {formatDate(item.peildatum)}{i === 0 ? " (nieuwste)" : ` · vastgelegd ${formatDateTime(item.vastgelegd)}`}</option>)}
           </select>}
@@ -666,7 +669,7 @@ function AnalysisCard({ run, runs, snapshots, created, reselection, securityId, 
     <div className="card-b">
       {newer && !panel && <p role="note" className="analysis-notice">Snapshot {formatDate(newer.peildatum)} is later vastgelegd dan dat van
         de nieuwste analyse. Maak een nieuwe analyse om de actuele koers en cijfers te gebruiken.</p>}
-      {panel && <NewAnalysisPanel key={snapshots[0]?.id ?? ""} run={run} runs={runs} snapshots={snapshots} securityId={securityId}
+      {panel && <NewAnalysisPanel run={run} runs={runs} snapshots={snapshots} securityId={securityId}
         onCancel={() => setPanel(false)} onLocked={onLocked}
         onCreated={(made) => { setPanel(false); report.clear(); onCreated(made); }} />}
       {created?.id === head.id && !report.made && <StatusLine>{created.created
