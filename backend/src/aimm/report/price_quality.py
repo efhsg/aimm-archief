@@ -252,7 +252,7 @@ def fan(p: Pen, d: Data, x: float, y: float, w: float) -> None:
         return x + v * scale
 
     p.line(xx(20), top + 100 * scale, xx(240), top + 100 * scale, LINE)
-    rows = history[-3:]
+    rows = history  # het schema levert alleen de getoonde jaren, elk met zijn bronnummers
     xs = [30 + 80 * i / max(1, len(rows) - 1) for i in range(len(rows))]
     for a, b, xa, xb in zip(rows, rows[1:], xs, xs[1:], strict=False):
         p.line(xx(xa), yy(a["value"]), xx(xb), yy(b["value"]), AXIS, 2 * scale)
