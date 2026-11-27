@@ -1177,6 +1177,130 @@ PY
     expect "RAPPORT GETOETST"
     say "$(grep '^Later snapshot' "$out")"
 
+    begin "R2: tegels p. 3 en kasblokken p. 4 tegenover de opgeslagen run"
+    # Rapport-kasblokken: alleen de gebruikte runvelden, zodat het log klein blijft.
+    db_sql "SELECT jsonb_build_object(
+        'ke', output->'eigenvermogenskosten',
+        'gewogen_v0', output->'waardering'->'gewogen_v0',
+        'groei', output->'omgekeerde_toets'->'omzetgroei',
+        'interval', output->'omgekeerde_toets'->'interval',
+        'omslag_k_e', output->'omslag_k_e',
+        'ev_p0', output->'historie'->'bij_p0'->'ev_ebitda',
+        'ev_band', output->'historie'->'ev_band',
+        'uitkeringsbasis', output->'methode'->'uitkeringsbasis',
+        'basis', (SELECT jsonb_build_object(
+            'v0', s->'waardering'->'v0', 'potentieel', s->'opwaarts_potentieel',
+            'j1', s->'jaren'->0, 'liquiditeit', s->'liquiditeit',
+            'controle', (SELECT c FROM jsonb_array_elements(s->'controles') c
+                         WHERE c->>'naam' = 'jaar 1 cash'))
+            FROM jsonb_array_elements(output->'scenarios') s WHERE s->>'rol' = 'basis')
+        )::text FROM analytics.runs WHERE id = '$r2_run'"
+    cp "$out" "$scratch/r2-kasvelden.json"
+    cat >"$scratch/r2-kasblokken.py" <<'PY'
+import json, re, sys
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+paginas = open(sys.argv[1]).read().split("\f")[:-1]
+run = json.loads(open(sys.argv[2]).read().strip(), parse_float=Decimal)
+assert len(paginas) == 5, len(paginas)
+p3, p4 = (" ".join(paginas[i].split()) for i in (2, 3))
+def vormen(waarde, decimalen, schaal=Decimal(1)):
+    # Weergaveprecisie; beide afrondingen tellen, want de pagina rondt een float af.
+    waarde = Decimal(str(waarde)) / schaal
+    stap = Decimal(1).scaleb(-decimalen)
+    return {f"{waarde.quantize(stap, modus):,.{decimalen}f}".replace(",", " ").replace(".", ",")
+            .replace(" ", ".").replace("-", "\N{MINUS SIGN}")
+            for modus in (ROUND_HALF_UP, ROUND_HALF_EVEN)}
+def euro(waarde):
+    return {"€" + v for v in vormen(waarde, 2)}
+def pct(waarde, teken=False):
+    plus = "+" if teken and Decimal(str(waarde)) > 0 else ""
+    return {plus + v + "%" for v in vormen(Decimal(str(waarde)) * 100, 1)}
+def toont(pagina, tekst, *delen):
+    """Elk deel in een van zijn vormen, in volgorde, als één aaneengesloten tekst."""
+    kandidaten = [""]
+    for deel in delen:
+        vormen_ = [deel] if isinstance(deel, str) else deel
+        kandidaten = [k + v for k in kandidaten for v in vormen_]
+    gevonden = [k for k in kandidaten if k in pagina]
+    assert gevonden, (tekst, sorted(kandidaten)[:2])
+    print("GETOOND", tekst, "·", gevonden[0])
+def maat(pagina, m, vorm):
+    """Een bruikbare maat als waarde; anders de opgeslagen status, met de eerste reden
+    elders op de pagina."""
+    if m["status"] == "bruikbaar" and m["waarde"] is not None:
+        return vorm(m["waarde"])
+    for reden in m["redenen"][:1]:
+        # Het rapport bundelt een reden die op meer scenariopaden terugkomt ('rol: reden').
+        rol, _, tekst = reden.partition(": ")
+        if rol in ("negatief", "bescheiden tegenvaller", "basis", "positief"):
+            reden = tekst
+        assert reden.rstrip(".") in pagina, ("reden", m)
+    return [m["status"]]
+# P. 3, Resultaat 1: de vier tegels uit de run.
+ke = pct(run["ke"])
+basis = run["basis"]
+toont(p3, "Waarde bij k_e", "Waarde bij k_e M ", maat(p3, run["gewogen_v0"], euro))
+toont(p3, "k_e en Basis", "k_e ", ke, " · Basis ", maat(p3, basis["v0"], euro))
+toont(p3, "Basis t.o.v. P0", maat(p3, basis["potentieel"], lambda w: pct(w, teken=True)))
+toont(p3, "Ingeprijsde groei", "Ingeprijsde groei M ",
+      maat(p3, run["groei"], lambda w: {v + " p.j." for v in pct(w)}))
+toont(p3, "zoekinterval", "zoekinterval ", pct(run["interval"]["ondergrens"]), " tot ",
+      pct(run["interval"]["bovengrens"]))
+toont(p3, "Omslag-k_e", "Omslag-k_e M ", maat(p3, run["omslag_k_e"], pct))
+toont(p3, "tegenover k_e", "tegenover k_e ", ke)
+toont(p3, "EV/EBITDA bij P0", "Tegenover historie F/M ",
+      maat(p3, run["ev_p0"], lambda w: {v + "×" for v in vormen(w, 1)}))
+band = run["ev_band"]
+if band.get("laag") is not None and band.get("hoog") is not None:
+    toont(p3, "historische band", "band ", {v + "×" for v in vormen(band["laag"], 1)}, "–",
+          {v + "×" for v in vormen(band["hoog"], 1)})
+else:
+    toont(p3, "bandlacune", "band [ontbreekt: " + band["reden"].rstrip(".") + "]")
+# P. 4, Resultaat 2 en 3: jaarbrug J1 en kasbuffer van het Basispad, op de schaal van de pagina.
+eenheid = re.search(r"Kasbrug J1 · Basispad (?:(mrd|mln) )?EUR · J1 vanaf ", p4)
+assert eenheid, ("p. 4", "kasbrug")
+schaal = Decimal({"mrd": "1e9", "mln": "1e6", None: "1"}[eenheid[1]])
+def bedrag(waarde):
+    return vormen(waarde, 1, schaal)
+grondslag = run["uitkeringsbasis"]
+label, voetnoot = {"capaciteit": ("Uitkeerbaar", "economische uitkeringscapaciteit"),
+                   "beleid": ("Dividend volgens beleid", "dividendbeleid")}[grondslag]
+j1 = basis["j1"]
+rijen = [("Beginkas ", j1["begin"]["cash"]), ("+ Operationele kasstroom ", j1["cfo"]),
+         ("− Investeringen ", j1["capex"]), ("+ Nieuwe schuld ", j1["nieuwe_schuld"]),
+         ("− Aflossing ", j1["aflossing"]), ("FCFE ", j1["cash_fcfe"])]
+for naam, veld, teken in (("Emissieopbrengst", "emissieopbrengst", "+"),
+                          ("Inkoopcash", "inkoopcash", "−")):
+    if Decimal(str(j1[veld])) != 0:
+        rijen.append((f"{teken} {naam} ", j1[veld]))
+    else:
+        assert naam not in p4, ("p. 4", naam, "bij nul")
+rijen += [(f"− {label} ", j1["dividend"]), ("= Eindkas ", j1["eind"]["cash"]),
+          ("Buffer ", j1["buffer"])]
+for naam, waarde in rijen:
+    toont(p4, naam.strip(), naam, bedrag(waarde))
+toont(p4, "voetnoot", "Kasbrug en kasbuffer: Basispad van de run (M); grondslag dividend: "
+      + voetnoot + ".")
+tekorten = {"buffertekort": "Buffertekort ", "financieringstekort": "Financieringstekort "}
+for moment in basis["liquiditeit"]:
+    jaar = "Opening" if moment["jaar"] == 0 else f"J{moment['jaar']}"
+    if moment["soort"] in tekorten:
+        laatste = [tekorten[moment["soort"]], bedrag(moment["tekort"])]
+    else:
+        laatste = [bedrag(moment["ruimte"])]
+    toont(p4, "kasbuffer " + jaar, jaar + " ", bedrag(moment["cash"]), " ",
+          bedrag(moment["buffer"]), " ", *laatste)
+# De opgeslagen jaarbrugcontrole van het Basispad slaagt binnen haar A.13-tolerantie.
+controle = basis["controle"]
+assert controle["status"] == "geslaagd", controle
+assert abs(Decimal(str(controle["verschil"]))) <= Decimal(str(controle["tolerantie"])), controle
+print("JAARBRUG J1 CASH", controle["status"], "verschil", controle["verschil"],
+      "tolerantie", controle["tolerantie"])
+print("KASBLOKKEN GETOETST", grondslag)
+PY
+    must python3 "$scratch/r2-kasblokken.py" "$scratch/r2-rapport.txt" "$scratch/r2-kasvelden.json"
+    expect "KASBLOKKEN GETOETST"
+
     begin "R2: variant met één alternatief en twee analistbronnen"
     # Rapport-bronnenlijst: de grensproef en de Ahold-proef draaien op een variant van de
     # R2-run die alleen `alternatieven` toevoegt; de rapportlink hieronder wijst naar die variant.

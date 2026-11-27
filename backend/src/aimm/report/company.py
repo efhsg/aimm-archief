@@ -1,9 +1,10 @@
 """Pagina 4, het bedrijf (layout fundamentals) uit voorbereide sectorgegevens.
 
-Geport uit aandeel 3.57.2: company_layout.py (draw, _scorecard, _growth, _conversion, _facts,
-_quality), company_page.py (exporteert draw) en model_display.py (scenario_color).
-Alleen layout fundamentals; lege reeksen en blokken tonen een lacune. AIMM-toevoeging:
-_source_rows, de bronnen per boekjaar en waarde onder de onderste blokken.
+Geport uit aandeel 3.57.2: company_layout.py (draw, _scorecard, _growth, _conversion, _facts),
+company_page.py (exporteert draw) en model_display.py (scenario_color).
+Alleen layout fundamentals; lege reeksen en blokken tonen een lacune. AIMM-toevoegingen:
+_source_rows, de bronnen per boekjaar en waarde onder de onderste blokken, en de kasblokken
+_cash_bridge (jaarbrug J1) en _cash_buffer (kasbuffer per jaar) uit het Basispad van de run.
 """
 
 # ruff: noqa: PLR0912, PLR0913, PLR0915, PLR0917, RUF001 — letterlijke handoffgeometrie met Nederlandse typografie
@@ -120,8 +121,8 @@ def draw(c: Any, data: Data) -> None:
         _facts(cp["vulnerability"], 302, row2, 257, 254, text, line, box)
     box(36, row3, 286, 196, border=LINE)
     box(331, row3, 228, 196, border=LINE)
-    _quality(cp["quality"], row3, text, line, box)
-    _facts(cp["balance"], 331, row3, 228, 196, text, line, box)
+    _cash_bridge(cp["cash_bridge"], row3, text, line, box)
+    _cash_buffer(cp["cash_buffer"], row3, text, line)
     if cp["growth"].get("source_rows"):
         _source_rows(cp["growth"], row3 + 205, 784, text, line, box)
     line(x, 789, x + w, 789)
@@ -137,6 +138,8 @@ def draw(c: Any, data: Data) -> None:
         + display_date(data["as_of"])
         + ". "
         + data.get("cover", {}).get("cashflow_definition", "")
+        + " "
+        + cp["cash_note"]
         + " Kwaliteitsoordelen zijn interpretatie. Bronnen: p. 5."
     )
     text(foot, x, 795, w - 15, 8.5, color=MUTED, maxh=34)
@@ -606,81 +609,68 @@ def _facts(
     )
 
 
-def _quality(q: Data, top: float, text: TextFn, line: LineFn, box: BoxFn) -> None:
+def _amount(value_: float) -> str:
+    return number(value_, dict(format="number", decimals=1)).replace("-", "−")
+
+
+def _cash_bridge(bridge: Data, top: float, text: TextFn, line: LineFn, box: BoxFn) -> None:
+    """AIMM: de opgeslagen jaarbrug J1, één rij per stroom; staven vanaf nul, geen cumulatie."""
     x = 48
-    if not q["derived_rows"]:
-        text(labelled_text(q["title"]), x, top + 12, 262, 11.1, True, maxh=28)
-        text(
-            q.get("note") or "[ontbreekt: kerncijfers]", x, top + 50, 262, 9.5, color=MUTED, maxh=50
-        )
-        return
     w = 262
-    th = text(labelled_text(q["title"]), x, top + 12, w, 11.1, True, maxh=28)
-    sh = text(
-        q["metric"]["unit"] + " · " + q["period"] + " " + citation_text(q.get("source_refs", [])),
-        x,
-        top + 17 + th,
-        w,
-        8.5,
-        color=MUTED,
-        maxh=22,
-    )
-    cursor = top + 22 + th + sh
-    comparison = q.get("comparison")
-    metric = dict(q["metric"])
-    if "decimals" in q:
-        metric["decimals"] = q["decimals"]
-    plotleft = x + 99
-    plotright = 232 if comparison else 258
-    if comparison:
-        text(q["period"], 237, cursor, 34, 8.5, True, maxh=12, align=2)
-        text(comparison["period"], 276, cursor, 34, 8.5, color=MUTED, maxh=12, align=2)
-        cursor += 14
-    vals = [v for row in q["derived_rows"] for v in (row["start"], row["end"])]
-    lo, hi, _ = ticks(vals)
+    th = text(labelled_text(bridge["title"]), x, top + 12, w, 11.1, True, maxh=28)
+    ph = text(bridge["period"], x, top + 17 + th, w, 8.5, color=MUTED, maxh=22)
+    cursor = top + 22 + th + ph
+    rows = bridge["rows"]
+    if not rows:
+        text(bridge["note"], x, cursor + 4, w, 9.5, color=MUTED, maxh=top + 190 - cursor)
+        return
+    step = min(14.0, (top + 190 - cursor) / len(rows))
+    require(step >= 10.5, "kasbrug past niet op de pagina.")
+    scale = max(abs(row["value"]) for row in rows) or 1.0
+    plotleft, plotright = x + 128, x + 206
+    for row in rows:
+        label = (row["sign"] + " " if row["sign"] else "") + row["name"]
+        text(label, x, cursor, 124, 8.5, row["bold"], INK if row["bold"] else MUTED, maxh=11)
+        bar = abs(row["value"]) / scale * (plotright - plotleft)
+        color = BLUE if row["bold"] else COMPANION if row["sign"] == "−" else HISTORY
+        box(plotleft, cursor + 1.5, max(0.6, bar), 7, color, 1)
+        text(_amount(row["value"]), x + 208, cursor, 54, 8.5, row["bold"], maxh=11, align=2)
+        cursor += step
 
-    def xx(v: float) -> float:
-        return plotleft + (v - lo) / (hi - lo) * (plotright - plotleft)
 
-    for i, row in enumerate(q["derived_rows"]):
-        kind = row.get("type") if q["mode"] == "waterfall" else None
-        total = kind == "total"
-        prefix = (
-            "= " if total and i else "− " if kind == "subtract" else "+ " if kind == "add" else ""
+def _cash_buffer(block: Data, top: float, text: TextFn, line: LineFn) -> None:
+    """AIMM: kas, buffer en bufferruimte per jaarultimo; bij een tekort het opgeslagen tekort."""
+    x = 343
+    w = 204
+    th = text(labelled_text(block["title"]), x, top + 12, w, 11.1, True, maxh=28)
+    ph = text(block["period"], x, top + 17 + th, w, 8.5, color=MUTED, maxh=22)
+    cursor = top + 22 + th + ph
+    if not block["rows"]:
+        text(block["note"], x, cursor + 4, w, 9.5, color=MUTED, maxh=top + 190 - cursor)
+        return
+    cols = ((x, 34.0, 0), (x + 36, 34.0, 2), (x + 72, 34.0, 2), (x + 110, 94.0, 2))
+    for (left, width, align), label in zip(
+        cols, ("Jaar", "Kas", "Buffer", "Bufferruimte"), strict=True
+    ):
+        text(label, left, cursor, width, 8.5, True, MUTED, maxh=11, align=align)
+    cursor += 15
+    for row in block["rows"]:
+        last = (
+            _amount(row["room"])
+            if row["shortfall_label"] is None
+            else row["shortfall_label"] + " " + _amount(row["shortfall"])
         )
-        text(prefix + row["name"], x, cursor, 94, 8.5, total, maxh=13)
-        a, b = xx(row["start"]), xx(row["end"])
-        color = BLUE if total else HISTORY if kind == "add" else COMPANION
-        box(min(a, b), cursor + 1, max(0.6, abs(b - a)), 9, color, 1)
-        sign = "−" if kind == "subtract" else "+" if kind == "add" else ""
-        text(
-            sign + number(row["value"], metric),
-            237 if comparison else 263,
-            cursor,
-            34 if comparison else 47,
-            8.5,
-            True,
-            maxh=13,
-            align=2,
+        cells = (row["period"], _amount(row["cash"]), _amount(row["buffer"]), last)
+        # Een tekort staat vet in de kleur van de stress; meten en tekenen in dezelfde stijl.
+        short = row["shortfall_label"] is not None
+        styles = ((False, INK),) * 3 + ((short, STRESS if short else INK),)
+        room = top + 190 - cursor
+        require(room > 0, "kasbuffer past niet op de pagina.")
+        height = max(
+            text(cell, left, cursor, width, 8.5, bold, maxh=room, measure=True, align=align)
+            for (left, width, align), cell, (bold, _) in zip(cols, cells, styles, strict=True)
         )
-        if comparison:
-            text(
-                sign + number(comparison["values"][i], metric),
-                276,
-                cursor,
-                34,
-                8.5,
-                color=MUTED,
-                maxh=13,
-                align=2,
-            )
-        cursor += 14
-    notes = []
-    if q.get("ratio"):
-        notes.append(
-            number(q["ratio_value"], dict(format="pct")) + " · " + plain(q["ratio"]["caption"])
-        )
-    if q.get("interpretation"):
-        notes.append(plain(q["interpretation"]))
-    notes.append(plain(q.get("note")))
-    text(" ".join(notes), x, cursor + 4, w, 8.5, maxh=top + 192 - cursor - 4)
+        line(x, cursor - 3, x + w, cursor - 3, "#E2E6EB", 0.4)
+        for (left, width, align), cell, (bold, color) in zip(cols, cells, styles, strict=True):
+            text(cell, left, cursor, width, 8.5, bold, color, maxh=height, align=align)
+        cursor += height + 4

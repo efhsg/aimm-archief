@@ -78,7 +78,18 @@ def _draw(c: Any, view: Data) -> None:
     style = view["judgment_style"]
     box(423, y, 142, 43, style["background"], 6)
     t(view["action"], 433, y + 3, 122, 9.5, True, style["color"], maxh=13)
-    t(view["weighted_label"], 433, y + 18, 122, 17, True, style["color"], maxh=22, align=2)
+    t(
+        view["weighted_label"],
+        433,
+        y + 18,
+        122,
+        17,
+        True,
+        style["color"],
+        maxh=22,
+        align=2,
+        min_size=10,
+    )
     norms_y = y + 46
     norms_height = t(view["norms_label"], 410, norms_y, 155, 8.5, color=MUTED, maxh=12, align=2)
     qual_y = norms_y + norms_height + 2

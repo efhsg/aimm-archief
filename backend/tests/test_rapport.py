@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001, RUF003 — Nederlandse typografie (minteken, maalteken, kastlijn) in rapportteksten
 """Rapport (R2, Resultaat 1 en 3): schema 8 uit de opgeslagen run en tekenen zonder database.
 
 Risico's: een getal dat niet uit de run komt, een afwijkend advies zonder reden, een
@@ -6,22 +7,19 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 """
 
 import copy
-from contextlib import nullcontext
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import date
 from decimal import Decimal
-from types import SimpleNamespace
-from typing import Any, Literal, cast
+from typing import Any, Literal
 from uuid import uuid4
 
 import pytest
 from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
 
+from aimm.analytics.contracts import Aandelentransactie
 from aimm.application import rapport
 from aimm.application.rapport_schema import schema8
-from aimm.application.use_cases import OpenDossier
 from aimm.evidence.contracts import (
-    ManualObservation,
     ReportingPeriod,
     SnapshotSource,
     SnapshotValue,
@@ -406,133 +404,20 @@ def _waarde(
     )
 
 
-@pytest.mark.parametrize("met_document", [False, True])
-def test_feitenkaarten_gebruiken_hetzelfde_afgesloten_boekjaar(met_document: bool) -> None:
+def test_feitenkaarten_gebruiken_hetzelfde_afgesloten_boekjaar() -> None:
     bron = SnapshotSource("esef", "filing 2025", "ifrs:DividendsPaid", Decimal(1))
     dividend = _waarde("betaald_dividend", bron)
-    einddatum = date(2025, 12, 31)
-    kwartaal = ReportingPeriod("kwartaal", "2025-Q4", date(2025, 10, 1), einddatum)
+    kwartaal = ReportingPeriod("kwartaal", "2025-Q4", date(2025, 10, 1), date(2025, 12, 31))
     kwartaaldividend = replace(dividend, period=kwartaal, value=Decimal(0))
     vorig_jaar = _waarde("operationele_kasstroom", bron, jaar=2024)
-    jaarbron = SnapshotSource(
-        "eodhd", "levering", "Financials.Balance_Sheet.yearly.2025-12-31.cash", Decimal(3)
-    )
-    kwartaalbron = replace(
-        jaarbron, source_path="Financials.Balance_Sheet.quarterly.2025-12-31.cash"
-    )
-    kas = _waarde("liquide_middelen", jaarbron, op=einddatum)
-    kwartaalbronnen: tuple[SnapshotSource, ...] = (replace(kwartaalbron, value=Decimal(9)),)
-    if met_document:
-        kwartaalbronnen += (SnapshotSource("document", "waarneming", "Q4.pdf p. 4", Decimal(9)),)
-    kwartaalstand = replace(
-        kas, value=Decimal(9), sources=kwartaalbronnen, document_confirmed=met_document
-    )
-    data = _met_waarden(dividend, vorig_jaar, kwartaaldividend, kwartaalstand)
+    data = _met_waarden(dividend, vorig_jaar, kwartaaldividend)
     kasstroom = data["company_page"]["vulnerability"]
-    balans = data["company_page"]["balance"]
-    assert kasstroom["period"] == balans["period"] == "2025"
+    assert kasstroom["period"] == "2025"
     assert {item["name"]: item["value"] for item in kasstroom["items"]} == {
         "Betaald dividend": 1.0,
     }
     assert "[ontbreekt: Operationele kasstroom]" in kasstroom["note"]
-    assert balans["items"] == []
-    assert "[ontbreekt: Liquide middelen]" in balans["note"]
-
-    kas = replace(
-        kas,
-        sources=(*(replace(b, value=kas.value) for b in kwartaalbronnen), jaarbron),
-        document_confirmed=met_document,
-    )
-    data = _met_waarden(
-        dividend,
-        vorig_jaar,
-        kwartaaldividend,
-        kas,
-        replace(kwartaalstand, period=kwartaal, on_date=None),
-    )
-    balans = data["company_page"]["balance"]
-    assert {item["name"]: item["value"] for item in balans["items"]} == {"Liquide middelen": 3.0}
-    assert "[ontbreekt: Leaseverplichtingen]" in balans["note"]
     render(data)
-
-
-@pytest.mark.parametrize(
-    ("periodesoort", "periodelabel", "met_eodhd", "zichtbaar"),
-    [
-        ("kwartaal", "2025-Q4", False, False),
-        ("kwartaal", "2025-Q4", True, False),
-        ("boekjaar", "2025", False, True),
-        ("boekjaar", "2025", True, True),
-        ("boekjaar", "2024", False, False),
-    ],
-)
-def test_balans_volgt_de_periode_van_de_snapshotdocumentbron(
-    monkeypatch: pytest.MonkeyPatch,
-    periodesoort: Literal["boekjaar", "kwartaal"],
-    periodelabel: str,
-    met_eodhd: bool,
-    zichtbaar: bool,
-) -> None:
-    invoer = rapportinvoer()
-    einddatum = date(2025, 12, 31)
-    waarneming = ManualObservation(
-        id=uuid4(),
-        company_id=invoer.security.company_id,
-        concept="liquide_middelen",
-        period_kind=periodesoort,
-        period_label=periodelabel,
-        period_start=None,
-        period_end=einddatum,
-        value=Decimal(3),
-        unit="bedrag",
-        currency="EUR",
-        document_id=uuid4(),
-        document_security_id=invoer.security.id,
-        filename="Verslag.pdf",
-        media_type="application/pdf",
-        position=4,
-        reason="Vastgelegde stand",
-        recorded_at=datetime(2026, 1, 1, tzinfo=UTC),
-        withdrawn_at=datetime(2026, 11, 25, tzinfo=UTC),
-    )
-    bron = SnapshotSource("document", str(waarneming.id), waarneming.location, waarneming.value)
-    kas = _waarde("liquide_middelen", bron, op=einddatum)
-    kwartaalbron = SnapshotSource(
-        "eodhd", "levering", "Financials.Balance_Sheet.quarterly.2025-12-31.cash", kas.value
-    )
-    kas = replace(
-        kas,
-        unit="bedrag",
-        origin="keuze",
-        sources=(kwartaalbron, bron) if met_eodhd else (bron,),
-        document_confirmed=True,
-        choice_id=uuid4(),
-        choice_reason="Stand uit het verslag",
-    )
-    snapshot = replace(invoer.snapshot, values=(*invoer.snapshot.values, kas))
-    dossier = SimpleNamespace(
-        securities=SimpleNamespace(get_security=lambda _: invoer.security),
-        analytics=SimpleNamespace(toon=lambda _: invoer.run),
-        equity_intelligence=SimpleNamespace(recommendations=lambda _: (invoer.aanbeveling,)),
-        evidence=SimpleNamespace(
-            snapshot=lambda *_: snapshot,
-            citations=lambda _: invoer.citaten,
-            documents=lambda _: tuple(invoer.documenten.values()),
-            manual_observations=lambda _: (waarneming,),
-        ),
-    )
-
-    def controleer_balans(data: dict[str, Any]) -> bytes:
-        balans = data["company_page"]["balance"]
-        assert balans["period"] == "2025"
-        bedragen = {item["name"]: item["value"] for item in balans["items"]}
-        assert bedragen == ({"Liquide middelen": 3.0} if zichtbaar else {})
-        assert ("[ontbreekt: Liquide middelen]" in balans["note"]) is not zichtbaar
-        return render(data)
-
-    monkeypatch.setattr(rapport, "render", controleer_balans)
-    open_dossier = cast(OpenDossier, lambda: nullcontext(dossier))
-    rapport.rapport_pdf(open_dossier, invoer.security.id, invoer.run.id)
 
 
 def _bronnen(data: dict[str, Any]) -> dict[int, dict[str, Any]]:
@@ -746,3 +631,167 @@ def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.Mon
     monkeypatch.setattr(rapport, "schema8", ontbreekt)
     with pytest.raises(rapport.RapportGeweigerdError, match="'houdgrens' ontbreekt"):
         rapport.rapport_pdf(lambda: None, uuid4(), uuid4())  # type: ignore[arg-type, return-value]
+
+
+# Rapport-kasblokken: p. 3 skilltegels en p. 4 kasbrug en kasbuffer uit opgeslagen runvelden.
+
+
+def _getekend(monkeypatch: pytest.MonkeyPatch, data: dict[str, Any], pagina: str) -> str:
+    """Alle getekende tekst van één pagina (Drawing-prefix) in de laatste tekenpas, als één
+    regel; het rapport blijft vijf pagina's."""
+    teksten: list[str] = []
+    tekenen = Drawing.text
+
+    def opnemen(self: Any, content: Any, *args: Any, **kwargs: Any) -> float:
+        if self.prefix == pagina and not kwargs.get("measure"):
+            teksten.append(str(content))
+        return tekenen(self, content, *args, **kwargs)
+
+    monkeypatch.setattr(Drawing, "text", opnemen)
+    pdf = render(data)
+    monkeypatch.undo()
+    assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
+    return " | ".join(teksten)
+
+
+def _basis(run: Any) -> Any:
+    return next(s for s in run["scenarios"] if s["rol"] == "basis")
+
+
+def test_tegels_p3_tonen_runwaarden_status_en_bandlacune(monkeypatch: pytest.MonkeyPatch) -> None:
+    run: Any = run_document()
+    run["omslag_k_e"] = {"waarde": "0.1234", "status": "bruikbaar", "redenen": []}
+    run["historie"]["bij_p0"]["ev_ebitda"] = {
+        "waarde": "6.44",
+        "status": "bruikbaar",
+        "redenen": [],
+    }
+    data = schema8(rapportinvoer(copy.deepcopy(run)))
+    tegels = {t["label"]: t for t in data["confidence_page"]["valuation_view"]["tiles"]}
+    basis = _basis(run)
+    assert float(run["waardering"]["gewogen_v0"]["waarde"]) == pytest.approx(90.909, abs=1e-3)
+    assert float(basis["opwaarts_potentieel"]["waarde"]) == pytest.approx(-0.0909, abs=1e-4)
+    assert tegels["Waarde bij k_e"]["value"] == "€90,91"
+    assert tegels["Waarde bij k_e"]["sub"] == "gewogen V0 · k_e 10,0% · Basis €90,91, −9,1%"
+    assert run["omgekeerde_toets"]["omzetgroei"]["waarde"] == Decimal("0.100")
+    assert tegels["Ingeprijsde groei"]["value"] == "10,0% p.j."
+    assert tegels["Ingeprijsde groei"]["sub"] == "zoekinterval 0,0% tot 20,0%"
+    assert tegels["Omslag-k_e"]["value"] == "12,3%"
+    assert tegels["Omslag-k_e"]["sub"] == "tegenover k_e 10,0%"
+    # Bruikbare P0-maat naast de opgeslagen reden van de ontbrekende band als lacune.
+    assert tegels["Tegenover historie"]["value"] == "6,4×"
+    assert tegels["Tegenover historie"]["sub"] == (
+        "EV/EBITDA bij P0 · band [ontbreekt: Geen boekjaar met een berekenbare multiple]"
+    )
+    p3 = _getekend(monkeypatch, data, "Pagina 3")
+    for tegel in tegels.values():
+        assert tegel["value"] in p3 and tegel["sub"] in p3
+
+    # Onbruikbare maten tonen hun opgeslagen status en reden, zonder getal; de band staat
+    # met jaren als die in de run zit.
+    run["omslag_k_e"] = {"waarde": None, "status": "geen oplossing", "redenen": ["Geen omslag."]}
+    run["omgekeerde_toets"]["omzetgroei"] = {
+        "waarde": None,
+        "status": "onbeschikbaar",
+        "redenen": ["Geen tekenwissel.", "Tweede reden."],
+    }
+    run["historie"]["ev_band"] = {"jaren": ["2021", "2025"], "laag": "5.06", "hoog": "7.94"}
+    data = schema8(rapportinvoer(run))
+    tegels = {t["label"]: t for t in data["confidence_page"]["valuation_view"]["tiles"]}
+    assert tegels["Omslag-k_e"]["value"] == "geen oplossing"
+    assert tegels["Omslag-k_e"]["sub"] == "Geen omslag. · tegenover k_e 10,0%"
+    assert tegels["Ingeprijsde groei"]["value"] == "onbeschikbaar"
+    assert (
+        tegels["Ingeprijsde groei"]["sub"] == "Geen tekenwissel. (+1) · zoekinterval 0,0% tot 20,0%"
+    )
+    assert tegels["Tegenover historie"]["sub"] == "EV/EBITDA bij P0 · band 5,1×–7,9× (2021–2025)"
+    p3 = _getekend(monkeypatch, data, "Pagina 3")
+    assert "geen oplossing" in p3 and "Geen tekenwissel. (+1)" in p3
+
+
+@pytest.mark.parametrize(
+    ("grondslag", "label", "voetnoot", "dividend", "eindkas"),
+    [
+        ("beleid", "Dividend volgens beleid", "dividendbeleid", "0,0", "20,0"),
+        ("capaciteit", "Uitkeerbaar", "economische uitkeringscapaciteit", "5,0", "15,0"),
+    ],
+)
+def test_kasbrug_j1_volgt_de_uitkeringsgrondslag(  # noqa: PLR0913, PLR0917 — één tabel per grondslag
+    monkeypatch: pytest.MonkeyPatch,
+    grondslag: Literal["beleid", "capaciteit"],
+    label: str,
+    voetnoot: str,
+    dividend: str,
+    eindkas: str,
+) -> None:
+    run: Any = run_document(
+        jaar1={"cashcorrectie": Decimal(20)}, buffer="15", uitkeringsbasis=grondslag
+    )
+    j1 = _basis(run)["jaren"][0]
+    # Beleidsrun: nul dividend en eindkas boven de buffer; capaciteit keert het overschot uit.
+    assert (j1["dividend"] == 0) is (grondslag == "beleid")
+    assert (j1["eind"]["cash"] > j1["buffer"]) is (grondslag == "beleid")
+    data = schema8(rapportinvoer(run))
+    brug = data["company_page"]["cash_bridge"]
+    assert [(r["sign"], r["name"]) for r in brug["rows"]] == [
+        ("", "Beginkas"),
+        ("+", "Operationele kasstroom"),
+        ("−", "Investeringen"),
+        ("+", "Nieuwe schuld"),
+        ("−", "Aflossing"),
+        ("", "FCFE"),
+        ("−", label),
+        ("=", "Eindkas"),
+        ("", "Buffer"),
+    ]
+    velden = ("begin", "cfo", "capex", "nieuwe_schuld", "aflossing", "cash_fcfe", "dividend")
+    verwacht = [j1[v]["cash"] if v == "begin" else j1[v] for v in velden]
+    verwacht += [j1["eind"]["cash"], j1["buffer"]]
+    assert [r["value"] for r in brug["rows"]] == [float(w) for w in verwacht]
+    p4 = _getekend(monkeypatch, data, "Het bedrijf")
+    assert f"− {label} | {dividend}" in p4 and f"= Eindkas | {eindkas}" in p4
+    assert f"Basispad van de run (M); grondslag dividend: {voetnoot}." in p4
+    andere = "Uitkeerbaar" if grondslag == "beleid" else "Dividend volgens beleid"
+    assert andere not in p4
+
+
+def test_kasbrug_toont_emissie_en_inkoop_alleen_bij_een_bedrag() -> None:
+    transactie = {
+        "emissie": Aandelentransactie(bedrag=Decimal(10), prijs=Decimal(50)),
+        "vrijwillige_inkoop": Aandelentransactie(bedrag=Decimal(4), prijs=Decimal(50)),
+    }
+    rijen = schema8(rapportinvoer(run_document(jaar1=transactie)))["company_page"]["cash_bridge"]
+    namen = {r["name"]: r["value"] for r in rijen["rows"]}
+    assert (namen["Emissieopbrengst"], namen["Inkoopcash"]) == (10.0, 4.0)
+    rijen = _schema()["company_page"]["cash_bridge"]["rows"]
+    assert not {"Emissieopbrengst", "Inkoopcash"} & {r["name"] for r in rijen}
+
+
+@pytest.mark.parametrize(
+    ("jaar1", "soort"),
+    [
+        # MVP A.12 voorbeeld 5: jaarcash −5 bij buffer 30, en jaarcash 25 bij buffer 30.
+        ({"capexratio": Decimal(".15")}, "Financieringstekort"),
+        ({"cashcorrectie": Decimal(25)}, "Buffertekort"),
+    ],
+)
+def test_kasbuffer_toont_het_opgeslagen_tekort_met_zijn_soort(
+    monkeypatch: pytest.MonkeyPatch, jaar1: dict[str, Any], soort: str
+) -> None:
+    run: Any = run_document(jaar1=jaar1, buffer="30")
+    data = schema8(rapportinvoer(run))
+    opening, j1 = data["company_page"]["cash_buffer"]["rows"]
+    assert (opening["period"], opening["room"], opening["shortfall_label"]) == (
+        "Opening",
+        0.0,
+        None,
+    )
+    assert (j1["period"], j1["buffer"], j1["room"]) == ("J1", 30.0, None)
+    assert (j1["shortfall_label"], j1["shortfall"]) == (soort, 5.0)
+    p4 = _getekend(monkeypatch, data, "Het bedrijf")
+    assert f"{soort} 5,0" in p4
+    # Zonder tekort staat de bufferruimte er, zonder tekortlabel.
+    data = schema8(rapportinvoer(run_document(jaar1={"cashcorrectie": Decimal(20)}, buffer="15")))
+    (_, j1) = data["company_page"]["cash_buffer"]["rows"]
+    assert (j1["cash"], j1["buffer"], j1["room"], j1["shortfall_label"]) == (20.0, 15.0, 5.0, None)
+    assert "tekort" not in _getekend(monkeypatch, data, "Het bedrijf")

@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 from test_analytics import JAAR, PEILDATUM, _ev_invoer, _invoer, _met_verkoop, _verkoop
 
 from aimm.analytics._run_input import document_van
-from aimm.analytics.contracts import EvEbitdaVerkoop, EvPosten, FcfeVerkoop
+from aimm.analytics.contracts import EvEbitdaVerkoop, EvPosten, FcfeVerkoop, Uitkeringsbasis
 from aimm.analytics.run_contracts import Document, Run
 from aimm.analytics.run_output import bereken_run
 from aimm.application.rapport_schema import Rapportinvoer
@@ -50,8 +50,12 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
     lacunes: tuple[str, ...] = (),
     ebitda_nul: bool = False,
     verkoopmaatstaf: Literal["p_fcfe", "ev_ebitda"] | None = None,
+    jaar1: dict[str, Any] | None = None,
+    buffer: str = "0",
+    uitkeringsbasis: Uitkeringsbasis = "beleid",
 ) -> Document:
-    """Een berekende v5-run; `ebitda_nul` geeft EV/EBITDA-verkoop met EBITDA nul op elk pad."""
+    """Een berekende v5-run; `ebitda_nul` geeft EV/EBITDA-verkoop met EBITDA nul op elk pad.
+    `jaar1` wijzigt de jaarinvoer van elk pad, `buffer` is de buffer op het eerste jaarultimo."""
     if ebitda_nul:
         basis = _met_verkoop(
             _invoer(jaren=(replace(JAAR, ebitmarge=D(0)),)),
@@ -68,7 +72,11 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
             FcfeVerkoop(naam="P/FCFE", p_fcfe="zonder herwaardering"),
         )
     else:
-        basis = _met_verkoop(_invoer(), _verkoop(verkoop))
+        jaar = replace(JAAR, **(jaar1 or {}))
+        basis = _met_verkoop(_invoer(jaren=(jaar,), basis=uitkeringsbasis), _verkoop(verkoop))
+        basis = replace(
+            basis, scenarios=tuple(replace(s, bufferpad=(D(0), D(buffer))) for s in basis.scenarios)
+        )
     invoer = replace(basis, p0=D(100), q=D(q), beslissende_lacunes=lacunes)
     uitgiftebron = _bron(uitgifte)
     gevoeligheid: Document = {
