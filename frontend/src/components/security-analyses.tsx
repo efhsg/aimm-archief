@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useId, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { conceptName } from "@/components/dossier-overview";
 import { Badge, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent } from "@/components/ui";
 import type { components } from "@/generated/api";
@@ -629,26 +629,15 @@ function useReport(run: Analysis, securityId: string, onLocked: () => void) {
   return { busy, failure, made, download, clear };
 }
 
-// Een vastleggingstijd als [seconden, fractie]: Date houdt alleen milliseconden, de API levert
-// microseconden. De fractie wordt aangevuld tot gelijke lengte en als tekst vergeleken.
-function instant(value: string): [number, string] {
-  const match = /^(.*T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(.*)$/.exec(value);
-  return match ? [Date.parse(`${match[1]}${match[3]}`), (match[2] ?? "").padEnd(12, "0")] : [Date.parse(value), ""];
-}
-
-function recordedAfter(value: string, reference: string): boolean {
-  const [seconds, fraction] = instant(value);
-  const [limit, limitFraction] = instant(reference);
-  return seconds !== limit ? seconds > limit : fraction > limitFraction;
-}
-
-function AnalysisCard({ run, runs, snapshots, created, reselection, securityId, onLocked, onCreated }: {
-  run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; created: Created | null;
-  reselection: number; securityId: string; onLocked: () => void; onCreated: (made: Created) => void;
+function AnalysisCard({ run, runs, snapshots, newer, created, reselection, securityId, onLocked, onCreated, onPanel }: {
+  run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; newer: AnalysisSnapshot | undefined;
+  created: Created | null; reselection: number; securityId: string; onLocked: () => void;
+  onCreated: (made: Created) => void; onPanel: (open: boolean) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const [panel, setPanel] = useState(false);
+  const show = (open: boolean) => { setPanel(open); onPanel(open); };
   const report = useReport(run, securityId, onLocked);
   useEffect(() => {
     // Wacht bij Terug tot de browser de vorige scrollpositie heeft hersteld.
@@ -660,10 +649,7 @@ function AnalysisCard({ run, runs, snapshots, created, reselection, securityId, 
   }, [reselection]);
   const head = run.samenvatting;
   const money = amount(head.valuta);
-  // Dezelfde vergelijking bepaalt primaire knop en melding: een toegelaten snapshot dat later is
-  // vastgelegd dan dat van de nieuwste analyse, ook als een oudere analyse open staat.
-  const reference = runs[0]?.snapshot_vastgelegd;
-  const newer = reference == null ? undefined : snapshots.find((snapshot) => recordedAfter(snapshot.vastgelegd, reference));
+  // `newer` bepaalt primaire knop en melding, ook als een oudere analyse open staat.
   const reportable = run.rekenversie >= 5;
   const newPrimary = newer !== undefined || !reportable;
   const latest = snapshots[0]?.id === run.snapshot_id;
@@ -675,7 +661,7 @@ function AnalysisCard({ run, runs, snapshots, created, reselection, securityId, 
           {head.ouder_nummer != null && ` · variant van nr. ${head.ouder_nummer}`}</p>
       </div>
       {!panel && <div className="analysis-actions">
-        <button type="button" className={newPrimary ? "btn-primary" : undefined} onClick={() => setPanel(true)}>Nieuwe analyse</button>
+        <button type="button" className={newPrimary ? "btn-primary" : undefined} onClick={() => show(true)}>Nieuwe analyse</button>
         {reportable && <button type="button" className={newPrimary ? undefined : "btn-primary"} disabled={report.busy}
           onClick={() => void report.download()}>
           <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
@@ -686,8 +672,8 @@ function AnalysisCard({ run, runs, snapshots, created, reselection, securityId, 
       {newer && !panel && <p role="note" className="analysis-notice">Snapshot {formatDate(newer.peildatum)} is later vastgelegd dan dat van
         de nieuwste analyse. Maak een nieuwe analyse om de actuele koers en cijfers te gebruiken.</p>}
       {panel && <NewAnalysisPanel run={run} runs={runs} snapshots={snapshots} securityId={securityId}
-        onCancel={() => setPanel(false)} onLocked={onLocked}
-        onCreated={(made) => { setPanel(false); report.clear(); onCreated(made); }} />}
+        onCancel={() => show(false)} onLocked={onLocked}
+        onCreated={(made) => { show(false); report.clear(); onCreated(made); }} />}
       {created?.id === head.id && !report.made && <StatusLine>{created.created
         ? `Analyse nr. ${created.nummer} gemaakt · ${formatDateTime(created.tijdstip)}`
         : `Geen nieuwe analyse: nr. ${created.nummer} heeft dezelfde invoer en rekenversie (gemaakt ${formatDateTime(created.tijdstip)})`}</StatusLine>}
@@ -897,10 +883,10 @@ function UnknownRun({ name }: { name: string }) {
   </div>;
 }
 
-function AnalysisRequest({ securityId, name, runId, runs, snapshots, created, reselection, onLocked, onChanged, onCreated }: {
+function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, created, reselection, onLocked, onChanged, onCreated, onPanel }: {
   securityId: string; name: string; runId: string; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[];
-  created: Created | null; reselection: number; onLocked: () => void; onChanged: () => void;
-  onCreated: (made: Created) => void;
+  newer: AnalysisSnapshot | undefined; created: Created | null; reselection: number; onLocked: () => void; onChanged: () => void;
+  onCreated: (made: Created) => void; onPanel: (open: boolean) => void;
 }) {
   const [detail, setDetail] = useState<State<Analysis>>(null);
   const [attempt, setAttempt] = useState(0);
@@ -920,8 +906,8 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, created, re
   if ("data" in detail) {
     const run = detail.data;
     return <>
-      <AnalysisCard run={run} runs={runs} snapshots={snapshots} created={created} reselection={reselection}
-        securityId={securityId} onLocked={onLocked} onCreated={onCreated} />
+      <AnalysisCard run={run} runs={runs} snapshots={snapshots} newer={newer} created={created} reselection={reselection}
+        securityId={securityId} onLocked={onLocked} onCreated={onCreated} onPanel={onPanel} />
       <AdviceCard run={run} securityId={securityId} onLocked={onLocked}
         onSaved={(decision) => {
           setDetail({ data: {
@@ -951,13 +937,13 @@ function NoAnalysis({ snapshots }: { snapshots: AnalysisSnapshot[] }) {
   </article>;
 }
 
-// Een mislukte lezing van de toegelaten snapshots houdt een eerder geladen lijst vast en meldt
-// de fout apart; zonder geladen lijst wordt de fout de toestand van het onderdeel.
-function keepSnapshots(failure: unknown, setSnapshots: Dispatch<SetStateAction<State<AnalysisSnapshot[]>>>,
-  setSnapshotFailure: (failure: unknown) => void) {
-  setSnapshots((current) => current !== null && "data" in current ? current : { failure });
-  setSnapshotFailure(failure);
+// Een mislukte herlezing houdt een eerder geladen lijst vast; zonder geladen lijst wordt de fout
+// de toestand van het onderdeel.
+function keep<T>(failure: unknown) {
+  return (current: State<T>): State<T> => current !== null && "data" in current ? current : { failure };
 }
+
+type Unread = { list: "Analyses" | "Toegelaten snapshots"; failure: unknown };
 
 export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevision, reselection, onLocked }: {
   securityId: string; name: string; runId: string; active: boolean; snapshotRevision: number; reselection: number;
@@ -967,81 +953,79 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   const [snapshots, setSnapshots] = useState<State<AnalysisSnapshot[]>>(null);
   const [attempt, setAttempt] = useState(0);
   const [created, setCreated] = useState<Created | null>(null);
-  const [snapshotFailure, setSnapshotFailure] = useState<unknown>(null);
-  const [snapshotRetry, setSnapshotRetry] = useState(0);
-  // Elke lezing van de toegelaten snapshots krijgt een volgnummer; alleen de laatst gestarte
-  // zet de lijst, zodat een ouder antwoord een nieuwer niet overschrijft.
-  const snapshotRead = useRef(0);
+  const [unread, setUnread] = useState<Unread | null>(null);
+  const [retry, setRetry] = useState(0);
+  // Zolang het paneel Nieuwe analyse open staat, blijft die analyse getoond, ook als een herlezing
+  // een nieuwere analyse oplevert of Analyse uit beeld is: paneel, weigering en lopende aanvraag
+  // blijven dan staan. Een andere gekozen analyse sluit het paneel.
+  const [held, setHeld] = useState<string | null>(null);
+  if (held !== null && runId && runId !== held) setHeld(null);
+  // Telt de hier bevestigde nieuwe analyses (HTTP 201) en onthoudt bij welke telling de
+  // snapshotlijst is gelezen: de vergelijking in een lijst van vóór zo'n analyse geldt niet meer.
+  const [additions, setAdditions] = useState(0);
+  const [compared, setCompared] = useState(0);
+  // Elke lezing haalt eerst de analyselijst en daarna de toegelaten snapshots op en zet ze samen:
+  // bij het laden, na een nieuwe analyse of beslissing, bij terugkeer naar Analyse en na elke
+  // geslaagde snapshotopslag, ook als die pas afrondt nadat Analyse al weer in beeld is.
+  // De snapshotlezing draagt de vergelijking van de server met de nieuwste analyse
+  // (`later_dan_nieuwste_analyse`, in één transactie gelezen); alleen zij bepaalt primaire knop en
+  // melding. Ze start na de analyselijst en is dus nooit ouder dan die lijst.
+  // Een nieuwe lezing breekt de vorige af, zodat een ouder antwoord een nieuwer niet overschrijft.
+  // Mislukt een herlezing, dan blijft de geladen lijst staan en blijven paneel en lopende
+  // aanvraag intact.
+  const wasActive = useRef(active);
   useEffect(() => {
+    const left = wasActive.current && !active;
+    wasActive.current = active;
+    if (left) return;
     const controller = new AbortController();
-    const read = ++snapshotRead.current;
-    const fail = (failure: unknown, set: (state: { failure: unknown }) => void) => {
+    const settled = <T,>(read: Promise<T>) => read.then((data) => ({ data }), (failure: unknown) => ({ failure }));
+    void (async () => {
+      const runsRead = await settled(listAnalyses(securityId, controller.signal));
       if (controller.signal.aborted) return;
-      if (isUnauthorized(failure)) onLocked();
-      else set({ failure });
-    };
-    listAnalyses(securityId, controller.signal).then(
-      (data) => { if (!controller.signal.aborted) setRuns({ data }); }, (failure: unknown) => fail(failure, setRuns));
-    listAnalysisSnapshots(securityId, controller.signal).then(
-      (data) => {
-        if (controller.signal.aborted || read !== snapshotRead.current) return;
-        setSnapshots({ data });
-        setSnapshotFailure(null);
-      },
-      (failure: unknown) => {
-        if (read === snapshotRead.current) fail(failure, (state) => keepSnapshots(state.failure, setSnapshots, setSnapshotFailure));
-      });
+      const snapshotsRead = await settled(listAnalysisSnapshots(securityId, controller.signal));
+      if (controller.signal.aborted) return;
+      const failures: Unread[] = [];
+      if ("failure" in runsRead) failures.push({ list: "Analyses", failure: runsRead.failure });
+      if ("failure" in snapshotsRead) failures.push({ list: "Toegelaten snapshots", failure: snapshotsRead.failure });
+      if (failures.some((item) => isUnauthorized(item.failure))) {
+        onLocked();
+        return;
+      }
+      setRuns("data" in runsRead ? runsRead : keep(runsRead.failure));
+      setSnapshots("data" in snapshotsRead ? snapshotsRead : keep(snapshotsRead.failure));
+      if ("data" in snapshotsRead) setCompared(additions);
+      setUnread(failures[0] ?? null);
+    })();
     return () => controller.abort();
-  }, [securityId, onLocked, attempt]);
-  // Lees de toegelaten snapshots opnieuw bij terugkeer naar Analyse en na elke geslaagde
-  // snapshotopslag, ook als die pas afrondt nadat Analyse al weer in beeld is. Knop, melding
-  // en snapshotkeuze volgen dan zonder herladen.
-  // Mislukt een herlezing, dan blijft de laatst geladen lijst staan en blijven paneel en lopende
-  // aanvraag intact; Opnieuw proberen herhaalt alleen die herlezing.
-  const seen = useRef({ active, snapshotRevision, snapshotRetry });
-  useEffect(() => {
-    const returned = active && !seen.current.active;
-    const saved = snapshotRevision !== seen.current.snapshotRevision;
-    const retried = snapshotRetry !== seen.current.snapshotRetry;
-    seen.current = { active, snapshotRevision, snapshotRetry };
-    if (!returned && !saved && !retried) return;
-    const controller = new AbortController();
-    const read = ++snapshotRead.current;
-    listAnalysisSnapshots(securityId, controller.signal).then(
-      (data) => {
-        if (controller.signal.aborted || read !== snapshotRead.current) return;
-        setSnapshots({ data });
-        setSnapshotFailure(null);
-      },
-      (failure: unknown) => {
-        if (controller.signal.aborted || read !== snapshotRead.current) return;
-        if (isUnauthorized(failure)) onLocked();
-        else keepSnapshots(failure, setSnapshots, setSnapshotFailure);
-      });
-    return () => controller.abort();
-  }, [active, snapshotRevision, snapshotRetry, securityId, onLocked]);
+  }, [securityId, onLocked, attempt, active, snapshotRevision, retry, additions]);
+  const reload = () => {
+    setRuns(null); setSnapshots(null); setUnread(null); setHeld(null); setAttempt((value) => value + 1);
+  };
 
   if (runs === null || snapshots === null) return <div className="card card-b"><Loading>Analyses laden…</Loading></div>;
   if ("failure" in runs || "failure" in snapshots) {
     const failure = "failure" in runs ? runs.failure : "failure" in snapshots ? snapshots.failure : null;
-    return <LoadError onRetry={() => {
-      setRuns(null); setSnapshots(null); setSnapshotFailure(null); setAttempt((value) => value + 1);
-    }}>
-      {errorMessage(failure)}
-    </LoadError>;
+    return <LoadError onRetry={reload}>{errorMessage(failure)}</LoadError>;
   }
   if (runs.data.length === 0) return <section className="analysis"><NoAnalysis snapshots={snapshots.data} /></section>;
-  const chosen = runId || (runs.data[0]?.id ?? "");
-  const known = runs.data.some((run) => run.id === chosen);
+  const chosen = runId || held || (runs.data[0]?.id ?? "");
+  // Een hier gemaakte analyse is door het POST-antwoord bevestigd en opent ook als de analyselijst
+  // daarna niet is gelezen.
+  const known = runs.data.some((run) => run.id === chosen) || created?.id === chosen;
+  // Zonder gelezen analyselijst is van een andere analyse onbekend of ze bestaat.
+  if (!known && unread?.list === "Analyses") return <LoadError onRetry={reload}>{errorMessage(unread.failure)}</LoadError>;
+  const newer = compared === additions ? snapshots.data.find((snapshot) => snapshot.later_dan_nieuwste_analyse) : undefined;
   return <section className="analysis">
-    {snapshotFailure !== null && <LoadError onRetry={() => { setSnapshotFailure(null); setSnapshotRetry((value) => value + 1); }}>
-      Toegelaten snapshots niet opnieuw gelezen: {errorMessage(snapshotFailure)}
+    {unread !== null && <LoadError onRetry={() => { setUnread(null); setRetry((value) => value + 1); }}>
+      {unread.list} niet opnieuw gelezen: {errorMessage(unread.failure)}
     </LoadError>}
     {known ? <AnalysisRequest key={chosen} securityId={securityId} name={name} runId={chosen} runs={runs.data}
-      snapshots={snapshots.data} created={created} reselection={reselection} onLocked={onLocked}
-      onChanged={() => setAttempt((value) => value + 1)}
+      snapshots={snapshots.data} newer={newer} created={created} reselection={reselection} onLocked={onLocked}
+      onChanged={() => setAttempt((value) => value + 1)} onPanel={(open) => setHeld(open ? chosen : null)}
       onCreated={(made) => {
         setCreated(made);
+        if (made.created) setAdditions((value) => value + 1);
         setAttempt((value) => value + 1);
         window.location.hash = `analyse/${made.id}`;
       }} /> : <UnknownRun name={name} />}

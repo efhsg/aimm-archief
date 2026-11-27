@@ -151,7 +151,89 @@ Controles ronde 5:
 
 Nog open:
 
-- De schermregel vergelijkt nu zelf twee opgeslagen tijdstempels. Dat is geen berekening van een waarde, maar wel dezelfde vergelijking als `later_dan_nieuwste_analyse` in de API. Die vlag gebruikt het scherm niet meer; de API blijft ongewijzigd.
+- De schermregel vergelijkt nu zelf twee opgeslagen tijdstempels. Dat is geen berekening van een waarde, maar wel dezelfde vergelijking als `later_dan_nieuwste_analyse` in de API. Die vlag gebruikt het scherm niet meer; de API blijft ongewijzigd. (Vervangen in ronde 7: de vlag bepaalt knop en melding weer; de eigen vergelijking is weg.)
+- `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement).
+- `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
+- R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.
+
+## Herstel ronde 6 (R6-F1)
+
+| Bevinding | Wijziging en waarom de eis nu geldt | Bewijs |
+|---|---|---|
+| R6-F1 · primaire knop na een analyse uit een andere tab | Resultaat 3: **Rapport maken** is primair bij een v5-run zonder later toegelaten snapshot. De kaart vergeleek de nieuwe snapshotlijst met een analyselijst die alleen bij het laden en na een eigen handeling werd gelezen. `SecurityAnalyses` heeft nu één lezing die `GET …/analyses` en `GET …/analyses/snapshots` samen ophaalt en samen zet: bij het laden, na een nieuwe analyse of beslissing, bij terugkeer naar Analyse, na elke geslaagde snapshotopslag en bij **Opnieuw proberen**. De referentie van knop en melding (`runs[0].snapshot_vastgelegd`) is daardoor de actuele nieuwste analyse. De snapshotlijst wordt alleen vervangen samen met een gelezen analyselijst; de kaart vergelijkt dus nooit nieuwere snapshots met een oudere analyselijst. Een expliciet gekozen analyse (`#analyse/<id>`) blijft de getoonde; zonder gekozen run (`#analyse`) toont de kaart de nieuwste. (De referentie `runs[0].snapshot_vastgelegd` is in ronde 7 vervangen door de serververgelijking.) | Browserproef stap ‘R6’ met twee tabs, zie hieronder. Tegenproef met de oude kaartcode faalt op precies R6-F1. |
+| Vertraagde antwoorden | Elke nieuwe lezing breekt de vorige af (`AbortController` in de opruiming van het ene effect) en een afgebroken lezing zet niets. De twee aparte lezingen met volgnummer zijn vervallen. | Stap ‘R6’: de eerste herlezing van de analyselijst krijgt het antwoord van vóór de variant pas na de latere herlezing; de lijst blijft nr. 5 tonen. |
+| Leesfout tijdens een lopende aanmaak | Een mislukte herlezing houdt de geladen lijsten vast (`keep`) en staat apart als `alert` met **Opnieuw proberen**: ‘Analyses niet opnieuw gelezen: …’ of ‘Toegelaten snapshots niet opnieuw gelezen: …’. Paneel en POST blijven gemonteerd. Zolang het paneel **Nieuwe analyse** open staat, blijft de geopende analyse getoond (`held`), ook als een herlezing al een nieuwere analyse oplevert. Zonder dat verving de herlezing van de analyselijst de kaart zodra de server de variant had opgeslagen, en brak ze de lopende POST af; de bestaande R4-proef viel daarop. Is de gekozen analyse na een mislukte analyselezing niet in de geladen lijst, dan toont het onderdeel de fout met **Opnieuw proberen** in plaats van ‘bestaat niet’. | Stap ‘R4’ (ongewijzigd scenario, snapshotlezing 503) en de nieuwe stap ‘analyselijst 503 tijdens aanvraag’. |
+
+Verloop van stap R6 (herstelde code; `artifacts/proef-ui.mjs`, niet gecommit; log `artifacts/proef-ui-nieuwe-analyse-20261127T021354Z.log`):
+
+1. **Tab 1 vooraf.** Adres `#analyse/<id nr. 4>`, ‘Analyse nr. 4’, ‘snapshot 24 nov 2026 · variant van nr. 3’, v5. 25 nov is later vastgelegd: **Nieuwe analyse** primair, melding ‘Snapshot 25 nov 2026 is later vastgelegd …’.
+2. **Tab 2.** Keuze ‘25 nov 2026 (nieuwste)’, **Analyse maken**: 201 · nr. 5 op snapshot 2026-11-25.
+3. **Tab 1 terug naar Analyse zonder herladen** (Snapshots, daarna Terug naar `#analyse/<id nr. 4>`). Lezingen `/analyses` en `/analyses/snapshots`, 0 paginaladingen, de paginamarkering staat er nog. De kaart toont nog ‘Analyse nr. 4’ op 24 nov; **Rapport maken** primair, geen melding; Alle analyses toont 5, 4, 2, 3.
+4. **Vertraagd oud antwoord.** Het vastgehouden antwoord met de nummers 4, 3, 2, 1 is daarna vrijgegeven; kaart en lijst zijn ongewijzigd (nr. 5 staat er nog, **Rapport maken** primair). Die oude lezing was al afgebroken bij het verlaten van Analyse; of de browser het antwoord nog heeft ontvangen is niet vastgesteld.
+5. **Via het tabblad Analyse** (`#analyse`): ‘Analyse nr. 5’, ‘snapshot 25 nov 2026, de nieuwste · variant van nr. 4’, **Rapport maken** primair, geen melding.
+6. **Analyselijst 503 tijdens een lopende aanmaak.** Snapshot 26 nov opgeslagen (201); melding over 26 nov en **Nieuwe analyse** primair. **Analyse maken** op ‘26 nov 2026 (nieuwste)’: de server slaat 201 · nr. 6 op, het antwoord wordt vastgehouden. Terugkeer naar Analyse geeft `GET …/analyses` 503: ‘Analyses niet opnieuw gelezen: De API is niet bereikbaar.’, keuze 26 nov behouden, knop ‘Bezig…’, kaart nog nr. 5. Na vrijgave: adres `#analyse/<id nr. 6>`, de lijst geeft nog 503 en het onderdeel toont ‘De API is niet bereikbaar.’ met **Opnieuw proberen**. Daarna opent ‘Analyse nr. 6’ met ‘Analyse nr. 6 gemaakt · 27 nov 2026, 02:14’, **Rapport maken** primair, geen melding.
+
+De eerdere proeven slaagden in dezelfde run: weigering in het paneel, **Analyse maken** met statusregel, PDF-download, herhaling, R2-F1, R3-F1 (201 · nr. 3, keuze 3 nov behouden, ‘Bezig…’), R4-F1 (2 keer 503 op de snapshotlijst, lijst en keuze 24 nov behouden, nr. 4 opent) en R5-F1. R5-F1 loopt nu na R6 en gebruikt daarom snapshot 27 nov: melding over 27 nov bij nr. 6 als nieuwste, daarna 201 · nr. 7 met snapshotlijst 503, **Rapport maken** primair zonder melding, ook met nr. 4 open en na **Opnieuw proberen**. In R4 leest **Opnieuw proberen** nu beide lijsten (`/analyses` en `/analyses/snapshots`) en niet het analysedetail; de proef eist dat in plaats van alleen de snapshotlijst.
+
+Tegenproef (oude kaartcode uit `git show HEAD:…security-analyses.tsx`, daarna teruggezet; log `artifacts/proef-ui-nieuwe-analyse-20261127T021248Z.log`): bij stap 3 leest tab 1 alleen `/analyses/snapshots`, houdt **Nieuwe analyse** primair en meldt ‘Snapshot 25 nov 2026 is later vastgelegd dan dat van de nieuwste analyse’. De proef stopt met ‘MISLUKT Error: R6-F1: na terugkeer geen Rapport maken primair, melding aanwezig, andere analyse of pagina herladen’, exit 1.
+
+Controles ronde 6:
+
+- `npx tsc --noEmit -p .` en `npx eslint src/components/security-analyses.tsx` in `frontend/`: exit 0.
+- Browserproef (`artifacts/proef-ui.sh` en `proef-ui.mjs`, niet gecommit): PROEF GESLAAGD, exit 0, log `artifacts/proef-ui-nieuwe-analyse-20261127T021354Z.log`. `scrollWidth` is 1280 op 1280 px en 375 op 375 px, licht en donker.
+- `sh scripts/check.sh` is in deze ronde niet zelf gedraaid; dat doet de server in de lus.
+
+Nog open:
+
+- Met het paneel open blijft de geopende analyse staan, ook als `#analyse` intussen een nieuwere analyse kent; na **Annuleren** toont `#analyse` de nieuwste. De spec noemt dit niet; het is nodig om paneel, weigering en lopende aanvraag te behouden.
+- Analyse verlaten breekt een lopende lezing af; de terugkeer leest opnieuw. Een mislukte herlezing bij ‘Nog geen analyse’ heeft geen eigen melding.
+- `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement).
+- `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
+- R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.
+
+## Herstel ronde 7 (R7-F1 en R7-F2, onderzoek #3398)
+
+| Bevinding | Wijziging en waarom de eis nu geldt | Bewijs |
+|---|---|---|
+| R7-F1 · opslag in een andere tab tussen de twee lezingen | Resultaat 3: **Rapport maken** is primair bij een v5-run zonder later toegelaten snapshot. De kaart combineerde twee antwoorden: `runs[0].snapshot_vastgelegd` uit `GET …/analyses` tegen `vastgelegd` uit `GET …/analyses/snapshots`. Een opslag tussen die twee lezingen gaf een onjuiste uitkomst. Nu bepaalt alleen de snapshotlezing knop en melding, met de bestaande serververgelijking `later_dan_nieuwste_analyse`: `analyse_snapshots` leest de nieuwste analyse en de toegelaten snapshots in één transactie. De eigen tijdvergelijking (`instant`, `recordedAfter`) is weg; het scherm vergelijkt niets meer zelf. De lezing haalt eerst de analyselijst en daarna de snapshotlijst op en zet beide samen. De vergelijking is dus nooit ouder dan de getoonde analyselijst. API en backend zijn ongewijzigd. | Browserproef stap ‘R7-F1’, zie hieronder. Tegenproef met de kaartcode van ronde 6 faalt op precies R7-F1. |
+| R7-F2 · variant openen bij 503 op de analyselijst | Resultaat 3: de variant opent met aanmaakstatus. De gekozen analyse moest in de geladen analyselijst staan; faalde de herlezing na HTTP 201, dan stond er alleen een foutmelding. Nu geldt een analyse die het POST-antwoord bevestigt (`created.id`) ook als bekend. `AnalysisRequest` haalt het detail op via die run-ID. De melding ‘Analyses niet opnieuw gelezen: …’ met **Opnieuw proberen** staat erboven; Alle analyses toont de laatst gelezen lijst. | Browserproef stap ‘R7-F2’, zie hieronder. |
+| Mislukte snapshotlezing (R4-F1 en R5-F1 behouden) | Een mislukte snapshotlezing houdt de geladen lijst vast, met de melding en **Opnieuw proberen**; paneel en lopende aanvraag blijven staan. De vergelijking in die lijst is na een hier gemaakte analyse (HTTP 201) van vóór die analyse. `SecurityAnalyses` telt daarom de bevestigde nieuwe analyses (`additions`) en onthoudt bij welke telling de snapshotlijst is gelezen (`compared`). Zijn die ongelijk, dan toont de kaart geen later snapshot: geen melding en **Rapport maken** primair vanaf v5, tot een snapshotlezing slaagt. Een herhaalde POST (HTTP 200) verandert de telling niet. | Stappen ‘R4’ en ‘R5’ in dezelfde run, ongewijzigd scenario. |
+
+Verloop (herstelde code; `artifacts/proef-ui.mjs`, niet gecommit; log `artifacts/proef-ui-nieuwe-analyse-20261127T081320Z.log`):
+
+1. **Tab 1 vooraf.** `#analyse/<id nr. 4>`, v5 op snapshot 24 nov; 25 nov is later vastgelegd: **Nieuwe analyse** primair met de melding over 25 nov.
+2. **Lezing 1 in tab 1** (Snapshots, daarna Terug). `GET …/analyses` is afgeleverd met de nummers 4, 3, 2, 1. De proef houdt `GET …/analyses/snapshots` vast vóór ze de server bereikt.
+3. **Tab 2 tussen de twee lezingen.** Keuze ‘25 nov 2026 (nieuwste)’, **Analyse maken**: 201 · nr. 5 op snapshot 2026-11-25.
+4. **Snapshotlezing vrijgegeven.** De server antwoordt voor alle vijf toegelaten snapshots `later_dan_nieuwste_analyse: false`. Tab 1 toont ‘Analyse nr. 4’ op 24 nov, **Rapport maken** primair, geen melding, 0 paginaladingen. Alle analyses toont nog 4, 2, 3 (en nr. 1 ingeklapt): de lijst van vóór de opslag.
+5. **Vertraagd oud antwoord** (R6): het vastgehouden antwoord van een eerdere analyselezing is daarna afgeleverd; knop en lijst zijn ongewijzigd.
+6. **Volgende terugkeer** (R6-F1): Alle analyses toont 5, 4, 2, 3; **Rapport maken** primair. Via het tabblad Analyse opent nr. 5 op ‘25 nov 2026, de nieuwste’.
+7. **R7-F2.** Snapshot 26 nov opgeslagen; melding en **Nieuwe analyse** primair. **Analyse maken** op 26 nov: de server slaat 201 · nr. 6 op, het antwoord wordt vastgehouden en de analyselijst geeft 503 (‘Analyses niet opnieuw gelezen: …’, keuze behouden, ‘Bezig…’). Na vrijgave, zonder klik op **Opnieuw proberen**: lezingen `/analyses 503`, `/analyses/snapshots 200` en `/analyses/<nr. 6> 200`. Adres `#analyse/<id nr. 6>`, ‘Analyse nr. 6’, ‘Modelzone KOPEN q gehaald’, statusregel ‘Analyse nr. 6 gemaakt · 27 nov 2026, 08:14’, **Rapport maken** primair, geen melding over een later snapshot. De leesfout staat erboven; Alle analyses toont 5, 4, 2, 3. Na **Opnieuw proberen**: geen fout, lijst 6, 5, 4, 2, 3, statusregel staat er nog.
+8. **R4 en R5 ongewijzigd.** R4: 2 keer 503 op de snapshotlijst, lijst en keuze 24 nov behouden, ‘Bezig…’, daarna opent nr. 4 met statusregel. R5: lijst met 27 nov `true`, 201 · nr. 7 op 27 nov met snapshotlijst 503: statusregel ‘Analyse nr. 7 gemaakt’, **Rapport maken** primair, geen melding, leesfout zichtbaar; ook met nr. 4 open en na **Opnieuw proberen** (200).
+
+Tegenproef (kaartcode van ronde 6, daarna teruggezet en met `cmp` gelijk bevonden; log `artifacts/proef-ui-nieuwe-analyse-20261127T081650Z.log`): na stap 4 houdt tab 1 **Nieuwe analyse** primair met ‘Snapshot 25 nov 2026 is later vastgelegd dan dat van de nieuwste analyse’, terwijl het serverantwoord overal `false` geeft. De proef stopt met ‘MISLUKT Error: R7-F1: na opslag tussen de twee lezingen geen Rapport maken primair, …’, exit 1.
+
+Controles ronde 7:
+
+- `npx tsc --noEmit -p .` en `npx eslint src/components/security-analyses.tsx` in `frontend/`: exit 0.
+- Browserproef (`artifacts/proef-ui.sh` en `proef-ui.mjs`, niet gecommit): PROEF GESLAAGD, exit 0, log `artifacts/proef-ui-nieuwe-analyse-20261127T081320Z.log`. De eerdere stappen (weigering, statusregel, PDF, herhaling, R2-F1, R3-F1) slaagden in dezelfde run. `scrollWidth` is 1280 op 1280 px en 375 op 375 px, licht en donker.
+- `sh scripts/check.sh` en de volledige integratiesuite zijn in deze ronde niet zelf gedraaid; dat doet de server in de lus.
+
+### Onderzoek #3398
+
+De serverrun gaf 1 mislukt, 203 geslaagd: `test_a_limit_fails_the_extraction_and_stops_the_process[limited2-pdftotext]` op werker gw1, met `assert ['pdftotext -v '] == []`.
+
+- **Oorzaak.** `_pdftotext_processes()` in `tests/test_document_text_integration.py` leest heel `/proc` van de container en telt elk proces waarvan het eerste argument op `pdftotext` eindigt. De suite draait met vier xdist-werkers in één container. Elke `PdfText`-instantie bepaalt haar versie één keer met `pdftotext -v`; elke test die een PDF uitleest, start dat proces dus. De scan telde zo'n versieproces van een ander proces. Het eigen proces van de test is het niet: de uitlezing onder de limiet heeft de argumenten `-enc UTF-8 -layout <pad> -`, en `subprocess.run` wacht op de eigen `pdftotext -v` vóór het terugkeert.
+- **Bewijs.** `artifacts/it-3398.log`: `docker compose run --rm test pytest -m integration -n 0 <deze test>` gaf 3 geslaagd, exit 0. Dezelfde opdracht naast een los proces dat `pdftotext -v` herhaalt, gaf 2 mislukt en 1 geslaagd, exit 1, twee keer met precies `assert ['pdftotext -v '] == []`.
+- **Wat ontbreekt.** Welke test op welke werker op dat moment `pdftotext -v` draaide, staat niet in het serverlog (geen tijden of volgorde per werker). Kandidaten zijn de andere tests in hetzelfde bestand en `test_documents_integration.py` en `test_document_delete_integration.py`.
+- **Verband met deze opdracht.** Geen: het testbestand en de pdftotext-adapter zijn niet gewijzigd, en deze ronde raakt alleen `security-analyses.tsx`. De test is niet aangepast; de spec noemt het bestand niet. Een herstel zou de scan beperken tot kindprocessen van het eigen proces of tot opdrachtregels met het eigen documentpad.
+
+Nog open:
+
+- Mislukt de snapshotlezing na een hier gemaakte analyse op een ouder snapshot, dan staat **Rapport maken** primair tot **Opnieuw proberen** slaagt, ook als er een later toegelaten snapshot is. De leesfout staat dan in beeld. Het scherm heeft op dat moment geen serververgelijking voor de nieuwe nieuwste analyse en leidt er zelf geen af.
+- De analyselijst kan één lezing achterlopen op de vergelijking (stap 4: geen melding, nr. 5 nog niet in de lijst). Een volgende lezing haalt dat in; het scherm vraagt de server niet uit zichzelf opnieuw.
+- De lezing is nu twee aanvragen na elkaar in plaats van tegelijk.
+- #3398 kan terugkomen zolang de scan processen van andere werkers telt.
+- Met het paneel open blijft de geopende analyse staan, ook als `#analyse` intussen een nieuwere analyse kent.
 - `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement).
 - `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
 - R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.
