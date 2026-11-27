@@ -1212,7 +1212,7 @@ bronnen = paginas[4].split("Bronnen en vindplaatsen", 1)[1].split(" Begrippen ",
 assert not any("ifrs-full:" in p or "Financials." in p for p in paginas), "ruwe vindplaats"
 herkomsten = set(json.load(open(herkomsten)))
 labels = re.findall(r"F \[\d+\] ((?:ESEF|EODHD|Document) · \S+) · ", bronnen)
-assert labels and len(labels) == len(set(labels)) and set(labels) <= herkomsten, (labels, herkomsten)
+assert len(labels) == len(set(labels)) and set(labels) == herkomsten, (labels, herkomsten)
 for nr in range(4):
     for marker in sorted(set(re.findall(r"\[\d+\]", paginas[nr]))):
         assert marker in bronnen, (nr + 1, marker)

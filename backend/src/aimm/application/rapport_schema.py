@@ -10,6 +10,7 @@ Een ontbrekend of ongeldig verplicht veld geeft ValueError met de oorzaak.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date
@@ -22,7 +23,13 @@ from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
 from aimm.application.analysis_read import verkoopsoort
 from aimm.application.use_cases import snapshot_boekjaren
 from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
-from aimm.evidence.contracts import Citation, ManualObservation, Snapshot, SnapshotValue
+from aimm.evidence.contracts import (
+    Citation,
+    ManualObservation,
+    Snapshot,
+    SnapshotSource,
+    SnapshotValue,
+)
 from aimm.evidence.contracts import Document as EvidenceDocument
 from aimm.securities.contracts import Security
 
@@ -176,6 +183,7 @@ class Bronnen:
 
     rijen: list[Data] = field(default_factory=list)
     _sleutels: dict[tuple[str, ...], int] = field(default_factory=dict)
+    _plaatsen: dict[int, list[str]] = field(default_factory=dict)
 
     def nummer(self, sleutel: tuple[str, ...], bron: Data) -> int:
         if sleutel not in self._sleutels:
@@ -191,34 +199,45 @@ class Bronnen:
         gebruikte vindplaatsen, en de datum of het datumbereik van de gebruikte waarden. De
         vindplaats per waarde blijft in Evidence en het snapshot.
         """
-        nummers: list[int] = []
-        for bron in waarde.sources:
-            soort = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}[bron.source]
-            label = bron.origin if bron.source == "esef" else bron.origin[:8]
-            nummer = self.nummer(
-                ("snapshot", bron.source, bron.origin),
-                {
-                    "title": f"{soort} · {label}",
-                    "short_title": soort,
-                    "kind": "snapshot",
-                    "url": None,
-                    "date_from": None,
-                    "date": None,
-                    "location": None,
-                    # De snapshotdatum staat één keer in de voetnoot van p. 5.
-                    "detail": None,
-                },
-            )
-            rij = self.rijen[nummer - 1]
-            dag = bron.on_date or (waarde.period.end if waarde.period else waarde.on_date)
-            if dag is not None:
-                rij["date_from"] = min(rij["date_from"] or dag.isoformat(), dag.isoformat())
-                rij["date"] = max(rij["date"] or dag.isoformat(), dag.isoformat())
-            plaatsen = rij["location"].split(", ") if rij["location"] else []
-            if bron.source == "document" and bron.source_path not in plaatsen:
-                rij["location"] = ", ".join([*plaatsen, bron.source_path])
-            nummers.append(nummer)
-        return sorted(set(nummers))
+        return sorted({self._herkomst(bron, waarde) for bron in waarde.sources})
+
+    def overige_herkomsten(self, waarden: Iterable[SnapshotValue]) -> None:
+        """Registreer de herkomsten van het runsnapshot die p. 1-4 niet gebruiken, met hun
+        eigen waarden, zodat p. 5 elke herkomst van de run noemt."""
+        gebruikt = set(self._sleutels)
+        for waarde in waarden:
+            for bron in waarde.sources:
+                if ("snapshot", bron.source, bron.origin) not in gebruikt:
+                    self._herkomst(bron, waarde)
+
+    def _herkomst(self, bron: SnapshotSource, waarde: SnapshotValue) -> int:
+        soort = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}[bron.source]
+        label = bron.origin if bron.source == "esef" else bron.origin[:8]
+        nummer = self.nummer(
+            ("snapshot", bron.source, bron.origin),
+            {
+                "title": f"{soort} · {label}",
+                "short_title": soort,
+                "kind": "snapshot",
+                "url": None,
+                "date_from": None,
+                "date": None,
+                "location": None,
+                # De snapshotdatum staat één keer in de voetnoot van p. 5.
+                "detail": None,
+            },
+        )
+        rij = self.rijen[nummer - 1]
+        dag = bron.on_date or (waarde.period.end if waarde.period else waarde.on_date)
+        if dag is not None:
+            rij["date_from"] = min(rij["date_from"] or dag.isoformat(), dag.isoformat())
+            rij["date"] = max(rij["date"] or dag.isoformat(), dag.isoformat())
+        # Een vindplaats mag zelf een komma bevatten: houd de lijst apart bij.
+        plaatsen = self._plaatsen.setdefault(nummer, [])
+        if bron.source == "document" and bron.source_path not in plaatsen:
+            plaatsen.append(bron.source_path)
+            rij["location"] = ", ".join(plaatsen)
+        return nummer
 
     def citaat(self, citaat: Citation, document: EvidenceDocument | None) -> int:
         """Een vastgelegd citaat: document, vindplaats, revisie en publicatiedatum."""
@@ -906,7 +925,10 @@ def _pagina2(ctx: _Context, ladder: Data) -> Data:
             {
                 "label": "KOERS P0 · F",
                 "value": ctx.geld(ctx.p0),
-                "lines": [f"koersdatum {datum_kort(ctx.koersdatum)}"],
+                "lines": [
+                    f"koersdatum {datum_kort(ctx.koersdatum)} "
+                    + " ".join(f"[{n}]" for n in _p0_bronnen(ctx))
+                ],
             },
             {
                 "label": "KOOPGRENS K(q) · M",
@@ -1087,17 +1109,17 @@ def _feiten(
     periode, waarden = boekjaar
     deler, eenheid = schaal
     items: list[Data] = []
-    refs: set[int] = set()
     lacunes = []
     for begrip, naam, soort in begrippen:
         waarde = waarden.get(begrip)
         if waarde is None:
             lacunes.append(ontbreekt(naam))
             continue
-        refs.update(ctx.bronnen.snapshotwaarde(waarde))
         items.append(
             {
                 "name": naam,
+                # Elk bedrag draagt de markeringen van zijn eigen herkomsten.
+                "source_refs": ctx.bronnen.snapshotwaarde(waarde),
                 "value": float(waarde.value) / deler,
                 "unit": eenheid,
                 "format": "number",
@@ -1109,7 +1131,6 @@ def _feiten(
     return {
         "title": {"label": "F", "text": titel},
         "period": periode,
-        "source_refs": sorted(refs),
         "mode": "bars",
         "items": items,
         "note": " ".join(lacunes),
@@ -1576,6 +1597,8 @@ def schema8(invoer: Rapportinvoer) -> Data:
     pagina2 = _pagina2(ctx, ladder)
     pagina3 = _pagina3(ctx, waardering, _rapportcurve(ctx, curve, ladder, passend))
     pagina4 = _pagina4(ctx)
+    # P. 5 noemt elke herkomst van het runsnapshot, ook een die p. 1-4 niet gebruiken.
+    ctx.bronnen.overige_herkomsten(invoer.snapshot.values)
     pagina5 = _pagina5(ctx)  # na de andere pagina's: het bronregister is dan volledig
     security = invoer.security
     return {

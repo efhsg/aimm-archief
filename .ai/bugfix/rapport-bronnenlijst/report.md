@@ -148,3 +148,37 @@ UUID) in een alinea per bronsoort. Bij run 13 werd die lijst te hoog zodra de al
 - Open punt in de acceptatietoets: ‘aantal F-markeringen gelijk aan het aantal herkomsten’ is getoetst als ‘elke
   herkomst één markering, en alleen herkomsten uit het runsnapshot’. Het snapshot kan herkomsten bevatten waarvan het
   rapport geen waarde gebruikt; het script meldt beide aantallen (`HERKOMSTEN OP P. 5`).
+
+**Herstel van R1-F1, R1-F2 en R1-F3.**
+
+- R1-F1 (regel: het aantal F-markeringen op p. 5 is gelijk aan het aantal herkomsten van de run). Oorzaak: p. 5 las
+  alleen het register dat p. 1–4 vulden, dus een herkomst zonder getoonde waarde (zoals een documentwaarneming die
+  alleen pensioenverplichtingen staaft) ontbrak, en het script toetste alleen een deelverzameling. Wijziging:
+  `Bronnen.overige_herkomsten` registreert vóór `_pagina5` elke herkomst van het runsnapshot die nog geen nummer
+  heeft, met datum en vindplaatsen van haar eigen waarden. Herkomsten die p. 1–4 gebruiken houden hun datum of
+  bereik van de getoonde waarden. `scripts/verify-ahold-keten-live.sh` eist nu gelijkheid:
+  `set(labels) == herkomsten`.
+- R1-F2 (regel: elke waarde op p. 1–4 draagt de markering van haar herkomst). Oorzaak: de koerstegel op p. 2 had geen
+  markering, en de blokken Kasstroom en Balans op p. 4 hadden één lijst voor het hele blok. Wijziging: de regel
+  ‘koersdatum …’ van de koerstegel draagt de markeringen van P0 (`_p0_bronnen`, dezelfde als op p. 1). `_feiten`
+  geeft elk bedrag een eigen `source_refs`; de blokbrede lijst is weg. `_facts` in `backend/src/aimm/report/company.py`
+  zet de markeringen achter de naam van het bedrag. Een bedrag met twee bevestigde bronnen draagt dus beide.
+- R1-F3 (regel: een documentvindplaats staat één keer in de bronregel). Oorzaak: de vindplaatsen werden teruggelezen
+  door `location` bij ‘, ’ te splitsen, dus een vindplaats met een komma werd bij elk hergebruik opnieuw toegevoegd.
+  Wijziging: het register houdt de vindplaatsen per nummer in een aparte lijst (`_plaatsen`) bij en zet `location`
+  daaruit samen.
+- Tests in `backend/tests/test_rapport.py`: de documentbrontest controleert ook dat het bedrag op p. 4 zijn eigen
+  markering draagt; de P0-test controleert de markering op de koerstegel van p. 2; nieuw is
+  `test_p5_noemt_elke_herkomst_en_een_vindplaats_een_keer`: een omzetbron met ‘Ahold, jaarverslag.pdf p. 4’ op p. 1
+  en p. 4 staat één keer op p. 5, en een herkomst die alleen pensioenverplichtingen staaft, staat ook op p. 5.
+
+**Controles van dit herstel (uitgevoerd in deze stap).**
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 32 geslaagd. Met de oude `rapport_schema.py` en `company.py`
+  falen de drie gewijzigde of nieuwe tests (3 gefaald, 29 geslaagd).
+- `ruff format --check .` en `ruff check .` in `backend`: geslaagd. `uv run --locked mypy` op `rapport_schema.py`,
+  `company.py` en `tests/test_rapport.py`: geen fouten. `sh -n scripts/verify-ahold-keten-live.sh`: geslaagd.
+- Niet gedraaid: `tests/test_rapport_integration.py` (draait alleen in een testomgeving), `sh scripts/check.sh` en
+  `sh scripts/verify-ahold-keten-live.sh --acceptatie`. Onbekend is dus of het snapshot van de integratieproef
+  herkomsten bevat buiten de vier boekjaren. Is dat zo, dan staan die nu ook op p. 5 en faalt de toets
+  `set(getoond) == snapshotbronnen | set(analist)`.

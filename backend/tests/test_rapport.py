@@ -538,6 +538,20 @@ def test_documentbron_noemt_bestand_en_pagina() -> None:
     bron = SnapshotSource("document", waarneming, "Verslag.pdf p. 4", Decimal(1))
     data = _met_waarden(_waarde("betaald_dividend", bron))
     assert "Document · 7c9e6679 · Verslag.pdf p. 4 · 31 dec 2025" in vindplaatsen_p5(data).values()
+    # Het bedrag op p. 4 draagt de markering van zijn eigen herkomst.
+    (dividend,) = data["company_page"]["vulnerability"]["items"]
+    assert _bronnen(data)[dividend["source_refs"][0]]["title"] == "Document · 7c9e6679"
+
+
+def test_p5_noemt_elke_herkomst_en_een_vindplaats_een_keer() -> None:
+    # Omzet staat op p. 1 en p. 4; haar vindplaats bevat een komma.
+    omzet = SnapshotSource("document", "7c9e6679-aaaa", "Ahold, jaarverslag.pdf p. 4", Decimal(9))
+    # Een herkomst die alleen pensioenverplichtingen staaft, staat op p. 1-4 nergens.
+    pensioen = SnapshotSource("document", "1f2e3d4c-bbbb", "Pensioen.pdf p. 7", Decimal(2))
+    data = _met_waarden(_waarde("netto_omzet", omzet), _waarde("pensioenverplichtingen", pensioen))
+    regels = vindplaatsen_p5(data).values()
+    assert "Document · 7c9e6679 · Ahold, jaarverslag.pdf p. 4 · 31 dec 2025" in regels
+    assert "Document · 1f2e3d4c · Pensioen.pdf p. 7 · 31 dec 2025" in regels
 
 
 def test_p0_volgt_de_vastgelegde_herkomst() -> None:
@@ -560,6 +574,9 @@ def test_p0_volgt_de_vastgelegde_herkomst() -> None:
     (nummer,) = data["cover"]["price_refs"]
     assert _bronnen(data)[nummer]["kind"] == "snapshot"
     assert _bronnen(data)[nummer]["title"] == "EODHD · levering"
+    # De koers op p. 2 draagt dezelfde markering.
+    koerstegel = data["business_page"]["price_quality_data"]["tiles"][0]
+    assert koerstegel["lines"][0].endswith(f" [{nummer}]")
 
 
 def test_kasstroompaden_van_nul_blijven_zonder_snapshothistorie() -> None:
