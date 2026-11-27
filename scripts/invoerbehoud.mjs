@@ -10,6 +10,9 @@
 //    tijdens het opslaan, dan loopt de opslag door, blijft het blok bezet en verwerkt de
 //    server precies één opslagverzoek (R7-F1); Sluiten biedt dan vóór en na het verhuizen geen
 //    Verwerpen, en de waarneming staat daarna eenmaal onder Aanvullend (R8-F1).
+// 4. een nieuwe analyse met HTTP 503 op de herlezing daarna: getoonde ouder is de verzonden
+//    ouder, de snapshotkeuze blijft tijdens "Bezig…" staan, en primaire knop en melding over
+//    een later snapshot volgen de serververgelijking uit het POST-antwoord.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -369,6 +372,137 @@ async function regroup(page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
+// 4. Nieuwe analyse in Analyse met een mislukte herlezing na de opslag (bugfix
+// analyse-herlezing-na-opslag): de getoonde ouder is de verzonden ouder (R8-F1), de keuzelijst
+// houdt tijdens "Bezig…" het verzonden snapshot (R4-F2), en na een nieuwe analyse blijven
+// primaire knop en snapshotmelding kloppen als de snapshotlezing mislukt (R8-F2).
+async function analysis(page) {
+  const securityId = "99999999-9999-4999-8999-999999999999";
+  const path0 = `/api/v1/securities/${securityId}`;
+  const id = (n) => `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, "0")}`;
+  const snap = (day, hour) => ({ id: id(100 + day), peildatum: `2026-11-${day}`, vastgelegd: `2026-11-${day}T${hour}:00:00Z` });
+  const [s21, s24, s25, s27] = [snap(21, 10), snap(24, 10), snap(25, 10), snap(27, 10)];
+  const listed = (later, ...items) => items.map((item) => ({ ...item, later_dan_nieuwste_analyse: later.includes(item) }));
+  const summary = (nummer, snapshot, ouder) => ({
+    id: id(nummer), nummer, tijdstip: `2026-11-27T0${nummer}:00:00Z`, snapshot_id: snapshot.id,
+    snapshot_peildatum: snapshot.peildatum, snapshot_vastgelegd: snapshot.vastgelegd, rekenversie: 5, modelzone: {},
+    koersdatum: snapshot.peildatum, p0: "10", valuta: "EUR", q: "0.1", verkoopmethode: null, koopgrens: {}, irr: {},
+    q_bij_p0: "gehaald", ouder_nummer: ouder ?? null, gewijzigde_aannames: [], uitkomst: null, keuze: null,
+  });
+  const detail = (head) => ({
+    samenvatting: head, effect_id: securityId, snapshot_id: head.snapshot_id, ouder_id: null, rekenversie: 5,
+    contractversie: "1", methode: {}, h: 5, n: 10, eigenvermogenskosten: "0.08", p0_bron: {}, opening: {},
+    openingsherkomst: {}, omgekeerde_toets: {}, gewogen_omslagmultiple: null, gewogen_multiplemaat: null,
+    omslag_k_e: null, k_e_zoekinterval: null, k_e_zoekinterval_bron: null, stress: null, p_fcfe_toets: null,
+    houdgrens: {}, houdprijs: {}, modelzone: {}, zonevergelijking: null, uitkeringsrendement: {}, gevoeligheden: {},
+    scenarios: [], multiples: { historie: [], kw_band: {}, ev_band: {}, laatste_jaar: null, bij_p0: {}, op_h: {} },
+    invoerverschillen: [], effect: [], aanbevelingen: [], beslissingen: [],
+  });
+  const r5 = summary(5, s21);
+  let runs = [r5];
+  let snapshots = listed([], s21);
+  let runsFail = false;
+  let snapshotsFail = false;
+  let snapshotReads = 0;
+  let answer = null;
+  let hold = null;
+  const posts = [];
+  const known = new Map([[r5.id, r5]]);
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const unavailable = { status: 503, json: { detail: "Database niet beschikbaar" } };
+    if (path === path0) return route.fulfill({ json: security(securityId, "Analysetest") });
+    if (path === `${path0}/analyses` && request.method() === "POST") {
+      posts.push(request.postDataJSON());
+      if (hold) await hold;
+      const made = answer;
+      known.set(made.id, made);
+      return route.fulfill({ status: 201, json: { ...made, snapshots } });
+    }
+    if (path === `${path0}/analyses`) return route.fulfill(runsFail ? unavailable : { json: runs });
+    if (path === `${path0}/analyses/snapshots`) {
+      snapshotReads++;
+      return route.fulfill(snapshotsFail ? unavailable : { json: snapshots });
+    }
+    const run = known.get(path.slice(`${path0}/analyses/`.length));
+    if (run) return route.fulfill({ json: detail(run) });
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
+
+  await page.goto(`${base}/aandelen/${securityId}#analyse/${r5.id}`);
+  const region = page.locator("#analyse");
+  const heading = (n) => region.getByRole("heading", { name: `Analyse nr. ${n}`, exact: true });
+  const open = region.getByRole("button", { name: "Nieuwe analyse" });
+  const report = region.getByRole("button", { name: "Rapport maken" });
+  const panel = region.getByRole("form", { name: "Nieuwe analyse" });
+  const parent = panel.getByLabel("Aannames van");
+  const snapshot = panel.getByLabel("Snapshot");
+  const make = panel.getByRole("button", { name: "Analyse maken" });
+  const unread = region.getByRole("alert").filter({ hasText: "niet opnieuw gelezen" });
+  const notice = region.getByRole("note");
+  // Zonder later snapshot is Rapport maken primair.
+  await expect(heading(5)).toBeVisible(timeout);
+  await expect(report).toHaveClass(/btn-primary/, timeout);
+  await expect(open).not.toHaveClass(/btn-primary/);
+
+  // R8-F1: nr. 6 wordt gemaakt, de herlezing van de analyselijst geeft 503.
+  await open.click();
+  runsFail = true;
+  answer = summary(6, s21, 5);
+  await make.click();
+  await expect(heading(6)).toBeVisible(timeout);
+  await expect(unread).toContainText("Analyses niet opnieuw gelezen", timeout);
+  await open.click();
+  await expect(parent).toHaveValue(id(6), timeout);
+  await expect(panel).toContainText("aannames van nr. 6");
+
+  // R4-F2: tijdens de POST ververst de snapshotlijst met 24 november bovenaan.
+  await expect(snapshot).toHaveValue(s21.id, timeout);
+  let release;
+  hold = new Promise((resolve) => { release = resolve; });
+  answer = summary(7, s21, 6);
+  snapshots = listed([s24], s24, s21);
+  await make.click();
+  await expect(panel.getByRole("button", { name: "Bezig…" })).toBeVisible(timeout);
+  const reads = snapshotReads;
+  await unread.getByRole("button", { name: "Opnieuw proberen" }).click();
+  await expect.poll(() => snapshotReads, timeout).toBeGreaterThan(reads);
+  await expect(snapshot.locator("option").first()).toHaveAttribute("value", s24.id, timeout);
+  await expect(snapshot).toBeDisabled();
+  await expect(snapshot).toHaveValue(s21.id);
+  hold = null;
+  release();
+  await expect(heading(7)).toBeVisible(timeout);
+  expect(posts).toEqual([
+    { ouder_id: id(5), snapshot_id: s21.id },
+    { ouder_id: id(6), snapshot_id: s21.id },
+  ]);
+
+  // Een geslaagde herlezing toont de nieuwste lijst: 27 november is later vastgelegd.
+  runsFail = false;
+  runs = [summary(7, s21, 6), summary(6, s21, 5), r5];
+  snapshots = listed([s24, s25, s27], s27, s25, s24, s21);
+  await unread.getByRole("button", { name: "Opnieuw proberen" }).click();
+  await expect(unread).toHaveCount(0, timeout);
+  await expect(notice).toContainText("27 nov 2026", timeout);
+
+  // R8-F2: een variant op 25 november; alleen de snapshotlezing geeft 503.
+  await open.click();
+  await snapshot.selectOption(s25.id);
+  snapshotsFail = true;
+  answer = summary(8, s25, 7);
+  snapshots = listed([s27], s27, s25, s24, s21);
+  await make.click();
+  await expect(heading(8)).toBeVisible(timeout);
+  await expect(unread).toContainText("Toegelaten snapshots niet opnieuw gelezen", timeout);
+  await expect(notice).toContainText("Snapshot 27 nov 2026 is later vastgelegd", timeout);
+  await expect(open).toHaveClass(/btn-primary/);
+  await expect(report).not.toHaveClass(/btn-primary/);
+  expect(posts[2]).toEqual({ ouder_id: id(7), snapshot_id: s25.id });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+}
+
 const browser = await chromium.launch({ args });
 const page = await browser.newPage();
 try {
@@ -378,6 +512,8 @@ try {
   console.log("GESLAAGD bevestiging: open blok houdt invoer bij mislukte herlezing en Opnieuw proberen");
   await regroup(page);
   console.log("GESLAAGD indeling: open blok verhuist met invoer naar Aanvullend na een nieuw boekjaar, ook tijdens het opslaan; geen Verwerpen tijdens de opslag; één opslagverzoek");
+  await analysis(page);
+  console.log("GESLAAGD analyse: ouder, snapshotkeuze, primaire knop en melding kloppen bij 503 op de herlezing na opslag");
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;

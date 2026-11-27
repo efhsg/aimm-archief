@@ -273,7 +273,7 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
 
 const choices: DecisionInput["keuze"][] = ["KOPEN", "NIET KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN"];
 
-type Created = { id: string; nummer: number; tijdstip: string; created: boolean };
+type Created = { id: string; nummer: number; tijdstip: string; created: boolean; snapshots: AnalysisSnapshot[] };
 
 function zoneOf(value?: Value): string | null {
   const zone = doc(value).waarde;
@@ -543,18 +543,23 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
   const [failure, setFailure] = useState<string | null>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
-  const parentRun = runs.find((item) => item.id === parent);
+  // De geopende analyse is altijd een ouderoptie, ook als de analyselijst haar nog niet bevat
+  // (bevestigd door het POST-antwoord, herlezing mislukt).
+  const options = runs.some((item) => item.id === run.samenvatting.id) ? runs : [run.samenvatting, ...runs];
+  const parentRun = options.find((item) => item.id === parent);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !snapshot || !parent) return;
     const controller = new AbortController();
     pending.current = controller;
+    // Zet het verzonden snapshot vast, zodat een lijstverversing de keuze niet verschuift.
+    setChosen(snapshot);
     setBusy(true);
     setFailure(null);
     try {
-      const { analysis, created } = await createAnalysis(securityId, { ouder_id: parent, snapshot_id: snapshot }, controller.signal);
-      if (!controller.signal.aborted) onCreated({ id: analysis.id, nummer: analysis.nummer, tijdstip: analysis.tijdstip, created });
+      const { analysis, snapshots: read, created } = await createAnalysis(securityId, { ouder_id: parent, snapshot_id: snapshot }, controller.signal);
+      if (!controller.signal.aborted) onCreated({ id: analysis.id, nummer: analysis.nummer, tijdstip: analysis.tijdstip, created, snapshots: read });
     } catch (error: unknown) {
       if (controller.signal.aborted) return;
       if (isUnauthorized(error)) onLocked();
@@ -577,7 +582,7 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
       <div className="form-row">
         <label htmlFor="analysis-parent">Aannames van</label>
         <select id="analysis-parent" value={parent} disabled={busy} onChange={(event) => setParent(event.target.value)}>
-          {runs.map((item) => <option key={item.id} value={item.id}>{runLabel(item)}</option>)}
+          {options.map((item) => <option key={item.id} value={item.id}>{runLabel(item)}</option>)}
         </select>
       </div>
     </div>
@@ -960,16 +965,13 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   // blijven dan staan. Een andere gekozen analyse sluit het paneel.
   const [held, setHeld] = useState<string | null>(null);
   if (held !== null && runId && runId !== held) setHeld(null);
-  // Telt de hier bevestigde nieuwe analyses (HTTP 201) en onthoudt bij welke telling de
-  // snapshotlijst is gelezen: de vergelijking in een lijst van vóór zo'n analyse geldt niet meer.
-  const [additions, setAdditions] = useState(0);
-  const [compared, setCompared] = useState(0);
   // Elke lezing haalt eerst de analyselijst en daarna de toegelaten snapshots op en zet ze samen:
   // bij het laden, na een nieuwe analyse of beslissing, bij terugkeer naar Analyse en na elke
   // geslaagde snapshotopslag, ook als die pas afrondt nadat Analyse al weer in beeld is.
   // De snapshotlezing draagt de vergelijking van de server met de nieuwste analyse
   // (`later_dan_nieuwste_analyse`, in één transactie gelezen); alleen zij bepaalt primaire knop en
-  // melding. Ze start na de analyselijst en is dus nooit ouder dan die lijst.
+  // melding. Ze start na de analyselijst en is dus nooit ouder dan die lijst. Het antwoord op een
+  // nieuwe analyse draagt dezelfde lijst, gelezen na de opslag; die geldt tot een geslaagde herlezing.
   // Een nieuwe lezing breekt de vorige af, zodat een ouder antwoord een nieuwer niet overschrijft.
   // Mislukt een herlezing, dan blijft de geladen lijst staan en blijven paneel en lopende
   // aanvraag intact.
@@ -994,11 +996,10 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
       }
       setRuns("data" in runsRead ? runsRead : keep(runsRead.failure));
       setSnapshots("data" in snapshotsRead ? snapshotsRead : keep(snapshotsRead.failure));
-      if ("data" in snapshotsRead) setCompared(additions);
       setUnread(failures[0] ?? null);
     })();
     return () => controller.abort();
-  }, [securityId, onLocked, attempt, active, snapshotRevision, retry, additions]);
+  }, [securityId, onLocked, attempt, active, snapshotRevision, retry]);
   const reload = () => {
     setRuns(null); setSnapshots(null); setUnread(null); setHeld(null); setAttempt((value) => value + 1);
   };
@@ -1015,7 +1016,7 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   const known = runs.data.some((run) => run.id === chosen) || created?.id === chosen;
   // Zonder gelezen analyselijst is van een andere analyse onbekend of ze bestaat.
   if (!known && unread?.list === "Analyses") return <LoadError onRetry={reload}>{errorMessage(unread.failure)}</LoadError>;
-  const newer = compared === additions ? snapshots.data.find((snapshot) => snapshot.later_dan_nieuwste_analyse) : undefined;
+  const newer = snapshots.data.find((snapshot) => snapshot.later_dan_nieuwste_analyse);
   return <section className="analysis">
     {unread !== null && <LoadError onRetry={() => { setUnread(null); setRetry((value) => value + 1); }}>
       {unread.list} niet opnieuw gelezen: {errorMessage(unread.failure)}
@@ -1025,7 +1026,7 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
       onChanged={() => setAttempt((value) => value + 1)} onPanel={(open) => setHeld(open ? chosen : null)}
       onCreated={(made) => {
         setCreated(made);
-        if (made.created) setAdditions((value) => value + 1);
+        setSnapshots({ data: made.snapshots });
         setAttempt((value) => value + 1);
         window.location.hash = `analyse/${made.id}`;
       }} /> : <UnknownRun name={name} />}

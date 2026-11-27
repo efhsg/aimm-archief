@@ -696,7 +696,8 @@ export interface paths {
         /**
          * Create Analysis
          * @description Nieuwe analyse: de aannames van `ouder_id` op `snapshot_id`, met de huidige
-         *     rekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Geen webrequest.
+         *     rekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt
+         *     ook de toegelaten snapshots met hun vergelijking na de opslag. Geen webrequest.
          */
         post: operations["create_analysis_api_v1_securities__security_id__analyses_post"];
         delete?: never;
@@ -2249,6 +2250,65 @@ export interface components {
              * Format: uuid
              */
             snapshot_id: string;
+        };
+        /**
+         * NieuweAnalyse
+         * @description Antwoord op een nieuwe analyse: de samenvatting plus de toegelaten snapshots, gelezen na
+         *     de opslag. Zo blijven primaire knop en snapshotmelding kloppen als de herlezing mislukt.
+         */
+        NieuweAnalyse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nummer */
+            nummer: number;
+            /**
+             * Tijdstip
+             * Format: date-time
+             */
+            tijdstip: string;
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            /**
+             * Snapshot Peildatum
+             * Format: date
+             */
+            snapshot_peildatum: string;
+            /** Snapshot Vastgelegd */
+            snapshot_vastgelegd: string | null;
+            /** Rekenversie */
+            rekenversie: number;
+            modelzone: components["schemas"]["AnalyseDocument"];
+            /**
+             * Koersdatum
+             * Format: date
+             */
+            koersdatum: string;
+            /** P0 */
+            p0: string;
+            /** Valuta */
+            valuta: string | null;
+            /** Q */
+            q: string;
+            /** Verkoopmethode */
+            verkoopmethode: string | null;
+            koopgrens: components["schemas"]["AnalyseDocument"];
+            irr: components["schemas"]["AnalyseDocument"];
+            /** Q Bij P0 */
+            q_bij_p0: string;
+            /** Ouder Nummer */
+            ouder_nummer: number | null;
+            /** Gewijzigde Aannames */
+            gewijzigde_aannames: components["schemas"]["Aannamepad"][];
+            uitkomst: components["schemas"]["Uitkomst"] | null;
+            keuze: components["schemas"]["Keuze"] | null;
+            /** Snapshots */
+            snapshots: components["schemas"]["AnalyseSnapshot"][];
         };
         /** NoteConflictResponse */
         NoteConflictResponse: {
@@ -5596,7 +5656,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AnalyseSamenvatting"];
+                    "application/json": components["schemas"]["NieuweAnalyse"];
                 };
             };
             /** @description Niet ontgrendeld */

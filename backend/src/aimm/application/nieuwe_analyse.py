@@ -5,12 +5,12 @@ variant via de bestaande variantroute bewaren (`Runs.nieuwe_analyse` → `Runs.m
 weigering is een ValueError met begrip en reden en slaat niets op. Geen webrequest.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import date, datetime
 from uuid import UUID
 
 from aimm.analytics.run_contracts import RunMade
-from aimm.application.analysis_read import dossier_run
+from aimm.application.analysis_read import AnalyseSamenvatting, dossier_run
 from aimm.application.use_cases import OpenDossier, slotkoersweigering, snapshot_invoer
 from aimm.evidence.contracts import InvalidSnapshotError
 
@@ -27,6 +27,21 @@ class AnalyseSnapshot:
     peildatum: date
     vastgelegd: datetime
     later_dan_nieuwste_analyse: bool
+
+
+@dataclass(frozen=True, slots=True)
+class NieuweAnalyse(AnalyseSamenvatting):
+    """Antwoord op een nieuwe analyse: de samenvatting plus de toegelaten snapshots, gelezen na
+    de opslag. Zo blijven primaire knop en snapshotmelding kloppen als de herlezing mislukt."""
+
+    snapshots: tuple[AnalyseSnapshot, ...]
+
+    @classmethod
+    def van(
+        cls, samenvatting: AnalyseSamenvatting, snapshots: tuple[AnalyseSnapshot, ...]
+    ) -> NieuweAnalyse:
+        velden = {veld.name: getattr(samenvatting, veld.name) for veld in fields(samenvatting)}
+        return cls(**velden, snapshots=snapshots)
 
 
 def nieuwe_analyse(
