@@ -87,9 +87,10 @@ function deviations(count: number): string {
 // Het onderdeel Snapshots: maken op een peildatum, de lijst (nieuwste eerst) en het detail.
 // Inhoud, herkomst, controles en volledigheid komen zoals opgeslagen van de API; dit scherm
 // rekent niets zelf. Een snapshot verandert nooit: er is geen bewerk- of verwijderknop.
-// `onLatest` geeft het nieuwste snapshot uit de lijst door aan het overzicht.
-export function SecuritySnapshots({ securityId, onLocked, onLatest }: {
-  securityId: string; onLocked: () => void; onLatest?: (latest: LatestSnapshot) => void;
+// `onLatest` geeft het nieuwste snapshot uit de lijst door aan het overzicht; `onSaved` meldt
+// een geslaagde opslag, ook als het onderdeel dan al verborgen is.
+export function SecuritySnapshots({ securityId, onLocked, onLatest, onSaved }: {
+  securityId: string; onLocked: () => void; onLatest?: (latest: LatestSnapshot) => void; onSaved?: () => void;
 }) {
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [reload, setReload] = useState(0);
@@ -104,6 +105,8 @@ export function SecuritySnapshots({ securityId, onLocked, onLatest }: {
   useEffect(() => () => pending.current?.abort(), []);
   const latest = useRef(onLatest);
   useEffect(() => { latest.current = onLatest; }, [onLatest]);
+  const saved = useRef(onSaved);
+  useEffect(() => { saved.current = onSaved; }, [onSaved]);
   useEffect(() => {
     // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
     if (list.status === "loading") latest.current?.({ status: "loading" });
@@ -142,6 +145,7 @@ export function SecuritySnapshots({ securityId, onLocked, onLatest }: {
         setResult(`Snapshot ${created ? "nieuw" : "bestond al"}: peildatum ${formatDate(snapshot.reference_date)}, ` +
           `${snapshot.outcome}, ${deviations(snapshot.deviations)} · vastgelegd ${formatDateTime(snapshot.recorded_at)}.`);
         setReload((value) => value + 1);
+        saved.current?.();
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;

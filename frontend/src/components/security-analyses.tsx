@@ -932,15 +932,20 @@ function NoAnalysis({ snapshots }: { snapshots: AnalysisSnapshot[] }) {
   </article>;
 }
 
-export function SecurityAnalyses({ securityId, name, runId, active, reselection, onLocked }: {
-  securityId: string; name: string; runId: string; active: boolean; reselection: number; onLocked: () => void;
+export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevision, reselection, onLocked }: {
+  securityId: string; name: string; runId: string; active: boolean; snapshotRevision: number; reselection: number;
+  onLocked: () => void;
 }) {
   const [runs, setRuns] = useState<State<AnalysisSummary[]>>(null);
   const [snapshots, setSnapshots] = useState<State<AnalysisSnapshot[]>>(null);
   const [attempt, setAttempt] = useState(0);
   const [created, setCreated] = useState<Created | null>(null);
+  // Elke lezing van de toegelaten snapshots krijgt een volgnummer; alleen de laatst gestarte
+  // zet de lijst, zodat een ouder antwoord een nieuwer niet overschrijft.
+  const snapshotRead = useRef(0);
   useEffect(() => {
     const controller = new AbortController();
+    const read = ++snapshotRead.current;
     const fail = (failure: unknown, set: (state: { failure: unknown }) => void) => {
       if (controller.signal.aborted) return;
       if (isUnauthorized(failure)) onLocked();
@@ -949,26 +954,30 @@ export function SecurityAnalyses({ securityId, name, runId, active, reselection,
     listAnalyses(securityId, controller.signal).then(
       (data) => { if (!controller.signal.aborted) setRuns({ data }); }, (failure: unknown) => fail(failure, setRuns));
     listAnalysisSnapshots(securityId, controller.signal).then(
-      (data) => { if (!controller.signal.aborted) setSnapshots({ data }); }, (failure: unknown) => fail(failure, setSnapshots));
+      (data) => { if (!controller.signal.aborted && read === snapshotRead.current) setSnapshots({ data }); },
+      (failure: unknown) => { if (read === snapshotRead.current) fail(failure, setSnapshots); });
     return () => controller.abort();
   }, [securityId, onLocked, attempt]);
-  // Terug op Analyse: lees de toegelaten snapshots opnieuw, want op Snapshots kan er een bij
-  // zijn gekomen. Knop, melding en snapshotkeuze volgen dan zonder herladen.
-  const shown = useRef(active);
+  // Lees de toegelaten snapshots opnieuw bij terugkeer naar Analyse en na elke geslaagde
+  // snapshotopslag, ook als die pas afrondt nadat Analyse al weer in beeld is. Knop, melding
+  // en snapshotkeuze volgen dan zonder herladen.
+  const seen = useRef({ active, snapshotRevision });
   useEffect(() => {
-    const returned = active && !shown.current;
-    shown.current = active;
-    if (!returned) return;
+    const returned = active && !seen.current.active;
+    const saved = snapshotRevision !== seen.current.snapshotRevision;
+    seen.current = { active, snapshotRevision };
+    if (!returned && !saved) return;
     const controller = new AbortController();
+    const read = ++snapshotRead.current;
     listAnalysisSnapshots(securityId, controller.signal).then(
-      (data) => { if (!controller.signal.aborted) setSnapshots({ data }); },
+      (data) => { if (!controller.signal.aborted && read === snapshotRead.current) setSnapshots({ data }); },
       (failure: unknown) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || read !== snapshotRead.current) return;
         if (isUnauthorized(failure)) onLocked();
         else setSnapshots({ failure });
       });
     return () => controller.abort();
-  }, [active, securityId, onLocked]);
+  }, [active, snapshotRevision, securityId, onLocked]);
 
   if (runs === null || snapshots === null) return <div className="card card-b"><Loading>Analyses laden…</Loading></div>;
   if ("failure" in runs || "failure" in snapshots) {

@@ -66,3 +66,23 @@ Nog open:
 - `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement); R1-F4 is daarom alleen syntactisch gecontroleerd.
 - `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
 - R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.
+
+## Herstel ronde 2 (R2-F1 tot en met R2-F3)
+
+| Bevinding | Wijziging en waarom de eis nu geldt | Bewijs |
+|---|---|---|
+| R2-F1 · snapshotlijst na opslag | `SecuritySnapshots` meldt elke geslaagde opslag via `onSaved`, ook als het onderdeel dan verborgen is. Het dossier telt die in `snapshotRevision` en geeft dat aan `SecurityAnalyses`. Analyse leest de toegelaten snapshots opnieuw bij terugkeer én bij elke nieuwe opslag. Elke lezing krijgt een volgnummer; alleen de laatst gestarte zet de lijst. Een ouder antwoord kan de lijst dus niet meer overschrijven. Knop, melding en paneelkeuze volgen de lijst, ook als de opslag pas afrondt nadat Analyse al in beeld is. | Browserproef (`artifacts/proef-ui.sh` en `proef-ui.mjs`, niet gecommit): de POST blijft vastgehouden (`page.route`) tot Analyse de oude lijst heeft gelezen. Die lijst bevat 21 nov en 3 nov, zonder later snapshot, en **Rapport maken** is primair. Daarna rondt de opslag af met 201. Analyse toont dan ‘Snapshot 24 nov 2026 is later vastgelegd …’, **Nieuwe analyse** primair en als eerste paneelkeuze ‘24 nov 2026 (nieuwste)’. PROEF GESLAAGD, log `artifacts/proef-ui-nieuwe-analyse-20261127T013932Z.log`. |
+| R2-F2 · beurswaarde tegen de proefinvoer | In `verify-ahold-keten-live.sh` komt de verwachte beurswaarde nu uit proeffactor × proefkoers × proefaandelenstand: f = 1 en de snapshotwaarden van `koers` en `aandelen`. Eerder kwam ze uit de opgeslagen P0 en aandelen. De factor wordt ook met de proeffactor vergeleken. Een afwijking in P0 en een in de aandelen tellen zo samen mee. | De controle uit het script draait met de waarden uit Review (proef 40 EUR en 1.000.000.000 aandelen). Opgeslagen 40,00000036 EUR en 1.000.000.009 aandelen liggen elk binnen A.13, maar beurswaarde 40.000.000.720,00000324 wordt **geweigerd**. Exact 40 × 10⁹ wordt geaccepteerd. `sh -n` exit 0; het script is live niet gedraaid. |
+| R2-F3 · PDF zonder zonelabel via HTTP | `test_rapport_toegang_weigeringen_en_pdf`: `besluit` en `terugval` nemen nu een run. Een tweede run op hetzelfde aandeel en snapshot krijgt een beslissende lacune, zodat de modelzone geen label heeft. Die run krijgt een opgeslagen aanbeveling zonder onderbouwing en een daaraan gekoppelde beslissing. `terugval(geblokkeerd, zonelabel=False)` downloadt via HTTP met `getaddrinfo` geblokkeerd. De proef eist een zone zonder label en ‘GEEN ADVIES’ met `geen advies: <opgeslagen status>: <opgeslagen eerste reden>` in de PDF. Runrij en, via het analysedetail vóór en na, aanbevelingen en beslissingen met hun koppeling blijven exact gelijk. De bestaande terugvallen eisen nu ook een zone met label. | `docker compose run --build --rm test pytest -m integration -n 0 tests/test_rapport_integration.py -k test_rapport_toegang_weigeringen_en_pdf`: 1 geslaagd, exit 0 (`artifacts/it-r2.log`). |
+
+Controles ronde 2:
+
+- `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’, 616 geslaagd (`artifacts/check-r2.log`).
+- Integratie `test_rapport_toegang_weigeringen_en_pdf`: geslaagd (`artifacts/it-r2.log`). Daarna is alleen een lege regel weggehaald voor `ruff format`.
+- Browserproef: PROEF GESLAAGD. `scrollWidth` is 1280 op 1280 px en 375 op 375 px, licht en donker (`artifacts/proef-ui-nieuwe-analyse-20261127T013932Z.log`).
+
+Nog open:
+
+- `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement). R1-F4 en R2-F2 zijn daarom alleen syntactisch en met de losse controle aangetoond.
+- `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
+- R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.

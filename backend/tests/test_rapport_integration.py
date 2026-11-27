@@ -391,13 +391,12 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
     def geen_netwerk(*_: object, **__: object) -> NoReturn:
         raise AssertionError("netwerk geopend")
 
-    detailpad = pad.removesuffix("/rapport.pdf")
-
-    def besluit() -> None:
+    def besluit(run_id: str = run) -> None:
         """Een beslissing, gekoppeld aan een bestaande aanbeveling zodra die er is."""
-        adviezen = client.get(detailpad, headers=_HEADERS).json()["aanbevelingen"]
+        detail = f"/api/v1/securities/{effect}/analyses/{run_id}"
+        adviezen = client.get(detail, headers=_HEADERS).json()["aanbevelingen"]
         respons = client.post(
-            f"{detailpad}/decisions",
+            f"{detail}/decisions",
             headers=_HEADERS,
             json={
                 "keuze": "HOUDEN",
@@ -407,10 +406,11 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
         )
         assert respons.status_code == 201, respons.text
 
-    def terugval() -> str:
+    def terugval(run_id: str = run, *, zonelabel: bool = True) -> str:
         """Nieuwe analyse, Resultaat 2: de PDF volgt de modelzone; runs en adviezen blijven."""
-        rij = _rij(test_database_url, run)
-        voor = client.get(detailpad, headers=_HEADERS).json()
+        detail = f"/api/v1/securities/{effect}/analyses/{run_id}"
+        rij = _rij(test_database_url, run_id)
+        voor = client.get(detail, headers=_HEADERS).json()
         # Er valt iets te vergelijken: een beslissing, en bij een aanbeveling een gekoppelde.
         assert voor["beslissingen"], voor
         if voor["aanbevelingen"]:
@@ -418,10 +418,10 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
             assert gekoppeld & {a["id"] for a in voor["aanbevelingen"]}, voor
         with monkeypatch.context() as patch:
             patch.setattr(socket, "getaddrinfo", geen_netwerk)
-            respons = client.get(pad, headers=_HEADERS)
+            respons = client.get(f"{detail}/rapport.pdf", headers=_HEADERS)
         assert respons.status_code == 200, respons.text
-        assert _rij(test_database_url, run) == rij
-        na = client.get(detailpad, headers=_HEADERS).json()
+        assert _rij(test_database_url, run_id) == rij
+        na = client.get(detail, headers=_HEADERS).json()
         assert (na["aanbevelingen"], na["beslissingen"]) == (
             voor["aanbevelingen"],
             voor["beslissingen"],
@@ -430,8 +430,11 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
         assert len(paginas) == 5
         tekst = " ".join(" ".join(paginas).split())
         zone = na["modelzone"]
+        assert (zone["waarde"] is not None) == zonelabel, zone
         if zone["waarde"] is None:
-            assert "GEEN ADVIES" in tekst and f"geen advies: {zone['status']}" in tekst
+            reden = " ".join(zone["redenen"][0].split())
+            assert "GEEN ADVIES" in tekst, tekst
+            assert f"geen advies: {zone['status']}: {reden}" in tekst, (zone, tekst)
         else:
             assert "advies volgens modelzone, geen aanbeveling" in tekst
             assert f"Advies {zone['waarde']} (M)" in tekst
@@ -447,6 +450,15 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
     terugval()
     advies()
     terugval()
+
+    # Zone zonder label: een beslissende lacune blokkeert de modelzone. Een opgeslagen
+    # aanbeveling zonder onderbouwing met haar gekoppelde beslissing blijft bij de download.
+    geblokkeerd_aannames = _aannames()
+    geblokkeerd_aannames["beslissende_lacunes"] = ["Proef: financiering niet vastgesteld."]
+    geblokkeerd = _nieuwe_run(analyse, snapshot, effect, geblokkeerd_aannames)
+    advies(geblokkeerd)
+    besluit(geblokkeerd)
+    terugval(geblokkeerd, zonelabel=False)
 
     advies(these="Lang. " * 330, onderbouwing=onderbouwing)
     assert "past niet" in weigering()

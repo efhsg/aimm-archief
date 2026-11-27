@@ -647,10 +647,13 @@ for veld in ("cash", "bruto_schuld", "werkkapitaal"):
     assert Decimal(detail["opening"][veld]) == Decimal(oud["opening"][veld]), veld
     assert detail["openingsherkomst"][veld] == oud["openingsherkomst"][veld], veld
 markt = detail["uitkeringsrendement"]["beurswaarde"]
-verwacht = Decimal(detail["samenvatting"]["p0"]) * Decimal(detail["opening"]["aandelen"])
+# Verwacht uit proefkoers, proefaandelenstand en proeffactor (de proefouder heeft f = 1), niet
+# uit de opgeslagen P0 en aandelen: zo telt een afwijking in elk van beide mee in de beurswaarde.
+proeffactor = Decimal(1)
+verwacht = proeffactor * Decimal(str(koers["value"])) * Decimal(str(aandelen["value"]))
 assert markt["status"] == "bruikbaar" and binnen(markt["bedrag"], verwacht), (markt, verwacht)
 assert (markt["peildatum"], markt["valuta"], Decimal(markt["factor"])) == (
-    handelsdatum, koers["currency"], 1), markt
+    handelsdatum, koers["currency"], proeffactor), markt
 assert markt["bron"] == ["f × P0 × openingsaandelen uit het snapshot"], markt
 assert {k: opgeslagen(v) for k, v in markt["herkomst"].items()} == {
     "p0": herkomst(koers), "opening.aandelen": herkomst(aandelen)}, markt["herkomst"]
