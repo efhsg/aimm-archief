@@ -80,11 +80,11 @@ geslaagde snapshotlezing kon binnenkomen; het scherm had bij een 503 geen server
   frontendbestanden, en `sh scripts/api-types.sh --check`: allemaal exit 0.
 - `docker compose run --rm test uv run --locked pytest -m integration tests/test_nieuwe_analyse_integration.py -n 0`
   in het eigen wegwerpproject van de worktree: 1 passed, exit 0.
-- `sh scripts/verify-invoerbehoud.sh` op commit `227f8c6`: alle vier proeven GESLAAGD, exit 0.
+- `sh scripts/verify-invoerbehoud.sh` op commit `227f8c6` en, met de extra stap, op `43b265f`: alle vier proeven
+  GESLAAGD, exit 0 (log `artifacts/verify-invoerbehoud-20261127T122003Z.log`).
 - Tegenproeven met tijdelijke commits, daarna teruggedraaid:
   - met de oude component faalt proef 4 bij de ouder (geval 1);
   - zonder het vastzetten van het snapshot faalt ze bij de snapshotkeuze (geval 3);
   - zonder het overnemen van de lijst uit het POST-antwoord faalt de stap met 27 november (melding blijft staan).
-  - De oude component faalt bij geval 2 al vóór deze controle, omdat `compared` ongelijk aan `additions` de melding
-    wegnam.
+  - Of de oude component ook bij geval 2 faalt, is niet apart gedraaid: die proef stopte al bij geval 1.
 - Het volledige `sh scripts/check.sh` heb ik niet zelf gedraaid; dat doet de server in de lus.
