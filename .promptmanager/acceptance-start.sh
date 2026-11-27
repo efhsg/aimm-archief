@@ -11,17 +11,18 @@
 # - Opdracht met voorbereidingsregel: in 'Acceptatietest eigenaar' (spec.md) of
 #   'Acceptatie' (report.md) begint één regel met
 #   `sh scripts/verify-<naam>-live.sh --acceptatie` (toelichting erna mag). De hook draait
-#   dat script eenmaal; het leegt en vult de omgeving. Uitvoer, zonder de twee geheimen
-#   die de hook meegeeft, staat in artifacts/acceptatie/verify-<naam>-live.log. Succes is
+#   dat script eenmaal; het leegt, vult en toetst de omgeving. De hook filtert bekende
+#   sleutelwaarden uit artifacts/acceptatie/verify-<naam>-live.log. Succes is
 #   exit 0 plus een regel met ACCEPTATIEOMGEVING. Elke regel die begint met een
 #   codefragment met scripts/verify-, --acceptatie, --keep of -live.sh telt mee; een afwijkende of
 #   dubbele regel weigert vóór elke Docker-actie. Daarna, vóór elke Compose-actie, de
 #   weigeringen van live_project (scripts/acceptatie-project.sh); een project zonder
 #   containers start.
 # - Anders: de herhaalbare seed met fictieve testdata; bestaande data blijft staan.
-# De laatste regel van de uitvoer is bij succes
+# De laatste regel van de uitvoer is bij exit 0 of 3
 #   ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>
-# PromptManager bewaart alleen die regel. De omgeving krijgt geen geheimen van aimm-dev,
+# Bij exit 3 meldt de hook daarvoor de mislukte stap, foutregels en het logpad.
+# De omgeving krijgt geen geheimen van aimm-dev,
 # behalve de EODHD-sleutel en de Claude-login (compose-setup.sh).
 # Weigert altijd in de hoofdmap: daar draait aimm-dev.
 #
@@ -30,7 +31,7 @@
 # Alleen voor scripts/verify-acceptance-start.sh mogen AIMM_ACCEPTATIE_HOOKTIJD en
 # AIMM_ACCEPTATIE_SCRIPTTIJD (seconden) die grenzen verkorten, nooit verlengen.
 #
-# Exit: 0 geslaagd, 1 geweigerd of mislukt, 2 ongeldige aanroep.
+# Exit: 0 geslaagd, 1 omgevingsfout, 2 ongeldige aanroep, 3 proef afgekeurd.
 set -eu
 started=$(date +%s)
 
@@ -135,6 +136,7 @@ if [ -z "$script" ]; then
 fi
 docker compose up -d --wait api web
 
+hook_exit=0
 if [ -n "$script" ]; then
     log_dir=artifacts/acceptatie
     base=$(basename "$script" .sh)
@@ -153,13 +155,13 @@ if [ -n "$script" ]; then
     claude=$(secret CLAUDE_CODE_OAUTH_TOKEN)
     if [ -n "$eodhd" ]; then EODHD_API_KEY=$eodhd && export EODHD_API_KEY; fi
     if [ -n "$claude" ]; then CLAUDE_CODE_OAUTH_TOKEN=$claude && export CLAUDE_CODE_OAUTH_TOKEN; fi
-    # Vervangt beide waarden letterlijk door ***; ze staan niet in de awk-argumenten. Het
+    # Vervangt bekende sleutelwaarden letterlijk door *** via de awk-omgeving. Het
     # eigen log van het script filtert verify-lib.sh al bij het schrijven (say, stamp).
     redact() {
-        awk 'BEGIN { split("EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN", k, " ") }
+        AIMM_API_KEY=$(value AIMM_API_KEY) awk 'BEGIN { split("EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_API_KEY", k, " ") }
         {
             line = $0
-            for (i = 1; i <= 2; i++) {
+            for (i in k) {
                 v = ENVIRON[k[i]]
                 if (v == "") continue
                 out = ""
@@ -176,26 +178,44 @@ if [ -n "$script" ]; then
     rc_file=$(mktemp)
     echo "Voorbereiding: sh $script --acceptatie (hooguit $available s); log: $log"
     # set -e zou de subshell bij een exit ≠ 0 vóór de echo beëindigen.
+    redaction_failed=0
     {
         if timeout -k 10 "$available" sh "$script" --acceptatie 2>&1; then rc=0; else rc=$?; fi
         echo "$rc" >"$rc_file"
-    } </dev/null | redact >"$log"
+    } </dev/null | redact >"$log" || redaction_failed=1
     rc=$(cat "$rc_file")
     rm -f "$rc_file"
+    if [ "$redaction_failed" -eq 1 ]; then
+        rm -f "$log"
+    fi
     case $rc in
         124 | 137)
             echo "Voorbereiding afgebroken: time-out na $available s; log: $log" >&2
             exit 1
             ;;
-        0) ;;
+        0)
+            [ "$redaction_failed" -eq 0 ] ||
+                { echo "Voorbereiding afgebroken: redactie mislukt; log: $log" >&2; exit 1; }
+            grep -q 'ACCEPTATIEOMGEVING' "$log" ||
+                { echo "Voorbereiding gaf exit 0 zonder regel ACCEPTATIEOMGEVING; log: $log" >&2; exit 1; }
+            echo "Voorbereiding geslaagd; log: $log"
+            ;;
         *)
-            echo "Voorbereiding mislukt (exit $rc); log: $log" >&2
-            exit 1
+            echo "Voorbereiding mislukt (exit $rc); log: $log"
+            echo "ACCEPTANCE_LOG=$log"
+            step=$script
+            if [ "$redaction_failed" -eq 0 ]; then
+                logged_step=$(sed -n 's/^.*=== \(Stap [0-9][0-9]*:.*\)$/\1/p' "$log" | tail -n 1)
+                step=${logged_step:-$step}
+            fi
+            printf 'ACCEPTANCE_STEP=%s\n' "$step"
+            if [ "$redaction_failed" -eq 0 ]; then
+                tail -n 12 "$log"
+            fi
+            hook_exit=3
             ;;
     esac
-    grep -q 'ACCEPTATIEOMGEVING' "$log" ||
-        { echo "Voorbereiding gaf exit 0 zonder regel ACCEPTATIEOMGEVING; log: $log" >&2; exit 1; }
-    echo "Voorbereiding geslaagd; log: $log"
 fi
 
 echo "ACCEPTANCE_URL=http://$host:$port"
+exit "$hook_exit"

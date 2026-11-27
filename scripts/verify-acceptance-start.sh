@@ -248,12 +248,15 @@ for case in twee-regels onbekend-script keep keep-zonder-live extra-argument pun
     expect_calls 0
 done
 
-begin "Scriptfalen met diagnostiek: exit 1, log genoemd, geen geheimen"
+begin "Scriptfalen met diagnostiek: exit 3, stap en URL, geen geheimen"
 mode fail
 feature proef
-expect_rc 1
+expect_rc 3
 expect_log_ref
-expect_no_url
+expect 'ACCEPTANCE_STEP=Stap '
+expect 'AFWIJKING in stap '
+expect 'nagebootste fout'
+expect_url
 grep -qF 'diagnose: EODHD_API_KEY=***' "$tree/$hook_log" || fail "geen diagnostiek in $hook_log"
 own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)
 grep -qF 'diagnose: EODHD_API_KEY=*** CLAUDE_CODE_OAUTH_TOKEN=***' "$own" || fail "geen gefilterde diagnostiek in ${own#"$base"/}"
