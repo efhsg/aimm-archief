@@ -8,14 +8,14 @@
 #
 # Het script bouwt de images, start db, migreert en start api en web met --wait. De dienst
 # backup start het niet. Daarna, vóór de laatste regel:
-# - Opdracht met voorbereidingsregel: in 'Acceptatietest eigenaar' (spec.md) of
-#   'Acceptatie' (report.md) begint één regel met
-#   `sh scripts/verify-<naam>-live.sh --acceptatie` (toelichting erna mag). De hook draait
+# - Opdracht met voorbereidingscommando: in 'Acceptatietest eigenaar' (spec.md) of
+#   'Acceptatie' (report.md) staat `sh scripts/verify-<naam>-live.sh --acceptatie` als
+#   codefragment. De eerste treffer telt; andere tekst, ook een vermelding van een
+#   verify-script, negeert de hook. Alleen dat exacte commando kan draaien. De hook draait
 #   dat script eenmaal; het leegt, vult en toetst de omgeving. De hook filtert bekende
 #   sleutelwaarden uit artifacts/acceptatie/verify-<naam>-live.log. Succes is
-#   exit 0 plus een regel met ACCEPTATIEOMGEVING. Elke regel die begint met een
-#   codefragment met scripts/verify-, --acceptatie, --keep of -live.sh telt mee; een afwijkende of
-#   dubbele regel weigert vóór elke Docker-actie. Daarna, vóór elke Compose-actie, de
+#   exit 0 plus een regel met ACCEPTATIEOMGEVING. Een genoemd script dat niet bestaat,
+#   weigert vóór elke Docker-actie. Daarna, vóór elke Compose-actie, de
 #   weigeringen van live_project (scripts/acceptatie-project.sh); een project zonder
 #   containers start.
 # - Anders: de herhaalbare seed met fictieve testdata; bestaande data blijft staan.
@@ -97,23 +97,12 @@ case ${PROMPTMANAGER_TASK_PATH:-} in
 esac
 script=
 if [ -n "$task_file" ] && [ -f "$task_file" ]; then
-    # Regels van de sectie waarvan het openingscodefragment een verify-scriptpad,
-    # --acceptatie, --keep of -live.sh bevat; daarna volgt de controle van de vorm.
-    rules=$(awk -v kop="$section" '
+    # Alleen het exacte commando als codefragment telt; de eerste treffer in de sectie wint.
+    command=$(awk -v kop="$section" '
         /^#+[[:space:]]/ { kop_regel = $0; sub(/^#+[[:space:]]+/, "", kop_regel); sub(/[[:space:]]+$/, "", kop_regel); binnen = (kop_regel == kop); next }
-        binnen && /^[[:space:]]*`/ {
-            regel = $0; sub(/^[[:space:]]*/, "", regel)
-            fragment = substr(regel, 2); sub(/`.*$/, "", fragment)
-            if (fragment ~ /scripts\/verify-|--acceptatie|--keep|-live\.sh/) print regel
-        }
-    ' "$task_file")
-    if [ -n "$rules" ]; then
-        [ "$(printf '%s\n' "$rules" | wc -l)" -eq 1 ] ||
-            refuse "$task_file heeft meer dan één voorbereidingsregel onder '$section'"
-        # Het codefragment: van de eerste tot de tweede backtick.
-        command=$(printf '%s\n' "$rules" | sed -n 's/^`\([^`]*\)`.*$/\1/p')
-        printf '%s\n' "$command" | grep -Eqx 'sh scripts/verify-[a-z0-9-]+-live\.sh --acceptatie' ||
-            refuse "voorbereidingsregel in $task_file moet precies \`sh scripts/verify-<naam>-live.sh --acceptatie\` zijn: $rules"
+        binnen { print }
+    ' "$task_file" | grep -Eo '`sh scripts/verify-[a-z0-9-]+-live\.sh --acceptatie' | head -n 1 | sed 's/^`//')
+    if [ -n "$command" ]; then
         script=${command#sh }
         script=${script% --acceptatie}
         [ -f "$script" ] || refuse "$script uit $task_file bestaat niet"
