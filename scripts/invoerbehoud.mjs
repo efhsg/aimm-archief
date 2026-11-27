@@ -500,6 +500,19 @@ async function analysis(page) {
   await expect(open).toHaveClass(/btn-primary/);
   await expect(report).not.toHaveClass(/btn-primary/);
   expect(posts[2]).toEqual({ ouder_id: id(7), snapshot_id: s25.id });
+
+  // Een variant op 27 november zelf: de vorige lijst noemt 27 november nog later, de server niet
+  // meer. Zonder later snapshot is Rapport maken primair, ook als de snapshotlezing mislukt.
+  await open.click();
+  await snapshot.selectOption(s27.id);
+  answer = summary(9, s27, 8);
+  snapshots = listed([], s27, s25, s24, s21);
+  await make.click();
+  await expect(heading(9)).toBeVisible(timeout);
+  await expect(unread).toContainText("Toegelaten snapshots niet opnieuw gelezen", timeout);
+  await expect(notice).toHaveCount(0, timeout);
+  await expect(report).toHaveClass(/btn-primary/);
+  await expect(open).not.toHaveClass(/btn-primary/);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 

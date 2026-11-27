@@ -51,3 +51,40 @@ Alle drie gevallen zitten in `frontend/src/components/security-analyses.tsx` en 
 ## Buiten deze opdracht
 
 Gelijktijdige opslag in twee tabbladen buiten deze drie gevallen, en de foutafhandeling van andere lijsten.
+
+## Reparatie
+
+**Oorzaak.** Zoals hierboven. Geval 2 kwam daarnaast doordat de vergelijking na een nieuwe analyse alleen via een
+geslaagde snapshotlezing kon binnenkomen; het scherm had bij een 503 geen serververgelijking voor de nieuwe analyse.
+
+**Wijziging.**
+
+- Backend: het POST-antwoord van een nieuwe analyse (`NieuweAnalyse` in
+  `backend/src/aimm/application/nieuwe_analyse.py`) is de bestaande samenvatting plus `snapshots`: de toegelaten
+  snapshots met `later_dan_nieuwste_analyse`, na de opslag gelezen met de bestaande `analyse_snapshots`. Bestaande
+  velden blijven gelijk. OpenAPI en `frontend/src/generated/` zijn opnieuw gegenereerd.
+- `frontend/src/components/security-analyses.tsx`:
+  - geval 1: ‘Aannames van’ toont de geopende analyse ook als ouderoptie als de analyselijst haar niet bevat;
+  - geval 2: na het POST-antwoord neemt het scherm die snapshotlijst over. De tellers `additions` en `compared`
+    vervallen, want de lijst uit het antwoord is altijd nieuwer dan de analyse. Een geslaagde herlezing vervangt haar;
+  - geval 3: bij verzenden wordt het gekozen snapshot vastgezet.
+  - De melding ‘… niet opnieuw gelezen’ met **Opnieuw proberen** is ongewijzigd.
+- Proeven: `scripts/invoerbehoud.mjs` heeft proef 4 (analyse) met onderschepte 503 en de data uit het symptoom. Er is
+  ook een stap voor een variant op 27 november zelf: die laat zien dat een oude lijst de melding niet meer stuurt. In
+  `backend/tests/test_nieuwe_analyse_integration.py` staat één assertie bij: `snapshots` in het POST-antwoord is gelijk
+  aan een herlezing.
+
+**Controles (27 november 2026).**
+
+- `ruff format --check`, `ruff check`, `mypy`, `lint-imports` (backend), `tsc --noEmit` en `eslint` op de gewijzigde
+  frontendbestanden, en `sh scripts/api-types.sh --check`: allemaal exit 0.
+- `docker compose run --rm test uv run --locked pytest -m integration tests/test_nieuwe_analyse_integration.py -n 0`
+  in het eigen wegwerpproject van de worktree: 1 passed, exit 0.
+- `sh scripts/verify-invoerbehoud.sh` op commit `227f8c6`: alle vier proeven GESLAAGD, exit 0.
+- Tegenproeven met tijdelijke commits, daarna teruggedraaid:
+  - met de oude component faalt proef 4 bij de ouder (geval 1);
+  - zonder het vastzetten van het snapshot faalt ze bij de snapshotkeuze (geval 3);
+  - zonder het overnemen van de lijst uit het POST-antwoord faalt de stap met 27 november (melding blijft staan).
+  - De oude component faalt bij geval 2 al vóór deze controle, omdat `compared` ongelijk aan `additions` de melding
+    wegnam.
+- Het volledige `sh scripts/check.sh` heb ik niet zelf gedraaid; dat doet de server in de lus.
