@@ -201,7 +201,7 @@ export function SecurityDossier({ id, open = null }: {
       {part("snapshots", <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
         onLocked={lock} onLatest={setLatest} />)}
       {part("analyse", <SecurityAnalyses key={security.id} securityId={security.id} name={security.name}
-        runId={active === "analyse" ? hash.split("/").slice(1).join("/") : ""}
+        runId={active === "analyse" ? hash.split("/").slice(1).join("/") : ""} active={active === "analyse"}
         reselection={analysisReselection} onLocked={lock} />)}
       {part("bedrijfsdata", <CompanyData key={`data-${security.id}`} security={security} onLocked={lock}
         onReport={report.bedrijfsdata} onChanged={() => setDataRevision((value) => value + 1)}

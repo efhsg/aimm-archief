@@ -1151,8 +1151,19 @@ export async function listAnalysisSnapshots(securityId: string, signal: AbortSig
 }
 
 // Nieuwe analyse: 201 als nieuw, 200 met dezelfde analyse; een weigering (422) draagt begrip en reden.
-export async function createAnalysis(securityId: string, body: NewAnalysisInput, signal: AbortSignal): Promise<AnalysisSummary> {
-  return parseAnalysisSummary(await requestJson(analysesPath(securityId), signal, { method: "POST", body }));
+// 201 is een nieuwe run; 200 geeft de bestaande run met gelijke invoer en rekenversie terug.
+export async function createAnalysis(
+  securityId: string, body: NewAnalysisInput, signal: AbortSignal,
+): Promise<{ analysis: AnalysisSummary; created: boolean }> {
+  const response = await request(analysesPath(securityId), signal, { method: "POST", body });
+  let json: unknown;
+  try {
+    json = await response.json();
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new ApiError("invalid-response", "De API gaf een onleesbaar antwoord.");
+  }
+  return { analysis: parseAnalysisSummary(json), created: response.status === 201 };
 }
 
 export async function listAnalyses(securityId: string, signal: AbortSignal): Promise<AnalysisSummary[]> {

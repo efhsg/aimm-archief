@@ -10,9 +10,12 @@ Een weigering is een ValueError met begrip en reden.
 """
 
 import copy
+from datetime import date
 from decimal import Decimal
+from typing import cast
 
 from aimm.analytics._run_input import is_verwijzing
+from aimm.analytics.decision import _beurswaarde as beurswaardetoets
 from aimm.analytics.projection import controle
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 
@@ -117,53 +120,50 @@ def _weiger(begrip: str, reden: str) -> ValueError:
     return ValueError(f"{begrip}: {reden}")
 
 
-def _koersdatum(ouder: Run) -> str | None:
+def _koersdatum(ouder: Run) -> date | None:
     dag = _object(_ouderwaarde(ouder, "peildatum"))
     delen = [_getal(dag.get(veld)) for veld in ("jaar", "maand", "dag")]
     if any(deel is None for deel in delen):
         return None
     jaar, maand, dagnummer = (int(deel) for deel in delen if deel is not None)
-    return f"{jaar:04d}-{maand:02d}-{dagnummer:02d}"
+    try:
+        return date(jaar, maand, dagnummer)
+    except ValueError:
+        return None
 
 
-def _factor(ouder: Run) -> Decimal | str:  # noqa: PLR0911 — elke oorzaak eigen reden
+def _factor(ouder: Run) -> Decimal | str:
     """De macht van tien f met f × P0 × openingsaandelen gelijk aan de beurswaarde van de
     ouder binnen A.13, of de oorzaak waarom die er niet is."""
     uitkeringen = _object(_object(ouder.opgeloste_invoer.get("aanvullend")).get("uitkeringen"))
-    grondslag = uitkeringen.get("beurswaarde")
-    if not isinstance(grondslag, dict):
-        return "de ouder heeft geen beurswaarde"
-    # Zoals de rekenkern: alleen een getal uit de JSON telt, geen tekst.
-    ruw = grondslag.get("bedrag")
-    bedrag = _getal(ruw) if isinstance(ruw, int | Decimal) else None
-    bron = grondslag.get("bron")
-    valuta = _ouderherkomst(ouder, "p0").get("valuta")
-    if bedrag is None or bedrag <= 0:
-        return "de beurswaarde van de ouder is geen positief bedrag"
-    if not bron or not isinstance(bron, str | list):
-        return "de beurswaarde van de ouder heeft geen bron"
-    if grondslag.get("peildatum") != _koersdatum(ouder):
-        return "de beurswaarde van de ouder geldt niet op de handelsdatum van diens P0"
-    if not isinstance(valuta, str) or grondslag.get("valuta") != valuta:
-        return "de beurswaarde van de ouder luidt niet in de valuta van diens P0"
+    koersdatum = _koersdatum(ouder)
+    if koersdatum is None:
+        return "Beurswaarde: de handelsdatum van ouder-P0 ontbreekt."
+    # De bronregel van de rekenkern: positief bedrag, bron, handelsdatum en valuta van P0.
+    grondslag = beurswaardetoets(
+        uitkeringen.get("beurswaarde"), _ouderherkomst(ouder, "p0").get("valuta"), koersdatum
+    )
+    if grondslag["status"] != "bruikbaar":
+        return str(cast(list[Json], grondslag["redenen"])[0])
+    bedrag = cast(Decimal, grondslag["waarde"])
     p0 = _getal(_ouderwaarde(ouder, "p0"))
     aandelen = _getal(_ouderwaarde(ouder, "opening.aandelen"))
     if p0 is None or aandelen is None:
-        return "P0 of openingsaandelen van de ouder ontbreekt"
+        return "Beurswaarde: P0 of openingsaandelen van de ouder ontbreekt."
     for macht in _MACHTEN:
         factor = Decimal(10) ** macht
         if controle("beurswaarde", bedrag, factor * p0 * aandelen, "bedrag").status == "geslaagd":
             return factor
     return (
-        "geen macht van tien f waarbij f × P0 × openingsaandelen van de ouder aansluit op "
-        "diens beurswaarde"
+        "Beurswaarde: geen macht van tien f waarbij f × P0 × openingsaandelen van de ouder "
+        "aansluit op diens beurswaarde."
     )
 
 
 def _beurswaarde(ouder: Run, koers: SnapshotGetal, aandelen: SnapshotGetal) -> Document:
     factor = _factor(ouder)
     if isinstance(factor, str):
-        return {"status": "niet van toepassing", "oorzaak": f"Beurswaarde: {factor}."}
+        return {"status": "niet van toepassing", "oorzaak": factor}
     return {
         "bedrag": factor * koers.waarde * aandelen.waarde,
         "valuta": koers.herkomst.get("valuta"),

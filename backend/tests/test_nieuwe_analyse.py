@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import pytest
 
-from aimm.analytics.run_contracts import Document, Run, SnapshotGetal, SnapshotInvoer
+from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 from aimm.analytics.snapshotvariant import snapshotvariant
 
 D = Decimal
@@ -29,14 +29,19 @@ def _herkomst(waarde: str, valuta: str | None = "EUR", bron: str = "levering-2")
     }
 
 
-def _ouder(beurswaarde: object = "12340000", aandelen: str = "1") -> Run:
+def _ouder(
+    beurswaarde: object = "12340000",
+    aandelen: str = "1",
+    bron: Json = "Proef",
+    peildatum: str = "2026-11-02",
+) -> Run:
     uitkeringen: Document = {}
     if beurswaarde is not None:
         uitkeringen["beurswaarde"] = {
             "bedrag": D(str(beurswaarde)),
             "valuta": "EUR",
-            "peildatum": "2026-11-02",
-            "bron": ["Proef"],
+            "peildatum": peildatum,
+            "bron": bron,
         }
     omzet: Document = {"snapshot": "netto_omzet", "periode": "2025"}
     cash: Document = {"snapshot": "liquide_middelen", "periode": "2025"}
@@ -132,10 +137,19 @@ def test_beurswaarde_volgt_f_maal_p0_maal_aandelen_of_is_niet_van_toepassing() -
     assert (waarde["peildatum"], waarde["valuta"]) == ("2026-11-20", "EUR")
     assert set(waarde["herkomst"]) == {"p0", "opening.aandelen"}
 
-    for ouder in (_ouder(beurswaarde="12345678"), _ouder(beurswaarde=None)):
+    # Bronregel van de rekenkern: ook een compacte ISO-datum geldt als handelsdatum.
+    compact = _beurswaarde(snapshotvariant(_ouder(peildatum="20261102"), _snapshot()))
+    assert compact["waarde"]["bedrag"] == D(26000000)
+
+    for ouder in (
+        _ouder(beurswaarde="12345678"),
+        _ouder(beurswaarde=None),
+        _ouder(bron=["  "]),
+        _ouder(bron="  "),
+    ):
         waarde = _beurswaarde(snapshotvariant(ouder, _snapshot()))["waarde"]
         assert waarde["status"] == "niet van toepassing"
-        assert waarde["oorzaak"].startswith("Beurswaarde: ")
+        assert waarde["oorzaak"].startswith("Beurswaarde"), waarde
 
 
 @pytest.mark.parametrize(

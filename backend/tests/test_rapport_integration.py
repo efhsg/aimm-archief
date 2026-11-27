@@ -391,11 +391,31 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
     def geen_netwerk(*_: object, **__: object) -> NoReturn:
         raise AssertionError("netwerk geopend")
 
+    detailpad = pad.removesuffix("/rapport.pdf")
+
+    def besluit() -> None:
+        """Een beslissing, gekoppeld aan een bestaande aanbeveling zodra die er is."""
+        adviezen = client.get(detailpad, headers=_HEADERS).json()["aanbevelingen"]
+        respons = client.post(
+            f"{detailpad}/decisions",
+            headers=_HEADERS,
+            json={
+                "keuze": "HOUDEN",
+                "reden": "Proefreden",
+                "aanbeveling_id": adviezen[0]["id"] if adviezen else None,
+            },
+        )
+        assert respons.status_code == 201, respons.text
+
     def terugval() -> str:
         """Nieuwe analyse, Resultaat 2: de PDF volgt de modelzone; runs en adviezen blijven."""
         rij = _rij(test_database_url, run)
-        detailpad = pad.removesuffix("/rapport.pdf")
         voor = client.get(detailpad, headers=_HEADERS).json()
+        # Er valt iets te vergelijken: een beslissing, en bij een aanbeveling een gekoppelde.
+        assert voor["beslissingen"], voor
+        if voor["aanbevelingen"]:
+            gekoppeld = {b["aanbeveling_id"] for b in voor["beslissingen"]}
+            assert gekoppeld & {a["id"] for a in voor["aanbevelingen"]}, voor
         with monkeypatch.context() as patch:
             patch.setattr(socket, "getaddrinfo", geen_netwerk)
             respons = client.get(pad, headers=_HEADERS)
@@ -419,9 +439,11 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
         assert "Prijsdruk raakt de marge." not in tekst
         return tekst
 
+    besluit()
     terugval()
     advies(onderbouwing=onderbouwing)
     advies(onderbouwing={})
+    besluit()
     terugval()
     advies()
     terugval()

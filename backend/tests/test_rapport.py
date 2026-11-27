@@ -155,6 +155,9 @@ def test_zonder_onderbouwd_advies_volgt_het_rapport_de_modelzone() -> None:
     assert cover["advice_note"] == "advies volgens modelzone, geen aanbeveling"
     assert cover["quote_note"] == "koers 21 nov 2026 · geen aanbeveling"
     assert (cover["kans"], cover["risico"]) == (None, None)
+    begrippen = {b["term"]: b["definition"] for b in data["audit_page"]["prepared"]["glossary"]}
+    assert "volgt het advies de modelzone (M)" in begrippen["Modelzone"]
+    assert "oordeel (O)" not in begrippen["Modelzone"]
     pdf = render(data)
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
 
@@ -163,6 +166,10 @@ def test_zonder_onderbouwd_advies_volgt_het_rapport_de_modelzone() -> None:
     cover = geblokkeerd["cover"]
     assert geblokkeerd["advice"] == cover["action_label"] == "GEEN ADVIES"
     assert cover["advice_note"].startswith("geen advies: geblokkeerd: EBITDA niet positief")
+    begrippen = {
+        b["term"]: b["definition"] for b in geblokkeerd["audit_page"]["prepared"]["glossary"]
+    }
+    assert "geen advies" in begrippen["Modelzone"]
     pdf = render(geblokkeerd)
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
 

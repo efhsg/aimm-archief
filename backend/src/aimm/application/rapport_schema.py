@@ -1272,7 +1272,6 @@ def _pagina4(ctx: _Context) -> Data:
 _BEGRIPPEN = (
     ("K(q)", "Koopgrens: de koers waarbij de gewogen horizon-IRR precies q haalt (run)."),
     ("Houdgrens", "Laagste rendement waarbij je een positie houdt; daaronder VERKOPEN."),
-    ("Modelzone", "KOPEN, HOUDEN of VERKOPEN uit de run (M); het advies is oordeel (O)."),
     (
         "Gewicht verliesscenario's",
         "Som van de scenariogewichten met een IRR onder nul; geen kans op verlies.",
@@ -1283,6 +1282,17 @@ _BEGRIPPEN = (
     ),
     ("F / M / O", "Feit uit Evidence, uitkomst van het model, oordeel van de analist."),
 )
+
+
+def _modelzone(ctx: _Context) -> tuple[str, str]:
+    """Het begrip modelzone met de herkomst van het advies zoals de voorpagina die toont."""
+    if ctx.invoer.aanbeveling is not None:
+        advies = "het advies is oordeel (O)"
+    elif _zonelabel(ctx.uitvoer.get("modelzone")) is not None:
+        advies = "zonder aanbeveling volgt het advies de modelzone (M)"
+    else:
+        advies = "zonder aanbeveling en zonelabel is er geen advies"
+    return ("Modelzone", f"KOPEN, HOUDEN of VERKOPEN uit de run (M); {advies}.")
 
 
 def _ticks(laag: float, hoog: float) -> list[float]:
@@ -1559,7 +1569,10 @@ def _pagina5(ctx: _Context) -> Data:
             or "Historische rijen gebruiken de opgeslagen statistieken van de run.",
             "risks": risicos,
             "sources_view": bronnen,
-            "glossary": [{"term": t, "definition": d} for t, d in _BEGRIPPEN],
+            "glossary": [
+                {"term": t, "definition": d}
+                for t, d in (*_BEGRIPPEN[:2], _modelzone(ctx), *_BEGRIPPEN[2:])
+            ],
             "footnotes": [
                 f"Rekenversie {ctx.invoer.run.calculation_version}, run "
                 f"{str(ctx.invoer.run.id)[:8]}, snapshot "

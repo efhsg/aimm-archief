@@ -2665,6 +2665,18 @@ button.link-quiet:hover {
   background: var(--elevated);
 }
 
+/* Het rijnummer is de link; zij vult de hele cel, minstens 44 × 32 px (kleine rijbediening). */
+.analysis-runs-table .table td.num:first-child {
+  padding: 0;
+}
+
+.analysis-runs-table .table td.num:first-child a {
+  display: block;
+  min-width: 44px;
+  min-height: 32px;
+  padding: var(--s2) var(--s3);
+}
+
 @media (min-width: 481px) {
   .analysis-lijst-table td:is(:nth-child(2), :nth-child(3)) {
     white-space: nowrap;

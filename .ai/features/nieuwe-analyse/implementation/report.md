@@ -41,3 +41,28 @@ het script de run-URL. Het script is live niet gedraaid (EODHD-abonnement en Cla
 
 - `verify-f2.6` en `verify-invoerbehoud` uit `verify-select.sh` eisen een gecommitte werkboom; ze zijn niet gedraaid.
 - Bij ‘niet van toepassing’ zegt `uitkeringsrendement.beurswaarde.redenen` ‘Beurswaarde: een positief bedrag is vereist.’ De rekenkern bepaalt die reden en is beschermd. De oorzaak staat daarom in `oorzaak` naast de status.
+
+## Herstel ronde 1 (R1-F1 tot en met R1-F8)
+
+| Bevinding | Wijziging | Bewijs |
+|---|---|---|
+| R1-F1 · bron en handelsdatum beurswaarde | `analytics/snapshotvariant._factor` toetst de grondslag van de ouder nu met de bronregel van de rekenkern (`decision._beurswaarde`): positief JSON-getal, `_bron` (geen lege of witruimtebron), `_dag` (ISO-datum, ook `20261102`) gelijk aan de koersdatum van ouder-P0, valuta van P0. De oorzaak bij ‘niet van toepassing’ is de reden van de rekenkern. Rekenkern zelf ongewijzigd. | `test_beurswaarde_volgt_f_maal_p0_maal_aandelen_of_is_niet_van_toepassing`: `20261102` geeft 26.000.000 EUR; bron `"  "` en `["  "]` geven ‘niet van toepassing’. |
+| R1-F2 · knop na nieuw snapshot | `SecurityAnalyses` krijgt `active` en leest de toegelaten snapshots opnieuw bij terugkeer naar Analyse. Het paneel hangt aan het nieuwste snapshot, zodat de keuze meeloopt. | Browserproef: na ‘Snapshot nieuw: peildatum 24 nov 2026’ op Snapshots en terug op Analyse zonder herladen: melding ‘Snapshot 24 nov 2026 is later vastgelegd …’, **Nieuwe analyse** primair, snapshotkeuze begint met ‘24 nov 2026 (nieuwste)’. |
+| R1-F3 · ladderzone zonder grens | De zone VERKOPEN staat er alleen bij een bruikbare houdprijs. | Alleen codelezing; geen proefrun met ontbrekende houdprijs (presentatie, geen kerntest). |
+| R1-F4 · herkomst in live-script | `verify-ahold-keten-live.sh` vergelijkt de opgeslagen herkomst van P0 en openingsaandelen exact met de proefinvoer (eenheid, valuta, oorsprong, elke bron met levering, vindplaats, waarde en datum), en de beurswaardemetadata (peildatum, valuta, factor, bron, beide herkomsten) ook. | `sh -n` exit 0; het script is live niet gedraaid. |
+| R1-F5 · beslissing bij PDF-terugval | `test_rapport_toegang_weigeringen_en_pdf` legt vóór de terugvallen een beslissing vast: eerst zonder aanbeveling, daarna gekoppeld aan een bestaande aanbeveling. `terugval()` eist een beslissing en, bij aanbevelingen, een gekoppelde, en vergelijkt vóór en na exact. | Integratie: geslaagd (`artifacts/it-r1-v.log`). |
+| R1-F6 · begrippenblok PDF | Het begrip Modelzone op pagina 5 volgt de herkomst van de voorpagina: oordeel (O) bij een aanbeveling, modelzone (M) zonder aanbeveling, ‘geen advies’ zonder zonelabel. | `test_zonder_onderbouwd_advies_volgt_het_rapport_de_modelzone` toetst beide terugvallen. |
+| R1-F7 · hergebruikte run | `createAnalysis` geeft `created` (201 of 200) door. Bij 200 staat er ‘Geen nieuwe analyse: nr. N heeft dezelfde invoer en rekenversie (gemaakt …)’. Een nieuwe analyse vervangt een eerdere rapportstatus, zodat de nieuwste uitkomst zichtbaar is. | Browserproef: herhaling gaf ‘Geen nieuwe analyse: nr. 2 heeft dezelfde invoer en rekenversie (gemaakt 27 nov 2026, 01:32)’. |
+| R1-F8 · klikdoel analyserij | De link vult de hele cel Nr. met ten minste 44 × 32 px en heeft de naam ‘Analyse nr. N’. | Browserproef op 1280 px: 79 × 37 en 72 × 37 px. |
+
+Controles ronde 1:
+
+- `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’, 616 geslaagd (`artifacts/check-r1.log`).
+- `docker compose run --build --rm test pytest -m integration -n 0 tests/test_nieuwe_analyse_integration.py tests/test_rapport_integration.py`: 2 geslaagd, exit 0 (`artifacts/it-r1.log`, `artifacts/it-r1-v.log`).
+- Browserproef (`artifacts/proef-ui.sh`, niet gecommit): PROEF GESLAAGD, log `artifacts/proef-ui-nieuwe-analyse-20261127T013213Z.log`. `scrollWidth` 1280 op 1280 px en 375 op 375 px, licht en donker.
+
+Nog open:
+
+- `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid (EODHD-abonnement); R1-F4 is daarom alleen syntactisch gecontroleerd.
+- `verify-f2.6` en `verify-invoerbehoud` vragen een gecommitte werkboom en zijn niet gedraaid.
+- R1-F3 heeft geen proefrun met een ontbrekende houdprijs gehad.

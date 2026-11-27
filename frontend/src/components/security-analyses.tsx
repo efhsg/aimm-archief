@@ -273,7 +273,7 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
 
 const choices: DecisionInput["keuze"][] = ["KOPEN", "NIET KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN"];
 
-type Created = { id: string; nummer: number; tijdstip: string };
+type Created = { id: string; nummer: number; tijdstip: string; created: boolean };
 
 function zoneOf(value?: Value): string | null {
   const zone = doc(value).waarde;
@@ -347,7 +347,8 @@ function PriceLadder({ run }: { run: Analysis }) {
   const zones = [
     buy !== null && { key: "kopen", name: "KOPEN", from: low, to: Number(buy) },
     buy !== null && hold !== null && !equal && { key: "houden", name: "HOUDEN", from: Number(buy), to: Number(hold) },
-    (hold ?? buy) !== null && { key: "verkopen", name: "VERKOPEN", from: Number(hold ?? buy), to: high },
+    // Zonder houdprijs geen VERKOPEN-zone: een ontbrekende grens tekent geen zone.
+    hold !== null && { key: "verkopen", name: "VERKOPEN", from: Number(hold), to: high },
   ].filter((zone): zone is { key: string; name: string; from: number; to: number } => Boolean(zone));
   const label = [
     "Prijsladder:",
@@ -531,7 +532,7 @@ function Details({ run, parent, money }: { run: Analysis; parent?: AnalysisSumma
 
 function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreated, onLocked }: {
   run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; securityId: string;
-  onCancel: () => void; onCreated: (created: AnalysisSummary) => void; onLocked: () => void;
+  onCancel: () => void; onCreated: (made: Created) => void; onLocked: () => void;
 }) {
   const [snapshot, setSnapshot] = useState(snapshots[0]?.id ?? "");
   const [parent, setParent] = useState(run.samenvatting.id);
@@ -549,8 +550,8 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
     setBusy(true);
     setFailure(null);
     try {
-      const created = await createAnalysis(securityId, { ouder_id: parent, snapshot_id: snapshot }, controller.signal);
-      if (!controller.signal.aborted) onCreated(created);
+      const { analysis, created } = await createAnalysis(securityId, { ouder_id: parent, snapshot_id: snapshot }, controller.signal);
+      if (!controller.signal.aborted) onCreated({ id: analysis.id, nummer: analysis.nummer, tijdstip: analysis.tijdstip, created });
     } catch (error: unknown) {
       if (controller.signal.aborted) return;
       if (isUnauthorized(error)) onLocked();
@@ -620,12 +621,14 @@ function useReport(run: Analysis, securityId: string, onLocked: () => void) {
       if (!controller.signal.aborted) setBusy(false);
     }
   }
-  return { busy, failure, made, download };
+  // Een latere handeling (nieuwe analyse) vervangt de rapportuitkomst als statusregel.
+  const clear = () => { setMade(null); setFailure(null); };
+  return { busy, failure, made, download, clear };
 }
 
 function AnalysisCard({ run, runs, snapshots, created, reselection, securityId, onLocked, onCreated }: {
   run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; created: Created | null;
-  reselection: number; securityId: string; onLocked: () => void; onCreated: (created: AnalysisSummary) => void;
+  reselection: number; securityId: string; onLocked: () => void; onCreated: (made: Created) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -663,10 +666,12 @@ function AnalysisCard({ run, runs, snapshots, created, reselection, securityId, 
     <div className="card-b">
       {newer && !panel && <p role="note" className="analysis-notice">Snapshot {formatDate(newer.peildatum)} is later vastgelegd dan dat van
         de nieuwste analyse. Maak een nieuwe analyse om de actuele koers en cijfers te gebruiken.</p>}
-      {panel && <NewAnalysisPanel run={run} runs={runs} snapshots={snapshots} securityId={securityId}
+      {panel && <NewAnalysisPanel key={snapshots[0]?.id ?? ""} run={run} runs={runs} snapshots={snapshots} securityId={securityId}
         onCancel={() => setPanel(false)} onLocked={onLocked}
-        onCreated={(made) => { setPanel(false); onCreated(made); }} />}
-      {created?.id === head.id && !report.made && <StatusLine>Analyse nr. {created.nummer} gemaakt · {formatDateTime(created.tijdstip)}</StatusLine>}
+        onCreated={(made) => { setPanel(false); report.clear(); onCreated(made); }} />}
+      {created?.id === head.id && !report.made && <StatusLine>{created.created
+        ? `Analyse nr. ${created.nummer} gemaakt · ${formatDateTime(created.tijdstip)}`
+        : `Geen nieuwe analyse: nr. ${created.nummer} heeft dezelfde invoer en rekenversie (gemaakt ${formatDateTime(created.tijdstip)})`}</StatusLine>}
       {report.made && <StatusLine>Rapport van nr. {head.nummer} gemaakt · {formatDateTime(report.made)}</StatusLine>}
       {report.failure && <p role="alert">Geen rapport: {report.failure}</p>}
       <Outcome run={run} />
@@ -829,7 +834,8 @@ function RunRows({ runs, selected }: { runs: AnalysisSummary[]; selected: string
       <tbody>{groups(runs).map((group) => <Fragment key={group.key}>
         <tr className="analysis-group"><th scope="rowgroup" colSpan={6}>Snapshot {formatDate(group.peildatum)}</th></tr>
         {group.runs.map((run) => <tr key={run.id} className={run.id === selected ? "analysis-selected" : undefined}>
-          <td className="num"><a href={runLink(run.id)} aria-current={run.id === selected ? "location" : undefined}>
+          <td className="num"><a href={runLink(run.id)} aria-label={`Analyse nr. ${run.nummer}`}
+            aria-current={run.id === selected ? "location" : undefined}>
             <span className="mono">{run.nummer}</span></a></td>
           <td>{formatDateTime(run.tijdstip)}</td><td>{origin(run)}</td>
           <td className="num"><Measure value={run.irr} format={formatPercent} /></td>
@@ -875,7 +881,7 @@ function UnknownRun({ name }: { name: string }) {
 function AnalysisRequest({ securityId, name, runId, runs, snapshots, created, reselection, onLocked, onChanged, onCreated }: {
   securityId: string; name: string; runId: string; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[];
   created: Created | null; reselection: number; onLocked: () => void; onChanged: () => void;
-  onCreated: (created: AnalysisSummary) => void;
+  onCreated: (made: Created) => void;
 }) {
   const [detail, setDetail] = useState<State<Analysis>>(null);
   const [attempt, setAttempt] = useState(0);
@@ -926,8 +932,8 @@ function NoAnalysis({ snapshots }: { snapshots: AnalysisSnapshot[] }) {
   </article>;
 }
 
-export function SecurityAnalyses({ securityId, name, runId, reselection, onLocked }: {
-  securityId: string; name: string; runId: string; reselection: number; onLocked: () => void;
+export function SecurityAnalyses({ securityId, name, runId, active, reselection, onLocked }: {
+  securityId: string; name: string; runId: string; active: boolean; reselection: number; onLocked: () => void;
 }) {
   const [runs, setRuns] = useState<State<AnalysisSummary[]>>(null);
   const [snapshots, setSnapshots] = useState<State<AnalysisSnapshot[]>>(null);
@@ -946,6 +952,23 @@ export function SecurityAnalyses({ securityId, name, runId, reselection, onLocke
       (data) => { if (!controller.signal.aborted) setSnapshots({ data }); }, (failure: unknown) => fail(failure, setSnapshots));
     return () => controller.abort();
   }, [securityId, onLocked, attempt]);
+  // Terug op Analyse: lees de toegelaten snapshots opnieuw, want op Snapshots kan er een bij
+  // zijn gekomen. Knop, melding en snapshotkeuze volgen dan zonder herladen.
+  const shown = useRef(active);
+  useEffect(() => {
+    const returned = active && !shown.current;
+    shown.current = active;
+    if (!returned) return;
+    const controller = new AbortController();
+    listAnalysisSnapshots(securityId, controller.signal).then(
+      (data) => { if (!controller.signal.aborted) setSnapshots({ data }); },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(failure)) onLocked();
+        else setSnapshots({ failure });
+      });
+    return () => controller.abort();
+  }, [active, securityId, onLocked]);
 
   if (runs === null || snapshots === null) return <div className="card card-b"><Loading>Analyses laden…</Loading></div>;
   if ("failure" in runs || "failure" in snapshots) {
@@ -962,7 +985,7 @@ export function SecurityAnalyses({ securityId, name, runId, reselection, onLocke
       snapshots={snapshots.data} created={created} reselection={reselection} onLocked={onLocked}
       onChanged={() => setAttempt((value) => value + 1)}
       onCreated={(made) => {
-        setCreated({ id: made.id, nummer: made.nummer, tijdstip: made.tijdstip });
+        setCreated(made);
         setAttempt((value) => value + 1);
         window.location.hash = `analyse/${made.id}`;
       }} /> : <UnknownRun name={name} />}

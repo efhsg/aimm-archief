@@ -589,6 +589,20 @@ def request(path, data=None):
     except urllib.error.HTTPError as error:
         return error.code, error.headers.get("Content-Type"), error.read()
 
+def herkomst(waarde):
+    """De herkomst van een snapshotwaarde zoals de run haar bewaart (use_cases._analysewaarde)."""
+    assert waarde["origin"] != "keuze", waarde
+    return {"eenheid": waarde["unit"], "valuta": waarde["currency"], "oorsprong": waarde["origin"],
+            "bronnen": [{"bron": b["source"], "oorsprong": b["origin"], "vindplaats": b["source_path"],
+                         "waarde": Decimal(str(b["value"])), "datum": b["on_date"]}
+                        for b in waarde["sources"]]}
+
+def opgeslagen(bewaard):
+    """Opgeslagen herkomst zonder verwijzing, reden en handelsdatum, met exacte bronwaarden."""
+    rest = {k: v for k, v in bewaard.items() if k not in ("verwijzing", "reden", "handelsdatum")}
+    rest["bronnen"] = [{**b, "waarde": Decimal(str(b["waarde"]))} for b in rest.get("bronnen", [])]
+    return rest
+
 def binnen(a, b):
     a, b = Decimal(a), Decimal(b)
     return abs(a - b) <= max(Decimal("1e-9"), Decimal("1e-8") * max(abs(a), abs(b)))
@@ -610,12 +624,16 @@ assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ou
 assert oud["rekenversie"] == 4, oud["rekenversie"]
 p0 = detail["p0_bron"]
 assert p0["verwijzing"] == {"snapshot": "slotkoers", "datum": dag}, p0
-assert (p0["reden"], p0["handelsdatum"], p0["valuta"]) == (reden, koers["sources"][0]["on_date"], "EUR"), p0
+handelsdatum = koers["sources"][0]["on_date"]
+assert (p0["reden"], p0["handelsdatum"], p0["valuta"]) == (reden, handelsdatum, "EUR"), p0
+# Herkomst exact tegen de proefinvoer: eenheid, valuta, oorsprong en elke bron met levering.
+assert opgeslagen(p0) == herkomst(koers), (p0, koers)
 assert binnen(detail["samenvatting"]["p0"], koers["value"]), (detail["samenvatting"]["p0"], koers)
 assert detail["samenvatting"]["p0"] != oud["samenvatting"]["p0"], "koers niet gewijzigd"
 stand = detail["openingsherkomst"]["aandelen"]
 assert stand["verwijzing"] == {"snapshot": "aandelen_uitstaand", "datum": dag}, stand
 assert stand["reden"] == reden, stand
+assert opgeslagen(stand) == herkomst(aandelen), (stand, aandelen)
 assert binnen(detail["opening"]["aandelen"], aandelen["value"]), (detail["opening"], aandelen)
 assert Decimal(detail["opening"]["aandelen"]) != Decimal(oud["opening"]["aandelen"]), "aandelen gelijk"
 # Opnieuw opgeloste verwijzing: andere waarde, met de reden van de nieuwe analyse.
@@ -631,10 +649,11 @@ for veld in ("cash", "bruto_schuld", "werkkapitaal"):
 markt = detail["uitkeringsrendement"]["beurswaarde"]
 verwacht = Decimal(detail["samenvatting"]["p0"]) * Decimal(detail["opening"]["aandelen"])
 assert markt["status"] == "bruikbaar" and binnen(markt["bedrag"], verwacht), (markt, verwacht)
-assert (markt["peildatum"], markt["valuta"], Decimal(markt["factor"])) == (p0["handelsdatum"], "EUR", 1), markt
-zonder = {k: v for k, v in p0.items() if k not in ("verwijzing", "reden", "handelsdatum")}
-assert markt["herkomst"] == {"p0": zonder, "opening.aandelen": {
-    k: v for k, v in stand.items() if k not in ("verwijzing", "reden")}}, markt["herkomst"]
+assert (markt["peildatum"], markt["valuta"], Decimal(markt["factor"])) == (
+    handelsdatum, koers["currency"], 1), markt
+assert markt["bron"] == ["f × P0 × openingsaandelen uit het snapshot"], markt
+assert {k: opgeslagen(v) for k, v in markt["herkomst"].items()} == {
+    "p0": herkomst(koers), "opening.aandelen": herkomst(aandelen)}, markt["herkomst"]
 pdf = request("/analyses/" + run + "/rapport.pdf")
 assert pdf[0] == 200 and pdf[1] == "application/pdf" and pdf[2].startswith(b"%PDF"), pdf[:2]
 print("NIEUWE ANALYSE", run, "P0", detail["samenvatting"]["p0"], "aandelen",
