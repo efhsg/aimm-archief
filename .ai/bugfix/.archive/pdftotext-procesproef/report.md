@@ -66,3 +66,44 @@ test_a_limit_fails_the_extraction_and_stops_the_process`, logs onder `artifacts/
   zelf aan de 16 MiB-grens stierf; daarom zonder `prlimit` herhaald.
 - `ruff format --check` en `ruff check` op het testbestand: geslaagd; `uv run --locked mypy`: geen fouten.
 - `sh scripts/check.sh` en de volledige integratiesuite niet zelf gedraaid; die draait de server in de lus.
+
+<!-- promptmanager-loop-run-trace run=219 -->
+### Runspoor looprun #219
+
+Dit runspoor vat het opgeslagen bewijs van looprun #219 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 219
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-219-pdftotext-procesproef` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `fdc5cd41c43b`, spec `b27da3fed1d1`
+
+#### Release
+
+- Releasecommit: `2cf1509565d1`
+- Mergecommit: `ca02f4de1d35`
+- Gedeployde commit: `ca02f4de1d35`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `fdc5cd41c43b`, spec `b27da3fed1d1`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `fdc5cd41c43b`, spec `b27da3fed1d1`
+- Eerdere controlerondes: 0
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `fdc5cd41c43b`, spec `b27da3fed1d1`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #3433): controles green in 105 s, review in 41 s
+
+#### Acceptatieproeven
+
+- Versie `2cf1509565d1`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-11-27 14:31:30: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
