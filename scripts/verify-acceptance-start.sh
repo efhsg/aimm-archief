@@ -7,7 +7,8 @@
 # legt zijn argumenten en omgeving vast en gedraagt zich volgens een stuurbestand.
 # Toetst: één aanroep met losse argumenten en alleen EODHD_API_KEY en
 # CLAUDE_CODE_OAUTH_TOKEN erbij (feature en bugfix), herstart leegt de omgeving, de seed
-# zonder regel of taakpad, weigeringen vóór de eerste Docker-actie, falen, time-out en
+# zonder commando of taakpad, alleen het exacte commando draait (andere tekst telt niet),
+# een ontbrekend script weigert vóór de eerste Docker-actie, falen, time-out en
 # geen geheimen in uitvoer, logs of de .out van run (ook niet tijdens de aanroep), en
 # de weigeringen van live_project vóór elke Compose-actie; een nieuwe omgeving start.
 # De geheimen zijn synthetisch.
@@ -178,6 +179,11 @@ spec_with en '`sh scripts/verify-proef-live.sh --acceptatie && true`'
 spec_with pijp '`sh scripts/verify-proef-live.sh --acceptatie | cat`'
 spec_with bash '`bash scripts/verify-proef-live.sh --acceptatie`'
 spec_with pijp-zonder-live '`sh scripts/verify-proef.sh | cat`'
+# Run 222: een opsomming loopt door op een regel die met een verify-script in proza begint.
+spec_with proza "- De bestaande toets in
+  \`scripts/verify-proef-live.sh\` (regel 12) slaagt ongewijzigd.
+
+$rule"
 mkdir -p "$clone/.ai/bugfix/proef-bugfix"
 printf '# Bugfix\n\n## Acceptatie\n\n%s met toelichting.\n\n## Reparatie\n\nNiets.\n' "$rule" >"$clone/.ai/bugfix/proef-bugfix/report.md"
 mkdir -p "$clone/.ai/bugfix/keep-bugfix"
@@ -235,18 +241,33 @@ feature toelichting
 expect_success
 expect_calls 1
 
-for case in twee-regels onbekend-script keep keep-zonder-live extra-argument puntkomma en pijp bash pijp-zonder-live bugfix/keep-bugfix bugfix/pijp-bugfix; do
-    begin "Weigering vóór Docker: $case"
+# Alleen het exacte commando draait, met alleen --acceptatie; andere tekst telt niet.
+for case in twee-regels extra-argument puntkomma en pijp proza; do
+    begin "Exact commando, rest genegeerd: $case"
+    feature "$case"
+    expect_success
+    expect_call .ai/features/"$case"
+done
+
+for case in keep keep-zonder-live bash pijp-zonder-live bugfix/keep-bugfix bugfix/pijp-bugfix; do
+    begin "Zonder exact commando: standaardseed ($case)"
     case $case in
         bugfix/*) hook PROMPTMANAGER_TASK_PATH=.ai/"$case" ;;
         *) feature "$case" ;;
     esac
-    expect_rc 1
-    expect Geweigerd
-    expect_no_url
-    expect_no_docker
+    expect_rc 0
+    expect_url
+    grep -qx 'compose run --rm api aimm seed' "$state/calls" || fail "geen aimm seed"
     expect_calls 0
 done
+
+begin "Weigering vóór Docker: onbekend-script"
+feature onbekend-script
+expect_rc 1
+expect Geweigerd
+expect_no_url
+expect_no_docker
+expect_calls 0
 
 begin "Scriptfalen met diagnostiek: exit 3, stap en URL, geen geheimen"
 mode fail
