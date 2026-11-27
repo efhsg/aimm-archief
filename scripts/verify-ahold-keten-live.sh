@@ -798,8 +798,8 @@ PY
 
     begin "R2: run met lagere verkoopwaardering als derde gevoeligheid en een waarderingsbasis"
     python3 - "$scratch/ahold-uitkeringen.json" "$scratch/fcfe-aannames.json" \
-        "$scratch/fcfe.json" <<'PY' >"$scratch/ahold-r2.json"
-import json, re, sys
+        "$scratch/fcfe.json" "$scratch/r2-gevoeligheidteksten.json" <<'PY' >"$scratch/ahold-r2.json"
+import copy, json, re, sys
 from decimal import Context, Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 # Decimalen exact: een float zou een opgeslagen aanname (zoals de eigenvermogenskosten)
 # afronden, waardoor de gevoeligheid ook die zou wijzigen.
@@ -819,11 +819,40 @@ aannames["q"]["waarde"] = str(q)
 aannames["houdgrens"]["waarde"] = str(q / 2)
 aannames["gevoeligheden"][0]["waarde"]["wijzigingen"]["q"] = str(hoog)
 verkoop = str((p0 * Decimal("0.8")).quantize(Decimal("0.01")))
+# Bugfix rapport-gevoeligheden-argumenten: EV/EBITDA per scenario en een ander gewicht voor
+# Negatief en Basis als vierde en vijfde gevoeligheid; p. 1 noemt ze met de scenarionamen.
+ROLLEN = {"negatief": "Negatief", "bescheiden tegenvaller": "Tegenvaller", "basis": "Basis",
+          "positief": "Positief"}
+multiples, gewichten = copy.deepcopy(scenarios), copy.deepcopy(scenarios)
+for scenario in multiples:
+    scenario["verkoopaanname"] = {"naam": "EV/EBITDA op H",
+                                  "ev_ebitda": "5.54" if scenario["rol"] == "negatief" else "6.36"}
+nieuw = {"negatief": "0.35", "basis": "0.15"}
+for scenario in gewichten:
+    if scenario["rol"] in nieuw:
+        assert Decimal(scenario["gewicht"]) != Decimal(nieuw[scenario["rol"]]), scenario["gewicht"]
+        scenario["gewicht"] = nieuw[scenario["rol"]]
+overig = ", ".join(ROLLEN[r] for r in ROLLEN
+                   if r != "negatief" and r in {s["rol"] for s in scenarios})
+with open(sys.argv[4], "w") as bestand:
+    json.dump({"EV/EBITDA per scenario": f"EV/EBITDA Negatief 5,54×; {overig} 6,36×, bij P0 ",
+               "Ander scenariogewicht": "gewicht Negatief 0,35; Basis 0,15"}, bestand)
+aannames["ev_posten"] = {
+    begrip: {"waarde": {"snapshot": begrip, "datum": "2025-12-28"},
+             "reden": "Proefinvoer acceptatie: verkoopbrug voor de EV/EBITDA-gevoeligheid."}
+    for begrip in ("kortlopende_beleggingen", "minderheidsbelangen")
+}
 for scenario in scenarios:
     scenario["verkoopaanname"] = {"naam": "Lagere verkoopwaardering", "bedrag_per_aandeel": verkoop}
 aannames["gevoeligheden"].append({
     "waarde": {"naam": "Lagere verkoopwaardering", "wijzigingen": {"scenarios": scenarios}},
     "reden": "Proefinvoer acceptatie R2: verkoop op H tegen 80% van P0 in elk scenario."})
+aannames["gevoeligheden"].append({
+    "waarde": {"naam": "EV/EBITDA per scenario", "wijzigingen": {"scenarios": multiples}},
+    "reden": "Proefinvoer acceptatie: EV/EBITDA 5,54 voor Negatief en 6,36 voor de rest."})
+aannames["gevoeligheden"].append({
+    "waarde": {"naam": "Ander scenariogewicht", "wijzigingen": {"scenarios": gewichten}},
+    "reden": "Proefinvoer acceptatie: een ander invoergewicht voor Negatief en Basis."})
 # Gebruik de FCFE en overtollige kas per aandeel op H uit de bestaande FCFE-proefrun.
 bruggen = {s["rol"]: s["horizonbrug"] for s in fcfe["uitvoer"]["scenarios"]}
 basis = bruggen["basis"]
@@ -1109,6 +1138,13 @@ for tekst in ("feit", "model", "oordeel", "positie onbekend",
               feit,
               "Operationele kasstroom min investeringen plus netto schuldopname."):
     assert tekst in p1, ("p. 1", tekst)
+# Leesbare gevoeligheden: begrip en scenarionamen, geen veldnaampad.
+for naam, aanname in json.load(open(sys.argv[7])).items():
+    if aanname.endswith("bij P0 "):
+        aanname += euro(s["p0"])
+    assert f"{naam} ({aanname}): gewogen IRR " in p1, ("p. 1", naam, aanname)
+    print("GEVOELIGHEID GETOETST", naam, "·", aanname)
+assert not any(pad in p1 for pad in ("ev ebitda", "p fcfe", "gewicht 0,")), ("p. 1", "veldpad")
 assert dag(oud_advies) not in p1, ("p. 1 toont het oudere advies", dag(oud_advies))
 # P. 3: een werkelijk omslagpunt dat alleen de modelzone benoemt.
 assert "koers/FCFE" in p2 and "koers/FCFE" in p3, "p. 2 en 3"
@@ -1136,7 +1172,8 @@ print("Later snapshot", snapshots["later"]["peildatum"], "slotkoers",
       "· netto-omzet 2025", snapshots["run"]["omzet"], "→", snapshots["later"]["omzet"])
 PY
     must python3 "$scratch/r2-controle.py" "$scratch/r2-rapport.txt" "$scratch/r2-run.json" \
-        "$scratch/r2-snapshots.json" "$oud_advies" "$nieuw_advies" "$scratch/r2-documenten.json"
+        "$scratch/r2-snapshots.json" "$oud_advies" "$nieuw_advies" "$scratch/r2-documenten.json" \
+        "$scratch/r2-gevoeligheidteksten.json"
     expect "RAPPORT GETOETST"
     say "$(grep '^Later snapshot' "$out")"
 
@@ -1236,6 +1273,9 @@ for veld, inhoud in json.load(open(advies))["onderbouwing"].items():
     assert citaat in bronnen, (5, veld, citaat)
     for nr in weergaven[veld]:
         assert markering[0] in paginas[nr - 1], (nr, veld, markering[0])
+# P. 3: beide argumentkolommen gevuld (risico en kans), dus geen beperkingsregel.
+assert {"risico", "kans"} <= json.load(open(advies))["onderbouwing"].keys()
+assert "Beperking" not in paginas[2], (3, "beperkingsregel bij twee gevulde kolommen")
 print("TEKSTRUIMTE GETOETST", naam)
 PY
     for proef in grens ahold; do

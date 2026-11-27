@@ -143,9 +143,9 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
                 min_size=7.5,
             )
             y += used + 4
-        if len(items) < 2:
+        if not items:
             y += t(
-                "Beperking: minder dan twee onderbouwde argumenten aangeleverd.",
+                "Beperking: geen onderbouwd argument aangeleverd.",
                 x,
                 y,
                 246,

@@ -27,6 +27,7 @@ from aimm.evidence.contracts import (
     SnapshotValue,
 )
 from aimm.report import ReportError, price_quality, render
+from aimm.report.canvas import Drawing
 
 
 def _schema(**run: Any) -> dict[str, Any]:
@@ -81,6 +82,99 @@ def test_gewijzigde_verkoopwaardering_staat_met_bedrag_en_p0_bij_de_gevoeligheid
     # Gelijk aan de centrale invoer: geen gewijzigde aanname, alleen de sleutel.
     run["gevoeligheden"][0]["wijzigingen"] = {"q": run["_opgelost"]["waarden"]["q"]}
     assert schema8(rapportinvoer(run))["cover"]["sensitivities"][0]["assumption"] == "q"
+
+
+def _aanname(run: Any, scenarios: list[Any]) -> str:
+    run["gevoeligheden"][0]["wijzigingen"] = {"scenarios": scenarios}
+    return str(schema8(rapportinvoer(run))["cover"]["sensitivities"][0]["assumption"])
+
+
+def test_gevoeligheid_noemt_multiple_keuze_en_gewicht_per_scenario() -> None:
+    run: Any = run_document(verkoopmaatstaf="ev_ebitda")
+    scenarios = copy.deepcopy(run["_opgelost"]["waarden"]["scenarios"])
+    for scenario in scenarios:
+        negatief = scenario["rol"] == "negatief"
+        scenario["verkoopaanname"]["ev_ebitda"] = "4.986" if negatief else "5.724"
+    assert _aanname(copy.deepcopy(run), scenarios) == (
+        "EV/EBITDA Negatief 4,986\N{MULTIPLICATION SIGN}; Tegenvaller, Basis, Positief "
+        "5,724\N{MULTIPLICATION SIGN}, bij P0 €100,00"
+    )
+    for scenario in scenarios:
+        scenario["verkoopaanname"] = {"naam": "P/FCFE", "p_fcfe": "zonder herwaardering"}
+    assert _aanname(copy.deepcopy(run), scenarios) == (
+        "Negatief, Tegenvaller, Basis, Positief P/FCFE zonder herwaardering, bij P0 €100,00"
+    )
+    scenarios = copy.deepcopy(run["_opgelost"]["waarden"]["scenarios"])
+    gewichten = {"negatief": "0.2", "basis": "0.4"}
+    for scenario in scenarios:
+        scenario["gewicht"] = gewichten.get(scenario["rol"], scenario["gewicht"])
+    tekst = _aanname(copy.deepcopy(run), scenarios)
+    assert tekst == "gewicht Negatief 0,2; Basis 0,4"
+    assert not any(veldpad in tekst for veldpad in ("ev ebitda", "p fcfe", "%"))
+
+
+def test_gevoeligheid_vergelijkt_scenarios_op_rol_niet_op_volgorde() -> None:
+    run: Any = run_document()
+    scenarios = copy.deepcopy(run["_opgelost"]["waarden"]["scenarios"])[::-1]
+    assert scenarios[0]["rol"] == "positief"
+    # Zelfde invoer in andere volgorde: niets gewijzigd, alleen de sleutel.
+    assert _aanname(copy.deepcopy(run), scenarios) == "scenarios"
+    # Ongewijzigde gewichten als decimale string (centraal Decimal('1')) tellen niet mee.
+    for scenario, tekst in zip(scenarios, ("1", "1.0", "1", "1.00"), strict=True):
+        scenario["gewicht"] = tekst
+    assert _aanname(copy.deepcopy(run), scenarios) == "scenarios"
+    next(s for s in scenarios if s["rol"] == "basis")["gewicht"] = "0.4"
+    assert _aanname(copy.deepcopy(run), scenarios) == "gewicht Basis 0,4"
+
+
+def test_vijf_gevoeligheden_per_scenario_passen_naast_een_lange_these() -> None:
+    data = _schema()
+    cover = data["cover"]
+    aannames = {
+        "Hogere koopnorm": "q 12,0%",
+        "Financiering Tesco-overname": "beslissende lacunes Financiering van de Tesco-overname "
+        "niet vastgesteld.",
+        "Lagere verkoopwaardering": "verkoop €28,58 per aandeel, bij P0 €35,73",
+        "EV/EBITDA per scenario": "EV/EBITDA Negatief 5,54\N{MULTIPLICATION SIGN}; Tegenvaller, "
+        "Basis, Positief 6,36\N{MULTIPLICATION SIGN}, bij P0 €35,73",
+        "Ander scenariogewicht": "gewicht Negatief 0,35; Basis 0,15",
+    }
+    rij = cover["sensitivities"][0]
+    cover["sensitivities"] = [
+        dict(rij, name=naam, assumption=tekst, zone="KOPEN", irr_label="10,0%", flip=True)
+        for naam, tekst in aannames.items()
+    ]
+    # Op de broncommit paste dit met de oude veldpadteksten; de scenarionamen mogen dat niet breken.
+    cover["these"] = {"label": "O", "text": ("Woordje " * 70)[:540], "source_refs": []}
+    assert render(data).startswith(b"%PDF")
+    cover["these"]["text"] = ("Woordje " * 120)[:900]
+    with pytest.raises(ReportError, match="tekst te lang"):
+        render(data)
+
+
+def test_beperking_staat_alleen_aan_een_kant_zonder_argument(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    teksten: list[str] = []
+    tekenen = Drawing.text
+
+    def opnemen(self: Any, content: Any, *args: Any, **kwargs: Any) -> float:
+        teksten.append(str(content))
+        return tekenen(self, content, *args, **kwargs)
+
+    monkeypatch.setattr(Drawing, "text", opnemen)
+    data = _schema()
+    bewijs = data["confidence_page"]["valuation_view"]["evidence"]
+    assert (len(bewijs["lower"]), len(bewijs["higher"])) == (1, 0)
+    render(data)
+    beperking = "Beperking: geen onderbouwd argument aangeleverd."
+    # Elke tekenpas van p. 3 telt één keer: één beperking per pas, voor de lege kant.
+    passen = teksten.count("Spreekt voor een gelijke of hogere waardering")
+    assert passen >= 1 and teksten.count(beperking) == passen
+    teksten.clear()
+    bewijs["higher"] = copy.deepcopy(bewijs["lower"])
+    render(data)
+    assert not any(t.startswith("Beperking") for t in teksten)
 
 
 def test_negatieve_netto_inkoop_houdt_haar_teken_zonder_stapel() -> None:

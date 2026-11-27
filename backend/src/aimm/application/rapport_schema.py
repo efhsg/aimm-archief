@@ -510,19 +510,61 @@ def _bladeren(waarde: Json, pad: str = "") -> dict[str, Json]:
     return {pad.lstrip("."): waarde}
 
 
+def _rolbladen(waarde: Json, sleutel: str) -> dict[tuple[str | None, str], Json]:
+    """De bladen per (scenariorol, pad); scenario's tellen op `rol`, niet op hun positie."""
+    if sleutel == "scenarios" and isinstance(waarde, list):
+        return {
+            (str(s.get("rol")) if isinstance(s, dict) else None, pad): v
+            for s in waarde
+            for pad, v in _bladeren(s, sleutel).items()
+        }
+    return {(None, pad): v for pad, v in _bladeren(waarde, sleutel).items()}
+
+
+def _gelijk(centraal: Json, waarde: Json) -> bool:
+    """Gelijke opgeslagen waarden; een getal als string ('0.2') is gelijk aan zijn Decimal."""
+    if centraal == waarde:
+        return True
+    try:
+        return Decimal(str(centraal)) == Decimal(str(waarde))
+    except InvalidOperation:
+        return False
+
+
+# Bladen die per scenario met de scenarionamen van p. 1 verschijnen: begrip en weergave.
+_PER_SCENARIO = {
+    "ev_ebitda": ("EV/EBITDA", "{}×"),
+    "p_fcfe": ("", "P/FCFE {}"),
+    "gewicht": ("gewicht", "{}"),
+}
+
+
 def _aanname(ctx: _Context, wijzigingen: Document) -> str:
     """De gewijzigde aanname van een gevoeligheid: elk blad dat afwijkt van de centrale invoer
     van de run, met zijn opgeslagen waarde (één keer per waarde, ook als elk scenario hem
-    krijgt). Bij een gewijzigde verkoopaanname staat P0 van de run erbij."""
+    krijgt). EV/EBITDA, P/FCFE en gewicht noemen de scenario's die de waarde krijgen. Bij een
+    gewijzigde verkoopaanname staat P0 van de run erbij."""
     delen: list[str] = []
+    per_scenario: dict[str, dict[str, list[str]]] = {}
     verkoop = False
+    volgorde = list(_ROLLEN)
     for sleutel in sorted(wijzigingen):
-        centraal = _bladeren(ctx.waarden.get(sleutel), sleutel)
-        for pad, waarde in _bladeren(wijzigingen[sleutel], sleutel).items():
+        centraal = _rolbladen(ctx.waarden.get(sleutel), sleutel)
+        bladen = _rolbladen(wijzigingen[sleutel], sleutel)
+        for (rol, pad), waarde in sorted(
+            bladen.items(),
+            key=lambda b: volgorde.index(b[0][0]) if b[0][0] in volgorde else len(volgorde),
+        ):
             naam = re.sub(r"\[\d+\]", "", pad).rsplit(".", 1)[-1]
-            if (pad in centraal and centraal[pad] == waarde) or naam == "naam":
+            if ((rol, pad) in centraal and _gelijk(centraal[rol, pad], waarde)) or naam == "naam":
                 continue
             verkoop = verkoop or "verkoopaanname" in pad
+            if rol is not None and naam in _PER_SCENARIO:
+                tekst = _PER_SCENARIO[naam][1].format(str(waarde).replace(".", ","))
+                per_scenario.setdefault(naam, {}).setdefault(tekst, []).append(
+                    _ROLLEN.get(rol, rol)
+                )
+                continue
             if isinstance(waarde, list):
                 deel = f"{naam.replace('_', ' ')} " + "; ".join(str(v) for v in waarde)
             elif naam == "bedrag_per_aandeel":
@@ -533,6 +575,9 @@ def _aanname(ctx: _Context, wijzigingen: Document) -> str:
                 deel = f"{naam.replace('_', ' ')} {str(waarde).replace('.', ',')}"
             if deel not in delen:
                 delen.append(deel)
+    for naam, waarden in per_scenario.items():
+        groepen = "; ".join(f"{', '.join(rollen)} {tekst}" for tekst, rollen in waarden.items())
+        delen.append(f"{_PER_SCENARIO[naam][0]} {groepen}".strip())
     if verkoop:
         delen.append(f"bij P0 {ctx.geld(ctx.p0)}")
     return ", ".join(delen) or ", ".join(sorted(wijzigingen))
