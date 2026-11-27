@@ -1336,8 +1336,7 @@ def _pagina4(ctx: _Context) -> Data:
             (jaarlabel, jaarwaarden),
             (deler, eenheid),
         ),
-        "cash_bridge": _kasbrug(ctx, basis, (deler, eenheid)),
-        "cash_buffer": _kasbuffer(ctx, basis, (deler, eenheid)),
+        **_kasblokken(ctx, basis),
         "cash_note": "Kasbrug en kasbuffer: Basispad van de run (M); grondslag dividend: "
         + _UITKERINGSGRONDSLAG[_uitkeringsbasis(ctx)][1]
         + ".",
@@ -1358,19 +1357,34 @@ def _uitkeringsbasis(ctx: _Context) -> str:
     return str(basis)
 
 
-def _bedrag(waarde: Json, pad: str, deler: float) -> float:
+def _bedrag(waarde: Json, pad: str) -> float:
     getal_ = getal(waarde)
     if getal_ is None:
         raise ValueError(f"{pad} ontbreekt in de run")
-    return getal_ / deler
+    return getal_
 
 
-def _kasbrug(ctx: _Context, basis: Document | None, schaal: tuple[float, str]) -> Data:
+def _kasblokken(ctx: _Context, basis: Document | None) -> Data:
+    """Kasbrug en kasbuffer in één eigen schaal uit hun eigen bedragen: een beginkas van
+    miljarden naast een kleine omzet blijft zo een kort bedrag met de eenheid erboven."""
+    brug, buffer = _kasbrug(ctx, basis), _kasbuffer(basis)
+    velden = ((brug, ("value",)), (buffer, ("cash", "buffer", "room", "shortfall")))
+    cellen = [(rij, veld) for blok, namen in velden for rij in blok["rows"] for veld in namen]
+    deler, naam = _schaal([rij[veld] for rij, veld in cellen if rij[veld] is not None])
+    for rij, veld in cellen:
+        if rij[veld] is not None:
+            rij[veld] /= deler
+    eenheid = f"{naam} {ctx.valuta}".strip()
+    for blok in (brug, buffer):
+        blok["period"] = f"{eenheid} · {blok['period']}"
+    return {"cash_bridge": brug, "cash_buffer": buffer}
+
+
+def _kasbrug(ctx: _Context, basis: Document | None) -> Data:
     """De opgeslagen jaarbrug J1 van het Basispad (M), in de volgorde van de kasbrug."""
-    deler, eenheid = schaal
     blok: Data = {
         "title": {"label": "M", "text": "Kasbrug J1 · Basispad"},
-        "period": f"{eenheid + ' · ' if eenheid else ''}J1 vanaf {datum_kort(ctx.koersdatum)}",
+        "period": f"J1 vanaf {datum_kort(ctx.koersdatum)}",
         "rows": [],
     }
     jaren = _lijst(basis.get("jaren"), "jaren") if basis is not None else []
@@ -1383,7 +1397,7 @@ def _kasbrug(ctx: _Context, basis: Document | None, schaal: tuple[float, str]) -
         return {
             "name": naam,
             "sign": teken,
-            "value": _bedrag(bron, f"Basis jaren[0].{veld}", deler),
+            "value": _bedrag(bron, f"Basis jaren[0].{veld}"),
             "bold": teken in ("", "="),
         }
 
@@ -1409,10 +1423,9 @@ def _kasbrug(ctx: _Context, basis: Document | None, schaal: tuple[float, str]) -
     return blok | {"rows": rijen}
 
 
-def _kasbuffer(ctx: _Context, basis: Document | None, schaal: tuple[float, str]) -> Data:
+def _kasbuffer(basis: Document | None) -> Data:
     """Kas, buffer en bufferruimte per jaarultimo uit de opgeslagen liquiditeitstoets van het
     Basispad (M); bij een tekort het opgeslagen tekort met zijn soort."""
-    deler, eenheid = schaal
     rijen = []
     momenten = _lijst(basis.get("liquiditeit"), "liquiditeit") if basis is not None else []
     for moment in momenten:
@@ -1425,12 +1438,12 @@ def _kasbuffer(ctx: _Context, basis: Document | None, schaal: tuple[float, str])
         rijen.append(
             {
                 "period": "Opening" if jaar == 0 else f"J{int(jaar)}",
-                "cash": _bedrag(gegevens.get("cash"), pad + ".cash", deler),
-                "buffer": _bedrag(gegevens.get("buffer"), pad + ".buffer", deler),
+                "cash": _bedrag(gegevens.get("cash"), pad + ".cash"),
+                "buffer": _bedrag(gegevens.get("buffer"), pad + ".buffer"),
                 "room": None
                 if soort in _TEKORT
-                else _bedrag(gegevens.get("ruimte"), pad + ".ruimte", deler),
-                "shortfall": _bedrag(gegevens.get("tekort"), pad + ".tekort", deler)
+                else _bedrag(gegevens.get("ruimte"), pad + ".ruimte"),
+                "shortfall": _bedrag(gegevens.get("tekort"), pad + ".tekort")
                 if soort in _TEKORT
                 else None,
                 "shortfall_label": _TEKORT.get(str(soort)),
@@ -1438,7 +1451,7 @@ def _kasbuffer(ctx: _Context, basis: Document | None, schaal: tuple[float, str])
         )
     return {
         "title": {"label": "M", "text": "Kasbuffer · Basispad"},
-        "period": f"{eenheid + ' · ' if eenheid else ''}jaarultimo",
+        "period": "jaarultimo",
         "rows": rijen,
         "note": "" if rijen else ontbreekt("liquiditeitstoets van het Basispad"),
     }

@@ -53,9 +53,12 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
     jaar1: dict[str, Any] | None = None,
     buffer: str = "0",
     uitkeringsbasis: Uitkeringsbasis = "beleid",
+    n: int = 1,
+    opening: dict[str, Any] | None = None,
 ) -> Document:
     """Een berekende v5-run; `ebitda_nul` geeft EV/EBITDA-verkoop met EBITDA nul op elk pad.
-    `jaar1` wijzigt de jaarinvoer van elk pad, `buffer` is de buffer op het eerste jaarultimo."""
+    `jaar1` wijzigt de jaarinvoer van elk pad, `buffer` is de buffer op elk jaarultimo, `n` is
+    het aantal modeljaren bij H=1 en `opening` wijzigt de beginbalans."""
     if ebitda_nul:
         basis = _met_verkoop(
             _invoer(jaren=(replace(JAAR, ebitmarge=D(0)),)),
@@ -73,9 +76,14 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
         )
     else:
         jaar = replace(JAAR, **(jaar1 or {}))
-        basis = _met_verkoop(_invoer(jaren=(jaar,), basis=uitkeringsbasis), _verkoop(verkoop))
+        basis = _met_verkoop(_invoer(jaren=(jaar,) * n, basis=uitkeringsbasis), _verkoop(verkoop))
         basis = replace(
-            basis, scenarios=tuple(replace(s, bufferpad=(D(0), D(buffer))) for s in basis.scenarios)
+            basis,
+            h=1,
+            opening=replace(basis.opening, **(opening or {})),
+            scenarios=tuple(
+                replace(s, bufferpad=(D(0), *(D(buffer),) * n)) for s in basis.scenarios
+            ),
         )
     invoer = replace(basis, p0=D(100), q=D(q), beslissende_lacunes=lacunes)
     uitgiftebron = _bron(uitgifte)

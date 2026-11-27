@@ -654,23 +654,22 @@ def _cash_buffer(block: Data, top: float, text: TextFn, line: LineFn) -> None:
     ):
         text(label, left, cursor, width, 8.5, True, MUTED, maxh=11, align=align)
     cursor += 15
-    for row in block["rows"]:
+    rows = block["rows"]
+    # Eén regel per jaarultimo; de rijafstand krimpt tot de regelhoogte, zodat ook een lange
+    # modelperiode (Opening t/m J9) in het blok past.
+    step = min(15.0, (top + 190 - cursor) / len(rows))
+    require(step >= 10.5, "kasbuffer past niet op de pagina.")
+    for row in rows:
         last = (
             _amount(row["room"])
             if row["shortfall_label"] is None
             else row["shortfall_label"] + " " + _amount(row["shortfall"])
         )
         cells = (row["period"], _amount(row["cash"]), _amount(row["buffer"]), last)
-        # Een tekort staat vet in de kleur van de stress; meten en tekenen in dezelfde stijl.
+        # Een tekort staat vet in de kleur van de stress.
         short = row["shortfall_label"] is not None
         styles = ((False, INK),) * 3 + ((short, STRESS if short else INK),)
-        room = top + 190 - cursor
-        require(room > 0, "kasbuffer past niet op de pagina.")
-        height = max(
-            text(cell, left, cursor, width, 8.5, bold, maxh=room, measure=True, align=align)
-            for (left, width, align), cell, (bold, _) in zip(cols, cells, styles, strict=True)
-        )
-        line(x, cursor - 3, x + w, cursor - 3, "#E2E6EB", 0.4)
+        line(x, cursor - 2, x + w, cursor - 2, "#E2E6EB", 0.4)
         for (left, width, align), cell, (bold, color) in zip(cols, cells, styles, strict=True):
-            text(cell, left, cursor, width, 8.5, bold, color, maxh=height, align=align)
-        cursor += height + 4
+            text(cell, left, cursor, width, 8.5, bold, color, maxh=10.5, align=align, min_size=7.5)
+        cursor += step

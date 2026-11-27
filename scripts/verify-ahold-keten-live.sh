@@ -1203,15 +1203,17 @@ paginas = open(sys.argv[1]).read().split("\f")[:-1]
 run = json.loads(open(sys.argv[2]).read().strip(), parse_float=Decimal)
 assert len(paginas) == 5, len(paginas)
 p3, p4 = (" ".join(paginas[i].split()) for i in (2, 3))
-def vormen(waarde, decimalen, schaal=Decimal(1)):
-    # Weergaveprecisie; beide afrondingen tellen, want de pagina rondt een float af.
+def vormen(waarde, decimalen, schaal=Decimal(1), groep=""):
+    # Weergaveprecisie; beide afrondingen tellen, want de pagina rondt een float af. Alleen
+    # eurobedragen groeperen duizendtallen; procenten en p. 4-bedragen niet.
     waarde = Decimal(str(waarde)) / schaal
     stap = Decimal(1).scaleb(-decimalen)
-    return {f"{waarde.quantize(stap, modus):,.{decimalen}f}".replace(",", " ").replace(".", ",")
-            .replace(" ", ".").replace("-", "\N{MINUS SIGN}")
+    return {f"{waarde.quantize(stap, modus):{groep}.{decimalen}f}".replace(",", " ")
+            .replace(".", ",").replace(" ", ".").replace("-", "\N{MINUS SIGN}")
             for modus in (ROUND_HALF_UP, ROUND_HALF_EVEN)}
 def euro(waarde):
-    return {"€" + v for v in vormen(waarde, 2)}
+    teken = "\N{MINUS SIGN}" if Decimal(str(waarde)) < 0 else ""
+    return {teken + "€" + v for v in vormen(abs(Decimal(str(waarde))), 2, groep=",")}
 def pct(waarde, teken=False):
     plus = "+" if teken and Decimal(str(waarde)) > 0 else ""
     return {plus + v + "%" for v in vormen(Decimal(str(waarde)) * 100, 1)}
@@ -1240,8 +1242,12 @@ def maat(pagina, m, vorm):
 ke = pct(run["ke"])
 basis = run["basis"]
 toont(p3, "Waarde bij k_e", "Waarde bij k_e M ", maat(p3, run["gewogen_v0"], euro))
-toont(p3, "k_e en Basis", "k_e ", ke, " · Basis ", maat(p3, basis["v0"], euro))
-toont(p3, "Basis t.o.v. P0", maat(p3, basis["potentieel"], lambda w: pct(w, teken=True)))
+# Basis-V0 en -potentieel als één aaneengesloten stuk van de tegel 'Waarde bij k_e', niet
+# ergens op de pagina; twee gelijke statussen staan er één keer.
+v0 = maat(p3, basis["v0"], euro)
+potentieel = maat(p3, basis["potentieel"], lambda w: pct(w, teken=True))
+basisdelen = [v0] if isinstance(v0, list) and v0 == potentieel else [v0, ", ", potentieel]
+toont(p3, "Waarde bij k_e: k_e en Basis", "k_e ", ke, " · Basis ", *basisdelen)
 toont(p3, "Ingeprijsde groei", "Ingeprijsde groei M ",
       maat(p3, run["groei"], lambda w: {v + " p.j." for v in pct(w)}))
 toont(p3, "zoekinterval", "zoekinterval ", pct(run["interval"]["ondergrens"]), " tot ",
@@ -1256,7 +1262,7 @@ if band.get("laag") is not None and band.get("hoog") is not None:
           {v + "×" for v in vormen(band["hoog"], 1)})
 else:
     toont(p3, "bandlacune", "band [ontbreekt: " + band["reden"].rstrip(".") + "]")
-# P. 4, Resultaat 2 en 3: jaarbrug J1 en kasbuffer van het Basispad, op de schaal van de pagina.
+# P. 4, Resultaat 2 en 3: jaarbrug J1 en kasbuffer van het Basispad, op hun eigen schaal.
 eenheid = re.search(r"Kasbrug J1 · Basispad (?:(mrd|mln) )?EUR · J1 vanaf ", p4)
 assert eenheid, ("p. 4", "kasbrug")
 schaal = Decimal({"mrd": "1e9", "mln": "1e6", None: "1"}[eenheid[1]])

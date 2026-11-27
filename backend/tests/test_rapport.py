@@ -795,3 +795,28 @@ def test_kasbuffer_toont_het_opgeslagen_tekort_met_zijn_soort(
     (_, j1) = data["company_page"]["cash_buffer"]["rows"]
     assert (j1["cash"], j1["buffer"], j1["room"], j1["shortfall_label"]) == (20.0, 15.0, 5.0, None)
     assert "tekort" not in _getekend(monkeypatch, data, "Het bedrijf")
+
+
+def test_kasbuffer_toont_elk_jaar_van_een_lange_modelperiode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R1-F1: een geldige run met H=1 en N=9 toont Opening t/m J9 op vijf pagina's."""
+    data = schema8(rapportinvoer(run_document(n=9)))
+    rijen = data["company_page"]["cash_buffer"]["rows"]
+    assert [r["period"] for r in rijen] == ["Opening", *(f"J{j}" for j in range(1, 10))]
+    assert "J9 | 0,0 | 0,0 | 0,0" in _getekend(monkeypatch, data, "Het bedrijf")
+
+
+def test_kasblokken_tonen_een_grote_beginkas_in_hun_eigen_eenheid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R1-F2: €2 mrd beginkas naast €100 omzet staat als 2,0 onder 'mrd EUR', op vijf pagina's."""
+    run: Any = run_document(opening={"cash": Decimal(2_000_000_000)})
+    assert _basis(run)["jaren"][0]["begin"]["cash"] == Decimal(2_000_000_000)
+    data = schema8(rapportinvoer(run))
+    brug, buffer = data["company_page"]["cash_bridge"], data["company_page"]["cash_buffer"]
+    assert brug["period"].startswith("mrd EUR · J1 vanaf ")
+    assert buffer["period"] == "mrd EUR · jaarultimo"
+    assert brug["rows"][0]["value"] == 2.0
+    p4 = _getekend(monkeypatch, data, "Het bedrijf")
+    assert "Beginkas | 2,0" in p4 and "= Eindkas | 2,0" in p4

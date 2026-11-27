@@ -31,8 +31,8 @@ Beginkas (`begin.cash`), + Operationele kasstroom (`cfo`), − Investeringen (`c
 + Nieuwe schuld, − Aflossing, FCFE (`cash_fcfe`) en, alleen bij een niet-nulbedrag,
 + Emissieopbrengst en − Inkoopcash. Daarna − `dividend` met het label volgens
 `methode.uitkeringsbasis` (‘Uitkeerbaar’ bij `capaciteit`, ‘Dividend volgens beleid’ bij
-`beleid`), = Eindkas (`eind.cash`) en Buffer (`buffer`). De bedragen staan op de schaal van
-p. 4 met 1 decimaal. De staven lopen vanaf nul, zonder cumulatie. De paginavoetnoot zegt:
+`beleid`), = Eindkas (`eind.cash`) en Buffer (`buffer`). Kasbrug en kasbuffer delen een
+eigen schaal (mrd, mln of geen) uit hun eigen bedragen, met 1 decimaal (zie R1-F2). De staven lopen vanaf nul, zonder cumulatie. De paginavoetnoot zegt:
 ‘Kasbrug en kasbuffer: Basispad van de run (M); grondslag dividend: economische
 uitkeringscapaciteit | dividendbeleid.’ Tekenfunctie: `company._cash_bridge`; `_quality` is
 vervallen.
@@ -40,7 +40,7 @@ vervallen.
 ### Resultaat 3 — p. 4, kasbuffer (M)
 
 `_kasbuffer` vervangt ‘Balans’. Bron: `scenarios[basis].liquiditeit`. Per jaar (Opening, J1…)
-staan kas, buffer en `ruimte`. Bij `soort` buffertekort of financieringstekort staat in plaats
+staan kas, buffer en `ruimte`, één regel per jaar (zie R1-F1). Bij `soort` buffertekort of financieringstekort staat in plaats
 van de ruimte ‘Buffertekort’ of ‘Financieringstekort’ met het opgeslagen `tekort`, vet.
 Tekenfunctie: `company._cash_buffer`. Met de balans vervallen ook de balansafleiding
 uit snapshotstanden en het lezen van handwaarnemingen (`Rapportinvoer.waarnemingen`,
@@ -81,7 +81,63 @@ fixtureknoppen `jaar1`, `buffer` en `uitkeringsbasis` (`rapport_fixture.run_docu
   `jaar 1 cash` van het Basispad ‘geslaagd’ is met |verschil| ≤ tolerantie. De bestaande stap
   ‘tekstruimte grens/ahold’ blijft de pagineringsproef.
 
-## Controles
+## Herstel na review #3531
+
+### R1-F1 — kasbuffer bij H=1, N=9 (hoog)
+
+Wijziging: `company._cash_buffer` tekent elke jaarrij op één regel (8,5 pt, de tekortcel mag
+naar 7,5 pt). De rijafstand is `min(15, beschikbare hoogte / aantal rijen)` en moet minstens
+10,5 pt zijn. Eerst groeide elke rij met de gemeten tekst plus 4 pt; J9 viel dan buiten het blok.
+
+Bewijs: `test_kasbuffer_toont_elk_jaar_van_een_lange_modelperiode`. De run komt uit de rekenkern
+met H=1, N=9, nul kas en nul buffer (nieuwe fixtureknop `n`). De rijen lopen van Opening t/m J9,
+de getekende p. 4 toont `J9 | 0,0 | 0,0 | 0,0` en het rapport heeft vijf pagina's. Op de
+oude `company.py` en `rapport_schema.py` faalt de test (`ReportError`). Met dezelfde fixture past
+de tabel tot N=11 (12 rijen); N=12 geeft ‘kasbuffer past niet op de pagina’.
+
+### R1-F2 — beginkas €2 mrd bij €100 omzet (hoog)
+
+Wijziging: `rapport_schema._kasblokken` kiest één schaal voor kasbrug en kasbuffer uit hun eigen
+bedragen. Daarvoor gebruikt het dezelfde `_schaal` als p. 4. Beide kopregels noemen de eenheid
+(‘mrd EUR · J1 vanaf …’, ‘mrd EUR · jaarultimo’). De weergave blijft 1 decimaal. Eerst kwam
+de schaal uit de omzet (€100 → geen schaal), en ‘2000000000,0’ paste niet in het bedragvak.
+De feitenkaart ‘Kasstroom en uitkeringen’ en de omzetgrafiek houden de paginaschaal.
+
+Bewijs: `test_kasblokken_tonen_een_grote_beginkas_in_hun_eigen_eenheid`. De run komt uit de
+rekenkern met beginkas 2·10⁹ en €100 omzet (nieuwe fixtureknop `opening`). Kopregels ‘mrd EUR’,
+`Beginkas | 2,0` en `= Eindkas | 2,0` getekend, vijf pagina's. Op de oude code faalt de test.
+
+### R1-F3 — Basis-potentieel in de R2-PDF-proef (middel)
+
+Wijziging in `scripts/verify-ahold-keten-live.sh` (stap ‘R2: tegels p. 3 en kasblokken p. 4’):
+Basis-V0 en -potentieel worden als één aaneengesloten stuk van de tegel ‘Waarde bij k_e’
+gezocht: `k_e <k_e> · Basis <V0>, <potentieel>`. Twee gelijke statussen staan er één keer, net
+als in het rapport. Eerst zocht de proef het potentieel op de hele pagina. Bij de droge
+proef bleken nog twee notaties van de proef af te wijken van de pagina. Procenten en p. 4-bedragen
+groeperen geen duizendtallen, en een negatief eurobedrag heeft het minteken vóór ‘€’. `vormen` en
+`euro` volgen nu de pagina.
+
+Bewijs (droog, `artifacts/r2proef/`): het Python-deel van de stap is uit het script geknipt en
+gedraaid op `pdftotext -raw` van fixture-PDF's (pdftotext uit
+`aimm-rapport-214-test-backend-test`, `--network none`, PDF via stdin):
+
+- `n9` (R1-F1-run), `kas2mrd` (R1-F2-run) en `capaciteit`: exit 0, `KASBLOKKEN GETOETST`. In
+  `n9.log` staat `kasbuffer J9 · J9 0,0 0,0 0,0`, in `kas2mrd.log` `Beginkas 2,0`.
+- `f3-goed.txt`: tegel `Basis €95,45, −9,0%`, zoekinterval `−9,0% tot 20,0%`, opgeslagen
+  potentieel −0,09. De nieuwe proef geeft exit 0.
+- `f3-fout.txt`: hetzelfde, maar met `−7,0%` in de tegel. De nieuwe proef geeft exit 1 met
+  `AssertionError: ('Waarde bij k_e: k_e en Basis', ['k_e 10,0% · Basis €95,45, −9,0%'])`.
+  De proef van de checkpointcommit (`b41eb10`) gaf op dit bestand exit 0
+  (`GETOOND Basis t.o.v. P0 · −9,0%`).
+
+### Controles na herstel
+
+- `cd backend && uv run --locked pytest -q tests/test_rapport.py`: 38 passed.
+- `sh scripts/check.sh`: `LAAG 1 GESLAAGD`, exit 0 (`artifacts/check-rapport-kasblokken-r1.log`).
+- `sh -n scripts/verify-ahold-keten-live.sh`: geslaagd.
+- Integratiesuite en `--acceptatie` zijn niet zelf gedraaid (server en acceptatie).
+
+## Controles (eerste bouw)
 
 - `cd backend && uv run --locked pytest -q tests/test_rapport.py`: 36 passed.
 - `sh scripts/check.sh`: `LAAG 1 GESLAAGD`, exit 0 (`artifacts/check-rapport-kasblokken.log`).
@@ -106,3 +162,8 @@ fixtureknoppen `jaar1`, `buffer` en `uitkeringsbasis` (`rapport_fixture.run_docu
   fundamentele lijn weg en daarna de historietegel.
 - De historietegel kan zo wegvallen (‘Wegens ruimte in rekenbijlage: historietegel’). Die
   terugval bestond al; de spec noemt hem niet.
+- Kasbuffer: vanaf N=12 (13 rijen) weigert het rapport met ‘kasbuffer past niet op de pagina’.
+  De spec noemt geen bovengrens voor N.
+- Een run met een financieringstekort in elk van 9+ jaren strandt al op p. 1: de K(q)-reden is
+  te lang voor het vaste voorpaginavak. Dat bestond al vóór deze bouw en valt buiten deze
+  opdracht.
