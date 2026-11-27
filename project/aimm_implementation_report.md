@@ -4364,3 +4364,24 @@ test` in de worktree: 204 geslaagd.
 vijf pagina’s.
 
 DEPLOY GESLAAGD: aimm-dev op 101c118.
+
+## Merge en deploy bugfix acceptatiehook-proeffout (27 november 2026)
+
+Loop-runs 216 en 221 stopten met exit 1 van `.promptmanager/acceptance-start.sh`, terwijl de stack
+draaide en het verify-script van de opdracht faalde. `1fe4b6d` laat de hook dan exit 3 geven, met de
+mislukte stap, de laatste foutregels en het logpad vóór de gewone `ACCEPTANCE_URL`-regel; de hook
+filtert ook `AIMM_API_KEY` uit het log. Dit volgt het hookcontract van PromptManager-spec
+`loop-acceptatiefout`. Opdracht: [report.md](../.ai/bugfix/.archive/acceptatiehook-proeffout/report.md).
+
+| Controle | Uitkomst |
+|---|---|
+| `sh scripts/verify-acceptance-start.sh` | VERIFICATIE GESLAAGD, 28 stappen, waaronder ‘Scriptfalen met diagnostiek: exit 3, stap en URL, geen geheimen’ |
+| `sh scripts/verify-compose-setup.sh` | COMPOSE-SETUP VERIFICATIE GESLAAGD |
+| `sh scripts/check.sh` | Groen (gedraaid door Erwin in de runner) |
+
+`sh scripts/release.sh bugfix/acceptatiehook-proeffout`, exit 0: merge-commit `b9e1cc1` gepusht naar
+`origin/main`. Release-log: `artifacts/release-20261127T211936Z.log`; deploylog:
+`artifacts/deploy-20261127T211944Z.log`. Back-up vooraf:
+`/srv/aimm-backups/aimm-20261127T211951Z-manual.dump`.
+
+DEPLOY GESLAAGD: aimm-dev op b9e1cc1.

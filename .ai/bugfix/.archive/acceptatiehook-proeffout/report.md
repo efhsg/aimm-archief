@@ -1,6 +1,6 @@
 # Acceptatiehook meldt een falende proef als omgevingsfout
 
-**Status:** open
+**Status:** opgelost in `b9e1cc1` (27 november 2026)
 **Vastgelegd:** 27 november 2026 (verzoek Erwin)
 **Herkomst:** loop-runs 216 en 221; PromptManager-spec `loop-acceptatiefout` (exit 3 in het hookcontract).
 
