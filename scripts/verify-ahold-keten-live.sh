@@ -1152,7 +1152,7 @@ koersdatum = json.load(open(sys.argv[2]))["samenvatting"]["koersdatum"]
 assert "alternatieven" not in aannames, "de R2-run heeft al alternatieven"
 bronnen = [
     "Proefinvoer acceptatie rapport-bronnenlijst, bron 1: vereist rendement volgens CAPM voor "
-    "een brede Europese aandelenindex in euro, met de risicovrije rente en de marktpremie die "
+    "een Europese aandelenindex in euro, met de risicovrije rente en de marktpremie die "
     "de proefomgeving voor deze acceptatie vastlegt.",
     "Proefinvoer acceptatie rapport-bronnenlijst, bron 2: bèta van de index ten opzichte van de "
     "markt gelijk aan één, vóór kosten en belasting, over de horizon van de run en in de "
