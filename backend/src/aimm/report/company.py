@@ -87,6 +87,7 @@ def draw(c: Any, data: Data) -> None:
     )
     header_shift = max(0.0, header_height - 15)
     money = data["currency"] + " " + f"{data['cover']['price']:.2f}".replace(".", ",")
+    money += " " + citation_text(data["cover"].get("price_refs", []))
     text(
         display_date(data["as_of"]) + " · koers " + money,
         341,

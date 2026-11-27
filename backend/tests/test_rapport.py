@@ -524,6 +524,13 @@ def test_vier_boekjaren_met_esef_en_eodhd_geven_vijf_paginas() -> None:
         *(f"ESEF · {5520000 + jaar} · 31 dec {jaar}" for jaar in range(2022, 2026)),
     ]
     assert not any("ifrs-full:" in t or "Financials." in t for t in getoond.values())
+    # In de omzetgrafiek op p. 2 draagt elk boekjaar zijn eigen markeringen.
+    omzet = data["business_page"]["price_quality_data"]["charts"][0]
+    for punt in omzet["history"]:
+        assert {titels[n] for n in punt["source_refs"]} == {
+            f"ESEF · {5520000 + int(punt['label'])}",
+            "EODHD · 0b2f6c1e",
+        }
     pdf = render(data)
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
     # Past de lijst niet op p. 5, dan blijft het een weigering.
@@ -577,6 +584,7 @@ def test_p0_volgt_de_vastgelegde_herkomst() -> None:
     # De koers op p. 2 draagt dezelfde markering.
     koerstegel = data["business_page"]["price_quality_data"]["tiles"][0]
     assert koerstegel["lines"][0].endswith(f" [{nummer}]")
+    assert data["business_page"]["price_quality_data"]["dateline"].endswith(f" [{nummer}]")
 
 
 def test_kasstroompaden_van_nul_blijven_zonder_snapshothistorie() -> None:

@@ -782,18 +782,21 @@ def _fan(ctx: _Context, titel: str, begrip: str, eindveld: str) -> Data:
     if not einden:
         return {"title": titel, "reason": ontbreekt("kerncijfers") + " in de run."}
     deler, naam = _schaal([float(w.value) for w, _ in historie] + [w for _, w in einden])
-    refs = sorted({n for _, nummers in historie for n in nummers})
     eind = ctx.koersdatum.year + ctx.h
     return {
         "title": f"{titel} ({naam} {ctx.valuta})".replace("( ", "("),
         "history_reason": "Historie: " + ontbreekt("kerncijfers") + " in het snapshot.",
         "history": [
-            {"label": w.period.label if w.period else "", "value": float(w.value) / deler}
-            for w, _ in historie
+            {
+                "label": w.period.label if w.period else "",
+                "value": float(w.value) / deler,
+                "source_refs": sorted(set(nummers)),
+            }
+            for w, nummers in historie
         ],
         "ends": [{"kind": soort, "value": w / deler} for soort, w in einden],
         "end_label": str(eind),
-        "note": (f"Grijs: snapshot (F) {' '.join(f'[{n}]' for n in refs)}; " if refs else "")
+        "note": ("Grijs: snapshot (F); " if historie else "")
         + "kleur: scenariopad op H uit de run (M).",
     }
 
@@ -917,7 +920,8 @@ def _pagina2(ctx: _Context, ladder: Data) -> Data:
     groei_tekst = procent(groei.waarde) if groei.bruikbaar and groei.waarde is not None else None
     return {
         "header": f"{ctx.invoer.security.name} · prijs en kwaliteit · advies {advies} (p.1)",
-        "dateline": f"{datum_kort(ctx.koersdatum)} · {ctx.geld(ctx.p0)}",
+        "dateline": f"{datum_kort(ctx.koersdatum)} · {ctx.geld(ctx.p0)} "
+        + " ".join(f"[{n}]" for n in _p0_bronnen(ctx)),
         "title": "Wat zit er in de koers, en wat leveren de scenario's?",
         "subtitle": f"Modelzone {zone} (M) bij q {procent(ctx.q)}; scenariopaden en "
         "waarderingsmaten uit de run, historie uit het snapshot.",

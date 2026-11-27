@@ -182,3 +182,29 @@ UUID) in een alinea per bronsoort. Bij run 13 werd die lijst te hoog zodra de al
   `sh scripts/verify-ahold-keten-live.sh --acceptatie`. Onbekend is dus of het snapshot van de integratieproef
   herkomsten bevat buiten de vier boekjaren. Is dat zo, dan staan die nu ook op p. 5 en faalt de toets
   `set(getoond) == snapshotbronnen | set(analist)`.
+
+**Herstel van R2-F1.**
+
+- Regel: elke waarde op p. 1–4 draagt de markering van haar herkomst. Oorzaak: `_fan` gaf de omzetgrafiek op p. 2 één
+  lijst met de markeringen van alle boekjaren in de noot; de koerskoppen op p. 3 en 4 en de datumregel op p. 2 toonden
+  P0 zonder `_p0_bronnen`.
+- `backend/src/aimm/application/rapport_schema.py`: elk historiepunt van `_fan` krijgt zijn eigen `source_refs`; de
+  noot noemt alleen nog ‘Grijs: snapshot (F)’. De datumregel op p. 2 draagt de markeringen van P0.
+- `backend/src/aimm/report/price_quality.py`: de getoonde historiewaarden in de grafiek dragen hun eigen markeringen,
+  zoals ‘3025,0 [4] [7]’.
+- `backend/src/aimm/report/valuation.py` en `backend/src/aimm/report/company.py`: de koerskop op p. 3 en 4 zet
+  `cover.price_refs` (dezelfde markering als p. 1 en de koerstegel) achter P0.
+- `backend/tests/test_rapport.py`: de vierjarentest eist per boekjaar in de omzetgrafiek precies de ESEF-filing van dat
+  jaar en de EODHD-levering; de P0-test eist de markering ook op de datumregel van p. 2.
+
+**Controles van R2-F1 (uitgevoerd in deze stap).**
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 32 geslaagd. Met de oude bestanden in `src` falen de twee
+  aangepaste tests (2 gefaald, 30 geslaagd).
+- Losse render van de vierjarenproef, met de tekst die het canvas tekent: p. 2 ‘21 nov 2026 · €100,00 [8]’,
+  ‘koersdatum 21 nov 2026 [8]’, ‘3023,0 [4] [5]’, ‘3025,0 [4] [7]’; p. 3 ‘21 nov 2026 · €100,00 [8] · horizon …’;
+  p. 4 ‘21 nov 2026 · koers € 100,00 [8]’.
+- `ruff format --check .` en `ruff check .` in `backend`: geslaagd. `uv run --locked mypy` op de vier bronbestanden
+  en `tests/test_rapport.py`: geen fouten.
+- Niet gedraaid: `tests/test_rapport_integration.py`, `sh scripts/check.sh` en
+  `sh scripts/verify-ahold-keten-live.sh --acceptatie`.

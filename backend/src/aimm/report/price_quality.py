@@ -262,7 +262,8 @@ def fan(p: Pen, d: Data, x: float, y: float, w: float) -> None:
     startv = 0.0
     if rows:
         for r, q in ((rows[0], xs[0]), (rows[-1], xs[-1])):
-            p.label(fmt(r["value"]), xx(q), yy(r["value"]) - 15 * scale, x, x + w, 8 * scale)
+            refs = "".join(f" [{n}]" for n in r.get("source_refs", []))
+            p.label(fmt(r["value"]) + refs, xx(q), yy(r["value"]) - 15 * scale, x, x + w, 8 * scale)
             p.label(r["label"], xx(q), top + 106 * scale, x, x + w, 8 * scale)
         startx, startv = xs[-1], rows[-1]["value"]
     else:
