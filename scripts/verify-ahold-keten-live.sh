@@ -53,7 +53,7 @@ r2rapport       nee r2-rapport,rapport-maatstaf-en-periode,rapport-gevoeligheden
 koersbereik     nee rapport-lacunes,rapport-voorpagina                                     r2rapport
 kasblokken      nee rapport-kasblokken                                                     r2rapport
 tekstruimte     nee rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina r2advies,kasblokken
-voorpagina      nee rapport-voorpagina                                                     r2rapport
+voorpagina      nee rapport-voorpagina,voorpagina-opmaak                                   r2rapport
 advies          ja  19-beslissen                                                           ouderrun,marge
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave                           -
 usdadvies       ja  19-beslissen                                                           usd
@@ -2157,10 +2157,12 @@ woorden = [(float(a) / eenheid_pt, float(b) / eenheid_pt, float(c) / eenheid_pt,
            for a, b, c, t in re.findall(
     r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="[\d.]+">([^<]*)</word>', bbox)]
 vak = [w for w in woorden if w[0] >= 658 and w[2] <= 846]  # #17b: x 660–844
-kolommen = {t: (a + c) / 2 for a, b, c, t in vak if 562 < b < 580 and t in laatste}  # jaren op y 569
+# Jaren op y 569, of op y 599 als #17b geen notities heeft (bugfix voorpagina-opmaak).
+jaarrij = min(b for a, b, c, t in vak if 562 < b < 612 and t in laatste)
+kolommen = {t: (a + c) / 2 for a, b, c, t in vak if abs(b - jaarrij) < 4 and t in laatste}
 assert sorted(kolommen) == laatste and sorted(kolommen, key=kolommen.get) == laatste, ("jaren", kolommen)
 per_jaar = {j: [] for j in laatste}
-for a, b, c, t in sorted(w for w in vak if 495 < w[1] < 562):  # staaflabels: y 501–566
+for a, b, c, t in sorted(w for w in vak if 495 < w[1] < jaarrij - 3):  # staaflabels: y 501 tot de jaren
     per_jaar[min(laatste, key=lambda j: abs(kolommen[j] - (a + c) / 2))].append((round(b), a, t))
 for j in laatste:
     kolom = " ".join(t for _, _, t in sorted(per_jaar[j]))
@@ -2194,15 +2196,40 @@ for sc in run["scenarios"]:
 verlies = run["stress"]["verlies_p0"]
 pad = f"Stresspad {ROLLEN[run['stress']['rol']]}: "
 if not bruikbaar(verlies):
-    staat(pad + verlies["status"])
+    stresstekst = pad + verlies["status"]
 elif D(verlies["waarde"]) > 0:
-    staat(pad + "verlies " + pct(verlies["waarde"]))
+    stresstekst = pad + "verlies " + pct(verlies["waarde"])
 elif D(verlies["waarde"]) < 0:
-    staat(pad + "winst " + pct(-D(verlies["waarde"])))
+    stresstekst = pad + "winst " + pct(-D(verlies["waarde"]))
 else:
-    staat(pad + "0%")
+    stresstekst = pad + "0%"
+staat(stresstekst)
 limiet = run["positielimiet"]
 staat("positielimiet " + (pct(limiet["waarde"], 0) if bruikbaar(limiet) else limiet["status"]))
+# Bugfix voorpagina-opmaak: de stresspadtekst staat op één regel (gelijke yMin ± 1 pt).
+# Elk woord van de volledige tekst moet, in volgorde, op één regel staan: per beginwoord de woorden
+# met dezelfde yMin, op x gesorteerd, en daarin de tekst als aaneengesloten reeks.
+vlak = sorted(w for w in woorden if 960 < w[1] < 1000 and 56 <= w[0] and w[2] <= 426)
+delen = stresstekst.split()
+pad_woorden = None
+for begin in vlak:
+    regel = [w for w in vlak if abs(w[1] - begin[1]) <= 1 / eenheid_pt]
+    teksten = [t for *_, t in regel]
+    for i in range(len(regel) - len(delen) + 1):
+        if teksten[i:i + len(delen)] == delen:
+            pad_woorden = regel[i:i + len(delen)]
+    if pad_woorden:
+        break
+assert pad_woorden, ("stresspad niet op één regel", stresstekst, vlak)
+assert max(b for _, b, _, _ in pad_woorden) - min(b for _, b, _, _ in pad_woorden) <= 1 / eenheid_pt, (
+    "stresspad op meer regels", pad_woorden)
+print("STRESSPAD OP EEN REGEL", " ".join(t for *_, t in pad_woorden))
+# De legenda van #16b toont dividend en netto inkoop allebei met één decimaal.
+legenda = " ".join(t for a, b, c, t in sorted(woorden, key=lambda w: (round(w[1]), w[0]))
+                   if 630 < b < 680 and 56 <= a and c <= 426)
+for deel in ("dividend", "netto inkoop"):
+    assert re.search(re.escape(deel) + r" [+−]\d+,\d%", legenda), ("legenda #16b", deel, legenda)
+print("LEGENDA #16b", legenda)
 # Omslag (#19): p. 1 en p. 3 noemen dezelfde verkoopmaatstaf en omslagmultiples, of dezelfde lacune.
 staat("Wat laat het advies omslaan?")
 if "[ontbreekt: curve]" in p3:
@@ -2264,6 +2291,25 @@ for nr, eigen_rol in ((0, set()), (1, {"#a3470d"}), (2, set()), (3, {"#a44e0d"})
         assert "#5c2f0e" in gebruikt, ("Negatief-markering ontbreekt", nr + 1)
     assert not (gebruikt & VROEGER) - eigen_rol, ("vroegere Negatief-kleur", nr + 1, gebruikt & VROEGER)
 print("PALET GETOETST: Negatief #5c2f0e op p. 1 en p. 2; geen vroegere Negatief-markering op p. 1–4")
+# Bugfix voorpagina-opmaak, uit de tekenstroom van p. 1 (pagina-eenheden, y omhoog: 1273 − y).
+# De eislijn van #18a (2 breed, #3b755f, vanaf y 796) snijdt de bbox van geen scenariowaardelabel.
+eis = [float(m[4]) for m in re.finditer(
+    r"([\d.]+) ([\d.]+) ([\d.]+) RG\n2 w\n\[\] 0 d\nn ([\d.]+) 477 m ([\d.]+) [\d.]+ l S", eerste)
+    if kleuren(f"{m[1]} {m[2]} {m[3]} rg") == {"#3b755f"} and m[4] == m[5]]
+assert len(eis) == 1, ("eislijn #18a", eis)
+waardelabels = [w for w in woorden if 795 < w[1] < 910 and 164 <= w[0] and w[2] <= 426
+                and re.fullmatch(r"[−-]?\d+,\d%", w[3])]
+assert waardelabels, "scenariowaardelabels"
+for a, b, c, t in waardelabels:
+    assert c < eis[0] - 1 or a > eis[0] + 1, ("eislijn door scenariolabel", t, a, c, eis[0])
+print("EISLIJN VRIJ", round(eis[0], 1), [t for *_, t in waardelabels])
+# De hoogste staaf van #17a (b 16) en van #17b (b 24) is minstens 40 eenheden.
+staven = [(float(x), float(x2) - float(x), abs(float(y1) - float(y0))) for x, y0, x2, y1 in re.findall(
+    r"n\n([\d.]+) ([\d.]+) m\n([\d.]+) \2 l\n[^\n]* c\n\3 ([\d.]+) l", eerste)]
+for kaart, links, rechts, breed in (("#17a", 474, 650, 16), ("#17b", 660, 844, 24)):
+    hoogte = max(h for x, b, h in staven if links <= x <= rechts and abs(b - breed) < 0.01)
+    assert hoogte >= 40, ("hoogste staaf", kaart, hoogte)
+    print("HOOGSTE STAAF", kaart, round(hoogte, 1))
 print("VOORPAGINA GETOETST")
 PY
     db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
