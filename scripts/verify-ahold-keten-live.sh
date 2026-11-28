@@ -239,9 +239,18 @@ done <<WERKBOMEN
 $root
 $(git worktree list --porcelain | sed -n 's/^worktree //p')
 WERKBOMEN
+# De effectieve, niet-geheime instellingen van de basisimport en de documentlezing: de api-
+# container van het koude pad (dezelfde Compose-voorrang, shell boven env-bestand) laat de
+# loaders van de backend ze bepalen, met hun standaardwaarden.
+basis_instellingen() {
+    dc run --rm --no-deps -T api python -c '
+from aimm.application.config import load_ai_settings, load_eodhd_settings
+ai, eodhd = load_ai_settings(), load_eodhd_settings()
+print(f"AIMM_AI_PROVIDER={ai.provider}\nAIMM_CLAUDE_MODEL={ai.claude_model}\nEODHD_BASE_URL={eodhd.base_url}")' 2>>"$log"
+}
 # De sleutel: de gecommitte migraties, basiscode en de Compose-configuratie die de bronnen
-# kiest (source_commit start eist een schone werkboom), de bronkeuze uit de env van het
-# project en het basisblok van dit script.
+# kiest (source_commit start eist een schone werkboom), de effectieve instellingen ($1) en
+# het basisblok van dit script.
 basis_sleutel() {
     {
         git ls-files -s -- backend/migrations backend/src/aimm/evidence backend/src/aimm/securities \
@@ -250,8 +259,7 @@ basis_sleutel() {
             backend/src/aimm/application/http.py backend/src/aimm/application/config.py \
             backend/pyproject.toml backend/uv.lock docker/backend.Dockerfile docker/db.Dockerfile \
             docker/db-init.sh docker/eodhd-search.env compose.yaml
-        printf 'EODHD_BASE_URL=%s\nAIMM_CLAUDE_MODEL=%s\n' "$(env_value EODHD_BASE_URL)" \
-            "$(env_value AIMM_CLAUDE_MODEL)"
+        printf '%s\n' "$1"
         sed -n '/^# basis:begin/,/^# basis:einde/p' "$root/scripts/verify-ahold-keten-live.sh"
     } | sha256sum | cut -c1-16
 }
@@ -285,7 +293,9 @@ scratch=$(mktemp -d "$root/artifacts/.$verify_name-XXXXXX")
 
 basis_bron=koud
 if [ -n "$acceptatie" ]; then
-    sleutel=$(basis_sleutel)
+    instellingen=$(basis_instellingen) || fail "kan de instellingen van de basisimport niet bepalen"
+    sleutel=$(basis_sleutel "$instellingen")
+    say "Instellingen van de basisimport: $(printf '%s' "$instellingen" | tr '\n' ' ')"
     opname=$momentopnamen/$sleutel
     if [ ! -f "$opname/gemaakt" ]; then
         reden="geen momentopname voor sleutel $sleutel"
