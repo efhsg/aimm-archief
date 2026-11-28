@@ -294,6 +294,22 @@ def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0917 — één HTTP-proef
     assert overloop.status_code == 409 and b"%PDF" not in overloop.content
     assert overloop.json()["detail"].startswith("Het rapport past niet: Verantwoording:")
 
+    # Rapport-lacunes: een volgtabel met meer zoneomslagen dan p. 2 kan dragen, weigert met
+    # de paginanaam; p. 1 past nog.
+    def met_omslagen(*args: object) -> object:
+        gelezen = lees(*args)  # type: ignore[arg-type]
+        uitvoer: dict[str, Any] = dict(gelezen.run.uitvoer)
+        rijen = list(uitvoer["gevoeligheden"])
+        omslag = next(r for r in rijen if r["naam"] == "Hogere koopnorm")
+        uitvoer["gevoeligheden"] = rijen + [omslag] * 4
+        return replace(gelezen, run=replace(gelezen.run, uitvoer=uitvoer))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(rapport, "_lees", met_omslagen)
+        volgtabel = client.get(pad, headers=_HEADERS)
+    assert volgtabel.status_code == 409 and b"%PDF" not in volgtabel.content
+    assert volgtabel.json()["detail"].startswith("Het rapport past niet: Prijs en kwaliteit:")
+
 
 def _controleer_ahold_bronnen(
     p4: str, p5: str, waarden: tuple[SnapshotValue, ...], p0_reden: str

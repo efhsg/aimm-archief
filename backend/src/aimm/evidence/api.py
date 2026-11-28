@@ -120,6 +120,7 @@ from aimm.evidence.contracts import (
     Choice,
     ChoiceInput,
     Citation,
+    CloseRange,
     ClosingPrice,
     CombinationKey,
     CompletenessInput,
@@ -402,6 +403,13 @@ class _EvidenceStore(Protocol):
         self, delivery_id: UUID, anchor: SnapshotSource
     ) -> tuple[PriceObservation, ...]:
         """Lees het koersvenster dat de vastgelegde P0 bevat."""
+        ...
+
+    def revisions_with_close(
+        self, delivery_id: UUID, anchor: SnapshotSource
+    ) -> tuple[tuple[PriceObservation, ...], ...]:
+        """De koersen van elke bronrevisie (normalisatieversie) van de levering die de
+        vastgelegde slotkoers bevat, één tuple per revisie."""
         ...
 
     def latest_quarter_shares(
@@ -1280,6 +1288,23 @@ def price_summary(status: DatasetStatus, prices: Iterable[PriceObservation]) -> 
         LastClose(last_date, last_close, currency),
         tuple(ClosingPrice(day, close) for day, close, _ in closes if day >= start),
     )
+
+
+def close_extremes(
+    prices: Iterable[PriceObservation], start: date, end: date
+) -> tuple[ClosingPrice, ClosingPrice] | None:
+    """De laagste en hoogste slotkoers na `start` tot en met `end`; bij gelijke uitersten de
+    recentste handelsdag. None zonder slotkoers in het venster."""
+    closes = sorted(
+        (ClosingPrice(p.trade_date, p.close) for p in prices if p.close is not None),
+        key=lambda c: c.trade_date,
+        reverse=True,
+    )
+    window = [c for c in closes if start < c.trade_date <= end]
+    if not window:
+        return None
+    # min/max geven bij gelijke waarden het eerste element: de recentste handelsdag.
+    return min(window, key=lambda c: c.close), max(window, key=lambda c: c.close)
 
 
 def dividend_years(actions: Iterable[CapitalAction], today: date) -> tuple[DividendYear, ...]:
@@ -2299,6 +2324,30 @@ class Evidence:
                     price.trade_date,
                 )
         return closes
+
+    def close_range(self, value: SnapshotValue, start: date, end: date) -> CloseRange | None:
+        """Laagste en hoogste slotkoers na `start` tot en met `end` uit de levering en
+        bronrevisie van deze vastgelegde slotkoers. None als de koers niet uit precies één
+        EODHD-levering komt, het venster geen koersen heeft of meer dan één bronrevisie van de
+        levering deze koers bevat (de gebruikte revisie is dan niet eenduidig, ook niet bij
+        gelijke uitersten)."""
+        if len(value.sources) != 1:
+            return None
+        (anchor,) = value.sources
+        if anchor.source != "eodhd" or anchor.on_date is None:
+            return None
+        try:
+            delivery_id = UUID(anchor.origin)
+        except ValueError:
+            return None
+        revisions = self._store.revisions_with_close(delivery_id, anchor)
+        if len(revisions) != 1:
+            return None
+        extremes = close_extremes(revisions[0], start, end)
+        if extremes is None:
+            return None
+        low, high = extremes
+        return CloseRange(delivery_id, self._store.delivery_listing(delivery_id), low, high)
 
     def open_document(self, security_id: UUID, document_id: UUID) -> DocumentDownload:
         """Het document van dit aandeel met zijn bytes; een ander aandeel geeft niet-gevonden."""

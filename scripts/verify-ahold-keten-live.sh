@@ -49,9 +49,10 @@ uitkering       nee r1-herstel                                                  
 r2run           nee r2-rapport,rapport-gevoeligheden-argumenten                            uitkering,verkoop
 r2documenten    nee r2-rapport                                                             -
 r2advies        nee r2-rapport                                                             r2run,r2documenten
-r2rapport       nee r2-rapport,rapport-maatstaf-en-periode,rapport-gevoeligheden-argumenten r2advies
+r2rapport       nee r2-rapport,rapport-maatstaf-en-periode,rapport-gevoeligheden-argumenten,rapport-lacunes r2advies
+koersbereik     nee rapport-lacunes                                                        r2rapport
 kasblokken      nee rapport-kasblokken                                                     r2rapport
-tekstruimte     nee rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken r2advies,kasblokken
+tekstruimte     nee rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes r2advies,kasblokken
 advies          ja  19-beslissen                                                           ouderrun,marge
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave                           -
 usdadvies       ja  19-beslissen                                                           usd
@@ -1220,7 +1221,9 @@ try:
         runtime.document_file_lock, effect,
         DocumentUpload("proef-r2-notitie.txt", "text/plain",
                        "Proefnotitie acceptatie R2, zonder datum.\n\n"
-                       "Netto-omzet 2025 volgens de proefnotitie: 1.000.\n".encode(),
+                       "Netto-omzet 2025 volgens de proefnotitie: 1.000.\n\n"
+                       # Rapport-lacunes: een eigen vindplaats voor de deeloordelen.
+                       "Proefnotitie: het Amerikaanse deel herstelt trager dan Europa.\n".encode(),
                        "overig", "Proefupload zonder URL"), nu()).document
     revisies = {str(d.id): uitlezen(d.id) for d in (publicatie, upload)}
     # Het latere snapshot: een latere peildatum (andere slotkoers) en voor de netto-omzet
@@ -1316,6 +1319,11 @@ if sys.argv[2] in ("grens", "ahold"):
         ("risico", "De winkelmarges komen onder druk door hogere inkoopprijzen", pub, 1, 210),
         ("kans", "Een hogere winkelomzet geeft ruimte voor herstel", upload, 2, 189),
         ("volgmoment", "Volg de ontwikkeling van de winkelmarge bij de jaarcijfers", pub, 1, 186),
+        # Rapport-lacunes: twee nieuwe velden, elk met een eigen vindplaats.
+        ("omzetblootstelling", "Het grootste deel van de omzet komt uit de Verenigde Staten",
+         pub, 2, 171),
+        ("deeloordelen", "Europa blijft stabiel terwijl het Amerikaanse deel trager herstelt",
+         upload, 3, 164),
     )
     advies["onderbouwing"] = {}
     for veld, zin, document, positie, lengte in velden:
@@ -1439,6 +1447,34 @@ for marker, soort, bestand, positie, datum in (
     bron = f"O {marker} {bestand} · passage {positie} · {datum} · revisie {revisie}"
     assert bron in p5, ("p. 5", bron)
     print("CITAAT GETOETST", bron)
+# Rapport-lacunes, p. 2 'Wat moet je volgen?': de modeldrempels van de run en per zoneomslag
+# van p. 1 naam, aannametekst en zone bij een nieuwe analyse; de geblokkeerde Tesco-variant
+# (geen zoneomslag) staat niet in de volgtabel.
+volgtabel = p2.split("3 · Wat moet je volgen?", 1)[1]
+assert f"elke slotkoers slotkoers tegen K(q) (M) op of onder {euro(s['koopgrens']['waarde'])} KOPEN (M)" in volgtabel, volgtabel
+assert re.search(r"elke slotkoers slotkoers tegen K\(houdgrens\) \(M\) boven €[\d.]+,\d\d VERKOPEN \(M\)", volgtabel), volgtabel
+assert "[ontbreekt: controlepunten]" not in volgtabel, volgtabel
+# -raw begint elke gevoeligheid op een nieuwe regel. Voeg de omgeslagen
+# tekstregels pas samen nadat de rijen zijn gescheiden.
+gevoeligheden = paginas[0].split("Gevoeligheden (M)\n", 1)[1].split("\nGewogen horizon-IRR per scenario", 1)[0]
+namen = "|".join(re.escape(g["naam"]) for g in analyse["gevoeligheden"])
+delen = re.split(rf"^({namen})(?= \(|:)", gevoeligheden, flags=re.MULTILINE)
+rijen = dict(zip(delen[1::2], delen[2::2], strict=True))
+omslagen = 0
+for g in analyse["gevoeligheden"]:
+    rij = re.fullmatch(r"\((.+)\): gewogen IRR \S+ → modelzone (\S+) · andere zone",
+                       " ".join(rijen.get(g["naam"], "").split()))
+    if rij is None:
+        assert f"bij een nieuwe analyse {g['naam']}" not in volgtabel, ("geen omslag op p. 1", g["naam"])
+        continue
+    aanname, zone = rij[1], rij[2]
+    assert zone == g["modelzone"]["waarde"], (g["naam"], zone)
+    verwacht = f"bij een nieuwe analyse {g['naam']} {aanname} {zone} (M)"
+    assert verwacht in volgtabel, ("p. 2", verwacht, volgtabel)
+    omslagen += 1
+    print("VOLGTABEL GETOETST", verwacht)
+assert omslagen >= 2, ("minstens Hogere koopnorm en Lagere verkoopwaardering", omslagen)
+assert "Tesco" not in volgtabel, ("p. 2", "geblokkeerde Tesco-variant in de volgtabel")
 print("RAPPORT GETOETST", s["id"])
 print("Later snapshot", snapshots["later"]["peildatum"], "slotkoers",
       snapshots["run"]["slotkoers"]["waarde"], "→", snapshots["later"]["slotkoers"]["waarde"],
@@ -1449,6 +1485,145 @@ PY
         "$scratch/r2-gevoeligheidteksten.json"
     expect "RAPPORT GETOETST"
     say "$(grep '^Later snapshot' "$out")"
+}
+
+stap_koersbereik() {
+    begin "Rapport-lacunes: koersbereik uit de levering en bronrevisie van P0"
+    # Het bereik dat het rapport gebruikt, vóór afronding, met de P0-levering en het venster.
+    cat >"$scratch/koersbereik-lees.py" <<'PY'
+import json, sys
+from uuid import UUID
+from aimm.application import rapport
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.rapport_schema import koersvenster, p0_waarde
+
+runtime = Runtime(load_settings())
+try:
+    gelezen = rapport._lees(runtime.dossier, UUID(sys.argv[1]), UUID(sys.argv[2]))
+    (bron,) = p0_waarde(gelezen.run, gelezen.snapshot).sources
+    begin, eind = koersvenster(gelezen.run)
+    b = gelezen.koersbereik
+    print("KOERSBEREIK", json.dumps({
+        "levering": bron.origin, "dag": str(bron.on_date), "slot": str(bron.value),
+        "begin": str(begin), "eind": str(eind),
+        "bereik": None if b is None else {
+            "levering": str(b.delivery_id), "laag": [str(b.low.trade_date), str(b.low.close)],
+            "hoog": [str(b.high.trade_date), str(b.high.close)]}}))
+finally:
+    runtime.dispose()
+PY
+    lees_koersbereik() {
+        must dc exec -T api python -c "$(cat "$scratch/koersbereik-lees.py")" "$security_id" "$r2_run"
+        expect "KOERSBEREIK"
+        grep '^KOERSBEREIK ' "$out" | sed 's/^KOERSBEREIK //' >"$1"
+    }
+    lees_koersbereik "$scratch/koersbereik.json"
+    p0_levering=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["levering"])' "$scratch/koersbereik.json")
+    p0_dag=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["dag"])' "$scratch/koersbereik.json")
+    p0_slot=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["slot"])' "$scratch/koersbereik.json")
+    venster_begin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["begin"])' "$scratch/koersbereik.json")
+    venster_eind=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["eind"])' "$scratch/koersbereik.json")
+    # Elke bronrevisie van de levering die P0 bevat, rechtstreeks uit de tabel.
+    revisies_sql="SELECT normalization_version FROM evidence.price_observations
+        WHERE delivery_id = '$p0_levering' AND trade_date = '$p0_dag' AND close = $p0_slot"
+    lees_koersrevisies() {
+        db_sql "SELECT coalesce(json_agg(json_build_array(normalization_version, trade_date, close::text)), '[]')
+            FROM evidence.price_observations WHERE delivery_id = '$p0_levering'
+            AND close IS NOT NULL AND normalization_version IN ($revisies_sql)"
+        cp "$out" "$1"
+    }
+    lees_koersrevisies "$scratch/koersbereik-revisies.json"
+    cat >"$scratch/koersbereik-controle.py" <<'PY'
+import json, re, sys
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+modus, rapport, revisies, pdftekst = sys.argv[1:]
+gelezen = json.load(open(rapport))
+rijen = json.load(open(revisies))
+paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
+MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
+def dag(d):
+    return f"{d.day} {MAANDEN[d.month - 1]} {d.year}"
+def euro(waarde):
+    tekst = f"{Decimal(waarde).quantize(Decimal('.01'), ROUND_HALF_UP):,.2f}"
+    return "€" + tekst.replace(",", " ").replace(".", ",").replace(" ", ".")
+begin, eind = date.fromisoformat(gelezen["begin"]), date.fromisoformat(gelezen["eind"])
+# Venster: na de begindag tot en met de koersdatum; bij gelijke uitersten de recentste dag.
+def extrema(versie):
+    venster = sorted(((date.fromisoformat(d), Decimal(c)) for v, d, c in rijen
+                      if v == versie and begin < date.fromisoformat(d) <= eind), reverse=True)
+    assert venster, versie
+    return min(venster, key=lambda r: r[1]), max(venster, key=lambda r: r[1])
+
+versies = {r[0] for r in rijen}
+if modus == "lacune":
+    assert gelezen["bereik"] is None, "bereik bij twee revisies"
+    (origineel,) = versies - {32000}
+    (p0,) = [Decimal(c) for v, d, c in rijen if v == 32000 and d == gelezen["dag"]]
+    assert p0 == Decimal(gelezen["slot"]), p0
+    oud, nieuw = extrema(origineel), extrema(32000)
+    assert oud != nieuw, (oud, nieuw)
+    p1 = paginas[0]
+    assert "[ontbreekt: koersbereik laatste 12 maanden]" in p1 and "Slotbereik" not in p1, p1
+    print("KOERSBEREIK LACUNE GETOETST bij dezelfde P0", p0, "en extrema", oud, "→", nieuw)
+    sys.exit()
+
+(versie,) = versies
+laag, hoog = extrema(versie)
+b = gelezen["bereik"]
+assert b is not None, "geen koersbereik bij een eenduidige P0-revisie"
+# Exact vóór afronding: bedrag als Decimal en handelsdatum.
+assert b["levering"] == gelezen["levering"], b
+assert (date.fromisoformat(b["laag"][0]), Decimal(b["laag"][1])) == laag, (b, laag)
+assert (date.fromisoformat(b["hoog"][0]), Decimal(b["hoog"][1])) == hoog, (b, hoog)
+p1, p5 = paginas[0], paginas[4]
+for tekst in (f"laag {dag(laag[0])} · {euro(laag[1])}", f"hoog {dag(hoog[0])} · {euro(hoog[1])}"):
+    assert tekst in p1, ("p. 1", tekst)
+label = re.search(r"Slotbereik (\d+ \w+ \d{4})–(\d+ \w+ \d{4}) \(F\) \[(\d+)\]", p1)
+assert label and label[2] == dag(eind), ("p. 1", label and label[0])
+assert f"F [{label[3]}] EODHD · {gelezen['levering'][:8]} · " in p5, ("p. 5", label[3])
+print("KOERSBEREIK GETOETST", dag(laag[0]), laag[1], "·", dag(hoog[0]), hoog[1],
+      "· levering", gelezen["levering"][:8], "· markering", label[3])
+PY
+    must python3 "$scratch/koersbereik-controle.py" bereik "$scratch/koersbereik.json" \
+        "$scratch/koersbereik-revisies.json" "$scratch/r2-rapport.txt"
+    expect "KOERSBEREIK GETOETST"
+    # Kies in het venster een andere handelsdag, ook als P0 zelf een uiterste is.
+    db_sql "WITH origineel AS (
+        SELECT * FROM evidence.price_observations WHERE delivery_id = '$p0_levering'
+        AND normalization_version = ($revisies_sql)
+    ), wijziging AS (
+        SELECT trade_date, greatest(close, $p0_slot) + 1 AS nieuw_slot FROM origineel
+        WHERE trade_date <> '$p0_dag' AND close IS NOT NULL
+        AND trade_date > '$venster_begin'
+        AND trade_date <= '$venster_eind'
+        ORDER BY close DESC, trade_date DESC LIMIT 1
+    )
+    INSERT INTO evidence.price_observations
+        SELECT delivery_id, 32000, listing_id, origineel.trade_date, open, high, low,
+               coalesce(nieuw_slot, close), adjusted_close, volume, currency
+        FROM origineel LEFT JOIN wijziging ON origineel.trade_date = wijziging.trade_date
+        WHERE EXISTS (SELECT 1 FROM wijziging)" >/dev/null
+    if rapport_pdf "$security_id" "$r2_run" "$scratch/koersbereik-lacune.pdf"; then status=0; else status=1; fi
+    lees_koersbereik "$scratch/koersbereik-lacune.json"
+    lees_koersrevisies "$scratch/koersbereik-proefrevisies.json"
+    db_sql "DELETE FROM evidence.price_observations
+        WHERE delivery_id = '$p0_levering' AND normalization_version = 32000"
+    [ "$status" -eq 0 ] || fail "rapport met twee revisies niet gedownload"
+    dc exec -T api pdftotext -raw - - <"$scratch/koersbereik-lacune.pdf" >"$scratch/koersbereik-lacune.txt" \
+        || fail "pdftotext faalde"
+    must python3 "$scratch/koersbereik-controle.py" lacune "$scratch/koersbereik-lacune.json" \
+        "$scratch/koersbereik-proefrevisies.json" "$scratch/koersbereik-lacune.txt"
+    expect "KOERSBEREIK LACUNE GETOETST"
+
+    lees_koersbereik "$scratch/koersbereik-na.json"
+    rapport_pdf "$security_id" "$r2_run" "$scratch/koersbereik-na.pdf" || fail "rapport niet gedownload"
+    dc exec -T api pdftotext -raw - - <"$scratch/koersbereik-na.pdf" >"$scratch/koersbereik-na.txt" \
+        || fail "pdftotext faalde"
+    must python3 "$scratch/koersbereik-controle.py" bereik "$scratch/koersbereik-na.json" \
+        "$scratch/koersbereik-revisies.json" "$scratch/koersbereik-na.txt"
+    expect "KOERSBEREIK GETOETST"
 }
 
 stap_kasblokken() {
@@ -1743,10 +1918,12 @@ PY
     cat >"$scratch/r2-tekstruimte.py" <<'PY'
 import json, re, sys
 
-naam, pdftekst, advies, documenten, herkomsten = sys.argv[1:]
+proef, naam, pdftekst, advies, documenten, herkomsten = sys.argv[1:]
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
-# Vijf pagina's zolang de kasbuffer op p. 4 past; anders volgen vervolgpagina's na p. 5.
-assert len(paginas) >= 5 and (len(paginas) > 5) is ("vervolg op p. 6" in paginas[3]), len(paginas)
+if proef == "grens":
+    assert len(paginas) == 5, len(paginas)
+else:
+    assert len(paginas) >= 5 and (len(paginas) > 5) is ("vervolg op p. 6" in paginas[3]), len(paginas)
 assert "Europese aandelen (CAPM)" in paginas[4], "alternatiefrij op p. 5"
 for nr, pagina in enumerate(paginas, 1):
     assert pagina.startswith(naam + " "), (nr, naam)
@@ -1769,22 +1946,36 @@ bestanden = {
     documenten["upload"]: ("proef-r2-notitie.txt", "publicatiedatum onbekend"),
     documenten["publicatie"]: ("Proefpublicatie acceptatie R2.html", "24 nov 2026"),
 }
-weergaven = {"kans": (1, 3, 5), "risico": (1, 3, 5), "kwaliteitsoordeel": (4, 5), "volgmoment": (5,)}
-for veld, inhoud in json.load(open(advies))["onderbouwing"].items():
+weergaven = {"kans": (1, 3, 5), "risico": (1, 3, 5), "kwaliteitsoordeel": (4, 5), "volgmoment": (5,),
+             "omzetblootstelling": (4,), "deeloordelen": (4,)}
+onderbouwing = json.load(open(advies))["onderbouwing"]
+# Rapport-lacunes: alle zes velden, en de twee nieuwe elk met een eigen vindplaats.
+assert len(onderbouwing) == 6, sorted(onderbouwing)
+if proef == "grens":
+    assert all(len(v["tekst"]) == 300 for v in onderbouwing.values())
+vindplaatsen = [(b["document_id"], b["positie"]) for v in onderbouwing.values() for b in v["bronnen"]]
+for veld in ("omzetblootstelling", "deeloordelen"):
+    (eigen,) = [(b["document_id"], b["positie"]) for b in onderbouwing[veld]["bronnen"]]
+    assert vindplaatsen.count(eigen) == 1, (veld, eigen)
+for veld, inhoud in onderbouwing.items():
     (vindplaats,) = inhoud["bronnen"]
     document, positie = vindplaats["document_id"], vindplaats["positie"]
     bestand, datum = bestanden[document]
     revisie = documenten["revisies"][document]
-    markering = re.search(re.escape(inhoud["tekst"]) + r" (\[\d+\])", paginas[4])
-    assert markering, (5, veld)
+    # P. 5 toont de vier bestaande oordelen; de twee nieuwe staan volledig op p. 4.
+    bronpagina = weergaven[veld][-1]
+    markering = re.search(re.escape(inhoud["tekst"]) + r" (\[\d+\])", paginas[bronpagina - 1])
+    assert markering, (bronpagina, veld)
     citaat = f"O {markering[1]} {bestand} · passage {positie} · {datum} · revisie {revisie}"
     assert citaat in bronnen, (5, veld, citaat)
     for nr in weergaven[veld]:
         assert markering[0] in paginas[nr - 1], (nr, veld, markering[0])
+    if veld in ("omzetblootstelling", "deeloordelen"):
+        print("VINDPLAATS GETOETST", veld, "p. 4 → p. 5", citaat)
 # P. 3: beide argumentkolommen gevuld (risico en kans), dus geen beperkingsregel.
 assert {"risico", "kans"} <= json.load(open(advies))["onderbouwing"].keys()
 assert "Beperking" not in paginas[2], (3, "beperkingsregel bij twee gevulde kolommen")
-print("TEKSTRUIMTE GETOETST", naam)
+print("TEKSTRUIMTE GETOETST", naam, "·", len(paginas), "pagina's")
 PY
     for proef in grens ahold; do
         begin "R2: tekstruimte $proef"
@@ -1798,7 +1989,7 @@ PY
         rapport_pdf "$security_id" "$r2_run" "$scratch/r2-$proef.pdf" || fail "rapport niet gedownload"
         dc exec -T api pdftotext -raw - - <"$scratch/r2-$proef.pdf" >"$scratch/r2-$proef.txt" \
             || fail "pdftotext faalde"
-        must python3 "$scratch/r2-tekstruimte.py" "$naam" "$scratch/r2-$proef.txt" \
+        must python3 "$scratch/r2-tekstruimte.py" "$proef" "$naam" "$scratch/r2-$proef.txt" \
             "$scratch/r2-advies-$proef.json" "$scratch/r2-documenten.json" \
             "$scratch/r2-herkomsten.json"
         expect "TEKSTRUIMTE GETOETST"
@@ -1809,7 +2000,7 @@ PY
             "$scratch/r2-kaspast-$proef.txt"
         expect "KASBLOKKEN GETOETST"
     done
-    run_url "Rapport R2 (klik Rapport)" "$security_id" "$r2_run"
+    run_url "Rapport R2 (klik Rapport maken)" "$security_id" "$r2_run"
 }
 
 stap_advies() {

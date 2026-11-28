@@ -106,7 +106,9 @@ def draw(c: Any, data: Data) -> Data | None:
     headline_top = 62 + header_shift
     headlineh = text(cp["headline"], x, headline_top, w, 19.5, True, maxh=67, min_size=8.5)
     summary_top = max(100 + header_shift, headline_top + headlineh + 4)
-    summaryh = text(cp["summary"], x, summary_top, w, 9.8, maxh=24)
+    # AIMM: de samenvatting draagt ook omzetblootstelling en deeloordelen (O) met hun
+    # bronmarkeringen; lange teksten lopen over regels en de inhoud eronder schuift mee.
+    summaryh = text(cp["summary"], x, summary_top, w, 9.8, maxh=110, min_size=8.5)
     row2 = max(132, summary_top + summaryh + 4)
     cards = cp.get("scorecard") or []
     if cards:

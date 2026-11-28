@@ -338,10 +338,12 @@ def _zones(d: Data, p: Pen) -> None:
     buy, sell, cur, sym = z["buy"], z["sell"], d["price"], d["currency_symbol"]
     two = buy is not None and sell is not None and 0 < buy < sell and not z["equal"]
     one = buy is not None and buy > 0 and z["equal"]
+    r = d.get("price_range")
+    extremes = [r["low"], r["high"]] if r else []
     if two or one:
         if z.get("distance_label"):
             p.text(z["distance_label"], 430, 248, 430, 13, color="#3D4550", maxh=18, align=2)
-        lo, hi = limits([cur, buy] + ([sell] if two else []))
+        lo, hi = limits([cur, buy] + ([sell] if two else []) + extremes)
 
         def xx(v: float) -> float:
             return 40 + 820 * (v - lo) / (hi - lo)
@@ -388,7 +390,22 @@ def _zones(d: Data, p: Pen) -> None:
     else:
         p.box(40, 304, 820, 38, HOLD, 6)
         p.text(z["note"], 56, 307, 788, 12, maxh=32)
-    missing(p, "koersbereik laatste 12 maanden", 100, 378, 660)
+    if r:
+        # Het bereik deelt de schaal van de prijsgrenzen; zonder grenzen een eigen schaal.
+        if not (two or one):
+            lo, hi = limits([r["low"], r["high"], cur])
+        left, right = (
+            40 + 820 * (r["low"] - lo) / (hi - lo),
+            40 + 820 * (r["high"] - lo) / (hi - lo),
+        )
+        p.line(left, 365, right, 365, "#8C96A3", 6)
+        p.dot(left, 365, 6, "#8C96A3", True)
+        p.dot(right, 365, 6, "#8C96A3", True)
+        p.text(r["low_label"], 40, 378, 265, 12, color=MUTED, maxh=17)
+        p.text(r["label"], 310, 378, 280, 12, color=MUTED, maxh=17, align=1)
+        p.text(r["high_label"], 595, 378, 265, 12, color=MUTED, maxh=17, align=2)
+    else:
+        missing(p, "koersbereik laatste 12 maanden", 100, 378, 660)
 
 
 def _price(d: Data, p: Pen) -> None:

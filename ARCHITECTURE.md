@@ -450,7 +450,11 @@ van AIMM (import-linter). Alleen Application importeert haar.
 `application/rapport.py` is de enige adapter naar schema 8. De use-case leest run, snapshot
 (`snapshot_id` van de run), effect, de nieuwste aanbeveling met haar onderbouwing en de
 citaten met hun documenten in één korte leestransactie, en rendert daarna buiten elke
-transactie. Zonder aanbeveling of als de nieuwste geen onderbouwing heeft, volgt het rapport de
+transactie. In die transactie leest ze ook het koersbereik van p. 1 (`Evidence.close_range`):
+laagste en hoogste slotkoers in de 12 maanden tot en met de koersdatum, uit de levering en
+bronrevisie van de vastgelegde P0. Komt P0 niet uit precies één EODHD-levering van een notering
+van het aandeel, of bevat meer dan één bronrevisie van die levering P0, dan blijft het een
+lacune. Zonder aanbeveling of als de nieuwste geen onderbouwing heeft, volgt het rapport de
 modelzone (M), of zegt bij een zone zonder handelingslabel ‘geen advies’ met status en reden.
 Een rekenversie onder 5, ongeldige of onvolledige invoer en tekstoverloop geven
 `RapportGeweigerdError`; HTTP maakt daar 409 van, zonder PDF

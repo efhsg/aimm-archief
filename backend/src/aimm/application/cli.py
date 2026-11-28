@@ -168,8 +168,9 @@ def _parser() -> argparse.ArgumentParser:
             "Een beslissend niet te begrenzen informatiegat wordt ONVOLDOENDE BASIS. "
             "Schrijf maximaal drie thesezinnen. Geef dragende aannames met getallen uit de run. "
             "Bespreek bestaand bewijs en geef aan welk tegenbewijs de these ontkracht. "
-            "Optioneel onderbouwing: een object met kwaliteitsoordeel, risico, kans en/of "
-            "volgmoment, elk met tekst (1 tot 300 tekens) en bronnen: minstens één "
+            "Optioneel onderbouwing: een object met kwaliteitsoordeel, risico, kans, "
+            "volgmoment, omzetblootstelling en/of deeloordelen, elk met tekst (1 tot 300 "
+            "tekens) en bronnen: minstens één "
             '{"document_id": "<uuid>", "positie": <pagina of passage vanaf 1>} van een '
             "uitgelezen document van hetzelfde effect. Weglaten of {} is geen onderbouwing."
         ),

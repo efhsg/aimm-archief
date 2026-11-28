@@ -12,8 +12,8 @@ from __future__ import annotations
 import re
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
-from datetime import date
-from decimal import Decimal, InvalidOperation
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
@@ -24,6 +24,7 @@ from aimm.application.use_cases import snapshot_boekjaren
 from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
 from aimm.evidence.contracts import (
     Citation,
+    CloseRange,
     Snapshot,
     SnapshotSource,
     SnapshotValue,
@@ -61,6 +62,9 @@ class Rapportinvoer:
     aanbeveling: Aanbeveling | None
     citaten: dict[UUID, Citation]
     documenten: dict[UUID, EvidenceDocument]
+    # Laagste en hoogste slotkoers in de 12 maanden tot en met de koersdatum, uit de levering
+    # en bronrevisie van de vastgelegde P0; None als die niet eenduidig herleidbaar is.
+    koersbereik: CloseRange | None = None
 
 
 def ontbreekt(reden: str) -> str:
@@ -198,11 +202,12 @@ class Bronnen:
         """
         return sorted({self._herkomst(bron, waarde) for bron in waarde.sources})
 
-    def _herkomst(self, bron: SnapshotSource, waarde: SnapshotValue) -> int:
-        soort = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}[bron.source]
-        label = bron.origin if bron.source == "esef" else bron.origin[:8]
+    def _oorsprong(self, bron: str, oorsprong: str, *dagen: date) -> int:
+        """Eén nummer per bronsoort en oorsprong; de bronregel noemt het datumbereik."""
+        soort = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}[bron]
+        label = oorsprong if bron == "esef" else oorsprong[:8]
         nummer = self.nummer(
-            ("snapshot", bron.source, bron.origin),
+            ("snapshot", bron, oorsprong),
             {
                 "title": f"{soort} · {label}",
                 "short_title": soort,
@@ -216,10 +221,19 @@ class Bronnen:
             },
         )
         rij = self.rijen[nummer - 1]
-        dag = bron.on_date or (waarde.period.end if waarde.period else waarde.on_date)
-        if dag is not None:
+        for dag in dagen:
             rij["date_from"] = min(rij["date_from"] or dag.isoformat(), dag.isoformat())
             rij["date"] = max(rij["date"] or dag.isoformat(), dag.isoformat())
+        return nummer
+
+    def levering(self, levering: str, *dagen: date) -> int:
+        """Een EODHD-levering met de handelsdagen van de gebruikte koersen."""
+        return self._oorsprong("eodhd", levering, *dagen)
+
+    def _herkomst(self, bron: SnapshotSource, waarde: SnapshotValue) -> int:
+        dag = bron.on_date or (waarde.period.end if waarde.period else waarde.on_date)
+        nummer = self._oorsprong(bron.source, bron.origin, *(() if dag is None else (dag,)))
+        rij = self.rijen[nummer - 1]
         # Een vindplaats mag zelf een komma bevatten: houd de lijst apart bij.
         plaatsen = self._plaatsen.setdefault(nummer, [])
         if bron.source == "document" and bron.source_path not in plaatsen:
@@ -445,25 +459,69 @@ def _schaal(waarden: list[float]) -> tuple[float, str]:
 # ------------------------------------------------------------------------ pagina 1
 
 
-def _p0_bronnen(ctx: _Context) -> list[int]:
-    """De bron van P0 volgens de vastgelegde herkomst: de snapshotwaarde waarnaar de run
-    verwijst (ook bij een latere snapshotpeildatum), anders de analistinvoer, ook als een
-    slotkoers toevallig hetzelfde bedrag heeft."""
-    bron = _object(ctx.herkomst.get("p0", {}), "herkomst.p0")
+def p0_waarde(run: Run, snapshot: Snapshot) -> SnapshotValue | None:
+    """De snapshotwaarde waarnaar de vastgelegde herkomst van P0 verwijst (ook bij een latere
+    snapshotpeildatum); None bij analistinvoer. ValueError bij een verwijzing buiten het
+    runsnapshot."""
+    herkomst = _object(run.opgeloste_invoer.get("herkomst"), "herkomst")
+    bron = _object(herkomst.get("p0", {}), "herkomst.p0")
     verwijzing = bron.get("verwijzing")
     if verwijzing is None:
-        return ctx.bronnen.analist(bron.get("reden") or "P0 uit het aannamebestand")
+        return None
     verwezen = _object(verwijzing, "herkomst.p0.verwijzing")
     periode = verwezen.get("periode")
     label = periode.get("label") if isinstance(periode, dict) else periode
-    for waarde in ctx.invoer.snapshot.values:
+    for waarde in snapshot.values:
         if waarde.concept == verwezen.get("snapshot") and (
             str(waarde.on_date) == verwezen.get("datum")
             if "datum" in verwezen
             else waarde.period is not None and waarde.period.label == label
         ):
-            return ctx.bronnen.snapshotwaarde(waarde)
+            return waarde
     raise ValueError(f"herkomst.p0 verwijst naar {verwezen} buiten het runsnapshot")
+
+
+def _p0_bronnen(ctx: _Context) -> list[int]:
+    """De bron van P0 volgens de vastgelegde herkomst: de snapshotwaarde waarnaar de run
+    verwijst, anders de analistinvoer, ook als een slotkoers toevallig hetzelfde bedrag heeft."""
+    waarde = p0_waarde(ctx.invoer.run, ctx.invoer.snapshot)
+    if waarde is not None:
+        return ctx.bronnen.snapshotwaarde(waarde)
+    bron = _object(ctx.herkomst.get("p0", {}), "herkomst.p0")
+    return ctx.bronnen.analist(bron.get("reden") or "P0 uit het aannamebestand")
+
+
+def koersvenster(run: Run) -> tuple[date, date]:
+    """Het venster van het koersbereik: de 12 maanden tot en met de koersdatum van de run
+    (de begindag zelf valt erbuiten)."""
+    eind = _koersdatum(_object(run.opgeloste_invoer.get("waarden"), "waarden"))
+    jaar = eind.year - 1
+    # 29 februari: een jaar eerder bestaat de dag niet; 28 februari is dan de begindag.
+    return date(jaar, eind.month, min(eind.day, 28 if eind.month == 2 else eind.day)), eind
+
+
+def _koersbereik(ctx: _Context) -> Data | None:
+    """Het koersbereik (F) met handelsdatums; de bronmarkering is die van de P0-levering."""
+    bereik = ctx.invoer.koersbereik
+    if bereik is None:
+        return None
+    nummer = ctx.bronnen.levering(
+        str(bereik.delivery_id), bereik.low.trade_date, bereik.high.trade_date
+    )
+    begin, eind = koersvenster(ctx.invoer.run)
+
+    def centen(koers: Decimal) -> str:
+        # Weergave op centen vanuit de opgeslagen Decimal, zonder floatafronding.
+        return ctx.geld(float(koers.quantize(Decimal("0.01"), ROUND_HALF_UP)))
+
+    return {
+        "low": float(bereik.low.close),
+        "high": float(bereik.high.close),
+        "low_label": f"laag {datum_kort(bereik.low.trade_date)} · {centen(bereik.low.close)}",
+        "high_label": f"hoog {datum_kort(bereik.high.trade_date)} · {centen(bereik.high.close)}",
+        "label": f"Slotbereik {datum_kort(begin + timedelta(days=1))}–{datum_kort(eind)} "
+        f"(F) [{nummer}]",
+    }
 
 
 def _uitkering(ctx: _Context) -> Data:
@@ -693,6 +751,7 @@ def _pagina1(ctx: _Context) -> Data:
     else:
         feit = "Netto-omzet (F): " + ontbreekt("kerncijfers")
     p0_refs = _p0_bronnen(ctx)
+    koersbereik = _koersbereik(ctx)  # na P0: de levering houdt het nummer van P0
     these = {"label": "O", "text": aanbeveling.these, "source_refs": []} if aanbeveling else None
     if aanbeveling is not None:
         adviesdatum = "advies " + datum_kort(aanbeveling.tijdstip.date())
@@ -771,6 +830,7 @@ def _pagina1(ctx: _Context) -> Data:
                 else ontbreekt("stressverlies"),
             },
         ],
+        "price_range": koersbereik,
         "zones": {
             "distance_label": _afstanden(afstanden),
             "buy": ctx.koopgrens.waarde if ctx.koopgrens.bruikbaar else None,
@@ -939,6 +999,53 @@ def _verkoopwaardering(
     }
 
 
+def _controlepunten(ctx: _Context) -> Data:
+    """De volgtabel van p. 2 uit de opgeslagen run: de voorwaardelijke modeldrempels K(q) en
+    K(houdgrens) bij elke slotkoers en elke zoneomslag van een gevoeligheid (p. 1) bij een
+    nieuwe analyse. Een onbruikbare grens of een modelzone zonder label geeft een statusregel;
+    zonder controlepunt blijft de lacune staan, ook naast statusregels."""
+    zone = _zonelabel(ctx.uitvoer.get("modelzone"))
+    rijen: list[Data] = []
+    punten = 0
+    for grens, naam, drempel, gevolg in (
+        (ctx.koopgrens, "K(q)", "op of onder", "KOPEN"),
+        (ctx.houdprijs, "K(houdgrens)", "boven", "VERKOPEN"),
+    ):
+        rij: Data = {"when": "elke slotkoers", "measure": f"slotkoers tegen {naam} (M)"}
+        if not grens.bruikbaar or grens.waarde is None:
+            rij |= {"threshold": f"{naam} {grens.reden()}", "effect": "geen modeldrempel"}
+        elif zone is None:
+            rij |= {
+                "threshold": f"{drempel} {ctx.geld(grens.waarde)}",
+                "effect": "modelzone " + ctx.modelzone.kort(),
+            }
+        else:
+            rij |= {
+                "threshold": f"{drempel} {ctx.geld(grens.waarde)}",
+                "chip": gevolg,
+                "effect": "(M)",
+            }
+            punten += 1
+        rijen.append(rij)
+    for gevoeligheid in _gevoeligheden(ctx):
+        if gevoeligheid["flip"]:
+            rijen.append(
+                {
+                    "when": "bij een nieuwe analyse",
+                    "measure": gevoeligheid["name"],
+                    "threshold": gevoeligheid["assumption"],
+                    "chip": gevoeligheid["zone"],
+                    "effect": "(M)",
+                }
+            )
+            punten += 1
+    return {
+        "watch": rijen,
+        "watch_note": "Voorwaardelijke modeldrempels bij gelijkblijvende aannames (M)",
+        "watch_reason": None if punten else ontbreekt("controlepunten"),
+    }
+
+
 def _pagina2(ctx: _Context, ladder: Data) -> Data:
     run = ctx.uitvoer
     toets = _object(run.get("omgekeerde_toets"), "omgekeerde_toets")
@@ -995,8 +1102,7 @@ def _pagina2(ctx: _Context, ladder: Data) -> Data:
             _fan(ctx, "Vrije kasstroom", "vrije_kasstroom_ahold", "cash_fcf"),
         ],
         "valuation": ladder,
-        "watch": [],
-        "watch_reason": ontbreekt("controlepunten"),
+        **_controlepunten(ctx),
         "footnote": "F = snapshot van de run, M = run (rekenversie 5), O = aanbeveling. "
         "Bronnen: p. {source_page}.",
     }
@@ -1236,6 +1342,14 @@ def _feiten(
     }
 
 
+def _oordeelregel(ctx: _Context, veld: str, naam: str) -> str:
+    """Een oordeelveld (O) met zijn volledige tekst en bronmarkeringen, of de lacune."""
+    oordeel = ctx.oordelen.get(veld)
+    if oordeel is None:
+        return f"{naam}: {ontbreekt(veld)}."
+    return f"{naam} (O): {oordeel['text']} " + " ".join(f"[{n}]" for n in oordeel["source_refs"])
+
+
 def _pagina4(ctx: _Context) -> Data:
     omzet = _jaarwaarden(ctx, "netto_omzet", 4)
     # Alleen de getoonde boekjaren krijgen bronnummers (zie _jaarwaarden).
@@ -1284,11 +1398,14 @@ def _pagina4(ctx: _Context) -> Data:
         "summary": {
             "label": "F",
             "text": f"Feiten uit snapshot {datum_kort(snapshot.reference_date)} (Evidence); "
-            "projecties uit het Basispad van de run (M). Omzetblootstelling: "
-            + ontbreekt("omzetblootstelling")
-            + ". Deeloordelen: "
-            + ontbreekt("deeloordelen")
-            + ".",
+            "projecties uit het Basispad van de run (M). "
+            + " ".join(
+                _oordeelregel(ctx, veld, naam)
+                for veld, naam in (
+                    ("omzetblootstelling", "Omzetblootstelling"),
+                    ("deeloordelen", "Deeloordelen"),
+                )
+            ),
             "source_refs": [],
         },
         "growth": {

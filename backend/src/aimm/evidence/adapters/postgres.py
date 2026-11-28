@@ -1211,6 +1211,36 @@ class PostgresEvidenceStore:
             for row in rows
         )
 
+    def revisions_with_close(
+        self, delivery_id: UUID, anchor: SnapshotSource
+    ) -> tuple[tuple[PriceObservation, ...], ...]:
+        rows = self._session.execute(
+            text(
+                "SELECT normalization_version, trade_date, open, high, low, close, "
+                "adjusted_close, volume, currency FROM evidence.price_observations "
+                "WHERE delivery_id = :delivery_id AND normalization_version IN ("
+                "  SELECT normalization_version FROM evidence.price_observations "
+                "  WHERE delivery_id = :delivery_id AND trade_date = :day AND close = :close"
+                ") ORDER BY normalization_version, trade_date DESC"
+            ),
+            {"delivery_id": delivery_id, "day": anchor.on_date, "close": anchor.value},
+        )
+        revisions: dict[int, list[PriceObservation]] = {}
+        for row in rows:
+            revisions.setdefault(row.normalization_version, []).append(
+                PriceObservation(
+                    trade_date=row.trade_date,
+                    open=row.open,
+                    high=row.high,
+                    low=row.low,
+                    close=row.close,
+                    adjusted_close=row.adjusted_close,
+                    volume=row.volume,
+                    currency=row.currency,
+                )
+            )
+        return tuple(tuple(prices) for prices in revisions.values())
+
     def latest_quarter_shares(
         self, listing_id: UUID, start: date, end: date
     ) -> tuple[UUID, FinancialObservation] | None:

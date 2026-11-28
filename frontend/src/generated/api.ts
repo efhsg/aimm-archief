@@ -2593,7 +2593,7 @@ export interface components {
             bronnen: components["schemas"]["Bronvermelding"][];
         };
         /** @enum {string} */
-        Onderbouwingsveld: "kwaliteitsoordeel" | "risico" | "kans" | "volgmoment";
+        Onderbouwingsveld: "kwaliteitsoordeel" | "risico" | "kans" | "volgmoment" | "omzetblootstelling" | "deeloordelen";
         /**
          * PassageHitResponse
          * @description Een treffer: het document met bronrevisie `sha256` en intrekmoment, de fysieke

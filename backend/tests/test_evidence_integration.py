@@ -34,6 +34,8 @@ from aimm.evidence.contracts import (
     ImportRecord,
     ImportResult,
     NormalizedFacts,
+    SnapshotSource,
+    SnapshotValue,
 )
 from aimm.evidence.normalization import normalize
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
@@ -498,3 +500,69 @@ def test_fundamentals_versieovergang_normaliseert_dezelfde_levering_opnieuw(
     assert content.status.last_success is not None
     assert content.status.last_success.normalization_version == NORMALIZATION_VERSION
     assert len(content.facts.financials) == rows
+
+
+_JAAR_EOD = json.dumps(
+    [
+        {"date": "2026-11-02", "close": "12.34"},
+        {"date": "2026-09-01", "close": "11"},  # tussentijds
+        {"date": "2026-06-01", "close": "10.115"},
+        {"date": "2026-03-02", "close": "15.5"},
+        {"date": "2025-11-02", "close": "5"},  # begindag van het venster: erbuiten
+    ]
+).encode()
+
+
+def test_koersbereik_leest_alleen_een_eenduidige_revisie_van_de_p0_levering(
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rapport-lacunes: één revisie (normalisatieversie) van de P0-levering geeft het bereik
+    uit die levering. Bevat een tweede revisie van die levering dezelfde P0, dan is de gebruikte
+    revisie onherleidbaar en is er geen bereik, ook bij dezelfde gedateerde uitersten (R1-F1)."""
+    fake = FakeEodhd()
+    fake.answers["eod"] = (200, _JAAR_EOD)
+    security_id = _security(runtime)
+    echt = normalize
+
+    def herzien(dataset: Dataset, payload: str, currency: str) -> NormalizedFacts:
+        # Alleen een tussentijdse slotkoers verschilt; P0 en beide uitersten blijven gelijk.
+        feiten = echt(dataset, payload, currency)
+        prijzen = tuple(
+            replace(p, close=Decimal(12)) if p.trade_date == date(2026, 9, 1) else p
+            for p in feiten.prices
+        )
+        return replace(feiten, prices=prijzen)
+
+    monkeypatch.setattr("aimm.evidence.api.NORMALIZATION_VERSION", 1)
+    eerste = _import(runtime, fake, security_id, "eod")
+    assert eerste.record is not None
+    levering = eerste.record.delivery_id
+    p0 = SnapshotValue(
+        "slotkoers",
+        None,
+        date(2026, 11, 3),
+        Decimal("12.34"),
+        "bedrag_per_aandeel",
+        "EUR",
+        "bevestigd",
+        (
+            SnapshotSource(
+                "eodhd", str(levering), "2026-11-02.close", Decimal("12.34"), date(2026, 11, 2)
+            ),
+        ),
+        False,
+    )
+    with runtime.evidence() as evidence:
+        bereik = evidence.close_range(p0, date(2025, 11, 2), date(2026, 11, 3))
+    assert bereik is not None
+    assert (bereik.delivery_id, bereik.listing_id) == (levering, eerste.status.listing_id)
+    assert (bereik.low.trade_date, bereik.low.close) == (date(2026, 6, 1), Decimal("10.115"))
+    assert (bereik.high.trade_date, bereik.high.close) == (date(2026, 3, 2), Decimal("15.5"))
+
+    monkeypatch.undo()
+    monkeypatch.setattr("aimm.evidence.api.normalize", herzien)
+    tweede = _import(runtime, fake, security_id, "eod", force=False)
+    assert tweede.record is not None
+    assert tweede.record.delivery_id == levering and len(fake.urls) == 1
+    with runtime.evidence() as evidence:
+        assert evidence.close_range(p0, date(2025, 11, 2), date(2026, 11, 3)) is None
