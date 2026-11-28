@@ -460,6 +460,7 @@ def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
 
     z = d["zones"]
     buy, sell = z["buy"], z["sell"]
+    x = xx(d["price"])  # koersstreep (#14), 4 breed
     if buy is not None and (z["equal"] or sell is not None):
         a = xx(buy)
         b = a if z["equal"] else xx(sell)
@@ -471,8 +472,15 @@ def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
         left = 40.0
         outside = False  # HOUDEN past niet in zijn vlak: dan boven het vlak, tussen de grenslabels
         for w, _, color, label in parts:
-            if width(label, MIN_SIZE, True) <= w:  # gemeten breedte past: gecentreerd in het vlak
-                p.text(label, left, 348, w, MIN_SIZE, True, color, maxh=16, align=1)
+            lw = width(label, MIN_SIZE, True)
+            if lw <= w:  # gemeten breedte past: in het vlak, zo centraal als de koersstreep toelaat
+                lx = _free_left(left + (w - lw) / 2, lw, [(x, 4)], left, left + w)
+                if lx is not None:
+                    p.text(label, lx, 348, lw, MIN_SIZE, True, color, maxh=16, align=1)
+                elif label == "HOUDEN":
+                    outside = True
+                else:
+                    raise overflow("zone " + label)
             elif label == "HOUDEN":
                 outside = True
             left += w
@@ -480,7 +488,6 @@ def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
     else:
         p.box(40, 338, 820, 34, TRACK, 6)
         p.text(z["note"], 56, 340, 788, MIN_SIZE, maxh=30)
-    x = xx(d["price"])
     p.box(x - 2, 334, 4, 44, TEXT)
     now = "nu " + d["price_label"]
     nw = width(now, 12.5, True)
@@ -876,9 +883,12 @@ def _scenario_card(d: Data, p: Pen) -> None:
         x = xx(weighted["irr"])
         p.diamond(x, gy, 12, TEXT)
         lw = width(weighted["label"], 12, True)
-        gl = 56 + width("Gewogen", 12, True) + 4  # na de titel van de rij
-        lx = _weighted_left(x, lw, [(zero, 1), (xx(q), 2)], gl, right)
-        p.text(weighted["label"], lx, gy - 7, lw, 12, True, maxh=16)
+        gx = _free_left(  # na de titel, vrij van ruit (12), nullijn (1) en eislijn (2)
+            x - lw / 2, lw, [(x, 12), (zero, 1), (xx(q), 2)], 56 + width("Gewogen", 12, True), right
+        )
+        if gx is None:
+            raise overflow("gewogen rendement")
+        p.text(weighted["label"], gx, gy - 7, lw, 12, True, maxh=16)
     p.line(zero, 796, zero, gy + 10, HISTORY, 1)
     p.line(xx(q), 796, xx(q), gy + 10, BUY_TEXT, 2)
     label = "eis " + pct(q)
@@ -905,20 +915,24 @@ def _scenario_card(d: Data, p: Pen) -> None:
     raise overflow("stresspad")
 
 
-def _weighted_left(
-    x: float, lw: float, lines: list[tuple[float, float]], left: float, right: float
-) -> float:
-    """#18b: linkerrand van het gewogen label zo dicht bij de ruit als kan, binnen `left`–`right`
-    en vrij van de ruit (12 breed, 4 speling) en van elke lijn (midden, dikte; 2 speling)."""
-    blocked = sorted([(x - 10, x + 10), *((v - t / 2 - 2, v + t / 2 + 2) for v, t in lines)])
-    found, start = [], left
-    for a, b in [*blocked, (right, right)]:
-        if min(a, right) - start >= lw:  # vrij stuk waarin het label past
-            found.append(min(max(x - lw / 2, start), min(a, right) - lw))
-        start = max(start, b)
-    if not found:
-        raise overflow("gewogen rendement")
-    return min(found, key=lambda lx: max(lx - x, x - lx - lw))
+def _free_left(
+    want: float, lw: float, marks: list[tuple[float, float]], left: float, right: float
+) -> float | None:
+    """Linkerrand van een label (breedte `lw`) zo dicht bij `want` als kan, binnen `left`–`right`
+    en vrij van elk merkteken (midden, werkelijke breedte). Eerst met 2 eenheden speling rond
+    elk merkteken en binnen de randen; past het nergens, dan op de werkelijke afmetingen.
+    Geen plek: None."""
+    for gap in (2.0, 0.0):
+        blocked = sorted((m - t / 2 - gap, m + t / 2 + gap) for m, t in marks)
+        found, start = [], left + gap
+        for a, b in [*blocked, (right, right)]:
+            end = min(a, right - gap)
+            if end - start >= lw - 1e-9:  # vrij stuk waarin het label past
+                found.append(min(max(want, start), end - lw))
+            start = max(start, b)
+        if found:
+            return min(found, key=lambda lx: abs(lx - want))
+    return None
 
 
 # ------------------------------------------------------------------------ kaart Omslag (#19)

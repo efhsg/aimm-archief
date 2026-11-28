@@ -1695,8 +1695,64 @@ def test_gewogen_nul_op_de_nullijn_krijgt_een_vrije_plek(monkeypatch: pytest.Mon
 
 
 def test_gewogen_label_zonder_vrije_plek_weigert_met_voorpagina() -> None:
-    with pytest.raises(ValueError, match="Voorpagina"):
-        cover._weighted_left(200, 250, [(190, 1), (210, 2)], 164, 426)
+    assert cover._free_left(150, 250, [(200, 12), (190, 1), (210, 2)], 164, 426) is None
+    data = _gewogen_krap()
+    data["cover"]["weighted"]["label"] = "gewogen 8,8% " * 4
+    with pytest.raises(ReportError, match="Voorpagina"):
+        render(data)
+
+
+def _gewogen_krap() -> dict[str, Any]:
+    """R5-F2: P0 €100, eis 16,5%, vier gelijkgewogen scenario-IRRs, gewogen 8,8%."""
+    data = schema8(rapportinvoer(run_document(q=".165")))
+    for r, irr in zip(data["cover"]["scenarios"], (-0.013, 0.055, 0.10, 0.21), strict=True):
+        assert r["label"].endswith("· 25%"), r["label"]  # gelijk gewogen
+        r["irr"] = irr
+    data["cover"]["weighted"] = {"irr": 0.088, "label": "gewogen 8,8%"}
+    return data
+
+
+def test_gewogen_label_past_krap_tussen_titel_en_nullijn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R5-F2: met speling past "gewogen 8,8%" nergens; op de werkelijke afmetingen wel, direct
+    links van de nullijn (de dichtstbijzijnde plek bij de ruit)."""
+    teksten, lijnen, ruit = _p1_opname(monkeypatch, _gewogen_krap())
+    gx, eind = _gewogen_label_vrij(teksten, lijnen, ruit, "gewogen 8,8%")
+    nullijn = min(x for x, *_ in lijnen)
+    assert eind <= nullijn - 0.5 < ruit, (gx, eind, nullijn, ruit)
+
+
+@pytest.mark.parametrize(("q", "houdgrens", "rij"), [(".063", ".053", 318), (".07", ".05", 348)])
+def test_zonelabel_wijkt_voor_de_koersstreep(
+    monkeypatch: pytest.MonkeyPatch, q: str, houdgrens: str, rij: int
+) -> None:
+    """R5-F1: P0 €100, verkoopprijs €106. Bij 6,3%/5,3% blokkeert de koersstreep elke plek in
+    het Houden-vlak: HOUDEN staat erboven (#12). Bij 7%/5% staat het naast de streep in het vlak."""
+    data = schema8(rapportinvoer(run_document(q=q, houdgrens=houdgrens, verkoop="106")))
+    teksten, _, _ = _p1_opname(monkeypatch, data)
+    d = data["cover"]
+    lo, hi = cover._axis(d)
+    a, b, streep = (
+        40 + 820 * (v - lo) / (hi - lo) for v in (d["zones"]["buy"], d["zones"]["sell"], d["price"])
+    )
+    (houden,) = [t for t in teksten if t[0] == "HOUDEN"]
+    assert houden[2] == rij, houden
+    if rij == 348:
+        assert a <= houden[1] and houden[1] + houden[3] <= b, (a, houden, b)
+    for label, x, _, w in (t for t in teksten if t[2] == 348):
+        assert x + w <= streep - 2 or x >= streep + 2, (label, x, x + w, streep)
+    rij318 = sorted((x, x + w) for _, x, y, w in teksten if y == 318)
+    assert all(r[1] <= s[0] for r, s in itertools.pairwise(rij318)), rij318
+
+
+def test_zonelabel_zonder_plek_naast_de_koersstreep_weigert_met_voorpagina() -> None:
+    data = schema8(rapportinvoer(run_document(q=".063", houdgrens=".053", verkoop="106")))
+    d = data["cover"]
+    d["price_tile"]["v0"] = 300.0
+    d["zones"].update(buy=110.0, buy_label="€110", sell=150.0, sell_label="€150")
+    with pytest.raises(ReportError, match=r"Voorpagina.*zone KOPEN"):
+        render(data)
+    d["zones"].update(buy=112.0, buy_label="€112")  # vlak breed genoeg: KOPEN rechts van de streep
+    assert render(data).startswith(b"%PDF")
 
 
 def test_modellijn_kruist_geen_margelabel(monkeypatch: pytest.MonkeyPatch) -> None:

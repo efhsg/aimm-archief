@@ -227,3 +227,49 @@ ontwerp (Toestanden: ‘#16a en #19b tonen de lacune’). Binnen #19b is er geen
 - `sh scripts/verify-select.sh 85e23ba` selecteert `sh scripts/check.sh` en de integratiesuite.
   Die draaien in de lus en zijn niet zelf gedraaid, dus hun uitkomst is onbekend. Ook de
   live-proef (`--acceptatie`) is niet gedraaid: onbekend.
+
+## Herstel review ronde 5 (R5-F1, R5-F2)
+
+Basis: checkpoint `86214ee`. Positiemeting: `artifacts/herstel-voorpagina-r5.log`. De meting
+neemt de tekenaanroepen van p. 1 op (teksten, de koersstreep als vak op y 334, verticale lijnen
+en de ruit). Breedtes zijn tekstvakken uit `cover.width`.
+
+Beide plaatsingen gebruiken nu één functie, `cover._free_left`. Die zoekt de linkerrand die het
+dichtst bij de gewenste plek ligt, binnen de randen en vrij van elk merkteken met zijn werkelijke
+breedte. Eerst probeert de functie dat met 2 eenheden speling rond elk merkteken en binnen de
+randen. Past het label nergens, dan probeert ze het zonder speling. Zonder plek geeft ze `None`.
+De aanroeper kiest dan de terugval uit het ontwerp of de weigering met ‘Voorpagina’
+(`ReportError`, in de use-case HTTP 409 zonder PDF).
+
+| Bevinding | Oorzaak en wijziging | Gerichte controle en uitkomst |
+|---|---|---|
+| R5-F1 | Een zonelabel stond gecentreerd in zijn vlak zodra de breedte paste. De koersstreep (#14, 4 breed, y 334–378) werd daarbij niet meegeteld. Nu plaatst `_ladder` elk zonelabel binnen zijn vlak, zo centraal als de streep toelaat. Is er in het vlak geen plek, dan gaat HOUDEN naar de grenslabelrij (#12, y 318), gecentreerd boven het vlak. KOPEN of VERKOPEN zonder plek naast de streep geeft de weigering ‘Voorpagina … zone KOPEN/VERKOPEN’. De koersgrenzen, de vlakken en de twee zones bij gelijke normen blijven ongewijzigd. | `test_zonelabel_wijkt_voor_de_koersstreep[.063-.053-318]`: P0 €100, verkoopprijs €106, eis 6,3%, houdgrens 5,3%. Het Houden-vlak loopt van x 667,8 tot 723,2 en de streep staat op x 682,3–686,3. Links is 14,5 vrij en rechts 36,9; HOUDEN is 50,8 breed. HOUDEN staat daarom op y 318, x 670,1–720,9, tussen €99,72 (627,9–664,1) en €100,66 (726,9–769,5). Uitkomst: PDF. Krappe ruimte, `[.07-.05-348]` (eis 7%, houdgrens 5%): HOUDEN staat in het vlak op x 686,3–737,1, direct rechts van de streep, zonder speling. Echte overloop, `test_zonelabel_zonder_plek_naast_de_koersstreep_weigert_met_voorpagina`: bij K(q) €110 en V0 €300 is het KOPEN-vlak 47,3 breed. Naast de streep is hooguit 37,4 vrij, dus volgt de weigering. Bij K(q) €112 staat KOPEN op x 49,9, rechts van de streep, en volgt een PDF. |
+| R5-F2 | `_weighted_left` rekende altijd met speling: 4 na de titel, 4 rond de ruit en 2 rond elke lijn. Was er geen plek, dan volgde de weigering, ook als het label zonder speling paste. Nu meet de functie eerst met 2 eenheden speling en daarna met de werkelijke afmetingen. Die afmetingen zijn: het einde van het titelvak ‘Gewogen’, de ruit (12 breed), de nullijn (1) en de eislijn (2). Bij elke stap wint de plek die het dichtst bij de ruit ligt. | `test_gewogen_label_past_krap_tussen_titel_en_nullijn`: P0 €100, eis 16,5% en vier scenario’s van 25% met IRR −1,3%, 5,5%, 10,0% en 21,0%. Ruit op x 284,5, nullijn op 196,9 (rand 196,4), eislijn op 361,2. ‘gewogen 8,8%’ staat op x 112,7–196,4, na de titel (vak tot 108,0) en direct links van de nullijn. Uitkomst: PDF. Echte overloop: met een label van vier keer ‘gewogen 8,8% ’ volgt `ReportError` ‘Voorpagina … gewogen rendement’ (`test_gewogen_label_zonder_vrije_plek_weigert_met_voorpagina`). |
+
+### Herhaalde proeven
+
+| Geval | Gewogen label | Zonelabels en streep |
+|---|---|---|
+| Ahold, slotbereik vanaf €30,60 | ‘gewogen 3,8%’ x 246,1–329,8; nullijn 332,2, ruit 356,3, eislijn 355,1 | streep 236,9–240,9; HOUDEN 250,6–301,4 op y 348, gecentreerd in het vlak |
+| Ahold, slotbereik vanaf €24,00 | gelijk | streep 365,4–369,4; vlak 49,0 breed: HOUDEN 371,4–422,2 op y 318 |
+| v6, gewogen IRR 0% (eis 2%, houdgrens 1%) | ‘gewogen 0,0%’ x 159,6–243,3; ruit en nullijn op 251,3 | streep 731,8–735,8; VERKOPEN 737,8–803,3, 2 eenheden rechts van de streep |
+
+Alle drie leveren een PDF. `test_ahold_p1_houden_gewogen_label_en_historie_een_keer` en
+`test_gewogen_nul_op_de_nullijn_krijgt_een_vrije_plek` blijven geslaagd.
+
+### Waargenomen controles
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 81 geslaagd.
+- Met `cover.py` van `86214ee` en de nieuwe tests falen er vijf: beide F1-varianten, het
+  F1-faalgeval, het krappe F2-geval en het F2-faalgeval. Het F2-faalgeval faalt omdat
+  `_free_left` nog niet bestaat.
+- Mutatieproeven, daarna hersteld:
+  - Alleen de pas met speling: het krappe F2-geval faalt, net als de krappe F1-variant en het
+    KOPEN-geval.
+  - De streep niet meegeteld: beide F1-varianten en het KOPEN-geval falen.
+- `ruff check`, `ruff format` en `mypy` op `cover.py` en `test_rapport.py`: geslaagd.
+- `sh scripts/verify-select.sh 86214ee` selecteert `sh scripts/check.sh` en de integratiesuite.
+  Die draaien in de lus en zijn niet zelf gedraaid, dus hun uitkomst is onbekend. Ook de
+  live-proef (`--acceptatie`) is niet gedraaid: onbekend.
+- Restpunt, al aanwezig vóór deze ronde: past KOPEN of VERKOPEN ook zonder streep niet in een
+  smal eindvlak, dan wordt het label niet getekend. Dat gedrag is ongewijzigd.
