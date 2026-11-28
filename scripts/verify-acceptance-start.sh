@@ -126,7 +126,7 @@ cat >"$fakebin/docker" <<FAKE
 #!/bin/sh
 printf '%s\n' "\$*" >>"$state/calls"
 case "\$*" in
-    "compose up -d --wait --no-recreate api web") [ ! -f "$state/up_fail" ] || exit 1 ;;
+    "compose up -d --wait --wait-timeout 60 --no-recreate api web") [ ! -f "$state/up_fail" ] || exit 1 ;;
     "compose up -d --wait db") [ ! -f "$state/delay" ] || sleep "\$(cat "$state/delay")"; : >"$state/running" ;;
     "compose run --rm api aimm seed") echo "Seed gereed (nagebootst)" ;;
     "ps -aq --filter label=com.docker.compose.project="*) [ ! -f "$state/running" ] || echo nagebootst1 ;;
@@ -283,7 +283,7 @@ expect 'ACCEPTANCE_STEP=Stap '
 expect 'AFWIJKING in stap '
 expect 'nagebootste fout'
 expect_url
-[ "$(tail -n 2 "$state/calls" | tr '\n' ';')" = 'compose run --rm migrate;compose up -d --wait --no-recreate api web;' ] ||
+[ "$(tail -n 2 "$state/calls" | tr '\n' ';')" = 'compose run --rm migrate;compose up -d --wait --wait-timeout 60 --no-recreate api web;' ] ||
     fail "geen migratie en herstart van api en web na de afgekeurde proef"
 grep -qF 'diagnose: EODHD_API_KEY=***' "$tree/$hook_log" || fail "geen diagnostiek in $hook_log"
 own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)

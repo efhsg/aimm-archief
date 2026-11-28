@@ -220,7 +220,7 @@ fi
 # houdt de containers van de proef, met de leverancierstoegang die zij sloot.
 if [ -n "$script" ]; then
     { [ "$hook_exit" -ne 3 ] || docker compose run --rm migrate; } &&
-        docker compose up -d --wait --no-recreate api web ||
+        docker compose up -d --wait --wait-timeout 60 --no-recreate api web ||
         { echo "Omgeving kwam na de voorbereiding niet op (api, web); log: $log" >&2; exit 1; }
 fi
 
