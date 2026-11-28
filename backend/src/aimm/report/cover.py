@@ -724,12 +724,12 @@ def _payout(r: Data, p: Pen) -> None:
     parts = [
         (
             "dividend "
-            + (pct(dividend, signed=True) if dividend is not None else str(r["dividend_reason"])),
+            + (_one_decimal(dividend) if dividend is not None else str(r["dividend_reason"])),
             BRAND,
         ),
         (
             "netto inkoop "
-            + (pct(buyback, signed=True) if buyback is not None else str(r["buyback_reason"])),
+            + (_one_decimal(buyback) if buyback is not None else str(r["buyback_reason"])),
             BUYBACK,
         ),
     ]
@@ -745,6 +745,12 @@ def _payout(r: Data, p: Pen) -> None:
         label, color = parts[1]
         p.box(left, 660, 10, 10, color, 2)
         p.text(label, left + 14, 658, 356, MIN_SIZE, color=TEXT2, maxh=70)
+
+
+def _one_decimal(value: float) -> str:
+    """Getekend percentage met altijd één decimaal, zodat dividend en inkoop gelijk ogen."""
+    text = pct(value, signed=True)
+    return text if "," in text else text[:-1] + ",0%"
 
 
 # ------------------------------------------------------------------------ kaart Kwaliteit (#17)
@@ -854,12 +860,15 @@ def _margins(m: Data, p: Pen) -> None:
         for r in m["rows"]
     ]
     model = m["model"]
+    bottom = 566 if m["notes"] else 596  # zonder notities lopen de staven door in hun band
     _, yy = _bars(
-        p, left, w, 534, 566, columns, 16, [model] if model is not None else [], ceiling=516
+        p, left, w, 534, bottom, columns, 16, [model] if model is not None else [], ceiling=516
     )
     step = w / len(m["rows"])
     for i, r in enumerate(m["rows"]):
-        p.text(r["year"], left + step * i, 569, step, MIN_SIZE, color=TEXT2, maxh=16, align=1)
+        p.text(
+            r["year"], left + step * i, bottom + 3, step, MIN_SIZE, color=TEXT2, maxh=16, align=1
+        )
     if model is not None:
         p.line(left, yy(model), left + w, yy(model), SCENARIO_TEXT["basis"], 2, [3, 2])
         p.text(
@@ -888,14 +897,15 @@ def _revenue(r: Data, p: Pen) -> None:
         [(row["value"], " ".join([row["label"], citation_text(row["refs"])]).strip(), HISTORY)]
         for row in rows
     ]
-    _bars(p, left, w, 532, 566, columns, 24, ceiling=501)
+    bottom = 566 if r["notes"] else 596  # zonder notities lopen de staven door in hun band
+    _bars(p, left, w, 532, bottom, columns, 24, ceiling=501)
     step = w / len(rows)
     for i, row in enumerate(rows):
         x = left + step * i
-        p.text(row["year"], x, 569, step, MIN_SIZE, color=TEXT2, maxh=16, align=1)
+        p.text(row["year"], x, bottom + 3, step, MIN_SIZE, color=TEXT2, maxh=16, align=1)
         g = row["growth"]
         color = TEXT2 if g is None or g == 0 else BUY_TEXT if g > 0 else SELL_TEXT
-        p.text(row["growth_label"], x, 584, step, MIN_SIZE, True, color, maxh=16, align=1)
+        p.text(row["growth_label"], x, bottom + 18, step, MIN_SIZE, True, color, maxh=16, align=1)
     _notes(p, r["notes"], left, 600, w, 30, "omzet")
 
 
@@ -947,15 +957,18 @@ def _scenario_card(d: Data, p: Pen) -> None:
         label = r["irr_label"]
         lw = width(label, MIN_SIZE, True)
         dark = kind in ("positief", "negatief", "basis")
-        if b - a >= lw + 8:  # binnen de staaf, aan het uiteinde
-            lx = b - lw - 4 if r["irr"] >= 0 else a + 4
-            color = WHITE if dark else TEXT
-        else:  # buiten de staaf; past dat niet, dan aan de andere kant van de nullijn
-            lx = b + 4 if r["irr"] >= 0 else a - lw - 4
-            if lx < left or lx + lw > right:
-                lx = a - lw - 4 if r["irr"] >= 0 else b + 4
-            color = TEXT
-        if lx < left or lx + lw > right:
+        marks: list[tuple[float, float]] = [(zero, 1), (xx(q), 2)]  # nullijn en eislijn
+        # Binnen de staaf vanaf het uiteinde, anders erbuiten, anders aan de andere kant van nul.
+        inside = (b - lw - 4, a + 2, b - 2) if r["irr"] >= 0 else (a + 4, a + 2, b - 2)
+        beyond = (b + 4, b + 2, right) if r["irr"] >= 0 else (a - lw - 4, left, a - 2)
+        other = (a - lw - 4, left, a - 2) if r["irr"] >= 0 else (b + 4, b + 2, right)
+        color = WHITE if dark else TEXT
+        for want, lo_x, hi_x in (inside, beyond, other):
+            lx = _free_left(want, lw, marks, lo_x, hi_x) if hi_x > lo_x else None
+            if lx is not None:
+                break
+            color = TEXT  # buiten de staaf
+        if lx is None:
             raise overflow("scenario " + label)
         p.text(label, lx, y + 1, lw, MIN_SIZE, True, color, maxh=16)
     p.line(56, bottom + 4, 426, bottom + 4, BORDER)
@@ -988,12 +1001,16 @@ def _scenario_card(d: Data, p: Pen) -> None:
     )
     s = d["stress"]
     p.box(56, 966, 370, 30, SELL_FILL if s["kind"] == "loss" else TRACK, 6)
+    tw = width(
+        s["text"], 12, True
+    )  # de stresspadtekst op één regel; het limietlabel krijgt de rest
     for limit in s["limit"]:
-        lw = min(width(limit, MIN_SIZE), 170)
-        lh = p.text(limit, 0 + 416 - lw, 0, lw, MIN_SIZE, maxh=2000, measure=True)
-        th = p.text(s["text"], 66, 0, 338 - lw, 12, True, maxh=2000, measure=True)
-        if lh <= 28 and th <= 29:
-            p.text(s["text"], 66, 981 - th / 2, 338 - lw, 12, True, maxh=29)
+        lw = min(width(limit, MIN_SIZE), 338 - tw)
+        if lw <= 0:
+            break
+        lh = p.text(limit, 416 - lw, 0, lw, MIN_SIZE, maxh=2000, measure=True)
+        if lh <= 28:
+            p.text(s["text"], 66, 974, tw, 12, True, maxh=16)
             p.text(limit, 416 - lw, 981 - lh / 2, lw, MIN_SIZE, color=TEXT2, maxh=28)
             return
     raise overflow("stresspad")

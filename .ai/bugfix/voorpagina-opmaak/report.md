@@ -65,3 +65,40 @@ Erwin opent de gemelde run-URL, klikt op **Rapport** en ziet op p. 1:
 - een stresspad op één regel;
 - vrije scenariolabels;
 - vergelijkbare margestaven.
+
+## Reparatie
+
+**Oorzaak:** zoals onder Oorzaak; bevestigd in `backend/src/aimm/report/cover.py`.
+
+**Wijziging** (`cover.py`):
+1. `_scenario_card`, stresspad: de tekst krijgt haar eigen breedte op één regel (12 bold, y 974).
+   Het limietlabel krijgt de rest (`338 − tekstbreedte`) en mag twee regels (28) gebruiken. Past
+   geen vorm, dan volgt de bestaande overloop ‘stresspad’.
+2. `_scenario_card`, waardelabels: `_free_left` zoekt plaats vrij van nullijn en eislijn, eerst
+   binnen de staaf vanaf het uiteinde, dan buiten de staaf, dan aan de andere kant van de nullijn.
+   Geen plek: de bestaande overloop ‘scenario …’.
+3. `_margins` en `_revenue`: zonder notities ligt de onderkant van de staven op y 596 in plaats van
+   566. Jaartallen (y 599) en groei (y 614) schuiven mee. Met notities blijft alles zoals het was.
+4. `_payout`: de legenda gebruikt `_one_decimal`, dat `compact_percentage` hergebruikt en een
+   weggelaten ‘,0’ terugzet: ‘+3,0%’.
+
+`scripts/verify-ahold-keten-live.sh`: stap `voorpagina` noemt `voorpagina-opmaak` in de stappentabel.
+De stap toetst nu: stresspad op één regel en de legenda van #16b (`pdftotext -bbox`); de eislijn
+buiten elk scenariowaardelabel en de hoogste staaf van #17a en #17b ≥ 40 (tekenstroom). De
+jaartallen van #17b worden gezocht op y 569 of 599; de staaflabels lopen tot die rij.
+
+**Controles (deze stap):**
+- `uv run --locked ruff check .`, `ruff format` op `cover.py` en `uv run --locked mypy`: geslaagd.
+- `uv run --locked pytest -q tests/test_rapport.py`: 93 passed.
+- Proefrender met de rapportfixture en waarden als run 15 (stresspad ‘verlies 42,0%’ met
+  ‘positielimiet niet van toepassing’, Positief 13,1% bij eis 10%, marges 4,1/3,2, omzet in mrd,
+  geen notities):
+  - stresspad op één regel (hoogte 14,4);
+  - legenda ‘dividend +3,3%’ en ‘netto inkoop +3,0%’;
+  - label 13,1% op x 328,9–362,5, links van de eislijn op 365,5;
+  - hoogste staaf #17a 48 en #17b 64.
+- De nieuwe stroomtoetsen (eislijn, staafhoogte) uit het script slagen op die proef-PDF.
+- `sh -n` op het script en `py_compile` op het ingebedde controleprogramma: geslaagd.
+- Niet gedraaid: de `pdftotext`-toetsen (lokaal geen `pdftotext`), `sh scripts/check.sh`, de
+  integratiesuite en de live-keten. `verify-select.sh main` noemt `sh scripts/check.sh` en
+  `docker compose run --build --rm test`.
