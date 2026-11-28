@@ -14,7 +14,7 @@ import math
 from collections.abc import Callable
 from typing import Any
 
-from aimm.report.canvas import Drawing, glyph_width, stringWidth, ticks
+from aimm.report.canvas import SCENARIO_COLORS, Drawing, glyph_width, stringWidth, ticks
 from aimm.report.text import citation_text, display_date, labelled_text
 from aimm.report.text import plain_text as plain
 
@@ -37,13 +37,10 @@ STATUS = {
     "let_op": ("Let op", "#FDF0E3", "#8A410B"),
 }
 
-# model_display.py: het enige scenariopalet voor alle rapportpagina's.
+# model_display.py; het scenariopalet staat in canvas.SCENARIO_COLORS.
 TYPE_COLORS = {
-    "positief": "#17487F",
-    "basis": "#6C9BD2",
-    "tegenvaller": "#E3A66C",
-    "negatief": "#A44E0D",
-    "stress": "#A44E0D",
+    **SCENARIO_COLORS,
+    "stress": SCENARIO_COLORS["negatief"],
     "herstel": "#6250D6",
 }
 SCENARIO_TYPES = {

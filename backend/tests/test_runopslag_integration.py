@@ -187,6 +187,19 @@ def test_vorige_runversies_blijven_ongewijzigd(
     assert _rij(test_database_url, run) == voor
 
 
+def test_v5_run_herhaal_weigert_met_beide_rekenversies(
+    runtime: Runtime, test_database_url: str, analyse: Analyse
+) -> None:
+    effect = _security(runtime)
+    run = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames())
+    _execute(test_database_url, "UPDATE analytics.runs SET calculation_version = 5")
+    voor = _rij(test_database_url, run)
+    status, _, fout = analyse("herhaal", run)
+    assert status == 1 and "Opgeslagen rekenversie 5 en contractversie" in fout
+    assert CALCULATION_VERSION == 6 and "huidige rekenversie 6" in fout
+    assert _rij(test_database_url, run) == voor
+
+
 def test_v4_run_blijft_leesbaar_en_herhaal_weigert(
     runtime: Runtime, test_database_url: str, analyse: Analyse, client: TestClient
 ) -> None:

@@ -1,20 +1,29 @@
-"""Pagina 1, voorpagina: 900 × 1273-handoff, uniform geschaald naar A4.
+"""Pagina 1, voorpagina: 900 × 1273 pagina-eenheden, uniform geschaald naar A4.
 
-Geport uit aandeel 3.57.2: cover_layout.py (Pen, panelen, zonebalk, rendementszone) en
-cover_widgets.py (validate_template). Aangepast voor AIMM: advies (O) naast modelzone (M), de
-these als reden bij een afwijkend advies, gevoeligheden met zoneomslag, netto
-uitkeringsrendement met teken, één grens bij gelijke normen en opgeslagen statussen.
+Volgt `.ai/features/rapport-voorpagina/design.md` (elementen #1–#21): advies en afstand tot
+de modelgrenzen, prijs tegenover waarde en historie, bedrijfskwaliteit, scenario's en de
+omslagmultiples. Alleen geometrie en tekst: elke waarde, status en lacune komt uit de
+voorbereide schema-8-invoer. Een tekst die niet in haar vak past, geeft ValueError met
+'Voorpagina'; geen tekst is kleiner dan 11,5 eenheden (7,6 pt).
 """
 
-# ruff: noqa: PLR0913, PLR0917, RUF001, RUF002 — letterlijke handoffgeometrie met Nederlandse typografie
+# ruff: noqa: PLR0913, PLR0915, PLR0917, RUF001, RUF002, RUF003 — letterlijke designgeometrie met Nederlandse typografie
 
+import itertools
 import math
 from collections.abc import Sequence
-from datetime import date
 from typing import Any
 from xml.sax.saxutils import escape
 
-from aimm.report.canvas import A4, HexColor, Paragraph, ParagraphStyle, label_positions, pdfmetrics
+from aimm.report.canvas import (
+    A4,
+    SCENARIO_COLORS,
+    SCENARIO_TEXT,
+    HexColor,
+    Paragraph,
+    ParagraphStyle,
+    pdfmetrics,
+)
 from aimm.report.fonts import register_fonts
 from aimm.report.text import citation_text
 from aimm.report.text import compact_percentage as pct
@@ -22,32 +31,21 @@ from aimm.report.text import cover_number as number
 
 type Data = dict[str, Any]
 
-INK = "#1B1F24"
-MUTED = "#5B6470"
-BLUE = "#2F6FB0"
-LINE = "#DDE1E6"
-PANEL = "#F4F6F8"
-BUY = BLUE
-HOLD = "#D5DAE0"
-SELL = "#F2C9A0"
-SELL_TEXT = "#6B3A10"
-PALETTE = {
-    "positief": "#2F5D8A",
-    "basis": "#7FA3C8",
-    "tegenvaller": "#E8B07A",
-    "negatief": "#B4561A",
-}
-PANELS = {
-    "advice": (40, 116, 232, 114),
-    "return": (286, 116, 183.33, 114),
-    "quality": (481.33, 116, 183.34, 114),
-    "price": (676.67, 116, 183.33, 114),
-    "valuation": (40, 414, 402, 382),
-    "business": (458, 414, 402, 382),
-    "outcomes": (40, 812, 402, 211),
-    "switches": (458, 812, 402, 211),
-}
-_MONTHS = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
+MIN_SIZE = 11.5
+MIN_GAP = 4.0  # kleinste leesbare tussenruimte tussen labels op één regel (#9, #13)
+TEXT = "#1a3540"
+TEXT2 = "#4d6c79"
+BRAND = "#1a4a55"
+BRAND_LIGHT = "#b5e2ee"
+BORDER = "#d0dce0"
+TRACK = "#e6eef0"
+BUY_TEXT, BUY_FILL = "#3b755f", "#e8f0ec"
+SELL_TEXT, SELL_FILL = "#a5443f", "#f5e8e7"
+HISTORY = "#748e98"
+HISTORY_BAND = "#d0dce0"
+BUYBACK = "#4ab8d5"
+REPORTED = "#b8c7cd"
+WHITE = "#ffffff"
 _REMOVED = {
     "reverse_cashflow",
     "chart",
@@ -83,7 +81,27 @@ def get_currency_symbol(code: str) -> str:
     return {"EUR": "€", "USD": "$", "GBP": "£", "JPY": "¥"}.get(code, code + " ")
 
 
+def _font(bold: bool | str) -> str:
+    return "IS" if bold == "semi" else "IB" if bold else "I"
+
+
+def width(text: str, size: float, bold: bool | str = False) -> float:
+    """Tekstbreedte met één eenheid speling, zodat een vak van deze breedte niet afbreekt."""
+    return float(pdfmetrics.stringWidth(text, _font(bold), size)) + 1
+
+
+def ink(text: str, size: float, bold: bool | str = False) -> float:
+    """Werkelijke tekstbreedte, zonder speling; voor plaatsing naast merktekens."""
+    return float(pdfmetrics.stringWidth(text, _font(bold), size))
+
+
+def overflow(what: str) -> ValueError:
+    return ValueError("Voorpagina: tekst te lang voor vast handoff-vak: " + what)
+
+
 class Pen:
+    """Tekenen in pagina-eenheden met (x, y) linksboven; y loopt naar beneden."""
+
     def __init__(self, c: Any = None) -> None:
         register_fonts()
         self.canvas = c
@@ -96,31 +114,30 @@ class Pen:
         w: float,
         size: float = 12,
         bold: bool | str = False,
-        color: str = INK,
+        color: str = TEXT,
         maxh: float = 30,
         align: int = 0,
         markup: bool = False,
         measure: bool = False,
-        leading: float | None = None,
     ) -> float:
-        if isinstance(text, dict):
-            text = text.get("text", "")
+        if size < MIN_SIZE:
+            raise ValueError("Voorpagina: tekst kleiner dan 11,5 eenheden: " + str(text)[:100])
         p = Paragraph(
             str(text) if markup else escape(str(text)),
             ParagraphStyle(
                 "cover",
-                fontName="IS" if bold == "semi" else "IB" if bold else "I",
+                fontName=_font(bold),
                 fontSize=size,
-                leading=leading or size * 1.2,
+                leading=size * 1.2,
                 textColor=HexColor(color),
                 alignment=align,
             ),
         )
         _, h = p.wrap(w, 2000)
         if h > maxh + 0.05:
-            raise ValueError("Voorpagina: tekst te lang voor vast handoff-vak: " + str(text)[:100])
+            raise overflow(str(text)[:100])
         if x < 39.5 or x + w > 860.5 or y + h > 1273:
-            raise ValueError("Voorpagina: tekst buiten pagina.")
+            raise ValueError("Voorpagina: tekst buiten pagina: " + str(text)[:60])
         if not measure:
             p.drawOn(self.canvas, x, 1273 - y - h)
         return float(h)
@@ -131,36 +148,29 @@ class Pen:
         y: float,
         w: float,
         h: float,
-        color: str = "#FFFFFF",
+        color: str = WHITE,
         radius: float = 0,
         border: str | None = None,
-        stroke: float = 1,
     ) -> None:
         c = self.canvas
         c.setFillColor(HexColor(color))
         c.setStrokeColor(HexColor(border or color))
-        c.setLineWidth(stroke)
-        c.roundRect(x, 1273 - y - h, w, h, radius, stroke=bool(border), fill=1)
+        c.setLineWidth(1)
+        c.roundRect(x, 1273 - y - h, w, h, min(radius, w / 2, h / 2), stroke=bool(border), fill=1)
 
     def stack(
-        self,
-        x: float,
-        y: float,
-        w: float,
-        h: float,
-        parts: list[tuple[float, str]],
-        radius: float = 4,
+        self, x: float, y: float, w: float, h: float, parts: list[tuple[float, str]], radius: float
     ) -> None:
+        """Aaneengesloten vlakken binnen één afgeronde rechthoek."""
         c = self.canvas
         c.saveState()
         path = c.beginPath()
         path.roundRect(x, 1273 - y - h, w, h, radius)
         c.clipPath(path, stroke=0, fill=0)
         current = x
-        for fraction, color in parts:
-            width = w * fraction
-            self.box(current, y, width, h, color)
-            current += width
+        for part, color in parts:
+            self.box(current, y, part, h, color)
+            current += part
         c.restoreState()
 
     def line(
@@ -169,548 +179,942 @@ class Pen:
         y: float,
         xx: float,
         yy: float,
-        color: str = LINE,
-        width: float = 1,
+        color: str = BORDER,
+        lw: float = 1,
         dash: Sequence[float] | None = None,
     ) -> None:
         c = self.canvas
         c.setStrokeColor(HexColor(color))
-        c.setLineWidth(width)
+        c.setLineWidth(lw)
         c.setDash(dash or [])
         c.line(x, 1273 - y, xx, 1273 - yy)
         c.setDash([])
 
-    def dot(
-        self,
-        x: float,
-        y: float,
-        r: float = 6,
-        color: str = MUTED,
-        open: bool = False,
-    ) -> None:
+    def dot(self, x: float, y: float, r: float, color: str) -> None:
         c = self.canvas
-        c.setStrokeColor(HexColor(color))
-        c.setFillColor(HexColor("#FFFFFF" if open else color))
-        c.setLineWidth(3 if open else 0)
-        c.circle(x, 1273 - y, r, stroke=int(open), fill=1)
+        c.setFillColor(HexColor(color))
+        c.circle(x, 1273 - y, r, stroke=0, fill=1)
+
+    def arrow(self, x: float, y: float, direction: int, color: str) -> None:
+        """Pijlpunt 6 × 8 met de basis op x, wijzend naar links (−1) of rechts (1)."""
+        c = self.canvas
+        c.setFillColor(HexColor(color))
+        path = c.beginPath()
+        path.moveTo(x, 1273 - y + 4)
+        path.lineTo(x + 6 * direction, 1273 - y)
+        path.lineTo(x, 1273 - y - 4)
+        path.close()
+        c.drawPath(path, stroke=0, fill=1)
+
+    def diamond(self, x: float, y: float, size: float, color: str) -> None:
+        c = self.canvas
+        c.setFillColor(HexColor(color))
+        half = size / 2
+        path = c.beginPath()
+        path.moveTo(x, 1273 - y + half)
+        path.lineTo(x + half, 1273 - y)
+        path.lineTo(x, 1273 - y - half)
+        path.lineTo(x - half, 1273 - y)
+        path.close()
+        c.drawPath(path, stroke=0, fill=1)
 
 
 def chip(p: Pen, label: str, x: float, y: float) -> None:
-    w = pdfmetrics.stringWidth(label, "IB", 11) + 12
-    p.box(x, y, w, 17, "#E9EDF1", 4)
-    p.text(label, x + 6, y + 1, w - 12, 11, True, "#3D4550", maxh=15)
+    """F/M/O-chip: cirkel 20 met de letter in 11,5 vet."""
+    p.dot(x + 10, y + 10, 10, TRACK)
+    p.text(label, x, y + 3, 20, MIN_SIZE, True, TEXT, maxh=16, align=1)
 
 
-def missing(p: Pen, what: str, x: float, y: float, w: float = 370) -> None:
-    p.text("[ontbreekt: " + what + "]", x, y, w, 12, color=MUTED, maxh=44)
+def heading(p: Pen, text: str, x: float, y: float, w: float, label: str, size: float = 15) -> None:
+    """Een kaarttitel met de F/M/O-chip er direct achter."""
+    p.text(text, x, y, w - 28, size, True, maxh=size * 1.2 + 1)
+    chip(p, label, x + min(width(text, size, True), w - 28) + 8, y - 1)
 
 
-def fmt(v: float, n: int = 1) -> str:
-    return number(v, n).rstrip("0").rstrip(",") if n else number(v, 0)
+def spread(
+    items: list[tuple[float, float]], left: float, right: float, what: str, gap: float = 6
+) -> list[float]:
+    """Linkerranden voor labels op één regel in volgorde, zo dicht mogelijk bij de gewenste
+    plaats, zonder overlap en binnen [left, right]."""
+    out: list[float] = []
+    for desired, _ in items:
+        out.append(max(desired, left, out[-1] + items[len(out) - 1][1] + gap if out else left))
+    for i in range(len(out) - 1, -1, -1):
+        limit = right - items[i][1] if i == len(out) - 1 else out[i + 1] - gap - items[i][1]
+        out[i] = min(out[i], limit)
+    if out and out[0] < left - 0.01:
+        raise overflow(what)
+    return out
 
 
-def signed(v: float, n: int = 0) -> str:
-    return ("+" if v > 0 else "") + number(v * 100, n).replace("-", "−") + "%"
+def card(p: Pen, x: float, y: float, w: float, h: float) -> None:
+    p.box(x, y, w, h, WHITE, 10, BORDER)
 
 
-def compact_number(value: float) -> str:
+def track(p: Pen, x: float, y: float, w: float) -> None:
+    p.box(x, y, w, 10, TRACK, 5)
+
+
+def tick(p: Pen, x: float, track_y: float, color: str) -> None:
+    p.box(x - 1.5, track_y - 4, 3, 18, color)
+
+
+def short(value: float) -> str:
+    """Een groot bedrag kort (mrd, mln, k) voor een smal vak; alleen weergave."""
     for scale, label in ((1e9, "mrd"), (1e6, "mln"), (1e3, "k")):
         if abs(value) >= scale:
-            return fmt(value / scale, 1) + label
-    return number(value, 1)
+            return number(value / scale, 1) + label
+    return number(value, 2)
 
 
-def compact_date(s: str, year: bool = False) -> str:
-    d = date.fromisoformat(s[:10])
-    return str(d.day) + " " + _MONTHS[d.month - 1] + (" " + str(d.year) if year else "")
-
-
-def month(s: str) -> str:
-    d = date.fromisoformat(s[:10])
-    return _MONTHS[d.month - 1] + " '" + str(d.year)[2:]
-
-
-def limits(values: list[float], padding: float = 0.1) -> tuple[float, float]:
-    lo, hi = min(values), max(values)
-    span = max(hi - lo, abs(hi) * 0.1, 1e-6)
-    rough = span / 8
-    power = 10 ** math.floor(math.log10(rough))
-    step = next(x * power for x in (1, 2, 5, 10) if x * power >= rough)
-    return math.floor((lo - span * padding) / step) * step, math.ceil(
-        (hi + span * padding) / step
-    ) * step
-
-
-def _tagged(value: Data | None, what: str) -> str:
-    """Oordeeltekst met haar bronnummers, of de lacune."""
-    if not value:
-        return "[ontbreekt: " + what + "]"
-    return str(value["text"]) + (
-        " " + citation_text(value["source_refs"]) if value.get("source_refs") else ""
-    )
+def multiple(value: float) -> str:
+    return number(value, 1).replace("-", "−") + "×"
 
 
 def draw(c: Any, data: Data, source_page: int) -> str:
     """Teken pagina 1; geeft de getekende F/M/O-legendaregel terug."""
-    d = dict(data["cover"], currency_symbol=get_currency_symbol(data["currency_code"]))
+    d = data["cover"]
     c.saveState()
     c.scale(A4[0] / 900, A4[1] / 1273)
     p = Pen(c)
     _header(d, data, p)
-    _tiles(d, p)
-    _zones(d, p)
-    for key in ("valuation", "business", "outcomes", "switches"):
-        p.box(*PANELS[key], radius=10, border=LINE)
-    p.text("Prijs: wat betaal je, wat krijg je?", 57, 430, 370, 16, True, maxh=22)
-    _price(d, p)
-    _judgment(d, p)
-    _outcomes(d, p)
-    _limits(d, p)
-    cashflow_top = max(1162, _event(d, p) + 8)
-    p.text(
-        "Kasstroombasis: " + d["cashflow_definition"],
-        40,
-        cashflow_top,
-        820,
-        12,
-        color=MUTED,
-        maxh=min(48, 1218 - cashflow_top),
-    )
-    p.line(40, 1222, 860, 1222)
-    legend = (
-        "F feit · M model · O oordeel · bronnen: "
-        + d.get("source_caption", "p. 5")
-        + " · details p. 2–5"
-    )
-    p.text(legend, 40, 1233, 800, 12, color=MUTED, maxh=30)
-    p.text("1", 844, 1233, 16, 12, color=MUTED, maxh=18, align=2)
+    _advice(d, p)
+    _return_tile(d, p)
+    _quality_tile(d, p)
+    scale = _axis(d)
+    _price_tile(d, p, scale)
+    _ladder(d, p, scale)
+    _price_card(d, p)
+    _quality_card(d, p)
+    _scenario_card(d, p)
+    _switch_card(d, p)
+    _judgments(d, p)
+    p.line(40, 1233, 860, 1233, BORDER)
+    legend = str(d["legend"])
+    p.text(legend, 40, 1241, 780, MIN_SIZE, color=TEXT2, maxh=16)
+    p.text("1", 830, 1241, 30, MIN_SIZE, color=TEXT2, maxh=16, align=2)
     c.restoreState()
-    return str(legend)
+    return legend
+
+
+# ------------------------------------------------------------------------ kop (#1–#5)
 
 
 def _header(d: Data, data: Data, p: Pen) -> None:
-    company, ticker = data["company"], data["ticker"]
-    title = f'<b>{escape(company)}</b> <font color="#5B6470">· {escape(ticker)}</font>'
-    title_width = pdfmetrics.stringWidth(company, "IB", 28) + pdfmetrics.stringWidth(
-        " · " + ticker, "I", 28
+    name, ticker = str(data["company"]), str(data["ticker"])
+    title = escape(name) + f'<font color="{TEXT2}"> · {escape(ticker)}</font>'
+    full = name + " · " + ticker
+    size = next((s for s in (26, 22, 18, 15, 13, MIN_SIZE) if width(full, s, True) <= 640), None)
+    if size is None:
+        raise overflow("naam")
+    # 5 eenheden onder het midden van het vak: de letters blijven binnen de bovenmarge van 25 pt.
+    p.text(title, 40, 31 + (32 - size * 1.2) / 2, 640, size, True, maxh=32, markup=True)
+    price = str(d["price_label"])
+    psize = next((s for s in (26, 22, 18, 15) if width(price, s, True) <= 180), None)
+    if psize is None:
+        raise overflow("koers")
+    p.text(price, 680, 31 + (32 - psize * 1.2) / 2, 180, psize, True, maxh=32, align=2)
+    p.text(d["meta_left"], 40, 64, 520, 12, color=TEXT2, maxh=16)
+    p.text(d["meta_right"], 560, 64, 300, 12, color=TEXT2, maxh=16, align=2)
+    p.line(40, 93.5, 860, 93.5, BRAND, 3)
+
+
+# ------------------------------------------------------------------------ tegels (#6–#9)
+
+_BOUNDARY = {
+    "sell": ("op de grens met Verkopen", SELL_FILL, SELL_TEXT),
+    "buy": ("op de grens met Kopen", BUY_FILL, BUY_TEXT),
+    "both": ("Op beide modelgrenzen", TRACK, TEXT),
+}
+
+
+def _advice(d: Data, p: Pen) -> None:
+    a = d["advice"]
+    p.box(40, 112, 220, 124, BRAND, 10)
+    p.text(a["label"], 56, 126, 188, MIN_SIZE, True, BRAND_LIGHT, maxh=16)
+    boundary = _BOUNDARY.get(a.get("boundary") or "")
+    if a.get("status") is not None:
+        p.text(a["text"], 56, 146, 188, 18, True, WHITE, maxh=23)
+        p.text(
+            a["status"],
+            56,
+            170,
+            188,
+            MIN_SIZE,
+            color=BRAND_LIGHT,
+            maxh=(190 if boundary else 230) - 170,
+        )
+    else:
+        text = str(a["text"])
+        sizes = (30,) if " " not in text else (22, 20, 18)
+        size = next((s for s in sizes if width(text, s, True) <= 188), None)
+        if size is None:
+            raise overflow("advies")
+        p.text(text, 56, 146, 188, size, True, WHITE, maxh=37)
+    if boundary:
+        label, fill, color = boundary
+        w = width(label, MIN_SIZE, True) + 20
+        p.box(56, 194, w, 22, fill, 11)
+        p.text(label, 56, 198, w, MIN_SIZE, True, color, maxh=16, align=1)
+    if d.get("interpretation"):
+        p.text(d["interpretation"], 40, 244, 820, MIN_SIZE, maxh=32)
+
+
+def _return_tile(d: Data, p: Pen) -> None:
+    r = d["return"]
+    x, w = 272.0, 188.0
+    card(p, x, 112, w, 124)
+    p.text("Rendement", x + 16, 126, w - 52, 12, "semi", TEXT2, maxh=16)
+    chip(p, "M", x + w - 36, 124)
+    if r["value"] is None:
+        p.text(r["status"], x + 16, 146, w - 32, MIN_SIZE, color=TEXT2, maxh=84)
+        return
+    p.text(r["label"], x + 16, 146, w - 32, 26, True, maxh=32)
+    p.text("p.j.", x + 20 + width(r["label"], 26, True), 158, 40, 12, color=TEXT2, maxh=16)
+    left, span = x + 16, w - 32
+    top = max(0.12, r["q"] + 0.02)
+
+    def xx(v: float) -> float:
+        return float(left + span * min(max(v, 0.0), top) / top)
+
+    track(p, left, 192, span)
+    if r["value"] > 0:
+        p.box(left, 192, xx(r["value"]) - left, 10, BRAND, 5)
+    ticks = []
+    if r["hold"] is not None and r["hold"] != r["q"]:
+        ticks.append((r["hold"], r["hold_label"], SELL_TEXT))
+    ticks.append((r["q"], r["q_label"], BUY_TEXT))
+    lefts = spread(
+        [(xx(v) - width(t, MIN_SIZE) / 2, width(t, MIN_SIZE)) for v, t, _ in ticks],
+        left,
+        left + span,
+        "rendement",
     )
-    size = 28.0 if title_width <= 600 else 14.0
-    if size == 14 and p.text(title, 40, 34, 600, size, maxh=200, markup=True, measure=True) > 36:
-        size = 11.4
-    title_top = 38 if size == 11.4 else 34
-    title_height = p.text(title, 40, title_top, 600, size, maxh=42, markup=True)
-    price = d["price_label"]
-    if pdfmetrics.stringWidth(price, "IB", 28) > 180:
-        price = d["currency_symbol"] + compact_number(d["price"])
-    p.text(price, 680, 34, 180, 28, True, maxh=36, align=2)
-    note_top = max(74, title_top + title_height + 4)
-    p.text(d["header_line"], 40, note_top, 560, 13, color=MUTED, maxh=18)
-    note = d["quote_note"] + " " + citation_text(d.get("price_refs", []))
-    p.text(note, 600, note_top, 260, 13, color=MUTED, maxh=18, align=2)
-    p.line(40, 99, 860, 99, INK, 2)
+    for (v, label, color), lx in zip(ticks, lefts, strict=True):
+        tick(p, xx(v), 192, color)
+        p.text(label, lx, 210, width(label, MIN_SIZE), MIN_SIZE, color=color, maxh=16)
 
 
-def _tiles(d: Data, p: Pen) -> None:
-    """Advies (O) en drie modeltegels (M): waarde, of de opgeslagen status met reden."""
-    p.box(*PANELS["advice"], color=INK, radius=10)
-    herkomst = d.get("advice_provenance", "O")
-    p.text("ADVIES · " + herkomst, 56, 128, 200, 12, True, "#C9D3DE", maxh=16)
-    # Een lang handelingslabel (ONVOLDOENDE BASIS) mag over twee regels.
-    height = p.text(d["action_label"], 56, 146, 200, 22, True, "#FFFFFF", maxh=54)
-    p.text(d["advice_note"], 56, 150 + height, 200, 12, color="#E3E8EE", maxh=78 - height)
-    for key, tile in zip(("return", "quality", "price"), d["tiles"], strict=True):
-        x, y, w, h = PANELS[key]
-        p.box(x, y, w, h, radius=10, border=LINE)
-        p.text(tile["label"], x + 14, y + 12, w - 50, 13, "semi", color=MUTED, maxh=18)
-        chip(p, "M", x + w - 32, y + 13)
-        if tile["value"] is not None:
-            p.text(tile["value"], x + 14, y + 31, w - 28, 28, True, maxh=36)
-            p.text(tile["note"], x + 14, y + 70, w - 28, 12, color=MUTED, maxh=34)
-        else:
-            p.text(tile["status"], x + 14, y + 33, w - 28, 12, color=MUTED, maxh=72)
+def _quality_tile(d: Data, p: Pen) -> None:
+    x, w = 472.0, 188.0
+    card(p, x, 112, w, 124)
+    p.text("Kwaliteit", x + 16, 126, w - 52, 12, "semi", TEXT2, maxh=16)
+    chip(p, "O", x + w - 36, 124)
+    kop = str(d["quality"])
+    if kop.startswith("[ontbreekt"):
+        p.text(kop, x + 16, 150, w - 32, MIN_SIZE, color=TEXT2, maxh=70)
+    else:
+        p.text(kop, x + 16, 148, w - 32, 18, True, maxh=66)
 
 
-def _zones(d: Data, p: Pen) -> None:
-    """De theoretische prijsgrenzen uit de run; de actuele modelzone staat apart (tegel)."""
-    p.text("Waar staat de koers?", 40, 246, 165, 16, True, maxh=22)
-    chip(p, "M", 211, 249)
-    z = d["zones"]
-    buy, sell, cur, sym = z["buy"], z["sell"], d["price"], d["currency_symbol"]
-    two = buy is not None and sell is not None and 0 < buy < sell and not z["equal"]
-    one = buy is not None and buy > 0 and z["equal"]
-    r = d.get("price_range")
-    extremes = [r["low"], r["high"]] if r else []
-    if two or one:
-        if z.get("distance_label"):
-            p.text(z["distance_label"], 430, 248, 430, 13, color="#3D4550", maxh=18, align=2)
-        lo, hi = limits([cur, buy] + ([sell] if two else []) + extremes)
+def _axis(d: Data) -> tuple[float, float]:
+    """#11: van een hele euro onder min(laag, K(q), P0) × 0,98 tot een hele euro boven
+    max(hoog, houdprijs, P0) × 1,02; V0 verlengt de as niet. Bij gelijke normen is K(q) de
+    houdprijs."""
+    z, r = d["zones"], d.get("price_range")
+    low = [d["price"], *(x for x in (z["buy"], r and r["low"]) if x is not None)]
+    high = [d["price"], *(x for x in (z["sell"], z["buy"], r and r["high"]) if x is not None)]
+    lo, hi = math.floor(min(low) * 0.98), math.ceil(max(high) * 1.02)
+    return float(lo), float(hi if hi > lo else lo + 1)
+
+
+def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
+    t = d["price_tile"]
+    x, w = 672.0, 188.0
+    card(p, x, 112, w, 124)
+    chip(p, "M", x + w - 36, 124)
+    p.text(t["title"], x + 16, 126, w - 60, 16, True, maxh=40)
+    if t["v0"] is None:
+        p.text(t["status"], x + 16, 172, w - 32, MIN_SIZE, color=TEXT2, maxh=46)
+    else:
+        lo, hi = scale
+        left, span = x + 16, w - 32
+        v0 = t["v0"]
+        out = -1 if v0 < lo else 1 if v0 > hi else 0  # V0 buiten de koersas van #11
+        # Buiten de as staat V0 op de rand van het spoor; de as wijkt daar 14 in, zodat de
+        # stippen (12) elkaar niet raken. P0 houdt zijn plaats op de as.
+        a0, a1 = left + 14 * (out < 0), left + span - 14 * (out > 0)
 
         def xx(v: float) -> float:
-            return 40 + 820 * (v - lo) / (hi - lo)
+            return a0 + (a1 - a0) * (v - lo) / (hi - lo)
 
+        track(p, left, 192, span)
+        color = SELL_TEXT if d["price"] > v0 else BUY_TEXT
+        sym = str(d["currency_symbol"])
+        v0x = left if out < 0 else left + span if out > 0 else xx(v0)
+        # De compacte vorm verkort alleen bedragen op de as; buiten de as toont V0 altijd het
+        # werkelijke bedrag (spec 2, #9). Eerst de volle labels, ook met de kleinste leesbare
+        # tussenruimte; past ook de compacte vorm dan niet, dan overloop (HTTP 409, spec 5).
+        attempts = [(c, g) for c in (False, True) for g in (6.0, MIN_GAP)]
+        for compact, gap in attempts:
+            points = sorted(
+                [
+                    (v0x, "V0 " + sym + short(v0) if compact and not out else t["v0_label"], BRAND),
+                    (
+                        xx(d["price"]),
+                        "P0 " + sym + short(d["price"]) if compact else t["p0_label"],
+                        color,
+                    ),
+                ]
+            )
+            try:
+                lefts = spread(
+                    [
+                        (px - width(lab, MIN_SIZE) / 2, width(lab, MIN_SIZE))
+                        for px, lab, _ in points
+                    ],
+                    x + 8,
+                    x + w - 8,
+                    "prijs",
+                    gap,
+                )
+                break
+            except ValueError:
+                if (compact, gap) == attempts[-1]:
+                    raise
+        for px, _, c in points:
+            p.dot(px, 197, 6, c)
+        if out:  # pijl naar buiten, tussen de stip en de kaartrand
+            p.arrow(v0x + out * 8, 197, out, BRAND)
+        for (_, label, c), lx in zip(points, lefts, strict=True):
+            p.text(label, lx, 206, width(label, MIN_SIZE), MIN_SIZE, color=c, maxh=16)
+    _notes(p, [t["switch"]], x + 16, 221, w - 32, 15, "omslag-kₑ")
+
+
+# ------------------------------------------------------------------------ koersladder (#10–#15)
+
+
+def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
+    heading(p, "Waar staat de koers?", 40, 292, 300, "M")
+    lo, hi = scale
+
+    def xx(v: float) -> float:
+        return 40 + 820 * (min(max(v, lo), hi) - lo) / (hi - lo)
+
+    z = d["zones"]
+    buy, sell = z["buy"], z["sell"]
+    x = xx(d["price"])  # koersstreep (#14), 4 breed
+    now = "nu " + d["price_label"]
+    nw = width(now, 12.5, True)
+    nx = max(40, min(x - nw / 2, 860 - nw))
+    if buy is not None and (z["equal"] or sell is not None):
         a = xx(buy)
-        b = xx(sell) if two else a
-        p.box(40, 304, a - 40, 38, BUY, 6)
-        p.box(a - 6, 304, 6, 38, BUY)
-        if two:
-            p.box(a, 304, b - a, 38, HOLD)
-        p.box(b, 304, 860 - b, 38, SELL, 6)
-        p.box(b, 304, 6, 38, SELL)
-        if a - 40 > 65:
-            p.text("KOPEN", 43, 308, a - 46, 13, True, "#FFFFFF", maxh=17, align=1)
-            p.text(
-                "t/m " + sym + fmt(buy, 2), 43, 324, a - 46, 12, color="#FFFFFF", maxh=16, align=1
-            )
-        if two and b - a > 65:
-            p.text("HOUDEN", a + 3, 308, b - a - 6, 13, True, INK, maxh=17, align=1)
-        if 860 - b > 120:
-            p.text("VERKOPEN", b + 16, 308, 844 - b, 13, True, SELL_TEXT, maxh=18)
-            p.text(
-                "boven " + sym + fmt(sell if two else buy, 2),
-                b + 16,
-                324,
-                844 - b,
-                12,
-                color=SELL_TEXT,
-                maxh=16,
-            )
-        p.line(xx(cur), 294, xx(cur), 352, INK, 3)
-        # Op de grens hoort de koers bij KOPEN.
-        zone = "KOPEN" if cur <= buy else ("HOUDEN" if two and cur <= sell else "VERKOPEN")
+        b = a if z["equal"] else xx(sell)
+        parts = [(a - 40, BUY_FILL, BUY_TEXT, "KOPEN")]
+        if b > a:
+            parts.append((b - a, TRACK, TEXT, "HOUDEN"))
+        parts.append((860 - b, SELL_FILL, SELL_TEXT, "VERKOPEN"))
+        p.stack(40, 338, 820, 34, [(w, fill) for w, fill, _, _ in parts], 6)
+        left = 40.0
+        outside: list[tuple[str, str, float, float]] = []  # label, kleur, vlak van–tot
+        for w, _, color, label in parts:  # in het eigen vlak, zo centraal als de streep toelaat
+            if w <= 0:  # grens op de asrand: geen zichtbaar vlak
+                continue
+            lw = ink(label, MIN_SIZE, True)
+            lx = _free_left(left + (w - lw) / 2, lw, [(x, 4)], left, left + w)
+            if lx is None:
+                outside.append((label, color, left, left + w))
+            else:
+                p.text(label, lx, 348, lw, MIN_SIZE, True, color, maxh=16)  # maxh: één regel
+            left += w
+        _zone_and_boundary_labels(p, z, a, b, outside, (nx, nw))
+    else:
+        p.box(40, 338, 820, 34, TRACK, 6)
+        p.text(z["note"], 56, 340, 788, MIN_SIZE, maxh=30)
+    p.box(x - 2, 334, 4, 44, TEXT)
+    p.text(now, nx, 380, nw, 12.5, True, maxh=17)
+    r = d.get("price_range")
+    if r is None:
         p.text(
-            "nu " + sym + number(cur, 2) + " · " + zone,
-            max(40, min(xx(cur) - 90, 680)),
-            274,
-            180,
-            13,
-            True,
-            maxh=18,
-            align=1,
+            "[ontbreekt: koersbereik laatste 12 maanden]",
+            40,
+            402,
+            820,
+            MIN_SIZE,
+            color=TEXT2,
+            maxh=16,
         )
-    else:
-        p.box(40, 304, 820, 38, HOLD, 6)
-        p.text(z["note"], 56, 307, 788, 12, maxh=32)
-    if r:
-        # Het bereik deelt de schaal van de prijsgrenzen; zonder grenzen een eigen schaal.
-        if not (two or one):
-            lo, hi = limits([r["low"], r["high"], cur])
-        left, right = (
-            40 + 820 * (r["low"] - lo) / (hi - lo),
-            40 + 820 * (r["high"] - lo) / (hi - lo),
-        )
-        p.line(left, 365, right, 365, "#8C96A3", 6)
-        p.dot(left, 365, 6, "#8C96A3", True)
-        p.dot(right, 365, 6, "#8C96A3", True)
-        p.text(r["low_label"], 40, 378, 265, 12, color=MUTED, maxh=17)
-        p.text(r["label"], 310, 378, 280, 12, color=MUTED, maxh=17, align=1)
-        p.text(r["high_label"], 595, 378, 265, 12, color=MUTED, maxh=17, align=2)
-    else:
-        missing(p, "koersbereik laatste 12 maanden", 100, 378, 660)
+        return
+    a, b = xx(r["low"]), xx(r["high"])
+    p.box(a, 402, max(b - a, 1), 4, HISTORY)
+    for end in (a, b):
+        p.box(end - 1, 398, 2, 12, HISTORY)
+    bereik = [
+        (a - 6 - width(r["low_label"], MIN_SIZE), str(r["low_label"])),
+        (a + 0.7 * (b - a) - width(r["label"], MIN_SIZE) / 2, str(r["label"])),
+        (b + 6, str(r["high_label"])),
+    ]
+    lefts = spread([(x0, width(t, MIN_SIZE)) for x0, t in bereik], 40, 860, "slotbereik")
+    for (_, label), lx in zip(bereik, lefts, strict=True):
+        p.text(label, lx, 410, width(label, MIN_SIZE), MIN_SIZE, color=TEXT2, maxh=16)
 
 
-def _price(d: Data, p: Pen) -> None:
-    m = d["multiple"]
-    if m.get("value") is not None:
-        p.text(fmt(m["value"]) + "×", 57, 470, 130, 22, True, maxh=29)
-        p.text(m["label"], 57, 499, 144, 12, color=MUTED, maxh=30)
-    else:
-        p.text("EV/EBITDA bij P0: " + m["reason"], 57, 470, 150, 11, color=MUTED, maxh=66)
+type _Label = tuple[float, float, str, str, tuple[float, float] | None]
+
+
+def _row(items: list[_Label], left: float, right: float) -> list[float] | None:
+    """Linkerranden voor labels (gewenst midden, breedte, …) in één rij, of None als de rij
+    niet past, ook niet met de kleinste leesbare tussenruimte."""
+    for gap in (6.0, MIN_GAP):
+        try:
+            return spread([(m - w / 2, w) for m, w, *_ in items], left, right, "zones", gap)
+        except ValueError:
+            pass
+    return None
+
+
+def _shift(items: list[_Label], lefts: list[float]) -> float:
+    return sum(abs(lx + i[1] / 2 - i[0]) for i, lx in zip(items, lefts, strict=True))
+
+
+def _zone_and_boundary_labels(
+    p: Pen,
+    z: Data,
+    a: float,
+    b: float,
+    outside: list[tuple[str, str, float, float]],
+    now: tuple[float, float],
+) -> None:
+    """#12: K(q) en houdprijs boven hun grens (y 318).
+
+    #13: een zonelabel dat niet leesbaar in zijn vlak past, staat direct boven de zonebalk (in
+    de rij van #12) of eronder (in de rij van ‘nu’, y 380, naast dat label), zo dicht mogelijk
+    bij het midden van zijn zone en met een korte verbindingslijn naar die zone. Elk label kiest
+    zelf boven of onder; gekozen wordt de verdeling met de kleinste totale verschuiving van de
+    labels. Past geen verdeling, dan overloop (HTTP 409)."""
+    bounds: list[_Label] = [
+        (a, width(z["buy_label"], MIN_SIZE, True), z["buy_label"], BUY_TEXT, None)
+    ]
+    if not z["equal"]:
+        bounds.append((b, width(z["sell_label"], MIN_SIZE, True), z["sell_label"], SELL_TEXT, None))
+    zones: list[_Label] = [
+        ((va + vb) / 2, width(t, MIN_SIZE, True), t, c, (va, vb)) for t, c, va, vb in outside
+    ]
+    if _row(bounds, 40, 860) is None:
+        raise overflow("grenslabels")
+    nx, nw = now
+    options: list[tuple[float, list[tuple[float, list[_Label], list[float]]]]] = []
+    for down in itertools.product((False, True), repeat=len(zones)):
+        up = sorted(
+            bounds + [i for i, d in zip(zones, down, strict=True) if not d], key=lambda i: i[0]
+        )
+        under = [i for i, d in zip(zones, down, strict=True) if d]
+        left = [i for i in under if i[0] < nx + nw / 2]
+        right = [i for i in under if i[0] >= nx + nw / 2]
+        ul, ll, rl = _row(up, 40, 860), _row(left, 40, nx - 6), _row(right, nx + nw + 6, 860)
+        if ul is not None and ll is not None and rl is not None:
+            shift = _shift(up, ul) + _shift(left, ll) + _shift(right, rl)
+            options.append((shift, [(318, up, ul), (380, left + right, ll + rl)]))
+    if not options:
+        raise overflow("zone " + zones[0][2])
+    rows = min(options, key=lambda o: o[0])[1]
+    for y, items, lefts in rows:
+        for (_, w, text, color, zone), lx in zip(items, lefts, strict=True):
+            p.text(text, lx, y, w, MIN_SIZE, True, color, maxh=16)
+            if zone is not None:  # korte lijn van het label naar het dichtstbije punt van de zone
+                va, vb = zone
+                tx = min(max(lx + w / 2, va + 1), vb - 1) if vb - va > 2 else (va + vb) / 2
+                lx_anchor = min(max(tx, lx + 2), lx + w - 2)
+                if y == 318:
+                    p.line(lx_anchor, 332, tx, 338, color)
+                else:
+                    p.line(tx, 372, lx_anchor, 380, color)
+
+
+# ------------------------------------------------------------------------ kaart Prijs (#16)
+
+
+def _notes(
+    p: Pen, notes: list[list[str]], x: float, y: float, w: float, maxh: float, what: str
+) -> None:
+    """Status per waarde zonder getal: met redenen als dat past, anders alleen de status."""
+    if not notes:
+        return
+    for form in (0, 1):
+        text = " · ".join(n[form] for n in notes)
+        if p.text(text, x, y, w, MIN_SIZE, color=TEXT2, maxh=2000, measure=True) <= maxh + 0.05:
+            p.text(text, x, y, w, MIN_SIZE, color=TEXT2, maxh=maxh)
+            return
+    raise overflow(what)
+
+
+def _price_card(d: Data, p: Pen) -> None:
+    card(p, 40, 438, 402, 300)
+    heading(p, "Prijs: wat betaal je?", 56, 454, 370, "F")
+    _valuation(d["valuation"], p)
     _payout(d["payout"], p)
-    p.text(
-        "Is de waardering hoog? Tegenover eigen historie (EV/EBITDA)",
-        57,
-        560,
-        370,
-        12,
-        "semi",
-        MUTED,
-        maxh=17,
-    )
-    rows = d.get("multiple_points", [])
-    if rows:
-        lo, hi = limits([r["value"] for r in rows], 0.2)
 
-        def xx(val: float) -> float:
-            return float(57 + 370 * (val - lo) / (hi - lo))
 
-        p.line(57, 600, 427, 600, "#E3E7EB", 4)
-        markers = [
-            {
-                "x": xx(row["value"]),
-                "label": row["label"] + " " + fmt(row["value"]) + "×",
-                "current": row["kind"] == "current",
-                "lane": 1 if row["kind"] == "current" or i % 2 == 0 else -1,
-            }
-            for i, row in enumerate(rows)
-        ]
-        for marker in label_positions(markers, 57, 427, 600, 11):
-            x, now = marker["x"], marker["current"]
-            top = 610 if marker["lane"] == 1 else 578
-            middle = marker["left"] + marker["width"] / 2
-            if abs(middle - x) > 4:
-                p.line(x, 600, middle, top if marker["lane"] == 1 else top + 14, MUTED)
-            p.dot(x, 600, 10 if now else 6, INK if now else "#8C96A3")
-            p.text(
-                marker["label"],
-                marker["left"],
-                top,
-                marker["width"],
-                11,
-                now,
-                INK if now else MUTED,
-                maxh=16,
-                align=1,
-            )
-    else:
-        missing(p, "vergelijkbare eigen historie", 57, 590)
+def _valuation(v: Data, p: Pen) -> None:
+    left, right = 56.0, 426.0
+    if v["label"] is None:
+        p.text(v["reason"], left, 484, 370, MIN_SIZE, color=TEXT2, maxh=60)
+        return
+    line = v["label"] + " · " + ("historie " + v["years"] if v["years"] else "eigen historie")
+    p.text(line, left, 488, 260, 12, "semi", TEXT2, maxh=16)
     p.text(
-        "Verwacht rendement tegenover jouw grenzen · % per jaar",
-        57,
-        628,
-        370,
-        12,
-        "semi",
-        MUTED,
-        maxh=17,
+        multiple(v["now"]) if v["now"] is not None else "—",
+        316,
+        482,
+        110,
+        18,
+        True,
+        maxh=23,
+        align=2,
     )
-    _return_zone(d, p, 648)
-    p.canvas.setDash([4, 3])
-    p.box(57, 726, 370, 56, radius=8, border="#AEB6BF")
-    p.canvas.setDash([])
-    p.text(d["peer_text"], 67, 732, 350, 11, color=MUTED, maxh=16)
-    p.text(d["fact_text"], 67, 750, 350, 11, maxh=28)
+    values = [
+        *v["band"],
+        *(pt["value"] for pt in v["points"]),
+        *([v["now"]] if v["now"] is not None else []),
+    ]
+    if not values:
+        p.text(
+            v["reason"] or "[ontbreekt: historie]", left, 510, 370, MIN_SIZE, color=TEXT2, maxh=60
+        )
+        return
+    lo, hi = math.floor(min(values) - 0.5), math.ceil(max(values) + 0.5)
+
+    def xx(val: float) -> float:
+        return float(left + (right - left) * (val - lo) / (hi - lo))
+
+    track(p, left, 522, right - left)
+    if v["band"]:
+        a, b = xx(v["band"][0]), xx(v["band"][1])
+        p.box(a, 522, max(b - a, 2), 10, HISTORY_BAND, 5)
+    for pt in v["points"]:
+        p.dot(xx(pt["value"]), 527, 6, HISTORY)
+    if v["now"] is not None:
+        p.box(xx(v["now"]) - 2, 514, 4, 26, TEXT)
+    p.text(multiple(lo), left, 542, 60, MIN_SIZE, color=TEXT2, maxh=16)
+    p.text(multiple(hi), right - 60, 542, 60, MIN_SIZE, color=TEXT2, maxh=16, align=2)
+    if v["reason"]:
+        p.text(
+            v["reason"], left + 64, 542, right - left - 128, MIN_SIZE, color=TEXT2, maxh=30, align=1
+        )
 
 
 def _payout(r: Data, p: Pen) -> None:
-    """Netto uitkeringsrendement uit de run; negatieve netto inkoop met teken, zonder stapel."""
-    p.text("Netto uitkeringsrendement", 217, 466, 210, 12, "semi", MUTED, maxh=17)
+    left, right = 56.0, 426.0
     refs = citation_text(r.get("source_refs", []))
     if r["total"] is None:
-        p.text(r["reason"] + (" " + refs if refs else ""), 217, 484, 210, 11, color=MUTED, maxh=56)
+        p.text("Terug aan aandeelhouders", left, 580, 370, 12, "semi", TEXT2, maxh=16)
+        p.text(
+            r["reason"] + (" " + refs if refs else ""),
+            left,
+            600,
+            370,
+            MIN_SIZE,
+            color=TEXT2,
+            maxh=56,
+        )
         return
-    p.text(r["total_label"], 217, 482, 120, 22, True, maxh=29)
-    p.text(
-        r["period"] + " · " + r["basis"] + (" " + refs if refs else ""),
-        217,
-        509,
-        210,
-        11,
-        color=MUTED,
-        maxh=16,
-    )
+    head = f"Terug aan aandeelhouders · {r['period']} · {r['basis']}" + (" " + refs if refs else "")
+    p.text(head, left, 580, 270, 12, "semi", TEXT2, maxh=32)
+    p.text(r["total_label"], 326, 574, 100, 18, True, maxh=23, align=2)
     dividend, buyback = r["dividend"], r["buyback"]
-    parts = [
-        "dividend " + (signed(dividend, 1) if dividend is not None else str(r["dividend_reason"])),
-        "netto inkoop " + (signed(buyback, 1) if buyback is not None else str(r["buyback_reason"])),
-    ]
     if (
         dividend is not None
         and buyback is not None
         and dividend >= 0
         and buyback >= 0
-        and (dividend + buyback > 0)
+        and dividend + buyback > 0
     ):
-        width = 200
-        split = width * dividend / (dividend + buyback)
-        p.stack(217, 525, width, 12, [(split / width, "#2F5D8A"), (1 - split / width, "#7FA3C8")])
-    p.text(" · ".join(parts), 217, 540, 210, 10, maxh=14)
-
-
-def _return_zone(d: Data, p: Pen, y: float) -> None:
-    r, h, q = d["returns"]["r"], d["hold_floor"], d["required_return"]
-    if r is None:
-        p.text("Gewogen IRR: " + d["returns"]["reason"], 57, y + 18, 370, 12, color=MUTED, maxh=50)
-        return
-    low_edge = h if h is not None else q
-    gap = max(q - low_edge, 0.01)
-    lo = min(low_edge - gap, r - gap * 0.15)
-    hi = max(q + gap * 2 / 3, r + gap * 0.15)
-
-    def xx(v: float) -> float:
-        return float(57 + 370 * (v - lo) / (hi - lo))
-
-    span = hi - lo
-    p.stack(
-        57,
-        y + 22,
-        370,
-        30,
-        [((low_edge - lo) / span, SELL), ((q - low_edge) / span, HOLD), ((hi - q) / span, BUY)],
-        6,
-    )
-    zones = [(lo, low_edge, SELL, "VERKOPEN < " + pct(low_edge))]
-    if h is not None and q > h:
-        zones.append((h, q, HOLD, "HOUDEN"))
-    zones.append((q, hi, BUY, "KOPEN ≥ " + pct(q)))
-    for a, b, color, text in zones:
-        x, w = xx(a), xx(b) - xx(a)
-        if w > pdfmetrics.stringWidth(text, "IB", 12) + 8:
-            fg = "#FFFFFF" if color == BUY else SELL_TEXT if color == SELL else INK
-            p.text(text, x + 4, y + 29, w - 8, 12, True, fg, maxh=17, align=1)
-    p.line(xx(r), y + 14, xx(r), y + 60, INK, 3)
-    p.text(
-        "gewogen IRR " + pct(r), max(57, min(xx(r) - 70, 287)), y, 140, 12, True, maxh=17, align=1
-    )
-
-
-def _judgment(d: Data, p: Pen) -> None:
-    """Oordeel (O) naast de modelzone (M): de these bij een afwijkend advies en de
-    gevoeligheden die de modelzone omslaan."""
-    x, top, w, h = PANELS["business"]
-    left, width, bottom = x + 17, w - 34, top + h - 12
-    p.text("Advies en modelzone", left, top + 16, width - 40, 16, True, maxh=22)
-    y = float(top + 46)
-    y += (
-        p.text(
-            "Advies "
-            + d["action_label"]
-            + f" ({d.get('advice_provenance', 'O')}) · modelzone "
-            + d["modelzone_label"]
-            + " (M)",
-            left,
-            y,
-            width,
-            12,
-            True,
-            maxh=46,
-        )
-        + 6
-    )
-    if d["these"]:
-        y += (
-            p.text(
-                "Waarom het advies afwijkt (these, O): " + _tagged(d["these"], "these"),
-                left,
-                y,
-                width,
-                11,
-                maxh=max(14.0, bottom - y - 60),
-            )
-            + 8
-        )
-    p.text("Gevoeligheden (M)", left, y, width, 12, "semi", MUTED, maxh=17)
-    y += 20
-    rows = d["sensitivities"]
-    if not rows:
-        y += p.text(
-            "[ontbreekt: gevoeligheden in de run]", left, y, width, 11, color=MUTED, maxh=17
-        )
-    texts = [
+        split = (right - left) * dividend / (dividend + buyback)
+        p.stack(left, 610, right - left, 18, [(split, BRAND), (right - left - split, BUYBACK)], 4)
+    parts = [
         (
-            row["name"] + ": " + row["zone_label"] + " · geen zoneomslag"
-            if row["zone"] is None
-            else row["name"]
-            + " ("
-            + row["assumption"]
-            + "): gewogen IRR "
-            + row["irr_label"]
-            + " → modelzone "
-            + row["zone"]
-            + (" · andere zone" if row["flip"] else ""),
-            bool(row["flip"]),
+            "dividend "
+            + (pct(dividend, signed=True) if dividend is not None else str(r["dividend_reason"])),
+            BRAND,
+        ),
+        (
+            "netto inkoop "
+            + (pct(buyback, signed=True) if buyback is not None else str(r["buyback_reason"])),
+            BUYBACK,
+        ),
+    ]
+    x = left
+    for label, color in parts:
+        p.box(x, 638, 10, 10, color, 2)
+        w = min(width(label, MIN_SIZE), right - x - 14)
+        h = p.text(label, x + 14, 636, w, MIN_SIZE, color=TEXT2, maxh=90)
+        x = x + 14 + w + 12 if h < 20 and x + 14 + w + 12 < right - 80 else left
+        if x == left:
+            break
+    if x == left and len(parts) == 2:
+        label, color = parts[1]
+        p.box(left, 660, 10, 10, color, 2)
+        p.text(label, left + 14, 658, 356, MIN_SIZE, color=TEXT2, maxh=70)
+
+
+# ------------------------------------------------------------------------ kaart Kwaliteit (#17)
+
+
+def _quality_card(d: Data, p: Pen) -> None:
+    card(p, 458, 438, 402, 300)
+    heading(p, "Kwaliteit: wat koop je?", 474, 454, 370, "F")
+    _margins(d["margins"], p)
+    _revenue(d["revenue"], p)
+    _key_figures(d["key_figures"], p)
+
+
+def _bars(
+    p: Pen,
+    left: float,
+    w: float,
+    top: float,
+    bottom: float,
+    columns: list[list[tuple[float | None, str, str]]],
+    bar: float,
+    lines: list[float] = (),  # type: ignore[assignment]
+    ceiling: float = 0.0,
+) -> tuple[float, Any]:
+    """Staven vanaf nul per kolom met hun waardelabel erboven; geeft de nullijn en de y-functie
+    terug. `lines` zijn waarden van horizontale lijnen over de hele breedte (de modellijn).
+    Een label dat een ander label, een staaf of zo'n lijn raakt, schuift een rij hoger, niet
+    boven `ceiling`; past het dan niet, dan worden de staven korter. Blijft er overlap, dan
+    volgt de weigering met 'Voorpagina'."""
+    values = [v for col in columns for v, _, _ in col if v is not None] + list(lines)
+    lo, hi = min([0.0, *values]), max([0.0, *values])
+    hi = hi if hi > lo else lo + 1
+    for shift in range(0, int(bottom - top - 12) + 1, 14):
+
+        def yy(v: float, start: float = top + shift) -> float:
+            return bottom - (bottom - start) * (v - lo) / (hi - lo)
+
+        layout = _bar_layout(columns, left, w, bar, yy, ceiling, lines)
+        if layout is not None:
+            break
+    else:
+        raise overflow("staaflabels")
+    bars, labels = layout
+    for x, y, h, color in bars:
+        p.box(x, y, bar, h, color)
+    for label, x, y, lw in labels:
+        p.text(label, x, y, lw, MIN_SIZE, color=TEXT, maxh=16)
+    p.line(left, yy(0), left + w, yy(0), HISTORY, 1)
+    return yy(0), yy
+
+
+def _bar_layout(
+    columns: list[list[tuple[float | None, str, str]]],
+    left: float,
+    w: float,
+    bar: float,
+    yy: Any,
+    ceiling: float,
+    lines: list[float],
+) -> tuple[list[tuple[float, float, float, str]], list[tuple[str, float, float, float]]] | None:
+    """Staven en labels zonder overlap met elkaar of met een lijn, of None als een label boven
+    `ceiling` zou komen."""
+    step = w / len(columns)
+    bars, labels = [], []
+    for i, col in enumerate(columns):
+        start = left + step * (i + 0.5) - (len(col) * bar + (len(col) - 1) * 4) / 2
+        for j, (v, _, color) in enumerate(col):
+            if v is not None:
+                y0, y1 = sorted((yy(0), yy(v)))
+                bars.append((start + j * (bar + 4), y0, max(y1 - y0, 1), color))
+    # Een lijn van 2 eenheden dik telt met 1 eenheid speling aan beide kanten.
+    taken = [(x, y, bar, h) for x, y, h, _ in bars] + [(left, yy(v) - 2, w, 4) for v in lines]
+    for i, col in enumerate(columns):
+        start = left + step * (i + 0.5) - (len(col) * bar + (len(col) - 1) * 4) / 2
+        for j, (v, label, _) in enumerate(col):
+            lw = width(label, MIN_SIZE)
+            x = start + j * (bar + 4) + bar / 2 - lw / 2
+            y = (yy(v) if v is not None and v >= 0 else yy(0)) - 15
+            while any(
+                x < bx + bw + 1 and bx < x + lw + 1 and y < by + bh and by < y + 14
+                for bx, by, bw, bh in taken
+            ):
+                y -= 14
+            if y < ceiling:
+                return None
+            taken.append((x, y, lw, 14))
+            labels.append((label, x, y, lw))
+    return bars, labels
+
+
+def _margins(m: Data, p: Pen) -> None:
+    left, w = 474.0, 176.0
+    p.text("EBIT-marge %", left, 484, w, 12, "semi", TEXT2, maxh=16)
+    if m["reason"]:
+        p.text(m["reason"], left, 502, w, MIN_SIZE, color=TEXT2, maxh=60)
+        return
+    x = left
+    for label, color in (("underlying", BRAND), ("gerapporteerd", REPORTED)):
+        p.box(x, 503, 8, 8, color, 1)
+        p.text(label, x + 11, 500, width(label, MIN_SIZE), MIN_SIZE, color=TEXT2, maxh=16)
+        x += 11 + width(label, MIN_SIZE) + 8
+    columns = [
+        [
+            (r[key], "—" if r[key] is None else number(r[key] * 100, 1), color)
+            for key, color in (("underlying", BRAND), ("reported", REPORTED))
+        ]
+        for r in m["rows"]
+    ]
+    model = m["model"]
+    _, yy = _bars(
+        p, left, w, 534, 566, columns, 16, [model] if model is not None else [], ceiling=516
+    )
+    step = w / len(m["rows"])
+    for i, r in enumerate(m["rows"]):
+        p.text(r["year"], left + step * i, 569, step, MIN_SIZE, color=TEXT2, maxh=16, align=1)
+    if model is not None:
+        p.line(left, yy(model), left + w, yy(model), SCENARIO_TEXT["basis"], 2, [3, 2])
+        p.text(
+            m["model_label"],
+            left + w - 90,
+            484,
+            90,
+            MIN_SIZE,
+            True,
+            SCENARIO_TEXT["basis"],
+            maxh=16,
+            align=2,
         )
+    _notes(p, m["notes"], left, 585, w, 29, "marge")
+
+
+def _revenue(r: Data, p: Pen) -> None:
+    left, w = 660.0, 184.0
+    unit = r.get("unit")
+    p.text("Netto-omzet" + (f" · {unit}" if unit else ""), left, 484, w, 12, "semi", TEXT2, maxh=16)
+    if r.get("reason"):
+        p.text(r["reason"], left, 502, w, MIN_SIZE, color=TEXT2, maxh=60)
+        return
+    rows = r["rows"]
+    columns = [
+        [(row["value"], " ".join([row["label"], citation_text(row["refs"])]).strip(), HISTORY)]
         for row in rows
     ]
-    # De aanname noemt de scenario's; past de lijst niet op 11 pt, dan een kleinere maat.
-    for size in (11, 10, 9):
-        need = sum(
-            p.text(text, left, 0, width, size, flip, maxh=2000, measure=True) + 4
-            for text, flip in texts
-        )
-        if y + need <= bottom:
-            break
-    for text, flip in texts:
-        y += p.text(text, left, y, width, size, flip, maxh=max(14.0, bottom - y)) + 4
-    if y > bottom:
-        raise ValueError("Voorpagina: tekst te lang voor vast handoff-vak: advies en modelzone")
+    _bars(p, left, w, 532, 566, columns, 24, ceiling=501)
+    step = w / len(rows)
+    for i, row in enumerate(rows):
+        x = left + step * i
+        p.text(row["year"], x, 569, step, MIN_SIZE, color=TEXT2, maxh=16, align=1)
+        g = row["growth"]
+        color = TEXT2 if g is None or g == 0 else BUY_TEXT if g > 0 else SELL_TEXT
+        p.text(row["growth_label"], x, 584, step, MIN_SIZE, True, color, maxh=16, align=1)
+    _notes(p, r["notes"], left, 600, w, 30, "omzet")
 
 
-def _outcomes(d: Data, p: Pen) -> None:
-    p.text("Gewogen horizon-IRR per scenario", 57, 829, 330, 16, True, maxh=22)
-    chip(p, "M", 403, 831)
-    rows = [r for r in d["scenarios"] if r["irr"] is not None]
-    values = [0.0, d["required_return"]] + [r["irr"] for r in rows]
-    lo, hi = min(values), max(values)
-    span = (hi - lo) or 1.0
+def _key_figures(rows: list[Data], p: Pen) -> None:
+    p.line(474, 636, 844, 636, TRACK)
+    for i, row in enumerate(rows):
+        x = 474 + 185 * i
+        if row["value"] is not None:
+            p.text(row["value"], x, 644, 177, 18, True, maxh=23)
+        else:
+            _notes(
+                p, [[row["status"], row["status"].split(":", 1)[0]]], x, 646, 177, 28, "kerncijfers"
+            )
+        p.text(row["label"], x, 676, 177, MIN_SIZE, color=TEXT2, maxh=30)
+
+
+# ------------------------------------------------------------------------ kaart Scenario's (#18)
+
+
+def _scenario_card(d: Data, p: Pen) -> None:
+    card(p, 40, 754, 402, 260)
+    heading(p, "Scenario’s · % p.j.", 56, 770, 370, "M")
+    rows, q = d["scenarios"], d["required_return"]
+    weighted = d["weighted"]
+    irrs = [r["irr"] for r in rows if r["irr"] is not None]
+    if weighted["irr"] is not None:
+        irrs.append(weighted["irr"])
+    lo = min([0.0, *irrs]) - 0.02
+    hi = max([q, *irrs]) + 0.02
+    left, right = 164.0, 426.0
 
     def xx(v: float) -> float:
-        return float(161 + 170 * (v - lo) / span)
+        return float(left + (right - left) * (v - lo) / (hi - lo))
 
-    for i, r in enumerate(d["scenarios"]):
-        y = 862 + i * 26
-        weight = "" if r["weight"] is None else " " + pct(r["weight"], 0)
-        p.text(r["label"] + weight, 57, y, 100, 12, maxh=17)
-        if r["irr"] is not None:
-            end, zero = xx(r["irr"]), xx(0)
-            p.box(min(end, zero), y + 2, max(1.0, abs(end - zero)), 14, PALETTE[r["kind"]], 3)
-        p.text(r["irr_label"], 339, y, 87, 12, True, maxh=30)
-    p.line(xx(d["required_return"]), 856, xx(d["required_return"]), 970, BLUE, 2)
+    zero = xx(0)
+    bottom = 800 + 26 * len(rows)
+    for i, r in enumerate(rows):
+        y = 800 + 26 * i
+        kind = r["kind"]
+        p.text(r["label"], 56, y + 1, 104, MIN_SIZE, True, SCENARIO_TEXT[kind], maxh=16)
+        if r["irr"] is None:
+            p.text(
+                r["irr_label"], zero + 4, y + 1, right - zero - 4, MIN_SIZE, color=TEXT2, maxh=16
+            )
+            continue
+        end = xx(r["irr"])
+        a, b = sorted((zero, end))
+        p.box(a, y, max(b - a, 1), 16, SCENARIO_COLORS[kind], 3)
+        label = r["irr_label"]
+        lw = width(label, MIN_SIZE, True)
+        dark = kind in ("positief", "negatief", "basis")
+        if b - a >= lw + 8:  # binnen de staaf, aan het uiteinde
+            lx = b - lw - 4 if r["irr"] >= 0 else a + 4
+            color = WHITE if dark else TEXT
+        else:  # buiten de staaf; past dat niet, dan aan de andere kant van de nullijn
+            lx = b + 4 if r["irr"] >= 0 else a - lw - 4
+            if lx < left or lx + lw > right:
+                lx = a - lw - 4 if r["irr"] >= 0 else b + 4
+            color = TEXT
+        if lx < left or lx + lw > right:
+            raise overflow("scenario " + label)
+        p.text(label, lx, y + 1, lw, MIN_SIZE, True, color, maxh=16)
+    p.line(56, bottom + 4, 426, bottom + 4, BORDER)
+    gy = bottom + 18
+    p.text("Gewogen", 56, gy - 7, 104, 12, True, maxh=16)
+    if weighted["irr"] is None:
+        p.text(weighted["label"], left, gy - 7, right - left, MIN_SIZE, color=TEXT2, maxh=16)
+    else:
+        x = xx(weighted["irr"])
+        p.diamond(x, gy, 12, TEXT)
+        lw = ink(weighted["label"], 12, True)
+        gx = _free_left(  # na de titel, vrij van ruit (12), nullijn (1) en eislijn (2)
+            x - lw / 2, lw, [(x, 12), (zero, 1), (xx(q), 2)], 56 + ink("Gewogen", 12, True), right
+        )
+        if gx is None:
+            raise overflow("gewogen rendement")
+        p.text(weighted["label"], gx, gy - 7, lw, 12, True, maxh=16)  # maxh: één regel
+    p.line(zero, 796, zero, gy + 10, HISTORY, 1)
+    p.line(xx(q), 796, xx(q), gy + 10, BUY_TEXT, 2)
+    label = "eis " + pct(q)
+    lw = width(label, MIN_SIZE)
     p.text(
-        "blauw: q " + pct(d["required_return"]) + " · % per jaar",
-        57,
-        995,
-        360,
-        12,
-        color=MUTED,
-        maxh=17,
+        label,
+        max(left, min(xx(q) - lw / 2, right - lw)),
+        gy + 12,
+        lw,
+        MIN_SIZE,
+        color=BUY_TEXT,
+        maxh=16,
+    )
+    s = d["stress"]
+    p.box(56, 966, 370, 30, SELL_FILL if s["kind"] == "loss" else TRACK, 6)
+    for limit in s["limit"]:
+        lw = min(width(limit, MIN_SIZE), 170)
+        lh = p.text(limit, 0 + 416 - lw, 0, lw, MIN_SIZE, maxh=2000, measure=True)
+        th = p.text(s["text"], 66, 0, 338 - lw, 12, True, maxh=2000, measure=True)
+        if lh <= 28 and th <= 29:
+            p.text(s["text"], 66, 981 - th / 2, 338 - lw, 12, True, maxh=29)
+            p.text(limit, 416 - lw, 981 - lh / 2, lw, MIN_SIZE, color=TEXT2, maxh=28)
+            return
+    raise overflow("stresspad")
+
+
+def _free_left(
+    want: float, lw: float, marks: list[tuple[float, float]], left: float, right: float
+) -> float | None:
+    """Linkerrand van een label (breedte `lw`) zo dicht bij `want` als kan, binnen `left`–`right`
+    en vrij van elk merkteken (midden, werkelijke breedte). Eerst met 2 eenheden speling rond
+    elk merkteken en binnen de randen; past het nergens, dan op de werkelijke afmetingen.
+    Geen plek: None."""
+    for gap in (2.0, 0.0):
+        blocked = sorted((m - t / 2 - gap, m + t / 2 + gap) for m, t in marks)
+        found, start = [], left + gap
+        for a, b in [*blocked, (right, right)]:
+            end = min(a, right - gap)
+            if end - start >= lw - 1e-9:  # vrij stuk waarin het label past
+                found.append(min(max(want, start), end - lw))
+            start = max(start, b)
+        if found:
+            return min(found, key=lambda lx: abs(lx - want))
+    return None
+
+
+# ------------------------------------------------------------------------ kaart Omslag (#19)
+
+
+def _switch_card(d: Data, p: Pen) -> None:
+    card(p, 458, 754, 402, 260)
+    heading(p, "Wat laat het advies omslaan?", 474, 770, 370, "M")
+    s = d["switch"]
+    p.text("Koers", 474, 800, 60, 12, maxh=16)
+    if s["status"] is not None:
+        p.text(s["status"], 534, 800, 310, MIN_SIZE, color=TEXT2, maxh=30, align=2)
+    else:
+        markup = (
+            f'Verkopen boven <b><font color="{SELL_TEXT}">{escape(s["sell"])}</font></b> · '
+            f'Kopen t/m <b><font color="{BUY_TEXT}">{escape(s["buy"])}</font></b>'
+        )
+        p.text(markup, 534, 800, 310, 12, maxh=16, align=2, markup=True)
+    o = d["omslag"]
+    left, right = 474.0, 844.0
+    if o.get("metric") is None:
+        p.text(o["title"], left, 836, 370, 12, "semi", TEXT2, maxh=16)
+        p.text(o["reason"], left, 858, 370, MIN_SIZE, color=TEXT2, maxh=140)
+        return
+    p.text(o["title"], left, 836, 260, 12, "semi", TEXT2, maxh=16)
+    if o["model"] is not None:
+        p.text("model " + multiple(o["model"]), 734, 836, 110, 12, True, maxh=16, align=2)
+    anchors = [
+        v for v in (o["model"], o["hold"], o["required"], o["now"], *o["band"]) if v is not None
+    ]
+    caption = _switch_caption(o)
+    if not anchors:  # geen aswaarde: alleen de opgeslagen statussen, zonder as of ticks
+        p.text(caption, left, 858, 370, MIN_SIZE, color=TEXT2, maxh=140)
+        return
+    lo, hi = min(anchors) - 0.5, max(anchors) + 0.5
+
+    def xx(v: float) -> float:
+        return float(left + (right - left) * (v - lo) / (hi - lo))
+
+    track(p, left, 876, right - left)
+    if o["band"]:
+        a, b = xx(o["band"][0]), xx(o["band"][1])
+        p.box(a, 876, max(b - a, 2), 10, HISTORY_BAND, 5)
+    if o["model"] is not None:
+        p.box(left, 879, xx(o["model"]) - left, 4, BRAND, 2)
+    labels = []
+    for value, text, color in (
+        (o["hold"], "Verkopen onder ", SELL_TEXT),
+        (o["required"], "Kopen vanaf ", BUY_TEXT),
+    ):
+        if value is not None:
+            tick(p, xx(value), 876, color)
+            labels.append((value, text + multiple(value), color))
+    labels.sort()
+    lefts = spread(
+        [(xx(v) - width(t, MIN_SIZE, True) / 2, width(t, MIN_SIZE, True)) for v, t, _ in labels],
+        left,
+        right,
+        "omslagmultiple",
+    )
+    for (_, label, color), lx in zip(labels, lefts, strict=True):
+        p.text(label, lx, 856, width(label, MIN_SIZE, True), MIN_SIZE, "semi", color, maxh=16)
+    if o["now"] is not None:
+        x = xx(o["now"])
+        p.line(x, 870, x, 892, TEXT, 1.5)
+        label = "nu " + multiple(o["now"])
+        lw = width(label, MIN_SIZE)
+        p.text(label, max(left, min(x - lw / 2, right - lw)), 894, lw, MIN_SIZE, maxh=16)
+    p.text(caption, left, 914, 370, MIN_SIZE, color=TEXT2, maxh=90)
+
+
+def _switch_caption(o: Data) -> str:
+    """Onderschrift van #19b: historie, Negatief, onbruikbare ankers met hun opgeslagen status
+    en de curvelacunes."""
+    caption = (
+        "grijs = eigen historie " + number(o["band"][0], 1) + "–" + multiple(o["band"][1])
+        if o["band"]
+        else "eigen historie [ontbreekt: historie]"
+    )
+    if o["negative"] is not None:
+        caption += " · Negatief rekent met " + multiple(o["negative"])
+    return " · ".join(
+        [caption, *o.get("anchor_status", []), *([o["reason"]] if o["reason"] else [])]
     )
 
 
-def _limits(d: Data, p: Pen) -> None:
-    p.text("Grenzen uit de run", 475, 829, 300, 16, True, maxh=22)
-    chip(p, "M", 803, 831)
-    y = 860.0
-    for row in d["limits"]:
-        y += (
-            p.text(
-                "<b>" + escape(row["label"]) + "</b> · " + escape(row["text"]),
-                475,
-                y,
-                370,
-                11,
-                maxh=40,
-                markup=True,
-            )
-            + 6
-        )
-    if y > 1012:
-        raise ValueError("Voorpagina: tekst te lang voor vast handoff-vak: grenzen")
+# ------------------------------------------------------------------------ oordelen (#20)
+
+_JUDGMENTS = {"buy": (BUY_FILL, BUY_TEXT), "sell": (SELL_FILL, SELL_TEXT), "hold": (TRACK, BRAND)}
 
 
-def _event(d: Data, p: Pen) -> float:
-    entries = [
-        (56, "Kans: " + _tagged(d.get("kans"), "kans")),
-        (456, "Risico: " + _tagged(d.get("risico"), "risico")),
-    ]
-    size = 11.4
-    height = max(p.text(text, x, 0, 388, size, maxh=1000, measure=True) for x, text in entries)
-    leading = size * 1.2 if height <= 79 else size
-    height *= leading / (size * 1.2)
-    if height > 103:
-        return _stacked_event(p, [text for _, text in entries], size)
-    top = max(1054, min(1078, 1157 - height))
-    heading = min(1051, top - 21)
-    panel_top = min(1039, heading - 7)
-    bottom = max(1142, top + height + 5)
-    p.box(40, panel_top, 820, bottom - panel_top, color=PANEL, radius=10)
-    p.text("Kansen en risico's", 56, heading, 300, 16, True, maxh=23)
-    chip(p, "O", 230, heading + 2)
-    for x, text in entries:
-        p.text(text, x, top, 388, size, maxh=1157 - top, leading=leading)
-    return bottom
-
-
-def _stacked_event(p: Pen, entries: list[str], size: float) -> float:
-    # Brede woorden krijgen de volle breedte als de twee kolommen te veel regels vragen.
-    heights = [
-        p.text(text, 56, 0, 788, size, leading=size, maxh=1000, measure=True) for text in entries
-    ]
-    top = 1050.0
-    bottom = top + sum(heights) + 9
-    p.box(40, 1026, 820, bottom - 1026, color=PANEL, radius=10)
-    p.text("Kansen en risico's", 56, 1029, 300, 16, True, maxh=23)
-    chip(p, "O", 230, 1031)
-    for text, height in zip(entries, heights, strict=True):
-        p.text(text, 56, top, 788, size, leading=size, maxh=height)
-        top += height + 4
-    return bottom
+def _judgments(d: Data, p: Pen) -> None:
+    for i, j in enumerate(d["judgments"]):
+        x = 40 + i * 277.5
+        fill, color = _JUDGMENTS[j["kind"]]
+        p.box(x, 1030, 265, 64, fill, 10)
+        p.text(j["label"], x + 16, 1038, 233, MIN_SIZE, True, color, maxh=16)
+        if str(j["text"]).startswith("[ontbreekt"):
+            p.text(j["text"], x + 16, 1058, 233, MIN_SIZE, color=TEXT2, maxh=32)
+        else:
+            p.text(j["text"], x + 16, 1056, 233, 13, "semi", maxh=34)

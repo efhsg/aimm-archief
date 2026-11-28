@@ -199,7 +199,7 @@ def _ahold_v5(basis: dict[str, Any], irr: Decimal, scenarios: list[Any]) -> dict
     }
 
 
-def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0917 — één HTTP-proef
+def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0915, PLR0917 — één HTTP-proef
     client: TestClient,
     nieuwe_run: Callable[[dict[str, Any]], str],
     advies: Callable[..., None],
@@ -275,8 +275,12 @@ def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0917 — één HTTP-proef
     assert len(paginas) == 5
     assert _overlap(respons.content, tmp_path) == []
     assert _buiten_afdrukgebied(respons.content, tmp_path) == []
-    assert "Advies HOUDEN (O) · modelzone KOPEN (M)" in paginas[0]
-    assert "bij P0 €34,58" in paginas[0] and "geen zoneomslag" in paginas[0]
+    assert "ADVIES · O Houden" in paginas[0], paginas[0]
+    assert (
+        "Modelzone KOPEN (M) · these (O): Proef: houden; de publicatie van 24 november meldt "
+        "aanhoudende prijsdruk." in paginas[0]
+    ), paginas[0]
+    assert "slotkoers 20 nov 2026" in paginas[0] and " · advies " in paginas[0], paginas[0]
     _controleer_ahold_bronnen(
         _pdf_tekst(respons.content, tmp_path)[3], paginas[4], waarden, p0_reden
     )
@@ -454,19 +458,21 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
             voor["aanbevelingen"],
             voor["beslissingen"],
         )
-        paginas = _pdf_tekst(respons.content, tmp_path)
+        paginas = _pdf_tekst(respons.content, tmp_path, "-raw")
         assert len(paginas) == 5
         tekst = " ".join(" ".join(paginas).split())
         zone = na["modelzone"]
         assert (zone["waarde"] is not None) == zonelabel, zone
+        p1 = " ".join(paginas[0].split())
         if zone["waarde"] is None:
             reden = " ".join(zone["redenen"][0].split())
-            assert "GEEN ADVIES" in tekst, tekst
-            assert f"geen advies: {zone['status']}: {reden}" in tekst, (zone, tekst)
+            assert "ADVIES geen advies" in p1, p1
+            assert f"{zone['status']}: {reden}" in p1, (zone, p1)
         else:
-            assert "advies volgens modelzone, geen aanbeveling" in tekst
-            assert f"Advies {zone['waarde']} (M)" in tekst
-        assert "[ontbreekt: kans]" in tekst and "[ontbreekt: risico]" in tekst
+            assert f"ADVIES · M {zone['waarde'].capitalize()}" in p1, p1
+        assert " · advies " not in p1.split("ADVIES", 1)[0], ("geen adviesdatum zonder O", p1)
+        for veld in ("kwaliteitsoordeel", "kans", "risico", "volgmoment"):
+            assert f"[ontbreekt: {veld}]" in p1, (veld, p1)
         assert "Prijsdruk raakt de marge." not in tekst
         return tekst
 
@@ -509,7 +515,6 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
     paginas = _pdf_tekst(eerste.content, tmp_path)
     assert len(paginas) == 5
     assert "feit" in paginas[0] and "model" in paginas[0] and "oordeel" in paginas[0]
-    assert "positie onbekend" in paginas[0]
     assert "Prijsdruk raakt de marge." in "".join(paginas)
     assert "passage 2" in paginas[4] and "publicatiedatum onbekend" in paginas[4]
 

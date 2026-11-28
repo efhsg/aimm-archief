@@ -186,8 +186,8 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
     )
     bottom, top, left, right = 474.0, 302 + TILES, 85, 537
     notes = list(v["notes"])
-    if (norm := data.get("norm")) is not None:
-        notes.append("Gewogen norm voor q " + number(norm) + "×.")
+    # De verkoopmaatstaf van Basis staat bij nu, historie, model en de omslagankers.
+    metric = (data.get("metric_label") or "") + " "
     limitations = " ".join(notes + data["limitations"]) if points else ""
     notes_top = bottom + (43 if paths else 32)
     if limitations:
@@ -273,8 +273,7 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
             dict(
                 x=(a + b) / 2,
                 label="historie "
-                + history["label"]
-                + " "
+                + metric
                 + number(history["low"])
                 + "–"
                 + number(history["high"])
@@ -293,6 +292,7 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
             dict(
                 x=x,
                 label="nu "
+                + metric
                 + number(now)
                 + "× "
                 + data["now_label"]
@@ -365,9 +365,9 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
         if key == "now":
             continue
         label = {
-            "model": "model " + number(value) + "× → " + pct(annual),
-            "hold": "modelzone HOUDEN ≥ " + number(value) + "×",
-            "required": "modelzone KOPEN ≥ " + number(value) + "×",
+            "model": "model " + metric + number(value) + "× → " + pct(annual),
+            "hold": "modelzone HOUDEN ≥ " + metric + number(value) + "×",
+            "required": "modelzone KOPEN ≥ " + metric + number(value) + "×",
         }[key]
         markers.append(dict(x=x, y=y, label=label, color=color, key=key))
     for marker in markers:

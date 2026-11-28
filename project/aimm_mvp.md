@@ -963,6 +963,13 @@ V4-runs behouden hun opgeslagen uitkomsten.
 | Percentielband historische alternatieven | **Geldig · afwijking van skill** · `historical_distribution` telt rollende vensters, die bij H > 1 overlappen en zo een band suggereren die de reeks niet draagt. | Bewaar het aantal niet-overlappende vensters ⌊jaren/H⌋. Vanaf 30 daarvan p10 en p90 over alle rollende H-jaarsvensters met de bestaande interpolatie; daaronder beide leeg met het aantal in de beperking. Min, max, gemiddelde en verliesfrequentie blijven op de rollende reeks. Getallen `atol = 1e−9`, `rtol = 1e−8`; aantallen exact. |
 | Gewicht verliesscenario’s en gewogen IRR | **Geldig · afwijking van skill** · `audit_common.stock_distribution` noemt de som van scenariogewichten een verlieskans en het gewogen rendement een gemiddelde. | `gewicht_verliesscenarios` vervangt `modelverlieskans` en `modelverdeling.gewogen_irr` vervangt `modelverdeling.mean`. Alleen de naam wijzigt; de waarde is exact gelijk aan v4. |
 
+Rekenversie 6 voegt vier rapportvelden toe ([rapport-voorpagina](../.ai/features/rapport-voorpagina/spec.md#resultaat));
+de regels hierboven gelden ongewijzigd en v5-runs tonen bij deze velden ‘niet in deze versie’.
+Per boekjaar: underlying marge, omzetgroei tegen het direct voorafgaande boekjaar en
+nettoschuld/EBITDA op balansdatum; per run: kasrendement J1 (FCFE van Basis in jaar 1 op
+P0 × openingsaandelen). Ontbrekende invoer, geen voorgaand jaar, EBITDA ≤ 0 of een
+niet-positieve noemer geeft status ‘niet van toepassing’ met reden.
+
 De `$aandeel`-rapportage behoudt de vaste scenariovergelijking, waarderingsopbouw, prijs/rendement- en prijs/veiligheidsmargegrafieken en koopzonetoets. Beslissende beperkingen staan ook in het hoofdrapport. De volledige rekenreeks mag naar een uitvoerbijlage, maar een financieringsblokkade of dragende aanname mag daar niet worden verstopt.
 
 **Rekenkundige aansluiting bewijst alleen consistentie.** Een sluitende horizonidentiteit, een ingevulde rationale of een geslaagde test bewijst geen plausibel herstel, beschikbare financiering of realiseerbare eindmultiple. Economische onderbouwing en numerieke controles krijgen afzonderlijke beoordelingen.
