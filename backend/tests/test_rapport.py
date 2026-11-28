@@ -797,18 +797,73 @@ def test_kasbuffer_toont_het_opgeslagen_tekort_met_zijn_soort(
     assert "tekort" not in _getekend(monkeypatch, data, "Het bedrijf")
 
 
+def _kasbuffer_getekend(monkeypatch: pytest.MonkeyPatch, data: dict[str, Any]) -> tuple[int, str]:
+    """Aantal pagina's en de getekende tekst van p. 4 en de kasbuffervervolgpagina's, in
+    tekenvolgorde, als één regel."""
+    teksten: list[str] = []
+    tekenen = Drawing.text
+
+    def opnemen(self: Any, content: Any, *args: Any, **kwargs: Any) -> float:
+        if self.prefix in ("Het bedrijf", "Kasbuffer vervolg") and not kwargs.get("measure"):
+            teksten.append(str(content))
+        return tekenen(self, content, *args, **kwargs)
+
+    monkeypatch.setattr(Drawing, "text", opnemen)
+    pdf = render(data)
+    monkeypatch.undo()
+    return pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page "), " | ".join(teksten)
+
+
+def _in_volgorde(tekst: str, delen: list[str]) -> bool:
+    plek = 0
+    for deel in delen:
+        plek = tekst.find(deel, plek)
+        if plek < 0:
+            return False
+        plek += len(deel)
+    return True
+
+
+@pytest.mark.parametrize(("n", "paginas"), [(12, 5), (14, 5), (15, 6), (100, 8)])
 def test_kasbuffer_toont_elk_jaar_van_een_lange_modelperiode(
+    monkeypatch: pytest.MonkeyPatch, n: int, paginas: int
+) -> None:
+    """R1-F1, R2-F1, R3-F1: een geldige run met H=1, N jaren en nul kas en buffer toont Opening
+    t/m JN in volgorde. Past de tabel op p. 4, dan blijft het rapport vijf pagina's; anders loopt
+    ze door op vervolgpagina's na p. 5, met de kolomkoppen en de eenheid herhaald."""
+    data = schema8(rapportinvoer(run_document(n=n)))
+    rijen = data["company_page"]["cash_buffer"]["rows"]
+    jaren = ["Opening", *(f"J{j}" for j in range(1, n + 1))]
+    assert [r["period"] for r in rijen] == jaren
+    aantal, tekst = _kasbuffer_getekend(monkeypatch, data)
+    assert aantal == paginas
+    assert _in_volgorde(tekst, [f"{jaar} | 0,0 | 0,0 | 0,0 |" for jaar in jaren])
+    vervolg = tekst.count("EUR · jaarultimo · vervolg van p. ")
+    assert vervolg == paginas - 5
+    assert tekst.count("Jaar | Kas | Buffer | Bufferruimte") == 1 + vervolg
+    assert ("vervolg op p. 6" in tekst) is (paginas > 5)
+
+
+def test_kasbuffer_toont_een_breed_tekort_met_label_en_bedrag(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R1-F1, R2-F1: een geldige run met H=1, N=12 en nul kas en buffer toont Opening t/m J12
-    op vijf pagina's; past de tabel niet, dan weigert het rapport in plaats van rijen weg te
-    laten."""
-    data = schema8(rapportinvoer(run_document(n=12)))
-    rijen = data["company_page"]["cash_buffer"]["rows"]
-    assert [r["period"] for r in rijen] == ["Opening", *(f"J{j}" for j in range(1, 13))]
-    assert "J12 | 0,0 | 0,0 | 0,0" in _getekend(monkeypatch, data, "Het bedrijf")
-    with pytest.raises(ReportError, match="kasbuffer met 16 jaarrijen past niet leesbaar"):
-        render(schema8(rapportinvoer(run_document(n=15))))
+    """R3-F2: H=1, N=2 met in J2 kas -900.000, buffer 900.000 en een financieringstekort van
+    900.000 (ongeschaald) toont elke cel volledig op p. 4, binnen vijf pagina's. J2 is
+    opgeslagen als financieringstekort met tekort = -kas (MVP A.12); de rest komt uit de
+    rekenkern."""
+    run: Any = run_document(n=2, buffer="900000")
+    _basis(run)["liquiditeit"][2].update(
+        cash=Decimal(-900000),
+        ruimte=Decimal(-1800000),
+        tekort=Decimal(900000),
+        soort="financieringstekort",
+    )
+    data = schema8(rapportinvoer(run))
+    assert data["company_page"]["cash_buffer"]["period"] == "EUR · jaarultimo"
+    aantal, tekst = _kasbuffer_getekend(monkeypatch, data)
+    assert aantal == 5
+    assert "J2 | −900000,0 | 900000,0 | Financieringstekort | 900000,0" in tekst
+    assert "J1 | 0,0 | 900000,0 | Buffertekort | 900000,0" in tekst
 
 
 @pytest.mark.parametrize(

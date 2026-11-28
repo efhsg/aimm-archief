@@ -222,6 +222,101 @@ rapport weigert in deze gevallen in plaats van rijen weg te laten. Een besluit o
 - `sh scripts/verify-select.sh HEAD` noemt `check.sh` en de integratiesuite; die laatste draait
   de server en is niet zelf gedraaid. `--acceptatie` is niet gedraaid (live EODHD).
 
+## Herstel na review — R3
+
+Na de specwijziging (Resultaat 3 en Meetbare acceptatie ‘Paginering’) begint de kasbuffertabel op
+p. 4 en loopt ze door op extra pagina’s als ze daar niet leesbaar past. De verdeling volgt de
+beschikbare ruimte; er is geen vaste grens voor N.
+
+### R3-F1 — kasbuffer bij H=1, N=15 (hoog)
+
+Wijziging in `company._cash_buffer` en de nieuwe `company.draw_buffer_pages`:
+
+- Past de hele tabel leesbaar in het blok op p. 4 (8,5 pt, anders 7,5 pt; rijafstand minstens één
+  regel), dan staat ze daar en blijft het rapport vijf pagina’s. Dat is de R2-regel.
+- Anders staan de eerste rijen op p. 4 (8,5 pt, rijafstand 15 pt) en de rest op vervolgpagina’s
+  ná p. 5. Zo blijven ‘Bronnen: p. 5’ en de bronnummers kloppen. Elke vervolgpagina herhaalt de
+  paginakop, de titel ‘Kasbuffer · Basispad’, de eenheid (‘EUR · jaarultimo · vervolg van p. 4’)
+  en de kolomkoppen. P. 4 zegt ‘vervolg op p. 6’. Een volle vervolgpagina zegt ‘Vervolg op p. 7.’
+  en de volgende vervolgpagina noemt de pagina waar ze vandaan komt.
+- Per pagina vult `_buffer_fit` zoveel hele rijen als in de ruimte passen (p. 4 ≈ 9 rijen, een
+  vervolgpagina 45). Er valt geen rij weg. De weigering ‘kasbuffer met n jaarrijen past niet
+  leesbaar op de pagina’ is vervallen.
+- `report.render` tekent de vervolgpagina’s na p. 5 en telt ze mee in de paginacontrole.
+  Elke vervolgpagina krijgt een eigen bladwijzer.
+
+Waarom het nu geldt: de rijen worden over pagina’s verdeeld in plaats van samengeperst.
+Daardoor past elke N ≥ 1.
+
+Bewijs:
+- `test_kasbuffer_toont_elk_jaar_van_een_lange_modelperiode[n-paginas]`: runs uit de rekenkern
+  met H=1, nul kas en buffer. Alle rijen Opening t/m JN staan in volgorde in de getekende tekst
+  van p. 4 en de vervolgpagina’s. Ook het aantal vervolgpagina’s, de herhaalde kolomkoppen en
+  ‘vervolg op p. 6’ worden getoetst. N=12 en N=14 geven vijf pagina’s, N=15 geeft zes
+  (Opening–J8 op p. 4, J9–J15 op p. 6). N=100 geeft acht pagina’s, dus drie vervolgpagina’s
+  (p. 6 J9–J53, p. 7 J54–J98, p. 8 J99–J100).
+- Op de code vóór dit herstel falen [15-6] en [100-8] (‘kasbuffer met 16 jaarrijen past niet
+  leesbaar’); [12-5] en [14-5] slagen daar ook.
+- Beeldcontrole p. 6 van N=100 (`/tmp`, niet bewaard): leesbare tabel met kop, eenheid en
+  ‘Vervolg op p. 7.’.
+
+### R3-F2 — breed tekort bij H=1, N=2 (hoog)
+
+Wijziging: `company.buffer_layout` kiest van ruim naar compact de eerste tabelvorm die binnen de
+blokbreedte past: 8,5 pt met het tekort op één regel, 8,5 pt met het bedrag onder het label,
+dan hetzelfde op 7,5 pt. Het volledige label en het volledige bedrag blijven zo altijd staan.
+Een omgeslagen rij telt twee regels hoog in de verdeling over pagina’s. De kolombreedtes
+volgen nog steeds de breedste afgeronde cel.
+
+Waarom het nu geldt: ‘Financieringstekort 900000,0’ (vet) paste niet op één regel naast
+‘−900000,0’ en ‘900000,0’. Met het bedrag onder het label is de kolom zo breed als
+‘Financieringstekort’.
+
+Bewijs:
+- `test_kasbuffer_toont_een_breed_tekort_met_label_en_bedrag`: H=1, N=2, buffer 900.000 uit de
+  rekenkern (J1 is daar een buffertekort van 900.000). J2 is in de opgeslagen liquiditeit gezet
+  op kas −900.000, ruimte −1.800.000, tekort 900.000 en soort financieringstekort (MVP A.12).
+  De fixture kan geen negatieve kas maken zonder p. 2 te breken. Getekend:
+  `J2 | −900000,0 | 900000,0 | Financieringstekort | 900000,0` en
+  `J1 | 0,0 | 900000,0 | Buffertekort | 900000,0`, eenheid ‘EUR · jaarultimo’, vijf pagina’s.
+  Op de code vóór dit herstel faalt de test.
+- Beeldcontrole van het p. 4-blok: label vet in de stresskleur, het bedrag rechts eronder,
+  geen overlap.
+
+### R2-PDF-proef (`scripts/verify-ahold-keten-live.sh`)
+
+- Stap ‘R2: tegels p. 3 en kasblokken p. 4’: het rapport heeft ≥ 5 pagina’s. Meer dan vijf mag
+  alleen als p. 4 ‘vervolg op p. 6’ zegt. Elke vervolgpagina moet beginnen met de paginakop
+  en titel, eenheid en kolomkoppen tonen. Daarna zoekt de proef elke jaarrij van de opgeslagen
+  `liquiditeit` op weergaveprecisie, in volgorde, over p. 4 (na de kasbuffertitel) en de
+  vervolgpagina’s. Na een rij moet een spatie volgen, zodat ‘J1’ niet ‘J10’ raakt.
+- Stappen ‘R2-controle’ en ‘tekstruimte grens/ahold’: dezelfde paginaregel. Vijf pagina’s
+  precies als p. 4 geen ‘vervolg op p. 6’ noemt. Hun overige toetsen gebruiken p. 1–5.
+- `sh -n` slaagt. Droog gedraaid (`artifacts/r3herstel/proef/`, Python-deel uit het script,
+  `pdftotext -raw` in `aimm-rapport-214-test-backend-test` zonder netwerk):
+  `standaard`, `f2`, `n14`, `tekort` (5 pagina’s) en `n15` (6), `n100` (8) geven exit 0 en
+  `KASBLOKKEN GETOETST`. Faalgevallen geven exit 1: J53 weggelaten (`n100-zonder-j53`), J20 en J21
+  verwisseld (`n100-verwisseld`), J2-tekort 800000,0 (`f2-fout`) en zes pagina’s zonder
+  ‘vervolg op p. 6’ (`n15-zonder-verwijzing`).
+
+### Vijfpaginaproeven en beschermde punten
+
+- Grensnaam van de tekstruimteproef (‘Koninklijke Proefmaatschappij voor Voedingsmiddelen en
+  Supermarkten Nederland NV’) op fixture-runs (`artifacts/r3herstel/grens.log`): standaard, f2,
+  N=14 en tekort geven vijf pagina’s, N=15 zes en N=100 acht. De vervolgkop draagt de lange naam.
+- Feiten p. 4 en overige pagina’s: `pdftotext -raw` van p. 1–5 voor standaard, tekort, N=12 en
+  €2 mrd is op de code vóór en na dit herstel gelijk, op de willekeurige id’s na
+  (`artifacts/r3herstel/vergelijk/`).
+- Rekenkern, rekenversie, opgeslagen runs en schema 8 zijn niet aangeraakt. Alleen de renderer
+  verdeelt de opgeslagen rijen; er wordt niets berekend.
+
+### Controles na herstel R3
+
+- `cd backend && uv run --locked pytest -q tests/test_rapport.py`: 44 passed.
+- `sh scripts/check.sh`: `LAAG 1 GESLAAGD`, exit 0 (`artifacts/check-rapport-kasblokken-r3.log`).
+- `sh scripts/verify-select.sh HEAD` noemt `check.sh` en de integratiesuite. De integratiesuite
+  draait op de server en is niet zelf gedraaid. `--acceptatie` is ook niet gedraaid (live EODHD).
+
 ## Controles (eerste bouw)
 
 - `cd backend && uv run --locked pytest -q tests/test_rapport.py`: 36 passed.
@@ -247,7 +342,7 @@ rapport weigert in deze gevallen in plaats van rijen weg te laten. Een besluit o
   fundamentele lijn weg en daarna de historietegel.
 - De historietegel kan zo wegvallen (‘Wegens ruimte in rekenbijlage: historietegel’). Die
   terugval bestond al; de spec noemt hem niet.
-- Kasbuffer: vanaf N=15 (16 rijen) weigert het rapport; zie ‘Grens die blijft’ onder R2.
+- Kasbuffer: de weigering vanaf N=15 uit R2 is vervallen; zie ‘Herstel na review — R3’.
 - Een run met een financieringstekort in elk van 9+ jaren strandt al op p. 1: de K(q)-reden is
   te lang voor het vaste voorpaginavak. Dat bestond al vóór deze bouw en valt buiten deze
   opdracht.

@@ -1102,7 +1102,8 @@ paginas = open(sys.argv[1]).read().split("\f")[:-1]
 analyse = json.load(open(sys.argv[2]))
 snapshots = json.load(open(sys.argv[3]))
 oud_advies, nieuw_advies = date.fromisoformat(sys.argv[4]), date.fromisoformat(sys.argv[5])
-assert len(paginas) == 5, len(paginas)
+# Vijf pagina's zolang de kasbuffer op p. 4 past; anders volgen vervolgpagina's na p. 5.
+assert len(paginas) >= 5 and (len(paginas) > 5) is ("vervolg op p. 6" in " ".join(paginas[3].split())), len(paginas)
 p1, p2, p3, p5 = (" ".join(paginas[i].split()) for i in (0, 1, 2, 4))
 MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 def dag(d):
@@ -1201,8 +1202,11 @@ import json, re, sys
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 paginas = open(sys.argv[1]).read().split("\f")[:-1]
 run = json.loads(open(sys.argv[2]).read().strip(), parse_float=Decimal)
-assert len(paginas) == 5, len(paginas)
 p3, p4 = (" ".join(paginas[i].split()) for i in (2, 3))
+# Vijf pagina's zolang de kasbuffer op p. 4 past; anders loopt ze door na p. 5, met titel,
+# eenheid en kolomkoppen op elke vervolgpagina.
+vervolg = [" ".join(p.split()) for p in paginas[5:]]
+assert len(paginas) >= 5 and bool(vervolg) is ("vervolg op p. 6" in p4), len(paginas)
 def vormen(waarde, decimalen, schaal=Decimal(1), groep=""):
     # Weergaveprecisie; beide afrondingen tellen, want de pagina rondt een float af. Alleen
     # eurobedragen groeperen duizendtallen; procenten en p. 4-bedragen niet.
@@ -1287,6 +1291,14 @@ for naam, waarde in rijen:
     toont(p4, naam.strip(), naam, bedrag(waarde))
 toont(p4, "voetnoot", "Kasbrug en kasbuffer: Basispad van de run (M); grondslag dividend: "
       + voetnoot + ".")
+eenheid_buffer = (eenheid[1] + " " if eenheid[1] else "") + "EUR · jaarultimo"
+for nr, pagina in enumerate(vervolg, 6):
+    assert pagina.startswith(p4.split(" · het bedrijf", 1)[0] + " · het bedrijf "), (nr, "kop")
+    for deel in ("Kasbuffer · Basispad", eenheid_buffer, "Jaar Kas Buffer Bufferruimte"):
+        assert deel in pagina, (nr, deel)
+# Elke jaarrij van de opgeslagen liquiditeitstoets, in volgorde, over p. 4 en de vervolgpagina's.
+kasbuffer = " ".join([p4.split("Kasbuffer · Basispad", 1)[1], *vervolg])
+plek = 0
 tekorten = {"buffertekort": "Buffertekort ", "financieringstekort": "Financieringstekort "}
 for moment in basis["liquiditeit"]:
     jaar = "Opening" if moment["jaar"] == 0 else f"J{moment['jaar']}"
@@ -1294,8 +1306,16 @@ for moment in basis["liquiditeit"]:
         laatste = [tekorten[moment["soort"]], bedrag(moment["tekort"])]
     else:
         laatste = [bedrag(moment["ruimte"])]
-    toont(p4, "kasbuffer " + jaar, jaar + " ", bedrag(moment["cash"]), " ",
-          bedrag(moment["buffer"]), " ", *laatste)
+    kandidaten = [""]
+    for deel in [jaar + " ", bedrag(moment["cash"]), " ", bedrag(moment["buffer"]), " ", *laatste]:
+        kandidaten = [k + v for k in kandidaten for v in ([deel] if isinstance(deel, str) else deel)]
+    # Rijgrens: na de rij volgt een spatie of het einde, zodat 'J1 ' niet 'J10' raakt.
+    plekken = [(kasbuffer.find(k + " ", plek), k) for k in kandidaten]
+    plekken = [(i, k) for i, k in plekken if i >= 0]
+    assert plekken, ("kasbuffer " + jaar, "in volgorde", sorted(kandidaten)[:2])
+    i, k = min(plekken)
+    print("GETOOND kasbuffer", jaar, "·", k)
+    plek = i + len(k)
 # De opgeslagen jaarbrugcontrole van het Basispad slaagt binnen haar A.13-tolerantie.
 controle = basis["controle"]
 assert controle["status"] == "geslaagd", controle
@@ -1368,7 +1388,8 @@ import json, re, sys
 
 naam, pdftekst, advies, documenten, herkomsten = sys.argv[1:]
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
-assert len(paginas) == 5, len(paginas)
+# Vijf pagina's zolang de kasbuffer op p. 4 past; anders volgen vervolgpagina's na p. 5.
+assert len(paginas) >= 5 and (len(paginas) > 5) is ("vervolg op p. 6" in paginas[3]), len(paginas)
 assert "Europese aandelen (CAPM)" in paginas[4], "alternatiefrij op p. 5"
 for nr, pagina in enumerate(paginas, 1):
     assert pagina.startswith(naam + " "), (nr, naam)
