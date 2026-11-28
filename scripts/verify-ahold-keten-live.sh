@@ -250,6 +250,7 @@ herstel_database() {
 documentenlijst() {
     dc exec -T api sh -c 'cd /data/documents && find . -type f | LC_ALL=C sort | xargs -r sha256sum' >"$1"
 }
+documenten_tar() { dc exec -T api tar -C /data/documents -cf - . >"$1"; }
 herstel_documenten() {
     dc run --rm --no-deps -T api sh -c 'tar -x -C /data/documents &&
         cd /data/documents && find . -type f | LC_ALL=C sort | xargs -r sha256sum' <"$1" >"$2"
@@ -314,7 +315,7 @@ if [ "$basis_bron" = koud ] && [ -n "$acceptatie" ]; then
     printf 'security_id=%s\nsnapshot_id=%s\n' "$security_id" "$snapshot_id" >"$nieuw/toetsinvoer"
     must dump_database "$nieuw/database.sql"
     must documentenlijst "$nieuw/documenten.lijst"
-    must dc exec -T api tar -C /data/documents -cf - . >"$nieuw/documenten.tar"
+    must documenten_tar "$nieuw/documenten.tar"
     for geheim in "$eodhd_key" "$claude_token" "$(env_value AIMM_API_KEY)" "$(env_value POSTGRES_PASSWORD)" \
         "$(env_value AIMM_DB_APP_PASSWORD)" "$(env_value AIMM_DB_TEST_PASSWORD)"; do
         [ -z "$geheim" ] || ! grep -qaF -e "$geheim" "$nieuw"/* ||
