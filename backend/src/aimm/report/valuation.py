@@ -24,6 +24,9 @@ BLUE = "#306ca5"
 ORANGE = "#b4501a"
 NEUTRAL = "#f5f6f8"
 GLYPHS = "−→←≈≥≤×½"
+# AIMM: de tegels zijn hoger dan in de skill, zodat een opgeslagen status met reden past;
+# het curvepaneel begint zoveel lager.
+TILES = 32
 
 
 def _horizon(years: float) -> str:
@@ -97,7 +100,7 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
     width = (535 - 8 * (len(tiles) - 1)) / len(tiles)
     for i, row in enumerate(tiles):
         x = 30 + i * (width + 8)
-        p.box(x, 160, width, 65, NEUTRAL)
+        p.box(x, 160, width, 65 + TILES, NEUTRAL)
         t(
             row["label"] + " · " + row["provenance"],
             x + 8,
@@ -108,19 +111,19 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
             MUTED,
             maxh=20.4,
         )
-        t(row["value"], x + 8, 182.4, width - 16, 17, True, maxh=21)
-        t(row["sub"], x + 8, 203, width - 16, 8.5, color=MUTED, maxh=20.4)
-    p.box(30, 238, 535, 300, NEUTRAL)
+        t(row["value"], x + 8, 182.4, width - 16, 17, True, maxh=21, min_size=9)
+        t(row["sub"], x + 8, 203, width - 16, 8.5, color=MUTED, maxh=20.4 + TILES, min_size=7.5)
+    p.box(30, 238 + TILES, 535, 300 - TILES, NEUTRAL)
     t(
         "F/M · Wat levert het op bij welke waardering over " + horizon + " jaar?",
         42,
-        250,
+        250 + TILES,
         400,
         11,
         True,
         maxh=14,
     )
-    t("% per jaar", 455, 250, 98, 8.5, color=MUTED, maxh=11, align=2)
+    t("% per jaar", 455, 250 + TILES, 98, 8.5, color=MUTED, maxh=11, align=2)
     _curve(p, v, spec)
     p.box(30, 542, 535, 203, border=LINE)
     t("F/O · Waarom niet goedkoper, waarom niet duurder?", 42, 554, 511, 11, True, maxh=15)
@@ -181,7 +184,7 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
         else f"[ontbreekt: {row['label']}]"
         for row in data.get("paths", [])
     )
-    bottom, top, left, right = 474.0, 302, 85, 537
+    bottom, top, left, right = 474.0, 302 + TILES, 85, 537
     notes = list(v["notes"])
     if (norm := data.get("norm")) is not None:
         notes.append("Gewogen norm voor q " + number(norm) + "×.")
@@ -191,7 +194,7 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
         # Maak ruimte voor de beperkingen en behoud ook bij de compacte
         # zonelegenda minstens 80 punten voor de grafiek.
         notes_space = 538 - notes_top
-        extra_space = bottom - 318 - 80
+        extra_space = bottom - 318 - TILES - 80
         used = t(
             limitations,
             42,
@@ -220,7 +223,7 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
         t(
             " · ".join(summary + notes + data["limitations"]),
             42,
-            300,
+            300 + TILES,
             511,
             10,
             color=MUTED,
@@ -239,7 +242,7 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
 
     compact_zones = (q - h) / (yhigh - ylow) * (bottom - top) < 14
     if compact_zones:
-        top = 318
+        top = 318 + TILES
 
     def yy(value: float) -> float:
         return bottom - (value - ylow) / (yhigh - ylow) * (bottom - top)
@@ -314,7 +317,7 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
         t(
             item["label"],
             item["left"],
-            273 if item["lane"] == -1 else 286,
+            (273 if item["lane"] == -1 else 286) + TILES,
             item["width"],
             8.5,
             bool(item["label"].startswith("nu ")),
@@ -344,7 +347,7 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
         x = left + 5
         if compact_zones:
             x = 42 + index * 171
-            y = 302
+            y = 302 + TILES
             p.box(x - 2, y - 1, width + 4, 13, ("#dcefe2", "#eef0f3", "#fbe3d3")[index], 2)
         t(label, x, y, width, 8.5, True, color, maxh=11)
         occupied.append((x, y, width, 11))

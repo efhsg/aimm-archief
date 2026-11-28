@@ -1102,7 +1102,8 @@ paginas = open(sys.argv[1]).read().split("\f")[:-1]
 analyse = json.load(open(sys.argv[2]))
 snapshots = json.load(open(sys.argv[3]))
 oud_advies, nieuw_advies = date.fromisoformat(sys.argv[4]), date.fromisoformat(sys.argv[5])
-assert len(paginas) == 5, len(paginas)
+# Vijf pagina's zolang de kasbuffer op p. 4 past; anders volgen vervolgpagina's na p. 5.
+assert len(paginas) >= 5 and (len(paginas) > 5) is ("vervolg op p. 6" in " ".join(paginas[3].split())), len(paginas)
 p1, p2, p3, p5 = (" ".join(paginas[i].split()) for i in (0, 1, 2, 4))
 MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 def dag(d):
@@ -1177,6 +1178,236 @@ PY
     expect "RAPPORT GETOETST"
     say "$(grep '^Later snapshot' "$out")"
 
+    begin "R2: tegels p. 3 en kasblokken p. 4 tegenover de opgeslagen run"
+    # Rapport-kasblokken: alleen de gebruikte runvelden, zodat het log klein blijft.
+    kasvelden() {
+        db_sql "SELECT jsonb_build_object(
+            'ke', output->'eigenvermogenskosten',
+            'gewogen_v0', output->'waardering'->'gewogen_v0',
+            'groei', output->'omgekeerde_toets'->'omzetgroei',
+            'interval', output->'omgekeerde_toets'->'interval',
+            'omslag_k_e', output->'omslag_k_e',
+            'ev_p0', output->'historie'->'bij_p0'->'ev_ebitda',
+            'ev_band', output->'historie'->'ev_band',
+            'uitkeringsbasis', output->'methode'->'uitkeringsbasis',
+            'basis', (SELECT jsonb_build_object(
+                'v0', s->'waardering'->'v0', 'potentieel', s->'opwaarts_potentieel',
+                'j1', s->'jaren'->0, 'liquiditeit', s->'liquiditeit',
+                'controle', (SELECT c FROM jsonb_array_elements(s->'controles') c
+                             WHERE c->>'naam' = 'jaar 1 cash'))
+                FROM jsonb_array_elements(output->'scenarios') s WHERE s->>'rol' = 'basis')
+            )::text FROM analytics.runs WHERE id = '$r2_run'"
+        cp "$out" "$1"
+    }
+    # Verwachting uit de rapportinvoer, niet uit de PDF: past de volledige kasbuffertabel
+    # leesbaar op p. 4? Met de tabelbreedte en rijhoogte van de renderer en de ruimte van het blok.
+    cat >"$scratch/r2-kasblok.py" <<'PY'
+import json, sys
+from uuid import UUID
+from aimm.application import rapport
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.rapport_schema import schema8
+
+runtime = Runtime(load_settings())
+try:
+    data = schema8(rapport._lees(runtime.dossier, UUID(sys.argv[1]), UUID(sys.argv[2])))
+    print("KASBUFFERBLOK", json.dumps(data["company_page"]["cash_buffer"], default=str))
+finally:
+    runtime.dispose()
+PY
+    cat >"$scratch/r2-kaspast.py" <<'PY'
+import json, sys
+from aimm.report import company
+from aimm.report.canvas import Drawing
+from aimm.report.fonts import register_fonts
+from aimm.report.text import labelled_text, plain_text
+
+blok = json.loads(sys.argv[1])
+rijen = blok["rows"]
+register_fonts()
+pen = Drawing(None, prefix="Kasbuffer proef", normalizer=plain_text, glyphs=company.GLYPHS)
+def hoogte(tekst, grootte, vet=False):
+    return pen.text(tekst, company.BUFFER_X, 0, company.BUFFER_W, grootte, vet, maxh=1000,
+                    measure=True)
+# Het blok is 193 pt hoog onder zijn bovenrand; daarin staan titel, eenheid, kolomkoppen en de
+# jaarrijen met minstens één regel per rij. De tabel past als één leesbare tabelvorm (breedte
+# volgens buffer_layout) met al haar regels in de rest van het blok past.
+ruimte = 193 - 22 - hoogte(labelled_text(blok["title"]), 11.1, True) - hoogte(blok["period"], 8.5)
+past = not rijen or any(company._buffer_height(rijen, vorm, 0) <= ruimte - vorm["lead"] - 3
+                        for vorm in company.buffer_layout(rijen))
+print("KASBUFFER PAST OP P. 4", "ja" if past else "nee", "·", len(rijen), "rijen, ruimte",
+      round(ruimte, 2), "pt")
+PY
+    kaspast() {
+        must dc exec -T api python -c "$(cat "$scratch/r2-kasblok.py")" "$security_id" "$r2_run"
+        expect "KASBUFFERBLOK"
+        grep '^KASBUFFERBLOK ' "$out" | sed 's/^KASBUFFERBLOK //' >"$scratch/r2-kasblok.json"
+        must dc exec -T api python -c "$(cat "$scratch/r2-kaspast.py")" "$(cat "$scratch/r2-kasblok.json")"
+        expect "KASBUFFER PAST OP P. 4"
+        awk '/^KASBUFFER PAST OP P\. 4 / {print $6}' "$out" >"$1"
+    }
+    kasvelden "$scratch/r2-kasvelden.json"
+    kaspast "$scratch/r2-kaspast.txt"
+    cat >"$scratch/r2-kasblokken.py" <<'PY'
+import json, re, sys
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+paginas = open(sys.argv[1]).read().split("\f")[:-1]
+run = json.loads(open(sys.argv[2]).read().strip(), parse_float=Decimal)
+p3, p4 = (" ".join(paginas[i].split()) for i in (2, 3))
+# Vijf pagina's zolang de volledige kasbuffer leesbaar op p. 4 past (verwachting uit de
+# rapportinvoer, argument 3); anders loopt ze door na p. 5. Hieronder leest de proef de
+# jaarrijen per pagina.
+past = open(sys.argv[3]).read().strip()
+assert past in ("ja", "nee"), past
+vervolg = [" ".join(p.split()) for p in paginas[5:]]
+assert len(paginas) == 5 if past == "ja" else len(paginas) > 5, (
+    "kasbuffer past op p. 4: " + past, len(paginas), "pagina's")
+def vormen(waarde, decimalen, schaal=Decimal(1), groep=""):
+    # Weergaveprecisie; beide afrondingen tellen, want de pagina rondt een float af. Alleen
+    # eurobedragen groeperen duizendtallen; procenten en p. 4-bedragen niet.
+    waarde = Decimal(str(waarde)) / schaal
+    stap = Decimal(1).scaleb(-decimalen)
+    return {f"{waarde.quantize(stap, modus):{groep}.{decimalen}f}".replace(",", " ")
+            .replace(".", ",").replace(" ", ".").replace("-", "\N{MINUS SIGN}")
+            for modus in (ROUND_HALF_UP, ROUND_HALF_EVEN)}
+def euro(waarde):
+    teken = "\N{MINUS SIGN}" if Decimal(str(waarde)) < 0 else ""
+    return {teken + "€" + v for v in vormen(abs(Decimal(str(waarde))), 2, groep=",")}
+def pct(waarde, teken=False):
+    plus = "+" if teken and Decimal(str(waarde)) > 0 else ""
+    return {plus + v + "%" for v in vormen(Decimal(str(waarde)) * 100, 1)}
+def toont(pagina, tekst, *delen):
+    """Elk deel in een van zijn vormen, in volgorde, als één aaneengesloten tekst."""
+    kandidaten = [""]
+    for deel in delen:
+        vormen_ = [deel] if isinstance(deel, str) else deel
+        kandidaten = [k + v for k in kandidaten for v in vormen_]
+    gevonden = [k for k in kandidaten if k in pagina]
+    assert gevonden, (tekst, sorted(kandidaten)[:2])
+    print("GETOOND", tekst, "·", gevonden[0])
+def maat(pagina, m, vorm):
+    """Een bruikbare maat als waarde; anders de opgeslagen status, met de eerste reden
+    elders op de pagina."""
+    if m["status"] == "bruikbaar" and m["waarde"] is not None:
+        return vorm(m["waarde"])
+    for reden in m["redenen"][:1]:
+        # Het rapport bundelt een reden die op meer scenariopaden terugkomt ('rol: reden').
+        rol, _, tekst = reden.partition(": ")
+        if rol in ("negatief", "bescheiden tegenvaller", "basis", "positief"):
+            reden = tekst
+        assert reden.rstrip(".") in pagina, ("reden", m)
+    return [m["status"]]
+# P. 3, Resultaat 1: de vier tegels uit de run.
+ke = pct(run["ke"])
+basis = run["basis"]
+toont(p3, "Waarde bij k_e", "Waarde bij k_e M ", maat(p3, run["gewogen_v0"], euro))
+# Basis-V0 en -potentieel als één aaneengesloten stuk van de tegel 'Waarde bij k_e', niet
+# ergens op de pagina; twee gelijke statussen staan er één keer.
+v0 = maat(p3, basis["v0"], euro)
+potentieel = maat(p3, basis["potentieel"], lambda w: pct(w, teken=True))
+basisdelen = [v0] if isinstance(v0, list) and v0 == potentieel else [v0, ", ", potentieel]
+toont(p3, "Waarde bij k_e: k_e en Basis", "k_e ", ke, " · Basis ", *basisdelen)
+toont(p3, "Ingeprijsde groei", "Ingeprijsde groei M ",
+      maat(p3, run["groei"], lambda w: {v + " p.j." for v in pct(w)}))
+toont(p3, "zoekinterval", "zoekinterval ", pct(run["interval"]["ondergrens"]), " tot ",
+      pct(run["interval"]["bovengrens"]))
+toont(p3, "Omslag-k_e", "Omslag-k_e M ", maat(p3, run["omslag_k_e"], pct))
+toont(p3, "tegenover k_e", "tegenover k_e ", ke)
+toont(p3, "EV/EBITDA bij P0", "Tegenover historie F/M ",
+      maat(p3, run["ev_p0"], lambda w: {v + "×" for v in vormen(w, 1)}))
+band = run["ev_band"]
+if band.get("laag") is not None and band.get("hoog") is not None:
+    toont(p3, "historische band", "band ", {v + "×" for v in vormen(band["laag"], 1)}, "–",
+          {v + "×" for v in vormen(band["hoog"], 1)})
+else:
+    toont(p3, "bandlacune", "band [ontbreekt: " + band["reden"].rstrip(".") + "]")
+# P. 4, Resultaat 2 en 3: jaarbrug J1 en kasbuffer van het Basispad, op hun eigen schaal.
+eenheid = re.search(r"Kasbrug J1 · Basispad (?:(mrd|mln) )?EUR · J1 vanaf ", p4)
+assert eenheid, ("p. 4", "kasbrug")
+schaal = Decimal({"mrd": "1e9", "mln": "1e6", None: "1"}[eenheid[1]])
+def bedrag(waarde):
+    return vormen(waarde, 1, schaal)
+grondslag = run["uitkeringsbasis"]
+label, voetnoot = {"capaciteit": ("Uitkeerbaar", "economische uitkeringscapaciteit"),
+                   "beleid": ("Dividend volgens beleid", "dividendbeleid")}[grondslag]
+j1 = basis["j1"]
+rijen = [("Beginkas ", j1["begin"]["cash"]), ("+ Operationele kasstroom ", j1["cfo"]),
+         ("− Investeringen ", j1["capex"]), ("+ Nieuwe schuld ", j1["nieuwe_schuld"]),
+         ("− Aflossing ", j1["aflossing"]), ("FCFE ", j1["cash_fcfe"])]
+for naam, veld, teken in (("Emissieopbrengst", "emissieopbrengst", "+"),
+                          ("Inkoopcash", "inkoopcash", "−")):
+    if Decimal(str(j1[veld])) != 0:
+        rijen.append((f"{teken} {naam} ", j1[veld]))
+    else:
+        assert naam not in p4, ("p. 4", naam, "bij nul")
+rijen += [(f"− {label} ", j1["dividend"]), ("= Eindkas ", j1["eind"]["cash"]),
+          ("Buffer ", j1["buffer"])]
+for naam, waarde in rijen:
+    toont(p4, naam.strip(), naam, bedrag(waarde))
+toont(p4, "voetnoot", "Kasbrug en kasbuffer: Basispad van de run (M); grondslag dividend: "
+      + voetnoot + ".")
+eenheid_buffer = (eenheid[1] + " " if eenheid[1] else "") + "EUR · jaarultimo"
+# Kasbuffer per pagina: p. 4 vanaf de kolomkoppen tot 'Bronnen per boekjaar', daarna elke
+# pagina na p. 5. Verwijzingen: p. 4 noemt p. 6 precies als er vervolgpagina's zijn; elke
+# vervolgpagina noemt de vorige en, behalve de laatste, de volgende.
+koppen = "Jaar Kas Buffer Bufferruimte "
+p4_buffer = p4.split("Kasbuffer · Basispad", 1)[1]
+assert koppen in p4_buffer, ("p. 4", "kolomkoppen kasbuffer")
+stukken = [(4, p4_buffer.split(koppen, 1)[1].split("Bronnen per boekjaar", 1)[0])]
+assert p4.count("ervolg op p. ") == (1 if vervolg else 0), ("p. 4", "verwijzingen")
+assert ("vervolg op p. 6" in p4) is bool(vervolg), ("p. 4", "verwijzing naar p. 6")
+kop = p4.split(" · het bedrijf", 1)[0] + " · het bedrijf "
+for nr, pagina in enumerate(vervolg, 6):
+    assert pagina.startswith(kop), (nr, "kop")
+    for deel in ("Kasbuffer · Basispad", eenheid_buffer, koppen):
+        assert pagina.count(deel) == 1, (nr, deel)
+    vorige = 4 if nr == 6 else nr - 1
+    assert pagina.count("ervolg van p. ") == 1 and f"vervolg van p. {vorige} " in pagina, (nr, "vorige")
+    laatste = nr == len(paginas)
+    assert pagina.count("ervolg op p. ") == (0 if laatste else 1), (nr, "verwijzingen")
+    assert laatste or f"Vervolg op p. {nr + 1}." in pagina, (nr, "volgende")
+    stukken.append((nr, pagina.split(koppen, 1)[1].split("Vervolg op p. ", 1)[0]))
+# Elke jaarrij van de opgeslagen liquiditeitstoets precies één keer, in volgorde, en elke pagina
+# van de tabel met minstens één jaarrij; elke rij op weergaveprecisie tegenover de run.
+verwacht = basis["liquiditeit"]
+gelezen = []
+for nr, stuk in stukken:
+    labels = list(re.finditer(r"(?<!\S)(Opening|J\d+) ", stuk))
+    assert labels, (nr, "kasbuffer zonder jaarrij")
+    grenzen = [m.start() for m in labels[1:]] + [len(stuk)]
+    gelezen += [(nr, m[1], stuk[m.start():einde].strip()) for m, einde in zip(labels, grenzen)]
+jaren = ["Opening" if m["jaar"] == 0 else f"J{m['jaar']}" for m in verwacht]
+assert [jaar for _, jaar, _ in gelezen] == jaren, ("kasbuffer", "ontbrekende, dubbele of verschoven rij",
+    [jaar for _, jaar, _ in gelezen][:5], len(gelezen), len(jaren))
+tekorten = {"buffertekort": "Buffertekort ", "financieringstekort": "Financieringstekort "}
+per_pagina = {}
+for (nr, jaar, rij), moment in zip(gelezen, verwacht):
+    if moment["soort"] in tekorten:
+        laatste = [tekorten[moment["soort"]], bedrag(moment["tekort"])]
+    else:
+        laatste = [bedrag(moment["ruimte"])]
+    kandidaten = [""]
+    for deel in [jaar + " ", bedrag(moment["cash"]), " ", bedrag(moment["buffer"]), " ", *laatste]:
+        kandidaten = [k + v for k in kandidaten for v in ([deel] if isinstance(deel, str) else deel)]
+    # Rijgrens: na de rij volgt het einde of een spatie (paginanummer), niet nog een cijfer.
+    gevonden = [k for k in kandidaten if rij == k or rij.startswith(k + " ")]
+    assert gevonden, ("kasbuffer p. " + str(nr), jaar, rij, sorted(kandidaten)[:2])
+    print("GETOOND kasbuffer p.", nr, jaar, "·", gevonden[0])
+    per_pagina[nr] = per_pagina.get(nr, 0) + 1
+print("KASBUFFER PER PAGINA", per_pagina)
+# De opgeslagen jaarbrugcontrole van het Basispad slaagt binnen haar A.13-tolerantie.
+controle = basis["controle"]
+assert controle["status"] == "geslaagd", controle
+assert abs(Decimal(str(controle["verschil"]))) <= Decimal(str(controle["tolerantie"])), controle
+print("JAARBRUG J1 CASH", controle["status"], "verschil", controle["verschil"],
+      "tolerantie", controle["tolerantie"])
+print("KASBLOKKEN GETOETST", grondslag)
+PY
+    must python3 "$scratch/r2-kasblokken.py" "$scratch/r2-rapport.txt" "$scratch/r2-kasvelden.json" \
+        "$scratch/r2-kaspast.txt"
+    expect "KASBLOKKEN GETOETST"
+
     begin "R2: variant met één alternatief en twee analistbronnen"
     # Rapport-bronnenlijst: de grensproef en de Ahold-proef draaien op een variant van de
     # R2-run die alleen `alternatieven` toevoegt; de rapportlink hieronder wijst naar die variant.
@@ -1238,7 +1469,8 @@ import json, re, sys
 
 naam, pdftekst, advies, documenten, herkomsten = sys.argv[1:]
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
-assert len(paginas) == 5, len(paginas)
+# Vijf pagina's zolang de kasbuffer op p. 4 past; anders volgen vervolgpagina's na p. 5.
+assert len(paginas) >= 5 and (len(paginas) > 5) is ("vervolg op p. 6" in paginas[3]), len(paginas)
 assert "Europese aandelen (CAPM)" in paginas[4], "alternatiefrij op p. 5"
 for nr, pagina in enumerate(paginas, 1):
     assert pagina.startswith(naam + " "), (nr, naam)
@@ -1294,6 +1526,12 @@ PY
             "$scratch/r2-advies-$proef.json" "$scratch/r2-documenten.json" \
             "$scratch/r2-herkomsten.json"
         expect "TEKSTRUIMTE GETOETST"
+        # Kasbuffer per pagina, ook met de lange naam in elke paginakop.
+        kasvelden "$scratch/r2-kasvelden-$proef.json"
+        kaspast "$scratch/r2-kaspast-$proef.txt"
+        must python3 "$scratch/r2-kasblokken.py" "$scratch/r2-$proef.txt" "$scratch/r2-kasvelden-$proef.json" \
+            "$scratch/r2-kaspast-$proef.txt"
+        expect "KASBLOKKEN GETOETST"
     done
     say "Rapport R2: $origin/aandelen/$security_id#analyse/$r2_run (klik Rapport)"
 fi

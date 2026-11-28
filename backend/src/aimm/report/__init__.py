@@ -1,4 +1,5 @@
-"""Rapport: tekent het vijfpagina-aandelenrapport uit een voorbereide schema-8-invoer.
+"""Rapport: tekent het vijfpagina-aandelenrapport uit een voorbereide schema-8-invoer; past de
+kasbuffer niet op p. 4, dan volgen na p. 5 vervolgpagina's.
 
 Geport uit aandeel 3.57.2: report7_pdf.py (render). Alleen geometrie, weergaveafronding en
 tekstopmaak; geen berekening, database of netwerk. Publieke API: ReportError en render.
@@ -21,7 +22,7 @@ class ReportError(ValueError):
 
 
 def render(data: dict[str, object]) -> bytes:
-    """Valideer de invoer, teken vijf pagina's en geef de PDF-bytes terug."""
+    """Valideer de invoer, teken vijf pagina's plus kasbuffervervolg en geef de PDF terug."""
     try:
         return _render(data)
     except ReportError:
@@ -60,7 +61,14 @@ def _render(data: dict[str, Any]) -> bytes:
     legend = drawn[0]
     if not isinstance(legend, str) or "feit" not in legend or "model" not in legend:
         raise ReportError("F/M/O-legenda ontbreekt")
-    if canvas.getPageNumber() - 1 != len(PAGE_LAYOUTS):
-        raise ReportError("Schema 8 vereist exact vijf pagina’s")  # noqa: RUF001 — Nederlandse apostrof
+    # AIMM: kasbufferrijen die niet op p. 4 passen, op vervolgpagina's na p. 5.
+    rest = drawn[3]
+    extra = (
+        0
+        if not isinstance(rest, dict)
+        else company.draw_buffer_pages(canvas, data, rest, len(pages) + 1)
+    )
+    if canvas.getPageNumber() - 1 != len(PAGE_LAYOUTS) + extra:
+        raise ReportError("Schema 8 vereist vijf pagina’s plus kasbuffervervolg")  # noqa: RUF001 — Nederlandse apostrof
     canvas.save()
     return bytes(buffer.getvalue())

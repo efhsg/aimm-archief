@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -24,7 +24,6 @@ from aimm.application.use_cases import snapshot_boekjaren
 from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
 from aimm.evidence.contracts import (
     Citation,
-    ManualObservation,
     Snapshot,
     SnapshotSource,
     SnapshotValue,
@@ -62,7 +61,6 @@ class Rapportinvoer:
     aanbeveling: Aanbeveling | None
     citaten: dict[UUID, Citation]
     documenten: dict[UUID, EvidenceDocument]
-    waarnemingen: tuple[ManualObservation, ...] = ()
 
 
 def ontbreekt(reden: str) -> str:
@@ -663,7 +661,9 @@ def _pagina1(ctx: _Context) -> Data:
                 "weight": getal(scenario.get("gewicht")),
                 "irr": irr.waarde,
                 # Smal vak: de status; de redenen staan bij de gewogen IRR.
-                "irr_label": _maattekst(irr, "{:.1%}") if irr.waarde is not None else irr.status,
+                "irr_label": _maattekst(replace(irr, redenen=()), "{:.1%}")
+                if irr.waarde is not None
+                else irr.status,
             }
         )
     historie = _object(run.get("historie"), "historie")
@@ -1070,6 +1070,90 @@ def _rapportcurve(ctx: _Context, curve: Document, ladder: Data, passend: bool) -
     }
 
 
+def _basispad(ctx: _Context) -> Document | None:
+    return next((s for s in ctx.scenarios() if s.get("rol") == "basis"), None)
+
+
+def _multipletekst(waarde: float) -> str:
+    return f"{waarde:.1f}×".replace(".", ",")
+
+
+def _tegelwaarde(m: Maat, opmaak: Any) -> tuple[str, list[str]]:
+    """Waarde van een tegel met toelichting: de opgemaakte waarde, of de opgeslagen status met
+    de eerste reden (en het aantal overige) als toelichting."""
+    if m.bruikbaar and m.waarde is not None:
+        return opmaak(m.waarde), []
+    if m.status.startswith("["):  # een lacune past niet in het waardevak
+        return "—", [m.status]
+    return m.status, [m.kort().removeprefix(m.status + ": ")] if m.redenen else []
+
+
+def _tegels(ctx: _Context, waardering: Document) -> list[Data]:
+    """De vier skilltegels van p. 3 uit opgeslagen runvelden (M), met de historische band uit
+    de run; een onbruikbare maat toont haar opgeslagen status met reden."""
+    run = ctx.uitvoer
+    ke = getal(run.get("eigenvermogenskosten"))
+    ke_tekst = "k_e " + (procent(ke) if ke is not None else ontbreekt("eigenvermogenskosten"))
+
+    gewogen, gewogen_reden = _tegelwaarde(
+        maat(waardering.get("gewogen_v0"), "waardering.gewogen_v0"), ctx.geld
+    )
+    basis = _basispad(ctx)
+    if basis is None:
+        basistekst = "Basis " + ontbreekt("Basispad")
+    else:
+        v0 = maat(_object(basis.get("waardering"), "waardering").get("v0"), "Basis waardering.v0")
+        potentieel = maat(basis.get("opwaarts_potentieel"), "Basis opwaarts_potentieel")
+        delen = [
+            ctx.geld(v0.waarde) if v0.bruikbaar and v0.waarde is not None else v0.kort(),
+            ("+" if (potentieel.waarde or 0) > 0 else "") + procent(potentieel.waarde)
+            if potentieel.bruikbaar and potentieel.waarde is not None
+            else potentieel.kort(),
+        ]
+        basistekst = "Basis " + ", ".join(dict.fromkeys(delen))
+
+    toets = _object(run.get("omgekeerde_toets"), "omgekeerde_toets")
+    groei, groei_reden = _tegelwaarde(
+        maat(toets.get("omzetgroei"), "omgekeerde_toets.omzetgroei"),
+        lambda w: procent(w) + " p.j.",
+    )
+    interval = _object(toets.get("interval"), "omgekeerde_toets.interval")
+    grenzen = [getal(interval.get(g)) for g in ("ondergrens", "bovengrens")]
+    zoekinterval = (
+        f"zoekinterval {procent(grenzen[0])} tot {procent(grenzen[1])}"
+        if grenzen[0] is not None and grenzen[1] is not None
+        else ontbreekt("zoekinterval")
+    )
+    omslag, omslag_reden = _tegelwaarde(maat(run.get("omslag_k_e"), "omslag_k_e"), procent)
+
+    historie = _object(run.get("historie"), "historie")
+    ev, ev_reden = _tegelwaarde(_ev_bij_p0(historie), _multipletekst)
+    opgeslagen_band = historie.get("ev_band")
+    band: Document = opgeslagen_band if isinstance(opgeslagen_band, dict) else {}
+    laag, hoog = getal(band.get("laag")), getal(band.get("hoog"))
+    if laag is not None and hoog is not None:
+        jaren = [str(j) for j in _lijst(band.get("jaren", []), "historie.ev_band.jaren")]
+        periode = f" ({jaren[0]}–{jaren[-1]})" if jaren else ""
+        bandtekst = f"band {_multipletekst(laag)}–{_multipletekst(hoog)}{periode}"
+    else:
+        reden = band.get("reden")
+        bandtekst = "band " + ontbreekt(
+            str(reden).rstrip(".") if isinstance(reden, str) and reden else "historische band"
+        )
+
+    def tegel(label: str, herkomst: str, waarde: str, *delen: str) -> Data:
+        return {"label": label, "provenance": herkomst, "value": waarde, "sub": " · ".join(delen)}
+
+    return [
+        tegel("Waarde bij k_e", "M", gewogen, "gewogen V0", *gewogen_reden, ke_tekst, basistekst),
+        tegel("Ingeprijsde groei", "M", groei, *groei_reden, zoekinterval),
+        tegel("Omslag-k_e", "M", omslag, *omslag_reden, "tegenover " + ke_tekst),
+        tegel(
+            "Tegenover historie", "F/M", ev, ": ".join(["EV/EBITDA bij P0", *ev_reden]), bandtekst
+        ),
+    ]
+
+
 def _pagina3(ctx: _Context, waardering: Document, curve: Data) -> Data:
     run = ctx.uitvoer
     kopen, houden = curve["multiple"]["required"], curve["multiple"]["hold"]
@@ -1083,32 +1167,7 @@ def _pagina3(ctx: _Context, waardering: Document, curve: Data) -> Data:
         if zinnen
         else "Geen omslagpunt van de modelzone binnen het bereik."
     )
-    tegels = []
-    for label, sleutel in (
-        ("Gewogen V0", "gewogen_v0"),
-        ("Verkoop nodig voor q", "benodigde_verkoop_q"),
-        ("Verkoop nodig voor houdgrens", "benodigde_verkoop_houdgrens"),
-    ):
-        m = maat(waardering.get(sleutel), f"waardering.{sleutel}")
-        tegels.append(
-            {
-                "label": label,
-                "provenance": "M",
-                "value": ctx.geld(m.waarde) if m.bruikbaar and m.waarde is not None else "—",
-                "sub": "per aandeel" if m.bruikbaar else m.kort(),
-            }
-        )
-    totaal = maat(waardering.get("totaalrendement_h"), "totaalrendement_h")
-    tegels.append(
-        {
-            "label": f"Totaalrendement {ctx.h} jaar",
-            "provenance": "M",
-            "value": procent(totaal.waarde)
-            if totaal.bruikbaar and totaal.waarde is not None
-            else "—",
-            "sub": "gewogen, dividend en verkoop" if totaal.bruikbaar else totaal.kort(),
-        }
-    )
+    tegels = _tegels(ctx, waardering)
     lager = [ctx.oordelen["risico"]] if "risico" in ctx.oordelen else []
     hoger = [ctx.oordelen["kans"]] if "kans" in ctx.oordelen else []
     zone = _zonelabel(run.get("modelzone"))
@@ -1184,7 +1243,7 @@ def _pagina4(ctx: _Context) -> Data:
         (w.period.label if w.period else ""): w
         for w in _boekjaarwaarden(ctx, "bedrijfsresultaat_ifrs")
     }
-    basis = next((s for s in ctx.scenarios() if s.get("rol") == "basis"), None)
+    basis = _basispad(ctx)
     prognose: list[Data] = []
     if basis is not None:
         for i, jaar in enumerate(_lijst(basis.get("jaren"), "jaren")):
@@ -1205,20 +1264,6 @@ def _pagina4(ctx: _Context) -> Data:
     def geschaald(waarde: float | None) -> float | None:
         return None if waarde is None else waarde / deler
 
-    marges = []
-    historie = _object(ctx.uitvoer.get("historie"), "historie")
-    for jaar in _lijst(historie.get("boekjaren", []), "boekjaren"):
-        gegevens = _object(jaar, "boekjaren[]")
-        m = maat(_object(gegevens.get("maatstaven"), "maatstaven").get("ebitmarge"), "ebitmarge")
-        if m.bruikbaar and m.waarde is not None:
-            marges.append(
-                {
-                    "name": str(gegevens.get("jaar")),
-                    "value": m.waarde,
-                    "start": 0.0,
-                    "end": m.waarde,
-                }
-            )
     kwaliteit = ctx.oordelen.get("kwaliteitsoordeel")
     snapshot = ctx.invoer.snapshot
     boekjaren = snapshot_boekjaren(snapshot)
@@ -1226,30 +1271,6 @@ def _pagina4(ctx: _Context) -> Data:
     jaarlabel = periode.label if periode is not None else ontbreekt("boekjaar")
     jaarwaarden = {
         w.concept: w for w in snapshot.values if periode is not None and w.period == periode
-    }
-    # De snapshotbron verwijst naar de vastgelegde periode via het waarnemings-ID.
-    jaardocumenten = {
-        str(w.id)
-        for w in ctx.invoer.waarnemingen
-        if periode is not None
-        and w.period_kind == periode.kind
-        and w.period_label == periode.label
-        and w.period_end == periode.end
-    }
-    standen = {
-        w.concept: w
-        for w in snapshot.values
-        if periode is not None
-        and w.period is None
-        and w.on_date == periode.end
-        and any(
-            b.source == "esef"
-            or (
-                b.source == "eodhd" and b.source_path.startswith("Financials.Balance_Sheet.yearly.")
-            )
-            or (b.source == "document" and b.origin in jaardocumenten)
-            for b in w.sources
-        )
     }
     historie_rijen = [(w, w.period.label if w.period else "", n) for w, n in omzet]
     ebit_bronnen = {
@@ -1315,25 +1336,128 @@ def _pagina4(ctx: _Context) -> Data:
             (jaarlabel, jaarwaarden),
             (deler, eenheid),
         ),
-        "quality": {
-            "title": {"label": "M", "text": "EBIT-marge per boekjaar (run)"},
-            "metric": {"unit": "%", "format": "pct", "decimals": 1},
-            "period": "boekjaren" if marges else ontbreekt("kerncijfers"),
-            "mode": "comparison",
-            "derived_rows": marges,
-            "note": "" if marges else ontbreekt("kerncijfers"),
-        },
-        "balance": _feiten(
-            ctx,
-            "Balans",
-            (
-                ("liquide_middelen", "Liquide middelen", "available"),
-                ("bruto_schuld_zonder_leases", "Bruto schuld zonder leases", "debt"),
-                ("leaseverplichtingen", "Leaseverplichtingen", "debt"),
-            ),
-            (jaarlabel, standen | jaarwaarden),
-            (deler, eenheid),
-        ),
+        **_kasblokken(ctx, basis),
+        "cash_note": "Kasbrug en kasbuffer: Basispad van de run (M); grondslag dividend: "
+        + _UITKERINGSGRONDSLAG[_uitkeringsbasis(ctx)][1]
+        + ".",
+    }
+
+
+_UITKERINGSGRONDSLAG = {
+    "capaciteit": ("Uitkeerbaar", "economische uitkeringscapaciteit"),
+    "beleid": ("Dividend volgens beleid", "dividendbeleid"),
+}
+_TEKORT = {"buffertekort": "Buffertekort", "financieringstekort": "Financieringstekort"}
+
+
+def _uitkeringsbasis(ctx: _Context) -> str:
+    basis = _object(ctx.uitvoer.get("methode"), "methode").get("uitkeringsbasis")
+    if basis not in _UITKERINGSGRONDSLAG:
+        raise ValueError("methode.uitkeringsbasis vereist beleid of capaciteit")
+    return str(basis)
+
+
+def _bedrag(waarde: Json, pad: str) -> float:
+    getal_ = getal(waarde)
+    if getal_ is None:
+        raise ValueError(f"{pad} ontbreekt in de run")
+    return getal_
+
+
+def _kasblokken(ctx: _Context, basis: Document | None) -> Data:
+    """Kasbrug en kasbuffer in één eigen schaal uit hun eigen bedragen: een beginkas van
+    miljarden naast een kleine omzet blijft zo een kort bedrag met de eenheid erboven."""
+    brug, buffer = _kasbrug(ctx, basis), _kasbuffer(basis)
+    velden = ((brug, ("value",)), (buffer, ("cash", "buffer", "room", "shortfall")))
+    cellen = [(rij, veld) for blok, namen in velden for rij in blok["rows"] for veld in namen]
+    bedragen = [rij[veld] for rij, veld in cellen if rij[veld] is not None]
+    deler, naam = _schaal(bedragen)
+    # Haalt een bedrag op weergaveprecisie (1 decimaal) de volgende grens, dan geldt de
+    # volgende eenheid: 999.999,99 wordt 1,0 mln en niet 1000000,0.
+    deler, naam = _schaal([round(b / deler, 1) * deler for b in bedragen])
+    for rij, veld in cellen:
+        if rij[veld] is not None:
+            rij[veld] /= deler
+    eenheid = f"{naam} {ctx.valuta}".strip()
+    for blok in (brug, buffer):
+        blok["period"] = f"{eenheid} · {blok['period']}"
+    return {"cash_bridge": brug, "cash_buffer": buffer}
+
+
+def _kasbrug(ctx: _Context, basis: Document | None) -> Data:
+    """De opgeslagen jaarbrug J1 van het Basispad (M), in de volgorde van de kasbrug."""
+    blok: Data = {
+        "title": {"label": "M", "text": "Kasbrug J1 · Basispad"},
+        "period": f"J1 vanaf {datum_kort(ctx.koersdatum)}",
+        "rows": [],
+    }
+    jaren = _lijst(basis.get("jaren"), "jaren") if basis is not None else []
+    if not jaren:
+        return blok | {"note": ontbreekt("jaarbrug J1 van het Basispad")}
+    j1 = _object(jaren[0], "Basis jaren[0]")
+
+    def rij(naam: str, veld: str, teken: str, waarde: Json = None) -> Data:
+        bron = j1.get(veld) if waarde is None else waarde
+        return {
+            "name": naam,
+            "sign": teken,
+            "value": _bedrag(bron, f"Basis jaren[0].{veld}"),
+            "bold": teken in ("", "="),
+        }
+
+    rijen = [
+        rij("Beginkas", "begin", "", _object(j1.get("begin"), "begin").get("cash")),
+        rij("Operationele kasstroom", "cfo", "+"),
+        rij("Investeringen", "capex", "−"),
+        rij("Nieuwe schuld", "nieuwe_schuld", "+"),
+        rij("Aflossing", "aflossing", "−"),
+        rij("FCFE", "cash_fcfe", ""),
+    ]
+    for naam, veld, teken in (
+        ("Emissieopbrengst", "emissieopbrengst", "+"),
+        ("Inkoopcash", "inkoopcash", "−"),
+    ):
+        if getal(j1.get(veld)) != 0:
+            rijen.append(rij(naam, veld, teken))
+    rijen += [
+        rij(_UITKERINGSGRONDSLAG[_uitkeringsbasis(ctx)][0], "dividend", "−"),
+        rij("Eindkas", "eind", "=", _object(j1.get("eind"), "eind").get("cash")),
+        rij("Buffer", "buffer", "") | {"bold": False},
+    ]
+    return blok | {"rows": rijen}
+
+
+def _kasbuffer(basis: Document | None) -> Data:
+    """Kas, buffer en bufferruimte per jaarultimo uit de opgeslagen liquiditeitstoets van het
+    Basispad (M); bij een tekort het opgeslagen tekort met zijn soort."""
+    rijen = []
+    momenten = _lijst(basis.get("liquiditeit"), "liquiditeit") if basis is not None else []
+    for moment in momenten:
+        gegevens = _object(moment, "Basis liquiditeit[]")
+        jaar = getal(gegevens.get("jaar"))
+        soort = gegevens.get("soort")
+        if jaar is None or soort not in (*_TEKORT, "toereikend"):
+            raise ValueError("Basis liquiditeit[] mist jaar of soort")
+        pad = f"Basis liquiditeit[{int(jaar)}]"
+        rijen.append(
+            {
+                "period": "Opening" if jaar == 0 else f"J{int(jaar)}",
+                "cash": _bedrag(gegevens.get("cash"), pad + ".cash"),
+                "buffer": _bedrag(gegevens.get("buffer"), pad + ".buffer"),
+                "room": None
+                if soort in _TEKORT
+                else _bedrag(gegevens.get("ruimte"), pad + ".ruimte"),
+                "shortfall": _bedrag(gegevens.get("tekort"), pad + ".tekort")
+                if soort in _TEKORT
+                else None,
+                "shortfall_label": _TEKORT.get(str(soort)),
+            }
+        )
+    return {
+        "title": {"label": "M", "text": "Kasbuffer · Basispad"},
+        "period": "jaarultimo",
+        "rows": rijen,
+        "note": "" if rijen else ontbreekt("liquiditeitstoets van het Basispad"),
     }
 
 

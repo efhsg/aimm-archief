@@ -1,9 +1,11 @@
 """Pagina 4, het bedrijf (layout fundamentals) uit voorbereide sectorgegevens.
 
-Geport uit aandeel 3.57.2: company_layout.py (draw, _scorecard, _growth, _conversion, _facts,
-_quality), company_page.py (exporteert draw) en model_display.py (scenario_color).
-Alleen layout fundamentals; lege reeksen en blokken tonen een lacune. AIMM-toevoeging:
-_source_rows, de bronnen per boekjaar en waarde onder de onderste blokken.
+Geport uit aandeel 3.57.2: company_layout.py (draw, _scorecard, _growth, _conversion, _facts),
+company_page.py (exporteert draw) en model_display.py (scenario_color).
+Alleen layout fundamentals; lege reeksen en blokken tonen een lacune. AIMM-toevoegingen:
+_source_rows, de bronnen per boekjaar en waarde onder de onderste blokken, en de kasblokken
+_cash_bridge (jaarbrug J1) en _cash_buffer (kasbuffer per jaar) uit het Basispad van de run, met
+draw_buffer_pages voor de kasbufferrijen die niet op p. 4 passen (vervolgpagina's na p. 5).
 """
 
 # ruff: noqa: PLR0912, PLR0913, PLR0915, PLR0917, RUF001 — letterlijke handoffgeometrie met Nederlandse typografie
@@ -12,7 +14,7 @@ import math
 from collections.abc import Callable
 from typing import Any
 
-from aimm.report.canvas import Drawing, stringWidth, ticks
+from aimm.report.canvas import Drawing, glyph_width, stringWidth, ticks
 from aimm.report.text import citation_text, display_date, labelled_text
 from aimm.report.text import plain_text as plain
 
@@ -28,6 +30,7 @@ BLUE = "#1F5FA8"
 HISTORY = "#5B6573"
 COMPANION = "#AEB6C1"
 STRESS = "#A44E0D"
+GLYPHS = "−→←≈≥≤"
 STATUS = {
     "sterk": ("Sterk", "#EEF3F9", "#17487F"),
     "gemengd": ("Gemengd", "#F0F2F4", "#3D4652"),
@@ -75,11 +78,12 @@ def value(value_: float | None, metric: Data) -> str:
     return number(value_, metric) + (" " + metric["unit"] if metric["format"] != "pct" else "")
 
 
-def draw(c: Any, data: Data) -> None:
+def draw(c: Any, data: Data) -> Data | None:
+    """Teken p. 4; geeft de kasbufferrijen voor de vervolgpagina's terug, of None."""
     cp = data["company_page"]
     x = 36
     w = 523
-    pen = Drawing(c, prefix="Het bedrijf", normalizer=plain, glyphs="−→←≈≥≤")
+    pen = Drawing(c, prefix="Het bedrijf", normalizer=plain, glyphs=GLYPHS)
     text, line, box = pen.text, pen.line, pen.box
     c.saveState()
     header_height = text(
@@ -120,8 +124,8 @@ def draw(c: Any, data: Data) -> None:
         _facts(cp["vulnerability"], 302, row2, 257, 254, text, line, box)
     box(36, row3, 286, 196, border=LINE)
     box(331, row3, 228, 196, border=LINE)
-    _quality(cp["quality"], row3, text, line, box)
-    _facts(cp["balance"], 331, row3, 228, 196, text, line, box)
+    _cash_bridge(cp["cash_bridge"], row3, text, line, box)
+    rest = _cash_buffer(cp["cash_buffer"], row3, text, line)
     if cp["growth"].get("source_rows"):
         _source_rows(cp["growth"], row3 + 205, 784, text, line, box)
     line(x, 789, x + w, 789)
@@ -137,11 +141,14 @@ def draw(c: Any, data: Data) -> None:
         + display_date(data["as_of"])
         + ". "
         + data.get("cover", {}).get("cashflow_definition", "")
+        + " "
+        + cp["cash_note"]
         + " Kwaliteitsoordelen zijn interpretatie. Bronnen: p. 5."
     )
     text(foot, x, 795, w - 15, 8.5, color=MUTED, maxh=34)
     text("4", 545, 819, 14, 9, color=MUTED, maxh=12, align=2)
     c.restoreState()
+    return rest
 
 
 def _scorecard(cards: list[Data], start: float, text: TextFn, box: BoxFn) -> None:
@@ -606,81 +613,219 @@ def _facts(
     )
 
 
-def _quality(q: Data, top: float, text: TextFn, line: LineFn, box: BoxFn) -> None:
+def _amount(value_: float) -> str:
+    return number(value_, dict(format="number", decimals=1)).replace("-", "−")
+
+
+def _cash_bridge(bridge: Data, top: float, text: TextFn, line: LineFn, box: BoxFn) -> None:
+    """AIMM: de opgeslagen jaarbrug J1, één rij per stroom; staven vanaf nul, geen cumulatie."""
     x = 48
-    if not q["derived_rows"]:
-        text(labelled_text(q["title"]), x, top + 12, 262, 11.1, True, maxh=28)
-        text(
-            q.get("note") or "[ontbreekt: kerncijfers]", x, top + 50, 262, 9.5, color=MUTED, maxh=50
-        )
-        return
     w = 262
-    th = text(labelled_text(q["title"]), x, top + 12, w, 11.1, True, maxh=28)
-    sh = text(
-        q["metric"]["unit"] + " · " + q["period"] + " " + citation_text(q.get("source_refs", [])),
-        x,
-        top + 17 + th,
-        w,
-        8.5,
-        color=MUTED,
-        maxh=22,
-    )
-    cursor = top + 22 + th + sh
-    comparison = q.get("comparison")
-    metric = dict(q["metric"])
-    if "decimals" in q:
-        metric["decimals"] = q["decimals"]
-    plotleft = x + 99
-    plotright = 232 if comparison else 258
-    if comparison:
-        text(q["period"], 237, cursor, 34, 8.5, True, maxh=12, align=2)
-        text(comparison["period"], 276, cursor, 34, 8.5, color=MUTED, maxh=12, align=2)
-        cursor += 14
-    vals = [v for row in q["derived_rows"] for v in (row["start"], row["end"])]
-    lo, hi, _ = ticks(vals)
+    th = text(labelled_text(bridge["title"]), x, top + 12, w, 11.1, True, maxh=28)
+    ph = text(bridge["period"], x, top + 17 + th, w, 8.5, color=MUTED, maxh=22)
+    cursor = top + 22 + th + ph
+    rows = bridge["rows"]
+    if not rows:
+        text(bridge["note"], x, cursor + 4, w, 9.5, color=MUTED, maxh=top + 190 - cursor)
+        return
+    step = min(14.0, (top + 190 - cursor) / len(rows))
+    require(step >= 10.5, "kasbrug past niet op de pagina.")
+    scale = max(abs(row["value"]) for row in rows) or 1.0
+    plotleft, plotright = x + 128, x + 206
+    for row in rows:
+        label = (row["sign"] + " " if row["sign"] else "") + row["name"]
+        text(label, x, cursor, 124, 8.5, row["bold"], INK if row["bold"] else MUTED, maxh=11)
+        bar = abs(row["value"]) / scale * (plotright - plotleft)
+        color = BLUE if row["bold"] else COMPANION if row["sign"] == "−" else HISTORY
+        box(plotleft, cursor + 1.5, max(0.6, bar), 7, color, 1)
+        text(_amount(row["value"]), x + 208, cursor, 54, 8.5, row["bold"], maxh=11, align=2)
+        cursor += step
 
-    def xx(v: float) -> float:
-        return plotleft + (v - lo) / (hi - lo) * (plotright - plotleft)
 
-    for i, row in enumerate(q["derived_rows"]):
-        kind = row.get("type") if q["mode"] == "waterfall" else None
-        total = kind == "total"
-        prefix = (
-            "= " if total and i else "− " if kind == "subtract" else "+ " if kind == "add" else ""
-        )
-        text(prefix + row["name"], x, cursor, 94, 8.5, total, maxh=13)
-        a, b = xx(row["start"]), xx(row["end"])
-        color = BLUE if total else HISTORY if kind == "add" else COMPANION
-        box(min(a, b), cursor + 1, max(0.6, abs(b - a)), 9, color, 1)
-        sign = "−" if kind == "subtract" else "+" if kind == "add" else ""
-        text(
-            sign + number(row["value"], metric),
-            237 if comparison else 263,
-            cursor,
-            34 if comparison else 47,
-            8.5,
-            True,
-            maxh=13,
-            align=2,
-        )
-        if comparison:
+BUFFER_HEADER = ("Jaar", "Kas", "Buffer", "Bufferruimte")
+BUFFER_X = 339
+BUFFER_W = 212
+BUFFER_GAP = 4.0
+
+
+def _buffer_lines(row: Data, wrap: bool) -> tuple[str, ...]:
+    """De laatste cel: de bufferruimte, of het tekortlabel met het volledige bedrag; `wrap`
+    zet het bedrag onder het label."""
+    if row["shortfall_label"] is None:
+        return (_amount(row["room"]),)
+    if wrap:
+        return (row["shortfall_label"], _amount(row["shortfall"]))
+    return (row["shortfall_label"] + " " + _amount(row["shortfall"]),)
+
+
+def buffer_layout(rows: list[Data]) -> list[Data]:
+    """De leesbare tabelvormen binnen de blokbreedte, van ruim naar compact: 8,5 of 7,5 pt,
+    elk tekort op één regel of met het bedrag onder het label. De kolombreedtes volgen de
+    breedste afgeronde cel; de bedragkolommen verdelen de rest."""
+    layouts = []
+    for size in (8.5, 7.5):
+        for wrap in (False, True):
+            if wrap and all(row["shortfall_label"] is None for row in rows):
+                continue
+            columns: list[list[tuple[str, bool]]] = [[(label, True)] for label in BUFFER_HEADER]
+            for row in rows:
+                columns[0].append((row["period"], False))
+                columns[1].append((_amount(row["cash"]), False))
+                columns[2].append((_amount(row["buffer"]), False))
+                short = row["shortfall_label"] is not None
+                columns[3].extend((cell, short) for cell in _buffer_lines(row, wrap))
+            widths = [
+                max(
+                    glyph_width(cell, "CB" if bold else "C", size, GLYPHS) + 1 for cell, bold in col
+                )
+                for col in columns
+            ]
+            if sum(widths) + 3 * BUFFER_GAP <= BUFFER_W:
+                spare = (BUFFER_W - sum(widths) - 3 * BUFFER_GAP) / 3
+                widths = [widths[0], *(width + spare for width in widths[1:])]
+                layouts.append(dict(size=size, wrap=wrap, lead=size * 1.2, widths=widths))
+    require(bool(layouts), "kasbuffer past niet leesbaar in de breedte van het blok.")
+    return layouts
+
+
+def _buffer_height(rows: list[Data], layout: Data, pad: float) -> float:
+    lines = sum(len(_buffer_lines(row, layout["wrap"])) for row in rows)
+    return float(lines * layout["lead"] + (len(rows) - 1) * pad)
+
+
+def _buffer_fit(rows: list[Data], layout: Data, pad: float, space: float) -> int:
+    """Het aantal eerste rijen dat volledig in `space` past; minstens één."""
+    count = 1
+    while count < len(rows) and _buffer_height(rows[: count + 1], layout, pad) <= space:
+        count += 1
+    return count
+
+
+def _buffer_table(
+    rows: list[Data], layout: Data, pad: float, x: float, cursor: float, text: TextFn, line: LineFn
+) -> None:
+    """Kolomkoppen en jaarrijen; jaar links, bedragen rechts; een tekort vet in de stresskleur."""
+    size, lead, widths = layout["size"], layout["lead"], layout["widths"]
+    lefts = [x + sum(widths[:i]) + i * BUFFER_GAP for i in range(4)]
+    cols = [
+        (left, width, 0 if i == 0 else 2)
+        for i, (left, width) in enumerate(zip(lefts, widths, strict=True))
+    ]
+    for (left, width, align), label in zip(cols, BUFFER_HEADER, strict=True):
+        text(label, left, cursor, width, size, True, MUTED, maxh=lead + 0.5, align=align)
+    cursor += lead + 3
+    for index, row in enumerate(rows):
+        # Een scheidingslijn alleen als er ruimte tussen de regels is; anders raakt ze de cijfers.
+        if index and pad >= 2:
+            line(x, cursor - pad / 2, x + BUFFER_W, cursor - pad / 2, "#E2E6EB", 0.4)
+        cells = (row["period"], _amount(row["cash"]), _amount(row["buffer"]))
+        for (left, width, align), cell in zip(cols, cells, strict=False):
+            text(cell, left, cursor, width, size, False, INK, maxh=lead + 0.5, align=align)
+        short = row["shortfall_label"] is not None
+        left, width, align = cols[3]
+        lines = _buffer_lines(row, layout["wrap"])
+        for number, cell in enumerate(lines):
+            color = STRESS if short else INK
             text(
-                sign + number(comparison["values"][i], metric),
-                276,
-                cursor,
-                34,
-                8.5,
-                color=MUTED,
-                maxh=13,
-                align=2,
+                cell,
+                left,
+                cursor + number * lead,
+                width,
+                size,
+                short,
+                color,
+                maxh=lead + 0.5,
+                align=align,
             )
-        cursor += 14
-    notes = []
-    if q.get("ratio"):
-        notes.append(
-            number(q["ratio_value"], dict(format="pct")) + " · " + plain(q["ratio"]["caption"])
+        cursor += len(lines) * lead + pad
+
+
+def _cash_buffer(block: Data, top: float, text: TextFn, line: LineFn) -> Data | None:
+    """AIMM: kas, buffer en bufferruimte per jaarultimo; bij een tekort het opgeslagen tekort.
+
+    Past de hele tabel leesbaar in het blok (8,5 pt of 7,5 pt, een tekort zo nodig met het
+    bedrag onder het label, rijafstand minstens één regel), dan staat ze hier. Anders staan de
+    eerste rijen hier en geeft de functie de vervolgrijen met hun tabelvorm terug voor de
+    vervolgpagina's na p. 5; er valt geen rij weg."""
+    th = text(labelled_text(block["title"]), BUFFER_X, top + 12, BUFFER_W, 11.1, True, maxh=28)
+    rows = block["rows"]
+    if not rows:
+        ph = text(block["period"], BUFFER_X, top + 17 + th, BUFFER_W, 8.5, color=MUTED, maxh=22)
+        cursor = top + 22 + th + ph
+        text(
+            block["note"], BUFFER_X, cursor + 4, BUFFER_W, 9.5, color=MUTED, maxh=top + 190 - cursor
         )
-    if q.get("interpretation"):
-        notes.append(plain(q["interpretation"]))
-    notes.append(plain(q.get("note")))
-    text(" ".join(notes), x, cursor + 4, w, 8.5, maxh=top + 192 - cursor - 4)
+        return None
+    layouts = buffer_layout(rows)
+    period = block["period"]
+    for layout in layouts:
+        ph = text(
+            period, BUFFER_X, top + 17 + th, BUFFER_W, 8.5, color=MUTED, maxh=22, measure=True
+        )
+        space = top + 193 - (top + 22 + th + ph) - layout["lead"] - 3
+        lines = sum(len(_buffer_lines(row, layout["wrap"])) for row in rows)
+        free = space - lines * layout["lead"]
+        pad = (
+            15 - layout["lead"]
+            if len(rows) == 1
+            else min(15 - layout["lead"], free / (len(rows) - 1))
+        )
+        if free >= 0 and pad >= 0:
+            rest: Data | None = None
+            break
+    else:
+        # Vervolg: de ruimste vorm met de gewone rijafstand; de eerste rijen hier.
+        layout, pad = layouts[0], 15 - layouts[0]["lead"]
+        period += " · vervolg op p. 6"
+        ph = text(
+            period, BUFFER_X, top + 17 + th, BUFFER_W, 8.5, color=MUTED, maxh=22, measure=True
+        )
+        space = top + 193 - (top + 22 + th + ph) - layout["lead"] - 3
+        count = _buffer_fit(rows, layout, pad, space)
+        rest = dict(block, rows=rows[count:], layout=layout, pad=pad)
+        rows = rows[:count]
+    ph = text(period, BUFFER_X, top + 17 + th, BUFFER_W, 8.5, color=MUTED, maxh=22)
+    _buffer_table(rows, layout, pad, BUFFER_X, top + 22 + th + ph, text, line)
+    return rest
+
+
+def draw_buffer_pages(c: Any, data: Data, rest: Data, first: int) -> int:
+    """AIMM: vervolgpagina's van de kasbuffer na p. 5, zodat de paginaverwijzingen van het
+    rapport blijven kloppen; elke pagina herhaalt titel, eenheid en kolomkoppen. Geeft het
+    aantal getekende pagina's terug."""
+    rows, layout, pad = rest["rows"], rest["layout"], rest["pad"]
+    number = first
+    while rows:
+        c.bookmarkPage("report-page-" + str(number))
+        pen = Drawing(c, prefix="Kasbuffer vervolg", normalizer=plain, glyphs=GLYPHS)
+        text, line = pen.text, pen.line
+        c.saveState()
+        header = text(
+            data["company"] + " · het bedrijf",
+            36,
+            30,
+            523,
+            10.5,
+            True,
+            MUTED,
+            maxh=42,
+            min_size=8.5,
+        )
+        top = 51 + max(0.0, header - 15)
+        line(36, top, 559, top, INK, 1.4)
+        th = text(labelled_text(rest["title"]), 36, top + 12, BUFFER_W, 11.1, True, maxh=28)
+        period = rest["period"] + f" · vervolg van p. {4 if number == first else number - 1}"
+        ph = text(period, 36, top + 17 + th, BUFFER_W, 8.5, color=MUTED, maxh=22)
+        cursor = top + 22 + th + ph
+        count = _buffer_fit(rows, layout, pad, 784 - cursor - layout["lead"] - 3)
+        _buffer_table(rows[:count], layout, pad, 36, cursor, text, line)
+        rows = rows[count:]
+        if rows:
+            text(f"Vervolg op p. {number + 1}.", 36, 795, 523, 8.5, color=MUTED, maxh=12)
+        # Paginanummer rechts uitgelijnd op 559 pt, zo breed als het volledige nummer.
+        width = math.ceil(stringWidth(str(number), "C", 9)) + 2
+        text(str(number), 559 - width, 819, width, 9, color=MUTED, maxh=12, align=2)
+        c.restoreState()
+        c.showPage()
+        number += 1
+    return number - first
