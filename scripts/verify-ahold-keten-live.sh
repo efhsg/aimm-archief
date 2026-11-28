@@ -49,10 +49,11 @@ uitkering       nee r1-herstel                                                  
 r2run           nee r2-rapport,rapport-gevoeligheden-argumenten                            uitkering,verkoop
 r2documenten    nee r2-rapport                                                             -
 r2advies        nee r2-rapport                                                             r2run,r2documenten
-r2rapport       nee r2-rapport,rapport-maatstaf-en-periode,rapport-gevoeligheden-argumenten,rapport-lacunes r2advies
-koersbereik     nee rapport-lacunes                                                        r2rapport
+r2rapport       nee r2-rapport,rapport-maatstaf-en-periode,rapport-gevoeligheden-argumenten,rapport-lacunes,rapport-voorpagina r2advies
+koersbereik     nee rapport-lacunes,rapport-voorpagina                                     r2rapport
 kasblokken      nee rapport-kasblokken                                                     r2rapport
-tekstruimte     nee rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes r2advies,kasblokken
+tekstruimte     nee rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina r2advies,kasblokken
+voorpagina      nee rapport-voorpagina                                                     r2rapport
 advies          ja  19-beslissen                                                           ouderrun,marge
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave                           -
 usdadvies       ja  19-beslissen                                                           usd
@@ -1332,6 +1333,19 @@ if sys.argv[2] in ("grens", "ahold"):
         advies["onderbouwing"][veld] = {
             "tekst": tekst, "bronnen": [{"document_id": document, "positie": positie}],
         }
+if sys.argv[2] == "voorpagina":
+    # Rapport-voorpagina: vier onderbouwingen met een kop vóór de eerste ': ' (1-40 tekens).
+    advies["onderbouwing"] = {
+        veld: {"tekst": tekst, "bronnen": [{"document_id": document, "positie": positie}]}
+        for veld, tekst, document, positie in (
+            ("kwaliteitsoordeel", "Stabiele winkelmarge: de underlying marge blijft rond 4%.",
+             upload, 1),
+            ("kans", "Omzetgroei Verenigde Staten: meer winkelomzet geeft ruimte voor herstel.",
+             upload, 2),
+            ("risico", "Margedruk: hogere inkoopprijzen drukken de winkelmarges.", pub, 1),
+            ("volgmoment", "Jaarcijfers 2026: volg de winkelmarge bij de jaarcijfers.", pub, 2),
+        )
+    }
 advies |= {"dragende_aannames": ["Gewogen IRR uit de run boven q"],
            "tegenbewijs": "Herstel van de Amerikaanse marge ontkracht de these.",
            "auteur": "AIMM-acceptatie R2"}
@@ -1397,47 +1411,31 @@ s = analyse["samenvatting"]
 koersdatum = date.fromisoformat(s["koersdatum"])
 assert oud_advies < nieuw_advies and koersdatum < date(2026, 11, 24) <= nieuw_advies, (
     koersdatum, oud_advies, nieuw_advies)
-# Het feit (F) uit het runsnapshot: netto-omzet 2025 op de weergaveprecisie van p. 1.
-omzet = Decimal(snapshots["run"]["omzet"]["waarde"])
-deler, naam = next(((d, n) for d, n in ((Decimal("1e9"), "mrd"), (Decimal("1e6"), "mln"))
-                    if abs(omzet) >= d), (Decimal(1), ""))
-feit = f"Netto-omzet boekjaar 2025 (F): {omzet / deler:.1f}".replace(".", ",") + f" {naam} EUR ["
 lager = next(g for g in analyse["gevoeligheden"] if g["naam"] == "Lagere verkoopwaardering")
 assert lager["modelzone"]["waarde"] not in (None, "KOPEN"), lager
 verkoop = (Decimal(s["p0"]) * Decimal("0.8")).quantize(Decimal("0.01"))
-for tekst in ("feit", "model", "oordeel", "positie onbekend",
-              f"koers {dag(koersdatum)} · advies {dag(nieuw_advies)}",
-              "Advies HOUDEN (O) · modelzone KOPEN (M)",
-              "Proef: houden; de publicatie van 24 november meldt aanhoudende prijsdruk.",
+# Rapport-voorpagina: advies (O) met de R2-duiding, beide datums, prijs, grenzen en rendement.
+for tekst in ("feit", "model", "oordeel", "ADVIES · O Houden",
+              f"slotkoers {dag(koersdatum)} [", f"· advies {dag(nieuw_advies)}",
+              "Modelzone KOPEN (M) · these (O): Proef: houden; de publicatie van 24 november "
+              "meldt aanhoudende prijsdruk.",
               euro(s["p0"]), euro(s["koopgrens"]["waarde"]), pct(s["irr"]["waarde"]),
-              "Netto uitkeringsrendement", pct(analyse["uitkeringsrendement"]["totaal"]["waarde"]),
-              f"Lagere verkoopwaardering (verkoop {euro(verkoop)} per aandeel, bij P0 "
-              f"{euro(s['p0'])}): gewogen IRR {pct(lager['irr']['waarde'])} → modelzone "
-              f"{lager['modelzone']['waarde']} · andere zone",
-              "Financiering Tesco-overname: geblokkeerd: Financiering van de Tesco-overname "
-              "niet vastgesteld. · geen zoneomslag",
-              feit,
-              "Operationele kasstroom min investeringen plus netto schuldopname."):
+              "Terug aan aandeelhouders", pct(analyse["uitkeringsrendement"]["totaal"]["waarde"])):
     assert tekst in p1, ("p. 1", tekst)
-# Leesbare gevoeligheden: begrip en scenarionamen, geen veldnaampad.
-for naam, aanname in json.load(open(sys.argv[7])).items():
-    if aanname.endswith("bij P0 "):
-        aanname += euro(s["p0"])
-    assert f"{naam} ({aanname}): gewogen IRR " in p1, ("p. 1", naam, aanname)
-    print("GEVOELIGHEID GETOETST", naam, "·", aanname)
-assert not any(pad in p1 for pad in ("ev ebitda", "p fcfe", "gewicht 0,")), ("p. 1", "veldpad")
 assert dag(oud_advies) not in p1, ("p. 1 toont het oudere advies", dag(oud_advies))
 # P. 3: een werkelijk omslagpunt dat alleen de modelzone benoemt.
 assert "koers/FCFE" in p2 and "koers/FCFE" in p3, "p. 2 en 3"
 assert re.search(r"Omslagpunten: modelzone (KOPEN|HOUDEN) vanaf \d+,\d×", p3), p3[:400]
 assert "[ontbreekt: curve]" not in p3, ("p. 3", "waarderingscurve ontbreekt")
-assert re.search(r"modelzone (KOPEN|HOUDEN) ≥ \d+(?:,\d+)?×", p3), (
+assert re.search(r"modelzone (KOPEN|HOUDEN) ≥ koers/FCFE \d+(?:,\d+)?×", p3), (
     "p. 3", "omslagmarker ontbreekt")
 assert "Geen omslagpunt" not in p3 and "advies" not in p3.lower(), "p. 3"
 documenten = json.load(open(sys.argv[6]))
 risico = "Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie."
-markers = re.search(re.escape(risico) + r" (\[\d+\]) (\[\d+\])", p1)
-assert markers and markers[1] != markers[2], ("p. 1", risico)
+# Het risico staat volledig op p. 3 (argument) en p. 5; p. 1 toont alleen zijn kop.
+markers = re.search(re.escape(risico) + r" (\[\d+\]) (\[\d+\])", p3)
+assert markers and markers[1] != markers[2], ("p. 3", risico)
+assert "RISICO · O [ontbreekt: kop]" in p1, ("p. 1", "risico zonder kop")
 assert f"{risico} {markers[1]} {markers[2]}" in p5, ("p. 5", risico)
 for marker, soort, bestand, positie, datum in (
     (markers[1], "publicatie", "Proefpublicatie acceptatie R2.html", 1, "24 nov 2026"),
@@ -1454,21 +1452,23 @@ volgtabel = p2.split("3 · Wat moet je volgen?", 1)[1]
 assert f"elke slotkoers slotkoers tegen K(q) (M) op of onder {euro(s['koopgrens']['waarde'])} KOPEN (M)" in volgtabel, volgtabel
 assert re.search(r"elke slotkoers slotkoers tegen K\(houdgrens\) \(M\) boven €[\d.]+,\d\d VERKOPEN \(M\)", volgtabel), volgtabel
 assert "[ontbreekt: controlepunten]" not in volgtabel, volgtabel
-# -raw begint elke gevoeligheid op een nieuwe regel. Voeg de omgeslagen
-# tekstregels pas samen nadat de rijen zijn gescheiden.
-gevoeligheden = paginas[0].split("Gevoeligheden (M)\n", 1)[1].split("\nGewogen horizon-IRR per scenario", 1)[0]
-namen = "|".join(re.escape(g["naam"]) for g in analyse["gevoeligheden"])
-delen = re.split(rf"^({namen})(?= \(|:)", gevoeligheden, flags=re.MULTILINE)
-rijen = dict(zip(delen[1::2], delen[2::2], strict=True))
+# De zoneomslagen volgen uit de opgeslagen gevoeligheden (p. 1 toont ze niet meer); de
+# aannametekst is die van de bugfix rapport-gevoeligheden-argumenten.
+aannames = json.load(open(sys.argv[7]))
+for naam, aanname in list(aannames.items()):
+    if aanname.endswith("bij P0 "):
+        aannames[naam] = aanname + euro(s["p0"])
+aannames["Lagere verkoopwaardering"] = f"verkoop {euro(verkoop)} per aandeel, bij P0 {euro(s['p0'])}"
+centraal = analyse["modelzone"]["waarde"]
 omslagen = 0
 for g in analyse["gevoeligheden"]:
-    rij = re.fullmatch(r"\((.+)\): gewogen IRR \S+ → modelzone (\S+) · andere zone",
-                       " ".join(rijen.get(g["naam"], "").split()))
-    if rij is None:
-        assert f"bij een nieuwe analyse {g['naam']}" not in volgtabel, ("geen omslag op p. 1", g["naam"])
+    zone = g["modelzone"]["waarde"]
+    if zone is None or zone == centraal:
+        assert f"bij een nieuwe analyse {g['naam']}" not in volgtabel, ("geen omslag", g["naam"])
         continue
-    aanname, zone = rij[1], rij[2]
-    assert zone == g["modelzone"]["waarde"], (g["naam"], zone)
+    q = g["wijzigingen"].get("q")
+    aanname = aannames.get(g["naam"]) or (q is not None and "q " + pct(q))
+    assert aanname, g["naam"]
     verwacht = f"bij een nieuwe analyse {g['naam']} {aanname} {zone} (M)"
     assert verwacht in volgtabel, ("p. 2", verwacht, volgtabel)
     omslagen += 1
@@ -1565,7 +1565,7 @@ if modus == "lacune":
     oud, nieuw = extrema(origineel), extrema(32000)
     assert oud != nieuw, (oud, nieuw)
     p1 = paginas[0]
-    assert "[ontbreekt: koersbereik laatste 12 maanden]" in p1 and "Slotbereik" not in p1, p1
+    assert "[ontbreekt: koersbereik laatste 12 maanden]" in p1 and "slotbereik" not in p1, p1
     print("KOERSBEREIK LACUNE GETOETST bij dezelfde P0", p0, "en extrema", oud, "→", nieuw)
     sys.exit()
 
@@ -1580,11 +1580,12 @@ assert (date.fromisoformat(b["hoog"][0]), Decimal(b["hoog"][1])) == hoog, (b, ho
 p1, p5 = paginas[0], paginas[4]
 for tekst in (f"laag {dag(laag[0])} · {euro(laag[1])}", f"hoog {dag(hoog[0])} · {euro(hoog[1])}"):
     assert tekst in p1, ("p. 1", tekst)
-label = re.search(r"Slotbereik (\d+ \w+ \d{4})–(\d+ \w+ \d{4}) \(F\) \[(\d+)\]", p1)
-assert label and label[2] == dag(eind), ("p. 1", label and label[0])
-assert f"F [{label[3]}] EODHD · {gelezen['levering'][:8]} · " in p5, ("p. 5", label[3])
+# Rapport-voorpagina: het venster is de 12 maanden tot en met de koersdatum.
+label = re.search(r"slotbereik 12 maanden \(F\) \[(\d+)\]", p1)
+assert label, ("p. 1", "slotbereik")
+assert f"F [{label[1]}] EODHD · {gelezen['levering'][:8]} · " in p5, ("p. 5", label[1])
 print("KOERSBEREIK GETOETST", dag(laag[0]), laag[1], "·", dag(hoog[0]), hoog[1],
-      "· levering", gelezen["levering"][:8], "· markering", label[3])
+      "· levering", gelezen["levering"][:8], "· markering", label[1])
 PY
     must python3 "$scratch/koersbereik-controle.py" bereik "$scratch/koersbereik.json" \
         "$scratch/koersbereik-revisies.json" "$scratch/r2-rapport.txt"
@@ -1946,7 +1947,8 @@ bestanden = {
     documenten["upload"]: ("proef-r2-notitie.txt", "publicatiedatum onbekend"),
     documenten["publicatie"]: ("Proefpublicatie acceptatie R2.html", "24 nov 2026"),
 }
-weergaven = {"kans": (1, 3, 5), "risico": (1, 3, 5), "kwaliteitsoordeel": (4, 5), "volgmoment": (5,),
+# Rapport-voorpagina: p. 1 toont van kans en risico alleen de kop, niet de volledige tekst.
+weergaven = {"kans": (3, 5), "risico": (3, 5), "kwaliteitsoordeel": (4, 5), "volgmoment": (5,),
              "omzetblootstelling": (4,), "deeloordelen": (4,)}
 onderbouwing = json.load(open(advies))["onderbouwing"]
 # Rapport-lacunes: alle zes velden, en de twee nieuwe elk met een eigen vindplaats.
@@ -2001,6 +2003,200 @@ PY
         expect "KASBLOKKEN GETOETST"
     done
     run_url "Rapport R2 (klik Rapport maken)" "$security_id" "$r2_run"
+}
+
+stap_voorpagina() {
+    begin "Rapport-voorpagina: v6-run met vier onderbouwingskoppen, p. 1 tegenover de run"
+    must r2_advies voorpagina
+    expect "AANBEVELING"
+    voorpagina_advies=$(awk '/^AANBEVELING / {print $3}' "$out")
+    rapport_pdf "$security_id" "$r2_run" "$scratch/voorpagina.pdf" || fail "rapport niet gedownload"
+    dc exec -T api pdftotext -raw - - <"$scratch/voorpagina.pdf" >"$scratch/voorpagina.txt" \
+        || fail "pdftotext faalde"
+    # Alleen de runvelden die p. 1 toont, zodat het log klein blijft.
+    db_sql "SELECT jsonb_build_object(
+        'versie', calculation_version,
+        'p0', resolved_input->'waarden'->'p0', 'q', resolved_input->'waarden'->'q',
+        'houdgrens', resolved_input->'waarden'->'houdgrens', 'h', resolved_input->'waarden'->'h',
+        'irr', output->'gewogen'->'irr', 'koopgrens', output->'gewogen'->'koopgrens',
+        'houdprijs', output->'houdprijs', 'afstanden', output->'grensafstanden',
+        'ke', output->'eigenvermogenskosten', 'v0', output->'waardering'->'gewogen_v0',
+        'omslag_k_e', output->'omslag_k_e', 'stress', output->'stress',
+        'positielimiet', output->'positielimiet', 'kas', output->'kasrendement_j1',
+        'modelzone', output->'modelzone', 'gewogen_irr', output->'gewogen'->'irr',
+        'jaren', (SELECT jsonb_agg(jsonb_build_object('jaar', b->'jaar', 'm', b->'maatstaven'))
+                  FROM jsonb_array_elements(output->'historie'->'boekjaren') b),
+        'scenarios', (SELECT jsonb_agg(jsonb_build_object('rol', s->'rol', 'gewicht', s->'gewicht',
+                          'irr', s->'horizonrendement'->'irr'))
+                      FROM jsonb_array_elements(output->'scenarios') s)
+        )::text FROM analytics.runs WHERE id = '$r2_run'"
+    cp "$out" "$scratch/voorpagina-run.json"
+    cat >"$scratch/voorpagina-controle.py" <<'PY'
+import base64, json, re, sys, zlib
+from decimal import ROUND_HALF_UP, Decimal
+pdfpad, pdftekst, runpad, naam = sys.argv[1:]
+run = json.loads(open(runpad).read().strip(), parse_float=Decimal)
+paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
+p1, p2, p3 = paginas[:3]
+D = Decimal
+def pct(w, n=1):
+    return f"{(D(w) * 100).quantize(D(1).scaleb(-n), ROUND_HALF_UP)}".replace(".", ",").replace("-", "−") + "%"
+def kort(w):  # q en houdgrens: 10% in plaats van 10,0%
+    return pct(w).replace(",0%", "%")
+def euro(w):
+    tekst = f"{D(w).quantize(D('.01'), ROUND_HALF_UP):,.2f}"
+    return "€" + tekst.replace(",", " ").replace(".", ",").replace(" ", ".")
+def keer(w):
+    return f"{D(w).quantize(D('.1'), ROUND_HALF_UP)}".replace(".", ",").replace("-", "−") + "×"
+def bruikbaar(m):
+    return isinstance(m, dict) and m.get("status") == "bruikbaar" and m.get("waarde") is not None
+def staat(tekst, waar=p1, wat="p. 1"):
+    assert tekst in waar, (wat, tekst, waar[:3000])
+    print("P1 GETOETST" if waar is p1 else "GETOETST", tekst)
+
+assert run["versie"] == 6, ("rekenversie", run["versie"])
+# Spec 1 en Ahold: de opgeslagen underlying marge 2025 is 4,0% ± 0,1 pp (Q4 2025 Summary Report, p. 3).
+jaren = {j["jaar"]: j["m"] for j in run["jaren"]}
+marge = jaren["2025"]["underlying_marge"]
+assert bruikbaar(marge) and abs(D(marge["waarde"]) - D("0.040")) <= D("0.001"), marge
+print("UNDERLYING MARGE 2025", marge["waarde"])
+
+# Kop (#1–#4) en advies met vier koppen (spec 3).
+assert re.match(re.escape(naam) + r" · \S+ ", p1), ("p. 1 naam en ticker", p1[:200])
+staat(euro(run["p0"]))
+hg = "uit" if run["houdgrens"] is None else kort(run["houdgrens"])
+staat(f"horizon {run['h']} jaar · eis {kort(run['q'])} · houdgrens {hg}")
+staat("· advies ")
+staat("ADVIES · O Houden")
+zone = run["modelzone"]["waarde"]
+if zone != "HOUDEN":
+    staat(f"Modelzone {zone} (M) · these (O): ")
+grens = [veld for veld in ("koopgrens", "houdprijs")
+         if bruikbaar(run["afstanden"][veld]) and abs(D(run["afstanden"][veld]["waarde"])) <= D("0.01")]
+label = {("koopgrens",): "op de grens met Kopen", ("houdprijs",): "op de grens met Verkopen",
+         ("koopgrens", "houdprijs"): "Op beide modelgrenzen"}.get(tuple(grens))
+for tekst in ("op de grens met Kopen", "op de grens met Verkopen", "Op beide modelgrenzen"):
+    assert (tekst in p1) is (tekst == label), ("grenslabel", tekst, run["afstanden"])
+staat("Kwaliteit O Stabiele winkelmarge")
+for kop in ("KANS · O Omzetgroei Verenigde Staten", "RISICO · O Margedruk",
+            "VOLGMOMENT · O Jaarcijfers 2026"):
+    staat(kop)
+# Rendement, prijs en koersladder (#7–#15).
+if bruikbaar(run["irr"]):
+    staat(pct(run["irr"]["waarde"]) + " p.j.")
+staat(f"eis {kort(run['q'])}")
+if bruikbaar(run["v0"]):
+    boven = "Boven" if D(run["p0"]) > D(run["v0"]["waarde"]) else "Onder"
+    staat(f"{boven} waarde bij kₑ {pct(run['ke'])}")
+    staat("V0 " + euro(run["v0"]["waarde"]))
+if bruikbaar(run["omslag_k_e"]):
+    staat("omslag-kₑ " + pct(run["omslag_k_e"]["waarde"]))
+if bruikbaar(run["koopgrens"]):
+    staat(euro(run["koopgrens"]["waarde"]))
+    staat("Kopen t/m " + euro(run["koopgrens"]["waarde"]))
+if bruikbaar(run["houdprijs"]):
+    staat("Verkopen boven " + euro(run["houdprijs"]["waarde"]))
+staat("nu " + euro(run["p0"]))
+assert re.search(r"slotbereik 12 maanden \(F\) \[\d+\]", p1) or \
+    "[ontbreekt: koersbereik laatste 12 maanden]" in p1, "slotbereik"
+# Kaarten (#16–#17): verkoopmaatstaf, uitkering, marges, groei en de twee kerncijfers.
+staat("Prijs: wat betaal je?")
+staat("koers/FCFE · ")
+staat("Terug aan aandeelhouders")
+laatste = sorted(jaren)[-3:]
+waarden = []
+for j in laatste:
+    for veld in ("underlying_marge", "ebitmarge"):
+        m = jaren[j][veld]
+        waarden.append(f"{(D(m['waarde']) * 100).quantize(D('.1'), ROUND_HALF_UP)}".replace(".", ",")
+                       if bruikbaar(m) else "—")
+staat(" ".join(waarden) + " " + " ".join(laatste))
+print("MARGES", dict(zip(laatste, zip(waarden[::2], waarden[1::2]))))
+for j in laatste:
+    g = jaren[j]["omzetgroei"]
+    if bruikbaar(g):
+        staat(f"{j} " + ("+" if D(g["waarde"]) > 0 else "") + pct(g["waarde"]))
+kas = run["kas"]
+staat((pct(kas["waarde"]) if bruikbaar(kas) else kas["status"])
+      + " kasrendement J1 · FCFE Basis op beurswaarde (M)")
+schuld = jaren[laatste[-1]]["nettoschuld_ebitda"]
+staat((keer(schuld["waarde"]) if bruikbaar(schuld) else schuld["status"])
+      + f" nettoschuld incl. leases / EBITDA {laatste[-1]} (M)")
+# Scenario's en stresspad (#18).
+ROLLEN = {"negatief": "Negatief", "bescheiden tegenvaller": "Tegenvaller", "basis": "Basis",
+          "positief": "Positief"}
+for sc in run["scenarios"]:
+    rij = f"{ROLLEN[sc['rol']]} · {pct(sc['gewicht'], 0)} "
+    staat(rij + (pct(sc["irr"]["waarde"]) if bruikbaar(sc["irr"]) else sc["irr"]["status"]))
+verlies = run["stress"]["verlies_p0"]
+pad = f"Stresspad {ROLLEN[run['stress']['rol']]}: "
+if not bruikbaar(verlies):
+    staat(pad + verlies["status"])
+elif D(verlies["waarde"]) > 0:
+    staat(pad + "verlies " + pct(verlies["waarde"]))
+elif D(verlies["waarde"]) < 0:
+    staat(pad + "winst " + pct(-D(verlies["waarde"])))
+else:
+    staat(pad + "0%")
+limiet = run["positielimiet"]
+staat("positielimiet " + (pct(limiet["waarde"], 0) if bruikbaar(limiet) else limiet["status"]))
+# Omslag (#19): p. 1 en p. 3 noemen dezelfde verkoopmaatstaf en omslagmultiples, of dezelfde lacune.
+staat("Wat laat het advies omslaan?")
+if "[ontbreekt: curve]" in p3:
+    staat("[ontbreekt: curve]")
+    assert "Kopen vanaf" not in p1 and "Verkopen onder" not in p1, "ankers zonder curve"
+    print("OMSLAG: dezelfde curvelacune op p. 1 en p. 3")
+else:
+    staat(f"koers/FCFE over {run['h']} jaar")
+    model = re.search(r"model koers/FCFE ([\d.,]+×)", p3)
+    kopen = re.search(r"modelzone KOPEN ≥ koers/FCFE ([\d.,]+×)", p3)
+    houden = re.search(r"modelzone HOUDEN ≥ koers/FCFE ([\d.,]+×)", p3)
+    assert model, ("p. 3 model", p3[:1500])
+    staat("model " + model[1])
+    if kopen:
+        staat("Kopen vanaf " + kopen[1])
+    if houden:
+        staat("Verkopen onder " + houden[1])
+    print("OMSLAG GETOETST", model[1], kopen and kopen[1], houden and houden[1])
+staat("F feit · M model · O oordeel · verdieping en bronnen p. 2–5")
+# Voetnoten p. 2 en p. 3: de rekenversie van de run.
+staat("M = run (rekenversie 6)", p2, "p. 2")
+staat("uit de run (rekenversie 6)", p3, "p. 3")
+
+# Spec 5 en palet: lettergrootte van p. 1 en de Negatief-kleur, uit de paginastromen.
+pdf = open(pdfpad, "rb").read()
+objecten = {int(n): body for n, body in re.findall(rb"(\d+) 0 obj\r?\n(.*?)endobj", pdf, re.DOTALL)}
+kids = [int(k) for k in re.findall(rb"(\d+) 0 R", re.search(rb"/Kids \[([^\]]*)\]", pdf)[1])]
+def stroom(pagina):
+    inhoud = int(re.search(rb"/Contents (\d+) 0 R", objecten[kids[pagina]])[1])
+    ruw = re.search(rb"stream\r?\n(.*?)endstream", objecten[inhoud], re.DOTALL)[1].strip()
+    if ruw.endswith(b"~>"):
+        ruw = base64.a85decode(ruw[:-2])
+    return zlib.decompress(ruw).decode("latin-1")
+def kleuren(tekst):
+    return {"#" + "".join(f"{round(float(v) * 255):02x}" for v in m)
+            for m in re.findall(r"([\d.]+) ([\d.]+) ([\d.]+) rg", tekst)}
+eerste = stroom(0)
+# De voorpagina schaalt 900 pagina-eenheden naar A4; alle tekst van p. 1 staat na die schaal.
+schaal = next(m for m in re.finditer(r"([\d.]+) 0 0 ([\d.]+) 0 0 cm", eerste) if float(m[1]) != 1)
+groottes = [float(g) for g in re.findall(r"/F\d+(?:\+\d+)? ([\d.]+) Tf", eerste[schaal.end():])]
+schaal = float(schaal[1])
+kleinste = min(groottes) * schaal
+assert kleinste >= 7.5, ("lettergrootte p. 1", kleinste)
+print("KLEINSTE LETTER P. 1", round(kleinste, 2), "pt over", len(groottes), "tekstblokken")
+for nr in (0, 1):
+    assert "#5c2f0e" in kleuren(stroom(nr)), ("Negatief-kleur ontbreekt", nr + 1)
+assert "#b4561a" not in kleuren(eerste), "vroegere Negatief-kleur op p. 1"
+print("PALET GETOETST: Negatief #5c2f0e op p. 1 en p. 2")
+print("VOORPAGINA GETOETST")
+PY
+    db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
+    naam=$(tr -d '\r\n' <"$out")
+    must python3 "$scratch/voorpagina-controle.py" "$scratch/voorpagina.pdf" "$scratch/voorpagina.txt" \
+        "$scratch/voorpagina-run.json" "$naam"
+    expect "VOORPAGINA GETOETST"
+    say "Advies met vier koppen vastgelegd op $voorpagina_advies"
+    run_url "Rapport-voorpagina (klik Rapport maken)" "$security_id" "$r2_run"
 }
 
 stap_advies() {

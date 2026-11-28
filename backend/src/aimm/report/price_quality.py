@@ -12,7 +12,16 @@ from collections.abc import Sequence
 from typing import Any
 from xml.sax.saxutils import escape
 
-from aimm.report.canvas import A4, HexColor, Paragraph, ParagraphStyle, glyph_width, stringWidth
+from aimm.report.canvas import (
+    A4,
+    SCENARIO_COLORS,
+    SCENARIO_TEXT,
+    HexColor,
+    Paragraph,
+    ParagraphStyle,
+    glyph_width,
+    stringWidth,
+)
 from aimm.report.fonts import register_fonts
 
 type Data = dict[str, Any]
@@ -24,13 +33,8 @@ LINE = "#d9dee5"
 AXIS = "#8a939f"
 PALE = "#f3f5f8"
 GLYPHS = "−→≈≥≤"
-COLORS = {
-    "negatief": "#a3470d",
-    "tegenvaller": "#d98b3a",
-    "basis": "#4f86c6",
-    "positief": "#1f3f73",
-}
-TEXT_COLORS = dict(COLORS, tegenvaller="#9a5a14", basis="#3a6fae")
+COLORS = SCENARIO_COLORS
+TEXT_COLORS = SCENARIO_TEXT
 SHORT = {"negatief": "Neg", "tegenvaller": "Teg", "basis": "Basis", "positief": "Pos"}
 
 

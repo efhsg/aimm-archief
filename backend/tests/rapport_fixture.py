@@ -1,4 +1,4 @@
-"""Een v5-run met onderbouwd advies als rapportinvoer, zonder database (R2-kerntests)."""
+"""Een v6-run met onderbouwd advies als rapportinvoer, zonder database (R2-kerntests)."""
 
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -55,10 +55,12 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
     uitkeringsbasis: Uitkeringsbasis = "beleid",
     n: int = 1,
     opening: dict[str, Any] | None = None,
+    historie: list[Any] | None = None,
 ) -> Document:
-    """Een berekende v5-run; `ebitda_nul` geeft EV/EBITDA-verkoop met EBITDA nul op elk pad.
+    """Een berekende v6-run; `ebitda_nul` geeft EV/EBITDA-verkoop met EBITDA nul op elk pad.
     `jaar1` wijzigt de jaarinvoer van elk pad, `buffer` is de buffer op elk jaarultimo, `n` is
-    het aantal modeljaren bij H=1 en `opening` wijzigt de beginbalans."""
+    het aantal modeljaren bij H=1, `opening` wijzigt de beginbalans en `historie` geeft de
+    boekjaarrijen van het snapshot."""
     if ebitda_nul:
         basis = _met_verkoop(
             _invoer(jaren=(replace(JAAR, ebitmarge=D(0)),)),
@@ -104,7 +106,7 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
             "gevoeligheden[1]": {"reden": "Proef"},
         },
         "aanvullend": {
-            "historie": [],
+            "historie": historie or [],
             "gevoeligheden": [gevoeligheid, blokkade],
             "waarderingsbasis": {
                 "maatstaf_op_h": D(10),
@@ -135,7 +137,7 @@ def rapportinvoer(
     opgelost = cast(Document, uitvoer.pop("_opgelost"))
     effect = uuid4()
     run = Run(
-        uuid4(), effect, uuid4(), None, {}, opgelost, uitvoer, 5, "3.0", "", datetime.now(UTC)
+        uuid4(), effect, uuid4(), None, {}, opgelost, uitvoer, 6, "3.0", "", datetime.now(UTC)
     )
     periode = ReportingPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31))
     bedrijf = uuid4()

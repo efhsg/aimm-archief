@@ -1,7 +1,7 @@
-"""V5-uitvoer uit de rekenkern, vastgelegde bronwaarden en normen."""
+"""V6-uitvoer uit de rekenkern, vastgelegde bronwaarden en normen."""
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Context, Decimal, localcontext
 from math import ceil, floor
 from typing import cast
@@ -145,16 +145,51 @@ def _gevoeligheden(
     return uitvoer
 
 
-def _jaarmaatstaven(waarden: dict[str, Decimal]) -> Document:
+def _quotient(teller: Decimal | None, noemer: Decimal | None, ontbreekt: str, nul: str) -> Maat:
+    """Teller / noemer, of een status met reden bij ontbrekende invoer of een niet-positieve
+    noemer."""
+    if teller is None or noemer is None:
+        return niet_van_toepassing(ontbreekt)
+    if noemer <= NUL:
+        return niet_van_toepassing(nul)
+    return Maat(teller / noemer, "bruikbaar", ())
+
+
+def _jaarmaatstaven(waarden: dict[str, Decimal], vorige: dict[str, Decimal] | None) -> Document:
+    """Maatstaven van één boekjaar; `vorige` zijn de waarden van het direct voorafgaande
+    boekjaar, of None als dat er niet is."""
     ebit = waarden.get("bedrijfsresultaat_ifrs")
     afschrijving = waarden.get("afschrijvingen_amortisatie")
     omzet = waarden.get("netto_omzet")
     cfo = waarden.get("operationele_kasstroom")
     capex = waarden.get("capex_totaal")
+    ebitda = ebit + afschrijving if ebit is not None and afschrijving is not None else None
+    schuld = waarden.get("bruto_schuld_zonder_leases")
+    leases = waarden.get("leaseverplichtingen")
+    cash = waarden.get("liquide_middelen")
+    nettoschuld = (
+        schuld + leases - cash
+        if schuld is not None and leases is not None and cash is not None
+        else None
+    )
+    if vorige is None:
+        omzetgroei = niet_van_toepassing("Geen direct voorafgaand boekjaar.")
+    else:
+        verhouding = _quotient(
+            omzet,
+            vorige.get("netto_omzet"),
+            "Netto-omzet van dit of het voorgaande boekjaar ontbreekt.",
+            "Netto-omzet van het voorgaande boekjaar is niet positief.",
+        )
+        omzetgroei = (
+            verhouding
+            if verhouding.waarde is None
+            else Maat(verhouding.waarde - EEN, "bruikbaar", ())
+        )
     return {
         "ebitda": document_van(
-            Maat(ebit + afschrijving, "bruikbaar", ())
-            if ebit is not None and afschrijving is not None
+            Maat(ebitda, "bruikbaar", ())
+            if ebitda is not None
             else niet_van_toepassing("EBIT of afschrijvingen ontbreken.")
         ),
         "ebitmarge": document_van(
@@ -167,7 +202,36 @@ def _jaarmaatstaven(waarden: dict[str, Decimal]) -> Document:
             if cfo is not None and capex is not None
             else niet_van_toepassing("Operationele kasstroom of capex ontbreekt.")
         ),
+        "underlying_marge": document_van(
+            _quotient(
+                waarden.get("underlying_bedrijfsresultaat"),
+                omzet,
+                "Underlying bedrijfsresultaat of netto-omzet ontbreekt.",
+                "Netto-omzet is niet positief.",
+            )
+        ),
+        "omzetgroei": document_van(omzetgroei),
+        "nettoschuld_ebitda": document_van(
+            _quotient(
+                nettoschuld,
+                ebitda,
+                "Schuld zonder leases, leaseverplichtingen, liquide middelen of EBITDA ontbreekt.",
+                "EBITDA is niet positief.",
+            )
+        ),
     }
+
+
+def kasrendement_j1(uitvoer: Uitvoer, invoer: Invoer) -> Maat:
+    """FCFE van Basis in jaar 1 gedeeld door de beurswaarde P0 maal openingsaandelen."""
+    basis = next((s for s in uitvoer.scenarios if s.rol == "basis"), None)
+    fcfe = basis.jaren[0].cash_fcfe if basis is not None and basis.jaren else None
+    return _quotient(
+        fcfe,
+        invoer.p0 * invoer.opening.aandelen,
+        "FCFE van Basis in jaar 1 ontbreekt.",
+        "De beurswaarde (P0 maal aandelen) is niet positief.",
+    )
 
 
 def _historie(rijen: Json, invoerwaarden: Document, uitvoer: Document) -> Document:
@@ -176,10 +240,15 @@ def _historie(rijen: Json, invoerwaarden: Document, uitvoer: Document) -> Docume
     ev_reeks: list[tuple[str, Decimal]] = []
     waarden: dict[str, Decimal] = {}
     laatste_jaar = None
+    vorig_einde: date | None = None
     for item in cast(list[Json], rijen):
         jaar = _object(item)
         laatste_jaar = str(jaar["jaar"])
+        vorige = waarden
         waarden = {pad: _decimaal(getal, pad) for pad, getal in _object(jaar["waarden"]).items()}
+        begin = date.fromisoformat(str(jaar["begin"]))
+        direct = vorig_einde is not None and vorig_einde + timedelta(days=1) == begin
+        vorig_einde = date.fromisoformat(str(jaar["einde"]))
         koers = jaar["koers"]
         slotkoers = (
             _meetwaarde(_object(koers)["slotkoers"], "slotkoers") if koers is not None else None
@@ -195,7 +264,7 @@ def _historie(rijen: Json, invoerwaarden: Document, uitvoer: Document) -> Docume
                 "begin": jaar["begin"],
                 "einde": jaar["einde"],
                 "koers": koers,
-                "maatstaven": _jaarmaatstaven(waarden),
+                "maatstaven": _jaarmaatstaven(waarden, vorige if direct else None),
                 "multiples": document_van(multiples),
             }
         )
@@ -510,6 +579,7 @@ def bereken_run(invoer: Invoer, opgelost: Document) -> Document:
                 invoer, extra.get("gevoeligheden"), houdgrens, herkomst
             ),
             "historie": _historie(extra["historie"], invoerwaarden, uitvoer),
+            "kasrendement_j1": document_van(kasrendement_j1(basis, invoer)),
             "waardering": {
                 **_waardering(basis, invoer, houdgrens, houdprijs),
                 "curve": _waarderingscurve(basis, invoer, houdgrens, extra.get("waarderingsbasis")),

@@ -1,8 +1,8 @@
 # ruff: noqa: RUF001 — Nederlandse typografie (maalteken, kastlijn) in rapportteksten
 """Vertaal de publieke contracten naar schema 8 van de rapportmodule (R2, Resultaat 3).
 
-Eén pad: `schema8`. Elke financiële waarde komt uit de opgeslagen run (rekenversie 5) of uit
-het snapshot van de run; hier wordt niets nagerekend. Wel: weergaveafronding, teksten,
+Eén pad: `schema8`. Elke financiële waarde komt uit de opgeslagen run (rekenversie 5 of hoger) of
+uit het snapshot van de run; hier wordt niets nagerekend. Wel: weergaveafronding, teksten,
 lacunes ('[ontbreekt: …]'), opgeslagen statussen met hun redenen en de bronregistratie.
 Een ontbrekend of ongeldig verplicht veld geeft ValueError met de oorzaak.
 """
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from contextlib import suppress
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
@@ -36,7 +36,6 @@ type Data = dict[str, Any]
 
 FCFE_DEFINITIE = "Operationele kasstroom min investeringen plus netto schuldopname."
 GEEN_ADVIES = "GEEN ADVIES"
-VOLGENS_MODELZONE = "advies volgens modelzone, geen aanbeveling"
 _MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 _ROLLEN = {
     "negatief": "Negatief",
@@ -519,8 +518,9 @@ def _koersbereik(ctx: _Context) -> Data | None:
         "high": float(bereik.high.close),
         "low_label": f"laag {datum_kort(bereik.low.trade_date)} · {centen(bereik.low.close)}",
         "high_label": f"hoog {datum_kort(bereik.high.trade_date)} · {centen(bereik.high.close)}",
-        "label": f"Slotbereik {datum_kort(begin + timedelta(days=1))}–{datum_kort(eind)} "
-        f"(F) [{nummer}]",
+        # Het venster: de 12 maanden tot en met de koersdatum (begin exclusief).
+        "label": f"slotbereik 12 maanden (F) [{nummer}]",
+        "window": f"{datum_kort(begin + timedelta(days=1))}–{datum_kort(eind)}",
     }
 
 
@@ -666,24 +666,267 @@ def _gevoeligheden(ctx: _Context) -> list[Data]:
     return uitkomst
 
 
-def _geldmaat(ctx: _Context, m: Maat, veld: str) -> str:
-    if not m.bruikbaar or m.waarde is None:
-        return _of_ontbreekt(m, veld, "{}")
-    return ctx.geld(m.waarde)
+_ADVIEZEN = {
+    "KOPEN": "Kopen",
+    "HOUDEN": "Houden",
+    "AFBOUWEN": "Afbouwen",
+    "VERKOPEN": "Verkopen",
+    "ONVOLDOENDE BASIS": "Onvoldoende basis",
+}
+NIET_IN_VERSIE = "niet in deze versie"
+# Rekenversie waarin de vier rekenvelden van p. 1 bestaan; een oudere run toont NIET_IN_VERSIE.
+_VELDVERSIE = 6
+_GRENS = Decimal("0.01")
 
 
-def _afstanden(afstanden: Document) -> str | None:
-    """De opgeslagen grensafstanden tot K(q) en K(houdgrens), op weergaveprecisie."""
-    delen = []
-    for veld, naam in (("koopgrens", "koopgrens"), ("houdprijs", "houdprijs")):
-        m = maat(afstanden.get(veld), f"grensafstanden.{veld}")
-        if m.bruikbaar and m.waarde is not None:
-            teken = "+" if m.waarde > 0 else ""
-            delen.append(f"{teken}{procent(m.waarde)} tot {naam}")
-    return " · ".join(delen) or None
+def _kop(ctx: _Context, veld: str) -> str:
+    """De onderbouwingskop (O): tekst vóór de eerste ': ' met 1 tot 40 tekens, anders een lacune."""
+    regel = ctx.oordelen.get(veld)
+    if regel is None:
+        return ontbreekt(veld)
+    kop, scheiding, _ = str(regel["text"]).partition(": ")
+    return kop if scheiding and kop.strip() and len(kop) <= 40 else ontbreekt("kop")
 
 
-def _pagina1(ctx: _Context) -> Data:
+def _op_de_grens(afstanden: Document) -> str | None:
+    """Het grenslabel uit de opgeslagen, ongeronde grensafstanden (bruikbaar, |afstand| ≤ 1%)."""
+    raak = []
+    for veld in ("koopgrens", "houdprijs"):
+        gegevens = _object(afstanden.get(veld), f"grensafstanden.{veld}")
+        afstand = _decimaal(gegevens.get("waarde"))
+        raak.append(
+            gegevens.get("status") == "bruikbaar"
+            and afstand is not None
+            and afstand.copy_abs() <= _GRENS
+        )
+    koop, houd = raak
+    if koop and houd:
+        return "both"
+    return "buy" if koop else "sell" if houd else None
+
+
+def _veld(ctx: _Context, document: Json, pad: str) -> Maat:
+    """Een rekenveld van rekenversie 6; een oudere run kent het veld niet."""
+    if ctx.invoer.run.calculation_version < _VELDVERSIE:
+        return Maat(None, NIET_IN_VERSIE, ())
+    return maat(document, pad)
+
+
+def _marges(ctx: _Context, boekjaren: list[Document]) -> Data:
+    """Underlying en gerapporteerde EBIT-marge van de laatste drie boekjaren (M) en de EBIT-marge
+    van Basis in jaar 1 uit de opgeloste invoer."""
+    rijen, noten = [], []
+    for jaar in boekjaren[-3:]:
+        label = str(jaar.get("jaar"))
+        maatstaven = _object(jaar.get("maatstaven"), "maatstaven")
+        rij: Data = {"year": label}
+        for sleutel, naam, m in (
+            ("underlying", "underlying", _veld(ctx, maatstaven.get("underlying_marge"), "marge")),
+            ("reported", "gerapporteerd", maat(maatstaven.get("ebitmarge"), "ebitmarge")),
+        ):
+            rij[sleutel] = m.waarde if m.bruikbaar else None
+            if not m.bruikbaar:
+                noten.append((naam, label, m))
+        rijen.append(rij)
+    basis = next(
+        (
+            s
+            for s in _lijst(ctx.waarden.get("scenarios", []), "waarden.scenarios")
+            if isinstance(s, dict) and s.get("rol") == "basis"
+        ),
+        None,
+    )
+    jaren = basis.get("jaren") if basis else None
+    model = (
+        getal(_object(jaren[0], "jaren[0]").get("ebitmarge"))
+        if isinstance(jaren, list) and jaren
+        else None
+    )
+    return {
+        "rows": rijen,
+        "model": model,
+        "model_label": None if model is None else "model " + procent(model),
+        "notes": _noten(noten),
+        "reason": None if rijen else ontbreekt("kerncijfers"),
+    }
+
+
+def _noten(noten: list[tuple[str, str, Maat]]) -> list[list[str]]:
+    """Per waarde zonder getal: de lange vorm (status met redenen) en de korte (status), één
+    keer per maatstaf en status met de boekjaren erbij."""
+    groepen: dict[tuple[str, str, str], list[str]] = {}
+    for naam, jaar, m in noten:
+        groepen.setdefault((naam, m.reden(), m.status), []).append(jaar)
+    return [
+        [f"{naam} {', '.join(jaren)}: {reden}", f"{naam} {', '.join(jaren)}: {status}"]
+        for (naam, reden, status), jaren in groepen.items()
+    ]
+
+
+def _omzet(ctx: _Context, boekjaren: list[Document]) -> Data:
+    """Netto-omzet (F) van de laatste drie boekjaren uit het snapshot, met de omzetgroei (M) van
+    de run voor hetzelfde boekjaar."""
+    jaren = _jaarwaarden(ctx, "netto_omzet", 3)
+    if not jaren:
+        return {"rows": [], "reason": ontbreekt("kerncijfers"), "notes": []}
+    deler, naam = _schaal([float(w.value) for w, _ in jaren])
+    groei = {
+        str(j.get("jaar")): _object(j.get("maatstaven"), "maatstaven").get("omzetgroei")
+        for j in boekjaren
+    }
+    rijen, noten = [], []
+    for waarde, nummers in jaren:
+        label = waarde.period.label if waarde.period else ""
+        m = (
+            _veld(ctx, groei[label], "omzetgroei")
+            if label in groei or ctx.invoer.run.calculation_version < _VELDVERSIE
+            else Maat(None, ontbreekt("omzetgroei"), ())
+        )
+        if not m.bruikbaar:
+            noten.append(("groei", label, m))
+        rijen.append(
+            {
+                "year": label,
+                "value": float(waarde.value) / deler,
+                "label": f"{float(waarde.value) / deler:.1f}".replace(".", ","),
+                "refs": nummers,
+                "growth": m.waarde if m.bruikbaar else None,
+                "growth_label": (
+                    ("+" if (m.waarde or 0) > 0 else "") + procent(m.waarde)
+                    if m.bruikbaar and m.waarde is not None
+                    else "—"
+                ),
+            }
+        )
+    valuta = jaren[-1][0].currency or ctx.valuta
+    return {"rows": rijen, "unit": f"{naam} {valuta}".strip(), "notes": _noten(noten)}
+
+
+def _kerncijfer(m: Maat, opmaak: Any) -> Data:
+    if m.bruikbaar and m.waarde is not None:
+        return {"value": opmaak(m.waarde), "status": None}
+    return {"value": None, "status": m.status if m.status == NIET_IN_VERSIE else m.kort()}
+
+
+def _kerncijfers(ctx: _Context, boekjaren: list[Document]) -> list[Data]:
+    kas = _veld(ctx, ctx.uitvoer.get("kasrendement_j1"), "kasrendement_j1")
+    if boekjaren:
+        laatste = boekjaren[-1]
+        jaar = str(laatste.get("jaar"))
+        schuld = _veld(
+            ctx,
+            _object(laatste.get("maatstaven"), "maatstaven").get("nettoschuld_ebitda"),
+            "nettoschuld_ebitda",
+        )
+    else:
+        jaar, schuld = "", Maat(None, ontbreekt("kerncijfers"), ())
+    return [
+        _kerncijfer(kas, procent) | {"label": "kasrendement J1 · FCFE Basis op beurswaarde (M)"},
+        _kerncijfer(schuld, _multipletekst)
+        | {"label": f"nettoschuld incl. leases / EBITDA {jaar} (M)".replace("  ", " ")},
+    ]
+
+
+def _historiemaatstaf(ctx: _Context, ladder: Data) -> Data:
+    """#16a: de verkoopmaatstaf van Basis bij P0 tegenover haar eigen historie (lacunes van de
+    bestaande maatstafcontrole)."""
+    naam = ladder.get("metric_label")
+    if naam is None:
+        return {"label": None, "reason": ladder.get("reason", ontbreekt("maatstaf"))}
+    historie = _object(ctx.uitvoer.get("historie"), "historie")
+    punten: list[Data] = []
+    jaren: list[str] = []
+    if naam == "EV/EBITDA":
+        for jaar in _lijst(historie.get("boekjaren", []), "boekjaren"):
+            gegevens = _object(jaar, "boekjaren[]")
+            ev = maat(_object(gegevens.get("multiples"), "multiples").get("ev_ebitda"), "ev_ebitda")
+            if ev.bruikbaar and ev.waarde is not None:
+                punten.append({"label": str(gegevens.get("jaar")), "value": ev.waarde})
+        band = historie.get("ev_band")
+        if isinstance(band, dict) and ladder.get("history"):
+            jaren = [str(j) for j in _lijst(band.get("jaren", []), "historie.ev_band.jaren")]
+    return {
+        "label": naam,
+        "years": f"{jaren[0]}–{jaren[-1]}" if jaren else None,
+        "now": ladder.get("current"),
+        "band": ladder.get("history") or [],
+        "points": punten,
+        "reason": " ".join(ladder.get("limitations", [])) or None,
+    }
+
+
+def _omslag(ctx: _Context, ladder: Data, curve: Data) -> Data:
+    """#19b: de drie opgeslagen curveankers in de verkoopmaatstaf van Basis, alleen bij een
+    passende grondslag; anders dezelfde curvelacune als p. 3."""
+    naam = ladder.get("metric_label")
+    multiple = curve["multiple"]
+    titel = f"{naam or 'Verkoopmaatstaf'} over {ctx.h} jaar"
+    if naam is None or not curve["points"]:
+        return {"title": titel, "reason": " ".join(curve["limitations"]) or ontbreekt("curve")}
+    negatief = None
+    basis = _basispad(ctx)
+    for scenario in ctx.scenarios():
+        if scenario.get("rol") == "negatief" and basis is not None:
+            eigen, basiswaarde = (
+                _verkoopmultiple(s, verkoopsoort(basis)) for s in (scenario, basis)
+            )
+            if eigen is not None and eigen != basiswaarde:
+                negatief = eigen
+    return {
+        "title": titel,
+        "metric": naam,
+        "model": multiple["model"],
+        "hold": multiple["hold"],
+        "required": multiple["required"],
+        "now": multiple["now"],
+        "band": ladder.get("history") or [],
+        "negative": negatief,
+        "reason": " ".join(curve["limitations"]) or None,
+    }
+
+
+def _verkoopmultiple(scenario: Document, soort: str | None) -> float | None:
+    """De opgeslagen verkoopmultiple van een pad in de maatstaf `soort`, of None."""
+    if soort is None or verkoopsoort(scenario) != soort:
+        return None
+    aanname = scenario.get("verkoopaanname")
+    sleutel = {"P/FCFE": "p_fcfe", "EV/EBITDA": "ev_ebitda"}[soort]
+    waarde = aanname.get(sleutel) if isinstance(aanname, dict) else None
+    with suppress(ValueError):
+        return getal(waarde)
+    return None
+
+
+def _stresspad(ctx: _Context) -> Data:
+    stress = _object(ctx.uitvoer.get("stress"), "stress")
+    rol = str(stress.get("rol"))
+    verlies = maat(stress.get("verlies_p0"), "stress.verlies_p0")
+    pad = f"Stresspad {_ROLLEN.get(rol, rol)}: "
+    if not verlies.bruikbaar or verlies.waarde is None:
+        tekst, soort = pad + verlies.status, "status"
+    elif verlies.waarde > 0:
+        tekst, soort = pad + "verlies " + procent(verlies.waarde), "loss"
+    elif verlies.waarde < 0:
+        tekst, soort = pad + "winst " + procent(-verlies.waarde), "gain"
+    else:
+        tekst, soort = pad + "0%", "zero"
+    limiet = ctx.positielimiet
+    return {
+        "text": tekst,
+        "kind": soort,
+        # De lange en de korte vorm; de renderer kiest wat in het vak past.
+        "limit": [
+            "positielimiet " + vorm
+            for vorm in (
+                [procent(limiet.waarde, 0)] * 2
+                if limiet.bruikbaar and limiet.waarde is not None
+                else [_of_ontbreekt(limiet, "positielimiet", "{}", kort=True), limiet.status]
+            )
+        ],
+    }
+
+
+def _pagina1(ctx: _Context, ladder: Data, curve: Data) -> Data:
     run = ctx.uitvoer
     methode = _object(run.get("methode"), "methode")
     if methode.get("kasstroombasis") != "fcfe":
@@ -693,166 +936,139 @@ def _pagina1(ctx: _Context) -> Data:
     afwijkend = aanbeveling is not None and (zone is None or zone != ctx.advies)
     q_tekst = procent(ctx.q, 1).replace(",0%", "%")
     h_tekst = "uit" if ctx.houdgrens is None else procent(ctx.houdgrens, 1).replace(",0%", "%")
-    irr_waarde = ctx.irr.waarde if ctx.irr.bruikbaar else None
-    marge = (
-        f"{(ctx.irr.waarde - ctx.q) * 100:+.1f}".replace(".", ",") + f" pp t.o.v. q {q_tekst}"
-        if irr_waarde is not None and ctx.irr.waarde is not None
-        else None
-    )
-    afstanden = _object(run.get("grensafstanden"), "grensafstanden")
-    koopafstand = maat(afstanden.get("koopgrens"), "grensafstanden.koopgrens")
-    stress = run.get("stress")
-    stressverlies = (
-        maat(_object(stress, "stress").get("verlies_p0"), "stress.verlies_p0")
-        if isinstance(stress, dict)
-        else None
-    )
+    p0_refs = _p0_bronnen(ctx)
+    koersbereik = _koersbereik(ctx)  # na P0: de levering houdt het nummer van P0
+    rechts = " ".join([f"slotkoers {datum_kort(ctx.koersdatum)}", *(f"[{n}]" for n in p0_refs)])
+    if aanbeveling is not None:
+        advies: Data = {"label": "ADVIES · O", "text": _ADVIEZEN.get(ctx.advies, ctx.advies)}
+        rechts += " · advies " + datum_kort(aanbeveling.tijdstip.date())
+    elif zone is not None:
+        advies = {"label": "ADVIES · M", "text": _ADVIEZEN.get(zone, zone)}
+    else:
+        advies = {"label": "ADVIES", "text": "geen advies", "status": ctx.modelzone.kort()}
+    advies["boundary"] = _op_de_grens(_object(run.get("grensafstanden"), "grensafstanden"))
+    duiding = None
+    if afwijkend and aanbeveling is not None:
+        duiding = (
+            f"Modelzone {zone if zone is not None else ctx.modelzone.reden()} (M) · "
+            f"these (O): {aanbeveling.these}"
+        )
+    irr = ctx.irr.waarde if ctx.irr.bruikbaar else None
+    ke = getal(run.get("eigenvermogenskosten"))
+    waardering = _object(run.get("waardering"), "waardering")
+    v0 = maat(waardering.get("gewogen_v0"), "waardering.gewogen_v0")
+    omslag_ke = maat(run.get("omslag_k_e"), "omslag_k_e")
+    ke_tekst = procent(ke) if ke is not None else ontbreekt("eigenvermogenskosten")
+    if v0.bruikbaar and v0.waarde is not None:
+        prijs: Data = {
+            "title": ("Boven" if ctx.p0 > v0.waarde else "Onder") + f" waarde bij kₑ {ke_tekst}",
+            "v0": v0.waarde,
+            "v0_label": "V0 " + ctx.geld(v0.waarde),
+        }
+    else:
+        prijs = {"title": f"Waarde bij kₑ {ke_tekst}", "v0": None, "status": v0.kort()}
+    prijs["p0_label"] = "P0 " + ctx.geld(ctx.p0)
+    # De lange en de korte vorm; de renderer kiest wat in het vak past.
+    prijs["switch"] = [
+        "omslag-kₑ " + vorm
+        for vorm in (
+            [procent(omslag_ke.waarde)] * 2
+            if omslag_ke.bruikbaar and omslag_ke.waarde is not None
+            else [omslag_ke.kort(), omslag_ke.status]
+        )
+    ]
+    historie = _object(run.get("historie"), "historie")
+    boekjaren = [_object(j, "boekjaren[]") for j in _lijst(historie.get("boekjaren", []), "jaren")]
     scenarios = []
     for scenario in ctx.scenarios():
         horizon = _object(scenario.get("horizonrendement"), "horizonrendement")
-        irr = maat(horizon.get("irr"), "scenario.irr")
+        rendement = maat(horizon.get("irr"), "scenario.irr")
         rol = str(scenario.get("rol"))
+        gewicht = getal(scenario.get("gewicht"))
         scenarios.append(
             {
                 "kind": _SKILLROL.get(rol, "basis"),
-                "label": _ROLLEN.get(rol, rol),
-                "weight": getal(scenario.get("gewicht")),
-                "irr": irr.waarde,
-                # Smal vak: de status; de redenen staan bij de gewogen IRR.
-                "irr_label": _maattekst(replace(irr, redenen=()), "{:.1%}")
-                if irr.waarde is not None
-                else irr.status,
+                "label": _ROLLEN.get(rol, rol)
+                + ("" if gewicht is None else " · " + procent(gewicht, 0)),
+                "irr": rendement.waarde if rendement.bruikbaar else None,
+                "irr_label": procent(rendement.waarde)
+                if rendement.bruikbaar and rendement.waarde is not None
+                else rendement.status,
             }
         )
-    historie = _object(run.get("historie"), "historie")
-    ev_p0 = _ev_bij_p0(historie)
-    punten = []
-    for jaar in _lijst(historie.get("boekjaren", []), "boekjaren"):
-        gegevens = _object(jaar, "boekjaren[]")
-        ev = maat(_object(gegevens.get("multiples"), "multiples").get("ev_ebitda"), "ev_ebitda")
-        if ev.bruikbaar and ev.waarde is not None:
-            punten.append(
-                {"label": str(gegevens.get("jaar")), "value": ev.waarde, "kind": "history"}
-            )
-    if ev_p0.bruikbaar and ev_p0.waarde is not None:
-        punten.append({"label": "nu", "value": ev_p0.waarde, "kind": "current"})
-    omzet = _jaarwaarden(ctx, "netto_omzet", 1)
-    if omzet:
-        laatste, nummers = omzet[-1]
-        deler, naam = _schaal([float(laatste.value)])
-        periode = laatste.period.label if laatste.period else ""
-        feit = (
-            f"Netto-omzet boekjaar {periode} (F): {float(laatste.value) / deler:.1f}".replace(
-                ".", ","
-            )
-            + f" {naam} {laatste.currency or ''} "
-            + " ".join(f"[{n}]" for n in nummers)
-        )
-    else:
-        feit = "Netto-omzet (F): " + ontbreekt("kerncijfers")
-    p0_refs = _p0_bronnen(ctx)
-    koersbereik = _koersbereik(ctx)  # na P0: de levering houdt het nummer van P0
-    these = {"label": "O", "text": aanbeveling.these, "source_refs": []} if aanbeveling else None
-    if aanbeveling is not None:
-        adviesdatum = "advies " + datum_kort(aanbeveling.tijdstip.date())
-        adviesnoot = "Modelzone " + (zone or ctx.modelzone.status) + " (M)"
-    elif zone is not None:
-        adviesdatum, adviesnoot = "geen aanbeveling", VOLGENS_MODELZONE
-    else:
-        adviesdatum = "geen advies"
-        adviesnoot = "geen advies: " + ctx.modelzone.kort()
+    koop = ctx.koopgrens.waarde if ctx.koopgrens.bruikbaar else None
+    houd = ctx.houdprijs.waarde if ctx.houdprijs.bruikbaar else None
+    gelijk = ctx.houdgrens is not None and ctx.houdgrens == ctx.q
     return {
         "cashflow_definition": FCFE_DEFINITIE,
+        "current_position": None,
         "price": ctx.p0,
         "price_label": ctx.geld(ctx.p0),
         "price_refs": p0_refs,
-        "currency_code": ctx.valuta,
-        "required_return": ctx.q,
-        "hold_floor": ctx.houdgrens,
-        "current_position": None,
-        "horizon_label": f"{ctx.h} jaar",
-        "header_line": f"{ontbreekt('sector')} · horizon {ctx.h} jaar · q {q_tekst} · houdgrens "
-        f"{h_tekst} · positie onbekend",
-        "quote_note": f"koers {datum_kort(ctx.koersdatum)} · {adviesdatum}",
-        "action_label": ctx.advies,
-        "formal_advice": ctx.advies,
-        "advice_provenance": "O" if aanbeveling is not None else "M",
-        "modelzone": zone,
-        "modelzone_label": zone if zone is not None else _zone_tekst(ctx.modelzone),
-        "advice_note": adviesnoot,
-        "deviates": afwijkend,
-        "these": these if afwijkend else None,
-        "tiles": [
-            {
-                "label": "Gewogen IRR",
-                "value": procent(irr_waarde) if irr_waarde is not None else None,
-                "status": _of_ontbreekt(ctx.irr, "gewogen IRR", "{}", kort=True),
-                "note": marge or "",
-            },
-            {
-                "label": "Koopgrens K(q)",
-                "value": ctx.geld(ctx.koopgrens.waarde)
-                if ctx.koopgrens.bruikbaar and ctx.koopgrens.waarde is not None
-                else None,
-                "status": _of_ontbreekt(ctx.koopgrens, "koopgrens", "{}", kort=True),
-                "note": (
-                    procent(koopafstand.waarde) + " t.o.v. koers"
-                    if koopafstand.bruikbaar and koopafstand.waarde is not None
-                    else ""
-                ),
-            },
-            {
-                "label": "Positielimiet",
-                "value": procent(ctx.positielimiet.waarde, 0)
-                if ctx.positielimiet.bruikbaar and ctx.positielimiet.waarde is not None
-                else None,
-                "status": _of_ontbreekt(ctx.positielimiet, "positielimiet", "{}", kort=True),
-                "note": (
-                    "stressverlies " + procent(stressverlies.waarde)
-                    if stressverlies is not None
-                    and stressverlies.bruikbaar
-                    and stressverlies.waarde is not None
-                    else ""
-                ),
-            },
-        ],
-        "limits": [
-            {"label": "Koopgrens K(q)", "text": _geldmaat(ctx, ctx.koopgrens, "koopgrens")},
-            {"label": "Houdprijs K(houdgrens)", "text": _geldmaat(ctx, ctx.houdprijs, "houdprijs")},
-            {
-                "label": "Positielimiet",
-                "text": _of_ontbreekt(ctx.positielimiet, "positielimiet", "{:.0%}"),
-            },
-            {
-                "label": "Stressverlies bij P0",
-                "text": _of_ontbreekt(stressverlies, "stressverlies", "{:.1%}")
-                if stressverlies is not None
-                else ontbreekt("stressverlies"),
-            },
-        ],
-        "price_range": koersbereik,
+        "currency_symbol": {"EUR": "€", "USD": "$", "GBP": "£"}.get(ctx.valuta, ctx.valuta + " "),
+        "meta_left": f"horizon {ctx.h} jaar · eis {q_tekst} · houdgrens {h_tekst}",
+        "meta_right": rechts,
+        "advice": advies,
+        "interpretation": duiding,
+        "return": {
+            "value": irr,
+            "label": procent(irr) if irr is not None else None,
+            "status": _of_ontbreekt(ctx.irr, "gewogen IRR", "{}", kort=True),
+            "q": ctx.q,
+            "q_label": "eis " + q_tekst,
+            "hold": ctx.houdgrens,
+            "hold_label": None if ctx.houdgrens is None else "houd " + h_tekst,
+        },
+        "quality": _kop(ctx, "kwaliteitsoordeel"),
+        "price_tile": prijs,
         "zones": {
-            "distance_label": _afstanden(afstanden),
-            "buy": ctx.koopgrens.waarde if ctx.koopgrens.bruikbaar else None,
-            "sell": ctx.houdprijs.waarde if ctx.houdprijs.bruikbaar else None,
-            "equal": ctx.houdgrens is not None and ctx.houdgrens == ctx.q,
+            "buy": koop,
+            "sell": houd,
+            "equal": gelijk,
+            "buy_label": None if koop is None else ctx.geld(koop),
+            "sell_label": None if houd is None else ctx.geld(houd),
             "note": "K(q) " + _of_ontbreekt(ctx.koopgrens, "koopgrens", "{}")
-            if not ctx.koopgrens.bruikbaar
+            if koop is None
             else "K(houdgrens) " + _of_ontbreekt(ctx.houdprijs, "houdprijs", "{}"),
         },
-        "multiple": {"value": ev_p0.waarde, "label": "EV/EBITDA bij P0"}
-        if ev_p0.bruikbaar
-        else {"value": None, "reason": ev_p0.kort()},
+        "price_range": koersbereik,
+        "valuation": _historiemaatstaf(ctx, ladder),
         "payout": _uitkering(ctx),
-        "multiple_points": punten,
-        "returns": {"r": irr_waarde, "reason": _of_ontbreekt(ctx.irr, "gewogen IRR", "{}")},
-        "peer_text": "Sectorgenoten: " + ontbreekt("sectorgenoten"),
-        "fact_text": feit,
+        "margins": _marges(ctx, boekjaren),
+        "revenue": _omzet(ctx, boekjaren),
+        "key_figures": _kerncijfers(ctx, boekjaren),
         "scenarios": scenarios,
-        "sensitivities": _gevoeligheden(ctx),
-        "kans": ctx.oordelen.get("kans"),
-        "risico": ctx.oordelen.get("risico"),
-        "source_caption": "p. 5",
+        "weighted": {
+            "irr": irr,
+            "label": "gewogen " + (procent(irr) if irr is not None else ctx.irr.status),
+        },
+        "required_return": ctx.q,
+        "stress": _stresspad(ctx),
+        "switch": {
+            "buy": None if koop is None else ctx.geld(koop),
+            "sell": ctx.geld(koop)
+            if gelijk and koop is not None
+            else None
+            if houd is None
+            else ctx.geld(houd),
+            "status": None
+            if koop is not None and (gelijk or houd is not None)
+            else (
+                "K(q) " + _of_ontbreekt(ctx.koopgrens, "koopgrens", "{}", kort=True)
+                if koop is None
+                else "K(houdgrens) " + _of_ontbreekt(ctx.houdprijs, "houdprijs", "{}", kort=True)
+            ),
+        },
+        "omslag": _omslag(ctx, ladder, curve),
+        "judgments": [
+            {"label": f"{naam.upper()} · O", "kind": soort, "text": _kop(ctx, veld)}
+            for veld, naam, soort in (
+                ("kans", "Kans", "buy"),
+                ("risico", "Risico", "sell"),
+                ("volgmoment", "Volgmoment", "hold"),
+            )
+        ],
+        "legend": "F feit · M model · O oordeel · verdieping en bronnen p. 2–5",
     }
 
 
@@ -1103,8 +1319,8 @@ def _pagina2(ctx: _Context, ladder: Data) -> Data:
         ],
         "valuation": ladder,
         **_controlepunten(ctx),
-        "footnote": "F = snapshot van de run, M = run (rekenversie 5), O = aanbeveling. "
-        "Bronnen: p. {source_page}.",
+        "footnote": f"F = snapshot van de run, M = run (rekenversie "
+        f"{ctx.invoer.run.calculation_version}), O = aanbeveling. Bronnen: p. {{source_page}}.",
     }
 
 
@@ -1170,7 +1386,6 @@ def _rapportcurve(ctx: _Context, curve: Document, ladder: Data, passend: bool) -
         "ke": getal(ctx.uitvoer.get("eigenvermogenskosten")),
         "now_label": "bij P0",
         "metric_label": naam,
-        "norm": ladder.get("norm"),
         "paths": ladder.get("paths", []),
         "limitations": lacunes,
     }
@@ -1289,8 +1504,9 @@ def _pagina3(ctx: _Context, waardering: Document, curve: Data) -> Data:
             "curve": curve,
             "evidence": {"lower": lager, "higher": hoger},
             "notes": [],
-            "footnote": "Curve, omslagpunten en tegels uit de run (rekenversie 5); "
-            "argumenten zijn oordeel (O) uit de aanbeveling. Bronnen: p. 5.",
+            "footnote": "Curve, omslagpunten en tegels uit de run (rekenversie "
+            f"{ctx.invoer.run.calculation_version}); argumenten zijn oordeel (O) uit de "
+            "aanbeveling. Bronnen: p. 5.",
         },
         "weighted_return": ctx.irr.waarde if ctx.irr.bruikbaar else None,
         "required_return": ctx.q,
@@ -1859,7 +2075,6 @@ def _pagina5(ctx: _Context) -> Data:
 def schema8(invoer: Rapportinvoer) -> Data:
     """Het schema-8-object voor `aimm.report.render`; ValueError bij onvolledige invoer."""
     ctx = _context(invoer)
-    cover = _pagina1(ctx)
     waardering = _object(ctx.uitvoer.get("waardering"), "waardering")
     curve = _object(waardering.get("curve"), "waardering.curve")
     extra = _object(invoer.run.opgeloste_invoer.get("aanvullend", {}), "aanvullend")
@@ -1875,8 +2090,10 @@ def schema8(invoer: Rapportinvoer) -> Data:
         and all(not getal(s.get("gewicht")) or verkoopsoort(s) == soort for s in scenarios)
         and curve_heeft_verkoopmaatstaf(grondslag, basis)
     )
+    rapportcurve = _rapportcurve(ctx, curve, ladder, passend)
+    cover = _pagina1(ctx, ladder, rapportcurve)  # eerst: p. 1 krijgt de eerste bronnummers
     pagina2 = _pagina2(ctx, ladder)
-    pagina3 = _pagina3(ctx, waardering, _rapportcurve(ctx, curve, ladder, passend))
+    pagina3 = _pagina3(ctx, waardering, rapportcurve)
     pagina4 = _pagina4(ctx)
     pagina5 = _pagina5(ctx)  # na de andere pagina's: het bronregister is dan volledig
     security = invoer.security

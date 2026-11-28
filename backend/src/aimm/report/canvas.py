@@ -27,6 +27,8 @@ from reportlab.platypus import Paragraph  # type: ignore[import-untyped]
 __all__ = [
     "A4",
     "GLYPHS",
+    "SCENARIO_COLORS",
+    "SCENARIO_TEXT",
     "Canvas",
     "Drawing",
     "HexColor",
@@ -59,6 +61,16 @@ _TRAILING = re.compile(r"·\s*(" + _CODE + r")(?=\s*(?:\[|$))")
 _STYLED_LABEL = re.compile(r"<(b|strong|i)>\s*(" + _CODE + r")\s*</\1>\s*·\s*")
 _SPACE = "  "
 _BACKGROUND = "#4A5866"
+
+
+# Het enige scenariopalet voor alle rapportpagina's: vlak (staaf, stip, lijn) en tekst.
+SCENARIO_COLORS = {
+    "positief": "#17487f",
+    "basis": "#6c9bd2",
+    "tegenvaller": "#e3a66c",
+    "negatief": "#5c2f0e",
+}
+SCENARIO_TEXT = dict(SCENARIO_COLORS, basis="#3a6fae", tegenvaller="#9a5a14")
 
 
 def badge_width(label: str) -> float:

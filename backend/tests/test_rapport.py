@@ -6,8 +6,10 @@ gevoeligheid die ten onrechte als zoneomslag telt, een gestapelde negatieve inko
 verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst laat overlopen.
 """
 
+import base64
 import copy
 import re
+import zlib
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -18,10 +20,10 @@ import pytest
 from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
 
 from aimm.analytics.contracts import Aandelentransactie
-from aimm.application import rapport
+from aimm.application import rapport, rapport_schema
 from aimm.application.rapport_schema import schema8
 from aimm.equity_intelligence.api import check_onderbouwing
-from aimm.equity_intelligence.contracts import InvalidOnderbouwingError
+from aimm.equity_intelligence.contracts import InvalidOnderbouwingError, Onderbouwingsregel
 from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
     ClosingPrice,
@@ -38,6 +40,11 @@ def _schema(**run: Any) -> dict[str, Any]:
     return schema8(rapportinvoer(run_document(**run)))
 
 
+def _gevoeligheden(invoer: Any) -> list[dict[str, Any]]:
+    """De gevoeligheden met hun aannametekst, zoals de volgtabel van p. 2 ze toont."""
+    return rapport_schema._gevoeligheden(rapport_schema._context(invoer))
+
+
 def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
     invoer = rapportinvoer()
     invoer = replace(invoer, security=replace(invoer.security, name="Financieel advies Groep NV"))
@@ -50,26 +57,26 @@ def test_voorpagina_volgt_de_run_en_de_nieuwste_aanbeveling() -> None:
     data = _schema()
     cover = data["cover"]
     run: Any = run_document()
-    assert cover["price"] == 100.0
-    assert cover["tiles"][0]["value"] == "10,0%"  # gewogen IRR op 0,1 procentpunt
-    assert cover["tiles"][1]["value"] == "€100,00"  # K(q) op centen
-    assert cover["action_label"] == "HOUDEN" and cover["modelzone"] == "KOPEN"
-    assert cover["these"]["text"] == "Proefthese."
-    assert "positie onbekend" in cover["header_line"]
-    assert cover["quote_note"] == "koers 21 nov 2026 · advies 24 nov 2026"
-    assert cover["cashflow_definition"] == (
-        "Operationele kasstroom min investeringen plus netto schuldopname."
-    )
+    assert (cover["price"], cover["price_label"]) == (100.0, "€100,00")
+    assert cover["return"]["label"] == "10,0%"  # gewogen IRR op 0,1 procentpunt
+    assert cover["zones"]["buy_label"] == "€100,00"  # K(q) op centen
+    assert cover["advice"] == {"label": "ADVIES · O", "text": "Houden", "boundary": "buy"}
+    # R2-duiding: HOUDEN (O) bij KOPEN (M).
+    assert cover["interpretation"] == "Modelzone KOPEN (M) · these (O): Proefthese."
+    assert cover["meta_left"] == "horizon 1 jaar · eis 10% · houdgrens 5%"
+    assert re.fullmatch(r"slotkoers 21 nov 2026 \[\d+\] · advies 24 nov 2026", cover["meta_right"])
     uitkering = run["uitkeringsrendement"]
     assert cover["payout"]["total"] == float(uitkering["totaal"]["waarde"])
     assert (cover["payout"]["period"], cover["payout"]["basis"]) == ("2026", "aangekondigd")
-    # Gelijk advies en modelzone: geen these als reden.
+    # Gelijk advies en modelzone: geen duiding, wel beide datums.
     gelijk = schema8(rapportinvoer(uitkomst="KOPEN"))["cover"]
-    assert gelijk["these"] is None
+    assert gelijk["interpretation"] is None
+    assert gelijk["meta_right"].endswith(" · advies 24 nov 2026")
+    assert gelijk["advice"]["text"] == "Kopen"
 
 
 def test_gevoeligheid_telt_alleen_als_omslag_bij_een_ander_zonelabel() -> None:
-    hoger, blokkade = _schema()["cover"]["sensitivities"]
+    hoger, blokkade = _gevoeligheden(rapportinvoer())
     assert (hoger["zone"], hoger["flip"], hoger["assumption"]) == ("HOUDEN", True, "q 20,0%")
     assert (blokkade["zone"], blokkade["flip"]) == (None, False)
     assert blokkade["zone_label"] == "geblokkeerd: Financiering niet vastgesteld."
@@ -81,16 +88,16 @@ def test_gewijzigde_verkoopwaardering_staat_met_bedrag_en_p0_bij_de_gevoeligheid
     for scenario in scenarios:
         scenario["verkoopaanname"] = {"naam": "Lager", "bedrag_per_aandeel": "80.00"}
     run["gevoeligheden"][0]["wijzigingen"] = {"scenarios": scenarios}
-    lager = schema8(rapportinvoer(run))["cover"]["sensitivities"][0]
+    lager = _gevoeligheden(rapportinvoer(run))[0]
     assert lager["assumption"] == "verkoop €80,00 per aandeel, bij P0 €100,00"
     # Gelijk aan de centrale invoer: geen gewijzigde aanname, alleen de sleutel.
     run["gevoeligheden"][0]["wijzigingen"] = {"q": run["_opgelost"]["waarden"]["q"]}
-    assert schema8(rapportinvoer(run))["cover"]["sensitivities"][0]["assumption"] == "q"
+    assert _gevoeligheden(rapportinvoer(run))[0]["assumption"] == "q"
 
 
 def _aanname(run: Any, scenarios: list[Any]) -> str:
     run["gevoeligheden"][0]["wijzigingen"] = {"scenarios": scenarios}
-    return str(schema8(rapportinvoer(run))["cover"]["sensitivities"][0]["assumption"])
+    return str(_gevoeligheden(rapportinvoer(run))[0]["assumption"])
 
 
 def test_gevoeligheid_noemt_multiple_keuze_en_gewicht_per_scenario() -> None:
@@ -131,28 +138,12 @@ def test_gevoeligheid_vergelijkt_scenarios_op_rol_niet_op_volgorde() -> None:
     assert _aanname(copy.deepcopy(run), scenarios) == "gewicht Basis 0,4"
 
 
-def test_vijf_gevoeligheden_per_scenario_passen_naast_een_lange_these() -> None:
+def test_duiding_past_in_twee_regels_en_weigert_daarboven() -> None:
     data = _schema()
-    cover = data["cover"]
-    aannames = {
-        "Hogere koopnorm": "q 12,0%",
-        "Financiering Tesco-overname": "beslissende lacunes Financiering van de Tesco-overname "
-        "niet vastgesteld.",
-        "Lagere verkoopwaardering": "verkoop €28,58 per aandeel, bij P0 €35,73",
-        "EV/EBITDA per scenario": "EV/EBITDA Negatief 5,54\N{MULTIPLICATION SIGN}; Tegenvaller, "
-        "Basis, Positief 6,36\N{MULTIPLICATION SIGN}, bij P0 €35,73",
-        "Ander scenariogewicht": "gewicht Negatief 0,35; Basis 0,15",
-    }
-    rij = cover["sensitivities"][0]
-    cover["sensitivities"] = [
-        dict(rij, name=naam, assumption=tekst, zone="KOPEN", irr_label="10,0%", flip=True)
-        for naam, tekst in aannames.items()
-    ]
-    # Op de broncommit paste dit met de oude veldpadteksten; de scenarionamen mogen dat niet breken.
-    cover["these"] = {"label": "O", "text": ("Woordje " * 70)[:540], "source_refs": []}
+    data["cover"]["interpretation"] = "Modelzone KOPEN (M) · these (O): " + ("Woordje " * 30)
     assert render(data).startswith(b"%PDF")
-    cover["these"]["text"] = ("Woordje " * 120)[:900]
-    with pytest.raises(ReportError, match="tekst te lang"):
+    data["cover"]["interpretation"] += "Woordje " * 40
+    with pytest.raises(ReportError, match="Voorpagina: tekst te lang"):
         render(data)
 
 
@@ -197,16 +188,15 @@ def test_gelijke_normen_geven_een_grens_met_twee_zones() -> None:
 
 def test_lacunes_worden_benoemd() -> None:
     data = _schema()
-    assert data["cover"]["header_line"].startswith("[ontbreekt: sector]")
-    assert data["cover"]["peer_text"] == "Sectorgenoten: [ontbreekt: sectorgenoten]"
     assert data["company_page"]["headline"]["text"] == "[ontbreekt: kwaliteitsoordeel]"
     assert data["cover"]["price_range"] is None
+    assert data["cover"]["quality"] == "[ontbreekt: kwaliteitsoordeel]"
     assert "[ontbreekt: deeloordelen]" in data["company_page"]["summary"]["text"]
 
 
 def test_bronnen_koppelen_oordeel_aan_vindplaats_en_publicatiedatum() -> None:
     data = _schema()
-    risico = data["cover"]["risico"]
+    (risico,) = data["confidence_page"]["valuation_view"]["evidence"]["lower"]
     assert len(risico["source_refs"]) == 2
     getoond = [vindplaatsen_p5(data)[n] for n in risico["source_refs"]]
     assert any("passage 2" in t and "publicatiedatum onbekend" in t for t in getoond)
@@ -230,12 +220,14 @@ def test_geblokkeerde_ev_ebitda_run_geeft_vijf_paginas_met_status_zonder_getalle
     run: Any = run_document(ebitda_nul=True)
     assert run["gewogen"]["irr"]["waarde"] is None
     data = schema8(rapportinvoer(run, uitkomst="ONVOLDOENDE BASIS"))
-    tegels = data["cover"]["tiles"]
-    assert [t["value"] for t in tegels] == [None, None, None]
-    assert all("EBITDA niet positief" in t["status"] for t in tegels)
+    cover = data["cover"]
+    assert cover["advice"]["text"] == "Onvoldoende basis"
+    assert cover["return"]["value"] is None and "EBITDA niet positief" in cover["return"]["status"]
+    assert cover["price_tile"]["v0"] is None
+    assert cover["zones"]["buy"] is None and "EBITDA niet positief" in cover["zones"]["note"]
     # Elke opgeslagen reden blijft staan, één keer per reden met de paden erbij.
-    assert data["cover"]["modelzone_label"].startswith(
-        "geblokkeerd: EBITDA niet positief (alle scenario's)."
+    assert cover["interpretation"].startswith(
+        "Modelzone geblokkeerd: EBITDA niet positief (alle scenario's)."
     )
     assert data["confidence_page"]["weighted_return"] is None
     pdf = render(data)
@@ -246,11 +238,16 @@ def test_zonder_onderbouwd_advies_volgt_het_rapport_de_modelzone() -> None:
     """Nieuwe analyse, Resultaat 2: advies volgens modelzone (M) en lacunes bij oordelen."""
     data = schema8(replace(rapportinvoer(), aanbeveling=None))
     cover = data["cover"]
-    assert (data["advice"], cover["action_label"], cover["modelzone"]) == ("KOPEN",) * 3
-    assert cover["advice_provenance"] == "M" and cover["these"] is None
-    assert cover["advice_note"] == "advies volgens modelzone, geen aanbeveling"
-    assert cover["quote_note"] == "koers 21 nov 2026 · geen aanbeveling"
-    assert (cover["kans"], cover["risico"]) == (None, None)
+    assert data["advice"] == "KOPEN"
+    assert cover["advice"] == {"label": "ADVIES · M", "text": "Kopen", "boundary": "buy"}
+    assert cover["interpretation"] is None
+    assert re.fullmatch(r"slotkoers 21 nov 2026 \[\d+\]", cover["meta_right"])
+    assert cover["quality"] == "[ontbreekt: kwaliteitsoordeel]"
+    assert [j["text"] for j in cover["judgments"]] == [
+        "[ontbreekt: kans]",
+        "[ontbreekt: risico]",
+        "[ontbreekt: volgmoment]",
+    ]
     begrippen = {b["term"]: b["definition"] for b in data["audit_page"]["prepared"]["glossary"]}
     assert "volgt het advies de modelzone (M)" in begrippen["Modelzone"]
     assert "oordeel (O)" not in begrippen["Modelzone"]
@@ -260,8 +257,9 @@ def test_zonder_onderbouwd_advies_volgt_het_rapport_de_modelzone() -> None:
     # Zone zonder handelingslabel: geen advies, met opgeslagen status en reden.
     geblokkeerd = schema8(replace(rapportinvoer(run_document(ebitda_nul=True)), aanbeveling=None))
     cover = geblokkeerd["cover"]
-    assert geblokkeerd["advice"] == cover["action_label"] == "GEEN ADVIES"
-    assert cover["advice_note"].startswith("geen advies: geblokkeerd: EBITDA niet positief")
+    assert geblokkeerd["advice"] == "GEEN ADVIES"
+    assert (cover["advice"]["label"], cover["advice"]["text"]) == ("ADVIES", "geen advies")
+    assert cover["advice"]["status"].startswith("geblokkeerd: EBITDA niet positief")
     begrippen = {
         b["term"]: b["definition"] for b in geblokkeerd["audit_page"]["prepared"]["glossary"]
     }
@@ -323,7 +321,9 @@ def test_verkoopwaardering_volgt_de_maatstaf_van_het_basispad(
     assert ladder["metric_label"] == curve["metric_label"] == naam
     assert ladder["current"] == curve["multiple"]["now"] == nu
     assert ladder["history"] == [curve["history"]["low"], curve["history"]["high"]] == band
-    assert ladder["norm"] == curve["norm"] == float(run["gewogen_omslagmultiple"]["waarde"])
+    # P. 2 houdt de gewogen norm; p. 3 laat de gewogen omslagmultiple weg.
+    assert ladder["norm"] == float(run["gewogen_omslagmultiple"]["waarde"])
+    assert "norm" not in curve
     assert [m["value"] for m in ladder["scenarios"]] == [
         float(s["omslagmultiple"]["waarde"]) for s in run["scenarios"]
     ]
@@ -987,7 +987,8 @@ def test_koersbereik_geeft_de_uitersten_van_het_venster_met_de_recentste_gelijke
         "hoog 1 sep 2026 · €36,99",
     )
     nummer = int(r["label"].rsplit("[", 1)[1].rstrip("]"))
-    assert r["label"].startswith("Slotbereik 22 nov 2025–21 nov 2026 (F) ")
+    assert r["label"] == f"slotbereik 12 maanden (F) [{nummer}]"
+    assert r["window"] == "22 nov 2025–21 nov 2026"
     assert vindplaatsen_p5(data)[nummer] == "EODHD · 0b2f6c1e · 7 apr 2026–1 sep 2026"
     render(data)
 
@@ -1036,7 +1037,7 @@ def test_koersbereik_is_een_lacune_zonder_koersen_of_eenduidige_p0_bron() -> Non
 def test_controlepunten_tonen_beide_modeldrempels_en_de_zoneomslag() -> None:
     data = _schema()
     pq = data["business_page"]["price_quality_data"]
-    omslag = next(g for g in data["cover"]["sensitivities"] if g["flip"])
+    omslag = next(g for g in _gevoeligheden(rapportinvoer()) if g["flip"])
     assert pq["watch"] == [
         {
             "when": "elke slotkoers",
@@ -1167,3 +1168,304 @@ def test_onderbouwing_aanvaardt_beide_nieuwe_velden_en_weigert_leeg_of_zonder_br
         ):
             with pytest.raises(InvalidOnderbouwingError, match=veld):
                 check_onderbouwing({veld: fout})
+
+
+# ----------------------------------------------------------------- rapport-voorpagina
+
+
+def _met_onderbouwing(uitkomst: str = "HOUDEN", **teksten: str) -> Any:
+    """De proefaanbeveling met de gegeven onderbouwingsvelden, elk met de bestaande bronnen."""
+    invoer = rapportinvoer(uitkomst=uitkomst)
+    assert invoer.aanbeveling is not None
+    bronnen = invoer.aanbeveling.onderbouwing[0].bronnen
+    regels = tuple(Onderbouwingsregel(cast(Any, veld), t, bronnen) for veld, t in teksten.items())
+    return replace(invoer, aanbeveling=replace(invoer.aanbeveling, onderbouwing=regels))
+
+
+def _p1_teksten(monkeypatch: pytest.MonkeyPatch, data: dict[str, Any]) -> list[tuple[str, float]]:
+    """Elke getekende tekst van p. 1 met haar lettergrootte (pagina-eenheden)."""
+    teksten: list[tuple[str, float]] = []
+    tekenen = cover.Pen.text
+
+    def opnemen(pen: Any, s: Any, *a: Any, **k: Any) -> float:
+        if not k.get("measure"):
+            teksten.append((str(s), k.get("size", a[3] if len(a) > 3 else 12)))
+        return tekenen(pen, s, *a, **k)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(cover.Pen, "text", opnemen)
+        render(data)
+    return teksten
+
+
+def test_advieslabel_en_onderbouwingskoppen(monkeypatch: pytest.MonkeyPatch) -> None:
+    invoer = _met_onderbouwing(
+        "AFBOUWEN",
+        kwaliteitsoordeel="Sterke winkelmarge: de marge houdt stand. Tweede: deel.",
+        kans="Geen kop in deze tekst.",
+        risico=("K" * 41) + ": te lange kop.",
+        volgmoment="Jaarcijfers 2026: volg de marge.",
+    )
+    c = schema8(invoer)["cover"]
+    assert (c["advice"]["label"], c["advice"]["text"]) == ("ADVIES · O", "Afbouwen")
+    assert c["quality"] == "Sterke winkelmarge"
+    assert [j["text"] for j in c["judgments"]] == [
+        "[ontbreekt: kop]",
+        "[ontbreekt: kop]",
+        "Jaarcijfers 2026",
+    ]
+    # Een kop van precies 40 tekens telt nog.
+    veertig = _met_onderbouwing(kans=("K" * 40) + ": tekst.")
+    assert schema8(veertig)["cover"]["judgments"][0]["text"] == "K" * 40
+    getekend = {t for t, _ in _p1_teksten(monkeypatch, schema8(invoer))}
+    assert {"Afbouwen", "Sterke winkelmarge", "Jaarcijfers 2026", "KANS · O"} <= getekend
+    # ONVOLDOENDE BASIS is een geldig O-label met twee woorden.
+    basis = schema8(_met_onderbouwing("ONVOLDOENDE BASIS"))
+    assert basis["cover"]["advice"]["text"] == "Onvoldoende basis"
+    assert "Onvoldoende basis" in {t for t, _ in _p1_teksten(monkeypatch, basis)}
+
+
+def test_zonelacune_bij_o_advies_en_zonder_advies() -> None:
+    run: Any = run_document()
+    run["modelzone"] = {"waarde": None, "status": "conditioneel", "redenen": ["Proefreden."]}
+    o = schema8(rapportinvoer(copy.deepcopy(run)))["cover"]
+    assert o["interpretation"] == (
+        "Modelzone conditioneel: Proefreden. (M) · these (O): Proefthese."
+    )
+    m = schema8(replace(rapportinvoer(run), aanbeveling=None))
+    a = m["cover"]["advice"]
+    assert (a["label"], a["text"], a["status"]) == (
+        "ADVIES",
+        "geen advies",
+        "conditioneel: Proefreden.",
+    )
+    assert m["cover"]["interpretation"] is None
+    render(m)
+
+
+@pytest.mark.parametrize(
+    ("koop", "houd", "label"),
+    [
+        ("0.0004", "-0.12", "buy"),  # 0,04% boven de koopgrens
+        ("0.12", "-0.01", "sell"),  # exact 1% onder de houdprijs
+        ("0.008", "-0.004", "both"),  # samenvallende grenzen binnen 1%
+        ("0.12", "-0.12", None),  # ±12%: geen grenslabel
+    ],
+)
+def test_grenslabel_volgt_de_ongeronde_opgeslagen_afstand(
+    monkeypatch: pytest.MonkeyPatch, koop: str, houd: str, label: str | None
+) -> None:
+    run: Any = run_document()
+    for veld, waarde in (("koopgrens", koop), ("houdprijs", houd)):
+        run["grensafstanden"][veld] = {
+            "waarde": Decimal(waarde),
+            "status": "bruikbaar",
+            "redenen": [],
+        }
+    data = schema8(rapportinvoer(run))
+    assert data["cover"]["advice"]["boundary"] == label
+    tekst = {
+        "buy": "op de grens met Kopen",
+        "sell": "op de grens met Verkopen",
+        "both": "Op beide modelgrenzen",
+    }
+    getekend = {t for t, _ in _p1_teksten(monkeypatch, data)}
+    assert {t for t in tekst.values() if t in getekend} == ({tekst[label]} if label else set())
+    # Een onbruikbare afstand telt niet, ook niet bij een waarde binnen 1%.
+    run["grensafstanden"]["koopgrens"]["status"] = "conditioneel"
+    run["grensafstanden"]["houdprijs"]["status"] = "conditioneel"
+    assert schema8(rapportinvoer(run))["cover"]["advice"]["boundary"] is None
+
+
+@pytest.mark.parametrize(
+    ("verlies", "tekst", "soort"),
+    [
+        ({"waarde": Decimal("0.1234"), "status": "bruikbaar"}, "verlies 12,3%", "loss"),
+        ({"waarde": Decimal(0), "status": "bruikbaar"}, "0%", "zero"),
+        ({"waarde": Decimal("-0.04"), "status": "bruikbaar"}, "winst 4,0%", "gain"),
+        ({"waarde": None, "status": "geblokkeerd", "redenen": ["Proef."]}, "geblokkeerd", "status"),
+    ],
+)
+def test_stresspad_toont_verlies_nul_winst_of_status(
+    monkeypatch: pytest.MonkeyPatch, verlies: dict[str, Any], tekst: str, soort: str
+) -> None:
+    run: Any = run_document()
+    run["stress"]["verlies_p0"] = {"redenen": [], **verlies}
+    data = schema8(rapportinvoer(run))
+    stress = data["cover"]["stress"]
+    assert (stress["text"], stress["kind"]) == ("Stresspad Negatief: " + tekst, soort)
+    assert stress["text"] in {t for t, _ in _p1_teksten(monkeypatch, data)}
+
+
+def test_rekenvelden_van_rekenversie_6_op_p1(monkeypatch: pytest.MonkeyPatch) -> None:
+    jaren = [
+        {
+            "jaar": str(j),
+            "begin": f"{j}-01-01",
+            "einde": f"{j}-12-31",
+            "koers": None,
+            "waarden": {
+                "netto_omzet": Decimal(o),
+                "underlying_bedrijfsresultaat": Decimal(u),
+                "bedrijfsresultaat_ifrs": Decimal(e),
+                "afschrijvingen_amortisatie": Decimal(20),
+                "bruto_schuld_zonder_leases": Decimal(100),
+                "leaseverplichtingen": Decimal(50),
+                "liquide_middelen": Decimal(30),
+            },
+        }
+        for j, o, u, e in ((2023, 900, 36, 30), (2024, 950, 38, 32), (2025, 1000, 40, 30))
+    ]
+    data = schema8(rapportinvoer(run_document(historie=jaren)))
+    c = data["cover"]
+    marges = c["margins"]["rows"]
+    assert [r["year"] for r in marges] == ["2023", "2024", "2025"]
+    assert marges[-1]["underlying"] == pytest.approx(0.04)
+    assert marges[-1]["reported"] == pytest.approx(0.03)
+    # Het runsnapshot kent alleen netto-omzet 2025; de groei komt uit de run.
+    (omzet,) = c["revenue"]["rows"]
+    assert (omzet["year"], omzet["growth_label"]) == ("2025", "+5,3%")
+    kas, schuld = c["key_figures"]
+    assert kas["value"] == "0,0%" and kas["label"].startswith("kasrendement J1")
+    assert schuld["value"] == "2,4×"  # (100 + 50 − 30) / (30 + 20)
+    assert schuld["label"] == "nettoschuld incl. leases / EBITDA 2025 (M)"
+    getekend = " | ".join(t for t, _ in _p1_teksten(monkeypatch, data))
+    for tekst in ("4,0", "3,0", "+5,3%", "2,4×", "2025"):
+        assert tekst in getekend
+    assert data["business_page"]["price_quality_data"]["footnote"].startswith(
+        "F = snapshot van de run, M = run (rekenversie 6)"
+    )
+
+
+def test_v5_run_blijft_rapporteerbaar_met_niet_in_deze_versie(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run: Any = run_document(
+        historie=[
+            {
+                "jaar": "2025",
+                "begin": "2025-01-01",
+                "einde": "2025-12-31",
+                "koers": None,
+                "waarden": {"netto_omzet": Decimal(1000), "bedrijfsresultaat_ifrs": Decimal(30)},
+            }
+        ]
+    )
+    # Een v5-run kent de vier rekenvelden niet.
+    run.pop("kasrendement_j1")
+    for jaar in run["historie"]["boekjaren"]:
+        for veld in ("underlying_marge", "omzetgroei", "nettoschuld_ebitda"):
+            jaar["maatstaven"].pop(veld)
+    invoer = rapportinvoer(run)
+    invoer = replace(invoer, run=replace(invoer.run, calculation_version=5))
+    data = schema8(invoer)
+    c = data["cover"]
+    assert [k["status"] for k in c["key_figures"]] == ["niet in deze versie"] * 2
+    assert c["margins"]["notes"] == [["underlying 2025: niet in deze versie"] * 2]
+    assert c["revenue"]["notes"] == [["groei 2025: niet in deze versie"] * 2]
+    getekend = " | ".join(t for t, _ in _p1_teksten(monkeypatch, data))
+    assert getekend.count("niet in deze versie") == 4
+    assert "rekenversie 5" in data["business_page"]["price_quality_data"]["footnote"]
+    assert "rekenversie 5" in data["confidence_page"]["valuation_view"]["footnote"]
+
+
+def test_naam_van_200_tekens_weigert_met_voorpagina() -> None:
+    invoer = rapportinvoer()
+    lang = "Koninklijke Proefmaatschappij voor Voedingsmiddelen en Supermarkten Nederland NV"
+    render(schema8(replace(invoer, security=replace(invoer.security, name=lang))))
+    naam = ("Proefmaatschappij " * 12)[:200]
+    with pytest.raises(ReportError, match="Voorpagina"):
+        render(schema8(replace(invoer, security=replace(invoer.security, name=naam))))
+
+
+def test_elke_tekst_op_p1_is_minstens_11_5_eenheden(monkeypatch: pytest.MonkeyPatch) -> None:
+    teksten = _p1_teksten(monkeypatch, _schema())
+    assert teksten and min(size for _, size in teksten) >= 11.5  # 7,6 pt na schaling
+    assert 11.5 * 595.27 / 900 >= 7.5
+    with pytest.raises(ValueError, match="kleiner dan 11,5"):
+        cover.Pen().text("klein", 40, 40, 100, 11, measure=True)
+
+
+def _curveproef(*, passend: bool) -> dict[str, Any]:
+    """De rapportproef met curvepunten (koers/FCFE); zonder passende grondslag wijkt de
+    noemer op H af van de basisverkoop."""
+    run: Any = run_document(verkoopmaatstaf="p_fcfe", q=".08")
+    run["p_fcfe_toets"]["multiple"] = 17
+    # De modelmultiple ligt op de curve: de gewogen IRR is die van het curvepunt 22×.
+    run["gewogen"]["irr"] = {"waarde": Decimal(".10"), "status": "bruikbaar", "redenen": []}
+    grondslag = run["_opgelost"]["aanvullend"]["waarderingsbasis"]
+    grondslag.update(
+        maatstaf_op_h=Decimal("5" if passend else "7"),
+        netto_brug_op_h={"basis": Decimal(5)},
+        historische_band={"maatstaf": "P/FCFE", "laag": 12, "hoog": 18},
+    )
+    run["waardering"]["curve"].update(
+        status="bruikbaar",
+        historische_band={"status": "bruikbaar", "laag": 12, "hoog": 18},
+        domein=[12, 24],
+        ankers={
+            naam: {"waarde": w, "status": "bruikbaar", "redenen": []}
+            for naam, w in (("model", 22), ("q", 19), ("houdgrens", 15))
+        },
+        punten=[
+            {"multiple": x, "irr": {"waarde": rendement, "status": "bruikbaar"}}
+            for x, rendement in ((12, ".02"), (15, ".05"), (19, ".08"), (22, ".10"), (24, ".11"))
+        ],
+    )
+    return schema8(rapportinvoer(run))
+
+
+def test_omslagmultiples_op_p1_en_p3_volgen_de_curvegrondslag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = _curveproef(passend=True)
+    omslag = data["cover"]["omslag"]
+    curve = data["confidence_page"]["valuation_view"]["curve"]
+    assert omslag["metric"] == curve["metric_label"] == "koers/FCFE"
+    assert (
+        (omslag["model"], omslag["required"], omslag["hold"], omslag["now"])
+        == (
+            curve["multiple"]["model"],
+            curve["multiple"]["required"],
+            curve["multiple"]["hold"],
+            curve["multiple"]["now"],
+        )
+        == (22, 19, 15, 17)
+    )
+    p1 = " | ".join(t for t, _ in _p1_teksten(monkeypatch, data))
+    for tekst in (
+        "koers/FCFE over 1 jaar",
+        "model 22,0×",
+        "Kopen vanaf 19,0×",
+        "Verkopen onder 15,0×",
+    ):
+        assert tekst in p1
+    p3 = _getekend(monkeypatch, data, "Pagina 3")
+    assert "nu koers/FCFE 17" in p3 and "Gewogen norm" not in p3
+    assert "modelzone KOPEN ≥ koers/FCFE 19" in p3 and "historie koers/FCFE 12" in p3
+
+    afwijkend = _curveproef(passend=False)
+    omslag = afwijkend["cover"]["omslag"]
+    curve = afwijkend["confidence_page"]["valuation_view"]["curve"]
+    assert curve["points"] == [] and curve["multiple"]["model"] is None
+    assert "model" not in omslag and omslag["reason"] == " ".join(curve["limitations"])
+    assert "[ontbreekt: curve]" in omslag["reason"]
+    p1 = " | ".join(t for t, _ in _p1_teksten(monkeypatch, afwijkend))
+    assert omslag["reason"] in p1 and "Kopen vanaf" not in p1
+
+
+def _kleuren(pdf: bytes) -> set[str]:
+    """Alle vulkleuren (rg) in de paginastromen, als hexcode."""
+    kleuren = set()
+    # Paginastromen staan als ASCII85 met Flate (reportlab); lettertypen alleen als Flate.
+    for stroom in re.findall(rb"stream\r?\n(Gb.*?)~>\s*endstream", pdf, re.DOTALL):
+        tekst = zlib.decompress(base64.a85decode(stroom)).decode("latin-1")
+        for r, g, b in re.findall(r"([\d.]+) ([\d.]+) ([\d.]+) rg", tekst):
+            kleuren.add("#" + "".join(f"{round(float(v) * 255):02x}" for v in (r, g, b)))
+    return kleuren
+
+
+def test_negatief_volgt_het_ene_scenariopalet() -> None:
+    kleuren = _kleuren(render(_schema()))
+    assert "#5c2f0e" in kleuren
+    assert not kleuren & {"#a3470d", "#a44e0d", "#b4561a"}  # de vroegere Negatief-kleuren
