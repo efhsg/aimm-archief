@@ -287,12 +287,13 @@ def test_basisverkoop_zonder_multiple_geeft_maatstaflacune_op_beide_paginas() ->
         ("ev_ebitda", "EV/EBITDA", ("10", "-26"), 6, [6, 7]),
     ],
 )
-def test_verkoopwaardering_volgt_de_maatstaf_van_het_basispad(
+def test_verkoopwaardering_volgt_de_maatstaf_van_het_basispad(  # noqa: PLR0913, PLR0917 — parameters plus monkeypatch
     soort: Literal["p_fcfe", "ev_ebitda"],
     naam: str,
     grondslag_op_h: tuple[str, str],
     nu: int,
     band: list[int],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     run: Any = run_document(verkoopmaatstaf=soort)
     run["historie"]["bij_p0"]["ev_ebitda"] = {"waarde": 6, "status": "bruikbaar"}
@@ -371,7 +372,7 @@ def test_verkoopwaardering_volgt_de_maatstaf_van_het_basispad(
     [("n.v.t.", 18), (12, "n.v.t."), (None, 18), (18, 12)],
 )
 def test_onbruikbare_invoerband_zonder_curve_geeft_historielacune(
-    laag: str | int | None, hoog: str | int
+    laag: str | int | None, hoog: str | int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run: Any = run_document(verkoopmaatstaf="p_fcfe")
     grondslag = run["_opgelost"]["aanvullend"]["waarderingsbasis"]
@@ -993,6 +994,9 @@ def test_koersbereik_geeft_de_uitersten_van_het_venster_met_de_recentste_gelijke
     assert r["label"] == f"slotbereik 12 maanden (F) [{nummer}]"
     assert r["window"] == "22 nov 2025–21 nov 2026"
     assert vindplaatsen_p5(data)[nummer] == "EODHD · 0b2f6c1e · 7 apr 2026–1 sep 2026"
+    # De fixture zet P0 €100 op K(q) met een Houden-vlak van 50 eenheden: te smal naast de
+    # streep (R6-F1). Met de Ahold-koers en -grenzen past de ladder bij dit slotbereik.
+    _ahold_koersladder(data["cover"])
     render(data)
 
 
@@ -1481,6 +1485,19 @@ def test_omslagmultiples_op_p1_en_p3_volgen_de_curvegrondslag(
     assert "[ontbreekt: curve]" in omslag["reason"]
     p1 = " | ".join(t for t, _ in _p1_teksten(monkeypatch, afwijkend))
     assert omslag["reason"] in p1 and "Kopen vanaf" not in p1
+    p3 = _getekend(monkeypatch, afwijkend, "Pagina 3")
+    assert "[ontbreekt: curve]" in p3 and "modelzone KOPEN ≥" not in p3, p3
+    # R8-F1: beide volledige PDF's met actieve koersladder; P0 €100, K(q) €50,93: KOPEN en
+    # HOUDEN passen niet in hun vlak en staan boven of onder de zonebalk.
+    for proef in (data, afwijkend):
+        assert (proef["cover"]["zones"]["buy_label"], proef["cover"]["zones"]["sell_label"]) == (
+            "€50,93",
+            "€52,38",
+        )
+        verbindingen: list[tuple[float, float, float, float]] = []
+        teksten, _, _ = _p1_opname(monkeypatch, proef, verbindingen)
+        plek = _zonelabels(proef, teksten, verbindingen)
+        assert {label for label, (*_, y) in plek.items() if y != 348} == {"KOPEN", "HOUDEN"}
 
 
 def test_onbruikbaar_curveanker_toont_status_zonder_tick_op_p1(
@@ -1581,12 +1598,8 @@ def test_omslag_zonder_aswaarden_toont_ankerstatussen_zonder_as(
     assert render(data).startswith(b"%PDF")
 
 
-def _ahold_p1(laag: float) -> dict[str, Any]:
-    """P. 1 met de gemelde Ahold-waarden (acceptatielog run 231): koers/FCFE zonder historie."""
-    run: Any = run_document(verkoopmaatstaf="ev_ebitda")
-    run["_opgelost"]["aanvullend"]["waarderingsbasis"]["netto_brug_op_h"]["basis"] = Decimal(-26)
-    data = schema8(rapportinvoer(run))
-    d = data["cover"]
+def _ahold_koersladder(d: dict[str, Any]) -> None:
+    """Koers, zonegrenzen en V0 van de gemelde Ahold-run (acceptatielog run 231) op p. 1."""
     d.update(price=34.58, price_label="€34,58", required_return=0.036)
     d["zones"].update(
         buy=34.75256411088229,
@@ -1595,6 +1608,16 @@ def _ahold_p1(laag: float) -> dict[str, Any]:
         buy_label="€34,75",
         sell_label="€36,49",
     )
+    d["price_tile"]["v0"] = 50.33774661921639
+
+
+def _ahold_p1(laag: float) -> dict[str, Any]:
+    """P. 1 met de gemelde Ahold-waarden (acceptatielog run 231): koers/FCFE zonder historie."""
+    run: Any = run_document(verkoopmaatstaf="ev_ebitda")
+    run["_opgelost"]["aanvullend"]["waarderingsbasis"]["netto_brug_op_h"]["basis"] = Decimal(-26)
+    data = schema8(rapportinvoer(run))
+    d = data["cover"]
+    _ahold_koersladder(d)
     d["price_range"] = {
         "low": laag,
         "high": 37.9,
@@ -1602,7 +1625,6 @@ def _ahold_p1(laag: float) -> dict[str, Any]:
         "high_label": "hoog 37,90",
         "label": "slotbereik 12 maanden (F) [1]",
     }
-    d["price_tile"]["v0"] = 50.33774661921639
     for r, irr in zip(d["scenarios"], (-0.245027, -0.0026007, 0.071239, 0.1277033), strict=True):
         r["irr"] = irr
     d["weighted"] = {"irr": 0.037861235551333, "label": "gewogen 3,8%"}
@@ -1610,10 +1632,12 @@ def _ahold_p1(laag: float) -> dict[str, Any]:
 
 
 def _p1_opname(
-    monkeypatch: pytest.MonkeyPatch, data: dict[str, Any]
+    monkeypatch: pytest.MonkeyPatch,
+    data: dict[str, Any],
+    verbindingen: list[tuple[float, float, float, float]] | None = None,
 ) -> tuple[list[tuple[str, float, float, float]], list[tuple[float, float, float, float]], float]:
     """Render p. 1 en geef teksten (tekst, x, y, b), verticale lijnen (x, y0, y1, dikte) en de x
-    van de ruit (#18b)."""
+    van de ruit (#18b); `verbindingen` krijgt elke lijn (x, y, xx, yy) in de koersladder."""
     teksten: list[tuple[str, float, float, float]] = []
     lijnen: list[tuple[float, float, float, float]] = []
     ruit: list[float] = []
@@ -1625,7 +1649,9 @@ def _p1_opname(
         return tekst(pen, s, x, y, w, *a, **k)
 
     def lijn_opnemen(pen: Any, x: float, y: float, xx: float, yy: float, *a: Any, **k: Any) -> None:
-        if x == xx:  # dikte: vijfde positionele argument of `lw`, standaard 1
+        if verbindingen is not None and min(y, yy) >= 318 and max(y, yy) <= 394:
+            verbindingen.append((x, y, xx, yy))
+        elif x == xx:  # dikte: vijfde positionele argument of `lw`, standaard 1
             lijnen.append((x, y, yy, a[1] if len(a) > 1 else k.get("lw", 1)))
         lijn(pen, x, y, xx, yy, *a, **k)
 
@@ -1646,10 +1672,13 @@ def _gewogen_label_vrij(
     ruit: float,
     label: str,
 ) -> tuple[float, float]:
-    """#18b: het hele label staat in de kaart na de titel, vrij van ruit, nullijn en eislijn."""
+    """#18b: het hele label staat op één regel in de kaart na de titel, vrij van ruit, nullijn
+    en eislijn; gemeten met de werkelijke tekstbreedte."""
     _, gx, gy, gw = next(t for t in teksten if t[0] == label)
     _, tx, _, _ = next(t for t in teksten if t[0] == "Gewogen" and t[2] == gy)
-    assert tx + cover.width("Gewogen", 12, True) <= gx and gx + gw <= 426, (gx, gx + gw)
+    assert gw == pytest.approx(cover.ink(label, 12, True)), gw
+    assert cover.Pen().text(label, gx, gy, gw, 12, True, maxh=99, measure=True) == 12 * 1.2
+    assert tx + cover.ink("Gewogen", 12, True) <= gx and gx + gw <= 426, (gx, gx + gw)
     assert gx >= ruit + 6 or gx + gw <= ruit - 6, (ruit, gx, gx + gw)
     for x, y0, y1, dikte in lijnen:
         if y0 <= gy <= y1:
@@ -1657,33 +1686,82 @@ def _gewogen_label_vrij(
     return gx, gx + gw
 
 
-@pytest.mark.parametrize("laag", [30.6, 24.0])
+def _zonelabels(
+    data: dict[str, Any],
+    teksten: list[tuple[str, float, float, float]],
+    verbindingen: list[tuple[float, float, float, float]] | None = None,
+) -> dict[str, tuple[float, float, float]]:
+    """#13/#14 (spec 2): elk zichtbaar zonevlak draagt zijn label één keer, op één regel. Past
+    het leesbaar in het eigen vlak naast de volledige koersstreep (4 breed), dan staat het daar
+    op y 348. Anders staat het direct boven (y 318) of onder (y 380) de zonebalk, vrij van de
+    andere labels in die rij, met een korte verbindingslijn naar zijn vlak. Geeft per label
+    (x, x + b, y)."""
+    d = data["cover"]
+    lo, hi = cover._axis(d)
+
+    def xx(v: float) -> float:
+        return 40 + 820 * (min(max(v, lo), hi) - lo) / (hi - lo)
+
+    a, streep = xx(d["zones"]["buy"]), xx(d["price"])
+    b = a if d["zones"]["equal"] else xx(d["zones"]["sell"])
+    vlakken = {"KOPEN": (40, a), "HOUDEN": (a, b), "VERKOPEN": (b, 860)}
+    plek = {}
+    for label, (va, vb) in vlakken.items():
+        gevonden = [t for t in teksten if t[0] == label]
+        if vb <= va:
+            assert not gevonden, label
+            continue
+        ((_, x, y, w),) = gevonden
+        assert cover.Pen().text(label, x, y, w, cover.MIN_SIZE, True, maxh=99, measure=True) < 16
+        lw = cover.ink(label, cover.MIN_SIZE, True)
+        vrij = max(streep - 2 - va, vb - streep - 2) if va < streep < vb else vb - va
+        if y == 348:
+            assert w == pytest.approx(lw), (label, w)
+            assert va <= x and x + w <= vb, (label, va, x, x + w, vb)
+            assert x + w <= streep - 2 or x >= streep + 2, (label, x, x + w, streep)
+        else:
+            assert y in {318, 380} and lw > vrij - 4, (label, y, lw, vrij)  # past niet in het vlak
+            rij = sorted((tx, tx + tw) for _, tx, ty, tw in teksten if ty == y)
+            assert all(r[1] <= s[0] for r, s in itertools.pairwise(rij)), (label, rij)
+            if verbindingen is not None:
+                rand, kant = (338, 332) if y == 318 else (372, 380)
+                lijn = [
+                    v
+                    for v in verbindingen
+                    if {v[1], v[3]} == {rand, kant}
+                    and va <= (v[0] if v[1] == rand else v[2]) <= vb
+                    and x <= (v[0] if v[1] == kant else v[2]) <= x + w
+                ]
+                assert len(lijn) == 1, (label, verbindingen)
+        plek[label] = (x, x + w, y)
+    return plek
+
+
 def test_ahold_p1_houden_gewogen_label_en_historie_een_keer(
-    monkeypatch: pytest.MonkeyPatch, laag: float
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    data = _ahold_p1(laag)
+    """Ahold met slotbereik vanaf €30,60: Houden-vlak x 245,1 tot 306,9; streep in KOPEN."""
+    data = _ahold_p1(30.6)
     teksten, lijnen, ruit = _p1_opname(monkeypatch, data)
+    plek = _zonelabels(data, teksten)
     lo, hi = cover._axis(data["cover"])
     a, b = (40 + 820 * (v - lo) / (hi - lo) for v in (34.75256411088229, 36.48566077014604))
-    # R4-F1: HOUDEN staat één keer. Past de gemeten breedte in het vlak tussen K(q) en de
-    # houdprijs (#13, bij €30,60), dan gecentreerd erin; anders gecentreerd erboven (#12).
-    houden = [t for t in teksten if t[0] == "HOUDEN"]
-    assert len(houden) == 1
-    _, hx, hy, hw = houden[0]
-    lw = cover.width("HOUDEN", cover.MIN_SIZE, True)
-    midden = hx + hw / 2
-    assert abs(midden - (a + b) / 2) < 0.01, (hx, hw, a, b)
-    assert (laag == 30.6) == (lw <= b - a)
-    assert hy == (348 if lw <= b - a else 318), (hy, lw, a, b)
-    if hy == 348:
-        assert a <= midden - lw / 2 and midden + lw / 2 <= b, (a, midden - lw / 2, b)
+    hx, hx2, _ = plek["HOUDEN"]
+    assert abs((hx + hx2) / 2 - (a + b) / 2) < 0.01, (hx, hx2, a, b)  # gecentreerd
     rij = sorted((x, x + w) for s, x, y, w in teksten if y == 318)
     assert all(r[1] <= s[0] for r, s in itertools.pairwise(rij)), rij
-    # R4-F2: ‘gewogen 3,8%’ staat vrij van ruit en lijnen binnen de kaart.
     _gewogen_label_vrij(teksten, lijnen, ruit, "gewogen 3,8%")
     # P1-F3: de historielacune één keer; de overige curvelacune blijft.
     onderschrift = [t[0] for t in teksten if t[1] == 474 and t[2] >= 858]
     assert onderschrift == ["eigen historie [ontbreekt: historie] · [ontbreekt: nu]"]
+
+
+def test_ahold_slotbereik_vanaf_24_op_de_koersas_van_11(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R7-F1: V0 (€50,34) verlengt de as niet. As €23 tot €39; Houden-vlak 88,8 breed, PDF."""
+    data = _ahold_p1(24.0)
+    assert cover._axis(data["cover"]) == (23.0, 39.0)
+    teksten, _, _ = _p1_opname(monkeypatch, data)
+    assert set(_zonelabels(data, teksten)) == {"KOPEN", "HOUDEN", "VERKOPEN"}
 
 
 def test_gewogen_nul_op_de_nullijn_krijgt_een_vrije_plek(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1692,67 +1770,202 @@ def test_gewogen_nul_op_de_nullijn_krijgt_een_vrije_plek(monkeypatch: pytest.Mon
     assert data["cover"]["weighted"]["irr"] == 0
     teksten, lijnen, ruit = _p1_opname(monkeypatch, data)
     _gewogen_label_vrij(teksten, lijnen, ruit, "gewogen 0,0%")
+    _zonelabels(data, teksten)
 
 
 def test_gewogen_label_zonder_vrije_plek_weigert_met_voorpagina() -> None:
     assert cover._free_left(150, 250, [(200, 12), (190, 1), (210, 2)], 164, 426) is None
-    data = _gewogen_krap()
+    data = _gewogen_krap((-0.013, 0.055, 0.10, 0.21), "gewogen 8,8%")
     data["cover"]["weighted"]["label"] = "gewogen 8,8% " * 4
-    with pytest.raises(ReportError, match="Voorpagina"):
+    with pytest.raises(ReportError, match=r"Voorpagina.*gewogen rendement"):
         render(data)
 
 
-def _gewogen_krap() -> dict[str, Any]:
-    """R5-F2: P0 €100, eis 16,5%, vier gelijkgewogen scenario-IRRs, gewogen 8,8%."""
+def _gewogen_krap(irrs: tuple[float, ...], label: str) -> dict[str, Any]:
+    """P0 €100, eis 16,5% en vier gelijkgewogen scenario-IRRs; gewogen = hun gemiddelde."""
     data = schema8(rapportinvoer(run_document(q=".165")))
-    for r, irr in zip(data["cover"]["scenarios"], (-0.013, 0.055, 0.10, 0.21), strict=True):
+    for r, irr in zip(data["cover"]["scenarios"], irrs, strict=True):
         assert r["label"].endswith("· 25%"), r["label"]  # gelijk gewogen
         r["irr"] = irr
-    data["cover"]["weighted"] = {"irr": 0.088, "label": "gewogen 8,8%"}
+    data["cover"]["weighted"] = {"irr": sum(irrs) / 4, "label": label}
     return data
 
 
-def test_gewogen_label_past_krap_tussen_titel_en_nullijn(monkeypatch: pytest.MonkeyPatch) -> None:
-    """R5-F2: met speling past "gewogen 8,8%" nergens; op de werkelijke afmetingen wel, direct
-    links van de nullijn (de dichtstbijzijnde plek bij de ruit)."""
-    teksten, lijnen, ruit = _p1_opname(monkeypatch, _gewogen_krap())
-    gx, eind = _gewogen_label_vrij(teksten, lijnen, ruit, "gewogen 8,8%")
+@pytest.mark.parametrize(
+    ("irrs", "label"),
+    [
+        ((-0.010, 0.042, 0.10, 0.21), "gewogen 8,6%"),  # R6-F2
+        ((-0.013, 0.055, 0.10, 0.21), "gewogen 8,8%"),  # R5-F2
+    ],
+)
+def test_gewogen_label_past_krap_tussen_titel_en_nullijn(
+    monkeypatch: pytest.MonkeyPatch, irrs: tuple[float, ...], label: str
+) -> None:
+    """R5-F2, R6-F2: met speling past het label nergens; op de werkelijke tekstbreedte en de
+    werkelijke grenzen van titel, lijnen en ruit wel, direct links van de nullijn."""
+    teksten, lijnen, ruit = _p1_opname(monkeypatch, _gewogen_krap(irrs, label))
+    gx, eind = _gewogen_label_vrij(teksten, lijnen, ruit, label)
     nullijn = min(x for x, *_ in lijnen)
     assert eind <= nullijn - 0.5 < ruit, (gx, eind, nullijn, ruit)
 
 
-@pytest.mark.parametrize(("q", "houdgrens", "rij"), [(".063", ".053", 318), (".07", ".05", 348)])
-def test_zonelabel_wijkt_voor_de_koersstreep(
-    monkeypatch: pytest.MonkeyPatch, q: str, houdgrens: str, rij: int
+@pytest.mark.parametrize(
+    ("q", "houdgrens", "laag", "hoog", "koersas"),
+    [
+        (".07", ".05", None, None, None),  # R5-F1
+        (".063", ".053", None, None, (97.0, 103.0)),  # R6-F1: V0 €90,91 verlengt de as niet
+        (".05", ".0412", 92.5, 100.0, (90.0, 104.0)),  # R7-F1
+    ],
+)
+def test_zonelabel_in_eigen_vlak_naast_de_koersstreep(  # noqa: PLR0913, PLR0917 — tabel
+    monkeypatch: pytest.MonkeyPatch,
+    q: str,
+    houdgrens: str,
+    laag: float | None,
+    hoog: float | None,
+    koersas: tuple[float, float] | None,
 ) -> None:
-    """R5-F1: P0 €100, verkoopprijs €106. Bij 6,3%/5,3% blokkeert de koersstreep elke plek in
-    het Houden-vlak: HOUDEN staat erboven (#12). Bij 7%/5% staat het naast de streep in het vlak."""
+    """P0 €100, verkoopprijs €106: elk zonelabel staat naast de streep in zijn vlak, op de
+    koersas van #11; prijstegel #9 gebruikt dezelfde as."""
     data = schema8(rapportinvoer(run_document(q=q, houdgrens=houdgrens, verkoop="106")))
+    d = data["cover"]
+    if laag is not None:
+        d["price_range"] = {
+            "low": laag,
+            "high": hoog,
+            "low_label": "laag €92,50",
+            "high_label": "hoog €100,00",
+            "label": "slotbereik 12 maanden (F) [1]",
+        }
+    if koersas is not None:
+        assert cover._axis(d) == koersas
+    stippen: list[float] = []
+    dot = cover.Pen.dot
+
+    def stip(pen: Any, x: float, y: float, r: float, color: str) -> None:
+        if y == 197:  # #9
+            stippen.append(x)
+        dot(pen, x, y, r, color)
+
+    monkeypatch.setattr(cover.Pen, "dot", stip)
     teksten, _, _ = _p1_opname(monkeypatch, data)
-    d = data["cover"]
+    assert set(_zonelabels(data, teksten)) == {"KOPEN", "HOUDEN", "VERKOPEN"}
     lo, hi = cover._axis(d)
-    a, b, streep = (
-        40 + 820 * (v - lo) / (hi - lo) for v in (d["zones"]["buy"], d["zones"]["sell"], d["price"])
-    )
-    (houden,) = [t for t in teksten if t[0] == "HOUDEN"]
-    assert houden[2] == rij, houden
-    if rij == 348:
-        assert a <= houden[1] and houden[1] + houden[3] <= b, (a, houden, b)
-    for label, x, _, w in (t for t in teksten if t[2] == 348):
-        assert x + w <= streep - 2 or x >= streep + 2, (label, x, x + w, streep)
-    rij318 = sorted((x, x + w) for _, x, y, w in teksten if y == 318)
-    assert all(r[1] <= s[0] for r, s in itertools.pairwise(rij318)), rij318
+    v0 = d["price_tile"]["v0"]
+    a0 = 688 + 14 * (v0 < lo)  # buiten de as: V0 op de spoorrand, de as wijkt 14 in
+    p0 = a0 + (156 - 14 * (v0 < lo)) * (100 - lo) / (hi - lo)
+    v0x = 688 if v0 < lo else a0 + 156 * (v0 - lo) / (hi - lo)
+    assert sorted(stippen) == pytest.approx(sorted([v0x, p0]))
 
 
-def test_zonelabel_zonder_plek_naast_de_koersstreep_weigert_met_voorpagina() -> None:
-    data = schema8(rapportinvoer(run_document(q=".063", houdgrens=".053", verkoop="106")))
+def _met_slotbereik(d: dict[str, Any], laag: float, hoog: float) -> None:
+    d["price_range"] = {
+        "low": laag,
+        "high": hoog,
+        "low_label": f"laag €{laag:.2f}",
+        "high_label": f"hoog €{hoog:.2f}",
+        "label": "slotbereik 12 maanden (F) [1]",
+    }
+
+
+def _ladderproef(q: str, houdgrens: str, verkoop: str = "106") -> dict[str, Any]:
+    return schema8(rapportinvoer(run_document(q=q, houdgrens=houdgrens, verkoop=verkoop)))
+
+
+@pytest.mark.parametrize(
+    ("zones", "bereik", "buiten"),
+    [
+        # As €97–€103: Houden-vlak 68,3 breed, naast de streep 25,3 en 39,0 vrij.
+        ((99.8, 100.3), None, {"HOUDEN"}),
+        # As €98–€164: KOPEN-vlak 62,1 breed, naast de streep 22,8 en 35,3 vrij.
+        ((103.0, 150.0), (100.0, 160.0), {"KOPEN"}),
+        ((50.0, 106.0), (60.0, 120.0), {"KOPEN"}),  # KOPEN-eindvlak 11,1 breed
+        ((60.0, 108.0), (50.0, 100.0), {"VERKOPEN"}),  # VERKOPEN-eindvlak 39,7 breed
+        # R8-F1: curveproef zonder slotbereik, P0 €100, K(q) €50,93, houdprijs €52,38.
+        ((50.93, 52.38), None, {"KOPEN", "HOUDEN"}),
+        # R8-F3: terugvalproef, verhouding P0 €50, K(q) €75,13, houdprijs €86,38 (× 2).
+        ((150.26, 172.76), None, {"VERKOPEN"}),
+    ],
+)
+def test_zonelabel_zonder_plek_in_vlak_staat_boven_of_onder_de_balk(
+    monkeypatch: pytest.MonkeyPatch,
+    zones: tuple[float, float],
+    bereik: tuple[float, float] | None,
+    buiten: set[str],
+) -> None:
+    """Spec 2, #13: past een zonelabel niet leesbaar in zijn vlak naast de koersstreep, dan
+    staat het direct boven of onder de zonebalk, met een korte verbindingslijn; PDF."""
+    data = _ladderproef(".063", ".053")
     d = data["cover"]
-    d["price_tile"]["v0"] = 300.0
-    d["zones"].update(buy=110.0, buy_label="€110", sell=150.0, sell_label="€150")
+    if bereik is not None:
+        _met_slotbereik(d, *bereik)
+    d["zones"].update(
+        buy=zones[0], buy_label=f"€{zones[0]:.2f}", sell=zones[1], sell_label=f"€{zones[1]:.2f}"
+    )
+    verbindingen: list[tuple[float, float, float, float]] = []
+    teksten, _, _ = _p1_opname(monkeypatch, data, verbindingen)
+    plek = _zonelabels(data, teksten, verbindingen)
+    assert {label for label, (_, _, y) in plek.items() if y != 348} == buiten, plek
+    assert len(verbindingen) == len(buiten), verbindingen
+
+
+def test_zonelabel_zonder_leesbare_plek_weigert_met_voorpagina() -> None:
+    """Spec 5: past een zonelabel niet in zijn vlak en ook niet boven of onder de balk, dan
+    HTTP 409 met "Voorpagina" (ReportError), zonder PDF."""
+    data = _ladderproef(".063", ".053")
+    d = data["cover"]
+    # As €98–€164: KOPEN-vlak 31,1 breed met de streep erin; ‘nu €100,00’ begint op x 40, dus
+    # onder de balk is links geen ruimte. Boven vullen twee lange grenslabels de rij.
+    _met_slotbereik(d, 100.0, 160.0)
+    lang = "K" * 48
+    d["zones"].update(buy=100.5, buy_label=lang, sell=150.0, sell_label=lang)
+    assert 2 * cover.width(lang, cover.MIN_SIZE, True) + 6 <= 820  # zonder KOPEN past de rij
     with pytest.raises(ReportError, match=r"Voorpagina.*zone KOPEN"):
         render(data)
-    d["zones"].update(buy=112.0, buy_label="€112")  # vlak breed genoeg: KOPEN rechts van de streep
+    d["zones"].update(sell_label="€150,00")  # boven de balk is weer plek: PDF
     assert render(data).startswith(b"%PDF")
+
+
+def test_v0_buiten_de_koersas_staat_op_de_spoorrand_met_pijl(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R8-F2, spec 2 (#9, #11): P0 €100, V0 €90,91, slotbereik €100 tot €130; as €98 tot €133.
+    V0 staat als stip op de linker spoorrand met een pijl naar buiten en "V0 €90,91"; P0 houdt zijn
+    plaats op de as. Stippen en labels raken elkaar niet."""
+    data = _ladderproef(".063", ".053")
+    d = data["cover"]
+    _met_slotbereik(d, 100.0, 130.0)
+    d["zones"].update(buy=101.0, buy_label="€101,00", sell=120.0, sell_label="€120,00")
+    assert d["price_tile"]["v0"] < 98 and cover._axis(d) == (98.0, 133.0)
+    stippen: list[tuple[float, str]] = []
+    pijlen: list[tuple[float, int]] = []
+    dot, arrow = cover.Pen.dot, cover.Pen.arrow
+
+    def stip(pen: Any, x: float, y: float, r: float, color: str) -> None:
+        if y == 197:
+            stippen.append((x, color))
+        dot(pen, x, y, r, color)
+
+    def pijl(pen: Any, x: float, y: float, richting: int, color: str) -> None:
+        pijlen.append((x, richting))
+        arrow(pen, x, y, richting, color)
+
+    monkeypatch.setattr(cover.Pen, "dot", stip)
+    monkeypatch.setattr(cover.Pen, "arrow", pijl)
+    teksten, _, _ = _p1_opname(monkeypatch, data)
+    (v0x, _), (p0x, _) = sorted(stippen)
+    assert v0x == 688 and p0x == pytest.approx(702 + 142 * 2 / 35)
+    assert p0x - v0x >= 12 + 1, (v0x, p0x)  # diameter 12: de stippen raken elkaar niet
+    assert pijlen == [(680, -1)]  # basis links van de stip, punt op 674, binnen de kaart (672)
+    rij = sorted((x, x + w, t) for t, x, y, w in teksten if y == 206)
+    assert [t for *_, t in rij] == ["V0 €90,91", "P0 €100,00"]
+    assert rij[0][1] + 6 <= rij[1][0] and rij[0][0] >= 680 and rij[1][1] <= 852, rij
+    # Rechts: V0 boven de as krijgt een pijl naar rechts op de rechter spoorrand.
+    d["price_tile"]["v0"] = 200.0
+    stippen.clear()
+    pijlen.clear()
+    _p1_opname(monkeypatch, data)
+    assert max(x for x, _ in stippen) == 844 and pijlen == [(852, 1)]
 
 
 def test_modellijn_kruist_geen_margelabel(monkeypatch: pytest.MonkeyPatch) -> None:

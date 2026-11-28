@@ -273,3 +273,154 @@ Alle drie leveren een PDF. `test_ahold_p1_houden_gewogen_label_en_historie_een_k
   live-proef (`--acceptatie`) is niet gedraaid: onbekend.
 - Restpunt, al aanwezig vóór deze ronde: past KOPEN of VERKOPEN ook zonder streep niet in een
   smal eindvlak, dan wordt het label niet getekend. Dat gedrag is ongewijzigd.
+
+## Herstel review ronde 6 (R6-F1, R6-F2)
+
+Basis: checkpoint `a06f149`.
+
+### Verwachte uitkomst, vastgelegd vóór de wijziging
+
+| Geval uit Review #3684 | Verwacht |
+|---|---|
+| R6-F1: v6-run, P0 €100, verkoopprijs €106, eis 6,3%, houdgrens 5,3% | HTTP 409 (`ReportError`) met ‘Voorpagina’ en zonder PDF. HOUDEN past naast de volledige koersstreep (x 682,3–686,3) niet in het Houden-vlak (x 667,8–723,2); een plek boven het vlak (y 318) telt niet meer. |
+| R6-F2: v6-run, P0 €100, eis 16,5%, vier gelijkgewogen scenario-IRR’s −1,0%, 4,2%, 10,0%, 21,0% | PDF. ‘gewogen 8,6%’ staat op één regel bij de ruit, na de rijtitel en vrij van nullijn, eislijn en ruit (review: x 110,50–193,19 is vrij). |
+
+### Wijziging
+
+| Bevinding | Oorzaak en wijziging | Gerichte controle en uitkomst |
+|---|---|---|
+| R6-F1 | Paste HOUDEN niet in zijn vlak naast de koersstreep, dan zette `_ladder` het boven het vlak (y 318). Dat botst met #13: het label hoort in het vlak. Een te smal KOPEN- of VERKOPEN-eindvlak bleef zonder label. Nu zoekt `_ladder` voor elk zichtbaar vlak (breedte > 0) met `_free_left` de plek die het dichtst bij het midden ligt. Die plek ligt binnen het eigen vlak en vrij van de volledige streep (4 breed, y 334–378 dekt het hele vlak). Is er geen plek, dan volgt `overflow("zone …")`: `ReportError` ‘Voorpagina’, in de use-case HTTP 409 zonder PDF. De plaatsing gebruikt de werkelijke tekstbreedte (`cover.ink`, zonder de extra eenheid uit `width()`). De terugval boven het vlak is weg; `_boundary_labels` toont alleen K(q) en de houdprijs. Vlakgrenzen en de twee zones bij gelijke normen zijn ongewijzigd. | `test_zonelabel_zonder_plek_in_eigen_vlak_weigert_met_voorpagina`: het reviewgeval (6,3%/5,3%) geeft ‘Voorpagina … zone HOUDEN’. Ook getoetst: de streep in een 47,3 breed KOPEN-vlak (weigering), dat vlak bij K(q) €112 (PDF), een KOPEN-eindvlak van 13,7 en een VERKOPEN-eindvlak van 26,7 breed (beide weigering). `test_zonelabel_in_eigen_vlak_naast_de_koersstreep` (7%/5%) levert een PDF. Elk label staat één keer op y 348, in het eigen vlak, op één regel en vrij van de streep (`_zonelabels_in_eigen_vlak`). `test_gelijke_normen_geven_een_grens_met_twee_zones` blijft geslaagd. |
+| R6-F2 | `_weighted_left` mat met `width()`: titel en label waren elk 1 eenheid te breed. Bij 8,6% bleef daardoor geen plek over. Nu meet `_scenario_card` de titel ‘Gewogen’ en het label met `cover.ink`. De ruit telt 12 breed (x ± 6), de nullijn 1 en de eislijn 2, en de rechtergrens is de kaart-binnenrand x 426. Het label wordt op zijn werkelijke breedte getekend; `Pen.text` met `maxh=16` weigert dan een tweede regel. | `test_gewogen_label_past_krap_tussen_titel_en_nullijn[gewogen 8,6%]` en `[gewogen 8,8%]` leveren een PDF. `_gewogen_label_vrij` toetst ook afzonderlijk de regelhoogte (14,4 = één regel bij 12). Echte overloop: `test_gewogen_label_zonder_vrije_plek_weigert_met_voorpagina` geeft ‘Voorpagina … gewogen rendement’. |
+
+### Uitkomst per geval
+
+Uit `artifacts/herstel-voorpagina-r6.log` (positiemeting van de tekenaanroepen op p. 1; x in pagina-eenheden):
+
+| Geval | Uitkomst | Meting |
+|---|---|---|
+| R6-F1: eis 6,3%, houdgrens 5,3%, verkoop €106 | HTTP 409, ‘Voorpagina … zone HOUDEN’ | Houden-vlak 667,8–723,2, streep 682,3–686,3: links 14,5 en rechts 36,9 vrij; HOUDEN is 49,84 |
+| Krap: eis 7%, houdgrens 5% | PDF | HOUDEN 686,29–736,12 in vlak 629,5–740,1, direct rechts van de streep (686,3) |
+| R6-F2: IRR −1,0/4,2/10,0/21,0, eis 16,5% | PDF | titel tot 110,01; ‘gewogen 8,6%’ 111,04–193,73, één regel; nullijn 194,23, ruit 274,39–286,39, eislijn 360,50 |
+| Gewogen 8,8% | PDF | ‘gewogen 8,8%’ 113,69–196,37; nullijn 196,87 |
+| Echte overloop gewogen | HTTP 409, ‘Voorpagina … gewogen rendement’ | label viermaal ‘gewogen 8,8% ’ |
+| Ahold, slotbereik vanaf €30,60 | PDF | HOUDEN 251,07–300,90 in vlak 245,1–306,9 (gecentreerd); streep 236,9–240,9 in KOPEN; ‘gewogen 3,8%’ 247,05–329,74, nullijn 332,24 |
+| Ahold, slotbereik vanaf €24,00 | HTTP 409, ‘Voorpagina … zone HOUDEN’ | Houden-vlak 49,0 breed, HOUDEN 49,84: past ook zonder streep niet |
+| v6, gewogen IRR 0% (eis 2%, houdgrens 1%) | PDF | ‘gewogen 0,0%’ 160,65–243,33; ruit en nullijn op 251,33; VERKOPEN 737,85–802,39, rechts van de streep (731,8–735,8) |
+
+### Aangepaste proeven buiten de koersladder
+
+Negen bestaande proeven gaan over andere elementen. Ze gebruiken fixtures met een te smal
+zonevlak (bijvoorbeeld P0 = K(q) = €100 met een Houden-vlak van 46–51 of KOPEN van 10–30
+breed) en krijgen nu terecht de weigering. Daarom tekenen ze de koersladder niet
+(`_koersladder_buiten_proef`); hun eigen controles zijn ongewijzigd. De koersbereikproef tekent
+de ladder wel, met de Ahold-koers en -grenzen (`_ahold_koersladder`).
+
+### Waargenomen controles
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 81 geslaagd.
+- Met `cover.py` van `a06f149` en de nieuwe tests falen er 7. Inhoudelijk: het R6-F1-geval gaf
+  een PDF in plaats van de weigering, en 8,6% gaf de weigering in plaats van een PDF. De
+  overige falen ook doordat `cover.ink` nog niet bestaat.
+- `ruff check`, `ruff format --check` en `mypy` op `cover.py` en `test_rapport.py`: geslaagd.
+- `sh scripts/verify-select.sh a06f149` selecteert `sh scripts/check.sh` en de integratiesuite.
+  Die draaien in de lus en zijn niet zelf gedraaid: hun uitkomst is onbekend. De live-proef
+  (`--acceptatie`) is ook niet gedraaid: onbekend.
+
+### Risico
+
+- De echte Ahold-run levert alleen een PDF als het Houden-vlak minstens 49,84 breed is en
+  HOUDEN naast de streep past. Het slotbereik van de live-run staat niet in het log. Bij een
+  slotbereik vanaf €24,00 volgt HTTP 409.
+- Een smal KOPEN- of VERKOPEN-eindvlak geeft nu HTTP 409. Dat gebeurt bijvoorbeeld als K(q) ver
+  onder P0 en V0 ligt: het KOPEN-vlak is dan soms maar 2% van K(q) op de as breed. Dit volgt de
+  regie en spec 5, maar zulke runs krijgen geen voorpagina. Een ruimere as of een andere
+  labelplek vraagt een spec- of ontwerpwijziging.
+
+## Herstel review ronde 7 (R7-F1, R7-F2, terugvalproef)
+
+Basis: werkboom na Build #3688 (op `a06f149`).
+
+### Wijziging
+
+| Bevinding | Oorzaak en wijziging | Gerichte controle |
+|---|---|---|
+| R7-F1 | `_axis` nam V0 mee in de onder- en bovengrens. Dat wijkt af van design #11: daar telt alleen min(laag, K(q), P0) × 0,98 en max(hoog, houdprijs, P0) × 1,02. V0 telt nu niet meer mee. K(q) blijft in de bovengrens staan voor gelijke normen, waar K(q) de houdprijs is. Prijstegel #9 gebruikt dezelfde as (‘geldt ook voor #9’) en klemt een stip buiten de as op de asrand, net als de koersladder. | `test_zonelabel_in_eigen_vlak_naast_de_koersstreep[.05-.0412-…]` (reviewgeval): as €90–€104, alle drie labels staan in hun eigen vlak, vrij van de streep, en de #9-stippen liggen op dezelfde as. Er zijn ook varianten voor R5-F1 en R6-F1, plus `test_ahold_slotbereik_vanaf_24_op_de_koersas_van_11`. |
+| Overloop blijft 409 | De weigering is ongewijzigd. De faalgevallen zijn opnieuw gekozen op de #11-as, omdat de oude gevallen hun smalle vlak dankzij V0 hadden. | `test_zonelabel_zonder_plek_in_eigen_vlak_weigert_met_voorpagina`: HOUDEN naast de streep (68,3 breed; 25,3 en 39,0 vrij), KOPEN met streep (62,1; 22,8 en 35,3 vrij), smal KOPEN-eindvlak (11,1) en smal VERKOPEN-eindvlak (39,7) geven elk ‘Voorpagina … zone …’. KOPEN met 60,1 vrij rechts van de streep levert een PDF. |
+
+Gegenproef: met de oude as (V0 op de as) en de nieuwe proeven falen er 4 proeven. Met de nieuwe as slagen alle 83.
+
+### Uitkomst per geval
+
+Metingen staan in `artifacts/herstel-voorpagina-r7.log` (tekenaanroepen op p. 1) en
+`artifacts/herstel-voorpagina-r7-terugval.log` (integratieproef in de testcontainer). Alle x-waarden zijn pagina-eenheden. Labelbreedte bij 11,5 bold: KOPEN 40,90, HOUDEN 49,84, VERKOPEN 64,54.
+
+| Geval | As | Uitkomst | Meting |
+|---|---|---|---|
+| R7-F1: P0 €100, verkoop €106, eis 5%, houdgrens 4,12%, slot €92,50–€100 | €90–€104 | **PDF** (`artifacts/herstel-voorpagina-r7-f1.pdf`) | Houden-vlak 681,5–731,5 (50,0); HOUDEN 681,57–731,40 op y 348, op één regel. De streep (623,7–627,7) ligt in KOPEN, dus het Houden-vlak is vrij van de streep. KOPEN staat op 340,30–381,20 en VERKOPEN op 763,46–828,01. #9: V0 €90,91 ligt binnen de as; labels ‘V0 €90,91’ 680,0–733,4 en ‘P0 €100,00’ 769,5–829,3. |
+| Curveproef, passende grondslag, ladder actief | €49–€102 | **HTTP 409** ‘Voorpagina … zone KOPEN’ | P0 €100, K(q) €50,93, houdprijs €52,38, geen slotbereik. KOPEN-vlak 40–69,8 (29,8 < 40,90), zonder streep. Houden-vlak 22,5 (< 49,84). Streep 827,1–831,1 in VERKOPEN: links 734,7 en rechts 28,9 vrij. |
+| Curveproef, afwijkende grondslag, ladder actief | €49–€102 | **HTTP 409** ‘Voorpagina … zone KOPEN’ | Zelfde maten: de grondslag verandert de ladder niet. Zonder PDF is de curvelacune op p. 1 en p. 3 niet te tonen. |
+| Terugvalproef (`test_rapport_toegang_weigeringen_en_pdf`, eerste `terugval()`) | €49–€89 | **HTTP 409** ‘Voorpagina … zone VERKOPEN’ in plaats van 200 | P0 €50, K(q) €75,13, houdprijs €86,38, geen slotbereik. VERKOPEN-vlak 806,4–860 (53,6 < 64,54), zonder streep. Streep 58,5–62,5 in KOPEN. |
+
+### Open: botsende eisen (voor de Director)
+
+In beide curveproeven en in de terugvalproef heeft de voorgeschreven as geen leesbare plek
+voor een zonelabel. Dat volgt uit de as zelf. Zonder slotbereik ligt K(q) of de houdprijs op
+de asrand. Het eindvlak is dan ongeveer 2% van die grens, gemeten op een as die tot P0 loopt.
+Bij K(q) ≈ ½ × P0 is dat 29,8 eenheden; bij houdprijs ≈ 1,7 × P0 is het 53,6.
+
+Deze eisen botsen:
+- design #11: de as loopt tot 2% buiten de uiterste grens;
+- design #13: het label staat in het eigen vlak, gecentreerd, 11,5 bold;
+- spec 5: overloop geeft HTTP 409 zonder PDF;
+- spec ‘Curvegrondslag’ en spec 3 (terugval): beide proeven verwachten een PDF.
+
+Nog niet gewijzigd, omdat het een spec- of ontwerpkeuze is:
+- `test_omslagmultiples_op_p1_en_p3_volgen_de_curvegrondslag` en
+  `test_onbruikbaar_curveanker_toont_status_zonder_tick_op_p1` tekenen de ladder nog niet;
+- de integratieproef faalt nog op de eerste `terugval()`.
+
+Mogelijke keuzes:
+- een eindvlakmarge die groot genoeg is voor het label (designwijziging #11);
+- een ander label of een plek buiten het vlak voor een smal eindvlak (designwijziging #13);
+- proefruns waarvan de zones op de as passen (fixturekeuze, met akkoord dat de verplichte proef een andere run gebruikt).
+
+### Waargenomen controles
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 83 geslaagd.
+- `docker compose run --rm test pytest -n0 tests/test_rapport_integration.py -k test_rapport_toegang_weigeringen_en_pdf`, met tijdelijke meetplugin: 1 gefaald (409 ‘zone VERKOPEN’, zie log). De plugin is daarna verwijderd.
+- `ruff check`, `ruff format --check` en `mypy` op `cover.py` en `test_rapport.py`: geslaagd.
+- `sh scripts/verify-select.sh a06f149` selecteert `sh scripts/check.sh` en `docker compose run --build --rm test`. Die heb ik niet zelf gedraaid; ze draaien in de lus. Door de open terugvalproef is de integratiesuite naar verwachting rood. De live-proef (`--acceptatie`) heb ik niet gedraaid: de uitkomst is onbekend.
+
+## Herstel review ronde 8 (R8-F1, R8-F2, R8-F3; #9 en #13)
+
+Basis: werkboom op `142777f`, na Build ronde 7. De geaccepteerde spec legt nu vast wat in
+ronde 7 open stond: een zonelabel mag buiten zijn vlak staan (spec 2, #13), en V0 buiten de
+as staat op de spoorrand (spec 2, #9). De botsing uit ronde 7 is daarmee opgelost.
+
+### Wijziging
+
+| Eis | Wijziging in `cover.py` en `design.md` | Proef |
+|---|---|---|
+| Spec 2, #13 (R8-F1, R8-F3) | `_ladder` zet een zonelabel gecentreerd in zijn vlak als het past en vrij is van de streep. Anders gaat het naar `_zone_and_boundary_labels`. Die probeert twee rijen: boven de balk (y 318, samen met de grenslabels van #12) en onder de balk (y 380, links of rechts van ‘nu {P0}’). Gekozen wordt de rij met de kleinste totale verschuiving ten opzichte van het zonemidden. Een korte lijn in de zonekleur verbindt het label met het dichtstbijzijnde punt van zijn vlak. Past geen van beide rijen, dan volgt `overflow("zone …")`: HTTP 409 ‘Voorpagina’, zonder PDF (spec 5). Design #13 beschrijft dit nu. | `test_zonelabel_zonder_plek_in_vlak_staat_boven_of_onder_de_balk` (6 gevallen: de oude 409-gevallen uit R6/R7, de curveverhouding K(q) €50,93/houdprijs €52,38 en de terugvalverhouding). Helper `_zonelabels`: label één keer op één regel; in het vlak alleen als het past; buiten het vlak alleen als het niet past, zonder overlap in de rij en met precies één verbindingslijn van label naar vlak. Overloop: `test_zonelabel_zonder_leesbare_plek_weigert_met_voorpagina`. |
+| Spec 2, #9 met #11 (R8-F2) | De koersas #11 blijft ongewijzigd. Ligt V0 buiten de as, dan staat de V0-stip op de spoorrand (x 688 of 844), met een pijlpunt naar buiten (`Pen.arrow`, 6 × 8, binnen de kaart). Het label is `v0_label`, met het werkelijke bedrag. Aan die kant wijkt de as 14 eenheden in, zodat P0 lineair op de #11-as staat en de stippen (diameter 12) elkaar niet raken. Labels schuiven met `spread` uit elkaar binnen de kaart. Design #9 beschrijft dit nu. | `test_v0_buiten_de_koersas_staat_op_de_spoorrand_met_pijl`: het reviewgeval (P0 €100, V0 €90,91, slotbereik €100–€130, as €98–€133). V0-stip op 688, P0 op 710,1 (afstand 22,1 > 12), pijl links; labels ‘V0 €90,91’ en ‘P0 €100,00’ zonder overlap. Ook V0 boven de as: stip op 844, pijl rechts. `test_zonelabel_in_eigen_vlak_naast_de_koersstreep` toetst de stipposities op de as. |
+| Curvegrondslag (R8-F1) | Geen codewijziging nodig buiten #13. De hulpfunctie `_koersladder_buiten_proef` is verwijderd uit alle proeven (curveproeven en de negen andere): ze tekenen nu de volledige ladder en slagen. | `test_omslagmultiples_op_p1_en_p3_volgen_de_curvegrondslag` rendert beide volledige curve-PDF’s met actieve ladder. KOPEN en HOUDEN staan buiten hun vlak, met lijn. Bij afwijkende grondslag tonen p. 1 en p. 3 ‘[ontbreekt: curve]’, zonder ankers (p. 1 zonder ‘Kopen vanaf’, p. 3 zonder ‘modelzone KOPEN ≥’). |
+| Terugval (R8-F3) | Als #13. | `test_rapport_toegang_weigeringen_en_pdf` in de integratiesuite: beide `terugval()`-aanroepen geven HTTP 200 met een PDF met ‘ADVIES · M {zone}’. |
+
+### Bewijs
+
+- R8-F2-uitsnede van prijstegel #9: `artifacts/herstel-voorpagina-r8-f2-uitsnede.png`, met de volledige PDF `artifacts/herstel-voorpagina-r8-f2.pdf`. Bekeken: de V0-stip (merk) staat links op de spoorrand met een pijl naar buiten. De P0-stip (Verkopen-kleur) staat los daarvan. De labels ‘V0 €90,91’ en ‘P0 €100,00’ staan naast elkaar.
+- Koersladder bij de curveverhouding: `artifacts/herstel-voorpagina-r8-f1-ladder-uitsnede.png` en `artifacts/herstel-voorpagina-r8-f1.pdf`. Bekeken: KOPEN en HOUDEN staan onder de balk, elk met een korte verbindingslijn. ‘nu €100,00’ staat rechts, VERKOPEN gecentreerd in zijn vlak en de grenslabels staan boven de balk.
+- Volledig log van `docker compose run --build --rm test`: `artifacts/herstel-voorpagina-r8-integratie.log`, exit 0, ‘206 passed, 8 warnings’.
+
+### Waargenomen controles
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 90 geslaagd.
+- `ruff check`, `ruff format --check` en `mypy` op `cover.py` en `test_rapport.py`: geslaagd.
+- `sh scripts/verify-select.sh 142777f` selecteert `sh scripts/check.sh` en `docker compose run --build --rm test`. Uitkomst van `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’ (`artifacts/herstel-voorpagina-r8-check.log`). Uitkomst van de integratiesuite: exit 0, 206 geslaagd (zie boven).
+- Na de integratierun zijn alleen docstrings en een vergelijking in `test_rapport.py` (ruff) en `design.md` gewijzigd. `cover.py` bleef ongewijzigd.
+- De live-proef `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid: uitkomst onbekend.
+
+### Risico
+
+- Onder de balk deelt een zonelabel de rij met ‘nu {P0}’. Staat P0 vlak bij een smal eindvlak aan dezelfde kant, dan wijkt het label uit naar boven. Is ook boven geen plek (alleen bij extreem lange grenslabels), dan volgt HTTP 409.
+- Bij V0 buiten de as beslaat de #11-as in #9 14 eenheden minder spoor dan zonder V0 daarbuiten. De verhouding op de as blijft lineair.

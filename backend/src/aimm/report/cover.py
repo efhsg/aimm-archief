@@ -88,6 +88,11 @@ def width(text: str, size: float, bold: bool | str = False) -> float:
     return float(pdfmetrics.stringWidth(text, _font(bold), size)) + 1
 
 
+def ink(text: str, size: float, bold: bool | str = False) -> float:
+    """Werkelijke tekstbreedte, zonder speling; voor plaatsing naast merktekens."""
+    return float(pdfmetrics.stringWidth(text, _font(bold), size))
+
+
 def overflow(what: str) -> ValueError:
     return ValueError("Voorpagina: tekst te lang voor vast handoff-vak: " + what)
 
@@ -187,6 +192,17 @@ class Pen:
         c = self.canvas
         c.setFillColor(HexColor(color))
         c.circle(x, 1273 - y, r, stroke=0, fill=1)
+
+    def arrow(self, x: float, y: float, direction: int, color: str) -> None:
+        """Pijlpunt 6 × 8 met de basis op x, wijzend naar links (−1) of rechts (1)."""
+        c = self.canvas
+        c.setFillColor(HexColor(color))
+        path = c.beginPath()
+        path.moveTo(x, 1273 - y + 4)
+        path.lineTo(x + 6 * direction, 1273 - y)
+        path.lineTo(x, 1273 - y - 4)
+        path.close()
+        c.drawPath(path, stroke=0, fill=1)
 
     def diamond(self, x: float, y: float, size: float, color: str) -> None:
         c = self.canvas
@@ -390,10 +406,12 @@ def _quality_tile(d: Data, p: Pen) -> None:
 
 
 def _axis(d: Data) -> tuple[float, float]:
-    """#11: van een hele euro onder het laagste tot een hele euro boven het hoogste koerspunt."""
-    z, r, v0 = d["zones"], d.get("price_range"), d["price_tile"].get("v0")
-    low = [d["price"], *(x for x in (z["buy"], v0, r and r["low"]) if x is not None)]
-    high = [d["price"], *(x for x in (z["sell"], z["buy"], v0, r and r["high"]) if x is not None)]
+    """#11: van een hele euro onder min(laag, K(q), P0) × 0,98 tot een hele euro boven
+    max(hoog, houdprijs, P0) × 1,02; V0 verlengt de as niet. Bij gelijke normen is K(q) de
+    houdprijs."""
+    z, r = d["zones"], d.get("price_range")
+    low = [d["price"], *(x for x in (z["buy"], r and r["low"]) if x is not None)]
+    high = [d["price"], *(x for x in (z["sell"], z["buy"], r and r["high"]) if x is not None)]
     lo, hi = math.floor(min(low) * 0.98), math.ceil(max(high) * 1.02)
     return float(lo), float(hi if hi > lo else lo + 1)
 
@@ -409,19 +427,25 @@ def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
     else:
         lo, hi = scale
         left, span = x + 16, w - 32
+        v0 = t["v0"]
+        out = -1 if v0 < lo else 1 if v0 > hi else 0  # V0 buiten de koersas van #11
+        # Buiten de as staat V0 op de rand van het spoor; de as wijkt daar 14 in, zodat de
+        # stippen (12) elkaar niet raken. P0 houdt zijn plaats op de as.
+        a0, a1 = left + 14 * (out < 0), left + span - 14 * (out > 0)
 
         def xx(v: float) -> float:
-            return left + span * (v - lo) / (hi - lo)
+            return a0 + (a1 - a0) * (v - lo) / (hi - lo)
 
         track(p, left, 192, span)
-        color = SELL_TEXT if d["price"] > t["v0"] else BUY_TEXT
+        color = SELL_TEXT if d["price"] > v0 else BUY_TEXT
         sym = str(d["currency_symbol"])
+        v0x = left if out < 0 else left + span if out > 0 else xx(v0)
         for compact in (False, True):
             points = sorted(
                 [
-                    (t["v0"], "V0 " + sym + short(t["v0"]) if compact else t["v0_label"], BRAND),
+                    (v0x, "V0 " + sym + short(v0) if compact else t["v0_label"], BRAND),
                     (
-                        d["price"],
+                        xx(d["price"]),
                         "P0 " + sym + short(d["price"]) if compact else t["p0_label"],
                         color,
                     ),
@@ -430,8 +454,8 @@ def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
             try:
                 lefts = spread(
                     [
-                        (xx(v) - width(lab, MIN_SIZE) / 2, width(lab, MIN_SIZE))
-                        for v, lab, _ in points
+                        (px - width(lab, MIN_SIZE) / 2, width(lab, MIN_SIZE))
+                        for px, lab, _ in points
                     ],
                     x + 8,
                     x + w - 8,
@@ -441,8 +465,10 @@ def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
             except ValueError:
                 if compact:
                     raise
-        for v, _, c in points:
-            p.dot(xx(v), 197, 6, c)
+        for px, _, c in points:
+            p.dot(px, 197, 6, c)
+        if out:  # pijl naar buiten, tussen de stip en de kaartrand
+            p.arrow(v0x + out * 8, 197, out, BRAND)
         for (_, label, c), lx in zip(points, lefts, strict=True):
             p.text(label, lx, 206, width(label, MIN_SIZE), MIN_SIZE, color=c, maxh=16)
     _notes(p, [t["switch"]], x + 16, 221, w - 32, 15, "omslag-kₑ")
@@ -461,6 +487,9 @@ def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
     z = d["zones"]
     buy, sell = z["buy"], z["sell"]
     x = xx(d["price"])  # koersstreep (#14), 4 breed
+    now = "nu " + d["price_label"]
+    nw = width(now, 12.5, True)
+    nx = max(40, min(x - nw / 2, 860 - nw))
     if buy is not None and (z["equal"] or sell is not None):
         a = xx(buy)
         b = a if z["equal"] else xx(sell)
@@ -470,28 +499,23 @@ def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
         parts.append((860 - b, SELL_FILL, SELL_TEXT, "VERKOPEN"))
         p.stack(40, 338, 820, 34, [(w, fill) for w, fill, _, _ in parts], 6)
         left = 40.0
-        outside = False  # HOUDEN past niet in zijn vlak: dan boven het vlak, tussen de grenslabels
-        for w, _, color, label in parts:
-            lw = width(label, MIN_SIZE, True)
-            if lw <= w:  # gemeten breedte past: in het vlak, zo centraal als de koersstreep toelaat
-                lx = _free_left(left + (w - lw) / 2, lw, [(x, 4)], left, left + w)
-                if lx is not None:
-                    p.text(label, lx, 348, lw, MIN_SIZE, True, color, maxh=16, align=1)
-                elif label == "HOUDEN":
-                    outside = True
-                else:
-                    raise overflow("zone " + label)
-            elif label == "HOUDEN":
-                outside = True
+        outside: list[tuple[str, str, float, float]] = []  # label, kleur, vlak van–tot
+        for w, _, color, label in parts:  # in het eigen vlak, zo centraal als de streep toelaat
+            if w <= 0:  # grens op de asrand: geen zichtbaar vlak
+                continue
+            lw = ink(label, MIN_SIZE, True)
+            lx = _free_left(left + (w - lw) / 2, lw, [(x, 4)], left, left + w)
+            if lx is None:
+                outside.append((label, color, left, left + w))
+            else:
+                p.text(label, lx, 348, lw, MIN_SIZE, True, color, maxh=16)  # maxh: één regel
             left += w
-        _boundary_labels(p, z, a, b, outside)
+        _zone_and_boundary_labels(p, z, a, b, outside, (nx, nw))
     else:
         p.box(40, 338, 820, 34, TRACK, 6)
         p.text(z["note"], 56, 340, 788, MIN_SIZE, maxh=30)
     p.box(x - 2, 334, 4, 44, TEXT)
-    now = "nu " + d["price_label"]
-    nw = width(now, 12.5, True)
-    p.text(now, max(40, min(x - nw / 2, 860 - nw)), 380, nw, 12.5, True, maxh=17)
+    p.text(now, nx, 380, nw, 12.5, True, maxh=17)
     r = d.get("price_range")
     if r is None:
         p.text(
@@ -518,23 +542,75 @@ def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
         p.text(label, lx, 410, width(label, MIN_SIZE), MIN_SIZE, color=TEXT2, maxh=16)
 
 
-def _boundary_labels(p: Pen, z: Data, a: float, b: float, houden: bool) -> None:
-    """#12: K(q) en houdprijs boven hun grens; met `houden` staat HOUDEN ertussen, gecentreerd
-    boven het Houden-vlak (#13) dat te smal is voor zijn label."""
-    buy_w, hold_w = width(z["buy_label"], MIN_SIZE, True), width("HOUDEN", MIN_SIZE, True)
-    hx = (a + b - hold_w) / 2
-    labels = [(a - buy_w / 2, z["buy_label"], BUY_TEXT)]
-    if houden:
-        labels = [(min(a - buy_w / 2, hx - 6 - buy_w), z["buy_label"], BUY_TEXT)]
-        labels.append((hx, "HOUDEN", TEXT))
+type _Label = tuple[float, float, str, str, tuple[float, float] | None]
+
+
+def _row(items: list[_Label], left: float, right: float) -> list[float] | None:
+    """Linkerranden voor labels (gewenst midden, breedte, …) in één rij, of None als de rij
+    niet past."""
+    try:
+        return spread([(m - w / 2, w) for m, w, *_ in items], left, right, "zones")
+    except ValueError:
+        return None
+
+
+def _shift(items: list[_Label], lefts: list[float]) -> float:
+    return sum(abs(lx + i[1] / 2 - i[0]) for i, lx in zip(items, lefts, strict=True))
+
+
+def _zone_and_boundary_labels(
+    p: Pen,
+    z: Data,
+    a: float,
+    b: float,
+    outside: list[tuple[str, str, float, float]],
+    now: tuple[float, float],
+) -> None:
+    """#12: K(q) en houdprijs boven hun grens (y 318).
+
+    #13: een zonelabel dat niet leesbaar in zijn vlak past, staat direct boven de zonebalk (in
+    de rij van #12) of eronder (in de rij van ‘nu’, y 380, naast dat label), zo dicht mogelijk
+    bij het midden van zijn zone en met een korte verbindingslijn naar die zone. Gekozen wordt
+    de rij met de kleinste totale verschuiving van de labels; past geen van beide, dan
+    overloop (HTTP 409)."""
+    bounds: list[_Label] = [
+        (a, width(z["buy_label"], MIN_SIZE, True), z["buy_label"], BUY_TEXT, None)
+    ]
     if not z["equal"]:
-        sell_x = b - width(z["sell_label"], MIN_SIZE, True) / 2
-        labels.append(
-            (max(sell_x, hx + hold_w + 6) if houden else sell_x, z["sell_label"], SELL_TEXT)
-        )
-    lefts = spread([(x0, width(t, MIN_SIZE, True)) for x0, t, _ in labels], 40, 860, "grenslabels")
-    for (_, label, color), lx in zip(labels, lefts, strict=True):
-        p.text(label, lx, 318, width(label, MIN_SIZE, True), MIN_SIZE, True, color, maxh=16)
+        bounds.append((b, width(z["sell_label"], MIN_SIZE, True), z["sell_label"], SELL_TEXT, None))
+    zones: list[_Label] = [
+        ((va + vb) / 2, width(t, MIN_SIZE, True), t, c, (va, vb)) for t, c, va, vb in outside
+    ]
+    top = _row(bounds, 40, 860)
+    if top is None:
+        raise overflow("grenslabels")
+    options: list[tuple[float, list[tuple[float, list[_Label], list[float]]]]] = []
+    if zones:
+        together = sorted(bounds + zones, key=lambda i: i[0])
+        up = _row(together, 40, 860)
+        if up is not None:
+            options.append((_shift(together, up), [(318, together, up)]))
+        nx, nw = now
+        left = [i for i in zones if i[0] < nx + nw / 2]
+        right = [i for i in zones if i[0] >= nx + nw / 2]
+        ll, rl = _row(left, 40, nx - 6), _row(right, nx + nw + 6, 860)
+        if ll is not None and rl is not None:
+            shift = _shift(bounds, top) + _shift(left, ll) + _shift(right, rl)
+            options.append((shift, [(318, bounds, top), (380, left + right, ll + rl)]))
+        if not options:
+            raise overflow("zone " + zones[0][2])
+    rows = min(options, key=lambda o: o[0])[1] if options else [(318, bounds, top)]
+    for y, items, lefts in rows:
+        for (_, w, text, color, zone), lx in zip(items, lefts, strict=True):
+            p.text(text, lx, y, w, MIN_SIZE, True, color, maxh=16)
+            if zone is not None:  # korte lijn van het label naar het dichtstbije punt van de zone
+                va, vb = zone
+                tx = min(max(lx + w / 2, va + 1), vb - 1) if vb - va > 2 else (va + vb) / 2
+                lx_anchor = min(max(tx, lx + 2), lx + w - 2)
+                if y == 318:
+                    p.line(lx_anchor, 332, tx, 338, color)
+                else:
+                    p.line(tx, 372, lx_anchor, 380, color)
 
 
 # ------------------------------------------------------------------------ kaart Prijs (#16)
@@ -882,13 +958,13 @@ def _scenario_card(d: Data, p: Pen) -> None:
     else:
         x = xx(weighted["irr"])
         p.diamond(x, gy, 12, TEXT)
-        lw = width(weighted["label"], 12, True)
+        lw = ink(weighted["label"], 12, True)
         gx = _free_left(  # na de titel, vrij van ruit (12), nullijn (1) en eislijn (2)
-            x - lw / 2, lw, [(x, 12), (zero, 1), (xx(q), 2)], 56 + width("Gewogen", 12, True), right
+            x - lw / 2, lw, [(x, 12), (zero, 1), (xx(q), 2)], 56 + ink("Gewogen", 12, True), right
         )
         if gx is None:
             raise overflow("gewogen rendement")
-        p.text(weighted["label"], gx, gy - 7, lw, 12, True, maxh=16)
+        p.text(weighted["label"], gx, gy - 7, lw, 12, True, maxh=16)  # maxh: één regel
     p.line(zero, 796, zero, gy + 10, HISTORY, 1)
     p.line(xx(q), 796, xx(q), gy + 10, BUY_TEXT, 2)
     label = "eis " + pct(q)
