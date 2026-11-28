@@ -17,7 +17,8 @@
 #   exit 0 plus een regel met ACCEPTATIEOMGEVING. Een genoemd script dat niet bestaat,
 #   weigert vóór elke Docker-actie. Daarna, vóór elke Compose-actie, de
 #   weigeringen van live_project (scripts/acceptatie-project.sh); een project zonder
-#   containers start.
+#   containers start. Na het script start de hook api en web opnieuw, ook na een
+#   afgekeurde proef.
 # - Anders: de herhaalbare seed met fictieve testdata; bestaande data blijft staan.
 # De laatste regel van de uitvoer is bij exit 0 of 3
 #   ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>
@@ -204,6 +205,13 @@ if [ -n "$script" ]; then
             hook_exit=3
             ;;
     esac
+fi
+
+# Het script leegt de omgeving eerst en start web pas na de basisimport; ook na een
+# afgekeurde proef draait de omgeving weer, anders telt de afkeuring niet.
+if [ -n "$script" ]; then
+    docker compose up -d --wait api web ||
+        { echo "Omgeving kwam na de voorbereiding niet op (api, web); log: $log" >&2; exit 1; }
 fi
 
 echo "ACCEPTANCE_URL=http://$host:$port"

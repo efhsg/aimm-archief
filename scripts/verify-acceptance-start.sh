@@ -10,7 +10,8 @@
 # zonder commando of taakpad, alleen het exacte commando draait (andere tekst telt niet),
 # een ontbrekend script weigert vóór de eerste Docker-actie, falen, time-out en
 # geen geheimen in uitvoer, logs of de .out van run (ook niet tijdens de aanroep), en
-# de weigeringen van live_project vóór elke Compose-actie; een nieuwe omgeving start.
+# de weigeringen van live_project vóór elke Compose-actie; een nieuwe omgeving start;
+# na een afgekeurde proef start de hook api en web opnieuw.
 # De geheimen zijn synthetisch.
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-acceptance-start.sh' >&2; exit 2; }
@@ -278,6 +279,7 @@ expect 'ACCEPTANCE_STEP=Stap '
 expect 'AFWIJKING in stap '
 expect 'nagebootste fout'
 expect_url
+[ "$(tail -n 1 "$state/calls")" = 'compose up -d --wait api web' ] || fail "api en web niet opnieuw gestart na de afgekeurde proef"
 grep -qF 'diagnose: EODHD_API_KEY=***' "$tree/$hook_log" || fail "geen diagnostiek in $hook_log"
 own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)
 grep -qF 'diagnose: EODHD_API_KEY=*** CLAUDE_CODE_OAUTH_TOKEN=***' "$own" || fail "geen gefilterde diagnostiek in ${own#"$base"/}"
