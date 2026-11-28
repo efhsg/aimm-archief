@@ -9,6 +9,7 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 import base64
 import copy
 import inspect
+import itertools
 import re
 import zlib
 from dataclasses import replace
@@ -1578,6 +1579,81 @@ def test_omslag_zonder_aswaarden_toont_ankerstatussen_zonder_as(
     # #19b (spoor op y 876) heeft geen spoor en geen tick; de PDF ontstaat.
     assert sporen and 876 not in sporen
     assert render(data).startswith(b"%PDF")
+
+
+def _ahold_p1(laag: float) -> dict[str, Any]:
+    """P. 1 met de gemelde Ahold-waarden (acceptatielog run 231): koers/FCFE zonder historie."""
+    run: Any = run_document(verkoopmaatstaf="ev_ebitda")
+    run["_opgelost"]["aanvullend"]["waarderingsbasis"]["netto_brug_op_h"]["basis"] = Decimal(-26)
+    data = schema8(rapportinvoer(run))
+    d = data["cover"]
+    d.update(price=34.58, price_label="€34,58", required_return=0.036)
+    d["zones"].update(
+        buy=34.75256411088229,
+        sell=36.48566077014604,
+        equal=False,
+        buy_label="€34,75",
+        sell_label="€36,49",
+    )
+    d["price_range"] = {
+        "low": laag,
+        "high": 37.9,
+        "low_label": f"laag €{laag:.2f}".replace(".", ","),
+        "high_label": "hoog 37,90",
+        "label": "slotbereik 12 maanden (F) [1]",
+    }
+    d["price_tile"]["v0"] = 50.33774661921639
+    for r, irr in zip(d["scenarios"], (-0.245027, -0.0026007, 0.071239, 0.1277033), strict=True):
+        r["irr"] = irr
+    d["weighted"] = {"irr": 0.037861235551333, "label": "gewogen 3,8%"}
+    return data
+
+
+@pytest.mark.parametrize("laag", [30.6, 24.0])
+def test_ahold_p1_houden_gewogen_label_en_historie_een_keer(
+    monkeypatch: pytest.MonkeyPatch, laag: float
+) -> None:
+    data = _ahold_p1(laag)
+    teksten: list[tuple[str, float, float, float]] = []
+    lijnen: list[tuple[float, float, float]] = []
+    tekst, lijn = cover.Pen.text, cover.Pen.line
+
+    def opnemen(pen: Any, s: Any, x: float, y: float, w: float, *a: Any, **k: Any) -> float:
+        if not k.get("measure"):
+            teksten.append((str(s), x, y, w))
+        return tekst(pen, s, x, y, w, *a, **k)
+
+    def lijn_opnemen(pen: Any, x: float, y: float, xx: float, yy: float, *a: Any, **k: Any) -> None:
+        if x == xx:
+            lijnen.append((x, y, yy))
+        lijn(pen, x, y, xx, yy, *a, **k)
+
+    monkeypatch.setattr(cover.Pen, "text", opnemen)
+    monkeypatch.setattr(cover.Pen, "line", lijn_opnemen)
+    assert render(data).startswith(b"%PDF")
+    lo, hi = cover._axis(data["cover"])
+    a, b = (40 + 820 * (v - lo) / (hi - lo) for v in (34.75256411088229, 36.48566077014604))
+    # P1-F1: HOUDEN staat één keer in of direct boven het vlak tussen K(q) en de houdprijs.
+    houden = [t for t in teksten if t[0] == "HOUDEN"]
+    assert len(houden) == 1
+    _, hx, hy, hw = houden[0]
+    assert hy in {318, 348} and a <= hx + hw / 2 <= b, (laag, a, hx + hw / 2, b)
+    rij = sorted((x, x + w) for s, x, y, w in teksten if y == 318)
+    assert all(r[1] <= s[0] for r, s in itertools.pairwise(rij)), rij
+    # P1-F2: het gewogen label raakt geen lijn van de scenariokaart en blijft binnen de kaart.
+    _, gx, gy, gw = next(t for t in teksten if t[0] == "gewogen 3,8%")
+    assert gx >= 164 and gx + gw <= 426
+    for x, y0, y1 in lijnen:
+        if y0 <= gy <= y1:
+            assert not gx <= x <= gx + gw, (x, gx, gx + gw)
+    # P1-F3: de historielacune één keer; de overige curvelacune blijft.
+    onderschrift = [t[0] for t in teksten if t[1] == 474 and t[2] >= 858]
+    assert onderschrift == ["eigen historie [ontbreekt: historie] · [ontbreekt: nu]"]
+
+
+def test_gewogen_label_zonder_vrije_plek_weigert_met_voorpagina() -> None:
+    with pytest.raises(ValueError, match="Voorpagina"):
+        cover._weighted_left(200, 250, [190, 210], 164, 426)
 
 
 def test_modellijn_kruist_geen_margelabel(monkeypatch: pytest.MonkeyPatch) -> None:

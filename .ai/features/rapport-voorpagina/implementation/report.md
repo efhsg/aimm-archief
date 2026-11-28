@@ -172,3 +172,30 @@ Basis: checkpoint `85d75e2`.
 - `sh -n scripts/verify-ahold-keten-live.sh` is geslaagd.
 - De live-proef (`--acceptatie`) is niet gedraaid, dus de uitkomst is onbekend. Die proef blijft
   voor de geplande acceptatie.
+
+## Herstel acceptatie p. 1 (P1-F1 t/m P1-F3)
+
+Basis: checkpoint `1d85de6`. Bewijs van de melding: acceptatieverslag #3664 en
+`artifacts/acceptatie/verify-ahold-keten-live.log` (stap 19; Ahold-run met P0 €34,58,
+K(q) €34,75, houdprijs €36,49, gewogen IRR 3,79%, eis 3,6%, koers/FCFE zonder eigen historie).
+
+| Bevinding | Oorzaak en wijziging | Gerichte controle en uitkomst |
+|---|---|---|
+| P1-F1 | Het label HOUDEN verscheen alleen als het met 12 eenheden speling in zijn vlak paste. Bij Ahold is het vlak 49–62 eenheden breed en het label 51. Nu staat HOUDEN dan in de grenslabelrij (#12, y 318), gecentreerd boven het vlak, tussen K(q) en de houdprijs (`cover._boundary_labels`). De labels mogen elkaar niet raken; past de rij niet, dan volgt de weigering met ‘Voorpagina’. Het vlak zelf, de koersgrenzen en de twee zones bij gelijke normen zijn ongewijzigd. | `test_ahold_p1_houden_gewogen_label_en_historie_een_keer` met slotbereik vanaf €30,60 en vanaf €24,00: HOUDEN staat één keer, met het midden binnen het vlak; de rij op y 318 overlapt niet. `test_gelijke_normen_geven_een_grens_met_twee_zones` blijft geslaagd. Log: `artifacts/herstel-voorpagina-p1.log`, bijvoorbeeld vlak x 245,1–306,9 en HOUDEN x 250,6–301,4 op y 318. |
+| P1-F2 | Het label stond links van de ruit zodra rechts geen ruimte was, zonder de lijnen te ontwijken. Nu kiest `cover._weighted_left` de plek die het dichtst bij de ruit ligt: rechts of links van de ruit, of direct naast de nullijn of de eislijn. Het label moet binnen x 164–426 liggen, vrij van de ruit en met 4 eenheden afstand tot beide lijnen. Zonder vrije plek volgt de weigering met ‘Voorpagina’ (HTTP 409 zonder PDF). | Dezelfde test: het label raakt geen verticale lijn op zijn hoogte en blijft binnen de kaart. Log: ruit x 356,3, nullijn x 332,2, eislijn x 355,1; ‘gewogen 3,8%’ x 244,6–328,2. Faalgeval: `test_gewogen_label_zonder_vrije_plek_weigert_met_voorpagina`. |
+| P1-F3 | Het onderschrift noemt een ontbrekende historie zelf (‘eigen historie [ontbreekt: historie]’). De curvelacunes in `omslag.reason` herhaalden dezelfde lacune. `rapport_schema._omslag` laat alleen die lacune weg uit de reden; ankerstatussen en de overige curvelacunes blijven. De curvelacune bij afwijkende grondslag en p. 3 zijn ongewijzigd. | Dezelfde test: het onderschrift is precies ‘eigen historie [ontbreekt: historie] · [ontbreekt: nu]’. `test_omslag_zonder_aswaarden_toont_ankerstatussen_zonder_as` (ankerstatussen) en `test_omslagmultiples_op_p1_en_p3_volgen_de_curvegrondslag` blijven geslaagd. |
+
+### Waargenomen controles
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 76 geslaagd.
+- Met de broncode van `1d85de6` en de nieuwe tests: 3 mislukt (HOUDEN ontbreekt; geen
+  `_weighted_left`). Het proefscript op de oude code liet ‘gewogen 3,8%’ zien op x 262,6–346,3,
+  door de nullijn op x 332,2. Het onderschrift was ‘eigen historie [ontbreekt: historie] ·
+  [ontbreekt: historie]’.
+- Lettergrootte op de gerenderde Ahold-p. 1: kleinste tekst 11,5 eenheden = 7,61 pt
+  (`artifacts/herstel-voorpagina-p1.log`). `Pen.text` weigert kleinere tekst.
+- `ruff check` en `mypy` op de gewijzigde bestanden: geslaagd.
+- De render gebruikt de Ahold-waarden uit het acceptatielog op de rapportfixture. Het
+  slotbereik van de live-run staat niet in het log; daarom zijn er twee varianten (€30,60 en €24,00).
+- Laag 1, de integratiesuite en de live-proef (`--acceptatie`) zijn niet zelf gedraaid: onbekend.
+  Die draaien in de lus.

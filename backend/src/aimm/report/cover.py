@@ -469,24 +469,14 @@ def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
         parts.append((860 - b, SELL_FILL, SELL_TEXT, "VERKOPEN"))
         p.stack(40, 338, 820, 34, [(w, fill) for w, fill, _, _ in parts], 6)
         left = 40.0
+        outside = False  # HOUDEN past niet in zijn vlak: dan boven het vlak, tussen de grenslabels
         for w, _, color, label in parts:
             if w > width(label, MIN_SIZE, True) + 12:
                 p.text(label, left, 348, w, MIN_SIZE, True, color, maxh=16, align=1)
+            elif label == "HOUDEN":
+                outside = True
             left += w
-        labels = [(buy, z["buy_label"], BUY_TEXT)]
-        if not z["equal"]:
-            labels.append((sell, z["sell_label"], SELL_TEXT))
-        lefts = spread(
-            [
-                (xx(v) - width(t, MIN_SIZE, True) / 2, width(t, MIN_SIZE, True))
-                for v, t, _ in labels
-            ],
-            40,
-            860,
-            "grenslabels",
-        )
-        for (_, label, color), lx in zip(labels, lefts, strict=True):
-            p.text(label, lx, 318, width(label, MIN_SIZE, True), MIN_SIZE, True, color, maxh=16)
+        _boundary_labels(p, z, a, b, outside)
     else:
         p.box(40, 338, 820, 34, TRACK, 6)
         p.text(z["note"], 56, 340, 788, MIN_SIZE, maxh=30)
@@ -519,6 +509,25 @@ def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
     lefts = spread([(x0, width(t, MIN_SIZE)) for x0, t in bereik], 40, 860, "slotbereik")
     for (_, label), lx in zip(bereik, lefts, strict=True):
         p.text(label, lx, 410, width(label, MIN_SIZE), MIN_SIZE, color=TEXT2, maxh=16)
+
+
+def _boundary_labels(p: Pen, z: Data, a: float, b: float, houden: bool) -> None:
+    """#12: K(q) en houdprijs boven hun grens; met `houden` staat HOUDEN ertussen, gecentreerd
+    boven het Houden-vlak (#13) dat te smal is voor zijn label."""
+    buy_w, hold_w = width(z["buy_label"], MIN_SIZE, True), width("HOUDEN", MIN_SIZE, True)
+    hx = (a + b - hold_w) / 2
+    labels = [(a - buy_w / 2, z["buy_label"], BUY_TEXT)]
+    if houden:
+        labels = [(min(a - buy_w / 2, hx - 6 - buy_w), z["buy_label"], BUY_TEXT)]
+        labels.append((hx, "HOUDEN", TEXT))
+    if not z["equal"]:
+        sell_x = b - width(z["sell_label"], MIN_SIZE, True) / 2
+        labels.append(
+            (max(sell_x, hx + hold_w + 6) if houden else sell_x, z["sell_label"], SELL_TEXT)
+        )
+    lefts = spread([(x0, width(t, MIN_SIZE, True)) for x0, t, _ in labels], 40, 860, "grenslabels")
+    for (_, label, color), lx in zip(labels, lefts, strict=True):
+        p.text(label, lx, 318, width(label, MIN_SIZE, True), MIN_SIZE, True, color, maxh=16)
 
 
 # ------------------------------------------------------------------------ kaart Prijs (#16)
@@ -867,7 +876,7 @@ def _scenario_card(d: Data, p: Pen) -> None:
         x = xx(weighted["irr"])
         p.diamond(x, gy, 12, TEXT)
         lw = width(weighted["label"], 12, True)
-        lx = x + 10 if x + 10 + lw <= right else x - 10 - lw
+        lx = _weighted_left(x, lw, [zero, xx(q)], left, right)
         p.text(weighted["label"], lx, gy - 7, lw, 12, True, maxh=16)
     p.line(zero, 796, zero, gy + 10, HISTORY, 1)
     p.line(xx(q), 796, xx(q), gy + 10, BUY_TEXT, 2)
@@ -893,6 +902,28 @@ def _scenario_card(d: Data, p: Pen) -> None:
             p.text(limit, 416 - lw, 981 - lh / 2, lw, MIN_SIZE, color=TEXT2, maxh=28)
             return
     raise overflow("stresspad")
+
+
+def _weighted_left(x: float, lw: float, lines: list[float], left: float, right: float) -> float:
+    """#18b: linkerrand van het gewogen label zo dicht bij de ruit als kan, binnen de kaart en
+    vrij van de ruit, de nullijn en de eislijn."""
+    gap = 4
+    options = [x + 10, x - 10 - lw]
+    options += [v for line in lines for v in (line + gap, line - gap - lw)]
+
+    def free(lx: float) -> bool:
+        blocked = [*lines, x - 6, x + 6]
+        return (
+            left <= lx
+            and lx + lw <= right
+            and all(not (lx - gap < v < lx + lw + gap) for v in blocked)
+            and not (lx < x + 6 and lx + lw > x - 6)
+        )
+
+    found = [lx for lx in options if free(lx)]
+    if not found:
+        raise overflow("gewogen rendement")
+    return min(found, key=lambda lx: max(lx - x, x - lx - lw))
 
 
 # ------------------------------------------------------------------------ kaart Omslag (#19)

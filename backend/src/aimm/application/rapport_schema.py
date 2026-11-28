@@ -906,7 +906,8 @@ def _omslag(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data:
         "band": ladder.get("history") or [],
         "negative": negatief,
         "anchor_status": statussen,
-        "reason": " ".join(curve["limitations"]) or None,
+        # Het onderschrift noemt een ontbrekende historie al zelf; de overige lacunes blijven.
+        "reason": " ".join(x for x in curve["limitations"] if x != ontbreekt("historie")) or None,
     }
 
 
