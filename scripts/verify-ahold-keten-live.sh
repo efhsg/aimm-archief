@@ -2196,20 +2196,31 @@ for sc in run["scenarios"]:
 verlies = run["stress"]["verlies_p0"]
 pad = f"Stresspad {ROLLEN[run['stress']['rol']]}: "
 if not bruikbaar(verlies):
-    staat(pad + verlies["status"])
+    stresstekst = pad + verlies["status"]
 elif D(verlies["waarde"]) > 0:
-    staat(pad + "verlies " + pct(verlies["waarde"]))
+    stresstekst = pad + "verlies " + pct(verlies["waarde"])
 elif D(verlies["waarde"]) < 0:
-    staat(pad + "winst " + pct(-D(verlies["waarde"])))
+    stresstekst = pad + "winst " + pct(-D(verlies["waarde"]))
 else:
-    staat(pad + "0%")
+    stresstekst = pad + "0%"
+staat(stresstekst)
 limiet = run["positielimiet"]
 staat("positielimiet " + (pct(limiet["waarde"], 0) if bruikbaar(limiet) else limiet["status"]))
 # Bugfix voorpagina-opmaak: de stresspadtekst staat op één regel (gelijke yMin ± 1 pt).
+# Elk woord van de volledige tekst moet, in volgorde, op één regel staan: per beginwoord de woorden
+# met dezelfde yMin, op x gesorteerd, en daarin de tekst als aaneengesloten reeks.
 vlak = sorted(w for w in woorden if 960 < w[1] < 1000 and 56 <= w[0] and w[2] <= 426)
-grens_x = next(a for a, b, c, t in vlak if t == "positielimiet")
-pad_woorden = [w for w in vlak if w[0] < grens_x]
-assert " ".join(t for *_, t in pad_woorden).startswith(pad), ("stresspadwoorden", pad_woorden)
+delen = stresstekst.split()
+pad_woorden = None
+for begin in vlak:
+    regel = [w for w in vlak if abs(w[1] - begin[1]) <= 1 / eenheid_pt]
+    teksten = [t for *_, t in regel]
+    for i in range(len(regel) - len(delen) + 1):
+        if teksten[i:i + len(delen)] == delen:
+            pad_woorden = regel[i:i + len(delen)]
+    if pad_woorden:
+        break
+assert pad_woorden, ("stresspad niet op één regel", stresstekst, vlak)
 assert max(b for _, b, _, _ in pad_woorden) - min(b for _, b, _, _ in pad_woorden) <= 1 / eenheid_pt, (
     "stresspad op meer regels", pad_woorden)
 print("STRESSPAD OP EEN REGEL", " ".join(t for *_, t in pad_woorden))

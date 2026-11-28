@@ -102,3 +102,16 @@ jaartallen van #17b worden gezocht op y 569 of 599; de staaflabels lopen tot die
 - Niet gedraaid: de `pdftotext`-toetsen (lokaal geen `pdftotext`), `sh scripts/check.sh`, de
   integratiesuite en de live-keten. `verify-select.sh main` noemt `sh scripts/check.sh` en
   `docker compose run --build --rm test`.
+
+**Herstel R1-F3 (stresspadtoets):** de regel ‘elk woord van de stresspadtekst deelt één regel’ werd
+niet afgedwongen. De toets nam alleen woorden links van ‘positielimiet’ en eiste alleen het voorvoegsel
+`Stresspad …: `; een ‘42,0%’ op een tweede regel rechts van die grens viel buiten de selectie.
+Nu bouwt het script de volledige verwachte tekst (`stresstekst`, ook voor status, winst en 0%) en
+zoekt die als aaneengesloten reeks woorden op één regel (zelfde yMin ± 1 pt, op x gesorteerd). Ontbreekt
+een woord op die regel, dan faalt de toets; daarna geldt nog max − min yMin ≤ 1 pt.
+
+**Controles (herstel):**
+- `sh -n` op het script en `py_compile` op het ingebedde controleprogramma: geslaagd.
+- Het toetsblok los gedraaid op twee synthetische woordlijsten: alles op y 974 slaagt; ‘42,0%’ op een
+  tweede regel rechts van ‘positielimiet’ faalt met ‘stresspad niet op één regel’.
+- Niet gedraaid: de `pdftotext`-toets op een echte PDF, `sh scripts/check.sh` en de live-keten.
