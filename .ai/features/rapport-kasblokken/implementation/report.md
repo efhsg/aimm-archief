@@ -400,6 +400,60 @@ De oude R3-faalgevallen (`f2-fout`, `n15-zonder-verwijzing`, `n100-zonder-j53`,
 - `sh -n scripts/verify-ahold-keten-live.sh` slaagt. `--acceptatie` is niet gedraaid (live EODHD).
   De integratiesuite draait op de server.
 
+## Herstel na review — R5
+
+### R5-F1 — R2-PDF-proef toetst vijf pagina’s als de kasbuffer op p. 4 past (hoog)
+
+Wijziging in `scripts/verify-ahold-keten-live.sh`, stappen ‘R2: tegels p. 3 en kasblokken p. 4’
+en ‘R2: tekstruimte grens/ahold’. Rekenkern, renderer en rapportinvoer zijn niet gewijzigd.
+
+- Nieuwe functie `kaspast`: leest in de api-container de rapportinvoer van de run
+  (`rapport._lees` + `schema8`, dus niet de PDF) en neemt daaruit het kasbufferblok. Daarna
+  bepaalt `r2-kaspast.py` of de volledige tabel leesbaar op p. 4 past. Het hergebruikt
+  `company.buffer_layout` (leesbare tabelvormen binnen de blokbreedte) en
+  `company._buffer_height` (regels × rijhoogte, rijafstand 0). Het meet titel en eenheid met
+  `Drawing.text(measure=True)` en gebruikt de blokruimte van 193 pt min 22 pt, de kolomkoppen
+  (rijhoogte + 3 pt) en titel en eenheid. Uitvoer: `KASBUFFER PAST OP P. 4 ja|nee`.
+- `r2-kasblokken.py` krijgt die verwachting als derde argument. Bij `ja` moet de PDF precies vijf
+  pagina’s hebben; bij `nee` meer dan vijf. Vervolgverwijzingen, paginatelling en rijverdeling uit
+  de PDF bepalen de verwachting niet. De controles op bedragen, rijvolgorde en verwijzingen zijn
+  ongewijzigd.
+- Beide proeven roepen `kaspast` aan: de gewone R2-PDF-proef en, per naam, de grensproef voor
+  rapporttekst.
+
+Waarom het nu geldt: de verwachting volgt uit de invoer en de renderermaten. Een rapport dat een
+passende tabel toch over een zesde pagina verdeelt, heeft zes pagina’s terwijl de verwachting
+`ja` is. Daarop faalt de proef, ook als alle rijen en verwijzingen geldig zijn.
+
+Bewijs (`artifacts/r5herstel/`): `r2-kaspast.py` en `r2-kasblokken.py` zijn byte-gelijk uit de
+heredocs van het script gehaald. Fixture-PDF’s van de huidige code komen uit `proefkit.py`
+(`aimm-rapport-214-test-backend-test`, `--network none`, code via tar op stdin, `pdftotext -raw`).
+De manipulatie is gemaakt met `j14-naar-p6.py`. Logs staan in `artifacts/r5herstel/proef/`.
+
+| Geval (grensproef: lange naam in de kop) | Verwachting | Exit | Uitkomst |
+|---|---|---|---|
+| `grens-n14`, N=14, nul kas en buffer, 5 pagina’s | `ja`, 15 rijen, ruimte 147,48 pt | 0 | `{4: 15}`, `KASBLOKKEN GETOETST` |
+| `grens-n14-j14-p6`: J14 op een zesde pagina, geldige verwijzingen | `ja` | 1 | `('kasbuffer past op p. 4: ja', 6, "pagina's")` |
+| `grens-n15`, N=15, nul kas en buffer, 6 pagina’s | `nee`, 16 rijen | 0 | `{4: 9, 6: 7}`, `KASBLOKKEN GETOETST` |
+
+De oude proef (`artifacts/r4herstel/r2-kasblokken.py`) gaf op `grens-n14-j14-p6` nog exit 0 met
+`{4: 14, 6: 1}` (`proef/oud-grens-n14-j14-p6.log`). Dat is de bevinding.
+
+Gewone R2-PDF-proef (korte naam): `n14` 0, `n14-j14-p6` 1 (zelfde melding), `n15` 0. Ook
+`standaard`, `f2`, `tekort` (`ja`) en `n100` (`nee`, `{4: 9, 6: 45, 7: 45, 8: 2}`) geven 0, met
+en zonder grensnaam. De R4-faalgevallen falen nog: `n14-extra-leeg` (nu op de paginatelling),
+`n100-dubbel`, `-vorige-fout`, `-volgende-fout` en `-laatste-verwijst`, met en zonder grensnaam.
+
+### Controles na herstel R5
+
+- `sh scripts/check.sh`: `LAAG 1 GESLAAGD`, exit 0 (`artifacts/check-rapport-kasblokken-r5.log`).
+- `sh -n scripts/verify-ahold-keten-live.sh` slaagt.
+- Niet gedraaid: `--acceptatie` (live EODHD) en de container-aanroepen van `kaspast` tegen een
+  echte run. `rapport._lees` met `runtime.dossier` volgt hetzelfde patroon als
+  `r2-herkomsten.py`. De integratiesuite draait op de server.
+- Restpunt: `r2-kasblok.py` gebruikt de private `rapport._lees`. Er is geen publieke lezer van
+  de rapportinvoer, en een nieuwe lezer valt buiten deze opdracht.
+
 ## Controles (eerste bouw)
 
 - `cd backend && uv run --locked pytest -q tests/test_rapport.py`: 36 passed.

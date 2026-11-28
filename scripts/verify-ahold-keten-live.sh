@@ -1199,17 +1199,70 @@ PY
             )::text FROM analytics.runs WHERE id = '$r2_run'"
         cp "$out" "$1"
     }
+    # Verwachting uit de rapportinvoer, niet uit de PDF: past de volledige kasbuffertabel
+    # leesbaar op p. 4? Met de tabelbreedte en rijhoogte van de renderer en de ruimte van het blok.
+    cat >"$scratch/r2-kasblok.py" <<'PY'
+import json, sys
+from uuid import UUID
+from aimm.application import rapport
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.rapport_schema import schema8
+
+runtime = Runtime(load_settings())
+try:
+    data = schema8(rapport._lees(runtime.dossier, UUID(sys.argv[1]), UUID(sys.argv[2])))
+    print("KASBUFFERBLOK", json.dumps(data["company_page"]["cash_buffer"], default=str))
+finally:
+    runtime.dispose()
+PY
+    cat >"$scratch/r2-kaspast.py" <<'PY'
+import json, sys
+from aimm.report import company
+from aimm.report.canvas import Drawing
+from aimm.report.fonts import register_fonts
+from aimm.report.text import labelled_text, plain_text
+
+blok = json.loads(sys.argv[1])
+rijen = blok["rows"]
+register_fonts()
+pen = Drawing(None, prefix="Kasbuffer proef", normalizer=plain_text, glyphs=company.GLYPHS)
+def hoogte(tekst, grootte, vet=False):
+    return pen.text(tekst, company.BUFFER_X, 0, company.BUFFER_W, grootte, vet, maxh=1000,
+                    measure=True)
+# Het blok is 193 pt hoog onder zijn bovenrand; daarin staan titel, eenheid, kolomkoppen en de
+# jaarrijen met minstens één regel per rij. De tabel past als één leesbare tabelvorm (breedte
+# volgens buffer_layout) met al haar regels in de rest van het blok past.
+ruimte = 193 - 22 - hoogte(labelled_text(blok["title"]), 11.1, True) - hoogte(blok["period"], 8.5)
+past = not rijen or any(company._buffer_height(rijen, vorm, 0) <= ruimte - vorm["lead"] - 3
+                        for vorm in company.buffer_layout(rijen))
+print("KASBUFFER PAST OP P. 4", "ja" if past else "nee", "·", len(rijen), "rijen, ruimte",
+      round(ruimte, 2), "pt")
+PY
+    kaspast() {
+        must dc exec -T api python -c "$(cat "$scratch/r2-kasblok.py")" "$security_id" "$r2_run"
+        expect "KASBUFFERBLOK"
+        grep '^KASBUFFERBLOK ' "$out" | sed 's/^KASBUFFERBLOK //' >"$scratch/r2-kasblok.json"
+        must dc exec -T api python -c "$(cat "$scratch/r2-kaspast.py")" "$(cat "$scratch/r2-kasblok.json")"
+        expect "KASBUFFER PAST OP P. 4"
+        awk '/^KASBUFFER PAST OP P\. 4 / {print $6}' "$out" >"$1"
+    }
     kasvelden "$scratch/r2-kasvelden.json"
+    kaspast "$scratch/r2-kaspast.txt"
     cat >"$scratch/r2-kasblokken.py" <<'PY'
 import json, re, sys
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 paginas = open(sys.argv[1]).read().split("\f")[:-1]
 run = json.loads(open(sys.argv[2]).read().strip(), parse_float=Decimal)
 p3, p4 = (" ".join(paginas[i].split()) for i in (2, 3))
-# Vijf pagina's zolang de kasbuffer op p. 4 past; anders loopt ze door na p. 5. Hieronder
-# leest de proef de jaarrijen per pagina.
+# Vijf pagina's zolang de volledige kasbuffer leesbaar op p. 4 past (verwachting uit de
+# rapportinvoer, argument 3); anders loopt ze door na p. 5. Hieronder leest de proef de
+# jaarrijen per pagina.
+past = open(sys.argv[3]).read().strip()
+assert past in ("ja", "nee"), past
 vervolg = [" ".join(p.split()) for p in paginas[5:]]
-assert len(paginas) >= 5, len(paginas)
+assert len(paginas) == 5 if past == "ja" else len(paginas) > 5, (
+    "kasbuffer past op p. 4: " + past, len(paginas), "pagina's")
 def vormen(waarde, decimalen, schaal=Decimal(1), groep=""):
     # Weergaveprecisie; beide afrondingen tellen, want de pagina rondt een float af. Alleen
     # eurobedragen groeperen duizendtallen; procenten en p. 4-bedragen niet.
@@ -1351,7 +1404,8 @@ print("JAARBRUG J1 CASH", controle["status"], "verschil", controle["verschil"],
       "tolerantie", controle["tolerantie"])
 print("KASBLOKKEN GETOETST", grondslag)
 PY
-    must python3 "$scratch/r2-kasblokken.py" "$scratch/r2-rapport.txt" "$scratch/r2-kasvelden.json"
+    must python3 "$scratch/r2-kasblokken.py" "$scratch/r2-rapport.txt" "$scratch/r2-kasvelden.json" \
+        "$scratch/r2-kaspast.txt"
     expect "KASBLOKKEN GETOETST"
 
     begin "R2: variant met één alternatief en twee analistbronnen"
@@ -1474,7 +1528,9 @@ PY
         expect "TEKSTRUIMTE GETOETST"
         # Kasbuffer per pagina, ook met de lange naam in elke paginakop.
         kasvelden "$scratch/r2-kasvelden-$proef.json"
-        must python3 "$scratch/r2-kasblokken.py" "$scratch/r2-$proef.txt" "$scratch/r2-kasvelden-$proef.json"
+        kaspast "$scratch/r2-kaspast-$proef.txt"
+        must python3 "$scratch/r2-kasblokken.py" "$scratch/r2-$proef.txt" "$scratch/r2-kasvelden-$proef.json" \
+            "$scratch/r2-kaspast-$proef.txt"
         expect "KASBLOKKEN GETOETST"
     done
     say "Rapport R2: $origin/aandelen/$security_id#analyse/$r2_run (klik Rapport)"
