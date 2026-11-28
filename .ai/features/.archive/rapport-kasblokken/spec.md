@@ -2,9 +2,9 @@
 
 **Doel** — P. 3 en 4 van het rapport tonen voor elk aandeel de k_e-waardering en de kasbrug, zoals het Ahold-rapport
 van de skill (`aandeel-report-handoff/examples/Ahold/analyse.pdf`). De rekenkern berekent deze uitkomsten al
-([MVP A.9 en A.11](../../../project/aimm_mvp.md#a9-rendement-herwaardering-en-veiligheidsmarge)); alleen het rapport
+([MVP A.9 en A.11](../../../../project/aimm_mvp.md#a9-rendement-herwaardering-en-veiligheidsmarge)); alleen het rapport
 toont ze niet.
-**Vereiste kwaliteit** — De nieuwe modelwaarden komen uit opgeslagen runvelden. [R2](../.archive/r2-rapport/spec.md) blijft gelden.
+**Vereiste kwaliteit** — De nieuwe modelwaarden komen uit opgeslagen runvelden. [R2](../r2-rapport/spec.md) blijft gelden.
 
 ## Resultaat
 
@@ -31,9 +31,9 @@ toont ze niet.
 - Vergelijk in de R2-PDF-proef elke nieuwe modelwaarde met de run op weergaveprecisie. Toets de status en reden
   bij een onbruikbare maat en de bandlacune naast een bruikbare P0-maat (Resultaat 1). Toets het J1-label en de voetnoot
   voor beide grondslagen (Resultaat 2), met nul dividend en eindkas boven de buffer in de beleidsrun.
-  Bij kas −5 en buffer 30 toont p. 4 ‘Financieringstekort’ met 5, zie [MVP A.12, voorbeeld 5](../../../project/aimm_mvp.md#a12-doorgerekende-voorbeelden).
+  Bij kas −5 en buffer 30 toont p. 4 ‘Financieringstekort’ met 5, zie [MVP A.12, voorbeeld 5](../../../../project/aimm_mvp.md#a12-doorgerekende-voorbeelden).
 - De opgeslagen jaarbrugcontrole `jaar 1 cash` van het Basispad in de Ahold-proef slaagt binnen haar
-  [A.13-tolerantie](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles).
+  [A.13-tolerantie](../../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles).
 - **Paginering:** het rapport blijft vijf pagina’s zolang de volledige kasbuffertabel leesbaar op p. 4 past.
   Als de volledige tabel daar niet leesbaar past, toont het rapport alle jaarrijen leesbaar op p. 4 en de vervolgpagina’s.
   Dit geldt ook bij de grensproef van rapport-tekstruimte.

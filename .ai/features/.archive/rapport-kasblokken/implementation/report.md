@@ -483,3 +483,65 @@ en zonder grensnaam. De R4-faalgevallen falen nog: `n14-extra-leeg` (nu op de pa
 - Een run met een financieringstekort in elk van 9+ jaren strandt al op p. 1: de K(q)-reden is
   te lang voor het vaste voorpaginavak. Dat bestond al vóór deze bouw en valt buiten deze
   opdracht.
+
+<!-- promptmanager-loop-run-trace run=225 -->
+## Runspoor looprun #225
+
+Dit runspoor vat het opgeslagen bewijs van looprun #225 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 225
+- Keten: `Implementation loop`
+- Branch: `delivery/run-225-rapport-kasblokken` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `5224c42ac066`, spec `d3547c8bc0f5`
+
+### Release
+
+- Releasecommit: `d8b57f20b81f`
+- Mergecommit: `ed9fda1ca67d`
+- Gedeployde commit: `ed9fda1ca67d`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `5224c42ac066`, spec `d3547c8bc0f5`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `5224c42ac066`, spec `d3547c8bc0f5`
+- Eerdere controlerondes: 6
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `6e7d79515ddd`, spec `dfc899e6d319`, bevindingen: 3
+  - hoog: Een geldige v5-run met H=1, N=9 en nul kas en buffer levert op de broncommit vijf pagina’s op, maar strandt in de nieuwe kasbuffertabel op rij J9, waardoor Resultaat 3 en de pagineringseis onhaalbaar zijn voor deze run.
+  - hoog: Een geldige éénjaarsrun met €100 omzet en €2 miljard beginkas levert op de broncommit vijf pagina’s op, maar het nieuwe bedragvak weigert de tekst '2000000000,0', waardoor Resultaat 2 voor deze run geen kasbrug oplevert.
+  - middel: De R2-PDF-proef zoekt het Basis-potentieel op de hele pagina, waardoor een Basis-tegel met −7,0% slaagt bij een opgeslagen potentieel van −9,0% zodra −9,0% ook in het zoekinterval staat.
+  - Tegelijk met de controles (item #3529): controles green in 104 s, review in 216 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `4d2a6ee680dd`, spec `dfc899e6d319`, bevindingen: 2
+  - hoog: Resultaat 3 vereist kas, buffer en bufferruimte per jaar, maar een geldige v5-run met H=1, N=12 en nul kas en buffer geeft ‘kasbuffer past niet op de pagina’, terwijl dezelfde run op de broncommit vijf pagina’s oplevert.
+  - hoog: Bij een geldige éénjaarsrun met €100 omzet en €999.999,99 beginkas rondt de kasbuffertabel het bedrag af tot '1000000,0' en weigert het rapport wegens tekstoverloop, waardoor Resultaten 2 en 3 ontbreken voor een run die vóór het herstel vijf pagina’s opleverde.
+  - Tegelijk met de controles (item #3535): controles green in 105 s, review in 157 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `977e50ea4335`, spec `dfc899e6d319`, bevindingen: 2
+  - hoog: Resultaat 3 vereist kas, buffer en bufferruimte per jaar, maar een geldige v5-run met H=1, N=15 en nul kas en buffer geeft ‘kasbuffer met 16 jaarrijen past niet leesbaar op de pagina’, terwijl dezelfde run op de broncommit vijf pagina’s oplevert.
+  - hoog: De aangepaste kolombreedtes weigeren een geldige v5-run met H=1, N=2 en in J2 €−900.000 kas, €900.000 buffer en €900.000 financieringstekort, waardoor Resultaat 3 ontbreekt terwijl de broncommit voor dezelfde run vijf pagina’s oplevert.
+  - Tegelijk met de controles (item #3541): controles green in 113 s, review in 226 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `b69c0a09430b`, spec `d3547c8bc0f5`, bevindingen: 2
+  - hoog: Een geldige v5-run met H=1, N=4300 en nul kas en buffer levert op de broncommit vijf pagina’s op, maar strandt nu bij het tekenen van paginanummer 100 wegens tekstoverloop, waardoor de PDF met alle jaarrijen uit Resultaat 3 ontbreekt.
+  - hoog: De R2-PDF-proef meldt voor N=14 ‘KASBLOKKEN GETOETST’ nadat aan de uitvoer een verwijzing naar p. 6 en een vervolgpagina zonder jaarrijen zijn toegevoegd, terwijl alle vijftien rijen al leesbaar op p. 4 staan en de pagineringseis dus vijf pagina’s voorschrijft.
+  - Tegelijk met de controles (item #3549): controles green in 114 s, review in 277 s
+- Reviewronde 5: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `7b528c439de1`, spec `d3547c8bc0f5`, bevindingen: 1
+  - hoog: De pagineringseis schrijft vijf pagina’s voor als de hele kasbuffertabel leesbaar op p. 4 past, maar de R2-PDF-proef meldt ook bij de tekstruimtegrens ‘KASBLOKKEN GETOETST’ voor N=14 nadat J14 naar een overbodige zesde pagina is verplaatst, terwijl alle vijftien rijen leesbaar op p. 4 passen.
+  - Tegelijk met de controles (item #3555): controles green in 131 s, review in 80 s
+- Reviewronde 6: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `5224c42ac066`, spec `d3547c8bc0f5`, bevindingen: 1
+  - middel: De pagineringstoets geeft het volledige kasbufferblok als één procesargument door, waardoor de geldige grensrun met N=4300 na het renderen van 101 pagina’s bij 454.920 bytes strandt op ‘Argument list too long’ voordat de proef de 4.301 jaarrijen kan controleren.
+  - Tegelijk met de controles (item #3561): controles green in 110 s, review in 178 s
+
+### Acceptatieproeven
+
+- Versie `d8b57f20b81f`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-28 01:58:20: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
