@@ -2009,10 +2009,11 @@ def _compacte_prijsproef(v0: float, v0_label: str) -> dict[str, Any]:
 def test_v0_buiten_de_as_houdt_het_werkelijke_bedrag_in_de_compacte_weergave(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Spec 2 (#9): V0 €1.234.567,89 ligt boven de as. De volle labels (91,8 + 75,8 + 6) passen
-    niet in 172; de compacte weergave verkort alleen P0 en toont V0 met het werkelijke bedrag,
-    de pijl naar buiten en beide labels leesbaar naast elkaar. Te lang ook zo: HTTP 409."""
-    data = _compacte_prijsproef(1234567.89, "V0 €1.234.567,89")
+    """Spec 2 (#9): V0 €123.456.789,01 ligt boven de as. De volle labels (104,6 + 75,8) passen
+    ook met de kleinste tussenruimte (4) niet in 172; de compacte weergave verkort alleen P0 en
+    toont V0 met het werkelijke bedrag, de pijl naar buiten en beide labels leesbaar naast
+    elkaar. Te lang ook zo: HTTP 409."""
+    data = _compacte_prijsproef(123456789.01, "V0 €123.456.789,01")
     pijlen: list[tuple[float, int]] = []
     arrow = cover.Pen.arrow
 
@@ -2022,16 +2023,46 @@ def test_v0_buiten_de_as_houdt_het_werkelijke_bedrag_in_de_compacte_weergave(
 
     monkeypatch.setattr(cover.Pen, "arrow", pijl)
     teksten, _, _ = _p1_opname(monkeypatch, data)
-    vol = sum(cover.width(t, cover.MIN_SIZE) for t in ("V0 €1.234.567,89", "P0 €12.345,67"))
-    assert vol + 6 > 852 - 680  # de volle labels passen niet: de compacte weergave is gedwongen
+    vol = sum(cover.width(t, cover.MIN_SIZE) for t in ("V0 €123.456.789,01", "P0 €12.345,67"))
+    assert vol + cover.MIN_GAP > 852 - 680  # volle labels passen niet: compacte weergave gedwongen
     rij = sorted((x, x + w, t) for t, x, y, w in teksten if y == 206 and 672 <= x < 860)
-    assert [t for *_, t in rij] == ["P0 €12,3k", "V0 €1.234.567,89"], rij
+    assert [t for *_, t in rij] == ["P0 €12,3k", "V0 €123.456.789,01"], rij
     assert rij[0][1] + 6 <= rij[1][0] and rij[0][0] >= 680 and rij[1][1] <= 852, rij
     assert pijlen == [(852, 1)]
     # Ook compact past het werkelijke bedrag niet: weigering met "Voorpagina", zonder PDF.
     te_lang = _compacte_prijsproef(123456789012.34, "V0 €123.456.789.012,34")
     with pytest.raises(ReportError, match=r"Voorpagina.*prijs"):
         render(te_lang)
+
+
+def test_v0_buiten_de_as_met_volle_labels_bij_de_kleinste_tussenruimte(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R12-F1, spec 2 (#9) en 5: P0 €99,00 en V0 €1.818.181.909,09 boven de as. Met tussenruimte
+    6 passen de volle labels niet (53,4 + 114,2 + 6 > 172), met de kleinste leesbare (4) wel;
+    dan volgt een PDF met beide volle labels, niet HTTP 409. Een grens erboven (P0 €100,00:
+    59,8 + 114,2 + 4 > 172, ook compact) blijft overloop."""
+    data = _ladderproef(".063", ".053")
+    d = data["cover"]
+    d["price"], d["price_label"] = 99.0, "€99,00"
+    d["zones"].update(buy=101.0, buy_label="€101,00", sell=120.0, sell_label="€120,00")
+    _met_slotbereik(d, 95.0, 130.0)
+    d["price_tile"].update(v0=1818181909.09, v0_label="V0 €1.818.181.909,09", p0_label="P0 €99,00")
+    assert d["price_tile"]["v0"] > cover._axis(d)[1]
+    labels = ("P0 €99,00", "V0 €1.818.181.909,09")
+    vol = sum(cover.width(t, cover.MIN_SIZE) for t in labels)
+    assert vol + 6 > 852 - 680 >= vol + cover.MIN_GAP
+    teksten, _, _ = _p1_opname(monkeypatch, data)
+    rij = sorted((x, x + w, t) for t, x, y, w in teksten if y == 206 and 672 <= x < 860)
+    assert [t for *_, t in rij] == list(labels), rij
+    assert rij[0][1] + cover.MIN_GAP <= rij[1][0] + 1e-6, rij
+    assert rij[0][0] >= 680 and rij[1][1] <= 852, rij
+    pdf = render(data)
+    assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") == 5
+    d["price"], d["price_label"] = 100.0, "€100,00"
+    d["price_tile"]["p0_label"] = "P0 €100,00"
+    with pytest.raises(ReportError, match=r"Voorpagina.*prijs"):
+        render(data)
 
 
 def test_modellijn_kruist_geen_margelabel(monkeypatch: pytest.MonkeyPatch) -> None:

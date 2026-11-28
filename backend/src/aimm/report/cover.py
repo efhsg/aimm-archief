@@ -32,6 +32,7 @@ from aimm.report.text import cover_number as number
 type Data = dict[str, Any]
 
 MIN_SIZE = 11.5
+MIN_GAP = 4.0  # kleinste leesbare tussenruimte tussen labels op één regel (#9, #13)
 TEXT = "#1a3540"
 TEXT2 = "#4d6c79"
 BRAND = "#1a4a55"
@@ -442,8 +443,10 @@ def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
         sym = str(d["currency_symbol"])
         v0x = left if out < 0 else left + span if out > 0 else xx(v0)
         # De compacte vorm verkort alleen bedragen op de as; buiten de as toont V0 altijd het
-        # werkelijke bedrag (spec 2, #9). Past het dan niet, dan overloop (HTTP 409).
-        for compact in (False, True):
+        # werkelijke bedrag (spec 2, #9). Eerst de volle labels, ook met de kleinste leesbare
+        # tussenruimte; past ook de compacte vorm dan niet, dan overloop (HTTP 409, spec 5).
+        attempts = [(c, g) for c in (False, True) for g in (6.0, MIN_GAP)]
+        for compact, gap in attempts:
             points = sorted(
                 [
                     (v0x, "V0 " + sym + short(v0) if compact and not out else t["v0_label"], BRAND),
@@ -463,10 +466,11 @@ def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
                     x + 8,
                     x + w - 8,
                     "prijs",
+                    gap,
                 )
                 break
             except ValueError:
-                if compact:
+                if (compact, gap) == attempts[-1]:
                     raise
         for px, _, c in points:
             p.dot(px, 197, 6, c)
@@ -550,11 +554,13 @@ type _Label = tuple[float, float, str, str, tuple[float, float] | None]
 
 def _row(items: list[_Label], left: float, right: float) -> list[float] | None:
     """Linkerranden voor labels (gewenst midden, breedte, …) in één rij, of None als de rij
-    niet past."""
-    try:
-        return spread([(m - w / 2, w) for m, w, *_ in items], left, right, "zones")
-    except ValueError:
-        return None
+    niet past, ook niet met de kleinste leesbare tussenruimte."""
+    for gap in (6.0, MIN_GAP):
+        try:
+            return spread([(m - w / 2, w) for m, w, *_ in items], left, right, "zones", gap)
+        except ValueError:
+            pass
+    return None
 
 
 def _shift(items: list[_Label], lefts: list[float]) -> float:

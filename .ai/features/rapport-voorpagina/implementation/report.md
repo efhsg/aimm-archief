@@ -493,3 +493,23 @@ p. 4 zoals voorheen.
 
 - Een run met V0 buiten de as en een heel groot V0-bedrag (vanaf ongeveer 1 mrd per aandeel
   naast P0 €100) krijgt nu HTTP 409 in plaats van een verkort label. Dat volgt spec 2 en 5.
+
+## Herstel ronde 12 (R12-F1: vaste tussenruimte bij #9)
+
+Basis: `ad8858f`.
+
+### Wijziging
+
+| Eis | Wijziging | Proef |
+|---|---|---|
+| Spec 2 (#9) en 5: eerst leesbaar plaatsen, pas daarna weigeren | `_price_tile` in `cover.py` eiste tussen de labels altijd 6. Daardoor kreeg P0 €99,00 met V0 €1.818.181.909,09 buiten de as HTTP 409. Toch passen beide volle labels: 53,4 + 114,2 + 4 ≤ 172. De labels worden nu in deze volgorde geprobeerd: volle labels met tussenruimte 6, volle labels met `MIN_GAP` 4 (de kleinste leesbare), dan de compacte weergave met 6 en met 4. Pas daarna volgt `overflow("prijs")`. `_row` voor #12/#13 gebruikt dezelfde terugval naar 4 vóór `overflow("zone …")`, want spec 5 geldt ook voor #13. Design #9 beschrijft dit. | `test_v0_buiten_de_as_met_volle_labels_bij_de_kleinste_tussenruimte`: het reviewgeval. Toetst: met tussenruimte 6 past het niet, met 4 wel. Resultaat: een PDF van vijf pagina's met ‘P0 €99,00’ en ‘V0 €1.818.181.909,09’ voluit, zonder overlap, binnen x 680–852 en op MIN_SIZE 11,5 (7,6 pt). Grens: met P0 €100,00 past het nergens, dus ‘Voorpagina … prijs’. Gegenproef: op de `cover.py` van `ad8858f` faalt deze proef. |
+| Bestaande proef van de compacte weergave | Met de nieuwe tussenruimte passen de volle labels uit die proef (V0 €1.234.567,89) wel. De proef dwong de compacte weergave dus niet meer af. Ze gebruikt nu V0 €123.456.789,01: 104,6 + 75,8 + 4 > 172. De overloopproef blijft ongewijzigd. | `test_v0_buiten_de_as_houdt_het_werkelijke_bedrag_in_de_compacte_weergave` |
+
+`test_kasblokken_tonen_een_grote_beginkas_in_hun_eigen_eenheid` blijft ongewijzigd. P0 €100,00 met V0 €1,8 mrd past ook bij tussenruimte 4 niet, dus de weigering blijft terecht.
+
+### Waargenomen controles
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 93 geslaagd.
+- `ruff check`, `ruff format --check` en `mypy` op `cover.py` en `test_rapport.py`: geslaagd.
+- `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’ (`artifacts/herstel-voorpagina-r12-check.log`).
+- De integratiesuite en de live-proef `--acceptatie` heb ik niet gedraaid. Uitkomst: onbekend.
