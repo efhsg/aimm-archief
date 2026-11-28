@@ -83,7 +83,7 @@ Logs staan in `artifacts/proef/` (buiten Git).
 | 3 migratie (R1-F4) | tijdelijke commit `1bae3e9` (regel in `0029_onderbouwing.py`); hook koud in `pm36-wt263-853c98` met werkende EODHD- en Claude-toegang, daarna hook warm in tweede project `aimm-proef-r1b` (eigen volumes, poort 8599) | koud: sleutel `f10c50fd3174d8f6`, exit 0, vingerafdruk `f7fe1325…6510a`. Warm: exit 0, ‘Basis-vingerafdruk f7fe1325…6510a gelijk aan de koude opbouw (5 bronbestanden)’ vóór de stappen, brondocument opent (702709 bytes), voorbereidingstijd 25,3 s. Logs `artifacts/proef/r1-migratie-{koud,warm}.{log,hook}` |
 | 3 basiscode (R1-F4) | tijdelijke commit `c0567aa` (regel in `evidence/catalog.py`); zelfde paar | koud: sleutel `2d4ce4e3d405b294`, exit 0, vingerafdruk `7aef3054…9cab`. Warm in `aimm-proef-r1b`: exit 0, vingerafdruk gelijk, brondocument opent, voorbereidingstijd 26,2 s. Logs `artifacts/proef/r1-basiscode-{koud,warm}.{log,hook}`. Beide tijdelijke commits zijn daarna van de branch gehaald; het tweede project is opgeruimd |
 | 3 bronconfiguratie (R1-F1) | `basis_sleutel` op `24a41bf`, daarna met gestagede andere `EODHD_BASE_URL` in `docker/eodhd-search.env`, en met `EODHD_BASE_URL` in de projectenv | `9642b771707aa863` → `67786f74845da53e` → `1e6e35e9755ac2d1`: elke bronwijziging geeft een nieuwe sleutel en dus een koude opbouw |
-| 3 instellingen (R2-F1) | Op `37af85d`, zelfde `.env` (zonder `AIMM_CLAUDE_MODEL`), `PROMPTMANAGER_TASK_PATH=.ai/features/acceptatie-snelstart sh scripts/verify-ahold-keten-live.sh --acceptatie`, drie keer na elkaar | (1) `AIMM_CLAUDE_MODEL=sonnet`: sleutel `a75b0b4d7be3c8d1`, koud, exit 0, vingerafdruk `396c1775…7a26`; log `artifacts/verify-ahold-keten-live-20261128T030416Z.log`, uitvoer `artifacts/proef/r2-sonnet.out`. (2) `AIMM_CLAUDE_MODEL=opus`, terwijl de sonnet-opname bestaat: sleutel `899137923a84e866`, koud, exit 0, vingerafdruk `ca6994cd…e7d3`; log `artifacts/verify-ahold-keten-live-20261128T030653Z.log`, uitvoer `artifacts/proef/r2-opus-1.out`. (3) opnieuw `opus`: sleutel `899137923a84e866`, warm, exit 0, ‘vingerafdruk ca6994cd… gelijk aan de koude opbouw’, brondocument opent, voorbereidingstijd 26,1 s; log `artifacts/verify-ahold-keten-live-20261128T031035Z.log`, uitvoer `artifacts/proef/r2-opus-2.out`. Het log meldt per aanroep `Instellingen van de basisimport: AIMM_AI_PROVIDER=claude AIMM_CLAUDE_MODEL=<model> EODHD_BASE_URL=https://eodhd.com/api`. De twee vingerafdrukken verschillen: de modellen lazen de Q4-berichten anders |
+| 3 instellingen (R2-F1) | Op `37af85d`, zelfde `.env` (zonder `AIMM_CLAUDE_MODEL`), `PROMPTMANAGER_TASK_PATH=.ai/features/.archive/acceptatie-snelstart sh scripts/verify-ahold-keten-live.sh --acceptatie`, drie keer na elkaar | (1) `AIMM_CLAUDE_MODEL=sonnet`: sleutel `a75b0b4d7be3c8d1`, koud, exit 0, vingerafdruk `396c1775…7a26`; log `artifacts/verify-ahold-keten-live-20261128T030416Z.log`, uitvoer `artifacts/proef/r2-sonnet.out`. (2) `AIMM_CLAUDE_MODEL=opus`, terwijl de sonnet-opname bestaat: sleutel `899137923a84e866`, koud, exit 0, vingerafdruk `ca6994cd…e7d3`; log `artifacts/verify-ahold-keten-live-20261128T030653Z.log`, uitvoer `artifacts/proef/r2-opus-1.out`. (3) opnieuw `opus`: sleutel `899137923a84e866`, warm, exit 0, ‘vingerafdruk ca6994cd… gelijk aan de koude opbouw’, brondocument opent, voorbereidingstijd 26,1 s; log `artifacts/verify-ahold-keten-live-20261128T031035Z.log`, uitvoer `artifacts/proef/r2-opus-2.out`. Het log meldt per aanroep `Instellingen van de basisimport: AIMM_AI_PROVIDER=claude AIMM_CLAUDE_MODEL=<model> EODHD_BASE_URL=https://eodhd.com/api`. De twee vingerafdrukken verschillen: de modellen lazen de Q4-berichten anders |
 | 3 geheimen (R2-F1) | grep op de zes .env-waarden in de drie logs, de drie uitvoerbestanden en de opnamen `a75b0b4d…` en `89913792…` | geen treffer |
 | 3 CLI-sleutel (R3-F1) | Met de wijziging van `43eb800`: per geval `dc build api` met `AIMM_CLAUDE_VERSION`, dan `basis_instellingen` en `basis_sleutel` uit het script, in wegwerpproject `aimm-sleutelproef` (zonder geheimen in het env-bestand; daarna verwijderd). Uitvoer `artifacts/proef/r3-sleutelproef.out` | 2.1.326 + opus: CLI `b6b3647d…`, sleutel `9686c134e02aa223`. 2.1.327 + opus: CLI `343c744b…`, sleutel `e6417714fcf3cb65` (versiewissel bij gelijk model). 2.1.327 + sonnet: `e5e73f44cc5a2921` (modelwissel). 2.1.327 + opus opnieuw: `e6417714fcf3cb65` (herhaling gelijk). `latest` (= 2.1.332): CLI `a2df1f41…`, sleutel `9b9c1ca1a7894b1e` |
 | 3 CLI-versie koud/warm (R3-F1) | Op `43eb800`, zonder `AIMM_CLAUDE_MODEL` (standaard `claude-sonnet-5-5`), vier keer na elkaar `AIMM_CLAUDE_VERSION=<v> PROMPTMANAGER_TASK_PATH=<map> sh scripts/verify-ahold-keten-live.sh --acceptatie` in de acceptatieomgeving `pm36-wt263-853c98`. Overzicht `artifacts/proef/r3-runs.txt` | (1) 2.1.326, `acceptatie-snelstart`: sleutel `2a3d1ab44738fd3b`, koud, exit 0, vingerafdruk `c35cbac5…a7e9`; log `artifacts/verify-ahold-keten-live-20261128T031820Z.log`, uitvoer `artifacts/proef/r3-326-koud.out`; opname: 5 figure_runs met `cli_version` `2.1.326 (Claude Code)`. (2) 2.1.327, terwijl de 2.1.326-opname bestaat: sleutel `1c71ec166867f6ec`, koud (‘geen momentopname voor sleutel 1c71ec166867f6ec’), exit 0, vingerafdruk `e213469e…0c7a`; log `…T032038Z.log`, uitvoer `r3-327-koud.out`; opname: 5 figure_runs met `2.1.327 (Claude Code)`. (3) 2.1.327 opnieuw: sleutel `1c71ec166867f6ec`, warm, exit 0, ‘Basis-vingerafdruk e213469e… gelijk aan de koude opbouw (5 bronbestanden)’ vóór de stap `ouderrun`, brondocument opent (702709 bytes), voorbereidingstijd 23,6 s; log `…T032258Z.log`, uitvoer `r3-327-warm.out`. (4) 2.1.327, `.archive/rapport-kasblokken`: warm uit `1c71ec166867f6ec`, exit 0, zelfde vingerafdruk vóór de stappen, 11 stappen en 8 run-URL's, `ACCEPTATIESTART warm · scriptduur 102.2 s · benodigde stappen 78.8 s · voorbereidingstijd 23.4 s`; log `…T032328Z.log`, uitvoer `r3-kasblokken-warm.out`. Daarna in de database: `evidence.figure_runs.cli_version` = `2.1.327 (Claude Code)` (5 runs) |
@@ -93,7 +93,7 @@ Logs staan in `artifacts/proef/` (buiten Git).
 | 3 geheimen (herstel) | grep op de zes .env-waarden in alle `artifacts/proef/r1-*`-logs en de vier momentopnamen | geen treffer |
 | 3 geheimen | grep op 12 waarden (6 per .env, ook de synthetische) in de momentopname, `artifacts/acceptatie`, de proeflogs en hookuitvoer | geen treffer |
 | run-URL's USD (R1-F3) | `PROMPTMANAGER_TASK_PATH=.ai/features/.archive/18-analysescherm sh scripts/verify-ahold-keten-live.sh --acceptatie` op `24a41bf` (koud, nieuwe sleutel `9642b771707aa863`) | exit 0; stappen `ouderrun marge apitoon usd web`; run-URL's voor USD-ouderrun, -kredietlacune, -buffertekort en -koersvariant. Log `artifacts/proef/r1-usd.log`. De hook zelf draait voor deze gearchiveerde opdracht de seed, omdat haar spec geen `--acceptatie`-commando noemt |
-| 3 zonder stappen | hook, `.ai/features/acceptatie-snelstart`, warm | alleen `ouderrun` en één Run-URL; voorbereidingstijd 28,5 s |
+| 3 zonder stappen | hook, `.ai/features/.archive/acceptatie-snelstart`, warm | alleen `ouderrun` en één Run-URL; voorbereidingstijd 28,5 s |
 | 4 | `sh scripts/verify-ahold-keten-live.sh` | exit 0 na 9 min 11 s; alle 21 stappen met R2 en USD; wegwerpproject opgeruimd |
 | 4 | `sh scripts/verify-ahold-keten-live.sh --keep` | exit 0; de 13 stappen van de vorige set; project bleef bereikbaar via de gemelde run-URL's (web HTTP 200 op het Ahold-dossier) en is daarna opgeruimd met `verify-cleanup.sh` |
 | 4 | `sh scripts/check.sh` | LAAG 1 GESLAAGD (op `24a41bf` opnieuw: exit 0, `artifacts/proef/check-r1.log`) |
@@ -120,3 +120,56 @@ van naar de opname; dat is hersteld in `46d248a` met de functie `documenten_tar`
 - `sh scripts/check.sh` heb ik na `37af85d` en `43eb800` niet zelf gedraaid; de server draait laag 1.
 - De volledige ketenproef en `--keep` zijn na dit herstel niet opnieuw gedraaid. De wijziging
   raakt daar alleen twee extra `run_url`-regels in de USD-stap.
+
+<!-- promptmanager-loop-run-trace run=228 -->
+## Runspoor looprun #228
+
+Dit runspoor vat het opgeslagen bewijs van looprun #228 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 228
+- Keten: `Implementation loop`
+- Branch: `delivery/run-228-acceptatie-snelstart` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `fb2431837a7f`, spec `56b78dff9a1a`
+
+### Release
+
+- Releasecommit: `7c9a01ad5214`
+- Mergecommit: `8695c2cf60ff`
+- Gedeployde commit: `8695c2cf60ff`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `fb2431837a7f`, spec `56b78dff9a1a`
+- Eerdere controlerondes: 3
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `dd0667638919`, spec `56b78dff9a1a`, bevindingen: 4
+  - hoog: Resultaat 1 en criterium 3 eisen een nieuwe sleutel bij gewijzigde basiscode, maar een gecommitte wijziging van 'EODHD\_BASE\_URL' in 'docker/eodhd-search.env' verandert de bron voor de koude import zonder de sleutel te wijzigen, waardoor een warme aanroep de koersen en fundamentals van de vorige bro…
+  - hoog: Resultaat 4 vereist opslag buiten elke worktree, maar met 'HOME' gelijk aan het worktreepad met '\[pad weggelaten\]' vóór de mapnaam passeert de opslaglocatie de padcontrole en schrijft een koude aanroep de momentopname binnen de worktree.
+  - hoog: Bij 'PROMPTMANAGER\_TASK\_PATH=.ai/features/.archive/18-analysescherm' maakt de geselecteerde USD-stap vier proefruns en logt ze voor de kredietlacune en het buffertekort uitsluitend ID’s, waardoor de eigenaar die twee eigen proefruns niet via een run-URL uit het log kan openen zoals Beoordeelbare ac…
+  - middel: Voor criterium 3 tonen de logs na wijziging van een migratie en van basiscode elk een nieuwe sleutel, maar beide koude aanroepen stoppen bij de EODHD-import met een synthetische sleutel, waardoor het vereiste geslaagde koud-warm-paar voor die wijzigingen onbevestigd blijft.
+  - Tegelijk met de controles (item #3581): controles green in 70 s, review in 161 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `8f59764e3dd5`, spec `56b78dff9a1a`, bevindingen: 1
+  - hoog: Resultaat 1 vereist een passende momentopname voor de documentlezing, maar bij 'AIMM\_CLAUDE\_MODEL=sonnet' en 'AIMM\_CLAUDE\_MODEL=opus' geeft Compose aantoonbaar verschillende modellen door terwijl de sleutel in beide gevallen '9642b771707aa863' blijft, waardoor de tweede aanroep de Q4-leesresultaten…
+  - Tegelijk met de controles (item #3587): controles green in 62 s, review in 149 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `287b14e76129`, spec `56b78dff9a1a`, bevindingen: 1
+  - hoog: Resultaat 1 en criterium 3 vereisen een koude start bij gewijzigde code voor de documentlezing, maar bij gelijk model geven 'AIMM\_CLAUDE\_VERSION=2.1.326' en 'AIMM\_CLAUDE\_VERSION=2.1.327' in de sleutelproef beide '899137923a84e866', waardoor een warme aanroep de Q4-leesruns met de oude 'evidence.fig…
+  - Tegelijk met de controles (item #3593): controles green in 61 s, review in 106 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `fb2431837a7f`, spec `56b78dff9a1a`, bevindingen: 1
+  - laag: Het uitvoeringsverslag neemt het achtervoegsel '(Claude Code)' uit de CLI-uitvoer over in de gerapporteerde databasewaarden voor 'evidence.figure\_runs.cli\_version', waarvoor de adapter '2.1.326' en '2.1.327' doorgeeft.
+  - Tegelijk met de controles (item #3599): controles green in 44 s, review in 68 s
+
+### Acceptatieproeven
+
+- Versie `7c9a01ad5214`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-28 04:31:20: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

@@ -24,7 +24,7 @@ een analyserun die de ketenproef op die invoer maakt.
    voorbereidingstijd.
 4. **Opslag.** Momentopnamen staan in één map buiten Git en buiten elke worktree, alleen voor de wegwerp- en
    acceptatieprojecten van het `--acceptatie`-pad.
-5. **Werkwijze.** Werk [`.claude/rules/workflow.md`](../../../.claude/rules/workflow.md) bij voor opdrachtspecifieke acceptatie.
+5. **Werkwijze.** Werk [`.claude/rules/workflow.md`](../../../../.claude/rules/workflow.md) bij voor opdrachtspecifieke acceptatie.
 
 Geen productcode, module- of importgrens wijzigt; de hook `.promptmanager/acceptance-start.sh` blijft ongewijzigd.
 
@@ -33,7 +33,7 @@ Geen productcode, module- of importgrens wijzigt; de hook `.promptmanager/accept
 1. Een warme aanroep voor `rapport-kasblokken` (gearchiveerd) logt ‘warm’, de run-URL's en hooguit 30 s
    voorbereidingstijd (Resultaat 3).
 2. Het log bevat alleen de eigen en gedeelde stappen van `rapport-kasblokken` en hun afhankelijkheden. De R2-PDF-proef
-   geeft voor de kasblokken dezelfde uitkomsten op [weergaveprecisie](../.archive/rapport-kasblokken/spec.md#meetbare-acceptatie)
+   geeft voor de kasblokken dezelfde uitkomsten op [weergaveprecisie](../rapport-kasblokken/spec.md#meetbare-acceptatie)
    als de volledige ketenproef uit criterium 4 op dezelfde proefinvoer. Ook de pagineringstoets bij de tekstruimtegrens
    slaagt. Eén teruggezet brondocument opent.
 3. Bij gewijzigde migratie of basiscode en bij een verlopen opname met gelijke sleutel slaagt de eerste aanroep en
