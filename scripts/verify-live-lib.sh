@@ -6,21 +6,6 @@
 # shellcheck source=scripts/acceptatie-project.sh
 . "$(dirname "$0")/acceptatie-project.sh"
 
-# Valt een echte bron weg (Claude CLI, EODHD, register), dan keurt dat de code niet af:
-# exit 75, zodat de acceptatiehook een omgevingsfout meldt en een nieuwe poging dezelfde
-# versie opnieuw toetst. Herkend aan de uitvoer van de laatste aanroep.
-externe_bron='fout van de Claude CLI|Claude-login verlopen|niet bereikbaar'
-fail_without_logs() {
-    say "AFWIJKING in stap $step: $*"
-    if [ -s "${out:-}" ] && grep -qE "$externe_bron" "$out"; then
-        say "EXTERNE BRON NIET BESCHIKBAAR: $(grep -E "$externe_bron" "$out" | tail -n 1)"
-        say "VERIFICATIE MISLUKT; log: $log"
-        exit 75
-    fi
-    say "VERIFICATIE MISLUKT; log: $log"
-    exit 1
-}
-
 # Gezet door een live-script bij --acceptatie: zoals --keep, maar de proefdata komen in de
 # draaiende acceptatieomgeving van de PromptManager-lus in plaats van een wegwerpproject.
 # Het script zet acceptatie vóór het parsen leeg, zodat een geëxporteerde waarde niet telt.
