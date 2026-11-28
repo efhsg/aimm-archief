@@ -969,8 +969,7 @@ def test_koersbereik_geeft_de_uitersten_van_het_venster_met_de_recentste_gelijke
         _koers(date(2025, 11, 21), "20"),  # begindag van het venster: erbuiten
         _koers(date(2026, 11, 22), "50"),  # na de koersdatum
     )
-    # Twee revisies met dezelfde P0 en dezelfde uitersten zijn eenduidig.
-    opslag = _Koersopslag(koersen, koersen[:5])
+    opslag = _Koersopslag(koersen)
     bereik = Evidence(cast(Any, opslag), cast(Any, None)).close_range(_P0, *_VENSTER)
     assert bereik is not None
     assert (bereik.low, bereik.high) == (
@@ -999,6 +998,20 @@ def test_koersbereik_is_een_lacune_zonder_koersen_of_eenduidige_p0_bron() -> Non
     evidence = Evidence(cast(Any, _Koersopslag(koersen, anders)), cast(Any, None))
     # Twee revisies van één levering met dezelfde P0 en verschillende uitersten.
     assert evidence.close_range(_P0, *_VENSTER) is None
+    # R1-F1: ook bij dezelfde gedateerde uitersten (30 en 36) is de revisie onherleidbaar
+    # als alleen een tussentijdse slotkoers verschilt (32 tegen 33).
+    rand = (_koers(date(2026, 6, 1), "30"), _koers(date(2026, 8, 3), "36"))
+    gelijk = Evidence(
+        cast(
+            Any,
+            _Koersopslag(
+                (koersen[0], *rand, _koers(date(2026, 7, 1), "32")),
+                (koersen[0], *rand, _koers(date(2026, 7, 1), "33")),
+            ),
+        ),
+        cast(Any, None),
+    )
+    assert gelijk.close_range(_P0, *_VENSTER) is None
     evidence = Evidence(cast(Any, _Koersopslag(koersen)), cast(Any, None))
     assert evidence.close_range(_P0, date(2024, 1, 1), date(2024, 12, 31)) is None
     analist = replace(_P0, sources=(replace(_P0.sources[0], source="document"),))
@@ -1057,20 +1070,20 @@ def test_controlepunten_tonen_beide_modeldrempels_en_de_zoneomslag() -> None:
         render(data)
 
 
-def test_onbruikbare_grens_en_zone_zonder_label_geven_statusregels_met_lacune() -> None:
+def test_onbruikbare_grens_en_zone_zonder_label_geven_statusregels_met_lacune(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # R1-F2: een geblokkeerde run met niet-positieve EBITDA én een financieringstekort toont
+    # per grens de opgeslagen status met alle opgeslagen redenen.
     data = _schema(ebitda_nul=True)
     pq = data["business_page"]["price_quality_data"]
+    redenen = (
+        "geblokkeerd: EBITDA niet positief (alle scenario's). "
+        "Jaar 1: financieringstekort van 10.0 (alle scenario's)."
+    )
     assert [(r["threshold"], r["effect"], "chip" in r) for r in pq["watch"]] == [
-        (
-            "K(q) geblokkeerd: EBITDA niet positief (alle scenario's). (+1)",
-            "geen modeldrempel",
-            False,
-        ),
-        (
-            "K(houdgrens) geblokkeerd: EBITDA niet positief (alle scenario's). (+1)",
-            "geen modeldrempel",
-            False,
-        ),
+        (f"K(q) {redenen}", "geen modeldrempel", False),
+        (f"K(houdgrens) {redenen}", "geen modeldrempel", False),
     ]
     assert pq["watch_reason"] == "[ontbreekt: controlepunten]"
     teksten: list[str] = []
@@ -1080,9 +1093,11 @@ def test_onbruikbare_grens_en_zone_zonder_label_geven_statusregels_met_lacune() 
         teksten.append(str(s))
         return tekenen(pen, s, *args, **kwargs)
 
-    with pytest.MonkeyPatch.context() as patch:
+    with monkeypatch.context() as patch:
         patch.setattr(price_quality.Pen, "text", opnemen)
         render(data)
+    for naam in ("K(q)", "K(houdgrens)"):
+        assert f"{naam} {redenen}" in teksten
     assert "[ontbreekt: controlepunten]" in teksten
     # Bruikbare grenzen, maar een modelzone zonder label: de opgeslagen zonestatus en reden.
     run: Any = run_document()

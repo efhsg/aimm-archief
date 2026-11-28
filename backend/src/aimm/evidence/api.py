@@ -2328,8 +2328,9 @@ class Evidence:
     def close_range(self, value: SnapshotValue, start: date, end: date) -> CloseRange | None:
         """Laagste en hoogste slotkoers na `start` tot en met `end` uit de levering en
         bronrevisie van deze vastgelegde slotkoers. None als de koers niet uit precies één
-        EODHD-levering komt, het venster geen koersen heeft of de bronrevisies met deze koers
-        verschillende uitersten geven (de gebruikte revisie is dan niet eenduidig)."""
+        EODHD-levering komt, het venster geen koersen heeft of meer dan één bronrevisie van de
+        levering deze koers bevat (de gebruikte revisie is dan niet eenduidig, ook niet bij
+        gelijke uitersten)."""
         if len(value.sources) != 1:
             return None
         (anchor,) = value.sources
@@ -2339,13 +2340,10 @@ class Evidence:
             delivery_id = UUID(anchor.origin)
         except ValueError:
             return None
-        ranges = {
-            close_extremes(prices, start, end)
-            for prices in self._store.revisions_with_close(delivery_id, anchor)
-        }
-        if len(ranges) != 1:
+        revisions = self._store.revisions_with_close(delivery_id, anchor)
+        if len(revisions) != 1:
             return None
-        (extremes,) = ranges
+        extremes = close_extremes(revisions[0], start, end)
         if extremes is None:
             return None
         low, high = extremes

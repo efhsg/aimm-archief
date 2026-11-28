@@ -453,7 +453,8 @@ citaten met hun documenten in één korte leestransactie, en rendert daarna buit
 transactie. In die transactie leest ze ook het koersbereik van p. 1 (`Evidence.close_range`):
 laagste en hoogste slotkoers in de 12 maanden tot en met de koersdatum, uit de levering en
 bronrevisie van de vastgelegde P0. Komt P0 niet uit precies één EODHD-levering van een notering
-van het aandeel, of geven de revisies met P0 verschillende uitersten, dan blijft het een lacune. Zonder aanbeveling of als de nieuwste geen onderbouwing heeft, volgt het rapport de
+van het aandeel, of bevat meer dan één bronrevisie van die levering P0, dan blijft het een
+lacune. Zonder aanbeveling of als de nieuwste geen onderbouwing heeft, volgt het rapport de
 modelzone (M), of zegt bij een zone zonder handelingslabel ‘geen advies’ met status en reden.
 Een rekenversie onder 5, ongeldige of onvolledige invoer en tekstoverloop geven
 `RapportGeweigerdError`; HTTP maakt daar 409 van, zonder PDF

@@ -1013,7 +1013,7 @@ def _controlepunten(ctx: _Context) -> Data:
     ):
         rij: Data = {"when": "elke slotkoers", "measure": f"slotkoers tegen {naam} (M)"}
         if not grens.bruikbaar or grens.waarde is None:
-            rij |= {"threshold": f"{naam} {grens.kort()}", "effect": "geen modeldrempel"}
+            rij |= {"threshold": f"{naam} {grens.reden()}", "effect": "geen modeldrempel"}
         elif zone is None:
             rij |= {
                 "threshold": f"{drempel} {ctx.geld(grens.waarde)}",
