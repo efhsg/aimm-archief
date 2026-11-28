@@ -424,3 +424,22 @@ as staat op de spoorrand (spec 2, #9). De botsing uit ronde 7 is daarmee opgelos
 
 - Onder de balk deelt een zonelabel de rij met ‘nu {P0}’. Staat P0 vlak bij een smal eindvlak aan dezelfde kant, dan wijkt het label uit naar boven. Is ook boven geen plek (alleen bij extreem lange grenslabels), dan volgt HTTP 409.
 - Bij V0 buiten de as beslaat de #11-as in #9 14 eenheden minder spoor dan zonder V0 daarbuiten. De verhouding op de as blijft lineair.
+
+## Herstel review ronde 9 (R9-F1; #13)
+
+Basis: werkboom op `1493401`.
+
+### Wijziging
+
+| Eis | Wijziging | Proef |
+|---|---|---|
+| Spec 2, #13 (R9-F1): een zonelabel buiten zijn vlak staat zo dicht mogelijk bij het midden van zijn zone | `_zone_and_boundary_labels` in `cover.py` zette alle uitgeweken labels samen boven óf samen onder de balk. Nu kiest elk label zelf boven (rij van #12) of onder (naast ‘nu’). Alle verdelingen worden geprobeerd (hooguit 2³). Gekozen wordt de passende verdeling met de kleinste totale verschuiving. Past geen verdeling, dan volgt nog steeds `overflow("zone …")` (spec 5). Design #13 beschrijft dit nu. | `test_zonelabels_kiezen_elk_hun_eigen_rij`: het reviewgeval (P0 €100, verkoopprijs €104, eis 8,4%, houdgrens 8,3%, slotbereik €100 tot €130). KOPEN staat boven en HOUDEN onder, gecentreerd op zijn zone (x 56,3–107,2), elk met één verbindingslijn. Deze proef faalt op de vorige `cover.py` en slaagt op de nieuwe. De bestaande proeven `test_zonelabel_zonder_plek_in_vlak_staat_boven_of_onder_de_balk` (6 gevallen) en `test_zonelabel_zonder_leesbare_plek_weigert_met_voorpagina` slagen ongewijzigd. |
+
+### Waargenomen controles
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 91 geslaagd.
+- `ruff check`, `ruff format --check` en `mypy` op `cover.py` en `test_rapport.py`: geslaagd.
+- `sh scripts/verify-select.sh HEAD` selecteert `sh scripts/check.sh` en `docker compose run --build --rm test`.
+- `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’ (`artifacts/herstel-voorpagina-r9-check.log`).
+- De integratiesuite heb ik niet zelf gedraaid; die draait in de lus. Uitkomst: onbekend.
+- De live-proef `--acceptatie` is niet gedraaid. Uitkomst: onbekend.

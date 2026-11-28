@@ -9,6 +9,7 @@ voorbereide schema-8-invoer. Een tekst die niet in haar vak past, geeft ValueErr
 
 # ruff: noqa: PLR0913, PLR0915, PLR0917, RUF001, RUF002, RUF003 — letterlijke designgeometrie met Nederlandse typografie
 
+import itertools
 import math
 from collections.abc import Sequence
 from typing import Any
@@ -570,9 +571,9 @@ def _zone_and_boundary_labels(
 
     #13: een zonelabel dat niet leesbaar in zijn vlak past, staat direct boven de zonebalk (in
     de rij van #12) of eronder (in de rij van ‘nu’, y 380, naast dat label), zo dicht mogelijk
-    bij het midden van zijn zone en met een korte verbindingslijn naar die zone. Gekozen wordt
-    de rij met de kleinste totale verschuiving van de labels; past geen van beide, dan
-    overloop (HTTP 409)."""
+    bij het midden van zijn zone en met een korte verbindingslijn naar die zone. Elk label kiest
+    zelf boven of onder; gekozen wordt de verdeling met de kleinste totale verschuiving van de
+    labels. Past geen verdeling, dan overloop (HTTP 409)."""
     bounds: list[_Label] = [
         (a, width(z["buy_label"], MIN_SIZE, True), z["buy_label"], BUY_TEXT, None)
     ]
@@ -581,25 +582,24 @@ def _zone_and_boundary_labels(
     zones: list[_Label] = [
         ((va + vb) / 2, width(t, MIN_SIZE, True), t, c, (va, vb)) for t, c, va, vb in outside
     ]
-    top = _row(bounds, 40, 860)
-    if top is None:
+    if _row(bounds, 40, 860) is None:
         raise overflow("grenslabels")
+    nx, nw = now
     options: list[tuple[float, list[tuple[float, list[_Label], list[float]]]]] = []
-    if zones:
-        together = sorted(bounds + zones, key=lambda i: i[0])
-        up = _row(together, 40, 860)
-        if up is not None:
-            options.append((_shift(together, up), [(318, together, up)]))
-        nx, nw = now
-        left = [i for i in zones if i[0] < nx + nw / 2]
-        right = [i for i in zones if i[0] >= nx + nw / 2]
-        ll, rl = _row(left, 40, nx - 6), _row(right, nx + nw + 6, 860)
-        if ll is not None and rl is not None:
-            shift = _shift(bounds, top) + _shift(left, ll) + _shift(right, rl)
-            options.append((shift, [(318, bounds, top), (380, left + right, ll + rl)]))
-        if not options:
-            raise overflow("zone " + zones[0][2])
-    rows = min(options, key=lambda o: o[0])[1] if options else [(318, bounds, top)]
+    for down in itertools.product((False, True), repeat=len(zones)):
+        up = sorted(
+            bounds + [i for i, d in zip(zones, down, strict=True) if not d], key=lambda i: i[0]
+        )
+        under = [i for i, d in zip(zones, down, strict=True) if d]
+        left = [i for i in under if i[0] < nx + nw / 2]
+        right = [i for i in under if i[0] >= nx + nw / 2]
+        ul, ll, rl = _row(up, 40, 860), _row(left, 40, nx - 6), _row(right, nx + nw + 6, 860)
+        if ul is not None and ll is not None and rl is not None:
+            shift = _shift(up, ul) + _shift(left, ll) + _shift(right, rl)
+            options.append((shift, [(318, up, ul), (380, left + right, ll + rl)]))
+    if not options:
+        raise overflow("zone " + zones[0][2])
+    rows = min(options, key=lambda o: o[0])[1]
     for y, items, lefts in rows:
         for (_, w, text, color, zone), lx in zip(items, lefts, strict=True):
             p.text(text, lx, y, w, MIN_SIZE, True, color, maxh=16)

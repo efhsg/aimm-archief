@@ -1909,6 +1909,25 @@ def test_zonelabel_zonder_plek_in_vlak_staat_boven_of_onder_de_balk(
     assert len(verbindingen) == len(buiten), verbindingen
 
 
+def test_zonelabels_kiezen_elk_hun_eigen_rij(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R9-F1, spec 2 (#13): P0 €100, verkoopprijs €104, eis 8,4%, houdgrens 8,3%, slotbereik
+    €100 tot €130. Boven en onder samen past niet voor KOPEN en HOUDEN; KOPEN staat boven en HOUDEN
+    direct onder zijn zone, gecentreerd, in plaats van 73,7 eenheden verschoven boven de balk."""
+    data = _ladderproef(".084", ".083", "104")
+    _met_slotbereik(data["cover"], 100.0, 130.0)
+    verbindingen: list[tuple[float, float, float, float]] = []
+    teksten, _, _ = _p1_opname(monkeypatch, data, verbindingen)
+    plek = _zonelabels(data, teksten, verbindingen)
+    lo, hi = cover._axis(data["cover"])
+    a, b = (
+        40 + 820 * (v - lo) / (hi - lo)
+        for v in (data["cover"]["zones"][k] for k in ("buy", "sell"))
+    )
+    hx, hx2, hy = plek["HOUDEN"]
+    assert hy == 380 and (hx + hx2) / 2 == pytest.approx((a + b) / 2), plek
+    assert plek["KOPEN"][2] == 318 and len(verbindingen) == 2, plek
+
+
 def test_zonelabel_zonder_leesbare_plek_weigert_met_voorpagina() -> None:
     """Spec 5: past een zonelabel niet in zijn vlak en ook niet boven of onder de balk, dan
     HTTP 409 met "Voorpagina" (ReportError), zonder PDF."""
