@@ -8,12 +8,14 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 
 import base64
 import copy
+import inspect
 import re
 import zlib
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal, cast
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -33,7 +35,7 @@ from aimm.evidence.contracts import (
     SnapshotValue,
 )
 from aimm.report import ReportError, company, cover, price_quality, render
-from aimm.report.canvas import Drawing
+from aimm.report.canvas import SCENARIO_COLORS, Drawing
 
 
 def _schema(**run: Any) -> dict[str, Any]:
@@ -1545,6 +1547,99 @@ def test_margelabels_overlappen_niet_en_weigeren_bij_overloop(
         cover._bars(cover.Pen(), 474, 176, 534, 566, breed, 16, ceiling=516)
 
 
+def test_omslag_zonder_aswaarden_toont_ankerstatussen_zonder_as(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Passende EV/EBITDA-curve, drie conditionele ankers, geen huidige of historische multiple.
+    run: Any = run_document(verkoopmaatstaf="ev_ebitda")
+    run["_opgelost"]["aanvullend"]["waarderingsbasis"]["netto_brug_op_h"]["basis"] = Decimal(-26)
+    for naam, waarde in (("model", 7), ("q", 5), ("houdgrens", 4)):
+        run["waardering"]["curve"]["ankers"][naam] = {
+            "waarde": Decimal(waarde),
+            "status": "conditioneel",
+            "redenen": ["Buffertekort in Negatief."],
+        }
+    data = schema8(rapportinvoer(run))
+    omslag = data["cover"]["omslag"]
+    assert omslag["metric"] == "EV/EBITDA" and omslag["now"] is None and omslag["band"] == []
+    assert (omslag["model"], omslag["required"], omslag["hold"]) == (None, None, None)
+    sporen: list[float] = []
+    teken = cover.track
+
+    def tellen(p: Any, x: float, y: float, w: float) -> None:
+        sporen.append(y)
+        teken(p, x, y, w)
+
+    monkeypatch.setattr(cover, "track", tellen)
+    monkeypatch.setattr(cover, "tick", lambda _p, _x, y, _k: sporen.append(y))
+    p1 = " | ".join(t for t, _ in _p1_teksten(monkeypatch, data))
+    for tekst in ("model", "Kopen vanaf", "Verkopen onder"):
+        assert f"{tekst}: conditioneel: Buffertekort in Negatief." in p1
+    # #19b (spoor op y 876) heeft geen spoor en geen tick; de PDF ontstaat.
+    assert sporen and 876 not in sporen
+    assert render(data).startswith(b"%PDF")
+
+
+def test_modellijn_kruist_geen_margelabel(monkeypatch: pytest.MonkeyPatch) -> None:
+    jaren = [
+        {
+            "jaar": str(j),
+            "begin": f"{j}-01-01",
+            "einde": f"{j}-12-31",
+            "koers": None,
+            "waarden": {
+                "netto_omzet": Decimal(1000),
+                "underlying_bedrijfsresultaat": Decimal(u),
+                "bedrijfsresultaat_ifrs": Decimal(u),
+            },
+        }
+        for j, u in ((2023, 120), (2024, 40), (2025, 40))
+    ]
+    data = schema8(rapportinvoer(run_document(historie=jaren)))
+    marges = data["cover"]["margins"]
+    marges["model"], marges["model_label"] = 0.10, "model 10,0%"  # Basis J1
+    labels: list[tuple[float, float, float, float]] = []
+    lijnen: list[float] = []
+    staven: dict[float, float] = {}
+    tekst, lijn, vlak = cover.Pen.text, cover.Pen.line, cover.Pen.box
+
+    def opnemen(pen: Any, s: Any, x: float, y: float, w: float, *a: Any, **k: Any) -> float:
+        if s in ("12,0", "4,0") and not k.get("measure"):
+            labels.append((x, y, w, a[0]))
+        return tekst(pen, s, x, y, w, *a, **k)
+
+    def stippel(pen: Any, x: float, y: float, xx: float, yy: float, *a: Any, **k: Any) -> None:
+        if k.get("dash", a[2] if len(a) > 2 else None) and x == 474 and y > 500:
+            lijnen.append(y)
+        lijn(pen, x, y, xx, yy, *a, **k)
+
+    def staaf(pen: Any, x: float, y: float, w: float, h: float, *a: Any, **k: Any) -> None:
+        if w == 16 and 474 <= x < 650 and y > 500:
+            staven[x] = h
+        vlak(pen, x, y, w, h, *a, **k)
+
+    monkeypatch.setattr(cover.Pen, "text", opnemen)
+    monkeypatch.setattr(cover.Pen, "line", stippel)
+    monkeypatch.setattr(cover.Pen, "box", staaf)
+    render(data)
+    assert len(labels) == 6 and len(lijnen) == 1 and len(staven) == 6
+    model = lijnen[0]
+    for i, (x, y, w, size) in enumerate(labels):
+        assert size >= cover.MIN_SIZE  # 7,6 pt
+        assert not (y < model + 2 and model - 2 < y + 14), ("modellijn door label", y, model)
+        for xx, yy, ww, _ in labels[i + 1 :]:
+            assert not (x < xx + ww and xx < x + w and abs(y - yy) < 14), (x, y, xx, yy)
+    # Vergelijkbare staven: 12,0% is drie keer 4,0% op dezelfde schaal.
+    hoogte = sorted(staven.values())
+    assert hoogte[0] == hoogte[3] and hoogte[4] == hoogte[5] == pytest.approx(3 * hoogte[0])
+    # Past een label door de modellijn nergens meer, dan volgt de weigering met ‘Voorpagina’.
+    smal: list[list[tuple[float | None, str, str]]] = [[(0.04, "4,0", "#000")]] * 3
+    pen = cover.Pen(MagicMock())
+    cover._bars(pen, 474, 176, 534, 566, smal, 16, ceiling=530)  # zonder lijn past het
+    with pytest.raises(ValueError, match="Voorpagina"):
+        cover._bars(cover.Pen(), 474, 176, 534, 566, smal, 16, [0.05], ceiling=530)
+
+
 def _kleuren(pdf: bytes) -> set[str]:
     """Alle vulkleuren (rg) in de paginastromen, als hexcode."""
     kleuren = set()
@@ -1554,6 +1649,164 @@ def _kleuren(pdf: bytes) -> set[str]:
         for r, g, b in re.findall(r"([\d.]+) ([\d.]+) ([\d.]+) rg", tekst):
             kleuren.add("#" + "".join(f"{round(float(v) * 255):02x}" for v in (r, g, b)))
     return kleuren
+
+
+def _tekenlog(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Elke teken-aanroep van p. 1, p. 2 en p. 4 met haar argumenten en de lopende context
+    (pagina en, op p. 2, de grafiek)."""
+    log: list[dict[str, Any]] = []
+    context: dict[str, Any] = {}
+
+    def opnemen(cls: Any, naam: str) -> None:
+        origineel = getattr(cls, naam)
+        handtekening = inspect.signature(origineel)
+
+        def tekenen(*a: Any, **k: Any) -> Any:
+            args = handtekening.bind(*a, **k)
+            args.apply_defaults()
+            if not args.arguments.get("measure"):
+                kleur = str(args.arguments.get("color") or "")
+                log.append(
+                    {
+                        **context,
+                        **args.arguments,
+                        "soort": naam,
+                        "kleur": kleur.lower(),
+                        "inhoud": str(a[1]),
+                    }
+                )
+            return origineel(*a, **k)
+
+        monkeypatch.setattr(cls, naam, tekenen)
+
+    def binnen(module: Any, naam: str, **waarden: Any) -> None:
+        origineel = getattr(module, naam)
+
+        def omhullen(*a: Any, **k: Any) -> Any:
+            vorig = dict(context)
+            context.update(waarden, onderdeel=a[1] if naam == "fan" else None)
+            try:
+                return origineel(*a, **k)
+            finally:
+                context.clear()
+                context.update(vorig)
+
+        monkeypatch.setattr(module, naam, omhullen)
+
+    for cls, namen in (
+        (cover.Pen, ("text", "box")),
+        (price_quality.Pen, ("text", "dot")),
+        (Drawing, ("text", "box", "line")),
+    ):
+        for naam in namen:
+            opnemen(cls, naam)
+    binnen(cover, "draw", pagina=1)
+    binnen(price_quality, "draw", pagina=2)
+    binnen(price_quality, "fan", grafiek="fan")
+    binnen(price_quality, "ladder", grafiek="ladder")
+    binnen(company, "draw", pagina=4)
+    binnen(company, "draw_buffer_pages", pagina=4)
+    return log
+
+
+def test_elke_negatief_markering_afzonderlijk(monkeypatch: pytest.MonkeyPatch) -> None:
+    negatief = SCENARIO_COLORS["negatief"]
+    assert negatief == "#5c2f0e"
+    # De EV/EBITDA-run heeft IRR-staven op p. 1, waaiergrafieken en een verkoopladder op p. 2.
+    data = _schema(verkoopmaatstaf="ev_ebitda")
+    pq = data["business_page"]["price_quality_data"]
+    ladderdata = pq["valuation"]
+    # Onderscheidende waarden per pad, zodat elk label bij precies één pad hoort.
+    for grafiek in pq["charts"]:
+        for i, rij in enumerate(grafiek["ends"]):
+            rij["value"] = 80.0 + 10 * i
+    for i, rij in enumerate(ladderdata["scenarios"]):
+        rij["value"] = 10.0 + 2 * i
+    log = _tekenlog(monkeypatch)
+    render(data)
+
+    # P. 1 (#18a): het label en de staaf van de Negatief-rij.
+    p1 = [r for r in log if r.get("pagina") == 1]
+    rijen = data["cover"]["scenarios"]
+    (i,) = [i for i, r in enumerate(rijen) if r["kind"] == "negatief"]
+    y = 800 + 26 * i
+    label = [r for r in p1 if r["soort"] == "text" and r["inhoud"] == rijen[i]["label"]]
+    staaf = [r for r in p1 if r["soort"] == "box" and r["y"] == y and r["x"] >= 164]
+    assert [r["kleur"] for r in label + staaf] == [negatief, negatief], (label, staaf)
+
+    # P. 2: legenda, per waaiergrafiek de eindstip en het waardelabel, en op de ladder de
+    # stip en het label van Negatief.
+    p2 = [r for r in log if r.get("pagina") == 2]
+    legenda = [
+        r
+        for r in p2
+        if "grafiek" not in r and r["soort"] == "text" and r["inhoud"].startswith("Neg ")
+    ]
+    assert [r["kleur"] for r in legenda] == [negatief]
+    gecontroleerd = 0
+    for grafiek in pq["charts"]:
+        stippen = [
+            r for r in p2 if r.get("onderdeel") is grafiek and r["soort"] == "dot" and not r["open"]
+        ]
+        ends = grafiek["ends"]
+        stippen = stippen[-len(ends) :]  # na de historiestippen: één eindstip per pad
+        for stip, rij in zip(stippen, ends, strict=True):
+            waarde = [
+                r
+                for r in p2
+                if r.get("onderdeel") is grafiek
+                and r["soort"] == "text"
+                and r["inhoud"] == price_quality.fmt(rij["value"])
+            ]
+            assert len(waarde) == 1, (rij, waarde)
+            kleuren = {stip["kleur"], waarde[0]["kleur"]}
+            assert (kleuren == {negatief}) is (rij["kind"] == "negatief"), (rij, kleuren)
+            gecontroleerd += rij["kind"] == "negatief"
+    assert gecontroleerd == len(pq["charts"])
+    ladder = [r for r in log if r.get("grafiek") == "ladder"]
+    stippen = [r for r in ladder if r["soort"] == "dot"]
+    assert len(stippen) == len(ladderdata["scenarios"]) == 4
+    for stip, rij in zip(stippen, ladderdata["scenarios"], strict=True):
+        tekst = price_quality.SHORT[rij["kind"]] + " " + price_quality.trim(rij["value"])
+        labels = [r for r in ladder if r["soort"] == "text" and r["inhoud"] == tekst]
+        assert len(labels) == 1, rij
+        kleuren = {stip["kleur"], labels[0]["kleur"]}
+        assert (kleuren == {negatief}) is (rij["kind"] == "negatief"), (rij, kleuren)
+
+
+def test_p4_toont_het_basispad_en_stress_alleen_bij_het_tekort(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    negatief = SCENARIO_COLORS["negatief"]
+    data = _schema(jaar1={"capexratio": Decimal(".15")}, buffer="30")  # tekort in jaar 1
+    log = _tekenlog(monkeypatch)
+    render(data)
+    p4 = [r for r in log if r.get("pagina") == 4]
+    pagina4 = data["company_page"]
+    assert pagina4["growth"]["scenario_type"] == "basis"
+    kleuren4 = {r["kleur"] for r in p4}
+    assert SCENARIO_COLORS["basis"] in kleuren4
+    assert not kleuren4 & {negatief, SCENARIO_COLORS["tegenvaller"], SCENARIO_COLORS["positief"]}
+    assert any("Basispad" in r["inhoud"] for r in p4)
+    stress = company.STRESS.lower()
+    rijen4 = pagina4["cash_buffer"]["rows"]
+    # Het tekortlabel met bedrag, op één regel of met het bedrag eronder (de renderer kiest).
+    vormen = [
+        [
+            regel
+            for rij in rijen4
+            if rij["shortfall_label"] is not None
+            for regel in company._buffer_lines(rij, wrap)
+        ]
+        for wrap in (False, True)
+    ]
+    assert vormen[0] == ["Financieringstekort 5,0"]
+    # Dit dossier heeft geen ratio-reeks en geen verplichtingen: alleen het tekort is STRESS.
+    assert (pagina4["growth"].get("secondary") or {}).get("kind") != "ratio"
+    assert not pagina4["vulnerability"].get("items")
+    in_stress = [r for r in p4 if r["kleur"] == stress]
+    assert all(r["soort"] == "text" for r in in_stress)
+    assert sorted(r["inhoud"] for r in in_stress) in [sorted(vorm) for vorm in vormen]
 
 
 def test_negatief_volgt_het_ene_scenariopalet() -> None:

@@ -132,3 +132,43 @@ Basis: checkpoint `fe3a925`.
   slagen ze, 69 geslaagd in `tests/test_rapport.py`.
 - `sh -n scripts/verify-ahold-keten-live.sh` geslaagd.
 - De live-proef (`--acceptatie`) is niet gedraaid: onbekend. Die blijft voor de geplande acceptatie.
+
+## Herstel review ronde 2 (R2-F1 t/m R2-F3)
+
+Basis: checkpoint `85d75e2`.
+
+| Bevinding | Wijziging | Gerichte controle, uitkomst en bewijs |
+|---|---|---|
+| R2-F1 | De voorpagina-proef leest p. 1 ook met `pdftotext -bbox`. Elk woord van #17b (x 660–844) hoort bij de kolom van het dichtstbijzijnde jaarlabel. Per boekjaar moet de kolom precies `{bedrag} [n] …` tonen, of `[ontbreekt: omzet]`. De bronmarkeringen in die kolom moeten passen bij de herkomsten van dat jaar. De jaarlabels moeten in de volgorde van de run staan. | Droge proef met de blokken uit het script (`artifacts/droog-voorpagina/harnas-r2.log`). Normaal: `OMZET 2023 88,6 ['6', '7']`, `2024 lacune`, `2025 92,0 ['7', '8']`. Met de bedragen en bronmarkeringen van 2023 en 2025 omgewisseld: `AssertionError: ('omzetlabel in kolom', '2023', '88,6', '92,0 [7] [8]')`. De oude controle accepteerde dezelfde omgewisselde PDF (`harnas-r2-oud.log`). |
+| R2-F2 | `cover._switch_card`: zonder één aswaarde (model, ankers, nu en band ontbreken) tekent #19b geen spoor en geen ticks. Het onderschrift toont wel de opgeslagen ankerstatussen en lacunes. Het onderschrift staat nu in `_switch_caption`. | `test_omslag_zonder_aswaarden_toont_ankerstatussen_zonder_as`: passende EV/EBITDA-curve met drie conditionele ankers, zonder huidige of historische multiple. P. 1 toont `model: conditioneel: Buffertekort in Negatief.` en hetzelfde voor `Kopen vanaf` en `Verkopen onder`. Er staat geen spoor op y 876 en de uitvoer is een PDF. Op `85d75e2`: `ReportError: min() iterable argument is empty`. |
+| R2-F3 | `cover._bars` krijgt de modellijn als `lines`. Die waarde telt mee in de schaal en geldt als obstakel van 4 eenheden hoog over de volle breedte. Een label dat de lijn raakt, schuift een rij hoger. Past dat niet, dan worden de staven korter. Blijft er overlap, dan volgt `ValueError` met ‘Voorpagina’, dus HTTP 409 zonder PDF. | `test_modellijn_kruist_geen_margelabel`: marges van 12,0% in 2023 en 4,0% in 2024 en 2025, met Basis 10,0%. Uitkomst: zes labels van 11,5 eenheden (7,6 pt). Geen label raakt de modellijn of een ander label. Een staaf van 12,0% is drie keer zo hoog als een staaf van 4,0%. Faalgeval: drie labels `4,0` met een lijn op 5% geven de weigering met ‘Voorpagina’. Zonder lijn passen ze. Op `85d75e2`: `AssertionError: ('modellijn door label', 545.0, 551.0)`. |
+
+### Palet per element
+
+- `test_elke_negatief_markering_afzonderlijk` neemt alle tekenaanroepen van p. 1 en p. 2 op.
+  Elk Negatief-element wordt herkend uit de data, niet uit de kleur. Gecontroleerd worden het
+  label en de staaf van de Negatief-rij (#18a), het legendalabel op p. 2, en per waaiergrafiek de
+  eindstip met het waardelabel. Op de verkoopladder gaat het om de stip met het label `Neg …`.
+  Elk van deze elementen moet `#5c2f0e` zijn; de andere paden mogen die kleur niet hebben.
+- `test_p4_toont_het_basispad_en_stress_alleen_bij_het_tekort`: p. 4 heeft de scenariosoort
+  `basis`, tekent de Basiskleur en noemt het Basispad. Negatief, Tegenvaller en Positief staan er
+  niet in kleur. `#a44e0d` (STRESS) staat alleen op de tekstregels van het tekort
+  (`Financieringstekort 5,0`). Dit dossier heeft geen ratio-reeks en geen verplichtingen.
+  Die STRESS-elementen worden hier dus niet getoetst.
+- Mutatieproeven: elke wijziging hieronder liet precies één test falen. De bron is daarna
+  hersteld.
+  - De Negatief-staaf op p. 1 in `#a44e0d`.
+  - De Negatief-stippen op p. 2 in `#a44e0d`.
+  - STRESS op elke bufferregel van p. 4.
+- De margecontrole in de live-proef (underlying marge 2025 4,0% ± 0,1 pp) is ongewijzigd.
+
+### Waargenomen controles
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 73 geslaagd.
+- `sh scripts/check.sh`: `LAAG 1 GESLAAGD`, exitstatus 0, 663 geslaagd
+  (`artifacts/check-voorpagina-r2.log`).
+- `docker compose run --build --rm test pytest -q tests/test_rapport_integration.py`: 1 geslaagd
+  (`artifacts/integratie-voorpagina-r2.log`).
+- `sh -n scripts/verify-ahold-keten-live.sh` is geslaagd.
+- De live-proef (`--acceptatie`) is niet gedraaid, dus de uitkomst is onbekend. Die proef blijft
+  voor de geplande acceptatie.

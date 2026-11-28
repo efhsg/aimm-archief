@@ -2014,6 +2014,8 @@ stap_voorpagina() {
     rapport_pdf "$security_id" "$r2_run" "$scratch/voorpagina.pdf" || fail "rapport niet gedownload"
     dc exec -T api pdftotext -raw - - <"$scratch/voorpagina.pdf" >"$scratch/voorpagina.txt" \
         || fail "pdftotext faalde"
+    dc exec -T api pdftotext -f 1 -l 1 -bbox - - <"$scratch/voorpagina.pdf" \
+        >"$scratch/voorpagina-bbox.html" || fail "pdftotext -bbox faalde"
     # Alleen de runvelden die p. 1 toont, zodat het log klein blijft.
     db_sql "SELECT jsonb_build_object(
         'versie', calculation_version,
@@ -2038,9 +2040,10 @@ stap_voorpagina() {
         )::text FROM analytics.runs WHERE id = '$r2_run'"
     cp "$out" "$scratch/voorpagina-run.json"
     cat >"$scratch/voorpagina-controle.py" <<'PY'
-import base64, json, re, sys, zlib
+import base64, html, json, re, sys, zlib
 from decimal import ROUND_HALF_UP, Decimal
-pdfpad, pdftekst, runpad, naam = sys.argv[1:]
+pdfpad, pdftekst, runpad, naam, bboxpad = sys.argv[1:]
+bbox = open(bboxpad).read()
 run = json.loads(open(runpad).read().strip(), parse_float=Decimal)
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
 p1, p2, p3 = paginas[:3]
@@ -2124,7 +2127,8 @@ for j in laatste:
     if bruikbaar(g):
         staat(f"{j} " + ("+" if D(g["waarde"]) > 0 else "") + pct(g["waarde"]))
 # #17b: netto-omzet van dezelfde drie afgesloten boekjaren uit het runsnapshot, op weergaveprecisie
-# (1 decimaal in de gemeenschappelijke eenheid), met per jaar de bronmarkeringen van die waarde.
+# (1 decimaal in de gemeenschappelijke eenheid), met de bronmarkeringen van die waarde, per kolom: elk
+# woord van #17b hoort bij de kolom van het dichtstbijzijnde jaarlabel (woordposities uit pdftotext -bbox).
 omzet = {w["period"]["label"]: w for w in run["omzet"] or []}
 getoond = [float(omzet[j]["value"]) for j in laatste if j in omzet]
 deler, eenheid = next(((d, n) for d, n in ((1e9, "mrd"), (1e6, "mln"))
@@ -2132,18 +2136,26 @@ deler, eenheid = next(((d, n) for d, n in ((1e9, "mrd"), (1e6, "mln"))
 if getoond:
     staat(f"Netto-omzet · {eenheid} ".replace("  ", " "))
 SOORT = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}
+eenheid_pt = float(re.search(r'<page width="([\d.]+)"', bbox)[1]) / 900  # pt per pagina-eenheid
+woorden = [(float(a) / eenheid_pt, float(b) / eenheid_pt, float(c) / eenheid_pt, html.unescape(t))
+           for a, b, c, t in re.findall(
+    r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="[\d.]+">([^<]*)</word>', bbox)]
+vak = [w for w in woorden if w[0] >= 658 and w[2] <= 846]  # #17b: x 660–844
+kolommen = {t: (a + c) / 2 for a, b, c, t in vak if 562 < b < 580 and t in laatste}  # jaren op y 569
+assert sorted(kolommen) == laatste and sorted(kolommen, key=kolommen.get) == laatste, ("jaren", kolommen)
+per_jaar = {j: [] for j in laatste}
+for a, b, c, t in sorted(w for w in vak if 495 < w[1] < 562):  # staaflabels: y 501–566
+    per_jaar[min(laatste, key=lambda j: abs(kolommen[j] - (a + c) / 2))].append((round(b), a, t))
 for j in laatste:
+    kolom = " ".join(t for _, _, t in sorted(per_jaar[j]))
     if j not in omzet:
-        staat("[ontbreekt: omzet]")
+        assert kolom == "[ontbreekt: omzet]", ("omzetlacune", j, kolom)
         print("OMZET", j, "lacune")
         continue
-    def tekst(jaar):
-        return f"{float(omzet[jaar]['value']) / deler:.1f}".replace(".", ",")
-    bedrag = tekst(j)
-    labels = re.findall(r"(?<![\d,])" + re.escape(bedrag) + r"((?: \[\d+\])+)", p1)
-    gelijk = [k for k in laatste if k in omzet and tekst(k) == bedrag]
-    assert len(labels) == len(gelijk), ("omzetlabel", j, bedrag, labels)
-    nummers = re.findall(r"\d+", labels[gelijk.index(j)])
+    bedrag = f"{float(omzet[j]['value']) / deler:.1f}".replace(".", ",")
+    gevonden = re.fullmatch(re.escape(bedrag) + r"((?: \[\d+\])+)", kolom)
+    assert gevonden, ("omzetlabel in kolom", j, bedrag, kolom)
+    nummers = re.findall(r"\d+", gevonden[1])
     herkomsten = {(b["source"], b["origin"]) for b in omzet[j]["sources"]}
     assert len(nummers) == len(herkomsten), ("bronmarkeringen", j, nummers, herkomsten)
     for bron, oorsprong in herkomsten:
@@ -2241,7 +2253,7 @@ PY
     db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
     naam=$(tr -d '\r\n' <"$out")
     must python3 "$scratch/voorpagina-controle.py" "$scratch/voorpagina.pdf" "$scratch/voorpagina.txt" \
-        "$scratch/voorpagina-run.json" "$naam"
+        "$scratch/voorpagina-run.json" "$naam" "$scratch/voorpagina-bbox.html"
     expect "VOORPAGINA GETOETST"
     say "Advies met vier koppen vastgelegd op $voorpagina_advies"
     run_url "Rapport-voorpagina (klik Rapport maken)" "$security_id" "$r2_run"

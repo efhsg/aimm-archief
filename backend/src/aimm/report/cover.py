@@ -666,23 +666,23 @@ def _bars(
     bottom: float,
     columns: list[list[tuple[float | None, str, str]]],
     bar: float,
-    extra: list[float] = (),  # type: ignore[assignment]
+    lines: list[float] = (),  # type: ignore[assignment]
     ceiling: float = 0.0,
 ) -> tuple[float, Any]:
     """Staven vanaf nul per kolom met hun waardelabel erboven; geeft de nullijn en de y-functie
-    terug. Een label dat een ander label of een staaf raakt, schuift een rij hoger, niet boven
-    `ceiling`; past het dan niet, dan worden de staven korter. Blijft er overlap, dan volgt de
-    weigering met 'Voorpagina'."""
-    values = [v for col in columns for v, _, _ in col if v is not None] + list(extra)
+    terug. `lines` zijn waarden van horizontale lijnen over de hele breedte (de modellijn).
+    Een label dat een ander label, een staaf of zo'n lijn raakt, schuift een rij hoger, niet
+    boven `ceiling`; past het dan niet, dan worden de staven korter. Blijft er overlap, dan
+    volgt de weigering met 'Voorpagina'."""
+    values = [v for col in columns for v, _, _ in col if v is not None] + list(lines)
     lo, hi = min([0.0, *values]), max([0.0, *values])
     hi = hi if hi > lo else lo + 1
-    step = w / len(columns)
     for shift in range(0, int(bottom - top - 12) + 1, 14):
 
         def yy(v: float, start: float = top + shift) -> float:
             return bottom - (bottom - start) * (v - lo) / (hi - lo)
 
-        layout = _bar_layout(columns, left, step, bar, yy, ceiling)
+        layout = _bar_layout(columns, left, w, bar, yy, ceiling, lines)
         if layout is not None:
             break
     else:
@@ -699,12 +699,15 @@ def _bars(
 def _bar_layout(
     columns: list[list[tuple[float | None, str, str]]],
     left: float,
-    step: float,
+    w: float,
     bar: float,
     yy: Any,
     ceiling: float,
+    lines: list[float],
 ) -> tuple[list[tuple[float, float, float, str]], list[tuple[str, float, float, float]]] | None:
-    """Staven en labels zonder overlap, of None als een label boven `ceiling` zou komen."""
+    """Staven en labels zonder overlap met elkaar of met een lijn, of None als een label boven
+    `ceiling` zou komen."""
+    step = w / len(columns)
     bars, labels = [], []
     for i, col in enumerate(columns):
         start = left + step * (i + 0.5) - (len(col) * bar + (len(col) - 1) * 4) / 2
@@ -712,7 +715,8 @@ def _bar_layout(
             if v is not None:
                 y0, y1 = sorted((yy(0), yy(v)))
                 bars.append((start + j * (bar + 4), y0, max(y1 - y0, 1), color))
-    taken = [(x, y, bar, h) for x, y, h, _ in bars]
+    # Een lijn van 2 eenheden dik telt met 1 eenheid speling aan beide kanten.
+    taken = [(x, y, bar, h) for x, y, h, _ in bars] + [(left, yy(v) - 2, w, 4) for v in lines]
     for i, col in enumerate(columns):
         start = left + step * (i + 0.5) - (len(col) * bar + (len(col) - 1) * 4) / 2
         for j, (v, label, _) in enumerate(col):
@@ -919,6 +923,10 @@ def _switch_card(d: Data, p: Pen) -> None:
     anchors = [
         v for v in (o["model"], o["hold"], o["required"], o["now"], *o["band"]) if v is not None
     ]
+    caption = _switch_caption(o)
+    if not anchors:  # geen aswaarde: alleen de opgeslagen statussen, zonder as of ticks
+        p.text(caption, left, 858, 370, MIN_SIZE, color=TEXT2, maxh=140)
+        return
     lo, hi = min(anchors) - 0.5, max(anchors) + 0.5
 
     def xx(v: float) -> float:
@@ -953,6 +961,12 @@ def _switch_card(d: Data, p: Pen) -> None:
         label = "nu " + multiple(o["now"])
         lw = width(label, MIN_SIZE)
         p.text(label, max(left, min(x - lw / 2, right - lw)), 894, lw, MIN_SIZE, maxh=16)
+    p.text(caption, left, 914, 370, MIN_SIZE, color=TEXT2, maxh=90)
+
+
+def _switch_caption(o: Data) -> str:
+    """Onderschrift van #19b: historie, Negatief, onbruikbare ankers met hun opgeslagen status
+    en de curvelacunes."""
     caption = (
         "grijs = eigen historie " + number(o["band"][0], 1) + "–" + multiple(o["band"][1])
         if o["band"]
@@ -960,11 +974,9 @@ def _switch_card(d: Data, p: Pen) -> None:
     )
     if o["negative"] is not None:
         caption += " · Negatief rekent met " + multiple(o["negative"])
-    # Onbruikbare ankers met hun opgeslagen status, daarna de curvelacunes.
-    caption = " · ".join(
+    return " · ".join(
         [caption, *o.get("anchor_status", []), *([o["reason"]] if o["reason"] else [])]
     )
-    p.text(caption, left, 914, 370, MIN_SIZE, color=TEXT2, maxh=90)
 
 
 # ------------------------------------------------------------------------ oordelen (#20)
