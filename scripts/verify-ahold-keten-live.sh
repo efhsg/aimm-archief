@@ -881,7 +881,7 @@ proef = {w["concept"] + "@" + str((w["period"] or {}).get("label") or w["on_date
          for w in json.loads(request("/snapshots/" + snapshot)[2])["values"]}
 koers, aandelen, omzet = proef["slotkoers@" + dag], proef["aandelen_uitstaand@" + dag], proef["netto_omzet@2025"]
 
-assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ouder, snapshot, 5), detail
+assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ouder, snapshot, 6), detail
 assert oud["rekenversie"] == 4, oud["rekenversie"]
 p0 = detail["p0_bron"]
 assert p0["verwijzing"] == {"snapshot": "slotkoers", "datum": dag}, p0
@@ -959,7 +959,7 @@ assert {veld: Decimal(waarde) for veld, waarde in profiel.items()} == {
 }, profiel
 with open(sys.argv[2]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 5, analyse["rekenversie"]
+assert analyse["rekenversie"] == 6, analyse["rekenversie"]
 assert Decimal(analyse["samenvatting"]["q"]) == Decimal(profiel["q"])
 assert Decimal(analyse["houdgrens"]["waarde"]) == Decimal(profiel["houdgrens"])
 for veld in ("houdgrens", "houdprijs", "modelzone"):
@@ -1024,7 +1024,7 @@ import json, sys
 from decimal import ROUND_HALF_UP, Decimal
 with open(sys.argv[1]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 5, analyse["rekenversie"]
+assert analyse["rekenversie"] == 6, analyse["rekenversie"]
 assert analyse["modelzone"]["waarde"] == "KOPEN", analyse["modelzone"]
 p0 = Decimal(analyse["samenvatting"]["p0"])
 uitkering = analyse["uitkeringsrendement"]
@@ -1432,10 +1432,11 @@ assert re.search(r"modelzone (KOPEN|HOUDEN) ≥ koers/FCFE \d+(?:,\d+)?×", p3),
 assert "Geen omslagpunt" not in p3 and "advies" not in p3.lower(), "p. 3"
 documenten = json.load(open(sys.argv[6]))
 risico = "Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie."
-# Het risico staat volledig op p. 3 (argument) en p. 5; p. 1 toont alleen zijn kop.
+# Het risico staat volledig op p. 3 (argument) en p. 5; p. 1 toont alleen zijn kop: de tekst
+# vóór de eerste ': ' ('Proef', 1–40 tekens).
 markers = re.search(re.escape(risico) + r" (\[\d+\]) (\[\d+\])", p3)
 assert markers and markers[1] != markers[2], ("p. 3", risico)
-assert "RISICO · O [ontbreekt: kop]" in p1, ("p. 1", "risico zonder kop")
+assert "RISICO · O Proef" in p1 and "RISICO · O [ontbreekt: kop]" not in p1, ("p. 1", "risicokop")
 assert f"{risico} {markers[1]} {markers[2]}" in p5, ("p. 5", risico)
 for marker, soort, bestand, positie, datum in (
     (markers[1], "publicatie", "Proefpublicatie acceptatie R2.html", 1, "24 nov 2026"),
@@ -2023,9 +2024,14 @@ stap_voorpagina() {
         'ke', output->'eigenvermogenskosten', 'v0', output->'waardering'->'gewogen_v0',
         'omslag_k_e', output->'omslag_k_e', 'stress', output->'stress',
         'positielimiet', output->'positielimiet', 'kas', output->'kasrendement_j1',
+        'ankers', output->'waardering'->'curve'->'ankers',
         'modelzone', output->'modelzone', 'gewogen_irr', output->'gewogen'->'irr',
         'jaren', (SELECT jsonb_agg(jsonb_build_object('jaar', b->'jaar', 'm', b->'maatstaven'))
                   FROM jsonb_array_elements(output->'historie'->'boekjaren') b),
+        'omzet', (SELECT jsonb_agg(v) FROM evidence.snapshots sn,
+                      jsonb_array_elements(sn.snapshot_values) v
+                  WHERE sn.id = runs.snapshot_id AND v->>'concept' = 'netto_omzet'
+                      AND v->'period'->>'kind' = 'boekjaar'),
         'scenarios', (SELECT jsonb_agg(jsonb_build_object('rol', s->'rol', 'gewicht', s->'gewicht',
                           'irr', s->'horizonrendement'->'irr'))
                       FROM jsonb_array_elements(output->'scenarios') s)
@@ -2038,6 +2044,7 @@ pdfpad, pdftekst, runpad, naam = sys.argv[1:]
 run = json.loads(open(runpad).read().strip(), parse_float=Decimal)
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
 p1, p2, p3 = paginas[:3]
+bronnen = " ".join(paginas[3:])  # p. 4 en het bronregister (p. 5)
 D = Decimal
 def pct(w, n=1):
     return f"{(D(w) * 100).quantize(D(1).scaleb(-n), ROUND_HALF_UP)}".replace(".", ",").replace("-", "−") + "%"
@@ -2116,6 +2123,34 @@ for j in laatste:
     g = jaren[j]["omzetgroei"]
     if bruikbaar(g):
         staat(f"{j} " + ("+" if D(g["waarde"]) > 0 else "") + pct(g["waarde"]))
+# #17b: netto-omzet van dezelfde drie afgesloten boekjaren uit het runsnapshot, op weergaveprecisie
+# (1 decimaal in de gemeenschappelijke eenheid), met per jaar de bronmarkeringen van die waarde.
+omzet = {w["period"]["label"]: w for w in run["omzet"] or []}
+getoond = [float(omzet[j]["value"]) for j in laatste if j in omzet]
+deler, eenheid = next(((d, n) for d, n in ((1e9, "mrd"), (1e6, "mln"))
+                       if max(map(abs, getoond), default=0) >= d), (1.0, ""))
+if getoond:
+    staat(f"Netto-omzet · {eenheid} ".replace("  ", " "))
+SOORT = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}
+for j in laatste:
+    if j not in omzet:
+        staat("[ontbreekt: omzet]")
+        print("OMZET", j, "lacune")
+        continue
+    def tekst(jaar):
+        return f"{float(omzet[jaar]['value']) / deler:.1f}".replace(".", ",")
+    bedrag = tekst(j)
+    labels = re.findall(r"(?<![\d,])" + re.escape(bedrag) + r"((?: \[\d+\])+)", p1)
+    gelijk = [k for k in laatste if k in omzet and tekst(k) == bedrag]
+    assert len(labels) == len(gelijk), ("omzetlabel", j, bedrag, labels)
+    nummers = re.findall(r"\d+", labels[gelijk.index(j)])
+    herkomsten = {(b["source"], b["origin"]) for b in omzet[j]["sources"]}
+    assert len(nummers) == len(herkomsten), ("bronmarkeringen", j, nummers, herkomsten)
+    for bron, oorsprong in herkomsten:
+        label = oorsprong if bron == "esef" else oorsprong[:8]
+        assert any(f"[{n}] {SOORT[bron]} · {label}" in bronnen for n in nummers), (
+            "bronregel", j, bron, label, nummers)
+    print("OMZET", j, bedrag, nummers, sorted(herkomsten))
 kas = run["kas"]
 staat((pct(kas["waarde"]) if bruikbaar(kas) else kas["status"])
       + " kasrendement J1 · FCFE Basis op beurswaarde (M)")
@@ -2152,11 +2187,16 @@ else:
     kopen = re.search(r"modelzone KOPEN ≥ koers/FCFE ([\d.,]+×)", p3)
     houden = re.search(r"modelzone HOUDEN ≥ koers/FCFE ([\d.,]+×)", p3)
     assert model, ("p. 3 model", p3[:1500])
-    staat("model " + model[1])
-    if kopen:
-        staat("Kopen vanaf " + kopen[1])
-    if houden:
-        staat("Verkopen onder " + houden[1])
+    # Een onbruikbaar anker toont op p. 1 zijn opgeslagen status, zonder waarde en tick.
+    ankers = run["ankers"] or {}
+    for sleutel, tekst, gevonden in (("model", "model", model), ("q", "Kopen vanaf", kopen),
+                                     ("houdgrens", "Verkopen onder", houden)):
+        anker = ankers.get(sleutel)
+        if anker is not None and not bruikbaar(anker):
+            staat(f"{tekst}: {anker['status']}")
+            assert not gevonden or f"{tekst} {gevonden[1]}" not in p1, ("anker", sleutel)
+        elif gevonden:
+            staat(f"{tekst} {gevonden[1]}")
     print("OMSLAG GETOETST", model[1], kopen and kopen[1], houden and houden[1])
 staat("F feit · M model · O oordeel · verdieping en bronnen p. 2–5")
 # Voetnoten p. 2 en p. 3: de rekenversie van de run.
@@ -2184,10 +2224,18 @@ schaal = float(schaal[1])
 kleinste = min(groottes) * schaal
 assert kleinste >= 7.5, ("lettergrootte p. 1", kleinste)
 print("KLEINSTE LETTER P. 1", round(kleinste, 2), "pt over", len(groottes), "tekstblokken")
-for nr in (0, 1):
-    assert "#5c2f0e" in kleuren(stroom(nr)), ("Negatief-kleur ontbreekt", nr + 1)
-assert "#b4561a" not in kleuren(eerste), "vroegere Negatief-kleur op p. 1"
-print("PALET GETOETST: Negatief #5c2f0e op p. 1 en p. 2")
+# Elke Negatief-markering in #5c2f0e. P. 1 (scenariostaaf en -label, #18a) en p. 2 (stippen en
+# labels) dragen ze; p. 3 tekent geen scenario's en p. 4 alleen het Basispad. Een vroegere
+# Negatief-kleur is daarom nergens een markering. Twee ervan hebben een eigen rol: #a3470d is de
+# normlijn op p. 2 en #a44e0d is STRESS (verplichtingen en tekorten) op p. 4; daar telt de
+# markering zelf, niet de kleur alleen.
+VROEGER = {"#a3470d", "#a44e0d", "#b4561a"}
+for nr, eigen_rol in ((0, set()), (1, {"#a3470d"}), (2, set()), (3, {"#a44e0d"})):
+    gebruikt = kleuren(stroom(nr))
+    if nr < 2:
+        assert "#5c2f0e" in gebruikt, ("Negatief-markering ontbreekt", nr + 1)
+    assert not (gebruikt & VROEGER) - eigen_rol, ("vroegere Negatief-kleur", nr + 1, gebruikt & VROEGER)
+print("PALET GETOETST: Negatief #5c2f0e op p. 1 en p. 2; geen vroegere Negatief-markering op p. 1–4")
 print("VOORPAGINA GETOETST")
 PY
     db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"

@@ -1322,15 +1322,21 @@ def test_rekenvelden_van_rekenversie_6_op_p1(monkeypatch: pytest.MonkeyPatch) ->
     assert [r["year"] for r in marges] == ["2023", "2024", "2025"]
     assert marges[-1]["underlying"] == pytest.approx(0.04)
     assert marges[-1]["reported"] == pytest.approx(0.03)
-    # Het runsnapshot kent alleen netto-omzet 2025; de groei komt uit de run.
-    (omzet,) = c["revenue"]["rows"]
-    assert (omzet["year"], omzet["growth_label"]) == ("2025", "+5,3%")
+    # De laatste drie afgesloten boekjaren; het runsnapshot kent alleen netto-omzet 2025, dus
+    # 2023 en 2024 zijn een lacune. De groei komt uit de run.
+    omzet = c["revenue"]["rows"]
+    assert [(r["year"], r["label"], r["growth_label"]) for r in omzet] == [
+        ("2023", "[ontbreekt: omzet]", "—"),
+        ("2024", "[ontbreekt: omzet]", "+5,6%"),
+        ("2025", "1000,0", "+5,3%"),
+    ]
+    assert omzet[0]["refs"] == omzet[1]["refs"] == [] and omzet[2]["refs"]
     kas, schuld = c["key_figures"]
     assert kas["value"] == "0,0%" and kas["label"].startswith("kasrendement J1")
     assert schuld["value"] == "2,4×"  # (100 + 50 − 30) / (30 + 20)
     assert schuld["label"] == "nettoschuld incl. leases / EBITDA 2025 (M)"
     getekend = " | ".join(t for t, _ in _p1_teksten(monkeypatch, data))
-    for tekst in ("4,0", "3,0", "+5,3%", "2,4×", "2025"):
+    for tekst in ("4,0", "3,0", "+5,3%", "2,4×", "2025", "[ontbreekt: omzet]"):
         assert tekst in getekend
     assert data["business_page"]["price_quality_data"]["footnote"].startswith(
         "F = snapshot van de run, M = run (rekenversie 6)"
@@ -1368,6 +1374,18 @@ def test_v5_run_blijft_rapporteerbaar_met_niet_in_deze_versie(
     assert "rekenversie 5" in data["business_page"]["price_quality_data"]["footnote"]
     assert "rekenversie 5" in data["confidence_page"]["valuation_view"]["footnote"]
 
+    # Zonder afgesloten boekjaar tonen ook de drie boekjaarvelden ‘niet in deze versie’.
+    run = run_document()
+    run.pop("kasrendement_j1")
+    invoer = rapportinvoer(run)
+    data = schema8(replace(invoer, run=replace(invoer.run, calculation_version=5)))
+    c = data["cover"]
+    assert [k["status"] for k in c["key_figures"]] == ["niet in deze versie"] * 2
+    assert "underlying: niet in deze versie" in c["margins"]["reason"]
+    assert "groei: niet in deze versie" in c["revenue"]["reason"]
+    getekend = " | ".join(t for t, _ in _p1_teksten(monkeypatch, data))
+    assert getekend.count("niet in deze versie") == 4
+
 
 def test_naam_van_200_tekens_weigert_met_voorpagina() -> None:
     invoer = rapportinvoer()
@@ -1386,7 +1404,7 @@ def test_elke_tekst_op_p1_is_minstens_11_5_eenheden(monkeypatch: pytest.MonkeyPa
         cover.Pen().text("klein", 40, 40, 100, 11, measure=True)
 
 
-def _curveproef(*, passend: bool) -> dict[str, Any]:
+def _curveproef(*, passend: bool, q_status: str = "bruikbaar") -> dict[str, Any]:
     """De rapportproef met curvepunten (koers/FCFE); zonder passende grondslag wijkt de
     noemer op H af van de basisverkoop."""
     run: Any = run_document(verkoopmaatstaf="p_fcfe", q=".08")
@@ -1404,8 +1422,16 @@ def _curveproef(*, passend: bool) -> dict[str, Any]:
         historische_band={"status": "bruikbaar", "laag": 12, "hoog": 18},
         domein=[12, 24],
         ankers={
-            naam: {"waarde": w, "status": "bruikbaar", "redenen": []}
-            for naam, w in (("model", 22), ("q", 19), ("houdgrens", 15))
+            naam: {
+                "waarde": w,
+                "status": status,
+                "redenen": [] if status == "bruikbaar" else ["Buffertekort in Negatief."],
+            }
+            for naam, w, status in (
+                ("model", 22, "bruikbaar"),
+                ("q", 19, q_status),
+                ("houdgrens", 15, "bruikbaar"),
+            )
         },
         punten=[
             {"multiple": x, "irr": {"waarde": rendement, "status": "bruikbaar"}}
@@ -1452,6 +1478,71 @@ def test_omslagmultiples_op_p1_en_p3_volgen_de_curvegrondslag(
     assert "[ontbreekt: curve]" in omslag["reason"]
     p1 = " | ".join(t for t, _ in _p1_teksten(monkeypatch, afwijkend))
     assert omslag["reason"] in p1 and "Kopen vanaf" not in p1
+
+
+def test_onbruikbaar_curveanker_toont_status_zonder_tick_op_p1(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = _curveproef(passend=True, q_status="conditioneel")
+    omslag = data["cover"]["omslag"]
+    assert (omslag["model"], omslag["required"], omslag["hold"]) == (22, None, 15)
+    assert omslag["anchor_status"] == ["Kopen vanaf: conditioneel: Buffertekort in Negatief."]
+    p1 = " | ".join(t for t, _ in _p1_teksten(monkeypatch, data))
+    assert "Kopen vanaf: conditioneel: Buffertekort in Negatief." in p1
+    assert "Kopen vanaf 19,0×" not in p1 and "Verkopen onder 15,0×" in p1
+    ticks: list[float] = []
+    teken = cover.tick
+
+    def tellen(p: Any, x: float, y: float, kleur: str) -> None:
+        ticks.append(x)
+        teken(p, x, y, kleur)
+
+    monkeypatch.setattr(cover, "tick", tellen)
+    render(data)
+    # #19b ligt rechts van x 474: alleen de houdgrens-tick; de q-tick vervalt.
+    assert len([x for x in ticks if x >= 474]) == 1
+
+
+def test_margelabels_overlappen_niet_en_weigeren_bij_overloop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jaren = [
+        {
+            "jaar": str(j),
+            "begin": f"{j}-01-01",
+            "einde": f"{j}-12-31",
+            "koers": None,
+            "waarden": {
+                "netto_omzet": Decimal(1000),
+                "underlying_bedrijfsresultaat": Decimal(120),
+                "bedrijfsresultaat_ifrs": Decimal(120),
+            },
+        }
+        for j in (2023, 2024, 2025)
+    ]
+    data = schema8(rapportinvoer(run_document(historie=jaren)))
+    assert all(
+        r["underlying"] == r["reported"] == pytest.approx(0.12)
+        for r in data["cover"]["margins"]["rows"]
+    )
+    vakken: list[tuple[float, float, float]] = []
+    tekenen = cover.Pen.text
+
+    def opnemen(pen: Any, s: Any, x: float, y: float, w: float, *a: Any, **k: Any) -> float:
+        if s == "12,0" and not k.get("measure"):
+            vakken.append((x, y, w))
+        return tekenen(pen, s, x, y, w, *a, **k)
+
+    monkeypatch.setattr(cover.Pen, "text", opnemen)
+    render(data)
+    assert len(vakken) == 6
+    for i, (x, y, w) in enumerate(vakken):
+        for xx, yy, ww in vakken[i + 1 :]:
+            assert not (x < xx + ww and xx < x + w and abs(y - yy) < 14), (x, y, xx, yy)
+    # Labels die ook na verschuiven niet passen: de weigering met ‘Voorpagina’.
+    breed: list[list[tuple[float | None, str, str]]] = [[(0.12, "−12,0 [10] [11]", "#000")] * 2] * 3
+    with pytest.raises(ValueError, match="Voorpagina"):
+        cover._bars(cover.Pen(), 474, 176, 534, 566, breed, 16, ceiling=516)
 
 
 def _kleuren(pdf: bytes) -> set[str]:

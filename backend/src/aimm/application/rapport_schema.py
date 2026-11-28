@@ -747,7 +747,11 @@ def _marges(ctx: _Context, boekjaren: list[Document]) -> Data:
         "model": model,
         "model_label": None if model is None else "model " + procent(model),
         "notes": _noten(noten),
-        "reason": None if rijen else ontbreekt("kerncijfers"),
+        "reason": None
+        if rijen
+        else f"underlying: {NIET_IN_VERSIE} · {ontbreekt('kerncijfers')}"
+        if ctx.invoer.run.calculation_version < _VELDVERSIE
+        else ontbreekt("kerncijfers"),
     }
 
 
@@ -764,32 +768,38 @@ def _noten(noten: list[tuple[str, str, Maat]]) -> list[list[str]]:
 
 
 def _omzet(ctx: _Context, boekjaren: list[Document]) -> Data:
-    """Netto-omzet (F) van de laatste drie boekjaren uit het snapshot, met de omzetgroei (M) van
-    de run voor hetzelfde boekjaar."""
-    jaren = _jaarwaarden(ctx, "netto_omzet", 3)
-    if not jaren:
-        return {"rows": [], "reason": ontbreekt("kerncijfers"), "notes": []}
-    deler, naam = _schaal([float(w.value) for w, _ in jaren])
-    groei = {
-        str(j.get("jaar")): _object(j.get("maatstaven"), "maatstaven").get("omzetgroei")
-        for j in boekjaren
-    }
+    """Netto-omzet (F) van de laatste drie afgesloten boekjaren van de run uit het snapshot, met
+    de omzetgroei (M) van de run voor hetzelfde boekjaar; een jaar zonder omzet is een lacune."""
+    oud = ctx.invoer.run.calculation_version < _VELDVERSIE
+    if not boekjaren:
+        reden = ontbreekt("kerncijfers")
+        return {
+            "rows": [],
+            "reason": f"groei: {NIET_IN_VERSIE} · {reden}" if oud else reden,
+            "notes": [],
+        }
+    snapshot = {w.period.label: w for w in _boekjaarwaarden(ctx, "netto_omzet") if w.period}
+    laatste = [(str(j.get("jaar")), j) for j in boekjaren[-3:]]
+    getoond = [snapshot[label] for label, _ in laatste if label in snapshot]
+    deler, naam = _schaal([float(w.value) for w in getoond])
     rijen, noten = [], []
-    for waarde, nummers in jaren:
-        label = waarde.period.label if waarde.period else ""
-        m = (
-            _veld(ctx, groei[label], "omzetgroei")
-            if label in groei or ctx.invoer.run.calculation_version < _VELDVERSIE
-            else Maat(None, ontbreekt("omzetgroei"), ())
+    for label, jaar in laatste:
+        waarde = snapshot.get(label)
+        m = _veld(
+            ctx, _object(jaar.get("maatstaven"), "maatstaven").get("omzetgroei"), "omzetgroei"
         )
         if not m.bruikbaar:
             noten.append(("groei", label, m))
         rijen.append(
             {
                 "year": label,
-                "value": float(waarde.value) / deler,
-                "label": f"{float(waarde.value) / deler:.1f}".replace(".", ","),
-                "refs": nummers,
+                "value": None if waarde is None else float(waarde.value) / deler,
+                # De lacune staat in de kolom van het boekjaar zelf.
+                "label": ontbreekt("omzet")
+                if waarde is None
+                else f"{float(waarde.value) / deler:.1f}".replace(".", ","),
+                # Alleen een getoond boekjaar krijgt een bronnummer (geen ongebruikte bron op p. 5).
+                "refs": [] if waarde is None else ctx.bronnen.snapshotwaarde(waarde),
                 "growth": m.waarde if m.bruikbaar else None,
                 "growth_label": (
                     ("+" if (m.waarde or 0) > 0 else "") + procent(m.waarde)
@@ -798,7 +808,7 @@ def _omzet(ctx: _Context, boekjaren: list[Document]) -> Data:
                 ),
             }
         )
-    valuta = jaren[-1][0].currency or ctx.valuta
+    valuta = (getoond[-1].currency if getoond else None) or ctx.valuta
     return {"rows": rijen, "unit": f"{naam} {valuta}".strip(), "notes": _noten(noten)}
 
 
@@ -819,7 +829,10 @@ def _kerncijfers(ctx: _Context, boekjaren: list[Document]) -> list[Data]:
             "nettoschuld_ebitda",
         )
     else:
-        jaar, schuld = "", Maat(None, ontbreekt("kerncijfers"), ())
+        # Zonder afgesloten boekjaar: een v5-run kent het veld nog steeds niet.
+        oud = ctx.invoer.run.calculation_version < _VELDVERSIE
+        jaar = ""
+        schuld = Maat(None, NIET_IN_VERSIE if oud else ontbreekt("kerncijfers"), ())
     return [
         _kerncijfer(kas, procent) | {"label": "kasrendement J1 · FCFE Basis op beurswaarde (M)"},
         _kerncijfer(schuld, _multipletekst)
@@ -855,14 +868,25 @@ def _historiemaatstaf(ctx: _Context, ladder: Data) -> Data:
     }
 
 
-def _omslag(ctx: _Context, ladder: Data, curve: Data) -> Data:
+def _omslag(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data:
     """#19b: de drie opgeslagen curveankers in de verkoopmaatstaf van Basis, alleen bij een
-    passende grondslag; anders dezelfde curvelacune als p. 3."""
+    passende grondslag; anders dezelfde curvelacune als p. 3. Een onbruikbaar anker toont zijn
+    opgeslagen status in plaats van een waarde en tick."""
     naam = ladder.get("metric_label")
-    multiple = curve["multiple"]
     titel = f"{naam or 'Verkoopmaatstaf'} over {ctx.h} jaar"
     if naam is None or not curve["points"]:
         return {"title": titel, "reason": " ".join(curve["limitations"]) or ontbreekt("curve")}
+    waarden: dict[str, float | None] = {}
+    statussen = []
+    for sleutel, tekst in (
+        ("model", "model"),
+        ("q", "Kopen vanaf"),
+        ("houdgrens", "Verkopen onder"),
+    ):
+        m = maat(ankers[sleutel], f"curve.ankers.{sleutel}") if sleutel in ankers else None
+        waarden[sleutel] = m.waarde if m is not None and m.bruikbaar else None
+        if m is not None and not m.bruikbaar:
+            statussen.append(f"{tekst}: {m.kort()}")
     negatief = None
     basis = _basispad(ctx)
     for scenario in ctx.scenarios():
@@ -875,12 +899,13 @@ def _omslag(ctx: _Context, ladder: Data, curve: Data) -> Data:
     return {
         "title": titel,
         "metric": naam,
-        "model": multiple["model"],
-        "hold": multiple["hold"],
-        "required": multiple["required"],
-        "now": multiple["now"],
+        "model": waarden["model"],
+        "hold": waarden["houdgrens"],
+        "required": waarden["q"],
+        "now": curve["multiple"]["now"],
         "band": ladder.get("history") or [],
         "negative": negatief,
+        "anchor_status": statussen,
         "reason": " ".join(curve["limitations"]) or None,
     }
 
@@ -926,7 +951,7 @@ def _stresspad(ctx: _Context) -> Data:
     }
 
 
-def _pagina1(ctx: _Context, ladder: Data, curve: Data) -> Data:
+def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data:
     run = ctx.uitvoer
     methode = _object(run.get("methode"), "methode")
     if methode.get("kasstroombasis") != "fcfe":
@@ -1059,7 +1084,7 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data) -> Data:
                 else "K(houdgrens) " + _of_ontbreekt(ctx.houdprijs, "houdprijs", "{}", kort=True)
             ),
         },
-        "omslag": _omslag(ctx, ladder, curve),
+        "omslag": _omslag(ctx, ladder, curve, ankers),
         "judgments": [
             {"label": f"{naam.upper()} · O", "kind": soort, "text": _kop(ctx, veld)}
             for veld, naam, soort in (
@@ -2091,7 +2116,8 @@ def schema8(invoer: Rapportinvoer) -> Data:
         and curve_heeft_verkoopmaatstaf(grondslag, basis)
     )
     rapportcurve = _rapportcurve(ctx, curve, ladder, passend)
-    cover = _pagina1(ctx, ladder, rapportcurve)  # eerst: p. 1 krijgt de eerste bronnummers
+    ankers = _object(curve.get("ankers", {}), "ankers") if passend else {}
+    cover = _pagina1(ctx, ladder, rapportcurve, ankers)  # eerst: p. 1 krijgt de eerste bronnummers
     pagina2 = _pagina2(ctx, ladder)
     pagina3 = _pagina3(ctx, waardering, rapportcurve)
     pagina4 = _pagina4(ctx)

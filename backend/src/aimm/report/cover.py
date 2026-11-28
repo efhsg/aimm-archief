@@ -667,36 +667,68 @@ def _bars(
     columns: list[list[tuple[float | None, str, str]]],
     bar: float,
     extra: list[float] = (),  # type: ignore[assignment]
+    ceiling: float = 0.0,
 ) -> tuple[float, Any]:
-    """Staven vanaf nul per kolom; geeft de nullijn en de y-functie terug."""
+    """Staven vanaf nul per kolom met hun waardelabel erboven; geeft de nullijn en de y-functie
+    terug. Een label dat een ander label of een staaf raakt, schuift een rij hoger, niet boven
+    `ceiling`; past het dan niet, dan worden de staven korter. Blijft er overlap, dan volgt de
+    weigering met 'Voorpagina'."""
     values = [v for col in columns for v, _, _ in col if v is not None] + list(extra)
     lo, hi = min([0.0, *values]), max([0.0, *values])
     hi = hi if hi > lo else lo + 1
-
-    def yy(v: float) -> float:
-        return bottom - (bottom - top) * (v - lo) / (hi - lo)
-
     step = w / len(columns)
-    # Een label breder dan zijn kolom: om en om een rij hoger, zodat buren niet overlappen.
-    widths = [width(label, MIN_SIZE) for col in columns for _, label, _ in col]
-    if max(widths) > 2 * step - 6:
+    for shift in range(0, int(bottom - top - 12) + 1, 14):
+
+        def yy(v: float, start: float = top + shift) -> float:
+            return bottom - (bottom - start) * (v - lo) / (hi - lo)
+
+        layout = _bar_layout(columns, left, step, bar, yy, ceiling)
+        if layout is not None:
+            break
+    else:
         raise overflow("staaflabels")
-    lanes = max(widths) > step - 6
-    for i, col in enumerate(columns):
-        centre = left + step * (i + 0.5)
-        start = centre - (len(col) * bar + (len(col) - 1) * 4) / 2
-        for j, (v, label, color) in enumerate(col):
-            x = start + j * (bar + 4)
-            if v is not None:
-                y0, y1 = sorted((yy(0), yy(v)))
-                p.box(x, y0, bar, max(y1 - y0, 1), color)
-            lw = width(label, MIN_SIZE)
-            ly = (
-                (yy(v) if v is not None and v >= 0 else yy(0)) - 15 - (14 if lanes and i % 2 else 0)
-            )
-            p.text(label, x + bar / 2 - lw / 2, ly, lw, MIN_SIZE, color=TEXT, maxh=16)
+    bars, labels = layout
+    for x, y, h, color in bars:
+        p.box(x, y, bar, h, color)
+    for label, x, y, lw in labels:
+        p.text(label, x, y, lw, MIN_SIZE, color=TEXT, maxh=16)
     p.line(left, yy(0), left + w, yy(0), HISTORY, 1)
     return yy(0), yy
+
+
+def _bar_layout(
+    columns: list[list[tuple[float | None, str, str]]],
+    left: float,
+    step: float,
+    bar: float,
+    yy: Any,
+    ceiling: float,
+) -> tuple[list[tuple[float, float, float, str]], list[tuple[str, float, float, float]]] | None:
+    """Staven en labels zonder overlap, of None als een label boven `ceiling` zou komen."""
+    bars, labels = [], []
+    for i, col in enumerate(columns):
+        start = left + step * (i + 0.5) - (len(col) * bar + (len(col) - 1) * 4) / 2
+        for j, (v, _, color) in enumerate(col):
+            if v is not None:
+                y0, y1 = sorted((yy(0), yy(v)))
+                bars.append((start + j * (bar + 4), y0, max(y1 - y0, 1), color))
+    taken = [(x, y, bar, h) for x, y, h, _ in bars]
+    for i, col in enumerate(columns):
+        start = left + step * (i + 0.5) - (len(col) * bar + (len(col) - 1) * 4) / 2
+        for j, (v, label, _) in enumerate(col):
+            lw = width(label, MIN_SIZE)
+            x = start + j * (bar + 4) + bar / 2 - lw / 2
+            y = (yy(v) if v is not None and v >= 0 else yy(0)) - 15
+            while any(
+                x < bx + bw + 1 and bx < x + lw + 1 and y < by + bh and by < y + 14
+                for bx, by, bw, bh in taken
+            ):
+                y -= 14
+            if y < ceiling:
+                return None
+            taken.append((x, y, lw, 14))
+            labels.append((label, x, y, lw))
+    return bars, labels
 
 
 def _margins(m: Data, p: Pen) -> None:
@@ -718,7 +750,9 @@ def _margins(m: Data, p: Pen) -> None:
         for r in m["rows"]
     ]
     model = m["model"]
-    _, yy = _bars(p, left, w, 534, 566, columns, 16, [model] if model is not None else [])
+    _, yy = _bars(
+        p, left, w, 534, 566, columns, 16, [model] if model is not None else [], ceiling=516
+    )
     step = w / len(m["rows"])
     for i, r in enumerate(m["rows"]):
         p.text(r["year"], left + step * i, 569, step, MIN_SIZE, color=TEXT2, maxh=16, align=1)
@@ -747,9 +781,10 @@ def _revenue(r: Data, p: Pen) -> None:
         return
     rows = r["rows"]
     columns = [
-        [(row["value"], row["label"] + " " + citation_text(row["refs"]), HISTORY)] for row in rows
+        [(row["value"], " ".join([row["label"], citation_text(row["refs"])]).strip(), HISTORY)]
+        for row in rows
     ]
-    _bars(p, left, w, 532, 566, columns, 24)
+    _bars(p, left, w, 532, 566, columns, 24, ceiling=501)
     step = w / len(rows)
     for i, row in enumerate(rows):
         x = left + step * i
@@ -925,8 +960,10 @@ def _switch_card(d: Data, p: Pen) -> None:
     )
     if o["negative"] is not None:
         caption += " · Negatief rekent met " + multiple(o["negative"])
-    if o["reason"]:
-        caption += " · " + o["reason"]
+    # Onbruikbare ankers met hun opgeslagen status, daarna de curvelacunes.
+    caption = " · ".join(
+        [caption, *o.get("anchor_status", []), *([o["reason"]] if o["reason"] else [])]
+    )
     p.text(caption, left, 914, 370, MIN_SIZE, color=TEXT2, maxh=90)
 
 

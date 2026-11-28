@@ -59,8 +59,11 @@ Basis: `23ce665`. Spec: [spec.md](../spec.md). Design: [design.md](../design.md)
 - De scenario-as (#18a) loopt vanaf min(0, laagste IRR) − 2 pp, zodat staven vanaf nul zichtbaar
   blijven.
 - Het slotbereik (#15) houdt de handelsdatums in ‘laag’ en ‘hoog’, zoals rapport-lacunes vraagt.
-- Labels die niet naast elkaar passen, schuiven op dezelfde regel uit elkaar. Omzetlabels met
-  twee bronmarkeringen staan om en om een rij hoger.
+- Labels die niet naast elkaar passen, schuiven op dezelfde regel uit elkaar. Staaflabels van
+  #17a en #17b die elkaar of een staaf raken, schuiven een rij hoger. Is daar geen ruimte, dan
+  worden de staven 14 eenheden korter.
+- Een ontbrekende netto-omzet staat als `[ontbreekt: omzet]` in de kolom van het boekjaar. Een
+  aparte noot past niet in de twee regels van #17b.
 
 ## Tests
 
@@ -94,3 +97,38 @@ Basis: `23ce665`. Spec: [spec.md](../spec.md). Design: [design.md](../design.md)
   lokaal gerenderde PDF met v6-velden en vier koppen. Uitkomst: VOORPAGINA GETOETST, kleinste
   letter 7,61 pt.
 - De live-proef zelf (`--acceptatie`) is niet gedraaid: onbekend.
+
+## Herstel review ronde 1 (R1-F1 t/m R1-F7)
+
+Basis: checkpoint `fe3a925`.
+
+| Bevinding | Wijziging | Gerichte controle en resultaat |
+|---|---|---|
+| R1-F1 | `verify-ahold-keten-live.sh`: elke nieuw aangemaakte run verwacht rekenversie 6: `uitkering` (r. 1027), ook `profiel` (r. 962) en de `/analyses`-run in `na` (r. 884). De herstelde basisrun blijft v4. | `sh -n` geslaagd. Live niet gedraaid: onbekend. |
+| R1-F2 | De R2-proef verwacht `RISICO · O Proef` en weigert `RISICO · O [ontbreekt: kop]`. | Schema 8 met dit risico geeft `('RISICO · O', 'Proef')`. |
+| R1-F3 | De voorpagina-proef leest de netto-omzet van het runsnapshot. Per getoond boekjaar toetst ze het bedrag op weergaveprecisie in de gemeenschappelijke eenheid. Het aantal markeringen moet gelijk zijn aan de herkomsten, en elke herkomst moet zijn bronregel op p. 5 hebben (`[n] ESEF · …`, `EODHD · …`). Een ontbrekend jaar vraagt `[ontbreekt: omzet]`. | Droge proef (`artifacts/droog-voorpagina/harnas.log`): de blokken uit het script draaien tegen een lokaal gerenderde PDF met 2022–2025 zonder omzet 2024. Uitkomst: `OMZET 2023 88,6 ['6','7']`, `2024 lacune`, `2025 92,0 ['7','8']`. Faalgevallen: een opgeslagen bedrag van 88,7 mrd en een verkeerde ESEF-oorsprong geven elk een AssertionError. |
+| R1-F4 | `rapport_schema._omzet` volgt de laatste drie afgesloten boekjaren van de run. Elk jaar zoekt zijn netto-omzet in het snapshot. Zonder omzet toont de kolom `[ontbreekt: omzet]` zonder staaf en bronnummer. De groei komt uit de run. | `test_rekenvelden_van_rekenversie_6_op_p1`: 2023 en 2024 zijn lacunes, 2025 is `1000,0` met bron. Faalt op `fe3a925`. |
+| R1-F5 | Een v5-run zonder afgesloten boekjaar toont bij #17a `underlying: niet in deze versie`, bij #17b `groei: niet in deze versie` en bij beide kerncijfers ‘niet in deze versie’. | `test_v5_run_blijft_rapporteerbaar_met_niet_in_deze_versie`, tweede geval: vier keer op p. 1. Faalt op `fe3a925`. |
+| R1-F6 | `_omslag` leest de opgeslagen curveankers zelf (alleen bij passende grondslag). Een anker dat niet bruikbaar is, krijgt geen waarde en geen tick. Het onderschrift toont dan bijvoorbeeld `Kopen vanaf: conditioneel: <reden>`. De gedeelde curvelacune bij afwijkende grondslag is ongewijzigd. P. 3 is ongewijzigd. De Ahold-proef verwacht bij zo’n anker de status op p. 1. | `test_onbruikbaar_curveanker_toont_status_zonder_tick_op_p1`: één tick in #19b en de status op p. 1. Faalt op `fe3a925`. `test_omslagmultiples_op_p1_en_p3_volgen_de_curvegrondslag` blijft geslaagd. |
+| R1-F7 | `cover._bars` plaatst elk waardelabel (11,5 eenheden = 7,6 pt). Raakt een label een ander label of een staaf, dan schuift het een rij hoger, tot de legenda (#17a) of de titel (#17b). Past dat niet, dan worden de staven 14 eenheden korter. Blijft er overlap, dan volgt `ValueError` met ‘Voorpagina’: HTTP 409 zonder PDF via het bestaande downloadcontract. | `test_margelabels_overlappen_niet_en_weigeren_bij_overloop`: zes labels `12,0` zonder overlap. Te brede labels geven de weigering. Faalt op `fe3a925`. |
+
+### Palet in de Ahold-proef
+
+- P. 1 (scenariostaaf en -label) en p. 2 (stippen en labels) moeten `#5c2f0e` tonen.
+- Op p. 1–4 mag geen vroegere Negatief-kleur (`#a3470d`, `#a44e0d`, `#b4561a`) als markering voorkomen.
+- Twee van die kleuren hebben een eigen rol: `#a3470d` is de normlijn op p. 2 en `#a44e0d` is
+  STRESS (verplichtingen, tekort) op p. 4. Daarom toetst de proef op p. 4 de markering zelf en
+  niet de kleur alleen. P. 4 toont in schema 8 alleen het Basispad en heeft dus geen Negatief-markering.
+- Droge proef: `PALET GETOETST`, kleinste letter op p. 1 7,61 pt.
+- De live-controle op de underlying marge 2025 (4,0% ± 0,1 pp) blijft ongewijzigd.
+
+### Waargenomen controles
+
+- `sh scripts/check.sh`: `LAAG 1 GESLAAGD`, exitstatus 0, 659 geslaagd
+  (`artifacts/check-voorpagina-r1.log`).
+- `docker compose run --build --rm test pytest -q tests/test_rapport_integration.py`: 1 geslaagd
+  (`artifacts/integratie-voorpagina-r1.log`).
+- Met de rapportcode van `fe3a925` falen de vier nieuwe of aangepaste tests. Met de herstelde code
+  slagen ze, 69 geslaagd in `tests/test_rapport.py`.
+- `sh -n scripts/verify-ahold-keten-live.sh` geslaagd.
+- De live-proef (`--acceptatie`) is niet gedraaid: onbekend. Die blijft voor de geplande acceptatie.
