@@ -23,8 +23,7 @@ Rapport en adapter rekenen niets na. Eén scenariopalet voor alle pagina’s met
      V0-stip op de rand van het spoor met een pijl naar buiten en het label ‘V0 {waarde}’ met het werkelijke bedrag.
      Schuif overlappende labels uit elkaar binnen de kaart.
    - Centreer elk zonelabel (#13) in zijn eigen vlak als het daar leesbaar past en vrij blijft van de koersstreep (#14).
-     Plaats het anders direct boven of onder de zonebalk, zo dicht mogelijk bij het midden van zijn zone, met een korte
-     verbindingslijn naar die zone.
+     Plaats het anders leesbaar direct boven of onder de zonebalk en koppel het met een korte verbindingslijn duidelijk aan zijn zone.
    - Leg deze regels in dezelfde wijziging ook vast in [design.md](design.md#elementen).
 3. **Advies en oordelen.**
    - Heeft het nieuwste advies onderbouwing, toon het als O, inclusief AFBOUWEN en ONVOLDOENDE BASIS. Anders toont de
