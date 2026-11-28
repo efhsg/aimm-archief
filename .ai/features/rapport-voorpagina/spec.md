@@ -19,6 +19,13 @@ Rapport en adapter rekenen niets na. Eén scenariopalet voor alle pagina’s met
 2. **P. 1** volgt [design.md](design.md#elementen). Kerncijfers (#17c) bevat alleen kasrendement en nettoschuld/EBITDA.
    ‘Stresspad’ (#18c) toont voor het gekozen pad de grootte van `stress.verlies_p0` als verlies bij een positieve waarde,
    winst bij een negatieve waarde en 0% bij nul. Bij een onbruikbare maat vervangt de opgeslagen status het percentage.
+   - De koersas (#11) blijft zoals gespecificeerd en geldt ook voor de prijskaart (#9). Ligt V0 buiten de as, plaats dan de
+     V0-stip op de rand van het spoor met een pijl naar buiten en het label ‘V0 {waarde}’ met het werkelijke bedrag.
+     Schuif overlappende labels uit elkaar binnen de kaart.
+   - Centreer elk zonelabel (#13) in zijn eigen vlak als het daar leesbaar past en vrij blijft van de koersstreep (#14).
+     Plaats het anders direct boven of onder de zonebalk, zo dicht mogelijk bij het midden van zijn zone, met een korte
+     verbindingslijn naar die zone.
+   - Leg deze regels in dezelfde wijziging ook vast in [design.md](design.md#elementen).
 3. **Advies en oordelen.**
    - Heeft het nieuwste advies onderbouwing, toon het als O, inclusief AFBOUWEN en ONVOLDOENDE BASIS. Anders toont de
      tegel de modelzone (M) of ‘geen advies’ met opgeslagen zonestatus en reden. Kwaliteit, Kans, Risico en Volgmoment tonen bij
@@ -31,6 +38,7 @@ Rapport en adapter rekenen niets na. Eén scenariopalet voor alle pagina’s met
    Beide volgen de [bestaande maatstafcontrole en lacunes](../../bugfix/.archive/rapport-maatstaf-en-periode/report.md#gewenst-gedrag)
    en tonen de drie opgeslagen curveankers alleen bij passende grondslag. P. 3 laat de gewogen omslagmultiple weg.
 5. **Leesbaarheid.** Elke tekst op p. 1 is minstens 7,5 pt. Overloop geeft HTTP 409 zonder PDF, met ‘Voorpagina’.
+   Voor de labels van #9 en #13 geldt dit pas als ook de plaatsing volgens 2 geen leesbare weergave oplevert.
 
 ## Meetbare acceptatie
 
@@ -49,6 +57,8 @@ Rapport en adapter rekenen niets na. Eén scenariopalet voor alle pagina’s met
   Voetnoten op p. 2 en p. 3 tonen de rekenversie van de run.
 - `aimm analyse herhaal` geeft 0 verschillen op v6 en weigert v5 met beide rekenversies, volgens [Opdracht 7](../.archive/07-runopslag/spec.md#resultaat).
 - `sh scripts/check.sh` slaagt.
+- Herstel de PDF-terugvalproef zonder onderbouwd advies volgens 3. `docker compose run --build --rm test` slaagt.
+  Lever het volledige serverlog van die integratiecontrole als bewijs.
 
 ## Beoordeelbare acceptatie
 
