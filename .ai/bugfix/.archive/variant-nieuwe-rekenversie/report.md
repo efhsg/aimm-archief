@@ -4,7 +4,7 @@
 **Vastgelegd:** 29 november 2026 (melding Erwin na de release van rapport-voorpagina)
 **Herkomst:** Ahold-run `811126ba` (nr. 14) op aimm-dev, op `9767326`. Alleen gelezen.
 **Git-basis bij onderzoek:** `9767326`
-**Spec:** [Nieuwe analyse](../../features/.archive/nieuwe-analyse/spec.md)
+**Spec:** [Nieuwe analyse](../../../features/.archive/nieuwe-analyse/spec.md)
 
 ## Symptoom
 
@@ -81,3 +81,50 @@ Erwin opent de gemelde run-URL, ziet rekenversie 6 en klikt op **Rapport**.
     - `ruff check` en `ruff format --check` op de test, en `uv run --locked mypy` (172 bestanden): geslaagd.
     - `sh -n scripts/verify-ahold-keten-live.sh` en een Python-parse van het ingebedde `na-controle.py`: geslaagd.
     - `sh scripts/check.sh`, de integratiesuite en de live-proef zijn hier niet gedraaid.
+
+<!-- promptmanager-loop-run-trace run=232 -->
+### Runspoor looprun #232
+
+Dit runspoor vat het opgeslagen bewijs van looprun #232 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 232
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-232-variant-nieuwe-rekenversie` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `ae69784e0d17`, spec `a10fb45ca22e`
+
+#### Release
+
+- Releasecommit: `09a264d94e5b`
+- Mergecommit: `8064f8b9ad5d`
+- Gedeployde commit: `8064f8b9ad5d`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `ae69784e0d17`, spec `a10fb45ca22e`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `ae69784e0d17`, spec `a10fb45ca22e`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `27f3bf720b97`, spec `a10fb45ca22e`, bevindingen: 3
+  - hoog: De vereiste eenheidstest moet aantonen dat een oudere ouder op zijn eigen snapshot een run onder de huidige rekenversie oplevert, terwijl de aanroep van '\_valideer\_variant' alleen controleert dat de validator geen fout opwerpt.
+  - hoog: De acceptatielink moet Erwin naar de v6-run op het eigen snapshot brengen voor de rapportcontrole, terwijl 'run\_url' via 'na\_run' verwijst naar de eerdere variant op het latere snapshot en 'herrekend\_id' alleen binnen het Python-script blijft.
+  - middel: De 201-proef moet de versie-uitzondering bij gelijke invoer aantonen, maar 'snapshotvariant.py:220' voegt bij 'na\_ouder' redenen toe aan de kale P0- en aandelenverwijzingen, waardoor de vergelijking van de aannames al vóór de reparatie verschilde en de oude validator deze aanvraag toeliet.
+  - Tegelijk met de controles (item #3768): controles green in 77 s, review in 89 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `ae69784e0d17`, spec `a10fb45ca22e`, bevindingen: 1
+  - middel: De 201-proef met 'na\_ouder' op zijn eigen snapshot moet aantonen dat alleen de gewijzigde rekenversie voldoende is, terwijl de oude validator dit verzoek ook zou toelaten doordat 'backend/src/aimm/analytics/snapshotvariant.py:220' redenen toevoegt aan de kale P0- en aandelenverwijzingen en daarmee …
+  - Tegelijk met de controles (item #3775): controles green in 69 s, review in 52 s
+
+#### Acceptatieproeven
+
+- Versie `09a264d94e5b`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-11-29 00:22:08: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
