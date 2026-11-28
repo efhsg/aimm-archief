@@ -43,7 +43,7 @@ verkoop         ja  09-verkoop-omslag                                           
 terugvullen     ja  09-verkoop-omslag                                                      verkoop
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
 apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave                           ouderrun,marge
-nieuweanalyse   ja  nieuwe-analyse                                                         apitoon
+nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie                              apitoon
 profiel         nee r1-rekenregels-skill                                                   -
 uitkering       nee r1-herstel                                                             apitoon
 r2run           nee r2-rapport,rapport-gevoeligheden-argumenten                            uitkering,verkoop
@@ -920,6 +920,20 @@ assert {k: opgeslagen(v) for k, v in markt["herkomst"].items()} == {
     "p0": herkomst(koers), "opening.aandelen": herkomst(aandelen)}, markt["herkomst"]
 pdf = request("/analyses/" + run + "/rapport.pdf")
 assert pdf[0] == 200 and pdf[1] == "application/pdf" and pdf[2].startswith(b"%PDF"), pdf[:2]
+# Zelfde snapshot: een ouder onder een oudere rekenversie geeft een run onder de huidige;
+# diezelfde run op zijn eigen snapshot is geen variant meer.
+eigen = oud["snapshot_id"]
+nieuw = request("/analyses", {"ouder_id": ouder, "snapshot_id": eigen})
+assert nieuw[0] == 201, nieuw
+herrekend_id = json.loads(nieuw[2])["id"]
+herrekend = json.loads(request("/analyses/" + herrekend_id)[2])
+assert (herrekend["rekenversie"], herrekend["snapshot_id"], herrekend["ouder_id"]) == (
+    6, eigen, ouder), herrekend
+geweigerd = request("/analyses", {"ouder_id": herrekend_id, "snapshot_id": eigen})
+assert geweigerd[0] == 422, geweigerd
+assert json.loads(geweigerd[2])["detail"] == (
+    "Een variant vereist een nieuw aannamebestand, snapshot, normen of rekenversie"), geweigerd
+print("NIEUWE REKENVERSIE", herrekend_id)
 print("NIEUWE ANALYSE", run, "P0", detail["samenvatting"]["p0"], "aandelen",
       detail["opening"]["aandelen"], "beurswaarde", markt["bedrag"], "PDF", len(pdf[2]), "bytes")
 PY
@@ -927,6 +941,8 @@ must dc exec -T api python -c "$(cat "$scratch/na-controle.py")" "$security_id" 
 expect "NIEUWE ANALYSE"
 na_run=$(awk '/^NIEUWE ANALYSE/ {print $3}' "$out")
 run_url "Nieuwe analyse, variant van een ouder onder v5 (klik Rapport maken)" "$security_id" "$na_run"
+na_herrekend=$(awk '/^NIEUWE REKENVERSIE/ {print $3}' "$out")
+run_url "Ouder onder v4 op eigen snapshot, nu rekenversie 6 (klik Rapport)" "$security_id" "$na_herrekend"
 must dc exec -T api aimm analyse herhaal "$na_run"
 expect "0 verschillen"
 }
