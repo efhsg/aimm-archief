@@ -1,6 +1,6 @@
 # Verslag bouw — acceptatie-snelstart
 
-Basis: `3c4cedc`. Spec: [spec.md](../spec.md). Commits: `b1ef94b`, `46d248a`, `24a41bf` (herstel Review #3583).
+Basis: `3c4cedc`. Spec: [spec.md](../spec.md). Commits: `b1ef94b`, `46d248a`, `24a41bf` (herstel Review #3583), `37af85d` (herstel R2-F1 uit Review #3589).
 
 ## Wat er gebouwd is
 
@@ -14,9 +14,13 @@ modulegrenzen en de hook `.promptmanager/acceptance-start.sh` blijven ongewijzig
 - Sleutel (`basis_sleutel`): sha256 over `git ls-files -s` van de migraties, `evidence/`,
   `securities/`, `text_search.py`, de applicatiebestanden `use_cases`, `bootstrap`, `cli`,
   `http` en `config`, `pyproject.toml`, `uv.lock`, de backend- en db-Dockerfile en
-  `db-init.sh`, `docker/eodhd-search.env` en `compose.yaml`, de waarden van `EODHD_BASE_URL`
-  en `AIMM_CLAUDE_MODEL` uit de projectenv (ze kiezen de bron van de import en de
-  documentlezing), plus de tekst van het basisblok. `source_commit start` eist een schone
+  `db-init.sh`, `docker/eodhd-search.env` en `compose.yaml`, de effectieve instellingen van de
+  basisimport en de documentlezing, plus de tekst van het basisblok. Die instellingen
+  (`AIMM_AI_PROVIDER`, `AIMM_CLAUDE_MODEL`, `EODHD_BASE_URL`) bepaalt `basis_instellingen`:
+  een `dc run --no-deps api` met dezelfde omgeving en hetzelfde env-bestand als het koude pad
+  roept de loaders `load_ai_settings` en `load_eodhd_settings` van de backend aan. Zo geldt de
+  voorrang van Compose (shell boven env-bestand) en gelden de standaardwaarden van de backend.
+  Alleen provider, model en URL komen in de sleutel en het log, geen sleutel of token. `source_commit start` eist een schone
   werkboom, dus de sleutel volgt de commit.
 - Warm: herstel `database.sql` (een `pg_dump --no-owner`) met psql in een lege db. Pak
   `documenten.tar` uit in het volume `documents`. Lees `security_id` en `snapshot_id` uit
@@ -75,6 +79,8 @@ Logs staan in `artifacts/proef/` (buiten Git).
 | 3 migratie (R1-F4) | tijdelijke commit `1bae3e9` (regel in `0029_onderbouwing.py`); hook koud in `pm36-wt263-853c98` met werkende EODHD- en Claude-toegang, daarna hook warm in tweede project `aimm-proef-r1b` (eigen volumes, poort 8599) | koud: sleutel `f10c50fd3174d8f6`, exit 0, vingerafdruk `f7fe1325…6510a`. Warm: exit 0, ‘Basis-vingerafdruk f7fe1325…6510a gelijk aan de koude opbouw (5 bronbestanden)’ vóór de stappen, brondocument opent (702709 bytes), voorbereidingstijd 25,3 s. Logs `artifacts/proef/r1-migratie-{koud,warm}.{log,hook}` |
 | 3 basiscode (R1-F4) | tijdelijke commit `c0567aa` (regel in `evidence/catalog.py`); zelfde paar | koud: sleutel `2d4ce4e3d405b294`, exit 0, vingerafdruk `7aef3054…9cab`. Warm in `aimm-proef-r1b`: exit 0, vingerafdruk gelijk, brondocument opent, voorbereidingstijd 26,2 s. Logs `artifacts/proef/r1-basiscode-{koud,warm}.{log,hook}`. Beide tijdelijke commits zijn daarna van de branch gehaald; het tweede project is opgeruimd |
 | 3 bronconfiguratie (R1-F1) | `basis_sleutel` op `24a41bf`, daarna met gestagede andere `EODHD_BASE_URL` in `docker/eodhd-search.env`, en met `EODHD_BASE_URL` in de projectenv | `9642b771707aa863` → `67786f74845da53e` → `1e6e35e9755ac2d1`: elke bronwijziging geeft een nieuwe sleutel en dus een koude opbouw |
+| 3 instellingen (R2-F1) | Op `37af85d`, zelfde `.env` (zonder `AIMM_CLAUDE_MODEL`), `PROMPTMANAGER_TASK_PATH=.ai/features/acceptatie-snelstart sh scripts/verify-ahold-keten-live.sh --acceptatie`, drie keer na elkaar | (1) `AIMM_CLAUDE_MODEL=sonnet`: sleutel `a75b0b4d7be3c8d1`, koud, exit 0, vingerafdruk `396c1775…7a26`; log `artifacts/verify-ahold-keten-live-20261128T030416Z.log`, uitvoer `artifacts/proef/r2-sonnet.out`. (2) `AIMM_CLAUDE_MODEL=opus`, terwijl de sonnet-opname bestaat: sleutel `899137923a84e866`, koud, exit 0, vingerafdruk `ca6994cd…e7d3`; log `artifacts/verify-ahold-keten-live-20261128T030653Z.log`, uitvoer `artifacts/proef/r2-opus-1.out`. (3) opnieuw `opus`: sleutel `899137923a84e866`, warm, exit 0, ‘vingerafdruk ca6994cd… gelijk aan de koude opbouw’, brondocument opent, voorbereidingstijd 26,1 s; log `artifacts/verify-ahold-keten-live-20261128T031035Z.log`, uitvoer `artifacts/proef/r2-opus-2.out`. Het log meldt per aanroep `Instellingen van de basisimport: AIMM_AI_PROVIDER=claude AIMM_CLAUDE_MODEL=<model> EODHD_BASE_URL=https://eodhd.com/api`. De twee vingerafdrukken verschillen: de modellen lazen de Q4-berichten anders |
+| 3 geheimen (R2-F1) | grep op de zes .env-waarden in de drie logs, de drie uitvoerbestanden en de opnamen `a75b0b4d…` en `89913792…` | geen treffer |
 | 4 opslag (R1-F2) | padcontrole uit het script met `HOME` = worktree`/./x`, de worktree zelf, een symlink naar de worktree, de hoofdmap`/./sub` en een map in `/tmp` | de eerste vier weigeren met de naam van de worktree; `/tmp` gaat door met het canonieke pad |
 | 3 tweede project | hook in een tweede worktree (wegwerpclone, project `aimm-proef-snelstart`, synthetische EODHD- en Claude-sleutels) | `Basis-vingerafdruk e4b9070d… gelijk aan de koude opbouw (5 bronbestanden)`, dezelfde als bij de koude opbouw in `pm36-wt263-853c98` |
 | 3 geheimen (herstel) | grep op de zes .env-waarden in alle `artifacts/proef/r1-*`-logs en de vier momentopnamen | geen treffer |
@@ -100,5 +106,10 @@ van naar de opname; dat is hersteld in `46d248a` met de functie `documenten_tar`
   en toetsinvoer. Gelijkheid van de vingerafdruk betekent dus gelijkheid van alle drie.
 - De momentopnamen `f10c50fd…` en `2d4ce4e3…` horen bij de verwijderde proefcommits. Ze
   verlopen na zeven dagen en de volgende opslag ruimt ze op.
+- Na R2-F1 kost de warme start één `dc run` extra voor de instellingen (gemeten 26,1 s
+  voorbereidingstijd). De versie van de Claude- of Codex-CLI telt niet in de sleutel: bij
+  `latest` staat die niet in de configuratie. Een nieuwe CLI-versie geeft dus geen koude opbouw.
+- Sleutels uit eerdere rondes (`9642b771…`, `d2835f96…`) passen niet meer en verlopen.
+- `sh scripts/check.sh` heb ik na `37af85d` niet zelf gedraaid; de server draait laag 1.
 - De volledige ketenproef en `--keep` zijn na dit herstel niet opnieuw gedraaid. De wijziging
   raakt daar alleen twee extra `run_url`-regels in de USD-stap.
