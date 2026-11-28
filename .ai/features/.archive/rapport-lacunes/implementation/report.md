@@ -132,7 +132,7 @@ gebruikt de proefdocumenten uit het acceptatiescript en synthetische bedrijfs- e
 
 ## Herstel P1-F1 na live-acceptatie
 
-Checkpoint `619dea0`. De [opgeslagen acceptatierun](../../../../artifacts/acceptatie/verify-ahold-keten-live.log)
+Checkpoint `619dea0`. De [opgeslagen acceptatierun](../../../../../artifacts/acceptatie/verify-ahold-keten-live.log)
 stopte in stap 16 met `AssertionError: ('EV/EBITDA per scenario', 'VERKOPEN')`.
 Een nieuwe HTTP-download van de bewaarde Ahold-run, gevolgd door `pdftotext -raw`, reproduceerde
 dezelfde fout met de controle van het checkpoint (exit 1, `artifacts/p1-f1/voor.log`).
@@ -163,3 +163,59 @@ met VERKOPEN. De EV/EBITDA-aannametekst loopt over twee regels.
 en `git diff --check` slaagden. Het herstel bestaat uit de controle in stap 16 en dit verslag.
 De volledige live-acceptatie, de eigenaarstest in de browser en laag 1 op deze herstelcommit
 blijven onderdeel van de serveracceptatie.
+
+<!-- promptmanager-loop-run-trace run=229 -->
+## Runspoor looprun #229
+
+Dit runspoor vat het opgeslagen bewijs van looprun #229 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 229
+- Keten: `Implementation loop`
+- Branch: `delivery/run-229-rapport-lacunes` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `b957211f5475`, spec `1e372fa83e48`
+
+### Release
+
+- Releasecommit: `5d35e7e480f7`
+- Mergecommit: `c97ed1d23946`
+- Gedeployde commit: `c97ed1d23946`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `b957211f5475`, spec `1e372fa83e48`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `b957211f5475`, spec `1e372fa83e48`
+- Eerdere controlerondes: 2
+
+### Hoofdbranch
+
+- Hoofdbranch `55889c1b1033` samengevoegd vóór de review: merge `5d35e7e480f7`
+- Controles op het samengevoegde resultaat (item #3627): uitkomst green
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `6accd62fd315`, spec `1e372fa83e48`, bevindingen: 4
+  - hoog: Resultaat 1 vereist een lacune bij een onherleidbare bronrevisie, maar twee revisies van dezelfde levering met P0 34,58, dezelfde gedateerde extrema 30 en 36 en een tussentijdse slotkoers van respectievelijk 32 en 33 leveren op p. 1 toch het bereik 30–36 op.
+  - hoog: Resultaat 2 vereist de opgeslagen status en reden op p. 2, maar de geblokkeerde proefrun met zowel niet-positieve EBITDA als een financieringstekort toont bij beide grenzen alleen de EBITDA-reden en ‘(+1)’.
+  - hoog: De meetbare acceptatie voor Tekstruimte vereist exact vijf pagina’s bij de grensproef met zes velden van 300 tekens, maar de paginacontrole accepteert ook zes pagina’s zodra p. 4 ‘vervolg op p. 6’ bevat.
+  - middel: Als de P0-handelsdag ook de laagste slotkoers heeft, verlaagt de lacuneproef P0 zelf in revisie 32000, waardoor het rapport het oorspronkelijke bereik blijft tonen en de proef faalt zonder de vereiste ambiguïteit te hebben aangemaakt.
+  - Tegelijk met de controles (item #3609): controles green in 54 s, review in 209 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `610a064a1212`, spec `1e372fa83e48`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #3617): controles green in 52 s, review in 79 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `b957211f5475`, spec `1e372fa83e48`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #3627): controles green in 67 s, review in 67 s
+
+### Acceptatieproeven
+
+- Versie `619dea0df67c`: AFKEUREN
+  - P1-F1: Expected: Het verify-script slaagt. Observed: k (most recent call last): 2026-11-28T10:47:14Z File "\[pad weggelaten\]", line 87, in \<module\> 2026-11-28T10:47:14Z assert zone == g\["modelzone"\]\["waarde"\], (g\["naam"\], zone) 2026-11-28T10:47:14Z ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 2026-11-28T10:47:14Z Asse…
+- Versie `5d35e7e480f7`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-28 12:02:16: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
