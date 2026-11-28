@@ -4428,3 +4428,26 @@ gepusht naar `origin/main`. Release-log: `artifacts/release-20261127T221949Z.log
 `artifacts/deploy-20261127T222127Z.log`. Back-up vooraf: `/srv/aimm-backups/aimm-20261127T222131Z-manual.dump`.
 
 DEPLOY GESLAAGD: aimm-dev op a4dd792.
+
+## Merge en deploy bugfix acceptatiehook-omgeving-na-proef (28 november 2026)
+
+Loop-run 229 escaleerde met ‘the offered port is not published by a healthy container of this loop’.
+`verify-ahold-keten-live.sh --acceptatie` leegt de omgeving eerst (`down --volumes`) en start web pas na de
+basisimport; de proef faalde in stap 4 op een fout van de Claude CLI, de hook gaf exit 3 zonder draaiende
+web-container en PromptManager zag een omgevingsfout. Na een afgekeurde proef migreert de hook nu en start
+hij api en web opnieuw (`--no-recreate`, hooguit 60 s; reserve 90 s), zodat de afkeuring als afgekeurde proef
+de lus bereikt. Twee reviews in een andere sessie; een bouwregel voor de proef en een herkenning van een
+weggevallen bron zijn na review weer verwijderd: de Director weegt de foutregels.
+
+| Controle | Uitkomst |
+|---|---|
+| `sh scripts/verify-acceptance-start.sh` | VERIFICATIE GESLAAGD, 31 stappen, waaronder ‘Scriptfalen met diagnostiek: exit 3, stap en URL, geen geheimen’ (met migratie en herstart) en ‘Herstart na de afgekeurde proef faalt: exit 1 zonder URL’ |
+| `sh scripts/verify-compose-setup.sh` | COMPOSE-SETUP VERIFICATIE GESLAAGD |
+| `sh scripts/verify-select.sh --check` | Koppeling volledig |
+| `sh scripts/check.sh` op `main` na de deploy (runner) | LAAG 1 GESLAAGD: 630 tests geslaagd |
+
+`sh scripts/release.sh bugfix/acceptatiehook-omgeving-na-proef`, exit 0: merge-commit `f6572b5` gepusht naar
+`origin/main`. Release-log: `artifacts/release-20261128T104353Z.log`; deploylog:
+`artifacts/deploy-20261128T104400Z.log`. Back-up vooraf: `/srv/aimm-backups/aimm-20261128T104406Z-manual.dump`.
+
+DEPLOY GESLAAGD: aimm-dev op f6572b5.

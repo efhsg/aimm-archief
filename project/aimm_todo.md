@@ -8,8 +8,8 @@ en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm
 
 **Volgende opdracht:** geen; het vervolg na de MVP staat in [Na de MVP](aimm_na_mvp.md) en hieronder, elk met zijn trigger.
 
-**Stand op `main` (`a4dd792`, 27 november):** aimm-dev draait op `a4dd792` (bugfix
-rapport-gevoeligheden-argumenten, `artifacts/release-20261127T221949Z.log`). Migratie 0027, catalogusversie 13,
+**Stand op `main` (`f6572b5`, 28 november):** aimm-dev draait op `f6572b5` (bugfix
+acceptatiehook-omgeving-na-proef, `artifacts/release-20261128T104353Z.log`). Migratie 0027, catalogusversie 13,
 ESEF-normalisatieversie 6, rekenversie 3, contractversie 3.0. Modules: Securities, Evidence,
 Equity Intelligence, Backups en Analytics. Analyses staan in de CLI (`aimm analyse`) en in
 tabblad Analyse van het dossier; aanbevelingen via `aimm aanbeveling vastleggen`, beslissingen
