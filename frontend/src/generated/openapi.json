@@ -7914,7 +7914,9 @@
           "kwaliteitsoordeel",
           "risico",
           "kans",
-          "volgmoment"
+          "volgmoment",
+          "omzetblootstelling",
+          "deeloordelen"
         ]
       },
       "PassageHitResponse": {

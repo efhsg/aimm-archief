@@ -81,6 +81,16 @@ def _risico(document_id: object, positie: object = 2, **veld: object) -> dict[st
     }
 
 
+def _veld(veld: str, document_id: object, positie: int) -> dict[str, object]:
+    tekst = {"omzetblootstelling": "Omzet vooral uit de VS.", "deeloordelen": "Deeloordeel VS."}
+    return {
+        veld: {
+            "tekst": tekst[veld],
+            "bronnen": [{"document_id": str(document_id), "positie": positie}],
+        }
+    }
+
+
 def _invoer(onderbouwing: object) -> AanbevelingInput:
     return AanbevelingInput(
         "HOUDEN",
@@ -128,6 +138,9 @@ def test_onderbouwing_weigert_ongeldige_invoer_en_bewaart_tekst_vindplaats_en_re
         {"onderbouwing": _risico(uuid4())},
         {"onderbouwing": _risico(vreemd)},
         {"onderbouwing": _risico(document, positie=3)},
+        # Rapport-lacunes: een bron van een ander effect bij een nieuw veld.
+        {"onderbouwing": _risico(document) | _veld("omzetblootstelling", vreemd, 1)},
+        {"onderbouwing": _veld("deeloordelen", vreemd, 2)},
     ]
     for velden in weigeringen:
         status, uitvoer, _ = advies(**velden)
@@ -140,9 +153,11 @@ def test_onderbouwing_weigert_ongeldige_invoer_en_bewaart_tekst_vindplaats_en_re
         advies(
             onderbouwing=_risico(document)
             | {"kans": {"tekst": "x" * 300, "bronnen": [{"document_id": document, "positie": 1}]}}
+            | _veld("omzetblootstelling", document, 1)
+            | _veld("deeloordelen", document, 2)
         )
     )
-    assert _aantallen(test_database_url) == [3, 2, 0, 2]
+    assert _aantallen(test_database_url) == [3, 4, 0, 2]
 
     detail = client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS).json()
     nieuwste, leeg, lang = detail["aanbevelingen"]
@@ -151,10 +166,14 @@ def test_onderbouwing_weigert_ongeldige_invoer_en_bewaart_tekst_vindplaats_en_re
     assert [(r["veld"], r["tekst"][:5]) for r in nieuwste["onderbouwing"]] == [
         ("risico", "Prijs"),
         ("kans", "xxxxx"),
+        ("omzetblootstelling", "Omzet"),
+        ("deeloordelen", "Deelo"),
     ]
     citaat = UUID(nieuwste["onderbouwing"][0]["bronnen"][0]["citaat_id"])
+    alle = tuple(UUID(r["bronnen"][0]["citaat_id"]) for r in nieuwste["onderbouwing"])
     with runtime.evidence() as evidence:
         voor = evidence.citations((citaat,))[citaat]
+        alle_voor = evidence.citations(alle)
         start = evidence.start_extraction(effect, UUID(document), _NOW)
         evidence.record_extraction(
             UUID(document),
@@ -164,9 +183,18 @@ def test_onderbouwing_weigert_ongeldige_invoer_en_bewaart_tekst_vindplaats_en_re
         )
     with runtime.evidence() as evidence:
         na = evidence.citations((citaat,))[citaat]
+        alle_na = evidence.citations(alle)
         passage = evidence.passage(effect, UUID(document), 2)
     assert (voor.text, voor.location, voor.position) == ("Netto-omzet 1.000.", "passage 2", 2)
     assert na == voor
+    # Beide nieuwe velden: tekst, vindplaats en revisie ongewijzigd na de herextractie.
+    assert alle_na == alle_voor and len(alle_na) == 4
+    assert [(alle_na[c].location, alle_na[c].extraction_run) for c in alle[2:]] == [
+        ("passage 1", voor.extraction_run),
+        ("passage 2", voor.extraction_run),
+    ]
+    opnieuw = client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS).json()
+    assert opnieuw["aanbevelingen"][0]["onderbouwing"] == nieuwste["onderbouwing"]
     assert passage.text == "Herzien tweede deel."
     assert voor.extraction_run != start.run_id
     privileges = _scalar(

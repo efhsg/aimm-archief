@@ -9,10 +9,13 @@ snapshot; deze module rondt alleen af voor weergave, kiest teksten en meldt lacu
 
 from uuid import UUID
 
+from aimm.analytics.run_contracts import Run
 from aimm.application.analysis_read import dossier_run
-from aimm.application.rapport_schema import Rapportinvoer, schema8
-from aimm.application.use_cases import OpenDossier
+from aimm.application.rapport_schema import Rapportinvoer, koersvenster, p0_waarde, schema8
+from aimm.application.use_cases import Dossier, OpenDossier
+from aimm.evidence.contracts import CloseRange, Snapshot
 from aimm.report import ReportError, render
+from aimm.securities.contracts import Security
 
 RAPPORT_REKENVERSIE = 5
 
@@ -39,7 +42,26 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
         ids = tuple(b.citaat_id for regel in regels for b in regel.bronnen)
         citaten = dossier.evidence.citations(ids)
         documenten = {d.id: d for d in dossier.evidence.documents(effect_id)}
-    return Rapportinvoer(security, run, snapshot, nieuwste, citaten, documenten)
+        koersbereik = _koersbereik(dossier, security, run, snapshot)
+    return Rapportinvoer(security, run, snapshot, nieuwste, citaten, documenten, koersbereik)
+
+
+def _koersbereik(
+    dossier: Dossier, security: Security, run: Run, snapshot: Snapshot
+) -> CloseRange | None:
+    """Het koersbereik uit de levering en bronrevisie van de vastgelegde P0, alleen als die
+    eenduidig herleidbaar zijn tot een notering van dit aandeel; anders None (een lacune)."""
+    try:
+        waarde = p0_waarde(run, snapshot)
+        begin, eind = koersvenster(run)
+    except ValueError:
+        return None  # schema8 meldt de oorzaak
+    if waarde is None or waarde.concept != "slotkoers":
+        return None
+    bereik = dossier.evidence.close_range(waarde, begin, eind)
+    if bereik is None or bereik.listing_id not in {n.id for n in security.listings}:
+        return None
+    return bereik
 
 
 def rapport_pdf(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> bytes:

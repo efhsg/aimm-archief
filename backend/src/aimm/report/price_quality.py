@@ -492,27 +492,19 @@ def draw(c: Any, data: Data, source_page: int) -> None:
     )
     watch_shift = max(0.0, note_height - 32)
     p.text("3 · Wat moet je volgen?", 44, 898 + watch_shift, 706, 15, True, maxh=22)
-    starts = [44, 186, 354.32, 551.05]
-    col_widths = [130, 156.32, 184.73, 198.95]
+    rows = d.get("watch", [])
+    if rows and d.get("watch_note"):
+        p.text(d["watch_note"], 300, 902 + watch_shift, 450, 10, color=MUTED, maxh=15, align=2)
+    # AIMM: kleinere tabel dan de skill (10 in plaats van 11, 7,5 pt na schaling), zodat beide
+    # modeldrempels en de zoneomslagen van p. 1 er samen in passen; DREMPEL is het breedst.
+    starts = [44, 172, 332, 632]
+    col_widths = [118, 150, 290, 118]
     for s, x, cw in zip(
         ("WANNEER", "WAT METEN", "DREMPEL", "GEVOLG"), starts, col_widths, strict=False
     ):
-        p.text(s, x, 925 + watch_shift, cw, 10, True, MUTED, maxh=15)
-        p.line(x, 940 + watch_shift, x + cw, 940 + watch_shift)
-    rows = d.get("watch", [])
-    y = 947.0 + watch_shift
-    if not rows:
-        p.text(
-            _unavailable(
-                d.get("watch_reason", "geen doorgerekende, meetbare adviesdrempel vastgelegd.")
-            ),
-            44,
-            y,
-            706,
-            11,
-            color=MUTED,
-            maxh=45,
-        )
+        p.text(s, x, 922 + watch_shift, cw, 10, True, MUTED, maxh=15)
+        p.line(x, 936 + watch_shift, x + cw, 936 + watch_shift)
+    y = 942.0 + watch_shift
     for i, row in enumerate(rows):
         heights = []
         for j, key in enumerate(("when", "measure", "threshold", "effect")):
@@ -525,10 +517,17 @@ def draw(c: Any, data: Data, source_page: int) -> None:
                     fill, fg = "#f6e0d3", "#7a2f06"
                 else:
                     fill, fg = "#e6e9ee", SECOND
-                cw = stringWidth(chip, "CB", 11) + 12
-                p.box(starts[j], y, cw, 16, fill, 8)
-                p.text(chip, starts[j] + 6, y, cw - 12, 11, True, fg, maxh=16)
-                text = '<font color="' + fg + '">' + ("&nbsp;" * int(cw / 3)) + "</font>" + text
+                cw = stringWidth(chip, "CB", 10) + 10
+                p.box(starts[j], y - 1, cw, 13, fill, 6.5)
+                p.text(chip, starts[j] + 5, y, cw - 10, 10, True, fg, leading=12, maxh=15)
+                text = (
+                    '<font color="'
+                    + fg
+                    + '">'
+                    + ("&nbsp;" * (int(cw / 2.78) + 2))
+                    + "</font>"
+                    + text
+                )
             # Keep currency amount and multiplier units on the same line.
             text = re.sub(r"([€$£]|EUR|USD|GBP)\s+([\d,.]+)(\s+(?:mrd|mln))?", _amount_nbsp, text)
             heights.append(
@@ -537,17 +536,30 @@ def draw(c: Any, data: Data, source_page: int) -> None:
                     starts[j],
                     y,
                     col_widths[j],
-                    11,
+                    10,
                     j == 0,
-                    leading=14.85,
-                    maxh=45,
+                    leading=12,
+                    maxh=38,
                     markup=True,
                 )
             )
-        y += max(heights) + 14
+        y += max(heights) + 4
         if i < len(rows) - 1:
             for x, cw in zip(starts, col_widths, strict=False):
-                p.line(x, y - 7, x + cw, y - 7, "#eef0f3")
+                p.line(x, y - 3, x + cw, y - 3, "#eef0f3")
+    if d.get("watch_reason") or not rows:
+        # Zonder controlepunt blijft de lacune zichtbaar, ook onder statusregels.
+        y += p.text(
+            _unavailable(
+                d.get("watch_reason") or "geen doorgerekende, meetbare adviesdrempel vastgelegd."
+            ),
+            44,
+            y,
+            706,
+            11,
+            color=MUTED,
+            maxh=45,
+        )
     if y > 1060:
         raise ValueError("Prijs en kwaliteit: volgtabel past niet; kort inhoudelijk in.")
     p.line(44, 1068, 750, 1068)

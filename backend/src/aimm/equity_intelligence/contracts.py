@@ -130,12 +130,16 @@ type Uitkomst = Literal["KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN", "ONVOLDOENDE 
 type Keuze = Literal["KOPEN", "NIET KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN"]
 
 
-type Onderbouwingsveld = Literal["kwaliteitsoordeel", "risico", "kans", "volgmoment"]
+type Onderbouwingsveld = Literal[
+    "kwaliteitsoordeel", "risico", "kans", "volgmoment", "omzetblootstelling", "deeloordelen"
+]
 ONDERBOUWINGSVELDEN: tuple[Onderbouwingsveld, ...] = (
     "kwaliteitsoordeel",
     "risico",
     "kans",
     "volgmoment",
+    "omzetblootstelling",
+    "deeloordelen",
 )
 ONDERBOUWING_MAX_LENGTH = 300
 

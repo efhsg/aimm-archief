@@ -89,10 +89,11 @@ def _bron(veld: str, bron: object) -> Bronverwijzing:
 def check_onderbouwing(onderbouwing: object) -> tuple[Onderbouwingsdeel, ...]:
     """Controleer de onderbouwing van een aanbeveling, zonder opslag of netwerk.
 
-    Weglaten (None) en `{}` zijn afwezig. Alleen kwaliteitsoordeel, risico, kans en
-    volgmoment, elk optioneel, met `tekst` (1 tot 300 tekens niet-lege tekst) en minstens één bron
-    (`document_id` en `positie`, een geheel getal vanaf 1). Alleen bronposities zijn numeriek.
-    Of de bron bij het effect hoort, controleert Application via Evidence.
+    Weglaten (None) en `{}` zijn afwezig. Alleen kwaliteitsoordeel, risico, kans, volgmoment,
+    omzetblootstelling en deeloordelen, elk optioneel, met `tekst` (1 tot 300 tekens niet-lege
+    tekst) en minstens één bron (`document_id` en `positie`, een geheel getal vanaf 1). Alleen
+    bronposities zijn numeriek. Of de bron bij het effect hoort, controleert Application via
+    Evidence.
     """
     if onderbouwing is None:
         return ()

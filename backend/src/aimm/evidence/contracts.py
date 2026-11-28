@@ -206,6 +206,18 @@ class ClosingPrice:
 
 
 @dataclass(frozen=True, slots=True)
+class CloseRange:
+    """Laagste en hoogste slotkoers in een venster, uit de levering en bronrevisie van een
+    vastgelegde koers; bij gelijke uitersten de recentste handelsdag. `listing_id` is de
+    notering van de levering (None als Evidence haar niet kent)."""
+
+    delivery_id: UUID
+    listing_id: UUID | None
+    low: ClosingPrice
+    high: ClosingPrice
+
+
+@dataclass(frozen=True, slots=True)
 class LastClose:
     """De laatste koers met een slotkoers, in de valuta van de notering."""
 

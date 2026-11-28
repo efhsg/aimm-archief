@@ -7,11 +7,12 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 """
 
 import copy
+import re
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
-from typing import Any, Literal
-from uuid import uuid4
+from typing import Any, Literal, cast
+from uuid import UUID, uuid4
 
 import pytest
 from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
@@ -19,12 +20,17 @@ from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
 from aimm.analytics.contracts import Aandelentransactie
 from aimm.application import rapport
 from aimm.application.rapport_schema import schema8
+from aimm.equity_intelligence.api import check_onderbouwing
+from aimm.equity_intelligence.contracts import InvalidOnderbouwingError
+from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
+    ClosingPrice,
+    PriceObservation,
     ReportingPeriod,
     SnapshotSource,
     SnapshotValue,
 )
-from aimm.report import ReportError, company, price_quality, render
+from aimm.report import ReportError, company, cover, price_quality, render
 from aimm.report.canvas import Drawing
 
 
@@ -194,9 +200,7 @@ def test_lacunes_worden_benoemd() -> None:
     assert data["cover"]["header_line"].startswith("[ontbreekt: sector]")
     assert data["cover"]["peer_text"] == "Sectorgenoten: [ontbreekt: sectorgenoten]"
     assert data["company_page"]["headline"]["text"] == "[ontbreekt: kwaliteitsoordeel]"
-    assert data["business_page"]["price_quality_data"]["watch_reason"] == (
-        "[ontbreekt: controlepunten]"
-    )
+    assert data["cover"]["price_range"] is None
     assert "[ontbreekt: deeloordelen]" in data["company_page"]["summary"]["text"]
 
 
@@ -915,3 +919,236 @@ def test_kasblokken_tonen_een_grote_beginkas_in_hun_eigen_eenheid(
     p4 = _getekend(monkeypatch, data, "Het bedrijf")
     assert f"Beginkas | {getoond}" in p4 and f"= Eindkas | {getoond}" in p4
     assert f"Opening | {getoond} | 0,0 | {getoond}" in p4
+
+
+# ----------------------------------------------------------------- rapport-lacunes
+
+
+def _koers(dag: date, slot: str) -> PriceObservation:
+    return PriceObservation(dag, None, None, None, Decimal(slot), None, None, "EUR")
+
+
+class _Koersopslag:
+    """Alleen de twee leesmethoden van de Evidence-opslag die het koersbereik gebruikt."""
+
+    def __init__(self, *revisies: tuple[PriceObservation, ...]) -> None:
+        self.revisies = revisies
+        self.notering = uuid4()
+
+    def revisions_with_close(
+        self, delivery_id: UUID, anchor: SnapshotSource
+    ) -> tuple[tuple[PriceObservation, ...], ...]:
+        assert anchor.on_date == date(2026, 11, 20)
+        return self.revisies
+
+    def delivery_listing(self, delivery_id: UUID) -> UUID:
+        return self.notering
+
+
+_P0 = SnapshotValue(
+    "slotkoers",
+    None,
+    KOERSDATUM,
+    Decimal("34.58"),
+    "bedrag_per_aandeel",
+    "EUR",
+    "bevestigd",
+    (SnapshotSource("eodhd", _LEVERING, "2026-11-20.close", Decimal("34.58"), date(2026, 11, 20)),),
+    False,
+)
+_VENSTER = (date(2025, 11, 21), date(2026, 11, 21))
+
+
+def test_koersbereik_geeft_de_uitersten_van_het_venster_met_de_recentste_gelijke_dag() -> None:
+    koersen = (
+        _koers(date(2026, 11, 20), "34.58"),
+        _koers(date(2026, 9, 1), "36.985"),
+        _koers(date(2026, 4, 7), "30.115"),
+        _koers(date(2026, 3, 2), "36.985"),  # gelijk hoogste, ouder
+        _koers(date(2025, 12, 1), "30.115"),  # gelijk laagste, ouder
+        _koers(date(2025, 11, 21), "20"),  # begindag van het venster: erbuiten
+        _koers(date(2026, 11, 22), "50"),  # na de koersdatum
+    )
+    # Twee revisies met dezelfde P0 en dezelfde uitersten zijn eenduidig.
+    opslag = _Koersopslag(koersen, koersen[:5])
+    bereik = Evidence(cast(Any, opslag), cast(Any, None)).close_range(_P0, *_VENSTER)
+    assert bereik is not None
+    assert (bereik.low, bereik.high) == (
+        ClosingPrice(date(2026, 4, 7), Decimal("30.115")),
+        ClosingPrice(date(2026, 9, 1), Decimal("36.985")),
+    )
+    assert (str(bereik.delivery_id), bereik.listing_id) == (_LEVERING, opslag.notering)
+    invoer = replace(rapportinvoer(), koersbereik=bereik)
+    data = schema8(invoer)
+    r = data["cover"]["price_range"]
+    assert (r["low"], r["high"]) == (30.115, 36.985)
+    # Op centen vanuit de Decimal: 30,115 wordt €30,12 (een float gaf €30,11).
+    assert (r["low_label"], r["high_label"]) == (
+        "laag 7 apr 2026 · €30,12",
+        "hoog 1 sep 2026 · €36,99",
+    )
+    nummer = int(r["label"].rsplit("[", 1)[1].rstrip("]"))
+    assert r["label"].startswith("Slotbereik 22 nov 2025–21 nov 2026 (F) ")
+    assert vindplaatsen_p5(data)[nummer] == "EODHD · 0b2f6c1e · 7 apr 2026–1 sep 2026"
+    render(data)
+
+
+def test_koersbereik_is_een_lacune_zonder_koersen_of_eenduidige_p0_bron() -> None:
+    koersen = (_koers(date(2026, 11, 20), "34.58"), _koers(date(2026, 6, 1), "30"))
+    anders = (_koers(date(2026, 11, 20), "34.58"), _koers(date(2026, 6, 1), "29"))
+    evidence = Evidence(cast(Any, _Koersopslag(koersen, anders)), cast(Any, None))
+    # Twee revisies van één levering met dezelfde P0 en verschillende uitersten.
+    assert evidence.close_range(_P0, *_VENSTER) is None
+    evidence = Evidence(cast(Any, _Koersopslag(koersen)), cast(Any, None))
+    assert evidence.close_range(_P0, date(2024, 1, 1), date(2024, 12, 31)) is None
+    analist = replace(_P0, sources=(replace(_P0.sources[0], source="document"),))
+    assert evidence.close_range(analist, *_VENSTER) is None
+    assert evidence.close_range(replace(_P0, sources=_P0.sources * 2), *_VENSTER) is None
+    assert Evidence(cast(Any, _Koersopslag()), cast(Any, None)).close_range(_P0, *_VENSTER) is None
+    data = _schema()
+    assert data["cover"]["price_range"] is None
+    teksten: list[str] = []
+    tekenen = cover.Pen.text
+
+    def opnemen(pen: Any, s: Any, *args: Any, **kwargs: Any) -> float:
+        teksten.append(str(s))
+        return tekenen(pen, s, *args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(cover.Pen, "text", opnemen)
+        render(data)
+    assert "[ontbreekt: koersbereik laatste 12 maanden]" in teksten
+
+
+def test_controlepunten_tonen_beide_modeldrempels_en_de_zoneomslag() -> None:
+    data = _schema()
+    pq = data["business_page"]["price_quality_data"]
+    omslag = next(g for g in data["cover"]["sensitivities"] if g["flip"])
+    assert pq["watch"] == [
+        {
+            "when": "elke slotkoers",
+            "measure": "slotkoers tegen K(q) (M)",
+            "threshold": "op of onder €100,00",
+            "chip": "KOPEN",
+            "effect": "(M)",
+        },
+        {
+            "when": "elke slotkoers",
+            "measure": "slotkoers tegen K(houdgrens) (M)",
+            "threshold": "boven €104,76",
+            "chip": "VERKOPEN",
+            "effect": "(M)",
+        },
+        {
+            "when": "bij een nieuwe analyse",
+            "measure": omslag["name"],
+            "threshold": omslag["assumption"],
+            "chip": omslag["zone"],
+            "effect": "(M)",
+        },
+    ]
+    assert pq["watch_reason"] is None
+    # Een gevoeligheid zonder zonelabel (financieringsblokkade) is geen controlepunt.
+    assert not any(r["measure"] == "Financiering" for r in pq["watch"])
+    render(data)
+    # Te veel zoneomslagen: de volgtabel past niet en het rapport weigert met de paginanaam.
+    pq["watch"] += [pq["watch"][2]] * 8
+    with pytest.raises(ReportError, match="Prijs en kwaliteit"):
+        render(data)
+
+
+def test_onbruikbare_grens_en_zone_zonder_label_geven_statusregels_met_lacune() -> None:
+    data = _schema(ebitda_nul=True)
+    pq = data["business_page"]["price_quality_data"]
+    assert [(r["threshold"], r["effect"], "chip" in r) for r in pq["watch"]] == [
+        (
+            "K(q) geblokkeerd: EBITDA niet positief (alle scenario's). (+1)",
+            "geen modeldrempel",
+            False,
+        ),
+        (
+            "K(houdgrens) geblokkeerd: EBITDA niet positief (alle scenario's). (+1)",
+            "geen modeldrempel",
+            False,
+        ),
+    ]
+    assert pq["watch_reason"] == "[ontbreekt: controlepunten]"
+    teksten: list[str] = []
+    tekenen = price_quality.Pen.text
+
+    def opnemen(pen: Any, s: Any, *args: Any, **kwargs: Any) -> float:
+        teksten.append(str(s))
+        return tekenen(pen, s, *args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(price_quality.Pen, "text", opnemen)
+        render(data)
+    assert "[ontbreekt: controlepunten]" in teksten
+    # Bruikbare grenzen, maar een modelzone zonder label: de opgeslagen zonestatus en reden.
+    run: Any = run_document()
+    run["modelzone"] = {"waarde": None, "status": "conditioneel", "redenen": ["Proefreden."]}
+    pq = schema8(rapportinvoer(run))["business_page"]["price_quality_data"]
+    assert [(r["threshold"], r["effect"], "chip" in r) for r in pq["watch"]] == [
+        ("op of onder €100,00", "modelzone conditioneel: Proefreden.", False),
+        ("boven €104,76", "modelzone conditioneel: Proefreden.", False),
+    ]
+    assert pq["watch_reason"] == "[ontbreekt: controlepunten]"
+
+
+def test_omzetblootstelling_en_deeloordelen_staan_op_p4_met_hun_vindplaats() -> None:
+    invoer = rapportinvoer()
+    assert invoer.aanbeveling is not None
+    regel = invoer.aanbeveling.onderbouwing[0]
+    velden = (
+        replace(
+            regel, veld="omzetblootstelling", tekst="Zestig procent van de omzet komt uit de VS."
+        ),
+        replace(
+            regel,
+            veld="deeloordelen",
+            tekst="Europa stabiel, de VS herstellen traag.",
+            bronnen=regel.bronnen[:1],
+        ),
+    )
+    aanbeveling = replace(invoer.aanbeveling, onderbouwing=(regel, *velden))
+    data = schema8(replace(invoer, aanbeveling=aanbeveling))
+    samenvatting = data["company_page"]["summary"]["text"]
+    vindplaatsen = vindplaatsen_p5(data)
+    for veld, naam in zip(velden, ("Omzetblootstelling", "Deeloordelen"), strict=True):
+        gevonden = re.search(
+            re.escape(f"{naam} (O): {veld.tekst} ") + r"((?:\[\d+\] ?)+)", samenvatting
+        )
+        assert gevonden, naam
+        nummers = [int(n) for n in re.findall(r"\d+", gevonden[1])]
+        assert len(nummers) == len(veld.bronnen)
+        posities = {invoer.citaten[b.citaat_id].location for b in veld.bronnen}
+        assert {vindplaatsen[n].split(" · ")[1] for n in nummers} == posities
+    assert "[ontbreekt" not in samenvatting
+    render(data)
+    # Zonder de velden blijven beide lacunes staan.
+    samenvatting = _schema()["company_page"]["summary"]["text"]
+    assert "Omzetblootstelling: [ontbreekt: omzetblootstelling]." in samenvatting
+    assert "Deeloordelen: [ontbreekt: deeloordelen]." in samenvatting
+
+
+def test_onderbouwing_aanvaardt_beide_nieuwe_velden_en_weigert_leeg_of_zonder_bron() -> None:
+    bron = [{"document_id": str(uuid4()), "positie": 1}]
+    delen = check_onderbouwing(
+        {
+            "omzetblootstelling": {"tekst": "x" * 300, "bronnen": bron},
+            "deeloordelen": {"tekst": "Europa stabiel.", "bronnen": bron},
+        }
+    )
+    assert [(d.veld, len(d.tekst), len(d.bronnen)) for d in delen] == [
+        ("omzetblootstelling", 300, 1),
+        ("deeloordelen", 15, 1),
+    ]
+    for veld in ("omzetblootstelling", "deeloordelen"):
+        for fout in (
+            {"tekst": "   ", "bronnen": bron},
+            {"tekst": "", "bronnen": bron},
+            {"tekst": "x" * 301, "bronnen": bron},
+            {"tekst": "Tekst.", "bronnen": []},
+        ):
+            with pytest.raises(InvalidOnderbouwingError, match=veld):
+                check_onderbouwing({veld: fout})
