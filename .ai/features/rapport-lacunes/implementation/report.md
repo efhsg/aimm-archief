@@ -11,7 +11,7 @@ Basis: `0f7538e`. Spec: [spec.md](../spec.md). Bouwcommit: `05b4d64`.
   vastgelegde slotkoers bevat. `close_extremes` kiest per revisie de laagste en hoogste slotkoers
   na `begin` tot en met `eind`. Bij gelijke uitersten wint de recentste handelsdag.
 - Geen bereik (lacune) als P0 niet uit precies één EODHD-bron komt, als het venster leeg is of
-  als revisies met dezelfde P0 verschillende uitersten geven. `rapport._lees` toetst ook of de
+  als meer dan één revisie P0 bevat. `rapport._lees` toetst ook of de
   notering van de levering bij het aandeel hoort (Securities).
 - Venster: `koersvenster`, de 12 maanden tot en met de koersdatum van de run; de dag precies een
   jaar eerder valt erbuiten. `p0_waarde` is de bestaande P0-herleiding, nu als functie die ook
@@ -25,8 +25,8 @@ Basis: `0f7538e`. Spec: [spec.md](../spec.md). Bouwcommit: `05b4d64`.
 - `_controlepunten` maakt twee rijen voor elke slotkoers: KOPEN op of onder K(q) en VERKOPEN
   boven K(houdgrens). Daarna volgt per zoneomslag van p. 1 een rij ‘bij een nieuwe analyse’
   met naam, aannametekst en zone.
-- Een onbruikbare grens toont haar status met de eerste reden en het aantal overige
-  (`Maat.kort`). Een bruikbare grens bij een modelzone zonder label toont de zonestatus.
+- Een onbruikbare grens toont haar status met de opgeslagen redenen (`Maat.reden`).
+  Een bruikbare grens bij een modelzone zonder label toont de zonestatus.
 - Zonder KOPEN-, VERKOPEN- of omslagrij blijft `[ontbreekt: controlepunten]` onder de
   statusregels staan.
 - De volgtabel tekent kleiner dan in de skill: 10 eenheden, dus 7,5 pt na schaling. DREMPEL is
@@ -51,8 +51,8 @@ Basis: `0f7538e`. Spec: [spec.md](../spec.md). Bouwcommit: `05b4d64`.
 - **`koersbereik`.** Vergelijkt het bereik van het rapport exact (Decimal en datum) met de
   uitersten uit `evidence.price_observations` van de P0-revisies. Toetst datums, bedragen op
   centen en de markering `EODHD · <levering>` op p. 5. Voegt daarna tijdelijk revisie 32000
-  van dezelfde levering toe, met dezelfde P0 en een lager laagste punt. Toetst dan de lacune,
-  verwijdert de revisie en toetst dat het bereik terugkomt.
+  van dezelfde levering toe, met dezelfde P0 en een hoger slot op een andere handelsdag.
+  Toetst de lacune, verwijdert de revisie en toetst in een nieuwe PDF dat het bereik terugkomt.
 - **`r2-controle`.** Toetst op p. 2 de twee drempelrijen. Per omslag van p. 1 toetst het
   naam, aannametekst en zone ‘bij een nieuwe analyse’. Tesco ontbreekt in de volgtabel.
 - **Tekstruimte.** De proefupload krijgt een derde passage. De grens- en Ahold-proef leggen
@@ -67,7 +67,7 @@ Basis: `0f7538e`. Spec: [spec.md](../spec.md). Bouwcommit: `05b4d64`.
 |---|---|
 | Koersbereik met koersen, gelijke uitersten, venstergrens, centen, markering | `test_rapport.py::test_koersbereik_geeft_de_uitersten_van_het_venster_met_de_recentste_gelijke_dag` |
 | Lacune: andere uitersten per revisie, leeg venster, geen of twee EODHD-bronnen | `test_rapport.py::test_koersbereik_is_een_lacune_zonder_koersen_of_eenduidige_p0_bron` |
-| Revisies tegen PostgreSQL (gelijk → bereik, verschillend → geen) | `test_evidence_integration.py::test_koersbereik_leest_alleen_een_eenduidige_revisie_van_de_p0_levering` |
+| Revisies tegen PostgreSQL (één revisie → bereik, twee met dezelfde P0 → lacune) | `test_evidence_integration.py::test_koersbereik_leest_alleen_een_eenduidige_revisie_van_de_p0_levering` |
 | Twee drempels met omslag; overloop weigert met ‘Prijs en kwaliteit’ | `test_rapport.py::test_controlepunten_tonen_beide_modeldrempels_en_de_zoneomslag` |
 | Grensstatus, zonestatus en de lacune bij alleen statusregels | `test_rapport.py::test_onbruikbare_grens_en_zone_zonder_label_geven_statusregels_met_lacune` |
 | Beide velden geldig; leeg, te lang of zonder bron geweigerd | `test_rapport.py::test_onderbouwing_aanvaardt_beide_nieuwe_velden_en_weigert_leeg_of_zonder_bron` |
@@ -75,7 +75,7 @@ Basis: `0f7538e`. Spec: [spec.md](../spec.md). Bouwcommit: `05b4d64`.
 | CLI: velden en citaten na herextractie ongewijzigd; bron van een ander effect geeft exit 1 | `test_onderbouwing_integration.py` (eerste test, uitgebreid) |
 | HTTP: overlopende volgtabel geeft 409 zonder PDF, ‘Prijs en kwaliteit’ | `test_rapport_integration.py` (Ahold-HTTP-proef, uitgebreid) |
 
-## Controles (waargenomen)
+## Controles vóór herstel (waargenomen)
 
 - `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’, 636 unit-tests geslaagd.
 - Integratie in Docker: `docker compose run --build --rm test pytest -m integration -n 3
@@ -94,10 +94,38 @@ Basis: `0f7538e`. Spec: [spec.md](../spec.md). Bouwcommit: `05b4d64`.
 - `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid: live-data, in de
   acceptatieomgeving. De uitkomst is onbekend.
 
-## Open punten
+## Herstel na review R1
 
-- In de live Ahold-run is het aantal zoneomslagen onbekend. Met vier omslagen en een lange
-  waarderingsnoot op p. 2 kan de volgtabel ‘Prijs en kwaliteit’ weigeren. De lokale marge is
-  10 eenheden.
-- Een onbruikbare grens toont in de volgtabel de eerste reden met ‘(+n)’, niet alle redenen.
-  Zo blijft een geblokkeerde run binnen de tabel. P. 1 toont de volledige redenen.
+Herstelcommit `3605a19`, vanaf checkpoint `8c810d9`. De geaccepteerde
+[`spec.md`](../spec.md) heeft SHA-256
+`1e372fa83e483772129ba138771a419b34afc2777206156b355f00391055c593`.
+
+| Bevinding | Herstel en waarneming |
+|---|---|
+| R1-F1 | `Evidence.close_range` eist precies één bronrevisie die P0 bevat. De HTTP-proef met echte opslag in de testdatabase leverde eerst €30,00 (1 juni) en €36,00 (3 augustus) op p. 1. Een tweede revisie van dezelfde levering behield die waarden en datums en P0 €34,58. Alleen de koers op 1 juli wijzigde van €32,00 naar €33,00. De volgende download toonde op p. 1 `[ontbreekt: koersbereik laatste 12 maanden]`. De Evidence-integratietest controleert hetzelfde revisiegedrag via hernormalisatie. |
+| R1-F2 | De volgtabel gebruikt `Maat.reden()` bij een onbruikbare grens. De tekstextractie van een berekende geblokkeerde proefrun toonde op p. 2 bij K(q) én K(houdgrens) de status ‘geblokkeerd’, ‘EBITDA niet positief’ en ‘Jaar 1: financieringstekort van 10.0’. Onder de twee statusregels stond `[ontbreekt: controlepunten]`. De bestaande HTTP-integratieproef gaf bij overloop 409 zonder PDF en met ‘Prijs en kwaliteit’. |
+| R1-F3 | De acceptatiecontrole eist exact vijf pagina’s en zes opgeslagen proefteksten van elk 300 tekens. De lokale HTTP-grensproef gebruikte de naam van 80 tekens, vier synthetische boekjaren, het CAPM-alternatief en de vijf bestaande Ahold-gevoeligheden. De PDF telde vijf pagina’s. Vier omslagen op p. 2 kwamen overeen met naam, aannametekst en zone op p. 1. De geblokkeerde Tesco-variant stond buiten de volgtabel. Op p. 4 stonden beide teksten volledig. `[4]` leidde naar de proefpublicatie, passage 2, revisie `de62f9fc`. `[5]` leidde naar de proefupload, passage 3, revisie `82f78c8a`. Poppler vond geen tekstoverlap of tekst buiten het afdrukgebied. De opmaak paste met deze proefinvoer. |
+| R1-F4 | Het acceptatiescript kiest de hoogste slotkoers van een andere handelsdag binnen het venster en verhoogt die tot boven het oude maximum. De lokale HTTP-proef gebruikte de SQL en PDF-controle uit het script. In revisie 32000 bleef het minimum €34,58 (P0, 20 november) en werd het maximum op 3 augustus €37,00 in plaats van €36,00. P. 1 toonde de lacune. Na verwijdering kwam het oorspronkelijke bereik terug met identieke paginatekst. |
+
+### Uitvoering bij herstel
+
+- `cd backend && uv run --locked pytest -q tests/test_rapport.py` gaf 51 geslaagde tests
+  (exit 0, `artifacts/herstel/unit.log`).
+- `docker compose run --build --rm test pytest -q -m integration tests/test_rapport_integration.py tests/test_evidence_integration.py tests/test_onderbouwing_integration.py`
+  gaf 18 geslaagde tests (exit 0, `artifacts/herstel/integratie.log`).
+- De lokale PDF-proeven draaiden in de Compose-testcontainer met
+  `pytest -q -s -m "" tests/test_delivery_proof.py` (exit 0, 2 geslaagd). De proefinvoer,
+  PDF’s, ruwe `pdftotext -raw`-uitvoer en het log `pdf-proeven.log` staan lokaal onder
+  `artifacts/herstel/`. De testcontainer gebruikte `aimm_test`.
+- Ruff format en lint, mypy, alle 15 importcontracten, `git diff --check`,
+  `sh -n scripts/verify-ahold-keten-live.sh` en compilatie van de 21 ingebedde
+  Python-blokken slaagden.
+- `sh scripts/verify-f2.6.sh` slaagde op de schone herstelcommit (exit 0,
+  `artifacts/verify-f2.6-20261128T040706Z.log`).
+
+### Openstaand bewijs
+
+De controles `sh scripts/check.sh` en de volledige integratiesuite draaien op de server in
+de bouwlus. Voor de herstelcommit zijn de serverresultaten nog open. De live-Ahold-keten
+met EODHD/ESEF en de eigenaarstest in de browser zijn nog open. De lokale grensproef
+gebruikt de proefdocumenten uit het acceptatiescript en synthetische bedrijfs- en koersdata.
