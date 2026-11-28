@@ -5,6 +5,7 @@ snapshotwijziging zonder reden, een beurswaarde met een verzonnen schaal en een 
 een koers of aandelenstand die niet bij de ouder past.
 """
 
+from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -14,8 +15,16 @@ from uuid import uuid4
 import pytest
 
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
-from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
-from aimm.analytics.runs import _valideer_variant
+from aimm.analytics.run_contracts import (
+    Beslisprofiel,
+    Document,
+    Json,
+    Run,
+    RunMade,
+    SnapshotGetal,
+    SnapshotInvoer,
+)
+from aimm.analytics.runs import Runs, RunStore
 from aimm.analytics.snapshotvariant import snapshotvariant
 
 D = Decimal
@@ -180,10 +189,35 @@ def test_precies_factor_twee_slaagt() -> None:
     assert snapshotvariant(_ouder(aandelen="2"), _snapshot(aandelen="1"))
 
 
-def test_zelfde_snapshot_mag_alleen_onder_een_nieuwere_rekenversie() -> None:
+class _Opslag:
+    def profiel(self) -> Beslisprofiel:
+        return Beslisprofiel(D("0.1"), None, D("0.1"), D("0.1"))
+
+    def add(self, run: Run) -> RunMade:
+        return RunMade(run, created=True)
+
+
+def test_zelfde_snapshot_mag_alleen_onder_een_nieuwere_rekenversie(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # De rekenkern zelf valt buiten deze regel; `maak` krijgt de opgeloste invoer van de ouder.
     oud = _ouder()
+    monkeypatch.setattr(
+        "aimm.analytics.runs.los_op", lambda *_: (None, deepcopy(oud.opgeloste_invoer))
+    )
+    monkeypatch.setattr("aimm.analytics.runs.bereken_run", lambda *_: {})
+    analyses = Runs(cast(RunStore, _Opslag()))
+    snapshot = replace(_snapshot(), id=oud.snapshot_id)
     assert oud.calculation_version < CALCULATION_VERSION
-    _valideer_variant(oud, oud.snapshot_id, oud.aannames, {})
-    huidig = replace(oud, calculation_version=CALCULATION_VERSION, contractversie=CONTRACTVERSIE)
-    with pytest.raises(ValueError, match=r"snapshot, normen of rekenversie$"):
-        _valideer_variant(huidig, huidig.snapshot_id, huidig.aannames, {})
+    nieuw = analyses.maak(oud.effect_id, snapshot, oud.aannames, oud).run
+    assert (nieuw.calculation_version, nieuw.contractversie) == (
+        CALCULATION_VERSION,
+        CONTRACTVERSIE,
+    )
+    assert (nieuw.snapshot_id, nieuw.ouder_id) == (oud.snapshot_id, oud.id)
+    with pytest.raises(
+        ValueError,
+        match=r"^Een variant vereist een nieuw aannamebestand, "
+        r"snapshot, normen of rekenversie$",
+    ):
+        analyses.maak(nieuw.effect_id, snapshot, nieuw.aannames, nieuw)

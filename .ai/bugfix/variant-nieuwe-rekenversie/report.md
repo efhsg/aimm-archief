@@ -66,3 +66,18 @@ Erwin opent de gemelde run-URL, ziet rekenversie 6 en klikt op **Rapport**.
   - `sh -n scripts/verify-ahold-keten-live.sh` en een Python-parse van het ingebedde controlescript: geslaagd.
   - `sh scripts/verify-select.sh main` selecteert `sh scripts/check.sh` en `docker compose run --build --rm test`;
     die draaien in de lus op de server en zijn hier niet gedraaid. De live-proef is niet gedraaid.
+- **Herstel R1-F1 en R1-F2 (deze stap):**
+  - R1-F1: de eenheidstest riep alleen `_valideer_variant` aan en toonde geen run. Hij gaat nu door `Runs.maak`
+    met een opslag in het geheugen; `los_op` en `bereken_run` zijn vervangen door stubs die de opgeloste invoer
+    van de ouder teruggeven. Een ouder onder rekenversie 4 op zijn eigen snapshot geeft een run met
+    `CALCULATION_VERSION`, `CONTRACTVERSIE`, dat snapshot en die ouder. Die nieuwe run op hetzelfde snapshot geeft
+    de nieuwe melding.
+  - R1-F2: het controlescript drukt `NIEUWE REKENVERSIE <id>` af voor de run onder rekenversie 6 op het eigen
+    snapshot. Het shellscript leest die id en meldt via `run_url` een eigen run-URL
+    ‘Ouder onder v4 op eigen snapshot, nu rekenversie 6 (klik Rapport)’. De bestaande URL van `na_run` blijft.
+  - Controles:
+    - `uv run --locked pytest -q tests/test_nieuwe_analyse.py`: 10 passed. Met `runs.py` van `10c6892`:
+      1 failed, 9 passed.
+    - `ruff check` en `ruff format --check` op de test, en `uv run --locked mypy` (172 bestanden): geslaagd.
+    - `sh -n scripts/verify-ahold-keten-live.sh` en een Python-parse van het ingebedde `na-controle.py`: geslaagd.
+    - `sh scripts/check.sh`, de integratiesuite en de live-proef zijn hier niet gedraaid.

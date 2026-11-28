@@ -933,6 +933,7 @@ geweigerd = request("/analyses", {"ouder_id": herrekend_id, "snapshot_id": eigen
 assert geweigerd[0] == 422, geweigerd
 assert json.loads(geweigerd[2])["detail"] == (
     "Een variant vereist een nieuw aannamebestand, snapshot, normen of rekenversie"), geweigerd
+print("NIEUWE REKENVERSIE", herrekend_id)
 print("NIEUWE ANALYSE", run, "P0", detail["samenvatting"]["p0"], "aandelen",
       detail["opening"]["aandelen"], "beurswaarde", markt["bedrag"], "PDF", len(pdf[2]), "bytes")
 PY
@@ -940,6 +941,8 @@ must dc exec -T api python -c "$(cat "$scratch/na-controle.py")" "$security_id" 
 expect "NIEUWE ANALYSE"
 na_run=$(awk '/^NIEUWE ANALYSE/ {print $3}' "$out")
 run_url "Nieuwe analyse, variant van een ouder onder v5 (klik Rapport maken)" "$security_id" "$na_run"
+na_herrekend=$(awk '/^NIEUWE REKENVERSIE/ {print $3}' "$out")
+run_url "Ouder onder v4 op eigen snapshot, nu rekenversie 6 (klik Rapport)" "$security_id" "$na_herrekend"
 must dc exec -T api aimm analyse herhaal "$na_run"
 expect "0 verschillen"
 }
