@@ -443,3 +443,53 @@ Basis: werkboom op `1493401`.
 - `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’ (`artifacts/herstel-voorpagina-r9-check.log`).
 - De integratiesuite heb ik niet zelf gedraaid; die draait in de lus. Uitkomst: onbekend.
 - De live-proef `--acceptatie` is niet gedraaid. Uitkomst: onbekend.
+
+## Herstel ronde 10 (#9 compacte weergave; tekst #13)
+
+Basis: `5502ed8`.
+
+### Wijziging
+
+| Eis | Wijziging | Proef |
+|---|---|---|
+| Spec 2 (#9): ligt V0 buiten de as, dan toont het label het werkelijke bedrag | `_price_tile` in `cover.py` probeert eerst de volle labels en daarna de compacte weergave. Die compacte weergave verkortte ook V0 buiten de as, bijvoorbeeld tot ‘V0 €1,2mln’. Nu verkort ze daar alleen P0. V0 buiten de as houdt altijd `v0_label`, met het werkelijke bedrag. Past ook de compacte weergave niet, dan volgt nog steeds `overflow("prijs")`: ‘Voorpagina’, HTTP 409 zonder PDF (spec 5). | `test_v0_buiten_de_as_houdt_het_werkelijke_bedrag_in_de_compacte_weergave` (zie hieronder). |
+| Design #13 volgens de geaccepteerde spec | De eis ‘zo dicht mogelijk bij het midden’ en de keuze voor de verdeling met de kleinste totale verschuiving zijn geschrapt. Wat blijft: het label staat leesbaar direct boven of onder de balk en is met een korte verbindingslijn in de zonekleur aan de eigen zone gekoppeld. Daarna volgt de overloop volgens spec 5. | Alleen tekst. `cover.py` is voor #13 niet gewijzigd. |
+
+### PDF-proef met de compacte weergave
+
+`test_v0_buiten_de_as_houdt_het_werkelijke_bedrag_in_de_compacte_weergave` rendert p. 1 tot een
+PDF en legt de tekenaanroepen vast.
+
+- Invoer: P0 €12.345,67, K(q) €12.000 en houdprijs €13.000, slotbereik €11.000 tot €14.000
+  (as €10.780 tot €14.280). V0 is €1.234.567,89 en ligt boven de as.
+- De volle labels passen niet: 91,8 + 75,8 + 6 > 172 (x 680–852). De proef toetst dat en dwingt
+  daarmee de compacte weergave af.
+- Uitkomst: PDF. De labels op y 206 zijn ‘P0 €12,3k’ en ‘V0 €1.234.567,89’, op één regel,
+  zonder overlap (≥ 6 tussenruimte) en binnen x 680–852. De pijl staat op (852, rechts).
+- Overloop: met V0 €123.456.789.012,34 past ook de compacte weergave niet. Uitkomst:
+  `ReportError` ‘Voorpagina … prijs’, zonder PDF.
+- Gegenproef: met `cover.py` van `5502ed8` faalt de proef, want het label is dan ‘V0 €1,2mln’.
+- PDF van het normale geval: `artifacts/herstel-voorpagina-r10-compact.pdf`.
+
+### Aangepaste bestaande proef
+
+`test_kasblokken_tonen_een_grote_beginkas_in_hun_eigen_eenheid[beginkas0]` gaat over p. 4. De
+fixture geeft daar V0 €1.818.181.909,09 naast P0 €100,00. Dat is 114,2 + 59,8 + 6 > 172, dus
+ook in de compacte weergave overloop. Vroeger ging het goed door het verkorte ‘V0 €1,8mrd’. De
+proef toetst nu eerst de weigering ‘Voorpagina … prijs’. Daarna zet ze V0 op de as en toetst ze
+p. 4 zoals voorheen.
+
+### Waargenomen controles
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 92 geslaagd.
+- `ruff check`, `ruff format --check` en `mypy` op `cover.py` en `test_rapport.py`: geslaagd.
+- `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’, 682 geslaagd (`artifacts/herstel-voorpagina-r10-check.log`).
+- `docker compose run --build --rm test`: exit 0, ‘206 passed, 9 warnings’. Het volledige
+  serverlog staat in `artifacts/herstel-voorpagina-r10-integratie.log`.
+- De live-proef `sh scripts/verify-ahold-keten-live.sh --acceptatie` is niet gedraaid: uitkomst
+  onbekend. Die volgt na de onafhankelijke bevestiging.
+
+### Risico
+
+- Een run met V0 buiten de as en een heel groot V0-bedrag (vanaf ongeveer 1 mrd per aandeel
+  naast P0 €100) krijgt nu HTTP 409 in plaats van een verkort label. Dat volgt spec 2 en 5.

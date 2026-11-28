@@ -441,10 +441,12 @@ def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
         color = SELL_TEXT if d["price"] > v0 else BUY_TEXT
         sym = str(d["currency_symbol"])
         v0x = left if out < 0 else left + span if out > 0 else xx(v0)
+        # De compacte vorm verkort alleen bedragen op de as; buiten de as toont V0 altijd het
+        # werkelijke bedrag (spec 2, #9). Past het dan niet, dan overloop (HTTP 409).
         for compact in (False, True):
             points = sorted(
                 [
-                    (v0x, "V0 " + sym + short(v0) if compact else t["v0_label"], BRAND),
+                    (v0x, "V0 " + sym + short(v0) if compact and not out else t["v0_label"], BRAND),
                     (
                         xx(d["price"]),
                         "P0 " + sym + short(d["price"]) if compact else t["p0_label"],

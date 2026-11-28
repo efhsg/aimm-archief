@@ -920,6 +920,13 @@ def test_kasblokken_tonen_een_grote_beginkas_in_hun_eigen_eenheid(
     brug, buffer = data["company_page"]["cash_bridge"], data["company_page"]["cash_buffer"]
     assert brug["period"].startswith(f"{eenheid} · J1 vanaf ")
     assert buffer["period"] == f"{eenheid} · jaarultimo"
+    tegel = data["cover"]["price_tile"]
+    if tegel["v0"] > 10**9:
+        # Spec 2 en 5 (#9): ‘V0 €1.818.181.909,09’ buiten de as past niet naast ‘P0 €100,00’;
+        # dat is overloop op p. 1. Deze proef gaat over p. 4, dus V0 komt daarna op de as.
+        with pytest.raises(ReportError, match=r"Voorpagina.*prijs"):
+            render(data)
+        tegel.update(v0=100.0, v0_label="V0 €100,00")
     p4 = _getekend(monkeypatch, data, "Het bedrijf")
     assert f"Beginkas | {getoond}" in p4 and f"= Eindkas | {getoond}" in p4
     assert f"Opening | {getoond} | 0,0 | {getoond}" in p4
@@ -1985,6 +1992,46 @@ def test_v0_buiten_de_koersas_staat_op_de_spoorrand_met_pijl(
     pijlen.clear()
     _p1_opname(monkeypatch, data)
     assert max(x for x, _ in stippen) == 844 and pijlen == [(852, 1)]
+
+
+def _compacte_prijsproef(v0: float, v0_label: str) -> dict[str, Any]:
+    """P0 €12.345,67 met zones en slotbereik rond P0 (as €10.780 tot €14.280); V0 boven de as."""
+    data = _ladderproef(".063", ".053")
+    d = data["cover"]
+    d["price"], d["price_label"] = 12345.67, "€12.345,67"
+    d["zones"].update(buy=12000.0, buy_label="€12.000,00", sell=13000.0, sell_label="€13.000,00")
+    _met_slotbereik(d, 11000.0, 14000.0)
+    d["price_tile"].update(v0=v0, v0_label=v0_label, p0_label="P0 €12.345,67")
+    assert v0 > cover._axis(d)[1]
+    return data
+
+
+def test_v0_buiten_de_as_houdt_het_werkelijke_bedrag_in_de_compacte_weergave(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spec 2 (#9): V0 €1.234.567,89 ligt boven de as. De volle labels (91,8 + 75,8 + 6) passen
+    niet in 172; de compacte weergave verkort alleen P0 en toont V0 met het werkelijke bedrag,
+    de pijl naar buiten en beide labels leesbaar naast elkaar. Te lang ook zo: HTTP 409."""
+    data = _compacte_prijsproef(1234567.89, "V0 €1.234.567,89")
+    pijlen: list[tuple[float, int]] = []
+    arrow = cover.Pen.arrow
+
+    def pijl(pen: Any, x: float, y: float, richting: int, color: str) -> None:
+        pijlen.append((x, richting))
+        arrow(pen, x, y, richting, color)
+
+    monkeypatch.setattr(cover.Pen, "arrow", pijl)
+    teksten, _, _ = _p1_opname(monkeypatch, data)
+    vol = sum(cover.width(t, cover.MIN_SIZE) for t in ("V0 €1.234.567,89", "P0 €12.345,67"))
+    assert vol + 6 > 852 - 680  # de volle labels passen niet: de compacte weergave is gedwongen
+    rij = sorted((x, x + w, t) for t, x, y, w in teksten if y == 206 and 672 <= x < 860)
+    assert [t for *_, t in rij] == ["P0 €12,3k", "V0 €1.234.567,89"], rij
+    assert rij[0][1] + 6 <= rij[1][0] and rij[0][0] >= 680 and rij[1][1] <= 852, rij
+    assert pijlen == [(852, 1)]
+    # Ook compact past het werkelijke bedrag niet: weigering met "Voorpagina", zonder PDF.
+    te_lang = _compacte_prijsproef(123456789012.34, "V0 €123.456.789.012,34")
+    with pytest.raises(ReportError, match=r"Voorpagina.*prijs"):
+        render(te_lang)
 
 
 def test_modellijn_kruist_geen_margelabel(monkeypatch: pytest.MonkeyPatch) -> None:
