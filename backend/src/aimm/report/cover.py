@@ -471,7 +471,7 @@ def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
         left = 40.0
         outside = False  # HOUDEN past niet in zijn vlak: dan boven het vlak, tussen de grenslabels
         for w, _, color, label in parts:
-            if w > width(label, MIN_SIZE, True) + 12:
+            if width(label, MIN_SIZE, True) <= w:  # gemeten breedte past: gecentreerd in het vlak
                 p.text(label, left, 348, w, MIN_SIZE, True, color, maxh=16, align=1)
             elif label == "HOUDEN":
                 outside = True
@@ -876,7 +876,8 @@ def _scenario_card(d: Data, p: Pen) -> None:
         x = xx(weighted["irr"])
         p.diamond(x, gy, 12, TEXT)
         lw = width(weighted["label"], 12, True)
-        lx = _weighted_left(x, lw, [zero, xx(q)], left, right)
+        gl = 56 + width("Gewogen", 12, True) + 4  # na de titel van de rij
+        lx = _weighted_left(x, lw, [(zero, 1), (xx(q), 2)], gl, right)
         p.text(weighted["label"], lx, gy - 7, lw, 12, True, maxh=16)
     p.line(zero, 796, zero, gy + 10, HISTORY, 1)
     p.line(xx(q), 796, xx(q), gy + 10, BUY_TEXT, 2)
@@ -904,23 +905,17 @@ def _scenario_card(d: Data, p: Pen) -> None:
     raise overflow("stresspad")
 
 
-def _weighted_left(x: float, lw: float, lines: list[float], left: float, right: float) -> float:
-    """#18b: linkerrand van het gewogen label zo dicht bij de ruit als kan, binnen de kaart en
-    vrij van de ruit, de nullijn en de eislijn."""
-    gap = 4
-    options = [x + 10, x - 10 - lw]
-    options += [v for line in lines for v in (line + gap, line - gap - lw)]
-
-    def free(lx: float) -> bool:
-        blocked = [*lines, x - 6, x + 6]
-        return (
-            left <= lx
-            and lx + lw <= right
-            and all(not (lx - gap < v < lx + lw + gap) for v in blocked)
-            and not (lx < x + 6 and lx + lw > x - 6)
-        )
-
-    found = [lx for lx in options if free(lx)]
+def _weighted_left(
+    x: float, lw: float, lines: list[tuple[float, float]], left: float, right: float
+) -> float:
+    """#18b: linkerrand van het gewogen label zo dicht bij de ruit als kan, binnen `left`–`right`
+    en vrij van de ruit (12 breed, 4 speling) en van elke lijn (midden, dikte; 2 speling)."""
+    blocked = sorted([(x - 10, x + 10), *((v - t / 2 - 2, v + t / 2 + 2) for v, t in lines)])
+    found, start = [], left
+    for a, b in [*blocked, (right, right)]:
+        if min(a, right) - start >= lw:  # vrij stuk waarin het label past
+            found.append(min(max(x - lw / 2, start), min(a, right) - lw))
+        start = max(start, b)
     if not found:
         raise overflow("gewogen rendement")
     return min(found, key=lambda lx: max(lx - x, x - lx - lw))

@@ -199,3 +199,31 @@ K(q) €34,75, houdprijs €36,49, gewogen IRR 3,79%, eis 3,6%, koers/FCFE zonde
   slotbereik van de live-run staat niet in het log; daarom zijn er twee varianten (€30,60 en €24,00).
 - Laag 1, de integratiesuite en de live-proef (`--acceptatie`) zijn niet zelf gedraaid: onbekend.
   Die draaien in de lus.
+
+## Herstel review ronde 4 (R4-F1, R4-F2)
+
+Basis: checkpoint `85e23ba`. Positiemeting: `artifacts/herstel-voorpagina-r4.log`. De meting
+neemt de tekenaanroepen van p. 1 op; elk geval levert een PDF.
+
+| Bevinding | Oorzaak en wijziging | Gerichte controle en uitkomst |
+|---|---|---|
+| R4-F1 | Een zonelabel stond alleen in zijn vlak met 12 eenheden speling. HOUDEN (50,8 incl. 1 speling) in een vlak van 61,8 ging daardoor naar de grenslabelrij. Nu staat elk zonelabel gecentreerd in zijn vlak zodra de gemeten breedte past (`width(label) <= w`, `cover._ladder`). Alleen als HOUDEN niet past, blijft de terugval boven het vlak (#12). De koersgrenzen en de twee zones bij gelijke normen zijn ongewijzigd. | `test_ahold_p1_houden_gewogen_label_en_historie_een_keer[30.6]`: vlak x 245,1–306,9, HOUDEN op y 348, x 250,6–301,4, gecentreerd en geheel in het vlak. Bij `[24.0]` is het vlak 49,0 breed: HOUDEN staat dan op y 318 boven het vlak (x 371,4–422,2). `test_gelijke_normen_geven_een_grens_met_twee_zones` blijft geslaagd. Op `85e23ba` faalt `[30.6]` (y 318). |
+| R4-F2 | `_weighted_left` probeerde alleen vaste plekken: ±10 naast de ruit en 4 naast een lijnmidden. Bij gewogen 0% valt de ruit op de nullijn en paste geen van die plekken. Nu berekent de functie de vrije stukken van de rij. Die stukken liggen tussen het einde van de titel ‘Gewogen’ (+4) en x 426. Afgetrokken worden de ruit (12 breed, 4 speling) en elke lijn met haar dikte (nullijn 1, eislijn 2) plus 2 speling. In elk vrij stuk waar het label past, telt de plek die het dichtst bij de ruit ligt. De dichtstbijzijnde wint. Zonder vrij stuk volgt de weigering met ‘Voorpagina’ (HTTP 409, geen PDF). | `test_gewogen_nul_op_de_nullijn_krijgt_een_vrije_plek`: `run_document(q=".02", houdgrens=".01", verkoop="100")`, P0 €100, gewogen IRR 0. Uitkomst: PDF. Ruit en nullijn liggen op x 251,3, de eislijn op x 338,7. ‘gewogen 0,0%’ staat op x 157,6–241,3, direct links van de ruit. Ahold (`[30.6]` en `[24.0]`): ruit x 356,3, nullijn 332,2, eislijn 355,1. ‘gewogen 3,8%’ staat op x 246,1–329,7 en levert een PDF. Beide tests controleren dat het label binnen de kaart staat, na de titel, en vrij van de ruit en van elke lijn op zijn hoogte. Faalgeval: `test_gewogen_label_zonder_vrije_plek_weigert_met_voorpagina`. Op `85e23ba` gaf de v6-run `Voorpagina: … gewogen rendement`. |
+
+### Historielacune
+
+Bij Ahold staat `[ontbreekt: historie]` één keer per element. In #16a staat ‘[ontbreekt: nu]
+[ontbreekt: historie]’ op y 510. In het onderschrift van #19b staat ‘eigen historie
+[ontbreekt: historie] · [ontbreekt: nu]’. Beide elementen tonen de lacune volgens spec 4 en het
+ontwerp (Toestanden: ‘#16a en #19b tonen de lacune’). Binnen #19b is er geen herhaling meer (P1-F3).
+
+### Waargenomen controles
+
+- `uv run --locked pytest -q tests/test_rapport.py`: 77 geslaagd.
+- Met `cover.py` van `85e23ba` en de nieuwe tests falen er drie: `[30.6]` (HOUDEN op y 318), de
+  v6-run met 0% (weigering) en het faalgeval. Dat laatste faalt alleen door de nieuwe signatuur
+  met lijndikte.
+- `ruff check`, `ruff format` en `mypy` op `cover.py` en `test_rapport.py`: geslaagd.
+- `sh scripts/verify-select.sh 85e23ba` selecteert `sh scripts/check.sh` en de integratiesuite.
+  Die draaien in de lus en zijn niet zelf gedraaid, dus hun uitkomst is onbekend. Ook de
+  live-proef (`--acceptatie`) is niet gedraaid: onbekend.

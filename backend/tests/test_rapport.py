@@ -1609,14 +1609,15 @@ def _ahold_p1(laag: float) -> dict[str, Any]:
     return data
 
 
-@pytest.mark.parametrize("laag", [30.6, 24.0])
-def test_ahold_p1_houden_gewogen_label_en_historie_een_keer(
-    monkeypatch: pytest.MonkeyPatch, laag: float
-) -> None:
-    data = _ahold_p1(laag)
+def _p1_opname(
+    monkeypatch: pytest.MonkeyPatch, data: dict[str, Any]
+) -> tuple[list[tuple[str, float, float, float]], list[tuple[float, float, float, float]], float]:
+    """Render p. 1 en geef teksten (tekst, x, y, b), verticale lijnen (x, y0, y1, dikte) en de x
+    van de ruit (#18b)."""
     teksten: list[tuple[str, float, float, float]] = []
-    lijnen: list[tuple[float, float, float]] = []
-    tekst, lijn = cover.Pen.text, cover.Pen.line
+    lijnen: list[tuple[float, float, float, float]] = []
+    ruit: list[float] = []
+    tekst, lijn, diamond = cover.Pen.text, cover.Pen.line, cover.Pen.diamond
 
     def opnemen(pen: Any, s: Any, x: float, y: float, w: float, *a: Any, **k: Any) -> float:
         if not k.get("measure"):
@@ -1624,36 +1625,78 @@ def test_ahold_p1_houden_gewogen_label_en_historie_een_keer(
         return tekst(pen, s, x, y, w, *a, **k)
 
     def lijn_opnemen(pen: Any, x: float, y: float, xx: float, yy: float, *a: Any, **k: Any) -> None:
-        if x == xx:
-            lijnen.append((x, y, yy))
+        if x == xx:  # dikte: vijfde positionele argument of `lw`, standaard 1
+            lijnen.append((x, y, yy, a[1] if len(a) > 1 else k.get("lw", 1)))
         lijn(pen, x, y, xx, yy, *a, **k)
+
+    def ruit_opnemen(pen: Any, x: float, y: float, size: float, color: str) -> None:
+        ruit.append(x)
+        diamond(pen, x, y, size, color)
 
     monkeypatch.setattr(cover.Pen, "text", opnemen)
     monkeypatch.setattr(cover.Pen, "line", lijn_opnemen)
+    monkeypatch.setattr(cover.Pen, "diamond", ruit_opnemen)
     assert render(data).startswith(b"%PDF")
+    return teksten, lijnen, ruit[0]
+
+
+def _gewogen_label_vrij(
+    teksten: list[tuple[str, float, float, float]],
+    lijnen: list[tuple[float, float, float, float]],
+    ruit: float,
+    label: str,
+) -> tuple[float, float]:
+    """#18b: het hele label staat in de kaart na de titel, vrij van ruit, nullijn en eislijn."""
+    _, gx, gy, gw = next(t for t in teksten if t[0] == label)
+    _, tx, _, _ = next(t for t in teksten if t[0] == "Gewogen" and t[2] == gy)
+    assert tx + cover.width("Gewogen", 12, True) <= gx and gx + gw <= 426, (gx, gx + gw)
+    assert gx >= ruit + 6 or gx + gw <= ruit - 6, (ruit, gx, gx + gw)
+    for x, y0, y1, dikte in lijnen:
+        if y0 <= gy <= y1:
+            assert gx >= x + dikte / 2 or gx + gw <= x - dikte / 2, (x, gx, gx + gw)
+    return gx, gx + gw
+
+
+@pytest.mark.parametrize("laag", [30.6, 24.0])
+def test_ahold_p1_houden_gewogen_label_en_historie_een_keer(
+    monkeypatch: pytest.MonkeyPatch, laag: float
+) -> None:
+    data = _ahold_p1(laag)
+    teksten, lijnen, ruit = _p1_opname(monkeypatch, data)
     lo, hi = cover._axis(data["cover"])
     a, b = (40 + 820 * (v - lo) / (hi - lo) for v in (34.75256411088229, 36.48566077014604))
-    # P1-F1: HOUDEN staat één keer in of direct boven het vlak tussen K(q) en de houdprijs.
+    # R4-F1: HOUDEN staat één keer. Past de gemeten breedte in het vlak tussen K(q) en de
+    # houdprijs (#13, bij €30,60), dan gecentreerd erin; anders gecentreerd erboven (#12).
     houden = [t for t in teksten if t[0] == "HOUDEN"]
     assert len(houden) == 1
     _, hx, hy, hw = houden[0]
-    assert hy in {318, 348} and a <= hx + hw / 2 <= b, (laag, a, hx + hw / 2, b)
+    lw = cover.width("HOUDEN", cover.MIN_SIZE, True)
+    midden = hx + hw / 2
+    assert abs(midden - (a + b) / 2) < 0.01, (hx, hw, a, b)
+    assert (laag == 30.6) == (lw <= b - a)
+    assert hy == (348 if lw <= b - a else 318), (hy, lw, a, b)
+    if hy == 348:
+        assert a <= midden - lw / 2 and midden + lw / 2 <= b, (a, midden - lw / 2, b)
     rij = sorted((x, x + w) for s, x, y, w in teksten if y == 318)
     assert all(r[1] <= s[0] for r, s in itertools.pairwise(rij)), rij
-    # P1-F2: het gewogen label raakt geen lijn van de scenariokaart en blijft binnen de kaart.
-    _, gx, gy, gw = next(t for t in teksten if t[0] == "gewogen 3,8%")
-    assert gx >= 164 and gx + gw <= 426
-    for x, y0, y1 in lijnen:
-        if y0 <= gy <= y1:
-            assert not gx <= x <= gx + gw, (x, gx, gx + gw)
+    # R4-F2: ‘gewogen 3,8%’ staat vrij van ruit en lijnen binnen de kaart.
+    _gewogen_label_vrij(teksten, lijnen, ruit, "gewogen 3,8%")
     # P1-F3: de historielacune één keer; de overige curvelacune blijft.
     onderschrift = [t[0] for t in teksten if t[1] == 474 and t[2] >= 858]
     assert onderschrift == ["eigen historie [ontbreekt: historie] · [ontbreekt: nu]"]
 
 
+def test_gewogen_nul_op_de_nullijn_krijgt_een_vrije_plek(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R4-F2: P0 €100, eis 2%, houdgrens 1% en gewogen IRR 0%: ruit op de nullijn."""
+    data = schema8(rapportinvoer(run_document(q=".02", houdgrens=".01", verkoop="100")))
+    assert data["cover"]["weighted"]["irr"] == 0
+    teksten, lijnen, ruit = _p1_opname(monkeypatch, data)
+    _gewogen_label_vrij(teksten, lijnen, ruit, "gewogen 0,0%")
+
+
 def test_gewogen_label_zonder_vrije_plek_weigert_met_voorpagina() -> None:
     with pytest.raises(ValueError, match="Voorpagina"):
-        cover._weighted_left(200, 250, [190, 210], 164, 426)
+        cover._weighted_left(200, 250, [(190, 1), (210, 2)], 164, 426)
 
 
 def test_modellijn_kruist_geen_margelabel(monkeypatch: pytest.MonkeyPatch) -> None:
