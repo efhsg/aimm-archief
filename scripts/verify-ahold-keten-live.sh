@@ -1454,9 +1454,16 @@ volgtabel = p2.split("3 · Wat moet je volgen?", 1)[1]
 assert f"elke slotkoers slotkoers tegen K(q) (M) op of onder {euro(s['koopgrens']['waarde'])} KOPEN (M)" in volgtabel, volgtabel
 assert re.search(r"elke slotkoers slotkoers tegen K\(houdgrens\) \(M\) boven €[\d.]+,\d\d VERKOPEN \(M\)", volgtabel), volgtabel
 assert "[ontbreekt: controlepunten]" not in volgtabel, volgtabel
+# -raw begint elke gevoeligheid op een nieuwe regel. Voeg de omgeslagen
+# tekstregels pas samen nadat de rijen zijn gescheiden.
+gevoeligheden = paginas[0].split("Gevoeligheden (M)\n", 1)[1].split("\nGewogen horizon-IRR per scenario", 1)[0]
+namen = "|".join(re.escape(g["naam"]) for g in analyse["gevoeligheden"])
+delen = re.split(rf"^({namen})(?= \(|:)", gevoeligheden, flags=re.MULTILINE)
+rijen = dict(zip(delen[1::2], delen[2::2], strict=True))
 omslagen = 0
 for g in analyse["gevoeligheden"]:
-    rij = re.search(re.escape(g["naam"]) + r" \((.+?)\): gewogen IRR \S+ → modelzone (\S+) · andere zone", p1)
+    rij = re.fullmatch(r"\((.+)\): gewogen IRR \S+ → modelzone (\S+) · andere zone",
+                       " ".join(rijen.get(g["naam"], "").split()))
     if rij is None:
         assert f"bij een nieuwe analyse {g['naam']}" not in volgtabel, ("geen omslag op p. 1", g["naam"])
         continue

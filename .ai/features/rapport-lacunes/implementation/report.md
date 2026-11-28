@@ -129,3 +129,37 @@ De controles `sh scripts/check.sh` en de volledige integratiesuite draaien op de
 de bouwlus. Voor de herstelcommit zijn de serverresultaten nog open. De live-Ahold-keten
 met EODHD/ESEF en de eigenaarstest in de browser zijn nog open. De lokale grensproef
 gebruikt de proefdocumenten uit het acceptatiescript en synthetische bedrijfs- en koersdata.
+
+## Herstel P1-F1 na live-acceptatie
+
+Checkpoint `619dea0`. De [opgeslagen acceptatierun](../../../../artifacts/acceptatie/verify-ahold-keten-live.log)
+stopte in stap 16 met `AssertionError: ('EV/EBITDA per scenario', 'VERKOPEN')`.
+Een nieuwe HTTP-download van de bewaarde Ahold-run, gevolgd door `pdftotext -raw`, reproduceerde
+dezelfde fout met de controle van het checkpoint (exit 1, `artifacts/p1-f1/voor.log`).
+P. 1 toont eerst ‘EV/EBITDA per scenario’ met KOPEN en direct daarna ‘Ander scenariogewicht’
+met VERKOPEN. De EV/EBITDA-aannametekst loopt over twee regels.
+
+- **Ahold-PDF, Resultaat 2.** Stap 16 van `scripts/verify-ahold-keten-live.sh` begrenst
+  elke gevoeligheid op p. 1 vóór het samenvoegen van de tekstregels. Daardoor kan de
+  VERKOPEN-zone van ‘Ander scenariogewicht’ niet bij ‘EV/EBITDA per scenario’ terechtkomen.
+  De functies van stap 16 draaiden tegen de bewaarde Ahold-run, met snapshot- en
+  documentgegevens uit het acceptatielog. De HTTP-download, tekstextractie en
+  `python3 artifacts/p1-f1/r2-controle.py` gaven exit 0 (`artifacts/p1-f1/stap-16.log`).
+  P. 2 toont de drie omslagen met hun naam, volledige aannametekst en zone onder
+  ‘bij een nieuwe analyse’. De geblokkeerde Tesco-variant en de EV/EBITDA-variant
+  ontbreken in de volgtabel.
+- **Faalproeven.** Dezelfde Python-controle gaf exit 1 wanneer op p. 2 achtereenvolgens
+  de naam, aanname, zone of het controlemoment was gewijzigd, of een Tesco-rij of
+  EV/EBITDA-rij was toegevoegd. De afzonderlijke logs staan onder `artifacts/p1-f1/`.
+- **PDF-grensproef.** De herhaalde lokale HTTP-proef met synthetische koers- en
+  bedrijfsdata gebruikte een naam van 80 tekens, vier boekjaren, de Ahold-gevoeligheden
+  en zes onderbouwingsvelden van elk 300 tekens. De PDF telde vijf pagina’s. De aangepaste
+  controle accepteerde alle vier omslagrijen. De controle volgde de volledige teksten voor
+  omzetblootstelling en deeloordelen van p. 4 naar hun afzonderlijke vindplaatsen en
+  extractierevisies op p. 5. `pytest -q -s -m "" -p no:cacheprovider tests/test_delivery_proof.py::test_delivery`
+  in de Compose-testcontainer gaf één geslaagde proef (exit 0, `artifacts/p1-f1/grensproef.log`).
+
+`sh -n scripts/verify-ahold-keten-live.sh`, compilatie van alle 21 ingebedde Python-blokken
+en `git diff --check` slaagden. Het herstel bestaat uit de controle in stap 16 en dit verslag.
+De volledige live-acceptatie, de eigenaarstest in de browser en laag 1 op deze herstelcommit
+blijven onderdeel van de serveracceptatie.
