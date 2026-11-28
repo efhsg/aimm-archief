@@ -11,7 +11,7 @@
 # een ontbrekend script weigert vóór de eerste Docker-actie, falen, time-out en
 # geen geheimen in uitvoer, logs of de .out van run (ook niet tijdens de aanroep), en
 # de weigeringen van live_project vóór elke Compose-actie; een nieuwe omgeving start;
-# na een afgekeurde proef start de hook api en web opnieuw.
+# na een afgekeurde proef start de hook api en web opnieuw; een weggevallen bron geeft exit 1.
 # De geheimen zijn synthetisch.
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-acceptance-start.sh' >&2; exit 2; }
@@ -161,6 +161,9 @@ case \$(cat "$ctl/mode") in
         echo "diagnose op stderr: \$key \$token" >&2
         fail "nagebootste fout"
         ;;
+    extern)
+        run sh -c 'echo "LEESRUN mislukt None None fout van de Claude CLI"; exit 1' || fail "nagebootste bronfout"
+        ;;
     noline) say "klaar zonder succesregel" ;;
     sleep) sleep 600 ;;
 esac
@@ -289,6 +292,14 @@ for secret in "$fake_key" "$fake_token"; do
 done
 say "  .out van run tijdens de aanroep zonder geheimen"
 expect_no_secrets
+
+begin "Weggevallen bron: exit 1 met de bronregel, geen afgekeurde proef"
+mode extern
+feature proef
+expect_rc 1
+expect 'externe bron niet beschikbaar (LEESRUN mislukt None None fout van de Claude CLI)'
+expect_not ACCEPTANCE_STEP
+expect_no_url
 
 begin "Exit 0 zonder ACCEPTATIEOMGEVING"
 mode noline

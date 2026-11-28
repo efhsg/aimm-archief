@@ -23,6 +23,8 @@
 # De laatste regel van de uitvoer is bij exit 0 of 3
 #   ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>
 # Bij exit 3 meldt de hook daarvoor de mislukte stap, foutregels en het logpad.
+# Stopt het script met 75 (een echte bron viel weg), dan is dat exit 1 met de bronregel:
+# geen afkeuring van de code; een nieuwe poging toetst dezelfde versie opnieuw.
 # De omgeving krijgt geen geheimen van aimm-dev,
 # behalve de EODHD-sleutel en de Claude-login (compose-setup.sh).
 # Weigert altijd in de hoofdmap: daar draait aimm-dev.
@@ -181,6 +183,12 @@ if [ -n "$script" ]; then
     case $rc in
         124 | 137)
             echo "Voorbereiding afgebroken: time-out na $available s; log: $log" >&2
+            exit 1
+            ;;
+        75)
+            bron=
+            [ "$redaction_failed" -eq 1 ] || bron=$(sed -n 's/^.*EXTERNE BRON NIET BESCHIKBAAR: //p' "$log" | tail -n 1)
+            echo "Voorbereiding gestopt: externe bron niet beschikbaar${bron:+ ($bron)}; probeer later opnieuw; log: $log" >&2
             exit 1
             ;;
         0)
