@@ -13,7 +13,7 @@ import math
 from collections.abc import Callable
 from typing import Any
 
-from aimm.report.canvas import Drawing, stringWidth, ticks
+from aimm.report.canvas import Drawing, glyph_width, stringWidth, ticks
 from aimm.report.text import citation_text, display_date, labelled_text
 from aimm.report.text import plain_text as plain
 
@@ -29,6 +29,7 @@ BLUE = "#1F5FA8"
 HISTORY = "#5B6573"
 COMPANION = "#AEB6C1"
 STRESS = "#A44E0D"
+GLYPHS = "−→←≈≥≤"
 STATUS = {
     "sterk": ("Sterk", "#EEF3F9", "#17487F"),
     "gemengd": ("Gemengd", "#F0F2F4", "#3D4652"),
@@ -80,7 +81,7 @@ def draw(c: Any, data: Data) -> None:
     cp = data["company_page"]
     x = 36
     w = 523
-    pen = Drawing(c, prefix="Het bedrijf", normalizer=plain, glyphs="−→←≈≥≤")
+    pen = Drawing(c, prefix="Het bedrijf", normalizer=plain, glyphs=GLYPHS)
     text, line, box = pen.text, pen.line, pen.box
     c.saveState()
     header_height = text(
@@ -639,37 +640,69 @@ def _cash_bridge(bridge: Data, top: float, text: TextFn, line: LineFn, box: BoxF
 
 
 def _cash_buffer(block: Data, top: float, text: TextFn, line: LineFn) -> None:
-    """AIMM: kas, buffer en bufferruimte per jaarultimo; bij een tekort het opgeslagen tekort."""
-    x = 343
-    w = 204
+    """AIMM: kas, buffer en bufferruimte per jaarultimo; bij een tekort het opgeslagen tekort.
+
+    Eén regel per jaarultimo. Lettergrootte en rijafstand volgen het aantal jaarrijen (8,5 pt,
+    anders 7,5 pt), de kolombreedtes de breedste afgeronde cel; past het niet, dan weigert het
+    rapport in plaats van rijen weg te laten."""
+    x = 339
+    w = 212
     th = text(labelled_text(block["title"]), x, top + 12, w, 11.1, True, maxh=28)
     ph = text(block["period"], x, top + 17 + th, w, 8.5, color=MUTED, maxh=22)
     cursor = top + 22 + th + ph
-    if not block["rows"]:
+    rows = block["rows"]
+    if not rows:
         text(block["note"], x, cursor + 4, w, 9.5, color=MUTED, maxh=top + 190 - cursor)
         return
-    cols = ((x, 34.0, 0), (x + 36, 34.0, 2), (x + 72, 34.0, 2), (x + 110, 94.0, 2))
-    for (left, width, align), label in zip(
-        cols, ("Jaar", "Kas", "Buffer", "Bufferruimte"), strict=True
-    ):
-        text(label, left, cursor, width, 8.5, True, MUTED, maxh=11, align=align)
-    cursor += 15
-    rows = block["rows"]
-    # Eén regel per jaarultimo; de rijafstand krimpt tot de regelhoogte, zodat ook een lange
-    # modelperiode (Opening t/m J9) in het blok past.
-    step = min(15.0, (top + 190 - cursor) / len(rows))
-    require(step >= 10.5, "kasbuffer past niet op de pagina.")
-    for row in rows:
-        last = (
+    header = ("Jaar", "Kas", "Buffer", "Bufferruimte")
+    cells = [
+        (
+            row["period"],
+            _amount(row["cash"]),
+            _amount(row["buffer"]),
             _amount(row["room"])
             if row["shortfall_label"] is None
-            else row["shortfall_label"] + " " + _amount(row["shortfall"])
+            else row["shortfall_label"] + " " + _amount(row["shortfall"]),
         )
-        cells = (row["period"], _amount(row["cash"]), _amount(row["buffer"]), last)
+        for row in rows
+    ]
+    short = [row["shortfall_label"] is not None for row in rows]
+    gap = 4.0
+    for size in (8.5, 7.5):
+        lead = size * 1.2
+        body = cursor + lead + 3
+        step = 15.0 if len(rows) == 1 else min(15.0, (top + 193 - lead - body) / (len(rows) - 1))
+        widths = [
+            max(
+                glyph_width(cell, "CB" if bold else "C", size, GLYPHS) + 1
+                for cell, bold in [(header[i], True)]
+                + [(r[i], i == 3 and s) for r, s in zip(cells, short, strict=True)]
+            )
+            for i in range(4)
+        ]
+        if step >= lead and sum(widths) + 3 * gap <= w:
+            break
+    require(
+        step >= lead and sum(widths) + 3 * gap <= w,
+        f"kasbuffer met {len(rows)} jaarrijen past niet leesbaar op de pagina.",
+    )
+    # Jaar links; de bedragkolommen rechts uitgelijnd en verdelen de overige breedte.
+    spare = (w - sum(widths) - 3 * gap) / 3
+    widths = [widths[0], *(width + spare for width in widths[1:])]
+    lefts = [x + sum(widths[:i]) + i * gap for i in range(4)]
+    cols = [
+        (left, width, 0 if i == 0 else 2)
+        for i, (left, width) in enumerate(zip(lefts, widths, strict=True))
+    ]
+    for (left, width, align), label in zip(cols, header, strict=True):
+        text(label, left, cursor, width, size, True, MUTED, maxh=lead + 0.5, align=align)
+    cursor = body
+    for values, tekort in zip(cells, short, strict=True):
         # Een tekort staat vet in de kleur van de stress.
-        short = row["shortfall_label"] is not None
-        styles = ((False, INK),) * 3 + ((short, STRESS if short else INK),)
-        line(x, cursor - 2, x + w, cursor - 2, "#E2E6EB", 0.4)
-        for (left, width, align), cell, (bold, color) in zip(cols, cells, styles, strict=True):
-            text(cell, left, cursor, width, 8.5, bold, color, maxh=10.5, align=align, min_size=7.5)
+        styles = ((False, INK),) * 3 + ((tekort, STRESS if tekort else INK),)
+        # Een scheidingslijn alleen als er ruimte tussen de regels is; anders raakt ze de cijfers.
+        if step - lead >= 2:
+            line(x, cursor - (step - lead) / 2, x + w, cursor - (step - lead) / 2, "#E2E6EB", 0.4)
+        for (left, width, align), cell, (bold, color) in zip(cols, values, styles, strict=True):
+            text(cell, left, cursor, width, size, bold, color, maxh=lead + 0.5, align=align)
         cursor += step

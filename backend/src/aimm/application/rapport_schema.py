@@ -1370,7 +1370,11 @@ def _kasblokken(ctx: _Context, basis: Document | None) -> Data:
     brug, buffer = _kasbrug(ctx, basis), _kasbuffer(basis)
     velden = ((brug, ("value",)), (buffer, ("cash", "buffer", "room", "shortfall")))
     cellen = [(rij, veld) for blok, namen in velden for rij in blok["rows"] for veld in namen]
-    deler, naam = _schaal([rij[veld] for rij, veld in cellen if rij[veld] is not None])
+    bedragen = [rij[veld] for rij, veld in cellen if rij[veld] is not None]
+    deler, naam = _schaal(bedragen)
+    # Haalt een bedrag op weergaveprecisie (1 decimaal) de volgende grens, dan geldt de
+    # volgende eenheid: 999.999,99 wordt 1,0 mln en niet 1000000,0.
+    deler, naam = _schaal([round(b / deler, 1) * deler for b in bedragen])
     for rij, veld in cellen:
         if rij[veld] is not None:
             rij[veld] /= deler

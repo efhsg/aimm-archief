@@ -40,7 +40,7 @@ vervallen.
 ### Resultaat 3 — p. 4, kasbuffer (M)
 
 `_kasbuffer` vervangt ‘Balans’. Bron: `scenarios[basis].liquiditeit`. Per jaar (Opening, J1…)
-staan kas, buffer en `ruimte`, één regel per jaar (zie R1-F1). Bij `soort` buffertekort of financieringstekort staat in plaats
+staan kas, buffer en `ruimte`, één regel per jaar (zie R1-F1 en R2-F1). Bij `soort` buffertekort of financieringstekort staat in plaats
 van de ruimte ‘Buffertekort’ of ‘Financieringstekort’ met het opgeslagen `tekort`, vet.
 Tekenfunctie: `company._cash_buffer`. Met de balans vervallen ook de balansafleiding
 uit snapshotstanden en het lezen van handwaarnemingen (`Rapportinvoer.waarnemingen`,
@@ -137,6 +137,91 @@ gedraaid op `pdftotext -raw` van fixture-PDF's (pdftotext uit
 - `sh -n scripts/verify-ahold-keten-live.sh`: geslaagd.
 - Integratiesuite en `--acceptatie` zijn niet zelf gedraaid (server en acceptatie).
 
+## Herstel na review — R2
+
+Eerst bepaald welke projectieduren het rapportpad ondersteunt. De rekenkern eist N ≥ H zonder
+bovengrens. Op de broncommit `b29a958` geeft de fixture-run (H=1, nul kas en buffer) vijf
+pagina's bij N = 9, 12, 20, 30, 40, 50, 60, 80 en 100; het rapportpad stelde dus geen grens.
+Het checkpoint `a9de0a9` weigerde vanaf N=12 (`artifacts/r2herstel/scripts/nproef.py`).
+
+### R2-F1 — kasbuffer bij H=1, N=12 (hoog)
+
+Wijziging in `company._cash_buffer`: lettergrootte en rijafstand volgen het aantal jaarrijen.
+Eerst 8,5 pt; passen de rijen niet, dan 7,5 pt (het minimum van de tekenlaag) met een
+rijafstand van minstens één regelhoogte (9 pt). De kolombreedtes volgen de breedste afgeronde
+cel per kolom, gemeten met `glyph_width`; de bedragkolommen verdelen de rest. Het blok gebruikt
+de binnenbreedte van het kader (x 339, 212 pt). De scheidingslijn staat alleen tussen regels als
+er ≥ 2 pt ruimte is; anders raakte ze de cijfers (beeldcontrole). Elke rij blijft één regel en
+elke cel één regel (`maxh` = regelhoogte). Past het niet, dan weigert het rapport met ‘kasbuffer
+met <n> jaarrijen past niet leesbaar op de pagina’; er valt geen rij weg.
+
+Waarom het nu geldt: tot en met N=12 (13 rijen) past de tabel op 8,5 pt; N=13 en N=14 (15 rijen)
+passen op 7,5 pt (rijruimte ≈ 124 pt; regelhoogte 10,2 resp. 9 pt). Het grootteverschil is zichtbaar
+in de beeldcontrole van N=12 en N=14.
+
+Bewijs:
+- `test_kasbuffer_toont_elk_jaar_van_een_lange_modelperiode`: run uit de rekenkern met H=1,
+  N=12, nul kas en buffer. Rijen Opening t/m J12, getekend `J12 | 0,0 | 0,0 | 0,0`, vijf
+  pagina's. Faalgeval: N=15 weigert met de melding hierboven. Op de checkpointcode faalt de
+  test (`kasbuffer past niet op de pagina`, `artifacts/r2herstel/oud-checkpoint.log`).
+- `artifacts/r2herstel/p4proef.log`: N=9, 12 en 14 geven vijf pagina's met elke jaarrij
+  getekend. `pdftotext -layout` van p. 4 (N=12, N=14) toont alle rijen; de beeldcontrole van
+  het blok bij N=12 en N=14 (`artifacts/r2herstel/pdf/*-p4.png`) is leesbaar.
+- Breedteproef (`artifacts/r2herstel/breedte.log`, rijen van een N=14-run vervangen):
+  financieringstekort 999,9 in elk jaar, buffertekort 999999,9 bij kas 999999,9 en
+  12345,6 mrd passen.
+
+### R2-F2 — beginkas €999.999,99 bij €100 omzet (hoog)
+
+Wijziging in `rapport_schema._kasblokken`: na de schaalkeuze uit de bedragen kiest `_schaal`
+opnieuw op de bedragen afgerond op weergaveprecisie (1 decimaal). Haalt een bedrag zo de
+volgende grens, dan geldt de volgende eenheid: 999.999,99 wordt ‘1,0’ onder ‘mln EUR’, niet
+`1000000,0`; 999.960.000 wordt ‘1,0’ onder ‘mrd EUR’, niet ‘1000,0 mln’. Daarnaast meet de
+kasbuffer de kolombreedte uit de afgeronde bedragen (R2-F1), zodat ook ‘999999,9’ past.
+`_schaal` zelf en de paginaschaal van de feiten blijven ongewijzigd.
+
+Bewijs:
+- `test_kasblokken_tonen_een_grote_beginkas_in_hun_eigen_eenheid`, drie gevallen uit de
+  rekenkern met €100 omzet: €2 mrd → ‘mrd EUR’, 2,0; €999.999,99 → ‘mln EUR’, 1,0;
+  €999.999,94 → ‘EUR’, 999999,9. Telkens getekend in kasbrug (`Beginkas`, `= Eindkas`) en
+  kasbuffer (`Opening | … | 0,0 | …`), vijf pagina's. Het geval €999.999,99 faalt op de
+  checkpointcode.
+- Schaalgrenzen (`artifacts/r2herstel/p4proef.log`): 999.999,94 → EUR 999999,9;
+  999.999,99 → mln 1,0; 1.000.000 → mln 1,0; 999.949.999 → mln 999,9; 999.960.000 → mrd 1,0;
+  10⁹ → mrd 1,0; 2·10⁹ → mrd 2,0. Alle vijf pagina's.
+
+### Acceptatieproef en beschermde punten
+
+- De R2-PDF-proef leest de eenheid al uit de PDF (kopregel kasbrug) en rekent daarmee; niet
+  gewijzigd. Droog gedraaid (`artifacts/r2herstel/proef/`, Python-deel uit het script,
+  `pdftotext -raw` in `aimm-rapport-214-test-backend-test` zonder netwerk): `n12`, `n9`,
+  `kas2mrd`, `kas999999_99`, `kas999999_94`, `kas999960000`, `kas999949999` geven elk exit 0 en
+  `KASBLOKKEN GETOETST`.
+- Feiten p. 4 en overige pagina's: `pdftotext -raw` van vier fixture-runs (standaard, tekort,
+  N=9, €2 mrd) op checkpoint- en herstelcode is gelijk, op de willekeurige run- en
+  revisie-id's van de fixture na (`artifacts/r2herstel/vergelijk/`). Rekenkern, rekenversie en
+  opgeslagen runs zijn niet aangeraakt.
+
+### Grens die blijft (melding)
+
+Niet elke ondersteunde projectieduur past leesbaar op p. 4. Concreet: een geldige v5-run met
+H=1, **N=15** en nul kas en buffer (16 jaarrijen) geeft ‘Het bedrijf: kasbuffer met 16
+jaarrijen past niet leesbaar op de pagina.’; de broncommit gaf voor die run vijf pagina's. Het
+blok (228 × 196 pt naast de kasbrug) houdt op 7,5 pt en 9 pt regelafstand 15 rijen (N ≤ 14).
+Twee kolomgroepen naast elkaar passen niet: alleen ‘Bufferruimte’ en ‘Financieringstekort 5,0’
+vragen samen al meer dan de halve breedte. Een tweede, theoretische breedtegrens: kas
+−999999,9 met ‘Financieringstekort 999999,9’ in één tabel (ongeschaald, net onder €1 mln)
+vraagt 219 pt bij 212 pt beschikbaar en weigert ook. Er is geen horizonlimiet toegevoegd; het
+rapport weigert in deze gevallen in plaats van rijen weg te laten. Een besluit over N > 14
+(bijv. kasbuffer over meer ruimte of naar een andere pagina) vraagt een specwijziging.
+
+### Controles na herstel R2
+
+- `cd backend && uv run --locked pytest -q tests/test_rapport.py`: 40 passed.
+- `sh scripts/check.sh`: `LAAG 1 GESLAAGD`, exit 0 (`artifacts/check-rapport-kasblokken-r2.log`).
+- `sh scripts/verify-select.sh HEAD` noemt `check.sh` en de integratiesuite; die laatste draait
+  de server en is niet zelf gedraaid. `--acceptatie` is niet gedraaid (live EODHD).
+
 ## Controles (eerste bouw)
 
 - `cd backend && uv run --locked pytest -q tests/test_rapport.py`: 36 passed.
@@ -162,8 +247,7 @@ gedraaid op `pdftotext -raw` van fixture-PDF's (pdftotext uit
   fundamentele lijn weg en daarna de historietegel.
 - De historietegel kan zo wegvallen (‘Wegens ruimte in rekenbijlage: historietegel’). Die
   terugval bestond al; de spec noemt hem niet.
-- Kasbuffer: vanaf N=12 (13 rijen) weigert het rapport met ‘kasbuffer past niet op de pagina’.
-  De spec noemt geen bovengrens voor N.
+- Kasbuffer: vanaf N=15 (16 rijen) weigert het rapport; zie ‘Grens die blijft’ onder R2.
 - Een run met een financieringstekort in elk van 9+ jaren strandt al op p. 1: de K(q)-reden is
   te lang voor het vaste voorpaginavak. Dat bestond al vóór deze bouw en valt buiten deze
   opdracht.

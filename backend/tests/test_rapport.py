@@ -800,23 +800,38 @@ def test_kasbuffer_toont_het_opgeslagen_tekort_met_zijn_soort(
 def test_kasbuffer_toont_elk_jaar_van_een_lange_modelperiode(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """R1-F1: een geldige run met H=1 en N=9 toont Opening t/m J9 op vijf pagina's."""
-    data = schema8(rapportinvoer(run_document(n=9)))
+    """R1-F1, R2-F1: een geldige run met H=1, N=12 en nul kas en buffer toont Opening t/m J12
+    op vijf pagina's; past de tabel niet, dan weigert het rapport in plaats van rijen weg te
+    laten."""
+    data = schema8(rapportinvoer(run_document(n=12)))
     rijen = data["company_page"]["cash_buffer"]["rows"]
-    assert [r["period"] for r in rijen] == ["Opening", *(f"J{j}" for j in range(1, 10))]
-    assert "J9 | 0,0 | 0,0 | 0,0" in _getekend(monkeypatch, data, "Het bedrijf")
+    assert [r["period"] for r in rijen] == ["Opening", *(f"J{j}" for j in range(1, 13))]
+    assert "J12 | 0,0 | 0,0 | 0,0" in _getekend(monkeypatch, data, "Het bedrijf")
+    with pytest.raises(ReportError, match="kasbuffer met 16 jaarrijen past niet leesbaar"):
+        render(schema8(rapportinvoer(run_document(n=15))))
 
 
+@pytest.mark.parametrize(
+    ("beginkas", "eenheid", "getoond"),
+    [
+        # R1-F2: €2 mrd naast €100 omzet.
+        (Decimal(2_000_000_000), "mrd EUR", "2,0"),
+        # R2-F2: 999.999,99 haalt op 1 decimaal de mln-grens; net eronder blijft het EUR.
+        (Decimal("999999.99"), "mln EUR", "1,0"),
+        (Decimal("999999.94"), "EUR", "999999,9"),
+    ],
+)
 def test_kasblokken_tonen_een_grote_beginkas_in_hun_eigen_eenheid(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, beginkas: Decimal, eenheid: str, getoond: str
 ) -> None:
-    """R1-F2: €2 mrd beginkas naast €100 omzet staat als 2,0 onder 'mrd EUR', op vijf pagina's."""
-    run: Any = run_document(opening={"cash": Decimal(2_000_000_000)})
-    assert _basis(run)["jaren"][0]["begin"]["cash"] == Decimal(2_000_000_000)
+    """Een grote beginkas naast €100 omzet staat kort onder de eenheid van de kasblokken, met
+    de eenheid die het afgeronde bedrag vraagt, op vijf pagina's."""
+    run: Any = run_document(opening={"cash": beginkas})
+    assert _basis(run)["jaren"][0]["begin"]["cash"] == beginkas
     data = schema8(rapportinvoer(run))
     brug, buffer = data["company_page"]["cash_bridge"], data["company_page"]["cash_buffer"]
-    assert brug["period"].startswith("mrd EUR · J1 vanaf ")
-    assert buffer["period"] == "mrd EUR · jaarultimo"
-    assert brug["rows"][0]["value"] == 2.0
+    assert brug["period"].startswith(f"{eenheid} · J1 vanaf ")
+    assert buffer["period"] == f"{eenheid} · jaarultimo"
     p4 = _getekend(monkeypatch, data, "Het bedrijf")
-    assert "Beginkas | 2,0" in p4 and "= Eindkas | 2,0" in p4
+    assert f"Beginkas | {getoond}" in p4 and f"= Eindkas | {getoond}" in p4
+    assert f"Opening | {getoond} | 0,0 | {getoond}" in p4
