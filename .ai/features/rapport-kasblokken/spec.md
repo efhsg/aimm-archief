@@ -23,7 +23,8 @@ toont ze niet.
    van de run (M) en de grondslag van `dividend` als economische uitkeringscapaciteit of dividendbeleid.
 3. **P. 4, kasbuffer (M).** Dit blok vervangt ‘Balans’. Het toont uit `scenarios[basis].liquiditeit` per jaar kas,
    buffer en bufferruimte (`ruimte`). Bij een tekort toont het in plaats van bufferruimte het opgeslagen `tekort`,
-   met ‘Buffertekort’ of ‘Financieringstekort’ volgens `soort`.
+   met ‘Buffertekort’ of ‘Financieringstekort’ volgens `soort`. Alle jaarrijen blijven leesbaar. De tabel begint op
+   p. 4 en loopt door op extra PDF-pagina’s als de volledige tabel daar niet leesbaar past.
 
 ## Meetbare acceptatie
 
@@ -33,7 +34,9 @@ toont ze niet.
   Bij kas −5 en buffer 30 toont p. 4 ‘Financieringstekort’ met 5, zie [MVP A.12, voorbeeld 5](../../../project/aimm_mvp.md#a12-doorgerekende-voorbeelden).
 - De opgeslagen jaarbrugcontrole `jaar 1 cash` van het Basispad in de Ahold-proef slaagt binnen haar
   [A.13-tolerantie](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles).
-- **Paginering:** het rapport blijft vijf pagina’s, ook bij de grensproef van rapport-tekstruimte.
+- **Paginering:** het rapport blijft vijf pagina’s zolang de volledige kasbuffertabel leesbaar op p. 4 past.
+  Als de volledige tabel daar niet leesbaar past, toont het rapport alle jaarrijen leesbaar op p. 4 en de vervolgpagina’s.
+  Dit geldt ook bij de grensproef van rapport-tekstruimte.
 - `sh scripts/check.sh` slaagt.
 
 ## Beoordeelbare acceptatie
