@@ -513,3 +513,94 @@ Basis: `ad8858f`.
 - `ruff check`, `ruff format --check` en `mypy` op `cover.py` en `test_rapport.py`: geslaagd.
 - `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’ (`artifacts/herstel-voorpagina-r12-check.log`).
 - De integratiesuite en de live-proef `--acceptatie` heb ik niet gedraaid. Uitkomst: onbekend.
+
+<!-- promptmanager-loop-run-trace run=231 -->
+## Runspoor looprun #231
+
+Dit runspoor vat het opgeslagen bewijs van looprun #231 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 231
+- Keten: `Implementation loop`
+- Branch: `delivery/run-231-rapport-voorpagina` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `f62ed0a2fe9a`, spec `9b52e7c27fda`
+
+### Release
+
+- Releasecommit: `60d2f781be63`
+- Mergecommit: `1362917e01ba`
+- Gedeployde commit: `1362917e01ba`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `f62ed0a2fe9a`, spec `9b52e7c27fda`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `f62ed0a2fe9a`, spec `9b52e7c27fda`
+- Eerdere controlerondes: 12
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `d893543a98dc`, spec `00e23d236af7`, bevindingen: 7
+  - hoog: De verplichte Ahold-acceptatie stopt in de voorstap 'uitkering' met een AssertionError, omdat die voor een nieuw aangemaakte run versie 5 eist terwijl de rekenkern versie 6 opslaat.
+  - hoog: De verplichte R2-proef verwacht voor het opgeslagen risico ‘Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie.’ de tekst ‘RISICO · O \[ontbreekt: kop\]’, terwijl resultaat 3 vereist dat de PDF de geldige kop ‘Proef’ toont.
+  - hoog: De Ahold-proef kan slagen met verkeerde netto-omzetbedragen bij de drie boekjaren, omdat de controle alleen de groeipercentages leest terwijl de meetbare acceptatie ook de omzetbedragen en bronmarkeringen van #17b moet toetsen.
+  - hoog: Bij boekjaren 2022–2025 met ontbrekende netto-omzet in 2024 toont #17b de jaren 2022, 2023 en 2025, terwijl het ontwerp de laatste drie boekjaren vereist en dus voor 2024 een lacune moet tonen.
+  - hoog: Bij een geldige v5-run zonder afgesloten boekjaren toont alleen kasrendement ‘niet in deze versie’, terwijl resultaat 1 die tekst ook vereist voor underlying marge, omzetgroei en nettoschuld/EBITDA.
+  - hoog: Bij een passende curve met een numeriek q-anker met status ‘conditioneel’, bijvoorbeeld door een buffertekort in een gewogen scenario, publiceert #19b een ‘Kopen vanaf’-tick terwijl de ontwerpregel voor onbruikbare ankers de opgeslagen status en het weglaten van de tick vereist.
+  - hoog: Bij twee marges van 12,0% in hetzelfde boekjaar overlappen de twee labels van #17a doordat hun middelpunten 20 pagina-eenheden uit elkaar staan en elk label breder is, terwijl resultaat 5 bij overloop HTTP 409 met ‘Voorpagina’ vereist.
+  - Tegelijk met de controles (item #3643): controles green in 65 s, review in 187 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `e23cc5f51c69`, spec `00e23d236af7`, bevindingen: 3
+  - hoog: De omzetcontrole van de Ahold-proef slaagt ook als de PDF de bedragen en bronmarkeringen van 2023 en 2025 omwisselt, omdat zij die combinaties over heel p. 1 zoekt terwijl de meetbare Ahold-acceptatie en #17b omzet en bronmarkeringen per boekjaar vereisen.
+  - hoog: Een berekende v6-run met een passende EV/EBITDA-curve, een buffertekort in Negatief en ontbrekende huidige en historische multiples geeft HTTP 409 met ‘min() iterable argument is empty’, omdat na het weglaten van de drie conditionele ankers de as leeg is terwijl resultaat 2 en de bijbehorende ontwe…
+  - hoog: Bij twee marges van 12,0% in 2023, twee van 4,0% in zowel 2024 als 2025 en een Basis-marge van 10,0% levert de renderer een PDF waarin de gestippelde modellijn door de vier labels ‘4,0’ loopt, terwijl resultaat 5 bij tekstoverloop HTTP 409 met ‘Voorpagina’ vereist.
+  - Tegelijk met de controles (item #3650): controles green in 64 s, review in 171 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `0ed4d1a4b0c8`, spec `00e23d236af7`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #3657): controles green in 69 s, review in 75 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `052b9277e836`, spec `00e23d236af7`, bevindingen: 2
+  - hoog: Bij de Ahold-herstelproef met koersgrenzen €34,75 en €36,49 blijft het middelste vlak leeg: HOUDEN staat op y 318 boven het vlak op y 338–372, hoewel het label van 49,8 eenheden in het vlak van 61,8 eenheden past en resultaat 2 via ontwerpelement #13 het label gecentreerd in het vlak vereist.
+  - hoog: Bij een berekende v6-run met P0 €100, een eis van 2%, een houdgrens van 1% en een gewogen IRR van 0% leidt de nieuwe plaatsing tot HTTP 409 met ‘Voorpagina’, hoewel het volledige label op x 341,7–425,4 binnen de kaart vrij van beide lijnen en de ruit past volgens resultaat 2 en ontwerpelement #18b.
+  - Tegelijk met de controles (item #3668): controles green in 67 s, review in 131 s
+- Reviewronde 5: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `92d6cb66f9c3`, spec `00e23d236af7`, bevindingen: 2
+  - hoog: Bij een berekende v6-run met P0 €100, verkoopprijs €106, eis 6,3% en houdgrens 5,3% tekent de nieuwe plaatsing HOUDEN in het vlak, waarna de koersstreep de O deels bedekt en de renderer toch een PDF levert, terwijl resultaat 2 een leesbaar zonelabel (#13) vereist en resultaat 5 bij overloop HTTP 40…
+  - hoog: Bij een berekende v6-run met P0 €100, eis 16,5% en vier gelijkgewogen scenario-IRR’s van −1,3%, 5,5%, 10,0% en 21,0% veroorzaakt de extra speling HTTP 409 met ‘Voorpagina’, hoewel ‘gewogen 8,8%’ op x 112–195,7 vrij van de rijtitel, beide lijnen en de ruit past volgens resultaat 2 en ontwerpelement …
+  - Tegelijk met de controles (item #3675): controles green in 63 s, review in 121 s
+- Reviewronde 6: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `9f2d0ae0b3b5`, spec `00e23d236af7`, bevindingen: 2
+  - hoog: Bij een berekende v6-run met P0 €100, verkoopprijs €106, eis 6,3% en houdgrens 5,3% levert de renderer een PDF met HOUDEN op y 318 boven het lege Houden-vlak op y 338–372, terwijl resultaat 2 via #13 het label in het vlak vereist en resultaat 5 bij tekstoverloop HTTP 409 met ‘Voorpagina’ voorschrij…
+  - hoog: Bij een berekende v6-run met P0 €100, eis 16,5% en vier gelijkgewogen scenario-IRR’s van −1,0%, 4,2%, 10,0% en 21,0% veroorzaakt de resterende breedtespeling HTTP 409 met ‘Voorpagina’, hoewel ‘gewogen 8,6%’ op x 110,50–193,19 vrij van de rijtitel, beide lijnen en de ruit past en resultaat 2 via #18…
+  - Tegelijk met de controles (item #3682): controles green in 74 s, review in 145 s
+- Reviewronde 7: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `b2033a67c40c`, spec `00e23d236af7`, bevindingen: 2
+  - hoog: Bij een v6-run met P0 €100, verkoopprijs €106, eis 5%, houdgrens 4,12% en slotbereik €92,50–€100 geeft de renderer HTTP 409 met ‘Voorpagina’ doordat V0 de ondergrens naar €89 trekt, terwijl op de voorgeschreven as van €90–€104 (resultaat 2, #11) het label HOUDEN gecentreerd en vrij van de koersstre…
+  - hoog: De verplichte PDF-proef voor passende en afwijkende curvegrondslag schakelt de koersladder uit, waardoor zij slaagt voor beide proefruns met P0 €100 en koopgrens €50,93 terwijl de volledige renderer voor beide HTTP 409 met ‘Voorpagina: … zone KOPEN’ geeft en de vereiste curvelacune daardoor op geen…
+  - Tegelijk met de controles (item #3689): controles red in 66 s, review in 140 s
+- Reviewronde 8: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `5fa71bc6d144`, spec `00e23d236af7`, bevindingen: 3
+  - hoog: De verplichte curveproef schakelt de koersladder uit, waardoor zij slaagt terwijl beide proefruns met P0 €100 en K(q) €50,93 via de volledige renderer stoppen met HTTP 409 ‘Voorpagina … zone KOPEN’ voordat p. 1 en p. 3 de vereiste omslaginformatie kunnen tonen.
+  - hoog: Bij een v6-run met P0 €100, V0 €90,91 en een slotbereik van €100–€130 tekent de PDF V0 op de asgrens van €98 en overlappen de twee stippen, doordat hun middelpunten 8,9 pagina-eenheden uit elkaar liggen bij een diameter van 12, waardoor de vergelijking op de gedeelde koersas van resultaat 2 (#9 en …
+  - hoog: De verplichte PDF-proef voor terugval zonder advies stopt vóór de controle van resultaat 3, omdat de eerste run met P0 €50 en houdprijs €86,38 HTTP 409 ‘Voorpagina … zone VERKOPEN’ geeft waar de proef een PDF met de modelzone verwacht.
+  - Tegelijk met de controles (item #3700): controles red in 68 s, review in 215 s
+- Reviewronde 9: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `8844473bf59d`, spec `1bf86d975867`, bevindingen: 1
+  - hoog: Bij een berekende v6-run met P0 €100, verkoopprijs €104, eis 8,4%, houdgrens 8,3% en slotbereik €100–€130 zet de PDF HOUDEN boven de balk, 73,7 pagina-eenheden uit het midden van zijn zone, doordat alle uitgeweken labels dezelfde rij moeten delen, terwijl HOUDEN direct onder de zone gecentreerd pas…
+  - Tegelijk met de controles (item #3713): controles green in 76 s, review in 205 s
+- Reviewronde 10: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `726058f42f52`, spec `1bf86d975867`, bevindingen: 1
+  - hoog: Bij een berekende v6-run met P0 €100, verkoopprijs €105, eis 4,6%, houdgrens 3,5% en slotbereik €100–€190 zet de PDF HOUDEN 97 pagina-eenheden uit het zonemidden boven de balk, terwijl het label rechts van ‘nu €100,00’ leesbaar past op x 110,93–161,76 met 71,4 eenheden verschuiving en een kortere v…
+  - Tegelijk met de controles (item #3724): controles green in 70 s, review in 147 s
+- Reviewronde 11: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `68ab42d63f7a`, spec `9b52e7c27fda`, bevindingen: geen bevindingen
+- Reviewronde 12: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `bf49a3cb2342`, spec `9b52e7c27fda`, bevindingen: 1
+  - hoog: Een berekende v6-run met P0 €99,00 en V0 €1.818.181.909,09 buiten de koersas krijgt HTTP 409 met ‘Voorpagina’ door de vaste tussenruimte, terwijl dezelfde run met de volledige labels op x 680,38–732,81 en x 737,81–851,00 bij 7,61 pt een leesbare PDF van vijf pagina’s oplevert en resultaat 2 (#9) en…
+  - Tegelijk met de controles (item #3740): controles green in 71 s, review in 133 s
+- Reviewronde 13: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `f62ed0a2fe9a`, spec `9b52e7c27fda`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `1d85de6650d1`: AFKEUREN
+  - P1-F1: Expected: De koersladder toont KOPEN, HOUDEN en VERKOPEN bij verschillende koersgrenzen. Observed: Het middelste vlak tussen de koersgrenzen heeft geen label. Evidence: De weergave van p. 1 toont KOPEN en VERKOPEN, met een leeg vlak tussen €34,75 en €36,49. design.md, element 13, schrijft daar HOUD…
+  - P1-F2: Expected: De scenariokaart toont het gewogen rendement leesbaar bij de ruit. Observed: De verticale nullijn loopt door de tekst van het gewogen rendement. Evidence: Op p. 1 snijdt de nullijn de waarde in ‘gewogen 3,8%’. design.md beschrijft het label bij element 18b.
+  - P1-F3: Expected: De kaart Omslag meldt dat de historie ontbreekt. Observed: Het onderschrift herhaalt dezelfde melding. Evidence: P. 1 toont onder het spoor ‘eigen historie \[ontbreekt: historie\] · \[ontbreekt: historie\]’. design.md beschrijft het onderschrift bij element 19b.
+- Versie `60d2f781be63`: ONVOLLEDIG
+
+### Eigenaarsbesluiten
+
+- 2026-11-28 23:45:30: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

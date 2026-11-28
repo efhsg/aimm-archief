@@ -963,7 +963,7 @@ V4-runs behouden hun opgeslagen uitkomsten.
 | Percentielband historische alternatieven | **Geldig · afwijking van skill** · `historical_distribution` telt rollende vensters, die bij H > 1 overlappen en zo een band suggereren die de reeks niet draagt. | Bewaar het aantal niet-overlappende vensters ⌊jaren/H⌋. Vanaf 30 daarvan p10 en p90 over alle rollende H-jaarsvensters met de bestaande interpolatie; daaronder beide leeg met het aantal in de beperking. Min, max, gemiddelde en verliesfrequentie blijven op de rollende reeks. Getallen `atol = 1e−9`, `rtol = 1e−8`; aantallen exact. |
 | Gewicht verliesscenario’s en gewogen IRR | **Geldig · afwijking van skill** · `audit_common.stock_distribution` noemt de som van scenariogewichten een verlieskans en het gewogen rendement een gemiddelde. | `gewicht_verliesscenarios` vervangt `modelverlieskans` en `modelverdeling.gewogen_irr` vervangt `modelverdeling.mean`. Alleen de naam wijzigt; de waarde is exact gelijk aan v4. |
 
-Rekenversie 6 voegt vier rapportvelden toe ([rapport-voorpagina](../.ai/features/rapport-voorpagina/spec.md#resultaat));
+Rekenversie 6 voegt vier rapportvelden toe ([rapport-voorpagina](../.ai/features/.archive/rapport-voorpagina/spec.md#resultaat));
 de regels hierboven gelden ongewijzigd en v5-runs tonen bij deze velden ‘niet in deze versie’.
 Per boekjaar: underlying marge, omzetgroei tegen het direct voorafgaande boekjaar en
 nettoschuld/EBITDA op balansdatum; per run: kasrendement J1 (FCFE van Basis in jaar 1 op
