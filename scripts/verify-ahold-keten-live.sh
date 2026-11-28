@@ -241,12 +241,19 @@ $(git worktree list --porcelain | sed -n 's/^worktree //p')
 WERKBOMEN
 # De effectieve, niet-geheime instellingen van de basisimport en de documentlezing: de api-
 # container van het koude pad (dezelfde Compose-voorrang, shell boven env-bestand) laat de
-# loaders van de backend ze bepalen, met hun standaardwaarden.
+# loaders van de backend ze bepalen, met hun standaardwaarden. Daarbij de SHA-256 van de CLI
+# die de documentlezing in de gebouwde image start: zo telt ook een nieuwe versie via
+# `latest` of een buildrefresh, die niet in de configuratie staat.
 basis_instellingen() {
     dc run --rm --no-deps -T api python -c '
+import hashlib, shutil
 from aimm.application.config import load_ai_settings, load_eodhd_settings
 ai, eodhd = load_ai_settings(), load_eodhd_settings()
-print(f"AIMM_AI_PROVIDER={ai.provider}\nAIMM_CLAUDE_MODEL={ai.claude_model}\nEODHD_BASE_URL={eodhd.base_url}")' 2>>"$log"
+cli = shutil.which(ai.provider)
+with open(cli, "rb") as binary:
+    digest = hashlib.file_digest(binary, "sha256").hexdigest()
+print(f"AIMM_AI_PROVIDER={ai.provider}\nAIMM_CLAUDE_MODEL={ai.claude_model}\nEODHD_BASE_URL={eodhd.base_url}")
+print(f"AI_CLI={cli} sha256={digest}")' 2>>"$log"
 }
 # De sleutel: de gecommitte migraties, basiscode en de Compose-configuratie die de bronnen
 # kiest (source_commit start eist een schone werkboom), de effectieve instellingen ($1) en
