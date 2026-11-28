@@ -27,7 +27,9 @@ de proefdata. De eigenaar opent en kijkt. Voor live-data begint precies één re
 Acceptatietest eigenaar (bij een bugfix onder Acceptatie) met
 `` `sh scripts/verify-<naam>-live.sh --acceptatie` ``. De hook draait het script in de
 acceptatieomgeving. De proef leest `artifacts/acceptatie/verify-<naam>-live.log`.
-Gebruik hiervoor geen `--keep`.
+Gebruik hiervoor geen `--keep`. De ketenproef zet dan de basisimport terug uit een momentopname
+en draait alleen de stappen die de opdrachtmap noemen, met hun afhankelijkheden; een opdracht die
+haar uitbreidt, zet haar map bij haar stappen in de stappentabel.
 
 Een spec bouwt voor elk aandeel (een concreet aandeel is proefgeval), gebruikt
 bestaande mechanismen in plaats van een tweede route, en geeft een verwacht getal een

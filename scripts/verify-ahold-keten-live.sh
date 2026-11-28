@@ -1,7 +1,13 @@
 #!/bin/sh
 # Ahold door de analyseketen in een leeg wegwerpproject.
 # Start vanuit de runworktree met sh scripts/verify-ahold-keten-live.sh [--keep | --acceptatie].
+# Zonder opties: alle stappen. --keep: alle stappen behalve die met keep=nee in de tabel; het
+# project blijft staan. --acceptatie: de basisimport komt uit een momentopname (anders koud
+# opgebouwd en bewaard) en daarna draaien alleen de stappen van de opdracht uit
+# PROMPTMANAGER_TASK_PATH met hun afhankelijkheden; aan het eind logt de proef 'warm' of
+# 'koud', de scriptduur, de stappenduur en de voorbereidingstijd.
 set -eu
+t_start=$(date +%s%3N)
 acceptatie=
 case "${1:-}" in
     "") mode=run ;;
@@ -24,15 +30,68 @@ CLAUDE_CODE_OAUTH_TOKEN=$claude_token
 AIMM_AI_PROVIDER=claude
 export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 
+# Stappen na de basis, in uitvoervolgorde: id, keep (ja: ook bij --keep), de opdrachtmappen
+# die de stap toetst en de stappen waarvan hij gegevens gebruikt (- voor geen). Met
+# --acceptatie draaien de stappen die de map van PROMPTMANAGER_TASK_PATH noemen, met hun
+# afhankelijkheden; noemt geen stap die map, dan de Ahold-ouderrun.
+stappen='
+ouderrun        ja  08-ahold-keten                                                         -
+marge           ja  08-ahold-keten                                                         ouderrun
+ontbrekend      ja  08-ahold-keten                                                         -
+regressie       ja  08-ahold-keten                                                         ouderrun
+verkoop         ja  09-verkoop-omslag                                                      ouderrun
+terugvullen     ja  09-verkoop-omslag                                                      verkoop
+verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
+apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave                           ouderrun,marge
+nieuweanalyse   ja  nieuwe-analyse                                                         apitoon
+profiel         nee r1-rekenregels-skill                                                   -
+uitkering       nee r1-herstel                                                             apitoon
+r2run           nee r2-rapport,rapport-gevoeligheden-argumenten                            uitkering,verkoop
+r2documenten    nee r2-rapport                                                             -
+r2advies        nee r2-rapport                                                             r2run,r2documenten
+r2rapport       nee r2-rapport,rapport-maatstaf-en-periode,rapport-gevoeligheden-argumenten r2advies
+kasblokken      nee rapport-kasblokken                                                     r2rapport
+tekstruimte     nee rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken r2advies,kasblokken
+advies          ja  19-beslissen                                                           ouderrun,marge
+usd             ja  18-analysescherm,analysescherm-ruwe-weergave                           -
+usdadvies       ja  19-beslissen                                                           usd
+web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
+'
+if [ -n "$acceptatie" ]; then
+    selectie_modus=acceptatie
+    taak=$(basename "${PROMPTMANAGER_TASK_PATH:-geen}")
+else
+    selectie_modus=$mode
+    taak=
+fi
+selectie=$(printf '%s\n' "$stappen" | awk -v modus="$selectie_modus" -v taak="$taak" '
+    NF == 4 { n++; id[n] = $1; keep[$1] = $2; mappen[$1] = "," $3 ","; deps[$1] = $4 }
+    END {
+        for (i = 1; i <= n; i++) {
+            s = id[i]
+            if (modus == "run" || (modus == "keep" && keep[s] == "ja") ||
+                (modus == "acceptatie" && index(mappen[s], "," taak ","))) { kies[s] = 1; k++ }
+        }
+        if (!k) kies["ouderrun"] = 1
+        do {
+            nieuw = 0
+            for (i = 1; i <= n; i++) {
+                if (!(id[i] in kies)) continue
+                m = split(deps[id[i]], d, ",")
+                for (j = 1; j <= m; j++) if (d[j] != "-" && !(d[j] in kies)) { kies[d[j]] = 1; nieuw = 1 }
+            }
+        } while (nieuw)
+        for (i = 1; i <= n; i++) if (id[i] in kies) printf "%s ", id[i]
+    }')
+
 source_commit start
 begin "Lege database en API"
 live_project
-must dc build db api
-[ "$mode" != keep ] || must dc build web
+say "Stappen${taak:+ voor opdracht $taak}: $selectie"
+must dc build db api web
 must dc up -d --wait db
-must dc run --rm -T migrate
-must dc up -d --wait api
 
+# basis:begin — de sleutel van de momentopname hasht dit blok, met de migraties en de basiscode.
 api='
 import json, os, sys, time, urllib.request
 
@@ -122,19 +181,24 @@ elif command == "snapshot":
     print(snapshot["id"])
 '
 call_api() { dc exec -T api python -c "$api" "$@"; }
-must call_api
-security_id=$(cat "$out")
+# De basisimport, live: lege database met migraties, Ahold, EODHD, ESEF, kalender, Q4-berichten
+# en het snapshot. Zet security_id en snapshot_id, de toetsinvoer van de latere stappen.
+basis() {
+    must dc run --rm -T migrate
+    must dc up -d --wait api
+    must call_api
+    security_id=$(cat "$out")
 
-begin "EODHD-koersen, fundamentals en vijf ESEF-boekjaren importeren"
-for dataset in eod fundamentals; do
-    must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset "$dataset"
-done
-must dc run --rm -T api aimm import esef "$security_id"
+    begin "EODHD-koersen, fundamentals en vijf ESEF-boekjaren importeren"
+    for dataset in eod fundamentals; do
+        must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset "$dataset"
+    done
+    must dc run --rm -T api aimm import esef "$security_id"
 
-begin "Boekjaarkalender 2020–2025"
-while read -r year first last; do
-    must dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar         --label "$year" --begin "$first" --einde "$last" --eodhd "$year-12-31" --bron "Ahold Q4 $year"
-done <<'CALENDAR'
+    begin "Boekjaarkalender 2020–2025"
+    while read -r year first last; do
+        must dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar         --label "$year" --begin "$first" --einde "$last" --eodhd "$year-12-31" --bron "Ahold Q4 $year"
+    done <<'CALENDAR'
 2020 2019-12-30 2021-01-03
 2021 2021-01-04 2022-01-02
 2022 2022-01-03 2023-01-01
@@ -142,12 +206,12 @@ done <<'CALENDAR'
 2024 2024-01-01 2024-12-29
 2025 2024-12-30 2025-12-28
 CALENDAR
-must call_api "$security_id" kwartalen
+    must call_api "$security_id" kwartalen
 
-begin "Q4-berichten toevoegen en per document laten lezen"
-while read -r url; do
-    must call_api "$security_id" document "$url"
-done <<'DOCUMENTS'
+    begin "Q4-berichten toevoegen en per document laten lezen"
+    while read -r url; do
+        must call_api "$security_id" document "$url"
+    done <<'DOCUMENTS'
 https://www.aholddelhaize.com/media/qkrfrcpb/ahold-delhaize-q4-2021-summary-report.pdf
 https://media.aholddelhaize.com/media/witnloxp/interim-report-q4-2022.pdf
 https://media.aholddelhaize.com/media/tbpm0n3o/interim-report-q4-2023.pdf
@@ -155,16 +219,126 @@ https://media.aholddelhaize.com/media/iyrlp2fe/interim-report-q4-2024.pdf
 https://media.aholddelhaize.com/media/bdsnpbxm/ahold-delhaize-q4-2025-summary-report.pdf
 DOCUMENTS
 
-begin "Snapshot op 20 november 2026"
-must call_api "$security_id" snapshot
-snapshot_id=$(cat "$out")
+    begin "Snapshot op 20 november 2026"
+    must call_api "$security_id" snapshot
+    snapshot_id=$(cat "$out")
+}
+# basis:einde
+
+# Momentopnamen van de basisimport, alleen voor --acceptatie: buiten Git en buiten elke worktree.
+momentopnamen=$HOME/.cache/aimm-acceptatie-momentopnamen
+case $momentopnamen/ in
+    "$root"/*) fail "momentopnamen mogen niet in de worktree staan" ;;
+esac
+# De sleutel: de gecommitte migraties en basiscode (source_commit start eist een schone
+# werkboom) en het basisblok van dit script.
+basis_sleutel() {
+    {
+        git ls-files -s -- backend/migrations backend/src/aimm/evidence backend/src/aimm/securities \
+            backend/src/aimm/text_search.py backend/src/aimm/application/use_cases.py \
+            backend/src/aimm/application/bootstrap.py backend/src/aimm/application/cli.py \
+            backend/src/aimm/application/http.py backend/src/aimm/application/config.py \
+            backend/pyproject.toml backend/uv.lock docker/backend.Dockerfile docker/db.Dockerfile \
+            docker/db-init.sh
+        sed -n '/^# basis:begin/,/^# basis:einde/p' "$root/scripts/verify-ahold-keten-live.sh"
+    } | sha256sum | cut -c1-16
+}
+dump_database() { dc exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' >"$1"; }
+herstel_database() {
+    dc exec -T db sh -c 'psql -X -q -v ON_ERROR_STOP=1 -o /dev/null -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <"$1"
+}
+documentenlijst() {
+    dc exec -T api sh -c 'cd /data/documents && find . -type f | LC_ALL=C sort | xargs -r sha256sum' >"$1"
+}
+herstel_documenten() {
+    dc run --rm --no-deps -T api sh -c 'tar -x -C /data/documents &&
+        cd /data/documents && find . -type f | LC_ALL=C sort | xargs -r sha256sum' <"$1" >"$2"
+}
+# Database (zonder de willekeurige \restrict-regels van pg_dump), bronbestanden en toetsinvoer.
+vingerafdruk() {
+    {
+        sed '/^\\\(un\)\{0,1\}restrict /d' "$1" | sha256sum
+        sha256sum <"$2"
+        sha256sum <"$3"
+    } | sha256sum | cut -c1-64
+}
+sluit_toegang() {
+    unset EODHD_API_KEY
+    CLAUDE_CODE_OAUTH_TOKEN=
+    AIMM_AI_PROVIDER=
+    export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+}
+scratch=$(mktemp -d "$root/artifacts/.$verify_name-XXXXXX")
+
+basis_bron=koud
+if [ -n "$acceptatie" ]; then
+    sleutel=$(basis_sleutel)
+    opname=$momentopnamen/$sleutel
+    if [ ! -f "$opname/gemaakt" ]; then
+        reden="geen momentopname voor sleutel $sleutel"
+    elif [ $(($(date +%s) - $(cat "$opname/gemaakt"))) -ge 604800 ]; then
+        reden="momentopname $sleutel is ouder dan zeven dagen"
+    else
+        basis_bron=warm
+        reden="momentopname $sleutel van $(date -u -d "@$(cat "$opname/gemaakt")" +%FT%TZ)"
+    fi
+    say "Basisimport $basis_bron: $reden"
+fi
+
+if [ "$basis_bron" = warm ]; then
+    begin "Basisimport terugzetten uit momentopname $sleutel"
+    sluit_toegang
+    must herstel_database "$opname/database.sql"
+    must herstel_documenten "$opname/documenten.tar" "$scratch/documenten.lijst"
+    security_id=$(sed -n 's/^security_id=//p' "$opname/toetsinvoer")
+    snapshot_id=$(sed -n 's/^snapshot_id=//p' "$opname/toetsinvoer")
+    must dump_database "$scratch/database.sql"
+    afdruk=$(vingerafdruk "$scratch/database.sql" "$scratch/documenten.lijst" "$opname/toetsinvoer")
+    [ "$afdruk" = "$(cat "$opname/vingerafdruk")" ] ||
+        fail "teruggezette database, bronbestanden of toetsinvoer wijken af van de koude opbouw"
+    say "Basis-vingerafdruk $afdruk gelijk aan de koude opbouw ($(wc -l <"$scratch/documenten.lijst") bronbestanden)"
+    rm -f "$scratch/database.sql"
+else
+    basis
+fi
+
+if [ "$basis_bron" = koud ] && [ -n "$acceptatie" ]; then
+    begin "Momentopname $sleutel bewaren"
+    (umask 077 && mkdir -p "$momentopnamen") || fail "kan $momentopnamen niet maken"
+    # Afgebroken opslag en verlopen opnamen van eerdere aanroepen opruimen.
+    find "$momentopnamen" -mindepth 1 -maxdepth 1 -name '.*' -mmin +120 -exec rm -rf {} +
+    for oud in "$momentopnamen"/*/gemaakt; do
+        [ ! -f "$oud" ] || [ $(($(date +%s) - $(cat "$oud"))) -lt 604800 ] || rm -rf "$(dirname "$oud")"
+    done
+    nieuw=$(mktemp -d "$momentopnamen/.nieuw-$sleutel-XXXXXX") || fail "geen tijdelijke map in $momentopnamen"
+    printf 'security_id=%s\nsnapshot_id=%s\n' "$security_id" "$snapshot_id" >"$nieuw/toetsinvoer"
+    must dump_database "$nieuw/database.sql"
+    must documentenlijst "$nieuw/documenten.lijst"
+    must dc exec -T api tar -C /data/documents -cf - . >"$nieuw/documenten.tar"
+    for geheim in "$eodhd_key" "$claude_token" "$(env_value AIMM_API_KEY)" "$(env_value POSTGRES_PASSWORD)" \
+        "$(env_value AIMM_DB_APP_PASSWORD)" "$(env_value AIMM_DB_TEST_PASSWORD)"; do
+        [ -z "$geheim" ] || ! grep -qaF -e "$geheim" "$nieuw"/* ||
+            { rm -rf "$nieuw"; fail "momentopname bevat een geheim; niet bewaard"; }
+    done
+    vingerafdruk "$nieuw/database.sql" "$nieuw/documenten.lijst" "$nieuw/toetsinvoer" >"$nieuw/vingerafdruk"
+    date +%s >"$nieuw/gemaakt"
+    # Pas na het hernoemen bestaat de opname onder haar sleutel; een afgebroken opslag laat
+    # alleen een .nieuw-map achter en de volgende aanroep bouwt koud op.
+    if [ -d "$opname" ]; then
+        mv -T "$opname" "$momentopnamen/.oud-$sleutel-$$" || fail "kan verlopen momentopname niet vervangen"
+    fi
+    mv -T "$nieuw" "$opname" || { rm -rf "$nieuw"; say "Een andere aanroep bewaarde $sleutel al"; }
+    rm -rf "$momentopnamen/.oud-$sleutel-$$"
+    say "Basis-vingerafdruk $(cat "$opname/vingerafdruk") van de koude opbouw ($(wc -l <"$opname/documenten.lijst") bronbestanden); momentopname $opname"
+fi
 
 begin "Leverancierstoegang sluiten en Evidence tellen"
-unset EODHD_API_KEY
-CLAUDE_CODE_OAUTH_TOKEN=
-AIMM_AI_PROVIDER=
-export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
-must dc up -d --wait --no-deps --force-recreate api
+sluit_toegang
+if [ "$mode" = keep ]; then
+    must dc up -d --wait --no-deps --force-recreate api web
+else
+    must dc up -d --wait --no-deps --force-recreate api
+fi
 must dc exec -T api python -c '
 import os
 assert "EODHD_API_KEY" not in os.environ
@@ -179,7 +353,23 @@ counts='SELECT (SELECT count(*) FROM evidence.imports), (SELECT count(*) FROM ev
 db_sql "$counts"
 before=$(cat "$out")
 
-begin "Run, toon en herhaal met gesloten toegang"
+if [ "$basis_bron" = warm ]; then
+    begin "Teruggezet brondocument openen"
+    must dc exec -T api python -c '
+import hashlib, json, os, sys, urllib.request
+base = "http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1] + "/documents"
+headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+with urllib.request.urlopen(urllib.request.Request(base, headers=headers), timeout=60) as answer:
+    document = json.load(answer)[0]
+with urllib.request.urlopen(urllib.request.Request(base + "/" + document["id"], headers=headers),
+                            timeout=60) as answer:
+    inhoud = answer.read()
+assert hashlib.sha256(inhoud).hexdigest() == document["sha256"], document
+print("BRONDOCUMENT OPENT", document["id"], document.get("title"), len(inhoud), "bytes")
+' "$security_id"
+    expect "BRONDOCUMENT OPENT"
+fi
+
 aannames="$root/.ai/features/.archive/08-ahold-keten/ahold-aannames.json"
 analyse_stdin() {
     # Log de opdracht en de uitvoer; het bestand gaat alleen naar stdin.
@@ -187,16 +377,41 @@ analyse_stdin() {
     shift
     dc exec -T api aimm analyse "$@" <"$input"
 }
+run_urls=
+run_document() {
+    db_sql "SELECT jsonb_build_object('invoer', resolved_input->'waarden', 'uitvoer', output)::text
+            FROM analytics.runs WHERE id = '$1'"
+    cp "$out" "$2"
+}
+proefadvies() {
+    dc exec -T api python -c '
+import json, sys
+these, aanname, tegenbewijs = sys.argv[1:]
+print(json.dumps({
+    "uitkomst": "HOUDEN", "these": "Proef: " + these,
+    "dragende_aannames": [aanname],
+    "tegenbewijs": tegenbewijs,
+    "auteur": "AIMM-ketenproef",
+}))
+' "$2" "$3" "$4" | dc exec -T api aimm aanbeveling vastleggen "$1"
+}
+run_url() { run_urls="$run_urls$1: $origin/aandelen/$2#analyse/$3
+"; }
+
+stap_ouderrun() {
+begin "Run, toon en herhaal met gesloten toegang"
 must analyse_stdin "$aannames" run --effect "$security_id" --snapshot "$snapshot_id"
 run_id=$(awk '/^Run / {print $2}' "$out")
+run_url "Ahold-ouderrun" "$security_id" "$run_id"
 must dc exec -T api aimm analyse toon "$run_id"
 expect "Peildatum snapshot 2026-11-20 · koersdatum P0 2026-11-20"
 expect "Positielimiet niet vastgesteld"
 must dc exec -T api aimm analyse herhaal "$run_id"
 expect "0 verschillen"
+}
 
+stap_marge() {
 begin "Margevariant met bronreden"
-scratch=$(mktemp -d "$root/artifacts/.$verify_name-XXXXXX")
 variant="$scratch/variant.json"
 dc exec -T api python -c '
 import json, sys
@@ -212,9 +427,12 @@ json.dump(data, sys.stdout)
 ' <"$aannames" >"$variant"
 must analyse_stdin "$variant" variant "$run_id"
 variant_id=$(awk '/^Run / {print $2}' "$out")
+run_url "Ahold-margevariant" "$security_id" "$variant_id"
 must dc exec -T api aimm analyse toon "$variant_id"
 expect "Ouderrun $run_id"
+}
 
+stap_ontbrekend() {
 begin "Een ontbrekende snapshotverwijzing stopt vóór opslag"
 ontbrekend="$scratch/ontbrekend.json"
 dc exec -T api python -c '
@@ -231,12 +449,10 @@ expect "opening.omzet"
 expect "netto_omzet"
 expect "ontbreekt in het snapshot"
 expect_not "Run "
-begin "Regressie tegen de ongeronde toon-uitvoer van opdracht 8"
-run_document() {
-    db_sql "SELECT jsonb_build_object('invoer', resolved_input->'waarden', 'uitvoer', output)::text
-            FROM analytics.runs WHERE id = '$1'"
-    cp "$out" "$2"
 }
+
+stap_regressie() {
+begin "Regressie tegen de ongeronde toon-uitvoer van opdracht 8"
 run_document "$run_id" "$scratch/regressie.json"
 controle_regressie() {
     {
@@ -294,7 +510,9 @@ for scenario in uitvoer["scenarios"]:
 '
 }
 must controle_regressie
+}
 
+stap_verkoop() {
 maak_verkoopvariant() {
     dc exec -T api python -c '
 import sys
@@ -373,11 +591,18 @@ stress_id=$vr_id
 verkoopvariant rente "$stress_id"
 verkoopvariant fcfe "$run_id"
 fcfe_id=$vr_id
+run_url "Ahold EV/EBITDA" "$security_id" "$ev_id"
+run_url "Ahold stress" "$security_id" "$stress_id"
+run_url "Ahold P/FCFE" "$security_id" "$fcfe_id"
+}
 
+stap_terugvullen() {
 begin "Gewogen omslagpunten ongerond terugvullen via de CLI"
 verkoopvariant terug-multiple "$stress_id" "$scratch/stress.json"
 verkoopvariant terug-rente "$run_id" "$scratch/stress.json"
+}
 
+stap_verkoopcontrole() {
 begin "Verkoopbrug, terugrekening en onafhankelijkheid van k_e"
 controle_verkoopvarianten() {
     cat "$scratch/ev.json" "$scratch/stress.json" "$scratch/rente.json" "$scratch/fcfe.json" \
@@ -426,7 +651,9 @@ db_sql 'SELECT count(*) FROM analytics.runs'
 [ "$(cat "$out")" = 8 ] || fail "verwacht precies acht runs inclusief varianten en terugrekeningen"
 db_sql "$counts"
 [ "$(cat "$out")" = "$before" ] || fail "aantal Evidence-imports of leveringen veranderd"
+}
 
+stap_apitoon() {
 begin "API en toon exact vergelijken voor ouder en margevariant"
 compare_analysis() {
     {
@@ -505,7 +732,9 @@ for id in "$run_id" "$variant_id"; do
     cp "$out" "$scratch/api-$id.json"
     must compare_analysis "$id"
 done
+}
 
+stap_nieuweanalyse() {
 begin "Nieuwe analyse via HTTP op een later snapshot"
 # Proefinvoer: een ouder onder rekenversie 5 met een omzetverwijzing, handmatige overige
 # openingswaarden en een beurswaarde gelijk aan P0 maal openingsaandelen (f = 1). Het latere
@@ -665,10 +894,12 @@ PY
 must dc exec -T api python -c "$(cat "$scratch/na-controle.py")" "$security_id" "$na_ouder" "$na_snapshot" "$na_dag"
 expect "NIEUWE ANALYSE"
 na_run=$(awk '/^NIEUWE ANALYSE/ {print $3}' "$out")
+run_url "Nieuwe analyse, variant van een ouder onder v5 (klik Rapport maken)" "$security_id" "$na_run"
 must dc exec -T api aimm analyse herhaal "$na_run"
 expect "0 verschillen"
+}
 
-if [ -n "$acceptatie" ]; then
+stap_profiel() {
     begin "Ahold-run met persoonlijke normen uit Beheer"
     python3 - "$aannames" <<'PY' >"$scratch/ahold-beslisprofiel.json"
 import json, sys
@@ -707,8 +938,10 @@ print("Standaardprofiel", profiel)
 PY
     must python3 "$scratch/profiel-controle.py" "$scratch/beslisprofiel.json" "$scratch/profiel-run.json"
     expect "Standaardprofiel"
-    say "Ahold met persoonlijke normen: $origin/aandelen/$security_id#analyse/$profiel_run"
+    run_url "Ahold met persoonlijke normen" "$security_id" "$profiel_run"
+}
 
+stap_uitkering() {
     begin "Ahold-run met uitgifte, centrale zone KOPEN en twee gevoeligheden"
     # Proefinvoer: q en houdgrens rond de centrale IRR, zodat de centrale zone KOPEN is
     # en een hogere koopnorm HOUDEN geeft. De uitkeringen zijn proefbedragen.
@@ -793,9 +1026,11 @@ print("Netto uitkeringsrendement", waarde, "op het scherm", str(scherm).replace(
 PY
     must python3 "$scratch/uitkering-controle.py" "$scratch/uitkering-run.json"
     expect "Netto uitkeringsrendement"
-    say "Ahold met uitgifte en gevoeligheden: $origin/aandelen/$security_id#analyse/$uitkering_run"
+    run_url "Ahold met uitgifte en gevoeligheden" "$security_id" "$uitkering_run"
     say "$(grep '^Netto uitkeringsrendement' "$out")"
+}
 
+stap_r2run() {
     begin "R2: run met lagere verkoopwaardering als derde gevoeligheid en een waarderingsbasis"
     python3 - "$scratch/ahold-uitkeringen.json" "$scratch/fcfe-aannames.json" \
         "$scratch/fcfe.json" "$scratch/r2-gevoeligheidteksten.json" <<'PY' >"$scratch/ahold-r2.json"
@@ -869,6 +1104,7 @@ print(re.sub(r'"@@([^"@]*)@@"', r"\1", json.dumps(aannames, default=lambda d: f"
 PY
     must analyse_stdin "$scratch/ahold-r2.json" run --effect "$security_id" --snapshot "$snapshot_id"
     r2_run=$(awk '/^Run / {print $2}' "$out")
+    run_url "Ahold R2-run" "$security_id" "$r2_run"
     # Bewijs op de opgeslagen decimalen dat de derde gevoeligheid tegenover de centrale
     # invoer van de run alleen de verkoopaanname wijzigt.
     db_sql "SELECT jsonb_build_array(resolved_input->'waarden'->'scenarios',
@@ -897,7 +1133,9 @@ print("ALLEEN VERKOOPAANNAME", len(anders), "bladeren anders,", gedeeld, "gedeel
 PY
     must python3 "$scratch/r2-gevoeligheid.py" "$scratch/r2-gevoeligheid.json"
     expect "ALLEEN VERKOOPAANNAME"
+}
 
+stap_r2documenten() {
     begin "R2: twee proefdocumenten, een keuze voor de omzetbron en een later snapshot"
     later_dag=$(date -u +%F)
     cat >"$scratch/r2-voorbereiding.py" <<'PY'
@@ -990,7 +1228,9 @@ PY
     expect "SNAPSHOTS"
     grep '^SNAPSHOTS ' "$out" | sed 's/^SNAPSHOTS //' >"$scratch/r2-snapshots.json"
     tail -n 1 "$out" >"$scratch/r2-documenten.json"
+}
 
+stap_r2advies() {
     begin "R2: twee onderbouwde adviezen op verschillende dagen"
     # Het oudere advies krijgt een vaste eerdere dag via de echte use-case; het nieuwste
     # wordt nu vastgelegd, na de publicatie van 24 november.
@@ -1069,7 +1309,9 @@ PY
     expect "AANBEVELING"
     nieuw_advies=$(awk '/^AANBEVELING / {print $3}' "$out")
     [ "$oud_advies" != "$nieuw_advies" ] || fail "beide adviezen hebben datum $oud_advies"
+}
 
+stap_r2rapport() {
     begin "R2: rapport downloaden en per pagina toetsen"
     rapport_pdf() {
         dc exec -T api python -c '
@@ -1177,7 +1419,9 @@ PY
         "$scratch/r2-gevoeligheidteksten.json"
     expect "RAPPORT GETOETST"
     say "$(grep '^Later snapshot' "$out")"
+}
 
+stap_kasblokken() {
     begin "R2: tegels p. 3 en kasblokken p. 4 tegenover de opgeslagen run"
     # Rapport-kasblokken: alleen de gebruikte runvelden, zodat het log klein blijft.
     kasvelden() {
@@ -1407,7 +1651,9 @@ PY
     must python3 "$scratch/r2-kasblokken.py" "$scratch/r2-rapport.txt" "$scratch/r2-kasvelden.json" \
         "$scratch/r2-kaspast.txt"
     expect "KASBLOKKEN GETOETST"
+}
 
+stap_tekstruimte() {
     begin "R2: variant met één alternatief en twee analistbronnen"
     # Rapport-bronnenlijst: de grensproef en de Ahold-proef draaien op een variant van de
     # R2-run die alleen `alternatieven` toevoegt; de rapportlink hieronder wijst naar die variant.
@@ -1533,28 +1779,18 @@ PY
             "$scratch/r2-kaspast-$proef.txt"
         expect "KASBLOKKEN GETOETST"
     done
-    say "Rapport R2: $origin/aandelen/$security_id#analyse/$r2_run (klik Rapport)"
-fi
-
-begin "Advies bij de Ahold-ouderrun en margevariant"
-proefadvies() {
-    dc exec -T api python -c '
-import json, sys
-these, aanname, tegenbewijs = sys.argv[1:]
-print(json.dumps({
-    "uitkomst": "HOUDEN", "these": "Proef: " + these,
-    "dragende_aannames": [aanname],
-    "tegenbewijs": tegenbewijs,
-    "auteur": "AIMM-ketenproef",
-}))
-' "$2" "$3" "$4" | dc exec -T api aimm aanbeveling vastleggen "$1"
+    run_url "Rapport R2 (klik Rapport)" "$security_id" "$r2_run"
 }
+
+stap_advies() {
+begin "Advies bij de Ahold-ouderrun en margevariant"
 must proefadvies "$run_id" "Aanhouden op basis van het margepad." "EBIT-marge 3,8% in het eerste Basisjaar" \
     "De Basis-marge loopt op naar 4,0%; een structurele marge onder 3,4% ontkracht de these."
 must proefadvies "$variant_id" "Aanhouden ondanks een lager margepad." "EBIT-marge 3,4% in elk Basisjaar" \
     "De variant houdt rekening met vier jaar prijsinvesteringen; een blijvend lagere marge ontkracht de these."
+}
 
-if [ "$mode" = keep ]; then
+stap_usd() {
     begin "USD-proefdossier voor oudere, geblokkeerde en conditionele analyses"
     must call_api usd
     usd_security=$(cat "$out")
@@ -1639,6 +1875,9 @@ finally:
     [ "$usd_snapshot" != "$usd_nieuw_snapshot" ] || fail "USD-snapshot bevat geen nieuwe koers"
     must analyse_stdin "$scratch/usd-koers.json" variant "$usd_ouder" --snapshot "$usd_nieuw_snapshot"
     usd_koers=$(awk '/^Run / {print $2}' "$out")
+    run_url "USD-ouderrun" "$usd_security" "$usd_ouder"
+    run_url "USD-koersvariant" "$usd_security" "$usd_koers"
+    say "USD-proefruns: ouder versie 2/2.0 $usd_ouder, kredietlacune $usd_krediet, buffertekort $usd_buffer, USD-koers $usd_koers"
     db_sql "UPDATE analytics.runs SET calculation_version = 2, contract_version = '2.0',
         output = jsonb_set(output - 'gewogen_omslagmultiple' - 'omslag_k_e',
             '{scenarios}', (SELECT jsonb_agg(scenario - 'omslagmultiple' - 'horizonbrug'
@@ -1649,29 +1888,42 @@ finally:
     for id in "$usd_ouder" "$usd_krediet" "$usd_buffer" "$usd_koers"; do
         must dc exec -T api aimm analyse toon "$id"
     done
+}
 
+stap_usdadvies() {
     begin "Advies bij USD-ouderrun en koersvariant"
     must proefadvies "$usd_ouder" "Aanhouden bij de handmatige koers." "Handmatige P0 van 50" \
         "De handmatige koers is 50; een nieuwe koers boven de berekende koopgrens maakt herbeoordeling nodig."
     must proefadvies "$usd_koers" "Aanhouden na toets aan de slotkoers." "Slotkoers 12,34 USD" \
         "De slotkoers uit de proeflevering is 12,34 USD; een structurele daling van de kasstroom ontkracht de these."
+}
 
+stap_web() {
     begin "Dossiers serveren met web"
     must dc up -d --wait web
     for id in "$security_id" "$usd_security"; do
         must dc exec -T web node -e "fetch('http://127.0.0.1:3000/aandelen/$id').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
     done
-fi
+}
+
+# Duur in milliseconden als seconden met één decimaal.
+sec() { awk -v ms="$1" 'BEGIN { printf "%.1f", ms / 1000 }'; }
+stappen_ms=0
+for stap in $selectie; do
+    t0=$(date +%s%3N)
+    "stap_$stap"
+    duur=$(($(date +%s%3N) - t0))
+    stappen_ms=$((stappen_ms + duur))
+    say "Stapduur $stap: $(sec "$duur") s"
+done
 
 source_commit end
 say "VERIFICATIE GESLAAGD"
 if [ "$mode" = keep ]; then
-    say "Ahold-ouderrun: $origin/aandelen/$security_id#analyse/$run_id"
-    say "Ahold-margevariant: $origin/aandelen/$security_id#analyse/$variant_id"
-    say "Nieuwe analyse (variant van een ouder onder v5): $origin/aandelen/$security_id#analyse/$na_run (klik Rapport maken)"
-    say "Ahold-runs: ouder $run_id, marge $variant_id, EV/EBITDA $ev_id, P/FCFE $fcfe_id, stress $stress_id"
-    say "USD-ouderrun: $origin/aandelen/$usd_security#analyse/$usd_ouder"
-    say "USD-koersvariant: $origin/aandelen/$usd_security#analyse/$usd_koers"
-    say "USD-proefruns: ouder versie 2/2.0 $usd_ouder, kredietlacune $usd_krediet, buffertekort $usd_buffer, USD-koers $usd_koers"
+    printf '%s' "$run_urls" | while IFS= read -r regel; do say "Run-URL $regel"; done
     keep_project
+fi
+if [ -n "$acceptatie" ]; then
+    duur=$(($(date +%s%3N) - t_start))
+    say "ACCEPTATIESTART $basis_bron · scriptduur $(sec "$duur") s · benodigde stappen $(sec "$stappen_ms") s · voorbereidingstijd $(sec $((duur - stappen_ms))) s"
 fi
