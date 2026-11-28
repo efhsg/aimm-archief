@@ -1,0 +1,67 @@
+# Voorpagina: stresspad breekt af, eislijn kruist een label, kwaliteitsstaven te laag
+
+**Status:** open
+**Vastgelegd:** 29 november 2026 (beoordeling Erwin van p. 1, analyse nr. 15)
+**Herkomst:** Ahold-run `693de4f2` (nr. 15, rekenversie 6) op aimm-dev; Erwins PDF `rapport-analyse-15.pdf`.
+**Git-basis bij onderzoek:** `391b55f`
+**Spec:** [Rapport-voorpagina](../../features/.archive/rapport-voorpagina/spec.md) en zijn
+[design.md](../../features/.archive/rapport-voorpagina/design.md#elementen).
+
+## Symptoom
+
+P. 1 van nr. 15 volgt design.md en de cijfers kloppen met de run. Vier dingen zijn slecht leesbaar:
+
+1. **#18c Stresspad:** ‘Stresspad Negatief: verlies 42,0%’ breekt over twee regels.
+2. **#18a Scenariorijen:** de eislijn loopt door het label ‘13,1%’ van Positief.
+3. **#17a Marge en #17b Netto-omzet:** de hoogste staaf is ongeveer 18 eenheden hoog. De marges 4,1 en 3,2 zijn
+   nauwelijks te vergelijken. Onder de groeiregel blijft tot #17c een lege band.
+4. **#16b Uitkering:** de legenda toont ‘dividend +3,3%’ naast ‘netto inkoop +3%’.
+
+## Oorzaak
+
+Alles in `backend/src/aimm/report/cover.py`:
+
+1. `_scenario_card`, slot: de tekst krijgt `338 − b`, met `b` de breedte van het positielimietlabel. Bij ‘positielimiet
+   niet van toepassing’ blijft te weinig over voor één regel van 12 bold.
+2. `_scenario_card`: een label binnen de staaf staat aan het uiteinde. De eislijn wordt daarna getekend, zonder
+   toets op dat label. Het gewogen label gebruikt die toets al (`_free_left`).
+3. `_margins` en `_revenue`: de staven staan tussen y 534 en 566. Labels die elkaar of de modellijn raken, schuiven
+   een rij hoger en maken de staven nog korter. De ruimte voor notities (y 585–614 en 600–630) blijft ook leeg
+   gereserveerd als er geen notities zijn.
+4. `_payout`: `compact_percentage` laat een nul na de komma weg. Bij twee delen naast elkaar geeft dat ongelijke
+   notaties.
+
+## Gewenst gedrag
+
+1. **Stresspad:** de stresspadtekst staat op één regel. Het positielimietlabel krijgt de overige breedte en mag
+   twee regels gebruiken. Past dat niet, dan volgt overloop met ‘Voorpagina’, zoals nu.
+2. **Scenariorijen:** een waardelabel raakt de nullijn en de eislijn niet. Het label schuift binnen de staaf naar
+   links tot het vrij is, of komt buiten de staaf. Lukt dat niet, dan volgt overloop, zoals nu. Gebruik daarvoor
+   het mechanisme van het gewogen label (`_free_left`).
+3. **Kwaliteitsstaven:** de ruimte voor notities wordt alleen gereserveerd als er notities zijn. Anders lopen staven,
+   jaartallen en groei door tot boven de lijn van #17c. Bij run 15 is de hoogste staaf in #17a en in #17b zo minstens
+   40 eenheden. Al het andere in design.md blijft gelijk.
+4. **Uitkering:** in de legenda van #16b hebben dividend en netto inkoop allebei één decimaal, dus ‘+3,0%’.
+
+Bronnummers in de staaflabels van #17b blijven staan: elke getoonde snapshotwaarde houdt haar bron.
+
+## Acceptatie
+
+- `sh scripts/check.sh` slaagt.
+- Geen eenheidstests: dit is presentatie.
+
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` breidt stap `voorpagina` uit. De stap zet in de stappentabel
+`voorpagina-opmaak` bij zijn mappen. Op p. 1 van de R2-run toetst het script:
+- uit `pdftotext -bbox`:
+  - de woorden van de stresspadtekst delen één regel (gelijke yMin ± 1 pt);
+  - de legenda van #16b heeft voor dividend en netto inkoop het patroon `[+−]\d+,\d%`;
+- uit de tekenstroom:
+  - de eislijn van #18a snijdt de bbox van geen scenariowaardelabel;
+  - de hoogste staaf van #17a en van #17b is minstens 40 eenheden.
+
+De bestaande toets op de staaflabels (‘y 501–566’) volgt de nieuwe plaats.
+
+Erwin opent de gemelde run-URL, klikt op **Rapport** en ziet op p. 1:
+- een stresspad op één regel;
+- vrije scenariolabels;
+- vergelijkbare margestaven.
