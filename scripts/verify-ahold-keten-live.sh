@@ -226,12 +226,22 @@ DOCUMENTS
 # basis:einde
 
 # Momentopnamen van de basisimport, alleen voor --acceptatie: buiten Git en buiten elke worktree.
-momentopnamen=$HOME/.cache/aimm-acceptatie-momentopnamen
-case $momentopnamen/ in
-    "$root"/*) fail "momentopnamen mogen niet in de worktree staan" ;;
-esac
-# De sleutel: de gecommitte migraties en basiscode (source_commit start eist een schone
-# werkboom) en het basisblok van dit script.
+# Het canonieke pad (zonder /./, .. en symlinks) mag in geen enkele Git-worktree liggen.
+momentopnamen=$(realpath -m "$HOME/.cache/aimm-acceptatie-momentopnamen") ||
+    fail "geen canoniek pad voor de momentopnamen"
+while IFS= read -r werkboom; do
+    [ -n "$werkboom" ] || continue
+    werkboom=$(realpath -m "$werkboom") || fail "geen canoniek pad voor worktree $werkboom"
+    case $momentopnamen/ in
+        "$werkboom"/*) fail "momentopnamen mogen niet in worktree $werkboom staan" ;;
+    esac
+done <<WERKBOMEN
+$root
+$(git worktree list --porcelain | sed -n 's/^worktree //p')
+WERKBOMEN
+# De sleutel: de gecommitte migraties, basiscode en de Compose-configuratie die de bronnen
+# kiest (source_commit start eist een schone werkboom), de bronkeuze uit de env van het
+# project en het basisblok van dit script.
 basis_sleutel() {
     {
         git ls-files -s -- backend/migrations backend/src/aimm/evidence backend/src/aimm/securities \
@@ -239,7 +249,9 @@ basis_sleutel() {
             backend/src/aimm/application/bootstrap.py backend/src/aimm/application/cli.py \
             backend/src/aimm/application/http.py backend/src/aimm/application/config.py \
             backend/pyproject.toml backend/uv.lock docker/backend.Dockerfile docker/db.Dockerfile \
-            docker/db-init.sh
+            docker/db-init.sh docker/eodhd-search.env compose.yaml
+        printf 'EODHD_BASE_URL=%s\nAIMM_CLAUDE_MODEL=%s\n' "$(env_value EODHD_BASE_URL)" \
+            "$(env_value AIMM_CLAUDE_MODEL)"
         sed -n '/^# basis:begin/,/^# basis:einde/p' "$root/scripts/verify-ahold-keten-live.sh"
     } | sha256sum | cut -c1-16
 }
@@ -1877,6 +1889,8 @@ finally:
     must analyse_stdin "$scratch/usd-koers.json" variant "$usd_ouder" --snapshot "$usd_nieuw_snapshot"
     usd_koers=$(awk '/^Run / {print $2}' "$out")
     run_url "USD-ouderrun" "$usd_security" "$usd_ouder"
+    run_url "USD-kredietlacune" "$usd_security" "$usd_krediet"
+    run_url "USD-buffertekort" "$usd_security" "$usd_buffer"
     run_url "USD-koersvariant" "$usd_security" "$usd_koers"
     say "USD-proefruns: ouder versie 2/2.0 $usd_ouder, kredietlacune $usd_krediet, buffertekort $usd_buffer, USD-koers $usd_koers"
     db_sql "UPDATE analytics.runs SET calculation_version = 2, contract_version = '2.0',
