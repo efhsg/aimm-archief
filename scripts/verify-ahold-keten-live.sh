@@ -1180,33 +1180,36 @@ PY
 
     begin "R2: tegels p. 3 en kasblokken p. 4 tegenover de opgeslagen run"
     # Rapport-kasblokken: alleen de gebruikte runvelden, zodat het log klein blijft.
-    db_sql "SELECT jsonb_build_object(
-        'ke', output->'eigenvermogenskosten',
-        'gewogen_v0', output->'waardering'->'gewogen_v0',
-        'groei', output->'omgekeerde_toets'->'omzetgroei',
-        'interval', output->'omgekeerde_toets'->'interval',
-        'omslag_k_e', output->'omslag_k_e',
-        'ev_p0', output->'historie'->'bij_p0'->'ev_ebitda',
-        'ev_band', output->'historie'->'ev_band',
-        'uitkeringsbasis', output->'methode'->'uitkeringsbasis',
-        'basis', (SELECT jsonb_build_object(
-            'v0', s->'waardering'->'v0', 'potentieel', s->'opwaarts_potentieel',
-            'j1', s->'jaren'->0, 'liquiditeit', s->'liquiditeit',
-            'controle', (SELECT c FROM jsonb_array_elements(s->'controles') c
-                         WHERE c->>'naam' = 'jaar 1 cash'))
-            FROM jsonb_array_elements(output->'scenarios') s WHERE s->>'rol' = 'basis')
-        )::text FROM analytics.runs WHERE id = '$r2_run'"
-    cp "$out" "$scratch/r2-kasvelden.json"
+    kasvelden() {
+        db_sql "SELECT jsonb_build_object(
+            'ke', output->'eigenvermogenskosten',
+            'gewogen_v0', output->'waardering'->'gewogen_v0',
+            'groei', output->'omgekeerde_toets'->'omzetgroei',
+            'interval', output->'omgekeerde_toets'->'interval',
+            'omslag_k_e', output->'omslag_k_e',
+            'ev_p0', output->'historie'->'bij_p0'->'ev_ebitda',
+            'ev_band', output->'historie'->'ev_band',
+            'uitkeringsbasis', output->'methode'->'uitkeringsbasis',
+            'basis', (SELECT jsonb_build_object(
+                'v0', s->'waardering'->'v0', 'potentieel', s->'opwaarts_potentieel',
+                'j1', s->'jaren'->0, 'liquiditeit', s->'liquiditeit',
+                'controle', (SELECT c FROM jsonb_array_elements(s->'controles') c
+                             WHERE c->>'naam' = 'jaar 1 cash'))
+                FROM jsonb_array_elements(output->'scenarios') s WHERE s->>'rol' = 'basis')
+            )::text FROM analytics.runs WHERE id = '$r2_run'"
+        cp "$out" "$1"
+    }
+    kasvelden "$scratch/r2-kasvelden.json"
     cat >"$scratch/r2-kasblokken.py" <<'PY'
 import json, re, sys
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 paginas = open(sys.argv[1]).read().split("\f")[:-1]
 run = json.loads(open(sys.argv[2]).read().strip(), parse_float=Decimal)
 p3, p4 = (" ".join(paginas[i].split()) for i in (2, 3))
-# Vijf pagina's zolang de kasbuffer op p. 4 past; anders loopt ze door na p. 5, met titel,
-# eenheid en kolomkoppen op elke vervolgpagina.
+# Vijf pagina's zolang de kasbuffer op p. 4 past; anders loopt ze door na p. 5. Hieronder
+# leest de proef de jaarrijen per pagina.
 vervolg = [" ".join(p.split()) for p in paginas[5:]]
-assert len(paginas) >= 5 and bool(vervolg) is ("vervolg op p. 6" in p4), len(paginas)
+assert len(paginas) >= 5, len(paginas)
 def vormen(waarde, decimalen, schaal=Decimal(1), groep=""):
     # Weergaveprecisie; beide afrondingen tellen, want de pagina rondt een float af. Alleen
     # eurobedragen groeperen duizendtallen; procenten en p. 4-bedragen niet.
@@ -1292,16 +1295,41 @@ for naam, waarde in rijen:
 toont(p4, "voetnoot", "Kasbrug en kasbuffer: Basispad van de run (M); grondslag dividend: "
       + voetnoot + ".")
 eenheid_buffer = (eenheid[1] + " " if eenheid[1] else "") + "EUR · jaarultimo"
+# Kasbuffer per pagina: p. 4 vanaf de kolomkoppen tot 'Bronnen per boekjaar', daarna elke
+# pagina na p. 5. Verwijzingen: p. 4 noemt p. 6 precies als er vervolgpagina's zijn; elke
+# vervolgpagina noemt de vorige en, behalve de laatste, de volgende.
+koppen = "Jaar Kas Buffer Bufferruimte "
+p4_buffer = p4.split("Kasbuffer · Basispad", 1)[1]
+assert koppen in p4_buffer, ("p. 4", "kolomkoppen kasbuffer")
+stukken = [(4, p4_buffer.split(koppen, 1)[1].split("Bronnen per boekjaar", 1)[0])]
+assert p4.count("ervolg op p. ") == (1 if vervolg else 0), ("p. 4", "verwijzingen")
+assert ("vervolg op p. 6" in p4) is bool(vervolg), ("p. 4", "verwijzing naar p. 6")
+kop = p4.split(" · het bedrijf", 1)[0] + " · het bedrijf "
 for nr, pagina in enumerate(vervolg, 6):
-    assert pagina.startswith(p4.split(" · het bedrijf", 1)[0] + " · het bedrijf "), (nr, "kop")
-    for deel in ("Kasbuffer · Basispad", eenheid_buffer, "Jaar Kas Buffer Bufferruimte"):
-        assert deel in pagina, (nr, deel)
-# Elke jaarrij van de opgeslagen liquiditeitstoets, in volgorde, over p. 4 en de vervolgpagina's.
-kasbuffer = " ".join([p4.split("Kasbuffer · Basispad", 1)[1], *vervolg])
-plek = 0
+    assert pagina.startswith(kop), (nr, "kop")
+    for deel in ("Kasbuffer · Basispad", eenheid_buffer, koppen):
+        assert pagina.count(deel) == 1, (nr, deel)
+    vorige = 4 if nr == 6 else nr - 1
+    assert pagina.count("ervolg van p. ") == 1 and f"vervolg van p. {vorige} " in pagina, (nr, "vorige")
+    laatste = nr == len(paginas)
+    assert pagina.count("ervolg op p. ") == (0 if laatste else 1), (nr, "verwijzingen")
+    assert laatste or f"Vervolg op p. {nr + 1}." in pagina, (nr, "volgende")
+    stukken.append((nr, pagina.split(koppen, 1)[1].split("Vervolg op p. ", 1)[0]))
+# Elke jaarrij van de opgeslagen liquiditeitstoets precies één keer, in volgorde, en elke pagina
+# van de tabel met minstens één jaarrij; elke rij op weergaveprecisie tegenover de run.
+verwacht = basis["liquiditeit"]
+gelezen = []
+for nr, stuk in stukken:
+    labels = list(re.finditer(r"(?<!\S)(Opening|J\d+) ", stuk))
+    assert labels, (nr, "kasbuffer zonder jaarrij")
+    grenzen = [m.start() for m in labels[1:]] + [len(stuk)]
+    gelezen += [(nr, m[1], stuk[m.start():einde].strip()) for m, einde in zip(labels, grenzen)]
+jaren = ["Opening" if m["jaar"] == 0 else f"J{m['jaar']}" for m in verwacht]
+assert [jaar for _, jaar, _ in gelezen] == jaren, ("kasbuffer", "ontbrekende, dubbele of verschoven rij",
+    [jaar for _, jaar, _ in gelezen][:5], len(gelezen), len(jaren))
 tekorten = {"buffertekort": "Buffertekort ", "financieringstekort": "Financieringstekort "}
-for moment in basis["liquiditeit"]:
-    jaar = "Opening" if moment["jaar"] == 0 else f"J{moment['jaar']}"
+per_pagina = {}
+for (nr, jaar, rij), moment in zip(gelezen, verwacht):
     if moment["soort"] in tekorten:
         laatste = [tekorten[moment["soort"]], bedrag(moment["tekort"])]
     else:
@@ -1309,13 +1337,12 @@ for moment in basis["liquiditeit"]:
     kandidaten = [""]
     for deel in [jaar + " ", bedrag(moment["cash"]), " ", bedrag(moment["buffer"]), " ", *laatste]:
         kandidaten = [k + v for k in kandidaten for v in ([deel] if isinstance(deel, str) else deel)]
-    # Rijgrens: na de rij volgt een spatie of het einde, zodat 'J1 ' niet 'J10' raakt.
-    plekken = [(kasbuffer.find(k + " ", plek), k) for k in kandidaten]
-    plekken = [(i, k) for i, k in plekken if i >= 0]
-    assert plekken, ("kasbuffer " + jaar, "in volgorde", sorted(kandidaten)[:2])
-    i, k = min(plekken)
-    print("GETOOND kasbuffer", jaar, "·", k)
-    plek = i + len(k)
+    # Rijgrens: na de rij volgt het einde of een spatie (paginanummer), niet nog een cijfer.
+    gevonden = [k for k in kandidaten if rij == k or rij.startswith(k + " ")]
+    assert gevonden, ("kasbuffer p. " + str(nr), jaar, rij, sorted(kandidaten)[:2])
+    print("GETOOND kasbuffer p.", nr, jaar, "·", gevonden[0])
+    per_pagina[nr] = per_pagina.get(nr, 0) + 1
+print("KASBUFFER PER PAGINA", per_pagina)
 # De opgeslagen jaarbrugcontrole van het Basispad slaagt binnen haar A.13-tolerantie.
 controle = basis["controle"]
 assert controle["status"] == "geslaagd", controle
@@ -1445,6 +1472,10 @@ PY
             "$scratch/r2-advies-$proef.json" "$scratch/r2-documenten.json" \
             "$scratch/r2-herkomsten.json"
         expect "TEKSTRUIMTE GETOETST"
+        # Kasbuffer per pagina, ook met de lange naam in elke paginakop.
+        kasvelden "$scratch/r2-kasvelden-$proef.json"
+        must python3 "$scratch/r2-kasblokken.py" "$scratch/r2-$proef.txt" "$scratch/r2-kasvelden-$proef.json"
+        expect "KASBLOKKEN GETOETST"
     done
     say "Rapport R2: $origin/aandelen/$security_id#analyse/$r2_run (klik Rapport)"
 fi

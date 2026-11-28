@@ -24,7 +24,7 @@ from aimm.evidence.contracts import (
     SnapshotSource,
     SnapshotValue,
 )
-from aimm.report import ReportError, price_quality, render
+from aimm.report import ReportError, company, price_quality, render
 from aimm.report.canvas import Drawing
 
 
@@ -842,6 +842,31 @@ def test_kasbuffer_toont_elk_jaar_van_een_lange_modelperiode(
     assert vervolg == paginas - 5
     assert tekst.count("Jaar | Kas | Buffer | Bufferruimte") == 1 + vervolg
     assert ("vervolg op p. 6" in tekst) is (paginas > 5)
+
+
+def test_kasbuffer_vervolg_tekent_paginanummers_vanaf_100(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R4-F1: een vervolgpagina met nummer 100 of hoger tekent haar volledige paginanummer en
+    verwijst naar de vorige en volgende pagina. De vervolgpagina's van N=100 krijgen hier de
+    nummers 99-101, zoals bij N=4300 (101 pagina's) zonder 4300 jaren door te rekenen."""
+    data = schema8(rapportinvoer(run_document(n=100)))
+    tekenen = company.draw_buffer_pages
+    monkeypatch.setattr(
+        company, "draw_buffer_pages", lambda c, d, rest, first: tekenen(c, d, rest, first + 93)
+    )
+    aantal, tekst = _kasbuffer_getekend(monkeypatch, data)
+    assert aantal == 8
+    for deel in (
+        "vervolg van p. 4",
+        "Vervolg op p. 100.",
+        "| 99 |",
+        "vervolg van p. 99",
+        "Vervolg op p. 101.",
+        "| 100 |",
+        "vervolg van p. 100",
+        "J100 | 0,0 | 0,0 | 0,0 | 101",
+    ):
+        assert deel in tekst, deel
+    assert tekst.endswith("| 101")
 
 
 def test_kasbuffer_toont_een_breed_tekort_met_label_en_bedrag(

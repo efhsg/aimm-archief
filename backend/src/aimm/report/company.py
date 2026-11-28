@@ -822,7 +822,9 @@ def draw_buffer_pages(c: Any, data: Data, rest: Data, first: int) -> int:
         rows = rows[count:]
         if rows:
             text(f"Vervolg op p. {number + 1}.", 36, 795, 523, 8.5, color=MUTED, maxh=12)
-        text(str(number), 545, 819, 14, 9, color=MUTED, maxh=12, align=2)
+        # Paginanummer rechts uitgelijnd op 559 pt, zo breed als het volledige nummer.
+        width = math.ceil(stringWidth(str(number), "C", 9)) + 2
+        text(str(number), 559 - width, 819, width, 9, color=MUTED, maxh=12, align=2)
         c.restoreState()
         c.showPage()
         number += 1

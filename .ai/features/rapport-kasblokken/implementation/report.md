@@ -317,6 +317,89 @@ Bewijs:
 - `sh scripts/verify-select.sh HEAD` noemt `check.sh` en de integratiesuite. De integratiesuite
   draait op de server en is niet zelf gedraaid. `--acceptatie` is ook niet gedraaid (live EODHD).
 
+## Herstel na review — R4
+
+### R4-F1 — paginanummer 100 bij H=1, N=4300 (hoog)
+
+Wijziging in `company.draw_buffer_pages`: het paginanummer van een vervolgpagina krijgt de
+gemeten breedte van het volledige nummer (`stringWidth` op 9 pt, plus 2 pt), rechts uitgelijnd
+op 559 pt. Vroeger was het vak 14 pt breed; ‘100’ paste daar niet en de renderer weigerde de
+PDF wegens tekstoverloop. P. 4 tekent nog steeds zijn vaste ‘4’.
+
+Waarom het nu geldt: de breedte komt uit het nummer zelf, dus elk nummer past.
+De verwijzingen ‘Vervolg op p. n+1.’ en ‘vervolg van p. n−1’ staan in brede vakken (523 pt en
+de blokbreedte) en hadden dit probleem niet.
+
+Bewijs:
+- `test_kasbuffer_vervolg_tekent_paginanummers_vanaf_100`: N=100 met de vervolgpagina’s genummerd
+  99–101. Getekend: ‘vervolg van p. 4’ en ‘Vervolg op p. 100.’ op p. 99, ‘| 99 |’,
+  ‘vervolg van p. 99’ en ‘Vervolg op p. 101.’ op p. 100, ‘| 100 |’, ‘vervolg van p. 100’, en
+  aan het eind ‘J100 … | 101’. Op de code vóór dit herstel faalt de test met
+  `Kasbuffer vervolg: tekst te lang; kort inhoudelijk in: 100`.
+- Geldige v5-run H=1, N=4300, nul kas en buffer (`artifacts/r4herstel/proefkit-n.py`):
+  renderen met de huidige code tot 101 pagina’s (`pagina's 101`, 332 s). In `pdftotext -raw` staat
+  op p. 99 ‘Vervolg op p. 100.’ en het nummer ‘99’. P. 100 begint met ‘vervolg van p. 99’,
+  toont J4239–J4283 en eindigt met ‘Vervolg op p. 101.’ en ‘100’. P. 101 begint met
+  ‘vervolg van p. 100’ en eindigt met ‘J4300 0,0 0,0 0,0’ en ‘101’. De R2-PDF-proef geeft exit 0:
+  4301 rijen (Opening–J4300), elk precies één keer en in volgorde. Ze staan op 97 pagina’s
+  (p. 4 en p. 6–101) en elke pagina heeft minstens 9 rijen (`artifacts/r4herstel/proef/n4300.log`).
+
+### R4-F2 — R2-PDF-proef leest de kasbuffer per pagina (hoog)
+
+Wijziging in de stap ‘R2: tegels p. 3 en kasblokken p. 4’ van `scripts/verify-ahold-keten-live.sh`.
+De proef leest de kasbuffer nu per pagina en niet meer als één doorlopende tekst:
+
+- Stukken: p. 4 vanaf de kolomkoppen na ‘Kasbuffer · Basispad’ tot ‘Bronnen per boekjaar’; daarna
+  elke pagina na p. 5, vanaf de kolomkoppen tot ‘Vervolg op p.’.
+- Verwijzingen: p. 4 noemt ‘vervolg op p. 6’ precies als er vervolgpagina’s zijn, en verder geen
+  enkele vervolgverwijzing. Vervolgpagina n heeft de paginakop, één keer titel, eenheid en
+  kolomkoppen, precies één ‘vervolg van p. 4’ (n=6) of ‘vervolg van p. n−1’, en precies één
+  ‘Vervolg op p. n+1.’, behalve op de laatste pagina. Die heeft er geen.
+- Rijen: elk stuk moet minstens één jaarrij hebben. Zo valt een lege vervolgpagina af. De
+  labels van alle stukken samen moeten precies Opening, J1 … JN van de opgeslagen `liquiditeit` zijn.
+  Elke rij komt dus één keer voor, in volgorde, zonder ontbrekende of dubbele rijen.
+  Elke rij wordt op weergaveprecisie vergeleken met haar opgeslagen moment.
+  De proef meldt `KASBUFFER PER PAGINA {pagina: rijen}`.
+- Stap ‘R2: tekstruimte grens/ahold’ draait nu ook deze kasblokproef op het eigen rapport.
+  De runvelden komen opnieuw uit de variantrun, via dezelfde SQL, nu in de functie `kasvelden`.
+
+Waarom het nu geldt: het geval van de server, een toegevoegde verwijzing naar p. 6 met een lege
+vervolgpagina, heeft een stuk zonder jaarrij. Daarop faalt de proef. Een verwijzing zonder
+vervolgpagina faalt op de verwijzingstoets.
+
+Bewijs: het Python-deel van de stap (`artifacts/r4herstel/r2-kasblokken.py`, byte-gelijk aan het
+script) op `pdftotext -raw` van fixture-PDF’s van de huidige code (`aimm-rapport-214-test-backend-test`,
+`--network none`). Logs staan in `artifacts/r4herstel/proef/`. Faalgevallen zijn gemaakt met
+`artifacts/r4herstel/manipuleer.py`.
+
+| Geval | Exit | Uitkomst |
+|---|---|---|
+| `n14` (vijf pagina’s) | 0 | `KASBUFFER PER PAGINA {4: 15}`, `KASBLOKKEN GETOETST` |
+| `n14-extra-leeg` (verwijzing p. 6 + lege p. 6) | 1 | `(6, 'kasbuffer zonder jaarrij')` |
+| `n15` (zes pagina’s) | 0 | `{4: 9, 6: 7}` |
+| `n100` (acht pagina’s) | 0 | `{4: 9, 6: 45, 7: 45, 8: 2}` |
+| `n100-dubbel` (J53 ook op p. 7) | 1 | `ontbrekende, dubbele of verschoven rij`, 102 tegen 101 |
+| `n100-vorige-fout` (p. 7 ‘vervolg van p. 5’) | 1 | `(7, 'vorige')` |
+| `n100-volgende-fout` (p. 6 ‘Vervolg op p. 8.’) | 1 | `(6, 'volgende')` |
+| `n100-laatste-verwijst` (p. 8 ‘Vervolg op p. 9.’) | 1 | `(8, 'verwijzingen')` |
+| `n4300` (101 pagina’s) | 0 | 4301 rijen op p. 4 en p. 6–101, `KASBLOKKEN GETOETST` |
+| `standaard`, `f2`, `tekort` | 0 | `KASBLOKKEN GETOETST` |
+
+Grensproef voor rapporttekst (de lange naam in elke paginakop): `grens-n14` 0, `grens-n14-extra-leeg`
+1 (`(6, 'kasbuffer zonder jaarrij')`), `grens-n15` 0, `grens-n100` 0 (`{4: 9, 6: 45, 7: 45, 8: 2}`),
+`grens-n100-dubbel`, `-vorige-fout`, `-volgende-fout` en `-laatste-verwijst` 1, en `grens-n4300`
+0 (101 pagina’s, 4301 rijen). Ook `grens-standaard`, `grens-f2` en `grens-tekort` geven 0.
+De oude R3-faalgevallen (`f2-fout`, `n15-zonder-verwijzing`, `n100-zonder-j53`,
+`n100-verwisseld`) falen nog steeds.
+
+### Controles na herstel R4
+
+- `cd backend && uv run --locked pytest -q tests/test_rapport.py -k "vanaf_100 or lange_modelperiode"`:
+  5 passed.
+- `sh scripts/check.sh`: `LAAG 1 GESLAAGD`, exit 0 (`artifacts/check-rapport-kasblokken-r4.log`).
+- `sh -n scripts/verify-ahold-keten-live.sh` slaagt. `--acceptatie` is niet gedraaid (live EODHD).
+  De integratiesuite draait op de server.
+
 ## Controles (eerste bouw)
 
 - `cd backend && uv run --locked pytest -q tests/test_rapport.py`: 36 passed.
