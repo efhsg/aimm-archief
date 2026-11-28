@@ -1,6 +1,6 @@
 # Verslag bouw — acceptatie-snelstart
 
-Basis: `3c4cedc`. Spec: [spec.md](../spec.md). Commits: `b1ef94b`, `46d248a`.
+Basis: `3c4cedc`. Spec: [spec.md](../spec.md). Commits: `b1ef94b`, `46d248a`, `24a41bf` (herstel Review #3583).
 
 ## Wat er gebouwd is
 
@@ -14,7 +14,9 @@ modulegrenzen en de hook `.promptmanager/acceptance-start.sh` blijven ongewijzig
 - Sleutel (`basis_sleutel`): sha256 over `git ls-files -s` van de migraties, `evidence/`,
   `securities/`, `text_search.py`, de applicatiebestanden `use_cases`, `bootstrap`, `cli`,
   `http` en `config`, `pyproject.toml`, `uv.lock`, de backend- en db-Dockerfile en
-  `db-init.sh`, plus de tekst van het basisblok. `source_commit start` eist een schone
+  `db-init.sh`, `docker/eodhd-search.env` en `compose.yaml`, de waarden van `EODHD_BASE_URL`
+  en `AIMM_CLAUDE_MODEL` uit de projectenv (ze kiezen de bron van de import en de
+  documentlezing), plus de tekst van het basisblok. `source_commit start` eist een schone
   werkboom, dus de sleutel volgt de commit.
 - Warm: herstel `database.sql` (een `pg_dump --no-owner`) met psql in een lege db. Pak
   `documenten.tar` uit in het volume `documents`. Lees `security_id` en `snapshot_id` uit
@@ -48,7 +50,9 @@ De scriptduur loopt vanaf de eerste regel van het script.
 ### Resultaat 4 — opslag
 
 `$HOME/.cache/aimm-acceptatie-momentopnamen/<sleutel>/`, met mapmodus 700. Dat is buiten Git
-en buiten elke worktree; de proef weigert een pad binnen de worktree. Alleen het
+en buiten elke worktree. De proef maakt het pad eerst canoniek met `realpath -m` (zonder `/./`,
+`..` en symlinks) en weigert het als het in een van de Git-worktrees ligt (`git worktree list`,
+ook canoniek), ook de hoofdmap. Daarna gebruikt ze alleen dat canonieke pad. Alleen het
 `--acceptatie`-pad leest of schrijft daar. Dat pad loopt via `live_project`, dus de
 weigeringen voor de hoofdmap en `aimm-dev` gelden vóór elk herstel.
 
@@ -68,13 +72,18 @@ Logs staan in `artifacts/proef/` (buiten Git).
 | 2 | dezelfde aanroep | `Stappen voor opdracht rapport-kasblokken: ouderrun marge verkoop apitoon uitkering r2run r2documenten r2advies r2rapport kasblokken tekstruimte`. De 83 toetsregels (GETOOND, KASBUFFER, JAARBRUG, KASBLOKKEN/TEKSTRUIMTE GETOETST, met de grensproef) zijn identiek aan de volledige proef en de koude aanroep. `BRONDOCUMENT OPENT … 702709 bytes` |
 | 3 koud/warm | eerste aanroep na een afgebroken opslag (alleen een `.nieuw`-map) | `Basisimport koud: geen momentopname voor sleutel d2835f96b798346e`; exit 0 (voorbereidingstijd 186,0 s). De volgende aanroep is warm |
 | 3 verlopen | `gemaakt` op −8 dagen | `koud: momentopname … is ouder dan zeven dagen`; exit 0; opname vervangen. Daarna warm, 27,2 s |
-| 3 sleutel | commit met een gewijzigde migratie, en een met gewijzigde `evidence/catalog.py` | nieuwe sleutels `ed0f191c7fcfb723` en `c3482654816a4624`, ‘koud’. Dat besluit is getoetst; de live import faalde daarna bewust op de synthetische sleutel, dus een geslaagde koude aanroep met een nieuwe sleutel is niet apart gedraaid |
+| 3 migratie (R1-F4) | tijdelijke commit `1bae3e9` (regel in `0029_onderbouwing.py`); hook koud in `pm36-wt263-853c98` met werkende EODHD- en Claude-toegang, daarna hook warm in tweede project `aimm-proef-r1b` (eigen volumes, poort 8599) | koud: sleutel `f10c50fd3174d8f6`, exit 0, vingerafdruk `f7fe1325…6510a`. Warm: exit 0, ‘Basis-vingerafdruk f7fe1325…6510a gelijk aan de koude opbouw (5 bronbestanden)’ vóór de stappen, brondocument opent (702709 bytes), voorbereidingstijd 25,3 s. Logs `artifacts/proef/r1-migratie-{koud,warm}.{log,hook}` |
+| 3 basiscode (R1-F4) | tijdelijke commit `c0567aa` (regel in `evidence/catalog.py`); zelfde paar | koud: sleutel `2d4ce4e3d405b294`, exit 0, vingerafdruk `7aef3054…9cab`. Warm in `aimm-proef-r1b`: exit 0, vingerafdruk gelijk, brondocument opent, voorbereidingstijd 26,2 s. Logs `artifacts/proef/r1-basiscode-{koud,warm}.{log,hook}`. Beide tijdelijke commits zijn daarna van de branch gehaald; het tweede project is opgeruimd |
+| 3 bronconfiguratie (R1-F1) | `basis_sleutel` op `24a41bf`, daarna met gestagede andere `EODHD_BASE_URL` in `docker/eodhd-search.env`, en met `EODHD_BASE_URL` in de projectenv | `9642b771707aa863` → `67786f74845da53e` → `1e6e35e9755ac2d1`: elke bronwijziging geeft een nieuwe sleutel en dus een koude opbouw |
+| 4 opslag (R1-F2) | padcontrole uit het script met `HOME` = worktree`/./x`, de worktree zelf, een symlink naar de worktree, de hoofdmap`/./sub` en een map in `/tmp` | de eerste vier weigeren met de naam van de worktree; `/tmp` gaat door met het canonieke pad |
 | 3 tweede project | hook in een tweede worktree (wegwerpclone, project `aimm-proef-snelstart`, synthetische EODHD- en Claude-sleutels) | `Basis-vingerafdruk e4b9070d… gelijk aan de koude opbouw (5 bronbestanden)`, dezelfde als bij de koude opbouw in `pm36-wt263-853c98` |
+| 3 geheimen (herstel) | grep op de zes .env-waarden in alle `artifacts/proef/r1-*`-logs en de vier momentopnamen | geen treffer |
 | 3 geheimen | grep op 12 waarden (6 per .env, ook de synthetische) in de momentopname, `artifacts/acceptatie`, de proeflogs en hookuitvoer | geen treffer |
+| run-URL's USD (R1-F3) | `PROMPTMANAGER_TASK_PATH=.ai/features/.archive/18-analysescherm sh scripts/verify-ahold-keten-live.sh --acceptatie` op `24a41bf` (koud, nieuwe sleutel `9642b771707aa863`) | exit 0; stappen `ouderrun marge apitoon usd web`; run-URL's voor USD-ouderrun, -kredietlacune, -buffertekort en -koersvariant. Log `artifacts/proef/r1-usd.log`. De hook zelf draait voor deze gearchiveerde opdracht de seed, omdat haar spec geen `--acceptatie`-commando noemt |
 | 3 zonder stappen | hook, `.ai/features/acceptatie-snelstart`, warm | alleen `ouderrun` en één Run-URL; voorbereidingstijd 28,5 s |
 | 4 | `sh scripts/verify-ahold-keten-live.sh` | exit 0 na 9 min 11 s; alle 21 stappen met R2 en USD; wegwerpproject opgeruimd |
 | 4 | `sh scripts/verify-ahold-keten-live.sh --keep` | exit 0; de 13 stappen van de vorige set; project bleef bereikbaar via de gemelde run-URL's (web HTTP 200 op het Ahold-dossier) en is daarna opgeruimd met `verify-cleanup.sh` |
-| 4 | `sh scripts/check.sh` | LAAG 1 GESLAAGD |
+| 4 | `sh scripts/check.sh` | LAAG 1 GESLAAGD (op `24a41bf` opnieuw: exit 0, `artifacts/proef/check-r1.log`) |
 | 5 | hook in het tweede project met een nagebootste `fail` in `stap_kasblokken` | exit 3; `ACCEPTANCE_LOG=artifacts/acceptatie/verify-ahold-keten-live.log`; `ACCEPTANCE_STEP=Stap 14: R2: tegels p. 3 en kasblokken p. 4 …`; laatste regel `ACCEPTANCE_URL=…` |
 
 Een eerste koude aanroep stopte ik zelf. `must … >bestand` schreef de tar naar het log in plaats
@@ -87,3 +96,9 @@ van naar de opname; dat is hersteld in `46d248a` met de functie `documenten_tar`
   Een snellere stackstart valt buiten deze opdracht.
 - `http.py` en `use_cases.py` horen bij de sleutel, omdat hun uitvoer in de basis belandt. Een
   wijziging daar geeft één koude aanroep.
+- De vingerafdruk is één sha256 over de afzonderlijke hashes van database-dump, bestandslijst
+  en toetsinvoer. Gelijkheid van de vingerafdruk betekent dus gelijkheid van alle drie.
+- De momentopnamen `f10c50fd…` en `2d4ce4e3…` horen bij de verwijderde proefcommits. Ze
+  verlopen na zeven dagen en de volgende opslag ruimt ze op.
+- De volledige ketenproef en `--keep` zijn na dit herstel niet opnieuw gedraaid. De wijziging
+  raakt daar alleen twee extra `run_url`-regels in de USD-stap.
