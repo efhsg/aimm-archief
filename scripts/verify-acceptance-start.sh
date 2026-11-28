@@ -126,6 +126,7 @@ cat >"$fakebin/docker" <<FAKE
 #!/bin/sh
 printf '%s\n' "\$*" >>"$state/calls"
 case "\$*" in
+    "compose up -d --wait --no-recreate api web") [ ! -f "$state/up_fail" ] || exit 1 ;;
     "compose up -d --wait db") [ ! -f "$state/delay" ] || sleep "\$(cat "$state/delay")"; : >"$state/running" ;;
     "compose run --rm api aimm seed") echo "Seed gereed (nagebootst)" ;;
     "ps -aq --filter label=com.docker.compose.project="*) [ ! -f "$state/running" ] || echo nagebootst1 ;;
@@ -282,7 +283,8 @@ expect 'ACCEPTANCE_STEP=Stap '
 expect 'AFWIJKING in stap '
 expect 'nagebootste fout'
 expect_url
-[ "$(tail -n 1 "$state/calls")" = 'compose up -d --wait api web' ] || fail "api en web niet opnieuw gestart na de afgekeurde proef"
+[ "$(tail -n 2 "$state/calls" | tr '\n' ';')" = 'compose run --rm migrate;compose up -d --wait --no-recreate api web;' ] ||
+    fail "geen migratie en herstart van api en web na de afgekeurde proef"
 grep -qF 'diagnose: EODHD_API_KEY=***' "$tree/$hook_log" || fail "geen diagnostiek in $hook_log"
 own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)
 grep -qF 'diagnose: EODHD_API_KEY=*** CLAUDE_CODE_OAUTH_TOKEN=***' "$own" || fail "geen gefilterde diagnostiek in ${own#"$base"/}"
@@ -292,6 +294,15 @@ for secret in "$fake_key" "$fake_token"; do
 done
 say "  .out van run tijdens de aanroep zonder geheimen"
 expect_no_secrets
+
+begin "Herstart na de afgekeurde proef faalt: exit 1 zonder URL"
+mode fail
+: >"$state/up_fail"
+feature proef
+rm -f "$state/up_fail"
+expect_rc 1
+expect 'Omgeving kwam na de voorbereiding niet op'
+expect_no_url
 
 begin "Weggevallen bron: exit 1 met de bronregel, geen afgekeurde proef"
 mode extern
@@ -319,14 +330,14 @@ expect_no_url
 
 begin "Vertraagde omgevingsstart: resterende hooktijd korter dan de scriptlimiet"
 echo 8 >"$state/delay"
-feature proef AIMM_ACCEPTATIE_HOOKTIJD=50 AIMM_ACCEPTATIE_SCRIPTTIJD=40
+feature proef AIMM_ACCEPTATIE_HOOKTIJD=120 AIMM_ACCEPTATIE_SCRIPTTIJD=40
 expect_rc 1
 expect time-out
 expect_log_ref
 expect_no_url
 given=$(sed -n 's/^Voorbereiding: .*(hooguit \([0-9]*\) s).*$/\1/p' "$out")
 [ -n "$given" ] && [ "$given" -lt 40 ] || fail "scripttijd ${given:-onbekend} is niet korter dan de scriptlimiet 40"
-[ "$elapsed" -lt 50 ] || fail "time-outmelding na $elapsed s, niet vóór de hooktijd van 50 s"
+[ "$elapsed" -lt 120 ] || fail "time-outmelding na $elapsed s, niet vóór de hooktijd van 120 s"
 say "  scripttijd $given s; melding na $elapsed s"
 
 begin "Geen scripttijd over: het script start niet"

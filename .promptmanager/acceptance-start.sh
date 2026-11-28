@@ -17,8 +17,8 @@
 #   exit 0 plus een regel met ACCEPTATIEOMGEVING. Een genoemd script dat niet bestaat,
 #   weigert vóór elke Docker-actie. Daarna, vóór elke Compose-actie, de
 #   weigeringen van live_project (scripts/acceptatie-project.sh); een project zonder
-#   containers start. Na het script start de hook api en web opnieuw, ook na een
-#   afgekeurde proef.
+#   containers start. Na een afgekeurde proef migreert de hook en start hij api en web
+#   opnieuw; na een geslaagde proef blijven haar containers staan (--no-recreate).
 # - Anders: de herhaalbare seed met fictieve testdata; bestaande data blijft staan.
 # De laatste regel van de uitvoer is bij exit 0 of 3
 #   ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>
@@ -30,7 +30,7 @@
 # Weigert altijd in de hoofdmap: daar draait aimm-dev.
 #
 # Tijd: de hook blijft binnen de 1800 s van PromptManager. Het script krijgt hooguit
-# 1500 s en hooguit de resterende hooktijd min 30 s reserve voor afbreken en melden.
+# 1500 s en hooguit de resterende hooktijd min 90 s reserve voor herstarten, afbreken en melden.
 # Alleen voor scripts/verify-acceptance-start.sh mogen AIMM_ACCEPTATIE_HOOKTIJD en
 # AIMM_ACCEPTATIE_SCRIPTTIJD (seconden) die grenzen verkorten, nooit verlengen.
 #
@@ -89,7 +89,7 @@ limit() {
 }
 hook_time=$(limit 1800 "${AIMM_ACCEPTATIE_HOOKTIJD:-}")
 script_time=$(limit 1500 "${AIMM_ACCEPTATIE_SCRIPTTIJD:-}")
-reserve=30
+reserve=90
 
 # De voorbereidingsregel van de opdracht, vóór elke Docker-actie.
 task_file=
@@ -216,9 +216,11 @@ if [ -n "$script" ]; then
 fi
 
 # Het script leegt de omgeving eerst en start web pas na de basisimport; ook na een
-# afgekeurde proef draait de omgeving weer, anders telt de afkeuring niet.
+# afgekeurde proef draait de omgeving weer, anders telt de afkeuring niet. --no-recreate
+# houdt de containers van de proef, met de leverancierstoegang die zij sloot.
 if [ -n "$script" ]; then
-    docker compose up -d --wait api web ||
+    { [ "$hook_exit" -ne 3 ] || docker compose run --rm migrate; } &&
+        docker compose up -d --wait --no-recreate api web ||
         { echo "Omgeving kwam na de voorbereiding niet op (api, web); log: $log" >&2; exit 1; }
 fi
 
