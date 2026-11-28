@@ -5,6 +5,7 @@ snapshotwijziging zonder reden, een beurswaarde met een verzonnen schaal en een 
 een koers of aandelenstand die niet bij de ouder past.
 """
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, cast
@@ -12,7 +13,9 @@ from uuid import uuid4
 
 import pytest
 
+from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
+from aimm.analytics.runs import _valideer_variant
 from aimm.analytics.snapshotvariant import snapshotvariant
 
 D = Decimal
@@ -175,3 +178,12 @@ def test_weigering_noemt_begrip_en_reden(snapshot: SnapshotInvoer, fout: str) ->
 def test_precies_factor_twee_slaagt() -> None:
     assert snapshotvariant(_ouder(aandelen="1"), _snapshot(aandelen="2"))
     assert snapshotvariant(_ouder(aandelen="2"), _snapshot(aandelen="1"))
+
+
+def test_zelfde_snapshot_mag_alleen_onder_een_nieuwere_rekenversie() -> None:
+    oud = _ouder()
+    assert oud.calculation_version < CALCULATION_VERSION
+    _valideer_variant(oud, oud.snapshot_id, oud.aannames, {})
+    huidig = replace(oud, calculation_version=CALCULATION_VERSION, contractversie=CONTRACTVERSIE)
+    with pytest.raises(ValueError, match=r"snapshot, normen of rekenversie$"):
+        _valideer_variant(huidig, huidig.snapshot_id, huidig.aannames, {})

@@ -87,8 +87,12 @@ def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document, normen:
         snapshot_id == ouder.snapshot_id
         and json_tekst(aannames) == json_tekst(ouder.aannames)
         and zelfde_normen
+        and (ouder.calculation_version, ouder.contractversie)
+        == (CALCULATION_VERSION, CONTRACTVERSIE)
     ):
-        raise ValueError("Een variant vereist een nieuw aannamebestand, snapshot of normen")
+        raise ValueError(
+            "Een variant vereist een nieuw aannamebestand, snapshot, normen of rekenversie"
+        )
     oud, oude_redenen = ontvouw(ouder.aannames)
     nieuw, redenen = ontvouw(aannames)
     oude_redenen, redenen = _veldherkomst(oude_redenen), _veldherkomst(redenen)
