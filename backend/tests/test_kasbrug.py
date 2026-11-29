@@ -201,7 +201,7 @@ def test_onverklaard_wordt_opgeslagen_v7_herhaalt_en_v6_weigert() -> None:
     runs = Runs(cast(RunStore, opslag))
     nieuw = runs.maak(uuid4(), snapshot, aannames, None).run
     assert cast(dict[str, Any], nieuw.uitvoer)["kasbrugtoets"]["duiding"] == "onverklaard"
-    assert nieuw.calculation_version == 7 and runs.herhaal(nieuw.id) == ()
+    assert nieuw.calculation_version == 8 and runs.herhaal(nieuw.id) == ()
     opslag.run = replace(nieuw, calculation_version=6)
     with pytest.raises(ValueError, match="Opgeslagen rekenversie 6"):
         runs.herhaal(nieuw.id)

@@ -38,6 +38,7 @@ from aimm.analytics.returns import (
     niet_van_toepassing,
 )
 from aimm.analytics.run_contracts import Document, Json
+from aimm.analytics.sensitivity import omslaggewicht, raster
 
 
 def multiplewaarde(document: Json, *velden: str) -> Decimal | None:
@@ -545,6 +546,8 @@ def bereken_run(invoer: Invoer, opgelost: Document) -> Document:
         verdeling = stock_distribution(basis.scenarios, gewogen.irr)
         return {
             **uitvoer,
+            "gevoeligheidsraster": raster(invoer, houdgrens),
+            "omslaggewicht": omslaggewicht(invoer, basis, houdgrens),
             "houdgrens": document_van(
                 Maat(houdgrens, "bruikbaar", ())
                 if houdgrens is not None
