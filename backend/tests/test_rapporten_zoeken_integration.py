@@ -336,10 +336,10 @@ def test_documentactualiteit_van_voorgangers_tot_nieuwste_kwartaal(
             assert proposal.label == "2025"
     # Dezelfde bevestigde kwartaalgrenzen als in de Ahold-keten.
     for label, start, end in (
-        ("2025-Q1", "2024-12-30", "2025-04-20"),
-        ("2025-Q2", "2025-04-21", "2025-07-13"),
-        ("2025-Q3", "2025-07-14", "2025-10-05"),
-        ("2025-Q4", "2025-10-06", "2025-12-28"),
+        ("2025-Q1", "2024-12-30", "2025-03-30"),
+        ("2025-Q2", "2025-03-31", "2025-06-29"),
+        ("2025-Q3", "2025-06-30", "2025-09-28"),
+        ("2025-Q4", "2025-09-29", "2025-12-28"),
     ):
         with runtime.evidence() as evidence:
             evidence.record_fiscal_period(
@@ -358,20 +358,22 @@ def test_documentactualiteit_van_voorgangers_tot_nieuwste_kwartaal(
         assert done.search is not None and done.search.status == "gereed"
         assert all(c.outcome == "toegevoegd" and c.document_id for c in done.search.candidates)
         with runtime.evidence() as evidence:
-            status = evidence.document_actualiteit(security_id, date(2026, 12, 3))
+            status = evidence.document_actualiteit(security_id, date(2026, 11, 28))
         if year == 2025:
             assert status.status == "verouderd"
             assert status.missing == ("2026-Q1", "2026-Q2", "2026-Q3")
             with runtime.evidence() as evidence:
-                november = evidence.document_actualiteit(security_id, date(2026, 11, 28))
-            assert november.missing == ("2026-Q1", "2026-Q2")
+                before_due = evidence.document_actualiteit(security_id, date(2026, 11, 25))
+                on_due = evidence.document_actualiteit(security_id, date(2026, 11, 26))
+            assert before_due.missing == ("2026-Q1", "2026-Q2")
+            assert on_due.missing == status.missing
             started = use_cases.start_report_search(
                 runtime.securities,
                 runtime.evidence,
                 security_id,
                 "codex",
                 _now(),
-                date(2026, 12, 3),
+                date(2026, 11, 28),
             )
             assert {"2026-Q1", "2026-Q2", "2026-Q3"} <= {p.label for p in started.periods}
             run_id = started.id
