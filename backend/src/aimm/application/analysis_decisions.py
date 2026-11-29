@@ -20,7 +20,12 @@ from aimm.equity_intelligence.contracts import (
     InvalidOnderbouwingError,
     Onderbouwingsregel,
 )
-from aimm.evidence.contracts import Citation, DocumentPassage
+from aimm.evidence.contracts import (
+    Citation,
+    DocumentNotFoundError,
+    DocumentPassage,
+    PassageNotFoundError,
+)
 
 
 def aanbeveling_vastleggen(
@@ -61,7 +66,12 @@ def aanbeveling_vastleggen(
             key = (bron.document_id, bron.positie)
             if key not in gebruikt:
                 raise InvalidOnderbouwingError("Bron komt niet uit de gebruikte passages")
-            citaat = dossier.evidence.cite(run.effect_id, bron.document_id, bron.positie, now)
+            try:
+                citaat = dossier.evidence.cite(run.effect_id, bron.document_id, bron.positie, now)
+            except DocumentNotFoundError:
+                raise InvalidOnderbouwingError("Bron hoort niet meer bij dit aandeel") from None
+            except PassageNotFoundError:
+                raise InvalidOnderbouwingError("De gebruikte bronpassage ontbreekt") from None
             passage, revisie = gebruikt[key]
             if citaat.extraction_run != revisie or citaat.text != passage.text:
                 raise InvalidOnderbouwingError("Extractierevisie gewijzigd; stel opnieuw op")

@@ -26,8 +26,10 @@ from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
     Citation,
     DocumentActualiteit,
+    DocumentNotFoundError,
     DocumentPassage,
     HeadlessReading,
+    PassageNotFoundError,
     ReportCandidateResult,
     ReportSearch,
 )
@@ -196,7 +198,9 @@ def test_veroudering_zoekt_en_toetst_opnieuw() -> None:
     )
 
 
-@pytest.mark.parametrize("fout", ["verouderd", "uitvoer", "provider", "revisie", "bron"])
+@pytest.mark.parametrize(
+    "fout", ["verouderd", "uitvoer", "provider", "revisie", "bron", "document_weg", "passage_weg"]
+)
 def test_mislukt_met_reden_en_zonder_advies(fout: str) -> None:
     env = Omgeving()
     if fout == "verouderd":
@@ -211,6 +215,10 @@ def test_mislukt_met_reden_en_zonder_advies(fout: str) -> None:
     elif fout == "revisie":
         env.dossier.evidence.cite.return_value = replace(
             env.dossier.evidence.cite.return_value, extraction_run=uuid4()
+        )
+    elif fout in ("document_weg", "passage_weg"):
+        env.dossier.evidence.cite.side_effect = (
+            DocumentNotFoundError if fout == "document_weg" else PassageNotFoundError
         )
     else:
         env.dossier.evidence.aanbevelingspassages.return_value = ()

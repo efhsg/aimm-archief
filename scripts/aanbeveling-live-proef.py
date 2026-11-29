@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 from uuid import UUID
 
 from aimm.analytics.runs import lees_document
-from aimm.application import aanbevelingsopdracht, use_cases
+from aimm.application import aanbevelingsopdracht, nieuwe_analyse, use_cases
 from aimm.application.aanbeveling_validatie import geldigheid
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_ai_settings, load_settings
@@ -18,14 +18,19 @@ p = date(2026, 11, 28)
 try:
     snapshot = use_cases.make_snapshot(runtime.securities, runtime.evidence,
                                       security_id, p, datetime.now(UTC)).snapshot
-    made = use_cases.analyse_run(runtime.dossier, lees_document(sys.stdin.read()),
-                                 effect_id=security_id, snapshot_id=snapshot.id)
+    ouder = use_cases.analyse_run(runtime.dossier, lees_document(sys.stdin.read()),
+                                  effect_id=security_id, snapshot_id=UUID(sys.argv[2]))
+    made, _ = nieuwe_analyse.nieuwe_analyse(runtime.dossier, security_id, ouder.run.id, snapshot.id)
     run = made.run
     assert run.opgeloste_invoer["snapshot_peildatum"] == str(p)
     with runtime.evidence() as evidence:
         current = evidence.document_actualiteit(security_id, p)
         passages = evidence.aanbevelingspassages(security_id, p)
     assert current.status == "actueel" and current.period.label == "2026-Q3", current
+    nieuwste_tekst = " ".join(q.text for q, r in passages
+                              if q.document_id == current.document_id).lower()
+    assert "2026" in nieuwste_tekst and ("q3" in nieuwste_tekst or "third quarter" in nieuwste_tekst)
+
     opdracht = aanbevelingsopdracht.start(runtime.dossier, security_id, run.id,
                                           runtime.adviesschrijver.provider)
     t0 = time.monotonic()
@@ -60,7 +65,6 @@ try:
         citaat = dossier.evidence.citations((b.citaat_id,))[b.citaat_id]
         q, revisie = passage_map[b.document_id, b.positie]
         assert citaat.text == q.text and citaat.extraction_run == revisie
-        location = f"pagina {q.position}" if document.media_type == "application/pdf" else f"passage {q.position}"
         # De vindplaats komt van het document van dit citaat, niet noodzakelijk Q3.
         cited_document, _ = dossier.evidence.extraction_source(security_id, b.document_id)
         location = f"pagina {q.position}" if cited_document.media_type == "application/pdf" else f"passage {q.position}"

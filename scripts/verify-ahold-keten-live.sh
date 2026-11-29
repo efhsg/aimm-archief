@@ -750,10 +750,11 @@ stap_aanbeveling() {
         export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
         aanbeveling_live() {
             dc exec -T -e CLAUDE_CODE_OAUTH_TOKEN -e AIMM_AI_PROVIDER api python -c \
-                "$(cat "$root/scripts/aanbeveling-live-proef.py")" "$security_id" <"$aannames"
+                "$(cat "$root/scripts/aanbeveling-live-proef.py")" "$security_id" "$snapshot_id" <"$aannames"
         }
         must aanbeveling_live
     ) || return "$?"
+    cp "$out" "$scratch/aanbeveling-advies.txt"
     aanbeveling_run=$(awk '/^AANBEVELINGSRUN / {print $2}' "$out")
     [ -n "$aanbeveling_run" ] || fail "geen geslaagde aanbevelingsrun"
     dc exec -T api python -c '
@@ -769,13 +770,20 @@ finally:
     runtime.dispose()
 ' "$security_id" "$aanbeveling_run" >"$scratch/aanbeveling.pdf" || fail "PDF faalde"
     dc exec -T api pdftotext -f 1 -l 1 - - <"$scratch/aanbeveling.pdf" >"$scratch/aanbeveling-p1.txt"
-    python3 - "$scratch/aanbeveling-p1.txt" <<'PYADVIES'
+    python3 - "$scratch/aanbeveling-p1.txt" "$scratch/aanbeveling-advies.txt" <<'PYADVIES'
 import sys
 text = " ".join(open(sys.argv[1]).read().split())
 assert "ADVIES · O" in text, text
 for kop in ("KWALITEIT", "KANS", "RISICO", "VOLGMOMENT"):
     assert kop in text.upper(), (kop, text)
-print("PDF p. 1: ADVIES · O en vier onderbouwingskoppen")
+oordelen = {}
+for line in open(sys.argv[2]):
+    if line.startswith("OORDEEL "):
+        _, veld, inhoud = line.strip().split(" ", 2)
+        oordelen[veld] = inhoud.split(": ", 1)[0]
+for veld in ("kwaliteitsoordeel", "kans", "risico", "volgmoment"):
+    assert oordelen[veld] in text, (veld, oordelen[veld], text)
+print("PDF p. 1: ADVIES · O en vier opgeslagen onderbouwingskoppen")
 PYADVIES
     # De API blijft zonder AI-login: een handmatige herpoging bereidt de faalproef.
     run_url "Aanbevelingsopdracht (Rapport; Opnieuw opstellen voor de faalproef)" "$security_id" "$aanbeveling_run"
