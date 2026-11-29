@@ -433,16 +433,17 @@ run_url() { run_urls="$run_urls$1: $origin/aandelen/$2#analyse/$3
 
 stap_actualiteit() {
     begin "Documentactualiteit: vaste voorgangers en zoeken op 28 november 2026"
-    cat >"$scratch/actualiteit.py" <<'PYTHON'
+    cat >"$scratch/actualiteit-voorgangers.py" <<'PYTHON'
 import os, sys
 from datetime import UTC, date, datetime
 from uuid import UUID
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
-from aimm.application.config import load_settings, load_ai_settings
-from aimm.evidence.adapters.claude import ClaudeReportFinder
+from aimm.application.config import load_settings
 from aimm.evidence.contracts import ReportCandidate, ReportFinding
 
+assert not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
+assert "EODHD_API_KEY" not in os.environ
 security_id = UUID(sys.argv[1])
 p = date(2026, 11, 28)
 now = lambda: datetime.now(UTC)
@@ -476,14 +477,38 @@ seed = use_cases.run_report_search(runtime.securities, runtime.evidence,
 assert seed.search is not None and seed.search.status == "gereed", seed
 assert all(c.document_id for c in seed.search.candidates), seed.search
 with runtime.evidence() as evidence:
+    assert evidence.fiscal_calendar(security.company_id) == calendar
     stale = evidence.document_actualiteit(security_id, p)
 print("VOOR ZOEKEN", stale, flush=True)
-# Dit is de meetbare spec-eis. De termijnregel verwacht Q3 pas op 3 december;
-# bij ongewijzigde spec stopt de proef hier met het concrete ontbrekende label.
 required = {"2026-Q1", "2026-Q2", "2026-Q3"}
 assert stale.status == "verouderd" and required <= set(stale.missing), stale
+runtime.dispose()
+PYTHON
+    actualiteit_voorgangers() {
+        dc exec -T api python - "$security_id" <"$scratch/actualiteit-voorgangers.py"
+    }
+    must actualiteit_voorgangers
+
+    cat >"$scratch/actualiteit-zoeken.py" <<'PYTHON'
+import os, sys
+from datetime import UTC, date, datetime
+from uuid import UUID
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings, load_ai_settings
+from aimm.evidence.adapters.claude import ClaudeReportFinder
+
+assert "EODHD_API_KEY" not in os.environ
+security_id = UUID(sys.argv[1])
+now = lambda: datetime.now(UTC)
+runtime = Runtime(load_settings())
+with runtime.securities() as securities:
+    security = securities.get_security(security_id)
+with runtime.evidence() as evidence:
+    calendar = evidence.fiscal_calendar(security.company_id)
+    stale = evidence.document_actualiteit(security_id, date(2026, 11, 28))
 start = use_cases.start_report_search(runtime.securities, runtime.evidence, security_id,
-                                     "claude", now(), p)
+                                     "claude", now(), date(2026, 11, 28))
 ai = load_ai_settings()
 finder = ClaudeReportFinder(os.environ["CLAUDE_CODE_OAUTH_TOKEN"], ai.claude_model)
 # Alleen deze beurt heeft de AI-zoekpoort; de API houdt haar gesloten omgeving.
@@ -494,13 +519,54 @@ assert done.search is not None and done.search.status == "gereed", done
 for label in stale.missing:
     candidates = [c for c in done.search.candidates if c.period == label]
     assert any(c.outcome == "toegevoegd" and c.document_id for c in candidates), (label, candidates)
+with runtime.evidence() as evidence:
+    assert evidence.fiscal_calendar(security.company_id) == calendar
+runtime.dispose()
+PYTHON
+    # Alleen het zoekproces krijgt het token. Een subshell voorkomt dat een fout de
+    # toegang voor volgende processen open laat staan.
+    (
+        CLAUDE_CODE_OAUTH_TOKEN=$claude_token
+        export CLAUDE_CODE_OAUTH_TOKEN
+        actualiteit_zoeken() {
+            dc exec -T -e CLAUDE_CODE_OAUTH_TOKEN api python - "$security_id" <"$scratch/actualiteit-zoeken.py"
+        }
+        must actualiteit_zoeken
+    ) || return "$?"
+
+    cat >"$scratch/actualiteit-controle.py" <<'PYTHON'
+import os, sys
+from datetime import UTC, date, datetime
+from uuid import UUID
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+
+assert not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
+assert "EODHD_API_KEY" not in os.environ
+security_id = UUID(sys.argv[1])
+p = date(2026, 11, 28)
+now = lambda: datetime.now(UTC)
+runtime = Runtime(load_settings())
+with runtime.securities() as securities:
+    security = securities.get_security(security_id)
+with runtime.evidence() as evidence:
+    search = evidence.report_search(security_id)
+    calendar = evidence.fiscal_calendar(security.company_id)
+assert search is not None and search.status == "gereed", search
+for label in ("2026-Q1", "2026-Q2", "2026-Q3"):
+    candidates = [c for c in search.candidates if c.period == label]
+    assert any(c.outcome == "toegevoegd" and c.document_id for c in candidates), (label, candidates)
     print("TOEGEVOEGD", label, candidates, flush=True)
-for document in done.added:
-    extraction = use_cases.start_extraction(runtime.evidence, security_id, document.id, now())
+for candidate in search.candidates:
+    if candidate.outcome != "toegevoegd":
+        continue
+    extraction = use_cases.start_extraction(runtime.evidence, security_id, candidate.document_id, now())
     result = use_cases.run_extraction(runtime.evidence, runtime.document_reader,
-        security_id, document.id, extraction.run_id, now)
+        security_id, candidate.document_id, extraction.run_id, now)
     assert result is not None and result.status == "gereed", result
     with runtime.evidence() as evidence:
+        document = next(d for d in evidence.documents(security_id) if d.id == candidate.document_id)
         print("DOCUMENTTEKST", document.filename,
               evidence.passage(security_id, document.id, 1).text[:1800], flush=True)
 with runtime.evidence() as evidence:
@@ -510,12 +576,10 @@ with runtime.evidence() as evidence:
 print("NA ZOEKEN", current, flush=True)
 runtime.dispose()
 PYTHON
-    # Token alleen voor dit proces; EODHD blijft gesloten na sluit_toegang.
-    CLAUDE_CODE_OAUTH_TOKEN=$claude_token
-    export CLAUDE_CODE_OAUTH_TOKEN
-    must dc exec -T -e CLAUDE_CODE_OAUTH_TOKEN api python - "$security_id" <"$scratch/actualiteit.py"
-    CLAUDE_CODE_OAUTH_TOKEN=
-    export CLAUDE_CODE_OAUTH_TOKEN
+    actualiteit_controle() {
+        dc exec -T api python - "$security_id" <"$scratch/actualiteit-controle.py"
+    }
+    must actualiteit_controle
 }
 
 stap_ouderrun() {
