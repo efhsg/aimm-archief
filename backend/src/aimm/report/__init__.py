@@ -9,7 +9,7 @@ import io
 from collections.abc import Callable
 from typing import Any
 
-from aimm.report import audit, company, cover, price_quality, valuation
+from aimm.report import audit, company, cover, price_quality, sensitivity, valuation
 from aimm.report.canvas import A4, Canvas
 from aimm.report.fonts import register_fonts
 from aimm.report.validate import PAGE_LAYOUTS, validate
@@ -68,6 +68,10 @@ def _render(data: dict[str, Any]) -> bytes:
         if not isinstance(rest, dict)
         else company.draw_buffer_pages(canvas, data, rest, len(pages) + 1)
     )
+    if "sensitivity_page" in data:
+        sensitivity.draw(canvas, data["sensitivity_page"])
+        canvas.showPage()
+        extra += 1
     if canvas.getPageNumber() - 1 != len(PAGE_LAYOUTS) + extra:
         raise ReportError("Schema 8 vereist vijf pagina’s plus kasbuffervervolg")  # noqa: RUF001 — Nederlandse apostrof
     canvas.save()

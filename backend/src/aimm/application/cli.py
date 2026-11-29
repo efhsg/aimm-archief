@@ -957,6 +957,10 @@ def _analyse_regels(run: analysis_read.Analyse) -> list[str]:
                 f"k_e-zoekinterval {json_tekst(run.k_e_zoekinterval)} · "
                 f"{json_tekst(run.k_e_zoekinterval_bron)}"
             )
+    if run.omslaggewicht is not None:
+        regels.append("Omslaggewicht " + json_tekst(run.omslaggewicht))
+    if run.gevoeligheidsraster is not None:
+        regels.append("Gevoeligheidsraster " + json_tekst(run.gevoeligheidsraster))
     if (stress := run.stress) is not None:
         regels.extend(
             (

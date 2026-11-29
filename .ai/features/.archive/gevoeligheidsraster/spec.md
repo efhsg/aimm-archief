@@ -17,7 +17,7 @@ Adapter en rapport tonen opgeslagen waarden.
    bruikbare beginzone bij beide doelen tot 100% gelijk blijft. Zonder zonelabel geldt de status met reden uit A.10.
 3. **DCF en horizonrendement.** Op H voor Basis `gekozen_verkoop` met eventuele maatstaf en multiple, en
    economische waarde `waardering.p_h`. Ook gewogen IRR en
-   [omslag-kₑ](../.archive/09-verkoop-omslag/spec.md#resultaat).
+   [omslag-kₑ](../09-verkoop-omslag/spec.md#resultaat).
 4. **Rapportpagina ‘Waar rust het advies op?’** Achter alle bestaande pagina’s,
    inclusief eventuele kasbuffervervolgpagina’s.
    - Tabel 5 × 5 met aslabels, zonekleur en IRR per cel. Omlijn de middencel. Toon Basis-FCFE in J1 per marge.
@@ -32,8 +32,11 @@ Adapter en rapport tonen opgeslagen waarden.
 - **Omslaggewicht:** bij H = 1, P0 100, verkoop 100/110/110/120 in scenariovolgorde, dividend 0, gelijke gewichten,
   q 12% en houdgrens 5% volgt vanuit HOUDEN +15 pp op Positief (±0,01 pp). Met viermaal 110 blijft
   HOUDEN (‘geen omslag’). Met houdgrens uit volgt ‘niet van toepassing’ met reden uit A.10.
-- `sh scripts/check.sh` slaagt. `aimm analyse herhaal` geeft 0 verschillen op v8 en weigert de v6-run uit
-  `voorpagina` van vóór de versieverhoging met beide versies. De PDF-route levert voor die v6-run een rapport zonder rasterpagina.
+- `sh scripts/check.sh` slaagt. `aimm analyse herhaal` geeft 0 verschillen op v8. Gebruik voor de compatibiliteitsproef
+  een ongewijzigd Ahold-runrecord uit `voorpagina` dat door rekenversie 6 is geproduceerd. Als het oorspronkelijke record
+  niet beschikbaar is, maak het proefrecord met de historische v6-versie van `voorpagina` in een geïsoleerde proefomgeving.
+  Onder v8 weigert `aimm analyse herhaal` dat record en noemt het beide rekenversies. De PDF-route levert voor datzelfde
+  record een rapport zonder rasterpagina.
 - **Ahold-stap `raster`:** v8-uitvoer met omslaggewicht en rasterpagina met 25 cellen voor de P/FCFE-variant uit
   `verkoop`. Middencel volgt de gewogen IRR en zone van de run.
 - **PDF-proef:** toets een cel buiten het midden, haar rijwaarde en Resultaat 3 op weergaveprecisie aan de run.
@@ -52,8 +55,8 @@ De lezer wijst zoneomslagen of gelijkblijvende zones aan binnen het getoonde ber
 
 ## Acceptatietest eigenaar
 
-`sh scripts/verify-ahold-keten-live.sh --acceptatie` draait `raster`. Erwin opent **Rapport** via de run-URL
-en leest de modelzones per cel.
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` draait `raster`. Erwin opent de run-URL van het Ahold-gevoeligheidsraster,
+klikt op **Rapport maken** en leest in het gedownloade PDF-rapport de modelzones per cel.
 
 ## Buiten deze opdracht
 

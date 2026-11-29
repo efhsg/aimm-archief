@@ -50,6 +50,8 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 ## Na de MVP
 
+- [ ] **Gevoeligheidsraster.** V8-raster, omslaggewicht en rapportpagina gebouwd; [uitvoering](../.ai/features/.archive/gevoeligheidsraster/implementation/report.md).
+
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
 - [ ] **R1 — Rekenregels uit de skill.** Rekenversie 4, persoonlijke normen en financiële rapportuitvoer gebouwd. [Bouwverslag](../.ai/features/.archive/r1-rekenregels-skill/implementation/report.md)

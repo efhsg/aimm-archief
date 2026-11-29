@@ -3958,6 +3958,26 @@
           "uitkeringsrendement": {
             "$ref": "#/components/schemas/AnalyseDocument"
           },
+          "gevoeligheidsraster": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "omslaggewicht": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "gevoeligheden": {
             "$ref": "#/components/schemas/AnalyseWaarde"
           },
@@ -4038,6 +4058,8 @@
           "modelzone",
           "zonevergelijking",
           "uitkeringsrendement",
+          "gevoeligheidsraster",
+          "omslaggewicht",
           "gevoeligheden",
           "scenarios",
           "multiples",
