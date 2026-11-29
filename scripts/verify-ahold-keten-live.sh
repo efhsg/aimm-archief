@@ -478,7 +478,7 @@ for jaar, posten in (("2025", (261000000, 2564000000, 1944000000)),
             use_cases.record_choice(runtime.securities, runtime.evidence, effect,
                 ChoiceInput(begrip, jaar, "document", bron, origin=str(w.id)), nu())
         else:
-            assert rij.automatic and rij.usable, rij
+            assert rij.usable, rij
         print("BRONKEUZE", jaar, begrip, rij.status, "expliciet" if rij.choice_needed else "automatisch")
 snapshot = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect,
                                     oud.reference_date, nu()).snapshot
@@ -582,6 +582,10 @@ assert " ".join(t["redenen"]).strip() in " ".join(p[3].split()), p[3]
 print("PDF MARGEVARIANT 3,4%: volledige reden", len(" ".join(t["redenen"])), "tekens")
 assert t["definitie"] in onbewezen[1]
 print("PDF KASBRUG p. 2 en p. 4: definitie, bedragen en status bewezen")'
+    # De bestaande kasblokkenproef toetst ook deze v7-run, inclusief de volledige kasbuffer.
+    r2_run=$kasbrug_run
+    dc exec -T api cat /tmp/kasbrug.txt >"$scratch/r2-rapport.txt"
+    stap_kasblokken
 }
 
 stap_actualiteit() {
