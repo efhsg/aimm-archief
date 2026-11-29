@@ -4,7 +4,7 @@
 **Vastgelegd:** 29 november 2026 (beoordeling van de generieke werking van documenten-actueel)
 **Herkomst:** code-inspectie op `bf8241a`; geen run of data.
 **Git-basis bij onderzoek:** `bf8241a`
-**Spec:** [Actuele documenten op de peildatum](../../features/.archive/documenten-actueel/spec.md), Resultaat 2
+**Spec:** [Actuele documenten op de peildatum](../../../features/.archive/documenten-actueel/spec.md), Resultaat 2
 
 ## Symptoom
 
@@ -118,3 +118,52 @@ kreeg het faalgeval: 2025-Q1 vastgelegd van 1 januari t/m 30 maart 2025 ontbreek
 - `sh scripts/verify-f2.6.sh`: exitstatus 1 in stap 0, omdat het script een gecommitte werkboom eist; het
   draaide dus niet inhoudelijk (log `artifacts/verify-f2.6-20261129T202527Z.log`). Het moet na de commit nog
   draaien, net als de integratiesuite, die ik niet heb gedraaid.
+
+<!-- promptmanager-loop-run-trace run=242 -->
+### Runspoor looprun #242
+
+Dit runspoor vat het opgeslagen bewijs van looprun #242 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 242
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-242-afleiding-kalenderjaar` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `fdfba06e08dc`, spec `dddce218c3f1`
+
+#### Release
+
+- Releasecommit: `8fe292c6231f`
+- Mergecommit: `90c1c2046afe`
+- Gedeployde commit: `90c1c2046afe`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `fdfba06e08dc`, spec `dddce218c3f1`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `fdfba06e08dc`, spec `dddce218c3f1`
+- Eerdere controlerondes: 2
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `c6da9259ee82`, spec `dddce218c3f1`, bevindingen: 2
+  - hoog: Bij kalenderjaar 2024 als laatste boekjaar moet een eerder gevonden, actief document voor 2025-Q1 ook na de correctie blijven meetellen, maar de opgeslagen dekking heeft nog 1 april als einddatum en komt daardoor niet overeen met de opnieuw afgeleide periode tot 31 maart, zodat het kwartaal bij een…
+  - hoog: Een laatste boekjaar van 53 weken moet buiten de reparatie blijven, maar de voorwaarde behoudt alleen de vaste verschuiving voor 364 dagen, waardoor een boekjaar van 3 januari 2022 tot en met 8 januari 2023 nu een volgend einde op 8 januari 2024 krijgt in plaats van op 14 januari 2024 volgens de be…
+  - Tegelijk met de controles (item #3891): controles green in 93 s, review in 52 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `b563dfa99575`, spec `dddce218c3f1`, bevindingen: 1
+  - hoog: Bij kalenderjaar 2024 als laatste boekjaar en een gedekt 2024-Q1 moet 2025-Q1 op 1 juli 2025 als ontbrekend gelden als het enige actieve document is vastgelegd voor 1 januari t/m 30 maart en het kwartaal inmiddels is bevestigd t/m 31 maart, maar '\_current' controleert alleen soort en label en geeft…
+  - Tegelijk met de controles (item #3900): controles green in 83 s, review in 66 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `fdfba06e08dc`, spec `dddce218c3f1`, bevindingen: 1
+  - hoog: Met kalenderjaar 2024 als laatste boekjaar, een gedekt 2024-Q1 en een bevestigd 2025-Q1 t/m 30 maart moet dat bevestigde kwartaal op 1 juli 2025 als ontbrekend gelden als het enige 2025-Q1-document is vastgelegd t/m 1 april, maar '\_current' koppelt die oude afleiding op soort en label aan zowel de …
+  - Tegelijk met de controles (item #3910): controles green in 83 s, review in 90 s
+
+#### Acceptatieproeven
+
+- Versie `8fe292c6231f`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-11-29 21:31:40: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
