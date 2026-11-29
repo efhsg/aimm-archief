@@ -1,52 +1,63 @@
-# Bouwverslag documenten-actueel
+# Herstelverslag documenten-actueel — R1-F1 en R1-F2
 
-Gebouwd tegen de vastgezette spec met SHA-256
+Deze stap onderzocht de twee blokkerende bevindingen tegen de vastgezette spec
 `c5669c2c1f1df3bff253f6412a20bbc2ce726016c6aabbdf5e9d2596166d0f7d`.
-De spec en beschermde bestanden zijn ongewijzigd.
+De spec is ongewijzigd. Code en gerichte test zijn lokaal vastgelegd in `50bea42`.
 
-## Gedrag en bewijs per eis
+## Regel, herstel en bewijs
 
-| Eis | Wat deze stap bouwde | Uitgevoerd bewijs |
+| Bevinding | Geschonden regel | Wat deze stap deed en welk bewijs dat geeft |
 |---|---|---|
-| 1. Dekking | Evidence leest kandidaten uit alle opgeslagen zoekruns. Alleen `toegevoegd` en `al aanwezig` met een bestaand, niet-ingetrokken document dekken exact de vastgelegde periode. | `test_alleen_geslaagde_kandidaat_met_actief_document_dekt_vastgelegde_periode`: beide uitkomsten, intrekking, gewist document, overgeslagen kandidaat en ontbrekende zoekperiode. |
-| 2. Verwachting | Pure afleiding verschuift het laatste kalenderboekjaar en zijn kwartalen met de boekjaarlengte. De 60/120-dagengrens is inclusief; verwachting vereist voorgangerdekking. De kalender wordt niet geschreven. | `test_ahold_afleiding_blijft_buiten_de_kalender`, `test_publicatietermijn_inclusief_grens` en `test_jaarverwachting_vraagt_dekking_van_hetzelfde_jaar_eerder`. |
-| 3. Actualiteit | `Evidence.document_actualiteit(security_id, reference_date)` levert status, reden, ontbrekende labels of nieuwste periode met document-ID. Application sluit de bestaande Securities-identiteit en Evidence-kalender aan binnen dezelfde leestransactie. | `test_statussen_en_ongedekte_voorganger` toetst alle statussen en een gedekt jaarbericht met leeg venster. PostgreSQL-ketentest `test_documentactualiteit_van_voorgangers_tot_nieuwste_kwartaal` doorloopt twee zoekruns tot actueel met 2026-Q3 op 3 december. De aanbevelingsaansluiting ontbreekt; zie open punten. |
-| 4. Zoeken | Optionele peildatum op de bestaande startroute; de HTTP-knop geeft vandaag mee. Afgeleide ongedekte perioden en hun ongedekte voorgangers delen de bestaande sortering en limiet met de open kalenderperioden. Een bekende URL koppelt direct het bestaande document, zonder ophalen. | `test_zoekperioden_met_ongedekte_voorganger_en_bestaande_volgorde`; bestaande PostgreSQL-test `test_ma1_ma5_kandidaten_worden_gecontroleerd_begrensd_en_niet_dubbel_toegevoegd` controleert bekende URL, nul nieuwe ophaling daarvoor, https, gevraagde periode, grens en deduplicatie. |
-| Ketentabel | `documenten-actueel` staat bij `actualiteit`, zonder afhankelijkheid van andere vervolgstappen. De stap gebruikt vaste proefbronnen voor 2025-Q1–Q3, daarna uitsluitend voor de uiteindelijke zoekbeurt de AI-zoekpoort. EODHD blijft na de basis gesloten. | Shellsyntax gecontroleerd. Live-uitvoering blijft open wegens de tegenstrijdige peildatumeis hieronder. |
+| R1-F1 | Resultaat 3: de aanbevelingsopdracht gebruikt `Evidence.document_actualiteit`. | Onderzocht: `application/cli.py` kent alleen `aanbeveling vastleggen`; `_run_aanbeveling` leest aangeleverd advies van stdin. `application/analysis_decisions.py::aanbeveling_vastleggen` controleert en bewaart dat advies met citaten, maar stelt geen aanbeveling op en gebruikt geen actualiteit. Geen code gewijzigd voor deze bevinding: de vereiste aansluiting blijft ontbreken. |
+| R1-F2 | Meetbare eis ketenproef: alleen de zoekbeurt op 28 november krijgt AI-zoektoegang; EODHD blijft dicht. | Vaste kandidaten, AI-zoekbeurt en nacontrole draaien nu in drie aparte Python-processen. Alleen de middelste krijgt het Claude-token via een subshell. De vaste kandidaten en nacontrole eisen een lege tokenomgeving; alle processen eisen afwezigheid van EODHD. `test_actualiteitsproef_isoleert_zoektoegang` bewijst de volledige procesvolgorde en afbreken bij de vaste kandidaten of de AI-zoekbeurt (3 gevallen). De live-proef voerde de vaste kandidaten zonder token uit; ook na het falen van de AI-stap bleef de API zonder beide toegangen. |
 
-## Gewijzigde bestanden
+De Python-invoer staat nu binnen de aangeroepen hulpfuncties. Dat is nodig omdat
+`verify-lib.sh::run` stdin voor het aangeroepen commando op `/dev/null` zet. Zo worden
+de Python-proeven werkelijk uitgevoerd. De gerichte test gebruikt dezelfde stdin-grens
+en controleert dat elk proces niet-lege, syntactisch geldige Python ontvangt.
+De bestaande controle op elk ontbrekend label en de kalenderinvariant blijven behouden.
 
-- `backend/src/aimm/evidence/actualiteit.py`: pure periode-, dekkings- en statusregels.
-- `backend/src/aimm/evidence/contracts.py`, `api.py` en `adapters/postgres.py`: publiek actualiteitscontract, lokale zoekhistorie en periodekeuze.
-- `backend/src/aimm/application/bootstrap.py`, `use_cases.py` en `http.py`: bestaande transacties, optionele peildatum en koppeling van bekende URL's.
-- `backend/tests/test_documenten_actueel.py` en `test_rapporten_zoeken_integration.py`: gericht bewijs voor de bronregels en zoekketen.
-- `scripts/verify-ahold-keten-live.sh`: de voorgeschreven ketenstap.
-- Dit verslag. Geen migratie, UI-, rapport- of aannamewijzigingen.
+## Bestanden van deze stap
 
-## Controles
+- `scripts/verify-ahold-keten-live.sh`: toegang per proces begrensd, Python-invoer via
+  hulpfuncties, nacontrole leest de opgeslagen zoekrun via Evidence.
+- `backend/tests/test_actualiteit_proeftoegang.py`: gerichte toegangstest met een
+  synthetisch token en vervangen containergrens; geen netwerk of database.
+- Dit verslag: uitsluitend werk en waarnemingen van deze herstelstap.
 
-| Commando | Resultaat | Log |
+## Uitgevoerde controles
+
+| Commando | Waargenomen resultaat | Log |
 |---|---|---|
-| Vanuit `backend`: `uv run --locked ruff format --check .`, `uv run --locked ruff check .`, `uv run --locked mypy`, `uv run --locked lint-imports`, `uv run --locked pytest -q tests/test_documenten_actueel.py tests/test_rapporten_zoeken.py` | Exit 0; 23 tests; 15 importcontracten intact | `artifacts/documenten-gericht.log` |
-| `docker compose run --build --rm test pytest -m integration tests/test_rapporten_zoeken_integration.py` | Exit 0; 9 tests, synthetische bronnen en geïsoleerde PostgreSQL-testdatabase | `artifacts/documenten-integratie.log` |
-| `sh -n scripts/verify-ahold-keten-live.sh`; Python-heredoc van `actualiteit` parsen met `ast.parse`; `git diff --check` | Exit 0 | terminal |
-| `sh scripts/verify-select.sh` | Exit 0; selecteert laag 1, integratiesuite en `verify-f2.6` | `artifacts/documenten-selectie.log` |
-| `sh scripts/verify-f2.6.sh` | Exit 0; vier datasets via de nepleverancier, lokaal lezen zonder leveranciersrequests, opgeslagen analyseruns en controle op geheimen. Getoetste codecommit `f73268c`; wegwerpproject opgeruimd. | `artifacts/verify-f2.6-20261129T182035Z.log` |
-| `sh scripts/check.sh` en volledige integratiesuite | Niet door deze bouwstap gedraaid; de lus draait deze servercontroles volgens `.claude/rules/testing.md`. | Geen uitvoeringsclaim |
-| `sh scripts/verify-ahold-keten-live.sh --acceptatie` | Niet gedraaid wegens specconflict. Echte 2026-documenten zijn daarmee nog niet aangetoond. | Geen uitvoeringsclaim |
+| Vanuit `backend`: `uv run --locked pytest -q tests/test_actualiteit_proeftoegang.py` | Exit 0; 3 geslaagd. | `artifacts/documenten-r1-gericht.log` |
+| Vanuit `backend`: `uv run --locked ruff check tests/test_actualiteit_proeftoegang.py` en `uv run --locked ruff format --check tests/test_actualiteit_proeftoegang.py` | Exit 0 voor beide, na formatteren. | Terminal |
+| Vanuit `backend`: `uv run --locked mypy tests/test_actualiteit_proeftoegang.py` | Exit 0; geen typefouten. | `artifacts/documenten-r1-mypy.log` |
+| `sh -n scripts/verify-ahold-keten-live.sh`, `git diff --check` en `git show --check --oneline HEAD` op `50bea42` | Exit 0. | Terminal |
+| `sh scripts/verify-select.sh` | Exit 0; noemt laag 1, integratiesuite en `verify-f2.6` voor het volledige verschil met main. Deze stap heeft laag 1, de integratiesuite en `verify-f2.6` niet gedraaid; de eerste twee zijn servercontroles in de lus. | Terminal |
+| `PROMPTMANAGER_TASK_PATH=.ai/features/documenten-actueel sh scripts/verify-ahold-keten-live.sh --acceptatie` vóór de codecommit | Exit 1; schone-werkboomcontrole weigerde vóór de proef. | `artifacts/verify-ahold-keten-live-20261129T185941Z.log` |
+| Hetzelfde commando op `50bea42` | Exit 1; warme basis hersteld met gelijke vingerafdruk, vaste 2025-kandidaten verwerkt zonder token; daarna `verouderd` met 2026-Q1/Q2/Q3 op 28 november. De AI-zoekrun eindigde `gereed`, maar leverde geen kandidaat voor 2026-Q3. De verplichte controle stopte daarop. De volledige keten tot `actueel` is niet bewezen. | `artifacts/verify-ahold-keten-live-20261129T190019Z.log` |
+| Evidence-leescontrole via `docker compose exec -T api python -c …` na de mislukte proef | Exit 0; API zonder Claude-token en EODHD; status `verouderd`, uitsluitend 2026-Q3 ontbreekt. | `artifacts/documenten-r1-na-fout.log` |
 
-## Open punten voor de Director
+## Open punten en feitelijke begrenzing
 
-1. **Tegenstrijdige peildatum.** De Ahold-kalender geeft 2025-Q3 als 14 juli–5 oktober 2025.
-   Verschuiven met de lengte van boekjaar 2025 (364 dagen) geeft 2026-Q3 als
-   13 juli–4 oktober 2026. Einde + 60 dagen is **3 december 2026**. De meetbare eis vraagt
-   Q3 al op **28 november 2026** te verwachten en te zoeken. Beide eisen kunnen niet tegelijk
-   gelden. De code volgt Resultaat 2 en 4. De ketenstap bewaart de opgegeven Q3-eis en stopt
-   op de ontbrekende Q3-verwachting voordat de AI-zoekbeurt begint. De PostgreSQL-ketentest
-   bewijst expliciet Q1/Q2 op 28 november en Q1/Q2/Q3 op 3 december. Voorstel aan de Director:
-   laat de proefpeildatum wijzigen naar 3 december 2026; de spec is hier niet aangepast.
-2. **Aanbevelingsopdracht ontbreekt in de werkboom.** Er is geen geïmplementeerde
-   aanbevelingsopdracht die dit contract kan consumeren. Deze stap levert het Evidence-contract,
-   maar voegt geen nieuwe aanbevelingsroute toe. Dit deel van Resultaat 3 blijft open.
-3. Het in de rol genoemde `project/aimm_development_standards.md` bestaat niet. Gevolgd zijn
-   `CLAUDE.md`, alle `.claude/rules/`, de projectconfiguratie en de bestaande modulepatronen.
+**R1-F1 blijft open en vraagt een specbesluit van de Director.** De bevinding is terecht,
+maar uitvoering botst met de vereiste kwaliteit: alleen Evidence en de bestaande zoekrun
+mogen veranderen. De bestaande advies-CLI aanpassen of een aanbevelingsopdracht bouwen
+valt buiten die grens; het opstellen van aanbevelingen staat bovendien buiten de opdracht.
+Er is daarom geen ongebruikte aanroep of nieuwe route toegevoegd om alleen de bevinding
+te laten verdwijnen. Nodig is een aangepaste spec die de consument en toegestane
+wijzigingen aanwijst, of de aansluiting naar een afzonderlijke opdracht verplaatst.
+
+**De live-keten blijft onvolledig.** De AI kreeg 2026-Q3 als eerste gevraagde periode,
+maar retourneerde daarvoor geen kandidaat. Q1 en Q2 zijn toegevoegd. De opgeslagen
+perioden en kandidaatuitkomsten staan in `artifacts/documenten-r1-zoekresultaat.log`
+(Evidence-leescontrole, exit 0). Geen extra zoekroute, bron of versoepelde controle
+is toegevoegd. Een succesvolle ketenproef met het vereiste Q3-document blijft nodig.
+
+**Correctie van de eerdere kalenderclaim.** De werkelijk teruggezette basis heeft
+2025-Q3 van 30 juni tot 28 september (`artifacts/documenten-r1-kalender.log`,
+Evidence-leescontrole, exit 0). De afgeleide periode eindigt op 27 september 2026;
+haar 60-dagentermijn is 26 november. De eerdere verslagclaim dat 28 november strijdig
+was met de termijnregel is ingetrokken. Deze stap wijzigde de afwijkende bestaande
+kalenderfixtures niet. De live-proef is wel uitgevoerd en stopte op het ontbrekende
+zoekresultaat, niet op de peildatum.
