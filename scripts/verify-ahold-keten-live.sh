@@ -975,6 +975,7 @@ stap_raster() {
     dc exec -T api pdftotext -raw - - <"$scratch/raster.pdf" >"$scratch/raster.txt" \
         || fail "pdftotext raster faalde"
     cat >"$scratch/raster-controle.py" <<'PYRASTER'
+import re
 import sys
 from uuid import UUID
 from aimm.application import rapport
@@ -993,7 +994,8 @@ try:
     assert cellen[12]["irr"] == uitvoer["gewogen"]["irr"]
     assert cellen[12]["modelzone"] == uitvoer["modelzone"]
     assert "status" in uitvoer["omslaggewicht"]
-    paginas = [" ".join(p.split()) for p in sys.stdin.read().split("\f")[:-1]]
+    paginatekst = sys.stdin.read().split("\f")[:-1]
+    paginas = [" ".join(p.split()) for p in paginatekst]
     laatste = paginas[-1]
     assert "Waar rust het advies op?" in laatste
     def procent(waarde):
@@ -1021,8 +1023,35 @@ try:
             if cel["modelzone"]["waarde"] is not None:
                 assert cel["modelzone"]["waarde"] + " · " + procent(cel["irr"]["waarde"]) in laatste
         assert geld(Decimal(str(rij[0]["basis_fcfe_j1"])) / deler) in laatste
+    # Toets de vijf cellen op hun eigen positie tussen de eerste twee marge-aslabels.
+    rij = cellen[:5]
+    aslabels = [f"{Decimal(str(cellen[i]['margeverschil'])) * 100:+.1f} pp".replace(".", ",")
+               for i in (0, 5)]
+    rijtekst = laatste.split(aslabels[0], 1)[1].split(aslabels[1], 1)[0].strip()
+    patronen = []
+    zonder_zone = []
+    for kolom, cel in enumerate(rij):
+        zone, irr = cel["modelzone"], cel["irr"]
+        if zone["waarde"] is not None:
+            patronen.append(re.escape(zone["waarde"] + " · " + procent(irr["waarde"])))
+        else:
+            rendement = procent(irr["waarde"]) + " · " if irr["status"] == "bruikbaar" and irr["waarde"] is not None else ""
+            patronen.append(re.escape(rendement + zone["status"]) + rf" \((?P<reden{kolom}>[0-9]+)\)")
+            zonder_zone.append((kolom, zone))
+    patronen.append(re.escape(geld(Decimal(str(rij[0]["basis_fcfe_j1"])) / deler)))
+    match = re.fullmatch(" ".join(patronen), rijtekst)
+    assert match is not None, ("Rasterrij", aslabels[0], rijtekst, patronen)
+    for kolom, zone in zonder_zone:
+        verwijzing = match.group(f"reden{kolom}")
+        redenpatroon = re.escape(f"({verwijzing}) " + zone["status"] + ": ")
+        redenpatroon += r";? ".join(re.escape(" ".join(r.split())) for r in zone["redenen"])
+        assert re.search(redenpatroon, laatste), (kolom, zone, verwijzing)
     gewicht = uitvoer["omslaggewicht"]
-    assert "Omslaggewicht: +" + f"{Decimal(str(gewicht['waarde'])):.2f}".replace(".", ",") + " pp" in laatste
+    rollen = {"negatief": "Negatief", "bescheiden tegenvaller": "Tegenvaller",
+              "basis": "Basis", "positief": "Positief"}
+    omslagregel = ("Omslaggewicht: +" + f"{Decimal(str(gewicht['waarde'])):.2f}".replace(".", ",")
+                   + " pp op " + rollen[gewicht["scenario"]])
+    assert omslagregel in [" ".join(r.split()) for r in paginatekst[-1].splitlines()], omslagregel
     print("RASTER GETOETST", run.id, "25 cellen", gewicht)
     print("MIDDENCEL", cellen[12])
     print("BUITENCEL", cellen[24])

@@ -126,3 +126,42 @@ Uitvoering van deze herstelronde:
 Actuele proefrun: [Ahold-raster, open Rapport](http://pm36-wt274-f519ce.localhost:8505/aandelen/399ae9cd-07c4-4606-a3fa-f058cf1d66ef#analyse/07787143-f4b7-46fb-80cf-85f5a801e0b4).
 Middencel 3,8% / VERKOPEN; buitencel (+1 pp, ×1,2) 22,8% / KOPEN, Basis-FCFE J1
 €2,59 mrd. Verkoop €33,91 (P/FCFE 14,0×), economisch €55,92.
+
+## Herstel R2-F1 — Ahold-rasterproef
+
+Alleen `scripts/verify-ahold-keten-live.sh`, stap `raster`, en dit verslag gewijzigd.
+Geen productcode, spec of opgeslagen run gewijzigd.
+
+- Resultaten 1 en 4: de vijf cellen tussen de opgeslagen marge-aslabels −1,0 en −0,5 pp
+  worden als volledige rij in kolomvolgorde getoetst. Per cel komt de verwachte zone/IRR
+  of status uit de opgeslagen uitvoer. Bij ontbrekende zone wordt de verwijzing uit de
+  cel gevolgd naar de opgeslagen status en reden op dezelfde rasterpagina.
+- Resultaten 2 en 4: één volledige PDF-tekstregel moet zowel het opgeslagen aantal
+  procentpunten als de opgeslagen scenariorol bevatten: hier `+10,78 pp op Positief`.
+- De onafhankelijke controles op Basis-FCFE voor alle vijf marges, verkoop/economische
+  waarde, gewogen IRR en omslag-kₑ zijn behouden en slagen in de originele PDF.
+
+Uitvoering: `python3 artifacts/r2-f1-proef.py`, exit 0;
+log `artifacts/r2-f1-proef.log`. Deze proef voert de exacte ingebedde `PYRASTER`-controle
+uit het gewijzigde shellscript uit tegen drie tekstvarianten:
+
+| PDF-tekst | Uitkomst |
+|---|---|
+| Origineel, 25 cellen | Exit 0, `RASTER GETOETST` |
+| Alleen de vijf statuslabels uit rij −1,0 pp verwijderd | Exit 1, afwijzing rasterrij |
+| Alleen `op Positief` verwijderd, aantal pp behouden | Exit 1, afwijzing omslaggewichtregel |
+
+De oude review-PDF-tekst was niet beschikbaar in de gebonden worktree. Daarom is de
+HTTP-PDF van de bestaande acceptatierun `16853188-c359-4632-95b3-a58d82963f85` gelezen
+(HTTP 200, application/pdf), zonder de live-keten opnieuw te draaien.
+De proef vergelijkt de volledige opgeslagen uitvoer exact, met Decimal, met die van
+reviewrun `07787143-f4b7-46fb-80cf-85f5a801e0b4` uit
+`artifacts/verify-ahold-keten-live-20261129T212807Z.log`: gelijk.
+PDF en tekst: `artifacts/r2-f1-raster.pdf` en `artifacts/r2-f1-raster.txt`;
+de afzonderlijke tekstvarianten staan naast het proeflog.
+
+`sh -n scripts/verify-ahold-keten-live.sh`, `sh scripts/verify-select.sh --check`
+en `git diff --check`: alle exit 0; logs `artifacts/r2-f1-shell.log`,
+`artifacts/r2-f1-selector.log` en `artifacts/r2-f1-diff.log`.
+Laag 1 en de volledige integratiesuite blijven servercontroles in deze lus.
+Geen open punt binnen R2-F1; de volledige live-keten is hier niet opnieuw uitgevoerd.
