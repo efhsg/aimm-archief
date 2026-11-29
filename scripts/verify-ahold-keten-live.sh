@@ -577,9 +577,9 @@ for pagina, bedragen in ((p[1], [t["gerealiseerd"]["waarde"], *[r["waarde"] for 
         tekst = f"{Decimal(bedrag) / deler:.1f}".replace(".", ",")
         assert tekst in pagina, (tekst, pagina)
 onbewezen = Path("/tmp/kasbrug-onbewezen.txt").read_text().split("\f")
-assert "kasbasis op H is onbewezen of ongelijk" in onbewezen[1], onbewezen[1]
+assert "kasbasis op H is onbewezen of ongelijk" in " ".join(onbewezen[1].split()), onbewezen[1]
 h_onbewezen = Path("/tmp/kasbrug-h-onbewezen.txt").read_text().split("\f")
-assert "kasbasis op H is onbewezen of ongelijk" in h_onbewezen[1], h_onbewezen[1]
+assert "kasbasis op H is onbewezen of ongelijk" in " ".join(h_onbewezen[1].split()), h_onbewezen[1]
 assert "Kasbrugtoets" in h_onbewezen[3]
 assert " ".join(t["redenen"]).strip() in " ".join(p[3].split()), p[3]
 print("PDF MARGEVARIANT 3,4%: volledige reden", len(" ".join(t["redenen"])), "tekens")
