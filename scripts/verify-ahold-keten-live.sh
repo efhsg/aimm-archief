@@ -469,12 +469,15 @@ bron = "Ahold Q4 2025 p. 17; jaarverslag 2025 Note 28 en broncontrole canonical 
 for jaar, posten in (("2025", (261000000, 2564000000, 1944000000)),
                      ("2024", (230000000, 2299000000, 1743000000))):
     for begrip, getal in zip(("betaalde_rente_buiten_cfo", "capex_totaal", "leasebetalingen"), posten):
-        w = use_cases.record_observation(runtime.securities, runtime.evidence, effect,
-            ObservationInput(begrip, jaar, str(getal), "EUR", doc.id, 17, bron), nu())
+        if begrip != "betaalde_rente_buiten_cfo":
+            w = use_cases.record_observation(runtime.securities, runtime.evidence, effect,
+                ObservationInput(begrip, jaar, str(getal), "EUR", doc.id, 17, bron), nu())
         overzicht = use_cases.confirmation(runtime.securities, runtime.evidence, effect, nu()).overview
         rij = next(r for r in overzicht.rows if r.concept == begrip
                    and r.period is not None and r.period.label == jaar)
-        if rij.choice_needed:
+        if begrip == "betaalde_rente_buiten_cfo":
+            assert rij.status == "leidend" and rij.usable, rij
+        elif rij.choice_needed:
             use_cases.record_choice(runtime.securities, runtime.evidence, effect,
                 ChoiceInput(begrip, jaar, "document", bron, origin=str(w.id)), nu())
         else:
@@ -531,7 +534,7 @@ Path("/tmp/kasbrug-onbewezen.pdf").write_bytes(rapport_pdf(runtime.dossier, effe
 # J1 blijft bewezen, maar op H ontbreken de scenariopunten met een eigen reden.
 h_onbewezen = copy.deepcopy(aannames)
 for scenario in h_onbewezen["scenarios"]:
-    del scenario["jaren"][-1]["kasbasis"]
+    del scenario["jaren"][int(aannames["h"]["waarde"]) - 1]["kasbasis"]
 zonder_h = use_cases.analyse_run(runtime.dossier, h_onbewezen, effect_id=effect,
                                snapshot_id=snapshot.id).run
 assert zonder_h.uitvoer["kasbrugtoets"]["rijen"]
