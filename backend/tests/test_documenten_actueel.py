@@ -55,6 +55,41 @@ def test_ahold_afleiding_blijft_buiten_de_kalender() -> None:
     assert len(periods_until(_CALENDAR, date(2025, 12, 28))) == 5
 
 
+def _fiscal(*rows: tuple[str, str, str, str]) -> tuple[FiscalPeriod, ...]:
+    return tuple(
+        FiscalPeriod(
+            _COMPANY,
+            "boekjaar" if kind == "boekjaar" else "kwartaal",
+            label,
+            date.fromisoformat(start),
+            date.fromisoformat(end),
+            "x",
+            None,
+            _NOW,
+        )
+        for kind, label, start, end in rows
+    )
+
+
+def test_kalenderjaar_verschuift_per_kalendermaanden_na_schrikkeljaar() -> None:
+    calendar = _fiscal(
+        ("boekjaar", "2024", "2024-01-01", "2024-12-31"),
+        ("kwartaal", "2024-Q1", "2024-01-01", "2024-03-31"),
+    )
+    periods = {p.label: p for p in periods_until(calendar, date(2028, 6, 1))}
+    assert (periods["2025-Q1"].start, periods["2025-Q1"].end) == (
+        date(2025, 1, 1),
+        date(2025, 3, 31),
+    )
+    assert periods["2028-Q1"].end == date(2028, 3, 31)
+
+
+def test_boekjaar_eind_februari_blijft_maandeinde_in_schrikkeljaar() -> None:
+    calendar = _fiscal(("boekjaar", "2027", "2026-03-01", "2027-02-28"))
+    periods = {p.label: p for p in periods_until(calendar, date(2028, 3, 1))}
+    assert (periods["2028"].start, periods["2028"].end) == (date(2027, 3, 1), date(2028, 2, 29))
+
+
 @pytest.mark.parametrize(("kind", "days"), [("kwartaal", 60), ("boekjaar", 120)])
 def test_publicatietermijn_inclusief_grens(kind: str, days: int) -> None:
     period = ReportPeriod(

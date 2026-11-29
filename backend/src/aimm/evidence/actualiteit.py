@@ -1,5 +1,6 @@
 """Periodedekking en actualiteit, uitsluitend uit lokaal vastgelegde zoekuitkomsten."""
 
+import calendar as months
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
 from uuid import UUID
@@ -38,14 +39,23 @@ def periods_until(calendar: Iterable[FiscalPeriod], reference: date) -> tuple[Re
         return tuple(periods)
     last = max(years, key=lambda p: p.end)
     template = [p for p in periods if last.start <= p.start <= p.end <= last.end]
-    length = last.end - last.start + timedelta(days=1)
+    weeks = last.end - last.start == timedelta(days=363)
+
+    def shift(day: date, years: int) -> date:
+        # 52 weken blijft 364 dagen; anders 12 kalendermaanden, met maandeinde op maandeinde.
+        if weeks:
+            return day + timedelta(days=364 * years)
+        end = months.monthrange(day.year + years, day.month)[1]
+        month_end = day.day == months.monthrange(day.year, day.month)[1]
+        return day.replace(year=day.year + years, day=end if month_end else day.day)
+
     offset = 1
-    while last.end + length * (offset - 1) < reference:
+    while shift(last.end, offset - 1) < reference:
         for period in template:
             label = str(int(last.label) + offset) + period.label[len(last.label) :]
             periods.append(
                 ReportPeriod(
-                    period.kind, label, period.start + length * offset, period.end + length * offset
+                    period.kind, label, shift(period.start, offset), shift(period.end, offset)
                 )
             )
         offset += 1

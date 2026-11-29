@@ -38,3 +38,28 @@ geen schrikkeldag.
 - `sh scripts/check.sh` slaagt.
 
 Erwin hoeft niets te openen: de regel heeft geen schermuitvoer, en de servercontroles leveren het bewijs.
+
+## Reparatie
+
+**Oorzaak:** `periods_until` verschoof elke periodegrens met de lengte in dagen van het laatste boekjaar. Na
+een schrikkeljaar (366 dagen) viel daardoor elk afgeleid einde een dag te laat, en dat stapelde per
+schrikkeljaar op.
+
+**Wijziging:** `backend/src/aimm/evidence/actualiteit.py`, `periods_until`. Een lokale `shift` verschuift een
+grens met 364 dagen per jaar als het laatste boekjaar 364 dagen telt (52 weken, ongewijzigd). Anders schuift
+de grens 12 kalendermaanden per jaar op, en blijft een maandeinde een maandeinde (`calendar.monthrange`).
+De lusvoorwaarde gebruikt dezelfde `shift`. Labels, venster, termijnen, voorganger en kalender blijven
+ongewijzigd. Een 53-weeks laatste boekjaar valt nu in de kalendermaandtak; dat geval blijft buiten deze
+reparatie, zoals in de spec.
+
+**Tests:** `backend/tests/test_documenten_actueel.py` kreeg twee tests: kalenderjaar 2024 → 2025-Q1 loopt van
+1 januari t/m 31 maart 2025 en 2028-Q1 eindigt op 31 maart 2028; boekjaar t/m 28 februari 2027 → 2028
+eindigt op 29 februari 2028. De bestaande Ahold-test bleef ongewijzigd.
+
+**Controles (waargenomen):**
+- Met de oude `actualiteit.py` falen beide nieuwe tests (2 failed, 8 passed); met de reparatie slagen alle 10.
+- `sh scripts/verify-select.sh main` noemt `sh scripts/check.sh` en `docker compose run --build --rm test`.
+- `sh scripts/check.sh`: exitstatus 0, `LAAG 1 GESLAAGD`, backend 706 passed, 207 deselected
+  (log `artifacts/check-run242.log`, buiten Git).
+- De integratiesuite (`docker compose run --build --rm test`) heb ik niet gedraaid; die draait de server in
+  de lus.
