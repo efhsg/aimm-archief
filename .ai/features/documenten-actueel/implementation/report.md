@@ -1,63 +1,66 @@
-# Herstelverslag documenten-actueel — R1-F1 en R1-F2
+# Herstelverslag documenten-actueel — R2-F1 en R2-F2
 
-Deze stap onderzocht de twee blokkerende bevindingen tegen de vastgezette spec
+Deze stap werkte tegen de vastgezette spec
 `c5669c2c1f1df3bff253f6412a20bbc2ce726016c6aabbdf5e9d2596166d0f7d`.
-De spec is ongewijzigd. Code en gerichte test zijn lokaal vastgelegd in `50bea42`.
+De spec is ongewijzigd. R2-F2 heeft uitvoeringsbewijs; R2-F1 blijft open door
+tegenstrijdige eisen in de spec.
 
-## Regel, herstel en bewijs
+## Regel, wijziging en bewijs
 
-| Bevinding | Geschonden regel | Wat deze stap deed en welk bewijs dat geeft |
+| Bevinding | Geschonden regel | Werk en waarneming van deze stap |
 |---|---|---|
-| R1-F1 | Resultaat 3: de aanbevelingsopdracht gebruikt `Evidence.document_actualiteit`. | Onderzocht: `application/cli.py` kent alleen `aanbeveling vastleggen`; `_run_aanbeveling` leest aangeleverd advies van stdin. `application/analysis_decisions.py::aanbeveling_vastleggen` controleert en bewaart dat advies met citaten, maar stelt geen aanbeveling op en gebruikt geen actualiteit. Geen code gewijzigd voor deze bevinding: de vereiste aansluiting blijft ontbreken. |
-| R1-F2 | Meetbare eis ketenproef: alleen de zoekbeurt op 28 november krijgt AI-zoektoegang; EODHD blijft dicht. | Vaste kandidaten, AI-zoekbeurt en nacontrole draaien nu in drie aparte Python-processen. Alleen de middelste krijgt het Claude-token via een subshell. De vaste kandidaten en nacontrole eisen een lege tokenomgeving; alle processen eisen afwezigheid van EODHD. `test_actualiteitsproef_isoleert_zoektoegang` bewijst de volledige procesvolgorde en afbreken bij de vaste kandidaten of de AI-zoekbeurt (3 gevallen). De live-proef voerde de vaste kandidaten zonder token uit; ook na het falen van de AI-stap bleef de API zonder beide toegangen. |
+| R2-F1 | Resultaat 3 vereist dat de aanbevelingsopdracht `Evidence.document_actualiteit` gebruikt. | De bestaande CLI en `application/analysis_decisions.py::aanbeveling_vastleggen` onderzocht: ze lezen en bewaren aangeleverd advies en citaten. De aansluiting ontbreekt. Die consument wijzigen valt buiten de eis dat alleen Evidence en de bestaande zoekrun veranderen. Geen codewijziging of test die deze eis als vervuld voorstelt. |
+| R2-F2 | De meetbare keteneis verlangt op 28 november 2026 een toegevoegd document voor ieder ontbrekend label en vervolgens `actueel` met 2026-Q3. | De gedeelde zoekinstructie zoekt nu expliciet per gevraagde periode, met uitgeschreven kwartaalnamen en actuele publicaties. Als resultaten alleen een pagina met downloads noemen, zoekt dezelfde tool binnen het uitgeversdomein naar documenttitel en PDF. De uiteindelijke live-keten voegde 2026-Q1, Q2 en Q3 toe en gaf daarna `actueel` met 2026-Q3. De uitgelezen eerste pagina's noemen de juiste onderneming en kwartalen. |
+| Betrokken grensdekking (ook R2-F3) | De afgeleide Q3-periode wordt vanaf einde + 60 dagen verwacht; de proefdatum is 28 november. | De bestaande integratietest gebruikt nu dezelfde 2025-kwartaalgrenzen als de herstelde Ahold-basis: 30 maart, 29 juni, 28 september en 28 december. Hij toetst op 25 november alleen ontbrekend Q1/Q2, vanaf 26 november ook Q3, zoekt op 28 november en bewijst daarna `actueel` met Q3. Alle 9 tests in het integratiebestand slagen. |
 
-De Python-invoer staat nu binnen de aangeroepen hulpfuncties. Dat is nodig omdat
-`verify-lib.sh::run` stdin voor het aangeroepen commando op `/dev/null` zet. Zo worden
-de Python-proeven werkelijk uitgevoerd. De gerichte test gebruikt dezelfde stdin-grens
-en controleert dat elk proces niet-lege, syntactisch geldige Python ontvangt.
-De bestaande controle op elk ontbrekend label en de kalenderinvariant blijven behouden.
+De zoekinstructie geldt voor iedere onderneming en gevraagde periode. Er zijn geen
+Ahold-URL's toegevoegd aan productcode, geen extra bronnen of routes, en geen
+validaties of toegangseisen versoepeld. De kandidaatgrens en de bestaande
+zoekvolgorde blijven intact.
 
-## Bestanden van deze stap
+## Bestanden
 
-- `scripts/verify-ahold-keten-live.sh`: toegang per proces begrensd, Python-invoer via
-  hulpfuncties, nacontrole leest de opgeslagen zoekrun via Evidence.
-- `backend/tests/test_actualiteit_proeftoegang.py`: gerichte toegangstest met een
-  synthetisch token en vervangen containergrens; geen netwerk of database.
-- Dit verslag: uitsluitend werk en waarnemingen van deze herstelstap.
+- `backend/src/aimm/evidence/adapters/report_prompt.py`: de gedeelde zoekinstructie.
+- `backend/tests/test_rapporten_zoeken_integration.py`: bestaande ketentest met
+  de herstelde grenzen, de 60-dagengrens en zoeken op 28 november.
+- `project/aimm_todo.md`: één open voortgangsregel met verwijzing naar dit verslag.
+- Dit verslag: werk, bewijs en resterende beperking van deze stap.
 
-## Uitgevoerde controles
+## Uitvoering
 
-| Commando | Waargenomen resultaat | Log |
+| Commando (vanuit de worktree-root tenzij anders vermeld) | Resultaat | Log |
 |---|---|---|
-| Vanuit `backend`: `uv run --locked pytest -q tests/test_actualiteit_proeftoegang.py` | Exit 0; 3 geslaagd. | `artifacts/documenten-r1-gericht.log` |
-| Vanuit `backend`: `uv run --locked ruff check tests/test_actualiteit_proeftoegang.py` en `uv run --locked ruff format --check tests/test_actualiteit_proeftoegang.py` | Exit 0 voor beide, na formatteren. | Terminal |
-| Vanuit `backend`: `uv run --locked mypy tests/test_actualiteit_proeftoegang.py` | Exit 0; geen typefouten. | `artifacts/documenten-r1-mypy.log` |
-| `sh -n scripts/verify-ahold-keten-live.sh`, `git diff --check` en `git show --check --oneline HEAD` op `50bea42` | Exit 0. | Terminal |
-| `sh scripts/verify-select.sh` | Exit 0; noemt laag 1, integratiesuite en `verify-f2.6` voor het volledige verschil met main. Deze stap heeft laag 1, de integratiesuite en `verify-f2.6` niet gedraaid; de eerste twee zijn servercontroles in de lus. | Terminal |
-| `PROMPTMANAGER_TASK_PATH=.ai/features/documenten-actueel sh scripts/verify-ahold-keten-live.sh --acceptatie` vóór de codecommit | Exit 1; schone-werkboomcontrole weigerde vóór de proef. | `artifacts/verify-ahold-keten-live-20261129T185941Z.log` |
-| Hetzelfde commando op `50bea42` | Exit 1; warme basis hersteld met gelijke vingerafdruk, vaste 2025-kandidaten verwerkt zonder token; daarna `verouderd` met 2026-Q1/Q2/Q3 op 28 november. De AI-zoekrun eindigde `gereed`, maar leverde geen kandidaat voor 2026-Q3. De verplichte controle stopte daarop. De volledige keten tot `actueel` is niet bewezen. | `artifacts/verify-ahold-keten-live-20261129T190019Z.log` |
-| Evidence-leescontrole via `docker compose exec -T api python -c …` na de mislukte proef | Exit 0; API zonder Claude-token en EODHD; status `verouderd`, uitsluitend 2026-Q3 ontbreekt. | `artifacts/documenten-r1-na-fout.log` |
+| In `backend`: `uv run --locked pytest -q tests/test_rapporten_zoeken.py tests/test_actualiteit_proeftoegang.py` | Exit 0; 18 geslaagd met de uiteindelijke zoekinstructie. | `artifacts/documenten-r2-gericht.log` |
+| `docker compose build test` | Exit 0. | `artifacts/documenten-r2-testbuild.log` |
+| `docker compose run --rm test pytest -q tests/test_rapporten_zoeken_integration.py` | Exit 0; 9 geslaagd, inclusief bekende URL zonder nieuwe ophaling en de gecorrigeerde actualiteitsketen. | `artifacts/documenten-r2-integratie.log` |
+| In `backend`: `uv run --locked ruff check src/aimm/evidence/adapters/report_prompt.py tests/test_rapporten_zoeken_integration.py` en dezelfde paden met `ruff format --check` | Exit 0 voor beide; de laatste verfijning van de zoektekst is ook afzonderlijk gecontroleerd. | Terminal |
+| In `backend`: `uv run --locked mypy src/aimm/evidence/adapters/report_prompt.py tests/test_rapporten_zoeken_integration.py` | Exit 0; geen typefouten. Daarna veranderde uitsluitend zoektekst en administratie. | `artifacts/documenten-r2-mypy.log` |
+| `sh scripts/verify-select.sh` | Exit 0; selecteert laag 1, integratiesuite en `verify-f2.6` voor het totale verschil met main. Laag 1 en de volledige integratiesuite zijn niet door deze stap gedraaid; die zijn servercontroles in de lus. | `artifacts/documenten-r2-selectie.log` |
+| `sh scripts/verify-f2.6.sh` | Exit 0. Hierna veranderde alleen de zoektekst en administratie. | `artifacts/verify-f2.6-20261129T191023Z.log` |
+| `PROMPTMANAGER_TASK_PATH=.ai/features/documenten-actueel sh scripts/verify-ahold-keten-live.sh --acceptatie` op `6d63c3b` | Exit 1; de eerste zoektekst leverde nog geen Q3-kandidaat. De verplichte controle bleef actief en stopte de proef. | `artifacts/verify-ahold-keten-live-20261129T191004Z.log` |
+| Hetzelfde commando op `33981ab` met de uiteindelijke zoektekst | Exit 0; volledige keten van vaste 2025-voorgangers via ontbrekend Q1/Q2/Q3 naar drie toegevoegde 2026-documenten en `actueel` met Q3. Kalender bleef gelijk. Alleen het zoekproces kreeg AI-zoektoegang; EODHD was daarbij afwezig. | `artifacts/verify-ahold-keten-live-20261129T191433Z.log` |
+| `git diff --check`, `sha256sum .ai/features/documenten-actueel/spec.md` en Python-controle op Markdown-afbakening en lokale bestandslinks in verslag en todo | Exit 0; spec-hash gelijk aan de vastgezette hash, lokale links bestaan. | Terminal |
 
-## Open punten en feitelijke begrenzing
+De laatste live-proef bouwde de basis koud op doordat de Evidence-wijziging de
+momentopnamesleutel wijzigt. De basis had vijf Q4-documenten en geen 2026-documenten.
+Na de basisimport is de leverancierstoegang gesloten. De actualiteitsstap duurde
+53,6 seconden, de volledige scriptuitvoering 186,0 seconden.
 
-**R1-F1 blijft open en vraagt een specbesluit van de Director.** De bevinding is terecht,
-maar uitvoering botst met de vereiste kwaliteit: alleen Evidence en de bestaande zoekrun
-mogen veranderen. De bestaande advies-CLI aanpassen of een aanbevelingsopdracht bouwen
-valt buiten die grens; het opstellen van aanbevelingen staat bovendien buiten de opdracht.
-Er is daarom geen ongebruikte aanroep of nieuwe route toegevoegd om alleen de bevinding
-te laten verdwijnen. Nodig is een aangepaste spec die de consument en toegestane
-wijzigingen aanwijst, of de aansluiting naar een afzonderlijke opdracht verplaatst.
+De opgeslagen kandidaten voor 2026-Q1/Q2/Q3 hebben elk uitkomst `toegevoegd` en een
+document-ID. De Q3-kandidaat verwijst naar
+`https://media.aholddelhaize.com/media/voehurnq/ahold-delhaize-q3-2026-interim-report.pdf`;
+de uitgelezen tekst noemt `Q3 2026 Report` en uitgifte op 4 november 2026.
+Het eindresultaat verwijst naar dat document, met periode-einde 27 september 2026.
+Het log bevat ook de uitgelezen teksten van Q1 en Q2.
 
-**De live-keten blijft onvolledig.** De AI kreeg 2026-Q3 als eerste gevraagde periode,
-maar retourneerde daarvoor geen kandidaat. Q1 en Q2 zijn toegevoegd. De opgeslagen
-perioden en kandidaatuitkomsten staan in `artifacts/documenten-r1-zoekresultaat.log`
-(Evidence-leescontrole, exit 0). Geen extra zoekroute, bron of versoepelde controle
-is toegevoegd. Een succesvolle ketenproef met het vereiste Q3-document blijft nodig.
+## Open specprobleem
 
-**Correctie van de eerdere kalenderclaim.** De werkelijk teruggezette basis heeft
-2025-Q3 van 30 juni tot 28 september (`artifacts/documenten-r1-kalender.log`,
-Evidence-leescontrole, exit 0). De afgeleide periode eindigt op 27 september 2026;
-haar 60-dagentermijn is 26 november. De eerdere verslagclaim dat 28 november strijdig
-was met de termijnregel is ingetrokken. Deze stap wijzigde de afwijkende bestaande
-kalenderfixtures niet. De live-proef is wel uitgevoerd en stopte op het ontbrekende
-zoekresultaat, niet op de peildatum.
+R2-F1 kan niet binnen beide huidige eisen worden uitgevoerd. De Supervisor moet
+vastleggen welke aanbevelingsconsument de actualiteit gebruikt en de toegestane
+wijzigingsgrens daarvoor verruimen, of de aansluiting apart specificeren. Het
+opstellen van aanbevelingen staat bovendien expliciet buiten deze opdracht.
+Deze stap heeft de spec en de aanbevelingscode daarom niet veranderd.
+
+Het geslaagde live-bewijs toont één echte zoekbeurt met de uiteindelijke instructie;
+de modeluitkomst blijft afhankelijk van de zoekprovider. De eerste mislukte proef
+blijft als bewijs bewaard en is niet als geslaagd gerapporteerd.
