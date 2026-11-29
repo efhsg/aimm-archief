@@ -2117,15 +2117,17 @@ for reden in toets["redenen"]:
 brug_eenheid = re.search(r"(?:(mrd|mln) )?EUR · \S+ / Basis J1 / verschil", p4)
 assert brug_eenheid, ("p. 4", "kasbrugtoets-eenheid")
 brug_schaal = Decimal({"mrd": "1e9", "mln": "1e6", None: "1"}[brug_eenheid[1]])
+def brugbedrag(waarde):
+    return {v.replace("\N{MINUS SIGN}", "-") for v in vormen(waarde, 1, brug_schaal)}
 rijen = list(toets["rijen"])
 if rijen:
     rijen.append({"naam": "Vrije kasstroom", "gerealiseerd": toets["gerealiseerd"]["waarde"],
                   "basis_j1": toets["basis_j1"], "verschil": toets["verschil"]})
 for rij in rijen:
     toont(p4, rij["naam"], rij["naam"] + " ",
-          vormen(rij["gerealiseerd"], 1, brug_schaal), " ",
-          vormen(rij["basis_j1"], 1, brug_schaal), " ",
-          vormen(rij["verschil"], 1, brug_schaal))
+          brugbedrag(rij["gerealiseerd"]), " ",
+          brugbedrag(rij["basis_j1"]), " ",
+          brugbedrag(rij["verschil"]))
 eenheid = re.search(r"Kasbuffer · Basispad (?:(mrd|mln) )?EUR · jaarultimo", p4)
 assert eenheid, ("p. 4", "kasbuffer")
 schaal = Decimal({"mrd": "1e9", "mln": "1e6", None: "1"}[eenheid[1]])
