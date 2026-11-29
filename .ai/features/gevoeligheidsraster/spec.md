@@ -55,8 +55,8 @@ De lezer wijst zoneomslagen of gelijkblijvende zones aan binnen het getoonde ber
 
 ## Acceptatietest eigenaar
 
-`sh scripts/verify-ahold-keten-live.sh --acceptatie` draait `raster`. Erwin opent **Rapport** via de run-URL
-en leest de modelzones per cel.
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` draait `raster`. Erwin opent de run-URL van het Ahold-gevoeligheidsraster,
+klikt op **Rapport maken** en leest in het gedownloade PDF-rapport de modelzones per cel.
 
 ## Buiten deze opdracht
 
