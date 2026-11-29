@@ -1,0 +1,562 @@
+{
+    "h": 3,
+    "n": 4,
+    "q": 0.10,
+    "p0": 34.58,
+    "markt": {
+        "rf": {
+            "bron": "ECB AAA EUR 10-jaars spotrente 3,441513% continu omgerekend naar effectief jaarrendement. https://data.ecb.europa.eu/data/datasets/YC/YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y",
+            "waarde": 0.035014183229685760598056982,
+            "peildatum": {
+                "dag": 19,
+                "jaar": 2026,
+                "maand": 11
+            }
+        },
+        "erp": {
+            "bron": "Damodaran, Implied ERP, adjusted payout S&P 500 (4,41%) + 0,22 procentpunt voor de defaultspread van VS; proxy voor volwassen markt boven AAA EUR. https://pages.stern.nyu.edu/~adamodar/New_Home_Page/home.htm",
+            "waarde": 0.0463,
+            "peildatum": {
+                "dag": 1,
+                "jaar": 2026,
+                "maand": 11
+            }
+        },
+        "beta": {
+            "bron": "Andra Markets AD.AS, gemeten aandelenbèta 0,30 op dagelijkse slotkoersrendementen tegenover STOXX Europe 600 tot 20 november 2026; 2/3 gemeten bèta + 1/3 marktbèta wegens schattingsonzekerheid. Sectorkruistoets en economische band in aannames.md. https://andramarkets.com/companies/ad-as/",
+            "waarde": 0.5333333333333333333333333333,
+            "peildatum": {
+                "dag": 20,
+                "jaar": 2026,
+                "maand": 11
+            }
+        },
+        "indexbeperking": "AEX-rendement op verwachte fondsuitkeringen als proxy voor indexdividenden; Ahold-rendement op uitkeerbare FCFE-capaciteit.",
+        "indexrendement": {
+            "bron": "AEX EUR, Gordon op 20 november: geprojecteerde dividendpunten 1.091,94 × 2,00% × 1,025 op slot 1.066,15, plus 2,5% aangenomen groei. Euronext AEX slot en BlackRock iShares IAEX 12-maands distributierendement op 19 november als dividendproxy. https://live.euronext.com/en/markets/amsterdam/indices/list en https://www.ishares.com/uk/professionals/en/products/251712/ishares-aex-ucits-etf",
+            "waarde": 0.04599589176007128452844346480,
+            "peildatum": {
+                "dag": 20,
+                "jaar": 2026,
+                "maand": 11
+            }
+        }
+    },
+    "marges": [
+    ],
+    "methode": {
+        "leases": "financiering",
+        "eindfase": "perpetuiteit",
+        "kasstroombasis": "fcfe",
+        "uitkeringsbasis": "capaciteit"
+    },
+    "opening": {
+        "cash": 3523000000,
+        "omzet": 92019000000,
+        "aandelen": 881000000,
+        "bruto_schuld": 19747000000,
+        "werkkapitaal": -3860000000
+    },
+    "ev_posten": {
+        "minderheidsbelangen": 0.0,
+        "kortlopende_beleggingen": 384000000.0
+    },
+    "houdgrens": 0.05,
+    "peildatum": {
+        "dag": 20,
+        "jaar": 2026,
+        "maand": 11
+    },
+    "scenarios": [
+        {
+            "rol": "negatief",
+            "jaren": [
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.024,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": -0.025,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                },
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.0245,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": -0.010,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                },
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.025,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.005,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                },
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.026,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.010,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                }
+            ],
+            "gewicht": 0.10,
+            "bufferpad": [
+                2500000000,
+                2500000000,
+                2500000000,
+                2500000000,
+                2500000000
+            ],
+            "terminaal": {
+                "groei": 0.005,
+                "cashbeloningsratio": 0.00076,
+                "eigenvermogenskosten": 0.05970751656301909393139031533,
+                "rendement_nieuw_eigen_vermogen": 0.11
+            },
+            "verkoopaanname": {
+                "naam": "EV/EBITDA op H",
+                "ev_ebitda": 6.36
+            }
+        },
+        {
+            "rol": "bescheiden tegenvaller",
+            "jaren": [
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.034,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.005,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                },
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.035,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.015,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                },
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.036,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.020,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                },
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.036,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.020,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                }
+            ],
+            "gewicht": 0.25,
+            "bufferpad": [
+                2500000000,
+                2500000000,
+                2500000000,
+                2500000000,
+                2500000000
+            ],
+            "terminaal": {
+                "groei": 0.013,
+                "cashbeloningsratio": 0.00076,
+                "eigenvermogenskosten": 0.05970751656301909393139031533,
+                "rendement_nieuw_eigen_vermogen": 0.11
+            },
+            "verkoopaanname": {
+                "naam": "EV/EBITDA op H",
+                "ev_ebitda": 6.36
+            }
+        },
+        {
+            "rol": "basis",
+            "jaren": [
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.038,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.020,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                },
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.039,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.025,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                },
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.040,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.025,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                },
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.040,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.025,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                }
+            ],
+            "gewicht": 0.50,
+            "bufferpad": [
+                2500000000,
+                2500000000,
+                2500000000,
+                2500000000,
+                2500000000
+            ],
+            "terminaal": {
+                "groei": 0.015,
+                "cashbeloningsratio": 0.00076,
+                "eigenvermogenskosten": 0.05970751656301909393139031533,
+                "rendement_nieuw_eigen_vermogen": 0.11
+            },
+            "verkoopaanname": {
+                "naam": "EV/EBITDA op H",
+                "ev_ebitda": 6.36
+            }
+        },
+        {
+            "rol": "positief",
+            "jaren": [
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.041,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.035,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                },
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.042,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.035,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                },
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.043,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.030,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                },
+                {
+                    "sbc": {
+                    },
+                    "payout": 0,
+                    "emissie": null,
+                    "kasbasis": null,
+                    "aflossing": 2200000000,
+                    "ebitmarge": 0.043,
+                    "sbc_ratio": 0.00076,
+                    "capexratio": 0.045,
+                    "cashbeleid": "dividend boven de buffer",
+                    "omzetgroei": 0.030,
+                    "cashcorrectie": 0,
+                    "cashrentevoet": 0.025,
+                    "dividendvloer": 0,
+                    "nieuwe_schuld": 2200000000,
+                    "belastingtarief": 0.23,
+                    "overige_nietkas": 0,
+                    "schuldrentevoet": 0.037,
+                    "werkkapitaalratio": -0.042,
+                    "afschrijvingsratio": 0.040,
+                    "vrijwillige_inkoop": null,
+                    "compensatie_inkoopprijs": null
+                }
+            ],
+            "gewicht": 0.15,
+            "bufferpad": [
+                2500000000,
+                2500000000,
+                2500000000,
+                2500000000,
+                2500000000
+            ],
+            "terminaal": {
+                "groei": 0.020,
+                "cashbeloningsratio": 0.00076,
+                "eigenvermogenskosten": 0.05970751656301909393139031533,
+                "rendement_nieuw_eigen_vermogen": 0.11
+            },
+            "verkoopaanname": {
+                "naam": "EV/EBITDA op H",
+                "ev_ebitda": 6.36
+            }
+        }
+    ],
+    "stresspad": "negatief",
+    "zoekinterval": {
+        "bovengrens": 0.12,
+        "ondergrens": -0.10
+    },
+    "verliesbudget": null,
+    "k_e_zoekinterval": {
+        "bovengrens": 0.12,
+        "ondergrens": 0.01
+    },
+    "concentratiegrens": null,
+    "beslissende_lacunes": [
+    ],
+    "core_fcfe_referentie": 2100000000
+}

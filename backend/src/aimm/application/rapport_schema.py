@@ -2237,7 +2237,8 @@ def _rasterpagina(ctx: _Context) -> Data | None:
         reden = status.reden()
         if reden not in redenen:
             redenen.append(reden)
-        return status.status + f" ({redenen.index(reden) + 1})"
+        rendement = procent(irr.waarde) + " · " if irr.bruikbaar and irr.waarde is not None else ""
+        return rendement + status.status + f" ({redenen.index(reden) + 1})"
 
     rijen = []
     for begin in range(0, len(cellen), 5):

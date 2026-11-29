@@ -67,6 +67,45 @@ De HTTP-proef toetst aanvullend een bronmarkering tot p. 5 en bedragen in USD.
 
 `project/aimm_development_standards.md` bestaat niet in de worktree. De regels uit
 `CLAUDE.md`, `.claude/rules/` en de bestaande implementaties zijn gevolgd.
-De vastgelegde broncode begint op rekenversie 7. Er is geen feitelijke opgeslagen v6-run
-uit de vroegere voorpaginaproef meegeleverd; de compatibiliteitsproef gebruikt een
-historisch v6-proefrecord in de geïsoleerde testdatabase.
+De oorspronkelijke bouw gebruikte voor de compatibiliteitsproef een omgelabeld v8-record.
+Dat bewijs is vervangen door de hieronder beschreven historische v6-proef.
+
+
+## Herstel review #3956
+
+| Bevinding / eis | Herstel en onderscheidend bewijs |
+|---|---|
+| R1-F1 / Resultaat 2 | `omslaggewicht` onderzoekt iedere scenariorol die het laagste of hoogste ongeronde rendement deelt. `test_ahold_gedeelde_uitersten` gebruikt Ahold-EV/EBITDA, met hetzelfde pad voor Negatief en Tegenvaller en hun eigen gewichten. Tegenvaller wint met circa +0,22038 pp; de test toetst de zone vlak vóór en na zowel die grens als +0,26445 pp voor Negatief. |
+| R1-F2 / Resultaten 1 en 4 | De celopmaak toont een opgeslagen bruikbare IRR vóór de zonestatus wanneer het label ontbreekt; de voetnoot houdt de opgeslagen reden. `test_ahold_irr_zonder_zonelabel` maakt een Ahold-P/FCFE-run met houdgrens uit en toetst via HTTP de PDF: 3,8%, de zonestatus en de reden. |
+| R1-F3 / v8-keten | Beide asserties op nieuw gemaakte analyses in `nieuweanalyse` verwachten 8. De opgeslagen ouder blijft expliciet versie 4. De stap is gekoppeld aan dit dossier zodat de acceptatieproef haar gericht meeneemt, met haar afhankelijkheden. |
+| R1-F4 / PDF-proef | De HTTP-proef en live-rasterproef gebruiken de opgeslagen run voor hun verwachtingen, zonder `schema8`. De HTTP-proef toetst de buitencel en haar complete margerij inclusief Basis-FCFE; verkoop en economische waarde staan elk onder hun eigen label. EUR en USD, de opgeslagen omslag-kₑ-status en reden zonder interval, bronmarkering tot p. 5 en HTTP 409 zonder PDF blijven getoetst. |
+| R1-F5 / historische compatibiliteit | Historische `voorpagina` op ongewijzigde code `bf8241a8fe6457919e1b41378b73b02c44526c63`, in eigen Compose-project `aimm-r3956-v6`, produceerde run `ee097197-9a08-4da1-9acc-462e8e177fb7`. De nieuwe integratietest importeert dat volledige record ongewijzigd, controleert de exporthash en rijgelijkheid, CLI-weigering met 6 én 8, HTTP-PDF met vijf pagina's zonder raster, en volledige rijgelijkheid vóór/na. De omgelabelde proef is verwijderd. |
+
+Herkomst, opdracht, hashes en ondersteunende rijen staan in
+[`ahold-raster-herkomst.md`](../../../../backend/tests/fixtures/ahold-raster-herkomst.md).
+De gzip bewaart de volledige historische rij en de noodzakelijke oorspronkelijke ouderrijen,
+het snapshot, aandeel, onderneming en notering; geen veld van het runrecord is aangepast.
+
+Gewijzigde bestanden: `analytics/sensitivity.py`, `application/rapport_schema.py`,
+`tests/test_sensitivity.py`, `tests/test_sensitivity_integration.py`,
+`tests/fixtures/ahold-raster-invoer.json`, `tests/fixtures/ahold-voorpagina-v6.json.gz`,
+het herkomstdocument, `scripts/verify-ahold-keten-live.sh` en dit verslag.
+
+Uitvoering van deze herstelronde:
+
+- Historische `voorpagina`-acceptatie: exit 0, 139,2 s, werkboom bij begin/einde schoon op
+  `bf8241a`; `artifacts/r3956-v6-console.log`. De database bevatte een daadwerkelijk door
+  v6 opgeslagen run voordat de export werd gemaakt.
+- `uv run --locked pytest tests/test_sensitivity.py tests/test_analytics.py tests/test_kasbrug.py -q`:
+  exit 0, 95 geslaagd; `artifacts/r3956-kern.log`.
+- `docker compose run --rm test pytest tests/test_sensitivity_integration.py tests/test_nieuwe_analyse_integration.py -q -p no:cacheprovider`:
+  exit 0, 5 geslaagd; `artifacts/r3956-http.log`.
+- `uv run --locked ruff format --check .`, `uv run --locked ruff check .`,
+  `uv run --locked mypy`, `uv run --locked lint-imports`: exit 0;
+  `artifacts/r3956-format.log`, `r3956-lint.log`, `r3956-typen.log`, `r3956-imports.log`.
+  181 bronbestanden getypeerd, 15 importcontracten intact.
+- `sh -n scripts/verify-ahold-keten-live.sh`, `sh scripts/verify-select.sh --check` en
+  `git diff --check`: exit 0.
+- De live-acceptatie op de herstelde, gecommitte code wordt hierna uitgevoerd; het resultaat
+  wordt toegevoegd. Laag 1 en de volledige integratiesuite blijven in deze serverlus
+  servercontroles, volgens `.claude/rules/testing.md`.

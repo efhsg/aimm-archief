@@ -70,10 +70,9 @@ def omslaggewicht(invoer: Invoer, uitvoer: Uitvoer, houdgrens: Decimal | None) -
                 "status": "onbeschikbaar",
                 "redenen": ["Scenario-IRR ontbreekt."],
             }
-        doelen = (
-            min(bruikbaar, key=lambda s: s.horizonrendement.irr.waarde or NUL),
-            max(bruikbaar, key=lambda s: s.horizonrendement.irr.waarde or NUL),
-        )
+        rendementen = [s.horizonrendement.irr.waarde or NUL for s in bruikbaar]
+        uitersten = (min(rendementen), max(rendementen))
+        doelen = [s for s in bruikbaar if s.horizonrendement.irr.waarde in uitersten]
         kandidaten: list[tuple[Decimal, str, Zone]] = []
         for doel in doelen:
             ruimte = EEN - doel.gewicht

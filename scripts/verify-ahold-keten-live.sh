@@ -46,7 +46,7 @@ raster          nee gevoeligheidsraster                                         
 terugvullen     ja  09-verkoop-omslag                                                      verkoop
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
 apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave                           ouderrun,marge
-nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie                              apitoon
+nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie,gevoeligheidsraster          apitoon
 profiel         nee r1-rekenregels-skill                                                   -
 uitkering       nee r1-herstel                                                             apitoon
 r2run           nee r2-rapport,rapport-gevoeligheden-argumenten                            uitkering,verkoop
@@ -980,7 +980,7 @@ from uuid import UUID
 from aimm.application import rapport
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
-from aimm.application.rapport_schema import schema8
+from decimal import Decimal
 
 runtime = Runtime(load_settings())
 try:
@@ -993,21 +993,40 @@ try:
     assert cellen[12]["irr"] == uitvoer["gewogen"]["irr"]
     assert cellen[12]["modelzone"] == uitvoer["modelzone"]
     assert "status" in uitvoer["omslaggewicht"]
-    view = schema8(gelezen)["sensitivity_page"]
     paginas = [" ".join(p.split()) for p in sys.stdin.read().split("\f")[:-1]]
     laatste = paginas[-1]
     assert "Waar rust het advies op?" in laatste
-    for veld in ("vergelijking", "rendement", "omslaggewicht"):
-        assert view[veld] in laatste, (veld, view[veld], laatste)
-    assert "P/FCFE" in laatste
-    for rij in view["rijen"]:
-        assert rij["fcfe"] in laatste
-        for cel in rij["cellen"]:
-            assert cel["tekst"] in laatste, cel
-    print("RASTER GETOETST", run.id, "25 cellen", uitvoer["omslaggewicht"])
+    def procent(waarde):
+        return f"{Decimal(str(waarde)) * 100:.1f}%".replace(".", ",").replace("-", "−")
+
+    def geld(waarde):
+        bedrag = Decimal(str(waarde))
+        tekst = f"{abs(bedrag):,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+        return ("−" if bedrag < 0 else "") + "€" + tekst
+
+    basis = next(s for s in uitvoer["scenarios"] if s["rol"] == "basis")
+    multiple = f"{Decimal(str(uitvoer['p_fcfe_toets']['multiple'])):.1f}".replace(".", ",")
+    vergelijking = (f"Basis op H: verkoop {geld(basis['gekozen_verkoop']['waarde'])} "
+                    f"(P/FCFE {multiple}×) · economisch {geld(basis['waardering']['p_h']['waarde'])}")
+    assert vergelijking in laatste, (vergelijking, laatste)
+    ke = uitvoer["omslag_k_e"]
+    assert ke["waarde"] is None
+    assert "Omslag-kₑ (economische verkoop, K(q) = P0): " + ke["status"] + ": " + " ".join(ke["redenen"]) in laatste
+    assert "Gewogen IRR: " + procent(uitvoer["gewogen"]["irr"]["waarde"]) in laatste
+    grootste = max(abs(Decimal(str(c["basis_fcfe_j1"]))) for c in cellen)
+    deler = Decimal("1e9") if grootste >= Decimal("1e9") else Decimal("1e6") if grootste >= Decimal("1e6") else Decimal(1)
+    for begin in range(0, 25, 5):
+        rij = cellen[begin:begin + 5]
+        for cel in rij:
+            if cel["modelzone"]["waarde"] is not None:
+                assert cel["modelzone"]["waarde"] + " · " + procent(cel["irr"]["waarde"]) in laatste
+        assert geld(Decimal(str(rij[0]["basis_fcfe_j1"])) / deler) in laatste
+    gewicht = uitvoer["omslaggewicht"]
+    assert "Omslaggewicht: +" + f"{Decimal(str(gewicht['waarde'])):.2f}".replace(".", ",") + " pp" in laatste
+    print("RASTER GETOETST", run.id, "25 cellen", gewicht)
     print("MIDDENCEL", cellen[12])
     print("BUITENCEL", cellen[24])
-    print("VERGELIJKING", view["vergelijking"], view["rendement"])
+    print("VERGELIJKING", vergelijking, "IRR", uitvoer["gewogen"]["irr"], "omslag-k_e", ke)
 finally:
     runtime.dispose()
 PYRASTER
@@ -1272,7 +1291,7 @@ proef = {w["concept"] + "@" + str((w["period"] or {}).get("label") or w["on_date
          for w in json.loads(request("/snapshots/" + snapshot)[2])["values"]}
 koers, aandelen, omzet = proef["slotkoers@" + dag], proef["aandelen_uitstaand@" + dag], proef["netto_omzet@2025"]
 
-assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ouder, snapshot, 7), detail
+assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ouder, snapshot, 8), detail
 assert oud["rekenversie"] == 4, oud["rekenversie"]
 p0 = detail["p0_bron"]
 assert p0["verwijzing"] == {"snapshot": "slotkoers", "datum": dag}, p0
@@ -1319,7 +1338,7 @@ assert nieuw[0] == 201, nieuw
 herrekend_id = json.loads(nieuw[2])["id"]
 herrekend = json.loads(request("/analyses/" + herrekend_id)[2])
 assert (herrekend["rekenversie"], herrekend["snapshot_id"], herrekend["ouder_id"]) == (
-    7, eigen, ouder), herrekend
+    8, eigen, ouder), herrekend
 geweigerd = request("/analyses", {"ouder_id": herrekend_id, "snapshot_id": eigen})
 assert geweigerd[0] == 422, geweigerd
 assert json.loads(geweigerd[2])["detail"] == (

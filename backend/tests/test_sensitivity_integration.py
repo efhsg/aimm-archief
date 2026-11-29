@@ -3,24 +3,27 @@
 # ruff: noqa: S608, RUF001 — UUID-gevalideerde proefqueries en Nederlandse typografie
 
 import copy
+import gzip
 import re
 from dataclasses import replace
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 from test_keuze_snapshot_integration import client, runtime
 from test_rapport_integration import _pdf_tekst
 from test_runopslag_integration import Analyse, _aannames, _nieuwe_run, _rij, _snapshot, analyse
 from test_security_delete_integration import _execute
 from test_waarneming_integration import _HEADERS, _security
 
+from aimm.analytics.runs import json_tekst, lees_document
 from aimm.application import rapport
 from aimm.application.bootstrap import Runtime
-from aimm.application.rapport_schema import schema8
 
 __all__ = ("analyse", "client", "runtime")
 pytestmark = pytest.mark.integration
@@ -28,7 +31,7 @@ D = Decimal
 
 
 @pytest.mark.parametrize("valuta", ["EUR", "USD"])
-def test_raster_opslag_http_en_oude_run(  # noqa: PLR0913, PLR0915, PLR0917 — één ketenproef
+def test_raster_opslag_http(  # noqa: PLR0913, PLR0915, PLR0917 — één ketenproef
     runtime: Runtime,
     client: TestClient,
     analyse: Analyse,
@@ -70,24 +73,50 @@ def test_raster_opslag_http_en_oude_run(  # noqa: PLR0913, PLR0915, PLR0917 — 
     assert cellen[12]["irr"] == uitvoer["gewogen"]["irr"]
     assert cellen[12]["modelzone"] == uitvoer["modelzone"]
     assert uitvoer["omslaggewicht"]["status"] == "geen omslag"
-    data = schema8(gelezen)
     respons = client.get(pad, headers=_HEADERS)
     assert respons.status_code == 200, respons.text
     paginas = _pdf_tekst(respons.content, tmp_path, "-raw")
     p = " ".join(paginas[-1].split())
-    view = data["sensitivity_page"]
     assert "Waar rust het advies op?" in p
     assert len(paginas) == 6
-    for veld in ("vergelijking", "rendement", "omslaggewicht"):
-        assert view[veld] in p
-    assert "niet van toepassing: Geen k_e-zoekinterval opgegeven." in p
-    assert ("$" if valuta == "USD" else "€") in view["vergelijking"]
+    # Verwachtingen uitsluitend uit de opgeslagen run, onafhankelijk van schema8.
+    teken = "$" if valuta == "USD" else "€"
+
+    def geld(waarde: Any) -> str:
+        bedrag = D(str(waarde))
+        tekst = f"{abs(bedrag):,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+        return ("−" if bedrag < 0 else "") + teken + tekst
+
+    def procent(waarde: Any) -> str:
+        return f"{D(str(waarde)) * 100:.1f}%".replace(".", ",").replace("-", "−")
+
+    basis = next(s for s in uitvoer["scenarios"] if s["rol"] == "basis")
+    multiple = f"{D(str(uitvoer['p_fcfe_toets']['multiple'])):.1f}".replace(".", ",")
+    assert (
+        f"Basis op H: verkoop {geld(basis['gekozen_verkoop']['waarde'])} "
+        f"(P/FCFE {multiple}×) · economisch {geld(basis['waardering']['p_h']['waarde'])}"
+    ) in p
+    ke = uitvoer["omslag_k_e"]
+    assert ke["waarde"] is None
+    assert (
+        f"Gewogen IRR: {procent(uitvoer['gewogen']['irr']['waarde'])} · "
+        "Omslag-kₑ (economische verkoop, K(q) = P0): "
+        + ke["status"]
+        + ": "
+        + " ".join(ke["redenen"])
+    ) in p
+    assert "Omslaggewicht: " + uitvoer["omslaggewicht"]["status"] in p
     cel = cellen[24]
-    irr = f"{D(cel['irr']['waarde']) * 100:.1f}%".replace(".", ",").replace("-", "−")
-    assert cel["modelzone"]["waarde"] + " · " + irr in p
-    assert view["rijen"][4]["fcfe"] in p
-    assert view["redenen"] in p and "FCFE van jaar H niet positief" in p
-    refs = re.findall(r"\[(\d+)\]", view["bronnen"])
+    assert cel["modelzone"]["waarde"] + " · " + procent(cel["irr"]["waarde"]) in p
+    grootste = max(abs(D(str(c["basis_fcfe_j1"]))) for c in cellen)
+    deler = D("1e9") if grootste >= D("1e9") else D("1e6") if grootste >= D("1e6") else D(1)
+    rij = " ".join(
+        c["modelzone"]["waarde"] + " · " + procent(c["irr"]["waarde"]) for c in cellen[20:25]
+    )
+    assert "+1,0 pp " + rij + " " + geld(D(str(cel["basis_fcfe_j1"])) / deler) in p
+    reden = cellen[0]["modelzone"]["redenen"][0]
+    assert reden.partition(": ")[2] in p and "FCFE van jaar H niet positief" in p
+    refs = re.findall(r"\[(\d+)\]", p.split("vindplaats op p. 5")[0].rsplit("P0", 1)[1])
     assert refs and all(f"[{r}]" in paginas[4] for r in refs)
     assert _rij(test_database_url, run) == voor
 
@@ -128,18 +157,107 @@ def test_raster_opslag_http_en_oude_run(  # noqa: PLR0913, PLR0915, PLR0917 — 
     assert all("Kasbuffer" in p for p in vervolgpaginas[5:-1])
     assert _rij(test_database_url, run) == voor
 
-    # Historisch proefrecord: geen herberekening en geen raster op de PDF-route.
-    _execute(
-        test_database_url,
-        f"""UPDATE analytics.runs SET calculation_version = 6,
-        output = output - 'gevoeligheidsraster' - 'omslaggewicht' WHERE id = '{UUID(run)}'""",
+
+def test_ahold_irr_zonder_zonelabel(
+    runtime: Runtime, client: TestClient, analyse: Analyse, tmp_path: Path
+) -> None:
+
+    waarden: Any = lees_document(
+        (Path(__file__).parent / "fixtures/ahold-raster-invoer.json").read_text()
     )
-    oud = _rij(test_database_url, run)
-    status, _, fouttekst = analyse("herhaal", run)
-    assert status == 1 and "Opgeslagen rekenversie 6" in fouttekst
-    assert "huidige rekenversie 8" in fouttekst
-    oud_pdf = client.get(pad, headers=_HEADERS)
-    assert oud_pdf.status_code == 200
-    oud_paginas = _pdf_tekst(oud_pdf.content, tmp_path)
-    assert len(oud_paginas) == 5 and "Waar rust het advies op?" not in "".join(oud_paginas)
-    assert _rij(test_database_url, run) == oud
+    waarden["houdgrens"] = None
+    waarden["ev_posten"] = None
+    waarden["opening"] = {
+        k: {"waarde": v, "reden": "Opgeslagen Ahold-openingsstand."}
+        for k, v in waarden["opening"].items()
+    }
+    for s in waarden["scenarios"]:
+        s["verkoopaanname"] = {"naam": "P/FCFE op H", "p_fcfe": "zonder herwaardering"}
+    effect = _security(runtime)
+    run = _nieuwe_run(
+        analyse,
+        _snapshot(runtime, effect),
+        effect,
+        {
+            k: {"waarde": v, "reden": "Ahold-proefinvoer uit de opgeslagen verkooprun."}
+            for k, v in waarden.items()
+        },
+    )
+    gelezen = rapport._lees(runtime.dossier, effect, UUID(run))
+    uitvoer: Any = gelezen.run.uitvoer
+    midden = uitvoer["gevoeligheidsraster"]["cellen"][12]
+    assert midden["irr"]["status"] == "bruikbaar"
+    assert f"{D(str(midden['irr']['waarde'])) * 100:.1f}" == "3.8"
+    assert midden["modelzone"]["waarde"] is None
+    response = client.get(
+        f"/api/v1/securities/{effect}/analyses/{run}/rapport.pdf", headers=_HEADERS
+    )
+    assert response.status_code == 200, response.text
+    tekst = " ".join(_pdf_tekst(response.content, tmp_path, "-raw")[-1].split())
+    assert "3,8% · " + midden["modelzone"]["status"] in tekst
+    assert all(reden in tekst for reden in midden["modelzone"]["redenen"])
+
+
+def test_ongewijzigde_ahold_voorpagina_v6(
+    runtime: Runtime, client: TestClient, analyse: Analyse, test_database_url: str, tmp_path: Path
+) -> None:
+    """Record dat de historische voorpaginaketen op bf8241a werkelijk heeft opgeslagen."""
+    inhoud = gzip.decompress(
+        (Path(__file__).parent / "fixtures/ahold-voorpagina-v6.json.gz").read_bytes()
+    )
+    assert (
+        sha256(inhoud).hexdigest()
+        == "df79d858c6090348e30a62c85855ce791da25595643ffcc4721b4355fa4696a7"
+    )
+    rijen: Any = lees_document(inhoud.decode())
+    engine = create_engine(test_database_url)
+    try:
+        with engine.begin() as connection:
+            for tabel in (
+                "securities.companies",
+                "securities.securities",
+                "securities.listings",
+                "evidence.snapshots",
+                "analytics.runs",
+            ):
+                if tabel == "analytics.runs":
+                    for ouder in rijen["ouders"]:
+                        connection.execute(
+                            text(
+                                "INSERT INTO analytics.runs SELECT * FROM "
+                                "jsonb_populate_record(NULL::analytics.runs, CAST(:rij AS jsonb))"
+                            ),
+                            {"rij": json_tekst(ouder, behoud_schaal=True)},
+                        )
+                connection.execute(
+                    text(
+                        f"INSERT INTO {tabel} SELECT * FROM "
+                        f"jsonb_populate_record(NULL::{tabel}, CAST(:rij AS jsonb))"
+                    ),
+                    {"rij": json_tekst(rijen[tabel], behoud_schaal=True)},
+                )
+            assert connection.scalar(
+                text(
+                    "SELECT to_jsonb(r) = CAST(:rij AS jsonb) FROM analytics.runs r WHERE id = :id"
+                ),
+                {
+                    "rij": json_tekst(rijen["analytics.runs"], behoud_schaal=True),
+                    "id": rijen["analytics.runs"]["id"],
+                },
+            )
+    finally:
+        engine.dispose()
+    bewaard = rijen["analytics.runs"]
+    run, effect = bewaard["id"], bewaard["security_id"]
+    assert bewaard["calculation_version"] == bewaard["output"]["calculation_version"] == 6
+    assert "gevoeligheidsraster" not in bewaard["output"]
+    voor = _rij(test_database_url, run)
+    status, _, fout = analyse("herhaal", run)
+    assert status == 1 and "Opgeslagen rekenversie 6" in fout and "huidige rekenversie 8" in fout
+    response = client.get(
+        f"/api/v1/securities/{effect}/analyses/{run}/rapport.pdf", headers=_HEADERS
+    )
+    assert response.status_code == 200, response.text
+    paginas = _pdf_tekst(response.content, tmp_path)
+    assert len(paginas) == 5 and "Waar rust het advies op?" not in "".join(paginas)
+    assert _rij(test_database_url, run) == voor
