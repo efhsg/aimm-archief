@@ -104,13 +104,19 @@ def test_eerder_vastgelegde_periodegrens_blijft_dekken() -> None:
     reference = date(2025, 7, 1)
     periods = periods_until(calendar, reference)
     previous = next(p for p in periods if p.label == "2024-Q1")
+    legacy = periods_until(calendar, reference, legacy=True)
     stored = ReportPeriod("kwartaal", "2025-Q1", date(2025, 1, 1), date(2025, 4, 1))
     covered = {previous: _DOCUMENT, stored: _DOCUMENT}
-    current = actualiteit(periods, covered, reference)
+    current = actualiteit(periods, covered, reference, legacy)
     assert current.status == "actueel" and current.period is not None
     assert current.period.end == date(2025, 3, 31)
-    assert actualiteit(periods, {previous: _DOCUMENT}, reference).missing == ("2025-Q1",)
+    assert actualiteit(periods, {previous: _DOCUMENT}, reference, legacy).missing == ("2025-Q1",)
     assert search_labels(calendar, covered, reference) == set()
+    # Een andere afwijking dan die van de oude afleiding dekt niet.
+    other = ReportPeriod("kwartaal", "2025-Q1", date(2025, 1, 1), date(2025, 3, 30))
+    covered = {previous: _DOCUMENT, other: _DOCUMENT}
+    assert actualiteit(periods, covered, reference, legacy).missing == ("2025-Q1",)
+    assert search_labels(calendar, covered, reference) == {"2025-Q1"}
 
 
 @pytest.mark.parametrize(("kind", "days"), [("kwartaal", 60), ("boekjaar", 120)])

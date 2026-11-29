@@ -1673,9 +1673,11 @@ class Evidence:
         """Lees de actualiteit zonder netwerk of wijzigingen aan de kalender."""
         if self._calendar_for_security is None:
             raise RuntimeError("boekjaarkalender niet aangesloten")
-        periods = periods_until(self._calendar_for_security(security_id), reference_date)
+        calendar = tuple(self._calendar_for_security(security_id))
+        periods = periods_until(calendar, reference_date)
+        legacy = periods_until(calendar, reference_date, legacy=True)
         covered = coverage(self._store.report_searches(security_id), self.documents(security_id))
-        return actualiteit(periods, covered, reference_date)
+        return actualiteit(periods, covered, reference_date, legacy)
 
     def find_document(self, security_id: UUID, sha256: str) -> Document | None:
         """Hetzelfde bestand bij dit aandeel, als het er al is."""

@@ -90,3 +90,31 @@ kalenderjaar 2024 met gedekte 2024-Q1 en een vastgelegde 2025-Q1 tot 1 april: st
   test); na een `is not None`-controle exitstatus 0, `LAAG 1 GESLAAGD`, backend 708 passed, 207 deselected
   (log `artifacts/check-run242-r1.log`, buiten Git).
 - De integratiesuite heb ik niet gedraaid; die draait de server in de lus.
+
+### Herstel R2-F1
+
+**Geschonden regel:** een eerder vastgelegde grens telt alleen als dekking waar de oude dagenafleiding die
+grens zelf maakte. `_current` matchte elke vastgelegde periode op soort en label, dus ook een afwijking die de
+schrikkeljaarbug niet veroorzaakte (2025-Q1 tot 30 maart gaf `actueel`).
+
+**Wijziging:** `periods_until` kreeg `legacy=True`: dezelfde afleiding met de vaste dagenlengte van vóór de
+reparatie. `_current` neemt een vastgelegde periode alleen nog mee als die exact gelijk is aan een huidige of
+aan een oude afgeleide periode, en koppelt die dan op soort en label aan de huidige. `search_labels` leidt
+de oude perioden zelf af; `actualiteit` krijgt ze als vierde argument (standaard leeg, dan alleen exacte
+grenzen), en `Evidence.document_actualiteit` in `api.py` geeft ze mee.
+
+**Tests:** de bestaande test `test_eerder_vastgelegde_periodegrens_blijft_dekken` geeft de oude perioden mee en
+kreeg het faalgeval: 2025-Q1 vastgelegd van 1 januari t/m 30 maart 2025 ontbreekt op 1 juli 2025, en
+`search_labels` vraagt 2025-Q1 weer op. Het normale geval (tot 1 april) blijft `actueel`.
+
+**Controles (waargenomen):**
+- `uv run pytest -q tests/test_documenten_actueel.py`: 12 passed. Met de `actualiteit.py` van `e677858` faalt
+  de aangepaste test (TypeError op het nieuwe argument); een los script met dat oude bestand gaf voor de
+  periode tot 30 maart `actueel`, met het herstel `verouderd`.
+- `sh scripts/verify-select.sh main` noemt `sh scripts/check.sh`, `docker compose run --build --rm test` en
+  `sh scripts/verify-f2.6.sh` (nieuw door de wijziging in `api.py`).
+- `sh scripts/check.sh`: exitstatus 0, `LAAG 1 GESLAAGD`, backend 708 passed, 207 deselected
+  (log `artifacts/check-run242-r2.log`, buiten Git).
+- `sh scripts/verify-f2.6.sh`: exitstatus 1 in stap 0, omdat het script een gecommitte werkboom eist; het
+  draaide dus niet inhoudelijk (log `artifacts/verify-f2.6-20261129T202527Z.log`). Het moet na de commit nog
+  draaien, net als de integratiesuite, die ik niet heb gedraaid.
