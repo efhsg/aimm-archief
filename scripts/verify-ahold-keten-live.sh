@@ -554,7 +554,11 @@ with runtime.evidence() as evidence:
     search = evidence.report_search(security_id)
     calendar = evidence.fiscal_calendar(security.company_id)
 assert search is not None and search.status == "gereed", search
-for label in ("2026-Q1", "2026-Q2", "2026-Q3"):
+required = {"2026-Q1", "2026-Q2", "2026-Q3"}
+added = [c for c in search.candidates if c.outcome == "toegevoegd"]
+assert all(c.period in required and c.document_id for c in added), (
+    "Toegevoegd buiten de vereiste kwartaalberichten", added)
+for label in sorted(required):
     candidates = [c for c in search.candidates if c.period == label]
     assert any(c.outcome == "toegevoegd" and c.document_id for c in candidates), (label, candidates)
     print("TOEGEVOEGD", label, candidates, flush=True)
