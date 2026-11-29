@@ -78,6 +78,7 @@ class TestSchrijver:
         raw["dragende_aannames"][0]["bronnen"] = [bron]
         for deel in raw["onderbouwing"].values():
             deel["bronnen"] = [bron]
+        raw["onderbouwing"]["volgmoment"]["drempel"]["waarde"] = 2.5
         self.raw = raw
         return HeadlessReading(raw, "test-cli", "testmodel")
 
@@ -111,6 +112,10 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(
     assert detail["aanbevelingsopdracht"]["status"] == "gereed", detail["aanbevelingsopdracht"]
     advies = detail["aanbevelingen"][0]
     assert advies["auteur"].startswith("AIMM · codex testmodel · ")
+    assert (
+        next(r for r in advies["onderbouwing"] if r["veld"] == "volgmoment")["drempel"]["waarde"]
+        == "2.5"
+    )
     b = advies["dragende_aannames"][0]["bronnen"][0]
     with runtime.evidence() as evidence:
         citaat = evidence.citations((UUID(b["citaat_id"]),))[UUID(b["citaat_id"])]

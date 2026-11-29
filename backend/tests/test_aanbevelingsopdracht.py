@@ -20,6 +20,7 @@ from aimm.application.aanbeveling_invoer import lees_aanbeveling
 from aimm.application.aanbeveling_prompt import vraag
 from aimm.application.aanbeveling_validatie import geldigheid
 from aimm.application.analysis_decisions import aanbeveling_vastleggen
+from aimm.equity_intelligence.api import check_onderbouwing
 from aimm.equity_intelligence.contracts import AanbevelingInput
 from aimm.evidence.actualiteit import periods_until
 from aimm.evidence.api import Evidence
@@ -305,3 +306,16 @@ def test_passages_nieuwste_eerst_alleen_verwacht_en_maximaal_300000_tekens() -> 
     assert all(p.document_id == documents[0].id and r == REV for p, r in passages)
     assert sum(len(p.text) for p, r in passages) == 290_000
     assert [p.position for p, r in passages] == [1, 2]
+
+
+def test_numerieke_volgdrempel_blijft_leesbaar_bij_opslag() -> None:
+    raw = advies_json()
+    raw["onderbouwing"]["volgmoment"]["drempel"]["waarde"] = 2.5
+    advies = _advies(raw)
+    assert geldigheid(rapportinvoer().run, advies, ACTUEEL)
+    volg = next(d for d in check_onderbouwing(advies.onderbouwing) if d.veld == "volgmoment")
+    assert volg.drempel == {"begrip": "omzetgroei", "periode": "2027-Q1", "waarde": "2.5"}
+    env = Omgeving()
+    env.schrijver.read_json.side_effect = lambda *a: HeadlessReading(raw, "test", "testmodel")
+    env.uitvoer()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"

@@ -144,13 +144,17 @@ def check_onderbouwing(onderbouwing: object) -> tuple[Onderbouwingsdeel, ...]:
         bronnen = waarde["bronnen"]
         if not isinstance(bronnen, list) or not bronnen:
             raise InvalidOnderbouwingError(f"{veld}.bronnen: geef minstens één bron")
+        drempel = waarde.get("drempel")
+        if isinstance(drempel, dict) and type(drempel.get("waarde")) in (int, float):
+            # De API leest financiële decimalen als tekst; behoud het omslaggetal exact.
+            drempel = {**drempel, "waarde": str(drempel["waarde"])}
         delen.append(
             Onderbouwingsdeel(
                 veld,
                 _onderbouwingstekst(veld, waarde["tekst"]),
                 tuple(_bron(veld, bron) for bron in bronnen),
                 waarde.get("datum"),
-                waarde.get("drempel"),
+                drempel,
             )
         )
     return tuple(delen)
