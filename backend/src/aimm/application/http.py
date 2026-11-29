@@ -2582,14 +2582,13 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
         rekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt
         ook de toegelaten snapshots met hun vergelijking na de opslag. Geen webrequest."""
         try:
-            made, snapshots, opdracht = nieuwe_analyse.nieuwe_analyse(
+            made, antwoord, opdracht = nieuwe_analyse.nieuwe_analyse(
                 runtime.dossier,
                 security_id,
                 body.ouder_id,
                 body.snapshot_id,
                 runtime.adviesschrijver.provider,
             )
-            gemaakt = analysis_read.analyse(runtime.dossier, made.run.id, effect_id=security_id)
         except (
             SecurityNotFoundError,
             analysis_read.AnalysisNotFoundError,
@@ -2604,7 +2603,7 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
             response.status_code = 200
         if opdracht is not None:
             background_tasks.add_task(_aanbeveling_achtergrond, runtime, security_id, opdracht)
-        return nieuwe_analyse.NieuweAnalyse.van(gemaakt.samenvatting, snapshots)
+        return antwoord
 
     @router.post("/{run_id}/aanbevelingsopdracht", status_code=202)
     def start_aanbeveling(

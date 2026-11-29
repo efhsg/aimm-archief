@@ -26,7 +26,7 @@ from test_waarneming_integration import _HEADERS, _KEY, _app_url, _client, _scal
 
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.runs import lees_document
-from aimm.application import use_cases
+from aimm.application import analysis_read, use_cases
 from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
@@ -162,7 +162,9 @@ def _binnen(a: Decimal, b: Decimal) -> bool:
     return abs(a - b) <= max(Decimal("1e-9"), Decimal("1e-8") * max(abs(a), abs(b)))
 
 
+@pytest.mark.parametrize("fout", ["opslag", "antwoord"])
 def test_opdrachtopslagfout_rolt_run_terug_en_post_kan_opnieuw(
+    fout: str,
     runtime: Runtime,
     app_runtime: Runtime,
     test_database_url: str,
@@ -183,8 +185,17 @@ def test_opdrachtopslagfout_rolt_run_terug_en_post_kan_opnieuw(
         origineel(store, opdracht)
         raise RuntimeError("Database uitgevallen bij opdrachtopslag")
 
+    lees = analysis_read.analyse_in_dossier
+
+    def leesfout(*args: Any, **kwargs: Any) -> Any:
+        lees(*args, **kwargs)
+        raise RuntimeError("Tijdelijke leesfout bij het antwoord")
+
     with monkeypatch.context() as patch:
-        patch.setattr(PostgresOpdrachten, "start", opslagfout)
+        if fout == "opslag":
+            patch.setattr(PostgresOpdrachten, "start", opslagfout)
+        else:
+            patch.setattr(analysis_read, "analyse_in_dossier", leesfout)
         respons = client.post(pad, headers=_HEADERS, json=body)
         assert respons.status_code == 500, respons.text
     assert _runs(test_database_url) == aantal

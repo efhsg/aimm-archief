@@ -11,6 +11,7 @@ from datetime import date, datetime
 from uuid import UUID
 
 from aimm.analytics.run_contracts import RunMade
+from aimm.application import analysis_read
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.aanbevelingsopdracht import start_in_dossier
 from aimm.application.analysis_read import AnalyseSamenvatting, dossier_run
@@ -35,8 +36,8 @@ class AnalyseSnapshot:
 
 @dataclass(frozen=True, slots=True)
 class NieuweAnalyse(AnalyseSamenvatting):
-    """Antwoord op een nieuwe analyse: de samenvatting plus de toegelaten snapshots, gelezen na
-    de opslag. Zo blijven primaire knop en snapshotmelding kloppen als de herlezing mislukt."""
+    """Antwoord op een nieuwe analyse: de samenvatting plus de toegelaten snapshots, opgebouwd
+    binnen dezelfde transactie als de run en de opdracht."""
 
     snapshots: tuple[AnalyseSnapshot, ...]
 
@@ -50,7 +51,7 @@ class NieuweAnalyse(AnalyseSamenvatting):
 
 def nieuwe_analyse(
     open_dossier: OpenDossier, effect_id: UUID, ouder_id: UUID, snapshot_id: UUID, provider: str
-) -> tuple[RunMade, tuple[AnalyseSnapshot, ...], Aanbevelingsopdracht | None]:
+) -> tuple[RunMade, NieuweAnalyse, Aanbevelingsopdracht | None]:
     """Maak (of vind) de variant van `ouder_id` op `snapshot_id`, met de toegelaten snapshots
     in dezelfde transactie gelezen: faalt die lezing, dan is ook niets opgeslagen.
 
@@ -69,7 +70,13 @@ def nieuwe_analyse(
             raise ValueError(weigering)
         made = dossier.analytics.nieuwe_analyse(security.id, snapshot_invoer(dossier, bron), ouder)
         opdracht = start_in_dossier(dossier, made.run.id, provider) if made.created else None
-        return made, _snapshots(dossier, security), opdracht
+        antwoord = NieuweAnalyse.van(
+            analysis_read.analyse_in_dossier(
+                dossier, made.run.id, effect_id=security.id
+            ).samenvatting,
+            _snapshots(dossier, security),
+        )
+        return made, antwoord, opdracht
 
 
 def analyse_snapshots(open_dossier: OpenDossier, effect_id: UUID) -> tuple[AnalyseSnapshot, ...]:

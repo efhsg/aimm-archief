@@ -20,7 +20,9 @@ try:
                                       security_id, p, datetime.now(UTC)).snapshot
     ouder = use_cases.analyse_run(runtime.dossier, lees_document(sys.stdin.read()),
                                   effect_id=security_id, snapshot_id=UUID(sys.argv[2]))
-    made, _ = nieuwe_analyse.nieuwe_analyse(runtime.dossier, security_id, ouder.run.id, snapshot.id)
+    made, _, opdracht = nieuwe_analyse.nieuwe_analyse(
+        runtime.dossier, security_id, ouder.run.id, snapshot.id, runtime.adviesschrijver.provider)
+    assert made.created and opdracht is not None
     run = made.run
     assert run.opgeloste_invoer["snapshot_peildatum"] == str(p)
     with runtime.evidence() as evidence:
@@ -31,15 +33,13 @@ try:
                               if q.document_id == current.document_id).lower()
     assert "2026" in nieuwste_tekst and ("q3" in nieuwste_tekst or "third quarter" in nieuwste_tekst)
 
-    opdracht = aanbevelingsopdracht.start(runtime.dossier, security_id, run.id,
-                                          runtime.adviesschrijver.provider)
     t0 = time.monotonic()
     aanbevelingsopdracht.uitvoer(runtime.dossier, opdracht, runtime.adviesschrijver,
                                lambda: None)  # actualiteit is hierboven bewezen
     assert time.monotonic() - t0 <= 1800
     with runtime.dossier() as dossier:
         status = dossier.opdrachten.laatste(run.id)
-        assert status.status == "gereed", status
+        assert status.id == opdracht.id and status.status == "gereed", status
         advies = dossier.equity_intelligence.recommendations(run.id)[0]
         print("AUTEUR", advies.auteur)
         print("ADVIES", advies.uitkomst, advies.these)

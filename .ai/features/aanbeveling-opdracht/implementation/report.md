@@ -1,5 +1,53 @@
 # Uitvoering aanbevelingsopdracht
 
+## Herstelronde R2 — 29 november 2026
+
+R2-F1 t/m R2-F3 en de mypy-fout uit servercheck #4005 zijn hersteld.
+De onderstaande uitvoering hoort bij deze worktree; oudere bewijzen verderop
+zijn historisch. De spec is niet gewijzigd.
+
+| Bevinding / eis | Wijziging en reden | Bewijs in deze ronde |
+|---|---|---|
+| R2-F1 / Resultaat 1, Meetbare acceptatie | De live-proef geeft de geselecteerde provider door en verwerkt de drie retourwaarden. Zij voert de automatisch samen met de run opgeslagen opdracht uit, maakt geen tweede opdracht en controleert hetzelfde opdracht-ID tot status `gereed`. De bestaande Q3-tekst-, bron- en citaatcontroles blijven staan. De PDF-controles op `ADVIES · O` en vier koppen in `verify-ahold-keten-live.sh` zijn ongewijzigd. | Syntaxcontrole geslaagd; aanroep en retourcontract nagelezen. De echte provider-/PDF-keten is in deze ronde uitdrukkelijk niet uitgevoerd; die blijft voor de geplande live-stap. |
+| R2-F2 / Resultaat 1 | `analyse_in_dossier` bouwt het antwoord binnen de bestaande transactie. `nieuwe_analyse` retourneert het complete antwoord met run en opdracht; na commit plant HTTP direct de achtergrondtaak zonder databaseherlezing. Iedere fout bij antwoordopbouw draait ook run en opdracht terug. | `test_opdrachtopslagfout_rolt_run_terug_en_post_kan_opnieuw[antwoord]`: tijdelijke leesfout geeft 500 zonder nieuwe run of opdracht; daarna 201 met uitgevoerde opdracht (terminale foutreden door ontbrekende actualiteit), vervolgens 200 met hetzelfde opdracht-ID. Precies één nieuwe run en één opdracht. De bestaande opslagfoutvariant slaagt ook. |
+| R2-F3 / Resultaat 1–3, 5 | Periodedekking blijft afzonderlijk van passagebeschikbaarheid. Ontbreken passages van het vereiste nieuwste document terwijl de extractie `bezig` is, dan wacht de opdracht maximaal 180 seconden met korte leestransacties. Zij hergebruikt die extractie en leest telkens laatste opdracht, actualiteit en passages opnieuw vóór de adviesbeurt. Wachten, HTTP en LLM blijven buiten transacties; terminale extractiefout, ontbrekende passages of timeout leveren geen advies op. | `test_nieuwste_opdracht_wacht_op_q3_extractie_van_oudere_opdracht`: oude opdracht voegt Q3 toe, extractie wacht tot de nieuwste opdracht dekking heeft gelezen en op passages wacht. Daarna één zoekbeurt, één extractie, één adviesbeurt met Q3, één aanbeveling en uitsluitend de nieuwste opdracht `gereed`. Vier eenheidsvarianten toetsen gereed, extractiefout, timeout en ingehaald worden; wachten en providerbeurt controleren de transactiegrens. |
+| Servercheck #4005 / ReportFinder | Beide testzoekers typeren `provider` als `Literal["codex", "claude"]`, volgens de bestaande poort. | Mypy: geen fouten in 191 bronbestanden. |
+
+### Uitgevoerde controles
+
+Alle definitieve onderstaande commando's eindigden met exitstatus 0. Commando's
+met `uv` zijn vanuit `backend` uitgevoerd, overige vanuit de worktree-root.
+
+| Commando | Resultaat | Log |
+|---|---|---|
+| `docker compose build test` | Verse testimage gebouwd | `artifacts/r2-build.log` |
+| `docker compose run --rm -T test uv run --locked pytest -o addopts= tests/test_nieuwe_analyse_integration.py tests/test_aanbevelingsopdracht_integration.py -q --tb=short` | 6 PostgreSQL-integratietests geslaagd; beide overlapproeven, beide rollbackvarianten, bestaande API- en rapportproeven | `artifacts/r2-integratie.log` |
+| `uv run --locked pytest -o addopts= tests/test_aanbevelingsopdracht.py -q --tb=short` | 38 eenheidstests geslaagd | `artifacts/r2-unit.log` |
+| `uv run --locked mypy` | Geen fouten in 191 bestanden | `artifacts/r2-mypy.log` |
+| `uv run --locked ruff check <zeven gewijzigde Python-bestanden onder backend>` | Geslaagd | `artifacts/r2-lint.log` |
+| `uv run --locked ruff format --check <dezelfde zeven bestanden>` | 7 bestanden correct geformatteerd | `artifacts/r2-format.log` |
+| Python `compile` op `scripts/aanbeveling-live-proef.py` | Syntax geldig, geen live-aanroep | `artifacts/r2-live-script-syntax.log` |
+
+De eerste gerichte lint-/typecontrole meldde nog importvolgorde, een te grote
+functie en een testimport zonder expliciete export. Die zijn gecorrigeerd met
+een kleine wachthelper en een module-import; de definitieve controles slagen.
+Volledige laag 1, volledige integratiesuite en live-ketenproef blijven zoals
+opgedragen voor de geplande serverstappen. Het volledige acceptatieresultaat
+van deze ronde is daarom nog onbekend. De zwaarste uitgevoerde regressie is de
+PostgreSQL-keten met twee overlappende opdrachten en vertraagde Q3-extractie.
+
+### Gewijzigde bestanden
+
+- `scripts/aanbeveling-live-proef.py`: provider, drie retourwaarden, automatische opdracht en ID-controle.
+- `backend/src/aimm/application/analysis_read.py`: antwoordopbouw in een bestaande dossiertransactie.
+- `backend/src/aimm/application/nieuwe_analyse.py`: compleet antwoord atomair met run en opdracht.
+- `backend/src/aimm/application/http.py`: achtergrondtaak direct na commit, zonder herlezing.
+- `backend/src/aimm/application/aanbevelingsopdracht.py`: begrensd wachten en opnieuw toetsen van opdracht, actualiteit en passages.
+- `backend/tests/test_nieuwe_analyse_integration.py`: antwoordleesfout, rollback en herhaling.
+- `backend/tests/test_aanbevelingsopdracht_integration.py`: vertraagde Q3-extractie en providerannotaties.
+- `backend/tests/test_aanbevelingsopdracht.py`: wachten buiten transacties, fout, timeout en inhalen.
+- `.ai/features/aanbeveling-opdracht/implementation/report.md` en `project/aimm_todo.md`: bewijs en voortgang.
+
 ## Mergevoorbereiding — 29 november 2026
 
 Op verzoek van de Supervisor is uitsluitend in

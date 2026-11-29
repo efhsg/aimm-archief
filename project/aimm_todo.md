@@ -114,4 +114,4 @@ Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na
 Productiedeployment valt buiten deze oplevering. Aanvullende infrastructuur wordt
 pas toegevoegd wanneer een concrete behoefte dat rechtvaardigt.
 
-- [x] Aanbevelingsopdracht: achtergrondbeurt, broncontrole en Analysekaart gebouwd; R1-F1–F3 hersteld met gerichte CLI-, rollback- en overlapproeven; uitvoeringsbewijs in [verslag](../.ai/features/aanbeveling-opdracht/implementation/report.md).
+- [x] Aanbevelingsopdracht: achtergrondbeurt, broncontrole en Analysekaart gebouwd; R1-F1–F3 en R2-F1–F3 hersteld; providercontract, atomair antwoord en wachten op Q3-extractie gericht getoetst; uitvoeringsbewijs in [verslag](../.ai/features/aanbeveling-opdracht/implementation/report.md).

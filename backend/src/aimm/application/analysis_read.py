@@ -464,17 +464,21 @@ def dossier_run(dossier: Dossier, run_id: UUID, effect_id: UUID | None = None) -
 
 def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None = None) -> Analyse:
     with open_dossier() as dossier:
-        run = dossier_run(dossier, run_id, effect_id)
-        # Lees beslissingen eerst: elk zichtbaar advies-ID moet ook in het vervolgresultaat staan.
-        beslissingen = dossier.equity_intelligence.decisions(run_id) if effect_id else ()
-        aanbevelingen = dossier.equity_intelligence.recommendations(run_id) if effect_id else ()
-        opdracht = dossier.opdrachten.laatste(run_id) if dossier.opdrachten else None
-        vergelijking = _multiples(dossier, run)
-        nummers = _nummers(dossier.analytics.voor_effect(run.effect_id))
-        ouder = None if run.ouder_id is None else dossier.analytics.toon(run.ouder_id)
-        security = dossier.securities.get_security(run.effect_id)
-        snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
+        return analyse_in_dossier(dossier, run_id, effect_id=effect_id)
 
+
+def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None = None) -> Analyse:
+    """Bouw het antwoord binnen de transactie van de aanroeper."""
+    run = dossier_run(dossier, run_id, effect_id)
+    # Lees beslissingen eerst: elk zichtbaar advies-ID moet ook in het vervolgresultaat staan.
+    beslissingen = dossier.equity_intelligence.decisions(run_id) if effect_id else ()
+    aanbevelingen = dossier.equity_intelligence.recommendations(run_id) if effect_id else ()
+    opdracht = dossier.opdrachten.laatste(run_id) if dossier.opdrachten else None
+    vergelijking = _multiples(dossier, run)
+    nummers = _nummers(dossier.analytics.voor_effect(run.effect_id))
+    ouder = None if run.ouder_id is None else dossier.analytics.toon(run.ouder_id)
+    security = dossier.securities.get_security(run.effect_id)
+    snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
     verschillen = _verschillen(ouder, run)
     waarden = _object(run.opgeloste_invoer["waarden"])
     herkomst = _object(run.opgeloste_invoer["herkomst"])

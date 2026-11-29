@@ -320,3 +320,38 @@ def test_numerieke_volgdrempel_blijft_leesbaar_bij_opslag() -> None:
     env.schrijver.read_json.side_effect = lambda *a: HeadlessReading(raw, "test", "testmodel")
     env.uitvoer()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
+
+
+@pytest.mark.parametrize("uitkomst", ["gereed", "mislukt", "timeout", "ingehaald"])
+def test_wacht_op_bestaande_extractie_buiten_transactie(
+    uitkomst: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = Omgeving()
+    env.dossier.evidence.aanbevelingspassages.return_value = ()
+    document = MagicMock()
+    document.extraction.status = "bezig"
+    env.dossier.evidence.extraction_source.return_value = (document, "proef")
+    opdracht = env.start()
+    tijden = iter((0.0, 181.0) if uitkomst == "timeout" else (0.0, 1.0))
+    monkeypatch.setattr(aanbevelingsopdracht, "monotonic", lambda: next(tijden))
+
+    def wacht(seconden: float) -> None:
+        assert not env.actief
+        assert 0 < seconden <= 1
+        if uitkomst == "ingehaald":
+            env.start()
+        else:
+            document.extraction.status = uitkomst
+            if uitkomst == "gereed":
+                env.dossier.evidence.aanbevelingspassages.return_value = ((PASSAGE, REV),)
+
+    monkeypatch.setattr(aanbevelingsopdracht, "sleep", wacht)
+    env.uitvoer(opdracht)
+    assert env.opdracht is not None
+    verwacht = {"gereed": "gereed", "ingehaald": "bezig"}.get(uitkomst, "mislukt")
+    assert env.opdracht.status == verwacht
+    if uitkomst != "gereed":
+        env.schrijver.read_json.assert_not_called()
+        env.dossier.equity_intelligence.recommend.assert_not_called()
+    if uitkomst == "timeout":
+        assert env.opdracht.reden is not None and "Wachttijd" in env.opdracht.reden

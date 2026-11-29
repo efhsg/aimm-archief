@@ -3,16 +3,22 @@
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from time import monotonic, sleep
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 
+from aimm.analytics.run_contracts import Run
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, AdviesSchrijver
 from aimm.application.aanbeveling_invoer import lees_aanbeveling
 from aimm.application.aanbeveling_prompt import SCHEMA, vraag
 from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.analysis_read import dossier_run
 from aimm.application.use_cases import Dossier, OpenDossier
+from aimm.evidence.contracts import DocumentPassage
+
+_EXTRACTIE_WACHTTIJD = 180.0
+_POLL_INTERVAL = 1.0
 
 
 def start(
@@ -54,13 +60,9 @@ def uitvoer(
             actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
         if actueel.status != "actueel":
             actualiseren()
-        with open_dossier() as dossier:
-            actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
-            if actueel.status != "actueel":
-                raise ValueError(
-                    "Documenten niet actueel: " + (actueel.reason or ", ".join(actueel.missing))
-                )
-            passages = dossier.evidence.aanbevelingspassages(run.effect_id, peildatum)
+        passages = _wacht_op_passages(open_dossier, opdracht, run, peildatum)
+        if passages is None:
+            return
         beurt = schrijver.read_json(SCHEMA, vraag(run, passages))
         versie, model = beurt.cli_version, beurt.model
         if beurt.reason:
@@ -95,3 +97,38 @@ def uitvoer(
                 dossier.opdrachten.bewaar(
                     replace(laatste, status="mislukt", reden=reden, cli_versie=versie, model=model)
                 )
+
+
+def _wacht_op_passages(
+    open_dossier: OpenDossier,
+    opdracht: Aanbevelingsopdracht,
+    run: Run,
+    peildatum: date,
+) -> tuple[tuple[DocumentPassage, UUID], ...] | None:
+    """Dekking kan al opgeslagen zijn terwijl de bijbehorende extractie nog loopt."""
+    deadline = monotonic() + _EXTRACTIE_WACHTTIJD
+    while True:
+        with open_dossier() as dossier:
+            if dossier.opdrachten is None:
+                raise ValueError("Opdrachtopslag ontbreekt")
+            laatste = dossier.opdrachten.laatste(opdracht.run_id)
+            if laatste is None or laatste.id != opdracht.id:
+                return None
+            actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
+            if actueel.status != "actueel":
+                raise ValueError(
+                    "Documenten niet actueel: " + (actueel.reason or ", ".join(actueel.missing))
+                )
+            passages = dossier.evidence.aanbevelingspassages(run.effect_id, peildatum)
+            if any(p.document_id == actueel.document_id for p, _ in passages):
+                return passages
+            if actueel.document_id is None:
+                raise ValueError("Document van de nieuwste verwachte periode ontbreekt")
+            document, _ = dossier.evidence.extraction_source(run.effect_id, actueel.document_id)
+            if document.extraction is None or document.extraction.status != "bezig":
+                raise ValueError("Geen passages uit de nieuwste verwachte periode")
+        # Een andere opdracht kan het document al hebben toegevoegd; hergebruik haar extractie.
+        resterend = deadline - monotonic()
+        if resterend <= 0:
+            raise ValueError("Wachttijd op extractie van de nieuwste verwachte periode verstreken")
+        sleep(min(_POLL_INTERVAL, resterend))
