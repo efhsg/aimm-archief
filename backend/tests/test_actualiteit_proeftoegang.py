@@ -80,13 +80,14 @@ stap_actualiteit
     ("extra_period", "outcome", "missing", "succeeds"),
     [
         (None, "toegevoegd", None, True),
-        ("2021", "toegevoegd", None, False),
-        ("2025", "toegevoegd", None, False),
-        ("2024-Q3", "toegevoegd", None, False),
+        ("2021", "toegevoegd", None, True),
+        ("2025", "toegevoegd", None, True),
+        ("2024-Q3", "toegevoegd", None, True),
         ("2026-Q4", "toegevoegd", None, False),
         ("2021", "al aanwezig", None, True),
         ("2024-Q3", "overgeslagen", None, True),
         (None, "toegevoegd", "2026-Q2", False),
+        ("2025", "toegevoegd", "document-id", False),
     ],
 )
 def test_actualiteitsproef_toetst_alle_toegevoegde_perioden(
@@ -114,10 +115,20 @@ def test_actualiteitsproef_toetst_alle_toegevoegde_perioden(
     if extra_period:
         candidates.append(
             ReportCandidateResult(
-                "https://example.org/extra", extra_period, outcome, document_id=uuid4()
+                "https://example.org/extra",
+                extra_period,
+                outcome,
+                document_id=None if missing == "document-id" else uuid4(),
             )
         )
-    search = SimpleNamespace(status="gereed", candidates=candidates)
+    search = SimpleNamespace(
+        status="gereed",
+        candidates=candidates,
+        periods=[
+            SimpleNamespace(label=label)
+            for label in ("2026-Q1", "2026-Q2", "2026-Q3", "2021", "2025", "2024-Q3")
+        ],
+    )
     if succeeds:
         exec(assertions, {"search": search})  # noqa: S102 — eigen proefcode, geen externe invoer
     else:

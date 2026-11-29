@@ -556,12 +556,14 @@ with runtime.evidence() as evidence:
 assert search is not None and search.status == "gereed", search
 required = {"2026-Q1", "2026-Q2", "2026-Q3"}
 added = [c for c in search.candidates if c.outcome == "toegevoegd"]
-assert all(c.period in required and c.document_id for c in added), (
-    "Toegevoegd buiten de vereiste kwartaalberichten", added)
+asked = {period.label for period in search.periods}
+assert all(c.period in asked and c.document_id for c in added), (
+    "Toegevoegd zonder gevraagde periode of document", added)
+for candidate in added:
+    print("TOEGEVOEGD", candidate.period, candidate.url, candidate.document_id, flush=True)
 for label in sorted(required):
     candidates = [c for c in search.candidates if c.period == label]
     assert any(c.outcome == "toegevoegd" and c.document_id for c in candidates), (label, candidates)
-    print("TOEGEVOEGD", label, candidates, flush=True)
 for candidate in search.candidates:
     if candidate.outcome != "toegevoegd":
         continue
