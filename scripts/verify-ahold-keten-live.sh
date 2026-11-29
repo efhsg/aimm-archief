@@ -1011,7 +1011,10 @@ try:
 finally:
     runtime.dispose()
 PYRASTER
-    must dc exec -T api python -c "$(cat "$scratch/raster-controle.py")" "$security_id" "$fcfe_id" <"$scratch/raster.txt"
+    controle_raster() {
+        dc exec -T api python -c "$(cat "$scratch/raster-controle.py")" "$security_id" "$fcfe_id" <"$scratch/raster.txt"
+    }
+    must controle_raster
     expect "RASTER GETOETST"
     run_url "Ahold gevoeligheidsraster (klik Rapport)" "$security_id" "$fcfe_id"
 }
