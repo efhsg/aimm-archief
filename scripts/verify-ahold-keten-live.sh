@@ -418,6 +418,23 @@ run_document() {
             FROM analytics.runs WHERE id = '$1'"
     cp "$out" "$2"
 }
+rapport_pdf() {
+        dc exec -T api python -c '
+import os, sys, urllib.error, urllib.request
+req = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1] +
+    "/analyses/" + sys.argv[2] + "/rapport.pdf",
+    headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]})
+try:
+    answer = urllib.request.urlopen(req, timeout=180)
+except urllib.error.HTTPError as error:
+    # De weigering staat in de body (paginanaam uit ReportError); zonder die regel blijft de oorzaak onbekend.
+    print("RAPPORT GEWEIGERD HTTP", error.code, error.read().decode("utf-8", "replace")[:2000], file=sys.stderr)
+    sys.exit(1)
+with answer:
+    assert answer.headers["Content-Type"] == "application/pdf"
+    sys.stdout.buffer.write(answer.read())
+' "$1" "$2" >"$3"
+}
 proefadvies() {
     dc exec -T api python -c '
 import json, sys
@@ -1752,23 +1769,6 @@ PY
 
 stap_r2rapport() {
     begin "R2: rapport downloaden en per pagina toetsen"
-    rapport_pdf() {
-        dc exec -T api python -c '
-import os, sys, urllib.error, urllib.request
-req = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1] +
-    "/analyses/" + sys.argv[2] + "/rapport.pdf",
-    headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]})
-try:
-    answer = urllib.request.urlopen(req, timeout=180)
-except urllib.error.HTTPError as error:
-    # De weigering staat in de body (paginanaam uit ReportError); zonder die regel blijft de oorzaak onbekend.
-    print("RAPPORT GEWEIGERD HTTP", error.code, error.read().decode("utf-8", "replace")[:2000], file=sys.stderr)
-    sys.exit(1)
-with answer:
-    assert answer.headers["Content-Type"] == "application/pdf"
-    sys.stdout.buffer.write(answer.read())
-' "$1" "$2" >"$3"
-    }
     rapport_pdf "$security_id" "$r2_run" "$scratch/r2-rapport.pdf" || fail "rapport niet gedownload"
     # -raw volgt de tekenvolgorde: een alinea blijft aaneen, ook naast een andere kolom.
     dc exec -T api pdftotext -raw - - <"$scratch/r2-rapport.pdf" >"$scratch/r2-rapport.txt" \
