@@ -196,7 +196,7 @@ def test_v5_run_herhaal_weigert_met_beide_rekenversies(
     voor = _rij(test_database_url, run)
     status, _, fout = analyse("herhaal", run)
     assert status == 1 and "Opgeslagen rekenversie 5 en contractversie" in fout
-    assert CALCULATION_VERSION == 7 and "huidige rekenversie 7" in fout
+    assert CALCULATION_VERSION == 8 and "huidige rekenversie 8" in fout
     assert _rij(test_database_url, run) == voor
 
 

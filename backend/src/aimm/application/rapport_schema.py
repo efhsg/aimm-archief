@@ -2215,6 +2215,87 @@ def _pagina5(ctx: _Context) -> Data:
 # ------------------------------------------------------------------------ schema 8
 
 
+def _rasterpagina(ctx: _Context) -> Data | None:
+    if ctx.invoer.run.calculation_version < 8:
+        return None
+    opgeslagen = ctx.uitvoer.get("gevoeligheidsraster")
+    if not isinstance(opgeslagen, dict) or "cellen" not in opgeslagen:
+        return None
+    cellen = [
+        _object(c, "gevoeligheidsraster.cellen[]")
+        for c in _lijst(opgeslagen["cellen"], "gevoeligheidsraster.cellen")
+    ]
+    deler, schaalnaam = _schaal([_bedrag(c.get("basis_fcfe_j1"), "basis_fcfe_j1") for c in cellen])
+    redenen: list[str] = []
+
+    def celtekst(c: Document) -> str:
+        zone = _zonelabel(c.get("modelzone"))
+        irr = maat(c.get("irr"), "cel.irr")
+        if zone is not None and irr.waarde is not None:
+            return zone + " · " + procent(irr.waarde)
+        status = statusmaat(c.get("modelzone"), "cel.modelzone")
+        reden = status.reden()
+        if reden not in redenen:
+            redenen.append(reden)
+        return status.status + f" ({redenen.index(reden) + 1})"
+
+    rijen = []
+    for begin in range(0, len(cellen), 5):
+        rij = cellen[begin : begin + 5]
+        eerste = rij[0]
+        marge = _bedrag(eerste.get("margeverschil"), "margeverschil") * 100
+        rijen.append(
+            {
+                "marge": f"{marge:+.1f} pp".replace(".", ","),
+                "fcfe": ctx.geld(_bedrag(eerste.get("basis_fcfe_j1"), "basis_fcfe_j1") / deler),
+                "cellen": [
+                    {"zone": _zonelabel(c.get("modelzone")), "tekst": celtekst(c)} for c in rij
+                ],
+            }
+        )
+    gewicht = maat(ctx.uitvoer.get("omslaggewicht"), "omslaggewicht")
+    gewichtdoc = _object(ctx.uitvoer.get("omslaggewicht"), "omslaggewicht")
+    omslag = (
+        f"+{gewicht.waarde:.2f} pp".replace(".", ",")
+        + " op "
+        + _ROLLEN.get(str(gewichtdoc.get("scenario")), str(gewichtdoc.get("scenario")))
+        if gewicht.bruikbaar and gewicht.waarde is not None
+        else gewicht.reden()
+    )
+    basis = next(s for s in ctx.scenarios() if s["rol"] == "basis")
+    soort = verkoopsoort(basis)
+    multiple = (
+        _verkoopmultiple(basis, soort)
+        if soort == "EV/EBITDA"
+        else getal(_object(ctx.uitvoer.get("p_fcfe_toets"), "p_fcfe_toets").get("multiple"))
+    )
+    maatstaf = soort or ""
+    maatstaf += " " + _multipletekst(multiple) if multiple is not None else ""
+    verkoop = maat(basis.get("gekozen_verkoop"), "basis.gekozen_verkoop")
+    economisch = maat(_object(basis.get("waardering"), "basis.waardering").get("p_h"), "basis.p_h")
+
+    def geld(m: Maat) -> str:
+        return ctx.geld(m.waarde) if m.waarde is not None else m.reden()
+
+    ke = maat(ctx.uitvoer.get("omslag_k_e"), "omslag_k_e")
+    refs = _p0_bronnen(ctx)
+    return {
+        "rijen": rijen,
+        "fcfe_eenheid": f"{schaalnaam} {ctx.valuta}".strip(),
+        "redenen": " ".join(f"({i}) {r}" for i, r in enumerate(redenen, 1)),
+        "omslaggewicht": "Omslaggewicht: " + omslag,
+        "vergelijking": f"Basis op H: verkoop {geld(verkoop)} ({maatstaf})"
+        + f" · economisch {geld(economisch)}",
+        "rendement": "Gewogen IRR: "
+        + (procent(ctx.irr.waarde) if ctx.irr.waarde is not None else ctx.irr.reden())
+        + " · Omslag-kₑ (economische verkoop, K(q) = P0): "
+        + (procent(ke.waarde) if ke.waarde is not None else ke.reden()),
+        "bronnen": "M · Berekend uit de run; P0 "
+        + " ".join(f"[{n}]" for n in refs)
+        + " · vindplaats op p. 5",
+    }
+
+
 def schema8(invoer: Rapportinvoer) -> Data:
     """Het schema-8-object voor `aimm.report.render`; ValueError bij onvolledige invoer."""
     ctx = _context(invoer)
@@ -2239,6 +2320,7 @@ def schema8(invoer: Rapportinvoer) -> Data:
     pagina2 = _pagina2(ctx, ladder)
     pagina3 = _pagina3(ctx, waardering, rapportcurve)
     pagina4 = _pagina4(ctx)
+    rasterpagina = _rasterpagina(ctx)
     pagina5 = _pagina5(ctx)  # na de andere pagina's: het bronregister is dan volledig
     security = invoer.security
     return {
@@ -2259,4 +2341,5 @@ def schema8(invoer: Rapportinvoer) -> Data:
         "company_page": pagina4,
         "audit_page": pagina5,
         "sources7": list(ctx.bronnen.rijen),
+        **({"sensitivity_page": rasterpagina} if rasterpagina is not None else {}),
     }

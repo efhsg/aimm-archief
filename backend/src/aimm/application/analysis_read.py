@@ -152,6 +152,8 @@ class Analyse:
     modelzone: AnalyseDocument
     zonevergelijking: AnalyseDocument | None
     uitkeringsrendement: AnalyseDocument
+    gevoeligheidsraster: AnalyseDocument | None
+    omslaggewicht: AnalyseDocument | None
     gevoeligheden: AnalyseWaarde
     scenarios: tuple[AnalyseScenario, ...]
     multiples: AnalyseMultiples
@@ -521,6 +523,12 @@ def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None =
         modelzone=_versieveld(run, "modelzone"),
         zonevergelijking=_optioneel(uitvoer.get("zonevergelijking")),
         uitkeringsrendement=_versieveld(run, "uitkeringsrendement"),
+        gevoeligheidsraster=(
+            _optioneel(uitvoer.get("gevoeligheidsraster")) if run.calculation_version >= 8 else None
+        ),
+        omslaggewicht=(
+            _optioneel(uitvoer.get("omslaggewicht")) if run.calculation_version >= 8 else None
+        ),
         gevoeligheden=(
             uitvoer["gevoeligheden"]
             if run.calculation_version >= 4

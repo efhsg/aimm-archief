@@ -42,6 +42,7 @@ marge           ja  08-ahold-keten                                              
 ontbrekend      ja  08-ahold-keten                                                         -
 regressie       ja  08-ahold-keten                                                         ouderrun
 verkoop         ja  09-verkoop-omslag                                                      ouderrun
+raster          nee gevoeligheidsraster                                                   verkoop
 terugvullen     ja  09-verkoop-omslag                                                      verkoop
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
 apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave                           ouderrun,marge
@@ -510,7 +511,7 @@ assert len(verklaring) == 163
 aannames["kasbrugafwijking"] = {"waarde": True, "reden": verklaring}
 run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
                            snapshot_id=snapshot.id).run
-assert run.calculation_version == 7
+assert run.calculation_version == 8
 toets = run.uitvoer["kasbrugtoets"]
 assert toets["gerealiseerd"]["status"] == "bruikbaar", toets
 assert toets["gerealiseerd"]["waarde"] == 2220000000, toets
@@ -946,6 +947,58 @@ run_url "Ahold stress" "$security_id" "$stress_id"
 run_url "Ahold P/FCFE" "$security_id" "$fcfe_id"
 }
 
+stap_raster() {
+    begin "V8: Ahold P/FCFE-raster, herhaling en PDF via HTTP"
+    must dc exec -T api aimm analyse herhaal "$fcfe_id"
+    expect "0 verschillen"
+    must dc exec -T api aimm analyse toon "$fcfe_id"
+    expect "Omslaggewicht"
+    expect "Gevoeligheidsraster"
+    rapport_pdf "$security_id" "$fcfe_id" "$scratch/raster.pdf" || fail "rasterrapport niet gedownload"
+    dc exec -T api pdftotext -raw - - <"$scratch/raster.pdf" >"$scratch/raster.txt" \
+        || fail "pdftotext raster faalde"
+    cat >"$scratch/raster-controle.py" <<'PYRASTER'
+import sys
+from uuid import UUID
+from aimm.application import rapport
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.rapport_schema import schema8
+
+runtime = Runtime(load_settings())
+try:
+    gelezen = rapport._lees(runtime.dossier, UUID(sys.argv[1]), UUID(sys.argv[2]))
+    run = gelezen.run
+    assert run.calculation_version == 8
+    uitvoer = run.uitvoer
+    cellen = uitvoer["gevoeligheidsraster"]["cellen"]
+    assert len(cellen) == 25
+    assert cellen[12]["irr"] == uitvoer["gewogen"]["irr"]
+    assert cellen[12]["modelzone"] == uitvoer["modelzone"]
+    assert "status" in uitvoer["omslaggewicht"]
+    view = schema8(gelezen)["sensitivity_page"]
+    paginas = [" ".join(p.split()) for p in sys.stdin.read().split("\f")[:-1]]
+    laatste = paginas[-1]
+    assert "Waar rust het advies op?" in laatste
+    for veld in ("vergelijking", "rendement", "omslaggewicht"):
+        assert view[veld] in laatste, (veld, view[veld], laatste)
+    assert "P/FCFE" in laatste
+    for rij in view["rijen"]:
+        assert rij["fcfe"] in laatste
+        for cel in rij["cellen"]:
+            assert cel["tekst"] in laatste, cel
+    print("RASTER GETOETST", run.id, "25 cellen", uitvoer["omslaggewicht"])
+    print("MIDDENCEL", cellen[12])
+    print("BUITENCEL", cellen[24])
+    print("VERGELIJKING", view["vergelijking"], view["rendement"])
+finally:
+    runtime.dispose()
+PYRASTER
+    must dc exec -T api python -c "$(cat "$scratch/raster-controle.py")" "$security_id" "$fcfe_id" <"$scratch/raster.txt"
+    expect "RASTER GETOETST"
+    run_url "Ahold gevoeligheidsraster (klik Rapport)" "$security_id" "$fcfe_id"
+}
+
 stap_terugvullen() {
 begin "Gewogen omslagpunten ongerond terugvullen via de CLI"
 verkoopvariant terug-multiple "$stress_id" "$scratch/stress.json"
@@ -1260,7 +1313,7 @@ expect "NIEUWE ANALYSE"
 na_run=$(awk '/^NIEUWE ANALYSE/ {print $3}' "$out")
 run_url "Nieuwe analyse, variant van een ouder onder v5 (klik Rapport maken)" "$security_id" "$na_run"
 na_herrekend=$(awk '/^NIEUWE REKENVERSIE/ {print $3}' "$out")
-run_url "Ouder onder v4 op eigen snapshot, nu rekenversie 7 (klik Rapport)" "$security_id" "$na_herrekend"
+run_url "Ouder onder v4 op eigen snapshot, nu rekenversie 8 (klik Rapport)" "$security_id" "$na_herrekend"
 must dc exec -T api aimm analyse herhaal "$na_run"
 expect "0 verschillen"
 }
@@ -1293,7 +1346,7 @@ assert {veld: Decimal(waarde) for veld, waarde in profiel.items()} == {
 }, profiel
 with open(sys.argv[2]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 7, analyse["rekenversie"]
+assert analyse["rekenversie"] == 8, analyse["rekenversie"]
 assert Decimal(analyse["samenvatting"]["q"]) == Decimal(profiel["q"])
 assert Decimal(analyse["houdgrens"]["waarde"]) == Decimal(profiel["houdgrens"])
 for veld in ("houdgrens", "houdprijs", "modelzone"):
@@ -1358,7 +1411,7 @@ import json, sys
 from decimal import ROUND_HALF_UP, Decimal
 with open(sys.argv[1]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 7, analyse["rekenversie"]
+assert analyse["rekenversie"] == 8, analyse["rekenversie"]
 assert analyse["modelzone"]["waarde"] == "KOPEN", analyse["modelzone"]
 p0 = Decimal(analyse["samenvatting"]["p0"])
 uitkering = analyse["uitkeringsrendement"]
@@ -1731,6 +1784,7 @@ analyse = json.load(open(sys.argv[2]))
 snapshots = json.load(open(sys.argv[3]))
 oud_advies, nieuw_advies = date.fromisoformat(sys.argv[4]), date.fromisoformat(sys.argv[5])
 # Vijf pagina's zolang de kasbuffer op p. 4 past; anders volgen vervolgpagina's na p. 5.
+paginas = [p for p in paginas if "Waar rust het advies op?" not in p]
 assert len(paginas) >= 5 and (len(paginas) > 5) is ("vervolg op p. 6" in " ".join(paginas[3].split())), len(paginas)
 p1, p2, p3, p5 = (" ".join(paginas[i].split()) for i in (0, 1, 2, 4))
 MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
@@ -1877,6 +1931,7 @@ modus, rapport, revisies, pdftekst = sys.argv[1:]
 gelezen = json.load(open(rapport))
 rijen = json.load(open(revisies))
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
+paginas = [p for p in paginas if "Waar rust het advies op?" not in p]
 MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 def dag(d):
     return f"{d.day} {MAANDEN[d.month - 1]} {d.year}"
@@ -2046,6 +2101,7 @@ p3, p4 = (" ".join(paginas[i].split()) for i in (2, 3))
 # jaarrijen per pagina.
 past = open(sys.argv[3]).read().strip()
 assert past in ("ja", "nee"), past
+paginas = [p for p in paginas if "Waar rust het advies op?" not in p]
 vervolg = [" ".join(p.split()) for p in paginas[5:]]
 assert len(paginas) == 5 if past == "ja" else len(paginas) > 5, (
     "kasbuffer past op p. 4: " + past, len(paginas), "pagina's")
@@ -2262,6 +2318,7 @@ import json, re, sys
 
 proef, naam, pdftekst, advies, documenten, herkomsten = sys.argv[1:]
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
+paginas = [p for p in paginas if "Waar rust het advies op?" not in p]
 if proef == "grens":
     assert len(paginas) == 5, len(paginas)
 else:
@@ -2386,6 +2443,7 @@ pdfpad, pdftekst, runpad, naam, bboxpad = sys.argv[1:]
 bbox = open(bboxpad).read()
 run = json.loads(open(runpad).read().strip(), parse_float=Decimal)
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
+paginas = [p for p in paginas if "Waar rust het advies op?" not in p]
 p1, p2, p3 = paginas[:3]
 bronnen = " ".join(paginas[3:])  # p. 4 en het bronregister (p. 5)
 D = Decimal
@@ -2404,7 +2462,7 @@ def staat(tekst, waar=p1, wat="p. 1"):
     assert tekst in waar, (wat, tekst, waar[:3000])
     print("P1 GETOETST" if waar is p1 else "GETOETST", tekst)
 
-assert run["versie"] == 7, ("rekenversie", run["versie"])
+assert run["versie"] == 8, ("rekenversie", run["versie"])
 # Spec 1 en Ahold: de opgeslagen underlying marge 2025 is 4,0% ± 0,1 pp (Q4 2025 Summary Report, p. 3).
 jaren = {j["jaar"]: j["m"] for j in run["jaren"]}
 marge = jaren["2025"]["underlying_marge"]
@@ -2579,8 +2637,8 @@ else:
     print("OMSLAG GETOETST", model[1], kopen and kopen[1], houden and houden[1])
 staat("F feit · M model · O oordeel · verdieping en bronnen p. 2–5")
 # Voetnoten p. 2 en p. 3: de rekenversie van de run.
-staat("M = run (rekenversie 7)", p2, "p. 2")
-staat("uit de run (rekenversie 7)", p3, "p. 3")
+staat("M = run (rekenversie 8)", p2, "p. 2")
+staat("uit de run (rekenversie 8)", p3, "p. 3")
 
 # Spec 5 en palet: lettergrootte van p. 1 en de Negatief-kleur, uit de paginastromen.
 pdf = open(pdfpad, "rb").read()
