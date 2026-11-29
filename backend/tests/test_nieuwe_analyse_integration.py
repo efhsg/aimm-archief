@@ -334,11 +334,11 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     assert respons.status_code == 201, respons.text
     variant = respons.json()["id"]
     assert respons.json()["rekenversie"] == 7 and respons.json()["ouder_nummer"] is not None
+    # Het antwoord draagt de serververgelijking van na de opslag, gelijk aan een herlezing.
+    assert respons.json()["snapshots"] == client.get(f"{pad}/snapshots", headers=_HEADERS).json()
     # Een nieuwe 201 start automatisch de opdracht. Zonder periodedekking faalt zij dicht.
     opdracht = client.get(f"{pad}/{variant}", headers=_HEADERS).json()["aanbevelingsopdracht"]
     assert opdracht["status"] == "mislukt" and opdracht["reden"]
-    # Het antwoord draagt de serververgelijking van na de opslag, gelijk aan een herlezing.
-    assert respons.json()["snapshots"] == client.get(f"{pad}/snapshots", headers=_HEADERS).json()
     herhaald = post(ouder, factor_twee)
     assert herhaald.status_code == 200 and herhaald.json()["id"] == variant
     assert (

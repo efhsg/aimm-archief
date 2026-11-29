@@ -1,5 +1,32 @@
 # Uitvoering aanbevelingsopdracht
 
+## Mergevoorbereiding — 29 november 2026
+
+Op verzoek van de Supervisor is uitsluitend in
+`backend/tests/test_nieuwe_analyse_integration.py` de controle op de automatisch
+gestarte opdracht verplaatst: direct na de bestaande snapshotcontrole, vóór de
+herhaalde POST. De assertie op rekenversie 7 blijft op de runbranch staan.
+`test_nieuwe_analyse_via_http` behoudt de controles op status `mislukt`, een
+gevulde foutreden en dezelfde opdracht na herhaling. Productgedrag is niet gewijzigd.
+
+De alleen-lezen driewegvergelijking gebruikte `git merge-file -p` met tijdelijke
+bestandskopieën binnen deze worktree, zonder index, branches of refs te wijzigen:
+
+- Runbranch HEAD: `2e3168f1c2b0d7b8beb845d4d7513424bddbda04`.
+- Main: `80a8a2a7c9a46d689d7271f981d212924f51f972`.
+- Gemeenschappelijke basis: `c8e19aaf1edec9409142345dfd5579327701c63a`.
+- Vóór verplaatsing: exit 1, één conflictblok.
+- Na verplaatsing: exit 0, geen conflictmarkers. De samengevoegde tekst bevat
+  rekenversie 8 uit main en behoudt alle genoemde opdrachtcontroles in de
+  gevraagde volgorde. De controle op de werkboom bevestigt rekenversie 7.
+- Log: `artifacts/aanbeveling-opdracht-merge-vergelijking.log`.
+
+Gewijzigde bestanden in deze ronde: de genoemde integratietest en dit verslag.
+Er zijn in deze ronde geen gedragstests uitgevoerd. PromptManager verzorgt de
+feitelijke samenvoeging en daarna de serverchecks en onafhankelijke review op
+het samengevoegde resultaat; die resultaten zijn nog onbekend. De eerdere
+uitvoeringsbewijzen hieronder zijn historisch en niet opnieuw uitgevoerd.
+
 ## Herstelronde R1 — 29 november 2026
 
 R1-F1, R1-F2 en R1-F3 zijn gericht hersteld. Onderstaande resultaten zijn in
