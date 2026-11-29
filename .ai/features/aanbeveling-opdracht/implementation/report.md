@@ -1,5 +1,58 @@
 # Uitvoering aanbevelingsopdracht
 
+## Herstelronde R1 — 29 november 2026
+
+R1-F1, R1-F2 en R1-F3 zijn gericht hersteld. Onderstaande resultaten zijn in
+deze worktree uitgevoerd; het oudere bouwverslag daaronder is historisch bewijs
+en is in deze ronde niet opnieuw volledig uitgevoerd.
+
+| Bevinding / eis | Herstel en waarom de eis geldt | Uitgevoerde proef |
+|---|---|---|
+| R1-F1 / Resultaat 5 | De bestaande lijst met 15 weigeringen roept nu de echte CLI-parser en `cli._run` aan, die via `aanbeveling_vastleggen` schrijft. De overige velden en periodedekking zijn geldig, zodat onder meer de vreemde bron en positie `2.0` hun eigen fout raken. Na iedere weigering zijn aanbevelingen én citaten nog nul. De historische fixture blijft uitsluitend voor vooraf ingevulde oude adviezen en hun lees-/citaatproeven. | `test_onderbouwing_weigert_ongeldige_invoer_en_bewaart_tekst_vindplaats_en_revisie` slaagt. |
+| R1-F2 / Resultaat 1 | Nieuwe run en automatische opdracht worden nu binnen dezelfde dossiertransactie opgeslagen. Een fout na de opdracht-INSERT draait beide terug. Een volgende POST maakt de run en opdracht alsnog; een verdere herhaling geeft dezelfde run zonder nieuwe opdracht. | `test_opdrachtopslagfout_rolt_run_terug_en_post_kan_opnieuw`: geïnjecteerde opslagfout geeft HTTP 500, geen nieuwe run en geen opdracht; daarna 201 en 200 met precies één nieuwe run en één opdracht. |
+| R1-F3 / Resultaat 1–2 | Het controleren van de laatste opdracht en het starten van haar zoekrun delen nu één transactie met een rijslot op de opdracht. Een oudere opdracht kan daardoor geen zoekrun meer starten nadat de nieuwere opdracht is vastgelegd. Zoekprovider, ophalen, extractie en adviesbeurt blijven buiten deze transactie. | `test_ingehaalde_opdracht_kan_nieuwere_q3_zoektocht_niet_afbreken`: twee overlappende Ahold-opdrachten met uitsluitend ontbrekende 2026-Q3-dekking. De oude wacht vóór de zoekstart, de nieuwe wacht in de zoeker totdat de oude stopt. Er volgt één zoekbeurt en één aanbeveling; de nieuwste opdracht eindigt `gereed`. |
+
+De overlapproef gebruikt PostgreSQL, de echte achtergrond-use-case, een testzoeker,
+een aangeleverde Q3-tekst via `FakeWeb` en een testschrijver. De gesimuleerde
+peildatum is 4 december 2026, wanneer Q3 volgens de bestaande actualiteitsregel
+verwacht wordt. Dit is geen nieuwe live-provider- of eigenaaracceptatieproef.
+
+### Controles van deze herstelronde
+
+Alle onderstaande definitieve controles eindigden met exitstatus 0:
+
+| Commando vanuit de worktree-root | Uitkomst | Log |
+|---|---|---|
+| `docker compose build test` | Testimage gebouwd | `artifacts/r1-build.log` |
+| `docker compose run --rm -T test uv run --locked pytest -o addopts= tests/test_onderbouwing_integration.py::test_onderbouwing_weigert_ongeldige_invoer_en_bewaart_tekst_vindplaats_en_revisie tests/test_nieuwe_analyse_integration.py::test_opdrachtopslagfout_rolt_run_terug_en_post_kan_opnieuw tests/test_aanbevelingsopdracht_integration.py::test_ingehaalde_opdracht_kan_nieuwere_q3_zoektocht_niet_afbreken -q --tb=short` | 3 regressieproeven geslaagd | `artifacts/r1-gericht.log` |
+| `docker compose run --rm -T test uv run --locked pytest -o addopts= tests/test_onderbouwing_integration.py tests/test_nieuwe_analyse_integration.py tests/test_aanbevelingsopdracht_integration.py -q --tb=short` | 9 betrokken integratietests geslaagd, inclusief bestaand HTTP-, CLI- en rapportgedrag | `artifacts/r1-integratie.log` |
+| `cd backend && uv run --locked pytest -o addopts= tests/test_aanbevelingsopdracht.py -q --tb=short` | 34 eenheidstests geslaagd, inclusief providerbeurt buiten transactie | `artifacts/r1-unit.log` |
+| `uv run --locked ruff check <de zeven gewijzigde Python-bestanden>` vanuit `backend` | Geslaagd | `artifacts/r1-lint.log` |
+| `uv run --locked ruff format --check <de zeven gewijzigde Python-bestanden>` vanuit `backend` | 7 bestanden correct geformatteerd | `artifacts/r1-format.log` |
+| `git diff --check` | Geslaagd vóór deze verslagaanvulling | Runspoor |
+| `sha256sum .ai/features/aanbeveling-opdracht/spec.md` | Ongewijzigd: `38ce00dff2f18d80c45901cc53d5715516cd9e0c0bca1cde4a7fb5deda21e68c` | Runspoor |
+
+De eerste proefruns faalden door onjuiste proefopzet (verwachte exception in
+plaats van HTTP 500 en een kalender zonder Q3); die zijn gecorrigeerd. De drie
+regressieproeven en vervolgens alle negen betrokken integratietests slagen.
+Volledige laag 1, de volledige integratiesuite en live-/eigenaaracceptatie blijven
+in deze ronde aan de server, zoals gevraagd. Geen resterende bekende bevinding
+binnen R1-F1–F3; het volledige serverresultaat is nog onbekend.
+
+### Gewijzigde bestanden in deze herstelronde
+
+- `backend/src/aimm/application/aanbevelingsopdracht.py`: opdrachtstart binnen bestaande transactie.
+- `backend/src/aimm/application/nieuwe_analyse.py`: run en automatische opdracht atomair bewaren.
+- `backend/src/aimm/application/http.py`: achtergrondtaak plannen met de samen opgeslagen opdracht; bewaakte zoekstart gebruiken.
+- `backend/src/aimm/application/use_cases.py`: laatste opdracht controleren en zoekrun starten onder hetzelfde rijslot.
+- `backend/tests/test_onderbouwing_integration.py`: bestaande weigeringen via de echte CLI.
+- `backend/tests/test_nieuwe_analyse_integration.py`: opslagfout en herhaalde POST.
+- `backend/tests/test_aanbevelingsopdracht_integration.py`: overlappende opdrachten met ontbrekende Q3-dekking.
+- `.ai/features/aanbeveling-opdracht/implementation/report.md`: dit uitvoeringsbewijs.
+- `project/aimm_todo.md`: verwijzing naar het herstelbewijs.
+
+## Eerdere bouwronde (historisch)
+
 Gebouwd: een achtergrondopdracht na een nieuwe analyse (201), handmatig opnieuw
 te starten met 202. Application bewaart de laatste opdracht; Equity Intelligence
 bewaart het advies. Alleen de laatst gestarte opdracht kan haar advies schrijven.

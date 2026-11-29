@@ -27,6 +27,7 @@ from test_waarneming_integration import _HEADERS, _KEY, _app_url, _client, _scal
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.runs import lees_document
 from aimm.application import use_cases
+from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.equity_intelligence.contracts import AanbevelingInput
@@ -159,6 +160,49 @@ def _runs(url: str) -> int:
 
 def _binnen(a: Decimal, b: Decimal) -> bool:
     return abs(a - b) <= max(Decimal("1e-9"), Decimal("1e-8") * max(abs(a), abs(b)))
+
+
+def test_opdrachtopslagfout_rolt_run_terug_en_post_kan_opnieuw(
+    runtime: Runtime,
+    app_runtime: Runtime,
+    test_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
+    _importeer(runtime, effect)
+    eerste = _snapshot(runtime, effect, date(2026, 11, 3), 1)
+    later = _snapshot(runtime, effect, date(2026, 11, 21), 2)
+    ouder = _ouder(runtime, test_database_url, effect, eerste, "12340000")
+    aantal = _runs(test_database_url)
+    client = _client(app_runtime)
+    pad = f"/api/v1/securities/{effect}/analyses"
+    body = {"ouder_id": ouder, "snapshot_id": str(later)}
+    origineel = PostgresOpdrachten.start
+
+    def opslagfout(store: PostgresOpdrachten, opdracht: Any) -> None:
+        origineel(store, opdracht)
+        raise RuntimeError("Database uitgevallen bij opdrachtopslag")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(PostgresOpdrachten, "start", opslagfout)
+        respons = client.post(pad, headers=_HEADERS, json=body)
+        assert respons.status_code == 500, respons.text
+    assert _runs(test_database_url) == aantal
+    assert (
+        _scalar(test_database_url, "SELECT count(*) FROM application.aanbevelingsopdrachten") == 0
+    )
+    hersteld = client.post(pad, headers=_HEADERS, json=body)
+    assert hersteld.status_code == 201, hersteld.text
+    run = hersteld.json()["id"]
+    opdracht = client.get(f"{pad}/{run}", headers=_HEADERS).json()["aanbevelingsopdracht"]
+    assert opdracht is not None and opdracht["reden"]
+    herhaald = client.post(pad, headers=_HEADERS, json=body)
+    assert herhaald.status_code == 200 and herhaald.json()["id"] == run
+    assert client.get(f"{pad}/{run}", headers=_HEADERS).json()["aanbevelingsopdracht"] == opdracht
+    assert _runs(test_database_url) == aantal + 1
+    assert (
+        _scalar(test_database_url, "SELECT count(*) FROM application.aanbevelingsopdrachten") == 1
+    )
 
 
 def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang tot opslag

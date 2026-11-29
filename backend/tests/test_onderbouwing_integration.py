@@ -5,13 +5,20 @@ nieuwe extractie andere tekst toont of bij een andere revisie hoort, en een geci
 document dat wordt gewist (ook bij een gelijktijdige vastlegging).
 """
 
+import copy
+import io
+import json
+import sys
 import threading
+from datetime import date
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from legacy_advies_fixture import vooraf_vullen, vooraf_vullen_cli
+from test_aanbevelingsopdracht import advies_json
+from test_aanbevelingsopdracht_integration import dekking
 from test_keuze_snapshot_integration import client, runtime
 from test_runopslag_integration import (
     Analyse,
@@ -26,6 +33,7 @@ from test_waarneming_integration import (
     _HEADERS,
     _NOW,
     _TEXT,
+    _calendar,
     _documents,
     _race,
     _scalar,
@@ -33,7 +41,7 @@ from test_waarneming_integration import (
     _upload,
 )
 
-from aimm.application import use_cases
+from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.equity_intelligence.contracts import (
     Aanbeveling,
@@ -70,7 +78,7 @@ def _aantallen(url: str) -> object:
 def _risico(document_id: object, positie: object = 2, **veld: object) -> dict[str, object]:
     return {
         "risico": {
-            "tekst": "Prijsdruk raakt de marge.",
+            "tekst": "Prijsdruk: raakt de marge.",
             "bronnen": [{"document_id": str(document_id), "positie": positie}],
         }
         | veld
@@ -78,7 +86,7 @@ def _risico(document_id: object, positie: object = 2, **veld: object) -> dict[st
 
 
 def _veld(veld: str, document_id: object, positie: int) -> dict[str, object]:
-    tekst = {"omzetblootstelling": "Omzet vooral uit de VS.", "deeloordelen": "Deeloordeel VS."}
+    tekst = {"omzetblootstelling": "Omzet: vooral uit de VS.", "deeloordelen": "Deeloordeel: VS."}
     return {
         veld: {
             "tekst": tekst[veld],
@@ -106,7 +114,7 @@ def _opzet(runtime: Runtime, client: TestClient, analyse: Analyse) -> tuple[UUID
     return effect, run, document, vreemd
 
 
-def test_onderbouwing_weigert_ongeldige_invoer_en_bewaart_tekst_vindplaats_en_revisie(  # noqa: PLR0913, PLR0917 — fixtures
+def test_onderbouwing_weigert_ongeldige_invoer_en_bewaart_tekst_vindplaats_en_revisie(  # noqa: PLR0913, PLR0917, PLR0915 — CLI-weigeringen en citatenketen
     runtime: Runtime,
     client: TestClient,
     analyse: Analyse,
@@ -137,9 +145,31 @@ def test_onderbouwing_weigert_ongeldige_invoer_en_bewaart_tekst_vindplaats_en_re
         {"onderbouwing": _risico(document) | _veld("omzetblootstelling", vreemd, 1)},
         {"onderbouwing": _veld("deeloordelen", vreemd, 2)},
     ]
+    _calendar(runtime, effect)
+    dekking(runtime, test_database_url, effect, UUID(document), date(2026, 11, 3))
+    basis = advies_json()
+    bron = {"document_id": document, "positie": 1}
+    basis["dragende_aannames"][0]["bronnen"] = [bron]
+    for deel in basis["onderbouwing"].values():
+        deel["bronnen"] = [bron]
+
+    def echte_cli(raw: dict[str, Any]) -> tuple[int, str, str]:
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(raw)))
+        status = cli._run(
+            runtime, cli._parser().parse_args(["aanbeveling", "vastleggen", run]), None
+        )
+        uitvoer = capsys.readouterr()
+        return status, uitvoer.out, uitvoer.err
+
     for velden in weigeringen:
-        status, uitvoer, _ = advies(**velden)
+        raw = copy.deepcopy(basis)
+        raw.update(velden)
+        if "onderbouwing" in velden:
+            raw["onderbouwing"] = basis["onderbouwing"] | velden["onderbouwing"]
+        status, uitvoer, reden = echte_cli(raw)
         assert (status, uitvoer) == (1, ""), velden
+        assert reden, velden
+        assert _aantallen(test_database_url) == [0, 0, 0, 2], velden
     assert _aantallen(test_database_url) == [0, 0, 0, 2]
 
     assert advies(these="t" * 2000)[0] == 0

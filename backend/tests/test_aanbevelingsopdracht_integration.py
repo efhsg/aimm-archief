@@ -3,6 +3,7 @@
 import io
 import json
 import sys
+import threading
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -13,24 +14,41 @@ from pydantic import TypeAdapter
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from test_aanbevelingsopdracht import advies_json
+from test_document_url_integration import FakeWeb
+from test_documenten_actueel import _CALENDAR
 from test_keuze_snapshot_integration import client, runtime
 from test_runopslag_integration import Analyse, _aannames, _nieuwe_run, _snapshot, analyse
-from test_security_identity import ASML
+from test_security_identity import AHOLD, ASML
 from test_waarneming_integration import _HEADERS, _calendar, _security, _upload
 
-from aimm.application import cli
+from aimm.application import aanbevelingsopdracht, cli, http, use_cases
 from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.bootstrap import Runtime
 from aimm.equity_intelligence.contracts import AanbevelingInput
 from aimm.evidence.actualiteit import periods_until
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.contracts import HeadlessReading, ReportCandidateResult, ReportSearch
+from aimm.evidence.contracts import (
+    FiscalPeriodInput,
+    HeadlessReading,
+    ReportCandidate,
+    ReportCandidateResult,
+    ReportFinding,
+    ReportSearch,
+    ReportSearchRequest,
+)
 
 __all__ = ("analyse", "client", "runtime")
 pytestmark = pytest.mark.integration
 
 
-def dekking(runtime: Runtime, url: str, effect: UUID, document: UUID, peil: date) -> None:
+def dekking(  # noqa: PLR0913, PLR0917 — periodegat voor de overlapproef
+    runtime: Runtime,
+    url: str,
+    effect: UUID,
+    document: UUID,
+    peil: date,
+    zonder: str | None = None,
+) -> None:
     with runtime.dossier() as dossier:
         security = dossier.securities.get_security(effect)
         calendar = dossier.evidence.fiscal_calendar(security.company_id)
@@ -48,6 +66,7 @@ def dekking(runtime: Runtime, url: str, effect: UUID, document: UUID, peil: date
                 "https://example.org/proef", p.label, "al aanwezig", document_id=document
             )
             for p in periods
+            if p.label != zonder
         ),
     )
     engine = create_engine(url)
@@ -81,6 +100,102 @@ class TestSchrijver:
         raw["onderbouwing"]["volgmoment"]["drempel"]["waarde"] = 2.5
         self.raw = raw
         return HeadlessReading(raw, "test-cli", "testmodel")
+
+
+def test_ingehaalde_opdracht_kan_nieuwere_q3_zoektocht_niet_afbreken(  # noqa: PLR0915 — twee overlappende opdrachten tot en met adviesopslag
+    runtime: Runtime,
+    client: TestClient,
+    analyse: Analyse,
+    test_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    effect = _security(runtime, AHOLD)
+    peil = date(2026, 12, 4)
+    snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, effect, peil, datetime(2026, 12, 4, tzinfo=UTC)
+    ).snapshot
+    run = UUID(_nieuwe_run(analyse, snapshot, effect, _aannames()))
+    for p in _CALENDAR:
+        use_cases.record_fiscal_period(
+            runtime.securities,
+            runtime.evidence,
+            effect,
+            FiscalPeriodInput(p.kind, p.label, p.start, p.end, "Proefkalender"),
+        )
+    document = UUID(_upload(client, effect))
+    dekking(runtime, test_database_url, effect, document, peil, zonder="2026-Q3")
+    with runtime.dossier() as dossier:
+        assert dossier.evidence.document_actualiteit(effect, peil).missing == ("2026-Q3",)
+    runtime.adviesschrijver = TestSchrijver()
+    web = FakeWeb()
+    web.serve("https://example.org/q3", b"Ahold Delhaize Q3 2026: omzet groeit.\n", "text/plain")
+    runtime.web_source = web
+    oud_wacht = threading.Event()
+    nieuw_zoekt = threading.Event()
+    oud_klaar = threading.Event()
+    fouten: list[BaseException] = []
+    oud = aanbevelingsopdracht.start(runtime.dossier, effect, run, "codex")
+    origineel = use_cases.start_aanbeveling_report_search
+
+    def vertraagde_start(*args: Any, **kwargs: Any) -> Any:
+        if args[2].id == oud.id:
+            oud_wacht.set()
+            assert nieuw_zoekt.wait(15)
+        return origineel(*args, **kwargs)
+
+    class Zoeker:
+        provider = "codex"
+        aanroepen = 0
+
+        def find(self, request: ReportSearchRequest) -> ReportFinding:
+            self.aanroepen += 1
+            assert "2026-Q3" in {p.label for p in request.periods}
+            nieuw_zoekt.set()
+            assert oud_klaar.wait(15)
+            with runtime.dossier() as dossier:
+                assert dossier.opdrachten is not None
+                laatste = dossier.opdrachten.laatste(run)
+                assert laatste is not None and laatste.status == "bezig"
+                search = dossier.evidence.report_search(effect)
+                assert search is not None and search.status == "bezig"
+            return ReportFinding(
+                "test-cli",
+                "testmodel",
+                tuple(
+                    ReportCandidate("https://example.org/q3", "Q3", "kwartaalbericht", p.label)
+                    for p in request.periods
+                ),
+            )
+
+    zoeker = Zoeker()
+    runtime.report_finder = zoeker
+    monkeypatch.setattr(use_cases, "start_aanbeveling_report_search", vertraagde_start)
+
+    def oude_uitvoer() -> None:
+        try:
+            http._aanbeveling_achtergrond(runtime, effect, oud)
+        except BaseException as error:
+            fouten.append(error)
+        finally:
+            oud_klaar.set()
+
+    thread = threading.Thread(target=oude_uitvoer)
+    thread.start()
+    try:
+        assert oud_wacht.wait(15)
+        nieuw = aanbevelingsopdracht.start(runtime.dossier, effect, run, "codex")
+        http._aanbeveling_achtergrond(runtime, effect, nieuw)
+    finally:
+        nieuw_zoekt.set()
+        thread.join(20)
+    assert not thread.is_alive() and not fouten
+    assert zoeker.aanroepen == 1
+    with runtime.dossier() as dossier:
+        assert dossier.opdrachten is not None
+        laatste = dossier.opdrachten.laatste(run)
+        assert laatste is not None and laatste.id == nieuw.id
+        assert laatste.status == "gereed", laatste.reden
+        assert len(dossier.equity_intelligence.recommendations(run)) == 1
 
 
 def test_api_202_404_en_rapport_na_mislukte_herpoging(

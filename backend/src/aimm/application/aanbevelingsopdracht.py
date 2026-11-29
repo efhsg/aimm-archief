@@ -12,7 +12,7 @@ from aimm.application.aanbeveling_invoer import lees_aanbeveling
 from aimm.application.aanbeveling_prompt import SCHEMA, vraag
 from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.analysis_read import dossier_run
-from aimm.application.use_cases import OpenDossier
+from aimm.application.use_cases import Dossier, OpenDossier
 
 
 def start(
@@ -24,11 +24,16 @@ def start(
     with open_dossier() as dossier:
         dossier.securities.get_security(effect_id)
         dossier_run(dossier, run_id, effect_id)
-        if dossier.opdrachten is None:
-            raise ValueError("Opdrachtopslag ontbreekt")
-        opdracht = Aanbevelingsopdracht(run_id, uuid4(), datetime.now(UTC), "bezig", None, provider)
-        dossier.opdrachten.start(opdracht)
-        return opdracht
+        return start_in_dossier(dossier, run_id, provider)
+
+
+def start_in_dossier(dossier: Dossier, run_id: UUID, provider: str) -> Aanbevelingsopdracht:
+    """Bewaar de opdracht binnen de transactie die ook haar nieuwe run bewaart."""
+    if dossier.opdrachten is None:
+        raise ValueError("Opdrachtopslag ontbreekt")
+    opdracht = Aanbevelingsopdracht(run_id, uuid4(), datetime.now(UTC), "bezig", None, provider)
+    dossier.opdrachten.start(opdracht)
+    return opdracht
 
 
 def uitvoer(

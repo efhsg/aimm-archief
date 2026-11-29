@@ -2511,17 +2511,15 @@ def _aanbeveling_achtergrond(
     opdracht: Aanbevelingsopdracht,
 ) -> None:
     def actualiseren() -> None:
-        with runtime.dossier() as dossier:
-            run = analysis_read.dossier_run(dossier, opdracht.run_id, security_id)
-            peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))
-        search = use_cases.start_report_search(
-            runtime.securities,
-            runtime.evidence,
+        search = use_cases.start_aanbeveling_report_search(
+            runtime.dossier,
             security_id,
+            opdracht,
             runtime.report_finder.provider,
             datetime.now(UTC),
-            peildatum,
         )
+        if search is None:
+            return
         done = use_cases.run_report_search(
             runtime.securities,
             runtime.evidence,
@@ -2547,7 +2545,7 @@ def _aanbeveling_achtergrond(
     aanbevelingsopdracht.uitvoer(runtime.dossier, opdracht, runtime.adviesschrijver, actualiseren)
 
 
-def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: PLR0915 — routes
+def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
     router = APIRouter(
         prefix=f"{_API_PREFIX}/securities/{{security_id}}/analyses",
         dependencies=[Depends(access.require)],
@@ -2584,8 +2582,12 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: P
         rekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt
         ook de toegelaten snapshots met hun vergelijking na de opslag. Geen webrequest."""
         try:
-            made, snapshots = nieuwe_analyse.nieuwe_analyse(
-                runtime.dossier, security_id, body.ouder_id, body.snapshot_id
+            made, snapshots, opdracht = nieuwe_analyse.nieuwe_analyse(
+                runtime.dossier,
+                security_id,
+                body.ouder_id,
+                body.snapshot_id,
+                runtime.adviesschrijver.provider,
             )
             gemaakt = analysis_read.analyse(runtime.dossier, made.run.id, effect_id=security_id)
         except (
@@ -2600,10 +2602,7 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: P
             raise HTTPException(status_code=422, detail=str(error)) from None
         if not made.created:
             response.status_code = 200
-        else:
-            opdracht = aanbevelingsopdracht.start(
-                runtime.dossier, security_id, made.run.id, runtime.adviesschrijver.provider
-            )
+        if opdracht is not None:
             background_tasks.add_task(_aanbeveling_achtergrond, runtime, security_id, opdracht)
         return nieuwe_analyse.NieuweAnalyse.van(gemaakt.samenvatting, snapshots)
 
