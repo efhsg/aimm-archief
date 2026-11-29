@@ -34,6 +34,7 @@ from aimm.analytics.run_contracts import (
 from aimm.analytics.run_contracts import Document as AnalyseDocument
 from aimm.analytics.run_output import multipleband, multiples_op_h, multiplewaarde
 from aimm.analytics.runs import Runs
+from aimm.application.aanbeveling_contracts import Opdrachten
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
 from aimm.equity_intelligence.api import EquityIntelligence, note_references, prepare_note
@@ -168,6 +169,7 @@ class Dossier:
     evidence: Evidence
     equity_intelligence: EquityIntelligence
     analytics: Runs
+    opdrachten: Opdrachten | None = None
 
 
 type OpenDossier = Callable[[], AbstractContextManager[Dossier]]

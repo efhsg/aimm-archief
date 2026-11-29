@@ -131,7 +131,13 @@ type Keuze = Literal["KOPEN", "NIET KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN"]
 
 
 type Onderbouwingsveld = Literal[
-    "kwaliteitsoordeel", "risico", "kans", "volgmoment", "omzetblootstelling", "deeloordelen"
+    "kwaliteitsoordeel",
+    "risico",
+    "kans",
+    "volgmoment",
+    "omzetblootstelling",
+    "deeloordelen",
+    "afwijking",
 ]
 ONDERBOUWINGSVELDEN: tuple[Onderbouwingsveld, ...] = (
     "kwaliteitsoordeel",
@@ -140,6 +146,7 @@ ONDERBOUWINGSVELDEN: tuple[Onderbouwingsveld, ...] = (
     "volgmoment",
     "omzetblootstelling",
     "deeloordelen",
+    "afwijking",
 )
 ONDERBOUWING_MAX_LENGTH = 300
 
@@ -167,6 +174,8 @@ class Onderbouwingsdeel:
     veld: Onderbouwingsveld
     tekst: str
     bronnen: tuple[Bronverwijzing, ...]
+    datum: str | None = None
+    drempel: dict[str, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,6 +185,23 @@ class Onderbouwingsregel:
     veld: Onderbouwingsveld
     tekst: str
     bronnen: tuple[Bronvermelding, ...]
+    datum: str | None = None
+    drempel: dict[str, str] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AannameInput:
+    aanname: str
+    anker: str
+    bereik: str
+    tegenbewijs: str
+    omslagvoorwaarde: str
+    bronnen: tuple[Bronverwijzing, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DragendeAanname(AannameInput):
+    bronnen: tuple[Bronvermelding, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,7 +210,7 @@ class AanbevelingInput:
 
     uitkomst: Uitkomst
     these: str
-    dragende_aannames: tuple[str, ...]
+    dragende_aannames: tuple[str | AannameInput, ...]
     tegenbewijs: str
     auteur: str
     onderbouwing: object = field(default=None, kw_only=True)
@@ -194,7 +220,7 @@ class AanbevelingInput:
 class Aanbeveling:
     uitkomst: Uitkomst
     these: str
-    dragende_aannames: tuple[str, ...]
+    dragende_aannames: tuple[str | DragendeAanname, ...]
     tegenbewijs: str
     auteur: str
     id: UUID

@@ -14,14 +14,16 @@ from sqlalchemy.pool import NullPool
 
 from aimm.analytics.adapters.postgres import PostgresRunStore
 from aimm.analytics.runs import Runs
+from aimm.application.aanbeveling_contracts import AdviesSchrijver
+from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
 from aimm.application.config import AiSettings, EodhdSettings, Settings
 from aimm.application.use_cases import Dossier, FigureRunRecovery
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.equity_intelligence.adapters.postgres import PostgresEquityIntelligenceStore
 from aimm.equity_intelligence.api import EquityIntelligence
-from aimm.evidence.adapters.claude import ClaudeFigureReader, ClaudeReportFinder
-from aimm.evidence.adapters.codex import CodexFigureReader, CodexReportFinder
+from aimm.evidence.adapters.claude import ClaudeFigureReader, ClaudeJsonReader, ClaudeReportFinder
+from aimm.evidence.adapters.codex import CodexFigureReader, CodexJsonReader, CodexReportFinder
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.files import LocalDocumentFiles
@@ -66,6 +68,13 @@ def figure_reader(settings: Settings, ai: AiSettings) -> FigureReader:
     return CodexFigureReader(settings.codex_home)
 
 
+def adviesschrijver(settings: Settings, ai: AiSettings) -> AdviesSchrijver:
+    if ai.provider == "claude":
+        token = None if ai.claude_token is None else ai.claude_token.get_secret_value()
+        return ClaudeJsonReader(token, ai.claude_model, forbidden=ai.anthropic_env)
+    return CodexJsonReader(settings.codex_home)
+
+
 def report_finder(settings: Settings, ai: AiSettings) -> ReportFinder:
     """De zoeker van de gekozen provider (`AIMM_AI_PROVIDER`), zoals `figure_reader`; alleen
     met de zoektool van de provider."""
@@ -101,6 +110,7 @@ class Runtime:
         figures: FigureReader | None = None,
         finder: ReportFinder | None = None,
         ai: AiSettings | None = None,
+        advies: AdviesSchrijver | None = None,
     ) -> None:
         connect_args = {"connect_timeout": _CONNECT_TIMEOUT_SECONDS}
         self._engine = create_engine(
@@ -140,6 +150,7 @@ class Runtime:
         # paginatekst gaat mee.
         self.figure_reader = figures or figure_reader(settings, ai or AiSettings())
         self.figure_run_recovery = FigureRunRecovery()
+        self.adviesschrijver = advies or adviesschrijver(settings, ai or AiSettings())
         # Rapporten zoeken: één beurt met alleen de zoektool van de provider per zoekrun,
         # buiten een transactie (use_cases.run_report_search); de documenten haalt AIMM zelf
         # op via de webbron.
@@ -207,6 +218,7 @@ class Runtime:
                 ),
                 EquityIntelligence(PostgresEquityIntelligenceStore(session)),
                 Runs(PostgresRunStore(session)),
+                PostgresOpdrachten(session),
             )
 
     @contextmanager

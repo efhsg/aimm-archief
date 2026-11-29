@@ -4,7 +4,7 @@ import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type Reac
 import { conceptName } from "@/components/dossier-overview";
 import { Badge, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent } from "@/components/ui";
 import type { components } from "@/generated/api";
-import { ApiError, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DecisionInput } from "@/lib/api-client";
+import { ApiError, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DecisionInput } from "@/lib/api-client";
 
 type Value = components["schemas"]["JsonValue"];
 type Path = components["schemas"]["Aannamepad"];
@@ -717,8 +717,43 @@ function AdviceSummary({ run }: { run: Analysis }) {
   </>;
 }
 
-function AdviceCard({ run, securityId, onLocked, onSaved }: {
+function RecommendationOrder({ run, securityId, onLocked, onStarted }: {
+  run: Analysis; securityId: string; onLocked: () => void;
+  onStarted: (order: components["schemas"]["Aanbevelingsopdracht"]) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const order = run.aanbevelingsopdracht;
+  async function start() {
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true); setFailure(null);
+    try {
+      const result = await startRecommendation(securityId, run.samenvatting.id, controller.signal);
+      if (!controller.signal.aborted) onStarted(result);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (isUnauthorized(error)) onLocked();
+      else setFailure(errorMessage(error));
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  return <>
+    {order?.status === "bezig" && <StatusLine>Wordt opgesteld · gestart {formatDateTime(order.gestart)}</StatusLine>}
+    {order?.status === "mislukt" && <p role="alert"><Badge>mislukt</Badge> {order.reden} · {formatDateTime(order.gestart)}</p>}
+    <button type="button" className="btn-primary" disabled={busy} onClick={start}>
+      {run.aanbevelingen.length ? "Opnieuw opstellen" : "Aanbeveling opstellen"}
+    </button>
+    {failure && <p role="alert">{failure}</p>}
+  </>;
+}
+
+function AdviceCard({ run, securityId, onLocked, onSaved, onStarted }: {
   run: Analysis; securityId: string; onLocked: () => void; onSaved: (decision: Decision) => void;
+  onStarted: (order: components["schemas"]["Aanbevelingsopdracht"]) => void;
 }) {
   const titleId = useId();
   const [open, setOpen] = useState(false);
@@ -766,7 +801,9 @@ function AdviceCard({ run, securityId, onLocked, onSaved }: {
     <div className="card-h"><h2 id={titleId}>Aanbeveling en beslissing</h2></div>
     <div className="card-b">
       <div className="split analysis-advice">
-        <section><AdviceSummary run={run} /></section>
+        <section><AdviceSummary run={run} />
+          <RecommendationOrder run={run} securityId={securityId} onLocked={onLocked} onStarted={onStarted} />
+        </section>
         <section>
           <p className="muted">Jouw beslissing</p>
           <p className="analysis-big">{decision?.keuze ?? "—"}</p>
@@ -806,7 +843,14 @@ function AdviceCard({ run, securityId, onLocked, onSaved }: {
             <div><dt>Auteur</dt><dd>{advice.auteur}</dd></div>
             <div><dt>These</dt><dd>{advice.these}</dd></div>
             <div><dt>Dragende aannames</dt><dd><ul className="analysis-values">
-              {advice.dragende_aannames.map((assumption, i) => <li key={i}>{assumption}</li>)}
+              {advice.dragende_aannames.map((assumption, i) => <li key={i}>
+                {typeof assumption === "string" ? assumption : <>
+                  <p>{assumption.aanname}</p>
+                  <p>Anker: {assumption.anker} · Bereik: {assumption.bereik}</p>
+                  <p>Tegenbewijs: {assumption.tegenbewijs}</p>
+                  <p>Omslagvoorwaarde: {assumption.omslagvoorwaarde}</p>
+                </>}
+              </li>)}
             </ul></dd></div>
             <div><dt>Tegenbewijs</dt><dd>{advice.tegenbewijs}</dd></div>
             {advice.onderbouwing.map((regel) => <div key={regel.veld}><dt>{nameOf(regel.veld)}</dt><dd>{regel.tekst}</dd></div>)}
@@ -907,6 +951,12 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
     );
     return () => controller.abort();
   }, [securityId, runId, onLocked, attempt]);
+  const orderStatus = detail && "data" in detail ? detail.data.aanbevelingsopdracht?.status : null;
+  useEffect(() => {
+    if (orderStatus !== "bezig") return;
+    const timer = window.setInterval(() => setAttempt((value) => value + 1), 2000);
+    return () => window.clearInterval(timer);
+  }, [orderStatus]);
   if (detail === null) return <div className="card card-b"><Loading>Analyse laden…</Loading></div>;
   if ("data" in detail) {
     const run = detail.data;
@@ -914,6 +964,7 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
       <AnalysisCard run={run} runs={runs} snapshots={snapshots} newer={newer} created={created} reselection={reselection}
         securityId={securityId} onLocked={onLocked} onCreated={onCreated} onPanel={onPanel} />
       <AdviceCard run={run} securityId={securityId} onLocked={onLocked}
+        onStarted={(order) => setDetail({ data: { ...run, aanbevelingsopdracht: order } })}
         onSaved={(decision) => {
           setDetail({ data: {
             ...run, beslissingen: [decision, ...run.beslissingen],

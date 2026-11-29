@@ -75,7 +75,13 @@ from zoneinfo import ZoneInfo
 
 from iso4217 import Currency
 
-from aimm.evidence.actualiteit import actualiteit, coverage, periods_until, search_labels
+from aimm.evidence.actualiteit import (
+    actualiteit,
+    coverage,
+    expected_documents,
+    periods_until,
+    search_labels,
+)
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.completeness import (
     check_completeness,
@@ -1678,6 +1684,34 @@ class Evidence:
         legacy = periods_until(calendar, reference_date, legacy=True)
         covered = coverage(self._store.report_searches(security_id), self.documents(security_id))
         return actualiteit(periods, covered, reference_date, legacy)
+
+    def aanbevelingspassages(
+        self,
+        security_id: UUID,
+        reference_date: date,
+    ) -> tuple[tuple[DocumentPassage, UUID], ...]:
+        """Passages met extractierevisie uit verwachte perioden; maximaal 300.000 tekens."""
+        if self._calendar_for_security is None:
+            raise RuntimeError("boekjaarkalender niet aangesloten")
+        documents = expected_documents(
+            tuple(self._calendar_for_security(security_id)),
+            self._store.report_searches(security_id),
+            self.documents(security_id),
+            reference_date,
+        )
+        result: list[tuple[DocumentPassage, UUID]] = []
+        remaining = 300_000
+        for document_id in documents:
+            document, _ = self.extraction_source(security_id, document_id)
+            extraction = document.extraction
+            if extraction is None or extraction.status != "gereed":
+                continue
+            for position, text in enumerate(self._store.passages(document_id), 1):
+                if len(text) > remaining:
+                    return tuple(result)
+                result.append((DocumentPassage(document_id, position, text), extraction.run_id))
+                remaining -= len(text)
+        return tuple(result)
 
     def find_document(self, security_id: UUID, sha256: str) -> Document | None:
         """Hetzelfde bestand bij dit aandeel, als het er al is."""

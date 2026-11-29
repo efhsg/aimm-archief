@@ -15,6 +15,7 @@ from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
+from legacy_advies_fixture import vooraf_vullen
 from test_evidence_integration import FakeEodhd
 from test_evidence_normalization import fundamentals_payload
 from test_keuze_snapshot_integration import runtime
@@ -26,7 +27,6 @@ from test_waarneming_integration import _HEADERS, _KEY, _app_url, _client, _scal
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.runs import lees_document
 from aimm.application import use_cases
-from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.equity_intelligence.contracts import AanbevelingInput
@@ -219,7 +219,7 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     client = _client(app_runtime)
     pad = f"/api/v1/securities/{effect}/analyses"
     # Een bestaande aanbeveling met gekoppelde beslissing bij de ouder blijft exact gelijk.
-    advies = aanbeveling_vastleggen(
+    advies = vooraf_vullen(
         runtime.dossier,
         UUID(ouder),
         AanbevelingInput("HOUDEN", "Proefthese.", ("Proefaanname",), "Proeftegenbewijs.", "proef"),

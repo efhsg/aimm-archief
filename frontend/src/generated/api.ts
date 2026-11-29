@@ -706,6 +706,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/analyses/{run_id}/aanbevelingsopdracht": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Aanbeveling */
+        post: operations["start_aanbeveling_api_v1_securities__security_id__analyses__run_id__aanbevelingsopdracht_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/analyses/snapshots": {
         parameters: {
             query?: never;
@@ -918,7 +935,7 @@ export interface components {
             /** These */
             these: string;
             /** Dragende Aannames */
-            dragende_aannames: string[];
+            dragende_aannames: (string | components["schemas"]["DragendeAanname"])[];
             /** Tegenbewijs */
             tegenbewijs: string;
             /** Auteur */
@@ -938,6 +955,39 @@ export interface components {
              * @default []
              */
             onderbouwing: components["schemas"]["Onderbouwingsregel"][];
+        };
+        /** Aanbevelingsopdracht */
+        Aanbevelingsopdracht: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Gestart
+             * Format: date-time
+             */
+            gestart: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "bezig" | "gereed" | "mislukt";
+            /** Reden */
+            reden: string | null;
+            /** Provider */
+            provider: string;
+            /** Cli Versie */
+            cli_versie?: string | null;
+            /** Model */
+            model?: string | null;
+            /** Aanbeveling Id */
+            aanbeveling_id?: string | null;
         };
         /** Aannamepad */
         Aannamepad: {
@@ -1003,6 +1053,7 @@ export interface components {
             aanbevelingen: components["schemas"]["Aanbeveling"][];
             /** Beslissingen */
             beslissingen: components["schemas"]["Beslissing"][];
+            aanbevelingsopdracht?: components["schemas"]["Aanbevelingsopdracht"] | null;
         };
         AnalyseDocument: {
             [key: string]: components["schemas"]["JsonValue"];
@@ -1718,6 +1769,21 @@ export interface components {
             source_type: "jaarverslag" | "kwartaalbericht" | "transcript" | "presentatie" | "toezichthouder" | "statistiek" | "overig";
             /** Source Description */
             source_description?: string | null;
+        };
+        /** DragendeAanname */
+        DragendeAanname: {
+            /** Aanname */
+            aanname: string;
+            /** Anker */
+            anker: string;
+            /** Bereik */
+            bereik: string;
+            /** Tegenbewijs */
+            tegenbewijs: string;
+            /** Omslagvoorwaarde */
+            omslagvoorwaarde: string;
+            /** Bronnen */
+            bronnen: components["schemas"]["Bronvermelding"][];
         };
         /**
          * ExtractionResponse
@@ -2591,9 +2657,15 @@ export interface components {
             tekst: string;
             /** Bronnen */
             bronnen: components["schemas"]["Bronvermelding"][];
+            /** Datum */
+            datum?: string | null;
+            /** Drempel */
+            drempel?: {
+                [key: string]: string;
+            } | null;
         };
         /** @enum {string} */
-        Onderbouwingsveld: "kwaliteitsoordeel" | "risico" | "kans" | "volgmoment" | "omzetblootstelling" | "deeloordelen";
+        Onderbouwingsveld: "kwaliteitsoordeel" | "risico" | "kans" | "volgmoment" | "omzetblootstelling" | "deeloordelen" | "afwijking";
         /**
          * PassageHitResponse
          * @description Een treffer: het document met bronrevisie `sha256` en intrekmoment, de fysieke
@@ -5693,6 +5765,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    start_aanbeveling_api_v1_securities__security_id__analyses__run_id__aanbevelingsopdracht_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Aanbevelingsopdracht"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of analyse */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

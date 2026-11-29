@@ -5,15 +5,13 @@ nieuwe extractie andere tekst toont of bij een andere revisie hoort, en een geci
 document dat wordt gewist (ook bij een gelijktijdige vastlegging).
 """
 
-import io
-import json
-import sys
 import threading
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from legacy_advies_fixture import vooraf_vullen, vooraf_vullen_cli
 from test_keuze_snapshot_integration import client, runtime
 from test_runopslag_integration import (
     Analyse,
@@ -28,7 +26,6 @@ from test_waarneming_integration import (
     _HEADERS,
     _NOW,
     _TEXT,
-    _cli,
     _documents,
     _race,
     _scalar,
@@ -37,7 +34,6 @@ from test_waarneming_integration import (
 )
 
 from aimm.application import use_cases
-from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.bootstrap import Runtime
 from aimm.equity_intelligence.contracts import (
     Aanbeveling,
@@ -121,8 +117,7 @@ def test_onderbouwing_weigert_ongeldige_invoer_en_bewaart_tekst_vindplaats_en_re
     effect, run, document, vreemd = _opzet(runtime, client, analyse)
 
     def advies(**velden: object) -> tuple[int, str, str]:
-        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(_ADVIES | velden)))
-        return _cli(runtime, capsys, "aanbeveling", "vastleggen", run)
+        return vooraf_vullen_cli(runtime, run, _ADVIES | velden)
 
     weigeringen: list[dict[str, Any]] = [
         {"onderbouwing": {"sector": {"tekst": "x", "bronnen": []}}},
@@ -210,7 +205,7 @@ def test_verwijderen_trekt_een_alleen_door_advies_geciteerd_document_in(
 ) -> None:
     effect, run, document, _ = _opzet(runtime, client, analyse)
     advies = _invoer(_risico(document))
-    aanbeveling_vastleggen(runtime.dossier, UUID(run), advies)
+    vooraf_vullen(runtime.dossier, UUID(run), advies)
 
     verwijderd = client.delete(_documents(effect, document), headers=_HEADERS)
     bestand = client.get(_documents(effect, document), headers=_HEADERS)
@@ -239,7 +234,7 @@ def test_gelijktijdig_vastleggen_en_verwijderen_laat_geen_citaat_zonder_document
 
     def vastleggen() -> None:
         try:
-            uitkomsten["advies"] = aanbeveling_vastleggen(runtime.dossier, UUID(run), advies)
+            uitkomsten["advies"] = vooraf_vullen(runtime.dossier, UUID(run), advies)
         except InvalidOnderbouwingError as error:
             uitkomsten["advies"] = error
 
@@ -312,7 +307,7 @@ def test_herextractie_tijdens_vastleggen_houdt_tekst_bij_de_vastgelegde_revisie(
 
     monkeypatch.setattr(PostgresEvidenceStore, "lock_document", met_herextractie)
     advies = _invoer(_risico(document))
-    vastgelegd = aanbeveling_vastleggen(runtime.dossier, UUID(run), advies)
+    vastgelegd = vooraf_vullen(runtime.dossier, UUID(run), advies)
 
     citaat_id = vastgelegd.onderbouwing[0].bronnen[0].citaat_id
     with runtime.evidence() as evidence:

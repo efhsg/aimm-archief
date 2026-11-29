@@ -11,6 +11,7 @@ from pydantic import GetPydanticSchema, JsonValue, PlainSerializer
 
 from aimm.analytics.run_contracts import Document, Json, Run, Verschil
 from aimm.analytics.runs import invoerverschillen, json_waarde
+from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.use_cases import Dossier, OpenDossier, analyse_multiples, bronkoers
 from aimm.equity_intelligence.contracts import Aanbeveling, Beslissing, Keuze, Uitkomst
 
@@ -159,6 +160,7 @@ class Analyse:
     effect: tuple[VariantEffect, ...]
     aanbevelingen: tuple[Aanbeveling, ...]
     beslissingen: tuple[Beslissing, ...]
+    aanbevelingsopdracht: Aanbevelingsopdracht | None = None
 
 
 def _object(waarde: Json) -> Document:
@@ -464,6 +466,7 @@ def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None =
         # Lees beslissingen eerst: elk zichtbaar advies-ID moet ook in het vervolgresultaat staan.
         beslissingen = dossier.equity_intelligence.decisions(run_id) if effect_id else ()
         aanbevelingen = dossier.equity_intelligence.recommendations(run_id) if effect_id else ()
+        opdracht = dossier.opdrachten.laatste(run_id) if dossier.opdrachten else None
         vergelijking = _multiples(dossier, run)
         nummers = _nummers(dossier.analytics.voor_effect(run.effect_id))
         ouder = None if run.ouder_id is None else dossier.analytics.toon(run.ouder_id)
@@ -532,4 +535,5 @@ def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None =
         effect=() if ouder is None else _variant_effect(ouder, run),
         aanbevelingen=aanbevelingen,
         beslissingen=beslissingen,
+        aanbevelingsopdracht=opdracht,
     )

@@ -58,6 +58,7 @@ from aimm.evidence.contracts import (
     FigureProvider,
     FigureReading,
     FigureRequest,
+    HeadlessReading,
     ReportFinding,
     ReportSearchRequest,
 )
@@ -558,3 +559,18 @@ def finding(version: str | None, model: str, returncode: int, stdout: str) -> Re
     if found is None:
         return ReportFinding(version, model, reason=_INVALID)
     return ReportFinding(version, model, found)
+
+
+class CodexJsonReader(_CodexCli):
+    """Dezelfde read-only beurt als figure-reader, zonder tools, voor getypeerde JSON."""
+
+    provider: FigureProvider = "codex"
+
+    def read_json(self, schema: dict[str, Any], text: str) -> HeadlessReading:
+        turn = self._turn(schema, text)
+        if turn.reason is not None:
+            return HeadlessReading(cli_version=turn.version, model=turn.model, reason=turn.reason)
+        _, output = _answer(turn.returncode, turn.stdout, ALLOWED_ITEMS)
+        if isinstance(output, str):
+            return HeadlessReading(cli_version=turn.version, model=turn.model, reason=output)
+        return HeadlessReading(output, turn.version, turn.model)

@@ -1185,6 +1185,12 @@ export async function getAnalysisReport(securityId: string, runId: string, signa
   }
 }
 
+export async function startRecommendation(securityId: string, runId: string, signal: AbortSignal): Promise<components["schemas"]["Aanbevelingsopdracht"]> {
+  const item = record(await requestJson(`${analysisPath(securityId, runId)}/aanbevelingsopdracht`, signal, { method: "POST" }));
+  text(item.id); text(item.gestart); text(item.status);
+  return item as components["schemas"]["Aanbevelingsopdracht"];
+}
+
 export async function getAnalysis(securityId: string, runId: string, signal: AbortSignal): Promise<Analysis> {
   const detail = record(await requestJson(analysisPath(securityId, runId), signal));
   parseAnalysisSummary(detail.samenvatting);
@@ -1202,7 +1208,15 @@ export async function getAnalysis(securityId: string, runId: string, signal: Abo
     text(item.tijdstip);
     text(item.uitkomst);
     text(item.these);
-    list(item.dragende_aannames, text);
+    list(item.dragende_aannames, (assumption) => {
+      if (typeof assumption === "string") return text(assumption);
+      const a = record(assumption);
+      for (const field of ["aanname", "anker", "bereik", "tegenbewijs", "omslagvoorwaarde"]) text(a[field]);
+      list(a.bronnen, (source) => {
+        const b = record(source); text(b.document_id); text(b.citaat_id);
+        if (!Number.isInteger(b.positie) || Number(b.positie) < 1) throw unexpected();
+      });
+    });
     text(item.tegenbewijs);
     text(item.auteur);
   });

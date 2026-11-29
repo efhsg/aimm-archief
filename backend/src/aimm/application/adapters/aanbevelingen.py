@@ -1,0 +1,48 @@
+"""Opdrachtstatus in Application, binnen de transactie van de use-case."""
+
+from dataclasses import asdict
+from uuid import UUID
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
+
+
+class PostgresOpdrachten:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def start(self, opdracht: Aanbevelingsopdracht) -> None:
+        self._session.execute(
+            text("""
+            INSERT INTO application.aanbevelingsopdrachten
+                (run_id, id, gestart, status, reden, provider)
+            VALUES (:run_id, :id, :gestart, :status, :reden, :provider)
+            ON CONFLICT (run_id) DO UPDATE SET
+                id = EXCLUDED.id, gestart = EXCLUDED.gestart, status = EXCLUDED.status,
+                reden = NULL, provider = EXCLUDED.provider, cli_versie = NULL,
+                model = NULL, aanbeveling_id = NULL
+        """),
+            asdict(opdracht),
+        )
+
+    def laatste(self, run_id: UUID, *, lock: bool = False) -> Aanbevelingsopdracht | None:
+        sql = """
+            SELECT run_id, id, gestart, status, reden, provider, cli_versie, model, aanbeveling_id
+            FROM application.aanbevelingsopdrachten WHERE run_id = :run_id
+        """
+        if lock:
+            sql += " FOR UPDATE"
+        row = self._session.execute(text(sql), {"run_id": run_id}).first()
+        return None if row is None else Aanbevelingsopdracht(*row)
+
+    def bewaar(self, opdracht: Aanbevelingsopdracht) -> None:
+        self._session.execute(
+            text("""
+            UPDATE application.aanbevelingsopdrachten SET status = :status, reden = :reden,
+                cli_versie = :cli_versie, model = :model, aanbeveling_id = :aanbeveling_id
+            WHERE run_id = :run_id AND id = :id
+        """),
+            asdict(opdracht),
+        )

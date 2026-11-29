@@ -21,11 +21,12 @@ from datetime import UTC, date, datetime
 from decimal import DecimalException
 from uuid import UUID
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import ValidationError
 from sqlalchemy.exc import OperationalError
 
 from aimm.analytics.runs import json_tekst, lees_document
 from aimm.application import analysis_decisions, analysis_read, use_cases
+from aimm.application.aanbeveling_invoer import lees_aanbeveling
 from aimm.application.bootstrap import Runtime, eodhd_client, reporting_source
 from aimm.application.config import (
     ConfigurationError,
@@ -1077,7 +1078,7 @@ def _run_aanbeveling(runtime: Runtime, run_id: UUID) -> int:
         onbekend = sorted(set(velden) - {f.name for f in fields(AanbevelingInput)})
         if onbekend:
             raise ValueError(f"Onbekend veld: {', '.join(onbekend)}")
-        advice = TypeAdapter(AanbevelingInput).validate_json(invoer)
+        advice = lees_aanbeveling(velden)
         record = analysis_decisions.aanbeveling_vastleggen(runtime.dossier, run_id, advice)
     except ValidationError as error:
         print(error.json(include_input=False, include_url=False), file=sys.stderr)

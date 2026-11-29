@@ -2732,6 +2732,73 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/analyses/{run_id}/aanbevelingsopdracht": {
+      "post": {
+        "summary": "Start Aanbeveling",
+        "operationId": "start_aanbeveling_api_v1_securities__security_id__analyses__run_id__aanbevelingsopdracht_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Aanbevelingsopdracht"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of analyse"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/analyses/snapshots": {
       "get": {
         "summary": "List Analysis Snapshots",
@@ -3561,7 +3628,14 @@
           },
           "dragende_aannames": {
             "items": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/DragendeAanname"
+                }
+              ]
             },
             "type": "array",
             "title": "Dragende Aannames"
@@ -3604,6 +3678,93 @@
           "tijdstip"
         ],
         "title": "Aanbeveling"
+      },
+      "Aanbevelingsopdracht": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "gestart": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Gestart"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "bezig",
+              "gereed",
+              "mislukt"
+            ],
+            "title": "Status"
+          },
+          "reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reden"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "cli_versie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cli Versie"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "aanbeveling_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aanbeveling Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "id",
+          "gestart",
+          "status",
+          "reden",
+          "provider"
+        ],
+        "title": "Aanbevelingsopdracht"
       },
       "Aannamepad": {
         "properties": {
@@ -3837,6 +3998,16 @@
             },
             "type": "array",
             "title": "Beslissingen"
+          },
+          "aanbevelingsopdracht": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Aanbevelingsopdracht"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -5866,6 +6037,47 @@
         ],
         "title": "DocumentUrlRequest",
         "description": "Eén URL met brontype en omschrijving; de omschrijving alleen bij `overig`."
+      },
+      "DragendeAanname": {
+        "properties": {
+          "aanname": {
+            "type": "string",
+            "title": "Aanname"
+          },
+          "anker": {
+            "type": "string",
+            "title": "Anker"
+          },
+          "bereik": {
+            "type": "string",
+            "title": "Bereik"
+          },
+          "tegenbewijs": {
+            "type": "string",
+            "title": "Tegenbewijs"
+          },
+          "omslagvoorwaarde": {
+            "type": "string",
+            "title": "Omslagvoorwaarde"
+          },
+          "bronnen": {
+            "items": {
+              "$ref": "#/components/schemas/Bronvermelding"
+            },
+            "type": "array",
+            "title": "Bronnen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "aanname",
+          "anker",
+          "bereik",
+          "tegenbewijs",
+          "omslagvoorwaarde",
+          "bronnen"
+        ],
+        "title": "DragendeAanname"
       },
       "ExtractionResponse": {
         "properties": {
@@ -7897,6 +8109,31 @@
             },
             "type": "array",
             "title": "Bronnen"
+          },
+          "datum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datum"
+          },
+          "drempel": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drempel"
           }
         },
         "type": "object",
@@ -7916,7 +8153,8 @@
           "kans",
           "volgmoment",
           "omzetblootstelling",
-          "deeloordelen"
+          "deeloordelen",
+          "afwijking"
         ]
       },
       "PassageHitResponse": {

@@ -43,7 +43,15 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from aimm.analytics.run_contracts import Beslisprofiel
-from aimm.application import analysis_decisions, analysis_read, nieuwe_analyse, rapport, use_cases
+from aimm.application import (
+    aanbevelingsopdracht,
+    analysis_decisions,
+    analysis_read,
+    nieuwe_analyse,
+    rapport,
+    use_cases,
+)
+from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.auth import issue_session_token, key_matches, session_token_valid
 from aimm.application.bootstrap import Runtime, eodhd_client, instrument_search
 from aimm.application.config import (
@@ -2497,7 +2505,49 @@ class DecisionRequest(BaseModel):
     aanbeveling_id: UUID | None = None
 
 
-def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
+def _aanbeveling_achtergrond(
+    runtime: Runtime,
+    security_id: UUID,
+    opdracht: Aanbevelingsopdracht,
+) -> None:
+    def actualiseren() -> None:
+        with runtime.dossier() as dossier:
+            run = analysis_read.dossier_run(dossier, opdracht.run_id, security_id)
+            peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))
+        search = use_cases.start_report_search(
+            runtime.securities,
+            runtime.evidence,
+            security_id,
+            runtime.report_finder.provider,
+            datetime.now(UTC),
+            peildatum,
+        )
+        done = use_cases.run_report_search(
+            runtime.securities,
+            runtime.evidence,
+            runtime.document_storage,
+            runtime.document_file_lock,
+            runtime.web_source,
+            runtime.report_finder,
+            security_id,
+            search.id,
+            lambda: datetime.now(UTC),
+        )
+        for document in done.added:
+            if document.extraction is not None:
+                use_cases.run_extraction(
+                    runtime.evidence,
+                    runtime.document_reader,
+                    security_id,
+                    document.id,
+                    document.extraction.run_id,
+                    lambda: datetime.now(UTC),
+                )
+
+    aanbevelingsopdracht.uitvoer(runtime.dossier, opdracht, runtime.adviesschrijver, actualiseren)
+
+
+def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: PLR0915 — routes
     router = APIRouter(
         prefix=f"{_API_PREFIX}/securities/{{security_id}}/analyses",
         dependencies=[Depends(access.require)],
@@ -2525,7 +2575,10 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
         },
     )
     def create_analysis(
-        security_id: UUID, body: NewAnalysisRequest, response: Response
+        security_id: UUID,
+        body: NewAnalysisRequest,
+        response: Response,
+        background_tasks: BackgroundTasks,
     ) -> nieuwe_analyse.NieuweAnalyse:
         """Nieuwe analyse: de aannames van `ouder_id` op `snapshot_id`, met de huidige
         rekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt
@@ -2547,7 +2600,27 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
             raise HTTPException(status_code=422, detail=str(error)) from None
         if not made.created:
             response.status_code = 200
+        else:
+            opdracht = aanbevelingsopdracht.start(
+                runtime.dossier, security_id, made.run.id, runtime.adviesschrijver.provider
+            )
+            background_tasks.add_task(_aanbeveling_achtergrond, runtime, security_id, opdracht)
         return nieuwe_analyse.NieuweAnalyse.van(gemaakt.samenvatting, snapshots)
+
+    @router.post("/{run_id}/aanbevelingsopdracht", status_code=202)
+    def start_aanbeveling(
+        security_id: UUID,
+        run_id: UUID,
+        background_tasks: BackgroundTasks,
+    ) -> Aanbevelingsopdracht:
+        try:
+            opdracht = aanbevelingsopdracht.start(
+                runtime.dossier, security_id, run_id, runtime.adviesschrijver.provider
+            )
+        except SecurityNotFoundError, analysis_read.AnalysisNotFoundError:
+            raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
+        background_tasks.add_task(_aanbeveling_achtergrond, runtime, security_id, opdracht)
+        return opdracht
 
     @router.get("/snapshots")
     def list_analysis_snapshots(

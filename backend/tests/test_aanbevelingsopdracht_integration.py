@@ -1,0 +1,152 @@
+"""Handmatige API, opslag/citaten en behoud van advies/PDF na een mislukte herpoging."""
+
+import io
+import json
+import sys
+from datetime import UTC, date, datetime
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from test_aanbevelingsopdracht import advies_json
+from test_keuze_snapshot_integration import client, runtime
+from test_runopslag_integration import Analyse, _aannames, _nieuwe_run, _snapshot, analyse
+from test_security_identity import ASML
+from test_waarneming_integration import _HEADERS, _calendar, _security, _upload
+
+from aimm.application import cli
+from aimm.application.analysis_decisions import aanbeveling_vastleggen
+from aimm.application.bootstrap import Runtime
+from aimm.equity_intelligence.contracts import AanbevelingInput
+from aimm.evidence.actualiteit import periods_until
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.contracts import HeadlessReading, ReportCandidateResult, ReportSearch
+
+__all__ = ("analyse", "client", "runtime")
+pytestmark = pytest.mark.integration
+
+
+def dekking(runtime: Runtime, url: str, effect: UUID, document: UUID, peil: date) -> None:
+    with runtime.dossier() as dossier:
+        security = dossier.securities.get_security(effect)
+        calendar = dossier.evidence.fiscal_calendar(security.company_id)
+    periods = tuple(p for p in periods_until(calendar, peil) if p.end <= peil)
+    search = ReportSearch(
+        uuid4(),
+        effect,
+        "gereed",
+        datetime.now(UTC),
+        "codex",
+        periods,
+        finished_at=datetime.now(UTC),
+        candidates=tuple(
+            ReportCandidateResult(
+                "https://example.org/proef", p.label, "al aanwezig", document_id=document
+            )
+            for p in periods
+        ),
+    )
+    engine = create_engine(url)
+    try:
+        with Session(engine) as session, session.begin():
+            PostgresEvidenceStore(session).start_report_search(search)
+    finally:
+        engine.dispose()
+
+
+class TestSchrijver:
+    __test__ = False
+    provider = "codex"
+
+    def __init__(self) -> None:
+        self.mislukt = False
+        self.vragen: list[str] = []
+        self.raw: dict[str, Any] = {}
+
+    def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
+        self.vragen.append(text)
+        if self.mislukt:
+            return HeadlessReading(cli_version="test-cli", model="testmodel", reason="Proeffout")
+        data = json.loads(text[text.index('{"P"') :])
+        bron = {k: data["passages"][0][k] for k in ("document_id", "position")}
+        bron["positie"] = bron.pop("position")
+        raw = advies_json()
+        raw["dragende_aannames"][0]["bronnen"] = [bron]
+        for deel in raw["onderbouwing"].values():
+            deel["bronnen"] = [bron]
+        self.raw = raw
+        return HeadlessReading(raw, "test-cli", "testmodel")
+
+
+def test_api_202_404_en_rapport_na_mislukte_herpoging(
+    runtime: Runtime,
+    client: TestClient,
+    analyse: Analyse,
+    test_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    effect = _security(runtime)
+    run = UUID(_nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames()))
+    _calendar(runtime, effect)
+    document = UUID(_upload(client, effect))
+    dekking(runtime, test_database_url, effect, document, date(2026, 11, 3))
+    schrijver = TestSchrijver()
+    runtime.adviesschrijver = schrijver
+    basis = f"/api/v1/securities/{effect}/analyses/{run}"
+    actie = basis + "/aanbevelingsopdracht"
+    assert client.post(actie).status_code == 401
+
+    ander_effect = _security(runtime, ASML)
+    ander = client.post(actie.replace(str(effect), str(ander_effect)), headers=_HEADERS)
+    assert ander.status_code == 404
+    with runtime.dossier() as dossier:
+        assert dossier.opdrachten is not None and dossier.opdrachten.laatste(run) is None
+    gestart = client.post(actie, headers=_HEADERS)
+    assert gestart.status_code == 202 and gestart.json()["status"] == "bezig"
+    detail = client.get(basis, headers=_HEADERS).json()
+    assert detail["aanbevelingsopdracht"]["status"] == "gereed", detail["aanbevelingsopdracht"]
+    advies = detail["aanbevelingen"][0]
+    assert advies["auteur"].startswith("AIMM · codex testmodel · ")
+    b = advies["dragende_aannames"][0]["bronnen"][0]
+    with runtime.evidence() as evidence:
+        citaat = evidence.citations((UUID(b["citaat_id"]),))[UUID(b["citaat_id"])]
+        passages = evidence.aanbevelingspassages(effect, date(2026, 11, 3))
+    assert (citaat.text, citaat.extraction_run) == (passages[0][0].text, passages[0][1])
+    assert citaat.location == "passage 1"
+    pdf = client.get(basis + "/rapport.pdf", headers=_HEADERS)
+    assert pdf.status_code == 200, pdf.text
+    schrijver.mislukt = True
+    assert client.post(actie, headers=_HEADERS).status_code == 202
+    na = client.get(basis, headers=_HEADERS).json()
+    assert na["aanbevelingsopdracht"]["status"] == "mislukt"
+    assert na["aanbevelingsopdracht"]["reden"] == "Proeffout"
+    assert na["aanbevelingen"] == detail["aanbevelingen"]
+    herhaald = client.get(basis + "/rapport.pdf", headers=_HEADERS)
+    assert herhaald.status_code == 200 and herhaald.content == pdf.content
+    # Dezelfde validatie geldt voor de CLI-use-case: oude tekst mag niet nieuw worden opgeslagen.
+    with pytest.raises(ValueError, match="onderbouwing"):
+        aanbeveling_vastleggen(
+            runtime.dossier,
+            run,
+            AanbevelingInput("HOUDEN", "These", ("oude tekst",), "Tegenbewijs", "CLI"),
+        )
+    invalid = advies_json()
+    invalid["onderbouwing"]["volgmoment"]["datum"] = "2020-01-01"
+    with pytest.raises(ValueError, match="na de koersdatum"):
+        aanbeveling_vastleggen(
+            runtime.dossier, run, TypeAdapter(AanbevelingInput).validate_python(invalid)
+        )
+
+    # Ook het CLI-transport schrijft via dezelfde contractcontrole.
+    for raw, verwacht in ((schrijver.raw, 0), ({**schrijver.raw, "onbekend": "x"}, 1)):
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(raw)))
+        assert (
+            cli._run(
+                runtime, cli._parser().parse_args(["aanbeveling", "vastleggen", str(run)]), None
+            )
+            == verwacht
+        )
