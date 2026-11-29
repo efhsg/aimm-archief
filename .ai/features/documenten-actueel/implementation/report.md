@@ -29,9 +29,9 @@ De spec en beschermde bestanden zijn ongewijzigd.
 |---|---|---|
 | Vanuit `backend`: `uv run --locked ruff format --check .`, `uv run --locked ruff check .`, `uv run --locked mypy`, `uv run --locked lint-imports`, `uv run --locked pytest -q tests/test_documenten_actueel.py tests/test_rapporten_zoeken.py` | Exit 0; 23 tests; 15 importcontracten intact | `artifacts/documenten-gericht.log` |
 | `docker compose run --build --rm test pytest -m integration tests/test_rapporten_zoeken_integration.py` | Exit 0; 9 tests, synthetische bronnen en geïsoleerde PostgreSQL-testdatabase | `artifacts/documenten-integratie.log` |
-| `sh -n scripts/verify-ahold-keten-live.sh`; `git diff --check` | Exit 0 | terminal |
+| `sh -n scripts/verify-ahold-keten-live.sh`; Python-heredoc van `actualiteit` parsen met `ast.parse`; `git diff --check` | Exit 0 | terminal |
 | `sh scripts/verify-select.sh` | Exit 0; selecteert laag 1, integratiesuite en `verify-f2.6` | `artifacts/documenten-selectie.log` |
-| `sh scripts/verify-f2.6.sh` | Nog uit te voeren | — |
+| `sh scripts/verify-f2.6.sh` | Exit 0; vier datasets via de nepleverancier, lokaal lezen zonder leveranciersrequests, opgeslagen analyseruns en controle op geheimen. Getoetste codecommit `f73268c`; wegwerpproject opgeruimd. | `artifacts/verify-f2.6-20261129T182035Z.log` |
 | `sh scripts/check.sh` en volledige integratiesuite | Niet door deze bouwstap gedraaid; de lus draait deze servercontroles volgens `.claude/rules/testing.md`. | Geen uitvoeringsclaim |
 | `sh scripts/verify-ahold-keten-live.sh --acceptatie` | Niet gedraaid wegens specconflict. Echte 2026-documenten zijn daarmee nog niet aangetoond. | Geen uitvoeringsclaim |
 
