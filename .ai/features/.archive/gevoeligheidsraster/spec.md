@@ -17,7 +17,7 @@ Adapter en rapport tonen opgeslagen waarden.
    bruikbare beginzone bij beide doelen tot 100% gelijk blijft. Zonder zonelabel geldt de status met reden uit A.10.
 3. **DCF en horizonrendement.** Op H voor Basis `gekozen_verkoop` met eventuele maatstaf en multiple, en
    economische waarde `waardering.p_h`. Ook gewogen IRR en
-   [omslag-kₑ](../.archive/09-verkoop-omslag/spec.md#resultaat).
+   [omslag-kₑ](../09-verkoop-omslag/spec.md#resultaat).
 4. **Rapportpagina ‘Waar rust het advies op?’** Achter alle bestaande pagina’s,
    inclusief eventuele kasbuffervervolgpagina’s.
    - Tabel 5 × 5 met aslabels, zonekleur en IRR per cel. Omlijn de middencel. Toon Basis-FCFE in J1 per marge.
