@@ -168,7 +168,15 @@ class Runtime:
     def evidence(self) -> Iterator[Evidence]:
         """Eén sessie en één transactie, zoals `securities`."""
         with self._sessions.begin() as session:
-            yield Evidence(PostgresEvidenceStore(session), self._documents)
+            yield Evidence(
+                PostgresEvidenceStore(session),
+                self._documents,
+                lambda security_id: PostgresEvidenceStore(session).fiscal_periods(
+                    Securities(PostgresSecuritiesStore(session))
+                    .get_security(security_id)
+                    .company_id
+                ),
+            )
 
     @contextmanager
     def equity_intelligence(self) -> Iterator[EquityIntelligence]:
@@ -188,7 +196,15 @@ class Runtime:
         with self._sessions.begin() as session:
             yield Dossier(
                 Securities(PostgresSecuritiesStore(session)),
-                Evidence(PostgresEvidenceStore(session), self._documents),
+                Evidence(
+                    PostgresEvidenceStore(session),
+                    self._documents,
+                    lambda security_id: PostgresEvidenceStore(session).fiscal_periods(
+                        Securities(PostgresSecuritiesStore(session))
+                        .get_security(security_id)
+                        .company_id
+                    ),
+                ),
                 EquityIntelligence(PostgresEquityIntelligenceStore(session)),
                 Runs(PostgresRunStore(session)),
             )

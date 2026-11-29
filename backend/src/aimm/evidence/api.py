@@ -75,6 +75,7 @@ from zoneinfo import ZoneInfo
 
 from iso4217 import Currency
 
+from aimm.evidence.actualiteit import actualiteit, coverage, periods_until, search_labels
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.completeness import (
     check_completeness,
@@ -136,6 +137,7 @@ from aimm.evidence.contracts import (
     DividendSummary,
     DividendYear,
     Document,
+    DocumentActualiteit,
     DocumentAdded,
     DocumentDownload,
     DocumentExtraction,
@@ -637,6 +639,8 @@ class _EvidenceStore(Protocol):
     def lock_report_searches(self, security_id: UUID) -> None:
         """Wacht op het alleenrecht op het starten van zoekruns van dit effect, tot de commit."""
         ...
+
+    def report_searches(self, security_id: UUID) -> tuple[ReportSearch, ...]: ...
 
     def report_search_periods(self, security_id: UUID) -> dict[str, datetime]:
         """Per periodelabel de start van de laatste zoekrun die ernaar vroeg."""
@@ -1617,7 +1621,7 @@ class _Inputs:
 
 
 def report_periods(
-    calendar: Iterable[FiscalPeriod],
+    calendar: Iterable[FiscalPeriod | ReportPeriod],
     open_labels: Iterable[str],
     searched: Mapping[str, datetime],
 ) -> tuple[ReportPeriod, ...]:
@@ -1655,9 +1659,23 @@ def without_active_figures(
 
 
 class Evidence:
-    def __init__(self, store: _EvidenceStore, files: _DocumentFiles) -> None:
+    def __init__(
+        self,
+        store: _EvidenceStore,
+        files: _DocumentFiles,
+        calendar_for_security: Callable[[UUID], Iterable[FiscalPeriod]] | None = None,
+    ) -> None:
         self._store = store
         self._files = files
+        self._calendar_for_security = calendar_for_security
+
+    def document_actualiteit(self, security_id: UUID, reference_date: date) -> DocumentActualiteit:
+        """Lees de actualiteit zonder netwerk of wijzigingen aan de kalender."""
+        if self._calendar_for_security is None:
+            raise RuntimeError("boekjaarkalender niet aangesloten")
+        periods = periods_until(self._calendar_for_security(security_id), reference_date)
+        covered = coverage(self._store.report_searches(security_id), self.documents(security_id))
+        return actualiteit(periods, covered, reference_date)
 
     def find_document(self, security_id: UUID, sha256: str) -> Document | None:
         """Hetzelfde bestand bij dit aandeel, als het er al is."""
@@ -2700,13 +2718,14 @@ class Evidence:
 
     # --- Rapporten zoeken (rapporten-zoeken) ------------------------------------------------
 
-    def start_report_search(
+    def start_report_search(  # noqa: PLR0913, PLR0917 — bestaande zoekrun met optionele peildatum
         self,
         security_id: UUID,
         company_id: UUID,
         listings: SourceListings,
         provider: FigureProvider,
         now: datetime,
+        reference_date: date | None = None,
     ) -> ReportSearch:
         """Een nieuwe zoekrun; een lopende zoekrun van dit effect is daarmee ingehaald en
         schrijft niets meer. De perioden volgen `report_periods` (alleen lokaal lezen). Zonder
@@ -2718,8 +2737,16 @@ class Evidence:
             for row in open_requirements(state.calendar, state.overview.rows, now.date())
             if row.calendar_label is not None
         }
+        available = (
+            periods_until(state.calendar, reference_date) if reference_date else state.calendar
+        )
+        if reference_date is not None:
+            covered = coverage(
+                self._store.report_searches(security_id), self.documents(security_id)
+            )
+            open_labels.update(search_labels(state.calendar, covered, reference_date))
         periods = report_periods(
-            state.calendar, open_labels, self._store.report_search_periods(security_id)
+            available, open_labels, self._store.report_search_periods(security_id)
         )
         search = ReportSearch(uuid4(), security_id, "bezig", now, provider, periods)
         if not periods:
@@ -2732,18 +2759,18 @@ class Evidence:
 
     def running_report_search(
         self, security_id: UUID, run_id: UUID
-    ) -> tuple[ReportSearch, frozenset[str]] | None:
+    ) -> tuple[ReportSearch, dict[str, UUID]] | None:
         """De zoekrun als die nog de laatste is en `bezig`, vergrendeld tot de commit, met de
         URL's (gevraagd en na omleiding) van de documenten van dit effect; anders None."""
         running = self._store.open_report_search(security_id, run_id)
         if running is None:
             return None
-        urls = frozenset(
-            url
+        urls = {
+            url: document.id
             for document in self._store.documents(security_id)
             for origin in document.origins
             for url in (origin.requested_url, origin.final_url)
-        )
+        }
         return running, urls
 
     def record_report_candidates(

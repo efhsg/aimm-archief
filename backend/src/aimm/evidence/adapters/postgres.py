@@ -1956,6 +1956,16 @@ class PostgresEvidenceStore:
             },
         )
 
+    def report_searches(self, security_id: UUID) -> tuple[ReportSearch, ...]:
+        rows = self._session.execute(
+            text(
+                f"SELECT {_REPORT_SEARCH_COLUMNS} FROM evidence.report_searches "  # noqa: S608
+                "WHERE security_id = :security_id ORDER BY started_at, id"
+            ),
+            {"security_id": security_id},
+        ).all()
+        return tuple(_to_report_search(row) for row in rows)
+
     def report_search_periods(self, security_id: UUID) -> dict[str, datetime]:
         rows = self._session.execute(
             text(
