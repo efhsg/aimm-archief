@@ -63,3 +63,30 @@ eindigt op 29 februari 2028. De bestaande Ahold-test bleef ongewijzigd.
   (log `artifacts/check-run242.log`, buiten Git).
 - De integratiesuite (`docker compose run --build --rm test`) heb ik niet gedraaid; die draait de server in
   de lus.
+
+### Herstel R1-F1 en R1-F2
+
+**R1-F1 (gedekte periode met eerder vastgelegde grens):** dekking werd op de volledige periode gematcht,
+inclusief begin- en einddatum. Een zoekrun van vóór deze reparatie legde 2025-Q1 vast tot 1 april; de nieuwe
+afleiding eindigt op 31 maart, dus telde het document niet meer mee. Een nieuwe `_current` in
+`actualiteit.py` koppelt de dekking per soort en label aan de actueel afgeleide perioden. `actualiteit` en
+`search_labels` gebruiken die. `coverage` matcht kandidaten al op label, dus het begrip blijft gelijk; er is
+geen migratie.
+
+**R1-F2 (53-weeks boekjaar):** de vaste verschuiving gold alleen voor 364 dagen. `shift` houdt nu de vaste
+lengte van het laatste boekjaar aan bij 364 of 371 dagen, zoals vóór de reparatie. Een boekjaar van 3 januari
+2022 t/m 8 januari 2023 levert weer 2023 van 9 januari 2023 t/m 14 januari 2024. De zin hierboven dat een
+53-weeks boekjaar in de kalendermaandtak valt, geldt daarmee niet meer.
+
+**Tests:** twee tests in `backend/tests/test_documenten_actueel.py`: het 53-weekse boekjaar hierboven; en een
+kalenderjaar 2024 met gedekte 2024-Q1 en een vastgelegde 2025-Q1 tot 1 april: status `actueel` met einde
+31 maart, zonder die dekking ontbreekt 2025-Q1, en `search_labels` vraagt niets meer.
+
+**Controles (waargenomen):**
+- Met de `actualiteit.py` van `0b1ca87` falen beide nieuwe tests (2 failed, 10 passed); met het herstel slagen
+  alle 12.
+- `sh scripts/verify-select.sh main` noemt `sh scripts/check.sh` en `docker compose run --build --rm test`.
+- `sh scripts/check.sh`: eerste poging exitstatus 1 (mypy: `current.period` kan `None` zijn in de nieuwe
+  test); na een `is not None`-controle exitstatus 0, `LAAG 1 GESLAAGD`, backend 708 passed, 207 deselected
+  (log `artifacts/check-run242-r1.log`, buiten Git).
+- De integratiesuite heb ik niet gedraaid; die draait de server in de lus.

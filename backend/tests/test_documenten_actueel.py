@@ -90,6 +90,29 @@ def test_boekjaar_eind_februari_blijft_maandeinde_in_schrikkeljaar() -> None:
     assert (periods["2028"].start, periods["2028"].end) == (date(2027, 3, 1), date(2028, 2, 29))
 
 
+def test_boekjaar_van_53_weken_houdt_vaste_verschuiving() -> None:
+    calendar = _fiscal(("boekjaar", "2022", "2022-01-03", "2023-01-08"))
+    periods = {p.label: p for p in periods_until(calendar, date(2024, 1, 1))}
+    assert (periods["2023"].start, periods["2023"].end) == (date(2023, 1, 9), date(2024, 1, 14))
+
+
+def test_eerder_vastgelegde_periodegrens_blijft_dekken() -> None:
+    calendar = _fiscal(
+        ("boekjaar", "2024", "2024-01-01", "2024-12-31"),
+        ("kwartaal", "2024-Q1", "2024-01-01", "2024-03-31"),
+    )
+    reference = date(2025, 7, 1)
+    periods = periods_until(calendar, reference)
+    previous = next(p for p in periods if p.label == "2024-Q1")
+    stored = ReportPeriod("kwartaal", "2025-Q1", date(2025, 1, 1), date(2025, 4, 1))
+    covered = {previous: _DOCUMENT, stored: _DOCUMENT}
+    current = actualiteit(periods, covered, reference)
+    assert current.status == "actueel" and current.period is not None
+    assert current.period.end == date(2025, 3, 31)
+    assert actualiteit(periods, {previous: _DOCUMENT}, reference).missing == ("2025-Q1",)
+    assert search_labels(calendar, covered, reference) == set()
+
+
 @pytest.mark.parametrize(("kind", "days"), [("kwartaal", 60), ("boekjaar", 120)])
 def test_publicatietermijn_inclusief_grens(kind: str, days: int) -> None:
     period = ReportPeriod(

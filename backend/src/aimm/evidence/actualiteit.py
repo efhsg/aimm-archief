@@ -39,12 +39,12 @@ def periods_until(calendar: Iterable[FiscalPeriod], reference: date) -> tuple[Re
         return tuple(periods)
     last = max(years, key=lambda p: p.end)
     template = [p for p in periods if last.start <= p.start <= p.end <= last.end]
-    weeks = last.end - last.start == timedelta(days=363)
+    length = last.end - last.start + timedelta(days=1)
 
     def shift(day: date, years: int) -> date:
-        # 52 weken blijft 364 dagen; anders 12 kalendermaanden, met maandeinde op maandeinde.
-        if weeks:
-            return day + timedelta(days=364 * years)
+        # 52 en 53 weken houden hun vaste lengte; anders 12 kalendermaanden, maandeinde blijft.
+        if length.days in (364, 371):
+            return day + length * years
         end = months.monthrange(day.year + years, day.month)[1]
         month_end = day.day == months.monthrange(day.year, day.month)[1]
         return day.replace(year=day.year + years, day=end if month_end else day.day)
@@ -77,12 +77,21 @@ def due_in_window(period: ReportPeriod, reference: date) -> bool:
     return start < period.end <= reference and period.end + timedelta(days=delay) <= reference
 
 
+def _current(
+    covered: Mapping[ReportPeriod, UUID], periods: Iterable[ReportPeriod]
+) -> dict[ReportPeriod, UUID]:
+    # Dekking geldt per soort en label; een eerder vastgelegde grens kan van de afleiding afwijken.
+    documents = {(p.kind, p.label): d for p, d in covered.items()}
+    return {p: documents[p.kind, p.label] for p in periods if (p.kind, p.label) in documents}
+
+
 def actualiteit(
     periods: Iterable[ReportPeriod], covered: Mapping[ReportPeriod, UUID], reference: date
 ) -> DocumentActualiteit:
     periods = tuple(periods)
     if not covered:
         return DocumentActualiteit("onbekend", reason="geen periodedekking")
+    covered = _current(covered, periods)
     expected = [
         p for p in periods if due_in_window(p, reference) and predecessor(p, periods) in covered
     ]
@@ -103,6 +112,7 @@ def search_labels(
     calendar = tuple(calendar)
     periods = periods_until(calendar, reference)
     existing = {p.label for p in calendar}
+    covered = _current(covered, periods)
     labels = set()
     for period in periods:
         if period.label in existing:
