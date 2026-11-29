@@ -1,5 +1,6 @@
 """Periodedekking en actualiteit, uitsluitend uit lokaal vastgelegde zoekuitkomsten."""
 
+import calendar as months
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
 from uuid import UUID
@@ -31,7 +32,10 @@ def coverage(
     return covered
 
 
-def periods_until(calendar: Iterable[FiscalPeriod], reference: date) -> tuple[ReportPeriod, ...]:
+def periods_until(
+    calendar: Iterable[FiscalPeriod], reference: date, *, legacy: bool = False
+) -> tuple[ReportPeriod, ...]:
+    # legacy: de oude afleiding met vaste dagenlengte, om eerder vastgelegde grenzen te herkennen.
     periods = [ReportPeriod(p.kind, p.label, p.start, p.end) for p in calendar]
     years = [p for p in periods if p.kind == "boekjaar"]
     if not years:
@@ -39,13 +43,22 @@ def periods_until(calendar: Iterable[FiscalPeriod], reference: date) -> tuple[Re
     last = max(years, key=lambda p: p.end)
     template = [p for p in periods if last.start <= p.start <= p.end <= last.end]
     length = last.end - last.start + timedelta(days=1)
+
+    def shift(day: date, years: int) -> date:
+        # 52 en 53 weken houden hun vaste lengte; anders 12 kalendermaanden, maandeinde blijft.
+        if legacy or length.days in (364, 371):
+            return day + length * years
+        end = months.monthrange(day.year + years, day.month)[1]
+        month_end = day.day == months.monthrange(day.year, day.month)[1]
+        return day.replace(year=day.year + years, day=end if month_end else day.day)
+
     offset = 1
-    while last.end + length * (offset - 1) < reference:
+    while shift(last.end, offset - 1) < reference:
         for period in template:
             label = str(int(last.label) + offset) + period.label[len(last.label) :]
             periods.append(
                 ReportPeriod(
-                    period.kind, label, period.start + length * offset, period.end + length * offset
+                    period.kind, label, shift(period.start, offset), shift(period.end, offset)
                 )
             )
         offset += 1
@@ -67,12 +80,28 @@ def due_in_window(period: ReportPeriod, reference: date) -> bool:
     return start < period.end <= reference and period.end + timedelta(days=delay) <= reference
 
 
+def _current(
+    covered: Mapping[ReportPeriod, UUID],
+    periods: Iterable[ReportPeriod],
+    legacy: Iterable[ReportPeriod],
+) -> dict[ReportPeriod, UUID]:
+    # Een vastgelegde periode dekt alleen met de huidige grenzen of die van de oude dagenafleiding.
+    periods = tuple(periods)
+    known = set(periods) | set(legacy)
+    documents = {(p.kind, p.label): d for p, d in covered.items() if p in known}
+    return {p: documents[p.kind, p.label] for p in periods if (p.kind, p.label) in documents}
+
+
 def actualiteit(
-    periods: Iterable[ReportPeriod], covered: Mapping[ReportPeriod, UUID], reference: date
+    periods: Iterable[ReportPeriod],
+    covered: Mapping[ReportPeriod, UUID],
+    reference: date,
+    legacy: Iterable[ReportPeriod] = (),
 ) -> DocumentActualiteit:
     periods = tuple(periods)
     if not covered:
         return DocumentActualiteit("onbekend", reason="geen periodedekking")
+    covered = _current(covered, periods, legacy)
     expected = [
         p for p in periods if due_in_window(p, reference) and predecessor(p, periods) in covered
     ]
@@ -93,6 +122,7 @@ def search_labels(
     calendar = tuple(calendar)
     periods = periods_until(calendar, reference)
     existing = {p.label for p in calendar}
+    covered = _current(covered, periods, periods_until(calendar, reference, legacy=True))
     labels = set()
     for period in periods:
         if period.label in existing:
