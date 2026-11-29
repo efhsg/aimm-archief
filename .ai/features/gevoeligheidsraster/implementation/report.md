@@ -106,6 +106,23 @@ Uitvoering van deze herstelronde:
   181 bronbestanden getypeerd, 15 importcontracten intact.
 - `sh -n scripts/verify-ahold-keten-live.sh`, `sh scripts/verify-select.sh --check` en
   `git diff --check`: exit 0.
-- De live-acceptatie op de herstelde, gecommitte code wordt hierna uitgevoerd; het resultaat
-  wordt toegevoegd. Laag 1 en de volledige integratiesuite blijven in deze serverlus
-  servercontroles, volgens `.claude/rules/testing.md`.
+- `PROMPTMANAGER_TASK_PATH=.ai/features/gevoeligheidsraster sh scripts/verify-ahold-keten-live.sh --acceptatie`:
+  exit 0, 118,2 s, warme bronbasis; `artifacts/verify-ahold-keten-live-20261129T212807Z.log`
+  en `artifacts/r3956-live-console.log`. Geteste commit `aa41941`; begin- en eindcontrole
+  tonen dezelfde HEAD met schone werkboom. Stappen `ouderrun`, `marge`, `verkoop`, `raster`,
+  `apitoon` en `nieuweanalyse` geslaagd. `herhaal` geeft 0 verschillen. De live-PDF bevat
+  25 cellen en de onafhankelijk aan de run getoetste bedragen, IRR en omslag-kₑ-status.
+  `nieuweanalyse` bewijst nieuwe analyses onder v8 op zowel een later als het eigen
+  snapshot van de v4-ouder, met ongewijzigde controle op die opgeslagen ouderversie.
+- Na het bewaren van de exacte oorspronkelijke decimalen is de kerntest opnieuw uitgevoerd
+  (95 geslaagd, 5,05 s) en de HTTP/integratieproef opnieuw uitgevoerd (5 geslaagd, 14,31 s).
+  De bovengenoemde `r3956-kern.log` en `r3956-http.log` bevatten die laatste uitvoeringen.
+- Het tijdelijke historische Compose-project is na export verwijderd inclusief eigen
+  volumes; `artifacts/r3956-v6-cleanup.log`. De huidige acceptatieomgeving blijft beschikbaar.
+- Laag 1 (`sh scripts/check.sh`) en de volledige integratiesuite blijven in deze serverlus
+  servercontroles, volgens `.claude/rules/testing.md`; ze zijn hier niet als geheel gedraaid.
+  De eigenaar moet de PDF nog lezen. Er zijn geen resterende codebevindingen uit #3956.
+
+Actuele proefrun: [Ahold-raster, open Rapport](http://pm36-wt274-f519ce.localhost:8505/aandelen/399ae9cd-07c4-4606-a3fa-f058cf1d66ef#analyse/07787143-f4b7-46fb-80cf-85f5a801e0b4).
+Middencel 3,8% / VERKOPEN; buitencel (+1 pp, ×1,2) 22,8% / KOPEN, Basis-FCFE J1
+€2,59 mrd. Verkoop €33,91 (P/FCFE 14,0×), economisch €55,92.
