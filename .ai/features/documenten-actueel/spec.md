@@ -38,7 +38,9 @@ geen migratie en geen wijziging aan rapport, UI of aannamebestand.
 
 ## Beoordeelbare acceptatie
 
-De berichten die de zoekrun toevoegt, zijn de periodieke berichten van Ahold over 2026-Q1 t/m Q3.
+Voor elk kwartaal van 2026-Q1 t/m Q3 voegt de zoekrun het bijbehorende periodieke bericht van Ahold toe. Dezelfde zoekrun
+kan ook rapporten toevoegen voor de overige perioden die hij volgens Resultaat 4 opvraagt. Het proeflog vermeldt per
+toegevoegd document de bron en het gevraagde periodelabel.
 
 ## Beschermde invarianten
 
