@@ -58,8 +58,8 @@ Status met reden bij onbruikbare invoer.
 
 ## Acceptatietest eigenaar
 
-`sh scripts/verify-ahold-keten-live.sh --acceptatie` draait `kasbrug`. Erwin opent **Rapport** via de run-URL en leest
-welke posten het verschil met 2025 dragen.
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` draait `kasbrug`. Erwin gaat naar de run-URL, kiest
+**Rapport maken** en leest in het gedownloade PDF-rapport welke posten het verschil met 2025 dragen.
 
 ## Buiten deze opdracht
 
