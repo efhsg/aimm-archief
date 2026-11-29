@@ -42,6 +42,8 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 ## Fase 6 — Beslissen en herbeoordelen
 
+- [ ] Documentactualiteit: ketenproef volgt de toegestane extra gevraagde perioden en logt iedere toevoeging met bron en label. Zie het [herstelverslag](../.ai/features/documenten-actueel/implementation/report.md).
+
 - [x] Op 25 november door Erwin geaccepteerd, met één beperking: F3.1 zonder menselijke
   beoordeling (niet geverifieerd). Zie de [doorloop](evaluaties/fase-6-doorloop.md) en het
   [archief](aimm_todo_archief.md#fase-6--beslissen-en-herbeoordelen-geaccepteerd-25-november).

@@ -6,7 +6,7 @@ zoekrun die een document dubbel toevoegt, en een ingehaalde zoekrun die nog iets
 """
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -19,6 +19,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.contracts import (
     FigureProvider,
+    FiscalPeriodInput,
     ReportCandidate,
     ReportFinding,
     ReportPeriod,
@@ -162,7 +163,7 @@ def test_ma1_ma5_kandidaten_worden_gecontroleerd_begrensd_en_niet_dubbel_toegevo
     assert outcomes == [
         ("http://example.org/http", "overgeslagen"),
         ("oud", "overgeslagen"),
-        ("bestaand", "overgeslagen"),
+        ("bestaand", "al aanwezig"),
         ("nieuw", "toegevoegd"),
         ("kopie", "al aanwezig"),
         ("fout", "overgeslagen"),
@@ -170,6 +171,7 @@ def test_ma1_ma5_kandidaten_worden_gecontroleerd_begrensd_en_niet_dubbel_toegevo
         ("extra6", "grens bereikt"),
         ("extra7", "grens bereikt"),
     ]
+    assert done.search.candidates[2].document_id == before[0]
     assert all(c.reason for c in done.search.candidates if c.outcome == "overgeslagen")
     # Geen webrequest voor een overgeslagen kandidaat of na de grens.
     assert [url.removeprefix(_SITE) for url in web.calls] == [
@@ -194,7 +196,7 @@ def test_ma1_ma5_kandidaten_worden_gecontroleerd_begrensd_en_niet_dubbel_toegevo
     )
     again = _run(runtime, security_id, second)
     assert again.search is not None
-    assert [c.outcome for c in again.search.candidates] == ["overgeslagen", "al aanwezig"]
+    assert [c.outcome for c in again.search.candidates] == ["al aanwezig", "al aanwezig"]
     assert again.added == ()
     assert _documents(runtime, security_id) == added
 
@@ -317,3 +319,65 @@ def test_r4_f1_een_onmogelijke_url_wordt_overgeslagen_zonder_webrequest(
         ("toegevoegd", None),
     ]
     assert web.calls == [_SITE + "nieuw"]
+
+
+def test_documentactualiteit_van_voorgangers_tot_nieuwste_kwartaal(
+    runtime: Runtime, web: FakeWeb, finder: ScriptedFinder
+) -> None:
+    security_id = _security(runtime)
+    with runtime.securities() as securities:
+        company_id = securities.get_security(security_id).company_id
+    with runtime.evidence() as evidence:
+        evidence.record_fiscal_period(
+            company_id,
+            FiscalPeriodInput("boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28), "Ahold"),
+        )
+        for proposal in evidence.fiscal_calendar(company_id):
+            assert proposal.label == "2025"
+    # Dezelfde bevestigde kwartaalgrenzen als in de Ahold-keten.
+    for label, start, end in (
+        ("2025-Q1", "2024-12-30", "2025-03-30"),
+        ("2025-Q2", "2025-03-31", "2025-06-29"),
+        ("2025-Q3", "2025-06-30", "2025-09-28"),
+        ("2025-Q4", "2025-09-29", "2025-12-28"),
+    ):
+        with runtime.evidence() as evidence:
+            evidence.record_fiscal_period(
+                company_id,
+                FiscalPeriodInput(
+                    "kwartaal", label, date.fromisoformat(start), date.fromisoformat(end), "Ahold"
+                ),
+            )
+    run_id = _start(runtime, security_id)
+    for year in (2025, 2026):
+        candidates = tuple(_candidate(f"{year}-Q{q}", f"{year}-Q{q}") for q in (1, 2, 3))
+        for c in candidates:
+            web.serve(c.url, f"Ahold {c.period}.\n".encode(), "text/plain")
+        finder.script.append(ReportFinding(None, None, candidates))
+        done = _run(runtime, security_id, run_id)
+        assert done.search is not None and done.search.status == "gereed"
+        assert all(c.outcome == "toegevoegd" and c.document_id for c in done.search.candidates)
+        with runtime.evidence() as evidence:
+            status = evidence.document_actualiteit(security_id, date(2026, 11, 28))
+        if year == 2025:
+            assert status.status == "verouderd"
+            assert status.missing == ("2026-Q1", "2026-Q2", "2026-Q3")
+            with runtime.evidence() as evidence:
+                before_due = evidence.document_actualiteit(security_id, date(2026, 11, 25))
+                on_due = evidence.document_actualiteit(security_id, date(2026, 11, 26))
+            assert before_due.missing == ("2026-Q1", "2026-Q2")
+            assert on_due.missing == status.missing
+            started = use_cases.start_report_search(
+                runtime.securities,
+                runtime.evidence,
+                security_id,
+                "codex",
+                _now(),
+                date(2026, 11, 28),
+            )
+            assert {"2026-Q1", "2026-Q2", "2026-Q3"} <= {p.label for p in started.periods}
+            run_id = started.id
+        else:
+            assert status.status == "actueel" and status.period is not None
+            assert status.period.label == "2026-Q3"
+            assert status.document_id in _documents(runtime, security_id)

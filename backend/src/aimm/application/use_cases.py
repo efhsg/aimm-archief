@@ -1056,12 +1056,13 @@ class ReportSearchDone:
     added: tuple[Document, ...]
 
 
-def start_report_search(
+def start_report_search(  # noqa: PLR0913, PLR0917 — optionele peildatum op de bestaande route
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
     security_id: UUID,
     provider: FigureProvider,
     now: datetime,
+    reference_date: date | None = None,
 ) -> ReportSearch:
     """Start een zoekrun in één korte transactie, met de perioden die nu open zijn; een
     lopende zoekrun is daarmee ingehaald. Alleen lokaal lezen. Zonder open periode is de
@@ -1071,7 +1072,7 @@ def start_report_search(
     listings = _source_listings(security, now)
     with open_evidence() as evidence:
         return evidence.start_report_search(
-            security_id, security.company_id, listings, provider, now
+            security_id, security.company_id, listings, provider, now, reference_date
         )
 
 
@@ -1085,7 +1086,7 @@ def report_search(
         return evidence.report_search(security_id)
 
 
-def run_report_search(  # noqa: PLR0913, PLR0917 — transacties, bron, opslag en zoeker blijven expliciet
+def run_report_search(  # noqa: PLR0912, PLR0913, PLR0917 — transacties, bron, opslag en zoeker blijven expliciet
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
     storage: DocumentStorage,
@@ -1102,8 +1103,9 @@ def run_report_search(  # noqa: PLR0913, PLR0917 — transacties, bron, opslag e
     haalt een kandidaat zelf op via `add_document_from_url`, met het brontype van de
     kandidaat. Direct na de beurt staan alle kandidaten vast met `wacht`. Per kandidaat, in
     volgorde: een te ontleden URL, alleen `https`, een gevraagde periode en een URL
-    die nog niet bij een document van dit aandeel hoort; anders overgeslagen met reden. Een
-    fout van `WebSource` (of een ongeldig document) slaat de kandidaat over met die reden;
+    die bij een document van dit aandeel hoort, wordt `al aanwezig` met dat document;
+    overige ongeldige kandidaten worden overgeslagen met reden. Een fout van `WebSource`
+    (of een ongeldig document) slaat de kandidaat over met die reden;
     dezelfde inhoud telt als al aanwezig. Hooguit `REPORT_SEARCH_MAX_CANDIDATES` kandidaten
     worden verwerkt; elke volgende krijgt "grens bereikt", zonder webrequest.
 
@@ -1145,9 +1147,11 @@ def run_report_search(  # noqa: PLR0913, PLR0917 — transacties, bron, opslag e
             else:
                 processed += 1
                 known = _known_urls(open_evidence, security_id, run_id)
-                refusal = _candidate_refusal(candidate, asked, known)
+                refusal = _candidate_refusal(candidate, asked)
                 if refusal is not None:
                     result = _candidate_result(candidate, "overgeslagen", refusal)
+                elif candidate.url in known:
+                    result = _candidate_result(candidate, "al aanwezig", None, known[candidate.url])
                 else:
                     result, document = _fetch_candidate(
                         lambda url, kind, confirm: add_document_from_url(
@@ -1210,8 +1214,8 @@ def _record_waiting(
             raise _SearchOvertakenError
 
 
-def _known_urls(open_evidence: OpenEvidence, security_id: UUID, run_id: UUID) -> frozenset[str]:
-    """De URL's van de documenten van dit aandeel, als de zoekrun nog de laatste is."""
+def _known_urls(open_evidence: OpenEvidence, security_id: UUID, run_id: UUID) -> dict[str, UUID]:
+    """URL naar document-ID van dit aandeel, als de zoekrun nog de laatste is."""
     with open_evidence() as evidence:
         state = evidence.running_report_search(security_id, run_id)
     if state is None:
@@ -1258,9 +1262,7 @@ def _fetch_candidate(
     return _candidate_result(candidate, outcome, None, document.document.id), document
 
 
-def _candidate_refusal(
-    candidate: ReportCandidate, asked: set[str], known: frozenset[str]
-) -> str | None:
+def _candidate_refusal(candidate: ReportCandidate, asked: set[str]) -> str | None:
     """De reden om een kandidaat over te slaan zonder webrequest; None als hij mag."""
     try:
         parts = urlsplit(candidate.url)
@@ -1271,8 +1273,6 @@ def _candidate_refusal(
         return "geen https-adres"
     if candidate.period not in asked:
         return f"periode {candidate.period[:40]!r} is niet gevraagd"
-    if candidate.url in known:
-        return "deze URL hoort al bij een document van dit aandeel"
     return None
 
 

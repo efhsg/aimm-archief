@@ -747,12 +747,23 @@ REPORT_SEARCH_REASON_MAX_LENGTH = 200
 
 @dataclass(frozen=True, slots=True)
 class ReportPeriod:
-    """Eén gevraagde periode uit de kalender: een boekjaar of kwartaal."""
+    """Eén gevraagde kalenderperiode of afgeleide periode: een boekjaar of kwartaal."""
 
     kind: FinancialPeriodKind
     label: str
     start: date
     end: date
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentActualiteit:
+    """Lokale actualiteit op de peildatum; ontbrekende labels of nieuwste gedekte periode."""
+
+    status: Literal["onbekend", "actueel", "verouderd"]
+    reason: str | None = None
+    period: ReportPeriod | None = None
+    document_id: UUID | None = None
+    missing: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

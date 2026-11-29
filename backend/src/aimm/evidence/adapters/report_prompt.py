@@ -39,6 +39,14 @@ For each requested period, find the report that covers it:
 - a quarter ("kwartaal"): the quarterly report or interim report of that quarter;
 - a fiscal year ("boekjaar"): the fourth-quarter report or the annual report of that year.
 
+Search each requested period separately, in the given order, using the company name,
+the year and quarter label, and terms such as "interim report" or "quarterly results".
+Also search the written-out quarter (for example "third quarter" for Q3) if the label
+does not yield the report. Search within the publisher's domain for the document title
+and PDF when results only mention a results page with downloads. Use current web search
+results to establish publication;
+do not treat a requested year as future or unpublished based on your training data.
+
 Rules:
 - Only reports published by the company itself (its own investor relations website) or by an
   official register. Never a report of another company, a news article or a summary by a

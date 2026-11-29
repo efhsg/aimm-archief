@@ -1855,6 +1855,7 @@ def _report_search_router(runtime: Runtime, access: _Access) -> APIRouter:
                 security_id,
                 runtime.report_finder.provider,
                 datetime.now(UTC),
+                date.today(),
             )
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
