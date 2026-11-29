@@ -1579,7 +1579,9 @@ def _analysewaarde(waarde: SnapshotValue) -> SnapshotGetal:
         herkomst["keuze"] = str(waarde.choice_id)
         herkomst["keuzereden"] = waarde.choice_reason
     return SnapshotGetal(
-        waarde.concept,
+        "vrije_kasstroom_onderneming"
+        if waarde.concept == "vrije_kasstroom_ahold"
+        else waarde.concept,
         periode,
         waarde.on_date,
         waarde.value,
@@ -1621,7 +1623,15 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
             "begin": periode.start.isoformat(),
             "einde": periode.end.isoformat(),
             "koers": bronkoers(koersen.get(periode.end)),
-            "waarden": dict(_boekjaarwaarden(bron, periode)),
+            "waarden": {
+                "vrije_kasstroom_onderneming" if k == "vrije_kasstroom_ahold" else k: v
+                for k, v in _boekjaarwaarden(bron, periode).items()
+            },
+            "herkomst": {
+                waarde.concept: _analysewaarde(waarde).herkomst
+                for waarde in bron.values
+                if waarde.period == periode
+            },
         }
         for periode in boekjaren
     ]

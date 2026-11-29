@@ -272,7 +272,7 @@ def test_volledigheid_leaseaflossingen_vragen_documentbevestiging(
 def test_volledigheid_catalogus_verplicht_per_periode() -> None:
     result = check_completeness(complete_snapshot())
 
-    assert result.catalog_version == 13
+    assert result.catalog_version == 14
     assert {c.concept for c in result.combinations if c.obligation == "V"} == {
         "netto_omzet",
         "brutomarge",
@@ -286,6 +286,7 @@ def test_volledigheid_catalogus_verplicht_per_periode() -> None:
         "belastinglast",
         "nettowinst_gewone_aandeelhouders",
         "operationele_kasstroom",
+        "betaalde_rente_buiten_cfo",
         "capex_totaal",
         "leasebetalingen",
         "mutatie_werkkapitaal",

@@ -1103,6 +1103,8 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
 
 def _fan(ctx: _Context, titel: str, begrip: str, eindveld: str) -> Data:
     """Snapshothistorie (F) en de eindwaarde van elk scenariopad op H (M), in één schaal."""
+    if eindveld == "cash_fcf" and ctx.invoer.run.calculation_version >= 7:
+        return _kasfan(ctx)
     historie = _jaarwaarden(ctx, begrip, 3)  # de grafiek tekent de laatste drie jaren
     einden: list[tuple[str, float]] = []
     for scenario in ctx.scenarios():
@@ -1136,6 +1138,52 @@ def _fan(ctx: _Context, titel: str, begrip: str, eindveld: str) -> Data:
         "end_label": str(eind),
         "note": ("Grijs: snapshot (F); " if historie else "")
         + "kleur: scenariopad op H uit de run (M).",
+    }
+
+
+def _kasfan(ctx: _Context) -> Data:
+    toets = _object(ctx.uitvoer.get("kasbrugtoets", {}), "kasbrugtoets")
+    definitie = str(toets.get("definitie", "CFO - kascapex - rente en leases buiten CFO"))
+    historie = _object(ctx.uitvoer.get("historie", {}), "historie")
+    punten: list[Data] = []
+    for item in _lijst(historie.get("boekjaren", []), "boekjaren")[-3:]:
+        jaar = _object(item, "boekjaar")
+        maatstaven = _object(jaar.get("maatstaven", {}), "maatstaven")
+        m = _object(maatstaven.get("cash_fcf", {}), "cash_fcf")
+        if m.get("status") == "bruikbaar" and (waarde := getal(m.get("waarde"))) is not None:
+            refs = [
+                n
+                for begrip in (
+                    "operationele_kasstroom",
+                    "capex_totaal",
+                    "betaalde_rente_buiten_cfo",
+                    "leasebetalingen",
+                )
+                for w, nummers in _jaarwaarden(ctx, begrip, 3)
+                if w.period is not None and w.period.label == jaar["jaar"]
+                for n in nummers
+            ]
+            punten.append(
+                {"label": str(jaar["jaar"]), "value": waarde, "source_refs": sorted(set(refs))}
+            )
+    einden: list[Data] = [
+        {"kind": _SKILLROL.get(str(p["rol"]), "basis"), "value": getal(p["waarde"])}
+        for item in _lijst(toets.get("scenario_op_h", []), "scenario_op_h")
+        if isinstance((p := item), dict)
+    ]
+    deler, schaal = _schaal([p["value"] for p in punten + einden])
+    for punt in punten + einden:
+        punt["value"] /= deler
+    reden = "; ".join(str(r) for r in _lijst(toets.get("redenen", []), "redenen"))
+    return {
+        "title": f"{definitie} ({schaal} {ctx.valuta})",
+        "cashbasis": True,
+        "reason": reden or "Scenariokasbasis is onbewezen.",
+        "history": punten,
+        "ends": einden,
+        "history_reason": "Historische kasbasis onbewezen of begrippen ontbreken.",
+        "end_label": str(ctx.koersdatum.year + ctx.h),
+        "note": "F/M · " + (reden if not einden else "Gelijke kasbasis bewezen; scenario op H."),
     }
 
 
@@ -1341,7 +1389,14 @@ def _pagina2(ctx: _Context, ladder: Data) -> Data:
         "scenarios": scenarios,
         "charts": [
             _fan(ctx, "Netto-omzet", "netto_omzet", "omzet"),
-            _fan(ctx, "Vrije kasstroom", "vrije_kasstroom_ahold", "cash_fcf"),
+            _fan(
+                ctx,
+                "Vrije kasstroom",
+                "vrije_kasstroom_onderneming"
+                if ctx.invoer.run.calculation_version >= 7
+                else "vrije_kasstroom_ahold",
+                "cash_fcf",
+            ),
         ],
         "valuation": ladder,
         **_controlepunten(ctx),
@@ -1740,7 +1795,63 @@ def _kasblokken(ctx: _Context, basis: Document | None) -> Data:
     eenheid = f"{naam} {ctx.valuta}".strip()
     for blok in (brug, buffer):
         blok["period"] = f"{eenheid} · {blok['period']}"
-    return {"cash_bridge": brug, "cash_buffer": buffer}
+    return {
+        "cash_bridge": _kasbrugtoets(ctx) if ctx.invoer.run.calculation_version >= 7 else brug,
+        "cash_buffer": buffer,
+    }
+
+
+def _kasbrugtoets(ctx: _Context) -> Data:
+    toets = _object(ctx.uitvoer.get("kasbrugtoets", {}), "kasbrugtoets")
+    rijen = [_object(r, "kasbrugrij") for r in _lijst(toets.get("rijen", []), "rijen")]
+    bedragen = [getal(r.get(k)) for r in rijen for k in ("gerealiseerd", "basis_j1", "verschil")]
+    deler, schaal = _schaal([w for w in bedragen if w is not None])
+
+    def bedrag(w: Json) -> str:
+        waarde = getal(w)
+        return "—" if waarde is None else f"{waarde / deler:.1f}".replace(".", ",")
+
+    regels = [
+        {
+            "name": str(r["naam"]),
+            "actual": bedrag(r["gerealiseerd"]),
+            "model": bedrag(r["basis_j1"]),
+            "difference": bedrag(r["verschil"]),
+        }
+        for r in rijen
+    ]
+    echt = _object(toets.get("gerealiseerd", {}), "gerealiseerd")
+    if rijen:
+        regels.append(
+            {
+                "name": "Vrije kasstroom",
+                "actual": bedrag(echt.get("waarde")),
+                "model": bedrag(toets.get("basis_j1")),
+                "difference": bedrag(toets.get("verschil")),
+            }
+        )
+    redenen = "; ".join(str(r) for r in _lijst(toets.get("redenen", []), "redenen"))
+    extra = []
+    for sleutel, naam in (
+        ("vrije_kasstroom_onderneming", "Onderneming F"),
+        ("definitieverschil", "Definitieverschil"),
+        ("core_fcfe_referentie", "Core FCFE M"),
+    ):
+        if toets.get(sleutel) is not None:
+            extra.append(naam + " " + bedrag(toets[sleutel]))
+    return {
+        "title": {"label": "F/M", "text": "Kasbrugtoets"},
+        "definition": str(toets.get("definitie", "")),
+        "period": f"{schaal} {ctx.valuta} · {toets.get('boekjaar', 'boekjaar')} "
+        "/ Basis J1 / verschil",
+        "rows": [],
+        "comparison": regels,
+        "note": str(toets.get("status", "niet van toepassing"))
+        + " · "
+        + str(toets.get("duiding", ""))
+        + (" · " + redenen if redenen else ""),
+        "references": " · ".join(extra),
+    }
 
 
 def _kasbrug(ctx: _Context, basis: Document | None) -> Data:
@@ -1753,6 +1864,7 @@ def _kasbrug(ctx: _Context, basis: Document | None) -> Data:
     jaren = _lijst(basis.get("jaren"), "jaren") if basis is not None else []
     if not jaren:
         return blok | {"note": ontbreekt("jaarbrug J1 van het Basispad")}
+    blok["legacy_note"] = "Kasbrugtoets: niet in deze versie"
     j1 = _object(jaren[0], "Basis jaren[0]")
 
     def rij(naam: str, veld: str, teken: str, waarde: Json = None) -> Data:

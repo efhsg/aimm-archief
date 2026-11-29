@@ -620,6 +620,21 @@ def _cash_bridge(bridge: Data, top: float, text: TextFn, line: LineFn, box: BoxF
     """AIMM: de opgeslagen jaarbrug J1, één rij per stroom; staven vanaf nul, geen cumulatie."""
     x = 48
     w = 262
+    if "comparison" in bridge:
+        text("Kasbrugtoets · F/M", x, top + 10, w, 11.1, True, maxh=16)
+        text(bridge["definition"], x, top + 26, w, 8, maxh=23)
+        text(bridge["period"], x, top + 43, w, 7.5, maxh=18)
+        cursor = top + 64
+        for row in bridge["comparison"]:
+            text(row["name"], x, cursor, 112, 8, maxh=12)
+            for offset, key in ((114, "actual"), (163, "model"), (212, "difference")):
+                text(row[key], x + offset, cursor, 49, 8, maxh=12, align=2)
+            cursor += 11.5
+        text(bridge["note"], x, cursor + 2, w, 7.5, maxh=24)
+        text(bridge["references"], x, cursor + 27, w, 7.5, maxh=24)
+        return
+    if bridge.get("legacy_note"):
+        text(bridge["legacy_note"], x, top + 193, w, 8, maxh=12)
     th = text(labelled_text(bridge["title"]), x, top + 12, w, 11.1, True, maxh=28)
     ph = text(bridge["period"], x, top + 17 + th, w, 8.5, color=MUTED, maxh=22)
     cursor = top + 22 + th + ph

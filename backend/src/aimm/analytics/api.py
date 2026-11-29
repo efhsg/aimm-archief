@@ -18,6 +18,7 @@ from aimm.analytics.contracts import (
     Invoer,
     Jaarbrug,
     Jaarinvoer,
+    Kasbasis,
     Liquiditeit,
     Maat,
     Markt,
@@ -78,7 +79,7 @@ __all__ = (
     "horizonmultiples",
 )
 
-CALCULATION_VERSION = 6
+CALCULATION_VERSION = 7
 CONTRACTVERSIE = "3.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
@@ -97,6 +98,7 @@ def _decimalen(
     | Beloningsbudget
     | Invoer
     | Jaarinvoer
+    | Kasbasis
     | Bronwaarde
     | Scenario
     | Verkoopbedrag
@@ -147,6 +149,18 @@ def _valideer_jaar(pad: str, jaar: Jaarinvoer) -> None:
     if not isinstance(jaar, Jaarinvoer):
         raise ValueError(f"{pad} vereist volledige jaarinvoer")
     _decimalen(pad, jaar)
+    if jaar.kasbasis is not None:
+        kas = jaar.kasbasis
+        _decimalen(f"{pad}.kasbasis", kas)
+        _niet_negatief(
+            f"{pad}.kasbasis",
+            kascapex=kas.kascapex,
+            betaalde_rente_buiten_cfo=kas.betaalde_rente_buiten_cfo,
+            leasebetalingen_buiten_cfo=kas.leasebetalingen_buiten_cfo,
+            rentelast_in_cfo=kas.rentelast_in_cfo,
+        )
+        if not kas.vindplaats.strip():
+            raise ValueError(f"{pad}.kasbasis.vindplaats ontbreekt")
     _niet_negatief(
         pad,
         afschrijvingsratio=jaar.afschrijvingsratio,
