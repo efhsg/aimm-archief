@@ -37,4 +37,28 @@ De bestaande drie toegangstests blijven slagen.
 
 De vastgezette spec is ongewijzigd (SHA-256
 `10525bcacc531c9ec0ebfaa938c3d77743d6fb75a27de7d05a731eb4c7cfc12c`).
-Live-uitvoering en de geselecteerde verify-controle volgen op de vastgelegde code.
+## Live-uitvoering en resterende zorg
+
+Beide proeven draaiden op `17f3cda793d642b14b55fb7aadd15547d84e110f`.
+
+| Commando | Waarneming | Log |
+|---|---|---|
+| `sh scripts/verify-f2.6.sh` | Exit 0; verificatie geslaagd en wegwerpproject opgeruimd. | `artifacts/verify-f2.6-20261129T192514Z.log` |
+| `PROMPTMANAGER_TASK_PATH=.ai/features/documenten-actueel sh scripts/verify-ahold-keten-live.sh --acceptatie` | Exit 1 in `actualiteit_controle`: de nieuwe controle weigert de extra toegevoegde berichten. | `artifacts/verify-ahold-keten-live-20261129T192513Z.log` |
+
+De live-proef herstelde de basis warm en stelde eerst `verouderd` vast met precies
+2026-Q1, Q2 en Q3 als ontbrekend. De echte zoekbeurt voegde die drie documenten toe,
+maar ook de jaarverslagen 2021 en 2025 en het kwartaalbericht 2024-Q3. Elk resultaat
+heeft een document-ID. De eindcontrole stopt nu op deze volledige toevoegingslijst,
+voordat tekstextractie en de eindstatus worden uitgevoerd. Die laatste controles
+zijn in deze uitvoering dus niet bereikt; er is geen geslaagd eind-tot-eindbewijs.
+De eerdere toegangstests bewijzen de ongewijzigde scheiding van zoektoegang.
+
+De onterechte succesuitkomst uit R3-F2 is hiermee afgedekt en live gereproduceerd
+als fout. De inhoudelijke eis van uitsluitend drie toegevoegde kwartalen wordt
+nog niet gehaald. Resultaat 4 vraagt ook open historische perioden op; de bestaande
+zoekinstructie zoekt ieder gevraagd label. Die selectie beperken of extra resultaten
+wegfilteren zou die regel aantasten. De proefdata uitbreiden met andere vaste
+berichten gaat voorbij aan de voorgeschreven basis en drie vaste voorgangers.
+De Supervisor moet deze spanning in de spec oplossen; deze stap heeft geen
+zoekselectie, proefbasis of spec aangepast.
