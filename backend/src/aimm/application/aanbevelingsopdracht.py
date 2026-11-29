@@ -107,6 +107,7 @@ def _wacht_op_passages(
 ) -> tuple[tuple[DocumentPassage, UUID], ...] | None:
     """Dekking kan al opgeslagen zijn terwijl de bijbehorende extractie nog loopt."""
     deadline = monotonic() + _EXTRACTIE_WACHTTIJD
+    hertoets_na_extractie = False
     while True:
         with open_dossier() as dossier:
             if dossier.opdrachten is None:
@@ -126,6 +127,15 @@ def _wacht_op_passages(
                 raise ValueError("Document van de nieuwste verwachte periode ontbreekt")
             document, _ = dossier.evidence.extraction_source(run.effect_id, actueel.document_id)
             if document.extraction is None or document.extraction.status != "bezig":
+                if (
+                    document.extraction is not None
+                    and document.extraction.status == "gereed"
+                    and not hertoets_na_extractie
+                ):
+                    # De extractie kan na de passagelezing zijn gecommit. Lees ook
+                    # opdracht en actualiteit opnieuw, in een nieuwe transactie.
+                    hertoets_na_extractie = True
+                    continue
                 raise ValueError("Geen passages uit de nieuwste verwachte periode")
         # Een andere opdracht kan het document al hebben toegevoegd; hergebruik haar extractie.
         resterend = deadline - monotonic()

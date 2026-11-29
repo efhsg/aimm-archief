@@ -322,7 +322,9 @@ def test_numerieke_volgdrempel_blijft_leesbaar_bij_opslag() -> None:
     assert env.opdracht is not None and env.opdracht.status == "gereed"
 
 
-@pytest.mark.parametrize("uitkomst", ["gereed", "mislukt", "timeout", "ingehaald"])
+@pytest.mark.parametrize(
+    "uitkomst", ["gereed", "gereed_zonder_passages", "mislukt", "timeout", "ingehaald"]
+)
 def test_wacht_op_bestaande_extractie_buiten_transactie(
     uitkomst: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -341,7 +343,9 @@ def test_wacht_op_bestaande_extractie_buiten_transactie(
         if uitkomst == "ingehaald":
             env.start()
         else:
-            document.extraction.status = uitkomst
+            document.extraction.status = (
+                "gereed" if uitkomst == "gereed_zonder_passages" else uitkomst
+            )
             if uitkomst == "gereed":
                 env.dossier.evidence.aanbevelingspassages.return_value = ((PASSAGE, REV),)
 
@@ -355,3 +359,6 @@ def test_wacht_op_bestaande_extractie_buiten_transactie(
         env.dossier.equity_intelligence.recommend.assert_not_called()
     if uitkomst == "timeout":
         assert env.opdracht.reden is not None and "Wachttijd" in env.opdracht.reden
+    if uitkomst == "gereed_zonder_passages":
+        assert env.opdracht.reden == "Geen passages uit de nieuwste verwachte periode"
+        assert env.dossier.evidence.aanbevelingspassages.call_count == 3

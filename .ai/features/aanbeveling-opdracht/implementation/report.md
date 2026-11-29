@@ -1,5 +1,50 @@
 # Uitvoering aanbevelingsopdracht
 
+## Herstelronde R3 — 29 november 2026
+
+R3-F1 is hersteld. De geaccepteerde spec is ongewijzigd.
+
+| Eis / bevinding | Waarom deze nu geldt | Gericht bewijs |
+|---|---|---|
+| R3-F1 / Resultaat 2–3 | Ziet de statuslezing `gereed` nadat de passages nog ontbraken, dan herleest `_wacht_op_passages` eenmaal de laatste opdracht, actualiteit en passages in een nieuwe korte transactie. Pas daarna mag de foutreden over ontbrekende passages volgen. | De bestaande Ahold-overlapproef heeft nu ook `tussen_lezingen`: synchronisatie laat de Q3-extractie committen na de eerste passagelezing en vóór de statuslezing. Die variant faalde vóór herstel (geen adviesbeurt) en slaagt daarna. Beide afrondingsmomenten leveren uitsluitend voor de nieuwste opdracht `gereed`, één adviesbeurt en precies één aanbeveling. Het opgeslagen Q3-citaat heeft dezelfde tekst, vindplaats en extractierevisie als de gebruikte passage. |
+| Beschermde invarianten en begrensd wachten | De bestaande deadline van 180 seconden en slaap buiten de transactie blijven behouden; de extra herlezing is begrensd tot één keer. HTTP en adviesbeurt blijven buiten transacties. | De bestaande wachtvarianten voor succes, extractiefout, timeout en ingehaald worden slagen. De extra variant `gereed_zonder_passages` toont dat ook na herlezing zonder passages geen advies wordt opgeslagen en de bestaande foutreden volgt. |
+| OpenAPI-afwijking #4013 | `frontend/src/generated/` is opnieuw gegenereerd met `sh scripts/api-types.sh`; beide bestanden volgen nu de actuele OpenAPI-export. | `sh scripts/api-types.sh --check` slaagt. |
+
+### Uitgevoerde controles
+
+Definitieve controles eindigden met exitstatus 0. `uv`-commando's zijn vanuit
+`backend` uitgevoerd, overige vanuit de worktree-root.
+
+| Commando | Resultaat | Log |
+|---|---|---|
+| `docker compose build test` | Verse testimage gebouwd | `artifacts/r3-build.log` |
+| `docker compose run --rm -T test uv run --locked pytest -o addopts= tests/test_aanbevelingsopdracht_integration.py -q --tb=short` | 4 PostgreSQL-integratietests geslaagd, inclusief beide overlapmomenten en API-/rapportbehoud | `artifacts/r3-integratie.log` |
+| `uv run --locked pytest -o addopts= tests/test_aanbevelingsopdracht.py -q --tb=short` | 39 eenheidstests geslaagd | `artifacts/r3-unit.log` |
+| `uv run --locked mypy` | Geen fouten in 191 bronbestanden | `artifacts/r3-mypy.log` |
+| `uv run --locked ruff check src/aimm/application/aanbevelingsopdracht.py tests/test_aanbevelingsopdracht.py tests/test_aanbevelingsopdracht_integration.py` | Geslaagd | `artifacts/r3-lint.log` |
+| `uv run --locked ruff format --check src/aimm/application/aanbevelingsopdracht.py tests/test_aanbevelingsopdracht.py tests/test_aanbevelingsopdracht_integration.py` | 3 bestanden correct geformatteerd | `artifacts/r3-format.log` |
+| `sh scripts/api-types.sh` | Beide API-bestanden gegenereerd | `artifacts/r3-api-types.log` |
+| `sh scripts/api-types.sh --check` | Geen drift | `artifacts/r3-api-check.log` |
+
+De regressieproef vóór herstel eindigde bewust met exitstatus 1:
+`docker compose run --rm -T test uv run --locked pytest -o addopts= tests/test_aanbevelingsopdracht_integration.py -k 'nieuwste_opdracht and tussen_lezingen' -q --tb=short`;
+log `artifacts/r3-regressie-rood.log`. `git diff --check` slaagt. Een eerste
+gerichte lint-/formatcontrole vroeg nog om de bestaande testuitzondering uit
+te breiden voor de extra parameter en één regel te formatteren; dit is hersteld.
+
+Gewijzigd: `backend/src/aimm/application/aanbevelingsopdracht.py`,
+`backend/tests/test_aanbevelingsopdracht.py`,
+`backend/tests/test_aanbevelingsopdracht_integration.py`,
+`frontend/src/generated/api.ts`, `frontend/src/generated/openapi.json` en dit verslag.
+De genoemde `project/aimm_development_standards.md` bestaat niet; de actuele
+codestandaard uit `.claude/rules/coding-standards.md` en `ARCHITECTURE.md` is gevolgd.
+
+Volledige controles, live-acceptatie en onafhankelijke herreview blijven zoals
+opgedragen bij de vaste serverroute; hun nieuwe resultaat is nog onbekend.
+De zwaarste uitgevoerde regressie is de PostgreSQL-keten met twee Ahold-opdrachten
+en de Q3-commit precies tussen passagelezing en statuslezing. De proef gebruikt
+de bestaande testprovider en testwebbron, geen echte live-provider.
+
 ## Herstelronde R2 — 29 november 2026
 
 R2-F1 t/m R2-F3 en de mypy-fout uit servercheck #4005 zijn hersteld.

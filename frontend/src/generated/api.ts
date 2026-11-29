@@ -2321,8 +2321,8 @@ export interface components {
         };
         /**
          * NieuweAnalyse
-         * @description Antwoord op een nieuwe analyse: de samenvatting plus de toegelaten snapshots, gelezen na
-         *     de opslag. Zo blijven primaire knop en snapshotmelding kloppen als de herlezing mislukt.
+         * @description Antwoord op een nieuwe analyse: de samenvatting plus de toegelaten snapshots, opgebouwd
+         *     binnen dezelfde transactie als de run en de opdracht.
          */
         NieuweAnalyse: {
             /**

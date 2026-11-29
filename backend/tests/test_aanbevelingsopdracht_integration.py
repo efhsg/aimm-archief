@@ -27,6 +27,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.equity_intelligence.contracts import AanbevelingInput
 from aimm.evidence.actualiteit import periods_until
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
     FiscalPeriodInput,
     HeadlessReading,
@@ -272,12 +273,14 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(
         )
 
 
-def test_nieuwste_opdracht_wacht_op_q3_extractie_van_oudere_opdracht(  # noqa: PLR0915 — overlappende keten van zoeken tot advies
+@pytest.mark.parametrize("afronding", ["tijdens_wachten", "tussen_lezingen"])
+def test_nieuwste_opdracht_wacht_op_q3_extractie_van_oudere_opdracht(  # noqa: PLR0913, PLR0915, PLR0917 — overlappende keten met twee afrondingsmomenten
     runtime: Runtime,
     client: TestClient,
     analyse: Analyse,
     test_database_url: str,
     monkeypatch: pytest.MonkeyPatch,
+    afronding: str,
 ) -> None:
     effect = _security(runtime, AHOLD)
     peil = date(2026, 12, 4)
@@ -323,6 +326,30 @@ def test_nieuwste_opdracht_wacht_op_q3_extractie_van_oudere_opdracht(  # noqa: P
     fouten: list[BaseException] = []
     origineel = use_cases.run_extraction
     extracties: list[UUID] = []
+    lees_passages = Evidence.aanbevelingspassages
+    lees_extractie = Evidence.extraction_source
+    eerste_lezing = threading.Event()
+    status_gereed = threading.Event()
+
+    def passages(self: Evidence, *args: Any, **kwargs: Any) -> Any:
+        resultaat = lees_passages(self, *args, **kwargs)
+        if afronding == "tussen_lezingen" and not eerste_lezing.is_set():
+            assert threading.current_thread() is threading.main_thread()
+            assert extractie_gestart.is_set()
+            actueel = self.document_actualiteit(effect, peil)
+            assert actueel.document_id not in {p.document_id for p, _ in resultaat}
+            eerste_lezing.set()
+            nieuw_wacht.set()
+            assert extractie_klaar.wait(15)
+        return resultaat
+
+    def extractie(self: Evidence, *args: Any, **kwargs: Any) -> Any:
+        resultaat = lees_extractie(self, *args, **kwargs)
+        if eerste_lezing.is_set() and threading.current_thread() is threading.main_thread():
+            assert resultaat[0].extraction is not None
+            assert resultaat[0].extraction.status == "gereed"
+            status_gereed.set()
+        return resultaat
 
     def vertraagde_extractie(*args: Any, **kwargs: Any) -> Any:
         extracties.append(args[4])
@@ -334,6 +361,7 @@ def test_nieuwste_opdracht_wacht_op_q3_extractie_van_oudere_opdracht(  # noqa: P
             extractie_klaar.set()
 
     def wacht(seconden: float) -> None:
+        assert afronding == "tijdens_wachten"
         # De nieuwste opdracht heeft dekking gelezen, maar nog geen Q3-passages.
         with runtime.dossier() as dossier:
             actueel = dossier.evidence.document_actualiteit(effect, peil)
@@ -346,6 +374,8 @@ def test_nieuwste_opdracht_wacht_op_q3_extractie_van_oudere_opdracht(  # noqa: P
 
     monkeypatch.setattr(use_cases, "run_extraction", vertraagde_extractie)
     monkeypatch.setattr(aanbevelingsopdracht, "sleep", wacht)
+    monkeypatch.setattr(Evidence, "aanbevelingspassages", passages)
+    monkeypatch.setattr(Evidence, "extraction_source", extractie)
     oud = aanbevelingsopdracht.start(runtime.dossier, effect, run, "codex")
 
     def oude_uitvoer() -> None:
@@ -365,9 +395,21 @@ def test_nieuwste_opdracht_wacht_op_q3_extractie_van_oudere_opdracht(  # noqa: P
         thread.join(20)
     assert not thread.is_alive() and not fouten
     assert nieuw_wacht.is_set() and len(extracties) == 1 and zoeker.aanroepen == 1
+    if afronding == "tussen_lezingen":
+        assert eerste_lezing.is_set() and status_gereed.is_set()
     assert len(schrijver.vragen) == 1 and "Ahold Delhaize Q3 2026" in schrijver.vragen[0]
     with runtime.dossier() as dossier:
         assert dossier.opdrachten is not None
         laatste = dossier.opdrachten.laatste(run)
         assert laatste is not None and laatste.id == nieuw.id and laatste.status == "gereed"
-        assert len(dossier.equity_intelligence.recommendations(run)) == 1
+        adviezen = dossier.equity_intelligence.recommendations(run)
+        assert len(adviezen) == 1
+        aanname = adviezen[0].dragende_aannames[0]
+        assert not isinstance(aanname, str)
+        bron = aanname.bronnen[0]
+        assert bron.citaat_id is not None
+        citaat = dossier.evidence.citations((bron.citaat_id,))[bron.citaat_id]
+        passage, revisie = dossier.evidence.aanbevelingspassages(effect, peil)[0]
+        assert "Ahold Delhaize Q3 2026" in citaat.text
+        assert (citaat.text, citaat.extraction_run) == (passage.text, revisie)
+        assert citaat.location == f"passage {passage.position}"

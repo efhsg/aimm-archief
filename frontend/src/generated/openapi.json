@@ -7526,7 +7526,7 @@
           "snapshots"
         ],
         "title": "NieuweAnalyse",
-        "description": "Antwoord op een nieuwe analyse: de samenvatting plus de toegelaten snapshots, gelezen na\nde opslag. Zo blijven primaire knop en snapshotmelding kloppen als de herlezing mislukt."
+        "description": "Antwoord op een nieuwe analyse: de samenvatting plus de toegelaten snapshots, opgebouwd\nbinnen dezelfde transactie als de run en de opdracht."
       },
       "NoteConflictResponse": {
         "properties": {
