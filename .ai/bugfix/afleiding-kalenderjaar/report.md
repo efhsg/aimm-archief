@@ -1,0 +1,40 @@
+# Afgeleide perioden van een kalenderjaar verschuiven na een schrikkeljaar
+
+**Status:** open
+**Vastgelegd:** 29 november 2026 (beoordeling van de generieke werking van documenten-actueel)
+**Herkomst:** code-inspectie op `bf8241a`; geen run of data.
+**Git-basis bij onderzoek:** `bf8241a`
+**Spec:** [Actuele documenten op de peildatum](../../features/.archive/documenten-actueel/spec.md), Resultaat 2
+
+## Symptoom
+
+Bij een aandeel met een kalenderjaar en 2024 als laatste boekjaar in de kalender leidt AIMM 2025-Q1 af als
+1 januari t/m 1 april 2025, in plaats van t/m 31 maart. Elk afgeleid periode-einde valt een dag te laat. Daardoor
+schuiven ook de publicatietermijn en het twaalfmaandenvenster een dag op. Bij meer dan één jaar vooruit stapelt
+de afwijking zich op over elk schrikkeljaar. De Ahold-test ziet dit niet, want een boekjaar van 52 weken heeft
+geen schrikkeldag.
+
+## Oorzaak
+
+`periods_until` in `backend/src/aimm/evidence/actualiteit.py` (regel 38) verschuift elke periode met
+`length * offset`, waarbij `length` de lengte in dagen van het laatste boekjaar is. Na een schrikkeljaar is dat
+366 dagen. Voor een kalenderjaar is een vast aantal dagen geen jaar.
+
+## Gewenst gedrag
+
+- Heeft het laatste boekjaar 364 dagen (52 weken), dan blijft de verschuiving 364 dagen per jaar, zoals nu.
+- Anders verschuift elke periodegrens met 12 kalendermaanden per jaar. Een grens op de laatste dag van een maand
+  blijft op de laatste dag van de doelmaand. Zo wordt 28 februari 2027 dus 29 februari 2028.
+- Labels, venster, termijnen en voorganger blijven gelijk. Geen migratie, geen wijziging aan de kalender.
+- 53-weekse boekjaren blijven buiten deze reparatie, zoals in de spec.
+
+## Acceptatie
+
+- **Eenheidstest in `backend/tests/test_documenten_actueel.py`:**
+  - kalenderjaar met 2024 als laatste boekjaar: 2025-Q1 loopt van 1 januari t/m 31 maart 2025, en 2028-Q1
+    eindigt op 31 maart 2028;
+  - een boekjaar dat eindigt op 28 februari 2027 levert 2028 met einde 29 februari 2028;
+  - de bestaande Ahold-afleiding blijft gelijk.
+- `sh scripts/check.sh` slaagt.
+
+Erwin hoeft niets te openen: de regel heeft geen schermuitvoer, en de servercontroles leveren het bewijs.
