@@ -15,7 +15,7 @@ geen migratie en geen wijziging aan rapport, UI of aannamebestand.
 3. **Actualiteit.** `Evidence.document_actualiteit(security_id, P)` geeft ‘onbekend’ met reden zonder dekking of zonder
    verwachte periode die eindigt in de twaalf maanden vóór P; ‘actueel’ met de nieuwste verwachte periode en haar document
    als alle verwachte perioden in dat venster gedekt zijn; anders ‘verouderd’ met de ontbrekende labels.
-   De afzonderlijke feature [aanbeveling-opdracht](../aanbeveling-opdracht/spec.md#resultaat) gebruikt dit contract met
+   De afzonderlijke feature [aanbeveling-opdracht](../../aanbeveling-opdracht/spec.md#resultaat) gebruikt dit contract met
    `snapshot_peildatum` als P, zoals haar Resultaat 2 bepaalt.
 4. **Zoeken op peildatum.** `start_report_search` vraagt de open perioden van nu en bij een optionele P ook elke ongedekte
    afgeleide periode die volgens de termijnen uit 2 vóór P verschenen is en eindigt in het venster uit 3, plus haar ongedekte
@@ -32,7 +32,7 @@ geen migratie en geen wijziging aan rapport, UI of aannamebestand.
 - `sh scripts/check.sh` slaagt.
 - Registreer `documenten-actueel` in de ketentabel bij stap `actualiteit`. Die hangt alleen af van de herstelde Ahold-basis
   zonder 2026-documenten en dekt 2025-Q1 t/m Q3 via vaste kandidaten met
-  [bestaande proefbronnen](../.archive/rapporten-zoeken/implementation/report.md#herstelronde-2-p1-f1). Toets ‘verouderd’
+  [bestaande proefbronnen](../rapporten-zoeken/implementation/report.md#herstelronde-2-p1-f1). Toets ‘verouderd’
   met minstens 2026-Q1 t/m Q3 op P = 28 nov 2026 en zoek op die P. Alleen die zoekbeurt krijgt AI-zoektoegang; EODHD
   blijft dicht. Toets per ontbrekend label een toegevoegd document en daarna ‘actueel’ met 2026-Q3.
 

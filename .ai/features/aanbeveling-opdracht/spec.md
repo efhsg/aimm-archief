@@ -2,7 +2,7 @@
 
 **Doel** — Elke nieuwe analyse start automatisch een opdracht voor een eigen aanbeveling met these en onderbouwing uit actuele documenten en cijfers van die run. Analyse toont het geldige advies of de foutreden.
 
-**Vereiste kwaliteit** — Eén headless beurt via `AIMM_AI_PROVIDER` met de read-only CLI-aanroep van de figure-reader, zonder tools. Vastleggen gaat uitsluitend via `aanbeveling_vastleggen`, ook voor de CLI. Vereist is [Actuele documenten](../documenten-actueel/spec.md).
+**Vereiste kwaliteit** — Eén headless beurt via `AIMM_AI_PROVIDER` met de read-only CLI-aanroep van de figure-reader, zonder tools. Vastleggen gaat uitsluitend via `aanbeveling_vastleggen`, ook voor de CLI. Vereist is [Actuele documenten](../.archive/documenten-actueel/spec.md).
 
 ## Resultaat
 
