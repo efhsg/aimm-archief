@@ -39,7 +39,8 @@ zoekvolgorde blijven intact.
 | `sh scripts/verify-f2.6.sh` | Exit 0. Hierna veranderde alleen de zoektekst en administratie. | `artifacts/verify-f2.6-20261129T191023Z.log` |
 | `PROMPTMANAGER_TASK_PATH=.ai/features/documenten-actueel sh scripts/verify-ahold-keten-live.sh --acceptatie` op `6d63c3b` | Exit 1; de eerste zoektekst leverde nog geen Q3-kandidaat. De verplichte controle bleef actief en stopte de proef. | `artifacts/verify-ahold-keten-live-20261129T191004Z.log` |
 | Hetzelfde commando op `33981ab` met de uiteindelijke zoektekst | Exit 0; volledige keten van vaste 2025-voorgangers via ontbrekend Q1/Q2/Q3 naar drie toegevoegde 2026-documenten en `actueel` met Q3. Kalender bleef gelijk. Alleen het zoekproces kreeg AI-zoektoegang; EODHD was daarbij afwezig. | `artifacts/verify-ahold-keten-live-20261129T191433Z.log` |
-| `git diff --check`, `sha256sum .ai/features/documenten-actueel/spec.md` en Python-controle op Markdown-afbakening en lokale bestandslinks in verslag en todo | Exit 0; spec-hash gelijk aan de vastgezette hash, lokale links bestaan. | Terminal |
+| Python-controle van alle lokale links in verslag en todo | Exit 1 op de bestaande todo-link naar `../.ai/features/herstel-oudere-dump/spec.md`; niet gewijzigd binnen deze opdracht. | Terminal |
+| `git diff --check`, `sha256sum .ai/features/documenten-actueel/spec.md` en gerichte Python-controle op Markdown-afbakening en links van deze wijziging | Exit 0; spec-hash gelijk aan de vastgezette hash, links van deze wijziging bestaan. | Terminal |
 
 De laatste live-proef bouwde de basis koud op doordat de Evidence-wijziging de
 momentopnamesleutel wijzigt. De basis had vijf Q4-documenten en geen 2026-documenten.
