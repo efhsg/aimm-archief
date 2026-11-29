@@ -32,8 +32,11 @@ Adapter en rapport tonen opgeslagen waarden.
 - **Omslaggewicht:** bij H = 1, P0 100, verkoop 100/110/110/120 in scenariovolgorde, dividend 0, gelijke gewichten,
   q 12% en houdgrens 5% volgt vanuit HOUDEN +15 pp op Positief (±0,01 pp). Met viermaal 110 blijft
   HOUDEN (‘geen omslag’). Met houdgrens uit volgt ‘niet van toepassing’ met reden uit A.10.
-- `sh scripts/check.sh` slaagt. `aimm analyse herhaal` geeft 0 verschillen op v8 en weigert de v6-run uit
-  `voorpagina` van vóór de versieverhoging met beide versies. De PDF-route levert voor die v6-run een rapport zonder rasterpagina.
+- `sh scripts/check.sh` slaagt. `aimm analyse herhaal` geeft 0 verschillen op v8. Gebruik voor de compatibiliteitsproef
+  een ongewijzigd Ahold-runrecord uit `voorpagina` dat door rekenversie 6 is geproduceerd. Als het oorspronkelijke record
+  niet beschikbaar is, maak het proefrecord met de historische v6-versie van `voorpagina` in een geïsoleerde proefomgeving.
+  Onder v8 weigert `aimm analyse herhaal` dat record en noemt het beide rekenversies. De PDF-route levert voor datzelfde
+  record een rapport zonder rasterpagina.
 - **Ahold-stap `raster`:** v8-uitvoer met omslaggewicht en rasterpagina met 25 cellen voor de P/FCFE-variant uit
   `verkoop`. Middencel volgt de gewogen IRR en zone van de run.
 - **PDF-proef:** toets een cel buiten het midden, haar rijwaarde en Resultaat 3 op weergaveprecisie aan de run.
