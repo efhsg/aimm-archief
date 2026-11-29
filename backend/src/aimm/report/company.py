@@ -630,8 +630,9 @@ def _cash_bridge(bridge: Data, top: float, text: TextFn, line: LineFn, box: BoxF
             for offset, key in ((114, "actual"), (163, "model"), (212, "difference")):
                 text(row[key], x + offset, cursor, 49, 8, maxh=12, align=2)
             cursor += 11.5
-        text(bridge["note"], x, cursor + 2, w, 7.5, maxh=24)
-        text(bridge["references"], x, cursor + 27, w, 7.5, maxh=24)
+        note_height = text(bridge["note"], x, cursor + 2, w, 7.5, maxh=36)
+        references_top = cursor + 2 + note_height + 3
+        text(bridge["references"], x, references_top, w, 7.5, maxh=top + 193 - references_top)
         return
     if bridge.get("legacy_note"):
         text(bridge["legacy_note"], x, top + 193, w, 8, maxh=12)

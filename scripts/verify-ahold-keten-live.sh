@@ -454,7 +454,12 @@ D = Decimal
 runtime = Runtime(load_settings())
 effect, oud_id = map(UUID, sys.argv[1:3])
 nu = lambda: datetime.now(UTC)
-aannames = lees_document(sys.stdin.read())
+aannames = lees_document(Path(sys.argv[3]).read_text())
+basis = next(s for s in aannames["scenarios"] if s["rol"] == "basis")
+for jaar in basis["jaren"]:
+    jaar["ebitmarge"] = {"waarde": "0.034", "reden":
+        "Ahold Q3 2026 Interim Report, Outlook en Subsequent events: toets "
+        "vier jaar aanhoudende prijsinvesteringen en cybernasleep."}
 with runtime.dossier() as dossier:
     security = dossier.securities.get_security(effect)
     oud = dossier.evidence.snapshot(security.company_id, oud_id)
@@ -466,10 +471,23 @@ for jaar, posten in (("2025", (261000000, 2564000000, 1944000000)),
     for begrip, getal in zip(("betaalde_rente_buiten_cfo", "capex_totaal", "leasebetalingen"), posten):
         w = use_cases.record_observation(runtime.securities, runtime.evidence, effect,
             ObservationInput(begrip, jaar, str(getal), "EUR", doc.id, 17, bron), nu())
-        use_cases.record_choice(runtime.securities, runtime.evidence, effect,
-            ChoiceInput(begrip, jaar, "document", bron, origin=str(w.id)), nu())
+        overzicht = use_cases.confirmation(runtime.securities, runtime.evidence, effect, nu()).overview
+        rij = next(r for r in overzicht.rows if r.concept == begrip
+                   and r.period is not None and r.period.label == jaar)
+        if rij.choice_needed:
+            use_cases.record_choice(runtime.securities, runtime.evidence, effect,
+                ChoiceInput(begrip, jaar, "document", bron, origin=str(w.id)), nu())
+        else:
+            assert rij.automatic and rij.usable, rij
+        print("BRONKEUZE", jaar, begrip, rij.status, "expliciet" if rij.choice_needed else "automatisch")
 snapshot = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect,
                                     oud.reference_date, nu()).snapshot
+for jaar, verwacht in (("2025", D(261000000)), ("2024", D(230000000))):
+    rente = next(v for v in snapshot.values if v.concept == "betaalde_rente_buiten_cfo"
+                 and v.period is not None and v.period.label == jaar)
+    assert rente.value == verwacht and rente.sources, rente
+    assert all(b.source_path.strip() and b.value == verwacht for b in rente.sources), rente
+    print("SNAPSHOT LENINGRENTE", jaar, rente.value, rente.sources)
 # De bestaande jaarbrug levert haar rentelast; de proef neemt die als expliciete addback.
 zaad = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
                             snapshot_id=snapshot.id).run
@@ -483,6 +501,10 @@ for scenario, berekend in zip(aannames["scenarios"], zaad.uitvoer["scenarios"]):
 aannames["historische_kasbasis"] = {"waarde": {
     jaar: {"leasebetalingen_buiten_cfo": True, "vindplaats": bron} for jaar in ("2024", "2025")
 }, "reden": bron}
+verklaring = ("De modelkasstroom wijkt af door de margeaanname van 3,4% en de aannames in het "
+              "Basispad; kascapex, betaalde leningrente en leases volgen de broncontrole over 2025.")
+assert len(verklaring) == 163
+aannames["kasbrugafwijking"] = {"waarde": True, "reden": verklaring}
 run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
                            snapshot_id=snapshot.id).run
 assert run.calculation_version == 7
@@ -506,6 +528,15 @@ for scenario in onbewezen["scenarios"]:
 zonder = use_cases.analyse_run(runtime.dossier, onbewezen, effect_id=effect,
                              snapshot_id=snapshot.id).run
 Path("/tmp/kasbrug-onbewezen.pdf").write_bytes(rapport_pdf(runtime.dossier, effect, zonder.id))
+# J1 blijft bewezen, maar op H ontbreken de scenariopunten met een eigen reden.
+h_onbewezen = copy.deepcopy(aannames)
+for scenario in h_onbewezen["scenarios"]:
+    del scenario["jaren"][-1]["kasbasis"]
+zonder_h = use_cases.analyse_run(runtime.dossier, h_onbewezen, effect_id=effect,
+                               snapshot_id=snapshot.id).run
+assert zonder_h.uitvoer["kasbrugtoets"]["rijen"]
+assert not zonder_h.uitvoer["kasbrugtoets"]["scenario_op_h"]
+Path("/tmp/kasbrug-h-onbewezen.pdf").write_bytes(rapport_pdf(runtime.dossier, effect, zonder_h.id))
 # V6-rapportproef op een kopie in geheugen, zonder een opgeslagen run te veranderen.
 v6 = replace(zaad, calculation_version=6)
 Path("/tmp/kasbrug-v6.pdf").write_bytes(render(schema8(
@@ -515,11 +546,13 @@ print("KASBRUG", run.id, "2025", toets["gerealiseerd"]["waarde"], "Basis J1", to
       toets["status"], toets["duiding"], "0 verschillen")
 runtime.dispose()
 PYKAS
-    must dc exec -T api python -c "$(cat "$scratch/kasbrug.py")" "$security_id" "$snapshot_id" <"$aannames"
+    must dc cp "$aannames" api:/tmp/kasbrug-aannames.json
+    must dc exec -T api python -c "$(cat "$scratch/kasbrug.py")" "$security_id" "$snapshot_id" /tmp/kasbrug-aannames.json
     kasbrug_run=$(awk '/^KASBRUG / {print $2}' "$out")
     run_url "Kasbrug 2025 tegenover Basis J1 (klik Rapport)" "$security_id" "$kasbrug_run"
     must dc exec -T api pdftotext -raw /tmp/kasbrug.pdf /tmp/kasbrug.txt
     must dc exec -T api pdftotext -raw /tmp/kasbrug-onbewezen.pdf /tmp/kasbrug-onbewezen.txt
+    must dc exec -T api pdftotext -raw /tmp/kasbrug-h-onbewezen.pdf /tmp/kasbrug-h-onbewezen.txt
     must dc exec -T api pdftotext -raw /tmp/kasbrug-v6.pdf /tmp/kasbrug-v6.txt
     must dc exec -T api python -c '
 import json
@@ -541,7 +574,12 @@ for pagina, bedragen in ((p[1], [t["gerealiseerd"]["waarde"], *[r["waarde"] for 
         tekst = f"{Decimal(bedrag) / deler:.1f}".replace(".", ",")
         assert tekst in pagina, (tekst, pagina)
 onbewezen = Path("/tmp/kasbrug-onbewezen.txt").read_text().split("\f")
-assert "Modelkasbasis is onbewezen" in onbewezen[1], onbewezen[1]
+assert "kasbasis op H is onbewezen of ongelijk" in onbewezen[1], onbewezen[1]
+h_onbewezen = Path("/tmp/kasbrug-h-onbewezen.txt").read_text().split("\f")
+assert "kasbasis op H is onbewezen of ongelijk" in h_onbewezen[1], h_onbewezen[1]
+assert "Kasbrugtoets" in h_onbewezen[3]
+assert " ".join(t["redenen"]).strip() in " ".join(p[3].split()), p[3]
+print("PDF MARGEVARIANT 3,4%: volledige reden", len(" ".join(t["redenen"])), "tekens")
 assert t["definitie"] in onbewezen[1]
 print("PDF KASBRUG p. 2 en p. 4: definitie, bedragen en status bewezen")'
 }
@@ -1929,6 +1967,7 @@ stap_kasblokken() {
             'omslag_k_e', output->'omslag_k_e',
             'ev_p0', output->'historie'->'bij_p0'->'ev_ebitda',
             'ev_band', output->'historie'->'ev_band',
+            'kasbrugtoets', output->'kasbrugtoets',
             'uitkeringsbasis', output->'methode'->'uitkeringsbasis',
             'basis', (SELECT jsonb_build_object(
                 'v0', s->'waardering'->'v0', 'potentieel', s->'opwaarts_potentieel',
@@ -2062,29 +2101,31 @@ if band.get("laag") is not None and band.get("hoog") is not None:
           {v + "×" for v in vormen(band["hoog"], 1)})
 else:
     toont(p3, "bandlacune", "band [ontbreekt: " + band["reden"].rstrip(".") + "]")
-# P. 4, Resultaat 2 en 3: jaarbrug J1 en kasbuffer van het Basispad, op hun eigen schaal.
-eenheid = re.search(r"Kasbrug J1 · Basispad (?:(mrd|mln) )?EUR · J1 vanaf ", p4)
-assert eenheid, ("p. 4", "kasbrug")
+# P. 4: v7-kasbrugtoets uit de opgeslagen run; de kasbuffer heeft haar eigen schaal.
+toets = run["kasbrugtoets"]
+assert "Kasbrugtoets" in p4 and toets["definitie"] in p4
+assert toets["status"] in p4
+for reden in toets["redenen"]:
+    assert reden in p4, ("kasbrugreden", reden)
+brug_eenheid = re.search(r"(?:(mrd|mln) )?EUR · \S+ / Basis J1 / verschil", p4)
+assert brug_eenheid, ("p. 4", "kasbrugtoets-eenheid")
+brug_schaal = Decimal({"mrd": "1e9", "mln": "1e6", None: "1"}[brug_eenheid[1]])
+rijen = list(toets["rijen"])
+if rijen:
+    rijen.append({"naam": "Vrije kasstroom", "gerealiseerd": toets["gerealiseerd"]["waarde"],
+                  "basis_j1": toets["basis_j1"], "verschil": toets["verschil"]})
+for rij in rijen:
+    toont(p4, rij["naam"], rij["naam"] + " ",
+          vormen(rij["gerealiseerd"], 1, brug_schaal), " ",
+          vormen(rij["basis_j1"], 1, brug_schaal), " ",
+          vormen(rij["verschil"], 1, brug_schaal))
+eenheid = re.search(r"Kasbuffer · Basispad (?:(mrd|mln) )?EUR · jaarultimo", p4)
+assert eenheid, ("p. 4", "kasbuffer")
 schaal = Decimal({"mrd": "1e9", "mln": "1e6", None: "1"}[eenheid[1]])
 def bedrag(waarde):
     return vormen(waarde, 1, schaal)
 grondslag = run["uitkeringsbasis"]
-label, voetnoot = {"capaciteit": ("Uitkeerbaar", "economische uitkeringscapaciteit"),
-                   "beleid": ("Dividend volgens beleid", "dividendbeleid")}[grondslag]
-j1 = basis["j1"]
-rijen = [("Beginkas ", j1["begin"]["cash"]), ("+ Operationele kasstroom ", j1["cfo"]),
-         ("− Investeringen ", j1["capex"]), ("+ Nieuwe schuld ", j1["nieuwe_schuld"]),
-         ("− Aflossing ", j1["aflossing"]), ("FCFE ", j1["cash_fcfe"])]
-for naam, veld, teken in (("Emissieopbrengst", "emissieopbrengst", "+"),
-                          ("Inkoopcash", "inkoopcash", "−")):
-    if Decimal(str(j1[veld])) != 0:
-        rijen.append((f"{teken} {naam} ", j1[veld]))
-    else:
-        assert naam not in p4, ("p. 4", naam, "bij nul")
-rijen += [(f"− {label} ", j1["dividend"]), ("= Eindkas ", j1["eind"]["cash"]),
-          ("Buffer ", j1["buffer"])]
-for naam, waarde in rijen:
-    toont(p4, naam.strip(), naam, bedrag(waarde))
+voetnoot = {"capaciteit": "economische uitkeringscapaciteit", "beleid": "dividendbeleid"}[grondslag]
 toont(p4, "voetnoot", "Kasbrug en kasbuffer: Basispad van de run (M); grondslag dividend: "
       + voetnoot + ".")
 eenheid_buffer = (eenheid[1] + " " if eenheid[1] else "") + "EUR · jaarultimo"

@@ -1178,7 +1178,7 @@ def _kasfan(ctx: _Context) -> Data:
     return {
         "title": f"{definitie} ({schaal} {ctx.valuta})",
         "cashbasis": True,
-        "reason": reden or "Scenariokasbasis is onbewezen.",
+        "reason": "Scenariopunten ontbreken: kasbasis op H is onbewezen of ongelijk.",
         "history": punten,
         "ends": einden,
         "history_reason": "Historische kasbasis onbewezen of begrippen ontbreken.",
