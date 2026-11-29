@@ -72,7 +72,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 13
+CATALOG_VERSION = 14
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -199,10 +199,19 @@ CATALOG: tuple[Concept, ...] = (
         "D",
     ),
     # Kasstroom
+    _eur(
+        "betaalde_rente_buiten_cfo",
+        "Betaalde rente buiten CFO, exclusief leasebetalingen; 0 bij bewezen afwezigheid",
+        _PER_FISCAL_YEAR,
+        "E→D",
+        _PER_FISCAL_YEAR,
+        sign=_NN,
+    ),
     _eur("operationele_kasstroom", "Operationele kasstroom (CFO)", _P, "E→D", _PER_FISCAL_YEAR),
     _eur(
         "capex_totaal",
-        "Capex totaal (materieel en immaterieel), positief is uitgave",
+        "Bruto kascapex totaal (materieel en immaterieel), exclusief niet-contante "
+        "leaseactivering; positief is uitgave",
         _P,
         "E→D",
         _PER_FISCAL_YEAR,
@@ -263,8 +272,8 @@ CATALOG: tuple[Concept, ...] = (
         sign=_NN,
     ),
     _eur(
-        "vrije_kasstroom_ahold",
-        "Vrije kasstroom volgens Ahold-definitie (controle tegen eigen berekening)",
+        "vrije_kasstroom_onderneming",
+        "Gepubliceerde vrije kasstroom; definitie verplicht in de vindplaats",
         _P,
         "D",
     ),

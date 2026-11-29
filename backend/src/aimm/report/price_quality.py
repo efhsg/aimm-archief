@@ -218,11 +218,11 @@ def _unavailable(reason: str) -> str:
 
 
 def fan(p: Pen, d: Data, x: float, y: float, w: float) -> None:
-    p.text(d["title"], x, y, w, 12, True, maxh=18)
+    p.text(d["title"], x, y, w, 8 if d.get("cashbasis") else 12, True, maxh=24)
     history = d.get("history", [])
     ends = d.get("ends", [])
     guide = d.get("guidance")
-    if not ends:
+    if not ends and (not history or not d.get("cashbasis")):
         p.text(
             _unavailable(d.get("reason", "vergelijkbare historie of modelreeks ontbreekt.")),
             x,
@@ -233,8 +233,10 @@ def fan(p: Pen, d: Data, x: float, y: float, w: float) -> None:
             maxh=62,
         )
         return
+    if not ends and d.get("cashbasis"):
+        p.text(d["reason"], x + w / 2, y + 50, w / 2, 8, color=MUTED, maxh=60)
     scale = w / 245
-    top = y + 20
+    top = y + (28 if d.get("cashbasis") else 20)
     vals = (
         [r["value"] for r in history]
         + [r["value"] for r in ends]

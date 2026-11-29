@@ -362,9 +362,18 @@ def los_op(
     houdgrens = None if grens is None else _decimaal(grens, "houdgrens")
     aanvullend: Document = {
         pad: waarden.pop(pad)
-        for pad in ("uitkeringen", "alternatieven", "gevoeligheden", "waarderingsbasis")
+        for pad in (
+            "uitkeringen",
+            "alternatieven",
+            "gevoeligheden",
+            "waarderingsbasis",
+            "historische_kasbasis",
+            "kasbrugafwijking",
+        )
         if pad in waarden
     }
+    if "kasbrugafwijking" in aanvullend and "kasbrugafwijking" not in redenen:
+        raise ValueError("kasbrugafwijking vereist een waarde met een reden")
     aanvullend["historie"] = list(snapshot.historie)
     invoer = rekeninvoer(waarden)
     if houdgrens is not None and not 0 <= houdgrens <= invoer.q:

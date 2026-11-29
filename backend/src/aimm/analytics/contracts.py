@@ -87,6 +87,22 @@ class Aandelentransactie:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Kasbasis:
+    """Kascapex zonder leaseactivering en betalingen buiten CFO, met bewijs.
+
+    Rentelast is de al in model-CFO verwerkte last voor deze betalingen.
+    De vindplaats bewijst de gelijke definitie met het gerealiseerde boekjaar.
+    """
+
+    kascapex: Decimal
+    betaalde_rente_buiten_cfo: Decimal
+    leasebetalingen_buiten_cfo: Decimal
+    rentelast_in_cfo: Decimal
+    vindplaats: str
+    gelijke_kasbasis: bool = True
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Jaarinvoer:
     omzetgroei: Decimal
     ebitmarge: Decimal
@@ -108,6 +124,7 @@ class Jaarinvoer:
     dividendvloer: Decimal
     payout: Decimal
     cashbeleid: Cashbeleid
+    kasbasis: Kasbasis | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

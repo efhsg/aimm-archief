@@ -197,6 +197,8 @@ const CONCEPT_NAMES: Record<string, string> = {
   inkoop_eigen_aandelen: "Inkoop eigen aandelen",
   opname_schuld: "Opname van schuld",
   aflossing_schuld: "Aflossing van schuld",
+  betaalde_rente_buiten_cfo: "Betaalde rente buiten CFO",
+  vrije_kasstroom_onderneming: "Vrije kasstroom onderneming",
   vrije_kasstroom_ahold: "Vrije kasstroom (Ahold)",
   liquide_middelen: "Liquide middelen",
   kortlopende_beleggingen: "Kortlopende beleggingen",

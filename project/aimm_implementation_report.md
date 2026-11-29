@@ -4451,3 +4451,53 @@ weggevallen bron zijn na review weer verwijderd: de Director weegt de foutregels
 `artifacts/deploy-20261128T104400Z.log`. Back-up vooraf: `/srv/aimm-backups/aimm-20261128T104406Z-manual.dump`.
 
 DEPLOY GESLAAGD: aimm-dev op f6572b5.
+
+## Kasbrug-kruistoets — bouw (29 november 2026)
+
+Opdracht: [spec](../.ai/features/kasbrug-kruistoets/spec.md), ongewijzigd.
+
+| Eis | Wijziging en uitvoeringsbewijs |
+|---|---|
+| Catalogus v14 | `evidence/catalog.py` voegt betaalde rente buiten CFO exclusief leases toe, definieert bruto kascapex en gebruikt de generieke gepubliceerde vrije kasstroom met definitie in de vindplaats. De bestaande volledigheidstest volgt v14. `test_v13_snapshot_levert_generieke_vrije_kasstroom_zonder_mutatie` bewijst de vertaling van het oude begrip bij lezen naar analyse-invoer; het snapshot verandert niet. |
+| Historie op kasbasis | `analytics/kasbrug.py` rekent CFO min bruto kascapex en beide betalingen buiten CFO. `test_leases_in_cfo_niet_nogmaals_aftrekken_en_ontbrekend_is_geen_nul` onderscheidt binnen/buiten CFO, ontbrekende rente en expliciete nul. |
+| Jaarbrug en sluitende toets | `Kasbasis` in het bestaande jaarcontract geeft kascapex, beide betalingen, de reeds verwerkte rentelast en vindplaats door. `projection.py` telt de rentelast terug en verwerkt betalingen precies eenmaal. `test_gecombineerde_lease_en_rentelast_tellen_een_keer`: zes vooraf bepaalde rijen, gerealiseerd 21, Basis J1 25, verschil 4, definitieverschil 2, aansluiting binnen A.13; negatieve capex en een addback boven de modelrentelast worden geweigerd. |
+| Status en opslag | `test_statussen_en_nulnoemer` toetst aansluitend, verklaard/onverklaard afwijkend, exact 10%, negatieve noemer en nul. Bewezen H-punten blijven beschikbaar bij een nulnoemer; alleen de vergelijking krijgt status met reden. `test_onbruikbare_invoer` toetst ontbrekende begrippen en ongelijke/onbewezen kasbasis. `test_onverklaard_wordt_opgeslagen_v7_herhaalt_en_v6_weigert` voert de publieke Runs-route met geheugenopslag uit: onverklaard wordt opgeslagen, v7 herhaalt met nul verschillen, v6 weigert. |
+| Rapport v7 en v6 | De adapter leest uitsluitend opgeslagen kasbrug- en historiebedragen; p. 2 gebruikt H-punten met bewijs, p. 4 de vergelijkingstabel. PDF-tekstproef: drie volledige vijfpagina-PDF's, v7 met dezelfde definitie en bedragen op p. 2/4, onbewezen modelkasbasis met reden op p. 2, v6 met ‘niet in deze versie’. Log `artifacts/kasbrug-pdf.log`, PDF's en uitgelezen tekst `artifacts/kasbrug-{v7,onbewezen,v6}.{pdf,txt}`. |
+| Zware proef | Vier Ahold-scenario's, vier modeljaren, H=3, bestaande modelaannames en bronbedragen 2025 uit de bewaarde Q4-teksten en canonical-broncontrole. Expliciet synthetische koers/aandelenstand. Gerealiseerd 2.220.000.000, Basis J1 2.049.659.338,80, verschil −170.340.661,20; definitieverschil 380.000.000; aansluitend. Alle zes rijverschillen sluiten op het totaal. Uitvoering via rekenkern → rapportadapter → volledige PDF → uitgelezen tekst. Dit is een lokale fixtureproef, geen live-import of databaseproef. Log `artifacts/kasbrug-realistisch.log`, script/PDF/tekst in dezelfde map. |
+
+Nieuwe invoer: per modeljaar `kasbasis` met `kascapex`, `betaalde_rente_buiten_cfo`,
+`leasebetalingen_buiten_cfo`, `rentelast_in_cfo`, `vindplaats` en optioneel
+`gelijke_kasbasis` (onwaar geeft ongelijke kasbasis). `historische_kasbasis` bevat per
+boekjaar `leasebetalingen_buiten_cfo` als boolean en de vindplaats. De optionele aanname
+`kasbrugafwijking` vereist een reden. Deze invoer volgt het bestaande aannamepad en wordt
+met de run bewaard; er is geen nieuwe leesroute met netwerkverkeer.
+
+Gewijzigde bestanden: `analytics/{contracts,api,projection,_run_input,run_output,kasbrug}.py`,
+`application/{use_cases,rapport_schema}.py`, `evidence/catalog.py`,
+`report/{company,price_quality}.py`, de begripsnamen in `dossier-overview.tsx`,
+`tests/test_kasbrug.py`, de bestaande catalogus-/rekenversietests en
+`scripts/verify-ahold-keten-live.sh`. De ketenproef heeft een eigen stap `kasbrug` voor dit
+featuredossier: documentwaarnemingen met vindplaats, nieuwe v7-run, herhaling, ongewijzigd
+oud snapshot en PDF-tekstcontroles, inclusief een v6-proefkopie in geheugen.
+
+Controles:
+
+- `sh scripts/check.sh`: exit 0, `LAAG 1 GESLAAGD`; 714 eenheidstests geslaagd,
+  lint, typen, importgrenzen, frontend en API-typecontrole. Log `artifacts/kasbrug-check.log`.
+- `uv run --locked --project backend pytest backend/tests/test_kasbrug.py -q`: exit 0,
+  10 tests geslaagd; log `artifacts/kasbrug-unit.log` (dezelfde tests ook in laag 1).
+- `uv run --locked --with pypdf --project backend python artifacts/kasbrug-realistisch.py`:
+  exit 0; log `artifacts/kasbrug-realistisch.log`. Pypdf uitsluitend tijdelijk voor de
+  tekstinspectie; projectdependencies en lockfiles veranderen niet.
+- `sh -n scripts/verify-ahold-keten-live.sh` en compilatie van de ingebedde kasbrug-Python:
+  exit 0. `git diff --check`: exit 0.
+- `PROMPTMANAGER_TASK_PATH=.ai/features/kasbrug-kruistoets sh scripts/verify-ahold-keten-live.sh --acceptatie`:
+  op de schone checkpointcommit `c424b34` exit 1 in stap 1: het gebonden project
+  `pm36-wt272-6536a9` heeft geen containers. Log `artifacts/kasbrug-live.log` en
+  `artifacts/verify-ahold-keten-live-20261129T201419Z.log`. De eerdere poging stopte
+  op de vereiste schone commit (`artifacts/kasbrug-live-start.log`). De stap `kasbrug`
+  met live-data en daadwerkelijke PostgreSQL-opslag is dus nog niet uitgevoerd.
+
+Open: de aangewezen `project/aimm_development_standards.md` bestaat niet; de bestaande
+`.claude/rules/coding-standards.md` en Securities-grenzen zijn gevolgd. Er is geen
+specwijziging of wijziging aan bestaande opgeslagen runs/snapshots uitgevoerd.

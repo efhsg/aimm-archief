@@ -27,6 +27,8 @@ from aimm.analytics.decision import (
     stock_distribution,
     uitkeringsrendement,
 )
+from aimm.analytics.kasbrug import gerealiseerd
+from aimm.analytics.kasbrug import toets as kasbrugtoets
 from aimm.analytics.projection import EEN, NUL, controle
 from aimm.analytics.returns import (
     benodigde_verkoop,
@@ -161,8 +163,6 @@ def _jaarmaatstaven(waarden: dict[str, Decimal], vorige: dict[str, Decimal] | No
     ebit = waarden.get("bedrijfsresultaat_ifrs")
     afschrijving = waarden.get("afschrijvingen_amortisatie")
     omzet = waarden.get("netto_omzet")
-    cfo = waarden.get("operationele_kasstroom")
-    capex = waarden.get("capex_totaal")
     ebitda = ebit + afschrijving if ebit is not None and afschrijving is not None else None
     schuld = waarden.get("bruto_schuld_zonder_leases")
     leases = waarden.get("leaseverplichtingen")
@@ -197,11 +197,6 @@ def _jaarmaatstaven(waarden: dict[str, Decimal], vorige: dict[str, Decimal] | No
             if ebit is not None and omzet is not None and omzet > NUL
             else niet_van_toepassing("EBIT of positieve netto-omzet ontbreekt.")
         ),
-        "cash_fcf": document_van(
-            Maat(cfo - capex, "bruikbaar", ())
-            if cfo is not None and capex is not None
-            else niet_van_toepassing("Operationele kasstroom of capex ontbreekt.")
-        ),
         "underlying_marge": document_van(
             _quotient(
                 waarden.get("underlying_bedrijfsresultaat"),
@@ -234,7 +229,9 @@ def kasrendement_j1(uitvoer: Uitvoer, invoer: Invoer) -> Maat:
     )
 
 
-def _historie(rijen: Json, invoerwaarden: Document, uitvoer: Document) -> Document:
+def _historie(
+    rijen: Json, invoerwaarden: Document, uitvoer: Document, kasbasis: Json = None
+) -> Document:
     boekjaren: list[Json] = []
     kw_reeks: list[tuple[str, Decimal]] = []
     ev_reeks: list[tuple[str, Decimal]] = []
@@ -258,13 +255,17 @@ def _historie(rijen: Json, invoerwaarden: Document, uitvoer: Document) -> Docume
             kw_reeks.append((laatste_jaar, multiples.kw.waarde))
         if multiples.ev_ebitda.waarde is not None and multiples.ev_ebitda.status == "bruikbaar":
             ev_reeks.append((laatste_jaar, multiples.ev_ebitda.waarde))
+        maatstaven = _jaarmaatstaven(waarden, vorige if direct else None)
+        maatstaven["cash_fcf"] = gerealiseerd(
+            dict(waarden), kasbasis.get(laatste_jaar) if isinstance(kasbasis, dict) else None
+        )
         boekjaren.append(
             {
                 "jaar": laatste_jaar,
                 "begin": jaar["begin"],
                 "einde": jaar["einde"],
                 "koers": koers,
-                "maatstaven": _jaarmaatstaven(waarden, vorige if direct else None),
+                "maatstaven": maatstaven,
                 "multiples": document_van(multiples),
             }
         )
@@ -578,7 +579,10 @@ def bereken_run(invoer: Invoer, opgelost: Document) -> Document:
             "gevoeligheden": _gevoeligheden(
                 invoer, extra.get("gevoeligheden"), houdgrens, herkomst
             ),
-            "historie": _historie(extra["historie"], invoerwaarden, uitvoer),
+            "historie": _historie(
+                extra["historie"], invoerwaarden, uitvoer, extra.get("historische_kasbasis")
+            ),
+            "kasbrugtoets": kasbrugtoets(invoer, uitvoer, extra, herkomst),
             "kasrendement_j1": document_van(kasrendement_j1(basis, invoer)),
             "waardering": {
                 **_waardering(basis, invoer, houdgrens, houdprijs),
