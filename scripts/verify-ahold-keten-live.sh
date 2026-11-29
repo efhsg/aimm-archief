@@ -552,7 +552,7 @@ PYKAS
     must dc cp "$aannames" api:/tmp/kasbrug-aannames.json
     must dc exec -T api python -c "$(cat "$scratch/kasbrug.py")" "$security_id" "$snapshot_id" /tmp/kasbrug-aannames.json
     kasbrug_run=$(awk '/^KASBRUG / {print $2}' "$out")
-    run_url "Kasbrug 2025 tegenover Basis J1 (klik Rapport)" "$security_id" "$kasbrug_run"
+    run_url "Kasbrug 2025 tegenover Basis J1 (klik Rapport maken)" "$security_id" "$kasbrug_run"
     must dc exec -T api pdftotext -raw /tmp/kasbrug.pdf /tmp/kasbrug.txt
     must dc exec -T api pdftotext -raw /tmp/kasbrug-onbewezen.pdf /tmp/kasbrug-onbewezen.txt
     must dc exec -T api pdftotext -raw /tmp/kasbrug-h-onbewezen.pdf /tmp/kasbrug-h-onbewezen.txt
@@ -2135,7 +2135,8 @@ def bedrag(waarde):
     return vormen(waarde, 1, schaal)
 grondslag = run["uitkeringsbasis"]
 voetnoot = {"capaciteit": "economische uitkeringscapaciteit", "beleid": "dividendbeleid"}[grondslag]
-toont(p4, "voetnoot", "Kasbrug en kasbuffer: Basispad van de run (M); grondslag dividend: "
+toont(p4, "voetnoot", "Kasbrug: gerealiseerd uit het snapshot (F), Basis J1 uit de run (M); "
+      "kasbuffer: Basispad van de run (M); grondslag dividend: "
       + voetnoot + ".")
 eenheid_buffer = (eenheid[1] + " " if eenheid[1] else "") + "EUR · jaarultimo"
 # Kasbuffer per pagina: p. 4 vanaf de kolomkoppen tot 'Bronnen per boekjaar', daarna elke

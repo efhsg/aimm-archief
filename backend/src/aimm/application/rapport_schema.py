@@ -1751,7 +1751,12 @@ def _pagina4(ctx: _Context) -> Data:
             (deler, eenheid),
         ),
         **_kasblokken(ctx, basis),
-        "cash_note": "Kasbrug en kasbuffer: Basispad van de run (M); grondslag dividend: "
+        "cash_note": (
+            "Kasbrug: gerealiseerd uit het snapshot (F), Basis J1 uit de run (M); "
+            "kasbuffer: Basispad van de run (M); grondslag dividend: "
+            if ctx.invoer.run.calculation_version >= 7
+            else "Kasbrug en kasbuffer: Basispad van de run (M); grondslag dividend: "
+        )
         + _UITKERINGSGRONDSLAG[_uitkeringsbasis(ctx)][1]
         + ".",
     }
