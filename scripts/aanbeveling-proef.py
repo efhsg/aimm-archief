@@ -44,7 +44,8 @@ try:
         document = use_cases.add_document(runtime.securities, runtime.evidence,
             runtime.document_storage, runtime.document_file_lock, security.id,
             DocumentUpload("proefadvies.txt", "text/plain",
-                           ("Synthetische periodedekking; " + sys.argv[3]).encode(), "overig"), now())
+                           ("Synthetische periodedekking; " + sys.argv[3]).encode(), "overig",
+                           "Synthetische ketenproef voor adviesopslag"), now())
         extraction = use_cases.start_extraction(runtime.evidence, security.id, document.document.id, now())
         use_cases.run_extraction(runtime.evidence, runtime.document_reader, security.id,
                                  document.document.id, extraction.run_id, now)

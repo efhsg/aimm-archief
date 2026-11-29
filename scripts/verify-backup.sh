@@ -70,8 +70,24 @@ analyse_variant() {
 }
 
 backup_advice() {
-    printf '%s\n' '{"uitkomst":"HOUDEN","these":"Back-upproef","dragende_aannames":["EBIT-marge 10%"],"tegenbewijs":"Marge onder 8%","auteur":"Back-upproef"}' |
-        dc exec -T api aimm aanbeveling vastleggen "$1"
+    # Vooraf gevuld historisch advies: deze proef toetst behoud bij back-up en herstel.
+    dc exec -T api python - "$1" <<'PYADVIES'
+import sys
+from datetime import UTC, datetime
+from uuid import UUID
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.equity_intelligence.contracts import AanbevelingInput
+runtime = Runtime(load_settings())
+try:
+    with runtime.equity_intelligence() as equity:
+        record = equity.recommend(UUID(sys.argv[1]), AanbevelingInput(
+            "HOUDEN", "Back-upproef", ("EBIT-marge 10%",), "Marge onder 8%", "Back-upproef"),
+            datetime.now(UTC))
+    print("Aanbeveling", record.id)
+finally:
+    runtime.dispose()
+PYADVIES
 }
 
 # SQL als aimm_app; `run`, zodat een weigering gecontroleerd kan worden. Een SQL-fout

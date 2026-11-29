@@ -964,12 +964,17 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
       <AnalysisCard run={run} runs={runs} snapshots={snapshots} newer={newer} created={created} reselection={reselection}
         securityId={securityId} onLocked={onLocked} onCreated={onCreated} onPanel={onPanel} />
       <AdviceCard run={run} securityId={securityId} onLocked={onLocked}
-        onStarted={(order) => setDetail({ data: { ...run, aanbevelingsopdracht: order } })}
+        onStarted={(order) => {
+          setDetail((current) => current && "data" in current ?
+            { data: { ...current.data, aanbevelingsopdracht: order } } : current);
+          setAttempt((value) => value + 1);
+        }}
         onSaved={(decision) => {
-          setDetail({ data: {
-            ...run, beslissingen: [decision, ...run.beslissingen],
-            samenvatting: { ...run.samenvatting, keuze: decision.keuze },
-          } });
+          setDetail((current) => current && "data" in current ? { data: {
+            ...current.data, beslissingen: [decision, ...current.data.beslissingen],
+            samenvatting: { ...current.data.samenvatting, keuze: decision.keuze },
+          } } : current);
+          setAttempt((value) => value + 1);
           onChanged();
         }} />
     </>;
