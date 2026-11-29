@@ -18,18 +18,50 @@ versiegebonden tests, kerntests, HTTP/PDF-proef en Ahold-ketenproef.
 
 ## Uitvoering
 
-- `uv run --locked pytest tests/test_sensitivity.py`: exit 0, 3 geslaagd.
+- `uv run --locked pytest tests/test_sensitivity.py tests/test_analytics.py tests/test_kasbrug.py -q`: exit 0, 94 geslaagd;
+  `artifacts/gevoeligheidsraster-kern.log`.
 - `uv run --locked pytest tests/test_rapport.py -q`: exit 0, 93 geslaagd;
   `artifacts/gevoeligheidsraster-rapport.log`.
-- Eerste PostgreSQL/HTTP-proef: exit 0, EUR en USD beide geslaagd;
-  `artifacts/gevoeligheidsraster-http.log`. Uitgebreide herhaling loopt nog.
+- `docker compose run --rm test pytest tests/test_sensitivity_integration.py tests/test_runopslag_integration.py tests/test_nieuwe_analyse_integration.py -q -p no:cacheprovider`: exit 0, 27 geslaagd;
+  `artifacts/gevoeligheidsraster-http.log`. EUR, USD, kasbuffervervolg, overloop, v6 en herhaling zijn hierin getoetst. Acht bestaande SQLAlchemy-deprecatiewaarschuwingen.
+  Een eerdere herhaling werd onderbroken door de gelijktijdige herstart van de proefdatabase; de succesvolle herhaling draaide afzonderlijk.
 - `uv run --locked lint-imports`: exit 0, 15 contracten intact;
   `artifacts/gevoeligheidsraster-imports.log`.
 - `sh scripts/api-types.sh`: exit 0, OpenAPI en TypeScript opnieuw gegenereerd;
   `artifacts/gevoeligheidsraster-api-typen.log`.
-- Overige gerichte controles en de live-proef worden hieronder aangevuld.
+- `uv run --locked mypy`: exit 0, 181 bestanden; `artifacts/gevoeligheidsraster-typen.log`.
+- `uv run --locked ruff check .`: exit 0; `artifacts/gevoeligheidsraster-lint.log`.
+- `uv run --locked ruff format --check .`: exit 0, 181 bestanden;
+  `artifacts/gevoeligheidsraster-format.log`.
+- `sh scripts/api-types.sh --check`: exit 0; `artifacts/gevoeligheidsraster-api-drift.log`.
+- `pnpm exec tsc --noEmit`: exit 0; `artifacts/gevoeligheidsraster-frontend-typen.log`.
+- `sh scripts/verify-select.sh --check`, `sh -n scripts/verify-ahold-keten-live.sh` en
+  `git diff --check`: exit 0.
+- `PROMPTMANAGER_TASK_PATH=.ai/features/gevoeligheidsraster sh scripts/verify-ahold-keten-live.sh --acceptatie`:
+  exit 0, `artifacts/verify-ahold-keten-live-20261129T211206Z.log`.
+  Broncode `ad186abcc35b651a179384868db950ce02662e2e`, schone werkboom aan begin en einde.
+  De proef gebruikte een warme bronbasis en duurde 76,0 seconden. Twee eerdere pogingen
+  legden fouten in de proefcode bloot: een lokaal gedefinieerde downloadfunctie en de
+  afgesloten standaardinvoer van de testwrapper. Beide zijn in het bestaande script hersteld.
 - Volgens `.claude/rules/testing.md` voert de server in deze lus `sh scripts/check.sh`
   en de volledige integratiesuite uit; die zijn in deze stap niet als geheel gedraaid.
+
+## Waargenomen Ahold-uitvoer
+
+De P/FCFE-run `b07b745e-54eb-49eb-948a-67971552a4dc` heeft H = 3 en N = 4.
+`aimm analyse herhaal` geeft 0 verschillen. Alle 25 celteksten, alle vijf FCFE-rijwaarden,
+de verkoopvergelijking en de rendementsregel staan op weergaveprecisie in de opgehaalde PDF.
+
+| Onderdeel | Opgeslagen uitkomst | PDF |
+|---|---|---|
+| Middencel | IRR 0,037861235551333096941916548114232; VERKOPEN; FCFE J1 1.864.348.238,8 | 3,8%; VERKOPEN; €1,86 mrd |
+| +1 pp en ×1,2 | IRR 0,227759644092182315720373471922449; KOPEN; FCFE J1 2.587.065.464,8 | 22,8%; KOPEN; €2,59 mrd |
+| Omslaggewicht | 10,77650495231084171263852278244146 pp op Positief, naar HOUDEN | +10,78 pp op Positief |
+| Basis op H | Gekozen verkoop tegenover economische P[H], opgeslagen referentiemultiple | verkoop €33,91 (P/FCFE 14,0×); economisch €55,92 |
+| Omslag-kₑ | niet van toepassing; Geen k_e-zoekinterval opgegeven. | Dezelfde status en reden; aangeduid als economische verkoop bij K(q) = P0 |
+
+[Run in de proefomgeving](http://pm36-wt274-f519ce.localhost:8505/aandelen/399ae9cd-07c4-4606-a3fa-f058cf1d66ef#analyse/b07b745e-54eb-49eb-948a-67971552a4dc).
+De HTTP-proef toetst aanvullend een bronmarkering tot p. 5 en bedragen in USD.
 
 ## Beperkingen in de aangeleverde opdracht
 
