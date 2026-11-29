@@ -92,6 +92,7 @@ def test_geldig_advies_en_kopen_alleen_met_q() -> None:
         (lambda a: a["onderbouwing"].pop("risico"), "risico"),
         (lambda a: a["onderbouwing"]["kans"].update(bronnen=[]), "minstens één bron"),
         (lambda a: a["onderbouwing"]["kans"].update(tekst="Zonder kop"), "kop"),
+        (lambda a: a["onderbouwing"]["kans"].update(tekst=" " * 40 + "A: tekst"), "kop"),
         (lambda a: a["onderbouwing"]["risico"].update(tekst="k" * 301), "300"),
         (lambda a: a["onderbouwing"]["volgmoment"].update(datum="2026-11-21"), "na de koersdatum"),
         (lambda a: a["onderbouwing"]["volgmoment"].update(datum="geen datum"), "geef een datum"),

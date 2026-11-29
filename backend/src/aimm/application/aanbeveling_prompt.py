@@ -21,10 +21,11 @@ def _object(properties: dict[str, object]) -> dict[str, object]:
 _TEXT: dict[str, object] = {"type": "string"}
 _BRON = _object({"document_id": _TEXT, "positie": {"type": "integer", "minimum": 1}})
 _BRONNEN = {"type": "array", "items": _BRON, "minItems": 1}
-_DEEL = _object({"tekst": _TEXT, "bronnen": _BRONNEN})
+_OORDEELTEKST = {"type": "string", "minLength": 1, "maxLength": 300}
+_DEEL = _object({"tekst": _OORDEELTEKST, "bronnen": _BRONNEN})
 _VOLG = _object(
     {
-        "tekst": _TEXT,
+        "tekst": _OORDEELTEKST,
         "bronnen": _BRONNEN,
         "datum": _TEXT,
         "drempel": _object({"begrip": _TEXT, "periode": _TEXT, "waarde": {"type": "number"}}),

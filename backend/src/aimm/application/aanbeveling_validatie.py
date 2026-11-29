@@ -35,7 +35,7 @@ def geldigheid(  # noqa: PLR0912 — elke contractweigering heeft haar eigen red
             raise ValueError(f"{veld}: onderbouwing met bron vereist")
         tekst = delen[veld].tekst
         kop, scheiding, _ = tekst.partition(": ")
-        if not scheiding or not 1 <= len(kop.strip()) <= 40:
+        if not scheiding or not kop.strip() or not 1 <= len(kop) <= 40:
             raise ValueError(f"{veld}: kop vóór ': ' van 1 tot 40 tekens vereist")
     volg = delen["volgmoment"]
     try:
