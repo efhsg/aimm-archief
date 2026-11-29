@@ -149,6 +149,7 @@ def test_statussen_en_nulnoemer() -> None:
     historie["waarden"]["operationele_kasstroom"] = D(14)
     toets = proef(historie=historie)["kasbrugtoets"]
     assert toets["status"] == "niet van toepassing" and "nulnoemer" in toets["redenen"][0]
+    assert len(toets["scenario_op_h"]) == 4  # Definitie bewezen, ook zonder bruikbare noemer.
 
 
 def test_leases_in_cfo_niet_nogmaals_aftrekken_en_ontbrekend_is_geen_nul() -> None:

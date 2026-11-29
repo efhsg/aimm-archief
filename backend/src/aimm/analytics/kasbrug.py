@@ -49,7 +49,17 @@ def gerealiseerd(waarden: Document, basis: Json) -> Document:
     }
 
 
-def toets(  # noqa: PLR0911, PLR0915 — één toets met redenen bij onbruikbare invoer
+def _scenario_op_h(invoer: Invoer, scenarios: list[Document]) -> list[Json]:
+    einden: list[Json] = []
+    for scenario, berekend in zip(invoer.scenarios, scenarios, strict=True):
+        kas = scenario.jaren[invoer.h - 1].kasbasis
+        if kas is not None and kas.gelijke_kasbasis and kas.vindplaats.strip():
+            eind = cast(list[Document], berekend["jaren"])[invoer.h - 1]
+            einden.append({"rol": scenario.rol, "waarde": eind["cash_fcf"]})
+    return einden
+
+
+def toets(  # noqa: PLR0911 — één toets met redenen bij onbruikbare invoer
     invoer: Invoer, uitvoer: Document, extra: Document, herkomst: Document
 ) -> Document:
     blok: Document = {"definitie": DEFINITIE, "rijen": [], "scenario_op_h": []}
@@ -66,6 +76,7 @@ def toets(  # noqa: PLR0911, PLR0915 — één toets met redenen bij onbruikbare
     if maat["waarde"] is None:
         return blok | maat
     scenarios = cast(list[Document], uitvoer["scenarios"])
+    blok["scenario_op_h"] = _scenario_op_h(invoer, scenarios)
     basisinvoer = next(s for s in invoer.scenarios if s.rol == "basis")
     kas = basisinvoer.jaren[0].kasbasis
     if kas is None or not kas.vindplaats.strip():
@@ -138,11 +149,4 @@ def toets(  # noqa: PLR0911, PLR0915 — één toets met redenen bij onbruikbare
         if afwijkend
         else [],
     )
-    einden: list[Json] = []
-    for scenario, berekend in zip(invoer.scenarios, scenarios, strict=True):
-        kas_h = scenario.jaren[invoer.h - 1].kasbasis
-        if kas_h is not None and kas_h.gelijke_kasbasis and kas_h.vindplaats.strip():
-            eind = cast(list[Document], berekend["jaren"])[invoer.h - 1]
-            einden.append({"rol": scenario.rol, "waarde": eind["cash_fcf"]})
-    blok["scenario_op_h"] = einden
     return blok
