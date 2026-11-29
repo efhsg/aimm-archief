@@ -34,7 +34,7 @@ Status met reden bij onbruikbare invoer.
 - **Eenheidstests (per regel een normaal en een faalgeval):**
   - 2–3 met gecombineerde leasebetaling en rentelast in model-CFO;
   - vaste fixture met vooraf bepaalde rijwaarden, verschillen, totaal en definitieverschil
-    ([MVP A.13-tolerantie](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles));
+    ([MVP A.13-tolerantie](../../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles));
   - drie statussen uit 4 met opslag bij ‘onverklaard’ en status met reden bij nulnoemer,
     ontbrekend begrip of ongelijke of onbewezen kasbasis;
   - snapshot met catalogus v13 levert `vrije_kasstroom_onderneming`.
@@ -42,7 +42,7 @@ Status met reden bij onbruikbare invoer.
 - De PDF-proef voor v6 toont ‘niet in deze versie’ bij de toets.
 - `sh scripts/verify-ahold-keten-live.sh --acceptatie` krijgt stap `kasbrug` met een v7-Ahold-run.
   - Bruikbare vrije kasstroom 2025 en Basis J1 met vindplaatsen. Baseer J1-kascapex, betaalde leningrente
-    en gecombineerde leasebetalingen op de [broncontrole](../../../project/aimm_canonical_validatie.md#3-bevindingen-per-toetspunt).
+    en gecombineerde leasebetalingen op de [broncontrole](../../../../project/aimm_canonical_validatie.md#3-bevindingen-per-toetspunt).
   - Rijverschillen tellen op tot het verschil met Basis J1.
   - PDF-proef toetst op p. 2 titel en status bij onbewezen kasbasis. Beide pagina’s tonen dezelfde definitie
     en opgeslagen bedragen op weergaveprecisie.

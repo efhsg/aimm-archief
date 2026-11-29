@@ -4454,7 +4454,7 @@ DEPLOY GESLAAGD: aimm-dev op f6572b5.
 
 ## Kasbrug-kruistoets — bouw (29 november 2026)
 
-Opdracht: [spec](../.ai/features/kasbrug-kruistoets/spec.md), ongewijzigd.
+Opdracht: [spec](../.ai/features/.archive/kasbrug-kruistoets/spec.md), ongewijzigd.
 
 | Eis | Wijziging en uitvoeringsbewijs |
 |---|---|
@@ -4491,7 +4491,7 @@ Controles:
   tekstinspectie; projectdependencies en lockfiles veranderen niet.
 - `sh -n scripts/verify-ahold-keten-live.sh` en compilatie van de ingebedde kasbrug-Python:
   exit 0. `git diff --check`: exit 0.
-- `PROMPTMANAGER_TASK_PATH=.ai/features/kasbrug-kruistoets sh scripts/verify-ahold-keten-live.sh --acceptatie`:
+- `PROMPTMANAGER_TASK_PATH=.ai/features/.archive/kasbrug-kruistoets sh scripts/verify-ahold-keten-live.sh --acceptatie`:
   op de schone checkpointcommit `c424b34` exit 1 in stap 1: het gebonden project
   `pm36-wt272-6536a9` heeft geen containers. Log `artifacts/kasbrug-live.log` en
   `artifacts/verify-ahold-keten-live-20261129T201419Z.log`. De eerdere poging stopte
