@@ -366,6 +366,7 @@ def _context(invoer: Rapportinvoer) -> _Context:
         else {
             regel.veld: onderbouwingstekst(regel, invoer, bronnen)
             for regel in invoer.aanbeveling.onderbouwing
+            if regel.veld != "volgmoment"
         }
     )
     gewogen = _object(uitvoer.get("gewogen"), "gewogen")

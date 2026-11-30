@@ -1,5 +1,6 @@
 """Volgmoment uit kalender en ongeronde opgeslagen grensafstanden, inclusief PDF-terugval."""
 
+import re
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -11,9 +12,103 @@ import pytest
 from rapport_fixture import rapportinvoer, run_document
 
 from aimm.application.rapport_schema import _context, _volgmoment, schema8
+from aimm.equity_intelligence.contracts import Onderbouwingsregel
 from aimm.evidence.contracts import FiscalPeriod
 from aimm.report import cover, render
 from aimm.report.canvas import Drawing
+
+
+@pytest.mark.parametrize("gedeeld_met", [None, "kwaliteitsoordeel", "kans", "risico"])
+def test_historische_volgmomentbron_alleen_bij_gebruik_door_ander_oordeel(
+    gedeeld_met: str | None, tmp_path: Path
+) -> None:
+    invoer = replace(rapportinvoer(), kalender=kalender())
+    assert invoer.aanbeveling is not None
+    basis = invoer.aanbeveling.onderbouwing[0]
+    eigen, gedeeld = basis.bronnen
+    regels = [
+        Onderbouwingsregel("volgmoment", "Historische publicatie: opnieuw kijken.", (gedeeld,))
+    ]
+    for veld in ("kwaliteitsoordeel", "kans", "risico"):
+        regels.append(
+            replace(
+                basis,
+                veld=cast(Any, veld),
+                bronnen=(gedeeld,) if veld == gedeeld_met else (eigen,),
+            )
+        )
+    invoer = replace(invoer, aanbeveling=replace(invoer.aanbeveling, onderbouwing=tuple(regels)))
+    data = schema8(invoer)
+    bronnen = {b["id"]: b for b in data["sources7"]}
+    publicatie = [
+        b for b in bronnen.values() if b["kind"] == "document" and b["location"] == "passage 1"
+    ]
+    assert bool(publicatie) == (gedeeld_met is not None)
+    namen = {"kwaliteitsoordeel": "Kwaliteit", "kans": "Kans", "risico": "Risico"}
+    for rij in data["audit_page"]["prepared"]["risks"]:
+        if rij["name"] == "Volgmoment":
+            assert rij["signal"] == "M" and rij["source_refs"] == []
+        else:
+            assert rij["signal"] == "O"
+            assert [bronnen[n]["location"] for n in rij["source_refs"]] == [
+                "passage 1" if rij["name"] == namen.get(gedeeld_met or "") else "passage 2"
+            ]
+    (tmp_path / "historisch-volgmoment.pdf").write_bytes(render(data))
+
+
+@pytest.mark.parametrize("koop,houd", [("-.02", ".10"), (".10", "-.02"), (".02", "-.02")])
+@pytest.mark.parametrize("foutpagina", [None, 1, 5])
+def test_ketenproef_eist_exacte_drempelset_binnen_volgmoment(
+    koop: str, houd: str, foutpagina: int | None
+) -> None:
+    """Voer de echte heredoc-controle uit, ook met extra/ontbrekende grens op beide pagina's."""
+    invoer = replace(rapportinvoer(), kalender=kalender())
+    run: Any = invoer.run.uitvoer
+    for veld, afstand in (("koopgrens", koop), ("houdprijs", houd)):
+        run["grensafstanden"][veld]["waarde"] = Decimal(afstand)
+    kop = "proefperiode-bericht · uiterlijk proefdatum"
+    run["afstanden"] = run["grensafstanden"]
+    run["koopgrens"] = run["gewogen"]["koopgrens"]
+
+    def euro(waarde: Any) -> str:
+        return "€" + f"{waarde:.2f}".replace(".", ",")
+
+    drempels = [
+        f"slotkoers op of onder {euro(run['koopgrens']['waarde'])} (K(q)) → KOPEN (M)",
+        f"slotkoers boven {euro(run['houdprijs']['waarde'])} (K(houdgrens)) → VERKOPEN (M)",
+    ]
+    gekozen = [
+        drempels[i]
+        for i, afstand in enumerate((koop, houd))
+        if abs(Decimal(afstand)) == min(abs(Decimal(koop)), abs(Decimal(houd)))
+    ]
+    paginas = ["", "", "", "", ""]
+    for nr, begin, einde in (
+        (1, "VOLGMOMENT · M ", "F feit · M model · O oordeel"),
+        (5, "Volgmoment M ", "Kwaliteit O"),
+    ):
+        getoond = gekozen.copy()
+        if nr == foutpagina:
+            getoond = drempels.copy() if len(gekozen) == 1 else gekozen[:1]
+        # Beide drempels elders zijn toegestaan en kunnen een fout binnen het blok niet maskeren.
+        paginas[nr - 1] = " ".join([*drempels, begin + kop, *getoond, einde, *drempels])
+    script = (Path(__file__).parents[2] / "scripts/verify-ahold-keten-live.sh").read_text()
+    controle = 'afstanden = run["afstanden"]' + script.split('afstanden = run["afstanden"]', 1)[1]
+    controle = controle.split("# Rendement, prijs", 1)[0]
+    context = {
+        "run": run,
+        "paginas": paginas,
+        "D": Decimal,
+        "re": re,
+        "euro": euro,
+        "bruikbaar": lambda m: m["status"] == "bruikbaar" and m["waarde"] is not None,
+        "staat": lambda tekst, waar=paginas[0], *args: tekst in waar or pytest.fail(tekst),
+    }
+    if foutpagina is None:
+        exec(compile(controle, "voorpagina-controle.py", "exec"), context)  # noqa: S102 — eigen proefcode
+    else:
+        with pytest.raises(AssertionError, match="Volgmoment-drempelset"):
+            exec(compile(controle, "voorpagina-controle.py", "exec"), context)  # noqa: S102 — eigen proefcode
 
 
 def kalender() -> tuple[FiscalPeriod, ...]:

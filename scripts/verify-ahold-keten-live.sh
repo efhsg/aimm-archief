@@ -2636,14 +2636,24 @@ staat("Volgmoment M " + kop, paginas[4], "p. 5")
 afstanden = run["afstanden"]
 bruikbare = [(abs(D(m["waarde"])), veld) for veld, m in afstanden.items() if bruikbaar(m)]
 kleinste = min(a for a, _ in bruikbare)
+verwachte_drempels = []
 for afstand, veld in bruikbare:
     if afstand != kleinste:
         continue
     naam, richting, gevolg = (("K(q)", "op of onder", "KOPEN") if veld == "koopgrens"
                               else ("K(houdgrens)", "boven", "VERKOPEN"))
     drempel = f"slotkoers {richting} {euro(run[veld]['waarde'])} ({naam}) → {gevolg} (M)"
-    for nr in (1, 5):
-        staat(drempel, paginas[nr - 1], f"p. {nr}")
+    verwachte_drempels.append(drempel)
+# Alleen de tegel/rij Volgmoment: koersladder en controlepunten mogen beide grenzen tonen.
+for nr, begin, einde in ((1, "VOLGMOMENT · M ", "F feit · M model · O oordeel"),
+                          (5, "Volgmoment M ", "Kwaliteit ")):
+    _, gevonden, rest = paginas[nr - 1].partition(begin)
+    volgmoment, afgesloten, _ = rest.partition(einde)
+    assert gevonden and afgesloten, ("Volgmoment-blok ontbreekt", nr)
+    getoonde_drempels = re.findall(r"slotkoers .*? \(M\)", volgmoment)
+    assert sorted(getoonde_drempels) == sorted(verwachte_drempels), (
+        "Volgmoment-drempelset", nr, verwachte_drempels, getoonde_drempels)
+    print("VOLGMOMENT GETOETST", nr, getoonde_drempels)
 # Rendement, prijs en koersladder (#7–#15).
 if bruikbaar(run["irr"]):
     staat(pct(run["irr"]["waarde"]) + " p.j.")
