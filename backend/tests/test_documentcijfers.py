@@ -25,7 +25,11 @@ from codex_samples import bundled
 from aimm.evidence.adapters.claude import ClaudeFigureReader
 from aimm.evidence.adapters.codex import CodexFigureReader, reading
 from aimm.evidence.adapters.figure_prompt import SCHEMA, proposals
-from aimm.evidence.api import outdated_figure_documents, without_active_figures
+from aimm.evidence.api import (
+    _question_definition,
+    outdated_figure_documents,
+    without_active_figures,
+)
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.completeness import current_choices
 from aimm.evidence.contracts import (
@@ -693,3 +697,30 @@ def test_bugfix01_ingetrokken_en_andere_brontypen_tellen_niet() -> None:
     quarter = _report("kwartaalbericht")
     others = (_report(withdrawn=True), _report("presentatie"), _report("overig"))
     assert outdated_figure_documents((quarter, *others), ()) == (quarter.id,)
+
+
+@pytest.mark.parametrize(
+    ("concept", "expected"),
+    [
+        (
+            "underlying_bedrijfsresultaat",
+            "Underlying bedrijfsresultaat volgens de definitie van de onderneming",
+        ),
+        (
+            "resultaat_voor_belasting",
+            "Resultaat vóór belasting zoals de onderneming het rapporteert, ook als het aandeel "
+            "in het resultaat van joint ventures en deelnemingen daarbuiten valt",
+        ),
+        ("guidance", "definitie van de onderneming"),
+    ],
+)
+def test_bugfix02_de_vraag_volgt_de_definitie_van_de_onderneming(
+    concept: str, expected: str
+) -> None:
+    question = _question_definition(concept)
+    assert expected in question
+    assert "Ahold" not in question
+
+
+def test_bugfix02_geen_catalogusdefinitie_noemt_een_onderneming() -> None:
+    assert [c.key for c in CATALOG if "Ahold" in c.definition] == []
