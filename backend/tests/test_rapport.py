@@ -249,7 +249,7 @@ def test_zonder_onderbouwd_advies_volgt_het_rapport_de_modelzone() -> None:
     assert [j["text"] for j in cover["judgments"]] == [
         "[ontbreekt: kans]",
         "[ontbreekt: risico]",
-        "[ontbreekt: volgmoment]",
+        "geen boekjaarkalender\nslotkoers op of onder €100,00 (K(q)) → KOPEN (M)",
     ]
     begrippen = {b["term"]: b["definition"] for b in data["audit_page"]["prepared"]["glossary"]}
     assert "volgt het advies de modelzone (M)" in begrippen["Modelzone"]
@@ -1226,13 +1226,19 @@ def test_advieslabel_en_onderbouwingskoppen(monkeypatch: pytest.MonkeyPatch) -> 
     assert [j["text"] for j in c["judgments"]] == [
         "[ontbreekt: kop]",
         "[ontbreekt: kop]",
-        "Jaarcijfers 2026",
+        "geen boekjaarkalender\nslotkoers op of onder €100,00 (K(q)) → KOPEN (M)",
     ]
     # Een kop van precies 40 tekens telt nog.
     veertig = _met_onderbouwing(kans=("K" * 40) + ": tekst.")
     assert schema8(veertig)["cover"]["judgments"][0]["text"] == "K" * 40
     getekend = {t for t, _ in _p1_teksten(monkeypatch, schema8(invoer))}
-    assert {"Afbouwen", "Sterke winkelmarge", "Jaarcijfers 2026", "KANS · O"} <= getekend
+    assert {
+        "Afbouwen",
+        "Sterke winkelmarge",
+        "geen boekjaarkalender",
+        "VOLGMOMENT · M",
+        "KANS · O",
+    } <= getekend
     # ONVOLDOENDE BASIS is een geldig O-label met twee woorden.
     basis = schema8(_met_onderbouwing("ONVOLDOENDE BASIS"))
     assert basis["cover"]["advice"]["text"] == "Onvoldoende basis"

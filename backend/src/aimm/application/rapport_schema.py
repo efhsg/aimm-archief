@@ -22,9 +22,11 @@ from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
 from aimm.application.analysis_read import verkoopsoort
 from aimm.application.use_cases import snapshot_boekjaren
 from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
+from aimm.evidence.actualiteit import due_in_window, periods_until
 from aimm.evidence.contracts import (
     Citation,
     CloseRange,
+    FiscalPeriod,
     Snapshot,
     SnapshotSource,
     SnapshotValue,
@@ -64,6 +66,7 @@ class Rapportinvoer:
     # Laagste en hoogste slotkoers in de 12 maanden tot en met de koersdatum, uit de levering
     # en bronrevisie van de vastgelegde P0; None als die niet eenduidig herleidbaar is.
     koersbereik: CloseRange | None = None
+    kalender: tuple[FiscalPeriod, ...] = ()
 
 
 def ontbreekt(reden: str) -> str:
@@ -363,6 +366,7 @@ def _context(invoer: Rapportinvoer) -> _Context:
         else {
             regel.veld: onderbouwingstekst(regel, invoer, bronnen)
             for regel in invoer.aanbeveling.onderbouwing
+            if regel.veld != "volgmoment"
         }
     )
     gewogen = _object(uitvoer.get("gewogen"), "gewogen")
@@ -972,7 +976,11 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
         advies = {"label": "ADVIES · M", "text": _ADVIEZEN.get(zone, zone)}
     else:
         advies = {"label": "ADVIES", "text": "geen advies", "status": ctx.modelzone.kort()}
-    advies["boundary"] = _op_de_grens(_object(run.get("grensafstanden"), "grensafstanden"))
+    advies["boundary"] = (
+        _op_de_grens(_object(run["grensafstanden"], "grensafstanden"))
+        if "grensafstanden" in run
+        else None
+    )
     duiding = None
     if afwijkend and aanbeveling is not None:
         duiding = (
@@ -1091,9 +1099,9 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
             for veld, naam, soort in (
                 ("kans", "Kans", "buy"),
                 ("risico", "Risico", "sell"),
-                ("volgmoment", "Volgmoment", "hold"),
             )
-        ],
+        ]
+        + [{"label": "VOLGMOMENT · M", "kind": "hold", "text": _volgmoment(ctx)}],
         "legend": "F feit · M model · O oordeel · verdieping en bronnen p. 2–5",
     }
 
@@ -1289,6 +1297,53 @@ def _verkoopwaardering(
     }
 
 
+def _volgmoment(ctx: _Context) -> str:
+    kalender = ctx.invoer.kalender
+    kop = "geen boekjaarkalender"
+    if kalender:
+        kandidaten = []
+        for periode in periods_until(kalender, ctx.koersdatum + timedelta(days=366)):
+            publicatiegrens = periode.end + timedelta(
+                days=60 if periode.kind == "kwartaal" else 120
+            )
+            if publicatiegrens > ctx.koersdatum and due_in_window(periode, publicatiegrens):
+                kandidaten.append((publicatiegrens, periode.kind != "kwartaal", periode.label))
+        if kandidaten:
+            dag, _, label = min(kandidaten)
+            kop = f"{label}-bericht · uiterlijk {datum_kort(dag)}"
+    afstanden = ctx.uitvoer.get("grensafstanden")
+    if not isinstance(afstanden, dict):
+        return kop + "\nDrempel: niet in deze versie"
+    grenzen = [
+        ("koopgrens", "K(q)", ctx.koopgrens, "op of onder", "KOPEN"),
+        ("houdprijs", "K(houdgrens)", ctx.houdprijs, "boven", "VERKOPEN"),
+    ]
+    bruikbaar = []
+    for veld, naam, grens, richting, gevolg in grenzen:
+        afstand = maat(afstanden.get(veld), veld)
+        if afstand.bruikbaar and grens.bruikbaar:
+            waarde = _decimaal(_object(afstanden[veld], veld).get("waarde"))
+            if waarde is not None:
+                bruikbaar.append((waarde.copy_abs(), naam, grens, richting, gevolg))
+    if not bruikbaar:
+        tekst = "; ".join(
+            naam + " " + maat(afstanden.get(veld), veld).reden() for veld, naam, _, _, _ in grenzen
+        )
+    else:
+        kleinste = min(r[0] for r in bruikbaar)
+        tekst = "; ".join(
+            f"slotkoers {richting} {ctx.geld(grens.waarde)} ({naam}) → "
+            + (
+                gevolg + " (M)"
+                if _zonelabel(ctx.uitvoer.get("modelzone"))
+                else "modelzone " + ctx.modelzone.reden()
+            )
+            for afstand, naam, grens, richting, gevolg in bruikbaar
+            if afstand == kleinste and grens.waarde is not None
+        )
+    return kop + "\n" + tekst
+
+
 def _controlepunten(ctx: _Context) -> Data:
     """De volgtabel van p. 2 uit de opgeslagen run: de voorwaardelijke modeldrempels K(q) en
     K(houdgrens) bij elke slotkoers en elke zoneomslag van een gevoeligheid (p. 1) bij een
@@ -1340,7 +1395,11 @@ def _pagina2(ctx: _Context, ladder: Data) -> Data:
     run = ctx.uitvoer
     toets = _object(run.get("omgekeerde_toets"), "omgekeerde_toets")
     groei = maat(toets.get("omzetgroei"), "omgekeerde_toets.omzetgroei")
-    afstand = maat(_object(run.get("grensafstanden"), "grensafstanden").get("koopgrens"), "afstand")
+    afstand = (
+        maat(_object(run["grensafstanden"], "grensafstanden").get("koopgrens"), "afstand")
+        if "grensafstanden" in run
+        else Maat(None, NIET_IN_VERSIE, ())
+    )
     scenarios = [
         {
             "kind": _SKILLROL.get(str(s.get("rol")), "basis"),
@@ -2114,6 +2173,11 @@ def _pagina5(ctx: _Context) -> Data:
         ("kwaliteitsoordeel", "Kwaliteit"),
         ("kans", "Kans"),
     ):
+        if veld == "volgmoment":
+            risicos.append(
+                {"name": naam, "detail": _volgmoment(ctx), "source_refs": [], "signal": "M"}
+            )
+            continue
         oordeel = ctx.oordelen.get(veld)
         risicos.append(
             {

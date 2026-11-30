@@ -271,9 +271,12 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
 
 def _risks(view: Data, p: Drawing, top: float) -> float:
     """Oordelen (O) uit de onderbouwing, met hun bronnen; een lacune als '[ontbreekt: …]'."""
-    p.text("VERANTWOORDING · Risico's en volgmomenten O", 30, top, 535, 10.5, True, BLUE, maxh=16)
+    p.text("VERANTWOORDING · Oordelen O en volgmoment M", 30, top, 535, 10.5, True, BLUE, maxh=16)
     entries = [
-        (row["name"], row["detail"] + " " + citation_text(row["source_refs"]))
+        (
+            row["name"] + (" M" if row["signal"] == "M" else ""),
+            row["detail"] + " " + citation_text(row["source_refs"]),
+        )
         for row in view["risks"]
     ]
     return _two_columns(p, top + 17, entries, size=7.5, preferred_height=81)

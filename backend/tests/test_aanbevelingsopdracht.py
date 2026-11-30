@@ -17,7 +17,7 @@ from test_documenten_actueel import _CALENDAR
 from aimm.application import aanbevelingsopdracht
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.aanbeveling_invoer import lees_aanbeveling
-from aimm.application.aanbeveling_prompt import vraag
+from aimm.application.aanbeveling_prompt import SCHEMA, vraag
 from aimm.application.aanbeveling_validatie import geldigheid
 from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.equity_intelligence.api import check_onderbouwing
@@ -362,3 +362,18 @@ def test_wacht_op_bestaande_extractie_buiten_transactie(
     if uitkomst == "gereed_zonder_passages":
         assert env.opdracht.reden == "Geen passages uit de nieuwste verwachte periode"
         assert env.dossier.evidence.aanbevelingspassages.call_count == 3
+
+
+def test_opdracht_zonder_volgmoment_wordt_opgeslagen() -> None:
+    raw = advies_json()
+    del raw["onderbouwing"]["volgmoment"]
+    assert geldigheid(rapportinvoer().run, _advies(raw), ACTUEEL)
+    assert "volgmoment" not in str(SCHEMA)
+    assert "volgmoment" not in vraag(rapportinvoer().run, ()).lower()
+    env = Omgeving()
+    env.schrijver.read_json.side_effect = lambda *a: HeadlessReading(raw, "test", "testmodel")
+    env.uitvoer()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    opgeslagen = env.dossier.equity_intelligence.recommend.call_args
+    assert opgeslagen is not None
+    assert all(r.veld != "volgmoment" for r in opgeslagen.args[3])
