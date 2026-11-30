@@ -63,7 +63,7 @@ advies ja 19-beslissen,aanbeveling-opdracht ouderrun,marge
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave                           -
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
 web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
-documentverwijderen ja document-volledig-verwijderen                                      -
+documentverwijderen ja document-volledig-verwijderen,05-tegenhouderlabels                 -
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
@@ -1458,8 +1458,8 @@ run_url "Nieuwe analyse; kies Verwijderen bij haar snapshot" "$security_id" "$na
 
 stap_documentverwijderen() {
 begin "Document volledig verwijderen: Proef verwijderen A weg, B bewaard"
-# A en B krijgen elk één waarneming en een keuze op het nieuwste boekjaar. A: 200 met het
-# keuzelabel; na intrekken van de keuze geeft de oude bevestiging (intrekken) 409 en de
+# A en B krijgen elk één waarneming en een keuze op het nieuwste boekjaar. A: 200 met de
+# keuze (begrip en periode); na intrekken van de keuze geeft de oude bevestiging (intrekken) 409 en de
 # herbevestiging met de actuele aantallen 204. B blijft met zijn keuze staan.
 must dc exec -T api python -c '
 import json, os, sys, time, urllib.error, urllib.parse, urllib.request
@@ -1503,11 +1503,12 @@ def gevolgen(document):
 def verwijder(document, bevestigd):
     query = urllib.parse.urlencode({k: bevestigd[k] for k in ("uitkomst", "waarnemingen", "ingetrokken_keuzes")})
     return request("/documents/" + document + "?" + query, method="DELETE")
-label = "keuze voor netto_omzet " + jaar
+keuze = lambda t: (t["soort"], t["begrip"], t["periode"])
+label = ("keuze", "netto_omzet", jaar)
 a, keuze_a = proef("Proef verwijderen A", "1")
 eerst = gevolgen(a)
 status, ingetrokken = verwijder(a, eerst)
-assert status == 200 and [t["label"] for t in ingetrokken["tegenhouders"]] == [label], (status, ingetrokken)
+assert status == 200 and [keuze(t) for t in ingetrokken["tegenhouders"]] == [label], (status, ingetrokken)
 status, _ = request("/choices/" + keuze_a + "/withdrawal", {"reason": "proef"})
 assert status == 200, status
 status, conflict = verwijder(a, eerst)
@@ -1518,8 +1519,8 @@ assert status == 204, status
 assert all(d["id"] != a for d in request("/documents")[1])
 b, _ = proef("Proef verwijderen B", "2")
 tegen = gevolgen(b)["tegenhouders"]
-assert [t["label"] for t in tegen] == [label], tegen
-print("DOCUMENT VERWIJDERD", a, keuze_a, "BEWAARD", b, label)
+assert [keuze(t) for t in tegen] == [label], tegen
+print("DOCUMENT VERWIJDERD", a, keuze_a, "BEWAARD", b, *label)
 ' "$security_id"
 expect "DOCUMENT VERWIJDERD"
 weg=$(awk '/^DOCUMENT VERWIJDERD/ {print $3}' "$out")

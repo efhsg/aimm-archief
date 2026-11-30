@@ -1745,12 +1745,14 @@ class SnapshotInUseError(Exception):
 @dataclass(frozen=True, slots=True)
 class DocumentBlocker:
     """Wat verwijderen van een document tegenhoudt: een niet-ingetrokken keuze op een
-    waarneming van het document (`keuze voor <begrip> <periode>`) of een snapshot met zo'n
-    bron (`snapshot van <peildatum>`)."""
+    waarneming van het document (met `begrip` en `periode`) of een snapshot met zo'n bron
+    (met `peildatum`). De frontend maakt er tekst van."""
 
     kind: Literal["keuze", "snapshot"]
     id: UUID
-    label: str
+    begrip: str | None = None
+    periode: str | None = None
+    peildatum: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1759,7 +1761,7 @@ class DocumentUse:
 
     `observations` telt alle waarnemingen op het document (ook ingetrokken), `withdrawn_choices`
     de ingetrokken keuzes erop. `blockers` zijn keuzes en snapshots (oudste eerst), `citations`
-    de citaten naar het document; Application geeft die hun label.
+    de citaten naar het document; Application geeft die hun analysenummer.
     """
 
     observations: int

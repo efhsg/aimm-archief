@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ConfirmBlock, Loading } from "@/components/ui";
+import { conceptName } from "@/components/dossier-overview";
+import { ConfirmBlock, Loading, formatDate } from "@/components/ui";
 import {
   deleteDocument, errorMessage, isUnauthorized, listDocuments,
   type DeleteBlocker, type DeleteConsequences, type DocumentInfo,
@@ -15,9 +16,19 @@ function count(n: number, one: string, more: string): string {
   return `${n} ${n === 1 ? one : more}`;
 }
 
+// De enige plek die een tegenhouder in woorden noemt: in blok, lijst en statusregel.
+function blockerText(blocker: DeleteBlocker): string {
+  if (blocker.soort === "keuze") {
+    const begrip = blocker.begrip ?? "";
+    return `keuze voor ${conceptName(begrip) ?? begrip} ${blocker.periode ?? ""}`.trim();
+  }
+  if (blocker.soort === "snapshot") return blocker.peildatum ? `snapshot van ${formatDate(blocker.peildatum)}` : "snapshot";
+  return blocker.analysenummer === null ? "citaat" : `citaat in analyse nr. ${blocker.analysenummer}`;
+}
+
 // "keuze voor … en snapshot van … gebruiken het nog": dezelfde reden in blok en statusregel.
 export function blockedReason(tegenhouders: DeleteBlocker[]): string {
-  const labels = tegenhouders.map((item) => item.label);
+  const labels = tegenhouders.map(blockerText);
   const last = labels.pop() ?? "";
   const named = labels.length ? `${labels.join(", ")} en ${last}` : last;
   return `${named} ${tegenhouders.length === 1 ? "gebruikt" : "gebruiken"} het nog`;
@@ -110,7 +121,7 @@ export function DocumentDelete({ securityId, document, visit = 0, onDone, onCanc
   const extra = <>
     {blocked && (
       <ul aria-label="Houdt verwijderen tegen">{gevolgen.tegenhouders.map((blocker) => (
-        <li key={`${blocker.soort}|${blocker.id}`}><a href={blockerHref(blocker)}>{blocker.label}</a></li>
+        <li key={`${blocker.soort}|${blocker.id}`}><a href={blockerHref(blocker)}>{blockerText(blocker)}</a></li>
       ))}</ul>
     )}
     {state.changed && <p role="alert">De gevolgen zijn intussen gewijzigd; er is niets gewijzigd. Bevestig opnieuw.</p>}

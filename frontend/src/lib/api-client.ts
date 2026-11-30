@@ -656,10 +656,13 @@ const BLOCKER_KINDS = ["keuze", "snapshot", "citaat"] as const;
 function parseBlockers(value: unknown): DeleteBlocker[] {
   if (!Array.isArray(value)) throw unexpected();
   return value.map((item: unknown) => {
-    if (!isRecord(item) || typeof item.id !== "string" || typeof item.label !== "string") throw unexpected();
+    if (!isRecord(item) || typeof item.id !== "string" || !isNullableString(item.begrip) ||
+        !isNullableString(item.periode) || !isNullableString(item.peildatum) ||
+        (item.analysenummer !== null && typeof item.analysenummer !== "number")) throw unexpected();
     const soort = BLOCKER_KINDS.find((kind) => kind === item.soort);
     if (!soort) throw unexpected();
-    return { soort, id: item.id, label: item.label };
+    return { soort, id: item.id, begrip: item.begrip, periode: item.periode, peildatum: item.peildatum,
+      analysenummer: item.analysenummer };
   });
 }
 

@@ -244,7 +244,9 @@ def test_verwijderen_trekt_een_alleen_door_advies_geciteerd_document_in(
 
     assert verwijderd.status_code == 200
     assert verwijderd.json()["withdrawn_at"] is not None
-    assert [t["label"] for t in verwijderd.json()["tegenhouders"]] == ["citaat in analyse nr. 1"]
+    assert [(t["soort"], t["analysenummer"]) for t in verwijderd.json()["tegenhouders"]] == [
+        ("citaat", 1)
+    ]
     assert (bestand.status_code, bestand.content) == (200, _TEXT)
     (bewaard,) = (d for d in lijst if d["id"] == document)
     assert bewaard["gevolgen"]["tegenhouders"] == verwijderd.json()["tegenhouders"]
