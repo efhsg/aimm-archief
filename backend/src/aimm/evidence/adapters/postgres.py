@@ -1904,6 +1904,17 @@ class PostgresEvidenceStore:
             {"observation_id": observation_id, "run_id": run_id},
         )
 
+    def figure_run_versions(self, security_id: UUID) -> frozenset[tuple[UUID, str, int | None]]:
+        rows = self._session.execute(
+            text(
+                "SELECT f.document_id, f.status, f.catalog_version FROM evidence.figure_runs f "
+                "JOIN evidence.documents d ON d.id = f.document_id "
+                "WHERE d.security_id = :security_id"
+            ),
+            {"security_id": security_id},
+        ).all()
+        return frozenset((row.document_id, row.status, row.catalog_version) for row in rows)
+
     def open_figure_run(self, document_id: UUID, run_id: UUID) -> FigureRun | None:
         row = self._session.execute(
             text(

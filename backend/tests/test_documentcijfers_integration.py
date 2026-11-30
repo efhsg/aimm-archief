@@ -12,7 +12,9 @@ schrijft, een run van een vorig proces die na een herstart blijft blokkeren, een
 rapport of een intussen als presentatie gecorrigeerd document dat toch cijfers levert, twee
 actieve automatische waarden voor één combinatie, bewijs dat met een nieuwe tekstextractie
 verandert, een mislukte run die waarnemingen wijzigt of een 500 geeft, en een
-waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
+waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen. Bij cijfers bijwerken
+(bugfix 01): een run voor een document dat al onder de huidige catalogusversie is gelezen, of
+een start zonder `AIMM_AI_PROVIDER`.
 """
 
 from collections.abc import Iterator
@@ -33,7 +35,7 @@ from sqlalchemy import Connection, create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 from test_waarneming_integration import _HEADERS, _calendar, _client, _documents, _security, _upload
 
-from aimm.application import use_cases
+from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.api import Evidence, FigureReader
@@ -888,3 +890,35 @@ def test_ma3_na_de_migratie_heeft_een_bestaande_run_provider_codex(
         engine.dispose()
 
     assert providers == ["codex"]
+
+
+def test_bugfix01_cijfers_bijwerken_leest_alleen_verouderde_documenten_na_elkaar(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script += [_values(), _values()]
+    old_ids = [_upload(client, security_id, _TEXT + f"\nOud {n}.\n".encode()) for n in (1, 2)]
+    monkeypatch.setattr("aimm.evidence.api.CATALOG_VERSION", CATALOG_VERSION + 1)
+    reader.script.append(_values())
+    current_id = _upload(client, security_id, _TEXT + b"\nNieuw.\n")
+    current = _figures(client, security_id, current_id)
+    asked = len(reader.requests)
+
+    monkeypatch.delenv("AIMM_AI_PROVIDER", raising=False)
+    assert cli.update_figures(runtime) == 0
+    assert len(reader.requests) == asked
+    assert _figures(client, security_id, current_id) == current
+
+    monkeypatch.setenv("AIMM_AI_PROVIDER", "claude")
+    reader.script += [_values(), _values()]
+    assert cli.update_figures(runtime) == 0
+    assert len(reader.requests) == asked + 2
+    assert _figures(client, security_id, current_id) == current
+    for document_id in old_ids:
+        figures = _figures(client, security_id, document_id)
+        assert figures["status"] == "gereed"
+        assert figures["started_at"] > current["started_at"]  # type: ignore[operator]
+    reader.script.append(_values())
+    assert cli.update_figures(runtime) == 0  # niets meer verouderd
+    assert len(reader.requests) == asked + 2

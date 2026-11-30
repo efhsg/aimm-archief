@@ -612,6 +612,11 @@ class _EvidenceStore(Protocol):
         documentlock (`lock_document`)."""
         ...
 
+    def figure_run_versions(self, security_id: UUID) -> frozenset[tuple[UUID, str, int | None]]:
+        """Per figure-run van dit aandeel: document, status en catalogusversie (None bij een
+        run van vóór de versie)."""
+        ...
+
     def open_figure_run(self, document_id: UUID, run_id: UUID) -> FigureRun | None:
         """Deze run van dit document, vergrendeld, als hij nog op `bezig` staat (dus niet
         ingehaald); anders None."""
@@ -844,6 +849,20 @@ def find_reports(
     return sorted(
         (r for r in reports if period_from <= r.period_end <= period_until),
         key=lambda r: (r.period_end, r.registered_at, r.source_id),
+    )
+
+
+def outdated_figure_documents(
+    documents: Iterable[Document], runs: Iterable[tuple[UUID, str, int | None]]
+) -> tuple[UUID, ...]:
+    """De verouderde documenten: actief, jaarverslag of kwartaalbericht, en zonder figure-run
+    op `gereed` onder de huidige `CATALOG_VERSION`. `runs` geeft per run document, status en
+    catalogusversie."""
+    ready = {d for d, status, version in runs if status == "gereed" and version == CATALOG_VERSION}
+    return tuple(
+        d.id
+        for d in documents
+        if d.withdrawn_at is None and d.source_type in FIGURE_SOURCE_TYPES and d.id not in ready
     )
 
 
@@ -2480,6 +2499,23 @@ class Evidence:
         for listed in self._store.documents(security_id):
             document = self._store.lock_document(security_id, listed.id, exclusive=True)
             if document is None or document.source_type not in FIGURE_SOURCE_TYPES:
+                continue
+            started.append(
+                self._store.start_figure_run(document.id, uuid4(), provider, CATALOG_VERSION, now)
+            )
+        return tuple(started)
+
+    def start_outdated_figure_runs(
+        self, security_id: UUID, provider: FigureProvider, now: datetime
+    ) -> tuple[FigureRun, ...]:
+        """Cijfers bijwerken na een nieuwe catalogusversie: een figure-run voor elk verouderd
+        document van dit aandeel (`outdated_figure_documents`), onder de exclusieve
+        documentlock."""
+        runs = self._store.figure_run_versions(security_id)
+        started: list[FigureRun] = []
+        for document_id in outdated_figure_documents(self._store.documents(security_id), runs):
+            document = self._store.lock_document(security_id, document_id, exclusive=True)
+            if document is None or not outdated_figure_documents((document,), runs):
                 continue
             started.append(
                 self._store.start_figure_run(document.id, uuid4(), provider, CATALOG_VERSION, now)

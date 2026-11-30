@@ -48,3 +48,41 @@ document of via **Alle cijfers opnieuw lezen**. Een hogere `CATALOG_VERSION` sta
 
 Na `/merge-deploy` ziet Erwin in **Documenten** van Ahold bij elk jaarverslag en kwartaalbericht een figure-run van
 de releasedag.
+
+## Reparatie
+
+**Oorzaak.** Een figure-run startte alleen bij een nieuw document of via **Alle cijfers
+opnieuw lezen**. Niets keek na een hogere `CATALOG_VERSION` welke documenten nog niet onder
+die versie gelezen waren.
+
+**Wijziging.**
+
+- `outdated_figure_documents` (`evidence/api.py`) is de pure selectie: actief, `jaarverslag`
+  of `kwartaalbericht`, en geen run op ‘gereed’ onder de huidige `CATALOG_VERSION`. De
+  adapter levert per run document, status en versie (`figure_run_versions`).
+- `Evidence.start_outdated_figure_runs` start per aandeel in één transactie een run voor elk
+  verouderd document, onder de exclusieve documentlock, zoals `start_all_figure_runs`.
+- `aimm cijfers bijwerken` (`application/cli.py`) loopt alle aandelen langs, meldt per
+  aandeel het aantal gestarte runs en draait ze na elkaar met de bestaande `run_figure_run`.
+  Zonder `AIMM_AI_PROVIDER` meldt ze dat en start ze niets. De opdracht laadt de AI-instellingen
+  zoals de API.
+- `scripts/release.sh` start na een geslaagde deploy `docker compose … exec -d api aimm
+  cijfers bijwerken` en wacht er niet op. Lukt de start niet, dan meldt het log dat; de
+  release blijft geslaagd. Bij ‘al gedeployd’ start niets.
+- Geen migratie, geen HTTP-pad en geen wijziging aan de figure-run zelf.
+
+### Controles
+
+- Eenheidstests `-k bugfix01` in `tests/test_documentcijfers.py`: 5 geslaagd (gereed oud,
+  zonder versie, huidig, mislukt huidig, zonder run; ingetrokken en andere brontypen).
+- `ruff format`, `ruff check` en `mypy` in `backend/`: geslaagd.
+- Integratietest in de `test`-dienst (`-k "bugfix01 or lease_definitie_ma3"`, serieel): 2
+  geslaagd. Zonder `AIMM_AI_PROVIDER` geen modelbeurt. Met een testlezer alleen de twee
+  documenten onder de oude versie, elk ‘gereed’; het document onder de huidige versie houdt
+  zijn run; een tweede aanroep start niets.
+- Selector: `check.sh`, integratiesuite, `verify-release` en `verify-f2.6`. Op een tijdelijke
+  commit (daarna teruggezet): `sh scripts/verify-release.sh` exit 0
+  (`artifacts/verify-release-20261130T094238Z.log`; elke deploy-release logt de
+  achtergrondstart met exit 0) en `sh scripts/verify-f2.6.sh` exit 0
+  (`artifacts/verify-f2.6-20261130T094417Z.log`). `check.sh` en de volledige
+  integratiesuite heb ik niet gedraaid; die draait de server.

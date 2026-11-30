@@ -6,7 +6,8 @@ afrondingsmarge die niet past bij het getoonde getal, en een CLI-proces dat gehe
 tools kan gebruiken of een toolaanroep ongemerkt laat passeren. Bij de providers
 (ai-providers): een Claude-proces dat geheimen erft of een API-sleutelroute volgt, een
 mislukt Claude-resultaat dat toch waarden levert, en een Codex-beurt met een feature buiten
-de vaste lijst.
+de vaste lijst. Bij cijfers bijwerken: een document dat na een nieuwe catalogusversie niet
+opnieuw wordt gelezen, of een ingetrokken document of ander brontype dat toch wordt gelezen.
 """
 
 import json
@@ -24,11 +25,13 @@ from codex_samples import bundled
 from aimm.evidence.adapters.claude import ClaudeFigureReader
 from aimm.evidence.adapters.codex import CodexFigureReader, reading
 from aimm.evidence.adapters.figure_prompt import SCHEMA, proposals
-from aimm.evidence.api import without_active_figures
-from aimm.evidence.catalog import CATALOG
+from aimm.evidence.api import outdated_figure_documents, without_active_figures
+from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.completeness import current_choices
 from aimm.evidence.contracts import (
     Choice,
+    Document,
+    DocumentSourceType,
     FigureEvidence,
     FigureProposal,
     FigureQuestion,
@@ -643,3 +646,50 @@ def test_ma6_een_toolaanroep_ongeldige_json_of_cli_fout_geeft_een_reden(
 
     assert result.reason is not None
     assert result.proposals == ()
+
+
+# --- Cijfers bijwerken na een nieuwe catalogusversie (bugfix 01) --------------------------
+
+
+def _report(
+    source_type: DocumentSourceType = "jaarverslag", *, withdrawn: bool = False
+) -> Document:
+    now = datetime(2026, 11, 30, tzinfo=UTC)
+    withdrawn_at = now if withdrawn else None
+    return Document(
+        uuid4(),
+        uuid4(),
+        "r.pdf",
+        "application/pdf",
+        1,
+        "a" * 64,
+        now,
+        source_type,
+        None,
+        withdrawn_at=withdrawn_at,
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "version", "outdated"),
+    [
+        ("gereed", CATALOG_VERSION - 1, True),
+        ("gereed", None, True),
+        ("gereed", CATALOG_VERSION, False),
+        ("mislukt", CATALOG_VERSION, True),
+    ],
+)
+def test_bugfix01_verouderd_naar_status_en_catalogusversie(
+    status: str, version: int | None, outdated: bool
+) -> None:
+    document = _report()
+    assert outdated_figure_documents((document,), {(document.id, status, version)}) == (
+        (document.id,) if outdated else ()
+    )
+    assert outdated_figure_documents((document,), ()) == (document.id,)  # zonder run
+
+
+def test_bugfix01_ingetrokken_en_andere_brontypen_tellen_niet() -> None:
+    quarter = _report("kwartaalbericht")
+    others = (_report(withdrawn=True), _report("presentatie"), _report("overig"))
+    assert outdated_figure_documents((quarter, *others), ()) == (quarter.id,)
