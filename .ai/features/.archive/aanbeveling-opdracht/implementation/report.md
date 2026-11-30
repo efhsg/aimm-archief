@@ -91,7 +91,7 @@ PostgreSQL-keten met twee overlappende opdrachten en vertraagde Q3-extractie.
 - `backend/tests/test_nieuwe_analyse_integration.py`: antwoordleesfout, rollback en herhaling.
 - `backend/tests/test_aanbevelingsopdracht_integration.py`: vertraagde Q3-extractie en providerannotaties.
 - `backend/tests/test_aanbevelingsopdracht.py`: wachten buiten transacties, fout, timeout en inhalen.
-- `.ai/features/aanbeveling-opdracht/implementation/report.md` en `project/aimm_todo.md`: bewijs en voortgang.
+- `.ai/features/.archive/aanbeveling-opdracht/implementation/report.md` en `project/aimm_todo.md`: bewijs en voortgang.
 
 ## Mergevoorbereiding — 29 november 2026
 
@@ -150,7 +150,7 @@ Alle onderstaande definitieve controles eindigden met exitstatus 0:
 | `uv run --locked ruff check <de zeven gewijzigde Python-bestanden>` vanuit `backend` | Geslaagd | `artifacts/r1-lint.log` |
 | `uv run --locked ruff format --check <de zeven gewijzigde Python-bestanden>` vanuit `backend` | 7 bestanden correct geformatteerd | `artifacts/r1-format.log` |
 | `git diff --check` | Geslaagd vóór deze verslagaanvulling | Runspoor |
-| `sha256sum .ai/features/aanbeveling-opdracht/spec.md` | Ongewijzigd: `38ce00dff2f18d80c45901cc53d5715516cd9e0c0bca1cde4a7fb5deda21e68c` | Runspoor |
+| `sha256sum .ai/features/.archive/aanbeveling-opdracht/spec.md` | Ongewijzigd: `38ce00dff2f18d80c45901cc53d5715516cd9e0c0bca1cde4a7fb5deda21e68c` | Runspoor |
 
 De eerste proefruns faalden door onjuiste proefopzet (verwachte exception in
 plaats van HTTP 500 en een kalender zonder Q3); die zijn gecorrigeerd. De drie
@@ -168,7 +168,7 @@ binnen R1-F1–F3; het volledige serverresultaat is nog onbekend.
 - `backend/tests/test_onderbouwing_integration.py`: bestaande weigeringen via de echte CLI.
 - `backend/tests/test_nieuwe_analyse_integration.py`: opslagfout en herhaalde POST.
 - `backend/tests/test_aanbevelingsopdracht_integration.py`: overlappende opdrachten met ontbrekende Q3-dekking.
-- `.ai/features/aanbeveling-opdracht/implementation/report.md`: dit uitvoeringsbewijs.
+- `.ai/features/.archive/aanbeveling-opdracht/implementation/report.md`: dit uitvoeringsbewijs.
 - `project/aimm_todo.md`: verwijzing naar het herstelbewijs.
 
 ## Eerdere bouwronde (historisch)
@@ -204,7 +204,7 @@ Alle onderstaande commando's eindigden met exitstatus 0.
 | `sh scripts/verify-f2.6.sh` | Leveranciers- en historische bronproeven geslaagd | `verify-f2.6-20261129T211909Z.log` |
 | `sh scripts/verify-invoerbehoud.sh` | Chromium-invoerbehoud geslaagd | `verify-invoerbehoud-20261129T213717Z.log` |
 | `sh scripts/verify-backup.sh` | Back-up/herstel, inclusief historisch advies en beslissing, geslaagd | `verify-backup-20261129T213717Z.log` |
-| `PROMPTMANAGER_TASK_PATH=.ai/features/aanbeveling-opdracht sh scripts/verify-ahold-keten-live.sh --acceptatie` | Alle geselecteerde ketenstappen geslaagd, inclusief `aanbeveling`, `advies`, `usdadvies`, `r2advies`, `tekstruimte` en `voorpagina` | `verify-ahold-keten-live-20261129T213717Z.log` |
+| `PROMPTMANAGER_TASK_PATH=.ai/features/.archive/aanbeveling-opdracht sh scripts/verify-ahold-keten-live.sh --acceptatie` | Alle geselecteerde ketenstappen geslaagd, inclusief `aanbeveling`, `advies`, `usdadvies`, `r2advies`, `tekstruimte` en `voorpagina` | `verify-ahold-keten-live-20261129T213717Z.log` |
 | `docker compose run --rm -T --no-deps e2e node --input-type=module - <security_id> <run_id> < artifacts/aanbeveling-browser.mjs` | Echte API/browserketen, zonder nagebootste antwoorden; voortgang, foutreden, behoud en oude tekst gecontroleerd | `aanbeveling-browser.log` |
 | `sh scripts/verify-select.sh --check`, `git diff --check` en shellsyntaxcontroles | Koppelingen en syntax geldig | Uitvoer in het runspoor |
 
@@ -249,7 +249,7 @@ vervangen. De proef leest paginatekst en gebruikt geen screenshots.
 
 ## Gewijzigde bestanden
 
-- `.ai/features/aanbeveling-opdracht/implementation/report.md`
+- `.ai/features/.archive/aanbeveling-opdracht/implementation/report.md`
 - `ARCHITECTURE.md`
 - `backend/migrations/versions/0030_aanbevelingsopdrachten.py`
 - `backend/src/aimm/application/aanbeveling_contracts.py`
@@ -289,3 +289,64 @@ vervangen. De proef leest paginatekst en gebruikt geen screenshots.
 - `scripts/aanbeveling-proef.py`
 - `scripts/verify-ahold-keten-live.sh`
 - `scripts/verify-backup.sh`
+
+<!-- promptmanager-loop-run-trace run=244 -->
+## Runspoor looprun #244
+
+Dit runspoor vat het opgeslagen bewijs van looprun #244 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 244
+- Keten: `Implementation loop`
+- Branch: `delivery/run-244-aanbeveling-opdracht` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `2ae1878188dc`, spec `38ce00dff2f1`
+
+### Release
+
+- Releasecommit: `3dced9fd133a`
+- Mergecommit: `eeb38dec1bb4`
+- Gedeployde commit: `eeb38dec1bb4`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `2ae1878188dc`, spec `38ce00dff2f1`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `2ae1878188dc`, spec `38ce00dff2f1`
+- Eerdere controlerondes: 3
+
+### Hoofdbranch
+
+- Conflict met hoofdbranch `80a8a2a7c9a4` vóór de review in `backend/tests/test_nieuwe_analyse_integration.py`
+- Hoofdbranch `80a8a2a7c9a4` samengevoegd vóór de review: merge `726fc3aefa31`
+- Controles op het samengevoegde resultaat (item #4005): uitkomst red
+- Hoofdbranch `23ace72fc503` samengevoegd vóór de review: merge `7c4326cf4c35`
+- Controles op het samengevoegde resultaat (item #4013): uitkomst red
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `f025e8da6582`, spec `38ce00dff2f1`, bevindingen: 3
+  - hoog: De bestaande weigeringstoetsen voor onder meer een bron van een ander aandeel en bronpositie 2.0 roepen nu alleen de gekopieerde testfixture aan, waardoor ze groen blijven als 'aimm aanbeveling vastleggen' die invoer ten onrechte opslaat en de meetbare eis ‘Behoud de bestaande weigeringstoetsen’ ni…
+  - hoog: Als bij een toegelaten Ahold-snapshotvariant de database na de runcommit uitvalt tijdens het opslaan van de opdracht, geeft de herhaalde POST 200 voor dezelfde opgeslagen run zonder ooit automatisch een opdracht te starten, terwijl Resultaat 1 die start bij een nieuw aangemaakte run vereist.
+  - hoog: Bij twee opdrachten voor dezelfde Ahold-run met ontbrekende Q3-dekking kan de ingehaalde opdracht alsnog haar zoekrun starten zodra de nieuwere al zoekt, waardoor ze die zoektocht afbreekt en de nieuwste opdracht ‘mislukt’ opslaat voordat Q3 binnenkomt, in strijd met Resultaat 1 dat alleen de laats…
+  - Tegelijk met de controles (item #3983): controles green in 82 s, review in 186 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `1a04831781a1`, spec `38ce00dff2f1`, bevindingen: 3
+  - hoog: De verplichte Ahold-ketenstap uit Meetbare acceptatie stopt met 'TypeError' omdat de aanroep van 'nieuwe\_analyse' het nieuwe argument 'provider' mist, waardoor de proef geen gereed advies, Q3-citaat of PDF oplevert.
+  - hoog: Bij een toegelaten Ahold-variant kan een databasefout tijdens de herlezing na de commit een opgeslagen opdracht permanent op ‘bezig’ laten staan, want de eerste POST plant de achtergrondtaak nog niet in en de herhaalde POST geeft 200 zonder die alsnog te starten, in strijd met Resultaat 1.
+  - hoog: Bij twee opdrachten voor dezelfde Ahold-run kan de ingehaalde zoekrun Q3 na de tweede start als gedekt opslaan terwijl de extractie nog bezig is, waardoor de nieuwste opdracht het zoeken overslaat en volgens de bronvereiste van Resultaat 5 onvermijdelijk ‘mislukt’ opslaat, ook als de extractie daar…
+  - Tegelijk met de controles (item #4005): controles red in 58 s, review in 115 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `0aeb8168fc5e`, spec `38ce00dff2f1`, bevindingen: 1
+  - hoog: Bij twee opdrachten voor dezelfde Ahold-run kan de extractie van het 2026-Q3-bericht slagen tussen het ophalen van de passages en de tweede statuslezing, waarna de nieuwste opdracht bij extractiestatus ‘gereed’ toch ‘mislukt’ opslaat met ‘Geen passages uit de nieuwste verwachte periode’, zonder de …
+  - Tegelijk met de controles (item #4013): controles red in 85 s, review in 82 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `2ae1878188dc`, spec `38ce00dff2f1`, bevindingen: geen bevindingen
+
+### Acceptatieproeven
+
+- Versie `3dced9fd133a`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-11-30 10:36:09: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
