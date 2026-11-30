@@ -65,3 +65,41 @@ Twee kleine herhalingen uit dezelfde review gaan mee:
 
 Erwin opent het gemelde dossier en kiest bij Documenten ‘Proef verwijderen B’ en ‘Verwijderen’. Verwacht:
 het blok noemt ‘keuze voor Netto-omzet <jaar>’, zonder underscore of ISO-datum.
+
+## Reparatie
+
+**Oorzaak.** `PostgresEvidenceStore.document_use` bouwde het label als tekst uit
+`choices.concept`, `period_label` en `snapshots.reference_date`; Application voegde
+`citaat in analyse nr. <n>` toe en de frontend toonde `label` letterlijk. `conceptName` en
+`formatDate` bestaan alleen in de frontend, dus de sleutel en de ISO-datum kwamen op het scherm.
+
+**Wijziging** (commit `03d2948`):
+- Evidence: `DocumentBlocker` draagt `begrip`, `periode` en `peildatum` in plaats van `label`.
+  Eén hulpfunctie `_constraint` leest de constraintnaam voor `_document_source` en
+  `delete_snapshot`.
+- Application: `Tegenhouder` en `TegenhouderResponse` dragen `begrip`, `periode`, `peildatum`
+  en `analysenummer` (leeg als de run niet gevonden is); `label` vervalt.
+  `document_verwijderen` toetst in Python alleen nog de bevestigde uitkomst; de aantallen
+  toetst `evidence.delete_document` (migratie 0033), die bij meer verlies `None` geeft en zo
+  `409` met de actuele gevolgen.
+- Frontend: `parseBlockers` leest de nieuwe velden; `blockerText` in `document-delete.tsx`
+  maakt de tekst voor blok, lijst en statusregel (`conceptName` of sleutel, `formatDate`,
+  analysenummer of ‘citaat’). Typen opnieuw gegenereerd met `sh scripts/api-types.sh`.
+- Proeven: integratietests toetsen de velden; `scripts/invoerbehoud.mjs` levert `begrip` en
+  `periode` en verwacht ‘keuze voor Netto-omzet 2025’; de ketenstap `documentverwijderen`
+  krijgt de map `05-tegenhouderlabels` en toetst `soort`, `begrip` en `periode`.
+- Geen migratie, catalogus- of rekenversiewijziging.
+
+**Controles** (30 november 2026, op de werkboom en daarna op `03d2948`):
+- `ruff format --check`, `ruff check`, `mypy`, `tsc --noEmit`, `eslint .` en
+  `sh scripts/api-types.sh --check`: geslaagd.
+- `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider
+  tests/test_document_volledig_verwijderen_integration.py tests/test_onderbouwing_integration.py`:
+  17 geslaagd, exit 0 (ook de `409`-toetsen bij meer verlies dan bevestigd).
+- `sh scripts/verify-invoerbehoud.sh`: exit 0, `INVOERBEHOUD VERIFICATIE GESLAAGD`, met
+  ‘document: keuzelabel trekt de oudere keuze in …’; log
+  `artifacts/verify-invoerbehoud-20261130T180235Z.log`.
+- `sh scripts/verify-f2.6.sh`: exit 0, `F2.6 VERIFICATIE GESLAAGD`; log
+  `artifacts/verify-f2.6-20261130T180337Z.log`.
+- Niet zelf gedraaid: volledige `sh scripts/check.sh` (unit-tests), de volledige
+  integratiesuite en `sh scripts/verify-ahold-keten-live.sh --acceptatie`.
