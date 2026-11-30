@@ -4,7 +4,7 @@
 **Vastgelegd:** 29 november 2026 (beoordeling van de generieke werking van kasbrug-kruistoets)
 **Herkomst:** code-inspectie op `141808d`; geen run of data.
 **Git-basis bij onderzoek:** `141808d`
-**Spec:** [Kasbrugtoets](../../features/.archive/kasbrug-kruistoets/spec.md), Resultaat 2 en 3
+**Spec:** [Kasbrugtoets](../../../features/.archive/kasbrug-kruistoets/spec.md), Resultaat 2 en 3
 
 ## Symptoom
 
@@ -65,3 +65,48 @@ zonder `leasebetalingen` dezelfde bruikbare waarde geven als met. Het faalgeval 
 - `uv run --locked mypy` (in `backend/`): `Success: no issues found in 191 source files`, exit 0.
 - `uv run pytest -q tests/test_kasbrug.py`: 10 passed.
 - `ruff check` en `ruff format --check` op `tests/test_kasbrug.py`: geslaagd.
+
+<!-- promptmanager-loop-run-trace run=248 -->
+### Runspoor looprun #248
+
+Dit runspoor vat het opgeslagen bewijs van looprun #248 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 248
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-248-03-kasbrug-leasevereiste` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `bd43ac2c08e2`, spec `2d21c6604ac8`
+
+#### Release
+
+- Releasecommit: `ed997fac1dcf`
+- Mergecommit: `08e75a37c45d`
+- Gedeployde commit: `08e75a37c45d`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `bd43ac2c08e2`, spec `2d21c6604ac8`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `bd43ac2c08e2`, spec `2d21c6604ac8`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `f9dd78c6c100`, spec `2d21c6604ac8`, bevindingen: 1
+  - hoog: Bij leases buiten CFO moet de bestaande toetsuitkomst gelijk blijven, maar met CFO van 100 miljoen, nul capex en rente, en leasebetalingen van 100 miljoen plus 10⁻²⁶ rondt 'sum' het leasebedrag bij 34 significante cijfers vóór de aftrek af, waardoor de eerdere vrije kasstroom van −10⁻²⁶ nul wordt e…
+  - Tegelijk met de controles (item #4092): controles red in 77 s, review in 96 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `bd43ac2c08e2`, spec `2d21c6604ac8`, bevindingen: 1
+  - middel: De vereiste uitkomst ‘0 verschillen’ voor de Ahold-v8-run is in de acceptatieomgeving niet verifieerbaar, omdat de acceptatiehook bij dit dossier alleen fictieve data laadt (.promptmanager/acceptance-start.sh:124) en de gerapporteerde servercontroles de Ahold-ketenproef niet uitvoeren.
+  - Tegelijk met de controles (item #4099): controles green in 103 s, review in 75 s
+
+#### Acceptatieproeven
+
+- Versie `ed997fac1dcf`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-11-30 12:02:39: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
