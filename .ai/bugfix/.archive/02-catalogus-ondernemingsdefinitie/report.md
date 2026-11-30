@@ -4,7 +4,7 @@
 **Vastgelegd:** 29 november 2026 (beoordeling van de generieke werking van kasbrug-kruistoets)
 **Herkomst:** code-inspectie op `141808d`; geen run of data.
 **Git-basis bij onderzoek:** `141808d`
-**Spec:** [Documentcijfers](../../features/.archive/documentcijfers/spec.md)
+**Spec:** [Documentcijfers](../../../features/.archive/documentcijfers/spec.md)
 
 ## Symptoom
 
@@ -61,3 +61,44 @@ definities in `catalog.py` noemden Ahold.
   geslaagd, exit 0.
 - `sh scripts/verify-select.sh main` selecteert `sh scripts/check.sh` (laag 1); die draait de server in de lus
   en is in deze stap niet zelf gedraaid: uitslag onbekend.
+
+<!-- promptmanager-loop-run-trace run=246 -->
+### Runspoor looprun #246
+
+Dit runspoor vat het opgeslagen bewijs van looprun #246 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 246
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-246-02-catalogus-ondernemingsdefinitie` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `03af5b9c25ca`, spec `61685a63b5cc`
+
+#### Release
+
+- Releasecommit: `07a69bc871ec`
+- Mergecommit: `f8b6e29cca08`
+- Gedeployde commit: `f8b6e29cca08`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `03af5b9c25ca`, spec `61685a63b5cc`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `03af5b9c25ca`, spec `61685a63b5cc`
+- Eerdere controlerondes: 0
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `03af5b9c25ca`, spec `61685a63b5cc`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #4052): controles green in 142 s, review in 39 s
+
+#### Acceptatieproeven
+
+- Versie `07a69bc871ec`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-11-30 11:14:12: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
