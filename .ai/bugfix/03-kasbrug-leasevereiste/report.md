@@ -26,14 +26,14 @@ buiten CFO vallen.
 - Vallen de leasebetalingen binnen CFO, dan is de gerealiseerde vrije kasstroom `operationele_kasstroom` −
   `capex_totaal` − `betaalde_rente_buiten_cfo`, met of zonder `leasebetalingen` in het snapshot. De rij ‘Rente en
   leases’ bevat dan alleen de rente.
-- Verder blijven de toets en rekenversie 7 gelijk. Geen migratie, geen catalogus- of rekenversiewijziging.
+- Verder blijven de toets en de huidige rekenversie (8) gelijk. Geen migratie, geen catalogus- of rekenversiewijziging.
 
 ## Acceptatie
 
 - **Eenheidstest in `backend/tests/test_kasbrug.py`:**
   - leases binnen CFO zonder `leasebetalingen` geeft dezelfde bruikbare waarde als met;
   - leases buiten CFO zonder `leasebetalingen` geeft ‘niet van toepassing’ met ‘leasebetalingen ontbreekt’.
-- `sh scripts/check.sh` slaagt. `aimm analyse herhaal` geeft 0 verschillen op de bestaande v7-runs van de
+- `sh scripts/check.sh` slaagt. `aimm analyse herhaal` geeft 0 verschillen op de v8-run van de
   ketenproef.
 
 Erwin hoeft niets te openen: Ahold heeft een leaseregel buiten CFO, dus zijn rapport verandert niet. De
