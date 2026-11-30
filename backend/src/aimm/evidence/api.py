@@ -2800,17 +2800,23 @@ class Evidence:
         provider: FigureProvider,
         now: datetime,
         reference_date: date | None = None,
+        *,
+        alleen_actualiteit: bool = False,
     ) -> ReportSearch:
         """Een nieuwe zoekrun; een lopende zoekrun van dit effect is daarmee ingehaald en
         schrijft niets meer. De perioden volgen `report_periods` (alleen lokaal lezen). Zonder
-        open periode eindigt de zoekrun direct `gereed` met "niets te zoeken"."""
+        open periode eindigt de zoekrun direct `gereed` met "niets te zoeken". Met peildatum en
+        `alleen_actualiteit` alleen de perioden die de actualiteit mist, plus `search_labels`;
+        niet de perioden van open vereiste combinaties."""
         self._store.lock_report_searches(security_id)
         state = self._state(self._read(company_id, listings, now), now)
-        open_labels = {
-            row.calendar_label
-            for row in open_requirements(state.calendar, state.overview.rows, now.date())
-            if row.calendar_label is not None
-        }
+        open_labels: set[str] = set()
+        if reference_date is None or not alleen_actualiteit:
+            open_labels = {
+                row.calendar_label
+                for row in open_requirements(state.calendar, state.overview.rows, now.date())
+                if row.calendar_label is not None
+            }
         available = (
             periods_until(state.calendar, reference_date) if reference_date else state.calendar
         )
@@ -2819,6 +2825,10 @@ class Evidence:
                 self._store.report_searches(security_id), self.documents(security_id)
             )
             open_labels.update(search_labels(state.calendar, covered, reference_date))
+            if alleen_actualiteit:
+                current = periods_until(state.calendar, reference_date)
+                legacy = periods_until(state.calendar, reference_date, legacy=True)
+                open_labels.update(actualiteit(current, covered, reference_date, legacy).missing)
         periods = report_periods(
             available, open_labels, self._store.report_search_periods(security_id)
         )
@@ -2830,6 +2840,13 @@ class Evidence:
     def report_search(self, security_id: UUID) -> ReportSearch | None:
         """De laatst gestarte zoekrun van dit effect, als die er is."""
         return self._store.latest_report_search(security_id)
+
+    def report_search_running(self, security_id: UUID) -> bool:
+        """Of een zoekrun van dit effect nog `bezig` is; neemt het startslot van de zoekruns
+        tot de commit, zodat een start in dezelfde transactie niets mist. Niet alleen de
+        laatst gestarte: een start die vóór het slot zijn tijd nam, kan later committen."""
+        self._store.lock_report_searches(security_id)
+        return any(s.status == "bezig" for s in self._store.report_searches(security_id))
 
     def running_report_search(
         self, security_id: UUID, run_id: UUID

@@ -14,11 +14,13 @@ from aimm.application.aanbeveling_invoer import lees_aanbeveling
 from aimm.application.aanbeveling_prompt import SCHEMA, vraag
 from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.analysis_read import dossier_run
-from aimm.application.use_cases import Dossier, OpenDossier
+from aimm.application.use_cases import Dossier, OpenDossier, ZoekrunLooptError
 from aimm.evidence.contracts import DocumentPassage
 
 _EXTRACTIE_WACHTTIJD = 180.0
 _POLL_INTERVAL = 1.0
+# Een lopende zoekrun eindigt binnen de time-out van de zoekbeurt (900 s) plus het ophalen.
+_ZOEKRUN_WACHTTIJD = 1200.0
 
 
 def start(
@@ -46,7 +48,7 @@ def uitvoer(
     open_dossier: OpenDossier,
     opdracht: Aanbevelingsopdracht,
     schrijver: AdviesSchrijver,
-    actualiseren: Callable[[], None],
+    actualiseren: Callable[[bool], None],
 ) -> None:
     versie, model = None, None
     try:
@@ -59,7 +61,11 @@ def uitvoer(
             peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))
             actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
         if actueel.status != "actueel":
-            actualiseren()
+            actualiseren(False)
+            with open_dossier() as dossier:
+                actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
+            if actueel.status == "verouderd":
+                _extra_zoekbeurt(open_dossier, run, peildatum, actualiseren)
         passages = _wacht_op_passages(open_dossier, opdracht, run, peildatum)
         if passages is None:
             return
@@ -97,6 +103,32 @@ def uitvoer(
                 dossier.opdrachten.bewaar(
                     replace(laatste, status="mislukt", reden=reden, cli_versie=versie, model=model)
                 )
+
+
+def _extra_zoekbeurt(
+    open_dossier: OpenDossier,
+    run: Run,
+    peildatum: date,
+    actualiseren: Callable[[bool], None],
+) -> None:
+    """Precies één extra zoekbeurt, alleen voor de perioden die dan nog ontbreken. Loopt een
+    andere, nieuwere zoekrun, dan verwerkt die eerst haar kandidaten; daarna volgt de beurt
+    alleen als het dossier nog verouderd is."""
+    deadline = monotonic() + _ZOEKRUN_WACHTTIJD
+    while True:
+        try:
+            actualiseren(True)
+            return
+        except ZoekrunLooptError:
+            resterend = deadline - monotonic()
+            if resterend <= 0:
+                return
+        sleep(min(_POLL_INTERVAL, resterend))
+        with open_dossier() as dossier:
+            if dossier.evidence.document_actualiteit(run.effect_id, peildatum).status != (
+                "verouderd"
+            ):
+                return
 
 
 def _wacht_op_passages(
