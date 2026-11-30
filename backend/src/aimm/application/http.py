@@ -513,12 +513,16 @@ class DocumentResponse(BaseModel):
 
 
 class TegenhouderResponse(BaseModel):
-    """Wat verwijderen tegenhoudt: `keuze voor <begrip> <periode>`, `snapshot van <peildatum>`
-    of `citaat in analyse nr. <n>`; `id` is dat van de keuze, het snapshot of het citaat."""
+    """Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met
+    `peildatum` of een citaat met `analysenummer` (leeg als de run niet gevonden is); `id` is
+    dat van de keuze, het snapshot of het citaat. De frontend maakt er tekst van."""
 
     soort: Literal["keuze", "snapshot", "citaat"]
     id: UUID
-    label: str
+    begrip: str | None
+    periode: str | None
+    peildatum: date | None
+    analysenummer: int | None
 
 
 class VerwijdergevolgenResponse(BaseModel):
@@ -541,7 +545,7 @@ class VerwijdergevolgenResponse(BaseModel):
 
 
 def _tegenhouder(tegenhouder: verwijderen.Tegenhouder) -> TegenhouderResponse:
-    return TegenhouderResponse(soort=tegenhouder.soort, id=tegenhouder.id, label=tegenhouder.label)
+    return TegenhouderResponse.model_validate(asdict(tegenhouder))
 
 
 class DocumentListItemResponse(DocumentResponse):

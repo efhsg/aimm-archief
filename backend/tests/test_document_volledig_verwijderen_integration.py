@@ -292,8 +292,8 @@ def test_een_gestarte_cijferrun_legt_na_verwijderen_niets_vast(
 
 def _tegenhouder(
     soort: str, opzet: _Opzet, runtime: Runtime, url: str
-) -> tuple[list[str], Callable[[], None]]:
-    """Maak een tegenhouder van deze soort; geeft de verwachte labels en het wegnemen."""
+) -> tuple[list[dict[str, object]], Callable[[], None]]:
+    """Maak een tegenhouder van deze soort; geeft de verwachte velden en het wegnemen."""
     ahold = opzet.ahold
     if soort == "keuze":
         keuze = _kies(runtime, ahold, opzet.lease)
@@ -301,7 +301,7 @@ def _tegenhouder(
         def intrekken() -> None:
             use_cases.withdraw_choice(runtime.securities, runtime.evidence, ahold.id, keuze, "p")
 
-        return ["keuze voor leaseaflossingen 2025-Q1"], intrekken
+        return [{"begrip": "leaseaflossingen", "periode": "2025-Q1"}], intrekken
     if soort == "snapshot":
         # Het snapshot neemt de gekozen leasewaarde op; na intrekken van de keuze blijft het.
         keuze = _kies(runtime, ahold, opzet.lease)
@@ -313,7 +313,7 @@ def _tegenhouder(
         def snapshot_weg() -> None:
             verwijderen.snapshot_verwijderen(runtime.dossier, ahold.id, snapshot.id, frozenset())
 
-        return [f"snapshot van {_NOW.date()}"], snapshot_weg
+        return [{"peildatum": _NOW.date().isoformat()}], snapshot_weg
     snapshot_id, run = uuid4(), uuid4()
     _snapshot(url, snapshot_id, ahold.company_id, "2026-09-30")
     _run(url, run, ahold.id, snapshot_id, None)
@@ -322,7 +322,7 @@ def _tegenhouder(
     def analyse_weg() -> None:
         verwijderen.analyse_verwijderen(runtime.dossier, ahold.id, run, frozenset({run}))
 
-    return ["citaat in analyse nr. 1"] * 2, analyse_weg
+    return [{"analysenummer": 1}] * 2, analyse_weg
 
 
 @pytest.mark.parametrize("soort", ["keuze", "snapshot", "citaat"])
@@ -330,11 +330,12 @@ def test_een_tegenhouder_trekt_in_en_na_wegnemen_volgt_verwijderen(
     soort: str, opzet: _Opzet, runtime: Runtime, app: TestClient, test_database_url: str
 ) -> None:
     url = test_database_url
-    labels, wegnemen = _tegenhouder(soort, opzet, runtime, url)
+    velden, wegnemen = _tegenhouder(soort, opzet, runtime, url)
     gevolgen = _gevolgen(app, opzet.ahold, opzet.document)
     assert gevolgen["uitkomst"] == "intrekken"
-    assert [(t["soort"], t["label"]) for t in gevolgen["tegenhouders"]] == [
-        (soort, label) for label in labels
+    leeg = {"begrip": None, "periode": None, "peildatum": None, "analysenummer": None}
+    assert [{k: v for k, v in t.items() if k != "id"} for t in gevolgen["tegenhouders"]] == [
+        {"soort": soort, **leeg, **veld} for veld in velden
     ]
     voor = _dump(url)
 

@@ -691,7 +691,7 @@ async function documentDeletion(page) {
   const documentId = "eeeeeeee-eeee-4eee-8eee-000000000001";
   const observationId = "eeeeeeee-eeee-4eee-8eee-000000000002";
   const period = { kind: "boekjaar", label: "2025", start: "2024-12-30", end: "2025-12-28" };
-  const label = "keuze voor netto_omzet 2025";
+  const label = "keuze voor Netto-omzet 2025";
   let state;
   const choice = (id, source, recordedAt) => ({
     id, concept: "netto_omzet", period_kind: "boekjaar", period_label: "2025", period_start: period.start,
@@ -704,7 +704,8 @@ async function documentDeletion(page) {
     const active = own().filter((item) => !item.withdrawn_at);
     return { uitkomst: active.length ? "intrekken" : "verwijderen", waarnemingen: 1,
       ingetrokken_keuzes: own().length - active.length,
-      tegenhouders: active.map((item) => ({ soort: "keuze", id: item.id, label })) };
+      tegenhouders: active.map((item) => ({ soort: "keuze", id: item.id, begrip: "netto_omzet", periode: "2025",
+        peildatum: null, analysenummer: null })) };
   };
   const documentJson = () => ({
     id: documentId, security_id: securityId, filename: "proef.txt", media_type: "text/plain", size_bytes: 1,

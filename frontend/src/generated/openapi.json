@@ -10287,19 +10287,63 @@
             "format": "uuid",
             "title": "Id"
           },
-          "label": {
-            "type": "string",
-            "title": "Label"
+          "begrip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Begrip"
+          },
+          "periode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periode"
+          },
+          "peildatum": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peildatum"
+          },
+          "analysenummer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysenummer"
           }
         },
         "type": "object",
         "required": [
           "soort",
           "id",
-          "label"
+          "begrip",
+          "periode",
+          "peildatum",
+          "analysenummer"
         ],
         "title": "TegenhouderResponse",
-        "description": "Wat verwijderen tegenhoudt: `keuze voor <begrip> <periode>`, `snapshot van <peildatum>`\nof `citaat in analyse nr. <n>`; `id` is dat van de keuze, het snapshot of het citaat."
+        "description": "Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met\n`peildatum` of een citaat met `analysenummer` (leeg als de run niet gevonden is); `id` is\ndat van de keuze, het snapshot of het citaat. De frontend maakt er tekst van."
       },
       "Uitkomst": {
         "type": "string",

@@ -576,10 +576,14 @@ def _document_source(error: type[ValueError]) -> Iterator[None]:
     try:
         yield
     except IntegrityError as failure:
-        constraint = getattr(getattr(failure.orig, "diag", None), "constraint_name", None)
-        if constraint == "document_source":
+        if _constraint(failure) == "document_source":
             raise error("De documentbron is intussen verwijderd") from None
         raise
+
+
+def _constraint(error: IntegrityError) -> str | None:
+    """De naam van de geschonden constraint of trigger, als PostgreSQL die meegeeft."""
+    return getattr(getattr(error.orig, "diag", None), "constraint_name", None)
 
 
 def _check_json(check: FilingCheck) -> dict[str, object]:
@@ -1561,9 +1565,9 @@ class PostgresEvidenceStore:
             params,
         ).all()
         blockers = tuple(
-            DocumentBlocker("keuze", row.id, f"keuze voor {row.concept} {row.period_label}")
+            DocumentBlocker("keuze", row.id, begrip=row.concept, periode=row.period_label)
             if row.kind == "keuze"
-            else DocumentBlocker("snapshot", row.id, f"snapshot van {row.reference_date}")
+            else DocumentBlocker("snapshot", row.id, peildatum=row.reference_date)
             for row in rows
             if row.kind != "citaat"
         )
@@ -1672,8 +1676,7 @@ class PostgresEvidenceStore:
                 ).scalar_one()
             )
         except IntegrityError as error:
-            constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
-            if constraint == "run_snapshot":
+            if _constraint(error) == "run_snapshot":
                 raise SnapshotInUseError("Op dit snapshot kwam intussen een analyse") from None
             raise
 

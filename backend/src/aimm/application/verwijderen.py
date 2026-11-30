@@ -8,10 +8,12 @@ analyse op het snapshot bijkwam, blijft alles staan (AnalysesGewijzigdError met 
 lijst). Geen webrequest.
 
 Een document (`document_verwijderen`) verdwijnt met alles erop als niets blijvends het gebruikt;
-anders trekt het in. De bevestigde uitkomst en aantallen worden onder de documentlock getoetst.
+anders trekt het in. De bevestigde uitkomst toetst Application, de aantallen de databasefunctie
+onder de documentlock.
 """
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Literal
 from uuid import UUID
 
@@ -132,12 +134,16 @@ type Uitkomst = Literal["verwijderen", "intrekken"]
 
 @dataclass(frozen=True, slots=True)
 class Tegenhouder:
-    """`keuze voor <begrip> <periode>`, `snapshot van <peildatum>` of `citaat in analyse nr. <n>`;
-    `id` is dat van de keuze, het snapshot of het citaat."""
+    """Een keuze met `begrip` en `periode`, een snapshot met `peildatum` of een citaat met
+    `analysenummer` (leeg als de run niet gevonden is); `id` is dat van de keuze, het snapshot
+    of het citaat. De frontend maakt er tekst van."""
 
     soort: Literal["keuze", "snapshot", "citaat"]
     id: UUID
-    label: str
+    begrip: str | None = None
+    periode: str | None = None
+    peildatum: date | None = None
+    analysenummer: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,15 +211,10 @@ def document_verwijderen(  # noqa: PLR0913, PLR0917 — transacties en bestandso
         if gevolgen.tegenhouders:
             document = dossier.evidence.withdraw_document(security.id, document_id)
             return Ingetrokken(document, gevolgen.tegenhouders)
-        if (
-            bevestiging is None
-            or bevestiging.uitkomst != "verwijderen"
-            or gevolgen.waarnemingen > bevestiging.waarnemingen
-            or gevolgen.ingetrokken_keuzes > bevestiging.ingetrokken_keuzes
-        ):
+        if bevestiging is None or bevestiging.uitkomst != "verwijderen":
             raise GevolgenGewijzigdError(gevolgen)
-        # De databasefunctie telt opnieuw: een keuze die na de telling hierboven werd
-        # ingetrokken, is extra verlies en geeft 409 met de actuele gevolgen.
+        # Alleen de databasefunctie toetst de aantallen, onder het documentslot: meer verlies
+        # dan bevestigd geeft 409 met de actuele gevolgen.
         removed = dossier.evidence.delete_document(
             security.id, document_id, bevestiging.waarnemingen, bevestiging.ingetrokken_keuzes
         )
@@ -253,13 +254,16 @@ def documenten(
 
 
 def _gevolgen(dossier: Dossier, security_id: UUID, use: DocumentUse) -> Gevolgen:
-    """De tegenhouders met label; een citaat krijgt het nummer van zijn analyse."""
-    tegenhouders = [Tegenhouder(b.kind, b.id, b.label) for b in use.blockers]
+    """De tegenhouders; een citaat krijgt het nummer van zijn analyse."""
+    tegenhouders = [
+        Tegenhouder(b.kind, b.id, b.begrip, b.periode, b.peildatum) for b in use.blockers
+    ]
     if use.citations:
         runs = dossier.equity_intelligence.citing_runs(use.citations)
         nummer = analysenummers(dossier.analytics.voor_effect(security_id))
         for citaat in use.citations:
             run = runs.get(citaat)
-            label = "citaat" if run not in nummer else f"citaat in analyse nr. {nummer[run]}"
-            tegenhouders.append(Tegenhouder("citaat", citaat, label))
+            tegenhouders.append(
+                Tegenhouder("citaat", citaat, analysenummer=nummer.get(run) if run else None)
+            )
     return Gevolgen(use.observations, use.withdrawn_choices, tuple(tegenhouders))

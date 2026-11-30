@@ -3479,8 +3479,9 @@ export interface components {
         };
         /**
          * TegenhouderResponse
-         * @description Wat verwijderen tegenhoudt: `keuze voor <begrip> <periode>`, `snapshot van <peildatum>`
-         *     of `citaat in analyse nr. <n>`; `id` is dat van de keuze, het snapshot of het citaat.
+         * @description Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met
+         *     `peildatum` of een citaat met `analysenummer` (leeg als de run niet gevonden is); `id` is
+         *     dat van de keuze, het snapshot of het citaat. De frontend maakt er tekst van.
          */
         TegenhouderResponse: {
             /**
@@ -3493,8 +3494,14 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Label */
-            label: string;
+            /** Begrip */
+            begrip: string | null;
+            /** Periode */
+            periode: string | null;
+            /** Peildatum */
+            peildatum: string | null;
+            /** Analysenummer */
+            analysenummer: number | null;
         };
         /** @enum {string} */
         Uitkomst: "KOPEN" | "HOUDEN" | "AFBOUWEN" | "VERKOPEN" | "ONVOLDOENDE BASIS";
