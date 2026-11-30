@@ -30,32 +30,36 @@ def geldigheid(  # noqa: PLR0912 — elke contractweigering heeft haar eigen red
             "Documenten niet actueel: " + (actualiteit.reason or ", ".join(actualiteit.missing))
         )
     delen = {deel.veld: deel for deel in check_onderbouwing(advies.onderbouwing)}
-    for veld in ("kwaliteitsoordeel", "kans", "risico", "volgmoment"):
+    velden = ("kwaliteitsoordeel", "kans", "risico") + (
+        ("volgmoment",) if "volgmoment" in delen else ()
+    )
+    for veld in velden:
         if veld not in delen:
             raise ValueError(f"{veld}: onderbouwing met bron vereist")
         tekst = delen[veld].tekst
         kop, scheiding, _ = tekst.partition(": ")
         if not scheiding or not kop.strip() or not 1 <= len(kop) <= 40:
             raise ValueError(f"{veld}: kop vóór ': ' van 1 tot 40 tekens vereist")
-    volg = delen["volgmoment"]
-    try:
-        datum = date.fromisoformat(volg.datum or "")
-    except ValueError, TypeError:
-        raise ValueError("volgmoment.datum: geef een datum") from None
-    if datum <= koersdatum(run):
-        raise ValueError("Volgdatum moet na de koersdatum liggen")
-    drempel = volg.drempel
-    if not isinstance(drempel, dict) or set(drempel) != {"begrip", "periode", "waarde"}:
-        raise ValueError("volgmoment.drempel: geef begrip, periode en omslaggetal (waarde)")
-    if any(
-        not isinstance(drempel[k], str) or not drempel[k].strip() for k in ("begrip", "periode")
-    ):
-        raise ValueError("volgmoment.drempel: begrip en periode vereist")
-    try:
-        if not Decimal(str(drempel["waarde"])).is_finite():
-            raise InvalidOperation
-    except InvalidOperation:
-        raise ValueError("volgmoment.drempel.waarde: geef een eindig omslaggetal") from None
+    if "volgmoment" in delen:
+        volg = delen["volgmoment"]
+        try:
+            datum = date.fromisoformat(volg.datum or "")
+        except ValueError, TypeError:
+            raise ValueError("volgmoment.datum: geef een datum") from None
+        if datum <= koersdatum(run):
+            raise ValueError("Volgdatum moet na de koersdatum liggen")
+        drempel = volg.drempel
+        if not isinstance(drempel, dict) or set(drempel) != {"begrip", "periode", "waarde"}:
+            raise ValueError("volgmoment.drempel: geef begrip, periode en omslaggetal (waarde)")
+        if any(
+            not isinstance(drempel[k], str) or not drempel[k].strip() for k in ("begrip", "periode")
+        ):
+            raise ValueError("volgmoment.drempel: begrip en periode vereist")
+        try:
+            if not Decimal(str(drempel["waarde"])).is_finite():
+                raise InvalidOperation
+        except InvalidOperation:
+            raise ValueError("volgmoment.drempel.waarde: geef een eindig omslaggetal") from None
     bronnen = [bron for deel in delen.values() for bron in deel.bronnen]
     if not 1 <= len(advies.dragende_aannames) <= 3:
         raise ValueError("Geef één tot drie dragende aannames")

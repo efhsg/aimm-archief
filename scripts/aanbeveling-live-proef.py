@@ -48,8 +48,6 @@ try:
         delen = {r.veld: {"tekst": r.tekst, "bronnen": [
                     {"document_id": str(b.document_id), "positie": b.positie} for b in r.bronnen]}
                  for r in advies.onderbouwing}
-        volg = next(r for r in advies.onderbouwing if r.veld == "volgmoment")
-        delen["volgmoment"].update(datum=volg.datum, drempel=volg.drempel)
         aannames = tuple(AannameInput(a.aanname, a.anker, a.bereik, a.tegenbewijs,
             a.omslagvoorwaarde, tuple(Bronverwijzing(b.document_id, b.positie) for b in a.bronnen))
             for a in advies.dragende_aannames)

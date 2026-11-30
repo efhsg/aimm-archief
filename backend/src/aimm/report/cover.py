@@ -1129,9 +1129,13 @@ def _judgments(d: Data, p: Pen) -> None:
     for i, j in enumerate(d["judgments"]):
         x = 40 + i * 277.5
         fill, color = _JUDGMENTS[j["kind"]]
-        p.box(x, 1030, 265, 64, fill, 10)
+        p.box(x, 1030, 265, 190 if j["label"] == "VOLGMOMENT · M" else 64, fill, 10)
         p.text(j["label"], x + 16, 1038, 233, MIN_SIZE, True, color, maxh=16)
-        if str(j["text"]).startswith("[ontbreekt"):
+        if j["label"] == "VOLGMOMENT · M":
+            kop, _, drempel = j["text"].partition("\n")
+            hoogte = p.text(kop, x + 16, 1056, 233, 13, "semi", maxh=64)
+            p.text(drempel, x + 16, 1060 + hoogte, 233, MIN_SIZE, color=TEXT2, maxh=150 - hoogte)
+        elif str(j["text"]).startswith("[ontbreekt"):
             p.text(j["text"], x + 16, 1058, 233, MIN_SIZE, color=TEXT2, maxh=32)
         else:
             p.text(j["text"], x + 16, 1056, 233, 13, "semi", maxh=34)

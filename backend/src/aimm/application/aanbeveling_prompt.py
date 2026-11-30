@@ -23,14 +23,6 @@ _BRON = _object({"document_id": _TEXT, "positie": {"type": "integer", "minimum":
 _BRONNEN = {"type": "array", "items": _BRON, "minItems": 1}
 _OORDEELTEKST = {"type": "string", "minLength": 1, "maxLength": 300}
 _DEEL = _object({"tekst": _OORDEELTEKST, "bronnen": _BRONNEN})
-_VOLG = _object(
-    {
-        "tekst": _OORDEELTEKST,
-        "bronnen": _BRONNEN,
-        "datum": _TEXT,
-        "drempel": _object({"begrip": _TEXT, "periode": _TEXT, "waarde": {"type": "number"}}),
-    }
-)
 SCHEMA = _object(
     {
         "uitkomst": {
@@ -62,7 +54,6 @@ SCHEMA = _object(
                         "kwaliteitsoordeel": _DEEL,
                         "kans": _DEEL,
                         "risico": _DEEL,
-                        "volgmoment": _VOLG,
                     }
                 ),
                 _object(
@@ -70,7 +61,6 @@ SCHEMA = _object(
                         "kwaliteitsoordeel": _DEEL,
                         "kans": _DEEL,
                         "risico": _DEEL,
-                        "volgmoment": _VOLG,
                         "afwijking": _DEEL,
                     }
                 ),
@@ -114,9 +104,7 @@ def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
         "Alle cijfers onder M zijn modeluitkomsten, geen bedrijfsfeiten. "
         "Geef 1-3 dragende aannames met anker, bereik, tegenbewijs, omslagvoorwaarde en bronnen. "
         "Elke onderbouwing heeft maximaal 300 tekens en begint met een kop van 1-40 tekens, ': '. "
-        "Kwaliteitsoordeel, kans, risico en volgmoment hebben elk bronnen. "
-        "Volgmoment heeft datum na de koersdatum en drempel met begrip, periode en omslaggetal. "
-        "drempel.waarde is een JSON-getal; zet de eenheid in begrip, niet in waarde. "
+        "Kwaliteitsoordeel, kans en risico hebben elk bronnen. "
         "Bij afwijking van de modelzone of ontbreken van haar label is afwijking met bron vereist. "
         "KOPEN mag alleen bij q gehaald. Gebruik minstens één bron uit het nieuwste document. "
         "Bronnen noemen uitsluitend meegeleverde document_id en positie. Auteur vult AIMM in. "

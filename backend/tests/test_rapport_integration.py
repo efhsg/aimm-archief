@@ -469,7 +469,7 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
         else:
             assert f"ADVIES · M {zone['waarde'].capitalize()}" in p1, p1
         assert " · advies " not in p1.split("ADVIES", 1)[0], ("geen adviesdatum zonder O", p1)
-        for veld in ("kwaliteitsoordeel", "kans", "risico", "volgmoment"):
+        for veld in ("kwaliteitsoordeel", "kans", "risico"):
             assert f"[ontbreekt: {veld}]" in p1, (veld, p1)
         assert "Prijsdruk raakt de marge." not in tekst
         return tekst

@@ -57,7 +57,7 @@ r2rapport       nee r2-rapport,rapport-maatstaf-en-periode,rapport-gevoeligheden
 koersbereik     nee rapport-lacunes,rapport-voorpagina                                     r2rapport
 kasblokken      nee rapport-kasblokken                                                     r2rapport
 tekstruimte nee rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina,aanbeveling-opdracht r2advies,kasblokken
-voorpagina nee rapport-voorpagina,voorpagina-opmaak,aanbeveling-opdracht r2rapport
+voorpagina nee rapport-voorpagina,voorpagina-opmaak,aanbeveling-opdracht,volgmoment-model r2rapport
 advies ja 19-beslissen,aanbeveling-opdracht ouderrun,marge
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave                           -
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
@@ -799,9 +799,9 @@ for line in open(sys.argv[2]):
     if line.startswith("OORDEEL "):
         _, veld, inhoud = line.strip().split(" ", 2)
         oordelen[veld] = inhoud.split(": ", 1)[0]
-for veld in ("kwaliteitsoordeel", "kans", "risico", "volgmoment"):
+for veld in ("kwaliteitsoordeel", "kans", "risico"):
     assert oordelen[veld] in text, (veld, oordelen[veld], text)
-print("PDF p. 1: ADVIES · O en vier opgeslagen onderbouwingskoppen")
+print("PDF p. 1: ADVIES · O en drie opgeslagen onderbouwingskoppen")
 PYADVIES
     # De API blijft zonder AI-login: een handmatige herpoging bereidt de faalproef.
     run_url "Aanbevelingsopdracht (Rapport; Opnieuw opstellen voor de faalproef)" "$security_id" "$aanbeveling_run"
@@ -2451,7 +2451,7 @@ bestanden = {
     documenten["publicatie"]: ("Proefpublicatie acceptatie R2.html", "24 nov 2026"),
 }
 # Rapport-voorpagina: p. 1 toont van kans en risico alleen de kop, niet de volledige tekst.
-weergaven = {"kans": (3, 5), "risico": (3, 5), "kwaliteitsoordeel": (4, 5), "volgmoment": (5,),
+weergaven = {"kans": (3, 5), "risico": (3, 5), "kwaliteitsoordeel": (4, 5),
              "omzetblootstelling": (4,), "deeloordelen": (4,)}
 onderbouwing = json.load(open(advies))["onderbouwing"]
 # Rapport-lacunes: alle zes velden, en de twee nieuwe elk met een eigen vindplaats.
@@ -2463,6 +2463,8 @@ for veld in ("omzetblootstelling", "deeloordelen"):
     (eigen,) = [(b["document_id"], b["positie"]) for b in onderbouwing[veld]["bronnen"]]
     assert vindplaatsen.count(eigen) == 1, (veld, eigen)
 for veld, inhoud in onderbouwing.items():
+    if veld == "volgmoment":
+        continue
     (vindplaats,) = inhoud["bronnen"]
     document, positie = vindplaats["document_id"], vindplaats["positie"]
     bestand, datum = bestanden[document]
@@ -2520,7 +2522,7 @@ stap_voorpagina() {
         >"$scratch/voorpagina-bbox.html" || fail "pdftotext -bbox faalde"
     # Alleen de runvelden die p. 1 toont, zodat het log klein blijft.
     db_sql "SELECT jsonb_build_object(
-        'versie', calculation_version,
+        'versie', calculation_version, 'koersdatum', resolved_input->'waarden'->'peildatum',
         'p0', resolved_input->'waarden'->'p0', 'q', resolved_input->'waarden'->'q',
         'houdgrens', resolved_input->'waarden'->'houdgrens', 'h', resolved_input->'waarden'->'h',
         'irr', output->'gewogen'->'irr', 'koopgrens', output->'gewogen'->'koopgrens',
@@ -2541,10 +2543,25 @@ stap_voorpagina() {
                       FROM jsonb_array_elements(output->'scenarios') s)
         )::text FROM analytics.runs WHERE id = '$r2_run'"
     cp "$out" "$scratch/voorpagina-run.json"
+    dc exec -T api python - "$security_id" >"$scratch/volgmoment-kalender.json" <<'PYKALENDER' || fail "boekjaarkalender niet gelezen"
+import json, sys
+from uuid import UUID
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+runtime = Runtime(load_settings())
+try:
+    with runtime.dossier() as dossier:
+        security = dossier.securities.get_security(UUID(sys.argv[1]))
+        kalender = dossier.evidence.fiscal_calendar(security.company_id)
+        print(json.dumps([{"kind": p.kind, "label": p.label, "start": str(p.start),
+                           "end": str(p.end)} for p in kalender]))
+finally:
+    runtime.dispose()
+PYKALENDER
     cat >"$scratch/voorpagina-controle.py" <<'PY'
 import base64, html, json, re, sys, zlib
 from decimal import ROUND_HALF_UP, Decimal
-pdfpad, pdftekst, runpad, naam, bboxpad = sys.argv[1:]
+pdfpad, pdftekst, runpad, naam, bboxpad, kalenderpad = sys.argv[1:]
 bbox = open(bboxpad).read()
 run = json.loads(open(runpad).read().strip(), parse_float=Decimal)
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
@@ -2591,9 +2608,42 @@ label = {("koopgrens",): "op de grens met Kopen", ("houdprijs",): "op de grens m
 for tekst in ("op de grens met Kopen", "op de grens met Verkopen", "Op beide modelgrenzen"):
     assert (tekst in p1) is (tekst == label), ("grenslabel", tekst, run["afstanden"])
 staat("Kwaliteit O Stabiele winkelmarge")
-for kop in ("KANS · O Omzetgroei Verenigde Staten", "RISICO · O Margedruk",
-            "VOLGMOMENT · O Jaarcijfers 2026"):
+for kop in ("KANS · O Omzetgroei Verenigde Staten", "RISICO · O Margedruk"):
     staat(kop)
+# Volgmoment: de proefkalender bepaalt de periode; de opgeslagen afstanden kiezen de grens.
+from datetime import date, timedelta
+kalender = json.load(open(kalenderpad))
+jaar = max((p for p in kalender if p["kind"] == "boekjaar"), key=lambda p: p["end"])
+begin, einde = date.fromisoformat(jaar["start"]), date.fromisoformat(jaar["end"])
+lengte = einde - begin + timedelta(days=1)
+assert lengte.days == 364, ("Ahold-proefkalender 52 weken", jaar)
+koers = run["koersdatum"]
+koers = date(*(int(koers[k]) for k in ("jaar", "maand", "dag")))
+kandidaten = []
+for p in kalender:
+    # De proefkalender eindigt in 2025; hetzelfde 52-wekenpatroon in 2026 en 2027.
+    for offset in (0, 1, 2) if begin <= date.fromisoformat(p["start"]) else (0,):
+        grens = date.fromisoformat(p["end"]) + lengte * offset
+        grens += timedelta(days=60 if p["kind"] == "kwartaal" else 120)
+        if grens > koers:
+            label = str(int(p["label"][:4]) + offset) + p["label"][4:]
+            kandidaten.append((grens, p["kind"] != "kwartaal", label))
+dag, _, periode = min(kandidaten)
+maanden = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
+kop = f"{periode}-bericht · uiterlijk {dag.day} {maanden[dag.month - 1]} {dag.year}"
+staat("VOLGMOMENT · M " + kop)
+staat("Volgmoment M " + kop, paginas[4], "p. 5")
+afstanden = run["afstanden"]
+bruikbare = [(abs(D(m["waarde"])), veld) for veld, m in afstanden.items() if bruikbaar(m)]
+kleinste = min(a for a, _ in bruikbare)
+for afstand, veld in bruikbare:
+    if afstand != kleinste:
+        continue
+    naam, richting, gevolg = (("K(q)", "op of onder", "KOPEN") if veld == "koopgrens"
+                              else ("K(houdgrens)", "boven", "VERKOPEN"))
+    drempel = f"slotkoers {richting} {euro(run[veld]['waarde'])} ({naam}) → {gevolg} (M)"
+    for nr in (1, 5):
+        staat(drempel, paginas[nr - 1], f"p. {nr}")
 # Rendement, prijs en koersladder (#7–#15).
 if bruikbaar(run["irr"]):
     staat(pct(run["irr"]["waarde"]) + " p.j.")
@@ -2802,7 +2852,8 @@ PY
     db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
     naam=$(tr -d '\r\n' <"$out")
     must python3 "$scratch/voorpagina-controle.py" "$scratch/voorpagina.pdf" "$scratch/voorpagina.txt" \
-        "$scratch/voorpagina-run.json" "$naam" "$scratch/voorpagina-bbox.html"
+        "$scratch/voorpagina-run.json" "$naam" "$scratch/voorpagina-bbox.html" \
+        "$scratch/volgmoment-kalender.json"
     expect "VOORPAGINA GETOETST"
     say "Advies met vier koppen vastgelegd op $voorpagina_advies"
     run_url "Rapport-voorpagina (klik Rapport maken)" "$security_id" "$r2_run"

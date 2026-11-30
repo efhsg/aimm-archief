@@ -11,7 +11,6 @@ from uuid import UUID, uuid4
 from aimm.application import use_cases
 from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.aanbeveling_invoer import lees_aanbeveling
-from aimm.application.aanbeveling_validatie import koersdatum
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
 from aimm.evidence.actualiteit import periods_until
@@ -71,9 +70,7 @@ try:
                 "omslagvoorwaarde": "Het margepad wordt niet gehaald", "bronnen": [bron]}],
            "tegenbewijs": sys.argv[4], "auteur": "AIMM-ketenproef",
            "onderbouwing": {"kwaliteitsoordeel": deel, "kans": deel, "risico": deel,
-                "afwijking": deel, "volgmoment": {**deel,
-                    "datum": str(koersdatum(run) + timedelta(days=90)),
-                    "drempel": {"begrip": "marge", "periode": "eerste modeljaar", "waarde": "3.4"}}}}
+                "afwijking": deel}}
     advies = aanbeveling_vastleggen(runtime.dossier, run.id, lees_aanbeveling(raw))
     print("Aanbeveling", advies.id, "periodedekking", current.period.label, "op", peil)
 finally:

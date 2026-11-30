@@ -1,5 +1,6 @@
 """Handmatige API, opslag/citaten en behoud van advies/PDF na een mislukte herpoging."""
 
+import copy
 import io
 import json
 import sys
@@ -98,7 +99,7 @@ class TestSchrijver:
         raw["dragende_aannames"][0]["bronnen"] = [bron]
         for deel in raw["onderbouwing"].values():
             deel["bronnen"] = [bron]
-        raw["onderbouwing"]["volgmoment"]["drempel"]["waarde"] = 2.5
+        del raw["onderbouwing"]["volgmoment"]
         self.raw = raw
         return HeadlessReading(raw, "test-cli", "testmodel")
 
@@ -199,7 +200,7 @@ def test_ingehaalde_opdracht_kan_nieuwere_q3_zoektocht_niet_afbreken(  # noqa: P
         assert len(dossier.equity_intelligence.recommendations(run)) == 1
 
 
-def test_api_202_404_en_rapport_na_mislukte_herpoging(
+def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdracht, herpoging en CLI-teruglezen
     runtime: Runtime,
     client: TestClient,
     analyse: Analyse,
@@ -228,10 +229,7 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(
     assert detail["aanbevelingsopdracht"]["status"] == "gereed", detail["aanbevelingsopdracht"]
     advies = detail["aanbevelingen"][0]
     assert advies["auteur"].startswith("AIMM · codex testmodel · ")
-    assert (
-        next(r for r in advies["onderbouwing"] if r["veld"] == "volgmoment")["drempel"]["waarde"]
-        == "2.5"
-    )
+    assert all(r["veld"] != "volgmoment" for r in advies["onderbouwing"])
     b = advies["dragende_aannames"][0]["bronnen"][0]
     with runtime.evidence() as evidence:
         citaat = evidence.citations((UUID(b["citaat_id"]),))[UUID(b["citaat_id"])]
@@ -263,7 +261,18 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(
         )
 
     # Ook het CLI-transport schrijft via dezelfde contractcontrole.
-    for raw, verwacht in ((schrijver.raw, 0), ({**schrijver.raw, "onbekend": "x"}, 1)):
+    geldig = copy.deepcopy(schrijver.raw)
+    geldig["onderbouwing"]["volgmoment"] = {
+        **copy.deepcopy(geldig["onderbouwing"]["kans"]),
+        "datum": "2027-03-01",
+        "drempel": {"begrip": "slotkoers EUR", "periode": "2027-Q1", "waarde": 2.5},
+    }
+    for raw, verwacht in (
+        (schrijver.raw, 0),
+        (invalid, 1),
+        (geldig, 0),
+        ({**schrijver.raw, "onbekend": "x"}, 1),
+    ):
         monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(raw)))
         assert (
             cli._run(
@@ -271,6 +280,12 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(
             )
             == verwacht
         )
+
+    with runtime.dossier() as dossier:
+        opgeslagen = dossier.equity_intelligence.recommendations(run)[0]
+    volg = next(r for r in opgeslagen.onderbouwing if r.veld == "volgmoment")
+    assert volg.datum == "2027-03-01"
+    assert volg.drempel == {"begrip": "slotkoers EUR", "periode": "2027-Q1", "waarde": "2.5"}
 
 
 @pytest.mark.parametrize("afronding", ["tijdens_wachten", "tussen_lezingen"])
