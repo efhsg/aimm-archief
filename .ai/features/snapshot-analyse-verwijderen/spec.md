@@ -12,7 +12,8 @@ Verwijderen wijkt bewust af van het MVP ([Aandeel verwijderen, keuze 4](../.arch
 1. **Wat verdwijnt.**
    - **Analyse** — De run en alle afstammelingen via `parent_id` (ook op andere snapshots), met aanbevelingen,
      onderbouwings- en aannamecitaten, beslissingen en aanbevelingsopdrachten (cascade 0030).
-     Daarna schrijft de opdracht geen advies, citaten of opdrachtstatus en kan bronverwerking doorlopen.
+     Daarna schrijft de opdracht geen advies, citaten of opdrachtstatus en start ze geen extra zoekbeurt meer;
+     al gestarte bronverwerking kan doorlopen.
    - **Snapshot** — Het snapshot en elke analyse erop, met alle afhankelijke gegevens.
    - **Blijft** — Keuzes met intrekkingen, waarnemingen, documenten, boekjaren, notities, beslisprofiel
      en overige snapshots en analyses. Een document wordt verwijderbaar zodra zijn laatste verwijzing wegvalt.
@@ -39,7 +40,7 @@ Verwijderen wijkt bewust af van het MVP ([Aandeel verwijderen, keuze 4](../.arch
   - `DELETE` van A wist A en B volgens resultaat 1. C, beide snapshots en het tweede aandeel blijven gelijk.
     Een document met één verwijzing (het gewiste citaat) blijft staan. Een eigen `DELETE` geeft `204`.
   - `DELETE` van snapshot 1 wist het snapshot, A en B. C en snapshot 2 blijven.
-  - `DELETE` van A slaagt met B’s opdracht op `bezig`. Haar schrijfpoging legt daarna geen advies, citaten of status vast.
+  - `DELETE` van A slaagt met B’s opdracht op `bezig`. Haar schrijfpoging legt daarna geen advies, citaten of status vast, en ze start geen extra zoekbeurt.
   - Beide volgordes bij overlap van runaanmaak op snapshot 1 en verwijdering ervan volgen resultaat 3. Er blijft geen run zonder snapshot.
   - Een fout in de laatste module laat alle rijen intact, net als rechtstreekse functieaanroepen voor een onvolledige verwijdering ([dossierproef](../../../backend/tests/test_security_delete_integration.py)).
   - Een ID van het andere aandeel geeft `404`. Rechtstreeks `DELETE` op `analytics.runs`, `evidence.snapshots`, `evidence.citations`, `equity_intelligence.recommendations` en `equity_intelligence.decisions` faalt.
