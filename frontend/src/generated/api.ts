@@ -677,7 +677,12 @@ export interface paths {
         get: operations["get_snapshot_api_v1_securities__security_id__snapshots__snapshot_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Snapshot
+         * @description Verwijdert het snapshot met elke analyse erop en hun varianten, alleen als die
+         *     precies de bevestigde `analyses` zijn; niet ongedaan te maken.
+         */
+        delete: operations["delete_snapshot_api_v1_securities__security_id__snapshots__snapshot_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -755,7 +760,12 @@ export interface paths {
         get: operations["get_analysis_api_v1_securities__security_id__analyses__run_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Analysis
+         * @description Verwijdert de analyse met al haar varianten, alleen als die precies de bevestigde
+         *     `analyses` zijn; snapshots blijven. Niet ongedaan te maken.
+         */
+        delete: operations["delete_analysis_api_v1_securities__security_id__analyses__run_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1630,6 +1640,16 @@ export interface components {
             reden: string;
             /** Aanbeveling Id */
             aanbeveling_id?: string | null;
+        };
+        /**
+         * DeleteConflictResponse
+         * @description 409: de actuele te wissen analyses; bevestig opnieuw met precies deze ID's.
+         */
+        DeleteConflictResponse: {
+            /** Detail */
+            detail: string;
+            /** Analyses */
+            analyses: components["schemas"]["TeWissenAnalyseResponse"][];
         };
         /**
          * DisputedValue
@@ -3342,6 +3362,16 @@ export interface components {
             observation: components["schemas"]["ObservationResponse"] | null;
             /** Choosable */
             choosable: boolean;
+        };
+        /** TeWissenAnalyseResponse */
+        TeWissenAnalyseResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nummer */
+            nummer: number;
         };
         /** @enum {string} */
         Uitkomst: "KOPEN" | "HOUDEN" | "AFBOUWEN" | "VERKOPEN" | "ONVOLDOENDE BASIS";
@@ -5650,6 +5680,68 @@ export interface operations {
             };
         };
     };
+    delete_snapshot_api_v1_securities__security_id__snapshots__snapshot_id__delete: {
+        parameters: {
+            query?: {
+                analyses?: string[] | null;
+            };
+            header?: never;
+            path: {
+                security_id: string;
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verwijderd, met de bevestigde analyses */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of snapshot */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Andere te wissen analyses; niets gewist */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteConflictResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_analyses_api_v1_securities__security_id__analyses_get: {
         parameters: {
             query?: never;
@@ -5916,6 +6008,68 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_analysis_api_v1_securities__security_id__analyses__run_id__delete: {
+        parameters: {
+            query?: {
+                analyses?: string[] | null;
+            };
+            header?: never;
+            path: {
+                security_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verwijderd, met de bevestigde analyses */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of analyse */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Andere te wissen analyses; niets gewist */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteConflictResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

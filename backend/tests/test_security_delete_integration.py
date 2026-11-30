@@ -572,8 +572,15 @@ def test_the_database_functions_only_delete_a_whole_dossier_together(
                 whole,
             )
         assert _dump(test_database_url) == before
-        # Evidence twee keer of de controle direct laten gelden helpt niet.
-        refused(securities, (_EVIDENCE_FN, whole), (_EVIDENCE_FN, whole))
+        # Evidence twee keer of de controle direct laten gelden helpt niet. De runs gaan eerst:
+        # een run verwijst naar haar snapshot (migratie 0031).
+        refused(
+            securities,
+            (records, ahold_scope),
+            (runs, ahold_scope),
+            (_EVIDENCE_FN, whole),
+            (_EVIDENCE_FN, whole),
+        )
         refused(securities, (_EVIDENCE_FN, whole), immediate=True)
 
         # Samen, met precies de scope, in één transactie: het dossier verdwijnt.

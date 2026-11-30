@@ -42,7 +42,7 @@ from pydantic import (
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
-from aimm.analytics.run_contracts import Beslisprofiel
+from aimm.analytics.run_contracts import Beslisprofiel, RunBronOntbreektError
 from aimm.application import (
     aanbevelingsopdracht,
     analysis_decisions,
@@ -50,6 +50,7 @@ from aimm.application import (
     nieuwe_analyse,
     rapport,
     use_cases,
+    verwijderen,
 )
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.auth import issue_session_token, key_matches, session_token_valid
@@ -967,6 +968,39 @@ class NoteSearchResponse(BaseModel):
 class NoteConflictResponse(BaseModel):
     detail: str
     revision: int
+
+
+class TeWissenAnalyseResponse(BaseModel):
+    id: UUID
+    nummer: int
+
+
+class DeleteConflictResponse(BaseModel):
+    """409: de actuele te wissen analyses; bevestig opnieuw met precies deze ID's."""
+
+    detail: str
+    analyses: list[TeWissenAnalyseResponse]
+
+
+# De bevestigde te wissen analyses: elke ID als herhaalde queryparameter `analyses`.
+type Bevestigd = Annotated[list[UUID] | None, Query()]
+
+
+def _delete_conflict(error: verwijderen.AnalysesGewijzigdError) -> JSONResponse:
+    body = DeleteConflictResponse(
+        detail=str(error),
+        analyses=[TeWissenAnalyseResponse(id=a.id, nummer=a.nummer) for a in error.analyses],
+    )
+    return JSONResponse(body.model_dump(mode="json"), status_code=409)
+
+
+_DELETE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    204: {"description": "Verwijderd, met de bevestigde analyses"},
+    409: {
+        "model": DeleteConflictResponse,
+        "description": "Andere te wissen analyses; niets gewist",
+    },
+}
 
 
 class HealthResponse(BaseModel):
@@ -2391,8 +2425,8 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
 
 
 def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
-    """Snapshots van de onderneming van het effect (F2.9): maken, lijst en detail; alleen
-    lokaal. Geen wijzig- of wisroute: een snapshot verandert nooit."""
+    """Snapshots van de onderneming van het effect (F2.9): maken, lijst, detail en verwijderen;
+    alleen lokaal. Geen wijzigroute: een snapshot verandert nooit."""
     router = APIRouter(
         prefix=f"{_API_PREFIX}/securities/{{security_id}}/snapshots",
         dependencies=[Depends(access.require)],
@@ -2454,6 +2488,24 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
         except InvalidSnapshotError as error:
             raise HTTPException(status_code=404, detail=str(error)) from None
         return SnapshotResponse.from_contract(found)
+
+    @router.delete(
+        "/{snapshot_id}", status_code=204, response_model=None, responses=_DELETE_RESPONSES
+    )
+    def delete_snapshot(
+        security_id: UUID, snapshot_id: UUID, analyses: Bevestigd = None
+    ) -> Response:
+        """Verwijdert het snapshot met elke analyse erop en hun varianten, alleen als die
+        precies de bevestigde `analyses` zijn; niet ongedaan te maken."""
+        try:
+            verwijderen.snapshot_verwijderen(
+                runtime.dossier, security_id, snapshot_id, frozenset(analyses or ())
+            )
+        except SecurityNotFoundError, nieuwe_analyse.SnapshotNotFoundError:
+            raise HTTPException(status_code=404, detail="Snapshot niet gevonden") from None
+        except verwijderen.AnalysesGewijzigdError as error:
+            return _delete_conflict(error)
+        return Response(status_code=204)
 
     return router
 
@@ -2546,7 +2598,7 @@ def _aanbeveling_achtergrond(
     aanbevelingsopdracht.uitvoer(runtime.dossier, opdracht, runtime.adviesschrijver, actualiseren)
 
 
-def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
+def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: PLR0915 — routes delen toegang en effectpad
     router = APIRouter(
         prefix=f"{_API_PREFIX}/securities/{{security_id}}/analyses",
         dependencies=[Depends(access.require)],
@@ -2594,6 +2646,7 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
             SecurityNotFoundError,
             analysis_read.AnalysisNotFoundError,
             nieuwe_analyse.SnapshotNotFoundError,
+            RunBronOntbreektError,
         ):
             raise HTTPException(
                 status_code=404, detail="Analyse of snapshot niet gevonden"
@@ -2638,6 +2691,20 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:
             return analysis_read.analyse(runtime.dossier, run_id, effect_id=security_id)
         except SecurityNotFoundError, analysis_read.AnalysisNotFoundError:
             raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
+
+    @router.delete("/{run_id}", status_code=204, response_model=None, responses=_DELETE_RESPONSES)
+    def delete_analysis(security_id: UUID, run_id: UUID, analyses: Bevestigd = None) -> Response:
+        """Verwijdert de analyse met al haar varianten, alleen als die precies de bevestigde
+        `analyses` zijn; snapshots blijven. Niet ongedaan te maken."""
+        try:
+            verwijderen.analyse_verwijderen(
+                runtime.dossier, security_id, run_id, frozenset(analyses or ())
+            )
+        except SecurityNotFoundError, analysis_read.AnalysisNotFoundError:
+            raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
+        except verwijderen.AnalysesGewijzigdError as error:
+            return _delete_conflict(error)
+        return Response(status_code=204)
 
     @router.get(
         "/{run_id}/rapport.pdf",

@@ -72,6 +72,8 @@ export function SecurityDossier({ id, open = null }: {
   const [analysisReselection, setAnalysisReselection] = useState(0);
   // Telt geslaagde snapshotopslagen: Analyse leest daarna haar toegelaten snapshots opnieuw.
   const [snapshotRevision, setSnapshotRevision] = useState(0);
+  // Telt verwijderde analyses: Snapshots en daarmee het overzicht lezen daarna opnieuw.
+  const [analysisRevision, setAnalysisRevision] = useState(0);
   // Een vindplaatslink heeft geen hash: een nieuwe opent Documenten.
   const openKey = open ? `${open.documentId}|${open.position}` : "";
   const [shownOpen, setShownOpen] = useState(openKey);
@@ -201,10 +203,11 @@ export function SecurityDossier({ id, open = null }: {
       {part("bevestiging", <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}
         identity={identityOf(security) + dataRevision} onLocked={lock} onReport={report.bevestiging} />)}
       {part("snapshots", <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
-        onLocked={lock} onLatest={setLatest} onSaved={() => setSnapshotRevision((value) => value + 1)} />)}
+        revision={analysisRevision} onLocked={lock} onLatest={setLatest} onSaved={() => setSnapshotRevision((value) => value + 1)} />)}
       {part("analyse", <SecurityAnalyses key={security.id} securityId={security.id} name={security.name}
         runId={active === "analyse" ? hash.split("/").slice(1).join("/") : ""} active={active === "analyse"}
-        snapshotRevision={snapshotRevision} reselection={analysisReselection} onLocked={lock} />)}
+        snapshotRevision={snapshotRevision} reselection={analysisReselection} onLocked={lock}
+        onDeleted={() => setAnalysisRevision((value) => value + 1)} />)}
       {part("bedrijfsdata", <CompanyData key={`data-${security.id}`} security={security} onLocked={lock}
         onReport={report.bedrijfsdata} onChanged={() => setDataRevision((value) => value + 1)}
         onIdentity={() => setIdentityOpen(true)} />)}

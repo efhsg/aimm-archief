@@ -483,6 +483,14 @@ class _EvidenceStore(Protocol):
         opslagverwijzing) van elk verwijderd document."""
         ...
 
+    def delete_citations(self, security_id: UUID, citation_ids: tuple[UUID, ...]) -> None:
+        """Wis deze citaten van documenten van het aandeel; geen aanbeveling citeert ze nog."""
+        ...
+
+    def delete_snapshot(self, company_id: UUID, snapshot_id: UUID) -> bool:
+        """Wis het snapshot van de onderneming; SnapshotInUseError als een run het gebruikt."""
+        ...
+
     def lock_document(
         self, security_id: UUID, document_id: UUID, *, exclusive: bool
     ) -> Document | None:
@@ -1828,6 +1836,24 @@ class Evidence:
         zodat de aanroeper na de commit ongebruikte bestanden kan opruimen.
         """
         return self._store.delete_dossier(company_id, security_id, listing_ids)
+
+    def delete_analysis_sources(
+        self,
+        company_id: UUID,
+        security_id: UUID,
+        snapshot_id: UUID | None,
+        citations: tuple[UUID, ...],
+    ) -> None:
+        """Wis in de transactie van de aanroeper de citaten van gewiste aanbevelingen en zo nodig
+        het snapshot; elke analyse erop moet al gewist zijn (SnapshotInUseError).
+
+        Alleen na Equity Intelligence en Analytics: een citaat dat een aanbeveling nog gebruikt,
+        of een snapshot met een run, laat de databasefunctie of sleutel falen (migratie 0031).
+        """
+        if citations:
+            self._store.delete_citations(security_id, citations)
+        if snapshot_id is not None and not self._store.delete_snapshot(company_id, snapshot_id):
+            raise InvalidSnapshotError("Snapshot bestaat niet bij deze onderneming")
 
     def file_in_use(self, sha256: str, storage_ref: str) -> bool:
         """Gebruikt nog een document, bij welk aandeel ook, deze inhoud of dit bestand?"""

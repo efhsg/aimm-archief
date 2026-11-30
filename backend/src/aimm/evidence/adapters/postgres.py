@@ -24,6 +24,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Row, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.expression import bindparam
 
@@ -77,6 +78,7 @@ from aimm.evidence.contracts import (
     ReportSearch,
     ReportSearchStatus,
     Snapshot,
+    SnapshotInUseError,
     SnapshotMade,
     SnapshotObligation,
     SnapshotOrigin,
@@ -1633,6 +1635,26 @@ class PostgresEvidenceStore:
             },
         ).all()
         return [(row.file_sha256, row.file_storage_ref) for row in rows]
+
+    def delete_citations(self, security_id: UUID, citation_ids: tuple[UUID, ...]) -> None:
+        self._session.execute(
+            text("SELECT evidence.delete_citations(:security_id, :ids)"),
+            {"security_id": security_id, "ids": list(citation_ids)},
+        )
+
+    def delete_snapshot(self, company_id: UUID, snapshot_id: UUID) -> bool:
+        try:
+            return bool(
+                self._session.execute(
+                    text("SELECT evidence.delete_snapshot(:company_id, :snapshot_id)"),
+                    {"company_id": company_id, "snapshot_id": snapshot_id},
+                ).scalar_one()
+            )
+        except IntegrityError as error:
+            constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+            if constraint == "run_snapshot":
+                raise SnapshotInUseError("Op dit snapshot kwam intussen een analyse") from None
+            raise
 
     def file_in_use(self, sha256: str, storage_ref: str) -> bool:
         return bool(

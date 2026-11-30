@@ -56,7 +56,8 @@ def nieuwe_analyse(
     in dezelfde transactie gelezen: faalt die lezing, dan is ook niets opgeslagen.
 
     Onbekend aandeel geeft SecurityNotFoundError, een ouder van een ander aandeel
-    AnalysisNotFoundError en een snapshot van een andere onderneming SnapshotNotFoundError.
+    AnalysisNotFoundError en een snapshot van een andere onderneming SnapshotNotFoundError;
+    ook als een gelijktijdig wissen de run, haar ouder of haar snapshot weghaalt.
     """
     with open_dossier() as dossier:
         security = dossier.securities.get_security(effect_id)
@@ -70,12 +71,14 @@ def nieuwe_analyse(
             raise ValueError(weigering)
         made = dossier.analytics.nieuwe_analyse(security.id, snapshot_invoer(dossier, bron), ouder)
         opdracht = start_in_dossier(dossier, made.run.id, provider) if made.created else None
-        antwoord = NieuweAnalyse.van(
-            analysis_read.analyse_in_dossier(
+        try:
+            # Een gelijktijdig gewist snapshot of ouder is ook hier niet-gevonden.
+            samenvatting = analysis_read.analyse_in_dossier(
                 dossier, made.run.id, effect_id=security.id
-            ).samenvatting,
-            _snapshots(dossier, security),
-        )
+            ).samenvatting
+        except InvalidSnapshotError as error:
+            raise SnapshotNotFoundError(str(error)) from None
+        antwoord = NieuweAnalyse.van(samenvatting, _snapshots(dossier, security))
         return made, antwoord, opdracht
 
 

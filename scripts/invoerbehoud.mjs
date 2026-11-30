@@ -13,6 +13,10 @@
 // 4. een nieuwe analyse met HTTP 503 op de herlezing daarna: getoonde ouder is de verzonden
 //    ouder, de snapshotkeuze blijft tijdens "Bezig…" staan, en primaire knop en melding over
 //    een later snapshot volgen de serververgelijking uit het POST-antwoord.
+// 5. verwijderen van een analyse of snapshot op 375 px (snapshot-analyse-verwijderen): het open
+//    blok past in de breedte; een intussen opgeslagen variant laat na bevestiging alles staan en
+//    het nieuwe blok noemt haar; na verwijderen lezen Snapshots, Analyse en overzicht opnieuw, en
+//    lijst, open detail en verwijderkop tonen hetzelfde opgeschoven nummer (R1-F2, R1-F4).
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -516,6 +520,161 @@ async function analysis(page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
+// 5. A (nr. 1) op snapshot 1, haar variant B (nr. 2) en losse C (nr. 3) op snapshot 2. De
+// nagebootste API wist zoals de server: de analyse of het snapshot met alle varianten, of 409
+// met de actuele lijst als de bevestigde ID's afwijken; nummers tellen de overgebleven runs.
+async function deletion(page) {
+  const securityId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const path0 = `/api/v1/securities/${securityId}`;
+  const id = (n) => `cccccccc-cccc-4ccc-8ccc-${String(n).padStart(12, "0")}`;
+  const s1 = { id: id(101), reference_date: "2026-06-30" };
+  const s2 = { id: id(102), reference_date: "2026-09-30" };
+  const [a, b, c, d] = [id(1), id(2), id(3), id(4)];
+  let snaps, runs, deletes, reads;
+  const reset = () => {
+    snaps = [s2, s1];
+    runs = [{ id: a, snapshot: s1, ouder: null }, { id: b, snapshot: s2, ouder: a },
+      { id: c, snapshot: s2, ouder: null }];
+    deletes = [];
+    reads = { snapshots: 0, latest: 0 };
+  };
+  const nummer = (runId) => runs.findIndex((run) => run.id === runId) + 1;
+  const summary = (run) => {
+    const n = nummer(run.id);
+    return {
+      id: run.id, nummer: n, tijdstip: `2026-11-27T0${n}:00:00Z`, snapshot_id: run.snapshot.id,
+      snapshot_peildatum: run.snapshot.reference_date, snapshot_vastgelegd: `${run.snapshot.reference_date}T10:00:00Z`,
+      rekenversie: 5, modelzone: {}, koersdatum: run.snapshot.reference_date, p0: "10", valuta: "EUR", q: "0.1",
+      verkoopmethode: null, koopgrens: {}, irr: {}, q_bij_p0: "gehaald",
+      ouder_nummer: run.ouder ? nummer(run.ouder) : null, gewijzigde_aannames: [], uitkomst: null, keuze: null,
+    };
+  };
+  const detail = (run) => ({
+    samenvatting: summary(run), effect_id: securityId, snapshot_id: run.snapshot.id, ouder_id: run.ouder,
+    rekenversie: 5, contractversie: "1", methode: {}, h: 5, n: 10, eigenvermogenskosten: "0.08", p0_bron: {},
+    opening: {}, openingsherkomst: {}, omgekeerde_toets: {}, gewogen_omslagmultiple: null, gewogen_multiplemaat: null,
+    omslag_k_e: null, k_e_zoekinterval: null, k_e_zoekinterval_bron: null, stress: null, p_fcfe_toets: null,
+    houdgrens: {}, houdprijs: {}, modelzone: {}, zonevergelijking: null, uitkeringsrendement: {}, gevoeligheden: {},
+    scenarios: [], multiples: { historie: [], kw_band: {}, ev_band: {}, laatste_jaar: null, bij_p0: {}, op_h: {} },
+    invoerverschillen: [], effect: [], aanbevelingen: [], beslissingen: [],
+  });
+  const snapshot = (snap) => ({
+    id: snap.id, reference_date: snap.reference_date, catalog_version: 1, outcome: "volledig", deviations: 0,
+    recorded_at: `${snap.reference_date}T10:00:00Z`,
+  });
+  // De gekozen runs met al hun varianten, in nummervolgorde.
+  const dependents = (chosen) => {
+    const ids = new Set(chosen);
+    for (let grown = true; grown;) {
+      grown = false;
+      for (const run of runs) if (run.ouder && ids.has(run.ouder) && !ids.has(run.id)) { ids.add(run.id); grown = true; }
+    }
+    return runs.filter((run) => ids.has(run.id));
+  };
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    if (path === path0) return route.fulfill({ json: security(securityId, "Verwijdertest") });
+    if (request.method() === "DELETE") {
+      const [, kind, itemId] = path.slice(path0.length).split("/");
+      const meant = kind === "snapshots" ? runs.filter((run) => run.snapshot.id === itemId).map((run) => run.id) : [itemId];
+      const going = dependents(meant);
+      const confirmed = url.searchParams.getAll("analyses").sort();
+      if (JSON.stringify(going.map((run) => run.id).sort()) !== JSON.stringify(confirmed)) {
+        return route.fulfill({ status: 409, json: { detail: "Gewijzigd", analyses: going.map((run) => ({ id: run.id, nummer: nummer(run.id) })) } });
+      }
+      deletes.push(path);
+      runs = runs.filter((run) => !going.includes(run));
+      if (kind === "snapshots") snaps = snaps.filter((snap) => snap.id !== itemId);
+      return route.fulfill({ status: 204 });
+    }
+    if (path === `${path0}/snapshots`) {
+      reads.snapshots++;
+      return route.fulfill({ json: snaps.map(snapshot) });
+    }
+    const snap = snaps.find((item) => path === `${path0}/snapshots/${item.id}`);
+    if (snap) {
+      if (snap === snaps[0]) reads.latest++;
+      return route.fulfill({ json: { ...snapshot(snap), values: [], source_rule: null, completeness: [] } });
+    }
+    if (path === `${path0}/analyses`) return route.fulfill({ json: [...runs].reverse().map(summary) });
+    if (path === `${path0}/analyses/snapshots`) {
+      return route.fulfill({ json: snaps.map((item) => ({ id: item.id, peildatum: item.reference_date,
+        vastgelegd: `${item.reference_date}T10:00:00Z`, later_dan_nieuwste_analyse: false })) });
+    }
+    const run = runs.find((item) => path === `${path0}/analyses/${item.id}`);
+    if (run) return route.fulfill({ json: detail(run) });
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
+  await page.setViewportSize({ width: 375, height: 800 });
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth);
+  const analyse = page.locator("#analyse");
+  const heading = (n) => analyse.getByRole("heading", { name: `Analyse nr. ${n}`, exact: true });
+
+  // Een intussen opgeslagen variant D van A: na de eerste bevestiging staat alles nog.
+  reset();
+  await page.goto(`${base}/aandelen/${securityId}#analyse/${a}`);
+  await expect(heading(1)).toBeVisible(timeout);
+  await analyse.getByRole("button", { name: "Verwijderen", exact: true }).click();
+  const block = analyse.getByRole("dialog", { name: "Analyse nr. 1 verwijderen?" });
+  await expect(block).toContainText("Analyse nr. 1 en 2 verdwijnen, met hun aanbevelingen en beslissingen.", timeout);
+  await expect(block).toContainText("Dit kan niet ongedaan worden gemaakt.");
+  expect(await fits()).toBe(true);
+  runs.push({ id: d, snapshot: s2, ouder: a });
+  await block.getByRole("button", { name: "Definitief verwijderen" }).click();
+  await expect(block.getByRole("alert")).toContainText("er is niets verwijderd. Bevestig opnieuw.", timeout);
+  await expect(block).toContainText("Analyse nr. 1, 2 en 4 verdwijnen");
+  expect(deletes).toEqual([]);
+  expect(runs.map((run) => run.id)).toEqual([a, b, c, d]);
+  expect(await fits()).toBe(true);
+  const snapshotReads = reads.snapshots;
+  await block.getByRole("button", { name: "Definitief verwijderen" }).click();
+  await expect(analyse.getByRole("status").filter({ hasText: "Analyse nr. 1, 2 en 4 zijn verwijderd" })).toBeVisible(timeout);
+  expect(runs.map((run) => run.id)).toEqual([c]);
+  await expect(heading(1)).toBeVisible(timeout);
+  await expect.poll(() => reads.snapshots, timeout).toBeGreaterThan(snapshotReads);
+  console.log("GESLAAGD verwijderen: 375 px past; variant intussen opgeslagen laat alles staan en het nieuwe blok noemt haar; Snapshots leest opnieuw");
+
+  // Open C (nr. 3), verwijder snapshot 1 in Snapshots, terug naar Analyse: overal nr. 1.
+  reset();
+  await page.goto("about:blank");
+  await page.goto(`${base}/aandelen/${securityId}#analyse/${c}`);
+  await expect(heading(3)).toBeVisible(timeout);
+  await page.evaluate(() => { window.location.hash = "snapshots"; });
+  const snapshots = page.locator("#snapshots");
+  await snapshots.getByRole("button", { name: "30 jun 2026" }).click();
+  const card = snapshots.getByRole("article", { name: "Snapshot 30 jun 2026" });
+  await card.getByRole("button", { name: "Verwijderen", exact: true }).click();
+  const snapBlock = card.getByRole("dialog");
+  await expect(snapBlock).toContainText("Analyse nr. 1 en 2 gaan mee, met hun aanbevelingen en beslissingen.", timeout);
+  expect(await fits()).toBe(true);
+  const latestReads = reads.latest;
+  await snapBlock.getByRole("button", { name: "Definitief verwijderen" }).click();
+  await expect(snapshots.getByRole("status").filter({ hasText: "Snapshot 30 jun 2026 is verwijderd, met analyse nr. 1 en 2" })).toBeVisible(timeout);
+  await expect(snapshots.getByRole("button", { name: "30 jun 2026" })).toHaveCount(0);
+  await expect.poll(() => reads.latest, timeout).toBeGreaterThan(latestReads);
+  await page.evaluate((runId) => { window.location.hash = `analyse/${runId}`; }, c);
+  await expect(heading(1)).toBeVisible(timeout);
+  await expect(heading(3)).toHaveCount(0);
+  // Op 375 px toont de lijst kaarten; de tabel blijft in de DOM.
+  const listed = analyse.locator('.analysis-runs-list a[aria-current="location"]');
+  await expect(listed).toHaveAttribute("href", `#analyse/${c}`, timeout);
+  await expect(listed.locator(".mono")).toHaveText("1");
+  await expect(analyse.locator(".analysis-runs-list li")).toHaveCount(1);
+  const table = analyse.locator(".analysis-runs-table a");
+  await expect(table).toHaveCount(1);
+  await expect(table).toHaveAttribute("aria-label", "Analyse nr. 1");
+  await expect(table).toHaveAttribute("href", `#analyse/${c}`);
+  await analyse.getByRole("button", { name: "Verwijderen", exact: true }).click();
+  await expect(analyse.getByRole("dialog", { name: "Analyse nr. 1 verwijderen?" }))
+    .toContainText("Analyse nr. 1 verdwijnt", timeout);
+  expect(await fits()).toBe(true);
+  expect(deletes).toEqual([`${path0}/snapshots/${s1.id}`]);
+  console.log("GESLAAGD verwijderen: na snapshot 1 tonen lijst, open detail en verwijderkop van C nr. 1; overzicht leest opnieuw");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+}
+
 const browser = await chromium.launch({ args });
 const page = await browser.newPage();
 try {
@@ -527,6 +686,7 @@ try {
   console.log("GESLAAGD indeling: open blok verhuist met invoer naar Aanvullend na een nieuw boekjaar, ook tijdens het opslaan; geen Verwerpen tijdens de opslag; één opslagverzoek");
   await analysis(page);
   console.log("GESLAAGD analyse: ouder, snapshotkeuze, primaire knop en melding kloppen bij 503 op de herlezing na opslag");
+  await deletion(page);
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;

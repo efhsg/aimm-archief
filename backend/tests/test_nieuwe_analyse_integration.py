@@ -26,7 +26,7 @@ from test_waarneming_integration import _HEADERS, _KEY, _app_url, _client, _scal
 
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.runs import lees_document
-from aimm.application import analysis_read, use_cases
+from aimm.application import analysis_read, nieuwe_analyse, use_cases, verwijderen
 from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
@@ -214,6 +214,45 @@ def test_opdrachtopslagfout_rolt_run_terug_en_post_kan_opnieuw(
     assert (
         _scalar(test_database_url, "SELECT count(*) FROM application.aanbevelingsopdrachten") == 1
     )
+
+
+def test_herhaalde_post_geeft_404_als_het_snapshot_verdwijnt_tijdens_het_antwoord(
+    runtime: Runtime,
+    app_runtime: Runtime,
+    test_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Herhaalde POST voor variant B: het wissen van haar snapshot commit nadat B voor het
+    antwoord is gelezen en vóór de tweede snapshotlezing. De POST geeft 404 en B blijft weg."""
+    url = test_database_url
+    effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
+    _importeer(runtime, effect)
+    eerste = _snapshot(runtime, effect, date(2026, 11, 3), 1)
+    later = _snapshot(runtime, effect, date(2026, 11, 21), 2)
+    ouder = _ouder(runtime, url, effect, eerste, "12340000")
+    made, _, _ = nieuwe_analyse.nieuwe_analyse(
+        app_runtime.dossier, effect, UUID(ouder), later, "proef"
+    )
+    variant = made.run.id
+    lees = analysis_read.dossier_run
+
+    def lees_en_wis(dossier: Any, run_id: UUID, effect_id: UUID | None = None) -> Any:
+        run = lees(dossier, run_id, effect_id)
+        if run_id == variant:
+            verwijderen.snapshot_verwijderen(
+                app_runtime.dossier, effect, later, frozenset({variant})
+            )
+        return run
+
+    monkeypatch.setattr(analysis_read, "dossier_run", lees_en_wis)
+    respons = _client(app_runtime).post(
+        f"/api/v1/securities/{effect}/analyses",
+        headers=_HEADERS,
+        json={"ouder_id": ouder, "snapshot_id": str(later)},
+    )
+    assert respons.status_code == 404, respons.text
+    assert _scalar(url, f"SELECT count(*) FROM analytics.runs WHERE id = '{variant}'") == 0  # noqa: S608
+    assert _scalar(url, f"SELECT count(*) FROM evidence.snapshots WHERE id = '{later}'") == 0  # noqa: S608
 
 
 def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang tot opslag
