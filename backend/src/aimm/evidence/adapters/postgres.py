@@ -1518,15 +1518,22 @@ class PostgresEvidenceStore:
         found = None if updated is None else self.document(security_id, document_id)
         return None if found is None else found[0]
 
-    def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[str, str] | None:
-        # Via de databasefunctie uit migratie 0032: zij vergrendelt, toetst de tegenhouders en
-        # wist alles in volgorde; aimm_app heeft op deze tabellen geen DELETE-recht.
+    def delete_document(
+        self, security_id: UUID, document_id: UUID, observations: int, choices: int
+    ) -> tuple[str, str] | None:
+        # Via de databasefunctie uit migratie 0032: zij vergrendelt, toetst tegenhouders en
+        # aantallen en wist alles in volgorde; aimm_app heeft op deze tabellen geen DELETE-recht.
         row = self._session.execute(
             text(
                 "SELECT file_sha256, file_storage_ref "
-                "FROM evidence.delete_document(:security_id, :id)"
+                "FROM evidence.delete_document(:security_id, :id, :observations, :choices)"
             ),
-            {"security_id": security_id, "id": document_id},
+            {
+                "security_id": security_id,
+                "id": document_id,
+                "observations": observations,
+                "choices": choices,
+            },
         ).one_or_none()
         return None if row is None else (row.file_sha256, row.file_storage_ref)
 

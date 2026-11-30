@@ -84,6 +84,14 @@ export function SecurityDossier({ id, open = null }: {
     setHash("");
   }
   const active: Part = partOf(hash) ?? (open ? "documenten" : "overzicht");
+  // Telt terugkeren naar Documenten: een open verwijderblok leest dan zijn gevolgen opnieuw,
+  // bijvoorbeeld na intrekken van een keuze via haar label in Bevestiging.
+  const [shownPart, setShownPart] = useState(active);
+  const [documentsVisit, setDocumentsVisit] = useState(0);
+  if (shownPart !== active) {
+    setShownPart(active);
+    if (active === "documenten") setDocumentsVisit((value) => value + 1);
+  }
   // Na een wissel via een link in een onderdeel: focus op dat onderdeel, tabbladrij in beeld.
   const [focus, setFocus] = useState<{ part: Part } | null>(null);
   const tabs = useRef<HTMLElement>(null);
@@ -204,7 +212,7 @@ export function SecurityDossier({ id, open = null }: {
         onIdentity={() => setIdentityOpen(true)}
         onOpenNote={(noteId) => setNoteRequest((current) => ({ id: noteId, seq: (current?.seq ?? 0) + 1 }))} />)}
       {part("documenten", <SecurityDocuments key={`documents-${security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}
-        securityId={security.id} open={open} onLocked={lock} onReport={report.documenten} />)}
+        securityId={security.id} open={open} visit={documentsVisit} onLocked={lock} onReport={report.documenten} />)}
       {notes}
       {part("bevestiging", <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}
         identity={identityOf(security) + dataRevision} withdraw={choiceRequest} onLocked={lock}

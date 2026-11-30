@@ -4,11 +4,12 @@
 waarneming van het document, een snapshot met zo'n waarneming als bron (ook via een keuze) en
 een citaat naar het document.
 
-`evidence.delete_document(aandeel, document)` (`SECURITY DEFINER`, vaste `search_path`)
-vergrendelt het document en zijn extractie, weigert bij een tegenhouder en wist anders in één
-opdracht het document met herkomst, extractie, passages, intrekking, cijferruns (de
-herleveringen gaan mee via hun cascade), alle waarnemingen op het document met hun
-intrekkingen en de (dan alle ingetrokken) keuzes erop. Ze geeft inhoudshash en
+`evidence.delete_document(aandeel, document, waarnemingen, keuzes)` (`SECURITY DEFINER`, vaste
+`search_path`) vergrendelt het document en zijn extractie, weigert bij een tegenhouder, geeft
+niets terug en wist niets als meer waarnemingen of keuzes zouden verdwijnen dan bevestigd, en
+wist anders in één opdracht het document met herkomst, extractie, passages, intrekking,
+cijferruns (de herleveringen gaan mee via hun cascade), alle waarnemingen op het document met
+hun intrekkingen en de (dan alle ingetrokken) keuzes erop. Ze geeft inhoudshash en
 opslagverwijzing, zodat Application na de commit het bestand kan opruimen. aimm_app krijgt
 alleen `EXECUTE`; het `DELETE`-recht op documenten, herkomst en cijferruns uit 0009, 0014 en
 0020 vervalt.
@@ -77,7 +78,9 @@ def upgrade() -> None:
     )
     op.execute(
         """
-        CREATE FUNCTION evidence.delete_document(p_security_id uuid, p_document_id uuid)
+        CREATE FUNCTION evidence.delete_document(
+            p_security_id uuid, p_document_id uuid, p_observations bigint, p_choices bigint
+        )
             RETURNS TABLE (file_sha256 text, file_storage_ref text)
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
         AS $$
@@ -94,6 +97,18 @@ def upgrade() -> None:
             IF EXISTS (SELECT 1 FROM evidence.document_blockers(p_document_id)) THEN
                 RAISE EXCEPTION 'Het document wordt nog gebruikt; trek het in'
                     USING ERRCODE = 'insufficient_privilege';
+            END IF;
+            -- Na de toets zijn alle keuzes erop ingetrokken; een keuze die tussen de telling
+            -- van de aanroeper en deze toets werd ingetrokken, telt hier mee. Wat hierna
+            -- verdwijnt, is precies wat hier geteld is: een nieuwe waarneming of keuze wacht
+            -- op de documentlock.
+            IF (SELECT count(*) FROM evidence.manual_observations o
+                    WHERE o.document_id = p_document_id) > p_observations
+                OR (SELECT count(*) FROM evidence.choices c
+                    JOIN evidence.manual_observations o ON c.origin = o.id::text
+                    WHERE c.source = 'document' AND o.document_id = p_document_id) > p_choices
+            THEN
+                RETURN;
             END IF;
             DELETE FROM evidence.choice_withdrawals w
                 USING evidence.choices c, evidence.manual_observations o
@@ -170,7 +185,7 @@ def upgrade() -> None:
     op.execute("REVOKE ALL ON FUNCTION evidence.require_document_source() FROM PUBLIC")
     for function in (
         "evidence.document_blockers(uuid)",
-        "evidence.delete_document(uuid, uuid)",
+        "evidence.delete_document(uuid, uuid, bigint, bigint)",
     ):
         op.execute(f"REVOKE ALL ON FUNCTION {function} FROM PUBLIC")
         op.execute(f"GRANT EXECUTE ON FUNCTION {function} TO aimm_app")

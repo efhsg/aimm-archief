@@ -21,7 +21,8 @@
 //    intrekken van de enige keuze in een ander tabblad geeft 409 en het blok noemt één
 //    waarneming en één ingetrokken keuze; herbevestigen verwijdert. Bij een ingetrokken
 //    document trekt het keuzelabel in Bevestiging een oudere keuze uit Geschiedenis in; de
-//    nieuwere keuze blijft gelden en het document wordt verwijderbaar; het blok past op 375 px.
+//    nieuwere keuze blijft gelden; terug in Documenten toont het open blok direct de actuele
+//    aantallen en Definitief verwijderen; het blok past op 375 px.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -835,14 +836,16 @@ async function documentDeletion(page) {
   await expect(page.getByRole("region", { name: "Bevestiging", exact: true }).getByRole("status"))
     .toContainText("Keuze ingetrokken.", timeout);
   expect(newer.withdrawn_at).toBe(null);
+  // Terug naar Documenten: het open blok leest opnieuw en biedt direct verwijderen (R2-F2).
   await page.evaluate(() => { window.location.hash = "documenten"; });
-  await documents(page).getByRole("dialog").getByRole("button", { name: "Annuleren", exact: true }).click();
-  await documents(page).getByRole("button", { name: "Verwijderen", exact: true }).click();
   const last = documents(page).getByRole("dialog");
   await expect(last).toContainText("met 1 waarneming en 1 ingetrokken keuze erop", timeout);
+  await expect(last.getByRole("link", { name: label, exact: true })).toHaveCount(0);
   expect(await fits(page)).toBe(true);
   await last.getByRole("button", { name: "Definitief verwijderen", exact: true }).click();
   await expect.poll(() => state.present, timeout).toBe(false);
+  expect(newer.withdrawn_at).toBe(null);
+  expect(confirmation().rows[0].current_choice?.id).toBe(newer.id);
   console.log("GESLAAGD document: keuzelabel trekt de oudere keuze in Geschiedenis in, de nieuwere blijft; 375 px past");
   await context.unrouteAll({ behavior: "ignoreErrors" });
   await page.setViewportSize({ width: 1280, height: 800 });

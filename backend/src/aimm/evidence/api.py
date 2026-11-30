@@ -27,7 +27,8 @@ Boekjaarkalender (F2.9): `Evidence.record_fiscal_period` toetst een periode met
 
 Verwijderen (document-volledig-verwijderen): `Evidence.document_use` vergrendelt het document
 en zegt wat verwijderen meeneemt en wat het tegenhoudt; `Evidence.delete_document` wist het met
-alles erop via de databasefunctie (migratie 0032), in de transactie van de aanroeper.
+alles erop via de databasefunctie (migratie 0032), in de transactie van de aanroeper, en
+alleen als niet meer verdwijnt dan bevestigd.
 `DocumentStorage.remove` verwijdert daarna, buiten die transactie, het bestand als
 `Evidence.file_in_use` zegt dat geen document het nog gebruikt. Met een tegenhouder trekt
 `Evidence.withdraw_document` het in en blijft alles staan; de keuze maakt Application.
@@ -469,9 +470,12 @@ class _EvidenceStore(Protocol):
         aandeel hoort."""
         ...
 
-    def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[str, str] | None:
+    def delete_document(
+        self, security_id: UUID, document_id: UUID, observations: int, choices: int
+    ) -> tuple[str, str] | None:
         """Wis het document met alles erop via de databasefunctie; None (en niets gewijzigd) als
-        het niet bij dit aandeel hoort. Geeft inhoudshash en opslagverwijzing."""
+        het niet bij dit aandeel hoort of meer dan zoveel waarnemingen of keuzes zou wissen.
+        Geeft inhoudshash en opslagverwijzing."""
         ...
 
     def document_use(self, document_id: UUID) -> DocumentUse:
@@ -1812,18 +1816,23 @@ class Evidence:
     def documents(self, security_id: UUID) -> list[Document]:
         return self._store.documents(security_id)
 
-    def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[str, str]:
+    def delete_document(
+        self, security_id: UUID, document_id: UUID, observations: int, withdrawn_choices: int
+    ) -> tuple[str, str] | None:
         """Wis het document met herkomst, extractie, passages, intrekking, cijferruns, alle
         waarnemingen erop en hun ingetrokken keuzes, in de transactie van de aanroeper; het
         bestand blijft staan. Geeft inhoudshash en opslagverwijzing.
 
-        De databasefunctie weigert bij een tegenhouder (`document_use`) en wist dan niets. Een
-        document van een ander aandeel, of een al verwijderd document, geeft niet-gevonden.
+        De databasefunctie weigert bij een tegenhouder (`document_use`) en wist dan niets.
+        Zou zij meer waarnemingen of keuzes wissen dan bevestigd (bijvoorbeeld een keuze die
+        na de telling werd ingetrokken), dan wist zij niets en geeft dit None. Een document van
+        een ander aandeel, of een al verwijderd document, geeft niet-gevonden.
         """
-        removed = self._store.delete_document(security_id, document_id)
-        if removed is None:
+        if self._store.lock_document(security_id, document_id, exclusive=True) is None:
             raise DocumentNotFoundError
-        return removed
+        return self._store.delete_document(
+            security_id, document_id, observations, withdrawn_choices
+        )
 
     def delete_dossier(
         self, company_id: UUID, security_id: UUID, listing_ids: tuple[UUID, ...]

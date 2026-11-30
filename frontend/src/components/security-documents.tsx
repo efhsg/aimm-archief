@@ -493,9 +493,9 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
 
 // `open` opent bij het laden de leesweergave van één document op een beginpositie, zoals
 // de vindplaats van een waarneming in de bevestiging.
-export function SecurityDocuments({ securityId, open = null, onLocked, onReport }: {
-  securityId: string; open?: { documentId: string; position: number } | null; onLocked: () => void;
-  onReport?: (report: PartReport) => void;
+export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked, onReport }: {
+  securityId: string; open?: { documentId: string; position: number } | null; visit?: number;
+  onLocked: () => void; onReport?: (report: PartReport) => void;
 }) {
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [action, setAction] = useState<Action>({ status: "idle" });
@@ -854,7 +854,7 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
                 </form>
               )}
               {isOpen && confirming === document.id && !busy && (
-                <DocumentDelete securityId={securityId} document={document} onLocked={onLocked}
+                <DocumentDelete securityId={securityId} document={document} visit={visit} onLocked={onLocked}
                   onDone={(message, deleted) => removed(document, message, deleted)}
                   onCancel={() => setConfirming(null)} />
               )}

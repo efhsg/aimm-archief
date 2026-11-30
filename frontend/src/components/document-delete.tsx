@@ -38,9 +38,10 @@ function blockerHref(blocker: DeleteBlocker): string {
 // Het blok van Verwijderen bij een document, ook een ingetrokken document. Het leest de
 // gevolgen opnieuw en noemt wat meegaat of wat het tegenhoudt. Wijken de gevolgen bij het
 // bevestigen af, dan verandert niets en vraagt het blok opnieuw bevestiging met de actuele
-// gevolgen. `onDone` krijgt de statusregel en of het document weg is.
-export function DocumentDelete({ securityId, document, onDone, onCancel, onLocked }: {
-  securityId: string; document: DocumentInfo;
+// gevolgen. Een nieuwe `visit` (terug naar Documenten) leest de gevolgen opnieuw. `onDone`
+// krijgt de statusregel en of het document weg is.
+export function DocumentDelete({ securityId, document, visit = 0, onDone, onCancel, onLocked }: {
+  securityId: string; document: DocumentInfo; visit?: number;
   onDone: (message: string, deleted: boolean) => void; onCancel: () => void; onLocked: () => void;
 }) {
   const [state, setState] = useState<State>({ status: "loading" });
@@ -70,7 +71,7 @@ export function DocumentDelete({ securityId, document, onDone, onCancel, onLocke
       },
     );
     return () => controller.abort();
-  }, [securityId, document.id, document.filename, attempt]);
+  }, [securityId, document.id, document.filename, attempt, visit]);
 
   function confirm() {
     if (busy || state.status !== "ready") return;

@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.orm import Session
 from test_documentcijfers_integration import _LEASE_TEXT, ScriptedReader, _lease, _values
 from test_security_delete_integration import _HEADERS, _KEY, _app_url, _dump
 from test_security_identity import AHOLD, ASML
@@ -481,6 +482,46 @@ def test_bij_overlap_wint_wat_eerst_is_vastgelegd(  # noqa: PLR0913, PLR0917 —
         assert _rijen(url, actief, c=opzet.ahold.company_id) == 0
 
 
+def test_een_keuze_ingetrokken_tijdens_de_beslissing_geeft_409_zonder_wijziging(
+    opzet: _Opzet,
+    runtime: Runtime,
+    app: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    test_database_url: str,
+) -> None:
+    """Erwin bevestigde de gevolgen van vóór een nieuwe keuze; die keuze wordt ingetrokken
+    precies tussen de telling en de toets op tegenhouders (R2-F1)."""
+    url = test_database_url
+    bevestigd = _gevolgen(app, opzet.ahold, opzet.document)
+    keuze = _kies(runtime, opzet.ahold, opzet.lease)
+    origineel = Session.execute
+    tellingen: list[int] = []
+
+    def na_de_telling(session: Session, statement: Any, *args: Any, **kwargs: Any) -> Any:
+        resultaat = origineel(session, statement, *args, **kwargs)
+        if "evidence.choice_withdrawals w ON" in str(statement) and not tellingen:
+            tellingen.append(1)
+            # Een andere sessie trekt in en commit; de documentlock houdt dat niet tegen.
+            use_cases.withdraw_choice(
+                runtime.securities, runtime.evidence, opzet.ahold.id, keuze, "elders"
+            )
+        return resultaat
+
+    voor = _dump(url)
+    monkeypatch.setattr(Session, "execute", na_de_telling)
+    response = _verwijder(app, opzet.ahold, opzet.document, bevestigd)
+    monkeypatch.undo()
+
+    assert tellingen == [1]
+    actueel = bevestigd | {"ingetrokken_keuzes": bevestigd["ingetrokken_keuzes"] + 1}
+    assert (response.status_code, response.json()["gevolgen"]) == (409, actueel)
+    na = _dump(url)
+    assert na.pop("evidence.choice_withdrawals") - voor.pop("evidence.choice_withdrawals")
+    assert _weg(voor, na) == {}
+    assert _rijen(url, "SELECT count(*) FROM evidence.choices WHERE id = :id", id=keuze) == 1
+    assert _verwijder(app, opzet.ahold, opzet.document, actueel).status_code == 204
+
+
 def test_rechtstreeks_wissen_of_een_ander_aandeel_wijzigt_niets(
     opzet: _Opzet, runtime: Runtime, app: TestClient, test_database_url: str
 ) -> None:
@@ -488,18 +529,28 @@ def test_rechtstreeks_wissen_of_een_ander_aandeel_wijzigt_niets(
     _kies(runtime, opzet.ahold, opzet.lease)
     voor = _dump(url)
     engine = create_engine(_app_url(url), hide_parameters=True)
-    params = {"security": opzet.ahold.id, "document": opzet.document, "ander": opzet.ander}
+    params = {
+        "security": opzet.ahold.id,
+        "document": opzet.document,
+        "ander": opzet.ander,
+        "waarnemingen": 9,
+        "keuzes": 9,
+    }
+    functie = "SELECT * FROM evidence.delete_document(:security, :{}, :waarnemingen, :keuzes)"
     try:
         # Met een tegenhouder weigert de functie.
         with pytest.raises(DBAPIError, match="nog gebruikt"), engine.begin() as connection:
-            connection.execute(
-                text("SELECT * FROM evidence.delete_document(:security, :document)"), params
-            )
+            connection.execute(text(functie.format("document")), params)
+        # Meer verlies dan bevestigd: niets terug en niets gewist.
+        with engine.begin() as connection:
+            assert not connection.execute(
+                text(functie.format("ander")),
+                params | {"security": opzet.asml.id, "waarnemingen": 0},
+            ).all()
         # Een fout na de aanroep draait alles terug.
         with pytest.raises(RuntimeError), engine.begin() as connection:
             (gewist,) = connection.execute(
-                text("SELECT * FROM evidence.delete_document(:security, :ander)"),
-                params | {"security": opzet.asml.id},
+                text(functie.format("ander")), params | {"security": opzet.asml.id}
             ).all()
             assert gewist
             raise RuntimeError("opgewekte fout")

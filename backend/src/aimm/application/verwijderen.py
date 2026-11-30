@@ -212,7 +212,20 @@ def document_verwijderen(  # noqa: PLR0913, PLR0917 — transacties en bestandso
             or gevolgen.ingetrokken_keuzes > bevestiging.ingetrokken_keuzes
         ):
             raise GevolgenGewijzigdError(gevolgen)
-        sha256, storage_ref = dossier.evidence.delete_document(security.id, document_id)
+        # De databasefunctie telt opnieuw: een keuze die na de telling hierboven werd
+        # ingetrokken, is extra verlies en geeft 409 met de actuele gevolgen.
+        removed = dossier.evidence.delete_document(
+            security.id, document_id, bevestiging.waarnemingen, bevestiging.ingetrokken_keuzes
+        )
+        if removed is None:
+            raise GevolgenGewijzigdError(
+                _gevolgen(
+                    dossier,
+                    security.id,
+                    dossier.evidence.document_use(security.id, document_id, lock=False),
+                )
+            )
+        sha256, storage_ref = removed
     # Hier is het verwijderen gecommit; niets hierna draait het terug.
     remove_unused_file(
         open_evidence, storage, file_lock, sha256, storage_ref, f"document {document_id}"

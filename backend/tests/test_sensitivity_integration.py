@@ -229,6 +229,12 @@ def test_ongewijzigde_ahold_voorpagina_v6(
                             ),
                             {"rij": json_tekst(ouder, behoud_schaal=True)},
                         )
+                # Het historische snapshot verwijst naar documentwaarnemingen die dit record
+                # niet bevat; alleen voor deze ene rij staat de broncontrole voor nieuwe
+                # snapshots (migratie 0032) uit, binnen deze transactie.
+                bron = "ALTER TABLE evidence.snapshots {} TRIGGER document_source"
+                if tabel == "evidence.snapshots":
+                    connection.execute(text(bron.format("DISABLE")))
                 connection.execute(
                     text(
                         f"INSERT INTO {tabel} SELECT * FROM "
@@ -236,6 +242,8 @@ def test_ongewijzigde_ahold_voorpagina_v6(
                     ),
                     {"rij": json_tekst(rijen[tabel], behoud_schaal=True)},
                 )
+                if tabel == "evidence.snapshots":
+                    connection.execute(text(bron.format("ENABLE")))
             assert connection.scalar(
                 text(
                     "SELECT to_jsonb(r) = CAST(:rij AS jsonb) FROM analytics.runs r WHERE id = :id"

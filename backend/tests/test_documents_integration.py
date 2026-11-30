@@ -304,7 +304,8 @@ def test_forward_migration_marks_existing_documents_as_not_yet_classified(
                     "has_table_privilege('aimm_app', 'evidence.documents', 'DELETE')"
                 )
             ).one()
-            assert tuple(privileges) == (True, True, False, False, True)
+            # Na head (0032) wist aimm_app een document alleen via evidence.delete_document.
+            assert tuple(privileges) == (True, True, False, False, False)
         for source_type, description in (("blog", None), ("overig", None), ("transcript", "x")):
             with pytest.raises(IntegrityError), engine.begin() as connection:
                 connection.execute(
