@@ -6,9 +6,9 @@ intrekken of cijfers lezen.
 **Vereiste kwaliteit** — Definitief verwijderen is atomair in de database. Het blok noemt vooraf wat
 meegaat of wat het tegenhoudt.
 
-Werk [documentverwijdering](../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek) en
-[keuzehistorie](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen) in het MVP bij
-volgens resultaat 1 en 2. Bouw na [snapshot-analyse-verwijderen](../.archive/snapshot-analyse-verwijderen/spec.md).
+Werk [documentverwijdering](../../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek) en
+[keuzehistorie](../../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen) in het MVP bij
+volgens resultaat 1 en 2. Bouw na [snapshot-analyse-verwijderen](../snapshot-analyse-verwijderen/spec.md).
 
 ## Resultaat
 
@@ -31,7 +31,7 @@ volgens resultaat 1 en 2. Bouw na [snapshot-analyse-verwijderen](../.archive/sna
 5. **Labels.** Evidence levert de ID’s en labels van keuzes (`keuze voor <begrip> <periode>`) en snapshots
    (`snapshot van <peildatum>`). Application vindt de aanbeveling en run van het citaat via Equity Intelligence.
    `citaat in analyse nr. <n>` gebruikt het nummer uit de bestaande analyselijst. De importgrenzen blijven gelden.
-6. **Scherm.** ‘Verwijderen’ staat ook bij ingetrokken documenten volgens de [huisstijl](../../../.claude/rules/ui.md).
+6. **Scherm.** ‘Verwijderen’ staat ook bij ingetrokken documenten volgens de [huisstijl](../../../../.claude/rules/ui.md).
    Het blok toont tegenhouders of wat meegaat inclusief aantallen. Bij `409` vraagt het opnieuw bevestiging
    met actuele gevolgen. De statusregel vermeldt uitkomst en dezelfde reden. Via het keuzelabel trekt Erwin in
    Bevestiging precies die keuze in, ook in Geschiedenis.
