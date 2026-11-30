@@ -1,6 +1,6 @@
 # AIMM — Todo
 
-**Datum:** 25 november 2026
+**Datum:** 30 november 2026
 
 **Status:** MVP afgerond: fase 1, 2, 3 en 6 geaccepteerd (fase 6 op 25 november). Sinds 22 november
 is het MVP de centrale vraag voor één aandeel ([besluit](evaluaties/mvp-versnellen.md)); fase 4
@@ -8,13 +8,14 @@ en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm
 
 **Volgende opdracht:** geen; het vervolg na de MVP staat in [Na de MVP](aimm_na_mvp.md) en hieronder, elk met zijn trigger.
 
-**Stand op `main` (`f6572b5`, 28 november):** aimm-dev draait op `f6572b5` (bugfix
-acceptatiehook-omgeving-na-proef, `artifacts/release-20261128T104353Z.log`). Migratie 0027, catalogusversie 13,
-ESEF-normalisatieversie 6, rekenversie 3, contractversie 3.0. Modules: Securities, Evidence,
-Equity Intelligence, Backups en Analytics. Analyses staan in de CLI (`aimm analyse`) en in
-tabblad Analyse van het dossier; aanbevelingen via `aimm aanbeveling vastleggen`, beslissingen
-via het Analyse-formulier. Vastgesteld uit Git, code,
-verslagen en logs; geen tests of controles tegen `aimm-dev`.
+**Stand op `main` (`512d525`, 30 november):** aimm-dev draait op `08e75a3` (bugfix
+03-kasbrug-leasevereiste, `artifacts/release-20261130T110241Z.log`). Migratie 0030, catalogusversie 15,
+ESEF-normalisatieversie 6, rekenversie 8, contractversie 3.0. Modules: Securities, Evidence,
+Equity Intelligence, Backups en Analytics. Analyses en rapport staan in de CLI (`aimm analyse`) en in
+tabblad Analyse van het dossier; een nieuwe analyse stelt de aanbeveling op als achtergrondbeurt
+(run 244), handmatig via `aimm aanbeveling vastleggen`; beslissingen via het Analyse-formulier.
+Wat sinds 25 november is gereleased, staat in het [archief](aimm_todo_archief.md#na-de-mvp--gereleased-25-tot-en-met-30-november).
+Vastgesteld uit Git, code, verslagen en logs; geen tests of controles tegen `aimm-dev`.
 
 Dit is de enige afvinkbare voortgangslijst: één regel per item met een link naar het verslag;
 afvinken pas als resultaat en controle bewijs hebben. Het [plan van aanpak](aimm_plan_van_aanpak.md)
@@ -42,27 +43,23 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 ## Fase 6 — Beslissen en herbeoordelen
 
-- [ ] Documentactualiteit: ketenproef volgt de toegestane extra gevraagde perioden en logt iedere toevoeging met bron en label. Zie het [herstelverslag](../.ai/features/.archive/documenten-actueel/implementation/report.md).
-
 - [x] Op 25 november door Erwin geaccepteerd, met één beperking: F3.1 zonder menselijke
   beoordeling (niet geverifieerd). Zie de [doorloop](evaluaties/fase-6-doorloop.md) en het
   [archief](aimm_todo_archief.md#fase-6--beslissen-en-herbeoordelen-geaccepteerd-25-november).
 
 ## Na de MVP
 
-- [ ] **Gevoeligheidsraster.** V8-raster, omslaggewicht en rapportpagina gebouwd; [uitvoering](../.ai/features/.archive/gevoeligheidsraster/implementation/report.md).
+- [x] Gereleased van 25 tot en met 30 november (runs 201–248, onder meer R1, R2-rapport, documentactualiteit, kasbrugtoets, gevoeligheidsraster, aanbevelingsopdracht en bugfixes 01–03): één regel per item in het [archief](aimm_todo_archief.md#na-de-mvp--gereleased-25-tot-en-met-30-november).
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
-- [ ] **R1 — Rekenregels uit de skill.** Rekenversie 4, persoonlijke normen en financiële rapportuitvoer gebouwd. [Bouwverslag](../.ai/features/.archive/r1-rekenregels-skill/implementation/report.md)
-- [ ] **R1-herstel — Leesbare beslisuitkomsten.** Rekenversie 5: netto uitkeringsrendement, percentielband, namen en gevoeligheidszones in Analyse gebouwd. [Bouwverslag](../.ai/features/.archive/r1-herstel/implementation/report.md)
 
 - [ ] **Beoordeling door een beleggingsexpert** (20 november 2026) — de punten met status open
   in de [beoordeling](evaluaties/beleggingsexpert.md): data-eisen naar gevoeligheid, catalogus
   los van Ahold, methode terugschalen per geval, kasposten en aandelenaantallen, ROIC,
   positionering (de beslislog ging mee in opdracht 19). Trigger: afsluiting van fase 6; de catalogus uiterlijk bij
   opdracht 13, de kasposten zo mogelijk in opdracht 10 (beide geparkeerd).
-- [ ] Herstel van een dump met een oudere schemaversie na verlies van de host. [Spec](../.ai/features/herstel-oudere-dump/spec.md), nog niet door specreview 293. Na de MVP (besluit Erwin, 24 november); F6.5 vraagt herstel op dezelfde schemaversie.
+- [ ] Herstel van een dump met een oudere schemaversie na verlies van de host. [Spec](../.ai/features/.backlog/herstel-oudere-dump/spec.md) in de backlog, nog niet door specreview 293. Na de MVP (besluit Erwin, 24 november); F6.5 vraagt herstel op dezelfde schemaversie.
 
 ## Nice-to-have — geen oplevervoorwaarde
 
@@ -113,5 +110,3 @@ Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na
 
 Productiedeployment valt buiten deze oplevering. Aanvullende infrastructuur wordt
 pas toegevoegd wanneer een concrete behoefte dat rechtvaardigt.
-
-- [x] Aanbevelingsopdracht: achtergrondbeurt, broncontrole en Analysekaart gebouwd; R1-F1–F3 en R2-F1–F3 hersteld; providercontract, atomair antwoord en wachten op Q3-extractie gericht getoetst; uitvoeringsbewijs in [verslag](../.ai/features/.archive/aanbeveling-opdracht/implementation/report.md).

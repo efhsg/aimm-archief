@@ -228,3 +228,41 @@ Acceptatie: F6.1, F6.2, F6.4 en F6.5 in het plan van aanpak.
 - [x] **19a. Live-proefdata in de acceptatieomgeving** — bugfix na run 195: de vier live-scripts met `--keep` kennen `--acceptatie` en laden proefdata in de acceptatieomgeving van de worktree; weigert hoofdmap en `aimm-dev`. Drie reviews FAIL, alles hersteld zonder vierde review (besluit Erwin); op 25 november gereleased (merge `6fd3246`, `artifacts/release-20261125T120308Z.log`). [Verslag](aimm_implementation_report.md#bugfix-live-proefdata-in-de-acceptatieomgeving-25-november-2026).
 - [x] **20. MVP-criteria en herstel** — sluit F6.4 en F6.5. [Doorloop](evaluaties/fase-6-doorloop.md) op 25 november: alle criteria voldaan, criterium 3 met beperking (F3.1); `verify-backup.sh` exit 0 met advies en beslissing (`artifacts/verify-backup-20261125T122254Z.log`). F6.2 live: aanbeveling `da0c1d0c` (VERKOPEN, beslisregel MVP A.10) door de agent bij besluitenrun `e3260913`, daarna Erwins eigen beslissing in tabblad Analyse. Op 25 november door Erwin geaccepteerd.
 - [x] **20a. Liquiditeit in het variant-effect** — bugfix uit de doorloop (criterium 8, besluit Erwin 25 november): per scenario de kleinste liquiditeitsruimte met toetsmoment en soort, in API, scherm en `toon`. Run 196, op 25 november gereleased (merge `ff4a31d`, `artifacts/release-20261125T132537Z.log`). [Bugfix](../.ai/bugfix/.archive/variant-liquiditeit/report.md).
+
+## Na de MVP — gereleased 25 tot en met 30 november
+
+Verplaatst uit de todo op 30 november. Alles staat gemerged op `main`; aimm-dev draait op `08e75a3`
+(`artifacts/release-20261130T110241Z.log`), dat elk item bevat. Proef = uitkomst van de laatste acceptatieproef
+volgens het verslag; leeg = het verslag noemt geen uitkomst.
+
+- [x] Live-proefdata in de acceptatieomgeving (`bugfix/verify-acceptatieomgeving`, merge `6fd3246`). [Verslag](aimm_implementation_report.md#bugfix-live-proefdata-in-de-acceptatieomgeving-25-november-2026)
+- [x] R1 — Rekenregels uit de skill (run 201, merge `f817f48`; proef ONVOLLEDIG; release door Erwin geaccepteerd). [Verslag](../.ai/features/.archive/r1-rekenregels-skill/implementation/report.md)
+- [x] R1-herstel — Leesbare beslisuitkomsten (run 202, merge `2a0491b`; proef ONVOLLEDIG; release door Erwin geaccepteerd). [Verslag](../.ai/features/.archive/r1-herstel/implementation/report.md)
+- [x] R2 — Rapport zoals de skill (run 203, merge `63de186`). [Verslag](../.ai/features/.archive/r2-rapport/implementation/report.md)
+- [x] Acceptatie-voorbereiding: proefdata klaar vóór de acceptatietest (run 206, merge `c015900`; proef AKKOORD). [Verslag](../.ai/features/.archive/acceptatie-voorbereiding/implementation/report.md)
+- [x] Parallelle integratietests (run 208, merge `2c7e07d`; proef ONVOLLEDIG). [Verslag](../.ai/features/.archive/parallelle-integratietests/implementation/report.md)
+- [x] Bugfix: rapport mengt waarderingsmaatstaven en perioden (run 211, merge `bd0be28`; proef ONVOLLEDIG). [Verslag](../.ai/bugfix/.archive/rapport-maatstaf-en-periode/report.md)
+- [x] Bugfix: rapport weigert geldige aanbevelingen en lange effectnamen (run 216, merge `5694e21`). [Verslag](../.ai/bugfix/.archive/rapport-tekstruimte/report.md)
+- [x] Nieuwe analyse en rapport vanuit Analyse (run 218, merge `65304fb`; proef AKKOORD). [Verslag](../.ai/features/.archive/nieuwe-analyse/implementation/report.md)
+- [x] Bugfix: integratieproef documentextractie en pdftotext-proces (run 219, merge `ca02f4d`; proef AKKOORD). [Verslag](../.ai/bugfix/.archive/pdftotext-procesproef/report.md)
+- [x] Bugfix: Analyse na opslag bij een mislukte herlezing (run 220, merge `b4e7973`; proef AKKOORD). [Verslag](../.ai/bugfix/.archive/analyse-herlezing-na-opslag/report.md)
+- [x] Bugfix: rapport weigert een volledige analyse door de bronnenlijst (run 221, merge `0540ae4`). [Verslag](../.ai/bugfix/.archive/rapport-bronnenlijst/report.md)
+- [x] Bugfix: rapport weigert Ahold-runs door ongebruikte herkomsten (`bugfix/rapport-herkomsten`, merge `101c118`). [Verslag](../.ai/bugfix/.archive/rapport-herkomsten/report.md)
+- [x] Bugfix: acceptatiehook meldt een falende proef als omgevingsfout (`bugfix/acceptatiehook-proeffout`, merge `b9e1cc1`). [Verslag](../.ai/bugfix/.archive/acceptatiehook-proeffout/report.md)
+- [x] Bugfix: acceptatiehook en verify-script in vrije tekst (`bugfix/acceptatiehook-vrije-tekst`, merge `a90093f`). [Verslag](../.ai/bugfix/.archive/acceptatiehook-vrije-tekst/report.md)
+- [x] Bugfix: gevoeligheden en argumenten in het rapport (run 222, merge `a4dd792`). [Verslag](../.ai/bugfix/.archive/rapport-gevoeligheden-argumenten/report.md)
+- [x] Rapport toont waarderings- en kasuitkomsten zoals de skill (run 225, merge `ed9fda1`; proef AKKOORD). [Verslag](../.ai/features/.archive/rapport-kasblokken/implementation/report.md)
+- [x] Acceptatie-snelstart (run 228, merge `8695c2c`; proef AKKOORD). [Verslag](../.ai/features/.archive/acceptatie-snelstart/implementation/report.md)
+- [x] Bugfix: acceptatiehook-omgeving na de proef (`bugfix/acceptatiehook-omgeving-na-proef`, merge `f6572b5`). [Verslag](aimm_implementation_report.md#merge-en-deploy-bugfix-acceptatiehook-omgeving-na-proef-28-november-2026)
+- [x] Koersbereik, controlepunten en twee oordelen in het rapport (run 229, merge `c97ed1d`; proef AKKOORD). [Verslag](../.ai/features/.archive/rapport-lacunes/implementation/report.md)
+- [x] Voorpagina: advies, prijs en kwaliteit (run 231, merge `1362917`; proef ONVOLLEDIG). [Verslag](../.ai/features/.archive/rapport-voorpagina/implementation/report.md)
+- [x] Bugfix: nieuwe analyse op hetzelfde snapshot met een nieuwere rekenversie (run 232, merge `8064f8b`; proef ONVOLLEDIG). [Verslag](../.ai/bugfix/.archive/variant-nieuwe-rekenversie/report.md)
+- [x] Bugfix: opmaak van de voorpagina (run 233, merge `df86223`; proef ONVOLLEDIG). [Verslag](../.ai/bugfix/.archive/voorpagina-opmaak/report.md)
+- [x] Documentactualiteit: actuele documenten op de peildatum (run 240, merge `a3275a2`; proef AKKOORD). [Verslag](../.ai/features/.archive/documenten-actueel/implementation/report.md)
+- [x] Kasbrugtoets: modelkasstroom tegenover de werkelijkheid (run 241, merge `1c24d46`; proef AKKOORD). [Verslag](../.ai/features/.archive/kasbrug-kruistoets/implementation/report.md)
+- [x] Bugfix: afgeleide perioden na een schrikkeljaar (run 242, merge `90c1c20`; proef AKKOORD). [Verslag](../.ai/bugfix/.archive/afleiding-kalenderjaar/report.md)
+- [x] Gevoeligheidsraster voor de modelzone (run 243, merge `a8f0659`; proef AKKOORD). [Verslag](../.ai/features/.archive/gevoeligheidsraster/implementation/report.md)
+- [x] Aanbevelingsopdracht bij een nieuwe analyse (run 244, merge `eeb38de`; proef AKKOORD). [Verslag](../.ai/features/.archive/aanbeveling-opdracht/implementation/report.md)
+- [x] Bugfix 01: nieuw catalogusbegrip uit bestaande documenten lezen (run 245, merge `8eb9a64`; proef AKKOORD). [Verslag](../.ai/bugfix/.archive/01-cijfers-na-catalogusversie/report.md)
+- [x] Bugfix 02: catalogusdefinities zonder Ahold-definitie (catalogusversie 15) (run 246, merge `f8b6e29`; proef AKKOORD). [Verslag](../.ai/bugfix/.archive/02-catalogus-ondernemingsdefinitie/report.md)
+- [x] Bugfix 03: kasbrugtoets eist geen leasebetalingen binnen CFO (run 248, merge `08e75a3`; proef ONVOLLEDIG; release door Erwin geaccepteerd). [Verslag](../.ai/bugfix/.archive/03-kasbrug-leasevereiste/report.md)
