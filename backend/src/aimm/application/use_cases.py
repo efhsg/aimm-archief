@@ -898,6 +898,16 @@ def start_all_figure_runs(
         return evidence.start_all_figure_runs(security_id, provider, now)
 
 
+def start_outdated_figure_runs(
+    open_evidence: OpenEvidence, security_id: UUID, provider: FigureProvider, now: datetime
+) -> tuple[FigureRun, ...]:
+    """Cijfers bijwerken: zet in één korte transactie een figure-run op `bezig` voor elk
+    verouderd document van dit aandeel. De aanroeper draait ze daarna na elkaar met
+    `run_figure_run`."""
+    with open_evidence() as evidence:
+        return evidence.start_outdated_figure_runs(security_id, provider, now)
+
+
 class FigureRunRecovery:
     """Sluit runs uit het vorige API-proces en afgebroken runs uit dit proces af.
 

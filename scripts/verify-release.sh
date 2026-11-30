@@ -167,6 +167,11 @@ deployed_at "$merge1" "$backups_before"
     fail "de release wijzigde README.md of het niet-gevolgde bestand"
 ! grep -q "=== check.sh" "$root/artifacts/verify-release-$started-release-$releases.log" ||
     fail "check.sh draaide, terwijl main geen andere code had"
+# Alleen aimm-dev leest na een deploy automatisch opnieuw; het wegwerpproject start niets.
+grep -q "Cijfers bijwerken overgeslagen: project $project is niet aimm-dev" \
+    "$root/artifacts/verify-release-$started-release-$releases.log" &&
+    ! grep -q "cijfers bijwerken$" "$root/artifacts/verify-release-$started-release-$releases.log" ||
+    fail "de release startte cijfers bijwerken buiten aimm-dev"
 must g show HEAD:backend/src/aimm/__init__.py
 expect_not "commit van de tag"
 must g checkout --quiet -- README.md

@@ -10,15 +10,18 @@ geven, met de ESEF-controles en wat automatisch telt (bronregel esef-leidend-4);
 documentvindplaats, `aimm keuze vastleggen|intrekken` de keuze per begrip en periode en
 `aimm snapshot maken|toon` de onveranderlijke snapshots. `aimm notities herbouw` leidt de
 zoektekst van alle notities opnieuw af, nodig na een wijziging van de extractor. Ze gebruiken
-alleen lokale gegevens."""
+alleen lokale gegevens. `aimm cijfers bijwerken` leest verouderde documenten opnieuw met de
+provider uit `AIMM_AI_PROVIDER` (scripts/release.sh start dit na een deploy)."""
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Sequence
 from dataclasses import fields
 from datetime import UTC, date, datetime
 from decimal import DecimalException
+from time import sleep
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -31,6 +34,7 @@ from aimm.application.bootstrap import Runtime, eodhd_client, reporting_source
 from aimm.application.config import (
     ConfigurationError,
     EodhdSettings,
+    load_ai_settings,
     load_eodhd_settings,
     load_settings,
 )
@@ -177,6 +181,12 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     vastleggen.add_argument("run_id", type=UUID, metavar="run")
+    figures = commands.add_parser("cijfers", help="cijfers uit documenten")
+    figures.add_subparsers(dest="action", required=True).add_parser(
+        "bijwerken",
+        help="lees elk jaarverslag en kwartaalbericht zonder geslaagde run onder de "
+        "huidige catalogusversie opnieuw (AIMM_AI_PROVIDER)",
+    )
     notes = commands.add_parser("notities", help="onderzoeksnotities (alleen lokaal)")
     notes_commands = notes.add_subparsers(dest="action", required=True)
     notes_commands.add_parser(
@@ -331,11 +341,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         settings = load_settings()
         eodhd = load_eodhd_settings() if importing_eodhd else None
+        ai = load_ai_settings() if args.command == "cijfers" else None
     except ConfigurationError as error:
         print(error, file=sys.stderr)
         return 2
 
-    runtime = Runtime(settings)
+    runtime = Runtime(settings, ai=ai)
     try:
         return _run(runtime, args, eodhd)
     except OperationalError:
@@ -360,11 +371,73 @@ def _run(  # noqa: PLR0911 — één handler per CLI-opdracht
         return _run_choice(runtime, args)
     if args.command == "notities":
         return rebuild_notes(runtime)
+    if args.command == "cijfers":
+        return update_figures(runtime)
     if args.command != "seed":
         return _run_calendar(runtime, args)
     security = use_cases.seed_demo_security(runtime.securities)
     print(f"Seed gereed: {security.symbol} '{security.name}' (id {security.id})")
     return 0
+
+
+# Wachttijd tussen pogingen om afgebroken runs af te sluiten terwijl de database wegvalt.
+_RECOVERY_PAUSE_SECONDS = 10.0
+
+
+def update_figures(runtime: Runtime) -> int:
+    """`aimm cijfers bijwerken`: per aandeel een figure-run voor elk verouderd document, na
+    elkaar met `run_figure_run`. Zonder `AIMM_AI_PROVIDER` start niets.
+
+    Zoals de bulkherlezing van de API: een run die niet vast te leggen is, gaat naar
+    `FigureRunRecovery` en de volgende run gaat door. Dat register leeft alleen in dit
+    proces; de opdracht eindigt daarom pas als de afgebroken runs op `mislukt` staan.
+    """
+    if not os.environ.get("AIMM_AI_PROVIDER"):
+        print("Cijfers bijwerken: AIMM_AI_PROVIDER is niet gezet; er is niets gestart")
+        return 0
+    failed = False
+    try:
+        for security in use_cases.list_securities(runtime.securities):
+            started = use_cases.start_outdated_figure_runs(
+                runtime.evidence, security.id, runtime.figure_reader.provider, datetime.now(UTC)
+            )
+            print(f"Cijfers bijwerken {security.symbol}: {len(started)} run(s) gestart", flush=True)
+            for run in started:
+                try:
+                    use_cases.run_figure_run(
+                        runtime.securities,
+                        runtime.evidence,
+                        runtime.figure_reader,
+                        security.id,
+                        run.document_id,
+                        run.id,
+                        lambda: datetime.now(UTC),
+                        recovery=runtime.figure_run_recovery,
+                    )
+                except Exception as error:
+                    failed = True
+                    print(
+                        f"Cijfers bijwerken {security.symbol}: run {run.id} niet vastgelegd "
+                        f"({type(error).__name__})",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+    finally:
+        _close_abandoned_figure_runs(runtime)
+    return 1 if failed else 0
+
+
+def _close_abandoned_figure_runs(runtime: Runtime) -> None:
+    """Zet de afgebroken runs van dit proces op `mislukt`; bij een onbereikbare database
+    opnieuw na een pauze, tot het lukt."""
+    while True:
+        try:
+            runtime.figure_run_recovery.recover(runtime.evidence, datetime.now(UTC))
+        except OperationalError:
+            print("Cijfers bijwerken: database niet bereikbaar; afsluiten volgt", file=sys.stderr)
+            sleep(_RECOVERY_PAUSE_SECONDS)
+        else:
+            return
 
 
 def rebuild_notes(runtime: Runtime) -> int:

@@ -12,10 +12,12 @@ schrijft, een run van een vorig proces die na een herstart blijft blokkeren, een
 rapport of een intussen als presentatie gecorrigeerd document dat toch cijfers levert, twee
 actieve automatische waarden voor één combinatie, bewijs dat met een nieuwe tekstextractie
 verandert, een mislukte run die waarnemingen wijzigt of een 500 geeft, en een
-waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen.
+waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen. Bij cijfers bijwerken
+(bugfix 01): een run voor een document dat al onder de huidige catalogusversie is gelezen, of
+een start zonder `AIMM_AI_PROVIDER`.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
@@ -33,9 +35,10 @@ from sqlalchemy import Connection, create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 from test_waarneming_integration import _HEADERS, _calendar, _client, _documents, _security, _upload
 
-from aimm.application import use_cases
+from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import Evidence, FigureReader
 from aimm.evidence.catalog import CATALOG_VERSION
 from aimm.evidence.completeness import current_choices
@@ -888,3 +891,127 @@ def test_ma3_na_de_migratie_heeft_een_bestaande_run_provider_codex(
         engine.dispose()
 
     assert providers == ["codex"]
+
+
+def test_bugfix01_cijfers_bijwerken_leest_alleen_verouderde_documenten_na_elkaar(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script += [_values(), _values()]
+    old_ids = [_upload(client, security_id, _TEXT + f"\nOud {n}.\n".encode()) for n in (1, 2)]
+    monkeypatch.setattr("aimm.evidence.api.CATALOG_VERSION", CATALOG_VERSION + 1)
+    reader.script.append(_values())
+    current_id = _upload(client, security_id, _TEXT + b"\nNieuw.\n")
+    current = _figures(client, security_id, current_id)
+    asked = len(reader.requests)
+
+    monkeypatch.delenv("AIMM_AI_PROVIDER", raising=False)
+    assert cli.update_figures(runtime) == 0
+    assert len(reader.requests) == asked
+    assert _figures(client, security_id, current_id) == current
+
+    monkeypatch.setenv("AIMM_AI_PROVIDER", "claude")
+    reader.script += [_values(), _values()]
+    assert cli.update_figures(runtime) == 0
+    assert len(reader.requests) == asked + 2
+    assert _figures(client, security_id, current_id) == current
+    for document_id in old_ids:
+        figures = _figures(client, security_id, document_id)
+        assert figures["status"] == "gereed"
+        assert figures["started_at"] > current["started_at"]  # type: ignore[operator]
+    reader.script.append(_values())
+    assert cli.update_figures(runtime) == 0  # niets meer verouderd
+    assert len(reader.requests) == asked + 2
+
+
+def test_bugfix01_cijfers_bijwerken_beslist_onder_de_documentlock(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R1-F2: tussen de selectie en de lock komt de run onder de huidige versie op `gereed`.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values())
+    document_id = _upload(client, security_id, _TEXT)
+    current = _figures(client, security_id, document_id)
+    assert current["status"] == "gereed"
+    real = PostgresEvidenceStore.figure_run_versions
+    reads: list[UUID] = []
+
+    def stale(
+        store: PostgresEvidenceStore, security: UUID
+    ) -> frozenset[tuple[UUID, str, int | None]]:
+        reads.append(security)
+        return frozenset() if len(reads) == 1 else real(store, security)
+
+    monkeypatch.setattr(PostgresEvidenceStore, "figure_run_versions", stale)
+    started = use_cases.start_outdated_figure_runs(
+        runtime.evidence, security_id, "claude", datetime.now(UTC)
+    )
+    monkeypatch.undo()
+    assert started == ()
+    assert len(reads) == 2
+    assert _figures(client, security_id, document_id) == current
+
+
+def test_bugfix01_cijfers_bijwerken_sluit_afgebroken_runs_af_na_databaseherstel(
+    test_database_url: str,
+    runtime: Runtime,
+    client: TestClient,
+    reader: ScriptedReader,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # R1-F3: de database valt weg tijdens het herlezen; ook `mislukt` vastleggen faalt. De
+    # opdracht eindigt pas als de afgebroken en de nog wachtende run op `mislukt` staan.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script += [_values(), _values()]
+    for n in (1, 2):
+        _upload(client, security_id, _TEXT + f"\nOud {n}.\n".encode())
+    monkeypatch.setattr("aimm.evidence.api.CATALOG_VERSION", CATALOG_VERSION + 1)
+    monkeypatch.setenv("AIMM_AI_PROVIDER", "claude")
+    down = False
+    pauses: list[float] = []
+    requests: list[UUID] = []
+
+    def flaky[T](
+        opener: Callable[[], AbstractContextManager[T]],
+    ) -> Callable[[], AbstractContextManager[T]]:
+        @contextmanager
+        def open_api() -> Iterator[T]:
+            if down:
+                raise OperationalError("SELECT 1", {}, ConnectionRefusedError())
+            with opener() as api:
+                yield api
+
+        return open_api
+
+    def read(request: FigureRequest) -> FigureReading:
+        nonlocal down
+        requests.append(request.run_id)
+        down = True
+        return _values()
+
+    def pause(seconds: float) -> None:
+        nonlocal down
+        pauses.append(seconds)
+        down = False
+
+    monkeypatch.setattr(runtime, "evidence", flaky(runtime.evidence))
+    monkeypatch.setattr(runtime, "securities", flaky(runtime.securities))
+    monkeypatch.setattr(reader, "read", read)
+    monkeypatch.setattr("aimm.application.cli.sleep", pause)
+
+    assert cli.update_figures(runtime) == 1
+    assert len(requests) == 1
+    assert pauses == [cli._RECOVERY_PAUSE_SECONDS]
+    engine = create_engine(test_database_url, hide_parameters=True)
+    try:
+        with engine.connect() as connection:
+            statuses = connection.scalars(
+                text("SELECT status FROM evidence.figure_runs WHERE catalog_version = :v"),
+                {"v": CATALOG_VERSION + 1},
+            ).all()
+    finally:
+        engine.dispose()
+    assert statuses == ["mislukt", "mislukt"]
