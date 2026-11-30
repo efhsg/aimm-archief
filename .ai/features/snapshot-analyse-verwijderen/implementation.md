@@ -29,6 +29,10 @@
    bevestigen. Herhaalde aanmaak (R1-F1): vindt het opzoeken na de deduplicerende INSERT de gelijke
    run niet meer, dan probeert `PostgresRunStore.add` de INSERT opnieuw; de sleutels naar snapshot
    en ouder geven dan `404`, en bestaan beide nog, dan blijft de deduplicatie gelden.
+   Antwoordopbouw (R2-F1): verdwijnt het snapshot of de ouder nadat de run voor het antwoord is
+   gelezen, dan zet `nieuwe_analyse` `InvalidSnapshotError` om in `SnapshotNotFoundError` en leest
+   `analyse_in_dossier` de ouder via `dossier_run` (`AnalysisNotFoundError`); beide geven `404`.
+   Test: `test_herhaalde_post_geeft_404_als_het_snapshot_verdwijnt_tijdens_het_antwoord`.
    Tests: `test_creating_a_run_on_a_snapshot_being_deleted_never_leaves_a_run_without_snapshot`,
    `test_a_repeated_creation_overlapping_a_deletion_finds_its_run_or_fails_as_not_found`,
    `test_a_failure_in_the_last_module_deletes_nothing`,
@@ -70,6 +74,9 @@ Ketenproef: stap `verwijderen` (keep ja, map `snapshot-analyse-verwijderen`, ver
 | Ronde 1, tegenproef: idem zonder herlezen van het detail | 1 | MISLUKT op kop "Analyse nr. 1" (`invoerbehoud-r1-zonder-fix.log`) |
 | Ronde 1: `sh scripts/verify-f2.6.sh` (geselecteerd) | 0 | geslaagd (`verify-f2.6-r1.log`) |
 | Ronde 1: `ruff format --check`, `ruff check`, `mypy`, `tsc --noEmit`, `eslint .` | 0 | schoon |
+| Ronde 2, tegenproef: `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_nieuwe_analyse_integration.py -k herhaalde_post` zonder herstel | 1 | `assert 422 == 404` (`integratie-r2-zonder-fix.log`) |
+| Ronde 2: idem met herstel, `tests/test_nieuwe_analyse_integration.py tests/test_snapshot_analyse_verwijderen_integration.py` | 0 | 12 passed (`integratie-r2.log`) |
+| Ronde 2: `pytest tests/test_nieuwe_analyse.py`, `ruff format --check`, `ruff check`, `mypy src tests` | 0 | 10 passed, schoon (`lint-r2.log`) |
 
 Logs: `artifacts/snapshot-analyse-verwijderen/` (buiten Git).
 

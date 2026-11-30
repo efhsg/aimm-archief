@@ -477,7 +477,7 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
     opdracht = dossier.opdrachten.laatste(run_id) if dossier.opdrachten else None
     vergelijking = _multiples(dossier, run)
     nummers = analysenummers(dossier.analytics.voor_effect(run.effect_id))
-    ouder = None if run.ouder_id is None else dossier.analytics.toon(run.ouder_id)
+    ouder = None if run.ouder_id is None else dossier_run(dossier, run.ouder_id)
     security = dossier.securities.get_security(run.effect_id)
     snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
     verschillen = _verschillen(ouder, run)
