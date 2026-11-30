@@ -849,7 +849,7 @@ async function documentDeletion(page) {
 }
 
 const browser = await chromium.launch({ args });
-const page = await browser.newPage();
+const page = await (await browser.newContext()).newPage();
 try {
   await notes(page);
   console.log("GESLAAGD notitie: tekst overleeft 401, ontgrendelen en mislukte herlezing");
