@@ -38,3 +38,26 @@ mee in de vraag aan het model. Drie definities in `backend/src/aimm/evidence/cat
 
 Erwin hoeft niets te openen: de wijziging zit alleen in de vraag aan het model, en de servercontroles leveren het
 bewijs.
+
+## Reparatie
+
+**Oorzaak:** zoals hierboven. `_question_definition` geeft de catalogusdefinitie letterlijk door, en drie
+definities in `catalog.py` noemden Ahold.
+
+**Wijziging:**
+- `backend/src/aimm/evidence/catalog.py`: de drie definities hebben de tekst uit Gewenst gedrag;
+  `CATALOG_VERSION` gaat van 14 naar 15, met een regel ‘Ondernemingsdefinities (sinds versie 15)’ in de
+  docstring. Begrippen, bronvolgorde, teken en eenheid blijven gelijk; geen migratie. Ahold staat in
+  `catalog.py` alleen nog in docstringtekst over de bronbevindingen, niet in een definitie.
+- `backend/tests/test_documentcijfers.py`: `test_bugfix02_de_vraag_volgt_de_definitie_van_de_onderneming`
+  (per begrip bevat `_question_definition` de nieuwe tekst en geen ‘Ahold’) en
+  `test_bugfix02_geen_catalogusdefinitie_noemt_een_onderneming`.
+- `backend/tests/test_evidence_volledigheid.py`: de vaste verwachting `catalog_version == 14` wordt 15.
+
+**Controles (in deze stap):**
+- `uv run pytest -q tests/test_documentcijfers.py tests/test_evidence_volledigheid.py tests/test_kasbrug.py`:
+  132 passed, exit 0.
+- `uv run ruff check src/aimm/evidence/catalog.py tests/` en `ruff format --check` op de drie bestanden:
+  geslaagd, exit 0.
+- `sh scripts/verify-select.sh main` selecteert `sh scripts/check.sh` (laag 1); die draait de server in de lus
+  en is in deze stap niet zelf gedraaid: uitslag onbekend.

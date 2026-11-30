@@ -53,6 +53,10 @@ Canonical-validatie §2 documenteert de bronbevindingen per begrip:
   samen, zoals Ahold "Repayment of lease liabilities", is `leasebetalingen`;
   `leaseaflossingen` alleen bij een apart getoonde hoofdsom.
 
+- Ondernemingsdefinities (sinds versie 15, catalogus-ondernemingsdefinitie): geen definitie
+  noemt een onderneming; underlying resultaat en guidance volgen de definitie van de
+  onderneming zelf.
+
 - Bruto schuld (sinds versie 12, bruto-schuld-grote-jaarverslagen): `bruto_schuld_totaal` staat
   niet in §2. Het is het gepubliceerde totaal inclusief leases (EODHD
   `shortLongTermDebtTotal`, alleen de jaarsectie), met bron E: een figure-run vraagt het niet,
@@ -72,7 +76,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 14
+CATALOG_VERSION = 15
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -118,7 +122,7 @@ CATALOG: tuple[Concept, ...] = (
     ),
     _eur(
         "underlying_bedrijfsresultaat",
-        "Underlying bedrijfsresultaat (Ahold-definitie)",
+        "Underlying bedrijfsresultaat volgens de definitie van de onderneming",
         _P,
         "D",
         _PER_FISCAL_YEAR,
@@ -158,8 +162,8 @@ CATALOG: tuple[Concept, ...] = (
     _eur("rentebaten", "Rentebaten", _P, "E→D", _PER_FISCAL_YEAR, sign=_NN),
     _eur(
         "resultaat_voor_belasting",
-        "Resultaat vóór belasting zoals gerapporteerd; bij Ahold exclusief het aandeel in "
-        "het resultaat van joint ventures en deelnemingen",
+        "Resultaat vóór belasting zoals de onderneming het rapporteert, ook als het aandeel "
+        "in het resultaat van joint ventures en deelnemingen daarbuiten valt",
         _P,
         "D",
         _PER_FISCAL_YEAR,
@@ -454,7 +458,7 @@ CATALOG: tuple[Concept, ...] = (
     ),
     Concept(
         "guidance",
-        "Guidance: maatstaf, Ahold-definitie, doelperiode, waarde of bandbreedte, "
+        "Guidance: maatstaf, definitie van de onderneming, doelperiode, waarde of bandbreedte, "
         "publicatiedatum en bron; laatste en vorige versie",
         "volgens_maatstaf",
         None,
