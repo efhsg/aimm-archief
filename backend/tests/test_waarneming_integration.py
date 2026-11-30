@@ -196,7 +196,7 @@ def _withdraw_document(url: str, document_id: str) -> None:
         engine.dispose()
 
 
-def _confirmed(observations: int) -> dict[str, object]:
+def _confirmed(observations: int) -> dict[str, str | int]:
     return {"uitkomst": "verwijderen", "waarnemingen": observations, "ingetrokken_keuzes": 0}
 
 

@@ -80,7 +80,11 @@ def _upload(
     return body
 
 
-_CONFIRMED = {"uitkomst": "verwijderen", "waarnemingen": 0, "ingetrokken_keuzes": 0}
+_CONFIRMED: dict[str, str | int] = {
+    "uitkomst": "verwijderen",
+    "waarnemingen": 0,
+    "ingetrokken_keuzes": 0,
+}
 
 
 def _delete(client: TestClient, security_id: UUID, document_id: object) -> int:

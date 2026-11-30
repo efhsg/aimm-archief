@@ -46,7 +46,11 @@ _HTML = (
 )
 _A = "https://voorbeeld.test/a"
 _B = "https://voorbeeld.test/b?bron=nieuws"
-_CONFIRMED = {"uitkomst": "verwijderen", "waarnemingen": 0, "ingetrokken_keuzes": 0}
+_CONFIRMED: dict[str, str | int] = {
+    "uitkomst": "verwijderen",
+    "waarnemingen": 0,
+    "ingetrokken_keuzes": 0,
+}
 
 
 class FakeWeb:
