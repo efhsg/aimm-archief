@@ -91,11 +91,17 @@ function deviations(count: number): string {
 // rekent niets zelf. Een snapshot verandert nooit: er is geen bewerkknop; verwijderen kan, met
 // de analyses erop. `onLatest` geeft het nieuwste snapshot uit de lijst door aan het overzicht;
 // `onSaved` meldt een geslaagde opslag of verwijdering, ook als het onderdeel dan al verborgen is.
-export function SecuritySnapshots({ securityId, onLocked, onLatest, onSaved }: {
-  securityId: string; onLocked: () => void; onLatest?: (latest: LatestSnapshot) => void; onSaved?: () => void;
+// Een nieuwe `revision` (een elders verwijderde analyse) leest de lijst en zo het overzicht opnieuw.
+export function SecuritySnapshots({ securityId, revision = 0, onLocked, onLatest, onSaved }: {
+  securityId: string; revision?: number; onLocked: () => void; onLatest?: (latest: LatestSnapshot) => void; onSaved?: () => void;
 }) {
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [reload, setReload] = useState(0);
+  const [seen, setSeen] = useState(revision);
+  if (seen !== revision) {
+    setSeen(revision);
+    setReload((value) => value + 1);
+  }
   const [selected, setSelected] = useState<string | null>(null);
   const [referenceDate, setReferenceDate] = useState(today);
   const [busy, setBusy] = useState(false);
@@ -205,7 +211,7 @@ export function SecuritySnapshots({ securityId, onLocked, onLatest, onSaved }: {
         </div>
       )}
       </div>
-      {selected && <SnapshotDetail key={selected} securityId={securityId} snapshotId={selected}
+      {selected && <SnapshotDetail key={selected} securityId={securityId} snapshotId={selected} reread={reload}
         onClose={() => setSelected(null)} onLocked={() => locked.current()}
         onDeleted={(referenceDate, analyses) => {
           setSelected(null);
@@ -219,8 +225,8 @@ export function SecuritySnapshots({ securityId, onLocked, onLatest, onSaved }: {
   );
 }
 
-function SnapshotDetail({ securityId, snapshotId, onClose, onLocked, onDeleted }: {
-  securityId: string; snapshotId: string; onClose: () => void; onLocked: () => void;
+function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onDeleted }: {
+  securityId: string; snapshotId: string; reread: number; onClose: () => void; onLocked: () => void;
   onDeleted: (referenceDate: string, analyses: DeletedAnalysis[]) => void;
 }) {
   const [state, setState] = useState<DetailState>({ status: "loading", id: snapshotId });
@@ -346,7 +352,8 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked, onDeleted }
             </li>
           ))}</ul>
         </details>
-        <HistoryDelete securityId={securityId} item={{ snapshotId: snapshot.id }} title={`${title} verwijderen?`}
+        {/* Na een herlezing (ook na verwijderen elders) sluit een open blok met oude nummers. */}
+        <HistoryDelete key={reread} securityId={securityId} item={{ snapshotId: snapshot.id }} title={`${title} verwijderen?`}
           onLocked={onLocked} onDeleted={(analyses) => onDeleted(snapshot.reference_date, analyses)} />
       </div>
     </article>

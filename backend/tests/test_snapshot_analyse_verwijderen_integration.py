@@ -125,8 +125,10 @@ def _bronnen(document: UUID, citaat: UUID) -> list[dict[str, object]]:
 
 
 def _advies(
-    url: str, advies: UUID, run_id: UUID, document: UUID, citaten: tuple[UUID, UUID]
+    url: str, advies: UUID, run_id: UUID, documenten: tuple[UUID, UUID], citaten: tuple[UUID, UUID]
 ) -> None:
+    """Per aanbeveling een onderbouwingscitaat op het eerste en een aannamecitaat op het tweede
+    document."""
     onderbouwing, aanname = citaten
     _execute(
         url,
@@ -134,7 +136,7 @@ def _advies(
         INSERT INTO evidence.citations
             (id, document_id, position, extraction_run, location, text, cited_at)
         VALUES (:onderbouwing, :document, 1, gen_random_uuid(), 'passage 1', 'Proef', :now),
-               (:aanname, :document, 1, gen_random_uuid(), 'passage 1', 'Proef', :now);
+               (:aanname, :aanname_document, 1, gen_random_uuid(), 'passage 1', 'Proef', :now);
         INSERT INTO equity_intelligence.recommendations
             (id, run_id, tijdstip, uitkomst, these, dragende_aannames, tegenbewijs, auteur,
              onderbouwing, aannames)
@@ -146,7 +148,8 @@ def _advies(
         """,
         onderbouwing=onderbouwing,
         aanname=aanname,
-        document=document,
+        document=documenten[0],
+        aanname_document=documenten[1],
         advies=advies,
         run=run_id,
         now=_NOW,
@@ -157,11 +160,11 @@ def _advies(
                     "tekst": "t",
                     "datum": None,
                     "drempel": None,
-                    "bronnen": _bronnen(document, onderbouwing),
+                    "bronnen": _bronnen(documenten[0], onderbouwing),
                 }
             ]
         ),
-        aannames=json.dumps([{"aanname": "a", "bronnen": _bronnen(document, aanname)}]),
+        aannames=json.dumps([{"aanname": "a", "bronnen": _bronnen(documenten[1], aanname)}]),
     )
 
 
@@ -169,8 +172,8 @@ def _advies(
 def dossier(runtime: Runtime, test_database_url: str) -> _Dossier:
     """Bij het eerste aandeel A op snapshot 1, A's variant B en losse analyse C op snapshot 2.
     A en B hebben elk een aanbeveling met citaten en een beslissing, B ook een lopende opdracht.
-    Het losse document heeft alleen het onderbouwingscitaat van A. Het tweede aandeel heeft een
-    eigen snapshot en analyse."""
+    Het losse document heeft één verwijzing: het onderbouwingscitaat van A. Het tweede aandeel
+    heeft een eigen snapshot en analyse."""
     url = test_database_url
     ahold = use_cases.create_security(runtime.securities, AHOLD)
     asml = use_cases.create_security(runtime.securities, ASML)
@@ -185,8 +188,8 @@ def dossier(runtime: Runtime, test_database_url: str) -> _Dossier:
     _run(url, d.b, ahold.id, d.s2, d.a)
     _run(url, d.c, ahold.id, d.s2, None)
     _run(url, d.asml_run, asml.id, d.asml_snapshot, None)
-    _advies(url, d.advies_a, d.a, d.los_document, d.citaten_a)
-    _advies(url, d.advies_b, d.b, d.document, d.citaten_b)
+    _advies(url, d.advies_a, d.a, (d.los_document, d.document), d.citaten_a)
+    _advies(url, d.advies_b, d.b, (d.document, d.document), d.citaten_b)
     _execute(
         url,
         """
@@ -257,8 +260,11 @@ def test_deleting_an_analysis_takes_its_variant_and_dependents_only(
     }
     assert _ids(url, "SELECT id FROM analytics.runs") == {d.c, d.asml_run}
     assert _ids(url, "SELECT id FROM evidence.snapshots") == {d.s1, d.s2, d.asml_snapshot}
-    # Het document met alleen het gewiste citaat blijft staan.
+    # Het document met alleen het gewiste citaat blijft staan en is daarna zelf te verwijderen.
     assert d.los_document in _ids(url, "SELECT id FROM evidence.documents")
+    document = f"/api/v1/securities/{d.ahold.id}/documents/{d.los_document}"
+    assert app.delete(document, headers=_HEADERS).status_code == 204
+    assert d.los_document not in _ids(url, "SELECT id FROM evidence.documents")
     assert app.get(pad, headers=_HEADERS).status_code == 404
     assert _delete(app, pad, d.a, d.b).status_code == 404
 
@@ -427,6 +433,42 @@ def test_creating_a_run_on_a_snapshot_being_deleted_never_leaves_a_run_without_s
         )
         == set()
     )
+
+
+def test_a_repeated_creation_overlapping_a_deletion_finds_its_run_or_fails_as_not_found(
+    dossier: _Dossier, app_runtime: Runtime, test_database_url: str
+) -> None:
+    """Herhaalde aanmaak (zelfde ouder en snapshot als A): zonder wissen komt A terug. Commit het
+    wissen van snapshot 1 tussen de deduplicerende INSERT en het opzoeken van A, dan faalt de
+    aanmaak als niet-gevonden (HTTP 404) en blijft er geen run zonder snapshot."""
+    d, url = dossier, test_database_url
+    herhaald = Run(
+        uuid4(), d.ahold.id, d.s1, None, {}, {}, {}, 8, "1.0", str(d.a), datetime.now(UTC)
+    )
+    engine, session = _app_session(url)
+    try:
+        with session.begin():
+            made = PostgresRunStore(session).add(herhaald)
+        assert (made.created, made.run.id) == (False, d.a)
+
+        uitvoeren = session.execute
+
+        def wis_na_insert(statement: Any, *args: Any, **kwargs: Any) -> Any:
+            resultaat = uitvoeren(statement, *args, **kwargs)
+            if "INSERT INTO analytics.runs" in str(statement):
+                verwijderen.snapshot_verwijderen(
+                    app_runtime.dossier, d.ahold.id, d.s1, frozenset({d.a, d.b})
+                )
+            return resultaat
+
+        session.execute = wis_na_insert  # type: ignore[method-assign]
+        with pytest.raises(RunBronOntbreektError), session.begin():
+            PostgresRunStore(session).add(herhaald)
+    finally:
+        session.close()
+        engine.dispose()
+    assert d.s1 not in _ids(url, "SELECT id FROM evidence.snapshots")
+    assert _ids(url, "SELECT id FROM analytics.runs") == {d.c, d.asml_run}
 
 
 def test_a_failure_in_the_last_module_deletes_nothing(

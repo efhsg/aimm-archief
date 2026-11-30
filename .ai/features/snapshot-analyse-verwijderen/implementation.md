@@ -26,15 +26,24 @@
    zijn) en de weigering in `delete_citations` zolang een aanbeveling het citaat gebruikt.
    Overlap: een INSERT na het wissen faalt op de sleutel (`RunBronOntbreektError` → HTTP `404`,
    CLI exit 1); een eerder opgeslagen run laat het wissen weigeren (`409`) en gaat mee na opnieuw
-   bevestigen. Tests: `test_creating_a_run_on_a_snapshot_being_deleted_never_leaves_a_run_without_snapshot`,
+   bevestigen. Herhaalde aanmaak (R1-F1): vindt het opzoeken na de deduplicerende INSERT de gelijke
+   run niet meer, dan probeert `PostgresRunStore.add` de INSERT opnieuw; de sleutels naar snapshot
+   en ouder geven dan `404`, en bestaan beide nog, dan blijft de deduplicatie gelden.
+   Tests: `test_creating_a_run_on_a_snapshot_being_deleted_never_leaves_a_run_without_snapshot`,
+   `test_a_repeated_creation_overlapping_a_deletion_finds_its_run_or_fails_as_not_found`,
    `test_a_failure_in_the_last_module_deletes_nothing`,
    `test_direct_calls_or_deletes_cannot_commit_an_incomplete_deletion`. `ARCHITECTURE.md` bijgewerkt.
 4. **Scherm.** `components/history-delete.tsx` (op `ConfirmBlock`) in snapshotdetail en analysekaart:
    leest bij openen de analyses, noemt de nummers "met hun aanbevelingen en beslissingen" of "Er
    hangen geen analyses aan dit snapshot.", dan "Dit kan niet ongedaan worden gemaakt." met "Naar
    Beheer". Bij `409` toont het blok de actuele lijst en vraagt opnieuw. Na verwijderen: statusregel
-   met tijdstip; Snapshots herlaadt (overzicht volgt via het nieuwste snapshot) en Analyse herleest.
-5. **Nummering.** Ongewijzigd afgeleid uit de overgebleven runs (`analysenummers`).
+   met tijdstip. Na beide acties lezen Snapshots, Analyse en het overzicht (via het nieuwste
+   snapshot) opnieuw: een verwijderde snapshot verhoogt `snapshotRevision`, een verwijderde analyse
+   het nieuwe `analysisRevision` voor Snapshots. Browserproef 5 in `scripts/invoerbehoud.mjs`.
+5. **Nummering.** Afgeleid uit de overgebleven runs (`analysenummers`). Schuift het nummer van de
+   open analyse in de herlezen lijst op, dan leest het detail opnieuw (R1-F2); een open
+   verwijderblok met oude nummers sluit. Browserproef 5: na het wissen van snapshot 1 tonen lijst,
+   open detail en verwijderkop van C nr. 1; zonder het herlezen faalt de proef.
 
 Ketenproef: stap `verwijderen` (keep ja, map `snapshot-analyse-verwijderen`, vereist `nieuweanalyse`).
 
@@ -43,6 +52,10 @@ Ketenproef: stap `verwijderen` (keep ja, map `snapshot-analyse-verwijderen`, ver
 - `tests/test_security_delete_integration.py`: in de dossierproef wist de regel "Evidence twee keer"
   nu eerst adviezen en runs, omdat een run naar haar snapshot verwijst; de weigering blijft.
 - `frontend/src/generated/*` opnieuw gegenereerd; `ApiError` draagt bij 409/422 het antwoord.
+- In de dossierproef heeft het losse document nu één verwijzing (A's onderbouwingscitaat; A's
+  aannamecitaat staat op het andere document). Na het wissen van A blijft het staan en geeft zijn
+  eigen `DELETE` als `aimm_app` `204` (R1-F3).
+- `scripts/invoerbehoud.mjs` (de bestaande `e2e`-container) kreeg proef 5 voor verwijderen (R1-F4).
 
 ## Bewijs
 
@@ -51,12 +64,17 @@ Ketenproef: stap `verwijderen` (keep ja, map `snapshot-analyse-verwijderen`, ver
 | `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_snapshot_analyse_verwijderen_integration.py` | 0 | 7 passed |
 | Buurtests (security/document delete, runopslag, nieuwe analyse, opdracht, onderbouwing, rapport, sensitivity, keuze/snapshot) | 0 | 79 passed |
 | `sh scripts/check.sh` | 0 | `LAAG 1 GESLAAGD` |
+| Ronde 1: `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_snapshot_analyse_verwijderen_integration.py` | 0 | 8 passed (`integratie-r1.log`) |
+| Ronde 1, tegenproef: dezelfde test zonder het adapterherstel (`-k "repeated_creation or deleting_an_analysis"`) | 1 | 1 failed met `NoResultFound`, 1 passed (`integratie-r1-zonder-fix.log`) |
+| Ronde 1: `sh scripts/verify-invoerbehoud.sh` (tijdelijke WIP-commit, daarna `reset --soft`) | 0 | proeven 1–5 GESLAAGD (`invoerbehoud-r1.log`) |
+| Ronde 1, tegenproef: idem zonder herlezen van het detail | 1 | MISLUKT op kop "Analyse nr. 1" (`invoerbehoud-r1-zonder-fix.log`) |
+| Ronde 1: `sh scripts/verify-f2.6.sh` (geselecteerd) | 0 | geslaagd (`verify-f2.6-r1.log`) |
+| Ronde 1: `ruff format --check`, `ruff check`, `mypy`, `tsc --noEmit`, `eslint .` | 0 | schoon |
 
 Logs: `artifacts/snapshot-analyse-verwijderen/` (buiten Git).
 
 ## Open punten
 
-- De browsermeting (375 px, `scrollWidth == innerWidth`, en de intussen opgeslagen variant in het
-  blok) is niet geautomatiseerd: de repo heeft geen Playwright-opzet meer. Het 409-gedrag zelf is
-  in de integratietest bewezen.
+- De browserproef draait met een nagebootste API; de echte keten dekt de integratietest en de
+  live ketenproef.
 - De ketenproef (live EODHD) is niet gedraaid in deze stap.

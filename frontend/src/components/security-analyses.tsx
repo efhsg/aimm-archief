@@ -690,7 +690,7 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
       <KeyFigures run={run} />
       <Decisive run={run} />
       <Details run={run} parent={runs.find((item) => item.id === run.ouder_id)} money={money} />
-      {!panel && <HistoryDelete securityId={securityId} item={{ runId: head.id }} title={`Analyse nr. ${head.nummer} verwijderen?`}
+      {!panel && <HistoryDelete key={head.nummer} securityId={securityId} item={{ runId: head.id }} title={`Analyse nr. ${head.nummer} verwijderen?`}
         onLocked={onLocked} onDeleted={onDeleted} />}
     </div>
   </article>;
@@ -942,6 +942,9 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
 }) {
   const [detail, setDetail] = useState<State<Analysis>>(null);
   const [attempt, setAttempt] = useState(0);
+  // Schuift het nummer in de herlezen lijst op (na verwijderen), dan leest het detail opnieuw,
+  // zodat lijst, detail en verwijderkop hetzelfde nummer tonen.
+  const listed = runs.find((item) => item.id === runId)?.nummer;
   useEffect(() => {
     const controller = new AbortController();
     getAnalysis(securityId, runId, controller.signal).then(
@@ -953,7 +956,7 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
       },
     );
     return () => controller.abort();
-  }, [securityId, runId, onLocked, attempt]);
+  }, [securityId, runId, onLocked, attempt, listed]);
   const orderStatus = detail && "data" in detail ? detail.data.aanbevelingsopdracht?.status : null;
   useEffect(() => {
     if (orderStatus !== "bezig") return;
@@ -1009,9 +1012,9 @@ function keep<T>(failure: unknown) {
 
 type Unread = { list: "Analyses" | "Toegelaten snapshots"; failure: unknown };
 
-export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevision, reselection, onLocked }: {
+export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevision, reselection, onLocked, onDeleted }: {
   securityId: string; name: string; runId: string; active: boolean; snapshotRevision: number; reselection: number;
-  onLocked: () => void;
+  onLocked: () => void; onDeleted?: () => void;
 }) {
   const [runs, setRuns] = useState<State<AnalysisSummary[]>>(null);
   const [snapshots, setSnapshots] = useState<State<AnalysisSnapshot[]>>(null);
@@ -1032,6 +1035,7 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     setHeld(null);
     setCreated(null);
     setAttempt((value) => value + 1);
+    onDeleted?.();
     window.location.hash = "analyse";
   };
   const status = removed && <StatusLine>{removed}</StatusLine>;

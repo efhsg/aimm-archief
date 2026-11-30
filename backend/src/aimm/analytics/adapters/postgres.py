@@ -111,29 +111,35 @@ class PostgresRunStore:
             "contractversie": run.contractversie,
             "hash": run.invoerhash,
         }
-        try:
-            toegevoegd = self._session.execute(
-                _VOEG_TOE,
-                {
-                    **identiteit,
-                    "id": run.id,
-                    "aannames": json_tekst(run.aannames),
-                    "invoer": json_tekst(run.opgeloste_invoer, behoud_schaal=True),
-                    "uitvoer": json_tekst(run.uitvoer),
-                    "tijdstip": run.tijdstip,
-                },
-            ).scalar_one_or_none()
-        except IntegrityError as error:
-            # Snapshot of ouder is na het lezen gewist (migratie 0031); de sleutel naar het
-            # effect is uitgesteld en faalt hier niet.
-            if _constraint(error) in {"run_snapshot", "runs_parent_id_fkey"}:
-                raise RunBronOntbreektError("Snapshot of ouderanalyse bestaat niet meer") from None
-            raise
-        if toegevoegd is not None:
-            return RunMade(run, created=True)
-        # Een gelijktijdige INSERT kan gewonnen hebben; dit statement ziet haar commit.
-        bestaand = self._session.execute(_ZOEK, identiteit).mappings().one()
-        return RunMade(_run(bestaand), created=False)
+        while True:
+            try:
+                toegevoegd = self._session.execute(
+                    _VOEG_TOE,
+                    {
+                        **identiteit,
+                        "id": run.id,
+                        "aannames": json_tekst(run.aannames),
+                        "invoer": json_tekst(run.opgeloste_invoer, behoud_schaal=True),
+                        "uitvoer": json_tekst(run.uitvoer),
+                        "tijdstip": run.tijdstip,
+                    },
+                ).scalar_one_or_none()
+            except IntegrityError as error:
+                # Snapshot of ouder is na het lezen gewist (migratie 0031); de sleutel naar het
+                # effect is uitgesteld en faalt hier niet.
+                if _constraint(error) in {"run_snapshot", "runs_parent_id_fkey"}:
+                    raise RunBronOntbreektError(
+                        "Snapshot of ouderanalyse bestaat niet meer"
+                    ) from None
+                raise
+            if toegevoegd is not None:
+                return RunMade(run, created=True)
+            # Een gelijktijdige INSERT kan gewonnen hebben; dit statement ziet haar commit.
+            bestaand = self._session.execute(_ZOEK, identiteit).mappings().one_or_none()
+            if bestaand is not None:
+                return RunMade(_run(bestaand), created=False)
+            # De gelijke run is na de INSERT gewist, met haar snapshot of ouder of alleen
+            # zelf; een nieuwe INSERT laat de sleutels naar snapshot en ouder beslissen.
 
     def delete_dossier(self, effect_id: UUID) -> None:
         self._session.execute(
