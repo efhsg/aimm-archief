@@ -52,6 +52,14 @@ class Run:
     tijdstip: datetime
 
 
+class RunBronOntbreektError(ValueError):
+    """Snapshot of ouderrun is intussen verwijderd; de run is niet bewaard (HTTP 404)."""
+
+
+class RunInGebruikError(Exception):
+    """Een te wissen run kreeg intussen een variant of advies; er is niets gewist."""
+
+
 @dataclass(frozen=True, slots=True)
 class RunMade:
     run: Run

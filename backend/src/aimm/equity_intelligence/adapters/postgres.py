@@ -389,3 +389,11 @@ class PostgresEquityIntelligenceStore:
             text("SELECT equity_intelligence.delete_analysis_records(:security_id)"),
             {"security_id": security_id},
         )
+
+    def delete_analyses(self, security_id: UUID, run_ids: tuple[UUID, ...]) -> tuple[UUID, ...]:
+        return tuple(
+            self._session.execute(
+                text("SELECT * FROM equity_intelligence.delete_analyses(:security_id, :runs)"),
+                {"security_id": security_id, "runs": list(run_ids)},
+            ).scalars()
+        )

@@ -190,6 +190,8 @@ class _EquityIntelligenceStore(Protocol):
 
     def delete_analysis_records(self, security_id: UUID) -> None: ...
 
+    def delete_analyses(self, security_id: UUID, run_ids: tuple[UUID, ...]) -> tuple[UUID, ...]: ...
+
     def notes(self, security_id: UUID) -> list[NoteSummary]:
         """Laatst gewijzigd eerst."""
         ...
@@ -427,3 +429,9 @@ class EquityIntelligence:
 
     def delete_analysis_records(self, security_id: UUID) -> None:
         self._store.delete_analysis_records(security_id)
+
+    def delete_analyses(self, security_id: UUID, run_ids: tuple[UUID, ...]) -> tuple[UUID, ...]:
+        """Wis aanbevelingen en beslissingen van deze runs van het aandeel, na de runs te
+        vergrendelen; geeft de citaat-ID's van de gewiste aanbevelingen. De commit faalt zolang
+        een van die runs of citaten nog bestaat (migratie 0031)."""
+        return self._store.delete_analyses(security_id, run_ids)

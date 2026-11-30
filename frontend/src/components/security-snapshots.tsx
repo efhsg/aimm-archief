@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { FIGURES, conceptName, figure, type LatestSnapshot } from "@/components/dossier-overview";
+import { HistoryDelete, numbers } from "@/components/history-delete";
 import { Badge, Empty, Loading, StatusLine, formatDate, formatDateTime, formatPeriod, groupDigits } from "@/components/ui";
 import {
   errorMessage,
@@ -11,6 +12,7 @@ import {
   listSnapshots,
   makeSnapshot,
   type CombinationInfo,
+  type DeletedAnalysis,
   type SnapshotInfo,
   type SnapshotSummary,
   type SnapshotValueInfo,
@@ -86,9 +88,9 @@ function deviations(count: number): string {
 
 // Het onderdeel Snapshots: maken op een peildatum, de lijst (nieuwste eerst) en het detail.
 // Inhoud, herkomst, controles en volledigheid komen zoals opgeslagen van de API; dit scherm
-// rekent niets zelf. Een snapshot verandert nooit: er is geen bewerk- of verwijderknop.
-// `onLatest` geeft het nieuwste snapshot uit de lijst door aan het overzicht; `onSaved` meldt
-// een geslaagde opslag, ook als het onderdeel dan al verborgen is.
+// rekent niets zelf. Een snapshot verandert nooit: er is geen bewerkknop; verwijderen kan, met
+// de analyses erop. `onLatest` geeft het nieuwste snapshot uit de lijst door aan het overzicht;
+// `onSaved` meldt een geslaagde opslag of verwijdering, ook als het onderdeel dan al verborgen is.
 export function SecuritySnapshots({ securityId, onLocked, onLatest, onSaved }: {
   securityId: string; onLocked: () => void; onLatest?: (latest: LatestSnapshot) => void; onSaved?: () => void;
 }) {
@@ -204,13 +206,22 @@ export function SecuritySnapshots({ securityId, onLocked, onLatest, onSaved }: {
       )}
       </div>
       {selected && <SnapshotDetail key={selected} securityId={securityId} snapshotId={selected}
-        onClose={() => setSelected(null)} onLocked={() => locked.current()} />}
+        onClose={() => setSelected(null)} onLocked={() => locked.current()}
+        onDeleted={(referenceDate, analyses) => {
+          setSelected(null);
+          setError(null);
+          setResult(`Snapshot ${formatDate(referenceDate)} is verwijderd` +
+            `${analyses.length ? `, met analyse ${numbers(analyses)}` : ""} · ${formatDateTime(new Date().toISOString())}.`);
+          setReload((value) => value + 1);
+          saved.current?.();
+        }} />}
     </section>
   );
 }
 
-function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
+function SnapshotDetail({ securityId, snapshotId, onClose, onLocked, onDeleted }: {
   securityId: string; snapshotId: string; onClose: () => void; onLocked: () => void;
+  onDeleted: (referenceDate: string, analyses: DeletedAnalysis[]) => void;
 }) {
   const [state, setState] = useState<DetailState>({ status: "loading", id: snapshotId });
   const [retry, setRetry] = useState(0);
@@ -335,6 +346,8 @@ function SnapshotDetail({ securityId, snapshotId, onClose, onLocked }: {
             </li>
           ))}</ul>
         </details>
+        <HistoryDelete securityId={securityId} item={{ snapshotId: snapshot.id }} title={`${title} verwijderen?`}
+          onLocked={onLocked} onDeleted={(analyses) => onDeleted(snapshot.reference_date, analyses)} />
       </div>
     </article>
   );

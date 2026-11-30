@@ -2604,6 +2604,95 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Delete Snapshot",
+        "description": "Verwijdert het snapshot met elke analyse erop en hun varianten, alleen als die\nprecies de bevestigde `analyses` zijn; niet ongedaan te maken.",
+        "operationId": "delete_snapshot_api_v1_securities__security_id__snapshots__snapshot_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Snapshot Id"
+            }
+          },
+          {
+            "name": "analyses",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Analyses"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Verwijderd, met de bevestigde analyses"
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of snapshot"
+          },
+          "409": {
+            "description": "Andere te wissen analyses; niets gewist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/securities/{security_id}/analyses": {
@@ -2914,6 +3003,95 @@
           },
           "404": {
             "description": "Onbekend effect of analyse"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Analysis",
+        "description": "Verwijdert de analyse met al haar varianten, alleen als die precies de bevestigde\n`analyses` zijn; snapshots blijven. Niet ongedaan te maken.",
+        "operationId": "delete_analysis_api_v1_securities__security_id__analyses__run_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "analyses",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Analyses"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Verwijderd, met de bevestigde analyses"
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of analyse"
+          },
+          "409": {
+            "description": "Andere te wissen analyses; niets gewist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteConflictResponse"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -5706,6 +5884,28 @@
           "reden"
         ],
         "title": "DecisionRequest"
+      },
+      "DeleteConflictResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "analyses": {
+            "items": {
+              "$ref": "#/components/schemas/TeWissenAnalyseResponse"
+            },
+            "type": "array",
+            "title": "Analyses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "analyses"
+        ],
+        "title": "DeleteConflictResponse",
+        "description": "409: de actuele te wissen analyses; bevestig opnieuw met precies deze ID's."
       },
       "DisputedValue": {
         "properties": {
@@ -9727,6 +9927,25 @@
         ],
         "title": "SourceValueResponse",
         "description": "Eén bronwaarde met vindplaats: `origin` is het filing-, leverings- of waarneming-ID.\n`observation` alleen bij een documentwaarde. `choosable` zegt of zij te kiezen is."
+      },
+      "TeWissenAnalyseResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nummer": {
+            "type": "integer",
+            "title": "Nummer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nummer"
+        ],
+        "title": "TeWissenAnalyseResponse"
       },
       "Uitkomst": {
         "type": "string",

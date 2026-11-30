@@ -46,6 +46,7 @@ class RunStore(Protocol):
     def voor_effect(self, effect_id: UUID) -> tuple[Run, ...]: ...
     def add(self, run: Run) -> RunMade: ...
     def delete_dossier(self, effect_id: UUID) -> None: ...
+    def delete_runs(self, effect_id: UUID, run_ids: tuple[UUID, ...]) -> None: ...
 
 
 def _velden(waarde: Json, gebundeld: set[str], pad: str = "") -> Document:
@@ -264,3 +265,8 @@ class Runs:
 
     def delete_dossier(self, effect_id: UUID) -> None:
         self._store.delete_dossier(effect_id)
+
+    def delete_runs(self, effect_id: UUID, run_ids: tuple[UUID, ...]) -> None:
+        """Wis deze runs van het effect; hun adviezen moeten al gewist zijn. Een overgebleven
+        variant of advies geeft RunInGebruikError en draait de transactie terug."""
+        self._store.delete_runs(effect_id, run_ids)

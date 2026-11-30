@@ -425,7 +425,8 @@ def _scenario(scenario: Document) -> AnalyseScenario:
     )
 
 
-def _nummers(runs: tuple[Run, ...]) -> dict[UUID, int]:
+def analysenummers(runs: tuple[Run, ...]) -> dict[UUID, int]:
+    """Analysenummers: de oudste overgebleven analyse is nr. 1."""
     return {run.id: nummer for nummer, run in enumerate(reversed(runs), start=1)}
 
 
@@ -434,7 +435,7 @@ def analyses(open_dossier: OpenDossier, effect_id: UUID) -> tuple[AnalyseSamenva
         security = dossier.securities.get_security(effect_id)
         vastgelegd = {s.id: s.recorded_at for s in dossier.evidence.snapshots(security.company_id)}
         runs = dossier.analytics.voor_effect(effect_id)
-        nummers = _nummers(runs)
+        nummers = analysenummers(runs)
         per_id = {run.id: run for run in runs}
         run_ids = tuple(per_id)
         uitkomsten = dossier.equity_intelligence.latest_outcomes(run_ids)
@@ -475,7 +476,7 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
     aanbevelingen = dossier.equity_intelligence.recommendations(run_id) if effect_id else ()
     opdracht = dossier.opdrachten.laatste(run_id) if dossier.opdrachten else None
     vergelijking = _multiples(dossier, run)
-    nummers = _nummers(dossier.analytics.voor_effect(run.effect_id))
+    nummers = analysenummers(dossier.analytics.voor_effect(run.effect_id))
     ouder = None if run.ouder_id is None else dossier.analytics.toon(run.ouder_id)
     security = dossier.securities.get_security(run.effect_id)
     snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)

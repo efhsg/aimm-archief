@@ -163,7 +163,8 @@ Coördineert HTTP/CLI-invoer, toegang, use-cases, transacties en het samenstelle
 concrete adapters. `config.py` valideert de omgeving, `auth.py` controleert de sleutel en
 de ondertekende sessietokens (zonder HTTP-objecten), `bootstrap.py` levert de
 transactiecontext en readiness. `dossier()` geeft Securities, Evidence, Equity Intelligence
-en Analytics één transactie voor analyseopslag en dossierverwijdering.
+en Analytics één transactie voor analyseopslag, dossierverwijdering en het verwijderen van een
+snapshot of analyse.
 `use_cases.py` bepaalt wat samen slaagt of faalt,
 `http.py` en `cli.py` (`aimm seed`, `aimm openapi`, `aimm import eodhd`,
 `aimm identiteit zoek`, `aimm kalender toon|vastleggen`, `aimm bevestiging`,
@@ -186,6 +187,21 @@ opdrachtslot. Equity Intelligence blijft eigenaar van adviezen, inclusief gestru
 aannames; de oorspronkelijke tekstaannames blijven leesbaar. Analyse leest de opdrachtstatus,
 het rapport leest alleen het nieuwste opgeslagen advies.
 
+
+Snapshot of analyse verwijderen (`verwijderen.py`): `DELETE /snapshots/{id}` en
+`DELETE /analyses/{run_id}` onder `/api/v1/securities/{security_id}` dragen de bevestigde te
+wissen analyses als herhaalde queryparameter `analyses`. In één transactie bepaalt Application
+de analyses op het snapshot of de gekozen analyse met al hun afstammelingen via `parent_id`;
+wijkt die lijst af, dan `409` met de actuele lijst en niets gewist. Daarna, na de opdrachtsloten:
+Equity Intelligence (`equity_intelligence.delete_analyses`: vergrendelt de runs, wist beslissingen
+en aanbevelingen, geeft hun citaten), Analytics (`analytics.delete_runs`; de opdrachten gaan mee
+via de cascade) en Evidence (`evidence.delete_citations`, `evidence.delete_snapshot`). Elke functie
+is `SECURITY DEFINER` met alleen `EXECUTE` voor `aimm_app` (migratie 0031). Een run verwijst naar
+haar snapshot (`run_snapshot`); met de sleutels naar ouder en run en een uitgestelde trigger op
+aanbevelingen en beslissingen kan ook een rechtstreekse aanroep geen onvolledige verwijdering
+committen. Een run maken op een intussen gewist snapshot of ouder faalt (`RunBronOntbreektError`,
+HTTP `404`); een gelijktijdige nieuwe variant of analyse laat het wissen weigeren (`409`). Een
+lopende aanbevelingsopdracht van een gewiste run vindt haar opdracht niet meer en schrijft niets.
 
 ### Securities
 
@@ -299,8 +315,8 @@ Snapshots in het dossier (F2.9): `POST /snapshots`, `GET /snapshots` en
 `GET /snapshots/{snapshot_id}` onder `/api/v1/securities/{security_id}` roepen de use-cases
 `make_snapshot`, `snapshots` en `snapshot` aan. HTTP vertaalt alleen: `201` of `200` naar
 `SnapshotMade.created`, een peildatum in de toekomst naar `422`, een onbekend snapshot of een
-snapshot van een andere onderneming naar `404`, en de lijst nieuwste eerst. Er is geen wijzig-
-of wisroute.
+snapshot van een andere onderneming naar `404`, en de lijst nieuwste eerst. Er is geen
+wijzigroute; verwijderen staat bij Application (snapshot en analyse verwijderen).
 ESEF leidend (bronregel `esef-leidend-4`): `normalization.gross_profit_checks` (puur) leest
 bij elk lezen de opgeslagen levering van elke geselecteerde filing opnieuw en geeft per
 jaarperiode en valuta de uitkomst van `Revenue − CostOfSales = GrossProfit` (`FilingCheck`);

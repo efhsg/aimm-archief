@@ -48,6 +48,7 @@ terugvullen     ja  09-verkoop-omslag                                           
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
 apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave                           ouderrun,marge
 nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie,gevoeligheidsraster          apitoon
+verwijderen     ja  snapshot-analyse-verwijderen                                           nieuweanalyse
 profiel         nee r1-rekenregels-skill                                                   -
 uitkering       nee r1-herstel                                                             apitoon
 r2run           nee r2-rapport,rapport-gevoeligheden-argumenten                            uitkering,verkoop
@@ -1425,6 +1426,33 @@ na_herrekend=$(awk '/^NIEUWE REKENVERSIE/ {print $3}' "$out")
 run_url "Ouder onder v4 op eigen snapshot, nu rekenversie 8 (klik Rapport)" "$security_id" "$na_herrekend"
 must dc exec -T api aimm analyse herhaal "$na_run"
 expect "0 verschillen"
+}
+
+stap_verwijderen() {
+begin "Analyse verwijderen via HTTP"
+# De herrekende analyse heeft geen varianten: bevestigd met alleen haarzelf geeft 204, daarna
+# 404. De variant van dezelfde ouder, die ouder en het snapshot van de variant blijven.
+must dc exec -T api python -c '
+import os, sys, urllib.error, urllib.request
+effect, weg, run, ouder, bron = sys.argv[1:6]
+base = "http://127.0.0.1:8000/api/v1/securities/" + effect
+def request(path, method="GET"):
+    req = urllib.request.Request(base + path, method=method,
+        headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as answer:
+            return answer.status
+    except urllib.error.HTTPError as error:
+        return error.code
+status = request("/analyses/" + weg + "?analyses=" + weg, "DELETE")
+assert status == 204, status
+assert request("/analyses/" + weg) == 404
+for pad in ("/analyses/" + run, "/analyses/" + ouder, "/snapshots/" + bron):
+    assert request(pad) == 200, pad
+print("VERWIJDERD", weg)
+' "$security_id" "$na_herrekend" "$na_run" "$na_ouder" "$na_bron"
+expect "VERWIJDERD"
+run_url "Nieuwe analyse; kies Verwijderen bij haar snapshot" "$security_id" "$na_run"
 }
 
 stap_profiel() {

@@ -4,7 +4,8 @@ import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type Reac
 import { conceptName } from "@/components/dossier-overview";
 import { Badge, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent } from "@/components/ui";
 import type { components } from "@/generated/api";
-import { ApiError, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DecisionInput } from "@/lib/api-client";
+import { HistoryDelete, numbers } from "@/components/history-delete";
+import { ApiError, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DeletedAnalysis, type DecisionInput } from "@/lib/api-client";
 
 type Value = components["schemas"]["JsonValue"];
 type Path = components["schemas"]["Aannamepad"];
@@ -634,10 +635,10 @@ function useReport(run: Analysis, securityId: string, onLocked: () => void) {
   return { busy, failure, made, download, clear };
 }
 
-function AnalysisCard({ run, runs, snapshots, newer, created, reselection, securityId, onLocked, onCreated, onPanel }: {
+function AnalysisCard({ run, runs, snapshots, newer, created, reselection, securityId, onLocked, onCreated, onPanel, onDeleted }: {
   run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; newer: AnalysisSnapshot | undefined;
   created: Created | null; reselection: number; securityId: string; onLocked: () => void;
-  onCreated: (made: Created) => void; onPanel: (open: boolean) => void;
+  onCreated: (made: Created) => void; onPanel: (open: boolean) => void; onDeleted: (analyses: DeletedAnalysis[]) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -689,6 +690,8 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
       <KeyFigures run={run} />
       <Decisive run={run} />
       <Details run={run} parent={runs.find((item) => item.id === run.ouder_id)} money={money} />
+      {!panel && <HistoryDelete securityId={securityId} item={{ runId: head.id }} title={`Analyse nr. ${head.nummer} verwijderen?`}
+        onLocked={onLocked} onDeleted={onDeleted} />}
     </div>
   </article>;
 }
@@ -932,10 +935,10 @@ function UnknownRun({ name }: { name: string }) {
   </div>;
 }
 
-function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, created, reselection, onLocked, onChanged, onCreated, onPanel }: {
+function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, created, reselection, onLocked, onChanged, onCreated, onPanel, onDeleted }: {
   securityId: string; name: string; runId: string; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[];
   newer: AnalysisSnapshot | undefined; created: Created | null; reselection: number; onLocked: () => void; onChanged: () => void;
-  onCreated: (made: Created) => void; onPanel: (open: boolean) => void;
+  onCreated: (made: Created) => void; onPanel: (open: boolean) => void; onDeleted: (analyses: DeletedAnalysis[]) => void;
 }) {
   const [detail, setDetail] = useState<State<Analysis>>(null);
   const [attempt, setAttempt] = useState(0);
@@ -962,7 +965,7 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
     const run = detail.data;
     return <>
       <AnalysisCard run={run} runs={runs} snapshots={snapshots} newer={newer} created={created} reselection={reselection}
-        securityId={securityId} onLocked={onLocked} onCreated={onCreated} onPanel={onPanel} />
+        securityId={securityId} onLocked={onLocked} onCreated={onCreated} onPanel={onPanel} onDeleted={onDeleted} />
       <AdviceCard run={run} securityId={securityId} onLocked={onLocked}
         onStarted={(order) => {
           setDetail((current) => current && "data" in current ?
@@ -1021,6 +1024,17 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   // blijven dan staan. Een andere gekozen analyse sluit het paneel.
   const [held, setHeld] = useState<string | null>(null);
   if (held !== null && runId && runId !== held) setHeld(null);
+  // De statusregel na verwijderen; daarna opent de nieuwste overgebleven analyse.
+  const [removed, setRemoved] = useState<string | null>(null);
+  const deleted = (analyses: DeletedAnalysis[]) => {
+    setRemoved(`Analyse ${numbers(analyses)} ${analyses.length === 1 ? "is" : "zijn"} verwijderd · ` +
+      formatDateTime(new Date().toISOString()));
+    setHeld(null);
+    setCreated(null);
+    setAttempt((value) => value + 1);
+    window.location.hash = "analyse";
+  };
+  const status = removed && <StatusLine>{removed}</StatusLine>;
   // Elke lezing haalt eerst de analyselijst en daarna de toegelaten snapshots op en zet ze samen:
   // bij het laden, na een nieuwe analyse of beslissing, bij terugkeer naar Analyse en na elke
   // geslaagde snapshotopslag, ook als die pas afrondt nadat Analyse al weer in beeld is.
@@ -1065,7 +1079,7 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     const failure = "failure" in runs ? runs.failure : "failure" in snapshots ? snapshots.failure : null;
     return <LoadError onRetry={reload}>{errorMessage(failure)}</LoadError>;
   }
-  if (runs.data.length === 0) return <section className="analysis"><NoAnalysis snapshots={snapshots.data} /></section>;
+  if (runs.data.length === 0) return <section className="analysis">{status}<NoAnalysis snapshots={snapshots.data} /></section>;
   const chosen = runId || held || (runs.data[0]?.id ?? "");
   // Een hier gemaakte analyse is door het POST-antwoord bevestigd en opent ook als de analyselijst
   // daarna niet is gelezen.
@@ -1074,12 +1088,14 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   if (!known && unread?.list === "Analyses") return <LoadError onRetry={reload}>{errorMessage(unread.failure)}</LoadError>;
   const newer = snapshots.data.find((snapshot) => snapshot.later_dan_nieuwste_analyse);
   return <section className="analysis">
+    {status}
     {unread !== null && <LoadError onRetry={() => { setUnread(null); setRetry((value) => value + 1); }}>
       {unread.list} niet opnieuw gelezen: {errorMessage(unread.failure)}
     </LoadError>}
     {known ? <AnalysisRequest key={chosen} securityId={securityId} name={name} runId={chosen} runs={runs.data}
       snapshots={snapshots.data} newer={newer} created={created} reselection={reselection} onLocked={onLocked}
       onChanged={() => setAttempt((value) => value + 1)} onPanel={(open) => setHeld(open ? chosen : null)}
+      onDeleted={deleted}
       onCreated={(made) => {
         setCreated(made);
         setSnapshots({ data: made.snapshots });

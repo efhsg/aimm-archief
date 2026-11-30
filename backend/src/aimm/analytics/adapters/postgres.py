@@ -4,9 +4,16 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import RowMapping, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from aimm.analytics.run_contracts import Beslisprofiel, Run, RunMade
+from aimm.analytics.run_contracts import (
+    Beslisprofiel,
+    Run,
+    RunBronOntbreektError,
+    RunInGebruikError,
+    RunMade,
+)
 from aimm.analytics.runs import json_tekst, lees_document
 
 _KOLOMMEN = """
@@ -104,17 +111,24 @@ class PostgresRunStore:
             "contractversie": run.contractversie,
             "hash": run.invoerhash,
         }
-        toegevoegd = self._session.execute(
-            _VOEG_TOE,
-            {
-                **identiteit,
-                "id": run.id,
-                "aannames": json_tekst(run.aannames),
-                "invoer": json_tekst(run.opgeloste_invoer, behoud_schaal=True),
-                "uitvoer": json_tekst(run.uitvoer),
-                "tijdstip": run.tijdstip,
-            },
-        ).scalar_one_or_none()
+        try:
+            toegevoegd = self._session.execute(
+                _VOEG_TOE,
+                {
+                    **identiteit,
+                    "id": run.id,
+                    "aannames": json_tekst(run.aannames),
+                    "invoer": json_tekst(run.opgeloste_invoer, behoud_schaal=True),
+                    "uitvoer": json_tekst(run.uitvoer),
+                    "tijdstip": run.tijdstip,
+                },
+            ).scalar_one_or_none()
+        except IntegrityError as error:
+            # Snapshot of ouder is na het lezen gewist (migratie 0031); de sleutel naar het
+            # effect is uitgesteld en faalt hier niet.
+            if _constraint(error) in {"run_snapshot", "runs_parent_id_fkey"}:
+                raise RunBronOntbreektError("Snapshot of ouderanalyse bestaat niet meer") from None
+            raise
         if toegevoegd is not None:
             return RunMade(run, created=True)
         # Een gelijktijdige INSERT kan gewonnen hebben; dit statement ziet haar commit.
@@ -125,3 +139,20 @@ class PostgresRunStore:
         self._session.execute(
             text("SELECT analytics.delete_dossier(:effect)"), {"effect": effect_id}
         )
+
+    def delete_runs(self, effect_id: UUID, run_ids: tuple[UUID, ...]) -> None:
+        try:
+            self._session.execute(
+                text("SELECT analytics.delete_runs(:effect, :runs)"),
+                {"effect": effect_id, "runs": list(run_ids)},
+            )
+        except IntegrityError as error:
+            if _constraint(error) in {"runs_parent_id_fkey", "recommendation_run", "decision_run"}:
+                raise RunInGebruikError(
+                    "Een te wissen analyse kreeg intussen een vervolg"
+                ) from None
+            raise
+
+
+def _constraint(error: IntegrityError) -> str | None:
+    return getattr(getattr(error.orig, "diag", None), "constraint_name", None)

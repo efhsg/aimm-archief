@@ -81,6 +81,8 @@ export class ApiError extends Error {
     readonly kind: ApiErrorKind,
     message: string,
     readonly status?: number,
+    // Het JSON-antwoord bij 409 en 422, zoals de actuele lijst bij een gewijzigde verwijdering.
+    readonly body?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -113,7 +115,7 @@ async function httpError(response: Response, supplierRequest: boolean): Promise<
   if (status === 409 || status === 422) {
     const body: unknown = await response.json().catch(() => null);
     if (isRecord(body) && typeof body.detail === "string") {
-      return new ApiError("http", body.detail, status);
+      return new ApiError("http", body.detail, status, body);
     }
     return new ApiError("http", "Controleer de ingevulde velden en datums.", status);
   }
@@ -1337,6 +1339,32 @@ export async function updateNote(
 // import of een tweede aandeel bij de onderneming.
 export async function deleteSecurity(id: string, signal: AbortSignal): Promise<void> {
   await request(`/api/v1/securities/${encodeURIComponent(id)}`, signal, { method: "DELETE" });
+}
+
+export type DeletedAnalysis = components["schemas"]["TeWissenAnalyseResponse"];
+// `deleted` false: er is niets verwijderd; `analyses` is de actuele lijst om opnieuw te bevestigen.
+export type HistoryDeletion = { deleted: true } | { deleted: false; analyses: DeletedAnalysis[] };
+
+// Verwijdert een snapshot of analyse met precies de bevestigde analyses (`analyses`).
+export async function deleteHistoryItem(
+  securityId: string, item: { snapshotId: string } | { runId: string }, analyses: string[], signal: AbortSignal,
+): Promise<HistoryDeletion> {
+  const part = "snapshotId" in item
+    ? `snapshots/${encodeURIComponent(item.snapshotId)}` : `analyses/${encodeURIComponent(item.runId)}`;
+  const query = new URLSearchParams(analyses.map((id) => ["analyses", id]));
+  try {
+    await request(`/api/v1/securities/${encodeURIComponent(securityId)}/${part}?${query}`, signal, { method: "DELETE" });
+    return { deleted: true };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409 && isRecord(error.body) && Array.isArray(error.body.analyses)) {
+      const listed = error.body.analyses.map((value: unknown) => {
+        if (!isRecord(value) || typeof value.id !== "string" || typeof value.nummer !== "number") throw unexpected();
+        return { id: value.id, nummer: value.nummer };
+      });
+      return { deleted: false, analyses: listed };
+    }
+    throw error;
+  }
 }
 
 export async function deleteNote(

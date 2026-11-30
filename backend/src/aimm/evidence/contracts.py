@@ -1738,6 +1738,10 @@ class InvalidSnapshotError(ValueError):
     """Het snapshot kan niet worden gemaakt of getoond; de melding zegt waarom."""
 
 
+class SnapshotInUseError(Exception):
+    """Op het te wissen snapshot kwam intussen een analyse; er is niets gewist."""
+
+
 @dataclass(frozen=True, slots=True)
 class HeadlessReading:
     output: object = None
