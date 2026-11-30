@@ -5,8 +5,8 @@
 **Herkomst:** aimm-dev, alleen gelezen: `application.aanbevelingsopdrachten` en `evidence.report_searches` van
 30 november 11:04. Ahold is het proefgeval; het gedrag geldt voor elk aandeel.
 **Git-basis bij onderzoek:** `e2c8fce`
-**Spec:** [Aanbevelingsopdracht](../../features/.archive/aanbeveling-opdracht/spec.md), Resultaat 2;
-[Actuele documenten](../../features/.archive/documenten-actueel/spec.md)
+**Spec:** [Aanbevelingsopdracht](../../../features/.archive/aanbeveling-opdracht/spec.md), Resultaat 2;
+[Actuele documenten](../../../features/.archive/documenten-actueel/spec.md)
 
 ## Symptoom
 
@@ -39,9 +39,9 @@ perioden, zes daarvan al aanwezig. Voor 2026-Q1 en -Q2 gaf het niets. Een tweede
 - Is het dossier na die beurt en de extractie van de toegevoegde documenten nog verouderd, dan doet de opdracht
   precies één extra zoekbeurt, alleen voor de perioden die dan nog ontbreken. Pas daarna eindigt ze als
   ‘mislukt’ met de bestaande reden.
-- Dit wijkt bewust af van [Actuele documenten](../../features/.archive/documenten-actueel/spec.md), Resultaat 4
+- Dit wijkt bewust af van [Actuele documenten](../../../features/.archive/documenten-actueel/spec.md), Resultaat 4
   (een zoekbeurt met peildatum vraagt ook de open perioden van nu), alleen voor deze opdracht, en van
-  [Aanbevelingsopdracht](../../features/.archive/aanbeveling-opdracht/spec.md), Resultaat 2 (één zoekbeurt).
+  [Aanbevelingsopdracht](../../../features/.archive/aanbeveling-opdracht/spec.md), Resultaat 2 (één zoekbeurt).
 - Verder blijven gelijk: de actualiteitsregel, de wachttijd op extractie, het opdrachtslot (alleen de laatste
   opdracht schrijft) en het zoekprompt. Geen migratie, geen catalogus- of rekenversiewijziging.
 
@@ -156,3 +156,59 @@ in de beurt. In de proef vroeg de oude code daardoor alleen 2025, 2025-Q1 t/m -Q
 - `tests/test_aanbevelingsopdracht_integration.py` en `tests/test_aanbevelingsopdracht.py` (unit en
   integratie, serieel): 46 passed.
 - `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’.
+
+<!-- promptmanager-loop-run-trace run=249 -->
+### Runspoor looprun #249
+
+Dit runspoor vat het opgeslagen bewijs van looprun #249 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 249
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-249-04-zoekbeurt-actualiteit` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `c37faf22f278`, spec `6dbcbe6ea2a4`
+
+#### Release
+
+- Releasecommit: `26e85cb8426e`
+- Mergecommit: `a16e0b57904c`
+- Gedeployde commit: `a16e0b57904c`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `c37faf22f278`, spec `6dbcbe6ea2a4`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `c37faf22f278`, spec `6dbcbe6ea2a4`
+- Eerdere controlerondes: 2
+
+#### Hoofdbranch
+
+- Hoofdbranch `534f393bf526` samengevoegd vóór de review: merge `6a4375aae062`
+- Controles op het samengevoegde resultaat (item #4121): uitkomst green
+- Hoofdbranch `d7ea39112868` samengevoegd vóór de review: merge `26e85cb8426e`
+- Controles op het samengevoegde resultaat (item #4129): uitkomst green
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `27a343a27fb2`, spec `6dbcbe6ea2a4`, bevindingen: 1
+  - hoog: Als ‘Rapporten zoeken’ de eerste aanbevelingszoekrun voor hetzelfde aandeel inhaalt en 2026-Q2 nog ontbreekt, moet die nieuwere zoekrun zijn resultaat kunnen verwerken, maar de extra beurt markeert hem via 'evidence/adapters/postgres.py:1995' als ‘mislukt’, waardoor 'application/use\_cases.py:1253' …
+  - Tegelijk met de controles (item #4110): controles green in 121 s, review in 118 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `8b56e644d0ca`, spec `6dbcbe6ea2a4`, bevindingen: 2
+  - hoog: Een handmatige zoekrun die de eerste aanbevelingszoekrun inhaalt, moet haar geldige kandidaat kunnen verwerken, maar als haar 'started\_at' vóór het startslot is vastgelegd ('application/http.py:1865') en haar transactie pas na de eerste beurt commit, selecteert 'latest\_report\_search' de inmiddels m…
+  - hoog: Als de eerste beurt 2026-Q3 toevoegt en een handmatige zoekrun tijdens de extractie start en bij de hertoets nog bezig is, moet de aanbevelingsopdracht bij ontbrekend 2026-Q2 precies één extra beurt voor Q2 doen, maar 'return None' slaat die beurt over en '\_wacht\_op\_passages' beëindigt de opdracht …
+  - Tegelijk met de controles (item #4121): controles green in 123 s, review in 67 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `c37faf22f278`, spec `6dbcbe6ea2a4`, bevindingen: 1
+  - hoog: Als na de eerste beurt en extractie alleen 2026-Q2 ontbreekt, moet de opdracht nog precies één zoekbeurt voor Q2 doen, maar als een tweede handmatige zoekrun na 700 seconden de eerste handmatige run opvolgt en zelf 600 seconden duurt, geeft de gedeelde wachtlimiet van 1200 seconden de extra beurt o…
+  - Tegelijk met de controles (item #4129): controles green in 106 s, review in 83 s
+
+#### Acceptatieproeven
+
+- Versie `26e85cb8426e`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-11-30 13:45:17: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

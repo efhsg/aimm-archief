@@ -51,7 +51,7 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 - [x] Gereleased van 25 tot en met 30 november (runs 201–248, onder meer R1, R2-rapport, documentactualiteit, kasbrugtoets, gevoeligheidsraster, aanbevelingsopdracht en bugfixes 01–03): één regel per item in het [archief](aimm_todo_archief.md#na-de-mvp--gereleased-25-tot-en-met-30-november).
 
-- [ ] **Bugfix 04 — zoekbeurt voor de actualiteit.** De aanbevelingsopdracht zoekt alleen de perioden van de actualiteit en doet één extra zoekbeurt voor wat dan nog ontbreekt; nu mislukt ze en mist het rapport Kwaliteit, Kans, Risico en Volgmoment. [Rapport](../.ai/bugfix/04-zoekbeurt-actualiteit/report.md)
+- [ ] **Bugfix 04 — zoekbeurt voor de actualiteit.** De aanbevelingsopdracht zoekt alleen de perioden van de actualiteit en doet één extra zoekbeurt voor wat dan nog ontbreekt; nu mislukt ze en mist het rapport Kwaliteit, Kans, Risico en Volgmoment. [Rapport](../.ai/bugfix/.archive/04-zoekbeurt-actualiteit/report.md)
 
 - [ ] **Volgmoment uit kalender en run.** Volgmoment wordt M uit boekjaarkalender en run, ook zonder aanbeveling; de AI vraagt het niet meer. Gereviewd in speclus-run 250. [Spec](../.ai/features/volgmoment-model/spec.md)
 
