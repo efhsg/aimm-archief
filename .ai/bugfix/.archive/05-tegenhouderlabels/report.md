@@ -4,8 +4,8 @@
 **Vastgelegd:** 30 november 2026 (review van de verwijderfuncties uit run 253 en 255)
 **Herkomst:** code op `main`, alleen gelezen; geldt voor elk aandeel.
 **Git-basis bij onderzoek:** `51bec78`
-**Spec:** [Document volledig verwijderen](../../features/.archive/document-volledig-verwijderen/spec.md),
-Resultaat 4–6; [Schermen en huisstijl](../../../.claude/rules/ui.md)
+**Spec:** [Document volledig verwijderen](../../../features/.archive/document-volledig-verwijderen/spec.md),
+Resultaat 4–6; [Schermen en huisstijl](../../../../.claude/rules/ui.md)
 
 ## Symptoom
 
@@ -103,3 +103,44 @@ het blok noemt ‘keuze voor Netto-omzet <jaar>’, zonder underscore of ISO-dat
   `artifacts/verify-f2.6-20261130T180337Z.log`.
 - Niet zelf gedraaid: volledige `sh scripts/check.sh` (unit-tests), de volledige
   integratiesuite en `sh scripts/verify-ahold-keten-live.sh --acceptatie`.
+
+<!-- promptmanager-loop-run-trace run=256 -->
+### Runspoor looprun #256
+
+Dit runspoor vat het opgeslagen bewijs van looprun #256 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 256
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-256-05-tegenhouderlabels` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `5598f92d4226`, spec `0bcfbe2ac8d4`
+
+#### Release
+
+- Releasecommit: `0d7f1c43fef8`
+- Mergecommit: `28f035aaf246`
+- Gedeployde commit: `28f035aaf246`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `5598f92d4226`, spec `0bcfbe2ac8d4`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `5598f92d4226`, spec `0bcfbe2ac8d4`
+- Eerdere controlerondes: 0
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `5598f92d4226`, spec `0bcfbe2ac8d4`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #4236): controles green in 140 s, review in 71 s
+
+#### Acceptatieproeven
+
+- Versie `0d7f1c43fef8`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-11-30 19:18:30: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
