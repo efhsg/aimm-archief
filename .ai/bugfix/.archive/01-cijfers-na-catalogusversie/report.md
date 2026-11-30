@@ -5,7 +5,7 @@
 **Herkomst:** aimm-dev, alleen gelezen: `evidence.figure_runs` en `aimm bevestiging` voor Ahold. Het gat is daarna
 door de agent als analistinvoer gevuld (2021–2025).
 **Git-basis bij onderzoek:** `80a8a2a`
-**Spec:** [Documentcijfers](../../features/.archive/documentcijfers/spec.md)
+**Spec:** [Documentcijfers](../../../features/.archive/documentcijfers/spec.md)
 
 ## Symptoom
 
@@ -130,3 +130,52 @@ De opdracht eindigt dan met exit 1. Runs van de API raakt dit niet: de CLI roept
   ‘Cijfers bijwerken overgeslagen’) en `sh scripts/verify-f2.6.sh` exit 0
   (`artifacts/verify-f2.6-20261130T095602Z.log`). `check.sh` en de volledige integratiesuite
   heb ik niet gedraaid; die draait de server.
+
+<!-- promptmanager-loop-run-trace run=245 -->
+### Runspoor looprun #245
+
+Dit runspoor vat het opgeslagen bewijs van looprun #245 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 245
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-245-01-cijfers-na-catalogusversie` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `446a466fbd32`, spec `0a1ab93168d9`
+
+#### Release
+
+- Releasecommit: `503423c17193`
+- Mergecommit: `8eb9a64a60be`
+- Gedeployde commit: `8eb9a64a60be`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `446a466fbd32`, spec `0a1ab93168d9`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `446a466fbd32`, spec `0a1ab93168d9`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `e69cbfd35026`, spec `0a1ab93168d9`, bevindingen: 5
+  - hoog: Alleen aimm-dev mag na een deploy automatisch herlezen, maar de hook controleert de projectnaam nergens en het wegwerpreleaselog toont dat 'exec -d api aimm cijfers bijwerken' ook daar wordt gestart, zodat die omgeving met een gezette 'AIMM\_AI\_PROVIDER' verouderde documenten kan herlezen.
+  - hoog: Een jaarverslag of kwartaalbericht waarvan een run tijdens de selectie onder de huidige catalogusversie op 'gereed' komt, moet worden overgeslagen, maar de controle onder de documentlock hergebruikt de runstatussen die vóór de lock zijn gelezen en start daardoor alsnog een run.
+  - hoog: Als tijdens het herlezen van een verouderd rapport de database wegvalt en ook het bewaren van 'mislukt' faalt, eindigt het CLI-proces met de herstelregistratie in zijn eigen geheugen, waardoor Documenten na databaseherstel de afgebroken en nog wachtende runs als 'bezig' blijft tonen in plaats van d…
+  - middel: De integratietest omzeilt de CLI-ingang en controleert vooral het aantal modelvragen, waardoor hij ook slaagt als de opdracht zonder provider voor de verouderde documenten al runrecords aanmaakt of beide runs tegelijk aan de uitvoerder aanbiedt.
+  - laag: De figure-runs van de releasedag in Aholds Documenten zijn alleen na een echte release op aimm-dev te verifiëren, omdat de acceptatieomgeving de herlezing niet automatisch mag starten en de server geen release registreert.
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `446a466fbd32`, spec `0a1ab93168d9`, bevindingen: 1
+  - middel: De integratietest moet via de CLI-ingang aantonen dat zonder 'AIMM\_AI\_PROVIDER' geen runrecords ontstaan en dat de tweede verouderde run pas na de eerste wordt uitgevoerd, maar roept 'cli.update\_figures' rechtstreeks aan, controleert zonder provider alleen de modelvragen en het actuele document, en…
+
+#### Acceptatieproeven
+
+- Versie `503423c17193`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-11-30 10:46:36: beschermde paden geaccepteerd: `scripts/release.sh`
+- 2026-11-30 10:59:44: beschermde paden geaccepteerd: `scripts/release.sh`
+- 2026-11-30 11:06:40: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
