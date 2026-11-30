@@ -29,21 +29,17 @@ def gerealiseerd(waarden: Document, basis: Json) -> Document:
     buiten = basis.get("leasebetalingen_buiten_cfo")
     if not isinstance(buiten, bool):
         return onbruikbaar("Plaats van leasebetalingen ten opzichte van CFO is onbewezen.")
-    begrippen = (
-        "operationele_kasstroom",
-        "capex_totaal",
-        "betaalde_rente_buiten_cfo",
-        "leasebetalingen",
-    )
+    begrippen = ["operationele_kasstroom", "capex_totaal", "betaalde_rente_buiten_cfo"]
+    begrippen += ["leasebetalingen"] if buiten else []
     posten = [getal(waarden, k) for k in begrippen]
     for begrip, waarde in zip(begrippen, posten, strict=True):
         if waarde is None:
             return onbruikbaar(f"{begrip} ontbreekt.")
         if begrip != "operationele_kasstroom" and waarde < 0:
             return onbruikbaar(f"{begrip} is negatief.")
-    cfo, capex, rente, leases = cast(list[Decimal], posten)
+    cfo, capex, rente, *leases = cast(list[Decimal], posten)
     return {
-        "waarde": cfo - capex - rente - (leases if buiten else D(0)),
+        "waarde": cfo - capex - rente - sum(leases, D(0)),
         "status": "bruikbaar",
         "redenen": [],
     }

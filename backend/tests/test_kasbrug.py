@@ -160,6 +160,10 @@ def test_leases_in_cfo_niet_nogmaals_aftrekken_en_ontbrekend_is_geen_nul() -> No
         ]
         == 26
     )
+    binnen: Document = {"leasebetalingen_buiten_cfo": False, "vindplaats": "p. 10"}
+    zonder_lease = {k: v for k, v in waarden.items() if k != "leasebetalingen"}
+    assert gerealiseerd(zonder_lease, binnen) == gerealiseerd(waarden, binnen)
+    assert gerealiseerd(zonder_lease, binnen)["status"] == "bruikbaar"
     assert gerealiseerd(waarden, {"vindplaats": "p. 10"})["waarde"] is None
     zonder = {k: v for k, v in waarden.items() if k != "betaalde_rente_buiten_cfo"}
     assert gerealiseerd(zonder, BASIS["2025"])["waarde"] is None

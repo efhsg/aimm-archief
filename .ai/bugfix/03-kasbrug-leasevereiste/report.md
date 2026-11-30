@@ -38,3 +38,30 @@ buiten CFO vallen.
 
 Erwin hoeft niets te openen: Ahold heeft een leaseregel buiten CFO, dus zijn rapport verandert niet. De
 servercontroles leveren het bewijs.
+
+## Reparatie
+
+**Oorzaak:** `gerealiseerd` in `backend/src/aimm/analytics/kasbrug.py` controleerde `leasebetalingen` altijd op
+aanwezigheid en teken, ook als `leasebetalingen_buiten_cfo` onwaar is.
+
+**Wijziging:** `gerealiseerd` voegt `leasebetalingen` alleen aan de vereiste begrippen toe als ze buiten CFO
+vallen. De waarde is `operationele_kasstroom` − `capex_totaal` − `betaalde_rente_buiten_cfo` − de eventuele
+leasebetalingen. `toets` was al juist: die leest leases alleen buiten CFO, dus ‘Rente en leases’ bevat binnen CFO
+alleen de rente. Geen migratie, catalogus- of rekenversiewijziging.
+
+**Test:** `test_leases_in_cfo_niet_nogmaals_aftrekken_en_ontbrekend_is_geen_nul` toetst nu dat leases binnen CFO
+zonder `leasebetalingen` dezelfde bruikbare waarde geven als met. Het faalgeval (buiten CFO, ontbrekend →
+‘leasebetalingen ontbreekt’) stond al in `test_onbruikbare_invoer`.
+
+**Controles (in `backend/`):**
+- `uv run pytest -q tests/test_kasbrug.py`: 10 passed.
+- Dezelfde test met de oude `kasbrug.py`: 1 failed (de nieuwe bewering), 9 passed.
+- `uv run ruff check` en `ruff format --check` op beide bestanden: geslaagd; `uv run mypy` op `kasbrug.py`:
+  geen fouten.
+- `sh scripts/check.sh` en `aimm analyse herhaal` op de ketenproef heb ik niet gedraaid.
+
+**Herstel rode `check.sh` (mypy):** de testvariabele `binnen` werd als `dict[str, object]` afgeleid, terwijl
+`gerealiseerd` een `Json` vraagt (regels 165–166). Ik heb haar als `Document` geannoteerd, zoals `BASIS`.
+- `uv run --locked mypy` (in `backend/`): `Success: no issues found in 191 source files`, exit 0.
+- `uv run pytest -q tests/test_kasbrug.py`: 10 passed.
+- `ruff check` en `ruff format --check` op `tests/test_kasbrug.py`: geslaagd.
