@@ -12,7 +12,7 @@ ontbrekend deel de status met reden.
    koersdatum: 60 dagen na een kwartaaleinde of 120 dagen na een boekjaareinde (`due_in_window`). Bij gelijke
    grens wint het kwartaal. Zonder boekjaarkalender verschijnt ‘geen boekjaarkalender’.
 2. **Drempel.** Kies uit de opgeslagen `grensafstanden` de bruikbare grens met de kleinste absolute afstand,
-   bij gelijke afstand beide. Toon de drempel zoals bij de [controlepunten op p. 2](../.archive/rapport-lacunes/spec.md#resultaat),
+   bij gelijke afstand beide. Toon de drempel zoals bij de [controlepunten op p. 2](../rapport-lacunes/spec.md#resultaat),
    met de opgeslagen zonestatus en reden bij een modelzone zonder label. Zonder bruikbare grens verschijnen beide
    opgeslagen grensstatussen en redenen.
 3. **Rapport.** P. 1 toont ‘VOLGMOMENT · M’ met kop ‘<periode>-bericht · uiterlijk <volgdatum>’ boven de
