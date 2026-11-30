@@ -5,7 +5,7 @@
 **Vereiste kwaliteit** — Het gekozen item verdwijnt met precies zijn afhankelijke gegevens, of alles blijft staan.
 De bevestiging noemt vooraf wat verdwijnt.
 
-Verwijderen wijkt bewust af van het MVP ([Aandeel verwijderen, keuze 4](../.archive/aandeel-verwijderen/spec.md)).
+Verwijderen wijkt bewust af van het MVP ([Aandeel verwijderen, keuze 4](../aandeel-verwijderen/spec.md)).
 
 ## Resultaat
 
@@ -26,7 +26,7 @@ Verwijderen wijkt bewust af van het MVP ([Aandeel verwijderen, keuze 4](../.arch
    Werk `ARCHITECTURE.md` bij.
    - Een run maken en haar snapshot of ouder wissen volgen elkaar op. Een eerst opgeslagen run gaat mee bij
      geslaagd wissen. Als wissen eerst komt, faalt de aanmaak (HTTP `404`, CLI-exitstatus 1).
-4. **Scherm.** Snapshot- en analysedetails krijgen ‘Verwijderen’ volgens de [huisstijl](../../../.claude/rules/ui.md).
+4. **Scherm.** Snapshot- en analysedetails krijgen ‘Verwijderen’ volgens de [huisstijl](../../../../.claude/rules/ui.md).
    Het blok noemt de nummers van de te wissen analyses ‘met hun aanbevelingen en beslissingen’, of
    ‘Er hangen geen analyses aan dit snapshot.’ Daarna volgt ‘Dit kan niet ongedaan worden gemaakt.’ met een verwijzing naar Beheer.
    - Zou een ongenoemde analyse meegaan, dan blijft alles staan en vraagt het scherm opnieuw bevestiging voor de actuele lijst.
@@ -42,7 +42,7 @@ Verwijderen wijkt bewust af van het MVP ([Aandeel verwijderen, keuze 4](../.arch
   - `DELETE` van snapshot 1 wist het snapshot, A en B. C en snapshot 2 blijven.
   - `DELETE` van A slaagt met B’s opdracht op `bezig`. Haar schrijfpoging legt daarna geen advies, citaten of status vast, en ze start geen extra zoekbeurt.
   - Beide volgordes bij overlap van runaanmaak op snapshot 1 en verwijdering ervan volgen resultaat 3. Er blijft geen run zonder snapshot.
-  - Een fout in de laatste module laat alle rijen intact, net als rechtstreekse functieaanroepen voor een onvolledige verwijdering ([dossierproef](../../../backend/tests/test_security_delete_integration.py)).
+  - Een fout in de laatste module laat alle rijen intact, net als rechtstreekse functieaanroepen voor een onvolledige verwijdering ([dossierproef](../../../../backend/tests/test_security_delete_integration.py)).
   - Een ID van het andere aandeel geeft `404`. Rechtstreeks `DELETE` op `analytics.runs`, `evidence.snapshots`, `evidence.citations`, `equity_intelligence.recommendations` en `equity_intelligence.decisions` faalt.
 - **Ketenproef.** Stap `verwijderen` in `scripts/verify-ahold-keten-live.sh` (keep ja, map `snapshot-analyse-verwijderen`, vereist `nieuweanalyse`). Toets `204` bij `DELETE` van `na_herrekend`, daarna `404` bij lezen. Lezen van `na_run`, zijn ouder en `na_bron` geeft `200`. Log de Run-URL van `na_run`.
 - **Browser.** Op 375 px geldt met open blok `scrollWidth == innerWidth`. Bij een intussen opgeslagen afhankelijke variant blijft alles na bevestiging staan en noemt het nieuwe blok ook die variant.

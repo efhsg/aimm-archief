@@ -8,7 +8,7 @@ meegaat of wat het tegenhoudt.
 
 Werk [documentverwijdering](../../../project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek) en
 [keuzehistorie](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen) in het MVP bij
-volgens resultaat 1 en 2. Bouw na [snapshot-analyse-verwijderen](../snapshot-analyse-verwijderen/spec.md).
+volgens resultaat 1 en 2. Bouw na [snapshot-analyse-verwijderen](../.archive/snapshot-analyse-verwijderen/spec.md).
 
 ## Resultaat
 
