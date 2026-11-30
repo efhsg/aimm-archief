@@ -86,3 +86,47 @@ die versie gelezen waren.
   achtergrondstart met exit 0) en `sh scripts/verify-f2.6.sh` exit 0
   (`artifacts/verify-f2.6-20261130T094417Z.log`). `check.sh` en de volledige
   integratiesuite heb ik niet gedraaid; die draait de server.
+
+### Herstel R1-F1, R1-F2 en R1-F3
+
+**R1-F1 — alleen aimm-dev leest automatisch opnieuw.** `scripts/release.sh` startte
+`aimm cijfers bijwerken` in elk project. Het script start de opdracht nu alleen als
+`COMPOSE_PROJECT_NAME` in `.env` `aimm-dev` is; anders logt het
+`Cijfers bijwerken overgeslagen: project <naam> is niet aimm-dev`. `scripts/verify-release.sh`
+controleert na de geslaagde deploy-release dat het wegwerpproject die regel logt en geen
+`exec -d api aimm cijfers bijwerken` start.
+
+**R1-F2 — de lock beslist op de actuele runs.** `Evidence.start_outdated_figure_runs` toetste
+onder de documentlock opnieuw met de runs van vóór de lock. Het leest ze nu onder de lock
+opnieuw (`figure_run_versions`). `record_figure_run` zet ‘gereed’ onder dezelfde exclusieve
+lock, dus een run die intussen klaar is, telt mee en er start niets.
+
+**R1-F3 — afgebroken runs van de opdracht worden `mislukt`.** `FigureRunRecovery` leeft per
+proces; de API sluit afgebroken runs af bij het volgende verzoek, de CLI eindigde met de
+registratie in haar geheugen. `update_figures` (`application/cli.py`) werkt nu zoals de
+bulkherlezing van de API: een run die niet vast te leggen is, wordt gemeld en de volgende run
+gaat door (die faalt bij een onbereikbare database ook en wordt geregistreerd). Na de lus, ook
+bij een fout bij het starten, sluit `_close_abandoned_figure_runs` de geregistreerde runs af
+met `recover`; bij een `OperationalError` probeert het na 10 seconden opnieuw, tot het lukt.
+De opdracht eindigt dan met exit 1. Runs van de API raakt dit niet: de CLI roept
+`recovery.start` niet aan.
+
+**Controles.**
+
+- Nieuwe integratietests in `tests/test_documentcijfers_integration.py`:
+  `test_bugfix01_cijfers_bijwerken_beslist_onder_de_documentlock` (selectie ziet geen
+  geslaagde run, onder de lock wel: geen run gestart) en
+  `test_bugfix01_cijfers_bijwerken_sluit_afgebroken_runs_af_na_databaseherstel` (database
+  valt weg na de modelbeurt van de eerste run; één pauze, daarna staan beide runs onder de
+  nieuwe versie op `mislukt`, exit 1, één modelvraag).
+- `docker compose run --rm test pytest tests/test_documentcijfers_integration.py
+  tests/test_documentcijfers.py -k "bugfix01 or lease_definitie_herstelt or
+  lease_definitie_alle_cijfers" -n 0`: 10 geslaagd. Met `api.py` en `cli.py` van `e792bd5`
+  falen beide nieuwe tests (2 failed, 1 passed).
+- `ruff format --check`, `ruff check` en `mypy` in `backend/`: geslaagd.
+- Selector (`verify-select.sh HEAD`): `check.sh`, integratiesuite, `verify-release` en
+  `verify-f2.6`. Op een tijdelijke commit (daarna teruggezet): `sh scripts/verify-release.sh`
+  exit 0 (`artifacts/verify-release-20261130T095422Z.log`; beide deploy-releases loggen
+  ‘Cijfers bijwerken overgeslagen’) en `sh scripts/verify-f2.6.sh` exit 0
+  (`artifacts/verify-f2.6-20261130T095602Z.log`). `check.sh` en de volledige integratiesuite
+  heb ik niet gedraaid; die draait de server.

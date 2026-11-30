@@ -21,6 +21,7 @@ from collections.abc import Sequence
 from dataclasses import fields
 from datetime import UTC, date, datetime
 from decimal import DecimalException
+from time import sleep
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -379,29 +380,64 @@ def _run(  # noqa: PLR0911 — één handler per CLI-opdracht
     return 0
 
 
+# Wachttijd tussen pogingen om afgebroken runs af te sluiten terwijl de database wegvalt.
+_RECOVERY_PAUSE_SECONDS = 10.0
+
+
 def update_figures(runtime: Runtime) -> int:
     """`aimm cijfers bijwerken`: per aandeel een figure-run voor elk verouderd document, na
-    elkaar met `run_figure_run`. Zonder `AIMM_AI_PROVIDER` start niets."""
+    elkaar met `run_figure_run`. Zonder `AIMM_AI_PROVIDER` start niets.
+
+    Zoals de bulkherlezing van de API: een run die niet vast te leggen is, gaat naar
+    `FigureRunRecovery` en de volgende run gaat door. Dat register leeft alleen in dit
+    proces; de opdracht eindigt daarom pas als de afgebroken runs op `mislukt` staan.
+    """
     if not os.environ.get("AIMM_AI_PROVIDER"):
         print("Cijfers bijwerken: AIMM_AI_PROVIDER is niet gezet; er is niets gestart")
         return 0
-    for security in use_cases.list_securities(runtime.securities):
-        started = use_cases.start_outdated_figure_runs(
-            runtime.evidence, security.id, runtime.figure_reader.provider, datetime.now(UTC)
-        )
-        print(f"Cijfers bijwerken {security.symbol}: {len(started)} run(s) gestart", flush=True)
-        for run in started:
-            use_cases.run_figure_run(
-                runtime.securities,
-                runtime.evidence,
-                runtime.figure_reader,
-                security.id,
-                run.document_id,
-                run.id,
-                lambda: datetime.now(UTC),
-                recovery=runtime.figure_run_recovery,
+    failed = False
+    try:
+        for security in use_cases.list_securities(runtime.securities):
+            started = use_cases.start_outdated_figure_runs(
+                runtime.evidence, security.id, runtime.figure_reader.provider, datetime.now(UTC)
             )
-    return 0
+            print(f"Cijfers bijwerken {security.symbol}: {len(started)} run(s) gestart", flush=True)
+            for run in started:
+                try:
+                    use_cases.run_figure_run(
+                        runtime.securities,
+                        runtime.evidence,
+                        runtime.figure_reader,
+                        security.id,
+                        run.document_id,
+                        run.id,
+                        lambda: datetime.now(UTC),
+                        recovery=runtime.figure_run_recovery,
+                    )
+                except Exception as error:
+                    failed = True
+                    print(
+                        f"Cijfers bijwerken {security.symbol}: run {run.id} niet vastgelegd "
+                        f"({type(error).__name__})",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+    finally:
+        _close_abandoned_figure_runs(runtime)
+    return 1 if failed else 0
+
+
+def _close_abandoned_figure_runs(runtime: Runtime) -> None:
+    """Zet de afgebroken runs van dit proces op `mislukt`; bij een onbereikbare database
+    opnieuw na een pauze, tot het lukt."""
+    while True:
+        try:
+            runtime.figure_run_recovery.recover(runtime.evidence, datetime.now(UTC))
+        except OperationalError:
+            print("Cijfers bijwerken: database niet bereikbaar; afsluiten volgt", file=sys.stderr)
+            sleep(_RECOVERY_PAUSE_SECONDS)
+        else:
+            return
 
 
 def rebuild_notes(runtime: Runtime) -> int:

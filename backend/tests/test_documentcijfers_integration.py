@@ -17,7 +17,7 @@ waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen. Bij cijfers
 een start zonder `AIMM_AI_PROVIDER`.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
@@ -38,6 +38,7 @@ from test_waarneming_integration import _HEADERS, _calendar, _client, _documents
 from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import Evidence, FigureReader
 from aimm.evidence.catalog import CATALOG_VERSION
 from aimm.evidence.completeness import current_choices
@@ -922,3 +923,95 @@ def test_bugfix01_cijfers_bijwerken_leest_alleen_verouderde_documenten_na_elkaar
     reader.script.append(_values())
     assert cli.update_figures(runtime) == 0  # niets meer verouderd
     assert len(reader.requests) == asked + 2
+
+
+def test_bugfix01_cijfers_bijwerken_beslist_onder_de_documentlock(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R1-F2: tussen de selectie en de lock komt de run onder de huidige versie op `gereed`.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values())
+    document_id = _upload(client, security_id, _TEXT)
+    current = _figures(client, security_id, document_id)
+    assert current["status"] == "gereed"
+    real = PostgresEvidenceStore.figure_run_versions
+    reads: list[UUID] = []
+
+    def stale(
+        store: PostgresEvidenceStore, security: UUID
+    ) -> frozenset[tuple[UUID, str, int | None]]:
+        reads.append(security)
+        return frozenset() if len(reads) == 1 else real(store, security)
+
+    monkeypatch.setattr(PostgresEvidenceStore, "figure_run_versions", stale)
+    started = use_cases.start_outdated_figure_runs(
+        runtime.evidence, security_id, "claude", datetime.now(UTC)
+    )
+    monkeypatch.undo()
+    assert started == ()
+    assert len(reads) == 2
+    assert _figures(client, security_id, document_id) == current
+
+
+def test_bugfix01_cijfers_bijwerken_sluit_afgebroken_runs_af_na_databaseherstel(
+    test_database_url: str,
+    runtime: Runtime,
+    client: TestClient,
+    reader: ScriptedReader,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # R1-F3: de database valt weg tijdens het herlezen; ook `mislukt` vastleggen faalt. De
+    # opdracht eindigt pas als de afgebroken en de nog wachtende run op `mislukt` staan.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script += [_values(), _values()]
+    for n in (1, 2):
+        _upload(client, security_id, _TEXT + f"\nOud {n}.\n".encode())
+    monkeypatch.setattr("aimm.evidence.api.CATALOG_VERSION", CATALOG_VERSION + 1)
+    monkeypatch.setenv("AIMM_AI_PROVIDER", "claude")
+    down = False
+    pauses: list[float] = []
+    requests: list[UUID] = []
+
+    def flaky[T](
+        opener: Callable[[], AbstractContextManager[T]],
+    ) -> Callable[[], AbstractContextManager[T]]:
+        @contextmanager
+        def open_api() -> Iterator[T]:
+            if down:
+                raise OperationalError("SELECT 1", {}, ConnectionRefusedError())
+            with opener() as api:
+                yield api
+
+        return open_api
+
+    def read(request: FigureRequest) -> FigureReading:
+        nonlocal down
+        requests.append(request.run_id)
+        down = True
+        return _values()
+
+    def pause(seconds: float) -> None:
+        nonlocal down
+        pauses.append(seconds)
+        down = False
+
+    monkeypatch.setattr(runtime, "evidence", flaky(runtime.evidence))
+    monkeypatch.setattr(runtime, "securities", flaky(runtime.securities))
+    monkeypatch.setattr(reader, "read", read)
+    monkeypatch.setattr("aimm.application.cli.sleep", pause)
+
+    assert cli.update_figures(runtime) == 1
+    assert len(requests) == 1
+    assert pauses == [cli._RECOVERY_PAUSE_SECONDS]
+    engine = create_engine(test_database_url, hide_parameters=True)
+    try:
+        with engine.connect() as connection:
+            statuses = connection.scalars(
+                text("SELECT status FROM evidence.figure_runs WHERE catalog_version = :v"),
+                {"v": CATALOG_VERSION + 1},
+            ).all()
+    finally:
+        engine.dispose()
+    assert statuses == ["mislukt", "mislukt"]

@@ -2510,12 +2510,14 @@ class Evidence:
     ) -> tuple[FigureRun, ...]:
         """Cijfers bijwerken na een nieuwe catalogusversie: een figure-run voor elk verouderd
         document van dit aandeel (`outdated_figure_documents`), onder de exclusieve
-        documentlock."""
+        documentlock; daaronder beslissen het document en zijn runs opnieuw gelezen."""
         runs = self._store.figure_run_versions(security_id)
         started: list[FigureRun] = []
         for document_id in outdated_figure_documents(self._store.documents(security_id), runs):
             document = self._store.lock_document(security_id, document_id, exclusive=True)
-            if document is None or not outdated_figure_documents((document,), runs):
+            if document is None or not outdated_figure_documents(
+                (document,), self._store.figure_run_versions(security_id)
+            ):
                 continue
             started.append(
                 self._store.start_figure_run(document.id, uuid4(), provider, CATALOG_VERSION, now)
