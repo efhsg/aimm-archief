@@ -26,7 +26,9 @@ tegenhoudend snapshot eerst weg.
 3. **Rechten en volgorde.** Evidence wist het hele document via één databasefunctie (`SECURITY DEFINER`, vaste
    `search_path`). Ze controleert zelf de tegenhouders en wist niets zolang er een is. `aimm_app` krijgt
    alleen `EXECUTE`, geen `DELETE`-recht op `manual_observations`, `observation_withdrawals`, `choices`,
-   `choice_withdrawals` of `document_withdrawals`. Een waarneming, citaat, keuze of snapshot die een
+   `choice_withdrawals` of `document_withdrawals`, en verliest het bestaande `DELETE`-recht op `documents`,
+   `document_origins` en `figure_runs`: de functie is de enige route. Een lopende cijferrun van een gewist
+   document schrijft daarna niets. Een waarneming, citaat, keuze of snapshot die een
    waarneming van het document gebruikt, neemt het gedeelde documentslot; het verwijderen neemt het exclusief.
    Wie later komt, ziet het document niet meer; er ontstaat geen keuze of snapshot met een verdwenen bron.
 4. **API.** `DELETE /api/v1/securities/{security_id}/documents/{document_id}` blijft: `204` na verwijderen,
@@ -55,12 +57,11 @@ tegenhoudend snapshot eerst weg.
     verwijderen) geeft `DELETE` van het ingetrokken document `204`.
   - De documentenlijst geeft vooraf hetzelfde aantal en dezelfde tegenhouders als het `DELETE` daarna.
   - Een ingetrokken keuze op een waarneming van het document verdwijnt mee.
-  - Een keuze en een snapshot die gelijktijdig met het verwijderen een waarneming van het document gebruiken:
-    daarna bestaat er geen keuze of snapshot met een verdwenen bron.
+  - Een keuze die gelijktijdig met het verwijderen een waarneming van het document gebruikt: daarna bestaat
+    er geen keuze met een verdwenen bron.
   - Een rechtstreekse aanroep van de functie met een tegenhouder wist niets; een opgewekte fout erin wist niets.
   - Een document van het andere aandeel geeft `404` en wijzigt niets.
-  - Rechtstreeks `DELETE` op `manual_observations`, `observation_withdrawals`, `choices`,
-    `choice_withdrawals` en `document_withdrawals` faalt als `aimm_app`.
+  - Rechtstreeks `DELETE` op `documents` faalt als `aimm_app`.
 - **Ketenproef.** Nieuwe stap `documentverwijderen`, achteraan in de tabel van
   `scripts/verify-ahold-keten-live.sh` (keep nee, map `document-volledig-verwijderen`, zonder afhankelijkheid).
   Ze gebruikt eigen data, niet de basis: ze voegt twee tekstdocumenten toe ("Proef verwijderen A" en "B"), legt
