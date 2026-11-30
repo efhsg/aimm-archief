@@ -2,7 +2,7 @@
 # Invoerbehoud in de browser (besluit 16 november 2026, .claude/rules/testing.md): de enige
 # browserproef. Onopgeslagen notitietekst overleeft een 401 en het opnieuw ontgrendelen, en
 # een open blok in Bevestiging houdt zijn invoer bij een mislukte herlezing en bij "Opnieuw
-# proberen". Ook verwijderen op 375 px (snapshot-analyse-verwijderen). Draait scripts/invoerbehoud.mjs in de e2e-image tegen de web-image van deze
+# proberen". Ook verwijderen op 375 px (snapshot-analyse-verwijderen en document-volledig-verwijderen). Draait scripts/invoerbehoud.mjs in de e2e-image tegen de web-image van deze
 # bron, in een eigen wegwerpproject (scripts/verify-lib.sh), nooit aimm-dev. De API is
 # nagebootst in de browser; db en api starten daarom niet.
 # Log en bij een afwijking een screenshot: artifacts/verify-invoerbehoud-<UTC>.log en .png.

@@ -17,6 +17,9 @@ export type CreateSecurityRequest = components["schemas"]["CreateSecurityRequest
 export type DatasetStatus = components["schemas"]["DatasetStatus"];
 export type MarketSummary = components["schemas"]["MarketSummary"];
 export type DocumentInfo = components["schemas"]["DocumentResponse"];
+export type DocumentListItem = components["schemas"]["DocumentListItemResponse"];
+export type DeleteConsequences = components["schemas"]["VerwijdergevolgenResponse"];
+export type DeleteBlocker = components["schemas"]["TegenhouderResponse"];
 export type DocumentSource = components["schemas"]["DocumentSourceRequest"];
 export type DocumentSourceType = DocumentInfo["source_type"];
 export type DocumentExtraction = components["schemas"]["ExtractionResponse"];
@@ -648,10 +651,33 @@ function documentsPath(securityId: string): string {
   return `/api/v1/securities/${encodeURIComponent(securityId)}/documents`;
 }
 
-export async function listDocuments(securityId: string, signal: AbortSignal): Promise<DocumentInfo[]> {
+const BLOCKER_KINDS = ["keuze", "snapshot", "citaat"] as const;
+
+function parseBlockers(value: unknown): DeleteBlocker[] {
+  if (!Array.isArray(value)) throw unexpected();
+  return value.map((item: unknown) => {
+    if (!isRecord(item) || typeof item.id !== "string" || typeof item.label !== "string") throw unexpected();
+    const soort = BLOCKER_KINDS.find((kind) => kind === item.soort);
+    if (!soort) throw unexpected();
+    return { soort, id: item.id, label: item.label };
+  });
+}
+
+function parseConsequences(value: unknown): DeleteConsequences {
+  if (!isRecord(value) || (value.uitkomst !== "verwijderen" && value.uitkomst !== "intrekken") ||
+      typeof value.waarnemingen !== "number" || typeof value.ingetrokken_keuzes !== "number") throw unexpected();
+  return { uitkomst: value.uitkomst, waarnemingen: value.waarnemingen,
+    ingetrokken_keuzes: value.ingetrokken_keuzes, tegenhouders: parseBlockers(value.tegenhouders) };
+}
+
+// Elk document met wat Verwijderen nu zou doen (`gevolgen`).
+export async function listDocuments(securityId: string, signal: AbortSignal): Promise<DocumentListItem[]> {
   const body = await requestJson(documentsPath(securityId), signal);
   if (!Array.isArray(body)) throw unexpected();
-  return body.map(parseDocument);
+  return body.map((value: unknown) => {
+    if (!isRecord(value)) throw unexpected();
+    return { ...parseDocument(value), gevolgen: parseConsequences(value.gevolgen) };
+  });
 }
 
 // Het oorspronkelijke bestand als body, met naam en brontype als queryparameters;
@@ -684,17 +710,35 @@ export async function setDocumentSource(
   return parseDocument(await requestJson(path, signal, { method: "PATCH", body: source }));
 }
 
-// Verwijdert het document met zijn tekst; niet ongedaan te maken. Een al verwijderd
-// document geeft 404. Verwijst een waarneming naar het document, dan trekt de API het in
-// en komt het ingetrokken document terug (200); na wissen (204) is de uitkomst null.
+// De uitkomst van Verwijderen: verwijderd (204); ingetrokken met wat het tegenhoudt (200); of
+// niets gewijzigd omdat de gevolgen afwijken van de bevestigde (409), met de actuele gevolgen.
+export type DocumentDeletion =
+  | { status: "verwijderd" }
+  | { status: "ingetrokken"; document: DocumentInfo; tegenhouders: DeleteBlocker[] }
+  | { status: "gewijzigd"; gevolgen: DeleteConsequences };
+
+// Verwijdert het document met alles erop, met de bevestigde uitkomst en aantallen; niet
+// ongedaan te maken. Een al verwijderd document geeft 404.
 export async function deleteDocument(
-  securityId: string, documentId: string, signal: AbortSignal,
-): Promise<DocumentInfo | null> {
-  const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}`;
-  const response = await request(path, signal, { method: "DELETE" });
-  if (response.status === 204) return null;
+  securityId: string, documentId: string, confirmed: DeleteConsequences, signal: AbortSignal,
+): Promise<DocumentDeletion> {
+  const query = new URLSearchParams({ uitkomst: confirmed.uitkomst,
+    waarnemingen: String(confirmed.waarnemingen), ingetrokken_keuzes: String(confirmed.ingetrokken_keuzes) });
+  const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}?${query}`;
+  let response: Response;
   try {
-    return parseDocument(await response.json());
+    response = await request(path, signal, { method: "DELETE" });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409 && isRecord(error.body)) {
+      return { status: "gewijzigd", gevolgen: parseConsequences(error.body.gevolgen) };
+    }
+    throw error;
+  }
+  if (response.status === 204) return { status: "verwijderd" };
+  try {
+    const body: unknown = await response.json();
+    if (!isRecord(body)) throw unexpected();
+    return { status: "ingetrokken", document: parseDocument(body), tegenhouders: parseBlockers(body.tegenhouders) };
   } catch (error) {
     if (signal.aborted || error instanceof ApiError) throw error;
     throw new ApiError("invalid-response", "De API gaf een onleesbaar antwoord.");

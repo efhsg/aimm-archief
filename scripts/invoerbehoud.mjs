@@ -17,6 +17,11 @@
 //    blok past in de breedte; een intussen opgeslagen variant laat na bevestiging alles staan en
 //    het nieuwe blok noemt haar; na verwijderen lezen Snapshots, Analyse en overzicht opnieuw, en
 //    lijst, open detail en verwijderkop tonen hetzelfde opgeschoven nummer (R1-F2, R1-F4).
+// 6. een document verwijderen (document-volledig-verwijderen): een gepauzeerd DELETE na
+//    intrekken van de enige keuze in een ander tabblad geeft 409 en het blok noemt één
+//    waarneming en één ingetrokken keuze; herbevestigen verwijdert. Bij een ingetrokken
+//    document trekt het keuzelabel in Bevestiging een oudere keuze uit Geschiedenis in; de
+//    nieuwere keuze blijft gelden en het document wordt verwijderbaar; het blok past op 375 px.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -27,6 +32,7 @@ const target = process.env.E2E_WEB_TARGET;
 const args = target ? [`--host-resolver-rules=MAP ${new URL(base).host} ${target}`] : [];
 const timeout = { timeout: 10_000 };
 const now = "2026-11-12T10:00:00Z";
+const unused = { uitkomst: "verwijderen", waarnemingen: 0, ingetrokken_keuzes: 0, tegenhouders: [] };
 
 const security = (id, name) => ({
   id, name, symbol: "TEST", exchange: "XAMS", currency: "EUR", is_fictitious: true, company_id: id,
@@ -47,7 +53,7 @@ async function notes(page) {
     id: "55555555-5555-4555-8555-555555555555", security_id: securityId, filename: "bezig.pdf",
     media_type: "application/pdf", size_bytes: 1, sha256: "b".repeat(64), added_at: now,
     source_type: "jaarverslag", source_description: null, withdrawn_at: null, origins: [], figures: null,
-    extraction: { status: "bezig", extractor: "fixture", extractor_version: "1", item_count: null,
+    gevolgen: unused, extraction: { status: "bezig", extractor: "fixture", extractor_version: "1", item_count: null,
       empty_count: null, reason: null, started_at: now, finished_at: null },
   };
   await page.route("**/api/v1/**", async (route) => {
@@ -244,7 +250,7 @@ async function regroup(page) {
   const document = {
     id: documentId, security_id: securityId, filename: "jaarverslag-2024.pdf", media_type: "application/pdf",
     size_bytes: 1, sha256: "c".repeat(64), added_at: now, source_type: "jaarverslag", source_description: null,
-    withdrawn_at: null, origins: [], figures: null, extraction: null,
+    withdrawn_at: null, origins: [], figures: null, extraction: null, gevolgen: unused,
   };
   const observation = {
     id: "88888888-8888-4888-8888-888888888888", concept: "pensioenverplichtingen", period_kind: "boekjaar",
@@ -675,6 +681,173 @@ async function deletion(page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
+// 6. Eén document met één waarneming op netto-omzet 2025; keuzes op die waarneming (document)
+// of op EODHD. De nagebootste API beslist zoals de server: een niet-ingetrokken keuze op de
+// waarneming houdt tegen (200, intrekken); anders 409 bij intrekken of te lage aantallen.
+async function documentDeletion(page) {
+  const securityId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const path0 = `/api/v1/securities/${securityId}`;
+  const documentId = "eeeeeeee-eeee-4eee-8eee-000000000001";
+  const observationId = "eeeeeeee-eeee-4eee-8eee-000000000002";
+  const period = { kind: "boekjaar", label: "2025", start: "2024-12-30", end: "2025-12-28" };
+  const label = "keuze voor netto_omzet 2025";
+  let state;
+  const choice = (id, source, recordedAt) => ({
+    id, concept: "netto_omzet", period_kind: "boekjaar", period_label: "2025", period_start: period.start,
+    period_end: period.end, value: source === "document" ? "1000" : "2000", unit: "bedrag", currency: "EUR", source,
+    origin: source === "document" ? observationId : "levering", source_path: "pad", reason: "Proefkeuze",
+    recorded_at: recordedAt, withdrawn_at: null, withdrawal_reason: null, expired: false,
+  });
+  const own = () => state.choices.filter((item) => item.source === "document");
+  const gevolgen = () => {
+    const active = own().filter((item) => !item.withdrawn_at);
+    return { uitkomst: active.length ? "intrekken" : "verwijderen", waarnemingen: 1,
+      ingetrokken_keuzes: own().length - active.length,
+      tegenhouders: active.map((item) => ({ soort: "keuze", id: item.id, label })) };
+  };
+  const documentJson = () => ({
+    id: documentId, security_id: securityId, filename: "proef.txt", media_type: "text/plain", size_bytes: 1,
+    sha256: "d".repeat(64), added_at: now, source_type: "jaarverslag", source_description: null,
+    withdrawn_at: state.withdrawn, origins: [], figures: null, extraction: null, gevolgen: gevolgen(),
+  });
+  const observation = {
+    id: observationId, concept: "netto_omzet", period_kind: "boekjaar", period_label: "2025",
+    period_start: period.start, period_end: period.end, value: "1000", unit: "bedrag", currency: "EUR",
+    document_id: documentId, document_security_id: securityId, filename: "proef.txt", media_type: "text/plain",
+    position: 1, location: "proef.txt, passage 1", reason: "Proef", recorded_at: now, disputed: null,
+    withdrawn_at: null, withdrawal_reason: null, figure: null,
+  };
+  const confirmation = () => {
+    const active = state.choices.filter((item) => !item.withdrawn_at);
+    const current = active.at(-1) ?? null;
+    const value = (source, amount, origin, found) => ({ source, value: amount, unit: "bedrag", currency: "EUR",
+      origin, source_path: "pad", disputed: null, observation: found, choosable: true });
+    return {
+      calendar: [{ ...period, source: "esef" }], missing_sources: [], gaps: [], source_rule: "esef-leidend-1", checks: [],
+      rows: [{
+        concept: "netto_omzet", required: true, unit: "bedrag", period, on_date: null, period_label: "2025",
+        status: current ? "bevestigd" : "conflict", reason: null, choice_needed: !current,
+        values: [value("eodhd", "2000", "levering", null), value("document", "1000", observationId, observation)],
+        withdrawn: [], current_choice: current, history: state.choices.filter((item) => item !== current),
+        notice: null, checks: [], blocked: null, block_lifted: null, automatic: false, usable: Boolean(current),
+        attention: current ? null : "Kies welke waarde telt.", derived_value: null,
+      }],
+    };
+  };
+  const context = page.context();
+  await context.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const method = request.method();
+    if (path === path0) return route.fulfill({ json: security(securityId, "Documenttest") });
+    if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
+    if (path === `${path0}/notes`) return route.fulfill({ json: [] });
+    if (path === `${path0}/fiscal-calendar`) {
+      return route.fulfill({ json: { calendar: [], proposals: [], missing: [], quarter_proposals: [] } });
+    }
+    if (path === `${path0}/documents`) return route.fulfill({ json: state.present ? [documentJson()] : [] });
+    if (path === `${path0}/confirmation`) return route.fulfill({ json: confirmation() });
+    const withdrawn = state.choices.find((item) => path === `${path0}/choices/${item.id}/withdrawal`);
+    if (withdrawn && method === "POST") {
+      state.withdrawals.push(withdrawn.id);
+      Object.assign(withdrawn, { withdrawn_at: now, withdrawal_reason: request.postDataJSON().reason });
+      return route.fulfill({ json: withdrawn });
+    }
+    if (path === `${path0}/documents/${documentId}` && method === "DELETE") {
+      state.deletes.push(Object.fromEntries(url.searchParams));
+      if (state.pause) await state.pause;
+      const current = gevolgen();
+      if (current.uitkomst === "intrekken") {
+        state.withdrawn ??= now;
+        return route.fulfill({ json: { ...documentJson(), tegenhouders: current.tegenhouders } });
+      }
+      const asked = url.searchParams;
+      if (asked.get("uitkomst") !== "verwijderen" || Number(asked.get("waarnemingen")) < current.waarnemingen ||
+          Number(asked.get("ingetrokken_keuzes")) < current.ingetrokken_keuzes) {
+        return route.fulfill({ status: 409, json: { detail: "Gewijzigd", gevolgen: current } });
+      }
+      state.present = false;
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
+  const fits = (on) => on.evaluate(() => document.documentElement.scrollWidth === window.innerWidth);
+  const documents = (on) => on.getByRole("region", { name: "Documenten", exact: true });
+  const openBlock = async (on) => {
+    const part = documents(on);
+    await part.getByRole("button", { name: "proef.txt", exact: true }).click();
+    await part.getByRole("button", { name: "Verwijderen", exact: true }).click();
+    return part.getByRole("dialog");
+  };
+  // Het keuzelabel opent in Bevestiging Keuze intrekken van precies die keuze.
+  const withdrawByLabel = async (on, block) => {
+    await block.getByRole("link", { name: label, exact: true }).click();
+    const form = on.getByRole("region", { name: "Bevestiging", exact: true })
+      .getByRole("form", { name: "Keuze intrekken", exact: true });
+    await form.getByLabel("Reden", { exact: true }).fill("Ingetrokken via het label");
+    await form.getByRole("button", { name: "Opslaan", exact: true }).click();
+    await expect(form).toHaveCount(0, timeout);
+  };
+
+  // Gepauzeerd DELETE; in een ander tabblad gaat de enige keuze eruit.
+  let release;
+  state = { present: true, withdrawn: null, deletes: [], withdrawals: [],
+    choices: [choice("ffffffff-ffff-4fff-8fff-000000000001", "document", now)],
+    pause: new Promise((resolve) => { release = resolve; }) };
+  await page.goto(`${base}/aandelen/${securityId}#documenten`);
+  const block = await openBlock(page);
+  await expect(block).toContainText(`Niet te verwijderen: ${label} gebruikt het nog.`, timeout);
+  await block.getByRole("button", { name: "Intrekken", exact: true }).click();
+  await expect.poll(() => state.deletes.length, timeout).toBe(1);
+  const other = await context.newPage();
+  await other.goto(`${base}/aandelen/${securityId}#documenten`);
+  await withdrawByLabel(other, await openBlock(other));
+  await other.close();
+  expect(state.withdrawals).toEqual([state.choices[0].id]);
+  release();
+  state.pause = null;
+  await expect(block.getByRole("alert")).toContainText("er is niets gewijzigd. Bevestig opnieuw.", timeout);
+  await expect(block).toContainText("met 1 waarneming en 1 ingetrokken keuze erop");
+  expect(state.present).toBe(true);
+  expect(state.withdrawn).toBe(null);
+  await block.getByRole("button", { name: "Definitief verwijderen", exact: true }).click();
+  await expect(documents(page).getByRole("status")
+    .filter({ hasText: "proef.txt is verwijderd, met 1 waarneming en 1 ingetrokken keuze." })).toBeVisible(timeout);
+  expect(state.present).toBe(false);
+  expect(state.deletes.at(-1)).toEqual({ uitkomst: "verwijderen", waarnemingen: "1", ingetrokken_keuzes: "1" });
+  console.log("GESLAAGD document: gepauzeerd DELETE na intrekken elders geeft 409 zonder verwijderen; herbevestigen verwijdert");
+
+  // Een ingetrokken document; een oudere keuze op de waarneming staat in Geschiedenis en houdt
+  // tegen, de nieuwere EODHD-keuze telt.
+  const older = choice("ffffffff-ffff-4fff-8fff-000000000002", "document", "2026-11-01T10:00:00Z");
+  const newer = choice("ffffffff-ffff-4fff-8fff-000000000003", "eodhd", "2026-11-02T10:00:00Z");
+  state = { present: true, withdrawn: now, deletes: [], withdrawals: [], choices: [older, newer], pause: null };
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("about:blank");
+  await page.goto(`${base}/aandelen/${securityId}#documenten`);
+  const again = await openBlock(page);
+  await expect(again).toContainText("Het document is al ingetrokken.", timeout);
+  await expect(again.getByRole("button", { name: "Intrekken", exact: true })).toBeDisabled();
+  expect(await fits(page)).toBe(true);
+  await withdrawByLabel(page, again);
+  expect(state.withdrawals).toEqual([older.id]);
+  await expect(page.getByRole("region", { name: "Bevestiging", exact: true }).getByRole("status"))
+    .toContainText("Keuze ingetrokken.", timeout);
+  expect(newer.withdrawn_at).toBe(null);
+  await page.evaluate(() => { window.location.hash = "documenten"; });
+  await documents(page).getByRole("dialog").getByRole("button", { name: "Annuleren", exact: true }).click();
+  await documents(page).getByRole("button", { name: "Verwijderen", exact: true }).click();
+  const last = documents(page).getByRole("dialog");
+  await expect(last).toContainText("met 1 waarneming en 1 ingetrokken keuze erop", timeout);
+  expect(await fits(page)).toBe(true);
+  await last.getByRole("button", { name: "Definitief verwijderen", exact: true }).click();
+  await expect.poll(() => state.present, timeout).toBe(false);
+  console.log("GESLAAGD document: keuzelabel trekt de oudere keuze in Geschiedenis in, de nieuwere blijft; 375 px past");
+  await context.unrouteAll({ behavior: "ignoreErrors" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
+
 const browser = await chromium.launch({ args });
 const page = await browser.newPage();
 try {
@@ -687,6 +860,7 @@ try {
   await analysis(page);
   console.log("GESLAAGD analyse: ouder, snapshotkeuze, primaire knop en melding kloppen bij 503 op de herlezing na opslag");
   await deletion(page);
+  await documentDeletion(page);
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;

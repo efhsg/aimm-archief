@@ -70,6 +70,8 @@ export function SecurityDossier({ id, open = null }: {
   const [noteRequest, setNoteRequest] = useState<{ id: string; seq: number } | null>(null);
   const [hash, setHash] = useState("");
   const [analysisReselection, setAnalysisReselection] = useState(0);
+  // Een keuzelabel bij Verwijderen van een document: Bevestiging opent Keuze intrekken.
+  const [choiceRequest, setChoiceRequest] = useState<{ id: string; seq: number } | null>(null);
   // Telt geslaagde snapshotopslagen: Analyse leest daarna haar toegelaten snapshots opnieuw.
   const [snapshotRevision, setSnapshotRevision] = useState(0);
   // Telt verwijderde analyses: Snapshots en daarmee het overzicht lezen daarna opnieuw.
@@ -157,6 +159,10 @@ export function SecurityDossier({ id, open = null }: {
     event.preventDefault();
     if (window.location.hash !== href) window.history.pushState(null, "", href);
     else if (href.startsWith("#analyse/")) setAnalysisReselection((current) => current + 1);
+    if (href.startsWith("#bevestiging/keuze/")) {
+      const choiceId = decodeURIComponent(href.split("/")[2] ?? "");
+      setChoiceRequest((current) => ({ id: choiceId, seq: (current?.seq ?? 0) + 1 }));
+    }
     setHash(href);
     if (inPart && part !== active) setFocus({ part });
   }
@@ -201,7 +207,8 @@ export function SecurityDossier({ id, open = null }: {
         securityId={security.id} open={open} onLocked={lock} onReport={report.documenten} />)}
       {notes}
       {part("bevestiging", <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}
-        identity={identityOf(security) + dataRevision} onLocked={lock} onReport={report.bevestiging} />)}
+        identity={identityOf(security) + dataRevision} withdraw={choiceRequest} onLocked={lock}
+        onReport={report.bevestiging} />)}
       {part("snapshots", <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
         revision={analysisRevision} onLocked={lock} onLatest={setLatest} onSaved={() => setSnapshotRevision((value) => value + 1)} />)}
       {part("analyse", <SecurityAnalyses key={security.id} securityId={security.id} name={security.name}

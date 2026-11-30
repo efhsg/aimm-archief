@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { DocumentDelete } from "@/components/document-delete";
 import { DocumentReader } from "@/components/document-reader";
 import { conceptName, type PartReport } from "@/components/dossier-overview";
 import { Badge, Empty, Loading, Question, StatusLine, formatDateTime, type Ask } from "@/components/ui";
@@ -8,7 +9,6 @@ import { Badge, Empty, Loading, Question, StatusLine, formatDateTime, type Ask }
 import {
   addDocument,
   addDocumentFromUrl,
-  deleteDocument,
   downloadDocument,
   errorMessage,
   isUnauthorized,
@@ -275,8 +275,8 @@ function DocumentSearch({ securityId, onOpen, onLocked }: {
 
 // Documenten in het dossier: toevoegen met brontype (bestand of URL), lijst (nieuwste eerst), brontype
 // corrigeren, ophalen als download, de tekstextractie met status en opnieuw starten, en
-// verwijderen na bevestiging. Verwijst een waarneming naar het document, dan trekt de API
-// het in: het blijft staan en te lezen, met de status ingetrokken en zonder Verwijderen.
+// verwijderen na bevestiging, ook bij een ingetrokken document. Houdt een keuze, snapshot of
+// citaat het tegen, dan trekt de API het in: het blijft staan en te lezen.
 // De bestandsnaam opent een document: dan staan de acties erbij en, na het uitlezen, de lezer.
 // Downloaden bewaart het document als bestand; het opent nooit als pagina.
 // Rapporten zoeken (rapporten-zoeken): de status van de laatste zoekrun in één regel.
@@ -653,21 +653,16 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
     });
   }
 
-  // Na bevestiging: het document en zijn brontypeformulier sluiten,
-  // en de lijst ververst.
-  function remove(document: DocumentInfo) {
+  // Na Verwijderen: de statusregel met uitkomst en reden; een verwijderd document sluit met
+  // zijn brontypeformulier, en de lijst ververst.
+  function removed(document: DocumentInfo, message: string, deleted: boolean) {
     setConfirming(null);
-    if (action.status === "busy") return;
-    run(`${document.filename} verwijderen…`,
-      (signal) => deleteDocument(securityId, document.id, signal), (withdrawn) => {
-        setReading((id) => id === document.id ? null : id);
-        setEditing((current) => current?.id === document.id ? null : current);
-        setReload((value) => value + 1);
-        return withdrawn
-          ? `${document.filename} is ingetrokken: een waarneming verwijst ernaar. ` +
-            "Het blijft in het dossier en te lezen."
-          : `${document.filename} is verwijderd.`;
-      });
+    if (deleted) {
+      setReading((id) => id === document.id ? null : id);
+      setEditing((current) => current?.id === document.id ? null : current);
+    }
+    setReload((value) => value + 1);
+    setAction({ status: "done", message });
   }
 
   function download(document: DocumentInfo) {
@@ -842,13 +837,11 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
                     title={`Downloaden: ${document.filename}`}>
                     Downloaden
                   </button>
-                  {!document.withdrawn_at && (
-                    <button type="button" className="link link-danger" disabled={busy}
-                      aria-expanded={confirming === document.id}
-                      title={`Verwijderen: ${document.filename}`} onClick={() => setConfirming(document.id)}>
-                      Verwijderen
-                    </button>
-                  )}
+                  <button type="button" className="link link-danger" disabled={busy}
+                    aria-expanded={confirming === document.id}
+                    title={`Verwijderen: ${document.filename}`} onClick={() => setConfirming(document.id)}>
+                    Verwijderen
+                  </button>
                 </span>
               )}
               {isOpen && editing?.id === document.id && (
@@ -861,18 +854,9 @@ export function SecurityDocuments({ securityId, open = null, onLocked, onReport 
                 </form>
               )}
               {isOpen && confirming === document.id && !busy && (
-                <div role="dialog" aria-label={`${document.filename} verwijderen`} className="confirm">
-                  <p>
-                    <strong>{document.filename}</strong> wordt met zijn uitgelezen tekst uit dit dossier
-                    verwijderd. Verwijderen kan niet ongedaan worden gemaakt.
-                  </p>
-                  <p>
-                    Verwijst een waarneming naar dit document, dan wordt het in plaats daarvan
-                    ingetrokken: het blijft in het dossier en te lezen.
-                  </p>
-                  <button type="button" onClick={() => setConfirming(null)}>Annuleren</button>
-                  <button type="button" className="btn-danger" onClick={() => remove(document)}>Definitief verwijderen</button>
-                </div>
+                <DocumentDelete securityId={securityId} document={document} onLocked={onLocked}
+                  onDone={(message, deleted) => removed(document, message, deleted)}
+                  onCancel={() => setConfirming(null)} />
               )}
             </li>
             );

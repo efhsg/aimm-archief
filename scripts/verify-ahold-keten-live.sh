@@ -63,6 +63,7 @@ advies ja 19-beslissen,aanbeveling-opdracht ouderrun,marge
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave                           -
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
 web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
+documentverwijderen ja document-volledig-verwijderen                                      -
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
@@ -1453,6 +1454,82 @@ print("VERWIJDERD", weg)
 ' "$security_id" "$na_herrekend" "$na_run" "$na_ouder" "$na_bron"
 expect "VERWIJDERD"
 run_url "Nieuwe analyse; kies Verwijderen bij haar snapshot" "$security_id" "$na_run"
+}
+
+stap_documentverwijderen() {
+begin "Document volledig verwijderen: Proef verwijderen A weg, B bewaard"
+# A en B krijgen elk één waarneming en een keuze op het nieuwste boekjaar. A: 200 met het
+# keuzelabel; na intrekken van de keuze geeft de oude bevestiging (intrekken) 409 en de
+# herbevestiging met de actuele aantallen 204. B blijft met zijn keuze staan.
+must dc exec -T api python -c '
+import json, os, sys, time, urllib.error, urllib.parse, urllib.request
+base = "http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1]
+def request(path, data=None, method=None, raw=None, ctype="application/json"):
+    headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+    body = raw if raw is not None else None if data is None else json.dumps(data).encode()
+    if body is not None:
+        headers["Content-Type"] = ctype
+    req = urllib.request.Request(base + path, data=body, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as answer:
+            text = answer.read()
+            return answer.status, json.loads(text) if text else None
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read() or b"null")
+_, bevestiging = request("/confirmation")
+jaar = max((p for p in bevestiging["calendar"] if p["kind"] == "boekjaar"), key=lambda p: p["end"])["label"]
+def proef(naam, waarde):
+    query = urllib.parse.urlencode({"filename": naam + ".txt", "source_type": "presentatie"})
+    status, document = request("/documents?" + query,
+        raw=(naam + ": netto-omzet " + waarde + " EUR, synthetisch.\n").encode(), ctype="text/plain")
+    assert status == 201, (status, document)
+    for _ in range(60):  # de tekst wordt op de achtergrond uitgelezen
+        if (gelezen(document["id"]).get("extraction") or {}).get("status") == "gereed":
+            break
+        time.sleep(1)
+    status, waarneming = request("/observations", {"concept": "netto_omzet", "period": jaar,
+        "value": waarde, "currency": "EUR", "document_id": document["id"], "position": 1,
+        "reason": "proef"})
+    assert status == 201, (status, waarneming)
+    status, keuze = request("/choices", {"concept": "netto_omzet", "period": jaar,
+        "source": "document", "reason": "proef", "origin": waarneming["id"]})
+    assert status == 201, (status, keuze)
+    return document["id"], keuze["id"]
+def gelezen(document):
+    _, lijst = request("/documents")
+    return next(d for d in lijst if d["id"] == document)
+def gevolgen(document):
+    return gelezen(document)["gevolgen"]
+def verwijder(document, bevestigd):
+    query = urllib.parse.urlencode({k: bevestigd[k] for k in ("uitkomst", "waarnemingen", "ingetrokken_keuzes")})
+    return request("/documents/" + document + "?" + query, method="DELETE")
+label = "keuze voor netto_omzet " + jaar
+a, keuze_a = proef("Proef verwijderen A", "1")
+eerst = gevolgen(a)
+status, ingetrokken = verwijder(a, eerst)
+assert status == 200 and [t["label"] for t in ingetrokken["tegenhouders"]] == [label], (status, ingetrokken)
+status, _ = request("/choices/" + keuze_a + "/withdrawal", {"reason": "proef"})
+assert status == 200, status
+status, conflict = verwijder(a, eerst)
+assert status == 409 and conflict["gevolgen"]["uitkomst"] == "verwijderen", (status, conflict)
+assert (conflict["gevolgen"]["waarnemingen"], conflict["gevolgen"]["ingetrokken_keuzes"]) == (1, 1), conflict
+status, _ = verwijder(a, conflict["gevolgen"])
+assert status == 204, status
+assert all(d["id"] != a for d in request("/documents")[1])
+b, _ = proef("Proef verwijderen B", "2")
+tegen = gevolgen(b)["tegenhouders"]
+assert [t["label"] for t in tegen] == [label], tegen
+print("DOCUMENT VERWIJDERD", a, keuze_a, "BEWAARD", b, label)
+' "$security_id"
+expect "DOCUMENT VERWIJDERD"
+weg=$(awk '/^DOCUMENT VERWIJDERD/ {print $3}' "$out")
+weg_keuze=$(awk '/^DOCUMENT VERWIJDERD/ {print $4}' "$out")
+db_sql "SELECT 'ACHTERGEBLEVEN ' || ((SELECT count(*) FROM evidence.manual_observations
+            WHERE document_id = '$weg') + (SELECT count(*) FROM evidence.choices
+            WHERE id = '$weg_keuze') + (SELECT count(*) FROM evidence.documents WHERE id = '$weg'))"
+expect "ACHTERGEBLEVEN 0"
+run_urls="${run_urls}Dossier met Proef verwijderen B (Documenten): $origin/aandelen/$security_id#documenten
+"
 }
 
 stap_profiel() {
