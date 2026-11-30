@@ -87,3 +87,34 @@ in de beurt. In de proef vroeg de oude code daardoor alleen 2025, 2025-Q1 t/m -Q
   2 failed; de eerste beurt vroeg `{2025, 2025-Q1, 2025-Q2, 2025-Q3, 2025-Q4}`.
 - Met de wijziging: `tests/test_aanbevelingsopdracht_integration.py` (integratie, serieel): exit 0, 6 passed.
 - `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’.
+
+**Herstel R1-F1.**
+- *Geschonden regel:* een nieuwere zoekrun die de eerste beurt van de opdracht inhaalt (bijvoorbeeld
+  Rapporten zoeken), moet haar resultaat zelf kunnen verwerken. De extra beurt startte via
+  `Evidence.start_report_search` en markeerde die lopende zoekrun als ‘mislukt’ (ingehaald). Daardoor
+  weigerde `run_report_search` haar kandidaten voordat ze werden opgehaald.
+- *Wijziging:* `uitvoer` roept `actualiseren(extra)` aan: `False` voor de eerste beurt en `True` voor de
+  extra beurt. `start_aanbeveling_report_search` krijgt `extra` en start bij `extra` geen zoekrun zolang de
+  laatste zoekrun van het effect nog `bezig` is. Die toets gebruikt de nieuwe
+  `Evidence.report_search_running`, die eerst het startslot van de zoekruns neemt. Dat slot blijft tot de
+  commit staan en is hetzelfde advisory-slot dat `start_report_search` in dezelfde transactie opnieuw neemt.
+  Een start van Rapporten zoeken tussen de toets en de start kan er daardoor niet tussendoor. De eigen eerste
+  beurt van de opdracht is dan al klaar of ingehaald, dus een zoekrun die `bezig` is, is altijd een andere en
+  nieuwere. Zonder die extra beurt eindigt de opdracht zoals voorheen met ‘Documenten niet actueel’. De
+  eerste beurt en Rapporten zoeken veranderen niet.
+- *Test:* `test_extra_zoekbeurt_vraagt_alleen_de_nog_ontbrekende_periode` heeft nu de gevallen `gevonden`,
+  `gemist` en `ingehaald`. In `ingehaald` start Rapporten zoeken (`use_cases.start_report_search` met
+  peildatum) tijdens de eerste beurt. De zoeker krijgt dan maar één aanbevelingsbeurt. Na de opdracht is de
+  handmatige zoekrun nog de laatste en `bezig`. `run_report_search` op die zoekrun eindigt daarna `gereed`.
+  De unittest-stub `zoek` in `test_aanbevelingsopdracht.py` neemt het argument mee. In deze opzet vraagt
+  Rapporten zoeken 2026-Q2 niet, omdat die route bewust gelijk blijft. De test toetst daarom of de zoekrun
+  zelf afrondt, en niet of zij een Q2-kandidaat toevoegt.
+
+**Controles (herstel R1-F1).**
+- Zonder de toets in `start_aanbeveling_report_search` (tijdelijk `if False:`): `docker compose run --build
+  --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py
+  -k extra_zoekbeurt` gaf 1 failed en 2 passed. `[ingehaald]` faalde op `assert 2 == 1`: de extra beurt
+  vroeg opnieuw `{2026-Q2, 2026-Q3}`.
+- Met de wijziging gaven `tests/test_aanbevelingsopdracht_integration.py` en `tests/test_aanbevelingsopdracht.py`
+  (unit en integratie, serieel) exit 0 en 46 passed.
+- `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’.

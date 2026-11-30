@@ -2510,13 +2510,14 @@ def _aanbeveling_achtergrond(
     security_id: UUID,
     opdracht: Aanbevelingsopdracht,
 ) -> None:
-    def actualiseren() -> None:
+    def actualiseren(extra: bool) -> None:
         search = use_cases.start_aanbeveling_report_search(
             runtime.dossier,
             security_id,
             opdracht,
             runtime.report_finder.provider,
             datetime.now(UTC),
+            extra=extra,
         )
         if search is None:
             return

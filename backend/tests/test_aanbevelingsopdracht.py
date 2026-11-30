@@ -173,7 +173,7 @@ class Omgeving:
     def uitvoer(self, opdracht: Aanbevelingsopdracht | None = None) -> None:
         aanbevelingsopdracht.uitvoer(self.open, opdracht or self.start(), self.schrijver, self.zoek)
 
-    def zoek(self) -> None:
+    def zoek(self, _extra: bool) -> None:
         assert not self.actief
         self.dossier.evidence.document_actualiteit.return_value = ACTUEEL
 
@@ -209,7 +209,7 @@ def test_mislukt_met_reden_en_zonder_advies(fout: str) -> None:
         env.dossier.evidence.document_actualiteit.return_value = DocumentActualiteit(
             "verouderd", missing=("2026-Q3",)
         )
-        env.zoek = lambda: None  # type: ignore[method-assign]
+        env.zoek = lambda _extra: None  # type: ignore[method-assign]
     elif fout == "uitvoer":
         env.schrijver.read_json.side_effect = lambda *a: HeadlessReading({"uitkomst": "HOUDEN"})
     elif fout == "provider":

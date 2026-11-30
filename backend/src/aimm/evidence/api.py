@@ -2841,6 +2841,13 @@ class Evidence:
         """De laatst gestarte zoekrun van dit effect, als die er is."""
         return self._store.latest_report_search(security_id)
 
+    def report_search_running(self, security_id: UUID) -> bool:
+        """Of de laatste zoekrun van dit effect nog `bezig` is; neemt het startslot van de
+        zoekruns tot de commit, zodat een start in dezelfde transactie niets mist."""
+        self._store.lock_report_searches(security_id)
+        latest = self._store.latest_report_search(security_id)
+        return latest is not None and latest.status == "bezig"
+
     def running_report_search(
         self, security_id: UUID, run_id: UUID
     ) -> tuple[ReportSearch, dict[str, UUID]] | None:

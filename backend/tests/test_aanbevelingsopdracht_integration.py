@@ -415,13 +415,13 @@ def test_nieuwste_opdracht_wacht_op_q3_extractie_van_oudere_opdracht(  # noqa: P
         assert citaat.location == f"passage {passage.position}"
 
 
-@pytest.mark.parametrize("q2_gevonden", [True, False])
+@pytest.mark.parametrize("geval", ["gevonden", "gemist", "ingehaald"])
 def test_extra_zoekbeurt_vraagt_alleen_de_nog_ontbrekende_periode(
     runtime: Runtime,
     client: TestClient,
     analyse: Analyse,
     test_database_url: str,
-    q2_gevonden: bool,
+    geval: str,
 ) -> None:
     effect = _security(runtime, AHOLD)
     peil = date(2026, 12, 4)
@@ -457,13 +457,19 @@ def test_extra_zoekbeurt_vraagt_alleen_de_nog_ontbrekende_periode(
 
         def __init__(self) -> None:
             self.gevraagd: list[set[str]] = []
+            self.handmatig: UUID | None = None
 
         def find(self, request: ReportSearchRequest) -> ReportFinding:
             labels = {p.label for p in request.periods}
             self.gevraagd.append(labels)
+            if geval == "ingehaald" and len(self.gevraagd) == 1:
+                # Rapporten zoeken start tijdens de eerste beurt en haalt haar in.
+                self.handmatig = use_cases.start_report_search(
+                    runtime.securities, runtime.evidence, effect, "codex", datetime.now(UTC), peil
+                ).id
             # De eerste beurt mist Q2; de tweede vindt haar alleen als de proef dat wil.
             gevonden = {"2026-Q3"} | (
-                {"2026-Q2"} if q2_gevonden and len(self.gevraagd) > 1 else set()
+                {"2026-Q2"} if geval != "gemist" and len(self.gevraagd) > 1 else set()
             )
             return ReportFinding(
                 "test-cli",
@@ -480,12 +486,33 @@ def test_extra_zoekbeurt_vraagt_alleen_de_nog_ontbrekende_periode(
     runtime.report_finder = zoeker
     opdracht = aanbevelingsopdracht.start(runtime.dossier, effect, run, "codex")
     http._aanbeveling_achtergrond(runtime, effect, opdracht)
+    if geval == "ingehaald":
+        # Geen extra beurt: de lopende, nieuwere zoekrun blijft de laatste en rondt zelf af.
+        assert len(zoeker.gevraagd) == 1
+        assert zoeker.handmatig is not None
+        with runtime.dossier() as dossier:
+            lopend = dossier.evidence.report_search(effect)
+            assert lopend is not None
+            assert (lopend.id, lopend.status) == (zoeker.handmatig, "bezig")
+        done = use_cases.run_report_search(
+            runtime.securities,
+            runtime.evidence,
+            runtime.document_storage,
+            runtime.document_file_lock,
+            runtime.web_source,
+            zoeker,
+            effect,
+            zoeker.handmatig,
+            lambda: datetime.now(UTC),
+        )
+        assert done.search is not None and done.search.status == "gereed"
+        return
     assert zoeker.gevraagd == [{"2026-Q2", "2026-Q3"}, {"2026-Q2"}]
     with runtime.dossier() as dossier:
         assert dossier.opdrachten is not None
         laatste = dossier.opdrachten.laatste(run)
         assert laatste is not None and laatste.id == opdracht.id
-        if q2_gevonden:
+        if geval == "gevonden":
             assert laatste.status == "gereed", laatste.reden
             assert len(dossier.equity_intelligence.recommendations(run)) == 1
         else:

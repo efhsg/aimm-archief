@@ -46,7 +46,7 @@ def uitvoer(
     open_dossier: OpenDossier,
     opdracht: Aanbevelingsopdracht,
     schrijver: AdviesSchrijver,
-    actualiseren: Callable[[], None],
+    actualiseren: Callable[[bool], None],
 ) -> None:
     versie, model = None, None
     try:
@@ -59,12 +59,13 @@ def uitvoer(
             peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))
             actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
         if actueel.status != "actueel":
-            actualiseren()
+            actualiseren(False)
             with open_dossier() as dossier:
                 actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
             if actueel.status == "verouderd":
-                # Precies één extra zoekbeurt, alleen voor de perioden die dan nog ontbreken.
-                actualiseren()
+                # Precies één extra zoekbeurt, alleen voor de perioden die dan nog ontbreken;
+                # zij haalt geen lopende, nieuwere zoekrun in.
+                actualiseren(True)
         passages = _wacht_op_passages(open_dossier, opdracht, run, peildatum)
         if passages is None:
             return

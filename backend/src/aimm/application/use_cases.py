@@ -1088,19 +1088,25 @@ def start_report_search(  # noqa: PLR0913, PLR0917 — optionele peildatum op de
         )
 
 
-def start_aanbeveling_report_search(
+def start_aanbeveling_report_search(  # noqa: PLR0913 — extra beurt op dezelfde route
     open_dossier: OpenDossier,
     security_id: UUID,
     opdracht: Aanbevelingsopdracht,
     provider: FigureProvider,
     now: datetime,
+    *,
+    extra: bool = False,
 ) -> ReportSearch | None:
-    """Toets de laatste opdracht en start haar zoekrun onder hetzelfde opdrachtslot."""
+    """Toets de laatste opdracht en start haar zoekrun onder hetzelfde opdrachtslot. Een
+    `extra` zoekrun start niet zolang een andere zoekrun van dit effect loopt: die is nieuwer
+    dan de eerste zoekrun van de opdracht en mag zijn resultaat verwerken."""
     with open_dossier() as dossier:
         if dossier.opdrachten is None:
             raise ValueError("Opdrachtopslag ontbreekt")
         laatste = dossier.opdrachten.laatste(opdracht.run_id, lock=True)
         if laatste is None or laatste.id != opdracht.id or laatste.status != "bezig":
+            return None
+        if extra and dossier.evidence.report_search_running(security_id):
             return None
         security = dossier.securities.get_security(security_id)
         run = dossier.analytics.toon(opdracht.run_id)
