@@ -60,6 +60,11 @@ def uitvoer(
             actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
         if actueel.status != "actueel":
             actualiseren()
+            with open_dossier() as dossier:
+                actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
+            if actueel.status == "verouderd":
+                # Precies één extra zoekbeurt, alleen voor de perioden die dan nog ontbreken.
+                actualiseren()
         passages = _wacht_op_passages(open_dossier, opdracht, run, peildatum)
         if passages is None:
             return

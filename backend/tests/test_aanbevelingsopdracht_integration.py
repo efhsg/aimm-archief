@@ -48,7 +48,7 @@ def dekking(  # noqa: PLR0913, PLR0917 — periodegat voor de overlapproef
     effect: UUID,
     document: UUID,
     peil: date,
-    zonder: str | None = None,
+    zonder: tuple[str, ...] = (),
 ) -> None:
     with runtime.dossier() as dossier:
         security = dossier.securities.get_security(effect)
@@ -67,7 +67,7 @@ def dekking(  # noqa: PLR0913, PLR0917 — periodegat voor de overlapproef
                 "https://example.org/proef", p.label, "al aanwezig", document_id=document
             )
             for p in periods
-            if p.label != zonder
+            if p.label not in zonder
         ),
     )
     engine = create_engine(url)
@@ -124,7 +124,7 @@ def test_ingehaalde_opdracht_kan_nieuwere_q3_zoektocht_niet_afbreken(  # noqa: P
             FiscalPeriodInput(p.kind, p.label, p.start, p.end, "Proefkalender"),
         )
     document = UUID(_upload(client, effect))
-    dekking(runtime, test_database_url, effect, document, peil, zonder="2026-Q3")
+    dekking(runtime, test_database_url, effect, document, peil, zonder=("2026-Q3",))
     with runtime.dossier() as dossier:
         assert dossier.evidence.document_actualiteit(effect, peil).missing == ("2026-Q3",)
     runtime.adviesschrijver = TestSchrijver()
@@ -296,7 +296,7 @@ def test_nieuwste_opdracht_wacht_op_q3_extractie_van_oudere_opdracht(  # noqa: P
             FiscalPeriodInput(p.kind, p.label, p.start, p.end, "Proefkalender"),
         )
     document = UUID(_upload(client, effect))
-    dekking(runtime, test_database_url, effect, document, peil, zonder="2026-Q3")
+    dekking(runtime, test_database_url, effect, document, peil, zonder=("2026-Q3",))
     schrijver = TestSchrijver()
     runtime.adviesschrijver = schrijver
     web = FakeWeb()
@@ -413,3 +413,83 @@ def test_nieuwste_opdracht_wacht_op_q3_extractie_van_oudere_opdracht(  # noqa: P
         assert "Ahold Delhaize Q3 2026" in citaat.text
         assert (citaat.text, citaat.extraction_run) == (passage.text, revisie)
         assert citaat.location == f"passage {passage.position}"
+
+
+@pytest.mark.parametrize("q2_gevonden", [True, False])
+def test_extra_zoekbeurt_vraagt_alleen_de_nog_ontbrekende_periode(
+    runtime: Runtime,
+    client: TestClient,
+    analyse: Analyse,
+    test_database_url: str,
+    q2_gevonden: bool,
+) -> None:
+    effect = _security(runtime, AHOLD)
+    peil = date(2026, 12, 4)
+    snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, effect, peil, datetime(2026, 12, 4, tzinfo=UTC)
+    ).snapshot
+    run = UUID(_nieuwe_run(analyse, snapshot, effect, _aannames()))
+    # 2026 staat in de kalender; de 2025-perioden hebben open vereiste combinaties.
+    bron = "Proefkalender"
+    for periode in (
+        *(FiscalPeriodInput(p.kind, p.label, p.start, p.end, bron) for p in _CALENDAR),
+        FiscalPeriodInput("boekjaar", "2026", date(2025, 12, 29), date(2026, 12, 27), bron),
+        FiscalPeriodInput("kwartaal", "2026-Q1", date(2025, 12, 29), date(2026, 4, 19), bron),
+        FiscalPeriodInput("kwartaal", "2026-Q2", date(2026, 4, 20), date(2026, 7, 12), bron),
+        FiscalPeriodInput("kwartaal", "2026-Q3", date(2026, 7, 13), date(2026, 10, 4), bron),
+    ):
+        use_cases.record_fiscal_period(runtime.securities, runtime.evidence, effect, periode)
+    document = UUID(_upload(client, effect))
+    dekking(runtime, test_database_url, effect, document, peil, zonder=("2026-Q2", "2026-Q3"))
+    with runtime.dossier() as dossier:
+        assert dossier.evidence.document_actualiteit(effect, peil).missing == (
+            "2026-Q2",
+            "2026-Q3",
+        )
+    runtime.adviesschrijver = TestSchrijver()
+    web = FakeWeb()
+    web.serve("https://example.org/q2", b"Ahold Delhaize Q2 2026: marge stabiel.\n", "text/plain")
+    web.serve("https://example.org/q3", b"Ahold Delhaize Q3 2026: omzet groeit.\n", "text/plain")
+    runtime.web_source = web
+
+    class Zoeker:
+        provider: Literal["codex", "claude"] = "codex"
+
+        def __init__(self) -> None:
+            self.gevraagd: list[set[str]] = []
+
+        def find(self, request: ReportSearchRequest) -> ReportFinding:
+            labels = {p.label for p in request.periods}
+            self.gevraagd.append(labels)
+            # De eerste beurt mist Q2; de tweede vindt haar alleen als de proef dat wil.
+            gevonden = {"2026-Q3"} | (
+                {"2026-Q2"} if q2_gevonden and len(self.gevraagd) > 1 else set()
+            )
+            return ReportFinding(
+                "test-cli",
+                "testmodel",
+                tuple(
+                    ReportCandidate(
+                        f"https://example.org/{label[-2:].lower()}", label, "kwartaalbericht", label
+                    )
+                    for label in sorted(labels & gevonden)
+                ),
+            )
+
+    zoeker = Zoeker()
+    runtime.report_finder = zoeker
+    opdracht = aanbevelingsopdracht.start(runtime.dossier, effect, run, "codex")
+    http._aanbeveling_achtergrond(runtime, effect, opdracht)
+    assert zoeker.gevraagd == [{"2026-Q2", "2026-Q3"}, {"2026-Q2"}]
+    with runtime.dossier() as dossier:
+        assert dossier.opdrachten is not None
+        laatste = dossier.opdrachten.laatste(run)
+        assert laatste is not None and laatste.id == opdracht.id
+        if q2_gevonden:
+            assert laatste.status == "gereed", laatste.reden
+            assert len(dossier.equity_intelligence.recommendations(run)) == 1
+        else:
+            assert (laatste.status, laatste.reden) == (
+                "mislukt",
+                "Documenten niet actueel: 2026-Q2",
+            )

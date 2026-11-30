@@ -57,3 +57,33 @@ perioden, zes daarvan al aanwezig. Voor 2026-Q1 en -Q2 gaf het niets. Een tweede
 
 Erwin hoeft in de lus niets te openen; de servercontroles leveren het bewijs. Na de release start hij in Analyse
 bij een analyse zonder advies **Aanbeveling opstellen** en ziet hij het advies met de vier oordelen in het rapport.
+
+## Reparatie
+
+**Oorzaak.** De aanbevelingsopdracht zocht één keer en met de perioden van `Evidence.start_report_search`
+met peildatum: open vereiste combinaties plus `search_labels`. Een ontbrekende periode die al in de kalender
+staat, komt in `search_labels` niet voor (die slaat kalenderlabels over) en hoort alleen via een open combinatie
+in de beurt. In de proef vroeg de oude code daardoor alleen 2025, 2025-Q1 t/m -Q4 en niet de ontbrekende
+2026-Q2 en -Q3. Bleef het dossier verouderd, dan eindigde `_wacht_op_passages` direct als ‘mislukt’.
+
+**Wijziging.**
+- `Evidence.start_report_search` (`backend/src/aimm/evidence/api.py`) krijgt de keyword-optie
+  `alleen_actualiteit`. Met peildatum vraagt de beurt dan `actualiteit(...).missing` (ook kalenderperioden)
+  samen met `search_labels`, zonder de perioden van open vereiste combinaties. Zonder de optie is het gedrag
+  gelijk; alleen `start_aanbeveling_report_search` (`use_cases.py`) geeft haar mee.
+- `aanbevelingsopdracht.uitvoer` leest na de eerste beurt (met extractie van de toegevoegde documenten) de
+  actualiteit opnieuw. Is die `verouderd`, dan volgt precies één extra beurt via dezelfde route; die vraagt
+  zo alleen de perioden die dan nog ontbreken. Daarna eindigt `_wacht_op_passages` zoals voorheen.
+- Test: `test_extra_zoekbeurt_vraagt_alleen_de_nog_ontbrekende_periode` in
+  `backend/tests/test_aanbevelingsopdracht_integration.py`, via `_aanbeveling_achtergrond` voor Ahold met
+  kalender 2025–2026 en open combinaties op de 2025-perioden; 2026-Q2 en -Q3 (beide kalenderperioden)
+  ontbreken. Parameter `q2_gevonden=True`: beurten `[{2026-Q2, 2026-Q3}, {2026-Q2}]`, opdracht ‘gereed’ met
+  één aanbeveling. `False`: dezelfde twee beurten en ‘mislukt’ met ‘Documenten niet actueel: 2026-Q2’.
+  De hulpfunctie `dekking` neemt daarvoor `zonder` als tuple.
+
+**Controles (deze stap).**
+- Zonder de codewijziging (alleen de nieuwe test): `docker compose run --build --rm test pytest -m integration
+  -n 0 -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py -k extra_zoekbeurt`: exit 1,
+  2 failed; de eerste beurt vroeg `{2025, 2025-Q1, 2025-Q2, 2025-Q3, 2025-Q4}`.
+- Met de wijziging: `tests/test_aanbevelingsopdracht_integration.py` (integratie, serieel): exit 0, 6 passed.
+- `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’.

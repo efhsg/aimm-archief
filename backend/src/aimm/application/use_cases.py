@@ -1112,6 +1112,7 @@ def start_aanbeveling_report_search(
             provider,
             now,
             peildatum,
+            alleen_actualiteit=True,
         )
 
 

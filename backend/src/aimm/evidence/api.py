@@ -2800,17 +2800,23 @@ class Evidence:
         provider: FigureProvider,
         now: datetime,
         reference_date: date | None = None,
+        *,
+        alleen_actualiteit: bool = False,
     ) -> ReportSearch:
         """Een nieuwe zoekrun; een lopende zoekrun van dit effect is daarmee ingehaald en
         schrijft niets meer. De perioden volgen `report_periods` (alleen lokaal lezen). Zonder
-        open periode eindigt de zoekrun direct `gereed` met "niets te zoeken"."""
+        open periode eindigt de zoekrun direct `gereed` met "niets te zoeken". Met peildatum en
+        `alleen_actualiteit` alleen de perioden die de actualiteit mist, plus `search_labels`;
+        niet de perioden van open vereiste combinaties."""
         self._store.lock_report_searches(security_id)
         state = self._state(self._read(company_id, listings, now), now)
-        open_labels = {
-            row.calendar_label
-            for row in open_requirements(state.calendar, state.overview.rows, now.date())
-            if row.calendar_label is not None
-        }
+        open_labels: set[str] = set()
+        if reference_date is None or not alleen_actualiteit:
+            open_labels = {
+                row.calendar_label
+                for row in open_requirements(state.calendar, state.overview.rows, now.date())
+                if row.calendar_label is not None
+            }
         available = (
             periods_until(state.calendar, reference_date) if reference_date else state.calendar
         )
@@ -2819,6 +2825,10 @@ class Evidence:
                 self._store.report_searches(security_id), self.documents(security_id)
             )
             open_labels.update(search_labels(state.calendar, covered, reference_date))
+            if alleen_actualiteit:
+                current = periods_until(state.calendar, reference_date)
+                legacy = periods_until(state.calendar, reference_date, legacy=True)
+                open_labels.update(actualiteit(current, covered, reference_date, legacy).missing)
         periods = report_periods(
             available, open_labels, self._store.report_search_periods(security_id)
         )
