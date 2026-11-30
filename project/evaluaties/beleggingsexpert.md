@@ -75,7 +75,7 @@ wat het geval vraagt.
 | Contractversie | verwerkt in spec | [opdracht 5](../../.ai/features/.archive/05-financieel-contract/spec.md): statustabel, contractversie 2.0 |
 | Rente-anker en alternatief (anders 4) | verwerkt in spec | opdracht 5 (k_e-regel) en [opdracht 8](../../.ai/features/.archive/08-ahold-keten/spec.md) (k_e-bronnen, indexrendement) |
 | Waarderingsmethoden en wisselbaarheid | verwerkt in spec | opdracht 5 (methoderegel), 6 en 7 (`9d7fefa`, `2973d7c`) |
-| Data-eisen naar gevoeligheid (anders 2) | **open** | na de MVP; opdracht 8 levert de lijst van invoer die nu een aanname is |
+| Data-eisen naar gevoeligheid (anders 2) | **open** | [Conceptspec voor de eerste proef met Ahold](../../.ai/features/data-eisen-naar-gevoeligheid/spec.md), op basis van de bronlijst uit opdracht 8. |
 | Catalogus los van Ahold (valuta, definities) | **open** | uiterlijk bij Micron (opdracht 13) |
 | Methode terugschalen per geval | **open** | na de MVP, met de ervaring van Ahold en Micron |
 | Betaalde belasting en rente, overnames | **open** | kandidaat voor de gegevenslijst van opdracht 10 |
