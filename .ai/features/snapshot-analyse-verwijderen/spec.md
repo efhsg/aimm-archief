@@ -1,65 +1,50 @@
 # Snapshot en analyse verwijderen
 
-**Doel** — Erwin kan een snapshot of een analyse van een aandeel verwijderen, met alles wat ervan afhangt.
-Zo blijft de historie klein en overzichtelijk; nu groeit ze alleen.
+**Doel** — Erwin kan de historie van een aandeel opruimen door een snapshot of analyse te verwijderen.
 
-**Vereiste kwaliteit** — Een verwijdering is volledig of wist niets. Ze raakt alleen het gekozen item en wat
-ervan afhangt. De bevestiging noemt vooraf wat verdwijnt.
+**Vereiste kwaliteit** — Het gekozen item verdwijnt met precies zijn afhankelijke gegevens, of alles blijft staan.
+De bevestiging noemt vooraf wat verdwijnt.
 
-Dit wijkt bewust af van het MVP ("eerdere analyses veranderen niet", "een snapshot is los niet te
-verwijderen", [aandeel-verwijderen](../.archive/aandeel-verwijderen/spec.md) keuze 4). Een snapshot of
-analyse verandert nog steeds nooit; ze kan alleen als geheel verdwijnen.
+Verwijderen wijkt bewust af van het MVP ([Aandeel verwijderen, keuze 4](../.archive/aandeel-verwijderen/spec.md)).
 
 ## Resultaat
 
 1. **Wat verdwijnt.**
-   - **Analyse:** de run, al haar afstammelingen (herbeoordelingen en varianten via `parent_id`, ook op een
-     ander snapshot), en van al die runs de aanbevelingen met hun citaten (uit onderbouwing en aannames), de
-     beslissingen en de aanbevelingsopdrachten (via de bestaande cascade uit migratie 0030). Een opdracht die
-     nog loopt, schrijft daarna niets meer: de schrijver stopt al als zijn opdracht ontbreekt.
-   - **Snapshot:** het snapshot en elke analyse op dat snapshot, met alles van de vorige regel.
-   - **Blijft:** keuzes en hun intrekkingen, waarnemingen, documenten, boekjaren, notities, het beslisprofiel
-     en elk ander snapshot en elke andere analyse. Een document zonder blijvende verwijzing wordt daarna
-     gewoon verwijderbaar.
+   - **Analyse** — De run en alle afstammelingen via `parent_id` (ook op andere snapshots), met aanbevelingen,
+     onderbouwings- en aannamecitaten, beslissingen en aanbevelingsopdrachten (cascade 0030).
+     Daarna schrijft de opdracht geen advies, citaten of opdrachtstatus en kan bronverwerking doorlopen.
+   - **Snapshot** — Het snapshot en elke analyse erop, met alle afhankelijke gegevens.
+   - **Blijft** — Keuzes met intrekkingen, waarnemingen, documenten, boekjaren, notities, beslisprofiel
+     en overige snapshots en analyses. Een document wordt verwijderbaar zodra zijn laatste verwijzing wegvalt.
 2. **API.** `DELETE /api/v1/securities/{security_id}/snapshots/{snapshot_id}` en
-   `DELETE /api/v1/securities/{security_id}/analyses/{run_id}`, achter de bestaande toegangsgrens. `204` na
-   verwijderen; `404` bij een onbekend of ander aandeel. Een afwijzing wijzigt niets.
-3. **Eén transactie, elke module haar eigen rijen.** Application wist in één transactie. Equity Intelligence,
-   Analytics en Evidence wissen elk hun eigen rijen via een databasefunctie (`SECURITY DEFINER`, vaste
-   `search_path`) die alleen de genoemde ID's van één aandeel wist. `aimm_app` krijgt alleen `EXECUTE`, geen
-   `DELETE`-recht op de tabellen. Een run maken en het wissen van haar snapshot of ouder lopen na elkaar: wie
-   later komt, ziet het gewiste item niet meer en krijgt `404`. Er blijft dus geen run zonder snapshot staan.
-   De bouw werkt ARCHITECTURE.md bij naar deze regel.
-4. **Scherm.** Het detail van een snapshot en van een analyse krijgt "Verwijderen" in de gevaarstijl. Het
-   bevestigingsblok uit `ui.tsx` leest de analyselijst en noemt de analysenummers die meegaan, "met hun
-   aanbevelingen en beslissingen", of "Er hangen geen analyses aan dit snapshot." Daarna "Dit kan niet ongedaan
-   worden gemaakt." met een verwijzing naar Beheer. Na verwijderen verversen Snapshots, Analyse en het
-   overzicht via de bestaande `onSaved`/`snapshotRevision`, en toont de lijst een statusregel; zonder
-   snapshots verschijnt de bestaande lege staat.
-5. **Nummering.** Analysenummers blijven de overgebleven analyses tellen (bestaand gedrag); latere nummers
-   schuiven op.
+   `DELETE /api/v1/securities/{security_id}/analyses/{run_id}` volgen de bestaande toegangsgrens.
+   Succes geeft `204`, onbekend ID of ander aandeel `404`. Een afwijzing wijzigt niets.
+3. **Eén transactie onder Application.** Equity Intelligence, Analytics en Evidence wissen rijen voor gekozen ID’s
+   van één aandeel via eigen databasefuncties (`SECURITY DEFINER`, vaste `search_path`). Voor wissen heeft `aimm_app`
+   alleen `EXECUTE`. Ook rechtstreekse functieaanroepen kunnen geen onvolledige verwijdering vastleggen.
+   Werk `ARCHITECTURE.md` bij.
+   - Een run maken en haar snapshot of ouder wissen volgen elkaar op. Een eerst opgeslagen run gaat mee bij
+     geslaagd wissen. Als wissen eerst komt, faalt de aanmaak (HTTP `404`, CLI-exitstatus 1).
+4. **Scherm.** Snapshot- en analysedetails krijgen ‘Verwijderen’ volgens de [huisstijl](../../../.claude/rules/ui.md).
+   Het blok noemt de nummers van de te wissen analyses ‘met hun aanbevelingen en beslissingen’, of
+   ‘Er hangen geen analyses aan dit snapshot.’ Daarna volgt ‘Dit kan niet ongedaan worden gemaakt.’ met een verwijzing naar Beheer.
+   - Zou een ongenoemde analyse meegaan, dan blijft alles staan en vraagt het scherm opnieuw bevestiging voor de actuele lijst.
+   - Na verwijderen verversen Snapshots, Analyse en het overzicht. De lijst toont een statusregel en bij nul snapshots de bestaande lege staat.
+5. **Nummering.** Analysenummers schuiven op en tellen de overgebleven analyses.
 
 ## Meetbare acceptatie
 
-- **Integratietests** (`integration`, als `aimm_app`). Fixture met twee aandelen. Het eerste heeft twee
-  snapshots, een analyse A op het eerste, een variant B van A op het tweede, een losse analyse C op het
-  tweede, een aanbeveling met citaat en een beslissing bij A en B, en een aanbevelingsopdracht op B.
-  - `DELETE` van A wist A en B met hun aanbevelingen, citaten, beslissingen en opdracht; C, beide snapshots
-    en het tweede aandeel blijven gelijk.
-  - `DELETE` van het eerste snapshot wist het snapshot, A en B; C en het tweede snapshot blijven.
-  - Met de opdracht op B op `bezig` slaagt `DELETE` van A; het daarna vastleggen van haar advies schrijft
-    niets.
-  - Een run die op het eerste snapshot wordt gemaakt terwijl dat wordt gewist, eindigt als `404` of wordt
-    mee gewist; er blijft geen run zonder snapshot.
-  - Een opgewekte fout in de laatste module wist niets, ook niet in de eerdere.
-  - Een ID van het andere aandeel geeft `404`.
-  - Rechtstreeks `DELETE` op `analytics.runs`, `evidence.snapshots`, `evidence.citations`,
-    `equity_intelligence.recommendations` en `equity_intelligence.decisions` faalt als `aimm_app`.
-- **Ketenproef.** Nieuwe stap `verwijderen` in `scripts/verify-ahold-keten-live.sh` (keep ja, map
-  `snapshot-analyse-verwijderen`, afhankelijk van `nieuweanalyse`). Ze verwijdert `na_herrekend` via de API
-  en toetst `204`, `404` op `na_herrekend` en `200` op `na_run`, de ouderrun en `na_bron`. Ze logt de Run-URL
-  van `na_run`.
-- Op 375 px is `scrollWidth` gelijk aan `innerWidth` met het open bevestigingsblok.
+- **Integratietests** (`integration`, als `aimm_app`). Twee aandelen. Bij het eerste staat A op snapshot 1,
+  A’s variant B en losse analyse C op snapshot 2. A en B hebben elk een aanbeveling met citaat en beslissing, B ook een opdracht.
+  - `DELETE` van A wist A en B volgens resultaat 1. C, beide snapshots en het tweede aandeel blijven gelijk.
+    Een document met één verwijzing (het gewiste citaat) blijft staan. Een eigen `DELETE` geeft `204`.
+  - `DELETE` van snapshot 1 wist het snapshot, A en B. C en snapshot 2 blijven.
+  - `DELETE` van A slaagt met B’s opdracht op `bezig`. Haar schrijfpoging legt daarna geen advies, citaten of status vast.
+  - Beide volgordes bij overlap van runaanmaak op snapshot 1 en verwijdering ervan volgen resultaat 3. Er blijft geen run zonder snapshot.
+  - Een fout in de laatste module laat alle rijen intact, net als rechtstreekse functieaanroepen voor een onvolledige verwijdering ([dossierproef](../../../backend/tests/test_security_delete_integration.py)).
+  - Een ID van het andere aandeel geeft `404`. Rechtstreeks `DELETE` op `analytics.runs`, `evidence.snapshots`, `evidence.citations`, `equity_intelligence.recommendations` en `equity_intelligence.decisions` faalt.
+- **Ketenproef.** Stap `verwijderen` in `scripts/verify-ahold-keten-live.sh` (keep ja, map `snapshot-analyse-verwijderen`, vereist `nieuweanalyse`). Toets `204` bij `DELETE` van `na_herrekend`, daarna `404` bij lezen. Lezen van `na_run`, zijn ouder en `na_bron` geeft `200`. Log de Run-URL van `na_run`.
+- **Browser.** Op 375 px geldt met open blok `scrollWidth == innerWidth`. Bij een intussen opgeslagen afhankelijke variant blijft alles na bevestiging staan en noemt het nieuwe blok ook die variant.
 - `sh scripts/check.sh` slaagt.
 
 ## Beoordeelbare acceptatie
@@ -77,11 +62,12 @@ analyse verandert nog steeds nooit; ze kan alleen als geheel verdwijnen.
 
 `sh scripts/verify-ahold-keten-live.sh --acceptatie`
 
-Erwin opent de gemelde run `na_run`, kiest bij zijn snapshot "Verwijderen", leest het blok en bevestigt.
-Verwacht: het blok noemt het nummer van `na_run` en zijn vervolganalyses; daarna zijn die analyses en het
-snapshot weg, en staan de ouderrun en het basissnapshot er nog.
+1. Kies ‘Verwijderen’ bij het snapshot van de gemelde `na_run`. Het blok noemt de nummers van `na_run` en
+   zijn vervolganalyses. Na bevestiging verdwijnen die analyses en het snapshot. De ouder van `na_run` en het basissnapshot blijven zichtbaar.
+2. Kies ‘Verwijderen’ in het detail van ‘Ahold-ouderrun’. Het blok noemt die run en de margevariant.
+   Na bevestiging verdwijnen beide uit de analyselijst en blijven hun snapshots zichtbaar.
 
 ## Buiten deze opdracht
 
-Meerdere items tegelijk verwijderen; verwijderen via de CLI; keuzes, waarnemingen of documenten anders
-verwijderen dan nu; een prullenbak of herstel na verwijderen (een back-up dekt dat).
+Meervoudige selectie, verwijderen via CLI of van snapshots die effecten delen, andere verwijderregels voor keuzes,
+waarnemingen of documenten, prullenbak, herstel en stopzetten van gestarte bronverwerking (open punt). Beheer biedt back-ups.
