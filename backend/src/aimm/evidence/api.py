@@ -2842,11 +2842,11 @@ class Evidence:
         return self._store.latest_report_search(security_id)
 
     def report_search_running(self, security_id: UUID) -> bool:
-        """Of de laatste zoekrun van dit effect nog `bezig` is; neemt het startslot van de
-        zoekruns tot de commit, zodat een start in dezelfde transactie niets mist."""
+        """Of een zoekrun van dit effect nog `bezig` is; neemt het startslot van de zoekruns
+        tot de commit, zodat een start in dezelfde transactie niets mist. Niet alleen de
+        laatst gestarte: een start die vóór het slot zijn tijd nam, kan later committen."""
         self._store.lock_report_searches(security_id)
-        latest = self._store.latest_report_search(security_id)
-        return latest is not None and latest.status == "bezig"
+        return any(s.status == "bezig" for s in self._store.report_searches(security_id))
 
     def running_report_search(
         self, security_id: UUID, run_id: UUID

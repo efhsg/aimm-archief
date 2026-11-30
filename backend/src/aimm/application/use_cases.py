@@ -1088,6 +1088,10 @@ def start_report_search(  # noqa: PLR0913, PLR0917 — optionele peildatum op de
         )
 
 
+class ZoekrunLooptError(Exception):
+    """Een andere zoekrun van dit effect loopt nog; de extra zoekbeurt wacht die af."""
+
+
 def start_aanbeveling_report_search(  # noqa: PLR0913 — extra beurt op dezelfde route
     open_dossier: OpenDossier,
     security_id: UUID,
@@ -1099,7 +1103,7 @@ def start_aanbeveling_report_search(  # noqa: PLR0913 — extra beurt op dezelfd
 ) -> ReportSearch | None:
     """Toets de laatste opdracht en start haar zoekrun onder hetzelfde opdrachtslot. Een
     `extra` zoekrun start niet zolang een andere zoekrun van dit effect loopt: die is nieuwer
-    dan de eerste zoekrun van de opdracht en mag zijn resultaat verwerken."""
+    dan de eerste zoekrun van de opdracht en mag zijn resultaat verwerken (`ZoekrunLooptError`)."""
     with open_dossier() as dossier:
         if dossier.opdrachten is None:
             raise ValueError("Opdrachtopslag ontbreekt")
@@ -1107,7 +1111,7 @@ def start_aanbeveling_report_search(  # noqa: PLR0913 — extra beurt op dezelfd
         if laatste is None or laatste.id != opdracht.id or laatste.status != "bezig":
             return None
         if extra and dossier.evidence.report_search_running(security_id):
-            return None
+            raise ZoekrunLooptError
         security = dossier.securities.get_security(security_id)
         run = dossier.analytics.toon(opdracht.run_id)
         peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))

@@ -416,11 +416,12 @@ def test_nieuwste_opdracht_wacht_op_q3_extractie_van_oudere_opdracht(  # noqa: P
 
 
 @pytest.mark.parametrize("geval", ["gevonden", "gemist", "ingehaald"])
-def test_extra_zoekbeurt_vraagt_alleen_de_nog_ontbrekende_periode(
+def test_extra_zoekbeurt_vraagt_alleen_de_nog_ontbrekende_periode(  # noqa: PLR0913, PLR0917 — proefopzet met fixtures
     runtime: Runtime,
     client: TestClient,
     analyse: Analyse,
     test_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
     geval: str,
 ) -> None:
     effect = _security(runtime, AHOLD)
@@ -457,16 +458,13 @@ def test_extra_zoekbeurt_vraagt_alleen_de_nog_ontbrekende_periode(
 
         def __init__(self) -> None:
             self.gevraagd: list[set[str]] = []
-            self.handmatig: UUID | None = None
+            self.handmatig: ReportSearch | None = None
+            self.handmatig_zoekt = False
 
         def find(self, request: ReportSearchRequest) -> ReportFinding:
             labels = {p.label for p in request.periods}
-            self.gevraagd.append(labels)
-            if geval == "ingehaald" and len(self.gevraagd) == 1:
-                # Rapporten zoeken start tijdens de eerste beurt en haalt haar in.
-                self.handmatig = use_cases.start_report_search(
-                    runtime.securities, runtime.evidence, effect, "codex", datetime.now(UTC), peil
-                ).id
+            if not self.handmatig_zoekt:
+                self.gevraagd.append(labels)
             # De eerste beurt mist Q2; de tweede vindt haar alleen als de proef dat wil.
             gevonden = {"2026-Q3"} | (
                 {"2026-Q2"} if geval != "gemist" and len(self.gevraagd) > 1 else set()
@@ -485,38 +483,57 @@ def test_extra_zoekbeurt_vraagt_alleen_de_nog_ontbrekende_periode(
     zoeker = Zoeker()
     runtime.report_finder = zoeker
     opdracht = aanbevelingsopdracht.start(runtime.dossier, effect, run, "codex")
-    http._aanbeveling_achtergrond(runtime, effect, opdracht)
     if geval == "ingehaald":
-        # Geen extra beurt: de lopende, nieuwere zoekrun blijft de laatste en rondt zelf af.
-        assert len(zoeker.gevraagd) == 1
-        assert zoeker.handmatig is not None
-        with runtime.dossier() as dossier:
-            lopend = dossier.evidence.report_search(effect)
-            assert lopend is not None
-            assert (lopend.id, lopend.status) == (zoeker.handmatig, "bezig")
-        done = use_cases.run_report_search(
-            runtime.securities,
-            runtime.evidence,
-            runtime.document_storage,
-            runtime.document_file_lock,
-            runtime.web_source,
-            zoeker,
-            effect,
-            zoeker.handmatig,
-            lambda: datetime.now(UTC),
-        )
-        assert done.search is not None and done.search.status == "gereed"
-        return
+        # Rapporten zoeken nam zijn starttijd vóór de eerste beurt, maar start pas tijdens haar
+        # extractie: de laatst gestarte zoekrun is dan de eerste beurt, de handmatige loopt nog.
+        voor = datetime.now(UTC)
+        extractie = use_cases.run_extraction
+
+        def run_extraction(*args: Any) -> Any:
+            if zoeker.handmatig is None:
+                zoeker.handmatig = use_cases.start_report_search(
+                    runtime.securities, runtime.evidence, effect, "codex", voor, peil
+                )
+            return extractie(*args)
+
+        def handmatig_klaar(_seconden: float) -> None:
+            # Tijdens het wachten van de opdracht rondt de handmatige zoekrun zelf af.
+            assert zoeker.handmatig is not None
+            if zoeker.handmatig.status != "bezig":
+                return
+            zoeker.handmatig_zoekt = True
+            done = use_cases.run_report_search(
+                runtime.securities,
+                runtime.evidence,
+                runtime.document_storage,
+                runtime.document_file_lock,
+                runtime.web_source,
+                zoeker,
+                effect,
+                zoeker.handmatig.id,
+                lambda: datetime.now(UTC),
+            )
+            zoeker.handmatig_zoekt = False
+            assert done.search is not None and done.search.status == "gereed"
+            zoeker.handmatig = done.search
+
+        monkeypatch.setattr(use_cases, "run_extraction", run_extraction)
+        monkeypatch.setattr(aanbevelingsopdracht, "sleep", handmatig_klaar)
+    http._aanbeveling_achtergrond(runtime, effect, opdracht)
+    # Precies één extra beurt, alleen voor Q2; ook als een handmatige zoekrun nog liep.
     assert zoeker.gevraagd == [{"2026-Q2", "2026-Q3"}, {"2026-Q2"}]
+    if geval == "ingehaald":
+        # De extra beurt haalde de handmatige zoekrun niet in; die rondde zelf af.
+        assert zoeker.handmatig is not None and zoeker.handmatig.status == "gereed"
     with runtime.dossier() as dossier:
         assert dossier.opdrachten is not None
         laatste = dossier.opdrachten.laatste(run)
         assert laatste is not None and laatste.id == opdracht.id
-        if geval == "gevonden":
-            assert laatste.status == "gereed", laatste.reden
-            assert len(dossier.equity_intelligence.recommendations(run)) == 1
-        else:
+        if geval == "gemist":
             assert (laatste.status, laatste.reden) == (
                 "mislukt",
                 "Documenten niet actueel: 2026-Q2",
             )
+        else:
+            assert laatste.status == "gereed", laatste.reden
+            assert len(dossier.equity_intelligence.recommendations(run)) == 1

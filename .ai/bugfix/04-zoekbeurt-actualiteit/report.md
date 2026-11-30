@@ -118,3 +118,41 @@ in de beurt. In de proef vroeg de oude code daardoor alleen 2025, 2025-Q1 t/m -Q
 - Met de wijziging gaven `tests/test_aanbevelingsopdracht_integration.py` en `tests/test_aanbevelingsopdracht.py`
   (unit en integratie, serieel) exit 0 en 46 passed.
 - `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’.
+
+**Herstel R2-F1 en R2-F2.**
+- *Geschonden regel (R2-F1):* een lopende, nieuwere zoekrun moet haar kandidaten zelf kunnen verwerken.
+  `Evidence.report_search_running` keek alleen naar de laatst gestarte zoekrun (`started_at`). Rapporten zoeken
+  neemt `now` vóór het startslot. Commit die start pas na de eerste beurt, dan is de eerste beurt de ‘laatste’.
+  De toets zag dan niets lopen, en de extra beurt haalde de handmatige zoekrun in.
+- *Wijziging (R2-F1):* `report_search_running` toetst onder hetzelfde startslot of *een* zoekrun van het
+  effect `bezig` is (`report_searches`). `start_report_search` zet bij elke start alle lopende zoekruns op
+  ‘mislukt’. Er loopt dus hooguit één, en de volgorde van `started_at` doet er niet meer toe.
+- *Geschonden regel (R2-F2):* is het dossier na de eerste beurt nog verouderd, dan volgt precies één extra beurt
+  voor de perioden die dan nog ontbreken. Loopt er een andere zoekrun, dan sloeg `start_aanbeveling_report_search`
+  die beurt over (`return None`). De opdracht eindigde dan direct met ‘Documenten niet actueel’.
+- *Wijziging (R2-F2):* bij `extra` en een lopende zoekrun geeft `start_aanbeveling_report_search` nu
+  `ZoekrunLooptError` (`use_cases.py`). De nieuwe `_extra_zoekbeurt` (`aanbevelingsopdracht.py`) wacht dan met
+  het bestaande pollinterval tot die zoekrun klaar is. Daarna leest zij de actualiteit opnieuw. Is het dossier dan
+  nog verouderd, dan doet zij de ene extra beurt. Is het niet meer verouderd, of is de opdracht niet meer de
+  laatste, dan doet zij geen beurt. De wachttijd is begrensd door `_ZOEKRUN_WACHTTIJD` (1200 s: de time-out van
+  de zoekbeurt van 900 s plus het ophalen). Na die tijd eindigt de opdracht zoals voorheen, via
+  `_wacht_op_passages`. Een zoekrun die bij een herstart op `bezig` bleef staan, houdt de opdracht zo niet eeuwig
+  vast. De toets staat onder het startslot. Een handmatige start die vlak vóór de extra beurt komt, laat de
+  opdracht dus opnieuw wachten; de handmatige zoekrun wordt niet ingehaald.
+- *Test:* het geval `ingehaald` van `test_extra_zoekbeurt_vraagt_alleen_de_nog_ontbrekende_periode` volgt nu
+  beide bevindingen. Rapporten zoeken start tijdens de extractie van de eerste beurt (die 2026-Q3 toevoegde), met
+  een `started_at` van vóór die beurt. Tijdens het wachten van de opdracht (`aanbevelingsopdracht.sleep`
+  vervangen) rondt de handmatige zoekrun zelf af, en wel `gereed`. Daarna vraagt de opdracht precies één extra
+  beurt `{2026-Q2}` en eindigt ze ‘gereed’ met een aanbeveling. Voor alle drie de gevallen is de verwachting nu
+  `[{2026-Q2, 2026-Q3}, {2026-Q2}]`.
+
+**Controles (herstel R2-F1 en R2-F2).**
+- Met de wijziging: `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider
+  tests/test_aanbevelingsopdracht_integration.py -k extra_zoekbeurt`: exit 0, 3 passed.
+- Met `report_search_running` tijdelijk terug op de laatste zoekrun: 1 failed, 2 passed. `[ingehaald]` faalde,
+  want de handmatige zoekrun stond nog op `bezig` en was dus ingehaald.
+- Zonder het wachten (bij `ZoekrunLooptError` direct terug): 1 failed, 2 passed. `[ingehaald]` faalde op
+  `[{2026-Q2, 2026-Q3}] == [{2026-Q2, 2026-Q3}, {2026-Q2}]`, omdat de extra beurt ontbrak.
+- `tests/test_aanbevelingsopdracht_integration.py` en `tests/test_aanbevelingsopdracht.py` (unit en
+  integratie, serieel): 46 passed.
+- `sh scripts/check.sh`: exit 0, ‘LAAG 1 GESLAAGD’.
