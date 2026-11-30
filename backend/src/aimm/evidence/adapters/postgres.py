@@ -16,7 +16,8 @@ rapportageverwijzing in `parameters` en het bereik van de selectie in `period_fr
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Literal, TypeIs, get_args
@@ -42,11 +43,13 @@ from aimm.evidence.contracts import (
     Dataset,
     DisputedValue,
     Document,
+    DocumentBlocker,
     DocumentExtraction,
     DocumentMediaType,
     DocumentOrigin,
     DocumentPassage,
     DocumentSourceType,
+    DocumentUse,
     ExtractionStatus,
     FigureEvidence,
     FigureProvider,
@@ -62,6 +65,8 @@ from aimm.evidence.contracts import (
     ImportOutcome,
     ImportRecord,
     ImportTarget,
+    InvalidChoiceError,
+    InvalidSnapshotError,
     ManualObservation,
     NormalizedFacts,
     PassageHit,
@@ -562,6 +567,19 @@ def _value_json(value: SnapshotValue) -> dict[str, object]:
         "choice_id": None if value.choice_id is None else str(value.choice_id),
         "choice_reason": value.choice_reason,
     }
+
+
+@contextmanager
+def _document_source(error: type[ValueError]) -> Iterator[None]:
+    """Een keuze of snapshot op een intussen verwijderde documentbron (trigger
+    `document_source`, migratie 0032) wordt de domeinfout van de aanroeper."""
+    try:
+        yield
+    except IntegrityError as failure:
+        constraint = getattr(getattr(failure.orig, "diag", None), "constraint_name", None)
+        if constraint == "document_source":
+            raise error("De documentbron is intussen verwijderd") from None
+        raise
 
 
 def _check_json(check: FilingCheck) -> dict[str, object]:
@@ -1500,42 +1518,57 @@ class PostgresEvidenceStore:
         found = None if updated is None else self.document(security_id, document_id)
         return None if found is None else found[0]
 
-    def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[Document, str] | None:
-        # Eerst het document en daarna zijn extractie vergrendelen: een lopende
-        # `record_extraction` (die de extractie al vergrendelt) schrijft eerst af, zodat de
-        # DELETE van de passages ook diens nieuwe passages ziet. Een latere run vindt geen
-        # extractie meer en schrijft niets. Expliciet in volgorde, zonder ON DELETE CASCADE.
-        params = {"id": document_id, "security_id": security_id}
+    def delete_document(
+        self, security_id: UUID, document_id: UUID, observations: int, choices: int
+    ) -> tuple[str, str] | None:
+        # Via de databasefunctie uit migratie 0033: zij vergrendelt, toetst tegenhouders en
+        # aantallen en wist alles in volgorde; aimm_app heeft op deze tabellen geen DELETE-recht.
         row = self._session.execute(
             text(
-                f"SELECT {_DOCUMENT_COLUMNS}, d.storage_ref FROM {_DOCUMENTS} "  # noqa: S608
-                "WHERE d.id = :id AND d.security_id = :security_id FOR UPDATE OF d"
+                "SELECT file_sha256, file_storage_ref "
+                "FROM evidence.delete_document(:security_id, :id, :observations, :choices)"
+            ),
+            {
+                "security_id": security_id,
+                "id": document_id,
+                "observations": observations,
+                "choices": choices,
+            },
+        ).one_or_none()
+        return None if row is None else (row.file_sha256, row.file_storage_ref)
+
+    def document_use(self, document_id: UUID) -> DocumentUse:
+        params = {"id": document_id}
+        observations, withdrawn = self._session.execute(
+            text(
+                "SELECT (SELECT count(*) FROM evidence.manual_observations "
+                "WHERE document_id = :id), (SELECT count(*) FROM evidence.choices c "
+                "JOIN evidence.manual_observations o ON c.origin = o.id::text "
+                "JOIN evidence.choice_withdrawals w ON w.choice_id = c.id "
+                "WHERE c.source = 'document' AND o.document_id = :id)"
             ),
             params,
-        ).one_or_none()
-        if row is None:
-            return None
-        self._session.execute(
-            text("SELECT 1 FROM evidence.document_extractions WHERE document_id = :id FOR UPDATE"),
+        ).one()
+        rows = self._session.execute(
+            text(
+                "SELECT b.kind, b.id, c.concept, c.period_label, s.reference_date "
+                "FROM evidence.document_blockers(:id) b "
+                "LEFT JOIN evidence.choices c ON b.kind = 'keuze' AND c.id = b.id "
+                "LEFT JOIN evidence.snapshots s ON b.kind = 'snapshot' AND s.id = b.id "
+                "LEFT JOIN evidence.citations x ON b.kind = 'citaat' AND x.id = b.id "
+                "ORDER BY coalesce(c.recorded_at, s.recorded_at, x.cited_at), b.id"
+            ),
             params,
+        ).all()
+        blockers = tuple(
+            DocumentBlocker("keuze", row.id, f"keuze voor {row.concept} {row.period_label}")
+            if row.kind == "keuze"
+            else DocumentBlocker("snapshot", row.id, f"snapshot van {row.reference_date}")
+            for row in rows
+            if row.kind != "citaat"
         )
-        self._session.execute(
-            text("DELETE FROM evidence.document_passages WHERE document_id = :id"), params
-        )
-        self._session.execute(
-            text("DELETE FROM evidence.document_extractions WHERE document_id = :id"), params
-        )
-        self._session.execute(
-            text("DELETE FROM evidence.document_origins WHERE document_id = :id"), params
-        )
-        self._session.execute(
-            text("DELETE FROM evidence.figure_runs WHERE document_id = :id"), params
-        )
-        self._session.execute(
-            text("DELETE FROM evidence.documents WHERE id = :id AND security_id = :security_id"),
-            params,
-        )
-        return _to_document(row), row.storage_ref
+        citations = tuple(row.id for row in rows if row.kind == "citaat")
+        return DocumentUse(int(observations), int(withdrawn), blockers, citations)
 
     def lock_document(
         self, security_id: UUID, document_id: UUID, *, exclusive: bool
@@ -1563,18 +1596,6 @@ class PostgresEvidenceStore:
             params,
         ).one()
         return _to_document(row)
-
-    def document_referenced(self, document_id: UUID) -> bool:
-        return bool(
-            self._session.execute(
-                text(
-                    "SELECT EXISTS (SELECT 1 FROM evidence.manual_observations "
-                    "WHERE document_id = :id) OR EXISTS (SELECT 1 FROM evidence.citations "
-                    "WHERE document_id = :id)"
-                ),
-                {"id": document_id},
-            ).scalar_one()
-        )
 
     def add_citation(
         self, citation_id: UUID, document_id: UUID, position: int, now: datetime
@@ -2189,6 +2210,14 @@ class PostgresEvidenceStore:
         return row is not None
 
     def add_choice(self, choice: Choice) -> Choice:
+        with _document_source(InvalidChoiceError):
+            self._insert_choice(choice)
+        stored = self.choice(choice.id)
+        if stored is None:
+            raise RuntimeError("evidence.choices: toegevoegde rij niet gevonden")
+        return stored
+
+    def _insert_choice(self, choice: Choice) -> None:
         self._session.execute(
             text(
                 "INSERT INTO evidence.choices (id, company_id, concept, period_kind, "
@@ -2215,10 +2244,6 @@ class PostgresEvidenceStore:
                 "recorded_at": choice.recorded_at,
             },
         )
-        stored = self.choice(choice.id)
-        if stored is None:
-            raise RuntimeError("evidence.choices: toegevoegde rij niet gevonden")
-        return stored
 
     def choice(self, choice_id: UUID) -> Choice | None:
         row = self._session.execute(
@@ -2253,27 +2278,28 @@ class PostgresEvidenceStore:
         completeness = _completeness_json(snapshot.completeness, snapshot.rule)
         fingerprint = _fingerprint(snapshot, values, completeness)
         # De unieke sleutel op (onderneming, vingerafdruk) maakt ook gelijktijdig één snapshot.
-        inserted = self._session.execute(
-            text(
-                "INSERT INTO evidence.snapshots (id, company_id, reference_date, "
-                "catalog_version, outcome, fingerprint, snapshot_values, completeness, "
-                "recorded_at) VALUES (:id, :company_id, :reference_date, :catalog_version, "
-                ":outcome, :fingerprint, CAST(:snapshot_values AS jsonb), "
-                "CAST(:completeness AS jsonb), :recorded_at) "
-                "ON CONFLICT (company_id, fingerprint) DO NOTHING RETURNING id"
-            ),
-            {
-                "id": snapshot.id,
-                "company_id": snapshot.company_id,
-                "reference_date": snapshot.reference_date,
-                "catalog_version": snapshot.catalog_version,
-                "outcome": snapshot.outcome,
-                "fingerprint": fingerprint,
-                "snapshot_values": json.dumps(values, ensure_ascii=False),
-                "completeness": json.dumps(completeness, ensure_ascii=False),
-                "recorded_at": snapshot.recorded_at,
-            },
-        ).one_or_none()
+        with _document_source(InvalidSnapshotError):
+            inserted = self._session.execute(
+                text(
+                    "INSERT INTO evidence.snapshots (id, company_id, reference_date, "
+                    "catalog_version, outcome, fingerprint, snapshot_values, completeness, "
+                    "recorded_at) VALUES (:id, :company_id, :reference_date, :catalog_version, "
+                    ":outcome, :fingerprint, CAST(:snapshot_values AS jsonb), "
+                    "CAST(:completeness AS jsonb), :recorded_at) "
+                    "ON CONFLICT (company_id, fingerprint) DO NOTHING RETURNING id"
+                ),
+                {
+                    "id": snapshot.id,
+                    "company_id": snapshot.company_id,
+                    "reference_date": snapshot.reference_date,
+                    "catalog_version": snapshot.catalog_version,
+                    "outcome": snapshot.outcome,
+                    "fingerprint": fingerprint,
+                    "snapshot_values": json.dumps(values, ensure_ascii=False),
+                    "completeness": json.dumps(completeness, ensure_ascii=False),
+                    "recorded_at": snapshot.recorded_at,
+                },
+            ).one_or_none()
         row = self._session.execute(
             text(
                 f"SELECT {_SNAPSHOT_COLUMNS} FROM evidence.snapshots "  # noqa: S608 — vaste tekst

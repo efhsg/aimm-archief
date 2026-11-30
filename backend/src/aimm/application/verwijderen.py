@@ -1,4 +1,4 @@
-"""Een snapshot of analyse verwijderen, met precies haar afhankelijke analyses.
+"""Een snapshot, analyse of document verwijderen, met precies wat ervan afhangt.
 
 Eén transactie onder Application: Equity Intelligence wist adviezen en beslissingen (en geeft
 de citaten), Analytics de runs (de aanbevelingsopdrachten gaan mee), Evidence de citaten en zo
@@ -6,16 +6,32 @@ nodig het snapshot, elk via een eigen databasefunctie (migratie 0031). Alleen al
 analyses gelijk zijn aan de bevestigde lijst; anders, of als intussen een variant, advies of
 analyse op het snapshot bijkwam, blijft alles staan (AnalysesGewijzigdError met de actuele
 lijst). Geen webrequest.
+
+Een document (`document_verwijderen`) verdwijnt met alles erop als niets blijvends het gebruikt;
+anders trekt het in. De bevestigde uitkomst en aantallen worden onder de documentlock getoetst.
 """
 
 from dataclasses import dataclass
+from typing import Literal
 from uuid import UUID
 
 from aimm.analytics.run_contracts import Run, RunInGebruikError
 from aimm.application.analysis_read import analysenummers, dossier_run
 from aimm.application.nieuwe_analyse import SnapshotNotFoundError
-from aimm.application.use_cases import Dossier, OpenDossier
-from aimm.evidence.contracts import InvalidSnapshotError, SnapshotInUseError
+from aimm.application.use_cases import (
+    DocumentFileLock,
+    Dossier,
+    OpenDossier,
+    OpenEvidence,
+    remove_unused_file,
+)
+from aimm.evidence.api import DocumentStorage
+from aimm.evidence.contracts import (
+    Document,
+    DocumentUse,
+    InvalidSnapshotError,
+    SnapshotInUseError,
+)
 from aimm.securities.contracts import Security
 
 
@@ -107,3 +123,143 @@ def _te_wissen(
     return tuple(
         sorted((TeWissenAnalyse(id_, nummer[id_]) for id_ in gekozen), key=lambda a: a.nummer)
     )
+
+
+# --- Een document --------------------------------------------------------------------------
+
+type Uitkomst = Literal["verwijderen", "intrekken"]
+
+
+@dataclass(frozen=True, slots=True)
+class Tegenhouder:
+    """`keuze voor <begrip> <periode>`, `snapshot van <peildatum>` of `citaat in analyse nr. <n>`;
+    `id` is dat van de keuze, het snapshot of het citaat."""
+
+    soort: Literal["keuze", "snapshot", "citaat"]
+    id: UUID
+    label: str
+
+
+@dataclass(frozen=True, slots=True)
+class Gevolgen:
+    """Wat verwijderen nu doet: met tegenhouders intrekken, anders verwijderen met de
+    waarnemingen (ook ingetrokken) en de ingetrokken keuzes erop."""
+
+    waarnemingen: int
+    ingetrokken_keuzes: int
+    tegenhouders: tuple[Tegenhouder, ...]
+
+    @property
+    def uitkomst(self) -> Uitkomst:
+        return "intrekken" if self.tegenhouders else "verwijderen"
+
+
+@dataclass(frozen=True, slots=True)
+class Bevestiging:
+    """Wat Erwin bevestigde: de uitkomst en, bij verwijderen, de aantallen die meegaan."""
+
+    uitkomst: Uitkomst
+    waarnemingen: int = 0
+    ingetrokken_keuzes: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class Ingetrokken:
+    document: Document
+    tegenhouders: tuple[Tegenhouder, ...]
+
+
+class GevolgenGewijzigdError(Exception):
+    """Verwijderen zou meer wissen dan bevestigd, of intrekken werd verwijderen; er is niets
+    gewijzigd (HTTP 409 met de actuele gevolgen)."""
+
+    def __init__(self, gevolgen: Gevolgen) -> None:
+        super().__init__("De gevolgen van verwijderen zijn intussen gewijzigd; bevestig opnieuw")
+        self.gevolgen = gevolgen
+
+
+def document_verwijderen(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag blijven expliciet
+    open_dossier: OpenDossier,
+    open_evidence: OpenEvidence,
+    storage: DocumentStorage,
+    file_lock: DocumentFileLock,
+    security_id: UUID,
+    document_id: UUID,
+    bevestiging: Bevestiging | None,
+) -> Ingetrokken | None:
+    """Verwijder het document met alles erop in één transactie, of trek het in.
+
+    Onder de exclusieve documentlock: met een tegenhouder (keuze, snapshot of citaat) trekt
+    het document in en blijft alles staan; herhalen wijzigt niets. Zonder tegenhouder alleen
+    als Erwin verwijderen bevestigde met minstens de actuele aantallen; anders, of na een
+    bevestiging om in te trekken, volgt GevolgenGewijzigdError zonder wijziging. Na de commit
+    ruimt Application het bestand op als geen document het nog gebruikt; mislukt dat, dan blijft
+    alleen het bestand achter. Een onbekend aandeel of document, of een van een ander aandeel,
+    geeft niet-gevonden en wijzigt niets.
+    """
+    with open_dossier() as dossier:
+        security = dossier.securities.get_security(security_id)
+        gevolgen = _gevolgen(
+            dossier, security.id, dossier.evidence.document_use(security.id, document_id)
+        )
+        if gevolgen.tegenhouders:
+            document = dossier.evidence.withdraw_document(security.id, document_id)
+            return Ingetrokken(document, gevolgen.tegenhouders)
+        if (
+            bevestiging is None
+            or bevestiging.uitkomst != "verwijderen"
+            or gevolgen.waarnemingen > bevestiging.waarnemingen
+            or gevolgen.ingetrokken_keuzes > bevestiging.ingetrokken_keuzes
+        ):
+            raise GevolgenGewijzigdError(gevolgen)
+        # De databasefunctie telt opnieuw: een keuze die na de telling hierboven werd
+        # ingetrokken, is extra verlies en geeft 409 met de actuele gevolgen.
+        removed = dossier.evidence.delete_document(
+            security.id, document_id, bevestiging.waarnemingen, bevestiging.ingetrokken_keuzes
+        )
+        if removed is None:
+            raise GevolgenGewijzigdError(
+                _gevolgen(
+                    dossier,
+                    security.id,
+                    dossier.evidence.document_use(security.id, document_id, lock=False),
+                )
+            )
+        sha256, storage_ref = removed
+    # Hier is het verwijderen gecommit; niets hierna draait het terug.
+    remove_unused_file(
+        open_evidence, storage, file_lock, sha256, storage_ref, f"document {document_id}"
+    )
+    return None
+
+
+def documenten(
+    open_dossier: OpenDossier, security_id: UUID
+) -> tuple[tuple[Document, Gevolgen], ...]:
+    """De documenten van dit aandeel, nieuwste eerst, elk met de gevolgen van verwijderen."""
+    with open_dossier() as dossier:
+        security = dossier.securities.get_security(security_id)
+        return tuple(
+            (
+                document,
+                _gevolgen(
+                    dossier,
+                    security.id,
+                    dossier.evidence.document_use(security.id, document.id, lock=False),
+                ),
+            )
+            for document in dossier.evidence.documents(security.id)
+        )
+
+
+def _gevolgen(dossier: Dossier, security_id: UUID, use: DocumentUse) -> Gevolgen:
+    """De tegenhouders met label; een citaat krijgt het nummer van zijn analyse."""
+    tegenhouders = [Tegenhouder(b.kind, b.id, b.label) for b in use.blockers]
+    if use.citations:
+        runs = dossier.equity_intelligence.citing_runs(use.citations)
+        nummer = analysenummers(dossier.analytics.voor_effect(security_id))
+        for citaat in use.citations:
+            run = runs.get(citaat)
+            label = "citaat" if run not in nummer else f"citaat in analyse nr. {nummer[run]}"
+            tegenhouders.append(Tegenhouder("citaat", citaat, label))
+    return Gevolgen(use.observations, use.withdrawn_choices, tuple(tegenhouders))

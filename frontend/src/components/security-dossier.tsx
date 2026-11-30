@@ -70,6 +70,8 @@ export function SecurityDossier({ id, open = null }: {
   const [noteRequest, setNoteRequest] = useState<{ id: string; seq: number } | null>(null);
   const [hash, setHash] = useState("");
   const [analysisReselection, setAnalysisReselection] = useState(0);
+  // Een keuzelabel bij Verwijderen van een document: Bevestiging opent Keuze intrekken.
+  const [choiceRequest, setChoiceRequest] = useState<{ id: string; seq: number } | null>(null);
   // Telt geslaagde snapshotopslagen: Analyse leest daarna haar toegelaten snapshots opnieuw.
   const [snapshotRevision, setSnapshotRevision] = useState(0);
   // Telt verwijderde analyses: Snapshots en daarmee het overzicht lezen daarna opnieuw.
@@ -82,6 +84,14 @@ export function SecurityDossier({ id, open = null }: {
     setHash("");
   }
   const active: Part = partOf(hash) ?? (open ? "documenten" : "overzicht");
+  // Telt terugkeren naar Documenten: een open verwijderblok leest dan zijn gevolgen opnieuw,
+  // bijvoorbeeld na intrekken van een keuze via haar label in Bevestiging.
+  const [shownPart, setShownPart] = useState(active);
+  const [documentsVisit, setDocumentsVisit] = useState(0);
+  if (shownPart !== active) {
+    setShownPart(active);
+    if (active === "documenten") setDocumentsVisit((value) => value + 1);
+  }
   // Na een wissel via een link in een onderdeel: focus op dat onderdeel, tabbladrij in beeld.
   const [focus, setFocus] = useState<{ part: Part } | null>(null);
   const tabs = useRef<HTMLElement>(null);
@@ -157,6 +167,10 @@ export function SecurityDossier({ id, open = null }: {
     event.preventDefault();
     if (window.location.hash !== href) window.history.pushState(null, "", href);
     else if (href.startsWith("#analyse/")) setAnalysisReselection((current) => current + 1);
+    if (href.startsWith("#bevestiging/keuze/")) {
+      const choiceId = decodeURIComponent(href.split("/")[2] ?? "");
+      setChoiceRequest((current) => ({ id: choiceId, seq: (current?.seq ?? 0) + 1 }));
+    }
     setHash(href);
     if (inPart && part !== active) setFocus({ part });
   }
@@ -198,10 +212,11 @@ export function SecurityDossier({ id, open = null }: {
         onIdentity={() => setIdentityOpen(true)}
         onOpenNote={(noteId) => setNoteRequest((current) => ({ id: noteId, seq: (current?.seq ?? 0) + 1 }))} />)}
       {part("documenten", <SecurityDocuments key={`documents-${security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}
-        securityId={security.id} open={open} onLocked={lock} onReport={report.documenten} />)}
+        securityId={security.id} open={open} visit={documentsVisit} onLocked={lock} onReport={report.documenten} />)}
       {notes}
       {part("bevestiging", <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}
-        identity={identityOf(security) + dataRevision} onLocked={lock} onReport={report.bevestiging} />)}
+        identity={identityOf(security) + dataRevision} withdraw={choiceRequest} onLocked={lock}
+        onReport={report.bevestiging} />)}
       {part("snapshots", <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
         revision={analysisRevision} onLocked={lock} onLatest={setLatest} onSaved={() => setSnapshotRevision((value) => value + 1)} />)}
       {part("analyse", <SecurityAnalyses key={security.id} securityId={security.id} name={security.name}

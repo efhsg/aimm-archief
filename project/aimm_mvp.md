@@ -149,7 +149,9 @@ Een nieuwe import overschrijft geen handmatige waarneming of selectie. Een afwij
 met een expliciete keuze en inhoudelijk tegenbewijs worden als conflict zichtbaar;
 een EODHD-verschil tegenover automatisch gebruikte ESEF blijft informatief.
 Opnieuw kiezen maakt een nieuw snapshot.
-Intrekken van een keuze verwijdert geen historie. Eerdere analyses behouden hun
+Intrekken van een keuze verwijdert geen historie. Alleen het definitief verwijderen van
+het document onder een waarneming neemt de ingetrokken keuzes op die waarneming mee; een
+niet-ingetrokken keuze houdt dat verwijderen tegen. Eerdere analyses behouden hun
 opgeslagen selectie; een aanvulling verandert nooit stilzwijgend een oude uitkomst.
 
 ### Documentinhoud en kwalitatief onderzoek
@@ -177,10 +179,13 @@ combinatie. AIMM haalt elke kandidaat zelf op via `WebSource` en voegt hem toe z
 document vanaf een URL; tekstextractie en cijfers lezen volgen vanzelf. Een figure-run leest
 alleen een document waarvan de eerste pagina de naam van de onderneming noemt.
 
-Een document waarnaar nog geen analyse, snapshot, waarneming of andere blijvende
-vastlegging verwijst, mag de eigenaar echt verwijderen. Zodra zo'n verwijzing bestaat,
-wordt het document ingetrokken en niet gewist. De bouwstap die de eerste blijvende
-verwijzing naar een document invoert, bouwt die blokkade mee.
+Een document mag de eigenaar echt verwijderen zolang niets blijvends het gebruikt: geen
+niet-ingetrokken keuze op een waarneming ervan, geen snapshot met zo'n waarneming als bron
+en geen citaat in een analyse. Dan verdwijnen in één transactie het document met tekst,
+herkomst, intrekking en cijferruns en alle waarnemingen erop (ook ingetrokken) met hun
+ingetrokken keuzes; het blok noemt vooraf de aantallen. Bestaat zo'n tegenhouder, dan wordt
+het document ingetrokken en niet gewist, en noemt het blok wat eerst weg moet. De bouwstap
+die een nieuwe blijvende verwijzing naar een document invoert, bouwt die blokkade mee.
 Een verwijzing vanuit een bewerkbare onderzoeksnotitie is hierop de uitzondering:
 die beschermt het document niet tegen verwijderen. De notitie behoudt de verwijzing
 en toont "bron niet meer beschikbaar". Verwijzingen vanuit blijvende vastleggingen

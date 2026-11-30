@@ -38,6 +38,7 @@ from test_waarneming_integration import _HEADERS, _calendar, _client, _documents
 from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.application.use_cases import Dossier
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import Evidence, FigureReader
 from aimm.evidence.catalog import CATALOG_VERSION
@@ -529,7 +530,11 @@ def test_lease_definitie_alle_cijfers_beslist_onder_de_documentlock(
     with runtime.evidence() as evidence:
         stale = evidence.documents(security_id)
     origin = _HEADERS | {"Origin": "http://aimm-test.localhost"}
-    response = client.delete(_documents(security_id, deleted_id), headers=origin)
+    response = client.delete(
+        _documents(security_id, deleted_id),
+        params={"uitkomst": "verwijderen", "waarnemingen": 0, "ingetrokken_keuzes": 0},
+        headers=origin,
+    )
     assert response.status_code == 204, response.text
     response = client.patch(
         _documents(security_id, slides_id), json={"source_type": "presentatie"}, headers=origin
@@ -597,7 +602,17 @@ def test_lease_definitie_na_een_herstart_blokkeren_open_runs_niet(
         with database() as evidence:
             yield evidence
 
+    dossier = runtime.dossier
+
+    @contextmanager
+    def flaky_dossier() -> Iterator[Dossier]:
+        if down:
+            raise OperationalError("SELECT 1", {}, ConnectionRefusedError())
+        with dossier() as opened:
+            yield opened
+
     monkeypatch.setattr(runtime, "evidence", flaky)
+    monkeypatch.setattr(runtime, "dossier", flaky_dossier)  # de documentlijst leest via Dossier
     with _client(runtime) as restarted:
         response = restarted.get(_documents(security_id), headers=_HEADERS)
         assert response.status_code == 503

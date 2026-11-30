@@ -46,6 +46,11 @@ _HTML = (
 )
 _A = "https://voorbeeld.test/a"
 _B = "https://voorbeeld.test/b?bron=nieuws"
+_CONFIRMED: dict[str, str | int] = {
+    "uitkomst": "verwijderen",
+    "waarnemingen": 0,
+    "ingetrokken_keuzes": 0,
+}
 
 
 class FakeWeb:
@@ -275,7 +280,9 @@ def test_reading_paths_make_no_web_request_and_deleting_removes_the_origin(
     assert web.calls == []
     assert blocked_calls == []
 
-    deleted = client.delete(f"{_documents(ahold)}/{added['id']}", headers=_HEADERS)
+    deleted = client.delete(
+        f"{_documents(ahold)}/{added['id']}", params=_CONFIRMED, headers=_HEADERS
+    )
     assert deleted.status_code == 204
     assert _count(test_database_url, "document_origins") == 0
 
@@ -296,7 +303,9 @@ def test_adding_from_a_url_runs_with_the_rights_of_the_api_role(
         created = _add_url(app_client, ahold, _A)
         known = _add_url(app_client, ahold, _B)
         document_id = created[1]["id"]
-        deleted = app_client.delete(f"{_documents(ahold)}/{document_id}", headers=_HEADERS)
+        deleted = app_client.delete(
+            f"{_documents(ahold)}/{document_id}", params=_CONFIRMED, headers=_HEADERS
+        )
     finally:
         app_runtime.dispose()
 

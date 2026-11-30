@@ -1683,6 +1683,11 @@ dd {
   .documents > li {
     padding-inline: var(--s4);
   }
+
+  /* Met twee knoppen past de kop niet op één regel: de knoppen schuiven eronder. */
+  .area-list > .card-h {
+    flex-wrap: wrap;
+  }
 }
 
 /* Een lange bron-URL breekt binnen de regel af in plaats van de pagina te verbreden. */

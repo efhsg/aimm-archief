@@ -175,8 +175,11 @@ function checkLine(check: FilingCheck): string {
 // esef-leidend-4); dit scherm rekent niets zelf.
 // `identity` beschrijft de bronidentifiers van het effect; wijzigt die (rapportage-identiteit
 // bevestigd), dan laadt de bevestiging opnieuw, zodat ontbrekende bronnen actueel blijven.
-export function SecurityConfirmation({ securityId, identity = "", onLocked, onReport }: {
-  securityId: string; identity?: string; onLocked: () => void; onReport?: (report: PartReport) => void;
+// `withdraw` (een keuzelabel bij Verwijderen van een document) opent het blok Keuze intrekken
+// van precies die keuze, ook als zij in Geschiedenis staat; `seq` telt de klikken.
+export function SecurityConfirmation({ securityId, identity = "", withdraw = null, onLocked, onReport }: {
+  securityId: string; identity?: string; withdraw?: { id: string; seq: number } | null;
+  onLocked: () => void; onReport?: (report: PartReport) => void;
 }) {
   // De laatst gelezen bevestiging blijft staan als een herlezing mislukt (`failure`), zodat
   // een open blok en zijn onopgeslagen invoer niet verdwijnen.
@@ -269,6 +272,21 @@ export function SecurityConfirmation({ securityId, identity = "", onLocked, onRe
       setOpened((value) => value + 1);
       setNotice(null);
     });
+  }
+
+  // Een nieuwe vraag om een keuze in te trekken, zodra de bevestiging er is.
+  const [withdrawn, setWithdrawn] = useState(0);
+  if (withdraw && loaded && withdraw.seq !== withdrawn) {
+    setWithdrawn(withdraw.seq);
+    const row = loaded.confirmation.rows.find((item) =>
+      [item.current_choice, ...item.history].some((choice) => choice?.id === withdraw.id));
+    const target = row && [row.current_choice, ...row.history].find((choice) => choice?.id === withdraw.id);
+    // Het open blok blijft in beeld, ook als zijn regel buiten Toon valt.
+    if (row && target && !target.withdrawn_at) {
+      show({ kind: "withdraw-choice", key: rowKey(row), target });
+    } else {
+      setNotice("Deze keuze staat niet meer open in Bevestiging; zij is al ingetrokken of bestaat niet meer.");
+    }
   }
 
   function saved(message: string) {
@@ -725,6 +743,10 @@ function RowFacts({ row, form, show, canObserve, onForm }: {
               {SOURCE_LABEL[item.source]} {amount(item.value, item.currency)} — {item.reason}
               {" "}(gekozen {formatDateTime(item.recorded_at)}
               {item.withdrawn_at && `; ingetrokken ${formatDateTime(item.withdrawn_at)}: ${item.withdrawal_reason ?? ""}`})
+              {!item.withdrawn_at && item.id !== choice?.id && (
+                <>{" "}<button type="button" className="link"
+                  onClick={() => onForm({ kind: "withdraw-choice", key, target: item })}>Keuze intrekken</button></>
+              )}
             </li>
           ))}</ul>
         </details>

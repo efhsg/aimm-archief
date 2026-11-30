@@ -23,7 +23,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import create_engine, make_url, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import ProgrammingError
 from test_evidence_integration import FakeEodhd
 from test_evidence_normalization import fundamentals_payload
 from test_kalender_integration import _legacy_identifier
@@ -34,6 +34,7 @@ from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
+from aimm.application.verwijderen import Bevestiging, GevolgenGewijzigdError, document_verwijderen
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
@@ -182,6 +183,23 @@ def _scalar(url: str, query: str) -> object:
         engine.dispose()
 
 
+def _withdraw_document(url: str, document_id: str) -> None:
+    """Als eigenaar: een waarneming alleen houdt verwijderen niet meer tegen."""
+    engine = create_engine(url, hide_parameters=True)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text("INSERT INTO evidence.document_withdrawals (document_id) VALUES (:id)"),
+                {"id": document_id},
+            )
+    finally:
+        engine.dispose()
+
+
+def _confirmed(observations: int) -> dict[str, str | int]:
+    return {"uitkomst": "verwijderen", "waarnemingen": observations, "ingetrokken_keuzes": 0}
+
+
 def _counts(url: str) -> object:
     """Waarnemingen, intrekkingen van waarnemingen en van documenten, en documenten."""
     return _scalar(
@@ -284,7 +302,7 @@ def test_elk_weigergeval_geeft_een_fout_en_schrijft_niets(
     elsewhere = _upload(client, other)
     withdrawn = _upload(client, security_id, b"Ingetrokken bron.\n\nTweede passage.\n")
     assert _record(runtime, capsys, security_id, withdrawn)[0] == 0
-    assert client.delete(_documents(security_id, withdrawn), headers=_HEADERS).status_code == 200
+    _withdraw_document(test_database_url, withdrawn)
     before = _counts(test_database_url)
 
     # Per regel één geval; dezelfde invoer met alleen deze afwijking slaagde hierboven.
@@ -416,7 +434,7 @@ def test_correctie_bewaart_de_betwiste_eodhd_waarde_zonder_netwerk(
     )
 
 
-def test_document_met_een_ingetrokken_waarneming_wordt_ingetrokken_en_niet_gewist(
+def test_document_met_alleen_een_ingetrokken_waarneming_gaat_na_bevestiging_met_haar_weg(
     runtime: Runtime,
     client: TestClient,
     capsys: pytest.CaptureFixture[str],
@@ -426,19 +444,16 @@ def test_document_met_een_ingetrokken_waarneming_wordt_ingetrokken_en_niet_gewis
     security_id = _security(runtime)
     _calendar(runtime, security_id)
     referenced = _upload(client, security_id)
-    loose = _upload(client, security_id, b"Los document.\n\nZonder verwijzing.\n")
     assert _record(runtime, capsys, security_id, referenced)[0] == 0
     observation = _observation_id(runtime, security_id)
     withdraw = (str(security_id), str(observation), "--reden", "tikfout")
     assert _cli(runtime, capsys, "waarneming", "intrekken", *withdraw)[0] == 0
-    passages = _scalar(test_database_url, "SELECT count(*) FROM evidence.document_passages")
+    path = _documents(security_id, referenced)
 
-    first = client.delete(_documents(security_id, referenced), headers=_HEADERS)
-    second = client.delete(_documents(security_id, referenced), headers=_HEADERS)
-    wiped = client.delete(_documents(security_id, loose), headers=_HEADERS)
-    listed = client.get(_documents(security_id), headers=_HEADERS).json()
-    passage = client.get(f"{_documents(security_id, referenced)}/passages/1", headers=_HEADERS)
-    download = client.get(_documents(security_id, referenced), headers=_HEADERS)
+    unconfirmed = client.delete(path, headers=_HEADERS)
+    too_low = client.delete(path, params=_confirmed(0), headers=_HEADERS)
+    kept = _counts(test_database_url)
+    deleted = client.delete(path, params=_confirmed(1), headers=_HEADERS)
     readded = client.post(
         _documents(security_id),
         params={"filename": "opnieuw.txt", "source_type": "jaarverslag"},
@@ -446,23 +461,19 @@ def test_document_met_een_ingetrokken_waarneming_wordt_ingetrokken_en_niet_gewis
         headers=_HEADERS | {"Content-Type": "text/plain"},
     )
 
-    assert first.status_code == 200
-    withdrawn_at = first.json()["withdrawn_at"]
-    assert withdrawn_at is not None
-    assert (first.json()["id"], second.status_code) == (referenced, 200)
-    assert second.json()["withdrawn_at"] == withdrawn_at
-    assert wiped.status_code == 204
-    assert [(d["id"], d["withdrawn_at"]) for d in listed] == [(referenced, withdrawn_at)]
-    assert passage.json()["text"] == "Resultatenrekening, synthetisch."
-    assert download.content == _TEXT
-    assert (readded.status_code, readded.json()["id"]) == (200, referenced)
-    assert readded.json()["withdrawn_at"] == withdrawn_at
-    # Passages van het gewiste document zijn weg, die van het ingetrokken document niet.
-    assert _scalar(test_database_url, "SELECT count(*) FROM evidence.document_passages") == (
-        int(str(passages)) - 2
-    )
-    assert _counts(test_database_url) == [1, 1, 1, 1]
-    sha = str(listed[0]["sha256"])
+    assert (unconfirmed.status_code, too_low.status_code) == (409, 409)
+    assert too_low.json()["gevolgen"] == {
+        "uitkomst": "verwijderen",
+        "waarnemingen": 1,
+        "ingetrokken_keuzes": 0,
+        "tegenhouders": [],
+    }
+    assert kept == [1, 1, 0, 1]
+    assert deleted.status_code == 204
+    assert _counts(test_database_url) == [0, 0, 0, 1]
+    assert readded.status_code == 201
+    assert readded.json()["withdrawn_at"] is None
+    sha = str(readded.json()["sha256"])
     assert (tmp_path / "docs" / sha[:2] / sha).read_bytes() == _TEXT
 
 
@@ -498,7 +509,7 @@ def test_met_de_rechten_van_aimm_app_vastleggen_intrekken_en_nooit_wissen(
         try:
             params = {"id": document_id}
             with (
-                pytest.raises(IntegrityError, match="fk_manual_observations_document"),
+                pytest.raises(ProgrammingError, match="permission denied"),
                 engine.begin() as connection,
             ):
                 user = connection.execute(text("SELECT current_user")).scalar_one()
@@ -521,9 +532,8 @@ def test_met_de_rechten_van_aimm_app_vastleggen_intrekken_en_nooit_wissen(
 
     assert user == "aimm_app"
     assert recorded[0] == 0, recorded[2]
-    assert deleted.status_code == 200
-    assert deleted.json()["withdrawn_at"] is not None
-    assert _counts(test_database_url) == [1, 0, 1, 1]
+    assert deleted.status_code == 409
+    assert _counts(test_database_url) == [1, 0, 0, 1]
     assert privileges == [False, True, False] * 3
 
 
@@ -582,13 +592,18 @@ def test_gelijktijdig_vastleggen_en_verwijderen_laat_nooit_een_waarneming_zonder
             outcomes["record"] = error
 
     def delete() -> None:
-        outcomes["delete"] = use_cases.delete_document(
-            runtime.evidence,
-            runtime.document_storage,
-            runtime.document_file_lock,
-            security_id,
-            document_id,
-        )
+        try:
+            outcomes["delete"] = document_verwijderen(
+                runtime.dossier,
+                runtime.evidence,
+                runtime.document_storage,
+                runtime.document_file_lock,
+                security_id,
+                document_id,
+                Bevestiging("verwijderen"),
+            )
+        except GevolgenGewijzigdError as error:
+            outcomes["delete"] = error
 
     _race(
         runtime,
@@ -603,11 +618,10 @@ def test_gelijktijdig_vastleggen_en_verwijderen_laat_nooit_een_waarneming_zonder
         assert isinstance(outcomes["record"], InvalidObservationError)
         assert _counts(test_database_url) == [0, 0, 0, 0]
     else:
+        # De waarneming kwam eerst: verwijderen zou meer wissen dan bevestigd.
         assert isinstance(outcomes["record"], ManualObservation)
-        withdrawn = outcomes["delete"]
-        assert isinstance(withdrawn, Document)
-        assert withdrawn.withdrawn_at is not None
-        assert _counts(test_database_url) == [1, 0, 1, 1]
+        assert isinstance(outcomes["delete"], GevolgenGewijzigdError)
+        assert _counts(test_database_url) == [1, 0, 0, 1]
     orphans = _scalar(
         test_database_url,
         "SELECT count(*) FROM evidence.manual_observations o "
@@ -616,11 +630,11 @@ def test_gelijktijdig_vastleggen_en_verwijderen_laat_nooit_een_waarneming_zonder
     assert orphans == 0
 
 
-def test_gelijktijdig_intrekken_weigert_daarna_een_nieuwe_waarneming(
+def test_gelijktijdig_verwijderen_weigert_daarna_een_nieuwe_waarneming(
     runtime: Runtime, client: TestClient, monkeypatch: pytest.MonkeyPatch, test_database_url: str
 ) -> None:
-    """Met een bestaande verwijzing trekt verwijderen het document in; wie daarop wachtte
-    om vast te leggen, ziet na de lock de intrekking en legt niets vast."""
+    """Verwijderen neemt de bestaande waarneming mee; wie daarop wachtte om vast te leggen,
+    vindt na de lock geen document meer en legt niets vast."""
     security_id = _security(runtime)
     _calendar(runtime, security_id)
     document_id = UUID(_upload(client, security_id))
@@ -639,13 +653,18 @@ def test_gelijktijdig_intrekken_weigert_daarna_een_nieuwe_waarneming(
             outcomes["record"] = error
 
     def delete() -> None:
-        outcomes["delete"] = use_cases.delete_document(
-            runtime.evidence,
-            runtime.document_storage,
-            runtime.document_file_lock,
-            security_id,
-            document_id,
-        )
+        try:
+            outcomes["delete"] = document_verwijderen(
+                runtime.dossier,
+                runtime.evidence,
+                runtime.document_storage,
+                runtime.document_file_lock,
+                security_id,
+                document_id,
+                Bevestiging("verwijderen", waarnemingen=1),
+            )
+        except GevolgenGewijzigdError as error:
+            outcomes["delete"] = error
 
     _race(
         runtime,
@@ -655,9 +674,9 @@ def test_gelijktijdig_intrekken_weigert_daarna_een_nieuwe_waarneming(
         threading.Thread(target=delete),
     )
 
-    assert isinstance(outcomes["delete"], Document)
+    assert outcomes["delete"] is None
     assert isinstance(outcomes["record"], InvalidObservationError)
-    assert _counts(test_database_url) == [1, 0, 1, 1]
+    assert _counts(test_database_url) == [0, 0, 0, 0]
 
 
 def test_ambigue_eodhd_bron_weigert_alleen_een_correctie_zonder_request(

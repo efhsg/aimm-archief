@@ -295,8 +295,12 @@ Handmatige waarnemingen met documentvindplaats (`evidence.manual_observations`, 
 intrekkingen in eigen tabellen, alleen toevoegen) zijn de derde bronsoort `document`.
 `Evidence.record_observation` toetst en legt vast onder een gedeelde rijvergrendeling op het
 document; de verwijzende sleutel naar `evidence.documents` heeft geen cascade.
-`use_cases.delete_document` is de enige plek die kiest tussen wissen en intrekken: met een
-verwijzende waarneming krijgt het document een rij in `evidence.document_withdrawals`.
+`verwijderen.document_verwijderen` is de enige plek die kiest tussen wissen en intrekken: met
+een tegenhouder (niet-ingetrokken keuze op een waarneming, snapshot met zo'n bron of citaat)
+krijgt het document een rij in `evidence.document_withdrawals`; anders wist
+`evidence.delete_document` (migratie 0032, met bevestigd verlies 0033) het met waarnemingen en ingetrokken keuzes erop.
+Een keuze of snapshot met een documentbron vergrendelt het document gedeeld (trigger
+`document_source`), zodat een eerst vastgelegde tegenhouder het verwijderen tegenhoudt.
 Keuze en snapshot (F2.9): `Evidence.record_choice` is de enige plek waar gekozen wordt; de
 keuze (`evidence.choices`, intrekken in `evidence.choice_withdrawals`) bewaart de gekozen
 waarde zelf. `Evidence.make_snapshot` leest keuzes en bevestiging, bepaalt met de rekenkern
@@ -353,8 +357,8 @@ elke verwijzing buiten de documentmap. Application controleert het aandeel via
 Securities; Evidence kent aandelen alleen als ID. Controleren, hashen en het bestand
 wegschrijven (`DocumentStorage`) gebeuren buiten een open transactie; Application opent
 alleen korte transacties voor opzoeken en vastleggen van de metadata. Verwijderen
-(`use_cases.delete_document`) haalt passages, extractie en document expliciet in één
-transactie weg; daarna, buiten die transactie, verwijdert `DocumentStorage` het bestand als
+(`verwijderen.document_verwijderen`) toetst de bevestigde uitkomst en aantallen onder de
+documentlock en wist via de Evidence-databasefunctie in één transactie; daarna, buiten die transactie, verwijdert `DocumentStorage` het bestand als
 geen document het meer gebruikt. Toevoegen (wegschrijven tot en met de commit) en dat
 opruimen delen een advisory lock per bestand (`Runtime.document_file_lock`); een mislukt
 opruimen laat een wees-bestand achter, nooit een document zonder bestand. Zie [gebruik](README.md#documenten-per-aandeel-f24).
@@ -492,7 +496,8 @@ Intelligence toetst de velden (`check_onderbouwing`), Application toetst elke br
 `Evidence.passage` en laat Evidence haar vastleggen (`Evidence.cite`, tabel
 `evidence.citations`): tekst, vindplaats en extractierevisie, onveranderlijk, in dezelfde
 transactie als de aanbeveling. Citeren vergrendelt het document gedeeld, zoals een waarneming;
-`use_cases.delete_document` trekt een geciteerd document daarom in in plaats van het te wissen.
+`verwijderen.document_verwijderen` trekt een geciteerd document daarom in in plaats van het te
+wissen; het label noemt het analysenummer via Equity Intelligence (`citing_runs`).
 
 ### Gedeelde zoekcode
 

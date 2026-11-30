@@ -190,6 +190,8 @@ class _EquityIntelligenceStore(Protocol):
 
     def delete_analysis_records(self, security_id: UUID) -> None: ...
 
+    def citing_runs(self, citation_ids: tuple[UUID, ...]) -> dict[UUID, UUID]: ...
+
     def delete_analyses(self, security_id: UUID, run_ids: tuple[UUID, ...]) -> tuple[UUID, ...]: ...
 
     def notes(self, security_id: UUID) -> list[NoteSummary]:
@@ -429,6 +431,10 @@ class EquityIntelligence:
 
     def delete_analysis_records(self, security_id: UUID) -> None:
         self._store.delete_analysis_records(security_id)
+
+    def citing_runs(self, citation_ids: tuple[UUID, ...]) -> dict[UUID, UUID]:
+        """Per citaat de run van de aanbeveling die het citeert; een ongeciteerd ontbreekt."""
+        return self._store.citing_runs(citation_ids)
 
     def delete_analyses(self, security_id: UUID, run_ids: tuple[UUID, ...]) -> tuple[UUID, ...]:
         """Wis aanbevelingen en beslissingen van deze runs van het aandeel, na de runs te

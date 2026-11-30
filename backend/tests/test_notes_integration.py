@@ -288,8 +288,11 @@ def test_bronverwijzingen_nieuw_bestaand_verwijderd_en_ingetrokken(
 
     content = _content("Met bron", reference=(document_id, 1))
     note_id = _create(client, security_id, content)["id"]
+    # Een notitie houdt verwijderen niet tegen; zonder waarnemingen bevestigt Erwin nul verlies.
     deleted = client.delete(
-        f"/api/v1/securities/{security_id}/documents/{document_id}", headers=_HEADERS
+        f"/api/v1/securities/{security_id}/documents/{document_id}",
+        params={"uitkomst": "verwijderen", "waarnemingen": 0, "ingetrokken_keuzes": 0},
+        headers=_HEADERS,
     )
     assert deleted.status_code == 204
     read = client.get(_notes(security_id, note_id), headers=_HEADERS).json()

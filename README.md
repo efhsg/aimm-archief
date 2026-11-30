@@ -922,22 +922,26 @@ woordgroep treft zo alleen woorden die in de tekst naast elkaar staan (`"tax inc
 |---|---|
 | Zoeken in de uitgelezen tekst van de documenten van het aandeel | `GET /api/v1/securities/{id}/passages?q=<zoekterm>` |
 
-**Verwijderen.** **Verwijderen** bij een document vraagt eerst om bevestiging; die noemt
-de bestandsnaam en zegt dat verwijderen niet ongedaan te maken is. Na **Definitief
-verwijderen** zijn het document, zijn extractie en zijn passages in één transactie weg
-(`DELETE /api/v1/securities/{id}/documents/{document_id}`, antwoord 204); een open
-leesweergave van dat document sluit en de lijst ververst. Een onbekend document, een al
-verwijderd document of een document van een ander aandeel geeft 404 en wijzigt niets.
-Hetzelfde bestand kan daarna opnieuw worden toegevoegd, als nieuw document met een nieuwe
-extractie. Er is geen prullenbak.
+**Verwijderen.** **Verwijderen** staat bij elk document, ook een ingetrokken. Het blok leest
+de gevolgen opnieuw (`gevolgen` per document in de lijst) en noemt wat meegaat of wat het
+tegenhoudt. Gebruikt niets blijvends het document, dan zijn na **Definitief verwijderen** in
+één transactie weg: het document met herkomst, extractie, passages, intrekking en cijferruns,
+alle waarnemingen erop (ook ingetrokken) en de ingetrokken keuzes daarop
+(`DELETE /api/v1/securities/{id}/documents/{document_id}?uitkomst=verwijderen&waarnemingen=<n>&ingetrokken_keuzes=<m>`,
+antwoord 204). Zou verwijderen meer wissen dan bevestigd, of werd een bevestigd intrekken
+intussen verwijderen, dan volgt 409 met de actuele gevolgen en verandert niets; het blok vraagt
+opnieuw bevestiging. Een onbekend document, een al verwijderd document of een document van een
+ander aandeel geeft 404 en wijzigt niets. Hetzelfde bestand kan daarna opnieuw worden
+toegevoegd, als nieuw document met een nieuwe extractie. Er is geen prullenbak.
 
-**Intrekken.** Verwijst een [handmatige waarneming](#handmatige-waarneming-met-documentvindplaats-f29)
-(ook een ingetrokken) naar het document, dan wordt het niet gewist maar ingetrokken
-(antwoord 200 met het document en zijn intrekmoment `withdrawn_at`). Bestand, extractie en
-passages blijven; het document staat met de status ingetrokken in het dossier, zonder knop
-**Verwijderen**, en blijft te openen en te lezen. Opnieuw verwijderen verandert niets;
-hetzelfde bestand opnieuw toevoegen geeft het ingetrokken document terug. De bevestigingsvraag
-noemt dit (zie [MVP](project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek)).
+**Intrekken.** Houdt een niet-ingetrokken keuze op een
+[waarneming](#handmatige-waarneming-met-documentvindplaats-f29) van het document, een snapshot
+met zo'n bron of een citaat in een analyse het tegen, dan wordt het document niet gewist maar
+ingetrokken (antwoord 200 met het document, zijn intrekmoment `withdrawn_at` en `tegenhouders`
+met soort en label, zoals `keuze voor netto_omzet 2025`). Bestand, extractie en passages
+blijven; opnieuw intrekken verandert niets. Het keuzelabel opent in Bevestiging het intrekken
+van precies die keuze, ook uit Geschiedenis; daarna is het document te verwijderen (zie
+[MVP](project/aimm_mvp.md#documentinhoud-en-kwalitatief-onderzoek)).
 
 **Gedeelde bestanden.** Hetzelfde bestand bij twee aandelen is één bestand in de
 documentmap. Na het verwijderen, en pas na de commit, verdwijnt het bestand alleen als

@@ -1140,7 +1140,7 @@
     "/api/v1/securities/{security_id}/documents": {
       "get": {
         "summary": "List Documents",
-        "description": "Nieuwste eerst.",
+        "description": "Nieuwste eerst, elk met de gevolgen van verwijderen.",
         "operationId": "list_documents_api_v1_securities__security_id__documents_get",
         "security": [
           {
@@ -1170,7 +1170,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/DocumentResponse"
+                    "$ref": "#/components/schemas/DocumentListItemResponse"
                   },
                   "title": "Response List Documents Api V1 Securities  Security Id  Documents Get"
                 }
@@ -1467,7 +1467,7 @@
       },
       "delete": {
         "summary": "Delete Document",
-        "description": "Verwijdert het document met zijn extractie en passages; niet ongedaan te maken.\nHet bestand verdwijnt alleen als geen ander document dezelfde inhoud heeft.\n\nVerwijst een handmatige waarneming naar het document, dan wordt het ingetrokken:\nhet blijft met bestand en tekst bestaan en komt terug met zijn intrekmoment.",
+        "description": "Verwijdert het document met herkomst, tekst, cijferruns, alle waarnemingen erop en\nhun ingetrokken keuzes; niet ongedaan te maken. Alleen met de bevestigde `uitkomst` en\nminstens de actuele aantallen (zie `gevolgen` in de lijst). Het bestand verdwijnt\nalleen als geen ander document dezelfde inhoud heeft.\n\nHoudt een keuze, snapshot of citaat het tegen, dan wordt het ingetrokken: het blijft\nmet bestand en tekst bestaan en komt terug met zijn intrekmoment en tegenhouders.",
         "operationId": "delete_document_api_v1_securities__security_id__documents__document_id__delete",
         "security": [
           {
@@ -1497,11 +1497,53 @@
               "format": "uuid",
               "title": "Document Id"
             }
+          },
+          {
+            "name": "uitkomst",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "verwijderen",
+                    "intrekken"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uitkomst"
+            }
+          },
+          {
+            "name": "waarnemingen",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Waarnemingen"
+            }
+          },
+          {
+            "name": "ingetrokken_keuzes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Ingetrokken Keuzes"
+            }
           }
         ],
         "responses": {
           "204": {
-            "description": "Gewist met extractie en passages"
+            "description": "Verwijderd met alles erop"
           },
           "401": {
             "description": "Niet ontgrendeld"
@@ -1513,11 +1555,21 @@
             "description": "Onbekend"
           },
           "200": {
-            "description": "Ingetrokken: een waarneming verwijst naar het document",
+            "description": "Ingetrokken: een keuze, snapshot of citaat gebruikt het document",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentResponse"
+                  "$ref": "#/components/schemas/DocumentIngetrokkenResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Meer verlies dan bevestigd, of intrekken werd verwijderen; niets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDeleteConflictResponse"
                 }
               }
             }
@@ -6010,6 +6062,278 @@
         "title": "DividendYear",
         "description": "Som van de dividenden per aandeel in één kalenderjaar van de ex-datum en één valuta.\n\n`amount` is None als een dividend van dat jaar en die valuta geen bedrag heeft; dan is de\nsom onbekend. De valuta komt uit de normalisatie, die bij een dividend zonder geleverde\nvaluta die van de notering invult."
       },
+      "DocumentDeleteConflictResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "gevolgen": {
+            "$ref": "#/components/schemas/VerwijdergevolgenResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "gevolgen"
+        ],
+        "title": "DocumentDeleteConflictResponse",
+        "description": "409: de actuele gevolgen; bevestig opnieuw met precies deze uitkomst en aantallen."
+      },
+      "DocumentIngetrokkenResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "security_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Security Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "text/html",
+              "text/plain"
+            ],
+            "title": "Media Type"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "added_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Added At"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "jaarverslag",
+              "kwartaalbericht",
+              "transcript",
+              "presentatie",
+              "toezichthouder",
+              "statistiek",
+              "overig"
+            ],
+            "title": "Source Type"
+          },
+          "source_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Description"
+          },
+          "extraction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          },
+          "origins": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentOriginResponse"
+            },
+            "type": "array",
+            "title": "Origins"
+          },
+          "figures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FigureRunResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tegenhouders": {
+            "items": {
+              "$ref": "#/components/schemas/TegenhouderResponse"
+            },
+            "type": "array",
+            "title": "Tegenhouders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "security_id",
+          "filename",
+          "media_type",
+          "size_bytes",
+          "sha256",
+          "added_at",
+          "source_type",
+          "source_description",
+          "extraction",
+          "withdrawn_at",
+          "origins",
+          "figures",
+          "tegenhouders"
+        ],
+        "title": "DocumentIngetrokkenResponse",
+        "description": "200 op verwijderen: het ingetrokken document en wat het tegenhoudt."
+      },
+      "DocumentListItemResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "security_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Security Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "text/html",
+              "text/plain"
+            ],
+            "title": "Media Type"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "added_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Added At"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "jaarverslag",
+              "kwartaalbericht",
+              "transcript",
+              "presentatie",
+              "toezichthouder",
+              "statistiek",
+              "overig"
+            ],
+            "title": "Source Type"
+          },
+          "source_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Description"
+          },
+          "extraction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          },
+          "origins": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentOriginResponse"
+            },
+            "type": "array",
+            "title": "Origins"
+          },
+          "figures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FigureRunResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gevolgen": {
+            "$ref": "#/components/schemas/VerwijdergevolgenResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "security_id",
+          "filename",
+          "media_type",
+          "size_bytes",
+          "sha256",
+          "added_at",
+          "source_type",
+          "source_description",
+          "extraction",
+          "withdrawn_at",
+          "origins",
+          "figures",
+          "gevolgen"
+        ],
+        "title": "DocumentListItemResponse",
+        "description": "Een document in de lijst, met wat verwijderen nu zou doen."
+      },
       "DocumentOriginResponse": {
         "properties": {
           "requested_url": {
@@ -9947,6 +10271,36 @@
         ],
         "title": "TeWissenAnalyseResponse"
       },
+      "TegenhouderResponse": {
+        "properties": {
+          "soort": {
+            "type": "string",
+            "enum": [
+              "keuze",
+              "snapshot",
+              "citaat"
+            ],
+            "title": "Soort"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "soort",
+          "id",
+          "label"
+        ],
+        "title": "TegenhouderResponse",
+        "description": "Wat verwijderen tegenhoudt: `keuze voor <begrip> <periode>`, `snapshot van <peildatum>`\nof `citaat in analyse nr. <n>`; `id` is dat van de keuze, het snapshot of het citaat."
+      },
       "Uitkomst": {
         "type": "string",
         "enum": [
@@ -10044,6 +10398,42 @@
           "ongewijzigd"
         ],
         "title": "VariantEffect"
+      },
+      "VerwijdergevolgenResponse": {
+        "properties": {
+          "uitkomst": {
+            "type": "string",
+            "enum": [
+              "verwijderen",
+              "intrekken"
+            ],
+            "title": "Uitkomst"
+          },
+          "waarnemingen": {
+            "type": "integer",
+            "title": "Waarnemingen"
+          },
+          "ingetrokken_keuzes": {
+            "type": "integer",
+            "title": "Ingetrokken Keuzes"
+          },
+          "tegenhouders": {
+            "items": {
+              "$ref": "#/components/schemas/TegenhouderResponse"
+            },
+            "type": "array",
+            "title": "Tegenhouders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uitkomst",
+          "waarnemingen",
+          "ingetrokken_keuzes",
+          "tegenhouders"
+        ],
+        "title": "VerwijdergevolgenResponse",
+        "description": "Wat verwijderen nu doet. `intrekken` bij een tegenhouder; anders `verwijderen`, met de\nwaarnemingen (ook ingetrokken) en ingetrokken keuzes die meegaan."
       },
       "WithdrawalRequest": {
         "properties": {

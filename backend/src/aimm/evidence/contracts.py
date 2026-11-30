@@ -1743,6 +1743,32 @@ class SnapshotInUseError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class DocumentBlocker:
+    """Wat verwijderen van een document tegenhoudt: een niet-ingetrokken keuze op een
+    waarneming van het document (`keuze voor <begrip> <periode>`) of een snapshot met zo'n
+    bron (`snapshot van <peildatum>`)."""
+
+    kind: Literal["keuze", "snapshot"]
+    id: UUID
+    label: str
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentUse:
+    """Wat verwijderen van een document meeneemt en wat het tegenhoudt.
+
+    `observations` telt alle waarnemingen op het document (ook ingetrokken), `withdrawn_choices`
+    de ingetrokken keuzes erop. `blockers` zijn keuzes en snapshots (oudste eerst), `citations`
+    de citaten naar het document; Application geeft die hun label.
+    """
+
+    observations: int
+    withdrawn_choices: int
+    blockers: tuple[DocumentBlocker, ...]
+    citations: tuple[UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class HeadlessReading:
     output: object = None
     cli_version: str | None = None

@@ -318,7 +318,7 @@ export interface paths {
         };
         /**
          * List Documents
-         * @description Nieuwste eerst.
+         * @description Nieuwste eerst, elk met de gevolgen van verwijderen.
          */
         get: operations["list_documents_api_v1_securities__security_id__documents_get"];
         put?: never;
@@ -371,11 +371,13 @@ export interface paths {
         post?: never;
         /**
          * Delete Document
-         * @description Verwijdert het document met zijn extractie en passages; niet ongedaan te maken.
-         *     Het bestand verdwijnt alleen als geen ander document dezelfde inhoud heeft.
+         * @description Verwijdert het document met herkomst, tekst, cijferruns, alle waarnemingen erop en
+         *     hun ingetrokken keuzes; niet ongedaan te maken. Alleen met de bevestigde `uitkomst` en
+         *     minstens de actuele aantallen (zie `gevolgen` in de lijst). Het bestand verdwijnt
+         *     alleen als geen ander document dezelfde inhoud heeft.
          *
-         *     Verwijst een handmatige waarneming naar het document, dan wordt het ingetrokken:
-         *     het blijft met bestand en tekst bestaan en komt terug met zijn intrekmoment.
+         *     Houdt een keuze, snapshot of citaat het tegen, dan wordt het ingetrokken: het blijft
+         *     met bestand en tekst bestaan en komt terug met zijn intrekmoment en tegenhouders.
          */
         delete: operations["delete_document_api_v1_securities__security_id__documents__document_id__delete"];
         options?: never;
@@ -1694,6 +1696,108 @@ export interface components {
             currency: string | null;
             /** Amount */
             amount: string | null;
+        };
+        /**
+         * DocumentDeleteConflictResponse
+         * @description 409: de actuele gevolgen; bevestig opnieuw met precies deze uitkomst en aantallen.
+         */
+        DocumentDeleteConflictResponse: {
+            /** Detail */
+            detail: string;
+            gevolgen: components["schemas"]["VerwijdergevolgenResponse"];
+        };
+        /**
+         * DocumentIngetrokkenResponse
+         * @description 200 op verwijderen: het ingetrokken document en wat het tegenhoudt.
+         */
+        DocumentIngetrokkenResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Security Id
+             * Format: uuid
+             */
+            security_id: string;
+            /** Filename */
+            filename: string;
+            /**
+             * Media Type
+             * @enum {string}
+             */
+            media_type: "application/pdf" | "text/html" | "text/plain";
+            /** Size Bytes */
+            size_bytes: number;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "jaarverslag" | "kwartaalbericht" | "transcript" | "presentatie" | "toezichthouder" | "statistiek" | "overig";
+            /** Source Description */
+            source_description: string | null;
+            extraction: components["schemas"]["ExtractionResponse"] | null;
+            /** Withdrawn At */
+            withdrawn_at: string | null;
+            /** Origins */
+            origins: components["schemas"]["DocumentOriginResponse"][];
+            figures: components["schemas"]["FigureRunResponse"] | null;
+            /** Tegenhouders */
+            tegenhouders: components["schemas"]["TegenhouderResponse"][];
+        };
+        /**
+         * DocumentListItemResponse
+         * @description Een document in de lijst, met wat verwijderen nu zou doen.
+         */
+        DocumentListItemResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Security Id
+             * Format: uuid
+             */
+            security_id: string;
+            /** Filename */
+            filename: string;
+            /**
+             * Media Type
+             * @enum {string}
+             */
+            media_type: "application/pdf" | "text/html" | "text/plain";
+            /** Size Bytes */
+            size_bytes: number;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "jaarverslag" | "kwartaalbericht" | "transcript" | "presentatie" | "toezichthouder" | "statistiek" | "overig";
+            /** Source Description */
+            source_description: string | null;
+            extraction: components["schemas"]["ExtractionResponse"] | null;
+            /** Withdrawn At */
+            withdrawn_at: string | null;
+            /** Origins */
+            origins: components["schemas"]["DocumentOriginResponse"][];
+            figures: components["schemas"]["FigureRunResponse"] | null;
+            gevolgen: components["schemas"]["VerwijdergevolgenResponse"];
         };
         /**
          * DocumentOriginResponse
@@ -3373,6 +3477,25 @@ export interface components {
             /** Nummer */
             nummer: number;
         };
+        /**
+         * TegenhouderResponse
+         * @description Wat verwijderen tegenhoudt: `keuze voor <begrip> <periode>`, `snapshot van <peildatum>`
+         *     of `citaat in analyse nr. <n>`; `id` is dat van de keuze, het snapshot of het citaat.
+         */
+        TegenhouderResponse: {
+            /**
+             * Soort
+             * @enum {string}
+             */
+            soort: "keuze" | "snapshot" | "citaat";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+        };
         /** @enum {string} */
         Uitkomst: "KOPEN" | "HOUDEN" | "AFBOUWEN" | "VERKOPEN" | "ONVOLDOENDE BASIS";
         /** UnlockRequest */
@@ -3402,6 +3525,24 @@ export interface components {
             uitkomst: components["schemas"]["AnalyseDocument"];
             /** Ongewijzigd */
             ongewijzigd: boolean;
+        };
+        /**
+         * VerwijdergevolgenResponse
+         * @description Wat verwijderen nu doet. `intrekken` bij een tegenhouder; anders `verwijderen`, met de
+         *     waarnemingen (ook ingetrokken) en ingetrokken keuzes die meegaan.
+         */
+        VerwijdergevolgenResponse: {
+            /**
+             * Uitkomst
+             * @enum {string}
+             */
+            uitkomst: "verwijderen" | "intrekken";
+            /** Waarnemingen */
+            waarnemingen: number;
+            /** Ingetrokken Keuzes */
+            ingetrokken_keuzes: number;
+            /** Tegenhouders */
+            tegenhouders: components["schemas"]["TegenhouderResponse"][];
         };
         /** WithdrawalRequest */
         WithdrawalRequest: {
@@ -4469,7 +4610,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DocumentResponse"][];
+                    "application/json": components["schemas"]["DocumentListItemResponse"][];
                 };
             };
             /** @description Niet ontgrendeld */
@@ -4696,7 +4837,11 @@ export interface operations {
     };
     delete_document_api_v1_securities__security_id__documents__document_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                uitkomst?: ("verwijderen" | "intrekken") | null;
+                waarnemingen?: number;
+                ingetrokken_keuzes?: number;
+            };
             header?: never;
             path: {
                 security_id: string;
@@ -4706,16 +4851,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Ingetrokken: een waarneming verwijst naar het document */
+            /** @description Ingetrokken: een keuze, snapshot of citaat gebruikt het document */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DocumentResponse"];
+                    "application/json": components["schemas"]["DocumentIngetrokkenResponse"];
                 };
             };
-            /** @description Gewist met extractie en passages */
+            /** @description Verwijderd met alles erop */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -4742,6 +4887,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Meer verlies dan bevestigd, of intrekken werd verwijderen; niets */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDeleteConflictResponse"];
+                };
             };
             /** @description Validation Error */
             422: {
