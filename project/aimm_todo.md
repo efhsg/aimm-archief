@@ -55,7 +55,7 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 - [x] **Volgmoment uit kalender en run.** Volgmoment wordt M uit boekjaarkalender en run, ook zonder aanbeveling; de AI vraagt het niet meer. Gereviewd in speclus-run 250. [Spec](../.ai/features/.archive/volgmoment-model/spec.md) · [Bouwverslag](../.ai/features/.archive/volgmoment-model/implementation.md)
 
-- [ ] **Bugfix 05 — labels van tegenhouders.** Het verwijderblok bij Documenten toont begrip en peildatum in gewone tekst in plaats van sleutel en ISO-datum; de API levert velden in plaats van een label. [Rapport](../.ai/bugfix/.archive/05-tegenhouderlabels/report.md)
+- [x] **Bugfix 05 — labels van tegenhouders.** Het verwijderblok bij Documenten toont begrip en peildatum in gewone tekst in plaats van sleutel en ISO-datum; de API levert velden in plaats van een label. [Rapport](../.ai/bugfix/.archive/05-tegenhouderlabels/report.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
