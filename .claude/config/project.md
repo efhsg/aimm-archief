@@ -47,6 +47,8 @@ staan in de [README](../../README.md).
 | Laag 1 (ook CI) | `sh scripts/check.sh` |
 | Formatteren | `cd backend && uv run --locked ruff format .` |
 | API-typen genereren | `sh scripts/api-types.sh` (OpenAPI-export naar `frontend/src/generated/`) |
+| Gerichte integratietest | `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/<bestand>.py` (wist alleen de testdatabases) |
+| Tekst uit een PDF | `docker compose run --rm -T --no-deps --entrypoint pdftotext test -layout - - < <bestand>.pdf` |
 
 Een dependency toevoegen of bijwerken is een bewuste handeling (`uv add`,
 `pnpm add`); controleer daarna de lockfilediff. Bewerk lockfiles nooit met de hand.
