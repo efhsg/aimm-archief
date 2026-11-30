@@ -298,7 +298,7 @@ document; de verwijzende sleutel naar `evidence.documents` heeft geen cascade.
 `verwijderen.document_verwijderen` is de enige plek die kiest tussen wissen en intrekken: met
 een tegenhouder (niet-ingetrokken keuze op een waarneming, snapshot met zo'n bron of citaat)
 krijgt het document een rij in `evidence.document_withdrawals`; anders wist
-`evidence.delete_document` (migratie 0032) het met waarnemingen en ingetrokken keuzes erop.
+`evidence.delete_document` (migratie 0032, met bevestigd verlies 0033) het met waarnemingen en ingetrokken keuzes erop.
 Een keuze of snapshot met een documentbron vergrendelt het document gedeeld (trigger
 `document_source`), zodat een eerst vastgelegde tegenhouder het verwijderen tegenhoudt.
 Keuze en snapshot (F2.9): `Evidence.record_choice` is de enige plek waar gekozen wordt; de

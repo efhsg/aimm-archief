@@ -27,7 +27,7 @@ Boekjaarkalender (F2.9): `Evidence.record_fiscal_period` toetst een periode met
 
 Verwijderen (document-volledig-verwijderen): `Evidence.document_use` vergrendelt het document
 en zegt wat verwijderen meeneemt en wat het tegenhoudt; `Evidence.delete_document` wist het met
-alles erop via de databasefunctie (migratie 0032), in de transactie van de aanroeper, en
+alles erop via de databasefunctie (migratie 0033), in de transactie van de aanroeper, en
 alleen als niet meer verdwijnt dan bevestigd.
 `DocumentStorage.remove` verwijdert daarna, buiten die transactie, het bestand als
 `Evidence.file_in_use` zegt dat geen document het nog gebruikt. Met een tegenhouder trekt

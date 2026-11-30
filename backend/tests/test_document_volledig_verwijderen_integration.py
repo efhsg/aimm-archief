@@ -18,6 +18,8 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import create_engine, text
@@ -576,3 +578,30 @@ def test_rechtstreeks_wissen_of_een_ander_aandeel_wijzigt_niets(
     assert rechten == [0] * len(_TABELLEN)
     assert [r.status_code for r in vreemd] == [404, 404]
     assert _dump(url) == voor
+
+
+@pytest.mark.parametrize("test_database_url", ["0032"], indirect=True)
+@pytest.mark.schema_wijziging
+def test_een_database_op_0032_krijgt_bij_upgrade_de_toets_op_bevestigd_verlies(
+    opzet: _Opzet, app: TestClient, test_database_url: str
+) -> None:
+    url = test_database_url
+    functies = (
+        "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+        "WHERE n.nspname = 'evidence' AND p.proname = 'delete_document' AND p.pronargs = :n"
+    )
+    assert (_rijen(url, functies, n=2), _rijen(url, functies, n=4)) == (1, 0)
+
+    command.upgrade(Config("alembic.ini"), "head")
+
+    assert (_rijen(url, functies, n=2), _rijen(url, functies, n=4)) == (0, 1)
+    gevolgen = _gevolgen(app, opzet.ahold, opzet.document)
+    voor = _dump(url)
+    response = _verwijder(app, opzet.ahold, opzet.document, gevolgen | {"waarnemingen": 1})
+    assert response.status_code == 409
+    assert _dump(url) == voor
+    assert _verwijder(app, opzet.ahold, opzet.document, gevolgen).status_code == 204
+    assert (
+        _rijen(url, "SELECT count(*) FROM evidence.documents WHERE id = :id", id=opzet.document)
+        == 0
+    )

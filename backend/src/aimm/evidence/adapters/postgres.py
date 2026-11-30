@@ -1521,7 +1521,7 @@ class PostgresEvidenceStore:
     def delete_document(
         self, security_id: UUID, document_id: UUID, observations: int, choices: int
     ) -> tuple[str, str] | None:
-        # Via de databasefunctie uit migratie 0032: zij vergrendelt, toetst tegenhouders en
+        # Via de databasefunctie uit migratie 0033: zij vergrendelt, toetst tegenhouders en
         # aantallen en wist alles in volgorde; aimm_app heeft op deze tabellen geen DELETE-recht.
         row = self._session.execute(
             text(
