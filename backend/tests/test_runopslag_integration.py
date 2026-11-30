@@ -16,6 +16,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from legacy_advies_fixture import vooraf_vullen, vooraf_vullen_cli
 from sqlalchemy.exc import ProgrammingError
 from test_analytics import JAAR, _ev_invoer, _invoer, _met_verkoop, _verkoop
 from test_evidence_integration import _import as import_market
@@ -35,7 +36,6 @@ from aimm.analytics.contracts import FcfeVerkoop
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.analytics.runs import json_tekst, json_waarde, lees_document
 from aimm.application import use_cases
-from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.equity_intelligence.adapters.postgres import PostgresEquityIntelligenceStore
@@ -1073,8 +1073,7 @@ def test_advies_en_beslissing_per_run(  # noqa: PLR0913, PLR0915, PLR0917 — tr
     _exacte_koopgrenzen(test_database_url, ouder, variant)
 
     def advies(run: str, **overrides: object) -> tuple[int, str, str]:
-        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(_ADVIES | overrides)))
-        return _cli(app_runtime, capsys, "aanbeveling", "vastleggen", run)
+        return vooraf_vullen_cli(app_runtime, run, _ADVIES | overrides)
 
     client = _client(app_runtime)
     basis = f"/api/v1/securities/{effect}/analyses"
@@ -1392,7 +1391,7 @@ def test_v4_advies_volgt_opgeslagen_q_toets(  # noqa: PLR0913, PLR0917 — fixtu
     assert cast(Document, opgeslagen.uitvoer["q_toets"])["status"] == toets
     advies = AanbevelingInput("KOPEN", "Proefthese", ("Proefaanname",), "Tegenbewijs", "Proef")
     if toets == "q gehaald":
-        assert aanbeveling_vastleggen(runtime.dossier, UUID(run), advies).uitkomst == "KOPEN"
+        assert vooraf_vullen(runtime.dossier, UUID(run), advies).uitkomst == "KOPEN"
     else:
         with pytest.raises(ValueError, match="KOPEN vereist q gehaald"):
-            aanbeveling_vastleggen(runtime.dossier, UUID(run), advies)
+            vooraf_vullen(runtime.dossier, UUID(run), advies)

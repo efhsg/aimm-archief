@@ -176,6 +176,17 @@ maakt `bootstrap.py` geen zoek- of importadapter. `http.py`
 controleert toegang, Origin en mediatype vóór elke use-case.
 Financiële logica hoort hier niet.
 
+Aanbevelingsopdrachten starten na een nieuwe analyse (201) of via de handmatige POST.
+Application bewaart per run de laatste opdracht in `application.aanbevelingsopdrachten`
+(migratie 0030). Zoeken op snapshotpeildatum, extractie en één JSON-beurt via de gekozen
+provider vallen buiten transacties; de JSON-adapters gebruiken de read-only startroute van
+de figure-reader, zonder tools. `aanbeveling_vastleggen` valideert ook CLI-invoer en bewaart
+advies, onveranderlijke aannamecitaten en opdrachtresultaat in één transactie onder het
+opdrachtslot. Equity Intelligence blijft eigenaar van adviezen, inclusief gestructureerde
+aannames; de oorspronkelijke tekstaannames blijven leesbaar. Analyse leest de opdrachtstatus,
+het rapport leest alleen het nieuwste opgeslagen advies.
+
+
 ### Securities
 
 Bezit onderneming, effect, noteringen en leveranciersidentifiers (schema

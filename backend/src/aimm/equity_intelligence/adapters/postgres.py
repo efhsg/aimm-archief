@@ -22,6 +22,7 @@ from aimm.equity_intelligence.contracts import (
     AnalysisRecordNotFoundError,
     Beslissing,
     Bronvermelding,
+    DragendeAanname,
     FragmentPart,
     Keuze,
     Note,
@@ -62,6 +63,8 @@ def _onderbouwing(opgeslagen: object) -> tuple[Onderbouwingsregel, ...]:
                 Bronvermelding(UUID(b["document_id"]), b["positie"], UUID(b["citaat_id"]))
                 for b in regel["bronnen"]
             ),
+            regel.get("datum"),
+            regel.get("drempel"),
         )
         for regel in opgeslagen
     )
@@ -248,7 +251,13 @@ class PostgresEquityIntelligenceStore:
 
     def add_recommendation(self, run_id: UUID, note: Aanbeveling) -> None:
         values = asdict(note)
-        values["dragende_aannames"] = list(note.dragende_aannames)
+        values["dragende_aannames"] = [
+            a if isinstance(a, str) else a.aanname for a in note.dragende_aannames
+        ]
+        values["aannames"] = json.dumps(
+            [asdict(a) for a in note.dragende_aannames if isinstance(a, DragendeAanname)],
+            default=str,
+        )
         # Afwezig blijft NULL; anders per veld tekst en bronnen met hun citaat.
         values["onderbouwing"] = (
             json.dumps(
@@ -256,6 +265,8 @@ class PostgresEquityIntelligenceStore:
                     {
                         "veld": regel.veld,
                         "tekst": regel.tekst,
+                        "datum": regel.datum,
+                        "drempel": regel.drempel,
                         "bronnen": [
                             {
                                 "document_id": str(bron.document_id),
@@ -275,9 +286,9 @@ class PostgresEquityIntelligenceStore:
             """
             INSERT INTO equity_intelligence.recommendations
                 (id, run_id, tijdstip, uitkomst, these, dragende_aannames, tegenbewijs, auteur,
-                 onderbouwing)
+                 onderbouwing, aannames)
             VALUES (:id, :run_id, :tijdstip, :uitkomst, :these, :dragende_aannames,
-                    :tegenbewijs, :auteur, CAST(:onderbouwing AS jsonb))
+                    :tegenbewijs, :auteur, CAST(:onderbouwing AS jsonb), CAST(:aannames AS jsonb))
             """,
             run_id,
             values,
@@ -298,7 +309,7 @@ class PostgresEquityIntelligenceStore:
         rows = self._session.execute(
             text("""
                 SELECT uitkomst, these, dragende_aannames, tegenbewijs, auteur, id, tijdstip,
-                    onderbouwing
+                    onderbouwing, aannames
                 FROM equity_intelligence.recommendations WHERE run_id = :run_id
                 ORDER BY sequence DESC
                 """),
@@ -308,7 +319,24 @@ class PostgresEquityIntelligenceStore:
             Aanbeveling(
                 row.uitkomst,
                 row.these,
-                tuple(row.dragende_aannames),
+                tuple(
+                    DragendeAanname(
+                        a["aanname"],
+                        a["anker"],
+                        a["bereik"],
+                        a["tegenbewijs"],
+                        a["omslagvoorwaarde"],
+                        tuple(
+                            Bronvermelding(
+                                UUID(b["document_id"]), b["positie"], UUID(b["citaat_id"])
+                            )
+                            for b in a["bronnen"]
+                        ),
+                    )
+                    for a in row.aannames
+                )
+                if row.aannames
+                else tuple(row.dragende_aannames),
                 row.tegenbewijs,
                 row.auteur,
                 row.id,

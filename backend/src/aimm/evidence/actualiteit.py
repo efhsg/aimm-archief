@@ -133,3 +133,26 @@ def search_labels(
             if previous is not None and previous not in covered:
                 labels.add(previous.label)
     return labels
+
+
+def expected_documents(
+    calendar: Iterable[FiscalPeriod],
+    searches: Iterable[ReportSearch],
+    documents: Iterable[Document],
+    reference: date,
+) -> tuple[UUID, ...]:
+    """Gedekte verwachte perioden in hetzelfde actualiteitsvenster, nieuwste eerst."""
+    periods = periods_until(calendar, reference)
+    covered = _current(
+        coverage(searches, documents), periods, periods_until(calendar, reference, legacy=True)
+    )
+    expected = sorted(
+        (
+            p
+            for p in periods
+            if due_in_window(p, reference) and predecessor(p, periods) in covered and p in covered
+        ),
+        key=lambda p: (p.end, p.kind == "boekjaar"),
+        reverse=True,
+    )
+    return tuple(dict.fromkeys(covered[p] for p in expected))

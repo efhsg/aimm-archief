@@ -1736,3 +1736,11 @@ class SnapshotMade:
 
 class InvalidSnapshotError(ValueError):
     """Het snapshot kan niet worden gemaakt of getoond; de melding zegt waarom."""
+
+
+@dataclass(frozen=True, slots=True)
+class HeadlessReading:
+    output: object = None
+    cli_version: str | None = None
+    model: str | None = None
+    reason: str | None = None

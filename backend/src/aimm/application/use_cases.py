@@ -34,6 +34,7 @@ from aimm.analytics.run_contracts import (
 from aimm.analytics.run_contracts import Document as AnalyseDocument
 from aimm.analytics.run_output import multipleband, multiples_op_h, multiplewaarde
 from aimm.analytics.runs import Runs
+from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, Opdrachten
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
 from aimm.equity_intelligence.api import EquityIntelligence, note_references, prepare_note
@@ -168,6 +169,7 @@ class Dossier:
     evidence: Evidence
     equity_intelligence: EquityIntelligence
     analytics: Runs
+    opdrachten: Opdrachten | None = None
 
 
 type OpenDossier = Callable[[], AbstractContextManager[Dossier]]
@@ -1073,6 +1075,33 @@ def start_report_search(  # noqa: PLR0913, PLR0917 — optionele peildatum op de
     with open_evidence() as evidence:
         return evidence.start_report_search(
             security_id, security.company_id, listings, provider, now, reference_date
+        )
+
+
+def start_aanbeveling_report_search(
+    open_dossier: OpenDossier,
+    security_id: UUID,
+    opdracht: Aanbevelingsopdracht,
+    provider: FigureProvider,
+    now: datetime,
+) -> ReportSearch | None:
+    """Toets de laatste opdracht en start haar zoekrun onder hetzelfde opdrachtslot."""
+    with open_dossier() as dossier:
+        if dossier.opdrachten is None:
+            raise ValueError("Opdrachtopslag ontbreekt")
+        laatste = dossier.opdrachten.laatste(opdracht.run_id, lock=True)
+        if laatste is None or laatste.id != opdracht.id or laatste.status != "bezig":
+            return None
+        security = dossier.securities.get_security(security_id)
+        run = dossier.analytics.toon(opdracht.run_id)
+        peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))
+        return dossier.evidence.start_report_search(
+            security_id,
+            security.company_id,
+            _source_listings(security, now),
+            provider,
+            now,
+            peildatum,
         )
 
 

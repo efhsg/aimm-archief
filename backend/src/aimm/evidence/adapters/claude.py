@@ -32,6 +32,7 @@ from aimm.evidence.contracts import (
     FigureProvider,
     FigureReading,
     FigureRequest,
+    HeadlessReading,
     ReportFinding,
     ReportSearchRequest,
 )
@@ -228,3 +229,15 @@ def structured_output(returncode: int, stdout: str) -> object:
     if result.get("permission_denials") != []:
         return _Failure("geweigerde toestemming in de CLI-uitvoer")
     return result.get("structured_output")
+
+
+class ClaudeJsonReader(_ClaudeCli):
+    """Dezelfde read-only beurt als figure-reader, zonder tools, voor getypeerde JSON."""
+
+    provider: FigureProvider = "claude"
+
+    def read_json(self, schema: dict[str, Any], text: str) -> HeadlessReading:
+        turn = self._turn(schema, text)
+        if turn.reason is not None:
+            return HeadlessReading(cli_version=turn.version, model=turn.model, reason=turn.reason)
+        return HeadlessReading(turn.output, turn.version, turn.model)

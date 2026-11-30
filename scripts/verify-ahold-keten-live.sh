@@ -37,6 +37,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 stappen='
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
+aanbeveling     ja  aanbeveling-opdracht                                                   actualiteit
 ouderrun        ja  08-ahold-keten                                                         -
 marge           ja  08-ahold-keten                                                         ouderrun
 ontbrekend      ja  08-ahold-keten                                                         -
@@ -51,15 +52,15 @@ profiel         nee r1-rekenregels-skill                                        
 uitkering       nee r1-herstel                                                             apitoon
 r2run           nee r2-rapport,rapport-gevoeligheden-argumenten                            uitkering,verkoop
 r2documenten    nee r2-rapport                                                             -
-r2advies        nee r2-rapport                                                             r2run,r2documenten
+r2advies nee r2-rapport,aanbeveling-opdracht r2run,r2documenten
 r2rapport       nee r2-rapport,rapport-maatstaf-en-periode,rapport-gevoeligheden-argumenten,rapport-lacunes,rapport-voorpagina r2advies
 koersbereik     nee rapport-lacunes,rapport-voorpagina                                     r2rapport
 kasblokken      nee rapport-kasblokken                                                     r2rapport
-tekstruimte     nee rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina r2advies,kasblokken
-voorpagina      nee rapport-voorpagina,voorpagina-opmaak                                   r2rapport
-advies          ja  19-beslissen                                                           ouderrun,marge
+tekstruimte nee rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina,aanbeveling-opdracht r2advies,kasblokken
+voorpagina nee rapport-voorpagina,voorpagina-opmaak,aanbeveling-opdracht r2rapport
+advies ja 19-beslissen,aanbeveling-opdracht ouderrun,marge
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave                           -
-usdadvies       ja  19-beslissen                                                           usd
+usdadvies ja 19-beslissen,aanbeveling-opdracht usd
 web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
 '
 if [ -n "$acceptatie" ]; then
@@ -436,17 +437,9 @@ with answer:
 ' "$1" "$2" >"$3"
 }
 proefadvies() {
-    dc exec -T api python -c '
-import json, sys
-these, aanname, tegenbewijs = sys.argv[1:]
-print(json.dumps({
-    "uitkomst": "HOUDEN", "these": "Proef: " + these,
-    "dragende_aannames": [aanname],
-    "tegenbewijs": tegenbewijs,
-    "auteur": "AIMM-ketenproef",
-}))
-' "$2" "$3" "$4" | dc exec -T api aimm aanbeveling vastleggen "$1"
+    dc exec -T api python -c "$(cat "$root/scripts/aanbeveling-proef.py")" "$@"
 }
+
 run_url() { run_urls="$run_urls$1: $origin/aandelen/$2#analyse/$3
 "; }
 
@@ -764,6 +757,54 @@ PYTHON
         dc exec -T api python - "$security_id" <"$scratch/actualiteit-controle.py"
     }
     must actualiteit_controle
+}
+
+stap_aanbeveling() {
+    begin "Aanbevelingsopdracht: actuele Ahold-run op 28 november 2026"
+    # Alleen de worker krijgt de gekozen AI-provider; geen EODHD-toegang.
+    (
+        CLAUDE_CODE_OAUTH_TOKEN=$claude_token
+        AIMM_AI_PROVIDER=claude
+        export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+        aanbeveling_live() {
+            dc exec -T -e CLAUDE_CODE_OAUTH_TOKEN -e AIMM_AI_PROVIDER api python -c \
+                "$(cat "$root/scripts/aanbeveling-live-proef.py")" "$security_id" "$snapshot_id" <"$aannames"
+        }
+        must aanbeveling_live
+    ) || return "$?"
+    cp "$out" "$scratch/aanbeveling-advies.txt"
+    aanbeveling_run=$(awk '/^AANBEVELINGSRUN / {print $2}' "$out")
+    [ -n "$aanbeveling_run" ] || fail "geen geslaagde aanbevelingsrun"
+    dc exec -T api python -c '
+import sys
+from uuid import UUID
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.rapport import rapport_pdf
+runtime = Runtime(load_settings())
+try:
+    sys.stdout.buffer.write(rapport_pdf(runtime.dossier, UUID(sys.argv[1]), UUID(sys.argv[2])))
+finally:
+    runtime.dispose()
+' "$security_id" "$aanbeveling_run" >"$scratch/aanbeveling.pdf" || fail "PDF faalde"
+    dc exec -T api pdftotext -f 1 -l 1 - - <"$scratch/aanbeveling.pdf" >"$scratch/aanbeveling-p1.txt"
+    python3 - "$scratch/aanbeveling-p1.txt" "$scratch/aanbeveling-advies.txt" <<'PYADVIES'
+import sys
+text = " ".join(open(sys.argv[1]).read().split())
+assert "ADVIES · O" in text, text
+for kop in ("KWALITEIT", "KANS", "RISICO", "VOLGMOMENT"):
+    assert kop in text.upper(), (kop, text)
+oordelen = {}
+for line in open(sys.argv[2]):
+    if line.startswith("OORDEEL "):
+        _, veld, inhoud = line.strip().split(" ", 2)
+        oordelen[veld] = inhoud.split(": ", 1)[0]
+for veld in ("kwaliteitsoordeel", "kans", "risico", "volgmoment"):
+    assert oordelen[veld] in text, (veld, oordelen[veld], text)
+print("PDF p. 1: ADVIES · O en vier opgeslagen onderbouwingskoppen")
+PYADVIES
+    # De API blijft zonder AI-login: een handmatige herpoging bereidt de faalproef.
+    run_url "Aanbevelingsopdracht (Rapport; Opnieuw opstellen voor de faalproef)" "$security_id" "$aanbeveling_run"
 }
 
 stap_ouderrun() {
@@ -1729,6 +1770,8 @@ from datetime import UTC, datetime
 from uuid import UUID
 from pydantic import TypeAdapter
 from aimm.application import analysis_decisions
+from aimm.equity_intelligence.api import check_onderbouwing
+from aimm.equity_intelligence.contracts import Bronvermelding, Onderbouwingsregel
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
 from aimm.equity_intelligence.contracts import AanbevelingInput
@@ -1746,7 +1789,18 @@ if len(sys.argv) > 2:
 runtime = Runtime(load_settings())
 try:
     advies = TypeAdapter(AanbevelingInput).validate_json(sys.stdin.read())
-    vastgelegd = analysis_decisions.aanbeveling_vastleggen(runtime.dossier, UUID(sys.argv[1]), advies)
+    # Vooraf gevuld historisch advies: R2 leest dit, zonder de nieuwe adviesopdracht.
+    with runtime.dossier() as dossier:
+        run = dossier.analytics.toon(UUID(sys.argv[1]))
+        now = analysis_decisions.datetime.now(UTC)
+        regels = []
+        for deel in check_onderbouwing(advies.onderbouwing):
+            bronnen = []
+            for b in deel.bronnen:
+                citaat = dossier.evidence.cite(run.effect_id, b.document_id, b.positie, now)
+                bronnen.append(Bronvermelding(b.document_id, b.positie, citaat.id))
+            regels.append(Onderbouwingsregel(deel.veld, deel.tekst, tuple(bronnen)))
+        vastgelegd = dossier.equity_intelligence.recommend(run.id, advies, now, tuple(regels))
     print("AANBEVELING", vastgelegd.id, vastgelegd.tijdstip.date().isoformat())
 finally:
     runtime.dispose()

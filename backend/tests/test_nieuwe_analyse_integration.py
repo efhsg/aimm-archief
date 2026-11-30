@@ -15,6 +15,7 @@ from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
+from legacy_advies_fixture import vooraf_vullen
 from test_evidence_integration import FakeEodhd
 from test_evidence_normalization import fundamentals_payload
 from test_keuze_snapshot_integration import runtime
@@ -25,8 +26,8 @@ from test_waarneming_integration import _HEADERS, _KEY, _app_url, _client, _scal
 
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.runs import lees_document
-from aimm.application import use_cases
-from aimm.application.analysis_decisions import aanbeveling_vastleggen
+from aimm.application import analysis_read, use_cases
+from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.equity_intelligence.contracts import AanbevelingInput
@@ -161,6 +162,60 @@ def _binnen(a: Decimal, b: Decimal) -> bool:
     return abs(a - b) <= max(Decimal("1e-9"), Decimal("1e-8") * max(abs(a), abs(b)))
 
 
+@pytest.mark.parametrize("fout", ["opslag", "antwoord"])
+def test_opdrachtopslagfout_rolt_run_terug_en_post_kan_opnieuw(
+    fout: str,
+    runtime: Runtime,
+    app_runtime: Runtime,
+    test_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
+    _importeer(runtime, effect)
+    eerste = _snapshot(runtime, effect, date(2026, 11, 3), 1)
+    later = _snapshot(runtime, effect, date(2026, 11, 21), 2)
+    ouder = _ouder(runtime, test_database_url, effect, eerste, "12340000")
+    aantal = _runs(test_database_url)
+    client = _client(app_runtime)
+    pad = f"/api/v1/securities/{effect}/analyses"
+    body = {"ouder_id": ouder, "snapshot_id": str(later)}
+    origineel = PostgresOpdrachten.start
+
+    def opslagfout(store: PostgresOpdrachten, opdracht: Any) -> None:
+        origineel(store, opdracht)
+        raise RuntimeError("Database uitgevallen bij opdrachtopslag")
+
+    lees = analysis_read.analyse_in_dossier
+
+    def leesfout(*args: Any, **kwargs: Any) -> Any:
+        lees(*args, **kwargs)
+        raise RuntimeError("Tijdelijke leesfout bij het antwoord")
+
+    with monkeypatch.context() as patch:
+        if fout == "opslag":
+            patch.setattr(PostgresOpdrachten, "start", opslagfout)
+        else:
+            patch.setattr(analysis_read, "analyse_in_dossier", leesfout)
+        respons = client.post(pad, headers=_HEADERS, json=body)
+        assert respons.status_code == 500, respons.text
+    assert _runs(test_database_url) == aantal
+    assert (
+        _scalar(test_database_url, "SELECT count(*) FROM application.aanbevelingsopdrachten") == 0
+    )
+    hersteld = client.post(pad, headers=_HEADERS, json=body)
+    assert hersteld.status_code == 201, hersteld.text
+    run = hersteld.json()["id"]
+    opdracht = client.get(f"{pad}/{run}", headers=_HEADERS).json()["aanbevelingsopdracht"]
+    assert opdracht is not None and opdracht["reden"]
+    herhaald = client.post(pad, headers=_HEADERS, json=body)
+    assert herhaald.status_code == 200 and herhaald.json()["id"] == run
+    assert client.get(f"{pad}/{run}", headers=_HEADERS).json()["aanbevelingsopdracht"] == opdracht
+    assert _runs(test_database_url) == aantal + 1
+    assert (
+        _scalar(test_database_url, "SELECT count(*) FROM application.aanbevelingsopdrachten") == 1
+    )
+
+
 def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang tot opslag
     runtime: Runtime,
     app_runtime: Runtime,
@@ -219,7 +274,7 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     client = _client(app_runtime)
     pad = f"/api/v1/securities/{effect}/analyses"
     # Een bestaande aanbeveling met gekoppelde beslissing bij de ouder blijft exact gelijk.
-    advies = aanbeveling_vastleggen(
+    advies = vooraf_vullen(
         runtime.dossier,
         UUID(ouder),
         AanbevelingInput("HOUDEN", "Proefthese.", ("Proefaanname",), "Proeftegenbewijs.", "proef"),
@@ -292,8 +347,14 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     assert respons.json()["rekenversie"] == 8 and respons.json()["ouder_nummer"] is not None
     # Het antwoord draagt de serververgelijking van na de opslag, gelijk aan een herlezing.
     assert respons.json()["snapshots"] == client.get(f"{pad}/snapshots", headers=_HEADERS).json()
+    # Een nieuwe 201 start automatisch de opdracht. Zonder periodedekking faalt zij dicht.
+    opdracht = client.get(f"{pad}/{variant}", headers=_HEADERS).json()["aanbevelingsopdracht"]
+    assert opdracht["status"] == "mislukt" and opdracht["reden"]
     herhaald = post(ouder, factor_twee)
     assert herhaald.status_code == 200 and herhaald.json()["id"] == variant
+    assert (
+        client.get(f"{pad}/{variant}", headers=_HEADERS).json()["aanbevelingsopdracht"] == opdracht
+    )
     assert _runs(url) == aantal + 1
     with runtime.dossier() as dossier:
         run = dossier.analytics.toon(UUID(variant))

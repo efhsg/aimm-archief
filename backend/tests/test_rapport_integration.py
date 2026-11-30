@@ -4,13 +4,11 @@ Risico's: een PDF zonder toegang of bij het verkeerde effect, een PDF bij een ou
 rekenversie of zonder onderbouwd advies, en een leespad dat schrijft of een webrequest doet.
 """
 
-import io
 import json
 import re
 import shutil
 import socket
 import subprocess
-import sys
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
@@ -21,12 +19,13 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from legacy_advies_fixture import vooraf_vullen_cli
 from test_keuze_snapshot_integration import client, runtime
 from test_rapport import vier_boekjaren
 from test_runopslag_integration import Analyse, _aannames, _nieuwe_run, _rij, _snapshot, analyse
 from test_security_delete_integration import _execute
 from test_security_identity import ASML
-from test_waarneming_integration import _HEADERS, _cli, _scalar, _security, _upload
+from test_waarneming_integration import _HEADERS, _scalar, _security, _upload
 
 from aimm.analytics.runs import lees_document
 from aimm.application import rapport
@@ -386,8 +385,7 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
     pad = f"/api/v1/securities/{effect}/analyses/{run}/rapport.pdf"
 
     def advies(run_id: str = run, **velden: object) -> None:
-        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(_ADVIES | velden)))
-        status, _, fout = _cli(runtime, capsys, "aanbeveling", "vastleggen", run_id)
+        status, _, fout = vooraf_vullen_cli(runtime, run_id, _ADVIES | velden)
         assert status == 0, fout
 
     def weigering(pad: str = pad) -> str:

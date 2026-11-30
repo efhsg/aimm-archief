@@ -22,9 +22,11 @@ from aimm.equity_intelligence.contracts import (
     ONDERBOUWINGSVELDEN,
     Aanbeveling,
     AanbevelingInput,
+    AannameInput,
     Beslissing,
     BeslissingInput,
     Bronverwijzing,
+    DragendeAanname,
     InvalidNoteError,
     InvalidNoteTermError,
     InvalidOnderbouwingError,
@@ -86,6 +88,33 @@ def _bron(veld: str, bron: object) -> Bronverwijzing:
     return Bronverwijzing(document, positie)
 
 
+def check_aanname(raw: object) -> AannameInput:
+    """Volledige gestructureerde aanname; bronposities zonder verliesgevende conversie."""
+    if not isinstance(raw, dict) or set(raw) != {
+        "aanname",
+        "anker",
+        "bereik",
+        "tegenbewijs",
+        "omslagvoorwaarde",
+        "bronnen",
+    }:
+        raise InvalidOnderbouwingError("Dragende aanname: geef de vijf tekstvelden en bronnen")
+    teksten = [raw[k] for k in ("aanname", "anker", "bereik", "tegenbewijs", "omslagvoorwaarde")]
+    if any(not isinstance(t, str) or not t.strip() for t in teksten):
+        raise InvalidOnderbouwingError("Alle aannamevelden moeten gevuld zijn")
+    bronnen = raw["bronnen"]
+    if not isinstance(bronnen, list) or not bronnen:
+        raise InvalidOnderbouwingError("Elke aanname vereist minstens één bron")
+    return AannameInput(
+        raw["aanname"],
+        raw["anker"],
+        raw["bereik"],
+        raw["tegenbewijs"],
+        raw["omslagvoorwaarde"],
+        tuple(_bron("aanname", b) for b in bronnen),
+    )
+
+
 def check_onderbouwing(onderbouwing: object) -> tuple[Onderbouwingsdeel, ...]:
     """Controleer de onderbouwing van een aanbeveling, zonder opslag of netwerk.
 
@@ -107,16 +136,25 @@ def check_onderbouwing(onderbouwing: object) -> tuple[Onderbouwingsdeel, ...]:
         if veld not in onderbouwing:
             continue
         waarde = onderbouwing[veld]
-        if not isinstance(waarde, dict) or set(waarde) != {"tekst", "bronnen"}:
+        toegestaan: tuple[set[str], ...] = ({"tekst", "bronnen"},)
+        if veld == "volgmoment":
+            toegestaan += ({"tekst", "bronnen", "datum", "drempel"},)
+        if not isinstance(waarde, dict) or set(waarde) not in toegestaan:
             raise InvalidOnderbouwingError(f"{veld}: geef precies tekst en bronnen")
         bronnen = waarde["bronnen"]
         if not isinstance(bronnen, list) or not bronnen:
             raise InvalidOnderbouwingError(f"{veld}.bronnen: geef minstens één bron")
+        drempel = waarde.get("drempel")
+        if isinstance(drempel, dict) and type(drempel.get("waarde")) in (int, float):
+            # De API leest financiële decimalen als tekst; behoud het omslaggetal exact.
+            drempel = {**drempel, "waarde": str(drempel["waarde"])}
         delen.append(
             Onderbouwingsdeel(
                 veld,
                 _onderbouwingstekst(veld, waarde["tekst"]),
                 tuple(_bron(veld, bron) for bron in bronnen),
+                waarde.get("datum"),
+                drempel,
             )
         )
     return tuple(delen)
@@ -292,29 +330,63 @@ class EquityIntelligence:
         advice: AanbevelingInput,
         now: datetime,
         onderbouwing: tuple[Onderbouwingsregel, ...] = (),
+        aannames: tuple[DragendeAanname, ...] = (),
     ) -> Aanbeveling:
         """Leg de aanbeveling onveranderlijk vast. `onderbouwing` is de gecontroleerde
         onderbouwing uit `check_onderbouwing` (dezelfde velden, teksten en bronnen) met per
         bron het citaat dat Evidence vastlegde."""
         if not 1 <= len(advice.dragende_aannames) <= 3:
             raise ValueError("Geef één tot drie dragende aannames")
-        for value in (advice.these, *advice.dragende_aannames, advice.tegenbewijs, advice.auteur):
-            if not 1 <= len(value) <= 2000 or any(category(c) in {"Cc", "Cs"} for c in value):
+        teksten = tuple(
+            tekst
+            for a in advice.dragende_aannames
+            for tekst in (
+                (a,)
+                if isinstance(a, str)
+                else (a.aanname, a.anker, a.bereik, a.tegenbewijs, a.omslagvoorwaarde)
+            )
+        )
+        for value in (advice.these, *teksten, advice.tegenbewijs, advice.auteur):
+            if (
+                not 1 <= len(value) <= 2000
+                or not value.strip()
+                or any(category(c) in {"Cc", "Cs"} for c in value)
+            ):
                 raise ValueError("Gebruik per tekst 1 tot 2.000 tekens zonder stuurtekens")
         verwacht = check_onderbouwing(advice.onderbouwing)
-        if tuple((d.veld, d.tekst, d.bronnen) for d in verwacht) != tuple(
+        if tuple((d.veld, d.tekst, d.bronnen, d.datum, d.drempel) for d in verwacht) != tuple(
             (
                 r.veld,
                 r.tekst,
                 tuple(Bronverwijzing(b.document_id, b.positie) for b in r.bronnen),
+                r.datum,
+                r.drempel,
             )
             for r in onderbouwing
         ):
             raise InvalidOnderbouwingError("De bronnen horen niet bij deze onderbouwing")
+        verwacht_aannames = tuple(
+            a for a in advice.dragende_aannames if isinstance(a, AannameInput)
+        )
+        if tuple(
+            (
+                a.aanname,
+                a.anker,
+                a.bereik,
+                a.tegenbewijs,
+                a.omslagvoorwaarde,
+                tuple(Bronverwijzing(b.document_id, b.positie) for b in a.bronnen),
+            )
+            for a in aannames
+        ) != tuple(
+            (a.aanname, a.anker, a.bereik, a.tegenbewijs, a.omslagvoorwaarde, a.bronnen)
+            for a in verwacht_aannames
+        ):
+            raise InvalidOnderbouwingError("De citaten horen niet bij de aannames")
         record = Aanbeveling(
             advice.uitkomst,
             advice.these,
-            advice.dragende_aannames,
+            aannames or tuple(a for a in advice.dragende_aannames if isinstance(a, str)),
             advice.tegenbewijs,
             advice.auteur,
             uuid4(),

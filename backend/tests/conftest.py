@@ -26,7 +26,7 @@ _FALLBACK = (
     f"{', '.join(_WORKER_DATABASES)} is bereikbaar als {_TEST_USER}. "
     "Herstel: sh scripts/test-databases.sh (README: Integratietests)."
 )
-_SCHEMAS = ["securities", "backup", "evidence", "equity_intelligence", "analytics"]
+_SCHEMAS = ["securities", "backup", "evidence", "equity_intelligence", "analytics", "application"]
 
 # Databases waarin sinds de laatste opbouw een test met de marker `schema_wijziging` liep.
 _schema_changed: set[str] = set()
