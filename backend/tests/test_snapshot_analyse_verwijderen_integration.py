@@ -263,7 +263,8 @@ def test_deleting_an_analysis_takes_its_variant_and_dependents_only(
     # Het document met alleen het gewiste citaat blijft staan en is daarna zelf te verwijderen.
     assert d.los_document in _ids(url, "SELECT id FROM evidence.documents")
     document = f"/api/v1/securities/{d.ahold.id}/documents/{d.los_document}"
-    assert app.delete(document, headers=_HEADERS).status_code == 204
+    bevestigd = {"uitkomst": "verwijderen", "waarnemingen": 0, "ingetrokken_keuzes": 0}
+    assert app.delete(document, params=bevestigd, headers=_HEADERS).status_code == 204
     assert d.los_document not in _ids(url, "SELECT id FROM evidence.documents")
     assert app.get(pad, headers=_HEADERS).status_code == 404
     assert _delete(app, pad, d.a, d.b).status_code == 404

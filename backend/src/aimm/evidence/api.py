@@ -25,11 +25,12 @@ Boekjaarkalender (F2.9): `Evidence.record_fiscal_period` toetst een periode met
 `check_fiscal_period` tegen de kalender ná het vastleggen, onder een lock per onderneming;
 `propose_fiscal_years` stelt jaarperioden uit de ESEF-selectie voor, zonder op te slaan.
 
-Verwijderen (F2.4): `Evidence.delete_document` haalt passages, extractie en document weg
-in de transactie van de aanroeper; `DocumentStorage.remove` verwijdert daarna, buiten die
-transactie, het bestand als `Evidence.file_in_use` zegt dat geen document het nog gebruikt.
-Verwijst een handmatige waarneming naar het document (`Evidence.document_referenced`), dan
-trekt `Evidence.withdraw_document` het in en blijft alles staan; de keuze maakt Application.
+Verwijderen (document-volledig-verwijderen): `Evidence.document_use` vergrendelt het document
+en zegt wat verwijderen meeneemt en wat het tegenhoudt; `Evidence.delete_document` wist het met
+alles erop via de databasefunctie (migratie 0032), in de transactie van de aanroeper.
+`DocumentStorage.remove` verwijdert daarna, buiten die transactie, het bestand als
+`Evidence.file_in_use` zegt dat geen document het nog gebruikt. Met een tegenhouder trekt
+`Evidence.withdraw_document` het in en blijft alles staan; de keuze maakt Application.
 
 Webbron (document-url): de poort `WebSource` haalt één URL veilig op; alleen de expliciete
 handeling "document toevoegen vanaf URL" roept die aan, buiten een open transactie.
@@ -154,6 +155,7 @@ from aimm.evidence.contracts import (
     DocumentPassage,
     DocumentSourceType,
     DocumentUpload,
+    DocumentUse,
     ExtractedText,
     ExtractionStatus,
     FigureEvidence,
@@ -467,9 +469,13 @@ class _EvidenceStore(Protocol):
         aandeel hoort."""
         ...
 
-    def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[Document, str] | None:
-        """Verwijder passages, extractie, herkomst en document; None (en niets gewijzigd) als het
-        document niet bij dit aandeel hoort. Geeft het document met zijn opslagverwijzing."""
+    def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[str, str] | None:
+        """Wis het document met alles erop via de databasefunctie; None (en niets gewijzigd) als
+        het niet bij dit aandeel hoort. Geeft inhoudshash en opslagverwijzing."""
+        ...
+
+    def document_use(self, document_id: UUID) -> DocumentUse:
+        """Wat verwijderen van dit document meeneemt en wat het tegenhoudt."""
         ...
 
     def file_in_use(self, sha256: str, storage_ref: str) -> bool:
@@ -496,11 +502,6 @@ class _EvidenceStore(Protocol):
     ) -> Document | None:
         """Het document van dit aandeel, vergrendeld tot het einde van de transactie
         (gedeeld of exclusief); None als het niet (meer) bij dit aandeel hoort."""
-        ...
-
-    def document_referenced(self, document_id: UUID) -> bool:
-        """Verwijst een handmatige waarneming (ook een ingetrokken) of een citaat naar dit
-        document?"""
         ...
 
     def add_citation(
@@ -1811,12 +1812,13 @@ class Evidence:
     def documents(self, security_id: UUID) -> list[Document]:
         return self._store.documents(security_id)
 
-    def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[Document, str]:
-        """Verwijder het document met zijn extractie, passages en herkomst, in de transactie van de
-        aanroeper; het bestand blijft staan. Geeft het document met zijn opslagverwijzing.
+    def delete_document(self, security_id: UUID, document_id: UUID) -> tuple[str, str]:
+        """Wis het document met herkomst, extractie, passages, intrekking, cijferruns, alle
+        waarnemingen erop en hun ingetrokken keuzes, in de transactie van de aanroeper; het
+        bestand blijft staan. Geeft inhoudshash en opslagverwijzing.
 
-        Een document van een ander aandeel, of een al verwijderd document, geeft
-        niet-gevonden.
+        De databasefunctie weigert bij een tegenhouder (`document_use`) en wist dan niets. Een
+        document van een ander aandeel, of een al verwijderd document, geeft niet-gevonden.
         """
         removed = self._store.delete_document(security_id, document_id)
         if removed is None:
@@ -1859,16 +1861,19 @@ class Evidence:
         """Gebruikt nog een document, bij welk aandeel ook, deze inhoud of dit bestand?"""
         return self._store.file_in_use(sha256, storage_ref)
 
-    def document_referenced(self, security_id: UUID, document_id: UUID) -> bool:
-        """Verwijst een handmatige waarneming (ook een ingetrokken) naar dit document?
+    def document_use(
+        self, security_id: UUID, document_id: UUID, *, lock: bool = True
+    ) -> DocumentUse:
+        """Wat verwijderen meeneemt en wat het tegenhoudt (`DocumentUse`).
 
-        Vergrendelt het document exclusief tot het einde van de transactie van de aanroeper:
-        een gelijktijdige waarneming wacht, of is al vastgelegd en wordt gezien. Een document
-        van een ander aandeel, of een al verwijderd document, geeft niet-gevonden.
+        Met `lock` vergrendelt het document exclusief tot het einde van de transactie van de
+        aanroeper: een gelijktijdige waarneming, keuze, snapshot of citaat erop wacht, of is al
+        vastgelegd en wordt gezien. Een document van een ander aandeel, of een al verwijderd
+        document, geeft dan niet-gevonden. Zonder `lock` alleen lezen, voor de lijst.
         """
-        if self._store.lock_document(security_id, document_id, exclusive=True) is None:
+        if lock and self._store.lock_document(security_id, document_id, exclusive=True) is None:
             raise DocumentNotFoundError
-        return self._store.document_referenced(document_id)
+        return self._store.document_use(document_id)
 
     def withdraw_document(self, security_id: UUID, document_id: UUID) -> Document:
         """Trek het document in, in de transactie van de aanroeper: bestand, extractie en

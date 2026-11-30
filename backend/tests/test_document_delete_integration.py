@@ -23,10 +23,11 @@ from pydantic import SecretStr
 from sqlalchemy import Connection, Engine, create_engine, event, make_url, text
 from test_security_identity import AHOLD, ASML
 
-from aimm.application import use_cases
+from aimm.application import use_cases, verwijderen
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
+from aimm.application.use_cases import Dossier
 from aimm.evidence.adapters.files import LocalDocumentFiles
 from aimm.evidence.adapters.pdf_text import PdfText
 from aimm.evidence.api import DocumentReader, DocumentStorage, Evidence
@@ -38,6 +39,7 @@ _KEY = "e" * 64
 _HEADERS = {"Authorization": f"Bearer {_KEY}"}
 _TEXT = b"Notulen AVA, synthetisch.\n\nTweede passage.\n"
 _PDF = b"%PDF-1.7\nsynthetisch jaarverslag\n%%EOF\n"
+_BEVESTIGD = verwijderen.Bevestiging("verwijderen")
 
 
 @pytest.fixture
@@ -78,8 +80,14 @@ def _upload(
     return body
 
 
+_CONFIRMED = {"uitkomst": "verwijderen", "waarnemingen": 0, "ingetrokken_keuzes": 0}
+
+
 def _delete(client: TestClient, security_id: UUID, document_id: object) -> int:
-    return client.delete(_document(security_id, document_id), headers=_HEADERS).status_code
+    response = client.delete(
+        _document(security_id, document_id), params=_CONFIRMED, headers=_HEADERS
+    )
+    return response.status_code
 
 
 def _rows(url: str) -> tuple[int, int, int]:
@@ -217,6 +225,16 @@ def test_the_file_is_removed_only_after_the_commit_and_outside_a_transaction(
             finally:
                 open_now -= 1
 
+    @contextmanager
+    def counted_dossier() -> Iterator[Dossier]:
+        nonlocal open_now
+        with runtime.dossier() as dossier:
+            open_now += 1
+            try:
+                yield dossier
+            finally:
+                open_now -= 1
+
     class CheckedFiles(LocalDocumentFiles):
         def remove(self, storage_ref: str) -> None:
             assert open_now == 0, "bestand verwijderd binnen een open transactie"
@@ -225,12 +243,14 @@ def test_the_file_is_removed_only_after_the_commit_and_outside_a_transaction(
             super().remove(storage_ref)
 
     open_evidence: Callable[[], AbstractContextManager[Evidence]] = counted
-    use_cases.delete_document(
+    verwijderen.document_verwijderen(
+        counted_dossier,
         open_evidence,
         DocumentStorage(CheckedFiles(tmp_path / "docs")),
         runtime.document_file_lock,
         ahold,
         UUID(str(report["id"])),
+        _BEVESTIGD,
     )
 
     assert removed == [f"{str(report['sha256'])[:2]}/{report['sha256']}"]
@@ -267,12 +287,14 @@ def test_a_failed_file_removal_keeps_the_document_deleted(
     monkeypatch.setattr(logger, "disabled", False)
     logger.addHandler(caplog.handler)
     try:
-        use_cases.delete_document(
+        verwijderen.document_verwijderen(
+            runtime.dossier,
             runtime.evidence,
             DocumentStorage(FailingFiles(tmp_path / "docs")),
             runtime.document_file_lock,
             ahold,
             UUID(str(report["id"])),
+            _BEVESTIGD,
         )
     finally:
         logger.removeHandler(caplog.handler)
@@ -345,12 +367,14 @@ def test_adding_the_same_file_elsewhere_during_a_delete_never_loses_the_file(
     )
     assert stored.wait(30)
     deleter = run(
-        lambda: use_cases.delete_document(
+        lambda: verwijderen.document_verwijderen(
+            runtime.dossier,
             runtime.evidence,
             runtime.document_storage,
             runtime.document_file_lock,
             ahold,
             UUID(str(at_ahold["id"])),
+            _BEVESTIGD,
         )
     )
     # Het verwijderen is gecommit en wacht op het alleenrecht op het bestand (of is, zonder
@@ -428,9 +452,7 @@ def test_the_delete_chain_runs_with_the_rights_of_the_api_role(
     assert {user for _, user in executed} == {"aimm_app"}
     statements = [statement for statement, _ in executed]
     for expected in (
-        "DELETE FROM evidence.document_passages",
-        "DELETE FROM evidence.document_extractions",
-        "DELETE FROM evidence.documents",
+        "SELECT file_sha256, file_storage_ref FROM evidence.delete_document(",
         "SELECT pg_advisory_lock",  # het opruimen na de commit, onder het alleenrecht
         "SELECT EXISTS (SELECT 1 FROM evidence.documents",
     ):

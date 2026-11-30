@@ -41,8 +41,9 @@ from test_waarneming_integration import (
     _upload,
 )
 
-from aimm.application import cli, use_cases
+from aimm.application import cli
 from aimm.application.bootstrap import Runtime
+from aimm.application.verwijderen import Bevestiging, Ingetrokken, document_verwijderen
 from aimm.equity_intelligence.contracts import (
     Aanbeveling,
     AanbevelingInput,
@@ -243,8 +244,10 @@ def test_verwijderen_trekt_een_alleen_door_advies_geciteerd_document_in(
 
     assert verwijderd.status_code == 200
     assert verwijderd.json()["withdrawn_at"] is not None
+    assert [t["label"] for t in verwijderd.json()["tegenhouders"]] == ["citaat in analyse nr. 1"]
     assert (bestand.status_code, bestand.content) == (200, _TEXT)
     (bewaard,) = (d for d in lijst if d["id"] == document)
+    assert bewaard["gevolgen"]["tegenhouders"] == verwijderd.json()["tegenhouders"]
     assert (bewaard["filename"], bewaard["source_type"]) == ("bron.txt", "jaarverslag")
     assert _aantallen(test_database_url) == [1, 1, 1, 2]
 
@@ -269,12 +272,14 @@ def test_gelijktijdig_vastleggen_en_verwijderen_laat_geen_citaat_zonder_document
             uitkomsten["advies"] = error
 
     def verwijderen() -> None:
-        uitkomsten["verwijderen"] = use_cases.delete_document(
+        uitkomsten["verwijderen"] = document_verwijderen(
+            runtime.dossier,
             runtime.evidence,
             runtime.document_storage,
             runtime.document_file_lock,
             effect,
             UUID(document),
+            Bevestiging("verwijderen"),
         )
 
     _race(
@@ -292,8 +297,9 @@ def test_gelijktijdig_vastleggen_en_verwijderen_laat_geen_citaat_zonder_document
     else:
         assert isinstance(uitkomsten["advies"], Aanbeveling)
         ingetrokken = uitkomsten["verwijderen"]
-        assert isinstance(ingetrokken, Document)
-        assert ingetrokken.withdrawn_at is not None
+        assert isinstance(ingetrokken, Ingetrokken)
+        assert ingetrokken.document.withdrawn_at is not None
+        assert [t.soort for t in ingetrokken.tegenhouders] == ["citaat"]
         assert _aantallen(test_database_url) == [1, 1, 1, 2]
     wezen = _scalar(
         test_database_url,

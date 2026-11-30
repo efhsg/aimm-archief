@@ -222,8 +222,8 @@ def delete_security(  # noqa: PLR0913, PLR0917 — transacties, slot en bestands
     van noteringen, aandeel en onderneming en Equity Intelligence de notities. Een onbekend aandeel
     (SecurityNotFoundError), een onderneming met nog een ander aandeel
     (CompanyHasOtherSecurityError) of een andere fout draait alles terug. Na de commit volgt
-    per document het opruimen van het bestand zoals bij `delete_document`; mislukt dat, dan
-    blijft een wees-bestand achter en blijft het aandeel verwijderd.
+    per document het opruimen van het bestand (`remove_unused_file`); mislukt dat, dan blijft
+    een wees-bestand achter en blijft het aandeel verwijderd.
 
     Een schrijfactie die het aandeel al had gelezen en pas na deze commit commit, kan een
     onzichtbare wees-rij achterlaten (keuze 5 van de spec); een import kan dat niet door het slot.
@@ -241,7 +241,7 @@ def delete_security(  # noqa: PLR0913, PLR0917 — transacties, slot en bestands
         dossier.equity_intelligence.delete_security_notes(security.id)
     # Hier is het verwijderen gecommit; niets hierna draait het terug.
     for sha256, storage_ref in files:
-        _remove_unused_file(
+        remove_unused_file(
             open_evidence, storage, file_lock, sha256, storage_ref, f"aandeel {security_id}"
         )
 
@@ -631,7 +631,7 @@ def add_document(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag bl
     daarna `run_extraction` met de run uit `document.extraction`.
 
     Opzoeken, wegschrijven en vastleggen gebeuren onder het alleenrecht op dit bestand,
-    tot en met de commit: zie `delete_document`.
+    tot en met de commit: zie `verwijderen.document_verwijderen`.
     """
     with open_securities() as securities:
         securities.get_security(security_id)
@@ -715,45 +715,7 @@ def _confirmed(
     return added
 
 
-def delete_document(
-    open_evidence: OpenEvidence,
-    storage: DocumentStorage,
-    file_lock: DocumentFileLock,
-    security_id: UUID,
-    document_id: UUID,
-) -> Document | None:
-    """Verwijder een document met zijn extractie en passages in één transactie; daarna,
-    buiten die transactie, het bestand als geen enkel document het nog gebruikt. Geeft None.
-
-    Verwijst een handmatige waarneming (ook een ingetrokken) naar het document, dan wordt
-    het in plaats daarvan ingetrokken: bestand, extractie en passages blijven, en het
-    ingetrokken document komt terug. Dit is de enige plek van die keuze; de verwijzende
-    sleutel in de database is het vangnet. Het document blijft tijdens de keuze exclusief
-    vergrendeld, zodat een gelijktijdige waarneming wacht of al wordt gezien.
-
-    Een onbekend aandeel, een document van een ander aandeel of een al verwijderd document
-    geeft niet-gevonden en wijzigt niets. Na de commit is het document weg, ook als het
-    opruimen van het bestand mislukt: dan blijft een wees-bestand achter (aanvaardbaar),
-    nooit een document zonder bestand.
-
-    Volgorde bij een gedeeld bestand: controleren en verwijderen gebeuren onder hetzelfde
-    alleenrecht als `add_document` voor wegschrijven tot en met de commit. Komt een
-    toevoeging van dezelfde inhoud (ook bij een ander aandeel) eerst, dan ziet de controle
-    haar document en blijft het bestand staan; komt ze daarna, dan schrijft ze het bestand
-    opnieuw weg vóór haar document wordt vastgelegd.
-    """
-    with open_evidence() as evidence:
-        if evidence.document_referenced(security_id, document_id):
-            return evidence.withdraw_document(security_id, document_id)
-        document, storage_ref = evidence.delete_document(security_id, document_id)
-    # Hier is het verwijderen gecommit; niets hierna draait het terug.
-    _remove_unused_file(
-        open_evidence, storage, file_lock, document.sha256, storage_ref, f"document {document_id}"
-    )
-    return None
-
-
-def _remove_unused_file(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag blijven expliciet
+def remove_unused_file(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag blijven expliciet
     open_evidence: OpenEvidence,
     storage: DocumentStorage,
     file_lock: DocumentFileLock,

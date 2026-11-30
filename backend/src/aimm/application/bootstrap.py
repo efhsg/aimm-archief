@@ -131,7 +131,7 @@ class Runtime:
         self._alembic_ini = alembic_ini
         self._documents = LocalDocumentFiles(settings.documents_dir)
         # Documentbestanden buiten elke transactie (use_cases.add_document en
-        # use_cases.delete_document).
+        # verwijderen.document_verwijderen).
         self.document_storage = DocumentStorage(self._documents)
         # Tekstextractie buiten elke transactie (use_cases.run_extraction); één
         # pdftotext-adapter per proces, met de standaardlimieten tenzij een test ze zet.
@@ -245,7 +245,7 @@ class Runtime:
 
         Toevoegen (bestand schrijven tot en met de commit van het document) en het
         verwijderen van een ongebruikt bestand (controleren en verwijderen) lopen zo nooit
-        door elkaar; zie `use_cases.delete_document`. Een advisory lock op een eigen
+        door elkaar; zie `verwijderen.document_verwijderen`. Een advisory lock op een eigen
         verbinding zonder transactie, zoals `import_lock`; een afgebroken proces geeft de
         lock vrij doordat zijn verbinding sluit. Een andere inhoud met dezelfde eerste acht
         hextekens wacht onnodig mee; dat is alleen trager.

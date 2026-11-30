@@ -3,7 +3,7 @@
 Een bestand staat op zijn inhoudshash: `<eerste twee hextekens>/<sha256>`. De
 oorspronkelijke bestandsnaam komt nooit in het pad; die staat alleen in de metadata.
 Bestanden zijn onveranderlijk: een bestaand bestand wordt niet overschreven, alleen
-verwijderd als geen document het meer gebruikt (`use_cases.delete_document`). Bestanden
+verwijderd als geen document het meer gebruikt (`verwijderen.document_verwijderen`). Bestanden
 zijn leesbaar voor anderen (0644) en mappen doorzoekbaar (0755), zodat de back-updienst
 ze zonder capabilities kan kopiëren.
 """

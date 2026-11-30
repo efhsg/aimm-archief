@@ -390,6 +390,17 @@ class PostgresEquityIntelligenceStore:
             {"security_id": security_id},
         )
 
+    def citing_runs(self, citation_ids: tuple[UUID, ...]) -> dict[UUID, UUID]:
+        rows = self._session.execute(
+            text(
+                "SELECT DISTINCT c.id, a.run_id FROM equity_intelligence.recommendations a, "
+                "equity_intelligence.citation_ids(a.onderbouwing, a.aannames) AS c(id) "
+                "WHERE c.id = ANY (:ids)"
+            ),
+            {"ids": list(citation_ids)},
+        ).all()
+        return {row.id: row.run_id for row in rows}
+
     def delete_analyses(self, security_id: UUID, run_ids: tuple[UUID, ...]) -> tuple[UUID, ...]:
         return tuple(
             self._session.execute(

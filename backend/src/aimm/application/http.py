@@ -512,6 +512,57 @@ class DocumentResponse(BaseModel):
         return cls.model_validate(asdict(document))
 
 
+class TegenhouderResponse(BaseModel):
+    """Wat verwijderen tegenhoudt: `keuze voor <begrip> <periode>`, `snapshot van <peildatum>`
+    of `citaat in analyse nr. <n>`; `id` is dat van de keuze, het snapshot of het citaat."""
+
+    soort: Literal["keuze", "snapshot", "citaat"]
+    id: UUID
+    label: str
+
+
+class VerwijdergevolgenResponse(BaseModel):
+    """Wat verwijderen nu doet. `intrekken` bij een tegenhouder; anders `verwijderen`, met de
+    waarnemingen (ook ingetrokken) en ingetrokken keuzes die meegaan."""
+
+    uitkomst: Literal["verwijderen", "intrekken"]
+    waarnemingen: int
+    ingetrokken_keuzes: int
+    tegenhouders: list[TegenhouderResponse]
+
+    @classmethod
+    def from_contract(cls, gevolgen: verwijderen.Gevolgen) -> VerwijdergevolgenResponse:
+        return cls(
+            uitkomst=gevolgen.uitkomst,
+            waarnemingen=gevolgen.waarnemingen,
+            ingetrokken_keuzes=gevolgen.ingetrokken_keuzes,
+            tegenhouders=[_tegenhouder(t) for t in gevolgen.tegenhouders],
+        )
+
+
+def _tegenhouder(tegenhouder: verwijderen.Tegenhouder) -> TegenhouderResponse:
+    return TegenhouderResponse(soort=tegenhouder.soort, id=tegenhouder.id, label=tegenhouder.label)
+
+
+class DocumentListItemResponse(DocumentResponse):
+    """Een document in de lijst, met wat verwijderen nu zou doen."""
+
+    gevolgen: VerwijdergevolgenResponse
+
+
+class DocumentIngetrokkenResponse(DocumentResponse):
+    """200 op verwijderen: het ingetrokken document en wat het tegenhoudt."""
+
+    tegenhouders: list[TegenhouderResponse]
+
+
+class DocumentDeleteConflictResponse(BaseModel):
+    """409: de actuele gevolgen; bevestig opnieuw met precies deze uitkomst en aantallen."""
+
+    detail: str
+    gevolgen: VerwijdergevolgenResponse
+
+
 class PassageResponse(BaseModel):
     """Tekst van één fysieke PDF-pagina of tekstpassage; `position` begint bij 1."""
 
@@ -1940,13 +1991,19 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: 
     }
 
     @router.get("")
-    def list_documents(security_id: UUID) -> list[DocumentResponse]:
-        """Nieuwste eerst."""
+    def list_documents(security_id: UUID) -> list[DocumentListItemResponse]:
+        """Nieuwste eerst, elk met de gevolgen van verwijderen."""
         try:
-            documents = use_cases.list_documents(runtime.securities, runtime.evidence, security_id)
+            documents = verwijderen.documenten(runtime.dossier, security_id)
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
-        return [DocumentResponse.from_contract(document) for document in documents]
+        return [
+            DocumentListItemResponse(
+                **DocumentResponse.from_contract(document).model_dump(),
+                gevolgen=VerwijdergevolgenResponse.from_contract(gevolgen),
+            )
+            for document, gevolgen in documents
+        ]
 
     @router.post("/figures", status_code=202)
     def start_all_figures(
@@ -2058,32 +2115,61 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: 
         status_code=204,
         response_class=Response,
         responses={
-            204: {"description": "Gewist met extractie en passages"},
+            204: {"description": "Verwijderd met alles erop"},
             200: {
-                "model": DocumentResponse,
-                "description": "Ingetrokken: een waarneming verwijst naar het document",
+                "model": DocumentIngetrokkenResponse,
+                "description": "Ingetrokken: een keuze, snapshot of citaat gebruikt het document",
+            },
+            409: {
+                "model": DocumentDeleteConflictResponse,
+                "description": "Meer verlies dan bevestigd, of intrekken werd verwijderen; niets",
             },
         },
     )
-    def delete_document(security_id: UUID, document_id: UUID) -> Response:
-        """Verwijdert het document met zijn extractie en passages; niet ongedaan te maken.
-        Het bestand verdwijnt alleen als geen ander document dezelfde inhoud heeft.
+    def delete_document(
+        security_id: UUID,
+        document_id: UUID,
+        uitkomst: Annotated[Literal["verwijderen", "intrekken"] | None, Query()] = None,
+        waarnemingen: Annotated[int, Query(ge=0)] = 0,
+        ingetrokken_keuzes: Annotated[int, Query(ge=0)] = 0,
+    ) -> Response:
+        """Verwijdert het document met herkomst, tekst, cijferruns, alle waarnemingen erop en
+        hun ingetrokken keuzes; niet ongedaan te maken. Alleen met de bevestigde `uitkomst` en
+        minstens de actuele aantallen (zie `gevolgen` in de lijst). Het bestand verdwijnt
+        alleen als geen ander document dezelfde inhoud heeft.
 
-        Verwijst een handmatige waarneming naar het document, dan wordt het ingetrokken:
-        het blijft met bestand en tekst bestaan en komt terug met zijn intrekmoment."""
+        Houdt een keuze, snapshot of citaat het tegen, dan wordt het ingetrokken: het blijft
+        met bestand en tekst bestaan en komt terug met zijn intrekmoment en tegenhouders."""
+        bevestiging = (
+            None
+            if uitkomst is None
+            else verwijderen.Bevestiging(uitkomst, waarnemingen, ingetrokken_keuzes)
+        )
         try:
-            withdrawn = use_cases.delete_document(
+            ingetrokken = verwijderen.document_verwijderen(
+                runtime.dossier,
                 runtime.evidence,
                 runtime.document_storage,
                 runtime.document_file_lock,
                 security_id,
                 document_id,
+                bevestiging,
             )
-        except DocumentNotFoundError:
+        except SecurityNotFoundError, DocumentNotFoundError:
             raise HTTPException(status_code=404, detail="Document niet gevonden") from None
-        if withdrawn is None:
+        except verwijderen.GevolgenGewijzigdError as error:
+            body = DocumentDeleteConflictResponse(
+                detail=str(error),
+                gevolgen=VerwijdergevolgenResponse.from_contract(error.gevolgen),
+            )
+            return JSONResponse(body.model_dump(mode="json"), status_code=409)
+        if ingetrokken is None:
             return Response(status_code=204)
-        return JSONResponse(DocumentResponse.from_contract(withdrawn).model_dump(mode="json"))
+        response = DocumentIngetrokkenResponse(
+            **DocumentResponse.from_contract(ingetrokken.document).model_dump(),
+            tegenhouders=[_tegenhouder(t) for t in ingetrokken.tegenhouders],
+        )
+        return JSONResponse(response.model_dump(mode="json"))
 
     @router.get(
         "/{document_id}",
