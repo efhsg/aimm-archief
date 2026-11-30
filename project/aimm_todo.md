@@ -66,7 +66,7 @@ Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na
 - [ ] Director leest bewijs (PromptManager, na run 174): onafhankelijke herreview van het herstel. Zie het [archief](aimm_todo_archief.md#opdrachten).
 - [ ] Rf, impliciete ERP en sectorbèta uit de datasets van Damodaran (NYU Stern) als automatische bron importeren, met peildatum, zodat k_e en het indexrendement geen handmatige invoer zijn (besluit vakbron, 21 november). Na de MVP (besluit Erwin, 24 november): opdracht 8 gebruikte k_e 5,97% als analistinvoer met bron en peildatum, en dat volstaat. Trigger: k_e voor een tweede aandeel.
 - [ ] Tolerantie tussen bronnen: de conflictlogica past de materialiteitsgrens uit `.claude/rules/workflow.md` toe, zodat een verschil tussen bronnen binnen de grens geen conflict geeft (bij Ahold: Q4 2025-bericht 18.404 tegenover EODHD 18.403 mln). Trigger: een volgend begrip met een document- en een EODHD-bron.
-- [ ] Grote documenten in delen lezen (meer dan 300.000 tekens), met het werk van looprun 170 als naslag. Trigger: een benodigde waarde die alleen in een groot jaarverslag staat.
+- [ ] Grote documenten in delen lezen (meer dan 300.000 tekens), met het werk van looprun 170 als naslag (lokale tag `archief/run-170-bruto-schuld-grote-jaarverslagen`). Trigger: een benodigde waarde die alleen in een groot jaarverslag staat.
 
 - [x] Laag 2 in de PromptManager-runner beschikbaar; zie het [archief fase 1](aimm_implementation_report_phase1.md#gebruiksketen-31-oktober).
 - [ ] Beperkt containerbeheer vanuit PromptManager (status, logs, starten/stoppen) later specificeren; nog geen beheervoorziening bouwen.
