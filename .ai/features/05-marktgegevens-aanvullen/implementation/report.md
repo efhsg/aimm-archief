@@ -48,8 +48,13 @@ Alle paden zijn relatief aan de worktreeroot. Logs staan onder `artifacts/` (bui
 | `cd frontend && pnpm exec tsc --noEmit && pnpm exec eslint src/components/security-analyses.tsx src/components/security-dossier.tsx` | Exit 0. | `herstel-r1-frontend.log` |
 | `cd backend && uv run --locked mypy` | Exit 0; 207 bestanden. | `herstel-r1-mypy.log` |
 | `cd backend && uv run --locked lint-imports` | Exit 0; 15 contracten behouden. | `herstel-r1-importgrenzen.log` |
+| Ruff `format --check` en `check` op de tien gewijzigde Pythonbestanden (zes productbestanden, drie tests en de Python-proef) | Exit 0; formatting en lint goed. | `herstel-r1-statisch.log` |
+| `sh scripts/api-types.sh --check` | Exit 0; typen uit OpenAPI actueel, zonder contractdiff. | `herstel-r1-api-drift.log` |
+| `node --check scripts/invoerbehoud.mjs`, `sh -n scripts/verify-ahold-keten-live.sh`, `backend/.venv/bin/python -m py_compile scripts/marktaanvulling-proef.py`, spec-hashcontrole, `git diff --check` | Exit 0. | `herstel-r1-syntax.log` (hash; syntaxcontroles zonder foutuitvoer) |
+| `sh scripts/verify-f2.6.sh` | Exit 0 op codecommit `fd97cdc60f467f27a49ea3450c8b1dc017cf5b77`; vier CLI-importen, lokaal lezen zonder extra leverancierrequests en bestaande sleutelcontroles slagen. | `verify-f2.6-20261201T235249Z.log` |
 
-De laatste Ruff-, syntax-, API-drift- en geselecteerde importcontrole worden hieronder
-vastgelegd zodra afgerond. De volledige laag 1 en volledige integratiesuite zijn volgens
+De importcontrole weigerde eerst de ongecommitte werkboom; na de codecommit is zij
+opnieuw uitgevoerd en geslaagd. Deze verslagaanvulling verandert daarna alleen Markdown.
+De volledige laag 1 en volledige integratiesuite zijn volgens
 de Build-instructie niet lokaal gedraaid. De volledige AI-bronnenketen is niet uitgevoerd;
 deze stap toont testprovideropslag, echte bronextractie en browsergedrag afzonderlijk aan.
