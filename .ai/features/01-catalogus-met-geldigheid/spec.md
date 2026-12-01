@@ -4,7 +4,7 @@
 ([MVP](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron), [A.8](../../../project/aimm_mvp.md#statustabel)).
 
 **Vereiste kwaliteit** — Hergebruik catalogus, volledigheidscontrole, documenten, F2.9-waarnemingen, snapshotselectie en effectroutes.
-Nieuwe catalogusversie. Geen tweede opslag, route of keuzelogica. Geen zoekbeurt, webrequest of Ahold-specifieke code.
+Nieuwe catalogusversie. Geen tweede opslag of route. Geen zoekbeurt, webrequest of Ahold-specifieke code.
 
 ## Resultaat
 
@@ -19,8 +19,8 @@ Nieuwe catalogusversie. Geen tweede opslag, route of keuzelogica. Geen zoekbeurt
    Weiger met reden bij onjuiste geldigheid, absolute fractie ≥ 1 of datum na vandaag.
 4. **Snapshot.** Een nieuw snapshot op P kiest automatisch per marktbegrip de nieuwste geldige, niet-ingetrokken waarneming
    met datum ≤ P voor onderneming of slotkoersvaluta op P (zie 3). Bij gelijke datum wint de laatst vastgelegde.
-   De volledigheidscontrole toont waarde en datum zonder maximale ouderdom.
-5. **Gebruik.** Weiger verwijderen of intrekken zonder wijziging zolang een snapshot of keuze de valutabron gebruikt.
+   De keuzeroute weigert marktbegrippen met reden. De volledigheidscontrole toont waarde en datum zonder maximale ouderdom.
+5. **Gebruik.** Weiger verwijderen of intrekken zonder wijziging zolang een snapshot de valutabron gebruikt.
    Valutawaarnemingen en -documenten blijven bij Aandeel verwijderen staan en verdwijnen alleen via het gewone verwijderpad.
 
 ## Buiten deze opdracht
@@ -30,7 +30,9 @@ bronkeuzes voor marktbegrippen.
 
 ## Meetbare acceptatie
 
-- **Eenheidstests.** Toets selectie volgens 4 en behoud van bestaande snapshots met hun volledigheid. Weigeringen uit 3 leggen niets vast.
+- **Eenheidstests.** Toets selectie volgens 4 en behoud van bestaande snapshots met hun volledigheid. Een waarde van vóór P
+  staat in de volledigheidscontrole met haar eigen datum. Weigeringen uit 3, valuta-invoer zonder eenduidige
+  slotkoersnotering en een keuze voor een marktbegrip leggen niets vast.
 - **API-integratietest** (`integration`). Voeg bij geblokkeerd uitgaand verkeer tekst met URL toe vanuit een dossier met
   afwijkende eerste noteringsvaluta. Twee dossiers met dezelfde slotkoersvaluta delen de snapshotwaarneming en tonen en openen
   het document met URL. Bij valutaverschil ontbreekt de waarde. Weiger tonen en openen bij valutaverschil of een gewoon
