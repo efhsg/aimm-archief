@@ -13,5 +13,6 @@ dan geldt het skillbestand van AIMM.
 | — | `/commit-push` | Commit `*.md` op `main` en push, of een losse branchcommit | Iedereen |
 | — | `/module-review` | Eén module tegen haar contract; schrijft het moduleverslag | Eigen sessie op `main` |
 | — | `/audit-config` | Snoeironde van het agentharnas; voorstel eerst | Iedereen |
+| — | `/toets-principes` | Toetst wijziging, spec, run of module aan de principes; noemt wat weg kan | Iedereen |
 
 De volgorde staat in [workflow.md](../rules/workflow.md#ontwikkelcyclus).

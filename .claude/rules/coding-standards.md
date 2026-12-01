@@ -1,6 +1,6 @@
 # Codestandaard
 
-- Kleinste oplossing; geen framework, basisklasse of abstractie zonder betekenisvolle grens.
+- Kleinste oplossing; een abstractie alleen als interface op een modulegrens ([principes](../../CLAUDE.md#principes)).
 - Data Mapper: mappings en queries alleen in de adapter van de eigenaarmodule; contracten
   bevatten gewone getypeerde objecten; geen tabellen van een andere module lezen.
 - De rekenkern kent geen database, FastAPI of netwerk. Geen lees- of analysepad doet een
