@@ -1,0 +1,170 @@
+"""Eerste analyse: echte document-, extractie-, waarneming-, snapshot- en runopslag."""
+
+import json
+from dataclasses import replace
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+import pytest
+from test_document_url_integration import FakeWeb
+from test_eerste_analyse import grootbedrijf
+from test_eerste_analyse_integration import Schrijver
+from test_evidence_normalization import fundamentals_payload
+from test_market_integration import NOW, P, base, runtime, security
+from test_security_identity import AHOLD, ASML
+from test_waarneming_integration import _HEADERS, _calendar, _client
+
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.evidence.catalog import MARKET_CONCEPTS
+from aimm.evidence.contracts import HeadlessReading
+
+__all__ = ("runtime",)
+pytestmark = pytest.mark.integration
+WAARDEN = {
+    "risicovrije_rente": "0.035",
+    "erp": "0.0463",
+    "impliciet_indexrendement": "0.078",
+    "wettelijk_belastingtarief": "0.258",
+    "ongeleverde_sectorbeta": "0.7",
+}
+
+
+def importeer(runtime: Runtime, effect: UUID, omzet: str) -> None:
+    payload = fundamentals_payload(["2025-12-28"], ["2026-09-27"])
+    payload["General"] |= {"CountryName": "Netherlands", "Sector": "Retail"}
+    payload["Financials"]["Income_Statement"]["yearly"]["2025-12-28"]["totalRevenue"] = omzet
+    payload["Financials"]["Balance_Sheet"]["yearly"]["2025-12-28"]["shortLongTermDebtTotal"] = (
+        "18403000000"
+    )
+    result = use_cases.import_eodhd(
+        runtime.securities,
+        runtime.evidence,
+        runtime.import_lock,
+        EodhdClient(
+            "synthetisch", "http://eodhd.test/api", lambda _: (200, json.dumps(payload).encode())
+        ),
+        security_id=effect,
+        dataset="fundamentals",
+        force=True,
+        now=NOW,
+    )
+    assert result.record is not None
+    assert result.record.outcome == "published"
+
+
+class MarktZoeker:
+    provider = "codex"
+
+    def __init__(self) -> None:
+        self.vragen: list[dict[str, Any]] = []
+
+    def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
+        context = json.loads(text.split("\n", 1)[1])
+        self.vragen.append(context)
+        return HeadlessReading(
+            {
+                "waarden": [
+                    {
+                        "begrip": c["begrip"],
+                        "waarde": WAARDEN[c["begrip"]],
+                        "publicatiedag": "2026-11-19",
+                        "bron_url": "https://bron.example/" + c["begrip"],
+                        "brongetal": WAARDEN[c["begrip"]],
+                        "reden": "Synthetische bron: STOXX Europe 600; sector Retail; fractie.",
+                    }
+                    for c in context["begrippen"]
+                ]
+            },
+            "test-zoek-cli",
+            "test-zoekmodel",
+        )
+
+
+@pytest.mark.parametrize("lokaal,fout", [(False, False), (True, False), (False, True)])
+def test_eerste_analyse_haalt_bewijs_en_herselecteert(
+    runtime: Runtime, lokaal: bool, fout: bool
+) -> None:
+    effect = security(runtime, AHOLD, "AANVULLEN", "EUR")
+    _calendar(runtime, effect)
+    importeer(runtime, effect, "1000")
+    client = _client(runtime)
+    if lokaal:
+        ander = security(runtime, ASML, "GEDEELD", "EUR")
+        for concept in MARKET_CONCEPTS[:3]:
+            doc = client.post(
+                base(ander) + "/documents",
+                params={
+                    "filename": concept.key + ".txt",
+                    "source_type": "statistiek",
+                },
+                content=(concept.key + " " + WAARDEN[concept.key]).encode(),
+                headers=_HEADERS | {"Content-Type": "text/plain"},
+            )
+            assert doc.status_code == 201, doc.text
+            observed = client.post(
+                base(ander) + "/observations",
+                headers=_HEADERS,
+                json={
+                    "concept": concept.key,
+                    "period": "2026-11-19",
+                    "value": WAARDEN[concept.key],
+                    "document_id": doc.json()["id"],
+                    "position": 1,
+                    "reason": "Gedeelde EUR-bron.",
+                },
+            )
+            assert observed.status_code == 201, observed.text
+    oud = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, P, NOW).snapshot
+    importeer(runtime, effect, "92352000000")
+    web = FakeWeb()
+    for begrip, waarde in WAARDEN.items():
+        text = "Geen getallen" if fout else f"{begrip}: {waarde}"
+        web.serve("https://bron.example/" + begrip, f"<h1>Bron</h1><p>{text}</p>".encode())
+    zoeker = MarktZoeker()
+    runtime.marktbronnen = replace(runtime.marktbronnen, web=web, zoeker=zoeker)
+    _, data = grootbedrijf()
+    schrijver = Schrijver(leveringen=[data])
+    runtime.adviesschrijver = schrijver
+    path = base(effect) + "/eerste-analyse"
+    assert client.post(path, headers=_HEADERS).status_code == 202
+    opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
+    if fout:
+        assert opdracht["status"] == "mislukt" and opdracht["reden"].startswith(
+            "Marktgegevens ontbreken: "
+        )
+        assert len(zoeker.vragen) == 3 and schrijver.vragen == []
+        assert client.get(base(effect) + "/analyses", headers=_HEADERS).json() == []
+        with runtime.dossier() as dossier:
+            assert len(dossier.evidence.snapshots(oud.company_id)) == 1
+        return
+    assert opdracht["status"] == "gereed", opdracht
+    assert len(zoeker.vragen) == len(schrijver.vragen) == 1
+    assert len(web.calls) == (2 if lokaal else 5)
+    with runtime.dossier() as dossier:
+        run = dossier.analytics.voor_effect(effect)[0]
+        nieuw = dossier.evidence.snapshot(oud.company_id, run.snapshot_id)
+        assert str(nieuw.id) == opdracht["snapshot_id"] and nieuw.id != oud.id
+        assert dossier.evidence.snapshot(oud.company_id, oud.id) == oud
+        assert next(v.value for v in nieuw.values if v.concept == "netto_omzet") == Decimal(
+            "92352000000"
+        )
+        for value in (v for v in nieuw.values if v.concept in WAARDEN):
+            assert value.value == Decimal(WAARDEN[value.concept])
+            source = value.sources[0]
+            document = next(
+                d
+                for d in dossier.evidence.snapshot_documents(oud.company_id, nieuw.id)
+                if d.id == source.document_id
+            )
+            assert document.extraction is not None
+            assert document.extraction.status == "gereed"
+            if not lokaal or value.concept not in {c.key for c in MARKET_CONCEPTS[:3]}:
+                assert document.source_type == "statistiek"
+                assert document.origins[0].requested_url.startswith("https://")
+            assert source.position is not None and value.on_date is not None
+            passage = dossier.evidence.passage(document.security_id, document.id, source.position)
+            assert WAARDEN[value.concept] in passage.text and value.on_date <= P
+        assert dossier.analytics.herhaal(run.id) == ()

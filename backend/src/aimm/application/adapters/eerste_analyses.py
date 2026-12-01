@@ -57,7 +57,8 @@ class PostgresEersteAnalyses:
     def bewaar(self, opdracht: EersteAnalyseOpdracht) -> None:
         self._session.execute(
             text("""
-                UPDATE application.eerste_analyses SET status = :status, reden = :reden,
+                UPDATE application.eerste_analyses SET snapshot_id = :snapshot_id,
+                    status = :status, reden = :reden,
                     cli_versie = :cli_versie, model = :model, run_id = :run_id
                 WHERE effect_id = :effect_id AND id = :id
             """),

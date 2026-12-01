@@ -1098,7 +1098,7 @@ function NoAnalysis({ state, starting, failure, onStart }: {
       <p>De eerste analyse van een aandeel stelt de agent op uit het nieuwste snapshot
         {state.peildatum && ` (${formatDate(state.peildatum)})`}, met scenario&apos;s, gewichten en een reden per aanname. Daarna maak
         je hier nieuwe analyses met die aannames.</p>
-      {order?.status === "bezig" && <StatusLine><Badge>bezig</Badge> · gestart {formatDateTime(order.gestart)}</StatusLine>}
+      {order?.status === "bezig" && <StatusLine><Badge>bezig</Badge>{order.reden && ` · ${order.reden}`} · gestart {formatDateTime(order.gestart)}</StatusLine>}
       {order?.status === "mislukt" && <div role="alert"><Badge>mislukt</Badge> · {order.reden}</div>}
       {failure && <div role="alert">{failure}</div>}
       {state.snapshot_id ? <button className="btn btn-primary" disabled={busy} onClick={onStart}>

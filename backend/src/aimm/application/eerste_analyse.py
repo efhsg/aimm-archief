@@ -14,6 +14,7 @@ from aimm.application import use_cases
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
 from aimm.application.eerste_analyse_prompt import K_E_ZOEKINTERVAL_INSTRUCTIE, SCHEMA, vraag
+from aimm.application.marktgegevens import MarktBronnen, aanvullen
 from aimm.application.use_cases import OpenDossier
 
 
@@ -190,10 +191,17 @@ def _dividendschaal(aannames: Document, snapshot: SnapshotInvoer, profiel: Besli
 
 
 def uitvoer(
-    open_dossier: OpenDossier, opdracht: EersteAnalyseOpdracht, schrijver: AdviesSchrijver
+    open_dossier: OpenDossier,
+    opdracht: EersteAnalyseOpdracht,
+    schrijver: AdviesSchrijver,
+    marktbronnen: MarktBronnen | None = None,
 ) -> None:
     versie, model = None, None
     try:
+        opdracht = aanvullen(open_dossier, opdracht, marktbronnen)
+        versie, model = opdracht.cli_versie, opdracht.model
+        if opdracht.status == "mislukt":
+            raise ValueError(opdracht.reden)
         with open_dossier() as dossier:
             security = dossier.securities.get_security(opdracht.effect_id)
             snapshot = dossier.evidence.snapshot(security.company_id, opdracht.snapshot_id)

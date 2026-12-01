@@ -3002,7 +3002,11 @@ def _eerste_analyse_router(runtime: Runtime, access: _Access) -> APIRouter:
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
         background_tasks.add_task(
-            eerste_analyse.uitvoer, runtime.dossier, opdracht, runtime.adviesschrijver
+            eerste_analyse.uitvoer,
+            runtime.dossier,
+            opdracht,
+            runtime.adviesschrijver,
+            runtime.marktbronnen,
         )
         return opdracht
 

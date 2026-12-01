@@ -1437,12 +1437,14 @@ def confirmation(
 # --- Handmatige waarneming met documentvindplaats (F2.9): alleen lokaal -----------------
 
 
-def record_observation(
+def record_observation(  # noqa: PLR0913 — optionele peildatum voor de slotkoersnotering
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
     security_id: UUID,
     observation: ObservationInput,
     now: datetime,
+    *,
+    reference_date: date | None = None,
 ) -> ManualObservation:
     """Leg een handmatige waarneming vast voor de onderneming van het effect.
 
@@ -1457,7 +1459,7 @@ def record_observation(
     listings = (
         None
         if observation.corrects is None and not market
-        else _source_listings(security, now, strict=not market)
+        else _source_listings(security, now, strict=not market, reference_date=reference_date)
     )
     with open_evidence() as evidence:
         return evidence.record_observation(

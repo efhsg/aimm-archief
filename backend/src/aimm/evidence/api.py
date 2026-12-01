@@ -127,6 +127,7 @@ from aimm.evidence.contracts import (
     ClosingPrice,
     CombinationKey,
     CompletenessInput,
+    Concept,
     Confirmation,
     ConfirmationResult,
     ConfirmationState,
@@ -2042,6 +2043,38 @@ class Evidence:
             if c.key not in present
         )
         return values, missing
+
+    def missing_market_concepts(
+        self, company_id: UUID, listings: SourceListings, day: date
+    ) -> tuple[Concept, ...]:
+        """Ontbrekende marktbegrippen volgens precies de snapshotselectie op P."""
+        _, missing = self._market_values(company_id, listings, day)
+        keys = {item.concept for item in missing}
+        return tuple(concept for concept in MARKET_CONCEPTS if concept.key in keys)
+
+    def market_company_context(self, listing_id: UUID) -> dict[str, str | None]:
+        """Land en sector uit de lokaal geïmporteerde fundamentals; geen bronophaling."""
+        record = self._store.last_import(listing_id, "fundamentals", successful=True)
+        general = {}
+        if record is not None and record.delivery_id is not None:
+            general = json.loads(self._store.delivery_payload(record.delivery_id)).get(
+                "General", {}
+            )
+        return {
+            "land_van_vestiging": general.get("CountryName"),
+            "sector": general.get("Sector"),
+            "industrie": general.get("Industry"),
+        }
+
+    def first_number_passage(
+        self, security_id: UUID, document_id: UUID, shown: str
+    ) -> DocumentPassage | None:
+        """De eerste uitgelezen passage met het letterlijk genoemde brongetal."""
+        self.extraction_source(security_id, document_id)
+        for position, text in enumerate(self._store.passages(document_id), 1):
+            if shown.strip() and shown in text:
+                return DocumentPassage(document_id, position, text)
+        return None
 
     def _market_rows(
         self, company_id: UUID, listings: SourceListings, day: date

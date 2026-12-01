@@ -35,6 +35,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 # --acceptatie draaien de stappen die de map van PROMPTMANAGER_TASK_PATH noemen, met hun
 # afhankelijkheden; noemt geen stap die map, dan de Ahold-ouderrun.
 stappen='
+marktaanvulling nee 05-marktgegevens-aanvullen -
 marktbegrippen ja 01-catalogus-met-geldigheid -
 eersteanalyse   ja 02-eerste-analyse-opstellen marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
@@ -80,6 +81,8 @@ selectie=$(printf '%s\n' "$stappen" | awk -v modus="$selectie_modus" -v taak="$t
     END {
         for (i = 1; i <= n; i++) {
             s = id[i]
+            # Deze alternatieve eerste analyse begint uitsluitend op de kale basis.
+            if (s == "marktaanvulling" && modus != "acceptatie") continue
             if (modus == "run" || (modus == "keep" && keep[s] == "ja") ||
                 (modus == "acceptatie" && index(mappen[s], "," taak ","))) { kies[s] = 1; k++ }
         }
@@ -438,6 +441,27 @@ stap_marktbegrippen() {
     must dc exec -T api python -c "$(cat "$root/scripts/marktbegrippen-proef.py")" \
         "$security_id" "$(cat "$root/backend/tests/fixtures/market-observations.json")"
     expect "MARKTBEGRIPPEN GETOETST"
+}
+
+stap_marktaanvulling() {
+    begin "Eerste analyse met vijf zelf opgehaalde marktbronnen"
+    CLAUDE_CODE_OAUTH_TOKEN=$claude_token
+    AIMM_AI_PROVIDER=claude
+    export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+    must dc up -d --wait --no-deps --force-recreate api
+    must dc exec -T api python -c '
+import os
+from aimm.application.config import load_ai_settings
+ai = load_ai_settings()
+assert ai.provider == "claude" and ai.claude_token
+assert "EODHD_API_KEY" not in os.environ
+print("AI-LOGIN VOOR MARKTAANVULLING BESCHIKBAAR; EODHD AFGESLOTEN")
+'
+    must dc exec -T api python -c "$(cat "$root/scripts/marktaanvulling-proef.py")" "$security_id"
+    expect "MARKTAANVULLING GETOETST"
+    mkdir -p "$root/artifacts/acceptatie"
+    cp "$out" "$root/artifacts/acceptatie/marktaanvulling-waarden.log"
+    say "MARKTAANVULLING GETOETST: $origin/aandelen/$security_id#analyse"
 }
 
 stap_eersteanalyse() {

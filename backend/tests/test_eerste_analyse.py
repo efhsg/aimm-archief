@@ -136,6 +136,7 @@ class Omgeving:
         )
         self.dossier.evidence.snapshots.return_value = (self.snapshot,)
         self.dossier.evidence.snapshot.return_value = self.snapshot
+        self.dossier.evidence.missing_market_concepts.return_value = ()
         self.dossier.evidence.snapshot_year_end_closes.return_value = {}
         self.dossier.evidence.aanbevelingspassages.return_value = (
             (DocumentPassage(self.doc, 1, "Proefrapport: stabiele kasstromen."), uuid4()),
