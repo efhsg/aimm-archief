@@ -44,6 +44,7 @@ ontbrekend      ja  08-ahold-keten                                              
 regressie       ja  08-ahold-keten                                                         ouderrun
 verkoop         ja  09-verkoop-omslag                                                      ouderrun
 raster          nee gevoeligheidsraster                                                   verkoop
+broncontrole    nee data-eisen-naar-gevoeligheid                                           verkoop
 terugvullen     ja  09-verkoop-omslag                                                      verkoop
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
 apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave                           ouderrun,marge
@@ -523,7 +524,7 @@ assert len(verklaring) == 163
 aannames["kasbrugafwijking"] = {"waarde": True, "reden": verklaring}
 run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
                            snapshot_id=snapshot.id).run
-assert run.calculation_version == 8
+assert run.calculation_version == 9
 toets = run.uitvoer["kasbrugtoets"]
 assert toets["gerealiseerd"]["status"] == "bruikbaar", toets
 assert toets["gerealiseerd"]["waarde"] == 2220000000, toets
@@ -1008,7 +1009,7 @@ run_url "Ahold P/FCFE" "$security_id" "$fcfe_id"
 }
 
 stap_raster() {
-    begin "V8: Ahold P/FCFE-raster, herhaling en PDF via HTTP"
+    begin "Ahold P/FCFE-raster (vanaf v8), herhaling en PDF via HTTP"
     must dc exec -T api aimm analyse herhaal "$fcfe_id"
     expect "0 verschillen"
     must dc exec -T api aimm analyse toon "$fcfe_id"
@@ -1030,7 +1031,7 @@ runtime = Runtime(load_settings())
 try:
     gelezen = rapport._lees(runtime.dossier, UUID(sys.argv[1]), UUID(sys.argv[2]))
     run = gelezen.run
-    assert run.calculation_version == 8
+    assert run.calculation_version == 9
     uitvoer = run.uitvoer
     cellen = uitvoer["gevoeligheidsraster"]["cellen"]
     assert len(cellen) == 25
@@ -1039,8 +1040,8 @@ try:
     assert "status" in uitvoer["omslaggewicht"]
     paginatekst = sys.stdin.read().split("\f")[:-1]
     paginas = [" ".join(p.split()) for p in paginatekst]
-    laatste = paginas[-1]
-    assert "Waar rust het advies op?" in laatste
+    laatste = paginas[-2]
+    assert "Waar rust het advies op?" in laatste and "Welke bron eerst?" in paginas[-1]
     def procent(waarde):
         return f"{Decimal(str(waarde)) * 100:.1f}%".replace(".", ",").replace("-", "−")
 
@@ -1094,7 +1095,7 @@ try:
               "basis": "Basis", "positief": "Positief"}
     omslagregel = ("Omslaggewicht: +" + f"{Decimal(str(gewicht['waarde'])):.2f}".replace(".", ",")
                    + " pp op " + rollen[gewicht["scenario"]])
-    assert omslagregel in [" ".join(r.split()) for r in paginatekst[-1].splitlines()], omslagregel
+    assert omslagregel in [" ".join(r.split()) for r in paginatekst[-2].splitlines()], omslagregel
     print("RASTER GETOETST", run.id, "25 cellen", gewicht)
     print("MIDDENCEL", cellen[12])
     print("BUITENCEL", cellen[24])
@@ -1108,6 +1109,56 @@ PYRASTER
     must controle_raster
     expect "RASTER GETOETST"
     run_url "Ahold gevoeligheidsraster (klik Rapport)" "$security_id" "$fcfe_id"
+}
+
+stap_broncontrole() {
+    begin "V9: eerste broncontrole op Ahold EV/EBITDA via API en PDF"
+    must dc exec -T api aimm analyse herhaal "$ev_id"
+    expect "0 verschillen"
+    must dc exec -T api aimm analyse toon "$ev_id"
+    expect "Eerste broncontrole"
+    must call_api "$security_id" analyse "$ev_id"
+    cp "$out" "$scratch/broncontrole-api.json"
+    rapport_pdf "$security_id" "$ev_id" "$scratch/broncontrole.pdf" || fail "broncontrolerapport niet gedownload"
+    dc exec -T api pdftotext -raw - - <"$scratch/broncontrole.pdf" >"$scratch/broncontrole.txt" \
+        || fail "pdftotext broncontrole faalde"
+    controle_broncontrole() {
+        {
+            cat "$scratch/broncontrole-api.json"
+            cat "$scratch/broncontrole.txt"
+        } | dc exec -T api python -c '
+import json, sys
+from decimal import Decimal
+
+api = json.loads(sys.stdin.readline(), parse_float=Decimal)
+paginas = [" ".join(p.split()) for p in sys.stdin.read().split("\f")[:-1]]
+assert api["rekenversie"] == 9, api["rekenversie"]
+controle = api["broncontrole"]
+assert controle["status"] == "bruikbaar", controle
+posten = controle["posten"]
+eerste = posten[0]
+assert eerste["post"] == "opening.omzet" and eerste["afstand"] is not None, eerste
+met_afstand = [Decimal(str(p["afstand"])) for p in posten if p["afstand"] is not None]
+assert met_afstand == sorted(met_afstand), met_afstand
+slot = paginas[-1]
+assert slot.startswith("Welke bron eerst?"), slot[:80]
+assert "Omzet ligt het dichtst bij een omslag." in slot, slot
+procent = Decimal(str(eerste["afstand"])) * 100
+afstand = f"{procent:.2f}% ".replace(".", ",") + eerste["richting"]
+zone = eerste["modelzone"]["waarde"] or eerste["modelzone"]["status"]
+assert f"Is omzet {afstand}," in slot and f"dan wordt de modelzone {zone}." in slot, slot
+assert "de waarde is " + eerste["zekerheid"] + "." in slot, slot
+assert f"Alle posten ({len(posten)})" in slot, slot
+print("BRONCONTROLE GETOETST", api["samenvatting"]["id"], "omzet", afstand, "→", zone,
+      "·", eerste["zekerheid"], "·", len(posten), "posten")
+for p in posten:
+    print("POST", p["post"], p["zekerheid"], p["uitkomst"], p["afstand"], p["richting"],
+          (p["modelzone"] or {}).get("waarde") or (p["modelzone"] or {}).get("status"))
+'
+    }
+    must controle_broncontrole
+    expect "BRONCONTROLE GETOETST"
+    run_url "Ahold eerste broncontrole (klap Alle posten uit, klik Rapport)" "$security_id" "$ev_id"
 }
 
 stap_terugvullen() {
@@ -1363,7 +1414,7 @@ proef = {w["concept"] + "@" + str((w["period"] or {}).get("label") or w["on_date
          for w in json.loads(request("/snapshots/" + snapshot)[2])["values"]}
 koers, aandelen, omzet = proef["slotkoers@" + dag], proef["aandelen_uitstaand@" + dag], proef["netto_omzet@2025"]
 
-assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ouder, snapshot, 8), detail
+assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ouder, snapshot, 9), detail
 assert oud["rekenversie"] == 4, oud["rekenversie"]
 p0 = detail["p0_bron"]
 assert p0["verwijzing"] == {"snapshot": "slotkoers", "datum": dag}, p0
@@ -1424,7 +1475,7 @@ expect "NIEUWE ANALYSE"
 na_run=$(awk '/^NIEUWE ANALYSE/ {print $3}' "$out")
 run_url "Nieuwe analyse, variant van een ouder onder v5 (klik Rapport maken)" "$security_id" "$na_run"
 na_herrekend=$(awk '/^NIEUWE REKENVERSIE/ {print $3}' "$out")
-run_url "Ouder onder v4 op eigen snapshot, nu rekenversie 8 (klik Rapport)" "$security_id" "$na_herrekend"
+run_url "Ouder onder v4 op eigen snapshot, nu rekenversie 9 (klik Rapport)" "$security_id" "$na_herrekend"
 must dc exec -T api aimm analyse herhaal "$na_run"
 expect "0 verschillen"
 }
@@ -1561,7 +1612,7 @@ assert {veld: Decimal(waarde) for veld, waarde in profiel.items()} == {
 }, profiel
 with open(sys.argv[2]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 8, analyse["rekenversie"]
+assert analyse["rekenversie"] == 9, analyse["rekenversie"]
 assert Decimal(analyse["samenvatting"]["q"]) == Decimal(profiel["q"])
 assert Decimal(analyse["houdgrens"]["waarde"]) == Decimal(profiel["houdgrens"])
 for veld in ("houdgrens", "houdprijs", "modelzone"):
@@ -1626,7 +1677,7 @@ import json, sys
 from decimal import ROUND_HALF_UP, Decimal
 with open(sys.argv[1]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 8, analyse["rekenversie"]
+assert analyse["rekenversie"] == 9, analyse["rekenversie"]
 assert analyse["modelzone"]["waarde"] == "KOPEN", analyse["modelzone"]
 p0 = Decimal(analyse["samenvatting"]["p0"])
 uitkering = analyse["uitkeringsrendement"]
@@ -1995,7 +2046,7 @@ analyse = json.load(open(sys.argv[2]))
 snapshots = json.load(open(sys.argv[3]))
 oud_advies, nieuw_advies = date.fromisoformat(sys.argv[4]), date.fromisoformat(sys.argv[5])
 # Vijf pagina's zolang de kasbuffer op p. 4 past; anders volgen vervolgpagina's na p. 5.
-paginas = [p for p in paginas if "Waar rust het advies op?" not in p]
+paginas = [p for p in paginas if "Waar rust het advies op?" not in p and "Welke bron eerst?" not in p]
 assert len(paginas) >= 5 and (len(paginas) > 5) is ("vervolg op p. 6" in " ".join(paginas[3].split())), len(paginas)
 p1, p2, p3, p5 = (" ".join(paginas[i].split()) for i in (0, 1, 2, 4))
 MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
@@ -2142,7 +2193,7 @@ modus, rapport, revisies, pdftekst = sys.argv[1:]
 gelezen = json.load(open(rapport))
 rijen = json.load(open(revisies))
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
-paginas = [p for p in paginas if "Waar rust het advies op?" not in p]
+paginas = [p for p in paginas if "Waar rust het advies op?" not in p and "Welke bron eerst?" not in p]
 MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 def dag(d):
     return f"{d.day} {MAANDEN[d.month - 1]} {d.year}"
@@ -2312,7 +2363,7 @@ p3, p4 = (" ".join(paginas[i].split()) for i in (2, 3))
 # jaarrijen per pagina.
 past = open(sys.argv[3]).read().strip()
 assert past in ("ja", "nee"), past
-paginas = [p for p in paginas if "Waar rust het advies op?" not in p]
+paginas = [p for p in paginas if "Waar rust het advies op?" not in p and "Welke bron eerst?" not in p]
 vervolg = [" ".join(p.split()) for p in paginas[5:]]
 assert len(paginas) == 5 if past == "ja" else len(paginas) > 5, (
     "kasbuffer past op p. 4: " + past, len(paginas), "pagina's")
@@ -2529,7 +2580,7 @@ import json, re, sys
 
 proef, naam, pdftekst, advies, documenten, herkomsten = sys.argv[1:]
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
-paginas = [p for p in paginas if "Waar rust het advies op?" not in p]
+paginas = [p for p in paginas if "Waar rust het advies op?" not in p and "Welke bron eerst?" not in p]
 if proef == "grens":
     assert len(paginas) == 5, len(paginas)
 else:
@@ -2671,7 +2722,7 @@ pdfpad, pdftekst, runpad, naam, bboxpad, kalenderpad = sys.argv[1:]
 bbox = open(bboxpad).read()
 run = json.loads(open(runpad).read().strip(), parse_float=Decimal)
 paginas = [" ".join(p.split()) for p in open(pdftekst).read().split("\f")[:-1]]
-paginas = [p for p in paginas if "Waar rust het advies op?" not in p]
+paginas = [p for p in paginas if "Waar rust het advies op?" not in p and "Welke bron eerst?" not in p]
 p1, p2, p3 = paginas[:3]
 bronnen = " ".join(paginas[3:])  # p. 4 en het bronregister (p. 5)
 D = Decimal
@@ -2690,7 +2741,7 @@ def staat(tekst, waar=p1, wat="p. 1"):
     assert tekst in waar, (wat, tekst, waar[:3000])
     print("P1 GETOETST" if waar is p1 else "GETOETST", tekst)
 
-assert run["versie"] == 8, ("rekenversie", run["versie"])
+assert run["versie"] == 9, ("rekenversie", run["versie"])
 # Spec 1 en Ahold: de opgeslagen underlying marge 2025 is 4,0% ± 0,1 pp (Q4 2025 Summary Report, p. 3).
 jaren = {j["jaar"]: j["m"] for j in run["jaren"]}
 marge = jaren["2025"]["underlying_marge"]
@@ -2908,8 +2959,8 @@ else:
     print("OMSLAG GETOETST", model[1], kopen and kopen[1], houden and houden[1])
 staat("F feit · M model · O oordeel · verdieping en bronnen p. 2–5")
 # Voetnoten p. 2 en p. 3: de rekenversie van de run.
-staat("M = run (rekenversie 8)", p2, "p. 2")
-staat("uit de run (rekenversie 8)", p3, "p. 3")
+staat("M = run (rekenversie 9)", p2, "p. 2")
+staat("uit de run (rekenversie 9)", p3, "p. 3")
 
 # Spec 5 en palet: lettergrootte van p. 1 en de Negatief-kleur, uit de paginastromen.
 pdf = open(pdfpad, "rb").read()

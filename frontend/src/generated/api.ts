@@ -1055,6 +1055,7 @@ export interface components {
             uitkeringsrendement: components["schemas"]["AnalyseDocument"];
             gevoeligheidsraster: components["schemas"]["AnalyseDocument"] | null;
             omslaggewicht: components["schemas"]["AnalyseDocument"] | null;
+            broncontrole: components["schemas"]["AnalyseDocument"] | null;
             gevoeligheden: components["schemas"]["AnalyseWaarde"];
             /** Scenarios */
             scenarios: components["schemas"]["AnalyseScenario"][];

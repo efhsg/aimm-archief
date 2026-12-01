@@ -155,6 +155,7 @@ class Analyse:
     uitkeringsrendement: AnalyseDocument
     gevoeligheidsraster: AnalyseDocument | None
     omslaggewicht: AnalyseDocument | None
+    broncontrole: AnalyseDocument | None
     gevoeligheden: AnalyseWaarde
     scenarios: tuple[AnalyseScenario, ...]
     multiples: AnalyseMultiples
@@ -536,6 +537,9 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         ),
         omslaggewicht=(
             _optioneel(uitvoer.get("omslaggewicht")) if run.calculation_version >= 8 else None
+        ),
+        broncontrole=(
+            _optioneel(uitvoer.get("broncontrole")) if run.calculation_version >= 9 else None
         ),
         gevoeligheden=(
             uitvoer["gevoeligheden"]

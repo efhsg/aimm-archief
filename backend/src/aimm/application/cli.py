@@ -1034,6 +1034,8 @@ def _analyse_regels(run: analysis_read.Analyse) -> list[str]:
         regels.append("Omslaggewicht " + json_tekst(run.omslaggewicht))
     if run.gevoeligheidsraster is not None:
         regels.append("Gevoeligheidsraster " + json_tekst(run.gevoeligheidsraster))
+    if run.broncontrole is not None:
+        regels.append("Eerste broncontrole " + json_tekst(run.broncontrole))
     if (stress := run.stress) is not None:
         regels.extend(
             (

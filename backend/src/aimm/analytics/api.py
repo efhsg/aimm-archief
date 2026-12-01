@@ -14,6 +14,7 @@ from aimm.analytics.contracts import (
     EvEbitdaVerkoop,
     EvPosten,
     FcfeVerkoop,
+    GewogenUitvoer,
     GroeiInterval,
     Invoer,
     Jaarbrug,
@@ -79,7 +80,7 @@ __all__ = (
     "horizonmultiples",
 )
 
-CALCULATION_VERSION = 8
+CALCULATION_VERSION = 9
 CONTRACTVERSIE = "3.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
@@ -638,23 +639,35 @@ def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
     return Maat(beste.groei, gewogen_grens.status, gewogen_grens.redenen)
 
 
+def _scenarios(
+    invoer: Invoer, verkoopmultiple_factor: Decimal
+) -> tuple[Decimal, Scenario, Decimal, Maat, tuple[Scenariouitvoer, ...]]:
+    """A.1-A.10: valideer en reken de vier scenario's door, zonder gewogen toetsen."""
+    _valideer_invoer(invoer)
+    k_e = _kapitaalkosten(invoer)
+    totaalgewicht = sum((scenario.gewicht for scenario in invoer.scenarios), NUL)
+    basis = next(scenario for scenario in invoer.scenarios if scenario.rol == "basis")
+    cash_p0 = max(invoer.opening.cash - basis.bufferpad[0], NUL)
+    fcfe_multiple = huidige_fcfe_multiple(invoer, cash_p0)
+    if fcfe_multiple.waarde is not None:
+        fcfe_multiple = replace(fcfe_multiple, waarde=fcfe_multiple.waarde * verkoopmultiple_factor)
+    scenarios = tuple(
+        _bereken_scenario(invoer, scenario, k_e, totaalgewicht, fcfe_multiple)
+        for scenario in invoer.scenarios
+    )
+    return k_e, basis, cash_p0, fcfe_multiple, scenarios
+
+
+def weeg(invoer: Invoer) -> GewogenUitvoer:
+    """A.10 zonder omslag-kₑ en omgekeerde toets: genoeg voor de modelzone."""
+    with localcontext(Context(prec=34)):
+        return weeg_scenarios(invoer, _scenarios(invoer, EEN)[4])
+
+
 def bereken(invoer: Invoer, *, verkoopmultiple_factor: Decimal = EEN) -> Uitvoer:
     """A.1-A.13: reken vier expliciete scenario's en de omgekeerde toets zuiver door."""
     with localcontext(Context(prec=34)):
-        _valideer_invoer(invoer)
-        k_e = _kapitaalkosten(invoer)
-        totaalgewicht = sum((scenario.gewicht for scenario in invoer.scenarios), NUL)
-        basis = next(scenario for scenario in invoer.scenarios if scenario.rol == "basis")
-        cash_p0 = max(invoer.opening.cash - basis.bufferpad[0], NUL)
-        fcfe_multiple = huidige_fcfe_multiple(invoer, cash_p0)
-        if fcfe_multiple.waarde is not None:
-            fcfe_multiple = replace(
-                fcfe_multiple, waarde=fcfe_multiple.waarde * verkoopmultiple_factor
-            )
-        scenarios = tuple(
-            _bereken_scenario(invoer, scenario, k_e, totaalgewicht, fcfe_multiple)
-            for scenario in invoer.scenarios
-        )
+        k_e, basis, cash_p0, fcfe_multiple, scenarios = _scenarios(invoer, verkoopmultiple_factor)
         basisuitvoer = next(scenario for scenario in scenarios if scenario.rol == "basis")
         stress = next(scenario for scenario in scenarios if scenario.rol == invoer.stresspad)
         gewogen = weeg_scenarios(invoer, scenarios)

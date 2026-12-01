@@ -2361,6 +2361,85 @@ def _rasterpagina(ctx: _Context) -> Data | None:
     }
 
 
+_POSTNAMEN = {
+    "opening.cash": "kas",
+    "opening.bruto_schuld": "bruto schuld",
+    "opening.aandelen": "aandelen",
+    "opening.werkkapitaal": "werkkapitaal",
+    "opening.omzet": "omzet",
+    "ev_posten.kortlopende_beleggingen": "kortlopende beleggingen",
+    "ev_posten.minderheidsbelangen": "minderheidsbelangen",
+}
+
+
+def _postwaarde(ctx: _Context, pad: str, waarde: float) -> str:
+    deler, naam = _schaal([waarde])
+    if pad != "opening.aandelen":
+        return (ctx.geld(waarde / deler) + " " + naam).strip()
+    tekst = f"{abs(waarde) / deler:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
+    return (tekst + " " + naam).strip()
+
+
+def _zone_dan(document: Json) -> str:
+    return _zonelabel(document) or statusmaat(document, "broncontrole.modelzone").status
+
+
+def _broncontrolepagina(ctx: _Context) -> Data | None:
+    """Slotpagina 'Welke bron eerst?' vanaf v9; uitsluitend opgeslagen waarden van de run."""
+    if ctx.invoer.run.calculation_version < 9:
+        return None
+    opgeslagen = _object(ctx.uitvoer.get("broncontrole"), "broncontrole")
+    posten = [
+        _object(p, "broncontrole.posten[]")
+        for p in _lijst(opgeslagen.get("posten"), "broncontrole.posten")
+    ]
+    rijen = []
+    for post in posten:
+        pad = str(post.get("post"))
+        uitkomst = post.get("uitkomst")
+        afstand = getal(post.get("afstand"))
+        rijen.append(
+            {
+                "post": _POSTNAMEN.get(pad, pad),
+                "waarde": _postwaarde(ctx, pad, _bedrag(post.get("waarde"), "waarde")),
+                "zekerheid": str(post.get("zekerheid")),
+                "herkomst": str(post.get("herkomst") or "—"),
+                "afstand": f"{afstand * 100:.2f}% ".replace(".", ",") + str(post.get("richting"))
+                if afstand is not None
+                else str(uitkomst or "—"),
+                "zone": _zone_dan(post["modelzone"]) if afstand is not None else "—",
+            }
+        )
+    eerste = next((p for p in posten if p.get("afstand") is not None), None)
+    status = maat({**opgeslagen, "waarde": None}, "broncontrole")
+    uitleg: list[str] = []
+    if status.status != "bruikbaar":
+        kop = status.reden()
+    elif eerste is None:
+        kop = "Geen bronpost verandert de modelzone binnen 50%."
+    else:
+        pad = str(eerste.get("post"))
+        naam = _POSTNAMEN.get(pad, pad)
+        afstand = _bedrag(eerste.get("afstand"), "afstand")
+        kop = naam[0].upper() + naam[1:] + " ligt het dichtst bij een omslag."
+        uitleg = [
+            f"Is {naam} "
+            + f"{afstand * 100:.2f}% ".replace(".", ",")
+            + f"{eerste.get('richting')}, "
+            f"{_postwaarde(ctx, pad, _bedrag(eerste.get('waarde_dan'), 'waarde_dan'))} "
+            f"in plaats van {_postwaarde(ctx, pad, _bedrag(eerste.get('waarde'), 'waarde'))}, "
+            f"dan wordt de modelzone {_zone_dan(eerste['modelzone'])}.",
+            "Waarom deze eerst: de kleinste afstand van alle posten, en de waarde is "
+            f"{eerste.get('zekerheid')}.",
+        ]
+    return {
+        "kop": kop,
+        "uitleg": uitleg,
+        "rijen": rijen,
+        "aantal": len(rijen),
+    }
+
+
 def schema8(invoer: Rapportinvoer) -> Data:
     """Het schema-8-object voor `aimm.report.render`; ValueError bij onvolledige invoer."""
     ctx = _context(invoer)
@@ -2386,6 +2465,7 @@ def schema8(invoer: Rapportinvoer) -> Data:
     pagina3 = _pagina3(ctx, waardering, rapportcurve)
     pagina4 = _pagina4(ctx)
     rasterpagina = _rasterpagina(ctx)
+    bronpagina = _broncontrolepagina(ctx)
     pagina5 = _pagina5(ctx)  # na de andere pagina's: het bronregister is dan volledig
     security = invoer.security
     return {
@@ -2407,4 +2487,5 @@ def schema8(invoer: Rapportinvoer) -> Data:
         "audit_page": pagina5,
         "sources7": list(ctx.bronnen.rijen),
         **({"sensitivity_page": rasterpagina} if rasterpagina is not None else {}),
+        **({"source_check_page": bronpagina} if bronpagina is not None else {}),
     }
