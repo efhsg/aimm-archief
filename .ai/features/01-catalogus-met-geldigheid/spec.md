@@ -1,50 +1,50 @@
 # Catalogus met geldigheid
 
-**Doel** — Elke informatiebehoefte van een analyse is een begrip in de catalogus, ook als het niet bij één onderneming
-hoort. Een marktwaarde leg je één keer per valuta vast; elk aandeel in die valuta krijgt haar in zijn snapshot
+**Doel** — De catalogus dekt alle analysebehoeften. Snapshots in dezelfde valuta delen eenmaal vastgelegde marktwaarden
 ([MVP](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron), [A.8](../../../project/aimm_mvp.md#statustabel)).
 
-**Vereiste kwaliteit** — Bestaande catalogus, volledigheidscontrole, documenten, handmatige waarneming (F2.9),
-snapshotkeuze en routes per effect; geen tweede opslag, route of keuzelogica. Geen zoekbeurt, geen webrequest en geen
-Ahold-specifieke code. Nieuwe catalogusversie.
+**Vereiste kwaliteit** — Hergebruik catalogus, volledigheidscontrole, documenten, F2.9-waarnemingen, snapshotselectie en effectroutes.
+Nieuwe catalogusversie. Geen tweede opslag, route of keuzelogica. Geen zoekbeurt, webrequest of Ahold-specifieke code.
 
 ## Resultaat
 
-1. **Geldigheid.** Elk begrip heeft een geldigheid: *onderneming* (alle bestaande begrippen) of *valuta*.
-2. **Marktbegrippen.** De catalogus krijgt vijf begrippen met verwachte bron D/H en verplichting O:
-   risicovrije rente, ERP en verwacht indexrendement (valuta, eenheid `fractie`, met de naam van de brede index in de reden);
-   wettelijk belastingtarief (onderneming, `fractie`) en sectorbèta zonder kascorrectie, ongeleverd (onderneming,
-   `verhouding`, met de sector van de bron in de reden). Hun periode is één datum: de dag waarop de bron openbaar was.
-3. **Vastleggen.** Via de bestaande routes van een effect: document (PDF of aangeleverde tekst met de URL als herkomst)
-   en handmatige waarneming met waarde, document en positie, reden en datum. Een afgeleide waarde noemt haar berekening
-   in de reden. Bij geldigheid valuta geldt de waarneming, met haar document, voor elk effect waarvan de notering die
-   valuta heeft; elk zo’n effect toont en opent het document. Weiger met reden bij een geldigheid die niet bij het begrip
-   past, een fractie van 1 of meer in absolute waarde of een datum na vandaag.
-4. **Snapshot.** Application geeft `make_snapshot` de valuta van de notering. Een nieuw snapshot op P neemt per
-   marktbegrip de nieuwste waarneming met datum ≤ P, bij gelijke datum de laatst vastgelegde, voor de onderneming of
-   die valuta. De volledigheidscontrole toont haar met haar datum, zonder maximale ouderdom.
-5. **Gebruik.** Verwijderen of intrekken van een document of waarneming met geldigheid valuta weigert zolang een
-   snapshot of keuze van welke onderneming ook haar gebruikt.
+1. **Geldigheid.** Elk begrip geldt per *onderneming* (alle bestaande begrippen) of per *valuta*.
+2. **Marktbegrippen.** Verwachte bron D/H, verplichting O, periode de publicatiedag. Per valuta gelden risicovrije rente,
+   ERP en verwacht indexrendement (`fractie`). Per onderneming gelden wettelijk belastingtarief (`fractie`) en ongeleverde
+   sectorbèta zonder kascorrectie (`verhouding`). Noem in de reden de brede index bij indexrendement en de bronsector bij bèta.
+3. **Vastleggen.** Bewaar aangeleverde PDF of tekst lokaal met de meegegeven bron-URL. Leg handmatig waarde,
+   document met positie, datum en reden met eventuele berekening vast. De bestaande slotkoersnotering bepaalt de valuta
+   voor vastleggen, tonen en selecteren. Effecten in die valuta delen de waarneming en tonen en openen haar document.
+   Zonder eenduidige notering weigert AIMM valuta-invoer en blijven valutabegrippen leeg, met reden in het dossier.
+   Weiger met reden bij onjuiste geldigheid, absolute fractie ≥ 1 of datum na vandaag.
+4. **Snapshot.** Een nieuw snapshot op P kiest automatisch per marktbegrip de nieuwste geldige, niet-ingetrokken waarneming
+   met datum ≤ P voor onderneming of slotkoersvaluta op P (zie 3). Bij gelijke datum wint de laatst vastgelegde.
+   De volledigheidscontrole toont waarde en datum zonder maximale ouderdom.
+5. **Gebruik.** Weiger verwijderen of intrekken zonder wijziging zolang een snapshot of keuze de valutabron gebruikt.
+   Valutawaarnemingen en -documenten blijven bij Aandeel verwijderen staan en verdwijnen alleen via het gewone verwijderpad.
 
 ## Buiten deze opdracht
 
-Geldigheid per land, een zoekactie voor marktgegevens, verplichtingen per analyseprofiel, maximale ouderdom en de kₑ-band.
+Geldigheid per land, marktgegevens zoeken, verplichtingen per analyseprofiel, maximale ouderdom, kₑ-band en handmatige
+bronkeuzes voor marktbegrippen.
 
 ## Meetbare acceptatie
 
-- **Eenheidstests.** Bij twee waarnemingen kiest P de nieuwste met datum ≤ P; een latere telt niet; bij gelijke datum
-  telt de laatst vastgelegde. Een valutawaarde komt in snapshots van twee ondernemingen in die valuta en niet in een
-  andere. Elke weigering uit 3 legt niets vast. Verwijderen uit 5 weigert bij een snapshot van de andere onderneming.
-  Bestaande snapshots en hun volledigheid blijven gelijk.
+- **Eenheidstests.** Toets selectie volgens 4 en behoud van bestaande snapshots met hun volledigheid. Weigeringen uit 3 leggen niets vast.
+- **API-integratietest** (`integration`). Voeg bij geblokkeerd uitgaand verkeer tekst met URL toe vanuit een dossier met
+  afwijkende eerste noteringsvaluta. Twee dossiers met dezelfde slotkoersvaluta delen de snapshotwaarneming en tonen en openen
+  het document met URL. Bij valutaverschil ontbreekt de waarde. Weiger tonen en openen bij valutaverschil of een gewoon
+  document uit een ander dossier. Openen vereist een geldige sessie of sleutel. Rechtstreeks verwijderen weigert zonder
+  intrekking bij gebruik in het snapshot van het tweede dossier. Verwijder het brondossier. Ook ongebruikte valutabronnen
+  blijven staan. Het tweede dossier neemt de waarneming opnieuw op en opent haar document.
 - `sh scripts/check.sh` slaagt.
-- **Ahold-ketenstap `marktbegrippen`** (map `01-catalogus-met-geldigheid`). Leg elke waarde vast met document en positie
+- **Ahold-ketenstap `marktbegrippen`** (map `01-catalogus-met-geldigheid`). Leg vast volgens 3
   en toets ±0,5% ([Kapitaalkosten](../../../project/evaluaties/beoordeling-methode-ahold.md#2-kapitaalkosten)):
   Rf 0,035014 (ECB-rentecurve 19 november 2026, 3,4415% continu, berekening in de reden); ERP 0,0463 (Damodaran,
   1 november 2026, 4,41% + 0,22%); sectorbèta 0,70 (Damodaran Europa, *Retail (Grocery and Food)*, januari 2026);
-  tarief 0,258 ([Belastingdienst, vennootschapsbelasting 2026](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/winst/vennootschapsbelasting/veranderingen-vennootschapsbelasting-2026/));
-  indexrendement uit de [ValueTrust European Capital Market Study](https://value-trust.com/images/valuetrust/20251231_European_Capital_Market_Study_Website.pdf#page=13)
-  van 31 december 2025. Toets dat een snapshot op 28 november 2026 alle vijf met datum toont en dat een waarneming
-  met een datum na P niet telt.
+  tarief 0,258 ([Belastingdienst 2026](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/winst/vennootschapsbelasting/veranderingen-vennootschapsbelasting-2026/));
+  impliciet STOXX Europe 600-rendement 0,078 (publicatie 10 maart 2026, [ValueTrust, p. 13](https://value-trust.com/images/valuetrust/20251231_European_Capital_Market_Study_Website.pdf#page=13)).
+  Toets alle vijf waarden met datum in het snapshot op 28 november 2026.
 
 ## Beoordeelbare acceptatie
 
