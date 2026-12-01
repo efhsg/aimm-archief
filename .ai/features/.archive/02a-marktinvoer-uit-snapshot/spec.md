@@ -2,7 +2,7 @@
 
 **Doel** — `analyse_run` stelt een ontbrekende `markt` zelf samen uit de marktbegrippen van het snapshot, met een
 herleverde bèta volgens [MVP A.8](../../../../project/aimm_mvp.md#statustabel). Een agent of
-[Eerste analyse opstellen](../../02-eerste-analyse-opstellen/spec.md) levert dan geen marktwaarden meer.
+[Eerste analyse opstellen](../02-eerste-analyse-opstellen/spec.md) levert dan geen marktwaarden meer.
 
 **Vereiste kwaliteit** — Pure Analytics-rekenfunctie, de bestaande `Markt`-vorm en de
 [marktbegrippen](../01-catalogus-met-geldigheid/spec.md#resultaat) uit het snapshot. Geen tweede route naast `analyse_run`.
@@ -22,7 +22,7 @@ herleverde bèta volgens [MVP A.8](../../../../project/aimm_mvp.md#statustabel).
 ## Buiten deze opdracht
 
 kₑ-band uit vier combinaties, eigen regressie als kruistoets, kascorrectie en netto D/E (MVP A.8, later).
-Starten vanuit de browser ([Eerste analyse opstellen](../../02-eerste-analyse-opstellen/spec.md)).
+Starten vanuit de browser ([Eerste analyse opstellen](../02-eerste-analyse-opstellen/spec.md)).
 
 ## Meetbare acceptatie
 

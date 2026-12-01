@@ -1,11 +1,11 @@
 # Eerste analyse opstellen
 
 **Doel** — Erwin klikt bij een aandeel zonder analyse op **Eerste analyse opstellen** en ziet even later de
-eerste analyse in de [MVP-modelvorm](../../../project/aimm_mvp.md#4-de-skills-worden-twee-workflows).
+eerste analyse in de [MVP-modelvorm](../../../../project/aimm_mvp.md#4-de-skills-worden-twee-workflows).
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes). Hergebruik het opdrachtpatroon van de
-[aanbevelingsopdracht](../.archive/aanbeveling-opdracht/spec.md) (headless JSON, `AIMM_AI_PROVIDER`) en
-`use_cases.analyse_run`; de marktinvoer komt uit het snapshot ([02a](../.archive/02a-marktinvoer-uit-snapshot/spec.md)).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes). Hergebruik het opdrachtpatroon van de
+[aanbevelingsopdracht](../aanbeveling-opdracht/spec.md) (headless JSON, `AIMM_AI_PROVIDER`) en
+`use_cases.analyse_run`; de marktinvoer komt uit het snapshot ([02a](../02a-marktinvoer-uit-snapshot/spec.md)).
 Geen Ahold-specifieke invoer of voorbeeldbestand.
 
 ## Resultaat

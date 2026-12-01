@@ -40,7 +40,7 @@ Paden hieronder zijn relatief aan de worktreeroot.
 
 Alle onderstaande eindresultaten hebben exitstatus 0, behalve de expliciet genoemde
 weigering van het verify-script. Logs staan onder
-[`artifacts/eerste-analyse/`](../../../../artifacts/eerste-analyse/).
+[`artifacts/eerste-analyse/`](../../../../../artifacts/eerste-analyse/).
 
 | Controle | Commando vanuit de root, tenzij anders vermeld | Resultaat en log |
 |---|---|---|
@@ -95,7 +95,7 @@ HTTP-API was nodig; de gegenereerde frontendtypen zijn actueel.
 ### Uitgevoerde controles
 
 Alle eindcontroles hieronder hebben exitstatus 0. Logs en proefprogramma's staan
-onder [`artifacts/eerste-analyse-r1/`](../../../../artifacts/eerste-analyse-r1/).
+onder [`artifacts/eerste-analyse-r1/`](../../../../../artifacts/eerste-analyse-r1/).
 
 | Controle | Commando | Waargenomen resultaat / log |
 |---|---|---|
@@ -107,7 +107,7 @@ onder [`artifacts/eerste-analyse-r1/`](../../../../artifacts/eerste-analyse-r1/)
 | Python-formaat en lint | Vanuit `backend`: `uv run --locked ruff format --check` en `uv run --locked ruff check`, met de zeven gewijzigde Python-paden hierboven als argumenten | Geslaagd; `format.log`, `lint.log`. |
 | Python-typen en modulegrenzen | Vanuit `backend`: `uv run --locked mypy src tests/test_eerste_analyse.py tests/test_eerste_analyse_integration.py`; `uv run --locked lint-imports` | 94 bestanden zonder typefouten; 15 contracten intact; `types.log`, `imports.log`. |
 | API-typen | `sh scripts/api-types.sh --check` | Actueel; `api-types.log`. |
-| Shell, selectie, witruimte en spec | `sh -n scripts/verify-ahold-keten-live.sh`; `sh scripts/verify-select.sh`; `sh scripts/verify-select.sh --check`; `git diff --check`; `sha256sum .ai/features/02-eerste-analyse-opstellen/spec.md` | Geslaagd; `shell.log`, `selection.log`, `selection-check.log`, `diff-check.log`, `spec-sha256.log`. Spec-SHA blijft `f767bd06cff520aec62d3516f7a9cce1ae8c45a1d6fb7cdf02b939db8d67ecd3`. |
+| Shell, selectie, witruimte en spec | `sh -n scripts/verify-ahold-keten-live.sh`; `sh scripts/verify-select.sh`; `sh scripts/verify-select.sh --check`; `git diff --check`; `sha256sum .ai/features/.archive/02-eerste-analyse-opstellen/spec.md` | Geslaagd; `shell.log`, `selection.log`, `selection-check.log`, `diff-check.log`, `spec-sha256.log`. Spec-SHA blijft `f767bd06cff520aec62d3516f7a9cce1ae8c45a1d6fb7cdf02b939db8d67ecd3`. |
 
 De eerste integratieronde vond vier fouten in de nieuwe proefopzet: twee
 verwachtingen gebruikten jaarindex 1 in plaats van kalenderjaar 2026, en twee
@@ -211,7 +211,7 @@ narekening om de oorzaak te isoleren, geen nieuwe AI-analyse of nieuwe broneis.
 ### Uitgevoerde controles
 
 Logs en het leesproefprogramma staan onder
-[`artifacts/eerste-analyse-p1/`](../../../../artifacts/eerste-analyse-p1/).
+[`artifacts/eerste-analyse-p1/`](../../../../../artifacts/eerste-analyse-p1/).
 Alle eindcontroles slagen; de opzettelijke tegenproef vóór herstel faalt zoals bedoeld.
 
 | Controle | Commando vanuit de root, tenzij anders vermeld | Resultaat / log |
@@ -223,7 +223,7 @@ Alle eindcontroles slagen; de opzettelijke tegenproef vóór herstel faalt zoals
 | Formaat, lint en typen | In `backend`: `uv run --locked ruff format --check`, `uv run --locked ruff check` en `uv run --locked mypy`, ieder met de vier gewijzigde Python-paden hierboven | Geslaagd: vier bestanden; `format.log`, `lint.log`, `types.log`. |
 | Importgrenzen | In `backend`: `uv run --locked lint-imports` | Geslaagd: 15 contracten intact; `imports.log`. |
 | API-typen | `sh scripts/api-types.sh --check` | Exit 0: actueel; `api-types.log`. |
-| Selectie, koppeling, witruimte en spec | `sh scripts/verify-select.sh`; `sh scripts/verify-select.sh --check`; `git diff --check`; `sha256sum .ai/features/02-eerste-analyse-opstellen/spec.md` | Geslaagd; `selection.log`, `selection-check.log`, `diff-check.log`, `spec-sha256.log`. |
+| Selectie, koppeling, witruimte en spec | `sh scripts/verify-select.sh`; `sh scripts/verify-select.sh --check`; `git diff --check`; `sha256sum .ai/features/.archive/02-eerste-analyse-opstellen/spec.md` | Geslaagd; `selection.log`, `selection-check.log`, `diff-check.log`, `spec-sha256.log`. |
 
 ### Grenzen en overdracht
 
@@ -251,8 +251,8 @@ De geaccepteerde spec is niet gewijzigd.
 ### Replay #4635 en berekening
 
 De blijvende regressie staat in
-[`test_replay_4635_correct_label_via_eerste_analyse`](../../../../backend/tests/test_eerste_analyse_integration.py#L87).
-De fixture [`eerste-analyse-4635.json`](../../../../backend/tests/fixtures/eerste-analyse-4635.json)
+[`test_replay_4635_correct_label_via_eerste_analyse`](../../../../../backend/tests/test_eerste_analyse_integration.py#L87).
+De fixture [`eerste-analyse-4635.json`](../../../../../backend/tests/fixtures/eerste-analyse-4635.json)
 bewaart de oorspronkelijke aannames van run `ef769831-6b0d-4f0e-b389-6c69668f26d5`
 en exact de tien gebruikte waarden uit snapshot `5fcd5bda-098e-4acb-a0fc-0bf5846580a8`.
 De overige historie is weggelaten; de aannames, waarden, eenheden en bronpaden zijn
@@ -304,7 +304,7 @@ dit verslag en de bestaande voortgangsregel in `project/aimm_todo.md`.
 
 ### Controles en grenzen
 
-Logs staan onder [`artifacts/eerste-analyse-r3/`](../../../../artifacts/eerste-analyse-r3/).
+Logs staan onder [`artifacts/eerste-analyse-r3/`](../../../../../artifacts/eerste-analyse-r3/).
 
 | Controle | Commando | Waargenomen resultaat en log |
 |---|---|---|
@@ -317,7 +317,7 @@ Logs staan onder [`artifacts/eerste-analyse-r3/`](../../../../artifacts/eerste-a
 | API-typen | `sh scripts/api-types.sh --check` | Exit 0: actueel; `api-types.log`. |
 | Selectie en koppeling | `sh scripts/verify-select.sh`; `sh scripts/verify-select.sh --check` | Beide exit 0; `selection.log`, `selection-check.log`. De selectie bevat ook `verify-invoerbehoud.sh` wegens eerdere branchwijzigingen; deze ronde raakt geen frontend. |
 | Brongetallen en berekening | `python3`-heredoc vergelijkt fixture met de twee bestaande JSON-exports en rekent bovenstaande brug met `Decimal` | Exit 0: aannames en tien gebruikte snapshotwaarden met bronpaden exact gelijk; `herkomst-en-berekening.log`. De blijvende replay toetst de belangrijkste bedragen ook met de echte snapshotoplosser en rekenkern. |
-| Markdown, witruimte en spec | Relatieve links in de nieuwe verslagsectie gecontroleerd; `git diff --check`; `sha256sum .ai/features/02-eerste-analyse-opstellen/spec.md` | Exit 0; `documentatie.log`, `diff-check.log`, `spec-sha256.log`. SHA-256 blijft `f767bd06cff520aec62d3516f7a9cce1ae8c45a1d6fb7cdf02b939db8d67ecd3`. |
+| Markdown, witruimte en spec | Relatieve links in de nieuwe verslagsectie gecontroleerd; `git diff --check`; `sha256sum .ai/features/.archive/02-eerste-analyse-opstellen/spec.md` | Exit 0; `documentatie.log`, `diff-check.log`, `spec-sha256.log`. SHA-256 blijft `f767bd06cff520aec62d3516f7a9cce1ae8c45a1d6fb7cdf02b939db8d67ecd3`. |
 
 De eerste integratieronde vond een fout in de nieuwe fixturevertaling:
 `SnapshotSource` verwacht `source_path`, geen `location` (`integration-initial.log`).
@@ -400,7 +400,7 @@ De gecorrigeerde replayvorm is:
 
 ### Uitgevoerde controles
 
-Logs staan onder [`artifacts/eerste-analyse-p2/`](../../../../artifacts/eerste-analyse-p2/).
+Logs staan onder [`artifacts/eerste-analyse-p2/`](../../../../../artifacts/eerste-analyse-p2/).
 Commando's beginnen in de worktreeroot, tenzij anders vermeld.
 
 | Controle | Commando | Waargenomen resultaat |
@@ -436,3 +436,69 @@ browsercontrole blijven volgens de Build-opdracht voor de server. Na groene
 serverchecks en een onafhankelijke Review PASS via `/review-changes` in een
 andere sessie volgt de live Ahold-proef voor Erwins oordeel. De spec blijft bij
 de Supervisor; er is niet gemerged, gepusht, gereleased of gedeployd.
+
+<!-- promptmanager-loop-run-trace run=274 -->
+## Runspoor looprun #274
+
+Dit runspoor vat het opgeslagen bewijs van looprun #274 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 274
+- Keten: `Implementation loop`
+- Branch: `delivery/run-274-02-eerste-analyse-opstellen` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `21f54bc1f608`, spec `f767bd06cff5`
+
+### Release
+
+- Releasecommit: `bab1fdf9e1ce`
+- Mergecommit: `b020c0b3687f`
+- Gedeployde commit: `b020c0b3687f`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `21f54bc1f608`, spec `f767bd06cff5`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `21f54bc1f608`, spec `f767bd06cff5`
+- Eerdere controlerondes: 4
+
+### Hoofdbranch
+
+- Hoofdbranch `bf5145296757` samengevoegd vóór de review: merge `12ece1452e63`
+- Controles op het samengevoegde resultaat (item #4633): uitkomst green
+- Hoofdbranch `672387e1dedb` samengevoegd vóór de review: merge `3443100e73c4`
+- Controles op het samengevoegde resultaat (item #4652): uitkomst green
+- Hoofdbranch `53534ee26024` samengevoegd na de acceptatie: merge `bab1fdf9e1ce`
+- Controles op het samengevoegde resultaat (item #4662): uitkomst green; deze controles gaven de geaccepteerde release vrij
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `4751eebec32b`, spec `f767bd06cff5`, bevindingen: 3
+  - hoog: De acceptatieketen herstart de API zonder AI-login voordat Erwin op ‘Eerste analyse opstellen’ klikt, waardoor de opdracht voor het klaargezette Ahold-snapshot op ‘mislukt’ eindigt met ‘geen Codex-login’ en Erwin de gevraagde run niet kan beoordelen.
+  - hoog: Valt de API uit nadat zij voor een Ahold-snapshot ‘bezig’ heeft opgeslagen maar voordat de achtergrondtaak klaar is, dan blijft de opdracht ook na herstart op ‘bezig’ staan en blijft de knop uitgeschakeld, zodat de run of de herstartbare fout uit resultaat 4 uitblijft.
+  - middel: De geslaagde API- en browserproeven verifiëren een scenarioreden en een gewichtsreden, waardoor onbewezen blijft of Erwin de reden en vindplaats van een dragende aanname op de run kan volgen.
+  - Tegelijk met de controles (item #4614): controles green in 230 s, review in 287 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `1ef693e8ecae`, spec `f767bd06cff5`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #4621): controles green in 219 s, review in 376 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `edec4c0b02da`, spec `f767bd06cff5`, bevindingen: 1
+  - hoog: Bij een replay van het echte Ahold-dossier accepteert de validatie uit resultaat 3 dezelfde gegenereerde dividendvloer van 1 miljard zodra die het verplichte label 'bedrag\_per\_aandeel' krijgt, waardoor Basis in jaar 1 opnieuw een financieringstekort van € 880.999.994.705.872.012 toont en het gewoge…
+  - Tegelijk met de controles (item #4633): controles green in 232 s, review in 105 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `cb189bbfd879`, spec `f767bd06cff5`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #4640): controles green in 218 s, review in 68 s
+- Reviewronde 5: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `21f54bc1f608`, spec `f767bd06cff5`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #4652): controles green in 116 s, review in 61 s
+
+### Acceptatieproeven
+
+- Versie `e8c4ed2c029a`: AFKEUREN
+  - P1-F1: Expected: De run toont vier scenario’s met gewichten, redenen en bedragen op een geloofwaardige schaal voor Ahold. Observed: De run toont vier scenario’s met gewichten van 15%, 25%, 45% en 15%. De redenen zijn leesbaar. Alle vier de scenario’s tonen onwaarschijnlijk grote financieringstekorten. Het…
+- Versie `1a1e0533542f`: AFKEUREN
+  - P2-F1: Expected: De run opent en toont vier gewogen scenario’s met redenen. Observed: De analyse mislukte. Het scherm bleef op ‘Nog geen analyse’ en toonde ‘Opnieuw opstellen’. Evidence: Playwright las ‘mislukt · k\_e\_zoekinterval vereist een waarde met een reden’.
+- Versie `3443100e73c4`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-12-01 22:09:04: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

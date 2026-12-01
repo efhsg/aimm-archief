@@ -8,7 +8,7 @@ houdt die oordelen gescheiden.
 **Vereiste kwaliteit** — Alleen opgeslagen velden van de analyse en haar snapshot; geen nieuwe berekening,
 rekenversie of run. Het scherm rekent niets ([ui.md](../../../.claude/rules/ui.md)). Elk getal staat op één plek.
 Indeling, elementen, bronvelden en schalen: [design.md](design.md).
-**Voorwaarde:** start pas na de release van [Eerste analyse opstellen](../02-eerste-analyse-opstellen/spec.md);
+**Voorwaarde:** start pas na de release van [Eerste analyse opstellen](../.archive/02-eerste-analyse-opstellen/spec.md);
 Overzicht hergebruikt haar POST, toelating en status.
 
 ## Resultaat
