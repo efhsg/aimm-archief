@@ -40,12 +40,26 @@ is `55cc622325961d44ffc2ad0e9842e8e911e11763e927ab4a0a2dda5df6611b7f`.
 
 - Eenheidstests: **91 geslaagd**, exit 0, `artifacts/market-unit.log`.
   Commando vanuit `backend`: `uv run --locked pytest -q -m 'not integration' tests/test_market.py tests/test_evidence_volledigheid.py tests/test_bevestiging.py tests/test_snapshot.py tests/test_document_rules.py tests/test_migrations.py`.
-- Gerichte PostgreSQL-regressie en hertests zijn uitgevoerd. De laatste gezamenlijke
-  ronde wordt nog afgerond; log `artifacts/market-integration-final.log`.
-- Ruff, mypy, importgrenzen, TypeScript en ESLint zijn gericht uitgevoerd; de afsluitende
-  resultaten worden hieronder bijgewerkt na de laatste controles.
-- De geselecteerde verify-scripts weigerden aanvankelijk de ongecommitte werkboom in stap 0.
-  De uitvoering op de vastgelegde bronversie volgt nog.
+- PostgreSQL-integratietests: **69 geslaagd**, exit 0, `artifacts/market-integration-final.log`.
+  Commando: `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_market_integration.py tests/test_keuze_snapshot_integration.py tests/test_snapshot_http_integration.py tests/test_waarneming_integration.py tests/test_security_delete_integration.py tests/test_document_volledig_verwijderen_integration.py tests/test_passage_search_integration.py tests/test_kalender_integration.py tests/test_bevestiging_http_integration.py`.
+- Gerichte Ruff-controles: exit 0; `artifacts/backend-lint.log` en
+  `artifacts/backend-format.log` (18 Pythonbestanden). De Python-proefhelper is ook
+  met Ruff gecontroleerd en de ketenshell met `sh -n`.
+- Gerichte mypy: **15 bestanden zonder fouten**, exit 0, `artifacts/backend-types.log`.
+  Import-linter: **15 contracten behouden**, exit 0, `artifacts/imports.log`.
+- `cd frontend && pnpm exec tsc --noEmit`: exit 0, `artifacts/frontend-types.log`.
+  ESLint op de vijf gewijzigde frontendbronbestanden: exit 0, `artifacts/frontend-lint.log`.
+- `sh scripts/api-types.sh --check`: exit 0, `artifacts/api-types-check.log`.
+  `sh scripts/verify-select.sh --check`: exit 0, `artifacts/verify-mapping.log`.
+- `sh scripts/verify-f2.6.sh`: **geslaagd**, exit 0,
+  `artifacts/verify-f2.6-20261201T135521Z.log`. Vier datasets via de CLI, lokaal lezen
+  met nul leveranciersrequests en de bestaande controle op geheimen zijn uitgevoerd.
+- `sh scripts/verify-invoerbehoud.sh`: **geslaagd**, exit 0,
+  `artifacts/verify-invoerbehoud-20261201T135522Z.log`.
+- De verify-scripts weigerden aanvankelijk de ongecommitte werkboom in stap 0.
+  Hun geslaagde uitvoering gebruikt codeversie `1d26017b0b9201ab4f0cb30fc9ad83c125359982`
+  en rapporteert aan begin en eind een schone werkboom. Daarna is uitsluitend dit verslag
+  bijgewerkt.
 - `sh scripts/check.sh` en de volledige integratiesuite zijn niet lokaal gedraaid,
   overeenkomstig de instructie om de volledige runs aan de server te laten.
 
