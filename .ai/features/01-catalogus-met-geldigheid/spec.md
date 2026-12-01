@@ -43,8 +43,8 @@ bronkeuzes voor marktbegrippen.
 - **Ahold-ketenstap `marktbegrippen`** (map `01-catalogus-met-geldigheid`). Leg vast volgens 3
   en toets ±0,5% ([Kapitaalkosten](../../../project/evaluaties/beoordeling-methode-ahold.md#2-kapitaalkosten)):
   Rf 0,035014 (ECB-rentecurve 19 november 2026, 3,4415% continu, berekening in de reden); ERP 0,0463 (Damodaran,
-  1 november 2026, 4,41% + 0,22%); sectorbèta 0,70 (Damodaran Europa, *Retail (Grocery and Food)*, januari 2026);
-  tarief 0,258 ([Belastingdienst 2026](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/winst/vennootschapsbelasting/veranderingen-vennootschapsbelasting-2026/));
+  1 november 2026, 4,41% + 0,22%); sectorbèta 0,70 ([Damodaran Europa](https://pages.stern.nyu.edu/~adamodar/pc/datasets/betaEurope.xls), *Retail (Grocery and Food)*, [volledige gegevensupdate 9 januari 2026](https://pages.stern.nyu.edu/adamodar/New_Home_Page/datacurrent.html));
+  tarief 0,258 voor 2026 (Ministerie van Financiën, [tabel 26, tweede schijf](https://open.overheid.nl/documenten/c3d48c04-1009-4ffe-a54b-cebf13427ab5/file#page=22), [gepubliceerd op 17 december 2025](https://www.rijksoverheid.nl/documenten/2025/12/17/belangrijkste-wijzigingen-belastingen-2026));
   impliciet STOXX Europe 600-rendement 0,078 (publicatie 10 maart 2026, [ValueTrust, p. 13](https://value-trust.com/images/valuetrust/20251231_European_Capital_Market_Study_Website.pdf#page=13)).
   Toets alle vijf waarden met datum in het snapshot op 28 november 2026.
 
