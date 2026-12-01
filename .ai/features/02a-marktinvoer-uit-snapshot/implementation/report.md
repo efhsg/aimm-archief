@@ -1,61 +1,47 @@
-# Bouwverslag — Marktinvoer uit het snapshot
+# Herstelverslag — Boekjaar bij ontbrekende marktbron
 
-Gebouwd op 1 december 2026 volgens [de vastgezette spec](../spec.md).
-De SHA-256 van de spec is ongewijzigd:
-`a99ce4ed1de57c1eae84caa579cfe82e664e7113f898c21a241c42f15374aa02`.
+Deze stap herstelt uitsluitend R1-F1, uitgevoerd op 1 december 2026.
+De spec is niet gewijzigd; SHA-256:
+`7e6ccc439edd4339bb4b40b3d1a086137d9ac64a4c52ccb7b1838b84a3393772`.
 
-## Gedrag en bewijs per vereiste
+## Regel, herstel en bewijs
 
-| Vereiste | Wijziging en waargenomen bewijs |
+| Vereiste | Herstel en waargenomen bewijs |
 |---|---|
-| Herleveren | `analytics.api.herlever_beta` rekent met vijf eindige Decimal-waarden in een eigen decimale context. De normale proef geeft 1,03761 bij 0,70, tarief 0,258 en D/E 0,65; dit valt binnen de opgegeven tolerantie rond 1,0367. `test_bma01_en_decimale_context` en de vierjarige integratieproef bewijzen dit. |
-| Weigeren zonder run | De bronselectie eist de schuldstand van het laatste afgesloten boekjaar, slotkoers en aandelen op de snapshotpeildatum, gelijke schuld- en koersvaluta en alle acht benodigde begrippen. Negatieve D/E en een niet-positieve beurswaarde weigeren. De fout noemt begrip en boekjaar. `test_weigering_noemt_begrip_en_boekjaar` controleert ook dat de opslag niet is aangeroepen. De ontbrekende begrippen en doorgeschoven oudere schuld hebben eigen proeven. De CLI-keten controleert met PostgreSQL dat na een ontbrekende rente geen run bestaat. |
-| Vier bronwaarden | `markt_uit_snapshot` levert de bestaande `Markt`-vorm. De bronvelden bevatten de vindplaatsen en datums. De bètabron en haar opgeslagen reden bevatten de formule, vijf waarden en hun vindplaatsen. Haar peildatum is de nieuwste werkelijke invoerdatum; de weekendproef verwacht vrijdag 27 november bij een snapshot op zaterdag 28 november. `test_vier_bronwaarden_en_vijf_traceerbare_beta_invoeren` bewijst dit. |
-| Bestaande runroute en opvolgers | Het oplossen van de runinvoer vult uitsluitend een weggelaten `markt` aan. Het aannamebestand zelf blijft ongewijzigd, zodat een opvolger opnieuw uit haar eigen snapshot leest. Dit werkt via `analyse_run`, CLI en `Runs.nieuwe_analyse`. De vierjarige integratieproef bewaart eerst bèta 1,03761 en daarna 1,18584 met een nieuwe sectorbèta, plus een nieuwe ERP. De ouderrun en het oude snapshot blijven gelijk. |
-| Expliciete markt en herhaling | Expliciete marktinvoer doorloopt dezelfde bestaande oplossing en hashberekening. De unitproef vergelijkt de rekeninvoer met en zonder aanwezige snapshotbronnen. De integratieproef controleert dezelfde run-ID en invoerhash bij herhaalde expliciete invoer. CLI-herhaling en herhaling van opvolgers leveren nul verschillen. De 24 bestaande runopslagtests slagen eveneens. |
-| Zichtbare onderbouwing | Het analysescherm heeft onder ‘Waarom deze uitkomst’ een blok Marktinvoer met rente, bèta, ERP, indexrendement, bron en geformatteerde peildatum. De berekening gebruikt Nederlandse termen. De integratieproef leest de vier waarden en de bètabron terug via de bestaande analyse-detailroute. TypeScript en ESLint slagen; de browser is niet lokaal geopend. |
-| Ahold-ketenstap | `marktinvoer` staat na `ouderrun` in de stappentabel, met afhankelijkheden `marktbegrippen,ouderrun` en opdrachtmap `02a-marktinvoer-uit-snapshot`. De proef maakt één snapshot op 28 november, verwijdert `markt` uit de ouderinvoer, verwijst koers en aandelen naar dat snapshot en draait de CLI. Ze rapporteert vier bronnen, berekening en run-URL en controleert herhaling. Deze live-proef is in deze bouwstap niet uitgevoerd. |
-| Geen IO in Analytics | De formule en bronselectie gebruiken alleen doorgegeven waarden. De integratieproef blokkeert leveranciersnetwerkverkeer en constateert nul aanroepen. De 15 bestaande importcontracten slagen. |
+| Resultaat 2: weigeren met begrip en boekjaar, zonder run | Bij ontbrekende `markt` controleert `los_op` nu eerst de bestaande marktbronselectie. Daardoor kan een ontbrekende snapshotkoers of aandelenstand niet eerder stranden bij `p0` of `opening.aandelen` met alleen een peildatum. De fout noemt nu het ontbrekende begrip en boekjaar 2025. De bestaande test `test_ontbrekend_begrip_noemt_begrip_en_boekjaar` loopt via `Runs.maak` voor alle acht begrippen, zowel met analistinvoer als met snapshotverwijzingen voor koers en aandelen, en controleert dat `RunStore.add` niet is aangeroepen. Vóór de codewijziging faalden precies de twee gevallen met ontbrekende koers/aandelen en snapshotverwijzingen; daarna slagen ze. |
+| Relevante grenzen van resultaat 2 | `test_weigering_noemt_begrip_en_boekjaar` gebruikt nu eveneens snapshotverwijzingen en controleert aanvullend koers/aandelen op een andere datum. De bestaande gevallen voor negatieve schuld, niet-positieve beurswaarde, een oudere schuldstand en verschillende valuta blijven slagen, inclusief geen opslag. De testfixture draagt nu de juiste eenheden voor koers en aandelen om deze verwijzingen werkelijk te kunnen oplossen. |
+| Resultaat 4 en beschermde invariant: expliciete markt en bestaande runs behouden | De volgordewijziging geldt voor automatische marktinvoer. De bestaande test `test_oplossen_vult_alleen_ontbrekende_markt_en_behoudt_aannames` slaagt. De vierjarige CLI-keten `test_cli_bewaart_markt_herhaalt_en_herlaadt_voor_opvolger` slaagt: snapshotkoers en aandelen, vier bronwaarden, HTTP-detail, eigen markt bij opvolgers, behoud van ouderrun en snapshot, gelijke invoerhash bij expliciete markt en nul verschillen bij herhaling. Ook de 24 bestaande opslagtests slagen. |
 
 ## Gewijzigde bestanden
 
-- `backend/src/aimm/analytics/api.py`: pure herlevering.
-- `backend/src/aimm/analytics/marktinvoer.py`: snapshotselectie, bronbeschrijving en marktconstructie.
-- `backend/src/aimm/analytics/_run_input.py`: ontbrekende markt aanvullen.
-- `backend/src/aimm/analytics/runs.py`: automatisch samengestelde markt bij een opvolger toestaan, ook vanaf een expliciete ouder.
-- `backend/tests/test_marktinvoer.py`: reken- en bronregels, weigeringen en expliciete invoer.
-- `backend/tests/test_marktinvoer_integration.py`: vier scenario's, vier modeljaren, documenten, snapshot, CLI, opslag, HTTP-detail, opvolgers en herhaling.
-- `frontend/src/components/security-analyses.tsx`: zichtbaar marktinvoerblok via de bestaande API-gegevens.
-- `scripts/verify-ahold-keten-live.sh` en `scripts/marktinvoer-proef.py`: de gevraagde ketenstap.
-- Dit bouwverslag. De todo is volgens de lusafspraak niet gewijzigd.
+- `backend/src/aimm/analytics/_run_input.py`: bestaande marktselectie vóór het oplossen van gewone snapshotverwijzingen uitvoeren als `markt` ontbreekt; daarna beide herkomsten samenvoegen.
+- `backend/tests/test_marktinvoer.py`: bestaande bronregeltests via de runroute uitbreiden met snapshotverwijzingen en datumgrenzen; fixture-eenheden corrigeren.
+- Dit verslag: uitsluitend uitvoering en bewijs van deze herstelstap.
 
 ## Uitgevoerde controles
 
-Commando's hieronder zijn vanuit de worktreeroot uitgevoerd, tenzij anders vermeld.
-Logs staan onder `artifacts/` en bevatten geen leverancierssleutels.
+De backendcommando's hieronder zijn vanuit `backend/` uitgevoerd. Alle logpaden zijn relatief aan de worktreeroot.
 
-| Controle | Resultaat | Log |
+| Commando | Waargenomen resultaat | Log |
 |---|---|---|
-| Vanuit `backend`: `uv run --locked pytest tests/test_marktinvoer.py tests/test_nieuwe_analyse.py tests/test_analytics.py -q` | Exit 0; 108 geslaagd. | `artifacts/marktinvoer-unit.log` |
-| Vanuit `backend`: `uv run --locked pytest tests/test_marktinvoer.py -q` na de laatste bronbeschrijving | Exit 0; 17 geslaagd. | `artifacts/marktinvoer-unit-kern.log` |
-| `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_marktinvoer_integration.py tests/test_runopslag_integration.py` | Eerste ronde exit 1: de nieuwe test verwachtte meer rentedecimalen dan de bestaande fixture bevat; 24 bestaande tests slaagden. Alleen de onjuiste nieuwe testverwachting is gecorrigeerd naar fixturewaarde 0,035014. | `artifacts/marktinvoer-integration.log` |
-| `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_marktinvoer_integration.py` na de laatste wijziging | Exit 0; vierjarige ketenproef geslaagd in 5,17 s. | `artifacts/marktinvoer-integration-vierjaar.log` |
-| Gerichte Ruff-format- en lintcontroles op alle gewijzigde Pythonbestanden, inclusief het proefscript | Beide exit 0. | `artifacts/marktinvoer-format.log`, `artifacts/marktinvoer-ruff.log` |
-| Gerichte mypy-controle, commando hieronder | Exit 0; geen fouten in zes geselecteerde bestanden. | `artifacts/marktinvoer-mypy.log` |
-| Vanuit `backend`: `uv run --locked lint-imports` | Exit 0; 15 contracten behouden. | `artifacts/marktinvoer-imports.log` |
-| Vanuit `frontend`: `pnpm exec tsc --noEmit` en `pnpm exec eslint src/components/security-analyses.tsx` | Beide exit 0. | `artifacts/marktinvoer-tsc.log`, `artifacts/marktinvoer-eslint.log` |
-| `sh -n scripts/verify-ahold-keten-live.sh`, `sh scripts/verify-select.sh --check` en `git diff --check` | Exit 0; script syntactisch geldig, verify-koppeling volledig en geen whitespacefouten. | `artifacts/marktinvoer-select.log`; overige uitvoer in het runspoor. |
+| `uv run --locked pytest tests/test_marktinvoer.py -q` vóór de codewijziging | Exit 1; 2 gefaald, 25 geslaagd. Beide fouten missen boekjaar 2025 bij ontbrekende koers/aandelen met snapshotverwijzingen. | `artifacts/r1-f1-unit-voor.log` |
+| `uv run --locked pytest tests/test_marktinvoer.py tests/test_nieuwe_analyse.py tests/test_analytics.py -q` na de wijziging | Exit 0; 118 geslaagd. | `artifacts/r1-f1-unit.log` |
+| `uv run --locked ruff format --check src/aimm/analytics/_run_input.py tests/test_marktinvoer.py` | Exit 0; beide bestanden correct geformatteerd. | `artifacts/r1-f1-format.log` |
+| `uv run --locked ruff check src/aimm/analytics/_run_input.py tests/test_marktinvoer.py` | Exit 0; geen fouten. | `artifacts/r1-f1-ruff.log` |
+| `uv run --locked mypy src/aimm/analytics/_run_input.py tests/test_marktinvoer.py` | Exit 0; geen fouten in twee bestanden. | `artifacts/r1-f1-mypy.log` |
 
-De gerichte Pythoncommando's, vanuit `backend`:
+Vanuit de worktreeroot:
 
-```sh
-uv run --locked ruff format --check src/aimm/analytics/api.py src/aimm/analytics/_run_input.py src/aimm/analytics/marktinvoer.py src/aimm/analytics/runs.py tests/test_marktinvoer.py tests/test_marktinvoer_integration.py ../scripts/marktinvoer-proef.py
-uv run --locked ruff check src/aimm/analytics/api.py src/aimm/analytics/marktinvoer.py src/aimm/analytics/_run_input.py src/aimm/analytics/runs.py tests/test_marktinvoer.py tests/test_marktinvoer_integration.py ../scripts/marktinvoer-proef.py
-uv run --locked mypy src/aimm/analytics/api.py src/aimm/analytics/_run_input.py src/aimm/analytics/runs.py src/aimm/analytics/marktinvoer.py tests/test_marktinvoer.py tests/test_marktinvoer_integration.py
-```
+| Commando | Waargenomen resultaat | Log |
+|---|---|---|
+| `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_marktinvoer_integration.py tests/test_runopslag_integration.py` | Exit 0; 25 geslaagd in 33,88 s. Acht SQLAlchemy-deprecatiewaarschuwingen over bestaande `Result.tuples()`-aanroepen in de Equity Intelligence-adapter. | `artifacts/r1-f1-integration.log` |
+| `sh scripts/verify-select.sh` | Exit 0; selecteert laag 1 en de integratiesuite. Conform de Build-opdracht zijn alleen gerichte controles lokaal uitgevoerd. | Uitvoer in het runspoor. |
+| `sh scripts/verify-select.sh --check` | Exit 0; koppeling van negen verify-scripts volledig. | `artifacts/r1-f1-select.log` |
+| `git diff --check` | Exit 0; geen whitespacefouten. | Uitvoer in het runspoor. |
 
-## Resterend bewijs
+## Resterende punten
 
-`sh scripts/check.sh` en de volledige integratiesuite zijn niet lokaal gedraaid, conform de Build-opdracht.
+De volledige `sh scripts/check.sh`, volledige integratiesuite en live-Ahold-proef zijn in deze stap niet uitgevoerd.
 De uitgevoerde ketenproef gebruikt synthetische leveranciersdata en aangeleverde marktbronnotities.
-De live-Ahold-keten en de browserweergave zijn niet lokaal uitgevoerd; dit verslag bevat daarom geen live run-URL.
+R1-F2 valt buiten deze herstelopdracht en is niet gewijzigd.
+Het genoemde `project/aimm_development_standards.md` ontbreekt in deze worktree; de aanwezige coderegels en architectuur zijn gevolgd.

@@ -348,11 +348,12 @@ def los_op(
     aannames: Document, snapshot: SnapshotInvoer, profiel: Beslisprofiel
 ) -> tuple[Invoer, Document]:
     waarden, redenen = ontvouw(aannames)
-    herkomst = _vul_in(waarden, snapshot, redenen)
+    marktbron: Document = {}
     if "markt" not in waarden:
         markt, marktbron = markt_uit_snapshot(snapshot)
         waarden["markt"] = document_van(markt)
-        herkomst.update(marktbron)
+    herkomst = _vul_in(waarden, snapshot, redenen)
+    herkomst.update(marktbron)
     _los_ev_posten_op(waarden, snapshot, herkomst)
     if waarden.get("k_e_zoekinterval") is not None and "k_e_zoekinterval" not in redenen:
         raise ValueError("k_e_zoekinterval vereist een waarde met een reden")

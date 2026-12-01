@@ -44,8 +44,10 @@ def snapshot() -> SnapshotInvoer:
             getal("impliciet_indexrendement", ".078", date(2026, 3, 10)),
             getal("wettelijk_belastingtarief", ".258", date(2025, 12, 17)),
             getal("bruto_schuld_totaal", "65", EINDE, "EUR"),
-            replace(getal("slotkoers", "10", P, "EUR"), handelsdatum=date(2026, 11, 27)),
-            replace(getal("aandelen_uitstaand", "10", P), handelsdatum=date(2026, 9, 27)),
+            replace(getal("slotkoers", "10", P, "EUR"), eenheid="bedrag_per_aandeel",
+                    handelsdatum=date(2026, 11, 27)),
+            replace(getal("aandelen_uitstaand", "10", P), eenheid="aantal",
+                    handelsdatum=date(2026, 9, 27)),
         ), EINDE,
     )  # fmt: skip
 
@@ -94,6 +96,7 @@ def test_vier_bronwaarden_en_vijf_traceerbare_beta_invoeren() -> None:
         assert veld.peildatum.dag == dag
 
 
+@pytest.mark.parametrize("snapshotverwijzingen", [False, True])
 @pytest.mark.parametrize(
     "begrip",
     [
@@ -107,11 +110,24 @@ def test_vier_bronwaarden_en_vijf_traceerbare_beta_invoeren() -> None:
         "aandelen_uitstaand",
     ],
 )
-def test_ontbrekend_begrip_noemt_begrip_en_boekjaar(begrip: str) -> None:
+def test_ontbrekend_begrip_noemt_begrip_en_boekjaar(
+    begrip: str, snapshotverwijzingen: bool
+) -> None:
     bron = snapshot()
     bron = replace(bron, waarden=tuple(v for v in bron.waarden if v.begrip != begrip))
+    invoer = aannames()
+    invoer.pop("markt")
+    if snapshotverwijzingen:
+        invoer["p0"] = {"snapshot": "slotkoers", "datum": P.isoformat()}
+        cast(Document, invoer["opening"])["aandelen"] = {
+            "snapshot": "aandelen_uitstaand",
+            "datum": P.isoformat(),
+        }
+    opslag = Mock(spec=RunStore)
+    opslag.profiel.return_value = PROFIEL
     with pytest.raises(ValueError, match="2025.*" + begrip):
-        markt_uit_snapshot(bron)
+        Runs(opslag).maak(uuid4(), bron, invoer, None)
+    opslag.add.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -120,6 +136,12 @@ def test_ontbrekend_begrip_noemt_begrip_en_boekjaar(begrip: str) -> None:
         ("bruto_schuld_totaal", lambda v: replace(v, waarde=D(-1)), "negatieve D/E"),
         ("slotkoers", lambda v: replace(v, waarde=D(0)), "geen positieve beurswaarde"),
         ("aandelen_uitstaand", lambda v: replace(v, waarde=D(-1)), "geen positieve beurswaarde"),
+        ("slotkoers", lambda v: replace(v, datum=date(2026, 11, 27)), "slotkoers"),
+        (
+            "aandelen_uitstaand",
+            lambda v: replace(v, datum=date(2026, 9, 27)),
+            "aandelen_uitstaand",
+        ),
         (
             "bruto_schuld_totaal",
             lambda v: replace(v, datum=date(2024, 12, 29)),
@@ -146,6 +168,11 @@ def test_weigering_noemt_begrip_en_boekjaar(
     opslag.profiel.return_value = PROFIEL
     invoer = aannames()
     invoer.pop("markt")
+    invoer["p0"] = {"snapshot": "slotkoers", "datum": P.isoformat()}
+    cast(Document, invoer["opening"])["aandelen"] = {
+        "snapshot": "aandelen_uitstaand",
+        "datum": P.isoformat(),
+    }
     with pytest.raises(ValueError, match="2025.*" + reden) as fout:
         Runs(opslag).maak(uuid4(), bron, invoer, None)
     assert begrip in str(fout.value)
