@@ -9,6 +9,7 @@ from typing import cast
 from aimm.analytics._run_input import NORMEN, _decimaal, document_van, rekeninvoer
 from aimm.analytics._run_input import _object as lees_object
 from aimm.analytics.api import bereken, historische_multiples, horizonmultiples
+from aimm.analytics.broncontrole import broncontrole
 from aimm.analytics.contracts import (
     EvEbitdaVerkoop,
     FcfeVerkoop,
@@ -548,6 +549,7 @@ def bereken_run(invoer: Invoer, opgelost: Document) -> Document:
             **uitvoer,
             "gevoeligheidsraster": raster(invoer, houdgrens),
             "omslaggewicht": omslaggewicht(invoer, basis, houdgrens),
+            "broncontrole": broncontrole(invoer, zone, houdgrens, herkomst),
             "houdgrens": document_van(
                 Maat(houdgrens, "bruikbaar", ())
                 if houdgrens is not None

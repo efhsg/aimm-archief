@@ -4208,6 +4208,16 @@
               }
             ]
           },
+          "broncontrole": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "gevoeligheden": {
             "$ref": "#/components/schemas/AnalyseWaarde"
           },
@@ -4290,6 +4300,7 @@
           "uitkeringsrendement",
           "gevoeligheidsraster",
           "omslaggewicht",
+          "broncontrole",
           "gevoeligheden",
           "scenarios",
           "multiples",

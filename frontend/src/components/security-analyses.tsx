@@ -140,7 +140,8 @@ function Side({ value, path, money }: { value: Value; path: Path; money: Formatt
 }
 
 const numericColumns = new Set(["Nr.", "P0", "q", "K(q)", "IRR", "Gewicht", "V0", "P[H]", "Verkoop op H",
-  "M(q)", "K_s", "Omslagmultiple", "Oud", "Nieuw", "Verschil", "Slotkoers", "K/W", "EV/EBITDA", "Gewogen IRR"]);
+  "M(q)", "K_s", "Omslagmultiple", "Oud", "Nieuw", "Verschil", "Slotkoers", "K/W", "EV/EBITDA", "Gewogen IRR",
+  "Waarde", "Afstand"]);
 
 function Table({ label, columns, rows, kind, stack = true }: {
   label: string; columns: string[]; rows: { key: string; cells: ReactNode[]; selected?: boolean }[];
@@ -318,6 +319,72 @@ function Outcome({ run }: { run: Analysis }) {
           {norms ? `: ${norms}.` : "."}</>}
     </p>
   </div>;
+}
+
+// --- Eerste broncontrole: opgeslagen omslagafstand per bronpost (v9) --------------------------
+
+const postNames: Record<string, string> = {
+  "opening.cash": "kas", "opening.bruto_schuld": "bruto schuld", "opening.aandelen": "aandelen",
+  "opening.werkkapitaal": "werkkapitaal", "opening.omzet": "omzet",
+  "ev_posten.kortlopende_beleggingen": "kortlopende beleggingen", "ev_posten.minderheidsbelangen": "minderheidsbelangen",
+};
+const postName = (path: string) => (Object.hasOwn(postNames, path) ? postNames[path] : undefined) ?? path;
+
+function postAmount(path: string, value: Value | undefined, currency: string | null): string {
+  const shown = numberText(value);
+  if (shown === null) return missing;
+  const size = Math.abs(Number(shown));
+  const [divisor, scale] = size >= 1e9 ? [1e9, "mrd"] : size >= 1e6 ? [1e6, "mln"] : [1, ""];
+  const unit = path === "opening.aandelen" ? null : currency;
+  return [unit, formatAmount(String(Number(shown) / divisor)), scale].filter(Boolean).join(" ");
+}
+
+const distance = (post: Record<string, Value>) => `${formatPercent(String(post.afstand))} ${String(post.richting)}`;
+const zoneThen = (value?: Value) => zoneOf(value) ?? String(doc(value).status ?? missing);
+
+function SourceCheck({ run }: { run: Analysis }) {
+  if (run.broncontrole == null) return null;
+  const check = doc(run.broncontrole);
+  const currency = run.samenvatting.valuta;
+  const posts = Array.isArray(check.posten) ? check.posten.map(doc) : [];
+  const first = posts.find((post) => post.afstand != null);
+  let heading: string;
+  let lines: string[] = [];
+  if (check.status !== "bruikbaar") heading = statusText(run.broncontrole);
+  else if (!first) heading = "Geen bronpost verandert de modelzone binnen 50%.";
+  else {
+    const path = String(first.post);
+    const name = postName(path);
+    heading = `${name.charAt(0).toUpperCase()}${name.slice(1)} ligt het dichtst bij een omslag.`;
+    lines = [
+      `Is ${name} ${distance(first)}, ${postAmount(path, first.waarde_dan, currency)} in plaats van ${postAmount(path, first.waarde, currency)}, dan wordt de modelzone ${zoneThen(first.modelzone)}.`,
+      `Waarom deze eerst: de kleinste afstand van alle posten, en de waarde is ${String(first.zekerheid)}.`,
+    ];
+  }
+  return <section className="analysis-source-check" aria-label="Eerste broncontrole">
+    <h3>Eerste broncontrole</h3>
+    <p><strong>{heading}</strong></p>
+    {lines.map((line) => <p key={line}>{line}</p>)}
+    <details>
+      <summary>Alle posten ({posts.length})</summary>
+      <Table label="Alle posten" kind="broncontrole" columns={["Post", "Waarde", "Zekerheid", "Herkomst", "Afstand", "Modelzone dan"]}
+        rows={posts.map((post) => {
+          const path = String(post.post);
+          return {
+            key: path,
+            cells: [
+              postName(path),
+              <span key="value" className="mono">{postAmount(path, post.waarde, currency)}</span>,
+              String(post.zekerheid),
+              typeof post.herkomst === "string" && post.herkomst ? reasonText(post.herkomst) : "—",
+              post.afstand != null ? <span key="distance" className="mono">{distance(post)}</span> : typeof post.uitkomst === "string" ? post.uitkomst : "—",
+              post.afstand != null ? zoneThen(post.modelzone) : "—",
+            ],
+          };
+        })} />
+    </details>
+    <p className="muted">Samenhangende posten, zoals kas en schuld in een cashpool, toetst deze controle niet.</p>
+  </section>;
 }
 
 function ticks(low: number, high: number): number[] {
@@ -686,6 +753,7 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
       {report.made && <StatusLine>Rapport van nr. {head.nummer} gemaakt · {formatDateTime(report.made)}</StatusLine>}
       {report.failure && <p role="alert">Geen rapport: {report.failure}</p>}
       <Outcome run={run} />
+      <SourceCheck run={run} />
       <PriceLadder run={run} />
       <KeyFigures run={run} />
       <Decisive run={run} />

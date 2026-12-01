@@ -2424,7 +2424,8 @@ button.link-quiet:hover {
   font-size: var(--fs-1);
 }
 
-.analysis-decisive {
+.analysis-decisive,
+.analysis-source-check {
   margin: 0 0 var(--s4);
   padding: var(--s3) var(--s4);
   border: 1px solid var(--border);
@@ -2433,6 +2434,7 @@ button.link-quiet:hover {
 }
 
 .analysis-why > summary,
+.analysis-source-check summary,
 .analysis-history > summary,
 .analysis-older > summary {
   min-height: 44px;
@@ -2443,6 +2445,11 @@ button.link-quiet:hover {
 
 .analysis-older .phone-only {
   display: none;
+}
+
+.analysis-source-check h3,
+.analysis-source-check p {
+  margin: 0 0 var(--s2);
 }
 
 @media (max-width: 480px) {

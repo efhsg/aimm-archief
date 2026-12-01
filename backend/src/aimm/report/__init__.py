@@ -9,7 +9,7 @@ import io
 from collections.abc import Callable
 from typing import Any
 
-from aimm.report import audit, company, cover, price_quality, sensitivity, valuation
+from aimm.report import audit, company, cover, price_quality, sensitivity, source_check, valuation
 from aimm.report.canvas import A4, Canvas
 from aimm.report.fonts import register_fonts
 from aimm.report.validate import PAGE_LAYOUTS, validate
@@ -70,6 +70,10 @@ def _render(data: dict[str, Any]) -> bytes:
     )
     if "sensitivity_page" in data:
         sensitivity.draw(canvas, data["sensitivity_page"])
+        canvas.showPage()
+        extra += 1
+    if "source_check_page" in data:
+        source_check.draw(canvas, data["source_check_page"])
         canvas.showPage()
         extra += 1
     if canvas.getPageNumber() - 1 != len(PAGE_LAYOUTS) + extra:

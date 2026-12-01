@@ -57,7 +57,7 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 - [x] **Bugfix 05 — labels van tegenhouders.** Het verwijderblok bij Documenten toont begrip en peildatum in gewone tekst in plaats van sleutel en ISO-datum; de API levert velden in plaats van een label. [Rapport](../.ai/bugfix/.archive/05-tegenhouderlabels/report.md)
 
-- [ ] **Eerste broncontrole.** Elke analyse toont per bronwaarde de afstand tot een omslag en de zekerheid; de kleinste is de eerste broncontrole, in tabblad Analyse en op een rapportpagina. [Spec](../.ai/features/data-eisen-naar-gevoeligheid/spec.md)
+- [ ] **Eerste broncontrole.** Elke analyse toont per bronwaarde de afstand tot een omslag en de zekerheid; de kleinste is de eerste broncontrole, in tabblad Analyse en op een rapportpagina. [Spec](../.ai/features/data-eisen-naar-gevoeligheid/spec.md); v9 gebouwd, [uitvoering](../.ai/features/data-eisen-naar-gevoeligheid/implementation/report.md).
 
 - [ ] **Broncontrole-opdracht.** Eén klik laat AIMM de eerste broncontrole uitvoeren; een tweede klik neemt het voorstel over als variant met nieuwe analyse. Na de eerste broncontrole. [Spec](../.ai/features/broncontrole-opdracht/spec.md)
 
