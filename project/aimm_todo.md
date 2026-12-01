@@ -69,6 +69,8 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 - [ ] **Broncontrole-opdracht.** Eén klik laat AIMM de eerste broncontrole uitvoeren; een tweede klik neemt het voorstel over als variant met nieuwe analyse. Na de eerste broncontrole. [Spec](../.ai/features/04-broncontrole-opdracht/spec.md)
 
+- [ ] **Marktgegevens aanvullen.** Eerste analyse opstellen zoekt ontbrekende marktbegrippen eerst zelf op, haalt de bron op en legt ze vast; nu mislukt Ahold op aimm-dev met ‘risicovrije_rente ontbreekt’. Specreview 293 verwerkt (MA-01 t/m MA-08). [Spec](../.ai/features/05-marktgegevens-aanvullen/spec.md)
+
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
 
