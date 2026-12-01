@@ -46,3 +46,5 @@ Kies de eenvoudigste passende bron. Gestructureerde data gaat vóór documenten.
 
 De lus bouwt `.ai/features/<naam>/spec.md` of `.ai/bugfix/<naam>/report.md` op
 `delivery/run-<n>-<naam>`: bouw, servercontroles, review, acceptatie door Erwin, `scripts/release.sh`.
+Een fout in PromptManager zelf hoort als `.ai/bugfix/<naam>/report.md` in de PromptManager-repository;
+de lus van AIMM kan die code niet wijzigen.
