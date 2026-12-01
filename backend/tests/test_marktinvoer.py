@@ -147,11 +147,6 @@ def test_ontbrekend_begrip_noemt_begrip_en_boekjaar(
             lambda v: replace(v, datum=date(2024, 12, 29)),
             "laatste afgesloten boekjaar",
         ),
-        (
-            "slotkoers",
-            lambda v: replace(v, herkomst={"valuta": "USD"}),
-            "verschillende valuta",
-        ),
     ],
 )
 def test_weigering_noemt_begrip_en_boekjaar(
@@ -179,7 +174,7 @@ def test_weigering_noemt_begrip_en_boekjaar(
     opslag.add.assert_not_called()
 
 
-def test_schuld_met_boekjaarperiode_en_oude_doorgeschoven_bron() -> None:
+def test_schuld_met_boekjaarperiode_en_opmerkingen_in_de_beta_reden() -> None:
     bron = snapshot()
     schuld = next(v for v in bron.waarden if v.begrip == "bruto_schuld_totaal")
     periode: Document = {"kind": "boekjaar", "end": EINDE.isoformat()}
@@ -198,8 +193,16 @@ def test_schuld_met_boekjaarperiode_en_oude_doorgeschoven_bron() -> None:
             replace(v, herkomst=oud) if v.begrip == schuld.begrip else v for v in bron.waarden
         ),
     )
-    with pytest.raises(ValueError, match=r"2025.*bruto_schuld_totaal.*vóór"):
-        markt_uit_snapshot(bron)
+    bron = replace(
+        bron,
+        waarden=tuple(
+            replace(v, herkomst={**v.herkomst, "valuta": "USD"}) if v.begrip == "slotkoers" else v
+            for v in bron.waarden
+        ),
+    )
+    reden = markt_uit_snapshot(bron)[0].beta.bron
+    assert "vóór het laatste afgesloten boekjaar" in reden
+    assert "verschillende valuta" in reden
 
 
 def test_oplossen_vult_alleen_ontbrekende_markt_en_behoudt_aannames() -> None:

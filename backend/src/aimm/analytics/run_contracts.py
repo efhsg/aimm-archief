@@ -36,6 +36,24 @@ class SnapshotInvoer:
     laatste_boekjaareinde: date | None = None
     historie: tuple[Document, ...] = ()
 
+    def zoek(
+        self, begrip: str, *, periode: Json = None, datum: str | None = None
+    ) -> list[SnapshotGetal]:
+        """De waarden van één begrip, zo nodig op periode (object of label) of datum (ISO)."""
+        return [
+            item
+            for item in self.waarden
+            if item.begrip == begrip
+            and (
+                periode is None
+                or (
+                    item.periode is not None
+                    and periode in (item.periode, item.periode.get("label"))
+                )
+            )
+            and (datum is None or (item.datum is not None and item.datum.isoformat() == datum))
+        ]
+
 
 @dataclass(frozen=True, slots=True)
 class Run:
