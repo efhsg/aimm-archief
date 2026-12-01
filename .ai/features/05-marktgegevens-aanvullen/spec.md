@@ -24,10 +24,13 @@ alleen het snapshot ([architectuur](../../../.claude/rules/architecture.md)). He
    vestiging, en P als uiterste publicatiedag. Zij levert per begrip waarde, publicatiedag, bron-URL (PDF, HTML of
    tekst), het getal zoals het op de bron staat en een reden, met index of bronsector en een omzetting waar nodig.
 3. **Bewijzen en vastleggen.** AIMM haalt elke bron-URL zelf op via de bestaande route (brontype statistiek), wacht op
-   de extractie en kiest de eerste passage met het genoemde getal. Daarna legt AIMM de waarneming met die positie en
-   de notering op P vast. Een begrip zonder opgehaalde bron, zonder passage met het getal of met publicatiedag na P
-   wordt niet vastgelegd. Weigeringen gaan per begrip terug naar de beurt, hooguit twee keer; een volgende beurt vraagt
-   alleen de begrippen die dan nog ontbreken. Een bron- of extractiefout heet zo in de reden.
+   de extractie en kiest de eerste passage waarin het genoemde getal blijkens de broncontext bij het gevraagde begrip
+   hoort, met de toepasselijke rij, kolom of tariefschijf waar relevant. AIMM controleert dat dit brongetal, na de
+   opgegeven omzetting waar nodig, gelijk is aan de vast te leggen waarde. Daarna legt AIMM de waarneming met die
+   positie en de notering op P vast. Een begrip zonder opgehaalde bron, zonder passende passage, met een waarde die
+   niet overeenkomt met het brongetal en de eventuele omzetting, of met publicatiedag na P wordt niet vastgelegd.
+   Weigeringen gaan per begrip terug naar de beurt, hooguit twee keer; een volgende beurt vraagt alleen de begrippen
+   die dan nog ontbreken. Een bron- of extractiefout heet zo in de reden.
 4. **Nieuw snapshot.** Is er iets vastgelegd, dan maakt AIMM via de gewone route een snapshot op P. Dat is de gewone
    herselectie op P, dus ook bedrijfswaarden komen uit de actuele keuzes en bronnen. De opdracht gaat verder met dat
    snapshot; Analyse toont het als snapshot van de run.
@@ -50,9 +53,10 @@ peers, en aanvullen van andere catalogusbegrippen dan de vijf marktbegrippen.
 - **Ahold-ketenstap `marktaanvulling`** (map `05-marktgegevens-aanvullen`, alleen na de basis, zonder
   `marktbegrippen`). De stap geeft de acceptatie-API de AI-login terug met EODHD afgesloten, zoals `eersteanalyse`,
   en toetst bij aanvang nul marktwaarnemingen. Start `POST …/eerste-analyse` en wacht op ‘gereed’. Toets vijf
-  marktwaarnemingen, elk met een opgehaald document met `https`-URL, een passage met het getal en publicatiedag ≤ P;
-  dat het snapshot van de run alle vijf heeft; en dat `wettelijk_belastingtarief` 0,258 is (tarief 2026 boven
-  € 200.000, [Ministerie van Financiën, tabel 26](https://open.overheid.nl/documenten/c3d48c04-1009-4ffe-a54b-cebf13427ab5/file#page=22);
+  marktwaarnemingen, elk met een opgehaald document met `https`-URL, een passage die de opgeslagen waarde volgens
+  resultaat 3 staaft en publicatiedag ≤ P; dat het snapshot van de run alle vijf heeft; en dat
+  `wettelijk_belastingtarief` 0,258 is (tarief 2026 boven € 200.000,
+  [Ministerie van Financiën, tabel 26](https://open.overheid.nl/documenten/c3d48c04-1009-4ffe-a54b-cebf13427ab5/file#page=22);
   tolerantie 0). Log de vijf waarden met URL in `artifacts/acceptatie/`.
 
 ## Beoordeelbare acceptatie
