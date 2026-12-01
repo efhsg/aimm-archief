@@ -67,7 +67,7 @@ def _overlap(pdf: bytes, tmp_path: Path) -> list[tuple[int, str, str]]:
     vak = re.compile(r'<word xMin="(.+?)" yMin="(.+?)" xMax="(.+?)" yMax="(.+?)">(.*?)</word>')
     gevonden = []
     paginas = _pdftotext(pdf, tmp_path, "-bbox").split("<page ")[1:]
-    assert len(paginas) >= 5 and all(vak.search(p) for p in paginas)
+    assert len(paginas) == 6 and all(vak.search(p) for p in paginas)
     for nummer, pagina in enumerate(paginas, 1):
         woorden = [
             ((float(m[1]), float(m[2]), float(m[3]), float(m[4])), m[5])
@@ -209,9 +209,9 @@ def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0915, PLR0917 — één HT
     tmp_path: Path,
 ) -> None:
     """De proef van R5-F1 via HTTP: de Ahold-v5-aannames met P0 €34,58, vier boekjaren waarin
-    ESEF en EODHD omzet en EBIT bevestigen, en een nieuwste advies met twee citaten. Vijf
-    pagina's zonder overlap of tekst buiten het afdrukgebied; elke bronmarkering leidt op
-    p. 5 naar haar herkomst en datum."""
+    ESEF en EODHD omzet en EBIT bevestigen, en een nieuwste advies met twee citaten. Zes
+    pagina's (de vijf vaste en 'Welke bron eerst?') zonder overlap of tekst buiten het
+    afdrukgebied; elke bronmarkering leidt op p. 5 naar haar herkomst en datum."""
     basis: dict[str, Any] = dict(lees_document(_AHOLD.read_text()))
     p0_reden = "Slotkoers AD.AS op Euronext Amsterdam, 20 november 2026"
     basis["p0"] = {"waarde": "34.58", "reden": p0_reden}
@@ -274,6 +274,7 @@ def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0915, PLR0917 — één HT
     # Slotpagina vanaf v9: de volledige herkomstreden van de omzet (226 tekens) blijft leesbaar.
     omzetreden = " ".join(basis["opening"]["omzet"]["reden"].split())
     assert len(omzetreden) == 226
+    assert len(paginas) == 6, [p[:40] for p in paginas]
     assert paginas[-1].startswith("Welke bron eerst?") and omzetreden in paginas[-1], paginas[-1]
     assert _overlap(respons.content, tmp_path) == []
     assert _buiten_afdrukgebied(respons.content, tmp_path) == []
