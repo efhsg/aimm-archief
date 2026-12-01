@@ -6,19 +6,21 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
+from pydantic import TypeAdapter
 from test_marktinvoer import PROFIEL, aannames
 from test_marktinvoer import snapshot as markt_snapshot
 
-from aimm.analytics.run_contracts import Document, Run, RunMade
-from aimm.analytics.runs import Runs, RunStore, json_tekst
+from aimm.analytics.run_contracts import Beslisprofiel, Document, Run, RunMade
+from aimm.analytics.runs import Runs, RunStore, json_tekst, lees_document
 from aimm.application import eerste_analyse
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
-from aimm.application.use_cases import Dossier
+from aimm.application.use_cases import Dossier, snapshot_invoer
 from aimm.evidence.contracts import (
     CompletenessResult,
     DocumentPassage,
@@ -144,6 +146,7 @@ class Omgeving:
         store.profiel.return_value = PROFIEL
         store.voor_effect.side_effect = lambda _: tuple(self.runs)
         store.add.side_effect = self.add
+        self.store = store
         self.dossier.analytics = Runs(store)
         self.dossier.eerste_analyses.start.side_effect = self.bewaar
         self.dossier.eerste_analyses.bewaar.side_effect = self.bewaar
@@ -321,7 +324,31 @@ def grootbedrijf() -> tuple[Omgeving, Document]:
     return env, data
 
 
-@pytest.mark.parametrize("eenheid", [None, "bedrag"])
+def ahold_replay() -> tuple[Omgeving, Document]:
+    """Replay #4635: echte aannames en de daarbij gebruikte snapshotwaarden."""
+    brondata = lees_document(
+        (Path(__file__).parent / "fixtures/eerste-analyse-4635.json").read_text()
+    )
+    env = Omgeving()
+    env.snapshot = replace(
+        env.snapshot,
+        values=TypeAdapter(tuple[SnapshotValue, ...]).validate_python(brondata["snapshotwaarden"]),
+    )
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.store.profiel.return_value = TypeAdapter(Beslisprofiel).validate_python(brondata["profiel"])
+    data = cast(Document, brondata["aannames"])
+    for scenario in cast(list[Document], data["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            assert jaar["dividendvloer"] == 1000000000
+            jaar["dividendvloer"] = {
+                "waarde": jaar["dividendvloer"],
+                "eenheid": "bedrag_per_aandeel",
+            }
+    return env, data
+
+
+@pytest.mark.parametrize("eenheid", [None, "bedrag", "bedrag_per_aandeel"])
 @pytest.mark.parametrize("herstel", [False, True])
 def test_totaaldividend_wordt_geen_geslaagde_eerste_analyse(
     eenheid: str | None, herstel: bool
@@ -358,6 +385,36 @@ def test_totaaldividend_wordt_geen_geslaagde_eerste_analyse(
     assert (
         cast(Document, cast(Document, env.runs[0].uitvoer["gewogen"])["irr"])["waarde"] is not None
     )
+
+
+@pytest.mark.parametrize("aandelen", ["10", "10000000"])
+def test_dividendschaal_grens_volgt_opgeloste_snapshot(aandelen: str) -> None:
+    env = Omgeving()
+    # Dezelfde vloer is op tien aandelen toelaatbaar en op tien miljoen evident fout.
+    env.snapshot = replace(
+        env.snapshot,
+        values=tuple(
+            replace(v, value=Decimal(aandelen)) if v.concept == "aandelen_uitstaand" else v
+            for v in env.snapshot.values
+        ),
+    )
+    data = invoer()
+    snapshot = snapshot_invoer(env.dossier, env.snapshot)
+    scenarios = cast(list[Document], data["scenarios"])
+    jaar = cast(list[Document], cast(Document, scenarios[2]["waarde"])["jaren"])[0]
+    # Opening.omzet is een snapshotverwijzing, niet de ruwe aannamewaarde.
+    cast(Document, data["opening"])["omzet"] = {"snapshot": "netto_omzet", "periode": "2025"}
+    jaar["dividendvloer"] = {"waarde": "1000", "eenheid": "bedrag_per_aandeel"}
+    aannames = eerste_analyse._aannames({"aannames_json": json_tekst(data)}, P.isoformat())
+    if aandelen == "10":
+        # Exact 100 * omzet mag; een fractie erboven wordt geweigerd.
+        eerste_analyse._dividendschaal(aannames, snapshot, PROFIEL)
+        cast(list[Document], cast(Document, scenarios[2]["waarde"])["jaren"])[0][
+            "dividendvloer"
+        ] = {"waarde": "1000.01", "eenheid": "bedrag_per_aandeel"}
+        aannames = eerste_analyse._aannames({"aannames_json": json_tekst(data)}, P.isoformat())
+    with pytest.raises(ValueError, match="Schaalreferentie"):
+        eerste_analyse._dividendschaal(aannames, snapshot, PROFIEL)
 
 
 def test_geldig_financieringstekort_blijft_zichtbaar() -> None:

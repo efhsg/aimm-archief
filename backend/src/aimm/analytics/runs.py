@@ -34,7 +34,15 @@ from aimm.analytics.run_contracts import (
 from aimm.analytics.run_output import alle_normen, bereken_run
 from aimm.analytics.snapshotvariant import snapshotvariant
 
-__all__ = ("RunStore", "Runs", "invoerverschillen", "json_tekst", "json_waarde", "lees_document")
+__all__ = (
+    "RunStore",
+    "Runs",
+    "invoerverschillen",
+    "json_tekst",
+    "json_waarde",
+    "lees_document",
+    "los_op",
+)
 
 _ONTBREEKT = object()
 

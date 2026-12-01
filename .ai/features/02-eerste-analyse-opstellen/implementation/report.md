@@ -240,3 +240,102 @@ frontend. Er is geen nieuwe browserproef of live modelbeurt uitgevoerd.
 De volgende stap is groene serverchecks en een onafhankelijke Review PASS in een
 andere sessie met `/review-changes`; daarna volgt opnieuw de live Ahold-proef voor
 Erwins oordeel. Er is niet gepusht, gereleased, gedeployd of gemerged.
+
+## Herstel R3-F1 — correct gelabelde miljardvloer weigeren
+
+Deze ronde herstelt uitsluitend R3-F1. De eerdere eenheidstoets kon een als
+`bedrag_per_aandeel` gelabeld totaalbedrag doorlaten. Het bewijs hieronder is in
+deze ronde uitgevoerd; eerdere uitvoeringsclaims hierboven blijven historisch.
+De geaccepteerde spec is niet gewijzigd.
+
+### Replay #4635 en berekening
+
+De blijvende regressie staat in
+[`test_replay_4635_correct_label_via_eerste_analyse`](../../../../backend/tests/test_eerste_analyse_integration.py#L87).
+De fixture [`eerste-analyse-4635.json`](../../../../backend/tests/fixtures/eerste-analyse-4635.json)
+bewaart de oorspronkelijke aannames van run `ef769831-6b0d-4f0e-b389-6c69668f26d5`
+en exact de tien gebruikte waarden uit snapshot `5fcd5bda-098e-4acb-a0fc-0bf5846580a8`.
+De overige historie is weggelaten; de aannames, waarden, eenheden en bronpaden zijn
+vergeleken met de bestaande exports, zie `herkomst-en-berekening.log`.
+Er is hiervoor geen acceptatie- of ontwikkeldatabase uitgelezen.
+De test voegt eerst uitsluitend het label `bedrag_per_aandeel` toe aan de twintig
+vloeren van 1 miljard. De bestaande snapshotoplosser en rekenkern bevestigen:
+
+```text
+Openingsaandelen                         881.000.000 stuks
+Openingsjaaromzet                    EUR 92.352.000.000
+Vloer per aandeel                   EUR  1.000.000.000
+Vloer × openingsaandelen             EUR 881.000.000.000.000.000
+Uitkering / openingsjaaromzet            9.539.587,6646 keer
+Grens: 100 × openingsjaaromzet       EUR  9.235.200.000.000
+Basis jaar 1 cash vóór dividend      EUR      5.294.127.988
+Basis jaar 1 financieringstekort     EUR 880.999.994.705.872.012
+```
+
+In Basis jaar 1 zijn er geen aandelenmutaties: de schaalreferentie is daar ook
+het exacte vloerdividend uit de jaarbrug. Voor ieder scenariojaar vermeldt de
+nieuwe weigering expliciet het totaal **bij openingsaandelen**. De kern blijft
+het daadwerkelijke dividend op jaarultimo-aandelen berekenen.
+
+De gekozen grens is een ruime heuristiek voor een evidente schaalverwisseling:
+een jaarlijkse vloer van meer dan honderd volledige jaaromzetten vraagt herstel.
+Zij laat ruimte voor uitzonderlijke uitkeringen en staat los van winst, cash,
+FCFE of financierbaarheid. Een vaste grens op het bedrag per aandeel zou niet
+meeschalen met het bedrijf of de aandelenstand. De miljardvloer ligt hier ruim
+95.395 keer boven de gekozen grens. Exact honderd omzetbedragen is toegestaan;
+de gerichte grenstest toetst ook een fractie erboven en een gewijzigde
+snapshotaandelenstand. Er wordt niets automatisch omgerekend.
+
+### Eisen, herstel en relevante regels
+
+| Eis | Waarom deze nu geldt | Gerichte regressie en bestandsregels |
+|---|---|---|
+| De miljardvloer met correct label wordt vóór opslag geweigerd | De eerste analyse gebruikt `snapshot_invoer` en `los_op` om de echte openingswaarden en getypeerde scenariojaren op te lossen. Iedere vloer wordt op diezelfde schaal getoetst, vóór `analyse_run` en buiten de opslagtransactie. | `eerste_analyse.py:160` (controle), `:201` (snapshot), `:212` (vóór opslag). De echte replay herleidt eerst exact het serverbedrag en doorloopt daarna POST, achtergrondtaak, herstel en PostgreSQL-opslag. |
+| Herstel krijgt alle geraakte scenariojaren met waarde, eenheid en referentie | Elke weigering noemt scenariorol, jaarindex, vloerwaarde, `bedrag_per_aandeel`, openingsaandelen, resulterend totaaldividend, openingsjaaromzet en grens. Alle fouten gaan samen naar de bestaande twee herstelbeurten. De prompt benoemt dezelfde schaalcontrole. | `eerste_analyse.py:178`; `eerste_analyse_prompt.py:59`. Replay controleert alle twintig jaarpaden, twintig eenheden en twintig totaalbedragen in de herstelprompt. Na drie weigeringen bevat ook de opgeslagen opdrachtreden alle twintig fouten. |
+| Een gecorrigeerde levering geeft precies één run; drie weigeringen geven geen run | De weigering gebeurt vóór enige run wordt toegevoegd. De bestaande opslagtransactie bewaart pas de geldige derde levering. | `test_replay_4635_correct_label_via_eerste_analyse[fout/herstel]`. Herstel wijzigt alleen de vloeren naar EUR 1,20: één herhaalbare run, ongewijzigd snapshot en een beschikbare gewogen IRR. Drie ongewijzigde miljardvloeren: `mislukt`, geen run-ID en nul runs. De oude validatie faalt op alle drie replayvarianten doordat zij al na één levering klaar is. |
+| Een geloofwaardige vloer kan nog steeds een zichtbaar financieringstekort geven | De controle vergelijkt schaal, niet liquiditeit. EUR 7 × 881 miljoen = EUR 6.167.000.000; dit is kleiner dan één jaaromzet en passeert. Beschikbaar EUR 5.294.127.988 geeft in Basis jaar 1 exact EUR 872.872.012 tekort. | Replayvariant `[tekort]` controleert precies één opgeslagen, herhaalbare run, het exacte liquiditeitstekort in opslag en de bestaande rendementsreden `financieringstekort van 872872012` in de gelezen API-respons. Ook de bestaande synthetische tekortproeven blijven groen. |
+| Bestaande analysepaden en transactiegrenzen behouden | Alleen de eerste-analyse-use-case roept de schaalcontrole aan. `runs.py:37` exporteert de al bestaande `los_op` expliciet via de publieke module; dat voorkomt een private import of tweede snapshotoplosser. De implementatie en signatuur daarvan blijven gelijk. Geen wijziging in rekenregels, runopslag, CLI, HTTP-contract, schema of frontend. | De bestaande eerste-analyseproeven (toegang, herstel, rollback), marktinvoer en aanbevelingsopdrachten zijn opnieuw gericht uitgevoerd. De testprovider controleert dat de AI buiten een transactie draait. Alle vijftien importcontracten blijven intact. |
+
+Overige gewijzigde bestanden zijn `backend/tests/test_eerste_analyse.py:327`
+(fixture laden), `:351` (correct label toegevoegd aan bestaande regressie),
+`:390` (schaalgrens); `backend/tests/test_eerste_analyse_integration.py:87`
+(replay) en `:166` (bestaande API-proef uitgebreid met correct label), de fixture,
+dit verslag en de bestaande voortgangsregel in `project/aimm_todo.md`.
+
+### Controles en grenzen
+
+Logs staan onder [`artifacts/eerste-analyse-r3/`](../../../../artifacts/eerste-analyse-r3/).
+
+| Controle | Commando | Waargenomen resultaat en log |
+|---|---|---|
+| Regressie vóór herstel, eenheid | In `backend`: `uv run --locked pytest tests/test_eerste_analyse.py -q -k 'totaaldividend and bedrag_per_aandeel'` | Exit 1 zoals bedoeld: twee regressies falen op de oude code; `regressie-voor-herstel.log`. |
+| Echte replay tegen oude validatie | `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_eerste_analyse_integration.py -k replay_4635` met uitsluitend de oorspronkelijke HEAD-versie van `eerste_analyse.py` tijdelijk teruggezet en herstel in `finally` | Exit 1 zoals bedoeld: alle drie replayvarianten falen omdat slechts één modellevering plaatsvindt; `replay-4635-voor-herstel.log`. De nieuwe prompt en labels alleen lossen R3-F1 dus niet op. |
+| Eenheid en bestaande paden | In `backend`: `uv run --locked pytest tests/test_eerste_analyse.py tests/test_marktinvoer.py tests/test_aanbevelingsopdracht.py -q` | Exit 0: **86 geslaagd**; `unit.log`. Inclusief grens, alle eenheidsvormen, financieringstekort en bestaande snapshot- en aanbevelingspaden. |
+| Echte replay, API en opslag, bestaande marktinvoer en aanbevelingsopdrachten | `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_eerste_analyse_integration.py tests/test_marktinvoer_integration.py tests/test_aanbevelingsopdracht_integration.py` | Exit 0: **20 geslaagd**; `integration.log`. Twaalf eerste-analyseproeven, één marktinvoerproef en zeven aanbevelingsopdrachtproeven. |
+| Formaat, lint en typen | In `backend`: `uv run --locked ruff format --check`, `uv run --locked ruff check` en `uv run --locked mypy`, ieder op `src/aimm/analytics/runs.py`, `src/aimm/application/eerste_analyse.py`, `src/aimm/application/eerste_analyse_prompt.py`, `tests/test_eerste_analyse.py` en `tests/test_eerste_analyse_integration.py` | Alle drie exit 0; vijf bestanden; `format.log`, `lint.log`, `types.log`. |
+| Modulegrenzen | In `backend`: `uv run --locked lint-imports` | Exit 0: vijftien contracten intact; `imports.log`. |
+| API-typen | `sh scripts/api-types.sh --check` | Exit 0: actueel; `api-types.log`. |
+| Selectie en koppeling | `sh scripts/verify-select.sh`; `sh scripts/verify-select.sh --check` | Beide exit 0; `selection.log`, `selection-check.log`. De selectie bevat ook `verify-invoerbehoud.sh` wegens eerdere branchwijzigingen; deze ronde raakt geen frontend. |
+| Brongetallen en berekening | `python3`-heredoc vergelijkt fixture met de twee bestaande JSON-exports en rekent bovenstaande brug met `Decimal` | Exit 0: aannames en tien gebruikte snapshotwaarden met bronpaden exact gelijk; `herkomst-en-berekening.log`. De blijvende replay toetst de belangrijkste bedragen ook met de echte snapshotoplosser en rekenkern. |
+| Markdown, witruimte en spec | Relatieve links in de nieuwe verslagsectie gecontroleerd; `git diff --check`; `sha256sum .ai/features/02-eerste-analyse-opstellen/spec.md` | Exit 0; `documentatie.log`, `diff-check.log`, `spec-sha256.log`. SHA-256 blijft `f767bd06cff520aec62d3516f7a9cce1ae8c45a1d6fb7cdf02b939db8d67ecd3`. |
+
+De eerste integratieronde vond een fout in de nieuwe fixturevertaling:
+`SnapshotSource` verwacht `source_path`, geen `location` (`integration-initial.log`).
+De tussenronde had daarna 19 geslaagde proeven en één fout in de nieuwe API-assertie:
+liquiditeit staat in de opgeslagen uitvoer; de bestaande detail-API levert het
+tekort via de rendementsredenen (`integration-tussenronde.log`). Die assertie is
+naar het bestaande contract hersteld, met behoud van het exacte bedrag in opslag
+én de zichtbare API-reden. De volledige gerichte eindronde hierboven slaagt.
+Ook de aanvankelijke formattering-, lint- en typebevindingen zijn opgelost.
+
+De schaalreferentie gebruikt bewust de opgeloste openingsaandelen en omzet;
+zij is een heuristiek tegen evidente verwisselingen, geen bewijs dat iedere
+geaccepteerde dividendaanname economisch juist is. De kern berekent toekomstige
+aandelenmutaties en financiële tekorten ongewijzigd. De echte AI-kwaliteit wordt
+hier niet bewezen: de replay gebruikt een testprovider met echte dossierinvoer.
+
+`sh scripts/check.sh`, de volledige integratiesuite en de live-proef zijn volgens
+de Build-opdracht aan de server en het vervolg overgelaten. Na groene serverchecks
+volgt een onafhankelijke Review PASS in een andere sessie met `/review-changes`;
+daarna opnieuw de live Ahold-proef voor Erwins oordeel. Er is niet gemerged,
+gepusht, gereleased of gedeployd.

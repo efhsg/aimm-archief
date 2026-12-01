@@ -13,18 +13,20 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
-from test_eerste_analyse import DRAGENDE_REDEN, bron, grootbedrijf, invoer
+from test_eerste_analyse import DRAGENDE_REDEN, ahold_replay, bron, grootbedrijf, invoer
 from test_runopslag_integration import app_runtime
 from test_security_identity import AHOLD, ASML
 from test_waarneming_integration import _HEADERS, _app_url, _client, _security
 
+from aimm.analytics.api import bereken
 from aimm.analytics.run_contracts import Document
-from aimm.analytics.runs import json_tekst
+from aimm.analytics.runs import json_tekst, los_op
 from aimm.application import eerste_analyse
 from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
+from aimm.application.use_cases import snapshot_invoer
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import HeadlessReading, Snapshot
 from aimm.securities.contracts import CreateSecurity
@@ -82,6 +84,84 @@ class Schrijver:
 
 
 @pytest.mark.parametrize("pad", ["fout", "herstel", "tekort"])
+def test_replay_4635_correct_label_via_eerste_analyse(
+    app_runtime: Runtime, test_database_url: str, pad: str
+) -> None:
+    env, fout = ahold_replay()
+    with patch(__name__ + ".bron", return_value=env.snapshot):
+        effect, snapshot = voorbereid(app_runtime, test_database_url)
+    profiel = env.store.profiel.return_value
+    with app_runtime.dossier() as dossier:
+        dossier.analytics.bewaar_profiel(profiel)
+        snapshotwaarden = snapshot_invoer(dossier, snapshot)
+    # Het correcte label verandert de oorspronkelijke berekening niet.
+    aannames = eerste_analyse._aannames(
+        {"aannames_json": json_tekst(fout)}, snapshot.reference_date.isoformat()
+    )
+    rekeninvoer, _ = los_op(aannames, snapshotwaarden, profiel)
+    basis = next(s for s in bereken(rekeninvoer).scenarios if s.rol == "basis")
+    assert (rekeninvoer.opening.omzet, rekeninvoer.opening.aandelen) == (
+        Decimal(92352000000),
+        Decimal(881000000),
+    )
+    assert basis.jaren[0].gewoon_dividend == Decimal(881000000000000000)
+    assert basis.jaren[0].cash_voor_sweep == Decimal(-880999994705872012)
+
+    verbeterd = deepcopy(fout)
+    for scenario in cast(list[Document], verbeterd["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            jaar["dividendvloer"] = {
+                "waarde": "7" if pad == "tekort" else "1.20",
+                "eenheid": "bedrag_per_aandeel",
+            }
+    schrijver = Schrijver(leveringen=[fout] if pad == "fout" else [fout, fout, verbeterd])
+    app_runtime.adviesschrijver = schrijver
+    client = _client(app_runtime)
+    path = f"/api/v1/securities/{effect}/eerste-analyse"
+    assert client.post(path, headers=_HEADERS).status_code == 202
+    opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
+    assert len(schrijver.vragen) == 3
+    weigeringen = schrijver.vragen[1].split("Alle weigeringen van deze poging:\n")[-1]
+    for rol in ("negatief", "bescheiden tegenvaller", "basis", "positief"):
+        for jaar_nr in range(1, 6):
+            assert f"scenario {rol}.jaren[{jaar_nr}].dividendvloer=1000000000" in weigeringen
+    assert weigeringen.count("verwacht bedrag_per_aandeel") == 20
+    assert weigeringen.count("totaaldividend=881000000000000000") == 20
+    assert "opening.aandelen=881000000" in weigeringen
+    assert "opening.omzet=92352000000" in weigeringen
+    assert "grens=100 * opening.omzet=9235200000000" in weigeringen
+    with app_runtime.dossier() as dossier:
+        runs = dossier.analytics.voor_effect(effect)
+        assert dossier.evidence.snapshot(snapshot.company_id, snapshot.id) == snapshot
+        if pad == "fout":
+            assert opdracht["status"] == "mislukt" and opdracht["run_id"] is None
+            assert opdracht["reden"].count("verwacht bedrag_per_aandeel") == 20
+            assert runs == ()
+            return
+        assert opdracht["status"] == "gereed" and len(runs) == 1
+        run = runs[0]
+        assert opdracht["run_id"] == str(run.id)
+        assert dossier.analytics.herhaal(run.id) == ()
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS)
+    assert detail.status_code == 200
+    basis_json = next(s for s in detail.json()["scenarios"] if s["rol"] == "basis")
+    if pad == "tekort":
+        basis_opgeslagen = next(
+            s for s in cast(list[Document], run.uitvoer["scenarios"]) if s["rol"] == "basis"
+        )
+        liquiditeit = cast(list[Document], basis_opgeslagen["liquiditeit"])
+        assert (liquiditeit[1]["soort"], liquiditeit[1]["tekort"]) == (
+            "financieringstekort",
+            Decimal(872872012),
+        )
+        assert any(
+            "financieringstekort van 872872012" in reden for reden in basis_json["irr"]["redenen"]
+        )
+    else:
+        assert detail.json()["samenvatting"]["irr"]["waarde"] is not None
+
+
+@pytest.mark.parametrize("pad", ["fout", "herstel", "tekort"])
 def test_dividendschaal_via_api_en_opslag(
     app_runtime: Runtime, test_database_url: str, pad: str
 ) -> None:
@@ -91,7 +171,7 @@ def test_dividendschaal_via_api_en_opslag(
     fout = deepcopy(data)
     for scenario in cast(list[Document], fout["scenarios"]):
         for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
-            jaar["dividendvloer"] = 1000000000
+            jaar["dividendvloer"] = {"waarde": 1000000000, "eenheid": "bedrag_per_aandeel"}
     if pad == "tekort":
         for scenario in cast(list[Document], data["scenarios"]):
             for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):

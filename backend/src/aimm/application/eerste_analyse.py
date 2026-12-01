@@ -5,10 +5,11 @@ import threading
 from contextlib import nullcontext
 from dataclasses import replace
 from datetime import UTC, datetime
+from decimal import Context, Decimal, localcontext
 from uuid import UUID, uuid4
 
-from aimm.analytics.run_contracts import Document
-from aimm.analytics.runs import lees_document
+from aimm.analytics.run_contracts import Beslisprofiel, Document, SnapshotInvoer
+from aimm.analytics.runs import lees_document, los_op
 from aimm.application import use_cases
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
@@ -156,6 +157,38 @@ def _aannames(output: object, peildatum: str) -> Document:
     return aannames
 
 
+def _dividendschaal(aannames: Document, snapshot: SnapshotInvoer, profiel: Beslisprofiel) -> None:
+    """Herken een evidente totaalschaal, los van de financierbaarheid van de run.
+
+    Honderd jaaromzetten laat ook uitzonderlijke uitkeringen ruim toe. We toetsen
+    iedere vloer bij dezelfde openingsaandelen, zonder toekomstige aandelenmutaties
+    of een tweede snapshotoplosser. Dit is een schaalreferentie, geen dividendplafond
+    voor de rekenkern; alleen gegenereerde eerste analyses doorlopen deze controle.
+    """
+    invoer, _ = los_op(aannames, snapshot, profiel)
+    opening = invoer.opening
+    fouten = []
+    with localcontext(Context(prec=34)):
+        grens = Decimal(100) * opening.omzet
+        for scenario in invoer.scenarios:
+            for jaar_nr, jaar in enumerate(scenario.jaren, 1):
+                totaal = jaar.dividendvloer * opening.aandelen
+                if totaal > grens:
+                    fouten.append(
+                        f"scenario {scenario.rol}.jaren[{jaar_nr}].dividendvloer="
+                        f"{jaar.dividendvloer:f}: verwacht bedrag_per_aandeel; "
+                        f"bij opening.aandelen={opening.aandelen:f} stuks volgt "
+                        f"totaaldividend={totaal:f} valuta-eenheden. "
+                        f"Schaalreferentie uit dezelfde opgeloste snapshotinvoer: "
+                        f"opening.omzet={opening.omzet:f} valuta-eenheden per jaar; "
+                        f"grens=100 * opening.omzet={grens:f}. "
+                        "Evidente schaalverwisseling: leid een bedrag per aandeel af "
+                        "als de bron een totaaldividend noemt."
+                    )
+    if fouten:
+        raise ValueError("\n".join(fouten))
+
+
 def uitvoer(
     open_dossier: OpenDossier, opdracht: EersteAnalyseOpdracht, schrijver: AdviesSchrijver
 ) -> None:
@@ -165,6 +198,7 @@ def uitvoer(
             security = dossier.securities.get_security(opdracht.effect_id)
             snapshot = dossier.evidence.snapshot(security.company_id, opdracht.snapshot_id)
             profiel = dossier.analytics.profiel()
+            snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot)
             passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)
             documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
         prompt = vraag(snapshot, profiel, passages, documenten)
@@ -175,6 +209,7 @@ def uitvoer(
                 raise ValueError(beurt.reason)
             try:
                 aannames = _aannames(beurt.output, snapshot.reference_date.isoformat())
+                _dividendschaal(aannames, snapshotwaarden, profiel)
                 with open_dossier() as dossier:
                     made = use_cases.analyse_run(
                         lambda: nullcontext(dossier),

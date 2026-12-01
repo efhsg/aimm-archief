@@ -56,6 +56,9 @@ def vraag(
         '{"waarde": getal, "eenheid": "bedrag_per_aandeel"}, eventueel met reden. '
         "Een totaaldividend hoort hier niet; leid een bedrag per aandeel expliciet af "
         "als je bron een totaal noemt. AIMM verwijdert de eenheid na controle voor de kern. "
+        "Als schaalcontrole mag vloer * opgeloste openingsaandelen niet meer dan honderd "
+        "keer de opgeloste openingsjaaromzet zijn. Een weigering noemt alle geraakte "
+        "scenariojaren en hun schaalreferentie; herstel de schaal, niet alleen het label. "
         "Laat markt, q, houdgrens, verliesbudget en concentratiegrens weg: "
         "AIMM vult de markt uit het snapshot en de normen uit het beslisprofiel in. "
         "Vier scenario's: negatief, bescheiden tegenvaller, basis en positief; gewichten "
