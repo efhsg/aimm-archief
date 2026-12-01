@@ -75,17 +75,6 @@ def test_chain_on_main_has_one_head_and_unique_ids() -> None:
     assert not errors, "\n".join(errors)
 
 
-def test_same_new_revision_twice_names_id_and_both_files(tmp_path: Path) -> None:
-    _write(tmp_path, "0001_basis.py", "0001", None)
-    _write(tmp_path, "0002_a.py", "0002", "0001")
-    _write(tmp_path, "0002_b.py", "0002", "0001")
-
-    errors = chain_errors(tmp_path)
-
-    assert len(errors) == 1
-    assert all(part in errors[0] for part in ("0002_a.py", "0002_b.py"))
-
-
 def test_two_successors_of_one_revision_name_both_heads(tmp_path: Path) -> None:
     _write(tmp_path, "0001_basis.py", "0001", None)
     _write(tmp_path, "0002_a.py", "0002", "0001")

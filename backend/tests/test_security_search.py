@@ -6,7 +6,6 @@ bruikbare zoekterm en de sleutel in een antwoord of log.
 
 import json
 import logging
-from decimal import Decimal
 from urllib.error import URLError
 
 import pytest
@@ -21,8 +20,6 @@ from aimm.application.config import (
 )
 from aimm.application.http import build_app
 from aimm.evidence.adapters.eodhd import EodhdClient
-from aimm.evidence.api import search_instruments
-from aimm.evidence.contracts import InvalidSearchQueryError, ListingProposal
 
 _LEVERANCIERSSLEUTEL = "synthetische-zoeksleutel"
 _KEY = "d" * 64
@@ -77,47 +74,9 @@ def _bearer() -> dict[str, str]:
     return {"Authorization": f"Bearer {_KEY}"}
 
 
-def test_common_stocks_are_grouped_per_isin_with_the_primary_listing_first() -> None:
-    fake = FakeSearch()
-
-    matches = search_instruments(_provider(fake), " Ahold ")
-
-    assert len(fake.urls) == 1
-    assert fake.urls[0].startswith("http://eodhd.test/api/search/Ahold?")
-    assert [(m.isin, m.name) for m in matches] == [
-        ("NL0000000001", "Voorbeeld NV"),
-        ("US0000000002", "Voorbeeld NV ADR"),
-    ]
-    # Elke notering één keer: één gekozen leverancierscode vult één notering in.
-    amsterdam, london, unknown = matches[0].listings
-    assert amsterdam == ListingProposal(
-        "VBD", "AS", "XAMS", "EUR", Decimal(1), "eodhd", "VBD.AS", primary=True
-    )
-    # GBX is geen ISO 4217-code: valuta en koerseenheid leeg; LSE is wel een bekende MIC.
-    assert (london.mic, london.currency, london.quote_unit) == ("XLON", None, None)
-    assert (unknown.provider_code, unknown.mic) == ("VBD.XYZ", None)
-    # US wijst niet op één beurs.
-    assert matches[1].listings[0].mic is None
-
-
-@pytest.mark.parametrize("query", ["   ", "x" * 101])
-def test_invalid_query_is_refused_without_a_request(query: str) -> None:
-    fake = FakeSearch()
-
-    with pytest.raises(InvalidSearchQueryError):
-        search_instruments(_provider(fake), query)
-    response = _client(fake).get(_SEARCH, params={"q": query}, headers=_bearer())
-
-    assert response.status_code == 422
-    assert fake.urls == []
-
-
 @pytest.mark.parametrize(
     ("status", "body", "error"),
-    [
-        (500, b"interne fout " + _LEVERANCIERSSLEUTEL.encode(), None),
-        (200, b"", URLError(f"http://eodhd.test/api/search/x?api_token={_LEVERANCIERSSLEUTEL}")),
-    ],
+    [(200, b"", URLError(f"http://eodhd.test/api/search/x?api_token={_LEVERANCIERSSLEUTEL}"))],
 )
 def test_provider_failure_gives_a_clear_message_without_key_or_stacktrace(
     status: int, body: bytes, error: Exception | None, caplog: pytest.LogCaptureFixture

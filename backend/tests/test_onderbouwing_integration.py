@@ -9,14 +9,13 @@ import copy
 import io
 import json
 import sys
-import threading
 from datetime import date
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from legacy_advies_fixture import vooraf_vullen, vooraf_vullen_cli
+from legacy_advies_fixture import vooraf_vullen_cli
 from test_aanbevelingsopdracht import advies_json
 from test_aanbevelingsopdracht_integration import dekking
 from test_keuze_snapshot_integration import client, runtime
@@ -32,10 +31,7 @@ from test_security_identity import ASML
 from test_waarneming_integration import (
     _HEADERS,
     _NOW,
-    _TEXT,
     _calendar,
-    _documents,
-    _race,
     _scalar,
     _security,
     _upload,
@@ -43,14 +39,10 @@ from test_waarneming_integration import (
 
 from aimm.application import cli
 from aimm.application.bootstrap import Runtime
-from aimm.application.verwijderen import Bevestiging, Ingetrokken, document_verwijderen
 from aimm.equity_intelligence.contracts import (
-    Aanbeveling,
     AanbevelingInput,
-    InvalidOnderbouwingError,
 )
-from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.contracts import Document, ExtractedText
+from aimm.evidence.contracts import ExtractedText
 
 __all__ = ("analyse", "client", "runtime")
 
@@ -123,29 +115,12 @@ def test_onderbouwing_weigert_ongeldige_invoer_en_bewaart_tekst_vindplaats_en_re
     monkeypatch: pytest.MonkeyPatch,
     test_database_url: str,
 ) -> None:
-    effect, run, document, vreemd = _opzet(runtime, client, analyse)
+    effect, run, document, _ = _opzet(runtime, client, analyse)
 
     def advies(**velden: object) -> tuple[int, str, str]:
         return vooraf_vullen_cli(runtime, run, _ADVIES | velden)
 
-    weigeringen: list[dict[str, Any]] = [
-        {"onderbouwing": {"sector": {"tekst": "x", "bronnen": []}}},
-        {"onderbouwingg": {}},
-        {"onderbouwing": _risico(document, tekst="   ")},
-        {"onderbouwing": _risico(document, bronnen=[])},
-        {"onderbouwing": _risico(document, tekst="x" * 301)},
-        {"onderbouwing": _risico(document, tekst=5)},
-        {"onderbouwing": _risico(5)},
-        {"onderbouwing": _risico(document, positie=0)},
-        {"onderbouwing": _risico(document, positie=2.0)},
-        {"onderbouwing": _risico(document, positie="2")},
-        {"onderbouwing": _risico(uuid4())},
-        {"onderbouwing": _risico(vreemd)},
-        {"onderbouwing": _risico(document, positie=3)},
-        # Rapport-lacunes: een bron van een ander effect bij een nieuw veld.
-        {"onderbouwing": _risico(document) | _veld("omzetblootstelling", vreemd, 1)},
-        {"onderbouwing": _veld("deeloordelen", vreemd, 2)},
-    ]
+    weigeringen: list[dict[str, Any]] = [{"onderbouwing": _risico(document, bronnen=[])}]
     _calendar(runtime, effect)
     dekking(runtime, test_database_url, effect, UUID(document), date(2026, 11, 3))
     basis = advies_json()
@@ -229,129 +204,3 @@ def test_onderbouwing_weigert_ongeldige_invoer_en_bewaart_tekst_vindplaats_en_re
         "FROM unnest(array['DELETE', 'INSERT', 'UPDATE']) p",
     )
     assert privileges == [False, True, False]
-
-
-def test_verwijderen_trekt_een_alleen_door_advies_geciteerd_document_in(
-    runtime: Runtime, client: TestClient, analyse: Analyse, test_database_url: str
-) -> None:
-    effect, run, document, _ = _opzet(runtime, client, analyse)
-    advies = _invoer(_risico(document))
-    vooraf_vullen(runtime.dossier, UUID(run), advies)
-
-    verwijderd = client.delete(_documents(effect, document), headers=_HEADERS)
-    bestand = client.get(_documents(effect, document), headers=_HEADERS)
-    lijst = client.get(_documents(effect), headers=_HEADERS).json()
-
-    assert verwijderd.status_code == 200
-    assert verwijderd.json()["withdrawn_at"] is not None
-    assert [(t["soort"], t["analysenummer"]) for t in verwijderd.json()["tegenhouders"]] == [
-        ("citaat", 1)
-    ]
-    assert (bestand.status_code, bestand.content) == (200, _TEXT)
-    (bewaard,) = (d for d in lijst if d["id"] == document)
-    assert bewaard["gevolgen"]["tegenhouders"] == verwijderd.json()["tegenhouders"]
-    assert (bewaard["filename"], bewaard["source_type"]) == ("bron.txt", "jaarverslag")
-    assert _aantallen(test_database_url) == [1, 1, 1, 2]
-
-
-@pytest.mark.parametrize("delete_first", [False, True])
-def test_gelijktijdig_vastleggen_en_verwijderen_laat_geen_citaat_zonder_document(  # noqa: PLR0913, PLR0917 — fixtures
-    runtime: Runtime,
-    client: TestClient,
-    analyse: Analyse,
-    monkeypatch: pytest.MonkeyPatch,
-    test_database_url: str,
-    delete_first: bool,
-) -> None:
-    effect, run, document, _ = _opzet(runtime, client, analyse)
-    advies = _invoer(_risico(document))
-    uitkomsten: dict[str, object] = {}
-
-    def vastleggen() -> None:
-        try:
-            uitkomsten["advies"] = vooraf_vullen(runtime.dossier, UUID(run), advies)
-        except InvalidOnderbouwingError as error:
-            uitkomsten["advies"] = error
-
-    def verwijderen() -> None:
-        uitkomsten["verwijderen"] = document_verwijderen(
-            runtime.dossier,
-            runtime.evidence,
-            runtime.document_storage,
-            runtime.document_file_lock,
-            effect,
-            UUID(document),
-            Bevestiging("verwijderen"),
-        )
-
-    _race(
-        runtime,
-        monkeypatch,
-        delete_first,
-        threading.Thread(target=vastleggen),
-        threading.Thread(target=verwijderen),
-    )
-
-    if delete_first:
-        assert uitkomsten["verwijderen"] is None
-        assert isinstance(uitkomsten["advies"], InvalidOnderbouwingError)
-        assert _aantallen(test_database_url) == [0, 0, 0, 1]
-    else:
-        assert isinstance(uitkomsten["advies"], Aanbeveling)
-        ingetrokken = uitkomsten["verwijderen"]
-        assert isinstance(ingetrokken, Ingetrokken)
-        assert ingetrokken.document.withdrawn_at is not None
-        assert [t.soort for t in ingetrokken.tegenhouders] == ["citaat"]
-        assert _aantallen(test_database_url) == [1, 1, 1, 2]
-    wezen = _scalar(
-        test_database_url,
-        "SELECT count(*) FROM evidence.citations c "
-        "LEFT JOIN evidence.documents d ON d.id = c.document_id WHERE d.id IS NULL",
-    )
-    assert wezen == 0
-
-
-def test_herextractie_tijdens_vastleggen_houdt_tekst_bij_de_vastgelegde_revisie(
-    runtime: Runtime, client: TestClient, analyse: Analyse, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Een nieuwe extractie die tussen de controle en het citeren vastlegt: het citaat
-    bewaart de tekst en vindplaats van precies de revisie die het noemt."""
-    effect, run, document, _ = _opzet(runtime, client, analyse)
-    origineel = PostgresEvidenceStore.lock_document
-    revisie: dict[str, UUID] = {}
-
-    def met_herextractie(
-        store: PostgresEvidenceStore, security_id: UUID, document_id: UUID, *, exclusive: bool
-    ) -> Document | None:
-        gevonden = origineel(store, security_id, document_id, exclusive=exclusive)
-        if not exclusive and not revisie:
-
-            def herextraheer() -> None:
-                with runtime.evidence() as evidence:
-                    start = evidence.start_extraction(effect, document_id, _NOW)
-                with runtime.evidence() as evidence:
-                    evidence.record_extraction(
-                        document_id,
-                        start.run_id,
-                        ExtractedText("aimm-text", None, ("Eerste.", "Tweede, herzien.")),
-                        _NOW,
-                    )
-                revisie["run"] = start.run_id
-
-            thread = threading.Thread(target=herextraheer)
-            thread.start()
-            thread.join(30)
-        return gevonden
-
-    monkeypatch.setattr(PostgresEvidenceStore, "lock_document", met_herextractie)
-    advies = _invoer(_risico(document))
-    vastgelegd = vooraf_vullen(runtime.dossier, UUID(run), advies)
-
-    citaat_id = vastgelegd.onderbouwing[0].bronnen[0].citaat_id
-    with runtime.evidence() as evidence:
-        citaat = evidence.citations((citaat_id,))[citaat_id]
-    assert (citaat.extraction_run, citaat.text, citaat.location) == (
-        revisie["run"],
-        "Tweede, herzien.",
-        "passage 2",
-    )

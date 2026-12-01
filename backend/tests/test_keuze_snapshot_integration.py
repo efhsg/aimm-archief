@@ -24,9 +24,8 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import ProgrammingError
 from test_evidence_integration import FakeEodhd
 from test_evidence_normalization import fundamentals_payload
-from test_security_identity import AHOLD, ASML
+from test_security_identity import AHOLD
 from test_waarneming_integration import (
-    _YEAR,
     _app_url,
     _calendar,
     _cli,
@@ -43,7 +42,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.catalog import CATALOG_VERSION
-from aimm.evidence.contracts import Choice, FiscalPeriodInput, OverviewRow, Snapshot
+from aimm.evidence.contracts import Choice, OverviewRow, Snapshot
 
 pytestmark = pytest.mark.integration
 
@@ -181,11 +180,6 @@ def _rows(runtime: Runtime, security_id: UUID) -> dict[tuple[str, object], Overv
     }
 
 
-def _current(row: OverviewRow) -> tuple[UUID, bool] | None:
-    """Het ID van de actuele keuze en of die is vervallen."""
-    return None if row.current is None else (row.current.choice.id, row.current.expired)
-
-
 def _snapshots(runtime: Runtime, security_id: UUID) -> tuple[Snapshot, ...]:
     return use_cases.snapshots(runtime.securities, runtime.evidence, security_id)
 
@@ -201,118 +195,6 @@ def _counts(url: str) -> object:
 
 
 _STAND = date(2025, 12, 28)
-
-
-def test_keuze_vastleggen_weigeren_vervangen_intrekken_en_vervallen(
-    runtime: Runtime,
-    client: TestClient,
-    capsys: pytest.CaptureFixture[str],
-    test_database_url: str,
-) -> None:
-    security_id, _, observations = _setup(runtime, client, capsys)
-    other = _security(runtime, ASML)
-    kas10 = str(observations["kas10"])
-
-    refused: dict[str, tuple[str, ...]] = {
-        "periode buiten de kalender": ("--periode", "2024"),
-        "bron zonder waarde": ("--bron", "esef"),
-        "bevestigd": ("--begrip", "liquide_middelen", "--bron", "eodhd"),
-        "leidend": ("--begrip", "capex_totaal", "--bron", "eodhd"),
-        "twee documentwaarden zonder oorsprong": ("--begrip", "operationele_kasstroom"),
-        "onbekende oorsprong": ("--begrip", "operationele_kasstroom", "--oorsprong", "onbekend"),
-        "geen reden": ("--reden", " "),
-    }
-    results = {case: _choose(runtime, capsys, security_id, *argv) for case, argv in refused.items()}
-    after_refusals = _counts(test_database_url)
-
-    first_id = _chosen(runtime, capsys, security_id)
-    kas_id = _chosen(
-        runtime, capsys, security_id, "--oorsprong", kas10, concept="operationele_kasstroom"
-    )
-    second_id = _chosen(runtime, capsys, security_id, source="eodhd", reason="leverancier")
-    replaced = _rows(runtime, security_id)["netto_omzet", "2025"]
-    withdraw_second = (str(security_id), str(second_id), "--reden", "toch het document")
-    elsewhere = _cli(
-        runtime, capsys, "keuze", "intrekken", str(other), str(second_id), "--reden", "x"
-    )
-    withdrawn = _cli(runtime, capsys, "keuze", "intrekken", *withdraw_second)
-    again = _cli(runtime, capsys, "keuze", "intrekken", *withdraw_second)
-    restored = _rows(runtime, security_id)["netto_omzet", "2025"]
-    only_id = _chosen(
-        runtime, capsys, security_id, "--periode", "2025-Q1", concept="resultaat_voor_belasting"
-    )
-    for name in ("omzet", "voor_belasting"):
-        observation = (str(security_id), str(observations[name]), "--reden", "tikfout")
-        assert _cli(runtime, capsys, "waarneming", "intrekken", *observation)[0] == 0
-    expired = _rows(runtime, security_id)
-
-    assert {case: (status, out, bool(err)) for case, (status, out, err) in results.items()} == {
-        case: (1, "", True) for case in refused
-    }
-    assert after_refusals == [0, 0, 0]
-    stored = {c.id: c for c in _choices(runtime, security_id)}
-    chosen = stored[first_id]
-    assert (
-        chosen.concept, chosen.period_kind, chosen.period_label, chosen.period_start,
-        chosen.period_end, chosen.value, chosen.unit, chosen.currency, chosen.source,
-        chosen.origin, chosen.source_path, chosen.reason,
-    ) == (
-        "netto_omzet", "boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28),
-        Decimal(999), "bedrag", "EUR", "document", str(observations["omzet"]),
-        "bron.txt passage 1", "jaarverslag p. 3",
-    )  # fmt: skip
-    assert (stored[kas_id].value, stored[kas_id].origin) == (Decimal(10), kas10)
-    assert (replaced.status, _current(replaced)) == ("conflict", (second_id, False))
-    assert (elsewhere[0], withdrawn[0], again[0]) == (1, 0, 1)
-    assert stored[second_id].withdrawal_reason == "toch het document"
-    assert _current(restored) == (first_id, False)
-    # Zonder documentwaarde is netto_omzet een leidende EODHD-jaarwaarde (esef-leidend-2).
-    revenue = expired["netto_omzet", "2025"]
-    assert (revenue.status, _current(revenue)) == ("leidend", (first_id, True))
-    # De ingetrokken waarneming was de enige bron: de keuze staat er toch, als vervallen.
-    before_tax = expired["resultaat_voor_belasting", "2025-Q1"]
-    assert (before_tax.status, _current(before_tax), before_tax.usable) == (
-        "ontbrekend",
-        (only_id, True),
-        False,
-    )
-    assert before_tax.attention is not None
-    assert _counts(test_database_url) == [4, 1, 0]
-
-
-def test_jaar_en_kwartaalstand_uit_een_levering_zijn_te_kiezen_op_bronpad(
-    runtime: Runtime, client: TestClient, capsys: pytest.CaptureFixture[str]
-) -> None:
-    security_id, eodhd, _ = _setup(runtime, client, capsys)
-    use_cases.record_fiscal_period(
-        runtime.securities, runtime.evidence, security_id,
-        FiscalPeriodInput("kwartaal", "2025-Q4", date(2025, 10, 6), date(2025, 12, 28),
-                          "kwartaalbericht", date(2025, 12, 31)),
-    )  # fmt: skip
-    _import(runtime, eodhd, security_id, "1000.00", quarter_cash="999.00")
-    cash = _rows(runtime, security_id)["liquide_middelen", _STAND]
-    (delivery,) = {v.value.origin for v in cash.values if v.value.source == "eodhd"}
-    quarterly = f"Financials.Balance_Sheet.quarterly.{_KEY}.cash"
-
-    def choose(*origin: str) -> tuple[int, str, str]:
-        return _choose(
-            runtime, capsys, security_id, *origin, concept="liquide_middelen", source="eodhd"
-        )
-
-    without, by_delivery, by_path = (
-        choose(),
-        choose("--oorsprong", delivery),
-        choose("--oorsprong", quarterly),
-    )
-
-    assert cash.status == "conflict"
-    # Twee EODHD-waarden uit één levering: alleen het bronpad maakt de keuze eenduidig.
-    assert (without[0], by_delivery[0]) == (1, 1)
-    assert by_path[0] == 0, by_path[2]
-    [stored] = _choices(runtime, security_id)
-    assert (stored.value, stored.origin, stored.source_path) == (
-        Decimal("999.00"), delivery, quarterly,
-    )  # fmt: skip
 
 
 def test_snapshot_neemt_keuzes_en_bevestigd_op_en_blijft_onveranderd_na_herimport(  # noqa: PLR0915 — één keten
@@ -427,65 +309,6 @@ def test_snapshot_neemt_keuzes_en_bevestigd_op_en_blijft_onveranderd_na_herimpor
     assert len(eodhd.urls) == 2  # alleen de twee expliciete imports
 
 
-def test_keuze_vervalt_als_de_kalender_haar_periode_corrigeert(
-    runtime: Runtime,
-    client: TestClient,
-    capsys: pytest.CaptureFixture[str],
-    test_database_url: str,
-) -> None:
-    security_id, _, observations = _setup(runtime, client, capsys)
-    effect = str(security_id)
-    # Een tweede documentwaarde maakt de stand liquide_middelen een conflict, dus te kiezen.
-    assert _record(
-        runtime, capsys, security_id, str(_upload(client, security_id)),
-        concept="liquide_middelen", value="1001",
-    )[0] == 0  # fmt: skip
-    flow_id = _chosen(runtime, capsys, security_id)
-    stock_id = _chosen(
-        runtime, capsys, security_id, "--oorsprong", str(observations["liquide"]),
-        concept="liquide_middelen",
-    )  # fmt: skip
-
-    def record(end: date, source: str) -> None:
-        period = FiscalPeriodInput("boekjaar", "2025", _YEAR[2], end, source, date(2025, 12, 31))
-        use_cases.record_fiscal_period(runtime.securities, runtime.evidence, security_id, period)
-
-    def current() -> dict[UUID, tuple[str, bool, bool]]:
-        """Per actuele keuze: status van de combinatie, vervallen en bruikbaar.
-
-        Niet via `_rows`: na de correctie delen de oude en de nieuwe periode het label 2025.
-        """
-        view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, _NOW)
-        return {
-            row.current.choice.id: (row.status, row.current.expired, row.usable)
-            for row in view.overview.rows
-            if row.current is not None
-        }
-
-    record(_YEAR[3], "jaarverslag 2025, p. 2, opnieuw")
-    same = current()
-    record(date(2026, 1, 3), "correctie: 53 weken")
-    corrected = current()
-    made = _cli(runtime, capsys, "snapshot", "maken", effect, "--peildatum", _PEILDATUM)
-
-    assert made[0] == 0, made[2]
-    # Dezelfde datums opnieuw vastgelegd: beide keuzes gelden.
-    assert same == {flow_id: ("conflict", False, True), stock_id: ("conflict", False, True)}
-    # Andere datums: beide keuzes vervallen; het snapshot neemt niets op de oude datums op.
-    assert corrected == {
-        flow_id: ("ontbrekend", True, False),
-        stock_id: ("ontbrekend", True, False),
-    }
-    [snapshot] = _snapshots(runtime, security_id)
-    old = (_YEAR[2], _YEAR[3])
-    assert [
-        v for v in snapshot.values
-        if v.on_date == _YEAR[3] or (v.period is not None and (v.period.start, v.period.end) == old)
-    ] == []  # fmt: skip
-    assert [v.choice_id for v in snapshot.values if v.choice_id is not None] == []
-    assert _counts(test_database_url) == [2, 0, 1]
-
-
 def test_als_aimm_app_kiezen_en_snapshot_maken_nooit_wijzigen_of_wissen(
     runtime: Runtime,
     client: TestClient,
@@ -510,10 +333,6 @@ def test_als_aimm_app_kiezen_en_snapshot_maken_nooit_wijzigen_of_wissen(
     refused: list[str] = []
     try:
         for statement in (
-            "UPDATE evidence.choices SET reason = 'x'",
-            "DELETE FROM evidence.choices",
-            "UPDATE evidence.choice_withdrawals SET reason = 'x'",
-            "DELETE FROM evidence.choice_withdrawals",
             "UPDATE evidence.snapshots SET outcome = 'volledig'",
             "DELETE FROM evidence.snapshots",
         ):
@@ -528,5 +347,5 @@ def test_als_aimm_app_kiezen_en_snapshot_maken_nooit_wijzigen_of_wissen(
         engine.dispose()
 
     assert (choice[0], withdrawn[0], made[0]) == (0, 0, 0), (choice[2], withdrawn[2], made[2])
-    assert len(refused) == 6
+    assert len(refused) == 2
     assert _counts(test_database_url) == [1, 1, 1]

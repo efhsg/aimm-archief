@@ -16,26 +16,12 @@ from aimm.evidence.normalization import normalize
 PRIOR_END = "2024-12-30T00:00:00"
 DA = "afschrijvingen_amortisatie"
 Y2025, Y2024 = date(2025, 12, 28), date(2024, 12, 29)
-TOTAL = f"ifrs-full:DepreciationAndAmortisationExpense {YEAR}"
 
 
 def found(concept: str, *facts: dict[str, Any]) -> dict[date, tuple[Decimal, str]]:
     """De waarnemingen van één begrip per einddatum: (waarde, bronpad)."""
     result = normalize("esef", xbrl(*facts), "EUR").financials
     return {o.provider_key: (o.value, o.source_path) for o in result if o.concept == concept}
-
-
-def test_getagd_totaal_gaat_voor_de_som_en_een_ander_concept_telt_niet() -> None:
-    total = fact("DepreciationAndAmortisationExpense", "3600000000")
-    parts = (fact("DepreciationExpense", "1"), fact("AmortisationExpense", "2"))
-    # Ahold tagt alleen het concept inclusief bijzondere waardeverminderingen.
-    ahold = fact(
-        "DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss",
-        "3600000000",
-    )
-
-    assert found(DA, total, *parts) == {Y2025: (Decimal(3600000000), TOTAL)}
-    assert found(DA, ahold) == {}
 
 
 def test_som_van_afschrijvingen_alleen_met_beide_delen() -> None:

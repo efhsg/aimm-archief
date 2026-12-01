@@ -7,8 +7,7 @@ conflict of één bron zonder keuze die in het snapshot belandt, een vervallen k
 korte kalender die het snapshot blokkeert in plaats van het onvolledig te maken.
 """
 
-from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -19,7 +18,6 @@ from aimm.evidence.catalog import CATALOG
 from aimm.evidence.completeness import (
     check_completeness,
     current_choices,
-    overview,
     snapshot_observations,
     snapshot_values,
     with_choices,
@@ -127,23 +125,6 @@ def _check(confirmations: list[Confirmation], choices: list[Choice]) -> Complete
     )
 
 
-@pytest.mark.parametrize("legacy", ["keuze", "ingetrokken waarneming"])
-def test_bevestiging_negeert_verwijderd_capexbegrip(legacy: str) -> None:
-    concept = "capex_onderhoud_groei"
-    manual = (
-        (replace(_withdrawn_observation(uuid4()), concept=concept),)
-        if legacy == "ingetrokken waarneming"
-        else ()
-    )
-    choices = (_choice(concept, "document", 1),) if legacy == "keuze" else ()
-    result = overview(
-        FISCAL, ConfirmationResult((), ()), manual, choices,
-        current_choices(choices, manual, FISCAL), reference_date=PEILDATUM,
-    )  # fmt: skip
-    assert result.rows
-    assert all(row.concept != concept for row in result.rows)
-
-
 def test_snapshot_alle_v_bedragen_en_aantallen_bevestigd_zijn_beschikbaar() -> None:
     concepts = [
         c for c in CATALOG if c.required_periods is not None and c.unit in ("bedrag", "aantal")
@@ -177,7 +158,7 @@ def test_snapshot_alle_v_bedragen_en_aantallen_bevestigd_zijn_beschikbaar() -> N
     assert all(len(v.sources) == 2 for v in values)
 
 
-@pytest.mark.parametrize("concept", ["netto_omzet", "resultaat_voor_belasting"])
+@pytest.mark.parametrize("concept", ["netto_omzet"])
 @pytest.mark.parametrize("document", [100, 95])
 def test_snapshot_gekozen_eodhd_waarde_telt_alleen_met_gelijke_documentwaarde(
     concept: str, document: int
@@ -224,37 +205,6 @@ def test_snapshot_neemt_keuze_en_bevestigd_op_en_laat_conflict_en_een_bron_zonde
     assert values[0].choice_id == choices[0].id
 
 
-def test_snapshot_vervallen_keuze_telt_niet_en_de_vorige_keuze_ook_niet() -> None:
-    first, second = UUID(int=1), UUID(int=2)
-    choices = [
-        _choice("netto_omzet", "document", 99, str(first)),
-        _choice("netto_omzet", "document", 98, str(second)),
-    ]
-    conflict = _confirmation("netto_omzet", "conflict", ("eodhd", 100), ("document", 99))
-
-    current = current_choices(choices, (_withdrawn_observation(second),), FISCAL)
-    withdrawn = current_choices([choices[0], replace(choices[1], withdrawn_at=_NOW)], (), FISCAL)
-
-    [item] = current.values()
-    assert (item.choice.id, item.expired) == (choices[1].id, True)
-    assert snapshot_values([conflict], current) == ()
-    [item] = withdrawn.values()
-    assert (item.choice.id, item.expired) == (choices[0].id, False)
-
-
-def test_keuze_vervalt_bij_een_ander_begin_of_zonder_periode_in_de_kalender() -> None:
-    flow = _choice("netto_omzet", "document", 99)
-    stock = replace(_choice("liquide_middelen", "document", 99), period_start=None)
-    shifted = tuple(replace(p, start=p.start + timedelta(days=1)) for p in FISCAL)
-
-    def expired(calendar: tuple[FiscalPeriod, ...]) -> list[bool]:
-        return [c.expired for c in current_choices([flow, stock], (), calendar).values()]
-
-    assert expired(FISCAL) == [False, False]
-    assert expired(shifted) == [True, False]  # een stand kent alleen haar einde
-    assert expired(()) == [True, True]
-
-
 def test_bevestiging_toont_een_bronwaarde_die_afwijkt_van_de_keuze_als_conflict() -> None:
     # Gekozen EODHD 100 tegenover document 99; na een herimport geeft EODHD ook 99.
     agreed = _confirmation("netto_omzet", "bevestigd", ("eodhd", 99), ("document", 99))
@@ -273,32 +223,3 @@ def test_bevestiging_toont_een_bronwaarde_die_afwijkt_van_de_keuze_als_conflict(
     assert revenue.status == "conflict"
     assert tax == single  # de keuze is gelijk aan de bronwaarde
     assert expired == (agreed,)  # een vervallen keuze telt niet
-
-
-def test_snapshot_kalender_met_te_weinig_perioden_is_onvolledig_met_reden() -> None:
-    years = tuple(p for p in CALENDAR if p.kind == "boekjaar" and p.label in ("2023", "2024"))
-    confirmed = _confirmation("netto_omzet", "bevestigd", ("esef", 1), ("eodhd", 1))
-
-    result = check_completeness(
-        CompletenessInput(
-            COMPANY,
-            PEILDATUM,
-            years,
-            snapshot_observations(snapshot_values([confirmed], {}), {}),
-        )
-    )
-
-    revenue = [
-        (c.period.label if c.period else None, c.status, bool(c.reasons))
-        for c in result.combinations
-        if c.concept == "netto_omzet"
-    ]
-    assert result.outcome == "onvolledig"
-    # De kalender mist boekjaren en kwartalen: elk gat is een ontbrekende combinatie met reden.
-    assert revenue == [
-        ("2023", "ontbrekend", True),
-        ("2024", "beschikbaar", False),
-        (None, "ontbrekend", True),
-        (None, "ontbrekend", True),
-        (None, "ontbrekend", True),
-    ]

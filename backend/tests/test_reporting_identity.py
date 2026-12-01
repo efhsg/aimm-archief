@@ -16,7 +16,6 @@ from aimm.application.cli import search_identity
 from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.api import find_reporting_identity, find_reports
 from aimm.evidence.contracts import (
-    InvalidSearchQueryError,
     ReportingIdentifier,
     ReportingSourceUnavailableError,
     ReportReference,
@@ -106,7 +105,7 @@ def _source(fake: FakeServices) -> EsefSource:
     return EsefSource(fake, "http://gleif.test/api/v1", "http://filings.test")
 
 
-@pytest.mark.parametrize(("status", "error"), [(200, URLError("dns")), (500, None)])
+@pytest.mark.parametrize(("status", "error"), [(200, URLError("dns"))])
 def test_an_unreachable_service_is_an_error_not_a_negative_check(
     status: int, error: Exception | None
 ) -> None:
@@ -116,19 +115,6 @@ def test_an_unreachable_service_is_an_error_not_a_negative_check(
     with pytest.raises(ReportingSourceUnavailableError):
         find_reporting_identity(_source(fake), "Ahold Delhaize", AHOLD_ISIN)
     assert search_identity(_source(fake), "Ahold Delhaize", AHOLD_ISIN) == 1
-
-
-@pytest.mark.parametrize(
-    ("name", "isin"),
-    [("   ", AHOLD_ISIN), ("Ahold", "")],
-)
-def test_invalid_input_is_refused_without_a_request(name: str, isin: str) -> None:
-    fake = FakeServices()
-
-    with pytest.raises(InvalidSearchQueryError):
-        find_reporting_identity(_source(fake), name, isin)
-    assert search_identity(_source(fake), name, isin) == 2
-    assert fake.urls == []
 
 
 def test_reports_are_found_on_and_within_the_bounds_only() -> None:

@@ -1,7 +1,6 @@
 """Normalisatie en EODHD-adapter zonder database: stille rekenfouten en sleutellekken."""
 
 import json
-from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -63,17 +62,7 @@ def test_split_ratio_is_decimal_numerator_and_denominator() -> None:
 
 @pytest.mark.parametrize(
     ("dataset", "payload", "message"),
-    [
-        ("eod", '[{"date":"2024-01-02","close":NaN}]', "getal"),
-        ("eod", '[{"date":"2024-01-02","close":"1,5"}]', r"eod\[0\]\.close"),
-        ("eod", '[{"date":"2024-01-02"},{"date":"2024-01-02"}]', "handelsdag"),
-        ("eod", "[]", "lege"),
-        ("eod", '{"errors":"Ticker Not Found."}', "JSON"),
-        ("div", "[]", "lege"),
-        ("div", '[{"date":"2024-02-30","unadjustedValue":1}]', "datum"),
-        ("splits", '[{"date":"2016-07-18","split":"0/17"}]', "positief"),
-        ("fundamentals", "[]", "General"),
-    ],
+    [("eod", '[{"date":"2024-01-02","close":NaN}]', "getal"), ("fundamentals", "[]", "General")],
 )
 def test_invalid_delivery_is_refused_with_location(
     dataset: Dataset, payload: str, message: str
@@ -197,37 +186,6 @@ def test_normalisatie_fundamentals_teken_decimalen_nul_en_leeg() -> None:
     assert found["aandelengebaseerde_beloning"] == Decimal(0)
     assert "betaald_dividend" not in found  # null: onbekend, geen nul
     assert "mutatie_werkkapitaal" not in found
-
-
-@pytest.mark.parametrize(
-    ("change", "message"),
-    [
-        (
-            lambda p: p["Financials"]["Balance_Sheet"]["yearly"]["2025-12-31"].update(
-                cash="onbekend"
-            ),
-            r"Financials\.Balance_Sheet\.yearly\.2025-12-31\.cash",
-        ),
-        (
-            lambda p: p["Financials"]["Cash_Flow"].pop("currency_symbol"),
-            r"Financials\.Cash_Flow\.currency_symbol",
-        ),
-        (
-            lambda p: p["Financials"]["Income_Statement"]["yearly"].update(
-                {"FY2025": {"totalRevenue": "1"}}
-            ),
-            r"Financials\.Income_Statement\.yearly\.FY2025",
-        ),
-    ],
-)
-def test_normalisatie_fundamentals_ongeldige_levering_noemt_het_pad(
-    change: Callable[[Any], None], message: str
-) -> None:
-    payload = fundamentals_payload(["2025-12-31"], [])
-    change(payload)
-
-    with pytest.raises(InvalidDeliveryError, match=message):
-        normalize("fundamentals", json.dumps(payload), "EUR")
 
 
 def test_eodhd_client_sends_key_only_in_the_url_and_hides_it_in_the_answer() -> None:

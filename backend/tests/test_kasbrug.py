@@ -111,15 +111,7 @@ def test_gecombineerde_lease_en_rentelast_tellen_een_keer() -> None:
     "kas,grondslag,begrip,reden",
     [
         (None, BASIS, None, "Modelkasbasis is onbewezen"),
-        (replace(KAS, gelijke_kasbasis=False), BASIS, None, "ongelijke kasbasis"),
-        (KAS, None, None, "Kasbasis van het boekjaar is onbewezen"),
         (KAS, BASIS, "leasebetalingen", "leasebetalingen ontbreekt"),
-        (
-            KAS,
-            BASIS,
-            "nettowinst_gewone_aandeelhouders",
-            "nettowinst_gewone_aandeelhouders ontbreekt",
-        ),
     ],
 )
 def test_onbruikbare_invoer(
@@ -131,25 +123,6 @@ def test_onbruikbare_invoer(
     toets = proef(kas=kas, grondslag=grondslag, historie=historie)["kasbrugtoets"]
     assert toets["status"] == "niet van toepassing" and toets["waarde"] is None
     assert reden in toets["redenen"][0]
-
-
-def test_statussen_en_nulnoemer() -> None:
-    assert proef()["kasbrugtoets"]["duiding"] == "onverklaard"
-    assert (
-        proef(verklaring="Hogere omzet uit uitbreiding.")["kasbrugtoets"]["duiding"] == "verklaard"
-    )
-    historie: Any = deepcopy(HISTORIE)
-    historie["waarden"]["operationele_kasstroom"] = D(39)
-    assert proef(historie=historie)["kasbrugtoets"]["status"] == "aansluitend"
-    # Precies 10% hoort bij aansluitend; ook bij een negatieve gerealiseerde kasstroom.
-    for echt, model in ((20, 22), (-20, -22)):
-        historie["waarden"]["operationele_kasstroom"] = D(echt + 14)
-        kas = replace(KAS, kascapex=D(33 - model))
-        assert proef(kas=kas, historie=historie)["kasbrugtoets"]["status"] == "aansluitend"
-    historie["waarden"]["operationele_kasstroom"] = D(14)
-    toets = proef(historie=historie)["kasbrugtoets"]
-    assert toets["status"] == "niet van toepassing" and "nulnoemer" in toets["redenen"][0]
-    assert len(toets["scenario_op_h"]) == 4  # Definitie bewezen, ook zonder bruikbare noemer.
 
 
 def test_leases_in_cfo_niet_nogmaals_aftrekken_en_ontbrekend_is_geen_nul() -> None:

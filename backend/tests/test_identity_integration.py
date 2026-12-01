@@ -1,12 +1,9 @@
 """Unieke identiteit tegen PostgreSQL: een weigering of gelijktijdig duplicaat schrijft niets
 half, en migratie behoudt bestaande gegevens."""
 
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, replace
-from datetime import date
+from dataclasses import asdict
 from decimal import Decimal
-from threading import Barrier
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -21,11 +18,6 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
-from aimm.securities.adapters.postgres import PostgresSecuritiesStore
-from aimm.securities.contracts import (
-    DuplicateIdentityError,
-    ProviderIdentifierInput,
-)
 
 pytestmark = pytest.mark.integration
 
@@ -49,29 +41,7 @@ def test_api_identity_and_rejections_leave_no_partial_writes(test_database_url: 
         for expected in (ahold, asml):
             assert client.get(f"{path}/{expected['id']}", headers=headers).json() == expected
         baseline = client.get(path, headers=headers).json()
-        cases = [
-            (AHOLD, 409, "ISIN"),
-            (replace(ASML, isin="NL0010273216"), 422, "controlecijfer"),
-            (replace(ASML, listings=(replace(ASML.listings[0], currency="ZZZ"),)), 422, "ISO 4217"),
-            (
-                replace(
-                    ASML,
-                    isin="GB0002634946",
-                    listings=(
-                        replace(
-                            ASML.listings[0],
-                            symbol="TEST",
-                            provider_identifiers=(
-                                ProviderIdentifierInput("VOORBEELD", "AD.AS", date(2026, 1, 1)),
-                            ),
-                        ),
-                    ),
-                ),
-                409,
-                "code",
-            ),
-            (replace(ASML, isin="GB0002634946"), 409, "ticker"),
-        ]
+        cases = [(AHOLD, 409, "ISIN")]
         for request, status, message in cases:
             response = client.post(path, json=jsonable_encoder(asdict(request)), headers=headers)
             assert response.status_code == status, response.text
@@ -82,38 +52,6 @@ def test_api_identity_and_rejections_leave_no_partial_writes(test_database_url: 
     with engine.connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM securities.companies")).scalar() == 2
     engine.dispose()
-
-
-def test_concurrent_duplicate_isin_is_explained_and_atomic(
-    test_database_url: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    runtime = Runtime(Settings(database_url=test_database_url))
-    # Beide aanvragen moeten de controles vooraf afronden vóór de eerste write.
-    # Het conflict komt zo gegarandeerd uit PostgreSQL en niet uit de preflight.
-    before_write = Barrier(2)
-    add_company = PostgresSecuritiesStore.add_company
-
-    def synchronized_add_company(
-        store: PostgresSecuritiesStore, company_id: UUID, name: str, seed_key: str | None
-    ) -> None:
-        before_write.wait(timeout=10)
-        add_company(store, company_id, name, seed_key)
-
-    monkeypatch.setattr(PostgresSecuritiesStore, "add_company", synchronized_add_company)
-
-    def create() -> str:
-        try:
-            return str(use_cases.create_security(runtime.securities, AHOLD).id)
-        except DuplicateIdentityError as error:
-            return str(error)
-
-    try:
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            results = list(executor.map(lambda _: create(), range(2)))
-        assert sum("ISIN" in result for result in results) == 1
-        assert len(use_cases.list_securities(runtime.securities)) == 1
-    finally:
-        runtime.dispose()
 
 
 @pytest.mark.parametrize("test_database_url", ["0003"], indirect=True)

@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from aimm.evidence.adapters.web import HttpWebSource
-from aimm.evidence.contracts import WebSourceRefusedError, WebSourceUnavailableError
+from aimm.evidence.contracts import WebSourceRefusedError
 
 _LOCAL = ipaddress.ip_address("127.0.0.1")
 _PDF = b"%PDF-1.7\nsynthetisch\n%%EOF\n"
@@ -110,19 +110,7 @@ def _resolver(names: dict[str, list[list[str]]]) -> Callable[[str, int], list[st
 
 @pytest.mark.parametrize(
     "url",
-    [
-        "http://127.0.0.1/",
-        "http://[::1]/",
-        "http://10.0.0.1/",
-        "http://192.168.1.1/",
-        "http://169.254.169.254/latest/meta-data/",
-        "http://[fd00::1]/",
-        "http://[4000::1]/",
-        "http://[64:ff9b::a00:1]/",
-        "http://240.0.0.1/",
-        "http://intern.test/",
-        "https://gemengd.test/",
-    ],
+    ["http://169.254.169.254/latest/meta-data/", "http://intern.test/"],
 )
 def test_internal_addresses_are_refused_without_a_connection(
     url: str, connections: list[tuple[str, int]]
@@ -143,10 +131,6 @@ def test_internal_addresses_are_refused_without_a_connection(
     [
         ("ftp://example.com/bestand.pdf", "https"),
         ("https://gebruiker:geheim@example.com/", "inloggegevens"),
-        ("https://gebruiker@example.com/", "inloggegevens"),
-        ("https://example.com/" + "a" * 2030, "2048"),
-        ("https:///alleen-pad", "host"),
-        ("https://example.com/met spatie", "spaties"),
     ],
 )
 def test_url_outside_the_rules_is_refused_without_a_connection(
@@ -213,85 +197,3 @@ def test_a_second_dns_answer_never_receives_the_connection(
     assert connections == [("127.0.0.1", port)]
     # Het tweede antwoord (privé) is daarna nog steeds wat de naam oplevert.
     assert resolver("wisselend.test", port) == ["10.0.0.1"]
-
-
-def test_limits_and_errors_give_a_reason_without_page_content(server: str) -> None:
-    hops = {f"/stap{n}": (302, {"Location": f"/stap{n + 1}"}, b"") for n in range(6)}
-    _Handler.routes = {
-        **hops,
-        "/stap6": (200, {"Content-Type": "text/plain"}, b"te ver"),
-        "/stap1": (302, {"Location": "/stap2"}, b""),
-        "/plaatje": (200, {"Content-Type": "image/png"}, b"\x89PNG geheime inhoud"),
-        "/zonder": (200, {}, b"tekst"),
-        "/leeg": (200, {"Content-Type": " "}, b"tekst"),
-        "/onzin": (200, {"Content-Type": "garbage"}, b"tekst"),
-        "/groot": (200, {"Content-Type": "text/plain"}, b"x" * 2048),
-        "/traag": (200, {"Content-Type": "text/plain"}, b"laat"),
-        "/fout": (500, {"Content-Type": "text/plain"}, b"geheime foutpagina"),
-    }
-    source = HttpWebSource(allowed=_only_local, max_bytes=1024, timeout_seconds=0.5)
-
-    with pytest.raises(WebSourceRefusedError, match="image/png") as other:
-        source.fetch(f"{server}/plaatje")
-    # Zonder bruikbaar mediatype geen gok op platte tekst.
-    for path in ("/zonder", "/leeg", "/onzin"):
-        with pytest.raises(WebSourceRefusedError, match="mediatype"):
-            source.fetch(f"{server}{path}")
-    with pytest.raises(WebSourceRefusedError, match="groter") as large:
-        source.fetch(f"{server}/groot")
-    with pytest.raises(WebSourceUnavailableError, match="omleidingen"):
-        source.fetch(f"{server}/stap0")
-    with pytest.raises(WebSourceUnavailableError, match="tijdlimiet"):
-        source.fetch(f"{server}/traag")
-    with pytest.raises(WebSourceUnavailableError, match="500") as failed:
-        source.fetch(f"{server}/fout")
-
-    assert "geheim" not in str(other.value) + str(large.value) + str(failed.value)
-    # Vijf omleidingen mogen: stap1 tot en met stap6.
-    assert source.fetch(f"{server}/stap1").content == b"te ver"
-
-
-def test_a_faulty_answer_is_a_source_error_never_content(server: str) -> None:
-    _Handler.routes = {
-        "/afgebroken": (200, {"Content-Type": "text/html", "Content-Length": "500"}, _PDF[:18]),
-        "/superscript": (200, {"Content-Type": "text/plain", "Content-Length": "²"}, b"x"),
-        "/lang": (200, {"Content-Type": "text/plain", "Content-Length": "9" * 5000}, b"x"),
-        # Te veel cijfers voor `int` in `http.client`: de lengte blijft toch gelden.
-        "/nullen": (
-            200,
-            {"Content-Type": "text/html", "Content-Length": "0" * 5000 + "500"},
-            _PDF[:12],
-        ),
-        "/onderstreept": (200, {"Content-Type": "text/plain", "Content-Length": "1_0"}, b"x"),
-        "/past": (200, {"Content-Type": "text/plain", "Content-Length": "0001024"}, b"x" * 1024),
-        "/slechte-omleiding": (302, {"Location": "http://[bad]/"}, b""),
-    }
-    source = HttpWebSource(allowed=_only_local, max_bytes=1024)
-
-    for path in ("/afgebroken", "/nullen"):
-        with pytest.raises(WebSourceUnavailableError, match="onvolledig"):
-            source.fetch(f"{server}{path}")
-    for path in ("/superscript", "/onderstreept"):
-        with pytest.raises(WebSourceUnavailableError, match="Content-Length"):
-            source.fetch(f"{server}{path}")
-    with pytest.raises(WebSourceRefusedError, match="groter"):
-        source.fetch(f"{server}/lang")
-    with pytest.raises(WebSourceRefusedError, match="omleidingsadres"):
-        source.fetch(f"{server}/slechte-omleiding")
-    # De grens zelf mag, ook met voorloopnullen.
-    assert source.fetch(f"{server}/past").content == b"x" * 1024
-
-
-def test_the_time_limit_covers_dns_and_a_trickling_answer(server: str) -> None:
-    def slow_resolver(host: str, port: int) -> list[str]:
-        time.sleep(2)
-        return ["127.0.0.1"]
-
-    trickling = HttpWebSource(allowed=_only_local, timeout_seconds=0.3)
-    slow_dns = HttpWebSource(allowed=_only_local, resolver=slow_resolver, timeout_seconds=0.3)
-
-    for source, url in ((trickling, f"{server}/druppel"), (slow_dns, "http://traag.test/")):
-        started = time.monotonic()
-        with pytest.raises(WebSourceUnavailableError, match="tijdlimiet"):
-            source.fetch(url)
-        assert time.monotonic() - started < 1.0

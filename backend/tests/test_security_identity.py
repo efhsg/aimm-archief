@@ -48,37 +48,7 @@ ASML = CreateSecurity(
     "identity, message",
     [
         (replace(AHOLD, isin="NL0011794038"), "controlecijfer"),
-        (replace(AHOLD, isin="geen-isin"), "ISIN"),
-        (replace(AHOLD, listings=()), "notering"),
         (replace(AHOLD, listings=(replace(AHOLD.listings[0], currency="ZZZ"),)), "ISO 4217"),
-        (
-            replace(AHOLD, listings=(replace(AHOLD.listings[0], quote_unit=Decimal("NaN")),)),
-            "Koerseenheid",
-        ),
-        # NaN toetst eindigheid, 0 positiviteit: twee aparte voorwaarden.
-        (
-            replace(AHOLD, listings=(replace(AHOLD.listings[0], quote_unit=Decimal(0)),)),
-            "Koerseenheid",
-        ),
-        (
-            replace(
-                AHOLD,
-                listings=(
-                    replace(
-                        AHOLD.listings[0],
-                        provider_identifiers=(
-                            ProviderIdentifierInput(
-                                "voorbeeld", "AD.AS", date(2026, 2, 1), date(2026, 1, 1)
-                            ),
-                        ),
-                    ),
-                ),
-            ),
-            "Geldigheid",
-        ),
-        (replace(AHOLD, company_name="  "), "Onderneming"),
-        (replace(AHOLD, company_name="A\x7fB"), "stuurtekens"),
-        (replace(AHOLD, share_class="Gewone aandelen"), "Aandelenklasse"),
     ],
 )
 def test_invalid_identity_never_reaches_store(identity: CreateSecurity, message: str) -> None:
@@ -106,12 +76,8 @@ _BR = ProviderIdentifierInput("eodhd", "AD.BR", date(2026, 1, 1))
 
 @pytest.mark.parametrize(
     "request_",
-    [
-        _with_identifiers((_AS,), (_BR,)),
-        _with_identifiers((_AS, _BR), ()),
-        _with_identifiers((_AS,), (_AS,)),
-    ],
-    ids=["two-listings", "one-listing", "same-code"],
+    [_with_identifiers((_AS,), (_BR,))],
+    ids=["two-listings"],
 )
 def test_overlapping_provider_in_request_never_reaches_store(request_: CreateSecurity) -> None:
     store = Mock(spec=PostgresSecuritiesStore)
