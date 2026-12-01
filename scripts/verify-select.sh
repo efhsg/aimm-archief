@@ -137,7 +137,14 @@ EOF
 
 command_for() {
     if [ "$1" = test ]; then
-        echo "docker compose run --build --rm test"
+        # Alleen de integratietests die de wijziging raakt (scripts/relevante-tests.py).
+        tests=$(uv run --quiet --locked --project backend python -I scripts/relevante-tests.py integratie "$base" 2>/dev/null) \
+            || tests=ALLE
+        case $tests in
+            ALLE) echo "docker compose run --build --rm test" ;;
+            "") ;;
+            *) echo "docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider" $tests ;;
+        esac
     else
         echo "sh scripts/$1.sh"
     fi
