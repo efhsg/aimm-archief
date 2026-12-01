@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
       # Gelijk aan de PromptManager-runner en de tooling-stages (implementatieplan, hoofdstuk 2).
       - uses: astral-sh/setup-uv@v6
         with:

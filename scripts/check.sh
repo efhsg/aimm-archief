@@ -19,7 +19,13 @@ echo "== Backend"
     uv run --locked ruff check .
     uv run --locked mypy
     uv run --locked lint-imports
-    uv run --locked pytest -m "not integration"
+    # Alleen de unit-tests die de wijziging raakt (scripts/relevante-tests.py).
+    tests=$(uv run --locked python -I ../scripts/relevante-tests.py unit) || tests=ALLE
+    case $tests in
+        ALLE) uv run --locked pytest -m "not integration" ;;
+        "") echo "Geen relevante unit-tests" ;;
+        *) uv run --locked pytest -m "not integration" $tests ;;
+    esac
 )
 
 echo "== Frontend"
