@@ -19,8 +19,8 @@ snapshotpeildatum en extractie. Ontwerp volgens [ui.md](../../../.claude/rules/u
    Volg begrip, doelperiode, valuta en schaal van de post. Vindplaatsen staven de dragende cijfers.
 3. **Valideren.** Eindige waarde volgens 2 en variantinvoer geeft ‘voorstel’, anders ‘mislukt’ met reden.
 4. **Tonen.** ‘Bezig’ toont statusregel, ‘mislukt’ reden en startknop volgens 1. ‘Voorstel’ toont waarde,
-   documentnaam met pagina of passage en afwijking (%) van de huidige waarde. Benoem binnen of voorbij de
-   opgeslagen omslagafstand in haar richting, of de tegenrichting. Geen voorspelde zone.
+   documentnaam met pagina of passage en afwijking (%) van de huidige waarde naast de opgeslagen
+   omslagafstand met richting. Geen voorspelde zone.
    ‘Overnemen en opnieuw analyseren’ is primair.
 5. **Overnemen.** `Runs.maak` wijzigt in de variant alleen de post uit het getoonde, open voorstel. Reden
    ‘Broncontrole: <berekening> · <vindplaats uit 4>’. Start de aanbevelingsopdracht zoals bij een nieuwe analyse.
@@ -44,7 +44,7 @@ Snapshot- of bronkeuzewijzigingen, meerdere posten tegelijk, extra webzoeken.
 
 ## Beoordeelbare acceptatie
 
-Lees waarde, vindplaats, afwijking en tegenrichting zonder document. Bedien knoppen op de breedtes uit ui.md.
+Lees waarde, vindplaats, afwijking en omslagafstand zonder document. Bedien knoppen op de breedtes uit ui.md.
 
 ## Beschermde invarianten
 
