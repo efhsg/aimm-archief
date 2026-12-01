@@ -1,82 +1,55 @@
-# Bouwverslag — Marktgegevens aanvullen
+# Herstel marktgegevens — R1-F1 t/m R1-F5
 
-Gebouwd voor run 275, uitsluitend voor [de vastgezette spec](../spec.md).
-De SHA-256 van de spec bleef
-`1f52de2e5f86766608862b7e3fcb69426f7b2a07b7d639a5e048a3ff841430d3`.
-De code staat in commit `797f5df3ad36a8bd3b6aed53d445b447a0d895cf`.
+Deze stap herstelde de vijf opgegeven gevallen binnen [de spec](../spec.md).
+De spec is ongewijzigd: SHA-256
+`30d7673ee4e92c9cd1a04b9309d0bc9aa4876fc1b90c431772c25d275fe95149`.
 
-## Resultaat en bewijs per requirement
+## Regel, herstel en bewijs
 
-| Requirement | Wat deze stap bouwde | Uitgevoerd bewijs |
+| Geval | Geschonden regel en herstel in deze stap | Uitgevoerd bewijs |
 |---|---|---|
-| 1. Toetsen | Evidence geeft ontbrekende catalogusbegrippen terug via dezelfde `_market_values` als het snapshot. Application bepaalt de notering op de startsnapshotpeildatum en weigert een ontbrekende of onduidelijke slotkoersnotering vóór zoeken. | `test_alleen_ontbrekende_begrippen_en_analyse_met_herselectie`: drie lokale valutawaarden, alleen belastingtarief en sectorbèta gevraagd. `test_zonder_eenduidige_notering_geen_zoekbeurt`: nul zoek- en analysebeurten. De PostgreSQL-proef met `lokaal=True` gebruikt drie valutawaarden uit een ander dossier. De bestaande eerste-analyseproeven behouden hun startsnapshot bij volledige lokale dekking. |
-| 2. Zoeken | Een aparte JSON-lezer gebruikt de bestaande provideruitvoering met uitsluitend de providerzoektool. De prompt bevat catalogusomschrijving, MVP-definitie, eenheid, valuta of lokaal opgeslagen vestigingsland, bedrijfscontext en uiterste publicatiedag P. De gewone analyselezer houdt zijn uitvoering zonder tools. | `test_zoek_json_gebruikt_alleen_providerzoektool`: providerzoeken toegestaan, lokale toolaanroep geweigerd. De normale aanvullingstest controleert de gevraagde begrippen en het vestigingsland. De bestaande providerproeven in `test_rapporten_zoeken.py` en `test_documentcijfers.py` slagen mee. |
-| 3. Bewijzen en vastleggen | Ophalen via `add_document_from_url` met brontype `statistiek`, vervolgens de bestaande extractie uitvoeren en de eerste passage met het letterlijke brongetal kiezen. Vastleggen gebruikt `record_observation`, nu met een optionele peildatum voor de notering. Hooguit drie zoekbeurten, telkens alleen voor wat lokaal nog ontbreekt. | De PostgreSQL-proef bewaart opgehaalde HTML-documenten, URL-herkomst, extracties en waarnemingen met vindplaats. `test_weigering_per_begrip_geen_waarneming_of_analyse` toetst ontbrekend getal, publicatie na P, bronfout en extractiefout: geen waarneming of analysebeurt. `test_herstel_vraagt_alleen_wat_na_eerdere_poging_ontbreekt` bewijst gedeeltelijke opslag, beperkte herhaalvragen en hergebruik bij een volgende opdracht. |
-| 4. Nieuw snapshot | Na opslag volgt de gewone `make_snapshot` op P. De opdracht bewaart het nieuwe snapshot-ID en de analyse gebruikt dat snapshot. Ook bedrijfswaarden worden opnieuw geselecteerd. | `test_eerste_analyse_haalt_bewijs_en_herselecteert`: vijf marktwaarden in het runsnapshot, belastingtarief exact `0.258`, gewijzigde lokale omzet van `1000` naar `92352000000` opgenomen, oud snapshot ongewijzigd en opgeslagen run herhaalbaar. De proef gebruikt vier vijfjaarsscenario's met 881 miljoen aandelen. |
-| 5. Melden | Tijdens het aanvullen bewaart Application status `bezig` met reden `Marktgegevens aanvullen`; Analyse toont die reden naast de status. Resterende lacunes geven `mislukt`, catalogusnamen en de laatste weigering vóór een analysebeurt. | De testprovider controleert de opgeslagen voortgang tijdens de zoekbeurt. De faalproeven controleren prefix `Marktgegevens ontbreken: `, begripsnaam, laatste weigering en nul analysebeurten. TypeScript, ESLint en de webbuild slagen. Geen browserbeoordeling van deze voortgangsweergave uitgevoerd. |
+| R1-F1 | Resultaat 1 en 4: de slotkoersbron van het startsnapshot bepaalt de notering en valuta. Een provideridentifier hoeft niet al op die oude peildatum geldig te zijn geweest. Die notering gaat nu mee met de lokale marktselectie, waarnemingopslag en gewone snapshotroute op dezelfde P. Bedrijfswaarden en keuzes worden opnieuw gelezen. Volledige lokale dekking slaat zoeken en snapshotopslag over. | Eerst gereproduceerd met geldigheid vanaf 2 december en startsnapshot 20 november: de oude code gaf de opgegeven fout, nul zoekbeurten (`artifacts/herstel-r1-reproductie.log`). `test_eerste_analyse_haalt_bewijs_en_herselecteert[False-False-standaard]` doorloopt daarna ophalen, extractie, vijf waarnemingen, herselectie en analyseopslag op 20 november. De nieuwe omzet wordt opgenomen; de oude snapshotinhoud blijft gelijk. De bestaande eerste-analysegevallen met volledige lokale dekking slagen ook. |
+| R1-F2 | Resultaat 2: vestigingsland komt uit `General.AddressData.Country`; `CountryName` van de notering wordt daar niet voor gebruikt. Ontbreekt het adresland, dan blijft dat onbekend in de lokale context en vraagt de zoekopdracht het vast te stellen. | De Nasdaq-variant van dezelfde integratieproef gebruikt ASML, USD, `CountryName=USA` en adresland Netherlands. De belastingvraag krijgt Netherlands; de drie valutabegrippen krijgen USD. `test_vestigingsland_komt_uit_adres_niet_uit_nasdaq_land` controleert ook een ontbrekend adres. |
+| R1-F3 | Resultaat 3: een los brongetal identificeert geen bewijs. Het zoekantwoord noemt nu letterlijke broncontext en, bij een HTML-tabel, rijlabel en kolomkop. Evidence bindt het getal aan die rij en kolom en kiest de eerste passende passage. PDF- en tekstcitaten worden als citaat beoordeeld; een verticale streep in een PDF-voettekst maakt geen HTML-tabel. | `test_sectorbeta_bindt_aan_rij_en_ongeleverde_kolom` weigert de verkeerde rij en kolom. De integratieproef bewaart de supermarktsectorrij uit een uittreksel van de echte tabel. De echte bron is daarnaast opgehaald en met de bestaande extractor gelezen: `0.65`, Retail (Grocery and Food), Unlevered beta, passage 87 (`artifacts/herstel-r1-echte-bronnen.log`). |
+| R1-F4 | Resultaat 3: vóór opslag rekent Evidence het brongetal met de expliciete eenheidsomzetting na en vergelijkt het exact met de voorgestelde waarde. De broncontext en omzetting blijven leesbaar in de waarnemingsreden. De Ahold-proef herhaalt de bewijscontrole en toetst tabel 26, 2026, tweede schijf, grens € 200.000 en exact 0,258. De bestaande webadapter vraagt `Accept: */*`; zijn controle op toegestane antwoordtypen blijft gelden. De ministeriële URL gaf met de eerdere header HTTP 406. | Het faalpad `waarde` in `test_weigering_per_begrip_geen_waarneming_of_analyse` levert 19% uit aanwezige brontekst voor 0,258: geen waarneming, drie begrensde zoekbeurten, mislukt en geen analysebeurt. De echte ministeriële PDF is via de bestaande adapter opgehaald en via `DocumentReader`/`PdfText` gelezen: pagina 22 onderbouwt 25,8% → 0,258; 19% → 0,258 wordt geweigerd. De webbrontest bootst HTTP 406 bij een beperkte Accept-header na en behoudt de bestaande type- en toegangscontroles. |
+| R1-F5 | Resultaat 4 en beoordeelbare uitkomst: voltooiing van de eerste analyse meldt zich bij het dossier. Dat laat de al geladen Snapshots opnieuw lezen, ook terwijl dat onderdeel verborgen is. Het bestaande signaal na analyseverwijdering blijft werken. | De gerichte Chromium-proef start in het geopende dossier, wacht op de afgeronde run, opent het nieuwe snapshot op dezelfde peildatum, leest de reden en opent de passage en bron-URL zonder paginavernieuwing. De bestaande analyse- en verwijdergevallen slagen in dezelfde browseruitvoering (`artifacts/herstel-r1-browser.log`). |
 
-Alle AI-beurten en het ophalen en uitlezen van bestanden gebeuren buiten de dossiertransactie.
-De unittests controleren dat bij de provider en de document-/extractiegrens. Opslag gebruikt
-de bestaande use-cases en modulecontracten; de importgrenzencontrole houdt alle 15 contracten.
-Er is geen nieuwe route, tabel of migratie. Analytics en de bestaande
+De integratieproeven gebruiken een testprovider, de echte opslagroutes en bronuittreksels.
+De aanvullende echte-bronnenproef haalt Damodaran en de ministeriële PDF zelf op; daarvoor
+wordt geen AI-provider aangeroepen. AI, ophalen en extractie blijven buiten de transactie.
+Er zijn geen nieuwe API-routes, tabellen of migraties. De bestaande analyse-CLI en
 `scripts/marktbegrippen-proef.py` zijn ongewijzigd.
 
-## Aangepaste bestanden
+## Gewijzigde bestanden
 
-- `backend/src/aimm/application/marktgegevens.py`: coördinatie van zoeken, bewijs, herhalen en herselectie.
-- `backend/src/aimm/application/eerste_analyse.py`: aanvullen vóór de analysebeurt.
-- `backend/src/aimm/application/bootstrap.py`: samenstelling van de marktzoeker en bestaande documentpoorten.
-- `backend/src/aimm/application/http.py`: bestaande achtergrondopdracht krijgt die afhankelijkheden.
-- `backend/src/aimm/application/adapters/eerste_analyses.py`: nieuw snapshot-ID met de opdracht bewaren.
-- `backend/src/aimm/application/use_cases.py`: optionele peildatum bij waarnemingen.
-- `backend/src/aimm/evidence/api.py`: publieke lokale marktselectie, bedrijfscontext en eerste getalpassage.
-- `backend/src/aimm/evidence/adapters/codex.py` en `claude.py`: JSON-zoeklezers op de bestaande CLI-uitvoering.
-- `frontend/src/components/security-analyses.tsx`: voortgangsreden tonen.
-- `backend/tests/test_marktgegevens.py` en `test_marktgegevens_integration.py`: gericht gedragsbewijs.
-- `backend/tests/test_eerste_analyse.py` en `test_eerste_analyse_integration.py`: bestaande scenario's voorzien van hun volledige lokale marktdekking, met dezelfde verwachte analyse-uitkomsten.
-- `scripts/verify-ahold-keten-live.sh` en `scripts/marktaanvulling-proef.py`: stap `marktaanvulling` voor opdrachtmap `05-marktgegevens-aanvullen`, rechtstreeks na de basis. De stap herstelt alleen de AI-login, houdt EODHD afgesloten, start en volgt de eerste analyse en controleert vijf opgehaalde bewijsbronnen. De waarden en URL's gaan naar `artifacts/acceptatie/marktaanvulling-waarden.log`. Deze alternatieve start wordt uitsluitend via de opdrachtselectie geactiveerd; de bestaande algemene keten houdt haar aangeleverde marktwaarden.
+- `backend/src/aimm/application/marktgegevens.py`: notering uit slotkoersbron, zoekcontext en expliciet bronbewijs.
+- `backend/src/aimm/application/use_cases.py`: optionele vastgestelde notering voor de bestaande opslagroutes.
+- `backend/src/aimm/evidence/{api.py,contracts.py,market.py}`: adresland, bewijscontract, passage- en waardecontrole.
+- `backend/src/aimm/evidence/adapters/web.py`: inhoudsonderhandeling voor de opgegeven PDF-bron.
+- `backend/tests/test_marktgegevens.py`, `test_marktgegevens_integration.py`, `test_web_source.py`: gerichte bron- en snapshotregressies.
+- `backend/tests/fixtures/market-sources/{beta.html,belasting.txt}`: sectorrijen met kolomkoppen en uitgelezen pagina 22 van de genoemde bronnen.
+- `frontend/src/components/{security-analyses.tsx,security-dossier.tsx}`: snapshotlijst herlezen na voltooiing.
+- `scripts/invoerbehoud.mjs`: browserketen voor voltooiing en openen van bewijs.
+- `scripts/marktaanvulling-proef.py`: waarde, context, omzetting en tweede belastingschijf toetsen.
+- Dit verslag. De todo is in deze lus niet gewijzigd.
 
-Frontendtypen zijn opnieuw uit OpenAPI gegenereerd. Dat gaf geen inhoudelijke diff;
-de bestaande API-vorm blijft gelijk. Het voortgangsbericht gebruikt het bestaande redenveld.
+## Controles
 
-## Uitgevoerde controles
+Alle paden zijn relatief aan de worktreeroot. Logs staan onder `artifacts/` (buiten Git).
 
-Commando's zijn vanuit de worktreeroot uitgevoerd, tenzij hieronder `cd backend` of
-`cd frontend` staat. Logs staan onder `artifacts/` en blijven buiten Git.
-
-| Controle | Uitkomst | Log |
+| Commando | Resultaat | Log |
 |---|---|---|
-| `cd backend && uv run --locked pytest -q tests/test_marktgegevens.py tests/test_eerste_analyse.py tests/test_market.py tests/test_marktinvoer.py tests/test_rapporten_zoeken.py tests/test_documentcijfers.py` | Exit 0; 63 geslaagd. | `artifacts/marktgegevens-unit.log` |
-| `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_marktgegevens_integration.py tests/test_eerste_analyse_integration.py` | Exit 0; 18 geslaagd, inclusief bestaande Ahold-replays en herstel/opslagfoutproeven. Twee bestaande SQLAlchemy-deprecatiewaarschuwingen. | `artifacts/marktgegevens-integratie.log` |
-| `cd backend && uv run --locked ruff format --check` en `uv run --locked ruff check`, beide met de onderstaande 14 bestandspaden | Exit 0. Ook de nieuwe Python-proef is gecontroleerd. | `artifacts/marktgegevens-statisch.log` |
-| `cd backend && uv run --locked mypy` | Exit 0; 207 bestanden. | `artifacts/marktgegevens-statisch.log` |
-| `cd backend && uv run --locked lint-imports` | Exit 0; 15 contracten behouden. | `artifacts/marktgegevens-statisch.log` |
-| `cd frontend && pnpm exec tsc --noEmit && pnpm exec eslint src/components/security-analyses.tsx` | Exit 0. | `artifacts/marktgegevens-frontend.log` (geen foutuitvoer) |
-| `sh scripts/api-types.sh` en `sh scripts/api-types.sh --check` | Beide exit 0; gegenereerde typen actueel, zonder contractdiff. | `artifacts/marktgegevens-api-types.log`, `artifacts/marktgegevens-api-drift.log` |
-| `sh scripts/verify-f2.6.sh` | Exit 0. Vier datasets geïmporteerd via de CLI; daarna lezen met geblokkeerde nepleverancier en gelijkblijvende requestteller. Geen sleutel in logs, webbuild, database of API-omgeving. Wegwerpproject opgeruimd. | `artifacts/verify-f2.6-20261201T232527Z.log` |
-| `sh -n scripts/verify-ahold-keten-live.sh`, `backend/.venv/bin/python -m py_compile scripts/marktaanvulling-proef.py`, `git diff --check`, spec-hashcontrole | Exit 0; oorspronkelijke spec-hash behouden. | `artifacts/marktgegevens-scripts.log` (spec-hash) |
+| `cd backend && uv run --locked pytest -q tests/test_marktgegevens.py tests/test_eerste_analyse.py tests/test_market.py tests/test_web_source.py` | Exit 0; 46 geslaagd. | `herstel-r1-unit.log` |
+| `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_marktgegevens_integration.py tests/test_eerste_analyse_integration.py` | Exit 0; 20 geslaagd. | `herstel-r1-integratie.log` |
+| Dezelfde integratieopdracht met alleen `tests/test_marktgegevens_integration.py`, na het PDF/HTML-onderscheid | Exit 0; 5 geslaagd. Twee bestaande SQLAlchemy-deprecatiewaarschuwingen. | `herstel-r1-bronintegratie.log` |
+| `docker compose run --rm -T --no-deps --entrypoint python test - < artifacts/herstel-r1-echte-bronnen.py` | Exit 0; echte HTML en PDF opgehaald, passages 87 en 22, 19% geweigerd. | `herstel-r1-echte-bronnen.log` |
+| `docker compose --profile tools run --rm -T --no-deps e2e node --input-type=module - < artifacts/herstel-r1-browser.mjs` | Exit 0; gerichte selectie uit `scripts/invoerbehoud.mjs`: analyse, verwijdering en nieuwe eerste-analyseketen. | `herstel-r1-browser.log` |
+| `docker compose build web` | Exit 0; productiebuild. | `herstel-r1-webbuild.log` |
+| `cd frontend && pnpm exec tsc --noEmit && pnpm exec eslint src/components/security-analyses.tsx src/components/security-dossier.tsx` | Exit 0. | `herstel-r1-frontend.log` |
+| `cd backend && uv run --locked mypy` | Exit 0; 207 bestanden. | `herstel-r1-mypy.log` |
+| `cd backend && uv run --locked lint-imports` | Exit 0; 15 contracten behouden. | `herstel-r1-importgrenzen.log` |
 
-De bestandargumenten voor beide Ruff-controles, relatief aan `backend/`:
-
-```text
-src/aimm/application/marktgegevens.py
-src/aimm/application/bootstrap.py
-src/aimm/application/eerste_analyse.py
-src/aimm/application/http.py
-src/aimm/application/use_cases.py
-src/aimm/application/adapters/eerste_analyses.py
-src/aimm/evidence/api.py
-src/aimm/evidence/adapters/codex.py
-src/aimm/evidence/adapters/claude.py
-tests/test_marktgegevens.py
-tests/test_marktgegevens_integration.py
-tests/test_eerste_analyse.py
-tests/test_eerste_analyse_integration.py
-../scripts/marktaanvulling-proef.py
-```
-
-## Nog niet uitgevoerd en bronbeperking
-
-- `sh scripts/check.sh` als volledige run en de volledige integratiesuite zijn aan de server gelaten, volgens de Build-instructie. Bovenstaand gericht bewijs is zelf uitgevoerd.
-- De live Ahold-bronnenproef `sh scripts/verify-ahold-keten-live.sh --acceptatie` is hier niet uitgevoerd. Daardoor zijn de vijf actuele openbare bronuitkomsten en het belastingtarief uit de genoemde ministeriële publicatie nog niet met live uitvoering aangetoond. De PostgreSQL-proeven gebruiken synthetische bronnen en controleren `0.258` exact.
-- `project/aimm_development_standards.md` uit de roltekst ontbreekt in deze worktree. Gevolgd zijn `CLAUDE.md`, alle `.claude/rules/`, de projectconfiguratie en de modulebeschrijvingen in `ARCHITECTURE.md`.
+De laatste Ruff-, syntax-, API-drift- en geselecteerde importcontrole worden hieronder
+vastgelegd zodra afgerond. De volledige laag 1 en volledige integratiesuite zijn volgens
+de Build-instructie niet lokaal gedraaid. De volledige AI-bronnenketen is niet uitgevoerd;
+deze stap toont testprovideropslag, echte bronextractie en browsergedrag afzonderlijk aan.

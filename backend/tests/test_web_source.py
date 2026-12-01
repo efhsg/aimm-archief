@@ -37,6 +37,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.seen.append(self.path)
         if self.path == "/traag":
             time.sleep(2)
+        if self.path == "/verslag.pdf" and self.headers.get("Accept") != "*/*":
+            self.send_response(406)
+            self.end_headers()
+            return
         if self.path == "/druppel":
             # HTTP/1.0 zonder lengte, en dan regelmatig een byte: geen enkele leespoging
             # wacht lang, maar het geheel duurt seconden.

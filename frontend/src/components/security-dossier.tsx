@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { CompanyData } from "@/components/company-data";
 import {
   DossierOverview, DossierTabs, partOf, useLatestSnapshot,
@@ -74,8 +74,9 @@ export function SecurityDossier({ id, open = null }: {
   const [choiceRequest, setChoiceRequest] = useState<{ id: string; seq: number } | null>(null);
   // Telt geslaagde snapshotopslagen: Analyse leest daarna haar toegelaten snapshots opnieuw.
   const [snapshotRevision, setSnapshotRevision] = useState(0);
-  // Telt verwijderde analyses: Snapshots en daarmee het overzicht lezen daarna opnieuw.
+  // Een voltooide eerste analyse of verwijdering laat Snapshots en het overzicht herlezen.
   const [analysisRevision, setAnalysisRevision] = useState(0);
+  const analysisChanged = useCallback(() => setAnalysisRevision((value) => value + 1), []);
   // Een vindplaatslink heeft geen hash: een nieuwe opent Documenten.
   const openKey = open ? `${open.documentId}|${open.position}|${open.snapshotId ?? ""}` : "";
   const [shownOpen, setShownOpen] = useState(openKey);
@@ -222,7 +223,7 @@ export function SecurityDossier({ id, open = null }: {
       {part("analyse", <SecurityAnalyses key={security.id} securityId={security.id} name={security.name}
         runId={active === "analyse" ? hash.split("/").slice(1).join("/") : ""} active={active === "analyse"}
         snapshotRevision={snapshotRevision} reselection={analysisReselection} onLocked={lock}
-        onDeleted={() => setAnalysisRevision((value) => value + 1)} />)}
+        onDeleted={analysisChanged} onFirstCompleted={analysisChanged} />)}
       {part("bedrijfsdata", <CompanyData key={`data-${security.id}`} security={security} onLocked={lock}
         onReport={report.bedrijfsdata} onChanged={() => setDataRevision((value) => value + 1)}
         onIdentity={() => setIdentityOpen(true)} />)}

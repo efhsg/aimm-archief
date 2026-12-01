@@ -2,7 +2,9 @@
 
 import json
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -20,6 +22,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.catalog import MARKET_CONCEPTS
 from aimm.evidence.contracts import HeadlessReading
+from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
 
 __all__ = ("runtime",)
 pytestmark = pytest.mark.integration
@@ -28,13 +31,23 @@ WAARDEN = {
     "erp": "0.0463",
     "impliciet_indexrendement": "0.078",
     "wettelijk_belastingtarief": "0.258",
-    "ongeleverde_sectorbeta": "0.7",
+    "ongeleverde_sectorbeta": "0.65",
 }
+BRONGETAL = WAARDEN | {"wettelijk_belastingtarief": "25,8%"}
+BRONCONTEXT = {
+    "wettelijk_belastingtarief": "Vpb-tarief 2e schijf 25,8% 25,8%",
+    "ongeleverde_sectorbeta": "Retail (Grocery and Food)",
+}
+BRONNEN = Path(__file__).parent / "fixtures" / "market-sources"
 
 
 def importeer(runtime: Runtime, effect: UUID, omzet: str) -> None:
     payload = fundamentals_payload(["2025-12-28"], ["2026-09-27"])
-    payload["General"] |= {"CountryName": "Netherlands", "Sector": "Retail"}
+    payload["General"] |= {
+        "CountryName": "USA",
+        "AddressData": {"Country": "Netherlands"},
+        "Sector": "Retail",
+    }
     payload["Financials"]["Income_Statement"]["yearly"]["2025-12-28"]["totalRevenue"] = omzet
     payload["Financials"]["Balance_Sheet"]["yearly"]["2025-12-28"]["shortLongTermDebtTotal"] = (
         "18403000000"
@@ -72,7 +85,16 @@ class MarktZoeker:
                         "waarde": WAARDEN[c["begrip"]],
                         "publicatiedag": "2026-11-19",
                         "bron_url": "https://bron.example/" + c["begrip"],
-                        "brongetal": WAARDEN[c["begrip"]],
+                        "brongetal": BRONGETAL[c["begrip"]],
+                        "broncontext": BRONCONTEXT.get(
+                            c["begrip"], c["begrip"] + ": " + WAARDEN[c["begrip"]]
+                        ),
+                        "kolom": "Unlevered beta"
+                        if c["begrip"] == "ongeleverde_sectorbeta"
+                        else None,
+                        "omzetting": "procent_naar_fractie"
+                        if c["begrip"] == "wettelijk_belastingtarief"
+                        else "geen",
                         "reden": "Synthetische bron: STOXX Europe 600; sector Retail; fractie.",
                     }
                     for c in context["begrippen"]
@@ -83,11 +105,57 @@ class MarktZoeker:
         )
 
 
-@pytest.mark.parametrize("lokaal,fout", [(False, False), (True, False), (False, True)])
-def test_eerste_analyse_haalt_bewijs_en_herselecteert(
-    runtime: Runtime, lokaal: bool, fout: bool
+@pytest.mark.parametrize(
+    "lokaal,fout,notering",
+    [
+        (False, False, "standaard"),
+        (False, False, "nasdaq"),
+        (False, False, "historisch"),
+        (True, False, "historisch"),
+        (False, True, "historisch"),
+    ],
+)
+def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915 — één keten met bron- en snapshotbewijs
+    runtime: Runtime, lokaal: bool, fout: bool, notering: str
 ) -> None:
-    effect = security(runtime, AHOLD, "AANVULLEN", "EUR")
+    day = date(2026, 11, 20) if notering == "standaard" else P
+    currency = "USD" if notering == "nasdaq" else "EUR"
+    if notering == "historisch":
+        effect = security(runtime, AHOLD, "AANVULLEN", currency)
+    else:
+        effect = use_cases.create_security(
+            runtime.securities,
+            replace(
+                ASML if notering == "nasdaq" else AHOLD,
+                listings=(
+                    ListingInput(
+                        "XNAS" if notering == "nasdaq" else "XAMS",
+                        "ASML" if notering == "nasdaq" else "AD",
+                        currency,
+                        Decimal(1),
+                        (
+                            ProviderIdentifierInput(
+                                "eodhd", "ASML.US" if notering == "nasdaq" else "AD.AS", NOW.date()
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ).id
+        use_cases.import_eodhd(
+            runtime.securities,
+            runtime.evidence,
+            runtime.import_lock,
+            EodhdClient(
+                "synthetisch",
+                "http://eodhd.test/api",
+                lambda _: (200, json.dumps([{"date": day.isoformat(), "close": "12.34"}]).encode()),
+            ),
+            security_id=effect,
+            dataset="eod",
+            force=True,
+            now=NOW,
+        )
     _calendar(runtime, effect)
     importeer(runtime, effect, "1000")
     client = _client(runtime)
@@ -117,15 +185,24 @@ def test_eerste_analyse_haalt_bewijs_en_herselecteert(
                 },
             )
             assert observed.status_code == 201, observed.text
-    oud = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, P, NOW).snapshot
+    oud = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, day, NOW).snapshot
     importeer(runtime, effect, "92352000000")
     web = FakeWeb()
     for begrip, waarde in WAARDEN.items():
+        if not fout and begrip in BRONCONTEXT:
+            suffix = "beta.html" if begrip == "ongeleverde_sectorbeta" else "belasting.txt"
+            web.serve(
+                "https://bron.example/" + begrip,
+                (BRONNEN / suffix).read_bytes(),
+                "text/html" if suffix.endswith("html") else "text/plain",
+            )
+            continue
         text = "Geen getallen" if fout else f"{begrip}: {waarde}"
         web.serve("https://bron.example/" + begrip, f"<h1>Bron</h1><p>{text}</p>".encode())
     zoeker = MarktZoeker()
     runtime.marktbronnen = replace(runtime.marktbronnen, web=web, zoeker=zoeker)
     _, data = grootbedrijf()
+    data = json.loads(json.dumps(data).replace(P.isoformat(), day.isoformat()))
     schrijver = Schrijver(leveringen=[data])
     runtime.adviesschrijver = schrijver
     path = base(effect) + "/eerste-analyse"
@@ -142,10 +219,19 @@ def test_eerste_analyse_haalt_bewijs_en_herselecteert(
         return
     assert opdracht["status"] == "gereed", opdracht
     assert len(zoeker.vragen) == len(schrijver.vragen) == 1
+    for concept in zoeker.vragen[0]["begrippen"]:
+        if concept["begrip"] == "wettelijk_belastingtarief":
+            assert concept["land_van_vestiging"] == "Netherlands"
+        elif concept["begrip"] in {"risicovrije_rente", "erp", "impliciet_indexrendement"}:
+            assert concept["valuta"] == currency
     assert len(web.calls) == (2 if lokaal else 5)
     with runtime.dossier() as dossier:
         run = dossier.analytics.voor_effect(effect)[0]
         nieuw = dossier.evidence.snapshot(oud.company_id, run.snapshot_id)
+        assert nieuw.reference_date == day
+        assert dossier.evidence.snapshot_close_listings(
+            nieuw
+        ) == dossier.evidence.snapshot_close_listings(oud)
         assert str(nieuw.id) == opdracht["snapshot_id"] and nieuw.id != oud.id
         assert dossier.evidence.snapshot(oud.company_id, oud.id) == oud
         assert next(v.value for v in nieuw.values if v.concept == "netto_omzet") == Decimal(
@@ -166,5 +252,13 @@ def test_eerste_analyse_haalt_bewijs_en_herselecteert(
                 assert document.origins[0].requested_url.startswith("https://")
             assert source.position is not None and value.on_date is not None
             passage = dossier.evidence.passage(document.security_id, document.id, source.position)
-            assert WAARDEN[value.concept] in passage.text and value.on_date <= P
+            assert BRONGETAL[value.concept] in passage.text and value.on_date <= day
+            if value.concept == "ongeleverde_sectorbeta":
+                assert passage.position == 3 and passage.text.startswith(
+                    "Retail (Grocery and Food)"
+                )
+            if value.concept == "wettelijk_belastingtarief":
+                assert "Vpb-tarief 2e schijf" in passage.text and "200.000" in passage.text
+            if value.concept in {"risicovrije_rente", "erp", "impliciet_indexrendement"}:
+                assert value.currency == currency
         assert dossier.analytics.herhaal(run.id) == ()

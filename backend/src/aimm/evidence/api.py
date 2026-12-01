@@ -184,6 +184,7 @@ from aimm.evidence.contracts import (
     LatestDividend,
     ListingProposal,
     ManualObservation,
+    MarketProof,
     MarketSummary,
     NormalizedFacts,
     ObservationInput,
@@ -229,7 +230,7 @@ from aimm.evidence.html_text import (
     html_details,
     html_passages,
 )
-from aimm.evidence.market import select_market
+from aimm.evidence.market import market_source_value, select_market, supports_market_number
 from aimm.evidence.normalization import (
     gross_profit_checks,
     normalize,
@@ -2061,20 +2062,31 @@ class Evidence:
                 "General", {}
             )
         return {
-            "land_van_vestiging": general.get("CountryName"),
+            "land_van_vestiging": (general.get("AddressData") or {}).get("Country"),
             "sector": general.get("Sector"),
             "industrie": general.get("Industry"),
         }
 
-    def first_number_passage(
-        self, security_id: UUID, document_id: UUID, shown: str
-    ) -> DocumentPassage | None:
-        """De eerste uitgelezen passage met het letterlijk genoemde brongetal."""
-        self.extraction_source(security_id, document_id)
-        for position, text in enumerate(self._store.passages(document_id), 1):
-            if shown.strip() and shown in text:
+    def market_source_passage(
+        self, security_id: UUID, document_id: UUID, proof: MarketProof, value: str
+    ) -> DocumentPassage:
+        """De eerste passage die het brongetal in zijn context en de waarde onderbouwt."""
+        try:
+            expected = Decimal(value)
+        except InvalidOperation:
+            raise InvalidObservationError("Ongeldige marktwaarde") from None
+        if not expected.is_finite() or market_source_value(proof) != expected:
+            raise InvalidObservationError("Waarde komt niet overeen met brongetal en omzetting")
+        document, _ = self.extraction_source(security_id, document_id)
+        passages = self._store.passages(document_id)
+        for position, text in enumerate(passages, 1):
+            if supports_market_number(
+                text, passages[: position - 1], proof, html=document.media_type == "text/html"
+            ):
                 return DocumentPassage(document_id, position, text)
-        return None
+        raise InvalidObservationError(
+            "Geen passage met het brongetal in de gevraagde broncontext en kolom"
+        )
 
     def _market_rows(
         self, company_id: UUID, listings: SourceListings, day: date

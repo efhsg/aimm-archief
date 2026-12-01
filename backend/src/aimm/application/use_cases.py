@@ -1445,6 +1445,7 @@ def record_observation(  # noqa: PLR0913 — optionele peildatum voor de slotkoe
     now: datetime,
     *,
     reference_date: date | None = None,
+    market_listings: SourceListings | None = None,
 ) -> ManualObservation:
     """Leg een handmatige waarneming vast voor de onderneming van het effect.
 
@@ -1459,7 +1460,8 @@ def record_observation(  # noqa: PLR0913 — optionele peildatum voor de slotkoe
     listings = (
         None
         if observation.corrects is None and not market
-        else _source_listings(security, now, strict=not market, reference_date=reference_date)
+        else market_listings
+        or _source_listings(security, now, strict=not market, reference_date=reference_date)
     )
     with open_evidence() as evidence:
         return evidence.record_observation(
@@ -1530,12 +1532,14 @@ def withdraw_choice(
         return evidence.withdraw_choice(company_id, choice_id, reason)
 
 
-def make_snapshot(
+def make_snapshot(  # noqa: PLR0913 — optionele notering uit de startsnapshotbron
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
     security_id: UUID,
     reference_date: date | None,
     now: datetime,
+    *,
+    market_listings: SourceListings | None = None,
 ) -> SnapshotMade:
     """Maak een snapshot voor de onderneming van het effect; zonder peildatum vandaag.
 
@@ -1545,7 +1549,13 @@ def make_snapshot(
     with open_securities() as securities:
         security = securities.get_security(security_id)
     listings = _source_listings(security, now, strict=False)
-    market_listings = _source_listings(security, now, strict=False, reference_date=reference_date)
+    if market_listings is not None:
+        # Een aanvulling blijft bij de notering die de slotkoersbron aanwees; de gewone
+        # snapshotroute leest haar actuele bedrijfswaarden en keuzes opnieuw.
+        listings = SourceListings(listings.esef, market_listings.eodhd, market_listings.currency)
+    market_listings = market_listings or _source_listings(
+        security, now, strict=False, reference_date=reference_date
+    )
     with open_evidence() as evidence:
         return evidence.make_snapshot(
             security.company_id, reference_date or now.date(), now, listings, market_listings

@@ -1581,6 +1581,25 @@ class ConfirmationOverview:
     checks: tuple[FilingCheck, ...] = ()
 
 
+MarketConversion = Literal[
+    "geen", "procent_naar_fractie", "basispunten_naar_fractie", "continu_procent_naar_fractie"
+]
+
+
+@dataclass(frozen=True, slots=True)
+class MarketProof:
+    """Letterlijke broncontext en een herhaalbare omzetting naar de cataloguseenheid.
+
+    Bij een HTML-tabel is context het rijlabel en column de exacte kolomkop.
+    Anders is context een citaat dat begrip, brongetal en eventuele schijf samen draagt.
+    """
+
+    source_number: str
+    context: str
+    column: str | None
+    conversion: MarketConversion
+
+
 @dataclass(frozen=True, slots=True)
 class SourceListings:
     """Per bronsoort de notering waarvan Evidence de actuele waarden leest; None als het

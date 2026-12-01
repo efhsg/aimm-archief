@@ -8,12 +8,14 @@ import sys
 import time
 import urllib.request
 from decimal import Decimal
+from typing import cast
 from uuid import UUID
 
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
 from aimm.evidence.api import is_market_concept
 from aimm.evidence.catalog import MARKET_KEYS
+from aimm.evidence.contracts import MarketConversion, MarketProof
 
 effect_id = UUID(sys.argv[1])
 base = "http://127.0.0.1:8000/api/v1/securities/" + str(effect_id)
@@ -76,8 +78,24 @@ try:
         url = document["origins"][0]["requested_url"]
         assert url.startswith("https://"), url
         passage = request(f"/documents/{document['id']}/passages/{observation.position}")
-        brongetal = observation.reason.rsplit(" Brongetal: ", 1)[1].removesuffix(".")
-        assert brongetal in passage["text"], (observation.concept, brongetal)
+        bewijs = dict(line.split(": ", 1) for line in observation.reason.splitlines()[-4:])
+        proof = MarketProof(
+            bewijs["Brongetal"],
+            bewijs["Broncontext"],
+            bewijs["Kolom"] or None,
+            cast(MarketConversion, bewijs["Omzetting"].replace(" ", "_")),
+        )
+        with runtime.evidence() as evidence:
+            checked = evidence.market_source_passage(
+                effect_id, observation.document_id, proof, str(observation.value)
+            )
+        assert checked.position == observation.position, observation.concept
+        if observation.concept == "wettelijk_belastingtarief":
+            assert observation.value == Decimal("0.258")
+            assert proof.source_number.replace(",", ".").strip() == "25.8%", proof
+            assert "2e schijf" in proof.context and "2026" in passage["text"]
+            assert "200.000" in passage["text"] and "Tabel 26" in passage["text"]
+            assert "/c3d48c04-1009-4ffe-a54b-cebf13427ab5/file" in url
         print(
             "MARKTWAARDE",
             observation.concept,

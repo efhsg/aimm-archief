@@ -25,6 +25,8 @@ from aimm.evidence.contracts import (
     DocumentAdded,
     DocumentExtraction,
     HeadlessReading,
+    InvalidObservationError,
+    MarketProof,
     SnapshotMade,
 )
 from aimm.evidence.market import select_market
@@ -71,11 +73,15 @@ class MarktOmgeving(Omgeving):
             "sector": "Consumer Defensive",
             "industrie": "Retail",
         }
-        self.dossier.evidence.first_number_passage.side_effect = self.evidence.first_number_passage
+        self.dossier.evidence.market_source_passage.side_effect = (
+            self.evidence.market_source_passage
+        )
         self.dossier.evidence.extraction_source.return_value = (MagicMock(), "ref")
         self.store.passages.return_value = ("Bronkop", "Tarief 25,8%; sectorbeta 0.7", "25,8% 0.7")
         if fout == "getal":
             self.store.passages.return_value = ("Geen cijfers",)
+        if fout == "waarde":
+            self.store.passages.return_value = ("Tarief 19%; sectorbeta 19%",)
         self.zoekvragen: list[dict[str, Any]] = []
         self.fout = fout
         self.zoeker = MagicMock(provider="codex")
@@ -121,7 +127,16 @@ class MarktOmgeving(Omgeving):
                             P + timedelta(days=1) if self.fout == "datum" else P
                         ).isoformat(),
                         "bron_url": "https://bron.example/" + c["begrip"],
-                        "brongetal": "25,8%"
+                        "broncontext": "Tarief 19%; sectorbeta 19%"
+                        if self.fout == "waarde"
+                        else "Tarief 25,8%; sectorbeta 0.7",
+                        "kolom": None,
+                        "omzetting": "procent_naar_fractie"
+                        if c["eenheid"] == "fractie" or self.fout == "waarde"
+                        else "geen",
+                        "brongetal": "19%"
+                        if self.fout == "waarde"
+                        else "25,8%"
                         if c["eenheid"] == "fractie"
                         else ("999" if self.fout == "gedeeltelijk" else "0.7"),
                         "reden": "Sector Retail; tarief / 100, sectorbeta zonder kascorrectie.",
@@ -168,8 +183,9 @@ class MarktOmgeving(Omgeving):
             reason="tekst onleesbaar" if self.fout == "extractie" else None,
         )
 
-    def waarneming(self, *args: Any, reference_date: date) -> None:
+    def waarneming(self, *args: Any, reference_date: date, market_listings: Any) -> None:
         assert reference_date == P
+        assert market_listings.eodhd == self.listing and market_listings.currency == "EUR"
         observation = args[3]
         assert observation.position == 2
         self.observations.append(
@@ -184,8 +200,9 @@ class MarktOmgeving(Omgeving):
             )
         )
 
-    def nieuw_snapshot(self, *args: Any) -> SnapshotMade:
+    def nieuw_snapshot(self, *args: Any, market_listings: Any) -> SnapshotMade:
         assert args[3] == P
+        assert market_listings.eodhd == self.listing and market_listings.currency == "EUR"
         # Een gewone herselectie heeft ook actuele bedrijfswaarden.
         self.snapshot = replace(
             self.snapshot,
@@ -237,6 +254,7 @@ def test_alleen_ontbrekende_begrippen_en_analyse_met_herselectie(
         ("datum", "Publicatiedag"),
         ("bron", "Bronfout"),
         ("extractie", "Extractiefout"),
+        ("waarde", "Waarde komt niet overeen"),
     ],
 )
 def test_weigering_per_begrip_geen_waarneming_of_analyse(
@@ -274,6 +292,62 @@ def test_zonder_eenduidige_notering_geen_zoekbeurt(monkeypatch: pytest.MonkeyPat
     assert env.opdracht.reden is not None
     assert env.opdracht.status == "mislukt" and "slotkoersnotering" in env.opdracht.reden
     assert env.zoekvragen == [] and env.vragen == []
+
+
+def test_slotkoersbron_telt_zonder_identifier_op_oude_peildatum(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = MarktOmgeving(monkeypatch)
+    listing = env.security.listings[0]
+    env.security.listings = (
+        replace(
+            listing,
+            provider_identifiers=(
+                replace(
+                    listing.provider_identifiers[0], valid_from=date(2026, 12, 2), valid_until=None
+                ),
+            ),
+        ),
+    )
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.zoekvragen) == len(env.vragen) == 1
+
+
+@pytest.mark.parametrize(
+    "address,expected", [({"Country": "Netherlands"}, "Netherlands"), (None, None)]
+)
+def test_vestigingsland_komt_uit_adres_niet_uit_nasdaq_land(
+    address: Any, expected: str | None
+) -> None:
+    store = MagicMock(spec=PostgresEvidenceStore)
+    store.delivery_payload.return_value = json.dumps(
+        {"General": {"CountryName": "USA", "AddressData": address, "Name": "ASML Holding N.V."}}
+    )
+    assert (
+        Evidence(store, MagicMock()).market_company_context(uuid4())["land_van_vestiging"]
+        == expected
+    )
+
+
+def test_sectorbeta_bindt_aan_rij_en_ongeleverde_kolom(monkeypatch: pytest.MonkeyPatch) -> None:
+    env = MarktOmgeving(monkeypatch)
+    env.store.document.return_value = (MagicMock(withdrawn_at=None, media_type="text/html"), "ref")
+    env.store.passages.return_value = (
+        "Industry Name | Unlevered beta | Unlevered beta corrected for cash",
+        "Diversified | 0.59 | 0.65",
+        "Retail (Grocery and Food) | 0.65 | 0.69",
+    )
+    proof = MarketProof("0.65", "Retail (Grocery and Food)", "Unlevered beta", "geen")
+    found = env.evidence.market_source_passage(env.effect, uuid4(), proof, "0.65")
+    assert found.position == 3 and found.text.startswith("Retail")
+    for wrong in (
+        replace(proof, column="Unlevered beta corrected for cash"),
+        replace(proof, context="Diversified"),
+        replace(proof, source_number="0.6"),
+    ):
+        with pytest.raises(InvalidObservationError):
+            env.evidence.market_source_passage(env.effect, uuid4(), wrong, "0.65")
 
 
 def test_herstel_vraagt_alleen_wat_na_eerdere_poging_ontbreekt(

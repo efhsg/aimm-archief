@@ -388,6 +388,18 @@ async function deletion(page) {
   const s2 = { id: id(102), reference_date: "2026-09-30" };
   const [a, b, c, d] = [id(1), id(2), id(3), id(4)];
   let snaps, runs, deletes, reads;
+  let firstOrder;
+  const documentId = id(200);
+  const taxText = "Tabel 26 · 2026 · Bovengrens 1e schijf € 200.000 · Vpb-tarief 2e schijf 25,8%";
+  const taxReason = "Algemeen hoogste tarief boven € 200.000; 25,8 / 100 = 0,258.";
+  const taxUrl = "https://open.overheid.nl/documenten/c3d48c04-1009-4ffe-a54b-cebf13427ab5/file";
+  const taxDocument = {
+    id: documentId, security_id: securityId, filename: "belasting.pdf", media_type: "application/pdf",
+    size_bytes: 10, sha256: "b".repeat(64), added_at: now, source_type: "statistiek",
+    source_description: null, withdrawn_at: null, origins: [{ requested_url: taxUrl, final_url: taxUrl, fetched_at: now, title: null, published_on: null }],
+    figures: null, gevolgen: unused, extraction: { status: "gereed", extractor: "pdftotext",
+      extractor_version: "1", item_count: 22, empty_count: 0, reason: null, started_at: now, finished_at: now },
+  };
   const reset = () => {
     snaps = [s2, s1];
     runs = [{ id: a, snapshot: s1, ouder: null }, { id: b, snapshot: s2, ouder: a },
@@ -433,6 +445,19 @@ async function deletion(page) {
     const url = new URL(request.url());
     const path = url.pathname;
     if (path === path0) return route.fulfill({ json: security(securityId, "Verwijdertest") });
+    if (path === `${path0}/eerste-analyse`) {
+      if (request.method() === "POST") {
+        firstOrder = { id: id(300), effect_id: securityId, snapshot_id: s1.id, gestart: now,
+          status: "bezig", reden: "Marktgegevens aanvullen", provider: "codex", run_id: null, cli_versie: null, model: null };
+        return route.fulfill({ status: 202, json: firstOrder });
+      }
+      return route.fulfill({ json: { snapshot_id: s1.id, peildatum: s1.reference_date, opdracht: firstOrder ?? null } });
+    }
+    if (firstOrder !== undefined && path === `${path0}/documents`) return route.fulfill({ json: [taxDocument] });
+    if (firstOrder !== undefined && path === `${path0}/documents/${documentId}`) return route.fulfill({ json: taxDocument });
+    if (firstOrder !== undefined && path === `${path0}/documents/${documentId}/passages/22`) {
+      return route.fulfill({ json: { document_id: documentId, position: 22, text: taxText } });
+    }
     if (request.method() === "DELETE") {
       const [, kind, itemId] = path.slice(path0.length).split("/");
       const meant = kind === "snapshots" ? runs.filter((run) => run.snapshot.id === itemId).map((run) => run.id) : [itemId];
@@ -453,7 +478,12 @@ async function deletion(page) {
     const snap = snaps.find((item) => path === `${path0}/snapshots/${item.id}`);
     if (snap) {
       if (snap === snaps[0]) reads.latest++;
-      return route.fulfill({ json: { ...snapshot(snap), values: [], source_rule: null, completeness: [] } });
+      const values = firstOrder !== undefined && snap === s2 ? [{ concept: "wettelijk_belastingtarief",
+        period: null, on_date: "2026-11-19", value: "0.258", unit: "fractie", currency: null, origin: "bevestigd",
+        document_confirmed: true, choice_id: null, choice_reason: null,
+        sources: [{ source: "document", origin: id(301), source_path: "belasting.pdf · pagina 22",
+          value: "0.258", on_date: "2026-11-19", document_id: documentId, position: 22, reason: taxReason }] }] : [];
+      return route.fulfill({ json: { ...snapshot(snap), values, source_rule: null, completeness: [] } });
     }
     if (path === `${path0}/analyses`) return route.fulfill({ json: [...runs].reverse().map(summary) });
     if (path === `${path0}/analyses/snapshots`) {
@@ -529,6 +559,32 @@ async function deletion(page) {
   expect(await fits()).toBe(true);
   expect(deletes).toEqual([`${path0}/snapshots/${s1.id}`]);
   console.log("GESLAAGD verwijderen: na snapshot 1 tonen lijst, open detail en verwijderkop van C nr. 1; overzicht leest opnieuw");
+
+  // Eerste analyse vult marktwaarden aan terwijl Snapshots al is geladen. De nieuwe
+  // versie op dezelfde peildatum en haar bewijs moeten zonder herladen open kunnen.
+  reset();
+  s1.reference_date = s2.reference_date = "2026-11-20";
+  snaps = [s1]; runs = []; firstOrder = null;
+  await page.goto("about:blank");
+  await page.goto(`${base}/aandelen/${securityId}#analyse`);
+  await analyse.getByRole("button", { name: "Eerste analyse opstellen", exact: true }).click();
+  await expect(analyse.getByRole("status")).toContainText("Marktgegevens aanvullen", timeout);
+  const before = reads.snapshots;
+  snaps = [s2, s1]; runs = [{ id: a, snapshot: s2, ouder: null }];
+  firstOrder = { ...firstOrder, status: "gereed", snapshot_id: s2.id, run_id: a, reden: null };
+  await expect(heading(1)).toBeVisible(timeout);
+  await expect.poll(() => reads.snapshots, timeout).toBeGreaterThan(before);
+  await page.evaluate(() => { window.location.hash = "snapshots"; });
+  await snapshots.getByRole("button", { name: "20 nov 2026", exact: true }).first().click();
+  const added = snapshots.getByRole("article", { name: "Snapshot 20 nov 2026", exact: true });
+  await expect(added).toContainText(taxReason, timeout);
+  const proof = added.getByRole("link", { name: "belasting.pdf · pagina 22" });
+  await expect(proof).toHaveAttribute("href", `/aandelen/${securityId}?document=${documentId}&positie=22&snapshot=${s2.id}`);
+  await proof.click();
+  const documents = page.getByRole("region", { name: "Documenten", exact: true });
+  await expect(documents).toContainText(taxText, timeout);
+  await expect(documents.getByRole("link", { name: taxUrl, exact: true })).toBeVisible(timeout);
+  console.log("GESLAAGD marktaanvulling: geladen Snapshots herleest na gereed; runsnapshot, reden, bron-URL en passage openen zonder paginavernieuwing");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
