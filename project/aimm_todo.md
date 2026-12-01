@@ -61,6 +61,8 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 - [ ] **Broncontrole-opdracht.** Eén klik laat AIMM de eerste broncontrole uitvoeren; een tweede klik neemt het voorstel over als variant met nieuwe analyse. Na de eerste broncontrole. [Spec](../.ai/features/broncontrole-opdracht/spec.md)
 
+- [ ] **Eerste analyse opstellen.** Eén klik in tabblad Analyse laat AIMM voor elk aandeel met een toegelaten snapshot de eerste analyse opstellen, met een reden per aanname; nu kan alleen een agent via de CLI dat. [Spec](../.ai/features/eerste-analyse-opstellen/spec.md)
+
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
 
