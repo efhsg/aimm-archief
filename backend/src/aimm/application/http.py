@@ -47,6 +47,7 @@ from aimm.application import (
     aanbevelingsopdracht,
     analysis_decisions,
     analysis_read,
+    eerste_analyse,
     nieuwe_analyse,
     rapport,
     use_cases,
@@ -65,6 +66,7 @@ from aimm.application.config import (
     load_search_settings,
     load_settings,
 )
+from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
 from aimm.backups.contracts import (
     BACKUP_NAME_PATTERN,
     BackupBusyError,
@@ -1260,6 +1262,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_confirmation_router(runtime, access))
     app.include_router(_snapshot_router(runtime, access))
     app.include_router(_analyses_router(runtime, access))
+    app.include_router(_eerste_analyse_router(runtime, access))
     app.include_router(_beslisprofiel_router(runtime, access))
     app.include_router(_note_search_router(runtime, access))
     app.include_router(_notes_router(runtime, access))
@@ -1305,8 +1308,9 @@ def _add_access_check(app: FastAPI, access: _Access) -> None:
 
     FastAPI parseert de body (400 bij ongeldige UTF-8, 422 bij onleesbare JSON) en kiest
     de route (404/405) vóór de dependencies. Zonder toegang geeft daarom niets anders dan
-    401, en unlock zonder juiste Origin of mediatype niets anders dan 403/415. De
-    dependencies op de routes blijven: ze beschrijven de toegang in OpenAPI.
+    401 (de eerste-analyseopdracht gebruikt 403), en unlock zonder juiste Origin of
+    mediatype niets anders dan 403/415. De dependencies op de routes blijven: ze
+    beschrijven de toegang in OpenAPI.
     """
 
     @app.middleware("http")
@@ -1320,6 +1324,9 @@ def _add_access_check(app: FastAPI, access: _Access) -> None:
             elif path == _API_PREFIX or path.startswith(f"{_API_PREFIX}/"):
                 access.require_from_headers(request)
         except HTTPException as denied:
+            # Het eerste-analysecontract gebruikt 403 voor ontbrekende Analyse-toegang.
+            if request.method == "POST" and path.endswith("/eerste-analyse"):
+                return JSONResponse({"detail": "Analyse-toegang vereist"}, status_code=403)
             return JSONResponse(
                 {"detail": denied.detail}, status_code=denied.status_code, headers=denied.headers
             )
@@ -3020,5 +3027,38 @@ def _health_router(runtime: Runtime) -> APIRouter:
         if runtime.database_ready(expected_heads):
             return JSONResponse({"status": "ready"})
         return JSONResponse({"status": "not_ready"}, status_code=503)
+
+    return router
+
+
+def _eerste_analyse_router(runtime: Runtime, access: _Access) -> APIRouter:
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}/eerste-analyse",
+        dependencies=[Depends(access.require)],
+    )
+
+    @router.get("")
+    def get_first_analysis(security_id: UUID) -> EersteAnalyseStand:
+        try:
+            return eerste_analyse.stand(runtime.dossier, security_id)
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+
+    @router.post("", status_code=202, responses={403: {"description": "Analyse-toegang vereist"}})
+    def start_first_analysis(
+        security_id: UUID, background_tasks: BackgroundTasks
+    ) -> EersteAnalyseOpdracht:
+        try:
+            opdracht = eerste_analyse.start(
+                runtime.dossier, security_id, runtime.adviesschrijver.provider
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        background_tasks.add_task(
+            eerste_analyse.uitvoer, runtime.dossier, opdracht, runtime.adviesschrijver
+        )
+        return opdracht
 
     return router

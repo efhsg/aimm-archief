@@ -810,6 +810,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/eerste-analyse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get First Analysis */
+        get: operations["get_first_analysis_api_v1_securities__security_id__eerste_analyse_get"];
+        put?: never;
+        /** Start First Analysis */
+        post: operations["start_first_analysis_api_v1_securities__security_id__eerste_analyse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/beslisprofiel": {
         parameters: {
             query?: never;
@@ -1001,6 +1019,12 @@ export interface components {
             /** Aanbeveling Id */
             aanbeveling_id?: string | null;
         };
+        /** AannameReden */
+        AannameReden: {
+            aannamepad: components["schemas"]["Aannamepad"];
+            /** Reden */
+            reden: string;
+        };
         /** Aannamepad */
         Aannamepad: {
             /** Scenario */
@@ -1069,6 +1093,11 @@ export interface components {
             /** Beslissingen */
             beslissingen: components["schemas"]["Beslissing"][];
             aanbevelingsopdracht?: components["schemas"]["Aanbevelingsopdracht"] | null;
+            /**
+             * Aannameredenen
+             * @default []
+             */
+            aannameredenen: components["schemas"]["AannameReden"][];
         };
         AnalyseDocument: {
             [key: string]: components["schemas"]["JsonValue"];
@@ -1911,6 +1940,52 @@ export interface components {
             omslagvoorwaarde: string;
             /** Bronnen */
             bronnen: components["schemas"]["Bronvermelding"][];
+        };
+        /** EersteAnalyseOpdracht */
+        EersteAnalyseOpdracht: {
+            /**
+             * Effect Id
+             * Format: uuid
+             */
+            effect_id: string;
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Gestart
+             * Format: date-time
+             */
+            gestart: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "bezig" | "gereed" | "mislukt";
+            /** Reden */
+            reden: string | null;
+            /** Provider */
+            provider: string;
+            /** Cli Versie */
+            cli_versie?: string | null;
+            /** Model */
+            model?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+        };
+        /** EersteAnalyseStand */
+        EersteAnalyseStand: {
+            /** Snapshot Id */
+            snapshot_id: string | null;
+            /** Peildatum */
+            peildatum: string | null;
+            opdracht: components["schemas"]["EersteAnalyseOpdracht"] | null;
         };
         /**
          * ExtractionResponse
@@ -6367,6 +6442,75 @@ export interface operations {
             };
             /** @description Verwacht application/json */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_first_analysis_api_v1_securities__security_id__eerste_analyse_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EersteAnalyseStand"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_first_analysis_api_v1_securities__security_id__eerste_analyse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EersteAnalyseOpdracht"];
+                };
+            };
+            /** @description Analyse-toegang vereist */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

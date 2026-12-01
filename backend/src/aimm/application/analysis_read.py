@@ -50,6 +50,12 @@ class Aannamepad:
 
 
 @dataclass(frozen=True, slots=True)
+class AannameReden:
+    aannamepad: Aannamepad
+    reden: str
+
+
+@dataclass(frozen=True, slots=True)
 class AnalyseSamenvatting:
     id: UUID
     nummer: int
@@ -164,6 +170,7 @@ class Analyse:
     aanbevelingen: tuple[Aanbeveling, ...]
     beslissingen: tuple[Beslissing, ...]
     aanbevelingsopdracht: Aanbevelingsopdracht | None = None
+    aannameredenen: tuple[AannameReden, ...] = ()
 
 
 def _object(waarde: Json) -> Document:
@@ -553,4 +560,9 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         aanbevelingen=aanbevelingen,
         beslissingen=beslissingen,
         aanbevelingsopdracht=opdracht,
+        aannameredenen=tuple(
+            AannameReden(_aannamepad(run, pad), reden)
+            for pad, info in herkomst.items()
+            if isinstance(info, dict) and isinstance(reden := info.get("reden"), str)
+        ),
     )

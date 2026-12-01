@@ -5,7 +5,7 @@ import { conceptName } from "@/components/dossier-overview";
 import { Badge, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent } from "@/components/ui";
 import type { components } from "@/generated/api";
 import { HistoryDelete, numbers } from "@/components/history-delete";
-import { ApiError, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DeletedAnalysis, type DecisionInput } from "@/lib/api-client";
+import { ApiError, getFirstAnalysis, startFirstAnalysis, type FirstAnalysisState, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DeletedAnalysis, type DecisionInput } from "@/lib/api-client";
 
 type Value = components["schemas"]["JsonValue"];
 type Path = components["schemas"]["Aannamepad"];
@@ -777,6 +777,12 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
       <PriceLadder run={run} />
       <KeyFigures run={run} />
       <Decisive run={run} />
+      {(run.aannameredenen?.length ?? 0) > 0 && <section className="analysis-section">
+        <h3>Aannames en redenen</h3>
+        <dl className="analysis-fields">{run.aannameredenen.map((item, index) => <div key={index}>
+          <dt>{pathName(item.aannamepad)}</dt><dd>{reasonText(item.reden)}</dd>
+        </div>)}</dl>
+      </section>}
       <Details run={run} parent={runs.find((item) => item.id === run.ouder_id)} money={money} />
       {!panel && <HistoryDelete key={head.nummer} securityId={securityId} item={{ runId: head.id }} title={`Analyse nr. ${head.nummer} verwijderen?`}
         onLocked={onLocked} onDeleted={onDeleted} />}
@@ -1079,15 +1085,24 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
   </LoadError>;
 }
 
-function NoAnalysis({ snapshots }: { snapshots: AnalysisSnapshot[] }) {
+function NoAnalysis({ state, starting, failure, onStart }: {
+  state: FirstAnalysisState; starting: boolean; failure: string | null; onStart: () => void;
+}) {
   const titleId = useId();
-  const latest = snapshots[0];
+  const order = state.opdracht;
+  const busy = starting || order?.status === "bezig";
   return <article className="card" aria-labelledby={titleId}>
     <div className="card-b analysis-none">
       <h2 id={titleId}>Nog geen analyse</h2>
       <p>De eerste analyse van een aandeel stelt de agent op uit het nieuwste snapshot
-        {latest && ` (${formatDate(latest.peildatum)})`}, met scenario&apos;s, gewichten en een reden per aanname. Daarna maak
+        {state.peildatum && ` (${formatDate(state.peildatum)})`}, met scenario&apos;s, gewichten en een reden per aanname. Daarna maak
         je hier nieuwe analyses met die aannames.</p>
+      {order?.status === "bezig" && <StatusLine><Badge>bezig</Badge> · gestart {formatDateTime(order.gestart)}</StatusLine>}
+      {order?.status === "mislukt" && <div role="alert"><Badge>mislukt</Badge> · {order.reden}</div>}
+      {failure && <div role="alert">{failure}</div>}
+      {state.snapshot_id ? <button className="btn btn-primary" disabled={busy} onClick={onStart}>
+        {busy ? "Analyse opstellen…" : order?.status === "mislukt" ? "Opnieuw opstellen" : "Eerste analyse opstellen"}
+      </button> : <p>Maak eerst een snapshot in Snapshots.</p>}
     </div>
   </article>;
 }
@@ -1105,6 +1120,11 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   onLocked: () => void; onDeleted?: () => void;
 }) {
   const [runs, setRuns] = useState<State<AnalysisSummary[]>>(null);
+  const [first, setFirst] = useState<State<FirstAnalysisState>>(null);
+  const [starting, setStarting] = useState(false);
+  const [startFailure, setStartFailure] = useState<string | null>(null);
+  const firstRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => firstRequest.current?.abort(), []);
   const [snapshots, setSnapshots] = useState<State<AnalysisSnapshot[]>>(null);
   const [attempt, setAttempt] = useState(0);
   const [created, setCreated] = useState<Created | null>(null);
@@ -1149,6 +1169,16 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
       if (controller.signal.aborted) return;
       const snapshotsRead = await settled(listAnalysisSnapshots(securityId, controller.signal));
       if (controller.signal.aborted) return;
+      if ("data" in runsRead && runsRead.data.length === 0) {
+        const firstRead = await settled(getFirstAnalysis(securityId, controller.signal));
+        if (controller.signal.aborted) return;
+        if ("failure" in firstRead && isUnauthorized(firstRead.failure)) { onLocked(); return; }
+        setFirst("data" in firstRead ? firstRead : keep(firstRead.failure));
+        if ("data" in firstRead && firstRead.data.opdracht?.status === "gereed" && firstRead.data.opdracht.run_id) {
+          window.location.hash = `analyse/${firstRead.data.opdracht.run_id}`;
+          setAttempt((value) => value + 1);
+        }
+      }
       const failures: Unread[] = [];
       if ("failure" in runsRead) failures.push({ list: "Analyses", failure: runsRead.failure });
       if ("failure" in snapshotsRead) failures.push({ list: "Toegelaten snapshots", failure: snapshotsRead.failure });
@@ -1166,12 +1196,39 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     setRuns(null); setSnapshots(null); setUnread(null); setHeld(null); setAttempt((value) => value + 1);
   };
 
+  const firstBusy = runs !== null && "data" in runs && runs.data.length === 0 && first !== null && "data" in first && first.data.opdracht?.status === "bezig";
+  useEffect(() => {
+    if (!firstBusy) return;
+    const timer = window.setInterval(() => setAttempt((value) => value + 1), 2000);
+    return () => window.clearInterval(timer);
+  }, [firstBusy]);
+  const startFirst = async () => {
+    if (starting) return;
+    const controller = new AbortController();
+    firstRequest.current = controller;
+    setStarting(true); setStartFailure(null);
+    try {
+      const order = await startFirstAnalysis(securityId, controller.signal);
+      setFirst((current) => current && "data" in current ? { data: { ...current.data, opdracht: order } } : current);
+      setAttempt((value) => value + 1);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        if (isUnauthorized(error)) onLocked();
+        else setStartFailure(errorMessage(error));
+      }
+    } finally { if (!controller.signal.aborted) setStarting(false); }
+  };
+
   if (runs === null || snapshots === null) return <div className="card card-b"><Loading>Analyses laden…</Loading></div>;
   if ("failure" in runs || "failure" in snapshots) {
     const failure = "failure" in runs ? runs.failure : "failure" in snapshots ? snapshots.failure : null;
     return <LoadError onRetry={reload}>{errorMessage(failure)}</LoadError>;
   }
-  if (runs.data.length === 0) return <section className="analysis">{status}<NoAnalysis snapshots={snapshots.data} /></section>;
+  if (runs.data.length === 0) {
+    if (first === null) return <Loading>Eerste analyse laden…</Loading>;
+    if ("failure" in first) return <LoadError onRetry={() => setAttempt((value) => value + 1)}>{errorMessage(first.failure)}</LoadError>;
+    return <section className="analysis">{status}<NoAnalysis state={first.data} starting={starting} failure={startFailure} onStart={() => void startFirst()} /></section>;
+  }
   const chosen = runId || held || (runs.data[0]?.id ?? "");
   // Een hier gemaakte analyse is door het POST-antwoord bevestigd en opent ook als de analyselijst
   // daarna niet is gelezen.

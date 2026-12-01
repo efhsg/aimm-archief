@@ -3372,6 +3372,103 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/eerste-analyse": {
+      "get": {
+        "summary": "Get First Analysis",
+        "operationId": "get_first_analysis_api_v1_securities__security_id__eerste_analyse_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EersteAnalyseStand"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Start First Analysis",
+        "operationId": "start_first_analysis_api_v1_securities__security_id__eerste_analyse_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EersteAnalyseOpdracht"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Analyse-toegang vereist"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/beslisprofiel": {
       "get": {
         "summary": "Get Profiel",
@@ -4063,6 +4160,23 @@
         ],
         "title": "Aanbevelingsopdracht"
       },
+      "AannameReden": {
+        "properties": {
+          "aannamepad": {
+            "$ref": "#/components/schemas/Aannamepad"
+          },
+          "reden": {
+            "type": "string",
+            "title": "Reden"
+          }
+        },
+        "type": "object",
+        "required": [
+          "aannamepad",
+          "reden"
+        ],
+        "title": "AannameReden"
+      },
       "Aannamepad": {
         "properties": {
           "scenario": {
@@ -4335,6 +4449,14 @@
                 "type": "null"
               }
             ]
+          },
+          "aannameredenen": {
+            "items": {
+              "$ref": "#/components/schemas/AannameReden"
+            },
+            "type": "array",
+            "title": "Aannameredenen",
+            "default": []
           }
         },
         "type": "object",
@@ -6713,6 +6835,144 @@
           "bronnen"
         ],
         "title": "DragendeAanname"
+      },
+      "EersteAnalyseOpdracht": {
+        "properties": {
+          "effect_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Effect Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Snapshot Id"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "gestart": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Gestart"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "bezig",
+              "gereed",
+              "mislukt"
+            ],
+            "title": "Status"
+          },
+          "reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reden"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "cli_versie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cli Versie"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "effect_id",
+          "snapshot_id",
+          "id",
+          "gestart",
+          "status",
+          "reden",
+          "provider"
+        ],
+        "title": "EersteAnalyseOpdracht"
+      },
+      "EersteAnalyseStand": {
+        "properties": {
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "peildatum": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peildatum"
+          },
+          "opdracht": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EersteAnalyseOpdracht"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "snapshot_id",
+          "peildatum",
+          "opdracht"
+        ],
+        "title": "EersteAnalyseStand"
       },
       "ExtractionResponse": {
         "properties": {

@@ -16,6 +16,7 @@ from aimm.analytics.adapters.postgres import PostgresRunStore
 from aimm.analytics.runs import Runs
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
 from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
+from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
 from aimm.application.config import AiSettings, EodhdSettings, Settings
 from aimm.application.use_cases import Dossier, FigureRunRecovery
 from aimm.backups.adapters.postgres import PostgresBackupsStore
@@ -219,6 +220,7 @@ class Runtime:
                 EquityIntelligence(PostgresEquityIntelligenceStore(session)),
                 Runs(PostgresRunStore(session)),
                 PostgresOpdrachten(session),
+                PostgresEersteAnalyses(session),
             )
 
     @contextmanager

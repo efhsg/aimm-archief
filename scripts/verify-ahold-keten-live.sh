@@ -36,6 +36,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 # afhankelijkheden; noemt geen stap die map, dan de Ahold-ouderrun.
 stappen='
 marktbegrippen ja 01-catalogus-met-geldigheid -
+eersteanalyse   ja 02-eerste-analyse-opstellen marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht                                                   actualiteit
@@ -172,6 +173,10 @@ elif command == "document":
         sys.exit("Documentlezing overschreed 900 seconden: " + url)
 elif command == "usd-snapshot":
     print(request("/snapshots", {"reference_date": "2026-11-03"})["id"])
+elif command == "eersteanalyse":
+    stand = request("/eerste-analyse")
+    assert stand["snapshot_id"] and not request("/analyses"), stand
+    print("EERSTE ANALYSE KLAARGEZET", stand["snapshot_id"])
 elif command == "analyse":
     print(json.dumps(request("/analyses/" + sys.argv[3])))
 elif command == "snapshot":
@@ -452,6 +457,14 @@ stap_marktbegrippen() {
     must dc exec -T api python -c "$(cat "$root/scripts/marktbegrippen-proef.py")" \
         "$security_id" "$(cat "$root/backend/tests/fixtures/market-observations.json")"
     expect "MARKTBEGRIPPEN GETOETST"
+}
+
+stap_eersteanalyse() {
+    begin "Ahold met nieuwste snapshot en zonder analyse voor de eerste analyse"
+    must call_api "$security_id" eersteanalyse
+    expect "EERSTE ANALYSE KLAARGEZET"
+    # De marktbegrippenstap heeft het nieuwe snapshot al gemaakt; de eigenaar start de analyse.
+    say "EERSTE ANALYSE KLAARGEZET: $origin/aandelen/$security_id#analyse"
 }
 
 stap_kasbrug() {

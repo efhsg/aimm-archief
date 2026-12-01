@@ -1,0 +1,144 @@
+"""De eerste analyse: snapshot lezen, buiten de transactie schrijven en via analyse_run toetsen."""
+
+import json
+from contextlib import nullcontext
+from dataclasses import replace
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+from aimm.analytics.run_contracts import Document
+from aimm.analytics.runs import lees_document
+from aimm.application import use_cases
+from aimm.application.aanbeveling_contracts import AdviesSchrijver
+from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
+from aimm.application.eerste_analyse_prompt import SCHEMA, vraag
+from aimm.application.use_cases import OpenDossier
+
+
+def stand(open_dossier: OpenDossier, effect_id: UUID) -> EersteAnalyseStand:
+    with open_dossier() as dossier:
+        security = dossier.securities.get_security(effect_id)
+        snapshots = dossier.evidence.snapshots(security.company_id)
+        nieuwste = max(snapshots, key=lambda s: s.recorded_at, default=None)
+        if dossier.eerste_analyses is None:
+            raise ValueError("Opdrachtopslag ontbreekt")
+        return EersteAnalyseStand(
+            None if nieuwste is None else nieuwste.id,
+            None if nieuwste is None else nieuwste.reference_date,
+            dossier.eerste_analyses.laatste(effect_id),
+        )
+
+
+def start(open_dossier: OpenDossier, effect_id: UUID, provider: str) -> EersteAnalyseOpdracht:
+    with open_dossier() as dossier:
+        security = dossier.securities.get_security(effect_id)
+        if dossier.analytics.voor_effect(effect_id):
+            raise ValueError("Dit aandeel heeft al een analyse")
+        snapshots = dossier.evidence.snapshots(security.company_id)
+        if not snapshots:
+            raise ValueError("Maak eerst een snapshot")
+        nieuwste = max(snapshots, key=lambda s: s.recorded_at)
+        opdracht = EersteAnalyseOpdracht(
+            effect_id, nieuwste.id, uuid4(), datetime.now(UTC), "bezig", None, provider
+        )
+        if dossier.eerste_analyses is None:
+            raise ValueError("Opdrachtopslag ontbreekt")
+        dossier.eerste_analyses.start(opdracht)
+        return opdracht
+
+
+def _met_reden(waarde: object) -> bool:
+    return (
+        isinstance(waarde, dict)
+        and set(waarde) == {"waarde", "reden"}
+        and isinstance(waarde["reden"], str)
+        and bool(waarde["reden"].strip())
+    )
+
+
+def _aannames(output: object, peildatum: str) -> Document:
+    if not isinstance(output, dict) or not isinstance(output.get("aannames_json"), str):
+        raise ValueError("Verwacht aannames_json met één JSON-aannamebestand")
+    aannames = lees_document(output["aannames_json"])
+    fouten = []
+    if aannames.get("p0") != {"snapshot": "slotkoers", "datum": peildatum}:
+        fouten.append("p0 vereist de slotkoers op de snapshotpeildatum")
+    opening = aannames.get("opening")
+    aandelen = opening.get("aandelen") if isinstance(opening, dict) else None
+    if not isinstance(aandelen, dict) or aandelen.get("snapshot") != "aandelen_uitstaand":
+        fouten.append("opening.aandelen vereist een snapshotverwijzing naar aandelen_uitstaand")
+    for veld in ("markt", "q", "houdgrens", "verliesbudget", "concentratiegrens"):
+        if veld in aannames:
+            fouten.append(f"Laat {veld} weg; AIMM leest het snapshot en het beslisprofiel")
+    if not _met_reden(aannames.get("methode")):
+        fouten.append("methode vereist een waarde met een reden")
+    scenarios = aannames.get("scenarios")
+    if isinstance(scenarios, list):
+        for nummer, scenario in enumerate(scenarios, 1):
+            if not _met_reden(scenario):
+                fouten.append(f"scenario {nummer} vereist een waarde met een reden")
+                continue
+            inhoud = scenario.get("waarde") if isinstance(scenario, dict) else None
+            if not isinstance(inhoud, dict) or not _met_reden(inhoud.get("gewicht")):
+                fouten.append(f"scenario {nummer}: gewicht vereist een waarde met een bronreden")
+    if fouten:
+        raise ValueError("\n".join(fouten))
+    return aannames
+
+
+def uitvoer(
+    open_dossier: OpenDossier, opdracht: EersteAnalyseOpdracht, schrijver: AdviesSchrijver
+) -> None:
+    versie, model = None, None
+    try:
+        with open_dossier() as dossier:
+            security = dossier.securities.get_security(opdracht.effect_id)
+            snapshot = dossier.evidence.snapshot(security.company_id, opdracht.snapshot_id)
+            profiel = dossier.analytics.profiel()
+            passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)
+            documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
+        prompt = vraag(snapshot, profiel, passages, documenten)
+        for poging in range(3):
+            beurt = schrijver.read_json(SCHEMA, prompt)
+            versie, model = beurt.cli_version, beurt.model
+            if beurt.reason:
+                raise ValueError(beurt.reason)
+            try:
+                aannames = _aannames(beurt.output, snapshot.reference_date.isoformat())
+                with open_dossier() as dossier:
+                    made = use_cases.analyse_run(
+                        lambda: nullcontext(dossier),
+                        aannames,
+                        effect_id=opdracht.effect_id,
+                        snapshot_id=opdracht.snapshot_id,
+                    )
+                    if dossier.eerste_analyses is None:
+                        raise ValueError("Opdrachtopslag ontbreekt")
+                    dossier.eerste_analyses.bewaar(
+                        replace(
+                            opdracht,
+                            status="gereed",
+                            run_id=made.run.id,
+                            cli_versie=versie,
+                            model=model,
+                        )
+                    )
+                return
+            except ValueError as error:
+                if poging == 2:
+                    raise
+                prompt += (
+                    "\nVorige uitvoer:\n"
+                    + json.dumps(beurt.output, default=str)
+                    + "\nAlle weigeringen van deze poging:\n"
+                    + str(error)
+                    + "\nLever het volledige verbeterde aannamebestand opnieuw."
+                )
+    except Exception as error:
+        reden = str(error) if isinstance(error, ValueError) else "Eerste analyse afgebroken"
+        with open_dossier() as dossier:
+            if dossier.eerste_analyses is None:
+                raise ValueError("Opdrachtopslag ontbreekt") from None
+            dossier.eerste_analyses.bewaar(
+                replace(opdracht, status="mislukt", reden=reden, cli_versie=versie, model=model)
+            )
