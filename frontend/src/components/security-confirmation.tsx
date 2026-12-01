@@ -341,7 +341,8 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
   // De boekjaren, nieuwste eerst; Toon kiest standaard het nieuwste.
   const fiscalYears = confirmation.calendar.filter((period) => period.kind === "boekjaar")
     .sort((a, b) => b.end.localeCompare(a.end));
-  const options = [...fiscalYears.map((period) => `jaar|${period.label}`), "aandacht", "alles"];
+  const options = fiscalYears.length === 0 ? ["alles", "aandacht"]
+    : [...fiscalYears.map((period) => `jaar|${period.label}`), "aandacht", "alles"];
   const currentKeys = new Set(confirmation.rows.map(rowKey));
   const activeRow = form ? confirmation.rows.find((row) => rowKey(row) === form.key) ?? formRow : null;
   const groups = CONFIRMATION_GROUPS.map((group) => {
@@ -389,7 +390,7 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
         </div>
       )}
       </div>
-      {confirmation.calendar.length === 0 && form === null ? null : <>
+      <>
         <div className="confirmation-bar">
           {(confirmed || counted) && <p className="muted toolbar-text">{[confirmed, counted].filter(Boolean).join(" · ")}</p>}
           {confirmation.checks.length > 0 && (
@@ -445,7 +446,7 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
           </Fragment>;
         })}
         <p className="card-note">Een eenduidige ESEF-waarde telt automatisch; bij een herpresentatie telt de filing over de laatste verslagperiode. EODHD is daarnaast informatief; zonder ESEF en document telt een EODHD-jaarwaarde automatisch. EODHD-kwartalen van een afgesloten boekjaar tellen automatisch als ze binnen de afronding optellen tot de getelde ESEF- of documentwaarde van het jaar; die jaarsom bewijst het totaal, niet elk kwartaal.</p>
-      </>}
+      </>
       {ask && <Question ask={ask} onClose={() => setAsk(null)} />}
     </section>
   );

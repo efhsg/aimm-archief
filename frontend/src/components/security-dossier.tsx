@@ -58,7 +58,7 @@ function identityOf(security: Security): string {
 // en anders Overzicht. Alle onderdelen blijven gekoppeld en geladen, verborgen met `hidden`;
 // een wissel doet zo geen verzoek en laat invoer staan.
 export function SecurityDossier({ id, open = null }: {
-  id: string; open?: { documentId: string; position: number } | null;
+  id: string; open?: { documentId: string; position: number; snapshotId?: string } | null;
 }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -77,7 +77,7 @@ export function SecurityDossier({ id, open = null }: {
   // Telt verwijderde analyses: Snapshots en daarmee het overzicht lezen daarna opnieuw.
   const [analysisRevision, setAnalysisRevision] = useState(0);
   // Een vindplaatslink heeft geen hash: een nieuwe opent Documenten.
-  const openKey = open ? `${open.documentId}|${open.position}` : "";
+  const openKey = open ? `${open.documentId}|${open.position}|${open.snapshotId ?? ""}` : "";
   const [shownOpen, setShownOpen] = useState(openKey);
   if (shownOpen !== openKey) {
     setShownOpen(openKey);
@@ -211,7 +211,7 @@ export function SecurityDossier({ id, open = null }: {
         market={<MarketCards key={`market-${security.id}`} security={security} revision={dataRevision} onLocked={lock} />}
         onIdentity={() => setIdentityOpen(true)}
         onOpenNote={(noteId) => setNoteRequest((current) => ({ id: noteId, seq: (current?.seq ?? 0) + 1 }))} />)}
-      {part("documenten", <SecurityDocuments key={`documents-${security.id}-${open?.documentId ?? ""}-${open?.position ?? ""}`}
+      {part("documenten", <SecurityDocuments key={`documents-${security.id}-${openKey}`}
         securityId={security.id} open={open} visit={documentsVisit} onLocked={lock} onReport={report.documenten} />)}
       {notes}
       {part("bevestiging", <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}

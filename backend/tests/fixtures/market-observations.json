@@ -17,19 +17,19 @@
   },
   {
     "concept": "ongeleverde_sectorbeta",
-    "period": "2026-01-01",
+    "period": "2026-01-09",
     "value": "0.70",
     "source_url": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/betaEurope.xls",
-    "text": "Aangeleverde bronnotitie: Damodaran Europa, januari 2026. Retail (Grocery and Food), 34 ondernemingen: ongeleverde beta 0,70 zonder kascorrectie; kasgecorrigeerd 0,75.",
-    "reason": "Damodaran Europa, Retail (Grocery and Food), januari 2026: ongeleverde sectorbèta 0,70 zonder kascorrectie. Maandpublicatie gedateerd op 1 januari."
+    "text": "Aangeleverde bronnotitie: Damodaran Europa, volledige gegevensupdate 9 januari 2026 (https://pages.stern.nyu.edu/adamodar/New_Home_Page/datacurrent.html). betaEurope.xls, rij Retail (Grocery and Food), kolom Unlevered beta: 34 ondernemingen, 0,70 zonder kascorrectie; kasgecorrigeerd 0,75.",
+    "reason": "Damodaran Europa, volledige gegevensupdate 9 januari 2026: betaEurope.xls, rij Retail (Grocery and Food), kolom Unlevered beta: ongeleverde sectorbèta 0,70 zonder kascorrectie."
   },
   {
     "concept": "wettelijk_belastingtarief",
-    "period": "2026-01-01",
+    "period": "2025-12-17",
     "value": "0.258",
-    "source_url": "https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/winst/vennootschapsbelasting/veranderingen-vennootschapsbelasting-2026/",
-    "text": "Aangeleverde bronnotitie: Belastingdienst, vennootschapsbelasting 2026. Het hoge wettelijke tarief is 25,8%.",
-    "reason": "Belastingdienst 2026: wettelijk tarief 25,8%. Jaarpublicatie gedateerd op 1 januari."
+    "source_url": "https://open.overheid.nl/documenten/c3d48c04-1009-4ffe-a54b-cebf13427ab5/file#page=22",
+    "text": "Aangeleverde bronnotitie: Ministerie van Financiën, Belangrijkste wijzigingen belastingen 2026, gepubliceerd op 17 december 2025 (https://www.rijksoverheid.nl/documenten/2025/12/17/belangrijkste-wijzigingen-belastingen-2026). PDF-pagina 22, tabel 26, tweede schijf vennootschapsbelasting voor 2026: 25,8%.",
+    "reason": "Ministerie van Financiën, publicatie 17 december 2025, PDF-pagina 22, tabel 26, tweede schijf voor 2026: wettelijk tarief 25,8%."
   },
   {
     "concept": "impliciet_indexrendement",

@@ -241,11 +241,18 @@ def document_verwijderen(  # noqa: PLR0913, PLR0917 — transacties en bestandso
 
 
 def documenten(
-    open_dossier: OpenDossier, security_id: UUID
+    open_dossier: OpenDossier, security_id: UUID, snapshot_id: UUID | None = None
 ) -> tuple[tuple[Document, Gevolgen], ...]:
     """De documenten van dit aandeel, nieuwste eerst, elk met de gevolgen van verwijderen."""
     with open_dossier() as dossier:
         security = dossier.securities.get_security(security_id)
+        documents = (
+            dossier.evidence.snapshot_documents(security.company_id, snapshot_id)
+            if snapshot_id is not None
+            else dossier.evidence.scoped_documents(
+                security.id, _source_listings(security, datetime.now(UTC), strict=False)
+            )
+        )
         return tuple(
             (
                 document,
@@ -255,10 +262,7 @@ def documenten(
                     dossier.evidence.document_use(security.id, document.id, lock=False),
                 ),
             )
-            for document in dossier.evidence.scoped_documents(
-                security.id,
-                _source_listings(security, datetime.now(UTC), strict=False),
-            )
+            for document in documents
         )
 
 

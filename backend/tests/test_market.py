@@ -1,5 +1,6 @@
 """Selectie en bronregels voor marktbegrippen, met behoud van oude snapshotinhoud."""
 
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -10,6 +11,7 @@ from uuid import uuid4
 import pytest
 from test_evidence_volledigheid import complete_snapshot
 
+from aimm.application import use_cases
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import Evidence
 from aimm.evidence.completeness import check_completeness, snapshot_observations
@@ -22,9 +24,56 @@ from aimm.evidence.contracts import (
     SourceListings,
 )
 from aimm.evidence.market import select_market
+from aimm.securities.contracts import ProviderIdentifier
 
 P = date(2026, 11, 28)
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    "day, currency",
+    [(date(2026, 6, 30), "EUR"), (P, "USD"), (None, "USD"), (date(2025, 12, 31), None)],
+)
+def test_snapshot_gebruikt_slotkoersnotering_op_peildatum(
+    day: date | None, currency: str | None
+) -> None:
+    old, new = uuid4(), uuid4()
+    security = Mock(
+        company_id=uuid4(),
+        listings=[
+            Mock(
+                id=old,
+                currency="EUR",
+                provider_identifiers=(
+                    ProviderIdentifier(
+                        uuid4(), "eodhd", "OUD.AS", date(2026, 1, 1), date(2026, 6, 30)
+                    ),
+                ),
+            ),
+            Mock(
+                id=new,
+                currency="USD",
+                provider_identifiers=(
+                    ProviderIdentifier(uuid4(), "eodhd", "NIEUW.US", date(2026, 7, 1), None),
+                    ProviderIdentifier(uuid4(), "esef", "LEI", date(2026, 7, 1), None),
+                ),
+            ),
+        ],
+    )
+    securities, evidence = Mock(), Mock()
+    securities.get_security.return_value = security
+    use_cases.make_snapshot(
+        lambda: nullcontext(securities), lambda: nullcontext(evidence), uuid4(), day, NOW
+    )
+    evidence.make_snapshot.assert_called_once_with(
+        security.company_id,
+        day or NOW.date(),
+        NOW,
+        SourceListings(new, new, "USD"),
+        SourceListings(
+            new, None if currency is None else old if currency == "EUR" else new, currency
+        ),
+    )
 
 
 def market(**fields: Any) -> ManualObservation:

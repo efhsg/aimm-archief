@@ -647,6 +647,10 @@ function parseDocument(value: unknown): DocumentInfo {
   throw unexpected();
 }
 
+function snapshotQuery(snapshotId?: string): string {
+  return snapshotId ? `?snapshot_id=${encodeURIComponent(snapshotId)}` : "";
+}
+
 function documentsPath(securityId: string): string {
   return `/api/v1/securities/${encodeURIComponent(securityId)}/documents`;
 }
@@ -674,8 +678,8 @@ function parseConsequences(value: unknown): DeleteConsequences {
 }
 
 // Elk document met wat Verwijderen nu zou doen (`gevolgen`).
-export async function listDocuments(securityId: string, signal: AbortSignal): Promise<DocumentListItem[]> {
-  const body = await requestJson(documentsPath(securityId), signal);
+export async function listDocuments(securityId: string, signal: AbortSignal, snapshotId?: string): Promise<DocumentListItem[]> {
+  const body = await requestJson(documentsPath(securityId) + snapshotQuery(snapshotId), signal);
   if (!Array.isArray(body)) throw unexpected();
   return body.map((value: unknown) => {
     if (!isRecord(value)) throw unexpected();
@@ -818,10 +822,10 @@ export async function latestReportSearch(securityId: string, signal: AbortSignal
 
 // De bestaande route nummert zowel fysieke PDF-pagina's als tekstpassages vanaf 1.
 export async function getDocumentPassage(
-  securityId: string, documentId: string, position: number, signal: AbortSignal,
+  securityId: string, documentId: string, position: number, signal: AbortSignal, snapshotId?: string,
 ): Promise<components["schemas"]["PassageResponse"]> {
   const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}/passages/${position}`;
-  const value = await requestJson(path, signal);
+  const value = await requestJson(path + snapshotQuery(snapshotId), signal);
   if (isRecord(value) && value.document_id === documentId && value.position === position &&
       typeof value.text === "string") {
     return { document_id: documentId, position, text: value.text };
@@ -865,10 +869,10 @@ export async function searchPassages(
 
 // De oorspronkelijke bytes; de aanroeper biedt ze als download aan.
 export async function downloadDocument(
-  securityId: string, documentId: string, signal: AbortSignal,
+  securityId: string, documentId: string, signal: AbortSignal, snapshotId?: string,
 ): Promise<Blob> {
   const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}`;
-  const response = await request(path, signal, { timeoutMs: DOCUMENT_TIMEOUT_MS });
+  const response = await request(path + snapshotQuery(snapshotId), signal, { timeoutMs: DOCUMENT_TIMEOUT_MS });
   try {
     return await response.blob();
   } catch (error) {

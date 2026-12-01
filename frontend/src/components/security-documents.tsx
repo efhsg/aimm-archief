@@ -494,7 +494,7 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
 // `open` opent bij het laden de leesweergave van één document op een beginpositie, zoals
 // de vindplaats van een waarneming in de bevestiging.
 export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked, onReport }: {
-  securityId: string; open?: { documentId: string; position: number } | null; visit?: number;
+  securityId: string; open?: { documentId: string; position: number; snapshotId?: string } | null; visit?: number;
   onLocked: () => void; onReport?: (report: PartReport) => void;
 }) {
   const [sourceUrl, setSourceUrl] = useState("");
@@ -509,6 +509,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useState<string | null>(open?.documentId ?? null);
   const [start, setStart] = useState(open);
+  const [historical, setHistorical] = useState<ListState>({ status: "loading" });
   // Telt de klikken op een treffer: elke klik maakt de lezer opnieuw aan op de beginpositie,
   // ook als het dezelfde treffer is en de lezer intussen elders staat.
   const [opened, setOpened] = useState(0);
@@ -536,7 +537,8 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
         setList({ status: "ready", documents, read: reload });
         // Het geopende document blijft open zolang het in de lijst staat; de lezer verschijnt
         // alleen bij een gereed uitgelezen document.
-        setReading((id) => documents.some((item) => item.id === id) ? id : null);
+        setReading((id) => documents.some((item) => item.id === id) ||
+          (id === open?.documentId && open.snapshotId) ? id : null);
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
@@ -545,7 +547,25 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
       },
     );
     return () => controller.abort();
-  }, [securityId, reload]);
+  }, [securityId, reload, open?.documentId, open?.snapshotId]);
+
+  // Alleen de aangeklikte historische bron gebruikt snapshottoegang. Deze lijst is
+  // geen dossierlijst: de actuele slotkoersvaluta kan inmiddels zijn veranderd.
+  useEffect(() => {
+    if (!start?.snapshotId) return;
+    const controller = new AbortController();
+    listDocuments(securityId, controller.signal, start.snapshotId).then(
+      (documents) => {
+        if (!controller.signal.aborted) setHistorical({ status: "ready", documents, read: reload });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) locked.current();
+        else setHistorical({ status: "error", message: errorMessage(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [securityId, start?.snapshotId, reload]);
 
   // Elke nieuwe lijst met een document `bezig` plant de volgende verversing.
   useEffect(() => {
@@ -668,7 +688,8 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
 
   function download(document: DocumentInfo) {
     if (action.status === "busy") return;
-    run(`${document.filename} ophalen…`, (signal) => downloadDocument(securityId, document.id, signal), (blob) => {
+    run(`${document.filename} ophalen…`, (signal) => downloadDocument(securityId, document.id, signal,
+      start?.documentId === document.id ? start.snapshotId : undefined), (blob) => {
       const url = URL.createObjectURL(blob);
       const link = window.document.createElement("a");
       link.href = url;
@@ -691,8 +712,9 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   const busy = action.status === "busy";
   const readingFigures = list.status === "ready" && (list.read !== reload ||
     list.documents.some((item) => item.figures?.status === "bezig"));
-  const reader = list.status === "ready"
-    ? list.documents.find((item) => item.id === reading && item.extraction?.status === "gereed") : undefined;
+  const readerList = start?.snapshotId ? historical : list;
+  const reader = readerList.status === "ready"
+    ? readerList.documents.find((item) => item.id === reading && item.extraction?.status === "gereed") : undefined;
 
   // Een document openen of sluiten. Openen leest de lijst opnieuw, zodat de lezer de
   // actuele extractie toont.
@@ -868,10 +890,19 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
         </ul>
       )}
       </div>
+      {start?.snapshotId && historical.status === "error" && (
+        <div className="area-reader" role="alert">
+          <p>{historical.message}</p>
+          <button type="button" onClick={() => setReload((value) => value + 1)}>Opnieuw proberen</button>
+        </div>
+      )}
       {reader?.extraction && (
         <div className="area-reader">
+          {start?.snapshotId && list.status === "ready" && !list.documents.some((item) => item.id === reader.id) && (
+            <button type="button" disabled={busy} onClick={() => download(reader)}>Downloaden</button>
+          )}
           <DocumentReader key={`${reader.id}-${opened}`}
-            securityId={securityId} documentId={reader.id}
+            securityId={securityId} documentId={reader.id} snapshotId={start?.documentId === reader.id ? start.snapshotId : undefined}
             filename={reader.filename} pdf={reader.media_type === "application/pdf"}
             total={reader.extraction.item_count ?? 1}
             start={start?.documentId === reader.id ? start.position : 1}

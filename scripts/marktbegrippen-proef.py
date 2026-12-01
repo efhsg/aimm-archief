@@ -22,6 +22,14 @@ def request(path, data=None, *, content=None):
         return json.load(response)
 
 
+PUBLICATIEDAGEN = {
+    "risicovrije_rente": "2026-11-19",
+    "erp": "2026-11-01",
+    "ongeleverde_sectorbeta": "2026-01-09",
+    "wettelijk_belastingtarief": "2025-12-17",
+    "impliciet_indexrendement": "2026-03-10",
+}
+
 sources = json.loads(sys.argv[2])
 for source in sources:
     query = urllib.parse.urlencode(
@@ -53,9 +61,11 @@ snapshot = request("/snapshots/" + snapshot["id"])
 for source in sources:
     value = next(v for v in snapshot["values"] if v["concept"] == source["concept"])
     assert abs(Decimal(value["value"]) / Decimal(source["value"]) - 1) <= Decimal("0.005"), value
-    assert value["on_date"] == source["period"], value
+    assert value["on_date"] == PUBLICATIEDAGEN[source["concept"]], value
     row = next(r for r in snapshot["completeness"] if r["concept"] == source["concept"])
-    assert (row["status"], row["on_date"]) == ("beschikbaar", source["period"]), row
+    assert (row["status"], row["on_date"]) == ("beschikbaar", PUBLICATIEDAGEN[source["concept"]]), (
+        row
+    )
     evidence = value["sources"][0]
     document = next(d for d in request("/documents") if d["id"] == evidence["document_id"])
     assert document["origins"][0]["requested_url"] == source["source_url"]

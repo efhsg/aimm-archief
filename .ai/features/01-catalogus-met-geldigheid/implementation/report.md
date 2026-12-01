@@ -1,73 +1,121 @@
 # Implementatie — Catalogus met geldigheid
 
-Deze stap voegt catalogusversie 16 en de vijf marktbegrippen toe aan de bestaande
-waarnemingen, documenten, bevestiging en snapshots. Er is geen nieuwe opslagroute,
-zoekactie of externe aanvraag in het productpad. De spec is ongewijzigd; haar SHA-256
-is `55cc622325961d44ffc2ad0e9842e8e911e11763e927ab4a0a2dda5df6611b7f`.
+## Herstel Review #4486 en servercontrole #4484
 
-## Eisen en bewijs
+Deze ronde wijzigt uitsluitend `frontend/src/components/security-documents.tsx`,
+`backend/tests/test_market_integration.py` en de administratie in dit verslag en
+`project/aimm_todo.md`. De overige wijzigingen waren bij aanvang aanwezig.
 
-| Eis | Waarom de code haar uitvoert | Onderscheidende test |
+| Eis / bevinding | Herstel en bewijs |
+|---|---|
+| **R2-F1 — Alle documenten blijft de dossierlijst (resultaat 3)** | De lijst leest zonder `snapshot_id`. Een afzonderlijke snapshotlijst levert alleen de metadata voor de aangeklikte historische bron. De passagelezer en download gebruiken uitsluitend de snapshotcontext van die actieve bron; sluiten of een gewone bron openen laat die context los. Chromium opent de oude EUR-rentebron op passage 2, downloadt en sluit haar, opent en downloadt daarna de later gedeelde EUR-ERP-bron, wisselt naar Bevestiging en terug en herhaalt het openen en downloaden. De proef controleert dat ERP-verzoeken geen snapshot-ID dragen. |
+| **Historische toegang na valutawissel behouden (resultaat 3–4)** | Een historische bron hoeft niet in de actuele dossierlijst te staan om via haar snapshot te openen en te downloaden. Dezelfde bestaande routes controleren de toegang. Chromium herhaalt openen, downloaden en sluiten bij actuele USD-valuta: de gewone lijst bevat geen EUR-bronnen. De gerichte PostgreSQL-test bevestigt historisch openen met sleutel en sessie, weigeringen zonder toegang, met een verkeerd snapshot of voor een andere bron, en onveranderde snapshotinhoud. |
+| **mypy #4484** | De lambda met standaardargument is vervangen door een transportfunctie met getypeerde URL, bytes en retourtuple. De gerichte mypy-controle slaagt; de historische integratieketen doorloopt beide transportaanroepen. |
+
+Uitgevoerde controles op deze herstelronde (uiteindelijke runs alle exit 0):
+
+- `cd backend && MYPYPATH=src uv run --locked mypy tests/test_market_integration.py`:
+  geen fouten in het geselecteerde bestand. Log: `artifacts/r2-mypy.log`.
+  De eerste aanroep zonder `MYPYPATH=src` kon lokale bronmodules bij deze losse
+  bestandsselectie niet als getypeerde modules vinden; de expliciete bronzoekroute
+  herstelt die controleomgeving, zonder mypy-instellingen te wijzigen.
+- `cd backend && uv run --locked ruff check tests/test_market_integration.py`
+  en `uv run --locked ruff format --check tests/test_market_integration.py`:
+  geslaagd. Logs: `artifacts/r2-ruff.log`, `artifacts/r2-format.log`.
+- `cd frontend && pnpm exec tsc --noEmit` en
+  `pnpm exec eslint src/components/security-documents.tsx`: geslaagd.
+  Logs: `artifacts/r2-typescript.log`, `artifacts/r2-eslint.log`.
+- `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_market_integration.py::test_historische_slotkoersvaluta_en_snapshotbron_na_valutawissel`:
+  **1 geslaagd**. Log: `artifacts/r2-integration.log`.
+- `docker compose run --build --no-deps -d --name aimm-run268-r2-web web`:
+  tijdelijke webcontainer met de gewijzigde frontend gebouwd; log:
+  `artifacts/r2-web-build.log`. Na de proef verwijderd.
+- `docker compose run --rm -T --no-deps -e E2E_BASE_URL=http://aimm-r2.localhost:3000 -e E2E_WEB_TARGET=aimm-run268-r2-web:3000 e2e node --input-type=module - < artifacts/r2-browser.mjs`:
+  **geslaagd**. Proefcode: `artifacts/r2-browser.mjs`; tekst- en verzoeklog:
+  `artifacts/r2-browser.log`. De browser gebruikt nagebootste API-antwoorden;
+  de genoemde integratietest toetst de echte backendtoegang. Ook de bestaande
+  proef voor Bevestiging zonder boekjaren in deze browsercode slaagt.
+- `git diff --check`: geslaagd. De spec-SHA blijft
+  `129bb95b690af1ec6e6c06b2e11cc9383ae47e5726bdee3c1af2b8ad10ce9c2c`.
+
+Een vergelijkingspoging tegen de al aanwezige webcontainer was geen bruikbare
+R2-regressiemeting: die frontend miste al de eerdere R1-correctie voor Bevestiging
+zonder boekjaren. Dit is geen bewijs voor R2-F1; alleen de hierboven beschreven
+gerichte proef tegen de nieuw gebouwde frontend geldt als uitgevoerd browserbewijs.
+
+De server herhaalt de brede controles. De live-Ahold-proef en eigenaaracceptatie
+blijven open; die zijn in deze herstelronde niet uitgevoerd.
+
+## Herstel Review #4477
+
+R1-F1 t/m R1-F6 zijn hersteld op basis van de geaccepteerde specificatie na
+correctie #16. `spec.md` is niet gewijzigd; gecontroleerde SHA-256:
+`129bb95b690af1ec6e6c06b2e11cc9383ae47e5726bdee3c1af2b8ad10ce9c2c`.
+Er zijn geen migraties, nieuwe opslagpaden, routes of externe bronaanvragen toegevoegd.
+
+## Eisen en onderscheidend bewijs
+
+| Bevinding | Waarom de eis nu houdt | Uitgevoerd bewijs |
 |---|---|---|
-| Geldigheid en marktbegrippen | Bestaande begrippen gelden standaard per onderneming. Rente, ERP en indexrendement gelden per valuta; tarief en sectorbèta per onderneming. Alle vijf zijn O, D/H, met fractie of verhouding en publicatiedag. | `test_oude_marktwaarde_telt_met_eigen_datum_zonder_verplichte_uitkomst_te_wijzigen` en de API-keten met alle vijf specwaarden. |
-| Vastleggen en weigeren | De bestaande documentupload bewaart aangeleverde bytes met bron-URL. De bestaande waarnemingsroute bewaart waarde, positie, publicatiedag en reden. Dezelfde selectie van de slotkoersnotering als bij import bepaalt de valuta; de eerste notering is niet bepalend. Verkeerde geldigheid/valuta, absolute fractie ≥ 1 en een toekomstige datum schrijven geen waarneming. Zonder eenduidige notering blijven valutabegrippen leeg met reden. | `test_ongeldige_marktwaarneming_schrijft_niets`, `test_valutawaarneming_zonder_slotkoers_en_marktkeuze_schrijven_niets`, `test_valutainvoer_zonder_eenduidige_notering_schrijft_niets` en de API-keten met afwijkende eerste noteringsvaluta. |
-| Automatisch snapshot en dekking | Selectie neemt per begrip de nieuwste niet-ingetrokken publicatie ≤ P, bij gelijke publicatiedag het laatste vastlegmoment. De dekking houdt de publicatiedag en kent geen maximale ouderdom. Marktbegrippen zijn niet handmatig te kiezen. Bestaande snapshot-JSON wordt niet herschreven. | `test_selectie_op_publicatiedag_dan_vastlegmoment_en_intrekking`, de oude-waarde-test en `test_catalogusmigratie_laat_bestaand_snapshot_en_volledigheid_ongewijzigd`. |
-| Delen, toegang en behoud | Hetzelfde valutadocument is via het vragende dossier te lezen en openen. Een andere valuta en gewone documenten uit een ander dossier blijven afgeschermd. Een snapshot in een ander dossier blokkeert intrekken/verwijderen, ook via directe SQL. Dossierverwijdering slaat valutabronnen over, inclusief ongebruikte. Daarna werkt hun gewone verwijderpad via een overgebleven dossier. | `test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering`: geblokkeerd netwerk, sleutel en sessie, twee EUR-dossiers en een USD-dossier, vijf waarden, bron-URL, bronpositie, directe SQL, bronbehoud en gewone verwijdering. |
-| Ahold-proefstap | `marktbegrippen` is gekoppeld aan deze opdrachtmap. De proef legt de vijf aangeleverde bronnotities lokaal vast, maakt een snapshot op 28 november 2026 en controleert waarden (±0,5%), datums, URL en passage. De productcode bevat geen ondernemingsspecifieke tak. | Dezelfde vijf waarden worden in de API-keten uitgevoerd. De aparte Ahold-proefstap staat in `scripts/verify-ahold-keten-live.sh`; die live-keten is in deze bouwstap niet uitgevoerd. |
+| **R1-F1 — marktvaluta op P** | Application kiest voor de vijf marktbegrippen de bestaande EODHD-slotkoersnotering waarvan de identifier op P geldig is. De overige bedrijfsdata houden hun bestaande bronselectie. Zonder geldige notering op P wordt geen actuele valuta als vervanging gebruikt. | `test_snapshot_gebruikt_slotkoersnotering_op_peildatum`: EUR op 30 juni, USD op 28 november en vandaag, geen valuta vóór de identifiergeldigheid; actuele ESEF- en bedrijfsdataselectie blijven gelijk. `test_historische_slotkoersvaluta_en_snapshotbron_na_valutawissel`: een vandaag gemaakt junisnapshot neemt de EUR-rente op; het novembersnapshot neemt de USD-rente op. De bestaande tests voor historische aandelenstanden en slotkoersen slagen. |
+| **R1-F2 — bronlink uit bewaard snapshot** | De bestaande lijst-, download- en passageroute accepteren `snapshot_id`. Evidence controleert eerst dat het snapshot bij de onderneming hoort en leest uitsluitend de documenten die zijn opgeslagen bronnen gebruiken. De bewaarde bron bepaalt het document, onafhankelijk van de huidige valuta. De frontend draagt deze context vanaf de snapshotlink via de lijst en download tot de passagelezer. De bestaande sessie-/sleutelcontrole blijft op dezelfde routers staan. | De historische API-keten bewaart een EUR-snapshot vóór de USD-periode en opent nadien zijn EUR-document en passage 2 met URL. Een ongebruikte bron, een gewoon document van een ander dossier, een vreemd/ontbrekend snapshot en een aanvraag zonder toegang worden geweigerd. Zonder snapshotcontext blijft de EUR-bron bij de huidige USD-notering afgeschermd. De bewaarde snapshotinhoud blijft gelijk. Chromium volgt de echte frontendlink tot passage 2 met nagebootste API-antwoorden. |
+| **R1-F3 — één bron, twee geldigheden** | De documentvaluta wordt bij marktinvoer alleen vergeleken als het begrip per valuta geldt. Een ondernemingsbegrip kan daardoor dezelfde toegankelijke marktbron gebruiken. De waarneming houdt de geldigheid van haar begrip: rente wordt gedeeld, bèta blijft bij de onderneming. Het gewone waarnemingspad en de toegang tot gewone dossierdocumenten blijven behouden. | `test_een_marktbron_voor_valuta_en_onderneming_in_beide_volgordes`, voor zowel rente-eerst als bèta-eerst: beide opgeslagen, dezelfde rente met document in het tweede dossier, geen gedeelde bèta. Een gewoon document uit het eerste dossier blijft ontoegankelijk en kan in het tweede dossier geen bèta onderbouwen. |
+| **R1-F4 — Bevestiging vóór boekjaar** | De tabel is beschikbaar zonder kalender. Zonder boekjaren kiest Toon standaard Alles, zodat ook een reeds gedeelde waarde zonder aandachtspunt zichtbaar blijft. De bestaande invoeractie blijft bereikbaar. | De API-test bevestigt een lege kalender met gedeelde rente en publicatiedag. Chromium toont alle vijf marktregels en hun invoeractie, toont de gedeelde rente met datum en opent de publicatiedaginvoer voor bèta. De bestaande browserproef voor invoerbehoud slaagt eveneens. |
+| **R1-F5 — publicatiedagen volgens #16** | De fixture gebruikt 9 januari 2026 voor de Europese sectorbèta en 17 december 2025 voor het Vpb-tarief. De bronnotities en redenen noemen respectievelijk de volledige gegevensupdate, sectorrij en kolom, en PDF-pagina 22/tabel 26/tweede schijf. De URL's wijzen naar de aangeleverde bronnen; de notities bevatten ook de publicatieverwijzingen. Zowel de Ahold-proefhelper als de API-test vergelijken snapshotdatums met vaste verwachtingen buiten de fixture. | `test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering` toetst op 28 november 2026 alle vijf waarden met ±0,5% en de vijf onafhankelijk vastgelegde publicatiedatums. De helper is met Ruff gecontroleerd; de volledige live-Ahold-proef is aan de eigenaar/server. |
+| **R1-F6 — bescherming door tweede dossier** | De integratietest verwijdert eerst het snapshot van het brondossier. Hij toont daarna expliciet dat uitsluitend het tweede snapshot het rentedocument tegenhoudt. Pas dan probeert hij verwijderen en intrekken via API en rechtstreeks als `aimm_app`. | Dezelfde API-keten toetst alle weigeringen, onveranderde waarnemingen/keuzes/intrekkingen, de volledige documentenlijst en het tweede snapshot. Na verwijderen van het brondossier blijven ook ongebruikte valutabronnen bestaan; het tweede dossier neemt de rente opnieuw op en opent het document. Het gewone verwijderpad voor de ongebruikte bron slaagt. |
 
-## Gewijzigde bestanden
+## Gewijzigde bestanden in deze herstelronde
 
-- `backend/src/aimm/evidence/`: catalogus, contracten, marktselectie, bestaande API,
-  volledigheidscontrole en PostgreSQL-adapter.
-- `backend/migrations/versions/0034_catalog_validity.py`: geldigheid op bestaande rijen,
-  bescherming van gebruikte valutabronnen en behoud bij dossierverwijdering. Alleen vooruit.
-- `backend/src/aimm/application/{use_cases,http,cli,verwijderen}.py`: bestaande routes en
-  CLI, noteringskeuze, documenttoegang en weigeringen binnen de bestaande transacties.
-- `frontend/src/components/{dossier-overview,security-confirmation,security-documents,security-snapshots}.tsx`
-  en `frontend/src/lib/api-client.ts`: namen, percentages/verhoudingen, publicatiedag,
-  bron-URL bij upload, documentlinks via het huidige dossier en foutredenen.
+- `backend/src/aimm/application/use_cases.py`: marktselectie op P en snapshotgebonden documenttoegang.
+- `backend/src/aimm/application/{http,verwijderen}.py`: snapshotcontext op de bestaande leesroutes en documentenlijst.
+- `backend/src/aimm/evidence/api.py`: snapshotbroncontrole, gemengde marktbron en marktselectie naast de bestaande bedrijfsdataselectie.
+- `backend/tests/test_market.py` en `test_market_integration.py`: regressies voor de zes bevindingen.
+- `backend/tests/fixtures/market-observations.json` en `scripts/marktbegrippen-proef.py`: brondata volgens #16 en onafhankelijke datumverwachtingen.
+- `frontend/src/app/aandelen/[id]/page.tsx`, `frontend/src/components/{security-dossier,security-snapshots,security-documents,document-reader}.tsx` en `frontend/src/lib/api-client.ts`: snapshotcontext vanaf de bronlink tot het lezen en downloaden.
+- `frontend/src/components/security-confirmation.tsx`: marktinvoer zonder bevestigd boekjaar.
 - `frontend/src/generated/{api.ts,openapi.json}`: gegenereerd met `sh scripts/api-types.sh`.
-- `backend/tests/test_market.py`, `test_market_integration.py` en
-  `backend/tests/fixtures/market-observations.json`: selectie, weigeringen en de keten.
-- Bestaande tests: catalogusversie verhoogd; kalenderregels blijven voor de oorspronkelijke
-  begrippen gelden; marktregels hebben geen boekjaarlabel. De oude-schema-test vult 0032
-  via SQL, zodat zij vóór de upgrade geen adapter gebruikt die 0034 vereist. De controle
-  op te weinig bevestigd verlies en onveranderde database blijft staan.
-- `scripts/marktbegrippen-proef.py`, `scripts/verify-ahold-keten-live.sh` en de eigen
-  voortgangsregel in `project/aimm_todo.md`.
+- Dit verslag en de eigen voortgangsregel in `project/aimm_todo.md`.
 
-## Uitvoering
+## Uitvoering en logs
 
-- Eenheidstests: **91 geslaagd**, exit 0, `artifacts/market-unit.log`.
-  Commando vanuit `backend`: `uv run --locked pytest -q -m 'not integration' tests/test_market.py tests/test_evidence_volledigheid.py tests/test_bevestiging.py tests/test_snapshot.py tests/test_document_rules.py tests/test_migrations.py`.
-- PostgreSQL-integratietests: **69 geslaagd**, exit 0, `artifacts/market-integration-final.log`.
-  Commando: `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_market_integration.py tests/test_keuze_snapshot_integration.py tests/test_snapshot_http_integration.py tests/test_waarneming_integration.py tests/test_security_delete_integration.py tests/test_document_volledig_verwijderen_integration.py tests/test_passage_search_integration.py tests/test_kalender_integration.py tests/test_bevestiging_http_integration.py`.
-- Gerichte Ruff-controles: exit 0; `artifacts/backend-lint.log` en
-  `artifacts/backend-format.log` (18 Pythonbestanden). De Python-proefhelper is ook
-  met Ruff gecontroleerd en de ketenshell met `sh -n`.
-- Gerichte mypy: **15 bestanden zonder fouten**, exit 0, `artifacts/backend-types.log`.
-  Import-linter: **15 contracten behouden**, exit 0, `artifacts/imports.log`.
-- `cd frontend && pnpm exec tsc --noEmit`: exit 0, `artifacts/frontend-types.log`.
-  ESLint op de vijf gewijzigde frontendbronbestanden: exit 0, `artifacts/frontend-lint.log`.
-- `sh scripts/api-types.sh --check`: exit 0, `artifacts/api-types-check.log`.
-  `sh scripts/verify-select.sh --check`: exit 0, `artifacts/verify-mapping.log`.
-- `sh scripts/verify-f2.6.sh`: **geslaagd**, exit 0,
-  `artifacts/verify-f2.6-20261201T135521Z.log`. Vier datasets via de CLI, lokaal lezen
-  met nul leveranciersrequests en de bestaande controle op geheimen zijn uitgevoerd.
-- `sh scripts/verify-invoerbehoud.sh`: **geslaagd**, exit 0,
-  `artifacts/verify-invoerbehoud-20261201T135522Z.log`.
-- De verify-scripts weigerden aanvankelijk de ongecommitte werkboom in stap 0.
-  Hun geslaagde uitvoering gebruikt codeversie `1d26017b0b9201ab4f0cb30fc9ad83c125359982`
-  en rapporteert aan begin en eind een schone werkboom. Daarna is uitsluitend dit verslag
-  bijgewerkt.
-- `sh scripts/check.sh` en de volledige integratiesuite zijn niet lokaal gedraaid,
-  overeenkomstig de instructie om de volledige runs aan de server te laten.
+Alle onderstaande controles zijn in deze herstelronde uitgevoerd en eindigden met exit 0.
 
-## Resterende aandachtspunten
+- **34 eenheidstests geslaagd** — vanuit `backend`:
+  `uv run --locked pytest -q -m 'not integration' tests/test_market.py tests/test_snapshot.py tests/test_document_rules.py`.
+  Log: `artifacts/r1-unit.log`.
+- **50 PostgreSQL-integratietests geslaagd**:
+  `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_market_integration.py tests/test_snapshot_http_integration.py tests/test_keuze_snapshot_integration.py tests/test_waarneming_integration.py tests/test_document_volledig_verwijderen_integration.py`.
+  Log: `artifacts/r1-integration-final.log`. Dit omvat de volledige lokale marktketen met
+  geblokkeerd uitgaand verkeer en de bestaande snapshot-, keuze-, waarnemings- en verwijdergevallen.
+- **Gerichte Chromium-proef geslaagd**:
+  `docker compose run --rm -T --no-deps e2e node --input-type=module - < artifacts/r1-browser.mjs`.
+  Log: `artifacts/r1-browser.log`; proefcode: `artifacts/r1-browser.mjs`.
+  De proef leest paginatekst en onderschept de API-verzoeken; er zijn geen screenshots gebruikt.
+- **Bestaande browserproef invoerbehoud geslaagd**:
+  `docker compose run --rm -T --no-deps -e E2E_BASE_URL=http://aimm-r1.localhost:3000 -e E2E_WEB_TARGET=aimm-run268-r1-web:3000 e2e node --input-type=module - < scripts/invoerbehoud.mjs`.
+  Log: `artifacts/r1-invoerbehoud.log`.
+- Beide browserproeven gebruikten een afzonderlijke tijdelijke webcontainer met de gewijzigde
+  frontend, gebouwd met `docker compose run --build --no-deps -d --name aimm-run268-r1-web web`.
+  Buildlog: `artifacts/r1-web-build.log`. Deze testcontainer is na de proeven verwijderd.
+- **Ruff check en format --check** op de vier gewijzigde Pythonbronbestanden, de twee
+  markt-testbestanden en `scripts/marktbegrippen-proef.py`:
+  `artifacts/r1-ruff.log`, `artifacts/r1-format.log`.
+- **mypy**, vier gewijzigde Pythonbronbestanden zonder fouten: `artifacts/r1-mypy.log`.
+  **Import-linter**, 15 contracten behouden: `artifacts/r1-imports.log`.
+- **TypeScript** (`cd frontend && pnpm exec tsc --noEmit`) en **ESLint** op de zeven
+  gewijzigde frontendbronbestanden: `artifacts/r1-frontend-types.log`, `artifacts/r1-eslint.log`.
+- **API-driftcontrole** (`sh scripts/api-types.sh --check`): `artifacts/r1-api-types-check.log`.
+- `git diff --check` en `sha256sum .ai/features/01-catalogus-met-geldigheid/spec.md` geslaagd.
 
-- De spec noemt voor de sectorbèta alleen januari 2026 en voor het belastingtarief alleen
-  2026. De proefinvoer gebruikt expliciet 1 januari voor deze maand-/jaarpublicaties.
-  Dat is een invoerconventie, geen geverifieerde exacte publicatiedag. De aangeleverde
-  bronnotities en redenen vermelden dit; de werkelijke publicatiedagen blijven onbekend.
+De eerste gerichte runs vonden twee onjuiste testaannames over het responseveld `validity`
+en twee regressies doordat de eerste implementatie ook de bestaande bedrijfsdataselectie
+op P zette. Die zijn hersteld; bovenstaande resultaten zijn van de uiteindelijke paden.
+
+## Nog uit te voeren
+
+- De server draait `sh scripts/check.sh`, de brede integratiesuite en de verdere luscontroles.
+  Deze brede runs zijn hier niet herhaald.
+- De eigenaaracceptatie met `sh scripts/verify-ahold-keten-live.sh --acceptatie` en het
+  handmatig volgen van een marktwaarde blijven open. De live-Ahold-keten is hier niet gedraaid.
 - `project/aimm_development_standards.md` ontbreekt in deze worktree. De aanwezige regels
-  onder `.claude/rules/` en het Securities-referentiepatroon zijn gevolgd.
+  onder `.claude/rules/`, `ARCHITECTURE.md` en het Securities-referentiepatroon zijn gevolgd.

@@ -1996,11 +1996,13 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: 
     }
 
     @router.get("")
-    def list_documents(security_id: UUID) -> list[DocumentListItemResponse]:
+    def list_documents(
+        security_id: UUID, snapshot_id: UUID | None = None
+    ) -> list[DocumentListItemResponse]:
         """Nieuwste eerst, elk met de gevolgen van verwijderen."""
         try:
-            documents = verwijderen.documenten(runtime.dossier, security_id)
-        except SecurityNotFoundError:
+            documents = verwijderen.documenten(runtime.dossier, security_id, snapshot_id)
+        except SecurityNotFoundError, InvalidSnapshotError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         return [
             DocumentListItemResponse(
@@ -2192,11 +2194,13 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: 
             500: {"description": "Het bestand ontbreekt in de documentopslag"},
         },
     )
-    def download_document(security_id: UUID, document_id: UUID) -> Response:
+    def download_document(
+        security_id: UUID, document_id: UUID, snapshot_id: UUID | None = None
+    ) -> Response:
         try:
-            owner = use_cases.document_owner(runtime.dossier, security_id, document_id)
+            owner = use_cases.document_owner(runtime.dossier, security_id, document_id, snapshot_id)
             download = use_cases.open_document(runtime.evidence, owner, document_id)
-        except DocumentNotFoundError:
+        except DocumentNotFoundError, InvalidSnapshotError:
             raise HTTPException(status_code=404, detail="Document niet gevonden") from None
         except DocumentFileUnavailableError as error:
             logger.error("Documentbestand niet beschikbaar (document %s): %s", document_id, error)
@@ -2358,12 +2362,13 @@ def _document_text_router(runtime: Runtime, access: _Access) -> APIRouter:
         security_id: UUID,
         document_id: UUID,
         position: Annotated[int, Path(ge=1, le=2_147_483_647)],
+        snapshot_id: UUID | None = None,
     ) -> PassageResponse:
         """De tekst van één fysieke PDF-pagina of tekstpassage, genummerd vanaf 1."""
         try:
-            owner = use_cases.document_owner(runtime.dossier, security_id, document_id)
+            owner = use_cases.document_owner(runtime.dossier, security_id, document_id, snapshot_id)
             passage = use_cases.document_passage(runtime.evidence, owner, document_id, position)
-        except DocumentNotFoundError:
+        except DocumentNotFoundError, InvalidSnapshotError:
             raise HTTPException(status_code=404, detail="Document niet gevonden") from None
         except PassageNotFoundError:
             raise HTTPException(status_code=404, detail="Pagina of passage niet gevonden") from None

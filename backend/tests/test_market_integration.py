@@ -72,9 +72,9 @@ def base(id_: UUID) -> str:
     return f"/api/v1/securities/{id_}"
 
 
-def snapshot(client: TestClient, id_: UUID) -> dict[str, Any]:
+def snapshot(client: TestClient, id_: UUID, day: date = P) -> dict[str, Any]:
     made = client.post(
-        base(id_) + "/snapshots", json={"reference_date": P.isoformat()}, headers=_HEADERS
+        base(id_) + "/snapshots", json={"reference_date": day.isoformat()}, headers=_HEADERS
     )
     assert made.status_code in {200, 201}, made.text
     result = client.get(base(id_) + "/snapshots/" + made.json()["id"], headers=_HEADERS)
@@ -161,10 +161,17 @@ def test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering(  # noq
     spare_observation = response.json()["id"]
     ordinary = _upload(client, first, b"Gewoon document uit een ander dossier.\n")
     old_snapshot = snapshot(client, first)
+    publication_days = {
+        "risicovrije_rente": "2026-11-19",
+        "erp": "2026-11-01",
+        "ongeleverde_sectorbeta": "2026-01-09",
+        "wettelijk_belastingtarief": "2025-12-17",
+        "impliciet_indexrendement": "2026-03-10",
+    }
     for source in sources:
         expected = next(v for v in old_snapshot["values"] if v["concept"] == source["concept"])
         assert abs(Decimal(expected["value"]) / Decimal(source["value"]) - 1) <= Decimal("0.005")
-        assert expected["on_date"] == source["period"]
+        assert expected["on_date"] == publication_days[source["concept"]]
     shared_snapshot = snapshot(client, second)
     assert {
         v["concept"]
@@ -203,6 +210,21 @@ def test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering(  # noq
     )
     assert unlocked.status_code == 204, unlocked.text
     assert client.get(base(second) + f"/documents/{doc}").status_code == 200
+    # Vanaf hier beschermt uitsluitend het snapshot van het tweede dossier de rente.
+    removed_snapshot = client.delete(
+        base(first) + f"/snapshots/{old_snapshot['id']}", headers=_HEADERS
+    )
+    assert removed_snapshot.status_code == 204, removed_snapshot.text
+    assert client.get(base(first) + "/snapshots", headers=_HEADERS).json() == []
+    assert (
+        client.get(base(second) + "/snapshots", headers=_HEADERS).json()[0]["id"]
+        == shared_snapshot["id"]
+    )
+    documents_before = client.get(base(second) + "/documents", headers=_HEADERS).json()
+    protected = next(d for d in documents_before if d["id"] == doc)
+    assert {b["id"] for b in protected["gevolgen"]["tegenhouders"] if b["soort"] == "snapshot"} == {
+        shared_snapshot["id"]
+    }
     before = _counts(test_database_url)
     for id_ in (first, second):
         denied = client.delete(base(id_) + f"/documents/{doc}", headers=_HEADERS)
@@ -230,6 +252,11 @@ def test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering(  # noq
         with pytest.raises((IntegrityError, ProgrammingError)), engine.begin() as connection:
             connection.execute(text(query), {"id": id_, "owner": first})
     engine.dispose()
+    assert _counts(test_database_url) == before
+    assert _scalar(test_database_url, "SELECT count(*) FROM evidence.document_withdrawals") == 0
+    assert _scalar(test_database_url, "SELECT count(*) FROM evidence.observation_withdrawals") == 0
+    assert snapshot(client, second) == shared_snapshot
+    assert client.get(base(second) + "/documents", headers=_HEADERS).json() == documents_before
     use_cases.delete_security(
         runtime.dossier,
         runtime.evidence,
@@ -403,3 +430,199 @@ def test_catalogusmigratie_laat_bestaand_snapshot_en_volledigheid_ongewijzigd(
         assert len(result.json()["values"]) == 1
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize("first_concept", ["risicovrije_rente", "ongeleverde_sectorbeta"])
+def test_een_marktbron_voor_valuta_en_onderneming_in_beide_volgordes(
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch, first_concept: str
+) -> None:
+    first = security(runtime, AHOLD, "EERST", "EUR")
+    second = security(runtime, ASML, "TWEEDE", "EUR")
+    calls = _block_network(monkeypatch)
+    client = _client(runtime)
+    doc = _upload(client, first, b"ECB rente 3,5%; sector Retail (Grocery and Food), beta 0,70.")
+    ordinary = _upload(client, first, b"Gewoon dossierdocument.")
+    observations = {
+        "risicovrije_rente": {"value": "0.035", "reason": "ECB rente"},
+        "ongeleverde_sectorbeta": {"value": "0.70", "reason": "Retail (Grocery and Food)"},
+    }
+    order = [first_concept, *[key for key in observations if key != first_concept]]
+    saved = {}
+    for concept in order:
+        response = client.post(
+            base(first) + "/observations",
+            headers=_HEADERS,
+            json={"concept": concept, "period": "2026-01-09", "document_id": doc, "position": 1}
+            | observations[concept],
+        )
+        assert response.status_code == 201, response.text
+        saved[concept] = response.json()
+    assert saved["ongeleverde_sectorbeta"]["currency"] is None
+    assert saved["risicovrije_rente"]["currency"] == "EUR"
+    own = snapshot(client, first)
+    shared = snapshot(client, second)
+    assert {v["concept"] for v in own["values"]} >= observations.keys()
+    assert not any(v["concept"] == "ongeleverde_sectorbeta" for v in shared["values"])
+    assert next(v for v in shared["values"] if v["concept"] == "risicovrije_rente") == next(
+        v for v in own["values"] if v["concept"] == "risicovrije_rente"
+    )
+    listed = client.get(base(second) + "/documents", headers=_HEADERS).json()
+    assert doc in {d["id"] for d in listed} and ordinary not in {d["id"] for d in listed}
+    assert client.get(base(second) + f"/documents/{doc}", headers=_HEADERS).status_code == 200
+    assert client.get(base(second) + f"/documents/{ordinary}", headers=_HEADERS).status_code == 404
+    refused = client.post(
+        base(second) + "/observations",
+        headers=_HEADERS,
+        json={
+            "concept": "ongeleverde_sectorbeta",
+            "period": "2026-01-09",
+            "document_id": ordinary,
+            "position": 1,
+        }
+        | observations["ongeleverde_sectorbeta"],
+    )
+    assert refused.status_code == 422, refused.text
+    # De gedeelde rente is ook zonder bevestigde boekjaren beschikbaar in Bevestiging.
+    confirmation = client.get(base(second) + "/confirmation", headers=_HEADERS).json()
+    assert confirmation["calendar"] == []
+    row = next(r for r in confirmation["rows"] if r["concept"] == "risicovrije_rente")
+    assert row["values"][0]["value"] == "0.035" and row["on_date"] == "2026-01-09"
+    assert calls == []
+
+
+def test_historische_slotkoersvaluta_en_snapshotbron_na_valutawissel(  # noqa: PLR0915 — één keten
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    june = date(2026, 6, 30)
+    then = datetime(2026, 6, 30, tzinfo=UTC)
+    changing = use_cases.create_security(
+        runtime.securities,
+        replace(
+            AHOLD,
+            listings=(
+                ListingInput(
+                    "XAMS",
+                    "OUD",
+                    "EUR",
+                    Decimal(1),
+                    (ProviderIdentifierInput("eodhd", "OUD.AS", date(2026, 1, 1), june),),
+                ),
+                ListingInput(
+                    "XNYS",
+                    "NIEUW",
+                    "USD",
+                    Decimal(1),
+                    (ProviderIdentifierInput("eodhd", "NIEUW.US", date(2026, 7, 1)),),
+                ),
+            ),
+        ),
+    ).id
+    eur = security(runtime, ASML, "EURO", "EUR")
+    usd = security(runtime, replace(ASML, isin="US0378331005"), "DOLLAR", "USD")
+    for at, day in ((then, june), (NOW, P)):
+        payload = json.dumps([{"date": day.isoformat(), "close": "12.34"}]).encode()
+
+        def transport(url: str, data: bytes = payload) -> tuple[int, bytes]:
+            return 200, data
+
+        result = use_cases.import_eodhd(
+            runtime.securities,
+            runtime.evidence,
+            runtime.import_lock,
+            EodhdClient("synthetisch", "http://eodhd.test/api", transport),
+            security_id=changing,
+            dataset="eod",
+            force=True,
+            now=at,
+        )
+        assert result.record is not None and result.record.outcome == "published"
+    calls = _block_network(monkeypatch)
+    client = _client(runtime)
+    docs = {}
+    for owner, rate in ((eur, "0.03"), (usd, "0.04")):
+        uploaded = client.post(
+            base(owner) + "/documents",
+            params={
+                "filename": "rente.txt",
+                "source_type": "statistiek",
+                "source_url": "https://bron.example/rente",
+            },
+            content=f"Voorblad.\n\nRente {rate}, gepubliceerd op 1 juni 2026.".encode(),
+            headers=_HEADERS | {"Content-Type": "text/plain"},
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        doc = uploaded.json()["id"]
+        docs[owner] = doc
+        response = client.post(
+            base(owner) + "/observations",
+            headers=_HEADERS,
+            json={
+                "concept": "risicovrije_rente",
+                "period": "2026-06-01",
+                "value": rate,
+                "document_id": doc,
+                "position": 2,
+                "reason": "ECB bron, tweede passage",
+            },
+        )
+        assert response.status_code == 201, response.text
+    old = use_cases.make_snapshot(runtime.securities, runtime.evidence, changing, june, then)
+    old_json = client.get(base(changing) + f"/snapshots/{old.snapshot.id}", headers=_HEADERS).json()
+    # Ook een nieuw, vandaag gemaakt snapshot voor juni moet de oude notering gebruiken.
+    historical = snapshot(client, changing, june)
+    rate = next(v for v in historical["values"] if v["concept"] == "risicovrije_rente")
+    assert rate == next(v for v in old_json["values"] if v["concept"] == "risicovrije_rente")
+    assert (rate["value"], rate["currency"], rate["sources"][0]["position"]) == ("0.03", "EUR", 2)
+    current = snapshot(client, changing)
+    assert (
+        next(v for v in current["values"] if v["concept"] == "risicovrije_rente")["value"] == "0.04"
+    )
+    doc = docs[eur]
+    ordinary = _upload(client, eur, b"Afgeschermd dossierdocument.")
+    params = {"snapshot_id": old_json["id"]}
+    listed = client.get(base(changing) + "/documents", headers=_HEADERS).json()
+    assert doc not in {d["id"] for d in listed}
+    listed = client.get(base(changing) + "/documents", params=params, headers=_HEADERS).json()
+    assert {d["id"] for d in listed} == {doc}
+    assert listed[0]["origins"][0]["requested_url"] == "https://bron.example/rente"
+    for suffix in ("", "/passages/2"):
+        path = base(changing) + f"/documents/{doc}" + suffix
+        assert client.get(path, headers=_HEADERS).status_code == 404
+        assert client.get(path, params=params).status_code == 401
+        opened = client.get(path, params=params, headers=_HEADERS)
+        assert opened.status_code == 200, opened.text
+        if suffix:
+            assert opened.json()["text"] == "Rente 0.03, gepubliceerd op 1 juni 2026."
+        else:
+            assert b"Rente 0.03" in opened.content
+        # Noch een ander snapshot, noch een ongebruikte bron verleent toegang.
+        for snapshot_id in (current["id"], snapshot(client, eur)["id"], str(uuid4())):
+            assert (
+                client.get(path, params={"snapshot_id": snapshot_id}, headers=_HEADERS).status_code
+                == 404
+            )
+        for unused in (ordinary, docs[usd]):
+            assert (
+                client.get(
+                    base(changing) + f"/documents/{unused}" + suffix,
+                    params=params,
+                    headers=_HEADERS,
+                ).status_code
+                == 404
+            )
+    wrong_list = client.get(base(eur) + "/documents", params=params, headers=_HEADERS)
+    assert wrong_list.status_code == 404
+    unlocked = client.post(
+        "/api/v1/auth/unlock", json={"key": _KEY}, headers={"Origin": "http://aimm-test.localhost"}
+    )
+    assert unlocked.status_code == 204, unlocked.text
+    assert client.get(base(changing) + f"/documents/{doc}", params=params).status_code == 200
+    assert (
+        client.get(base(changing) + f"/documents/{doc}/passages/2", params=params).status_code
+        == 200
+    )
+    assert (
+        client.get(base(changing) + f"/snapshots/{old.snapshot.id}", headers=_HEADERS).json()
+        == old_json
+    )
+    assert calls == []

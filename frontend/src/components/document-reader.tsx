@@ -13,9 +13,9 @@ type State = { status: "loading" } | { status: "ready"; text: string } |
 // komt de lezer in beeld zodra de eerste passage geladen of mislukt is: pas dan ligt de
 // indeling vast. De tekst scrolt in een eigen vlak, zodat de balk met Vorige en Volgende
 // in beeld blijft; een te lange regel breekt af.
-export function DocumentReader({ securityId, documentId, filename, pdf, total, start = 1, reveal = false, onLocked, onClose }: {
+export function DocumentReader({ securityId, documentId, filename, pdf, total, snapshotId, start = 1, reveal = false, onLocked, onClose }: {
   securityId: string; documentId: string; filename: string; pdf: boolean; total: number;
-  start?: number; reveal?: boolean; onLocked: () => void; onClose: () => void;
+  snapshotId?: string; start?: number; reveal?: boolean; onLocked: () => void; onClose: () => void;
 }) {
   const [position, setPosition] = useState(() => Math.max(1, Math.min(total, start)));
   const [draft, setDraft] = useState(() => String(Math.max(1, Math.min(total, start))));
@@ -28,7 +28,7 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, s
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   useEffect(() => {
     const controller = new AbortController();
-    getDocumentPassage(securityId, documentId, position, controller.signal).then(
+    getDocumentPassage(securityId, documentId, position, controller.signal, snapshotId).then(
       (passage) => {
         if (!controller.signal.aborted) setState({ status: "ready", text: passage.text });
       },
@@ -41,7 +41,7 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, s
       },
     );
     return () => controller.abort();
-  }, [securityId, documentId, position, retry]);
+  }, [securityId, documentId, position, retry, snapshotId]);
 
   // Eenmalig, direct (niet vloeiend): een latere verschuiving van de pagina breekt het niet af.
   useEffect(() => {

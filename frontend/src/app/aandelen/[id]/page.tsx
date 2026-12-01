@@ -3,11 +3,11 @@ import { SecurityDossier } from "@/components/security-dossier";
 type Search = Record<string, string | string[] | undefined>;
 
 // `?document=<id>&positie=<n>` opent de leesweergave op die pagina of passage.
-function opened(search: Search): { documentId: string; position: number } | null {
-  const { document, positie } = search;
+function opened(search: Search): { documentId: string; position: number; snapshotId?: string } | null {
+  const { document, positie, snapshot } = search;
   const position = Number(positie);
   if (typeof document !== "string" || !Number.isInteger(position) || position < 1) return null;
-  return { documentId: document, position };
+  return { documentId: document, position, snapshotId: typeof snapshot === "string" ? snapshot : undefined };
 }
 
 export default async function DossierPage({ params, searchParams }: {

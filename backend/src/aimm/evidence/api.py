@@ -2019,6 +2019,25 @@ class Evidence:
             raise DocumentNotFoundError
         return document.security_id
 
+    def snapshot_documents(self, company_id: UUID, snapshot_id: UUID) -> list[Document]:
+        """Alleen documenten die het snapshot van deze onderneming werkelijk gebruikt.
+
+        De vastgelegde bron bepaalt de eigenaar, onafhankelijk van de huidige valuta.
+        """
+        snapshot = self.snapshot(company_id, snapshot_id)
+        documents = {}
+        for value in snapshot.values:
+            for source in value.sources:
+                if source.document_id is None:
+                    continue
+                observation = self._store.manual_observation(UUID(source.origin))
+                if observation is None or observation.document_id != source.document_id:
+                    continue
+                found = self._store.document(observation.document_security_id, source.document_id)
+                if found is not None:
+                    documents[source.document_id] = found[0]
+        return sorted(documents.values(), key=lambda d: (d.added_at, d.id), reverse=True)
+
     def protect_currency_document(self, document: Document) -> None:
         if document.validity_currency is not None and any(
             b.kind == "snapshot" for b in self._store.document_use(document.id).blockers
@@ -2065,7 +2084,7 @@ class Evidence:
         document = self._store.lock_document(owner, observation.document_id, exclusive=True)
         if document is None or document.withdrawn_at is not None:
             raise InvalidObservationError("Document ontbreekt of is ingetrokken")
-        if document.validity_currency is not None and document.validity_currency != currency:
+        if currency is not None and document.validity_currency not in {None, currency}:
             raise InvalidObservationError("Geldigheid van document en begrip verschilt")
         extraction = document.extraction
         if (
@@ -2450,6 +2469,7 @@ class Evidence:
         reference_date: date,
         now: datetime,
         listings: SourceListings,
+        market_listings: SourceListings | None = None,
     ) -> SnapshotMade:
         """Maak in de transactie van de aanroeper een snapshot op de peildatum.
 
@@ -2460,6 +2480,9 @@ class Evidence:
         keuzes, bevestiging en controles en schrijft alleen het snapshot, met de bronregel en
         de controle-uitkomsten. Dezelfde inhoud geeft het bestaande snapshot. Een peildatum
         na vandaag geeft InvalidSnapshotError.
+
+        `market_listings` bepaalt alleen de vijf marktbegrippen, met de slotkoersvaluta op
+        de peildatum. De bestaande bronselectie voor bedrijfsdata blijft `listings`.
         """
         if reference_date > now.date():
             raise InvalidSnapshotError(f"Peildatum {reference_date} ligt in de toekomst")
@@ -2483,7 +2506,9 @@ class Evidence:
         occupied = {item.concept for item in confirmations if item.on_date == reference_date}
         occupied.update(item.concept for item in values if item.on_date == reference_date)
         market, missing = self._snapshot_market(listings.eodhd, reference_date, occupied)
-        selected, market_missing = self._market_values(company_id, listings, reference_date)
+        selected, market_missing = self._market_values(
+            company_id, market_listings if market_listings is not None else listings, reference_date
+        )
         values += market + selected
         missing += market_missing
         completeness = check_completeness(

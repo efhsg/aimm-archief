@@ -754,13 +754,24 @@ def list_documents(
         return evidence.documents(security_id)
 
 
-def document_owner(open_dossier: OpenDossier, security_id: UUID, document_id: UUID) -> UUID:
-    """Toegang via de slotkoersvaluta van het vragende dossier, ook na brondossierverwijdering."""
+def document_owner(
+    open_dossier: OpenDossier,
+    security_id: UUID,
+    document_id: UUID,
+    snapshot_id: UUID | None = None,
+) -> UUID:
+    """Toegang via een gebruikte snapshotbron of de actuele slotkoersvaluta."""
     with open_dossier() as dossier:
         try:
             security = dossier.securities.get_security(security_id)
         except SecurityNotFoundError:
             raise DocumentNotFoundError from None
+        if snapshot_id is not None:
+            documents = dossier.evidence.snapshot_documents(security.company_id, snapshot_id)
+            document = next((d for d in documents if d.id == document_id), None)
+            if document is None:
+                raise DocumentNotFoundError
+            return document.security_id
         now = datetime.now(UTC)
         return dossier.evidence.document_owner(
             security.id, document_id, _source_listings(security, now, strict=False)
@@ -1426,11 +1437,20 @@ def record_fiscal_period(
         return evidence.record_fiscal_period(company_id, period)
 
 
-def _source_listings(security: Security, now: datetime, *, strict: bool = True) -> SourceListings:
+def _source_listings(
+    security: Security,
+    now: datetime,
+    *,
+    strict: bool = True,
+    reference_date: date | None = None,
+) -> SourceListings:
     """Per bronsoort de notering zoals bij de import; Evidence leest daar zelf de waarden."""
     esef = _source_target(security, now, _REPORT_DATASET)
     try:
-        eodhd = _source_target(security, now, PROVIDER)
+        close_day = (
+            now if reference_date is None else datetime.combine(reference_date, now.timetz())
+        )
+        eodhd = _source_target(security, close_day, PROVIDER)
     except MissingProviderIdentifierError:
         if strict:
             raise
@@ -1575,9 +1595,10 @@ def make_snapshot(
     with open_securities() as securities:
         security = securities.get_security(security_id)
     listings = _source_listings(security, now, strict=False)
+    market_listings = _source_listings(security, now, strict=False, reference_date=reference_date)
     with open_evidence() as evidence:
         return evidence.make_snapshot(
-            security.company_id, reference_date or now.date(), now, listings
+            security.company_id, reference_date or now.date(), now, listings, market_listings
         )
 
 

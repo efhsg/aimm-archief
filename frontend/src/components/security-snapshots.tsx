@@ -294,7 +294,7 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
               <td className="num" data-label="Waarde">{amount.text}{unit === null && amount.unit && ` ${amount.unit}`}</td>
               <td>{provenance(value, rule?.version ?? null)}
                 {value.sources.filter((source) => source.document_id).map((source) => <div key={source.origin}>
-                  <Link href={`/aandelen/${securityId}?document=${source.document_id}&positie=${source.position}`}>
+                  <Link href={`/aandelen/${securityId}?document=${source.document_id}&positie=${source.position}&snapshot=${snapshot.id}`}>
                     {source.source_path}</Link>{source.reason && <> · {source.reason}</>}
                 </div>)}
               </td>

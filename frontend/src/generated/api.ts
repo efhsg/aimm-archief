@@ -4611,7 +4611,9 @@ export interface operations {
     };
     list_documents_api_v1_securities__security_id__documents_get: {
         parameters: {
-            query?: never;
+            query?: {
+                snapshot_id?: string | null;
+            };
             header?: never;
             path: {
                 security_id: string;
@@ -4792,7 +4794,9 @@ export interface operations {
     };
     download_document_api_v1_securities__security_id__documents__document_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                snapshot_id?: string | null;
+            };
             header?: never;
             path: {
                 security_id: string;
@@ -5274,7 +5278,9 @@ export interface operations {
     };
     get_passage_api_v1_securities__security_id__documents__document_id__passages__position__get: {
         parameters: {
-            query?: never;
+            query?: {
+                snapshot_id?: string | null;
+            };
             header?: never;
             path: {
                 security_id: string;
