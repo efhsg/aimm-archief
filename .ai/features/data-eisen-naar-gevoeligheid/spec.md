@@ -22,7 +22,8 @@ volgt deze spec en [ui.md](../../../.claude/rules/ui.md).
 2. **Buffer apart.** Dezelfde afstand voor het bufferpad, in alle scenario’s en jaren tegelijk, als aanname.
 3. **Zekerheid.** ‘analistinvoer’ bij reden zonder snapshotverwijzing. Uit snapshot: ‘keuze’ of ‘afgeleid’
    volgens opgeslagen herkomst, anders ‘bevestigd’ vanaf twee bronnen en ‘één bron’ bij één.
-4. **Rangorde.** Bronposten alleen op oplopende afstand. Bij gelijke afstand de volgorde uit 1. De eerste met afstand is de eerste broncontrole.
+4. **Rangorde.** Bronposten alleen op oplopende afstand. Bij gelijke afstand de volgorde uit 1. Posten zonder afstand
+   onderaan, in de volgorde uit 1. De eerste met afstand is de eerste broncontrole.
 5. **Analyse.** Neutraal blok ‘Eerste broncontrole’ onder de uitkomst:
    - kop ‘`<Post>` ligt het dichtst bij een omslag.’
    - ‘Is `<post>` `<afstand>` hoger|lager, `<waarde dan>` in plaats van `<waarde>`, dan wordt de modelzone `<zone>`.’
