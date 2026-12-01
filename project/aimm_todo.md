@@ -63,6 +63,8 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 - [ ] **Eerste analyse opstellen.** Eén klik in tabblad Analyse laat AIMM voor elk aandeel met een toegelaten snapshot de eerste analyse opstellen, met een reden per aanname; nu kan alleen een agent via de CLI dat. [Spec](../.ai/features/eerste-analyse-opstellen/spec.md)
 
+- [ ] **Overzicht rond kwaliteit en prijs.** Overzicht toont kwaliteit, prijs en persoonlijke beslissing elk in een eigen kaart, uit de nieuwste analyse en het snapshot; nu toont het vooral de stand van de gegevens. Na Eerste analyse opstellen. [Spec](../.ai/features/overzicht-kwaliteit-prijs/spec.md)
+
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
 
