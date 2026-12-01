@@ -1,107 +1,127 @@
-# Herstelverslag — Boekjaar bij ontbrekende marktbron
+# Uitvoeringsverslag R3-F1 — Ahold-marktinvoer
 
-Deze stap herstelt uitsluitend R1-F1, uitgevoerd op 1 december 2026.
-De spec is niet gewijzigd; SHA-256:
+Uitgevoerd op 1 december 2026, uitsluitend voor R3-F1. Dit verslag beschrijft de
+handelingen en waarnemingen van deze stap. Productcode en spec zijn ongewijzigd.
+De SHA-256 van `spec.md` is
 `7e6ccc439edd4339bb4b40b3d1a086137d9ac64a4c52ccb7b1838b84a3393772`.
 
 ## Regel, herstel en bewijs
 
-| Vereiste | Herstel en waargenomen bewijs |
+R3-F1 raakt de meetbare Ahold-ketenproef: `marktinvoer` moet na `marktbegrippen`
+en `ouderrun` een run zonder aangeleverde `markt` opleveren, met vier vindplaatsen,
+de bètaberekening en nul verschillen bij herhaling. De eerdere foutinformatie
+bewees daarvoor geen schending van een productregel, maar miste uitvoeringsbewijs.
+
+| Regel binnen deze opdracht | Handeling en waargenomen bewijs |
 |---|---|
-| Resultaat 2: weigeren met begrip en boekjaar, zonder run | Bij ontbrekende `markt` controleert `los_op` nu eerst de bestaande marktbronselectie. Daardoor kan een ontbrekende snapshotkoers of aandelenstand niet eerder stranden bij `p0` of `opening.aandelen` met alleen een peildatum. De fout noemt nu het ontbrekende begrip en boekjaar 2025. De bestaande test `test_ontbrekend_begrip_noemt_begrip_en_boekjaar` loopt via `Runs.maak` voor alle acht begrippen, zowel met analistinvoer als met snapshotverwijzingen voor koers en aandelen, en controleert dat `RunStore.add` niet is aangeroepen. Vóór de codewijziging faalden precies de twee gevallen met ontbrekende koers/aandelen en snapshotverwijzingen; daarna slagen ze. |
-| Relevante grenzen van resultaat 2 | `test_weigering_noemt_begrip_en_boekjaar` gebruikt nu eveneens snapshotverwijzingen en controleert aanvullend koers/aandelen op een andere datum. De bestaande gevallen voor negatieve schuld, niet-positieve beurswaarde, een oudere schuldstand en verschillende valuta blijven slagen, inclusief geen opslag. De testfixture draagt nu de juiste eenheden voor koers en aandelen om deze verwijzingen werkelijk te kunnen oplossen. |
-| Resultaat 4 en beschermde invariant: expliciete markt en bestaande runs behouden | De volgordewijziging geldt voor automatische marktinvoer. De bestaande test `test_oplossen_vult_alleen_ontbrekende_markt_en_behoudt_aannames` slaagt. De vierjarige CLI-keten `test_cli_bewaart_markt_herhaalt_en_herlaadt_voor_opvolger` slaagt: snapshotkoers en aandelen, vier bronwaarden, HTTP-detail, eigen markt bij opvolgers, behoud van ouderrun en snapshot, gelijke invoerhash bij expliciete markt en nul verschillen bij herhaling. Ook de 24 bestaande opslagtests slagen. |
+| De bestaande basisroute gebruiken met passende sleutel, geldigheidsduur en vingerafdruk | De actuele sleutel berekend en vervolgens door het ongewijzigde sleutelmechanisme bevestigd: `6c49f1ab5d542ad4`. De aanwezige opname onder een andere sleutel niet gebruikt. Eén koude opbouw uitgevoerd; daarna de nieuwe opname via de bestaande warme route teruggezet. De teruggezette database, bronbestanden en toetsinvoer hebben dezelfde vingerafdruk als de koude opbouw. |
+| Het bestaande aannamebestand moet de ketenstap bereiken | De koude opbouw slaagde, maar de proef stopte daarna bij `lees_document`: de algemene logfunctie `run` voert opdrachten met stdin vanaf `/dev/null` uit. De omleiding buiten `must` bereikte Python daardoor niet. Alleen in `stap_marktinvoer` is de bestaande Docker-aanroep in een functie gezet die het bestaande bestand intern op stdin opent, overeenkomstig `analyse_stdin`. Dezelfde keten faalde vóór deze wijziging met `JSONDecodeError` en slaagt erna met exit 0. Er zijn geen eisen of asserties gewijzigd. |
+| Resultaat 3 en 4: ontbrekende markt uit één eigen snapshot, met bronnen en datums | De bestaande `marktinvoer-proef.py` draait de ouderinvoer zonder `markt`, met snapshotverwijzingen voor koers en aandelen. Zij controleert behoud van het snapshot, de vier opgeslagen bronwaarden, de vijf bèta-invoerwaarden en de detailrespons. De uitvoering slaagt; bronnen en datums staan hieronder. |
+| De bestaande Ahold-invoer met expliciete markt blijft uitvoerbaar | De bestaande ketenstap `ouderrun` draait op de teruggezette echte bedrijfsdata. `aimm analyse herhaal 7b9d1f1c-47fb-47f0-afe6-9fa7bf892b63` geeft `0 verschillen`. |
+| De marktinvoerrun is herhaalbaar en op de pagina te volgen | `aimm analyse herhaal 71650891-4c1f-4548-96a7-3bb75bd56e22` geeft `0 verschillen`. Chromium opent de run, ontgrendelt, opent “Waarom deze uitkomst” en leest de vier marktrijen als tekst. Alle vier eigen peildatums en de volledige bètabronreden zijn zichtbaar zonder document te openen. |
+
+## Basismomentopname en bronbeschikbaarheid
+
+De gedeelde runnercache bevatte bij de eerste inspectie alleen
+`a76dcd582666aecd`, gemaakt op **1 december 2026 om 14:05:12 UTC**. Die opname
+viel binnen zeven dagen en haar opgeslagen vingerafdruk klopte, maar haar sleutel
+paste niet bij de huidige versie en instellingen. Zij is niet hernoemd of gebruikt.
+Er was in de beschikbare cache geen opname voor `6c49f1ab5d542ad4`.
+Inspectie: [r3-f1-basisinspectie.log](../../../../artifacts/r3-f1-basisinspectie.log).
+
+De beschikbare foutinformatie van de eerdere downloads bevatte geen
+`Retry-After`; de bestaande transportlaag bewaart deze header niet. Deze stap deed
+één koude poging, gestart om **18:06:47 UTC**. Alle vijf ESEF-downloads slaagden
+om **18:07:48 UTC**, inclusief filing `23719`, boekjaar tot `2025-12-28`, met
+57 waarnemingen en downloadhash
+`b86b295989b062eb013ddc7277e1d3347ba15b0e864d710375511f015af86e25`.
+Ook EODHD-koersen, fundamentals en de vijf Q4-documenten zijn in deze poging geladen.
+Er was geen nieuwe 429 en geen tweede koude import.
+
+De bestaande route bewaarde de basis op **18:09:51 UTC** onder sleutel
+`6c49f1ab5d542ad4`, met vijf bronbestanden en vingerafdruk
+`6c658af7d234a6796d5e44bae9cf84a781e8ba9952a614dfca2f51d942c79018`.
+Na het stdin-herstel is deze opname op **18:11:34 UTC** via de bestaande route
+teruggezet, ruim binnen zeven dagen. De vingerafdrukcontrole slaagde om
+**18:11:38 UTC**. Het teruggezette Q4-brondocument kon ook weer worden geopend
+met dezelfde inhoudshash. De leveranciers- en AI-toegang waren vervolgens gesloten.
+
+De vijf marktbegrippen komen, zoals in de bestaande ketenproef, uit de aangeleverde
+bronnotities in `backend/tests/fixtures/market-observations.json`; deze stap heeft
+hun externe publicaties niet opnieuw opgehaald. Koersen, fundamentals, ESEF en
+Q4-documenten kwamen uit de koude bronopbouw.
+
+## Run, vier marktwaarden en vindplaatsen
+
+[Open de Ahold-run](http://pm36-wt292-2147ba.localhost:8505/aandelen/075335e6-c8d3-4dd8-acc9-db96478d2ab6#analyse/71650891-4c1f-4548-96a7-3bb75bd56e22).
+Open daar **Waarom deze uitkomst → Marktinvoer**.
+
+- Run: `71650891-4c1f-4548-96a7-3bb75bd56e22`.
+- Eigen snapshot: `1a6d538e-35cf-4cfa-97da-7b820eefc829`, peildatum **28 november 2026**.
+- Beproefde bronversie: `eb70a71a35742a8a93228735ef8a43b4a8e6b12f`.
+
+| Marktwaarde | Opgeslagen waarde | Eigen peildatum | Vindplaats in de run |
+|---|---|---|---|
+| Risicovrije rente | `0.035014` (3,5014%) | 19 november 2026 | `risicovrije_rente.txt`, passage 1, datum `2026-11-19` |
+| Bèta | `1.001462166782991491835132662339362` | 27 november 2026 | Berekeningsreden met de vijf onderstaande bronwaarden en hun vindplaatsen |
+| ERP | `0.0463` (4,63%) | 1 november 2026 | `erp.txt`, passage 1, datum `2026-11-01` |
+| Impliciet indexrendement | `0.078` (7,8%) | 10 maart 2026 | `impliciet_indexrendement.txt`, passage 1, datum `2026-03-10` |
+
+### Vijf bronwaarden van de bèta
+
+| Invoer | Waarde | Brondatum | Vindplaats |
+|---|---|---|---|
+| Ongeleverde sectorbèta | `0.70` | 9 januari 2026 | `ongeleverde_sectorbeta.txt`, passage 1; Damodaran Europa, Retail (Grocery and Food), Unlevered beta zonder kascorrectie |
+| Wettelijk belastingtarief | `0.258` | 17 december 2025 | `wettelijk_belastingtarief.txt`, passage 1; bronnotitie verwijst naar PDF-pagina 22, tabel 26, tweede schijf voor 2026 |
+| Bruto schuld totaal, afgesloten boekjaar 2025 | `18403000000.00 EUR` | 28 december 2025 | EODHD `Financials.Balance_Sheet.yearly.2025-12-31.shortLongTermDebtTotal` |
+| Slotkoers | `35.99 EUR` | 27 november 2026 | EODHD `2026-11-27.close` |
+| Uitstaande aandelen | `881000000` | 30 september 2026 | EODHD `outstandingShares.quarterly.0.shares` |
+
+De koers en aandelenstand zijn de waarden uit het runsnapshot op 28 november;
+hun feitelijke brondatums blijven respectievelijk 27 november en 30 september.
+De bèta gebruikt **27 november 2026**, de nieuwste datum van haar vijf invoerwaarden.
+
+```text
+Beurswaarde = 35.99 × 881000000 = 31707190000.00 EUR
+D/E = 18403000000.00 / 31707190000.00
+    = 0.5804046337754938233252457881004277
+β = 0.70 × (1 + (1 − 0.258) × 18403000000.00 / (35.99 × 881000000))
+  = 1.001462166782991491835132662339362
+```
+
+De opgeslagen bètabronreden bevat de formule, alle vijf waarden, hun vindplaatsen
+en datums. De uitgelezen API-gegevens, inclusief document-ID's, staan in
+[r3-f1-run-en-bronnen.json](../../../../artifacts/r3-f1-run-en-bronnen.json).
+De werkelijk weergegeven tekst staat in
+[r3-f1-pagina.log](../../../../artifacts/r3-f1-pagina.log).
 
 ## Gewijzigde bestanden
 
-- `backend/src/aimm/analytics/_run_input.py`: bestaande marktselectie vóór het oplossen van gewone snapshotverwijzingen uitvoeren als `markt` ontbreekt; daarna beide herkomsten samenvoegen.
-- `backend/tests/test_marktinvoer.py`: bestaande bronregeltests via de runroute uitbreiden met snapshotverwijzingen en datumgrenzen; fixture-eenheden corrigeren.
-- Dit verslag: uitsluitend uitvoering en bewijs van deze herstelstap.
+- `scripts/verify-ahold-keten-live.sh`: alleen de stdin-doorvoer bij `stap_marktinvoer`.
+- `.ai/features/02a-marktinvoer-uit-snapshot/implementation/report.md`: dit verslag vervangt het verslag van eerdere stappen.
+
+De aanvullende uitlezingen en de tijdelijke browserproef staan onder het genegeerde
+`artifacts/`. Er zijn geen producttests, productcode, spec of bronnotities gewijzigd.
 
 ## Uitgevoerde controles
 
-De backendcommando's hieronder zijn vanuit `backend/` uitgevoerd. Alle logpaden zijn relatief aan de worktreeroot.
+Alle opdrachten zijn vanuit de gebonden worktreeroot uitgevoerd. Voor beide
+ketenopdrachten stond `PROMPTMANAGER_TASK_PATH` op
+`.ai/features/02a-marktinvoer-uit-snapshot` en gold `timeout -k 10 1500`.
 
-| Commando | Waargenomen resultaat | Log |
+| Opdracht | Waargenomen resultaat | Log/bewijs |
 |---|---|---|
-| `uv run --locked pytest tests/test_marktinvoer.py -q` vóór de codewijziging | Exit 1; 2 gefaald, 25 geslaagd. Beide fouten missen boekjaar 2025 bij ontbrekende koers/aandelen met snapshotverwijzingen. | `artifacts/r1-f1-unit-voor.log` |
-| `uv run --locked pytest tests/test_marktinvoer.py tests/test_nieuwe_analyse.py tests/test_analytics.py -q` na de wijziging | Exit 0; 118 geslaagd. | `artifacts/r1-f1-unit.log` |
-| `uv run --locked ruff format --check src/aimm/analytics/_run_input.py tests/test_marktinvoer.py` | Exit 0; beide bestanden correct geformatteerd. | `artifacts/r1-f1-format.log` |
-| `uv run --locked ruff check src/aimm/analytics/_run_input.py tests/test_marktinvoer.py` | Exit 0; geen fouten. | `artifacts/r1-f1-ruff.log` |
-| `uv run --locked mypy src/aimm/analytics/_run_input.py tests/test_marktinvoer.py` | Exit 0; geen fouten in twee bestanden. | `artifacts/r1-f1-mypy.log` |
+| `sh scripts/verify-ahold-keten-live.sh --acceptatie`, vóór stdin-herstel | Exit 1. Koude basisopbouw geslaagd; `marktinvoer` stopt op leeg stdin met `JSONDecodeError`. | [Koude poging](../../../../artifacts/verify-ahold-keten-live-20261201T180647Z.log) |
+| `sh scripts/verify-ahold-keten-live.sh --acceptatie`, na stdin-herstel | Exit 0. Warme basis met gelijke vingerafdruk; `marktbegrippen`, `ouderrun` en `marktinvoer` uitgevoerd. Beide runs geven `0 verschillen`. Scriptduur 86,5 s. | [Volledige geslaagde keten](../../../../artifacts/verify-ahold-keten-live-20261201T181118Z.log) |
+| `docker compose --profile tools run --build --rm -T --no-deps e2e node --input-type=module - <effect> <run> < artifacts/r3-f1-pagina.mjs`, met de identifiers hierboven | Exit 0. Vier zichtbare marktrijen met hun eigen datums en de volledige bètabronreden, zonder document te openen. | [Browserproef](../../../../artifacts/r3-f1-pagina.mjs), [tekstlog](../../../../artifacts/r3-f1-pagina.log) |
+| Eenmalige geauthenticeerde GET-uitlezing via de lokale API van run, snapshot en documenten | Exit 0; vijf gebruikte bètabronwaarden en vier marktwaarden vastgelegd. | [API-uitlezing](../../../../artifacts/r3-f1-run-en-bronnen.json) |
+| `sh -n scripts/verify-ahold-keten-live.sh` | Exit 0. | Runspoor |
+| `sh scripts/verify-select.sh --check` | Exit 0; koppeling van negen verify-scripts volledig. | Runspoor |
+| `sh scripts/verify-select.sh f44bb32aabe899b5126623f99056b2cb70fc5861` | Exit 0; selecteert `sh scripts/check.sh`. | Runspoor |
+| `git diff --check` voor script en verslag | Exit 0. | Runspoor |
+| Eenmalige Markdown-controle van het verslag | Exit 0; codeblokken gesloten en alle lokale links verwijzen naar bestaande bestanden. | Runspoor |
+| `sha256sum .ai/features/02a-marktinvoer-uit-snapshot/spec.md` | Geaccepteerde SHA-256 ongewijzigd. | Runspoor |
 
-Vanuit de worktreeroot:
-
-| Commando | Waargenomen resultaat | Log |
-|---|---|---|
-| `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_marktinvoer_integration.py tests/test_runopslag_integration.py` | Exit 0; 25 geslaagd in 33,88 s. Acht SQLAlchemy-deprecatiewaarschuwingen over bestaande `Result.tuples()`-aanroepen in de Equity Intelligence-adapter. | `artifacts/r1-f1-integration.log` |
-| `sh scripts/verify-select.sh` | Exit 0; selecteert laag 1 en de integratiesuite. Conform de Build-opdracht zijn alleen gerichte controles lokaal uitgevoerd. | Uitvoer in het runspoor. |
-| `sh scripts/verify-select.sh --check` | Exit 0; koppeling van negen verify-scripts volledig. | `artifacts/r1-f1-select.log` |
-| `git diff --check` | Exit 0; geen whitespacefouten. | Uitvoer in het runspoor. |
-
-## Resterende punten
-
-De volledige `sh scripts/check.sh`, volledige integratiesuite en live-Ahold-proef zijn in deze stap niet uitgevoerd.
-De uitgevoerde ketenproef gebruikt synthetische leveranciersdata en aangeleverde marktbronnotities.
-R1-F2 valt buiten deze herstelopdracht en is niet gewijzigd.
-Het genoemde `project/aimm_development_standards.md` ontbreekt in deze worktree; de aanwezige coderegels en architectuur zijn gevolgd.
-
-## Herstel R2-F1 — Eigen peildatum per marktwaarde
-
-Uitgevoerd op 1 december 2026. Deze vervolgopdracht herstelt uitsluitend de
-datumweergave in `MarketInputs`. De geaccepteerde spec is ongewijzigd; de
-waargenomen SHA-256 blijft
-`7e6ccc439edd4339bb4b40b3d1a086137d9ac64a4c52ccb7b1838b84a3393772`.
-
-### Vereiste en bewijs
-
-| Vereiste | Waarom die nu geldt en welk bewijs dit toont |
-|---|---|
-| Resultaat 3: rente, bèta, ERP en indexrendement tonen elk hun eigen peildatum | `MarketInputs` accepteert `jaar`, `maand` en `dag` als getallen of numerieke strings. De bestaande opbouw van de datum en `formatDate` blijven in gebruik. Een representatief, synthetisch fragment van de detailrespons onder `omgekeerde_toets.vaste_invoer.markt` bevat vier verschillende datums. De echte React-component en de echte formatter zijn als tekst gerenderd: rente 2 jan 2026, bèta 28 nov 2026, ERP 7 sep 2026 en indexrendement 31 dec 2025. De proef controleert per rij precies één eigen peildatum en behoud van de brontekst, met strings, getallen en gemengde datumdelen. Maand en dag met één cijfer worden meegenomen. |
-| Regressiebewijs voor R2-F1 | Dezelfde renderproef faalt vóór de wijziging met `strings: Risicovrije rente mist eigen peildatum 2 jan 2026` (exit 1). Na de wijziging slagen alle twaalf rijcontroles (exit 0). |
-| Beschermde invarianten | Alleen de typecontrole in de weergave verandert. Snapshot, runopslag, berekening en invoerhash worden niet gewijzigd. De renderproef gebruikt geen database, leverancier of LLM en bewijst geen live-Ahold-keten. |
-
-De proef staat uitsluitend onder het genegeerde `artifacts/`; er is geen permanente
-presentatietest of nieuwe afhankelijkheid toegevoegd.
-
-### Bestanden in deze herstelstap
-
-- `frontend/src/components/security-analyses.tsx`: datumdelen als getal of numerieke string accepteren.
-- `.ai/features/02a-marktinvoer-uit-snapshot/implementation/report.md`: dit uitvoeringsbewijs en de open overdracht.
-- `project/aimm_todo.md`: de bestaande taakregel verwijst ook naar dit verslag; de taak blijft open voor acceptatie.
-
-### Uitgevoerde gerichte controles
-
-Alle commando's zijn vanuit de worktreeroot uitgevoerd, behalve de twee
-frontendcommando's, die vanuit `frontend/` zijn uitgevoerd.
-
-| Commando | Waargenomen resultaat | Log/bewijs |
-|---|---|---|
-| `node artifacts/r2-f1-render.cjs` vóór herstel | Exit 1; ontbrekende peildatum bij datumdelen als strings. | `artifacts/r2-f1-render-voor.log` |
-| `node artifacts/r2-f1-render.cjs` na herstel | Exit 0; vier eigen datums en bronteksten behouden bij alle drie de representaties. | `artifacts/r2-f1-render.log`; invoer: `artifacts/r2-f1-detail.json`; gerenderde tekst: `artifacts/r2-f1-strings.html`, `artifacts/r2-f1-numbers.html`, `artifacts/r2-f1-mixed.html` |
-| `pnpm exec tsc --noEmit` | Exit 0. | `artifacts/r2-f1-typecheck.log` |
-| `pnpm exec eslint src/components/security-analyses.tsx` | Exit 0. | `artifacts/r2-f1-eslint.log` |
-| `git diff --check` vóór verslagaanvulling | Exit 0. | Runspoor. |
-| `sh scripts/verify-select.sh` | Exit 0; selecteert laag 1 en integratiesuite voor de totale branch. | Runspoor; volledige runs blijven conform Build-opdracht bij de server. |
-| `sha256sum .ai/features/02a-marktinvoer-uit-snapshot/spec.md` | Geaccepteerde hash ongewijzigd. | Runspoor. |
-
-### Open overdracht: serverchecks, review en Ahold
-
-Voor deze herstelde versie zijn groene serverchecks en een onafhankelijke Review
-PASS nog niet waargenomen. De bouwer claimt geen reviewoordeel. Laat na de
-serverchecks een andere sessie `/review-changes` uitvoeren. Daarna moet de server
-de reeds gevraagde `sh scripts/verify-ahold-keten-live.sh --acceptatie` op deze
-herstelde versie draaien, met `PROMPTMANAGER_TASK_PATH` gericht op
-`.ai/features/02a-marktinvoer-uit-snapshot`. De bestaande momentopnameroute van
-het script is intact; er is geen alternatieve import- of acceptatieroute gebouwd.
-
-De eerdere, door de server gemelde Ahold-poging strandde op HTTP 429 bij alle vijf
-ESEF-pakketten (1 december 2026, 17:50:44 UTC), zoals ook zichtbaar in het bestaande
-`artifacts/acceptatie/verify-ahold-keten-live.log`. Deze herstelstap heeft geen nieuwe
-live-poging gedaan: eerst moeten de gevraagde serverchecks en Review PASS volgen.
-Een run-URL, vier live-vindplaatsen, live-bètaberekening en nul verschillen bij
-herhaling op deze versie zijn daarom nog niet bewezen.
-
-Als die acceptatie koud moet opbouwen en opnieuw HTTP 429 krijgt: respecteer
-`Retry-After` als die beschikbaar is en doe hooguit één herpoging na een pauze.
-Een aanhoudende 429 is een externe blokkade voor het acceptatiebewijs, geen PASS.
+De volledige laag 1 en integratiesuite zijn in deze stap niet uitgevoerd, volgens
+de Build-opdracht. In de uitgevoerde Ahold-keten is geen resterende uitvoeringsfout
+waargenomen; de HTTP-429-blokkade trad in de ene koude poging niet meer op.
