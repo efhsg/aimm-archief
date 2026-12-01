@@ -5,8 +5,9 @@ Proef: Ahold Delhaize, 20 november 2026.
 
 **Vereiste kwaliteit** — V9. Analytics herrekent met de rekenkern en A.10 zoals het
 [gevoeligheidsraster](../.archive/gevoeligheidsraster/spec.md). API, scherm en rapport tonen opgeslagen
-waarden. Geen AI. [Canvas](https://claude.ai/artifact/AsvuQuQctxWdqC2rELB8B7)
-volgt deze spec en [ui.md](../../../.claude/rules/ui.md).
+waarden. Geen AI. Synchroon in de nieuwe analyse.
+Ontwerp volgens [canvas](https://claude.ai/artifact/AsvuQuQctxWdqC2rELB8B7) en
+[ui.md](../../../.claude/rules/ui.md); bij verschil met het canvas geldt deze spec.
 
 ## Resultaat
 
@@ -14,7 +15,8 @@ volgt deze spec en [ui.md](../../../.claude/rules/ui.md).
    en `ev_posten` (kortlopende beleggingen, minderheidsbelangen) telt de kleinste relatieve wijziging
    tot ±50% in stappen van 0,01 procentpunt die de modelzone wijzigt. Overige invoer blijft vast.
    Zoek per richting met bisectie op die stappen naar de grens van de beginzone; dat neemt aan dat
-   de beginzone na een wissel niet terugkeert.
+   de beginzone na een wissel niet terugkeert. Bepaal de zone per stap alleen uit scenario’s, weging
+   en A.10, zonder omslag-kₑ en omgekeerde toets.
    Geblokkeerd telt als eindzone. Bewaar afstand, waarde bij omslag, eindzone en richting volgens
    de bedragen. Toon afstand op 0,01 procentpunt. Zonder omslag ‘geen omslag binnen 50%’.
    Vastgelegde nul: toon de rij met afstand ‘niet van toepassing’.
@@ -47,6 +49,7 @@ Samenhangende posten tegelijk wijzigen. Marge, verkoopmultiple en kₑ: die dekk
   in beide richtingen tot ±50%. KOPEN bij omzet 2,97% hoger, aandelen 4,44% lager, bruto schuld 8,33% lager of
   werkkapitaal 38,50% hoger. Geblokkeerd bij kas 29,04% lager of buffer 40,93% hoger. Kortlopende beleggingen
   ‘geen omslag binnen 50%’. Minderheidsbelangen ‘niet van toepassing’. KOPEN op getoonde omzetafstand, HOUDEN één stap dichterbij.
+  De afstanden kosten hoogstens 10 s.
 - **Faalgevallen (1 en 5).** Ahold-P/FCFE, houdgrens uit, geen blokkade: Analyse en PDF tonen
   ‘niet van toepassing’ met ‘Houdgrens uitgeschakeld.’ en de vijf `opening`-posten zonder afstanden,
   buffer apart. Analyse toont ‘Alle posten (5)’. Een unittest met bruikbare beginzone en geen omslag binnen 50%

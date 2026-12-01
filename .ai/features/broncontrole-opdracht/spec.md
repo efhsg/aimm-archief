@@ -5,7 +5,7 @@ geschikte post. Overname maakt een variant met waarde en vindplaats. Ahold-proef
 
 **Vereiste kwaliteit** — [Aanbevelingsopdracht](../.archive/aanbeveling-opdracht/spec.md) voor zoeken op
 snapshotpeildatum en extractie. Ontwerp volgens [ui.md](../../../.claude/rules/ui.md) en
-[desktopartboard Analyse](https://claude.ai/artifact/AsvuQuQctxWdqC2rELB8B7).
+[desktopartboard Analyse](https://claude.ai/artifact/AsvuQuQctxWdqC2rELB8B7); bij verschil met het canvas geldt deze spec.
 
 ## Resultaat
 
