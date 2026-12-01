@@ -1124,7 +1124,6 @@ class _Access:
                         "/decisions",
                         "/analyses",
                         "/notes",
-                        "/fiscal-calendar",
                     )
                 ),
             )

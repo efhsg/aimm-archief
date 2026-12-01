@@ -10,8 +10,8 @@
 # Claude-beurt `Antwoord alleen: ok`; een mislukte controle stopt de proef met een reden.
 # Maakt Ahold Delhaize aan met de esef-identifier 724500C9GNBV20UYRX36 en de eodhd-identifier
 # AD.AS, importeert ESEF-filing 23719 (gratis) en de EODHD-fundamentals (één betaalde
-# data-request, ook met --provider beide), legt de boekjaren 2025 en 2024 vast en bevestigt
-# hun kwartalen zoals verify-f2.9-live.sh. Daarna voegt het via de API het Q4 2025-rapport van
+# data-request, ook met --provider beide); de boekjaren 2024 en 2025 volgen uit de filing.
+# Daarna voegt het via de API het Q4 2025-rapport van
 # Ahold Delhaize toe vanaf de vaste URL hieronder (brontype kwartaalbericht), controleert de
 # SHA-256 en wacht op tekstextractie en de figure-run van de eerste provider. Bij de tweede
 # provider trekt het eerst de automatische waarnemingen van het document in (de bestaande
@@ -161,7 +161,6 @@ report_sha=175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd
 
 # De API van het dossier, met de sleutel van de API-container. argv[1] is het effect-ID.
 # Elke uitvoerregel komt uit JSON-velden, met | tussen de velden.
-#   kwartalen         bevestigt elk kwartaalvoorstel: "BEVESTIGD|<n met 200>|<n voorstellen>"
 #   document <url> <sha256 of ->
 #                     voegt de URL toe als kwartaalbericht: "DOCUMENT|<id>" en
 #                     "SHA|<sha256 van het document>"; exit 1 als die afwijkt (niet bij -). Wacht daarna
@@ -235,16 +234,7 @@ def automatic(document_id):
             if (observation and observation["figure"] and observation["document_id"] == document_id
                     and observation["withdrawn_at"] is None):
                 yield row, observation
-if command == "kwartalen":
-    status, body = call("GET", "/fiscal-calendar")
-    proposals = body["quarter_proposals"]
-    confirmed = 0
-    for proposal in proposals:
-        answer, _ = call("POST", "/fiscal-calendar", {"kind": "kwartaal", "label": proposal["label"],
-            "start": proposal["start"], "end": proposal["end"]})
-        confirmed += answer == 200
-    line("BEVESTIGD", confirmed, len(proposals))
-elif command == "document":
+if command == "document":
     url, expected = args
     status, document = call("POST", "/documents/url", {"url": url, "source_type": "kwartaalbericht"})
     if status not in (200, 201):
@@ -466,16 +456,6 @@ run dc run --rm -T api aimm import esef "$security_id" --filing "$filing" || fai
 run dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset fundamentals ||
     fail "import fundamentals exit $rc"
 
-begin "Kalender: boekjaren 2025 en 2024 vastleggen, kwartaalvoorstellen bevestigen via de API"
-run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label 2025 \
-    --begin 2024-12-30 --einde 2025-12-28 --eodhd 2025-12-31 --bron "ESEF filing $filing" ||
-    fail "vastleggen 2025 exit $rc"
-run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label 2024 \
-    --begin 2024-01-01 --einde 2024-12-29 --bron "ESEF filing $filing" ||
-    fail "vastleggen 2024 exit $rc"
-api kwartalen
-expect_line "BEVESTIGD|8|8"
-
 document_id=
 passed=
 for provider in $providers; do
@@ -495,12 +475,8 @@ esac
 if [ -n "$acceptance_6" ]; then
     [ "$AIMM_AI_PROVIDER" = claude ] || fail "de api draait met $AIMM_AI_PROVIDER, verwacht claude"
 
-    begin "Kalender: boekjaren 2023, 2022 en 2021 vastleggen"
-    for year in "2023 2023-01-02 2023-12-31" "2022 2022-01-03 2023-01-01" "2021 2021-01-04 2022-01-02"; do
-        set -- $year
-        run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label "$1" \
-            --begin "$2" --einde "$3" --bron "jaarverslag $1" || fail "vastleggen $1 exit $rc"
-    done
+    begin "Alle ESEF-filings importeren (gratis): de boekjaren 2021 tot en met 2023"
+    run dc run --rm -T api aimm import esef "$security_id" || fail "import esef exit $rc"
 
     begin "Q4 2021-bericht toevoegen en cijfers lezen met Claude"
     api document "$interim_2021" -

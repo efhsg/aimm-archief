@@ -1,17 +1,13 @@
 #!/bin/sh
-# Live-proef F2.9 met bronregel esef-leidend-4 op echte data, alleen op aanvraag, in een
+# Live-proef F2.9 met de ESEF-bronregel op echte data, alleen op aanvraag, in een
 # eigen wegwerpproject met de code van deze werkboom; nooit aimm-dev. Maakt Ahold Delhaize
 # aan met de esef-identifier 724500C9GNBV20UYRX36 en de eodhd-identifier AD.AS op één
 # notering, importeert ESEF-filing 23719 (openbaar register, gratis) en de
-# EODHD-fundamentals (één betaalde data-request), legt de boekjaren 2025 en 2024 vast en
-# bevestigt via de API hun voorgestelde kwartalen. Daarna, alles als JSON van de API:
+# EODHD-fundamentals (één betaalde data-request); de boekjaren 2024 en 2025 volgen uit de
+# filing. Daarna, alles als JSON van de API:
 # - de bronregel: ESEF telt automatisch en een afwijkende EODHD-waarde is informatief; een
-#   EODHD-jaarwaarde zonder ESEF telt automatisch (esef-leidend-2); EODHD-kwartalen van
-#   netto-omzet tellen via de jaarsom, die van de operationele kasstroom 2025 niet
-#   (esef-leidend-3); betaald dividend zonder Q1 en Q4 telt met afgeleide nullen
-#   (esef-leidend-4); de rekencontrole per boekjaar slaagt; netto inkoop eigen aandelen
-#   2025 uit ESEF is het jaaranker voor de EODHD-kwartalen en minderheidsbelangen 2025 komt
-#   uit ESEF (esef-toelichtingen);
+#   EODHD-jaarwaarde zonder ESEF telt automatisch (esef-leidend-2); de rekencontrole per
+#   boekjaar slaagt; minderheidsbelangen 2025 komt uit ESEF (esef-toelichtingen);
 # - een eerste snapshot met die waarden;
 # - een documentafwijking: het officiële jaarverslag (gratis, SHA-256 gecontroleerd), een
 #   waarneming van 2895000001 EUR voor resultaat vóór belasting 2025 als correctie op ESEF
@@ -58,9 +54,6 @@ pdf_name=financial-statements-and-sustainability-notes.pdf
 #   kies <begrip> <periode> <waarde> <reden>
 #                            POST /choices met oorsprong en bronpad van de documentwaarde uit
 #                            GET /confirmation en de gegeven waarde; uitvoer als post
-#   kwartalen                bevestigt elk kwartaalvoorstel uit GET /fiscal-calendar via POST
-#                            /fiscal-calendar: "BEVESTIGD|<n met 200>|<n voorstellen>" en
-#                            "RESTEREND|<n>"
 #   snapshot <id>            GET /snapshots/<id>: "HTTP|<status>", "SHA|<sha256 van het
 #                            antwoord>" en per waarde "WAARDE|<begrip>|<periode>|<waarde>|
 #                            <herkomst>|<bronnen>|<reden of ->"
@@ -108,18 +101,6 @@ elif command == "kies":
     posted(*call("POST", "/choices", {"concept": concept, "period": period, "source": "document",
         "reason": reason, "origin": document["origin"], "source_path": document["source_path"],
         "value": value}))
-elif command == "kwartalen":
-    status, body = call("GET", "/fiscal-calendar")
-    proposals = body["quarter_proposals"]
-    confirmed = 0
-    for proposal in proposals:
-        answer, _ = call("POST", "/fiscal-calendar", {"kind": "kwartaal", "label": proposal["label"],
-            "start": proposal["start"], "end": proposal["end"]})
-        line("KWARTAAL", proposal["label"], proposal["start"], proposal["end"], answer)
-        confirmed += answer == 200
-    line("BEVESTIGD", confirmed, len(proposals))
-    status, body = call("GET", "/fiscal-calendar")
-    line("RESTEREND", len(body["quarter_proposals"]))
 elif command == "snapshot":
     status, body = call("GET", "/snapshots/" + args[0])
     line("HTTP", status)
@@ -173,19 +154,7 @@ run dc run --rm -T api aimm import esef "$security_id" --filing "$filing" || fai
 run dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset fundamentals ||
     fail "import fundamentals exit $rc"
 
-begin "Kalender: boekjaren 2025 en 2024 vastleggen, kwartaalvoorstellen bevestigen via de API"
-# 2024 zonder --eodhd: de bevestiging koppelt EODHD 2024-12-31 op het einde (eodhd-koppeling).
-run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label 2025 \
-    --begin 2024-12-30 --einde 2025-12-28 --eodhd 2025-12-31 --bron "ESEF filing $filing" ||
-    fail "vastleggen 2025 exit $rc"
-run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label 2024 \
-    --begin 2024-01-01 --einde 2024-12-29 --bron "ESEF filing $filing" ||
-    fail "vastleggen 2024 exit $rc"
-api kwartalen
-expect_line "BEVESTIGD|8|8"
-expect_line "RESTEREND|0"
-
-begin "Bronregel esef-leidend-4 op dezelfde lokale waarden, zonder correcties of keuzes"
+begin "ESEF-bronregel op dezelfde lokale waarden, zonder correcties of keuzes"
 api regels
 expect_line "HTTP|200"
 expect_line "REGEL|resultaat_voor_belasting|2025|leidend|ja"
@@ -194,41 +163,8 @@ expect_line "REGEL|netto_omzet|2024|leidend|ja"
 expect_line "REGEL|netto_omzet|2025|bevestigd|ja"
 # Esef-leidend-2: EODHD zonder ESEF en document telt automatisch.
 expect_line "REGEL|afschrijvingen_amortisatie|2024|leidend|ja"
-# Esef-leidend-3: de EODHD-kwartalen van netto-omzet tellen via de jaarsom, die van de
-# operationele kasstroom 2025 niet: ze tellen 4 mln te laag op.
-for year in 2024 2025; do
-    for quarter in 1 2 3 4; do
-        expect_line "REGEL|netto_omzet|$year-Q$quarter|leidend|ja"
-    done
-done
-for quarter in 1 2 3 4; do
-    expect "REGEL|operationele_kasstroom|2025-Q$quarter|één bron|"
-done
-# Mutatie werkkapitaal: ESEF geeft het jaaranker als verschil van twee tags (2025: 163 mln,
-# EODHD 164), zodat de EODHD-kwartalen via de jaarsom tellen.
-for quarter in 1 2 3 4; do
-    expect_line "REGEL|mutatie_werkkapitaal|2025-Q$quarter|leidend|ja"
-done
-# Esef-toelichtingen: netto inkoop eigen aandelen (1.008 mln, geen getagde uitgifte) geeft
-# het jaaranker 2025, zodat de EODHD-kwartalen via de jaarsom tellen; minderheidsbelangen
-# 2025 is het restant van de balans (0).
-for quarter in 1 2 3 4; do
-    expect_line "REGEL|inkoop_eigen_aandelen|2025-Q$quarter|leidend|ja"
-done
+# Esef-toelichtingen: minderheidsbelangen 2025 is het restant van de balans (0).
 expect_regex "^REGEL\|minderheidsbelangen\|2025-12-28\|[^|]+\|ja$"
-# Esef-leidend-4: Ahold betaalt dividend in Q2 en Q3; EODHD geeft voor Q1 en Q4 geen
-# waarde. Die zijn een afgeleide nul; alle acht kwartalen van betaald_dividend zijn bruikbaar.
-for year in 2024 2025; do
-    for quarter in 1 2 3 4; do
-        expect_regex "^REGEL\|betaald_dividend\|$year-Q$quarter\|(leidend|afgeleid)\|ja$"
-    done
-done
-for quarter in 1 4; do
-    expect_line "REGEL|betaald_dividend|2025-Q$quarter|afgeleid|ja"
-done
-for quarter in 2 3; do
-    expect_line "REGEL|betaald_dividend|2025-Q$quarter|leidend|ja"
-done
 # De rekencontrole omzet - kostprijs = brutomarge per boekjaar van de filing.
 expect_line "CONTROLE|$filing|2024-01-01|2024-12-29|geslaagd"
 expect_line "CONTROLE|$filing|2024-12-30|2025-12-28|geslaagd"
@@ -342,4 +278,4 @@ grep -qF -- "$EODHD_API_KEY" "$log" && fail_without_logs "de sleutel staat in he
 say "Sleutel niet gevonden"
 
 source_commit end
-say "VERIFICATIE GESLAAGD: bronregel esef-leidend-4 met filing $filing en EODHD-fundamentals $code, documentconflict, gebonden keuze, herstel en onveranderlijke snapshots via de API (jaarverslag SHA-256 $pdf_sha)"
+say "VERIFICATIE GESLAAGD: bronregel esef-leidend met filing $filing en EODHD-fundamentals $code, documentconflict, gebonden keuze, herstel en onveranderlijke snapshots via de API (jaarverslag SHA-256 $pdf_sha)"

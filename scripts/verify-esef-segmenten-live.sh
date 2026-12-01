@@ -95,19 +95,6 @@ for dataset in eod fundamentals; do
 done
 must dc run --rm -T api aimm import esef "$security_id"
 
-begin "Boekjaarkalender 2020–2025 bevestigen"
-while read -r year first last; do
-    must dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar \
-        --label "$year" --begin "$first" --einde "$last" --eodhd "$year-12-31" --bron "Ahold Q4 $year"
-done <<'CALENDAR'
-2020 2019-12-30 2021-01-03
-2021 2021-01-04 2022-01-02
-2022 2022-01-03 2023-01-01
-2023 2023-01-02 2023-12-31
-2024 2024-01-01 2024-12-29
-2025 2024-12-30 2025-12-28
-CALENDAR
-
 begin "Bevestiging en snapshot zonder document"
 must dc exec -T api python -c "$api" "$security_id"
 source_commit end

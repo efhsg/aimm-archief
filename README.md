@@ -31,7 +31,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-acceptance-start.sh` | Laag-2-verificatie van `.promptmanager/acceptance-start.sh` in een wegwerpclone met een nagebootste `docker` ([PromptManager-worktree](#promptmanager-worktree)) |
 | `scripts/verify-f2.6.sh` | Laag-2-verificatie van de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-invoerbehoud.sh` | De enige browserproef: onopgeslagen notitietekst overleeft een 401 en ontgrendelen, en een open blok in Bevestiging houdt zijn invoer bij een mislukte herlezing; nagebootste API via `scripts/invoerbehoud.mjs` in de `e2e`-container |
-| `scripts/verify-f2.9-live.sh` | Bronregel esef-leidend-4 op echte data via de API van het dossier: kwartaalvoorstellen, jaarsom van EODHD-kwartalen, nulkwartalen van betaald dividend, controles, documentconflict, gebonden keuze, herstel en onveranderlijke snapshots (F2.9), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
+| `scripts/verify-f2.9-live.sh` | ESEF-bronregel op echte data via de API van het dossier: boekjaren uit de filing, controles, documentconflict, gebonden keuze, herstel en onveranderlijke snapshots (F2.9), met ESEF-filing 23719 en één EODHD-request voor `AD.AS`, alleen op aanvraag; vraagt `EODHD_API_KEY` |
 | `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
@@ -1074,10 +1074,8 @@ alleen zijn eigen zoektool de kwartaalberichten en jaarverslagen noemen voor de 
 open vereiste combinatie (hooguit 12, eerst de nooit gezochte, nieuwste eerst). AIMM haalt elke
 kandidaat zelf op zoals "Toevoegen vanaf URL" (alleen `https`, een gevraagde periode, hooguit 12
 kandidaten) en toont per kandidaat de uitkomst. Een figure-run leest alleen een document
-waarvan de eerste pagina de naam van de onderneming noemt. Live-proef op aanvraag, met één
-betaalde EODHD-request:
-`EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… sh scripts/verify-rapporten-zoeken-live.sh [--keep]`.
-De voortgang van een zoekrun bewijst een gerichte live-proef zonder EODHD-request en zonder
+waarvan de eerste pagina de naam van de onderneming noemt. Een echte zoekrun en haar voortgang
+bewijst een live-proef op aanvraag zonder EODHD-request en zonder
 sleutel (Codex via het volume `aimm-codex`): `sh scripts/verify-rapporten-zoeken-nazorg-live.sh [--keep]`.
 Met `--keep` blijven bij de live-proeven het wegwerpproject en zijn env-bestand staan; het
 script toont het pad, met daarin `AIMM_API_KEY` om het dossier te ontgrendelen. De gerichte proef
