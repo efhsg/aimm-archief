@@ -15,6 +15,7 @@ gebruiken echte bronnen (EODHD op abonnement) en draaien op aanvraag of bij de a
 
 ## Alleen de kern testen
 
-Maak alleen tests voor de kern: rekenregels en bronregels, dataverlies en snapshots,
-toegang en geheimen, back-up, release en deploy. Geen tests voor presentatie, teksten of
-triviaal gedrag. Per regel één normaal en één faalgeval.
+Houd alleen essentiële tests: rekenregels en bronregels, dataverlies en snapshots, toegang
+en geheimen, back-up, release en deploy. Geen tests voor presentatie, teksten, randgevallen
+of triviaal gedrag. Per regel één normaal en één faalgeval. Een niet-essentiële test gaat weg.
+Draai alleen de tests die een wijziging raakt, nooit standaard alles.
