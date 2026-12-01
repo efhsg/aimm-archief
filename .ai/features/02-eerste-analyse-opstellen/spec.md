@@ -5,7 +5,7 @@
 
 **Vereiste kwaliteit** — [Aanbevelingspatroon](../.archive/aanbeveling-opdracht/spec.md), headless JSON (`AIMM_AI_PROVIDER`),
 `use_cases.analyse_run` met `aimm analyse run`-validatie, [ui.md](../../../.claude/rules/ui.md). Geen Ahold-specifieke invoer of voorbeeldbestand.
-Na [Marktinvoer uit het snapshot](../02a-marktinvoer-uit-snapshot/spec.md).
+Na [Marktinvoer uit het snapshot](../.archive/02a-marktinvoer-uit-snapshot/spec.md).
 
 ## Resultaat
 
@@ -18,7 +18,7 @@ Na [Marktinvoer uit het snapshot](../02a-marktinvoer-uit-snapshot/spec.md).
    Alleen die schrijft. Bestaat bij afronding al een analyse, dan ‘mislukt’ met reden, zonder run. Wis de opdracht met snapshot, analyse of aandeel.
 3. **Documenten.** Vereis [`document_actualiteit`](../.archive/documenten-actueel/spec.md#resultaat) ‘actueel’ op snapshotpeildatum P.
    Lees `Evidence.aanbevelingspassages`. Zonder leesbare passage ‘mislukt’ met extractiereden, zonder beurt of run.
-4. **Marktinvoer.** `analyse_run` vult `markt` uit het snapshot volgens [02a](../02a-marktinvoer-uit-snapshot/spec.md#resultaat).
+4. **Marktinvoer.** `analyse_run` vult `markt` uit het snapshot volgens [02a](../.archive/02a-marktinvoer-uit-snapshot/spec.md#resultaat).
    De start toetst die vooraf en geeft haar weigering als reden.
 5. **Opstellen.** Eén toolloze beurt krijgt snapshotwaarden, beslisprofiel, passages, marktinvoer en de
    [aannamevorm](../.archive/07-runopslag/spec.md#resultaat) voor Analytics `Invoer` zonder `markt`.
@@ -34,7 +34,7 @@ Na [Marktinvoer uit het snapshot](../02a-marktinvoer-uit-snapshot/spec.md).
 ## Buiten deze opdracht
 
 Volgende analyses (**Nieuwe analyse**), tweede methode of scenarioset, kwaliteitsoordeel over aannames.
-Herlevering van de bèta ([02a](../02a-marktinvoer-uit-snapshot/spec.md)). Een eigen weigering van documentverwijdering met analysenummer.
+Herlevering van de bèta ([02a](../.archive/02a-marktinvoer-uit-snapshot/spec.md)). Een eigen weigering van documentverwijdering met analysenummer.
 Een gelijktijdige `aimm analyse run` tussen afrondingscontrole en opslag: de controle bij afronding volstaat.
 
 ## Meetbare acceptatie

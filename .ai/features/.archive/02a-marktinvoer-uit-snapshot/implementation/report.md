@@ -27,7 +27,7 @@ De gedeelde runnercache bevatte bij de eerste inspectie alleen
 viel binnen zeven dagen en haar opgeslagen vingerafdruk klopte, maar haar sleutel
 paste niet bij de huidige versie en instellingen. Zij is niet hernoemd of gebruikt.
 Er was in de beschikbare cache geen opname voor `6c49f1ab5d542ad4`.
-Inspectie: [r3-f1-basisinspectie.log](../../../../artifacts/r3-f1-basisinspectie.log).
+Inspectie: [r3-f1-basisinspectie.log](../../../../../artifacts/r3-f1-basisinspectie.log).
 
 De beschikbare foutinformatie van de eerdere downloads bevatte geen
 `Retry-After`; de bestaande transportlaag bewaart deze header niet. Deze stap deed
@@ -91,14 +91,14 @@ D/E = 18403000000.00 / 31707190000.00
 
 De opgeslagen bètabronreden bevat de formule, alle vijf waarden, hun vindplaatsen
 en datums. De uitgelezen API-gegevens, inclusief document-ID's, staan in
-[r3-f1-run-en-bronnen.json](../../../../artifacts/r3-f1-run-en-bronnen.json).
+[r3-f1-run-en-bronnen.json](../../../../../artifacts/r3-f1-run-en-bronnen.json).
 De werkelijk weergegeven tekst staat in
-[r3-f1-pagina.log](../../../../artifacts/r3-f1-pagina.log).
+[r3-f1-pagina.log](../../../../../artifacts/r3-f1-pagina.log).
 
 ## Gewijzigde bestanden
 
 - `scripts/verify-ahold-keten-live.sh`: alleen de stdin-doorvoer bij `stap_marktinvoer`.
-- `.ai/features/02a-marktinvoer-uit-snapshot/implementation/report.md`: dit verslag vervangt het verslag van eerdere stappen.
+- `.ai/features/.archive/02a-marktinvoer-uit-snapshot/implementation/report.md`: dit verslag vervangt het verslag van eerdere stappen.
 
 De aanvullende uitlezingen en de tijdelijke browserproef staan onder het genegeerde
 `artifacts/`. Er zijn geen producttests, productcode, spec of bronnotities gewijzigd.
@@ -107,21 +107,74 @@ De aanvullende uitlezingen en de tijdelijke browserproef staan onder het genegee
 
 Alle opdrachten zijn vanuit de gebonden worktreeroot uitgevoerd. Voor beide
 ketenopdrachten stond `PROMPTMANAGER_TASK_PATH` op
-`.ai/features/02a-marktinvoer-uit-snapshot` en gold `timeout -k 10 1500`.
+`.ai/features/.archive/02a-marktinvoer-uit-snapshot` en gold `timeout -k 10 1500`.
 
 | Opdracht | Waargenomen resultaat | Log/bewijs |
 |---|---|---|
-| `sh scripts/verify-ahold-keten-live.sh --acceptatie`, vóór stdin-herstel | Exit 1. Koude basisopbouw geslaagd; `marktinvoer` stopt op leeg stdin met `JSONDecodeError`. | [Koude poging](../../../../artifacts/verify-ahold-keten-live-20261201T180647Z.log) |
-| `sh scripts/verify-ahold-keten-live.sh --acceptatie`, na stdin-herstel | Exit 0. Warme basis met gelijke vingerafdruk; `marktbegrippen`, `ouderrun` en `marktinvoer` uitgevoerd. Beide runs geven `0 verschillen`. Scriptduur 86,5 s. | [Volledige geslaagde keten](../../../../artifacts/verify-ahold-keten-live-20261201T181118Z.log) |
-| `docker compose --profile tools run --build --rm -T --no-deps e2e node --input-type=module - <effect> <run> < artifacts/r3-f1-pagina.mjs`, met de identifiers hierboven | Exit 0. Vier zichtbare marktrijen met hun eigen datums en de volledige bètabronreden, zonder document te openen. | [Browserproef](../../../../artifacts/r3-f1-pagina.mjs), [tekstlog](../../../../artifacts/r3-f1-pagina.log) |
-| Eenmalige geauthenticeerde GET-uitlezing via de lokale API van run, snapshot en documenten | Exit 0; vijf gebruikte bètabronwaarden en vier marktwaarden vastgelegd. | [API-uitlezing](../../../../artifacts/r3-f1-run-en-bronnen.json) |
+| `sh scripts/verify-ahold-keten-live.sh --acceptatie`, vóór stdin-herstel | Exit 1. Koude basisopbouw geslaagd; `marktinvoer` stopt op leeg stdin met `JSONDecodeError`. | [Koude poging](../../../../../artifacts/verify-ahold-keten-live-20261201T180647Z.log) |
+| `sh scripts/verify-ahold-keten-live.sh --acceptatie`, na stdin-herstel | Exit 0. Warme basis met gelijke vingerafdruk; `marktbegrippen`, `ouderrun` en `marktinvoer` uitgevoerd. Beide runs geven `0 verschillen`. Scriptduur 86,5 s. | [Volledige geslaagde keten](../../../../../artifacts/verify-ahold-keten-live-20261201T181118Z.log) |
+| `docker compose --profile tools run --build --rm -T --no-deps e2e node --input-type=module - <effect> <run> < artifacts/r3-f1-pagina.mjs`, met de identifiers hierboven | Exit 0. Vier zichtbare marktrijen met hun eigen datums en de volledige bètabronreden, zonder document te openen. | [Browserproef](../../../../../artifacts/r3-f1-pagina.mjs), [tekstlog](../../../../../artifacts/r3-f1-pagina.log) |
+| Eenmalige geauthenticeerde GET-uitlezing via de lokale API van run, snapshot en documenten | Exit 0; vijf gebruikte bètabronwaarden en vier marktwaarden vastgelegd. | [API-uitlezing](../../../../../artifacts/r3-f1-run-en-bronnen.json) |
 | `sh -n scripts/verify-ahold-keten-live.sh` | Exit 0. | Runspoor |
 | `sh scripts/verify-select.sh --check` | Exit 0; koppeling van negen verify-scripts volledig. | Runspoor |
 | `sh scripts/verify-select.sh f44bb32aabe899b5126623f99056b2cb70fc5861` | Exit 0; selecteert `sh scripts/check.sh`. | Runspoor |
 | `git diff --check` voor script en verslag | Exit 0. | Runspoor |
 | Eenmalige Markdown-controle van het verslag | Exit 0; codeblokken gesloten en alle lokale links verwijzen naar bestaande bestanden. | Runspoor |
-| `sha256sum .ai/features/02a-marktinvoer-uit-snapshot/spec.md` | Geaccepteerde SHA-256 ongewijzigd. | Runspoor |
+| `sha256sum .ai/features/.archive/02a-marktinvoer-uit-snapshot/spec.md` | Geaccepteerde SHA-256 ongewijzigd. | Runspoor |
 
 De volledige laag 1 en integratiesuite zijn in deze stap niet uitgevoerd, volgens
 de Build-opdracht. In de uitgevoerde Ahold-keten is geen resterende uitvoeringsfout
 waargenomen; de HTTP-429-blokkade trad in de ene koude poging niet meer op.
+
+<!-- promptmanager-loop-run-trace run=273 -->
+## Runspoor looprun #273
+
+Dit runspoor vat het opgeslagen bewijs van looprun #273 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 273
+- Keten: `Implementation loop`
+- Branch: `delivery/run-273-02a-marktinvoer-uit-snapshot` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `7435c51085c5`, spec `7e6ccc439edd`
+
+### Release
+
+- Releasecommit: `e659cd66a183`
+- Mergecommit: `69f6cd8687d7`
+- Gedeployde commit: `69f6cd8687d7`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `7435c51085c5`, spec `7e6ccc439edd`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `7435c51085c5`, spec `7e6ccc439edd`
+- Eerdere controlerondes: 4
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `7988bc2a5cd7`, spec `a99ce4ed1de5`, bevindingen: 2
+  - hoog: Met de Ahold-ouderinvoer zonder 'markt' weigert de run bij een ontbrekende snapshotkoers of aandelenstand al tijdens het oplossen van 'p0' of 'opening.aandelen', waardoor de fout wel het begrip en de peildatum 28 november 2026 geeft maar het volgens resultaat 2 verplichte boekjaar 2025 weglaat.
+  - middel: Het marktinvoerblok toont bij geen van de vier waarden de afzonderlijke peildatum uit resultaat 3, omdat de detail-API jaar, maand en dag als strings levert en de component alleen getallen accepteert.
+  - Tegelijk met de controles (item #4568): controles green in 187 s, review in 210 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `84a0de25f222`, spec `7e6ccc439edd`, bevindingen: 1
+  - middel: Bij een Ahold-run met marktinvoer uit het snapshot toont het blok Marktinvoer nog steeds geen afzonderlijke peildatum bij de vier marktwaarden uit resultaat 3, omdat de detail-API jaar, maand en dag als strings levert en de component alleen getallen accepteert.
+  - Tegelijk met de controles (item #4579): controles green in 184 s, review in 41 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 9, gecontroleerde versie inhoud `158bd86d48e4`, spec `7e6ccc439edd`, bevindingen: 1
+  - hoog: De Ahold-proef uit de meetbare acceptatie stopte bij beide pogingen vóór 'marktinvoer' doordat er geen passende basismomentopname was en alle vijf ESEF-downloads HTTP 429 gaven, waardoor de vereiste run-URL, vier vindplaatsen, bètaberekening en nul verschillen bij herhaling onbewezen blijven.
+  - Tegelijk met de controles (item #4588): controles green in 199 s, review in 58 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `7435c51085c5`, spec `7e6ccc439edd`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #4597): controles green in 214 s, review in 45 s
+
+### Acceptatieproeven
+
+- Versie `17f31e959cd2`: AFKEUREN
+  - P1-F1: Expected: Het verify-script slaagt. Observed: 2026-12-01T17:50:36Z Container pm36-wt292-2147ba-api-run-e720d39f3292 Creating 2026-12-01T17:50:36Z Container pm36-wt292-2147ba-api-run-e720d39f3292 Created 2026-12-01T17:50:44Z Import esef filing 2778 (boekjaar tot 2022-01-02): mislukt, 0 waarnemingen,…
+- Versie `e659cd66a183`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-12-01 19:27:20: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
