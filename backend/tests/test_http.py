@@ -103,8 +103,10 @@ def test_every_route_needs_access_and_every_mutation_the_origin_and_media_type()
     assert renamed.status_code == 503
 
     for method, path, media_types in routes:
+        # De eerste-analyseopdracht vraagt expliciet 403 zonder Analyse-toegang.
+        expected = 403 if method == "POST" and path.endswith("/eerste-analyse") else 401
         for headers in ({}, {"Authorization": "Bearer fout"}, {"Origin": _ORIGIN}):
-            assert anonymous.request(method, path, headers=headers).status_code == 401, path
+            assert anonymous.request(method, path, headers=headers).status_code == expected, path
         if method not in {"POST", "PUT", "PATCH", "DELETE"}:
             continue
         for origin in ({}, {"Origin": evil}):

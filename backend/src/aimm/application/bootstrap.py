@@ -16,7 +16,9 @@ from aimm.analytics.adapters.postgres import PostgresRunStore
 from aimm.analytics.runs import Runs
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
 from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
+from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
 from aimm.application.config import AiSettings, EodhdSettings, Settings
+from aimm.application.eerste_analyse import EersteAnalyseHerstel
 from aimm.application.use_cases import Dossier, FigureRunRecovery
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
@@ -150,6 +152,7 @@ class Runtime:
         # paginatekst gaat mee.
         self.figure_reader = figures or figure_reader(settings, ai or AiSettings())
         self.figure_run_recovery = FigureRunRecovery()
+        self.eerste_analyse_herstel = EersteAnalyseHerstel()
         self.adviesschrijver = advies or adviesschrijver(settings, ai or AiSettings())
         # Rapporten zoeken: één beurt met alleen de zoektool van de provider per zoekrun,
         # buiten een transactie (use_cases.run_report_search); de documenten haalt AIMM zelf
@@ -219,6 +222,7 @@ class Runtime:
                 EquityIntelligence(PostgresEquityIntelligenceStore(session)),
                 Runs(PostgresRunStore(session)),
                 PostgresOpdrachten(session),
+                PostgresEersteAnalyses(session),
             )
 
     @contextmanager

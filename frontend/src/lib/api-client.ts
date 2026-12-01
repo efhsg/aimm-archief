@@ -1549,3 +1549,34 @@ export async function confirmFiscalQuarter(
   await requestJson(`${securityPath(securityId)}/fiscal-calendar`, signal,
     { method: "POST", body: { kind: "kwartaal", label, start, end } });
 }
+
+
+export type FirstAnalysisOrder = components["schemas"]["EersteAnalyseOpdracht"];
+export type FirstAnalysisState = components["schemas"]["EersteAnalyseStand"];
+
+function firstAnalysisPath(securityId: string): string {
+  return `/api/v1/securities/${encodeURIComponent(securityId)}/eerste-analyse`;
+}
+
+function parseFirstAnalysisOrder(value: unknown): FirstAnalysisOrder {
+  const item = record(value);
+  return {
+    effect_id: text(item.effect_id), snapshot_id: text(item.snapshot_id), id: text(item.id),
+    gestart: text(item.gestart), status: pick(["bezig", "gereed", "mislukt"] as const, item.status),
+    reden: nullableText(item.reden), provider: text(item.provider),
+    cli_versie: nullableText(item.cli_versie), model: nullableText(item.model),
+    run_id: nullableText(item.run_id),
+  };
+}
+
+export async function getFirstAnalysis(securityId: string, signal: AbortSignal): Promise<FirstAnalysisState> {
+  const item = record(await requestJson(firstAnalysisPath(securityId), signal));
+  return {
+    snapshot_id: nullableText(item.snapshot_id), peildatum: nullableText(item.peildatum),
+    opdracht: item.opdracht === null ? null : parseFirstAnalysisOrder(item.opdracht),
+  };
+}
+
+export async function startFirstAnalysis(securityId: string, signal: AbortSignal): Promise<FirstAnalysisOrder> {
+  return parseFirstAnalysisOrder(await requestJson(firstAnalysisPath(securityId), signal, { method: "POST" }));
+}

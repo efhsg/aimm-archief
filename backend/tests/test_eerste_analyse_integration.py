@@ -1,0 +1,471 @@
+"""POST met echte PostgreSQL-opslag en de normale API-toegang."""
+
+from copy import deepcopy
+from dataclasses import replace
+from datetime import datetime
+from decimal import Decimal, localcontext
+from pathlib import Path
+from typing import cast
+from unittest.mock import patch
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+from test_eerste_analyse import DRAGENDE_REDEN, ahold_replay, bron, grootbedrijf, invoer
+from test_runopslag_integration import app_runtime
+from test_security_identity import AHOLD, ASML
+from test_waarneming_integration import _HEADERS, _app_url, _client, _security
+
+from aimm.analytics.api import bereken
+from aimm.analytics.contracts import EconomischeVerkoop
+from aimm.analytics.run_contracts import Beslisprofiel, Document, Run, SnapshotInvoer
+from aimm.analytics.runs import json_tekst, los_op
+from aimm.application import eerste_analyse
+from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import Settings
+from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
+from aimm.application.use_cases import snapshot_invoer
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.contracts import HeadlessReading, Snapshot
+from aimm.securities.contracts import CreateSecurity
+
+__all__ = ("app_runtime",)
+pytestmark = pytest.mark.integration
+
+
+def voorbereid(
+    runtime: Runtime, url: str, aandeel: CreateSecurity = AHOLD
+) -> tuple[UUID, Snapshot]:
+    effect = _security(runtime, aandeel)
+    with runtime.securities() as securities:
+        company = securities.get_security(effect).company_id
+    snapshot = replace(bron(), company_id=company)
+    snapshot = replace(
+        snapshot,
+        values=tuple(
+            replace(
+                v,
+                sources=tuple(replace(b, source="eodhd", origin=str(uuid4())) for b in v.sources),
+            )
+            for v in snapshot.values
+        ),
+    )
+    snapshot = replace(snapshot, completeness=replace(snapshot.completeness, company_id=company))
+    engine = create_engine(url)
+    try:
+        with Session(engine) as session, session.begin():
+            snapshot = PostgresEvidenceStore(session).add_snapshot(snapshot).snapshot
+    finally:
+        engine.dispose()
+    return effect, snapshot
+
+
+class Schrijver:
+    provider = "codex"
+
+    def __init__(self, weigeringen: int = 0, leveringen: list[Document] | None = None) -> None:
+        self.weigeringen = weigeringen
+        self.leveringen = leveringen
+        self.vragen: list[str] = []
+
+    def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
+        self.vragen.append(text)
+        data = (
+            invoer()
+            if self.leveringen is None
+            else deepcopy(self.leveringen[min(len(self.vragen) - 1, len(self.leveringen) - 1)])
+        )
+        if len(self.vragen) <= self.weigeringen:
+            del cast(Document, data["opening"])["cash"]
+            del cast(Document, data["opening"])["omzet"]
+        return HeadlessReading({"aannames_json": json_tekst(data)}, "test-cli", "testmodel")
+
+
+class IntervalSchrijver(Schrijver):
+    def __init__(self, runtime: Runtime, effect: UUID, leveringen: list[Document]) -> None:
+        super().__init__(leveringen=leveringen)
+        self.runtime, self.effect = runtime, effect
+
+    def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
+        # Ook bij de derde levering is er nog geen run opgeslagen.
+        with self.runtime.dossier() as dossier:
+            assert dossier.analytics.voor_effect(self.effect) == ()
+        if self.vragen:
+            herstel = text.rsplit("Alle weigeringen van deze poging:\n", 1)[1]
+            assert "k_e_zoekinterval vereist een waarde met een reden" in herstel
+            assert (
+                '"k_e_zoekinterval": {"waarde": {"ondergrens": 0.01, "bovengrens": 0.30}, "reden":'
+            ) in herstel
+            assert "fracties" in herstel
+        return super().read_json(schema, text)
+
+
+def _toets_gewogen_omslag(run: Run, snapshot: SnapshotInvoer, profiel: Beslisprofiel) -> None:
+    # De opgeloste k_e laat de gewogen K(q) terugvallen op P0, met vaste jaarpaden.
+    rekeninvoer, _ = los_op(run.aannames, snapshot, profiel)
+    omslag = cast(Document, run.uitvoer["omslag_k_e"])
+    k_e = Decimal(str(omslag["waarde"]))
+    with localcontext() as context:
+        context.prec = 34
+        rf = k_e - rekeninvoer.markt.beta.waarde * rekeninvoer.markt.erp.waarde
+    terug = bereken(
+        replace(
+            rekeninvoer,
+            k_e_zoekinterval=None,
+            markt=replace(rekeninvoer.markt, rf=replace(rekeninvoer.markt.rf, waarde=rf)),
+            scenarios=tuple(
+                replace(
+                    s,
+                    terminaal=replace(s.terminaal, eigenvermogenskosten=k_e),
+                    verkoopaanname=EconomischeVerkoop(naam="Economische verkoop bij omslag-k_e"),
+                )
+                for s in rekeninvoer.scenarios
+            ),
+        )
+    )
+    assert terug.gewogen.koopgrens.waarde is not None
+    assert abs(terug.gewogen.koopgrens.waarde - rekeninvoer.p0) < Decimal("0.000001")
+    assert terug.gewogen.koopgrens.status == omslag["status"]
+    assert list(terug.gewogen.koopgrens.redenen) == omslag["redenen"]
+    print(
+        f"Eén herhaalbare run, vier ongelijk gewogen scenario's met bronredenen; "
+        f"omslag-k_e={k_e}, gewogen K(q)={terug.gewogen.koopgrens.waarde}, "
+        f"P0={rekeninvoer.p0}; financiële status en redenen behouden: {omslag['status']}."
+    )
+
+
+@pytest.mark.parametrize("pad", ["fout", "herstel", "geldig"])
+def test_replay_promptinterval_via_eerste_analyse(
+    app_runtime: Runtime, test_database_url: str, pad: str
+) -> None:
+    # Geen provideruitvoer van #4646 beschikbaar: replay van de getoonde kale vorm.
+    env, data = ahold_replay()
+    with patch(__name__ + ".bron", return_value=env.snapshot):
+        effect, snapshot = voorbereid(app_runtime, test_database_url)
+    profiel = env.store.profiel.return_value
+    with app_runtime.dossier() as dossier:
+        dossier.analytics.bewaar_profiel(profiel)
+        snapshotwaarden = snapshot_invoer(dossier, snapshot)
+    for scenario in cast(list[Document], data["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            jaar["dividendvloer"] = {"waarde": "1.20", "eenheid": "bedrag_per_aandeel"}
+    interval: Document = {"ondergrens": "0.01", "bovengrens": "0.30"}
+    fout = deepcopy(data)
+    fout["k_e_zoekinterval"] = interval
+    reden = "Analistenaanname: ruime band rond de kapitaalkosten uit het snapshot."
+    data["k_e_zoekinterval"] = {"waarde": interval, "reden": reden}
+
+    leveringen = [data] if pad == "geldig" else [fout] if pad == "fout" else [fout, fout, data]
+    schrijver = IntervalSchrijver(app_runtime, effect, leveringen)
+    app_runtime.adviesschrijver = schrijver
+    client = _client(app_runtime)
+    path = f"/api/v1/securities/{effect}/eerste-analyse"
+    assert client.post(path, headers=_HEADERS).status_code == 202
+    opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
+    assert len(schrijver.vragen) == (1 if pad == "geldig" else 3)
+    with app_runtime.dossier() as dossier:
+        runs = dossier.analytics.voor_effect(effect)
+        if pad == "fout":
+            assert opdracht["status"] == "mislukt" and opdracht["run_id"] is None
+            assert opdracht["reden"] == "k_e_zoekinterval vereist een waarde met een reden"
+            assert runs == ()
+            print("Kale intervalvorm: drie weigeringen vóór opslag, nul runs.")
+            return
+        assert opdracht["status"] == "gereed" and len(runs) == 1
+        run = runs[0]
+        assert dossier.analytics.herhaal(run.id) == ()
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS)
+    assert detail.status_code == 200
+    gelezen = detail.json()
+    scenarios = gelezen["scenarios"]
+    assert {s["rol"] for s in scenarios} == {
+        "negatief",
+        "bescheiden tegenvaller",
+        "basis",
+        "positief",
+    }
+    gewichten = [Decimal(s["gewicht"]) for s in scenarios]
+    assert sum(gewichten) == 1 and len(set(gewichten)) > 1
+    redenen = {r["reden"] for r in gelezen["aannameredenen"]}
+    for scenario in cast(list[Document], data["scenarios"]):
+        assert scenario["reden"] in redenen
+        assert cast(Document, cast(Document, scenario["waarde"])["gewicht"])["reden"] in redenen
+        if cast(Document, scenario["waarde"])["rol"] == "basis":
+            jaar = cast(list[Document], cast(Document, scenario["waarde"])["jaren"])[0]
+            assert {
+                "aannamepad": {"scenario": "basis", "aanname": "ebitmarge", "jaar": 2026},
+                "reden": cast(Document, jaar["ebitmarge"])["reden"],
+            } in gelezen["aannameredenen"]
+    assert gelezen["k_e_zoekinterval"] == interval
+    assert gelezen["k_e_zoekinterval_bron"] == {"reden": reden}
+    omslag = gelezen["omslag_k_e"]
+    assert omslag["waarde"] is not None and omslag["status"] == "geblokkeerd"
+    assert any("buffertekort" in r for r in omslag["redenen"])
+    _toets_gewogen_omslag(run, snapshotwaarden, profiel)
+
+
+@pytest.mark.parametrize("pad", ["fout", "herstel", "tekort"])
+def test_replay_4635_correct_label_via_eerste_analyse(
+    app_runtime: Runtime, test_database_url: str, pad: str
+) -> None:
+    env, fout = ahold_replay()
+    with patch(__name__ + ".bron", return_value=env.snapshot):
+        effect, snapshot = voorbereid(app_runtime, test_database_url)
+    profiel = env.store.profiel.return_value
+    with app_runtime.dossier() as dossier:
+        dossier.analytics.bewaar_profiel(profiel)
+        snapshotwaarden = snapshot_invoer(dossier, snapshot)
+    # Het correcte label verandert de oorspronkelijke berekening niet.
+    aannames = eerste_analyse._aannames(
+        {"aannames_json": json_tekst(fout)}, snapshot.reference_date.isoformat()
+    )
+    rekeninvoer, _ = los_op(aannames, snapshotwaarden, profiel)
+    basis = next(s for s in bereken(rekeninvoer).scenarios if s.rol == "basis")
+    assert (rekeninvoer.opening.omzet, rekeninvoer.opening.aandelen) == (
+        Decimal(92352000000),
+        Decimal(881000000),
+    )
+    assert basis.jaren[0].gewoon_dividend == Decimal(881000000000000000)
+    assert basis.jaren[0].cash_voor_sweep == Decimal(-880999994705872012)
+
+    verbeterd = deepcopy(fout)
+    for scenario in cast(list[Document], verbeterd["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            jaar["dividendvloer"] = {
+                "waarde": "7" if pad == "tekort" else "1.20",
+                "eenheid": "bedrag_per_aandeel",
+            }
+    schrijver = Schrijver(leveringen=[fout] if pad == "fout" else [fout, fout, verbeterd])
+    app_runtime.adviesschrijver = schrijver
+    client = _client(app_runtime)
+    path = f"/api/v1/securities/{effect}/eerste-analyse"
+    assert client.post(path, headers=_HEADERS).status_code == 202
+    opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
+    assert len(schrijver.vragen) == 3
+    weigeringen = schrijver.vragen[1].split("Alle weigeringen van deze poging:\n")[-1]
+    for rol in ("negatief", "bescheiden tegenvaller", "basis", "positief"):
+        for jaar_nr in range(1, 6):
+            assert f"scenario {rol}.jaren[{jaar_nr}].dividendvloer=1000000000" in weigeringen
+    assert weigeringen.count("verwacht bedrag_per_aandeel") == 20
+    assert weigeringen.count("totaaldividend=881000000000000000") == 20
+    assert "opening.aandelen=881000000" in weigeringen
+    assert "opening.omzet=92352000000" in weigeringen
+    assert "grens=100 * opening.omzet=9235200000000" in weigeringen
+    with app_runtime.dossier() as dossier:
+        runs = dossier.analytics.voor_effect(effect)
+        assert dossier.evidence.snapshot(snapshot.company_id, snapshot.id) == snapshot
+        if pad == "fout":
+            assert opdracht["status"] == "mislukt" and opdracht["run_id"] is None
+            assert opdracht["reden"].count("verwacht bedrag_per_aandeel") == 20
+            assert runs == ()
+            return
+        assert opdracht["status"] == "gereed" and len(runs) == 1
+        run = runs[0]
+        assert opdracht["run_id"] == str(run.id)
+        assert dossier.analytics.herhaal(run.id) == ()
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS)
+    assert detail.status_code == 200
+    basis_json = next(s for s in detail.json()["scenarios"] if s["rol"] == "basis")
+    if pad == "tekort":
+        basis_opgeslagen = next(
+            s for s in cast(list[Document], run.uitvoer["scenarios"]) if s["rol"] == "basis"
+        )
+        liquiditeit = cast(list[Document], basis_opgeslagen["liquiditeit"])
+        assert (liquiditeit[1]["soort"], liquiditeit[1]["tekort"]) == (
+            "financieringstekort",
+            Decimal(872872012),
+        )
+        assert any(
+            "financieringstekort van 872872012" in reden for reden in basis_json["irr"]["redenen"]
+        )
+    else:
+        assert detail.json()["samenvatting"]["irr"]["waarde"] is not None
+
+
+@pytest.mark.parametrize("pad", ["fout", "herstel", "tekort"])
+def test_dividendschaal_via_api_en_opslag(
+    app_runtime: Runtime, test_database_url: str, pad: str
+) -> None:
+    env, data = grootbedrijf()
+    with patch(__name__ + ".bron", return_value=env.snapshot):
+        effect, snapshot = voorbereid(app_runtime, test_database_url)
+    fout = deepcopy(data)
+    for scenario in cast(list[Document], fout["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            jaar["dividendvloer"] = {"waarde": 1000000000, "eenheid": "bedrag_per_aandeel"}
+    if pad == "tekort":
+        for scenario in cast(list[Document], data["scenarios"]):
+            for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+                jaar["dividendvloer"] = {"waarde": "7", "eenheid": "bedrag_per_aandeel"}
+    schrijver = Schrijver(leveringen=[fout] if pad == "fout" else [fout, fout, data])
+    app_runtime.adviesschrijver = schrijver
+    client = _client(app_runtime)
+    path = f"/api/v1/securities/{effect}/eerste-analyse"
+    assert client.post(path, headers=_HEADERS).status_code == 202
+    opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
+    assert len(schrijver.vragen) == 3
+    with app_runtime.dossier() as dossier:
+        runs = dossier.analytics.voor_effect(effect)
+        assert dossier.evidence.snapshot(snapshot.company_id, snapshot.id) == snapshot
+        if pad == "fout":
+            assert opdracht["status"] == "mislukt" and opdracht["run_id"] is None
+            assert "bedrag_per_aandeel" in opdracht["reden"]
+            assert runs == ()
+            return
+        assert opdracht["status"] == "gereed" and len(runs) == 1
+        run = runs[0]
+        assert opdracht["run_id"] == str(run.id)
+        assert dossier.analytics.herhaal(run.id) == ()
+        scenarios = cast(list[Document], run.uitvoer["scenarios"])
+        for scenario in scenarios:
+            liquiditeit = cast(list[Document], scenario["liquiditeit"])
+            assert len(liquiditeit) == 6
+            if pad == "tekort":
+                assert liquiditeit[1]["soort"] == "financieringstekort"
+                assert liquiditeit[1]["tekort"] == Decimal(872872012)
+            else:
+                assert all(p["soort"] == "toereikend" for p in liquiditeit)
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS)
+    assert detail.status_code == 200 and len(detail.json()["scenarios"]) == 4
+    if pad == "tekort":
+        assert "financieringstekort" in detail.text and "872872012" in detail.text
+    else:
+        assert detail.json()["samenvatting"]["irr"]["waarde"] is not None
+
+
+@pytest.mark.parametrize("weigeringen", [0, 2, 3])
+def test_api_toegang_opslag_en_herstel(
+    app_runtime: Runtime, test_database_url: str, weigeringen: int
+) -> None:
+    effect, snapshot = voorbereid(app_runtime, test_database_url)
+    client = _client(app_runtime)
+    schrijver = Schrijver(weigeringen)
+    app_runtime.adviesschrijver = schrijver
+    path = f"/api/v1/securities/{effect}/eerste-analyse"
+    assert client.get(path).status_code == 401
+    assert client.post(path).status_code == 403
+    assert client.post(path, headers={"Authorization": "Bearer fout"}).status_code == 403
+    assert client.get(path, headers=_HEADERS).json()["opdracht"] is None
+    response = client.post(path, headers=_HEADERS)
+    assert response.status_code == 202, response.text
+    assert response.json()["status"] == "bezig"
+    assert response.json()["snapshot_id"] == str(snapshot.id)
+    stand = client.get(path, headers=_HEADERS).json()
+    opdracht = stand["opdracht"]
+    assert opdracht["cli_versie"] == "test-cli" and opdracht["model"] == "testmodel"
+    with app_runtime.dossier() as dossier:
+        runs = dossier.analytics.voor_effect(effect)
+        assert dossier.evidence.snapshot(snapshot.company_id, snapshot.id) == snapshot
+    if weigeringen == 3:
+        assert opdracht["status"] == "mislukt" and runs == ()
+        assert "opening.cash" in opdracht["reden"] and "opening.omzet" in opdracht["reden"]
+        schrijver.weigeringen = 0
+        assert client.post(path, headers=_HEADERS).status_code == 202
+        assert client.get(path, headers=_HEADERS).json()["opdracht"]["status"] == "gereed"
+    else:
+        assert opdracht["status"] == "gereed" and len(runs) == 1, opdracht
+        run = runs[0]
+        assert opdracht["run_id"] == str(run.id)
+        detail = client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS)
+        assert detail.status_code == 200, detail.text
+        assert len(detail.json()["scenarios"]) == 4
+        assert "gemotiveerd groeipad" in detail.text and "Proefrapport, passage 1" in detail.text
+        assert {
+            "aannamepad": {
+                "scenario": "basis",
+                "aanname": "ebitmarge",
+                "jaar": snapshot.reference_date.year,
+            },
+            "reden": DRAGENDE_REDEN,
+        } in detail.json()["aannameredenen"]
+        assert client.post(path, headers=_HEADERS).status_code == 422
+        with app_runtime.dossier() as dossier:
+            assert dossier.analytics.herhaal(run.id) == ()
+
+
+def test_opslagfout_rolt_run_terug(app_runtime: Runtime, test_database_url: str) -> None:
+    effect, _ = voorbereid(app_runtime, test_database_url)
+    app_runtime.adviesschrijver = Schrijver()
+    client = _client(app_runtime)
+    path = f"/api/v1/securities/{effect}/eerste-analyse"
+
+    origineel = PostgresEersteAnalyses.bewaar
+
+    def faal(self: PostgresEersteAnalyses, opdracht: EersteAnalyseOpdracht) -> None:
+        if opdracht.status == "gereed":
+            raise RuntimeError("Opslagfout")
+        origineel(self, opdracht)
+
+    with patch.object(PostgresEersteAnalyses, "bewaar", faal):
+        assert client.post(path, headers=_HEADERS).status_code == 202
+    assert client.get(path, headers=_HEADERS).json()["opdracht"]["status"] == "mislukt"
+    with app_runtime.dossier() as dossier:
+        assert dossier.analytics.voor_effect(effect) == ()
+
+
+@pytest.mark.parametrize("opstartherstel_mislukt", [False, True])
+def test_onderbroken_opdracht_na_herstart_opnieuw_een_run(
+    app_runtime: Runtime,
+    test_database_url: str,
+    tmp_path: Path,
+    opstartherstel_mislukt: bool,
+) -> None:
+    effect, snapshot = voorbereid(app_runtime, test_database_url)
+    ander_effect, _ = voorbereid(app_runtime, test_database_url, ASML)
+    path = f"/api/v1/securities/{effect}/eerste-analyse"
+    # Het oude proces valt weg nadat de POST committe, vóór de achtergrondtaak.
+    with _client(app_runtime) as oud, patch.object(eerste_analyse, "uitvoer"):
+        response = oud.post(path, headers=_HEADERS)
+        assert response.status_code == 202
+        onderbroken = response.json()
+        assert oud.get(path, headers=_HEADERS).json()["opdracht"]["status"] == "bezig"
+
+    nieuw = Runtime(Settings(database_url=_app_url(test_database_url), documents_dir=tmp_path))
+    schrijver = Schrijver()
+    nieuw.adviesschrijver = schrijver
+    origineel = PostgresEersteAnalyses.onderbreek
+
+    def herstel(self: PostgresEersteAnalyses, gestart_voor: datetime) -> int:
+        aantal = origineel(self, gestart_voor)
+        if opstartherstel_mislukt:
+            raise OperationalError("UPDATE", {}, ConnectionRefusedError())
+        return aantal
+
+    with patch.object(PostgresEersteAnalyses, "onderbreek", herstel), _client(nieuw) as herstart:
+        if opstartherstel_mislukt:
+            # De mislukte hersteltransactie rolde terug. Nieuwe opdrachten horen
+            # bij dit proces en moeten ook bij de volgende herstelpoging bezig blijven.
+            with nieuw.dossier() as dossier:
+                assert dossier.eerste_analyses is not None
+                bewaard = dossier.eerste_analyses.laatste(effect)
+                assert bewaard is not None and bewaard.status == "bezig"
+        actueel = eerste_analyse.start(nieuw.dossier, ander_effect, "codex")
+        opstartherstel_mislukt = False
+        opdracht = herstart.get(path, headers=_HEADERS).json()["opdracht"]
+        assert opdracht["id"] == onderbroken["id"]
+        assert opdracht["snapshot_id"] == str(snapshot.id)
+        assert opdracht["status"] == "mislukt" and opdracht["run_id"] is None
+        assert "herstart" in opdracht["reden"] and "Opnieuw opstellen" in opdracht["reden"]
+        assert schrijver.vragen == []
+        with nieuw.dossier() as dossier:
+            assert dossier.analytics.voor_effect(effect) == ()
+            assert dossier.eerste_analyses is not None
+            assert dossier.eerste_analyses.laatste(ander_effect) == actueel
+        response = herstart.post(path, headers=_HEADERS)
+        assert response.status_code == 202
+        assert response.json()["id"] != onderbroken["id"]
+        klaar = herstart.get(path, headers=_HEADERS).json()["opdracht"]
+        assert klaar["status"] == "gereed" and klaar["reden"] is None
+        assert len(schrijver.vragen) == 1
+        with nieuw.dossier() as dossier:
+            (run,) = dossier.analytics.voor_effect(effect)
+            assert klaar["run_id"] == str(run.id) and run.snapshot_id == snapshot.id
+            assert dossier.analytics.herhaal(run.id) == ()
+        assert herstart.post(path, headers=_HEADERS).status_code == 422
+
+    with _client(nieuw) as nogmaals:
+        assert nogmaals.get(path, headers=_HEADERS).json()["opdracht"] == klaar
+        assert len(schrijver.vragen) == 1

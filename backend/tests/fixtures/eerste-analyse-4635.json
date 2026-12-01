@@ -1,0 +1,876 @@
+{
+  "herkomst": {
+    "replay": "#4635",
+    "run_id": "ef769831-6b0d-4f0e-b389-6c69668f26d5",
+    "snapshot_id": "5fcd5bda-098e-4acb-a0fc-0bf5846580a8",
+    "peildatum": "2026-11-28",
+    "selectie": "Ongewijzigde aannames en exact de gebruikte snapshotwaarden uit artifacts/eerste-analyse-p1; historie buiten deze regressie weggelaten."
+  },
+  "profiel": {
+    "q": 0.1,
+    "houdgrens": 0.05,
+    "verliesbudget": 0.04,
+    "concentratiegrens": 0.1
+  },
+  "snapshotwaarden": [
+    {
+      "concept": "netto_omzet",
+      "period": {
+        "kind": "boekjaar",
+        "label": "2025",
+        "start": "2024-12-30",
+        "end": "2025-12-28"
+      },
+      "on_date": null,
+      "value": "92352000000.0",
+      "unit": "bedrag",
+      "currency": "EUR",
+      "origin": "bevestigd",
+      "document_confirmed": true,
+      "sources": [
+        {
+          "source": "esef",
+          "origin": "23719",
+          "value": "92352000000.0",
+          "on_date": null,
+          "source_path": "23719 ifrs-full:Revenue 2024-12-30T00:00:00/2025-12-29T00:00:00"
+        },
+        {
+          "source": "eodhd",
+          "origin": "3afe6ce0-8f99-4fcf-b3a4-e104b50385b1",
+          "value": "92352000000.00",
+          "on_date": null,
+          "source_path": "Financials.Income_Statement.yearly.2025-12-31.totalRevenue"
+        }
+      ]
+    },
+    {
+      "concept": "liquide_middelen",
+      "period": null,
+      "on_date": "2025-12-28",
+      "value": "3547000000.0",
+      "unit": "bedrag",
+      "currency": "EUR",
+      "origin": "bevestigd",
+      "document_confirmed": true,
+      "sources": [
+        {
+          "source": "esef",
+          "origin": "23719",
+          "value": "3547000000.0",
+          "on_date": null,
+          "source_path": "23719 ifrs-full:CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition 2025-12-29T00:00:00"
+        },
+        {
+          "source": "eodhd",
+          "origin": "3afe6ce0-8f99-4fcf-b3a4-e104b50385b1",
+          "value": "3547000000.00",
+          "on_date": null,
+          "source_path": "Financials.Balance_Sheet.yearly.2025-12-31.cash"
+        }
+      ]
+    },
+    {
+      "concept": "bruto_schuld_totaal",
+      "period": null,
+      "on_date": "2025-12-28",
+      "value": "18403000000.00",
+      "unit": "bedrag",
+      "currency": "EUR",
+      "origin": "bevestigd",
+      "document_confirmed": true,
+      "sources": [
+        {
+          "source": "eodhd",
+          "origin": "3afe6ce0-8f99-4fcf-b3a4-e104b50385b1",
+          "value": "18403000000.00",
+          "on_date": null,
+          "source_path": "Financials.Balance_Sheet.yearly.2025-12-31.shortLongTermDebtTotal"
+        }
+      ]
+    },
+    {
+      "concept": "slotkoers",
+      "period": null,
+      "on_date": "2026-11-28",
+      "value": "35.99",
+      "unit": "bedrag_per_aandeel",
+      "currency": "EUR",
+      "origin": "bevestigd",
+      "document_confirmed": true,
+      "sources": [
+        {
+          "source": "eodhd",
+          "origin": "cf670579-74cd-4975-a5a4-9b2709b47d0a",
+          "value": "35.99",
+          "on_date": "2026-11-27",
+          "source_path": "2026-11-27.close"
+        }
+      ]
+    },
+    {
+      "concept": "aandelen_uitstaand",
+      "period": null,
+      "on_date": "2026-11-28",
+      "value": "881000000",
+      "unit": "aantal",
+      "currency": null,
+      "origin": "bevestigd",
+      "document_confirmed": true,
+      "sources": [
+        {
+          "source": "eodhd",
+          "origin": "3afe6ce0-8f99-4fcf-b3a4-e104b50385b1",
+          "value": "881000000",
+          "on_date": "2026-09-30",
+          "source_path": "outstandingShares.quarterly.0.shares"
+        }
+      ]
+    },
+    {
+      "concept": "risicovrije_rente",
+      "period": null,
+      "on_date": "2026-11-19",
+      "value": "0.035014",
+      "unit": "fractie",
+      "currency": "EUR",
+      "origin": "bevestigd",
+      "document_confirmed": true,
+      "sources": [
+        {
+          "source": "document",
+          "origin": "7c07a12f-2d1f-4d24-a3d8-044f18285af6",
+          "value": "0.035014",
+          "on_date": "2026-11-19",
+          "source_path": "risicovrije_rente.txt passage 1"
+        }
+      ]
+    },
+    {
+      "concept": "erp",
+      "period": null,
+      "on_date": "2026-11-01",
+      "value": "0.0463",
+      "unit": "fractie",
+      "currency": "EUR",
+      "origin": "bevestigd",
+      "document_confirmed": true,
+      "sources": [
+        {
+          "source": "document",
+          "origin": "354fed7f-3fbc-4af3-ad3e-9ee58595e73a",
+          "value": "0.0463",
+          "on_date": "2026-11-01",
+          "source_path": "erp.txt passage 1"
+        }
+      ]
+    },
+    {
+      "concept": "impliciet_indexrendement",
+      "period": null,
+      "on_date": "2026-03-10",
+      "value": "0.078",
+      "unit": "fractie",
+      "currency": "EUR",
+      "origin": "bevestigd",
+      "document_confirmed": true,
+      "sources": [
+        {
+          "source": "document",
+          "origin": "f42bda78-bada-444b-b324-5e54d99c005d",
+          "value": "0.078",
+          "on_date": "2026-03-10",
+          "source_path": "impliciet_indexrendement.txt passage 1"
+        }
+      ]
+    },
+    {
+      "concept": "wettelijk_belastingtarief",
+      "period": null,
+      "on_date": "2025-12-17",
+      "value": "0.258",
+      "unit": "fractie",
+      "currency": null,
+      "origin": "bevestigd",
+      "document_confirmed": true,
+      "sources": [
+        {
+          "source": "document",
+          "origin": "979b9462-5a3c-4703-bed5-22398ce86c85",
+          "value": "0.258",
+          "on_date": "2025-12-17",
+          "source_path": "wettelijk_belastingtarief.txt passage 1"
+        }
+      ]
+    },
+    {
+      "concept": "ongeleverde_sectorbeta",
+      "period": null,
+      "on_date": "2026-01-09",
+      "value": "0.70",
+      "unit": "verhouding",
+      "currency": null,
+      "origin": "bevestigd",
+      "document_confirmed": true,
+      "sources": [
+        {
+          "source": "document",
+          "origin": "988267a8-0cc5-4499-b962-508e2fcb8c21",
+          "value": "0.70",
+          "on_date": "2026-01-09",
+          "source_path": "ongeleverde_sectorbeta.txt passage 1"
+        }
+      ]
+    }
+  ],
+  "aannames": {
+    "h": 5,
+    "n": 5,
+    "p0": {
+      "datum": "2026-11-28",
+      "snapshot": "slotkoers"
+    },
+    "marges": {
+      "reden": "Analistenaanname: standaard veiligheidsmarges van 0%, 10% en 20%.",
+      "waarde": [
+        0,
+        0.1,
+        0.2
+      ]
+    },
+    "methode": {
+      "reden": "De huidige kern gebruikt FCFE met perpetuiteit. Leases zijn financiering: de leaseverplichtingen (circa 12 mld) zitten in de bruto schuld en de leaseaflossingen in de aflossing. Uitkeringsbasis capaciteit omdat het dividend- en inkoopbeleid niet in het snapshot staat.",
+      "waarde": {
+        "leases": "financiering",
+        "eindfase": "perpetuiteit",
+        "kasstroombasis": "fcfe",
+        "uitkeringsbasis": "capaciteit"
+      }
+    },
+    "opening": {
+      "cash": {
+        "reden": "Laatste balansstand in het snapshot; kortlopende beleggingen worden niet bijgeteld (conservatief).",
+        "waarde": {
+          "datum": "2025-12-28",
+          "snapshot": "liquide_middelen"
+        }
+      },
+      "omzet": {
+        "reden": "Laatste afgesloten boekjaar (FY2025) is de omzetbasis; FY2026 is nog niet in het snapshot.",
+        "waarde": {
+          "periode": "2025",
+          "snapshot": "netto_omzet"
+        }
+      },
+      "aandelen": {
+        "datum": "2026-11-28",
+        "snapshot": "aandelen_uitstaand"
+      },
+      "bruto_schuld": {
+        "reden": "Totale bruto schuld inclusief leaseverplichtingen, consistent met leases als financiering in de methode.",
+        "waarde": {
+          "datum": "2025-12-28",
+          "snapshot": "bruto_schuld_totaal"
+        }
+      },
+      "werkkapitaal": {
+        "reden": "Analistenaanname uit snapshotwaarden per 2025-12-28: voorraden 4794 mln + handelsvorderingen 2758 mln - schulden aan leveranciers 9009 mln. Negatief werkkapitaal is gebruikelijk voor supermarkten.",
+        "waarde": -1457000000
+      }
+    },
+    "peildatum": {
+      "dag": 28,
+      "jaar": 2026,
+      "maand": 11
+    },
+    "scenarios": [
+      {
+        "reden": "Analistenaanname: prijsdruk en concurrentie drukken de marge naar circa 3,0% en de groei naar 0,5-1%, met lagere werkkapitaalbaten en hogere capex. Geen bedrijfsfeit uit het snapshot.",
+        "waarde": {
+          "rol": "negatief",
+          "jaren": [
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.034,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.03,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.01,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 300000000,
+              "belastingtarief": 0.258,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.014,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.031,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.03,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.005,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 300000000,
+              "belastingtarief": 0.258,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.014,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.03,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.03,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.01,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 300000000,
+              "belastingtarief": 0.258,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.014,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.03,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.03,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.01,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 300000000,
+              "belastingtarief": 0.258,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.014,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.03,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.03,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.01,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 300000000,
+              "belastingtarief": 0.258,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.014,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            }
+          ],
+          "gewicht": {
+            "reden": "Staartscenario met beperkte kans. Gebaseerd op de stabiele underlying EBIT 2022-2025 (ahold-delhaize-q4-2025-summary-report.pdf p. 6) en de vrije kasstroom van 2,6 mld (ahold-delhaize-q4-2025-summary-report.pdf p. 29): laag, maar niet nul, neerwaarts risico.",
+            "waarde": 0.15
+          },
+          "bufferpad": [
+            3500000000,
+            3500000000,
+            3500000000,
+            3500000000,
+            3500000000,
+            3500000000
+          ],
+          "terminaal": {
+            "groei": 0.01,
+            "cashbeloningsratio": 0.0008,
+            "eigenvermogenskosten": 0.081,
+            "rendement_nieuw_eigen_vermogen": 0.08
+          },
+          "verkoopaanname": {
+            "naam": "fcfe-perpetuiteit zonder herwaardering",
+            "p_fcfe": "zonder herwaardering"
+          }
+        }
+      },
+      {
+        "reden": "Analistenaanname: groei van circa 2% (onder de 3,4% van 2025) en een marge van 3,6-3,7%, ruim onder de underlying marge van circa 4,0%.",
+        "waarde": {
+          "rol": "bescheiden tegenvaller",
+          "jaren": [
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.037,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.029,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.022,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.258,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.015,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.036,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.029,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.02,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.258,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.015,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.036,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.029,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.02,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.258,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.015,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.036,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.029,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.02,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.258,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.015,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.036,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.029,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.02,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.258,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.015,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            }
+          ],
+          "gewicht": {
+            "reden": "Een tegenvaller is aannemelijker dan het negatieve scenario. Gebaseerd op de wisselende IFRS-EBIT (2,78 mld in 2024, 3,54 mld in 2025) naast underlying EBIT 3,734 mld (ahold-delhaize-q4-2025-summary-report.pdf p. 6) en FCF 2,6 mld (ahold-delhaize-q4-2025-summary-report.pdf p. 29).",
+            "waarde": 0.25
+          },
+          "bufferpad": [
+            3500000000,
+            3500000000,
+            3500000000,
+            3500000000,
+            3500000000,
+            3500000000
+          ],
+          "terminaal": {
+            "groei": 0.015,
+            "cashbeloningsratio": 0.0008,
+            "eigenvermogenskosten": 0.081,
+            "rendement_nieuw_eigen_vermogen": 0.09
+          },
+          "verkoopaanname": {
+            "naam": "fcfe-perpetuiteit zonder herwaardering",
+            "p_fcfe": "zonder herwaardering"
+          }
+        }
+      },
+      {
+        "reden": "Basis: voortzetting van de huidige prestaties. Afschrijvingen 3,88% van omzet (3,586 mld in 2025), capex 2,8% (2,564 mld), SBC 0,08% (70 mln), rentelast circa 4,4% op totale schuld (815 mln op 18,4 mld), tarief 25% (wettelijk 25,8%). Cashbeleid: dividend boven een kasbuffer van circa 3,5 mld (kasstand eind 2025 3,547 mld). Aflossing 2,1 mld omvat circa 1,5 mld leaseaflossing en circa 0,6 mld schuld; nieuwe schuld 0,5 mld. Terminale groei 2% blijft onder de risicovrije rente; eigenvermogenskosten circa 8,1% is een analistenschatting en wordt door AIMM gecontroleerd tegen de markt uit het snapshot.",
+        "waarde": {
+          "rol": "basis",
+          "jaren": [
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": {
+                "reden": "Dragende aanname: underlying EBIT 2025 van 3,734 mld op 92,352 mld omzet is circa 4,0% (ahold-delhaize-q4-2025-summary-report.pdf p. 6). Basis 3,9% na een kleine afslag voor eenmalige lasten en SBC.",
+                "waarde": 0.039
+              },
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.028,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": {
+                "reden": "Analistenaanname: iets onder de 3,4% omzetgroei van 2025, richting inflatie plus beperkt volume.",
+                "waarde": 0.03
+              },
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.25,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.016,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.039,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.028,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.028,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.25,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.016,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.04,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.028,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.026,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.25,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.016,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.04,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.028,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.025,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.25,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.016,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.04,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.028,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.024,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.25,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.016,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            }
+          ],
+          "gewicht": {
+            "reden": "Meest waarschijnlijke uitkomst bij een stabiele, defensieve retailer. Gebaseerd op underlying EBIT 3,734 mld in 2025 (ahold-delhaize-q4-2025-summary-report.pdf p. 6), die de stabiele reeks 2022-2025 bevestigt, en FCF 2,6 mld (ahold-delhaize-q4-2025-summary-report.pdf p. 29).",
+            "waarde": 0.45
+          },
+          "bufferpad": [
+            3500000000,
+            3500000000,
+            3500000000,
+            3500000000,
+            3500000000,
+            3500000000
+          ],
+          "terminaal": {
+            "groei": 0.02,
+            "cashbeloningsratio": 0.0008,
+            "eigenvermogenskosten": 0.081,
+            "rendement_nieuw_eigen_vermogen": 0.1
+          },
+          "verkoopaanname": {
+            "naam": "fcfe-perpetuiteit zonder herwaardering",
+            "p_fcfe": "zonder herwaardering"
+          }
+        }
+      },
+      {
+        "reden": "Analistenaanname: groei van 3,0-3,5% (vergelijkbaar met 2025) en een marge die oploopt naar 4,3% door schaal- en efficiencyvoordelen.",
+        "waarde": {
+          "rol": "positief",
+          "jaren": [
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.041,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.028,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.035,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.245,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.017,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.042,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.028,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.035,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.245,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.017,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.043,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.028,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.032,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.245,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.017,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.043,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.028,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.03,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.245,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.017,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            },
+            {
+              "sbc": {},
+              "payout": 0.5,
+              "emissie": null,
+              "aflossing": 2100000000,
+              "ebitmarge": 0.043,
+              "sbc_ratio": 0.0008,
+              "capexratio": 0.028,
+              "cashbeleid": "dividend boven de buffer",
+              "omzetgroei": 0.028,
+              "cashcorrectie": 0,
+              "cashrentevoet": 0.03,
+              "dividendvloer": 1000000000,
+              "nieuwe_schuld": 500000000,
+              "belastingtarief": 0.245,
+              "overige_nietkas": 0,
+              "schuldrentevoet": 0.044,
+              "werkkapitaalratio": -0.017,
+              "afschrijvingsratio": 0.0388,
+              "vrijwillige_inkoop": null,
+              "compensatie_inkoopprijs": null
+            }
+          ],
+          "gewicht": {
+            "reden": "Opwaarts scenario met beperkte kans. Gebaseerd op underlying EBIT 3,734 mld, circa 4,0% marge (ahold-delhaize-q4-2025-summary-report.pdf p. 6), en FCF 2,6 mld (ahold-delhaize-q4-2025-summary-report.pdf p. 29): verdere margeverbetering is mogelijk maar niet de norm.",
+            "waarde": 0.15
+          },
+          "bufferpad": [
+            3500000000,
+            3500000000,
+            3500000000,
+            3500000000,
+            3500000000,
+            3500000000
+          ],
+          "terminaal": {
+            "groei": 0.025,
+            "cashbeloningsratio": 0.0008,
+            "eigenvermogenskosten": 0.081,
+            "rendement_nieuw_eigen_vermogen": 0.11
+          },
+          "verkoopaanname": {
+            "naam": "fcfe-perpetuiteit zonder herwaardering",
+            "p_fcfe": "zonder herwaardering"
+          }
+        }
+      }
+    ],
+    "stresspad": {
+      "reden": "Het negatieve scenario is het strengste pad: laagste groei en marge en hoogste capex.",
+      "waarde": "negatief"
+    },
+    "zoekinterval": {
+      "reden": "Analistenaanname: brede groeiband rond de scenario-aannames voor het omgekeerde zoeken, ruim onder en boven de basisgroei.",
+      "waarde": {
+        "bovengrens": 0.04,
+        "ondergrens": -0.02
+      }
+    },
+    "beslissende_lacunes": [
+      "Geen guidance en consensusramingen in het snapshot, dus groei en marge zijn eigen analistenaannames",
+      "Geen leaseaflossingen, leasebetalingen op kwartaalbasis en segmentcijfers, dus de splitsing van leasekasstromen is geschat",
+      "Geen dividend- en inkoopbeleid, dividend per aandeel en kredietfaciliteiten in het snapshot, dus het cashbeleid en de kasbuffer zijn geschat",
+      "Geen eenmalige posten voor 2025, dus de onderliggende marge is niet volledig gezuiverd"
+    ],
+    "core_fcfe_referentie": {
+      "reden": "Dragende aanname: de vrije kasstroom van de onderneming over 2025 bedraagt 2,6 mld (ahold-delhaize-q4-2025-summary-report.pdf p. 29). Gerealiseerde referentie in euro's op dezelfde schaal als de overige bedragen; geen modeluitkomst.",
+      "waarde": 2600000000
+    }
+  }
+}
