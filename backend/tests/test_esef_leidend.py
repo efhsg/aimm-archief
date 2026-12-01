@@ -45,12 +45,8 @@ from aimm.evidence.normalization import gross_profit_checks
 
 _COMPANY = uuid4()
 _NOW = datetime(2026, 11, 11, tzinfo=UTC)
-Y2024 = FiscalPeriod(
-    _COMPANY, "boekjaar", "2024", date(2024, 1, 1), date(2024, 12, 29), "ESEF", None, _NOW
-)
-Y2025 = FiscalPeriod(
-    _COMPANY, "boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28), "ESEF", None, _NOW
-)
+Y2024 = FiscalPeriod("boekjaar", "2024", date(2024, 1, 1), date(2024, 12, 29), "ESEF")
+Y2025 = FiscalPeriod("boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28), "ESEF")
 CALENDAR = (Y2024, Y2025)
 PEILDATUM = date(2026, 3, 31)
 
@@ -394,15 +390,10 @@ def test_lev2_ac2_afwijkend_document_of_gelijk_periode_einde_blijft_een_conflict
     assert tie.status == "conflict"
 
 
-Q4_2024 = FiscalPeriod(
-    _COMPANY, "kwartaal", "2024-Q4", date(2024, 9, 30), date(2024, 12, 29), "ESEF", None, _NOW
-)
-
-
 def _eodhd(
     concept: str, amount: str, kind: FinancialPeriodKind = "boekjaar", *, stock: bool = False
 ) -> SourceValue:
-    period = Q4_2024 if kind == "kwartaal" else Y2024
+    period = Y2024
     return SourceValue(
         "eodhd",
         "L1",
@@ -414,28 +405,28 @@ def _eodhd(
 
 
 def test_lev2_ac4_eodhd_alleen_telt_bij_een_boekjaar_niet_bij_een_kwartaal() -> None:
-    calendar = (*CALENDAR, Q4_2024)
+    calendar = CALENDAR
     sources = [
         _eodhd("afschrijvingen_amortisatie", "50"),  # stroom, verwachte bron E→D
         _eodhd("voorraden", "70", stock=True),  # stand op het boekjaareinde
         _eodhd("netto_omzet", "25", "kwartaal"),
     ]
 
+    confirmed = confirm(calendar, sources)
     statuses = {
         (c.concept, c.period.kind if c.period else "datum"): c.status
-        for c in confirm(calendar, sources).confirmations
+        for c in confirmed.confirmations
     }
     taken, result = snapshot(sources, calendar=calendar)
 
     assert statuses == {
         ("afschrijvingen_amortisatie", "boekjaar"): "leidend",
         ("voorraden", "datum"): "leidend",
-        ("netto_omzet", "kwartaal"): "één bron",
     }
+    assert [v.observation.period_kind for v in confirmed.uncoupled] == ["kwartaal"]
     assert {(v.concept, v.origin, tuple(s.source for s in v.sources)) for v in taken} == {
         ("afschrijvingen_amortisatie", "bevestigd", ("eodhd",)),
         ("voorraden", "bevestigd", ("eodhd",)),
     }
     assert result["afschrijvingen_amortisatie", "2024"].status == "beschikbaar"
     assert result["voorraden", Y2024.end].status == "beschikbaar"
-    assert result["netto_omzet", "2024-Q4"].status != "beschikbaar"

@@ -97,9 +97,9 @@ leggen de bronbevindingen vast.
 | Onderneming, effect, notering (naam, ISIN, beurs, ticker, noteringsvaluta) | Actueel | Tekst; ISO 4217 | E (`General`, symbollijst) + controle |
 | Leverancierscode per notering (`AD.AS`) | Actueel, met geldigheid | Tekst | E |
 | Rapportagevaluta en verslaggevingsstandaard (EUR, IFRS-EU verwacht) | Per boekjaar | ISO 4217; tekst | D |
-| Boekjaarkalender: begin- en einddatum, aantal weken (52/53), kwartaalgrenzen | Per boekjaar en kwartaal in de lijst | Datums; weken | D (EODHD geeft alleen de maand; `filing_date` bevatte tot medio 2023 de echte einddatum, daarna niet) |
+| Boekjaren: begin- en einddatum, aantal weken (52/53) | Per boekjaar in de lijst | Datums; weken | ESEF: de periodes van de filings, nooit kalenderlabels van leveranciers (EODHD geeft alleen de maand; `filing_date` bevatte tot medio 2023 de echte einddatum, daarna niet). Kwartalen worden niet opgeslagen; actualiteit, rapporten zoeken en volgmoment berekenen ze ter plekke uit het boekjaar |
 
-### Resultatenrekening (5 boekjaren, kwartalen van 2 boekjaren)
+### Resultatenrekening (5 boekjaren)
 
 | Begrip | Eenheid/valuta | Bron |
 |---|---|---|
@@ -119,7 +119,7 @@ leggen de bronbevindingen vast.
 | Winst per aandeel, verwaterd underlying | EUR per aandeel | E ✓ (`Earnings`: 2,67 jaar, 0,73 Q4 = persbericht) |
 | Winst per aandeel, gewoon en verwaterd volgens IFRS | EUR per aandeel | D (IFRS verwaterd 2025: € 2,50; EODHD levert dit niet apart) |
 
-### Kasstroom (5 boekjaren, kwartalen van 2 boekjaren)
+### Kasstroom (5 boekjaren)
 
 | Begrip | Eenheid/valuta | Bron |
 |---|---|---|
@@ -360,10 +360,10 @@ de twee voorbereide eigenaarcontroles staan in het uitvoeringsverslag.
 ### Boekjaren en verslagperioden
 
 - **Belangrijkste risico, bevestigd.** Ahold werkt met boekjaren van 52/53 weken. 2026 is een jaar van 53 weken [pers]. De oude `filing_date`-waarden tonen de echte einddatums: boekjaar 2020 eindigde op 3 januari 2021, 2015 op 3 januari 2016, 2019 op 29 december 2019 [obs].
-- EODHD zet alle perioden op kalenderdatums (`2025-12-31`, `2026-06-30`). Vanaf Q3 2023 is de echte einddatum nergens meer in de levering te vinden [obs]. De boekjaarkalender komt dus uit het document; EODHD-sleutels worden via die kalender aan een verslagperiode gekoppeld.
+- EODHD zet alle perioden op kalenderdatums (`2025-12-31`, `2026-06-30`). Vanaf Q3 2023 is de echte einddatum nergens meer in de levering te vinden [obs]. Boekjaren komen dus uit de periodes van de ESEF-filing, nooit uit kalenderlabels van leveranciers. Een EODHD-sleutel koppelt aan het boekjaar dat hooguit 7 dagen eerder of later eindigt, als precies één sleutel zo dichtbij ligt. Wijken twee filings af over hetzelfde jaar, dan telt de nieuwste filing, met een melding in de bron van het boekjaar (kalender-weg, 1 december 2026).
 - `aim_old` leidde boekjaar en kwartaal af uit kalenderjaar en -maand [old]. Voor Ahold wordt boekjaar 2020 dan 2021. Niet overnemen.
 - **Kwartalen zijn niet overal betrouwbaar** [obs]. De vier kwartalen tellen exact op tot het jaar voor omzet 2022–2025 (2021: 1 mln verschil). Maar: 2019 telt op tot 68.152 tegenover 66.260 voor het jaar. In 2019 verschuift `filing_date` een kwartaal ten opzichte van de sleutel (`2019-06-30` → `2019-09-29`). Q2 en Q3 2020 hebben precies dezelfde omzet (17.826), net als Q4 2024 en Q1 2025 (23.276). Bij capex 2025 staan twee kwartalen op `"0"`, terwijl het jaar 2.564 is. Betaald dividend 2023 telt per kwartaal op tot 1.618, tegenover 1.044 voor het jaar.
-- Gevolg: kwartaalwaarden van EODHD zijn standaard "E→D". De volledigheidscontrole toetst per jaar of de kwartalen optellen tot het jaar. Bij een verschil worden ze conflicterend, nooit stilzwijgend gecorrigeerd. Of Q4 gerapporteerd of afgeleid is (jaar min negen maanden), is uit de levering niet vast te stellen.
+- Gevolg: sinds kalender-weg (1 december 2026) vraagt de catalogus geen kwartalen en koppelen EODHD-kwartaalwaarden niet. Jaarsom en kwartaalcontrole R3 zijn vervallen. Of Q4 gerapporteerd of afgeleid is (jaar min negen maanden), is uit de levering niet vast te stellen.
 - `outstandingShares` en `Earnings::Annual` gebruiken kalenderlabels en bevatten het lopende jaar (`"2026"`, `2026-09-30`) alsof het een afgesloten periode is [obs]. Niet als boekjaarwaarde gebruiken.
 - Voorstel: een eigen verslagperiode per onderneming met boekjaarlabel, soort, begin, einde en aantal weken. TTM en "kwartaal maal vier" zijn afgeleide waarden (A.2).
 
@@ -401,10 +401,10 @@ Securities-model mag na deze validatie worden vervangen
    import. Een gelijke hash maakt geen nieuwe feiten; dan wordt alleen de controle
    geregistreerd (techstack).
 5. **Verslagperiode.** Onderneming, boekjaarlabel, soort (jaar, kwartaal, halfjaar,
-   cumulatief), begin, einde, aantal weken en de bron van de kalender. Een
-   standmoment (balansultimo, peildatum) is een datum, geen periode. Sinds F2.9 slaat
-   Evidence de kalender op (`evidence.fiscal_periods`): per onderneming boekjaren en
-   kwartalen met begin, einde, bron per periode en de EODHD-sleutel van de periode.
+   cumulatief), begin, einde, aantal weken en de bron. Een standmoment (balansultimo,
+   peildatum) is een datum, geen periode. Sinds kalender-weg (1 december 2026) slaat
+   Evidence geen kalender op: de boekjaren komen uit de periodes van de ESEF-filings in de
+   actuele selectie, met de filings als bron. Kwartalen worden alleen ter plekke berekend.
 6. **Begrip.** Eén catalogus, gevuld uit de lijst in deel 2: sleutel, definitie,
    soort (stroom over een periode, stand op een datum, per aandeel, aantal,
    verhouding), eenheidstype, toegestaan teken en tekenconventie, verwachte bron,
@@ -509,6 +509,10 @@ Securities-model mag na deze validatie worden vervangen
    snapshot behoudt zijn eigen bronregel. Documentextractie en kalenderautomatisering
    zijn hiermee niet opgedragen; de bronregel voor automatische documentextractie blijft open.
 
+   *Vervallen sinds kalender-weg (1 december 2026): de catalogus vraagt geen kwartalen, dus
+   gelden de jaarsom en de afgeleide nul hieronder niet meer. Bestaande snapshots behouden
+   hun bronregel.*
+
    **Bronregel `esef-leidend-3`** (besluit Erwin, 15 november 2026; spec "Kwartalen:
    voorstel in de kalender en tellen via de jaarsom"): een kwartaalstroom met
    alleen een EODHD-waarde in een afgesloten boekjaar is `leidend` en telt in een nieuw
@@ -581,7 +585,7 @@ De controle leest de begrippen uit de ene catalogus (deel 4, punt 6). Er is geen
 eigen lijst. Per snapshot:
 
 1. Vouw elk begrip uit tot de vereiste combinaties van begrip en periode of datum,
-   met de periode-eis uit de catalogus en de boekjaarkalender van de onderneming.
+   met de periode-eis uit de catalogus en de boekjaren uit ESEF.
    Voorbeeld: omzet over vijf boekjaren is vijf jaarperioden.
 2. Geef elke combinatie één status: **beschikbaar** (precies één geldige gekozen
    waarneming met de juiste eenheid en valuta), **ontbrekend** (geen waarneming),
@@ -593,8 +597,8 @@ eigen lijst. Per snapshot:
    de dekking van aanvullende combinaties.
 4. Bewaar de uitkomst bij het snapshot, met de catalogusversie. Sinds F2.9 staat die in
    `evidence.snapshots` (kolom `completeness`, met `catalog_version` en `outcome`); de
-   opgenomen waarden gaan als gekozen waarnemingen de controle in. Perioden die de
-   kalender voor de peildatum nog mist, zijn ontbrekend.
+   opgenomen waarden gaan als gekozen waarnemingen de controle in. Boekjaren die ESEF
+   voor de peildatum nog mist, zijn ontbrekend.
 5. Sinds ESEF leidend (`esef-leidend-1`) telt een opgenomen ESEF-waarde via haar eigen
    bronregel, ook bij verwachte bron D of E→D; een gerapporteerde ESEF-nul is geen
    leveranciersnul. Een combinatie zonder opgenomen waarde met een onopgelost conflict is
@@ -603,11 +607,9 @@ eigen lijst. Per snapshot:
    ESEF-waarde telt zonder document als geen controle in haar periode faalt; een gekozen
    EODHD-waarde vraagt nog steeds een gelijke documentwaarde. Sinds `esef-leidend-2` telt
    een automatisch opgenomen EODHD-jaarwaarde zonder andere bron via de bronregel, ook bij
-   verwachte bron E→D; een leveranciersnul blijft onbevestigd. Sinds `esef-leidend-3` geldt
-   dat ook voor EODHD-kwartalen die via de jaarsom tellen, en sinds `esef-leidend-4` voor een
-   afgeleide nul, die als nul telt. R3: tellen vier gekozen kwartalen
-   niet binnen de marge van `esef-leidend-3` op tot het gekozen jaar, dan zijn ze
-   conflicterend. Het snapshot mag onvolledig blijven; een blokkade houdt nooit het hele
+   verwachte bron E→D; een leveranciersnul blijft onbevestigd. Jaarsom, afgeleide nul en R3
+   (`esef-leidend-3` tot en met `-6`) zijn sinds kalender-weg vervallen: er zijn geen
+   vereiste kwartalen meer. Het snapshot mag onvolledig blijven; een blokkade houdt nooit het hele
    snapshot tegen.
 
 Toets voor F2.7 ([plan van aanpak](aimm_plan_van_aanpak.md)): een volledig

@@ -17,18 +17,16 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import create_engine, make_url, text
+from test_esef_import_integration import FakeRegister, register_filing
+from test_esef_normalization import LEI, fact, xbrl
 from test_security_identity import AHOLD
 
 from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
-from aimm.evidence.contracts import (
-    Confirmation,
-    FinancialPeriodKind,
-    FiscalPeriodInput,
-    ManualObservation,
-)
+from aimm.evidence.adapters.esef import EsefSource
+from aimm.evidence.contracts import Confirmation, ManualObservation
 from aimm.securities.contracts import CreateSecurity, ProviderIdentifierInput
 
 pytestmark = pytest.mark.integration
@@ -38,18 +36,8 @@ _HEADERS = {"Authorization": f"Bearer {_KEY}"}
 _TEXT = b"Resultatenrekening, synthetisch.\n\nNetto-omzet 1.000.\n"
 _NOW = datetime(2026, 11, 9, 12, tzinfo=UTC)
 _FROM = date(2026, 1, 1)
-_YEAR: tuple[FinancialPeriodKind, str, date, date] = (
-    "boekjaar",
-    "2025",
-    date(2024, 12, 30),
-    date(2025, 12, 28),
-)
-_Q1: tuple[FinancialPeriodKind, str, date, date] = (
-    "kwartaal",
-    "2025-Q1",
-    date(2024, 12, 30),
-    date(2025, 4, 20),
-)
+# Boekjaar 2025 (52 weken), zoals de synthetische ESEF-filing van `_calendar` het noemt.
+_Y2025 = "2024-12-30T00:00:00/2025-12-29T00:00:00"
 
 
 @pytest.fixture
@@ -81,13 +69,36 @@ def _security(
     return created.id
 
 
-def _calendar(runtime: Runtime, security_id: UUID, eodhd_key: date | None = None) -> None:
-    """Boekjaar 2025 (52 weken) en kwartaal 2025-Q1 (16 weken)."""
-    for period in (
-        FiscalPeriodInput(*_YEAR, "jaarverslag 2025, p. 2", eodhd_key),
-        FiscalPeriodInput(*_Q1, "kwartaalbericht"),
-    ):
-        use_cases.record_fiscal_period(runtime.securities, runtime.evidence, security_id, period)
+def _calendar(runtime: Runtime, security_id: UUID, lei: str = LEI) -> None:
+    """Boekjaar 2025 uit ESEF (`_esef`); het effect krijgt daarvoor ESEF-identifier `lei`."""
+    listing_id = use_cases.get_security(runtime.securities, security_id).listings[0].id
+    with runtime.securities() as securities:
+        securities.add_provider_identifier(
+            security_id, listing_id, ProviderIdentifierInput("esef", lei, _FROM)
+        )
+    _esef(runtime, security_id, lei)
+
+
+def _esef(
+    runtime: Runtime,
+    security_id: UUID,
+    lei: str = LEI,
+    filing: tuple[str, str] = ("25", "2026-03-01 10:00:00"),
+    **values: str,
+) -> None:
+    """Een synthetische ESEF-filing (ID, registratie) over boekjaar 2025 met de rentebaten
+    (1000) en `values` (IFRS-naam: waarde); geen echte data."""
+    items = [fact(c, v, _Y2025) for c, v in ({"RevenueFromInterest": "1000"} | values).items()]
+    for item in items:
+        item["dimensions"]["entity"] = f"scheme:{lei}"
+    register = FakeRegister()
+    register.add(register_filing(filing[0], "2025-12-28", filing[1]), xbrl(*items).encode())
+    outcomes = use_cases.import_reports(
+        runtime.securities, runtime.evidence, runtime.import_lock,
+        EsefSource(register, "http://gleif.test/api/v1", "http://filings.test"),
+        security_id=security_id, force=True, report_id=None, now=_NOW,
+    )  # fmt: skip
+    assert [o.failed for o in outcomes] == [False]
 
 
 def _documents(security_id: UUID, document_id: object = "") -> str:
@@ -196,9 +207,6 @@ def test_stromen_en_een_stand_worden_vastgelegd_en_teruggelezen(
     document_id = _upload(client, security_id)
 
     year = _record(runtime, capsys, security_id, document_id)
-    quarter = _record(
-        runtime, capsys, security_id, document_id, "--positie", "2", period="2025-Q1", value="250"
-    )
     stand = _record(
         runtime, capsys, security_id, document_id, concept="liquide_middelen", value="7"
     )
@@ -215,7 +223,7 @@ def test_stromen_en_een_stand_worden_vastgelegd_en_teruggelezen(
     )
     found = _confirmations(runtime, security_id)
 
-    assert [status for status, _, _ in (year, quarter, stand, shares)] == [0, 0, 0, 0]
+    assert [status for status, _, _ in (year, stand, shares)] == [0, 0, 0]
     stored = {
         (o.concept, o.period_label): (
             o.period_kind,
@@ -235,10 +243,6 @@ def test_stromen_en_een_stand_worden_vastgelegd_en_teruggelezen(
             "boekjaar", date(2024, 12, 30), date(2025, 12, 28), Decimal(1000), "EUR",
             document_id, 1, "resultatenrekening", None,
         ),
-        ("netto_omzet", "2025-Q1"): (
-            "kwartaal", date(2024, 12, 30), date(2025, 4, 20), Decimal(250), "EUR",
-            document_id, 2, "resultatenrekening", None,
-        ),
         ("liquide_middelen", "2025"): (
             "boekjaar", None, date(2025, 12, 28), Decimal(7), "EUR",
             document_id, 1, "resultatenrekening", None,
@@ -254,10 +258,10 @@ def test_stromen_en_een_stand_worden_vastgelegd_en_teruggelezen(
         if (o.concept, o.period_label) == ("netto_omzet", "2025")
     )
     stand_date = date(2025, 12, 28)
-    # Een documentjaar zonder andere bron is leidend (esef-leidend-5); een kwartaal niet.
+    # Een documentjaar zonder andere bron is leidend (esef-leidend-5).
     assert {key: c.status for key, c in found.items()} == {
         ("netto_omzet", "2025"): "leidend",
-        ("netto_omzet", "2025-Q1"): "één bron",
+        ("rentebaten", "2025"): "leidend",
         ("liquide_middelen", stand_date): "leidend",
         ("aandelen_uitstaand", stand_date): "leidend",
     }

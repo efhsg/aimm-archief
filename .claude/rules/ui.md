@@ -68,7 +68,7 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   | dossier | alles over één aandeel, in tabbladen | aandeelpagina |
   | inrichten | een dossier brengen tot het eerste snapshot | — |
   | rapportage-identiteit | de ESEF-identifier (LEI) van de onderneming | ESEF-identiteit; ESEF-identifier in nieuwe tekst |
-  | boekjaarkalender | de bevestigde boekjaren met hun label | kalender, losstaand |
+  | boekjaren | de boekjaren uit ESEF met hun label | boekjaarkalender, kalender |
   | bevestiging, bevestigen | vaststellen welke waarde telt | goedkeuren, accepteren |
   | waarneming | een handmatig vastgelegde waarde met vindplaats | invoer, observatie |
   | keuze | de gekozen bron voor één combinatie | selectie |

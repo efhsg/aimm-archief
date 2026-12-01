@@ -21,9 +21,9 @@ buiten een open transactie aan, tussen `start_extraction` en `record_extraction`
 `Evidence.search_passages` zoekt in die tekst met de zoekvector van PostgreSQL (migratie
 0016), zonder netwerk en zonder iets te wijzigen.
 
-Boekjaarkalender (F2.9): `Evidence.record_fiscal_period` toetst een periode met
-`check_fiscal_period` tegen de kalender ná het vastleggen, onder een lock per onderneming;
-`propose_fiscal_years` stelt jaarperioden uit de ESEF-selectie voor, zonder op te slaan.
+Boekjaren (F2.9): `derive_fiscal_years` leidt ze af uit de periodes van de ESEF-filings in
+de actuele selectie; er is geen opgeslagen kalender. Kwartalen berekent `actualiteit` ter
+plekke.
 
 Verwijderen (document-volledig-verwijderen): `Evidence.document_use` vergrendelt het document
 en zegt wat verwijderen meeneemt en wat het tegenhoudt; `Evidence.delete_document` wist het met
@@ -54,15 +54,12 @@ draait de volledigheidscontrole en schrijft alleen het snapshot; dezelfde inhoud
 bestaande snapshot terug.
 
 ESEF leidend (bronregel esef-leidend-4): bij het lezen draait Evidence op de opgeslagen
-leveringen van de geselecteerde filings de rekencontrole `gross_profit_checks` en leest uit
-de actuele levering van elke filing de afronding van de feiten (`esef_rounding`, voor de
-jaarsom en R3; ook een vervangen filing kan een keuze dragen), zonder netwerk en zonder
-de normalisatie te veranderen. Bevestiging, keuze, overzicht en snapshot
+leveringen van de geselecteerde filings de rekencontrole `gross_profit_checks`, zonder
+netwerk en zonder de normalisatie te veranderen. Bevestiging, keuze, overzicht en snapshot
 gebruiken dezelfde controles; automatische selectie schrijft geen keuze.
 """
 
 import hashlib
-import itertools
 import json
 import re
 import unicodedata
@@ -90,14 +87,12 @@ from aimm.evidence.completeness import (
     choosable,
     confirm,
     current_choices,
-    document_rounding,
     is_stock,
     open_requirements,
     overview,
     snapshot_observations,
     snapshot_rulings,
     snapshot_values,
-    with_annual_sum,
     with_choices,
     with_gross_debt,
 )
@@ -111,7 +106,6 @@ from aimm.evidence.contracts import (
     FIGURE_REASON_MAX_LENGTH,
     FIGURE_SOURCE_TYPES,
     FIGURE_TEXT_MAX_CHARS,
-    FISCAL_QUARTER_DAYS,
     FISCAL_YEAR_DAYS,
     MAX_AGE,
     NORMALIZATION_VERSION,
@@ -169,10 +163,7 @@ from aimm.evidence.contracts import (
     FigureRun,
     FilingCheck,
     FinancialObservation,
-    FinancialPeriodKind,
     FiscalPeriod,
-    FiscalPeriodConflictError,
-    FiscalPeriodInput,
     Freshness,
     IdentityCandidate,
     IdentitySearch,
@@ -184,7 +175,6 @@ from aimm.evidence.contracts import (
     InvalidCitationError,
     InvalidDeliveryError,
     InvalidDocumentError,
-    InvalidFiscalPeriodError,
     InvalidObservationError,
     InvalidPassageTermError,
     InvalidSearchQueryError,
@@ -200,20 +190,17 @@ from aimm.evidence.contracts import (
     OverviewValue,
     PassageNotFoundError,
     PassageSearch,
-    PeriodProposal,
     PreparedDocument,
     PriceObservation,
     PriceSummary,
     ProviderRequest,
     ProviderResponse,
-    QuarterProposal,
     ReportCandidateResult,
     ReportDataset,
     ReportDelivery,
     ReportFinding,
     ReportImport,
     ReportingIdentifier,
-    ReportingPeriod,
     ReportPeriod,
     ReportReference,
     ReportsContent,
@@ -243,7 +230,6 @@ from aimm.evidence.html_text import (
 )
 from aimm.evidence.market import select_market
 from aimm.evidence.normalization import (
-    esef_rounding,
     gross_profit_checks,
     normalize,
     parse_payload,
@@ -609,18 +595,6 @@ class _EvidenceStore(Protocol):
         best passend eerst, met het fragment alleen voor die treffers; leest alleen."""
         ...
 
-    def lock_calendar(self, company_id: UUID) -> None:
-        """Wacht op en houd tot het einde van de transactie het alleenrecht op de kalender."""
-        ...
-
-    def fiscal_periods(self, company_id: UUID) -> list[FiscalPeriod]:
-        """De actuele kalender: per soort en label de laatst vastgelegde, chronologisch."""
-        ...
-
-    def add_fiscal_period(self, company_id: UUID, period: FiscalPeriodInput) -> FiscalPeriod:
-        """Voeg toe; een eerdere periode met hetzelfde label blijft als historie bewaard."""
-        ...
-
     def passages(self, document_id: UUID) -> tuple[str, ...]:
         """De tekst per pagina of passage van de laatste extractie, op volgorde."""
         ...
@@ -923,20 +897,6 @@ def report_refusal(reference: ReportReference) -> str | None:
     return None
 
 
-_FISCAL_LABELS: dict[FinancialPeriodKind, re.Pattern[str]] = {
-    "boekjaar": re.compile(r"[0-9]{4}"),
-    "kwartaal": re.compile(r"[0-9]{4}-Q[1-4]"),
-}
-_FISCAL_DAYS: dict[FinancialPeriodKind, range] = {
-    "boekjaar": FISCAL_YEAR_DAYS,
-    "kwartaal": FISCAL_QUARTER_DAYS,
-}
-
-
-def _describe(period: ReportingPeriod) -> str:
-    return f"{period.kind} {period.label} ({period.start} t/m {period.end})"
-
-
 def _same_figure(old: ManualObservation, new: ManualObservation) -> bool:
     """Is een nieuwe automatische waarde gelijk aan de actieve: zelfde waarde, valuta,
     vindplaats en periodedatums?"""
@@ -947,126 +907,54 @@ def _same_figure(old: ManualObservation, new: ManualObservation) -> bool:
     return identity(old) == identity(new)
 
 
-def check_fiscal_period(
-    current: Iterable[FiscalPeriod], new: FiscalPeriodInput
-) -> FiscalPeriodInput:
-    """De periode met een opgeschoonde bron, als de kalender ná het vastleggen klopt.
-
-    Hetzelfde label vervangt de actuele periode; de regels gelden voor de kalender zonder
-    die vervangen periode. Anders InvalidFiscalPeriodError met de reden.
-    """
-    source = new.source.strip()
-    if not source:
-        raise InvalidFiscalPeriodError("Bron is verplicht: noem de vindplaats van de periode")
-    if not _FISCAL_LABELS[new.kind].fullmatch(new.label):
-        example = "2025" if new.kind == "boekjaar" else "2025-Q1"
-        raise InvalidFiscalPeriodError(
-            f"Label {new.label!r} past niet bij soort {new.kind} (bijvoorbeeld {example})"
-        )
-    if new.start > new.end:
-        raise InvalidFiscalPeriodError(f"Begin {new.start} ligt na einde {new.end}")
-    days = (new.end - new.start).days + 1
-    allowed = _FISCAL_DAYS[new.kind]
-    if days not in allowed:
-        raise InvalidFiscalPeriodError(
-            f"Een {new.kind} duurt {allowed.start} tot en met {allowed.stop - 1} dagen; "
-            f"{new.label} duurt {days} dagen"
-        )
-    periods = [
-        (p.period, p.eodhd_key) for p in current if (p.kind, p.label) != (new.kind, new.label)
-    ]
-    periods.append((ReportingPeriod(new.kind, new.label, new.start, new.end), new.eodhd_key))
-    for kind in _FISCAL_LABELS:
-        same = sorted((p for p in periods if p[0].kind == kind), key=lambda p: p[0].start)
-        for (previous, _), (period, _) in itertools.pairwise(same):
-            if period.start <= previous.end:
-                raise InvalidFiscalPeriodError(
-                    f"{_describe(period)} overlapt met {_describe(previous)}"
-                )
-        keys: dict[date, str] = {}
-        for period, key in same:
-            if key is None:
-                continue
-            if key in keys:
-                raise InvalidFiscalPeriodError(
-                    f"EODHD-sleutel {key} hoort al bij {kind} {keys[key]}"
-                )
-            keys[key] = period.label
-    years = {p.label: p for p, _ in periods if p.kind == "boekjaar"}
-    for quarter, _ in periods:
-        year = years.get(quarter.label[:4]) if quarter.kind == "kwartaal" else None
-        if year is not None and not (year.start <= quarter.start and quarter.end <= year.end):
-            raise InvalidFiscalPeriodError(
-                f"{_describe(quarter)} ligt niet binnen {_describe(year)}"
-            )
-    return replace(new, source=source)
-
-
-def propose_fiscal_years(
-    calendar: Iterable[FiscalPeriod], financials: Iterable[FinancialObservation]
-) -> tuple[PeriodProposal, ...]:
-    """De jaarperioden van de stromen in een rapportageselectie die nog niet als boekjaar in
-    de kalender staan, met de filings die ze noemen (ook als vergelijkende cijfers)."""
-    known = {(p.start, p.end) for p in calendar if p.kind == "boekjaar"}
+def derive_fiscal_years(
+    financials: Iterable[FinancialObservation], filing_ends: Mapping[str, date]
+) -> tuple[FiscalPeriod, ...]:
+    """De boekjaren uit de periodes van de ESEF-filings in de actuele selectie, chronologisch:
+    elke jaarstroom van 364 tot en met 371 dagen, met de filings die haar noemen (ook als
+    vergelijkende cijfers). Overlappen twee periodes of krijgen ze hetzelfde label, dan telt
+    die uit de nieuwste filing (het laatste periode-einde in `filing_ends`) en noemt de bron
+    de afwijking. Nooit uit kalenderlabels van een leverancier."""
     found: dict[tuple[date, date], set[str]] = {}
     for financial in financials:
-        if financial.period_start is None or financial.report_id is None:
+        start, end = financial.period_start, financial.provider_key
+        if start is None or financial.report_id is None:
             continue
-        period = (financial.period_start, financial.provider_key)
-        if period not in known:
-            found.setdefault(period, set()).add(financial.report_id)
+        if (end - start).days + 1 in FISCAL_YEAR_DAYS:
+            found.setdefault((start, end), set()).add(financial.report_id)
+
+    def rank(period: tuple[date, date]) -> tuple[date, date]:
+        return max(filing_ends.get(r, date.min) for r in found[period]), period[1]
+
+    kept: dict[tuple[date, date], list[str]] = {}
+    for start, end in sorted(found, key=rank, reverse=True):
+        label = _year_label(start, end)
+        clash = next(
+            ((s, e) for s, e in kept if (s <= end and start <= e) or _year_label(s, e) == label),
+            None,
+        )
+        if clash is None:
+            kept[start, end] = []
+        else:
+            kept[clash].append(
+                f"wijkt af van {start} t/m {end} uit {', '.join(sorted(found[start, end]))}; "
+                "de nieuwste filing telt"
+            )
     return tuple(
-        PeriodProposal(start, end, tuple(sorted(found[start, end])), _year_label(start, end))
-        for start, end in sorted(found)
+        FiscalPeriod(
+            "boekjaar",
+            _year_label(start, end),
+            start,
+            end,
+            "; ".join(["ESEF: " + ", ".join(sorted(found[start, end])), *kept[start, end]]),
+        )
+        for start, end in sorted(kept)
     )
 
 
-QUARTER_RULE_MONTHS = (
-    "kwartalen van drie maanden: het boekjaar loopt van de eerste tot de laatste dag van een maand"
-)
-QUARTER_RULE_WEEKS = (
-    "Q1 tot en met Q3 elk 13 weken vanaf het boekjaarbegin, Q4 de rest "
-    "(boekjaar van 52 of 53 weken)"
-)
-_QUARTER_WEEKS = timedelta(weeks=13)
-
-
-def propose_quarters(calendar: Iterable[FiscalPeriod]) -> tuple[QuarterProposal, ...]:
-    """De kwartalen van elk bevestigd boekjaar die nog niet in de kalender staan, volgens
-    `QuarterProposal`, chronologisch. Een voorstel met een bestaand kwartaallabel of dat
-    overlapt met een bestaand kwartaal, verschijnt niet; de andere kwartalen van dat boekjaar
-    blijven voorgesteld."""
-    calendar = tuple(calendar)
-    known = [p for p in calendar if p.kind == "kwartaal"]
-    proposals: list[QuarterProposal] = []
-    for year in sorted((p for p in calendar if p.kind == "boekjaar"), key=lambda p: p.start):
-        for label, start, end, rule in _quarters(year):
-            if any(q.label == label or (q.start <= end and start <= q.end) for q in known):
-                continue
-            proposals.append(QuarterProposal(label, start, end, year.label, rule))
-    return tuple(proposals)
-
-
-def _quarters(year: FiscalPeriod) -> list[tuple[str, date, date, str]]:
-    """Label, begin, einde en regel van de vier kwartalen van een boekjaar."""
-    monthly = year.start.day == 1 and (year.end + timedelta(days=1)).day == 1
-    starts = (
-        [_add_months(year.start, 3 * index) for index in range(4)]
-        if monthly
-        else [year.start + _QUARTER_WEEKS * index for index in range(4)]
-    )
-    ends = [following - timedelta(days=1) for following in starts[1:]] + [year.end]
-    rule = QUARTER_RULE_MONTHS if monthly else QUARTER_RULE_WEEKS
-    return [
-        (f"{year.label}-Q{index}", start, end, rule)
-        for index, (start, end) in enumerate(zip(starts, ends, strict=True), 1)
-    ]
-
-
-def _add_months(day: date, months: int) -> date:
-    """De eerste van de maand `months` maanden na `day` (de eerste van een maand)."""
-    month = day.month - 1 + months
-    return date(day.year + month // 12, month % 12 + 1, 1)
+def _filing_ends(esef: ReportsContent) -> dict[str, date]:
+    """Het periode-einde per filing-ID van de actuele selectie."""
+    return {r.report.source_id: r.report.period_end for r in esef.imports}
 
 
 def _year_label(start: date, end: date) -> str:
@@ -1661,25 +1549,16 @@ class _Inputs:
     choices: tuple[Choice, ...]
     current: dict[CombinationKey, CurrentChoice]
     filing_ends: dict[str, date]
-    rounding: dict[tuple[str, str], Decimal | None]
 
-    def sources(self, reference_date: date) -> ConfirmationResult:
-        """De bevestiging uit de bronnen, met de jaarsom en nulkwartalen (esef-leidend-4)
-        over de boekjaren die vóór `reference_date` eindigen; de jaarwaarde volgt de actuele
-        keuzes. Daarna de afgeleide bruto schuld zonder leases (`with_gross_debt`)."""
-        summed = with_annual_sum(
-            confirm(self.calendar, self.values, self.manual, self.checks, self.filing_ends),
-            self.current,
-            self.calendar,
-            reference_date=reference_date,
-            checks=self.checks,
-            rounding=self.rounding,
-        )
-        return with_gross_debt(summed, self.current, self.calendar, checks=self.checks)
+    def sources(self) -> ConfirmationResult:
+        """De bevestiging uit de bronnen, met de afgeleide bruto schuld zonder leases
+        (`with_gross_debt`)."""
+        confirmed = confirm(self.calendar, self.values, self.manual, self.checks, self.filing_ends)
+        return with_gross_debt(confirmed, self.current, self.calendar, checks=self.checks)
 
-    def confirmed(self, reference_date: date) -> ConfirmationResult:
+    def confirmed(self) -> ConfirmationResult:
         """De bevestiging naast de actuele keuzes."""
-        return with_choices(self.sources(reference_date), self.current)
+        return with_choices(self.sources(), self.current)
 
 
 def report_periods(
@@ -1725,17 +1604,26 @@ class Evidence:
         self,
         store: _EvidenceStore,
         files: _DocumentFiles,
-        calendar_for_security: Callable[[UUID], Iterable[FiscalPeriod]] | None = None,
+        esef_listing: Callable[[UUID], UUID | None] | None = None,
     ) -> None:
         self._store = store
         self._files = files
-        self._calendar_for_security = calendar_for_security
+        self._esef_listing = esef_listing
+
+    def fiscal_years(self, security_id: UUID) -> tuple[FiscalPeriod, ...]:
+        """De boekjaren van het effect uit zijn ESEF-filings (`derive_fiscal_years`); leeg
+        zonder ESEF-notering. Alleen lokaal lezen."""
+        if self._esef_listing is None:
+            raise RuntimeError("ESEF-notering niet aangesloten")
+        listing = self._esef_listing(security_id)
+        if listing is None:
+            return ()
+        esef = self.reports(listing, "esef")
+        return derive_fiscal_years(esef.financials, _filing_ends(esef))
 
     def document_actualiteit(self, security_id: UUID, reference_date: date) -> DocumentActualiteit:
-        """Lees de actualiteit zonder netwerk of wijzigingen aan de kalender."""
-        if self._calendar_for_security is None:
-            raise RuntimeError("boekjaarkalender niet aangesloten")
-        calendar = tuple(self._calendar_for_security(security_id))
+        """Lees de actualiteit zonder netwerk."""
+        calendar = self.fiscal_years(security_id)
         periods = periods_until(calendar, reference_date)
         legacy = periods_until(calendar, reference_date, legacy=True)
         covered = coverage(self._store.report_searches(security_id), self.documents(security_id))
@@ -1747,10 +1635,8 @@ class Evidence:
         reference_date: date,
     ) -> tuple[tuple[DocumentPassage, UUID], ...]:
         """Passages met extractierevisie uit verwachte perioden; maximaal 300.000 tekens."""
-        if self._calendar_for_security is None:
-            raise RuntimeError("boekjaarkalender niet aangesloten")
         documents = expected_documents(
-            tuple(self._calendar_for_security(security_id)),
+            self.fiscal_years(security_id),
             self._store.report_searches(security_id),
             self.documents(security_id),
             reference_date,
@@ -1943,11 +1829,11 @@ class Evidence:
         checked = _check_observation(observation)
         if checked.concept in MARKET_KEYS:
             return self._record_market(company_id, security_id, observation, checked, now, listings)
-        calendar = tuple(self._store.fiscal_periods(company_id))
+        calendar = self.fiscal_years(security_id)
         period = next((p for p in calendar if p.label == observation.period), None)
         if period is None:
             raise InvalidObservationError(
-                f"Periode {observation.period!r} staat niet in de actuele kalender"
+                f"Periode {observation.period!r} is geen boekjaar uit ESEF"
             )
         document = self._store.lock_document(security_id, observation.document_id, exclusive=False)
         if document is None:
@@ -2297,12 +2183,11 @@ class Evidence:
             raise InvalidChoiceError("Marktbegrippen worden automatisch op publicatiedag gekozen")
         if choice.concept not in _CONCEPTS:
             raise InvalidChoiceError(f"Onbekend begrip {choice.concept!r}")
-        calendar = tuple(self._store.fiscal_periods(company_id))
-        period = next((p for p in calendar if p.label == choice.period), None)
-        if period is None:
-            raise InvalidChoiceError(f"Periode {choice.period!r} staat niet in de actuele kalender")
         state = self._read(company_id, listings, now)
-        chosen = _chosen(state.confirmed(now.date()).confirmations, choice, period)
+        period = next((p for p in state.calendar if p.label == choice.period), None)
+        if period is None:
+            raise InvalidChoiceError(f"Periode {choice.period!r} is geen boekjaar uit ESEF")
+        chosen = _chosen(state.confirmed().confirmations, choice, period)
         observation = chosen.observation
         return self._store.add_choice(
             Choice(
@@ -2339,7 +2224,7 @@ class Evidence:
         return replace(state, overview=replace(state.overview, rows=state.overview.rows + rows))
 
     def _state(self, state: _Inputs, now: datetime) -> ConfirmationState:
-        result = state.confirmed(now.date())
+        result = state.confirmed()
         return ConfirmationState(
             state.calendar,
             result,
@@ -2352,7 +2237,6 @@ class Evidence:
                 state.current,
                 reference_date=now.date(),
                 checks=state.checks,
-                rounding=state.rounding,
             ),
         )
 
@@ -2374,45 +2258,32 @@ class Evidence:
             )
         choices = tuple(self._store.choices(company_id))
         esef = None if listings.esef is None else self.reports(listings.esef, "esef")
-        calendar = tuple(self._store.fiscal_periods(company_id))
-        checks, rounding = self._filing_facts(listings.esef, esef)
-        rounding |= document_rounding(manual)  # automatische documentwaarden (esef-leidend-5)
+        filing_ends = {} if esef is None else _filing_ends(esef)
+        calendar = () if esef is None else derive_fiscal_years(esef.financials, filing_ends)
         return _Inputs(
             calendar,
             tuple(self._source_values(listings, now, esef)),
-            checks,
+            self._filing_checks(esef),
             manual,
             choices,
             current_choices(choices, manual, calendar),
-            {} if esef is None else {r.report.source_id: r.report.period_end for r in esef.imports},
-            rounding,
+            filing_ends,
         )
 
-    def _filing_facts(
-        self, listing_id: UUID | None, esef: ReportsContent | None
-    ) -> tuple[tuple[FilingCheck, ...], dict[tuple[str, str], Decimal | None]]:
-        """De rekencontrole uit de opgeslagen levering van elke geselecteerde filing, en de
-        afronding van de feiten (esef-leidend-3) uit de actuele levering van elke filing van
-        de notering: ook een vervangen filing kan een actuele keuze dragen. Alleen lokaal."""
-        if listing_id is None or esef is None:
-            return (), {}
-        selected = {r.delivery_id for r in esef.imports if r.delivery_id is not None}
-        latest: dict[str, ReportImport] = {}
-        for record in self._store.report_imports(listing_id, "esef"):
-            if record.outcome != "failed":
-                latest[record.report.source_id] = record
+    def _filing_checks(self, esef: ReportsContent | None) -> tuple[FilingCheck, ...]:
+        """De rekencontrole uit de opgeslagen levering van elke geselecteerde filing. Alleen
+        lokaal."""
+        if esef is None:
+            return ()
         checks: list[FilingCheck] = []
-        rounding: dict[tuple[str, str], Decimal | None] = {}
         seen: set[UUID] = set()
-        for record in latest.values():
+        for record in esef.imports:
             if record.delivery_id is None or record.delivery_id in seen:
                 continue
             seen.add(record.delivery_id)
             payload = self._store.delivery_payload(record.delivery_id)
-            if record.delivery_id in selected:
-                checks += gross_profit_checks(payload, record.report.source_id)
-            rounding |= esef_rounding(payload, record.report.source_id)
-        return tuple(checks), rounding
+            checks += gross_profit_checks(payload, record.report.source_id)
+        return tuple(checks)
 
     def _source_values(
         self, listings: SourceListings, now: datetime, esef: ReportsContent | None = None
@@ -2493,7 +2364,7 @@ class Evidence:
         chosen = state.current.get(("aandelen_uitstaand", reference_date))
         confirmations = tuple(
             item
-            for item in state.sources(reference_date).confirmations
+            for item in state.sources().confirmations
             if not (
                 item.concept == "aandelen_uitstaand"
                 and item.on_date == reference_date
@@ -2516,7 +2387,7 @@ class Evidence:
                 company_id,
                 reference_date,
                 tuple(p.period for p in state.calendar),
-                snapshot_observations(values, state.current, state.checks, state.rounding),
+                snapshot_observations(values, state.current, state.checks),
                 snapshot_rulings(confirmations, state.current) + missing,
             )
         )
@@ -3029,7 +2900,7 @@ class Evidence:
         """De geaccepteerde voorstellen als waarnemingen (per begrip en periode hooguit één),
         en de afgewezen met reden."""
         wanted = {(q.concept, q.period): q for q in request.questions}
-        calendar = {p.label: p for p in self._store.fiscal_periods(company_id)}
+        calendar = {p.label: p for p in self.fiscal_years(document.security_id)}
         rejections: list[FigureRejection] = []
         found: dict[tuple[str, str], list[tuple[FigureProposal, ManualObservation]]] = {}
 
@@ -3054,7 +2925,7 @@ class Evidence:
                 or period.end != question.end
                 or question.start not in (None, period.start)
             ):
-                reject(proposal, "de periode staat niet meer zo in de kalender")
+                reject(proposal, "de periode staat niet meer zo in ESEF")
                 continue
             if not 1 <= proposal.position <= len(request.pages):
                 reject(proposal, f"positie {proposal.position} bestaat niet in het document")
@@ -3294,82 +3165,6 @@ class Evidence:
         return self._store.search_passages(
             security_id, passage_term(raw_term), PASSAGE_HIT_LIMIT, document_ids
         )
-
-    def fiscal_calendar(self, company_id: UUID) -> tuple[FiscalPeriod, ...]:
-        """De actuele boekjaarkalender van de onderneming, chronologisch."""
-        return tuple(self._store.fiscal_periods(company_id))
-
-    def record_fiscal_period(self, company_id: UUID, period: FiscalPeriodInput) -> FiscalPeriod:
-        """Leg een periode vast in de transactie van de aanroeper, onder het alleenrecht op
-        de kalender van deze onderneming: twee gelijktijdige schrijvers toetsen zo elk tegen
-        de kalender ná de ander. Ongeldig geeft InvalidFiscalPeriodError en legt niets vast."""
-        self._store.lock_calendar(company_id)
-        checked = check_fiscal_period(self._store.fiscal_periods(company_id), period)
-        return self._store.add_fiscal_period(company_id, checked)
-
-    def confirm_fiscal_year(
-        self, company_id: UUID, listing_id: UUID | None, label: str, start: date, end: date
-    ) -> FiscalPeriod:
-        """Bevestig onder de kalenderlock; nooit een bestaand label vervangen."""
-        self._store.lock_calendar(company_id)
-        calendar = self.fiscal_calendar(company_id)
-        for period in calendar:
-            if period.kind == "boekjaar" and period.label == label:
-                if (period.start, period.end, period.eodhd_key) == (start, end, None):
-                    return period
-                raise FiscalPeriodConflictError(
-                    "Boekjaarlabel bestaat al met andere datums of koppeling"
-                )
-        facts = () if listing_id is None else self.reports(listing_id, "esef").financials
-        proposal = next(
-            (p for p in propose_fiscal_years(calendar, facts) if (p.start, p.end) == (start, end)),
-            None,
-        )
-        if proposal is None:
-            raise FiscalPeriodConflictError("Het periodevoorstel is niet meer beschikbaar")
-        period_input = FiscalPeriodInput(
-            "boekjaar", label, start, end, "ESEF rapportages: " + ", ".join(proposal.report_ids)
-        )
-        checked = check_fiscal_period(calendar, period_input)
-        return self._store.add_fiscal_period(company_id, checked)
-
-    def confirm_fiscal_quarter(
-        self, company_id: UUID, label: str, start: date, end: date
-    ) -> FiscalPeriod:
-        """Bevestig een kwartaalvoorstel (`propose_quarters`) onder de kalenderlock; nooit een
-        bestaand label vervangen. Een ongeldige periode (label, volgorde of duur) geeft
-        InvalidFiscalPeriodError; een voorstel dat niet meer bestaat, bijvoorbeeld omdat een
-        overlappend kwartaal intussen is vastgelegd, FiscalPeriodConflictError. Dan wordt
-        niets vastgelegd."""
-        check_fiscal_period((), FiscalPeriodInput("kwartaal", label, start, end, "voorstel"))
-        self._store.lock_calendar(company_id)
-        calendar = self.fiscal_calendar(company_id)
-        for period in calendar:
-            if period.kind == "kwartaal" and period.label == label:
-                if (period.start, period.end, period.eodhd_key) == (start, end, None):
-                    return period
-                raise FiscalPeriodConflictError(
-                    "Kwartaallabel bestaat al met andere datums of koppeling"
-                )
-        proposal = next(
-            (
-                p
-                for p in propose_quarters(calendar)
-                if (p.label, p.start, p.end) == (label, start, end)
-            ),
-            None,
-        )
-        if proposal is None:
-            raise FiscalPeriodConflictError("Het kwartaalvoorstel is niet meer beschikbaar")
-        period_input = FiscalPeriodInput(
-            "kwartaal",
-            label,
-            start,
-            end,
-            f"Kwartaalvoorstel uit boekjaar {proposal.year}: {proposal.rule}",
-        )
-        checked = check_fiscal_period(calendar, period_input)
-        return self._store.add_fiscal_period(company_id, checked)
 
     def status(self, listing_id: UUID, dataset: Dataset, now: datetime) -> DatasetStatus:
         success = self._store.last_import(listing_id, dataset, successful=True)

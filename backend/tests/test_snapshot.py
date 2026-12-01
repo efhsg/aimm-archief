@@ -38,9 +38,7 @@ from aimm.evidence.contracts import (
 
 _NOW = datetime(2026, 11, 10, tzinfo=UTC)
 YEAR = next(p for p in CALENDAR if p.label == "2024")
-FISCAL = (
-    FiscalPeriod(COMPANY, "boekjaar", YEAR.label, YEAR.start, YEAR.end, "synthetisch", None, _NOW),
-)
+FISCAL = (FiscalPeriod("boekjaar", YEAR.label, YEAR.start, YEAR.end, "synthetisch"),)
 
 
 def _value(concept: str, source: SourceKind, value: Decimal, unit: str = "bedrag") -> SourceValue:

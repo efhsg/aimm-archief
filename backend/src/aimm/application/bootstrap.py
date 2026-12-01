@@ -1,15 +1,17 @@
 """Samenstelling: engine en sessies, concrete adapter en de transactiecontext."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
+from uuid import UUID
 
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
 from aimm.analytics.adapters.postgres import PostgresRunStore
@@ -19,7 +21,7 @@ from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
 from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
 from aimm.application.config import AiSettings, EodhdSettings, Settings
 from aimm.application.eerste_analyse import EersteAnalyseHerstel
-from aimm.application.use_cases import Dossier, FigureRunRecovery
+from aimm.application.use_cases import Dossier, FigureRunRecovery, esef_listing
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.equity_intelligence.adapters.postgres import PostgresEquityIntelligenceStore
@@ -96,6 +98,17 @@ def instrument_search(settings: EodhdSettings | None) -> SearchPort | None:
     if settings is None:
         return None
     return EodhdClient(settings.api_key.get_secret_value(), settings.base_url)
+
+
+def _esef_listing(session: Session) -> Callable[[UUID], UUID | None]:
+    """De ESEF-notering van een effect in dezelfde sessie: Evidence leidt daar de boekjaren
+    uit af."""
+
+    def find(security_id: UUID) -> UUID | None:
+        security = Securities(PostgresSecuritiesStore(session)).get_security(security_id)
+        return esef_listing(security, datetime.now(UTC))
+
+    return find
 
 
 class Runtime:
@@ -182,15 +195,7 @@ class Runtime:
     def evidence(self) -> Iterator[Evidence]:
         """Eén sessie en één transactie, zoals `securities`."""
         with self._sessions.begin() as session:
-            yield Evidence(
-                PostgresEvidenceStore(session),
-                self._documents,
-                lambda security_id: PostgresEvidenceStore(session).fiscal_periods(
-                    Securities(PostgresSecuritiesStore(session))
-                    .get_security(security_id)
-                    .company_id
-                ),
-            )
+            yield Evidence(PostgresEvidenceStore(session), self._documents, _esef_listing(session))
 
     @contextmanager
     def equity_intelligence(self) -> Iterator[EquityIntelligence]:
@@ -210,15 +215,7 @@ class Runtime:
         with self._sessions.begin() as session:
             yield Dossier(
                 Securities(PostgresSecuritiesStore(session)),
-                Evidence(
-                    PostgresEvidenceStore(session),
-                    self._documents,
-                    lambda security_id: PostgresEvidenceStore(session).fiscal_periods(
-                        Securities(PostgresSecuritiesStore(session))
-                        .get_security(security_id)
-                        .company_id
-                    ),
-                ),
+                Evidence(PostgresEvidenceStore(session), self._documents, _esef_listing(session)),
                 EquityIntelligence(PostgresEquityIntelligenceStore(session)),
                 Runs(PostgresRunStore(session)),
                 PostgresOpdrachten(session),

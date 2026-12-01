@@ -167,7 +167,7 @@ en Analytics één transactie voor analyseopslag, dossierverwijdering en het ver
 snapshot of analyse.
 `use_cases.py` bepaalt wat samen slaagt of faalt,
 `http.py` en `cli.py` (`aimm seed`, `aimm openapi`, `aimm import eodhd`,
-`aimm identiteit zoek`, `aimm kalender toon|vastleggen`, `aimm bevestiging`,
+`aimm identiteit zoek`, `aimm bevestiging`,
 `aimm waarneming vastleggen|intrekken`, `aimm keuze vastleggen|intrekken`,
 `aimm snapshot maken|toon`) zijn de
 transportlagen. Het importcommando laadt de leverancierssleutel en maakt via
@@ -274,18 +274,17 @@ netwerk. Zie [gebruik](README.md#gedeponeerde-rapportages-esef-import).
 `catalog.py` is de begrippencatalogus (de enige veldcatalogus, uit de
 [canonical-validatie](project/aimm_canonical_validatie.md#2-minimale-ahold-gegevenslijst)) en
 `completeness.py` de volledigheidscontrole (F2.7): beide rekenkern zonder opslag of netwerk,
-met publieke typen in `contracts.py`. De controle krijgt boekjaarkalender en waarnemingen als
+met publieke typen in `contracts.py`. De controle krijgt boekjaren en waarnemingen als
 gewone waarden en geeft per begrip en periode beschikbaar, ontbrekend, conflicterend of ongeldig.
 
-Boekjaarkalender en bevestiging (F2.9): Evidence bewaart per onderneming (alleen als ID) de
-kalender in `evidence.fiscal_periods`, alleen toevoegen; actueel is per soort en label de
-laatst vastgelegde. `Evidence.record_fiscal_period` toetst de kalender ná het vastleggen
-(`check_fiscal_period`) onder een advisory lock per onderneming in dezelfde transactie.
-`propose_quarters` (puur) stelt de kwartalen van de bevestigde boekjaren voor die nog niet
-in de kalender staan en niets overlappen; `Evidence.confirm_fiscal_quarter` legt alleen zo'n
-actueel voorstel vast, onder dezelfde lock.
+Boekjaren en bevestiging (F2.9, kalender-weg): er is geen opgeslagen kalender.
+`derive_fiscal_years` (puur) leidt de boekjaren af uit de periodes van de ESEF-filings in de
+actuele selectie, nooit uit kalenderlabels van leveranciers; bij afwijkende filings telt de
+nieuwste, met een melding in de bron. `Evidence.fiscal_years` leest ze per effect via de
+ESEF-notering die Application aanlevert. Kwartalen berekent `actualiteit` ter plekke voor
+actualiteit, rapporten zoeken en volgmoment; ze worden nooit opgeslagen.
 `completeness.confirm` (rekenkern) koppelt de actuele EODHD- en ESEF-waarnemingen aan die
-kalender en geeft per begrip en periode conflict, leidend, bevestigd of één bron; niets
+boekjaren (EODHD op het einde, hooguit 7 dagen verschil) en geeft per begrip en periode conflict, leidend, bevestigd of één bron; niets
 wordt gekozen of opgeslagen. Application kiest de notering per bron zoals bij de import en geeft
 die als `SourceListings` (alleen ID's) door; Evidence leest zelf de ESEF- en EODHD-waarden en
 leidt de bevestiging naast de keuzes op één plek af (`Evidence.confirmation`). Keuze,
@@ -399,10 +398,8 @@ dezelfde transactie. Zie [gebruik](README.md#document-toevoegen-vanaf-een-url).
 
 De importknoppen delen `import_eodhd` en `import_reports` met de CLI. Het lokale
 rapportagecontract toont de geldige selectie en laatste importpogingen apart, zodat
-een latere fout geen oude geldige levering vervangt. Alleen expliciete kalenderbevestiging
-schrijft een voorgesteld ESEF-boekjaar: Evidence controleert label en actueel voorstel
-onder de bestaande kalenderlock, binnen één transactie. Het dossier koppelt daarbij
-geen EODHD-periode. Leesacties en navigeren naar Bevestiging schrijven niets.
+een latere fout geen oude geldige levering vervangt. Leesacties en navigeren naar
+Bevestiging schrijven niets.
 
 ### Equity Intelligence
 

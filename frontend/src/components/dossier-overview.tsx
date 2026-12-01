@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 
-import { DossierSetup, type CompanyFacts, type YearFacts } from "@/components/dossier-setup";
+import { DossierSetup, type CompanyFacts } from "@/components/dossier-setup";
 import { Badge, SourceGate, formatDate, formatDateTime, formatPercent, formatMultiple, groupDigits, type Source } from "@/components/ui";
 import {
   errorMessage,
@@ -37,7 +37,7 @@ export type TodoPoint = {
   key: string; part: Part; what: string; mono: boolean; status: string; reason: string; link?: false;
   concept?: string; periods?: string[];
 };
-// Wat Bevestiging nu ziet, voor Dekking: de boekjaren van de kalender en per combinatie of de
+// Wat Bevestiging nu ziet, voor Dekking: de boekjaren uit ESEF en per combinatie of de
 // waarde bruikbaar is of een keuze vraagt.
 export type CoverageYear = { label: string; start: string; end: string };
 export type CoverageFacts = {
@@ -46,12 +46,12 @@ export type CoverageFacts = {
 };
 // Wat een onderdeel doorgeeft. `failed`: het onderdeel kon niet laden, de punten zijn onbekend.
 // `loading`: het onderdeel leest opnieuw; de doorgegeven stand is van de vorige lezing.
-// `data` (Bedrijfsdata) en `years` (boekjaarkalender in Bevestiging) voeden Inrichten,
-// `coverage` (Bevestiging) Dekking en `latest` (Notities) Laatste notitie.
+// `data` (Bedrijfsdata) voedt Inrichten, `coverage` (Bevestiging) Dekking en `latest`
+// (Notities) Laatste notitie.
 export type PartReport = {
   points: TodoPoint[]; failed?: boolean; loading?: boolean;
   usable?: { count: number; total: number; attention: number; note: string | null };
-  data?: CompanyFacts; years?: YearFacts | "failed"; coverage?: CoverageFacts;
+  data?: CompanyFacts; coverage?: CoverageFacts;
   latest?: { id: string; title: string; updated_at: string } | null;
 };
 export type Reports = Partial<Record<Part, PartReport>>;
@@ -170,7 +170,6 @@ const CONCEPT_NAMES: Record<string, string> = {
   identiteit: "Identiteit",
   leverancierscode: "Leverancierscode",
   rapportagevaluta_standaard: "Rapportagevaluta en standaard",
-  boekjaarkalender: "Boekjaarkalender",
   risicovrije_rente: "Risicovrije rente",
   impliciet_indexrendement: "Impliciet indexrendement",
   wettelijk_belastingtarief: "Wettelijk belastingtarief",
@@ -468,15 +467,6 @@ function sourceState(report: PartReport | undefined): Source["state"] {
   return !report || report.loading ? "loading" : "ready";
 }
 
-// Te doen steunt bij Bevestiging ook op de boekjaarkalender (het kalenderpunt): zolang die
-// laadt of niet kon laden, zijn de punten van Bevestiging onbekend.
-function todoState(part: Part, report: PartReport | undefined): Source["state"] {
-  const state = sourceState(report);
-  if (part !== "bevestiging" || state !== "ready") return state;
-  if (report?.years === "failed") return "failed";
-  return report?.years === undefined ? "loading" : "ready";
-}
-
 const PHONE_LIMIT = 3;
 
 // `primary`: het eerste punt krijgt de primaire knop; niet zolang Inrichten er staat, dat
@@ -484,7 +474,7 @@ const PHONE_LIMIT = 3;
 function Todo({ reports, primary }: { reports: Reports; primary: boolean }) {
   const [all, setAll] = useState(false);
   const sources: Source[] = (["documenten", "bevestiging", "bedrijfsdata"] as const).map((part) =>
-    ({ name: label(part), see: label(part), state: todoState(part, reports[part]) }));
+    ({ name: label(part), see: label(part), state: sourceState(reports[part]) }));
   const ready = sources.every((source) => source.state === "ready");
   const points = allPoints(reports);
   const note = reports.bevestiging?.usable?.note;
@@ -571,7 +561,7 @@ function Coverage({ report }: { report: PartReport | undefined }) {
       <div className="card-h"><h3 id="coverage-heading">Dekking van de gegevens</h3>
         {total > 0 && <span className="muted">{usable} van {total} bruikbaar</span>}</div>
       <SourceGate card="Dekking" sources={[{ name: "Bevestiging", see: "Bevestiging", state }]} loading="Dekking laden…">
-        {() => total === 0 ? <div className="card-b"><p className="muted">Verschijnt zodra de boekjaarkalender is bevestigd.</p></div> : <>
+        {() => total === 0 ? <div className="card-b"><p className="muted">Verschijnt zodra ESEF boekjaren levert.</p></div> : <>
           <div className="table-box">
             <table className="table coverage" aria-label="Dekking van de gegevens">
               <thead><tr>

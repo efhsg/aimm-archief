@@ -132,16 +132,6 @@ def _three_digits_follow(text: str, index: int) -> bool:
     return len(group) == _GROUP and group.isdigit() and not rest.isdigit()
 
 
-def half_unit(shown: str, scale: int) -> Decimal | None:
-    """De halve afrondingseenheid: de helft van het laatste getoonde cijfer maal de schaal.
-    `994` in miljoenen geeft 500000, `0.65` in eenheden 0,005; None bij een ongeldige
-    notatie."""
-    number = shown_number(shown)
-    if number is None:
-        return None
-    return Decimal("0.5").scaleb(-number.decimals) * scale
-
-
 @dataclass(frozen=True, slots=True)
 class CheckedFigure:
     """Een voorstel dat de paginacontrole doorstond: de waarde met schaal en teken, en de

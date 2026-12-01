@@ -104,28 +104,24 @@ def _setup(
     - netto_omzet: document 999 (conflict);
     - operationele_kasstroom: document 10 en 11 (conflict, twee documentwaarden);
     - liquide_middelen: document 1000 (bevestigd);
-    - resultaat_voor_belasting: document 2895 voor kwartaal 2025-Q1 (één bron, alleen
-      document; een documentjaar alleen is leidend, esef-leidend-5);
     - capex_totaal: alleen EODHD (leidend, telt zonder keuze; esef-leidend-2).
     """
     eodhd = FakeEodhd()
     security_id = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
     _import(runtime, eodhd, security_id, "1000.00")
-    _calendar(runtime, security_id, date(2025, 12, 31))
+    _calendar(runtime, security_id)
     document_id = _upload(client, security_id)
     names = {
         ("netto_omzet", Decimal(999)): "omzet",
         ("operationele_kasstroom", Decimal(10)): "kas10",
         ("operationele_kasstroom", Decimal(11)): "kas11",
         ("liquide_middelen", Decimal(1000)): "liquide",
-        ("resultaat_voor_belasting", Decimal(2895)): "voor_belasting",
     }
     for concept, value in names:
-        position = "2" if value in {Decimal(11), Decimal(2895)} else "1"
-        period = "2025-Q1" if concept == "resultaat_voor_belasting" else "2025"
+        position = "2" if value == Decimal(11) else "1"
         status, _, err = _record(
             runtime, capsys, security_id, str(document_id), "--positie", position,
-            concept=concept, value=str(value), period=period,
+            concept=concept, value=str(value),
         )  # fmt: skip
         assert status == 0, err
     return (

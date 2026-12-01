@@ -4,7 +4,6 @@ import io
 import json
 import sys
 from copy import deepcopy
-from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import cast
@@ -33,7 +32,7 @@ def test_cli_bewaart_markt_herhaalt_en_herlaadt_voor_opvolger(  # noqa: PLR0915 
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     effect = security(runtime, AHOLD, "MARKT", "EUR")
-    _calendar(runtime, effect, date(2025, 12, 31))
+    _calendar(runtime, effect)
     gegevens = fundamentals_payload(["2025-12-31"], ["2026-09-30"])
     gegevens["Financials"]["Balance_Sheet"]["yearly"]["2025-12-31"]["shortLongTermDebtTotal"] = (
         "8021000"

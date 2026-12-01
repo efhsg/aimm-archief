@@ -118,13 +118,11 @@ from aimm.evidence.contracts import (
     FilingCheck,
     FinancialPeriodKind,
     FiscalPeriod,
-    FiscalPeriodConflictError,
     IdentityCandidate,
     ImportBusyError,
     InstrumentMatch,
     InvalidChoiceError,
     InvalidDocumentError,
-    InvalidFiscalPeriodError,
     InvalidObservationError,
     InvalidPassageTermError,
     InvalidSearchQueryError,
@@ -136,9 +134,7 @@ from aimm.evidence.contracts import (
     OverviewRow,
     OverviewStatus,
     PassageNotFoundError,
-    PeriodProposal,
     PriceObservation,
-    QuarterProposal,
     ReportCandidateOutcome,
     ReportingIdentifier,
     ReportingPeriod,
@@ -358,26 +354,6 @@ class CompanyDataResponse(BaseModel):
 class ReportsImportResponse(BaseModel):
     outcomes: list[ReportOutcome]
     message: str | None
-
-
-class FiscalCalendarResponse(BaseModel):
-    """`proposals` zijn jaarperioden uit ESEF, `quarter_proposals` de voorgestelde kwartalen
-    van de bevestigde boekjaren die nog niet in de kalender staan."""
-
-    calendar: list[FiscalPeriod]
-    proposals: list[PeriodProposal]
-    missing: list[str]
-    quarter_proposals: list[QuarterProposal]
-
-
-class FiscalYearRequest(BaseModel):
-    """Bevestig een voorstel: een boekjaar (standaard) of een kwartaal."""
-
-    model_config = ConfigDict(extra="forbid")
-    label: StrictStr
-    start: date
-    end: date
-    kind: Literal["boekjaar", "kwartaal"] = "boekjaar"
 
 
 class DatasetContentResponse(BaseModel):
@@ -1148,7 +1124,6 @@ class _Access:
                         "/decisions",
                         "/analyses",
                         "/notes",
-                        "/fiscal-calendar",
                     )
                 ),
             )
@@ -1647,7 +1622,7 @@ def _reporting_identity_router(runtime: Runtime, access: _Access) -> APIRouter:
 
 
 def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: PLR0915 — routes delen toegang en effectpad
-    """Lokale bedrijfsdata en expliciete import- en kalenderhandelingen."""
+    """Lokale bedrijfsdata en expliciete importhandelingen."""
     router = APIRouter(
         prefix=f"{_API_PREFIX}/securities/{{security_id}}",
         dependencies=[Depends(access.require)],
@@ -1727,49 +1702,6 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:  # noq
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         except MissingProviderIdentifierError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from None
-
-    @router.get("/fiscal-calendar")
-    def fiscal_calendar(security_id: UUID) -> FiscalCalendarResponse:
-        try:
-            view = use_cases.fiscal_calendar(
-                runtime.securities, runtime.evidence, security_id, datetime.now(UTC)
-            )
-        except SecurityNotFoundError:
-            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
-        return FiscalCalendarResponse(
-            calendar=list(view.calendar),
-            proposals=list(view.proposals),
-            missing=list(view.missing),
-            quarter_proposals=list(view.quarter_proposals),
-        )
-
-    @router.post("/fiscal-calendar")
-    def confirm_period(security_id: UUID, body: FiscalYearRequest) -> FiscalPeriod:
-        try:
-            if body.kind == "kwartaal":
-                return use_cases.confirm_fiscal_quarter(
-                    runtime.securities,
-                    runtime.evidence,
-                    security_id,
-                    label=body.label,
-                    start=body.start,
-                    end=body.end,
-                )
-            return use_cases.confirm_fiscal_year(
-                runtime.securities,
-                runtime.evidence,
-                security_id,
-                label=body.label,
-                start=body.start,
-                end=body.end,
-                now=datetime.now(UTC),
-            )
-        except SecurityNotFoundError:
-            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
-        except FiscalPeriodConflictError as error:
-            raise HTTPException(status_code=409, detail=str(error)) from None
-        except InvalidFiscalPeriodError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
 
     @router.get("/listings/{listing_id}/company-data/{dataset}")

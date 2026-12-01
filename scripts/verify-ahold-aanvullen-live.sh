@@ -55,13 +55,7 @@ if len(sys.argv) == 1:
 
 base += "/" + sys.argv[1]
 command = sys.argv[2]
-if command == "kwartalen":
-    proposals = request("/fiscal-calendar")["quarter_proposals"]
-    assert len(proposals) == 24, len(proposals)
-    for proposal in proposals:
-        request("/fiscal-calendar", {"kind": "kwartaal",
-            **{key: proposal[key] for key in ("label", "start", "end")}})
-elif command == "document":
+if command == "document":
     url = sys.argv[3]
     document = request("/documents/url", {"url": url, "source_type": "kwartaalbericht"})
     deadline = time.monotonic() + 900
@@ -161,19 +155,6 @@ for dataset in eod fundamentals; do
     must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset "$dataset"
 done
 must dc run --rm -T api aimm import esef "$security_id"
-
-begin "Boekjaarkalender 2020–2025"
-while read -r year first last; do
-    must dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar         --label "$year" --begin "$first" --einde "$last" --eodhd "$year-12-31" --bron "Ahold Q4 $year"
-done <<'CALENDAR'
-2020 2019-12-30 2021-01-03
-2021 2021-01-04 2022-01-02
-2022 2022-01-03 2023-01-01
-2023 2023-01-02 2023-12-31
-2024 2024-01-01 2024-12-29
-2025 2024-12-30 2025-12-28
-CALENDAR
-must call_api "$security_id" kwartalen
 
 begin "Q4-berichten toevoegen en per document laten lezen"
 while read -r url; do

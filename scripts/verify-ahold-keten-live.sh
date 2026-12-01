@@ -146,13 +146,7 @@ if len(sys.argv) == 1:
 
 base += "/" + sys.argv[1]
 command = sys.argv[2]
-if command == "kwartalen":
-    proposals = request("/fiscal-calendar")["quarter_proposals"]
-    assert len(proposals) == 24, len(proposals)
-    for proposal in proposals:
-        request("/fiscal-calendar", {"kind": "kwartaal",
-            **{key: proposal[key] for key in ("label", "start", "end")}})
-elif command == "document":
+if command == "document":
     url = sys.argv[3]
     document = request("/documents/url", {"url": url, "source_type": "kwartaalbericht"})
     deadline = time.monotonic() + 900
@@ -196,7 +190,7 @@ elif command == "snapshot":
     print(snapshot["id"])
 '
 call_api() { dc exec -T api python -c "$api" "$@"; }
-# De basisimport, live: lege database met migraties, Ahold, EODHD, ESEF, kalender, Q4-berichten
+# De basisimport, live: lege database met migraties, Ahold, EODHD, ESEF (de boekjaren), Q4-berichten
 # en het snapshot. Zet security_id en snapshot_id, de toetsinvoer van de latere stappen.
 basis() {
     must dc run --rm -T migrate
@@ -209,19 +203,6 @@ basis() {
         must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset "$dataset"
     done
     must dc run --rm -T api aimm import esef "$security_id"
-
-    begin "Boekjaarkalender 2020–2025"
-    while read -r year first last; do
-        must dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar         --label "$year" --begin "$first" --einde "$last" --eodhd "$year-12-31" --bron "Ahold Q4 $year"
-    done <<'CALENDAR'
-2020 2019-12-30 2021-01-03
-2021 2021-01-04 2022-01-02
-2022 2022-01-03 2023-01-01
-2023 2023-01-02 2023-12-31
-2024 2024-01-01 2024-12-29
-2025 2024-12-30 2025-12-28
-CALENDAR
-    must call_api "$security_id" kwartalen
 
     begin "Q4-berichten toevoegen en per document laten lezen"
     while read -r url; do
@@ -675,7 +656,6 @@ runtime = Runtime(load_settings(), finder=VasteVoorgangers())
 with runtime.securities() as securities:
     security = securities.get_security(security_id)
 with runtime.evidence() as evidence:
-    calendar = evidence.fiscal_calendar(security.company_id)
     assert not any(d for d in evidence.documents(security_id) if "2026" in d.filename)
     before = evidence.document_actualiteit(security_id, p)
     assert before.status == "onbekend", before
@@ -688,7 +668,6 @@ seed = use_cases.run_report_search(runtime.securities, runtime.evidence,
 assert seed.search is not None and seed.search.status == "gereed", seed
 assert all(c.document_id for c in seed.search.candidates), seed.search
 with runtime.evidence() as evidence:
-    assert evidence.fiscal_calendar(security.company_id) == calendar
     stale = evidence.document_actualiteit(security_id, p)
 print("VOOR ZOEKEN", stale, flush=True)
 required = {"2026-Q1", "2026-Q2", "2026-Q3"}
@@ -716,7 +695,6 @@ runtime = Runtime(load_settings())
 with runtime.securities() as securities:
     security = securities.get_security(security_id)
 with runtime.evidence() as evidence:
-    calendar = evidence.fiscal_calendar(security.company_id)
     stale = evidence.document_actualiteit(security_id, date(2026, 11, 28))
 start = use_cases.start_report_search(runtime.securities, runtime.evidence, security_id,
                                      "claude", now(), date(2026, 11, 28))
@@ -731,7 +709,6 @@ for label in stale.missing:
     candidates = [c for c in done.search.candidates if c.period == label]
     assert any(c.outcome == "toegevoegd" and c.document_id for c in candidates), (label, candidates)
 with runtime.evidence() as evidence:
-    assert evidence.fiscal_calendar(security.company_id) == calendar
 runtime.dispose()
 PYTHON
     # Alleen het zoekproces krijgt het token. Een subshell voorkomt dat een fout de
@@ -763,7 +740,6 @@ with runtime.securities() as securities:
     security = securities.get_security(security_id)
 with runtime.evidence() as evidence:
     search = evidence.report_search(security_id)
-    calendar = evidence.fiscal_calendar(security.company_id)
 assert search is not None and search.status == "gereed", search
 required = {"2026-Q1", "2026-Q2", "2026-Q3"}
 added = [c for c in search.candidates if c.outcome == "toegevoegd"]
@@ -789,7 +765,6 @@ for candidate in search.candidates:
 with runtime.evidence() as evidence:
     current = evidence.document_actualiteit(security_id, p)
     assert current.status == "actueel" and current.period.label == "2026-Q3", current
-    assert evidence.fiscal_calendar(security.company_id) == calendar
 print("NA ZOEKEN", current, flush=True)
 runtime.dispose()
 PYTHON
@@ -2737,16 +2712,17 @@ stap_voorpagina() {
                       FROM jsonb_array_elements(output->'scenarios') s)
         )::text FROM analytics.runs WHERE id = '$r2_run'"
     cp "$out" "$scratch/voorpagina-run.json"
-    dc exec -T api python - "$security_id" >"$scratch/volgmoment-kalender.json" <<'PYKALENDER' || fail "boekjaarkalender niet gelezen"
+    dc exec -T api python - "$security_id" >"$scratch/volgmoment-kalender.json" <<'PYKALENDER' || fail "boekjaren niet gelezen"
 import json, sys
 from uuid import UUID
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
+from aimm.evidence.actualiteit import quarters
 runtime = Runtime(load_settings())
 try:
     with runtime.dossier() as dossier:
-        security = dossier.securities.get_security(UUID(sys.argv[1]))
-        kalender = dossier.evidence.fiscal_calendar(security.company_id)
+        jaren = dossier.evidence.fiscal_years(UUID(sys.argv[1]))
+        kalender = [p for jaar in jaren for p in (jaar, *quarters(jaar))]
         print(json.dumps([{"kind": p.kind, "label": p.label, "start": str(p.start),
                            "end": str(p.end)} for p in kalender]))
 finally:
@@ -2804,7 +2780,7 @@ for tekst in ("op de grens met Kopen", "op de grens met Verkopen", "Op beide mod
 staat("Kwaliteit O Stabiele winkelmarge")
 for kop in ("KANS · O Omzetgroei Verenigde Staten", "RISICO · O Margedruk"):
     staat(kop)
-# Volgmoment: de proefkalender bepaalt de periode; de opgeslagen afstanden kiezen de grens.
+# Volgmoment: de boekjaren uit ESEF bepalen de periode; de opgeslagen afstanden kiezen de grens.
 from datetime import date, timedelta
 kalender = json.load(open(kalenderpad))
 jaar = max((p for p in kalender if p["kind"] == "boekjaar"), key=lambda p: p["end"])

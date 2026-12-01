@@ -2,11 +2,10 @@
 # Gerichte live-proef van de nazorg van rapporten zoeken (rapporten-zoeken-nazorg), alleen op
 # aanvraag, in een eigen wegwerpproject met de code van deze werkboom; nooit aimm-dev. Eén echte
 # zoekrun met Codex (extern volume `aimm-codex`, de device-login), zonder EODHD: het project krijgt
-# geen EODHD-sleutel en ook geen Claude-token. De financiële controles staan los hiervan in
-# scripts/verify-rapporten-zoeken-live.sh.
+# geen EODHD-sleutel en ook geen Claude-token.
 #
 # 1. Maakt Ahold Delhaize aan (esef 724500C9GNBV20UYRX36), importeert ESEF-filing 23719 (gratis),
-#    legt boekjaar 2025 vast en bevestigt zijn kwartalen.
+#    waaruit de boekjaren 2024 en 2025 volgen.
 # 2. Start "Rapporten zoeken" via de API en leest de laatste zoekrun elke halve seconde tot hij
 #    niet meer `bezig` is (hoogstens een uur). Elke verandering komt als
 #    "STAND|<status>|<kandidaten>|<wacht>|<started_at>" in het log. Controleert de gegevens
@@ -57,7 +56,6 @@ body='{"company_name":"Koninklijke Ahold Delhaize N.V.","name":"Ahold Delhaize",
 # De API van het dossier, met de sleutel van de API-container. argv[1] is het effect-ID of
 # "nieuw" (dan argv[3] de body), argv[2] het commando. Uitvoer per regel, velden met |:
 #   effect     "EFFECT|<id>"
-#   kwartalen  bevestigt elk kwartaalvoorstel: "BEVESTIGD|<n met 200>|<n voorstellen>"
 #   volgen     start een zoekrun en leest de laatste zoekrun tot hij niet meer `bezig` is:
 #              per verandering "STAND|<status>|<kandidaten>|<wacht>|<started_at>", per
 #              afwijking "AFWIJKING|<reden>", dan "ZOEKRUN|<status>|<provider>|<cli-versie>|
@@ -89,12 +87,6 @@ def start():
 if command == "effect":
     status, body = call("POST", "", json.loads(sys.argv[3]))
     line("EFFECT", body["id"] if status == 201 else "-")
-elif command == "kwartalen":
-    _, body = call("GET", "/" + security_id + "/fiscal-calendar")
-    proposals = body["quarter_proposals"]
-    confirmed = sum(call("POST", "/" + security_id + "/fiscal-calendar", {"kind": "kwartaal",
-        "label": p["label"], "start": p["start"], "end": p["end"]})[0] == 200 for p in proposals)
-    line("BEVESTIGD", confirmed, len(proposals))
 elif command == "volgen":
     run_id = start()["id"]
     deadline = time.monotonic() + 3600
@@ -157,13 +149,8 @@ api nieuw effect "$body"
 security_id=$(sed -n 's/^EFFECT|\([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$security_id" ] || fail "geen effect-ID"
 
-begin "Import van ESEF-filing $filing (gratis); boekjaar 2025 en zijn kwartalen"
+begin "Import van ESEF-filing $filing (gratis); daaruit de boekjaren 2024 en 2025"
 run dc run --rm -T api aimm import esef "$security_id" --filing "$filing" || fail "import esef exit $rc"
-run dc exec -T api aimm kalender vastleggen "$security_id" --soort boekjaar --label 2025 \
-    --begin 2024-12-30 --einde 2025-12-28 --bron "ESEF filing $filing" ||
-    fail "vastleggen 2025 exit $rc"
-api "$security_id" kwartalen
-expect_line "BEVESTIGD|4|4"
 
 begin "Echte zoekrun met Codex, gevolgd tot het einde"
 api "$security_id" volgen

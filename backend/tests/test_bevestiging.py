@@ -1,8 +1,8 @@
 """Bevestiging met drie bronsoorten (F2.9): pure functie, synthetische waarden.
 
 Risico's: een waarde die als bevestigd telt terwijl de bronnen verschillen (ook binnen één
-bron, of in valuta), een koppeling die een periode uit datums afleidt in plaats van uit de
-vastgelegde kalender, een ingetrokken waarneming die toch meetelt, en een stille nul.
+bron, of in valuta), een koppeling die een periode uit iets anders afleidt dan de boekjaren
+uit ESEF, een ingetrokken waarneming die toch meetelt, en een stille nul.
 Naast ESEF is EODHD informatief (esef-leidend-2): geen conflict, wel een melding.
 """
 
@@ -22,30 +22,8 @@ from aimm.evidence.contracts import (
 _COMPANY = uuid4()
 _NOW = datetime(2026, 11, 9, tzinfo=UTC)
 _KEY = date(2025, 12, 31)
-YEAR = FiscalPeriod(
-    _COMPANY, "boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28), "ESEF", _KEY, _NOW
-)
-Q1 = FiscalPeriod(
-    _COMPANY,
-    "kwartaal",
-    "2025-Q1",
-    date(2024, 12, 30),
-    date(2025, 4, 20),
-    "kwartaalbericht",
-    date(2025, 3, 31),
-    _NOW,
-)
-Q4 = FiscalPeriod(
-    _COMPANY,
-    "kwartaal",
-    "2025-Q4",
-    date(2025, 10, 6),
-    date(2025, 12, 28),
-    "kwartaalbericht",
-    _KEY,
-    _NOW,
-)
-CALENDAR = (YEAR, Q1, Q4)
+YEAR = FiscalPeriod("boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28), "ESEF")
+CALENDAR = (YEAR,)
 
 
 def esef(  # noqa: PLR0913 — de waarnemingsvelden blijven expliciet
@@ -111,7 +89,7 @@ def test_gelijke_bronnen_zijn_bevestigd_met_beide_vindplaatsen() -> None:
     assert result.uncoupled == ()
 
 
-def test_koppeling_alleen_via_de_vastgelegde_kalender() -> None:
+def test_koppeling_alleen_via_de_boekjaren_uit_esef() -> None:
     calendar_year = eodhd("netto_omzet", "100")
     other_start = esef("netto_omzet", "100", start=date(2025, 1, 1))
     stand = esef("liquide_middelen", "7", start=None, end=date(2025, 12, 28))
@@ -124,16 +102,9 @@ def test_koppeling_alleen_via_de_vastgelegde_kalender() -> None:
         ("liquide_middelen", None, date(2025, 12, 28), "leidend"),
     ]
     assert result.uncoupled == (other_start, stand_elsewhere)
-    # Zonder kalender koppelt niets.
+    # Zonder boekjaren koppelt niets.
     empty = confirm((), [calendar_year, stand])
     assert (empty.confirmations, set(empty.uncoupled)) == ((), {calendar_year, stand})
-
-
-# --- Koppeling op de einddatum, zonder EODHD-sleutel -----------------------------------
-
-
-def _year(label: str, start: date, end: date, key: date | None = None) -> FiscalPeriod:
-    return FiscalPeriod(_COMPANY, "boekjaar", label, start, end, "ESEF", key, _NOW)
 
 
 # --- Document als derde bron ------------------------------------------------------------

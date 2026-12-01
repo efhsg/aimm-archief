@@ -9,20 +9,11 @@ haar bronwaarden bewaart.
 
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from test_kwartalen_automatisch import (
-    _COMPANY,
-    _NOW,
-    CALENDAR,
-    PEILDATUM,
-    Y2024,
-    Y2025,
-    eodhd_year,
-)
 
 from aimm.evidence.completeness import (
     check_completeness,
@@ -37,11 +28,32 @@ from aimm.evidence.completeness import (
 from aimm.evidence.contracts import (
     Choice,
     CompletenessInput,
+    FinancialObservation,
+    FiscalPeriod,
     ManualObservation,
     OverviewRow,
     SnapshotValue,
     SourceValue,
 )
+
+_COMPANY = uuid4()
+_NOW = datetime(2026, 11, 15, tzinfo=UTC)
+PEILDATUM = date(2026, 11, 15)
+Y2024 = FiscalPeriod("boekjaar", "2024", date(2024, 1, 1), date(2024, 12, 29), "ESEF")
+Y2025 = FiscalPeriod("boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28), "ESEF")
+CALENDAR = (Y2024, Y2025)
+
+
+def eodhd_year(concept: str, amount: str, year: FiscalPeriod = Y2025) -> SourceValue:
+    key = date(int(year.label), 12, 31)
+    return SourceValue(
+        "eodhd",
+        "L1",
+        FinancialObservation(
+            concept, "boekjaar", key, Decimal(amount), "bedrag", "EUR", f"L1 {concept} {key}"
+        ),
+    )
+
 
 _TOTAL, _LEASES, _DEBT = "bruto_schuld_totaal", "leaseverplichtingen", "bruto_schuld_zonder_leases"
 _MLN = Decimal(1_000_000)

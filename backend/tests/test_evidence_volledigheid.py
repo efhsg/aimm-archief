@@ -37,19 +37,12 @@ _DAY = timedelta(days=1)
 
 
 def _calendar() -> tuple[ReportingPeriod, ...]:
-    """Boekjaren 2019 t/m 2026 van 52/53 weken (2020 en 2026: 53), kwartalen 13/13/13/rest."""
+    """Boekjaren 2019 t/m 2026 van 52/53 weken (2020 en 2026: 53)."""
     periods: list[ReportingPeriod] = []
     start = date(2018, 12, 31)
     for year in range(2019, 2027):
         end = start + timedelta(weeks=53 if year in (2020, 2026) else 52) - _DAY
         periods.append(ReportingPeriod("boekjaar", str(year), start, end))
-        quarter_start = start
-        for quarter in range(1, 5):
-            quarter_end = end if quarter == 4 else quarter_start + timedelta(weeks=13) - _DAY
-            periods.append(
-                ReportingPeriod("kwartaal", f"{year}-Q{quarter}", quarter_start, quarter_end)
-            )
-            quarter_start = quarter_end + _DAY
         start = end + _DAY
     return tuple(periods)
 
@@ -91,21 +84,8 @@ def _observations(concept: Concept, number: int) -> list[Observation]:
         return Decimal(1_000_000 * number + index)
 
     result: list[Observation] = []
-    kinds = {"boekjaar"} if need.fiscal_years else set()
-    kinds |= {"kwartaal"} if need.quarter_years else set()
-    periods = [p for p in CALENDAR if p.kind in kinds]
+    periods = [p for p in CALENDAR if p.kind == "boekjaar"] if need.fiscal_years else []
     values = {p: value(i, p) for i, p in enumerate(periods)}
-    if concept.unit == "bedrag" and kinds == {"boekjaar", "kwartaal"}:
-        # Kwartalen tellen op tot het jaar, anders zijn ze conflicterend (R3).
-        for year in (p for p in periods if p.kind == "boekjaar"):
-            values[year] = sum(
-                (
-                    Decimal(v)
-                    for q, v in values.items()
-                    if q.kind == "kwartaal" and year.start <= q.start and q.end <= year.end
-                ),
-                Decimal(0),
-            )
     result.extend(make(values[p], period=p) for p in periods)
     dates = {p.end for p in CALENDAR if p.kind == "boekjaar"} if need.year_ends else set()
     dates |= {PEILDATUM} if need.reference_date else set()
@@ -234,10 +214,9 @@ def test_volledigheid_leaseaflossingen_vragen_documentbevestiging(
     assert combination.value == (lease.value if available else None)
 
 
-def test_volledigheid_periodeuitvouwing_vijf_boekjaren_en_kwartalen_van_twee_boekjaren() -> None:
+def test_volledigheid_periodeuitvouwing_vijf_afgesloten_boekjaren() -> None:
     revenue = expand(_concept("netto_omzet"), CALENDAR, PEILDATUM)
     years = [p for p in revenue if isinstance(p, ReportingPeriod) and p.kind == "boekjaar"]
-    quarters = [p for p in revenue if isinstance(p, ReportingPeriod) and p.kind == "kwartaal"]
 
     assert [(p.label, p.weeks) for p in years] == [
         ("2020", 53),
@@ -247,18 +226,7 @@ def test_volledigheid_periodeuitvouwing_vijf_boekjaren_en_kwartalen_van_twee_boe
         ("2024", 52),
     ]
     assert years[0].end == date(2021, 1, 3)  # boekjaar 2020 eindigt in 2021
-    # Alleen de kwartalen van de laatste 2 afgesloten boekjaren; 2025 loopt nog.
-    assert [p.label for p in quarters] == [
-        "2023-Q1",
-        "2023-Q2",
-        "2023-Q3",
-        "2023-Q4",
-        "2024-Q1",
-        "2024-Q2",
-        "2024-Q3",
-        "2024-Q4",
-    ]
-    assert quarters[0].weeks == 13
+    assert len(revenue) == len(years)  # geen kwartalen
 
     shares = expand(_concept("aandelen_uitstaand"), CALENDAR, PEILDATUM)
     assert shares[0] == date(2021, 1, 3)  # jaarultimo uit de kalender, niet 31 december
@@ -268,7 +236,7 @@ def test_volledigheid_periodeuitvouwing_vijf_boekjaren_en_kwartalen_van_twee_boe
     assert stocks == tuple(p.end for p in years)  # geen tussentijdse stand
 
     with pytest.raises(IncompleteCalendarError):
-        expand(_concept("netto_omzet"), CALENDAR[:20], PEILDATUM)
+        expand(_concept("netto_omzet"), CALENDAR[:4], PEILDATUM)
 
 
 # --- Bronregels R1 tot en met R4 (F2.7-normalisatie) -------------------------------------
@@ -319,7 +287,6 @@ def test_volledigheid_r1_leveranciersnul_telt_pas_na_bevestiging(confirmed: bool
 
 
 def test_volledigheid_r2_teken_negatieve_capex_ongeldig_netto_uitgifte_bruikbaar() -> None:
-    # Boekjaar 2020: geen vereiste kwartalen, dus geen kwartaalaansluiting (R3).
     def negative(o: Observation) -> Observation:
         if o.period == _period("2020") and o.concept in ("capex_totaal", "inkoop_eigen_aandelen"):
             return replace(o, value=Decimal(-5))
@@ -330,24 +297,6 @@ def test_volledigheid_r2_teken_negatieve_capex_ongeldig_netto_uitgifte_bruikbaar
     assert _deviations(result) == [("capex_totaal", "ongeldig", "2020")]
     assert "teken" in result.deviations[0].reasons[0]
     assert _at(result, "inkoop_eigen_aandelen", "2020").value == Decimal(-5)
-
-
-def test_volledigheid_r3_kwartalen_die_niet_optellen_zijn_conflicterend() -> None:
-    def off_by_one(o: Observation) -> Observation:
-        if o.concept == "netto_omzet" and o.period == _period("2024-Q2"):
-            return replace(o, value=Decimal(o.value) + 1)
-        return o
-
-    result = check_completeness(_changed(complete_snapshot(), off_by_one))
-
-    assert [(c.period.label, c.status) for c in result.deviations if c.period] == [
-        ("2024-Q1", "conflicterend"),
-        ("2024-Q2", "conflicterend"),
-        ("2024-Q3", "conflicterend"),
-        ("2024-Q4", "conflicterend"),
-    ]
-    assert all(c.value is None and c.reasons for c in result.deviations)
-    assert _at(result, "netto_omzet", "2024").status == "beschikbaar"
 
 
 # --- Koppeling aan verslagperioden --------------------------------------------------------
