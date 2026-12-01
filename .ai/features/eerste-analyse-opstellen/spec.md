@@ -1,11 +1,11 @@
 # Eerste analyse opstellen
 
-**Doel** — Eén klik in Analyse levert per aandeel de eerste analyse binnen de
-[MVP-modelvorm](../../../project/aimm_mvp.md#4-de-skills-worden-twee-workflows), met snapshot (1) en reden per aanname.
+**Doel** — Eén klik in Analyse levert per aandeel met een toegelaten snapshot de eerste analyse binnen de
+[MVP-modelvorm](../../../project/aimm_mvp.md#4-de-skills-worden-twee-workflows), met een bron per aanname.
 
-**Vereiste kwaliteit** — Hergebruik headless JSON (`AIMM_AI_PROVIDER`) en [opslag van de aanbevelingsopdracht](../.archive/aanbeveling-opdracht/spec.md).
-Opslag via `use_cases.analyse_run` met CLI-validatie.
-Geen Ahold-specifieke invoer of voorbeeldbestand. Volg [ui.md](../../../.claude/rules/ui.md).
+**Vereiste kwaliteit** — Hergebruik de headless JSON-beurt (`AIMM_AI_PROVIDER`) en het opdrachtpatroon van de
+[aanbevelingsopdracht](../.archive/aanbeveling-opdracht/spec.md). Opslag van de run via `use_cases.analyse_run`
+met de validatie van `aimm analyse run`. Geen Ahold-specifieke invoer of voorbeeldbestand. Volg [ui.md](../../../.claude/rules/ui.md).
 
 ## Resultaat
 
@@ -13,19 +13,20 @@ Geen Ahold-specifieke invoer of voorbeeldbestand. Volg [ui.md](../../../.claude/
    ‘Nog geen analyse’ toont primair **Eerste analyse opstellen** met peildatum van het nieuwste toegelaten snapshot, anders de ontbrekende stap.
    `POST …/securities/{id}/eerste-analyse` (202) start met bestaande Analyse-toegang en aandeelcontrole.
    Weiger met reden bij bestaande analyse of ontbrekende toelating, zonder opdracht of zoekwerk.
-2. **Opslag.** Application bewaart per aandeel alleen de laatst gestarte opdracht (status, reden, snapshot, provider, CLI-versie, model, run-id).
-   Alleen die schrijft. Een bestaande analyse geeft bij afronding ‘mislukt’ met reden, zonder run of aanbevelingsopdracht.
-3. **Documenten.** Volg voor actualiteit en passages op snapshotpeildatum P aanbevelingsopdracht 2–3 en
-   [bugfix 04](../../bugfix/.archive/04-zoekbeurt-actualiteit/report.md#reparatie).
+2. **Opslag.** Een eigen tabel bewaart per aandeel alleen de laatst gestarte opdracht (status, reden, snapshot, provider,
+   CLI-versie, model, run-id); alleen die schrijft. Bestaat bij afronding al een analyse, dan ‘mislukt’ met reden, zonder run.
+   Snapshot-, analyse- en aandeelverwijdering nemen de opdracht mee.
+3. **Documenten.** Actualiteit en passages op snapshotpeildatum P volgen aanbevelingsopdracht 2–3 en
+   [bugfix 04](../../bugfix/.archive/04-zoekbeurt-actualiteit/report.md#reparatie), via één functie die beide opdrachten delen.
 4. **Marktinvoer.** Eén beurt met alleen de zoektool levert risicovrije rente, bèta, ERP en indexrendement
-   met waarde, bron en peildatum ≤ P, in de rekenvaluta van het snapshot.
-5. **Opstellen.** Eén toolloze beurt krijgt snapshotwaarden, beslisprofiel, passages, marktinvoer en
-   [JSON-vorm (07, Resultaat 2)](../.archive/07-runopslag/spec.md#resultaat) volgens Analytics [`Invoer`](../../../backend/src/aimm/analytics/contracts.py).
-   Lever het volledige aannamebestand met snapshotverwijzingen voor P0 en openingsaandelen, vier gewogen
-   scenariorollen en een gemotiveerde methode. Behoud snapshot- en profielherkomst.
-6. **Valideren.** Weiger vóór opslag gewijzigde marktinvoer of gegenereerde aannames zonder reden met
-   document en positie (3) of marktbron (4). Geef na invoerweigering één toolloze herstelbeurt met begrip en reden.
-   Tweede weigering of afgebroken markt- of schrijfbeurt geeft ‘mislukt’ met reden, zonder run.
+   met waarde, bron en peildatum ≤ P, in de rekenvaluta van het snapshot. AIMM zet ze zelf in `markt`.
+5. **Opstellen.** Eén toolloze beurt krijgt snapshotwaarden, beslisprofiel, passages, marktinvoer en de
+   [vorm van het aannamebestand](../.archive/07-runopslag/spec.md#resultaat) volgens Analytics [`Invoer`](../../../backend/src/aimm/analytics/contracts.py), zonder `markt`.
+   Zij levert snapshotverwijzingen voor P0 en openingsaandelen, vier gewogen scenariorollen, een gemotiveerde methode en
+   laat normen uit het beslisprofiel weg. Elke overige aanname heeft waarde, toelichting en bron (`document_id`, positie)
+   uit de passages. AIMM schrijft de reden als ‘<toelichting> · <document> p. <n>’.
+6. **Valideren.** Een bron buiten de passages of een weigering van `analyse_run` geeft één toolloze herstelbeurt met begrip
+   en reden. Tweede weigering of een afgebroken beurt geeft ‘mislukt’ met reden, zonder run.
 7. **Gereed.** Toon de run in Analyse. Start de aanbevelingsopdracht zoals bij `POST …/analyses`.
 8. **Tonen.** Statusregel ‘bezig’ met starttijd. ‘Mislukt’ met reden en, zonder analyse, **Opnieuw opstellen**.
 
@@ -35,17 +36,14 @@ Volgende analyses (**Nieuwe analyse**), tweede methode of scenarioset, kwaliteit
 
 ## Meetbare acceptatie
 
-- **Eenheidstests met testprovider.** De eerste zoekbeurt mist één periode. Toets één vervolgbeurt voor alleen die periode (3), één run en
-  één aanbevelingsopdracht. Vergelijk marktinvoer, snapshotverwijzingen en herkomst van één profielwaarde met proefinvoer.
-  Toets 6 bij ontbrekende reden in rekenkundig geldige uitvoer, gewijzigde marktinvoer, tweede weigering en providerfout.
-  Ingehaalde opdracht schrijft geen run en wijzigt haar opvolger niet. Toets 2 met tussentijdse CLI-run.
-- **API.** Toets weigeringen (1), ontbrekende toegang, verkeerde Origin met geldige sessie en slotkoers van ander aandeel
-  binnen dezelfde onderneming. Per weigering geen opdracht of zoekaanroep.
-- **Browser met testprovider.** Klik vanuit ‘Nog geen analyse’ op de primaire knop. Zie ‘bezig’ met starttijd, daarna de run.
-  Bij geldige slotkoers zonder openingsaandelen verschijnt de ontbrekende stap zonder startknop.
+- **Eenheidstests met testprovider.** Geldige uitvoer geeft één run met reden en bron per aanname, marktinvoer uit 4,
+  normen met herkomst ‘beslisprofiel’ en één aanbevelingsopdracht. Een bron buiten de passages krijgt één herstelbeurt;
+  blijft die ongeldig, dan ‘mislukt’ zonder run. Een ingehaalde opdracht schrijft geen run. Snapshotverwijdering met opdracht slaagt.
+- **API.** Bestaande analyse, ontbrekende toelating en ontbrekende toegang weigeren zonder opdracht of zoekaanroep.
 - `sh scripts/check.sh` slaagt. Frontendtypen uit OpenAPI.
-- **Ahold-ketenstap `eersteanalyse`** (map `eerste-analyse-opstellen`, na `actualiteit`). Maak op die peildatum een toegelaten snapshot. POST zonder analyse.
-  Binnen 45 minuten ‘gereed’. Toets runpeildatum, elke aannamereden, marktinvoer (4) en 0 verschillen bij `aimm analyse herhaal`. Meld run-URL.
+- **Ahold-ketenstap `eersteanalyse`** (map `eerste-analyse-opstellen`, na `actualiteit`). Maak op de peildatum van `actualiteit`
+  een toegelaten snapshot zonder analyse en POST. Binnen 45 minuten ‘gereed’. Toets runpeildatum, bron per aanname, marktinvoer (4)
+  en 0 verschillen bij `aimm analyse herhaal`. Meld run-URL.
 
 ## Beoordeelbare acceptatie
 
@@ -54,7 +52,7 @@ Scenario’s, gewichten en redenen passen bij berichten rond P en zijn zonder do
 ## Beschermde invarianten
 
 - Geen open transactie bij HTTP of LLM. Analyse lezen doet geen webrequest en wacht niet op de opdracht.
-- Snapshot, bestaande runs, `aimm analyse run` en Nieuwe analyse blijven gelijk.
+- Snapshot, bestaande runs, `aimm analyse run`, Nieuwe analyse en de aanbevelingsopdracht blijven gelijk.
 - Geen AIMM-geheimen in beurten. Zoektool van de provider alleen in documentzoekbeurten (3) en marktbeurt (4).
 
 ## Acceptatietest eigenaar
