@@ -714,7 +714,8 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
     list.documents.some((item) => item.figures?.status === "bezig"));
   const readerList = start?.snapshotId ? historical : list;
   const reader = readerList.status === "ready"
-    ? readerList.documents.find((item) => item.id === reading && item.extraction?.status === "gereed") : undefined;
+    ? readerList.documents.find((item) => item.id === reading &&
+      (start?.snapshotId || item.extraction?.status === "gereed")) : undefined;
 
   // Een document openen of sluiten. Openen leest de lijst opnieuw, zodat de lezer de
   // actuele extractie toont.
@@ -859,10 +860,12 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
                       type: document.source_type, description: document.source_description ?? "" } })}>
                     Brontype wijzigen
                   </button>
+                  {!(start?.snapshotId && start.documentId === document.id) && (
                   <button type="button" className="link" disabled={busy} onClick={() => download(document)}
                     title={`Downloaden: ${document.filename}`}>
                     Downloaden
                   </button>
+                  )}
                   <button type="button" className="link link-danger" disabled={busy}
                     aria-expanded={confirming === document.id}
                     title={`Verwijderen: ${document.filename}`} onClick={() => setConfirming(document.id)}>
@@ -896,11 +899,12 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
           <button type="button" onClick={() => setReload((value) => value + 1)}>Opnieuw proberen</button>
         </div>
       )}
-      {reader?.extraction && (
+      {reader && (
         <div className="area-reader">
-          {start?.snapshotId && list.status === "ready" && !list.documents.some((item) => item.id === reader.id) && (
+          {start?.snapshotId && (
             <button type="button" disabled={busy} onClick={() => download(reader)}>Downloaden</button>
           )}
+          {reader.extraction?.status === "gereed" ? (
           <DocumentReader key={`${reader.id}-${opened}`}
             securityId={securityId} documentId={reader.id} snapshotId={start?.documentId === reader.id ? start.snapshotId : undefined}
             filename={reader.filename} pdf={reader.media_type === "application/pdf"}
@@ -908,6 +912,17 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
             start={start?.documentId === reader.id ? start.position : 1}
             reveal={start?.documentId === reader.id} onLocked={onLocked}
             onClose={() => { setStart(null); setReading(null); }} />
+          ) : (
+            <section id={`reader-${reader.id}`} className="document-reader" aria-label={`Bron van ${reader.filename}`}>
+              <div className="reader-head">
+                <h4>{reader.filename}</h4>
+                <button type="button" className="link" onClick={() => { setStart(null); setReading(null); }}>Sluiten</button>
+              </div>
+              <p>{reader.media_type === "application/pdf" ? "Pagina" : "Passage"} {start?.position ?? 1}
+                {reader.extraction?.item_count != null && ` van ${reader.extraction.item_count}`}</p>
+              <p>{extractionLabel(reader)} Open het oorspronkelijke bestand via Downloaden.</p>
+            </section>
+          )}
         </div>
       )}
       </div>

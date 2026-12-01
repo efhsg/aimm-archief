@@ -1,5 +1,41 @@
 # Implementatie — Catalogus met geldigheid
 
+## Herstel R3-F1 — oorspronkelijke scan vanuit snapshot
+
+Alleen `frontend/src/components/security-documents.tsx` en de administratie in dit
+verslag en `project/aimm_todo.md` zijn in deze ronde gewijzigd.
+
+| Eis / bevinding | Waarom de eis nu houdt en bewijs |
+|---|---|
+| **R3-F1, resultaat 3–4 en beoordeelbare acceptatie** | De historische bron wordt uit de snapshotlijst geselecteerd onafhankelijk van de extractiestatus. Alleen de tekstlezer vereist nog `gereed`. Zonder tekst toont de bronweergave de oorspronkelijke bestandsnaam en vastgelegde positie met het getelde paginatotaal. Chromium volgt de snapshotlink van een opgeslagen EUR-rente bij actuele USD-valuta naar `oorspronkelijke-rentescan.pdf`, met status `geen_tekst` en **Pagina 2 van 2**. |
+| **Oorspronkelijk bestand bereikbaar onafhankelijk van dossierlijst en tekstlezer** | De download staat bij de snapshotbron, zonder voorwaarde op de actuele lijst of extractie; de bestaande downloadfunctie draagt het snapshot-ID over. De proef downloadt de oorspronkelijke tweepagina-PDF en vergelijkt alle 861 bytes, ook na herladen met HTTP 503 op de actuele documentenlijst. Voor de scan wordt geen tekstpassage opgevraagd. |
+| **Bestaande tekst- en dossierpaden behouden** | Dezelfde browserproef opent en downloadt de historische tekstbron op passage 2, sluit haar en opent en downloadt de later gedeelde ERP-bron in Alle documenten, ook na een tabwissel. ERP-verzoeken hebben geen snapshot-ID. Daarna slaagt ook het historische tekstpad bij USD-valuta. De eerdere proef voor Bevestiging zonder boekjaren slaagt binnen dezelfde run. |
+| **Snapshottoegang behouden** | Geen backendroute, toegangstoets of API-client gewijzigd. De browser controleert dat de historische lijst en download het snapshot-ID blijven gebruiken. De proef bootst API-antwoorden na en bewijst dus geen nieuwe backendautorisatie; het eerdere gerichte API-bewijs blijft beschreven onder R2. |
+
+Uitgevoerde controles (uiteindelijke runs alle exit 0):
+
+- `cd frontend && pnpm exec tsc --noEmit`: geslaagd; `artifacts/r3-typescript.log`.
+- `cd frontend && pnpm exec eslint src/components/security-documents.tsx`:
+  geslaagd; `artifacts/r3-eslint.log`.
+- `docker compose run --build --no-deps -d --name aimm-run268-r3-web web`:
+  gewijzigde frontend gebouwd; `artifacts/r3-web-build.log`.
+- **Eén gerichte Chromium-proef**:
+  `docker compose run --rm -T --no-deps -e E2E_BASE_URL=http://aimm-r3.localhost:3000 -e E2E_WEB_TARGET=aimm-run268-r3-web:3000 e2e node --input-type=module - < artifacts/r3-browser.mjs`:
+  geslaagd; proefcode `artifacts/r3-browser.mjs`, paginatekst en verzoeklog
+  `artifacts/r3-browser.log`. Geen screenshots gebruikt. De proef gebruikt nagebootste
+  API-antwoorden, een opgeslagen snapshotfixture en een PDF met twee fysieke pagina's
+  met alleen een rasterafbeelding. De tijdelijke webcontainer is daarna verwijderd
+  (`artifacts/r3-cleanup.log`).
+- `git diff --check`: geslaagd voor de codewijziging.
+- `sha256sum .ai/features/01-catalogus-met-geldigheid/spec.md`: ongewijzigd,
+  `129bb95b690af1ec6e6c06b2e11cc9383ae47e5726bdee3c1af2b8ad10ce9c2c`.
+
+De eerste browserrun vond een onjuiste verwachting in de proef: HTTP 503 wordt door
+de bestaande API-client vertaald naar “De API is niet bereikbaar.” Na correctie van
+uitsluitend die proefverwachting slaagt de hele run. De productcode is daarbij niet
+gewijzigd. De brede controles blijven aan de server; live-Ahold en eigenaaracceptatie
+zijn in deze ronde niet uitgevoerd.
+
 ## Herstel Review #4486 en servercontrole #4484
 
 Deze ronde wijzigt uitsluitend `frontend/src/components/security-documents.tsx`,
