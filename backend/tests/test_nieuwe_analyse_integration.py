@@ -22,12 +22,11 @@ from test_keuze_snapshot_integration import runtime
 from test_security_delete_integration import _execute
 from test_security_identity import AHOLD, ASML
 from test_snapshot_http_integration import _same_company
-from test_waarneming_integration import _HEADERS, _KEY, _app_url, _client, _scalar, _security
+from test_waarneming_integration import _HEADERS, _app_url, _client, _scalar, _security
 
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.runs import lees_document
-from aimm.application import analysis_read, nieuwe_analyse, use_cases, verwijderen
-from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
+from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.equity_intelligence.contracts import AanbevelingInput
@@ -162,99 +161,6 @@ def _binnen(a: Decimal, b: Decimal) -> bool:
     return abs(a - b) <= max(Decimal("1e-9"), Decimal("1e-8") * max(abs(a), abs(b)))
 
 
-@pytest.mark.parametrize("fout", ["opslag", "antwoord"])
-def test_opdrachtopslagfout_rolt_run_terug_en_post_kan_opnieuw(
-    fout: str,
-    runtime: Runtime,
-    app_runtime: Runtime,
-    test_database_url: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
-    _importeer(runtime, effect)
-    eerste = _snapshot(runtime, effect, date(2026, 11, 3), 1)
-    later = _snapshot(runtime, effect, date(2026, 11, 21), 2)
-    ouder = _ouder(runtime, test_database_url, effect, eerste, "12340000")
-    aantal = _runs(test_database_url)
-    client = _client(app_runtime)
-    pad = f"/api/v1/securities/{effect}/analyses"
-    body = {"ouder_id": ouder, "snapshot_id": str(later)}
-    origineel = PostgresOpdrachten.start
-
-    def opslagfout(store: PostgresOpdrachten, opdracht: Any) -> None:
-        origineel(store, opdracht)
-        raise RuntimeError("Database uitgevallen bij opdrachtopslag")
-
-    lees = analysis_read.analyse_in_dossier
-
-    def leesfout(*args: Any, **kwargs: Any) -> Any:
-        lees(*args, **kwargs)
-        raise RuntimeError("Tijdelijke leesfout bij het antwoord")
-
-    with monkeypatch.context() as patch:
-        if fout == "opslag":
-            patch.setattr(PostgresOpdrachten, "start", opslagfout)
-        else:
-            patch.setattr(analysis_read, "analyse_in_dossier", leesfout)
-        respons = client.post(pad, headers=_HEADERS, json=body)
-        assert respons.status_code == 500, respons.text
-    assert _runs(test_database_url) == aantal
-    assert (
-        _scalar(test_database_url, "SELECT count(*) FROM application.aanbevelingsopdrachten") == 0
-    )
-    hersteld = client.post(pad, headers=_HEADERS, json=body)
-    assert hersteld.status_code == 201, hersteld.text
-    run = hersteld.json()["id"]
-    opdracht = client.get(f"{pad}/{run}", headers=_HEADERS).json()["aanbevelingsopdracht"]
-    assert opdracht is not None and opdracht["reden"]
-    herhaald = client.post(pad, headers=_HEADERS, json=body)
-    assert herhaald.status_code == 200 and herhaald.json()["id"] == run
-    assert client.get(f"{pad}/{run}", headers=_HEADERS).json()["aanbevelingsopdracht"] == opdracht
-    assert _runs(test_database_url) == aantal + 1
-    assert (
-        _scalar(test_database_url, "SELECT count(*) FROM application.aanbevelingsopdrachten") == 1
-    )
-
-
-def test_herhaalde_post_geeft_404_als_het_snapshot_verdwijnt_tijdens_het_antwoord(
-    runtime: Runtime,
-    app_runtime: Runtime,
-    test_database_url: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Herhaalde POST voor variant B: het wissen van haar snapshot commit nadat B voor het
-    antwoord is gelezen en vóór de tweede snapshotlezing. De POST geeft 404 en B blijft weg."""
-    url = test_database_url
-    effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
-    _importeer(runtime, effect)
-    eerste = _snapshot(runtime, effect, date(2026, 11, 3), 1)
-    later = _snapshot(runtime, effect, date(2026, 11, 21), 2)
-    ouder = _ouder(runtime, url, effect, eerste, "12340000")
-    made, _, _ = nieuwe_analyse.nieuwe_analyse(
-        app_runtime.dossier, effect, UUID(ouder), later, "proef"
-    )
-    variant = made.run.id
-    lees = analysis_read.dossier_run
-
-    def lees_en_wis(dossier: Any, run_id: UUID, effect_id: UUID | None = None) -> Any:
-        run = lees(dossier, run_id, effect_id)
-        if run_id == variant:
-            verwijderen.snapshot_verwijderen(
-                app_runtime.dossier, effect, later, frozenset({variant})
-            )
-        return run
-
-    monkeypatch.setattr(analysis_read, "dossier_run", lees_en_wis)
-    respons = _client(app_runtime).post(
-        f"/api/v1/securities/{effect}/analyses",
-        headers=_HEADERS,
-        json={"ouder_id": ouder, "snapshot_id": str(later)},
-    )
-    assert respons.status_code == 404, respons.text
-    assert _scalar(url, f"SELECT count(*) FROM analytics.runs WHERE id = '{variant}'") == 0  # noqa: S608
-    assert _scalar(url, f"SELECT count(*) FROM evidence.snapshots WHERE id = '{later}'") == 0  # noqa: S608
-
-
 def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang tot opslag
     runtime: Runtime,
     app_runtime: Runtime,
@@ -297,18 +203,10 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
         },
     )
     weigeringen = {
-        "slotkoers: de koers hoort bij een notering van een ander aandeel": zusterkoers,
-        "slotkoers: de notering van de slotkoers is niet herleidbaar": onherleidbaar,
-        "opening.aandelen: aandelenstand 1000000 ligt buiten factor 2": _kopie(
-            url, later, "aandelen_uitstaand", {"value": "1000000"}
-        ),
         "p0: de slotkoers luidt in USD; de ouder rekent in EUR": _kopie(
             url, later, "slotkoers", {"currency": "USD"}
         ),
-        "p0: de valuta van de slotkoers is onbekend": _kopie(
-            url, later, "slotkoers", {"currency": None}
-        ),
-    }  # fmt: skip
+    }
 
     client = _client(app_runtime)
     pad = f"/api/v1/securities/{effect}/analyses"
@@ -356,20 +254,10 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     assert {str(later), str(eerste), str(factor_twee)} <= toegelaten_ids
     assert not {str(zusterkoers), str(onherleidbaar)} & toegelaten_ids
 
-    # Toegang, Origin en mediatype zonder opslag.
+    # Toegang zonder opslag.
     aantal = _runs(url)
     body = {"ouder_id": ouder, "snapshot_id": str(later)}
     assert client.post(pad, json=body).status_code == 401
-    assert (
-        client.post("/api/v1/auth/unlock", headers=_ORIGIN, json={"key": _KEY}).status_code == 204
-    )
-    assert (
-        client.post(pad, headers={"Origin": "http://elders.localhost"}, json=body).status_code
-        == 403
-    )
-    assert client.post(pad, headers=_ORIGIN | {"Content-Type": "text/plain"},
-                       content=json.dumps(body)).status_code == 415  # fmt: skip
-    client.cookies.clear()
     # Geldige ouder en snapshot van een ander aandeel: 404.
     assert post(vreemde_ouder, later).status_code == 404
     assert post(ouder, vreemd_snapshot).status_code == 404

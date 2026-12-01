@@ -34,15 +34,7 @@ def test_segmenttoelichting_levert_het_groepstotaal_per_boekjaar() -> None:
 
 @pytest.mark.parametrize(
     "problem",
-    [
-        "som",
-        "anker",
-        "dubbel",
-        "dubbel_met_herhaalde_kop",
-        "dubbel_met_lege_begincellen",
-        "lege_begincellen",
-        "onafgesloten",
-    ],
+    ["som", "onafgesloten"],
 )
 def test_onzekere_waarde_laat_de_getagde_feiten_intact(problem: str) -> None:
     document = json.loads(FIXTURE.read_text())

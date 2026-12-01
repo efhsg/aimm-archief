@@ -20,7 +20,6 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
-from test_esef_gewogen_aandelen import AHOLD_EPS, BASIC, DILUTED, block, tagged
 from test_esef_import_integration import FakeRegister, register_filing
 from test_esef_normalization import LEI, fact, xbrl
 from test_evidence_integration import FakeEodhd
@@ -33,7 +32,6 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
-from aimm.evidence.catalog import CATALOG_VERSION
 from aimm.evidence.contracts import FiscalPeriodInput, SnapshotValue
 
 pytestmark = pytest.mark.integration
@@ -178,47 +176,6 @@ def test_misvormde_kostprijs_leidend_en_weigeringen_zonder_opslag_of_netwerk(
     assert calls == []
 
 
-def test_een_documentcorrectie_maakt_een_geblokkeerde_combinatie_bruikbaar_via_een_keuze(
-    runtime: Runtime, client: TestClient
-) -> None:
-    security_id, _ = _setup(runtime)
-    base = f"/api/v1/securities/{security_id}"
-    document_id = _upload(client, security_id)
-    observation = {
-        "concept": "netto_omzet", "period": "2024", "value": "91", "currency": "EUR",
-        "document_id": document_id, "position": 1, "reason": "jaarverslag", "corrects": "esef",
-    }  # fmt: skip
-    recorded = client.post(f"{base}/observations", json=observation, headers=_HEADERS)
-    row = _row(client.get(f"{base}/confirmation", headers=_HEADERS).json(), "netto_omzet", "2024")
-    document = next(v for v in row["values"] if v["source"] == "document")
-    chosen = client.post(
-        f"{base}/choices",
-        json={
-            "concept": "netto_omzet", "period": "2024", "source": "document",
-            "reason": "documentcorrectie", "origin": document["origin"],
-            "source_path": document["source_path"], "value": document["value"],
-        },
-        headers=_HEADERS,
-    )  # fmt: skip
-    after = _row(client.get(f"{base}/confirmation", headers=_HEADERS).json(), "netto_omzet", "2024")
-    gross = _row(client.get(f"{base}/confirmation", headers=_HEADERS).json(), "brutomarge", "2024")
-
-    assert recorded.status_code == 201, recorded.text
-    assert (row["status"], row["usable"], row["attention"]) == (
-        "conflict", False, "onopgelost conflict",
-    )  # fmt: skip
-    assert row["blocked"] is not None
-    assert [(v["source"], v["choosable"]) for v in row["values"]] == [
-        ("esef", False),
-        ("document", True),
-    ]
-    assert chosen.status_code == 201, chosen.text
-    assert (after["usable"], after["attention"], after["blocked"]) == (True, None, None)
-    assert after["block_lifted"] == row["blocked"]
-    assert [c["outcome"] for c in after["checks"]] == ["fout"]  # de bevinding blijft zichtbaar
-    assert (gross["usable"], gross["attention"]) == (False, "controleblokkade")
-
-
 def test_een_latere_filing_met_hetzelfde_periode_einde_telt_automatisch(
     runtime: Runtime, client: TestClient
 ) -> None:
@@ -339,123 +296,6 @@ def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(
     assert (old.values, old.completeness) == (stored.values, stored.completeness)
     assert _raw(test_database_url, old_id) == old_before
     assert calls == []
-
-
-def test_leaserente_alleen_uit_esef_is_leidend_en_een_oud_snapshot_houdt_versie_5(
-    runtime: Runtime, client: TestClient, test_database_url: str
-) -> None:
-    security_id, register = _setup(runtime)
-    lease = fact("InterestExpenseOnLeaseLiabilities", "465", _Y2025)
-    register.add(register_filing("25", "2025-12-28"), _filing("zestig", _Y2024, lease))
-    _import_esef(runtime, register, security_id)
-
-    response = client.get(f"/api/v1/securities/{security_id}/confirmation", headers=_HEADERS)
-    made = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, date(2026, 3, 31), _NOW
-    )
-    old_id = _insert_catalog_5_snapshot(test_database_url, made.snapshot.id)
-    old_before = _raw(test_database_url, old_id)
-    old = use_cases.snapshot(runtime.securities, runtime.evidence, security_id, old_id)
-
-    assert response.status_code == 200, response.text
-    row = _row(response.json(), "leaserente", "2025")
-    assert (row["status"], row["usable"]) == ("leidend", True)
-    assert made.snapshot.catalog_version == CATALOG_VERSION
-    (value,) = [v for v in made.snapshot.values if v.concept == "leaserente"]
-    assert (value.value, [s.source for s in value.sources]) == (Decimal(465), ["esef"])
-    # Een snapshot onder catalogusversie 5 houdt zijn versie en zijn begrippen.
-    assert old.catalog_version == 5
-    assert [v.concept for v in old.values if v.value == Decimal(465)] == ["rentelasten_splitsing"]
-    assert "leaserente" not in {c.concept for c in old.completeness.combinations}
-    assert _raw(test_database_url, old_id) == old_before
-
-
-def test_aantallen_uit_het_eps_blok_zijn_leidend_en_een_oud_snapshot_houdt_versie_6(
-    runtime: Runtime, client: TestClient, test_database_url: str
-) -> None:
-    security_id, register = _setup(runtime)
-    peildatum = date(2026, 3, 31)
-    before = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, peildatum, _NOW
-    )
-    old_id = _insert_catalog_6_snapshot(test_database_url, before.snapshot.id)
-    old_before = _raw(test_database_url, old_id)
-    eps = (*tagged("2264000000", "2.51", "2.50", _Y2025), block(AHOLD_EPS))
-    register.add(register_filing("25", "2025-12-28"), _filing("zestig", _Y2024, *eps))
-    _import_esef(runtime, register, security_id)
-
-    response = client.get(f"/api/v1/securities/{security_id}/confirmation", headers=_HEADERS)
-    made = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, peildatum, _NOW
-    )
-    old = use_cases.snapshot(runtime.securities, runtime.evidence, security_id, old_id)
-
-    assert response.status_code == 200, response.text
-    for concept in (BASIC, DILUTED):
-        row = _row(response.json(), concept, "2025")
-        assert (row["status"], row["usable"]) == ("leidend", True), row
-    assert made.created
-    assert made.snapshot.catalog_version == CATALOG_VERSION
-    shares = {
-        v.concept: (v.value, [s.source for s in v.sources])
-        for v in made.snapshot.values
-        if v.concept in (BASIC, DILUTED)
-    }
-    assert shares == {
-        BASIC: (Decimal(901000000), ["esef"]),
-        DILUTED: (Decimal(905000000), ["esef"]),
-    }
-    # Een snapshot van vóór de wijziging houdt zijn catalogusversie en zijn inhoud.
-    assert old.catalog_version == 6
-    assert not [v for v in old.values if v.concept in (BASIC, DILUTED)]
-    assert _raw(test_database_url, old_id) == old_before
-
-
-def _insert_catalog_6_snapshot(url: str, source: UUID) -> UUID:
-    """Een snapshot zoals catalogusversie 6 het schreef, met dezelfde inhoud."""
-    new_id = uuid4()
-    engine = create_engine(url, hide_parameters=True)
-    try:
-        with engine.begin() as connection:
-            connection.execute(
-                text(
-                    "INSERT INTO evidence.snapshots (id, company_id, reference_date, "
-                    "catalog_version, outcome, fingerprint, snapshot_values, completeness, "
-                    "recorded_at) SELECT :new_id, company_id, reference_date, 6, outcome, "
-                    "'oud-' || CAST(:new_id AS text), snapshot_values, completeness, "
-                    "recorded_at FROM evidence.snapshots WHERE id = :source"
-                ),
-                {"new_id": new_id, "source": source},
-            )
-    finally:
-        engine.dispose()
-    return new_id
-
-
-def _insert_catalog_5_snapshot(url: str, source: UUID) -> UUID:
-    """Een snapshot zoals catalogusversie 5 het schreef: de leaserente onder de vervallen
-    sleutel `rentelasten_splitsing`."""
-    new_id = uuid4()
-    engine = create_engine(url, hide_parameters=True)
-    try:
-        with engine.begin() as connection:
-            connection.execute(
-                text(
-                    "INSERT INTO evidence.snapshots (id, company_id, reference_date, "
-                    "catalog_version, outcome, fingerprint, snapshot_values, completeness, "
-                    "recorded_at) SELECT :new_id, company_id, reference_date, 5, outcome, "
-                    "'oud-' || CAST(:new_id AS text), "
-                    "CAST(replace(snapshot_values::text, '\"leaserente\"', "
-                    "'\"rentelasten_splitsing\"') AS jsonb), "
-                    "CAST(replace(completeness::text, '\"leaserente\"', "
-                    "'\"rentelasten_splitsing\"') AS jsonb), "
-                    "recorded_at FROM evidence.snapshots WHERE id = :source"
-                ),
-                {"new_id": new_id, "source": source},
-            )
-    finally:
-        engine.dispose()
-    return new_id
 
 
 def _raw(url: str, snapshot_id: UUID) -> object:

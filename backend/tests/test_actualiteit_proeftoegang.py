@@ -4,17 +4,13 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
-from uuid import uuid4
 
 import pytest
-
-from aimm.evidence.contracts import ReportCandidateOutcome, ReportCandidateResult
 
 _ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("failure", [0, 1, 2])
+@pytest.mark.parametrize("failure", [0, 1])
 def test_actualiteitsproef_isoleert_zoektoegang(tmp_path: Path, failure: int) -> None:
     script = (_ROOT / "scripts/verify-ahold-keten-live.sh").read_text()
     function = script.split("stap_actualiteit() {", 1)[1].split("\nstap_ouderrun()", 1)[0]
@@ -74,63 +70,3 @@ stap_actualiteit
     )
     assert result.returncode == (7 if failure else 0), result.stderr
     assert trace.read_text().splitlines() == ["1:False", "2:True", "3:False"][: failure or 3]
-
-
-@pytest.mark.parametrize(
-    ("extra_period", "outcome", "missing", "succeeds"),
-    [
-        (None, "toegevoegd", None, True),
-        ("2021", "toegevoegd", None, True),
-        ("2025", "toegevoegd", None, True),
-        ("2024-Q3", "toegevoegd", None, True),
-        ("2026-Q4", "toegevoegd", None, False),
-        ("2021", "al aanwezig", None, True),
-        ("2024-Q3", "overgeslagen", None, True),
-        (None, "toegevoegd", "2026-Q2", False),
-        ("2025", "toegevoegd", "document-id", False),
-    ],
-)
-def test_actualiteitsproef_toetst_alle_toegevoegde_perioden(
-    extra_period: str | None,
-    outcome: ReportCandidateOutcome,
-    missing: str | None,
-    succeeds: bool,
-) -> None:
-    script = (_ROOT / "scripts/verify-ahold-keten-live.sh").read_text()
-    control = script.split('cat >"$scratch/actualiteit-controle.py"', 1)[1]
-    # Voer de echte proefasserties uit, vóór de tekstextractie/containergrens.
-    assertions = (
-        "assert search is not None"
-        + control.split("assert search is not None", 1)[1].split(
-            "for candidate in search.candidates:", 1
-        )[0]
-    )
-    candidates = [
-        ReportCandidateResult(
-            "https://example.org/" + label, label, "toegevoegd", document_id=uuid4()
-        )
-        for label in ("2026-Q1", "2026-Q2", "2026-Q3")
-        if label != missing
-    ]
-    if extra_period:
-        candidates.append(
-            ReportCandidateResult(
-                "https://example.org/extra",
-                extra_period,
-                outcome,
-                document_id=None if missing == "document-id" else uuid4(),
-            )
-        )
-    search = SimpleNamespace(
-        status="gereed",
-        candidates=candidates,
-        periods=[
-            SimpleNamespace(label=label)
-            for label in ("2026-Q1", "2026-Q2", "2026-Q3", "2021", "2025", "2024-Q3")
-        ],
-    )
-    if succeeds:
-        exec(assertions, {"search": search})  # noqa: S102 — eigen proefcode, geen externe invoer
-    else:
-        with pytest.raises(AssertionError):
-            exec(assertions, {"search": search})  # noqa: S102 — dezelfde eigen proefcode

@@ -4514,3 +4514,16 @@ ketenstap `marktinvoer` met zijn proefscript vervalt.
 - Release-log `artifacts/release-20261201T190112Z.log`; deploy-log
   `artifacts/deploy-20261201T190121Z.log`.
 - `DEPLOY GESLAAGD: aimm-dev op a92f076`.
+
+## Merge en deploy refactor/tests-snoeien (1 december 2026)
+
+Niet-essentiële tests weggehaald volgens `.claude/rules/testing.md`: presentatie, teksten, randgevallen,
+races, boekhouding rond intrekken en verwijderen, oude migraties en dubbele dekking. Van 632 naar 230
+testfuncties; 15.595 regels testcode minder. `test_seed_integration.py` blijft, omdat
+`scripts/verify-test-databases.sh` hem aanroept.
+
+- Branchcommit `c677ea8`; merge-commit `85d6d89`.
+- `sh scripts/check.sh` op de branch: `LAAG 1 GESLAAGD`, 218 eenheidstests in 28,5 s (was 857 in ongeveer 95 s).
+- Integratiesuite op de branch: 54 geslaagd in 51,05 s met 4 werkers (was 256 in ongeveer 160 s).
+- Release-log `artifacts/release-20261201T203305Z.log`; deploy-log `artifacts/deploy-20261201T203314Z.log`.
+- `DEPLOY GESLAAGD: aimm-dev op 85d6d89`.

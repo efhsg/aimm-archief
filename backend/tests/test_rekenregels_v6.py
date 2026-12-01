@@ -121,8 +121,3 @@ def test_kasrendement_j1_is_fcfe_van_basis_op_beurswaarde() -> None:
         "niet van toepassing",
         ("De beurswaarde (P0 maal aandelen) is niet positief.",),
     )
-
-
-def test_run_bewaart_kasrendement_j1() -> None:
-    run: Any = run_document()
-    assert run["kasrendement_j1"]["status"] == "bruikbaar"

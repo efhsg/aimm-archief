@@ -62,13 +62,7 @@ _CANDIDATE = {
             "Koninklijke Ahold Delhaize N.V.",
             True,
         ),
-        # Zonder rechtsvorm, andere hoofdletters en witruimte.
-        ("KONINKLIJKE  AHOLD\u00a0DELHAIZE reports", "Koninklijke Ahold Delhaize N.V.", True),
-        ("Annual report of ASML Holding", "ASML Holding NV", True),
-        ("Siemens results", "Siemens AG", True),
-        # Een concurrent: de naam staat niet op de eerste pagina.
         ("Jumbo Groep Holding\n\nKwartaalbericht", "Koninklijke Ahold Delhaize N.V.", False),
-        ("Ahold reports", "Koninklijke Ahold Delhaize N.V.", False),
     ],
 )
 def test_ma3_de_eerste_pagina_noemt_de_onderneming_zonder_rechtsvorm(
@@ -164,55 +158,9 @@ def test_ma4_codex_zoekt_alleen_met_web_search_live_en_verder_de_vlaggen_van_cij
     assert "tools.experimental_request_user_input.enabled=false" in search
 
 
-def test_ma4_een_lokale_tool_in_de_toolcontrole_start_geen_codex_beurt(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Review R3-F1: de beurt bood subagent- en vraagtools aan; de uitvoercontrole kwam pas na de
-    # beurt.
-    calls = _codex(
-        tmp_path,
-        monkeypatch,
-        ("web_search",),
-        json.dumps({"candidates": [_CANDIDATE]}),
-        tools=("collaboration.spawn_agent",),
-    )
-
-    found = CodexReportFinder(tmp_path).find(_REQUEST)
-
-    assert (found.candidates, found.reason) == (
-        (),
-        "Codex-tool niet uit te zetten: collaboration.spawn_agent",
-    )
-    turns = [c for c in calls if c["command"][1] == "exec"]
-    assert len(turns) == 1  # alleen de toolcontrole, tegen de eigen provider
-    assert 'model_provider="aimm_toolcontrole"' in turns[0]["command"]
-
-
-def test_ma4_zonder_modelregel_in_de_ingebouwde_catalogus_start_geen_codex_beurt(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    calls = _codex(
-        tmp_path,
-        monkeypatch,
-        ("web_search",),
-        json.dumps({"candidates": [_CANDIDATE]}),
-        stdout=json.dumps({"models": [{"slug": "ander-model"}]}),
-    )
-
-    found = CodexReportFinder(tmp_path).find(_REQUEST)
-
-    assert (found.candidates, found.reason) == ((), "Codex-modelgegevens onbekend")
-    assert not [c for c in calls if c["command"][1] == "exec"]
-
-
 @pytest.mark.parametrize(
     ("items", "answer", "reason"),
-    [
-        (("command_execution",), json.dumps({"candidates": []}), "toolaanroep"),
-        ((), json.dumps({"candidates": [_CANDIDATE | {"extra": 1}]}), "ongeldige JSON"),
-        ((), json.dumps({"candidates": [_CANDIDATE | {"source_type": "transcript"}]}), "ongeldige"),
-        ((), "geen json", "ongeldige JSON"),
-    ],
+    [(("command_execution",), json.dumps({"candidates": []}), "toolaanroep")],
 )
 def test_ma2_een_lokale_tool_of_een_schema_ongeldig_antwoord_levert_geen_kandidaat(
     tmp_path: Path,
