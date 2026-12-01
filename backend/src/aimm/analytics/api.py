@@ -76,6 +76,7 @@ __all__ = (
     "CALCULATION_VERSION",
     "CONTRACTVERSIE",
     "bereken",
+    "herlever_beta",
     "historische_multiples",
     "horizonmultiples",
 )
@@ -85,6 +86,31 @@ CONTRACTVERSIE = "3.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
 _ROOSTERSTAP = Decimal(".005")
+
+
+def herlever_beta(
+    beta_ongeleverd: Decimal,
+    tarief: Decimal,
+    bruto_schuld: Decimal,
+    slotkoers: Decimal,
+    aandelen: Decimal,
+) -> Decimal:
+    """A.8: herlever de sectorbèta met bruto schuld / beurswaarde, zonder kascorrectie."""
+    for begrip, waarde in (
+        ("ongeleverde_sectorbeta", beta_ongeleverd),
+        ("wettelijk_belastingtarief", tarief),
+        ("bruto_schuld_totaal", bruto_schuld),
+        ("slotkoers", slotkoers),
+        ("aandelen_uitstaand", aandelen),
+    ):
+        _decimaal(begrip, waarde)
+    with localcontext(Context(prec=34)):
+        beurswaarde = slotkoers * aandelen
+        if beurswaarde <= 0:
+            raise ValueError("slotkoers * aandelen_uitstaand: geen positieve beurswaarde")
+        if bruto_schuld < 0:
+            raise ValueError("bruto_schuld_totaal: negatieve D/E")
+        return beta_ongeleverd * (1 + (1 - tarief) * bruto_schuld / beurswaarde)
 
 
 def _decimaal(pad: str, waarde: Decimal) -> None:

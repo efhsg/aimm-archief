@@ -8,6 +8,7 @@ from types import UnionType
 from typing import Literal, TypeAliasType, cast, get_args, get_origin
 
 from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
+from aimm.analytics.marktinvoer import markt_uit_snapshot
 from aimm.analytics.run_contracts import (
     Beslisprofiel,
     Document,
@@ -348,6 +349,10 @@ def los_op(
 ) -> tuple[Invoer, Document]:
     waarden, redenen = ontvouw(aannames)
     herkomst = _vul_in(waarden, snapshot, redenen)
+    if "markt" not in waarden:
+        markt, marktbron = markt_uit_snapshot(snapshot)
+        waarden["markt"] = document_van(markt)
+        herkomst.update(marktbron)
     _los_ev_posten_op(waarden, snapshot, herkomst)
     if waarden.get("k_e_zoekinterval") is not None and "k_e_zoekinterval" not in redenen:
         raise ValueError("k_e_zoekinterval vereist een waarde met een reden")

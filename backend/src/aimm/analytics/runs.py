@@ -97,6 +97,8 @@ def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document, normen:
     oud, oude_redenen = ontvouw(ouder.aannames)
     nieuw, redenen = ontvouw(aannames)
     oude_redenen, redenen = _veldherkomst(oude_redenen), _veldherkomst(redenen)
+    if "markt" not in nieuw:
+        redenen["markt"] = "Marktinvoer uit het eigen snapshot"
     gebundeld = _bundels(oude_redenen.keys() | redenen.keys())
     oude_velden = _velden(oud, gebundeld)
     nieuwe_velden = _velden(nieuw, gebundeld)
