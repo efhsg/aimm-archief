@@ -30,6 +30,10 @@ from aimm.evidence.contracts import (
 )
 
 P = date(2026, 11, 28)
+DRAGENDE_REDEN = (
+    "Dragende aanname: stabiele EBIT-marge door kostenbeheersing; "
+    "Proefrapport, passage 1: stabiele kasstromen."
+)
 
 
 def invoer() -> Document:
@@ -47,6 +51,8 @@ def invoer() -> Document:
         jaren.extend(deepcopy(jaren[-1]) for _ in range(5 - len(jaren)))
         scenario["bufferpad"] = [0] * 6
         scenario["gewicht"] = {"waarde": "0.25", "reden": "Proefrapport, passage 1: evenwicht."}
+        if scenario["rol"] == "basis":
+            jaren[0]["ebitmarge"] = {"waarde": jaren[0]["ebitmarge"], "reden": DRAGENDE_REDEN}
     data["scenarios"] = [
         {"waarde": scenario, "reden": f"{scenario['rol']}: gemotiveerd groeipad."}
         for scenario in cast(list[Document], data["scenarios"])

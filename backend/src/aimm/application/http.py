@@ -1233,10 +1233,21 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
         if count:
             logger.info("Onderbroken figure-runs afgesloten: %d", count)
 
+    def recover_eerste_analyses() -> None:
+        try:
+            count = runtime.eerste_analyse_herstel.recover(runtime.dossier)
+        except Exception as error:
+            logger.warning("Onderbroken eerste analyses niet afgesloten: %s", type(error).__name__)
+            return
+        if count:
+            logger.info("Onderbroken eerste analyses afgesloten: %d", count)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         runtime.figure_run_recovery.start(datetime.now(UTC))
+        runtime.eerste_analyse_herstel.start(datetime.now(UTC))
         await run_in_threadpool(recover_figure_runs)
+        await run_in_threadpool(recover_eerste_analyses)
         yield
         runtime.dispose()
 
@@ -1262,7 +1273,9 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_confirmation_router(runtime, access))
     app.include_router(_snapshot_router(runtime, access))
     app.include_router(_analyses_router(runtime, access))
-    app.include_router(_eerste_analyse_router(runtime, access))
+    app.include_router(
+        _eerste_analyse_router(runtime, access), dependencies=[Depends(recover_eerste_analyses)]
+    )
     app.include_router(_beslisprofiel_router(runtime, access))
     app.include_router(_note_search_router(runtime, access))
     app.include_router(_notes_router(runtime, access))

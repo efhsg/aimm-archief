@@ -1,6 +1,7 @@
 """Opdrachtstatus in dezelfde transactie als de nieuwe analyserun."""
 
 from dataclasses import asdict
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import text
@@ -12,6 +13,21 @@ from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
 class PostgresEersteAnalyses:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def onderbreek(self, gestart_voor: datetime) -> int:
+        return len(
+            self._session.execute(
+                text("""
+                    UPDATE application.eerste_analyses
+                    SET status = 'mislukt',
+                        reden = 'Eerste analyse onderbroken door een herstart van de API. '
+                                'Kies Opnieuw opstellen.'
+                    WHERE status = 'bezig' AND gestart < :gestart_voor
+                    RETURNING id
+                """),
+                {"gestart_voor": gestart_voor},
+            ).all()
+        )
 
     def start(self, opdracht: EersteAnalyseOpdracht) -> None:
         self._session.execute(

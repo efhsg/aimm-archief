@@ -1,31 +1,40 @@
 """POST met echte PostgreSQL-opslag en de normale API-toegang."""
 
 from dataclasses import replace
+from datetime import datetime
+from pathlib import Path
 from typing import cast
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
-from test_eerste_analyse import bron, invoer
+from test_eerste_analyse import DRAGENDE_REDEN, bron, invoer
 from test_runopslag_integration import app_runtime
-from test_waarneming_integration import _HEADERS, _client, _security
+from test_security_identity import AHOLD, ASML
+from test_waarneming_integration import _HEADERS, _app_url, _client, _security
 
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.runs import json_tekst
+from aimm.application import eerste_analyse
 from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
 from aimm.application.bootstrap import Runtime
+from aimm.application.config import Settings
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import HeadlessReading, Snapshot
+from aimm.securities.contracts import CreateSecurity
 
 __all__ = ("app_runtime",)
 pytestmark = pytest.mark.integration
 
 
-def voorbereid(runtime: Runtime, url: str) -> tuple[UUID, Snapshot]:
-    effect = _security(runtime)
+def voorbereid(
+    runtime: Runtime, url: str, aandeel: CreateSecurity = AHOLD
+) -> tuple[UUID, Snapshot]:
+    effect = _security(runtime, aandeel)
     with runtime.securities() as securities:
         company = securities.get_security(effect).company_id
     snapshot = replace(bron(), company_id=company)
@@ -102,6 +111,14 @@ def test_api_toegang_opslag_en_herstel(
         assert detail.status_code == 200, detail.text
         assert len(detail.json()["scenarios"]) == 4
         assert "gemotiveerd groeipad" in detail.text and "Proefrapport, passage 1" in detail.text
+        assert {
+            "aannamepad": {
+                "scenario": "basis",
+                "aanname": "ebitmarge",
+                "jaar": snapshot.reference_date.year,
+            },
+            "reden": DRAGENDE_REDEN,
+        } in detail.json()["aannameredenen"]
         assert client.post(path, headers=_HEADERS).status_code == 422
         with app_runtime.dossier() as dossier:
             assert dossier.analytics.herhaal(run.id) == ()
@@ -125,3 +142,68 @@ def test_opslagfout_rolt_run_terug(app_runtime: Runtime, test_database_url: str)
     assert client.get(path, headers=_HEADERS).json()["opdracht"]["status"] == "mislukt"
     with app_runtime.dossier() as dossier:
         assert dossier.analytics.voor_effect(effect) == ()
+
+
+@pytest.mark.parametrize("opstartherstel_mislukt", [False, True])
+def test_onderbroken_opdracht_na_herstart_opnieuw_een_run(
+    app_runtime: Runtime,
+    test_database_url: str,
+    tmp_path: Path,
+    opstartherstel_mislukt: bool,
+) -> None:
+    effect, snapshot = voorbereid(app_runtime, test_database_url)
+    ander_effect, _ = voorbereid(app_runtime, test_database_url, ASML)
+    path = f"/api/v1/securities/{effect}/eerste-analyse"
+    # Het oude proces valt weg nadat de POST committe, vóór de achtergrondtaak.
+    with _client(app_runtime) as oud, patch.object(eerste_analyse, "uitvoer"):
+        response = oud.post(path, headers=_HEADERS)
+        assert response.status_code == 202
+        onderbroken = response.json()
+        assert oud.get(path, headers=_HEADERS).json()["opdracht"]["status"] == "bezig"
+
+    nieuw = Runtime(Settings(database_url=_app_url(test_database_url), documents_dir=tmp_path))
+    schrijver = Schrijver()
+    nieuw.adviesschrijver = schrijver
+    origineel = PostgresEersteAnalyses.onderbreek
+
+    def herstel(self: PostgresEersteAnalyses, gestart_voor: datetime) -> int:
+        aantal = origineel(self, gestart_voor)
+        if opstartherstel_mislukt:
+            raise OperationalError("UPDATE", {}, ConnectionRefusedError())
+        return aantal
+
+    with patch.object(PostgresEersteAnalyses, "onderbreek", herstel), _client(nieuw) as herstart:
+        if opstartherstel_mislukt:
+            # De mislukte hersteltransactie rolde terug. Nieuwe opdrachten horen
+            # bij dit proces en moeten ook bij de volgende herstelpoging bezig blijven.
+            with nieuw.dossier() as dossier:
+                assert dossier.eerste_analyses is not None
+                bewaard = dossier.eerste_analyses.laatste(effect)
+                assert bewaard is not None and bewaard.status == "bezig"
+        actueel = eerste_analyse.start(nieuw.dossier, ander_effect, "codex")
+        opstartherstel_mislukt = False
+        opdracht = herstart.get(path, headers=_HEADERS).json()["opdracht"]
+        assert opdracht["id"] == onderbroken["id"]
+        assert opdracht["snapshot_id"] == str(snapshot.id)
+        assert opdracht["status"] == "mislukt" and opdracht["run_id"] is None
+        assert "herstart" in opdracht["reden"] and "Opnieuw opstellen" in opdracht["reden"]
+        assert schrijver.vragen == []
+        with nieuw.dossier() as dossier:
+            assert dossier.analytics.voor_effect(effect) == ()
+            assert dossier.eerste_analyses is not None
+            assert dossier.eerste_analyses.laatste(ander_effect) == actueel
+        response = herstart.post(path, headers=_HEADERS)
+        assert response.status_code == 202
+        assert response.json()["id"] != onderbroken["id"]
+        klaar = herstart.get(path, headers=_HEADERS).json()["opdracht"]
+        assert klaar["status"] == "gereed" and klaar["reden"] is None
+        assert len(schrijver.vragen) == 1
+        with nieuw.dossier() as dossier:
+            (run,) = dossier.analytics.voor_effect(effect)
+            assert klaar["run_id"] == str(run.id) and run.snapshot_id == snapshot.id
+            assert dossier.analytics.herhaal(run.id) == ()
+        assert herstart.post(path, headers=_HEADERS).status_code == 422
+
+    with _client(nieuw) as nogmaals:
+        assert nogmaals.get(path, headers=_HEADERS).json()["opdracht"] == klaar
+        assert len(schrijver.vragen) == 1
