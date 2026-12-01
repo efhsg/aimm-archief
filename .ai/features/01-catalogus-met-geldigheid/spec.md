@@ -3,14 +3,14 @@
 **Doel** — De catalogus dekt alle analysebehoeften. Snapshots in dezelfde valuta delen eenmaal vastgelegde marktwaarden
 ([MVP](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron), [A.8](../../../project/aimm_mvp.md#statustabel)).
 
-**Vereiste kwaliteit** — Hergebruik catalogus, volledigheidscontrole, documenten, F2.9-waarnemingen, snapshotselectie en effectroutes.
+**Vereiste kwaliteit** — Hergebruik catalogus, volledigheidscontrole, documenten, F2.9-waarnemingen, snapshot en effectroutes.
 Nieuwe catalogusversie. Geen tweede opslag of route. Geen zoekbeurt, webrequest of Ahold-specifieke code.
 
 ## Resultaat
 
 1. **Geldigheid.** Elk begrip geldt per *onderneming* (alle bestaande begrippen) of per *valuta*.
 2. **Marktbegrippen.** Verwachte bron D/H, verplichting O, periode de publicatiedag. Per valuta gelden risicovrije rente,
-   ERP en verwacht indexrendement (`fractie`). Per onderneming gelden wettelijk belastingtarief (`fractie`) en ongeleverde
+   ERP en impliciet indexrendement (`fractie`). Per onderneming gelden wettelijk belastingtarief (`fractie`) en ongeleverde
    sectorbèta zonder kascorrectie (`verhouding`). Noem in de reden de brede index bij indexrendement en de bronsector bij bèta.
 3. **Vastleggen.** Bewaar aangeleverde PDF of tekst lokaal met de meegegeven bron-URL. Leg handmatig waarde,
    document met positie, datum en reden met eventuele berekening vast. De bestaande slotkoersnotering bepaalt de valuta
@@ -36,8 +36,8 @@ bronkeuzes voor marktbegrippen.
 - **API-integratietest** (`integration`). Voeg bij geblokkeerd uitgaand verkeer tekst met URL toe vanuit een dossier met
   afwijkende eerste noteringsvaluta. Twee dossiers met dezelfde slotkoersvaluta delen de snapshotwaarneming en tonen en openen
   het document met URL. Bij valutaverschil ontbreekt de waarde. Weiger tonen en openen bij valutaverschil of een gewoon
-  document uit een ander dossier. Openen vereist een geldige sessie of sleutel. Rechtstreeks verwijderen weigert zonder
-  intrekking bij gebruik in het snapshot van het tweede dossier. Verwijder het brondossier. Ook ongebruikte valutabronnen
+  document uit een ander dossier. Openen vereist een geldige sessie of sleutel. Rechtstreeks verwijderen en intrekken weigeren zonder
+  wijziging bij gebruik in het snapshot van het tweede dossier. Verwijder het brondossier. Ook ongebruikte valutabronnen
   blijven staan. Het tweede dossier neemt de waarneming opnieuw op en opent haar document.
 - `sh scripts/check.sh` slaagt.
 - **Ahold-ketenstap `marktbegrippen`** (map `01-catalogus-met-geldigheid`). Leg vast volgens 3
