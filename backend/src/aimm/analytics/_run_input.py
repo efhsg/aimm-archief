@@ -232,24 +232,11 @@ def reden_bij(pad: str, redenen: dict[str, str]) -> str | None:
 def _vind(
     waarde: Document, snapshot: SnapshotInvoer, pad: str, fouten: list[str]
 ) -> SnapshotGetal | None:
-    begrip = waarde["snapshot"]
+    begrip = str(waarde["snapshot"])
     if set(waarde) == {"snapshot", "periode"}:
-        periode = waarde["periode"]
-        gevonden = [
-            item
-            for item in snapshot.waarden
-            if item.begrip == begrip
-            and item.periode is not None
-            and periode in (item.periode, item.periode["label"])
-        ]
-    elif set(waarde) == {"snapshot", "datum"}:
-        gevonden = [
-            item
-            for item in snapshot.waarden
-            if item.begrip == begrip
-            and item.datum is not None
-            and waarde["datum"] == item.datum.isoformat()
-        ]
+        gevonden = snapshot.zoek(begrip, periode=waarde["periode"])
+    elif set(waarde) == {"snapshot", "datum"} and isinstance(waarde["datum"], str):
+        gevonden = snapshot.zoek(begrip, datum=waarde["datum"])
     else:
         fouten.append(f"{pad} vereist een snapshotverwijzing met periode of datum")
         return None

@@ -36,7 +36,7 @@ def _bronwaarde(item: SnapshotGetal) -> Bronwaarde:
 
 
 def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
-    """Weiger ontbrekende of ongeschikte invoer vóór het bewaren van een run."""
+    """Weiger alleen ontbrekende invoer; een afwijking wordt een opmerking in de bèta-reden."""
     einde = snapshot.laatste_boekjaareinde
     boekjaar = next(
         (str(j["jaar"]) for j in snapshot.historie if j.get("einde") == str(einde)),
@@ -46,8 +46,13 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
     def weiger(reden: str) -> ValueError:
         return ValueError(f"Marktinvoer boekjaar {boekjaar}: {reden}")
 
+    opmerkingen: list[str] = []
+
     def vind(begrip: str) -> SnapshotGetal:
-        gevonden = [v for v in snapshot.waarden if v.begrip == begrip]
+        if begrip in ("slotkoers", "aandelen_uitstaand"):
+            gevonden = snapshot.zoek(begrip, datum=snapshot.peildatum.isoformat())
+        else:
+            gevonden = snapshot.zoek(begrip)
         if begrip == "bruto_schuld_totaal":
             gevonden = [
                 v
@@ -60,25 +65,9 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
                     and v.periode.get("end") == einde.isoformat()
                 )
             ]
-        elif begrip in ("slotkoers", "aandelen_uitstaand"):
-            gevonden = [v for v in gevonden if v.datum == snapshot.peildatum]
-        if len(gevonden) != 1:
-            raise weiger(
-                f"{begrip} ontbreekt of is niet eenduidig voor het laatste afgesloten boekjaar"
-            )
-        item = gevonden[0]
-        if item.datum is None and item.periode is None:
-            raise weiger(f"{begrip}: datum ontbreekt")
-        if begrip == "bruto_schuld_totaal":
-            bronnen = item.herkomst.get("bronnen")
-            if any(
-                isinstance(b, dict)
-                and isinstance(b.get("datum"), str)
-                and str(b["datum"]) < str(einde)
-                for b in (bronnen if isinstance(bronnen, list) else [])
-            ):
-                raise weiger(f"{begrip}: schuldstand van vóór het laatste afgesloten boekjaar")
-        return item
+        if not gevonden or (gevonden[0].datum is None and gevonden[0].periode is None):
+            raise weiger(f"{begrip} ontbreekt voor het laatste afgesloten boekjaar")
+        return gevonden[0]
 
     rf, beta, erp, index, tarief, schuld, koers, aandelen = (
         vind(begrip)
@@ -94,7 +83,15 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
         )
     )
     if schuld.herkomst.get("valuta") != koers.herkomst.get("valuta"):
-        raise weiger("bruto_schuld_totaal en slotkoers × aandelen_uitstaand: verschillende valuta")
+        opmerkingen.append("bruto schuld en beurswaarde hebben verschillende valuta")
+    bronnen = schuld.herkomst.get("bronnen")
+    if einde is not None and any(
+        isinstance(b, dict) and isinstance(b.get("datum"), str) and str(b["datum"]) < str(einde)
+        for b in (bronnen if isinstance(bronnen, list) else [])
+    ):
+        opmerkingen.append(
+            "bruto schuld komt uit een bron van vóór het laatste afgesloten boekjaar"
+        )
     try:
         waarde = herlever_beta(
             beta.waarde, tarief.waarde, schuld.waarde, koers.waarde, aandelen.waarde
@@ -117,6 +114,7 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
         + "; ".join(
             f"{naam} = {v.waarde}: {_bron(v)}" for naam, v in zip(namen, invoer, strict=True)
         )
+        + "".join(f" Let op: {opmerking}." for opmerking in opmerkingen)
     )
     dag = max(_datum(v) for v in invoer)
     markt = Markt(

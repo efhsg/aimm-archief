@@ -62,24 +62,13 @@ def _op_peildatum(snapshot: SnapshotInvoer, begrip: str) -> SnapshotGetal | None
 
 
 def _vind(snapshot: SnapshotInvoer, verwijzing: Document) -> SnapshotGetal | None:
-    begrip = verwijzing.get("snapshot")
+    begrip, datum = str(verwijzing.get("snapshot")), verwijzing.get("datum")
     if "periode" in verwijzing:
-        periode = verwijzing["periode"]
-        gevonden = [
-            item
-            for item in snapshot.waarden
-            if item.begrip == begrip
-            and item.periode is not None
-            and periode in (item.periode, item.periode.get("label"))
-        ]
+        gevonden = snapshot.zoek(begrip, periode=verwijzing["periode"])
+    elif isinstance(datum, str):
+        gevonden = snapshot.zoek(begrip, datum=datum)
     else:
-        gevonden = [
-            item
-            for item in snapshot.waarden
-            if item.begrip == begrip
-            and item.datum is not None
-            and verwijzing.get("datum") == item.datum.isoformat()
-        ]
+        return None
     return gevonden[0] if len(gevonden) == 1 else None
 
 
