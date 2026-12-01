@@ -49,6 +49,7 @@ staan in de [README](../../README.md).
 | API-typen genereren | `sh scripts/api-types.sh` (OpenAPI-export naar `frontend/src/generated/`) |
 | Gerichte integratietest | `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/<bestand>.py` (wist alleen de testdatabases) |
 | Tekst uit een PDF | `docker compose run --rm -T --no-deps --entrypoint pdftotext test -layout - - < <bestand>.pdf` |
+| Browserproef tegen de web-origin van deze worktree, ook de acceptatieomgeving | `docker compose --profile tools run --build --rm -T --no-deps e2e node --input-type=module - < <proef>.mjs` (Playwright, `E2E_BASE_URL`, `E2E_WEB_TARGET` en `AIMM_API_KEY` staan klaar; host-mapping zoals in `scripts/invoerbehoud.mjs`) |
 
 Een dependency toevoegen of bijwerken is een bewuste handeling (`uv add`,
 `pnpm add`); controleer daarna de lockfilediff. Bewerk lockfiles nooit met de hand.
