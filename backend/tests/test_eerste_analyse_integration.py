@@ -3,7 +3,7 @@
 from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from pathlib import Path
 from typing import cast
 from unittest.mock import patch
@@ -19,7 +19,8 @@ from test_security_identity import AHOLD, ASML
 from test_waarneming_integration import _HEADERS, _app_url, _client, _security
 
 from aimm.analytics.api import bereken
-from aimm.analytics.run_contracts import Document
+from aimm.analytics.contracts import EconomischeVerkoop
+from aimm.analytics.run_contracts import Beslisprofiel, Document, Run, SnapshotInvoer
 from aimm.analytics.runs import json_tekst, los_op
 from aimm.application import eerste_analyse
 from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
@@ -81,6 +82,129 @@ class Schrijver:
             del cast(Document, data["opening"])["cash"]
             del cast(Document, data["opening"])["omzet"]
         return HeadlessReading({"aannames_json": json_tekst(data)}, "test-cli", "testmodel")
+
+
+class IntervalSchrijver(Schrijver):
+    def __init__(self, runtime: Runtime, effect: UUID, leveringen: list[Document]) -> None:
+        super().__init__(leveringen=leveringen)
+        self.runtime, self.effect = runtime, effect
+
+    def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
+        # Ook bij de derde levering is er nog geen run opgeslagen.
+        with self.runtime.dossier() as dossier:
+            assert dossier.analytics.voor_effect(self.effect) == ()
+        if self.vragen:
+            herstel = text.rsplit("Alle weigeringen van deze poging:\n", 1)[1]
+            assert "k_e_zoekinterval vereist een waarde met een reden" in herstel
+            assert (
+                '"k_e_zoekinterval": {"waarde": {"ondergrens": 0.01, "bovengrens": 0.30}, "reden":'
+            ) in herstel
+            assert "fracties" in herstel
+        return super().read_json(schema, text)
+
+
+def _toets_gewogen_omslag(run: Run, snapshot: SnapshotInvoer, profiel: Beslisprofiel) -> None:
+    # De opgeloste k_e laat de gewogen K(q) terugvallen op P0, met vaste jaarpaden.
+    rekeninvoer, _ = los_op(run.aannames, snapshot, profiel)
+    omslag = cast(Document, run.uitvoer["omslag_k_e"])
+    k_e = Decimal(str(omslag["waarde"]))
+    with localcontext() as context:
+        context.prec = 34
+        rf = k_e - rekeninvoer.markt.beta.waarde * rekeninvoer.markt.erp.waarde
+    terug = bereken(
+        replace(
+            rekeninvoer,
+            k_e_zoekinterval=None,
+            markt=replace(rekeninvoer.markt, rf=replace(rekeninvoer.markt.rf, waarde=rf)),
+            scenarios=tuple(
+                replace(
+                    s,
+                    terminaal=replace(s.terminaal, eigenvermogenskosten=k_e),
+                    verkoopaanname=EconomischeVerkoop(naam="Economische verkoop bij omslag-k_e"),
+                )
+                for s in rekeninvoer.scenarios
+            ),
+        )
+    )
+    assert terug.gewogen.koopgrens.waarde is not None
+    assert abs(terug.gewogen.koopgrens.waarde - rekeninvoer.p0) < Decimal("0.000001")
+    assert terug.gewogen.koopgrens.status == omslag["status"]
+    assert list(terug.gewogen.koopgrens.redenen) == omslag["redenen"]
+    print(
+        f"Eén herhaalbare run, vier ongelijk gewogen scenario's met bronredenen; "
+        f"omslag-k_e={k_e}, gewogen K(q)={terug.gewogen.koopgrens.waarde}, "
+        f"P0={rekeninvoer.p0}; financiële status en redenen behouden: {omslag['status']}."
+    )
+
+
+@pytest.mark.parametrize("pad", ["fout", "herstel", "geldig"])
+def test_replay_promptinterval_via_eerste_analyse(
+    app_runtime: Runtime, test_database_url: str, pad: str
+) -> None:
+    # Geen provideruitvoer van #4646 beschikbaar: replay van de getoonde kale vorm.
+    env, data = ahold_replay()
+    with patch(__name__ + ".bron", return_value=env.snapshot):
+        effect, snapshot = voorbereid(app_runtime, test_database_url)
+    profiel = env.store.profiel.return_value
+    with app_runtime.dossier() as dossier:
+        dossier.analytics.bewaar_profiel(profiel)
+        snapshotwaarden = snapshot_invoer(dossier, snapshot)
+    for scenario in cast(list[Document], data["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            jaar["dividendvloer"] = {"waarde": "1.20", "eenheid": "bedrag_per_aandeel"}
+    interval: Document = {"ondergrens": "0.01", "bovengrens": "0.30"}
+    fout = deepcopy(data)
+    fout["k_e_zoekinterval"] = interval
+    reden = "Analistenaanname: ruime band rond de kapitaalkosten uit het snapshot."
+    data["k_e_zoekinterval"] = {"waarde": interval, "reden": reden}
+
+    leveringen = [data] if pad == "geldig" else [fout] if pad == "fout" else [fout, fout, data]
+    schrijver = IntervalSchrijver(app_runtime, effect, leveringen)
+    app_runtime.adviesschrijver = schrijver
+    client = _client(app_runtime)
+    path = f"/api/v1/securities/{effect}/eerste-analyse"
+    assert client.post(path, headers=_HEADERS).status_code == 202
+    opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
+    assert len(schrijver.vragen) == (1 if pad == "geldig" else 3)
+    with app_runtime.dossier() as dossier:
+        runs = dossier.analytics.voor_effect(effect)
+        if pad == "fout":
+            assert opdracht["status"] == "mislukt" and opdracht["run_id"] is None
+            assert opdracht["reden"] == "k_e_zoekinterval vereist een waarde met een reden"
+            assert runs == ()
+            print("Kale intervalvorm: drie weigeringen vóór opslag, nul runs.")
+            return
+        assert opdracht["status"] == "gereed" and len(runs) == 1
+        run = runs[0]
+        assert dossier.analytics.herhaal(run.id) == ()
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS)
+    assert detail.status_code == 200
+    gelezen = detail.json()
+    scenarios = gelezen["scenarios"]
+    assert {s["rol"] for s in scenarios} == {
+        "negatief",
+        "bescheiden tegenvaller",
+        "basis",
+        "positief",
+    }
+    gewichten = [Decimal(s["gewicht"]) for s in scenarios]
+    assert sum(gewichten) == 1 and len(set(gewichten)) > 1
+    redenen = {r["reden"] for r in gelezen["aannameredenen"]}
+    for scenario in cast(list[Document], data["scenarios"]):
+        assert scenario["reden"] in redenen
+        assert cast(Document, cast(Document, scenario["waarde"])["gewicht"])["reden"] in redenen
+        if cast(Document, scenario["waarde"])["rol"] == "basis":
+            jaar = cast(list[Document], cast(Document, scenario["waarde"])["jaren"])[0]
+            assert {
+                "aannamepad": {"scenario": "basis", "aanname": "ebitmarge", "jaar": 2026},
+                "reden": cast(Document, jaar["ebitmarge"])["reden"],
+            } in gelezen["aannameredenen"]
+    assert gelezen["k_e_zoekinterval"] == interval
+    assert gelezen["k_e_zoekinterval_bron"] == {"reden": reden}
+    omslag = gelezen["omslag_k_e"]
+    assert omslag["waarde"] is not None and omslag["status"] == "geblokkeerd"
+    assert any("buffertekort" in r for r in omslag["redenen"])
+    _toets_gewogen_omslag(run, snapshotwaarden, profiel)
 
 
 @pytest.mark.parametrize("pad", ["fout", "herstel", "tekort"])

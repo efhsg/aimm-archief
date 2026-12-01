@@ -13,7 +13,7 @@ from aimm.analytics.runs import lees_document, los_op
 from aimm.application import use_cases
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
-from aimm.application.eerste_analyse_prompt import SCHEMA, vraag
+from aimm.application.eerste_analyse_prompt import K_E_ZOEKINTERVAL_INSTRUCTIE, SCHEMA, vraag
 from aimm.application.use_cases import OpenDossier
 
 
@@ -237,6 +237,11 @@ def uitvoer(
                     + json.dumps(beurt.output, default=str)
                     + "\nAlle weigeringen van deze poging:\n"
                     + str(error)
+                    + (
+                        "\n" + K_E_ZOEKINTERVAL_INSTRUCTIE
+                        if "k_e_zoekinterval" in str(error)
+                        else ""
+                    )
                     + "\nLever het volledige verbeterde aannamebestand opnieuw."
                 )
     except Exception as error:

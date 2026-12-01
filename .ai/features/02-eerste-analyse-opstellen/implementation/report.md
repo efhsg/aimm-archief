@@ -339,3 +339,100 @@ de Build-opdracht aan de server en het vervolg overgelaten. Na groene serverchec
 volgt een onafhankelijke Review PASS in een andere sessie met `/review-changes`;
 daarna opnieuw de live Ahold-proef voor Erwins oordeel. Er is niet gemerged,
 gepusht, gereleased of gedeployd.
+
+## Herstel P2-F1 — intervalvorm vanaf de eerste poging
+
+Deze ronde herstelt uitsluitend P2-F1 in het geselecteerde featuredossier.
+De geaccepteerde spec is niet gewijzigd; SHA-256 blijft
+`f767bd06cff520aec62d3516f7a9cce1ae8c45a1d6fb7cdf02b939db8d67ecd3`.
+
+### Afgewezen vorm en grens van de replay
+
+De provideruitvoer van #4646 is niet aangetroffen in de beschikbare bestanden
+onder `artifacts/`, dit featuredossier en de testfixtures. Ook de huidige
+worktree-API-log bevat geen uitvoer: 387 regels, nul met `aannames_json` en nul
+met `k_e_zoekinterval`. Er is geen andere omgeving of database uitgelezen.
+De precieze live-JSON van #4646 blijft daarom onbekend.
+
+De oorspronkelijke prompt is vóór wijziging uitgevoerd en de intervaldefinitie
+staat in `artifacts/eerste-analyse-p2/oude-intervalvorm.json`: optioneel
+`GroeiInterval` of null, met uitsluitend `ondergrens` en `bovengrens` als
+verplichte velden. De algemene zin dat elk veld een reden kan bevatten maakte
+de verplichte reden op het hele interval niet duidelijk. De gerichte replay
+gebruikt de kale vorm die dit schema toont:
+
+```json
+{"k_e_zoekinterval":{"ondergrens":"0.01","bovengrens":"0.30"}}
+```
+
+Het bestaande eerste-analysepad weigert die vorm driemaal met exact
+`k_e_zoekinterval vereist een waarde met een reden`, en bewaart geen run.
+Dit reproduceert de gemelde weigering; het bewijst niet dat de live-provider
+precies deze JSON heeft geleverd. De decimale strings zijn toegestaan in de
+oorspronkelijke intervaldefinitie en worden als fracties gelezen.
+
+De gecorrigeerde replayvorm is:
+
+```json
+{"k_e_zoekinterval":{"waarde":{"ondergrens":"0.01","bovengrens":"0.30"},"reden":"Analistenaanname: ruime band rond de kapitaalkosten uit het snapshot."}}
+```
+
+### Eisen, herstel en bewijs
+
+| Eis | Waarom zij nu geldt | Gerichte proef |
+|---|---|---|
+| Vanaf poging één de verwachte intervalvorm tonen | De aannamevorm toont één verplichte `waarde` met daarin beide grenzen, en één verplichte `reden` met minstens een niet-witruimteteken. De prompt geeft dezelfde concrete JSON-vorm, noemt fracties en vraagt passende, gemotiveerde grenzen. De voorbeeldgrenzen zijn geen productdefaults. | `test_prompt_toont_gemotiveerd_interval_vanaf_eerste_poging` controleert het daadwerkelijk verstuurde schema en één geslaagde levering. De proef faalt op de oude prompt. |
+| De herstelpoging concretiseert deze weigering | Bij een weigering over `k_e_zoekinterval` volgt dezelfde gedeelde intervalinstructie opnieuw direct na de foutreden. Vorige uitvoer, alle weigeringen en het maximum van drie leveringen blijven behouden. | `test_replay_promptinterval_via_eerste_analyse[fout/herstel]` controleert de concrete vorm en fracties in beide herstelvragen. |
+| Een fout interval vóór opslag weigeren; geldig herstel één run | De bestaande parser blijft eigenaar van de redenplicht; er is geen nieuwe invoercontrole of automatische correctie toegevoegd. De replay doorloopt POST, achtergrondtaak, `los_op`/`analyse_run`, PostgreSQL-opslag en GET van de run. Voor elke levering controleert de provider dat er nog geen opgeslagen run is. | De replayvariant `fout` geeft drie weigeringen, status mislukt en nul runs. `herstel` geeft na twee weigeringen precies één herhaalbare run; `geldig` geeft na één levering precies één herhaalbare run. |
+| Vier gewogen scenario's, bronredenen en gemotiveerde omslagtoets behouden | De replay gebruikt de bestaande echte #4635-invoer en snapshotwaarden, met de eerder gecorrigeerde dividendvloeren van EUR 1,20. Alleen het interval verschilt tussen fout en herstel. De gelezen run bevat de vier rollen, ongelijke gewichten met som 1, alle scenario- en gewichtsredenen, de dragende basis-EBIT-margeredenering op jaarpad 2026 en de intervalreden. | `test_replay_promptinterval_via_eerste_analyse[herstel/geldig]` leest deze velden via de detail-API. De opgeslagen omslag-k_e is `0.07315177368769158541222115795292624`. Met dezelfde jaarpaden, q en gewichten geeft de economische FCFE-verkoop bij deze k_e gewogen K(q) = `35.99000000000000000000000000000000`, gelijk aan P0 = `35.99` binnen EUR 0,000001. |
+| Financiële blokkades en dividendcontrole uit #4639 behouden | De bestaande Ahold-invoer heeft buffertekorten in het negatieve scenario en beslissende informatielacunes. De opdracht slaagt, terwijl de omslaguitkomst terecht `geblokkeerd` blijft met die redenen. De dividendvorm, schaalcontrole en rekenkern zijn ongewijzigd. | De terugrekening controleert ook gelijkblijvende status en redenen. De bestaande dividend-, #4635-replay-, herstart-, toegang-, rollback-, marktinvoer- en aanbevelingsopdrachtproeven slagen. Ook de bestaande omslag-k_e-proeven, inclusief geen oplossing binnen het interval, slagen. |
+
+### Gewijzigde bestanden
+
+- `backend/src/aimm/application/eerste_analyse_prompt.py`: intervalschema,
+  gedeelde concrete instructie en de eenheid van de grenzen.
+- `backend/src/aimm/application/eerste_analyse.py`: dezelfde instructie bij een
+  intervalweigering in de bestaande herstelroute.
+- `backend/tests/test_eerste_analyse.py`: eerste-pogingcontract en uitvoering.
+- `backend/tests/test_eerste_analyse_integration.py`: drie gerichte API-/opslagreplays
+  met bestaande financiële invoer en terugrekening van de gewogen omslag.
+- Dit verslag en de bestaande voortgangsregel in `project/aimm_todo.md`.
+
+### Uitgevoerde controles
+
+Logs staan onder [`artifacts/eerste-analyse-p2/`](../../../../artifacts/eerste-analyse-p2/).
+Commando's beginnen in de worktreeroot, tenzij anders vermeld.
+
+| Controle | Commando | Waargenomen resultaat |
+|---|---|---|
+| Tegenproef oude prompt | `uv run --locked --project backend pytest backend/tests/test_eerste_analyse.py -q -k prompt_toont` vóór de productwijziging | Exit 1 zoals bedoeld: het eerste-pogingcontract faalt; `regressie-voor-herstel.log`. |
+| Eenheid en bestaande paden | `uv run --locked --project backend pytest backend/tests/test_eerste_analyse.py backend/tests/test_marktinvoer.py backend/tests/test_aanbevelingsopdracht.py -q` | Exit 0: 87 geslaagd; `unit.log`. |
+| Bestaande omslag-k_e | In `backend`: `uv run --locked pytest tests/test_analytics.py -q -k omslag_k_e` | Exit 0: twee geslaagd; `omslag.log`. |
+| Bestaande API-/opslaggevallen en nieuwe replay | `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_eerste_analyse_integration.py tests/test_marktinvoer_integration.py tests/test_aanbevelingsopdracht_integration.py -rP` | Twintig bestaande gevallen en de nieuwe foutvariant slagen; de twee nieuwe terugrekeningen falen op de proefopzet, exit 1; `integration-tussenronde.log`. |
+| Definitieve drie intervalreplays | `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_eerste_analyse_integration.py -k replay_promptinterval -rP` | Exit 0: drie geslaagd; `replay.log`. Daarmee zijn alle 23 onderscheiden gerichte integratiegevallen geslaagd. |
+| Python-formaat, lint en typen | In `backend`: `uv run --locked ruff format --check`, `uv run --locked ruff check` en `uv run --locked mypy`, ieder op de vier gewijzigde Python-paden hierboven | Alle drie exit 0; `format.log`, `lint.log`, `types.log`. |
+| Modulegrenzen | In `backend`: `uv run --locked lint-imports` | Exit 0: vijftien contracten intact; `imports.log`. |
+| Selectie en koppeling | `sh scripts/verify-select.sh`; `sh scripts/verify-select.sh --check` | Beide exit 0; `selection.log`, `selection-check.log`. |
+
+De eerste replayronde (`replay-initial.log`) verwachtte ten onrechte een
+beschikbare financiële status. De nieuwe proef controleert nu de bestaande
+blokkades. De terugrekening gebruikte aanvankelijk de oorspronkelijke
+P/FCFE-verkoop, terwijl omslag-k_e de economische FCFE-verkoop varieert.
+Dat is in de proef gecorrigeerd; productberekening en bestaande verwachtingen
+zijn daarbij niet veranderd. Een lintbevinding over de lengte van de nieuwe
+proeffunctie is opgelost door de provider en terugrekening apart te benoemen.
+Alleen de geraakte nieuwe replays zijn daarna opnieuw gedraaid.
+
+### Grenzen en overdracht
+
+Dit bewijst de vorm, herstelroute, opslag en financiële terugrekening met een
+testprovider en bestaande dossierinvoer. Het bewijst geen nieuwe live-AI-uitvoer
+of Erwins inhoudelijke oordeel. De blokkades van de gebruikte invoer blijven
+zichtbaar. Er is geen browser-, migratie-, frontend- of publiek API-contract
+gewijzigd.
+
+`sh scripts/check.sh`, de volledige integratiesuite en de geselecteerde volledige
+browsercontrole blijven volgens de Build-opdracht voor de server. Na groene
+serverchecks en een onafhankelijke Review PASS via `/review-changes` in een
+andere sessie volgt de live Ahold-proef voor Erwins oordeel. De spec blijft bij
+de Supervisor; er is niet gemerged, gepusht, gereleased of gedeployd.

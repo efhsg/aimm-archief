@@ -255,6 +255,28 @@ def test_zonder_passages_en_opnieuw_na_mislukking() -> None:
     assert len(env.runs) == 1
 
 
+def test_prompt_toont_gemotiveerd_interval_vanaf_eerste_poging() -> None:
+    env = Omgeving()
+    data = invoer()
+    data["k_e_zoekinterval"] = {
+        "waarde": {"ondergrens": "0.01", "bovengrens": "0.30"},
+        "reden": "Analistenaanname: ruime band rond de kapitaalkosten uit het snapshot.",
+    }
+    env.uitvoer = [data]
+    env.voer_uit()
+    context = lees_document(env.vragen[0].split("\n", 1)[1])
+    vorm = cast(Document, context["aannamevorm"])
+    assert "k_e_zoekinterval" in cast(list[str], vorm["required"])
+    interval = cast(Document, cast(Document, vorm["properties"])["k_e_zoekinterval"])
+    assert interval["required"] == ["waarde", "reden"]
+    velden = cast(Document, interval["properties"])
+    assert velden["waarde"] == {"$ref": "#/$defs/GroeiInterval"}
+    assert cast(Document, velden["reden"])["pattern"] == r"\S"
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.vragen) == len(env.runs) == 1
+    assert cast(Document, env.runs[0].uitvoer["omslag_k_e"])["status"] != "niet van toepassing"
+
+
 @pytest.mark.parametrize("veld", ["p0", "aandelen", "methode", "scenario", "gewicht", "markt"])
 def test_uitvoer_behoudt_snapshot_en_gemotiveerde_scenarios(veld: str) -> None:
     data = invoer()
