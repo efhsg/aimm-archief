@@ -1,7 +1,7 @@
 # Catalogus met geldigheid
 
 **Doel** — De catalogus dekt alle analysebehoeften. Snapshots in dezelfde valuta delen eenmaal vastgelegde marktwaarden
-([MVP](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron), [A.8](../../../project/aimm_mvp.md#statustabel)).
+([MVP](../../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron), [A.8](../../../../project/aimm_mvp.md#statustabel)).
 
 **Vereiste kwaliteit** — Hergebruik catalogus, volledigheidscontrole, documenten, F2.9-waarnemingen, snapshot en effectroutes.
 Nieuwe catalogusversie. Geen tweede opslag of route. Geen zoekbeurt, webrequest of Ahold-specifieke code.
@@ -41,7 +41,7 @@ bronkeuzes voor marktbegrippen.
   blijven staan. Het tweede dossier neemt de waarneming opnieuw op en opent haar document.
 - `sh scripts/check.sh` slaagt.
 - **Ahold-ketenstap `marktbegrippen`** (map `01-catalogus-met-geldigheid`). Leg vast volgens 3
-  en toets ±0,5% ([Kapitaalkosten](../../../project/evaluaties/beoordeling-methode-ahold.md#2-kapitaalkosten)):
+  en toets ±0,5% ([Kapitaalkosten](../../../../project/evaluaties/beoordeling-methode-ahold.md#2-kapitaalkosten)):
   Rf 0,035014 (ECB-rentecurve 19 november 2026, 3,4415% continu, berekening in de reden); ERP 0,0463 (Damodaran,
   1 november 2026, 4,41% + 0,22%); sectorbèta 0,70 ([Damodaran Europa](https://pages.stern.nyu.edu/~adamodar/pc/datasets/betaEurope.xls), *Retail (Grocery and Food)*, [volledige gegevensupdate 9 januari 2026](https://pages.stern.nyu.edu/adamodar/New_Home_Page/datacurrent.html));
   tarief 0,258 voor 2026 (Ministerie van Financiën, [tabel 26, tweede schijf](https://open.overheid.nl/documenten/c3d48c04-1009-4ffe-a54b-cebf13427ab5/file#page=22), [gepubliceerd op 17 december 2025](https://www.rijksoverheid.nl/documenten/2025/12/17/belangrijkste-wijzigingen-belastingen-2026));

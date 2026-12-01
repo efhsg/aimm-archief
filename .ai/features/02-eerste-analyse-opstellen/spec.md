@@ -21,7 +21,7 @@ met de validatie van `aimm analyse run`. Geen Ahold-specifieke invoer of voorbee
 3. **Documenten.** De opdracht gebruikt alleen opgeslagen documenten. Ze vereist dat
    [`document_actualiteit`](../.archive/documenten-actueel/spec.md#resultaat) op snapshotpeildatum P ‘actueel’ geeft, en leest
    de passages zoals aanbevelingsopdracht 3, via één functie die beide opdrachten delen.
-4. **Marktinvoer.** AIMM leest de [marktbegrippen](../01-catalogus-met-geldigheid/spec.md#resultaat) uit het snapshot.
+4. **Marktinvoer.** AIMM leest de [marktbegrippen](../.archive/01-catalogus-met-geldigheid/spec.md#resultaat) uit het snapshot.
    Een pure functie in Analytics herlevert de sectorbèta volgens [MVP A.8](../../../project/aimm_mvp.md#statustabel):
    β = β_ongeleverd × (1 + (1 − tarief) × D/E), met D/E = `bruto_schuld_totaal` / (`slotkoers` × `aandelen_uitstaand`)
    uit het snapshot. Bij D/E < 0 of zonder beurswaarde weigert zij met reden. AIMM zet rente, bèta, ERP en

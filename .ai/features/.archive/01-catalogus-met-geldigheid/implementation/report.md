@@ -27,7 +27,7 @@ Uitgevoerde controles (uiteindelijke runs alle exit 0):
   met alleen een rasterafbeelding. De tijdelijke webcontainer is daarna verwijderd
   (`artifacts/r3-cleanup.log`).
 - `git diff --check`: geslaagd voor de codewijziging.
-- `sha256sum .ai/features/01-catalogus-met-geldigheid/spec.md`: ongewijzigd,
+- `sha256sum .ai/features/.archive/01-catalogus-met-geldigheid/spec.md`: ongewijzigd,
   `129bb95b690af1ec6e6c06b2e11cc9383ae47e5726bdee3c1af2b8ad10ce9c2c`.
 
 De eerste browserrun vond een onjuiste verwachting in de proef: HTTP 503 wordt door
@@ -141,7 +141,7 @@ Alle onderstaande controles zijn in deze herstelronde uitgevoerd en eindigden me
 - **TypeScript** (`cd frontend && pnpm exec tsc --noEmit`) en **ESLint** op de zeven
   gewijzigde frontendbronbestanden: `artifacts/r1-frontend-types.log`, `artifacts/r1-eslint.log`.
 - **API-driftcontrole** (`sh scripts/api-types.sh --check`): `artifacts/r1-api-types-check.log`.
-- `git diff --check` en `sha256sum .ai/features/01-catalogus-met-geldigheid/spec.md` geslaagd.
+- `git diff --check` en `sha256sum .ai/features/.archive/01-catalogus-met-geldigheid/spec.md` geslaagd.
 
 De eerste gerichte runs vonden twee onjuiste testaannames over het responseveld `validity`
 en twee regressies doordat de eerste implementatie ook de bestaande bedrijfsdataselectie
@@ -155,3 +155,59 @@ op P zette. Die zijn hersteld; bovenstaande resultaten zijn van de uiteindelijke
   handmatig volgen van een marktwaarde blijven open. De live-Ahold-keten is hier niet gedraaid.
 - `project/aimm_development_standards.md` ontbreekt in deze worktree. De aanwezige regels
   onder `.claude/rules/`, `ARCHITECTURE.md` en het Securities-referentiepatroon zijn gevolgd.
+
+<!-- promptmanager-loop-run-trace run=268 -->
+## Runspoor looprun #268
+
+Dit runspoor vat het opgeslagen bewijs van looprun #268 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 268
+- Keten: `Implementation loop`
+- Branch: `delivery/run-268-01-catalogus-met-geldigheid` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `459ae6cd1854`, spec `129bb95b690a`
+
+### Release
+
+- Releasecommit: `37d470f99cc7`
+- Mergecommit: `52a7ba9e4c8e`
+- Gedeployde commit: `52a7ba9e4c8e`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `459ae6cd1854`, spec `129bb95b690a`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `459ae6cd1854`, spec `129bb95b690a`
+- Eerdere controlerondes: 4
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `6f419f519008`, spec `55cc62232596`, bevindingen: 6
+  - hoog: Resultaat 4 vereist de slotkoersvaluta op peildatum P, maar bij een dossier met EUR tot 30 juni en USD vanaf 1 juli geeft een snapshot dat op 1 december voor 30 juni wordt gemaakt USD door aan Evidence en zoekt het dus de verkeerde marktwaarnemingen.
+  - hoog: De beoordeelbare acceptatie vereist dat elke marktwaarde naar haar document en positie leidt, maar zodra een effect met een bestaand EUR-snapshot naar een USD-slotkoersnotering overgaat, verdwijnt het EUR-document uit zijn lijst en geeft de bronlink HTTP 404 doordat de documentroute de valuta van v…
+  - hoog: Resultaten 1–3 kennen geldigheid toe aan begrippen, maar bij één aangeleverde tekst met de risicovrije rente en sectorbèta uit de Ahold-kapitaalkostenbeoordeling wordt een geldige sectorbèta geweigerd zodra de rente eerst is opgeslagen, terwijl de omgekeerde volgorde beide waarden accepteert en het…
+  - hoog: Resultaat 3 vereist dat een dossier gedeelde marktwaarnemingen toont, maar bij een tweede EUR-dossier zonder bevestigde boekjaren verbergt Bevestiging alle marktregels en hun invoeractie, ook wanneer de API de gedeelde rente al met waarde en publicatiedag levert.
+  - hoog: De Ahold-acceptatie vereist vijf waarden met hun publicatiedag op 28 november 2026, maar de proef slaat voor sectorbèta en belastingtarief conventioneel 1 januari op en vergelijkt de snapshotdatums met diezelfde aannames, waardoor beide publicatiedagen onbewezen blijven terwijl de proef slaagt.
+  - middel: De integratietest moet bescherming door het snapshot van het tweede dossier aantonen, maar alle verwijder- en intrekweigeringen worden gecontroleerd terwijl ook het snapshot van het brondossier de rente gebruikt, waardoor de test eveneens slaagt als alleen dat eerste snapshot de bron beschermt.
+  - Tegelijk met de controles (item #4475): controles green in 204 s, review in 296 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `5e477d9622f7`, spec `129bb95b690a`, bevindingen: 1
+  - hoog: Resultaat 3 vereist dat een EUR-dossier gedeelde documenten toont en opent, maar na het openen en sluiten van een rentebron uit een ouder snapshot blijft ‘Alle documenten’ beperkt tot de bronnen van dat snapshot, waardoor een inmiddels gedeelde EUR-ERP-bron ook na wisselen van tabblad uit de lijst …
+  - Tegelijk met de controles (item #4484): controles red in 137 s, review in 187 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `7e8ef1772507`, spec `129bb95b690a`, bevindingen: 1
+  - hoog: Na een wissel van EUR naar USD opent de bronlink voor een opgeslagen EUR-rente op pagina 2 van een gescande PDF geen lezer of download, omdat de historische download alleen bij extractiestatus ‘gereed’ verschijnt terwijl AIMM een scan met status ‘geen\_tekst’ en twee getelde pagina’s wel accepteert,…
+  - Tegelijk met de controles (item #4491): controles green in 217 s, review in 107 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `459ae6cd1854`, spec `129bb95b690a`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #4498): controles green in 201 s, review in 50 s
+
+### Acceptatieproeven
+
+- Versie `37d470f99cc7`: AFKEUREN
+  - P1-F1: Expected: Het verify-script slaagt. Observed: Container pm36-wt289-285e0e-web-1 Creating Container pm36-wt289-285e0e-web-1 Created Container pm36-wt289-285e0e-db-1 Waiting Container pm36-wt289-285e0e-db-1 Healthy Container pm36-wt289-285e0e-web-1 Starting Container pm36-wt289-285e0e-web-1 Started C…
+
+### Eigenaarsbesluiten
+
+- 2026-12-01 15:54:57: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
