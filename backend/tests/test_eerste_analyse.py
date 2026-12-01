@@ -49,6 +49,11 @@ def invoer() -> Document:
     for scenario in cast(list[Document], data["scenarios"]):
         jaren = cast(list[Document], scenario["jaren"])
         jaren.extend(deepcopy(jaren[-1]) for _ in range(5 - len(jaren)))
+        for jaar in jaren:
+            jaar["dividendvloer"] = {
+                "waarde": jaar["dividendvloer"],
+                "eenheid": "bedrag_per_aandeel",
+            }
         scenario["bufferpad"] = [0] * 6
         scenario["gewicht"] = {"waarde": "0.25", "reden": "Proefrapport, passage 1: evenwicht."}
         if scenario["rol"] == "basis":
@@ -204,7 +209,11 @@ def test_een_run_of_laatste_weigering_zonder_run(weigeringen: int) -> None:
     waarden = cast(Document, run.opgeloste_invoer["waarden"])
     assert str(waarden["p0"]) == "10" and str(waarden["q"]) == str(PROFIEL.q)
     assert len(cast(list[object], run.uitvoer["scenarios"])) == 4
-    assert run.aannames == invoer()
+    verwacht = invoer()
+    for scenario in cast(list[Document], verwacht["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            jaar["dividendvloer"] = cast(Document, jaar["dividendvloer"])["waarde"]
+    assert run.aannames == verwacht
     assert env.opdracht.cli_versie == "test-cli" and env.opdracht.model == "testmodel"
     if weigeringen:
         assert all("opening.cash" in v and "opening.omzet" in v for v in env.vragen[1:])
@@ -262,3 +271,114 @@ def test_uitvoer_behoudt_snapshot_en_gemotiveerde_scenarios(veld: str) -> None:
             cast(Document, scenarios[0]["waarde"])["gewicht"] = "0.25"
     with pytest.raises(ValueError):
         eerste_analyse._aannames({"aannames_json": json_tekst(data)}, P.isoformat())
+
+
+def grootbedrijf() -> tuple[Omgeving, Document]:
+    """Vier vijfjaarspaden op de schaal van het waargenomen dividendprobleem."""
+    env = Omgeving()
+    waarden = {
+        "netto_omzet": Decimal(92352000000),
+        "aandelen_uitstaand": Decimal(881000000),
+        "bruto_schuld_totaal": Decimal(18403000000),
+    }
+    env.snapshot = replace(
+        env.snapshot,
+        values=tuple(
+            replace(v, value=waarden[v.concept]) if v.concept in waarden else v
+            for v in env.snapshot.values
+        ),
+    )
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    data = invoer()
+    data["opening"] = {
+        "omzet": {"snapshot": "netto_omzet", "periode": "2025"},
+        "aandelen": {"snapshot": "aandelen_uitstaand", "datum": P.isoformat()},
+        "bruto_schuld": {"waarde": 18403000000, "reden": "Proefbalans."},
+        "cash": {"waarde": 3547000000, "reden": "Proefbalans."},
+        "werkkapitaal": {"waarde": -1457000000, "reden": "Proefbalans."},
+    }
+    for scenario in cast(list[Document], data["scenarios"]):
+        inhoud = cast(Document, scenario["waarde"])
+        inhoud["bufferpad"] = [3500000000] * 6
+        for jaar in cast(list[Document], inhoud["jaren"]):
+            jaar.update(
+                omzetgroei="0.03",
+                ebitmarge="0.039",
+                afschrijvingsratio="0.0388",
+                sbc_ratio="0.0008",
+                schuldrentevoet="0.044",
+                cashrentevoet="0.03",
+                belastingtarief="0.25",
+                werkkapitaalratio="-0.016",
+                capexratio="0.028",
+                nieuwe_schuld=500000000,
+                aflossing=2100000000,
+                payout="0.5",
+                cashbeleid="dividend boven de buffer",
+                dividendvloer={"waarde": "1.20", "eenheid": "bedrag_per_aandeel"},
+            )
+    return env, data
+
+
+@pytest.mark.parametrize("eenheid", [None, "bedrag"])
+@pytest.mark.parametrize("herstel", [False, True])
+def test_totaaldividend_wordt_geen_geslaagde_eerste_analyse(
+    eenheid: str | None, herstel: bool
+) -> None:
+    env, geldig = grootbedrijf()
+    fout = deepcopy(geldig)
+    for scenario in cast(list[Document], fout["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            # De opgeslagen run had op alle paden een onbenoemd totaal in dit veld.
+            jaar["dividendvloer"] = (
+                1000000000 if eenheid is None else {"waarde": 1000000000, "eenheid": eenheid}
+            )
+    env.uitvoer = [fout, fout, geldig] if herstel else [fout]
+    env.voer_uit()
+    assert env.opdracht is not None
+    assert len(env.vragen) == 3
+    assert "bedrag_per_aandeel" in env.vragen[1] and "jaarultimo" in env.vragen[1]
+    assert "jaren[5].dividendvloer" in env.vragen[1]
+    if not herstel:
+        assert env.opdracht.status == "mislukt"
+        assert env.opdracht.reden is not None and "totaaldividend" in env.opdracht.reden
+        assert env.runs == []
+        return
+    assert env.opdracht.status == "gereed" and len(env.runs) == 1
+    for scenario in cast(list[Document], env.runs[0].uitvoer["scenarios"]):
+        brug = cast(list[Document], scenario["jaren"])[0]
+        assert brug["gewoon_dividend"] == Decimal(1057200000)  # 1.20 * 881 miljoen.
+        assert brug["cash_fcfe"] == Decimal(1747127988)
+        assert brug["extra_dividend"] == Decimal(736927988)
+        assert cast(Document, brug["eind"])["cash"] == Decimal(3500000000)
+        assert all(
+            p["soort"] == "toereikend" for p in cast(list[Document], scenario["liquiditeit"])
+        )
+    assert (
+        cast(Document, cast(Document, env.runs[0].uitvoer["gewogen"])["irr"])["waarde"] is not None
+    )
+
+
+def test_geldig_financieringstekort_blijft_zichtbaar() -> None:
+    env, data = grootbedrijf()
+    for scenario in cast(list[Document], data["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            jaar["dividendvloer"] = {
+                "waarde": "7",
+                "eenheid": "bedrag_per_aandeel",
+                "reden": "Expliciet uitkeringsbeleid.",
+            }
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.vragen) == len(env.runs) == 1
+    for scenario in cast(list[Document], env.runs[0].uitvoer["scenarios"]):
+        brug = cast(list[Document], scenario["jaren"])[0]
+        punt = cast(list[Document], scenario["liquiditeit"])[1]
+        assert brug["gewoon_dividend"] == Decimal(6167000000)  # 7 * 881 miljoen.
+        assert brug["cash_voor_sweep"] == Decimal(-872872012)
+        assert punt["soort"] == "financieringstekort" and punt["tekort"] == Decimal(872872012)
+    opgeslagen = cast(list[Document], env.runs[0].aannames["scenarios"])[0]
+    jaar = cast(list[Document], cast(Document, opgeslagen["waarde"])["jaren"])[0]
+    assert jaar["dividendvloer"] == {"waarde": "7", "reden": "Expliciet uitkeringsbeleid."}

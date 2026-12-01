@@ -84,6 +84,46 @@ def _met_reden(waarde: object) -> bool:
     )
 
 
+def _waarde(waarde: object) -> object:
+    return waarde["waarde"] if isinstance(waarde, dict) and _met_reden(waarde) else waarde
+
+
+def _dividendeenheden(inhoud: Document, nummer: int) -> list[str]:
+    """Toets de AI-eenheid vóór vertaling naar het ongewijzigde runcontract."""
+    jaren = _waarde(inhoud.get("jaren"))
+    if not isinstance(jaren, list):
+        return []  # De gewone analysevalidatie meldt de ongeldige jaarinvoer.
+    fouten = []
+    for jaar_nr, item in enumerate(jaren, 1):
+        jaar = _waarde(item)
+        if not isinstance(jaar, dict):
+            continue
+        dividend = jaar.get("dividendvloer")
+        if (
+            not isinstance(dividend, dict)
+            or dividend.get("eenheid") != "bedrag_per_aandeel"
+            or set(dividend)
+            not in (
+                {"waarde", "eenheid"},
+                {"waarde", "eenheid", "reden"},
+            )
+        ):
+            fouten.append(
+                f"scenario {nummer}.jaren[{jaar_nr}].dividendvloer vereist "
+                '{"waarde": getal, "eenheid": "bedrag_per_aandeel"}, eventueel met reden; '
+                "de kern vermenigvuldigt dit met de aandelen op jaarultimo. "
+                "Een totaaldividend is geen bedrag per aandeel."
+            )
+            continue
+        # Bewaar een eventuele bronreden in de bestaande aannamevorm.
+        jaar["dividendvloer"] = (
+            {"waarde": dividend["waarde"], "reden": dividend["reden"]}
+            if "reden" in dividend
+            else dividend["waarde"]
+        )
+    return fouten
+
+
 def _aannames(output: object, peildatum: str) -> Document:
     if not isinstance(output, dict) or not isinstance(output.get("aannames_json"), str):
         raise ValueError("Verwacht aannames_json met één JSON-aannamebestand")
@@ -109,6 +149,8 @@ def _aannames(output: object, peildatum: str) -> Document:
             inhoud = scenario.get("waarde") if isinstance(scenario, dict) else None
             if not isinstance(inhoud, dict) or not _met_reden(inhoud.get("gewicht")):
                 fouten.append(f"scenario {nummer}: gewicht vereist een waarde met een bronreden")
+            if isinstance(inhoud, dict):
+                fouten.extend(_dividendeenheden(inhoud, nummer))
     if fouten:
         raise ValueError("\n".join(fouten))
     return aannames

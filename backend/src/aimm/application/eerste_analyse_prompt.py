@@ -24,6 +24,19 @@ def vraag(
     passages: tuple[tuple[DocumentPassage, UUID], ...],
     documenten: dict[str, str],
 ) -> str:
+    vorm = TypeAdapter(Invoer).json_schema()
+    jaarvelden = vorm["$defs"]["Jaarinvoer"]["properties"]
+    jaarvelden["dividendvloer"] = {
+        "type": "object",
+        "properties": {
+            "waarde": jaarvelden["dividendvloer"],
+            "eenheid": {"const": "bedrag_per_aandeel"},
+            "reden": {"type": "string"},
+        },
+        "required": ["waarde", "eenheid"],
+        "additionalProperties": False,
+        "description": "Dividendvloer per gewoon aandeel; de kern vermenigvuldigt met aandelen.",
+    }
     return (
         "Stel de eerste fundamentele analyse in het Nederlands op uit deze snapshotwaarden. "
         "Geef alleen JSON met aannames_json: een string met het volledige JSON-aannamebestand. "
@@ -33,7 +46,16 @@ def vraag(
         '{"snapshot": "begrip", "periode": "periodelabel"} of '
         '{"snapshot": "begrip", "datum": "YYYY-MM-DD"}. '
         "P0 moet verwijzen naar slotkoers op de snapshotpeildatum en openingsaandelen naar "
-        "aandelen_uitstaand uit het snapshot. Bedragen en aantallen op dezelfde schaal. "
+        "aandelen_uitstaand uit het snapshot. Gebruik de eenheden hieronder: bedragen in "
+        "hele valuta-eenheden en aandelen in stuks, zoals de opgeloste snapshotwaarden; "
+        "geen miljoenen of miljarden als invoerschaal. Prijzen zijn per gewoon aandeel. "
+        "Ratio's, groeivoeten, payout en gewichten zijn fracties (0.03 is 3%). "
+        "De dividendvloer is per aandeel: de kern berekent gewoon_dividend = "
+        "max(dividendvloer * aandelen op jaarultimo, payout * max(cash_fcfe, 0)). "
+        "Lever daarom iedere dividendvloer, ook nul, als "
+        '{"waarde": getal, "eenheid": "bedrag_per_aandeel"}, eventueel met reden. '
+        "Een totaaldividend hoort hier niet; leid een bedrag per aandeel expliciet af "
+        "als je bron een totaal noemt. AIMM verwijdert de eenheid na controle voor de kern. "
         "Laat markt, q, houdgrens, verliesbudget en concentratiegrens weg: "
         "AIMM vult de markt uit het snapshot en de normen uit het beslisprofiel in. "
         "Vier scenario's: negatief, bescheiden tegenvaller, basis en positief; gewichten "
@@ -51,7 +73,32 @@ def vraag(
             {
                 "snapshot": asdict(snapshot),
                 "beslisprofiel": asdict(profiel),
-                "aannamevorm": TypeAdapter(Invoer).json_schema(),
+                "aannamevorm": vorm,
+                "eenheden": {
+                    "bedrag": (
+                        "opening.omzet/cash/bruto_schuld/werkkapitaal; bufferpad; "
+                        "jaren.overige_nietkas/cashcorrectie/nieuwe_schuld/aflossing; "
+                        "emissie.bedrag; vrijwillige_inkoop.bedrag; sbc.afwikkelingswaarde; "
+                        "kasbasis.kascapex/betaalde_rente_buiten_cfo/"
+                        "leasebetalingen_buiten_cfo/rentelast_in_cfo; "
+                        "core_fcfe_referentie; ev_posten"
+                    ),
+                    "aantal": "opening.aandelen",
+                    "bedrag_per_aandeel": (
+                        "p0; jaren.dividendvloer/compensatie_inkoopprijs; emissie.prijs; "
+                        "vrijwillige_inkoop.prijs; sbc.referentieprijs; "
+                        "verkoopaanname.bedrag_per_aandeel"
+                    ),
+                    "fractie": (
+                        "gewicht; jaren.omzetgroei/ebitmarge/afschrijvingsratio/sbc_ratio/"
+                        "schuldrentevoet/cashrentevoet/belastingtarief/werkkapitaalratio/"
+                        "capexratio/payout; sbc.fractie_openingsaandelen; "
+                        "terminaal.groei/rendement_nieuw_eigen_vermogen/"
+                        "eigenvermogenskosten/cashbeloningsratio; zoekinterval; marges"
+                    ),
+                    "multiple": "verkoopaanname.ev_ebitda",
+                    "jaren": "h; n",
+                },
                 "documenten": documenten,
                 "passages": [{**asdict(p), "extractierevisie": str(r)} for p, r in passages],
             },

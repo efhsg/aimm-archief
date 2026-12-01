@@ -129,3 +129,114 @@ nieuwe live-modelbeurt of de financiële kwaliteit van Ahold-aannames. De bronre
 in de testprovider is synthetisch. Erwin start en beoordeelt de echte Ahold-analyse
 zelf na de serveracceptatievoorbereiding. Onafhankelijke herreview gebeurt door
 de reviewer met `/review-changes`. Er is niet gemerged, gepusht of gedeployd.
+
+## Herstel P1-F1 — dividendschaal in eerste analyse
+
+Deze bouwronde betreft alleen P1-F1. De geaccepteerde spec is ongewijzigd
+(SHA-256 `f767bd06cff520aec62d3516f7a9cce1ae8c45a1d6fb7cdf02b939db8d67ecd3`).
+De onderstaande proeven zijn in deze ronde uitgevoerd; eerder bewijs hierboven
+blijft historisch.
+
+### Herleiding uit de opgeslagen Ahold-run
+
+Alleen gelezen uit de acceptatiedatabase van deze gebonden worktree:
+run `ef769831-6b0d-4f0e-b389-6c69668f26d5`, snapshot
+`5fcd5bda-098e-4acb-a0fc-0bf5846580a8`. Er is niets aan die run of dat snapshot
+gewijzigd. De run en snapshotinvoer zijn voor het leesbewijs geëxporteerd naar
+`artifacts/eerste-analyse-p1/opgeslagen-run.json` en `snapshotinvoer.json`.
+
+De veroorzakende post is `scenarios[basis].jaren[1].dividendvloer`:
+**1.000.000.000**, zonder reden of eenheid. Datzelfde getal staat in alle twintig
+scenariojaarcombinaties. `projection.py` rekent overeenkomstig het bestaande model:
+
+```text
+gewoon_dividend = max(dividendvloer × aandelen op jaarultimo,
+                     payout × max(cash_fcfe, 0))
+```
+
+De gegenereerde aanname blijft na oplossing exact 1.000.000.000. De
+snapshotverwijzingen lossen correct op: omzet EUR 92.352.000.000, cash
+EUR 3.547.000.000, bruto schuld EUR 18.403.000.000 en 881.000.000 aandelen.
+Er zijn in Basis jaar 1 geen aandelenmutaties. De exacte brug is:
+
+```text
+Dividendvloer × aandelen = 1.000.000.000 × 881.000.000
+                         = EUR 881.000.000.000.000.000
+Cash FCFE                = 3.347.127.988 + 500.000.000 − 2.100.000.000
+                         = EUR 1.747.127.988
+Beschikbaar vóór dividend = 3.547.000.000 + 1.747.127.988
+                          = EUR 5.294.127.988
+Eindcash                  = 5.294.127.988 − 881.000.000.000.000.000
+                          = EUR −880.999.994.705.872.012
+```
+
+Dit is exact het door de server gemelde financieringstekort. Het snapshot bevat
+`betaald_dividend` voor FY2025 van EUR 1.070.000.000 met eenheid `bedrag`.
+De AI-vloer van EUR 1 miljard ligt op die totaalschaal, terwijl de kern een bedrag
+per gewoon aandeel verwacht. Dit ondersteunt de conclusie dat de AI een
+totaaldividend bedoelde. De precieze ontlening aan die snapshotpost is niet bewezen:
+de AI gaf bij de dividendvloer geen reden. De EBIT-bronreden op p. 6 verklaart
+niet deze vermenigvuldigingsfout. Er was geen conversiefout in de snapshotoplossing.
+
+Het leesbewijs herberekent de volledige oorspronkelijke run en controleert dat
+**alle opgeloste rekenwaarden én de volledige uitvoer exact gelijk** zijn aan de
+opgeslagen versie. Daarna weigert de nieuwe AI-ingang de oorspronkelijke uitvoer
+op alle twintig dividendvloeren. Een gecontroleerde tegenproef verandert uitsluitend
+de vloeren naar `totaal / aandelen op jaarultimo`, circa EUR 1,135074 per aandeel.
+De enorme financieringstekorten verdwijnen, het negatieve scenario behoudt zijn
+buffertekort en de gewogen IRR wordt circa 2,19% (`conditioneel`). Dit is een
+narekening om de oorzaak te isoleren, geen nieuwe AI-analyse of nieuwe broneis.
+
+### Herstel, eisen en regressiebewijs
+
+| Eis binnen P1-F1 | Waarom zij nu geldt | Gerichte regressie |
+|---|---|---|
+| Eenheden expliciet bij de AI-invoer | De prompt benoemt bedragen op schaal 1, aandelen in stuks, prijzen per aandeel en ratio's als fracties. De aangeleverde aannamevorm vraagt elke dividendvloer als `{"waarde": getal, "eenheid": "bedrag_per_aandeel"}`, eventueel met reden, en noemt de vermenigvuldiging met jaarultimo-aandelen. | De geldige testprovider levert deze vorm voor vier scenario's, vijf jaren en zes buffermomenten. De bestaande geslaagde eerste-analysetests doorlopen de nieuwe ingang. |
+| De vastgestelde verkeerde schaal wordt geen geslaagde eerste run | Alleen binnen het bestaande eerste-analysepad toetst `_aannames` de eenheid en vertaalt daarna naar het bestaande runcontract. Een onbenoemd getal of eenheid `bedrag` geeft alle betreffende jaarpaden terug via de bestaande herstelbeurten. Drie weigeringen geven mislukt zonder run; twee weigeringen gevolgd door correcte invoer geven precies één run. Er is geen drempel op de grootte van dividend of tekort toegevoegd. | `test_totaaldividend_wordt_geen_geslaagde_eerste_analyse[False/True-None/bedrag]`; `test_dividendschaal_via_api_en_opslag[fout/herstel]`. De twee regressies met de oorspronkelijke onbenoemde vorm falen op de oude invoercontrole, zelfs met de nieuwe prompt: zij krijgt maar één beurt en laat de invoer door. |
+| Correcte bedragen en een werkelijk financieringstekort blijven zichtbaar | De kern en liquiditeitsregels zijn ongewijzigd. Met EUR 1,20 per aandeel is het gewone dividend EUR 1.057.200.000; FCFE EUR 1.747.127.988, extra dividend EUR 736.927.988 en eindcash EUR 3,5 miljard. Met expliciet EUR 7 per aandeel is het gewone dividend EUR 6.167.000.000 en het echte tekort EUR 872.872.012. Die run slaagt als opdracht en houdt zijn financiële blokkade en tekortreden. | `test_geldig_financieringstekort_blijft_zichtbaar`; `test_dividendschaal_via_api_en_opslag[tekort]` bewijst het bedrag in opslag én in de gelezen API-respons. Bronredenen blijven behouden. |
+| Bestaande paden en snapshots behouden | De eenheidsvertaling raakt uitsluitend AI-invoer voor de eerste analyse. Geen wijziging aan `projection.py`, publieke rekencontracten, CLI, opslagformaat of HTTP-contract. De AI-beurt blijft buiten de transactie; opslag blijft via `analyse_run`. | De bestaande eerste-analyse-, marktinvoer- en aanbevelingsopdrachttests slagen. De API-proeven controleren ongewijzigd snapshot en herhaalbaarheid. De echte opgeslagen Ahold-run rekent exact hetzelfde. |
+
+### Gewijzigde bestanden
+
+- `backend/src/aimm/application/eerste_analyse_prompt.py`: expliciete eenheden,
+  formule en de bijbehorende dividendvorm in het AI-schema.
+- `backend/src/aimm/application/eerste_analyse.py`: toetsing en vertaling van die
+  vorm, met behoud van een eventuele reden en de bestaande herstelroute.
+- `backend/tests/test_eerste_analyse.py`: geldige testprovider en gerichte
+  regressies op bedrijfsschaal, zonder bedrijfsspecifieke productinvoer.
+- `backend/tests/test_eerste_analyse_integration.py`: drie API-/PostgreSQL-ketens
+  voor weigering, herstel en behoud van een werkelijk tekort.
+- Dit verslag en de bestaande voortgangsregel in `project/aimm_todo.md`.
+
+### Uitgevoerde controles
+
+Logs en het leesproefprogramma staan onder
+[`artifacts/eerste-analyse-p1/`](../../../../artifacts/eerste-analyse-p1/).
+Alle eindcontroles slagen; de opzettelijke tegenproef vóór herstel faalt zoals bedoeld.
+
+| Controle | Commando vanuit de root, tenzij anders vermeld | Resultaat / log |
+|---|---|---|
+| Oude invoercontrole | De HEAD-versie van alleen `eerste_analyse.py` tijdelijk teruggezet, met gegarandeerd herstel in `finally`; in `backend`: `uv run --locked pytest tests/test_eerste_analyse.py -q -k 'totaaldividend and None'` | Exit 1: beide nieuwe regressies falen; `regressie-voor-herstel.log`. |
+| Eenheid en bestaande paden | In `backend`: `uv run --locked pytest tests/test_eerste_analyse.py tests/test_marktinvoer.py tests/test_aanbevelingsopdracht.py -q` | Exit 0: 82 geslaagd; `unit.log`. |
+| API en echte opslag | `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_eerste_analyse_integration.py` | Exit 0: 9 geslaagd; `integration.log`. Inclusief drie nieuwe proeven en de bestaande toegang, herstart en rollback. |
+| Volledige opgeslagen Ahold-invoer | `uv run --locked --project backend python artifacts/eerste-analyse-p1/herleiding.py` | Exit 0: exacte herhaling, twintig weigeringen en geïsoleerde schaaltegenproef; `herleiding.log`. De opslag van deze leesproef is een testdouble; er is geen echte run toegevoegd. |
+| Formaat, lint en typen | In `backend`: `uv run --locked ruff format --check`, `uv run --locked ruff check` en `uv run --locked mypy`, ieder met de vier gewijzigde Python-paden hierboven | Geslaagd: vier bestanden; `format.log`, `lint.log`, `types.log`. |
+| Importgrenzen | In `backend`: `uv run --locked lint-imports` | Geslaagd: 15 contracten intact; `imports.log`. |
+| API-typen | `sh scripts/api-types.sh --check` | Exit 0: actueel; `api-types.log`. |
+| Selectie, koppeling, witruimte en spec | `sh scripts/verify-select.sh`; `sh scripts/verify-select.sh --check`; `git diff --check`; `sha256sum .ai/features/02-eerste-analyse-opstellen/spec.md` | Geslaagd; `selection.log`, `selection-check.log`, `diff-check.log`, `spec-sha256.log`. |
+
+### Grenzen en overdracht
+
+De eenheidstoets voorkomt de vastgestelde onbenoemde totaalinvoer en expliciet
+als totaal aangeduide invoer. Zij kan niet vaststellen of de AI een getal ten
+onrechte als bedrag per aandeel labelt. De prompt geeft daarvoor nu de betekenis,
+eenheden en formule; de inhoudelijke kwaliteit blijft onderdeel van de live-proef.
+Er is geen automatische omrekening of economische bovengrens in productcode.
+
+`sh scripts/check.sh`, de volledige integratiesuite en de nieuwe live Ahold-proef
+zijn aan de server overgelaten, volgens de Build-opdracht. De selector noemt ook
+`verify-invoerbehoud.sh` door eerdere branchwijzigingen; deze bouwronde wijzigt geen
+frontend. Er is geen nieuwe browserproef of live modelbeurt uitgevoerd.
+De volgende stap is groene serverchecks en een onafhankelijke Review PASS in een
+andere sessie met `/review-changes`; daarna volgt opnieuw de live Ahold-proef voor
+Erwins oordeel. Er is niet gepusht, gereleased, gedeployd of gemerged.
