@@ -113,6 +113,26 @@ function Facts({ value, field, money }: { value: Value; field: string; money: Fo
     </dd></div>)}</dl>;
 }
 
+function MarketInputs({ value, money }: { value: Value; money: Formatter }) {
+  const market = doc(value);
+  return <section className="analysis-section"><h3>Marktinvoer</h3>
+    <dl className="analysis-fields">{["rf", "beta", "erp", "indexrendement"].map((key) => {
+      const source = doc(market[key]);
+      const day = doc(source.peildatum);
+      const date = [day.jaar, day.maand, day.dag].every((part) =>
+        typeof part === "number" || (typeof part === "string" && /^\d+$/.test(part)))
+        ? `${day.jaar}-${String(day.maand).padStart(2, "0")}-${String(day.dag).padStart(2, "0")}` : null;
+      return <div key={key}>
+        <dt>{nameOf(key === "indexrendement" ? "impliciet_indexrendement" : key)}</dt>
+        <dd><span className="mono">{numeric(source.waarde, assumptionFormat(key, money))}</span>
+          {date && <span> · Peildatum {formatDate(date)}</span>}
+          {typeof source.bron === "string" && <p className="analysis-reasons">{source.bron}</p>}
+        </dd>
+      </div>;
+    })}</dl>
+  </section>;
+}
+
 function Provenance({ value, money }: { value: Record<string, Value>; money: Formatter }) {
   const { bronnen, reden, ...rest } = value;
   return <div className="analysis-reasons">
@@ -526,6 +546,7 @@ function Details({ run, parent, money }: { run: Analysis; parent?: AnalysisSumma
   return <details className="analysis-why"><summary>Waarom deze uitkomst</summary>
     <Scenarios run={run} money={money} />
     <MustBeTrue run={run} />
+    {fixed.markt != null && <MarketInputs value={fixed.markt} money={money} />}
     <section className="analysis-section"><h3>Gevoeligheden</h3><Sensitivities run={run} /></section>
     {run.ouder_id && <Variant run={run} parentId={run.ouder_id} money={money} oldMoney={amount(parent?.valuta ?? null)} />}
     <div className="split analysis-section">

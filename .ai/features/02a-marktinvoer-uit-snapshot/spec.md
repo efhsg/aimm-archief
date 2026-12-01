@@ -49,4 +49,4 @@ De bètaberekening en de vier marktwaarden zijn op de run-URL zonder document te
 
 ## Acceptatietest eigenaar
 
-`sh scripts/verify-ahold-keten-live.sh --acceptatie` draait `marktinvoer`. Erwin opent de run-URL en volgt de bèta naar haar drie invoerwaarden.
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` draait `marktinvoer`. Erwin opent de run-URL en volgt de bèta naar haar vijf invoerwaarden.
