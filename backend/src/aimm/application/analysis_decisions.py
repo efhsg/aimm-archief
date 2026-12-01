@@ -54,7 +54,15 @@ def aanbeveling_vastleggen(
                 raise ValueError("Opdracht is ingehaald")
         peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))
         actualiteit = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
-        vereist = geldigheid(run, advies, actualiteit)
+        # Niet-actuele documenten zijn een melding bij de aanbeveling, geen weigering.
+        melding = (
+            None
+            if actualiteit.status == "actueel"
+            else (
+                "Documenten niet actueel: " + (actualiteit.reason or ", ".join(actualiteit.missing))
+            )
+        )
+        vereist = geldigheid(run, advies)
         gebruikt = passages
         if gebruikt is None:
             gebruikt = {
@@ -102,7 +110,9 @@ def aanbeveling_vastleggen(
         )
         record = dossier.equity_intelligence.recommend(run.id, advies, now, tuple(regels), aannames)
         if opdracht_id is not None and dossier.opdrachten is not None and opdracht is not None:
-            dossier.opdrachten.bewaar(replace(opdracht, status="gereed", aanbeveling_id=record.id))
+            dossier.opdrachten.bewaar(
+                replace(opdracht, status="gereed", reden=melding, aanbeveling_id=record.id)
+            )
         return record
 
 

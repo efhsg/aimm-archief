@@ -7,7 +7,6 @@ from aimm.analytics.run_contracts import Run
 from aimm.application.analysis_read import koopstatus
 from aimm.equity_intelligence.api import check_onderbouwing
 from aimm.equity_intelligence.contracts import AanbevelingInput, AannameInput, Bronverwijzing
-from aimm.evidence.contracts import DocumentActualiteit
 
 
 def koersdatum(run: Run) -> date:
@@ -23,12 +22,7 @@ def koersdatum(run: Run) -> date:
 def geldigheid(  # noqa: PLR0912 — elke contractweigering heeft haar eigen reden
     run: Run,
     advies: AanbevelingInput,
-    actualiteit: DocumentActualiteit,
 ) -> tuple[Bronverwijzing, ...]:
-    if actualiteit.status != "actueel":
-        raise ValueError(
-            "Documenten niet actueel: " + (actualiteit.reason or ", ".join(actualiteit.missing))
-        )
     delen = {deel.veld: deel for deel in check_onderbouwing(advies.onderbouwing)}
     velden = ("kwaliteitsoordeel", "kans", "risico") + (
         ("volgmoment",) if "volgmoment" in delen else ()
@@ -91,6 +85,4 @@ def geldigheid(  # noqa: PLR0912 — elke contractweigering heeft haar eigen red
         raise ValueError("Afwijking van de modelzone vereist afwijking met bron")
     if advies.uitkomst == "KOPEN" and koopstatus(run) != "q gehaald":
         raise ValueError("KOPEN vereist q gehaald")
-    if not any(b.document_id == actualiteit.document_id for b in bronnen):
-        raise ValueError("Een bron uit de nieuwste verwachte periode is vereist")
     return tuple(dict.fromkeys(bronnen))
