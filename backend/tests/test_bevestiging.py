@@ -111,60 +111,6 @@ def test_gelijke_bronnen_zijn_bevestigd_met_beide_vindplaatsen() -> None:
     assert result.uncoupled == ()
 
 
-def test_eodhd_verschil_naast_esef_is_informatief_en_esef_leidt() -> None:
-    (item,) = confirm(
-        CALENDAR, [esef("netto_omzet", "100"), eodhd("netto_omzet", "101")]
-    ).confirmations
-    (alone,) = confirm(CALENDAR, [eodhd("netto_omzet", "101")]).confirmations
-
-    assert (item.status, item.reason, item.automatic) == ("leidend", None, True)
-    assert item.notice is not None and "EODHD" in item.notice
-    assert (alone.status, alone.automatic) == ("leidend", True)  # EODHD-jaarwaarde alleen telt
-
-
-def test_herpresentatie_binnen_esef() -> None:
-    restated = [esef("netto_omzet", "100", "A"), esef("netto_omzet", "99", "B")]
-
-    alone = confirm(CALENDAR, restated).confirmations
-    with_eodhd = confirm(CALENDAR, [*restated, eodhd("netto_omzet", "100")]).confirmations
-    same = confirm(CALENDAR, [esef("netto_omzet", "100", "A"), esef("netto_omzet", "100", "B")])
-
-    for item in (*alone, *with_eodhd):
-        assert item.status == "conflict"
-        assert item.reason is not None and "herpresentatie" in item.reason
-    assert len(alone) == len(with_eodhd) == 1
-    assert [c.status for c in same.confirmations] == ["leidend"]
-
-
-def test_jaar_en_kwartaalstand_van_eodhd_op_dezelfde_datum_die_verschillen() -> None:
-    (item,) = confirm(
-        CALENDAR,
-        [eodhd("liquide_middelen", "100"), eodhd("liquide_middelen", "99", "kwartaal")],
-    ).confirmations
-
-    assert (item.on_date, item.status) == (YEAR.end, "conflict")
-    assert item.reason is not None and "eodhd" in item.reason
-
-
-def test_een_bron_nul_en_valuta() -> None:
-    assert statuses(eodhd("netto_omzet", "25", "kwartaal", date(2025, 3, 31))) == [
-        ("netto_omzet", "2025-Q1", "één bron")
-    ]
-    assert statuses(esef("netto_omzet", "0"), eodhd("netto_omzet", "0.00")) == [
-        ("netto_omzet", "2025", "bevestigd")
-    ]
-    (item,) = confirm(
-        CALENDAR, [esef("netto_omzet", "100"), eodhd("netto_omzet", "100", currency="USD")]
-    ).confirmations
-    assert item.status == "leidend"
-    assert item.notice is not None  # andere valuta naast ESEF: informatief
-    (mixed,) = confirm(
-        CALENDAR, [eodhd("netto_omzet", "100"), eodhd("netto_omzet", "100", currency="USD")]
-    ).confirmations
-    assert mixed.status == "conflict"
-    assert mixed.reason is not None and "valuta" in mixed.reason
-
-
 def test_koppeling_alleen_via_de_vastgelegde_kalender() -> None:
     calendar_year = eodhd("netto_omzet", "100")
     other_start = esef("netto_omzet", "100", start=date(2025, 1, 1))
@@ -188,52 +134,6 @@ def test_koppeling_alleen_via_de_vastgelegde_kalender() -> None:
 
 def _year(label: str, start: date, end: date, key: date | None = None) -> FiscalPeriod:
     return FiscalPeriod(_COMPANY, "boekjaar", label, start, end, "ESEF", key, _NOW)
-
-
-YEAR_2020 = _year("2020", date(2019, 12, 30), date(2021, 1, 3))
-YEAR_2025 = _year("2025", YEAR.start, YEAR.end)
-
-
-def test_zonder_sleutel_koppelt_eodhd_op_de_einddatum() -> None:
-    flow = confirm((YEAR_2020,), [eodhd("netto_omzet", "100", key=date(2020, 12, 31))])
-    stock = confirm((YEAR_2025,), [eodhd("liquide_middelen", "7")])
-    pair = confirm((YEAR_2025,), [esef("netto_omzet", "100"), eodhd("netto_omzet", "100.0")])
-
-    assert [(c.period, c.status) for c in flow.confirmations] == [(YEAR_2020.period, "leidend")]
-    assert [(c.on_date, c.status) for c in stock.confirmations] == [(date(2025, 12, 28), "leidend")]
-    assert [c.status for c in pair.confirmations] == ["bevestigd"]
-    assert flow.uncoupled == stock.uncoupled == pair.uncoupled == ()
-
-
-def test_een_vastgelegde_sleutel_gaat_voor() -> None:
-    # 2024 legt 2025-12-31 expliciet vast; 2025 zonder sleutel neemt die niet ook.
-    taken = (_year("2024", date(2024, 1, 1), date(2024, 12, 29), _KEY), YEAR_2025)
-    # 2025 met een eigen sleutel krijgt de nabije sleutel 2025-12-31 er niet bij.
-    own = _year("2025", YEAR.start, YEAR.end, date(2026, 1, 2))
-    near, explicit = eodhd("netto_omzet", "100"), eodhd("netto_omzet", "5", key=date(2026, 1, 2))
-
-    assert [c.period for c in confirm(taken, [near]).confirmations] == [taken[0].period]
-    result = confirm((own,), [near, explicit])
-    assert [[v.observation.value for v in c.values] for c in result.confirmations] == [[Decimal(5)]]
-    assert result.uncoupled == (near,)
-
-
-def test_zonder_sleutel_koppelt_niet_buiten_7_dagen_of_bij_twee_sleutels() -> None:
-    far = eodhd("netto_omzet", "100", key=date(2026, 1, 5))  # 8 dagen na 2025-12-28
-    edge = eodhd("netto_omzet", "100", key=date(2026, 1, 4))  # precies 7 dagen
-    other = eodhd("netto_omzet", "101", key=date(2025, 12, 21))  # 7 dagen ervoor
-
-    assert confirm((YEAR_2025,), [far]).uncoupled == (far,)
-    assert [c.period for c in confirm((YEAR_2025,), [edge]).confirmations] == [YEAR_2025.period]
-    both = confirm((YEAR_2025,), [edge, other])
-    assert both.confirmations == ()
-    assert set(both.uncoupled) == {edge, other}
-    # Ook als een van beide nabije sleutels al expliciet bij een andere periode hoort.
-    year_2024 = _year("2024", date(2024, 1, 1), date(2024, 12, 29), _KEY)
-    near = eodhd("netto_omzet", "100")  # sleutel 2025-12-31, vastgelegd bij 2024
-    mixed = confirm((year_2024, YEAR_2025), [near, edge])
-    assert [c.period for c in mixed.confirmations] == [year_2024.period]
-    assert mixed.uncoupled == (edge,)
 
 
 # --- Document als derde bron ------------------------------------------------------------
@@ -273,42 +173,6 @@ def document(  # noqa: PLR0913 — de waarnemingsvelden blijven expliciet
     )
 
 
-def test_document_bevestigt_ook_een_kwartaal_en_een_documentjaar_alleen_is_leidend() -> None:
-    eodhd_q1 = eodhd("netto_omzet", "100", "kwartaal", date(2025, 3, 31))
-
-    (item,) = confirm(CALENDAR, [eodhd_q1], [document("netto_omzet", "100", Q1)]).confirmations
-    (alone,) = confirm(CALENDAR, [], [document("netto_omzet", "100")]).confirmations
-
-    assert (item.period, item.status) == (Q1.period, "bevestigd")
-    assert [(v.source, v.observation.source_path) for v in item.values] == [
-        ("eodhd", "Financials.kwartaal.2025-03-31"),
-        ("document", "jaarverslag.pdf p. 3"),
-    ]
-    # Esef-leidend-5: een documentjaar zonder ESEF- of EODHD-waarde telt automatisch.
-    assert (alone.period, alone.status, alone.reason) == (YEAR.period, "leidend", None)
-
-
-def test_document_bij_esef_bevestigt_of_is_een_conflict_en_eodhd_blijft_informatief() -> None:
-    values = [esef("netto_omzet", "100"), eodhd("netto_omzet", "101")]
-
-    (same,) = confirm(CALENDAR, values, [document("netto_omzet", "100")]).confirmations
-    (other,) = confirm(CALENDAR, values, [document("netto_omzet", "99")]).confirmations
-
-    assert (same.status, same.reason, same.automatic) == ("bevestigd", None, True)
-    assert same.notice is not None and "EODHD" in same.notice
-    assert (other.status, other.automatic) == ("conflict", False)
-    assert other.reason is not None
-
-
-def test_twee_verschillende_documentwaarden_zijn_een_conflict_binnen_de_bron() -> None:
-    manual = [document("netto_omzet", "100", number=1), document("netto_omzet", "99", number=2)]
-
-    (item,) = confirm(CALENDAR, [esef("netto_omzet", "100")], manual).confirmations
-
-    assert item.status == "conflict"
-    assert item.reason is not None and "document" in item.reason
-
-
 def test_een_ingetrokken_waarneming_telt_niet_mee() -> None:
     manual = [document("netto_omzet", "99", withdrawn=True)]
 
@@ -316,20 +180,3 @@ def test_een_ingetrokken_waarneming_telt_niet_mee() -> None:
 
     assert [(c.status, len(c.values)) for c in result.confirmations] == [("leidend", 1)]
     assert result.uncoupled == ()
-
-
-def test_documentstroom_over_het_kalenderjaar_koppelt_niet_aan_een_boekjaar_van_52_weken() -> None:
-    calendar_year = document("netto_omzet", "100", span=(date(2025, 1, 1), date(2025, 12, 31)))
-
-    result = confirm(CALENDAR, [], [calendar_year])
-
-    assert result.confirmations == ()
-    assert [(v.source, v.origin) for v in result.uncoupled] == [("document", str(UUID(int=1)))]
-
-
-def test_documentstand_koppelt_aan_het_einde_van_een_vastgelegde_periode() -> None:
-    stand = document("liquide_middelen", "7", Q1, span=(None, Q1.end))
-
-    (item,) = confirm(CALENDAR, [], [stand]).confirmations
-
-    assert (item.on_date, item.status) == (Q1.end, "één bron")

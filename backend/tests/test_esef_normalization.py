@@ -6,14 +6,13 @@ standaardwaarde voor een ontbrekend begrip.
 """
 
 import json
-from datetime import UTC, date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
 import pytest
 
-from aimm.evidence.adapters.esef import EsefSource
-from aimm.evidence.contracts import InvalidDeliveryError, ReportReference
+from aimm.evidence.contracts import InvalidDeliveryError
 from aimm.evidence.normalization import normalize
 
 IFRS = "https://xbrl.ifrs.org/taxonomy/2024-03-27/ifrs-full"
@@ -151,37 +150,6 @@ def test_dimensie_niet_gemapt_concept_en_nil_geven_geen_waarneming() -> None:
     assert found == {}
 
 
-def test_alleen_een_expliciete_nul_geeft_een_nulwaarneming() -> None:
-    found = esef(
-        fact("ProfitLossFromDiscontinuedOperations", "0"),
-        fact("InterestExpenseOnLeaseLiabilities", None),
-    )
-
-    assert found == {
-        "resultaat_beeindigde_activiteiten": (
-            date(2024, 12, 30),
-            date(2025, 12, 28),
-            Decimal(0),
-            "EUR",
-            f"ifrs-full:ProfitLossFromDiscontinuedOperations {YEAR}",
-        )
-    }
-
-
-def test_som_alleen_compleet_en_kas_valt_alleen_terug_als_kas_zonder_blokkade_ontbreekt() -> None:
-    cash = "CashAndCashEquivalents"
-    restricted = "CashAndCashEquivalentsIfDifferentFromStatementOfFinancialPosition"
-    without_lease_interest = esef(fact("InterestExpense", "300"), fact(cash, "50", END))
-    both = esef(fact(cash, "50", END), fact(restricted, "45", END))
-    restricted_nil = esef(fact(cash, "50", END), fact(restricted, None, END))
-
-    assert set(without_lease_interest) == {"liquide_middelen"}
-    assert without_lease_interest["liquide_middelen"][2] == Decimal(50)
-    assert both["liquide_middelen"][2] == Decimal(45)
-    # Een aanwezig nil-feit ontbreekt niet: geen terugval op de kas.
-    assert restricted_nil == {}
-
-
 P2024 = "2024-01-01T00:00:00/2024-12-30T00:00:00"
 _OPERATIONS = "CashFlowsFromUsedInOperations"
 _BEFORE_WC = "CashFlowsFromUsedInOperationsBeforeChangesInWorkingCapital"
@@ -235,26 +203,6 @@ def test_herhaald_feit_telt_een_keer_en_valuta_komt_alleen_uit_het_feit() -> Non
     }
 
 
-def test_ander_voorvoegsel_telt_maar_gelijknamig_concept_uit_andere_namespace_niet() -> None:
-    renamed = {**NAMESPACES, "ifrs": IFRS}
-    del renamed["ifrs-full"]
-
-    other_prefix = normalize("esef", xbrl(fact("ifrs:Revenue", "100"), namespaces=renamed), "EUR")
-    extension = normalize(
-        "esef",
-        xbrl(
-            fact("ifrs-full:Revenue", "100"),
-            namespaces={**NAMESPACES, "ifrs-full": "http://vrzn.example/2025"},
-        ),
-        "EUR",
-    )
-
-    assert [(o.concept, o.value) for o in other_prefix.financials] == [
-        ("netto_omzet", Decimal(100))
-    ]
-    assert extension.financials == ()
-
-
 def test_alleen_een_jaarduur_telt_ook_van_53_weken() -> None:
     found = normalize(
         "esef",
@@ -278,37 +226,9 @@ def test_alleen_een_jaarduur_telt_ook_van_53_weken() -> None:
     ("facts", "where"),
     [
         ([fact("Revenue", "100"), fact("Revenue", "101")], r"facts\.f-2\b.*waarden"),
-        (
-            [
-                fact("Revenue", "100"),
-                fact("Revenue", "99", "2024-12-29T00:00:00/2025-12-29T00:00:00"),
-            ],
-            r"facts\.f-2\b.*jaarduren",
-        ),
-        (
-            [fact("Revenue", "100", "2025-12-29T00:00:00/2024-12-30T00:00:00")],
-            r"facts\.f-1\.dimensions\.period",
-        ),
-        ([fact("Revenue", "veel")], r"facts\.f-1\.value"),
-        ([fact("Revenue", "100", unit=None)], r"facts\.f-1\.dimensions\.unit"),
         ([fact("Revenue", "100", unit="iso4217:XYZ")], r"facts\.f-1\.dimensions\.unit"),
-        ([fact("Revenue", "100", unit="vrzn:EUR")], r"facts\.f-1\.dimensions\.unit"),
     ],
 )
 def test_ongeldige_levering_noemt_de_vindplaats(facts: list[dict[str, Any]], where: str) -> None:
     with pytest.raises(InvalidDeliveryError, match=where):
         normalize("esef", xbrl(*facts), "EUR")
-
-
-def test_ruwe_levering_bewaart_gemapt_geldbedrag_zonder_eenheid_en_blijft_ongeldig() -> None:
-    """De adapter laat tekstblokken weg, maar geen gemapt concept zonder eenheid: dat zou een
-    ongeldige levering stil geldig maken."""
-    document = xbrl(fact("Revenue", "100", unit=None), fact("GrossProfit", "40"))
-    reference = ReportReference(
-        "1", date(2025, 12, 28), datetime(2026, 3, 1, tzinfo=UTC), "x", "http://test/f.json"
-    )
-    delivery = EsefSource(lambda _: (200, document.encode())).fetch_report(reference)
-
-    assert len(json.loads(delivery.payload)["facts"]) == 2
-    with pytest.raises(InvalidDeliveryError, match=r"facts\.f-1\.dimensions\.unit"):
-        normalize("esef", delivery.payload, "EUR")

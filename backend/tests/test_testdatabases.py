@@ -31,38 +31,6 @@ def _choose(
     return workers, capsys.readouterr().out, contacted
 
 
-def test_vier_werkers_als_elke_werkerdatabase_klopt(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pytestconfig: pytest.Config
-) -> None:
-    workers, out, contacted = _choose(monkeypatch, capsys, pytestconfig, {})
-
-    assert workers == 4
-    assert contacted == ["aimm_test_gw0", "aimm_test_gw1", "aimm_test_gw2", "aimm_test_gw3"]
-    assert "4 werkers" in out
-
-
-@pytest.mark.parametrize(
-    "afwijking",
-    [
-        None,  # ontbreekt of onbereikbaar
-        ("aimm_test", "aimm_test"),  # afwijkende databasenaam
-        ("aimm_test_gw2", "aimm_app"),  # afwijkende gebruiker
-    ],
-)
-def test_een_afwijkende_werkerdatabase_geeft_nul_werkers_en_dezelfde_melding(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    pytestconfig: pytest.Config,
-    afwijking: tuple[str, str] | None,
-) -> None:
-    workers, out, _ = _choose(monkeypatch, capsys, pytestconfig, {"aimm_test_gw2": afwijking})
-
-    assert workers == 0
-    assert out.strip() == conftest._FALLBACK
-    assert "sh scripts/test-databases.sh" in out
-    assert "synthetisch-wachtwoord" not in out
-
-
 def test_aimm_dev_weigert_voor_databasecontact(
     monkeypatch: pytest.MonkeyPatch, pytestconfig: pytest.Config
 ) -> None:

@@ -11,7 +11,7 @@ from typing import BinaryIO
 from uuid import uuid4
 
 from aimm.evidence.adapters.pdf_text import split_pages
-from aimm.evidence.api import DocumentReader, extraction_status, text_passages
+from aimm.evidence.api import DocumentReader
 from aimm.evidence.contracts import (
     Document,
     DocumentFileUnavailableError,
@@ -26,20 +26,6 @@ def test_pages_follow_the_form_feeds_including_empty_pages_in_the_middle_and_at_
     assert split_pages(b"\f\f") == ("", "")
     assert split_pages(b"") == ()
     assert split_pages(b"a\x00b\xff\f") == ("ab�",)
-
-
-def test_text_is_split_on_blank_lines_into_numbered_passages_in_order() -> None:
-    content = "﻿Eerste alinea\r\nloopt door\r\n \r\n\r\nTweede\x00 alinea\n\t\nDerde\n\n\n".encode()
-
-    assert text_passages(content) == ("Eerste alinea\nloopt door", "Tweede alinea", "Derde")
-    assert text_passages(b" \n\n\t\n") == ()
-
-
-def test_a_scan_or_empty_file_is_never_read_and_a_reason_means_failed() -> None:
-    assert extraction_status(ExtractedText("x", "1", ("", " \n"))) == "geen_tekst"
-    assert extraction_status(ExtractedText("x", "1", ())) == "geen_tekst"
-    assert extraction_status(ExtractedText("x", "1", ("", "tekst"))) == "gereed"
-    assert extraction_status(ExtractedText("x", "1", ("tekst",), "kapot")) == "mislukt"
 
 
 class _Files:

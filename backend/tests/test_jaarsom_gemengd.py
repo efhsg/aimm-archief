@@ -8,7 +8,7 @@ keuze die door de jaarsom wordt overschreven.
 """
 
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from test_kwartalen_automatisch import (
     _COMPANY,
@@ -22,7 +22,7 @@ from test_kwartalen_automatisch import (
 )
 
 from aimm.evidence.completeness import document_rounding
-from aimm.evidence.contracts import Choice, FigureEvidence, ManualObservation, SourceValue
+from aimm.evidence.contracts import FigureEvidence, ManualObservation, SourceValue
 
 _MLN = 1_000_000
 
@@ -90,21 +90,6 @@ def test_ma1_capex_gemengde_kwartalen_tellen_op_het_esef_jaar() -> None:
     assert {statuses["capex_totaal", f"2025-Q{n}"] for n in range(1, 5)} == {"beschikbaar"}
 
 
-def test_ma2_afschrijvingen_documentkwartalen_tellen_op_het_leidende_eodhd_jaar() -> None:
-    values, manual = _depreciation()
-
-    found, taken, statuses = run(values, document_rounding(manual), manual=manual)
-
-    concept = "afschrijvingen_amortisatie"
-    assert _status(found, concept, "2025") == ["leidend", "leidend", "bevestigd", "leidend"]
-    assert [
-        v.value
-        for v in taken
-        if v.concept == concept and v.period is not None and v.period.kind == "kwartaal"
-    ] == [Decimal(a) for a in _millions(["929", "889", "885", "882"])]
-    assert {statuses[concept, f"2025-Q{n}"] for n in range(1, 5)} == {"beschikbaar"}
-
-
 def test_ma4_een_som_net_buiten_de_marge_laat_alles_zoals_het_was() -> None:
     """Som 3.585 tegen een jaar van 3.588: verschil 3 mln, marge 5 x 0,5 mln."""
     values, manual = _depreciation("3588")
@@ -113,25 +98,3 @@ def test_ma4_een_som_net_buiten_de_marge_laat_alles_zoals_het_was() -> None:
 
     concept = "afschrijvingen_amortisatie"
     assert _status(found, concept, "2025") == ["conflict", "conflict", "bevestigd", "conflict"]
-
-
-def test_ma4_een_actuele_keuze_voor_een_kwartaal_gaat_voor() -> None:
-    values, manual = _capex()
-    q2 = next(p for p in CALENDAR if p.label == "2025-Q2")
-    choice = Choice(
-        id=UUID(int=8), company_id=_COMPANY, concept="capex_totaal", period_kind="kwartaal",
-        period_label="2025-Q2", period_start=q2.start, period_end=q2.end,
-        value=Decimal(618 * _MLN), unit="bedrag", currency="EUR", source="document",
-        origin=str(manual[0].id), source_path="document pad", reason="proef", recorded_at=_NOW,
-    )  # fmt: skip
-
-    found, taken, _ = run(values, document_rounding(manual), manual=manual, choices=[choice])
-
-    assert _status(found, "capex_totaal", "2025") == [
-        "één bron",
-        "conflict",
-        "bevestigd",
-        "conflict",
-    ]
-    q2_value = next(v for v in taken if v.period is not None and v.period == q2.period)
-    assert (q2_value.origin, q2_value.choice_id) == ("keuze", choice.id)

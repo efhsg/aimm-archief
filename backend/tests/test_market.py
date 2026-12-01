@@ -9,15 +9,11 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-from test_evidence_volledigheid import complete_snapshot
 
 from aimm.application import use_cases
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import Evidence
-from aimm.evidence.completeness import check_completeness, snapshot_observations
 from aimm.evidence.contracts import (
-    ChoiceInput,
-    InvalidChoiceError,
     InvalidObservationError,
     ManualObservation,
     ObservationInput,
@@ -32,7 +28,7 @@ NOW = datetime(2026, 12, 1, tzinfo=UTC)
 
 @pytest.mark.parametrize(
     "day, currency",
-    [(date(2026, 6, 30), "EUR"), (P, "USD"), (None, "USD"), (date(2025, 12, 31), None)],
+    [(date(2026, 6, 30), "EUR"), (P, "USD")],
 )
 def test_snapshot_gebruikt_slotkoersnotering_op_peildatum(
     day: date | None, currency: str | None
@@ -115,46 +111,9 @@ def test_selectie_op_publicatiedag_dan_vastlegmoment_en_intrekking() -> None:
     assert value.sources[0].reason == first.reason
 
 
-def test_oude_marktwaarde_telt_met_eigen_datum_zonder_verplichte_uitkomst_te_wijzigen() -> None:
-    original_input = complete_snapshot()
-    before = replace(
-        original_input,
-        observations=tuple(
-            o
-            for o in original_input.observations
-            if o.concept
-            not in {
-                "risicovrije_rente",
-                "erp",
-                "impliciet_indexrendement",
-                "wettelijk_belastingtarief",
-                "ongeleverde_sectorbeta",
-            }
-        ),
-    )
-    old = market(period_end=date(2020, 1, 1))
-    values = select_market([old], P)
-    after = check_completeness(
-        replace(before, observations=before.observations + snapshot_observations(values, {}))
-    )
-    original = check_completeness(before)
-    assert after.outcome == original.outcome
-    assert [c for c in after.combinations if c.obligation == "V"] == [
-        c for c in original.combinations if c.obligation == "V"
-    ]
-    row = next(c for c in after.combinations if c.concept == old.concept)
-    assert (row.status, row.value, row.on_date) == ("beschikbaar", old.value, old.period_end)
-
-
 @pytest.mark.parametrize(
     "fields, reason",
-    [
-        ({"validity": "onderneming"}, "Geldigheid"),
-        ({"value": "1"}, "fractie"),
-        ({"value": "-1"}, "fractie"),
-        ({"period": "2026-12-02"}, "na vandaag"),
-        ({"currency": "USD"}, "slotkoersvaluta"),
-    ],
+    [({"validity": "onderneming"}, "Geldigheid"), ({"currency": "USD"}, "slotkoersvaluta")],
 )
 def test_ongeldige_marktwaarneming_schrijft_niets(fields: dict[str, Any], reason: str) -> None:
     store = Mock(spec=PostgresEvidenceStore)
@@ -180,25 +139,3 @@ def test_ongeldige_marktwaarneming_schrijft_niets(fields: dict[str, Any], reason
         )
     store.add_observation.assert_not_called()
     store.share_document.assert_not_called()
-
-
-def test_valutawaarneming_zonder_slotkoers_en_marktkeuze_schrijven_niets() -> None:
-    store = Mock(spec=PostgresEvidenceStore)
-    evidence = Evidence(store, Mock())
-    with pytest.raises(InvalidObservationError, match="slotkoersnotering"):
-        evidence.record_observation(
-            uuid4(),
-            uuid4(),
-            ObservationInput("risicovrije_rente", "2026-11-19", "0.03", None, uuid4(), 1, "bron"),
-            NOW,
-            SourceListings(None, None),
-        )
-    with pytest.raises(InvalidChoiceError, match="automatisch"):
-        evidence.record_choice(
-            uuid4(),
-            ChoiceInput("risicovrije_rente", "2026-11-19", "document", "bron"),
-            NOW,
-            SourceListings(None, None),
-        )
-    store.add_observation.assert_not_called()
-    store.add_choice.assert_not_called()

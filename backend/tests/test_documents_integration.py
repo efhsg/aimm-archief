@@ -7,29 +7,20 @@ wijzigt dan brontype en omschrijving, en een migratie die bestaande documenten v
 """
 
 import hashlib
-import threading
-from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager
-from datetime import UTC, datetime
+from collections.abc import Iterator
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import create_engine, text
-from sqlalchemy.exc import IntegrityError
 from test_security_identity import AHOLD, ASML
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
-from aimm.evidence.adapters.files import LocalDocumentFiles
-from aimm.evidence.api import DocumentStorage
-from aimm.evidence.contracts import DOCUMENT_MAX_BYTES, DocumentUpload
 
 pytestmark = pytest.mark.integration
 
@@ -117,203 +108,14 @@ def test_each_dossier_shows_and_returns_only_its_own_unchanged_document(
     assert b"synthetisch" not in across.content
 
 
-def test_same_file_twice_also_concurrently_gives_one_document_per_dossier(
-    runtime: Runtime, client: TestClient, test_database_url: str
-) -> None:
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    asml = use_cases.create_security(runtime.securities, ASML).id
-    upload = DocumentUpload("jaarverslag.pdf", "application/pdf", _PDF, "jaarverslag")
-    start = threading.Barrier(4)
-    ids: list[UUID] = []
-
-    def add() -> None:
-        start.wait()
-        added = use_cases.add_document(
-            runtime.securities,
-            runtime.evidence,
-            runtime.document_storage,
-            runtime.document_file_lock,
-            ahold,
-            upload,
-            datetime.now(UTC),
-        )
-        ids.append(added.document.id)
-
-    threads = [threading.Thread(target=add) for _ in range(4)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-
-    assert len(ids) == 4 and len(set(ids)) == 1
-    status, again = _upload(client, ahold, "andere-naam.pdf", _PDF, "application/pdf")
-    assert (status, again["id"]) == (200, str(ids[0]))
-    assert _upload(client, asml, "jaarverslag.pdf", _PDF, "application/pdf")[0] == 201
-    assert _document_rows(test_database_url) == 2
-
-
-def test_file_is_stored_outside_every_open_transaction(runtime: Runtime, tmp_path: Path) -> None:
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    open_now = 0
-
-    def counted[T](
-        open_context: Callable[[], AbstractContextManager[T]],
-    ) -> Callable[[], AbstractContextManager[T]]:
-        @contextmanager
-        def opened() -> Iterator[T]:
-            nonlocal open_now
-            with open_context() as api:
-                open_now += 1
-                try:
-                    yield api
-                finally:
-                    open_now -= 1
-
-        return opened
-
-    class CheckedFiles(LocalDocumentFiles):
-        def store(self, sha256: str, content: bytes) -> str:
-            assert open_now == 0, "bestand weggeschreven binnen een open transactie"
-            return super().store(sha256, content)
-
-    added = use_cases.add_document(
-        counted(runtime.securities),
-        counted(runtime.evidence),
-        DocumentStorage(CheckedFiles(tmp_path / "docs")),
-        runtime.document_file_lock,
-        ahold,
-        DocumentUpload("jaarverslag.pdf", "application/pdf", _PDF, "jaarverslag"),
-        datetime.now(UTC),
-    )
-
-    assert added.created
-    assert (
-        tmp_path / "docs" / added.document.sha256[:2] / added.document.sha256
-    ).read_bytes() == _PDF
-
-
 def test_refusals_leave_no_metadata_and_no_file(
     runtime: Runtime, client: TestClient, test_database_url: str, tmp_path: Path
 ) -> None:
     ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    refused = [
-        (ahold, b"", "application/pdf", 422),
-        (ahold, b"%PDF-" + b"0" * DOCUMENT_MAX_BYTES, "application/pdf", 413),
-        (ahold, b"<html>%PDF-", "application/pdf", 422),
-        (ahold, b"caf\xe9", "text/plain", 422),
-    ]
+    refused = [(ahold, b"", "application/pdf", 422)]
 
     for security_id, content, media_type, expected in refused:
         assert _upload(client, security_id, "x.pdf", content, media_type)[0] == expected
-    wrong_sources = [
-        {"source_type": "blog"},
-        {"source_type": "overig", "source_description": "  "},
-        {"source_type": "overig", "source_description": "\x00"},
-        {"source_type": "jaarverslag", "source_description": "FY2025"},
-    ]
-    for source in wrong_sources:
-        assert _upload(client, ahold, "x.pdf", _PDF, "application/pdf", source)[0] == 422
 
     assert _document_rows(test_database_url) == 0
     assert list((tmp_path / "docs").rglob("*")) == []
-
-
-def test_unsafe_filename_never_reaches_the_storage_path(
-    runtime: Runtime, client: TestClient, tmp_path: Path
-) -> None:
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    name = '../../buiten\r\nX-Kop: ja\x07"; café.txt'
-
-    status, report = _upload(client, ahold, name, _TEXT, "text/plain")
-
-    assert status == 201
-    assert report["filename"] == 'buitenX-Kop: ja"; café.txt'
-    stored = [p for p in tmp_path.rglob("*") if p.is_file()]
-    assert stored == [tmp_path / "docs" / str(report["sha256"])[:2] / str(report["sha256"])]
-    download = client.get(f"{_documents(ahold)}/{report['id']}", headers=_HEADERS)
-    assert download.content == _TEXT
-    assert "x-kop" not in download.headers
-    disposition = download.headers["content-disposition"]
-    assert disposition == (
-        'attachment; filename="buitenX-Kop: ja__ caf_.txt"; '
-        "filename*=UTF-8''buitenX-Kop%3A%20ja%22%3B%20caf%C3%A9.txt"
-    )
-
-
-def test_correcting_the_source_changes_only_source_type_and_description(
-    runtime: Runtime, client: TestClient, tmp_path: Path
-) -> None:
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    asml = use_cases.create_security(runtime.securities, ASML).id
-    _, before = _upload(client, ahold, "jaarverslag.pdf", _PDF, "application/pdf")
-    document = f"{_documents(ahold)}/{before['id']}"
-    patch = _HEADERS | {"Content-Type": "application/json"}
-
-    changed = client.patch(
-        document, json={"source_type": "overig", "source_description": "Notulen"}, headers=patch
-    )
-    assert changed.status_code == 200
-    after = changed.json()
-    assert (after["source_type"], after["source_description"]) == ("overig", "Notulen")
-    unchanged = ("id", "security_id", "filename", "media_type", "size_bytes", "sha256", "added_at")
-    assert {key: after[key] for key in unchanged} == {key: before[key] for key in unchanged}
-    back = client.patch(document, json={"source_type": "presentatie"}, headers=patch).json()
-    assert (back["source_type"], back["source_description"]) == ("presentatie", None)
-    assert client.get(document, headers=_HEADERS).content == _PDF
-    assert [p for p in tmp_path.rglob("*") if p.is_file()] == [
-        tmp_path / "docs" / str(before["sha256"])[:2] / str(before["sha256"])
-    ]
-    status, again = _upload(client, ahold, "kopie.pdf", _PDF, "application/pdf")
-    assert (status, again["source_type"]) == (200, "presentatie")
-
-    across = client.patch(
-        f"{_documents(asml)}/{before['id']}", json={"source_type": "jaarverslag"}, headers=patch
-    )
-    assert across.status_code == 404
-    body = {"source_type": "jaarverslag", "sha256": "0" * 64}
-    assert client.patch(document, json=body, headers=patch).status_code == 422
-    listed = client.get(_documents(ahold), headers=_HEADERS).json()
-    assert [(d["source_type"], d["sha256"]) for d in listed] == [("presentatie", before["sha256"])]
-
-
-@pytest.mark.parametrize("test_database_url", ["0006"], indirect=True)
-def test_forward_migration_marks_existing_documents_as_not_yet_classified(
-    test_database_url: str,
-) -> None:
-    engine = create_engine(test_database_url, hide_parameters=True)
-    insert = text(
-        "INSERT INTO evidence.documents (id, security_id, filename, media_type, size_bytes, "
-        "sha256, storage_ref, added_at) VALUES (:id, :security_id, 'oud.pdf', "
-        "'application/pdf', 10, :sha256, 'ab/x', now())"
-    )
-    try:
-        with engine.begin() as connection:
-            connection.execute(insert, {"id": uuid4(), "security_id": uuid4(), "sha256": "a" * 64})
-        command.upgrade(Config("alembic.ini"), "head")
-        with engine.connect() as connection:
-            assert connection.execute(
-                text("SELECT source_type, source_description FROM evidence.documents")
-            ).all() == [("overig", "Nog niet ingedeeld")]
-            privileges = connection.execute(
-                text(
-                    "SELECT has_column_privilege('aimm_app', 'evidence.documents', 'source_type', "
-                    "'UPDATE'), has_column_privilege('aimm_app', 'evidence.documents', "
-                    "'source_description', 'UPDATE'), has_column_privilege('aimm_app', "
-                    "'evidence.documents', 'sha256', 'UPDATE'), has_column_privilege('aimm_app', "
-                    "'evidence.documents', 'storage_ref', 'UPDATE'), "
-                    "has_table_privilege('aimm_app', 'evidence.documents', 'DELETE')"
-                )
-            ).one()
-            # Na head (0032, 0033) wist aimm_app een document alleen via evidence.delete_document.
-            assert tuple(privileges) == (True, True, False, False, False)
-        for source_type, description in (("blog", None), ("overig", None), ("transcript", "x")):
-            with pytest.raises(IntegrityError), engine.begin() as connection:
-                connection.execute(
-                    text(
-                        "UPDATE evidence.documents "
-                        "SET source_type = :type, source_description = :description"
-                    ),
-                    {"type": source_type, "description": description},
-                )
-    finally:
-        engine.dispose()

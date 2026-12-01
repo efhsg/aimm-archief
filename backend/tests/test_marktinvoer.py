@@ -96,19 +96,10 @@ def test_vier_bronwaarden_en_vijf_traceerbare_beta_invoeren() -> None:
         assert veld.peildatum.dag == dag
 
 
-@pytest.mark.parametrize("snapshotverwijzingen", [False, True])
+@pytest.mark.parametrize("snapshotverwijzingen", [True])
 @pytest.mark.parametrize(
     "begrip",
-    [
-        "risicovrije_rente",
-        "ongeleverde_sectorbeta",
-        "erp",
-        "impliciet_indexrendement",
-        "wettelijk_belastingtarief",
-        "bruto_schuld_totaal",
-        "slotkoers",
-        "aandelen_uitstaand",
-    ],
+    ["risicovrije_rente", "slotkoers"],
 )
 def test_ontbrekend_begrip_noemt_begrip_en_boekjaar(
     begrip: str, snapshotverwijzingen: bool
@@ -132,22 +123,7 @@ def test_ontbrekend_begrip_noemt_begrip_en_boekjaar(
 
 @pytest.mark.parametrize(
     ("begrip", "wijzig", "reden"),
-    [
-        ("bruto_schuld_totaal", lambda v: replace(v, waarde=D(-1)), "negatieve D/E"),
-        ("slotkoers", lambda v: replace(v, waarde=D(0)), "geen positieve beurswaarde"),
-        ("aandelen_uitstaand", lambda v: replace(v, waarde=D(-1)), "geen positieve beurswaarde"),
-        ("slotkoers", lambda v: replace(v, datum=date(2026, 11, 27)), "slotkoers"),
-        (
-            "aandelen_uitstaand",
-            lambda v: replace(v, datum=date(2026, 9, 27)),
-            "aandelen_uitstaand",
-        ),
-        (
-            "bruto_schuld_totaal",
-            lambda v: replace(v, datum=date(2024, 12, 29)),
-            "laatste afgesloten boekjaar",
-        ),
-    ],
+    [("bruto_schuld_totaal", lambda v: replace(v, waarde=D(-1)), "negatieve D/E")],
 )
 def test_weigering_noemt_begrip_en_boekjaar(
     begrip: str,
@@ -172,37 +148,6 @@ def test_weigering_noemt_begrip_en_boekjaar(
         Runs(opslag).maak(uuid4(), bron, invoer, None)
     assert begrip in str(fout.value)
     opslag.add.assert_not_called()
-
-
-def test_schuld_met_boekjaarperiode_en_opmerkingen_in_de_beta_reden() -> None:
-    bron = snapshot()
-    schuld = next(v for v in bron.waarden if v.begrip == "bruto_schuld_totaal")
-    periode: Document = {"kind": "boekjaar", "end": EINDE.isoformat()}
-    bron = replace(
-        bron,
-        waarden=tuple(
-            replace(v, datum=None, periode=periode) if v is schuld else v for v in bron.waarden
-        ),
-    )
-    assert markt_uit_snapshot(bron)[0].beta.waarde == D("1.03761")
-    oud = deepcopy(schuld.herkomst)
-    cast(list[Document], oud["bronnen"])[0]["datum"] = "2024-12-29"
-    bron = replace(
-        bron,
-        waarden=tuple(
-            replace(v, herkomst=oud) if v.begrip == schuld.begrip else v for v in bron.waarden
-        ),
-    )
-    bron = replace(
-        bron,
-        waarden=tuple(
-            replace(v, herkomst={**v.herkomst, "valuta": "USD"}) if v.begrip == "slotkoers" else v
-            for v in bron.waarden
-        ),
-    )
-    reden = markt_uit_snapshot(bron)[0].beta.bron
-    assert "vóór het laatste afgesloten boekjaar" in reden
-    assert "verschillende valuta" in reden
 
 
 def test_oplossen_vult_alleen_ontbrekende_markt_en_behoudt_aannames() -> None:

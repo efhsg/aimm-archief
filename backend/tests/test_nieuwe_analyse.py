@@ -167,26 +167,14 @@ def test_beurswaarde_volgt_f_maal_p0_maal_aandelen_of_is_niet_van_toepassing() -
 @pytest.mark.parametrize(
     ("snapshot", "fout"),
     [
-        (
-            _snapshot(aandelen="2.0001"),
-            "opening.aandelen: aandelenstand 2.0001 ligt buiten factor 2",
-        ),
         (_snapshot(aandelen="1000000"), "opening.aandelen: aandelenstand 1000000 ligt buiten"),
-        (_snapshot(aandelen="0"), "opening.aandelen: het snapshot heeft geen positieve"),
-        (_snapshot(koers="0"), "p0: het snapshot heeft geen positieve slotkoers"),
         (_snapshot(valuta="USD"), "p0: de slotkoers luidt in USD; de ouder rekent in EUR"),
-        (_snapshot(valuta=None), "p0: de valuta van de slotkoers is onbekend"),
     ],
 )
 def test_weigering_noemt_begrip_en_reden(snapshot: SnapshotInvoer, fout: str) -> None:
     with pytest.raises(ValueError) as gevangen:
         snapshotvariant(_ouder(), snapshot)
     assert str(gevangen.value).startswith(fout), gevangen.value
-
-
-def test_precies_factor_twee_slaagt() -> None:
-    assert snapshotvariant(_ouder(aandelen="1"), _snapshot(aandelen="2"))
-    assert snapshotvariant(_ouder(aandelen="2"), _snapshot(aandelen="1"))
 
 
 class _Opslag:

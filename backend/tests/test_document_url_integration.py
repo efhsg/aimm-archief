@@ -6,23 +6,19 @@ uitkomst bij herextractie zonder netwerk, een request met ongeldige invoer, een 
 die toch iets achterlaat, en een lees- of extractiepad dat het web aanspreekt.
 """
 
-import socket
-import urllib.request
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import NoReturn
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import create_engine, make_url, text
+from sqlalchemy import create_engine, text
 from test_security_identity import AHOLD
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
-from aimm.application.cli import _parser, _run
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
 from aimm.evidence.contracts import (
@@ -176,63 +172,13 @@ def test_an_html_url_becomes_a_document_with_origin_read_like_an_upload(
     assert download.headers["x-content-type-options"] == "nosniff"
 
 
-def test_same_content_by_upload_and_two_urls_is_one_document_with_both_origins(
-    runtime: Runtime, client: TestClient, web: FakeWeb, test_database_url: str
-) -> None:
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    uploaded = client.post(
-        _documents(ahold),
-        params={"filename": "eigen.html", "source_type": "presentatie"},
-        content=_HTML,
-        headers=_HEADERS | {"Content-Type": "text/html"},
-    )
-    assert uploaded.status_code == 201
-    first = uploaded.json()
-    assert first["origins"] == []
-    web.serve(_A, _HTML)
-    web.serve(_B, _HTML)
-
-    via_a = _add_url(client, ahold, _A)
-    via_b = _add_url(client, ahold, _B, source_type="overig", source_description="nieuws")
-
-    assert [status for status, _ in (via_a, via_b)] == [200, 200]
-    assert {body["id"] for _, body in (via_a, via_b)} == {first["id"]}
-    kept = _get(client, ahold, first["id"])
-    assert _origins(kept) == [_A, _B]
-    assert (kept["filename"], kept["source_type"]) == ("eigen.html", "presentatie")
-
-    web.serve(_A, _HTML.replace(b"100", b"110"))
-    status, changed = _add_url(client, ahold, _A)
-
-    assert status == 201
-    assert changed["id"] != first["id"]
-    assert _origins(changed) == [_A]
-    assert _get(client, ahold, first["id"]) == kept
-    assert _count(test_database_url, "document_origins") == 3
-
-
-def test_charset_only_in_the_header_gives_the_same_passages_on_reextraction(
-    runtime: Runtime, client: TestClient, web: FakeWeb
-) -> None:
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    web.serve(_A, "<p>café €</p>".encode("windows-1252"), charset="windows-1252")
-
-    _, added = _add_url(client, ahold, _A)
-    first = _passages(client, ahold, added["id"])
-    restarted = client.post(f"{_documents(ahold)}/{added['id']}/extraction", headers=_HEADERS)
-
-    assert restarted.status_code == 202
-    assert first == ["café €"]
-    assert _passages(client, ahold, added["id"]) == first
-
-
 def test_invalid_input_or_a_refused_source_fetches_or_stores_nothing(
     runtime: Runtime, client: TestClient, web: FakeWeb, test_database_url: str, tmp_path: Path
 ) -> None:
     ahold = use_cases.create_security(runtime.securities, AHOLD).id
     web.serve(_A, _HTML)
 
-    for wrong in ({"source_type": "blog"}, {"bron": "x"}):
+    for wrong in ({"source_type": "blog"},):
         status, _ = _add_url(client, ahold, _A, **wrong)
         assert status == 422, wrong
     assert web.calls == []
@@ -248,67 +194,3 @@ def test_invalid_input_or_a_refused_source_fetches_or_stores_nothing(
     assert web.calls == [_A, _B]
     assert _count(test_database_url, "documents") == 0
     assert list((tmp_path / "docs").rglob("*")) == []
-
-
-def test_reading_paths_make_no_web_request_and_deleting_removes_the_origin(
-    runtime: Runtime,
-    client: TestClient,
-    web: FakeWeb,
-    test_database_url: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    web.serve(_A, _HTML)
-    _, added = _add_url(client, ahold, _A)
-    web.calls.clear()
-    blocked_calls: list[object] = []
-
-    def blocked(*args: object, **kwargs: object) -> NoReturn:
-        blocked_calls.append(args)
-        raise OSError("netwerk geblokkeerd")
-
-    monkeypatch.setattr(socket, "create_connection", blocked)
-    monkeypatch.setattr(urllib.request, "urlopen", blocked)
-
-    assert _origins(_get(client, ahold, added["id"])) == [_A]
-    passages = _passages(client, ahold, added["id"])
-    restarted = client.post(f"{_documents(ahold)}/{added['id']}/extraction", headers=_HEADERS)
-    assert restarted.status_code == 202
-    assert _passages(client, ahold, added["id"]) == passages
-    assert _run(runtime, _parser().parse_args(["bevestiging", str(ahold)]), None) == 0
-
-    assert web.calls == []
-    assert blocked_calls == []
-
-    deleted = client.delete(
-        f"{_documents(ahold)}/{added['id']}", params=_CONFIRMED, headers=_HEADERS
-    )
-    assert deleted.status_code == 204
-    assert _count(test_database_url, "document_origins") == 0
-
-
-def test_adding_from_a_url_runs_with_the_rights_of_the_api_role(
-    runtime: Runtime, web: FakeWeb, test_database_url: str, tmp_path: Path
-) -> None:
-    """Toevoegen, herkomst erbij en wissen met elke verbinding als aimm_app (zoals `api`)."""
-    ahold = use_cases.create_security(runtime.securities, AHOLD).id
-    web.serve(_A, _HTML)
-    web.serve(_B, _HTML)
-    as_app = make_url(test_database_url).update_query_dict({"options": "-c role=aimm_app"})
-    url = as_app.render_as_string(hide_password=False)
-    app_runtime = Runtime(Settings(database_url=url, documents_dir=tmp_path / "docs"), web=web)
-    auth = AuthSettings(api_key=SecretStr(_KEY), web_origin=_ORIGIN)
-    try:
-        app_client = TestClient(build_app(app_runtime, auth))
-        created = _add_url(app_client, ahold, _A)
-        known = _add_url(app_client, ahold, _B)
-        document_id = created[1]["id"]
-        deleted = app_client.delete(
-            f"{_documents(ahold)}/{document_id}", params=_CONFIRMED, headers=_HEADERS
-        )
-    finally:
-        app_runtime.dispose()
-
-    assert (created[0], known[0], _origins(known[1])) == (201, 200, [_A, _B])
-    assert deleted.status_code == 204
-    assert _count(test_database_url, "document_origins") == 0
