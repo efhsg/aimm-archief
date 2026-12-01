@@ -36,7 +36,13 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.contracts import ChoiceInput, InvalidChoiceError, ObservationInput
+from aimm.evidence.api import prepare_document
+from aimm.evidence.contracts import (
+    ChoiceInput,
+    DocumentUpload,
+    InvalidChoiceError,
+    ObservationInput,
+)
 from aimm.securities.contracts import Security
 
 pytestmark = pytest.mark.integration
@@ -584,9 +590,47 @@ def test_rechtstreeks_wissen_of_een_ander_aandeel_wijzigt_niets(
 @pytest.mark.parametrize("test_database_url", ["0032"], indirect=True)
 @pytest.mark.schema_wijziging
 def test_een_database_op_0032_krijgt_bij_upgrade_de_toets_op_bevestigd_verlies(
-    opzet: _Opzet, app: TestClient, test_database_url: str
+    runtime: Runtime, app: TestClient, test_database_url: str
 ) -> None:
     url = test_database_url
+    # Oud schema vullen via zijn eigen SQL-contract; de huidige adapter vereist 0034.
+    ahold = use_cases.create_security(runtime.securities, AHOLD)
+    document_id = uuid4()
+    document = prepare_document(DocumentUpload("oud.txt", "text/plain", b"Oude bron", "statistiek"))
+    storage_ref = runtime.document_storage.store(document)
+    engine = create_engine(url, hide_parameters=True)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text("""
+                INSERT INTO evidence.documents
+                    (id, security_id, filename, media_type, size_bytes, sha256,
+                     storage_ref, added_at, source_type)
+                VALUES (:id, :security, 'oud.txt', 'text/plain', :size, :sha,
+                        :ref, :now, 'statistiek')
+            """),
+                {
+                    "id": document_id,
+                    "security": ahold.id,
+                    "size": len(document.content),
+                    "sha": document.sha256,
+                    "ref": storage_ref,
+                    "now": _NOW,
+                },
+            )
+            for _ in range(2):
+                connection.execute(
+                    text("""
+                    INSERT INTO evidence.manual_observations
+                        (id, company_id, concept, period_kind, period_label, period_end,
+                         value, unit, currency, document_id, position, reason, recorded_at)
+                    VALUES (:id, :company, 'netto_omzet', 'boekjaar', '2025', '2025-12-28',
+                            1000, 'bedrag', 'EUR', :doc, 1, 'oude bron', :now)
+                """),
+                    {"id": uuid4(), "company": ahold.company_id, "doc": document_id, "now": _NOW},
+                )
+    finally:
+        engine.dispose()
     functies = (
         "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
         "WHERE n.nspname = 'evidence' AND p.proname = 'delete_document' AND p.pronargs = :n"
@@ -596,13 +640,12 @@ def test_een_database_op_0032_krijgt_bij_upgrade_de_toets_op_bevestigd_verlies(
     command.upgrade(Config("alembic.ini"), "head")
 
     assert (_rijen(url, functies, n=2), _rijen(url, functies, n=4)) == (0, 1)
-    gevolgen = _gevolgen(app, opzet.ahold, opzet.document)
+    gevolgen = _gevolgen(app, ahold, document_id)
     voor = _dump(url)
-    response = _verwijder(app, opzet.ahold, opzet.document, gevolgen | {"waarnemingen": 1})
+    response = _verwijder(app, ahold, document_id, gevolgen | {"waarnemingen": 1})
     assert response.status_code == 409
     assert _dump(url) == voor
-    assert _verwijder(app, opzet.ahold, opzet.document, gevolgen).status_code == 204
+    assert _verwijder(app, ahold, document_id, gevolgen).status_code == 204
     assert (
-        _rijen(url, "SELECT count(*) FROM evidence.documents WHERE id = :id", id=opzet.document)
-        == 0
+        _rijen(url, "SELECT count(*) FROM evidence.documents WHERE id = :id", id=document_id) == 0
     )

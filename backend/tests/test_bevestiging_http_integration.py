@@ -203,6 +203,11 @@ def test_overzicht_toont_ontbrekend_en_kalendertekorten_zonder_afgeleide_periode
     # Alleen combinaties in de kalender: geen afgeleide periode of datum.
     ends = {"2024-12-29", "2025-12-28", "2025-04-20"}
     for row in body["rows"]:
+        if row["unit"] in {"fractie", "verhouding"}:
+            # Marktbegrippen krijgen hun publicatiedag uit de waarneming, geen kalenderlabel.
+            assert (row["period"], row["period_label"], row["on_date"]) == (None, None, None)
+            assert not row["required"]
+            continue
         assert row["period_label"] in {"2024", "2025", "2025-Q1"}, row
         assert row["on_date"] in ends if row["period"] is None else row["period"]["end"] in ends
 

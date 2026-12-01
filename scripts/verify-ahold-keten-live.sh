@@ -35,6 +35,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 # --acceptatie draaien de stappen die de map van PROMPTMANAGER_TASK_PATH noemen, met hun
 # afhankelijkheden; noemt geen stap die map, dan de Ahold-ouderrun.
 stappen='
+marktbegrippen ja 01-catalogus-met-geldigheid -
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht                                                   actualiteit
@@ -445,6 +446,13 @@ proefadvies() {
 
 run_url() { run_urls="$run_urls$1: $origin/aandelen/$2#analyse/$3
 "; }
+
+stap_marktbegrippen() {
+    begin "Vijf marktbegrippen uit aangeleverde bronnotities op 28 november 2026"
+    must dc exec -T api python -c "$(cat "$root/scripts/marktbegrippen-proef.py")" \
+        "$security_id" "$(cat "$root/backend/tests/fixtures/market-observations.json")"
+    expect "MARKTBEGRIPPEN GETOETST"
+}
 
 stap_kasbrug() {
     begin "Kasbrug: v7 op broncontrole 2025, opslag, herhaling en PDF-tekst"

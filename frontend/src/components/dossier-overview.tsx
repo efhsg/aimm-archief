@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 
 import { DossierSetup, type CompanyFacts, type YearFacts } from "@/components/dossier-setup";
-import { Badge, SourceGate, formatDate, formatDateTime, groupDigits, type Source } from "@/components/ui";
+import { Badge, SourceGate, formatDate, formatDateTime, formatPercent, formatMultiple, groupDigits, type Source } from "@/components/ui";
 import {
   errorMessage,
   getSnapshot,
@@ -171,6 +171,10 @@ const CONCEPT_NAMES: Record<string, string> = {
   leverancierscode: "Leverancierscode",
   rapportagevaluta_standaard: "Rapportagevaluta en standaard",
   boekjaarkalender: "Boekjaarkalender",
+  risicovrije_rente: "Risicovrije rente",
+  impliciet_indexrendement: "Impliciet indexrendement",
+  wettelijk_belastingtarief: "Wettelijk belastingtarief",
+  ongeleverde_sectorbeta: "Ongeleverde sectorbèta zonder kascorrectie",
   netto_omzet: "Netto-omzet",
   brutomarge: "Brutomarge",
   bedrijfsresultaat_ifrs: "Bedrijfsresultaat (IFRS)",
@@ -290,7 +294,9 @@ function cellFor(snapshot: SnapshotInfo, concept: string, period: Period): Cell 
 // Een bedrag als tekst: in miljoenen alleen als de decimale tekst exact op hele miljoenen
 // eindigt (zes nullen, een fractie van alleen nullen); anders volledig. Geen afronding.
 // Kerncijfers en Bevestiging gebruiken dezelfde weergave.
-export function figure(value: { value: string; currency: string | null }): { text: string; unit: string } {
+export function figure(value: { value: string; currency: string | null; unit?: string }): { text: string; unit: string } {
+  if (value.unit === "fractie") return { text: formatPercent(value.value), unit: value.currency ?? "" };
+  if (value.unit === "verhouding") return { text: formatMultiple(value.value), unit: "" };
   const currency = value.currency ?? "";
   const whole = /^(-?\d*[1-9]\d*)000000(?:\.0*)?$/.exec(value.value)?.[1];
   if (whole !== undefined) return { text: groupDigits(whole), unit: `mln ${currency}`.trim() };

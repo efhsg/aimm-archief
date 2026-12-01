@@ -52,7 +52,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
+from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_KEYS
 from aimm.evidence.contracts import (
     CHECKED_CONCEPTS,
     CalendarGap,
@@ -102,6 +102,13 @@ def check_completeness(snapshot: CompletenessInput) -> CompletenessResult:
     for concept in CATALOG:
         observations = [o for o in snapshot.observations if o.concept == concept.key]
         requirements, gaps = _expand(concept.periods, snapshot.calendar, snapshot.reference_date)
+        if concept.key in MARKET_KEYS:
+            requirements = (
+                next(
+                    (o.on_date for o in observations if o.chosen and o.on_date is not None),
+                    snapshot.reference_date,
+                ),
+            )
         required, required_gaps = _expand(
             concept.required_periods, snapshot.calendar, snapshot.reference_date
         )
@@ -445,7 +452,7 @@ def _problems(concept: Concept, requirement: Requirement, observation: Observati
     problems += _source_problems(concept, observation)
     if observation.unit != concept.unit:
         problems.append(f"eenheid {observation.unit}, verwacht {concept.unit}")
-    if observation.currency != concept.currency:
+    if concept.validity != "valuta" and observation.currency != concept.currency:
         problems.append(f"valuta {observation.currency}, verwacht {concept.currency}")
     if isinstance(requirement, ReportingPeriod) and observation.period is not None:
         got = observation.period

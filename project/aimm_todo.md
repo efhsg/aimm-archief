@@ -59,7 +59,7 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 - [x] **Eerste broncontrole.** Elke analyse toont per bronwaarde de afstand tot een omslag en de zekerheid; de kleinste is de eerste broncontrole, in tabblad Analyse en op een rapportpagina. [Spec](../.ai/features/.archive/data-eisen-naar-gevoeligheid/spec.md); v9 gebouwd, [uitvoering](../.ai/features/.archive/data-eisen-naar-gevoeligheid/implementation/report.md).
 
-- [ ] **Catalogus met geldigheid.** Elke informatiebehoefte van een analyse wordt een catalogusbegrip; marktwaarden zoals rente, ERP en indexrendement gelden per valuta en komen zo in elk snapshot. Vóór Eerste analyse opstellen. [Spec](../.ai/features/01-catalogus-met-geldigheid/spec.md)
+- [ ] **Catalogus met geldigheid.** Elke informatiebehoefte van een analyse wordt een catalogusbegrip; marktwaarden zoals rente, ERP en indexrendement gelden per valuta en komen zo in elk snapshot. Vóór Eerste analyse opstellen. [Spec](../.ai/features/01-catalogus-met-geldigheid/spec.md) · Implementatie en uitvoeringsbewijs: [verslag](../.ai/features/01-catalogus-met-geldigheid/implementation/report.md).
 - [ ] **Eerste analyse opstellen.** Eén klik in tabblad Analyse laat AIMM voor elk aandeel met een toegelaten snapshot de eerste analyse opstellen, met een reden per aanname; nu kan alleen een agent via de CLI dat. [Spec](../.ai/features/02-eerste-analyse-opstellen/spec.md)
 - [ ] **Aanbevelingsopdracht zonder zoekpad.** De aanbevelingsopdracht zoekt bij niet-actuele documenten nog zelf; volgens de [snapshotregel](../.claude/rules/architecture.md) wordt dat de ontbrekende stap **Rapporten zoeken**. Na Eerste analyse opstellen. [Spec aanbevelingsopdracht](../.ai/features/.archive/aanbeveling-opdracht/spec.md#resultaat)
 

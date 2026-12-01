@@ -13,7 +13,7 @@ onder de documentlock.
 """
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -25,6 +25,7 @@ from aimm.application.use_cases import (
     Dossier,
     OpenDossier,
     OpenEvidence,
+    _source_listings,
     remove_unused_file,
 )
 from aimm.evidence.api import DocumentStorage
@@ -205,18 +206,23 @@ def document_verwijderen(  # noqa: PLR0913, PLR0917 — transacties en bestandso
     """
     with open_dossier() as dossier:
         security = dossier.securities.get_security(security_id)
-        gevolgen = _gevolgen(
-            dossier, security.id, dossier.evidence.document_use(security.id, document_id)
+        now = datetime.now(UTC)
+        owner = dossier.evidence.document_owner(
+            security.id, document_id, _source_listings(security, now, strict=False)
         )
+        use = dossier.evidence.document_use(owner, document_id)
+        document, _ = dossier.evidence.extraction_source(owner, document_id)
+        dossier.evidence.protect_currency_document(document)
+        gevolgen = _gevolgen(dossier, security.id, use)
         if gevolgen.tegenhouders:
-            document = dossier.evidence.withdraw_document(security.id, document_id)
+            document = dossier.evidence.withdraw_document(owner, document_id)
             return Ingetrokken(document, gevolgen.tegenhouders)
         if bevestiging is None or bevestiging.uitkomst != "verwijderen":
             raise GevolgenGewijzigdError(gevolgen)
         # Alleen de databasefunctie toetst de aantallen, onder het documentslot: meer verlies
         # dan bevestigd geeft 409 met de actuele gevolgen.
         removed = dossier.evidence.delete_document(
-            security.id, document_id, bevestiging.waarnemingen, bevestiging.ingetrokken_keuzes
+            owner, document_id, bevestiging.waarnemingen, bevestiging.ingetrokken_keuzes
         )
         if removed is None:
             raise GevolgenGewijzigdError(
@@ -249,7 +255,10 @@ def documenten(
                     dossier.evidence.document_use(security.id, document.id, lock=False),
                 ),
             )
-            for document in dossier.evidence.documents(security.id)
+            for document in dossier.evidence.scoped_documents(
+                security.id,
+                _source_listings(security, datetime.now(UTC), strict=False),
+            )
         )
 
 

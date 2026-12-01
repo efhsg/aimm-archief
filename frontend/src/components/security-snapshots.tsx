@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { FIGURES, conceptName, figure, type LatestSnapshot } from "@/components/dossier-overview";
@@ -290,7 +292,12 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
               <td><strong>{name(value.concept)}</strong></td>
               <td>{year(value)}</td>
               <td className="num" data-label="Waarde">{amount.text}{unit === null && amount.unit && ` ${amount.unit}`}</td>
-              <td>{provenance(value, rule?.version ?? null)}</td>
+              <td>{provenance(value, rule?.version ?? null)}
+                {value.sources.filter((source) => source.document_id).map((source) => <div key={source.origin}>
+                  <Link href={`/aandelen/${securityId}?document=${source.document_id}&positie=${source.position}`}>
+                    {source.source_path}</Link>{source.reason && <> · {source.reason}</>}
+                </div>)}
+              </td>
             </tr>;
           })}</tbody>
         </table></div>}

@@ -272,7 +272,7 @@ def test_volledigheid_leaseaflossingen_vragen_documentbevestiging(
 def test_volledigheid_catalogus_verplicht_per_periode() -> None:
     result = check_completeness(complete_snapshot())
 
-    assert result.catalog_version == 15
+    assert result.catalog_version == 16
     assert {c.concept for c in result.combinations if c.obligation == "V"} == {
         "netto_omzet",
         "brutomarge",

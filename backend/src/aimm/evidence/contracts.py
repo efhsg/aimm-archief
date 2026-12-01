@@ -171,7 +171,7 @@ class FinancialObservation:
     period_kind: FinancialPeriodKind
     provider_key: date
     value: Decimal
-    unit: Literal["bedrag", "aantal"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
     currency: str | None
     source_path: str
     period_start: date | None = None
@@ -356,6 +356,7 @@ class Concept:
     expected_source: ExpectedSource
     required_periods: PeriodRequirement | None = None
     sign: Sign = "vrij"
+    validity: Literal["onderneming", "valuta"] = "onderneming"
 
 
 @dataclass(frozen=True, slots=True)
@@ -868,6 +869,7 @@ class Document:
     charset: str | None = None
     origins: tuple[DocumentOrigin, ...] = ()
     figures: FigureRun | None = None
+    validity_currency: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -879,6 +881,7 @@ class DocumentUpload:
     content: bytes
     source_type: str
     source_description: str | None = None
+    source_url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1423,6 +1426,7 @@ class ObservationInput:
     position: int
     reason: str
     corrects: DisputableSource | None = None
+    validity: Literal["onderneming", "valuta"] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1458,7 +1462,7 @@ class ManualObservation:
     period_start: date | None
     period_end: date
     value: Decimal
-    unit: Literal["bedrag", "aantal"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
     currency: str | None
     document_id: UUID
     document_security_id: UUID
@@ -1471,6 +1475,7 @@ class ManualObservation:
     withdrawn_at: datetime | None = None
     withdrawal_reason: str | None = None
     figure: FigureEvidence | None = None
+    validity: Literal["onderneming", "valuta"] = "onderneming"
 
     @property
     def location(self) -> str:
@@ -1527,7 +1532,7 @@ class Choice:
     period_start: date | None
     period_end: date
     value: Decimal
-    unit: Literal["bedrag", "aantal"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
     currency: str | None
     source: SourceKind
     origin: str
@@ -1600,7 +1605,7 @@ class OverviewRow:
 
     concept: str
     required: bool
-    unit: Literal["bedrag", "aantal"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
     period: ReportingPeriod | None
     on_date: date | None
     calendar_label: str | None
@@ -1642,10 +1647,11 @@ class ConfirmationOverview:
 class SourceListings:
     """Per bronsoort de notering waarvan Evidence de actuele waarden leest; None als het
     effect voor die bron geen geldige identifier heeft. Welke notering bij een bron hoort,
-    bepaalt de aanroeper."""
+    bepaalt de aanroeper. `currency` is de valuta van precies die slotkoersnotering."""
 
     esef: UUID | None
     eodhd: UUID | None
+    currency: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1673,6 +1679,9 @@ class SnapshotSource:
     source_path: str
     value: Decimal
     on_date: date | None = None
+    document_id: UUID | None = None
+    position: int | None = None
+    reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1690,7 +1699,7 @@ class SnapshotValue:
     period: ReportingPeriod | None
     on_date: date | None
     value: Decimal
-    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel"]
+    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding"]
     currency: str | None
     origin: SnapshotOrigin
     sources: tuple[SnapshotSource, ...]

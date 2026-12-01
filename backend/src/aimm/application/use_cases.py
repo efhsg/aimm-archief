@@ -15,7 +15,7 @@ import threading
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import cast
 from urllib.parse import urlsplit
@@ -60,6 +60,7 @@ from aimm.evidence.api import (
     document_source,
     find_reporting_identity,
     find_reports,
+    is_market_concept,
     prepare_document,
     prepare_web_document,
     propose_fiscal_years,
@@ -146,6 +147,7 @@ from aimm.securities.contracts import (
     ListingNotFoundError,
     ProviderIdentifierInput,
     Security,
+    SecurityNotFoundError,
 )
 
 type OpenSecurities = Callable[[], AbstractContextManager[Securities]]
@@ -635,8 +637,11 @@ def add_document(  # noqa: PLR0913, PLR0917 — transacties en bestandsopslag bl
     """
     with open_securities() as securities:
         securities.get_security(security_id)
+    origin = None
+    if upload.source_url is not None:
+        origin = DocumentOrigin(upload.source_url, upload.source_url, now, None, None)
     return _store_document(
-        open_evidence, storage, file_lock, security_id, prepare_document(upload), now, None
+        open_evidence, storage, file_lock, security_id, prepare_document(upload), now, origin
     )
 
 
@@ -747,6 +752,19 @@ def list_documents(
         securities.get_security(security_id)
     with open_evidence() as evidence:
         return evidence.documents(security_id)
+
+
+def document_owner(open_dossier: OpenDossier, security_id: UUID, document_id: UUID) -> UUID:
+    """Toegang via de slotkoersvaluta van het vragende dossier, ook na brondossierverwijdering."""
+    with open_dossier() as dossier:
+        try:
+            security = dossier.securities.get_security(security_id)
+        except SecurityNotFoundError:
+            raise DocumentNotFoundError from None
+        now = datetime.now(UTC)
+        return dossier.evidence.document_owner(
+            security.id, document_id, _source_listings(security, now, strict=False)
+        )
 
 
 def open_document(
@@ -1317,9 +1335,12 @@ def search_passages(
 ) -> PassageSearch:
     """Zoek in de uitgelezen tekst van de documenten van dit aandeel; alleen lokaal."""
     with open_securities() as securities:
-        securities.get_security(security_id)
+        security = securities.get_security(security_id)
+    now = datetime.now(UTC)
     with open_evidence() as evidence:
-        return evidence.search_passages(security_id, term)
+        return evidence.search_passages(
+            security_id, term, _source_listings(security, now, strict=False)
+        )
 
 
 # --- Boekjaarkalender en bevestiging (F2.9): alleen lokaal ------------------------------
@@ -1405,12 +1426,19 @@ def record_fiscal_period(
         return evidence.record_fiscal_period(company_id, period)
 
 
-def _source_listings(security: Security, now: datetime) -> SourceListings:
+def _source_listings(security: Security, now: datetime, *, strict: bool = True) -> SourceListings:
     """Per bronsoort de notering zoals bij de import; Evidence leest daar zelf de waarden."""
     esef = _source_target(security, now, _REPORT_DATASET)
-    eodhd = _source_target(security, now, PROVIDER)
+    try:
+        eodhd = _source_target(security, now, PROVIDER)
+    except MissingProviderIdentifierError:
+        if strict:
+            raise
+        eodhd = None
     return SourceListings(
-        None if esef is None else esef.listing_id, None if eodhd is None else eodhd.listing_id
+        None if esef is None else esef.listing_id,
+        None if eodhd is None else eodhd.listing_id,
+        None if eodhd is None else eodhd.currency,
     )
 
 
@@ -1425,7 +1453,7 @@ def confirmation(
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
-    listings = _source_listings(security, now)
+    listings = _source_listings(security, now, strict=False)
     with open_evidence() as evidence:
         state = evidence.confirmation(security.company_id, listings, now)
     missing = tuple(
@@ -1457,7 +1485,12 @@ def record_observation(
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
-    listings = None if observation.corrects is None else _source_listings(security, now)
+    market = is_market_concept(observation.concept)
+    listings = (
+        None
+        if observation.corrects is None and not market
+        else _source_listings(security, now, strict=not market)
+    )
     with open_evidence() as evidence:
         return evidence.record_observation(
             security.company_id, security.id, observation, now, listings
@@ -1474,9 +1507,15 @@ def withdraw_observation(
     """Trek een waarneming van de onderneming van het effect in, met reden; niets wordt
     gewist. Eén transactie; ongeldig geeft InvalidObservationError."""
     with open_securities() as securities:
-        company_id = securities.get_security(security_id).company_id
+        security = securities.get_security(security_id)
+    now = datetime.now(UTC)
     with open_evidence() as evidence:
-        return evidence.withdraw_observation(company_id, observation_id, reason)
+        return evidence.withdraw_observation(
+            security.company_id,
+            observation_id,
+            reason,
+            _source_listings(security, now, strict=False),
+        )
 
 
 # --- Keuze en snapshot (F2.9): alleen lokaal ---------------------------------------------
@@ -1497,7 +1536,11 @@ def record_choice(
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
-    listings = _source_listings(security, now)
+    listings = (
+        SourceListings(None, None)
+        if is_market_concept(choice.concept)
+        else _source_listings(security, now)
+    )
     with open_evidence() as evidence:
         return evidence.record_choice(security.company_id, choice, now, listings)
 
@@ -1531,7 +1574,7 @@ def make_snapshot(
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
-    listings = _source_listings(security, now)
+    listings = _source_listings(security, now, strict=False)
     with open_evidence() as evidence:
         return evidence.make_snapshot(
             security.company_id, reference_date or now.date(), now, listings

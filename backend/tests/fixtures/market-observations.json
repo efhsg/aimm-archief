@@ -1,0 +1,42 @@
+[
+  {
+    "concept": "risicovrije_rente",
+    "period": "2026-11-19",
+    "value": "0.035014",
+    "source_url": "https://data.ecb.europa.eu/data/datasets/YC/YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y",
+    "text": "Aangeleverde bronnotitie: ECB-rentecurve, 19 november 2026. Tienjaars spotrente 3,4415%, continu samengesteld.",
+    "reason": "ECB 19 november 2026: exp(0,034415) - 1 = 0,035014 (afgerond)."
+  },
+  {
+    "concept": "erp",
+    "period": "2026-11-01",
+    "value": "0.0463",
+    "source_url": "https://pages.stern.nyu.edu/~adamodar/",
+    "text": "Aangeleverde bronnotitie: Damodaran, 1 november 2026. Impliciete aandelenrisicopremie 4,41%, met opslag 0,22% bij een defaultvrije risicovrije rente.",
+    "reason": "Damodaran 1 november 2026: 4,41% + 0,22% = 4,63%."
+  },
+  {
+    "concept": "ongeleverde_sectorbeta",
+    "period": "2026-01-01",
+    "value": "0.70",
+    "source_url": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/betaEurope.xls",
+    "text": "Aangeleverde bronnotitie: Damodaran Europa, januari 2026. Retail (Grocery and Food), 34 ondernemingen: ongeleverde beta 0,70 zonder kascorrectie; kasgecorrigeerd 0,75.",
+    "reason": "Damodaran Europa, Retail (Grocery and Food), januari 2026: ongeleverde sectorbèta 0,70 zonder kascorrectie. Maandpublicatie gedateerd op 1 januari."
+  },
+  {
+    "concept": "wettelijk_belastingtarief",
+    "period": "2026-01-01",
+    "value": "0.258",
+    "source_url": "https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/winst/vennootschapsbelasting/veranderingen-vennootschapsbelasting-2026/",
+    "text": "Aangeleverde bronnotitie: Belastingdienst, vennootschapsbelasting 2026. Het hoge wettelijke tarief is 25,8%.",
+    "reason": "Belastingdienst 2026: wettelijk tarief 25,8%. Jaarpublicatie gedateerd op 1 januari."
+  },
+  {
+    "concept": "impliciet_indexrendement",
+    "period": "2026-03-10",
+    "value": "0.078",
+    "source_url": "https://value-trust.com/images/valuetrust/20251231_European_Capital_Market_Study_Website.pdf#page=13",
+    "text": "Aangeleverde bronnotitie: ValueTrust European Capital Market Study, publicatie 10 maart 2026, PDF-pagina 13. Impliciet rendement STOXX Europe 600: 7,8%.",
+    "reason": "ValueTrust, publicatie 10 maart 2026, p. 13: brede index STOXX Europe 600, impliciet rendement 7,8%."
+  }
+]

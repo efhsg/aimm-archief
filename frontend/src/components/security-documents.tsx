@@ -497,6 +497,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   securityId: string; open?: { documentId: string; position: number } | null; visit?: number;
   onLocked: () => void; onReport?: (report: PartReport) => void;
 }) {
+  const [sourceUrl, setSourceUrl] = useState("");
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [action, setAction] = useState<Action>({ status: "idle" });
   const [file, setFile] = useState<File | null>(null);
@@ -579,7 +580,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
       return;
     }
     const known = list.status === "ready" ? new Set(list.documents.map((item) => item.id)) : new Set<string>();
-    run(`${file.name} toevoegen…`, (signal) => addDocument(securityId, file, chosen, signal), (added) => {
+    run(`${file.name} toevoegen…`, (signal) => addDocument(securityId, file, chosen, signal, sourceUrl.trim()), (added) => {
       setFile(null);
       setSource(EMPTY_SOURCE);
       if (input.current) input.current.value = "";
@@ -738,6 +739,9 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
             <input id="document-file" ref={input} type="file"
               accept="application/pdf,text/html,text/plain,.pdf,.html,.htm,.txt"
               disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAction({ status: "idle" }); }} />
+            <label htmlFor="document-source-url">Bron-URL bij dit bestand</label>
+            <input id="document-source-url" type="url" value={sourceUrl} disabled={busy}
+              onChange={(event) => setSourceUrl(event.target.value)} />
             <SourceFields id="document-source" draft={source} disabled={busy} onChange={setSource} />
             <button type="submit" className="btn-primary" disabled={!file || !completeSource(source) || busy}>Toevoegen</button>
           </form>

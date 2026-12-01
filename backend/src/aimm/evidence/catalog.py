@@ -53,6 +53,10 @@ Canonical-validatie §2 documenteert de bronbevindingen per begrip:
   samen, zoals Ahold "Repayment of lease liabilities", is `leasebetalingen`;
   `leaseaflossingen` alleen bij een apart getoonde hoofdsom.
 
+- Geldigheid (sinds versie 16): bestaande begrippen gelden per onderneming. Marktbegrippen
+  met bron D/H zijn optioneel en volgen hun publicatiedag; rente, ERP en indexrendement
+  gelden per slotkoersvaluta. Er is geen maximale ouderdom en geen handmatige bronkeuze.
+
 - Ondernemingsdefinities (sinds versie 15, catalogus-ondernemingsdefinitie): geen definitie
   noemt een onderneming; underlying resultaat en guidance volgen de definitie van de
   onderneming zelf.
@@ -76,7 +80,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 15
+CATALOG_VERSION = 16
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -474,3 +478,52 @@ CATALOG: tuple[Concept, ...] = (
         "E",
     ),
 )
+
+
+MARKET_CONCEPTS = (
+    Concept(
+        "risicovrije_rente",
+        "Risicovrije rente",
+        "fractie",
+        None,
+        PeriodRequirement("publicatiedag", reference_date=True),
+        "D/H",
+        validity="valuta",
+    ),
+    Concept(
+        "erp",
+        "Equity risk premium (ERP)",
+        "fractie",
+        None,
+        PeriodRequirement("publicatiedag", reference_date=True),
+        "D/H",
+        validity="valuta",
+    ),
+    Concept(
+        "impliciet_indexrendement",
+        "Impliciet rendement van een brede index; noem de index in de reden",
+        "fractie",
+        None,
+        PeriodRequirement("publicatiedag", reference_date=True),
+        "D/H",
+        validity="valuta",
+    ),
+    Concept(
+        "wettelijk_belastingtarief",
+        "Wettelijk belastingtarief",
+        "fractie",
+        None,
+        PeriodRequirement("publicatiedag", reference_date=True),
+        "D/H",
+    ),
+    Concept(
+        "ongeleverde_sectorbeta",
+        "Ongeleverde sectorbèta zonder kascorrectie; noem de bronsector in de reden",
+        "verhouding",
+        None,
+        PeriodRequirement("publicatiedag", reference_date=True),
+        "D/H",
+    ),
+)
+CATALOG += MARKET_CONCEPTS
+MARKET_KEYS = frozenset(c.key for c in MARKET_CONCEPTS)

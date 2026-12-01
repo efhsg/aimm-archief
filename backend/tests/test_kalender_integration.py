@@ -38,7 +38,6 @@ from aimm.evidence.contracts import (
     FiscalPeriod,
     FiscalPeriodInput,
     InvalidFiscalPeriodError,
-    MissingProviderIdentifierError,
 )
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
 
@@ -413,7 +412,7 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
     assert (asml_view.result.confirmations, asml_view.result.uncoupled) == ((), ())
 
 
-def test_twee_geldige_eodhd_identifiers_is_een_fout_zonder_request(
+def test_ambigue_slotkoersnotering_laat_valutabegrippen_leeg_met_reden(
     runtime: Runtime, capsys: pytest.CaptureFixture[str], test_database_url: str
 ) -> None:
     security_id = _security(runtime, AHOLD, (("eodhd", "AD.AS"),), ())
@@ -421,10 +420,16 @@ def test_twee_geldige_eodhd_identifiers_is_een_fout_zonder_request(
 
     status, out, err = _cli(runtime, capsys, "bevestiging", str(security_id))
 
-    assert (status, out) == (1, "")
-    assert err
-    with pytest.raises(MissingProviderIdentifierError):
-        use_cases.confirmation(runtime.securities, runtime.evidence, security_id, _NOW)
+    assert status == 0, err
+    assert "slotkoersnotering" in out
+    view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, _NOW)
+    rows = [
+        r
+        for r in view.overview.rows
+        if r.concept in {"risicovrije_rente", "erp", "impliciet_indexrendement"}
+    ]
+    assert len(rows) == 3
+    assert all(not r.values and r.reason and "slotkoersnotering" in r.reason for r in rows)
 
 
 def test_twee_noteringen_elk_met_een_bron_geven_beide_bronwaarden_in_het_snapshot(
