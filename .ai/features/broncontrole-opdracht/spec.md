@@ -11,6 +11,7 @@ snapshotpeildatum en extractie. Ontwerp volgens [ui.md](../../../.claude/rules/u
 
 1. **Starten.** Toon de eerste bronpost in ‘Eerste broncontrole’. De primaire knop ‘Laat <post> controleren’ en
    `POST …/analyses/{run_id}/broncontrole` (202) vereisen afstand voor die post in `opening`.
+   Is de eerste bronpost geen `opening`-post, dan toont Analyse geen knop.
    Starten, overnemen en afwijzen volgen Analyse-toegang en aandeel-/runcontrole.
    Application bewaart en actualiseert alleen de laatste opdracht per run.
 2. **Uitvoeren.** Eén JSON-beurt met alleen postdefinitie, peildatum, huidige waarde en passages als invoer.
@@ -24,9 +25,6 @@ snapshotpeildatum en extractie. Ontwerp volgens [ui.md](../../../.claude/rules/u
 5. **Overnemen.** `Runs.maak` wijzigt in de variant alleen de post uit het getoonde, open voorstel. Reden
    ‘Broncontrole: <berekening> · <vindplaats uit 4>’. Start de aanbevelingsopdracht zoals bij een nieuwe analyse.
    ‘Overgenomen’ linkt steeds naar dezelfde variant. ‘Niet overnemen’ sluit het voorstel zonder wijziging.
-6. **Postentabel.** Analyse en PDF tonen alle bronposten uit de run, met afstandsstatus ‘niet van toepassing’ bij
-   vastgelegde nul. ‘Alle posten (n)’ telt bronrijen in Analyse en vervangt de vaste kop uit Data-eisen naar
-   gevoeligheid (resultaat 5). De buffer staat apart.
 
 ## Buiten deze opdracht
 
@@ -41,14 +39,12 @@ Snapshot- of bronkeuzewijzigingen, meerdere posten tegelijk, extra webzoeken.
   Na profielwijziging verschilt alleen de overgenomen post in effectieve invoer. Overname na afwijzing maakt
   geen variant. Een ingehaalde opdracht wijzigt status noch voorstel van haar opvolger.
 - `sh scripts/check.sh` slaagt. Frontendtypen uit OpenAPI.
-- Ketenstap en map `broncontrole-opdracht`. Meld na overname URL’s van variant en geldig, open omzetvoorstel.
+- Ketenstap en map `broncontrole-opdracht`. Meld na overname URL’s van variant en geldig omzetvoorstel.
   Toets het voorstel aan bronpassages volgens 2.
 
 ## Beoordeelbare acceptatie
 
 Lees waarde, vindplaats, afwijking en tegenrichting zonder document. Bedien knoppen op de breedtes uit ui.md.
-P/FCFE toont ‘Alle posten (5)’ in Analyse en dezelfde vijf bronrijen in PDF. De Ahold-fixture toont in beide
-minderheidsbelangen op nul als ‘niet van toepassing’.
 
 ## Beschermde invarianten
 
