@@ -69,11 +69,11 @@ def _advies(raw: dict[str, Any] | None = None) -> AanbevelingInput:
 
 def test_geldig_advies_en_kopen_alleen_met_q() -> None:
     run = rapportinvoer().run
-    assert geldigheid(run, _advies(), ACTUEEL)
-    assert geldigheid(run, replace(_advies(), uitkomst="KOPEN"), ACTUEEL)
+    assert geldigheid(run, _advies())
+    assert geldigheid(run, replace(_advies(), uitkomst="KOPEN"))
     slecht = replace(run, uitvoer={**run.uitvoer, "q_toets": {"status": "q niet gehaald"}})
     with pytest.raises(ValueError, match="KOPEN vereist q gehaald"):
-        geldigheid(slecht, replace(_advies(), uitkomst="KOPEN"), ACTUEEL)
+        geldigheid(slecht, replace(_advies(), uitkomst="KOPEN"))
 
 
 @pytest.mark.parametrize(
@@ -87,7 +87,7 @@ def test_weigeringen(verandering: Any, reden: str) -> None:
     raw = advies_json()
     verandering(raw)
     with pytest.raises(ValueError, match=reden):
-        geldigheid(rapportinvoer().run, _advies(raw), ACTUEEL)
+        geldigheid(rapportinvoer().run, _advies(raw))
 
 
 class Omgeving:

@@ -841,6 +841,7 @@ function RecommendationOrder({ run, securityId, onLocked, onStarted }: {
   return <>
     {order?.status === "bezig" && <StatusLine>Wordt opgesteld · gestart {formatDateTime(order.gestart)}</StatusLine>}
     {order?.status === "mislukt" && <p role="alert"><Badge>mislukt</Badge> {order.reden} · {formatDateTime(order.gestart)}</p>}
+    {order?.status === "gereed" && order.reden && <p className="muted">{order.reden}</p>}
     <button type="button" className="btn-primary" disabled={busy} onClick={start}>
       {run.aanbevelingen.length ? "Opnieuw opstellen" : "Aanbeveling opstellen"}
     </button>

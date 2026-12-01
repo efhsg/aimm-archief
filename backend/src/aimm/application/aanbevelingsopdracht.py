@@ -148,15 +148,12 @@ def _wacht_op_passages(
             if laatste is None or laatste.id != opdracht.id:
                 return None
             actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
-            if actueel.status != "actueel":
-                raise ValueError(
-                    "Documenten niet actueel: " + (actueel.reason or ", ".join(actueel.missing))
-                )
             passages = dossier.evidence.aanbevelingspassages(run.effect_id, peildatum)
-            if any(p.document_id == actueel.document_id for p, _ in passages):
+            # Zonder (uitgelezen) nieuwste document gaat de opdracht door met wat er is.
+            if actueel.document_id is None or any(
+                p.document_id == actueel.document_id for p, _ in passages
+            ):
                 return passages
-            if actueel.document_id is None:
-                raise ValueError("Document van de nieuwste verwachte periode ontbreekt")
             document, _ = dossier.evidence.extraction_source(run.effect_id, actueel.document_id)
             if document.extraction is None or document.extraction.status != "bezig":
                 if (
@@ -168,9 +165,9 @@ def _wacht_op_passages(
                     # opdracht en actualiteit opnieuw, in een nieuwe transactie.
                     hertoets_na_extractie = True
                     continue
-                raise ValueError("Geen passages uit de nieuwste verwachte periode")
+                return passages
         # Een andere opdracht kan het document al hebben toegevoegd; hergebruik haar extractie.
         resterend = deadline - monotonic()
         if resterend <= 0:
-            raise ValueError("Wachttijd op extractie van de nieuwste verwachte periode verstreken")
+            return passages
         sleep(min(_POLL_INTERVAL, resterend))
