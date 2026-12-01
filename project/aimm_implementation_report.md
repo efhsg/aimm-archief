@@ -4501,3 +4501,16 @@ Controles:
 Open: de aangewezen `project/aimm_development_standards.md` bestaat niet; de bestaande
 `.claude/rules/coding-standards.md` en Securities-grenzen zijn gevolgd. Er is geen
 specwijziging of wijziging aan bestaande opgeslagen runs/snapshots uitgevoerd.
+
+## Merge en deploy refactor/02a-principes (1 december 2026)
+
+Marktinvoer vereenvoudigd na `/toets-principes`: valuta en een oudere schuldbron worden een
+opmerking in de bèta-reden, één zoekfunctie op het snapshot vervangt drie kopieën, en de live
+ketenstap `marktinvoer` met zijn proefscript vervalt.
+
+- Branchcommit `cb386a8`; merge-commit `a92f076`.
+- `sh scripts/check.sh` op de branch: `LAAG 1 GESLAAGD`, 846 eenheidstests. De integratiesuite
+  draaide niet vóór de merge: de worktree-setup vanuit PromptManager bereikte de agent-Engine niet.
+- Release-log `artifacts/release-20261201T190112Z.log`; deploy-log
+  `artifacts/deploy-20261201T190121Z.log`.
+- `DEPLOY GESLAAGD: aimm-dev op a92f076`.
