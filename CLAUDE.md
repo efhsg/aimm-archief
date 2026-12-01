@@ -14,6 +14,7 @@ gegevens uit publieke bronnen **halen**, **normaliseren**, lokaal **opslaan**, *
 - **Geen knellende poorten, contracten of regels.** Een stap meldt wat ontbreekt en gaat door waar
   hij kan. Kwaliteit komt uit het doel van de agent, niet uit nog een controle.
 - **Kijken, denken, doen.** Eerst nagaan wat er is, dan de kleinste stap kiezen, dan uitvoeren.
+- **Alleen essentiële tests**, en alleen de tests draaien die een wijziging raakt ([testing.md](.claude/rules/testing.md)).
 
 Toetsen: `/toets-principes`. Dit geldt voor elke agent, loop en AI-run in AIMM.
 
