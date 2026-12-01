@@ -1160,6 +1160,23 @@
               "format": "uuid",
               "title": "Security Id"
             }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Id"
+            }
           }
         ],
         "responses": {
@@ -1265,6 +1282,22 @@
                 }
               ],
               "title": "Source Description"
+            }
+          },
+          {
+            "name": "source_url",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Url"
             }
           }
         ],
@@ -1616,6 +1649,23 @@
               "type": "string",
               "format": "uuid",
               "title": "Document Id"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Id"
             }
           }
         ],
@@ -2026,6 +2076,23 @@
               "maximum": 2147483647,
               "minimum": 1,
               "title": "Position"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Id"
             }
           }
         ],
@@ -5258,7 +5325,9 @@
             "type": "string",
             "enum": [
               "bedrag",
-              "aantal"
+              "aantal",
+              "fractie",
+              "verhouding"
             ],
             "title": "Unit"
           },
@@ -5565,7 +5634,9 @@
             "type": "string",
             "enum": [
               "bedrag",
-              "aantal"
+              "aantal",
+              "fractie",
+              "verhouding"
             ],
             "title": "Unit"
           },
@@ -6080,7 +6151,14 @@
             "title": "Detail"
           },
           "gevolgen": {
-            "$ref": "#/components/schemas/VerwijdergevolgenResponse"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerwijdergevolgenResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6089,7 +6167,7 @@
           "gevolgen"
         ],
         "title": "DocumentDeleteConflictResponse",
-        "description": "409: de actuele gevolgen; bevestig opnieuw met precies deze uitkomst en aantallen."
+        "description": "409: gewijzigde gevolgen, of een gebruikte valutabron (`gevolgen` is dan None)."
       },
       "DocumentIngetrokkenResponse": {
         "properties": {
@@ -7048,7 +7126,9 @@
             "type": "string",
             "enum": [
               "bedrag",
-              "aantal"
+              "aantal",
+              "fractie",
+              "verhouding"
             ],
             "title": "Unit"
           },
@@ -8462,6 +8542,21 @@
               }
             ],
             "title": "Corrects"
+          },
+          "validity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "onderneming",
+                  "valuta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validity"
           }
         },
         "additionalProperties": false,
@@ -8525,7 +8620,9 @@
             "type": "string",
             "enum": [
               "bedrag",
-              "aantal"
+              "aantal",
+              "fractie",
+              "verhouding"
             ],
             "title": "Unit"
           },
@@ -9988,6 +10085,40 @@
               }
             ],
             "title": "On Date"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "type": "object",
@@ -10083,7 +10214,9 @@
             "enum": [
               "bedrag",
               "aantal",
-              "bedrag_per_aandeel"
+              "bedrag_per_aandeel",
+              "fractie",
+              "verhouding"
             ],
             "title": "Unit"
           },
@@ -10200,7 +10333,9 @@
             "type": "string",
             "enum": [
               "bedrag",
-              "aantal"
+              "aantal",
+              "fractie",
+              "verhouding"
             ],
             "title": "Unit"
           },

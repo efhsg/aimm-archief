@@ -1,0 +1,42 @@
+[
+  {
+    "concept": "risicovrije_rente",
+    "period": "2026-11-19",
+    "value": "0.035014",
+    "source_url": "https://data.ecb.europa.eu/data/datasets/YC/YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y",
+    "text": "Aangeleverde bronnotitie: ECB-rentecurve, 19 november 2026. Tienjaars spotrente 3,4415%, continu samengesteld.",
+    "reason": "ECB 19 november 2026: exp(0,034415) - 1 = 0,035014 (afgerond)."
+  },
+  {
+    "concept": "erp",
+    "period": "2026-11-01",
+    "value": "0.0463",
+    "source_url": "https://pages.stern.nyu.edu/~adamodar/",
+    "text": "Aangeleverde bronnotitie: Damodaran, 1 november 2026. Impliciete aandelenrisicopremie 4,41%, met opslag 0,22% bij een defaultvrije risicovrije rente.",
+    "reason": "Damodaran 1 november 2026: 4,41% + 0,22% = 4,63%."
+  },
+  {
+    "concept": "ongeleverde_sectorbeta",
+    "period": "2026-01-09",
+    "value": "0.70",
+    "source_url": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/betaEurope.xls",
+    "text": "Aangeleverde bronnotitie: Damodaran Europa, volledige gegevensupdate 9 januari 2026 (https://pages.stern.nyu.edu/adamodar/New_Home_Page/datacurrent.html). betaEurope.xls, rij Retail (Grocery and Food), kolom Unlevered beta: 34 ondernemingen, 0,70 zonder kascorrectie; kasgecorrigeerd 0,75.",
+    "reason": "Damodaran Europa, volledige gegevensupdate 9 januari 2026: betaEurope.xls, rij Retail (Grocery and Food), kolom Unlevered beta: ongeleverde sectorbèta 0,70 zonder kascorrectie."
+  },
+  {
+    "concept": "wettelijk_belastingtarief",
+    "period": "2025-12-17",
+    "value": "0.258",
+    "source_url": "https://open.overheid.nl/documenten/c3d48c04-1009-4ffe-a54b-cebf13427ab5/file#page=22",
+    "text": "Aangeleverde bronnotitie: Ministerie van Financiën, Belangrijkste wijzigingen belastingen 2026, gepubliceerd op 17 december 2025 (https://www.rijksoverheid.nl/documenten/2025/12/17/belangrijkste-wijzigingen-belastingen-2026). PDF-pagina 22, tabel 26, tweede schijf vennootschapsbelasting voor 2026: 25,8%.",
+    "reason": "Ministerie van Financiën, publicatie 17 december 2025, PDF-pagina 22, tabel 26, tweede schijf voor 2026: wettelijk tarief 25,8%."
+  },
+  {
+    "concept": "impliciet_indexrendement",
+    "period": "2026-03-10",
+    "value": "0.078",
+    "source_url": "https://value-trust.com/images/valuetrust/20251231_European_Capital_Market_Study_Website.pdf#page=13",
+    "text": "Aangeleverde bronnotitie: ValueTrust European Capital Market Study, publicatie 10 maart 2026, PDF-pagina 13. Impliciet rendement STOXX Europe 600: 7,8%.",
+    "reason": "ValueTrust, publicatie 10 maart 2026, p. 13: brede index STOXX Europe 600, impliciet rendement 7,8%."
+  }
+]

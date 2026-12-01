@@ -211,7 +211,10 @@ def _observation_parser(commands: argparse._SubParsersAction[argparse.ArgumentPa
         "--begrip", required=True, metavar="sleutel", help="begrip uit de catalogus"
     )
     record.add_argument(
-        "--periode", required=True, metavar="label", help="label uit de kalender: 2025 of 2025-Q1"
+        "--periode",
+        required=True,
+        metavar="label",
+        help="kalenderlabel, of publicatiedag JJJJ-MM-DD bij een marktbegrip",
     )
     record.add_argument("--waarde", required=True, metavar="getal", help="het volledige getal")
     record.add_argument("--valuta", metavar="code", help="verplicht bij een bedrag, zoals EUR")
@@ -712,7 +715,9 @@ def _disputed(disputed: DisputedValue | None) -> str:
 
 
 def _where(period: ReportingPeriod | None, on_date: date | None) -> str:
-    return f"{period.kind} {period.label}" if period is not None else f"op {on_date}"
+    if period is not None:
+        return f"{period.kind} {period.label}"
+    return f"op {on_date}" if on_date is not None else "zonder publicatiedag"
 
 
 def _confirmation_line(item: Confirmation, row: OverviewRow | None) -> str:
@@ -775,8 +780,8 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
     checks = view.overview.checks
     lines.append(f"Bronregel {SOURCE_RULE}; controles ({len(checks)}):")
     lines += [f"  {_check_line(check)}" for check in checks]
-    rows: dict[CombinationKey, OverviewRow] = {
-        (row.concept, row.period or _on_date(row)): row for row in view.overview.rows
+    rows: dict[tuple[str, ReportingPeriod | date | None], OverviewRow] = {
+        (row.concept, row.period or row.on_date): row for row in view.overview.rows
     }
     shown: set[CombinationKey] = set()
     for item in result.confirmations:
@@ -791,9 +796,12 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
     for row_key, row in rows.items():
         if row_key not in shown:
             lines.append(f"{row.concept} {_where(row.period, row.on_date)}: {row.status}")
+            if row.reason is not None:
+                lines.append(f"  {row.reason}")
+            lines += [f"  {_source_line(value.value)}" for value in row.values]
             if row.notice is not None:
                 lines.append(f"  {row.notice}")
-            current = view.choices.get(row_key)
+            current = None if row_key[1] is None else view.choices.get((row_key[0], row_key[1]))
             if current is not None:
                 lines.append(_current_choice_line(current))
             lines += _row_lines(row)

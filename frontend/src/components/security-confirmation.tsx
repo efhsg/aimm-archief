@@ -53,10 +53,10 @@ type Run = <T>(work: (signal: AbortSignal) => Promise<T>, done: (result: T) => s
 
 type Draft = {
   reason: string; picked: string | null;
-  observation: { document: string; position: string; value: string; currency: string; corrects: string };
+  observation: { document: string; position: string; value: string; currency: string; corrects: string; published: string };
 };
 const EMPTY_DRAFT: Draft = {
-  reason: "", picked: null, observation: { document: "", position: "", value: "", currency: "", corrects: "" },
+  reason: "", picked: null, observation: { document: "", position: "", value: "", currency: "", corrects: "", published: "" },
 };
 
 const SOURCE_LABEL: Record<SourceValueInfo["source"], string> = {
@@ -121,9 +121,9 @@ function valueKey(value: SourceValueInfo): string {
 
 // De leesweergave van het document op deze pagina of passage, in het dossier van het effect
 // van het document.
-function readerHref(observation: ObservationInfo): string {
+function readerHref(observation: ObservationInfo, securityId: string): string {
   const query = new URLSearchParams({ document: observation.document_id, positie: String(observation.position) });
-  return `/aandelen/${encodeURIComponent(observation.document_security_id)}?${query.toString()}`;
+  return `/aandelen/${encodeURIComponent(securityId)}?${query.toString()}`;
 }
 
 // De bestaande zin over volledigheid; ook Te doen in het overzicht gebruikt hem.
@@ -341,7 +341,8 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
   // De boekjaren, nieuwste eerst; Toon kiest standaard het nieuwste.
   const fiscalYears = confirmation.calendar.filter((period) => period.kind === "boekjaar")
     .sort((a, b) => b.end.localeCompare(a.end));
-  const options = [...fiscalYears.map((period) => `jaar|${period.label}`), "aandacht", "alles"];
+  const options = fiscalYears.length === 0 ? ["alles", "aandacht"]
+    : [...fiscalYears.map((period) => `jaar|${period.label}`), "aandacht", "alles"];
   const currentKeys = new Set(confirmation.rows.map(rowKey));
   const activeRow = form ? confirmation.rows.find((row) => rowKey(row) === form.key) ?? formRow : null;
   const groups = CONFIRMATION_GROUPS.map((group) => {
@@ -389,7 +390,7 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
         </div>
       )}
       </div>
-      {confirmation.calendar.length === 0 && form === null ? null : <>
+      <>
         <div className="confirmation-bar">
           {(confirmed || counted) && <p className="muted toolbar-text">{[confirmed, counted].filter(Boolean).join(" · ")}</p>}
           {confirmation.checks.length > 0 && (
@@ -445,7 +446,7 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
           </Fragment>;
         })}
         <p className="card-note">Een eenduidige ESEF-waarde telt automatisch; bij een herpresentatie telt de filing over de laatste verslagperiode. EODHD is daarnaast informatief; zonder ESEF en document telt een EODHD-jaarwaarde automatisch. EODHD-kwartalen van een afgesloten boekjaar tellen automatisch als ze binnen de afronding optellen tot de getelde ESEF- of documentwaarde van het jaar; die jaarsom bewijst het totaal, niet elk kwartaal.</p>
-      </>}
+      </>
       {ask && <Question ask={ask} onClose={() => setAsk(null)} />}
     </section>
   );
@@ -466,7 +467,8 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
   const open = form?.key === key ? form : null;
   const documentValue = row.values.some((value) => value.source === "document");
   // De waarnemings- en correctieroute blijft ook bij leidend, bevestigd en conflict bereikbaar.
-  const canObserve = row.period_label !== null && !(row.status === "één bron" && documentValue);
+  const canObserve = (row.unit === "fractie" || row.unit === "verhouding" || row.period_label !== null)
+    && !(row.status === "één bron" && documentValue);
   const primary = row.choice_needed ? "choice" : canObserve ? "observation" : "details";
   // Alleen een regel met werk krijgt een knop; elke andere een rustige tekstlink.
   const work = row.status === "ontbrekend" || row.choice_needed || row.attention !== null;
@@ -557,7 +559,8 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !current) return;
-    const period = row.period_label ?? "";
+    const period = row.unit === "fractie" || row.unit === "verhouding"
+      ? observation.published : row.period_label ?? "";
     switch (form.kind) {
       case "observation": {
         const corrects = observation.corrects === "esef" || observation.corrects === "eodhd" ? observation.corrects : null;
@@ -612,7 +615,7 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
                     onChange={() => setPicked(valueKey(value))} />
                   <span>{COLUMN[value.source]} <span className="mono">{show(value)}</span> ·{" "}
                     {value.observation ? (
-                      <Link href={readerHref(value.observation)} title="Openen in de leesweergave">
+                      <Link href={readerHref(value.observation, securityId)} title="Openen in de leesweergave">
                         {value.observation.location}</Link>
                     ) : <span className="muted">{value.source_path}</span>}
                     {value.disputed && (
@@ -635,6 +638,11 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
               <p className="muted">Een waarde van alleen EODHD telt niet en is niet te kiezen; leg een documentwaarde vast.</p>
             )}
             <div className="field-grid">
+              {(row.unit === "fractie" || row.unit === "verhouding") && <div>
+                <label htmlFor={`${id}-published`}>Publicatiedag</label>
+                <input id={`${id}-published`} type="date" value={observation.published} disabled={busy}
+                  onChange={(event) => setObservation({ ...observation, published: event.target.value })} />
+              </div>}
               <div><label htmlFor={`${id}-document`}>Document</label>
                 <select id={`${id}-document`} value={observation.document} disabled={busy}
                   onChange={(event) => setObservation({ ...observation, document: event.target.value })}>
@@ -659,7 +667,8 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
                 </select></div>
             </div>
           </>}
-          <label htmlFor={`${id}-reason`}>Reden</label>
+          <label htmlFor={`${id}-reason`}>{row.concept === "impliciet_indexrendement" ? "Reden, met brede index"
+            : row.concept === "ongeleverde_sectorbeta" ? "Reden, met bronsector" : "Reden"}</label>
           <input id={`${id}-reason`} className="row-reason" value={reason} disabled={busy}
             onChange={(event) => setReason(event.target.value)} />
           <div className="actions">
@@ -671,14 +680,15 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
           {error && <p role="alert">{error}</p>}
         </form>
       )}
-      {current && <RowFacts row={row} form={form} show={show} canObserve={canObserve} onForm={onForm} />}
+      {current && <RowFacts securityId={securityId} row={row} form={form} show={show} canObserve={canObserve} onForm={onForm} />}
     </div>
   );
 }
 
 // De toelichting van een regel in zijn blok: reden, aandacht, controles, waarnemingen,
 // de keuze met haar geschiedenis en ingetrokken waarnemingen, met de andere handelingen.
-function RowFacts({ row, form, show, canObserve, onForm }: {
+function RowFacts({ row, form, show, canObserve, onForm, securityId }: {
+  securityId: string;
   row: ConfirmationRow; form: Form; show: Show; canObserve: boolean; onForm: (form: Form | null) => void;
 }) {
   const key = form.key;
@@ -705,7 +715,7 @@ function RowFacts({ row, form, show, canObserve, onForm }: {
         <ul>{observed.map(({ value, observation }) => (
           <li key={observation.id}>
             Waarneming: document <span className="mono">{show(value)}</span> —{" "}
-            <Link href={readerHref(observation)} title="Openen in de leesweergave">{observation.location}</Link>
+            <Link href={readerHref(observation, securityId)} title="Openen in de leesweergave">{observation.location}</Link>
             <span className="muted"> · {observation.reason}</span>
             {value.disputed && (
               <span className="muted"> · corrigeert {SOURCE_LABEL[value.disputed.source]} {groupDigits(value.disputed.value)}</span>

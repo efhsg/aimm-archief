@@ -494,9 +494,10 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
 // `open` opent bij het laden de leesweergave van één document op een beginpositie, zoals
 // de vindplaats van een waarneming in de bevestiging.
 export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked, onReport }: {
-  securityId: string; open?: { documentId: string; position: number } | null; visit?: number;
+  securityId: string; open?: { documentId: string; position: number; snapshotId?: string } | null; visit?: number;
   onLocked: () => void; onReport?: (report: PartReport) => void;
 }) {
+  const [sourceUrl, setSourceUrl] = useState("");
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [action, setAction] = useState<Action>({ status: "idle" });
   const [file, setFile] = useState<File | null>(null);
@@ -508,6 +509,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useState<string | null>(open?.documentId ?? null);
   const [start, setStart] = useState(open);
+  const [historical, setHistorical] = useState<ListState>({ status: "loading" });
   // Telt de klikken op een treffer: elke klik maakt de lezer opnieuw aan op de beginpositie,
   // ook als het dezelfde treffer is en de lezer intussen elders staat.
   const [opened, setOpened] = useState(0);
@@ -535,7 +537,8 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
         setList({ status: "ready", documents, read: reload });
         // Het geopende document blijft open zolang het in de lijst staat; de lezer verschijnt
         // alleen bij een gereed uitgelezen document.
-        setReading((id) => documents.some((item) => item.id === id) ? id : null);
+        setReading((id) => documents.some((item) => item.id === id) ||
+          (id === open?.documentId && open.snapshotId) ? id : null);
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
@@ -544,7 +547,25 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
       },
     );
     return () => controller.abort();
-  }, [securityId, reload]);
+  }, [securityId, reload, open?.documentId, open?.snapshotId]);
+
+  // Alleen de aangeklikte historische bron gebruikt snapshottoegang. Deze lijst is
+  // geen dossierlijst: de actuele slotkoersvaluta kan inmiddels zijn veranderd.
+  useEffect(() => {
+    if (!start?.snapshotId) return;
+    const controller = new AbortController();
+    listDocuments(securityId, controller.signal, start.snapshotId).then(
+      (documents) => {
+        if (!controller.signal.aborted) setHistorical({ status: "ready", documents, read: reload });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) locked.current();
+        else setHistorical({ status: "error", message: errorMessage(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [securityId, start?.snapshotId, reload]);
 
   // Elke nieuwe lijst met een document `bezig` plant de volgende verversing.
   useEffect(() => {
@@ -579,7 +600,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
       return;
     }
     const known = list.status === "ready" ? new Set(list.documents.map((item) => item.id)) : new Set<string>();
-    run(`${file.name} toevoegen…`, (signal) => addDocument(securityId, file, chosen, signal), (added) => {
+    run(`${file.name} toevoegen…`, (signal) => addDocument(securityId, file, chosen, signal, sourceUrl.trim()), (added) => {
       setFile(null);
       setSource(EMPTY_SOURCE);
       if (input.current) input.current.value = "";
@@ -667,7 +688,8 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
 
   function download(document: DocumentInfo) {
     if (action.status === "busy") return;
-    run(`${document.filename} ophalen…`, (signal) => downloadDocument(securityId, document.id, signal), (blob) => {
+    run(`${document.filename} ophalen…`, (signal) => downloadDocument(securityId, document.id, signal,
+      start?.documentId === document.id ? start.snapshotId : undefined), (blob) => {
       const url = URL.createObjectURL(blob);
       const link = window.document.createElement("a");
       link.href = url;
@@ -690,8 +712,10 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   const busy = action.status === "busy";
   const readingFigures = list.status === "ready" && (list.read !== reload ||
     list.documents.some((item) => item.figures?.status === "bezig"));
-  const reader = list.status === "ready"
-    ? list.documents.find((item) => item.id === reading && item.extraction?.status === "gereed") : undefined;
+  const readerList = start?.snapshotId ? historical : list;
+  const reader = readerList.status === "ready"
+    ? readerList.documents.find((item) => item.id === reading &&
+      (start?.snapshotId || item.extraction?.status === "gereed")) : undefined;
 
   // Een document openen of sluiten. Openen leest de lijst opnieuw, zodat de lezer de
   // actuele extractie toont.
@@ -738,6 +762,9 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
             <input id="document-file" ref={input} type="file"
               accept="application/pdf,text/html,text/plain,.pdf,.html,.htm,.txt"
               disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAction({ status: "idle" }); }} />
+            <label htmlFor="document-source-url">Bron-URL bij dit bestand</label>
+            <input id="document-source-url" type="url" value={sourceUrl} disabled={busy}
+              onChange={(event) => setSourceUrl(event.target.value)} />
             <SourceFields id="document-source" draft={source} disabled={busy} onChange={setSource} />
             <button type="submit" className="btn-primary" disabled={!file || !completeSource(source) || busy}>Toevoegen</button>
           </form>
@@ -833,10 +860,12 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
                       type: document.source_type, description: document.source_description ?? "" } })}>
                     Brontype wijzigen
                   </button>
+                  {!(start?.snapshotId && start.documentId === document.id) && (
                   <button type="button" className="link" disabled={busy} onClick={() => download(document)}
                     title={`Downloaden: ${document.filename}`}>
                     Downloaden
                   </button>
+                  )}
                   <button type="button" className="link link-danger" disabled={busy}
                     aria-expanded={confirming === document.id}
                     title={`Verwijderen: ${document.filename}`} onClick={() => setConfirming(document.id)}>
@@ -864,15 +893,36 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
         </ul>
       )}
       </div>
-      {reader?.extraction && (
+      {start?.snapshotId && historical.status === "error" && (
+        <div className="area-reader" role="alert">
+          <p>{historical.message}</p>
+          <button type="button" onClick={() => setReload((value) => value + 1)}>Opnieuw proberen</button>
+        </div>
+      )}
+      {reader && (
         <div className="area-reader">
+          {start?.snapshotId && (
+            <button type="button" disabled={busy} onClick={() => download(reader)}>Downloaden</button>
+          )}
+          {reader.extraction?.status === "gereed" ? (
           <DocumentReader key={`${reader.id}-${opened}`}
-            securityId={securityId} documentId={reader.id}
+            securityId={securityId} documentId={reader.id} snapshotId={start?.documentId === reader.id ? start.snapshotId : undefined}
             filename={reader.filename} pdf={reader.media_type === "application/pdf"}
             total={reader.extraction.item_count ?? 1}
             start={start?.documentId === reader.id ? start.position : 1}
             reveal={start?.documentId === reader.id} onLocked={onLocked}
             onClose={() => { setStart(null); setReading(null); }} />
+          ) : (
+            <section id={`reader-${reader.id}`} className="document-reader" aria-label={`Bron van ${reader.filename}`}>
+              <div className="reader-head">
+                <h4>{reader.filename}</h4>
+                <button type="button" className="link" onClick={() => { setStart(null); setReading(null); }}>Sluiten</button>
+              </div>
+              <p>{reader.media_type === "application/pdf" ? "Pagina" : "Passage"} {start?.position ?? 1}
+                {reader.extraction?.item_count != null && ` van ${reader.extraction.item_count}`}</p>
+              <p>{extractionLabel(reader)} Open het oorspronkelijke bestand via Downloaden.</p>
+            </section>
+          )}
         </div>
       )}
       </div>

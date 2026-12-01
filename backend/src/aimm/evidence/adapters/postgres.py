@@ -187,7 +187,7 @@ _CITATION_COLUMNS = "id, document_id, position, extraction_run, location, text, 
 _DOCUMENT_COLUMNS = (
     "d.id, d.security_id, d.filename, d.media_type, d.size_bytes, d.sha256, d.added_at, "
     f"d.source_type, d.source_description, {_EXTRACTION_COLUMNS}, w.withdrawn_at, "
-    f"d.charset, {_ORIGINS} AS origins, {_LATEST_FIGURE_RUN} AS figures"
+    f"d.charset, {_ORIGINS} AS origins, {_LATEST_FIGURE_RUN} AS figures, d.validity_currency"
 )
 _DOCUMENTS = (
     "evidence.documents d LEFT JOIN evidence.document_extractions x ON x.document_id = d.id "
@@ -273,6 +273,7 @@ def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
         charset=row[20],
         origins=tuple(_to_origin(origin) for origin in row[21]),
         figures=None if row[22] is None else _to_figure_run(row[22]),
+        validity_currency=row.validity_currency,
     )
 
 
@@ -422,7 +423,7 @@ _OBSERVATION_COLUMNS = (
     "d.security_id AS document_security_id, d.filename, d.media_type, o.position, o.reason, "
     "o.recorded_at, o.disputed_source, o.disputed_origin, o.disputed_path, o.disputed_value, "
     "w.withdrawn_at, w.reason AS withdrawal_reason, o.figure_run_id, o.figure_line, "
-    "o.figure_column, o.figure_shown, o.figure_scale"
+    "o.figure_column, o.figure_shown, o.figure_scale, o.validity"
 )
 _OBSERVATIONS = (
     "evidence.manual_observations o JOIN evidence.documents d ON d.id = o.document_id "
@@ -438,7 +439,7 @@ def _to_observation(row: Row[*tuple[Any, ...]]) -> ManualObservation:
     # De CHECK-constraints garanderen dit; een afwijking is een fout, geen stille cast.
     if not (
         _is_financial_kind(row.period_kind)
-        and _is_financial_unit(row.unit)
+        and row.unit in ("bedrag", "aantal", "fractie", "verhouding")
         and _is_media_type(row.media_type)
     ):
         raise ValueError(f"Onbekende soort of eenheid in evidence.manual_observations {row.id}")
@@ -470,6 +471,7 @@ def _to_observation(row: Row[*tuple[Any, ...]]) -> ManualObservation:
         disputed=disputed,
         withdrawn_at=row.withdrawn_at,
         withdrawal_reason=row.withdrawal_reason,
+        validity=row.validity,
         figure=None
         if row.figure_run_id is None
         else FigureEvidence(
@@ -560,6 +562,15 @@ def _value_json(value: SnapshotValue) -> dict[str, object]:
                 "source_path": source.source_path,
                 "value": str(source.value),
                 **({"on_date": source.on_date.isoformat()} if source.on_date else {}),
+                **(
+                    {
+                        "document_id": str(source.document_id),
+                        "position": source.position,
+                        "reason": source.reason,
+                    }
+                    if source.document_id
+                    else {}
+                ),
             }
             for source in value.sources
         ],
@@ -672,8 +683,8 @@ def _period_from(value: Any) -> ReportingPeriod | None:
 
 
 def _snapshot_value_from(value: Any) -> SnapshotValue:
-    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel"] = _literal(
-        value["unit"], ("bedrag", "aantal", "bedrag_per_aandeel"), "unit"
+    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding"] = _literal(
+        value["unit"], ("bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding"), "unit"
     )
     origin: SnapshotOrigin = _literal(value["origin"], get_args(SnapshotOrigin), "origin")
     return SnapshotValue(
@@ -691,6 +702,9 @@ def _snapshot_value_from(value: Any) -> SnapshotValue:
                 source["source_path"],
                 Decimal(source["value"]),
                 _date_or_none(source.get("on_date")),
+                None if source.get("document_id") is None else UUID(source["document_id"]),
+                source.get("position"),
+                source.get("reason"),
             )
             for source in value["sources"]
         ),
@@ -1785,7 +1799,9 @@ class PostgresEvidenceStore:
         ).one_or_none()
         return None if row is None else DocumentPassage(row.document_id, row.position, row.text)
 
-    def search_passages(self, security_id: UUID, term: str, limit: int) -> PassageSearch:
+    def search_passages(
+        self, security_id: UUID, term: str, limit: int, document_ids: tuple[UUID, ...] | None = None
+    ) -> PassageSearch:
         structure = self._session.execute(
             text(text_search.TERM_STRUCTURE), {"term": term}
         ).scalar_one()
@@ -1812,7 +1828,8 @@ class PostgresEvidenceStore:
                 "FROM evidence.document_passages p CROSS JOIN q "
                 "JOIN evidence.documents d ON d.id = p.document_id "
                 "JOIN evidence.document_extractions x ON x.document_id = p.document_id "
-                "WHERE d.security_id = :security_id AND x.status = 'gereed' "
+                "WHERE ((CAST(:document_ids AS uuid[]) IS NULL AND d.security_id = :security_id) "
+                "OR d.id = ANY(CAST(:document_ids AS uuid[]))) AND x.status = 'gereed' "
                 "AND p.search_vector @@ q.query "
                 "ORDER BY rank DESC, d.added_at DESC, p.position, p.document_id "
                 "LIMIT :limit + 1), "
@@ -1834,6 +1851,7 @@ class PostgresEvidenceStore:
             ),
             {
                 "security_id": security_id,
+                "document_ids": None if document_ids is None else list(document_ids),
                 "query": query,
                 "limit": limit,
                 "options": text_search.HEADLINE_OPTIONS,
@@ -2143,14 +2161,16 @@ class PostgresEvidenceStore:
                 "period_kind, period_label, period_start, period_end, value, unit, currency, "
                 "document_id, position, reason, disputed_source, disputed_origin, "
                 "disputed_path, disputed_value, recorded_at, figure_run_id, figure_line, "
-                "figure_column, figure_shown, figure_scale) VALUES (:id, :company_id, "
+                "figure_column, figure_shown, figure_scale, validity) VALUES (:id, :company_id, "
                 ":concept, :period_kind, :period_label, :period_start, :period_end, :value, "
                 ":unit, :currency, :document_id, :position, :reason, :disputed_source, "
                 ":disputed_origin, :disputed_path, :disputed_value, :recorded_at, "
-                ":figure_run_id, :figure_line, :figure_column, :figure_shown, :figure_scale)"
+                ":figure_run_id, :figure_line, :figure_column, :figure_shown, "
+                ":figure_scale, :validity)"
             ),
             {
                 "id": observation.id,
+                "validity": observation.validity,
                 "company_id": observation.company_id,
                 "concept": observation.concept,
                 "period_kind": observation.period_kind,
@@ -2189,6 +2209,46 @@ class PostgresEvidenceStore:
             {"id": observation_id},
         ).one_or_none()
         return None if row is None else _to_observation(row)
+
+    def observation_in_snapshot(self, observation_id: UUID) -> bool:
+        return bool(
+            self._session.scalar(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM evidence.snapshots s, "
+                    "jsonb_array_elements(s.snapshot_values) v, "
+                    "jsonb_array_elements(coalesce(v->'sources', '[]')) b "
+                    "WHERE b->>'source' = 'document' AND b->>'origin' = :id)"
+                ),
+                {"id": str(observation_id)},
+            )
+        )
+
+    def currency_observations(self, currency: str) -> list[ManualObservation]:
+        rows = self._session.execute(
+            text(
+                f"SELECT {_OBSERVATION_COLUMNS} FROM {_OBSERVATIONS} "  # noqa: S608 — vaste tekst
+                "WHERE o.validity = 'valuta' AND o.currency = :currency "
+                "ORDER BY o.recorded_at, o.id"
+            ),
+            {"currency": currency},
+        )
+        return [_to_observation(row) for row in rows]
+
+    def currency_documents(self, currency: str) -> list[Document]:
+        rows = self._session.execute(
+            text(
+                f"SELECT {_DOCUMENT_COLUMNS} FROM {_DOCUMENTS} "  # noqa: S608 — vaste tekst
+                "WHERE d.validity_currency = :currency ORDER BY d.added_at DESC, d.id"
+            ),
+            {"currency": currency},
+        )
+        return [_to_document(row) for row in rows]
+
+    def share_document(self, document_id: UUID, currency: str) -> None:
+        self._session.execute(
+            text("UPDATE evidence.documents SET validity_currency = :currency WHERE id = :id"),
+            {"id": document_id, "currency": currency},
+        )
 
     def manual_observations(self, company_id: UUID) -> list[ManualObservation]:
         rows = self._session.execute(

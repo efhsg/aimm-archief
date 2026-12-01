@@ -84,7 +84,7 @@ from aimm.evidence.actualiteit import (
     periods_until,
     search_labels,
 )
-from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
+from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_CONCEPTS, MARKET_KEYS
 from aimm.evidence.completeness import (
     check_completeness,
     choosable,
@@ -196,6 +196,8 @@ from aimm.evidence.contracts import (
     MarketSummary,
     NormalizedFacts,
     ObservationInput,
+    OverviewRow,
+    OverviewValue,
     PassageNotFoundError,
     PassageSearch,
     PeriodProposal,
@@ -239,6 +241,7 @@ from aimm.evidence.html_text import (
     html_details,
     html_passages,
 )
+from aimm.evidence.market import select_market
 from aimm.evidence.normalization import (
     esef_rounding,
     gross_profit_checks,
@@ -523,6 +526,14 @@ class _EvidenceStore(Protocol):
         """Leg het intrekmoment vast; een al ingetrokken document blijft ongewijzigd."""
         ...
 
+    def currency_observations(self, currency: str) -> list[ManualObservation]: ...
+
+    def currency_documents(self, currency: str) -> list[Document]: ...
+
+    def share_document(self, document_id: UUID, currency: str) -> None: ...
+
+    def observation_in_snapshot(self, observation_id: UUID) -> bool: ...
+
     def add_observation(self, observation: ManualObservation) -> ManualObservation:
         """Voeg toe; geeft de waarneming zoals opgeslagen."""
         ...
@@ -591,7 +602,9 @@ class _EvidenceStore(Protocol):
         self, security_id: UUID, document_id: UUID, position: int
     ) -> DocumentPassage | None: ...
 
-    def search_passages(self, security_id: UUID, term: str, limit: int) -> PassageSearch:
+    def search_passages(
+        self, security_id: UUID, term: str, limit: int, document_ids: tuple[UUID, ...] | None = None
+    ) -> PassageSearch:
         """Hoogstens `limit` passages met extractie `gereed` van documenten van dit effect,
         best passend eerst, met het fragment alleen voor die treffers; leest alleen."""
         ...
@@ -1088,13 +1101,18 @@ def _question_definition(key: str) -> str:
 @dataclass(frozen=True, slots=True)
 class _CheckedValue:
     concept: str
-    unit: Literal["bedrag", "aantal"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
     value: Decimal
     currency: str | None
     reason: str
 
 
-def _check_observation(observation: ObservationInput) -> _CheckedValue:
+def is_market_concept(key: str) -> bool:
+    """Of een begrip publicatiedatums en automatische marktselectie gebruikt."""
+    return key in MARKET_KEYS
+
+
+def _check_observation(observation: ObservationInput) -> _CheckedValue:  # noqa: PLR0912 — validatieregels
     """Toets wat zonder opslag te toetsen is: reden, begrip, getal, teken, valuta en positie.
 
     Anders InvalidObservationError met de reden.
@@ -1105,11 +1123,13 @@ def _check_observation(observation: ObservationInput) -> _CheckedValue:
     concept = _CONCEPTS.get(observation.concept)
     if concept is None:
         raise InvalidObservationError(f"Onbekend begrip {observation.concept!r}")
-    unit: Literal["bedrag", "aantal"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
     if concept.unit == "bedrag":
         unit = "bedrag"
-    elif concept.unit == "aantal":
-        unit = "aantal"
+    elif concept.unit == "aantal" or (
+        concept.key in MARKET_KEYS and concept.unit in ("fractie", "verhouding")
+    ):
+        unit = concept.unit
     else:
         raise InvalidObservationError(
             f"Begrip {concept.key} heeft eenheid {concept.unit}; alleen bedrag of aantal kan nu"
@@ -1129,6 +1149,10 @@ def _check_observation(observation: ObservationInput) -> _CheckedValue:
         raise InvalidObservationError(f"Valuta {currency!r} is geen code van drie hoofdletters")
     if unit == "aantal" and currency is not None:
         raise InvalidObservationError(f"Geen valuta bij {concept.key} (eenheid aantal)")
+    if observation.validity is not None and observation.validity != concept.validity:
+        raise InvalidObservationError(f"Geldigheid van {concept.key} is {concept.validity}")
+    if concept.key in MARKET_KEYS and unit == "fractie" and abs(value) >= 1:
+        raise InvalidObservationError("Een fractie moet absoluut kleiner dan 1 zijn")
     if observation.position < 1:
         raise InvalidObservationError(
             f"Positie {observation.position} bestaat niet; pagina's en passages beginnen bij 1"
@@ -1887,6 +1911,10 @@ class Evidence:
     def withdraw_document(self, security_id: UUID, document_id: UUID) -> Document:
         """Trek het document in, in de transactie van de aanroeper: bestand, extractie en
         passages blijven. Opnieuw intrekken verandert niets."""
+        document = self._store.lock_document(security_id, document_id, exclusive=True)
+        if document is None:
+            raise DocumentNotFoundError
+        self.protect_currency_document(document)
         self._store.withdraw_document(document_id)
         found = self._store.document(security_id, document_id)
         if found is None:
@@ -1913,6 +1941,8 @@ class Evidence:
         if observation.corrects is not None and listings is None:
             raise ValueError("Een correctie vraagt de noteringen per bronsoort")
         checked = _check_observation(observation)
+        if checked.concept in MARKET_KEYS:
+            return self._record_market(company_id, security_id, observation, checked, now, listings)
         calendar = tuple(self._store.fiscal_periods(company_id))
         period = next((p for p in calendar if p.label == observation.period), None)
         if period is None:
@@ -1923,6 +1953,10 @@ class Evidence:
         if document is None:
             raise InvalidObservationError(
                 f"Document {observation.document_id} hoort niet bij dit effect"
+            )
+        if document.validity_currency is not None:
+            raise InvalidObservationError(
+                "Geldigheid van document is valuta; begrip geldt per onderneming"
             )
         if document.withdrawn_at is not None:
             raise InvalidObservationError(f"Document {document.filename} is ingetrokken")
@@ -1968,12 +2002,234 @@ class Evidence:
             )
         )
 
+    def scoped_documents(self, security_id: UUID, listings: SourceListings) -> list[Document]:
+        currency = listings.currency
+        owned = [d for d in self.documents(security_id) if d.validity_currency is None]
+        shared = [] if currency is None else self._store.currency_documents(currency)
+        return sorted(owned + shared, key=lambda d: (d.added_at, d.id), reverse=True)
+
+    def document_owner(
+        self, security_id: UUID, document_id: UUID, listings: SourceListings
+    ) -> UUID:
+        document = next(
+            (d for d in self.scoped_documents(security_id, listings) if d.id == document_id),
+            None,
+        )
+        if document is None:
+            raise DocumentNotFoundError
+        return document.security_id
+
+    def snapshot_documents(self, company_id: UUID, snapshot_id: UUID) -> list[Document]:
+        """Alleen documenten die het snapshot van deze onderneming werkelijk gebruikt.
+
+        De vastgelegde bron bepaalt de eigenaar, onafhankelijk van de huidige valuta.
+        """
+        snapshot = self.snapshot(company_id, snapshot_id)
+        documents = {}
+        for value in snapshot.values:
+            for source in value.sources:
+                if source.document_id is None:
+                    continue
+                observation = self._store.manual_observation(UUID(source.origin))
+                if observation is None or observation.document_id != source.document_id:
+                    continue
+                found = self._store.document(observation.document_security_id, source.document_id)
+                if found is not None:
+                    documents[source.document_id] = found[0]
+        return sorted(documents.values(), key=lambda d: (d.added_at, d.id), reverse=True)
+
+    def protect_currency_document(self, document: Document) -> None:
+        if document.validity_currency is not None and any(
+            b.kind == "snapshot" for b in self._store.document_use(document.id).blockers
+        ):
+            raise InvalidObservationError("Een snapshot gebruikt deze valutabron; niets gewijzigd")
+
+    def _record_market(  # noqa: PLR0912, PLR0913, PLR0917 — één validatiepad
+        self,
+        company_id: UUID,
+        security_id: UUID,
+        observation: ObservationInput,
+        checked: _CheckedValue,
+        now: datetime,
+        listings: SourceListings | None,
+    ) -> ManualObservation:
+        concept = _CONCEPTS[checked.concept]
+        try:
+            published = date.fromisoformat(observation.period)
+        except ValueError:
+            raise InvalidObservationError(
+                "Periode van een marktbegrip is de publicatiedag (JJJJ-MM-DD)"
+            ) from None
+        if published > now.date():
+            raise InvalidObservationError("Publicatiedag ligt na vandaag")
+        if observation.corrects is not None:
+            raise InvalidObservationError("Een marktbegrip heeft geen ESEF- of EODHD-correctie")
+        currency = None
+        if concept.validity == "valuta":
+            currency = None if listings is None else listings.currency
+            if currency is None:
+                raise InvalidObservationError("Geen eenduidige slotkoersnotering met valuta")
+            if checked.currency is not None and checked.currency != currency:
+                raise InvalidObservationError(f"Geldigheid vraagt slotkoersvaluta {currency}")
+        elif checked.currency is not None:
+            raise InvalidObservationError("Een ondernemingsbegrip heeft geen valutageldigheid")
+        owner = security_id
+        if listings is not None:
+            try:
+                owner = self.document_owner(security_id, observation.document_id, listings)
+            except DocumentNotFoundError:
+                raise InvalidObservationError(
+                    "Document hoort niet bij dit effect of deze valuta"
+                ) from None
+        document = self._store.lock_document(owner, observation.document_id, exclusive=True)
+        if document is None or document.withdrawn_at is not None:
+            raise InvalidObservationError("Document ontbreekt of is ingetrokken")
+        if currency is not None and document.validity_currency not in {None, currency}:
+            raise InvalidObservationError("Geldigheid van document en begrip verschilt")
+        extraction = document.extraction
+        if (
+            extraction is None
+            or extraction.item_count is None
+            or observation.position > extraction.item_count
+        ):
+            raise InvalidObservationError(
+                "Documentpositie bestaat niet; lees het document eerst uit"
+            )
+        if currency is not None:
+            self._store.share_document(document.id, currency)
+        return self._store.add_observation(
+            ManualObservation(
+                id=uuid4(),
+                company_id=company_id,
+                concept=checked.concept,
+                period_kind="boekjaar",
+                period_label=published.isoformat(),
+                period_start=None,
+                period_end=published,
+                value=checked.value,
+                unit=checked.unit,
+                currency=currency,
+                document_id=document.id,
+                document_security_id=document.security_id,
+                filename=document.filename,
+                media_type=document.media_type,
+                position=observation.position,
+                reason=checked.reason,
+                recorded_at=now,
+                validity=concept.validity,
+            )
+        )
+
+    def _market_observations(
+        self, company_id: UUID, listings: SourceListings
+    ) -> tuple[ManualObservation, ...]:
+        currency = listings.currency
+        manual = [
+            o
+            for o in self._store.manual_observations(company_id)
+            if o.concept in MARKET_KEYS and o.validity == "onderneming"
+        ]
+        shared = [] if currency is None else self._store.currency_observations(currency)
+        return tuple(
+            o
+            for o in manual + shared
+            if (found := self._store.document(o.document_security_id, o.document_id)) is not None
+            and found[0].withdrawn_at is None
+        )
+
+    def _market_values(
+        self, company_id: UUID, listings: SourceListings, day: date
+    ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
+        values = select_market(self._market_observations(company_id, listings), day)
+        present = {v.concept for v in values}
+        currency = listings.currency
+        missing = tuple(
+            Ruling(
+                c.key,
+                day,
+                "ontbrekend",
+                "Geen eenduidige slotkoersnotering met valuta"
+                if c.validity == "valuta" and currency is None
+                else "Geen geldige marktwaarneming op of vóór de peildatum",
+            )
+            for c in MARKET_CONCEPTS
+            if c.key not in present
+        )
+        return values, missing
+
+    def _market_rows(
+        self, company_id: UUID, listings: SourceListings, day: date
+    ) -> tuple[OverviewRow, ...]:
+        observations = self._market_observations(company_id, listings)
+        values, missing = self._market_values(company_id, listings, day)
+        selected = {v.concept: v for v in values}
+        reasons = {r.concept: r.reason for r in missing}
+        rows = []
+        for concept in MARKET_CONCEPTS:
+            value = selected.get(concept.key)
+            observation = (
+                None
+                if value is None
+                else next(o for o in observations if str(o.id) == value.sources[0].origin)
+            )
+            sources = (
+                ()
+                if observation is None
+                else (
+                    OverviewValue(
+                        SourceValue(
+                            "document",
+                            str(observation.id),
+                            FinancialObservation(
+                                concept.key,
+                                "boekjaar",
+                                observation.period_end,
+                                observation.value,
+                                observation.unit,
+                                observation.currency,
+                                observation.location,
+                            ),
+                        ),
+                        observation,
+                        False,
+                    ),
+                )
+            )
+            rows.append(
+                OverviewRow(
+                    concept.key,
+                    False,
+                    "fractie" if concept.unit == "fractie" else "verhouding",
+                    None,
+                    None if value is None else value.on_date,
+                    None,
+                    "ontbrekend" if value is None else "leidend",
+                    reasons.get(concept.key),
+                    sources,
+                    tuple(
+                        o
+                        for o in observations
+                        if o.concept == concept.key and o.withdrawn_at is not None
+                    ),
+                    None,
+                    (),
+                    False,
+                    usable=value is not None,
+                    automatic=value is not None,
+                )
+            )
+        return tuple(rows)
+
     def manual_observations(self, company_id: UUID) -> tuple[ManualObservation, ...]:
         """Alle handmatige waarnemingen van de onderneming, ook ingetrokken, oudste eerst."""
         return tuple(self._store.manual_observations(company_id))
 
     def withdraw_observation(
-        self, company_id: UUID, observation_id: UUID, reason: str
+        self,
+        company_id: UUID,
+        observation_id: UUID,
+        reason: str,
+        listings: SourceListings | None = None,
     ) -> ManualObservation:
         """Trek een waarneming van deze onderneming in, met reden; de waarneming blijft.
 
@@ -1988,10 +2244,22 @@ class Evidence:
         found = self._store.manual_observation(observation_id)
         if found is None:
             raise InvalidObservationError(f"Waarneming {observation_id} bestaat niet")
-        if found.company_id != company_id:
+        if found.validity == "valuta":
+            currency = None if listings is None else listings.currency
+            if currency is None or currency != found.currency:
+                raise InvalidObservationError("Waarneming hoort niet bij de slotkoersvaluta")
+        elif found.company_id != company_id:
             raise InvalidObservationError(
                 f"Waarneming {observation_id} hoort bij een andere onderneming dan dit effect"
             )
+        if found.validity == "valuta":
+            document = self._store.lock_document(
+                found.document_security_id, found.document_id, exclusive=True
+            )
+            if document is not None and self._store.observation_in_snapshot(found.id):
+                raise InvalidObservationError(
+                    "Een snapshot gebruikt deze valutawaarneming; niets gewijzigd"
+                )
         if found.figure is not None:
             raise InvalidObservationError(
                 "Een automatische waarneming trekt alleen een nieuwe figure-run van hetzelfde "
@@ -2025,6 +2293,8 @@ class Evidence:
         reason = choice.reason.strip()
         if not reason:
             raise InvalidChoiceError("Reden is verplicht: zeg waarom je deze waarde kiest")
+        if choice.concept in MARKET_KEYS:
+            raise InvalidChoiceError("Marktbegrippen worden automatisch op publicatiedag gekozen")
         if choice.concept not in _CONCEPTS:
             raise InvalidChoiceError(f"Onbekend begrip {choice.concept!r}")
         calendar = tuple(self._store.fiscal_periods(company_id))
@@ -2064,7 +2334,9 @@ class Evidence:
         handmatige waarnemingen en de keuzes zelf; `record_choice` toetst tegen dezelfde
         afleiding. Het overzicht toont de vereiste combinaties op de datum van `now`.
         """
-        return self._state(self._read(company_id, listings, now), now)
+        state = self._state(self._read(company_id, listings, now), now)
+        rows = self._market_rows(company_id, listings, now.date())
+        return replace(state, overview=replace(state.overview, rows=state.overview.rows + rows))
 
     def _state(self, state: _Inputs, now: datetime) -> ConfirmationState:
         result = state.confirmed(now.date())
@@ -2095,7 +2367,11 @@ class Evidence:
         van bevestiging, keuze en snapshot. Een figure-run biedt zelf de waarnemingen aan
         zonder de actieve automatische waarden van het eigen document."""
         if manual is None:
-            manual = tuple(self._store.manual_observations(company_id))
+            manual = tuple(
+                o
+                for o in self._store.manual_observations(company_id)
+                if o.concept not in MARKET_KEYS
+            )
         choices = tuple(self._store.choices(company_id))
         esef = None if listings.esef is None else self.reports(listings.esef, "esef")
         calendar = tuple(self._store.fiscal_periods(company_id))
@@ -2193,6 +2469,7 @@ class Evidence:
         reference_date: date,
         now: datetime,
         listings: SourceListings,
+        market_listings: SourceListings | None = None,
     ) -> SnapshotMade:
         """Maak in de transactie van de aanroeper een snapshot op de peildatum.
 
@@ -2203,6 +2480,9 @@ class Evidence:
         keuzes, bevestiging en controles en schrijft alleen het snapshot, met de bronregel en
         de controle-uitkomsten. Dezelfde inhoud geeft het bestaande snapshot. Een peildatum
         na vandaag geeft InvalidSnapshotError.
+
+        `market_listings` bepaalt alleen de vijf marktbegrippen, met de slotkoersvaluta op
+        de peildatum. De bestaande bronselectie voor bedrijfsdata blijft `listings`.
         """
         if reference_date > now.date():
             raise InvalidSnapshotError(f"Peildatum {reference_date} ligt in de toekomst")
@@ -2226,7 +2506,11 @@ class Evidence:
         occupied = {item.concept for item in confirmations if item.on_date == reference_date}
         occupied.update(item.concept for item in values if item.on_date == reference_date)
         market, missing = self._snapshot_market(listings.eodhd, reference_date, occupied)
-        values += market
+        selected, market_missing = self._market_values(
+            company_id, market_listings if market_listings is not None else listings, reference_date
+        )
+        values += market + selected
+        missing += market_missing
         completeness = check_completeness(
             CompletenessInput(
                 company_id,
@@ -2994,10 +3278,22 @@ class Evidence:
         """De vastgelegde citaten per ID; alleen lezen."""
         return {c.id: c for c in self._store.citations(citation_ids)}
 
-    def search_passages(self, security_id: UUID, raw_term: str) -> PassageSearch:
+    def search_passages(
+        self,
+        security_id: UUID,
+        raw_term: str,
+        listings: SourceListings | None = None,
+    ) -> PassageSearch:
         """Zoek in de uitgelezen tekst van de documenten van dit aandeel (F2.8 zoeken); een
         ingetrokken document telt mee. Alleen lokaal en alleen lezen."""
-        return self._store.search_passages(security_id, passage_term(raw_term), PASSAGE_HIT_LIMIT)
+        document_ids = (
+            None
+            if listings is None
+            else tuple(d.id for d in self.scoped_documents(security_id, listings))
+        )
+        return self._store.search_passages(
+            security_id, passage_term(raw_term), PASSAGE_HIT_LIMIT, document_ids
+        )
 
     def fiscal_calendar(self, company_id: UUID) -> tuple[FiscalPeriod, ...]:
         """De actuele boekjaarkalender van de onderneming, chronologisch."""

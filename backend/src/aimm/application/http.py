@@ -561,10 +561,10 @@ class DocumentIngetrokkenResponse(DocumentResponse):
 
 
 class DocumentDeleteConflictResponse(BaseModel):
-    """409: de actuele gevolgen; bevestig opnieuw met precies deze uitkomst en aantallen."""
+    """409: gewijzigde gevolgen, of een gebruikte valutabron (`gevolgen` is dan None)."""
 
     detail: str
-    gevolgen: VerwijdergevolgenResponse
+    gevolgen: VerwijdergevolgenResponse | None
 
 
 class PassageResponse(BaseModel):
@@ -657,7 +657,7 @@ class ObservationResponse(BaseModel):
     period_start: date | None
     period_end: date
     value: Decimal
-    unit: Literal["bedrag", "aantal"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
     currency: str | None
     document_id: UUID
     document_security_id: UUID
@@ -689,7 +689,7 @@ class ChoiceResponse(BaseModel):
     period_start: date | None
     period_end: date
     value: Decimal
-    unit: Literal["bedrag", "aantal"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
     currency: str | None
     source: SourceKind
     origin: str
@@ -711,7 +711,7 @@ class SourceValueResponse(BaseModel):
 
     source: SourceKind
     value: Decimal
-    unit: Literal["bedrag", "aantal"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
     currency: str | None
     origin: str
     source_path: str
@@ -738,7 +738,7 @@ class ConfirmationRowResponse(BaseModel):
 
     concept: str
     required: bool
-    unit: Literal["bedrag", "aantal"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
     period: ReportingPeriod | None
     on_date: date | None
     period_label: str | None
@@ -849,6 +849,7 @@ class ObservationRequest(BaseModel):
     position: Annotated[StrictInt, Field(le=2_147_483_647)]
     reason: StrictStr
     corrects: DisputableSource | None = None
+    validity: Literal["onderneming", "valuta"] | None = None
 
 
 class ChoiceRequest(BaseModel):
@@ -920,7 +921,7 @@ class SnapshotValueResponse(BaseModel):
     period: ReportingPeriod | None
     on_date: date | None
     value: Decimal
-    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel"]
+    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding"]
     currency: str | None
     origin: SnapshotOrigin
     sources: list[SnapshotSource]
@@ -1995,11 +1996,13 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: 
     }
 
     @router.get("")
-    def list_documents(security_id: UUID) -> list[DocumentListItemResponse]:
+    def list_documents(
+        security_id: UUID, snapshot_id: UUID | None = None
+    ) -> list[DocumentListItemResponse]:
         """Nieuwste eerst, elk met de gevolgen van verwijderen."""
         try:
-            documents = verwijderen.documenten(runtime.dossier, security_id)
-        except SecurityNotFoundError:
+            documents = verwijderen.documenten(runtime.dossier, security_id, snapshot_id)
+        except SecurityNotFoundError, InvalidSnapshotError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         return [
             DocumentListItemResponse(
@@ -2049,6 +2052,7 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: 
         source_description: Annotated[
             str | None, Query(max_length=DOCUMENT_SOURCE_DESCRIPTION_MAX_LENGTH)
         ] = None,
+        source_url: str | None = None,
     ) -> DocumentResponse:
         """Het bestand als body met zijn eigen Content-Type; naam, brontype en (bij `overig`)
         omschrijving als queryparameters. Hetzelfde bestand opnieuw geeft het bestaande
@@ -2061,6 +2065,7 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: 
             content,
             source_type,
             source_description,
+            source_url,
         )
         try:
             added = await run_in_threadpool(
@@ -2161,6 +2166,9 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: 
             )
         except SecurityNotFoundError, DocumentNotFoundError:
             raise HTTPException(status_code=404, detail="Document niet gevonden") from None
+        except InvalidObservationError as error:
+            body = DocumentDeleteConflictResponse(detail=str(error), gevolgen=None)
+            return JSONResponse(body.model_dump(mode="json"), status_code=409)
         except verwijderen.GevolgenGewijzigdError as error:
             body = DocumentDeleteConflictResponse(
                 detail=str(error),
@@ -2186,10 +2194,13 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: 
             500: {"description": "Het bestand ontbreekt in de documentopslag"},
         },
     )
-    def download_document(security_id: UUID, document_id: UUID) -> Response:
+    def download_document(
+        security_id: UUID, document_id: UUID, snapshot_id: UUID | None = None
+    ) -> Response:
         try:
-            download = use_cases.open_document(runtime.evidence, security_id, document_id)
-        except DocumentNotFoundError:
+            owner = use_cases.document_owner(runtime.dossier, security_id, document_id, snapshot_id)
+            download = use_cases.open_document(runtime.evidence, owner, document_id)
+        except DocumentNotFoundError, InvalidSnapshotError:
             raise HTTPException(status_code=404, detail="Document niet gevonden") from None
         except DocumentFileUnavailableError as error:
             logger.error("Documentbestand niet beschikbaar (document %s): %s", document_id, error)
@@ -2351,13 +2362,13 @@ def _document_text_router(runtime: Runtime, access: _Access) -> APIRouter:
         security_id: UUID,
         document_id: UUID,
         position: Annotated[int, Path(ge=1, le=2_147_483_647)],
+        snapshot_id: UUID | None = None,
     ) -> PassageResponse:
         """De tekst van één fysieke PDF-pagina of tekstpassage, genummerd vanaf 1."""
         try:
-            passage = use_cases.document_passage(
-                runtime.evidence, security_id, document_id, position
-            )
-        except DocumentNotFoundError:
+            owner = use_cases.document_owner(runtime.dossier, security_id, document_id, snapshot_id)
+            passage = use_cases.document_passage(runtime.evidence, owner, document_id, position)
+        except DocumentNotFoundError, InvalidSnapshotError:
             raise HTTPException(status_code=404, detail="Document niet gevonden") from None
         except PassageNotFoundError:
             raise HTTPException(status_code=404, detail="Pagina of passage niet gevonden") from None
@@ -2447,6 +2458,7 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
             body.position,
             body.reason,
             body.corrects,
+            body.validity,
         )
         try:
             recorded = use_cases.record_observation(

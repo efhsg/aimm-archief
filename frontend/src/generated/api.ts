@@ -1395,7 +1395,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal";
+            unit: "bedrag" | "aantal" | "fractie" | "verhouding";
             /** Currency */
             currency: string | null;
             /**
@@ -1541,7 +1541,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal";
+            unit: "bedrag" | "aantal" | "fractie" | "verhouding";
             period: components["schemas"]["ReportingPeriod"] | null;
             /** On Date */
             on_date: string | null;
@@ -1700,12 +1700,12 @@ export interface components {
         };
         /**
          * DocumentDeleteConflictResponse
-         * @description 409: de actuele gevolgen; bevestig opnieuw met precies deze uitkomst en aantallen.
+         * @description 409: gewijzigde gevolgen, of een gebruikte valutabron (`gevolgen` is dan None).
          */
         DocumentDeleteConflictResponse: {
             /** Detail */
             detail: string;
-            gevolgen: components["schemas"]["VerwijdergevolgenResponse"];
+            gevolgen: components["schemas"]["VerwijdergevolgenResponse"] | null;
         };
         /**
          * DocumentIngetrokkenResponse
@@ -2098,7 +2098,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal";
+            unit: "bedrag" | "aantal" | "fractie" | "verhouding";
             /** Currency */
             currency: string | null;
             /** Source Path */
@@ -2701,6 +2701,8 @@ export interface components {
             reason: string;
             /** Corrects */
             corrects?: ("esef" | "eodhd") | null;
+            /** Validity */
+            validity?: ("onderneming" | "valuta") | null;
         };
         /**
          * ObservationResponse
@@ -2736,7 +2738,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal";
+            unit: "bedrag" | "aantal" | "fractie" | "verhouding";
             /** Currency */
             currency: string | null;
             /**
@@ -3358,6 +3360,12 @@ export interface components {
             value: string;
             /** On Date */
             on_date?: string | null;
+            /** Document Id */
+            document_id?: string | null;
+            /** Position */
+            position?: number | null;
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * SnapshotSummaryResponse
@@ -3411,7 +3419,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal" | "bedrag_per_aandeel";
+            unit: "bedrag" | "aantal" | "bedrag_per_aandeel" | "fractie" | "verhouding";
             /** Currency */
             currency: string | null;
             /**
@@ -3456,7 +3464,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal";
+            unit: "bedrag" | "aantal" | "fractie" | "verhouding";
             /** Currency */
             currency: string | null;
             /** Origin */
@@ -4603,7 +4611,9 @@ export interface operations {
     };
     list_documents_api_v1_securities__security_id__documents_get: {
         parameters: {
-            query?: never;
+            query?: {
+                snapshot_id?: string | null;
+            };
             header?: never;
             path: {
                 security_id: string;
@@ -4659,6 +4669,7 @@ export interface operations {
                 filename: string;
                 source_type: "jaarverslag" | "kwartaalbericht" | "transcript" | "presentatie" | "toezichthouder" | "statistiek" | "overig";
                 source_description?: string | null;
+                source_url?: string | null;
             };
             header?: never;
             path: {
@@ -4783,7 +4794,9 @@ export interface operations {
     };
     download_document_api_v1_securities__security_id__documents__document_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                snapshot_id?: string | null;
+            };
             header?: never;
             path: {
                 security_id: string;
@@ -5265,7 +5278,9 @@ export interface operations {
     };
     get_passage_api_v1_securities__security_id__documents__document_id__passages__position__get: {
         parameters: {
-            query?: never;
+            query?: {
+                snapshot_id?: string | null;
+            };
             header?: never;
             path: {
                 security_id: string;
