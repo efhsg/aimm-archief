@@ -4541,3 +4541,16 @@ PromptManager voert de integratieregel met bestanden uit (`d71cca12`).
 - Proef op een wijziging in `evidence/adapters/esef.py`: 2 unit- en 4 van 30 integratiebestanden.
 - `sh scripts/check.sh` op de branch: `LAAG 1 GESLAAGD`, "Geen relevante unit-tests".
 - Release-log `artifacts/release-20261201T210225Z.log`.
+
+## Merge en deploy refactor/actualiteit-melding (1 december 2026)
+
+A1 uit de inventaris van poorten: documentactualiteit is een melding bij de aanbeveling, geen weigering.
+`geldigheid()` weigert niet meer op actualiteit en eist geen bron uit de nieuwste verwachte periode; de
+opdracht gaat door met de passages die er zijn. De reden staat op de geslaagde opdracht en onder de
+aanbeveling. De zoekbeurt bij niet-actuele documenten blijft (todo "Aanbevelingsopdracht zonder zoekpad").
+
+- Branchcommit `b04ab65`; merge-commit `94ec2e5`.
+- `sh scripts/check.sh` op de branch: `LAAG 1 GESLAAGD`, 6 relevante unit-tests in 2,08 s.
+- De 4 geselecteerde integratiebestanden: 6 geslaagd in 23,73 s.
+- Release-log `artifacts/release-20261201T215433Z.log`; deploy-log `artifacts/deploy-20261201T215442Z.log`.
+- `DEPLOY GESLAAGD: aimm-dev op 94ec2e5`.
