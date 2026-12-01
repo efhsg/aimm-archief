@@ -73,3 +73,58 @@ Uitvoering:
 - `ruff check`, `ruff format --check`, `mypy src tests`, `pytest -m "not integration"` op
   broncontrole-, rapport- en analytics-tests: exit 0, 200 geslaagd; `artifacts/broncontrole-herstel-unit.log`.
 - Niet gedraaid: volledige suites (server) en de live-ketenproef (Acceptatie).
+
+<!-- promptmanager-loop-run-trace run=263 -->
+## Runspoor looprun #263
+
+Dit runspoor vat het opgeslagen bewijs van looprun #263 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 263
+- Keten: `Implementation loop`
+- Branch: `delivery/run-263-data-eisen-naar-gevoeligheid` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `83888595ac5b`, spec `72d06839d07c`
+
+### Release
+
+- Releasecommit: `c6fcfb36f8db`
+- Mergecommit: `054d81b14acd`
+- Gedeployde commit: `054d81b14acd`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `83888595ac5b`, spec `72d06839d07c`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `83888595ac5b`, spec `72d06839d07c`
+- Eerdere controlerondes: 3
+
+### Hoofdbranch
+
+- Hoofdbranch `c709d7241fb0` samengevoegd na de acceptatie: merge `c6fcfb36f8db`
+- Controles op het samengevoegde resultaat (item #4369): overgenomen van item #4357, de hoofdbranch bracht alleen Markdown
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `68c3e01ebf23`, spec `72d06839d07c`, bevindingen: 2
+  - hoog: De Ahold-EV/EBITDA-acceptatierun heeft een omzetbronreden van 226 tekens die de vaste tabelcel overschrijdt, waardoor de rapportaanvraag HTTP 409 oplevert en de verplichte slotpagina uit resultaat 5 ontbreekt.
+  - hoog: In de Ahold-kasbrugvariant uit de bestaande ketenproef faalt de scenarioberekening bij 0,01% lagere bruto schuld vóór A.10 op de modelrentelast, waarna de code die fout als modelzone ‘onbeschikbaar’ opslaat en bruto schuld ten onrechte als eerste broncontrole toont volgens de rangorde van resultaat…
+  - Tegelijk met de controles (item #4336): controles red in 126 s, review in 296 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `d6622ba1b2ca`, spec `72d06839d07c`, bevindingen: 1
+  - hoog: Voor de bestaande Ahold-HTTP-proef schrapt het herstel zonder eigenaarbesluit de exacte paginatelling terwijl resultaat 5 één slotpagina toevoegt, waardoor een extra bedrukte tussenpagina vóór ‘Welke bron eerst?’ nu door de proef komt.
+  - Tegelijk met de controles (item #4343): controles green in 136 s, review in 85 s
+- Reviewronde 3: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `9e78dce5f75d`, spec `72d06839d07c`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #4350): controles red in 106 s, review in 27 s
+- Reviewronde 4: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `83888595ac5b`, spec `72d06839d07c`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #4357): controles green in 144 s, review in 59 s
+
+### Acceptatieproeven
+
+- Versie `b79e516a816c`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-12-01 03:55:14: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

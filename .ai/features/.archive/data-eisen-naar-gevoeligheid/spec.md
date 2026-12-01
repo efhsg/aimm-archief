@@ -4,10 +4,10 @@
 Proef: Ahold Delhaize, 20 november 2026.
 
 **Vereiste kwaliteit** — V9. Analytics herrekent met de rekenkern en A.10 zoals het
-[gevoeligheidsraster](../.archive/gevoeligheidsraster/spec.md). API, scherm en rapport tonen opgeslagen
+[gevoeligheidsraster](../gevoeligheidsraster/spec.md). API, scherm en rapport tonen opgeslagen
 waarden. Geen AI. Synchroon in de nieuwe analyse.
 Ontwerp volgens [canvas](https://claude.ai/artifact/AsvuQuQctxWdqC2rELB8B7) en
-[ui.md](../../../.claude/rules/ui.md); bij verschil met het canvas geldt deze spec.
+[ui.md](../../../../.claude/rules/ui.md); bij verschil met het canvas geldt deze spec.
 
 ## Resultaat
 
@@ -38,13 +38,13 @@ Ontwerp volgens [canvas](https://claude.ai/artifact/AsvuQuQctxWdqC2rELB8B7) en
 
 ## Buiten deze opdracht
 
-De knop ‘Laat <post> controleren’ en het voorstel: [broncontrole-opdracht](../broncontrole-opdracht/spec.md).
+De knop ‘Laat <post> controleren’ en het voorstel: [broncontrole-opdracht](../../broncontrole-opdracht/spec.md).
 Samenhangende posten tegelijk wijzigen. Marge, verkoopmultiple en kₑ: die dekken raster en omslag-kₑ.
 
 ## Meetbare acceptatie
 
-- **Rekentest v9.** Vier ongewijzigde Ahold-EV/EBITDA-paden uit [Rasterinvoer](../../../backend/tests/fixtures/ahold-raster-herkomst.md#rasterinvoer) (`907842b6…`, beginzone HOUDEN).
-  V8-referentie (±0,02 procentpunt) uit [bisectie](../../../scripts/omslagafstand-v8-proef.py) op die invoer naar de eerste modelzone-omslag per post
+- **Rekentest v9.** Vier ongewijzigde Ahold-EV/EBITDA-paden uit [Rasterinvoer](../../../../backend/tests/fixtures/ahold-raster-herkomst.md#rasterinvoer) (`907842b6…`, beginzone HOUDEN).
+  V8-referentie (±0,02 procentpunt) uit [bisectie](../../../../scripts/omslagafstand-v8-proef.py) op die invoer naar de eerste modelzone-omslag per post
   in beide richtingen tot ±50%. KOPEN bij omzet 2,97% hoger, aandelen 4,44% lager, bruto schuld 8,33% lager of
   werkkapitaal 38,50% hoger. Geblokkeerd bij kas 29,04% lager. Kortlopende beleggingen
   ‘geen omslag binnen 50%’. Minderheidsbelangen ‘niet van toepassing’. KOPEN op getoonde omzetafstand, HOUDEN één stap dichterbij.

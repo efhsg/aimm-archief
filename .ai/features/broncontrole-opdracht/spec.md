@@ -1,6 +1,6 @@
 # Broncontrole-opdracht
 
-**Doel** — Eén klik start per aandeel de [eerste broncontrole](../data-eisen-naar-gevoeligheid/spec.md) bij een
+**Doel** — Eén klik start per aandeel de [eerste broncontrole](../.archive/data-eisen-naar-gevoeligheid/spec.md) bij een
 geschikte post. Overname maakt een variant met waarde en vindplaats. Ahold-proef op 20 november 2026.
 
 **Vereiste kwaliteit** — [Aanbevelingsopdracht](../.archive/aanbeveling-opdracht/spec.md) voor zoeken op
