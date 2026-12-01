@@ -833,8 +833,11 @@ expect "0 verschillen"
 
 stap_marktinvoer() {
     begin "Marktinvoer uit één snapshot na marktbegrippen, zonder markt in de ouderinvoer"
-    must dc exec -T api python -c "$(cat "$root/scripts/marktinvoer-proef.py")" \
-        "$security_id" <"$aannames"
+    marktinvoer_proef() {
+        dc exec -T api python -c "$(cat "$root/scripts/marktinvoer-proef.py")" \
+            "$security_id" <"$aannames"
+    }
+    must marktinvoer_proef
     marktinvoer_run=$(awk '/^MARKTINVOERRUN / {print $2}' "$out")
     [ -n "$marktinvoer_run" ] || fail "geen run met marktinvoer uit het snapshot"
     run_url "Ahold marktinvoer (vier bronnen en herleverde bèta)" "$security_id" "$marktinvoer_run"
