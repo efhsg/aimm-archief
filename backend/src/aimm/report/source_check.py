@@ -7,13 +7,15 @@ from typing import Any
 from aimm.report.canvas import Drawing
 
 KOLOMMEN = (
-    ("Post", "post", 92, 0),
-    ("Waarde", "waarde", 78, 2),
-    ("Zekerheid", "zekerheid", 64, 0),
-    ("Herkomst", "herkomst", 120, 0),
-    ("Afstand", "afstand", 80, 2),
-    ("Modelzone dan", "zone", 67, 0),
+    ("Post", "post", 70, 0),
+    ("Waarde", "waarde", 56, 2),
+    ("Zekerheid", "zekerheid", 56, 0),
+    ("Herkomst", "herkomst", 203, 0),
+    ("Afstand", "afstand", 62, 2),
+    ("Modelzone dan", "zone", 54, 0),
 )
+_CEL = 140  # hoogste cel in punten; een herkomstreden van ruim 300 tekens neemt ca. 60 pt
+_ONDERKANT = 765  # boven de voetregel op 775
 
 
 def draw(canvas: Any, data: dict[str, Any]) -> None:
@@ -29,17 +31,22 @@ def draw(canvas: Any, data: dict[str, Any]) -> None:
     for kop, _, breedte, uitlijning in KOLOMMEN:
         t(kop, x, 242, breedte - 4, 8, True, align=uitlijning)
         x += breedte + 2
-    for i, rij in enumerate(data["rijen"]):
-        y = 262 + i * 46
+    # Rijhoogte volgt de hoogste cel: een volledige herkomstreden blijft leesbaar.
+    y = 262.0
+    for rij in data["rijen"]:
         p.line(42, y - 4, 553, y - 4)
+        hoogte = 0.0
         x = 42
         for _, veld, breedte, uitlijning in KOLOMMEN:
-            t(rij[veld], x, y, breedte - 4, 8, maxh=40, align=uitlijning)
+            hoogte = max(hoogte, t(rij[veld], x, y, breedte - 4, 8, maxh=_CEL, align=uitlijning))
             x += breedte + 2
+        y += max(hoogte + 10, 30)
+    if y + 6 + 24 > _ONDERKANT:
+        raise ValueError("Broncontrole: tabel past niet op de pagina; kort de herkomst in.")
     t(
         "Samenhangende posten, zoals kas en schuld in een cashpool, toetst deze controle niet.",
         42,
-        262 + 7 * 46 + 6,
+        y + 6,
         511,
         9,
         maxh=24,

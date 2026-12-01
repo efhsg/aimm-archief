@@ -45,9 +45,31 @@ Omzet × 1,0297 geeft KOPEN, × 1,0296 HOUDEN. De zeven afstanden kostten 2,0 s.
 
 ## Keuzes en open punten
 
-- Ongeldige invoer op een stap (de rekenkern weigert bijvoorbeeld een kasbasis-rentelast boven
-  de modelrente bij veel lagere schuld) telt als zonewissel met status ‘onbeschikbaar’ en de
-  foutreden, zoals de v8-referentie een fout als andere zone telt. De spec noemt dit geval niet.
 - Ontbrekende herkomst van een post telt als ‘analistinvoer’ (geen snapshotverwijzing). In echte
   runs legt `los_op` herkomst voor elke openingspost vast; oudere testfixtures hebben die niet.
 - De live-stap `broncontrole` is alleen syntactisch gecontroleerd; zij verwacht omzet als eerste.
+
+## Herstel Review #4338 en integratietest #4336
+
+- **R1-F2.** Een proefstap waarop de rekenkern weigert (`ValueError`) of die geen A.10-zone of
+  blokkade geeft, telt niet meer als omslag. De bisectie zoekt de eerste stap buiten de beginzone;
+  is die ongeldig, dan heeft die richting geen omslag; een geldige omslag vóór een ongeldige grens
+  blijft. Ahold-kasbrugvariant (kasbasis-rentelast = modelrentelast): bruto schuld nu 18,05% hoger
+  → VERKOPEN in plaats van 0,01% lager ‘onbeschikbaar’; omzet blijft eerste.
+  `test_ongeldige_proefstap_is_geen_omslag` (faalt op de vorige code). De Ahold-EV/EBITDA-afstanden
+  en de grens van 10 s blijven: `test_ahold_omslagafstanden_volgen_de_v8_referentie`.
+- **R1-F1.** De slotpagina rekent de rijhoogte uit de hoogste cel en heeft een bredere
+  herkomstkolom (203 pt); past de tabel niet boven de voetregel, dan volgt een benoemde weigering.
+  De vier lange Ahold-redenen (178–307 tekens) samen eindigen op 594 pt.
+  `test_volledige_herkomstredenen_passen_op_de_slotpagina`; via de rapport-API toetst
+  `test_rapport_toegang_weigeringen_en_pdf` HTTP 200, de volledige omzetreden van 226 tekens op
+  ‘Welke bron eerst?’, geen overlap en niets buiten het afdrukgebied.
+- **#4336.** De paginaverwachtingen voor v9-runs zijn zes (vijf plus de slotpagina); de controles
+  op modelzone, adviezen en opgeslagen runs blijven.
+
+Uitvoering:
+- `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_rapport_integration.py tests/test_sensitivity_integration.py -q`:
+  exit 0, 5 geslaagd; `artifacts/broncontrole-herstel-http.log`.
+- `ruff check`, `ruff format --check`, `mypy src tests`, `pytest -m "not integration"` op
+  broncontrole-, rapport- en analytics-tests: exit 0, 200 geslaagd; `artifacts/broncontrole-herstel-unit.log`.
+- Niet gedraaid: volledige suites (server) en de live-ketenproef (Acceptatie).

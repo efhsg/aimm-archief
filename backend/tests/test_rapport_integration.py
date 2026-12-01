@@ -67,7 +67,7 @@ def _overlap(pdf: bytes, tmp_path: Path) -> list[tuple[int, str, str]]:
     vak = re.compile(r'<word xMin="(.+?)" yMin="(.+?)" xMax="(.+?)" yMax="(.+?)">(.*?)</word>')
     gevonden = []
     paginas = _pdftotext(pdf, tmp_path, "-bbox").split("<page ")[1:]
-    assert len(paginas) == 5 and all(vak.search(p) for p in paginas)
+    assert len(paginas) >= 5 and all(vak.search(p) for p in paginas)
     for nummer, pagina in enumerate(paginas, 1):
         woorden = [
             ((float(m[1]), float(m[2]), float(m[3]), float(m[4])), m[5])
@@ -271,7 +271,10 @@ def _ahold_proef_in_de_download(  # noqa: PLR0913, PLR0915, PLR0917 — één HT
     monkeypatch.undo()
     assert respons.status_code == 200, respons.text
     paginas = [" ".join(p.split()) for p in _pdf_tekst(respons.content, tmp_path, "-raw")]
-    assert len(paginas) == 5
+    # Slotpagina vanaf v9: de volledige herkomstreden van de omzet (226 tekens) blijft leesbaar.
+    omzetreden = " ".join(basis["opening"]["omzet"]["reden"].split())
+    assert len(omzetreden) == 226
+    assert paginas[-1].startswith("Welke bron eerst?") and omzetreden in paginas[-1], paginas[-1]
     assert _overlap(respons.content, tmp_path) == []
     assert _buiten_afdrukgebied(respons.content, tmp_path) == []
     assert "ADVIES · O Houden" in paginas[0], paginas[0]
@@ -457,7 +460,7 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
             voor["beslissingen"],
         )
         paginas = _pdf_tekst(respons.content, tmp_path, "-raw")
-        assert len(paginas) == 5
+        assert len(paginas) == 6 and paginas[-1].startswith("Welke bron eerst?")
         tekst = " ".join(" ".join(paginas).split())
         zone = na["modelzone"]
         assert (zone["waarde"] is not None) == zonelabel, zone
@@ -511,7 +514,7 @@ def test_rapport_toegang_weigeringen_en_pdf(  # noqa: PLR0913, PLR0915, PLR0917 
     assert _rij(test_database_url, run) == rij_voor
     assert _scalar(test_database_url, aantallen) == tellingen
     paginas = _pdf_tekst(eerste.content, tmp_path)
-    assert len(paginas) == 5
+    assert len(paginas) == 6 and "Welke bron eerst?" in paginas[-1]
     assert "feit" in paginas[0] and "model" in paginas[0] and "oordeel" in paginas[0]
     assert "Prijsdruk raakt de marge." in "".join(paginas)
     assert "passage 2" in paginas[4] and "publicatiedatum onbekend" in paginas[4]

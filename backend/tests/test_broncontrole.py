@@ -11,9 +11,9 @@ import pytest
 from rapport_fixture import rapportinvoer, run_document
 
 from aimm.analytics._run_input import rekeninvoer
-from aimm.analytics.api import weeg
+from aimm.analytics.api import bereken, weeg
 from aimm.analytics.broncontrole import POSTEN, broncontrole, zekerheid
-from aimm.analytics.contracts import FcfeVerkoop, Invoer
+from aimm.analytics.contracts import FcfeVerkoop, Invoer, Kasbasis
 from aimm.analytics.decision import beslis
 from aimm.analytics.runs import lees_document
 from aimm.application.rapport_schema import schema8
@@ -22,6 +22,7 @@ from aimm.report.canvas import Drawing
 
 D = Decimal
 _RASTER = Path(__file__).parent / "fixtures/ahold-raster-invoer.json"
+_AANNAMES = Path(__file__).parent / "fixtures/ahold-aannames.json"
 
 
 def _ahold() -> tuple[Invoer, Decimal]:
@@ -79,6 +80,71 @@ def test_ahold_omslagafstanden_volgen_de_v8_referentie() -> None:
 
     assert _zone(met_omzet("1.0297"), houdgrens).waarde == "KOPEN"
     assert _zone(met_omzet("1.0296"), houdgrens).waarde == "HOUDEN"
+
+
+def test_ongeldige_proefstap_is_geen_omslag() -> None:
+    """Ahold-kasbrugvariant: de kasbasis-rentelast is gelijk aan de modelrentelast, dus elke
+    lagere bruto schuld is ongeldige invoer. Die stap is geen omslag; geldige omslagen blijven."""
+    invoer, houdgrens = _ahold()
+    model = bereken(invoer)
+    invoer = replace(
+        invoer,
+        scenarios=tuple(
+            replace(
+                s,
+                jaren=tuple(
+                    replace(
+                        j,
+                        kasbasis=Kasbasis(
+                            kascapex=D(2564000000),
+                            betaalde_rente_buiten_cfo=D(261000000),
+                            leasebetalingen_buiten_cfo=D(1944000000),
+                            rentelast_in_cfo=b.schuldrente,
+                            vindplaats="Ahold Q4 2025 p. 17.",
+                        ),
+                    )
+                    for j, b in zip(s.jaren, u.jaren, strict=True)
+                ),
+            )
+            for s, u in zip(invoer.scenarios, model.scenarios, strict=True)
+        ),
+    )
+    begin = _zone(invoer, houdgrens)
+    assert begin.waarde == "HOUDEN"
+    lager = replace(
+        invoer,
+        opening=replace(invoer.opening, bruto_schuld=invoer.opening.bruto_schuld * D("0.9999")),
+    )
+    with pytest.raises(ValueError, match="overschrijdt de modelrentelast"):
+        weeg(lager)
+    uitkomst: Any = broncontrole(invoer, begin, houdgrens, {})
+    rijen = {r["post"]: r for r in uitkomst["posten"]}
+    schuld = rijen["opening.bruto_schuld"]
+    assert schuld["afstand"] != D("0.0001") and schuld["richting"] == "hoger", schuld
+    assert schuld["modelzone"]["status"] == "bruikbaar", schuld
+    assert uitkomst["posten"][0]["post"] == "opening.omzet"
+    assert all(
+        r["modelzone"] is None or r["modelzone"]["status"] == "bruikbaar" for r in rijen.values()
+    )
+
+
+def test_volledige_herkomstredenen_passen_op_de_slotpagina() -> None:
+    """Resultaat 5: de langste Ahold-redenen (tot 307 tekens) als herkomst; de PDF rendert."""
+    invoer, houdgrens = _ahold()
+    aannames: Any = lees_document(_AANNAMES.read_text())
+    herkomst: Any = {
+        "opening." + post: {"reden": v["reden"]}
+        for post, v in aannames["opening"].items()
+        if "reden" in v
+    }
+    assert len(herkomst["opening.omzet"]["reden"]) == 226
+    run: Any = run_document()
+    run["broncontrole"] = broncontrole(invoer, _zone(invoer, houdgrens), houdgrens, herkomst)
+    rapport = rapportinvoer(run)
+    data = schema8(replace(rapport, run=replace(rapport.run, calculation_version=9)))
+    rijen = {r["post"]: r for r in data["source_check_page"]["rijen"]}
+    assert rijen["omzet"]["herkomst"] == herkomst["opening.omzet"]["reden"]
+    assert render(data).startswith(b"%PDF")
 
 
 def test_onbruikbare_beginzone_geeft_status_zonder_afstanden() -> None:

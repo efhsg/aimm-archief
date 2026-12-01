@@ -90,29 +90,32 @@ def broncontrole(
                 rij["uitkomst"] = "niet van toepassing"
                 continue
 
-            def zone(k: int, teken: int, pad: str = pad, waarde: Decimal = waarde) -> Zone:
+            def zone(k: int, teken: int, pad: str = pad, waarde: Decimal = waarde) -> Zone | None:
+                """A.10-zone van de proefstap; None bij een ongeldige stap, die nooit omslaat."""
                 gewijzigd = _met(invoer, pad, waarde * (1 + teken * k * STAP))
                 try:
-                    gewogen = weeg(gewijzigd)
-                except ValueError as fout:
-                    # Zoals de v8-referentie: ongeldige invoer is een andere zone dan de beginzone.
-                    return Zone(None, "onbeschikbaar", (str(fout),))
-                return beslis(gewogen, gewijzigd.q, houdgrens)[2]
+                    z = beslis(weeg(gewijzigd), gewijzigd.q, houdgrens)[2]
+                except ValueError:
+                    return None
+                return z if z.waarde is not None or z.status == "geblokkeerd" else None
 
             beste: tuple[int, int, Zone] | None = None
             for teken in (-1, 1):
+                # Bisectie naar de eerste stap buiten de beginzone; is die stap ongeldig,
+                # dan is er in deze richting geen omslag. Een geldige omslag vóór een
+                # ongeldige grens blijft zo behouden.
                 eind = zone(STAPPEN, teken)
-                if eind.waarde == begin.waarde:
+                if eind is not None and eind.waarde == begin.waarde:
                     continue
                 laag, hoog = 0, STAPPEN
                 while hoog - laag > 1:
                     midden = (laag + hoog) // 2
                     z = zone(midden, teken)
-                    if z.waarde == begin.waarde:
+                    if z is not None and z.waarde == begin.waarde:
                         laag = midden
                     else:
                         hoog, eind = midden, z
-                if beste is None or hoog < beste[0]:
+                if eind is not None and (beste is None or hoog < beste[0]):
                     beste = (hoog, teken, eind)
             if beste is None:
                 rij["uitkomst"] = "geen omslag binnen 50%"
