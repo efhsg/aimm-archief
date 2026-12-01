@@ -4554,3 +4554,24 @@ aanbeveling. De zoekbeurt bij niet-actuele documenten blijft (todo "Aanbevelings
 - De 4 geselecteerde integratiebestanden: 6 geslaagd in 23,73 s.
 - Release-log `artifacts/release-20261201T215433Z.log`; deploy-log `artifacts/deploy-20261201T215442Z.log`.
 - `DEPLOY GESLAAGD: aimm-dev op 94ec2e5`.
+
+## Merge en deploy refactor/kalender-weg (1 december 2026)
+
+A2 uit de inventaris van poorten: geen opgeslagen boekjaarkalender en geen bevestigingsstap meer.
+Boekjaren komen uit de periodes van de ESEF-filings (`derive_fiscal_years`); bij afwijkende filings
+telt de nieuwste. EODHD koppelt binnen 7 dagen van het ESEF-jaareinde. Kwartalen worden alleen ter
+plekke berekend voor actualiteit, rapporten zoeken en volgmoment. Weg: kalenderopslag, HTTP
+`/fiscal-calendar`, CLI `aimm kalender`, de kalenderstap in Inrichten en Bevestiging, jaarsom,
+nulkwartalen, R3 en de kwartaaleisen in de catalogus (versie 17). Migratie 0036 verwijdert
+`evidence.fiscal_periods`. In de scripts: kalenderstappen weg, `verify-rapporten-zoeken-live.sh` weg
+(gedekt door de keten- en nazorgproef). 51 + 10 bestanden, netto ongeveer −3.300 regels.
+
+- Branchcommits `265a5f7` en `6d6972e`; merge-commit `28a207f`.
+- `sh scripts/check.sh`: `LAAG 1 GESLAAGD`. Volledige integratiesuite op `265a5f7`: 66 geslaagd in 50,96 s.
+- `verify-f2.6.sh`, `verify-backup.sh` en `verify-invoerbehoud.sh` op `6d6972e`: exit 0.
+- aimm-dev na de deploy: migratie 0036, tabel weg; de zes afgeleide Ahold-boekjaren (2020–2025) en
+  hun 24 kwartalen gelijk aan de oude opgeslagen kalender.
+- Niet gedraaid (betaald, op aanvraag): de live-scripts; het nieuwe ESEF-importblok in
+  `verify-documentcijfers-live.sh` voor 2021–2023 is onbeproefd.
+- Release-log `artifacts/release-20261201T225912Z.log`; deploy-log `artifacts/deploy-20261201T225920Z.log`.
+- `DEPLOY GESLAAGD: aimm-dev op 28a207f`.
