@@ -4527,3 +4527,17 @@ testfuncties; 15.595 regels testcode minder. `test_seed_integration.py` blijft, 
 - Integratiesuite op de branch: 54 geslaagd in 51,05 s met 4 werkers (was 256 in ongeveer 160 s).
 - Release-log `artifacts/release-20261201T203305Z.log`; deploy-log `artifacts/deploy-20261201T203314Z.log`.
 - `DEPLOY GESLAAGD: aimm-dev op 85d6d89`.
+
+## Merge en deploy feature/relevante-tests (1 december 2026)
+
+Alleen de tests die een wijziging raakt: `scripts/relevante-tests.py` kiest uit de importgraaf de unit- en
+integratietests die een gewijzigde module gebruiken. Composition roots (`bootstrap`, `http`, `cli`) en
+testhelpers geven een wijziging niet door. Gedeelde testinfrastructuur selecteert alles, een migratie of
+de test-image de hele integratiesuite. `check.sh` draait alleen de geselecteerde unit-tests,
+`verify-select.sh` noemt alleen de geselecteerde integratietests, en CI haalt twee commits op.
+PromptManager voert de integratieregel met bestanden uit (`d71cca12`).
+
+- Branchcommit `a81c48d`; merge-commit `7f5dd4a`.
+- Proef op een wijziging in `evidence/adapters/esef.py`: 2 unit- en 4 van 30 integratiebestanden.
+- `sh scripts/check.sh` op de branch: `LAAG 1 GESLAAGD`, "Geen relevante unit-tests".
+- Release-log `artifacts/release-20261201T210225Z.log`.
