@@ -53,7 +53,6 @@ _OF_DOSSIER = {
     "evidence.figure_runs": f"document_id IN ({_DOCS})",
     "evidence.citations": f"document_id IN ({_DOCS})",
     "evidence.report_searches": "security_id = :s",
-    "evidence.fiscal_periods": "company_id = :c",
     "evidence.manual_observations": "company_id = :c",
     "evidence.observation_withdrawals": (
         "observation_id IN (SELECT id FROM evidence.manual_observations WHERE company_id = :c)"
@@ -155,10 +154,6 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
              provider_key, value, unit, currency, source_path, period_start, report_id)
         VALUES (:esef, 1, 1, :listing, 'netto_omzet', 'boekjaar', '2025-12-28', 1000, 'bedrag',
                 'EUR', 'ifrs-full_Revenue', '2024-12-30', 'r1');
-        INSERT INTO evidence.fiscal_periods
-            (id, company_id, kind, label, start_date, end_date, source)
-        VALUES (gen_random_uuid(), :company, 'boekjaar', '2025', '2024-12-30', '2025-12-28',
-                'handmatig');
         INSERT INTO evidence.document_origins (document_id, requested_url, final_url, fetched_at)
         VALUES (:shared, 'https://example.org/jv', 'https://example.org/jv', :now);
         INSERT INTO evidence.document_withdrawals (document_id) VALUES (:withdrawn_document);

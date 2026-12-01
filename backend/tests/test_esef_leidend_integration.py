@@ -32,7 +32,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
-from aimm.evidence.contracts import FiscalPeriodInput, SnapshotValue
+from aimm.evidence.contracts import SnapshotValue
 
 pytestmark = pytest.mark.integration
 
@@ -80,7 +80,7 @@ def _import_esef(runtime: Runtime, register: FakeRegister, security_id: UUID) ->
 
 
 def _setup(runtime: Runtime) -> tuple[UUID, FakeRegister]:
-    """Ahold met ESEF en EODHD (alles 1000.00, omzet 101); kalender 2024 en 2025."""
+    """Ahold met ESEF en EODHD (alles 1000.00, omzet 101); boekjaren 2024 en 2025 uit ESEF."""
     security_id = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"), ("esef", LEI))
     eodhd = FakeEodhd()
     eodhd.answers["fundamentals"] = (200, _fundamentals(revenue="101.00"))
@@ -92,14 +92,6 @@ def _setup(runtime: Runtime) -> tuple[UUID, FakeRegister]:
     register = FakeRegister()
     register.add(register_filing("25", "2025-12-28"), _filing("zestig"))
     _import_esef(runtime, register, security_id)
-    for label, start, end, key in (
-        ("2024", date(2024, 1, 1), date(2024, 12, 29), None),
-        ("2025", date(2024, 12, 30), date(2025, 12, 28), date(2025, 12, 31)),
-    ):
-        use_cases.record_fiscal_period(
-            runtime.securities, runtime.evidence, security_id,
-            FiscalPeriodInput("boekjaar", label, start, end, "ESEF filing 25", key),
-        )  # fmt: skip
     return security_id, register
 
 

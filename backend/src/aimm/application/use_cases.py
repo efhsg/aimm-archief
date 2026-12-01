@@ -64,8 +64,6 @@ from aimm.evidence.api import (
     is_market_concept,
     prepare_document,
     prepare_web_document,
-    propose_fiscal_years,
-    propose_quarters,
     report_refusal,
     report_window,
     search_instruments,
@@ -102,7 +100,6 @@ from aimm.evidence.contracts import (
     FigureRequest,
     FigureRun,
     FiscalPeriod,
-    FiscalPeriodInput,
     IdentitySearch,
     ImportResult,
     ImportTarget,
@@ -115,9 +112,7 @@ from aimm.evidence.contracts import (
     ObservationInput,
     PassageNotFoundError,
     PassageSearch,
-    PeriodProposal,
     PreparedDocument,
-    QuarterProposal,
     ReportCandidate,
     ReportCandidateOutcome,
     ReportCandidateResult,
@@ -1356,7 +1351,7 @@ def search_passages(
         )
 
 
-# --- Boekjaarkalender en bevestiging (F2.9): alleen lokaal ------------------------------
+# --- Boekjaren en bevestiging (F2.9): alleen lokaal -------------------------------------
 
 
 def _source_target(security: Security, now: datetime, provider: str) -> ImportTarget | None:
@@ -1368,21 +1363,6 @@ def _source_target(security: Security, now: datetime, provider: str) -> ImportTa
     if not _valid_targets(security, now, provider):
         return None
     return import_target(security, now, provider)
-
-
-@dataclass(frozen=True, slots=True)
-class CalendarView:
-    """De actuele kalender van de onderneming van het effect, met jaarvoorstellen uit ESEF en
-    kwartaalvoorstellen uit de bevestigde boekjaren.
-
-    `missing` noemt de bronnen waarvoor het effect geen geldige identifier heeft.
-    """
-
-    security: Security
-    calendar: tuple[FiscalPeriod, ...]
-    proposals: tuple[PeriodProposal, ...]
-    missing: tuple[str, ...]
-    quarter_proposals: tuple[QuarterProposal, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1398,45 +1378,11 @@ class ConfirmationView:
     overview: ConfirmationOverview
 
 
-def fiscal_calendar(
-    open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID, now: datetime
-) -> CalendarView:
-    """De kalender, de jaarperioden uit de actuele ESEF-selectie die er nog niet in staan, en
-    de voorgestelde kwartalen van de bevestigde boekjaren die er nog niet in staan."""
-    with open_securities() as securities:
-        security = securities.get_security(security_id)
-    esef = _source_target(security, now, _REPORT_DATASET)
-    with open_evidence() as evidence:
-        calendar = evidence.fiscal_calendar(security.company_id)
-        financials = (
-            evidence.reports(esef.listing_id, _REPORT_DATASET).financials
-            if esef is not None
-            else ()
-        )
-    missing = () if esef is not None else (_REPORT_DATASET,)
-    return CalendarView(
-        security,
-        calendar,
-        propose_fiscal_years(calendar, financials),
-        missing,
-        propose_quarters(calendar),
-    )
-
-
-def record_fiscal_period(
-    open_securities: OpenSecurities,
-    open_evidence: OpenEvidence,
-    security_id: UUID,
-    period: FiscalPeriodInput,
-) -> FiscalPeriod:
-    """Leg een periode vast in de kalender van de onderneming van het effect.
-
-    Eén transactie; een ongeldige periode geeft InvalidFiscalPeriodError en legt niets vast.
-    """
-    with open_securities() as securities:
-        company_id = securities.get_security(security_id).company_id
-    with open_evidence() as evidence:
-        return evidence.record_fiscal_period(company_id, period)
+def esef_listing(security: Security, now: datetime) -> UUID | None:
+    """De ESEF-notering van het effect zoals bij de import; None zonder geldige identifier.
+    Evidence leidt daar de boekjaren uit af."""
+    target = _source_target(security, now, _REPORT_DATASET)
+    return None if target is None else target.listing_id
 
 
 def _source_listings(
@@ -2031,40 +1977,3 @@ def local_reports(
         attempts,
         {r.report.source_id: r.fetched_at + REPORT_MAX_AGE for r in content.imports},
     )
-
-
-def confirm_fiscal_year(  # noqa: PLR0913 — expliciete bevestiging en afhankelijkheden
-    open_securities: OpenSecurities,
-    open_evidence: OpenEvidence,
-    security_id: UUID,
-    *,
-    label: str,
-    start: date,
-    end: date,
-    now: datetime,
-) -> FiscalPeriod:
-    """Eén transactie met voorstelcontrole en vastlegging onder de Evidence-kalenderlock."""
-    with open_securities() as securities:
-        security = securities.get_security(security_id)
-    target = _source_target(security, now, "esef")
-    with open_evidence() as evidence:
-        return evidence.confirm_fiscal_year(
-            security.company_id, None if target is None else target.listing_id, label, start, end
-        )
-
-
-def confirm_fiscal_quarter(  # noqa: PLR0913 — expliciete bevestiging en afhankelijkheden
-    open_securities: OpenSecurities,
-    open_evidence: OpenEvidence,
-    security_id: UUID,
-    *,
-    label: str,
-    start: date,
-    end: date,
-) -> FiscalPeriod:
-    """Eén transactie met voorstelcontrole en vastlegging van een kwartaal onder de
-    Evidence-kalenderlock; een fout legt niets vast."""
-    with open_securities() as securities:
-        company_id = securities.get_security(security_id).company_id
-    with open_evidence() as evidence:
-        return evidence.confirm_fiscal_quarter(company_id, label, start, end)

@@ -42,7 +42,7 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
         ids = tuple(b.citaat_id for regel in regels for b in regel.bronnen)
         citaten = dossier.evidence.citations(ids)
         documenten = {d.id: d for d in dossier.evidence.documents(effect_id)}
-        kalender = dossier.evidence.fiscal_calendar(security.company_id)
+        kalender = dossier.evidence.fiscal_years(security.id)
         koersbereik = _koersbereik(dossier, security, run, snapshot)
     return Rapportinvoer(
         security, run, snapshot, nieuwste, citaten, documenten, koersbereik, kalender

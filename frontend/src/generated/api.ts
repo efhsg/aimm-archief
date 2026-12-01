@@ -254,24 +254,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/securities/{security_id}/fiscal-calendar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Fiscal Calendar */
-        get: operations["fiscal_calendar_api_v1_securities__security_id__fiscal_calendar_get"];
-        put?: never;
-        /** Confirm Period */
-        post: operations["confirm_period_api_v1_securities__security_id__fiscal_calendar_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/securities/{security_id}/listings/{listing_id}/company-data/{dataset}": {
         parameters: {
             query?: never;
@@ -2183,59 +2165,6 @@ export interface components {
             /** Report Id */
             report_id?: string | null;
         };
-        /**
-         * FiscalCalendarResponse
-         * @description `proposals` zijn jaarperioden uit ESEF, `quarter_proposals` de voorgestelde kwartalen
-         *     van de bevestigde boekjaren die nog niet in de kalender staan.
-         */
-        FiscalCalendarResponse: {
-            /** Calendar */
-            calendar: components["schemas"]["FiscalPeriod"][];
-            /** Proposals */
-            proposals: components["schemas"]["PeriodProposal"][];
-            /** Missing */
-            missing: string[];
-            /** Quarter Proposals */
-            quarter_proposals: components["schemas"]["QuarterProposal"][];
-        };
-        /**
-         * FiscalPeriod
-         * @description Een actuele periode uit de boekjaarkalender van één onderneming; begin en einde
-         *     inclusief, `source` is de vindplaats.
-         */
-        FiscalPeriod: {
-            /**
-             * Company Id
-             * Format: uuid
-             */
-            company_id: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "boekjaar" | "kwartaal";
-            /** Label */
-            label: string;
-            /**
-             * Start
-             * Format: date
-             */
-            start: string;
-            /**
-             * End
-             * Format: date
-             */
-            end: string;
-            /** Source */
-            source: string;
-            /** Eodhd Key */
-            eodhd_key: string | null;
-            /**
-             * Recorded At
-             * Format: date-time
-             */
-            recorded_at: string;
-        };
         /** FiscalPeriodResponse */
         FiscalPeriodResponse: {
             /**
@@ -2257,30 +2186,6 @@ export interface components {
             end: string;
             /** Source */
             source: string;
-        };
-        /**
-         * FiscalYearRequest
-         * @description Bevestig een voorstel: een boekjaar (standaard) of een kwartaal.
-         */
-        FiscalYearRequest: {
-            /** Label */
-            label: string;
-            /**
-             * Start
-             * Format: date
-             */
-            start: string;
-            /**
-             * End
-             * Format: date
-             */
-            end: string;
-            /**
-             * Kind
-             * @default boekjaar
-             * @enum {string}
-             */
-            kind: "boekjaar" | "kwartaal";
         };
         /**
          * FragmentPartResponse
@@ -2929,28 +2834,6 @@ export interface components {
             truncated: boolean;
         };
         /**
-         * PeriodProposal
-         * @description Een jaarperiode uit de actuele ESEF-selectie die nog niet in de kalender staat.
-         *
-         *     `label` is het voorgestelde boekjaarlabel; bevestigd wordt de waarde die de gebruiker kiest.
-         */
-        PeriodProposal: {
-            /**
-             * Start
-             * Format: date
-             */
-            start: string;
-            /**
-             * End
-             * Format: date
-             */
-            end: string;
-            /** Report Ids */
-            report_ids: string[];
-            /** Label */
-            label: string;
-        };
-        /**
          * PriceObservation
          * @description Koers zoals verhandeld (`close`) en door de leverancier aangepast; valuta van de notering.
          */
@@ -3017,32 +2900,6 @@ export interface components {
             valid_from: string;
             /** Valid Until */
             valid_until?: string | null;
-        };
-        /**
-         * QuarterProposal
-         * @description Een kwartaal van een bevestigd boekjaar dat nog niet in de kalender staat (keuze 1 van
-         *     de kwartaalspec): begint het boekjaar op de eerste en eindigt het op de laatste dag van
-         *     een maand, dan kwartalen van drie maanden; anders Q1-Q3 elk 13 weken vanaf het begin en
-         *     Q4 de rest. `rule` noemt die regel; bevestigd wordt alleen dit voorstel, zonder
-         *     EODHD-sleutel.
-         */
-        QuarterProposal: {
-            /** Label */
-            label: string;
-            /**
-             * Start
-             * Format: date
-             */
-            start: string;
-            /**
-             * End
-             * Format: date
-             */
-            end: string;
-            /** Year */
-            year: string;
-            /** Rule */
-            rule: string;
         };
         /**
          * RenameSecurityRequest
@@ -4470,100 +4327,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportsStatus"];
-                };
-            };
-            /** @description Niet ontgrendeld */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Onbekend */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    fiscal_calendar_api_v1_securities__security_id__fiscal_calendar_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                security_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FiscalCalendarResponse"];
-                };
-            };
-            /** @description Niet ontgrendeld */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Onbekend */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    confirm_period_api_v1_securities__security_id__fiscal_calendar_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                security_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FiscalYearRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FiscalPeriod"];
                 };
             };
             /** @description Niet ontgrendeld */

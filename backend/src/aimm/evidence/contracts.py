@@ -328,16 +328,13 @@ CompletenessOutcome = Literal["volledig", "onvolledig"]
 class PeriodRequirement:
     """Welke combinaties van periode of datum een begrip nodig heeft.
 
-    Aantallen tellen terug vanaf de peildatum over afgesloten perioden uit de
-    boekjaarkalender. `quarter_years` vraagt de vier kwartalen van elk van de laatste zoveel
-    afgesloten boekjaren; een kwartaal van het lopende boekjaar is niet vereist. Een reeks
+    Aantallen tellen terug vanaf de peildatum over afgesloten boekjaren uit ESEF. Een reeks
     (koersen, dividenden) is één combinatie die het bereik tot de peildatum moet dekken:
     vanaf `series_from`, of `series_years` jaar terug.
     """
 
     description: str
     fiscal_years: int = 0
-    quarter_years: int = 0
     year_ends: int = 0
     reference_date: bool = False
     series_from: date | None = None
@@ -388,12 +385,11 @@ class Observation:
     verwachte bron, alleen met `document_confirmed`. `esef` zegt dat een ESEF-waarde de
     waarde draagt (esef-leidend-2): die telt via haar eigen bronregel, ook bij verwachte bron
     D of E→D, en een ESEF-nul is geen leveranciersnul. `leading` zegt dat een EODHD-jaarwaarde
-    zonder andere bron, of een EODHD-kwartaalwaarde via de jaarsom (esef-leidend-3),
-    automatisch telt: ook bij verwachte bron E→D, maar een leveranciersnul blijft onbevestigd.
+    zonder andere bron automatisch telt: ook bij verwachte bron E→D, maar een leveranciersnul
+    blijft onbevestigd.
     `blocked` noemt een mislukte of foute controle; zonder `document_confirmed` maakt die de
-    waarde ongeldig. `rounding` is de halve afrondingseenheid van de waarde (esef-leidend-3):
-    de marge van de kwartaalcontrole R3; None als die niet te berekenen is. `derived` zegt
-    dat de waarde een afgeleide nul is (esef-leidend-4): geen leveranciersnul.
+    waarde ongeldig. `derived` zegt dat de waarde is afgeleid (zoals de bruto schuld zonder
+    leases): geen leveranciersnul.
     Bij een reeks (koersen, dividenden) staat de waarneming voor de hele reeks; `value`
     verwijst dan naar die reeks.
     """
@@ -412,7 +408,6 @@ class Observation:
     esef: bool = False
     blocked: tuple[str, ...] = ()
     leading: bool = False
-    rounding: Decimal | None = Decimal(0)
     derived: bool = False
 
     def __post_init__(self) -> None:
@@ -1188,85 +1183,28 @@ class ReportsStatus:
     current_until: dict[str, datetime]
 
 
-# --- Boekjaarkalender en bevestiging (F2.9) ---------------------------------------------
-# De kalender staat per onderneming in Evidence, met bron per periode; nooit afgeleid uit
-# datums (canonical-validatie §3). De bevestiging zelf is rekenkern (`completeness.py`).
+# --- Boekjaren en bevestiging (F2.9) ----------------------------------------------------
+# Boekjaren komen uit de periodes van de ESEF-filings (`fiscal_years`), nooit uit
+# kalenderlabels van leveranciers. Kwartalen worden niet opgeslagen. De bevestiging zelf is
+# rekenkern (`completeness.py`).
 
 FISCAL_YEAR_DAYS = range(364, 372)  # 52 of 53 weken, of een kalenderjaar
-FISCAL_QUARTER_DAYS = range(77, 120)  # Ahold Q1 is 16 weken
-
-
-@dataclass(frozen=True, slots=True)
-class FiscalPeriodInput:
-    """Een vast te leggen periode; nog ongecontroleerd.
-
-    `eodhd_key` is de leverancierssleutel (een kalenderlabel) die bij deze periode hoort:
-    de expliciete periodekoppeling voor EODHD. Zonder sleutel koppelt de bevestiging de
-    periode aan de enige EODHD-sleutel van dezelfde soort binnen 7 dagen van haar einde,
-    als geen andere periode die sleutel vastlegt; een vastgelegde sleutel gaat altijd voor.
-    """
-
-    kind: FinancialPeriodKind
-    label: str
-    start: date
-    end: date
-    source: str
-    eodhd_key: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class FiscalPeriod:
-    """Een actuele periode uit de boekjaarkalender van één onderneming; begin en einde
-    inclusief, `source` is de vindplaats."""
+    """Een boekjaar (of een kwartaal, alleen ter plekke berekend); begin en einde inclusief,
+    `source` noemt de filings waaruit het komt."""
 
-    company_id: UUID
     kind: FinancialPeriodKind
     label: str
     start: date
     end: date
     source: str
-    eodhd_key: date | None
-    recorded_at: datetime
 
     @property
     def period(self) -> ReportingPeriod:
         return ReportingPeriod(self.kind, self.label, self.start, self.end)
-
-
-class FiscalPeriodConflictError(ValueError):
-    """Een bevestiging vervangt geen periode en gebruikt alleen een actueel voorstel."""
-
-
-class InvalidFiscalPeriodError(ValueError):
-    """De periode past niet in de kalender; de melding zegt waarom. Er is niets vastgelegd."""
-
-
-@dataclass(frozen=True, slots=True)
-class PeriodProposal:
-    """Een jaarperiode uit de actuele ESEF-selectie die nog niet in de kalender staat.
-
-    `label` is het voorgestelde boekjaarlabel; bevestigd wordt de waarde die de gebruiker kiest.
-    """
-
-    start: date
-    end: date
-    report_ids: tuple[str, ...]
-    label: str
-
-
-@dataclass(frozen=True, slots=True)
-class QuarterProposal:
-    """Een kwartaal van een bevestigd boekjaar dat nog niet in de kalender staat (keuze 1 van
-    de kwartaalspec): begint het boekjaar op de eerste en eindigt het op de laatste dag van
-    een maand, dan kwartalen van drie maanden; anders Q1-Q3 elk 13 weken vanaf het begin en
-    Q4 de rest. `rule` noemt die regel; bevestigd wordt alleen dit voorstel, zonder
-    EODHD-sleutel."""
-
-    label: str
-    start: date
-    end: date
-    year: str
-    rule: str
 
 
 # Onafhankelijke bronsoorten (besluit 9); twee ESEF-filings zijn één bronsoort, net als

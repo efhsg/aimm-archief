@@ -30,7 +30,7 @@ from aimm.evidence.contracts import (
     FigureQuestion,
     FigureRequest,
 )
-from aimm.evidence.figures import check_figure, half_unit, shown_number
+from aimm.evidence.figures import check_figure, shown_number
 
 _CONCEPTS = {c.key: c for c in CATALOG}
 _NON_NEGATIVE = _CONCEPTS["netto_omzet"]
@@ -173,12 +173,6 @@ def test_ma2_schaal_en_teken_bepalen_de_waarde() -> None:
     assert plain.value == Decimal(56_000_000)
     assert not isinstance(signed, str)
     assert signed.value == Decimal(-56_000_000)
-
-
-def test_de_halve_afrondingseenheid_volgt_het_laatste_getoonde_cijfer() -> None:
-    assert half_unit("994", 1_000_000) == Decimal(500_000)
-    assert half_unit("0.65", 1) == Decimal("0.005")
-    assert half_unit("1,2,3", 1) is None
 
 
 # --- De CLI: omgeving, rechten en uitvoer (Meetbare acceptatie 6 en 8) --------------------

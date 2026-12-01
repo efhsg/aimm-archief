@@ -1,4 +1,5 @@
-"""Periodedekking en actualiteit, uitsluitend uit lokaal vastgelegde zoekuitkomsten."""
+"""Periodedekking en actualiteit, uitsluitend uit lokaal vastgelegde zoekuitkomsten en de
+boekjaren uit ESEF; kwartalen worden hier ter plekke berekend en nooit opgeslagen."""
 
 import calendar as months
 from collections.abc import Iterable, Mapping
@@ -32,37 +33,64 @@ def coverage(
     return covered
 
 
+_QUARTER_WEEKS = timedelta(weeks=13)
+
+
+def quarters(year: ReportPeriod) -> tuple[ReportPeriod, ...]:
+    """De vier kwartalen van een boekjaar, alleen ter plekke berekend: loopt het boekjaar van
+    de eerste tot de laatste dag van een maand, dan kwartalen van drie maanden; anders Q1 tot
+    en met Q3 elk 13 weken vanaf het begin en Q4 de rest."""
+    monthly = year.start.day == 1 and (year.end + timedelta(days=1)).day == 1
+    starts = [
+        _add_months(year.start, 3 * index) if monthly else year.start + _QUARTER_WEEKS * index
+        for index in range(4)
+    ]
+    ends = [following - timedelta(days=1) for following in starts[1:]] + [year.end]
+    return tuple(
+        ReportPeriod("kwartaal", f"{year.label}-Q{index}", start, end)
+        for index, (start, end) in enumerate(zip(starts, ends, strict=True), 1)
+    )
+
+
+def _add_months(day: date, count: int) -> date:
+    """De eerste van de maand `count` maanden na `day` (de eerste van een maand)."""
+    month = day.month - 1 + count
+    return date(day.year + month // 12, month % 12 + 1, 1)
+
+
 def periods_until(
     calendar: Iterable[FiscalPeriod], reference: date, *, legacy: bool = False
 ) -> tuple[ReportPeriod, ...]:
+    """De boekjaren uit ESEF, doorgetrokken tot voorbij `reference`, elk met zijn kwartalen."""
     # legacy: de oude afleiding met vaste dagenlengte, om eerder vastgelegde grenzen te herkennen.
-    periods = [ReportPeriod(p.kind, p.label, p.start, p.end) for p in calendar]
-    years = [p for p in periods if p.kind == "boekjaar"]
+    years = [
+        ReportPeriod(p.kind, p.label, p.start, p.end) for p in calendar if p.kind == "boekjaar"
+    ]
     if not years:
-        return tuple(periods)
+        return ()
     last = max(years, key=lambda p: p.end)
-    template = [p for p in periods if last.start <= p.start <= p.end <= last.end]
     length = last.end - last.start + timedelta(days=1)
 
-    def shift(day: date, years: int) -> date:
+    def shift(day: date, count: int) -> date:
         # 52 en 53 weken houden hun vaste lengte; anders 12 kalendermaanden, maandeinde blijft.
         if legacy or length.days in (364, 371):
-            return day + length * years
-        end = months.monthrange(day.year + years, day.month)[1]
+            return day + length * count
+        end = months.monthrange(day.year + count, day.month)[1]
         month_end = day.day == months.monthrange(day.year, day.month)[1]
-        return day.replace(year=day.year + years, day=end if month_end else day.day)
+        return day.replace(year=day.year + count, day=end if month_end else day.day)
 
     offset = 1
     while shift(last.end, offset - 1) < reference:
-        for period in template:
-            label = str(int(last.label) + offset) + period.label[len(last.label) :]
-            periods.append(
-                ReportPeriod(
-                    period.kind, label, shift(period.start, offset), shift(period.end, offset)
-                )
+        years.append(
+            ReportPeriod(
+                "boekjaar",
+                str(int(last.label) + offset),
+                shift(last.start, offset),
+                shift(last.end, offset),
             )
+        )
         offset += 1
-    return tuple(periods)
+    return tuple(period for year in years for period in (year, *quarters(year)))
 
 
 def predecessor(period: ReportPeriod, periods: Iterable[ReportPeriod]) -> ReportPeriod | None:

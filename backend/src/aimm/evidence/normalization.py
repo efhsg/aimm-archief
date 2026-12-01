@@ -705,25 +705,6 @@ def _esef_fact(
     return TaggedFact(None, name, start, end, value, currency, where, f"{concept} {period}")
 
 
-def esef_rounding(payload_text: str, report_id: str) -> dict[tuple[str, str], Decimal | None]:
-    """De halve afrondingseenheid van elk gemapt, niet-dimensionaal feit in een opgeslagen
-    ESEF-levering (esef-leidend-3): 0,5 x 10^(-decimals), zonder `decimals` nul, None als ze
-    niet te berekenen is. De sleutel is
-    (`report_id`, concept en periode zoals in het bronpad van `_esef`); bij twee gelijke
-    feiten telt de nauwkeurigste. De levering is al genormaliseerd; een afwijkende vorm geeft
-    hier geen fout, alleen geen afronding (nul: exact)."""
-    try:
-        payload = parse_payload(payload_text)
-    except InvalidDeliveryError:
-        return {}
-    info = payload.get("documentInfo") if isinstance(payload, dict) else None
-    namespaces = info.get("namespaces") if isinstance(info, dict) else None
-    facts = payload.get("facts") if isinstance(payload, dict) else None
-    if not isinstance(namespaces, dict) or not isinstance(facts, dict):
-        return {}
-    return {(report_id, path): margin for path, margin in _esef_rounding(namespaces, facts).items()}
-
-
 def _esef_rounding(
     namespaces: Mapping[str, object], facts: Mapping[str, object]
 ) -> dict[str, Decimal | None]:

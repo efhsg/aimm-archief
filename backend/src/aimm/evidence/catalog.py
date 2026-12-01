@@ -68,6 +68,10 @@ Canonical-validatie §2 documenteert de bronbevindingen per begrip:
   `leaseverplichtingen` van dezelfde levering `bruto_schuld_zonder_leases` af, zoals §3 die
   waarde bepaalt.
 
+- Geen kwartalen (sinds versie 17, kalender-weg): boekjaren komen uit ESEF en kwartalen worden
+  niet opgeslagen. Resultatenrekening, kasstroom en vergelijkbare omzetgroei vragen alleen
+  afgesloten boekjaren.
+
 Verhoog `CATALOG_VERSION` bij elke inhoudelijke wijziging van de catalogus.
 """
 
@@ -80,15 +84,10 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 16
+CATALOG_VERSION = 17
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
-_YEARS_AND_QUARTERS = PeriodRequirement(
-    "5 afgesloten boekjaren en de kwartalen van de laatste 2 afgesloten boekjaren",
-    fiscal_years=5,
-    quarter_years=2,
-)
 _YEAR_ENDS = PeriodRequirement("jaarultimo: einde van 5 afgesloten boekjaren", year_ends=5)
 _LATEST_YEAR_END = PeriodRequirement("laatste jaareinde", year_ends=1)
 _DAILY_FIVE_YEARS = PeriodRequirement("dagelijks over 5 jaar tot de peildatum", series_years=5)
@@ -110,7 +109,7 @@ def _eur(  # noqa: PLR0913 — de catalogusvelden blijven expliciet
 _NN: Sign = "niet-negatief"
 
 
-_P = _YEARS_AND_QUARTERS  # resultatenrekening en kasstroom
+_P = _PER_FISCAL_YEAR  # resultatenrekening en kasstroom
 _B = _YEAR_ENDS  # balans
 
 CATALOG: tuple[Concept, ...] = (
@@ -449,7 +448,7 @@ CATALOG: tuple[Concept, ...] = (
         "Vergelijkbare omzetgroei per segment",
         "fractie",
         None,
-        PeriodRequirement("de kwartalen van de laatste 2 afgesloten boekjaren", quarter_years=2),
+        _PER_FISCAL_YEAR,
         "D",
     ),
     Concept(

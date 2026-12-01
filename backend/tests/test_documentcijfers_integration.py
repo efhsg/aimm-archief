@@ -18,7 +18,7 @@ een start zonder `AIMM_AI_PROVIDER`.
 """
 
 from collections.abc import Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -36,7 +36,6 @@ from aimm.evidence.contracts import (
     FigureReading,
     FigureRequest,
     FigureRun,
-    FiscalPeriodInput,
     ManualObservation,
 )
 
@@ -163,24 +162,10 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
     assert new.value == 1_235_000_000
     assert new.withdrawn_at is None
 
-    # Dezelfde waarde bij ongewijzigde perioden blijft dezelfde waarneming; na een
-    # kalendercorrectie vervangt ze de waarneming met de oude periodedatums.
-    restated = _values(_sales("Net sales restated", "1,235"))
-    reader.script.append(restated)
+    # Dezelfde waarde bij ongewijzigde perioden blijft dezelfde waarneming.
+    reader.script.append(_values(_sales("Net sales restated", "1,235")))
     _reread(client, security_id, document_id)
     assert [o.id for o in _automatic(runtime, security_id) if o.withdrawn_at is None] == [new.id]
-    corrected = FiscalPeriodInput(
-        "boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 31), "jaarverslag 2025, p. 3"
-    )
-    use_cases.record_fiscal_period(runtime.securities, runtime.evidence, security_id, corrected)
-    reader.script.append(restated)
-    _reread(client, security_id, document_id)
-    active = [o for o in _automatic(runtime, security_id) if o.withdrawn_at is None]
-    assert [(o.period_end, o.value) for o in active] == [(date(2025, 12, 31), new.value)]
-    assert (
-        next(o.withdrawal_reason for o in _automatic(runtime, security_id) if o.id == new.id)
-        == "vervangen"
-    )
 
     # Een run die is ingehaald door een nieuwere start, wijzigt niets.
     now = datetime.now(UTC)
@@ -213,8 +198,8 @@ _LEASE_TEXT = (
 
 def _lease() -> FigureProposal:
     return FigureProposal(
-        "leaseaflossingen",
-        "2025-Q1",
+        "leasebetalingen",
+        "2025",
         2,
         "Repayment of lease liabilities",
         "Q1 2025",

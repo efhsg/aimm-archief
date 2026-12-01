@@ -21,7 +21,7 @@ from sqlalchemy import create_engine, text
 from test_documentcijfers_integration import _LEASE_TEXT, ScriptedReader, _lease, _values
 from test_security_delete_integration import _HEADERS, _KEY, _app_url, _dump
 from test_security_identity import AHOLD, ASML
-from test_waarneming_integration import _calendar
+from test_waarneming_integration import _calendar, _esef
 
 from aimm.application import use_cases, verwijderen
 from aimm.application.bootstrap import Runtime
@@ -128,7 +128,7 @@ def _lease_id(runtime: Runtime, security: Security) -> UUID:
         (lease,) = (
             o
             for o in evidence.manual_observations(security.company_id)
-            if o.concept == "leaseaflossingen"
+            if o.concept == "leasebetalingen"
         )
         return lease.id
 
@@ -138,7 +138,7 @@ def _kies(runtime: Runtime, security: Security, lease: UUID) -> UUID:
         runtime.securities,
         runtime.evidence,
         security.id,
-        ChoiceInput("leaseaflossingen", "2025-Q1", "document", "proef", str(lease)),
+        ChoiceInput("leasebetalingen", "2025", "document", "proef", str(lease)),
         _NOW,
     ).id
 
@@ -147,10 +147,15 @@ def _kies(runtime: Runtime, security: Security, lease: UUID) -> UUID:
 def opzet(runtime: Runtime, reader: ScriptedReader) -> _Opzet:
     ahold = use_cases.create_security(runtime.securities, AHOLD)
     asml = use_cases.create_security(runtime.securities, ASML)
-    for security in (ahold, asml):
-        _calendar(runtime, security.id)
+    _calendar(runtime, ahold.id)
+    _calendar(runtime, asml.id, "724500TEST0000000001")
     document = _document(runtime, reader, ahold)
     ander = _document(runtime, reader, asml)
+    # Een latere filing wijkt af van de leasewaarde uit het document: een conflict, te kiezen.
+    _esef(
+        runtime, ahold.id, filing=("26", "2026-04-01 10:00:00"),
+        PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities="1000",
+    )  # fmt: skip
     lease = _lease_id(runtime, ahold)
     keuze = _kies(runtime, ahold, lease)
     use_cases.withdraw_choice(runtime.securities, runtime.evidence, ahold.id, keuze, "proef")

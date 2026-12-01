@@ -3,9 +3,8 @@ schrijft het OpenAPI-schema naar stdout (zonder database of configuratie);
 `aimm import eodhd` importeert één EODHD-dataset en `aimm import esef` de gedeponeerde
 rapportages (de importpaden; de API gebruikt de leverancierssleutel alleen voor zoeken bij
 het aanmaken); `aimm identiteit zoek` zoekt de rapportage-identiteit zonder database en
-slaat niets op. `aimm kalender toon|vastleggen` beheert de boekjaarkalender en
-`aimm bevestiging` toont per begrip en periode of ESEF, EODHD en documenten dezelfde waarde
-geven, met de ESEF-controles en wat automatisch telt (bronregel esef-leidend-4);
+slaat niets op. `aimm bevestiging` toont per begrip en periode of ESEF, EODHD en documenten
+dezelfde waarde geven, met de ESEF-controles en wat automatisch telt (bronregel esef-leidend-4);
 `aimm waarneming vastleggen|intrekken` beheert handmatige waarnemingen met een
 documentvindplaats, `aimm keuze vastleggen|intrekken` de keuze per begrip en periode en
 `aimm snapshot maken|toon` de onveranderlijke snapshots. `aimm notities herbouw` leidt de
@@ -53,14 +52,10 @@ from aimm.evidence.contracts import (
     DisputableSource,
     DisputedValue,
     FilingCheck,
-    FinancialPeriodKind,
-    FiscalPeriod,
-    FiscalPeriodInput,
     IdentitySearch,
     ImportBusyError,
     ImportResult,
     InvalidChoiceError,
-    InvalidFiscalPeriodError,
     InvalidObservationError,
     InvalidSearchQueryError,
     InvalidSnapshotError,
@@ -131,28 +126,6 @@ def _parser() -> argparse.ArgumentParser:
     )
     search.add_argument("name", metavar="naam")
     search.add_argument("--isin", required=True, help="ISIN van het effect")
-    calendar = commands.add_parser(
-        "kalender", help="boekjaarkalender van de onderneming van een effect (alleen lokaal)"
-    )
-    calendar_commands = calendar.add_subparsers(dest="action", required=True)
-    show = calendar_commands.add_parser(
-        "toon", help="de actuele kalender, met jaarperioden uit ESEF als voorstel"
-    )
-    show.add_argument("security_id", type=UUID, metavar="effect-id")
-    record = calendar_commands.add_parser(
-        "vastleggen", help="leg een periode vast; hetzelfde label vervangt de actuele periode"
-    )
-    record.add_argument("security_id", type=UUID, metavar="effect-id")
-    record.add_argument("--soort", required=True, type=_period_kind, metavar="boekjaar|kwartaal")
-    record.add_argument("--label", required=True, help="2025 of 2025-Q1")
-    record.add_argument("--begin", required=True, type=_date, metavar="JJJJ-MM-DD")
-    record.add_argument("--einde", required=True, type=_date, metavar="JJJJ-MM-DD")
-    record.add_argument(
-        "--bron", required=True, help="vindplaats, bijvoorbeeld 'ESEF filing 23719'"
-    )
-    record.add_argument(
-        "--eodhd", type=_date, metavar="JJJJ-MM-DD", help="de EODHD-sleutel van deze periode"
-    )
     confirm = commands.add_parser(
         "bevestiging",
         help="per begrip en periode of ESEF, EODHD en documenten dezelfde waarde geven "
@@ -323,14 +296,6 @@ def _date(value: str) -> date:
         ) from None
 
 
-def _period_kind(value: str) -> FinancialPeriodKind:
-    if value == "boekjaar":
-        return "boekjaar"
-    if value == "kwartaal":
-        return "kwartaal"
-    raise argparse.ArgumentTypeError(f"onbekende soort {value!r}; verwacht boekjaar of kwartaal")
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
 
@@ -376,8 +341,8 @@ def _run(  # noqa: PLR0911 — één handler per CLI-opdracht
         return rebuild_notes(runtime)
     if args.command == "cijfers":
         return update_figures(runtime)
-    if args.command != "seed":
-        return _run_calendar(runtime, args)
+    if args.command == "bevestiging":
+        return _run_confirmation(runtime, args)
     security = use_cases.seed_demo_security(runtime.securities)
     print(f"Seed gereed: {security.symbol} '{security.name}' (id {security.id})")
     return 0
@@ -628,41 +593,14 @@ def _identity_summary(search: IdentitySearch) -> str:
     return "\n".join(lines)
 
 
-def _run_calendar(runtime: Runtime, args: argparse.Namespace) -> int:
-    """`kalender` en `bevestiging`: alleen lokaal; een fout geeft exit 1 met de reden."""
-    now = datetime.now(UTC)
+def _run_confirmation(runtime: Runtime, args: argparse.Namespace) -> int:
+    """`bevestiging`: alleen lokaal; een fout geeft exit 1 met de reden."""
     try:
-        if args.command == "bevestiging":
-            print(_confirmation_summary(runtime, args.security_id, now))
-        elif args.action == "toon":
-            print(_calendar_summary(runtime, args.security_id, now))
-        else:
-            period = use_cases.record_fiscal_period(
-                runtime.securities,
-                runtime.evidence,
-                args.security_id,
-                FiscalPeriodInput(
-                    args.soort, args.label, args.begin, args.einde, args.bron, args.eodhd
-                ),
-            )
-            print(f"Vastgelegd: {_fiscal_line(period)}")
-    except (
-        SecurityNotFoundError,
-        MissingProviderIdentifierError,
-        InvalidFiscalPeriodError,
-    ) as error:
+        print(_confirmation_summary(runtime, args.security_id, datetime.now(UTC)))
+    except (SecurityNotFoundError, MissingProviderIdentifierError) as error:
         print(error, file=sys.stderr)
         return 1
     return 0
-
-
-def _fiscal_line(period: FiscalPeriod) -> str:
-    days = (period.end - period.start).days + 1
-    line = f"{period.kind} {period.label}: {period.start} t/m {period.end} ({days} dagen)"
-    line += f", bron: {period.source}"
-    if period.eodhd_key is not None:
-        line += f", EODHD-sleutel {period.eodhd_key}"
-    return line
 
 
 def _missing(sources: tuple[str, ...]) -> list[str]:
@@ -670,24 +608,6 @@ def _missing(sources: tuple[str, ...]) -> list[str]:
         f"{source.upper()} ontbreekt: het effect heeft geen geldige {source}-identifier"
         for source in sources
     ]
-
-
-def _calendar_summary(runtime: Runtime, security_id: UUID, now: datetime) -> str:
-    view = use_cases.fiscal_calendar(runtime.securities, runtime.evidence, security_id, now)
-    security = view.security
-    lines = [f"Kalender van {security.company_name} (onderneming {security.company_id})"]
-    lines += [f"  {_fiscal_line(period)}" for period in view.calendar]
-    if not view.calendar:
-        lines.append("  (geen perioden vastgelegd)")
-    lines += _missing(view.missing)
-    if view.proposals:
-        lines.append("Voorstel uit de ESEF-selectie, nog niet in de kalender:")
-        lines += [
-            f"  boekjaar {p.start} t/m {p.end} ({(p.end - p.start).days + 1} dagen), "
-            f"filing {', '.join(p.report_ids)}"
-            for p in view.proposals
-        ]
-    return "\n".join(lines)
 
 
 _ORIGIN = {"esef": "filing", "eodhd": "levering", "document": "waarneming"}
@@ -772,10 +692,10 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
     lines = [f"Bevestiging voor {security.company_name} (onderneming {security.company_id})"]
     lines += _missing(view.missing)
     if not view.calendar:
-        lines.append("Geen boekjaarkalender vastgelegd: niets is gekoppeld")
+        lines.append("Geen boekjaren uit ESEF: niets is gekoppeld")
     gaps = view.overview.gaps
     if gaps:
-        lines.append(f"Kalendertekorten ({len(gaps)}):")
+        lines.append(f"Tekorten aan boekjaren ({len(gaps)}):")
         lines += [f"  {gap.reason} ({', '.join(gap.concepts)})" for gap in gaps]
     checks = view.overview.checks
     lines.append(f"Bronregel {SOURCE_RULE}; controles ({len(checks)}):")

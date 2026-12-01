@@ -1,13 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { FiscalCalendarStep } from "@/components/fiscal-calendar";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
   ConceptLabel, conceptName, figure, type CoverageFacts, type PartReport, type TodoPoint,
 } from "@/components/dossier-overview";
-import { calendarPoint, type YearFacts } from "@/components/dossier-setup";
 import { Badge, Loading, Question, formatDate, formatDateTime, groupDigits, type Ask } from "@/components/ui";
 
 import {
@@ -93,8 +91,8 @@ function amount(value: string, currency: string | null): string {
   return currency ? `${groupDigits(value)} ${currency}` : groupDigits(value);
 }
 
-// Na een kalendercorrectie kunnen de actuele periode en behouden historie hetzelfde label
-// met andere datums hebben; begin en einde houden hun sleutels en veld-ID's apart.
+// Een keuze uit een oudere ESEF-selectie kan hetzelfde label met andere datums hebben als het
+// actuele boekjaar; begin en einde houden hun sleutels en veld-ID's apart.
 function rowKey(row: ConfirmationRow): string {
   const { period } = row;
   return `${row.concept}|${period ? `${period.kind}|${period.label}|${period.start}|${period.end}` : row.on_date ?? ""}`;
@@ -131,13 +129,11 @@ function completenessNote(unusable: number, total: number): string {
   return `Dat zegt niets over volledigheid: ${unusable} van ${total} combinaties hebben nog geen bruikbare waarde.`;
 }
 
-// Wat dit onderdeel aan Te doen doorgeeft: een onvolledige boekjaarkalender, combinaties
-// waarvoor Evidence `attention` zet, en een ontbrekende ESEF-identifier (de
-// rapportage-identiteit) volgens de API. `years` is de boekjaarkalender voor Inrichten,
-// `coverage` de combinaties van boekjaren voor Dekking.
-function report(confirmation: Confirmation, years: YearFacts | "failed" | undefined): PartReport {
-  const calendar = years && years !== "failed" ? calendarPoint(years) : null;
-  const points: TodoPoint[] = calendar ? [calendar] : [];
+// Wat dit onderdeel aan Te doen doorgeeft: combinaties waarvoor Evidence `attention` zet, en
+// een ontbrekende ESEF-identifier (de rapportage-identiteit) volgens de API. `coverage` zijn
+// de combinaties van boekjaren voor Dekking.
+function report(confirmation: Confirmation): PartReport {
+  const points: TodoPoint[] = [];
   points.push(...confirmation.rows.filter((row) => row.attention !== null).map((row): TodoPoint => ({
     key: `bevestiging|${rowKey(row)}`, part: "bevestiging", mono: true,
     what: `${row.concept} ${row.period_label ?? row.on_date ?? ""}`.trim(),
@@ -159,7 +155,7 @@ function report(confirmation: Confirmation, years: YearFacts | "failed" | undefi
       usable: row.usable, choiceNeeded: row.choice_needed,
     }] : []),
   };
-  return { points, years, coverage, usable: { count: total - unusable, total, attention,
+  return { points, coverage, usable: { count: total - unusable, total, attention,
     note: total > 0 ? completenessNote(unusable, total) : null } };
 }
 
@@ -204,7 +200,6 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
   useEffect(() => () => pending.current?.abort(), []);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [years, setYears] = useState<YearFacts | "failed">();
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   const reported = useRef(onReport);
@@ -213,10 +208,10 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
   const stale = loaded !== null && loaded.request !== request;
   useEffect(() => {
     if (failure !== null) reported.current?.({ points: [], failed: true });
-    else if (loaded !== null) reported.current?.({ ...report(loaded.confirmation, years), loading: stale });
+    else if (loaded !== null) reported.current?.({ ...report(loaded.confirmation), loading: stale });
     // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
     else reported.current?.({ points: [], loading: true });
-  }, [loaded, failure, years, stale]);
+  }, [loaded, failure, stale]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -321,12 +316,6 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
     );
   };
 
-  // De boekjaarkalender blijft in elke toestand op dezelfde plek gemonteerd, zodat een
-  // mislukte eerste lezing van Bevestiging haar veldwaarden en regelmeldingen niet wist;
-  // zelfde positie en `key` in beide takken.
-  const calendarStep = <div key="boekjaarkalender" hidden={loaded === null}>
-    <FiscalCalendarStep securityId={securityId} revision={identity} onLocked={onLocked}
-      onSaved={() => setReload((value) => value + 1)} onYears={setYears} /></div>;
   // Opnieuw proberen laat een getoonde bevestiging staan tot de nieuwe lezing er is.
   const failed = failure !== null && <div role="alert"><p>{failure}</p>
     <button type="button" onClick={() => { setFailure(null); setReload((value) => value + 1); }}>
@@ -334,8 +323,7 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
   if (loaded === null) {
     return <section aria-label="Bevestiging" className="card">
       <div className="card-h"><h3>Bevestiging</h3></div><div className="card-b">
-      {failed || <Loading>Bevestiging laden…</Loading>}
-      {calendarStep}</div></section>;
+      {failed || <Loading>Bevestiging laden…</Loading>}</div></section>;
   }
   const { confirmation } = loaded;
   // De boekjaren, nieuwste eerst; Toon kiest standaard het nieuwste.
@@ -367,8 +355,8 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
   const unit = units.size === 1 ? [...units][0] ?? null : null;
   const oldest = fiscalYears.at(-1)?.label;
   const newest = fiscalYears[0]?.label;
-  const confirmed = fiscalYears.length === 0 ? null : fiscalYears.length === 1
-    ? `Boekjaar ${newest ?? ""} bevestigd` : `Boekjaren ${oldest ?? ""}–${newest ?? ""} bevestigd`;
+  const confirmed = fiscalYears.length === 0 ? "Geen boekjaren uit ESEF" : fiscalYears.length === 1
+    ? `Boekjaar ${newest ?? ""} uit ESEF` : `Boekjaren ${oldest ?? ""}–${newest ?? ""} uit ESEF`;
   const counted = groups.map((group) => group.count).join(" · ");
   return (
     <section aria-label="Bevestiging" className="card confirmation">
@@ -380,10 +368,9 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
           Geen {source === "esef" ? "ESEF" : "EODHD"}-identifier: deze bron ontbreekt in de bevestiging.
         </p>
       ))}
-      {calendarStep}
-      {confirmation.calendar.length > 0 && confirmation.gaps.length > 0 && (
-        <div aria-label="Kalendertekorten">
-          <p>De kalender mist perioden; bevestig beschikbare jaarvoorstellen. Overige ontbrekende invoer blijft hieronder zichtbaar:</p>
+      {confirmation.gaps.length > 0 && (
+        <div aria-label="Tekorten aan boekjaren">
+          <p>ESEF levert nog niet genoeg afgesloten boekjaren. Overige ontbrekende invoer blijft hieronder zichtbaar:</p>
           <ul>{confirmation.gaps.map((gap) => (
             <li key={gap.reason}>{gap.reason} ({gap.concepts.map((concept) => conceptName(concept) ?? concept).join(", ")})</li>
           ))}</ul>

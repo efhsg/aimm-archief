@@ -502,60 +502,37 @@ periode. Vergelijkende cijfers tellen als eigen waarnemingen van die filing. Het
 (`use_cases.company_reports`) toont per boekjaar de nieuwste geslaagd geïmporteerde filing
 binnen het bereik van de laatste import, zonder netwerk; oudere en vervangen filings
 blijven als historie bewaard. Of ESEF en EODHD dezelfde waarde geven, toont
-[`aimm bevestiging`](#boekjaarkalender-en-bevestiging-f29); welke waarde telt, bepaalt een
+[`aimm bevestiging`](#boekjaren-en-bevestiging-f29); welke waarde telt, bepaalt een
 [keuze](#keuze-en-snapshot-f29).
 
 | Controle | Commando |
 |---|---|
 | Aansluitproef met filing 23719 van Ahold uit het echte register, alleen op aanvraag | `sh scripts/verify-esef-live.sh` (log `artifacts/verify-esef-live-<UTC>.log`) |
 
-## Boekjaarkalender en bevestiging (F2.9)
+## Boekjaren en bevestiging (F2.9)
 
-Elke onderneming heeft een eigen boekjaarkalender met de echte begin- en einddatum van elk
-boekjaar en kwartaal, met bron. Effecten van dezelfde onderneming delen die kalender. De
-kalender wordt nooit uit datums afgeleid: de eigenaar legt elke periode vast.
-In **Bevestiging** toont het dossier lokale ESEF-jaarvoorstellen met datums en rapportage-ID's.
-Alleen **Periode bevestigen**, met een expliciet boekjaarlabel, voegt een periode toe;
-de EODHD-koppelsleutel blijft leeg. Importeren schrijft geen kalender.
-Voor elk bevestigd boekjaar toont de boekjaarkalender in **Bevestiging** de voorgestelde kwartalen die nog niet
-in de kalender staan (`<boekjaar>-Q1` tot en met `-Q4`), met de regel: begint het boekjaar
-op de eerste en eindigt het op de laatste dag van een maand, dan kwartalen van drie maanden;
-anders Q1 tot en met Q3 elk 13 weken vanaf het begin en Q4 de rest. Een voorstel dat een
-bestaand kwartaal overlapt, verschijnt niet. Ook een kwartaal komt alleen na bevestiging in
-de kalender, zonder EODHD-sleutel.
-`GET /api/v1/securities/<id>/fiscal-calendar` leest kalender en voorstellen
-(`proposals` voor boekjaren, `quarter_proposals` voor kwartalen);
-`POST` bevestigt één actueel voorstel (`"kind": "kwartaal"` voor een kwartaal) en vervangt
-geen bestaand label. Een verouderd voorstel of een overlap geeft `409`, een ongeldige
-periode `422`; dan wordt niets opgeslagen. Deze
-commando's en die van [handmatige waarnemingen](#handmatige-waarneming-met-documentvindplaats-f29)
-gebruiken alleen lokale gegevens, zonder leverancier of register:
+Boekjaren komen uit de periodes van de ESEF-filings in de actuele selectie, ook uit
+vergelijkende cijfers; nooit uit kalenderlabels van leveranciers. Er is geen opgeslagen
+kalender en niets te bevestigen. Elke jaarstroom van 364 tot en met 371 dagen is een
+boekjaar; het label is het kalenderjaar met de meeste dagen. Wijken twee filings af over
+hetzelfde jaar, dan telt de nieuwste en noemt de bron van het boekjaar de afwijking.
+Kwartalen worden niet opgeslagen: actualiteit, rapporten zoeken en volgmoment berekenen ze ter
+plekke uit het boekjaar (kwartalen van drie maanden als het boekjaar op een maandgrens loopt,
+anders Q1 tot en met Q3 elk 13 weken en Q4 de rest). Dit commando en die van
+[handmatige waarnemingen](#handmatige-waarneming-met-documentvindplaats-f29) gebruiken alleen
+lokale gegevens, zonder leverancier of register:
 
 ```sh
-docker compose run --rm api aimm kalender toon <effect-id>
-docker compose run --rm api aimm kalender vastleggen <effect-id> --soort boekjaar --label 2025 \
-  --begin 2024-12-30 --einde 2025-12-28 --bron "ESEF filing 23719" --eodhd 2025-12-31
 docker compose run --rm api aimm bevestiging <effect-id>
 ```
 
-- `kalender toon` toont de actuele kalender. Daarna volgen als voorstel de jaarperioden uit
-  de actuele ESEF-selectie die nog niet in de kalender staan, met het filing-ID; ook
-  vergelijkende cijfers leveren een voorstel.
-- `kalender vastleggen` legt één periode vast. Het label is `2025` bij een boekjaar en
-  `2025-Q1` bij een kwartaal. `--bron` is verplicht; `--eodhd` is de EODHD-sleutel
-  (kalenderlabel) van deze periode. Een boekjaar duurt 364 tot en met 371 dagen, een kwartaal
-  77 tot en met 119. Perioden van dezelfde soort overlappen niet, een kwartaal ligt binnen
-  het boekjaar met hetzelfde jaartal en een EODHD-sleutel komt per soort één keer voor.
-  Hetzelfde label opnieuw vastleggen vervangt de actuele periode; de vorige blijft bewaard.
-  Andere datums laten een [keuze](#keuze-en-snapshot-f29) op die periode vervallen; kies dan
-  opnieuw. Een waarneming verschuift niet mee. Ongeldige invoer geeft exit 1 met de reden en legt niets vast.
 - `bevestiging` geeft per begrip (catalogusvolgorde) en periode (chronologisch) één status,
   met de waarde en vindplaats per bron. De bronsoorten zijn `esef`, `eodhd` en `document`
   (de niet-ingetrokken handmatige waarnemingen). Gelijk is numeriek gelijk met dezelfde
-  eenheid en valuta, zonder afrondingsmarge. EODHD koppelt via de EODHD-sleutel van de
-  kalender. ESEF en documenten koppelen op de echte datums: een stroom aan de periode met
-  dezelfde begin- en einddatum (bij ESEF alleen een boekjaar), een stand aan het einde van
-  een vastgelegde periode. Niets wordt gekozen of opgeslagen.
+  eenheid en valuta, zonder afrondingsmarge. EODHD koppelt aan het boekjaar dat hooguit 7
+  dagen van zijn sleutel eindigt, als precies één sleutel zo dichtbij ligt. ESEF en
+  documenten koppelen op de echte datums: een stroom aan het boekjaar met dezelfde begin- en
+  einddatum, een stand aan het einde van een boekjaar. Niets wordt gekozen of opgeslagen.
 - Met een ESEF-waarde geldt bronregel **esef-leidend-4**: een eenduidige ESEF-waarde is
   **leidend** en telt automatisch, of **bevestigd** als EODHD of een document dezelfde
   waarde geeft. Een afwijkende EODHD-waarde is een informatieve melding, geen conflict. Bij
@@ -702,10 +679,9 @@ docker compose run --rm api aimm snapshot toon <effect-id> [<snapshot-id>]
 Het dossier van een aandeel heeft een onderdeel **Bevestiging**, naast de CLI. Het toont per
 begrip en periode of datum de status, de waarden per bron (exact, met cijfergroepering) en
 de vindplaats van elke waarde. Daarnaast staan de vereiste combinaties van bedragen en
-aantallen volgens de catalogus en de kalender op de datum van vandaag: zonder bronwaarde
-zijn ze `ontbrekend`. Een vereiste periode die de kalender mist, staat er als tekort met de
-reden; vul de kalender aan met `aimm kalender`. Zonder kalender vraagt het overzicht eerst
-om `aimm kalender`. Kalender en import blijven CLI.
+aantallen volgens de catalogus en de boekjaren uit ESEF op de datum van vandaag: zonder
+bronwaarde zijn ze `ontbrekend`. Een vereist boekjaar dat ESEF nog mist, staat er als tekort
+met de reden; importeer dan de ESEF-rapportages.
 
 - **Filters:** standaard **Aandacht nodig** (onopgeloste conflicten en controleblokkades,
   vervallen keuzes en ontbrekende waarden die een berekening blokkeren; Evidence deelt in),
