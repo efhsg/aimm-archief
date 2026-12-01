@@ -57,13 +57,15 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 - [x] **Bugfix 05 — labels van tegenhouders.** Het verwijderblok bij Documenten toont begrip en peildatum in gewone tekst in plaats van sleutel en ISO-datum; de API levert velden in plaats van een label. [Rapport](../.ai/bugfix/.archive/05-tegenhouderlabels/report.md)
 
-- [ ] **Eerste broncontrole.** Elke analyse toont per bronwaarde de afstand tot een omslag en de zekerheid; de kleinste is de eerste broncontrole, in tabblad Analyse en op een rapportpagina. [Spec](../.ai/features/.archive/data-eisen-naar-gevoeligheid/spec.md); v9 gebouwd, [uitvoering](../.ai/features/.archive/data-eisen-naar-gevoeligheid/implementation/report.md).
+- [x] **Eerste broncontrole.** Elke analyse toont per bronwaarde de afstand tot een omslag en de zekerheid; de kleinste is de eerste broncontrole, in tabblad Analyse en op een rapportpagina. [Spec](../.ai/features/.archive/data-eisen-naar-gevoeligheid/spec.md); v9 gebouwd, [uitvoering](../.ai/features/.archive/data-eisen-naar-gevoeligheid/implementation/report.md).
 
-- [ ] **Broncontrole-opdracht.** Eén klik laat AIMM de eerste broncontrole uitvoeren; een tweede klik neemt het voorstel over als variant met nieuwe analyse. Na de eerste broncontrole. [Spec](../.ai/features/broncontrole-opdracht/spec.md)
+- [ ] **Catalogus met geldigheid.** Elke informatiebehoefte van een analyse wordt een catalogusbegrip; marktwaarden zoals rente, ERP en indexrendement gelden per valuta en komen zo in elk snapshot. Vóór Eerste analyse opstellen. [Spec](../.ai/features/01-catalogus-met-geldigheid/spec.md)
+- [ ] **Eerste analyse opstellen.** Eén klik in tabblad Analyse laat AIMM voor elk aandeel met een toegelaten snapshot de eerste analyse opstellen, met een reden per aanname; nu kan alleen een agent via de CLI dat. [Spec](../.ai/features/02-eerste-analyse-opstellen/spec.md)
+- [ ] **Aanbevelingsopdracht zonder zoekpad.** De aanbevelingsopdracht zoekt bij niet-actuele documenten nog zelf; volgens de [snapshotregel](../.claude/rules/architecture.md) wordt dat de ontbrekende stap **Rapporten zoeken**. Na Eerste analyse opstellen. [Spec aanbevelingsopdracht](../.ai/features/.archive/aanbeveling-opdracht/spec.md#resultaat)
 
-- [ ] **Eerste analyse opstellen.** Eén klik in tabblad Analyse laat AIMM voor elk aandeel met een toegelaten snapshot de eerste analyse opstellen, met een reden per aanname; nu kan alleen een agent via de CLI dat. [Spec](../.ai/features/eerste-analyse-opstellen/spec.md)
+- [ ] **Overzicht rond kwaliteit en prijs.** Overzicht toont kwaliteit, prijs en persoonlijke beslissing elk in een eigen kaart, uit de nieuwste analyse en het snapshot; nu toont het vooral de stand van de gegevens. Na Eerste analyse opstellen. [Spec](../.ai/features/03-overzicht-kwaliteit-prijs/spec.md)
 
-- [ ] **Overzicht rond kwaliteit en prijs.** Overzicht toont kwaliteit, prijs en persoonlijke beslissing elk in een eigen kaart, uit de nieuwste analyse en het snapshot; nu toont het vooral de stand van de gegevens. Na Eerste analyse opstellen. [Spec](../.ai/features/overzicht-kwaliteit-prijs/spec.md)
+- [ ] **Broncontrole-opdracht.** Eén klik laat AIMM de eerste broncontrole uitvoeren; een tweede klik neemt het voorstel over als variant met nieuwe analyse. Na de eerste broncontrole. [Spec](../.ai/features/04-broncontrole-opdracht/spec.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 

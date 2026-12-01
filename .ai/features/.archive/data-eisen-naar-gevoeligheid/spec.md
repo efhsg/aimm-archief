@@ -38,7 +38,7 @@ Ontwerp volgens [canvas](https://claude.ai/artifact/AsvuQuQctxWdqC2rELB8B7) en
 
 ## Buiten deze opdracht
 
-De knop ‘Laat <post> controleren’ en het voorstel: [broncontrole-opdracht](../../broncontrole-opdracht/spec.md).
+De knop ‘Laat <post> controleren’ en het voorstel: [04-broncontrole-opdracht](../../04-broncontrole-opdracht/spec.md).
 Samenhangende posten tegelijk wijzigen. Marge, verkoopmultiple en kₑ: die dekken raster en omslag-kₑ.
 
 ## Meetbare acceptatie

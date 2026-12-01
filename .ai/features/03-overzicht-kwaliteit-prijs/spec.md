@@ -8,7 +8,7 @@ houdt die oordelen gescheiden.
 **Vereiste kwaliteit** — Alleen opgeslagen velden van de analyse en haar snapshot; geen nieuwe berekening,
 rekenversie of run. Het scherm rekent niets ([ui.md](../../../.claude/rules/ui.md)). Elk getal staat op één plek.
 Indeling, elementen, bronvelden en schalen: [design.md](design.md).
-**Voorwaarde:** start pas na de release van [Eerste analyse opstellen](../eerste-analyse-opstellen/spec.md);
+**Voorwaarde:** start pas na de release van [Eerste analyse opstellen](../02-eerste-analyse-opstellen/spec.md);
 Overzicht hergebruikt haar POST, toelating en status.
 
 ## Resultaat
@@ -47,7 +47,7 @@ aanname en positie (stap 2, nieuwe velden). Donkere variant van het canvas. Wijz
   een opgeslagen vrije kop wordt teruggelezen. `omzetgroei_historie`: opgeslagen reeks één-op-één; run zonder
   historie geeft ‘niet in deze versie’. `volgmoment`: gelijk aan de rapportuitkomst voor dezelfde run.
 - `sh scripts/check.sh` slaagt. Frontendtypen uit OpenAPI.
-- **Ahold-ketenstap `overzicht`** (map `overzicht-kwaliteit-prijs`, na `advies`). Open Overzicht van Ahold met e2e
+- **Ahold-ketenstap `overzicht`** (map `03-overzicht-kwaliteit-prijs`, na `advies`). Open Overzicht van Ahold met e2e
   op 1280 en 375 px, voor de analyse met het hoogste nummer. Toets na dezelfde afronding en eenheid als het
   scherm tegen `GET …/analyses/{run_id}`: gewogen IRR, omgekeerde omzetgroei, vier koopgrenzen, volgdatum en
   drempel. Toets dat de kwaliteitskop met een woord uit 3 begint, dat de jaarcijfers die van het runsnapshot

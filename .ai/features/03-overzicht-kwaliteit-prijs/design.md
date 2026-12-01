@@ -77,7 +77,7 @@ Geen rendementseis, koopgrens of aanbeveling in deze kaart.
 ## Vóór de eerste analyse
 
 - Bovenaan: ‘Nog geen analyse. Het snapshot van {peildatum} is klaar.’ met primaire knop **Eerste analyse
-  opstellen** ([Eerste analyse opstellen](../eerste-analyse-opstellen/spec.md): dezelfde POST, toelating en
+  opstellen** ([Eerste analyse opstellen](../02-eerste-analyse-opstellen/spec.md): dezelfde POST, toelating en
   opdrachtstatus). Tijdens de opdracht haar statusregel ‘bezig’; bij ‘mislukt’ de reden en **Opnieuw opstellen**,
   zoals in Analyse. Zonder toegelaten snapshot de ontbrekende stap, zoals in Analyse.
 - Kwaliteit: ‘Nog niet beoordeeld · hoe sterk en duurzaam is het bedrijf?’ met het verloop uit het snapshot.
