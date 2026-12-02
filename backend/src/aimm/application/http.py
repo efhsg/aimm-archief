@@ -3042,6 +3042,16 @@ def _marktimport_router(runtime: Runtime, access: _Access) -> APIRouter:
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
 
+    @router.get("/{taak_id}")
+    def get_market_import_task(security_id: UUID, taak_id: UUID) -> MarktImportTaak:
+        try:
+            taak = marktgegevens.taak(runtime.dossier, security_id, taak_id)
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        if taak is None:
+            raise HTTPException(status_code=404, detail="Marktimporttaak niet gevonden")
+        return taak
+
     @router.post("", status_code=202)
     def start_market_import(
         security_id: UUID, background_tasks: BackgroundTasks

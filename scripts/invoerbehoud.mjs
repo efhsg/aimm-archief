@@ -393,6 +393,9 @@ async function deletion(page) {
   let snaps, runs, deletes, reads;
   let firstOrder;
   let marketTask = null;
+  let marketConcepts = 0;
+  const marketTasks = new Map();
+  const taskReads = [];
   let marketReadFails = false;
   let marketReadFailures = 0;
   const imports = [];
@@ -461,15 +464,28 @@ async function deletion(page) {
     if (path === `${path0}/marktimports`) {
       if (request.method() === "POST") {
         imports.push("markt");
-        marketTask = { effect_id: securityId, id: id(312), gestart: now, peildatum: "2026-11-20", status: "bezig", reden: null };
+        if (marketTask?.status !== "bezig") {
+          marketTask = { effect_id: securityId, id: id(312 + marketTasks.size), gestart: now,
+            peildatum: "2026-11-20", status: "bezig", reden: null };
+          marketTasks.set(marketTask.id, marketTask);
+        }
         return route.fulfill({ status: 202, json: marketTask });
       }
       if (marketReadFails) {
         marketReadFailures++;
         return route.fulfill({ status: 503, json: { detail: "Marktstatus tijdelijk niet beschikbaar" } });
       }
-      return route.fulfill({ json: { begrippen: marketTask?.status === "geslaagd" ? 5 : 0,
-        feiten: marketTask?.status === "geslaagd" ? 5 : 0, taak: marketTask } });
+      return route.fulfill({ json: { begrippen: marketConcepts, feiten: marketConcepts, taak: marketTask } });
+    }
+    if (path.startsWith(`${path0}/marktimports/`)) {
+      const taskId = path.split("/").at(-1);
+      taskReads.push(taskId);
+      if (marketReadFails) {
+        marketReadFailures++;
+        return route.fulfill({ status: 503, json: { detail: "Marktstatus tijdelijk niet beschikbaar" } });
+      }
+      const task = marketTasks.get(taskId);
+      return route.fulfill({ status: task ? 200 : 404, json: task ?? { detail: "Taak niet gevonden" } });
     }
     const dataset = (part) => ({ dataset: part, listing_id: securityId, freshness: "current", last_success: null,
       last_failure: null, current_until: null, stored_from: null, stored_until: null });
@@ -653,15 +669,54 @@ async function deletion(page) {
   await expect(marketRow.getByRole("alert")).toHaveCount(0, timeout);
   await expect(company).toContainText("Afgehandeld: 5 van 6");
   marketTask = { ...marketTask, status: "geslaagd" };
+  marketTasks.set(marketTask.id, marketTask);
+  marketConcepts = 5;
   await expect(company).toContainText("Afgehandeld: 6 van 6", timeout);
+  // #4724: A mist de eindstatus door 503; B start daarna een nieuwe taak.
+  await company.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true }).click();
+  await expect(company).toContainText("Afgehandeld: 5 van 6", timeout);
+  const taskA = marketTask;
+  marketReadFails = true;
+  await expect(marketRow).toContainText("Status Marktgegevens onbekend:", timeout);
+  marketTask = { ...taskA, status: "deels mislukt", reden: "ERP: bron niet beschikbaar" };
+  marketTasks.set(taskA.id, marketTask);
+  marketConcepts = 4;
+  // B is een tweede browsertabblad met dezelfde serveropslag.
+  const tabB = await page.context().newPage();
+  await tabB.route("**/api/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === `${path0}/marktimports` && route.request().method() === "POST") {
+      marketTask = { ...taskA, id: id(312 + marketTasks.size), gestart: "2026-11-20T13:00:00Z" };
+      marketTasks.set(marketTask.id, marketTask);
+      return route.fulfill({ status: 202, json: marketTask });
+    }
+    return route.fulfill({ body: "Tweede tabblad" });
+  });
+  await tabB.goto(`${base}/api/v1/auth/session`);
+  const taskB = await tabB.evaluate(async (path) => (await fetch(path, { method: "POST" })).json(), `${path0}/marktimports`);
+  expect(taskB.id).not.toBe(taskA.id);
+  expect(taskB.status).toBe("bezig");
+  await expect(company).toContainText("Afgehandeld: 5 van 6");
+  const readCount = taskReads.length;
+  marketReadFails = false;
+  await expect(company).toContainText("Afgehandeld: 6 van 6", timeout);
+  await expect(company.getByLabel("Samenvatting import")).toContainText("markt: deels mislukt");
+  expect(taskReads.slice(readCount)).toContain(taskA.id);
+  expect(taskReads).not.toContain(taskB.id);
+  await expect(marketRow).toContainText("bezig");
+  await expect(marketRow).toContainText("4 van 5 begrippen");
+  await expect(company.getByRole("row").filter({ hasText: "Koersen" }).getByRole("button", { name: "Opnieuw proberen", exact: true })).toBeEnabled();
+  await tabB.close();
   // Een volgende lopende taak blijft na herladen bezig, ook zonder lokale knopstatus.
-  marketTask = { ...marketTask, status: "bezig" };
   await page.reload();
   await expect(marketRow).toContainText("bezig", timeout);
+  await expect(marketRow).toContainText("4 van 5 begrippen");
   for (const name of ["Koersen", "Dividenden", "Splitsingen", "Fundamentals", "ESEF"]) {
     await expect(company.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Importeren", exact: true })).toBeEnabled();
   }
   marketTask = { ...marketTask, status: "geslaagd" };
+  marketTasks.set(marketTask.id, marketTask);
+  marketConcepts = 5;
   await expect(marketRow).toContainText("geslaagd", timeout);
   await expect(marketRow).toContainText("5 van 5 begrippen", timeout);
   for (const width of [375, 1280]) for (const colorScheme of ["light", "dark"]) {
@@ -707,7 +762,7 @@ async function deletion(page) {
   await expect(heading(1)).toBeVisible(timeout);
   await expect.poll(() => reads.snapshots, timeout).toBeGreaterThan(before);
   expect(firstOrder.snapshot_id).toBe(s2.id);
-  console.log("GESLAAGD marktimport: marktstatus-503 is geïsoleerd; 503 tijdens pollen telt niet mee; bestaande knoppen beschikbaar na herladen; laatste van zes, telt na eindstatus, bezig na herladen; snapshot toont ontbreken en bronbewijs; Eerste analyse gebruikt startsnapshot");
+  console.log("GESLAAGD marktimport: 503 en nieuwe taak in tabblad B laten A zijn eigen eindstatus tellen tot 6 van 6; rij toont nieuwste taak, ook na herladen; marktstatus-503 is geïsoleerd; bestaande knoppen beschikbaar; snapshot toont ontbreken en bronbewijs; Eerste analyse gebruikt startsnapshot");
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }

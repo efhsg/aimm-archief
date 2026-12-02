@@ -15,16 +15,21 @@ class PostgresMarktImports:
         self._session = session
 
     def start(self, taak: MarktImportTaak) -> bool:
+        # Serialiseer starts, ook wanneer de nieuwe taak direct 'actueel' is.
+        self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
+            {"scope": "marktimports|" + str(taak.effect_id)},
+        )
         return (
             self._session.execute(
                 text("""
                 INSERT INTO application.marktimports
                     (effect_id, id, gestart, peildatum, status, reden)
-                VALUES (:effect_id, :id, :gestart, :peildatum, :status, :reden)
-                ON CONFLICT (effect_id) DO UPDATE SET
-                    id = EXCLUDED.id, gestart = EXCLUDED.gestart,
-                    peildatum = EXCLUDED.peildatum, status = EXCLUDED.status, reden = EXCLUDED.reden
-                WHERE application.marktimports.status != 'bezig'
+                SELECT :effect_id, :id, :gestart, :peildatum, :status, :reden
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM application.marktimports
+                    WHERE effect_id = :effect_id AND status = 'bezig'
+                )
                 RETURNING id
             """),
                 asdict(taak),
@@ -35,8 +40,17 @@ class PostgresMarktImports:
     def laatste(self, effect_id: UUID) -> MarktImportTaak | None:
         row = self._session.execute(
             text("""SELECT effect_id, id, gestart, peildatum, status, reden
-                FROM application.marktimports WHERE effect_id = :effect_id"""),
+                FROM application.marktimports WHERE effect_id = :effect_id
+                ORDER BY (status = 'bezig') DESC, gestart DESC, id DESC LIMIT 1"""),
             {"effect_id": effect_id},
+        ).first()
+        return None if row is None else MarktImportTaak(*row)
+
+    def lees(self, effect_id: UUID, taak_id: UUID) -> MarktImportTaak | None:
+        row = self._session.execute(
+            text("""SELECT effect_id, id, gestart, peildatum, status, reden
+                FROM application.marktimports WHERE effect_id = :effect_id AND id = :id"""),
+            {"effect_id": effect_id, "id": taak_id},
         ).first()
         return None if row is None else MarktImportTaak(*row)
 

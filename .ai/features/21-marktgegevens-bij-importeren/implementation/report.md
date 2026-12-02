@@ -1,4 +1,63 @@
-# Bouwverslag — Marktgegevens bij importeren, herstel R1
+# Bouwverslag — Marktgegevens bij importeren, herstel R2
+
+R2-F1 en R2-F2 zijn gericht hersteld op 2 december 2026. De geaccepteerde spec is
+ongewijzigd. De volledige controles blijven volgens de Supervisoropdracht bij de server.
+
+## Reparaties en bewijs van deze bouwronde
+
+| Bevinding / eis | Waarom de eis nu houdt | Nieuw uitgevoerd bewijs |
+| --- | --- | --- |
+| R2-F1 — eigen taak afhandelen na 503 en nieuwe start elders (resultaat 2) | De verzamelactie leest `GET /marktimports/{taak_id}` met het ID van haar eigen start. Migratie 0038 bewaart iedere taak onder haar eigen primaire sleutel; een nieuwe start overschrijft geen oude eindstatus. Een transactiegebonden startslot en een unieke index houden één lopende taak per aandeel aan, ook wanneer een volgende start direct `actueel` zou zijn. De bestaande overzichtsroute blijft actuele dekking en de nieuwste taak leveren voor de rij. | De marktsectie van `scripts/invoerbehoud.mjs` laat A op 5 van 6 pollen, geeft tijdelijk 503, voltooit A als `deels mislukt` en start in tabblad B een nieuwe lopende taak. A leest daarna haar eigen taak-ID, toont `markt: deels mislukt` en telt 6 van 6. De rij toont B als `bezig` met 4 van 5 begrippen, ook na herladen; Koersen is weer bedienbaar. De bestaande succesvolle afloop en overige vijf importonderdelen blijven in dezelfde proef getoetst. |
+| R2-F1 — blijvende opslag en bestaande toegang (resultaat 2, invariant) | De taaklezing filtert op zowel dossier als taak-ID en valt onder dezelfde toegang als de overzichts- en startroute. De migratie verandert de sleutel en indexen van de bestaande tabel zonder waarnemingen, snapshots, runs of taakinhoud te herschrijven. | `test_import_bewijs_snapshot_en_eerste_analyse` leest de eerdere succesvolle taak ongewijzigd na een nieuwe `actueel`-start en toetst actuele dekking van vijf begrippen en feiten met de nieuwste taak. `test_taak_dubbele_start_herstart_en_toegang` behoudt dezelfde taak bij dubbele start, bewaart de herstartreden na een volgende start en nog een API-herstart, weigert onbevoegd lezen met 401 en een taak uit een ander dossier met 404. |
+| R2-F2 — ERP inmiddels aanwezig tijdens rentebron (resultaat 1) | Iedere voorgestelde bron krijgt direct vóór ophalen opnieuw de publieke Evidence-controle op vandaag geldige waarnemingen. De leestransactie sluit vóór de bronrequest. Een inmiddels aangevuld begrip wordt overgeslagen. De bestaande controle met vergrendeling bij het vastleggen blijft behouden. | `test_erp_aangevuld_tijdens_rentebron_wordt_niet_opgehaald` vraagt rente en ERP, voegt ERP tijdens renteophaling toe en vereist uitsluitend de rentebronrequest; zoeken, ophalen en extractie controleren dat geen transactie openstaat. `test_overlappende_eur_imports_behouden_eerste_erp[rentebron]` pauzeert B met echte PostgreSQL- en documentopslag in de rentebron, laat A rente en ERP committen en hervat B: precies drie bronrequests (A rente, A ERP, B rente), geen ERP-request door B en geen tweede ERP-waarneming. De bestaande volgordes `[zoeken]` en `[vastleggen]` slagen eveneens. |
+
+## Gewijzigde bestanden in R2
+
+- `backend/migrations/versions/0038_marktimport_taken.py`: bestaande taken behouden, primaire sleutel op taak-ID en indexen voor één lopende en de nieuwste taak.
+- `backend/src/aimm/application/adapters/marktimports.py`: taken toevoegen in plaats van overschrijven, starts serialiseren en lezen op dossier plus taak-ID.
+- `backend/src/aimm/application/marktimport_contracts.py`, `marktgegevens.py` en `http.py`: publieke taaklezing en de nieuwe controle vóór bronophaling; netwerkwerk blijft buiten transacties.
+- `frontend/src/components/company-data.tsx`, `frontend/src/lib/api-client.ts`: de verzamelactie pollt haar eigen taak; de rij blijft het overzicht lezen.
+- `frontend/src/generated/api.ts`, `openapi.json`: opnieuw gegenereerd uit OpenAPI, niet handmatig bewerkt.
+- `backend/tests/test_marktgegevens.py`, `backend/tests/test_marktgegevens_integration.py`, `scripts/invoerbehoud.mjs`: bovenstaande regressieproeven.
+- Dit verslag. De bestaande todo-regel verwijst al naar dit dossier en blijft open voor acceptatie.
+
+## Uitvoering R2
+
+Alle onderstaande eindcontroles zijn in deze bouwronde uitgevoerd met exitstatus 0.
+
+| Commando | Waargenomen resultaat / log |
+| --- | --- |
+| `cd backend && uv run --locked pytest -q -m 'not integration' tests/test_marktgegevens.py` | 19 geslaagd; `artifacts/r2-unit.log`. Inclusief drie lokale valutawaarden, ontbrekende waarden zonder AI-beurt en Eerste analyse op het startsnapshot zonder zoeken, ophalen of extra snapshot. |
+| `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_marktgegevens_integration.py` | 11 geslaagd; `artifacts/r2-integratie.log`. Inclusief de vijf marktwaarden met bronbewijs → snapshot → Eerste analyse, lokale EUR-waarden, USD, ontbrekende sleutel/fundamentals, foutafhandeling, toegang, herstart en de drie overlapvolgordes. |
+| `docker compose --profile tools build web e2e` en `docker compose up -d --no-deps --wait --wait-timeout 120 web` | Geslaagd, inclusief productiebuild; `artifacts/r2-browser-build.log`, `artifacts/r2-browser-start.log`. Alleen de gebonden worktree, niet aimm-dev. |
+| `docker compose --profile tools run --rm -T --no-deps e2e node --input-type=module - < artifacts/r2-markt-browser.mjs` | Geslaagd; `artifacts/r2-browser.log`. Het invoerbestand is de ongewijzigde bron van `scripts/invoerbehoud.mjs`, met uitsluitend `deletion(page)` aangeroepen. Dit omvat de marktketen en de bestaande snapshot-/analyseverwijderproeven. Beide tabbladen gebruiken nagebootste API-antwoorden; de afzonderlijke integratieproeven toetsen de echte opslag en HTTP-routes. |
+| `cd backend && uv run --locked mypy` | 211 bestanden zonder fouten; `artifacts/r2-mypy.log`. |
+| `cd backend && uv run --locked lint-imports` | 15 contracten behouden; `artifacts/r2-importgrenzen.log`. |
+| `cd frontend && pnpm exec tsc --noEmit` | Geslaagd; `artifacts/r2-types.log`. |
+| `cd frontend && pnpm exec eslint src/components/company-data.tsx src/lib/api-client.ts` | Geslaagd; `artifacts/r2-frontend-lint.log`. |
+| `uv run --locked --project backend ruff format --check` en `ruff check` op de zeven gewijzigde Python-bestanden | Geslaagd; `artifacts/r2-format.log`, `artifacts/r2-lint.log`. |
+| `sh scripts/api-types.sh` en `sh scripts/api-types.sh --check` | Gegenereerd en actueel; `artifacts/r2-api-generatie.log`, `artifacts/r2-api-drift.log`. |
+| `node --check scripts/invoerbehoud.mjs`, `git diff --check`, spec-hashcontrole | Geslaagd; `artifacts/r2-syntax.log`. |
+
+## Overdracht R2
+
+`sh scripts/verify-select.sh eed92977c03e7da94c35b508f25c91a100c02778` selecteert
+laag 1, de integratiesuite, F2.6 en invoerbehoud (`artifacts/r2-selectie.log`). De volledige
+uitvoeringen blijven bij de server. Deze ronde draaide uitsluitend de hierboven beschreven
+gerichte gedragsproeven en snelle controles. Er zijn geen bekende open punten voor R2-F1 of
+R2-F2 na deze proeven. Migratie 0038 is alleen vooruit, volgens het bestaande patroon.
+
+De live eigenaaracceptatie is hier niet herhaald. De twee SQLAlchemy-deprecatiewaarschuwingen
+in de integratielog komen uit bestaande code in Equity Intelligence. Het in de rol genoemde
+`project/aimm_development_standards.md` ontbreekt; de huidige `.claude/rules/`, architectuur
+en implementatiecontracten zijn gevolgd.
+
+## Eerder verslag R1 (historisch)
+
+Onderstaand verslag is overgenomen uit de vorige ronde; de genoemde uitvoeringen zijn
+geen nieuw bewijs van deze R2-bouwronde.
+
+### Bouwverslag — Marktgegevens bij importeren, herstel R1
 
 R1-F1 t/m R1-F7 zijn hersteld. Productcode: `1e7004d`; de aangevulde browserproef:
 `7306d59`. De geaccepteerde spec is niet gewijzigd: SHA-256

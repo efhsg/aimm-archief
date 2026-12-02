@@ -241,7 +241,11 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
     assert web.calls == urls_voor and zoeker.vragen == zoekvragen_voor
     status = client.get(importpath, headers=_HEADERS).json()
     assert status["begrippen"] == status["feiten"] == 5
-    assert client.post(importpath, headers=_HEADERS).json()["status"] == "actueel"
+    volgende = client.post(importpath, headers=_HEADERS).json()
+    assert volgende["status"] == "actueel" and volgende["id"] != taak["id"]
+    assert client.get(importpath + "/" + taak["id"], headers=_HEADERS).json() == taak
+    latest = client.get(importpath, headers=_HEADERS).json()
+    assert latest["taak"] == volgende and latest["begrippen"] == latest["feiten"] == 5
 
     assert len(schrijver.vragen) == len(zoeker.vragen) == 1
     for concept in zoeker.vragen[0]["begrippen"]:
@@ -319,10 +323,25 @@ def test_taak_dubbele_start_herstart_en_toegang(runtime: Runtime) -> None:
         assert first.json()["id"] == second.json()["id"]
         assert werk.call_count == 1
         assert client.get(path, headers=_HEADERS).json()["taak"]["status"] == "bezig"
-    with _client(runtime) as client:
+    with _client(runtime) as client, patch.object(marktgegevens, "uitvoer"):
         taak = client.get(path, headers=_HEADERS).json()["taak"]
         assert taak["id"] == first.json()["id"]
         assert taak["status"] == "mislukt" and "herstart" in taak["reden"]
+        taskpath = path + "/" + taak["id"]
+        assert client.get(taskpath).status_code == 401
+        assert client.get(taskpath, headers={"Authorization": "Bearer onjuist"}).status_code == 401
+        # Ook na een volgende start en API-herstart blijft de oude eindstatus bewaard.
+        nieuwe = client.post(path, headers=_HEADERS).json()
+        assert nieuwe["status"] == "bezig" and nieuwe["id"] != taak["id"]
+        assert client.get(path, headers=_HEADERS).json()["taak"] == nieuwe
+        assert client.get(taskpath, headers=_HEADERS).json() == taak
+        ander = security(runtime, ASML, "ANDER", "EUR")
+        assert (
+            client.get(base(ander) + "/marktimports/" + taak["id"], headers=_HEADERS).status_code
+            == 404
+        )
+    with _client(runtime) as client:
+        assert client.get(taskpath, headers=_HEADERS).json() == taak
 
 
 def test_import_zonder_fundamentals_of_sleutel(runtime: Runtime) -> None:
@@ -344,7 +363,7 @@ def test_import_zonder_fundamentals_of_sleutel(runtime: Runtime) -> None:
     assert all(c["land_van_vestiging"] is None for c in zoeker.vragen[0]["begrippen"])
 
 
-@pytest.mark.parametrize("pauze", ["zoeken", "vastleggen"])
+@pytest.mark.parametrize("pauze", ["zoeken", "rentebron", "vastleggen"])
 def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echte overlappende importketen
     runtime: Runtime, monkeypatch: pytest.MonkeyPatch, pauze: str
 ) -> None:
@@ -366,6 +385,14 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
     use_cases.withdraw_observation(
         runtime.securities, runtime.evidence, first, erp.id, "Nieuwe import beproeven"
     )
+    if pauze == "rentebron":
+        with runtime.evidence() as evidence:
+            rente = next(
+                o for o in evidence.manual_observations(company) if o.concept == "risicovrije_rente"
+            )
+        use_cases.withdraw_observation(
+            runtime.securities, runtime.evidence, first, rente.id, "Ook rente opnieuw importeren"
+        )
     taak1, _ = marktgegevens.start(runtime.dossier, first)
     taak2, _ = marktgegevens.start(runtime.dossier, second)
     wacht, hervat = Event(), Event()
@@ -374,11 +401,15 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
 
     def zoek(schema: dict[str, object], text: str) -> HeadlessReading:
         answer = read_json(schema, text)
-        assert [c["begrip"] for c in zoeker.vragen[-1]["begrippen"]] == ["erp"]
+        assert [c["begrip"] for c in zoeker.vragen[-1]["begrippen"]] == (
+            ["risicovrije_rente", "erp"] if pauze == "rentebron" else ["erp"]
+        )
         # Het latere voorstel zou zonder opslagcontrole de eerste ERP verdringen.
         assert answer.output is not None
         waarden = cast(list[dict[str, Any]], cast(dict[str, Any], answer.output)["waarden"])
-        waarden[0]["publicatiedag"] = datetime.now(UTC).date().isoformat()
+        next(v for v in waarden if v["begrip"] == "erp")["publicatiedag"] = (
+            datetime.now(UTC).date().isoformat()
+        )
         if pauze == "zoeken":
             wacht.set()
             assert hervat.wait(15)
@@ -394,10 +425,24 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
         return record(self, *args)
 
     monkeypatch.setattr(Evidence, "record_missing_market_observation", leg_vast)
+    haal_bron = web.fetch
+
+    def haal_rente(url: str) -> Any:
+        if pauze == "rentebron" and url.endswith("/risicovrije_rente"):
+            wacht.set()
+            assert hervat.wait(15)
+        return haal_bron(url)
+
+    # Alleen dossier B pauzeert; A gebruikt dezelfde echte documentopslag.
+    tweede_web = FakeWeb()
+    monkeypatch.setattr(tweede_web, "fetch", haal_rente)
     calls = len(web.calls)
     with ThreadPoolExecutor(max_workers=1) as pool:
         worker = pool.submit(
-            marktgegevens.uitvoer, runtime.dossier, taak2, replace(bronnen, zoeker=zoeker)
+            marktgegevens.uitvoer,
+            runtime.dossier,
+            taak2,
+            replace(bronnen, zoeker=zoeker, web=tweede_web),
         )
         try:
             assert wacht.wait(15)
@@ -407,7 +452,9 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
         finally:
             hervat.set()
         worker.result(timeout=15)
-    assert len(web.calls) - calls == (1 if pauze == "zoeken" else 2)
+    nieuwe_calls = web.calls[calls:]
+    assert nieuwe_calls.count("https://bron.example/erp") == (2 if pauze == "vastleggen" else 1)
+    assert len(nieuwe_calls) == {"zoeken": 1, "vastleggen": 2, "rentebron": 3}[pauze]
     stand = marktgegevens.stand(runtime.dossier, second)
     assert stand.taak is not None and stand.taak.status == "geslaagd"
     with runtime.evidence() as evidence:

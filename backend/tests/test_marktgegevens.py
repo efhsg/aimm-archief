@@ -445,6 +445,32 @@ def test_eindstatus_leest_dekking_na_taak(monkeypatch: pytest.MonkeyPatch) -> No
     assert stand.begrippen == stand.feiten == 5
 
 
+def test_erp_aangevuld_tijdens_rentebron_wordt_niet_opgehaald(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = MarktOmgeving(monkeypatch)
+    env.observations = [o for o in env.observations if o.concept == "impliciet_indexrendement"]
+    env.observations.extend(
+        market(concept=c, value=Decimal("0.258"), validity="onderneming", period_end=P)
+        for c in ("wettelijk_belastingtarief", "ongeleverde_sectorbeta")
+    )
+    document = env.document
+    erp = market(concept="erp", value=Decimal("0.0463"))
+
+    def haal_bron(*args: Any) -> DocumentAdded:
+        result = document(*args)  # controleert dat de transactie gesloten is
+        assert args[6] == "https://bron.example/risicovrije_rente"
+        env.observations.append(erp)  # dossier A commit terwijl B de rente ophaalt
+        return result
+
+    monkeypatch.setattr(use_cases, "add_document_from_url", haal_bron)
+    env.voer_uit()
+    assert env.taak is not None and env.taak.status == "geslaagd"
+    assert [c["begrip"] for c in env.zoekvragen[0]["begrippen"]] == ["risicovrije_rente", "erp"]
+    assert env.urls == ["https://bron.example/risicovrije_rente"]
+    assert [o for o in env.observations if o.concept == "erp"] == [erp]
+
+
 def test_passage_kiest_context_bij_herhaald_getal(monkeypatch: pytest.MonkeyPatch) -> None:
     env = MarktOmgeving(monkeypatch)
     env.store.passages.return_value = (

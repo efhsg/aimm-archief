@@ -1575,3 +1575,7 @@ export async function getMarketImport(securityId: string, signal: AbortSignal): 
 export async function startMarketImport(securityId: string, signal: AbortSignal): Promise<MarketImportTask> {
   return parseMarketImportTask(await requestJson(marketImportPath(securityId), signal, { method: "POST" }));
 }
+
+export async function getMarketImportTask(securityId: string, taskId: string, signal: AbortSignal): Promise<MarketImportTask> {
+  return parseMarketImportTask(await requestJson(`${marketImportPath(securityId)}/${encodeURIComponent(taskId)}`, signal));
+}

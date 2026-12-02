@@ -175,6 +175,13 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
     effect_id = security.id
     if voorstel.publicatiedag > peildatum:
         raise ValueError("Publicatiedag ligt na de peildatum")
+    # Ook tijdens de vorige bronophaling kan een ander dossier dit begrip aanvullen.
+    with bronnen.evidence() as evidence:
+        if concept.key not in {
+            c.key
+            for c in evidence.missing_market_concepts(security.company_id, listings, peildatum)
+        }:
+            return
     try:
         added = use_cases.add_document_from_url(
             bronnen.securities,
@@ -275,6 +282,16 @@ def stand(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> MarktImportSt
         )
         count = len(MARKTNAMEN) - len(missing)
         return MarktImportStand(count, count, taak)
+
+
+def taak(
+    open_dossier: use_cases.OpenDossier, effect_id: UUID, taak_id: UUID
+) -> MarktImportTaak | None:
+    with open_dossier() as dossier:
+        dossier.securities.get_security(effect_id)
+        if dossier.marktimports is None:
+            raise ValueError("Importtaakopslag ontbreekt")
+        return dossier.marktimports.lees(effect_id, taak_id)
 
 
 def start(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> tuple[MarktImportTaak, bool]:

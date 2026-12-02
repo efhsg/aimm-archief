@@ -5,7 +5,7 @@ import type { PartReport, TodoPoint } from "@/components/dossier-overview";
 import type { CompanyFacts } from "@/components/dossier-setup";
 import { Badge, Loading, formatDate, formatDateTime, formatPeriod, groupDigits } from "@/components/ui";
 import {
-  ApiError, errorMessage, getCompanyData, getImportAvailability, getReports, getMarketImport, startMarketImport, importDataset,
+  ApiError, errorMessage, getCompanyData, getImportAvailability, getReports, getMarketImport, getMarketImportTask, startMarketImport, importDataset,
   importReports, isUnauthorized, type DatasetStatus, type ReportsStatus, type Security, type MarketImportState,
 } from "@/lib/api-client";
 
@@ -290,10 +290,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
             while (task.status === "bezig") {
               await new Promise((resolve) => window.setTimeout(resolve, 2000));
               try {
-                const market = await getMarketImport(security.id, new AbortController().signal);
-                setLocal((old) => old && { ...old, market });
-                if (!market.taak || market.taak.id !== task.id) throw new Error("Marktimporttaak gewijzigd; lees de status opnieuw.");
-                task = market.taak;
+                task = await getMarketImportTask(security.id, task.id, new AbortController().signal);
                 setMarketError(null);
               } catch (failure) {
                 if (isUnauthorized(failure)) throw failure;
