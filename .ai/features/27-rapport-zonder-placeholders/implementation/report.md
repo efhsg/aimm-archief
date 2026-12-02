@@ -1,73 +1,68 @@
-# Bouwverslag — Gemeten bronrijen en leesbare kasreeks
+# Bouwverslag — Laatste leesronde van het rapport
 
-Deze ronde verandert de ruimteverdeling van de broncontroletabel en de weergave
-van de kasdefinitie. Productcommit: `608ce9e`.
+Productcommit: `c2b8f68`. Deze stap verandert uitsluitend weergaveteksten.
 
-## Gewijzigde vereisten en bewijs
+## Gewijzigde vereisten en PDF-bewijs
 
-| Vereiste | Wijziging van deze stap | Uitgevoerd bewijs |
-|---|---|---|
-| Redenen volledig zolang ze passen | `source_check.py` meet elke cel op de bestaande kolombreedte. De hoogste cel bepaalt de gewenste rijhoogte. Korte rijen houden hun eigen hoogte; pas bij een werkelijke overschrijding wordt de ruimte verdeeld over langere rijen. De vaste celgrens van 140 pt en gelijke verdeling vervallen. | Op de vaste Ahold-PDF staan alle zeven herkomstredenen volledig. De kasrij is 57,6 pt hoog en eindigt met **‘Kwartaalstand als benadering op peildatum.’** |
-| Geen overlap bij een volle tabel | De kolomkop, rijafstanden en gemeten voetnoot krijgen ruimte vóór de voettekst. Inkorten gebruikt de bestaande zinsgrenzen; als geen zin past, blijft een gewone uitleg over. | Alle bronrijen blijven minstens 10 pt uit elkaar; de eerste rij staat onder de kop. Een extra proef met zeven lange herkomstredenen toont 32 volledige zinnen en inkorting na een hele zin. De voetnoot eindigt op 760 pt, vóór de voettekst op 775 pt. |
-| Korte Nederlandse kasreeks | `rapport_schema.py` toont **‘Vrije kasstroom (EUR)’** op p. 2, met eronder: **‘Operationele kasstroom min betaalde investeringen en nog niet verwerkte rente en leasebetalingen.’** Dezelfde vertaling geldt waar deze definitie in de kasbrug verschijnt. | De werkelijke opgeslagen definitie en varianten met een ontbrekende of lege definitie leveren hetzelfde schema en identieke PDF-bytes op. De ontbreekreden van de kasreeks blijft volledig zichtbaar. Andere opgeslagen definities worden behouden. |
-| Gewone definitie past ook in een gevulde kasbrug | `company.py` meet de definitie en plaatst de periode en bedragregels daaronder. Dit voorkomt dat de nieuwe uitleg de periode overlapt. | Een losse proef met de bestaande rapportfixture toont de volledige uitleg op p. 2 en p. 4, met zeven bedragregels. Op p. 4 eindigt de definitie op 449,48 pt, begint de periode op 452,48 pt en de eerste bedragregel op 468,28 pt. |
-| Zes pagina's nagelopen | Eén PDF van de vaste Ahold-proef is volledig als tekst gelezen en gecontroleerd. De nog onverklaarde notatie `k_e/kₑ` krijgt een korte uitleg in de bestaande begripsalinea: eigenvermogenskosten. | Geen `CFO`, `kascapex`, `op H`, `Evidence`, placeholder of ellips op p. 1–6. P. 5 behoudt alle acht volledige voorbehouden. P. 6 is ook visueel gecontroleerd op koppen, rijen en voetnoot. |
-| Cijfers, bronnen, F/M/O en analyse blijven gelijk | Alleen de kasweergavetekst en begripsuitleg verschillen in het volledige schema. De renderer wijzigt alleen de ruimteverdeling. | Alle overige schemavelden en bronregistratie zijn gelijk. De uitgelezen PDF bevat vóór en na identieke aantallen getallen, bronverwijzingen en F/M/O-labels. De opgeslagen run is na het renderen opnieuw gelezen en heeft dezelfde hash. |
+| Vereiste | Wijziging en waargenomen resultaat |
+|---|---|
+| Bandlegenda, p. 5 | ‘Band: middelste 80% van de historische waarnemingen (minstens 30 losse vensters).’ De voorwaarde blijft behouden; de opgeslagen bandgrenzen en statistieken veranderen niet. De volledige legenda past op één regel. |
+| Opgeslagen LTM-redenen, p. 6 | `_broncontrolepagina` vertaalt `LTM tot ` tijdens rapportweergave naar ‘de twaalf maanden tot en met ’. De omzetreden toont ‘de twaalf maanden tot en met 27 september als omzetbasis op peildatum.’ De opgeslagen bronreden bevat nog letterlijk `LTM tot 27 september`. |
+| Terugkerende termen | De begrippenlijst verklaart IRR als jaarrendement, q als rendementseis en P0 als koers op peildatum. K(q) blijft de grens voor het **gewogen** jaarrendement. De bestaande uitleg van k_e/kₑ blijft behouden. |
+| Andere concrete termen uit de zes pagina's | P. 3 verklaart V0, EV, EBIT, EBITDA en underlying; p. 4 koppelt FCFE aan de bestaande kasstroomdefinitie. P. 5 verklaart CAPM en schrijft ‘verliesfrequentie’ voluit. Op p. 6 krijgt YTD de uitleg ‘vanaf het begin van het jaar’, eveneens uitsluitend in de rapportweergave. |
+| Zes pagina's en alle voorbehouden | De volledige tekst van één vaste Ahold-PDF is gelezen, inclusief legenda's, begrippenlijst en bronredenen. Alle acht opgeslagen voorbehouden staan volledig op p. 5, evenals het volgmoment. Alle zeven herkomstredenen staan volledig op p. 6; de kasreden eindigt nog met ‘Kwartaalstand als benadering op peildatum.’ |
+| Teksten passen | P. 3–6 zijn visueel gecontroleerd. De toegevoegde uitleg past in de bestaande voetnoten, legenda en begripsalinea's. Kolomkoppen, rijen, bronverwijzingen en voorbehouden overlappen niet. Er is geen nieuwe pagina-indeling. |
+| Beschermde gegevens | Het volledige schema is vóór en na vergeleken: alleen de opgegeven weergaveteksten verschillen. Bedragen, perioden, bronregistratie en markeringsvelden zijn gelijk. In de uitgelezen PDF zijn alle bestaande getallen, verwijzingen en F/M/O-labels behouden; uitsluitend het gevraagde uitleggetal **80%** komt erbij. De opgeslagen analyse is opnieuw gelezen en heeft dezelfde hash. |
 
-## Eén vaste Ahold-PDF
+## De gelezen PDF
 
-Gebruikte opgeslagen run uit de bestaande proeflog:
+Vaste opgeslagen proefrun, gevonden via alleen de relevante regels uit het bestaande log:
 
-[Run 7316a1ae](http://pm36-wt308-bb0f45.localhost:8505/aandelen/01e60063-3113-4859-927b-fc5eacd05e50#analyse/7316a1ae-7442-4fee-a967-35798b79c398).
+[Run b1db7128](http://pm36-wt308-bb0f45.localhost:8505/aandelen/01e60063-3113-4859-927b-fc5eacd05e50#analyse/b1db7128-532f-41f5-b38e-b4fd2e7448d5).
 
-De proef leest via `application.rapport._lees` en rendert met de gewijzigde
-adapter en rapportmodules uit de worktree, in een afzonderlijk proces. De
-normale lokale bronselectie blijft behouden. De draaiende API is niet vervangen;
-dit bewijs bevat geen nieuwe browserklik op **Rapport maken**.
-
-Vastgelegde passages uit dezelfde PDF:
-
-- **P. 2:** ‘Vrije kasstroom (EUR)’, de volledige ontbreekreden en de gewone kasdefinitie hierboven.
-- **P. 5:** Voorbehoud 1 t/m 8, met alle opgeslagen redenen volledig; bronnen [9] en [10] en het rendementspercentage blijven zichtbaar.
-- **P. 6:** De volledige kasherkomst, eindigend met ‘Kwartaalstand als benadering op peildatum.’ Ook de overige zes herkomstredenen staan volledig.
+De proef gebruikt `application.rapport._lees`, de gewijzigde adapter en renderer
+en de bestaande lokale bronselectie. De wijzigingen zijn in een afzonderlijk
+proces geladen; de draaiende API is niet vervangen. Dit is PDF-bewijs op de
+opgeslagen proefrun, geen nieuwe browserklik op **Rapport maken**.
 
 PDF-SHA-256:
-`f18f244fb6ccc773f22684d6d2ea8708bdda7f092e026d5c178cc6f7f67dc2da`.
+`ec1918a64ac7dae071a3cc115a78c4280966e20050505cc0751e7e8d16f62d14`.
 
 Opgeslagen analyse vóór en na, SHA-256:
-`bd38eeca11691e6355dece0e8c5280884b69da41134a752862fdc228822b206c`.
+`4f382f33f06b0c1229a620c51a4770d97df6ee8db31358685e9dddaf01671e95`.
 
-## Gerichte controles
+## Uitvoering
 
-Bewijsmap: `artifacts/27-rapport-zonder-placeholders/rijruimte/`.
-Er zijn geen tests toegevoegd of gewijzigd.
+Bewijsmap: `artifacts/27-rapport-zonder-placeholders/laatste-leesronde/`.
+Geen tests toegevoegd of gewijzigd; laag 1 blijft bij de server.
 
-| Controle | Commando en waargenomen resultaat |
+| Controle | Commando en resultaat |
 |---|---|
-| Ahold, opgeslagen/standaarddefinitie, geometrie en volle tabel | `docker compose exec -T api python - 01e60063-3113-4859-927b-fc5eacd05e50 7316a1ae-7442-4fee-a967-35798b79c398 < artifacts/27-rapport-zonder-placeholders/rijruimte/ahold-pdf-proef.py`: **exit 0**. `ahold-pdf-proef.log`, `ahold-voor.pdf`, `ahold-na.pdf`, `ahold-vol.pdf`, `geometrie.json`, `vol-geometrie.json`, `bewijs.json`. |
-| Eén PDF, alle zes pagina's | `uv run --locked --project backend python artifacts/27-rapport-zonder-placeholders/rijruimte/controle-pdf.py`: **exit 0**. `controle-pdf.log`, de bijbehorende `.txt`-bestanden en `pagina-6.png`. |
-| Gevulde kasbrug | `PYTHONPATH=backend/tests uv run --locked --project backend python artifacts/27-rapport-zonder-placeholders/rijruimte/gevulde-kasbrug-proef.py`: **exit 0**. `gevulde-kasbrug-proef.log`, `gevulde-kasbrug.pdf` en `.txt`. Synthetische opzet uit de bestaande fixture; de vaste Ahold-run heeft een lege kasbrug. |
-| Eerdere zware R1-F3/F4-invoer | `PYTHONPATH=backend/tests uv run --locked --project backend python artifacts/27-rapport-zonder-placeholders/rijruimte/voorbehouden-proef.py`: **exit 0**. In beide gevallen vier volledige alinea's van 171 pt en vier koppen met uitleg; geen afbreking bij ‘bijv.’. `voorbehouden-proef.log`, `R1-F3.pdf`, `R1-F4.pdf` en uitgelezen tekst. |
-| Eerdere R1-F1-invoer | `PYTHONPATH=backend/tests uv run --locked --project backend python artifacts/27-rapport-zonder-placeholders/rijruimte/v6-ebit-proef.py`: **exit 0**. V6, EBIT 150 in boekjaar 2025, geen netto-omzet: vijf pagina's met volledige ontbreekreden. `v6-ebit-proef.log`, `v6-ebit-zonder-omzet.pdf` en `.txt`. |
-| Bestaande rapporttests | Met de eigen `pdftotext`-wrapper in `PATH`: `uv run --locked --project backend pytest backend/tests/test_rapport.py -q --basetemp=artifacts/27-rapport-zonder-placeholders/rijruimte/pdf-tests`: **13 geslaagd**, exit 0. `rapporttests.log`. Inclusief de vier opgeslagen padmultiples van 21,0× zonder curve. |
-| Snelle bestandscontroles | Vanuit `backend`: `uv run --locked ruff check` en `ruff format --check` op `src/aimm/application/rapport_schema.py`, `src/aimm/report/source_check.py`, `src/aimm/report/company.py`: **exit 0**. `ruff.log`, `format.log`. |
-| Diff en bevroren dossier | `git diff --check`: exit 0. De SHA-256 van spec en design blijft gelijk aan het bevroren manifest. |
+| Schema, bronreden en analyse | `docker compose exec -T api python - 01e60063-3113-4859-927b-fc5eacd05e50 b1db7128-532f-41f5-b38e-b4fd2e7448d5 < artifacts/27-rapport-zonder-placeholders/laatste-leesronde/ahold-pdf-proef.py`: **exit 0**. `ahold-pdf-proef.log`, `ahold-voor.pdf`, `ahold-na.pdf`, `bewijs.json`. |
+| Alle zes pagina's | `uv run --locked --project backend python artifacts/27-rapport-zonder-placeholders/laatste-leesronde/controle-pdf.py`: **exit 0**. `controle-pdf.log`, `ahold-na.txt`; visueel bewijs in `pagina-3.png` t/m `pagina-6.png`. |
+| Zware eerdere R1-F3/F4-invoer | `PYTHONPATH=backend/tests uv run --locked --project backend python artifacts/27-rapport-zonder-placeholders/laatste-leesronde/voorbehouden-proef.py`: **exit 0**. Beide PDF's behouden vier volledige alinea's van 171 pt; vier andere behouden kop en uitleg. Geen afbreking bij ‘bijv.’. `voorbehouden-proef.log`, `R1-F3.pdf`, `R1-F4.pdf` en uitgelezen tekst. |
+| Eerdere R1-F1-invoer | `PYTHONPATH=backend/tests uv run --locked --project backend python artifacts/27-rapport-zonder-placeholders/laatste-leesronde/v6-ebit-proef.py`: **exit 0**. V6, EBIT 150 zonder netto-omzet: vijf pagina's met volledige ontbreekreden. `v6-ebit-proef.log`, `v6-ebit-zonder-omzet.pdf` en `.txt`. |
+| Bestandscontroles | Vanuit `backend`: `uv run --locked ruff check` en `ruff format --check` op `src/aimm/application/rapport_schema.py` en `src/aimm/report/audit.py`: **exit 0**. `ruff.log`, `format.log`. |
+| Diff en dossier | `git diff --check`: exit 0. Spec en design houden de SHA-256 van het bevroren manifest. |
 
-## Bestanden en open controles
+Gewijzigd: `backend/src/aimm/application/rapport_schema.py`,
+`backend/src/aimm/report/audit.py` en dit verslag. De bestaande voortgangsregel
+verwijst hier al naar. De eigen projectgrens is gecontroleerd met
+`acceptatie_project`; de werkinstantie `aimm-dev` is niet gebruikt.
 
-- `backend/src/aimm/report/source_check.py`: meten van rijhoogtes en verdelen van werkelijke ruimte boven voetnoot en voettekst.
-- `backend/src/aimm/application/rapport_schema.py`: kasreeks, definitievertaling en korte uitleg voor `k_e/kₑ`.
-- `backend/src/aimm/report/company.py`: de periode onder de gemeten kasdefinitie plaatsen.
-- Dit verslag; de bestaande voortgangsregel verwijst hier al naar.
+## Open controles en volgende proef
 
-De eigen projectgrens is met `acceptatie_project` gecontroleerd. De werkinstantie
-`aimm-dev` is niet gebruikt. Geen live-keten of volledige suite opnieuw gestart.
+**Laag 1 voor de aangeboden herstelde versie: serveruitslag nog niet ontvangen.**
+Er is geen lokale volledige laag-1-run gedaan. De gelezen logregels noemen
+bronversie `6193f40`, de eerdere geslaagde proef en de bovenstaande runlink;
+zij gelden niet als uitslag voor productcommit `c2b8f68`.
+Zie `relevante-logregels.txt` voor uitsluitend deze geselecteerde regels.
 
-**Laag 1 voor productcommit `608ce9e`: serveruitslag nog niet ontvangen.** Alleen
-de serveruitslag voor de aangeboden herstelde versie geldt voor laag 1. De
-bovenstaande losse controles vervangen die uitslag niet.
+Bij de volgende proef via **Rapport maken** moeten de bronversie en uitslag in
+het log overeenkomen met de aangeboden commit. Gebruik de daarbij gelogde
+runlink voor p. 5 en p. 6, de volledige acht voorbehouden en de vergelijking van
+de opgeslagen analyse. De huidige oudere loguitslag vervangt dat bewijs niet.
 
-**Oorspronkelijke run `74e843ff`: open.** Deze ronde is via de publieke lokale
-API's bij alle aandelen in de gebonden omgeving nagegaan of de run aanwezig is.
-Dat is niet zo; de vaste Ahold-proef vervangt het bewijs op die oorspronkelijke
-run niet.
+**Oorspronkelijke run `74e843ff`: open.** De run is opnieuw via de publieke lokale
+API's bij alle aandelen in de gebonden omgeving gezocht en ontbreekt nog steeds.
+De vaste Ahold-proef vervangt deze aparte controle niet.
