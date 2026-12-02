@@ -2182,11 +2182,12 @@ def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
                 {
                     "provenance": "F",
                     "label": label,
-                    "basis_label": (
-                        "Vereist rendement"
-                        if gegevens.get("return_kind") == "capm_required"
-                        else str(gegevens.get("return_kind"))
-                    )
+                    "basis_label": {
+                        "capm_required": "Vereist rendement",
+                        "ytm": "Rendement tot aflossing",
+                        "cashflow_expected": "Verwacht kasrendement",
+                        "scenario_irr": "Scenariorendement",
+                    }.get(str(gegevens.get("return_kind")), str(gegevens.get("return_kind")))
                     + f" {basis}",
                     "kind": "capm_required"
                     if gegevens.get("return_kind") == "capm_required"
