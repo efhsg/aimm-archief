@@ -27,6 +27,9 @@ koude opbouw. De vingerafdrukcontrole blijft; alleen de afloop verandert van sto
 
 ## Acceptatie
 
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` draait `eersteanalyse` met zijn afhankelijkheden; de map van
+deze bugfix staat daarvoor bij die stap in de stappentabel.
+
 - `sh -n scripts/verify-ahold-keten-live.sh` slaagt.
 - Een acceptatie met een momentopname die afwijkt, eindigt met ‘Basisimport koud’ en een vervangen momentopname in
   `artifacts/acceptatie/verify-ahold-keten-live.log`, en zet Ahold klaar zoals de stap `eersteanalyse` vraagt.
