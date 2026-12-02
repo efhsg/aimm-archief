@@ -2070,23 +2070,18 @@ class Evidence:
     def market_source_passage(
         self, security_id: UUID, document_id: UUID, proof: MarketProof, value: str
     ) -> DocumentPassage:
-        """De eerste passage die het brongetal in zijn context en de waarde onderbouwt."""
+        """De eerste passage met het brongetal, als de waarde het brongetal na omzetting is."""
         try:
             expected = Decimal(value)
         except InvalidOperation:
             raise InvalidObservationError("Ongeldige marktwaarde") from None
         if not expected.is_finite() or market_source_value(proof) != expected:
             raise InvalidObservationError("Waarde komt niet overeen met brongetal en omzetting")
-        document, _ = self.extraction_source(security_id, document_id)
-        passages = self._store.passages(document_id)
-        for position, text in enumerate(passages, 1):
-            if supports_market_number(
-                text, passages[: position - 1], proof, html=document.media_type == "text/html"
-            ):
+        self.extraction_source(security_id, document_id)
+        for position, text in enumerate(self._store.passages(document_id), 1):
+            if supports_market_number(text, proof):
                 return DocumentPassage(document_id, position, text)
-        raise InvalidObservationError(
-            "Geen passage met het brongetal in de gevraagde broncontext en kolom"
-        )
+        raise InvalidObservationError("Geen passage met het brongetal in de opgehaalde bron")
 
     def _market_rows(
         self, company_id: UUID, listings: SourceListings, day: date

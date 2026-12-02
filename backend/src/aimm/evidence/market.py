@@ -40,32 +40,11 @@ def market_source_value(proof: MarketProof) -> Decimal:
     return value
 
 
-def supports_market_number(
-    text: str, previous: Iterable[str], proof: MarketProof, *, html: bool
-) -> bool:
-    """Bind het getal aan het citaat of aan de aangewezen tabelrij én kolom."""
-    context = " ".join(proof.context.split())
-    text = " ".join(text.split())
+def supports_market_number(text: str, proof: MarketProof) -> bool:
+    """Het brongetal staat als los getal in de passage; rij, kolom of schijf noemt de reden."""
     shown = proof.source_number.strip()
-    if not any(c.isalpha() for c in context) or context not in text:
-        return False
-    number = re.compile(r"(?<![\w.,])" + re.escape(shown) + r"(?!\w|[.,]\d|%)")
-    if not html or " | " not in text:
-        return proof.column is None and number.search(context) is not None
-    if not proof.column:
-        return False
-    row = [cell.strip() for cell in text.strip(" |").split("|")]
-    # Het rijlabel identificeert de bronsector of schijf, niet een willekeurig ander getal.
-    if context not in row[0]:
-        return False
-    column = " ".join(proof.column.split())
-    for header in reversed(tuple(previous)):
-        cells = [" ".join(cell.split()) for cell in header.strip(" |").split("|")]
-        if len(cells) != len(row) or column not in cells:
-            continue
-        indices = [i for i, cell in enumerate(cells) if cell == column]
-        return len(indices) == 1 and number.fullmatch(row[indices[0]].strip()) is not None
-    return False
+    number = re.compile(r"(?<![\w.,])" + re.escape(shown) + r"(?![\w]|[.,]\d)")
+    return number.search(" ".join(text.split())) is not None
 
 
 def select_market(

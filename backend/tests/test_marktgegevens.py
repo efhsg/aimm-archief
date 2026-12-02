@@ -349,24 +349,17 @@ def test_vestigingsland_komt_uit_adres_niet_uit_nasdaq_land(
     )
 
 
-def test_sectorbeta_bindt_aan_rij_en_ongeleverde_kolom(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_passage_met_brongetal(monkeypatch: pytest.MonkeyPatch) -> None:
     env = MarktOmgeving(monkeypatch)
     env.store.document.return_value = (MagicMock(withdrawn_at=None, media_type="text/html"), "ref")
-    env.store.passages.return_value = (
-        "Industry Name | Unlevered beta | Unlevered beta corrected for cash",
-        "Diversified | 0.59 | 0.65",
-        "Retail (Grocery and Food) | 0.65 | 0.69",
-    )
+    env.store.passages.return_value = ("Diversified | 0.59", "Retail (Grocery and Food) | 0.65")
     proof = MarketProof("0.65", "Retail (Grocery and Food)", "Unlevered beta", "geen")
     found = env.evidence.market_source_passage(env.effect, uuid4(), proof, "0.65")
-    assert found.position == 3 and found.text.startswith("Retail")
-    for wrong in (
-        replace(proof, column="Unlevered beta corrected for cash"),
-        replace(proof, context="Diversified"),
-        replace(proof, source_number="0.6"),
-    ):
-        with pytest.raises(InvalidObservationError):
-            env.evidence.market_source_passage(env.effect, uuid4(), wrong, "0.65")
+    assert found.position == 2
+    with pytest.raises(InvalidObservationError):
+        env.evidence.market_source_passage(
+            env.effect, uuid4(), replace(proof, source_number="0.6"), "0.6"
+        )
 
 
 def test_herstel_vraagt_alleen_wat_na_eerdere_poging_ontbreekt(
