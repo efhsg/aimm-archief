@@ -4575,3 +4575,19 @@ nulkwartalen, R3 en de kwartaaleisen in de catalogus (versie 17). Migratie 0036 
   `verify-documentcijfers-live.sh` voor 2021–2023 is onbeproefd.
 - Release-log `artifacts/release-20261201T225912Z.log`; deploy-log `artifacts/deploy-20261201T225920Z.log`.
 - `DEPLOY GESLAAGD: aimm-dev op 28a207f`.
+
+## Marktgegevens aanvullen (05)
+
+Eerste analyse opstellen vult ontbrekende marktbegrippen eerst aan: één zoekbeurt (WebSearch en WebFetch),
+AIMM haalt de bron zelf op, kiest de passage met het brongetal, controleert waarde = brongetal na omzetting,
+legt de waarneming vast en maakt een snapshot op dezelfde peildatum. Looprun 275 (Build, review R1/R2,
+herstel) is na vier mislukte live ketenproeven gestopt; afgemaakt in `fa6175b` (WebFetch voor de
+marktzoekbeurt), `c41c0d3` (geen rij- en kolombinding meer) en `a22d389` (spec resultaat 3).
+
+- Merge-commit `d3b145f`; release zonder review na R2, op akkoord van Erwin.
+- Gerichte tests `tests/test_marktgegevens.py`: 14 geslaagd; ruff schoon.
+- Live in de acceptatieomgeving: eerste analyse Ahold `gereed` (run `ceb4b510`), vijf marktwaarden;
+  belastingtarief 0,258. Rente en ERP kwamen uit de poging op `fa6175b`.
+- Niet gedraaid op `fa6175b`–`a22d389`: `check.sh`, integratiesuite en een volledige ketenproef vanaf nul.
+- Release-log `artifacts/release-20261202T010330Z.log`; deploy-log `artifacts/deploy-20261202T010338Z.log`.
+- `DEPLOY GESLAAGD: aimm-dev op d3b145f`.

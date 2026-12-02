@@ -2,16 +2,16 @@
 
 **Doel** — **Eerste analyse opstellen** mislukt niet meer op ontbrekende marktinvoer zolang er openbare bronnen zijn.
 Nu weigert de analyse dan na drie AI-beurten met ‘risicovrije_rente ontbreekt’, omdat niemand de vijf
-marktbegrippen vastlegt ([catalogus](../.archive/01-catalogus-met-geldigheid/spec.md#resultaat): marktgegevens zoeken
+marktbegrippen vastlegt ([catalogus](../01-catalogus-met-geldigheid/spec.md#resultaat): marktgegevens zoeken
 viel buiten de opdracht). Een ontbrekend gegeven wordt analistinvoer met reden en bron, door een agent geschreven
-([werkwijze](../../../.claude/rules/workflow.md#samenwerking)).
+([werkwijze](../../../../.claude/rules/workflow.md#samenwerking)).
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes). Hergebruik de opdracht van de
-[eerste analyse](../.archive/02-eerste-analyse-opstellen/spec.md), de headless JSON-beurt met alleen de zoektool
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes). Hergebruik de opdracht van de
+[eerste analyse](../02-eerste-analyse-opstellen/spec.md), de headless JSON-beurt met alleen de zoektool
 van de provider (zoals Rapporten zoeken, `AIMM_AI_PROVIDER`), en de bestaande use-cases voor document vanaf URL,
 extractie, waarneming en snapshot. Geen tweede opslag of route, geen aandeelspecifieke code. Application coördineert
 start, transacties en status; Evidence levert catalogus, selectie en opslag via publieke contracten; Analytics leest
-alleen het snapshot ([architectuur](../../../.claude/rules/architecture.md)). Het aanvullen gebeurt vóór de analysebeurt.
+alleen het snapshot ([architectuur](../../../../.claude/rules/architecture.md)). Het aanvullen gebeurt vóór de analysebeurt.
 
 ## Resultaat
 
@@ -20,7 +20,7 @@ alleen het snapshot ([architectuur](../../../.claude/rules/architecture.md)). He
    Gedeelde valutawaarden en waarden uit een eerdere poging tellen dus mee. Ontbreekt er geen, dan verloopt de eerste
    analyse zoals nu. Zonder eenduidige notering op P meldt de opdracht dat vóór elke zoekbeurt.
 2. **Zoeken.** Eén AI-beurt met alleen de zoektool krijgt per ontbrekend begrip de catalogusomschrijving, de definitie
-   uit [MVP A.8–A.9](../../../project/aimm_mvp.md#statustabel), eenheid, de valuta van de notering of het land van
+   uit [MVP A.8–A.9](../../../../project/aimm_mvp.md#statustabel), eenheid, de valuta van de notering of het land van
    vestiging, en P als uiterste publicatiedag. De zoekbeurt kiest voor de onderneming de toepasselijke waarden, met
    de ongeleverde sectorbèta zonder kascorrectie en het op P geldende hoogste algemene wettelijke
    vennootschapsbelastingtarief van het vestigingsland. Zij levert per begrip waarde, publicatiedag, bron-URL
@@ -39,7 +39,7 @@ alleen het snapshot ([architectuur](../../../.claude/rules/architecture.md)). He
    snapshot; Analyse toont het als snapshot van de run.
 5. **Melden.** Ontbreekt daarna nog een marktbegrip, dan wordt de opdracht ‘mislukt’ vóór de analysebeurt, met de
    reden ‘Marktgegevens ontbreken: ’ en de catalogusnamen, plus de laatste weigering per begrip. Tijdens het
-   aanvullen toont Analyse ‘bezig’ met ‘Marktgegevens aanvullen’, volgens [ui.md](../../../.claude/rules/ui.md).
+   aanvullen toont Analyse ‘bezig’ met ‘Marktgegevens aanvullen’, volgens [ui.md](../../../../.claude/rules/ui.md).
 
 ## Buiten deze opdracht
 
