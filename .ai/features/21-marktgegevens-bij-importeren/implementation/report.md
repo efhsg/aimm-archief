@@ -1,56 +1,71 @@
-# Bouwverslag — Marktgegevens bij importeren
+# Bouwverslag — Marktgegevens bij importeren, herstel R1
 
-Deze stap verplaatst de bestaande marktzoek-, ophaal- en bewijsroute uit Eerste analyse
-naar een zesde importonderdeel. De spec is ongewijzigd.
+R1-F1 t/m R1-F7 zijn hersteld. Productcode: `1e7004d`; de aangevulde browserproef:
+`7306d59`. De geaccepteerde spec is niet gewijzigd: SHA-256
+`3831a241390b8d938a00169b1d4a0de80f0d30529e33de6fd417369f799590f6`.
 
-| Eis | Wijziging en bewijs |
-| --- | --- |
-| 1 — Marktgegevens importeren | Alleen ontbrekende begrippen volgens de bestaande Evidence-selectie op vandaag. Dezelfde unieke EODHD-notering als snapshots; geen sleutel of fundamentals vereist. `test_import_vraagt_alleen_ontbrekende_begrippen_zonder_snapshot`, `test_zonder_geldige_identifier_geen_zoekbeurt` en de PostgreSQL-keten toetsen dit. |
-| 2 — Achtergrondtaak | `POST /marktimports` antwoordt 202. Migratie 0037 bewaart taak en status; een atomische upsert voorkomt een tweede actieve taak. Opstartherstel sluit oude taken af met herstartreden. De browser leest de serverstatus opnieuw na herladen, wacht op de eindstatus en telt zes onderdelen. `test_taak_dubbele_start_herstart_en_toegang` en `scripts/invoerbehoud.mjs`. |
-| 3 — Alleen startsnapshot | Evidence geeft ontbrekende marktbegrippen uit de opgeslagen snapshotwaarden. Eerste analyse faalt vóór een AI-beurt met korte namen en de vervolgstap, of maakt een run op precies het startsnapshot. Geen zoekadapter meer in haar uitvoerpad. `test_eerste_analyse_leest_alleen_startsnapshot`, `test_eerste_analyse_met_ontbrekend_begrip_geen_beurt` en de PostgreSQL-keten. |
-| 4 — Snapshotdetail | Een eigen blok Marktgegevens met toepassingsvaluta/onderneming, publicatiedag, percentages/verhoudingen, passage en reden; ontbrekende waarden met badge, reden en link. Geen marktwaarden in de gewone waardentabel of de herkomstlijst. De browserproef opent de passage en haar bron-URL. |
-| 5 — Eerste analysekaart | Leeg met snapshotknop of instructie; bezig zonder knop, met laadregels en tijdstip; mislukt met reden en bij ontbrekende marktgegevens de primaire link naar Bedrijfsdata. De browserproef doorloopt leeg en bezig; de foutreden is ook in de backendketen getoetst. |
-| 6 — Ketenproef | De stappentabel koppelt 21 aan `marktaanvulling`. De proef importeert eerst marktwaarden, maakt expliciet een snapshot op vandaag en start daarop Eerste analyse. Alle vijf bronbewijzen, publicatiedagen en 0,258 blijven getoetst. Een basis wordt alleen hergebruikt met een vastgelegde bruikbare slotkoers van vandaag; anders koude opbouw. |
+## Reparaties en gericht bewijs
 
-## Bestanden
+| Bevinding / eis | Waarom de eis nu houdt | Uitgevoerd bewijs |
+| --- | --- | --- |
+| R1-F1 — pas tellen bij eindstatus (resultaat 2) | Na een geaccepteerde start blijft de verzamelactie dezelfde taak pollen. Een tijdelijke leesfout toont alleen een marktstatusfout en verhoogt de teller niet. Alleen een eindstatus voor het geaccepteerde taak-ID telt mee. | `scripts/invoerbehoud.mjs`: tijdelijke HTTP 503 tijdens de lopende taak, teller blijft 5 van 6, lezen herstelt terwijl de taak nog bezig is, daarna pas 6 van 6 bij `geslaagd`. |
+| R1-F2 — geïsoleerde marktstatusfout (resultaat 2, invariant) | Een fout bij `GET /marktimports` maakt alleen de marktstand onbekend. De vijf andere importrijen blijven hun eigen gegevens gebruiken; hun rapport aan Inrichten en Te doen blijft beschikbaar. Onbevoegde toegang blijft de bestaande vergrendeling volgen. | Browserproef met uitsluitend marktstatus-503: Inrichten en Te doen houden exact hun inhoud en alle vijf individuele importknoppen zijn beschikbaar. |
+| R1-F3 — bestaande importknoppen (invariant) | Een lopende servertaak blokkeert alleen de individuele marktknop. De overige knoppen volgen hun bestaande voorwaarden. De verzamelactie behoudt haar bestaande blokkade tijdens uitvoering. | Browserproef herlaadt tijdens `bezig` en toetst afzonderlijk de vijf bestaande knoppen. |
+| R1-F4 — actuele dekking bij eindstatus (resultaat 2) | De use-case leest eerst de taak en daarna de dekking. Een terminale taak is pas opgeslagen nadat haar waarnemingen gecommit zijn; de daaropvolgende dekking ziet die waarnemingen. | `test_eindstatus_leest_dekking_na_taak` laat de laatste waarnemingen tijdens de taaklezing verschijnen en vereist `geslaagd` met vijf begrippen en vijf feiten. |
+| R1-F5 — overlappende EUR-imports (resultaat 1) | Na de zoekbeurt wordt opnieuw gelezen wat ontbreekt. Vastleggen vergrendelt bovendien per begrip en geldigheid, voor EUR over dossiers heen, en controleert daaronder opnieuw of de waarneming nog ontbreekt. Het bestaande opname- en bewijsmechanisme blijft de enige route. Zoeken, bronophaling en extractie gebeuren buiten deze opslagtransactie. | `test_overlappende_eur_imports_behouden_eerste_erp[zoeken]`: twee EUR-dossiers, eerste ERP commit tijdens tweede zoekbeurt; tweede haalt geen bron meer op. `[vastleggen]`: bron is al opgehaald vóór de eerste commit; het latere voorstel legt geen tweede ERP vast en verdringt de eerste niet. Beide taken slagen. De unitomgeving controleert ook dat zoek-, ophaal- en extractiewerk buiten de transactie gebeurt. |
+| R1-F6 — vrijdagkoers op zaterdag (resultaat 6) | Snapshotopbouw en het bewaren van de koersdag voor de warme basis gebruiken dezelfde publieke lokale Evidence-selectie. Hergebruik accepteert de werkelijke handelsdag in het inclusieve venster P−7 t/m P. Zonder bruikbare koers blijft de koude opbouw gelden. | `test_vrijdagkoers_bruikbaar_voor_zaterdagsnapshot`: echte PostgreSQL-koersimport op vrijdag, dezelfde koers in het zaterdagsnapshot, met vrijdag als brondatum; buiten het venster geen koers. `test_warme_basis_gebruikt_snapshotvenster` toetst vrijdag, de venstergrens, te oud, toekomst en ontbreken. De originele warm/koud-shellsectie is ook geïsoleerd uitgevoerd: vrijdag → warm, acht dagen oud → koud (`artifacts/r1-warme-basis.log`). |
+| R1-F7 — Geldt voor op 375 px (resultaat 4) | De toepassingscel gebruikt het bestaande `data-label`-patroon van de gestapelde tabel. | Browserproef toetst de zichtbare ondernemingscel en op 375 px de CSS-labeltekst “Geldt voor”, op 375/1280 px in licht/donker zonder pagina-overloop. |
+| Correctie #20 — passagekeuze (resultaat 1) | De al aanwezige keuze geeft de eerste passage met brongetal én opgegeven broncontext voorrang; zonder die context blijft de eerste passage met het getal gelden. De bestaande bewijscontrole blijft gelijk. | `test_passage_kiest_context_bij_herhaald_getal` toetst beide keuzes, inclusief een herhaalde passende passage. De bestaande integratieproef toetst daarnaast de sectorbètarij en belastingbron. |
 
-- Application: `marktgegevens.py`, nieuwe taakcontracten en PostgreSQL-adapter; bedrading in
-  `bootstrap.py`, `use_cases.py`, `http.py`; Eerste analyse zonder zoekpad.
-- Evidence: publieke lezing van ontbrekende snapshotbegrippen. Bij meer passages met hetzelfde
-  brongetal krijgt de opgegeven broncontext voorrang. De bestaande bewijscontrole en
-  weigeringen blijven gelijk; het bestaande beta-fixture toetst de juiste sectorrij.
-- Database: migratie `0037_marktimports.py`, nagelezen: taak per aandeel, statusconstraint,
-  cascade bij dossierverwijdering en alleen SELECT/INSERT/UPDATE voor de applicatierol.
-- Frontend: Bedrijfsdata, snapshotdetail, Eerste analysekaart, gedeelde API-client en
-  via `scripts/api-types.sh` gegenereerde OpenAPI-typen.
-- Proeven: marktgegevens- en Eerste analyse-tests, browserketen en live ketenproef.
+## Gewijzigde bestanden
+
+- `backend/src/aimm/application/marktgegevens.py`: volgorde status/dekking, herlezing na zoeken en bewaakte opslag.
+- `backend/src/aimm/evidence/api.py`: publieke bewaakte marktimport en gedeelde slotkoersselectie.
+- `backend/src/aimm/evidence/adapters/postgres.py`: transactiegebonden scopevergrendeling; geen commit of netwerk.
+- `frontend/src/components/company-data.tsx`: geïsoleerde marktstatus, blijven pollen en individuele knopvoorwaarden.
+- `frontend/src/components/security-snapshots.tsx`: mobiel toepassingslabel.
+- `scripts/verify-ahold-keten-live.sh`: hergebruik volgens het snapshotvenster. Ook een al aanwezige lege `with`-regel in de actualiteitsproef verwijderd: die gaf een Python-syntaxfout en blokkeerde de bestaande keten.
+- `scripts/invoerbehoud.mjs`: regressiebewijs voor status-503, teller, Inrichten, Te doen, knoppen en mobiel label.
+- `backend/tests/test_marktgegevens.py`, `test_marktgegevens_integration.py`, `test_actualiteit_proeftoegang.py`: bovenstaande regressietoetsen. De actualiteitstest is afgebakend tot haar eigen shellfunctie.
+- Dit bouwverslag. De todo verwijst al naar dit verslag; acceptatie staat nog open.
 
 ## Uitvoering
 
-Productcode vastgelegd in `ad714f8`; onderstaande controles zijn op die productcode
-uitgevoerd. Alle genoemde eindcommando’s eindigden met exitstatus 0.
+Onderstaande eindcontroles zijn nieuw uitgevoerd en eindigden met exitstatus 0.
+De twee verify-scripts toetsten `7306d59` met een schone werkboom. De overige controles
+toetsten dezelfde productcode; latere wijzigingen betroffen alleen de browserproef en dit verslag.
 
-| Commando | Waargenomen resultaat en log |
+| Commando | Resultaat / log |
 | --- | --- |
-| `uv run --locked --project backend pytest -q -m 'not integration' backend/tests/test_marktgegevens.py backend/tests/test_eerste_analyse.py` | 37 geslaagd; `artifacts/markt-unit.log`. |
-| `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_marktgegevens_integration.py` | 7 geslaagd; `artifacts/markt-integratie.log`. Volledige bronimport → extractie → vijf waarnemingen → expliciet nieuw snapshot → analyserun op dat ID, met EUR/USD, drie gedeelde valutawaarden, bronweigering, dubbele start, herstart en toegang. Ook geslaagde import zonder sleutel of fundamentals. |
-| `sh scripts/verify-invoerbehoud.sh` | Geslaagd, inclusief bestaande notitie-, bevestiging-, analyse- en verwijderflows. Marktimport start als laatste, telt van 5 naar 6 bij de eindstatus, blijft bezig na herladen, toont daarna 5 van 5. Ontbrekend snapshotbegrip, reden, passage en bron-URL getoetst. Geen pagina-overloop bij 375/1280 px, licht/donker voor de importrij. `artifacts/verify-invoerbehoud-20261202T024124Z.log`. |
-| `sh scripts/verify-f2.6.sh` | Geslaagd: de vier bestaande EODHD-imports, payloads, feiten en herkomst, lokaal lezen met geblokkeerde leverancier en sleutelafscherming. `artifacts/verify-f2.6-20261202T024124Z.log`. |
-| `cd backend && uv run --locked mypy` | Geslaagd, 210 bronbestanden; `artifacts/markt-mypy.log`. |
-| `cd backend && uv run --locked lint-imports` | 15 contracten behouden; `artifacts/markt-importgrenzen.log`. |
-| `cd frontend && pnpm exec tsc --noEmit` | Geslaagd; `artifacts/markt-types.log`. |
-| `cd frontend && pnpm exec eslint src/components/company-data.tsx src/components/security-analyses.tsx src/components/security-snapshots.tsx src/lib/api-client.ts` | Geslaagd; `artifacts/markt-frontend-lint.log`. |
-| Ruff formatcontrole en lint op gewijzigde Python-paden | Geslaagd; `artifacts/markt-lint.log`. |
-| `sh scripts/api-types.sh --check` | OpenAPI-typen actueel; `artifacts/markt-api-drift.log`. Typen eerder gegenereerd met `sh scripts/api-types.sh`. |
-| `sh -n scripts/verify-ahold-keten-live.sh`, `node --check scripts/invoerbehoud.mjs`, `git diff --check` | Geslaagd. |
+| `cd backend && uv run --locked pytest -q -m 'not integration' tests/test_marktgegevens.py tests/test_actualiteit_proeftoegang.py tests/test_market.py tests/test_snapshot.py tests/test_eerste_analyse.py` | 56 geslaagd; `artifacts/r1-unit.log`. |
+| `docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider tests/test_marktgegevens_integration.py tests/test_market_integration.py` | 11 geslaagd; `artifacts/r1-integratie.log`. Inclusief vijf marktwaarden met bronbewijs → nieuw snapshot → Eerste analyse op dat startsnapshot, EUR/USD, lokale valutawaarden, sleutel/fundamentals ontbreken, weigering, toegang, dubbele start, herstart en bestaande valutabronbescherming. |
+| `sh scripts/verify-invoerbehoud.sh` | Geslaagd; `artifacts/verify-invoerbehoud-20261202T030038Z.log`. Inclusief bestaande notitie-, bevestiging-, analyse- en verwijderflows. |
+| `sh scripts/verify-f2.6.sh` | Geslaagd; `artifacts/verify-f2.6-20261202T030038Z.log`. Bestaande EODHD-imports en lokaal lezen met geblokkeerde leverancier blijven werken. |
+| `cd backend && uv run --locked mypy` | 210 bestanden zonder fouten; `artifacts/r1-mypy.log`. |
+| `cd backend && uv run --locked lint-imports` | 15 contracten behouden; `artifacts/r1-importgrenzen.log`. |
+| `cd frontend && pnpm exec tsc --noEmit` | Geslaagd; `artifacts/r1-types.log`. |
+| `cd frontend && pnpm exec eslint src/components/company-data.tsx src/components/security-snapshots.tsx` | Geen fouten of waarschuwingen; `artifacts/r1-frontend-lint.log`. |
+| `uv run --locked --project backend ruff format --check` en `ruff check` op de zes gewijzigde Python-bestanden | Geslaagd; `artifacts/r1-format.log`, `artifacts/r1-lint.log`. |
+| `sh scripts/api-types.sh --check` | OpenAPI-typen actueel; `artifacts/r1-api-drift.log`. Geen handmatige typewijziging. |
+| `sh -n scripts/verify-ahold-keten-live.sh`, `node --check scripts/invoerbehoud.mjs`, `git diff --check` | Geslaagd; `artifacts/r1-syntax.log`. |
 
-`sh scripts/verify-select.sh eed92977c03e7da94c35b508f25c91a100c02778` selecteerde
-laag 1, de integratiesuite, F2.6 en invoerbehoud (`artifacts/markt-selectie.log`).
-De volledige laag 1 en integratiesuite zijn hier niet gedraaid; de bouwopdracht laat die
-bij de server. De gerichte gedragsproeven en beide geselecteerde verify-scripts zijn wel uitgevoerd.
+De eerste browseruitvoeringen stopten op ontbrekende Bevestiging-testdata en daarna op
+een foutverwachting die de bestaande generieke API-503-melding niet volgde. De proefdata
+en die verwachting zijn hersteld; alle hierboven beschreven gedragsassertions blijven staan.
+De bestaande actualiteitstest ontdekte de genoemde lege `with`-regel; die is eveneens hersteld.
 
-De opgegeven `project/aimm_development_standards.md` bestaat niet. De actuele regels uit
-`CLAUDE.md`, `.claude/rules/`, projectconfiguratie en architectuur zijn gevolgd.
-De live proef met echte leveranciers en de visuele beoordeling van alle kaarttoestanden
-zijn hier niet uitgevoerd. De twee PostgreSQL-waarschuwingen betreffen bestaand gebruik
-van SQLAlchemy `Result.tuples()` buiten deze wijziging.
+## Open voor de server en eigenaar
+
+`sh scripts/verify-select.sh eed92977c03e7da94c35b508f25c91a100c02778` selecteerde laag 1,
+de integratiesuite, F2.6 en invoerbehoud (`artifacts/r1-selectie.log`). De volledige laag 1
+en integratiesuite zijn volgens de bouwopdracht aan de server gelaten. De geselecteerde
+verify-scripts en gerichte gedragsproeven zijn hierboven uitgevoerd.
+
+De live proef `sh scripts/verify-ahold-keten-live.sh --acceptatie` met echte leveranciers
+is hier niet gedraaid; die blijft voor de acceptatiehook en eigenaar. Er is geen nieuwe
+handmatige visuele beoordeling gedaan van alle analysekaarttoestanden. De twee
+SQLAlchemy-deprecatiewaarschuwingen in de integratielog komen uit bestaande code in
+Equity Intelligence.
+
+Het opgegeven `project/aimm_development_standards.md` bestaat niet; de actuele
+projectregels, architectuur en implementatiecontracten zijn gevolgd.
