@@ -14,8 +14,18 @@ KOLOMMEN = (
     ("Afstand", "afstand", 62, 2),
     ("Modelzone dan", "zone", 54, 0),
 )
-_CEL = 140  # hoogste cel in punten; een herkomstreden van ruim 300 tekens neemt ca. 60 pt
 _ONDERKANT = 765  # boven de voetregel op 775
+_VOETNOOT = "Samenhangende posten, zoals kas en schuld in een cashpool, toetst deze controle niet."
+
+
+def _celruimte(hoogtes: list[float], ruimte: float) -> float:
+    """Behoud korte rijen volledig; verdeel alleen een tekort over de langere rijen."""
+    for index, hoogte in enumerate(sorted(hoogtes)):
+        grens = ruimte / (len(hoogtes) - index)
+        if hoogte >= grens:
+            return grens
+        ruimte -= hoogte
+    return max(hoogtes, default=0.0)
 
 
 def draw(canvas: Any, data: dict[str, Any]) -> None:
@@ -28,25 +38,48 @@ def draw(canvas: Any, data: dict[str, Any]) -> None:
         t(regel, 42, 150 + i * 32, 511, 10, maxh=28)
     t(f"Alle posten ({data['aantal']})", 42, 222, 511, 10, True)
     x = 42
+    kophoogte = 0.0
     for kop, _, breedte, uitlijning in KOLOMMEN:
-        t(kop, x, 242, breedte - 4, 8, True, align=uitlijning)
+        kophoogte = max(kophoogte, t(kop, x, 242, breedte - 4, 8, True, maxh=22, align=uitlijning))
         x += breedte + 2
-    # Rijhoogte volgt de hoogste cel binnen de resterende ruimte; lange tekst wordt ingekort.
-    y = 262.0
+    hoogtes = [
+        max(
+            20.0,
+            *(
+                t(rij[veld], 42, 0, breedte - 4, 8, maxh=10000, align=uitlijning, measure=True)
+                for _, veld, breedte, uitlijning in KOLOMMEN
+            ),
+        )
+        for rij in data["rijen"]
+    ]
+    voetnoothoogte = t(_VOETNOOT, 42, 0, 511, 9, maxh=100, measure=True)
+    y = max(270.0, 242 + kophoogte + 8)
     for index, rij in enumerate(data["rijen"]):
-        ruimte = max(0, (_ONDERKANT - y - 30) / (len(data["rijen"]) - index) - 10)
+        ruimte = max(0.0, _ONDERKANT - y - 6 - voetnoothoogte - 10 * (len(hoogtes) - index))
+        celruimte = _celruimte(hoogtes[index:], ruimte)
         p.line(42, y - 4, 553, y - 4)
         hoogte = 0.0
         x = 42
         for _, veld, breedte, uitlijning in KOLOMMEN:
             hoogte = max(
                 hoogte,
-                t(rij[veld], x, y, breedte - 4, 8, maxh=min(_CEL, ruimte), align=uitlijning),
+                t(
+                    rij[veld],
+                    x,
+                    y,
+                    breedte - 4,
+                    8,
+                    maxh=celruimte,
+                    align=uitlijning,
+                    fallback="De toelichting past niet volledig op deze pagina."
+                    if veld == "herkomst"
+                    else None,
+                ),
             )
             x += breedte + 2
         y += max(hoogte + 10, 30)
     t(
-        "Samenhangende posten, zoals kas en schuld in een cashpool, toetst deze controle niet.",
+        _VOETNOOT,
         42,
         y + 6,
         511,

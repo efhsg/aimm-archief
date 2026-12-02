@@ -9,7 +9,6 @@ import copy
 import shutil
 import subprocess
 from dataclasses import replace
-from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
@@ -23,11 +22,6 @@ from aimm.analytics.run_contracts import Document
 from aimm.analytics.run_output import bereken_run
 from aimm.application import rapport, rapport_schema
 from aimm.application.rapport_schema import schema8
-from aimm.evidence.contracts import (
-    ReportingPeriod,
-    SnapshotSource,
-    SnapshotValue,
-)
 from aimm.report import render
 
 
@@ -89,24 +83,41 @@ def test_rapport_kort_tekst_ook_binnen_samengestelde_vakken_in(vak: str) -> None
     assert render(data).startswith(b"%PDF-")
 
 
-_VOORBEHOUDEN = (
-    "Herfinancieringsvoorwaarden voor bankleningen zijn onbekend",
-    "Dividendbeleid na de horizon is onzeker",
-    "Werkkapitaalbehoefte kan toenemen",
-    "Leaseverplichtingen zijn alleen op jaarbasis bekend",
-    "Valutakoersen kunnen de marge veranderen",
-    "Investeringsramingen blijven aannames",
-    "De belastingdruk kan afwijken van het wettelijk tarief",
-    "Aandeleninkoop is afhankelijk van de vrije kasstroom",
+_VOORBEHOUDEN = tuple(
+    f"Voorbehoud bij {onderdeel}: de beschikbare informatie geeft nog geen zekerheid voor de hele "
+    "horizon. Een ongunstige ontwikkeling kan de kasstroom en het verwachte rendement verlagen. "
+    "De belegger moet dit bij nieuwe bedrijfsinformatie opnieuw beoordelen."
+    for onderdeel in (
+        "herfinanciering",
+        "dividendbeleid",
+        "werkkapitaal",
+        "leaseverplichtingen",
+        "valutakoersen",
+        "investeringen",
+        "belastingdruk",
+        "aandeleninkoop",
+    )
 )
 
 
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
-@pytest.mark.parametrize("geval", ["jpy", "voorbehouden", "blokkade", "volgtabel"])
-def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(geval: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "geval",
+    [
+        "jpy",
+        "voorbehouden",
+        "blokkade",
+        "volgtabel",
+        "zonder_curve",
+    ],
+)
+def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(  # noqa: PLR0912, PLR0915 — bestaande PDF-keten met v6-invarianten
+    geval: str, tmp_path: Path
+) -> None:
     run = run_document(
         lacunes=_VOORBEHOUDEN if geval == "voorbehouden" else (),
         buffer="1000" if geval == "blokkade" else "0",
+        verkoopmaatstaf="p_fcfe" if geval == "zonder_curve" else None,
     )
     opgelost = cast(Document, run["_opgelost"])
     waarden = cast(Document, opgelost["waarden"])
@@ -134,7 +145,10 @@ def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(geval: str, tmp_pat
             rekeninvoer({pad: waarde for pad, waarde in waarden.items() if pad != "houdgrens"}),
             opgelost,
         ) | {"_opgelost": opgelost}
-    data = schema8(replace(rapportinvoer(run), aanbeveling=None))
+    invoer = replace(rapportinvoer(run), aanbeveling=None, aanbeveling_aanwezig=geval == "blokkade")
+    versie = 10 if geval == "voorbehouden" else 6
+    invoer = replace(invoer, run=replace(invoer.run, calculation_version=versie))
+    data = schema8(invoer)
     if geval == "jpy":
         assert data["cover"]["price"] == 70000
         assert data["cover"]["price_tile"]["v0"] == pytest.approx(1070000)
@@ -143,45 +157,35 @@ def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(geval: str, tmp_pat
     pdf = tmp_path / f"{geval}.pdf"
     pdf.write_bytes(render(data))
     tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep, alleen eigen proef-PDF
-        [cast(str, shutil.which("pdftotext")), "-layout", str(pdf), "-"],
+        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
         check=True,
         capture_output=True,
     ).stdout.decode()
     pdf.with_suffix(".txt").write_text(tekst)
     paginas = [" ".join(p.split()) for p in tekst.split("\f")]
+    assert "[ontbreekt" not in tekst
+    assert "Het bedrijf" in paginas[3]
     if geval == "jpy":
         assert "JPY 70.000,00" in paginas[0] and "V0" in paginas[0]
     elif geval == "voorbehouden":
         for nummer, reden in enumerate(_VOORBEHOUDEN, 1):
             assert f"Voorbehoud {nummer}" in paginas[4]
             assert reden in paginas[4]
+        assert "Nog geen kwaliteitsoordeel: de aanbeveling is niet opgesteld." in paginas[4]
     elif geval == "blokkade":
+        assert "de aanbeveling bevat hiervoor geen onderbouwing." in paginas[0]
         assert "K(q) geblokkeerd; K(houdgrens) geblokkeerd" in paginas[0]
         assert "geblokkeerd:" not in paginas[0]
         assert "buffertekort" not in paginas[0].split("VOLGMOMENT · M", 1)[1]
         assert "buffertekort" in " ".join(paginas[1:])
+    elif geval == "zonder_curve":
+        assert not data["confidence_page"]["valuation_view"]["curve"]["points"]
+        for pad in ("Negatief", "Tegenvaller", "Basis", "Positief"):
+            assert f"{pad} 21,0×" in paginas[2]  # noqa: RUF001 — multiple uit de PDF
     else:
         assert "slotkoers tegen K(q) (M)" in paginas[1]
         assert "op of onder €100,00" in paginas[1]
         assert all(f"Koopnorm {nummer}" in paginas[1] for nummer in range(1, 4))
-
-
-def _waarde(
-    concept: str, bron: SnapshotSource, *, op: date | None = None, jaar: int = 2025
-) -> SnapshotValue:
-    periode = ReportingPeriod("boekjaar", str(jaar), date(jaar, 1, 1), date(jaar, 12, 31))
-    eenheid: Any = "bedrag" if op is None else "bedrag_per_aandeel"
-    return SnapshotValue(
-        concept,
-        periode if op is None else None,
-        op,
-        bron.value,
-        eenheid,
-        "EUR",
-        "bevestigd",
-        (bron,),
-        False,
-    )
 
 
 def _bronnen(data: dict[str, Any]) -> dict[int, dict[str, Any]]:

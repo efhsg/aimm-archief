@@ -125,18 +125,75 @@ def badge_markup(text: str) -> str:
     return "".join(parts)
 
 
-def fit_paragraph(paragraph: Any, width: float, maxh: float) -> tuple[Any, float]:
-    """Kort overlopende tekst af met een ellips; laat passende opmaak intact."""
+_ABBREVIATIONS = {
+    "bijv",
+    "bv",
+    "o.a",
+    "m.a.w",
+    "d.w.z",
+    "enz",
+    "ca",
+    "resp",
+    "incl",
+    "excl",
+    "mr",
+    "dr",
+    "prof",
+    "nr",
+    "p",
+    "t.o.v",
+    "d.d",
+    "m.b.t",
+    "a.s",
+    "jl",
+    "zgn",
+    "c.q",
+    "e.d",
+    "e.v",
+    "t.a.v",
+    "nl",
+}
+
+
+def _sentence_boundaries(text: str) -> list[int]:
+    ends = []
+    for match in re.finditer(r"[.!?](?:[’”\"])?(?=\s|$)", text):
+        token = re.search(r"[\w.]+$", text[: match.start()])
+        if (
+            match[0].startswith(".")
+            and match.end() < len(text)
+            and token
+            and (token[0].lower() in _ABBREVIATIONS or (len(token[0]) == 1 and token[0].isupper()))
+        ):
+            continue
+        ends.append(match.end())
+    return ends
+
+
+def fit_paragraph(
+    paragraph: Any, width: float, maxh: float, *, fallback: str | None = None
+) -> tuple[Any, float]:
+    """Behoud passende opmaak; kort alleen bij overloop op een zinsgrens af."""
     _, height = paragraph.wrap(width, 2000)
     if height <= maxh + 0.01:
         return paragraph, float(height)
     text = paragraph.getPlainText()
-    low, high = 0, len(text)
-    best = type(paragraph)("", paragraph.style)
-    best_height = 0.0
+    # Een punt in een bedrag, afkorting of bronmarkering is geen zinsgrens.
+    boundaries = _sentence_boundaries(text)
+    if fallback is None and not boundaries and len(text) <= 80:
+        # Korte as- en waardelabels zijn geen proza; behoud minstens hun hele woorden.
+        boundaries = [m.end() for m in re.finditer(r"\S+(?=\s|$)", text)]
+    low, high = 0, len(boundaries) - 1
+    best = type(paragraph)(fallback if fallback is not None else "…", paragraph.style)
+    _, best_height = best.wrap(width, 2000)
+    if best_height > maxh + 0.01:
+        best = type(paragraph)("", paragraph.style)
+        best_height = 0.0
     while low <= high:
         mid = (low + high) // 2
-        candidate = type(paragraph)(escape(text[:mid].rstrip() + "…"), paragraph.style)
+        candidate = type(paragraph)(
+            escape(text[: boundaries[mid]].rstrip() + " …"), paragraph.style
+        )
         _, height = candidate.wrap(width, 2000)
         if height <= maxh + 0.01:
             best, best_height = candidate, float(height)
@@ -247,6 +304,7 @@ class Drawing:
         measure: bool = False,
         min_size: float | None = None,
         preferred_height: float | None = None,
+        fallback: str | None = None,
     ) -> float:
         size = self.size if size is None else size
         maxh = self.maxh if maxh is None else maxh
@@ -286,7 +344,7 @@ class Drawing:
                 break
         if not measure:
             maxh = min(maxh, 842 - top)
-        p, height = fit_paragraph(p, width, maxh)
+        p, height = fit_paragraph(p, width, maxh, fallback=fallback)
         if left < self.left_bound or left + width > self.right_bound:
             raise ValueError(self.prefix + ": tekst buiten pagina.")
         if not measure and height > 0:

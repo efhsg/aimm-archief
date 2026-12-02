@@ -112,21 +112,55 @@ def draw(c: Any, data: Data) -> Data | None:
         _scorecard(cards, row2, text, box)
         score_height = 52 * math.ceil(len(cards) / 3) + 9 * (math.ceil(len(cards) / 3) - 1)
         row2 += score_height + 10
-    row3 = row2 + 265
-    require(row3 + 196 <= 784, "inhoud past niet op pagina; kort inhoudelijk in.")
-    box(36, row2, 257, 254, border=LINE)
-    box(302, row2, 257, 254, border=LINE)
+    growth = cp["growth"]
+    growth_empty = not growth["history"] and not growth["forecast"]
+    facts_empty = not cp.get("conversion") and not cp["vulnerability"]["items"]
+    growth_height = 254.0
+    facts_height = 254.0
+    if growth_empty:
+        growth_height = 52 + text(growth["missing"], 48, 0, 233, 9.5, maxh=1000, measure=True)
+    if facts_empty:
+        facts_height = 52 + text(
+            cp["vulnerability"]["note"], 314, 0, 233, 8.7, maxh=1000, measure=True
+        )
+    row3 = row2 + max(growth_height, facts_height) + 11
+    cash_height = 196.0
+    bridge = cp["cash_bridge"]
+    if not bridge.get("comparison", bridge["rows"]):
+        rows = cp["cash_buffer"]["rows"]
+        if rows:
+            buffer = cp["cash_buffer"]
+            layout = buffer_layout(rows)[0]
+            title_height = text(
+                labelled_text(buffer["title"]), 343, 0, 204, 11.1, True, maxh=28, measure=True
+            )
+            period_height = text(buffer["period"], 343, 0, 204, 8.5, maxh=22, measure=True)
+            cash_height = min(
+                196,
+                31
+                + title_height
+                + period_height
+                + layout["lead"]
+                + _buffer_height(rows, layout, 15 - layout["lead"]),
+            )
+        else:
+            bridge_note = text(bridge["note"], 48, 0, 262, 8.5, maxh=1000, measure=True)
+            buffer_note = text(cp["cash_buffer"]["note"], 343, 0, 204, 9.5, maxh=1000, measure=True)
+            cash_height = min(196, max(44 + bridge_note, 61 + buffer_note))
+    require(row3 + cash_height <= 784, "inhoud past niet op pagina; kort inhoudelijk in.")
+    box(36, row2, 257, growth_height, border=LINE)
+    box(302, row2, 257, facts_height, border=LINE)
     _growth(cp["growth"], row2, text, line, box)
     if cp.get("conversion"):
         _conversion(cp["conversion"], row2, text, line, box)
     else:
-        _facts(cp["vulnerability"], 302, row2, 257, 254, text, line, box)
-    box(36, row3, 286, 196, border=LINE)
-    box(331, row3, 228, 196, border=LINE)
-    _cash_bridge(cp["cash_bridge"], row3, text, line, box)
+        _facts(cp["vulnerability"], 302, row2, 257, facts_height, text, line, box)
+    box(36, row3, 286, cash_height, border=LINE)
+    box(331, row3, 228, cash_height, border=LINE)
+    _cash_bridge(bridge, row3, text, line, box, height=cash_height)
     rest = _cash_buffer(cp["cash_buffer"], row3, text, line)
     if cp["growth"].get("source_rows"):
-        _source_rows(cp["growth"], row3 + 205, 784, text, line, box)
+        _source_rows(cp["growth"], row3 + cash_height + 9, 784, text, line, box)
     line(x, 789, x + w, 789)
     history = cp["growth"]["history"]
     last = history[-1]["period_end"] if history else None
@@ -134,7 +168,7 @@ def draw(c: Any, data: Data) -> Data | None:
         (
             "Historie: volledige boekjaren t/m " + display_date(last)
             if last
-            else "Historie: " + "[ontbreekt: kerncijfers]"
+            else "Nog geen historie: het gekoppelde snapshot bevat geen kerncijfers"
         )
         + ". Model vanaf "
         + display_date(data["as_of"])
@@ -179,7 +213,13 @@ def _growth(g: Data, top: float, text: TextFn, line: LineFn, box: BoxFn) -> None
     text(labelled_text(g["title"]), x, top + 12, w, 11.1, True, maxh=28)
     if not g["history"] and not g["forecast"]:
         text(
-            g.get("missing", "[ontbreekt: kerncijfers]"), x, top + 60, w, 9.5, color=MUTED, maxh=50
+            g.get("missing", "Nog geen kerncijfers: de analyse bevat geen reeks."),
+            x,
+            top + 40,
+            w,
+            9.5,
+            color=MUTED,
+            maxh=50,
         )
         return
     refs = sorted({n for h in g["history"] for n in h.get("source_refs", [])})
@@ -484,6 +524,9 @@ def _facts(
     mode = block.get("mode", "bars")
     shared = len({(item["unit"], item["format"]) for item in items}) == 1
     unit = (items[0]["unit"] + " · ") if shared and items[0]["format"] != "pct" else ""
+    if not items:
+        text(block["note"], inner, top + 18 + titleh, iw, 8.7, color=MUTED, maxh=h - titleh - 24)
+        return
     ph = text(
         unit + block["period"] + " " + citation_text(block.get("source_refs", [])),
         inner,
@@ -616,15 +659,21 @@ def _amount(value_: float) -> str:
     return number(value_, dict(format="number", decimals=1)).replace("-", "−")
 
 
-def _cash_bridge(bridge: Data, top: float, text: TextFn, line: LineFn, box: BoxFn) -> None:
+def _cash_bridge(
+    bridge: Data, top: float, text: TextFn, line: LineFn, box: BoxFn, *, height: float = 196
+) -> None:
     """AIMM: de opgeslagen jaarbrug J1, één rij per stroom; staven vanaf nul, geen cumulatie."""
     x = 48
     w = 262
     if "comparison" in bridge:
         text("Kasbrugtoets · F/M", x, top + 10, w, 11.1, True, maxh=16)
-        text(bridge["definition"], x, top + 26, w, 8, maxh=23)
-        text(bridge["period"], x, top + 43, w, 7.5, maxh=18)
-        cursor = top + 64
+        if not bridge["comparison"]:
+            text(bridge["note"], x, top + 32, w, 8.5, color=MUTED, maxh=height - 42)
+            return
+        definition_height = text(bridge["definition"], x, top + 26, w, 8, maxh=23)
+        period_top = max(top + 43, top + 29 + definition_height)
+        period_height = text(bridge["period"], x, period_top, w, 7.5, maxh=18)
+        cursor = max(top + 64, period_top + period_height + 6)
         for row in bridge["comparison"]:
             text(row["name"], x, cursor, 112, 8, maxh=12)
             for offset, key in ((114, "actual"), (163, "model"), (212, "difference")):

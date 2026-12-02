@@ -97,12 +97,16 @@ def _draw(c: Any, view: Data) -> None:
         view["qualification"], 410, qual_y, 155, 8.5, color=MUTED, maxh=21, align=2
     )
     top = _alternatives(view, p, max(left_end, right_end) + 8)
-    top = _risks(view, p, top + 7)
-    top = _sources(view, p, top + 7)
-    top = _glossary(view, p, top + 7)
-
     footnote = " ".join(view["footnotes"])
     footer_y = 837 - text_height(p, footnote, 510)
+    # Meet bronnen en begrippen eerst; de oordelen krijgen alle overige paginaruimte.
+    draft = Drawing(scratch_canvas(), left_bound=30, right_bound=565, glyphs=GLYPHS)
+    sources_height = _sources(view, draft, 0)
+    glossary_height = _glossary(view, draft, 0)
+    risks_bottom = footer_y - 24 - sources_height - glossary_height
+    top = _risks(view, p, top + 7, risks_bottom)
+    top = _sources(view, p, top + 7)
+    top = _glossary(view, p, top + 7)
     if top + 10 > footer_y:
         raise ValueError("Verantwoording: inhoud past niet op pagina.")
     line(30, footer_y - 5, 565, footer_y - 5)
@@ -115,7 +119,7 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
     t("ALTERNATIEVEN · " + view["section_title"] + " F/M", 30, top, 535, 10.5, True, BLUE, maxh=16)
     line(30, top + 20, 565, top + 20)
     for label, label_x, column_width in (
-        ("gewicht verlies\u00adscenario’s / freq.", 400, 64),
+        ("gewicht / verliesfrequentie", 400, 64),
         ("slechtste geval", 464, 48),
         ("gemiddeld / gewogen", 517, 48),
     ):
@@ -269,20 +273,72 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
     return float(y + height)
 
 
-def _risks(view: Data, p: Drawing, top: float) -> float:
-    """Oordelen (O) uit de onderbouwing, met hun bronnen; een lacune als '[ontbreekt: …]'."""
+def _risks(view: Data, p: Drawing, top: float, bottom: float) -> float:
+    """Volledige oordelen en voorbehouden; alleen bij een volle pagina op zinsgrenzen inkorten."""
     p.text("VERANTWOORDING · Oordelen O en volgmoment M", 30, top, 535, 10.5, True, BLUE, maxh=16)
-    entries = [
-        (
-            row["name"] + (" M" if row["signal"] == "M" else ""),
-            row["detail"] + " " + citation_text(row["source_refs"]),
-        )
-        for row in view["risks"]
-    ]
-    # Dezelfde totale ruimte als de vier oordelen, verdeeld per zelfstandig voorbehoud.
-    rijen = max(1, (len(entries) + 1) // 2)
-    hoogte = min(81, (168 - 3 * rijen) / rijen)
-    return _two_columns(p, top + 17, entries, size=7.5, preferred_height=hoogte)
+    entries = []
+    for row in view["risks"]:
+        label = "<b>" + escape(row["name"] + (" M" if row["signal"] == "M" else "")) + "</b> "
+        content = label + escape(row["detail"] + " " + citation_text(row["source_refs"]))
+        fallback = label + "De volledige toelichting past niet op deze pagina."
+        entries.append((content, fallback))
+    top += 17
+    ends = []
+    # Elke kolom gebruikt haar eigen hoogte, zonder ruimte te verliezen aan de andere kolom.
+    for col in range(2):
+        column = entries[col::2]
+        if not column:
+            continue
+        heights = [
+            p.text(content, 30, 0, 262, 7.5, maxh=10000, measure=True, markup=True)
+            for content, _ in column
+        ]
+        limits = [
+            min(height, p.text(fallback, 30, 0, 262, 7.5, maxh=10000, measure=True, markup=True))
+            for height, (_, fallback) in zip(heights, column, strict=True)
+        ]
+        gap = 3.0 if sum(heights) + 3 * len(column) <= bottom - top else 1.5
+        remaining = max(0, bottom - top - gap * len(column) - sum(limits))
+        # Reserveer eerst een leesbare kop met uitleg voor elk item. Besteed de rest aan
+        # hele alinea's, de kortste eerst. Daarna delen overlopende alinea's de ruimte
+        # die hun daadwerkelijk passende zinnen gebruiken.
+        for i in sorted(range(len(column)), key=heights.__getitem__):
+            extra = heights[i] - limits[i]
+            if extra <= remaining:
+                limits[i] = heights[i]
+                remaining -= extra
+        for i, (content, fallback) in enumerate(column):
+            if limits[i] < heights[i]:
+                used = p.text(
+                    content,
+                    30,
+                    0,
+                    262,
+                    7.5,
+                    maxh=limits[i] + remaining,
+                    measure=True,
+                    markup=True,
+                    fallback=fallback,
+                )
+                remaining += limits[i] - used
+                limits[i] = used
+        cursor = top
+        for (content, fallback), limit in zip(column, limits, strict=True):
+            cursor += (
+                p.text(
+                    content,
+                    30 + col * 273,
+                    cursor,
+                    262,
+                    7.5,
+                    maxh=limit,
+                    markup=True,
+                    fallback=fallback,
+                )
+                + gap
+            )
+        ends.append(cursor)
+    return max(ends, default=top)
 
 
 def _source_label(row: Data) -> str:
@@ -370,7 +426,6 @@ def _two_columns(
     entries: list[tuple[str, str]],
     *,
     size: float = 8.5,
-    preferred_height: float | None = None,
 ) -> float:
     """Iedere rij schuift door met de hoogte van haar langste alinea."""
     for index in range(0, len(entries), 2):
@@ -383,10 +438,8 @@ def _two_columns(
                 top,
                 262,
                 size,
-                maxh=preferred_height if preferred_height is not None else 30,
+                maxh=30,
                 markup=True,
-                min_size=size if preferred_height is not None else None,
-                preferred_height=preferred_height,
             )
             heights.append(height)
         top += max(heights) + 3
