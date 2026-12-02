@@ -386,7 +386,7 @@ async function analysis(page) {
     "Beslissende lacune: opening.cash."] };
   const pad = (...tekorten) => tekorten.map((tekort, jaar) => ({ jaar, cash: "0", buffer: "0", ruimte: "0",
     soort: tekort === "0" ? "toereikend" : "buffertekort", tekort }));
-  const r10 = { ...summary(10, s27, 9), modelzone: zone };
+  const r10 = { ...summary(10, s27, 9), tijdstip: "2026-11-27T10:00:00Z", modelzone: zone };
   extras.set(r10.id, { modelzone: zone, scenarios: [
     { rol: "negatief", liquiditeit: pad("0", "446509170.00000000", "0") },
     { rol: "basis", liquiditeit: pad("0", "0", "120000000.00000000") }] });
@@ -401,7 +401,7 @@ async function analysis(page) {
   await expect(shortfall.getByRole("row", { name: /Negatief/ })).toContainText("446,5");
   await expect(shortfall.getByRole("row", { name: /Negatief/ })).toContainText("geen");
   await expect(region).toContainText("Beslissende lacune: opening.cash.");
-  await expect(open).toHaveClass(/btn-primary/);
+  await expect(region.locator(".analysis-actions").getByRole("button", { name: "Nieuwe analyse" })).toHaveClass(/btn-primary/);
   await expect(report).not.toHaveClass(/btn-primary/);
   expect(await page.getByRole("main").innerText()).not.toContain("446509170");
   await page.unrouteAll({ behavior: "ignoreErrors" });
