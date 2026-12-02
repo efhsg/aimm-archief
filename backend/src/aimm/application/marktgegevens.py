@@ -74,17 +74,7 @@ DEFINITIES = {
         "gelijkstelt (r > g), geen historisch rendement of horizon-IRR. Zoek ook op "
         "implied cost of equity, implied market return en dividend discount model. "
         "Kies een brede index passend bij de valuta; beperk je niet tot één index. "
-        "Noem de index. Voor EUR is het bestaande bronvoorbeeld ValueTrust European "
-        "Capital Market Study, rubriek Market returns and market risk premium / Implied "
-        "returns (ex-ante analysis), voor de STOXX Europe 600. Onderzoek daarvoor "
-        "https://value-trust.com/images/valuetrust/"
-        "20251231_European_Capital_Market_Study_Website.pdf. De uitgever vermeldt op "
-        "https://value-trust.com/news/ voor deze editie 17 de publicatiedag 10 maart 2026; "
-        "31 december 2025 is de gegevenspeildatum. Voor de oudere editie 15 met "
-        "gegevenspeildatum 31 december 2024 vermeldt dezelfde pagina 6 maart 2025. "
-        "Zoek het letterlijke brongetal met context in de toepasselijke studie. "
-        "Gebruik deze studie alleen als "
-        "valuta, maatstaf en publicatiedag passen; zoek anders een toepasselijke bron."
+        "Noem de index."
     ),
     "wettelijk_belastingtarief": (
         "Wettelijk belastingtarief van het land van vestiging voor herlevering "
@@ -101,6 +91,40 @@ DEFINITIES = {
         "afzonderlijke publicatiedag. Controleer welke update bij de gekozen bron hoort."
     ),
 }
+
+
+def _bronvoorbeeld(valuta: str | None, ontbrekend: tuple[Concept, ...]) -> dict[str, object] | None:
+    vragen = {
+        "risicovrije_rente": (
+            'site:value-trust.com "European Capital Market Study" "risk-free rate of"'
+        ),
+        "erp": (
+            'site:value-trust.com "European Capital Market Study" "implied market risk premium of"'
+        ),
+        "impliciet_indexrendement": 'site:value-trust.com "The implied market return lies at"',
+    }
+    gevraagd = {c.key: vragen[c.key] for c in ontbrekend if c.key in vragen}
+    if valuta != "EUR" or not gevraagd:
+        return None
+    return {
+        "studie": "ValueTrust European Capital Market Study, STOXX Europe 600, EUR",
+        "publicatiepagina": "https://value-trust.com/news/",
+        "edities": [
+            {
+                "bron_url": "https://value-trust.com/images/valuetrust/"
+                "20251231_European_Capital_Market_Study_Website.pdf",
+                "publicatiedag": "2026-03-10",
+                "gegevenspeildatum": "2025-12-31",
+            },
+            {
+                "bron_url": "https://value-trust.com/images/valuetrust/news/news/2025/"
+                "20241231-European-Capital-Market-Study.pdf",
+                "publicatiedag": "2025-03-06",
+                "gegevenspeildatum": "2024-12-31",
+            },
+        ],
+        "zoekvragen": gevraagd,
+    }
 
 
 def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
@@ -131,6 +155,10 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
         "Laat een begrip niet weg op basis van alleen een algemene zoeksamenvatting: "
         "stel een gerichte vervolgvraag aan de zoektool naar de letterlijke brontekst "
         "van de gevonden URL en de toepasselijke index, rente of kolom. "
+        "Begin voor de gevraagde valutabegrippen met de meegegeven zoekvragen uit "
+        "bronvoorbeeld_valuta, indien aanwezig. Vraag de zoektool vervolgens om de "
+        "letterlijke bronzin met het getal uit de gevonden studie. Controleer of editie, "
+        "valuta, maatstaf en publicatiedag passen. Het voorbeeld levert geen marktwaarden. "
         "Kan de pagina-leestool een PDF niet lezen, zoek dan gericht op de exacte URL, "
         "publicatietitel en rubriek naar het letterlijke brongetal en zijn context. "
         "Onleesbaarheid bij die tool bewijst niet dat de bron ontbreekt: AIMM haalt "
@@ -169,6 +197,7 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
                 "onderneming": security.company_name,
                 "isin": security.isin,
                 "bedrijfscontext": context,
+                "bronvoorbeeld_valuta": _bronvoorbeeld(listings.currency, ontbrekend),
                 "P_uiterste_publicatiedag": peildatum.isoformat(),
                 "begrippen": [
                     {
