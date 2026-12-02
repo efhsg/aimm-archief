@@ -4,7 +4,7 @@
 **Vastgelegd:** 2 december 2026 (Erwin, eerste analyse van Ahold op aimm-dev, Analyse nr. 1)
 **Herkomst:** code op `main`, alleen gelezen; geldt voor elk aandeel met een geblokkeerde modelzone.
 **Git-basis bij onderzoek:** `8cb63c8`
-**Ontwerp:** canvas [Analyse: modelzone geblokkeerd](https://claude.ai/artifact/NsR4rRs7BJhkbZRE1n679c#artboard-Geblokkeerd);
+**Ontwerp:** [design.md](design.md), naar canvas [Analyse: modelzone geblokkeerd](https://claude.ai/artifact/NsR4rRs7BJhkbZRE1n679c#artboard-Geblokkeerd);
 [Schermen en huisstijl](../../../.claude/rules/ui.md)
 
 ## Symptoom
