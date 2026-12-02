@@ -94,7 +94,7 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **18 Eén route naar een analyse.** [Spec](../.ai/features/18-een-route-naar-analyse/spec.md)
 - [ ] **19 Application dun.** Rapportschema naar `report`, multiples en koopstatus naar `analytics`. [Spec](../.ai/features/19-application-dun/spec.md)
 - [ ] **20 Eén snapshotopzoeking.** [Spec](../.ai/features/20-een-snapshotopzoeking/spec.md)
-- [ ] **21 Marktgegevens halen bij importeren.** Marktgegevens worden een zesde importrij in Bedrijfsdata; Eerste analyse leest alleen het snapshot (principe 1). Specreview 293 verwerkt. [Spec](../.ai/features/21-marktgegevens-bij-importeren/spec.md) · [Ontwerp](https://claude.ai/artifact/NsR4rRs7BJhkbZRE1n679c) · [Bouwverslag](../.ai/features/21-marktgegevens-bij-importeren/implementation/report.md)
+- [ ] **21 Marktgegevens halen bij importeren.** Marktgegevens worden een zesde importrij in Bedrijfsdata; Eerste analyse leest alleen het snapshot (principe 1). Specreview 293 verwerkt. [Spec](../.ai/features/.archive/21-marktgegevens-bij-importeren/spec.md) · [Ontwerp](https://claude.ai/artifact/NsR4rRs7BJhkbZRE1n679c) · [Bouwverslag](../.ai/features/.archive/21-marktgegevens-bij-importeren/implementation/report.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 

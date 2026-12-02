@@ -1,10 +1,10 @@
 # Marktgegevens halen bij importeren
 
 **Doel** — **Alle bedrijfsdata importeren** haalt ontbrekende marktbegrippen. Eerste analyse leest alleen het snapshot.
-Het zoekwerk verhuist uit [Eerste analyse (05)](../.archive/05-marktgegevens-aanvullen/spec.md).
+Het zoekwerk verhuist uit [Eerste analyse (05)](../05-marktgegevens-aanvullen/spec.md).
 
-**Vereiste kwaliteit** — Volg de [principes](../../../CLAUDE.md#principes), de importtabel in Bedrijfsdata en
-[ui.md](../../../.claude/rules/ui.md#schermen-en-huisstijl), ook voor begripsnamen. Verplaats de zoek-, ophaal- en
+**Vereiste kwaliteit** — Volg de [principes](../../../../CLAUDE.md#principes), de importtabel in Bedrijfsdata en
+[ui.md](../../../../.claude/rules/ui.md#schermen-en-huisstijl), ook voor begripsnamen. Verplaats de zoek-, ophaal- en
 bewijslogica uit `application/marktgegevens.py` zonder nieuwe bron, bewijscontrole of tweede route. Deze spec en
 `ui.md` zijn leidend voor het [canvas](https://claude.ai/artifact/NsR4rRs7BJhkbZRE1n679c).
 
@@ -40,7 +40,7 @@ bewijslogica uit `application/marktgegevens.py` zonder nieuwe bron, bewijscontro
 ## Buiten deze opdracht
 
 Actualiseren van bestaande marktwaarden, een stappenlijst in Analyse, een markttelling in de snapshotlijst en
-[een URL zonder document](../12-marktwaarde-met-url/spec.md).
+[een URL zonder document](../../12-marktwaarde-met-url/spec.md).
 
 ## Meetbare acceptatie
 
@@ -60,7 +60,7 @@ Op 375 en 1280 px, licht en donker, volgen de importrij, het snapshotblok en de 
 ## Beschermde invarianten
 
 - Geen webrequest of zoekbeurt bij Eerste analyse, Nieuwe analyse of lezen.
-- Starten en status lezen volgen de [bestaande Bedrijfsdata-toegang](../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b).
+- Starten en status lezen volgen de [bestaande Bedrijfsdata-toegang](../../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b).
   Een geweigerde start doet geen zoekbeurt of bronophaling.
 - Bestaande marktwaarnemingen, snapshots en runs blijven gelijk; de vijf andere importonderdelen werken zoals nu.
 
