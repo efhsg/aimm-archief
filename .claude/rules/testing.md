@@ -10,7 +10,8 @@ Draai aanvullende gedragstests alleen voor gewijzigd productgedrag dat nog bewij
 `sh scripts/verify-select.sh [<base>]` noemt de kleinste set. Herkent de selector alleen
 commentaar of lege regels in een bestaand bestand, dan selecteert dat pad geen extra controle.
 Draai ontbrekende controles na de commit tegelijk. In de lus draait de server laag 1 en de
-integratiesuite. Draai daar zelf alleen gerichte tests en geselecteerde verify-scripts. Live-proeven
+integratiesuite, de hook de live-proef. Draai daar zelf alleen de test die je wijziging bewijst en de
+geselecteerde verify-scripts één keer op je laatste commit. Live-proeven
 gebruiken echte bronnen (EODHD op abonnement) en draaien op aanvraag of bij de afgesproken acceptatie.
 
 ## Alleen de kern testen
