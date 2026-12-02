@@ -2763,7 +2763,10 @@ p0 = Decimal(json.load(open(sys.argv[2]))["samenvatting"]["p0"])
 aannames.pop("historische_kasbasis", None)
 for scenario in aannames["scenarios"]:
     waarde = scenario.get("waarde", scenario)
-    waarde["verkoopaanname"] = {"naam": "Vaste verkoopprijs in de proef", "bedrag_per_aandeel": str(p0)}
+    waarde["verkoopaanname"] = {
+        "waarde": {"naam": "Vaste verkoopprijs in de proef", "bedrag_per_aandeel": str(p0)},
+        "reden": "Proefinvoer rapport zonder placeholders: vaste verkoopprijs op P0, zonder verkoopmultiple.",
+    }
     for jaar in waarde["jaren"]:
         jaar.pop("kasbasis", None)
 aannames["beslissende_lacunes"] = {"waarde": [
