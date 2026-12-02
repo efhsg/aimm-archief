@@ -4,7 +4,7 @@ from dataclasses import replace
 from decimal import Context, Decimal, localcontext
 
 from aimm.analytics._run_input import document_van
-from aimm.analytics.api import bereken
+from aimm.analytics.api import CALCULATION_VERSION, bereken
 from aimm.analytics.contracts import EvEbitdaVerkoop, FcfeVerkoop, Invoer, Scenariouitvoer, Uitvoer
 from aimm.analytics.decision import Zone, beslis
 from aimm.analytics.projection import EEN, NUL
@@ -15,7 +15,9 @@ MARGES = tuple(Decimal(x) for x in ("-.01", "-.005", "0", ".005", ".01"))
 FACTOREN = tuple(Decimal(x) for x in (".8", ".9", "1", "1.1", "1.2"))
 
 
-def raster(invoer: Invoer, houdgrens: Decimal | None) -> Document:
+def raster(
+    invoer: Invoer, houdgrens: Decimal | None, *, rekenversie: int = CALCULATION_VERSION
+) -> Document:
     """Elke cel doorloopt opnieuw alle jaren, poorten, waardering en rendementen."""
     if not all(
         isinstance(s.verkoopaanname, EvEbitdaVerkoop | FcfeVerkoop) for s in invoer.scenarios
@@ -41,7 +43,9 @@ def raster(invoer: Invoer, houdgrens: Decimal | None) -> Document:
                     for s in invoer.scenarios
                 )
                 uitvoer = bereken(
-                    replace(invoer, scenarios=scenarios), verkoopmultiple_factor=factor
+                    replace(invoer, scenarios=scenarios),
+                    verkoopmultiple_factor=factor,
+                    rekenversie=rekenversie,
                 )
                 basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
                 zone = beslis(uitvoer.gewogen, invoer.q, houdgrens)[2]
@@ -89,7 +93,13 @@ def omslaggewicht(invoer: Invoer, uitvoer: Uitvoer, houdgrens: Decimal | None) -
                     )
                     for s in uitvoer.scenarios
                 )
-                return beslis(weeg_scenarios(invoer, scenarios), invoer.q, houdgrens)[2]
+                return beslis(
+                    weeg_scenarios(
+                        invoer, scenarios, lacunes_blokkeren=uitvoer.calculation_version == 9
+                    ),
+                    invoer.q,
+                    houdgrens,
+                )[2]
 
             eind = zone(ruimte)
             if eind.waarde == begin.waarde:

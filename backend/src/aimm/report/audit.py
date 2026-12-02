@@ -279,7 +279,10 @@ def _risks(view: Data, p: Drawing, top: float) -> float:
         )
         for row in view["risks"]
     ]
-    return _two_columns(p, top + 17, entries, size=7.5, preferred_height=81)
+    # Dezelfde totale ruimte als de vier oordelen, verdeeld per zelfstandig voorbehoud.
+    rijen = max(1, (len(entries) + 1) // 2)
+    hoogte = min(81, (168 - 3 * rijen) / rijen)
+    return _two_columns(p, top + 17, entries, size=7.5, preferred_height=hoogte)
 
 
 def _source_label(row: Data) -> str:

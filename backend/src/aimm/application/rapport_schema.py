@@ -1102,7 +1102,7 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
                 ("risico", "Risico", "sell"),
             )
         ]
-        + [{"label": "VOLGMOMENT · M", "kind": "hold", "text": _volgmoment(ctx)}],
+        + [{"label": "VOLGMOMENT · M", "kind": "hold", "text": _volgmoment(ctx, kort=True)}],
         "legend": "F feit · M model · O oordeel · verdieping en bronnen p. 2–5",
     }
 
@@ -1298,7 +1298,7 @@ def _verkoopwaardering(
     }
 
 
-def _volgmoment(ctx: _Context) -> str:
+def _volgmoment(ctx: _Context, *, kort: bool = False) -> str:
     kalender = ctx.invoer.kalender
     kop = "geen boekjaren uit ESEF"
     if kalender:
@@ -1328,7 +1328,14 @@ def _volgmoment(ctx: _Context) -> str:
                 bruikbaar.append((waarde.copy_abs(), naam, grens, richting, gevolg))
     if not bruikbaar:
         tekst = "; ".join(
-            naam + " " + maat(afstanden.get(veld), veld).reden() for veld, naam, _, _, _ in grenzen
+            naam
+            + " "
+            + (
+                maat(afstanden.get(veld), veld).kort()
+                if kort
+                else maat(afstanden.get(veld), veld).reden()
+            )
+            for veld, naam, _, _, _ in grenzen
         )
     else:
         kleinste = min(r[0] for r in bruikbaar)
@@ -2189,13 +2196,11 @@ def _pagina5(ctx: _Context) -> Data:
             }
         )
     lacunes = _lijst(ctx.waarden.get("beslissende_lacunes", []), "beslissende_lacunes")
-    if lacunes:
-        risicos[0]["detail"] = (
-            "Voorbehouden: "
-            + "; ".join(str(r) for r in lacunes)
-            + (" · " + risicos[0]["detail"] if ctx.oordelen.get("risico") else "")
-        )
-        risicos[0]["signal"] = "O"
+    # Elke lacune krijgt een eigen vak: inkorten mag nooit de overige voorbehouden opslokken.
+    voorbehouden = [
+        {"name": f"Voorbehoud {nummer}", "detail": str(reden), "source_refs": [], "signal": "O"}
+        for nummer, reden in enumerate(lacunes, 1)
+    ]
     # Een losse bron, zoals een citaat of een Evidence-herkomst, houdt haar eigen regel
     # (`items`). Het aannamebestand staat één keer, met (`groups`) haar bronmarkeringen per
     # datum (`parts`).
@@ -2269,7 +2274,7 @@ def _pagina5(ctx: _Context) -> Data:
             "losse vensters); stippen = scenario's.",
             "caption": " ".join(notities)
             or "Historische rijen gebruiken de opgeslagen statistieken van de run.",
-            "risks": risicos,
+            "risks": [*voorbehouden, *risicos],
             "sources_view": bronnen,
             "glossary": [
                 {"term": t, "definition": d}

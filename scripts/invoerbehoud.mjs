@@ -437,6 +437,8 @@ async function deletion(page) {
   const [a, b, c, d] = [id(1), id(2), id(3), id(4)];
   let snaps, runs, deletes, reads;
   let firstOrder;
+  let firstReads = 0;
+  const reports = [];
   let marketTask = null;
   let marketConcepts = 0;
   const marketTasks = new Map();
@@ -551,6 +553,7 @@ async function deletion(page) {
           status: "bezig", reden: null, provider: "codex", run_id: null, cli_versie: null, model: null };
         return route.fulfill({ status: 202, json: firstOrder });
       }
+      firstReads++;
       return route.fulfill({ json: { snapshot_id: snaps[0]?.id ?? null, peildatum: snaps[0]?.reference_date ?? null, opdracht: firstOrder ?? null } });
     }
     if (firstOrder !== undefined && path === `${path0}/confirmation`) return route.fulfill({ json: {
@@ -600,6 +603,10 @@ async function deletion(page) {
     if (path === `${path0}/analyses/snapshots`) {
       return route.fulfill({ json: snaps.map((item) => ({ id: item.id, peildatum: item.reference_date,
         vastgelegd: `${item.reference_date}T10:00:00Z`, later_dan_nieuwste_analyse: false })) });
+    }
+    if (path.endsWith("/rapport.pdf")) {
+      reports.push(path.split("/").at(-2));
+      return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4\n%%EOF" });
     }
     const run = runs.find((item) => path === `${path0}/analyses/${item.id}`);
     if (run) return route.fulfill({ json: detail(run) });
@@ -809,6 +816,32 @@ async function deletion(page) {
   await expect(heading(1)).toBeVisible(timeout);
   await expect.poll(() => reads.snapshots, timeout).toBeGreaterThan(before);
   expect(firstOrder.snapshot_id).toBe(s2.id);
+  // Spec 24, R1-F1: een opgeslagen tussenrun is nog geen afgeronde opdracht.
+  for (const herstelGeslaagd of [true, false]) {
+    runs = [];
+    firstOrder = null;
+    await page.reload();
+    await analyse.getByRole("button", { name: "Eerste analyse opstellen", exact: true }).click();
+    await expect(analyse.getByRole("progressbar")).toBeVisible(timeout);
+    runs = [{ id: a, snapshot: s2, ouder: null }];
+    firstOrder = { ...firstOrder, run_id: a };
+    const gelezen = firstReads;
+    await expect.poll(() => firstReads, timeout).toBeGreaterThan(gelezen + 1);
+    await expect(analyse.getByRole("progressbar")).toBeVisible();
+    await expect(analyse.getByRole("button", { name: "Rapport maken", exact: true })).toHaveCount(0);
+    // Ook terugkeer tijdens de herstelbeurt blijft de opdracht volgen.
+    await page.reload();
+    await expect(analyse.getByRole("progressbar")).toBeVisible(timeout);
+    const laatste = herstelGeslaagd ? b : a;
+    if (herstelGeslaagd) runs.push({ id: b, snapshot: s2, ouder: a });
+    firstOrder = { ...firstOrder, status: "gereed", run_id: laatste,
+      reden: herstelGeslaagd ? null : "Herstel mislukt; laatste opgeslagen run behouden" };
+    await expect(heading(herstelGeslaagd ? 2 : 1)).toBeVisible(timeout);
+    await expect(page).toHaveURL(new RegExp(`analyse/${laatste}$`));
+    await analyse.getByRole("button", { name: "Rapport maken", exact: true }).click();
+    await expect.poll(() => reports.at(-1), timeout).toBe(laatste);
+  }
+  console.log("GESLAAGD eerste-analyseherstel: verversen bij opgeslagen tussenrun en herladen; definitieve run automatisch getoond en gebruikt door Rapport maken; mislukt herstel behoudt laatste run");
   console.log("GESLAAGD marktimport: 503 en nieuwe taak in tabblad B laten A zijn eigen eindstatus tellen tot 6 van 6; rij toont nieuwste taak, ook na herladen; marktstatus-503 is geïsoleerd; bestaande knoppen beschikbaar; snapshot toont ontbreken en bronbewijs; Eerste analyse gebruikt startsnapshot");
 
   await page.unrouteAll({ behavior: "ignoreErrors" });

@@ -6,16 +6,21 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 """
 
 import copy
+import shutil
+import subprocess
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
 
 import pytest
 from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
 
+from aimm.analytics._run_input import rekeninvoer
 from aimm.analytics.run_contracts import Document
+from aimm.analytics.run_output import bereken_run
 from aimm.application import rapport, rapport_schema
 from aimm.application.rapport_schema import schema8
 from aimm.evidence.contracts import (
@@ -82,6 +87,83 @@ def test_rapport_kort_tekst_ook_binnen_samengestelde_vakken_in(vak: str) -> None
             ],
         }
     assert render(data).startswith(b"%PDF-")
+
+
+_VOORBEHOUDEN = (
+    "Herfinancieringsvoorwaarden voor bankleningen zijn onbekend",
+    "Dividendbeleid na de horizon is onzeker",
+    "Werkkapitaalbehoefte kan toenemen",
+    "Leaseverplichtingen zijn alleen op jaarbasis bekend",
+    "Valutakoersen kunnen de marge veranderen",
+    "Investeringsramingen blijven aannames",
+    "De belastingdruk kan afwijken van het wettelijk tarief",
+    "Aandeleninkoop is afhankelijk van de vrije kasstroom",
+)
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
+@pytest.mark.parametrize("geval", ["jpy", "voorbehouden", "blokkade", "volgtabel"])
+def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(geval: str, tmp_path: Path) -> None:
+    run = run_document(
+        lacunes=_VOORBEHOUDEN if geval == "voorbehouden" else (),
+        buffer="1000" if geval == "blokkade" else "0",
+    )
+    opgelost = cast(Document, run["_opgelost"])
+    waarden = cast(Document, opgelost["waarden"])
+    herkomst = cast(Document, opgelost["herkomst"])
+    if geval == "jpy":
+        waarden["p0"] = Decimal(70000)
+        opening = cast(Document, waarden["opening"])
+        for veld, waarde in opening.items():
+            if veld != "aandelen":
+                opening[veld] = cast(Decimal, waarde) * 11770
+        cast(Document, herkomst["p0"])["valuta"] = "JPY"
+        run = bereken_run(
+            rekeninvoer({pad: waarde for pad, waarde in waarden.items() if pad != "houdgrens"}),
+            opgelost,
+        ) | {"_opgelost": opgelost}
+    elif geval == "volgtabel":
+        extra = cast(Document, opgelost["aanvullend"])
+        extra["gevoeligheden"] = [
+            {"naam": f"Koopnorm {nummer}", "wijzigingen": {"q": Decimal(q)}}
+            for nummer, q in enumerate((".15", ".2", ".3"), 1)
+        ]
+        for nummer in range(3):
+            herkomst[f"gevoeligheden[{nummer}]"] = {"reden": "Hogere koopnorm als gevoeligheid"}
+        run = bereken_run(
+            rekeninvoer({pad: waarde for pad, waarde in waarden.items() if pad != "houdgrens"}),
+            opgelost,
+        ) | {"_opgelost": opgelost}
+    data = schema8(replace(rapportinvoer(run), aanbeveling=None))
+    if geval == "jpy":
+        assert data["cover"]["price"] == 70000
+        assert data["cover"]["price_tile"]["v0"] == pytest.approx(1070000)
+    if geval == "volgtabel":
+        assert len(data["business_page"]["price_quality_data"]["watch"]) == 5
+    pdf = tmp_path / f"{geval}.pdf"
+    pdf.write_bytes(render(data))
+    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep, alleen eigen proef-PDF
+        [cast(str, shutil.which("pdftotext")), "-layout", str(pdf), "-"],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    pdf.with_suffix(".txt").write_text(tekst)
+    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
+    if geval == "jpy":
+        assert "JPY 70.000,00" in paginas[0] and "V0" in paginas[0]
+    elif geval == "voorbehouden":
+        for nummer, reden in enumerate(_VOORBEHOUDEN, 1):
+            assert f"Voorbehoud {nummer}" in paginas[4]
+            assert reden in paginas[4]
+    elif geval == "blokkade":
+        assert "K(q) geblokkeerd; K(houdgrens) geblokkeerd" in paginas[0]
+        assert "geblokkeerd:" not in paginas[0]
+        assert "buffertekort" not in paginas[0].split("VOLGMOMENT · M", 1)[1]
+        assert "buffertekort" in " ".join(paginas[1:])
+    else:
+        assert "slotkoers tegen K(q) (M)" in paginas[1]
+        assert "op of onder €100,00" in paginas[1]
+        assert all(f"Koopnorm {nummer}" in paginas[1] for nummer in range(1, 4))
 
 
 def _waarde(

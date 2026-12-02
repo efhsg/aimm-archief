@@ -505,8 +505,10 @@ def draw(c: Any, data: Data, source_page: int) -> None:
         p.text(s, x, 922, cw, 10, True, MUTED, maxh=15)
         p.line(x, 936, x + cw, 936)
     y = 942.0
+    # Tot aan de voettekst: vijf rijen krijgen elk minstens één leesbare regel.
+    einde = 1060 - (16 if d.get("watch_reason") else 0)
     for i, row in enumerate(rows):
-        ruimte = max(0, (1011 - y) / (len(rows) - i) - 4)
+        ruimte = max(0, (einde - y) / (len(rows) - i) - 4)
         heights = []
         for j, key in enumerate(("when", "measure", "threshold", "effect")):
             text = escape(row[key])
@@ -559,7 +561,7 @@ def draw(c: Any, data: Data, source_page: int) -> None:
             706,
             11,
             color=MUTED,
-            maxh=45,
+            maxh=max(0, 1064 - y),
         )
     p.line(44, 1068, 750, 1068)
     p.text(

@@ -264,7 +264,10 @@ class Runs:
 
     def herhaal(self, run_id: UUID) -> tuple[Verschil, ...]:
         run = self.toon(run_id)
-        if (run.calculation_version, run.contractversie) != (CALCULATION_VERSION, CONTRACTVERSIE):
+        if (
+            run.calculation_version not in (9, CALCULATION_VERSION)
+            or run.contractversie != CONTRACTVERSIE
+        ):
             raise ValueError(
                 f"Opgeslagen rekenversie {run.calculation_version} en contractversie "
                 f"{run.contractversie}; huidige rekenversie {CALCULATION_VERSION} "
@@ -272,7 +275,7 @@ class Runs:
             )
         waarden = _waarden(run.opgeloste_invoer)
         invoer = rekeninvoer({pad: waarde for pad, waarde in waarden.items() if pad != "houdgrens"})
-        uitvoer = bereken_run(invoer, run.opgeloste_invoer)
+        uitvoer = bereken_run(invoer, run.opgeloste_invoer, rekenversie=run.calculation_version)
         return tuple(_uitvoerverschillen(run.uitvoer, uitvoer))
 
     def delete_dossier(self, effect_id: UUID) -> None:

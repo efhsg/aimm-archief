@@ -8,7 +8,7 @@ from typing import cast
 
 from aimm.analytics._run_input import NORMEN, _decimaal, document_van, rekeninvoer
 from aimm.analytics._run_input import _object as lees_object
-from aimm.analytics.api import bereken, historische_multiples, horizonmultiples
+from aimm.analytics.api import CALCULATION_VERSION, bereken, historische_multiples, horizonmultiples
 from aimm.analytics.broncontrole import broncontrole
 from aimm.analytics.contracts import (
     EvEbitdaVerkoop,
@@ -113,7 +113,7 @@ def _meetwaarde(waarde: Json, pad: str) -> Decimal | None:
 
 
 def _gevoeligheden(
-    invoer: Invoer, rijen: Json, houdgrens: Decimal | None, herkomst: Document
+    invoer: Invoer, rijen: Json, houdgrens: Decimal | None, herkomst: Document, rekenversie: int
 ) -> Json:
     if rijen is None:
         return {"status": "niet van toepassing", "redenen": ["Geen gevoeligheden doorgerekend."]}
@@ -135,7 +135,7 @@ def _gevoeligheden(
         variant = rekeninvoer({**document_van(invoer), **wijzigingen})
         if houdgrens is not None and houdgrens > variant.q:
             raise ValueError(f"gevoeligheden[{i}].q mag niet onder de houdgrens liggen")
-        resultaat = bereken(variant).gewogen
+        resultaat = bereken(variant, rekenversie=rekenversie).gewogen
         _, _, zone = beslis(resultaat, variant.q, houdgrens)
         uitvoer.append(
             {
@@ -528,9 +528,11 @@ def _waardering(
     }
 
 
-def bereken_run(invoer: Invoer, opgelost: Document) -> Document:
+def bereken_run(
+    invoer: Invoer, opgelost: Document, *, rekenversie: int = CALCULATION_VERSION
+) -> Document:
     with localcontext(Context(prec=34)):
-        basis = bereken(invoer)
+        basis = bereken(invoer, rekenversie=rekenversie)
         invoerwaarden = _object(opgelost["waarden"])
         normen = alle_normen(invoerwaarden)
         houdgrens = _meetwaarde(normen["houdgrens"], "houdgrens")
@@ -547,9 +549,11 @@ def bereken_run(invoer: Invoer, opgelost: Document) -> Document:
         verdeling = stock_distribution(basis.scenarios, gewogen.irr)
         return {
             **uitvoer,
-            "gevoeligheidsraster": raster(invoer, houdgrens),
+            "gevoeligheidsraster": raster(invoer, houdgrens, rekenversie=rekenversie),
             "omslaggewicht": omslaggewicht(invoer, basis, houdgrens),
-            "broncontrole": broncontrole(invoer, zone, houdgrens, herkomst),
+            "broncontrole": broncontrole(
+                invoer, zone, houdgrens, herkomst, rekenversie=rekenversie
+            ),
             "houdgrens": document_van(
                 Maat(houdgrens, "bruikbaar", ())
                 if houdgrens is not None
@@ -582,7 +586,7 @@ def bereken_run(invoer: Invoer, opgelost: Document) -> Document:
                 )
             ),
             "gevoeligheden": _gevoeligheden(
-                invoer, extra.get("gevoeligheden"), houdgrens, herkomst
+                invoer, extra.get("gevoeligheden"), houdgrens, herkomst, rekenversie
             ),
             "historie": _historie(
                 extra["historie"], invoerwaarden, uitvoer, extra.get("historische_kasbasis")

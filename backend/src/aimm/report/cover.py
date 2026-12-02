@@ -3,8 +3,8 @@
 Volgt `.ai/features/rapport-voorpagina/design.md` (elementen #1–#21): advies en afstand tot
 de modelgrenzen, prijs tegenover waarde en historie, bedrijfskwaliteit, scenario's en de
 omslagmultiples. Alleen geometrie en tekst: elke waarde, status en lacune komt uit de
-voorbereide schema-8-invoer. Een tekst die niet in haar vak past, geeft ValueError met
-'Voorpagina'; geen tekst is kleiner dan 11,5 eenheden (7,6 pt).
+voorbereide schema-8-invoer. Tekst die niet in haar vak past wordt ingekort;
+geen tekst is kleiner dan 11,5 eenheden (7,6 pt).
 """
 
 # ruff: noqa: PLR0913, PLR0915, PLR0917, RUF001, RUF002, RUF003 — letterlijke designgeometrie met Nederlandse typografie
@@ -437,10 +437,10 @@ def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
         color = SELL_TEXT if d["price"] > v0 else BUY_TEXT
         sym = str(d["currency_symbol"])
         v0x = left if out < 0 else left + span if out > 0 else xx(v0)
-        # De compacte vorm verkort alleen bedragen op de as; buiten de as toont V0 altijd het
-        # werkelijke bedrag (spec 2, #9). Eerst de volle labels, ook met de kleinste leesbare
-        # tussenruimte; past ook de compacte vorm dan niet, dan overloop (HTTP 409, spec 5).
+        # Eerst volle bedragen, daarna compacte aslabels. Past ook dat niet, verdeel de
+        # tekstvakken: de gedeelde tekstweergave kort dan elk label afzonderlijk in.
         attempts = [(c, g) for c in (False, True) for g in (6.0, MIN_GAP)]
+        widths = []
         for compact, gap in attempts:
             points = sorted(
                 [
@@ -466,13 +466,17 @@ def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
                 break
             except ValueError:
                 if (compact, gap) == attempts[-1]:
-                    raise
+                    ruimte = (w - 16 - MIN_GAP) / 2
+                    lefts = [x + 8, x + 8 + ruimte + MIN_GAP]
+                    widths = [ruimte, ruimte]
+        if not widths:
+            widths = [width(label, MIN_SIZE) for _, label, _ in points]
         for px, _, c in points:
             p.dot(px, 197, 6, c)
         if out:  # pijl naar buiten, tussen de stip en de kaartrand
             p.arrow(v0x + out * 8, 197, out, BRAND)
-        for (_, label, c), lx in zip(points, lefts, strict=True):
-            p.text(label, lx, 206, width(label, MIN_SIZE), MIN_SIZE, color=c, maxh=16)
+        for (_, label, c), lx, label_width in zip(points, lefts, widths, strict=True):
+            p.text(label, lx, 206, label_width, MIN_SIZE, color=c, maxh=16)
     _notes(p, [t["switch"]], x + 16, 221, w - 32, 15, "omslag-kₑ")
 
 
