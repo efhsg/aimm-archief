@@ -331,6 +331,10 @@ class WebSource(Protocol):
 
 
 class _EvidenceStore(Protocol):
+    def lock_market_scope(self, scope: str) -> None:
+        """Serialiseer marktimports per geldigheid en begrip tot de transactie eindigt."""
+        ...
+
     def observed_range(
         self, delivery_id: UUID, dataset: Dataset, normalization_version: int
     ) -> tuple[date | None, date | None]:
@@ -1809,6 +1813,29 @@ class Evidence:
             raise DocumentNotFoundError
         return found[0]
 
+    def record_missing_market_observation(  # noqa: PLR0913, PLR0917 — expliciete broncontext
+        self,
+        company_id: UUID,
+        security_id: UUID,
+        observation: ObservationInput,
+        now: datetime,
+        listings: SourceListings,
+        day: date,
+    ) -> ManualObservation | None:
+        """Importeer alleen als het begrip onder dezelfde scope-lock nog ontbreekt.
+
+        Valutabegrippen delen hun lock over dossiers heen. De aanroeper commit deze
+        korte transactie; zoeken en bronophaling zijn dan al klaar.
+        """
+        concept = _CONCEPTS.get(observation.concept)
+        if concept is None or concept.key not in MARKET_KEYS:
+            raise InvalidObservationError("Geen marktbegrip")
+        scope = listings.currency if concept.validity == "valuta" else str(company_id)
+        self._store.lock_market_scope(f"{scope}|{concept.key}")
+        if concept not in self.missing_market_concepts(company_id, listings, day):
+            return None
+        return self.record_observation(company_id, security_id, observation, now, listings)
+
     def record_observation(
         self,
         company_id: UUID,
@@ -2494,13 +2521,7 @@ class Evidence:
         if "slotkoers" not in occupied:
             # Elke geslaagde koersimport telt, niet alleen de nieuwste: haar venster van vijf
             # jaar kan een historische peildatum al voorbij zijn.
-            found = (
-                None
-                if listing_id is None
-                else self._store.latest_close(
-                    listing_id, reference_date - timedelta(days=7), reference_date
-                )
-            )
+            found = self.snapshot_close(listing_id, reference_date)
             close = None if found is None else found[1].close
             if found is not None and close is not None:
                 delivery_id, price = found
@@ -2593,6 +2614,18 @@ class Evidence:
                 f"Snapshot {snapshot_id} hoort bij een andere onderneming dan dit effect"
             )
         return found
+
+    def snapshot_close(
+        self, listing_id: UUID | None, reference_date: date
+    ) -> tuple[UUID, PriceObservation] | None:
+        """De lokale slotkoers voor P, inclusief de zeven voorafgaande dagen."""
+        return (
+            None
+            if listing_id is None
+            else self._store.latest_close(
+                listing_id, reference_date - timedelta(days=7), reference_date
+            )
+        )
 
     def snapshot_close_listings(self, snapshot: Snapshot) -> tuple[UUID | None, ...] | None:
         """De notering per bron van de slotkoers op de peildatum, uit de levering die haar

@@ -310,7 +310,7 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
         <div className="table-box"><table className="table table-stack" aria-label="Marktgegevens">
           <thead><tr><th>Begrip</th><th>Geldt voor</th><th>Publicatiedag</th><th className="num">Waarde</th><th>Bron en reden</th></tr></thead>
           <tbody>{market.map((value) => <tr key={value.concept}>
-            <td>{name(value.concept)}</td><td>{value.currency ?? "onderneming"}</td>
+            <td>{name(value.concept)}</td><td data-label="Geldt voor">{value.currency ?? "onderneming"}</td>
             <td>{value.on_date ? formatDate(value.on_date) : "—"}</td>
             <td className="num">{value.concept === "ongeleverde_sectorbeta" ? formatMultiple(value.value) : formatPercent(value.value)}</td>
             <td>{value.sources.map((source) => <div key={source.origin}>

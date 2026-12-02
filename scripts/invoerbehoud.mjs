@@ -393,6 +393,8 @@ async function deletion(page) {
   let snaps, runs, deletes, reads;
   let firstOrder;
   let marketTask = null;
+  let marketReadFails = false;
+  let marketReadFailures = 0;
   const imports = [];
   const documentId = id(200);
   const taxText = "Tabel 26 · 2026 · Bovengrens 1e schijf € 200.000 · Vpb-tarief 2e schijf 25,8%";
@@ -461,6 +463,10 @@ async function deletion(page) {
         imports.push("markt");
         marketTask = { effect_id: securityId, id: id(312), gestart: now, peildatum: "2026-11-20", status: "bezig", reden: null };
         return route.fulfill({ status: 202, json: marketTask });
+      }
+      if (marketReadFails) {
+        marketReadFailures++;
+        return route.fulfill({ status: 503, json: { detail: "Marktstatus tijdelijk niet beschikbaar" } });
       }
       return route.fulfill({ json: { begrippen: marketTask?.status === "geslaagd" ? 5 : 0,
         feiten: marketTask?.status === "geslaagd" ? 5 : 0, taak: marketTask } });
@@ -604,21 +610,53 @@ async function deletion(page) {
   // De verzamelknop wacht op de zesde taak; herladen leest dezelfde serverstatus.
   reset();
   s1.reference_date = s2.reference_date = "2026-11-20";
-  snaps = [s1]; runs = []; firstOrder = null;
+  snaps = []; runs = []; firstOrder = null;
   await page.goto("about:blank");
-  await page.goto(`${base}/aandelen/${securityId}#bedrijfsdata`);
+  await page.goto(`${base}/aandelen/${securityId}#overzicht`);
   const company = page.locator("#bedrijfsdata");
   const marketRow = company.getByRole("row").filter({ hasText: "Marktgegevens" });
+  // Alleen de marktlezing faalt: de andere rijen en hun acties blijven beschikbaar.
+  const setup = page.getByRole("region", { name: "Inrichten", exact: true });
+  await expect(setup.getByRole("list", { name: "Inrichten", exact: true })).toBeVisible(timeout);
+  const setupBefore = await setup.textContent();
+  const todo = page.getByRole("region", { name: "Te doen", exact: true });
+  await expect(todo).not.toContainText("Te doen laden…", timeout);
+  const todoBefore = await todo.textContent();
+  marketReadFails = true;
+  await page.reload();
+  await expect(setup).toHaveText(setupBefore, timeout);
+  await expect(todo).toHaveText(todoBefore, timeout);
+  await page.evaluate(() => { window.location.hash = "bedrijfsdata"; });
+  await expect(marketRow).toContainText("Marktstatus tijdelijk niet beschikbaar", timeout);
+  for (const name of ["Koersen", "Dividenden", "Splitsingen", "Fundamentals", "ESEF"]) {
+    await expect(company.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Importeren", exact: true })).toBeEnabled();
+  }
+  marketReadFails = false;
+  snaps = [s1];
+  await page.reload();
+  await expect(marketRow.getByRole("alert")).toHaveCount(0, timeout);
   await company.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true }).click();
   await expect(marketRow).toContainText("bezig", timeout);
   await expect(company).toContainText("Afgehandeld: 5 van 6", timeout);
   expect(imports).toEqual(["eod", "div", "splits", "fundamentals", "esef", "markt"]);
+  const failuresBefore = marketReadFailures;
+  marketReadFails = true;
+  await expect.poll(() => marketReadFailures, timeout).toBeGreaterThan(failuresBefore);
+  await expect(marketRow).toContainText("Marktstatus tijdelijk niet beschikbaar", timeout);
+  await expect(company).toContainText("Afgehandeld: 5 van 6");
+  await expect(company).not.toContainText("Afgehandeld: 6 van 6");
+  marketReadFails = false;
+  await expect(marketRow.getByRole("alert")).toHaveCount(0, timeout);
+  await expect(company).toContainText("Afgehandeld: 5 van 6");
   marketTask = { ...marketTask, status: "geslaagd" };
   await expect(company).toContainText("Afgehandeld: 6 van 6", timeout);
   // Een volgende lopende taak blijft na herladen bezig, ook zonder lokale knopstatus.
   marketTask = { ...marketTask, status: "bezig" };
   await page.reload();
   await expect(marketRow).toContainText("bezig", timeout);
+  for (const name of ["Koersen", "Dividenden", "Splitsingen", "Fundamentals", "ESEF"]) {
+    await expect(company.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Importeren", exact: true })).toBeEnabled();
+  }
   marketTask = { ...marketTask, status: "geslaagd" };
   await expect(marketRow).toContainText("geslaagd", timeout);
   await expect(marketRow).toContainText("5 van 5 begrippen", timeout);
@@ -640,6 +678,15 @@ async function deletion(page) {
   await snapshots.getByRole("button", { name: "20 nov 2026", exact: true }).first().click();
   const added = snapshots.getByRole("article", { name: "Snapshot 20 nov 2026", exact: true });
   await expect(added).toContainText(taxReason, timeout);
+  for (const width of [375, 1280]) for (const colorScheme of ["light", "dark"]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ colorScheme });
+    const scope = added.locator('[data-label="Geldt voor"]');
+    await expect(scope).toHaveText("onderneming");
+    await expect(scope).toBeVisible();
+    if (width === 375) expect(await scope.evaluate((cell) => getComputedStyle(cell, "::before").content)).toContain("Geldt voor");
+    expect(await fits()).toBe(true);
+  }
   const proof = added.getByRole("link", { name: "belasting.pdf · pagina 22" });
   await expect(proof).toHaveAttribute("href", `/aandelen/${securityId}?document=${documentId}&positie=22&snapshot=${s2.id}`);
   await proof.click();
@@ -656,7 +703,7 @@ async function deletion(page) {
   await expect(heading(1)).toBeVisible(timeout);
   await expect.poll(() => reads.snapshots, timeout).toBeGreaterThan(before);
   expect(firstOrder.snapshot_id).toBe(s2.id);
-  console.log("GESLAAGD marktimport: laatste van zes, telt na eindstatus, bezig na herladen; snapshot toont ontbreken en bronbewijs; Eerste analyse gebruikt startsnapshot");
+  console.log("GESLAAGD marktimport: marktstatus-503 is geïsoleerd; 503 tijdens pollen telt niet mee; bestaande knoppen beschikbaar na herladen; laatste van zes, telt na eindstatus, bezig na herladen; snapshot toont ontbreken en bronbewijs; Eerste analyse gebruikt startsnapshot");
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }

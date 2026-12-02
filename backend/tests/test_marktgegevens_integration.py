@@ -1,11 +1,13 @@
 """Eerste analyse: echte document-, extractie-, waarneming-, snapshot- en runopslag."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from threading import Event
+from typing import Any, cast
 from unittest.mock import patch
 from uuid import UUID
 
@@ -21,6 +23,7 @@ from test_waarneming_integration import _HEADERS, _KEY, _calendar, _client
 from aimm.application import marktgegevens, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.evidence.api import Evidence
 from aimm.evidence.catalog import MARKET_CONCEPTS
 from aimm.evidence.contracts import HeadlessReading
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
@@ -339,3 +342,131 @@ def test_import_zonder_fundamentals_of_sleutel(runtime: Runtime) -> None:
         assert state["begrippen"] == state["feiten"] == 5
     assert len(zoeker.vragen) == 1 and len(web.calls) == 5
     assert all(c["land_van_vestiging"] is None for c in zoeker.vragen[0]["begrippen"])
+
+
+@pytest.mark.parametrize("pauze", ["zoeken", "vastleggen"])
+def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echte overlappende importketen
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch, pauze: str
+) -> None:
+    first = security(runtime, AHOLD, "EERSTE", "EUR")
+    second = security(runtime, ASML, "TWEEDE", "EUR")
+    web = FakeWeb()
+    for key in WAARDEN:
+        text = BRONCONTEXT.get(key, key) + ": " + BRONGETAL[key]
+        web.serve("https://bron.example/" + key, text.encode(), "text/plain")
+    bronnen = replace(runtime.marktbronnen, zoeker=MarktZoeker(), web=web)
+    for effect in (first, second):
+        taak, _ = marktgegevens.start(runtime.dossier, effect)
+        marktgegevens.uitvoer(runtime.dossier, taak, bronnen)
+        assert marktgegevens.stand(runtime.dossier, effect).begrippen == 5
+    with runtime.securities() as securities:
+        company = securities.get_security(first).company_id
+    with runtime.evidence() as evidence:
+        erp = next(o for o in evidence.manual_observations(company) if o.concept == "erp")
+    use_cases.withdraw_observation(
+        runtime.securities, runtime.evidence, first, erp.id, "Nieuwe import beproeven"
+    )
+    taak1, _ = marktgegevens.start(runtime.dossier, first)
+    taak2, _ = marktgegevens.start(runtime.dossier, second)
+    wacht, hervat = Event(), Event()
+    zoeker = MarktZoeker()
+    read_json = zoeker.read_json
+
+    def zoek(schema: dict[str, object], text: str) -> HeadlessReading:
+        answer = read_json(schema, text)
+        assert [c["begrip"] for c in zoeker.vragen[-1]["begrippen"]] == ["erp"]
+        # Het latere voorstel zou zonder opslagcontrole de eerste ERP verdringen.
+        assert answer.output is not None
+        waarden = cast(list[dict[str, Any]], cast(dict[str, Any], answer.output)["waarden"])
+        waarden[0]["publicatiedag"] = datetime.now(UTC).date().isoformat()
+        if pauze == "zoeken":
+            wacht.set()
+            assert hervat.wait(15)
+        return answer
+
+    monkeypatch.setattr(zoeker, "read_json", zoek)
+    record = Evidence.record_missing_market_observation
+
+    def leg_vast(self: Evidence, *args: Any) -> Any:
+        if args[1] == second and pauze == "vastleggen":
+            wacht.set()
+            assert hervat.wait(15)
+        return record(self, *args)
+
+    monkeypatch.setattr(Evidence, "record_missing_market_observation", leg_vast)
+    calls = len(web.calls)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = pool.submit(
+            marktgegevens.uitvoer, runtime.dossier, taak2, replace(bronnen, zoeker=zoeker)
+        )
+        try:
+            assert wacht.wait(15)
+            marktgegevens.uitvoer(runtime.dossier, taak1, bronnen)
+            stand = marktgegevens.stand(runtime.dossier, first)
+            assert stand.taak is not None and stand.taak.status == "geslaagd"
+        finally:
+            hervat.set()
+        worker.result(timeout=15)
+    assert len(web.calls) - calls == (1 if pauze == "zoeken" else 2)
+    stand = marktgegevens.stand(runtime.dossier, second)
+    assert stand.taak is not None and stand.taak.status == "geslaagd"
+    with runtime.evidence() as evidence:
+        own = [
+            o
+            for o in evidence.manual_observations(company)
+            if o.concept == "erp" and not o.withdrawn_at
+        ]
+        assert len(own) == 1 and own[0].period_end == date(2026, 11, 19)
+        with runtime.securities() as securities:
+            other_company = securities.get_security(second).company_id
+        assert not any(o.concept == "erp" for o in evidence.manual_observations(other_company))
+
+
+def test_vrijdagkoers_bruikbaar_voor_zaterdagsnapshot(runtime: Runtime) -> None:
+    saturday = date(2026, 11, 28)
+    friday = saturday - timedelta(days=1)
+    effect = use_cases.create_security(
+        runtime.securities,
+        replace(
+            AHOLD,
+            listings=(
+                ListingInput(
+                    "XAMS",
+                    "AD",
+                    "EUR",
+                    Decimal(1),
+                    (ProviderIdentifierInput("eodhd", "AD.AS", date(2026, 1, 1)),),
+                ),
+            ),
+        ),
+    ).id
+    imported = use_cases.import_eodhd(
+        runtime.securities,
+        runtime.evidence,
+        runtime.import_lock,
+        EodhdClient(
+            "synthetisch",
+            "http://eodhd.test/api",
+            lambda _: (200, b'[{"date":"2026-11-27","close":"12.34"}]'),
+        ),
+        security_id=effect,
+        dataset="eod",
+        force=True,
+        now=NOW,
+    )
+    assert imported.record is not None and imported.record.outcome == "published"
+    with runtime.securities() as securities:
+        listing = use_cases._source_listings(
+            securities.get_security(effect), NOW, strict=False
+        ).eodhd
+    with runtime.evidence() as evidence:
+        warm = evidence.snapshot_close(listing, saturday)
+        assert warm is not None and warm[1].trade_date == friday
+        assert evidence.snapshot_close(listing, friday + timedelta(days=8)) is None
+    snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, effect, saturday, NOW + timedelta(days=1)
+    ).snapshot
+    price = next(v for v in snapshot.values if v.concept == "slotkoers")
+    assert warm is not None
+    assert price.on_date == saturday and price.value == warm[1].close
+    assert price.sources[0].on_date == friday

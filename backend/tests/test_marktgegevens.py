@@ -106,7 +106,11 @@ class MarktOmgeving(Omgeving):
         )
         monkeypatch.setattr(use_cases, "add_document_from_url", self.document)
         monkeypatch.setattr(use_cases, "run_extraction", self.extractie)
-        monkeypatch.setattr(use_cases, "record_observation", self.waarneming)
+        self.dossier.evidence.record_missing_market_observation.side_effect = (
+            lambda company, effect, observation, now, listings, day: self.waarneming(
+                None, None, effect, observation, reference_date=day, market_listings=listings
+            )
+        )
         self.snapshot_maker = MagicMock(side_effect=self.nieuw_snapshot)
         monkeypatch.setattr(use_cases, "make_snapshot", self.snapshot_maker)
 
@@ -422,3 +426,37 @@ def test_herstel_vraagt_alleen_wat_na_eerdere_poging_ontbreekt(
     assert env.taak.status == "geslaagd" and len(env.observations) == 5
     assert [c["begrip"] for c in env.zoekvragen[-1]["begrippen"]] == ["ongeleverde_sectorbeta"]
     assert len(env.vragen) == 0
+
+
+def test_eindstatus_leest_dekking_na_taak(monkeypatch: pytest.MonkeyPatch) -> None:
+    env = MarktOmgeving(monkeypatch)
+    taak, _ = marktgegevens.start(env.open, env.effect)
+
+    def voltooi(_: Any) -> Any:
+        env.observations.extend(
+            market(concept=c, value=Decimal("0.258"), validity="onderneming", period_end=P)
+            for c in ("wettelijk_belastingtarief", "ongeleverde_sectorbeta")
+        )
+        return replace(taak, status="geslaagd")
+
+    env.dossier.marktimports.laatste.side_effect = voltooi
+    stand = marktgegevens.stand(env.open, env.effect)
+    assert stand.taak is not None and stand.taak.status == "geslaagd"
+    assert stand.begrippen == stand.feiten == 5
+
+
+def test_passage_kiest_context_bij_herhaald_getal(monkeypatch: pytest.MonkeyPatch) -> None:
+    env = MarktOmgeving(monkeypatch)
+    env.store.passages.return_value = (
+        "Andere sector | 0.65",
+        "Retail (Grocery and Food) | 0.65",
+        "Retail (Grocery and Food) | 0.65 herhaling",
+    )
+    proof = MarketProof("0.65", "Retail (Grocery and Food)", None, "geen")
+    assert env.evidence.market_source_passage(env.effect, uuid4(), proof, "0.65").position == 2
+    assert (
+        env.evidence.market_source_passage(
+            env.effect, uuid4(), replace(proof, context="Onbekende sector"), "0.65"
+        ).position
+        == 1
+    )

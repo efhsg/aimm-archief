@@ -219,29 +219,25 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
             voorstel.brongetal, voorstel.broncontext, voorstel.kolom, voorstel.omzetting
         )
         passage = evidence.market_source_passage(effect_id, document.id, proof, voorstel.waarde)
-    use_cases.record_observation(
-        bronnen.securities,
-        bronnen.evidence,
-        effect_id,
-        ObservationInput(
-            concept.key,
-            voorstel.publicatiedag.isoformat(),
-            voorstel.waarde,
-            listings.currency if concept.validity == "valuta" else None,
-            document.id,
-            passage.position,
-            voorstel.reden
-            + f"\nBrongetal: {proof.source_number.strip()}"
-            + "\nBroncontext: "
-            + " ".join(proof.context.split())
-            + f"\nKolom: {proof.column or ''}"
-            + "\nOmzetting: "
-            + proof.conversion.replace("_", " "),
-        ),
-        datetime.now(UTC),
-        reference_date=peildatum,
-        market_listings=listings,
+    observation = ObservationInput(
+        concept.key,
+        voorstel.publicatiedag.isoformat(),
+        voorstel.waarde,
+        listings.currency if concept.validity == "valuta" else None,
+        document.id,
+        passage.position,
+        voorstel.reden
+        + f"\nBrongetal: {proof.source_number.strip()}"
+        + "\nBroncontext: "
+        + " ".join(proof.context.split())
+        + f"\nKolom: {proof.column or ''}"
+        + "\nOmzetting: "
+        + proof.conversion.replace("_", " "),
     )
+    with bronnen.evidence() as evidence:
+        evidence.record_missing_market_observation(
+            security.company_id, effect_id, observation, datetime.now(UTC), listings, peildatum
+        )
 
 
 class MarktImportHerstel:
@@ -270,13 +266,15 @@ def stand(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> MarktImportSt
     with open_dossier() as dossier:
         security = dossier.securities.get_security(effect_id)
         listings = use_cases._source_listings(security, now, strict=False)
+        if dossier.marktimports is None:
+            raise ValueError("Importtaakopslag ontbreekt")
+        # Een eindstatus wordt pas na alle waarnemingen gecommit. Lees de dekking daarna.
+        taak = dossier.marktimports.laatste(effect_id)
         missing = dossier.evidence.missing_market_concepts(
             security.company_id, listings, now.date()
         )
-        if dossier.marktimports is None:
-            raise ValueError("Importtaakopslag ontbreekt")
         count = len(MARKTNAMEN) - len(missing)
-        return MarktImportStand(count, count, dossier.marktimports.laatste(effect_id))
+        return MarktImportStand(count, count, taak)
 
 
 def start(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> tuple[MarktImportTaak, bool]:
@@ -353,6 +351,11 @@ def _aanvullen(
                 }
             except ValidationError:
                 fout = "Ongeldige JSON voor marktgegevens"
+        # Een ander dossier kan tijdens de zoekbeurt gedeelde valutawaarden aanvullen.
+        with open_dossier() as dossier:
+            ontbrekend = dossier.evidence.missing_market_concepts(
+                security.company_id, listings, day
+            )
         for concept in ontbrekend:
             voorstel = voorstellen.get(concept.key)
             if fout or voorstel is None:

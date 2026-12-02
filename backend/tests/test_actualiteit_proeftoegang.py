@@ -13,7 +13,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 @pytest.mark.parametrize("failure", [0, 1])
 def test_actualiteitsproef_isoleert_zoektoegang(tmp_path: Path, failure: int) -> None:
     script = (_ROOT / "scripts/verify-ahold-keten-live.sh").read_text()
-    function = script.split("stap_actualiteit() {", 1)[1].split("\nstap_ouderrun()", 1)[0]
+    function = script.split("stap_actualiteit() {", 1)[1].split("\nstap_aanbeveling()", 1)[0]
     # Vervang uitsluitend de containergrens: de echte shellfunctie en heredocs draaien.
     container = tmp_path / "container.py"
     container.write_text(
@@ -70,3 +70,30 @@ stap_actualiteit
     )
     assert result.returncode == (7 if failure else 0), result.stderr
     assert trace.read_text().splitlines() == ["1:False", "2:True", "3:False"][: failure or 3]
+
+
+@pytest.mark.parametrize(
+    "koers,bruikbaar",
+    [
+        ("2026-11-27", True),
+        ("2026-11-21", True),
+        ("2026-11-20", False),
+        ("2026-11-29", False),
+        ("", False),
+    ],
+)
+def test_warme_basis_gebruikt_snapshotvenster(koers: str, bruikbaar: bool) -> None:
+    script = (_ROOT / "scripts/verify-ahold-keten-live.sh").read_text()
+    function = (
+        "slotkoers_bruikbaar() {"
+        + script.split("slotkoers_bruikbaar() {", 1)[1].split("\n}\n", 1)[0]
+        + "\n}"
+    )
+    result = subprocess.run(  # noqa: S603 — vaste repo-functie en lokale proefdatums
+        ["/bin/sh", "-s", "--", koers],
+        input=function + '\nslotkoers_bruikbaar "$1" 2026-11-28',
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert (result.returncode == 0) == bruikbaar

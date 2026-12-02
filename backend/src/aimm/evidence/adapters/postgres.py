@@ -2008,6 +2008,16 @@ class PostgresEvidenceStore:
         ).scalar_one()
         return _to_figure_run(row)
 
+    def lock_market_scope(self, scope: str) -> None:
+        self._session.execute(
+            text("SELECT pg_advisory_xact_lock(:key)"),
+            {
+                "key": int.from_bytes(
+                    hashlib.sha256(("marktimport|" + scope).encode()).digest()[:8], signed=True
+                )
+            },
+        )
+
     def lock_report_searches(self, security_id: UUID) -> None:
         self._session.execute(
             text("SELECT pg_advisory_xact_lock(:space, :key)"),

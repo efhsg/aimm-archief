@@ -297,6 +297,13 @@ sluit_toegang() {
 }
 scratch=$(mktemp -d "$root/artifacts/.$verify_name-XXXXXX")
 
+# Hetzelfde inclusieve venster als Evidence.snapshot_close / make_snapshot.
+slotkoers_bruikbaar() {
+    koers=$(date -u -d "$1" +%s 2>/dev/null) || return 1
+    peil=$(date -u -d "$2" +%s) || return 1
+    [ -n "$1" ] && [ "$koers" -le "$peil" ] && [ "$koers" -ge "$((peil - 7 * 86400))" ]
+}
+
 basis_bron=koud
 if [ -n "$acceptatie" ]; then
     instellingen=$(basis_instellingen) || fail "kan de instellingen van de basisimport niet bepalen"
@@ -308,7 +315,7 @@ if [ -n "$acceptatie" ]; then
     elif [ $(($(date +%s) - $(cat "$opname/gemaakt"))) -ge 604800 ]; then
         reden="momentopname $sleutel is ouder dan zeven dagen"
     elif printf '%s\n' "$selectie" | grep -qw marktaanvulling &&
-        [ "$(cat "$opname/slotkoersdag" 2>/dev/null)" != "$(date -u +%F)" ]; then
+        ! slotkoers_bruikbaar "$(cat "$opname/slotkoersdag" 2>/dev/null)" "$(date -u +%F)"; then
         reden="marktimport vereist een basis met een bruikbare slotkoers voor vandaag"
     else
         basis_bron=warm
@@ -368,9 +375,9 @@ try:
         effect = securities.get_security(security)
     listings = use_cases._source_listings(effect, now, strict=False)
     with runtime.evidence() as evidence:
-        prices = evidence.dataset(listings.eodhd, "eod", now).facts.prices if listings.eodhd else ()
-    if any(v.trade_date == now.date() and v.close is not None and v.close > 0 for v in prices):
-        print(now.date().isoformat())
+        found = evidence.snapshot_close(listings.eodhd, now.date())
+    if found is not None and found[1].close is not None:
+        print(found[1].trade_date.isoformat())
 finally:
     runtime.dispose()
 ' "$security_id" >"$nieuw/slotkoersdag" || fail "slotkoerscontrole van de basis mislukt"
@@ -756,7 +763,6 @@ assert done.search is not None and done.search.status == "gereed", done
 for label in stale.missing:
     candidates = [c for c in done.search.candidates if c.period == label]
     assert any(c.outcome == "toegevoegd" and c.document_id for c in candidates), (label, candidates)
-with runtime.evidence() as evidence:
 runtime.dispose()
 PYTHON
     # Alleen het zoekproces krijgt het token. Een subshell voorkomt dat een fout de
