@@ -279,7 +279,10 @@ def _risks(view: Data, p: Drawing, top: float) -> float:
         )
         for row in view["risks"]
     ]
-    return _two_columns(p, top + 17, entries, size=7.5, preferred_height=81)
+    # Dezelfde totale ruimte als de vier oordelen, verdeeld per zelfstandig voorbehoud.
+    rijen = max(1, (len(entries) + 1) // 2)
+    hoogte = min(81, (168 - 3 * rijen) / rijen)
+    return _two_columns(p, top + 17, entries, size=7.5, preferred_height=hoogte)
 
 
 def _source_label(row: Data) -> str:
@@ -315,27 +318,43 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
     y = top + 20
     single = [(row, _source_label(row)) for row in view["sources_view"] if "items" in row]
     count = (len(single) + 1) // 2
+    # Bronnen delen de resterende ruimte; onder 680 blijven begrippen en voetregel vrij.
+    remaining = count + sum("groups" in row for row in view["sources_view"])
     for row_index in range(count):
         selected = [
             (col, *single[col * count + row_index])
             for col in range(2)
             if col * count + row_index < len(single)
         ]
-        height = max(text_height(p, label, 262, size=SOURCE_SIZE) for _, _, label in selected) + 3
+        height = min(
+            max(text_height(p, label, 262, size=SOURCE_SIZE) for _, _, label in selected) + 3,
+            max(0, (680 - y) / remaining),
+        )
         for col, row, label in selected:
             x = 30 + col * 273
-            t(label, x, y, 262, SOURCE_SIZE, color=MUTED, maxh=height)
+            t(label, x, y, 262, SOURCE_SIZE, color=MUTED, maxh=max(0, height - 3))
             if row.get("url"):
                 p.canvas.linkURL(
                     row["url"], (x, 842 - y - height, x + 262, 842 - y), relative=0, thickness=0
                 )
         y += height
+        remaining -= 1
     for row in view["sources_view"]:
         if "groups" in row:
             y += (
-                t(_kind_label(row), 30, y, 535, SOURCE_SIZE, color=MUTED, maxh=1000, markup=True)
+                t(
+                    _kind_label(row),
+                    30,
+                    y,
+                    535,
+                    SOURCE_SIZE,
+                    color=MUTED,
+                    maxh=max(0, (680 - y) / remaining - 3),
+                    markup=True,
+                )
                 + 3
             )
+            remaining -= 1
     return float(y)
 
 
@@ -364,7 +383,7 @@ def _two_columns(
                 top,
                 262,
                 size,
-                maxh=1000,
+                maxh=preferred_height if preferred_height is not None else 30,
                 markup=True,
                 min_size=size if preferred_height is not None else None,
                 preferred_height=preferred_height,

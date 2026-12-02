@@ -52,7 +52,9 @@ def beslis(
     elif irr.waarde is None:
         toets = Normtoets("onbekend", irr.redenen or ("Gewogen IRR ontbreekt.",))
     else:
-        toets = Normtoets("q gehaald" if meets_return(irr.waarde, q) else "q niet gehaald")
+        toets = Normtoets(
+            "q gehaald" if meets_return(irr.waarde, q) else "q niet gehaald", grens.redenen
+        )
 
     if houdgrens is None:
         reden = ("Houdgrens uitgeschakeld.",)
@@ -70,7 +72,7 @@ def beslis(
         houdprijs = Maat(
             economische_pv(gewogen.dividenden, verkoop.waarde, houdgrens),
             verkoop.status,
-            verkoop.redenen,
+            tuple(dict.fromkeys((*verkoop.redenen, *grens.redenen))),
         )
     if irr.waarde is None or irr.status == "conditioneel":
         return toets, houdprijs, Zone(None, toets.status, toets.redenen)
@@ -79,7 +81,7 @@ def beslis(
         if toets.status == "q gehaald"
         else ("HOUDEN" if meets_return(irr.waarde, houdgrens) else "VERKOPEN")
     )
-    return toets, houdprijs, Zone(label, "bruikbaar", ())
+    return toets, houdprijs, Zone(label, "bruikbaar", grens.redenen)
 
 
 def grensafstand(grens: Maat, koers: Decimal) -> Maat:

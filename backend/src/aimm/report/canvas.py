@@ -39,6 +39,7 @@ __all__ = [
     "axis_ticks",
     "badge_width",
     "draw_badge",
+    "fit_paragraph",
     "glyph_width",
     "label_position",
     "label_positions",
@@ -122,6 +123,27 @@ def badge_markup(text: str) -> str:
         segment = _TRAILING.sub(lambda m: _icon(m[1]), segment)
         parts[i] = _MARKER.sub(lambda m: _icon(m[1]), segment)
     return "".join(parts)
+
+
+def fit_paragraph(paragraph: Any, width: float, maxh: float) -> tuple[Any, float]:
+    """Kort overlopende tekst af met een ellips; laat passende opmaak intact."""
+    _, height = paragraph.wrap(width, 2000)
+    if height <= maxh + 0.01:
+        return paragraph, float(height)
+    text = paragraph.getPlainText()
+    low, high = 0, len(text)
+    best = type(paragraph)("", paragraph.style)
+    best_height = 0.0
+    while low <= high:
+        mid = (low + high) // 2
+        candidate = type(paragraph)(escape(text[:mid].rstrip() + "…"), paragraph.style)
+        _, height = candidate.wrap(width, 2000)
+        if height <= maxh + 0.01:
+            best, best_height = candidate, float(height)
+            low = mid + 1
+        else:
+            high = mid - 1
+    return best, best_height
 
 
 class TaggedParagraph(Paragraph):  # type: ignore[misc]
@@ -232,7 +254,6 @@ class Drawing:
         if min(size, min_size or size) < 7.5:
             raise ValueError(self.prefix + ": lettergrootte onder 7,5 pt.")
         color = self.ink if color is None else color
-        original = content
         content = self.normalizer(content)
         content = content if markup else escape(content)
         if self.glyphs:
@@ -263,13 +284,12 @@ class Drawing:
             _, height = p.wrap(width, 1000)
             if height <= fit_height + 0.01:
                 break
-        if height > maxh + 0.01:
-            raise ValueError(
-                self.prefix + ": tekst te lang; kort inhoudelijk in: " + str(original)[:120]
-            )
-        if left < self.left_bound or left + width > self.right_bound or top + height > 842:
-            raise ValueError(self.prefix + ": tekst buiten pagina.")
         if not measure:
+            maxh = min(maxh, 842 - top)
+        p, height = fit_paragraph(p, width, maxh)
+        if left < self.left_bound or left + width > self.right_bound:
+            raise ValueError(self.prefix + ": tekst buiten pagina.")
+        if not measure and height > 0:
             p.drawOn(self.canvas, left, 842 - top - height)
         return float(height)
 

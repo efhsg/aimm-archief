@@ -148,16 +148,19 @@ class IntervalSchrijver(Schrijver):
         self.runtime, self.effect = runtime, effect
 
     def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
-        # Ook bij de derde levering is er nog geen run opgeslagen.
         with self.runtime.dossier() as dossier:
-            assert dossier.analytics.voor_effect(self.effect) == ()
+            runs = dossier.analytics.voor_effect(self.effect)
         if self.vragen:
             herstel = text.rsplit("Alle weigeringen van deze poging:\n", 1)[1]
-            assert "k_e_zoekinterval vereist een waarde met een reden" in herstel
-            assert (
-                '"k_e_zoekinterval": {"waarde": {"ondergrens": 0.01, "bovengrens": 0.30}, "reden":'
-            ) in herstel
-            assert "fracties" in herstel
+            if runs:
+                assert "Modelzone niet bruikbaar" in herstel and "buffertekort" in herstel
+            else:
+                assert "k_e_zoekinterval vereist een waarde met een reden" in herstel
+                assert (
+                    '"k_e_zoekinterval": {"waarde": {"ondergrens": 0.01, '
+                    '"bovengrens": 0.30}, "reden":' in herstel
+                )
+                assert "fracties" in herstel
         return super().read_json(schema, text)
 
 
@@ -229,7 +232,7 @@ def test_replay_promptinterval_via_eerste_analyse(
     path = f"/api/v1/securities/{effect}/eerste-analyse"
     assert client.post(path, headers=_HEADERS).status_code == 202
     opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
-    assert len(schrijver.vragen) == (1 if pad == "geldig" else 3)
+    assert len(schrijver.vragen) == 3
     with app_runtime.dossier() as dossier:
         runs = dossier.analytics.voor_effect(effect)
         if pad == "fout":

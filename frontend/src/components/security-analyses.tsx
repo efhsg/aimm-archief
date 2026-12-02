@@ -1201,6 +1201,8 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   const [startFailure, setStartFailure] = useState<string | null>(null);
   const firstRequest = useRef<AbortController | null>(null);
   const firstInProgress = useRef(false);
+  const [firstSelected, setFirstSelected] = useState<string | null>(null);
+  if (firstSelected !== null && runId === firstSelected) setFirstSelected(null);
   useEffect(() => () => firstRequest.current?.abort(), []);
   const [snapshots, setSnapshots] = useState<State<AnalysisSnapshot[]>>(null);
   const [attempt, setAttempt] = useState(0);
@@ -1242,27 +1244,32 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     const controller = new AbortController();
     const settled = <T,>(read: Promise<T>) => read.then((data) => ({ data }), (failure: unknown) => ({ failure }));
     void (async () => {
+      // De opdracht blijft eigenaar van voltooiing: een opgeslagen run kan nog in herstel zijn.
+      // Lees de lijst ná de opdrachtstatus, zodat de definitieve run al in die lijst staat.
+      const firstRead = await settled(getFirstAnalysis(securityId, controller.signal));
+      if (controller.signal.aborted) return;
+      if ("failure" in firstRead && isUnauthorized(firstRead.failure)) { onLocked(); return; }
       const runsRead = await settled(listAnalyses(securityId, controller.signal));
       if (controller.signal.aborted) return;
       const snapshotsRead = await settled(listAnalysisSnapshots(securityId, controller.signal));
       if (controller.signal.aborted) return;
-      if ("data" in runsRead && runsRead.data.length > 0 && firstInProgress.current) {
-        firstInProgress.current = false;
-        onFirstCompleted?.();
-      }
-      if ("data" in runsRead && runsRead.data.length === 0) {
-        const firstRead = await settled(getFirstAnalysis(securityId, controller.signal));
-        if (controller.signal.aborted) return;
-        if ("failure" in firstRead && isUnauthorized(firstRead.failure)) { onLocked(); return; }
+      const waitingForRun = firstInProgress.current && "data" in firstRead &&
+        firstRead.data.opdracht?.status !== "bezig" && firstRead.data.opdracht?.run_id &&
+        !("data" in runsRead && runsRead.data.some((run) => run.id === firstRead.data.opdracht?.run_id));
+      // Bij een mislukte lijstlezing blijft herstel verversen tot de gekoppelde run is gelezen.
+      if (!waitingForRun) {
         setFirst("data" in firstRead ? firstRead : keep(firstRead.failure));
-        if ("data" in firstRead && firstRead.data.opdracht?.status === "bezig") firstInProgress.current = true;
-        if ("data" in firstRead && firstRead.data.opdracht?.status === "gereed" && firstRead.data.opdracht.run_id) {
-          if (firstInProgress.current) {
+        if ("data" in firstRead) {
+          const order = firstRead.data.opdracht;
+          if (order?.status === "bezig") firstInProgress.current = true;
+          else if (firstInProgress.current) {
             firstInProgress.current = false;
             onFirstCompleted?.();
+            if (order?.run_id) {
+              setFirstSelected(order.run_id);
+              window.location.hash = `analyse/${order.run_id}`;
+            }
           }
-          window.location.hash = `analyse/${firstRead.data.opdracht.run_id}`;
-          setAttempt((value) => value + 1);
         }
       }
       const failures: Unread[] = [];
@@ -1282,7 +1289,7 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     setRuns(null); setSnapshots(null); setUnread(null); setHeld(null); setAttempt((value) => value + 1);
   };
 
-  const firstBusy = runs !== null && "data" in runs && runs.data.length === 0 && first !== null && "data" in first && first.data.opdracht?.status === "bezig";
+  const firstBusy = first !== null && "data" in first && first.data.opdracht?.status === "bezig";
   useEffect(() => {
     if (!firstBusy) return;
     const timer = window.setInterval(() => setAttempt((value) => value + 1), 2000);
@@ -1311,12 +1318,12 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     const failure = "failure" in runs ? runs.failure : "failure" in snapshots ? snapshots.failure : null;
     return <LoadError onRetry={reload}>{errorMessage(failure)}</LoadError>;
   }
-  if (runs.data.length === 0) {
+  if (runs.data.length === 0 || firstBusy) {
     if (first === null) return <Loading>Eerste analyse laden…</Loading>;
     if ("failure" in first) return <LoadError onRetry={() => setAttempt((value) => value + 1)}>{errorMessage(first.failure)}</LoadError>;
     return <section className="analysis">{status}<NoAnalysis state={first.data} starting={starting} failure={startFailure} onStart={() => void startFirst()} /></section>;
   }
-  const chosen = runId || held || (runs.data[0]?.id ?? "");
+  const chosen = firstSelected || runId || held || (runs.data[0]?.id ?? "");
   // Een hier gemaakte analyse is door het POST-antwoord bevestigd en opent ook als de analyselijst
   // daarna niet is gelezen.
   const known = runs.data.some((run) => run.id === chosen) || created?.id === chosen;

@@ -127,8 +127,8 @@ class Maat:
         return self.status + (": " + redenen if redenen else "")
 
     def kort(self) -> str:
-        """Status met de eerste reden, voor een smal vak; het aantal overige redenen erbij."""
-        if not self.redenen:
+        """Alleen blokkadestatus; anders de eerste reden met het aantal overige redenen."""
+        if self.status == "geblokkeerd" or not self.redenen:
             return self.status
         rest = f" (+{len(self.redenen) - 1})" if len(self.redenen) > 1 else ""
         return f"{self.status}: {self.redenen[0]}{rest}"
@@ -764,7 +764,8 @@ def _noten(noten: list[tuple[str, str, Maat]]) -> list[list[str]]:
     keer per maatstaf en status met de boekjaren erbij."""
     groepen: dict[tuple[str, str, str], list[str]] = {}
     for naam, jaar, m in noten:
-        groepen.setdefault((naam, m.reden(), m.status), []).append(jaar)
+        reden = m.status if m.status == "geblokkeerd" else m.reden()
+        groepen.setdefault((naam, reden, m.status), []).append(jaar)
     return [
         [f"{naam} {', '.join(jaren)}: {reden}", f"{naam} {', '.join(jaren)}: {status}"]
         for (naam, reden, status), jaren in groepen.items()
@@ -1061,9 +1062,9 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
             "equal": gelijk,
             "buy_label": None if koop is None else ctx.geld(koop),
             "sell_label": None if houd is None else ctx.geld(houd),
-            "note": "K(q) " + _of_ontbreekt(ctx.koopgrens, "koopgrens", "{}")
+            "note": "K(q) " + _of_ontbreekt(ctx.koopgrens, "koopgrens", "{}", kort=True)
             if koop is None
-            else "K(houdgrens) " + _of_ontbreekt(ctx.houdprijs, "houdprijs", "{}"),
+            else "K(houdgrens) " + _of_ontbreekt(ctx.houdprijs, "houdprijs", "{}", kort=True),
         },
         "price_range": koersbereik,
         "valuation": _historiemaatstaf(ctx, ladder),
@@ -1101,7 +1102,7 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
                 ("risico", "Risico", "sell"),
             )
         ]
-        + [{"label": "VOLGMOMENT · M", "kind": "hold", "text": _volgmoment(ctx)}],
+        + [{"label": "VOLGMOMENT · M", "kind": "hold", "text": _volgmoment(ctx, kort=True)}],
         "legend": "F feit · M model · O oordeel · verdieping en bronnen p. 2–5",
     }
 
@@ -1297,7 +1298,7 @@ def _verkoopwaardering(
     }
 
 
-def _volgmoment(ctx: _Context) -> str:
+def _volgmoment(ctx: _Context, *, kort: bool = False) -> str:
     kalender = ctx.invoer.kalender
     kop = "geen boekjaren uit ESEF"
     if kalender:
@@ -1327,7 +1328,14 @@ def _volgmoment(ctx: _Context) -> str:
                 bruikbaar.append((waarde.copy_abs(), naam, grens, richting, gevolg))
     if not bruikbaar:
         tekst = "; ".join(
-            naam + " " + maat(afstanden.get(veld), veld).reden() for veld, naam, _, _, _ in grenzen
+            naam
+            + " "
+            + (
+                maat(afstanden.get(veld), veld).kort()
+                if kort
+                else maat(afstanden.get(veld), veld).reden()
+            )
+            for veld, naam, _, _, _ in grenzen
         )
     else:
         kleinste = min(r[0] for r in bruikbaar)
@@ -2166,7 +2174,7 @@ def _pagina5(ctx: _Context) -> Data:
     laag, hoog = min(waarden) - 0.02, max(waarden) + 0.02
     ticks = _ticks(laag, hoog)
     laag, hoog = min([laag, *ticks]), max([hoog, *ticks])
-    risicos = []
+    risicos: list[Data] = []
     for veld, naam in (
         ("risico", "Risico"),
         ("volgmoment", "Volgmoment"),
@@ -2187,6 +2195,12 @@ def _pagina5(ctx: _Context) -> Data:
                 "signal": "O" if oordeel else "—",
             }
         )
+    lacunes = _lijst(ctx.waarden.get("beslissende_lacunes", []), "beslissende_lacunes")
+    # Elke lacune krijgt een eigen vak: inkorten mag nooit de overige voorbehouden opslokken.
+    voorbehouden = [
+        {"name": f"Voorbehoud {nummer}", "detail": str(reden), "source_refs": [], "signal": "O"}
+        for nummer, reden in enumerate(lacunes, 1)
+    ]
     # Een losse bron, zoals een citaat of een Evidence-herkomst, houdt haar eigen regel
     # (`items`). Het aannamebestand staat één keer, met (`groups`) haar bronmarkeringen per
     # datum (`parts`).
@@ -2260,7 +2274,7 @@ def _pagina5(ctx: _Context) -> Data:
             "losse vensters); stippen = scenario's.",
             "caption": " ".join(notities)
             or "Historische rijen gebruiken de opgeslagen statistieken van de run.",
-            "risks": risicos,
+            "risks": [*voorbehouden, *risicos],
             "sources_view": bronnen,
             "glossary": [
                 {"term": t, "definition": d}

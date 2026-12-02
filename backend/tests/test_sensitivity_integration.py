@@ -86,7 +86,7 @@ def test_ongewijzigde_ahold_voorpagina_v6(
     assert "gevoeligheidsraster" not in bewaard["output"]
     voor = _rij(test_database_url, run)
     status, _, fout = analyse("herhaal", run)
-    assert status == 1 and "Opgeslagen rekenversie 6" in fout and "huidige rekenversie 9" in fout
+    assert status == 1 and "Opgeslagen rekenversie 6" in fout and "huidige rekenversie 10" in fout
     response = client.get(
         f"/api/v1/securities/{effect}/analyses/{run}/rapport.pdf", headers=_HEADERS
     )

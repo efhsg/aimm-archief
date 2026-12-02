@@ -306,7 +306,7 @@ def test_a12_voorbeeld_3_horizon_en_invarianten() -> None:
             _aansluiting(scenario.controles, f"{naam} P[H]", "35.909090909", "bedrag per aandeel")
         _aansluiting(scenario.controles, "prijsinvariantie jaarbrug", "0", "jaren")
         _aansluiting(scenario.controles, "prijsinvariantie liquiditeit", "0", "toetsmomenten")
-        for poort in ("financieringstekort", "buffertekort", "beslissende lacune"):
+        for poort in ("financieringstekort", "buffertekort"):
             _aansluiting(scenario.controles, f"blokkade {poort}", "0", "fractie")
 
 
@@ -426,7 +426,7 @@ def test_marge_en_indexvergelijking() -> None:
     capaciteit = bereken(invoer)
     assert capaciteit.waarderingslabel == "capaciteitswaardering"
     assert capaciteit.contractversie == "3.0"
-    assert capaciteit.calculation_version == 9
+    assert capaciteit.calculation_version == 10
     assert capaciteit.methode == capaciteit.scenarios[0].methode == invoer.methode
     _bijna(".10", capaciteit.scenarios[0].langetermijnrendement.waarde)
     _bijna(".02", capaciteit.scenarios[0].indexvergelijking.verschil)
@@ -458,13 +458,16 @@ def test_financieringstekort_na_h_blokkeert_ook_bij_gewicht_nul() -> None:
     _aansluiting(uitkomst.scenarios[0].controles, "blokkade financieringstekort", "1", "fractie")
 
 
-def test_beslissende_lacune_is_aparte_poort() -> None:
+def test_beslissende_lacune_is_toelichting_bij_bruikbare_koopgrens() -> None:
     invoer = _invoer()
-    assert bereken(invoer).gewogen.koopgrens.status == "bruikbaar"
+    zonder_lacune = bereken(invoer)
     uitkomst = bereken(replace(invoer, beslissende_lacunes=("Schuldverval is onbekend.",)))
-    assert uitkomst.gewogen.koopgrens.status == "geblokkeerd"
+    assert uitkomst.gewogen.koopgrens.status == "bruikbaar"
+    assert uitkomst.gewogen.koopgrens.waarde == zonder_lacune.gewogen.koopgrens.waarde
     assert uitkomst.gewogen.koopgrens.redenen == ("Schuldverval is onbekend.",)
-    _aansluiting(uitkomst.scenarios[0].controles, "blokkade beslissende lacune", "1", "fractie")
+    assert all(s.koopgrens.status == "bruikbaar" for s in uitkomst.scenarios)
+    assert uitkomst.stress.verlies_koopgrens.waarde == zonder_lacune.stress.verlies_koopgrens.waarde
+    assert all(c.status == "geslaagd" for s in uitkomst.scenarios for c in s.controles)
 
 
 @pytest.mark.parametrize("naam", ["rf"])

@@ -13,6 +13,7 @@ from uuid import UUID
 import pytest
 from fastapi.testclient import TestClient
 from legacy_advies_fixture import vooraf_vullen, vooraf_vullen_cli
+from legacy_run_fixture import versie9
 from sqlalchemy.exc import ProgrammingError
 from test_analytics import JAAR, _invoer, _met_verkoop, _verkoop
 from test_keuze_snapshot_integration import (
@@ -98,6 +99,35 @@ def _marge(aannames: Document, *, met_reden: bool = True) -> None:
     jaren[2]["ebitmarge"] = (
         {"waarde": ".15", "reden": "Lagere bedrijfskosten"} if met_reden else ".15"
     )
+
+
+def test_opgeslagen_v9_run_herhaalt_zonder_wijziging(
+    runtime: Runtime, test_database_url: str, analyse: Analyse
+) -> None:
+    effect = _security(runtime)
+    snapshot = _snapshot(runtime, effect)
+    run = versie9()
+    # De fixture bevat de volledige oorspronkelijke uitvoer, niet een v10-run met een oud label.
+    _execute(
+        test_database_url,
+        """INSERT INTO analytics.runs
+        (id, security_id, snapshot_id, parent_id, assumptions, resolved_input, output,
+         calculation_version, contract_version, input_hash, recorded_at)
+        VALUES (:id, :effect, :snapshot, NULL, CAST(:aannames AS jsonb), CAST(:invoer AS jsonb),
+                CAST(:uitvoer AS jsonb), 9, :contract, :hash, :tijdstip)""",
+        id=run.id,
+        effect=effect,
+        snapshot=snapshot.id,
+        aannames=json_tekst(run.aannames),
+        invoer=json_tekst(run.opgeloste_invoer),
+        uitvoer=json_tekst(run.uitvoer),
+        contract=run.contractversie,
+        hash=run.invoerhash,
+        tijdstip=run.tijdstip,
+    )
+    voor = _rij(test_database_url, str(run.id))
+    assert "0 verschillen" in _geslaagd(analyse("herhaal", str(run.id)))
+    assert _rij(test_database_url, str(run.id)) == voor
 
 
 def test_herhaal_en_rechten(
