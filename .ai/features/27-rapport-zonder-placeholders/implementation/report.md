@@ -1,97 +1,72 @@
-# Bouwverslag — Herstel proefketen voor rekenversie 10
+# Bouwverslag — Leesbaar rendementslabel en gerichte PDF-proeven
 
-Deze stap wijzigt alleen de bestaande proefketen in
-`scripts/verify-ahold-keten-live.sh` en dit verslag. De rekenkern, rapportcode en
-bronselectie zijn niet gewijzigd. De eerdere PDF-herstelacties R1-F1 t/m R1-F4 blijven behouden.
+Deze ronde verandert het zichtbare rendementslabel op p. 5 en verwijdert de twee
+opgegeven extra teksttestgevallen. De eerdere herstelcode voor R1-F1 t/m R1-F4 blijft
+behouden. De spec, het design, de rekenkern en de lokale bronselectie zijn niet gewijzigd.
 
-## Gewijzigde controles
+## Wijzigingen en bewijs
 
-| Onderdeel | Herstel en bewijs |
+| Onderdeel | Wat deze stap veranderde en aantoonde |
 |---|---|
-| Versie van nieuwe analyses | Nieuw gemaakte runs worden exact aan rekenversie 10 getoetst, ook in de aansluitende raster-, broncontrole-, profiel-, nieuwe-analyse- en voorpaginaproeven. Een opnieuw gemaakte afgeleide van een oude run krijgt eveneens verwachting 10. De expliciete historische proefinvoer en verwachtingen voor v2, v4 en v6 zijn behouden. |
-| Tesco-voorbehoud | De gevoeligheid verwacht nu KOPEN met status `bruikbaar` en de financieringsreden als toelichting. Haar IRR moet exact gelijk blijven aan die van de centrale run. De uitgevoerde proef toont IRR `0.210026239513535650761803407980472` en KOPEN met het Tesco-voorbehoud. De hogere koopnorm blijft HOUDEN. |
-| Uitkeringsbedragen | De bestaande formule, tolerantie, uitgifte van 75, periode en grondslag zijn ongewijzigd. De uitgevoerde controle geeft netto uitkeringsrendement `0.06355632671422145106355632671422145`, op het scherm 6,36%. |
-| Lege kasbrug | Een kasbrug zonder rijen wordt getoetst aan de korte ontbreekreden, zonder lege eenheids- of tabelkop. Voor een gevulde kasbrug blijven definitie, status, redenen, schaal en alle bedragen gecontroleerd. De kasbuffercontroles zijn behouden. |
-| Vaste proefvariant | De gewijzigde verkoopaanname krijgt een expliciete variantreden. Daarmee voldoet de proefinvoer aan de bestaande validatie; die validatie is niet versoepeld. De variantroute slaat de vaste Ahold-run op en de bestaande logfunctie schrijft haar runlink. |
+| Leesbaar label | `rapport_schema.py` toont bij `capm_required` voortaan **Vereist rendement**. Het interne soortveld blijft behouden, zodat de marker open blijft. Op de vaste Ahold-run toont p. 5 ‘Vereist rendement [9] [10]’ met **7,0%**. De verwijzingen staan ook in het bronregister. |
+| Cijfers, bronnen en markering | Het voorbereide rapportschema is vergeleken met de productcode van vóór deze wijziging. Alleen het zichtbare label verschilt; alle overige inhoud is gelijk. De getekende markeringen hebben vóór en na dezelfde posities en tekeninstellingen, inclusief de open cirkel met straal 3,5 pt en rand. P. 5 is ook visueel bekeken. |
+| Extra teksttestgevallen | `lange_zin` en `afkorting`, hun proefteksten en hun tekstasserties zijn uit `backend/tests/test_rapport.py` verwijderd. De overige bestaande gevallen blijven staan: **14 rapporttests geslaagd**. Er zijn geen vervangende teksttests toegevoegd. |
+| R1-F3, gerichte PDF-proef | Acht voorbehouden van één lange zin, elk 171 pt hoog, zijn buiten pytest gerenderd. P. 5 bevat vier volledige alinea's; de overige vier behouden hun kop en de uitleg over paginaruimte. Alle acht koppen en de koersdrempel van het volgmoment blijven zichtbaar. |
+| R1-F4, gerichte PDF-proef | Dezelfde proef begint met ‘De kosten stijgen bijv. als …’. Vier alinea's staan volledig; vier behouden kop en uitleg. Nergens wordt de tekst afgebroken op ‘De kosten stijgen bijv. …’. |
 
-## Uitvoering in de aparte omgeving
+## Rapport maken op de vaste Ahold-run
 
-Uitgevoerd op bronversie `a03d340`, met een schone werkboom:
+Voor de gerichte controle is de API van de gebonden aparte omgeving bijgewerkt, zonder
+de proefdatabase te legen. De reeds opgeslagen run uit de gelogde proef is gebruikt:
 
-```sh
-PROMPTMANAGER_TASK_PATH=.ai/features/27-rapport-zonder-placeholders \
-  sh .promptmanager/acceptance-start.sh pm36-wt308-bb0f45
-```
+[Rapport zonder placeholders, run 7369bc5a](http://pm36-wt308-bb0f45.localhost:8505/aandelen/01e60063-3113-4859-927b-fc5eacd05e50#analyse/7369bc5a-1f9d-410d-a5db-134f852159e0).
 
-De hook voert het geplande `sh scripts/verify-ahold-keten-live.sh --acceptatie` uit.
-De uiteindelijke uitvoering geeft **exit 0**. De basisimport komt uit de bestaande
-momentopname; de geselecteerde stappen duren samen 225,6 seconden, het script 259,4 seconden.
-De uitkerings-, R2-rapport-, kasblokken- en beide tekstruimteproeven zijn uitgevoerd,
-inclusief de grensproef met lange bedrijfsnaam en onderbouwingsvelden van 300 tekens.
+Chromium opende die link en koos **Rapport maken**. De download geeft **HTTP 200**,
+`rapport-analyse-10.pdf`, 113.564 bytes en zes pagina's. Op p. 5 zijn het leesbare label,
+7,0%, de open cirkel, beide bronverwijzingen en **alle acht volledige voorbehouden**
+zichtbaar. De PDF bevat geen `capm_required` of `[ontbreekt`.
 
-De proef gebruikt uitsluitend het eigen project `pm36-wt308-bb0f45`. De werkinstantie
-`aimm-dev` is niet gebruikt. De leverancierstoegang is na het terugzetten van de basis gesloten.
+De browser-PDF is identiek aan de rendering waarmee het label en de markeringen zijn
+vergeleken. PDF-SHA-256:
+`b82e551ef5e4b2ce8dff481c9600cc82360d9aead07e8feffffc178bdb024c5f`.
 
-De opgeslagen proefrun heeft acht voorbehouden, geen verkoopmultiple, geen historische
-kasbasis, geen aanbeveling en geen aanbevelingsopdracht. Haar gelogde link is:
+Het volledige analyseantwoord vóór en na het klikken is gelijk. De browser heeft bij
+**Rapport maken** geen wijzigende requests gedaan. Ook de opgeslagen run, inclusief
+invoer, uitvoer en metadata, blijft gelijk. Haar SHA-256 vóór en na is:
+`3f615e8f5942ef0af1353a1f12a453b62eef94bfe19ae757ef93bb3a8b8aaca0`.
+Er is geen aanbeveling of aanbevelingsopdracht voor deze run.
 
-[Rapport zonder placeholders, run 7d70be89](http://pm36-wt308-bb0f45.localhost:8505/aandelen/01e60063-3113-4859-927b-fc5eacd05e50#analyse/7d70be89-266d-4151-acd2-c7eefbc96578).
+Dit is een gerichte lokale controle op de bestaande proefrun. De volgende door de
+server geplande proef via **Rapport maken** moet deze waarnemingen voor het aangeboden
+commit bevestigen. De volledige voorbereidingsketen is in deze ronde niet opnieuw gestart.
+De werkinstantie `aimm-dev` is niet gebruikt.
 
-Deze link staat in `artifacts/acceptatie/verify-ahold-keten-live.log`.
+## Controles en bewijsbestanden
 
-De eerste uitvoering kwam voorbij de herstelde v10- en Tesco-controles en stopte bij de
-verouderde verwachting voor een lege kasbrug. Na dat herstel kwam de tweede uitvoering
-bij de ontbrekende variantreden. Een gerichte proef op de opgeslagen ouderrun bewees
-vervolgens dat de invoer met reden via de bestaande variantroute wordt opgeslagen.
-De volledige geselecteerde keten is daarna opnieuw uitgevoerd en bereikte de gelogde runlink.
+Bewijs staat onder `artifacts/27-rapport-zonder-placeholders/label-herstel/`.
 
-## Rapport maken en pagina's 1–6
-
-Chromium heeft precies de gelogde link geopend, ontgrendeld en **Rapport maken** gekozen.
-De download geeft **HTTP 200**, bestandsnaam `rapport-analyse-10.pdf`, grootte 113.574 bytes.
-De zes pagina's zijn als tekst uitgelezen; p. 4 en p. 6 zijn ook als afbeelding bekeken.
-
-| Pagina | Waarneming |
+| Controle | Commando en resultaat |
 |---|---|
-| 1 | Kwaliteit, Kans en Risico tonen ‘Nog geen oordeel’ met de reden. Het ontbrekende maatstafvak toont één zin; uitkeringen en scenario's volgen op de ingekorte inhoud. |
-| 2 | De ontbrekende kasreeks en verkoopmaatstaf krijgen een reden. ‘Wat moet je volgen?’ staat direct onder de korte maatstafmelding; de bestaande modeldrempels en gevoeligheden zijn zichtbaar. |
-| 3 | Het waarderingsvak toont de korte maatstafmelding; de bewijskaart staat er direct onder. Geen groot leeg curvevak. |
-| 4 | Titel ‘Het bedrijf’. Kasbrugtoets en kasbuffer hebben beide hoogte **134,92 pt**, tegenover de eerdere vaste 196 pt. De kasbrug bevat de ontbreekreden; de vijf kasbufferrijen blijven zichtbaar. |
-| 5 | **Alle acht voorbehouden staan volledig op dezelfde pagina**, samen met de bronnen en begrippen. Geen voorbehoud wordt vervangen door een ellips of melding over ruimtegebrek. |
-| 6 | ‘Modelzone dan’ staat binnen x=499–549 pt. De onderkant is y=261,17 pt, boven de eerste scheidingslijn op y=266 pt. Geen overlap. |
+| Bestaande rapporttests | `PATH="$PWD/artifacts/27-rapport-zonder-placeholders/bin:$PATH" uv run --locked --project backend pytest backend/tests/test_rapport.py -q --basetemp=artifacts/27-rapport-zonder-placeholders/label-herstel/pdf-tests`: **14 geslaagd**, exit 0; `pytest.log`. |
+| R1-F3 en R1-F4 | `PYTHONPATH=backend/tests uv run --locked --project backend python artifacts/27-rapport-zonder-placeholders/label-herstel/pdf-proef-r1.py`: **geslaagd**, exit 0; `pdf-proef-r1.log`, `R1-F3.pdf`, `R1-F4.pdf` en de bijbehorende uitgelezen tekst. Dit is een afzonderlijke uitvoeringsproef, geen onderdeel van de testsuite. |
+| Alleen het label gewijzigd | `docker compose exec -T api python - ... < .../label-proef.py`: **geslaagd**, exit 0; `label-proef.log`. Vergelijkt het volledige schema en de getekende markeringen met de vorige productcode. |
+| Echte browserknop | `docker compose --profile tools run --rm -T --no-deps ... e2e node --input-type=module -`: **geslaagd**, exit 0; `browser-download.log` en `rapport-browser.mjs`. |
+| Gedownloade inhoud | PDF gelezen met `pdftotext -raw`; zes pagina's, nieuw label, beide verwijzingen en acht volledige voorbehouden gecontroleerd: **geslaagd**, exit 0; `pdf-controle.log`, `rapport-browser.pdf`, `rapport-raw.txt` en `pagina-5.png`. |
+| Opgeslagen run | `run-integriteit.py` vóór en na de browserhandeling: **geslaagd**, exit 0; `run-voor.log` en `run-na.log` zijn gelijk. |
+| Ruff en formattering | Vanuit `backend`: `uv run --locked ruff check src/aimm/application/rapport_schema.py tests/test_rapport.py` en `ruff format --check` op dezelfde bestanden: **geslaagd**, exit 0; `ruff.log`, `format.log`. |
+| Typen | Vanuit `backend`: `uv run --locked mypy`: **214 bestanden zonder fouten**, exit 0; `mypy.log`. |
+| Diff en bevroren dossier | `git diff --check`: exit 0. De SHA-256 van spec en design blijft gelijk aan het bevroren manifest. |
 
-Nergens in de gedownloade PDF staat `[ontbreekt`. Een tweede rendering vanuit dezelfde
-opgeslagen run geeft identieke PDF-bytes. PDF-SHA-256:
-`00c807e789aa742a03ffd2f50b9eb3aff8195f3a6d041c0f3461f9966a21b582`.
+## Serveruitslag en open oorspronkelijke proef
 
-## Analyse blijft gelijk
-
-Het volledige API-antwoord van de analyse is vóór en na **Rapport maken** gelijk.
-De browser doet bij deze handeling geen POST, PUT, PATCH of DELETE.
-
-Ook de volledige opgeslagen run — inclusief aannames, opgeloste invoer, uitvoer en
-metadata — heeft vóór en na het rapporteren dezelfde SHA-256:
-`95360d887e8b1ee19f1657eab44d402358e349d466aa19066b3382d538f9e93c`.
-De aanbeveling en aanbevelingsopdracht blijven afwezig.
-
-## Controles en bestanden
-
-Alle onderstaande bewijsbestanden staan onder
-`artifacts/27-rapport-zonder-placeholders/keten-herstel/`.
-
-| Controle | Resultaat en bewijs |
+| Versie of proef | Vastgelegde status |
 |---|---|
-| Geplande ketenproef via hook | Exit 0; `acceptance-hook-3.log` en `artifacts/acceptatie/verify-ahold-keten-live.log`. Het eigen gedetailleerde scriptlog is `artifacts/verify-ahold-keten-live-20261202T191156Z.log`. |
-| Eerdere stoppunten | Hook exit 3; `acceptance-hook.log` en `acceptance-hook-2.log`. De fouten en hun herstel staan hierboven. |
-| Gerichte variantproef | Exit 0; `variantproef.log`. |
-| Echte browserknop | `docker compose --profile tools run --rm -T --no-deps ... e2e node --input-type=module -`: exit 0; `rapport-browser.mjs` en `browser-download.log`. |
-| PDF-tekst en geometrie | `python3 artifacts/27-rapport-zonder-placeholders/keten-herstel/pdf-controle.py`: exit 0; `pdf-controle.log`. Bronbestanden: `rapport-browser.pdf`, `rapport-layout.txt`, `rapport-raw.txt`, `rapport-bbox.html`, `pagina-4.png`, `pagina-6.png`. |
-| Gelijke kasblokken en tweede rendering | Exit 0; `kaartmaten.py` en `kaartmaten.log`. De gemeten kaartmaten horen bij een rendering met dezelfde PDF-hash als de browserdownload. |
-| Opgeslagen run vergelijken | Exit 0; `run-integriteit.py`, `run-voor.log` en `run-na.log`. De twee logs zijn gelijk. |
-| Scriptsyntax en behouden controles | `sh -n scripts/verify-ahold-keten-live.sh`: exit 0. De 30 Python-heredocs parsen; uitkeringsbedragen en expliciete historische proeven zijn tegen de vorige scriptversie vergeleken: `scriptcontroles.log`. |
-| Diff en bevroren dossier | `git diff --check`: exit 0. Spec en design behouden hun bevroren SHA-256. |
+| Aangeleverde serverbevindingen uit #4937 | Twee afwijkingen: het zichtbare interne label en de extra teksttestgevallen. Deze ronde bevat de bijbehorende wijzigingen en lokaal uitvoeringsbewijs. |
+| Aangeboden productcommit `ce109b1` | **Serveruitslag nog niet ontvangen.** De volledige `sh scripts/check.sh`, integratiesuite en de volgende geplande proef blijven bij de server. Lokale resultaten hierboven gelden niet als hun uitslag. |
+| Oorspronkelijke run `74e843ff` | **Open.** De run is niet aanwezig bij de aandelen in de gebonden proefomgeving. De vaste Ahold-proef vervangt het bewijs op die oorspronkelijke run niet; deze controle blijft open totdat die run beschikbaar is. Zie `oorspronkelijke-run.log`. |
 
-De volledige `sh scripts/check.sh` en integratiesuite zijn in deze stap niet uitgevoerd;
-die blijven conform de opdracht aan de server. Deze ronde heeft de gerichte geplande
-proefketen en de browserhandeling uitgevoerd. Er zijn geen productcode, testsuites,
-beveiligingen of validaties aangepast.
+## Gewijzigde bestanden
+
+- `backend/src/aimm/application/rapport_schema.py`: alleen de weergavetekst bij het CAPM-alternatief.
+- `backend/tests/test_rapport.py`: de twee opgegeven extra tekstgevallen met hun hulpproefteksten en asserties verwijderd.
+- Dit verslag. De bestaande voortgangsregel blijft naar dit verslag verwijzen.
