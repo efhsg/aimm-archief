@@ -138,3 +138,50 @@ bouwopdracht laat de volledige runs aan de server. Hun uitkomst is hier onbekend
 Het in de rol genoemde `project/aimm_development_standards.md` bestaat niet in deze worktree.
 De actuele coderegels uit `.claude/rules/coding-standards.md` en de verwijzingen in
 `.claude/config/project.md` zijn gevolgd. Geen specprobleem vastgesteld.
+
+<!-- promptmanager-loop-run-trace run=283 -->
+## Runspoor looprun #283
+
+Dit runspoor vat het opgeslagen bewijs van looprun #283 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 283
+- Keten: `Implementation loop`
+- Branch: `delivery/run-283-23-gerichte-herstelbeurt` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `973eaac74245`, spec `96f48d95493e`
+
+### Release
+
+- Releasecommit: `063d62da1a09`
+- Mergecommit: `15f3884259da`
+- Gedeployde commit: `15f3884259da`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `973eaac74245`, spec `96f48d95493e`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_url_integration.py tests/te…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `973eaac74245`, spec `96f48d95493e`
+- Eerdere controlerondes: 4
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `8bd2c34f0fa9`, spec `d7e30e53b35f`, bevindingen: 2
+  - hoog: De spec vereist dat de eerste beurt gelijk blijft en alle bestaande controles gelden, maar 'json\_tekst' zet '"h":5.0' vóór validatie om naar '"h":5', waardoor het testdossier direct 'gereed' werd met één opgeslagen run terwijl het oorspronkelijke validatiepad 'h heeft een ongeldige waarde: Decimal(…
+  - hoog: Resultaat 2 vereist dat ontbrekende velden uit de aannamevorm per veldpad kunnen worden aangevuld, maar bij N=5 en vier basisjaren krijgt 'scenarios\[basis\].jaren\[5\]' met de geldige vijfde jaarinvoer de melding 'onbekend of niet bereikbaar veldpad', waarna de opdracht na drie beurten met nul runs ei…
+  - Tegelijk met de controles (item #4825): controles green in 83 s, review in 128 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `54a16b2a257c`, spec `96f48d95493e`, bevindingen: 1
+  - hoog: Resultaat 2 vereist dat ontbrekende velden via het bestaande veldpad worden aangevuld, maar bij een verder geldig dossier zonder basisscenario weigert AIMM het volledige ontbrekende scenario op 'scenarios\[basis\]' met 'onbekend of niet bereikbaar veldpad', waarna de opdracht na drie beurten eindigt …
+  - Tegelijk met de controles (item #4842): controles green in 73 s, review in 81 s
+
+### Acceptatieproeven
+
+- Versie `d5dac14c3c1a`: AFKEUREN
+- Versie `063d62da1a09`: AFKEUREN
+
+### Eigenaarsbesluiten
+
+- 2026-12-02 16:16:54: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

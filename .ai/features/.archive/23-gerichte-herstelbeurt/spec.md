@@ -3,7 +3,7 @@
 **Doel** — Weigert **Eerste analyse opstellen** een leesbaar aannamebestand, dan levert de agent alleen de
 gewijzigde velden. De eerste beurt blijft gelijk.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes). Hergebruik het bestaande veldpadformaat.
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes). Hergebruik het bestaande veldpadformaat.
 Geen nieuwe controle, rekenregel of route.
 
 **Aanleiding.** Ook bij één fout veld herhaalt de agent nu ruim 400 jaarwaarden.
@@ -22,7 +22,7 @@ Geen nieuwe controle, rekenregel of route.
 ## Buiten deze opdracht
 
 De eerste beurt, de aannamevorm, Nieuwe analyse, varianten en
-[velden afleiden uit het snapshot](../.backlog/22-eerste-analyse-kernkeuzes/spec.md).
+[velden afleiden uit het snapshot](../../.backlog/22-eerste-analyse-kernkeuzes/spec.md).
 
 ## Meetbare acceptatie
 
