@@ -2,6 +2,8 @@
 
 import json
 import threading
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
@@ -46,6 +48,9 @@ class MarktUitvoer(BaseModel):
     waarden: list[MarktVoorstel]
 
 
+type MarktBegripLock = Callable[[str], AbstractContextManager[None]]
+
+
 @dataclass(frozen=True)
 class MarktBronnen:
     securities: use_cases.OpenSecurities
@@ -55,6 +60,7 @@ class MarktBronnen:
     web: WebSource
     reader: DocumentReader
     zoeker: AdviesSchrijver
+    begrip_lock: MarktBegripLock
 
 
 # De marktdefinities uit de statustabel A.8 en de vergelijkingsmaat uit A.9.
@@ -175,7 +181,7 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
     effect_id = security.id
     if voorstel.publicatiedag > peildatum:
         raise ValueError("Publicatiedag ligt na de peildatum")
-    # Ook tijdens de vorige bronophaling kan een ander dossier dit begrip aanvullen.
+    # Onder de sessielock opnieuw lezen: een wachtende import ziet de vorige commit.
     with bronnen.evidence() as evidence:
         if concept.key not in {
             c.key
@@ -379,7 +385,12 @@ def _aanvullen(
                 weigeringen[concept.key] = fout or "Geen waarde met bron geleverd"
                 continue
             try:
-                _vastleggen(bronnen, security, voorstel, concept, day, listings)
+                scope = (
+                    listings.currency if concept.validity == "valuta" else str(security.company_id)
+                )
+                # Van de laatste controle tot en met de commit, buiten de leestransacties.
+                with bronnen.begrip_lock(f"{scope}|{concept.key}"):
+                    _vastleggen(bronnen, security, voorstel, concept, day, listings)
             except ValueError as error:
                 weigeringen[concept.key] = str(error)
                 afgewezen[concept.key] = voorstel

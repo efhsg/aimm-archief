@@ -69,6 +69,9 @@ _IMPORT_LOCK_KEY = 0x41494D4D45564944
 # Eerste sleutel van de advisory lock per documentbestand (ASCII "AIMD"); de tweede komt
 # uit de SHA-256. Twee sleutels van 32 bits botsen nooit met de lock van 64 bits hierboven.
 _DOCUMENT_FILE_LOCK_SPACE = 0x41494D44
+# Marktbegrip en geldigheidsbereik (ASCII "AIMM"). De opslaglock van Evidence gebruikt
+# één 64-bits sleutel en deelt deze sleutelruimte met twee 32-bits sleutels niet.
+_MARKET_CONCEPT_LOCK_SPACE = 0x41494D4D
 
 
 def eodhd_client(settings: EodhdSettings) -> EodhdPort:
@@ -196,6 +199,7 @@ class Runtime:
             self.web_source,
             self.document_reader,
             markt or marktzoeker(settings, ai or AiSettings()),
+            self.marktbegrip_lock,
         )
         # Rapporten zoeken: één beurt met alleen de zoektool van de provider per zoekrun,
         # buiten een transactie (use_cases.run_report_search); de documenten haalt AIMM zelf
@@ -293,6 +297,25 @@ class Runtime:
                 yield
             finally:
                 connection.execute(text("SELECT pg_advisory_unlock(:space, :key)"), params)
+
+    @contextmanager
+    def marktbegrip_lock(self, scope: str) -> Iterator[None]:
+        """Wacht per begrip en valuta/onderneming, van laatste controle tot waarnemingscommit.
+
+        Een aparte autocommitverbinding houdt zoeken en HTTP buiten databasetransacties.
+        Bij afbreken sluit de verbinding en komt de sessielock ook vrij. Een hashbotsing
+        laat alleen ongerelateerde imports onnodig op elkaar wachten.
+        """
+        params = {"space": _MARKET_CONCEPT_LOCK_SPACE, "scope": scope}
+        with self._probe_engine.connect() as raw:
+            connection = raw.execution_options(isolation_level="AUTOCOMMIT")
+            connection.execute(text("SELECT pg_advisory_lock(:space, hashtext(:scope))"), params)
+            try:
+                yield
+            finally:
+                connection.execute(
+                    text("SELECT pg_advisory_unlock(:space, hashtext(:scope))"), params
+                )
 
     def expected_migration_heads(self) -> set[str]:
         script = ScriptDirectory.from_config(Config(str(self._alembic_ini)))

@@ -7,11 +7,13 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from threading import Event
+from time import monotonic
 from typing import Any, cast
 from unittest.mock import patch
 from uuid import UUID
 
 import pytest
+from sqlalchemy import text
 from test_document_url_integration import FakeWeb
 from test_eerste_analyse import grootbedrijf
 from test_eerste_analyse_integration import Schrijver
@@ -363,7 +365,26 @@ def test_import_zonder_fundamentals_of_sleutel(runtime: Runtime) -> None:
     assert all(c["land_van_vestiging"] is None for c in zoeker.vragen[0]["begrippen"])
 
 
-@pytest.mark.parametrize("pauze", ["zoeken", "rentebron", "vastleggen"])
+def _wacht_op_marktlock(runtime: Runtime, hervat: Event) -> None:
+    deadline = monotonic() + 10
+    with runtime._probe_engine.connect() as raw:
+        connection = raw.execution_options(isolation_level="AUTOCOMMIT")
+        while monotonic() < deadline:
+            if connection.scalar(
+                text("""
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_locks
+                    WHERE locktype = 'advisory' AND NOT granted
+                    AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                )
+                """)
+            ):
+                return
+            hervat.wait(0.01)
+    pytest.fail("De tweede import wacht niet op de marktbegriplock")
+
+
+@pytest.mark.parametrize("pauze", ["zoeken", "rentebron", "bronverzoek", "vastleggen"])
 def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echte overlappende importketen
     runtime: Runtime, monkeypatch: pytest.MonkeyPatch, pauze: str
 ) -> None:
@@ -419,12 +440,22 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
     record = Evidence.record_missing_market_observation
 
     def leg_vast(self: Evidence, *args: Any) -> Any:
-        if args[1] == second and pauze == "vastleggen":
+        if args[1] == first and pauze == "vastleggen":
             wacht.set()
             assert hervat.wait(15)
         return record(self, *args)
 
     monkeypatch.setattr(Evidence, "record_missing_market_observation", leg_vast)
+    add_document = use_cases.add_document_from_url
+
+    def voeg_bron_toe(*args: Any) -> Any:
+        if args[5] == first and pauze == "bronverzoek":
+            # De laatste ontbrekend-controle is voorbij, het webverzoek begint hierna.
+            wacht.set()
+            assert hervat.wait(15)
+        return add_document(*args)
+
+    monkeypatch.setattr(use_cases, "add_document_from_url", voeg_bron_toe)
     haal_bron = web.fetch
 
     def haal_rente(url: str) -> Any:
@@ -433,40 +464,62 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
             assert hervat.wait(15)
         return haal_bron(url)
 
-    # Alleen dossier B pauzeert; A gebruikt dezelfde echte documentopslag.
-    tweede_web = FakeWeb()
-    monkeypatch.setattr(tweede_web, "fetch", haal_rente)
+    # A houdt de scope-lock; bij 'zoeken' pauzeert B nog vóór het verkrijgen ervan.
+    eerste_web = FakeWeb()
+    monkeypatch.setattr(eerste_web, "fetch", haal_rente)
+    taken = [
+        (taak1, replace(bronnen, web=eerste_web)),
+        (taak2, replace(bronnen, zoeker=zoeker)),
+    ]
+    if pauze == "zoeken":
+        taken.reverse()
     calls = len(web.calls)
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        worker = pool.submit(
-            marktgegevens.uitvoer,
-            runtime.dossier,
-            taak2,
-            replace(bronnen, zoeker=zoeker, web=tweede_web),
-        )
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        holder = pool.submit(marktgegevens.uitvoer, runtime.dossier, *taken[0])
         try:
             assert wacht.wait(15)
-            marktgegevens.uitvoer(runtime.dossier, taak1, bronnen)
-            stand = marktgegevens.stand(runtime.dossier, first)
-            assert stand.taak is not None and stand.taak.status == "geslaagd"
+            other = pool.submit(marktgegevens.uitvoer, runtime.dossier, *taken[1])
+            if pauze == "zoeken":
+                other.result(timeout=15)
+            else:
+                _wacht_op_marktlock(runtime, hervat)
+                assert not other.done()
         finally:
             hervat.set()
-        worker.result(timeout=15)
+        holder.result(timeout=15)
+        other.result(timeout=15)
     nieuwe_calls = web.calls[calls:]
-    assert nieuwe_calls.count("https://bron.example/erp") == (2 if pauze == "vastleggen" else 1)
-    assert len(nieuwe_calls) == {"zoeken": 1, "vastleggen": 2, "rentebron": 3}[pauze]
-    stand = marktgegevens.stand(runtime.dossier, second)
-    assert stand.taak is not None and stand.taak.status == "geslaagd"
+    assert nieuwe_calls.count("https://bron.example/erp") == 1
+    assert len(nieuwe_calls) == (2 if pauze == "rentebron" else 1)
+    for effect in (first, second):
+        stand = marktgegevens.stand(runtime.dossier, effect)
+        assert stand.taak is not None and stand.taak.status == "geslaagd", stand
+        assert stand.begrippen == 5
+    with runtime.securities() as securities:
+        other_company = securities.get_security(second).company_id
     with runtime.evidence() as evidence:
         own = [
             o
-            for o in evidence.manual_observations(company)
+            for company_id in (company, other_company)
+            for o in evidence.manual_observations(company_id)
             if o.concept == "erp" and not o.withdrawn_at
         ]
-        assert len(own) == 1 and own[0].period_end == date(2026, 11, 19)
-        with runtime.securities() as securities:
-            other_company = securities.get_security(second).company_id
-        assert not any(o.concept == "erp" for o in evidence.manual_observations(other_company))
+        assert len(own) == 1
+        if pauze != "rentebron":
+            assert own[0].company_id == company and own[0].period_end == date(2026, 11, 19)
+    erp_values = [
+        next(
+            v
+            for v in use_cases.make_snapshot(
+                runtime.securities, runtime.evidence, effect, NOW.date(), NOW
+            ).snapshot.values
+            if v.concept == "erp"
+        )
+        for effect in (first, second)
+    ]
+    assert erp_values[0] == erp_values[1]
+    assert erp_values[0].value == Decimal(WAARDEN["erp"])
+    assert erp_values[0].sources[0].origin == str(own[0].id)
 
 
 def test_vrijdagkoers_bruikbaar_voor_zaterdagsnapshot(runtime: Runtime) -> None:

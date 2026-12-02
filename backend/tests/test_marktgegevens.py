@@ -95,6 +95,8 @@ class MarktOmgeving(Omgeving):
         self.zoeker = MagicMock(provider="codex")
         self.zoeker.read_json.side_effect = self.zoek
         self.posities: dict[str, int] = {}
+        self.lock_scope: str | None = None
+        self.lock_scopes: list[str] = []
         self.bronnen = marktgegevens.MarktBronnen(
             self.securities,
             self.evidence_context,
@@ -103,6 +105,7 @@ class MarktOmgeving(Omgeving):
             MagicMock(),
             MagicMock(),
             self.zoeker,
+            self.begrip_lock,
         )
         monkeypatch.setattr(use_cases, "add_document_from_url", self.document)
         monkeypatch.setattr(use_cases, "run_extraction", self.extractie)
@@ -115,6 +118,17 @@ class MarktOmgeving(Omgeving):
         monkeypatch.setattr(use_cases, "make_snapshot", self.snapshot_maker)
 
     @contextmanager
+    def begrip_lock(self, scope: str) -> Iterator[None]:
+        assert not self.actief and self.lock_scope is None
+        self.lock_scope = scope
+        self.lock_scopes.append(scope)
+        try:
+            yield
+        finally:
+            assert not self.actief
+            self.lock_scope = None
+
+    @contextmanager
     def securities(self) -> Iterator[Any]:
         with self.open() as dossier:
             yield dossier.securities
@@ -125,7 +139,7 @@ class MarktOmgeving(Omgeving):
             yield dossier.evidence
 
     def zoek(self, schema: dict[str, object], prompt: str) -> HeadlessReading:
-        assert not self.actief
+        assert not self.actief and self.lock_scope is None
         assert self.taak is not None and self.taak.status == "bezig"
         context = json.loads(prompt.split("\n", 1)[1])
         self.zoekvragen.append(context)
@@ -165,6 +179,13 @@ class MarktOmgeving(Omgeving):
         if self.fout == "bron":
             raise OSError("bron onbereikbaar")
         url = args[6]
+        concept = url.rsplit("/", 1)[1]
+        scope = (
+            "EUR"
+            if concept in {"risicovrije_rente", "erp", "impliciet_indexrendement"}
+            else str(self.security.company_id)
+        )
+        assert self.lock_scope == f"{scope}|{concept}"
         self.urls.append(url)
         doc_id = uuid4()
         extraction = DocumentExtraction(
@@ -186,7 +207,7 @@ class MarktOmgeving(Omgeving):
         return DocumentAdded(doc, True)
 
     def extractie(self, *args: Any) -> DocumentExtraction:
-        assert not self.actief
+        assert not self.actief and self.lock_scope is not None
         extraction = self.documenten[-1].extraction
         assert extraction is not None
         return replace(
@@ -196,6 +217,7 @@ class MarktOmgeving(Omgeving):
         )
 
     def waarneming(self, *args: Any, reference_date: date, market_listings: Any) -> None:
+        assert self.actief and self.lock_scope is not None
         assert reference_date == P
         assert market_listings.eodhd == self.listing and market_listings.currency == "EUR"
         observation = args[3]
@@ -243,6 +265,7 @@ class MarktOmgeving(Omgeving):
         taak, nieuw = marktgegevens.start(self.open, self.effect)
         if nieuw:
             marktgegevens.uitvoer(self.open, taak, self.bronnen)
+        assert self.lock_scope is None
 
 
 def test_import_vraagt_alleen_ontbrekende_begrippen_zonder_snapshot(
@@ -261,6 +284,10 @@ def test_import_vraagt_alleen_ontbrekende_begrippen_zonder_snapshot(
     assert all(c["land_van_vestiging"] == "Netherlands" for c in env.zoekvragen[0]["begrippen"])
     assert all(d.source_type == "statistiek" for d in env.documenten)
     assert len(env.urls) == 2
+    assert env.lock_scopes == [
+        f"{env.security.company_id}|wettelijk_belastingtarief",
+        f"{env.security.company_id}|ongeleverde_sectorbeta",
+    ]
     env.zoeker.read_json.assert_called_once()
     assert len(env.vragen) == 0
     for observation in env.observations[3:]:
@@ -468,6 +495,7 @@ def test_erp_aangevuld_tijdens_rentebron_wordt_niet_opgehaald(
     assert env.taak is not None and env.taak.status == "geslaagd"
     assert [c["begrip"] for c in env.zoekvragen[0]["begrippen"]] == ["risicovrije_rente", "erp"]
     assert env.urls == ["https://bron.example/risicovrije_rente"]
+    assert env.lock_scopes == ["EUR|risicovrije_rente", "EUR|erp"]
     assert [o for o in env.observations if o.concept == "erp"] == [erp]
 
 

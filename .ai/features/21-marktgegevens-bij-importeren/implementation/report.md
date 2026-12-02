@@ -1,4 +1,66 @@
-# Bouwverslag — Marktgegevens bij importeren, herstel R2
+# Bouwverslag — Marktgegevens bij importeren, herstel R3
+
+R3-F1 is gericht hersteld op 2 december 2026. De geaccepteerde spec is niet gewijzigd.
+De volledige controles blijven volgens de Supervisoropdracht bij de server.
+
+## R3-F1 — wederzijdse uitsluiting vóór bronophaling
+
+| Gewijzigde eis | Waarom de eis nu houdt | Uitgevoerd bewijs |
+| --- | --- | --- |
+| Resultaat 1: alleen ontbrekende begrippen ophalen, ook bij overlap na de laatste controle | De use-case verkrijgt per begrip en geldigheidsbereik een sessielock vóór `_vastleggen` de actuele dekking opnieuw leest. Het bereik is de noteringsvaluta voor valutabegrippen en het ondernemings-ID voor ondernemingsbegrippen. De lock blijft vast tot de waarneming is gecommit of de poging is afgebroken. Na wachten slaat een import een inmiddels geldig begrip over, inclusief bronophaling. | `test_overlappende_eur_imports_behouden_eerste_erp[bronverzoek]` pauzeert A ná de laatste controle en vóór het webverzoek. B start op dezelfde ontbrekende ERP; de hoofdthread ziet een wachtende advisory lock in PostgreSQL en geeft A vrij terwijl B wacht. Beide taken eindigen als `geslaagd`, doen samen één ERP-bronverzoek en nemen in hun snapshots exact dezelfde ERP met hetzelfde waarnemings-ID op. |
+| Bestaande opslagcontrole blijft beschikbaar; zoeken en HTTP blijven buiten transacties | `Runtime.marktbegrip_lock` volgt het bestaande patroon met een eigen verbinding van de `NullPool`-engine op `AUTOCOMMIT`, expliciete unlock in `finally` en verbindingssluiting bij afbreken. De twee 32-bits locksleutels gebruiken een aparte sleutelruimte (ASCII `AIMM`), gescheiden van documentlocks en de bestaande 64-bits transactielock bij waarnemingsopslag. De korte lees- en schrijftransacties sluiten binnen de sessielock; zoeken blijft erbuiten. | Dezelfde PostgreSQL-proef bij `[vastleggen]` houdt de sessielock tot de commit en voltooit de bestaande opslagroute zonder lockconflict. Alle vier overlapvolgordes (`zoeken`, `rentebron`, `bronverzoek`, `vastleggen`) slagen met één ERP-request. De bestaande unitomgeving controleert nu tevens de lockscope bij bronophaling, de vastgehouden lock tijdens extractie en opslag, geen open transactie bij zoeken/ophalen/extractie en vrijgave na normale of mislukte pogingen. |
+| Bestaande markt- en analyseketen blijft werken | Geen nieuwe bron-, bewijs- of opslagroute; alleen de bestaande poging wordt geserialiseerd. | De gerichte integratiefile behoudt de keten import → bronbewijs → snapshot → Eerste analyse, vijf marktwaarden en belastingtarief 0,258, gedeelde lokale valutawaarden, EUR/USD, import zonder fundamentals of sleutel, toegang, dubbele start, herstart en vrijdagkoersselectie. De unitfile behoudt onder andere analyse op het startsnapshot zonder zoeken, ophalen of extra snapshot en ontbreken vóór een AI-beurt. |
+
+De overlaptest gebruikt nu twee workers. Daardoor kan de hoofdthread de lockhouder
+vrijgeven terwijl de andere worker in PostgreSQL wacht. De fase `rentebron` verwacht
+nu ook maar één renteverzoek: de tweede import wacht ook voor dat gedeelde begrip.
+Beide dossiers blijven vijf geldige begrippen hebben en hun ERP-snapshotwaarden zijn
+identiek, inclusief bron, publicatiedag en reden.
+
+## Gewijzigde bestanden in R3
+
+- `backend/src/aimm/application/bootstrap.py`: sessielock op aparte autocommitverbinding,
+  eigen sleutelruimte en injectie in `MarktBronnen`.
+- `backend/src/aimm/application/marktgegevens.py`: lock per begrip en valuta/onderneming
+  rond de laatste dekkingscontrole tot en met de bestaande opslagcommit.
+- `backend/tests/test_marktgegevens.py`: lockscope en levensduur toetsen binnen de
+  bestaande gedragsproeven, inclusief afgebroken pogingen.
+- `backend/tests/test_marktgegevens_integration.py`: vier overlapvolgordes, echte
+  PostgreSQL-wachtcontrole, vrijgave vanuit de hoofdthread en gelijke ERP-snapshotbronnen.
+- Dit verslag. De bestaande todo-regel verwijst al naar dit dossier en blijft open
+  voor eigenaaracceptatie.
+
+## Uitvoering R3
+
+Onderstaande controles zijn in deze bouwronde uitgevoerd tegen de gewijzigde code.
+
+| Commando | Exitstatus en waargenomen resultaat | Log |
+| --- | --- | --- |
+| `cd backend && uv run --locked pytest -q -m 'not integration' tests/test_marktgegevens.py` | 0; 19 geslaagd | `artifacts/r3-unit.log` |
+| `docker compose run --rm test pytest -q -m integration -n 0 -p no:cacheprovider tests/test_marktgegevens_integration.py` | 0; 12 geslaagd, inclusief vier overlapvolgordes en de bestaande markt-/analyseketen; de testimage is vooraf met `--build` gebouwd | `artifacts/r3-integratie.log` |
+| Tegenproef: dezelfde gebouwde testimage, uitsluitend `[bronverzoek]`, met `Runtime.marktbegrip_lock = lambda self, scope: nullcontext()` in het testproces | 1, verwacht; de regressieproef faalt met “De tweede import wacht niet op de marktbegriplock”. Geen bronbestand is hiervoor gewijzigd. | `artifacts/r3-zonder-lock.log` |
+| `cd backend && uv run --locked ruff check` op de vier gewijzigde Python-bestanden | 0; geen fouten | `artifacts/r3-lint.log` |
+| `cd backend && uv run --locked ruff format --check` op dezelfde vier bestanden | 0; alle vier correct geformatteerd | `artifacts/r3-format.log` |
+| `cd backend && uv run --locked mypy src/aimm/application/bootstrap.py src/aimm/application/marktgegevens.py tests/test_marktgegevens.py tests/test_marktgegevens_integration.py` | 0; vier bestanden zonder typefouten | `artifacts/r3-types.log` |
+| `cd backend && uv run --locked lint-imports` | 0; alle 15 contracten behouden | `artifacts/r3-importgrenzen.log` |
+| `git diff --check`; `sha256sum .ai/features/21-marktgegevens-bij-importeren/spec.md` | 0; geen whitespacefouten; spec blijft `3831a241390b8d938a00169b1d4a0de80f0d30529e33de6fd417369f799590f6` | `artifacts/r3-diff.log`, `artifacts/r3-spec-hash.log` |
+| `sh scripts/verify-select.sh` | 0; selecteert laag 1, integratiesuite, F2.6 en invoerbehoud | `artifacts/r3-selectie.log` |
+
+## Overdracht R3
+
+Geen bekende open punten voor R3-F1 na de gerichte proeven. De volledige laag 1,
+integratiesuite en geselecteerde verify-scripts blijven bij de server. De live
+eigenaaracceptatie is hier niet herhaald. De twee SQLAlchemy-deprecatiewaarschuwingen
+komen uit bestaande code in Equity Intelligence. Geen migratie, HTTP-contract of
+frontendtype gewijzigd. Het ontbrekende `project/aimm_development_standards.md` is
+vervangen door de actuele `.claude/rules/`, architectuur en implementatiecontracten
+als leesbron; dit verandert geen projectbestand.
+
+## Eerder verslag R2 (historisch)
+
+De onderstaande uitvoeringen zijn eerder bewijs en geen nieuwe R3-uitvoering.
+
+### Bouwverslag — Marktgegevens bij importeren, herstel R2
 
 R2-F1 en R2-F2 zijn gericht hersteld op 2 december 2026. De geaccepteerde spec is
 ongewijzigd. De volledige controles blijven volgens de Supervisoropdracht bij de server.
