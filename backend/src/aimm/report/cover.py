@@ -790,15 +790,17 @@ def _quality_card(d: Data, p: Pen) -> float:
         for key, x, w in (("margins", 474, 176), ("revenue", 660, 184))
     )
     shift = max(0, 120 - reason_height) if empty else 0
-    card(p, 458, 438, 402, 300 - shift)
+    revenue_end = _revenue_missing(d["revenue"], p, measure=True)
+    extra = max(0, revenue_end - 630)
+    card(p, 458, 438, 402, 300 - shift + extra)
     heading(p, "Kwaliteit: wat koop je?", 474, 454, 370, "F")
     _margins(d["margins"], p)
     _revenue(d["revenue"], p)
     p.canvas.saveState()
-    p.canvas.translate(0, shift)
+    p.canvas.translate(0, shift - extra)
     _key_figures(d["key_figures"], p)
     p.canvas.restoreState()
-    return 300 - shift
+    return 300 - shift + extra
 
 
 def _bars(
@@ -929,6 +931,9 @@ def _revenue(r: Data, p: Pen) -> None:
     if r.get("reason"):
         p.text(r["reason"], left, 502, w, MIN_SIZE, color=TEXT2, maxh=60)
         return
+    if r.get("missing_reason"):
+        _revenue_missing(r, p)
+        return
     rows = r["rows"]
     columns = [
         [(row["value"], " ".join([row["label"], citation_text(row["refs"])]).strip(), HISTORY)]
@@ -944,6 +949,30 @@ def _revenue(r: Data, p: Pen) -> None:
         color = TEXT2 if g is None or g == 0 else BUY_TEXT if g > 0 else SELL_TEXT
         p.text(row["growth_label"], x, bottom + 18, step, MIN_SIZE, True, color, maxh=16, align=1)
     _notes(p, r["notes"], left, 600, w, 30, "omzet")
+
+
+def _revenue_missing(r: Data, p: Pen, *, measure: bool = False) -> float:
+    """Een onvolledige omzetreeks als tekst; bedragen en groei blijven bij hun boekjaar."""
+    if not r.get("missing_reason"):
+        return 0
+    top = 502.0
+    for row in r["rows"]:
+        if row["value"] is None:
+            continue
+        label = (
+            f"{row['year']} · {row['label']} {citation_text(row['refs'])}"
+            f" · groei {row['growth_label']}"
+        )
+        top += p.text(label, 660, top, 184, MIN_SIZE, color=TEXT2, maxh=1000, measure=measure) + 4
+    top += p.text(
+        r["missing_reason"], 660, top, 184, MIN_SIZE, color=TEXT2, maxh=1000, measure=measure
+    )
+    if r["notes"]:
+        top += 4
+        if not measure:
+            _notes(p, r["notes"], 660, top, 184, 30, "omzet")
+        top += 30
+    return top
 
 
 def _key_figures(rows: list[Data], p: Pen) -> None:

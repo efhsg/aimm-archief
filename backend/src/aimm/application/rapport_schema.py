@@ -808,8 +808,8 @@ def _omzet(ctx: _Context, boekjaren: list[Document]) -> Data:
             {
                 "year": label,
                 "value": None if waarde is None else float(waarde.value) / deler,
-                # De lacune staat in de kolom van het boekjaar zelf.
-                "label": ontbreekt("omzet")
+                # Uitleg hoort onder de reeks, nooit in een smal staaflabel.
+                "label": "—"
                 if waarde is None
                 else f"{float(waarde.value) / deler:.1f}".replace(".", ","),
                 # Alleen een getoond boekjaar krijgt een bronnummer (geen ongebruikte bron op p. 5).
@@ -823,7 +823,18 @@ def _omzet(ctx: _Context, boekjaren: list[Document]) -> Data:
             }
         )
     valuta = (getoond[-1].currency if getoond else None) or ctx.valuta
-    return {"rows": rijen, "unit": f"{naam} {valuta}".strip(), "notes": _noten(noten)}
+    ontbrekende_jaren = [str(r["year"]) for r in rijen if r["value"] is None]
+    return {
+        "rows": rijen,
+        "unit": f"{naam} {valuta}".strip(),
+        "notes": _noten(noten),
+        "missing_reason": ontbreekt(
+            "netto-omzet (" + ", ".join(ontbrekende_jaren) + ")",
+            "niet vastgelegd in het gekoppelde snapshot",
+        )
+        if ontbrekende_jaren
+        else None,
+    }
 
 
 def _kerncijfer(m: Maat, opmaak: Any) -> Data:

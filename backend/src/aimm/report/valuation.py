@@ -198,6 +198,15 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
     t("3", 551, 814, 14, 8.5, color=MUTED, maxh=11, align=2)
 
 
+def _path_summary(data: Data) -> str:
+    return " · ".join(
+        f"{row['label']} {number(row['value'])}×"
+        if row["value"] is not None
+        else f"Nog geen omslag voor {row['label']}: de analyse bevat geen bruikbare waarde."
+        for row in data.get("paths", [])
+    )
+
+
 def _curve_summary(v: Data) -> str:
     data = v["curve"]
     summary = []
@@ -209,6 +218,8 @@ def _curve_summary(v: Data) -> str:
             summary.append(
                 "Historie " + number(history["low"]) + "–" + number(history["high"]) + "×"
             )
+    if paths := _path_summary(data):
+        summary.append("Omslag per pad · " + paths)
     return " · ".join(summary + v["notes"] + data["limitations"])
 
 
@@ -216,12 +227,7 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
     data = v["curve"]
     points = data["points"]
     t = p.text
-    paths = " · ".join(
-        f"{row['label']} {number(row['value'])}×"
-        if row["value"] is not None
-        else f"Nog geen omslag voor {row['label']}: de analyse bevat geen bruikbare waarde."
-        for row in data.get("paths", [])
-    )
+    paths = _path_summary(data)
     bottom, top, left, right = 474.0, 302 + TILES, 85, 537
     notes = list(v["notes"])
     # De verkoopmaatstaf van Basis staat bij nu, historie, model en de omslagankers.

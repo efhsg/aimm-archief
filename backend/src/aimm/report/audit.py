@@ -276,36 +276,69 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
 def _risks(view: Data, p: Drawing, top: float, bottom: float) -> float:
     """Volledige oordelen en voorbehouden; alleen bij een volle pagina op zinsgrenzen inkorten."""
     p.text("VERANTWOORDING · Oordelen O en volgmoment M", 30, top, 535, 10.5, True, BLUE, maxh=16)
-    entries = [
-        "<b>"
-        + escape(row["name"] + (" M" if row["signal"] == "M" else ""))
-        + "</b> "
-        + escape(row["detail"] + " " + citation_text(row["source_refs"]))
-        for row in view["risks"]
-    ]
-    rows = [entries[i : i + 2] for i in range(0, len(entries), 2)]
-    heights = [
-        max(
-            p.text(content, 30, 0, 262, 7.5, maxh=10000, measure=True, markup=True)
-            for content in row
-        )
-        for row in rows
-    ]
+    entries = []
+    for row in view["risks"]:
+        label = "<b>" + escape(row["name"] + (" M" if row["signal"] == "M" else "")) + "</b> "
+        content = label + escape(row["detail"] + " " + citation_text(row["source_refs"]))
+        fallback = label + "De volledige toelichting past niet op deze pagina."
+        entries.append((content, fallback))
     top += 17
-    remaining = max(0, bottom - top - 3 * len(rows))
-    limits = [0.0] * len(rows)
-    # Korte rijen geven hun ongebruikte ruimte terug aan langere rijen.
-    for count, i in enumerate(sorted(range(len(rows)), key=heights.__getitem__)):
-        limit = min(heights[i], remaining / (len(rows) - count))
-        limits[i] = limit
-        remaining -= limit
-    for row, limit in zip(rows, limits, strict=True):
-        used = max(
-            p.text(content, 30 + col * 273, top, 262, 7.5, maxh=limit, markup=True)
-            for col, content in enumerate(row)
-        )
-        top += used + 3
-    return top
+    ends = []
+    # Elke kolom gebruikt haar eigen hoogte, zonder ruimte te verliezen aan de andere kolom.
+    for col in range(2):
+        column = entries[col::2]
+        if not column:
+            continue
+        heights = [
+            p.text(content, 30, 0, 262, 7.5, maxh=10000, measure=True, markup=True)
+            for content, _ in column
+        ]
+        limits = [
+            min(height, p.text(fallback, 30, 0, 262, 7.5, maxh=10000, measure=True, markup=True))
+            for height, (_, fallback) in zip(heights, column, strict=True)
+        ]
+        gap = 3.0 if sum(heights) + 3 * len(column) <= bottom - top else 1.5
+        remaining = max(0, bottom - top - gap * len(column) - sum(limits))
+        # Reserveer eerst een leesbare kop met uitleg voor elk item. Besteed de rest aan
+        # hele alinea's, de kortste eerst. Daarna delen overlopende alinea's de ruimte
+        # die hun daadwerkelijk passende zinnen gebruiken.
+        for i in sorted(range(len(column)), key=heights.__getitem__):
+            extra = heights[i] - limits[i]
+            if extra <= remaining:
+                limits[i] = heights[i]
+                remaining -= extra
+        for i, (content, fallback) in enumerate(column):
+            if limits[i] < heights[i]:
+                used = p.text(
+                    content,
+                    30,
+                    0,
+                    262,
+                    7.5,
+                    maxh=limits[i] + remaining,
+                    measure=True,
+                    markup=True,
+                    fallback=fallback,
+                )
+                remaining += limits[i] - used
+                limits[i] = used
+        cursor = top
+        for (content, fallback), limit in zip(column, limits, strict=True):
+            cursor += (
+                p.text(
+                    content,
+                    30 + col * 273,
+                    cursor,
+                    262,
+                    7.5,
+                    maxh=limit,
+                    markup=True,
+                    fallback=fallback,
+                )
+                + gap
+            )
+        ends.append(cursor)
+    return max(ends, default=top)
 
 
 def _source_label(row: Data) -> str:
