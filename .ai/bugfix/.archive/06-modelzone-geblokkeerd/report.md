@@ -5,7 +5,7 @@
 **Herkomst:** code op `main`, alleen gelezen; geldt voor elk aandeel met een geblokkeerde modelzone.
 **Git-basis bij onderzoek:** `8cb63c8`
 **Ontwerp:** [design.md](design.md), naar canvas [Analyse: modelzone geblokkeerd](https://claude.ai/artifact/NsR4rRs7BJhkbZRE1n679c#artboard-Geblokkeerd);
-[Schermen en huisstijl](../../../.claude/rules/ui.md)
+[Schermen en huisstijl](../../../../.claude/rules/ui.md)
 
 ## Symptoom
 
@@ -138,3 +138,60 @@ een tabel stond.
   (`artifacts/verify-invoerbehoud-20261202T123116Z.log`). `sh scripts/check.sh` geeft exit 0 en
   "LAAG 1 GESLAAGD".
 - R2-F2 en R2-F3 zijn niet blokkerend en vielen buiten deze herstelronde; ik heb ze niet gewijzigd.
+
+<!-- promptmanager-loop-run-trace run=279 -->
+### Runspoor looprun #279
+
+Dit runspoor vat het opgeslagen bewijs van looprun #279 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 279
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-279-06-modelzone-geblokkeerd` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `9ab02c591214`, spec `0d6671042516`
+
+#### Release
+
+- Releasecommit: `31d8542629d4`
+- Mergecommit: `82e561d35f20`
+- Gedeployde commit: `82e561d35f20`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `9ab02c591214`, spec `0d6671042516`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `9ab02c591214`, spec `0d6671042516`
+- Eerdere controlerondes: 2
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 4, gecontroleerde versie inhoud `994763d47bb1`, spec `0d6671042516`, bevindingen: 7
+  - hoog: Een opgeslagen run met het gemelde buffertekort toont '446509170' nog in de zichtbare prijsladder: 'analysis\_read.py:331' en 'decision.py:42' geven dezelfde redenen door aan koopgrens en houdprijs, waarna 'statusText' ze letterlijk toont, terwijl de browserproef in 'scripts/invoerbehoud.mjs:253' en…
+  - hoog: Een rapportwaardige analyse met uitgeschakelde houdgrens en bruikbare IRR krijgt volgens 'decision.py:49' en ':57' de status 'niet van toepassing' en behoudt haar q-toets, maar de nieuwe voorwaarde behandelt haar als geblokkeerd en vervangt zowel de rendementszin en q-badge als de primaire actie 'R…
+  - hoog: Bij een run met bijvoorbeeld een buffertekort bij Opening en een financieringstekort in Jaar 1 moet elk bedrag zijn opgeslagen tekortsoort behouden, maar één financieringstekort bepaalt de kop van de hele tabel en de cellen tonen alleen bedragen, waardoor het buffertekort als financieringstekort ve…
+  - hoog: Erwin kan in een verse acceptatieomgeving geen geblokkeerde analyse openen voor de ontwerpvergelijking, omdat '.promptmanager/acceptance-start.sh:124' voor dit dossier alleen de standaardseed draait, die volgens 'use\_cases.py:253' uitsluitend een fictief aandeel met notering aanmaakt, en de browser…
+  - middel: Bij een blokkade door alleen een beslissende lacune, zoals 'Schuldverval is onbekend' in 'test\_analytics.py:461', blijft de reden zichtbaar, maar ontbreekt de gevraagde link 'Nieuwe analyse' onder de status doordat die alleen bij minstens één liquiditeitstekort wordt weergegeven.
+  - middel: Een opgeslagen tekort van '0.0000008' verschijnt naast het opgemaakte tabelbedrag alsnog als ruwe reden 'buffertekort van 8E-7', omdat 'returns.py:238' de 'Decimal' direct in de tekst zet en het patroon voor overige redenen geen exponentnotatie herkent.
+  - middel: Tussen 481 en 819 px kunnen de knoppen naast de kop blijven staan doordat '.card-h' op beschikbare ruimte afbreekt en '.analysis-actions' pas bij 480 px de volle breedte krijgt, terwijl 'design.md:15' de knoppen bij alle breedtes onder 820 px onder de kop plaatst.
+  - Tegelijk met de controles (item #4777): controles green in 78 s, review in 161 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `f4f37395f17d`, spec `0d6671042516`, bevindingen: 3
+  - hoog: Bij een opgeslagen run met een tekort én de beslissende lacune ‘Kredietvoorwaarden ontbreken bij een verwacht buffertekort van 5000000.’ moet de lacune onder de tabel blijven staan, maar het nieuwe patroon op regel 37 herkent het fragment ‘buffertekort van 5000000.’ en verwijdert daardoor de hele t…
+  - middel: Bij een blokkade door alleen ‘Schuldverval is onbekend.’, het geval uit 'backend/tests/test\_analytics.py:461', hoort onder de badge een link naar Nieuwe analyse te staan, maar de link staat binnen de voorwaarde 'short.length \> 0' en verschijnt daardoor alleen als er een tekort is.
+  - middel: Bij een geblokkeerde analyse op 800 px kunnen beide knoppen naast een korte analysekop blijven staan omdat '.card-h' pas afbreekt als de inhoud niet past en '.analysis-actions' alleen tot 480 px de volle breedte krijgt, terwijl 'design.md:15' de knoppen bij elke breedte onder 820 px onder de kop pl…
+  - Tegelijk met de controles (item #4784): controles green in 82 s, review in 110 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `9ab02c591214`, spec `0d6671042516`, bevindingen: 2
+  - middel: Bij een analyse die alleen door een lacune is geblokkeerd, zoals ‘Kredietvoorwaarden ontbreken’ in de acceptatieproef, hoort de link ‘Nieuwe analyse’ onder de badge te staan, maar de voorwaarde 'short.length \> 0' verbergt de link wanneer alle liquiditeitsmomenten toereikend zijn.
+  - middel: Bij een geblokkeerde analyse op 800 px moeten de knoppen volgens 'design.md:15' onder de kop staan, maar '.card-h' houdt een korte kop en de knoppen op dezelfde rij zolang ze passen, omdat '.analysis-actions' pas bij 480 px de volle breedte krijgt.
+  - Tegelijk met de controles (item #4791): controles green in 81 s, review in 73 s
+
+#### Acceptatieproeven
+
+- Versie `31d8542629d4`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-02 13:46:48: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

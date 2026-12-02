@@ -4,7 +4,7 @@
 (https://claude.ai/artifact/NsR4rRs7BJhkbZRE1n679c), artboard ‘Analyse: modelzone geblokkeerd’ (`Geblokkeerd`).
 - Bij een verschil met het canvas wint dit bestand; het [rapport](report.md) wint van beide.
 - Bedragen op het artboard komen van Analyse nr. 1 van Ahold op aimm-dev (2 dec 2026); `[haken]` is een voorbeeld.
-- Stijl, tokens, badges en getallen: [ui.md](../../../.claude/rules/ui.md). Alleen de uitkomst bovenaan de analyse
+- Stijl, tokens, badges en getallen: [ui.md](../../../../.claude/rules/ui.md). Alleen de uitkomst bovenaan de analyse
   verandert; scenario’s, gewichten en aannames eronder blijven zoals nu.
 
 ## Indeling
