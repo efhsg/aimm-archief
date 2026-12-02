@@ -608,7 +608,7 @@ assert len(verklaring) == 163
 aannames["kasbrugafwijking"] = {"waarde": True, "reden": verklaring}
 run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
                            snapshot_id=snapshot.id).run
-assert run.calculation_version == 9
+assert run.calculation_version == 10
 toets = run.uitvoer["kasbrugtoets"]
 assert toets["gerealiseerd"]["status"] == "bruikbaar", toets
 assert toets["gerealiseerd"]["waarde"] == 2220000000, toets
@@ -1108,7 +1108,7 @@ runtime = Runtime(load_settings())
 try:
     gelezen = rapport._lees(runtime.dossier, UUID(sys.argv[1]), UUID(sys.argv[2]))
     run = gelezen.run
-    assert run.calculation_version == 9
+    assert run.calculation_version == 10
     uitvoer = run.uitvoer
     cellen = uitvoer["gevoeligheidsraster"]["cellen"]
     assert len(cellen) == 25
@@ -1209,7 +1209,7 @@ from decimal import Decimal
 
 api = json.loads(sys.stdin.readline(), parse_float=Decimal)
 paginas = [" ".join(p.split()) for p in sys.stdin.read().split("\f")[:-1]]
-assert api["rekenversie"] == 9, api["rekenversie"]
+assert api["rekenversie"] == 10, api["rekenversie"]
 controle = api["broncontrole"]
 assert controle["status"] == "bruikbaar", controle
 posten = controle["posten"]
@@ -1491,7 +1491,7 @@ proef = {w["concept"] + "@" + str((w["period"] or {}).get("label") or w["on_date
          for w in json.loads(request("/snapshots/" + snapshot)[2])["values"]}
 koers, aandelen, omzet = proef["slotkoers@" + dag], proef["aandelen_uitstaand@" + dag], proef["netto_omzet@2025"]
 
-assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ouder, snapshot, 9), detail
+assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ouder, snapshot, 10), detail
 assert oud["rekenversie"] == 4, oud["rekenversie"]
 p0 = detail["p0_bron"]
 assert p0["verwijzing"] == {"snapshot": "slotkoers", "datum": dag}, p0
@@ -1538,7 +1538,7 @@ assert nieuw[0] == 201, nieuw
 herrekend_id = json.loads(nieuw[2])["id"]
 herrekend = json.loads(request("/analyses/" + herrekend_id)[2])
 assert (herrekend["rekenversie"], herrekend["snapshot_id"], herrekend["ouder_id"]) == (
-    8, eigen, ouder), herrekend
+    10, eigen, ouder), herrekend
 geweigerd = request("/analyses", {"ouder_id": herrekend_id, "snapshot_id": eigen})
 assert geweigerd[0] == 422, geweigerd
 assert json.loads(geweigerd[2])["detail"] == (
@@ -1552,7 +1552,7 @@ expect "NIEUWE ANALYSE"
 na_run=$(awk '/^NIEUWE ANALYSE/ {print $3}' "$out")
 run_url "Nieuwe analyse, variant van een ouder onder v5 (klik Rapport maken)" "$security_id" "$na_run"
 na_herrekend=$(awk '/^NIEUWE REKENVERSIE/ {print $3}' "$out")
-run_url "Ouder onder v4 op eigen snapshot, nu rekenversie 9 (klik Rapport)" "$security_id" "$na_herrekend"
+run_url "Ouder onder v4 op eigen snapshot, nu rekenversie 10 (klik Rapport)" "$security_id" "$na_herrekend"
 must dc exec -T api aimm analyse herhaal "$na_run"
 expect "0 verschillen"
 }
@@ -1689,7 +1689,7 @@ assert {veld: Decimal(waarde) for veld, waarde in profiel.items()} == {
 }, profiel
 with open(sys.argv[2]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 9, analyse["rekenversie"]
+assert analyse["rekenversie"] == 10, analyse["rekenversie"]
 assert Decimal(analyse["samenvatting"]["q"]) == Decimal(profiel["q"])
 assert Decimal(analyse["houdgrens"]["waarde"]) == Decimal(profiel["houdgrens"])
 for veld in ("houdgrens", "houdprijs", "modelzone"):
@@ -1740,7 +1740,7 @@ aannames |= {
          "reden": reden + " Koopnorm boven de centrale IRR."},
         {"waarde": {"naam": "Financiering Tesco-overname", "wijzigingen": {
             "beslissende_lacunes": ["Financiering van de Tesco-overname niet vastgesteld."]}},
-         "reden": reden + " Ontbrekende financiering blokkeert de koopgrens."},
+         "reden": reden + " Financiering als voorbehoud bij de berekende modelzone."},
     ],
 }
 print(json.dumps(aannames))
@@ -1754,7 +1754,7 @@ import json, sys
 from decimal import ROUND_HALF_UP, Decimal
 with open(sys.argv[1]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 9, analyse["rekenversie"]
+assert analyse["rekenversie"] == 10, analyse["rekenversie"]
 assert analyse["modelzone"]["waarde"] == "KOPEN", analyse["modelzone"]
 p0 = Decimal(analyse["samenvatting"]["p0"])
 uitkering = analyse["uitkeringsrendement"]
@@ -1769,19 +1769,21 @@ assert totaal["status"] == "bruikbaar", totaal
 waarde = Decimal(totaal["waarde"])
 assert binnen(waarde, verwacht), (totaal, verwacht)
 assert (totaal["periode"], totaal["grondslag"]) == ("2026", "aangekondigd"), totaal
-houden, blokkade = analyse["gevoeligheden"]
+houden, voorbehoud = analyse["gevoeligheden"]
 verwacht_zone = {
     "Hogere koopnorm": {"waarde": "HOUDEN", "status": "bruikbaar", "redenen": []},
-    "Financiering Tesco-overname": {"waarde": None, "status": "geblokkeerd",
+    "Financiering Tesco-overname": {"waarde": "KOPEN", "status": "bruikbaar",
         "redenen": ["Financiering van de Tesco-overname niet vastgesteld."]},
 }
-assert [houden["naam"], blokkade["naam"]] == list(verwacht_zone), (houden, blokkade)
-for rij in (houden, blokkade):
+assert [houden["naam"], voorbehoud["naam"]] == list(verwacht_zone), (houden, voorbehoud)
+for rij in (houden, voorbehoud):
     irr = rij["irr"]
     assert irr["waarde"] is not None and irr["status"] == "bruikbaar" and irr["redenen"] == [], rij
     Decimal(irr["waarde"])
     assert rij["modelzone"] == verwacht_zone[rij["naam"]], rij
-for rij in (houden, blokkade):
+# V10: alleen een toelichting toevoegen verandert de berekening of de zone niet.
+assert voorbehoud["irr"] == analyse["samenvatting"]["irr"], voorbehoud
+for rij in (houden, voorbehoud):
     print(rij["naam"], "IRR", rij["irr"], "modelzone", rij["modelzone"])
 scherm = (waarde * 100).quantize(Decimal(".01"), ROUND_HALF_UP)
 print("Netto uitkeringsrendement", waarde, "op het scherm", str(scherm).replace(".", ",") + "%")
@@ -2175,8 +2177,8 @@ for marker, soort, bestand, positie, datum in (
     assert bron in p5, ("p. 5", bron)
     print("CITAAT GETOETST", bron)
 # Rapport-lacunes, p. 2 'Wat moet je volgen?': de modeldrempels van de run en per zoneomslag
-# van p. 1 naam, aannametekst en zone bij een nieuwe analyse; de geblokkeerde Tesco-variant
-# (geen zoneomslag) staat niet in de volgtabel.
+# van p. 1 naam, aannametekst en zone bij een nieuwe analyse; het Tesco-voorbehoud houdt
+# onder v10 dezelfde zone en staat dus niet als zoneomslag in de volgtabel.
 volgtabel = p2.split("3 · Wat moet je volgen?", 1)[1]
 assert f"elke slotkoers slotkoers tegen K(q) (M) op of onder {euro(s['koopgrens']['waarde'])} KOPEN (M)" in volgtabel, volgtabel
 assert re.search(r"elke slotkoers slotkoers tegen K\(houdgrens\) \(M\) boven €[\d.]+,\d\d VERKOPEN \(M\)", volgtabel), volgtabel
@@ -2203,7 +2205,7 @@ for g in analyse["gevoeligheden"]:
     omslagen += 1
     print("VOLGTABEL GETOETST", verwacht)
 assert omslagen >= 2, ("minstens Hogere koopnorm en Lagere verkoopwaardering", omslagen)
-assert "Tesco" not in volgtabel, ("p. 2", "geblokkeerde Tesco-variant in de volgtabel")
+assert "Tesco" not in volgtabel, ("p. 2", "Tesco-voorbehoud zonder zoneomslag in de volgtabel")
 print("RAPPORT GETOETST", s["id"])
 print("Later snapshot", snapshots["later"]["peildatum"], "slotkoers",
       snapshots["run"]["slotkoers"]["waarde"], "→", snapshots["later"]["slotkoers"]["waarde"],
@@ -2852,7 +2854,7 @@ def staat(tekst, waar=p1, wat="p. 1"):
     assert tekst in waar, (wat, tekst, waar[:3000])
     print("P1 GETOETST" if waar is p1 else "GETOETST", tekst)
 
-assert run["versie"] == 9, ("rekenversie", run["versie"])
+assert run["versie"] == 10, ("rekenversie", run["versie"])
 # Spec 1 en Ahold: de opgeslagen underlying marge 2025 is 4,0% ± 0,1 pp (Q4 2025 Summary Report, p. 3).
 jaren = {j["jaar"]: j["m"] for j in run["jaren"]}
 marge = jaren["2025"]["underlying_marge"]
@@ -3070,8 +3072,8 @@ else:
     print("OMSLAG GETOETST", model[1], kopen and kopen[1], houden and houden[1])
 staat("F feit · M model · O oordeel · verdieping en bronnen p. 2–5")
 # Voetnoten p. 2 en p. 3: de rekenversie van de run.
-staat("M = run (rekenversie 9)", p2, "p. 2")
-staat("uit de run (rekenversie 9)", p3, "p. 3")
+staat("M = run (rekenversie 10)", p2, "p. 2")
+staat("uit de run (rekenversie 10)", p3, "p. 3")
 
 # Spec 5 en palet: lettergrootte van p. 1 en de Negatief-kleur, uit de paginastromen.
 pdf = open(pdfpad, "rb").read()
