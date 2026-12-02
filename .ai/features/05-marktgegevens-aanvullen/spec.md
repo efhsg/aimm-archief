@@ -27,10 +27,10 @@ alleen het snapshot ([architectuur](../../../.claude/rules/architecture.md)). He
    (PDF, HTML of tekst), het letterlijke brongetal, de vindplaats (rij en kolom of citaat), een eventuele omzetting
    en een reden met de gekozen index, bronsector en maatstaf of tariefschijf en jaarkolom waar van toepassing.
 3. **Bewijzen en vastleggen.** AIMM haalt elke bron-URL zelf op via de bestaande route (brontype statistiek), wacht op
-   de extractie en zoekt zonder tweede AI-beurt de eerste passage die het brongetal op de opgegeven vindplaats
-   bevat. AIMM controleert dat dit brongetal, na de opgegeven omzetting waar nodig, gelijk is aan de vast te leggen
+   de extractie en zoekt zonder tweede AI-beurt de eerste passage die het brongetal bevat; de reden noemt rij,
+   kolom of schijf. AIMM controleert dat dit brongetal, na de opgegeven omzetting waar nodig, gelijk is aan de vast te leggen
    waarde. Daarna legt AIMM de waarneming met de passagepositie, de notering op P en de reden van de zoekbeurt vast.
-   Een begrip zonder opgehaalde bron, zonder brongetal op de opgegeven vindplaats, met een waarde die niet
+   Een begrip zonder opgehaalde bron, zonder passage met het brongetal, met een waarde die niet
    overeenkomt met het brongetal en de eventuele omzetting, of met publicatiedag na P wordt niet vastgelegd.
    Weigeringen gaan per begrip terug naar de beurt, hooguit twee keer; een volgende beurt vraagt alleen de
    begrippen die dan nog ontbreken. Een bron- of extractiefout heet zo in de reden.
