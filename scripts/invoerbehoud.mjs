@@ -7,7 +7,8 @@
 //    herlezing en bij Opnieuw proberen, en verstuurt daarna precies die invoer;
 // 4. een nieuwe analyse met HTTP 503 op de herlezing daarna: getoonde ouder is de verzonden
 //    ouder, de snapshotkeuze blijft tijdens "Bezig…" staan, en primaire knop en melding over
-//    een later snapshot volgen de serververgelijking uit het POST-antwoord.
+//    een later snapshot volgen de serververgelijking uit het POST-antwoord. Een opgeslagen run
+//    met geblokkeerde modelzone toont de badge, het buffertekort in mln en geen ruwe bedragen.
 // 5. verwijderen van een analyse of snapshot op 375 px (snapshot-analyse-verwijderen): het open
 //    blok past in de breedte; een intussen opgeslagen variant laat na bevestiging alles staan en
 //    het nieuwe blok noemt haar; na verwijderen lezen Snapshots, Analyse en overzicht opnieuw, en
@@ -252,6 +253,7 @@ async function analysis(page) {
     koersdatum: snapshot.peildatum, p0: "10", valuta: "EUR", q: "0.1", verkoopmethode: null, koopgrens: {}, irr: {},
     q_bij_p0: "gehaald", ouder_nummer: ouder ?? null, gewijzigde_aannames: [], uitkomst: null, keuze: null,
   });
+  const extras = new Map();
   const detail = (head) => ({
     samenvatting: head, effect_id: securityId, snapshot_id: head.snapshot_id, ouder_id: null, rekenversie: 5,
     contractversie: "1", methode: {}, h: 5, n: 10, eigenvermogenskosten: "0.08", p0_bron: {}, opening: {},
@@ -259,7 +261,7 @@ async function analysis(page) {
     omslag_k_e: null, k_e_zoekinterval: null, k_e_zoekinterval_bron: null, stress: null, p_fcfe_toets: null,
     houdgrens: {}, houdprijs: {}, modelzone: {}, zonevergelijking: null, uitkeringsrendement: {}, gevoeligheden: {},
     scenarios: [], multiples: { historie: [], kw_band: {}, ev_band: {}, laatste_jaar: null, bij_p0: {}, op_h: {} },
-    invoerverschillen: [], effect: [], aanbevelingen: [], beslissingen: [],
+    invoerverschillen: [], effect: [], aanbevelingen: [], beslissingen: [], ...extras.get(head.id),
   });
   const r5 = summary(5, s21);
   let runs = [r5];
@@ -377,6 +379,49 @@ async function analysis(page) {
   await expect(notice).toHaveCount(0, timeout);
   await expect(report).toHaveClass(/btn-primary/);
   await expect(open).not.toHaveClass(/btn-primary/);
+
+  // Bugfix 06-modelzone-geblokkeerd: badge, tekorttabel in mln, Nieuwe analyse primair.
+  const zone = { status: "geblokkeerd", redenen: [
+    "Negatief: Jaar 1: buffertekort van 446509170.00000000.", "Basis: Jaar 2: buffertekort van 120000000.00000000.",
+    "Beslissende lacune: opening.cash.", "Kredietvoorwaarden ontbreken bij een verwacht buffertekort van 5000000."] };
+  const pad = (...tekorten) => tekorten.map((tekort, jaar) => ({ jaar, cash: "0", buffer: "0", ruimte: "0",
+    soort: tekort === "0" ? "toereikend" : "buffertekort", tekort }));
+  // R1-F1: koopgrens en houdprijs dragen dezelfde redenen (decision.py) en verschijnen in de prijsladder.
+  const r10 = { ...summary(10, s27, 9), tijdstip: "2026-11-27T10:00:00Z", modelzone: zone, koopgrens: zone };
+  extras.set(r10.id, { modelzone: zone, houdprijs: zone, scenarios: [
+    { rol: "negatief", liquiditeit: pad("0", "446509170.00000000", "0") },
+    { rol: "basis", liquiditeit: pad("0", "0", "120000000.00000000") }] });
+  known.set(r10.id, r10);
+  runs = [r10, ...runs];
+  snapshotsFail = false;
+  await page.goto("about:blank");
+  await page.goto(`${base}/aandelen/${securityId}#analyse/${r10.id}`);
+  await expect(heading(10)).toBeVisible(timeout);
+  await expect(region.locator(".analysis-zone .badge")).toHaveText("geblokkeerd", timeout);
+  const shortfall = region.getByRole("table", { name: "Buffertekort per scenario en jaar, in miljoenen EUR" });
+  await expect(shortfall.getByRole("row", { name: /Negatief/ })).toContainText("446,5");
+  await expect(shortfall.getByRole("row", { name: /Negatief/ })).toContainText("geen");
+  await expect(region).toContainText("Beslissende lacune: opening.cash.");
+  // R2-F1: een lacune die een tekort noemt is geen tekortreden en blijft onder de tabel.
+  await expect(region.locator(".analysis-other-reason")).toContainText(["buffertekort van 5,0 mln."]);
+  await expect(region.locator(".analysis-actions").getByRole("button", { name: "Nieuwe analyse" })).toHaveClass(/btn-primary/);
+  await expect(report).not.toHaveClass(/btn-primary/);
+  expect(await page.getByRole("main").innerText()).not.toContain("446509170");
+  await expect(region.locator(".ladder")).toHaveAttribute("aria-label", /buffertekort van 446,5 mln/);
+
+  // R1-F2: houdgrens uitgeschakeld is geen blokkade; q-toets, rendementszin en Rapport maken blijven.
+  const off = { status: "niet van toepassing", redenen: ["Houdgrens uitgeschakeld."] };
+  const r11 = { ...summary(11, s27, 10), tijdstip: "2026-11-27T11:00:00Z", modelzone: off,
+    irr: { waarde: "0.12", status: "bruikbaar", redenen: [] }, q_bij_p0: "q gehaald" };
+  extras.set(r11.id, { modelzone: off });
+  known.set(r11.id, r11);
+  runs = [r11, ...runs];
+  await page.goto("about:blank");
+  await page.goto(`${base}/aandelen/${securityId}#analyse/${r11.id}`);
+  await expect(heading(11)).toBeVisible(timeout);
+  await expect(region.locator(".analysis-zone .badge")).toHaveText(["niet van toepassing", "q gehaald"], timeout);
+  await expect(region.locator(".analysis-sentence")).toContainText("levert het aandeel gewogen");
+  await expect(report).toHaveClass(/btn-primary/);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 

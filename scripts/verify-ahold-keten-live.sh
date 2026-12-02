@@ -64,7 +64,7 @@ kasblokken      nee rapport-kasblokken                                          
 tekstruimte nee rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina,aanbeveling-opdracht r2advies,kasblokken
 voorpagina nee rapport-voorpagina,voorpagina-opmaak,aanbeveling-opdracht,volgmoment-model r2rapport
 advies ja 19-beslissen,aanbeveling-opdracht ouderrun,marge
-usd             ja  18-analysescherm,analysescherm-ruwe-weergave                           -
+usd             ja  18-analysescherm,analysescherm-ruwe-weergave,06-modelzone-geblokkeerd  -
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
 web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
 documentverwijderen ja document-volledig-verwijderen,05-tegenhouderlabels                 -

@@ -33,8 +33,14 @@ const strings = (value?: Value) => Array.isArray(value) ? value.filter((v) => ty
 const amount = (currency: string | null, min = 2, max = min): Formatter => (value) =>
   [formatAmount(value, min, max), currency].filter(Boolean).join(" ");
 
+// Een tekort per jaar staat als onafgeronde Decimal in de reden; toon het in mln, zoals de tekorttabel.
+const shortfall = /(buffertekort|financieringstekort) van (-?\d+(?:\.\d+)?(?:E[+-]?\d+)?)\./;
+// Alleen een volledige tekortreden uit `financieringsstatus` staat al in de tabel; een lacune die een tekort noemt niet.
+const shortfallReason = new RegExp(`^(?:[^:]+: )?(?:Opening|Jaar \\d+): ${shortfall.source}$`);
+
 function reasonText(value: string): string {
-  return value.replace(/^[^:]+(?=:)/, role).replace(/\b\w+_\w+\b/g, nameOf);
+  return value.replace(/^[^:]+(?=:)/, role).replace(/\b\w+_\w+\b/g, nameOf)
+    .replace(shortfall, (_, kind: string, tekort: string) => `${kind} van ${formatAmount(String(Number(tekort) / 1e6), 1)} mln.`);
 }
 
 function sourceLocation(value: Value): string | null {
@@ -161,16 +167,17 @@ function Side({ value, path, money }: { value: Value; path: Path; money: Formatt
 const numericColumns = new Set(["Nr.", "P0", "q", "K(q)", "IRR", "Gewicht", "V0", "P[H]", "Verkoop op H",
   "M(q)", "K_s", "Omslagmultiple", "Oud", "Nieuw", "Verschil", "Slotkoers", "K/W", "EV/EBITDA", "Gewogen IRR",
   "Waarde", "Afstand"]);
+const numericColumn = (label: string) => numericColumns.has(label) || /^(Opening|Jaar \d+)$/.test(label);
 
 function Table({ label, columns, rows, kind, stack = true }: {
   label: string; columns: string[]; rows: { key: string; cells: ReactNode[]; selected?: boolean }[];
   kind?: string; stack?: boolean;
 }) {
   return <div className="table-box"><table aria-label={label} className={`table analysis-table${stack ? " table-stack" : ""}${kind ? ` analysis-${kind}-table` : ""}`}>
-    <thead><tr>{columns.map((label) => <th key={label} scope="col" className={kind !== "invoer" && numericColumns.has(label) ? "num" : undefined}>{label}</th>)}</tr></thead>
+    <thead><tr>{columns.map((label) => <th key={label} scope="col" className={kind !== "invoer" && numericColumn(label) ? "num" : undefined}>{label}</th>)}</tr></thead>
     <tbody>{rows.map(({ key, cells, selected }) =>
       <tr key={key} className={selected ? "analysis-selected" : undefined}>{columns.map((column, i) =>
-        <td key={column} data-label={column} className={kind !== "invoer" && numericColumns.has(column) ? "num" : undefined}>{cells[i]}</td>)}</tr>)}</tbody>
+        <td key={column} data-label={column} className={kind !== "invoer" && numericColumn(column) ? "num" : undefined}>{cells[i]}</td>)}</tr>)}</tbody>
   </table></div>;
 }
 
@@ -301,6 +308,12 @@ function zoneOf(value?: Value): string | null {
   return typeof zone === "string" ? zone : null;
 }
 
+// Zone of alleen de status van de modelzone; de tekortredenen staan bij de uitkomst.
+function zoneName(value?: Value): string {
+  const status = doc(value).status;
+  return zoneOf(value) ?? (typeof status === "string" ? status : missing);
+}
+
 function statusText(value?: Value): string {
   const maat = doc(value);
   const reasons = strings(maat.redenen).map(reasonText);
@@ -313,14 +326,50 @@ function usable(value?: Value): string | null {
 }
 
 function runLabel(run: AnalysisSummary): string {
-  return `nr. ${run.nummer} · ${zoneOf(run.modelzone) ?? statusText(run.modelzone)}`;
+  return `nr. ${run.nummer} · ${zoneName(run.modelzone)}`;
 }
 
 // --- Kaart 1: de gekozen analyse -------------------------------------------------------------
 
-function Outcome({ run }: { run: Analysis }) {
+// Alleen een geblokkeerde modelzone rekent geen rendement; "niet van toepassing" houdt IRR en q-toets.
+function blockedZone(run: Analysis): boolean {
+  return zoneOf(run.modelzone) === null && doc(run.modelzone).status === "geblokkeerd";
+}
+
+function Blocked({ run, onNew }: { run: Analysis; onNew: () => void }) {
+  const currency = run.samenvatting.valuta;
+  const moments = run.scenarios.map((s) => ({ rol: s.rol, pad: s.liquiditeit.map((m) => doc(m)) }));
+  const short = moments.flatMap(({ pad }) => pad.filter((m) => m.soort !== "toereikend"));
+  const financing = short.some((m) => m.soort === "financieringstekort");
+  const years = [...new Set(short.map((m) => Number(m.jaar)))].sort((a, b) => a - b);
+  const yearName = (jaar: number) => jaar === 0 ? "Opening" : `Jaar ${jaar}`;
+  const kind = financing ? "Financieringstekort" : "Buffertekort";
+  const others = strings(doc(run.modelzone).redenen).filter((reason) => short.length === 0 || !shortfallReason.test(reason));
+  return <>
+    {short.length > 0 && <>
+      <p className="analysis-blocked">Het model rekent geen rendement: in elk scenario is de geplande uitkering groter dan
+        de {financing ? "financiering" : "kas"} die het snapshot toelaat.{" "}
+        <button type="button" className="link" onClick={onNew}>Nieuwe analyse</button></p>
+      <section className="analysis-section">
+        <h3>{kind} per scenario</h3>
+        <Table label={`${kind} per scenario en jaar, in miljoenen ${currency}`} stack={false}
+          columns={[`Scenario · ${currency} mln`, ...years.map(yearName)]}
+          rows={moments.map(({ rol, pad }) => ({ key: rol, cells: [role(rol), ...years.map((jaar) => {
+            const moment = pad.find((m) => Number(m.jaar) === jaar);
+            const tekort = numberText(moment?.tekort);
+            return moment?.soort === "toereikend" || tekort === null ? <span key={jaar} className="muted">geen</span> :
+              <span key={jaar} className="mono">{formatAmount(String(Number(tekort) / 1e6), 1)}</span>;
+          })] }))} />
+      </section>
+    </>}
+    {others.map((reason, i) => <p key={i} className="analysis-other-reason">{reasonText(reason)}</p>)}
+  </>;
+}
+
+function Outcome({ run, onNew }: { run: Analysis; onNew: () => void }) {
   const head = run.samenvatting;
   const zone = zoneOf(run.modelzone);
+  const blocked = blockedZone(run);
   const irr = usable(head.irr);
   const hold = usable(run.houdgrens);
   const manual = !Array.isArray(run.p0_bron.bronnen);
@@ -328,9 +377,15 @@ function Outcome({ run }: { run: Analysis }) {
   const norms = zone === "KOPEN" ? `boven je koopnorm van ${formatPercent(head.q, 0, 2)}` :
     zone === "HOUDEN" ? `onder je koopnorm van ${formatPercent(head.q, 0, 2)}${hold ? `, boven je houdgrens van ${formatPercent(hold, 0, 2)}` : ""}` :
       zone === "VERKOPEN" ? `onder je ${hold ? `houdgrens van ${formatPercent(hold, 0, 2)}` : `koopnorm van ${formatPercent(head.q, 0, 2)}`}` : null;
+  if (blocked) return <div className="analysis-outcome">
+    <p className="analysis-zone"><span className="muted">Modelzone</span>
+      <Badge>{String(doc(run.modelzone).status)}</Badge></p>
+    <Blocked run={run} onNew={onNew} />
+  </div>;
   return <div className="analysis-outcome">
     <p className="analysis-zone"><span className="muted">Modelzone</span>
-      <strong>{zone ?? statusText(run.modelzone)}</strong>
+      {zone || typeof doc(run.modelzone).status !== "string" ? <strong>{zoneName(run.modelzone)}</strong> :
+        <Badge>{zoneName(run.modelzone)}</Badge>}
       {["q gehaald", "q niet gehaald"].includes(head.q_bij_p0) && <Badge>{head.q_bij_p0}</Badge>}</p>
     <p className="analysis-sentence">
       {irr === null ? <>{price} is het gewogen rendement niet vastgesteld: {statusText(head.irr)}.</> :
@@ -744,7 +799,7 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
   const money = amount(head.valuta);
   // `newer` bepaalt primaire knop en melding, ook als een oudere analyse open staat.
   const reportable = run.rekenversie >= 5;
-  const newPrimary = newer !== undefined || !reportable;
+  const newPrimary = newer !== undefined || !reportable || blockedZone(run);
   const latest = snapshots[0]?.id === run.snapshot_id;
   return <article className="card analysis-card" aria-labelledby={titleId}>
     <div className="card-h analysis-head">
@@ -772,7 +827,7 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
         : `Geen nieuwe analyse: nr. ${created.nummer} heeft dezelfde invoer en rekenversie (gemaakt ${formatDateTime(created.tijdstip)})`}</StatusLine>}
       {report.made && <StatusLine>Rapport van nr. {head.nummer} gemaakt · {formatDateTime(report.made)}</StatusLine>}
       {report.failure && <p role="alert">Geen rapport: {report.failure}</p>}
-      <Outcome run={run} />
+      <Outcome run={run} onNew={() => show(true)} />
       <SourceCheck run={run} />
       <PriceLadder run={run} />
       <KeyFigures run={run} />
@@ -799,18 +854,18 @@ function AdviceSummary({ run }: { run: Analysis }) {
     return <>
       <p className="muted">Aanbeveling bij deze analyse</p>
       <p>{zone ? "Nog geen aanbeveling bij deze analyse. Het rapport volgt de modelzone." :
-        `Nog geen aanbeveling bij deze analyse. Het rapport geeft geen advies: ${statusText(run.modelzone)}.`}</p>
+        `Nog geen aanbeveling bij deze analyse. Het rapport geeft geen advies: ${zoneName(run.modelzone)}.`}</p>
     </>;
   }
   const supported = advice.onderbouwing.length > 0;
   const relation = !supported ? null : advice.uitkomst === zone ? "gelijk aan de modelzone" :
-    `wijkt af van de modelzone (${zone ?? statusText(run.modelzone)})`;
+    `wijkt af van de modelzone (${zoneName(run.modelzone)})`;
   return <>
     <p className="muted">Aanbeveling bij deze analyse · {formatDate(advice.tijdstip)}{relation && ` · ${relation}`}</p>
     <p className="analysis-big">{advice.uitkomst}</p>
     <p>{advice.these}</p>
     {!supported && <p className="muted">{zone ? "Zonder onderbouwing; het rapport volgt de modelzone." :
-      `Zonder onderbouwing. Het rapport geeft geen advies: ${statusText(run.modelzone)}.`}</p>}
+      `Zonder onderbouwing. Het rapport geeft geen advies: ${zoneName(run.modelzone)}.`}</p>}
   </>;
 }
 
@@ -991,13 +1046,13 @@ function RunRows({ runs, selected }: { runs: AnalysisSummary[]; selected: string
             <span className="mono">{run.nummer}</span></a></td>
           <td>{formatDateTime(run.tijdstip)}</td><td>{origin(run)}</td>
           <td className="num"><Measure value={run.irr} format={formatPercent} /></td>
-          <td>{zoneOf(run.modelzone) ?? <Measure value={run.modelzone} />}</td><td>{run.uitkomst ?? "—"}</td>
+          <td>{zoneName(run.modelzone)}</td><td>{run.uitkomst ?? "—"}</td>
         </tr>)}
       </Fragment>)}</tbody>
     </table></div>
     <ul className="analysis-runs-list">{runs.map((run) => <li key={run.id}>
       <a href={runLink(run.id)} aria-current={run.id === selected ? "location" : undefined}>
-        <span><span className="mono">{run.nummer}</span> · {zoneOf(run.modelzone) ?? statusText(run.modelzone)} · <Measure value={run.irr} format={formatPercent} /></span>
+        <span><span className="mono">{run.nummer}</span> · {zoneName(run.modelzone)} · <Measure value={run.irr} format={formatPercent} /></span>
         <small className="muted">{formatDateTime(run.tijdstip)} · {origin(run)} · aanbeveling {run.uitkomst ?? "—"}</small>
       </a></li>)}</ul>
   </>;

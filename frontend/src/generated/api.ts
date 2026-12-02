@@ -1204,6 +1204,8 @@ export interface components {
             /** Multiplemaat */
             multiplemaat: string | null;
             horizonbrug: components["schemas"]["AnalyseDocument"] | null;
+            /** Liquiditeit */
+            liquiditeit: components["schemas"]["AnalyseDocument"][];
         };
         /**
          * AnalyseSnapshot
