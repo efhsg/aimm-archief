@@ -78,9 +78,12 @@ DEFINITIES = {
         "Capital Market Study, rubriek Market returns and market risk premium / Implied "
         "returns (ex-ante analysis), voor de STOXX Europe 600. Onderzoek daarvoor "
         "https://value-trust.com/images/valuetrust/"
-        "20251231_European_Capital_Market_Study_Website.pdf en zoek de publicatiedag "
-        "bij de betreffende editie op https://value-trust.com/news/ en het letterlijke "
-        "brongetal met context in de studie. Gebruik deze studie alleen als "
+        "20251231_European_Capital_Market_Study_Website.pdf. De uitgever vermeldt op "
+        "https://value-trust.com/news/ voor deze editie 17 de publicatiedag 10 maart 2026; "
+        "31 december 2025 is de gegevenspeildatum. Voor de oudere editie 15 met "
+        "gegevenspeildatum 31 december 2024 vermeldt dezelfde pagina 6 maart 2025. "
+        "Zoek het letterlijke brongetal met context in de toepasselijke studie. "
+        "Gebruik deze studie alleen als "
         "valuta, maatstaf en publicatiedag passen; zoek anders een toepasselijke bron."
     ),
     "wettelijk_belastingtarief": (
@@ -90,7 +93,12 @@ DEFINITIES = {
     ),
     "ongeleverde_sectorbeta": (
         "Ongeleverde sectorbèta zonder kascorrectie als centrale basis voor herlevering "
-        "met bruto D/E op marktwaarde inclusief leases. Noem de bronsector."
+        "met bruto D/E op marktwaarde inclusief leases. Noem de bronsector. "
+        "Bij het bestaande bronvoorbeeld Damodaran staat de publicatiedag van de "
+        "jaarlijkse gegevensupdate op "
+        "https://pages.stern.nyu.edu/adamodar/New_Home_Page/datacurrent.html: "
+        "Data of last full update: January 9, 2026. De maand van de dataset is geen "
+        "afzonderlijke publicatiedag. Controleer welke update bij de gekozen bron hoort."
     ),
 }
 
@@ -128,9 +136,8 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
         "Onleesbaarheid bij die tool bewijst niet dat de bron ontbreekt: AIMM haalt "
         "het document zelf op en extraheert de tekst. Verzin geen getal of citaat. "
         "Geef JSON volgens het schema. Publicatiedag moet uiterlijk P zijn. "
-        "Zoek de werkelijke publicatiedag bij de uitgever; de gegevenspeildatum van "
-        "een studie of de ingangsdatum van een tarief is geen publicatiedag. "
-        "Vul geen onbekende publicatiedag in. "
+        "De gegevenspeildatum van een studie en de ingangsdatum van een tarief zijn "
+        "iets anders dan de publicatiedag; raadpleeg daarvoor de publicatie van de uitgever. "
         "Gebruik het tarief dat op P geldt. Lever per begrip de waarde in de cataloguseenheid, "
         "de publicatiedag, de directe bron-URL, het getal letterlijk zoals op de bron en een "
         "analistenreden. Kies de toepasselijke sector, maatstaf en tariefschijf voor de "
