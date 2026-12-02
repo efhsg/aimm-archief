@@ -76,7 +76,6 @@ class MarktOmgeving(Omgeving):
         self.dossier.evidence.market_source_passage.side_effect = (
             self.evidence.market_source_passage
         )
-        self.dossier.evidence.market_source_text.side_effect = self.evidence.market_source_text
         self.dossier.evidence.extraction_source.return_value = (MagicMock(), "ref")
         self.store.passages.return_value = ("Bronkop", "Tarief 25,8%; sectorbeta 0.7", "25,8% 0.7")
         if fout == "getal":
@@ -87,9 +86,6 @@ class MarktOmgeving(Omgeving):
         self.fout = fout
         self.zoeker = MagicMock(provider="codex")
         self.zoeker.read_json.side_effect = self.zoek
-        self.beoordelaar = MagicMock(provider="codex")
-        self.beoordelaar.read_json.side_effect = self.beoordeel
-        self.bewijsvragen: list[dict[str, Any]] = []
         self.posities: dict[str, int] = {}
         self.bronnen = marktgegevens.MarktBronnen(
             self.securities,
@@ -99,7 +95,6 @@ class MarktOmgeving(Omgeving):
             MagicMock(),
             MagicMock(),
             self.zoeker,
-            self.beoordelaar,
         )
         monkeypatch.setattr(use_cases, "add_document_from_url", self.document)
         monkeypatch.setattr(use_cases, "run_extraction", self.extractie)
@@ -189,15 +184,6 @@ class MarktOmgeving(Omgeving):
             reason="tekst onleesbaar" if self.fout == "extractie" else None,
         )
 
-    def beoordeel(self, schema: dict[str, object], prompt: str) -> HeadlessReading:
-        assert not self.actief
-        self.bewijsvragen.append(json.loads(prompt.split("\n", 1)[1]))
-        if self.fout == "beoordeling":
-            return HeadlessReading(reason="provider onderbroken")
-        if self.fout == "beoordeling_json":
-            return HeadlessReading({"reden": "Geen oordeel"})
-        return HeadlessReading({"toepasselijk": True, "reden": "Passage staaft het begrip."})
-
     def waarneming(self, *args: Any, reference_date: date, market_listings: Any) -> None:
         assert reference_date == P
         assert market_listings.eodhd == self.listing and market_listings.currency == "EUR"
@@ -254,6 +240,14 @@ def test_alleen_ontbrekende_begrippen_en_analyse_met_herselectie(
     assert all(c["land_van_vestiging"] == "Netherlands" for c in env.zoekvragen[0]["begrippen"])
     assert all(d.source_type == "statistiek" for d in env.documenten)
     assert len(env.urls) == 2
+    env.zoeker.read_json.assert_called_once()
+    assert len(env.vragen) == 1
+    for observation in env.observations[3:]:
+        assert observation.reason.startswith(
+            "Sector Retail; tarief / 100, sectorbeta zonder kascorrectie.\nBrongetal: "
+        )
+        assert "Broncontext: Tarief 25,8%; sectorbeta 0.7" in observation.reason
+        assert "\nKolom: " in observation.reason and "\nOmzetting: " in observation.reason
     assert (
         env.snapshot.id != oud.id
         and env.opdracht.snapshot_id == env.runs[0].snapshot_id == env.snapshot.id
@@ -270,8 +264,6 @@ def test_alleen_ontbrekende_begrippen_en_analyse_met_herselectie(
         ("bron", "Bronfout"),
         ("extractie", "Extractiefout"),
         ("waarde", "Waarde komt niet overeen"),
-        ("beoordeling", "Bewijsbeoordeling mislukt"),
-        ("beoordeling_json", "Ongeldige JSON voor bewijsbeoordeling"),
     ],
 )
 def test_weigering_per_begrip_geen_waarneming_of_analyse(
@@ -384,132 +376,3 @@ def test_herstel_vraagt_alleen_wat_na_eerdere_poging_ontbreekt(
     assert env.opdracht.status == "gereed" and len(env.observations) == 5
     assert [c["begrip"] for c in env.zoekvragen[-1]["begrippen"]] == ["ongeleverde_sectorbeta"]
     assert len(env.vragen) == 1
-
-
-@pytest.mark.parametrize(
-    "rij,kolom",
-    [
-        ("Diversified", "Unlevered beta corrected for cash"),
-        ("Diversified", "Unlevered beta"),
-        ("Retail (Grocery and Food)", "Unlevered beta corrected for cash"),
-        ("Vpb-tarief 1e schijf 19% 19%", None),
-    ],
-)
-@pytest.mark.parametrize("herstel", [False, True])
-def test_ahold_verkeerde_sectormaatstaf_of_schijf_wordt_niet_opgeslagen(
-    monkeypatch: pytest.MonkeyPatch, rij: str, kolom: str | None, herstel: bool
-) -> None:
-    begrip = "ongeleverde_sectorbeta" if kolom else "wettelijk_belastingtarief"
-    env = MarktOmgeving(monkeypatch)
-    env.security.company_name = "Koninklijke Ahold Delhaize N.V."
-    env.dossier.evidence.market_company_context.return_value["industrie"] = "Grocery Stores"
-    env.posities = {"ongeleverde_sectorbeta": 3, "wettelijk_belastingtarief": 1}
-    oorspronkelijk = env.zoek
-    fout_getal = {
-        ("Diversified", "Unlevered beta corrected for cash"): "0.65",
-        ("Diversified", "Unlevered beta"): "0.59",
-        ("Retail (Grocery and Food)", "Unlevered beta corrected for cash"): "0.69",
-        ("Vpb-tarief 1e schijf 19% 19%", None): "19%",
-    }[rij, kolom]
-    weigering = (
-        "Sector of maatstaf past niet bij supermarkten zonder kascorrectie"
-        if kolom
-        else ("De eerste schijf is niet het algemene hoogste tarief voor Nederland in 2026")
-    )
-
-    def zoek(schema: dict[str, object], prompt: str) -> HeadlessReading:
-        result = oorspronkelijk(schema, prompt)
-        assert isinstance(result.output, dict)
-        for voorstel in result.output["waarden"]:
-            beta = voorstel["begrip"] == "ongeleverde_sectorbeta"
-            voorstel.update(
-                waarde="0.65" if beta else "0.258",
-                brongetal="0.65" if beta else "25,8%",
-                broncontext="Retail (Grocery and Food)"
-                if beta
-                else "Vpb-tarief 2e schijf 25,8% 25,8%",
-                kolom="Unlevered beta" if beta else None,
-            )
-            if voorstel["begrip"] == begrip and (not herstel or len(env.zoekvragen) == 1):
-                voorstel.update(
-                    waarde=fout_getal if kolom else "0.19",
-                    brongetal=fout_getal,
-                    broncontext=rij,
-                    kolom=kolom,
-                )
-        return result
-
-    def beoordeel(schema: dict[str, object], prompt: str) -> HeadlessReading:
-        env.beoordeel(schema, prompt)
-        vraag = env.bewijsvragen[-1]
-        assert vraag["onderneming"] == env.security.company_name
-        assert vraag["bedrijfscontext"]["industrie"] == "Grocery Stores"
-        assert vraag["bedrijfscontext"]["land_van_vestiging"] == "Netherlands"
-        assert vraag["P"] == P.isoformat()
-        assert vraag["opgehaalde_brontekst"] == env.evidence.market_source_text(env.effect, uuid4())
-        assert vraag["passagepositie"] == (
-            1
-            if vraag["begrip"] == "wettelijk_belastingtarief"
-            else 2
-            if vraag["voorstel"]["broncontext"] == "Diversified"
-            else 3
-        )
-        fout = (
-            vraag["begrip"] == begrip
-            and vraag["voorstel"]["broncontext"] == rij
-            and (vraag["voorstel"]["kolom"] == kolom)
-        )
-        return HeadlessReading(
-            {
-                "toepasselijk": not fout,
-                "reden": weigering
-                if fout
-                else (
-                    "Passage staaft supermarktsector, ongeleverde bèta zonder kascorrectie"
-                    if vraag["begrip"] == "ongeleverde_sectorbeta"
-                    else "Nederland: in 2026 is 25,8% het hoogste Vpb-tarief, boven € 200.000"
-                ),
-            }
-        )
-
-    def document(*args: Any) -> DocumentAdded:
-        added = env.document(*args)
-        beta = args[6].endswith("ongeleverde_sectorbeta")
-        env.store.document.return_value = (
-            MagicMock(withdrawn_at=None, media_type="text/html" if beta else "text/plain"),
-            "ref",
-        )
-        env.store.passages.return_value = (
-            (
-                "Industry Name | Unlevered beta | Unlevered beta corrected for cash",
-                "Diversified | 0.59 | 0.65",
-                "Retail (Grocery and Food) | 0.65 | 0.69",
-            )
-            if beta
-            else (
-                "Tabel 26 Nederland 2026 Bovengrens 1e schijf € 200.000 "
-                "Vpb-tarief 1e schijf 19% 19% Vpb-tarief 2e schijf 25,8% 25,8%",
-            )
-        )
-        return added
-
-    env.zoeker.read_json.side_effect = zoek
-    env.beoordelaar.read_json.side_effect = beoordeel
-    monkeypatch.setattr(use_cases, "add_document_from_url", document)
-    env.voer_uit()
-    assert env.opdracht is not None
-    assert env.opdracht.status == ("gereed" if herstel else "mislukt")
-    assert len(env.zoekvragen) == (2 if herstel else 3)
-    for vraag in env.zoekvragen[1:]:
-        assert [c["begrip"] for c in vraag["begrippen"]] == [begrip]
-        assert weigering in vraag["begrippen"][0]["laatste_weigering"]
-    assert len(env.observations) == (5 if herstel else 4)
-    for observation in env.observations[3:]:
-        assert observation.value == (
-            Decimal("0.65") if observation.concept == "ongeleverde_sectorbeta" else Decimal("0.258")
-        )
-        assert observation.position == env.posities[observation.concept]
-        assert "Bewijsbeoordeling:" in observation.reason
-    assert len(env.vragen) == (1 if herstel else 0)
-    if not herstel:
-        assert env.opdracht.reden is not None and weigering in env.opdracht.reden

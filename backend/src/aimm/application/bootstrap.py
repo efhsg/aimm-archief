@@ -194,7 +194,6 @@ class Runtime:
             self.web_source,
             self.document_reader,
             markt or marktzoeker(settings, ai or AiSettings()),
-            self.adviesschrijver,
         )
         # Rapporten zoeken: één beurt met alleen de zoektool van de provider per zoekrun,
         # buiten een transactie (use_cases.run_report_search); de documenten haalt AIMM zelf

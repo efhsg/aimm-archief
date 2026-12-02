@@ -71,9 +71,8 @@ def importeer(runtime: Runtime, effect: UUID, omzet: str) -> None:
 class MarktZoeker:
     provider = "codex"
 
-    def __init__(self, verkeerd: str | None = None) -> None:
+    def __init__(self) -> None:
         self.vragen: list[dict[str, Any]] = []
-        self.verkeerd = verkeerd
 
     def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
         context = json.loads(text.split("\n", 1)[1])
@@ -104,68 +103,21 @@ class MarktZoeker:
             "test-zoek-cli",
             "test-zoekmodel",
         )
-        if self.verkeerd and len(self.vragen) == 1:
-            assert isinstance(antwoord.output, dict)
-            for voorstel in antwoord.output["waarden"]:
-                if voorstel["begrip"] == self.verkeerd:
-                    beta = self.verkeerd == "ongeleverde_sectorbeta"
-                    voorstel.update(
-                        waarde="0.65" if beta else "0.19",
-                        brongetal="0.65" if beta else "19%",
-                        broncontext="Diversified" if beta else "Vpb-tarief 1e schijf 19% 19%",
-                        kolom="Unlevered beta corrected for cash" if beta else None,
-                    )
         return antwoord
 
 
-class MarktBeoordelaar:
-    provider = "codex"
-
-    def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
-        vraag = json.loads(text.split("\n", 1)[1])
-        beta = vraag["begrip"] == "ongeleverde_sectorbeta"
-        belasting = vraag["begrip"] == "wettelijk_belastingtarief"
-        if beta:
-            assert "Retail (Grocery and Food) |" in vraag["opgehaalde_brontekst"]
-            assert "Unlevered beta |" in vraag["opgehaalde_brontekst"]
-            assert vraag["bedrijfscontext"]["sector"] == "Retail"
-        if belasting:
-            assert "Tabel 26" in vraag["opgehaalde_brontekst"]
-            assert "200.000" in vraag["opgehaalde_brontekst"]
-            assert vraag["bedrijfscontext"]["land_van_vestiging"] == "Netherlands"
-        passend = (
-            vraag["voorstel"]["broncontext"] == BRONCONTEXT[vraag["begrip"]]
-            if (beta or belasting)
-            else True
-        )
-        return HeadlessReading(
-            {
-                "toepasselijk": passend,
-                "reden": "Passende supermarktsector en ongeleverde kolom zonder kascorrectie"
-                if beta and passend
-                else "Algemeen hoogste Vpb-tarief Nederland 2026, boven € 200.000"
-                if belasting and passend
-                else "Verkeerde sector, maatstaf of belastingschijf"
-                if not passend
-                else "Passende valutabron",
-            }
-        )
-
-
 @pytest.mark.parametrize(
-    "lokaal,fout,notering,verkeerd",
+    "lokaal,fout,notering",
     [
-        (False, False, "standaard", None),
-        (False, False, "nasdaq", None),
-        (False, False, "historisch", None),
-        (True, False, "historisch", None),
-        (False, True, "historisch", None),
-        (False, False, "historisch", "ongeleverde_sectorbeta"),
-        (False, False, "historisch", "wettelijk_belastingtarief"),
+        (False, False, "standaard"),
+        (False, False, "nasdaq"),
+        (False, False, "historisch"),
+        (True, False, "historisch"),
+        (False, True, "historisch"),
     ],
 )
 def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915 — één keten met bron- en snapshotbewijs
-    runtime: Runtime, lokaal: bool, fout: bool, notering: str, verkeerd: str | None
+    runtime: Runtime, lokaal: bool, fout: bool, notering: str
 ) -> None:
     day = date(2026, 11, 20) if notering == "standaard" else P
     currency = "USD" if notering == "nasdaq" else "EUR"
@@ -248,10 +200,8 @@ def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915
             continue
         text = "Geen getallen" if fout else f"{begrip}: {waarde}"
         web.serve("https://bron.example/" + begrip, f"<h1>Bron</h1><p>{text}</p>".encode())
-    zoeker = MarktZoeker(verkeerd)
-    runtime.marktbronnen = replace(
-        runtime.marktbronnen, web=web, zoeker=zoeker, beoordelaar=MarktBeoordelaar()
-    )
+    zoeker = MarktZoeker()
+    runtime.marktbronnen = replace(runtime.marktbronnen, web=web, zoeker=zoeker)
     _, data = grootbedrijf()
     data = json.loads(json.dumps(data).replace(P.isoformat(), day.isoformat()))
     schrijver = Schrijver(leveringen=[data])
@@ -269,16 +219,13 @@ def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915
             assert len(dossier.evidence.snapshots(oud.company_id)) == 1
         return
     assert opdracht["status"] == "gereed", opdracht
-    assert len(schrijver.vragen) == 1 and len(zoeker.vragen) == (2 if verkeerd else 1)
-    if verkeerd:
-        assert [c["begrip"] for c in zoeker.vragen[1]["begrippen"]] == [verkeerd]
-        assert "niet toepasselijk" in zoeker.vragen[1]["begrippen"][0]["laatste_weigering"]
+    assert len(schrijver.vragen) == len(zoeker.vragen) == 1
     for concept in zoeker.vragen[0]["begrippen"]:
         if concept["begrip"] == "wettelijk_belastingtarief":
             assert concept["land_van_vestiging"] == "Netherlands"
         elif concept["begrip"] in {"risicovrije_rente", "erp", "impliciet_indexrendement"}:
             assert concept["valuta"] == currency
-    assert len(web.calls) == (2 if lokaal else 6 if verkeerd else 5)
+    assert len(web.calls) == (2 if lokaal else 5)
     with runtime.dossier() as dossier:
         run = dossier.analytics.voor_effect(effect)[0]
         nieuw = dossier.evidence.snapshot(oud.company_id, run.snapshot_id)
@@ -323,5 +270,5 @@ def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915
         for observation in observations:
             assert observation.value == Decimal(WAARDEN[observation.concept])
             if observation.concept in BRONCONTEXT:
-                assert "Bewijsbeoordeling:" in observation.reason
+                assert observation.reason.startswith("Synthetische bron:")
                 assert "Broncontext: " + BRONCONTEXT[observation.concept] in observation.reason
