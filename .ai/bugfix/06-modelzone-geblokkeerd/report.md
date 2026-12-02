@@ -47,3 +47,31 @@ Dat zijn ruwe API-waarden op het scherm (`ui.md`), en de kop is onleesbaar.
 
 De oorzaak van het buffertekort in de aannames van de eerste analyse, de tekst van de redenen in `analytics`,
 en het rapport.
+
+## Reparatie
+
+**Oorzaak.** Zoals hierboven, plus twee punten. Het leesmodel `AnalyseScenario`
+(`application/analysis_read.py`) gaf de opgeslagen liquiditeit niet door aan de API, dus de frontend
+kon geen tabel tonen. Ook de aanbevelingskaart ("Het rapport geeft geen advies: …") en de analyselijst
+plakten `statusText(run.modelzone)` met de ruwe bedragen.
+
+**Wijziging.**
+- `AnalyseScenario` krijgt `liquiditeit` uit het opgeslagen scenariodocument, zonder nieuwe berekening of
+  rekenversie. `frontend/src/generated/` is opnieuw gegenereerd met `scripts/api-types.sh`.
+- In `security-analyses.tsx` toont `Outcome` bij een modelzone met status maar zonder zone de badge,
+  de zin met de link **Nieuwe analyse**, de tabel "Buffertekort/Financieringstekort per scenario"
+  (mln via `formatAmount` met één decimaal, "geen" bij toereikend) en de overige redenen als tekstregels.
+  **Nieuwe analyse** is daar de primaire knop. `Table` zet de kolommen "Opening" en "Jaar n" rechts.
+- De lijst en de aanbevelingskaart noemen alleen de zone of de status (`zoneName`).
+- Twee klassen in `globals.css` (`--fs-3` voor de zin, `--fs-2`/tekst 2 voor de redenen).
+- `scripts/invoerbehoud.mjs` krijgt het geval uit de acceptatie (badge, "446,5" in de rij Negatief,
+  "geen", overige reden, primaire knop, geen "446509170" in `main`). `verify-select.sh` koppelt
+  `security-analyses.tsx` aan `verify-invoerbehoud`.
+
+**Controles.**
+- `sh scripts/verify-invoerbehoud.sh`: de eerste runs faalden. Eerst zat er een fout in de fixture.
+  Daarna faalde de run op `not.toContain("446509170")`, omdat de aanbevelingskaart het ruwe bedrag
+  nog toonde. Na de `zoneName`-wijziging slaagde de run met exit 0
+  (`artifacts/verify-invoerbehoud-20261202T121403Z.log`, alle GESLAAGD).
+- `sh scripts/check.sh`: exit 0, "LAAG 1 GESLAAGD" (inclusief de controle op de API-typen).
+- `verify-select.sh main` noemt ook de integratiesuite; die heb ik niet gedraaid. De server draait haar.
