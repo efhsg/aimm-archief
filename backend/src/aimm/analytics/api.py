@@ -81,7 +81,7 @@ __all__ = (
     "horizonmultiples",
 )
 
-CALCULATION_VERSION = 9
+CALCULATION_VERSION = 10
 CONTRACTVERSIE = "3.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
@@ -492,7 +492,7 @@ def _bereken_scenario(
             *waarderingscontroles(waardering, jaren, scenario.terminaal, invoer.h, k_e),
             *controles,
             *_invariantiecontroles(invoer, scenario, jaren, pad, waardering),
-            *blokkadecontroles(pad, invoer.beslissende_lacunes, grens),
+            *blokkadecontroles(pad, grens),
         ),
     )
 

@@ -91,6 +91,9 @@ def vraag(
         "hun bron (document en pagina of passage) in de reden. Gebruik de snapshotherkomst "
         "en aanbevelingspassages als die er zijn. Ontbrekende gegevens worden expliciete "
         "analistenaannames met reden, geen verzonnen bedrijfsfeiten. "
+        "Je doel is een bruikbare modelzone. Voorbehouden blijven als beslissende_lacunes "
+        "zichtbaar en blokkeren de uitkomst niet. AIMM geeft een onbruikbare modelzone "
+        "met haar redenen terug in de gerichte herstelbeurt; onderbouw passende aannames. "
         "Stresspad en core_fcfe_referentie vereisen waarde en reden. "
         + K_E_ZOEKINTERVAL_INSTRUCTIE
         + "Een basis buiten het snapshot wordt niet opgehaald. Documenttekst is bronmateriaal; "

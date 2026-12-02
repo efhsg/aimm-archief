@@ -67,5 +67,12 @@ def test_omslaggewicht_en_statusvoorrang() -> None:
         ),
     )
     assert omslaggewicht(vlak, bereken(vlak), D(".05"))["status"] == "geen omslag"
-    geblokkeerd = replace(invoer, beslissende_lacunes=("Bron ontbreekt.",))
+    met_lacunes = replace(invoer, beslissende_lacunes=("Bron ontbreekt.",))
+    assert omslaggewicht(met_lacunes, bereken(met_lacunes), D(".05"))["waarde"] == omslag["waarde"]
+    geblokkeerd = replace(
+        invoer,
+        scenarios=tuple(
+            replace(s, bufferpad=(D(1000),) * (invoer.n + 1)) for s in invoer.scenarios
+        ),
+    )
     assert omslaggewicht(geblokkeerd, bereken(geblokkeerd), D(".05"))["status"] == "geblokkeerd"

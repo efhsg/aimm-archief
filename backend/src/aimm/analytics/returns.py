@@ -247,16 +247,15 @@ def financieringsstatus(pad: tuple[Liquiditeit, ...]) -> tuple[Status, tuple[str
 
 
 def koopgrens(modelprijs: Maat, v0: Maat, lacunes: tuple[str, ...]) -> Maat:
-    """A.10: behoud de mechanische deelgrens en pas de poorten afzonderlijk toe."""
+    """A.10: behoud de deelgrens; lacunes zijn toelichting, geen blokkade."""
     redenen = tuple(dict.fromkeys((*modelprijs.redenen, *v0.redenen, *lacunes)))
     if modelprijs.status == "niet financierbaar":
         return Maat(modelprijs.waarde, modelprijs.status, redenen)
-    return Maat(modelprijs.waarde, "geblokkeerd" if redenen else "bruikbaar", redenen)
+    geblokkeerd = modelprijs.status != "bruikbaar" or v0.status != "bruikbaar"
+    return Maat(modelprijs.waarde, "geblokkeerd" if geblokkeerd else "bruikbaar", redenen)
 
 
-def blokkadecontroles(
-    pad: tuple[Liquiditeit, ...], lacunes: tuple[str, ...], grens: Maat
-) -> tuple[Controle, ...]:
+def blokkadecontroles(pad: tuple[Liquiditeit, ...], grens: Maat) -> tuple[Controle, ...]:
     """A.13: een aanwezig beletsel vereist een blokkade van K_s."""
     geblokkeerd = grens.status != "bruikbaar"
     return tuple(
@@ -266,7 +265,6 @@ def blokkadecontroles(
         for naam, aanwezig in (
             ("financieringstekort", any(moment.cash < NUL for moment in pad)),
             ("buffertekort", any(NUL <= moment.cash < moment.buffer for moment in pad)),
-            ("beslissende lacune", bool(lacunes)),
         )
     )
 
@@ -325,7 +323,8 @@ def weeg_scenarios(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Ge
             )
         )
     )
-    grens = Maat(waarde, "geblokkeerd" if redenen else "bruikbaar", redenen)
+    geblokkeerd = any(s.koopgrens.status != "bruikbaar" for s in scenarios)
+    grens = Maat(waarde, "geblokkeerd" if geblokkeerd else "bruikbaar", redenen)
     if waarde is not None and horizon.modelprijs.waarde is not None:
         controles += (
             controle("gewogen koopgrens", waarde, horizon.modelprijs.waarde, "bedrag per aandeel"),

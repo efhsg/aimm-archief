@@ -22,6 +22,7 @@ from aimm.report.canvas import (
     HexColor,
     Paragraph,
     ParagraphStyle,
+    fit_paragraph,
     pdfmetrics,
 )
 from aimm.report.fonts import register_fonts
@@ -133,12 +134,10 @@ class Pen:
                 alignment=align,
             ),
         )
-        _, h = p.wrap(w, 2000)
-        if h > maxh + 0.05:
-            raise overflow(str(text)[:100])
-        if x < 39.5 or x + w > 860.5 or y + h > 1273:
+        p, h = fit_paragraph(p, w, maxh if measure else min(maxh, 1273 - y))
+        if x < 39.5 or x + w > 860.5:
             raise ValueError("Voorpagina: tekst buiten pagina: " + str(text)[:60])
-        if not measure:
+        if not measure and h > 0:
             p.drawOn(self.canvas, x, 1273 - y - h)
         return float(h)
 
@@ -304,15 +303,13 @@ def _header(d: Data, data: Data, p: Pen) -> None:
     name, ticker = str(data["company"]), str(data["ticker"])
     title = escape(name) + f'<font color="{TEXT2}"> · {escape(ticker)}</font>'
     full = name + " · " + ticker
-    size = next((s for s in (26, 22, 18, 15, 13, MIN_SIZE) if width(full, s, True) <= 640), None)
-    if size is None:
-        raise overflow("naam")
+    size = next(
+        (s for s in (26, 22, 18, 15, 13, MIN_SIZE) if width(full, s, True) <= 640), MIN_SIZE
+    )
     # 5 eenheden onder het midden van het vak: de letters blijven binnen de bovenmarge van 25 pt.
     p.text(title, 40, 31 + (32 - size * 1.2) / 2, 640, size, True, maxh=32, markup=True)
     price = str(d["price_label"])
-    psize = next((s for s in (26, 22, 18, 15) if width(price, s, True) <= 180), None)
-    if psize is None:
-        raise overflow("koers")
+    psize = next((s for s in (26, 22, 18, 15) if width(price, s, True) <= 180), 15)
     p.text(price, 680, 31 + (32 - psize * 1.2) / 2, 180, psize, True, maxh=32, align=2)
     p.text(d["meta_left"], 40, 64, 520, 12, color=TEXT2, maxh=16)
     p.text(d["meta_right"], 560, 64, 300, 12, color=TEXT2, maxh=16, align=2)
@@ -347,9 +344,7 @@ def _advice(d: Data, p: Pen) -> None:
     else:
         text = str(a["text"])
         sizes = (30,) if " " not in text else (22, 20, 18)
-        size = next((s for s in sizes if width(text, s, True) <= 188), None)
-        if size is None:
-            raise overflow("advies")
+        size = next((s for s in sizes if width(text, s, True) <= 188), sizes[-1])
         p.text(text, 56, 146, 188, size, True, WHITE, maxh=37)
     if boundary:
         label, fill, color = boundary
@@ -635,7 +630,7 @@ def _notes(
         if p.text(text, x, y, w, MIN_SIZE, color=TEXT2, maxh=2000, measure=True) <= maxh + 0.05:
             p.text(text, x, y, w, MIN_SIZE, color=TEXT2, maxh=maxh)
             return
-    raise overflow(what)
+    p.text(text, x, y, w, MIN_SIZE, color=TEXT2, maxh=maxh)
 
 
 def _price_card(d: Data, p: Pen) -> None:
@@ -1013,7 +1008,7 @@ def _scenario_card(d: Data, p: Pen) -> None:
             p.text(s["text"], 66, 974, tw, 12, True, maxh=16)
             p.text(limit, 416 - lw, 981 - lh / 2, lw, MIN_SIZE, color=TEXT2, maxh=28)
             return
-    raise overflow("stresspad")
+    p.text(s["text"], 66, 974, 338, MIN_SIZE, maxh=16)
 
 
 def _free_left(

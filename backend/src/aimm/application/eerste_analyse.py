@@ -196,6 +196,7 @@ def uitvoer(
     schrijver: AdviesSchrijver,
 ) -> None:
     versie, model = None, None
+    laatste_run_id = None
     try:
         with open_dossier() as dossier:
             security = dossier.securities.get_security(opdracht.effect_id)
@@ -234,16 +235,25 @@ def uitvoer(
                         effect_id=opdracht.effect_id,
                         snapshot_id=opdracht.snapshot_id,
                     )
+                    zone = made.run.uitvoer.get("modelzone")
+                    herstel = isinstance(zone, dict) and zone.get("status") != "bruikbaar"
                     if dossier.eerste_analyses is None:
                         raise ValueError("Opdrachtopslag ontbreekt")
                     dossier.eerste_analyses.bewaar(
                         replace(
                             opdracht,
-                            status="gereed",
+                            status="bezig" if herstel and poging < 2 else "gereed",
                             run_id=made.run.id,
                             cli_versie=versie,
                             model=model,
                         )
+                    )
+                laatste_run_id = made.run.id
+                if herstel and poging < 2:
+                    raise ValueError(
+                        "Modelzone niet bruikbaar: "
+                        + json.dumps(zone, default=str, ensure_ascii=False)
+                        + ". Werk naar een bruikbare uitkomst met onderbouwde aannames."
                     )
                 return
             except ValueError as error:
@@ -271,5 +281,12 @@ def uitvoer(
             if dossier.eerste_analyses is None:
                 raise ValueError("Opdrachtopslag ontbreekt") from None
             dossier.eerste_analyses.bewaar(
-                replace(opdracht, status="mislukt", reden=reden, cli_versie=versie, model=model)
+                replace(
+                    opdracht,
+                    status="mislukt" if laatste_run_id is None else "gereed",
+                    run_id=laatste_run_id,
+                    reden=reden,
+                    cli_versie=versie,
+                    model=model,
+                )
             )

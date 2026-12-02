@@ -9,12 +9,13 @@ import copy
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
 from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
 
+from aimm.analytics.run_contracts import Document
 from aimm.application import rapport, rapport_schema
 from aimm.application.rapport_schema import schema8
 from aimm.evidence.contracts import (
@@ -36,6 +37,51 @@ def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
     eerste, tweede = render(schema8(invoer)), render(schema8(invoer))
     assert eerste == tweede
     assert eerste.count(b"/Type /Page\n") + eerste.count(b"/Type /Page ") == 5
+
+
+@pytest.mark.parametrize("buffer", ["0", "1000"])
+def test_rapport_komt_met_lange_lacunes_en_toont_blokkadestatus(buffer: str) -> None:
+    reden = "Schuldverval is onzeker; de analist gebruikt een expliciete aanname. " * 20
+    run = run_document(lacunes=(reden,), buffer=buffer)
+    invoer = replace(rapportinvoer(run), aanbeveling=None)
+    data = schema8(invoer)
+    assert reden in str(data)  # De volledige toelichting blijft in de verdieping.
+    if buffer == "0":
+        assert cast(Document, run["modelzone"])["status"] == "bruikbaar"
+        assert data["cover"]["zones"]["buy"] is not None
+    else:
+        assert data["cover"]["advice"]["status"] == "geblokkeerd"
+        assert data["cover"]["zones"]["note"] == "K(q) geblokkeerd"
+    invoer = replace(invoer, security=replace(invoer.security, name="Lange bedrijfsnaam " * 60))
+    assert render(schema8(invoer)).startswith(b"%PDF-")
+
+
+@pytest.mark.parametrize("vak", ["bewijs", "bronnen", "volgtabel", "broncontrole"])
+def test_rapport_kort_tekst_ook_binnen_samengestelde_vakken_in(vak: str) -> None:
+    data = schema8(rapportinvoer())
+    lang = "Een uitgebreide toelichting met herkomst en voorbehoud. " * 100
+    if vak == "bewijs":
+        data["confidence_page"]["valuation_view"]["evidence"]["lower"] = [
+            {"text": lang, "source_refs": []},
+            {"text": lang, "source_refs": []},
+        ]
+    elif vak == "bronnen":
+        data["audit_page"]["prepared"]["sources_view"][0]["items"][0]["title"] = lang
+    elif vak == "volgtabel":
+        for rij in data["business_page"]["price_quality_data"]["watch"]:
+            rij["threshold"] = lang
+        data["business_page"]["price_quality_data"]["valuation"]["note"] = lang
+    else:
+        data["source_check_page"] = {
+            "kop": "Broncontrole",
+            "uitleg": [],
+            "aantal": 6,
+            "rijen": [
+                dict.fromkeys(("post", "waarde", "zekerheid", "herkomst", "afstand", "zone"), lang)
+                for _ in range(6)
+            ],
+        }
+    assert render(data).startswith(b"%PDF-")
 
 
 def _waarde(

@@ -19,6 +19,7 @@ from aimm.report.canvas import (
     HexColor,
     Paragraph,
     ParagraphStyle,
+    fit_paragraph,
     glyph_width,
     stringWidth,
 )
@@ -85,12 +86,8 @@ class Pen:
                 alignment=align,
             ),
         )
-        _, h = p.wrap(w, 2000)
-        if h > maxh + 0.1:
-            raise ValueError(
-                "Prijs en kwaliteit: kort inhoudelijk in; tekst past niet in handoff: " + s[:100]
-            )
-        if not measure:
+        p, h = fit_paragraph(p, w, maxh if measure else min(maxh, 1123 - y))
+        if not measure and h > 0:
             p.drawOn(self.c, x, 1123 - y - h)
         return float(h)
 
@@ -493,14 +490,11 @@ def draw(c: Any, data: Data, source_page: int) -> None:
     p.text("2 · Prijs: welke verkoopmultiple is nodig?", 44, 707, 706, 15, True, maxh=22)
     ladder(p, d["valuation"], 735)
     # Gebruik de ruimte boven de voettekst en reserveer 45 punten voor de volgmelding.
-    note_height = p.text(
-        d["valuation"].get("note", ""), 44, 858, 706, 11, color=SECOND, leading=15.4, maxh=100
-    )
-    watch_shift = max(0.0, note_height - 32)
-    p.text("3 · Wat moet je volgen?", 44, 898 + watch_shift, 706, 15, True, maxh=22)
+    p.text(d["valuation"].get("note", ""), 44, 858, 706, 11, color=SECOND, leading=15.4, maxh=32)
+    p.text("3 · Wat moet je volgen?", 44, 898, 706, 15, True, maxh=22)
     rows = d.get("watch", [])
     if rows and d.get("watch_note"):
-        p.text(d["watch_note"], 300, 902 + watch_shift, 450, 10, color=MUTED, maxh=15, align=2)
+        p.text(d["watch_note"], 300, 902, 450, 10, color=MUTED, maxh=15, align=2)
     # AIMM: kleinere tabel dan de skill (10 in plaats van 11, 7,5 pt na schaling), zodat beide
     # modeldrempels en de zoneomslagen van p. 1 er samen in passen; DREMPEL is het breedst.
     starts = [44, 172, 332, 632]
@@ -508,10 +502,11 @@ def draw(c: Any, data: Data, source_page: int) -> None:
     for s, x, cw in zip(
         ("WANNEER", "WAT METEN", "DREMPEL", "GEVOLG"), starts, col_widths, strict=False
     ):
-        p.text(s, x, 922 + watch_shift, cw, 10, True, MUTED, maxh=15)
-        p.line(x, 936 + watch_shift, x + cw, 936 + watch_shift)
-    y = 942.0 + watch_shift
+        p.text(s, x, 922, cw, 10, True, MUTED, maxh=15)
+        p.line(x, 936, x + cw, 936)
+    y = 942.0
     for i, row in enumerate(rows):
+        ruimte = max(0, (1011 - y) / (len(rows) - i) - 4)
         heights = []
         for j, key in enumerate(("when", "measure", "threshold", "effect")):
             text = escape(row[key])
@@ -545,7 +540,7 @@ def draw(c: Any, data: Data, source_page: int) -> None:
                     10,
                     j == 0,
                     leading=12,
-                    maxh=38,
+                    maxh=min(38, ruimte),
                     markup=True,
                 )
             )
@@ -566,8 +561,6 @@ def draw(c: Any, data: Data, source_page: int) -> None:
             color=MUTED,
             maxh=45,
         )
-    if y > 1060:
-        raise ValueError("Prijs en kwaliteit: volgtabel past niet; kort inhoudelijk in.")
     p.line(44, 1068, 750, 1068)
     p.text(
         d["footnote"].replace("{source_page}", str(source_page)),

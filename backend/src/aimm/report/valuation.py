@@ -134,7 +134,8 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
         t(title, x, 578, 246, 9, True, color, maxh=22)
         y = 603.0
         items = v["evidence"][side]
-        for item in items:
+        for index, item in enumerate(items):
+            ruimte = max(0, (737 - y) / (len(items) - index) - 4)
             used = t(
                 item["text"] + " " + citation_text(item["source_refs"]),
                 x,
@@ -142,7 +143,7 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
                 246,
                 9,
                 color=MUTED,
-                maxh=112.2,
+                maxh=min(112.2, ruimte),
                 min_size=7.5,
             )
             y += used + 4
@@ -156,8 +157,6 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
                 color=MUTED,
                 maxh=32.4,
             )
-        if y > 741:
-            raise ValueError("Pagina 3: tekst te lang in bewijspaneel.")
     omitted = v.get("omitted", [])
     if omitted:
         t(

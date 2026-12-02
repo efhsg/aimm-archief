@@ -13,6 +13,7 @@ from uuid import uuid4
 
 import pytest
 from pydantic import TypeAdapter
+from rapport_fixture import rapportinvoer
 from test_marktinvoer import PROFIEL, aannames
 from test_marktinvoer import snapshot as markt_snapshot
 
@@ -20,6 +21,7 @@ from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, Run
 from aimm.analytics.runs import Runs, RunStore, json_tekst, lees_document
 from aimm.application import eerste_analyse
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
+from aimm.application.rapport_schema import schema8
 from aimm.application.use_cases import Dossier, snapshot_invoer
 from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
@@ -31,6 +33,7 @@ from aimm.evidence.contracts import (
     SnapshotSource,
     SnapshotValue,
 )
+from aimm.report import render
 
 P = date(2026, 11, 28)
 DRAGENDE_REDEN = (
@@ -164,7 +167,7 @@ class Omgeving:
         document = MagicMock(id=self.doc, filename="proefrapport.txt")
         self.dossier.evidence.documents.return_value = [document]
         store = MagicMock(spec=RunStore)
-        store.profiel.return_value = PROFIEL
+        store.profiel.return_value = replace(PROFIEL, houdgrens=Decimal(".05"))
         store.voor_effect.side_effect = lambda _: tuple(self.runs)
         store.get.side_effect = lambda run_id: next(r for r in self.runs if r.id == run_id)
         store.add.side_effect = self.add
@@ -317,6 +320,37 @@ def test_decimale_h_behoudt_oorspronkelijke_validatiereden_zonder_run() -> None:
     assert env.opdracht is not None and env.opdracht.status == "mislukt"
     assert env.opdracht.reden == reden
     assert env.runs == []
+
+
+@pytest.mark.parametrize("hersteld", [True, False])
+def test_onbruikbare_modelzone_gaat_naar_bestaande_herstelbeurt(hersteld: bool) -> None:
+    env = Omgeving()
+    fout = invoer()
+    cast(Document, cast(list[Document], fout["scenarios"])[0]["waarde"])["bufferpad"] = [1000] * 6
+    env.uitvoer = (
+        [fout, wijzigingen(("scenarios[negatief].bufferpad", [0] * 6))] if hersteld else [fout]
+    )
+    env.voer_uit()
+    assert len(env.vragen) == (2 if hersteld else 3)
+    assert "Modelzone" in env.vragen[1] and "buffertekort" in env.vragen[1]
+    assert "alleen wijzigingen_json" in env.vragen[1]
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert env.opdracht.run_id == env.runs[-1].id
+    zone = cast(Document, env.runs[-1].uitvoer["modelzone"])
+    assert zone["status"] == ("bruikbaar" if hersteld else "geblokkeerd")
+    assert env.dossier.analytics.herhaal(env.runs[-1].id) == ()
+
+
+def test_ongeldig_herstel_behoudt_laatste_opgeslagen_run() -> None:
+    env = Omgeving()
+    fout = invoer()
+    cast(Document, cast(list[Document], fout["scenarios"])[0]["waarde"])["bufferpad"] = [1000] * 6
+    env.uitvoer = [fout, wijzigingen(("opening.cash", "ongeldig"))]
+    env.voer_uit()
+    assert len(env.vragen) == 3 and len(env.runs) == 1
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert env.opdracht.run_id == env.runs[0].id
+    assert env.opdracht.reden is not None and "opening.cash" in env.opdracht.reden
 
 
 def test_ontbrekend_basisscenario_aanvullen_met_een_rolpad() -> None:
@@ -569,19 +603,42 @@ def ahold_replay() -> tuple[Omgeving, Document]:
     return env, data
 
 
-def test_replay_4635_met_gerichte_dividendcorrectie() -> None:
+def test_replay_4635_met_dividend_en_bufferherstel_tot_rapport(tmp_path: Path) -> None:
     env, fout = ahold_replay()
     verbeterd = deepcopy(fout)
     for scenario in cast(list[Document], verbeterd["scenarios"]):
         for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
             jaar["dividendvloer"] = {"waarde": "1.20", "eenheid": "bedrag_per_aandeel"}
-    env.uitvoer = [fout, dividendwijzigingen(verbeterd)]
+    buffer: Document = {
+        "waarde": [3500000000, 3000000000, 2400000000, 1800000000, 1200000000, 600000000],
+        "reden": "Analistenaanname: aflopende buffer bij de verwachte kasuitstroom.",
+    }
+    bufferherstel = wijzigingen(
+        *(
+            (f"scenarios[{cast(Document, s['waarde'])['rol']}].bufferpad", buffer)
+            for s in cast(list[Document], verbeterd["scenarios"])
+        )
+    )
+    env.uitvoer = [fout, dividendwijzigingen(verbeterd), bufferherstel]
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
-    assert len(env.vragen) == 2 and len(env.runs) == 1
+    assert len(env.vragen) == 3 and len(env.runs) == 2
     assert "totaaldividend=881000000000000000" in env.vragen[1]
+    assert "buffertekort" in env.vragen[2]
     assert env.runs[0].aannames == eerste_analyse._aannames(verbeterd, P.isoformat())
-    assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
+    run = env.runs[-1]
+    assert env.opdracht.run_id == run.id
+    zone = cast(Document, run.uitvoer["modelzone"])
+    assert zone["status"] == "bruikbaar" and zone["waarde"] in ("KOPEN", "HOUDEN", "VERKOPEN")
+    assert zone["redenen"] == verbeterd["beslissende_lacunes"]
+    assert env.dossier.analytics.herhaal(run.id) == ()
+    rapport = replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None)
+    rapport = replace(rapport, security=replace(rapport.security, name="Ahold replay #4635"))
+    pdf = render(schema8(rapport))
+    assert pdf.startswith(b"%PDF-")
+    (tmp_path / "ahold-rapport.pdf").write_bytes(pdf)
+    gewogen = cast(Document, run.uitvoer["gewogen"])
+    print(f"Ahold replay: modelzone={zone['waarde']}, koopgrens={gewogen['koopgrens']}")
 
 
 @pytest.mark.parametrize("eenheid", [None, "bedrag", "bedrag_per_aandeel"])
@@ -665,7 +722,9 @@ def test_geldig_financieringstekort_blijft_zichtbaar() -> None:
     env.uitvoer = [data]
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
-    assert len(env.vragen) == len(env.runs) == 1
+    assert len(env.vragen) == len(env.runs) == 3
+    assert "financieringstekort" in env.vragen[1]
+    assert env.opdracht.run_id == env.runs[-1].id
     for scenario in cast(list[Document], env.runs[0].uitvoer["scenarios"]):
         brug = cast(list[Document], scenario["jaren"])[0]
         punt = cast(list[Document], scenario["liquiditeit"])[1]

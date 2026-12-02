@@ -51,7 +51,12 @@ def test_statusvoorrang(houdgrens: Decimal | None) -> None:
     invoer = replace(_met_verkoop(_invoer(), _verkoop("111")), p0=D(100))
     gewogen = bereken(invoer).gewogen
     redenen = ("Kredietvoorwaarden ontbreken.",)
-    geblokkeerd = bereken(replace(invoer, beslissende_lacunes=redenen)).gewogen
+    met_lacunes = bereken(replace(invoer, beslissende_lacunes=redenen)).gewogen
+    toets, prijs, zone = beslis(met_lacunes, invoer.q, houdgrens)
+    assert toets.status == "q gehaald" and prijs.status == zone.status == "bruikbaar"
+    assert toets.redenen == prijs.redenen == zone.redenen == redenen
+    assert prijs.waarde is not None and zone.waarde == "KOPEN"
+    geblokkeerd = replace(gewogen, koopgrens=Maat(None, "geblokkeerd", redenen))
     toets, prijs, zone = beslis(geblokkeerd, invoer.q, houdgrens)
     assert toets.status == prijs.status == zone.status == "geblokkeerd"
     assert toets.redenen == prijs.redenen == zone.redenen == redenen

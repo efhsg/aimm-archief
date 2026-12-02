@@ -31,18 +31,20 @@ def draw(canvas: Any, data: dict[str, Any]) -> None:
     for kop, _, breedte, uitlijning in KOLOMMEN:
         t(kop, x, 242, breedte - 4, 8, True, align=uitlijning)
         x += breedte + 2
-    # Rijhoogte volgt de hoogste cel: een volledige herkomstreden blijft leesbaar.
+    # Rijhoogte volgt de hoogste cel binnen de resterende ruimte; lange tekst wordt ingekort.
     y = 262.0
-    for rij in data["rijen"]:
+    for index, rij in enumerate(data["rijen"]):
+        ruimte = max(0, (_ONDERKANT - y - 30) / (len(data["rijen"]) - index) - 10)
         p.line(42, y - 4, 553, y - 4)
         hoogte = 0.0
         x = 42
         for _, veld, breedte, uitlijning in KOLOMMEN:
-            hoogte = max(hoogte, t(rij[veld], x, y, breedte - 4, 8, maxh=_CEL, align=uitlijning))
+            hoogte = max(
+                hoogte,
+                t(rij[veld], x, y, breedte - 4, 8, maxh=min(_CEL, ruimte), align=uitlijning),
+            )
             x += breedte + 2
         y += max(hoogte + 10, 30)
-    if y + 6 + 24 > _ONDERKANT:
-        raise ValueError("Broncontrole: tabel past niet op de pagina; kort de herkomst in.")
     t(
         "Samenhangende posten, zoals kas en schuld in een cashpool, toetst deze controle niet.",
         42,
