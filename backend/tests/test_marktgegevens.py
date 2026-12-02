@@ -17,6 +17,7 @@ from test_market import NOW, market
 from test_rapporten_zoeken import _codex
 
 from aimm.application import eerste_analyse, marktgegevens, use_cases
+from aimm.evidence.adapters.claude import ClaudeReportFinder, ClaudeSearchJsonReader
 from aimm.evidence.adapters.codex import CodexSearchJsonReader
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import Evidence
@@ -291,6 +292,15 @@ def test_zoek_json_gebruikt_alleen_providerzoektool(
     _codex(tmp_path, monkeypatch, ("command_execution",), '{"waarden": []}')
     reason = CodexSearchJsonReader(tmp_path).read_json({}, "zoek").reason
     assert reason is not None and "toolaanroep" in reason
+
+
+def test_claude_marktbeurt_leest_pagina_rapporten_zoeken_niet() -> None:
+    markt = ClaudeSearchJsonReader("t", "m").command({})
+    rapporten = ClaudeReportFinder("t", "m").command({})
+    i, j = markt.index("--tools"), rapporten.index("--tools")
+    lezen = ["WebSearch", "WebFetch"]
+    assert markt[i + 1 : i + 6] == [*lezen, "--allowedTools", *lezen]
+    assert rapporten[j + 1 : j + 4] == ["WebSearch", "--allowedTools", "WebSearch"]
 
 
 def test_zonder_eenduidige_notering_geen_zoekbeurt(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -244,7 +244,8 @@ class ClaudeJsonReader(_ClaudeCli):
 
 
 class ClaudeSearchJsonReader(ClaudeJsonReader):
-    """JSON met alleen WebSearch, zoals Rapporten zoeken."""
+    """JSON met WebSearch en WebFetch: de marktbeurt moet het brongetal op de pagina lezen;
+    zoekfragmenten alleen bevatten geen tabel met rij en kolom."""
 
     def __init__(self, token: str | None, model: str, **options: Any) -> None:
-        super().__init__(token, model, tools=("WebSearch",), **options)
+        super().__init__(token, model, tools=("WebSearch", "WebFetch"), **options)
