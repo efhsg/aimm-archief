@@ -11,6 +11,7 @@ waardenlijst op. Het diagnostische zoekspoor blijft bij algemene bronnen hangen.
 | --- | --- | --- |
 | Resultaat 1 en 6: vijf bronwaarden ophalen | De zoekvraag geeft voor ontbrekende EUR-valutabegrippen het bestaande ValueTrust-bronvoorbeeld mee, met gerichte zoekvragen naar de bronzinnen voor rente, ERP en impliciet rendement. Dit staat in gedeelde zoekcontext, zodat ook een vervolgpoging zonder Indexrendement die context behoudt. Andere valuta en alleen ondernemingsbegrippen krijgen dit voorbeeld niet. | Oorspronkelijke vraag geeft geen Indexrendement (`artifacts/p1-zoekdiagnose.log`). De echte zoekbeurt met de laatste vraag levert alle vijf begrippen (`artifacts/p1-vijf-zoekproef.log`), zonder vooringevulde marktwaarden. |
 | Publicatiedag ≤ peildatum behouden | De bestaande ValueTrust-edities krijgen hun publicatieverwijzing en publicatiedag mee; die worden onderscheiden van de gegevenspeildatum. Voor het bestaande Damodaran-voorbeeld is de jaarlijkse updatedag met vindplaats genoemd. | De echte zoekbeurt levert voor de drie ValueTrust-waarden 6 maart 2025, voor belasting 17 december 2025 en voor bèta 9 januari 2026. De uitgevers vermelden deze datums op hun bestaande publicatiepagina's. Zie `artifacts/p1-valuetrust-publicaties.log`, `artifacts/p1-damodaran-publicatie.log` en de zoekproef. |
+| Resultaat 1 en 6: broncontext uit dezelfde belastingbron | De zoekbeurt moet voor de al voorgeschreven Nederlandse tabel 26 het letterlijke rijlabel `Vpb-tarief 2e schijf` en jaarkolom `2026` leveren, zonder rijtekst van een andere webpagina bij de PDF te voegen. | De vorige keten haalde vijf waarden op en maakte snapshot en analyse, maar stopte terecht omdat de belastingcontext uit een andere pagina kwam (`artifacts/p1-belastingpassage.log`, `artifacts/verify-ahold-keten-live-20261202T042007Z.log`). De keten wordt op de laatste instructie herhaald. |
 | Bestaande bronroute en bewijscontrole behouden | Alleen de zoekvraag en haar context veranderen. Bij een onleesbare PDF vraagt zij gericht zoeken naar de bronzin. Documentophaling, extractie, mechanische bewijscontrole, waarnemingsopslag en de drie zoekpogingen blijven gelijk. | De 19 bestaande unitgevallen slagen, inclusief ontbrekend brongetal, onjuiste waarde, toekomstige datum en bron- en extractiefouten. De gerichte opslagketen met EUR, USD, lokale waarden en geweigerd brongetal slaagt in vijf integratiegevallen. |
 
 Het bronvoorbeeld is dezelfde ValueTrust-studie als in
@@ -39,13 +40,19 @@ zijn niet aangepast.
 | Echte providerzoekbeurt met de laatste zoekvraag voor alle vijf begrippen (`artifacts/p1-vijf-zoekinvoer.json`) | Exit 0; vijf voorstellen, met bovengenoemde publicatiedagen. Deze gerichte proef doet geen opslag. | `artifacts/p1-vijf-zoekproef.log` |
 | `sh scripts/verify-select.sh d0ccd0e` | Selectie van de gerichte wijziging: laag 1 en `tests/test_marktgegevens_integration.py` | `artifacts/p1-selectie.log` |
 
-De volledige keten op de laatste vraag volgt nog. De eerste bronverwijzing
+De volledige keten op de laatste belastinginstructie volgt nog. De eerste bronverwijzing
 leverde al een geslaagde keten op (`artifacts/verify-ahold-keten-live-20261202T035842Z.log`,
 exit 0), maar daarin waren gegevenspeildagen als publicatiedag gebruikt. Twee
 vervolgpogingen vonden niet alle waarden (`artifacts/verify-ahold-keten-live-20261202T040433Z.log`
 en `artifacts/verify-ahold-keten-live-20261202T041232Z.log`, beide exit 1).
 De laatste vraag maakt de broncontext gemeenschappelijk voor de valutabegrippen
 en geeft hun concrete zoekvragen mee; daarmee slaagt de losse vijfbegrippenproef.
+De daaropvolgende volledige keten op `3b4f2d8` slaagde voor import, vijf opgeslagen
+waarden, snapshot en Eerste analyse, maar stopte op de belastingcontext
+(`artifacts/verify-ahold-keten-live-20261202T042007Z.log`, exit 1). De zoekbeurt had
+een rijtekst van de Belastingdienst bij de juiste Financiën-PDF gezet. Het
+letterlijke PDF-rijlabel en de jaarkolom staan nu expliciet in de zoekinstructie.
+De ketenassertie en passagekeuze zijn behouden.
 
 Een eerste scriptstart stopte terecht op ongecommitte code; een start zonder
 opdrachtpad draaide de standaard ouderrun, die slaagde. De marktketen is daarna
