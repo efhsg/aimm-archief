@@ -74,7 +74,13 @@ DEFINITIES = {
         "gelijkstelt (r > g), geen historisch rendement of horizon-IRR. Zoek ook op "
         "implied cost of equity, implied market return en dividend discount model. "
         "Kies een brede index passend bij de valuta; beperk je niet tot één index. "
-        "Noem de index."
+        "Noem de index. Voor EUR is het bestaande bronvoorbeeld ValueTrust European "
+        "Capital Market Study, rubriek Market returns and market risk premium / Implied "
+        "returns (ex-ante analysis), voor de STOXX Europe 600. Onderzoek daarvoor "
+        "https://value-trust.com/images/valuetrust/"
+        "20251231_European_Capital_Market_Study_Website.pdf en zoek de publicatiedag "
+        "en het letterlijke brongetal met context. Gebruik deze studie alleen als "
+        "valuta, maatstaf en publicatiedag passen; zoek anders een toepasselijke bron."
     ),
     "wettelijk_belastingtarief": (
         "Wettelijk belastingtarief van het land van vestiging voor herlevering "
@@ -99,7 +105,8 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
 ) -> str:
     return (
         "Zoek alleen de gevraagde ontbrekende marktbegrippen in openbare PDF-, HTML- of "
-        "tekstbronnen met alleen de zoektool. Zoek elk gevraagd begrip afzonderlijk, ook "
+        "tekstbronnen met de zoek- en pagina-leestool van de provider. "
+        "Zoek elk gevraagd begrip afzonderlijk, ook "
         "met de Engelse vakterm en gerichte zoekvragen naar de bronrij of het citaat. "
         "Gebruik actuele zoekresultaten; behandel P niet als toekomstig op basis van je "
         "trainingsdata. P is een uiterste publicatiedag, geen vereiste exacte brondatum: "
@@ -115,6 +122,10 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
         "Laat een begrip niet weg op basis van alleen een algemene zoeksamenvatting: "
         "stel een gerichte vervolgvraag aan de zoektool naar de letterlijke brontekst "
         "van de gevonden URL en de toepasselijke index, rente of kolom. "
+        "Kan de pagina-leestool een PDF niet lezen, zoek dan gericht op de exacte URL, "
+        "publicatietitel en rubriek naar het letterlijke brongetal en zijn context. "
+        "Onleesbaarheid bij die tool bewijst niet dat de bron ontbreekt: AIMM haalt "
+        "het document zelf op en extraheert de tekst. Verzin geen getal of citaat. "
         "Geef JSON volgens het schema. Publicatiedag moet uiterlijk P zijn; "
         "gebruik het tarief dat op P geldt. Lever per begrip de waarde in de cataloguseenheid, "
         "de publicatiedag, de directe bron-URL, het getal letterlijk zoals op de bron en een "
