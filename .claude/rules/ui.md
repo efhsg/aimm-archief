@@ -6,7 +6,9 @@ paths:
 # Schermen en huisstijl
 
 Eigenaar van de UI-regels. Een spec die een scherm wijzigt, verwijst hiernaar en kopieert
-niets; een nieuwe regel komt hier. De techniek (gewone CSS, tokens, lettertypen) staat in de
+niets; een nieuwe regel komt hier. Een spec of bugfix die de UI wijzigt, krijgt in dezelfde commit een
+`design.md` naast `spec.md` of `report.md`: canvas en artboards, indeling per breedte en per element
+inhoud, bron en opmaak (voorbeeld: `.ai/features/03-overzicht-kwaliteit-prijs/design.md`). De techniek (gewone CSS, tokens, lettertypen) staat in de
 [README → Huisstijl](../../README.md#huisstijl). Het ontwerp staat in het canvas "AIMM schermen"
 (<https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr>); bij verschil gelden deze regels. De
 oorspronkelijke uitwerking staat in de gearchiveerde
