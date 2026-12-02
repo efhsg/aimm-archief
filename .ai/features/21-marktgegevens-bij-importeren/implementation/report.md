@@ -1,3 +1,44 @@
+# Bouwverslag — Marktgegevens bij importeren, herstel R5
+
+R5-F1 is gericht hersteld op 2 december 2026. De geaccepteerde spec en de
+verplichte functieparameter zijn ongewijzigd.
+
+## R5-F1 — ketenaanroepen geven de Runtime-lock door
+
+| Gewijzigde eis | Waarom de eis nu houdt | Gericht bewijs |
+| --- | --- | --- |
+| Resultaat 6: bestaande kasbrug en R2-documentopbouw blijven aanroepbaar | Beide `use_cases.record_observation`-aanroepen in `scripts/verify-ahold-keten-live.sh` geven nu `marktbegrip_lock=runtime.marktbegrip_lock` door, zoals HTTP en CLI. De vijf positionele argumenten blijven gelijk. | De twee oorspronkelijke aanroepexpressies zijn uit hun Python-heredocs gehaald en geïsoleerd uitgevoerd tegen een functie met de actuele argumentlijst. Alle vijf argumenten, de identiteit van de Runtime-lock en de optionele standaardwaarden kloppen. Zonder het lockargument geven beide expressies de verwachte `TypeError`. |
+| Verplicht contract blijft geldig voor alle aanroepers | De handtekening van `application/use_cases.py` is niet aangepast. Alle zes use-caseaanroepen in bijgehouden Python en Python-heredocs binden tegen deze handtekening: HTTP, CLI, twee tests en beide ketenstappen. | `inspect.Signature.bind` slaagt zes keer; `marktbegrip_lock` heeft aantoonbaar geen standaardwaarde. |
+
+## Bestanden en uitvoering R5
+
+Gewijzigd: `scripts/verify-ahold-keten-live.sh` (alleen beide lockargumenten) en dit
+verslag. De todo-regel verwijst al naar dit verslag; eigenaaracceptatie blijft open.
+De zoekcontrole met `rg -n record_observation --hidden` onderscheidt de zes
+use-caseaanroepen van de rechtstreekse Evidence-aanroepen, documentatie en
+gegenereerde HTTP-operationnamen. Die overige vermeldingen zijn geen aanroepen
+van de gewijzigde use-casehandtekening.
+
+| Commando | Exitstatus en waarneming | Bewijs |
+| --- | --- | --- |
+| `uv run --locked --project backend python artifacts/r5-binding.py` | 0; zes bindingen geldig, beide herstelde expressies uitgevoerd, beide tegenproeven falen terecht zonder lock | `artifacts/r5-binding.py`, `artifacts/r5-binding.log` |
+| `sh -n scripts/verify-ahold-keten-live.sh` | 0; shellsyntax geldig | `artifacts/r5-shell-syntax.log` |
+| `sh scripts/verify-select.sh` | 0; selecteert laag 1, integratiesuite, F2.6 en invoerbehoud | `artifacts/r5-selectie.log` |
+| `sha256sum .ai/features/21-marktgegevens-bij-importeren/spec.md` | 0; blijft `3831a241390b8d938a00169b1d4a0de80f0d30529e33de6fd417369f799590f6` | `artifacts/r5-spec-hash.log` |
+
+De eerste poging met systeem-Python 3.13 kon de bestaande Python 3.15-syntax in
+`use_cases.py` niet parsen. De bewijsproef is daarna met project-Python 3.15.2
+uitgevoerd en geslaagd. De proef vervangt uitsluitend annotaties en functiebody
+om de argumentbinding zonder database, leveranciers of applicatie-imports te
+controleren; zij bewijst geen live opslag.
+
+Volledige servercontroles en onafhankelijke review volgen via de vaste route.
+De live Ahold-proef is niet uitgevoerd en blijft bij de acceptatiehook:
+`sh scripts/verify-ahold-keten-live.sh --acceptatie`. Geen bekend resterend punt
+voor R5-F1 binnen deze gerichte reparatie.
+
+## Eerder verslag R4 (historisch)
+
 # Bouwverslag — Marktgegevens bij importeren, herstel R4
 
 R4-F1 is gericht hersteld op 2 december 2026. De geaccepteerde spec is niet

@@ -558,7 +558,8 @@ for jaar, posten in (("2025", (261000000, 2564000000, 1944000000)),
     for begrip, getal in zip(("betaalde_rente_buiten_cfo", "capex_totaal", "leasebetalingen"), posten):
         if begrip != "betaalde_rente_buiten_cfo":
             w = use_cases.record_observation(runtime.securities, runtime.evidence, effect,
-                ObservationInput(begrip, jaar, str(getal), "EUR", doc.id, 17, bron), nu())
+                ObservationInput(begrip, jaar, str(getal), "EUR", doc.id, 17, bron), nu(),
+                marktbegrip_lock=runtime.marktbegrip_lock)
         overzicht = use_cases.confirmation(runtime.securities, runtime.evidence, effect, nu()).overview
         rij = next(r for r in overzicht.rows if r.concept == begrip
                    and r.period is not None and r.period.label == jaar)
@@ -1952,7 +1953,8 @@ try:
     # Q4-bericht biedt voor dezelfde combinatie een andere documentwaarde.
     waarneming = use_cases.record_observation(runtime.securities, runtime.evidence, effect,
         ObservationInput("netto_omzet", "2025", "1000", "EUR", upload.id, 2,
-                         "Proefwaarneming acceptatie R2"), nu())
+                         "Proefwaarneming acceptatie R2"), nu(),
+        marktbegrip_lock=runtime.marktbegrip_lock)
     use_cases.record_choice(runtime.securities, runtime.evidence, effect,
         ChoiceInput("netto_omzet", "2025", "document", "Proefkeuze acceptatie R2",
                     origin=str(waarneming.id)), nu())
