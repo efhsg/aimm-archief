@@ -386,8 +386,9 @@ async function analysis(page) {
     "Beslissende lacune: opening.cash."] };
   const pad = (...tekorten) => tekorten.map((tekort, jaar) => ({ jaar, cash: "0", buffer: "0", ruimte: "0",
     soort: tekort === "0" ? "toereikend" : "buffertekort", tekort }));
-  const r10 = { ...summary(10, s27, 9), tijdstip: "2026-11-27T10:00:00Z", modelzone: zone };
-  extras.set(r10.id, { modelzone: zone, scenarios: [
+  // R1-F1: koopgrens en houdprijs dragen dezelfde redenen (decision.py) en verschijnen in de prijsladder.
+  const r10 = { ...summary(10, s27, 9), tijdstip: "2026-11-27T10:00:00Z", modelzone: zone, koopgrens: zone };
+  extras.set(r10.id, { modelzone: zone, houdprijs: zone, scenarios: [
     { rol: "negatief", liquiditeit: pad("0", "446509170.00000000", "0") },
     { rol: "basis", liquiditeit: pad("0", "0", "120000000.00000000") }] });
   known.set(r10.id, r10);
@@ -404,6 +405,21 @@ async function analysis(page) {
   await expect(region.locator(".analysis-actions").getByRole("button", { name: "Nieuwe analyse" })).toHaveClass(/btn-primary/);
   await expect(report).not.toHaveClass(/btn-primary/);
   expect(await page.getByRole("main").innerText()).not.toContain("446509170");
+  await expect(region.locator(".ladder")).toHaveAttribute("aria-label", /buffertekort van 446,5 mln/);
+
+  // R1-F2: houdgrens uitgeschakeld is geen blokkade; q-toets, rendementszin en Rapport maken blijven.
+  const off = { status: "niet van toepassing", redenen: ["Houdgrens uitgeschakeld."] };
+  const r11 = { ...summary(11, s27, 10), tijdstip: "2026-11-27T11:00:00Z", modelzone: off,
+    irr: { waarde: "0.12", status: "bruikbaar", redenen: [] }, q_bij_p0: "q gehaald" };
+  extras.set(r11.id, { modelzone: off });
+  known.set(r11.id, r11);
+  runs = [r11, ...runs];
+  await page.goto("about:blank");
+  await page.goto(`${base}/aandelen/${securityId}#analyse/${r11.id}`);
+  await expect(heading(11)).toBeVisible(timeout);
+  await expect(region.locator(".analysis-zone .badge")).toHaveText(["niet van toepassing", "q gehaald"], timeout);
+  await expect(region.locator(".analysis-sentence")).toContainText("levert het aandeel gewogen");
+  await expect(report).toHaveClass(/btn-primary/);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
