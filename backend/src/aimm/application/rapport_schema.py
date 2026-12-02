@@ -3,7 +3,7 @@
 
 Eén pad: `schema8`. Elke financiële waarde komt uit de opgeslagen run (rekenversie 5 of hoger) of
 uit het snapshot van de run; hier wordt niets nagerekend. Wel: weergaveafronding, teksten,
-lacunes ('[ontbreekt: …]'), opgeslagen statussen met hun redenen en de bronregistratie.
+toelichtingen bij ontbrekende inhoud, opgeslagen statussen met hun redenen en de bronregistratie.
 Een ontbrekend of ongeldig verplicht veld geeft ValueError met de oorzaak.
 """
 
@@ -67,10 +67,19 @@ class Rapportinvoer:
     # en bronrevisie van de vastgelegde P0; None als die niet eenduidig herleidbaar is.
     koersbereik: CloseRange | None = None
     kalender: tuple[FiscalPeriod, ...] = ()
+    aanbeveling_aanwezig: bool = False
 
 
-def ontbreekt(reden: str) -> str:
-    return f"[ontbreekt: {reden}]"
+def ontbreekt(onderdeel: str, reden: str | None = None) -> str:
+    if reden is None:
+        reden = {
+            "maatstaf": "de analyse bevat geen verkoopmaatstaf",
+            "kerncijfers": "het gekoppelde snapshot bevat hiervoor geen bruikbare cijfers",
+            "historie": "er is geen vergelijkbare historische reeks vastgelegd",
+            "curve": "de analyse bevat geen bruikbare waarderingsreeks",
+            "controlepunten": "er is geen meetbare adviesdrempel vastgelegd",
+        }.get(onderdeel, "dit onderdeel is niet vastgelegd in de analyse")
+    return f"Nog geen {onderdeel}: {reden.rstrip('.')}."
 
 
 def _object(waarde: Json, pad: str) -> Document:
@@ -422,7 +431,7 @@ def _maattekst(m: Maat, opmaak: str) -> str:
 
 
 def _of_ontbreekt(m: Maat, veld: str, opmaak: str, *, kort: bool = False) -> str:
-    """Status en redenen van de run; ontbreken die, dan '[ontbreekt: veld]'."""
+    """Status en redenen van de run, of een toelichting bij de ontbrekende waarde."""
     if m.waarde is None and not m.redenen:
         return ontbreekt(veld)
     if not m.bruikbaar:
@@ -687,9 +696,9 @@ def _kop(ctx: _Context, veld: str) -> str:
     """De onderbouwingskop (O): tekst vóór de eerste ': ' met 1 tot 40 tekens, anders een lacune."""
     regel = ctx.oordelen.get(veld)
     if regel is None:
-        return ontbreekt(veld)
+        return "Nog geen oordeel"
     kop, scheiding, _ = str(regel["text"]).partition(": ")
-    return kop if scheiding and kop.strip() and len(kop) <= 40 else ontbreekt("kop")
+    return kop if scheiding and kop.strip() and len(kop) <= 40 else "Oordeel"
 
 
 def _op_de_grens(afstanden: Document) -> str | None:
@@ -994,14 +1003,15 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
     v0 = maat(waardering.get("gewogen_v0"), "waardering.gewogen_v0")
     omslag_ke = maat(run.get("omslag_k_e"), "omslag_k_e")
     ke_tekst = procent(ke) if ke is not None else ontbreekt("eigenvermogenskosten")
+    waardetitel = "waarde" if ke is None else f"waarde bij kₑ {ke_tekst}"
     if v0.bruikbaar and v0.waarde is not None:
         prijs: Data = {
-            "title": ("Boven" if ctx.p0 > v0.waarde else "Onder") + f" waarde bij kₑ {ke_tekst}",
+            "title": ("Boven" if ctx.p0 > v0.waarde else "Onder") + " " + waardetitel,
             "v0": v0.waarde,
             "v0_label": "V0 " + ctx.geld(v0.waarde),
         }
     else:
-        prijs = {"title": f"Waarde bij kₑ {ke_tekst}", "v0": None, "status": v0.kort()}
+        prijs = {"title": waardetitel.capitalize(), "v0": None, "status": v0.kort()}
     prijs["p0_label"] = "P0 " + ctx.geld(ctx.p0)
     # De lange en de korte vorm; de renderer kiest wat in het vak past.
     prijs["switch"] = [
@@ -1055,6 +1065,7 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
             "hold_label": None if ctx.houdgrens is None else "houd " + h_tekst,
         },
         "quality": _kop(ctx, "kwaliteitsoordeel"),
+        "quality_reason": _oordeelreden(ctx) if "kwaliteitsoordeel" not in ctx.oordelen else None,
         "price_tile": prijs,
         "zones": {
             "buy": koop,
@@ -1096,7 +1107,12 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
         },
         "omslag": _omslag(ctx, ladder, curve, ankers),
         "judgments": [
-            {"label": f"{naam.upper()} · O", "kind": soort, "text": _kop(ctx, veld)}
+            {
+                "label": f"{naam.upper()} · O",
+                "kind": soort,
+                "text": _kop(ctx, veld),
+                "reason": _oordeelreden(ctx) if veld not in ctx.oordelen else None,
+            }
             for veld, naam, soort in (
                 ("kans", "Kans", "buy"),
                 ("risico", "Risico", "sell"),
@@ -1129,12 +1145,17 @@ def _fan(ctx: _Context, titel: str, begrip: str, eindveld: str) -> Data:
         if waarde is not None:
             einden.append((_SKILLROL.get(str(scenario.get("rol")), "basis"), waarde))
     if not einden:
-        return {"title": titel, "reason": ontbreekt("kerncijfers") + " in de run."}
+        return {
+            "title": titel,
+            "reason": ontbreekt("kerncijfers", "de analyse bevat hiervoor geen modelreeks"),
+        }
     deler, naam = _schaal([float(w.value) for w, _ in historie] + [w for _, w in einden])
     eind = ctx.koersdatum.year + ctx.h
     return {
         "title": f"{titel} ({naam} {ctx.valuta})".replace("( ", "("),
-        "history_reason": "Historie: " + ontbreekt("kerncijfers") + " in het snapshot.",
+        "history_reason": ontbreekt(
+            "historie", "het gekoppelde snapshot bevat hiervoor geen bruikbare cijfers"
+        ),
         "history": [
             {
                 "label": w.period.label if w.period else "",
@@ -1187,12 +1208,18 @@ def _kasfan(ctx: _Context) -> Data:
     return {
         "title": f"{definitie} ({schaal} {ctx.valuta})",
         "cashbasis": True,
-        "reason": "Scenariopunten ontbreken: kasbasis op H is onbewezen of ongelijk.",
+        "reason": "Scenariopunten ontbreken: kasbasis op H is onbewezen of ongelijk."
+        if punten
+        else ontbreekt(
+            "kasreeks", "de historische kasbasis en de kasbasis op H zijn niet onderbouwd"
+        ),
         "history": punten,
         "ends": einden,
         "history_reason": "Historische kasbasis onbewezen of begrippen ontbreken.",
         "end_label": str(ctx.koersdatum.year + ctx.h),
-        "note": "F/M · " + (reden if not einden else "Gelijke kasbasis bewezen; scenario op H."),
+        "note": "F/M · " + (reden if not einden else "Gelijke kasbasis bewezen; scenario op H.")
+        if punten or einden
+        else "",
     }
 
 
@@ -1552,7 +1579,7 @@ def _tegelwaarde(m: Maat, opmaak: Any) -> tuple[str, list[str]]:
     de eerste reden (en het aantal overige) als toelichting."""
     if m.bruikbaar and m.waarde is not None:
         return opmaak(m.waarde), []
-    if m.status.startswith("["):  # een lacune past niet in het waardevak
+    if m.status.startswith("Nog geen "):  # een lacune past niet in het waardevak
         return "—", [m.status]
     return m.status, [m.kort().removeprefix(m.status + ": ")] if m.redenen else []
 
@@ -1606,8 +1633,8 @@ def _tegels(ctx: _Context, waardering: Document) -> list[Data]:
         bandtekst = f"band {_multipletekst(laag)}–{_multipletekst(hoog)}{periode}"
     else:
         reden = band.get("reden")
-        bandtekst = "band " + ontbreekt(
-            str(reden).rstrip(".") if isinstance(reden, str) and reden else "historische band"
+        bandtekst = ontbreekt(
+            "historische band", str(reden) if isinstance(reden, str) and reden else None
         )
 
     def tegel(label: str, herkomst: str, waarde: str, *delen: str) -> Data:
@@ -1706,11 +1733,19 @@ def _feiten(
     }
 
 
+def _oordeelreden(ctx: _Context) -> str:
+    return (
+        "de aanbeveling is niet opgesteld"
+        if ctx.invoer.aanbeveling is None and not ctx.invoer.aanbeveling_aanwezig
+        else "de aanbeveling bevat hiervoor geen onderbouwing"
+    )
+
+
 def _oordeelregel(ctx: _Context, veld: str, naam: str) -> str:
     """Een oordeelveld (O) met zijn volledige tekst en bronmarkeringen, of de lacune."""
     oordeel = ctx.oordelen.get(veld)
     if oordeel is None:
-        return f"{naam}: {ontbreekt(veld)}."
+        return ontbreekt(naam.lower(), _oordeelreden(ctx))
     return f"{naam} (O): {oordeel['text']} " + " ".join(f"[{n}]" for n in oordeel["source_refs"])
 
 
@@ -1758,7 +1793,7 @@ def _pagina4(ctx: _Context) -> Data:
     }
     return {
         "layout": "fundamentals",
-        "headline": kwaliteit or {"label": "O", "text": ontbreekt("kwaliteitsoordeel")},
+        "headline": kwaliteit or {"text": "Het bedrijf"},
         "summary": {
             "label": "F",
             "text": f"Feiten uit snapshot {datum_kort(snapshot.reference_date)} (Evidence); "
@@ -1918,10 +1953,14 @@ def _kasbrugtoets(ctx: _Context) -> Data:
         "/ Basis J1 / verschil",
         "rows": [],
         "comparison": regels,
-        "note": str(toets.get("status", "niet van toepassing"))
-        + " · "
-        + str(toets.get("duiding", ""))
-        + (" · " + redenen if redenen else ""),
+        "note": (
+            str(toets.get("status", "niet van toepassing"))
+            + " · "
+            + str(toets.get("duiding", ""))
+            + (" · " + redenen if redenen else "")
+        )
+        if regels
+        else ontbreekt("kasbrugtoets", redenen or "de historische kasbasis is niet onderbouwd"),
         "references": " · ".join(extra),
     }
 
@@ -2190,7 +2229,7 @@ def _pagina5(ctx: _Context) -> Data:
         risicos.append(
             {
                 "name": naam,
-                "detail": oordeel["text"] if oordeel else ontbreekt(naam.lower()),
+                "detail": oordeel["text"] if oordeel else ontbreekt(veld, _oordeelreden(ctx)),
                 "source_refs": oordeel["source_refs"] if oordeel else [],
                 "signal": "O" if oordeel else "—",
             }

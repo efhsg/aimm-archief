@@ -113,7 +113,21 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
         )
         t(row["value"], x + 8, 182.4, width - 16, 17, True, maxh=21, min_size=9)
         t(row["sub"], x + 8, 203, width - 16, 8.5, color=MUTED, maxh=20.4 + TILES, min_size=7.5)
-    p.box(30, 238 + TILES, 535, 300 - TILES, NEUTRAL)
+    curve_top = 238 + TILES
+    curve_height = float(300 - TILES)
+    if not v["curve"]["points"]:
+        curve_height = 46 + t(
+            _curve_summary(v),
+            42,
+            0,
+            511,
+            10,
+            color=MUTED,
+            maxh=2000,
+            measure=True,
+        )
+        curve_height = min(300 - TILES, curve_height)
+    p.box(30, curve_top, 535, curve_height, NEUTRAL)
     t(
         "F/M · Wat levert het op bij welke waardering over " + horizon + " jaar?",
         42,
@@ -123,19 +137,30 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
         True,
         maxh=14,
     )
-    t("% per jaar", 455, 250 + TILES, 98, 8.5, color=MUTED, maxh=11, align=2)
+    if v["curve"]["points"]:
+        t("% per jaar", 455, 250 + TILES, 98, 8.5, color=MUTED, maxh=11, align=2)
     _curve(p, v, spec)
-    p.box(30, 542, 535, 203, border=LINE)
-    t("F/O · Waarom niet goedkoper, waarom niet duurder?", 42, 554, 511, 11, True, maxh=15)
+    evidence_top = curve_top + curve_height + 4
+    evidence_height = 203 if any(v["evidence"].values()) else 100
+    p.box(30, evidence_top, 535, evidence_height, border=LINE)
+    t(
+        "F/O · Waarom niet goedkoper, waarom niet duurder?",
+        42,
+        evidence_top + 12,
+        511,
+        11,
+        True,
+        maxh=15,
+    )
     for side, x, title, color in [
         ("lower", 42, "Spreekt voor een lagere waardering", ORANGE),
         ("higher", 307, "Spreekt voor een gelijke of hogere waardering", BLUE),
     ]:
-        t(title, x, 578, 246, 9, True, color, maxh=22)
-        y = 603.0
+        t(title, x, evidence_top + 36, 246, 9, True, color, maxh=22)
+        y = evidence_top + 61
         items = v["evidence"][side]
         for index, item in enumerate(items):
-            ruimte = max(0, (737 - y) / (len(items) - index) - 4)
+            ruimte = max(0, (evidence_top + 195 - y) / (len(items) - index) - 4)
             used = t(
                 item["text"] + " " + citation_text(item["source_refs"]),
                 x,
@@ -173,6 +198,20 @@ def _draw(c: Any, pdf: Data, source_page: int) -> None:
     t("3", 551, 814, 14, 8.5, color=MUTED, maxh=11, align=2)
 
 
+def _curve_summary(v: Data) -> str:
+    data = v["curve"]
+    summary = []
+    if metric := data.get("metric_label"):
+        summary.append(metric)
+        if (now := data["multiple"].get("now")) is not None:
+            summary.append("Nu bij P0 " + number(now) + "×")
+        if history := data["history"]:
+            summary.append(
+                "Historie " + number(history["low"]) + "–" + number(history["high"]) + "×"
+            )
+    return " · ".join(summary + v["notes"] + data["limitations"])
+
+
 def _curve(p: Drawing, v: Data, spec: Data) -> None:
     data = v["curve"]
     points = data["points"]
@@ -180,7 +219,7 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
     paths = " · ".join(
         f"{row['label']} {number(row['value'])}×"
         if row["value"] is not None
-        else f"[ontbreekt: {row['label']}]"
+        else f"Nog geen omslag voor {row['label']}: de analyse bevat geen bruikbare waarde."
         for row in data.get("paths", [])
     )
     bottom, top, left, right = 474.0, 302 + TILES, 85, 537
@@ -207,26 +246,17 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
         shift = max(0.0, used - notes_space)
         bottom -= shift
         notes_top -= shift
-    if paths:
+    if paths and points:
         t("Omslag per pad · " + paths, 42, bottom + 32, 511, 8.5, color=MUTED, maxh=11)
     if not points:
-        summary = []
-        if metric := data.get("metric_label"):
-            summary.append(metric)
-            if (now := data["multiple"].get("now")) is not None:
-                summary.append("Nu bij P0 " + number(now) + "×")
-            if history := data["history"]:
-                summary.append(
-                    "Historie " + number(history["low"]) + "–" + number(history["high"]) + "×"
-                )
         t(
-            " · ".join(summary + notes + data["limitations"]),
+            _curve_summary(v),
             42,
-            300 + TILES,
+            274 + TILES,
             511,
             10,
             color=MUTED,
-            maxh=100,
+            maxh=222,
         )
         return
     q = spec["required_return"]

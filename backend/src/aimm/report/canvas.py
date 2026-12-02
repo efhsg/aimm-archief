@@ -126,17 +126,27 @@ def badge_markup(text: str) -> str:
 
 
 def fit_paragraph(paragraph: Any, width: float, maxh: float) -> tuple[Any, float]:
-    """Kort overlopende tekst af met een ellips; laat passende opmaak intact."""
+    """Behoud passende opmaak; kort alleen bij overloop op een zinsgrens af."""
     _, height = paragraph.wrap(width, 2000)
     if height <= maxh + 0.01:
         return paragraph, float(height)
     text = paragraph.getPlainText()
-    low, high = 0, len(text)
-    best = type(paragraph)("", paragraph.style)
-    best_height = 0.0
+    # Een punt in een bedrag, afkorting of bronmarkering is geen zinsgrens.
+    boundaries = [m.end() for m in re.finditer(r"[.!?](?:[’”\"])?(?=\s|$)", text)]
+    if not boundaries and len(text) <= 80:
+        # Korte as- en waardelabels zijn geen proza; behoud minstens hun hele woorden.
+        boundaries = [m.end() for m in re.finditer(r"\S+(?=\s|$)", text)]
+    low, high = 0, len(boundaries) - 1
+    best = type(paragraph)("…", paragraph.style)
+    _, best_height = best.wrap(width, 2000)
+    if best_height > maxh + 0.01:
+        best = type(paragraph)("", paragraph.style)
+        best_height = 0.0
     while low <= high:
         mid = (low + high) // 2
-        candidate = type(paragraph)(escape(text[:mid].rstrip() + "…"), paragraph.style)
+        candidate = type(paragraph)(
+            escape(text[: boundaries[mid]].rstrip() + " …"), paragraph.style
+        )
         _, height = candidate.wrap(width, 2000)
         if height <= maxh + 0.01:
             best, best_height = candidate, float(height)

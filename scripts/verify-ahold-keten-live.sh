@@ -61,7 +61,7 @@ r2advies nee r2-rapport,aanbeveling-opdracht r2run,r2documenten
 r2rapport       nee r2-rapport,rapport-maatstaf-en-periode,rapport-gevoeligheden-argumenten,rapport-lacunes,rapport-voorpagina r2advies
 koersbereik     nee rapport-lacunes,rapport-voorpagina                                     r2rapport
 kasblokken      nee rapport-kasblokken                                                     r2rapport
-tekstruimte nee rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina,aanbeveling-opdracht r2advies,kasblokken
+tekstruimte nee 27-rapport-zonder-placeholders,rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina,aanbeveling-opdracht r2advies,kasblokken
 voorpagina nee rapport-voorpagina,voorpagina-opmaak,aanbeveling-opdracht,volgmoment-model r2rapport
 advies ja 19-beslissen,aanbeveling-opdracht ouderrun,marge
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave,06-modelzone-geblokkeerd  -
@@ -2154,7 +2154,7 @@ assert dag(oud_advies) not in p1, ("p. 1 toont het oudere advies", dag(oud_advie
 # P. 3: een werkelijk omslagpunt dat alleen de modelzone benoemt.
 assert "koers/FCFE" in p2 and "koers/FCFE" in p3, "p. 2 en 3"
 assert re.search(r"Omslagpunten: modelzone (KOPEN|HOUDEN) vanaf \d+,\d×", p3), p3[:400]
-assert "[ontbreekt: curve]" not in p3, ("p. 3", "waarderingscurve ontbreekt")
+assert "Nog geen curve: de analyse bevat geen bruikbare waarderingsreeks." not in p3, ("p. 3", "waarderingscurve ontbreekt")
 assert re.search(r"modelzone (KOPEN|HOUDEN) ≥ koers/FCFE \d+(?:,\d+)?×", p3), (
     "p. 3", "omslagmarker ontbreekt")
 assert "Geen omslagpunt" not in p3 and "advies" not in p3.lower(), "p. 3"
@@ -2164,7 +2164,7 @@ risico = "Proef: prijsdruk in de VS houdt aan tot na de Tesco-integratie."
 # vóór de eerste ': ' ('Proef', 1–40 tekens).
 markers = re.search(re.escape(risico) + r" (\[\d+\]) (\[\d+\])", p3)
 assert markers and markers[1] != markers[2], ("p. 3", risico)
-assert "RISICO · O Proef" in p1 and "RISICO · O [ontbreekt: kop]" not in p1, ("p. 1", "risicokop")
+assert "RISICO · O Proef" in p1 and "RISICO · O Oordeel" not in p1, ("p. 1", "risicokop")
 assert f"{risico} {markers[1]} {markers[2]}" in p5, ("p. 5", risico)
 for marker, soort, bestand, positie, datum in (
     (markers[1], "publicatie", "Proefpublicatie acceptatie R2.html", 1, "24 nov 2026"),
@@ -2180,7 +2180,7 @@ for marker, soort, bestand, positie, datum in (
 volgtabel = p2.split("3 · Wat moet je volgen?", 1)[1]
 assert f"elke slotkoers slotkoers tegen K(q) (M) op of onder {euro(s['koopgrens']['waarde'])} KOPEN (M)" in volgtabel, volgtabel
 assert re.search(r"elke slotkoers slotkoers tegen K\(houdgrens\) \(M\) boven €[\d.]+,\d\d VERKOPEN \(M\)", volgtabel), volgtabel
-assert "[ontbreekt: controlepunten]" not in volgtabel, volgtabel
+assert "Nog geen controlepunten: er is geen meetbare adviesdrempel vastgelegd." not in volgtabel, volgtabel
 # De zoneomslagen volgen uit de opgeslagen gevoeligheden (p. 1 toont ze niet meer); de
 # aannametekst is die van de bugfix rapport-gevoeligheden-argumenten.
 aannames = json.load(open(sys.argv[7]))
@@ -2295,7 +2295,7 @@ if modus == "lacune":
     oud, nieuw = extrema(origineel), extrema(32000)
     assert oud != nieuw, (oud, nieuw)
     p1 = paginas[0]
-    assert "[ontbreekt: koersbereik laatste 12 maanden]" in p1 and "slotbereik" not in p1, p1
+    assert "Nog geen koersbereik: de lokale koersreeks is niet eenduidig herleidbaar." in p1 and "slotbereik" not in p1, p1
     print("KOERSBEREIK LACUNE GETOETST bij dezelfde P0", p0, "en extrema", oud, "→", nieuw)
     sys.exit()
 
@@ -2503,7 +2503,7 @@ if band.get("laag") is not None and band.get("hoog") is not None:
     toont(p3, "historische band", "band ", {v + "×" for v in vormen(band["laag"], 1)}, "–",
           {v + "×" for v in vormen(band["hoog"], 1)})
 else:
-    toont(p3, "bandlacune", "band [ontbreekt: " + band["reden"].rstrip(".") + "]")
+    toont(p3, "bandlacune", "Nog geen historische band: " + band["reden"].rstrip(".") + ".")
 # P. 4: v7-kasbrugtoets uit de opgeslagen run; de kasbuffer heeft haar eigen schaal.
 toets = run["kasbrugtoets"]
 assert "Kasbrugtoets" in p4 and toets["definitie"] in p4
@@ -2743,6 +2743,38 @@ PY
         expect "KASBLOKKEN GETOETST"
     done
     run_url "Rapport R2 (klik Rapport maken)" "$security_id" "$r2_run"
+    if [ "${taak:-}" = 27-rapport-zonder-placeholders ]; then
+        begin "Rapport zonder placeholders: vaste invoer zonder aanbeveling, maatstaf of kasbasis"
+        python3 - "$scratch/ahold-r2-alternatief.json" "$scratch/r2-run.json" <<'PYPROEF' >"$scratch/rapport-zonder-placeholders.json"
+import json, re, sys
+from decimal import Decimal
+with open(sys.argv[1]) as bestand:
+    aannames = json.load(bestand, parse_float=Decimal)
+p0 = Decimal(json.load(open(sys.argv[2]))["samenvatting"]["p0"])
+aannames.pop("historische_kasbasis", None)
+for scenario in aannames["scenarios"]:
+    waarde = scenario.get("waarde", scenario)
+    waarde["verkoopaanname"] = {"naam": "Vaste verkoopprijs in de proef", "bedrag_per_aandeel": str(p0)}
+    for jaar in waarde["jaren"]:
+        jaar.pop("kasbasis", None)
+aannames["beslissende_lacunes"] = {"waarde": [
+    f"Voorbehoud bij {onderdeel}: de beschikbare informatie geeft nog geen zekerheid voor de hele "
+    "horizon. Een ongunstige ontwikkeling kan de kasstroom en het verwachte rendement verlagen. "
+    "De belegger moet dit bij nieuwe bedrijfsinformatie opnieuw beoordelen."
+    for onderdeel in ("herfinanciering", "dividendbeleid", "werkkapitaal", "leaseverplichtingen",
+                       "valutakoersen", "investeringen", "belastingdruk", "aandeleninkoop")
+], "reden": "Vaste proefinvoer met acht lange voorbehouden zoals bij Ahold-run 74e843ff."}
+print(re.sub(r'"@@([^"@]*)@@"', r"\1", json.dumps(aannames, default=lambda d: f"@@{d}@@")))
+PYPROEF
+        must analyse_stdin "$scratch/rapport-zonder-placeholders.json" variant "$r2_run"
+        zonder_run=$(awk '/^Run / {print $2}' "$out")
+        [ -n "$zonder_run" ] || fail "geen opgeslagen proefrun zonder placeholders"
+        rapport_pdf "$security_id" "$zonder_run" "$scratch/rapport-zonder-placeholders.pdf" \
+            || fail "rapport zonder placeholders niet gedownload"
+        dc exec -T api pdftotext -layout - - <"$scratch/rapport-zonder-placeholders.pdf" \
+            >"$scratch/rapport-zonder-placeholders.txt" || fail "pdftotext faalde"
+        run_url "Rapport zonder placeholders (klik Rapport maken)" "$security_id" "$zonder_run"
+    fi
 }
 
 stap_voorpagina() {
@@ -2907,7 +2939,7 @@ if bruikbaar(run["houdprijs"]):
     staat("Verkopen boven " + euro(run["houdprijs"]["waarde"]))
 staat("nu " + euro(run["p0"]))
 assert re.search(r"slotbereik 12 maanden \(F\) \[\d+\]", p1) or \
-    "[ontbreekt: koersbereik laatste 12 maanden]" in p1, "slotbereik"
+    "Nog geen koersbereik: de lokale koersreeks is niet eenduidig herleidbaar." in p1, "slotbereik"
 # Kaarten (#16–#17): verkoopmaatstaf, uitkering, marges, groei en de twee kerncijfers.
 staat("Prijs: wat betaal je?")
 staat("koers/FCFE · ")
@@ -2950,7 +2982,7 @@ for a, b, c, t in sorted(w for w in vak if 495 < w[1] < jaarrij - 3):  # staafla
 for j in laatste:
     kolom = " ".join(t for _, _, t in sorted(per_jaar[j]))
     if j not in omzet:
-        assert kolom == "[ontbreekt: omzet]", ("omzetlacune", j, kolom)
+        assert kolom == "Nog geen omzet: dit onderdeel is niet vastgelegd in de analyse.", ("omzetlacune", j, kolom)
         print("OMZET", j, "lacune")
         continue
     bedrag = f"{float(omzet[j]['value']) / deler:.1f}".replace(".", ",")
@@ -3015,8 +3047,8 @@ for deel in ("dividend", "netto inkoop"):
 print("LEGENDA #16b", legenda)
 # Omslag (#19): p. 1 en p. 3 noemen dezelfde verkoopmaatstaf en omslagmultiples, of dezelfde lacune.
 staat("Wat laat het advies omslaan?")
-if "[ontbreekt: curve]" in p3:
-    staat("[ontbreekt: curve]")
+if "Nog geen curve: de analyse bevat geen bruikbare waarderingsreeks." in p3:
+    staat("Nog geen curve: de analyse bevat geen bruikbare waarderingsreeks.")
     assert "Kopen vanaf" not in p1 and "Verkopen onder" not in p1, "ankers zonder curve"
     print("OMSLAG: dezelfde curvelacune op p. 1 en p. 3")
 else:

@@ -89,15 +89,20 @@ def test_rapport_kort_tekst_ook_binnen_samengestelde_vakken_in(vak: str) -> None
     assert render(data).startswith(b"%PDF-")
 
 
-_VOORBEHOUDEN = (
-    "Herfinancieringsvoorwaarden voor bankleningen zijn onbekend",
-    "Dividendbeleid na de horizon is onzeker",
-    "Werkkapitaalbehoefte kan toenemen",
-    "Leaseverplichtingen zijn alleen op jaarbasis bekend",
-    "Valutakoersen kunnen de marge veranderen",
-    "Investeringsramingen blijven aannames",
-    "De belastingdruk kan afwijken van het wettelijk tarief",
-    "Aandeleninkoop is afhankelijk van de vrije kasstroom",
+_VOORBEHOUDEN = tuple(
+    f"Voorbehoud bij {onderdeel}: de beschikbare informatie geeft nog geen zekerheid voor de hele "
+    "horizon. Een ongunstige ontwikkeling kan de kasstroom en het verwachte rendement verlagen. "
+    "De belegger moet dit bij nieuwe bedrijfsinformatie opnieuw beoordelen."
+    for onderdeel in (
+        "herfinanciering",
+        "dividendbeleid",
+        "werkkapitaal",
+        "leaseverplichtingen",
+        "valutakoersen",
+        "investeringen",
+        "belastingdruk",
+        "aandeleninkoop",
+    )
 )
 
 
@@ -134,7 +139,11 @@ def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(geval: str, tmp_pat
             rekeninvoer({pad: waarde for pad, waarde in waarden.items() if pad != "houdgrens"}),
             opgelost,
         ) | {"_opgelost": opgelost}
-    data = schema8(replace(rapportinvoer(run), aanbeveling=None))
+    invoer = replace(rapportinvoer(run), aanbeveling=None, aanbeveling_aanwezig=geval == "blokkade")
+    invoer = replace(
+        invoer, run=replace(invoer.run, calculation_version=10 if geval == "voorbehouden" else 6)
+    )
+    data = schema8(invoer)
     if geval == "jpy":
         assert data["cover"]["price"] == 70000
         assert data["cover"]["price_tile"]["v0"] == pytest.approx(1070000)
@@ -143,19 +152,23 @@ def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(geval: str, tmp_pat
     pdf = tmp_path / f"{geval}.pdf"
     pdf.write_bytes(render(data))
     tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep, alleen eigen proef-PDF
-        [cast(str, shutil.which("pdftotext")), "-layout", str(pdf), "-"],
+        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
         check=True,
         capture_output=True,
     ).stdout.decode()
     pdf.with_suffix(".txt").write_text(tekst)
     paginas = [" ".join(p.split()) for p in tekst.split("\f")]
+    assert "[ontbreekt" not in tekst
+    assert "Het bedrijf" in paginas[3]
     if geval == "jpy":
         assert "JPY 70.000,00" in paginas[0] and "V0" in paginas[0]
     elif geval == "voorbehouden":
         for nummer, reden in enumerate(_VOORBEHOUDEN, 1):
             assert f"Voorbehoud {nummer}" in paginas[4]
             assert reden in paginas[4]
+        assert "Nog geen kwaliteitsoordeel: de aanbeveling is niet opgesteld." in paginas[4]
     elif geval == "blokkade":
+        assert "de aanbeveling bevat hiervoor geen onderbouwing." in paginas[0]
         assert "K(q) geblokkeerd; K(houdgrens) geblokkeerd" in paginas[0]
         assert "geblokkeerd:" not in paginas[0]
         assert "buffertekort" not in paginas[0].split("VOLGMOMENT · M", 1)[1]

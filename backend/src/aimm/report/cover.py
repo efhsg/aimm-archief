@@ -283,11 +283,20 @@ def draw(c: Any, data: Data, source_page: int) -> str:
     scale = _axis(d)
     _price_tile(d, p, scale)
     _ladder(d, p, scale)
-    _price_card(d, p)
-    _quality_card(d, p)
+    price_height = _price_card(d, p)
+    quality_height = _quality_card(d, p)
+    c.saveState()
+    c.translate(0, 300 - price_height)
     _scenario_card(d, p)
-    _switch_card(d, p)
+    c.restoreState()
+    c.saveState()
+    c.translate(0, 300 - quality_height)
+    switch_height = _switch_card(d, p)
+    c.restoreState()
+    c.saveState()
+    c.translate(0, min(300 - price_height, 560 - quality_height - switch_height))
     _judgments(d, p)
+    c.restoreState()
     p.line(40, 1233, 860, 1233, BORDER)
     legend = str(d["legend"])
     p.text(legend, 40, 1241, 780, MIN_SIZE, color=TEXT2, maxh=16)
@@ -396,8 +405,9 @@ def _quality_tile(d: Data, p: Pen) -> None:
     p.text("Kwaliteit", x + 16, 126, w - 52, 12, "semi", TEXT2, maxh=16)
     chip(p, "O", x + w - 36, 124)
     kop = str(d["quality"])
-    if kop.startswith("[ontbreekt"):
-        p.text(kop, x + 16, 150, w - 32, MIN_SIZE, color=TEXT2, maxh=70)
+    if d.get("quality_reason"):
+        p.text(kop, x + 16, 148, w - 32, 16, True, maxh=22)
+        p.text(d["quality_reason"] + ".", x + 16, 176, w - 32, MIN_SIZE, color=TEXT2, maxh=56)
     else:
         p.text(kop, x + 16, 148, w - 32, 18, True, maxh=66)
 
@@ -525,7 +535,7 @@ def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
     r = d.get("price_range")
     if r is None:
         p.text(
-            "[ontbreekt: koersbereik laatste 12 maanden]",
+            "Nog geen koersbereik: de lokale koersreeks is niet eenduidig herleidbaar.",
             40,
             402,
             820,
@@ -637,11 +647,23 @@ def _notes(
     p.text(text, x, y, w, MIN_SIZE, color=TEXT2, maxh=maxh)
 
 
-def _price_card(d: Data, p: Pen) -> None:
-    card(p, 40, 438, 402, 300)
+def _price_card(d: Data, p: Pen) -> float:
+    v = d["valuation"]
+    empty = v["label"] is None or not (v["band"] or v["points"] or v["now"] is not None)
+    reason_height = p.text(v.get("reason") or "", 56, 0, 370, MIN_SIZE, maxh=2000, measure=True)
+    shift = max(0, 80 - reason_height) if empty else 0
+    height = 300 - shift
+    if d["payout"]["total"] is None:
+        payout_height = p.text(d["payout"]["reason"], 56, 0, 370, MIN_SIZE, maxh=2000, measure=True)
+        height = 600 - shift + payout_height + 16 - 438
+    card(p, 40, 438, 402, height)
     heading(p, "Prijs: wat betaal je?", 56, 454, 370, "F")
-    _valuation(d["valuation"], p)
+    _valuation(v, p)
+    p.canvas.saveState()
+    p.canvas.translate(0, shift)
     _payout(d["payout"], p)
+    p.canvas.restoreState()
+    return height
 
 
 def _valuation(v: Data, p: Pen) -> None:
@@ -668,7 +690,13 @@ def _valuation(v: Data, p: Pen) -> None:
     ]
     if not values:
         p.text(
-            v["reason"] or "[ontbreekt: historie]", left, 510, 370, MIN_SIZE, color=TEXT2, maxh=60
+            v["reason"] or "Nog geen historie: er is geen vergelijkbare reeks vastgelegd.",
+            left,
+            510,
+            370,
+            MIN_SIZE,
+            color=TEXT2,
+            maxh=60,
         )
         return
     lo, hi = math.floor(min(values) - 0.5), math.ceil(max(values) + 0.5)
@@ -755,12 +783,22 @@ def _one_decimal(value: float) -> str:
 # ------------------------------------------------------------------------ kaart Kwaliteit (#17)
 
 
-def _quality_card(d: Data, p: Pen) -> None:
-    card(p, 458, 438, 402, 300)
+def _quality_card(d: Data, p: Pen) -> float:
+    empty = d["margins"].get("reason") and d["revenue"].get("reason")
+    reason_height = max(
+        p.text(d[key].get("reason") or "", x, 0, w, MIN_SIZE, maxh=2000, measure=True)
+        for key, x, w in (("margins", 474, 176), ("revenue", 660, 184))
+    )
+    shift = max(0, 120 - reason_height) if empty else 0
+    card(p, 458, 438, 402, 300 - shift)
     heading(p, "Kwaliteit: wat koop je?", 474, 454, 370, "F")
     _margins(d["margins"], p)
     _revenue(d["revenue"], p)
+    p.canvas.saveState()
+    p.canvas.translate(0, shift)
     _key_figures(d["key_figures"], p)
+    p.canvas.restoreState()
+    return 300 - shift
 
 
 def _bars(
@@ -912,13 +950,17 @@ def _key_figures(rows: list[Data], p: Pen) -> None:
     p.line(474, 636, 844, 636, TRACK)
     for i, row in enumerate(rows):
         x = 474 + 185 * i
+        label_top = 676.0
         if row["value"] is not None:
             p.text(row["value"], x, 644, 177, 18, True, maxh=23)
+        elif str(row["status"]).startswith("Nog geen "):
+            used = p.text(row["status"], x, 644, 177, MIN_SIZE, color=TEXT2, maxh=60)
+            label_top = max(label_top, 650 + used)
         else:
             _notes(
                 p, [[row["status"], row["status"].split(":", 1)[0]]], x, 646, 177, 28, "kerncijfers"
             )
-        p.text(row["label"], x, 676, 177, MIN_SIZE, color=TEXT2, maxh=30)
+        p.text(row["label"], x, label_top, 177, MIN_SIZE, color=TEXT2, maxh=30)
 
 
 # ------------------------------------------------------------------------ kaart Scenario's (#18)
@@ -1038,8 +1080,14 @@ def _free_left(
 # ------------------------------------------------------------------------ kaart Omslag (#19)
 
 
-def _switch_card(d: Data, p: Pen) -> None:
-    card(p, 458, 754, 402, 260)
+def _switch_card(d: Data, p: Pen) -> float:
+    o = d["omslag"]
+    height = 260.0
+    if o.get("metric") is None:
+        height = (
+            858 - 754 + p.text(o["reason"], 474, 0, 370, MIN_SIZE, maxh=2000, measure=True) + 16
+        )
+    card(p, 458, 754, 402, height)
     heading(p, "Wat laat het advies omslaan?", 474, 770, 370, "M")
     s = d["switch"]
     p.text("Koers", 474, 800, 60, 12, maxh=16)
@@ -1056,7 +1104,7 @@ def _switch_card(d: Data, p: Pen) -> None:
     if o.get("metric") is None:
         p.text(o["title"], left, 836, 370, 12, "semi", TEXT2, maxh=16)
         p.text(o["reason"], left, 858, 370, MIN_SIZE, color=TEXT2, maxh=140)
-        return
+        return height
     p.text(o["title"], left, 836, 260, 12, "semi", TEXT2, maxh=16)
     if o["model"] is not None:
         p.text("model " + multiple(o["model"]), 734, 836, 110, 12, True, maxh=16, align=2)
@@ -1066,7 +1114,7 @@ def _switch_card(d: Data, p: Pen) -> None:
     caption = _switch_caption(o)
     if not anchors:  # geen aswaarde: alleen de opgeslagen statussen, zonder as of ticks
         p.text(caption, left, 858, 370, MIN_SIZE, color=TEXT2, maxh=140)
-        return
+        return height
     lo, hi = min(anchors) - 0.5, max(anchors) + 0.5
 
     def xx(v: float) -> float:
@@ -1102,6 +1150,7 @@ def _switch_card(d: Data, p: Pen) -> None:
         lw = width(label, MIN_SIZE)
         p.text(label, max(left, min(x - lw / 2, right - lw)), 894, lw, MIN_SIZE, maxh=16)
     p.text(caption, left, 914, 370, MIN_SIZE, color=TEXT2, maxh=90)
+    return height
 
 
 def _switch_caption(o: Data) -> str:
@@ -1110,7 +1159,7 @@ def _switch_caption(o: Data) -> str:
     caption = (
         "grijs = eigen historie " + number(o["band"][0], 1) + "–" + multiple(o["band"][1])
         if o["band"]
-        else "eigen historie [ontbreekt: historie]"
+        else "Nog geen historie: er is geen vergelijkbare reeks vastgelegd."
     )
     if o["negative"] is not None:
         caption += " · Negatief rekent met " + multiple(o["negative"])
@@ -1128,13 +1177,19 @@ def _judgments(d: Data, p: Pen) -> None:
     for i, j in enumerate(d["judgments"]):
         x = 40 + i * 277.5
         fill, color = _JUDGMENTS[j["kind"]]
-        p.box(x, 1030, 265, 190 if j["label"] == "VOLGMOMENT · M" else 64, fill, 10)
+        height = 190.0 if j["label"] == "VOLGMOMENT · M" else 64.0
+        if j.get("reason"):
+            height = 50 + p.text(
+                j["reason"] + ".", x + 16, 0, 233, MIN_SIZE, maxh=2000, measure=True
+            )
+        p.box(x, 1030, 265, height, fill, 10)
         p.text(j["label"], x + 16, 1038, 233, MIN_SIZE, True, color, maxh=16)
         if j["label"] == "VOLGMOMENT · M":
             kop, _, drempel = j["text"].partition("\n")
             hoogte = p.text(kop, x + 16, 1056, 233, 13, "semi", maxh=64)
             p.text(drempel, x + 16, 1060 + hoogte, 233, MIN_SIZE, color=TEXT2, maxh=150 - hoogte)
-        elif str(j["text"]).startswith("[ontbreekt"):
-            p.text(j["text"], x + 16, 1058, 233, MIN_SIZE, color=TEXT2, maxh=32)
+        elif j.get("reason"):
+            p.text(j["text"], x + 16, 1056, 233, 13, "semi", maxh=20)
+            p.text(j["reason"] + ".", x + 16, 1078, 233, MIN_SIZE, color=TEXT2, maxh=height - 50)
         else:
             p.text(j["text"], x + 16, 1056, 233, 13, "semi", maxh=34)

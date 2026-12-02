@@ -210,26 +210,26 @@ def mini(p: Pen, d: Data, x: float, y: float, w: float) -> None:
 
 
 def _unavailable(reason: str) -> str:
-    """Een lacune in AIMM-vorm blijft letterlijk; anders de skilltekst."""
-    return reason if reason.startswith("[ontbreekt") else "Niet beschikbaar: " + reason
+    """Behoud de voorbereide zin met oorzaak."""
+    return reason if reason.startswith("Nog geen ") else "Niet beschikbaar: " + reason
 
 
-def fan(p: Pen, d: Data, x: float, y: float, w: float) -> None:
+def fan(p: Pen, d: Data, x: float, y: float, w: float) -> float:
     p.text(d["title"], x, y, w, 8 if d.get("cashbasis") else 12, True, maxh=24)
     history = d.get("history", [])
     ends = d.get("ends", [])
     guide = d.get("guidance")
     if not ends and (not history or not d.get("cashbasis")):
-        p.text(
+        used = p.text(
             _unavailable(d.get("reason", "vergelijkbare historie of modelreeks ontbreekt.")),
             x,
-            y + 58,
+            y + 28,
             w,
             11,
             color=MUTED,
-            maxh=62,
+            maxh=120,
         )
-        return
+        return 28 + used + 8
     if not ends and d.get("cashbasis"):
         p.text(d["reason"], x + w / 2, y + 50, w / 2, 8, color=MUTED, maxh=60)
     scale = w / 245
@@ -320,6 +320,7 @@ def fan(p: Pen, d: Data, x: float, y: float, w: float) -> None:
             maxh=12 * scale,
         )
     p.label(d["end_label"], xx(205), top + 106 * scale, x, x + w, 8 * scale)
+    return 192
 
 
 def ladder(p: Pen, d: Data, y: float) -> None:
@@ -481,20 +482,40 @@ def draw(c: Any, data: Data, source_page: int) -> None:
     for i, ((s, color), width) in enumerate(zip(labels, widths, strict=False)):
         p.text(s, x, 401, width + 1, 10, i > 0, color, maxh=15)
         x += width + 10
+    chart_bottom = 444.0
     for i, chart in enumerate(d["charts"]):
         x = 44 + i * 365
-        fan(p, chart, x, 444, 341)
-        p.text(
-            chart.get("note", ""), x, 636, 341, 11, color=SECOND, leading=15.4, maxh=62, markup=True
+        chart_height = fan(p, chart, x, 444, 341)
+        end = 444 + chart_height
+        note_height = p.text(
+            chart.get("note", ""), x, end, 341, 11, color=SECOND, leading=15.4, maxh=62, markup=True
         )
-    p.text("2 · Prijs: welke verkoopmultiple is nodig?", 44, 707, 706, 15, True, maxh=22)
-    ladder(p, d["valuation"], 735)
-    # Gebruik de ruimte boven de voettekst en reserveer 45 punten voor de volgmelding.
-    p.text(d["valuation"].get("note", ""), 44, 858, 706, 11, color=SECOND, leading=15.4, maxh=32)
-    p.text("3 · Wat moet je volgen?", 44, 898, 706, 15, True, maxh=22)
+        chart_bottom = max(
+            chart_bottom, end + (max(55, note_height) if chart_height == 192 else note_height)
+        )
+    price_top = min(707, chart_bottom + 16)
+    p.text("2 · Prijs: welke verkoopmultiple is nodig?", 44, price_top, 706, 15, True, maxh=22)
+    valuation = d["valuation"]
+    values = [valuation.get(k) for k in ("current", "norm", "peak")]
+    has_values = (
+        any(v is not None for v in values) or valuation.get("scenarios") or valuation.get("history")
+    )
+    if has_values:
+        ladder(p, valuation, price_top + 28)
+        note_top = price_top + 151
+    else:
+        note_top = price_top + 28
+    note = valuation.get("note") or ("" if has_values else _unavailable(valuation["reason"]))
+    note_height = p.text(note, 44, note_top, 706, 11, color=SECOND, leading=15.4, maxh=62)
+    watch_top = (
+        max(898 - (707 - price_top), note_top + note_height + 8)
+        if has_values
+        else note_top + note_height + 16
+    )
+    p.text("3 · Wat moet je volgen?", 44, watch_top, 706, 15, True, maxh=22)
     rows = d.get("watch", [])
     if rows and d.get("watch_note"):
-        p.text(d["watch_note"], 300, 902, 450, 10, color=MUTED, maxh=15, align=2)
+        p.text(d["watch_note"], 300, watch_top + 4, 450, 10, color=MUTED, maxh=15, align=2)
     # AIMM: kleinere tabel dan de skill (10 in plaats van 11, 7,5 pt na schaling), zodat beide
     # modeldrempels en de zoneomslagen van p. 1 er samen in passen; DREMPEL is het breedst.
     starts = [44, 172, 332, 632]
@@ -502,9 +523,10 @@ def draw(c: Any, data: Data, source_page: int) -> None:
     for s, x, cw in zip(
         ("WANNEER", "WAT METEN", "DREMPEL", "GEVOLG"), starts, col_widths, strict=False
     ):
-        p.text(s, x, 922, cw, 10, True, MUTED, maxh=15)
-        p.line(x, 936, x + cw, 936)
-    y = 942.0
+        if rows:
+            p.text(s, x, watch_top + 24, cw, 10, True, MUTED, maxh=15)
+            p.line(x, watch_top + 38, x + cw, watch_top + 38)
+    y = watch_top + (44 if rows else 24)
     # Tot aan de voettekst: vijf rijen krijgen elk minstens één leesbare regel.
     einde = 1060 - (16 if d.get("watch_reason") else 0)
     for i, row in enumerate(rows):

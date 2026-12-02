@@ -29,10 +29,10 @@ def draw(canvas: Any, data: dict[str, Any]) -> None:
     t(f"Alle posten ({data['aantal']})", 42, 222, 511, 10, True)
     x = 42
     for kop, _, breedte, uitlijning in KOLOMMEN:
-        t(kop, x, 242, breedte - 4, 8, True, align=uitlijning)
+        t(kop, x, 242, breedte - 4, 8, True, maxh=22, align=uitlijning)
         x += breedte + 2
     # Rijhoogte volgt de hoogste cel binnen de resterende ruimte; lange tekst wordt ingekort.
-    y = 262.0
+    y = 270.0
     for index, rij in enumerate(data["rijen"]):
         ruimte = max(0, (_ONDERKANT - y - 30) / (len(data["rijen"]) - index) - 10)
         p.line(42, y - 4, 553, y - 4)

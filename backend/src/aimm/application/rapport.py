@@ -45,7 +45,15 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
         kalender = dossier.evidence.fiscal_years(security.id)
         koersbereik = _koersbereik(dossier, security, run, snapshot)
     return Rapportinvoer(
-        security, run, snapshot, nieuwste, citaten, documenten, koersbereik, kalender
+        security,
+        run,
+        snapshot,
+        nieuwste,
+        citaten,
+        documenten,
+        koersbereik,
+        kalender,
+        aanbeveling_aanwezig=bool(aanbevelingen),
     )
 
 
