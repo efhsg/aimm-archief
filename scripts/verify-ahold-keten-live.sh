@@ -2508,24 +2508,31 @@ else:
     toont(p3, "bandlacune", "Nog geen historische band: " + band["reden"].rstrip(".") + ".")
 # P. 4: v7-kasbrugtoets uit de opgeslagen run; de kasbuffer heeft haar eigen schaal.
 toets = run["kasbrugtoets"]
-assert "Kasbrugtoets" in p4 and toets["definitie"] in p4
-assert toets["status"] in p4
-for reden in toets["redenen"]:
-    assert reden in p4, ("kasbrugreden", reden)
-brug_eenheid = re.search(r"(?:(mrd|mln) )?EUR · \S+ / Basis J1 / verschil", p4)
-assert brug_eenheid, ("p. 4", "kasbrugtoets-eenheid")
-brug_schaal = Decimal({"mrd": "1e9", "mln": "1e6", None: "1"}[brug_eenheid[1]])
-def brugbedrag(waarde):
-    return {v.replace("\N{MINUS SIGN}", "-") for v in vormen(waarde, 1, brug_schaal)}
-rijen = list(toets["rijen"])
-if rijen:
-    rijen.append({"naam": "Vrije kasstroom", "gerealiseerd": toets["gerealiseerd"]["waarde"],
-                  "basis_j1": toets["basis_j1"], "verschil": toets["verschil"]})
-for rij in rijen:
-    toont(p4, rij["naam"], rij["naam"] + " ",
-          brugbedrag(rij["gerealiseerd"]), " ",
-          brugbedrag(rij["basis_j1"]), " ",
-          brugbedrag(rij["verschil"]))
+assert "Kasbrugtoets" in p4
+if toets["rijen"]:
+    assert toets["definitie"] in p4
+    assert toets["status"] in p4
+    for reden in toets["redenen"]:
+        assert reden in p4, ("kasbrugreden", reden)
+    brug_eenheid = re.search(r"(?:(mrd|mln) )?EUR · \S+ / Basis J1 / verschil", p4)
+    assert brug_eenheid, ("p. 4", "kasbrugtoets-eenheid")
+    brug_schaal = Decimal({"mrd": "1e9", "mln": "1e6", None: "1"}[brug_eenheid[1]])
+    def brugbedrag(waarde):
+        return {v.replace("\N{MINUS SIGN}", "-") for v in vormen(waarde, 1, brug_schaal)}
+    rijen = list(toets["rijen"])
+    if rijen:
+        rijen.append({"naam": "Vrije kasstroom", "gerealiseerd": toets["gerealiseerd"]["waarde"],
+                      "basis_j1": toets["basis_j1"], "verschil": toets["verschil"]})
+    for rij in rijen:
+        toont(p4, rij["naam"], rij["naam"] + " ",
+              brugbedrag(rij["gerealiseerd"]), " ",
+              brugbedrag(rij["basis_j1"]), " ",
+              brugbedrag(rij["verschil"]))
+else:
+    # Spec 27: zonder kasbasis alleen de reden, zonder lege tabel of haar eenheidskop.
+    reden = "; ".join(toets["redenen"]) or "de historische kasbasis is niet onderbouwd"
+    assert "Nog geen kasbrugtoets: " + reden.rstrip(".") + "." in p4, p4
+    assert "/ Basis J1 / verschil" not in p4, p4
 eenheid = re.search(r"Kasbuffer · Basispad (?:(mrd|mln) )?EUR · jaarultimo", p4)
 assert eenheid, ("p. 4", "kasbuffer")
 schaal = Decimal({"mrd": "1e9", "mln": "1e6", None: "1"}[eenheid[1]])
