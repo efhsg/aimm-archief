@@ -2,10 +2,9 @@
 
 import json
 import threading
-from collections.abc import Callable
-from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
+from typing import cast
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -17,7 +16,12 @@ from aimm.application.marktimport_contracts import (
     MarktImportStand,
     MarktImportTaak,
 )
-from aimm.evidence.api import DocumentReader, DocumentStorage, WebSource
+from aimm.evidence.api import (
+    DocumentReader,
+    DocumentStorage,
+    WebSource,
+    market_observation_scope,
+)
 from aimm.evidence.contracts import (
     Concept,
     MarketConversion,
@@ -48,9 +52,6 @@ class MarktUitvoer(BaseModel):
     waarden: list[MarktVoorstel]
 
 
-type MarktBegripLock = Callable[[str], AbstractContextManager[None]]
-
-
 @dataclass(frozen=True)
 class MarktBronnen:
     securities: use_cases.OpenSecurities
@@ -60,7 +61,7 @@ class MarktBronnen:
     web: WebSource
     reader: DocumentReader
     zoeker: AdviesSchrijver
-    begrip_lock: MarktBegripLock
+    begrip_lock: use_cases.MarktBegripLock
 
 
 # De marktdefinities uit de statustabel A.8 en de vergelijkingsmaat uit A.9.
@@ -385,11 +386,12 @@ def _aanvullen(
                 weigeringen[concept.key] = fout or "Geen waarde met bron geleverd"
                 continue
             try:
-                scope = (
-                    listings.currency if concept.validity == "valuta" else str(security.company_id)
+                # `ontbrekend` bevat uitsluitend marktbegrippen, dus altijd een lockbereik.
+                scope = cast(
+                    str, market_observation_scope(concept.key, security.company_id, listings)
                 )
                 # Van de laatste controle tot en met de commit, buiten de leestransacties.
-                with bronnen.begrip_lock(f"{scope}|{concept.key}"):
+                with bronnen.begrip_lock(scope):
                     _vastleggen(bronnen, security, voorstel, concept, day, listings)
             except ValueError as error:
                 weigeringen[concept.key] = str(error)

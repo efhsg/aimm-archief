@@ -375,19 +375,19 @@ def _wacht_op_marktlock(runtime: Runtime, hervat: Event) -> None:
                 SELECT EXISTS (
                     SELECT 1 FROM pg_locks
                     WHERE locktype = 'advisory' AND NOT granted
+                    AND classid = 1095322957 AND objsubid = 2
                     AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
                 )
                 """)
             ):
                 return
             hervat.wait(0.01)
-    pytest.fail("De tweede import wacht niet op de marktbegriplock")
+    pytest.fail("De tweede actie wacht niet op de marktbegriplock")
 
 
-@pytest.mark.parametrize("pauze", ["zoeken", "rentebron", "bronverzoek", "vastleggen"])
-def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echte overlappende importketen
-    runtime: Runtime, monkeypatch: pytest.MonkeyPatch, pauze: str
-) -> None:
+def _eur_importbasis(
+    runtime: Runtime,
+) -> tuple[UUID, UUID, marktgegevens.MarktBronnen, FakeWeb]:
     first = security(runtime, AHOLD, "EERSTE", "EUR")
     second = security(runtime, ASML, "TWEEDE", "EUR")
     web = FakeWeb()
@@ -406,6 +406,15 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
     use_cases.withdraw_observation(
         runtime.securities, runtime.evidence, first, erp.id, "Nieuwe import beproeven"
     )
+    return first, second, bronnen, web
+
+
+@pytest.mark.parametrize("pauze", ["zoeken", "rentebron", "bronverzoek", "vastleggen"])
+def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echte overlappende importketen
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch, pauze: str
+) -> None:
+    first, second, bronnen, web = _eur_importbasis(runtime)
+    company = use_cases.get_security(runtime.securities, first).company_id
     if pauze == "rentebron":
         with runtime.evidence() as evidence:
             rente = next(
@@ -520,6 +529,89 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
     assert erp_values[0] == erp_values[1]
     assert erp_values[0].value == Decimal(WAARDEN["erp"])
     assert erp_values[0].sources[0].origin == str(own[0].id)
+
+
+@pytest.mark.parametrize("eerst", ["post", "import"])
+def test_post_en_import_delen_eur_lock(  # noqa: PLR0915 — beide volgordes met echte POST en commits
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch, eerst: str
+) -> None:
+    first, second, bronnen, web = _eur_importbasis(runtime)
+    client = _client(runtime)
+    document = client.post(
+        base(second) + "/documents",
+        params={"filename": "handmatige-erp.txt", "source_type": "statistiek"},
+        content=b"ERP: 0.0463",
+        headers=_HEADERS | {"Content-Type": "text/plain"},
+    )
+    assert document.status_code == 201, document.text
+    body = {
+        "concept": "erp",
+        "period": NOW.date().isoformat(),
+        "value": "0.0463",
+        "document_id": document.json()["id"],
+        "position": 1,
+        "reason": "Handmatig vastgelegd in het andere EUR-dossier.",
+    }
+    taak, _ = marktgegevens.start(runtime.dossier, first)
+    wacht, hervat = Event(), Event()
+    company = use_cases.get_security(runtime.securities, second).company_id
+    record = Evidence.record_observation
+
+    def leg_vast(self: Evidence, *args: Any) -> Any:
+        result = record(self, *args)
+        if args[0] == company and eerst == "post":
+            # De INSERT is gedaan, de POST-transactie heeft nog niet gecommit.
+            wacht.set()
+            assert hervat.wait(15)
+        return result
+
+    monkeypatch.setattr(Evidence, "record_observation", leg_vast)
+    add_document = use_cases.add_document_from_url
+
+    def voeg_bron_toe(*args: Any) -> Any:
+        if args[5] == first and eerst == "import":
+            # Import houdt de lock na de laatste dekkingscontrole, vóór het webverzoek.
+            wacht.set()
+            assert hervat.wait(15)
+        return add_document(*args)
+
+    monkeypatch.setattr(use_cases, "add_document_from_url", voeg_bron_toe)
+    calls = len(web.calls)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        if eerst == "post":
+            post = pool.submit(
+                client.post, base(second) + "/observations", headers=_HEADERS, json=body
+            )
+        else:
+            importing = pool.submit(marktgegevens.uitvoer, runtime.dossier, taak, bronnen)
+        try:
+            assert wacht.wait(15)
+            if eerst == "post":
+                importing = pool.submit(marktgegevens.uitvoer, runtime.dossier, taak, bronnen)
+            else:
+                post = pool.submit(
+                    client.post, base(second) + "/observations", headers=_HEADERS, json=body
+                )
+            _wacht_op_marktlock(runtime, hervat)
+            assert not (importing if eerst == "post" else post).done()
+        finally:
+            hervat.set()
+        importing.result(timeout=15)
+        response = post.result(timeout=15)
+    assert response.status_code == 201, response.text
+    assert response.json()["currency"] == "EUR"
+    assert web.calls[calls:] == ([] if eerst == "post" else ["https://bron.example/erp"])
+    state = marktgegevens.stand(runtime.dossier, first)
+    assert state.taak is not None and state.taak.status == "geslaagd", state
+    for effect in (first, second):
+        assert marktgegevens.stand(runtime.dossier, effect).begrippen == 5
+        snapshot = use_cases.make_snapshot(
+            runtime.securities, runtime.evidence, effect, NOW.date(), NOW
+        ).snapshot
+        erp = next(v for v in snapshot.values if v.concept == "erp")
+        assert erp.value == Decimal("0.0463")
+        assert erp.currency == "EUR"
+        assert erp.sources[0].origin == response.json()["id"]
 
 
 def test_vrijdagkoers_bruikbaar_voor_zaterdagsnapshot(runtime: Runtime) -> None:

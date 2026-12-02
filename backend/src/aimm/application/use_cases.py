@@ -13,7 +13,7 @@ de notering (`SourceListings`); Evidence leest zelf de waarden en leidt de beves
 import logging
 import threading
 from collections.abc import Callable
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -63,6 +63,7 @@ from aimm.evidence.api import (
     find_reporting_identity,
     find_reports,
     is_market_concept,
+    market_observation_scope,
     prepare_document,
     prepare_web_document,
     report_refusal,
@@ -156,6 +157,8 @@ type ImportLock = Callable[[], AbstractContextManager[None]]
 type Clock = Callable[[], datetime]
 # Alleenrecht op het documentbestand met deze SHA-256; wacht tot het vrij is.
 type DocumentFileLock = Callable[[str], AbstractContextManager[None]]
+# Marktbegrip en slotkoersvaluta/onderneming, van vóór de schrijftransactie tot na afloop.
+type MarktBegripLock = Callable[[str], AbstractContextManager[None]]
 # Legt in de transactie van een documentwrite iets mee vast; False draait die write terug.
 type DocumentConfirm = Callable[[Evidence, DocumentAdded], bool]
 
@@ -1446,6 +1449,7 @@ def record_observation(  # noqa: PLR0913 — optionele peildatum voor de slotkoe
     observation: ObservationInput,
     now: datetime,
     *,
+    marktbegrip_lock: MarktBegripLock,
     reference_date: date | None = None,
     market_listings: SourceListings | None = None,
 ) -> ManualObservation:
@@ -1455,6 +1459,8 @@ def record_observation(  # noqa: PLR0913 — optionele peildatum voor de slotkoe
     Evidence in die transactie de actuele ESEF- en EODHD-waarden van de noteringen voor de
     betwiste waarde; geen leverancier of register. Zonder correctie bepaalt dit geen
     noteringen. Ongeldig geeft InvalidObservationError en legt niets vast.
+    Marktwaarnemingen delen de sessielock met import; verkrijg die vóór de
+    schrijftransactie en geef haar pas na commit of rollback vrij.
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
@@ -1465,7 +1471,11 @@ def record_observation(  # noqa: PLR0913 — optionele peildatum voor de slotkoe
         else market_listings
         or _source_listings(security, now, strict=not market, reference_date=reference_date)
     )
-    with open_evidence() as evidence:
+    scope = market_observation_scope(observation.concept, security.company_id, listings)
+    with (
+        nullcontext() if scope is None else marktbegrip_lock(scope),
+        open_evidence() as evidence,
+    ):
         return evidence.record_observation(
             security.company_id, security.id, observation, now, listings
         )

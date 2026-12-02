@@ -331,10 +331,6 @@ class WebSource(Protocol):
 
 
 class _EvidenceStore(Protocol):
-    def lock_market_scope(self, scope: str) -> None:
-        """Serialiseer marktimports per geldigheid en begrip tot de transactie eindigt."""
-        ...
-
     def observed_range(
         self, delivery_id: UUID, dataset: Dataset, normalization_version: int
     ) -> tuple[date | None, date | None]:
@@ -1004,6 +1000,22 @@ class _CheckedValue:
 def is_market_concept(key: str) -> bool:
     """Of een begrip publicatiedatums en automatische marktselectie gebruikt."""
     return key in MARKET_KEYS
+
+
+def market_observation_scope(
+    key: str, company_id: UUID, listings: SourceListings | None
+) -> str | None:
+    """Lockbereik uit de catalogus en de opgeloste slotkoersvaluta of onderneming.
+
+    Geen marktbegrip geeft None. Een ontbrekende valuta blijft bij vastleggen onder
+    de bestaande waarnemingsvalidatie vallen.
+    """
+    if not is_market_concept(key):
+        return None
+    concept = _CONCEPTS[key]
+    currency = None if listings is None else listings.currency
+    scope = currency if concept.validity == "valuta" else str(company_id)
+    return f"{scope}|{concept.key}"
 
 
 def _check_observation(observation: ObservationInput) -> _CheckedValue:  # noqa: PLR0912 — validatieregels
@@ -1822,16 +1834,14 @@ class Evidence:
         listings: SourceListings,
         day: date,
     ) -> ManualObservation | None:
-        """Importeer alleen als het begrip onder dezelfde scope-lock nog ontbreekt.
+        """Importeer alleen als het begrip nog ontbreekt.
 
-        Valutabegrippen delen hun lock over dossiers heen. De aanroeper commit deze
-        korte transactie; zoeken en bronophaling zijn dan al klaar.
+        De aanroeper houdt de marktbegripsessielock al vast vanaf de laatste controle
+        vóór bronophaling tot na de commit van deze korte transactie.
         """
         concept = _CONCEPTS.get(observation.concept)
         if concept is None or concept.key not in MARKET_KEYS:
             raise InvalidObservationError("Geen marktbegrip")
-        scope = listings.currency if concept.validity == "valuta" else str(company_id)
-        self._store.lock_market_scope(f"{scope}|{concept.key}")
         if concept not in self.missing_market_concepts(company_id, listings, day):
             return None
         return self.record_observation(company_id, security_id, observation, now, listings)
@@ -1852,6 +1862,8 @@ class Evidence:
         zodat een gelijktijdige verwijdering de verwijzing ziet. Bij een correctie komt de
         betwiste waarde uit de ESEF- en EODHD-waarden die Evidence van `listings` leest;
         `listings` is dan verplicht. Ongeldig geeft InvalidObservationError en legt niets vast.
+        Bij marktbegrippen houdt de aanroeper de sessielock voor `market_observation_scope`
+        al vóór deze transactie vast, tot na commit of rollback.
         """
         if observation.corrects is not None and listings is None:
             raise ValueError("Een correctie vraagt de noteringen per bronsoort")

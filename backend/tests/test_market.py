@@ -1,6 +1,7 @@
 """Selectie en bronregels voor marktbegrippen, met behoud van oude snapshotinhoud."""
 
-from contextlib import nullcontext
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -139,3 +140,73 @@ def test_ongeldige_marktwaarneming_schrijft_niets(fields: dict[str, Any], reason
         )
     store.add_observation.assert_not_called()
     store.share_document.assert_not_called()
+
+
+@pytest.mark.parametrize("concept", ["erp", "ongeleverde_sectorbeta", "netto_omzet"])
+@pytest.mark.parametrize("rollback", [False, True])
+def test_handmatige_lock_omsluit_transactie(concept: str, rollback: bool) -> None:
+    company = uuid4()
+    # De opgeloste EODHD-notering is EUR; de eerste notering is USD.
+    security = Mock(
+        company_id=company,
+        listings=(
+            Mock(currency="USD", provider_identifiers=()),
+            Mock(
+                currency="EUR",
+                provider_identifiers=(
+                    ProviderIdentifier(uuid4(), "eodhd", "PROEF.AS", date(2026, 1, 1), None),
+                ),
+            ),
+        ),
+    )
+    securities, evidence = Mock(), Mock()
+    securities.get_security.return_value = security
+    events: list[str] = []
+    locked = False
+    expected_scope = f"{company}|{concept}" if concept == "ongeleverde_sectorbeta" else "EUR|erp"
+
+    @contextmanager
+    def lock(scope: str) -> Iterator[None]:
+        nonlocal locked
+        assert scope == expected_scope and not locked
+        events.append("lock")
+        locked = True
+        try:
+            yield
+        finally:
+            events.append("unlock")
+            locked = False
+
+    @contextmanager
+    def transaction() -> Iterator[Any]:
+        assert locked == (concept != "netto_omzet")
+        events.append("begin")
+        try:
+            yield evidence
+            if rollback:
+                raise ValueError("commit afgebroken")
+            events.append("commit")
+        except ValueError:
+            events.append("rollback")
+            raise
+
+    def record() -> None:
+        use_cases.record_observation(
+            lambda: nullcontext(securities),
+            transaction,
+            uuid4(),
+            ObservationInput(concept, "2026-11-19", "0.0463", None, uuid4(), 1, "Bron"),
+            NOW,
+            marktbegrip_lock=lock,
+        )
+
+    if rollback:
+        with pytest.raises(ValueError, match="commit afgebroken"):
+            record()
+    else:
+        record()
+    transaction_events = ["begin", "rollback" if rollback else "commit"]
+    assert events == (
+        transaction_events if concept == "netto_omzet" else ["lock", *transaction_events, "unlock"]
+    )
+    assert not locked

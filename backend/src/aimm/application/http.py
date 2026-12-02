@@ -2431,7 +2431,12 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
         )
         try:
             recorded = use_cases.record_observation(
-                runtime.securities, runtime.evidence, security_id, observation, datetime.now(UTC)
+                runtime.securities,
+                runtime.evidence,
+                security_id,
+                observation,
+                datetime.now(UTC),
+                marktbegrip_lock=runtime.marktbegrip_lock,
             )
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None

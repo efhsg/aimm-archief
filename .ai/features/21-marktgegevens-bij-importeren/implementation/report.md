@@ -1,3 +1,78 @@
+# Bouwverslag — Marktgegevens bij importeren, herstel R4
+
+R4-F1 is gericht hersteld op 2 december 2026. De geaccepteerde spec is niet
+gewijzigd. De volledige controles blijven volgens de Supervisoropdracht bij de server.
+
+## R4-F1 — handmatige opslag en import delen één sessielock
+
+| Gewijzigde eis | Waarom de eis nu houdt | Uitgevoerd bewijs |
+| --- | --- | --- |
+| Resultaat 1: een handmatige marktcommit voorkomt onnodige bronophaling | `POST /observations` en de CLI geven verplicht `Runtime.marktbegrip_lock` aan `use_cases.record_observation`. Die use-case bepaalt eerst de slotkoersnotering, sluit de leestransactie en verkrijgt daarna de sessielock vóór de schrijftransactie. De lock komt pas na commit of rollback vrij. | `test_post_en_import_delen_eur_lock[post]` houdt de echte POST naar het tweede EUR-dossier na de INSERT en vóór commit tegen. De import in het eerste EUR-dossier ziet ERP nog als ontbrekend en wacht aantoonbaar in `pg_locks`. Na de POST-commit ziet de laatste dekkingscontrole ERP 0,0463: nul ERP-bronrequests, POST 201 en import `geslaagd`. Beide snapshots gebruiken de handmatige ERP. |
+| Resultaat 1: een POST passeert geen import tussen laatste controle en bronrequest | De import houdt haar bestaande sessielock van de laatste dekkingscontrole tot na de opslagcommit. Zij gebruikt de gedeelde sleutelbepaling en neemt in Evidence geen tweede lock op een andere verbinding. De overbodige oude transactielock is verwijderd; de laatste opslagcontrole en alle waarnemingsvalidatie blijven bestaan. | `test_post_en_import_delen_eur_lock[import]` pauzeert import na de laatste controle en vóór `add_document_from_url` het webverzoek uitvoert. De echte POST in het andere EUR-dossier wacht in PostgreSQL. Na vrijgave volgt één ERP-request; import en POST ronden af, met vijf begrippen in beide dossiers. De vier bestaande import-overlapvolgordes slagen eveneens. |
+| De sleutel volgt catalogus en opgeloste valuta/onderneming; transacties blijven kort | De publieke pure Evidence-functie `market_observation_scope` gebruikt de catalogusgeldigheid, de opgeloste slotkoersvaluta en het ondernemings-ID. Import en handmatige opslag gebruiken dezelfde functie. Niet-marktwaarnemingen openen hun bestaande schrijftransactie zonder marktlock. Zoeken, bronophaling en extractie blijven buiten de transacties. | `test_handmatige_lock_omsluit_transactie` toetst ERP met EUR uit de tweede notering terwijl de eerste USD is, sectorbèta per onderneming, en gewone omzet zonder marktlock. Bij normaal einde en bij gesimuleerde commitfout eindigt de transactie vóór unlock. De bestaande importunitproeven toetsen netwerk- en extractiewerk buiten transacties. |
+| Bestaande validatie, opslag en toegang blijven werken | Het vastleggen loopt door dezelfde Evidence-validatie en PostgreSQL-opslag. De HTTP-route blijft achter dezelfde toegang en heeft hetzelfde request-/responsecontract. | De gerichte integratiebestanden behouden onder meer import → bewijs → snapshot → Eerste analyse, vijf marktwaarden en belastingtarief 0,258, gedeelde EUR-bronnen, USD, ontbrekende sleutel/fundamentals, toegang, herstart, handmatige CLI-opslag en geweigerde waarnemingen, en verwijderen/intrekken met bronbehoud. |
+
+## Controle van andere schrijfpaden
+
+Gericht gezocht op `record_observation`, `record_missing_market_observation`,
+`_record_market`, `add_observation` en de SQL-insert in `evidence.manual_observations`.
+De productieroutes voor nieuwe geldige marktwaarnemingen zijn handmatige opslag
+(POST en CLI via de use-case) en marktimport. Beide zijn nu geserialiseerd.
+
+`Evidence.record_figure_run` is het overige pad naar dezelfde opslagtabel.
+`completeness.open_requirements` vraagt alleen bedragen/aantallen uit boekjaren;
+marktbegrippen hebben fractie/verhouding en een publicatiedag. `_figure_values`
+weigert ongevraagde begrippen/periodes. Dit huidige extractiepad kan daardoor niet
+rechtstreeks een geldige marktwaarneming toevoegen. Keuzes schrijven geen
+waarneming; intrekkingen en verwijderingen voegen geen actieve waarde toe.
+Rechtstreekse Evidence-aanroepen in tests zijn proefopbouw, geen productieroute.
+
+## Gewijzigde bestanden R4
+
+- `backend/src/aimm/application/use_cases.py`: verplichte lockinjectie en lockscope
+  rond de schrijftransactie van handmatige opslag; gedeeld locktype.
+- `backend/src/aimm/application/http.py`, `cli.py`: dezelfde Runtime-sessielock
+  doorgeven aan de use-case.
+- `backend/src/aimm/application/marktgegevens.py`: dezelfde publieke sleutelbepaling
+  gebruiken binnen de bestaande importlockscope.
+- `backend/src/aimm/evidence/api.py`, `adapters/postgres.py`: gedeelde sleutelbepaling,
+  contractdocumentatie en verwijderen van de oude afzonderlijke transactielock.
+- `backend/tests/test_market.py`: lock vóór de transactie en vrijgave na commit/rollback.
+- `backend/tests/test_marktgegevens_integration.py`: gedeelde bestaande proefopbouw,
+  PostgreSQL-wachtcontrole binnen de marktlockruimte en beide echte POST-volgordes.
+- `backend/tests/test_document_volledig_verwijderen_integration.py`: bestaande
+  use-caseaanroep aanpassen aan de verplichte lockinjectie.
+- Dit verslag. De bestaande todo-regel verwijst al naar dit dossier en blijft open
+  voor eigenaaracceptatie.
+
+## Uitvoering R4
+
+Alle onderstaande resultaten zijn in deze bouwronde waargenomen. De integratieproef
+draaide in de geïsoleerde Compose-stack van deze worktree.
+
+| Commando | Exitstatus en resultaat | Log |
+| --- | --- | --- |
+| `cd backend && uv run --locked pytest -q -m 'not integration' tests/test_market.py tests/test_marktgegevens.py` | 0; 30 geslaagd | `artifacts/r4-unit.log` |
+| `docker compose run --build --rm test pytest -q -m integration -n 0 -p no:cacheprovider tests/test_marktgegevens_integration.py tests/test_market_integration.py tests/test_waarneming_integration.py tests/test_document_volledig_verwijderen_integration.py` | 0; 19 geslaagd, inclusief beide POST-volgordes en vier bestaande import-overlapvolgordes | `artifacts/r4-integratie.log` |
+| Tegenproef in dezelfde testimage: `docker compose run --rm -T test python -` met uitsluitend `use_cases.record_observation` omwikkeld zodat zijn geïnjecteerde lock `nullcontext()` is; pytest alleen `test_post_en_import_delen_eur_lock[import]` | 1, verwacht; “De tweede actie wacht niet op de marktbegriplock”. De importlock bleef actief; geen bronbestand gewijzigd voor deze tegenproef. | `artifacts/r4-zonder-postlock.log` |
+| `cd backend && uv run --locked ruff check` op de negen gewijzigde Python-bestanden | 0; geen fouten | `artifacts/r4-lint.log` |
+| `cd backend && uv run --locked ruff format --check` op dezelfde bestanden | 0; alle negen correct geformatteerd | `artifacts/r4-format.log` |
+| `cd backend && uv run --locked mypy` met dezelfde negen bestanden als argumenten | 0; negen bestanden zonder typefouten | `artifacts/r4-types.log` |
+| `cd backend && uv run --locked lint-imports` | 0; alle 15 contracten behouden | `artifacts/r4-importgrenzen.log` |
+| `git diff --check`; `sha256sum .ai/features/21-marktgegevens-bij-importeren/spec.md` | 0; geen whitespacefouten; spec blijft `3831a241390b8d938a00169b1d4a0de80f0d30529e33de6fd417369f799590f6` | `artifacts/r4-diff.log`, `artifacts/r4-spec-hash.log` |
+| `sh scripts/verify-select.sh` | 0; selecteert laag 1, integratiesuite, F2.6 en invoerbehoud | `artifacts/r4-selectie.log` |
+
+## Overdracht R4
+
+Geen bekend open punt voor R4-F1 na deze gerichte proeven. Volledige laag 1,
+integratiesuite en verify-scripts blijven bij de server; live eigenaaracceptatie is
+hier niet herhaald. De twee SQLAlchemy-deprecatiewaarschuwingen komen uit bestaande
+code in Equity Intelligence. Geen migratie, HTTP-contract of frontendtype gewijzigd.
+
+## Eerder verslag R3 (historisch)
+
+Onderstaande uitvoeringen zijn eerder bewijs en geen nieuwe R4-uitvoering.
+
 # Bouwverslag — Marktgegevens bij importeren, herstel R3
 
 R3-F1 is gericht hersteld op 2 december 2026. De geaccepteerde spec is niet gewijzigd.

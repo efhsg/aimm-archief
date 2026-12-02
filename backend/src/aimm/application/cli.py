@@ -772,6 +772,7 @@ def _run_observation(runtime: Runtime, args: argparse.Namespace) -> int:
                     args.corrigeert,
                 ),
                 datetime.now(UTC),
+                marktbegrip_lock=runtime.marktbegrip_lock,
             )
             print(f"Vastgelegd: {_observation_line(observation)}")
         else:
