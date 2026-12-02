@@ -383,7 +383,7 @@ async function analysis(page) {
   // Bugfix 06-modelzone-geblokkeerd: badge, tekorttabel in mln, Nieuwe analyse primair.
   const zone = { status: "geblokkeerd", redenen: [
     "Negatief: Jaar 1: buffertekort van 446509170.00000000.", "Basis: Jaar 2: buffertekort van 120000000.00000000.",
-    "Beslissende lacune: opening.cash."] };
+    "Beslissende lacune: opening.cash.", "Kredietvoorwaarden ontbreken bij een verwacht buffertekort van 5000000."] };
   const pad = (...tekorten) => tekorten.map((tekort, jaar) => ({ jaar, cash: "0", buffer: "0", ruimte: "0",
     soort: tekort === "0" ? "toereikend" : "buffertekort", tekort }));
   // R1-F1: koopgrens en houdprijs dragen dezelfde redenen (decision.py) en verschijnen in de prijsladder.
@@ -402,6 +402,8 @@ async function analysis(page) {
   await expect(shortfall.getByRole("row", { name: /Negatief/ })).toContainText("446,5");
   await expect(shortfall.getByRole("row", { name: /Negatief/ })).toContainText("geen");
   await expect(region).toContainText("Beslissende lacune: opening.cash.");
+  // R2-F1: een lacune die een tekort noemt is geen tekortreden en blijft onder de tabel.
+  await expect(region.locator(".analysis-other-reason")).toContainText(["buffertekort van 5,0 mln."]);
   await expect(region.locator(".analysis-actions").getByRole("button", { name: "Nieuwe analyse" })).toHaveClass(/btn-primary/);
   await expect(report).not.toHaveClass(/btn-primary/);
   expect(await page.getByRole("main").innerText()).not.toContain("446509170");
