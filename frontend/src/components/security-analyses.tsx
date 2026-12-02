@@ -35,6 +35,8 @@ const amount = (currency: string | null, min = 2, max = min): Formatter => (valu
 
 // Een tekort per jaar staat als onafgeronde Decimal in de reden; toon het in mln, zoals de tekorttabel.
 const shortfall = /(buffertekort|financieringstekort) van (-?\d+(?:\.\d+)?(?:E[+-]?\d+)?)\./;
+// Alleen een volledige tekortreden uit `financieringsstatus` staat al in de tabel; een lacune die een tekort noemt niet.
+const shortfallReason = new RegExp(`^(?:[^:]+: )?(?:Opening|Jaar \\d+): ${shortfall.source}$`);
 
 function reasonText(value: string): string {
   return value.replace(/^[^:]+(?=:)/, role).replace(/\b\w+_\w+\b/g, nameOf)
@@ -342,7 +344,7 @@ function Blocked({ run, onNew }: { run: Analysis; onNew: () => void }) {
   const years = [...new Set(short.map((m) => Number(m.jaar)))].sort((a, b) => a - b);
   const yearName = (jaar: number) => jaar === 0 ? "Opening" : `Jaar ${jaar}`;
   const kind = financing ? "Financieringstekort" : "Buffertekort";
-  const others = strings(doc(run.modelzone).redenen).filter((reason) => short.length === 0 || !shortfall.test(reason));
+  const others = strings(doc(run.modelzone).redenen).filter((reason) => short.length === 0 || !shortfallReason.test(reason));
   return <>
     {short.length > 0 && <>
       <p className="analysis-blocked">Het model rekent geen rendement: in elk scenario is de geplande uitkering groter dan
