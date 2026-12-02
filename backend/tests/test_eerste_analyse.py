@@ -21,6 +21,7 @@ from aimm.analytics.runs import Runs, RunStore, json_tekst, lees_document
 from aimm.application import eerste_analyse
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
 from aimm.application.use_cases import Dossier, snapshot_invoer
+from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
     CompletenessResult,
     DocumentPassage,
@@ -136,7 +137,9 @@ class Omgeving:
         )
         self.dossier.evidence.snapshots.return_value = (self.snapshot,)
         self.dossier.evidence.snapshot.return_value = self.snapshot
-        self.dossier.evidence.missing_market_concepts.return_value = ()
+        self.dossier.evidence.missing_snapshot_market_concepts.side_effect = lambda snapshot: (
+            Evidence(MagicMock(), MagicMock()).missing_snapshot_market_concepts(snapshot)
+        )
         self.dossier.evidence.snapshot_year_end_closes.return_value = {}
         self.dossier.evidence.aanbevelingspassages.return_value = (
             (DocumentPassage(self.doc, 1, "Proefrapport: stabiele kasstromen."), uuid4()),

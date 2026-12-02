@@ -291,6 +291,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/marktimports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Market Import */
+        get: operations["get_market_import_api_v1_securities__security_id__marktimports_get"];
+        put?: never;
+        /** Start Market Import */
+        post: operations["start_market_import_api_v1_securities__security_id__marktimports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/documents": {
         parameters: {
             query?: never;
@@ -2411,6 +2429,44 @@ export interface components {
             prices: components["schemas"]["PriceSummary"];
             dividends: components["schemas"]["DividendSummary"];
         };
+        /** MarktImportStand */
+        MarktImportStand: {
+            /** Begrippen */
+            begrippen: number;
+            /** Feiten */
+            feiten: number;
+            taak: components["schemas"]["MarktImportTaak"] | null;
+        };
+        /** MarktImportTaak */
+        MarktImportTaak: {
+            /**
+             * Effect Id
+             * Format: uuid
+             */
+            effect_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Gestart
+             * Format: date-time
+             */
+            gestart: string;
+            /**
+             * Peildatum
+             * Format: date
+             */
+            peildatum: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "bezig" | "actueel" | "geslaagd" | "deels mislukt" | "mislukt";
+            /** Reden */
+            reden?: string | null;
+        };
         /** NewAnalysisRequest */
         NewAnalysisRequest: {
             /**
@@ -4435,6 +4491,68 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_market_import_api_v1_securities__security_id__marktimports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarktImportStand"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_market_import_api_v1_securities__security_id__marktimports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarktImportTaak"];
+                };
             };
             /** @description Validation Error */
             422: {

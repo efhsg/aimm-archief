@@ -1,14 +1,20 @@
-"""Vul ontbrekende marktwaarnemingen aan vóór de eerste analysebeurt."""
+"""Importeer ontbrekende marktwaarnemingen met de bestaande bron- en bewijsroute."""
 
 import json
+import threading
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from aimm.application import use_cases
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
-from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
+from aimm.application.marktimport_contracts import (
+    MARKTNAMEN,
+    MarktImportStand,
+    MarktImportTaak,
+)
 from aimm.evidence.api import DocumentReader, DocumentStorage, WebSource
 from aimm.evidence.contracts import (
     Concept,
@@ -238,52 +244,106 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
     )
 
 
-def aanvullen(  # noqa: PLR0912, PLR0915 — één begrensde herstelcyclus vóór de analyse
-    open_dossier: use_cases.OpenDossier,
-    opdracht: EersteAnalyseOpdracht,
-    bronnen: MarktBronnen | None,
-) -> EersteAnalyseOpdracht:
+class MarktImportHerstel:
+    def __init__(self) -> None:
+        self._gestart_voor: datetime | None = None
+        self._lock = threading.Lock()
+
+    def start(self, now: datetime) -> None:
+        with self._lock:
+            self._gestart_voor = now
+
+    def recover(self, open_dossier: use_cases.OpenDossier) -> int:
+        with self._lock:
+            if self._gestart_voor is None:
+                return 0
+            with open_dossier() as dossier:
+                if dossier.marktimports is None:
+                    raise ValueError("Importtaakopslag ontbreekt")
+                count = dossier.marktimports.onderbreek(self._gestart_voor)
+            self._gestart_voor = None
+            return count
+
+
+def stand(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> MarktImportStand:
+    now = datetime.now(UTC)
     with open_dossier() as dossier:
-        security = dossier.securities.get_security(opdracht.effect_id)
-        snapshot = dossier.evidence.snapshot(security.company_id, opdracht.snapshot_id)
-        day = snapshot.reference_date
-        noteringen = dossier.evidence.snapshot_close_listings(snapshot)
-        listing = next(
-            (
-                listing
-                for listing in security.listings
-                if noteringen and set(noteringen) == {listing.id}
-            ),
-            None,
+        security = dossier.securities.get_security(effect_id)
+        listings = use_cases._source_listings(security, now, strict=False)
+        missing = dossier.evidence.missing_market_concepts(
+            security.company_id, listings, now.date()
         )
-        close = next(
-            (v for v in snapshot.values if v.concept == "slotkoers" and v.on_date == day), None
+        if dossier.marktimports is None:
+            raise ValueError("Importtaakopslag ontbreekt")
+        count = len(MARKTNAMEN) - len(missing)
+        return MarktImportStand(count, count, dossier.marktimports.laatste(effect_id))
+
+
+def start(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> tuple[MarktImportTaak, bool]:
+    now = datetime.now(UTC)
+    with open_dossier() as dossier:
+        security = dossier.securities.get_security(effect_id)
+        listings = use_cases._source_listings(security, now, strict=False)
+        if listings.eodhd is None:
+            raise ValueError("Geen geldige EODHD-identifier")
+        missing = dossier.evidence.missing_market_concepts(
+            security.company_id, listings, now.date()
         )
-        listings = SourceListings(
-            None, listing.id if listing else None, close.currency if close else None
+        taak = MarktImportTaak(
+            effect_id, uuid4(), now, now.date(), "bezig" if missing else "actueel"
         )
+        if dossier.marktimports is None:
+            raise ValueError("Importtaakopslag ontbreekt")
+        nieuw = dossier.marktimports.start(taak)
+        if not nieuw:
+            lopend = dossier.marktimports.laatste(effect_id)
+            if lopend is None:
+                raise ValueError("Importtaak ontbreekt")
+            taak = lopend
+        return taak, nieuw and taak.status == "bezig"
+
+
+def uitvoer(
+    open_dossier: use_cases.OpenDossier, taak: MarktImportTaak, bronnen: MarktBronnen
+) -> None:
+    try:
+        taak = _aanvullen(open_dossier, taak, bronnen)
+    except Exception as error:
+        taak = replace(
+            taak,
+            status="mislukt",
+            reden=str(error) if isinstance(error, ValueError) else "Marktimport afgebroken",
+        )
+    with open_dossier() as dossier:
+        if dossier.marktimports is None:
+            raise ValueError("Importtaakopslag ontbreekt")
+        dossier.marktimports.bewaar(taak)
+
+
+def _aanvullen(
+    open_dossier: use_cases.OpenDossier, taak: MarktImportTaak, bronnen: MarktBronnen
+) -> MarktImportTaak:
+    day = taak.peildatum
+    with open_dossier() as dossier:
+        security = dossier.securities.get_security(taak.effect_id)
+        listings = use_cases._source_listings(
+            security, taak.gestart, strict=False, reference_date=day
+        )
+        if listings.eodhd is None:
+            raise ValueError("Geen geldige EODHD-identifier")
         ontbrekend = dossier.evidence.missing_market_concepts(security.company_id, listings, day)
-        if not ontbrekend:
-            return opdracht
-        if listing is None or close is None or close.currency != listing.currency:
-            raise ValueError("Geen eenduidige slotkoersnotering op de peildatum")
-        context = dossier.evidence.market_company_context(listing.id)
+        aantal_voor = len(ontbrekend)
+        context = dossier.evidence.market_company_context(listings.eodhd)
         context["noteringsvaluta"] = listings.currency
-        if dossier.eerste_analyses is None:
-            raise ValueError("Opdrachtopslag ontbreekt")
-        opdracht = replace(opdracht, reden="Marktgegevens aanvullen")
-        dossier.eerste_analyses.bewaar(opdracht)
-    if bronnen is None:
-        raise ValueError("Marktgegevens aanvullen: zoekprovider ontbreekt")
+    if not ontbrekend:
+        return replace(taak, status="actueel")
     weigeringen: dict[str, str] = {}
     afgewezen: dict[str, MarktVoorstel] = {}
-    vastgelegd = False
     for _ in range(3):
         beurt = bronnen.zoeker.read_json(
             MarktUitvoer.model_json_schema(),
             vraag(ontbrekend, security, listings, context, day, weigeringen, afgewezen),
         )
-        opdracht = replace(opdracht, cli_versie=beurt.cli_version, model=beurt.model)
         voorstellen: dict[str, MarktVoorstel] = {}
         fout = beurt.reason
         if not fout:
@@ -300,7 +360,6 @@ def aanvullen(  # noqa: PLR0912, PLR0915 — één begrensde herstelcyclus vóó
                 continue
             try:
                 _vastleggen(bronnen, security, voorstel, concept, day, listings)
-                vastgelegd = True
             except ValueError as error:
                 weigeringen[concept.key] = str(error)
                 afgewezen[concept.key] = voorstel
@@ -310,24 +369,15 @@ def aanvullen(  # noqa: PLR0912, PLR0915 — één begrensde herstelcyclus vóó
             )
         if not ontbrekend:
             break
-    if vastgelegd:
-        made = use_cases.make_snapshot(
-            bronnen.securities,
-            bronnen.evidence,
-            security.id,
-            day,
-            datetime.now(UTC),
-            market_listings=listings,
-        )
-        opdracht = replace(opdracht, snapshot_id=made.snapshot.id)
     reden = None
     if ontbrekend:
-        reden = "Marktgegevens ontbreken: " + "; ".join(
-            c.definition + ": " + weigeringen[c.key] for c in ontbrekend
-        )
-    opdracht = replace(opdracht, reden=reden, status="mislukt" if reden else "bezig")
-    with open_dossier() as dossier:
-        if dossier.eerste_analyses is None:
-            raise ValueError("Opdrachtopslag ontbreekt")
-        dossier.eerste_analyses.bewaar(opdracht)
-    return opdracht
+        reden = "; ".join(MARKTNAMEN[c.key] + ": " + weigeringen[c.key] for c in ontbrekend)
+    return replace(
+        taak,
+        status="geslaagd"
+        if not ontbrekend
+        else "deels mislukt"
+        if len(ontbrekend) < aantal_voor
+        else "mislukt",
+        reden=reden,
+    )

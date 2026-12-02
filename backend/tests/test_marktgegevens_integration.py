@@ -2,10 +2,11 @@
 
 import json
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -15,9 +16,9 @@ from test_eerste_analyse_integration import Schrijver
 from test_evidence_normalization import fundamentals_payload
 from test_market_integration import NOW, P, base, runtime, security
 from test_security_identity import AHOLD, ASML
-from test_waarneming_integration import _HEADERS, _calendar, _client
+from test_waarneming_integration import _HEADERS, _KEY, _calendar, _client
 
-from aimm.application import use_cases
+from aimm.application import marktgegevens, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.catalog import MARKET_CONCEPTS
@@ -116,10 +117,10 @@ class MarktZoeker:
         (False, True, "historisch"),
     ],
 )
-def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915 — één keten met bron- en snapshotbewijs
+def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 — één keten met bron- en snapshotbewijs
     runtime: Runtime, lokaal: bool, fout: bool, notering: str
 ) -> None:
-    day = date(2026, 11, 20) if notering == "standaard" else P
+    day = NOW.date()
     currency = "USD" if notering == "nasdaq" else "EUR"
     if notering == "historisch":
         effect = security(runtime, AHOLD, "AANVULLEN", currency)
@@ -206,10 +207,15 @@ def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915
     data = json.loads(json.dumps(data).replace(P.isoformat(), day.isoformat()))
     schrijver = Schrijver(leveringen=[data])
     runtime.adviesschrijver = schrijver
+    importpath = base(effect) + "/marktimports"
+    assert client.post(importpath, headers=_HEADERS).status_code == 202
+    taak = client.get(importpath, headers=_HEADERS).json()["taak"]
     path = base(effect) + "/eerste-analyse"
-    assert client.post(path, headers=_HEADERS).status_code == 202
-    opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
+
     if fout:
+        assert taak["status"] == "mislukt" and "Belastingtarief" in taak["reden"]
+        assert client.post(path, headers=_HEADERS).status_code == 202
+        opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
         assert opdracht["status"] == "mislukt" and opdracht["reden"].startswith(
             "Marktgegevens ontbreken: "
         )
@@ -218,7 +224,22 @@ def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915
         with runtime.dossier() as dossier:
             assert len(dossier.evidence.snapshots(oud.company_id)) == 1
         return
-    assert opdracht["status"] == "gereed", opdracht
+    assert taak["status"] == "geslaagd", taak
+    with runtime.dossier() as dossier:
+        assert len(dossier.evidence.snapshots(oud.company_id)) == 1
+    nieuw_snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, effect, day, datetime.now(UTC)
+    ).snapshot
+    urls_voor, zoekvragen_voor = list(web.calls), list(zoeker.vragen)
+    assert client.post(path, headers=_HEADERS).status_code == 202
+    opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
+    assert opdracht["status"] == "gereed", opdracht["reden"]
+    assert opdracht["snapshot_id"] == str(nieuw_snapshot.id)
+    assert web.calls == urls_voor and zoeker.vragen == zoekvragen_voor
+    status = client.get(importpath, headers=_HEADERS).json()
+    assert status["begrippen"] == status["feiten"] == 5
+    assert client.post(importpath, headers=_HEADERS).json()["status"] == "actueel"
+
     assert len(schrijver.vragen) == len(zoeker.vragen) == 1
     for concept in zoeker.vragen[0]["begrippen"]:
         if concept["begrip"] == "wettelijk_belastingtarief":
@@ -272,3 +293,49 @@ def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915
             if observation.concept in BRONCONTEXT:
                 assert observation.reason.startswith("Synthetische bron:")
                 assert "Broncontext: " + BRONCONTEXT[observation.concept] in observation.reason
+
+
+def test_taak_dubbele_start_herstart_en_toegang(runtime: Runtime) -> None:
+    effect = security(runtime, AHOLD, "TAAK", "EUR")
+    path = base(effect) + "/marktimports"
+    with _client(runtime) as client, patch.object(marktgegevens, "uitvoer") as werk:
+        assert client.post(path).status_code == 401
+        assert client.get(path).status_code == 401
+        assert client.post(path, headers={"Authorization": "Bearer onjuist"}).status_code == 401
+        unlocked = client.post(
+            "/api/v1/auth/unlock",
+            json={"key": _KEY},
+            headers={"Origin": "http://aimm-test.localhost"},
+        )
+        assert unlocked.status_code == 204
+        assert client.post(path, headers={"Origin": "https://vreemd.example"}).status_code == 403
+        werk.assert_not_called()
+        first = client.post(path, headers=_HEADERS)
+        second = client.post(path, headers=_HEADERS)
+        assert first.status_code == second.status_code == 202
+        assert first.json()["id"] == second.json()["id"]
+        assert werk.call_count == 1
+        assert client.get(path, headers=_HEADERS).json()["taak"]["status"] == "bezig"
+    with _client(runtime) as client:
+        taak = client.get(path, headers=_HEADERS).json()["taak"]
+        assert taak["id"] == first.json()["id"]
+        assert taak["status"] == "mislukt" and "herstart" in taak["reden"]
+
+
+def test_import_zonder_fundamentals_of_sleutel(runtime: Runtime) -> None:
+    effect = security(runtime, AHOLD, "ZONDER", "EUR")
+    zoeker = MarktZoeker()
+    web = FakeWeb()
+    for key in WAARDEN:
+        text = BRONCONTEXT.get(key, key) + ": " + BRONGETAL[key]
+        web.serve("https://bron.example/" + key, text.encode(), "text/plain")
+    runtime.marktbronnen = replace(runtime.marktbronnen, zoeker=zoeker, web=web)
+    assert runtime.importer is None
+    with _client(runtime) as client:
+        path = base(effect) + "/marktimports"
+        assert client.post(path, headers=_HEADERS).status_code == 202
+        state = client.get(path, headers=_HEADERS).json()
+        assert state["taak"]["status"] == "geslaagd", state
+        assert state["begrippen"] == state["feiten"] == 5
+    assert len(zoeker.vragen) == 1 and len(web.calls) == 5
+    assert all(c["land_van_vestiging"] is None for c in zoeker.vragen[0]["begrippen"])

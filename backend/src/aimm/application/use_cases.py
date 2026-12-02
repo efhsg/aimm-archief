@@ -36,6 +36,7 @@ from aimm.analytics.run_output import multipleband, multiples_op_h, multiplewaar
 from aimm.analytics.runs import Runs
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, Opdrachten
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdrachten
+from aimm.application.marktimport_contracts import MarktImportTaken
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
 from aimm.equity_intelligence.api import EquityIntelligence, note_references, prepare_note
@@ -169,6 +170,7 @@ class Dossier:
     analytics: Runs
     opdrachten: Opdrachten | None = None
     eerste_analyses: EersteAnalyseOpdrachten | None = None
+    marktimports: MarktImportTaken | None = None
 
 
 type OpenDossier = Callable[[], AbstractContextManager[Dossier]]

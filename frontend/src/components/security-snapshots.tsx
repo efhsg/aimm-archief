@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { FIGURES, conceptName, figure, type LatestSnapshot } from "@/components/dossier-overview";
 import { HistoryDelete, numbers } from "@/components/history-delete";
-import { Badge, Empty, Loading, StatusLine, formatDate, formatDateTime, formatPeriod, groupDigits } from "@/components/ui";
+import { Badge, Empty, Loading, StatusLine, formatDate, formatDateTime, formatPeriod, formatPercent, formatMultiple, groupDigits } from "@/components/ui";
 import {
   errorMessage,
   getSnapshot,
@@ -33,6 +33,7 @@ const SOURCE_LABEL: Record<SnapshotValueInfo["sources"][number]["source"], strin
 const STATUSES: readonly CombinationInfo["status"][] = ["ontbrekend", "conflicterend", "ongeldig", "beschikbaar"];
 // De eerste bronregel: alleen een bevestigde opname met ESEF is automatisch (geen keuze).
 // Onder een latere bronregel is elke bevestigde opname automatisch.
+const MARKET = ["risicovrije_rente", "erp", "impliciet_indexrendement", "wettelijk_belastingtarief", "ongeleverde_sectorbeta"];
 const ESEF_RULE = "esef-leidend-1";
 
 // Vandaag zoals de API het rekent (UTC), zodat de standaardpeildatum nooit in de toekomst ligt.
@@ -264,13 +265,16 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
   const rank = (concept: string) => (FIGURES as readonly string[]).indexOf(concept);
   const figures = snapshot.values.filter((value) => rank(value.concept) >= 0).sort((a, b) =>
     rank(a.concept) - rank(b.concept) || (b.period?.end ?? b.on_date ?? "").localeCompare(a.period?.end ?? a.on_date ?? ""));
+  const regular = snapshot.values.filter((value) => !MARKET.includes(value.concept));
   const shown = all || figures.length === 0
-    ? [...figures, ...snapshot.values.filter((value) => rank(value.concept) < 0)] : figures;
+    ? [...figures, ...regular.filter((value) => rank(value.concept) < 0)] : figures;
+  const market = snapshot.values.filter((value) => MARKET.includes(value.concept));
+  const missingMarket = snapshot.completeness.filter((item) => MARKET.includes(item.concept) && item.status !== "beschikbaar");
   // De eenheid één keer in de regel als alle waarden haar hebben; anders per waarde.
   const units = new Set(snapshot.values.map((value) => figure(value).unit));
   const unit = units.size === 1 ? [...units][0] || null : null;
   const counts = STATUSES.filter((status) => status !== "beschikbaar").flatMap((status) => {
-    const count = snapshot.completeness.filter((item) => item.status === status).length;
+    const count = snapshot.completeness.filter((item) => item.status === status && !MARKET.includes(item.concept)).length;
     return count > 0 ? [`${status} ${count}`] : [];
   });
   const title = `Snapshot ${formatDate(snapshot.reference_date)}`;
@@ -301,9 +305,27 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
             </tr>;
           })}</tbody>
         </table></div>}
+      {(market.length > 0 || missingMarket.length > 0) && <section aria-label="Marktgegevens" className="card-b">
+        <h4>Marktgegevens</h4>
+        <div className="table-box"><table className="table table-stack" aria-label="Marktgegevens">
+          <thead><tr><th>Begrip</th><th>Geldt voor</th><th>Publicatiedag</th><th className="num">Waarde</th><th>Bron en reden</th></tr></thead>
+          <tbody>{market.map((value) => <tr key={value.concept}>
+            <td>{name(value.concept)}</td><td>{value.currency ?? "onderneming"}</td>
+            <td>{value.on_date ? formatDate(value.on_date) : "—"}</td>
+            <td className="num">{value.concept === "ongeleverde_sectorbeta" ? formatMultiple(value.value) : formatPercent(value.value)}</td>
+            <td>{value.sources.map((source) => <div key={source.origin}>
+              {source.document_id && <Link href={`/aandelen/${securityId}?document=${source.document_id}&positie=${source.position}&snapshot=${snapshot.id}`}>
+                {source.source_path}</Link>}{source.reason && <p>{source.reason}</p>}
+            </div>)}</td>
+          </tr>)}{missingMarket.map((item) => <tr key={item.concept}>
+            <td>{name(item.concept)} <Badge>ontbrekend</Badge></td>
+            <td colSpan={4}>{item.reasons.join("; ")} <a href="#bedrijfsdata">Naar Bedrijfsdata</a></td>
+          </tr>)}</tbody>
+        </table></div>
+      </section>}
       <div className="card-note card-foot">
-        <span>Getoond {shown.length} van {snapshot.values.length}</span>
-        {figures.length > 0 && figures.length < snapshot.values.length && (
+        <span>Getoond {shown.length} van {regular.length}</span>
+        {figures.length > 0 && figures.length < regular.length && (
           <button type="button" className="link" onClick={() => setAll(!all)}>{all ? "Alleen kerncijfers" : "Alles tonen"}</button>)}
       </div>
       <div className="card-b">
@@ -330,7 +352,7 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
           </>}
           <h4>Volledigheidscontrole: {snapshot.outcome}</h4>
           {STATUSES.map((status) => {
-            const items = snapshot.completeness.filter((item) => item.status === status);
+            const items = snapshot.completeness.filter((item) => item.status === status && !MARKET.includes(item.concept));
             if (items.length === 0) return null;
             return (
               <details key={status} open={status !== "beschikbaar"}>
@@ -346,7 +368,7 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
             );
           })}
           <h4>Bronwaarden</h4>
-          <ul aria-label="Bronwaarden">{snapshot.values.map((value) => (
+          <ul aria-label="Bronwaarden">{regular.map((value) => (
             <li key={`${value.concept}|${where(value)}`}>
               {name(value.concept)} {where(value)}: herkomst {value.origin}
               {value.origin === "keuze" && <> · keuze {value.choice_id}</>}

@@ -2053,6 +2053,11 @@ class Evidence:
         keys = {item.concept for item in missing}
         return tuple(concept for concept in MARKET_CONCEPTS if concept.key in keys)
 
+    def missing_snapshot_market_concepts(self, snapshot: Snapshot) -> tuple[Concept, ...]:
+        """Lees uitsluitend de onveranderlijke marktselectie van dit snapshot."""
+        present = {value.concept for value in snapshot.values}
+        return tuple(concept for concept in MARKET_CONCEPTS if concept.key not in present)
+
     def market_company_context(self, listing_id: UUID) -> dict[str, str | None]:
         """Land en sector uit de lokaal geïmporteerde fundamentals; geen bronophaling."""
         record = self._store.last_import(listing_id, "fundamentals", successful=True)
@@ -2078,9 +2083,19 @@ class Evidence:
         if not expected.is_finite() or market_source_value(proof) != expected:
             raise InvalidObservationError("Waarde komt niet overeen met brongetal en omzetting")
         self.extraction_source(security_id, document_id)
-        for position, text in enumerate(self._store.passages(document_id), 1):
-            if supports_market_number(text, proof):
-                return DocumentPassage(document_id, position, text)
+        candidates = [
+            DocumentPassage(document_id, position, text)
+            for position, text in enumerate(self._store.passages(document_id), 1)
+            if supports_market_number(text, proof)
+        ]
+        if candidates:
+            # Hetzelfde getal kan op meer rijen staan. Toon bij voorkeur de opgegeven
+            # broncontext; de bestaande getalcontrole en haar weigeringen blijven gelijk.
+            context = " ".join(proof.context.split()).casefold()
+            return next(
+                (p for p in candidates if context in " ".join(p.text.split()).casefold()),
+                candidates[0],
+            )
         raise InvalidObservationError("Geen passage met het brongetal in de opgehaalde bron")
 
     def _market_rows(

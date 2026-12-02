@@ -9,6 +9,7 @@ from contextvars import ContextVar
 from dataclasses import asdict
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from functools import partial
 from typing import Annotated, Any, BinaryIO, Literal
 from urllib.parse import quote
 from uuid import UUID, uuid4
@@ -48,6 +49,7 @@ from aimm.application import (
     analysis_decisions,
     analysis_read,
     eerste_analyse,
+    marktgegevens,
     nieuwe_analyse,
     rapport,
     use_cases,
@@ -67,6 +69,7 @@ from aimm.application.config import (
     load_settings,
 )
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
+from aimm.application.marktimport_contracts import MarktImportStand, MarktImportTaak
 from aimm.backups.contracts import (
     BACKUP_NAME_PATTERN,
     BackupBusyError,
@@ -1198,6 +1201,13 @@ def openapi_document() -> dict[str, Any]:
     return build_app(Runtime(placeholder), auth).openapi()
 
 
+def _recover_marktimports(runtime: Runtime) -> None:
+    try:
+        runtime.marktimport_herstel.recover(runtime.dossier)
+    except Exception as error:
+        logger.warning("Onderbroken marktimports niet afgesloten: %s", type(error).__name__)
+
+
 def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     def recover_figure_runs() -> None:
         try:
@@ -1217,12 +1227,16 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
         if count:
             logger.info("Onderbroken eerste analyses afgesloten: %d", count)
 
+    recover_marktimports = partial(_recover_marktimports, runtime)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         runtime.figure_run_recovery.start(datetime.now(UTC))
         runtime.eerste_analyse_herstel.start(datetime.now(UTC))
+        runtime.marktimport_herstel.start(datetime.now(UTC))
         await run_in_threadpool(recover_figure_runs)
         await run_in_threadpool(recover_eerste_analyses)
+        await run_in_threadpool(recover_marktimports)
         yield
         runtime.dispose()
 
@@ -1238,6 +1252,9 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_backups_router(runtime, access))
     app.include_router(_reporting_identity_router(runtime, access))
     app.include_router(_company_data_router(runtime, access))
+    app.include_router(
+        _marktimport_router(runtime, access), dependencies=[Depends(recover_marktimports)]
+    )
     # Herstel de runstatus vóór Documenten haar leest of een nieuwe run start.
     recover = [Depends(recover_figure_runs)]
     app.include_router(_documents_router(runtime, access), dependencies=recover)
@@ -3006,8 +3023,39 @@ def _eerste_analyse_router(runtime: Runtime, access: _Access) -> APIRouter:
             runtime.dossier,
             opdracht,
             runtime.adviesschrijver,
-            runtime.marktbronnen,
         )
         return opdracht
+
+    return router
+
+
+def _marktimport_router(runtime: Runtime, access: _Access) -> APIRouter:
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/securities/{{security_id}}/marktimports",
+        dependencies=[Depends(access.require)],
+    )
+
+    @router.get("")
+    def get_market_import(security_id: UUID) -> MarktImportStand:
+        try:
+            return marktgegevens.stand(runtime.dossier, security_id)
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+
+    @router.post("", status_code=202)
+    def start_market_import(
+        security_id: UUID, background_tasks: BackgroundTasks
+    ) -> MarktImportTaak:
+        try:
+            taak, nieuw = marktgegevens.start(runtime.dossier, security_id)
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        if nieuw:
+            background_tasks.add_task(
+                marktgegevens.uitvoer, runtime.dossier, taak, runtime.marktbronnen
+            )
+        return taak
 
     return router

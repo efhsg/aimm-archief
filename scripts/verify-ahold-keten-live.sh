@@ -35,7 +35,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 # --acceptatie draaien de stappen die de map van PROMPTMANAGER_TASK_PATH noemen, met hun
 # afhankelijkheden; noemt geen stap die map, dan de Ahold-ouderrun.
 stappen='
-marktaanvulling nee 05-marktgegevens-aanvullen -
+marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid -
 eersteanalyse   ja 02-eerste-analyse-opstellen marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
@@ -307,6 +307,9 @@ if [ -n "$acceptatie" ]; then
         reden="geen momentopname voor sleutel $sleutel"
     elif [ $(($(date +%s) - $(cat "$opname/gemaakt"))) -ge 604800 ]; then
         reden="momentopname $sleutel is ouder dan zeven dagen"
+    elif printf '%s\n' "$selectie" | grep -qw marktaanvulling &&
+        [ "$(cat "$opname/slotkoersdag" 2>/dev/null)" != "$(date -u +%F)" ]; then
+        reden="marktimport vereist een basis met een bruikbare slotkoers voor vandaag"
     else
         basis_bron=warm
         reden="momentopname $sleutel van $(date -u -d "@$(cat "$opname/gemaakt")" +%FT%TZ)"
@@ -350,6 +353,27 @@ if [ "$basis_bron" = koud ] && [ -n "$acceptatie" ]; then
             { rm -rf "$nieuw"; fail "momentopname bevat een geheim; niet bewaard"; }
     done
     vingerafdruk "$nieuw/database.sql" "$nieuw/documenten.lijst" "$nieuw/toetsinvoer" >"$nieuw/vingerafdruk"
+    dc exec -T api python -c '
+import sys
+from datetime import UTC, datetime
+from uuid import UUID
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application import use_cases
+runtime = Runtime(load_settings())
+try:
+    now = datetime.now(UTC)
+    security = UUID(sys.argv[1])
+    with runtime.securities() as securities:
+        effect = securities.get_security(security)
+    listings = use_cases._source_listings(effect, now, strict=False)
+    with runtime.evidence() as evidence:
+        prices = evidence.dataset(listings.eodhd, "eod", now).facts.prices if listings.eodhd else ()
+    if any(v.trade_date == now.date() and v.close is not None and v.close > 0 for v in prices):
+        print(now.date().isoformat())
+finally:
+    runtime.dispose()
+' "$security_id" >"$nieuw/slotkoersdag" || fail "slotkoerscontrole van de basis mislukt"
     date +%s >"$nieuw/gemaakt"
     # Pas na het hernoemen bestaat de opname onder haar sleutel; een afgebroken opslag laat
     # alleen een .nieuw-map achter en de volgende aanroep bouwt koud op.
@@ -444,7 +468,7 @@ stap_marktbegrippen() {
 }
 
 stap_marktaanvulling() {
-    begin "Eerste analyse met vijf zelf opgehaalde marktbronnen"
+    begin "Marktimport, snapshot op vandaag en Eerste analyse met vijf opgehaalde marktbronnen"
     CLAUDE_CODE_OAUTH_TOKEN=$claude_token
     AIMM_AI_PROVIDER=claude
     export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
