@@ -16,7 +16,7 @@ from pydantic import TypeAdapter
 from test_marktinvoer import PROFIEL, aannames
 from test_marktinvoer import snapshot as markt_snapshot
 
-from aimm.analytics.run_contracts import Beslisprofiel, Document, Run, RunMade
+from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, RunMade
 from aimm.analytics.runs import Runs, RunStore, json_tekst, lees_document
 from aimm.application import eerste_analyse
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
@@ -67,6 +67,23 @@ def invoer() -> Document:
     ]
     data["methode"] = {"waarde": data["methode"], "reden": "FCFE past bij de aandeelhouder."}
     return data
+
+
+def wijzigingen(*velden: tuple[str, Json], verwijder: tuple[str, ...] = ()) -> Document:
+    lijst: list[Json] = [{"pad": pad, "waarde": waarde} for pad, waarde in velden]
+    lijst.extend({"pad": pad, "verwijderen": True} for pad in verwijder)
+    return {"wijzigingen_json": json_tekst(lijst)}
+
+
+def dividendwijzigingen(data: Document) -> Document:
+    return wijzigingen(
+        *(
+            (f"scenarios[{inhoud['rol']}].jaren[{nr}].dividendvloer", jaar["dividendvloer"])
+            for scenario in cast(list[Document], data["scenarios"])
+            for inhoud in [cast(Document, scenario["waarde"])]
+            for nr, jaar in enumerate(cast(list[Document], inhoud["jaren"]), 1)
+        )
+    )
 
 
 def bron() -> Snapshot:
@@ -149,6 +166,7 @@ class Omgeving:
         store = MagicMock(spec=RunStore)
         store.profiel.return_value = PROFIEL
         store.voor_effect.side_effect = lambda _: tuple(self.runs)
+        store.get.side_effect = lambda run_id: next(r for r in self.runs if r.id == run_id)
         store.add.side_effect = self.add
         self.store = store
         self.dossier.analytics = Runs(store)
@@ -184,7 +202,16 @@ class Omgeving:
         assert not self.actief
         self.vragen.append(vraag)
         data = self.uitvoer[min(len(self.vragen) - 1, len(self.uitvoer) - 1)]
-        return HeadlessReading({"aannames_json": json_tekst(data)}, "test-cli", "testmodel")
+        if "wijzigingen_json" in cast(dict[str, object], schema["properties"]) and len(
+            self.vragen
+        ) > len(self.uitvoer):
+            data = wijzigingen()
+        output = (
+            data
+            if "wijzigingen_json" in data or "aannames_json" in data
+            else {"aannames_json": json_tekst(data)}
+        )
+        return HeadlessReading(output, "test-cli", "testmodel")
 
     def voer_uit(self) -> None:
         opdracht = eerste_analyse.start(self.open, self.effect, "codex")
@@ -199,7 +226,14 @@ def test_een_run_of_laatste_weigering_zonder_run(weigeringen: int) -> None:
     # De bestaande analysevalidatie levert beide ontbrekende openingsvelden terug.
     del cast(Document, ongeldig["opening"])["cash"]
     del cast(Document, ongeldig["opening"])["omzet"]
-    env.uitvoer = [ongeldig] * weigeringen + [invoer()]
+    opening = cast(Document, invoer()["opening"])
+    env.uitvoer = (
+        [ongeldig]
+        + [wijzigingen()] * (weigeringen - 1)
+        + [wijzigingen(("opening.cash", opening["cash"]), ("opening.omzet", opening["omzet"]))]
+        if weigeringen
+        else [invoer()]
+    )
     env.voer_uit()
     assert env.opdracht is not None
     assert len(env.vragen) == min(weigeringen + 1, 3)
@@ -224,6 +258,103 @@ def test_een_run_of_laatste_weigering_zonder_run(weigeringen: int) -> None:
     assert env.opdracht.cli_versie == "test-cli" and env.opdracht.model == "testmodel"
     if weigeringen:
         assert all("opening.cash" in v and "opening.omzet" in v for v in env.vragen[1:])
+
+
+@pytest.mark.parametrize("laatste_payout", ["0.5", "ongeldig"])
+def test_gerichte_herstelbeurten_bouwen_voort_op_samengestelde_basis(laatste_payout: str) -> None:
+    env, geldig = grootbedrijf()
+    fout = deepcopy(geldig)
+    cash = cast(Document, fout["opening"]).pop("cash")
+    scenarios = cast(list[Document], fout["scenarios"])
+    basis = next(
+        cast(Document, s["waarde"])
+        for s in scenarios
+        if cast(Document, s["waarde"])["rol"] == "basis"
+    )
+    cast(list[Document], basis["jaren"])[0]["payout"] = "2"
+    env.uitvoer = [
+        fout,
+        wijzigingen(("opening.cash", cash)),
+        wijzigingen(("scenarios[basis].jaren[1].payout", laatste_payout)),
+    ]
+    env.voer_uit()
+    assert len(env.vragen) == 3
+    assert env.opdracht is not None
+    assert "opening.cash" in env.vragen[1]
+    assert (
+        "scenarios[basis].jaren[1].payout moet tussen 0 en 1 liggen"
+        in env.vragen[2].rsplit("Alle weigeringen van deze poging:\n", 1)[1]
+    )
+    assert all(
+        "alleen wijzigingen_json" in v.rsplit("Alle weigeringen van deze poging:\n", 1)[1]
+        for v in env.vragen[1:]
+    )
+    assert [call.args[0]["required"] for call in env.schrijver.read_json.call_args_list] == [
+        ["aannames_json"],
+        ["wijzigingen_json"],
+        ["wijzigingen_json"],
+    ]
+    if laatste_payout == "ongeldig":
+        assert env.opdracht.status == "mislukt"
+        assert env.opdracht.reden == "scenarios[basis].jaren[1].payout vereist een eindig getal"
+        assert env.runs == []
+        return
+    assert env.opdracht.status == "gereed" and len(env.runs) == 1
+    verwacht = eerste_analyse._aannames({"aannames_json": json_tekst(geldig)}, P.isoformat())
+    assert env.runs[0].aannames == verwacht  # Alle overige jaarwaarden en bronredenen behouden.
+    assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
+
+
+def test_onbekend_pad_verwerpt_ook_eerdere_wijzigingen_in_de_lijst() -> None:
+    env = Omgeving()
+    data = invoer()
+    opening = cast(Document, data["opening"])
+    omzet = opening.pop("omzet")
+    oorspronkelijk = deepcopy(opening["cash"])
+    env.uitvoer = [
+        data,
+        wijzigingen(
+            ("opening.cash", {"waarde": 999, "reden": "Mag niet doorlekken."}),
+            ("opening.onbekend", 1),
+        ),
+        wijzigingen(("opening.omzet", omzet)),
+    ]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.vragen) == 3 and len(env.runs) == 1
+    assert "opening.onbekend" in env.vragen[2] and "basis ongewijzigd" in env.vragen[2]
+    assert cast(Document, env.runs[0].aannames["opening"])["cash"] == oorspronkelijk
+
+
+@pytest.mark.parametrize("onleesbaar", ["geen JSON", "[]"])
+def test_zonder_leesbare_basis_blijft_het_volledige_bestand_nodig(onleesbaar: str) -> None:
+    env = Omgeving()
+    data = invoer()
+    cash = cast(Document, data["opening"]).pop("cash")
+    env.uitvoer = [
+        {"aannames_json": onleesbaar},
+        data,
+        wijzigingen(("opening.cash", cash)),
+    ]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.vragen) == 3 and len(env.runs) == 1
+    herstel = env.vragen[1].rsplit("Alle weigeringen van deze poging:\n", 1)[1]
+    assert "volledige verbeterde aannamebestand" in herstel
+    assert "alleen wijzigingen_json" not in herstel
+    assert env.schrijver.read_json.call_args_list[1].args[0]["required"] == ["aannames_json"]
+
+
+def test_verwijderd_veld_ontbreekt_in_de_opgeslagen_aannames() -> None:
+    env = Omgeving()
+    data = invoer()
+    data["q"] = "0.1"  # De bestaande controle vraagt dit weg te laten.
+    env.uitvoer = [data, wijzigingen(verwijder=("q",))]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.vragen) == 2 and len(env.runs) == 1
+    assert "q" not in env.runs[0].aannames
+    assert cast(Document, env.runs[0].opgeloste_invoer["waarden"])["q"] == PROFIEL.q
 
 
 def test_nieuwste_snapshot_en_geen_actualiteitspoort() -> None:
@@ -374,6 +505,23 @@ def ahold_replay() -> tuple[Omgeving, Document]:
     return env, data
 
 
+def test_replay_4635_met_gerichte_dividendcorrectie() -> None:
+    env, fout = ahold_replay()
+    verbeterd = deepcopy(fout)
+    for scenario in cast(list[Document], verbeterd["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            jaar["dividendvloer"] = {"waarde": "1.20", "eenheid": "bedrag_per_aandeel"}
+    env.uitvoer = [fout, dividendwijzigingen(verbeterd)]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.vragen) == 2 and len(env.runs) == 1
+    assert "totaaldividend=881000000000000000" in env.vragen[1]
+    assert env.runs[0].aannames == eerste_analyse._aannames(
+        {"aannames_json": json_tekst(verbeterd)}, P.isoformat()
+    )
+    assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
+
+
 @pytest.mark.parametrize("eenheid", [None, "bedrag", "bedrag_per_aandeel"])
 @pytest.mark.parametrize("herstel", [False, True])
 def test_totaaldividend_wordt_geen_geslaagde_eerste_analyse(
@@ -387,7 +535,7 @@ def test_totaaldividend_wordt_geen_geslaagde_eerste_analyse(
             jaar["dividendvloer"] = (
                 1000000000 if eenheid is None else {"waarde": 1000000000, "eenheid": eenheid}
             )
-    env.uitvoer = [fout, fout, geldig] if herstel else [fout]
+    env.uitvoer = [fout, wijzigingen(), dividendwijzigingen(geldig)] if herstel else [fout]
     env.voer_uit()
     assert env.opdracht is not None
     assert len(env.vragen) == 3

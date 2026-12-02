@@ -1,0 +1,78 @@
+# Bouwverslag — Gerichte herstelbeurt bij Eerste analyse
+
+Gebouwd op 2 december 2026 voor [de bevroren spec](../spec.md).
+De SHA-256 van de spec is ongewijzigd:
+`d7e30e53b35f0093dc975582550a2f0b5c385750fd5adc1cb9259b409ded6bd8`.
+
+## Gedrag en bewijs per requirement
+
+| Requirement | Uitvoering | Bewijs in `backend/tests/test_eerste_analyse.py` |
+|---|---|---|
+| 1. Herstelvraag | De eerste vraag en het eerste uitvoerschema blijven gelijk. Het eerste leesbare JSON-object wordt vóór de inhoudelijke controles de basis. Daarna vraagt het herstel uitsluitend `wijzigingen_json`, met veldpad en waarde of verwijdering. De vorige uitvoer en alle door de bestaande controles gemelde redenen blijven in de vraag staan. Zonder leesbaar object blijft het volledige bestand nodig. | `test_gerichte_herstelbeurten_bouwen_voort_op_samengestelde_basis` controleert de schemaswitch en herstelvraag; `test_zonder_leesbare_basis_blijft_het_volledige_bestand_nodig` bewijst het onderscheid voor onleesbare JSON en een JSON-lijst. Bestaande prompt- en snapshotgevallen blijven groen. |
+| 2. Toepassen | Een lijst wordt op een kopie toegepast, met de bestaande veldpadfuncties. Bestaande velden kunnen worden vervangen of verwijderd; ontbrekende velden worden herkend uit de bestaande aannamevorm. Een onbekend pad weigert de hele lijst. Een toepasbare lijst wordt de nieuwe basis vóór de bestaande controles, inclusief `analyse_run`. De ruwe basis behoudt de dividend-eenheden; de bestaande vertaling werkt op een apart ingelezen document. | De herstelketen vult eerst `opening.cash` aan en corrigeert daarna `scenarios[basis].jaren[1].payout`. Vergelijking van het volledige aannamebestand bewijst behoud van alle overige waarden en redenen. `test_onbekend_pad_verwerpt_ook_eerdere_wijzigingen_in_de_lijst` bewijst dat een eerdere cashwijziging niet doorlekt. `test_verwijderd_veld_ontbreekt_in_de_opgeslagen_aannames` bewijst verwijdering. Een ongeldige payout wordt met de bestaande validatiereden geweigerd. |
+| 3. Grens en opslag | Hooguit drie providerbeurten. Succes slaat één volledig gevalideerd bestand op; drie weigeringen geven `mislukt`, de laatste reden en nul runs. | De herstelketen heeft een succes- en faalgeval. Het faalgeval eindigt met exact `scenarios[basis].jaren[1].payout vereist een eindig getal`, na de eerdere afwijkende cash- en payoutweigeringen. `test_een_run_of_laatste_weigering_zonder_run` behoudt het bestaande bewijs voor nul, twee en drie weigeringen. |
+
+De zwaarste gerichte keten gebruikt vier scenario's met elk vijf volledige jaarinvoeren op
+de schaal van een grootbedrijf. De echte use-case `analyse_run`, runberekening en herhaling
+draaien achter de testprovider en opslagdubbel. Na drie beurten bevat één run beide
+correcties en exact de overige oorspronkelijke aannames; herhaling geeft nul verschillen.
+
+`test_replay_4635_met_gerichte_dividendcorrectie` gebruikt daarnaast de opgeslagen
+Ahold-aannames en snapshotwaarden uit geval #4635. Alleen de twintig dividendvloeren
+veranderen; de schaalweigering verdwijnt, één run wordt opgeslagen en herhaling geeft nul
+verschillen. De bestaande tests voor dividend-eenheden, schaalgrens, financieringstekort en
+uitsluitend het startsnapshot lezen blijven groen.
+
+## Gewijzigde bestanden
+
+- `backend/src/aimm/application/eerste_analyse.py`: basis en schema per beurt beheren;
+  samengesteld bestand door het bestaande validatie- en opslagpad voeren.
+- `backend/src/aimm/application/eerste_analyse_herstel.py`: herstelvorm, instructie en
+  atomair toepassen; ontbrekende veldnamen uit `Invoer` herkennen zonder nieuwe waardecontrole.
+- `backend/src/aimm/analytics/runs.py`: uitsluitend de bestaande `veldpad` en `lijstpad`
+  expliciet exporteren, zodat Application het bestaande formaat via de publieke ingang gebruikt.
+- `backend/tests/test_eerste_analyse.py`: gerichte gedragstests, historische replay en
+  testprovider voor wijzigingslijsten.
+- `backend/tests/test_eerste_analyse_integration.py`: bestaande testleveringen laten
+  herstellen met wijzigingslijsten; financiële verwachtingen en controles behouden.
+- Dit verslag en `project/aimm_todo.md`: bouwadministratie.
+
+Runopslag, rekenversies, rekenkern, routes en de eerste aannamevorm zijn niet gewijzigd.
+De bestaande lokale bron- en snapshotroute blijft in gebruik.
+
+## Uitgevoerde controles
+
+Logs staan onder `artifacts/23-gerichte-herstelbeurt/` in deze worktree.
+
+| Controle | Resultaat | Log |
+|---|---|---|
+| `uv run --locked pytest tests/test_eerste_analyse.py tests/test_marktgegevens.py -q` vanuit `backend` | Exit 0; **47 passed in 6.39s** | `unit.log` |
+| Tegenproef: alleen `eerste_analyse.py` tijdelijk terug naar `HEAD`, nieuwe gedragstests draaien, implementatie terugzetten via `finally` | Pytest exit 1 zoals verwacht; **7 failed, 21 deselected**. Alle nieuwe gevallen falen zonder de implementatie. | `baseline-rood.log` |
+| Ruff formatcontrole, Ruff lint en mypy op de vijf gewijzigde Python-bestanden | Exit 0; opmaak conform, lint schoon, geen typefouten | `bestanden.log` |
+| `uv run --locked lint-imports` vanuit `backend` | Exit 0; **15 kept, 0 broken** | `snel.log` |
+| `sh scripts/verify-select.sh` | Exit 0; laag 1 en betrokken integratietests geselecteerd | `selectie.log` |
+| `git diff --check` | Exit 0 | Geen uitvoer |
+
+Herhaalbare bestandscontroles vanuit `backend` (de variabele bevat exact de gecontroleerde paden):
+
+```sh
+herstelbestanden="src/aimm/analytics/runs.py src/aimm/application/eerste_analyse.py src/aimm/application/eerste_analyse_herstel.py tests/test_eerste_analyse.py tests/test_eerste_analyse_integration.py"
+uv run --locked ruff format --check $herstelbestanden
+uv run --locked ruff check $herstelbestanden
+uv run --locked mypy $herstelbestanden
+```
+
+De tegenproef gebruikte:
+
+```sh
+uv run --locked pytest tests/test_eerste_analyse.py -q -k 'gerichte_herstelbeurten or onbekend_pad or zonder_leesbare_basis or verwijderd_veld or replay_4635_met'
+```
+
+## Open controles en bronverwijzing
+
+`sh scripts/check.sh` en de PostgreSQL-integratiesuite zijn hier niet uitgevoerd: de
+bouwopdracht laat de volledige runs aan de server. Hun uitkomst is hier onbekend.
+
+Het in de rol genoemde `project/aimm_development_standards.md` bestaat niet in deze worktree.
+De actuele coderegels uit `.claude/rules/coding-standards.md` en de verwijzingen in
+`.claude/config/project.md` zijn gevolgd. Geen specprobleem vastgesteld.

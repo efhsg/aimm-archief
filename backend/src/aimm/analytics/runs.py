@@ -41,7 +41,9 @@ __all__ = (
     "json_tekst",
     "json_waarde",
     "lees_document",
+    "lijstpad",
     "los_op",
+    "veldpad",
 )
 
 _ONTBREEKT = object()
