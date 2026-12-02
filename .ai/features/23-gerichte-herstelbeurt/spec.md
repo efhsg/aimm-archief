@@ -45,5 +45,6 @@ het samengestelde bestand. Een ongeldige `payout` op een bekend pad wordt met de
 
 ## Acceptatietest eigenaar
 
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` bereidt het dossier voor via de stap `eersteanalyse`.
 Erwin start **Eerste analyse opstellen** in een voorbereid dossier zonder analyse, met de vereiste marktbegrippen
 in het startsnapshot, en ziet één run verschijnen.
