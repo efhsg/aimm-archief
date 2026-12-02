@@ -32,6 +32,7 @@ Volgens [design.md](design.md):
 - **Bezig:** geen `Loading` en geen grijze skeletregels; die suggereren dat er elk moment inhoud verschijnt bij een
   taak van minuten. Wel de contextzin met de peildatum van het snapshot, het bestaande onbepaalde
   `<progress className="report-progress">` (zoals Rapporten zoeken, zonder `value`) als teken dat het proces loopt,
+  met één eigen stijl voor de onbepaalde toestand zodat hij in elke browser gelijk is en stilstaat bij minder beweging,
   de bestaande statusregel en de voet "Leest alleen het snapshot; er worden geen bronnen opgehaald."
 - **Mislukt:** de reden in een `alert`-blok, daaronder de knoppen en "Poging gestart {tijdstip}" op één rij; de
   knopvolgorde uit 21 blijft.

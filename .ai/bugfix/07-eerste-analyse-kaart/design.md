@@ -28,7 +28,7 @@ de primaire knop **Eerste analyse opstellen**.
 |---|---|---|
 | Kop | "Eerste analyse wordt opgesteld" | `card-h`, `h2` |
 | Context | "De agent stelt scenario’s, gewichten en een reden per aanname op uit het snapshot van {peildatum}." (`state.peildatum`) | links, `--fs-3` |
-| Voortgang | Het bestaande `<progress className="report-progress">` van Rapporten zoeken, zonder `value` (onbepaald: de duur is onbekend), met `aria-label` "Eerste analyse wordt opgesteld". Geen `Loading` en geen skeletregels | volle breedte van `card-b`, merkkleur |
+| Voortgang | Het bestaande `<progress className="report-progress">` van Rapporten zoeken, zonder `value` (onbepaald: de duur is onbekend), met `aria-label` "Eerste analyse wordt opgesteld". Geen `Loading` en geen skeletregels | volle breedte van `card-b`. Eén regel in `globals.css` voor `.report-progress:indeterminate`: spoor `--muted`, een schuivend blok van 30 % in `--brand` (zoals het artboard), in elke browser gelijk; bij `prefers-reduced-motion: reduce` staat het blok stil over de volle breedte, half doorzichtig |
 | Statusregel | Bestaande tekst: "Wordt opgesteld · poging gestart {tijdstip}. Je kunt deze pagina verlaten; de analyse verschijnt hier vanzelf." | `StatusLine`, links |
 | Voet | "Leest alleen het snapshot; er worden geen bronnen opgehaald." | `card-f` / `card-note`, tekst 2 |
 
