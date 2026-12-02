@@ -370,6 +370,10 @@ def test_herstel_vraagt_alleen_wat_na_eerdere_poging_ontbreekt(
     assert env.snapshot_maker.call_count == 1 and env.vragen == []
     for context in env.zoekvragen[1:]:
         assert [c["begrip"] for c in context["begrippen"]] == ["ongeleverde_sectorbeta"]
+        afgewezen = context["begrippen"][0]["laatste_voorstel"]
+        assert afgewezen["brongetal"] == "999"
+        assert afgewezen["bron_url"] == "https://bron.example/ongeleverde_sectorbeta"
+        assert afgewezen["broncontext"] == "Tarief 25,8%; sectorbeta 0.7"
     env.fout = None
     env.voer_uit()
     assert env.opdracht is not None
