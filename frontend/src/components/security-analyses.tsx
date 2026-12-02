@@ -1147,27 +1147,39 @@ function NoAnalysis({ state, starting, failure, onStart }: {
   const titleId = useId();
   const order = state.opdracht;
   const busy = starting || order?.status === "bezig";
+  const failed = order?.status === "mislukt";
   return <article className="card" aria-labelledby={titleId}>
-    <div className="card-b analysis-none">
-      <h2 id={titleId}>{busy ? "Eerste analyse wordt opgesteld" : order?.status === "mislukt"
-        ? "Eerste analyse mislukt" : "Nog geen analyse"}</h2>
+    {(busy || failed) && <div className="card-h">
+      <h2 id={titleId}>{busy ? "Eerste analyse wordt opgesteld" : "Eerste analyse mislukt"}</h2>
+    </div>}
+    <div className={busy || failed ? "card-b" : "card-b analysis-none"}>
       {busy ? <>
-        <Loading>Eerste analyse wordt opgesteld</Loading>
+        <p>De agent stelt scenario’s, gewichten en een reden per aanname op uit het snapshot
+          {state.peildatum && ` van ${formatDate(state.peildatum)}`}.</p>
+        <progress className="report-progress" aria-label="Eerste analyse wordt opgesteld" />
         <StatusLine>Wordt opgesteld · poging gestart {order ? formatDateTime(order.gestart) : "zojuist"}.
           {" "}Je kunt deze pagina verlaten; de analyse verschijnt hier vanzelf.</StatusLine>
+      </> : failed ? <>
+        <p role="alert">{order.reden}</p>
+        {failure && <div role="alert">{failure}</div>}
+        <div className="actions">
+          {order.reden?.startsWith("Marktgegevens ontbreken: ") &&
+            <a className="btn btn-primary" href="#bedrijfsdata">Naar Bedrijfsdata</a>}
+          {state.snapshot_id ? <button className={order.reden?.startsWith("Marktgegevens ontbreken: ") ? "btn" : "btn btn-primary"}
+            onClick={onStart}>Opnieuw opstellen</button> : <p>Maak eerst een snapshot in Snapshots.</p>}
+          <span className="status-line">Poging gestart {formatDateTime(order.gestart)}</span>
+        </div>
       </> : <>
+        <h2 id={titleId}>Nog geen analyse</h2>
         <p>De eerste analyse van een aandeel stelt de agent op uit het nieuwste snapshot
           {state.peildatum && ` (${formatDate(state.peildatum)})`}, met scenario&apos;s, gewichten en een reden per aanname.</p>
-        {order?.status === "mislukt" && <div role="alert">{order.reden}</div>}
         {failure && <div role="alert">{failure}</div>}
-        {order?.status === "mislukt" && order.reden?.startsWith("Marktgegevens ontbreken: ") &&
-          <a className="btn btn-primary" href="#bedrijfsdata">Naar Bedrijfsdata</a>}
-        {state.snapshot_id ? <button className={order?.reden?.startsWith("Marktgegevens ontbreken: ") ? "btn" : "btn btn-primary"}
-          onClick={onStart}>{order?.status === "mislukt" ? "Opnieuw opstellen" : "Eerste analyse opstellen"}</button>
+        {state.snapshot_id ? <button className="btn btn-primary"
+          onClick={onStart}>Eerste analyse opstellen</button>
           : <p>Maak eerst een snapshot in Snapshots.</p>}
       </>}
-
     </div>
+    {busy && <p className="card-note">Leest alleen het snapshot; er worden geen bronnen opgehaald.</p>}
   </article>;
 }
 
