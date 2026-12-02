@@ -631,7 +631,7 @@ async function deletion(page) {
   await expect(setup).toHaveText(setupBefore, timeout);
   await expect(todo).toHaveText(todoBefore, timeout);
   await page.evaluate(() => { window.location.hash = "bedrijfsdata"; });
-  await expect(marketRow).toContainText("Marktstatus tijdelijk niet beschikbaar", timeout);
+  await expect(marketRow).toContainText("Status Marktgegevens onbekend: De API is niet bereikbaar.", timeout);
   for (const name of ["Koersen", "Dividenden", "Splitsingen", "Fundamentals", "ESEF"]) {
     await expect(company.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Importeren", exact: true })).toBeEnabled();
   }
@@ -646,7 +646,7 @@ async function deletion(page) {
   const failuresBefore = marketReadFailures;
   marketReadFails = true;
   await expect.poll(() => marketReadFailures, timeout).toBeGreaterThan(failuresBefore);
-  await expect(marketRow).toContainText("Marktstatus tijdelijk niet beschikbaar", timeout);
+  await expect(marketRow).toContainText("Status Marktgegevens onbekend: De API is niet bereikbaar.", timeout);
   await expect(company).toContainText("Afgehandeld: 5 van 6");
   await expect(company).not.toContainText("Afgehandeld: 6 van 6");
   marketReadFails = false;
