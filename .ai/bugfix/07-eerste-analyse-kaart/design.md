@@ -27,8 +27,8 @@ de primaire knop **Eerste analyse opstellen**.
 | Element | Inhoud en bron | Opmaak |
 |---|---|---|
 | Kop | "Eerste analyse wordt opgesteld" | `card-h`, `h2` |
-| Context | "De agent stelt scenario’s, gewichten en een reden per aanname op uit het snapshot van {peildatum}." (`state.peildatum`); dit is het label van `Loading` | links, `--fs-3` |
-| Laadregels | De drie `skeleton`-regels van `Loading` | links, binnen de breedte van `card-b` |
+| Context | "De agent stelt scenario’s, gewichten en een reden per aanname op uit het snapshot van {peildatum}." (`state.peildatum`) | links, `--fs-3` |
+| Voortgang | Het bestaande `<progress className="report-progress">` van Rapporten zoeken, zonder `value` (onbepaald: de duur is onbekend), met `aria-label` "Eerste analyse wordt opgesteld". Geen `Loading` en geen skeletregels | volle breedte van `card-b`, merkkleur |
 | Statusregel | Bestaande tekst: "Wordt opgesteld · poging gestart {tijdstip}. Je kunt deze pagina verlaten; de analyse verschijnt hier vanzelf." | `StatusLine`, links |
 | Voet | "Leest alleen het snapshot; er worden geen bronnen opgehaald." | `card-f` / `card-note`, tekst 2 |
 

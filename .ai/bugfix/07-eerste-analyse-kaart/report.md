@@ -29,14 +29,17 @@ Volgens [design.md](design.md):
 - **Nog geen analyse** blijft het gecentreerde lege blok zoals nu.
 - **Bezig** en **Mislukt** zijn een gewone kaart: kop in `card-h`, inhoud links uitgelijnd in `card-b` zonder
   `analysis-none`; laadregels en tekst even breed.
-- **Bezig:** het label van `Loading` is de contextzin met de peildatum van het snapshot, niet de kop; daaronder de
-  bestaande statusregel; voet "Leest alleen het snapshot; er worden geen bronnen opgehaald."
+- **Bezig:** geen `Loading` en geen grijze skeletregels; die suggereren dat er elk moment inhoud verschijnt bij een
+  taak van minuten. Wel de contextzin met de peildatum van het snapshot, het bestaande onbepaalde
+  `<progress className="report-progress">` (zoals Rapporten zoeken, zonder `value`) als teken dat het proces loopt,
+  de bestaande statusregel en de voet "Leest alleen het snapshot; er worden geen bronnen opgehaald."
 - **Mislukt:** de reden in een `alert`-blok, daaronder de knoppen en "Poging gestart {tijdstip}" op één rij; de
   knopvolgorde uit 21 blijft.
 
 ## Acceptatie
 
-- `scripts/invoerbehoud.mjs` toetst in de bezig-toestand dat de kop één keer voorkomt.
+- `scripts/invoerbehoud.mjs` toetst in de bezig-toestand dat de kop één keer voorkomt en dat er een
+  `progressbar` is.
 - `sh scripts/check.sh` slaagt.
 - Erwin opent Analyse tijdens en na een mislukte eerste analyse en vergelijkt met het ontwerp, op 375 en 1280 px.
 
