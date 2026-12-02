@@ -9,7 +9,7 @@ De SHA-256 van de spec is ongewijzigd:
 | Requirement | Uitvoering | Bewijs in `backend/tests/test_eerste_analyse.py` |
 |---|---|---|
 | 1. Herstelvraag | De eerste vraag en het eerste uitvoerschema blijven gelijk. Het eerste leesbare JSON-object wordt vóór de inhoudelijke controles de basis. Daarna vraagt het herstel uitsluitend `wijzigingen_json`, met veldpad en waarde of verwijdering. De vorige uitvoer en alle door de bestaande controles gemelde redenen blijven in de vraag staan. Zonder leesbaar object blijft het volledige bestand nodig. | `test_gerichte_herstelbeurten_bouwen_voort_op_samengestelde_basis` controleert de schemaswitch en herstelvraag; `test_zonder_leesbare_basis_blijft_het_volledige_bestand_nodig` bewijst het onderscheid voor onleesbare JSON en een JSON-lijst. Bestaande prompt- en snapshotgevallen blijven groen. |
-| 2. Toepassen | Een lijst wordt op een kopie toegepast, met de bestaande veldpadfuncties. Bestaande velden kunnen worden vervangen of verwijderd; ontbrekende velden worden herkend uit de bestaande aannamevorm. Een onbekend pad weigert de hele lijst. Een toepasbare lijst wordt de nieuwe basis vóór de bestaande controles, inclusief `analyse_run`. De ruwe basis behoudt de dividend-eenheden; de bestaande vertaling werkt op een apart ingelezen document. | De herstelketen vult eerst `opening.cash` aan en corrigeert daarna `scenarios[basis].jaren[1].payout`. Vergelijking van het volledige aannamebestand bewijst behoud van alle overige waarden en redenen. `test_onbekend_pad_verwerpt_ook_eerdere_wijzigingen_in_de_lijst` bewijst dat een eerdere cashwijziging niet doorlekt. `test_verwijderd_veld_ontbreekt_in_de_opgeslagen_aannames` bewijst verwijdering. Een ongeldige payout wordt met de bestaande validatiereden geweigerd. |
+| 2. Toepassen | Een lijst wordt op een kopie toegepast, met de bestaande veldpadfuncties. Bestaande velden kunnen worden vervangen of verwijderd; ontbrekende velden worden herkend uit de bestaande aannamevorm. Een onbekend pad weigert de hele lijst. Een toepasbare lijst wordt de nieuwe basis vóór de bestaande controles, inclusief `analyse_run`. De ruwe basis behoudt de dividend-eenheden; de bestaande vertaling werkt op een diepe kopie van het geparseerde document. | De herstelketen vult eerst `opening.cash` aan en corrigeert daarna `scenarios[basis].jaren[1].payout`. Vergelijking van het volledige aannamebestand bewijst behoud van alle overige waarden en redenen. `test_onbekend_pad_verwerpt_ook_eerdere_wijzigingen_in_de_lijst` bewijst dat een eerdere cashwijziging niet doorlekt. `test_verwijderd_veld_ontbreekt_in_de_opgeslagen_aannames` bewijst verwijdering. Een ongeldige payout wordt met de bestaande validatiereden geweigerd. |
 | 3. Grens en opslag | Hooguit drie providerbeurten. Succes slaat één volledig gevalideerd bestand op; drie weigeringen geven `mislukt`, de laatste reden en nul runs. | De herstelketen heeft een succes- en faalgeval. Het faalgeval eindigt met exact `scenarios[basis].jaren[1].payout vereist een eindig getal`, na de eerdere afwijkende cash- en payoutweigeringen. `test_een_run_of_laatste_weigering_zonder_run` behoudt het bestaande bewijs voor nul, twee en drie weigeringen. |
 
 De zwaarste gerichte keten gebruikt vier scenario's met elk vijf volledige jaarinvoeren op
@@ -67,6 +67,31 @@ De tegenproef gebruikte:
 ```sh
 uv run --locked pytest tests/test_eerste_analyse.py -q -k 'gerichte_herstelbeurten or onbekend_pad or zonder_leesbare_basis or verwijderd_veld or replay_4635_met'
 ```
+
+## Herstel review #4827 — R1-F1 en R1-F2
+
+| Bevinding | Concrete wijziging en bewijs |
+|---|---|
+| R1-F1 | `eerste_analyse.py` voert de bestaande controles uit op `deepcopy(basis)`, zonder JSON-tussenstap. Getaltypen blijven behouden en dividendvertaling wijzigt de ruwe herstelbasis niet. `_aannames` ontvangt nu het geparseerde document; de directe aanroepen in beide testbestanden volgen die interne signatuur. `test_decimale_h_behoudt_oorspronkelijke_validatiereden_zonder_run` levert expliciet JSON met `h: 5.0`: de eerste weigering bevat exact `h heeft een ongeldige waarde: Decimal('5.0')`; na drie weigeringen zijn er nul runs en is dit ook de laatste reden. |
+| R1-F2 | `eerste_analyse_herstel.py` herkent het eerstvolgende ontbrekende lijstitem via de bestaande `lijstpad`-functie en de bestaande aannamevorm. Vervangen, aanvullen en verwijderen blijven op de werkkopie gebeuren; een onbekend pad weigert de gehele lijst. `test_ontbrekend_vijfde_jaar_aanvullen_met_een_veldpad` levert bij `n=5` en vier basisjaren alleen `scenarios[basis].jaren[5]`. Eén gevalideerde run is gelijk aan het volledige verwachte bestand, inclusief de eerste vier jaren; herhaling geeft nul verschillen. Het tweede geval weigert eerst dezelfde aanvulling gevolgd door een onbekend pad; de volgende beurt voegt jaar vijf alsnog precies één keer toe. |
+
+De drie nieuwe regressiegevallen zijn vóór de productreparatie uitgevoerd en faalden
+alle drie op de gemelde afwijkingen (**3 failed, 28 deselected**, pytest exit 1).
+Na herstel zijn de gerichte controles op de laatste code uitgevoerd:
+
+| Commando vanuit `backend`, tenzij anders vermeld | Resultaat | Log onder `artifacts/23-gerichte-herstelbeurt/` |
+|---|---|---|
+| `uv run --locked pytest tests/test_eerste_analyse.py -q -k 'decimale_h or ontbrekend_vijfde_jaar'` vóór reparatie | Exit 1, 3 regressiegevallen rood | `review-4827-rood.log` |
+| `uv run --locked pytest tests/test_eerste_analyse.py tests/test_marktgegevens.py -q` | Exit 0, **50 passed in 7.97s**, inclusief bestaande herstelketens, Ahold-replay en startsnapshotgevallen | `review-4827-unit.log` |
+| `uv run --locked ruff format --check $herstelbestanden`, `uv run --locked ruff check $herstelbestanden`, `uv run --locked mypy $herstelbestanden` | Alle drie exit 0; vier bestanden conform, lint schoon, geen typefouten | `review-4827-bestanden.log` |
+| `uv run --locked lint-imports` | Exit 0, 15 kept, 0 broken | `review-4827-imports.log` |
+| `sh scripts/verify-select.sh` vanuit de worktree-root | Exit 0; volledige controles geselecteerd voor de server | `review-4827-selectie.log` |
+
+`herstelbestanden` bevat bij deze herstelbeurt exact:
+`src/aimm/application/eerste_analyse.py src/aimm/application/eerste_analyse_herstel.py tests/test_eerste_analyse.py tests/test_eerste_analyse_integration.py`.
+Daarnaast zijn dit verslag en de bestaande voortgangsregel in `project/aimm_todo.md` bijgewerkt.
+`git diff --check` slaagt. De spec behoudt dezelfde SHA-256. Er zijn geen aanvullende
+productwijzigingen of open bevindingen binnen R1-F1/R1-F2 vastgesteld.
 
 ## Open controles en bronverwijzing
 

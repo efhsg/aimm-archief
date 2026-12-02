@@ -3,13 +3,14 @@
 import json
 import threading
 from contextlib import nullcontext
+from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Context, Decimal, localcontext
 from uuid import UUID, uuid4
 
 from aimm.analytics.run_contracts import Beslisprofiel, Document, SnapshotInvoer
-from aimm.analytics.runs import json_tekst, los_op
+from aimm.analytics.runs import los_op
 from aimm.application import eerste_analyse_herstel, use_cases
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
@@ -126,8 +127,9 @@ def _dividendeenheden(inhoud: Document, nummer: int) -> list[str]:
     return fouten
 
 
-def _aannames(output: object, peildatum: str) -> Document:
-    aannames = eerste_analyse_herstel.lees_basis(output)
+def _aannames(basis: Document, peildatum: str) -> Document:
+    # Behoud de getaltypen en laat de eenheidsvertaling alleen de kopie wijzigen.
+    aannames = deepcopy(basis)
     fouten = []
     if aannames.get("p0") != {"snapshot": "slotkoers", "datum": peildatum}:
         fouten.append("p0 vereist de slotkoers op de snapshotpeildatum")
@@ -223,10 +225,7 @@ def uitvoer(
                     if basis is None
                     else eerste_analyse_herstel.pas_toe(basis, beurt.output)
                 )
-                # De eenheidsvertaling in _aannames mag de ruwe herstelbasis niet wijzigen.
-                aannames = _aannames(
-                    {"aannames_json": json_tekst(basis)}, snapshot.reference_date.isoformat()
-                )
+                aannames = _aannames(basis, snapshot.reference_date.isoformat())
                 _dividendschaal(aannames, snapshotwaarden, profiel)
                 with open_dossier() as dossier:
                     made = use_cases.analyse_run(

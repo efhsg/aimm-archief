@@ -300,8 +300,53 @@ def test_gerichte_herstelbeurten_bouwen_voort_op_samengestelde_basis(laatste_pay
         assert env.runs == []
         return
     assert env.opdracht.status == "gereed" and len(env.runs) == 1
-    verwacht = eerste_analyse._aannames({"aannames_json": json_tekst(geldig)}, P.isoformat())
+    verwacht = eerste_analyse._aannames(geldig, P.isoformat())
     assert env.runs[0].aannames == verwacht  # Alle overige jaarwaarden en bronredenen behouden.
+    assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
+
+
+def test_decimale_h_behoudt_oorspronkelijke_validatiereden_zonder_run() -> None:
+    env = Omgeving()
+    data = invoer()
+    data["h"] = Decimal("5.0")
+    env.uitvoer = [{"aannames_json": json_tekst(data, behoud_schaal=True)}]
+    env.voer_uit()
+    reden = "h heeft een ongeldige waarde: Decimal('5.0')"
+    assert len(env.vragen) == 3
+    assert reden in env.vragen[1]  # Al de eerste beurt weigert het oorspronkelijke getaltype.
+    assert env.opdracht is not None and env.opdracht.status == "mislukt"
+    assert env.opdracht.reden == reden
+    assert env.runs == []
+
+
+@pytest.mark.parametrize("onbekend_pad", [False, True])
+def test_ontbrekend_vijfde_jaar_aanvullen_met_een_veldpad(onbekend_pad: bool) -> None:
+    env, geldig = grootbedrijf()
+    fout = deepcopy(geldig)
+    basis = next(
+        cast(Document, s["waarde"])
+        for s in cast(list[Document], fout["scenarios"])
+        if cast(Document, s["waarde"])["rol"] == "basis"
+    )
+    jaren = cast(list[Document], basis["jaren"])
+    vijfde = jaren.pop()
+    eerste_vier = deepcopy(jaren)
+    assert fout["n"] == 5 and len(jaren) == 4
+    aanvulling = ("scenarios[basis].jaren[5]", vijfde)
+    env.uitvoer = [fout]
+    if onbekend_pad:
+        env.uitvoer.append(wijzigingen(aanvulling, ("opening.onbekend", 1)))
+    env.uitvoer.append(wijzigingen(aanvulling))
+    env.voer_uit()
+    assert len(env.vragen) == (3 if onbekend_pad else 2)
+    if onbekend_pad:
+        assert "opening.onbekend" in env.vragen[2] and "basis ongewijzigd" in env.vragen[2]
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.runs) == 1
+    verwacht = eerste_analyse._aannames(geldig, P.isoformat())
+    assert env.runs[0].aannames == verwacht
+    # De providerinvoer en haar eenheden zijn ook na validatie niet gemuteerd.
+    assert jaren == eerste_vier and len(jaren) == 4
     assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
 
 
@@ -430,7 +475,7 @@ def test_uitvoer_behoudt_snapshot_en_gemotiveerde_scenarios(veld: str) -> None:
         else:
             cast(Document, scenarios[0]["waarde"])["gewicht"] = "0.25"
     with pytest.raises(ValueError):
-        eerste_analyse._aannames({"aannames_json": json_tekst(data)}, P.isoformat())
+        eerste_analyse._aannames(data, P.isoformat())
 
 
 def grootbedrijf() -> tuple[Omgeving, Document]:
@@ -516,9 +561,7 @@ def test_replay_4635_met_gerichte_dividendcorrectie() -> None:
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     assert len(env.vragen) == 2 and len(env.runs) == 1
     assert "totaaldividend=881000000000000000" in env.vragen[1]
-    assert env.runs[0].aannames == eerste_analyse._aannames(
-        {"aannames_json": json_tekst(verbeterd)}, P.isoformat()
-    )
+    assert env.runs[0].aannames == eerste_analyse._aannames(verbeterd, P.isoformat())
     assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
 
 
@@ -579,14 +622,14 @@ def test_dividendschaal_grens_volgt_opgeloste_snapshot(aandelen: str) -> None:
     # Opening.omzet is een snapshotverwijzing, niet de ruwe aannamewaarde.
     cast(Document, data["opening"])["omzet"] = {"snapshot": "netto_omzet", "periode": "2025"}
     jaar["dividendvloer"] = {"waarde": "1000", "eenheid": "bedrag_per_aandeel"}
-    aannames = eerste_analyse._aannames({"aannames_json": json_tekst(data)}, P.isoformat())
+    aannames = eerste_analyse._aannames(data, P.isoformat())
     if aandelen == "10":
         # Exact 100 * omzet mag; een fractie erboven wordt geweigerd.
         eerste_analyse._dividendschaal(aannames, snapshot, PROFIEL)
         cast(list[Document], cast(Document, scenarios[2]["waarde"])["jaren"])[0][
             "dividendvloer"
         ] = {"waarde": "1000.01", "eenheid": "bedrag_per_aandeel"}
-        aannames = eerste_analyse._aannames({"aannames_json": json_tekst(data)}, P.isoformat())
+        aannames = eerste_analyse._aannames(data, P.isoformat())
     with pytest.raises(ValueError, match="Schaalreferentie"):
         eerste_analyse._dividendschaal(aannames, snapshot, PROFIEL)
 

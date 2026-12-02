@@ -283,9 +283,7 @@ def test_replay_4635_correct_label_via_eerste_analyse(
         dossier.analytics.bewaar_profiel(profiel)
         snapshotwaarden = snapshot_invoer(dossier, snapshot)
     # Het correcte label verandert de oorspronkelijke berekening niet.
-    aannames = eerste_analyse._aannames(
-        {"aannames_json": json_tekst(fout)}, snapshot.reference_date.isoformat()
-    )
+    aannames = eerste_analyse._aannames(fout, snapshot.reference_date.isoformat())
     rekeninvoer, _ = los_op(aannames, snapshotwaarden, profiel)
     basis = next(s for s in bereken(rekeninvoer).scenarios if s.rol == "basis")
     assert (rekeninvoer.opening.omzet, rekeninvoer.opening.aandelen) == (

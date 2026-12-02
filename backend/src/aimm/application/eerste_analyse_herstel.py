@@ -74,6 +74,9 @@ def _doel(
                 return _doel(
                     item, cast(Document, vorm.get("items", {})), definities, gezocht, sleutel
                 )
+        # Het eerstvolgende item kan ontbreken; nummering blijft die van lijstpad.
+        if "items" in vorm and gezocht == lijstpad(pad, len(waarde), None):
+            return waarde, len(waarde)
     raise ValueError(f"{gezocht}: onbekend of niet bereikbaar veldpad; basis ongewijzigd")
 
 
@@ -110,7 +113,10 @@ def pas_toe(basis: Document, output: object) -> Document:
                 raise ValueError(f"{wijziging['pad']}: veld ontbreekt; basis ongewijzigd")
         elif isinstance(doel, list) and isinstance(veld, int):
             if "waarde" in wijziging:
-                doel[veld] = wijziging["waarde"]
-            else:
+                # Vervang een item of vul het eerstvolgende aan.
+                doel[veld : veld + 1] = [wijziging["waarde"]]
+            elif veld < len(doel):
                 del doel[veld]
+            else:
+                raise ValueError(f"{wijziging['pad']}: veld ontbreekt; basis ongewijzigd")
     return samengesteld

@@ -96,7 +96,7 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **20 Eén snapshotopzoeking.** [Spec](../.ai/features/20-een-snapshotopzoeking/spec.md)
 - [ ] **21 Marktgegevens halen bij importeren.** Marktgegevens worden een zesde importrij in Bedrijfsdata; Eerste analyse leest alleen het snapshot (principe 1). Specreview 293 verwerkt. [Spec](../.ai/features/.archive/21-marktgegevens-bij-importeren/spec.md) · [Ontwerp](https://claude.ai/artifact/NsR4rRs7BJhkbZRE1n679c) · [Bouwverslag](../.ai/features/.archive/21-marktgegevens-bij-importeren/implementation/report.md)
 - [ ] **22 Eerste analyse uit kernkeuzes (geparkeerd).** Gereviewd in Speclus 281; geparkeerd (besluit Erwin, 2 december) omdat het een nieuwe afleidingslaag wordt. Eerst 23; trigger: herstelbeurt blijft te traag. [Spec](../.ai/features/.backlog/22-eerste-analyse-kernkeuzes/spec.md)
-- [ ] **23 Gerichte herstelbeurt bij Eerste analyse.** Gebouwd: wijzigingen per veldpad, atomair toepassen en hooguit drie beurten; 47 gerichte tests en bestandscontroles geslaagd. Volledige `check.sh` en PostgreSQL-integratiesuite niet lokaal gedraaid. [Bouwverslag](../.ai/features/23-gerichte-herstelbeurt/implementation/report.md)
+- [ ] **23 Gerichte herstelbeurt bij Eerste analyse.** Gebouwd; review #4827 R1-F1/R1-F2 hersteld: getaltypen bij validatie behouden en ontbrekend jaar per veldpad aanvullen; 50 gerichte tests en bestandscontroles geslaagd. Volledige `check.sh` en PostgreSQL-integratiesuite blijven bij de server. [Bouwverslag](../.ai/features/23-gerichte-herstelbeurt/implementation/report.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
