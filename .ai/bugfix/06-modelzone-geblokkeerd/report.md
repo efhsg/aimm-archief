@@ -116,3 +116,25 @@ USD-proefdossier de run "USD-buffertekort" met een geblokkeerde modelzone. Het l
   (`artifacts/verify-invoerbehoud-20261202T122427Z.log`). `sh scripts/check.sh` geeft exit 0 en
   "LAAG 1 GESLAAGD".
 - `verify-select.sh HEAD~2` noemt alleen deze twee. `verify-ahold-keten-live.sh` heb ik niet gedraaid.
+
+### Herstelronde 2 (R2-F1)
+
+**Oorzaak.** Regel: overige redenen van de modelzone staan onder de tabel. `Blocked` filterde de redenen
+met het patroon `shortfall`, dat een tekortfragment overal in de tekst herkent. Een lacune als
+"Kredietvoorwaarden ontbreken bij een verwacht buffertekort van 5000000." viel daardoor weg zodra er
+een tabel stond.
+
+**Wijziging.**
+- `security-analyses.tsx`: het filter gebruikt `shortfallReason`. Dat patroon herkent alleen een volledige
+  reden in de vorm van `financieringsstatus` ("[rol: ]Opening|Jaar n: buffertekort|financieringstekort
+  van X."). `reasonText` blijft `shortfall` gebruiken, dus de lacune toont het bedrag in mln.
+- `scripts/invoerbehoud.mjs`: run nr. 10 draagt deze lacune ook mee. De proef eist "buffertekort van
+  5,0 mln." in `.analysis-other-reason`.
+
+**Controles.**
+- `sh scripts/verify-invoerbehoud.sh` met de nieuwe proef en de oude frontendcode: exit 1,
+  `MISLUKT … locator('.analysis-other-reason')` (`artifacts/verify-invoerbehoud-20261202T123014Z.log`).
+- Op de commit met de fix: `sh scripts/verify-invoerbehoud.sh` geeft exit 0, alle gevallen GESLAAGD
+  (`artifacts/verify-invoerbehoud-20261202T123116Z.log`). `sh scripts/check.sh` geeft exit 0 en
+  "LAAG 1 GESLAAGD".
+- R2-F2 en R2-F3 zijn niet blokkerend en vielen buiten deze herstelronde; ik heb ze niet gewijzigd.
