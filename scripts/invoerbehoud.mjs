@@ -392,6 +392,7 @@ async function analysis(page) {
     { rol: "basis", liquiditeit: pad("0", "0", "120000000.00000000") }] });
   known.set(r10.id, r10);
   runs = [r10, ...runs];
+  snapshotsFail = false;
   await page.goto("about:blank");
   await page.goto(`${base}/aandelen/${securityId}#analyse/${r10.id}`);
   await expect(heading(10)).toBeVisible(timeout);
