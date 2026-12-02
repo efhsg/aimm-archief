@@ -37,3 +37,28 @@ deze bugfix staat daarvoor bij die stap in de stappentabel.
 ## Buiten deze opdracht
 
 De samenstelling van de sleutel, de bewaartermijn van zeven dagen en de inhoud van de basis.
+
+## Reparatie
+
+- Oorzaak vastgesteld: vóór het terugzetten sloot `sluit_toegang` de leverancierstoegang;
+  een afwijkende vingerafdruk riep vervolgens `fail` aan, zodat de koude opbouw en het
+  vervangen van de momentopname niet werden bereikt.
+- Bij een afwijking meldt het script nu één regel `Basisimport koud`, verwijdert het de
+  projectcontainers en hun volumes (database en bronbestanden), start het de lege database
+  en herstelt het de leverancierstoegang. Daarna voert het de bestaande `basis` en opslag
+  onder dezelfde sleutel uit. De vingerafdrukcontrole en het geldige warme pad blijven
+  behouden. De bugfixmap is toegevoegd aan de stap `eersteanalyse`, met de bestaande
+  afhankelijkheid `marktbegrippen`.
+- Controle: `sh -n scripts/verify-ahold-keten-live.sh` slaagde (exit 0).
+- Gerichte gedragscontrole: `python3 artifacts/ketenproef-koud-check.py` slaagde (exit 0).
+  Deze voert de werkelijke shellblokken voor vingerafdruk, toegangssluiting, padkeuze en
+  opslag uit met nagebootste Docker-acties en basisimport. De startversie stopte bij de
+  afwijkende database met exit 1. De gewijzigde versie doorliep afwijkingen in database,
+  bronbestanden en toetsinvoer met exit 0: eerst leegmaken, dan koud opbouwen met
+  geëxporteerde leverancierstoegang, nieuwe toetsinvoer en een vervangen momentopname met
+  kloppende vingerafdruk onder dezelfde sleutel. Ook een geldige warme momentopname en
+  een ontbrekende momentopname slaagden. De stapselectie gaf uitsluitend
+  `marktbegrippen eersteanalyse`. Er zijn geen live-bronnen aangeroepen.
+- `sh scripts/verify-select.sh` slaagde (exit 0) en selecteerde alleen
+  `sh scripts/check.sh`; die volledige controle is in deze stap niet uitgevoerd.
+  `git diff --check` slaagde (exit 0).

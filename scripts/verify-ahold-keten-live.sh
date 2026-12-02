@@ -37,7 +37,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,08-ketenproef-koud-na-afwijking marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht                                                   actualiteit
@@ -333,11 +333,21 @@ if [ "$basis_bron" = warm ]; then
     snapshot_id=$(sed -n 's/^snapshot_id=//p' "$opname/toetsinvoer")
     must dump_database "$scratch/database.sql"
     afdruk=$(vingerafdruk "$scratch/database.sql" "$scratch/documenten.lijst" "$opname/toetsinvoer")
-    [ "$afdruk" = "$(cat "$opname/vingerafdruk")" ] ||
-        fail "teruggezette database, bronbestanden of toetsinvoer wijken af van de koude opbouw"
-    say "Basis-vingerafdruk $afdruk gelijk aan de koude opbouw ($(wc -l <"$scratch/documenten.lijst") bronbestanden)"
+    if [ "$afdruk" = "$(cat "$opname/vingerafdruk")" ]; then
+        say "Basis-vingerafdruk $afdruk gelijk aan de koude opbouw ($(wc -l <"$scratch/documenten.lijst") bronbestanden)"
+    else
+        basis_bron=koud
+        say "Basisimport koud: teruggezette database, bronbestanden of toetsinvoer wijken af van de koude opbouw"
+        must dc down --volumes --remove-orphans
+        must dc up -d --wait db
+        EODHD_API_KEY=$eodhd_key
+        CLAUDE_CODE_OAUTH_TOKEN=$claude_token
+        AIMM_AI_PROVIDER=claude
+        export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+    fi
     rm -f "$scratch/database.sql"
-else
+fi
+if [ "$basis_bron" = koud ]; then
     basis
 fi
 
