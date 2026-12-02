@@ -43,7 +43,7 @@ Alle relatieve logpaden hieronder staan onder `artifacts/24-herstel/`.
 | Importgrenzen | Vanuit `backend`: `uv run --locked lint-imports` | **15 behouden, 0 gebroken**, exit 0; `imports.log`. |
 | Frontend | Vanuit `frontend`: `pnpm exec tsc --noEmit` en `pnpm exec eslint src/components/security-analyses.tsx` | Beide exit 0; `tsc.log`, `eslint.log`. Ook de productiebuild van de browserproef slaagt. |
 | Verify-koppeling | `sh scripts/verify-select.sh --check` | Volledige koppeling van **9 scripts**, exit 0. De selectie voor deze wijziging is laag 1, de integratiesuite en invoerbehoud; de twee volledige suites blijven bij de server. |
-| Diff en spec | `git diff --check`; `sha256sum .ai/features/24-analyse-altijd-bruikbaar/spec.md` | Geen witruimtefouten; spec ongewijzigd: `6b73fc77745a649400b4ce987d574aeab98599318679a612920d187357a769dd`. |
+| Diff en spec | `git diff --check`; `sha256sum .ai/features/.archive/24-analyse-altijd-bruikbaar/spec.md` | Geen witruimtefouten; spec ongewijzigd: `6b73fc77745a649400b4ce987d574aeab98599318679a612920d187357a769dd`. |
 
 De eerste browseruitvoering stopte vóór de nieuwe herstelproef op een bestaande
 fixture-race: de lokale importteller was al bijgewerkt, maar de proef bewaarde nog
@@ -100,3 +100,56 @@ zijn conform de herstelopdracht aan server en eigenaar gelaten. De geselecteerde
 browserproef is wel volledig uitgevoerd. Er is niet gepusht, gereleaset of gedeployd.
 Het genoemde `project/aimm_development_standards.md` bestaat niet; de door
 `CLAUDE.md` aangewezen codestandaard en modulegrenzen zijn gevolgd.
+
+<!-- promptmanager-loop-run-trace run=284 -->
+## Runspoor looprun #284
+
+Dit runspoor vat het opgeslagen bewijs van looprun #284 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 284
+- Keten: `Implementation loop`
+- Branch: `delivery/run-284-24-analyse-altijd-bruikbaar` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `e7894cab950e`, spec `6b73fc77745a`
+
+### Release
+
+- Releasecommit: `3f01e32dcf7e`
+- Mergecommit: `039ec9f16a53`
+- Gedeployde commit: `039ec9f16a53`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `e7894cab950e`, spec `6b73fc77745a`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_url_integration.py tests/te…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `e7894cab950e`, spec `6b73fc77745a`
+- Eerdere controlerondes: 1
+
+### Hoofdbranch
+
+- Hoofdbranch `0b4fe101a21b` samengevoegd vóór de review: merge `4bc545bbdb8c`
+- Controles op het samengevoegde resultaat (item #4865): uitkomst red
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 4, gecontroleerde versie inhoud `a221eb3d99e1`, spec `6b73fc77745a`, bevindingen: 7
+  - hoog: Bij een eerste analyse met buffertekort ziet Analyse de tussentijds opgeslagen run als voltooid en stopt het met verversen, waardoor een geslaagde herstelbeurt pas na handmatig herladen zichtbaar wordt en Rapport maken intussen de geblokkeerde run gebruikt, in strijd met de beoordeelbare acceptatie.
+  - hoog: Na de verhoging naar rekenversie 10 geeft Herhaal voor een opgeslagen versie-9-run de fout ‘Opgeslagen rekenversie 9’ en stopt het vóór de herberekening, terwijl de beschermde invariant vereist dat opgeslagen runs herhaalbaar blijven.
+  - hoog: Een doorgerekende analyse met P0 JPY 70.000 en V0 JPY 1.070.000 levert nog steeds ‘Voorpagina: tekst te lang voor vast handoff-vak: prijs’ op, waardoor Rapport maken geen PDF geeft waar resultaat 3 inkorting voorschrijft.
+  - hoog: Bij acht gewone voorbehouden verdwijnt onder meer ‘Herfinancieringsvoorwaarden voor bankleningen zijn onbekend’ volledig uit de PDF doordat het rapport de lijst als één alinea afkapt, terwijl resultaat 1 vereist dat de lacunes zichtbaar blijven.
+  - hoog: Een analyse met een buffertekort van 1000 toont op de PDF-voorpagina in Volgmoment nog steeds de tekortreden bij de geblokkeerde koop- en houdgrens, terwijl resultaat 3 daar alleen de status voorschrijft.
+  - middel: Met twee koersdrempels en drie gevoeligheden die de modelzone wijzigen krijgt de eerste tabelrij minder dan één regel hoogte, waardoor de PDF de korte regel ‘slotkoers tegen K(q)’ met koopdrempel €100,00 volledig weglaat.
+  - middel: De bestaande integratieproef voor een geldige nieuwe analyse verwacht nog rekenversie 9, waardoor zij bij het nieuwe antwoord met versie 10 stopt vóór de controles op idempotentie, opslag en herhaling.
+  - Tegelijk met de controles (item #4865): controles red in 100 s, review in 432 s
+
+### Acceptatieproeven
+
+- Versie `3f01e32dcf7e`: AFKEUREN
+
+### Eigenaarsbesluiten
+
+- 2026-12-02 17:43:39: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

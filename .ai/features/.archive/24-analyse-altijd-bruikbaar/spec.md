@@ -3,7 +3,7 @@
 **Doel** — Elke nieuwe analyse, voor elk aandeel, levert een uitkomst en een rapport. Voorbehouden en tekorten zijn
 zichtbaar, maar houden de uitkomst of het rapport niet tegen.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): geen poorten, de agent bereikt het doel. Haal
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes): geen poorten, de agent bereikt het doel. Haal
 weg wat blokkeert; voeg geen controle toe.
 
 **Aanleiding.** Ahold op 2 december: twee eerste analyses geblokkeerd en geen rapport. (1) Elke beslissende lacune
@@ -16,8 +16,8 @@ Met dezelfde aannames, de lacunes als toelichting en een passende buffer gaf de 
 
 1. **Voorbehouden blokkeren niet.** Beslissende lacunes staan bij de uitkomst als toelichting; koopgrens, modelzone
    en afgeleide maten rekenen door. De lacunes blijven zichtbaar in Analyse en in het rapport. Dit wijzigt
-   [MVP A.10](../../../project/aimm_mvp.md#a10-persoonlijke-koopgrens-en-beslislogica) en de blokkadecontrole in
-   [A.13](../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles) (besluit Erwin, 2 december 2026:
+   [MVP A.10](../../../../project/aimm_mvp.md#a10-persoonlijke-koopgrens-en-beslislogica) en de blokkadecontrole in
+   [A.13](../../../../project/aimm_mvp.md#a13-op-te-slaan-uitvoer-en-aansluitcontroles) (besluit Erwin, 2 december 2026:
    geen poorten); werk beide mee bij.
 2. **De agent hoort zijn uitkomst.** Is de modelzone van een eerste analyse niet bruikbaar, dan krijgt de agent de
    reden als terugkoppeling in de bestaande gerichte herstelbeurt (spec 23), binnen dezelfde drie beurten. Zijn doel
