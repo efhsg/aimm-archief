@@ -2067,6 +2067,14 @@ class Evidence:
             "industrie": general.get("Industry"),
         }
 
+    def market_source_text(self, security_id: UUID, document_id: UUID) -> str:
+        """Lokale broninhoud met tabelkoppen voor de inhoudelijke bewijsbeoordeling."""
+        self.extraction_source(security_id, document_id)
+        return "\n\n".join(
+            f"Passage {position}:\n{text}"
+            for position, text in enumerate(self._store.passages(document_id), 1)
+        )
+
     def market_source_passage(
         self, security_id: UUID, document_id: UUID, proof: MarketProof, value: str
     ) -> DocumentPassage:

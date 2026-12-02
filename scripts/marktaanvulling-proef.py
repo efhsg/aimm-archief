@@ -90,6 +90,10 @@ try:
                 effect_id, observation.document_id, proof, str(observation.value)
             )
         assert checked.position == observation.position, observation.concept
+        if observation.concept == "ongeleverde_sectorbeta":
+            assert proof.context == "Retail (Grocery and Food)", proof
+            assert proof.column == "Unlevered beta", proof
+            assert passage["text"].strip(" |\n").startswith("Retail (Grocery and Food) |"), passage
         if observation.concept == "wettelijk_belastingtarief":
             assert observation.value == Decimal("0.258")
             assert proof.source_number.replace(",", ".").strip() == "25.8%", proof
