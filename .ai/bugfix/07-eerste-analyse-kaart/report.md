@@ -28,7 +28,7 @@ dezelfde gecentreerde opbouw.
 Volgens [design.md](design.md):
 - **Nog geen analyse** blijft het gecentreerde lege blok zoals nu.
 - **Bezig** en **Mislukt** zijn een gewone kaart: kop in `card-h`, inhoud links uitgelijnd in `card-b` zonder
-  `analysis-none`; laadregels en tekst even breed.
+  `analysis-none`.
 - **Bezig:** geen `Loading` en geen grijze skeletregels; die suggereren dat er elk moment inhoud verschijnt bij een
   taak van minuten. Wel de contextzin met de peildatum van het snapshot, het bestaande onbepaalde
   `<progress className="report-progress">` (zoals Rapporten zoeken, zonder `value`) als teken dat het proces loopt,
