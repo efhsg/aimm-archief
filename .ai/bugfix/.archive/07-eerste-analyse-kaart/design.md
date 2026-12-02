@@ -4,7 +4,7 @@
 (https://claude.ai/artifact/NsR4rRs7BJhkbZRE1n679c), artboards ‘Analyse: nog geen analyse’ (`NogNiet`), ‘Analyse:
 eerste analyse wordt opgesteld’ (`BezigAnalyse`) en ‘Analyse: mislukt, marktgegevens ontbreken’ (`Mislukt`).
 - Bij een verschil met het canvas wint dit bestand; het [rapport](report.md) wint van beide.
-- Stijl, tokens, badges, datums: [ui.md](../../../.claude/rules/ui.md). Datum en tijd via `formatDate` en
+- Stijl, tokens, badges, datums: [ui.md](../../../../.claude/rules/ui.md). Datum en tijd via `formatDate` en
   `formatDateTime`.
 
 ## Indeling
