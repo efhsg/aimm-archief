@@ -14,6 +14,7 @@ dan geldt het skillbestand van AIMM.
 | — | `/module-review` | Eén module tegen haar contract; schrijft het moduleverslag | Eigen sessie op `main` |
 | — | `/audit-config` | Snoeironde van het agentharnas; voorstel eerst | Iedereen |
 | — | `/loop-monitor` | Volgt een lopende Loop live; de skill staat in PromptManager | Iedereen |
+| — | `/loop-spec-focus` | Toetst na een Loop spec-helderheid en focus per stap; de skill staat in PromptManager | Iedereen |
 | — | `/toets-principes` | Toetst wijziging, spec, run of module aan de principes; noemt wat weg kan | Iedereen |
 
 De volgorde staat in [workflow.md](../rules/workflow.md#ontwikkelcyclus).
