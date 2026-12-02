@@ -319,6 +319,25 @@ def test_decimale_h_behoudt_oorspronkelijke_validatiereden_zonder_run() -> None:
     assert env.runs == []
 
 
+def test_ontbrekend_basisscenario_aanvullen_met_een_rolpad() -> None:
+    env, geldig = grootbedrijf()
+    scenarios = cast(list[Document], geldig["scenarios"])
+    basis = next(s for s in scenarios if cast(Document, s["waarde"])["rol"] == "basis")
+    scenarios.remove(basis)
+    fout = deepcopy(geldig)
+    scenarios.append(basis)  # Aanvullen behoudt de volgorde van de andere scenario's.
+    env.uitvoer = [fout, wijzigingen(("scenarios[basis]", basis))]
+
+    env.voer_uit()
+
+    assert len(env.vragen) == 2
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.runs) == 1 and env.opdracht.run_id == env.runs[0].id
+    assert env.runs[0].aannames == eerste_analyse._aannames(geldig, P.isoformat())
+    assert fout["scenarios"] == scenarios[:-1]  # Ook de providerbasis blijft intact.
+    assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
+
+
 @pytest.mark.parametrize("onbekend_pad", [False, True])
 def test_ontbrekend_vijfde_jaar_aanvullen_met_een_veldpad(onbekend_pad: bool) -> None:
     env, geldig = grootbedrijf()

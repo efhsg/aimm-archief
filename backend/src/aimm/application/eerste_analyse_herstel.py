@@ -74,6 +74,15 @@ def _doel(
                 return _doel(
                     item, cast(Document, vorm.get("items", {})), definities, gezocht, sleutel
                 )
+        # Ontbrekende scenario's gebruiken dezelfde rolpaden als bestaande scenario's.
+        itemvorm = _vorm(cast(Document, vorm.get("items", {})), definities)
+        eigenschappen = cast(Document, itemvorm.get("properties", {}))
+        rolvorm = _vorm(cast(Document, eigenschappen.get("rol", {})), definities)
+        if any(
+            gezocht == lijstpad(pad, len(waarde), {"rol": rol})
+            for rol in cast(list[Json], rolvorm.get("enum", []))
+        ):
+            return waarde, len(waarde)
         # Het eerstvolgende item kan ontbreken; nummering blijft die van lijstpad.
         if "items" in vorm and gezocht == lijstpad(pad, len(waarde), None):
             return waarde, len(waarde)

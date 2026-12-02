@@ -2,7 +2,7 @@
 
 Gebouwd op 2 december 2026 voor [de bevroren spec](../spec.md).
 De SHA-256 van de spec is ongewijzigd:
-`d7e30e53b35f0093dc975582550a2f0b5c385750fd5adc1cb9259b409ded6bd8`.
+`96f48d95493ec80a85450808ba92e7b3edb11bdfdd1f8e129b5f0999f8b92f6f`.
 
 ## Gedrag en bewijs per requirement
 
@@ -92,6 +92,43 @@ Na herstel zijn de gerichte controles op de laatste code uitgevoerd:
 Daarnaast zijn dit verslag en de bestaande voortgangsregel in `project/aimm_todo.md` bijgewerkt.
 `git diff --check` slaagt. De spec behoudt dezelfde SHA-256. Er zijn geen aanvullende
 productwijzigingen of open bevindingen binnen R1-F1/R1-F2 vastgesteld.
+
+## Herstel R2-F1 — ontbrekend basisscenario
+
+Resultaat 2 geldt nu ook voor een volledig ontbrekend scenario in een bestaande
+scenariolijst. `backend/src/aimm/application/eerste_analyse_herstel.py` leest de toegestane
+rollen uit de itemvorm van `Invoer` en herkent hun paden via de bestaande `lijstpad`.
+Een wijziging op `scenarios[basis]` voegt het ontbrekende basisscenario achteraan toe;
+de andere scenario's behouden hun inhoud en volgorde. Er is geen nieuwe waardecontrole:
+de bestaande validatie en `analyse_run` beoordelen het samengestelde bestand.
+De toepassing blijft op een diepe kopie; een later onbekend pad weigert de hele lijst.
+
+De enige toegevoegde regressietest,
+`test_ontbrekend_basisscenario_aanvullen_met_een_rolpad` in
+`backend/tests/test_eerste_analyse.py`, gebruikt de bestaande testprovider en het
+grootbedrijfgeval met vier vijfjaarspaden. Beurt één mist alleen het basisscenario;
+beurt twee levert uitsluitend dat scenario inclusief reden op `scenarios[basis]`.
+Na exact twee beurten is de opdracht gereed met precies één run. Vergelijking van het
+volledige aannamebestand bewijst behoud van de overige aannames; de providerbasis blijft
+intact en herhaling geeft nul verschillen. De bestaande tests voor atomaire afwijzing,
+ongeldige payout, ontbrekend vijfde jaar en historische Ahold-replay slagen eveneens.
+
+| Commando vanuit `backend`, tenzij anders vermeld | Resultaat | Log onder `artifacts/23-gerichte-herstelbeurt/` |
+|---|---|---|
+| `uv run --locked pytest tests/test_eerste_analyse.py -q -k ontbrekend_basisscenario` vóór reparatie | Exit 1; **1 failed, 31 deselected**: drie beurten in plaats van twee | `review-r2-f1-rood.log` |
+| `uv run --locked pytest tests/test_eerste_analyse.py -q` op de laatste code | Exit 0; **32 passed in 5.53s** | `review-r2-f1-unit.log` |
+| `uv run --locked ruff format --check src/aimm/application/eerste_analyse_herstel.py tests/test_eerste_analyse.py` | Exit 0; twee bestanden conform | `review-r2-f1-format.log` |
+| `uv run --locked ruff check src/aimm/application/eerste_analyse_herstel.py tests/test_eerste_analyse.py` | Exit 0; lint schoon | `review-r2-f1-lint.log` |
+| `uv run --locked mypy src/aimm/application/eerste_analyse_herstel.py tests/test_eerste_analyse.py` | Exit 0; geen typefouten | `review-r2-f1-typen.log` |
+| `sh scripts/verify-select.sh` vanuit de worktree-root | Exit 0; laag 1 en integratietests geselecteerd voor de server | `review-r2-f1-selectie.log` |
+
+Daarnaast zijn dit verslag en de bestaande voortgangsregel in `project/aimm_todo.md`
+bijgewerkt. `git diff --check` slaagt. De acceptatievoorbereiding uit bouw #4841 in
+`scripts/verify-ahold-keten-live.sh` blijft ongewijzigd: `eersteanalyse` is gekoppeld aan
+`23-gerichte-herstelbeurt` en heeft `marktbegrippen` als afhankelijkheid. De bevroren spec
+is niet gewijzigd en heeft de hierboven vermelde geaccepteerde SHA-256. Geen resterende
+bevinding binnen R2-F1 vastgesteld; volledige controles en de eigenaarproef blijven bij
+de server en eigenaar.
 
 ## Open controles en bronverwijzing
 
