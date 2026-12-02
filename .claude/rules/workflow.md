@@ -23,7 +23,8 @@ review zonder bevindingen gaat direct naar `/finalize-changes`; na herstel volgt
 review. Een spec past op één pagina, met doel en vereiste kwaliteit bovenaan en de koppen
 Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde invarianten en
 Acceptatietest eigenaar. Die proef draait elk verify-script uit Meetbare acceptatie. Het script maakt
-de proefdata. De eigenaar opent en kijkt. Voor live-data begint precies één regel onder
+de proefdata. De eigenaar opent en kijkt. Wijzigt een opdracht de UI, dan staat in dezelfde commit een
+`design.md` naast (zoals bij feature 03). Voor live-data begint precies één regel onder
 Acceptatietest eigenaar (bij een bugfix onder Acceptatie) met
 `` `sh scripts/verify-<naam>-live.sh --acceptatie` ``. De hook draait het script in de
 acceptatieomgeving. De proef leest `artifacts/acceptatie/verify-<naam>-live.log`.
