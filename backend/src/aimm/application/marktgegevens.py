@@ -79,7 +79,8 @@ DEFINITIES = {
         "returns (ex-ante analysis), voor de STOXX Europe 600. Onderzoek daarvoor "
         "https://value-trust.com/images/valuetrust/"
         "20251231_European_Capital_Market_Study_Website.pdf en zoek de publicatiedag "
-        "en het letterlijke brongetal met context. Gebruik deze studie alleen als "
+        "bij de betreffende editie op https://value-trust.com/news/ en het letterlijke "
+        "brongetal met context in de studie. Gebruik deze studie alleen als "
         "valuta, maatstaf en publicatiedag passen; zoek anders een toepasselijke bron."
     ),
     "wettelijk_belastingtarief": (
@@ -126,8 +127,11 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
         "publicatietitel en rubriek naar het letterlijke brongetal en zijn context. "
         "Onleesbaarheid bij die tool bewijst niet dat de bron ontbreekt: AIMM haalt "
         "het document zelf op en extraheert de tekst. Verzin geen getal of citaat. "
-        "Geef JSON volgens het schema. Publicatiedag moet uiterlijk P zijn; "
-        "gebruik het tarief dat op P geldt. Lever per begrip de waarde in de cataloguseenheid, "
+        "Geef JSON volgens het schema. Publicatiedag moet uiterlijk P zijn. "
+        "Zoek de werkelijke publicatiedag bij de uitgever; de gegevenspeildatum van "
+        "een studie of de ingangsdatum van een tarief is geen publicatiedag. "
+        "Vul geen onbekende publicatiedag in. "
+        "Gebruik het tarief dat op P geldt. Lever per begrip de waarde in de cataloguseenheid, "
         "de publicatiedag, de directe bron-URL, het getal letterlijk zoals op de bron en een "
         "analistenreden. Kies de toepasselijke sector, maatstaf en tariefschijf voor de "
         "onderneming. Noem in de reden de index, bronsector en maatstaf of tariefschijf "
