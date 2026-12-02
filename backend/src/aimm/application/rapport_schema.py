@@ -37,6 +37,11 @@ from aimm.securities.contracts import Security
 type Data = dict[str, Any]
 
 FCFE_DEFINITIE = "Operationele kasstroom min investeringen plus netto schuldopname."
+_KASFORMULE = "CFO - kascapex - rente en leases buiten CFO"
+_KASDEFINITIE = (
+    "Operationele kasstroom min betaalde investeringen en nog niet verwerkte rente "
+    "en leasebetalingen."
+)
 GEEN_ADVIES = "GEEN ADVIES"
 _MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 _ROLLEN = {
@@ -1182,9 +1187,14 @@ def _fan(ctx: _Context, titel: str, begrip: str, eindveld: str) -> Data:
     }
 
 
+def _kasdefinitie(toets: Document) -> str:
+    definitie = str(toets.get("definitie") or _KASFORMULE)
+    return _KASDEFINITIE if definitie == _KASFORMULE else definitie
+
+
 def _kasfan(ctx: _Context) -> Data:
     toets = _object(ctx.uitvoer.get("kasbrugtoets", {}), "kasbrugtoets")
-    definitie = str(toets.get("definitie", "CFO - kascapex - rente en leases buiten CFO"))
+    definitie = _kasdefinitie(toets)
     historie = _object(ctx.uitvoer.get("historie", {}), "historie")
     punten: list[Data] = []
     for item in _lijst(historie.get("boekjaren", []), "boekjaren")[-3:]:
@@ -1217,7 +1227,7 @@ def _kasfan(ctx: _Context) -> Data:
         punt["value"] /= deler
     reden = "; ".join(str(r) for r in _lijst(toets.get("redenen", []), "redenen"))
     return {
-        "title": f"{definitie} ({schaal} {ctx.valuta})",
+        "title": f"Vrije kasstroom ({schaal} {ctx.valuta})".replace("( ", "("),
         "cashbasis": True,
         "reason": (
             "Scenariopunten ontbreken: kasbasis aan het einde van de prognose "
@@ -1233,14 +1243,17 @@ def _kasfan(ctx: _Context) -> Data:
         "ends": einden,
         "history_reason": "Historische kasbasis onbewezen of begrippen ontbreken.",
         "end_label": str(ctx.koersdatum.year + ctx.h),
-        "note": "F/M · "
+        "note": definitie
         + (
-            reden
-            if not einden
-            else "Gelijke kasbasis bewezen; scenario aan het einde van de prognose."
-        )
-        if punten or einden
-        else "",
+            " F/M · "
+            + (
+                reden
+                if not einden
+                else "Gelijke kasbasis bewezen; scenario aan het einde van de prognose."
+            )
+            if punten or einden
+            else ""
+        ),
     }
 
 
@@ -1969,7 +1982,7 @@ def _kasbrugtoets(ctx: _Context) -> Data:
             extra.append(naam + " " + bedrag(toets[sleutel]))
     return {
         "title": {"label": "F/M", "text": "Kasbrugtoets"},
-        "definition": str(toets.get("definitie", "")),
+        "definition": _kasdefinitie(toets),
         "period": f"{schaal} {ctx.valuta} · {toets.get('boekjaar', 'boekjaar')} "
         "/ Basis J1 / verschil",
         "rows": [],
@@ -2077,7 +2090,11 @@ _BEGRIPPEN = (
         "Netto uitkeringsrendement",
         "Dividend / P0 plus (bruto inkoop min uitgifte) / beurswaarde, per jaarperiode.",
     ),
-    ("F / M / O", "Feit uit het snapshot, uitkomst van het model, oordeel van de analist."),
+    (
+        "F / M / O",
+        "Feit uit het snapshot, uitkomst van het model, oordeel van de analist. "
+        "k_e/kₑ: eigenvermogenskosten.",
+    ),
 )
 
 

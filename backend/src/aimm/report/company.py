@@ -670,9 +670,10 @@ def _cash_bridge(
         if not bridge["comparison"]:
             text(bridge["note"], x, top + 32, w, 8.5, color=MUTED, maxh=height - 42)
             return
-        text(bridge["definition"], x, top + 26, w, 8, maxh=23)
-        text(bridge["period"], x, top + 43, w, 7.5, maxh=18)
-        cursor = top + 64
+        definition_height = text(bridge["definition"], x, top + 26, w, 8, maxh=23)
+        period_top = max(top + 43, top + 29 + definition_height)
+        period_height = text(bridge["period"], x, period_top, w, 7.5, maxh=18)
+        cursor = max(top + 64, period_top + period_height + 6)
         for row in bridge["comparison"]:
             text(row["name"], x, cursor, 112, 8, maxh=12)
             for offset, key in ((114, "actual"), (163, "model"), (212, "difference")):
