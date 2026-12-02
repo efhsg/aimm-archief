@@ -492,6 +492,10 @@ async function deletion(page) {
       }
       return route.fulfill({ json: { snapshot_id: snaps[0]?.id ?? null, peildatum: snaps[0]?.reference_date ?? null, opdracht: firstOrder ?? null } });
     }
+    if (firstOrder !== undefined && path === `${path0}/confirmation`) return route.fulfill({ json: {
+      calendar: [], missing_sources: [], gaps: [], source_rule: "esef-leidend-1", checks: [], rows: [],
+    } });
+    if (firstOrder !== undefined && path === `${path0}/notes`) return route.fulfill({ json: [] });
     if (firstOrder !== undefined && path === `${path0}/documents`) return route.fulfill({ json: [taxDocument] });
     if (firstOrder !== undefined && path === `${path0}/documents/${documentId}`) return route.fulfill({ json: taxDocument });
     if (firstOrder !== undefined && path === `${path0}/documents/${documentId}/passages/22`) {
@@ -620,7 +624,7 @@ async function deletion(page) {
   await expect(setup.getByRole("list", { name: "Inrichten", exact: true })).toBeVisible(timeout);
   const setupBefore = await setup.textContent();
   const todo = page.getByRole("region", { name: "Te doen", exact: true });
-  await expect(todo).not.toContainText("Te doen laden…", timeout);
+  await expect(todo).toContainText("Niets vraagt nu een handeling.", timeout);
   const todoBefore = await todo.textContent();
   marketReadFails = true;
   await page.reload();
