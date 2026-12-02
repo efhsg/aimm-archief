@@ -12,7 +12,8 @@ from uuid import UUID, uuid4
 from aimm.analytics.run_contracts import Beslisprofiel, Document, SnapshotInvoer
 from aimm.analytics.runs import los_op
 from aimm.application import eerste_analyse_herstel, use_cases
-from aimm.application.aanbeveling_contracts import AdviesSchrijver
+from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, AdviesSchrijver
+from aimm.application.aanbevelingsopdracht import start_in_dossier
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
 from aimm.application.eerste_analyse_prompt import K_E_ZOEKINTERVAL_INSTRUCTIE, SCHEMA, vraag
 from aimm.application.marktimport_contracts import MARKTNAMEN
@@ -194,7 +195,8 @@ def uitvoer(
     open_dossier: OpenDossier,
     opdracht: EersteAnalyseOpdracht,
     schrijver: AdviesSchrijver,
-) -> None:
+) -> Aanbevelingsopdracht | None:
+    """Bewaar bij gereed ook de aanbevelingsopdracht; de aanroeper voert haar daarna uit."""
     versie, model = None, None
     laatste_run_id = None
     try:
@@ -248,6 +250,11 @@ def uitvoer(
                             model=model,
                         )
                     )
+                    aanbeveling = (
+                        start_in_dossier(dossier, made.run.id, opdracht.provider)
+                        if not herstel or poging == 2
+                        else None
+                    )
                 laatste_run_id = made.run.id
                 if herstel and poging < 2:
                     raise ValueError(
@@ -255,7 +262,7 @@ def uitvoer(
                         + json.dumps(zone, default=str, ensure_ascii=False)
                         + ". Werk naar een bruikbare uitkomst met onderbouwde aannames."
                     )
-                return
+                return aanbeveling
             except ValueError as error:
                 if poging == 2:
                     raise
@@ -290,3 +297,9 @@ def uitvoer(
                     model=model,
                 )
             )
+            return (
+                start_in_dossier(dossier, laatste_run_id, opdracht.provider)
+                if laatste_run_id is not None
+                else None
+            )
+    return None

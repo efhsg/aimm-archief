@@ -1,5 +1,7 @@
 """POST met echte PostgreSQL-opslag en de normale API-toegang."""
 
+import shutil
+import subprocess
 from copy import deepcopy
 from dataclasses import replace
 from datetime import date, datetime
@@ -13,6 +15,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
+from test_aanbevelingsopdracht_integration import TestSchrijver, dekking
 from test_eerste_analyse import (
     DRAGENDE_REDEN,
     ahold_replay,
@@ -24,13 +27,14 @@ from test_eerste_analyse import (
 )
 from test_runopslag_integration import app_runtime
 from test_security_identity import AHOLD, ASML
-from test_waarneming_integration import _HEADERS, _app_url, _client, _security
+from test_waarneming_integration import _HEADERS, _app_url, _calendar, _client, _security, _upload
 
 from aimm.analytics.api import bereken
 from aimm.analytics.contracts import EconomischeVerkoop
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Run, SnapshotInvoer
 from aimm.analytics.runs import json_tekst, los_op
 from aimm.application import eerste_analyse
+from aimm.application.aanbeveling_prompt import SCHEMA as ADVIES_SCHEMA
 from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
@@ -117,6 +121,8 @@ class Schrijver:
         self.vragen: list[str] = []
 
     def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
+        if schema == ADVIES_SCHEMA:
+            return HeadlessReading(reason="Geen advies in deze analyseproef")
         self.vragen.append(text)
         herstel = "wijzigingen_json" in cast(dict[str, object], schema["properties"])
         data = (
@@ -148,6 +154,8 @@ class IntervalSchrijver(Schrijver):
         self.runtime, self.effect = runtime, effect
 
     def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
+        if schema == ADVIES_SCHEMA:
+            return super().read_json(schema, text)
         with self.runtime.dossier() as dossier:
             runs = dossier.analytics.voor_effect(self.effect)
         if self.vragen:
@@ -162,6 +170,94 @@ class IntervalSchrijver(Schrijver):
                 )
                 assert "fracties" in herstel
         return super().read_json(schema, text)
+
+
+@pytest.mark.parametrize("mislukt", [False, True])
+def test_eerste_analyse_tot_aanbeveling_en_pdf(
+    app_runtime: Runtime, test_database_url: str, tmp_path: Path, mislukt: bool
+) -> None:
+    env, fout = ahold_replay()
+    with patch(__name__ + ".bron", return_value=env.snapshot):
+        effect, snapshot = voorbereid(app_runtime, test_database_url)
+    with app_runtime.dossier() as dossier:
+        dossier.analytics.bewaar_profiel(env.store.profiel.return_value)
+    client = _client(app_runtime)
+    _calendar(app_runtime, effect)
+    document = UUID(_upload(client, effect, b"Ahold 2026: groei met risico op margedruk."))
+    dekking(app_runtime, test_database_url, effect, document, snapshot.reference_date)
+    verbeterd = deepcopy(fout)
+    for scenario in cast(list[Document], verbeterd["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            jaar["dividendvloer"] = {"waarde": "1.20", "eenheid": "bedrag_per_aandeel"}
+    buffer: Document = {
+        "waarde": [3500000000, 3000000000, 2400000000, 1800000000, 1200000000, 600000000],
+        "reden": "Analistenaanname: aflopende buffer bij kasuitstroom.",
+    }
+    bufferherstel = wijzigingen(
+        *(
+            (
+                f"scenarios[{cast(Document, s['waarde'])['rol']}].bufferpad",
+                buffer,
+            )
+            for s in cast(list[Document], verbeterd["scenarios"])
+        )
+    )
+    analysepad = f"/api/v1/securities/{effect}/eerste-analyse"
+    advies = TestSchrijver()
+    advies.mislukt = mislukt
+    gelezen: list[dict[str, object]] = []
+
+    class KetenSchrijver(Schrijver):
+        def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
+            if schema != ADVIES_SCHEMA:
+                return super().read_json(schema, text)
+            # De analyse is gecommit en leesbaar terwijl de aanbeveling nog bezig is.
+            opdracht = client.get(analysepad, headers=_HEADERS).json()["opdracht"]
+            assert opdracht["status"] == "gereed"
+            basis = f"/api/v1/securities/{effect}/analyses/{opdracht['run_id']}"
+            detail = client.get(basis, headers=_HEADERS).json()
+            assert detail["aanbevelingsopdracht"]["status"] == "bezig"
+            assert detail["aanbevelingsopdracht"]["gestart"]
+            assert detail["aanbevelingen"] == []
+            gelezen.append(detail)
+            return advies.read_json(schema, text)
+
+    schrijver = KetenSchrijver(leveringen=[fout, dividendwijzigingen(verbeterd), bufferherstel])
+    app_runtime.adviesschrijver = schrijver
+    assert client.post(analysepad, headers=_HEADERS).status_code == 202
+    opdracht = client.get(analysepad, headers=_HEADERS).json()["opdracht"]
+    basis = f"/api/v1/securities/{effect}/analyses/{opdracht['run_id']}"
+    detail = client.get(basis, headers=_HEADERS).json()
+    assert len(schrijver.vragen) == 3 and len(gelezen) == len(advies.vragen) == 1
+    with app_runtime.dossier() as dossier:
+        runs = dossier.analytics.voor_effect(effect)
+        assert len(runs) == 2 and str(runs[0].id) == opdracht["run_id"]
+        assert dossier.opdrachten is not None
+        assert dossier.opdrachten.laatste(runs[1].id) is None
+        assert dossier.analytics.herhaal(runs[0].id) == ()
+        assert dossier.evidence.snapshot(snapshot.company_id, snapshot.id) == snapshot
+    if mislukt:
+        assert detail["aanbevelingsopdracht"]["status"] == "mislukt"
+        assert detail["aanbevelingsopdracht"]["reden"] == "Proeffout"
+        assert detail["aanbevelingen"] == []
+        return
+    assert detail["aanbevelingsopdracht"]["status"] == "gereed", detail
+    assert {r["veld"] for r in detail["aanbevelingen"][0]["onderbouwing"]} >= {
+        "kwaliteitsoordeel",
+        "kans",
+        "risico",
+    }
+    pdf = client.get(basis + "/rapport.pdf", headers=_HEADERS)
+    assert pdf.status_code == 200, pdf.text
+    pdftotext = shutil.which("pdftotext")
+    assert pdftotext is not None
+    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
+        [pdftotext, "-layout", "-", "-"], input=pdf.content, capture_output=True, check=True
+    ).stdout.decode()
+    paginas = tekst.split("\f")
+    assert "ADVIES · O" in paginas[0] and "Stabiel" in paginas[0]
+    assert paginas[2].count("omzetgroei houdt aan") >= 2
+    (tmp_path / "eerste-analyse-aanbeveling.pdf").write_bytes(pdf.content)
 
 
 def _toets_gewogen_omslag(run: Run, snapshot: SnapshotInvoer, profiel: Beslisprofiel) -> None:
@@ -488,7 +584,7 @@ def test_onderbroken_opdracht_na_herstart_opnieuw_een_run(
     ander_effect, _ = voorbereid(app_runtime, test_database_url, ASML)
     path = f"/api/v1/securities/{effect}/eerste-analyse"
     # Het oude proces valt weg nadat de POST committe, vóór de achtergrondtaak.
-    with _client(app_runtime) as oud, patch.object(eerste_analyse, "uitvoer"):
+    with _client(app_runtime) as oud, patch.object(eerste_analyse, "uitvoer", return_value=None):
         response = oud.post(path, headers=_HEADERS)
         assert response.status_code == 202
         onderbroken = response.json()
