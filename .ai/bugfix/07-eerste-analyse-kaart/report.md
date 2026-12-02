@@ -47,3 +47,32 @@ Volgens [design.md](design.md):
 ## Buiten deze opdracht
 
 Teksten van de redenen, de lege toestand en de analyseweergave na een geslaagde run.
+
+## Reparatie
+
+### 2 december 2026
+
+- **Oorzaak:** `NoAnalysis` gebruikte `analysis-none` ook voor bezig en mislukt. `Loading` herhaalde
+  de kop en voegde skeletregels toe.
+- **Wijziging:** bezig en mislukt krijgen `card-h` en een links uitgelijnde `card-b`. Bezig toont
+  de snapshotcontext met peildatum, een onbepaalde `report-progress`, de bestaande statusregel
+  en de snapshotvoet. De gedeelde CSS tekent een schuivend blok van 30%; bij minder beweging
+  staat het halfdoorzichtig over de volle breedte stil. Mislukt toont de ongewijzigde reden in
+  een alert, met daaronder de bestaande knopvolgorde en het starttijdstip in een ombrekende rij.
+  De lege toestand blijft gelijk. `scripts/invoerbehoud.mjs` controleert nu één koptekst en een
+  zichtbare voortgangsbalk.
+- **Gerichte gedragscheck:** `node artifacts/check-eerste-analyse-render.cjs` en
+  `docker run --rm -i --network none aimm-run-280-kaart-e2e node --input-type=module - < artifacts/check-eerste-analyse-browser.mjs`
+  eindigden met exitstatus 0. De proef rendert de werkelijke component en gebruikt `globals.css`.
+  Negen toestanden slagen in Chromium, Firefox en WebKit op 375 en 1280 px, licht en donker:
+  leeg met/zonder snapshot en met startfout; starten, bezig en opnieuw starten; mislukt met
+  gewone reden, ontbrekende marktgegevens en startfout. Gecontroleerd zijn kaartopbouw,
+  context, één koptekst, voortgang zonder `value` of skeletregels, status en voet, volledige
+  foutreden, knopvolgorde, starttijdstip, minder beweging en afwezigheid van horizontale overloop.
+  De lege toestanden leveren exact dezelfde HTML als vóór de wijziging. De negatieve controle
+  bevestigt dat de oorspronkelijke component twee kopteksten en geen voortgangsbalk heeft.
+  Log: `artifacts/eerste-analyse-browser.log`.
+- **Overige controles:** `pnpm exec tsc --noEmit` en
+  `pnpm exec eslint src/components/security-analyses.tsx` vanuit `frontend`,
+  `node --check scripts/invoerbehoud.mjs` en `git diff --check`: alle exitstatus 0.
+  De volledige `scripts/check.sh` en `scripts/verify-invoerbehoud.sh` zijn in deze stap niet gedraaid.

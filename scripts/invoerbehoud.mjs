@@ -800,6 +800,8 @@ async function deletion(page) {
   await page.evaluate(() => { window.location.hash = "analyse"; });
   await analyse.getByRole("button", { name: "Eerste analyse opstellen", exact: true }).click();
   await expect(analyse).toContainText("Eerste analyse wordt opgesteld", timeout);
+  await expect(analyse.getByText("Eerste analyse wordt opgesteld", { exact: true })).toHaveCount(1);
+  await expect(analyse.getByRole("progressbar", { name: "Eerste analyse wordt opgesteld" })).toBeVisible();
   await expect(analyse.getByRole("button", { name: "Opnieuw opstellen", exact: true })).toHaveCount(0);
   const before = reads.snapshots;
   runs = [{ id: a, snapshot: s2, ouder: null }];
