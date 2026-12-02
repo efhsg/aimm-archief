@@ -1098,7 +1098,7 @@ function NoAnalysis({ state, starting, failure, onStart }: {
       <p>De eerste analyse van een aandeel stelt de agent op uit het nieuwste snapshot
         {state.peildatum && ` (${formatDate(state.peildatum)})`}, met scenario&apos;s, gewichten en een reden per aanname. Daarna maak
         je hier nieuwe analyses met die aannames.</p>
-      {order?.status === "bezig" && <StatusLine><Badge>bezig</Badge> · gestart {formatDateTime(order.gestart)}</StatusLine>}
+      {order?.status === "bezig" && <StatusLine><Badge>bezig</Badge>{order.reden && ` · ${order.reden}`} · gestart {formatDateTime(order.gestart)}</StatusLine>}
       {order?.status === "mislukt" && <div role="alert"><Badge>mislukt</Badge> · {order.reden}</div>}
       {failure && <div role="alert">{failure}</div>}
       {state.snapshot_id ? <button className="btn btn-primary" disabled={busy} onClick={onStart}>
@@ -1116,15 +1116,16 @@ function keep<T>(failure: unknown) {
 
 type Unread = { list: "Analyses" | "Toegelaten snapshots"; failure: unknown };
 
-export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevision, reselection, onLocked, onDeleted }: {
+export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevision, reselection, onLocked, onDeleted, onFirstCompleted }: {
   securityId: string; name: string; runId: string; active: boolean; snapshotRevision: number; reselection: number;
-  onLocked: () => void; onDeleted?: () => void;
+  onLocked: () => void; onDeleted?: () => void; onFirstCompleted?: () => void;
 }) {
   const [runs, setRuns] = useState<State<AnalysisSummary[]>>(null);
   const [first, setFirst] = useState<State<FirstAnalysisState>>(null);
   const [starting, setStarting] = useState(false);
   const [startFailure, setStartFailure] = useState<string | null>(null);
   const firstRequest = useRef<AbortController | null>(null);
+  const firstInProgress = useRef(false);
   useEffect(() => () => firstRequest.current?.abort(), []);
   const [snapshots, setSnapshots] = useState<State<AnalysisSnapshot[]>>(null);
   const [attempt, setAttempt] = useState(0);
@@ -1170,12 +1171,21 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
       if (controller.signal.aborted) return;
       const snapshotsRead = await settled(listAnalysisSnapshots(securityId, controller.signal));
       if (controller.signal.aborted) return;
+      if ("data" in runsRead && runsRead.data.length > 0 && firstInProgress.current) {
+        firstInProgress.current = false;
+        onFirstCompleted?.();
+      }
       if ("data" in runsRead && runsRead.data.length === 0) {
         const firstRead = await settled(getFirstAnalysis(securityId, controller.signal));
         if (controller.signal.aborted) return;
         if ("failure" in firstRead && isUnauthorized(firstRead.failure)) { onLocked(); return; }
         setFirst("data" in firstRead ? firstRead : keep(firstRead.failure));
+        if ("data" in firstRead && firstRead.data.opdracht?.status === "bezig") firstInProgress.current = true;
         if ("data" in firstRead && firstRead.data.opdracht?.status === "gereed" && firstRead.data.opdracht.run_id) {
+          if (firstInProgress.current) {
+            firstInProgress.current = false;
+            onFirstCompleted?.();
+          }
           window.location.hash = `analyse/${firstRead.data.opdracht.run_id}`;
           setAttempt((value) => value + 1);
         }
@@ -1192,7 +1202,7 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
       setUnread(failures[0] ?? null);
     })();
     return () => controller.abort();
-  }, [securityId, onLocked, attempt, active, snapshotRevision, retry]);
+  }, [securityId, onLocked, onFirstCompleted, attempt, active, snapshotRevision, retry]);
   const reload = () => {
     setRuns(null); setSnapshots(null); setUnread(null); setHeld(null); setAttempt((value) => value + 1);
   };
@@ -1210,6 +1220,7 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     setStarting(true); setStartFailure(null);
     try {
       const order = await startFirstAnalysis(securityId, controller.signal);
+      firstInProgress.current = order.status === "bezig";
       setFirst((current) => current && "data" in current ? { data: { ...current.data, opdracht: order } } : current);
       setAttempt((value) => value + 1);
     } catch (error) {

@@ -49,7 +49,9 @@ TIMEOUT_SECONDS: Final = 30.0
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _HTTP_OK = 200
 _CHUNK_BYTES = 64 * 1024
-_ACCEPT = ", ".join(DOCUMENT_MEDIA_TYPES)
+# Sommige documentendiensten onderhandelen alleen over */*. Het antwoord blijft
+# hieronder beperkt tot DOCUMENT_MEDIA_TYPES, vóór de inhoud wordt gelezen.
+_ACCEPT = "*/*"
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 

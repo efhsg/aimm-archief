@@ -566,11 +566,22 @@ class CodexJsonReader(_CodexCli):
 
     provider: FigureProvider = "codex"
 
+    allowed_items = ALLOWED_ITEMS
+
     def read_json(self, schema: dict[str, Any], text: str) -> HeadlessReading:
         turn = self._turn(schema, text)
         if turn.reason is not None:
             return HeadlessReading(cli_version=turn.version, model=turn.model, reason=turn.reason)
-        _, output = _answer(turn.returncode, turn.stdout, ALLOWED_ITEMS)
+        _, output = _answer(turn.returncode, turn.stdout, self.allowed_items)
         if isinstance(output, str):
             return HeadlessReading(cli_version=turn.version, model=turn.model, reason=output)
         return HeadlessReading(output, turn.version, turn.model)
+
+
+class CodexSearchJsonReader(CodexJsonReader):
+    """JSON met alleen de zoektool van de provider, zoals Rapporten zoeken."""
+
+    allowed_items = SEARCH_ITEMS
+
+    def __init__(self, login_dir: Path, **options: Any) -> None:
+        super().__init__(login_dir, web_search="live", **options)

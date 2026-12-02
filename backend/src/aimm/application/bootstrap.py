@@ -21,13 +21,24 @@ from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
 from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
 from aimm.application.config import AiSettings, EodhdSettings, Settings
 from aimm.application.eerste_analyse import EersteAnalyseHerstel
+from aimm.application.marktgegevens import MarktBronnen
 from aimm.application.use_cases import Dossier, FigureRunRecovery, esef_listing
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.equity_intelligence.adapters.postgres import PostgresEquityIntelligenceStore
 from aimm.equity_intelligence.api import EquityIntelligence
-from aimm.evidence.adapters.claude import ClaudeFigureReader, ClaudeJsonReader, ClaudeReportFinder
-from aimm.evidence.adapters.codex import CodexFigureReader, CodexJsonReader, CodexReportFinder
+from aimm.evidence.adapters.claude import (
+    ClaudeFigureReader,
+    ClaudeJsonReader,
+    ClaudeReportFinder,
+    ClaudeSearchJsonReader,
+)
+from aimm.evidence.adapters.codex import (
+    CodexFigureReader,
+    CodexJsonReader,
+    CodexReportFinder,
+    CodexSearchJsonReader,
+)
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.files import LocalDocumentFiles
@@ -88,6 +99,13 @@ def report_finder(settings: Settings, ai: AiSettings) -> ReportFinder:
     return CodexReportFinder(settings.codex_home)
 
 
+def marktzoeker(settings: Settings, ai: AiSettings) -> AdviesSchrijver:
+    if ai.provider == "claude":
+        token = None if ai.claude_token is None else ai.claude_token.get_secret_value()
+        return ClaudeSearchJsonReader(token, ai.claude_model, forbidden=ai.anthropic_env)
+    return CodexSearchJsonReader(settings.codex_home)
+
+
 def reporting_source() -> ReportingSource:
     """De rapportagebron voor zoeken zonder database (CLI)."""
     return EsefSource()
@@ -126,6 +144,7 @@ class Runtime:
         finder: ReportFinder | None = None,
         ai: AiSettings | None = None,
         advies: AdviesSchrijver | None = None,
+        markt: AdviesSchrijver | None = None,
     ) -> None:
         connect_args = {"connect_timeout": _CONNECT_TIMEOUT_SECONDS}
         self._engine = create_engine(
@@ -167,6 +186,15 @@ class Runtime:
         self.figure_run_recovery = FigureRunRecovery()
         self.eerste_analyse_herstel = EersteAnalyseHerstel()
         self.adviesschrijver = advies or adviesschrijver(settings, ai or AiSettings())
+        self.marktbronnen = MarktBronnen(
+            self.securities,
+            self.evidence,
+            self.document_storage,
+            self.document_file_lock,
+            self.web_source,
+            self.document_reader,
+            markt or marktzoeker(settings, ai or AiSettings()),
+        )
         # Rapporten zoeken: één beurt met alleen de zoektool van de provider per zoekrun,
         # buiten een transactie (use_cases.run_report_search); de documenten haalt AIMM zelf
         # op via de webbron.

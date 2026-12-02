@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, localcontext
 from pathlib import Path
 from typing import cast
@@ -29,8 +29,9 @@ from aimm.application.config import Settings
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
 from aimm.application.use_cases import snapshot_invoer
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.contracts import HeadlessReading, Snapshot
-from aimm.securities.contracts import CreateSecurity
+from aimm.evidence.api import is_market_concept
+from aimm.evidence.contracts import HeadlessReading, ObservationInput, Snapshot, SourceListings
+from aimm.securities.contracts import CreateSecurity, ProviderIdentifierInput
 
 __all__ = ("app_runtime",)
 pytestmark = pytest.mark.integration
@@ -41,7 +42,13 @@ def voorbereid(
 ) -> tuple[UUID, Snapshot]:
     effect = _security(runtime, aandeel)
     with runtime.securities() as securities:
-        company = securities.get_security(effect).company_id
+        security = securities.get_security(effect)
+        company = security.company_id
+        securities.add_provider_identifier(
+            effect,
+            security.listings[0].id,
+            ProviderIdentifierInput("eodhd", security.symbol + ".AS", date(2020, 1, 1)),
+        )
     snapshot = replace(bron(), company_id=company)
     snapshot = replace(
         snapshot,
@@ -60,6 +67,36 @@ def voorbereid(
             snapshot = PostgresEvidenceStore(session).add_snapshot(snapshot).snapshot
     finally:
         engine.dispose()
+    # Het bestaande scenario heeft volledige lokale marktdekking, ook buiten het
+    # startsnapshot. De nieuwe aanvulling mag hier geen zoekbeurt of herselectie doen.
+    client = _client(runtime)
+    for value in snapshot.values:
+        if not is_market_concept(value.concept):
+            continue
+        uploaded = client.post(
+            f"/api/v1/securities/{effect}/documents",
+            params={"filename": value.concept + ".txt", "source_type": "statistiek"},
+            content=f"Lokale marktwaarde {value.value}".encode(),
+            headers=_HEADERS | {"Content-Type": "text/plain"},
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        assert value.on_date is not None
+        with runtime.dossier() as dossier:
+            dossier.evidence.record_observation(
+                company,
+                effect,
+                ObservationInput(
+                    value.concept,
+                    value.on_date.isoformat(),
+                    str(value.value),
+                    None,
+                    UUID(uploaded.json()["id"]),
+                    1,
+                    "Bestaande lokale marktwaarde.",
+                ),
+                datetime.now().astimezone(),
+                SourceListings(None, None, "EUR"),
+            )
     return effect, snapshot
 
 

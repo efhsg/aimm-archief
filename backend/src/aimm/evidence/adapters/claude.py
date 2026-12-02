@@ -241,3 +241,11 @@ class ClaudeJsonReader(_ClaudeCli):
         if turn.reason is not None:
             return HeadlessReading(cli_version=turn.version, model=turn.model, reason=turn.reason)
         return HeadlessReading(turn.output, turn.version, turn.model)
+
+
+class ClaudeSearchJsonReader(ClaudeJsonReader):
+    """JSON met WebSearch en WebFetch: de marktbeurt moet het brongetal op de pagina lezen;
+    zoekfragmenten alleen bevatten geen tabel met rij en kolom."""
+
+    def __init__(self, token: str | None, model: str, **options: Any) -> None:
+        super().__init__(token, model, tools=("WebSearch", "WebFetch"), **options)
