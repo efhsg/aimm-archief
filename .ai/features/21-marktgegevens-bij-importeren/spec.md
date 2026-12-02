@@ -11,9 +11,10 @@ bewijslogica uit `application/marktgegevens.py` zonder nieuwe bron, bewijscontro
 ## Resultaat
 
 1. **Rij Marktgegevens.** Zesde importrij met **Importeren** / **Opnieuw proberen**. Haal alleen marktbegrippen
-   zonder geldige waarneming op vandaag. Volg 05 voor zoeken, bewijzen en vastleggen. Zonder unieke vandaag geldige
-   EODHD-notering zoals bij `make_snapshot` is de rij geblokkeerd (“Geen geldige EODHD-identifier”, API `422`).
-   De rij werkt ook zonder EODHD-sleutel of fundamentals.
+   zonder geldige waarneming op vandaag. Volg 05 voor zoeken, bewijzen en vastleggen. Staat het brongetal in meerdere
+   passages, kies dan de eerste passage die ook de opgegeven broncontext bevat. Als die ontbreekt, kies de eerste
+   passage met het brongetal. Zonder unieke vandaag geldige EODHD-notering zoals bij `make_snapshot` is de rij
+   geblokkeerd (“Geen geldige EODHD-identifier”, API `422`). De rij werkt ook zonder EODHD-sleutel of fundamentals.
 2. **Achtergrondtaak (`202`).** Zoals Rapporten zoeken. Een tweede start geeft de lopende taak terug. De rij toont
    ook na herladen de serverstatus “bezig”, “actueel” (niets te halen), “geslaagd”, “deels mislukt” of “mislukt”
    met korte begripsnamen en reden. Na API-herstart wordt een onderbroken taak “mislukt” met herstartreden.

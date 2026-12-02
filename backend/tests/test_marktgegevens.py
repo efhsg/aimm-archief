@@ -4,7 +4,7 @@ import json
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -37,6 +37,13 @@ from aimm.securities.contracts import Listing, ProviderIdentifier
 class MarktOmgeving(Omgeving):
     def __init__(self, monkeypatch: pytest.MonkeyPatch, fout: str | None = None) -> None:
         super().__init__()
+        clock = MagicMock(wraps=datetime)
+        clock.now.return_value = datetime.combine(P, datetime.min.time(), UTC)
+        monkeypatch.setattr(marktgegevens, "datetime", clock)
+        self.taak = None
+        self.dossier.marktimports.start.side_effect = self.start_taak
+        self.dossier.marktimports.laatste.side_effect = lambda _: self.taak
+        self.dossier.marktimports.bewaar.side_effect = self.bewaar_taak
         self.listing = uuid4()
         self.security = self.dossier.securities.get_security.return_value
         self.security.company_name, self.security.isin = "Proefbedrijf", "NL0011794037"
@@ -88,6 +95,8 @@ class MarktOmgeving(Omgeving):
         self.zoeker = MagicMock(provider="codex")
         self.zoeker.read_json.side_effect = self.zoek
         self.posities: dict[str, int] = {}
+        self.lock_scope: str | None = None
+        self.lock_scopes: list[str] = []
         self.bronnen = marktgegevens.MarktBronnen(
             self.securities,
             self.evidence_context,
@@ -96,12 +105,28 @@ class MarktOmgeving(Omgeving):
             MagicMock(),
             MagicMock(),
             self.zoeker,
+            self.begrip_lock,
         )
         monkeypatch.setattr(use_cases, "add_document_from_url", self.document)
         monkeypatch.setattr(use_cases, "run_extraction", self.extractie)
-        monkeypatch.setattr(use_cases, "record_observation", self.waarneming)
+        self.dossier.evidence.record_missing_market_observation.side_effect = (
+            lambda company, effect, observation, now, listings, day: self.waarneming(
+                None, None, effect, observation, reference_date=day, market_listings=listings
+            )
+        )
         self.snapshot_maker = MagicMock(side_effect=self.nieuw_snapshot)
         monkeypatch.setattr(use_cases, "make_snapshot", self.snapshot_maker)
+
+    @contextmanager
+    def begrip_lock(self, scope: str) -> Iterator[None]:
+        assert not self.actief and self.lock_scope is None
+        self.lock_scope = scope
+        self.lock_scopes.append(scope)
+        try:
+            yield
+        finally:
+            assert not self.actief
+            self.lock_scope = None
 
     @contextmanager
     def securities(self) -> Iterator[Any]:
@@ -114,9 +139,8 @@ class MarktOmgeving(Omgeving):
             yield dossier.evidence
 
     def zoek(self, schema: dict[str, object], prompt: str) -> HeadlessReading:
-        assert not self.actief
-        assert self.opdracht is not None
-        assert self.opdracht.reden == "Marktgegevens aanvullen"
+        assert not self.actief and self.lock_scope is None
+        assert self.taak is not None and self.taak.status == "bezig"
         context = json.loads(prompt.split("\n", 1)[1])
         self.zoekvragen.append(context)
         return HeadlessReading(
@@ -155,6 +179,13 @@ class MarktOmgeving(Omgeving):
         if self.fout == "bron":
             raise OSError("bron onbereikbaar")
         url = args[6]
+        concept = url.rsplit("/", 1)[1]
+        scope = (
+            "EUR"
+            if concept in {"risicovrije_rente", "erp", "impliciet_indexrendement"}
+            else str(self.security.company_id)
+        )
+        assert self.lock_scope == f"{scope}|{concept}"
         self.urls.append(url)
         doc_id = uuid4()
         extraction = DocumentExtraction(
@@ -176,7 +207,7 @@ class MarktOmgeving(Omgeving):
         return DocumentAdded(doc, True)
 
     def extractie(self, *args: Any) -> DocumentExtraction:
-        assert not self.actief
+        assert not self.actief and self.lock_scope is not None
         extraction = self.documenten[-1].extraction
         assert extraction is not None
         return replace(
@@ -186,6 +217,7 @@ class MarktOmgeving(Omgeving):
         )
 
     def waarneming(self, *args: Any, reference_date: date, market_listings: Any) -> None:
+        assert self.actief and self.lock_scope is not None
         assert reference_date == P
         assert market_listings.eodhd == self.listing and market_listings.currency == "EUR"
         observation = args[3]
@@ -220,19 +252,30 @@ class MarktOmgeving(Omgeving):
         self.dossier.evidence.snapshots.return_value = (self.snapshot,)
         return SnapshotMade(self.snapshot, True)
 
+    def start_taak(self, taak: Any) -> bool:
+        if self.taak and self.taak.status == "bezig":
+            return False
+        self.taak = taak
+        return True
+
+    def bewaar_taak(self, taak: Any) -> None:
+        self.taak = taak
+
     def voer_uit(self) -> None:
-        opdracht = eerste_analyse.start(self.open, self.effect, "codex")
-        eerste_analyse.uitvoer(self.open, opdracht, self.schrijver, self.bronnen)
+        taak, nieuw = marktgegevens.start(self.open, self.effect)
+        if nieuw:
+            marktgegevens.uitvoer(self.open, taak, self.bronnen)
+        assert self.lock_scope is None
 
 
-def test_alleen_ontbrekende_begrippen_en_analyse_met_herselectie(
+def test_import_vraagt_alleen_ontbrekende_begrippen_zonder_snapshot(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     env = MarktOmgeving(monkeypatch)
     oud = env.snapshot
     env.voer_uit()
-    assert env.opdracht is not None
-    assert env.opdracht.status == "gereed"
+    assert env.taak is not None
+    assert env.taak.status == "geslaagd"
     assert len(env.zoekvragen) == 1 and len(env.documenten) == 2 and len(env.observations) == 5
     assert {c["begrip"] for c in env.zoekvragen[0]["begrippen"]} == {
         "wettelijk_belastingtarief",
@@ -241,20 +284,23 @@ def test_alleen_ontbrekende_begrippen_en_analyse_met_herselectie(
     assert all(c["land_van_vestiging"] == "Netherlands" for c in env.zoekvragen[0]["begrippen"])
     assert all(d.source_type == "statistiek" for d in env.documenten)
     assert len(env.urls) == 2
+    assert env.lock_scopes == [
+        f"{env.security.company_id}|wettelijk_belastingtarief",
+        f"{env.security.company_id}|ongeleverde_sectorbeta",
+    ]
     env.zoeker.read_json.assert_called_once()
-    assert len(env.vragen) == 1
+    assert len(env.vragen) == 0
     for observation in env.observations[3:]:
         assert observation.reason.startswith(
             "Sector Retail; tarief / 100, sectorbeta zonder kascorrectie.\nBrongetal: "
         )
         assert "Broncontext: Tarief 25,8%; sectorbeta 0.7" in observation.reason
         assert "\nKolom: " in observation.reason and "\nOmzetting: " in observation.reason
-    assert (
-        env.snapshot.id != oud.id
-        and env.opdracht.snapshot_id == env.runs[0].snapshot_id == env.snapshot.id
-    )
-    assert str(env.snapshot.id) in env.vragen[0]
-    assert next(v.value for v in env.snapshot.values if v.concept == "netto_omzet") == 123
+    assert env.snapshot == oud
+    env.snapshot_maker.assert_not_called()
+    env.voer_uit()
+    assert env.taak.status == "actueel"
+    env.zoeker.read_json.assert_called_once()
 
 
 @pytest.mark.parametrize(
@@ -272,12 +318,9 @@ def test_weigering_per_begrip_geen_waarneming_of_analyse(
 ) -> None:
     env = MarktOmgeving(monkeypatch, fout)
     env.voer_uit()
-    assert env.opdracht is not None
-    assert env.opdracht.reden is not None
-    assert env.opdracht.status == "mislukt" and env.opdracht.reden.startswith(
-        "Marktgegevens ontbreken: "
-    )
-    assert "Wettelijk belastingtarief" in env.opdracht.reden and reden in env.opdracht.reden
+    assert env.taak is not None and env.taak.reden is not None
+    assert env.taak.status == "mislukt"
+    assert "Belastingtarief" in env.taak.reden and reden in env.taak.reden
     assert len(env.zoekvragen) == 3 and len(env.observations) == 3
     assert env.vragen == [] and env.runs == []
     env.snapshot_maker.assert_not_called()
@@ -303,34 +346,60 @@ def test_claude_marktbeurt_leest_pagina_rapporten_zoeken_niet() -> None:
     assert rapporten[j + 1 : j + 4] == ["WebSearch", "--allowedTools", "WebSearch"]
 
 
-def test_zonder_eenduidige_notering_geen_zoekbeurt(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_zonder_geldige_identifier_geen_zoekbeurt(monkeypatch: pytest.MonkeyPatch) -> None:
     env = MarktOmgeving(monkeypatch)
-    env.dossier.evidence.snapshot_close_listings.return_value = (env.listing, uuid4())
+    env.security.listings = ()
+    with pytest.raises(ValueError, match="Geen geldige EODHD-identifier"):
+        marktgegevens.start(env.open, env.effect)
+    assert env.zoekvragen == [] and env.urls == [] and env.taak is None
+
+
+def test_tweede_start_geeft_lopende_taak(monkeypatch: pytest.MonkeyPatch) -> None:
+    env = MarktOmgeving(monkeypatch)
+    taak, nieuw = marktgegevens.start(env.open, env.effect)
+    assert nieuw
+    zelfde, nieuw = marktgegevens.start(env.open, env.effect)
+    assert zelfde.id == taak.id and not nieuw
+
+
+def test_eerste_analyse_leest_alleen_startsnapshot(monkeypatch: pytest.MonkeyPatch) -> None:
+    env = MarktOmgeving(monkeypatch)
+    oud = env.snapshot
     env.voer_uit()
-    assert env.opdracht is not None
-    assert env.opdracht.reden is not None
-    assert env.opdracht.status == "mislukt" and "slotkoersnotering" in env.opdracht.reden
-    assert env.zoekvragen == [] and env.vragen == []
-
-
-def test_slotkoersbron_telt_zonder_identifier_op_oude_peildatum(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    env = MarktOmgeving(monkeypatch)
-    listing = env.security.listings[0]
-    env.security.listings = (
-        replace(
-            listing,
-            provider_identifiers=(
-                replace(
-                    listing.provider_identifiers[0], valid_from=date(2026, 12, 2), valid_until=None
-                ),
-            ),
-        ),
+    env.snapshot = replace(
+        oud,
+        values=tuple(
+            v for v in oud.values if v.concept not in {o.concept for o in env.observations}
+        )
+        + select_market(env.observations, P),
     )
-    env.voer_uit()
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.zoeker.reset_mock()
+    env.urls.clear()
+    opdracht = eerste_analyse.start(env.open, env.effect, "codex")
+    eerste_analyse.uitvoer(env.open, opdracht, env.schrijver)
     assert env.opdracht is not None and env.opdracht.status == "gereed"
-    assert len(env.zoekvragen) == len(env.vragen) == 1
+    assert env.opdracht.snapshot_id == env.runs[0].snapshot_id == oud.id
+    assert len(env.vragen) == 1 and not env.urls
+    env.zoeker.read_json.assert_not_called()
+    env.snapshot_maker.assert_not_called()
+
+
+def test_eerste_analyse_met_ontbrekend_begrip_geen_beurt(monkeypatch: pytest.MonkeyPatch) -> None:
+    env = MarktOmgeving(monkeypatch)
+    env.dossier.evidence.snapshot.return_value = replace(
+        env.snapshot, values=tuple(v for v in env.snapshot.values if v.concept != "erp")
+    )
+    opdracht = eerste_analyse.start(env.open, env.effect, "codex")
+    eerste_analyse.uitvoer(env.open, opdracht, env.schrijver)
+    assert env.opdracht is not None and env.opdracht.status == "mislukt"
+    assert (
+        env.opdracht.reden
+        == "Marktgegevens ontbreken: ERP. Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
+    )
+    assert not env.vragen and not env.zoekvragen and not env.urls
+    env.snapshot_maker.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -367,10 +436,11 @@ def test_herstel_vraagt_alleen_wat_na_eerdere_poging_ontbreekt(
 ) -> None:
     env = MarktOmgeving(monkeypatch, "gedeeltelijk")
     env.voer_uit()
-    assert env.opdracht is not None
-    mislukt = env.opdracht
-    assert mislukt.status == "mislukt" and len(env.observations) == 4
-    assert env.snapshot_maker.call_count == 1 and env.vragen == []
+    assert env.taak is not None
+    mislukt = env.taak
+    assert mislukt.status == "deels mislukt" and len(env.observations) == 4
+    env.snapshot_maker.assert_not_called()
+    assert env.vragen == []
     for context in env.zoekvragen[1:]:
         assert [c["begrip"] for c in context["begrippen"]] == ["ongeleverde_sectorbeta"]
         afgewezen = context["begrippen"][0]["laatste_voorstel"]
@@ -379,7 +449,68 @@ def test_herstel_vraagt_alleen_wat_na_eerdere_poging_ontbreekt(
         assert afgewezen["broncontext"] == "Tarief 25,8%; sectorbeta 0.7"
     env.fout = None
     env.voer_uit()
-    assert env.opdracht is not None
-    assert env.opdracht.status == "gereed" and len(env.observations) == 5
+    assert env.taak is not None
+    assert env.taak.status == "geslaagd" and len(env.observations) == 5
     assert [c["begrip"] for c in env.zoekvragen[-1]["begrippen"]] == ["ongeleverde_sectorbeta"]
-    assert len(env.vragen) == 1
+    assert len(env.vragen) == 0
+
+
+def test_eindstatus_leest_dekking_na_taak(monkeypatch: pytest.MonkeyPatch) -> None:
+    env = MarktOmgeving(monkeypatch)
+    taak, _ = marktgegevens.start(env.open, env.effect)
+
+    def voltooi(_: Any) -> Any:
+        env.observations.extend(
+            market(concept=c, value=Decimal("0.258"), validity="onderneming", period_end=P)
+            for c in ("wettelijk_belastingtarief", "ongeleverde_sectorbeta")
+        )
+        return replace(taak, status="geslaagd")
+
+    env.dossier.marktimports.laatste.side_effect = voltooi
+    stand = marktgegevens.stand(env.open, env.effect)
+    assert stand.taak is not None and stand.taak.status == "geslaagd"
+    assert stand.begrippen == stand.feiten == 5
+
+
+def test_erp_aangevuld_tijdens_rentebron_wordt_niet_opgehaald(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = MarktOmgeving(monkeypatch)
+    env.observations = [o for o in env.observations if o.concept == "impliciet_indexrendement"]
+    env.observations.extend(
+        market(concept=c, value=Decimal("0.258"), validity="onderneming", period_end=P)
+        for c in ("wettelijk_belastingtarief", "ongeleverde_sectorbeta")
+    )
+    document = env.document
+    erp = market(concept="erp", value=Decimal("0.0463"))
+
+    def haal_bron(*args: Any) -> DocumentAdded:
+        result = document(*args)  # controleert dat de transactie gesloten is
+        assert args[6] == "https://bron.example/risicovrije_rente"
+        env.observations.append(erp)  # dossier A commit terwijl B de rente ophaalt
+        return result
+
+    monkeypatch.setattr(use_cases, "add_document_from_url", haal_bron)
+    env.voer_uit()
+    assert env.taak is not None and env.taak.status == "geslaagd"
+    assert [c["begrip"] for c in env.zoekvragen[0]["begrippen"]] == ["risicovrije_rente", "erp"]
+    assert env.urls == ["https://bron.example/risicovrije_rente"]
+    assert env.lock_scopes == ["EUR|risicovrije_rente", "EUR|erp"]
+    assert [o for o in env.observations if o.concept == "erp"] == [erp]
+
+
+def test_passage_kiest_context_bij_herhaald_getal(monkeypatch: pytest.MonkeyPatch) -> None:
+    env = MarktOmgeving(monkeypatch)
+    env.store.passages.return_value = (
+        "Andere sector | 0.65",
+        "Retail (Grocery and Food) | 0.65",
+        "Retail (Grocery and Food) | 0.65 herhaling",
+    )
+    proof = MarketProof("0.65", "Retail (Grocery and Food)", None, "geen")
+    assert env.evidence.market_source_passage(env.effect, uuid4(), proof, "0.65").position == 2
+    assert (
+        env.evidence.market_source_passage(
+            env.effect, uuid4(), replace(proof, context="Onbekende sector"), "0.65"
+        ).position
+        == 1
+    )

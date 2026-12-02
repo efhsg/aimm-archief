@@ -14,7 +14,7 @@ from aimm.application import use_cases
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
 from aimm.application.eerste_analyse_prompt import K_E_ZOEKINTERVAL_INSTRUCTIE, SCHEMA, vraag
-from aimm.application.marktgegevens import MarktBronnen, aanvullen
+from aimm.application.marktimport_contracts import MARKTNAMEN
 from aimm.application.use_cases import OpenDossier
 
 
@@ -194,17 +194,19 @@ def uitvoer(
     open_dossier: OpenDossier,
     opdracht: EersteAnalyseOpdracht,
     schrijver: AdviesSchrijver,
-    marktbronnen: MarktBronnen | None = None,
 ) -> None:
     versie, model = None, None
     try:
-        opdracht = aanvullen(open_dossier, opdracht, marktbronnen)
-        versie, model = opdracht.cli_versie, opdracht.model
-        if opdracht.status == "mislukt":
-            raise ValueError(opdracht.reden)
         with open_dossier() as dossier:
             security = dossier.securities.get_security(opdracht.effect_id)
             snapshot = dossier.evidence.snapshot(security.company_id, opdracht.snapshot_id)
+            ontbrekend = dossier.evidence.missing_snapshot_market_concepts(snapshot)
+            if ontbrekend:
+                raise ValueError(
+                    "Marktgegevens ontbreken: "
+                    + ", ".join(MARKTNAMEN[c.key] for c in ontbrekend)
+                    + ". Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
+                )
             profiel = dossier.analytics.profiel()
             snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot)
             passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)

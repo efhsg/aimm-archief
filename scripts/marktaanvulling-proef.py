@@ -1,4 +1,4 @@
-"""Toets de live eerste analyse vanaf nul marktwaarnemingen, met opgehaalde bewijsbronnen."""
+"""Importeer marktbronnen, maak een snapshot op vandaag en toets Eerste analyse."""
 
 # ruff: noqa: S101, S310 — proefasserties, uitsluitend de vaste lokale API
 
@@ -7,6 +7,7 @@ import os
 import sys
 import time
 import urllib.request
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import cast
 from uuid import UUID
@@ -40,9 +41,19 @@ try:
         assert not [
             o for o in dossier.evidence.manual_observations(company) if is_market_concept(o.concept)
         ], "Verwacht nul marktwaarnemingen bij aanvang"
+    peildatum = datetime.now(UTC).date().isoformat()
+    request("/marktimports", {})
+    deadline = time.monotonic() + 1200
+    while True:
+        taak = request("/marktimports")["taak"]
+        if taak["status"] != "bezig":
+            break
+        assert time.monotonic() < deadline, "Marktimport overschrijdt 1200 seconden"
+        time.sleep(2)
+    assert taak["status"] == "geslaagd", taak
+    made = request("/snapshots", {"reference_date": peildatum})
     stand = request("/eerste-analyse")
-    assert stand["snapshot_id"] and not request("/analyses"), stand
-    peildatum = stand["peildatum"]
+    assert stand["snapshot_id"] == made["id"] and not request("/analyses"), stand
     request("/eerste-analyse", {})
     deadline = time.monotonic() + 1200
     while True:
@@ -54,7 +65,7 @@ try:
     assert opdracht["status"] == "gereed", opdracht
     run = request("/analyses/" + opdracht["run_id"])
     snapshot_id = run["snapshot_id"]
-    assert snapshot_id == opdracht["snapshot_id"] and snapshot_id != stand["snapshot_id"]
+    assert snapshot_id == opdracht["snapshot_id"] and snapshot_id == stand["snapshot_id"]
     snapshot = request("/snapshots/" + snapshot_id)
     assert snapshot["reference_date"] == peildatum
     documenten = {d["id"]: d for d in request("/documents?snapshot_id=" + snapshot_id)}

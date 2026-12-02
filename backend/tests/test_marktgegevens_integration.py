@@ -1,25 +1,31 @@
 """Eerste analyse: echte document-, extractie-, waarneming-, snapshot- en runopslag."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from threading import Event
+from time import monotonic
+from typing import Any, cast
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
+from sqlalchemy import text
 from test_document_url_integration import FakeWeb
 from test_eerste_analyse import grootbedrijf
 from test_eerste_analyse_integration import Schrijver
 from test_evidence_normalization import fundamentals_payload
 from test_market_integration import NOW, P, base, runtime, security
 from test_security_identity import AHOLD, ASML
-from test_waarneming_integration import _HEADERS, _calendar, _client
+from test_waarneming_integration import _HEADERS, _KEY, _calendar, _client
 
-from aimm.application import use_cases
+from aimm.application import marktgegevens, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.evidence.api import Evidence
 from aimm.evidence.catalog import MARKET_CONCEPTS
 from aimm.evidence.contracts import HeadlessReading
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
@@ -116,10 +122,10 @@ class MarktZoeker:
         (False, True, "historisch"),
     ],
 )
-def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915 — één keten met bron- en snapshotbewijs
+def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 — één keten met bron- en snapshotbewijs
     runtime: Runtime, lokaal: bool, fout: bool, notering: str
 ) -> None:
-    day = date(2026, 11, 20) if notering == "standaard" else P
+    day = NOW.date()
     currency = "USD" if notering == "nasdaq" else "EUR"
     if notering == "historisch":
         effect = security(runtime, AHOLD, "AANVULLEN", currency)
@@ -206,10 +212,15 @@ def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915
     data = json.loads(json.dumps(data).replace(P.isoformat(), day.isoformat()))
     schrijver = Schrijver(leveringen=[data])
     runtime.adviesschrijver = schrijver
+    importpath = base(effect) + "/marktimports"
+    assert client.post(importpath, headers=_HEADERS).status_code == 202
+    taak = client.get(importpath, headers=_HEADERS).json()["taak"]
     path = base(effect) + "/eerste-analyse"
-    assert client.post(path, headers=_HEADERS).status_code == 202
-    opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
+
     if fout:
+        assert taak["status"] == "mislukt" and "Belastingtarief" in taak["reden"]
+        assert client.post(path, headers=_HEADERS).status_code == 202
+        opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
         assert opdracht["status"] == "mislukt" and opdracht["reden"].startswith(
             "Marktgegevens ontbreken: "
         )
@@ -218,7 +229,26 @@ def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915
         with runtime.dossier() as dossier:
             assert len(dossier.evidence.snapshots(oud.company_id)) == 1
         return
-    assert opdracht["status"] == "gereed", opdracht
+    assert taak["status"] == "geslaagd", taak
+    with runtime.dossier() as dossier:
+        assert len(dossier.evidence.snapshots(oud.company_id)) == 1
+    nieuw_snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, effect, day, datetime.now(UTC)
+    ).snapshot
+    urls_voor, zoekvragen_voor = list(web.calls), list(zoeker.vragen)
+    assert client.post(path, headers=_HEADERS).status_code == 202
+    opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
+    assert opdracht["status"] == "gereed", opdracht["reden"]
+    assert opdracht["snapshot_id"] == str(nieuw_snapshot.id)
+    assert web.calls == urls_voor and zoeker.vragen == zoekvragen_voor
+    status = client.get(importpath, headers=_HEADERS).json()
+    assert status["begrippen"] == status["feiten"] == 5
+    volgende = client.post(importpath, headers=_HEADERS).json()
+    assert volgende["status"] == "actueel" and volgende["id"] != taak["id"]
+    assert client.get(importpath + "/" + taak["id"], headers=_HEADERS).json() == taak
+    latest = client.get(importpath, headers=_HEADERS).json()
+    assert latest["taak"] == volgende and latest["begrippen"] == latest["feiten"] == 5
+
     assert len(schrijver.vragen) == len(zoeker.vragen) == 1
     for concept in zoeker.vragen[0]["begrippen"]:
         if concept["begrip"] == "wettelijk_belastingtarief":
@@ -272,3 +302,363 @@ def test_eerste_analyse_haalt_bewijs_en_herselecteert(  # noqa: PLR0912, PLR0915
             if observation.concept in BRONCONTEXT:
                 assert observation.reason.startswith("Synthetische bron:")
                 assert "Broncontext: " + BRONCONTEXT[observation.concept] in observation.reason
+
+
+def test_taak_dubbele_start_herstart_en_toegang(runtime: Runtime) -> None:
+    effect = security(runtime, AHOLD, "TAAK", "EUR")
+    path = base(effect) + "/marktimports"
+    with _client(runtime) as client, patch.object(marktgegevens, "uitvoer") as werk:
+        assert client.post(path).status_code == 401
+        assert client.get(path).status_code == 401
+        assert client.post(path, headers={"Authorization": "Bearer onjuist"}).status_code == 401
+        unlocked = client.post(
+            "/api/v1/auth/unlock",
+            json={"key": _KEY},
+            headers={"Origin": "http://aimm-test.localhost"},
+        )
+        assert unlocked.status_code == 204
+        assert client.post(path, headers={"Origin": "https://vreemd.example"}).status_code == 403
+        werk.assert_not_called()
+        first = client.post(path, headers=_HEADERS)
+        second = client.post(path, headers=_HEADERS)
+        assert first.status_code == second.status_code == 202
+        assert first.json()["id"] == second.json()["id"]
+        assert werk.call_count == 1
+        assert client.get(path, headers=_HEADERS).json()["taak"]["status"] == "bezig"
+    with _client(runtime) as client, patch.object(marktgegevens, "uitvoer"):
+        taak = client.get(path, headers=_HEADERS).json()["taak"]
+        assert taak["id"] == first.json()["id"]
+        assert taak["status"] == "mislukt" and "herstart" in taak["reden"]
+        taskpath = path + "/" + taak["id"]
+        assert client.get(taskpath).status_code == 401
+        assert client.get(taskpath, headers={"Authorization": "Bearer onjuist"}).status_code == 401
+        # Ook na een volgende start en API-herstart blijft de oude eindstatus bewaard.
+        nieuwe = client.post(path, headers=_HEADERS).json()
+        assert nieuwe["status"] == "bezig" and nieuwe["id"] != taak["id"]
+        assert client.get(path, headers=_HEADERS).json()["taak"] == nieuwe
+        assert client.get(taskpath, headers=_HEADERS).json() == taak
+        ander = security(runtime, ASML, "ANDER", "EUR")
+        assert (
+            client.get(base(ander) + "/marktimports/" + taak["id"], headers=_HEADERS).status_code
+            == 404
+        )
+    with _client(runtime) as client:
+        assert client.get(taskpath, headers=_HEADERS).json() == taak
+
+
+def test_import_zonder_fundamentals_of_sleutel(runtime: Runtime) -> None:
+    effect = security(runtime, AHOLD, "ZONDER", "EUR")
+    zoeker = MarktZoeker()
+    web = FakeWeb()
+    for key in WAARDEN:
+        text = BRONCONTEXT.get(key, key) + ": " + BRONGETAL[key]
+        web.serve("https://bron.example/" + key, text.encode(), "text/plain")
+    runtime.marktbronnen = replace(runtime.marktbronnen, zoeker=zoeker, web=web)
+    assert runtime.importer is None
+    with _client(runtime) as client:
+        path = base(effect) + "/marktimports"
+        assert client.post(path, headers=_HEADERS).status_code == 202
+        state = client.get(path, headers=_HEADERS).json()
+        assert state["taak"]["status"] == "geslaagd", state
+        assert state["begrippen"] == state["feiten"] == 5
+    assert len(zoeker.vragen) == 1 and len(web.calls) == 5
+    assert all(c["land_van_vestiging"] is None for c in zoeker.vragen[0]["begrippen"])
+
+
+def _wacht_op_marktlock(runtime: Runtime, hervat: Event) -> None:
+    deadline = monotonic() + 10
+    with runtime._probe_engine.connect() as raw:
+        connection = raw.execution_options(isolation_level="AUTOCOMMIT")
+        while monotonic() < deadline:
+            if connection.scalar(
+                text("""
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_locks
+                    WHERE locktype = 'advisory' AND NOT granted
+                    AND classid = 1095322957 AND objsubid = 2
+                    AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                )
+                """)
+            ):
+                return
+            hervat.wait(0.01)
+    pytest.fail("De tweede actie wacht niet op de marktbegriplock")
+
+
+def _eur_importbasis(
+    runtime: Runtime,
+) -> tuple[UUID, UUID, marktgegevens.MarktBronnen, FakeWeb]:
+    first = security(runtime, AHOLD, "EERSTE", "EUR")
+    second = security(runtime, ASML, "TWEEDE", "EUR")
+    web = FakeWeb()
+    for key in WAARDEN:
+        text = BRONCONTEXT.get(key, key) + ": " + BRONGETAL[key]
+        web.serve("https://bron.example/" + key, text.encode(), "text/plain")
+    bronnen = replace(runtime.marktbronnen, zoeker=MarktZoeker(), web=web)
+    for effect in (first, second):
+        taak, _ = marktgegevens.start(runtime.dossier, effect)
+        marktgegevens.uitvoer(runtime.dossier, taak, bronnen)
+        assert marktgegevens.stand(runtime.dossier, effect).begrippen == 5
+    with runtime.securities() as securities:
+        company = securities.get_security(first).company_id
+    with runtime.evidence() as evidence:
+        erp = next(o for o in evidence.manual_observations(company) if o.concept == "erp")
+    use_cases.withdraw_observation(
+        runtime.securities, runtime.evidence, first, erp.id, "Nieuwe import beproeven"
+    )
+    return first, second, bronnen, web
+
+
+@pytest.mark.parametrize("pauze", ["zoeken", "rentebron", "bronverzoek", "vastleggen"])
+def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echte overlappende importketen
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch, pauze: str
+) -> None:
+    first, second, bronnen, web = _eur_importbasis(runtime)
+    company = use_cases.get_security(runtime.securities, first).company_id
+    if pauze == "rentebron":
+        with runtime.evidence() as evidence:
+            rente = next(
+                o for o in evidence.manual_observations(company) if o.concept == "risicovrije_rente"
+            )
+        use_cases.withdraw_observation(
+            runtime.securities, runtime.evidence, first, rente.id, "Ook rente opnieuw importeren"
+        )
+    taak1, _ = marktgegevens.start(runtime.dossier, first)
+    taak2, _ = marktgegevens.start(runtime.dossier, second)
+    wacht, hervat = Event(), Event()
+    zoeker = MarktZoeker()
+    read_json = zoeker.read_json
+
+    def zoek(schema: dict[str, object], text: str) -> HeadlessReading:
+        answer = read_json(schema, text)
+        assert [c["begrip"] for c in zoeker.vragen[-1]["begrippen"]] == (
+            ["risicovrije_rente", "erp"] if pauze == "rentebron" else ["erp"]
+        )
+        # Het latere voorstel zou zonder opslagcontrole de eerste ERP verdringen.
+        assert answer.output is not None
+        waarden = cast(list[dict[str, Any]], cast(dict[str, Any], answer.output)["waarden"])
+        next(v for v in waarden if v["begrip"] == "erp")["publicatiedag"] = (
+            datetime.now(UTC).date().isoformat()
+        )
+        if pauze == "zoeken":
+            wacht.set()
+            assert hervat.wait(15)
+        return answer
+
+    monkeypatch.setattr(zoeker, "read_json", zoek)
+    record = Evidence.record_missing_market_observation
+
+    def leg_vast(self: Evidence, *args: Any) -> Any:
+        if args[1] == first and pauze == "vastleggen":
+            wacht.set()
+            assert hervat.wait(15)
+        return record(self, *args)
+
+    monkeypatch.setattr(Evidence, "record_missing_market_observation", leg_vast)
+    add_document = use_cases.add_document_from_url
+
+    def voeg_bron_toe(*args: Any) -> Any:
+        if args[5] == first and pauze == "bronverzoek":
+            # De laatste ontbrekend-controle is voorbij, het webverzoek begint hierna.
+            wacht.set()
+            assert hervat.wait(15)
+        return add_document(*args)
+
+    monkeypatch.setattr(use_cases, "add_document_from_url", voeg_bron_toe)
+    haal_bron = web.fetch
+
+    def haal_rente(url: str) -> Any:
+        if pauze == "rentebron" and url.endswith("/risicovrije_rente"):
+            wacht.set()
+            assert hervat.wait(15)
+        return haal_bron(url)
+
+    # A houdt de scope-lock; bij 'zoeken' pauzeert B nog vóór het verkrijgen ervan.
+    eerste_web = FakeWeb()
+    monkeypatch.setattr(eerste_web, "fetch", haal_rente)
+    taken = [
+        (taak1, replace(bronnen, web=eerste_web)),
+        (taak2, replace(bronnen, zoeker=zoeker)),
+    ]
+    if pauze == "zoeken":
+        taken.reverse()
+    calls = len(web.calls)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        holder = pool.submit(marktgegevens.uitvoer, runtime.dossier, *taken[0])
+        try:
+            assert wacht.wait(15)
+            other = pool.submit(marktgegevens.uitvoer, runtime.dossier, *taken[1])
+            if pauze == "zoeken":
+                other.result(timeout=15)
+            else:
+                _wacht_op_marktlock(runtime, hervat)
+                assert not other.done()
+        finally:
+            hervat.set()
+        holder.result(timeout=15)
+        other.result(timeout=15)
+    nieuwe_calls = web.calls[calls:]
+    assert nieuwe_calls.count("https://bron.example/erp") == 1
+    assert len(nieuwe_calls) == (2 if pauze == "rentebron" else 1)
+    for effect in (first, second):
+        stand = marktgegevens.stand(runtime.dossier, effect)
+        assert stand.taak is not None and stand.taak.status == "geslaagd", stand
+        assert stand.begrippen == 5
+    with runtime.securities() as securities:
+        other_company = securities.get_security(second).company_id
+    with runtime.evidence() as evidence:
+        own = [
+            o
+            for company_id in (company, other_company)
+            for o in evidence.manual_observations(company_id)
+            if o.concept == "erp" and not o.withdrawn_at
+        ]
+        assert len(own) == 1
+        if pauze != "rentebron":
+            assert own[0].company_id == company and own[0].period_end == date(2026, 11, 19)
+    erp_values = [
+        next(
+            v
+            for v in use_cases.make_snapshot(
+                runtime.securities, runtime.evidence, effect, NOW.date(), NOW
+            ).snapshot.values
+            if v.concept == "erp"
+        )
+        for effect in (first, second)
+    ]
+    assert erp_values[0] == erp_values[1]
+    assert erp_values[0].value == Decimal(WAARDEN["erp"])
+    assert erp_values[0].sources[0].origin == str(own[0].id)
+
+
+@pytest.mark.parametrize("eerst", ["post", "import"])
+def test_post_en_import_delen_eur_lock(  # noqa: PLR0915 — beide volgordes met echte POST en commits
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch, eerst: str
+) -> None:
+    first, second, bronnen, web = _eur_importbasis(runtime)
+    client = _client(runtime)
+    document = client.post(
+        base(second) + "/documents",
+        params={"filename": "handmatige-erp.txt", "source_type": "statistiek"},
+        content=b"ERP: 0.0463",
+        headers=_HEADERS | {"Content-Type": "text/plain"},
+    )
+    assert document.status_code == 201, document.text
+    body = {
+        "concept": "erp",
+        "period": NOW.date().isoformat(),
+        "value": "0.0463",
+        "document_id": document.json()["id"],
+        "position": 1,
+        "reason": "Handmatig vastgelegd in het andere EUR-dossier.",
+    }
+    taak, _ = marktgegevens.start(runtime.dossier, first)
+    wacht, hervat = Event(), Event()
+    company = use_cases.get_security(runtime.securities, second).company_id
+    record = Evidence.record_observation
+
+    def leg_vast(self: Evidence, *args: Any) -> Any:
+        result = record(self, *args)
+        if args[0] == company and eerst == "post":
+            # De INSERT is gedaan, de POST-transactie heeft nog niet gecommit.
+            wacht.set()
+            assert hervat.wait(15)
+        return result
+
+    monkeypatch.setattr(Evidence, "record_observation", leg_vast)
+    add_document = use_cases.add_document_from_url
+
+    def voeg_bron_toe(*args: Any) -> Any:
+        if args[5] == first and eerst == "import":
+            # Import houdt de lock na de laatste dekkingscontrole, vóór het webverzoek.
+            wacht.set()
+            assert hervat.wait(15)
+        return add_document(*args)
+
+    monkeypatch.setattr(use_cases, "add_document_from_url", voeg_bron_toe)
+    calls = len(web.calls)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        if eerst == "post":
+            post = pool.submit(
+                client.post, base(second) + "/observations", headers=_HEADERS, json=body
+            )
+        else:
+            importing = pool.submit(marktgegevens.uitvoer, runtime.dossier, taak, bronnen)
+        try:
+            assert wacht.wait(15)
+            if eerst == "post":
+                importing = pool.submit(marktgegevens.uitvoer, runtime.dossier, taak, bronnen)
+            else:
+                post = pool.submit(
+                    client.post, base(second) + "/observations", headers=_HEADERS, json=body
+                )
+            _wacht_op_marktlock(runtime, hervat)
+            assert not (importing if eerst == "post" else post).done()
+        finally:
+            hervat.set()
+        importing.result(timeout=15)
+        response = post.result(timeout=15)
+    assert response.status_code == 201, response.text
+    assert response.json()["currency"] == "EUR"
+    assert web.calls[calls:] == ([] if eerst == "post" else ["https://bron.example/erp"])
+    state = marktgegevens.stand(runtime.dossier, first)
+    assert state.taak is not None and state.taak.status == "geslaagd", state
+    for effect in (first, second):
+        assert marktgegevens.stand(runtime.dossier, effect).begrippen == 5
+        snapshot = use_cases.make_snapshot(
+            runtime.securities, runtime.evidence, effect, NOW.date(), NOW
+        ).snapshot
+        erp = next(v for v in snapshot.values if v.concept == "erp")
+        assert erp.value == Decimal("0.0463")
+        assert erp.currency == "EUR"
+        assert erp.sources[0].origin == response.json()["id"]
+
+
+def test_vrijdagkoers_bruikbaar_voor_zaterdagsnapshot(runtime: Runtime) -> None:
+    saturday = date(2026, 11, 28)
+    friday = saturday - timedelta(days=1)
+    effect = use_cases.create_security(
+        runtime.securities,
+        replace(
+            AHOLD,
+            listings=(
+                ListingInput(
+                    "XAMS",
+                    "AD",
+                    "EUR",
+                    Decimal(1),
+                    (ProviderIdentifierInput("eodhd", "AD.AS", date(2026, 1, 1)),),
+                ),
+            ),
+        ),
+    ).id
+    imported = use_cases.import_eodhd(
+        runtime.securities,
+        runtime.evidence,
+        runtime.import_lock,
+        EodhdClient(
+            "synthetisch",
+            "http://eodhd.test/api",
+            lambda _: (200, b'[{"date":"2026-11-27","close":"12.34"}]'),
+        ),
+        security_id=effect,
+        dataset="eod",
+        force=True,
+        now=NOW,
+    )
+    assert imported.record is not None and imported.record.outcome == "published"
+    with runtime.securities() as securities:
+        listing = use_cases._source_listings(
+            securities.get_security(effect), NOW, strict=False
+        ).eodhd
+    with runtime.evidence() as evidence:
+        warm = evidence.snapshot_close(listing, saturday)
+        assert warm is not None and warm[1].trade_date == friday
+        assert evidence.snapshot_close(listing, friday + timedelta(days=8)) is None
+    snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, effect, saturday, NOW + timedelta(days=1)
+    ).snapshot
+    price = next(v for v in snapshot.values if v.concept == "slotkoers")
+    assert warm is not None
+    assert price.on_date == saturday and price.value == warm[1].close
+    assert price.sources[0].on_date == friday

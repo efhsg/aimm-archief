@@ -1094,16 +1094,24 @@ function NoAnalysis({ state, starting, failure, onStart }: {
   const busy = starting || order?.status === "bezig";
   return <article className="card" aria-labelledby={titleId}>
     <div className="card-b analysis-none">
-      <h2 id={titleId}>Nog geen analyse</h2>
-      <p>De eerste analyse van een aandeel stelt de agent op uit het nieuwste snapshot
-        {state.peildatum && ` (${formatDate(state.peildatum)})`}, met scenario&apos;s, gewichten en een reden per aanname. Daarna maak
-        je hier nieuwe analyses met die aannames.</p>
-      {order?.status === "bezig" && <StatusLine><Badge>bezig</Badge>{order.reden && ` · ${order.reden}`} · gestart {formatDateTime(order.gestart)}</StatusLine>}
-      {order?.status === "mislukt" && <div role="alert"><Badge>mislukt</Badge> · {order.reden}</div>}
-      {failure && <div role="alert">{failure}</div>}
-      {state.snapshot_id ? <button className="btn btn-primary" disabled={busy} onClick={onStart}>
-        {busy ? "Analyse opstellen…" : order?.status === "mislukt" ? "Opnieuw opstellen" : "Eerste analyse opstellen"}
-      </button> : <p>Maak eerst een snapshot in Snapshots.</p>}
+      <h2 id={titleId}>{busy ? "Eerste analyse wordt opgesteld" : order?.status === "mislukt"
+        ? "Eerste analyse mislukt" : "Nog geen analyse"}</h2>
+      {busy ? <>
+        <Loading>Eerste analyse wordt opgesteld</Loading>
+        <StatusLine>Wordt opgesteld · poging gestart {order ? formatDateTime(order.gestart) : "zojuist"}.
+          {" "}Je kunt deze pagina verlaten; de analyse verschijnt hier vanzelf.</StatusLine>
+      </> : <>
+        <p>De eerste analyse van een aandeel stelt de agent op uit het nieuwste snapshot
+          {state.peildatum && ` (${formatDate(state.peildatum)})`}, met scenario&apos;s, gewichten en een reden per aanname.</p>
+        {order?.status === "mislukt" && <div role="alert">{order.reden}</div>}
+        {failure && <div role="alert">{failure}</div>}
+        {order?.status === "mislukt" && order.reden?.startsWith("Marktgegevens ontbreken: ") &&
+          <a className="btn btn-primary" href="#bedrijfsdata">Naar Bedrijfsdata</a>}
+        {state.snapshot_id ? <button className={order?.reden?.startsWith("Marktgegevens ontbreken: ") ? "btn" : "btn btn-primary"}
+          onClick={onStart}>{order?.status === "mislukt" ? "Opnieuw opstellen" : "Eerste analyse opstellen"}</button>
+          : <p>Maak eerst een snapshot in Snapshots.</p>}
+      </>}
+
     </div>
   </article>;
 }

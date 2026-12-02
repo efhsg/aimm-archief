@@ -1546,3 +1546,36 @@ export async function getFirstAnalysis(securityId: string, signal: AbortSignal):
 export async function startFirstAnalysis(securityId: string, signal: AbortSignal): Promise<FirstAnalysisOrder> {
   return parseFirstAnalysisOrder(await requestJson(firstAnalysisPath(securityId), signal, { method: "POST" }));
 }
+
+
+export type MarketImportTask = components["schemas"]["MarktImportTaak"];
+export type MarketImportState = components["schemas"]["MarktImportStand"];
+
+function marketImportPath(securityId: string): string {
+  return `/api/v1/securities/${encodeURIComponent(securityId)}/marktimports`;
+}
+
+function parseMarketImportTask(value: unknown): MarketImportTask {
+  const item = record(value);
+  return {
+    effect_id: text(item.effect_id), id: text(item.id), gestart: text(item.gestart),
+    peildatum: text(item.peildatum),
+    status: pick(["bezig", "actueel", "geslaagd", "deels mislukt", "mislukt"] as const, item.status),
+    reden: nullableText(item.reden),
+  };
+}
+
+export async function getMarketImport(securityId: string, signal: AbortSignal): Promise<MarketImportState> {
+  const item = record(await requestJson(marketImportPath(securityId), signal));
+  if (typeof item.begrippen !== "number" || typeof item.feiten !== "number") throw unexpected();
+  return { begrippen: item.begrippen, feiten: item.feiten,
+    taak: item.taak === null ? null : parseMarketImportTask(item.taak) };
+}
+
+export async function startMarketImport(securityId: string, signal: AbortSignal): Promise<MarketImportTask> {
+  return parseMarketImportTask(await requestJson(marketImportPath(securityId), signal, { method: "POST" }));
+}
+
+export async function getMarketImportTask(securityId: string, taskId: string, signal: AbortSignal): Promise<MarketImportTask> {
+  return parseMarketImportTask(await requestJson(`${marketImportPath(securityId)}/${encodeURIComponent(taskId)}`, signal));
+}

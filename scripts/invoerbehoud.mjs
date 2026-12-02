@@ -73,6 +73,7 @@ async function notes(page) {
     }
     if (path === `${path0}/documents`) return route.fulfill({ json: [busy] });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -184,6 +185,7 @@ async function confirmation(page) {
     if (path === `${path0}/confirmation`) return failing
       ? route.fulfill({ status: 503, json: { detail: "Niet beschikbaar" } })
       : route.fulfill({ json: data });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -288,6 +290,7 @@ async function analysis(page) {
     }
     const run = known.get(path.slice(`${path0}/analyses/`.length));
     if (run) return route.fulfill({ json: detail(run) });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -389,6 +392,13 @@ async function deletion(page) {
   const [a, b, c, d] = [id(1), id(2), id(3), id(4)];
   let snaps, runs, deletes, reads;
   let firstOrder;
+  let marketTask = null;
+  let marketConcepts = 0;
+  const marketTasks = new Map();
+  const taskReads = [];
+  let marketReadFails = false;
+  let marketReadFailures = 0;
+  const imports = [];
   const documentId = id(200);
   const taxText = "Tabel 26 · 2026 · Bovengrens 1e schijf € 200.000 · Vpb-tarief 2e schijf 25,8%";
   const taxReason = "Algemeen hoogste tarief boven € 200.000; 25,8 / 100 = 0,258.";
@@ -444,15 +454,64 @@ async function deletion(page) {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
-    if (path === path0) return route.fulfill({ json: security(securityId, "Verwijdertest") });
+    if (path === path0) {
+      const effect = security(securityId, "Verwijdertest");
+      if (firstOrder !== undefined) effect.listings[0].provider_identifiers = ["eodhd", "esef"].map((provider) => ({
+        id: id(provider === "eodhd" ? 310 : 311), provider, code: "PROEF", valid_from: "2020-01-01", valid_until: null,
+      }));
+      return route.fulfill({ json: effect });
+    }
+    if (path === `${path0}/marktimports`) {
+      if (request.method() === "POST") {
+        imports.push("markt");
+        if (marketTask?.status !== "bezig") {
+          marketTask = { effect_id: securityId, id: id(312 + marketTasks.size), gestart: now,
+            peildatum: "2026-11-20", status: "bezig", reden: null };
+          marketTasks.set(marketTask.id, marketTask);
+        }
+        return route.fulfill({ status: 202, json: marketTask });
+      }
+      if (marketReadFails) {
+        marketReadFailures++;
+        return route.fulfill({ status: 503, json: { detail: "Marktstatus tijdelijk niet beschikbaar" } });
+      }
+      return route.fulfill({ json: { begrippen: marketConcepts, feiten: marketConcepts, taak: marketTask } });
+    }
+    if (path.startsWith(`${path0}/marktimports/`)) {
+      const taskId = path.split("/").at(-1);
+      taskReads.push(taskId);
+      if (marketReadFails) {
+        marketReadFailures++;
+        return route.fulfill({ status: 503, json: { detail: "Marktstatus tijdelijk niet beschikbaar" } });
+      }
+      const task = marketTasks.get(taskId);
+      return route.fulfill({ status: task ? 200 : 404, json: task ?? { detail: "Taak niet gevonden" } });
+    }
+    const dataset = (part) => ({ dataset: part, listing_id: securityId, freshness: "current", last_success: null,
+      last_failure: null, current_until: null, stored_from: null, stored_until: null });
+    if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: true } });
+    if (path.startsWith(`${path0}/imports/eodhd/`)) {
+      const part = path.split("/").at(-1);
+      imports.push(part);
+      return route.fulfill({ json: dataset(part) });
+    }
+    if (path === `${path0}/reports`) return route.fulfill({ json: { imports: [], attempts: [], financials: [], current_until: {} } });
+    if (path === `${path0}/imports/esef`) {
+      imports.push("esef");
+      return route.fulfill({ json: { outcomes: [], message: "Niets te importeren" } });
+    }
     if (path === `${path0}/eerste-analyse`) {
       if (request.method() === "POST") {
-        firstOrder = { id: id(300), effect_id: securityId, snapshot_id: s1.id, gestart: now,
-          status: "bezig", reden: "Marktgegevens aanvullen", provider: "codex", run_id: null, cli_versie: null, model: null };
+        firstOrder = { id: id(300), effect_id: securityId, snapshot_id: snaps[0].id, gestart: now,
+          status: "bezig", reden: null, provider: "codex", run_id: null, cli_versie: null, model: null };
         return route.fulfill({ status: 202, json: firstOrder });
       }
-      return route.fulfill({ json: { snapshot_id: s1.id, peildatum: s1.reference_date, opdracht: firstOrder ?? null } });
+      return route.fulfill({ json: { snapshot_id: snaps[0]?.id ?? null, peildatum: snaps[0]?.reference_date ?? null, opdracht: firstOrder ?? null } });
     }
+    if (firstOrder !== undefined && path === `${path0}/confirmation`) return route.fulfill({ json: {
+      calendar: [], missing_sources: [], gaps: [], source_rule: "esef-leidend-1", checks: [], rows: [],
+    } });
+    if (firstOrder !== undefined && path === `${path0}/notes`) return route.fulfill({ json: [] });
     if (firstOrder !== undefined && path === `${path0}/documents`) return route.fulfill({ json: [taxDocument] });
     if (firstOrder !== undefined && path === `${path0}/documents/${documentId}`) return route.fulfill({ json: taxDocument });
     if (firstOrder !== undefined && path === `${path0}/documents/${documentId}/passages/22`) {
@@ -472,6 +531,10 @@ async function deletion(page) {
       return route.fulfill({ status: 204 });
     }
     if (path === `${path0}/snapshots`) {
+      if (request.method() === "POST") {
+        snaps = [s2, s1];
+        return route.fulfill({ status: 201, json: { snapshot: snapshot(s2), created: true } });
+      }
       reads.snapshots++;
       return route.fulfill({ json: snaps.map(snapshot) });
     }
@@ -483,7 +546,10 @@ async function deletion(page) {
         document_confirmed: true, choice_id: null, choice_reason: null,
         sources: [{ source: "document", origin: id(301), source_path: "belasting.pdf · pagina 22",
           value: "0.258", on_date: "2026-11-19", document_id: documentId, position: 22, reason: taxReason }] }] : [];
-      return route.fulfill({ json: { ...snapshot(snap), values, source_rule: null, completeness: [] } });
+      return route.fulfill({ json: { ...snapshot(snap), values, source_rule: null, completeness: firstOrder !== undefined && snap === s1 ? [{
+        concept: "wettelijk_belastingtarief", obligation: "O", status: "ontbrekend", period: null,
+        on_date: "2026-11-20", value: null, reasons: ["Geen geldige marktwaarneming op of vóór de peildatum"],
+      }] : [] } });
     }
     if (path === `${path0}/analyses`) return route.fulfill({ json: [...runs].reverse().map(summary) });
     if (path === `${path0}/analyses/snapshots`) {
@@ -492,6 +558,7 @@ async function deletion(page) {
     }
     const run = runs.find((item) => path === `${path0}/analyses/${item.id}`);
     if (run) return route.fulfill({ json: detail(run) });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
   await page.setViewportSize({ width: 375, height: 800 });
@@ -560,31 +627,143 @@ async function deletion(page) {
   expect(deletes).toEqual([`${path0}/snapshots/${s1.id}`]);
   console.log("GESLAAGD verwijderen: na snapshot 1 tonen lijst, open detail en verwijderkop van C nr. 1; overzicht leest opnieuw");
 
-  // Eerste analyse vult marktwaarden aan terwijl Snapshots al is geladen. De nieuwe
-  // versie op dezelfde peildatum en haar bewijs moeten zonder herladen open kunnen.
+  // De verzamelknop wacht op de zesde taak; herladen leest dezelfde serverstatus.
   reset();
   s1.reference_date = s2.reference_date = "2026-11-20";
-  snaps = [s1]; runs = []; firstOrder = null;
+  snaps = []; runs = []; firstOrder = null;
   await page.goto("about:blank");
-  await page.goto(`${base}/aandelen/${securityId}#analyse`);
-  await analyse.getByRole("button", { name: "Eerste analyse opstellen", exact: true }).click();
-  await expect(analyse.getByRole("status")).toContainText("Marktgegevens aanvullen", timeout);
-  const before = reads.snapshots;
-  snaps = [s2, s1]; runs = [{ id: a, snapshot: s2, ouder: null }];
-  firstOrder = { ...firstOrder, status: "gereed", snapshot_id: s2.id, run_id: a, reden: null };
-  await expect(heading(1)).toBeVisible(timeout);
-  await expect.poll(() => reads.snapshots, timeout).toBeGreaterThan(before);
+  await page.goto(`${base}/aandelen/${securityId}#overzicht`);
+  const company = page.locator("#bedrijfsdata");
+  const marketRow = company.getByRole("row").filter({ hasText: "Marktgegevens" });
+  // Alleen de marktlezing faalt: de andere rijen en hun acties blijven beschikbaar.
+  const setup = page.getByRole("region", { name: "Inrichten", exact: true });
+  await expect(setup.getByRole("list", { name: "Inrichten", exact: true })).toBeVisible(timeout);
+  const setupBefore = await setup.textContent();
+  const todo = page.getByRole("region", { name: "Te doen", exact: true });
+  await expect(todo).toContainText("Niets vraagt nu een handeling.", timeout);
+  const todoBefore = await todo.textContent();
+  marketReadFails = true;
+  await page.reload();
+  await expect(setup).toHaveText(setupBefore, timeout);
+  await expect(todo).toHaveText(todoBefore, timeout);
+  await page.evaluate(() => { window.location.hash = "bedrijfsdata"; });
+  await expect(marketRow).toContainText("Status Marktgegevens onbekend: De API is niet bereikbaar.", timeout);
+  for (const name of ["Koersen", "Dividenden", "Splitsingen", "Fundamentals", "ESEF"]) {
+    await expect(company.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Importeren", exact: true })).toBeEnabled();
+  }
+  marketReadFails = false;
+  snaps = [s1];
+  await page.reload();
+  await expect(marketRow.getByRole("alert")).toHaveCount(0, timeout);
+  await company.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true }).click();
+  await expect(marketRow).toContainText("bezig", timeout);
+  await expect(company).toContainText("Afgehandeld: 5 van 6", timeout);
+  expect(imports).toEqual(["eod", "div", "splits", "fundamentals", "esef", "markt"]);
+  const failuresBefore = marketReadFailures;
+  marketReadFails = true;
+  await expect.poll(() => marketReadFailures, timeout).toBeGreaterThan(failuresBefore);
+  await expect(marketRow).toContainText("Status Marktgegevens onbekend: De API is niet bereikbaar.", timeout);
+  await expect(company).toContainText("Afgehandeld: 5 van 6");
+  await expect(company).not.toContainText("Afgehandeld: 6 van 6");
+  marketReadFails = false;
+  await expect(marketRow.getByRole("alert")).toHaveCount(0, timeout);
+  await expect(company).toContainText("Afgehandeld: 5 van 6");
+  marketTask = { ...marketTask, status: "geslaagd" };
+  marketTasks.set(marketTask.id, marketTask);
+  marketConcepts = 5;
+  await expect(company).toContainText("Afgehandeld: 6 van 6", timeout);
+  // #4724: A mist de eindstatus door 503; B start daarna een nieuwe taak.
+  await company.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true }).click();
+  await expect(company).toContainText("Afgehandeld: 5 van 6", timeout);
+  const taskA = marketTask;
+  marketReadFails = true;
+  await expect(marketRow).toContainText("Status Marktgegevens onbekend:", timeout);
+  marketTask = { ...taskA, status: "deels mislukt", reden: "ERP: bron niet beschikbaar" };
+  marketTasks.set(taskA.id, marketTask);
+  marketConcepts = 4;
+  // B is een tweede browsertabblad met dezelfde serveropslag.
+  const tabB = await page.context().newPage();
+  await tabB.route("**/api/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === `${path0}/marktimports` && route.request().method() === "POST") {
+      marketTask = { ...taskA, id: id(312 + marketTasks.size), gestart: "2026-11-20T13:00:00Z" };
+      marketTasks.set(marketTask.id, marketTask);
+      return route.fulfill({ status: 202, json: marketTask });
+    }
+    return route.fulfill({ body: "Tweede tabblad" });
+  });
+  await tabB.goto(`${base}/api/v1/auth/session`);
+  const taskB = await tabB.evaluate(async (path) => (await fetch(path, { method: "POST" })).json(), `${path0}/marktimports`);
+  expect(taskB.id).not.toBe(taskA.id);
+  expect(taskB.status).toBe("bezig");
+  await expect(company).toContainText("Afgehandeld: 5 van 6");
+  const readCount = taskReads.length;
+  marketReadFails = false;
+  await expect(company).toContainText("Afgehandeld: 6 van 6", timeout);
+  await expect(company.getByLabel("Samenvatting import")).toContainText("markt: deels mislukt");
+  expect(taskReads.slice(readCount)).toContain(taskA.id);
+  expect(taskReads).not.toContain(taskB.id);
+  await expect(marketRow).toContainText("bezig");
+  await expect(marketRow).toContainText("4 van 5 begrippen");
+  await expect(company.getByRole("row").filter({ hasText: "Koersen" }).getByRole("button", { name: "Opnieuw proberen", exact: true })).toBeEnabled();
+  await tabB.close();
+  // Een volgende lopende taak blijft na herladen bezig, ook zonder lokale knopstatus.
+  await page.reload();
+  await expect(marketRow).toContainText("bezig", timeout);
+  await expect(marketRow).toContainText("4 van 5 begrippen");
+  for (const name of ["Koersen", "Dividenden", "Splitsingen", "Fundamentals", "ESEF"]) {
+    await expect(company.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Importeren", exact: true })).toBeEnabled();
+  }
+  marketTask = { ...marketTask, status: "geslaagd" };
+  marketTasks.set(marketTask.id, marketTask);
+  marketConcepts = 5;
+  await expect(marketRow).toContainText("geslaagd", timeout);
+  await expect(marketRow).toContainText("5 van 5 begrippen", timeout);
+  for (const width of [375, 1280]) for (const colorScheme of ["light", "dark"]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ colorScheme });
+    expect(await fits()).toBe(true);
+    await expect(marketRow).toContainText("5 van 5 begrippen");
+  }
   await page.evaluate(() => { window.location.hash = "snapshots"; });
+  await snapshots.getByRole("button", { name: "20 nov 2026", exact: true }).click();
+  const missing = snapshots.getByRole("region", { name: "Marktgegevens", exact: true });
+  await expect(missing).toContainText("ontbrekend");
+  await expect(missing).toContainText("Geen geldige marktwaarneming");
+  await expect(missing.getByRole("link", { name: "Naar Bedrijfsdata" })).toHaveAttribute("href", "#bedrijfsdata");
+  // Het nieuwe snapshot ontstaat expliciet; Eerste analyse blijft bij dit ID.
+  snaps = [s2, s1];
+  await page.reload();
   await snapshots.getByRole("button", { name: "20 nov 2026", exact: true }).first().click();
   const added = snapshots.getByRole("article", { name: "Snapshot 20 nov 2026", exact: true });
   await expect(added).toContainText(taxReason, timeout);
+  for (const width of [375, 1280]) for (const colorScheme of ["light", "dark"]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ colorScheme });
+    const scope = added.locator('[data-label="Geldt voor"]');
+    await expect(scope).toHaveText("onderneming");
+    await expect(scope).toBeVisible();
+    if (width === 375) expect(await scope.evaluate((cell) => getComputedStyle(cell, "::before").content)).toContain("Geldt voor");
+    expect(await fits()).toBe(true);
+  }
   const proof = added.getByRole("link", { name: "belasting.pdf · pagina 22" });
   await expect(proof).toHaveAttribute("href", `/aandelen/${securityId}?document=${documentId}&positie=22&snapshot=${s2.id}`);
   await proof.click();
   const documents = page.getByRole("region", { name: "Documenten", exact: true });
   await expect(documents).toContainText(taxText, timeout);
   await expect(documents.getByRole("link", { name: taxUrl, exact: true })).toBeVisible(timeout);
-  console.log("GESLAAGD marktaanvulling: geladen Snapshots herleest na gereed; runsnapshot, reden, bron-URL en passage openen zonder paginavernieuwing");
+  await page.evaluate(() => { window.location.hash = "analyse"; });
+  await analyse.getByRole("button", { name: "Eerste analyse opstellen", exact: true }).click();
+  await expect(analyse).toContainText("Eerste analyse wordt opgesteld", timeout);
+  await expect(analyse.getByRole("button", { name: "Opnieuw opstellen", exact: true })).toHaveCount(0);
+  const before = reads.snapshots;
+  runs = [{ id: a, snapshot: s2, ouder: null }];
+  firstOrder = { ...firstOrder, status: "gereed", run_id: a, reden: null };
+  await expect(heading(1)).toBeVisible(timeout);
+  await expect.poll(() => reads.snapshots, timeout).toBeGreaterThan(before);
+  expect(firstOrder.snapshot_id).toBe(s2.id);
+  console.log("GESLAAGD marktimport: 503 en nieuwe taak in tabblad B laten A zijn eigen eindstatus tellen tot 6 van 6; rij toont nieuwste taak, ook na herladen; marktstatus-503 is geïsoleerd; bestaande knoppen beschikbaar; snapshot toont ontbreken en bronbewijs; Eerste analyse gebruikt startsnapshot");
+
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
@@ -675,6 +854,7 @@ async function documentDeletion(page) {
       state.present = false;
       return route.fulfill({ status: 204 });
     }
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
   const fits = (on) => on.evaluate(() => document.documentElement.scrollWidth === window.innerWidth);

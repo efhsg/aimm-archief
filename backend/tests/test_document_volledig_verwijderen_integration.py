@@ -116,6 +116,7 @@ def _document(runtime: Runtime, reader: ScriptedReader, security: Security) -> U
         security.id,
         ObservationInput("netto_omzet", "2025", "1234000000", "EUR", document, 2, "handmatig"),
         _NOW,
+        marktbegrip_lock=runtime.marktbegrip_lock,
     )
     use_cases.withdraw_observation(
         runtime.securities, runtime.evidence, security.id, handmatig.id, "proef"

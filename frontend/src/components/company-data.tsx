@@ -5,11 +5,11 @@ import type { PartReport, TodoPoint } from "@/components/dossier-overview";
 import type { CompanyFacts } from "@/components/dossier-setup";
 import { Badge, Loading, formatDate, formatDateTime, formatPeriod, groupDigits } from "@/components/ui";
 import {
-  ApiError, errorMessage, getCompanyData, getImportAvailability, getReports, importDataset,
-  importReports, isUnauthorized, type DatasetStatus, type ReportsStatus, type Security,
+  ApiError, errorMessage, getCompanyData, getImportAvailability, getReports, getMarketImport, getMarketImportTask, startMarketImport, importDataset,
+  importReports, isUnauthorized, type DatasetStatus, type ReportsStatus, type Security, type MarketImportState,
 } from "@/lib/api-client";
 
-const PARTS = ["eod", "div", "splits", "fundamentals", "esef"] as const;
+const PARTS = ["eod", "div", "splits", "fundamentals", "esef", "markt"] as const;
 type Part = typeof PARTS[number];
 // De korte uitleg per dataset, in de voetregel.
 const EXPLAIN = "Koersen: eod, 5 jaar tot de importdatum. Dividenden: vanaf 2016. Splitsingen: de " +
@@ -18,7 +18,7 @@ const EXPLAIN = "Koersen: eod, 5 jaar tot de importdatum. Dividenden: vanaf 2016
 type Outcome = "geslaagd" | "actueel" | "deels mislukt" | "mislukt" | "geblokkeerd" |
   "niet uitgevoerd" | "Importeren…" | "Uitkomst onbekend";
 type Result = { outcome: Outcome; reason?: string; needsRead?: boolean };
-type Local = { datasets: DatasetStatus[]; available: boolean; reports: ReportsStatus | null };
+type Local = { datasets: DatasetStatus[]; available: boolean; reports: ReportsStatus | null; market: MarketImportState | null };
 
 // De unieke geldige bronidentifier van vandaag en de notering waaronder die staat; de
 // import van de API kiest dezelfde notering.
@@ -32,7 +32,7 @@ export function source(security: Security, provider: string): { code: string; li
 }
 
 const NAME: Record<Part, string> = {
-  eod: "Koersen", div: "Dividenden", splits: "Splitsingen", fundamentals: "Fundamentals", esef: "ESEF",
+  eod: "Koersen", div: "Dividenden", splits: "Splitsingen", fundamentals: "Fundamentals", esef: "ESEF", markt: "Marktgegevens",
 };
 
 // Eén regel van de tabel, alleen uit wat de API levert. `failure`: de laatste poging als die
@@ -85,22 +85,26 @@ function esefRow(reports: ReportsStatus | null): Row {
   };
 }
 
-function rowsOf(local: Local, sourceListing: string | null): Record<Part, Row> {
+function rowsOf(local: Local, sourceListing: string | null): Record<Part, Row | null> {
   const find = (dataset: DatasetStatus["dataset"]) =>
     datasetRow(local.datasets.find((d) => d.dataset === dataset && d.listing_id === sourceListing));
   return { eod: find("eod"), div: find("div"), splits: find("splits"), fundamentals: find("fundamentals"),
-    esef: esefRow(local.reports) };
+    esef: esefRow(local.reports), markt: local.market && {
+      freshness: local.market.begrippen === 5 ? "current" : "missing",
+      range: `${local.market.begrippen} van 5 begrippen`, facts: local.market.feiten,
+      last: local.market.taak?.gestart ?? null, until: null, failure: null,
+    } };
 }
 
 // De statusregel (keuze 3): alleen de actualiteit per dataset, nooit eerdere pogingen.
-function statusText(rows: Record<Part, Row>): string {
-  const names = (freshness: Row["freshness"]) => PARTS.filter((part) => rows[part].freshness === freshness)
+function statusText(rows: Record<Part, Row | null>): string {
+  const names = (freshness: Row["freshness"]) => PARTS.filter((part) => rows[part]?.freshness === freshness)
     .map((part) => NAME[part]).join(", ");
   const missing = names("missing");
   const stale = names("stale");
   if (!missing && !stale) {
-    const last = PARTS.flatMap((part) => rows[part].last ?? []).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
-    return `Alle datasets actueel${last ? ` · laatste import ${formatDateTime(last)}` : ""}`;
+    const last = PARTS.flatMap((part) => rows[part]?.last ?? []).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
+    return `${rows.markt ? "Alle datasets" : "Bestaande datasets"} actueel${last ? ` · laatste import ${formatDateTime(last)}` : ""}`;
   }
   return [missing && `Ontbreekt: ${missing}.`, stale && `Verouderd: ${stale}.`].filter(Boolean).join(" ");
 }
@@ -148,6 +152,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
 }) {
   const [local, setLocal] = useState<Local | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [marketError, setMarketError] = useState<string | null>(null);
   const [results, setResults] = useState<Partial<Record<Part, Result>>>({});
   const [busy, setBusy] = useState(false);
   const [handled, setHandled] = useState<number | null>(null);
@@ -169,11 +174,19 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const setReading = (value: "reading" | "read" | "failed") => setReadState({ request, value });
 
   async function read(signal: AbortSignal): Promise<Local> {
-    const [datasets, available, reports] = await Promise.all([
+    const [datasets, available, reports, market] = await Promise.all([
       getCompanyData(security.id, signal), getImportAvailability(security.id, signal),
       esef ? getReports(security.id, signal) : Promise.resolve(null),
+      getMarketImport(security.id, signal).then((market) => {
+        if (!signal.aborted) setMarketError(null);
+        return market;
+      }).catch((failure) => {
+        if (isUnauthorized(failure)) throw failure;
+        if (!signal.aborted) setMarketError(errorMessage(failure));
+        return null;
+      }),
     ]);
-    return { datasets, available, reports };
+    return { datasets, available, reports, market };
   }
   useEffect(() => {
     const controller = new AbortController();
@@ -193,6 +206,26 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [security.id, esef, eodhd]);
 
+  const marketBusy = local?.market?.taak?.status === "bezig";
+  const marketUnknown = local?.market === null;
+  useEffect(() => {
+    if (!marketBusy && !marketUnknown) return;
+    const controller = new AbortController();
+    const timer = window.setInterval(() => {
+      getMarketImport(security.id, controller.signal).then((market) => {
+        if (controller.signal.aborted) return;
+        setLocal((old) => old && { ...old, market });
+        setMarketError(null);
+        if (market.taak?.status !== "bezig") callbacks.current.onChanged?.();
+      }).catch((failure) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(failure)) callbacks.current.onLocked();
+        else setMarketError(errorMessage(failure));
+      });
+    }, 2000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [security.id, marketBusy, marketUnknown]);
+
   useEffect(() => {
     if (reading === "failed") callbacks.current.onReport?.({ points: [], failed: true });
     else if (local) callbacks.current.onReport?.({ points: points(local, eodhd, eodhdListing),
@@ -204,6 +237,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   function blocked(part: Part): string | undefined {
     if (part === "esef") return esef ? undefined : "Geen geldige ESEF-identifier";
     if (!eodhd) return "Geen geldige EODHD-identifier";
+    if (part === "markt") return;
     if (!local?.available) return "EODHD-sleutel ontbreekt in de API";
   }
 
@@ -250,7 +284,22 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
         setResults((old) => ({ ...old, [part]: { outcome: "Importeren…" } }));
         try {
           let result: Result;
-          if (part === "esef") {
+          if (part === "markt") {
+            let task = await startMarketImport(security.id, new AbortController().signal);
+            setLocal((old) => old && { ...old, market: old.market && { ...old.market, taak: task } });
+            while (task.status === "bezig") {
+              await new Promise((resolve) => window.setTimeout(resolve, 2000));
+              try {
+                task = await getMarketImportTask(security.id, task.id, new AbortController().signal);
+                setMarketError(null);
+              } catch (failure) {
+                if (isUnauthorized(failure)) throw failure;
+                // De start is geaccepteerd. Alleen de eindstatus van deze taak telt mee.
+                setMarketError(errorMessage(failure));
+              }
+            }
+            result = { outcome: task.status, reason: task.reden ?? undefined };
+          } else if (part === "esef") {
             const response = await importReports(security.id, new AbortController().signal);
             const failures = response.outcomes.filter((o) => o.error || o.record?.outcome === "failed");
             result = { outcome: response.outcomes.length === 0 ? "mislukt" : failures.length
@@ -309,7 +358,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const rows = local && reading === "read" ? rowsOf(local, eodhdListing) : null;
   return <section aria-label="Bedrijfsdata" className="card">
     <div className="card-h"><h3>Bedrijfsdata</h3>
-      {local && <button disabled={busy || allBlocked || PARTS.some((p) => results[p]?.needsRead)}
+      {local && <button disabled={busy || marketBusy || allBlocked || PARTS.some((p) => results[p]?.needsRead)}
         onClick={() => void run(PARTS)}>Alle bedrijfsdata importeren</button>}</div>
     {(local || error) && <div className="card-status card-foot">
       <p className="status-line">{rows && reading === "read" ? statusText(rows)
@@ -321,7 +370,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
       {error && <p role="alert">{error}</p>}
       {local && allBlocked && <p>Bevestig eerst een bronidentifier; voor EODHD is ook de API-sleutel nodig.</p>}
       {/* Alleen na een import in deze sessie: de samenvatting, letterlijk zoals voorheen. */}
-      {handled !== null && <p role="status">Afgehandeld: {handled} van 5</p>}
+      {handled !== null && <p role="status">Afgehandeld: {handled} van 6</p>}
       {!busy && handled !== null && <p>{complete ? "De afgesproken import is afgerond." :
         "De import is niet volledig afgerond; bekijk de uitkomsten per onderdeel."}</p>}
       {!busy && handled !== null && <p aria-label="Samenvatting import">
@@ -339,13 +388,15 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           const row = rows?.[part];
           const cause = blocked(part);
           // De ontbrekende sleutel komt uit de lezing en geldt alleen bij een geldige stand.
-          const shownCause = rows || part === "esef" || !eodhd ? cause : undefined;
-          const result = results[part];
+          const shownCause = rows || part === "esef" || part === "markt" || !eodhd ? cause : undefined;
+          const task = part === "markt" ? local.market?.taak : null;
+          const result = task ? { outcome: task.status, reason: task.reden ?? undefined } : results[part];
           return <tr key={part}>
             <td><strong>{NAME[part]}</strong>
               {shownCause ? <Badge>geblokkeerd</Badge> : row && row.freshness !== "current" &&
                 <Badge>{row.freshness === "missing" ? "ontbreekt" : "verouderd"}</Badge>}
               {shownCause && <span className="cell-sub">{shownCause}</span>}
+              {part === "markt" && marketError && <span role="alert" className="cell-sub">Status Marktgegevens onbekend: {marketError}</span>}
               {row?.failure && <span className="cell-sub">{row.failure}</span>}
               {result && <span role="status" className="cell-sub">{result.outcome}
                 {result.reason && <> · {result.reason}</>}</span>}
@@ -357,15 +408,15 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
             <td className="stack-action">
               {part === "esef" && !esef
                 ? <a href="#gegevens" onClick={onIdentity}>Rapportage-identiteit zoeken</a>
-                : <button className="btn-sm" disabled={busy || !!cause || result?.needsRead}
+                : <button className="btn-sm" disabled={busy || (part === "markt" && marketBusy) || !!cause || results[part]?.needsRead}
                   onClick={() => void run([part])}>{result ? "Opnieuw proberen" : "Importeren"}</button>}
-              {result?.needsRead && <button className="btn-sm" disabled={busy}
+              {results[part]?.needsRead && <button className="btn-sm" disabled={busy}
                 onClick={() => void reread(part)}>Status opnieuw lezen</button>}
             </td></tr>;
         })}</tbody>
       </table></div>}
     <div className="card-note">
-      <p>Importeren haalt gegevens op bij EODHD en ESEF en slaat ze lokaal op. Welke waarden tellen, bepaal je
+      <p>Importeren haalt gegevens op bij EODHD, ESEF en openbare marktbronnen en slaat ze lokaal op. Welke waarden tellen, bepaal je
         in Bevestiging. <a href="#bevestiging" onClick={() => callbacks.current.onChanged?.()}>Gegevens controleren</a></p>
       <p>{EXPLAIN}</p>
     </div>

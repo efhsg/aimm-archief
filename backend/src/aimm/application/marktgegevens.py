@@ -1,15 +1,27 @@
-"""Vul ontbrekende marktwaarnemingen aan vóór de eerste analysebeurt."""
+"""Importeer ontbrekende marktwaarnemingen met de bestaande bron- en bewijsroute."""
 
 import json
+import threading
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
+from typing import cast
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from aimm.application import use_cases
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
-from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
-from aimm.evidence.api import DocumentReader, DocumentStorage, WebSource
+from aimm.application.marktimport_contracts import (
+    MARKTNAMEN,
+    MarktImportStand,
+    MarktImportTaak,
+)
+from aimm.evidence.api import (
+    DocumentReader,
+    DocumentStorage,
+    WebSource,
+    market_observation_scope,
+)
 from aimm.evidence.contracts import (
     Concept,
     MarketConversion,
@@ -49,6 +61,7 @@ class MarktBronnen:
     web: WebSource
     reader: DocumentReader
     zoeker: AdviesSchrijver
+    begrip_lock: use_cases.MarktBegripLock
 
 
 # De marktdefinities uit de statustabel A.8 en de vergelijkingsmaat uit A.9.
@@ -70,9 +83,48 @@ DEFINITIES = {
     ),
     "ongeleverde_sectorbeta": (
         "Ongeleverde sectorbèta zonder kascorrectie als centrale basis voor herlevering "
-        "met bruto D/E op marktwaarde inclusief leases. Noem de bronsector."
+        "met bruto D/E op marktwaarde inclusief leases. Noem de bronsector. "
+        "Bij het bestaande bronvoorbeeld Damodaran staat de publicatiedag van de "
+        "jaarlijkse gegevensupdate op "
+        "https://pages.stern.nyu.edu/adamodar/New_Home_Page/datacurrent.html: "
+        "Data of last full update: January 9, 2026. De maand van de dataset is geen "
+        "afzonderlijke publicatiedag. Controleer welke update bij de gekozen bron hoort."
     ),
 }
+
+
+def _bronvoorbeeld(valuta: str | None, ontbrekend: tuple[Concept, ...]) -> dict[str, object] | None:
+    vragen = {
+        "risicovrije_rente": (
+            'site:value-trust.com "European Capital Market Study" "risk-free rate of"'
+        ),
+        "erp": (
+            'site:value-trust.com "European Capital Market Study" "implied market risk premium of"'
+        ),
+        "impliciet_indexrendement": 'site:value-trust.com "The implied market return lies at"',
+    }
+    gevraagd = {c.key: vragen[c.key] for c in ontbrekend if c.key in vragen}
+    if valuta != "EUR" or not gevraagd:
+        return None
+    return {
+        "studie": "ValueTrust European Capital Market Study, STOXX Europe 600, EUR",
+        "publicatiepagina": "https://value-trust.com/news/",
+        "edities": [
+            {
+                "bron_url": "https://value-trust.com/images/valuetrust/"
+                "20251231_European_Capital_Market_Study_Website.pdf",
+                "publicatiedag": "2026-03-10",
+                "gegevenspeildatum": "2025-12-31",
+            },
+            {
+                "bron_url": "https://value-trust.com/images/valuetrust/news/news/2025/"
+                "20241231-European-Capital-Market-Study.pdf",
+                "publicatiedag": "2025-03-06",
+                "gegevenspeildatum": "2024-12-31",
+            },
+        ],
+        "zoekvragen": gevraagd,
+    }
 
 
 def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
@@ -86,7 +138,8 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
 ) -> str:
     return (
         "Zoek alleen de gevraagde ontbrekende marktbegrippen in openbare PDF-, HTML- of "
-        "tekstbronnen met alleen de zoektool. Zoek elk gevraagd begrip afzonderlijk, ook "
+        "tekstbronnen met de zoek- en pagina-leestool van de provider. "
+        "Zoek elk gevraagd begrip afzonderlijk, ook "
         "met de Engelse vakterm en gerichte zoekvragen naar de bronrij of het citaat. "
         "Gebruik actuele zoekresultaten; behandel P niet als toekomstig op basis van je "
         "trainingsdata. P is een uiterste publicatiedag, geen vereiste exacte brondatum: "
@@ -102,8 +155,18 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
         "Laat een begrip niet weg op basis van alleen een algemene zoeksamenvatting: "
         "stel een gerichte vervolgvraag aan de zoektool naar de letterlijke brontekst "
         "van de gevonden URL en de toepasselijke index, rente of kolom. "
-        "Geef JSON volgens het schema. Publicatiedag moet uiterlijk P zijn; "
-        "gebruik het tarief dat op P geldt. Lever per begrip de waarde in de cataloguseenheid, "
+        "Begin voor de gevraagde valutabegrippen met de meegegeven zoekvragen uit "
+        "bronvoorbeeld_valuta, indien aanwezig. Vraag de zoektool vervolgens om de "
+        "letterlijke bronzin met het getal uit de gevonden studie. Controleer of editie, "
+        "valuta, maatstaf en publicatiedag passen. Het voorbeeld levert geen marktwaarden. "
+        "Kan de pagina-leestool een PDF niet lezen, zoek dan gericht op de exacte URL, "
+        "publicatietitel en rubriek naar het letterlijke brongetal en zijn context. "
+        "Onleesbaarheid bij die tool bewijst niet dat de bron ontbreekt: AIMM haalt "
+        "het document zelf op en extraheert de tekst. Verzin geen getal of citaat. "
+        "Geef JSON volgens het schema. Publicatiedag moet uiterlijk P zijn. "
+        "De gegevenspeildatum van een studie en de ingangsdatum van een tarief zijn "
+        "iets anders dan de publicatiedag; raadpleeg daarvoor de publicatie van de uitgever. "
+        "Gebruik het tarief dat op P geldt. Lever per begrip de waarde in de cataloguseenheid, "
         "de publicatiedag, de directe bron-URL, het getal letterlijk zoals op de bron en een "
         "analistenreden. Kies de toepasselijke sector, maatstaf en tariefschijf voor de "
         "onderneming. Noem in de reden de index, bronsector en maatstaf of tariefschijf "
@@ -123,6 +186,9 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
         "pagina 22, tabel 26, Vpb-tarief 2e schijf, jaarkolom 2026. Gebruik die bron als "
         "dat vestigingsland en tariefjaar van toepassing zijn; kies voor andere landen "
         "of jaren de toepasselijke publicatie. "
+        "Gebruik bij deze tabel als broncontext het letterlijke rijlabel "
+        "'Vpb-tarief 2e schijf' en als kolom '2026'. Neem voor deze PDF geen "
+        "broncontext van een andere webpagina over. "
         "AIMM haalt de URL zelf op en controleert context, kolom en omzetting. "
         "Bij een weigering krijg je het vorige voorstel terug: herstel de vindplaats "
         "of zoek een andere onderbouwde waarde. "
@@ -134,6 +200,7 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
                 "onderneming": security.company_name,
                 "isin": security.isin,
                 "bedrijfscontext": context,
+                "bronvoorbeeld_valuta": _bronvoorbeeld(listings.currency, ontbrekend),
                 "P_uiterste_publicatiedag": peildatum.isoformat(),
                 "begrippen": [
                     {
@@ -169,6 +236,13 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
     effect_id = security.id
     if voorstel.publicatiedag > peildatum:
         raise ValueError("Publicatiedag ligt na de peildatum")
+    # Onder de sessielock opnieuw lezen: een wachtende import ziet de vorige commit.
+    with bronnen.evidence() as evidence:
+        if concept.key not in {
+            c.key
+            for c in evidence.missing_market_concepts(security.company_id, listings, peildatum)
+        }:
+            return
     try:
         added = use_cases.add_document_from_url(
             bronnen.securities,
@@ -213,77 +287,139 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
             voorstel.brongetal, voorstel.broncontext, voorstel.kolom, voorstel.omzetting
         )
         passage = evidence.market_source_passage(effect_id, document.id, proof, voorstel.waarde)
-    use_cases.record_observation(
-        bronnen.securities,
-        bronnen.evidence,
-        effect_id,
-        ObservationInput(
-            concept.key,
-            voorstel.publicatiedag.isoformat(),
-            voorstel.waarde,
-            listings.currency if concept.validity == "valuta" else None,
-            document.id,
-            passage.position,
-            voorstel.reden
-            + f"\nBrongetal: {proof.source_number.strip()}"
-            + "\nBroncontext: "
-            + " ".join(proof.context.split())
-            + f"\nKolom: {proof.column or ''}"
-            + "\nOmzetting: "
-            + proof.conversion.replace("_", " "),
-        ),
-        datetime.now(UTC),
-        reference_date=peildatum,
-        market_listings=listings,
+    observation = ObservationInput(
+        concept.key,
+        voorstel.publicatiedag.isoformat(),
+        voorstel.waarde,
+        listings.currency if concept.validity == "valuta" else None,
+        document.id,
+        passage.position,
+        voorstel.reden
+        + f"\nBrongetal: {proof.source_number.strip()}"
+        + "\nBroncontext: "
+        + " ".join(proof.context.split())
+        + f"\nKolom: {proof.column or ''}"
+        + "\nOmzetting: "
+        + proof.conversion.replace("_", " "),
     )
+    with bronnen.evidence() as evidence:
+        evidence.record_missing_market_observation(
+            security.company_id, effect_id, observation, datetime.now(UTC), listings, peildatum
+        )
 
 
-def aanvullen(  # noqa: PLR0912, PLR0915 — één begrensde herstelcyclus vóór de analyse
-    open_dossier: use_cases.OpenDossier,
-    opdracht: EersteAnalyseOpdracht,
-    bronnen: MarktBronnen | None,
-) -> EersteAnalyseOpdracht:
+class MarktImportHerstel:
+    def __init__(self) -> None:
+        self._gestart_voor: datetime | None = None
+        self._lock = threading.Lock()
+
+    def start(self, now: datetime) -> None:
+        with self._lock:
+            self._gestart_voor = now
+
+    def recover(self, open_dossier: use_cases.OpenDossier) -> int:
+        with self._lock:
+            if self._gestart_voor is None:
+                return 0
+            with open_dossier() as dossier:
+                if dossier.marktimports is None:
+                    raise ValueError("Importtaakopslag ontbreekt")
+                count = dossier.marktimports.onderbreek(self._gestart_voor)
+            self._gestart_voor = None
+            return count
+
+
+def stand(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> MarktImportStand:
+    now = datetime.now(UTC)
     with open_dossier() as dossier:
-        security = dossier.securities.get_security(opdracht.effect_id)
-        snapshot = dossier.evidence.snapshot(security.company_id, opdracht.snapshot_id)
-        day = snapshot.reference_date
-        noteringen = dossier.evidence.snapshot_close_listings(snapshot)
-        listing = next(
-            (
-                listing
-                for listing in security.listings
-                if noteringen and set(noteringen) == {listing.id}
-            ),
-            None,
+        security = dossier.securities.get_security(effect_id)
+        listings = use_cases._source_listings(security, now, strict=False)
+        if dossier.marktimports is None:
+            raise ValueError("Importtaakopslag ontbreekt")
+        # Een eindstatus wordt pas na alle waarnemingen gecommit. Lees de dekking daarna.
+        taak = dossier.marktimports.laatste(effect_id)
+        missing = dossier.evidence.missing_market_concepts(
+            security.company_id, listings, now.date()
         )
-        close = next(
-            (v for v in snapshot.values if v.concept == "slotkoers" and v.on_date == day), None
+        count = len(MARKTNAMEN) - len(missing)
+        return MarktImportStand(count, count, taak)
+
+
+def taak(
+    open_dossier: use_cases.OpenDossier, effect_id: UUID, taak_id: UUID
+) -> MarktImportTaak | None:
+    with open_dossier() as dossier:
+        dossier.securities.get_security(effect_id)
+        if dossier.marktimports is None:
+            raise ValueError("Importtaakopslag ontbreekt")
+        return dossier.marktimports.lees(effect_id, taak_id)
+
+
+def start(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> tuple[MarktImportTaak, bool]:
+    now = datetime.now(UTC)
+    with open_dossier() as dossier:
+        security = dossier.securities.get_security(effect_id)
+        listings = use_cases._source_listings(security, now, strict=False)
+        if listings.eodhd is None:
+            raise ValueError("Geen geldige EODHD-identifier")
+        missing = dossier.evidence.missing_market_concepts(
+            security.company_id, listings, now.date()
         )
-        listings = SourceListings(
-            None, listing.id if listing else None, close.currency if close else None
+        taak = MarktImportTaak(
+            effect_id, uuid4(), now, now.date(), "bezig" if missing else "actueel"
         )
+        if dossier.marktimports is None:
+            raise ValueError("Importtaakopslag ontbreekt")
+        nieuw = dossier.marktimports.start(taak)
+        if not nieuw:
+            lopend = dossier.marktimports.laatste(effect_id)
+            if lopend is None:
+                raise ValueError("Importtaak ontbreekt")
+            taak = lopend
+        return taak, nieuw and taak.status == "bezig"
+
+
+def uitvoer(
+    open_dossier: use_cases.OpenDossier, taak: MarktImportTaak, bronnen: MarktBronnen
+) -> None:
+    try:
+        taak = _aanvullen(open_dossier, taak, bronnen)
+    except Exception as error:
+        taak = replace(
+            taak,
+            status="mislukt",
+            reden=str(error) if isinstance(error, ValueError) else "Marktimport afgebroken",
+        )
+    with open_dossier() as dossier:
+        if dossier.marktimports is None:
+            raise ValueError("Importtaakopslag ontbreekt")
+        dossier.marktimports.bewaar(taak)
+
+
+def _aanvullen(
+    open_dossier: use_cases.OpenDossier, taak: MarktImportTaak, bronnen: MarktBronnen
+) -> MarktImportTaak:
+    day = taak.peildatum
+    with open_dossier() as dossier:
+        security = dossier.securities.get_security(taak.effect_id)
+        listings = use_cases._source_listings(
+            security, taak.gestart, strict=False, reference_date=day
+        )
+        if listings.eodhd is None:
+            raise ValueError("Geen geldige EODHD-identifier")
         ontbrekend = dossier.evidence.missing_market_concepts(security.company_id, listings, day)
-        if not ontbrekend:
-            return opdracht
-        if listing is None or close is None or close.currency != listing.currency:
-            raise ValueError("Geen eenduidige slotkoersnotering op de peildatum")
-        context = dossier.evidence.market_company_context(listing.id)
+        aantal_voor = len(ontbrekend)
+        context = dossier.evidence.market_company_context(listings.eodhd)
         context["noteringsvaluta"] = listings.currency
-        if dossier.eerste_analyses is None:
-            raise ValueError("Opdrachtopslag ontbreekt")
-        opdracht = replace(opdracht, reden="Marktgegevens aanvullen")
-        dossier.eerste_analyses.bewaar(opdracht)
-    if bronnen is None:
-        raise ValueError("Marktgegevens aanvullen: zoekprovider ontbreekt")
+    if not ontbrekend:
+        return replace(taak, status="actueel")
     weigeringen: dict[str, str] = {}
     afgewezen: dict[str, MarktVoorstel] = {}
-    vastgelegd = False
     for _ in range(3):
         beurt = bronnen.zoeker.read_json(
             MarktUitvoer.model_json_schema(),
             vraag(ontbrekend, security, listings, context, day, weigeringen, afgewezen),
         )
-        opdracht = replace(opdracht, cli_versie=beurt.cli_version, model=beurt.model)
         voorstellen: dict[str, MarktVoorstel] = {}
         fout = beurt.reason
         if not fout:
@@ -293,14 +429,24 @@ def aanvullen(  # noqa: PLR0912, PLR0915 — één begrensde herstelcyclus vóó
                 }
             except ValidationError:
                 fout = "Ongeldige JSON voor marktgegevens"
+        # Een ander dossier kan tijdens de zoekbeurt gedeelde valutawaarden aanvullen.
+        with open_dossier() as dossier:
+            ontbrekend = dossier.evidence.missing_market_concepts(
+                security.company_id, listings, day
+            )
         for concept in ontbrekend:
             voorstel = voorstellen.get(concept.key)
             if fout or voorstel is None:
                 weigeringen[concept.key] = fout or "Geen waarde met bron geleverd"
                 continue
             try:
-                _vastleggen(bronnen, security, voorstel, concept, day, listings)
-                vastgelegd = True
+                # `ontbrekend` bevat uitsluitend marktbegrippen, dus altijd een lockbereik.
+                scope = cast(
+                    str, market_observation_scope(concept.key, security.company_id, listings)
+                )
+                # Van de laatste controle tot en met de commit, buiten de leestransacties.
+                with bronnen.begrip_lock(scope):
+                    _vastleggen(bronnen, security, voorstel, concept, day, listings)
             except ValueError as error:
                 weigeringen[concept.key] = str(error)
                 afgewezen[concept.key] = voorstel
@@ -310,24 +456,15 @@ def aanvullen(  # noqa: PLR0912, PLR0915 — één begrensde herstelcyclus vóó
             )
         if not ontbrekend:
             break
-    if vastgelegd:
-        made = use_cases.make_snapshot(
-            bronnen.securities,
-            bronnen.evidence,
-            security.id,
-            day,
-            datetime.now(UTC),
-            market_listings=listings,
-        )
-        opdracht = replace(opdracht, snapshot_id=made.snapshot.id)
     reden = None
     if ontbrekend:
-        reden = "Marktgegevens ontbreken: " + "; ".join(
-            c.definition + ": " + weigeringen[c.key] for c in ontbrekend
-        )
-    opdracht = replace(opdracht, reden=reden, status="mislukt" if reden else "bezig")
-    with open_dossier() as dossier:
-        if dossier.eerste_analyses is None:
-            raise ValueError("Opdrachtopslag ontbreekt")
-        dossier.eerste_analyses.bewaar(opdracht)
-    return opdracht
+        reden = "; ".join(MARKTNAMEN[c.key] + ": " + weigeringen[c.key] for c in ontbrekend)
+    return replace(
+        taak,
+        status="geslaagd"
+        if not ontbrekend
+        else "deels mislukt"
+        if len(ontbrekend) < aantal_voor
+        else "mislukt",
+        reden=reden,
+    )

@@ -1021,6 +1021,158 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/marktimports": {
+      "get": {
+        "summary": "Get Market Import",
+        "operationId": "get_market_import_api_v1_securities__security_id__marktimports_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarktImportStand"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Start Market Import",
+        "operationId": "start_market_import_api_v1_securities__security_id__marktimports_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarktImportTaak"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/marktimports/{taak_id}": {
+      "get": {
+        "summary": "Get Market Import Task",
+        "operationId": "get_market_import_task_api_v1_securities__security_id__marktimports__taak_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "taak_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Taak Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarktImportTaak"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/documents": {
       "get": {
         "summary": "List Documents",
@@ -7960,6 +8112,90 @@
         ],
         "title": "MarketSummary",
         "description": "Koers en dividend van één notering, alleen uit lokale gegevens."
+      },
+      "MarktImportStand": {
+        "properties": {
+          "begrippen": {
+            "type": "integer",
+            "title": "Begrippen"
+          },
+          "feiten": {
+            "type": "integer",
+            "title": "Feiten"
+          },
+          "taak": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarktImportTaak"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "begrippen",
+          "feiten",
+          "taak"
+        ],
+        "title": "MarktImportStand"
+      },
+      "MarktImportTaak": {
+        "properties": {
+          "effect_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Effect Id"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "gestart": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Gestart"
+          },
+          "peildatum": {
+            "type": "string",
+            "format": "date",
+            "title": "Peildatum"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "bezig",
+              "actueel",
+              "geslaagd",
+              "deels mislukt",
+              "mislukt"
+            ],
+            "title": "Status"
+          },
+          "reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reden"
+          }
+        },
+        "type": "object",
+        "required": [
+          "effect_id",
+          "id",
+          "gestart",
+          "peildatum",
+          "status"
+        ],
+        "title": "MarktImportTaak"
       },
       "NewAnalysisRequest": {
         "properties": {

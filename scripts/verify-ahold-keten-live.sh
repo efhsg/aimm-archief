@@ -35,7 +35,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 # --acceptatie draaien de stappen die de map van PROMPTMANAGER_TASK_PATH noemen, met hun
 # afhankelijkheden; noemt geen stap die map, dan de Ahold-ouderrun.
 stappen='
-marktaanvulling nee 05-marktgegevens-aanvullen -
+marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid -
 eersteanalyse   ja 02-eerste-analyse-opstellen marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
@@ -297,6 +297,13 @@ sluit_toegang() {
 }
 scratch=$(mktemp -d "$root/artifacts/.$verify_name-XXXXXX")
 
+# Hetzelfde inclusieve venster als Evidence.snapshot_close / make_snapshot.
+slotkoers_bruikbaar() {
+    koers=$(date -u -d "$1" +%s 2>/dev/null) || return 1
+    peil=$(date -u -d "$2" +%s) || return 1
+    [ -n "$1" ] && [ "$koers" -le "$peil" ] && [ "$koers" -ge "$((peil - 7 * 86400))" ]
+}
+
 basis_bron=koud
 if [ -n "$acceptatie" ]; then
     instellingen=$(basis_instellingen) || fail "kan de instellingen van de basisimport niet bepalen"
@@ -307,6 +314,9 @@ if [ -n "$acceptatie" ]; then
         reden="geen momentopname voor sleutel $sleutel"
     elif [ $(($(date +%s) - $(cat "$opname/gemaakt"))) -ge 604800 ]; then
         reden="momentopname $sleutel is ouder dan zeven dagen"
+    elif printf '%s\n' "$selectie" | grep -qw marktaanvulling &&
+        ! slotkoers_bruikbaar "$(cat "$opname/slotkoersdag" 2>/dev/null)" "$(date -u +%F)"; then
+        reden="marktimport vereist een basis met een bruikbare slotkoers voor vandaag"
     else
         basis_bron=warm
         reden="momentopname $sleutel van $(date -u -d "@$(cat "$opname/gemaakt")" +%FT%TZ)"
@@ -350,6 +360,27 @@ if [ "$basis_bron" = koud ] && [ -n "$acceptatie" ]; then
             { rm -rf "$nieuw"; fail "momentopname bevat een geheim; niet bewaard"; }
     done
     vingerafdruk "$nieuw/database.sql" "$nieuw/documenten.lijst" "$nieuw/toetsinvoer" >"$nieuw/vingerafdruk"
+    dc exec -T api python -c '
+import sys
+from datetime import UTC, datetime
+from uuid import UUID
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application import use_cases
+runtime = Runtime(load_settings())
+try:
+    now = datetime.now(UTC)
+    security = UUID(sys.argv[1])
+    with runtime.securities() as securities:
+        effect = securities.get_security(security)
+    listings = use_cases._source_listings(effect, now, strict=False)
+    with runtime.evidence() as evidence:
+        found = evidence.snapshot_close(listings.eodhd, now.date())
+    if found is not None and found[1].close is not None:
+        print(found[1].trade_date.isoformat())
+finally:
+    runtime.dispose()
+' "$security_id" >"$nieuw/slotkoersdag" || fail "slotkoerscontrole van de basis mislukt"
     date +%s >"$nieuw/gemaakt"
     # Pas na het hernoemen bestaat de opname onder haar sleutel; een afgebroken opslag laat
     # alleen een .nieuw-map achter en de volgende aanroep bouwt koud op.
@@ -444,7 +475,7 @@ stap_marktbegrippen() {
 }
 
 stap_marktaanvulling() {
-    begin "Eerste analyse met vijf zelf opgehaalde marktbronnen"
+    begin "Marktimport, snapshot op vandaag en Eerste analyse met vijf opgehaalde marktbronnen"
     CLAUDE_CODE_OAUTH_TOKEN=$claude_token
     AIMM_AI_PROVIDER=claude
     export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
@@ -527,7 +558,8 @@ for jaar, posten in (("2025", (261000000, 2564000000, 1944000000)),
     for begrip, getal in zip(("betaalde_rente_buiten_cfo", "capex_totaal", "leasebetalingen"), posten):
         if begrip != "betaalde_rente_buiten_cfo":
             w = use_cases.record_observation(runtime.securities, runtime.evidence, effect,
-                ObservationInput(begrip, jaar, str(getal), "EUR", doc.id, 17, bron), nu())
+                ObservationInput(begrip, jaar, str(getal), "EUR", doc.id, 17, bron), nu(),
+                marktbegrip_lock=runtime.marktbegrip_lock)
         overzicht = use_cases.confirmation(runtime.securities, runtime.evidence, effect, nu()).overview
         rij = next(r for r in overzicht.rows if r.concept == begrip
                    and r.period is not None and r.period.label == jaar)
@@ -732,7 +764,6 @@ assert done.search is not None and done.search.status == "gereed", done
 for label in stale.missing:
     candidates = [c for c in done.search.candidates if c.period == label]
     assert any(c.outcome == "toegevoegd" and c.document_id for c in candidates), (label, candidates)
-with runtime.evidence() as evidence:
 runtime.dispose()
 PYTHON
     # Alleen het zoekproces krijgt het token. Een subshell voorkomt dat een fout de
@@ -1922,7 +1953,8 @@ try:
     # Q4-bericht biedt voor dezelfde combinatie een andere documentwaarde.
     waarneming = use_cases.record_observation(runtime.securities, runtime.evidence, effect,
         ObservationInput("netto_omzet", "2025", "1000", "EUR", upload.id, 2,
-                         "Proefwaarneming acceptatie R2"), nu())
+                         "Proefwaarneming acceptatie R2"), nu(),
+        marktbegrip_lock=runtime.marktbegrip_lock)
     use_cases.record_choice(runtime.securities, runtime.evidence, effect,
         ChoiceInput("netto_omzet", "2025", "document", "Proefkeuze acceptatie R2",
                     origin=str(waarneming.id)), nu())

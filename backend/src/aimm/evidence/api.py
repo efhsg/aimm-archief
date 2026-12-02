@@ -1002,6 +1002,22 @@ def is_market_concept(key: str) -> bool:
     return key in MARKET_KEYS
 
 
+def market_observation_scope(
+    key: str, company_id: UUID, listings: SourceListings | None
+) -> str | None:
+    """Lockbereik uit de catalogus en de opgeloste slotkoersvaluta of onderneming.
+
+    Geen marktbegrip geeft None. Een ontbrekende valuta blijft bij vastleggen onder
+    de bestaande waarnemingsvalidatie vallen.
+    """
+    if not is_market_concept(key):
+        return None
+    concept = _CONCEPTS[key]
+    currency = None if listings is None else listings.currency
+    scope = currency if concept.validity == "valuta" else str(company_id)
+    return f"{scope}|{concept.key}"
+
+
 def _check_observation(observation: ObservationInput) -> _CheckedValue:  # noqa: PLR0912 — validatieregels
     """Toets wat zonder opslag te toetsen is: reden, begrip, getal, teken, valuta en positie.
 
@@ -1809,6 +1825,27 @@ class Evidence:
             raise DocumentNotFoundError
         return found[0]
 
+    def record_missing_market_observation(  # noqa: PLR0913, PLR0917 — expliciete broncontext
+        self,
+        company_id: UUID,
+        security_id: UUID,
+        observation: ObservationInput,
+        now: datetime,
+        listings: SourceListings,
+        day: date,
+    ) -> ManualObservation | None:
+        """Importeer alleen als het begrip nog ontbreekt.
+
+        De aanroeper houdt de marktbegripsessielock al vast vanaf de laatste controle
+        vóór bronophaling tot na de commit van deze korte transactie.
+        """
+        concept = _CONCEPTS.get(observation.concept)
+        if concept is None or concept.key not in MARKET_KEYS:
+            raise InvalidObservationError("Geen marktbegrip")
+        if concept not in self.missing_market_concepts(company_id, listings, day):
+            return None
+        return self.record_observation(company_id, security_id, observation, now, listings)
+
     def record_observation(
         self,
         company_id: UUID,
@@ -1825,6 +1862,8 @@ class Evidence:
         zodat een gelijktijdige verwijdering de verwijzing ziet. Bij een correctie komt de
         betwiste waarde uit de ESEF- en EODHD-waarden die Evidence van `listings` leest;
         `listings` is dan verplicht. Ongeldig geeft InvalidObservationError en legt niets vast.
+        Bij marktbegrippen houdt de aanroeper de sessielock voor `market_observation_scope`
+        al vóór deze transactie vast, tot na commit of rollback.
         """
         if observation.corrects is not None and listings is None:
             raise ValueError("Een correctie vraagt de noteringen per bronsoort")
@@ -2053,6 +2092,11 @@ class Evidence:
         keys = {item.concept for item in missing}
         return tuple(concept for concept in MARKET_CONCEPTS if concept.key in keys)
 
+    def missing_snapshot_market_concepts(self, snapshot: Snapshot) -> tuple[Concept, ...]:
+        """Lees uitsluitend de onveranderlijke marktselectie van dit snapshot."""
+        present = {value.concept for value in snapshot.values}
+        return tuple(concept for concept in MARKET_CONCEPTS if concept.key not in present)
+
     def market_company_context(self, listing_id: UUID) -> dict[str, str | None]:
         """Land en sector uit de lokaal geïmporteerde fundamentals; geen bronophaling."""
         record = self._store.last_import(listing_id, "fundamentals", successful=True)
@@ -2078,9 +2122,19 @@ class Evidence:
         if not expected.is_finite() or market_source_value(proof) != expected:
             raise InvalidObservationError("Waarde komt niet overeen met brongetal en omzetting")
         self.extraction_source(security_id, document_id)
-        for position, text in enumerate(self._store.passages(document_id), 1):
-            if supports_market_number(text, proof):
-                return DocumentPassage(document_id, position, text)
+        candidates = [
+            DocumentPassage(document_id, position, text)
+            for position, text in enumerate(self._store.passages(document_id), 1)
+            if supports_market_number(text, proof)
+        ]
+        if candidates:
+            # Hetzelfde getal kan op meer rijen staan. Toon bij voorkeur de opgegeven
+            # broncontext; de bestaande getalcontrole en haar weigeringen blijven gelijk.
+            context = " ".join(proof.context.split()).casefold()
+            return next(
+                (p for p in candidates if context in " ".join(p.text.split()).casefold()),
+                candidates[0],
+            )
         raise InvalidObservationError("Geen passage met het brongetal in de opgehaalde bron")
 
     def _market_rows(
@@ -2479,13 +2533,7 @@ class Evidence:
         if "slotkoers" not in occupied:
             # Elke geslaagde koersimport telt, niet alleen de nieuwste: haar venster van vijf
             # jaar kan een historische peildatum al voorbij zijn.
-            found = (
-                None
-                if listing_id is None
-                else self._store.latest_close(
-                    listing_id, reference_date - timedelta(days=7), reference_date
-                )
-            )
+            found = self.snapshot_close(listing_id, reference_date)
             close = None if found is None else found[1].close
             if found is not None and close is not None:
                 delivery_id, price = found
@@ -2578,6 +2626,18 @@ class Evidence:
                 f"Snapshot {snapshot_id} hoort bij een andere onderneming dan dit effect"
             )
         return found
+
+    def snapshot_close(
+        self, listing_id: UUID | None, reference_date: date
+    ) -> tuple[UUID, PriceObservation] | None:
+        """De lokale slotkoers voor P, inclusief de zeven voorafgaande dagen."""
+        return (
+            None
+            if listing_id is None
+            else self._store.latest_close(
+                listing_id, reference_date - timedelta(days=7), reference_date
+            )
+        )
 
     def snapshot_close_listings(self, snapshot: Snapshot) -> tuple[UUID | None, ...] | None:
         """De notering per bron van de slotkoers op de peildatum, uit de levering die haar
