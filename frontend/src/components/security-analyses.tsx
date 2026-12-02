@@ -302,6 +302,12 @@ function zoneOf(value?: Value): string | null {
   return typeof zone === "string" ? zone : null;
 }
 
+// Zone of alleen de status van de modelzone; de tekortredenen staan bij de uitkomst.
+function zoneName(value?: Value): string {
+  const status = doc(value).status;
+  return zoneOf(value) ?? (typeof status === "string" ? status : missing);
+}
+
 function statusText(value?: Value): string {
   const maat = doc(value);
   const reasons = strings(maat.redenen).map(reasonText);
@@ -314,7 +320,7 @@ function usable(value?: Value): string | null {
 }
 
 function runLabel(run: AnalysisSummary): string {
-  return `nr. ${run.nummer} · ${zoneOf(run.modelzone) ?? statusText(run.modelzone)}`;
+  return `nr. ${run.nummer} · ${zoneName(run.modelzone)}`;
 }
 
 // --- Kaart 1: de gekozen analyse -------------------------------------------------------------
@@ -374,7 +380,7 @@ function Outcome({ run, onNew }: { run: Analysis; onNew: () => void }) {
   </div>;
   return <div className="analysis-outcome">
     <p className="analysis-zone"><span className="muted">Modelzone</span>
-      <strong>{zone ?? statusText(run.modelzone)}</strong>
+      <strong>{zoneName(run.modelzone)}</strong>
       {["q gehaald", "q niet gehaald"].includes(head.q_bij_p0) && <Badge>{head.q_bij_p0}</Badge>}</p>
     <p className="analysis-sentence">
       {irr === null ? <>{price} is het gewogen rendement niet vastgesteld: {statusText(head.irr)}.</> :
@@ -843,18 +849,18 @@ function AdviceSummary({ run }: { run: Analysis }) {
     return <>
       <p className="muted">Aanbeveling bij deze analyse</p>
       <p>{zone ? "Nog geen aanbeveling bij deze analyse. Het rapport volgt de modelzone." :
-        `Nog geen aanbeveling bij deze analyse. Het rapport geeft geen advies: ${statusText(run.modelzone)}.`}</p>
+        `Nog geen aanbeveling bij deze analyse. Het rapport geeft geen advies: ${zoneName(run.modelzone)}.`}</p>
     </>;
   }
   const supported = advice.onderbouwing.length > 0;
   const relation = !supported ? null : advice.uitkomst === zone ? "gelijk aan de modelzone" :
-    `wijkt af van de modelzone (${zone ?? statusText(run.modelzone)})`;
+    `wijkt af van de modelzone (${zoneName(run.modelzone)})`;
   return <>
     <p className="muted">Aanbeveling bij deze analyse · {formatDate(advice.tijdstip)}{relation && ` · ${relation}`}</p>
     <p className="analysis-big">{advice.uitkomst}</p>
     <p>{advice.these}</p>
     {!supported && <p className="muted">{zone ? "Zonder onderbouwing; het rapport volgt de modelzone." :
-      `Zonder onderbouwing. Het rapport geeft geen advies: ${statusText(run.modelzone)}.`}</p>}
+      `Zonder onderbouwing. Het rapport geeft geen advies: ${zoneName(run.modelzone)}.`}</p>}
   </>;
 }
 
@@ -1035,13 +1041,13 @@ function RunRows({ runs, selected }: { runs: AnalysisSummary[]; selected: string
             <span className="mono">{run.nummer}</span></a></td>
           <td>{formatDateTime(run.tijdstip)}</td><td>{origin(run)}</td>
           <td className="num"><Measure value={run.irr} format={formatPercent} /></td>
-          <td>{zoneOf(run.modelzone) ?? <Measure value={run.modelzone} />}</td><td>{run.uitkomst ?? "—"}</td>
+          <td>{zoneName(run.modelzone)}</td><td>{run.uitkomst ?? "—"}</td>
         </tr>)}
       </Fragment>)}</tbody>
     </table></div>
     <ul className="analysis-runs-list">{runs.map((run) => <li key={run.id}>
       <a href={runLink(run.id)} aria-current={run.id === selected ? "location" : undefined}>
-        <span><span className="mono">{run.nummer}</span> · {zoneOf(run.modelzone) ?? statusText(run.modelzone)} · <Measure value={run.irr} format={formatPercent} /></span>
+        <span><span className="mono">{run.nummer}</span> · {zoneName(run.modelzone)} · <Measure value={run.irr} format={formatPercent} /></span>
         <small className="muted">{formatDateTime(run.tijdstip)} · {origin(run)} · aanbeveling {run.uitkomst ?? "—"}</small>
       </a></li>)}</ul>
   </>;
