@@ -2998,6 +2998,12 @@ def _health_router(runtime: Runtime) -> APIRouter:
     return router
 
 
+def _eerste_analyse_achtergrond(runtime: Runtime, opdracht: EersteAnalyseOpdracht) -> None:
+    aanbeveling = eerste_analyse.uitvoer(runtime.dossier, opdracht, runtime.adviesschrijver)
+    if aanbeveling is not None:
+        _aanbeveling_achtergrond(runtime, opdracht.effect_id, aanbeveling)
+
+
 def _eerste_analyse_router(runtime: Runtime, access: _Access) -> APIRouter:
     router = APIRouter(
         prefix=f"{_API_PREFIX}/securities/{{security_id}}/eerste-analyse",
@@ -3024,10 +3030,9 @@ def _eerste_analyse_router(runtime: Runtime, access: _Access) -> APIRouter:
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
         background_tasks.add_task(
-            eerste_analyse.uitvoer,
-            runtime.dossier,
+            _eerste_analyse_achtergrond,
+            runtime,
             opdracht,
-            runtime.adviesschrijver,
         )
         return opdracht
 

@@ -12,11 +12,12 @@ from uuid import UUID, uuid4
 from aimm.analytics.run_contracts import Beslisprofiel, Document, SnapshotInvoer
 from aimm.analytics.runs import los_op
 from aimm.application import eerste_analyse_herstel, use_cases
-from aimm.application.aanbeveling_contracts import AdviesSchrijver
+from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, AdviesSchrijver
+from aimm.application.aanbevelingsopdracht import start_in_dossier
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
 from aimm.application.eerste_analyse_prompt import K_E_ZOEKINTERVAL_INSTRUCTIE, SCHEMA, vraag
 from aimm.application.marktimport_contracts import MARKTNAMEN
-from aimm.application.use_cases import OpenDossier
+from aimm.application.use_cases import Dossier, OpenDossier
 
 
 class EersteAnalyseHerstel:
@@ -63,8 +64,6 @@ def stand(open_dossier: OpenDossier, effect_id: UUID) -> EersteAnalyseStand:
 def start(open_dossier: OpenDossier, effect_id: UUID, provider: str) -> EersteAnalyseOpdracht:
     with open_dossier() as dossier:
         security = dossier.securities.get_security(effect_id)
-        if dossier.analytics.voor_effect(effect_id):
-            raise ValueError("Dit aandeel heeft al een analyse")
         snapshots = dossier.evidence.snapshots(security.company_id)
         if not snapshots:
             raise ValueError("Maak eerst een snapshot")
@@ -75,6 +74,10 @@ def start(open_dossier: OpenDossier, effect_id: UUID, provider: str) -> EersteAn
         if dossier.eerste_analyses is None:
             raise ValueError("Opdrachtopslag ontbreekt")
         dossier.eerste_analyses.start(opdracht)
+        # De upsert houdt hetzelfde rijslot als de afronding. Controleer pas daarna,
+        # zodat een overlappende start geen inmiddels afgeronde analyse kan vervangen.
+        if dossier.analytics.voor_effect(effect_id):
+            raise ValueError("Dit aandeel heeft al een analyse")
         return opdracht
 
 
@@ -190,13 +193,27 @@ def _dividendschaal(aannames: Document, snapshot: SnapshotInvoer, profiel: Besli
         raise ValueError("\n".join(fouten))
 
 
+def _afronden(dossier: Dossier, opdracht: EersteAnalyseOpdracht) -> Aanbevelingsopdracht | None:
+    if dossier.eerste_analyses is None:
+        raise ValueError("Opdrachtopslag ontbreekt")
+    actief = dossier.eerste_analyses.laatste(opdracht.effect_id, lock=True)
+    if actief is None or actief.id != opdracht.id or actief.status != "bezig":
+        return None
+    runs = dossier.analytics.voor_effect(opdracht.effect_id)
+    run_id = runs[0].id if runs else None
+    dossier.eerste_analyses.bewaar(
+        replace(opdracht, status="gereed" if run_id is not None else "mislukt", run_id=run_id)
+    )
+    return start_in_dossier(dossier, run_id, opdracht.provider) if run_id is not None else None
+
+
 def uitvoer(
     open_dossier: OpenDossier,
     opdracht: EersteAnalyseOpdracht,
     schrijver: AdviesSchrijver,
-) -> None:
+) -> Aanbevelingsopdracht | None:
+    """Bewaar bij gereed ook de aanbevelingsopdracht; de aanroeper voert haar daarna uit."""
     versie, model = None, None
-    laatste_run_id = None
     try:
         with open_dossier() as dossier:
             security = dossier.securities.get_security(opdracht.effect_id)
@@ -229,6 +246,11 @@ def uitvoer(
                 aannames = _aannames(basis, snapshot.reference_date.isoformat())
                 _dividendschaal(aannames, snapshotwaarden, profiel)
                 with open_dossier() as dossier:
+                    if dossier.eerste_analyses is None:
+                        raise ValueError("Opdrachtopslag ontbreekt")
+                    actief = dossier.eerste_analyses.laatste(opdracht.effect_id, lock=True)
+                    if actief is None or actief.id != opdracht.id or actief.status != "bezig":
+                        return None
                     made = use_cases.analyse_run(
                         lambda: nullcontext(dossier),
                         aannames,
@@ -237,25 +259,19 @@ def uitvoer(
                     )
                     zone = made.run.uitvoer.get("modelzone")
                     herstel = isinstance(zone, dict) and zone.get("status") != "bruikbaar"
-                    if dossier.eerste_analyses is None:
-                        raise ValueError("Opdrachtopslag ontbreekt")
-                    dossier.eerste_analyses.bewaar(
-                        replace(
-                            opdracht,
-                            status="bezig" if herstel and poging < 2 else "gereed",
-                            run_id=made.run.id,
-                            cli_versie=versie,
-                            model=model,
-                        )
-                    )
-                laatste_run_id = made.run.id
+                    bijgewerkt = replace(opdracht, cli_versie=versie, model=model)
+                    if herstel and poging < 2:
+                        dossier.eerste_analyses.bewaar(replace(bijgewerkt, run_id=made.run.id))
+                        aanbeveling = None
+                    else:
+                        aanbeveling = _afronden(dossier, bijgewerkt)
                 if herstel and poging < 2:
                     raise ValueError(
                         "Modelzone niet bruikbaar: "
                         + json.dumps(zone, default=str, ensure_ascii=False)
                         + ". Werk naar een bruikbare uitkomst met onderbouwde aannames."
                     )
-                return
+                return aanbeveling
             except ValueError as error:
                 if poging == 2:
                     raise
@@ -278,15 +294,13 @@ def uitvoer(
     except Exception as error:
         reden = str(error) if isinstance(error, ValueError) else "Eerste analyse afgebroken"
         with open_dossier() as dossier:
-            if dossier.eerste_analyses is None:
-                raise ValueError("Opdrachtopslag ontbreekt") from None
-            dossier.eerste_analyses.bewaar(
+            return _afronden(
+                dossier,
                 replace(
                     opdracht,
-                    status="mislukt" if laatste_run_id is None else "gereed",
-                    run_id=laatste_run_id,
                     reden=reden,
                     cli_versie=versie,
                     model=model,
-                )
+                ),
             )
+    return None

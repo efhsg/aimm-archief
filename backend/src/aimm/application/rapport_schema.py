@@ -706,6 +706,15 @@ def _kop(ctx: _Context, veld: str) -> str:
     return kop if scheiding and kop.strip() and len(kop) <= 40 else "Oordeel"
 
 
+def _toelichting(ctx: _Context, veld: str) -> Data | None:
+    regel = ctx.oordelen.get(veld)
+    if regel is None:
+        return None
+    tekst = str(regel["text"])
+    _, scheiding, inhoud = tekst.partition(": ")
+    return {**regel, "text": inhoud if scheiding else tekst}
+
+
 def _op_de_grens(afstanden: Document) -> str | None:
     """Het grenslabel uit de opgeslagen, ongeronde grensafstanden (bruikbaar, |afstand| ≤ 1%)."""
     raak = []
@@ -1081,6 +1090,7 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
             "hold_label": None if ctx.houdgrens is None else "houd " + h_tekst,
         },
         "quality": _kop(ctx, "kwaliteitsoordeel"),
+        "quality_detail": _toelichting(ctx, "kwaliteitsoordeel"),
         "quality_reason": _oordeelreden(ctx) if "kwaliteitsoordeel" not in ctx.oordelen else None,
         "price_tile": prijs,
         "zones": {
@@ -1127,6 +1137,7 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
                 "label": f"{naam.upper()} · O",
                 "kind": soort,
                 "text": _kop(ctx, veld),
+                "detail": _toelichting(ctx, veld),
                 "reason": _oordeelreden(ctx) if veld not in ctx.oordelen else None,
             }
             for veld, naam, soort in (
