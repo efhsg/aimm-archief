@@ -15,13 +15,14 @@ from typing import Any, cast
 from uuid import uuid4
 
 import pytest
-from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
+from rapport_fixture import ADVIESTEKSTEN, KOERSDATUM, rapportinvoer, run_document
 
 from aimm.analytics._run_input import rekeninvoer
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.run_output import bereken_run
 from aimm.application import rapport, rapport_schema
 from aimm.application.rapport_schema import schema8
+from aimm.equity_intelligence.contracts import Onderbouwingsregel
 from aimm.report import render
 
 
@@ -36,6 +37,46 @@ def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
     eerste, tweede = render(schema8(invoer)), render(schema8(invoer))
     assert eerste == tweede
     assert eerste.count(b"/Type /Page\n") + eerste.count(b"/Type /Page ") == 5
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
+@pytest.mark.parametrize("volgt_modelzone", [True, False])
+def test_pdf_toont_drie_adviesonderbouwingen_op_pagina1(
+    volgt_modelzone: bool, tmp_path: Path
+) -> None:
+    invoer = rapportinvoer()
+    assert invoer.aanbeveling is not None
+    zone = cast(Document, invoer.run.uitvoer["modelzone"])["waarde"]
+    advies = zone if volgt_modelzone else "HOUDEN" if zone != "HOUDEN" else "VERKOPEN"
+    bronnen = invoer.aanbeveling.onderbouwing[0].bronnen
+    aanbeveling = replace(
+        invoer.aanbeveling,
+        uitkomst=cast(Any, advies),
+        onderbouwing=tuple(
+            Onderbouwingsregel(cast(Any, veld), tekst, bronnen)
+            for veld, tekst in ADVIESTEKSTEN.items()
+        ),
+    )
+    invoer = replace(invoer, aanbeveling=aanbeveling)
+    pdf = tmp_path / "adviesonderbouwing.pdf"
+    pdf.write_bytes(render(schema8(invoer)))
+    pdftotext = shutil.which("pdftotext")
+    assert pdftotext is not None
+    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
+        [pdftotext, "-raw", str(pdf), "-"], check=True, capture_output=True
+    ).stdout.decode()
+    pdf.with_suffix(".txt").write_text(tekst)
+    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
+    assert "ADVIES · O" in paginas[0]
+    for veld, inhoud in ADVIESTEKSTEN.items():
+        kop, _, toelichting = inhoud.partition(": ")
+        assert kop in paginas[0] and toelichting in paginas[0], veld
+        if veld in ("kans", "risico"):
+            assert toelichting in paginas[2], veld
+    print(
+        f"volgt_modelzone={volgt_modelzone}: drie volledige toelichtingen op p.1; "
+        "kans en risico op p.3."
+    )
 
 
 @pytest.mark.parametrize("buffer", ["0", "1000"])

@@ -26,7 +26,7 @@ from aimm.report.canvas import (
     pdfmetrics,
 )
 from aimm.report.fonts import register_fonts
-from aimm.report.text import citation_text
+from aimm.report.text import citation_text, plain_text
 from aimm.report.text import compact_percentage as pct
 from aimm.report.text import cover_number as number
 
@@ -360,8 +360,13 @@ def _advice(d: Data, p: Pen) -> None:
         w = width(label, MIN_SIZE, True) + 20
         p.box(56, 194, w, 22, fill, 11)
         p.text(label, 56, 198, w, MIN_SIZE, True, color, maxh=16, align=1)
+    duiding = []
+    if d.get("quality_detail"):
+        duiding.append("Kwaliteit (O): " + plain_text(d["quality_detail"]))
     if d.get("interpretation"):
-        p.text(d["interpretation"], 40, 244, 820, MIN_SIZE, maxh=32)
+        duiding.append(d["interpretation"])
+    if duiding:
+        p.text(" · ".join(duiding), 40, 244, 820, MIN_SIZE, maxh=44)
 
 
 def _return_tile(d: Data, p: Pen) -> None:
@@ -1207,18 +1212,23 @@ def _judgments(d: Data, p: Pen) -> None:
         x = 40 + i * 277.5
         fill, color = _JUDGMENTS[j["kind"]]
         height = 190.0 if j["label"] == "VOLGMOMENT · M" else 64.0
-        if j.get("reason"):
-            height = 50 + p.text(
-                j["reason"] + ".", x + 16, 0, 233, MIN_SIZE, maxh=2000, measure=True
-            )
+        toelichting = (
+            plain_text(j["detail"])
+            if j.get("detail")
+            else j["reason"] + "."
+            if j.get("reason")
+            else None
+        )
+        if toelichting:
+            height = 50 + p.text(toelichting, x + 16, 0, 233, MIN_SIZE, maxh=2000, measure=True)
         p.box(x, 1030, 265, height, fill, 10)
         p.text(j["label"], x + 16, 1038, 233, MIN_SIZE, True, color, maxh=16)
         if j["label"] == "VOLGMOMENT · M":
             kop, _, drempel = j["text"].partition("\n")
             hoogte = p.text(kop, x + 16, 1056, 233, 13, "semi", maxh=64)
             p.text(drempel, x + 16, 1060 + hoogte, 233, MIN_SIZE, color=TEXT2, maxh=150 - hoogte)
-        elif j.get("reason"):
+        elif toelichting:
             p.text(j["text"], x + 16, 1056, 233, 13, "semi", maxh=20)
-            p.text(j["reason"] + ".", x + 16, 1078, 233, MIN_SIZE, color=TEXT2, maxh=height - 50)
+            p.text(toelichting, x + 16, 1078, 233, MIN_SIZE, color=TEXT2, maxh=height - 50)
         else:
             p.text(j["text"], x + 16, 1056, 233, 13, "semi", maxh=34)

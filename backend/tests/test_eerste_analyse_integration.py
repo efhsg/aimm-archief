@@ -14,6 +14,7 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
+from rapport_fixture import ADVIESTEKSTEN
 from sqlalchemy import create_engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -176,9 +177,13 @@ class IntervalSchrijver(Schrijver):
         return super().read_json(schema, text)
 
 
-@pytest.mark.parametrize("mislukt", [False, True])
-def test_eerste_analyse_tot_aanbeveling_en_pdf(
-    app_runtime: Runtime, test_database_url: str, tmp_path: Path, mislukt: bool
+@pytest.mark.parametrize("mislukt,volgt_modelzone", [(False, False), (False, True), (True, True)])
+def test_eerste_analyse_tot_aanbeveling_en_pdf(  # noqa: PLR0915 — bestaande analyse-/advies-/PDF-keten met inhoudscontrole
+    app_runtime: Runtime,
+    test_database_url: str,
+    tmp_path: Path,
+    mislukt: bool,
+    volgt_modelzone: bool,
 ) -> None:
     env, fout = ahold_replay()
     with patch(__name__ + ".bron", return_value=env.snapshot):
@@ -224,7 +229,13 @@ def test_eerste_analyse_tot_aanbeveling_en_pdf(
             assert detail["aanbevelingsopdracht"]["gestart"]
             assert detail["aanbevelingen"] == []
             gelezen.append(detail)
-            return advies.read_json(schema, text)
+            beurt = advies.read_json(schema, text)
+            if not mislukt:
+                if volgt_modelzone:
+                    advies.raw["uitkomst"] = detail["modelzone"]["waarde"]
+                for veld, inhoud in ADVIESTEKSTEN.items():
+                    advies.raw["onderbouwing"][veld]["tekst"] = inhoud
+            return beurt
 
     schrijver = KetenSchrijver(leveringen=[fout, dividendwijzigingen(verbeterd), bufferherstel])
     app_runtime.adviesschrijver = schrijver
@@ -256,12 +267,18 @@ def test_eerste_analyse_tot_aanbeveling_en_pdf(
     pdftotext = shutil.which("pdftotext")
     assert pdftotext is not None
     tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
-        [pdftotext, "-layout", "-", "-"], input=pdf.content, capture_output=True, check=True
+        [pdftotext, "-raw", "-", "-"], input=pdf.content, capture_output=True, check=True
     ).stdout.decode()
-    paginas = tekst.split("\f")
-    assert "ADVIES · O" in paginas[0] and "Stabiel" in paginas[0]
-    assert paginas[2].count("omzetgroei houdt aan") >= 2
+    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
+    assert "ADVIES · O" in paginas[0]
+    for veld, inhoud in ADVIESTEKSTEN.items():
+        assert advies.raw["onderbouwing"][veld]["tekst"] == inhoud
+        kop, _, toelichting = inhoud.partition(": ")
+        assert kop in paginas[0] and toelichting in paginas[0], veld
+        if veld in ("kans", "risico"):
+            assert toelichting in paginas[2], veld
     (tmp_path / "eerste-analyse-aanbeveling.pdf").write_bytes(pdf.content)
+    (tmp_path / "eerste-analyse-aanbeveling.txt").write_text(tekst)
 
 
 @pytest.mark.parametrize("laatste", ["hergebruik", "fout"])

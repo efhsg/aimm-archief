@@ -29,6 +29,27 @@ from aimm.securities.contracts import Security
 D = Decimal
 KOERSDATUM = date(PEILDATUM.jaar, PEILDATUM.maand, PEILDATUM.dag)
 
+ADVIESTEKSTEN = {
+    "kwaliteitsoordeel": (
+        "Weerbaar: Ahold Delhaize combineert terugkerende supermarktverkopen met sterke lokale "
+        "merken. De kasstroom financiert investeringen in winkels en onlinebezorging, terwijl "
+        "schaalvoordelen de kosten drukken. Dat ondersteunt de winstgevendheid bij een matige "
+        "consumentenvraag."
+    ),
+    "kans": (
+        "Margeherstel: Kostenbesparingen en hogere onlinevolumes kunnen de operationele marge "
+        "verbeteren. Als de Amerikaanse activiteiten hun marktaandeel behouden, groeit de "
+        "vrije kasstroom sneller dan de omzet. Dat biedt ruimte voor een hogere waardering "
+        "zonder extra schuld op de balans."
+    ),
+    "risico": (
+        "Concurrentiedruk: Prijsacties van concurrenten kunnen de brutomarge aantasten, terwijl "
+        "looninflatie en investeringen in distributie de kosten verhogen. Een langdurige "
+        "terugval van volumes in de Verenigde Staten verlaagt dan de vrije kasstroom en "
+        "rechtvaardigt een lagere waardering."
+    ),
+}
+
 
 def _bron(bedrag: object) -> Document:
     return {
