@@ -36,7 +36,7 @@ from aimm.securities.contracts import Security
 
 type Data = dict[str, Any]
 
-FCFE_DEFINITIE = "Operationele kasstroom min investeringen plus netto schuldopname."
+FCFE_DEFINITIE = "FCFE: operationele kasstroom min investeringen plus netto schuldopname."
 _KASFORMULE = "CFO - kascapex - rente en leases buiten CFO"
 _KASDEFINITIE = (
     "Operationele kasstroom min betaalde investeringen en nog niet verwerkte rente "
@@ -1715,7 +1715,9 @@ def _pagina3(ctx: _Context, waardering: Document, curve: Data) -> Data:
             "notes": [],
             "footnote": "Curve, omslagpunten en tegels uit de run (rekenversie "
             f"{ctx.invoer.run.calculation_version}); argumenten zijn oordeel (O) uit de "
-            "aanbeveling. Bronnen: p. 5.",
+            "aanbeveling. Bronnen: p. 5. V0: berekende waarde nu. EV: ondernemingswaarde. "
+            "EBIT: bedrijfsresultaat; EBITDA: bedrijfsresultaat vóór afschrijvingen. "
+            "Underlying: aangepast resultaat.",
         },
         "weighted_return": ctx.irr.waarde if ctx.irr.bruikbaar else None,
         "required_return": ctx.q,
@@ -2080,7 +2082,7 @@ def _kasbuffer(basis: Document | None) -> Data:
 # ------------------------------------------------------------------------ pagina 5
 
 _BEGRIPPEN = (
-    ("K(q)", "Koopgrens: de koers waarbij de gewogen horizon-IRR precies q haalt (run)."),
+    ("K(q)", "Koopgrens: koers waarbij het gewogen jaarrendement (IRR) de rendementseis q haalt."),
     ("Houdgrens", "Laagste rendement waarbij je een positie houdt; daaronder VERKOPEN."),
     (
         "Gewicht verliesscenario's",
@@ -2088,7 +2090,7 @@ _BEGRIPPEN = (
     ),
     (
         "Netto uitkeringsrendement",
-        "Dividend / P0 plus (bruto inkoop min uitgifte) / beurswaarde, per jaarperiode.",
+        "Dividend / P0 + (bruto inkoop − uitgifte) / beurswaarde per jaar. P0: koers op peildatum.",
     ),
     (
         "F / M / O",
@@ -2353,10 +2355,13 @@ def _pagina5(ctx: _Context) -> Data:
             "required_return": ctx.q,
             "norm_label": "q " + procent(ctx.q, 0),
             "rows": rijen,
-            "legend": "Ruit = gewogen IRR of gemiddelde; band = p10–p90 (alleen bij 30 of meer "
-            "losse vensters); stippen = scenario's.",
-            "caption": " ".join(notities)
-            or "Historische rijen gebruiken de opgeslagen statistieken van de run.",
+            "legend": "Ruit: gewogen IRR of gemiddelde. Band: middelste 80% van de historische "
+            "waarnemingen (minstens 30 losse vensters). Stip: scenario.",
+            "caption": (
+                " ".join(notities)
+                or "Historische rijen gebruiken de opgeslagen statistieken van de run."
+            )
+            + " CAPM: model voor de rendementseis op basis van marktrisico.",
             "risks": [*voorbehouden, *risicos],
             "sources_view": bronnen,
             "glossary": [
@@ -2500,7 +2505,9 @@ def _broncontrolepagina(ctx: _Context) -> Data | None:
                 "post": _POSTNAMEN.get(pad, pad),
                 "waarde": _postwaarde(ctx, pad, _bedrag(post.get("waarde"), "waarde")),
                 "zekerheid": str(post.get("zekerheid")),
-                "herkomst": str(post.get("herkomst") or "—"),
+                "herkomst": str(post.get("herkomst") or "—")
+                .replace("LTM tot ", "de twaalf maanden tot en met ")
+                .replace("YTD", "YTD (vanaf het begin van het jaar)"),
                 "afstand": f"{afstand * 100:.2f}% ".replace(".", ",") + str(post.get("richting"))
                 if afstand is not None
                 else str(uitkomst or "—"),

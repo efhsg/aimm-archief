@@ -119,7 +119,7 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
     t("ALTERNATIEVEN · " + view["section_title"] + " F/M", 30, top, 535, 10.5, True, BLUE, maxh=16)
     line(30, top + 20, 565, top + 20)
     for label, label_x, column_width in (
-        ("gewicht verlies\u00adscenario’s / freq.", 400, 64),
+        ("gewicht / verliesfrequentie", 400, 64),
         ("slechtste geval", 464, 48),
         ("gemiddeld / gewogen", 517, 48),
     ):
