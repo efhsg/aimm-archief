@@ -62,3 +62,43 @@ De samenstelling van de sleutel, de bewaartermijn van zeven dagen en de inhoud v
 - `sh scripts/verify-select.sh` slaagde (exit 0) en selecteerde alleen
   `sh scripts/check.sh`; die volledige controle is in deze stap niet uitgevoerd.
   `git diff --check` slaagde (exit 0).
+
+<!-- promptmanager-loop-run-trace run=286 -->
+### Runspoor looprun #286
+
+Dit runspoor vat het opgeslagen bewijs van looprun #286 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 286
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-286-08-ketenproef-koud-na-afwijking` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `a66ed3704f28`, spec `8ba435bbccfd`
+
+#### Release
+
+- Releasecommit: `6a35437849cf`
+- Mergecommit: `c0c798360329`
+- Gedeployde commit: `c0c798360329`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `a66ed3704f28`, spec `8ba435bbccfd`
+- Eerdere controlerondes: 0
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `a66ed3704f28`, spec `8ba435bbccfd`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #4908): controles green in 56 s, review in 74 s
+
+#### Acceptatieproeven
+
+- Versie `6a35437849cf`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-02 18:34:50: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
