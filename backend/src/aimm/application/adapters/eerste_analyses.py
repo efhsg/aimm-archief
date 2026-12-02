@@ -43,13 +43,16 @@ class PostgresEersteAnalyses:
             asdict(opdracht),
         )
 
-    def laatste(self, effect_id: UUID) -> EersteAnalyseOpdracht | None:
+    def laatste(self, effect_id: UUID, *, lock: bool = False) -> EersteAnalyseOpdracht | None:
+        sql = """
+            SELECT effect_id, snapshot_id, id, gestart, status, reden, provider,
+                cli_versie, model, run_id
+            FROM application.eerste_analyses WHERE effect_id = :effect_id
+        """
+        if lock:
+            sql += " FOR UPDATE"
         row = self._session.execute(
-            text("""
-                SELECT effect_id, snapshot_id, id, gestart, status, reden, provider,
-                    cli_versie, model, run_id
-                FROM application.eerste_analyses WHERE effect_id = :effect_id
-            """),
+            text(sql),
             {"effect_id": effect_id},
         ).first()
         return None if row is None else EersteAnalyseOpdracht(*row)

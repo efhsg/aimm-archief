@@ -169,14 +169,16 @@ class Omgeving:
         self.dossier.evidence.documents.return_value = [document]
         store = MagicMock(spec=RunStore)
         store.profiel.return_value = replace(PROFIEL, houdgrens=Decimal(".05"))
-        store.voor_effect.side_effect = lambda _: tuple(self.runs)
+        store.voor_effect.side_effect = lambda _: tuple(
+            sorted(self.runs, key=lambda r: (r.tijdstip, r.id), reverse=True)
+        )
         store.get.side_effect = lambda run_id: next(r for r in self.runs if r.id == run_id)
         store.add.side_effect = self.add
         self.store = store
         self.dossier.analytics = Runs(store)
         self.dossier.eerste_analyses.start.side_effect = self.bewaar
         self.dossier.eerste_analyses.bewaar.side_effect = self.bewaar
-        self.dossier.eerste_analyses.laatste.side_effect = lambda _: self.opdracht
+        self.dossier.eerste_analyses.laatste.side_effect = lambda _, **kw: self.opdracht
         self.vragen: list[str] = []
         self.uitvoer = [invoer()]
         self.schrijver = MagicMock(provider="codex")
@@ -261,6 +263,32 @@ def test_aanbeveling_pas_bij_gereed_voor_laatste_run(pad: str) -> None:
         assert len(env.vragen) == 3
         assert len(env.runs) == (3 if pad == "modelzone" else 1)
         assert cast(Document, env.runs[-1].uitvoer["modelzone"])["status"] == "geblokkeerd"
+
+
+@pytest.mark.parametrize("laatste", ["hergebruik", "fout"])
+def test_afronding_kiest_nieuwste_run_bij_hergebruik_of_fout(laatste: str) -> None:
+    env = Omgeving()
+    data = invoer()
+    cast(Document, cast(list[Document], data["scenarios"])[0]["waarde"])["bufferpad"] = [1000] * 6
+    env.uitvoer = [
+        data,
+        wijzigingen(("scenarios[negatief].bufferpad", [2000] * 6)),
+        wijzigingen(("scenarios[negatief].bufferpad", [1000] * 6))
+        if laatste == "hergebruik"
+        else wijzigingen(("opening.cash", "ongeldig")),
+    ]
+
+    def voeg_toe(run: Run) -> RunMade:
+        bestaand = next((r for r in env.runs if r.invoerhash == run.invoerhash), None)
+        return env.add(run) if bestaand is None else RunMade(bestaand, False)
+
+    env.store.add.side_effect = voeg_toe
+    aanbeveling = env.voer_uit()
+    assert len(env.vragen) == 3 and len(env.runs) == 2
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert aanbeveling is not None
+    assert env.opdracht.run_id == aanbeveling.run_id == env.runs[1].id
+    env.dossier.opdrachten.start.assert_called_once_with(aanbeveling)
 
 
 @pytest.mark.parametrize("weigeringen", [0, 2, 3])

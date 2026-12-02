@@ -2,11 +2,13 @@
 
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal, localcontext
 from pathlib import Path
+from threading import Event, Lock
 from typing import cast
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -34,12 +36,14 @@ from aimm.analytics.contracts import EconomischeVerkoop
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Run, SnapshotInvoer
 from aimm.analytics.runs import json_tekst, los_op
 from aimm.application import eerste_analyse
+from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.aanbeveling_prompt import SCHEMA as ADVIES_SCHEMA
+from aimm.application.aanbevelingsopdracht import start_in_dossier
 from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
-from aimm.application.use_cases import snapshot_invoer
+from aimm.application.use_cases import Dossier, snapshot_invoer
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import is_market_concept
 from aimm.evidence.contracts import HeadlessReading, ObservationInput, Snapshot, SourceListings
@@ -258,6 +262,172 @@ def test_eerste_analyse_tot_aanbeveling_en_pdf(
     assert "ADVIES · O" in paginas[0] and "Stabiel" in paginas[0]
     assert paginas[2].count("omzetgroei houdt aan") >= 2
     (tmp_path / "eerste-analyse-aanbeveling.pdf").write_bytes(pdf.content)
+
+
+@pytest.mark.parametrize("laatste", ["hergebruik", "fout"])
+def test_nieuwste_opgeslagen_run_na_1000_2000_1000_of_fout(
+    app_runtime: Runtime, test_database_url: str, laatste: str
+) -> None:
+    effect, _ = voorbereid(app_runtime, test_database_url)
+    data = invoer()
+    cast(Document, cast(list[Document], data["scenarios"])[0]["waarde"])["bufferpad"] = [1000] * 6
+    schrijver = Schrijver(
+        leveringen=[
+            data,
+            wijzigingen(("scenarios[negatief].bufferpad", [2000] * 6)),
+            wijzigingen(("scenarios[negatief].bufferpad", [1000] * 6))
+            if laatste == "hergebruik"
+            else wijzigingen(("opening.cash", "ongeldig")),
+        ]
+    )
+    app_runtime.adviesschrijver = schrijver
+    gestart: list[Aanbevelingsopdracht] = []
+
+    def na_commit(runtime: Runtime, effect_id: UUID, opdracht: Aanbevelingsopdracht) -> None:
+        with runtime.dossier() as dossier:
+            assert dossier.eerste_analyses is not None and dossier.opdrachten is not None
+            eerste = dossier.eerste_analyses.laatste(effect_id)
+            runs = dossier.analytics.voor_effect(effect_id)
+            assert eerste is not None and eerste.status == "gereed"
+            assert len(runs) == 2
+            assert eerste.run_id == opdracht.run_id == runs[0].id
+            assert dossier.opdrachten.laatste(runs[0].id) == opdracht
+            assert dossier.opdrachten.laatste(runs[1].id) is None
+            assert dossier.analytics.herhaal(runs[0].id) == ()
+        gestart.append(opdracht)
+
+    with patch("aimm.application.http._aanbeveling_achtergrond", side_effect=na_commit):
+        assert (
+            _client(app_runtime)
+            .post(f"/api/v1/securities/{effect}/eerste-analyse", headers=_HEADERS)
+            .status_code
+            == 202
+        )
+    assert len(schrijver.vragen) == 3 and len(gestart) == 1
+    print(f"{laatste}: drie pogingen, twee runs; nieuwste run gereed en één opdracht na commit.")
+
+
+@pytest.mark.parametrize("oud_eerst", [True, False])
+def test_overlappende_posts_starten_alleen_bij_actieve_afronding(
+    app_runtime: Runtime, test_database_url: str, oud_eerst: bool
+) -> None:
+    effect, _ = voorbereid(app_runtime, test_database_url)
+    pad = f"/api/v1/securities/{effect}/eerste-analyse"
+    wacht = [Event(), Event()]
+    hervat = [Event(), Event()]
+    lock = Lock()
+    beurten: list[str] = []
+
+    class OverlapSchrijver(Schrijver):
+        def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
+            with lock:
+                nr = len(beurten)
+                beurten.append(text)
+            wacht[nr].set()
+            assert hervat[nr].wait(15)
+            return HeadlessReading({"aannames_json": json_tekst(invoer())}, "test-cli", "testmodel")
+
+    app_runtime.adviesschrijver = OverlapSchrijver()
+    starts: list[Aanbevelingsopdracht] = []
+
+    def start(dossier: Dossier, run_id: UUID, provider: str) -> Aanbevelingsopdracht:
+        opdracht = start_in_dossier(dossier, run_id, provider)
+        starts.append(opdracht)
+        return opdracht
+
+    def post() -> int:
+        return _client(app_runtime).post(pad, headers=_HEADERS).status_code
+
+    with (
+        patch.object(eerste_analyse, "start_in_dossier", side_effect=start),
+        patch("aimm.application.http._aanbeveling_achtergrond") as uitvoeren,
+        ThreadPoolExecutor(max_workers=2) as pool,
+    ):
+        oud = pool.submit(post)
+        try:
+            assert wacht[0].wait(15)
+            nieuw = pool.submit(post)
+            assert wacht[1].wait(15)
+            actief = _client(app_runtime).get(pad, headers=_HEADERS).json()["opdracht"]
+            assert actief["status"] == "bezig" and starts == []
+            eerste, tweede = (0, 1) if oud_eerst else (1, 0)
+            taken = [oud, nieuw]
+            hervat[eerste].set()
+            assert taken[eerste].result(timeout=15) == 202
+            tussenstand = _client(app_runtime).get(pad, headers=_HEADERS).json()["opdracht"]
+            assert tussenstand["id"] == actief["id"]
+            assert tussenstand["status"] == ("bezig" if oud_eerst else "gereed")
+            assert len(starts) == (0 if oud_eerst else 1)
+            hervat[tweede].set()
+            assert taken[tweede].result(timeout=15) == 202
+        finally:
+            for event in hervat:
+                event.set()
+        klaar = _client(app_runtime).get(pad, headers=_HEADERS).json()["opdracht"]
+        assert klaar["id"] == actief["id"] and klaar["status"] == "gereed"
+        assert len(starts) == 1 and str(starts[0].run_id) == klaar["run_id"]
+        uitvoeren.assert_called_once_with(app_runtime, effect, starts[0])
+    with app_runtime.dossier() as dossier:
+        assert len(dossier.analytics.voor_effect(effect)) == 1
+        assert dossier.opdrachten is not None
+        assert dossier.opdrachten.laatste(starts[0].run_id) == starts[0]
+    print(f"Twee POSTs, oud_eerst={oud_eerst}: vóór gereed nul starts, bij gereed precies één.")
+
+
+def test_overlappende_start_na_afgeronde_run_rolt_terug(
+    app_runtime: Runtime, test_database_url: str
+) -> None:
+    effect, _ = voorbereid(app_runtime, test_database_url)
+    pad = f"/api/v1/securities/{effect}/eerste-analyse"
+    model_wacht, model_hervat, start_wacht, start_hervat = (Event() for _ in range(4))
+    origineel = PostgresEersteAnalyses.start
+    schrijver = Schrijver()
+    app_runtime.adviesschrijver = schrijver
+    lees = schrijver.read_json
+
+    def read_json(schema: dict[str, object], text: str) -> HeadlessReading:
+        model_wacht.set()
+        assert model_hervat.wait(15)
+        return lees(schema, text)
+
+    def start(self: PostgresEersteAnalyses, opdracht: EersteAnalyseOpdracht) -> None:
+        if model_wacht.is_set():
+            start_wacht.set()
+            assert start_hervat.wait(15)
+        origineel(self, opdracht)
+
+    def post() -> int:
+        return _client(app_runtime).post(pad, headers=_HEADERS).status_code
+
+    with (
+        patch.object(schrijver, "read_json", side_effect=read_json),
+        patch.object(PostgresEersteAnalyses, "start", start),
+        patch("aimm.application.http._aanbeveling_achtergrond") as uitvoeren,
+        ThreadPoolExecutor(max_workers=2) as pool,
+    ):
+        eerste = pool.submit(post)
+        try:
+            assert model_wacht.wait(15)
+            tweede = pool.submit(post)
+            assert start_wacht.wait(15)
+            uitvoeren.assert_not_called()
+            model_hervat.set()
+            assert eerste.result(timeout=15) == 202
+            klaar = _client(app_runtime).get(pad, headers=_HEADERS).json()["opdracht"]
+            assert klaar["status"] == "gereed"
+            uitvoeren.assert_called_once()
+            start_hervat.set()
+            assert tweede.result(timeout=15) == 422
+        finally:
+            model_hervat.set()
+            start_hervat.set()
+        assert _client(app_runtime).get(pad, headers=_HEADERS).json()["opdracht"] == klaar
+        uitvoeren.assert_called_once()
+    with app_runtime.dossier() as dossier:
+        assert dossier.opdrachten is not None
+        assert dossier.opdrachten.laatste(UUID(klaar["run_id"])) == uitvoeren.call_args.args[2]
+    assert len(schrijver.vragen) == 1
+    print("Overlappende start na afronding: 422, eerdere gereedstatus en één opdracht behouden.")
 
 
 def _toets_gewogen_omslag(run: Run, snapshot: SnapshotInvoer, profiel: Beslisprofiel) -> None:
