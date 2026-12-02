@@ -75,11 +75,11 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 Eerst de lus, dan de productspecs hieronder. De PromptManager-specs staan in de PromptManager-repository.
 
-- [ ] **PromptManager `loop-vrije-specvorm`.** De lus start op elke niet-lege spec; geen vaste koppen, geen escalatie zonder acceptatietestkop. Vóór 19.
-- [ ] **19 Lichte opdracht.** Spec = doel, Resultaat, Acceptatie; specreview 293 alleen op aanvraag; de hook start alleen de omgeving, de live keten draait op aanvraag. [Spec](../.ai/features/19-lichte-opdracht/spec.md)
-- [ ] **PromptManager `loop-proef-als-advies`.** De AI-acceptatiestap is de enige proef (besluit 2 december); haar afkeuring wordt advies bij het aanbod, geen verplichte herstelronde.
-- [ ] **PromptManager `loop-een-review`.** Eén review per featurelus; na herstel direct naar controles en aanbod.
-- [ ] **20 Verify-scripts snoeien.** Van 21 naar hooguit 8 plus de twee bibliotheken. [Spec](../.ai/features/20-verify-scripts-snoeien/spec.md)
+- [ ] **PromptManager `01-loop-vrije-specvorm`.** De lus start op elke niet-lege spec; geen vaste koppen, geen escalatie zonder acceptatietestkop. Vóór 07.
+- [ ] **07 Lichte opdracht.** Spec = doel, Resultaat, Acceptatie; specreview 293 alleen op aanvraag; de hook start alleen de omgeving, de live keten draait op aanvraag. [Spec](../.ai/features/07-lichte-opdracht/spec.md)
+- [ ] **PromptManager `02-loop-proef-als-advies`.** De AI-acceptatiestap is de enige proef (besluit 2 december); haar afkeuring wordt advies bij het aanbod, geen verplichte herstelronde.
+- [ ] **PromptManager `03-loop-een-review`.** Eén review per featurelus; na herstel direct naar controles en aanbod.
+- [ ] **08 Verify-scripts snoeien.** Van 21 naar hooguit 8 plus de twee bibliotheken. [Spec](../.ai/features/08-verify-scripts-snoeien/spec.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 

@@ -26,7 +26,7 @@ start zonder live regel al gewoon de acceptatieomgeving.
 ## Buiten deze opdracht
 
 De registratie in PromptManager, die nu vijf koppen eist, en de proefafhandeling; dat regelen de PromptManager-specs
-`loop-vrije-specvorm` en `loop-proef-als-advies`. Bouw die eerst, of tegelijk.
+`01-loop-vrije-specvorm` en `02-loop-proef-als-advies`. Bouw die eerst, of tegelijk.
 
 ## Acceptatie
 
