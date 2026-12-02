@@ -71,6 +71,16 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 - [ ] **Marktgegevens aanvullen.** Eerste analyse opstellen zoekt ontbrekende marktbegrippen eerst zelf op, haalt de bron op en legt ze vast. Gereleased 2 december (`d3b145f`), zonder review na R2 (akkoord Erwin); live in de acceptatieomgeving vijf waarden, belastingtarief 0,258. Open: eigenaaracceptatie op aimm-dev (Eerste analyse Ahold) en servercontroles op `fa6175b`–`a22d389`. [Spec](../.ai/features/.archive/05-marktgegevens-aanvullen/spec.md) · [Verslag](aimm_implementation_report.md#marktgegevens-aanvullen-05)
 
+### Lus lichter (2 december)
+
+Eerst de lus, dan de productspecs hieronder. De PromptManager-specs staan in de PromptManager-repository.
+
+- [ ] **PromptManager `loop-vrije-specvorm`.** De lus start op elke niet-lege spec; geen vaste koppen, geen escalatie zonder acceptatietestkop. Vóór 19.
+- [ ] **19 Lichte opdracht.** Spec = doel, Resultaat, Acceptatie; specreview 293 alleen op aanvraag; de hook start alleen de omgeving, de live keten draait op aanvraag. [Spec](../.ai/features/19-lichte-opdracht/spec.md)
+- [ ] **PromptManager `loop-proef-als-advies`.** De AI-acceptatiestap is de enige proef (besluit 2 december); haar afkeuring wordt advies bij het aanbod, geen verplichte herstelronde.
+- [ ] **PromptManager `loop-een-review`.** Eén review per featurelus; na herstel direct naar controles en aanbod.
+- [ ] **20 Verify-scripts snoeien.** Van 21 naar hooguit 8 plus de twee bibliotheken. [Spec](../.ai/features/20-verify-scripts-snoeien/spec.md)
+
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
 
