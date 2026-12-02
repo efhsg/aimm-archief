@@ -2277,6 +2277,16 @@ button.link-quiet:hover {
   font-size: var(--fs-4);
 }
 
+.analysis-blocked {
+  font-size: var(--fs-3);
+}
+
+.analysis-other-reason {
+  margin: var(--s2) 0 0;
+  font-size: var(--fs-2);
+  color: var(--text-2);
+}
+
 .ladder {
   position: relative;
   margin: 0 0 var(--s5);

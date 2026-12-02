@@ -4839,6 +4839,13 @@
                 "type": "null"
               }
             ]
+          },
+          "liquiditeit": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyseDocument"
+            },
+            "type": "array",
+            "title": "Liquiditeit"
           }
         },
         "type": "object",
@@ -4857,7 +4864,8 @@
           "verkoopsoort",
           "omslagmultiple",
           "multiplemaat",
-          "horizonbrug"
+          "horizonbrug",
+          "liquiditeit"
         ],
         "title": "AnalyseScenario"
       },

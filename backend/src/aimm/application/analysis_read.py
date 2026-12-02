@@ -129,6 +129,7 @@ class AnalyseScenario:
     omslagmultiple: AnalyseDocument | None
     multiplemaat: str | None
     horizonbrug: AnalyseDocument | None
+    liquiditeit: tuple[AnalyseDocument, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -430,6 +431,7 @@ def _scenario(scenario: Document) -> AnalyseScenario:
         omslagmultiple=_optioneel(scenario.get("omslagmultiple")),
         multiplemaat=soort if soort in {"EV/EBITDA", "P/FCFE"} else None,
         horizonbrug=_optioneel(scenario.get("horizonbrug")),
+        liquiditeit=_objecten(scenario.get("liquiditeit", [])),
     )
 
 

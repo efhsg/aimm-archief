@@ -161,16 +161,17 @@ function Side({ value, path, money }: { value: Value; path: Path; money: Formatt
 const numericColumns = new Set(["Nr.", "P0", "q", "K(q)", "IRR", "Gewicht", "V0", "P[H]", "Verkoop op H",
   "M(q)", "K_s", "Omslagmultiple", "Oud", "Nieuw", "Verschil", "Slotkoers", "K/W", "EV/EBITDA", "Gewogen IRR",
   "Waarde", "Afstand"]);
+const numericColumn = (label: string) => numericColumns.has(label) || /^(Opening|Jaar \d+)$/.test(label);
 
 function Table({ label, columns, rows, kind, stack = true }: {
   label: string; columns: string[]; rows: { key: string; cells: ReactNode[]; selected?: boolean }[];
   kind?: string; stack?: boolean;
 }) {
   return <div className="table-box"><table aria-label={label} className={`table analysis-table${stack ? " table-stack" : ""}${kind ? ` analysis-${kind}-table` : ""}`}>
-    <thead><tr>{columns.map((label) => <th key={label} scope="col" className={kind !== "invoer" && numericColumns.has(label) ? "num" : undefined}>{label}</th>)}</tr></thead>
+    <thead><tr>{columns.map((label) => <th key={label} scope="col" className={kind !== "invoer" && numericColumn(label) ? "num" : undefined}>{label}</th>)}</tr></thead>
     <tbody>{rows.map(({ key, cells, selected }) =>
       <tr key={key} className={selected ? "analysis-selected" : undefined}>{columns.map((column, i) =>
-        <td key={column} data-label={column} className={kind !== "invoer" && numericColumns.has(column) ? "num" : undefined}>{cells[i]}</td>)}</tr>)}</tbody>
+        <td key={column} data-label={column} className={kind !== "invoer" && numericColumn(column) ? "num" : undefined}>{cells[i]}</td>)}</tr>)}</tbody>
   </table></div>;
 }
 
@@ -318,9 +319,47 @@ function runLabel(run: AnalysisSummary): string {
 
 // --- Kaart 1: de gekozen analyse -------------------------------------------------------------
 
-function Outcome({ run }: { run: Analysis }) {
+// Een modelzone met status maar zonder zone is geblokkeerd: geen rendement, wel de redenen.
+function blockedZone(run: Analysis): boolean {
+  return zoneOf(run.modelzone) === null && typeof doc(run.modelzone).status === "string";
+}
+
+const shortfallReason = /: (buffertekort|financieringstekort) van -?[\d.]+\.$/;
+
+function Blocked({ run, onNew }: { run: Analysis; onNew: () => void }) {
+  const currency = run.samenvatting.valuta;
+  const moments = run.scenarios.map((s) => ({ rol: s.rol, pad: s.liquiditeit.map((m) => doc(m)) }));
+  const short = moments.flatMap(({ pad }) => pad.filter((m) => m.soort !== "toereikend"));
+  const financing = short.some((m) => m.soort === "financieringstekort");
+  const years = [...new Set(short.map((m) => Number(m.jaar)))].sort((a, b) => a - b);
+  const yearName = (jaar: number) => jaar === 0 ? "Opening" : `Jaar ${jaar}`;
+  const kind = financing ? "Financieringstekort" : "Buffertekort";
+  const others = strings(doc(run.modelzone).redenen).filter((reason) => !shortfallReason.test(reason));
+  return <>
+    {short.length > 0 && <>
+      <p className="analysis-blocked">Het model rekent geen rendement: in elk scenario is de geplande uitkering groter dan
+        de {financing ? "financiering" : "kas"} die het snapshot toelaat.{" "}
+        <button type="button" className="link" onClick={onNew}>Nieuwe analyse</button></p>
+      <section className="analysis-section">
+        <h3>{kind} per scenario</h3>
+        <Table label={`${kind} per scenario en jaar, in miljoenen ${currency}`} stack={false}
+          columns={[`Scenario · ${currency} mln`, ...years.map(yearName)]}
+          rows={moments.map(({ rol, pad }) => ({ key: rol, cells: [role(rol), ...years.map((jaar) => {
+            const moment = pad.find((m) => Number(m.jaar) === jaar);
+            const tekort = numberText(moment?.tekort);
+            return moment?.soort === "toereikend" || tekort === null ? <span key={jaar} className="muted">geen</span> :
+              <span key={jaar} className="mono">{formatAmount(String(Number(tekort) / 1e6), 1)}</span>;
+          })] }))} />
+      </section>
+    </>}
+    {others.map((reason, i) => <p key={i} className="analysis-other-reason">{reasonText(reason)}</p>)}
+  </>;
+}
+
+function Outcome({ run, onNew }: { run: Analysis; onNew: () => void }) {
   const head = run.samenvatting;
   const zone = zoneOf(run.modelzone);
+  const blocked = blockedZone(run);
   const irr = usable(head.irr);
   const hold = usable(run.houdgrens);
   const manual = !Array.isArray(run.p0_bron.bronnen);
@@ -328,6 +367,11 @@ function Outcome({ run }: { run: Analysis }) {
   const norms = zone === "KOPEN" ? `boven je koopnorm van ${formatPercent(head.q, 0, 2)}` :
     zone === "HOUDEN" ? `onder je koopnorm van ${formatPercent(head.q, 0, 2)}${hold ? `, boven je houdgrens van ${formatPercent(hold, 0, 2)}` : ""}` :
       zone === "VERKOPEN" ? `onder je ${hold ? `houdgrens van ${formatPercent(hold, 0, 2)}` : `koopnorm van ${formatPercent(head.q, 0, 2)}`}` : null;
+  if (blocked) return <div className="analysis-outcome">
+    <p className="analysis-zone"><span className="muted">Modelzone</span>
+      <Badge>{String(doc(run.modelzone).status)}</Badge></p>
+    <Blocked run={run} onNew={onNew} />
+  </div>;
   return <div className="analysis-outcome">
     <p className="analysis-zone"><span className="muted">Modelzone</span>
       <strong>{zone ?? statusText(run.modelzone)}</strong>
@@ -744,7 +788,7 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
   const money = amount(head.valuta);
   // `newer` bepaalt primaire knop en melding, ook als een oudere analyse open staat.
   const reportable = run.rekenversie >= 5;
-  const newPrimary = newer !== undefined || !reportable;
+  const newPrimary = newer !== undefined || !reportable || blockedZone(run);
   const latest = snapshots[0]?.id === run.snapshot_id;
   return <article className="card analysis-card" aria-labelledby={titleId}>
     <div className="card-h analysis-head">
@@ -772,7 +816,7 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
         : `Geen nieuwe analyse: nr. ${created.nummer} heeft dezelfde invoer en rekenversie (gemaakt ${formatDateTime(created.tijdstip)})`}</StatusLine>}
       {report.made && <StatusLine>Rapport van nr. {head.nummer} gemaakt · {formatDateTime(report.made)}</StatusLine>}
       {report.failure && <p role="alert">Geen rapport: {report.failure}</p>}
-      <Outcome run={run} />
+      <Outcome run={run} onNew={() => show(true)} />
       <SourceCheck run={run} />
       <PriceLadder run={run} />
       <KeyFigures run={run} />
