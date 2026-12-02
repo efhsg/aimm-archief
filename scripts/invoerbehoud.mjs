@@ -727,6 +727,8 @@ async function deletion(page) {
   // #4724: A mist de eindstatus door 503; B start daarna een nieuwe taak.
   await company.getByRole("button", { name: "Alle bedrijfsdata importeren", exact: true }).click();
   await expect(company).toContainText("Afgehandeld: 5 van 6", timeout);
+  // De lokale teller verandert vóór de POST; bewaar pas de nieuwe servertaak.
+  await expect.poll(() => marketTask?.status, timeout).toBe("bezig");
   const taskA = marketTask;
   marketReadFails = true;
   await expect(marketRow).toContainText("Status Marktgegevens onbekend:", timeout);
