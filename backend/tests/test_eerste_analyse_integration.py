@@ -13,7 +13,15 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
-from test_eerste_analyse import DRAGENDE_REDEN, ahold_replay, bron, grootbedrijf, invoer
+from test_eerste_analyse import (
+    DRAGENDE_REDEN,
+    ahold_replay,
+    bron,
+    dividendwijzigingen,
+    grootbedrijf,
+    invoer,
+    wijzigingen,
+)
 from test_runopslag_integration import app_runtime
 from test_security_identity import AHOLD, ASML
 from test_waarneming_integration import _HEADERS, _app_url, _client, _security
@@ -110,15 +118,28 @@ class Schrijver:
 
     def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
         self.vragen.append(text)
+        herstel = "wijzigingen_json" in cast(dict[str, object], schema["properties"])
         data = (
             invoer()
             if self.leveringen is None
             else deepcopy(self.leveringen[min(len(self.vragen) - 1, len(self.leveringen) - 1)])
         )
-        if len(self.vragen) <= self.weigeringen:
+        if self.leveringen is None and herstel:
+            opening = cast(Document, data["opening"])
+            data = (
+                wijzigingen()
+                if len(self.vragen) <= self.weigeringen
+                else wijzigingen(
+                    ("opening.cash", opening["cash"]), ("opening.omzet", opening["omzet"])
+                )
+            )
+        elif len(self.vragen) <= self.weigeringen:
             del cast(Document, data["opening"])["cash"]
             del cast(Document, data["opening"])["omzet"]
-        return HeadlessReading({"aannames_json": json_tekst(data)}, "test-cli", "testmodel")
+        elif herstel and self.leveringen is not None and len(self.vragen) > len(self.leveringen):
+            data = wijzigingen()
+        output = data if "wijzigingen_json" in data else {"aannames_json": json_tekst(data)}
+        return HeadlessReading(output, "test-cli", "testmodel")
 
 
 class IntervalSchrijver(Schrijver):
@@ -195,7 +216,13 @@ def test_replay_promptinterval_via_eerste_analyse(
     reden = "Analistenaanname: ruime band rond de kapitaalkosten uit het snapshot."
     data["k_e_zoekinterval"] = {"waarde": interval, "reden": reden}
 
-    leveringen = [data] if pad == "geldig" else [fout] if pad == "fout" else [fout, fout, data]
+    leveringen = (
+        [data]
+        if pad == "geldig"
+        else [fout]
+        if pad == "fout"
+        else [fout, wijzigingen(), wijzigingen(("k_e_zoekinterval", data["k_e_zoekinterval"]))]
+    )
     schrijver = IntervalSchrijver(app_runtime, effect, leveringen)
     app_runtime.adviesschrijver = schrijver
     client = _client(app_runtime)
@@ -256,9 +283,7 @@ def test_replay_4635_correct_label_via_eerste_analyse(
         dossier.analytics.bewaar_profiel(profiel)
         snapshotwaarden = snapshot_invoer(dossier, snapshot)
     # Het correcte label verandert de oorspronkelijke berekening niet.
-    aannames = eerste_analyse._aannames(
-        {"aannames_json": json_tekst(fout)}, snapshot.reference_date.isoformat()
-    )
+    aannames = eerste_analyse._aannames(fout, snapshot.reference_date.isoformat())
     rekeninvoer, _ = los_op(aannames, snapshotwaarden, profiel)
     basis = next(s for s in bereken(rekeninvoer).scenarios if s.rol == "basis")
     assert (rekeninvoer.opening.omzet, rekeninvoer.opening.aandelen) == (
@@ -275,7 +300,11 @@ def test_replay_4635_correct_label_via_eerste_analyse(
                 "waarde": "7" if pad == "tekort" else "1.20",
                 "eenheid": "bedrag_per_aandeel",
             }
-    schrijver = Schrijver(leveringen=[fout] if pad == "fout" else [fout, fout, verbeterd])
+    schrijver = Schrijver(
+        leveringen=[fout]
+        if pad == "fout"
+        else [fout, wijzigingen(), dividendwijzigingen(verbeterd)]
+    )
     app_runtime.adviesschrijver = schrijver
     client = _client(app_runtime)
     path = f"/api/v1/securities/{effect}/eerste-analyse"
@@ -337,7 +366,9 @@ def test_dividendschaal_via_api_en_opslag(
         for scenario in cast(list[Document], data["scenarios"]):
             for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
                 jaar["dividendvloer"] = {"waarde": "7", "eenheid": "bedrag_per_aandeel"}
-    schrijver = Schrijver(leveringen=[fout] if pad == "fout" else [fout, fout, data])
+    schrijver = Schrijver(
+        leveringen=[fout] if pad == "fout" else [fout, wijzigingen(), dividendwijzigingen(data)]
+    )
     app_runtime.adviesschrijver = schrijver
     client = _client(app_runtime)
     path = f"/api/v1/securities/{effect}/eerste-analyse"

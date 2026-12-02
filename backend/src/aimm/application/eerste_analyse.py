@@ -3,14 +3,15 @@
 import json
 import threading
 from contextlib import nullcontext
+from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Context, Decimal, localcontext
 from uuid import UUID, uuid4
 
 from aimm.analytics.run_contracts import Beslisprofiel, Document, SnapshotInvoer
-from aimm.analytics.runs import lees_document, los_op
-from aimm.application import use_cases
+from aimm.analytics.runs import los_op
+from aimm.application import eerste_analyse_herstel, use_cases
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
 from aimm.application.eerste_analyse_prompt import K_E_ZOEKINTERVAL_INSTRUCTIE, SCHEMA, vraag
@@ -126,10 +127,9 @@ def _dividendeenheden(inhoud: Document, nummer: int) -> list[str]:
     return fouten
 
 
-def _aannames(output: object, peildatum: str) -> Document:
-    if not isinstance(output, dict) or not isinstance(output.get("aannames_json"), str):
-        raise ValueError("Verwacht aannames_json met één JSON-aannamebestand")
-    aannames = lees_document(output["aannames_json"])
+def _aannames(basis: Document, peildatum: str) -> Document:
+    # Behoud de getaltypen en laat de eenheidsvertaling alleen de kopie wijzigen.
+    aannames = deepcopy(basis)
     fouten = []
     if aannames.get("p0") != {"snapshot": "slotkoers", "datum": peildatum}:
         fouten.append("p0 vereist de slotkoers op de snapshotpeildatum")
@@ -212,13 +212,20 @@ def uitvoer(
             passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)
             documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
         prompt = vraag(snapshot, profiel, passages, documenten)
+        basis: Document | None = None
         for poging in range(3):
-            beurt = schrijver.read_json(SCHEMA, prompt)
+            schema = SCHEMA if basis is None else eerste_analyse_herstel.SCHEMA
+            beurt = schrijver.read_json(schema, prompt)
             versie, model = beurt.cli_version, beurt.model
             if beurt.reason:
                 raise ValueError(beurt.reason)
             try:
-                aannames = _aannames(beurt.output, snapshot.reference_date.isoformat())
+                basis = (
+                    eerste_analyse_herstel.lees_basis(beurt.output)
+                    if basis is None
+                    else eerste_analyse_herstel.pas_toe(basis, beurt.output)
+                )
+                aannames = _aannames(basis, snapshot.reference_date.isoformat())
                 _dividendschaal(aannames, snapshotwaarden, profiel)
                 with open_dossier() as dossier:
                     made = use_cases.analyse_run(
@@ -252,7 +259,11 @@ def uitvoer(
                         if "k_e_zoekinterval" in str(error)
                         else ""
                     )
-                    + "\nLever het volledige verbeterde aannamebestand opnieuw."
+                    + (
+                        "\nLever het volledige verbeterde aannamebestand opnieuw."
+                        if basis is None
+                        else eerste_analyse_herstel.INSTRUCTIE
+                    )
                 )
     except Exception as error:
         reden = str(error) if isinstance(error, ValueError) else "Eerste analyse afgebroken"
