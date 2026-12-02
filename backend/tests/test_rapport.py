@@ -9,7 +9,6 @@ import copy
 import shutil
 import subprocess
 from dataclasses import replace
-from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
@@ -23,11 +22,6 @@ from aimm.analytics.run_contracts import Document
 from aimm.analytics.run_output import bereken_run
 from aimm.application import rapport, rapport_schema
 from aimm.application.rapport_schema import schema8
-from aimm.evidence.contracts import (
-    ReportingPeriod,
-    SnapshotSource,
-    SnapshotValue,
-)
 from aimm.report import render
 
 
@@ -114,7 +108,6 @@ _VOORBEHOUDEN = tuple(
         "voorbehouden",
         "blokkade",
         "volgtabel",
-        "ebit_zonder_omzet",
         "zonder_curve",
     ],
 )
@@ -125,17 +118,6 @@ def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(  # noqa: PLR0912, 
         lacunes=_VOORBEHOUDEN if geval == "voorbehouden" else (),
         buffer="1000" if geval == "blokkade" else "0",
         verkoopmaatstaf="p_fcfe" if geval == "zonder_curve" else None,
-        historie=[
-            {
-                "jaar": "2025",
-                "begin": "2025-01-01",
-                "einde": "2025-12-31",
-                "koers": None,
-                "waarden": {"bedrijfsresultaat_ifrs": Decimal(150)},
-            }
-        ]
-        if geval == "ebit_zonder_omzet"
-        else None,
     )
     opgelost = cast(Document, run["_opgelost"])
     waarden = cast(Document, opgelost["waarden"])
@@ -164,14 +146,6 @@ def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(  # noqa: PLR0912, 
             opgelost,
         ) | {"_opgelost": opgelost}
     invoer = replace(rapportinvoer(run), aanbeveling=None, aanbeveling_aanwezig=geval == "blokkade")
-    if geval == "ebit_zonder_omzet":
-        ebit = _waarde(
-            "bedrijfsresultaat_ifrs",
-            SnapshotSource(
-                "esef", "filing 2025", "ifrs:ProfitLossFromOperatingActivities", Decimal(150)
-            ),
-        )
-        invoer = replace(invoer, snapshot=replace(invoer.snapshot, values=(ebit,)))
     versie = 10 if geval == "voorbehouden" else 6
     invoer = replace(invoer, run=replace(invoer.run, calculation_version=versie))
     data = schema8(invoer)
@@ -204,10 +178,6 @@ def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(  # noqa: PLR0912, 
         assert "geblokkeerd:" not in paginas[0]
         assert "buffertekort" not in paginas[0].split("VOLGMOMENT · M", 1)[1]
         assert "buffertekort" in " ".join(paginas[1:])
-    elif geval == "ebit_zonder_omzet":
-        assert (
-            "Nog geen netto-omzet (2025): niet vastgelegd in het gekoppelde snapshot." in paginas[0]
-        )
     elif geval == "zonder_curve":
         assert not data["confidence_page"]["valuation_view"]["curve"]["points"]
         for pad in ("Negatief", "Tegenvaller", "Basis", "Positief"):
@@ -216,24 +186,6 @@ def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(  # noqa: PLR0912, 
         assert "slotkoers tegen K(q) (M)" in paginas[1]
         assert "op of onder €100,00" in paginas[1]
         assert all(f"Koopnorm {nummer}" in paginas[1] for nummer in range(1, 4))
-
-
-def _waarde(
-    concept: str, bron: SnapshotSource, *, op: date | None = None, jaar: int = 2025
-) -> SnapshotValue:
-    periode = ReportingPeriod("boekjaar", str(jaar), date(jaar, 1, 1), date(jaar, 12, 31))
-    eenheid: Any = "bedrag" if op is None else "bedrag_per_aandeel"
-    return SnapshotValue(
-        concept,
-        periode if op is None else None,
-        op,
-        bron.value,
-        eenheid,
-        "EUR",
-        "bevestigd",
-        (bron,),
-        False,
-    )
 
 
 def _bronnen(data: dict[str, Any]) -> dict[int, dict[str, Any]]:

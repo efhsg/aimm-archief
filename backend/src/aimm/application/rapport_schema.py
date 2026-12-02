@@ -1178,7 +1178,7 @@ def _fan(ctx: _Context, titel: str, begrip: str, eindveld: str) -> Data:
         "ends": [{"kind": soort, "value": w / deler} for soort, w in einden],
         "end_label": str(eind),
         "note": ("Grijs: snapshot (F); " if historie else "")
-        + "kleur: scenariopad op H uit de run (M).",
+        + "kleur: scenariopad aan het einde van de prognose uit de run (M).",
     }
 
 
@@ -1219,16 +1219,26 @@ def _kasfan(ctx: _Context) -> Data:
     return {
         "title": f"{definitie} ({schaal} {ctx.valuta})",
         "cashbasis": True,
-        "reason": "Scenariopunten ontbreken: kasbasis op H is onbewezen of ongelijk."
+        "reason": (
+            "Scenariopunten ontbreken: kasbasis aan het einde van de prognose "
+            "is onbewezen of ongelijk."
+        )
         if punten
         else ontbreekt(
-            "kasreeks", "de historische kasbasis en de kasbasis op H zijn niet onderbouwd"
+            "kasreeks",
+            "de historische kasbasis en de kasbasis aan het einde van de prognose "
+            "zijn niet onderbouwd",
         ),
         "history": punten,
         "ends": einden,
         "history_reason": "Historische kasbasis onbewezen of begrippen ontbreken.",
         "end_label": str(ctx.koersdatum.year + ctx.h),
-        "note": "F/M · " + (reden if not einden else "Gelijke kasbasis bewezen; scenario op H.")
+        "note": "F/M · "
+        + (
+            reden
+            if not einden
+            else "Gelijke kasbasis bewezen; scenario aan het einde van de prognose."
+        )
         if punten or einden
         else "",
     }
@@ -1807,7 +1817,7 @@ def _pagina4(ctx: _Context) -> Data:
         "headline": kwaliteit or {"text": "Het bedrijf"},
         "summary": {
             "label": "F",
-            "text": f"Feiten uit snapshot {datum_kort(snapshot.reference_date)} (Evidence); "
+            "text": f"Feiten uit snapshot {datum_kort(snapshot.reference_date)}; "
             "projecties uit het Basispad van de run (M). "
             + " ".join(
                 _oordeelregel(ctx, veld, naam)
@@ -2067,7 +2077,7 @@ _BEGRIPPEN = (
         "Netto uitkeringsrendement",
         "Dividend / P0 plus (bruto inkoop min uitgifte) / beurswaarde, per jaarperiode.",
     ),
-    ("F / M / O", "Feit uit Evidence, uitkomst van het model, oordeel van de analist."),
+    ("F / M / O", "Feit uit het snapshot, uitkomst van het model, oordeel van de analist."),
 )
 
 
@@ -2419,7 +2429,7 @@ def _rasterpagina(ctx: _Context) -> Data | None:
         "fcfe_eenheid": f"{schaalnaam} {ctx.valuta}".strip(),
         "redenen": " ".join(f"({i}) {r}" for i, r in enumerate(redenen, 1)),
         "omslaggewicht": "Omslaggewicht: " + omslag,
-        "vergelijking": f"Basis op H: verkoop {geld(verkoop)} ({maatstaf})"
+        "vergelijking": f"Basis aan het einde van de prognose: verkoop {geld(verkoop)} ({maatstaf})"
         + f" · economisch {geld(economisch)}",
         "rendement": "Gewogen IRR: "
         + (procent(ctx.irr.waarde) if ctx.irr.waarde is not None else ctx.irr.reden())
