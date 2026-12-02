@@ -3,8 +3,8 @@
 **Doel** — Voor elk aandeel start AIMM na een gereedgekomen eerste analyse één aanbevelingsopdracht voor de laatste run.
 Bij succes verschijnt het advies in Analyse en de PDF. Mislukt de opdracht, dan toont Analyse de reden.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): de bestaande
-[aanbevelingsopdracht](../.archive/aanbeveling-opdracht/spec.md) hergebruiken, geen tweede route en geen nieuwe controle.
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes): de bestaande
+[aanbevelingsopdracht](../aanbeveling-opdracht/spec.md) hergebruiken, geen tweede route en geen nieuwe controle.
 
 **Aanleiding.** Ahold-run `74e843ff` kreeg geen aanbevelingsopdracht. `eerste_analyse.uitvoer` mist de start via
 `start_in_dossier` uit `nieuwe_analyse.py`, waardoor adviesonderbouwing in het rapport ontbreekt.
