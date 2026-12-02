@@ -33,8 +33,12 @@ const strings = (value?: Value) => Array.isArray(value) ? value.filter((v) => ty
 const amount = (currency: string | null, min = 2, max = min): Formatter => (value) =>
   [formatAmount(value, min, max), currency].filter(Boolean).join(" ");
 
+// Een tekort per jaar staat als onafgeronde Decimal in de reden; toon het in mln, zoals de tekorttabel.
+const shortfall = /(buffertekort|financieringstekort) van (-?\d+(?:\.\d+)?(?:E[+-]?\d+)?)\./;
+
 function reasonText(value: string): string {
-  return value.replace(/^[^:]+(?=:)/, role).replace(/\b\w+_\w+\b/g, nameOf);
+  return value.replace(/^[^:]+(?=:)/, role).replace(/\b\w+_\w+\b/g, nameOf)
+    .replace(shortfall, (_, kind: string, tekort: string) => `${kind} van ${formatAmount(String(Number(tekort) / 1e6), 1)} mln.`);
 }
 
 function sourceLocation(value: Value): string | null {
@@ -325,12 +329,10 @@ function runLabel(run: AnalysisSummary): string {
 
 // --- Kaart 1: de gekozen analyse -------------------------------------------------------------
 
-// Een modelzone met status maar zonder zone is geblokkeerd: geen rendement, wel de redenen.
+// Alleen een geblokkeerde modelzone rekent geen rendement; "niet van toepassing" houdt IRR en q-toets.
 function blockedZone(run: Analysis): boolean {
-  return zoneOf(run.modelzone) === null && typeof doc(run.modelzone).status === "string";
+  return zoneOf(run.modelzone) === null && doc(run.modelzone).status === "geblokkeerd";
 }
-
-const shortfallReason = /: (buffertekort|financieringstekort) van -?[\d.]+\.$/;
 
 function Blocked({ run, onNew }: { run: Analysis; onNew: () => void }) {
   const currency = run.samenvatting.valuta;
@@ -340,7 +342,7 @@ function Blocked({ run, onNew }: { run: Analysis; onNew: () => void }) {
   const years = [...new Set(short.map((m) => Number(m.jaar)))].sort((a, b) => a - b);
   const yearName = (jaar: number) => jaar === 0 ? "Opening" : `Jaar ${jaar}`;
   const kind = financing ? "Financieringstekort" : "Buffertekort";
-  const others = strings(doc(run.modelzone).redenen).filter((reason) => !shortfallReason.test(reason));
+  const others = strings(doc(run.modelzone).redenen).filter((reason) => short.length === 0 || !shortfall.test(reason));
   return <>
     {short.length > 0 && <>
       <p className="analysis-blocked">Het model rekent geen rendement: in elk scenario is de geplande uitkering groter dan
@@ -380,7 +382,8 @@ function Outcome({ run, onNew }: { run: Analysis; onNew: () => void }) {
   </div>;
   return <div className="analysis-outcome">
     <p className="analysis-zone"><span className="muted">Modelzone</span>
-      <strong>{zoneName(run.modelzone)}</strong>
+      {zone || typeof doc(run.modelzone).status !== "string" ? <strong>{zoneName(run.modelzone)}</strong> :
+        <Badge>{zoneName(run.modelzone)}</Badge>}
       {["q gehaald", "q niet gehaald"].includes(head.q_bij_p0) && <Badge>{head.q_bij_p0}</Badge>}</p>
     <p className="analysis-sentence">
       {irr === null ? <>{price} is het gewogen rendement niet vastgesteld: {statusText(head.irr)}.</> :
