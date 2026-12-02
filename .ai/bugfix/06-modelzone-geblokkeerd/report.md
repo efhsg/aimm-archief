@@ -75,3 +75,44 @@ plakten `statusText(run.modelzone)` met de ruwe bedragen.
   (`artifacts/verify-invoerbehoud-20261202T121403Z.log`, alle GESLAAGD).
 - `sh scripts/check.sh`: exit 0, "LAAG 1 GESLAAGD" (inclusief de controle op de API-typen).
 - `verify-select.sh main` noemt ook de integratiesuite; die heb ik niet gedraaid. De server draait haar.
+
+### Herstelronde 1 (R1-F1, R1-F2, R1-F4)
+
+**Oorzaak.**
+- R1-F1 (regel: geen ruwe API-waarden op het scherm). `beslis` geeft koopgrens en houdprijs dezelfde
+  redenen als de modelzone. `reasonText` liet het tekort als onafgeronde `Decimal` staan, dus de prijsladder
+  (bijschrift en toegankelijke naam) en elke `Measure` met die redenen toonden `446509170.00000000`.
+- R1-F2. `blockedZone` gold voor elke modelzone met status zonder zone. Een uitgeschakelde houdgrens geeft
+  `niet van toepassing` met bruikbare IRR en q-toets (`decision.py:57`); die is niet geblokkeerd.
+- R1-F4. Met alleen de standaardseed heeft een verse acceptatieomgeving geen analyse met een geblokkeerde
+  modelzone.
+
+**Wijziging.**
+- `reasonText` toont een buffer- of financieringstekort in mln met één decimaal, net als de tabel. Dat
+  geldt ook voor exponentnotatie (`8E-7`). `Blocked` filtert de tekortredenen met hetzelfde patroon,
+  en alleen als de tabel er staat.
+- `blockedZone` geldt alleen voor de status `geblokkeerd`. Een andere status zonder zone krijgt in de kop
+  een `Badge`. De q-badge, de rendementszin en de knop **Rapport maken** als primaire knop blijven.
+- In de stappentabel van `scripts/verify-ahold-keten-live.sh` noemt de stap `usd` nu deze opdracht.
+  Die stap maakt de run "USD-buffertekort" met openingskas 25 en buffer 30. Een vergelijkbare
+  invoer in `bereken` gaf de koopgrens `geblokkeerd` met "Opening: buffertekort van 5." in elk
+  scenario. Ik heb alleen de sectie Reparatie gewijzigd. De hook leest de regel hieronder omdat de
+  kop exact "Acceptatie" is.
+- `scripts/invoerbehoud.mjs`: run nr. 10 draagt de redenen ook op koopgrens en houdprijs en toetst de
+  prijsladder op "buffertekort van 446,5 mln". Run nr. 11 heeft een modelzone `niet van toepassing`
+  met bruikbare IRR. Daar moeten de badges "niet van toepassing" en "q gehaald" staan, de
+  rendementszin en **Rapport maken** als primaire knop.
+
+#### Acceptatie
+
+`sh scripts/verify-ahold-keten-live.sh --acceptatie`. In de acceptatieomgeving staat dan onder het
+USD-proefdossier de run "USD-buffertekort" met een geblokkeerde modelzone. Het log noemt de URL.
+
+**Controles.**
+- `sh scripts/verify-invoerbehoud.sh` met de nieuwe proef en de oude frontendcode: exit 1,
+  `MISLUKT … not "446509170"` (`artifacts/verify-invoerbehoud-20261202T122330Z.log`). De proef stopte
+  daar, dus het faalgeval van R1-F2 heb ik niet apart waargenomen.
+- Op `HEAD` met de fix: `sh scripts/verify-invoerbehoud.sh` geeft exit 0 en alle gevallen GESLAAGD
+  (`artifacts/verify-invoerbehoud-20261202T122427Z.log`). `sh scripts/check.sh` geeft exit 0 en
+  "LAAG 1 GESLAAGD".
+- `verify-select.sh HEAD~2` noemt alleen deze twee. `verify-ahold-keten-live.sh` heb ik niet gedraaid.
