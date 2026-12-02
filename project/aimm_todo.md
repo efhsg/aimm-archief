@@ -98,6 +98,9 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **22 Eerste analyse uit kernkeuzes (geparkeerd).** Gereviewd in Speclus 281; geparkeerd (besluit Erwin, 2 december) omdat het een nieuwe afleidingslaag wordt. Eerst 23; trigger: herstelbeurt blijft te traag. [Spec](../.ai/features/.backlog/22-eerste-analyse-kernkeuzes/spec.md)
 - [ ] **23 Gerichte herstelbeurt bij Eerste analyse.** Gebouwd; R1-F1/R1-F2 en R2-F1 hersteld: getaltypen behouden, ontbrekend jaar en basisscenario per veldpad aanvullen; 32 betrokken tests en bestandscontroles geslaagd bij R2-F1. Acceptatievoorbereiding uit bouw #4841 behouden. Volledige `check.sh` en PostgreSQL-integratiesuite blijven bij de server. [Bouwverslag](../.ai/features/.archive/23-gerichte-herstelbeurt/implementation/report.md)
 - [ ] **24 Analyse altijd bruikbaar.** Gebouwd: lacunes als toelichting in rekenversie 10, modelzoneredenen in de bestaande herstelbeurt en inkorten van rapporttekst. 87 betrokken tests en bestandscontroles geslaagd; Ahold-replay geeft VERKOPEN met rapport. [Bouwverslag](../.ai/features/.archive/24-analyse-altijd-bruikbaar/implementation/report.md)
+- [ ] **25 Aanbeveling na de eerste analyse.** Spec klaar, door specreview 293. [Spec](../.ai/features/25-aanbeveling-na-eerste-analyse/spec.md)
+- [ ] **26 Eerste analyse levert ook de rapportinvoer.** Spec klaar, door specreview 293. [Spec](../.ai/features/26-eerste-analyse-voor-het-rapport/spec.md)
+- [ ] **27 Rapport zonder placeholders.** Spec en design klaar, door specreview 293. [Spec](../.ai/features/27-rapport-zonder-placeholders/spec.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
