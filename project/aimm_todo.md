@@ -69,7 +69,7 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 - [ ] **Broncontrole-opdracht.** Eén klik laat AIMM de eerste broncontrole uitvoeren; een tweede klik neemt het voorstel over als variant met nieuwe analyse. Na de eerste broncontrole. [Spec](../.ai/features/04-broncontrole-opdracht/spec.md)
 
-- [ ] **Marktgegevens aanvullen.** Eerste analyse opstellen zoekt ontbrekende marktbegrippen eerst zelf op, haalt de bron op en legt ze vast. Gereleased 2 december (`d3b145f`), zonder review na R2 (akkoord Erwin); live in de acceptatieomgeving vijf waarden, belastingtarief 0,258. Open: eigenaaracceptatie op aimm-dev (Eerste analyse Ahold) en servercontroles op `fa6175b`–`a22d389`. [Spec](../.ai/features/.archive/05-marktgegevens-aanvullen/spec.md) · [Verslag](aimm_implementation_report.md#marktgegevens-aanvullen-05)
+- [ ] **Marktgegevens aanvullen.** Eerste analyse opstellen zoekt ontbrekende marktbegrippen eerst zelf op, haalt de bron op en legt ze vast. Gereleased 2 december (`d3b145f`), zonder review na R2 (akkoord Erwin); live in de acceptatieomgeving vijf waarden, belastingtarief 0,258. Open: eigenaaracceptatie op aimm-dev (Eerste analyse Ahold) en servercontroles op `fa6175b`–`a22d389`. Het halen verhuist naar Bedrijfsdata in 21. [Spec](../.ai/features/.archive/05-marktgegevens-aanvullen/spec.md) · [Verslag](aimm_implementation_report.md#marktgegevens-aanvullen-05)
 
 ### Lus lichter (2 december)
 
@@ -80,6 +80,21 @@ Eerst de lus, dan de productspecs hieronder. De PromptManager-specs staan in de 
 - [ ] **PromptManager `02-loop-proef-als-advies`.** De AI-acceptatiestap is de enige proef (besluit 2 december); haar afkeuring wordt advies bij het aanbod, geen verplichte herstelronde.
 - [ ] **PromptManager `03-loop-een-review`.** Eén review per featurelus; na herstel direct naar controles en aanbod.
 - [ ] **08 Verify-scripts snoeien.** Van 21 naar hooguit 8 plus de twee bibliotheken. [Spec](../.ai/features/08-verify-scripts-snoeien/spec.md)
+
+### Vereenvoudiging (inventaris van poorten, 2 december)
+
+Volgorde van boven naar beneden; 09 wacht op besluit D2, 12 op besluit D3. A1, A2 en A4 zijn klaar (A4: volledigheid
+houdt niets tegen; het dode restje gaat mee in 09).
+
+- [ ] **09 Bronvolgorde zonder keuzes (A3).** Vaste volgorde ESEF > document > EODHD, een conflict wordt een melding, keuzes en bevestigingsformulier weg. Wacht op D2. [Spec](../.ai/features/09-bronvolgorde-zonder-keuzes/spec.md)
+- [ ] **10 Verwijderen zonder tegenhouders (A5).** Bevestigen en weg; intrekken, tegenhouders en telcontroles vervallen. [Spec](../.ai/features/10-verwijderen-zonder-tegenhouders/spec.md)
+- [ ] **11 Valuta als gegeven (A6).** Dossiervaluta in plaats van vast EUR; valutaweigeringen worden meldingen. [Spec](../.ai/features/11-valuta-als-gegeven/spec.md)
+- [ ] **12 Marktwaarde met URL (D3).** Een marktwaarde mag rusten op URL en reden. Wacht op D3; vervalt bij nee. [Spec](../.ai/features/12-marktwaarde-met-url/spec.md)
+- [ ] **13–17 Evidence opsplitsen.** Smalle opslag-interfaces, `aimm.sources`, `aimm.normalization`, analyse uit Evidence, facades; elk een eigen branch. [13](../.ai/features/13-evidence-opslag-interfaces/spec.md) · [14](../.ai/features/14-bronnen-module/spec.md) · [15](../.ai/features/15-normalisatie-module/spec.md) · [16](../.ai/features/16-analyse-uit-evidence/spec.md) · [17](../.ai/features/17-evidence-facades/spec.md)
+- [ ] **18 Eén route naar een analyse.** [Spec](../.ai/features/18-een-route-naar-analyse/spec.md)
+- [ ] **19 Application dun.** Rapportschema naar `report`, multiples en koopstatus naar `analytics`. [Spec](../.ai/features/19-application-dun/spec.md)
+- [ ] **20 Eén snapshotopzoeking.** [Spec](../.ai/features/20-een-snapshotopzoeking/spec.md)
+- [ ] **21 Marktgegevens halen bij importeren.** Marktgegevens worden een zesde importrij in Bedrijfsdata; Eerste analyse leest alleen het snapshot (principe 1). Specreview 293 verwerkt. [Spec](../.ai/features/21-marktgegevens-bij-importeren/spec.md) · [Ontwerp](https://claude.ai/artifact/NsR4rRs7BJhkbZRE1n679c)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
@@ -94,7 +109,6 @@ Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na
 ## Nice-to-have — geen oplevervoorwaarde
 
 - [ ] Director leest bewijs (PromptManager, na run 174): onafhankelijke herreview van het herstel. Zie het [archief](aimm_todo_archief.md#opdrachten).
-- [ ] Rf, impliciete ERP en sectorbèta uit de datasets van Damodaran (NYU Stern) als automatische bron importeren, met peildatum, zodat k_e en het indexrendement geen handmatige invoer zijn (besluit vakbron, 21 november). Na de MVP (besluit Erwin, 24 november): opdracht 8 gebruikte k_e 5,97% als analistinvoer met bron en peildatum, en dat volstaat. Trigger: k_e voor een tweede aandeel.
 - [ ] Tolerantie tussen bronnen: de conflictlogica past de materialiteitsgrens uit `.claude/rules/workflow.md` toe, zodat een verschil tussen bronnen binnen de grens geen conflict geeft (bij Ahold: Q4 2025-bericht 18.404 tegenover EODHD 18.403 mln). Trigger: een volgend begrip met een document- en een EODHD-bron.
 - [ ] Grote documenten in delen lezen (meer dan 300.000 tekens, nu `FIGURE_TEXT_MAX_CHARS`). Aanpak uit looprun 170 (niet gemerged, code niet bewaard): tekst op pagina- of passagegrenzen in delen van hooguit 300.000 tekens, hooguit 8 delen, één modelbeurt per deel; vindplaatsen terug naar de documentpagina, een positie buiten het deel afwijzen; de run telt alleen als elk deel slaagt; aantal delen vastleggen op `figure_runs`. Trigger: een benodigde waarde die alleen in een groot jaarverslag staat.
 
