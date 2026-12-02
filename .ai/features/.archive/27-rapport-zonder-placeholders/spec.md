@@ -4,7 +4,7 @@
 onderdeel, dan staat er één gewone zin met de reden: geen ‘[ontbreekt: …]’, geen groot leeg vlak en geen zin die
 halverwege afbreekt.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [ui.md](../../../.claude/rules/ui.md). Het
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [ui.md](../../../../.claude/rules/ui.md). Het
 rapport blijft er altijd komen (spec 24); niets nieuws blokkeert.
 
 **Aanleiding.** Rapport van Ahold-run `74e843ff` (2 december 2026): ‘[ontbreekt: kwaliteitsoordeel]’ als paginatitel

@@ -100,7 +100,7 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **24 Analyse altijd bruikbaar.** Gebouwd: lacunes als toelichting in rekenversie 10, modelzoneredenen in de bestaande herstelbeurt en inkorten van rapporttekst. 87 betrokken tests en bestandscontroles geslaagd; Ahold-replay geeft VERKOPEN met rapport. [Bouwverslag](../.ai/features/.archive/24-analyse-altijd-bruikbaar/implementation/report.md)
 - [ ] **25 Aanbeveling na de eerste analyse.** Spec klaar, door specreview 293. [Spec](../.ai/features/25-aanbeveling-na-eerste-analyse/spec.md)
 - [ ] **26 Eerste analyse levert ook de rapportinvoer.** Spec klaar, door specreview 293. [Spec](../.ai/features/26-eerste-analyse-voor-het-rapport/spec.md)
-- [ ] **27 Rapport zonder placeholders.** Gebouwd: gewone ontbreekredenen, krimpende lege vakken, volledige voorbehouden en passende kolomkoppen; vaste Ahold-proef bij `tekstruimte`. [Bouwverslag](../.ai/features/27-rapport-zonder-placeholders/implementation/report.md)
+- [ ] **27 Rapport zonder placeholders.** Gebouwd: gewone ontbreekredenen, krimpende lege vakken, volledige voorbehouden en passende kolomkoppen; vaste Ahold-proef bij `tekstruimte`. [Bouwverslag](../.ai/features/.archive/27-rapport-zonder-placeholders/implementation/report.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 

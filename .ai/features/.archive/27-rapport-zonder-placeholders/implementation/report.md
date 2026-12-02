@@ -66,3 +66,52 @@ de opgeslagen analyse. De huidige oudere loguitslag vervangt dat bewijs niet.
 **Oorspronkelijke run `74e843ff`: open.** De run is opnieuw via de publieke lokale
 API's bij alle aandelen in de gebonden omgeving gezocht en ontbreekt nog steeds.
 De vaste Ahold-proef vervangt deze aparte controle niet.
+
+<!-- promptmanager-loop-run-trace run=287 -->
+## Runspoor looprun #287
+
+Dit runspoor vat het opgeslagen bewijs van looprun #287 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 287
+- Keten: `Implementation loop`
+- Branch: `delivery/run-287-27-rapport-zonder-placeholders` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `539ac9e33f1b`, spec `62e342901545`
+
+### Release
+
+- Releasecommit: `1de5ba9bb418`
+- Mergecommit: `70389c33af6e`
+- Gedeployde commit: `70389c33af6e`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Opdracht `sh scripts/check.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `539ac9e33f1b`, spec `62e342901545`
+- Eerdere controlerondes: 7
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 4, gecontroleerde versie inhoud `b6955b8cafca`, spec `62e342901545`, bevindingen: 4
+  - hoog: De invariant ‘Het rapport komt er altijd’ faalt bij een v6-run waarvan het gekoppelde snapshot voor boekjaar 2025 wel EBIT maar geen netto-omzet bevat, omdat de nieuwe uitleg als staaflabel buiten de voorpagina valt en een 'ReportError' geeft, terwijl dezelfde invoer op de broncommit een PDF opleve…
+  - hoog: Een v6-run met koers/FCFE en zonder bruikbare waarderingscurve toont op de broncommit voor alle vier scenariopaden de opgeslagen omslagmultiple van 21,0× op pagina 3, maar de nieuwe voorwaarde verbergt die cijfers en schendt daarmee de invariant dat cijfers niet veranderen.
+  - hoog: Bij een v10-run met acht voorbehouden van één lange zin toont pagina 5 acht losse ellipsen zonder kop of uitleg en laat de rijverdeling 316 punten onbenut, terwijl één volledige rij 171 punten vraagt en resultaat 3 inkorten pas bij een vol vak toestaat.
+  - hoog: Bij acht lange voorbehouden die beginnen met ‘De kosten stijgen bijv. als …’ eindigt de PDF-tekst telkens op ‘De kosten stijgen bijv. …’, omdat de afkortingspunt als zinsgrens telt en resultaat 3 juist een volledige zin vereist.
+  - Tegelijk met de controles (item #4918): controles green in 68 s, review in 220 s
+
+### Acceptatieproeven
+
+- Versie `5e4e70483f71`: AFKEUREN
+- Versie `4abdc6685bf3`: AFKEUREN
+- Versie `142d77fa76b7`: AFKEUREN
+- Versie `0a25ce551625`: AFKEUREN
+- Versie `6193f405d559`: AFKEUREN
+- Versie `1de5ba9bb418`: AFKEUREN
+
+### Eigenaarsbesluiten
+
+- 2026-12-02 22:28:55: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
