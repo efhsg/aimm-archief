@@ -44,3 +44,22 @@ deze bugfix staat daarvoor bij die stap in de stappentabel.
 
 Bewaren van het aannamebestand van een mislukte beurt, het weghalen van `rentelast_in_cfo` uit de agentinvoer en de
 basislijn zelf.
+
+## Reparatie
+
+### 3 december 2026
+
+- Oorzaak: `_jaarbrug` weigerde een opgegeven `rentelast_in_cfo` boven de rente over de
+  openingsschuld, terwijl die begrenzing in de berekening thuishoort.
+- Wijziging: de CFO-correctie gebruikt nu `min(kas.rentelast_in_cfo, schuldrente)` in de
+  gedeelde jaarbrug, dus voor elk scenariojaar. De bugfixmap is toegevoegd aan de bestaande
+  ketenstap `eersteanalyse`.
+- Bewijzende test: de oude foutverwachting is vervangen door
+  `test_rentelast_in_cfo_begrensd_op_modelrente` in `backend/tests/test_kasbrug.py`.
+  Bij modelrente 5 geeft invoer 6 nu cash-FCF 25; invoer 4 behoudt cash-FCF 24, op alle vier
+  scenario's. De bestaande test met invoer 5 behoudt cash-FCF 25. Zonder de wijziging faalt
+  het geval met invoer 6 door de oude weigering.
+- Uitgevoerd, alle met exitstatus 0: Ruff-formatcontrole en Ruff-lint op de twee gewijzigde
+  Pythonbestanden, mypy op die bestanden, `uv run --locked lint-imports`,
+  `sh -n scripts/verify-ahold-keten-live.sh` en `git diff --check`.
+  Geen tests uitgevoerd; die zijn voor de servercontroles.

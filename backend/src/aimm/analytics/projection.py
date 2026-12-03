@@ -61,10 +61,12 @@ def _jaarbrug(
     capex = omzet * jaar.capexratio
     if jaar.kasbasis is not None and jaar.kasbasis.gelijke_kasbasis:
         kas = jaar.kasbasis
-        if kas.rentelast_in_cfo > schuldrente:
-            raise ValueError(f"{pad}.kasbasis.rentelast_in_cfo overschrijdt de modelrentelast")
         capex = kas.kascapex
-        cfo += kas.rentelast_in_cfo - kas.betaalde_rente_buiten_cfo - kas.leasebetalingen_buiten_cfo
+        cfo += (
+            min(kas.rentelast_in_cfo, schuldrente)
+            - kas.betaalde_rente_buiten_cfo
+            - kas.leasebetalingen_buiten_cfo
+        )
     cash_fcf = cfo - capex
     cash_fcfe = cash_fcf + jaar.nieuwe_schuld - jaar.aflossing
     if jaar.aflossing > begin.bruto_schuld:
