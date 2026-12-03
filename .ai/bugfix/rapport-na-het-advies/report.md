@@ -126,3 +126,19 @@ R2-F1) rendert het rapport met de lange validatiefout en eist de verwijzende sta
 ‘het advies is mislukt: {volledige reden}.’ in de kans- en risicokaart. Zonder `_kwaliteitsreden` tekent de
 kwaliteitskaart alleen ‘…’ en faalt de eerste bewering. Niet gedraaid. Gedraaid door deze stap: `ruff format`,
 `ruff check`, `mypy` en `lint-imports`: groen.
+
+### Herstel R4-F1
+
+**Oorzaak.** `_kwaliteitsreden` (R3-F1) verving elke foutreden in de kwaliteitskaart door een verwijzing, ook een
+korte die past, zoals ‘schema ongeldig’. Daarmee brak de regel ‘het advies is mislukt: {reden}’ zonder noodzaak.
+
+**Wijziging.** `_kwaliteitsreden` is weg; `quality_reason` is weer `_oordeelreden`. `report/cover.py`,
+`_quality_tile`: de kaart meet de reden met het bestaande `Pen.text(..., measure=True)` en tekent haar volledig als
+ze in het vaste vak van 56 past. Alleen als ze niet past, staat er de stand met ‘; de reden staat bij Kans en
+Risico.’; die kaarten op dezelfde pagina groeien mee en tonen de reden volledig. Het vak zelf kan niet groeien: de
+koersladder begint direct eronder (y = 292).
+
+**Bewijs.** `test_pagina1_toont_stand_en_volledige_foutreden`, nu met twee gevallen: ‘schema ongeldig’ moet letterlijk
+in het redenvak van de kwaliteitskaart staan, en de lange validatiefout geeft daar stand plus verwijzing; in beide
+gevallen staat ‘het advies is mislukt: {reden}.’ volledig in Kans en Risico. Met de stand van R3-F1 faalt het korte
+geval. Niet gedraaid. Gedraaid door deze stap: `ruff format`, `ruff check`, `mypy` en `lint-imports`: groen.

@@ -410,9 +410,14 @@ def _quality_tile(d: Data, p: Pen) -> None:
     p.text("Kwaliteit", x + 16, 126, w - 52, 12, "semi", TEXT2, maxh=16)
     chip(p, "O", x + w - 36, 124)
     kop = str(d["quality"])
-    if d.get("quality_reason"):
+    if reden := d.get("quality_reason"):
         p.text(kop, x + 16, 148, w - 32, 16, True, maxh=22)
-        p.text(d["quality_reason"] + ".", x + 16, 176, w - 32, MIN_SIZE, color=TEXT2, maxh=56)
+        reden += "."
+        if p.text(reden, x + 16, 0, w - 32, MIN_SIZE, maxh=2000, measure=True) > 56.01:
+            # Een te lange reden past niet in dit vaste vak; de meegroeiende kaarten Kans en
+            # Risico (_judgments) tonen haar volledig. De stand blijft hier staan.
+            reden = reden.partition(": ")[0] + "; de reden staat bij Kans en Risico."
+        p.text(reden, x + 16, 176, w - 32, MIN_SIZE, color=TEXT2, maxh=56)
     else:
         p.text(kop, x + 16, 148, w - 32, 18, True, maxh=66)
 
