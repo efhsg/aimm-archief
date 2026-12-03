@@ -51,8 +51,15 @@ def text_height(
     return p.text(value, 30, 0, width, size, bold, maxh=1000, measure=True)
 
 
-def _draw(c: Any, view: Data) -> None:
-    p = Drawing(
+class _PaginaVolError(ValueError):
+    """P. 5 past niet met oordelen en begrippen; die gaan naar een vervolgpagina."""
+
+
+_VERVOLG = "Oordelen O, volgmoment M en begrippen staan op de vervolgpagina van p. 5."
+
+
+def _pen(c: Any) -> Drawing:
+    return Drawing(
         c,
         prefix="Verantwoording",
         font="C",
@@ -62,14 +69,24 @@ def _draw(c: Any, view: Data) -> None:
         left_bound=30,
         right_bound=565,
     )
-    t, line, box = p.text, p.line, p.box
+
+
+def _header(view: Data, p: Drawing, suffix: str = "") -> float:
     header_height = max(
-        t(view["header_left"], 30, 25, 365, 9, True, MUTED, maxh=33),
-        t(view["header_right"], 407, 25, 158, 8.5, color=MUTED, maxh=22, align=2),
+        p.text(view["header_left"] + suffix, 30, 25, 365, 9, True, MUTED, maxh=33),
+        p.text(view["header_right"], 407, 25, 158, 8.5, color=MUTED, maxh=22, align=2),
     )
     rule = 25 + header_height + 5
-    line(30, rule, 565, rule, INK, 1)
-    y = rule + 8
+    p.line(30, rule, 565, rule, INK, 1)
+    return rule
+
+
+def _draw(c: Any, view: Data, *, vervolg: bool = False) -> None:
+    """P. 5. Met `vervolg` staan oordelen en begrippen op de vervolgpagina, zodat
+    alternatieven, voorbehouden en bronnen onverkort op p. 5 passen."""
+    p = _pen(c)
+    t, line, box = p.text, p.line, p.box
+    y = _header(view, p) + 8
     title_height = t(
         view["headline_provenance"] + " · " + view["headline"], 30, y, 375, 18.5, True, maxh=45
     )
@@ -105,10 +122,16 @@ def _draw(c: Any, view: Data) -> None:
     glossary_height = _glossary(view, draft, 0)
     risks_bottom = footer_y - 24 - sources_height - glossary_height
     top = _reservations(view, p, top + 7)
-    top = _risks(view, p, top + 7, risks_bottom)
+    if not vervolg:
+        top = _risks(view, p, top + 7, risks_bottom)
     top = _sources(view, p, top + 7)
-    top = _glossary(view, p, top + 7, footer_y - 10)
+    if vervolg:
+        top += 4 + t(_VERVOLG, 30, top + 4, 535, 8.5, color=MUTED, maxh=12)
+    else:
+        top = _glossary(view, p, top + 7)
     if top + 10 > footer_y:
+        if not vervolg:
+            raise _PaginaVolError
         raise ValueError("Verantwoording: inhoud past niet op pagina.")
     line(30, footer_y - 5, 565, footer_y - 5)
     t(footnote, 30, footer_y, 510, 8.5, color=MUTED, maxh=51)
@@ -458,18 +481,10 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
     return float(y)
 
 
-def _glossary(view: Data, p: Drawing, top: float, bottom: float | None = None) -> float:
-    """Begrippen in twee kolommen; alleen bij een volle pagina één regel per begrip."""
+def _glossary(view: Data, p: Drawing, top: float) -> float:
     p.text("Begrippen", 30, top, 535, 10.5, True, maxh=15)
     entries = [(r["term"], r["definition"]) for r in view["glossary"]]
-    maxh = 30.0
-    if bottom is not None:
-        draft = Drawing(scratch_canvas(), left_bound=30, right_bound=565, glyphs=GLYPHS)
-        if _two_columns(draft, top + 17, entries, size=SOURCE_SIZE) > bottom:
-            rows = (len(entries) + 1) // 2
-            line = SOURCE_SIZE * 1.2
-            maxh = max(line, min(maxh, (bottom - top - 17) / max(rows, 1) - 3))
-    return _two_columns(p, top + 17, entries, size=SOURCE_SIZE, maxh=maxh)
+    return _two_columns(p, top + 17, entries, size=SOURCE_SIZE)
 
 
 def _two_columns(
@@ -478,10 +493,8 @@ def _two_columns(
     entries: list[tuple[str, str]],
     *,
     size: float = 8.5,
-    maxh: float = 30,
 ) -> float:
-    """Iedere rij schuift door met de hoogte van haar langste alinea; een te lange alinea
-    houdt bij inkorten haar begrip."""
+    """Iedere rij schuift door met de hoogte van haar langste alinea."""
     for index in range(0, len(entries), 2):
         heights = []
         for col, (label, detail) in enumerate(entries[index : index + 2]):
@@ -492,17 +505,38 @@ def _two_columns(
                 top,
                 262,
                 size,
-                maxh=maxh,
+                maxh=30,
                 markup=True,
-                fallback="<b>" + escape(label) + "</b> …",
             )
             heights.append(height)
         top += max(heights) + 3
     return top
 
 
-def draw(c: Any, data: Data) -> None:
-    """Teken pagina 5; eerst op een kladcanvas, zodat overloop niets half tekent."""
+def draw(c: Any, data: Data) -> bool:
+    """Teken pagina 5; eerst op een kladcanvas, zodat overloop niets half tekent. Geeft True
+    als oordelen en begrippen naar de vervolgpagina gaan (`draw_vervolg`)."""
     view = data["audit_page"]["prepared"]
-    _draw(scratch_canvas(), view)
-    _draw(c, view)
+    try:
+        _draw(scratch_canvas(), view)
+        vervolg = False
+    except _PaginaVolError:
+        vervolg = True
+        _draw(scratch_canvas(), view, vervolg=True)
+    _draw(c, view, vervolg=vervolg)
+    return vervolg
+
+
+def draw_vervolg(c: Any, data: Data, number: int) -> None:
+    """AIMM: vervolg van p. 5 met de volledige oordelen, het volgmoment en de begrippen."""
+    view = data["audit_page"]["prepared"]
+    for canvas in (scratch_canvas(), c):
+        p = _pen(canvas)
+        top = _header(view, p, " · vervolg van p. 5") + 10
+        draft = Drawing(scratch_canvas(), left_bound=30, right_bound=565, glyphs=GLYPHS)
+        bottom = 800 - 7 - _glossary(view, draft, 0)
+        top = _risks(view, p, top, bottom)
+        top = _glossary(view, p, top + 7)
+        if top > 810:
+            raise ValueError("Verantwoording vervolg: inhoud past niet op pagina.")
+        p.text(str(number), 545, 827, 20, 8.5, color=MUTED, maxh=11, align=2)

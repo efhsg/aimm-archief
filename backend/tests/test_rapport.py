@@ -6,6 +6,7 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 """
 
 import copy
+import re
 import shutil
 import subprocess
 from dataclasses import replace
@@ -243,9 +244,11 @@ def test_rapport_komt_met_lange_lacunes_en_toont_blokkadestatus(buffer: str) -> 
     assert render(schema8(invoer)).startswith(b"%PDF-")
 
 
-def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven() -> None:
-    """R1-F3: tien alternatieven met vier eigen bronnen en acht voorbehouden op de tekenlimiet
-    (twee regels elk) passen op p. 5; voorheen gaf dit 'inhoud past niet op pagina' (409)."""
+def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven(tmp_path: Path) -> None:
+    """R1-F3: tien geldige alternatieven met tien eigen vindplaatsen van circa 80 tekens en acht
+    voorbehouden op beide tekenlimieten. P. 5 houdt alternatieven, alle acht voorbehouden met
+    bron en de bronnen; oordelen en begrippen gaan naar de vervolgpagina. Voorheen gaf dit
+    'inhoud past niet op pagina' (HTTP 409 bij Rapport maken)."""
     lacunes = tuple(
         Voorbehoud(
             tekst=f"Voorbehoud {n} bij herfinanciering en dividendbeleid: " * 8,
@@ -253,36 +256,61 @@ def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven() -> None
         )
         for n in range(1, 9)
     )
-    data = schema8(replace(rapportinvoer(run_document(lacunes=lacunes)), aanbeveling=None))
+    run = run_document(lacunes=lacunes)
+    opgelost = cast(Document, run["_opgelost"])
+    waarden = cast(Document, opgelost["waarden"])
+    vindplaatsen = [
+        f"DSTA, Nederlandse staatsobligatie 20{30 + i}, rendement tot aflossing op de koersdatum"
+        for i in range(10)
+    ]
+    assert all(75 <= len(v) <= 85 for v in vindplaatsen)
+    cast(Document, opgelost["aanvullend"])["alternatieven"] = {
+        "beleggersvaluta": "EUR",
+        "rijen": [
+            {
+                "label": f"Staatsobligatie 20{30 + i}",
+                "role": "index",
+                "return_kind": "cashflow_expected",
+                "annual_return": Decimal("0.03") + Decimal(i) / 1000,
+                "currency": "EUR",
+                "as_of": KOERSDATUM.isoformat(),
+                "source_refs": [vindplaats],
+                "comparison": {"horizon_years": 1, "costs": "before", "tax": "before"},
+            }
+            for i, vindplaats in enumerate(vindplaatsen)
+        ],
+    }
+    run = bereken_run(
+        rekeninvoer({pad: waarde for pad, waarde in waarden.items() if pad != "houdgrens"}),
+        opgelost,
+    ) | {"_opgelost": opgelost}
+    data = schema8(replace(rapportinvoer(run), aanbeveling=None))
     view = data["audit_page"]["prepared"]
+    assert len(view["rows"]) == 11 and all(r["kind"] == "point" for r in view["rows"][1:])
+    assert sum(1 for bron in view["sources_view"] if bron.get("volledig")) == 10
     assert len(view["reservations"]) == 8
     assert all(len(regel) > 280 for regel in view["reservations"])  # beide limieten benut
-    for nummer in range(1, 11):
-        view["rows"].append(
-            {
-                "provenance": "F",
-                "label": f"Staatsobligatie {nummer}",
-                "basis_label": f"Rendement tot aflossing [{20 + nummer % 4}]",
-                "kind": "point",
-                "point": 0.03,
-                "point_label": "3,00%",
-                "min": None,
-                "max": None,
-                "loss_share": None,
-                "loss_label": "—",
-                "worst_label": "—",
-                "center_label": "3,00%",
-            }
-        )
-    view["sources_view"] += [
-        {
-            "badge": "F",
-            "volledig": True,
-            "items": [{"id": 20 + i, "title": f"DSTA, staatsobligatie 203{i}, rendement op P0"}],
-        }
-        for i in range(4)
-    ]
-    assert render(data).startswith(b"%PDF-")
+    pdf = render(data)
+    zonder_alternatieven = copy.deepcopy(data)
+    zonder_alternatieven["audit_page"]["prepared"]["rows"] = view["rows"][:1]
+    pagina = re.compile(rb"/Type /Page\b(?!s)")
+    # Eén vervolgpagina extra: oordelen en begrippen staan volledig na p. 5.
+    assert len(pagina.findall(pdf)) == len(pagina.findall(render(zonder_alternatieven))) + 1
+    if shutil.which("pdftotext") is None:
+        return
+    bestand = tmp_path / "tien-alternatieven.pdf"
+    bestand.write_bytes(pdf)
+    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep, alleen eigen proef-PDF
+        [cast(str, shutil.which("pdftotext")), "-raw", str(bestand), "-"],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
+    for regel in view["reservations"]:
+        assert " ".join(regel.split()) in paginas[4]
+    assert all(v in paginas[4] for v in vindplaatsen)
+    assert "past niet op deze pagina" not in paginas[4]
+    assert "vervolg van p. 5" in paginas[5] and "Begrippen" in paginas[5]
 
 
 @pytest.mark.parametrize("vak", ["bewijs", "bronnen", "volgtabel", "broncontrole"])
