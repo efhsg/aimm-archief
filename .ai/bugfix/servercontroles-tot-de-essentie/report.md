@@ -147,3 +147,16 @@ controles op `run.uitvoer` en het analysedetail. Deze test is nu gelijk aan die 
 `test_replay_4635` blijft weg, want het controleerde hetzelfde tekort. De telling hierboven
 wordt 9 testgevallen minder. `ruff format --check`, `ruff check` en `mypy` slagen; de test zelf
 draaide in deze stap niet.
+
+### Herstel R2-F1
+
+Geschonden regel: het faalgeval van de rekenregel moet de regel zelf toetsen. Bij een
+dividendvloer van 7 per aandeel moet het analysedetail na opslag de IRR-reden
+'financieringstekort van 872872012' in het basisscenario tonen. Het geval `tekort` van
+`test_dividendschaal_via_api_en_opslag` zocht 'financieringstekort' en '872872012' los in de
+hele respons. Het bleef dus slagen via `liquiditeit`, ook als die reden wegviel. Wijziging: het
+geval controleert nu dat `irr.redenen` van het basisscenario in het analysedetail
+'financieringstekort van 872872012' bevat. Dat is dezelfde controle als in het geschrapte
+`test_replay_4635`; de reden komt uit `analytics/returns.py`
+(`f"{moment.soort} van {moment.tekort}."`). De controle op `run.uitvoer` blijft.
+`ruff format --check`, `ruff check` en `mypy` slagen; de test zelf draaide in deze stap niet.

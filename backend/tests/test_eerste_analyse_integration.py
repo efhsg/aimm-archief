@@ -698,7 +698,10 @@ def test_dividendschaal_via_api_en_opslag(
     detail = client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS)
     assert detail.status_code == 200 and len(detail.json()["scenarios"]) == 4
     if pad == "tekort":
-        assert "financieringstekort" in detail.text and "872872012" in detail.text
+        basis_json = next(s for s in detail.json()["scenarios"] if s["rol"] == "basis")
+        assert any(
+            "financieringstekort van 872872012" in reden for reden in basis_json["irr"]["redenen"]
+        )
     else:
         assert detail.json()["samenvatting"]["irr"]["waarde"] is not None
 
