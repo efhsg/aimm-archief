@@ -4,13 +4,13 @@
 één keer via de nettowinst, capex met de omzet mee en de leaseaflossing als verhouding. De agent levert geen bedragen
 meer die het model zelf berekent, dus kan geen jaar meer weigeren of stil dubbel tellen.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): de jaar-kasbasis en haar begrenzing
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes): de jaar-kasbasis en haar begrenzing
 verdwijnen in plaats van dat er een controle bij komt. Hergebruik de basislijn van spec 28, de catalogus en de
 kasbrug. Geen nieuwe weigering. Rekenversie 11.
 
 **Aanleiding.** Op 3 december 2026 mislukte Eerste analyse voor Ahold met
 ‘negatief.jaren[2].kasbasis.rentelast_in_cfo overschrijdt de modelrentelast’. De jaar-kasbasis
-([projection.py](../../../backend/src/aimm/analytics/projection.py), `_jaarbrug`) trekt rente af in de nettowinst,
+([projection.py](../../../../backend/src/aimm/analytics/projection.py), `_jaarbrug`) trekt rente af in de nettowinst,
 telt een rentelast van de agent weer op en trekt betaalde rente en leasebetalingen van de agent af; `kascapex`
 vervangt `capexratio`. Te hoog weigerde, te laag telt rente dubbel, en vaste capex groeit niet met de omzet.
 
@@ -20,7 +20,7 @@ vervangt `capexratio`. Te hoog weigerde, te laag telt rente dubbel, en vaste cap
    `overige_nietkas` + `cashcorrectie` − werkkapitaalmutatie − `capexratio` × omzet − `leaseaflossingsratio` ×
    omzet; nieuwe leases houden de leaseschuld gelijk. `leaseaflossingsratio` ≥ 0 is verplicht, behalve bij
    `methode.leases = operationeel`: dan rekent de kern met 0 en negeert hij een opgegeven waarde. `brugcontroles` en
-   [MVP Bijlage A.4](../../../project/aimm_mvp.md) volgen. De eindwaarde blijft gelijk.
+   [MVP Bijlage A.4](../../../../project/aimm_mvp.md) volgen. De eindwaarde blijft gelijk.
 2. **Leaserente in leasebetalingen.** Eén regel voor basislijn en kasbrug: gebruikt de leaseaflossing
    `leasebetalingen` − `leaserente`, dan zit `leaserente` in de leasebetalingen; bij `leaseaflossingen` of zonder
    `leaserente` is dat deel 0.
