@@ -115,8 +115,13 @@ def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
     if not isinstance(scenarios, list):
         scenarios = []
     herkomst = _gegevens(run.opgeloste_invoer.get("herkomst"))
-    valuta = str(_gegevens(herkomst.get("p0")).get("valuta") or "ontbrekend")
     kasbrug = _gegevens(uitvoer.get("kasbrugtoets"))
+    kasherkomst = _gegevens(kasbrug.get("herkomst"))
+    gerealiseerde_valuta = str(
+        _gegevens(kasherkomst.get("operationele_kasstroom")).get("valuta") or "ontbrekend"
+    )
+    # Basis J1 bouwt haar kasbedragen op vanuit de omzet, niet vanuit de slotkoers.
+    modelvaluta = str(_gegevens(herkomst.get("opening.omzet")).get("valuta") or "ontbrekend")
     model = {
         "modelzone": uitvoer.get("modelzone"),
         "gewogen_irr": gewogen.get("irr") if isinstance(gewogen, dict) else None,
@@ -137,8 +142,8 @@ def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
             "redenen": kasbrug.get("redenen", "ontbrekend"),
             "definitie": kasbrug.get("definitie", "ontbrekend"),
             "boekjaar": kasbrug.get("boekjaar", "ontbrekend"),
-            "gerealiseerd": _maat(kasbrug.get("gerealiseerd"), valuta),
-            "basis_j1": _maat(kasbrug.get("basis_j1"), valuta),
+            "gerealiseerd": _maat(kasbrug.get("gerealiseerd"), gerealiseerde_valuta),
+            "basis_j1": _maat(kasbrug.get("basis_j1"), modelvaluta),
         },
         "omslaggewicht": _maat(uitvoer.get("omslaggewicht"), "procentpunten"),
         "omslag_k_e": _maat(uitvoer.get("omslag_k_e"), "fractie"),

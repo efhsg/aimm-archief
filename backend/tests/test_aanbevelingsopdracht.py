@@ -150,19 +150,29 @@ def test_geslaagde_provider_auteur_citaten_en_status() -> None:
 
 
 @pytest.mark.parametrize(
-    "kasbegrip,bronbegrip",
+    "kasbegrip,bronbegrip,koersvaluta,gerealiseerde_valuta,modelvaluta",
     [
-        ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming"),
-        ("vrije_kasstroom_onderneming", "vrije_kasstroom_ahold"),
-        ("vrije_kasstroom_ahold", "vrije_kasstroom_ahold"),
+        ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "EUR", "EUR", "EUR"),
+        ("vrije_kasstroom_onderneming", "vrije_kasstroom_ahold", "EUR", "EUR", "EUR"),
+        ("vrije_kasstroom_ahold", "vrije_kasstroom_ahold", "EUR", "EUR", "EUR"),
+        ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "USD", "EUR", "EUR"),
+        ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "USD", "EUR", "GBP"),
+        ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "USD", None, "EUR"),
+        ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "USD", "EUR", None),
     ],
 )
 def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
-    kasbegrip: str, bronbegrip: str
+    kasbegrip: str,
+    bronbegrip: str,
+    koersvaluta: str,
+    gerealiseerde_valuta: str | None,
+    modelvaluta: str | None,
 ) -> None:
     env = Omgeving()
     opgelost: Any = copy.deepcopy(env.run.opgeloste_invoer)
     uitvoer: Any = copy.deepcopy(env.run.uitvoer)
+    opgelost["herkomst"]["p0"]["valuta"] = koersvaluta
+    opgelost["herkomst"]["opening.omzet"] = {"valuta": modelvaluta}
     gewichten = {
         "negatief": "0.30",
         "bescheiden tegenvaller": "0.20",
@@ -175,7 +185,11 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
         opgelost["herkomst"][f"scenarios[{rol}].gewicht"] = {"reden": f"Bronreden voor {rol}"}
     opgelost["waarden"]["beslissende_lacunes"] = ["Schuldverval is onbekend."]
     opgelost["aanvullend"]["historie"] = [
-        {"jaar": "2024", "waarden": {kasbegrip: Decimal(999)}},
+        {
+            "jaar": "2024",
+            "waarden": {kasbegrip: Decimal(999)},
+            "herkomst": {"operationele_kasstroom": {"valuta": "USD"}},
+        },
         {
             "jaar": "2025",
             "begin": "2024-12-30",
@@ -187,6 +201,7 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
                 "inkoop_eigen_aandelen": Decimal(1000000000),
             },
             "herkomst": {
+                "operationele_kasstroom": {"eenheid": "bedrag", "valuta": gerealiseerde_valuta},
                 bronbegrip: {"eenheid": "bedrag", "valuta": "EUR"},
                 "betaald_dividend": {"eenheid": "bedrag", "valuta": "EUR"},
                 "inkoop_eigen_aandelen": {"eenheid": "bedrag", "valuta": "EUR"},
@@ -203,6 +218,7 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
             "boekjaar": "2025",
             "gerealiseerd": {"waarde": Decimal(2220000000), "status": "bruikbaar", "redenen": []},
             "basis_j1": Decimal(1585000000),
+            "herkomst": opgelost["aanvullend"]["historie"][-1]["herkomst"],
         },
         omslaggewicht={"waarde": Decimal("4.2"), "scenario": "positief", "status": "bruikbaar"},
         omslag_k_e={"waarde": Decimal("0.08"), "status": "bruikbaar", "redenen": []},
@@ -235,14 +251,18 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
         "eenheid": "fractie",
     }
     assert model["kasbrugtoets"] == {
-        **uitvoer["kasbrugtoets"],
+        "status": "afwijkend",
+        "duiding": "onverklaard",
+        "redenen": ["Verschil groter dan 10%; geen kasbrugafwijking opgegeven."],
+        "definitie": "CFO - kascapex - rente en leases buiten CFO",
+        "boekjaar": "2025",
         "gerealiseerd": {
             "waarde": "2220000000",
             "status": "bruikbaar",
             "redenen": [],
-            "eenheid": "EUR",
+            "eenheid": gerealiseerde_valuta or "ontbrekend",
         },
-        "basis_j1": {"waarde": "1585000000", "eenheid": "EUR"},
+        "basis_j1": {"waarde": "1585000000", "eenheid": modelvaluta or "ontbrekend"},
     }
     assert model["omslaggewicht"] == {
         "waarde": "4.2",
@@ -307,6 +327,8 @@ def test_adviesbeurt_gaat_door_met_ontbrekende_beoordelingsinvoer(kasbrug_aanwez
     assert model["kasbrugtoets"]["duiding"] == "ontbrekend"
     assert model["kasbrugtoets"]["basis_j1"]["status"] == "ontbrekend"
     assert model["kasbrugtoets"]["gerealiseerd"]["status"] == "ontbrekend"
+    assert model["kasbrugtoets"]["gerealiseerd"]["eenheid"] == "ontbrekend"
+    assert model["kasbrugtoets"]["basis_j1"]["eenheid"] == "ontbrekend"
     assert model["beslissende_lacunes"] == "ontbrekend"
     for veld in (
         "kasrendement_j1",

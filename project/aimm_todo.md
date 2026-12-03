@@ -49,8 +49,6 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 ## Na de MVP
 
-- [ ] **Advies als onafhankelijke beoordeling (29).** Bestaande adviesvraag verbreed met kasstroom, uitkeringen, gewichtsredenen, omslagen en afzonderlijke jaarfeiten; ketenstap `eersteanalyse` gekoppeld. Gerichte lint- en typecontroles slagen; toegevoegde gedragstests en volledige laag 1 nog niet uitgevoerd. [Bouwverslag](../.ai/features/29-advies-als-beoordeling/implementation/report.md)
-
 - [ ] **Eerste analyse levert ook de rapportinvoer (26).** Kasbrugherstel en regressiedekking behouden; de gemelde PLR1714-vergelijking samengevoegd. Uitvoeringsbewijs van de server staat open. [Spec](../.ai/features/.archive/26-eerste-analyse-voor-het-rapport/spec.md) · [Bouwverslag](../.ai/features/.archive/26-eerste-analyse-voor-het-rapport/implementation/report.md)
 
 - [x] Gereleased van 25 tot en met 30 november (runs 201–248, onder meer R1, R2-rapport, documentactualiteit, kasbrugtoets, gevoeligheidsraster, aanbevelingsopdracht en bugfixes 01–03): één regel per item in het [archief](aimm_todo_archief.md#na-de-mvp--gereleased-25-tot-en-met-30-november).
@@ -104,7 +102,7 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **25 Aanbeveling na de eerste analyse.** R1-F1/R1-F2 en de PDF-onderbouwing behouden. Nieuwe PDF-uitleestest volgt de bestaande omgevingsvoorwaarde: lokaal 8 rapporttests geslaagd en 7 overgeslagen zonder pdftotext; beide nieuwe PDF-gevallen daadwerkelijk geslaagd in de testimage. Strikte typen: 97 bronbestanden zonder fouten. [Bouwverslag](../.ai/features/.archive/25-aanbeveling-na-eerste-analyse/implementation/report.md)
 - [ ] **27 Rapport zonder placeholders.** Gebouwd: gewone ontbreekredenen, krimpende lege vakken, volledige voorbehouden en passende kolomkoppen; vaste Ahold-proef bij `tekstruimte`. [Bouwverslag](../.ai/features/.archive/27-rapport-zonder-placeholders/implementation/report.md)
 - [ ] **28 Basislijn uit de historie.** AIMM leidt afschrijvings-, werkkapitaal-, belasting- en rentevoeten uit het laatste boekjaar af; de agent wijkt alleen met reden af. Versmald na specreview 293; vervangt geparkeerde 22. [Spec](../.ai/features/28-basislijn-uit-historie/spec.md)
-- [ ] **29 Advies als onafhankelijke beoordeling.** De adviesbeurt toetst kasstroom, uitkeringen en gewichten van de run en wijkt met passagebron af als de analyse niet draagt. Specreview 293 verwerkt. [Spec](../.ai/features/29-advies-als-beoordeling/spec.md)
+- [ ] **29 Advies als onafhankelijke beoordeling.** R1-F1: kasbrugvaluta in de adviesvraag herleid tot de bron van het boekjaar en de modelomzet; ontbrekende valuta expliciet. Bestaande tests uitgebreid met USD/EUR en ontbrekende bronvaluta. Gerichte lint- en typecontroles slagen; tests in deze stap niet gestart. [Spec](../.ai/features/29-advies-als-beoordeling/spec.md) · [Bouwverslag](../.ai/features/29-advies-als-beoordeling/implementation/report.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
