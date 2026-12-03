@@ -31,9 +31,9 @@ redenen in varianten schrijft, bleef dat onderscheid steeds randgevallen oplever
    herkomst, zoals kas, schuld en werkkapitaal. Elke waarde die de agent geeft, getal of verwijzing, lost op zoals
    elke andere openingspost en blijft staan; er is geen onderscheid naar reden. `null`, nul of negatief blijft een
    fout. `_kies_jaaromzet` vervalt. In de aannamevorm is `opening.omzet` niet meer verplicht.
-2. **Q4-sleutel.** Een kwartaalsleutel minder dan een maand na het laatste boekjaareinde beschrijft dat boekjaareinde:
+2. **Q4-sleutel.** Een kwartaalsleutel binnen 31 dagen na het laatste boekjaareinde beschrijft dat boekjaareinde:
    geen kwartaalopening, maar de bestaande terugval met voorbehoud. Dat geldt bij het maken van een snapshot én bij
-   het lezen van een bestaand snapshot. Een sleutel vanaf een maand erna blijft de kwartaalopening.
+   het lezen van een bestaand snapshot. Een latere sleutel blijft de kwartaalopening.
 3. **Wat Erwin ziet.** Bij Ahold dezelfde omzet zolang de agent haar weglaat of volgt; tot het eerste
    kwartaalcijfer ‘laatste boekjaareinde’ bij de openingsposten.
 
@@ -41,8 +41,8 @@ redenen in varianten schrijft, bleef dat onderscheid steeds randgevallen oplever
 
 - `test_opening_omzet_is_het_laatste_boekjaar`: weggelaten omzet geeft de jaaromzet; een agentwaarde blijft staan;
   een omzet van nul of lager geeft een fout.
-- `test_q4_sleutel_na_een_boekjaareinde_op_28_december_is_de_opening`: de sleutel van 31 december geeft de terugval
-  op 28 december, ook op een bestaand snapshot; een sleutel van 31 maart blijft de kwartaalopening.
+- De bestaande Q4-test (nieuwe naam mag): de sleutel van 31 december geeft de terugval op 28 december, ook op een
+  bestaand snapshot; een sleutel van 31 maart blijft de kwartaalopening.
 - `sh scripts/check.sh` slaagt.
 
 ## Buiten deze opdracht
