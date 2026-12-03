@@ -171,17 +171,16 @@ def _sentence_boundaries(text: str) -> list[int]:
 
 
 def fit_paragraph(
-    paragraph: Any, width: float, maxh: float, *, fallback: str | None = None, words: bool = False
+    paragraph: Any, width: float, maxh: float, *, fallback: str | None = None
 ) -> tuple[Any, float]:
-    """Behoud passende opmaak; kort alleen bij overloop op een zinsgrens af, met `words`
-    op een woordgrens."""
+    """Behoud passende opmaak; kort alleen bij overloop op een zinsgrens af."""
     _, height = paragraph.wrap(width, 2000)
     if height <= maxh + 0.01:
         return paragraph, float(height)
     text = paragraph.getPlainText()
     # Een punt in een bedrag, afkorting of bronmarkering is geen zinsgrens.
     boundaries = _sentence_boundaries(text)
-    if words or (fallback is None and not boundaries and len(text) <= 80):
+    if fallback is None and not boundaries and len(text) <= 80:
         # Korte as- en waardelabels zijn geen proza; behoud minstens hun hele woorden.
         boundaries = [m.end() for m in re.finditer(r"\S+(?=\s|$)", text)]
     low, high = 0, len(boundaries) - 1

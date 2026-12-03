@@ -657,11 +657,9 @@ def test_oordeelreden_noemt_de_stand_van_de_adviesopdracht(
     assert rapport_schema._oordeelreden(rapport_schema._context(invoer)) == verwacht
 
 
-def test_kwaliteitskaart_houdt_stand_en_reden_bij_een_lange_foutreden(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # R1-F1/R2-F1: een validatiefout past niet in de kwaliteitskaart; stand en begin van de
-    # reden blijven staan, op een woordgrens afgekort.
+def test_pagina1_toont_stand_en_volledige_foutreden(monkeypatch: pytest.MonkeyPatch) -> None:
+    # R1-F1..R3-F1: een validatiefout past niet in de vaste kwaliteitskaart; die noemt de stand
+    # en verwijst, en de meegroeiende kans- en risicokaart tonen de reden volledig.
     reden = (
         "onbekende velden belangrijkste_risicos_en_mogelijke_tegenargumenten en "
         "onderbouwing_van_de_waardering in het antwoord van het model; het schema vereist "
@@ -681,7 +679,5 @@ def test_kwaliteitskaart_houdt_stand_en_reden_bij_een_lange_foutreden(
 
     monkeypatch.setattr(cover, "fit_paragraph", opnemen)
     render(schema8(invoer))
-    kaart = [tekst for tekst in getekend if tekst.startswith("het advies is mislukt: ")]
-    assert kaart, getekend
-    assert kaart[0].endswith(" …") and kaart[0] != "het advies is mislukt: …"
-    assert ("het advies is mislukt: " + reden).startswith(kaart[0].removesuffix(" …"))
+    assert "het advies is mislukt; de reden staat bij Kans en Risico." in getekend
+    assert getekend.count(f"het advies is mislukt: {reden}.") >= 2  # kans en risico

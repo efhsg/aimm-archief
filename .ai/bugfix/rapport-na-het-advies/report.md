@@ -109,3 +109,20 @@ als past. Een reden die past, en elke andere tekst, blijft ongewijzigd.
 deel van de reden bevat en op een woordgrens met ‘ …’ eindigt. Zonder `words` gaf de kaart alleen ‘…’, dus de test
 faalt zonder de wijziging. Niet gedraaid. Gedraaid door deze stap: `ruff format`, `ruff check` op `src/aimm/report` en
 de test, `mypy` en `lint-imports`: groen.
+
+### Herstel R3-F1
+
+**Oorzaak.** De kwaliteitskaart op p. 1 heeft een vast vak van vier regels; een foutreden van willekeurige lengte past
+daar nooit gegarandeerd, ook niet met afkorten op woordgrenzen (R2-F1). De kans- en risicokaart op dezelfde pagina
+groeien wel mee (`_judgments`, `maxh=2000`) en tonen dezelfde `_oordeelreden` al volledig.
+
+**Wijziging.** `rapport_schema.py`: nieuwe `_kwaliteitsreden` voor `quality_reason`. Bij een mislukte opdracht staat
+in de kwaliteitskaart ‘het advies is mislukt; de reden staat bij Kans en Risico.’; elke andere stand blijft
+`_oordeelreden`. De woordafkorting uit R2-F1 (`report/canvas.py`, `report/cover.py`) is teruggedraaid; die bestanden
+zijn weer gelijk aan `main`.
+
+**Bewijs.** `backend/tests/test_rapport.py::test_pagina1_toont_stand_en_volledige_foutreden` (vervangt de test uit
+R2-F1) rendert het rapport met de lange validatiefout en eist de verwijzende stand in de kwaliteitskaart en
+‘het advies is mislukt: {volledige reden}.’ in de kans- en risicokaart. Zonder `_kwaliteitsreden` tekent de
+kwaliteitskaart alleen ‘…’ en faalt de eerste bewering. Niet gedraaid. Gedraaid door deze stap: `ruff format`,
+`ruff check`, `mypy` en `lint-imports`: groen.

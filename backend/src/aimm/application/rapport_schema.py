@@ -1154,7 +1154,9 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
         },
         "quality": _kop(ctx, "kwaliteitsoordeel"),
         "quality_detail": _toelichting(ctx, "kwaliteitsoordeel"),
-        "quality_reason": _oordeelreden(ctx) if "kwaliteitsoordeel" not in ctx.oordelen else None,
+        "quality_reason": _kwaliteitsreden(ctx)
+        if "kwaliteitsoordeel" not in ctx.oordelen
+        else None,
         "price_tile": prijs,
         "zones": {
             "buy": koop,
@@ -1859,6 +1861,15 @@ def _oordeelreden(ctx: _Context) -> str:
     if opdracht is not None and opdracht.status == "mislukt":
         return f"het advies is mislukt: {opdracht.reden or 'reden onbekend'}"
     return "de aanbeveling is niet opgesteld"
+
+
+def _kwaliteitsreden(ctx: _Context) -> str:
+    """De reden in de vaste kwaliteitskaart van p. 1. Een foutreden past daar niet altijd; de
+    kans- en risicokaart op dezelfde pagina groeien mee en tonen haar volledig."""
+    reden = _oordeelreden(ctx)
+    if reden.startswith("het advies is mislukt: "):
+        return "het advies is mislukt; de reden staat bij Kans en Risico"
+    return reden
 
 
 def _oordeelregel(ctx: _Context, veld: str, naam: str) -> str:

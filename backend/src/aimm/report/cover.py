@@ -120,7 +120,6 @@ class Pen:
         align: int = 0,
         markup: bool = False,
         measure: bool = False,
-        words: bool = False,
     ) -> float:
         if size < MIN_SIZE:
             raise ValueError("Voorpagina: tekst kleiner dan 11,5 eenheden: " + str(text)[:100])
@@ -135,7 +134,7 @@ class Pen:
                 alignment=align,
             ),
         )
-        p, h = fit_paragraph(p, w, maxh if measure else min(maxh, 1273 - y), words=words)
+        p, h = fit_paragraph(p, w, maxh if measure else min(maxh, 1273 - y))
         if x < 39.5 or x + w > 860.5:
             raise ValueError("Voorpagina: tekst buiten pagina: " + str(text)[:60])
         if not measure and h > 0:
@@ -411,11 +410,9 @@ def _quality_tile(d: Data, p: Pen) -> None:
     p.text("Kwaliteit", x + 16, 126, w - 52, 12, "semi", TEXT2, maxh=16)
     chip(p, "O", x + w - 36, 124)
     kop = str(d["quality"])
-    if reden := d.get("quality_reason"):
+    if d.get("quality_reason"):
         p.text(kop, x + 16, 148, w - 32, 16, True, maxh=22)
-        # Past een lange foutreden niet, dan kort ze op een woordgrens af; de stand en het
-        # begin van de reden blijven staan ('het advies is mislukt: onbekende velden …').
-        p.text(reden + ".", x + 16, 176, w - 32, MIN_SIZE, color=TEXT2, maxh=56, words=True)
+        p.text(d["quality_reason"] + ".", x + 16, 176, w - 32, MIN_SIZE, color=TEXT2, maxh=56)
     else:
         p.text(kop, x + 16, 148, w - 32, 18, True, maxh=66)
 
