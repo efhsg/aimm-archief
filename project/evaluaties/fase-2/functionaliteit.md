@@ -8,7 +8,7 @@ Onderdeel 1 van de [evaluatie van fase 2](../../opdrachten/evaluatie-fase-2.md).
 leeg bij de start. Afwijking van de opdracht: `origin/main` staat op `12ac8f9`. `1a1c684` loopt
 één commit voor, met alleen de opdracht van deze evaluatie en de todo (`*.md`); de code is gelijk
 aan `origin/main`. `aimm-dev` draait op `bfa31ff` (tweede doorloop van de
-[afsluiting](../../aimm_implementation_report.md#tweede-doorloop-na-de-importknop)); daarna kwam
+[afsluiting](../../aimm_implementation_report_phase2.md#tweede-doorloop-na-de-importknop)); daarna kwam
 alleen Markdown.
 
 **Werkwijze:** documentcontrole van MVP §2–§3, plan van aanpak §5, de afgevinkte fase-2-taken in de

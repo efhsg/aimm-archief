@@ -29,7 +29,7 @@ cyclus. Afgeronde fasen en de volledige tekst van oudere items staan in het
 
 ## Fase 2 — Aandelendossier en eerste data-import
 
-- [x] Op 13 november door Erwin geaccepteerd; zie de [afsluiting](aimm_implementation_report.md#afsluiting-fase-2) en het [archief](aimm_todo_archief.md#fase-2--aandelendossier-en-eerste-data-import). Nog open: spreker per transcriptpassage (zie Nice-to-have).
+- [x] Op 13 november door Erwin geaccepteerd; zie de [afsluiting](aimm_implementation_report_phase2.md#afsluiting-fase-2) en het [archief](aimm_todo_archief.md#fase-2--aandelendossier-en-eerste-data-import). Nog open: spreker per transcriptpassage (zie Nice-to-have).
 
 ## Fase 3 — Eerste financiële analyse
 
@@ -73,7 +73,7 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 - [ ] **Broncontrole-opdracht.** Eén klik laat AIMM de eerste broncontrole uitvoeren; een tweede klik neemt het voorstel over als variant met nieuwe analyse. Na de eerste broncontrole. [Spec](../.ai/features/04-broncontrole-opdracht/spec.md)
 
-- [ ] **Marktgegevens aanvullen.** Eerste analyse opstellen zoekt ontbrekende marktbegrippen eerst zelf op, haalt de bron op en legt ze vast. Gereleased 2 december (`d3b145f`), zonder review na R2 (akkoord Erwin); live in de acceptatieomgeving vijf waarden, belastingtarief 0,258. Open: eigenaaracceptatie op aimm-dev (Eerste analyse Ahold) en servercontroles op `fa6175b`–`a22d389`. Het halen verhuist naar Bedrijfsdata in 21. [Spec](../.ai/features/.archive/05-marktgegevens-aanvullen/spec.md) · [Verslag](aimm_implementation_report.md#marktgegevens-aanvullen-05)
+- [ ] **Marktgegevens aanvullen.** Eerste analyse opstellen zoekt ontbrekende marktbegrippen eerst zelf op, haalt de bron op en legt ze vast. Gereleased 2 december (`d3b145f`), zonder review na R2 (akkoord Erwin); live in de acceptatieomgeving vijf waarden, belastingtarief 0,258. Open: eigenaaracceptatie op aimm-dev (Eerste analyse Ahold) en servercontroles op `fa6175b`–`a22d389`. Het halen verhuist naar Bedrijfsdata in 21. [Spec](../.ai/features/.archive/05-marktgegevens-aanvullen/spec.md) · [Verslag](aimm_implementation_report_phase2.md#marktgegevens-aanvullen-05)
 
 ### Lus lichter (2 december)
 
@@ -170,7 +170,7 @@ Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na
 - [ ] De marge van de jaarsom telt ook ESEF-nil-feiten zonder `decimals` mee (`esef_rounding`), waardoor de marge te klein kan worden en kwartalen onnodig `één bron` blijven; nooit te ruim. Open bevinding R5-F1 (middel) uit run 156. Trigger: een jaarsom die bij Ahold of een ander aandeel onterecht niet sluit.
 - [x] `verify-f2.9-live.sh` telt afgeleide nullen ten onrechte onder "RESTEREND ontbrekend" (selecteert op lege `values` in plaats van status `ontbrekend`). Open bevinding R1-F1 (laag) uit run 158. Trigger: de spec verify-kern, die dit script toch ombouwt. Vervallen met de [spec verify-kern](../.ai/features/.archive/verify-kern/spec.md): het script telt geen ontbrekende waarden meer.
 - [ ] Bevestiging → Nodig: Toon biedt ook boekjaren zonder verplichte combinaties (bij Ahold 2020) en meldt dan "Geen combinaties bij dit filter", wat leest als ontbrekende gegevens. Toon daar alleen boekjaren met een V-eis, of zeg dat dit boekjaar niet nodig is. Gemeld door Erwin op 19 november. Trigger: de volgende wijziging aan `security-confirmation.tsx`.
-- [ ] Env-bestanden van wegwerpprojecten (`verify-lib.sh`, met `AIMM_API_KEY` en databasewachtwoorden) staan in `artifacts/`, wat `rules/security.md` uitsluit; `--acceptatie` gebruikt al een `mktemp`-bestand ([verslag](aimm_implementation_report.md#bugfix-live-proefdata-in-de-acceptatieomgeving-25-november-2026)). Trigger: de volgende wijziging aan `verify-lib.sh`.
+- [ ] Env-bestanden van wegwerpprojecten (`verify-lib.sh`, met `AIMM_API_KEY` en databasewachtwoorden) staan in `artifacts/`, wat `rules/security.md` uitsluit; `--acceptatie` gebruikt al een `mktemp`-bestand ([verslag](aimm_implementation_report_phase2.md#bugfix-live-proefdata-in-de-acceptatieomgeving-25-november-2026)). Trigger: de volgende wijziging aan `verify-lib.sh`.
 - [ ] Begrippen met "Ahold" in de naam (zoals `vrije_kasstroom_ahold`) generiek benoemen, bijvoorbeeld "volgens de definitie van de onderneming". Trigger: opdracht 10, uiterlijk opdracht 13 (catalogus los van Ahold).
 
 Productiedeployment valt buiten deze oplevering. Aanvullende infrastructuur wordt

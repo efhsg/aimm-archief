@@ -3,7 +3,7 @@
 Doel: de testsuite verder terugbrengen tot [Alleen de kern testen](../../.claude/rules/testing.md#alleen-de-kern-testen).
 Aanleiding: een scan op 17 november 2026 vond nog negentien tests voor zoekkwaliteit,
 rangorde, weergave of triviaal gedrag. De eerste ronde
-([verslag](../aimm_implementation_report.md#acht-tests-buiten-de-kern-geschrapt-17-november-2026))
+([verslag](../aimm_implementation_report_phase2.md#acht-tests-buiten-de-kern-geschrapt-17-november-2026))
 schrapte er acht. Geen acceptatie-ID; dit is onderhoud.
 
 ## Eindtoestand

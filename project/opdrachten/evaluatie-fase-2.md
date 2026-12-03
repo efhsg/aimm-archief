@@ -1,6 +1,6 @@
 # Opdracht — Evaluatie fase 2
 
-**Sluit:** geen acceptatie-ID; terugblik na de [afsluiting van fase 2](../aimm_implementation_report.md#afsluiting-fase-2).
+**Sluit:** geen acceptatie-ID; terugblik na de [afsluiting van fase 2](../aimm_implementation_report_phase2.md#afsluiting-fase-2).
 Staat in de [todo](../aimm_todo.md) vóór opdracht 5.
 **Status:** opgesteld op 13 november 2026, na het besluit van Erwin om fase 2 te accepteren
 en eerst te evalueren.

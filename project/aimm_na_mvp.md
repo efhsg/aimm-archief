@@ -109,7 +109,7 @@ in het MVP Ahold en fictieve gevallen; Micron volgt met opdracht 13.
 
 ## Opdrachten uit de todo
 
-- [ ] **10. Import aanvullen voor fase 3** — sluit F4.1, F4.2, F4.4 en F4.5. Bestaande EODHD-import uitbreiden voor de databehoeften uit fase 3. F2.6 bevat al actualiteitsregels, expliciete force-refresh en hergebruik van identieke leveringen; zie het [verslag](aimm_implementation_report.md#f26-eodhd-import-en-lokaal-leespad-claude-3-november-2026). Aanvullende financiële datasets en de volledige F4-acceptatie blijven open. Fixturecontroles en een beperkte echte leveranciersimport uitvoeren.
+- [ ] **10. Import aanvullen voor fase 3** — sluit F4.1, F4.2, F4.4 en F4.5. Bestaande EODHD-import uitbreiden voor de databehoeften uit fase 3. F2.6 bevat al actualiteitsregels, expliciete force-refresh en hergebruik van identieke leveringen; zie het [verslag](aimm_implementation_report_phase2.md#f26-eodhd-import-en-lokaal-leespad-claude-3-november-2026). Aanvullende financiële datasets en de volledige F4-acceptatie blijven open. Fixturecontroles en een beperkte echte leveranciersimport uitvoeren.
   - [ ] **Ahold-broninvoer** — onderdeel van opdracht 10, uit het [verslag van opdracht 8](../.ai/features/.archive/08-ahold-keten/implementation/report.md#brongegevens-voor-opdracht-10). Leg de opening op de peildatum systematisch aan
     via LTM-omzet en de brug van kwartaalultimo naar peildatum voor kas, schuld,
     werkkapitaal en aandelen. Leg per boekjaar ook de verwaterde underlying WPA, de
