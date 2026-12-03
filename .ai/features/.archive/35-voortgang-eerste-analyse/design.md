@@ -28,7 +28,7 @@ bezig* ([ontwerp](https://claude.ai/artifact/VQJfFrg4cDuzpXMxhG7AUj#page-eerste)
   - **Intussen**: ‘Snapshot bekijken’ opent het snapshot van de opdracht in Snapshots · ‘snapshot van
     {formatDate}’ met dezelfde peildatum.
   - *Hoe werkt dit?* (ingeklapt): model, poging {n} van 3, bij `overig` de herstelreden, en een link naar
-    *Beheer → Prompts*.
+    *Beheer → Prompts* alleen als die sectie bestaat (speccorrectie #30).
 
 ## Laatste poging
 
