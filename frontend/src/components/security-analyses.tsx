@@ -328,6 +328,18 @@ function usable(value?: Value): string | null {
   return maat.status === "bruikbaar" ? numberText(maat.waarde) : null;
 }
 
+// De opgeslagen waarde, ook bij een status als "conditioneel"; de status staat er dan naast.
+function stored(value?: Value | null): string | null {
+  return value == null ? null : numberText(doc(value).waarde);
+}
+
+function Duiding({ value }: { value?: Value | null }) {
+  const status = doc(value).status;
+  if (typeof status !== "string" || status === "bruikbaar") return null;
+  const reason = strings(doc(value).redenen)[0];
+  return <> <Badge>{status}</Badge>{reason !== undefined && <span className="muted"> {reasonText(reason)}</span>}</>;
+}
+
 function runLabel(run: AnalysisSummary): string {
   return `nr. ${run.nummer} · ${zoneName(run.modelzone)}`;
 }
@@ -508,17 +520,34 @@ function PriceLadder({ run }: { run: Analysis }) {
     model ? `Modelzone ${model}.` : "",
     advised ? `Advies ${advised}.` : "",
   ].filter(Boolean).join(" ");
+  // Tekens voor model en advies onder het midden van hun zone; een smal vak knipt ze niet weg.
+  const middle = (name: string | null) => {
+    const zone = zones.find((item) => item.name === name);
+    return zone ? ((zone.from + zone.to) / 2 - low) / (high - low) * 100 : null;
+  };
+  const modelAt = middle(model);
+  const adviceAt = middle(advised);
+  type Mark = { key: string; dots: string; text: string; at: number };
+  const marks: Mark[] = modelAt !== null && modelAt === adviceAt ? [{ key: "beide", dots: "◆●", text: "model en advies", at: modelAt }] : [
+    modelAt !== null && { key: "model", dots: "◆", text: "model", at: modelAt },
+    adviceAt !== null && { key: "advies", dots: "●", text: "advies", at: adviceAt },
+  ].filter((mark): mark is Mark => Boolean(mark));
+  const marksClose = marks.length > 1 && Math.abs((marks[0]?.at ?? 0) - (marks[1]?.at ?? 0)) < 30;
   return <figure className="ladder" aria-label={label} role="img">
     <div className="ladder-price-label" style={{ left: at(head.p0) }}>Koers <span className="mono">{money(head.p0)}</span></div>
     <div className="ladder-bar">
       {zones.map((zone) => <span key={zone.key} className={`ladder-zone ladder-${zone.key}`}
-        style={{ left: at(zone.from), width: `calc(${at(zone.to)} - ${at(zone.from)})` }}>{zone.name}
-        {zone.name === model && <span className="ladder-mark"> ◆ model</span>}
-        {zone.name === advised && <span className="ladder-mark"> ● advies</span>}</span>)}
+        style={{ left: at(zone.from), width: `calc(${at(zone.to)} - ${at(zone.from)})` }}>{zone.name}</span>)}
       {buy !== null && <span className="ladder-line" style={{ left: at(buy) }} />}
       {hold !== null && !equal && <span className="ladder-line" style={{ left: at(hold) }} />}
       <span className="ladder-line ladder-price" style={{ left: at(head.p0) }} />
     </div>
+    {marks.length > 0 && <div className={`ladder-marks${marks.length > 1 && marksClose ? " ladder-marks-two" : ""}`} aria-hidden="true">
+      {/* De stip staat op het midden van haar zone; het label staat ernaast en verschuift de stip niet. */}
+      {marks.map((mark, i) => <span key={mark.key} style={{ left: `${mark.at}%` }}
+        className={`ladder-mark ladder-mark-${mark.key}${mark.at > 70 ? " ladder-mark-end" : ""}${i > 0 && marksClose ? " ladder-mark-low" : ""}`}>
+        <span className="ladder-dot">{mark.dots}</span><span className="ladder-mark-text">{mark.text}</span></span>)}
+    </div>}
     <div className="ladder-labels">
       {buy !== null && <span className={`ladder-label${close ? " ladder-label-left" : ""}`} style={{ left: at(buy) }}>
         <span className="ladder-long">Koopgrens K(q) </span><span className="ladder-short">Koopgrens </span>
@@ -557,9 +586,9 @@ function bridgeWords(run: Analysis): string {
 const bridgeDeviates = (run: Analysis) => run.kasbrugtoets != null && doc(run.kasbrugtoets).status === "afwijkend";
 
 function Figure({ name, value, rest }: { name: string; value: Value | null | undefined; rest?: string }) {
-  const shown = value == null ? null : usable(value);
+  const shown = stored(value);
   return <p className="analysis-figure">
-    {shown !== null ? <><span className="mono">{formatPercent(shown)}</span> {name}{rest}</> :
+    {shown !== null ? <><span className="mono">{formatPercent(shown)}</span> {name}{rest}<Duiding value={value} /></> :
       <span className="muted">— {name}: {value == null ? "niet berekend in deze versie" : firstReason(value) ?? statusText(value)}</span>}
   </p>;
 }
@@ -630,13 +659,13 @@ function whyLine(run: Analysis): string {
   const parts: string[] = [];
   const turn = turnText(run, false);
   if (turn !== null) parts.push(nearestTurn(run) ? `Dichtst bij omslag: ${turn}` : turn);
-  const multiple = usable(run.gewogen_omslagmultiple ?? undefined);
+  const multiple = stored(run.gewogen_omslagmultiple);
   if (multiple !== null) {
     const top = numberText(doc(run.multiples.ev_band).hoog);
     const band = run.gewogen_multiplemaat === "EV/EBITDA" && top !== null ? `, eigen band tot ${formatMultiple(top)}` : "";
     parts.push(`je eis vraagt ${formatMultiple(multiple)} ${run.gewogen_multiplemaat ?? ""}`.trim() + band);
   }
-  const ke = usable(run.omslag_k_e ?? undefined);
+  const ke = stored(run.omslag_k_e);
   if (ke !== null) parts.push(`omslag-kₑ ${formatPercent(ke)} tegen kₑ ${formatPercent(run.eigenvermogenskosten)}`);
   return parts.join(" · ");
 }
@@ -644,16 +673,18 @@ function whyLine(run: Analysis): string {
 // Rendement per scenario tegen houdgrens en eis; het scherm kiest alleen schaal en plaats.
 function ReturnBar({ run }: { run: Analysis }) {
   const head = run.samenvatting;
-  const hold = usable(run.houdgrens);
-  const weighted = usable(head.irr);
-  const points = run.scenarios.map((s) => ({ rol: s.rol, gewicht: s.gewicht, irr: usable(s.irr) }));
+  const hold = stored(run.houdgrens);
+  const weighted = stored(head.irr);
+  const points = run.scenarios.map((s) => ({ rol: s.rol, gewicht: s.gewicht, irr: stored(s.irr),
+    status: doc(s.irr).status }));
   const values = [head.q, hold, weighted, ...points.map((p) => p.irr)].filter((v): v is string => v !== null).map(Number);
   const spread = Math.max(...values) - Math.min(...values) || 0.02;
   const low = Math.min(...values) - spread * 0.1;
   const high = Math.max(...values) + spread * 0.1;
   const at = (value: string | number) => `${((Number(value) - low) / (high - low)) * 100}%`;
   const labelOf = (p: typeof points[number]) => p.irr === null ? `${role(p.rol)} ontbreekt` :
-    `${role(p.rol)} ${numeric(p.gewicht, (v) => formatPercent(v, 0, 2))} · ${formatPercent(p.irr)}`;
+    `${role(p.rol)} ${numeric(p.gewicht, (v) => formatPercent(v, 0, 2))} · ${formatPercent(p.irr)}` +
+    (typeof p.status === "string" && p.status !== "bruikbaar" ? ` (${p.status})` : "");
   const label = ["Rendement per scenario naar gewicht:", points.map(labelOf).join(", ") + ";",
     weighted !== null ? `gewogen ${formatPercent(weighted)};` : "",
     hold !== null ? `houdgrens ${formatPercent(hold)};` : "", `eis ${formatPercent(head.q)}.`].filter(Boolean).join(" ");
@@ -677,13 +708,19 @@ function ReturnBar({ run }: { run: Analysis }) {
   </figure>;
 }
 
-function Tile({ title, value, line }: { title: string; value: ReactNode; line: string }) {
-  return <div className="analysis-tile"><h4>{title}</h4><p className="analysis-tile-value">{value}</p><p className="analysis-tile-line">{line}</p></div>;
+function Tile({ title, value, line, measure }: { title: string; value: ReactNode; line: string; measure?: Value | null }) {
+  // Een waarde met een andere status dan bruikbaar toont status en reden; de reden gaat vóór de vaste regel.
+  const status = doc(measure).status;
+  const reason = typeof status === "string" && status !== "bruikbaar" && stored(measure) !== null ? firstReason(measure) : null;
+  const shown = reason ? `${reason} · ${line}` : line;
+  return <div className="analysis-tile"><h4>{title}</h4>
+    <p className="analysis-tile-value">{value}{reason !== null && typeof status === "string" && <> <Badge>{status}</Badge></>}</p>
+    <p className="analysis-tile-line" title={shown}>{shown}</p></div>;
 }
 
 function tileValue(value: Value | null | undefined, format: Formatter, suffix?: string | null): ReactNode {
   if (value == null) return <span className="muted">{missing}</span>;
-  const shown = usable(value);
+  const shown = stored(value);
   return shown === null ? <span className="muted">{statusText(value)}</span> :
     <span className="mono">{format(shown)}{suffix ? ` ${suffix}` : ""}</span>;
 }
@@ -696,10 +733,12 @@ function Why({ run }: { run: Analysis }) {
     <ReturnBar run={run} />
     <div className="analysis-tiles">
       <Tile title={`Verkoopmultiple voor ${formatPercent(head.q, 0, 2)}`}
-        value={tileValue(run.gewogen_omslagmultiple, formatMultiple, run.gewogen_multiplemaat)} line={observed(run, run.gewogen_multiplemaat)} />
-      <Tile title="Omslag-kₑ" value={tileValue(run.omslag_k_e, formatPercent)} line={`tegen kₑ ${formatPercent(run.eigenvermogenskosten)}`} />
+        value={tileValue(run.gewogen_omslagmultiple, formatMultiple, run.gewogen_multiplemaat)} line={observed(run, run.gewogen_multiplemaat)}
+        measure={run.gewogen_omslagmultiple} />
+      <Tile title="Omslag-kₑ" value={tileValue(run.omslag_k_e, formatPercent)} line={`tegen kₑ ${formatPercent(run.eigenvermogenskosten)}`}
+        measure={run.omslag_k_e} />
       <Tile title="Omzetgroei tot de koers" value={tileValue(run.omgekeerde_toets.omzetgroei, formatPercent)}
-        line="per jaar in Basis, bij vaste marges" />
+        line="per jaar in Basis, bij vaste marges" measure={run.omgekeerde_toets.omzetgroei} />
       <Tile title="Omslaggewicht" value={run.omslaggewicht == null ? <span className="muted">{missing}</span> :
         points !== null ? <span className="mono">{formatAmount(points, 1)} pp</span> : <span className="muted">{statusText(run.omslaggewicht)}</span>}
         line={points !== null && typeof weight.scenario === "string" ? `naar ${role(weight.scenario)} → ${zoneThen(weight.modelzone)}` : "gewicht dat de zone omslaat"} />
@@ -1017,10 +1056,11 @@ function DecisionPanel({ run, securityId, primary, onLocked, onSaved }: {
     <p className="muted">Jouw beslissing</p>
     {decision && <p className="analysis-big">{decision.keuze}</p>}
     <p className={decision ? "clamp-2" : undefined}>{decision ? <>{decision.reden} <span className="muted">· {formatDateTime(decision.tijdstip)}</span></> : "Nog niet vastgelegd."}</p>
-    <p className="muted">{shown ? `Bij ${adviceName(run, shown.id)}` : "Zonder aanbeveling"}</p>
+    {decision && <p className="muted">{decision.aanbeveling_id ? `Bij ${adviceName(run, decision.aanbeveling_id)}` : "Zonder aanbeveling"}</p>}
     {saved && <StatusLine>{saved.keuze} vastgelegd · {formatDateTime(saved.tijdstip)}</StatusLine>}
     {!open && <button type="button" className={primary ? "btn-primary analysis-wide" : "analysis-wide"} onClick={() => setOpen(true)}>Beslissing vastleggen</button>}
     {open && <form aria-label="Beslissing vastleggen" onSubmit={submit}>
+      <p>{shown ? `Bij ${adviceName(run, shown.id)}` : "Zonder aanbeveling"}</p>
       <div className="form-row">
         <label htmlFor="analysis-choice">Keuze</label>
         <select id="analysis-choice" value={choice} disabled={busy} required
@@ -1142,13 +1182,34 @@ function adviceName(run: Analysis, id: string): string {
   return advice ? `Advies nr. ${run.aanbevelingen.length - i} · ${advice.uitkomst} · ${formatDateTime(advice.tijdstip)}` : "";
 }
 
+// De opgeslagen oorzaak van een mislukte adviesopdracht in gewone woorden; de sectie toont haar letterlijk.
+const failures: Record<string, string> = {
+  "volgmoment.drempel: begrip en periode vereist": "Bij de drempel ontbreken het begrip en de periode",
+  "volgmoment.drempel: geef begrip, periode en omslaggetal (waarde)": "Bij de drempel ontbreken begrip, periode of omslaggetal",
+  "volgmoment.drempel.waarde: geef een eindig omslaggetal": "Bij de drempel ontbreekt een eindig omslaggetal",
+  "volgmoment.datum: geef een datum": "Bij het volgmoment ontbreekt de datum",
+};
+const pathWords: Record<string, string> = { volgmoment: "het volgmoment", drempel: "de drempel", datum: "de datum", waarde: "het omslaggetal" };
+
+function failureText(reason: string | null): string {
+  const text = (reason ?? "").trim();
+  if (!text) return "advies niet opgesteld";
+  if (Object.hasOwn(failures, text)) return failures[text] ?? text;
+  const path = /^([a-z_]+(?:\.[a-z_]+)+): (.*)$/.exec(text);
+  if (path) {
+    const last = path[1]?.split(".").at(-1) ?? "";
+    return `Bij ${(Object.hasOwn(pathWords, last) ? pathWords[last] : undefined) ?? nameOf(last)}: ${path[2] ?? ""}`;
+  }
+  return reasonText(text);
+}
+
 function adviceLine(run: Analysis): { badge: string | null; line: string } {
   const advice = run.aanbevelingen[0];
   const order = run.aanbevelingsopdracht;
   if (order?.status === "bezig") return { badge: "wordt opgesteld", line: advice ?
     `gestart ${formatDateTime(order.gestart)} · tot het klaar is geldt ${advice.uitkomst} van ${formatDateTime(advice.tijdstip)}` :
     `gestart ${formatDateTime(order.gestart)}` };
-  if (order?.status === "mislukt") return { badge: "mislukt", line: `${order.reden ?? ""} · ${formatDateTime(order.gestart)}` };
+  if (order?.status === "mislukt") return { badge: "mislukt", line: `${failureText(order.reden)} · ${formatDateTime(order.gestart)}` };
   if (!advice) return { badge: null, line: "nog geen advies" };
   const relation = advice.uitkomst === zoneOf(run.modelzone) ? "gelijk aan de modelzone" : "wijkt af van de modelzone";
   return { badge: null, line: `${advice.uitkomst} · ${relation} · ${formatDateTime(advice.tijdstip)}` };
@@ -1240,7 +1301,8 @@ function Clamp({ lines, label, children }: { lines: 3 | 4; label: string; childr
 const judged = ["kwaliteitsoordeel", "kans", "risico"] as const;
 
 function Thesis({ run }: { run: Analysis }) {
-  const [chosen, setChosen] = useState(run.aanbevelingen[0]?.id ?? "");
+  // Zonder eigen keuze volgt de versiekeuze het nieuwste advies.
+  const [chosen, setChosen] = useState<string | null>(null);
   const advice: Advice | undefined = run.aanbevelingen.find((item) => item.id === chosen) ?? run.aanbevelingen[0];
   if (!advice) return null;
   const table = advice.dragende_aannames.filter((item) => typeof item !== "string");
@@ -1276,14 +1338,14 @@ function Thesis({ run }: { run: Analysis }) {
   </details>;
 }
 
-function AdviceBody({ run, securityId, onLocked, onStarted }: {
-  run: Analysis; securityId: string; onLocked: () => void; onStarted: (order: Order) => void;
+function AdviceBody({ run, securityId, visit, onLocked, onStarted }: {
+  run: Analysis; securityId: string; visit: number; onLocked: () => void; onStarted: (order: Order) => void;
 }) {
   return <>
     <AdviceSummary run={run} />
     <Timeline run={run} />
     <RecommendationOrder run={run} securityId={securityId} onLocked={onLocked} onStarted={onStarted} />
-    <Thesis key={run.aanbevelingen[0]?.id} run={run} />
+    <Thesis key={visit} run={run} />
   </>;
 }
 
@@ -1407,7 +1469,7 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
           onChanged();
         }} />
       <Fold title="Advies" line={advice.line} badge={advice.badge} auto={order === "bezig" || order === "mislukt"} reset={visit}>
-        <AdviceBody run={run} securityId={securityId} onLocked={onLocked}
+        <AdviceBody run={run} securityId={securityId} visit={visit} onLocked={onLocked}
           onStarted={(started) => {
             setDetail((current) => current && "data" in current ?
               { data: { ...current.data, aanbevelingsopdracht: started } } : current);
@@ -1417,7 +1479,7 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
       <Fold title="Waarom en wanneer omslaan" line={whyLine(run)} reset={visit}><Why run={run} /></Fold>
       <Fold title="Onderbouwing" line={basisLine(run)} badge={bridgeDeviates(run) ? "kasbrug wijkt af" : null}
         auto={bridgeDeviates(run)} reset={visit}>
-        <Basis run={run} parent={runs.find((item) => item.id === run.ouder_id)} money={amount(head.valuta)} />
+        <Basis key={visit} run={run} parent={runs.find((item) => item.id === run.ouder_id)} money={amount(head.valuta)} />
         {!panel && <div className="analysis-delete">
           <HistoryDelete key={head.nummer} securityId={securityId} item={{ runId: head.id }} title={`Analyse nr. ${head.nummer} verwijderen?`}
             onLocked={onLocked} onDeleted={onDeleted} />
@@ -1642,7 +1704,8 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
         setAttempt((value) => value + 1);
         window.location.hash = `analyse/${made.id}`;
       }} /> : <UnknownRun name={name} />}
-    <Fold key={chosen} title="Alle analyses" line={allLine(runs.data, chosen)} reset={visit}>
+    {/* Een eigen key: AnalysisRequest is een broer met key `chosen`; gelijke keys dupliceren de kaart. */}
+    <Fold key={`alle-${chosen}`} title="Alle analyses" line={allLine(runs.data, chosen)} reset={visit}>
       <AllAnalyses runs={runs.data} selected={chosen} />
     </Fold>
   </section>;

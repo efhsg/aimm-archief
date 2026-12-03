@@ -376,6 +376,7 @@ async function analysis(page) {
 
   // R8-F2: een variant op 25 november; alleen de snapshotlezing geeft 503.
   await open.click();
+  await expect(panel).toBeVisible(timeout);
   await snapshot.selectOption(s25.id);
   snapshotsFail = true;
   answer = summary(8, s25, 7);
@@ -390,6 +391,7 @@ async function analysis(page) {
   // Een variant op 27 november zelf: de vorige lijst noemt 27 november nog later, de server niet
   // meer. De melding verdwijnt, ook als de snapshotlezing mislukt; de knophiërarchie blijft.
   await open.click();
+  await expect(panel).toBeVisible(timeout);
   await snapshot.selectOption(s27.id);
   answer = summary(9, s27, 8);
   snapshots = listed([], s27, s25, s24, s21);
@@ -407,7 +409,9 @@ async function analysis(page) {
     soort: tekort === "0" ? "toereikend" : "buffertekort", tekort }));
   // R1-F1: koopgrens en houdprijs dragen dezelfde redenen (decision.py) en verschijnen in de prijsladder.
   const r10 = { ...summary(10, s27, 9), tijdstip: "2026-11-27T10:00:00Z", modelzone: zone, koopgrens: zone };
-  extras.set(r10.id, { modelzone: zone, houdprijs: zone, scenarios: [
+  // R2-F3: een ontbrekend stressverlies toont zijn eigen opgeslagen reden.
+  extras.set(r10.id, { modelzone: zone, houdprijs: zone,
+    stress: { verlies_p0: { waarde: null, status: "onbeschikbaar", redenen: ["Stresspad ontbreekt."] } }, scenarios: [
     { rol: "negatief", liquiditeit: pad("0", "446509170.00000000", "0") },
     { rol: "basis", liquiditeit: pad("0", "0", "120000000.00000000") }] });
   known.set(r10.id, r10);
@@ -429,18 +433,33 @@ async function analysis(page) {
   // Het geblokkeerde blok staat in plaats van zin en ladder; de beslisknop blijft, secundair.
   await expect(region.locator(".ladder")).toHaveCount(0);
   await expect(decide).not.toHaveClass(/btn-primary/);
+  await expect(decide).toBeVisible();
+  await expect(region.locator(".analysis-figures")).toContainText("— verlies in het stresspad: Stresspad ontbreekt.");
 
   // R1-F2: houdgrens uitgeschakeld is geen blokkade; q-toets, rendementszin en Rapport maken blijven.
   const off = { status: "niet van toepassing", redenen: ["Houdgrens uitgeschakeld."] };
   const r11 = { ...summary(11, s27, 10), tijdstip: "2026-11-27T11:00:00Z", modelzone: off,
-    irr: { waarde: "0.12", status: "bruikbaar", redenen: [] }, q_bij_p0: "q gehaald" };
+    irr: { waarde: "0.12", status: "bruikbaar", redenen: [] }, q_bij_p0: "q gehaald", p0: "36",
+    koopgrens: { waarde: "30", status: "bruikbaar", redenen: [] } };
+  const advice = (n, uur) => ({ id: id(410 + n), uitkomst: "HOUDEN", these: `These ${n}`, dragende_aannames: [],
+    tegenbewijs: "Tegenbewijs", auteur: "agent", tijdstip: `2026-11-27T${uur}:00:00Z`, onderbouwing: [] });
+  const [advies1, advies2] = [advice(1, "11"), advice(2, "12")];
+  const conditioneel = (waarde, reden) => ({ waarde, status: "conditioneel", redenen: [reden] });
   // Spec 31: de nieuwe API-velden in kerncijfers en titelregels; een afwijkende kasbrug opent
   // Onderbouwing en een lopend advies opent Advies met de knop uit.
   extras.set(r11.id, { modelzone: off, kasrendement_j1: { waarde: "0.041", status: "bruikbaar", redenen: [] },
     kasbrugtoets: { status: "afwijkend", duiding: "verklaard", boekjaar: "2025", waarde: "1", redenen: ["Eenmalige belastingbetaling."], rijen: [] },
     beslissende_lacunes: ["Herfinancieringsvoorwaarden onbekend."],
-    stress: { verlies_p0: { waarde: null, status: "onbeschikbaar", redenen: ["Stresspad ontbreekt."] } },
-    aanbevelingsopdracht: { run_id: r11.id, id: id(400), gestart: "2026-11-27T11:05:00Z", status: "bezig", reden: null } });
+    // R1-F1/F3: conditionele waarden blijven zichtbaar met status en reden.
+    stress: { verlies_p0: conditioneel("0.40", "Buffertekort in jaar 2.") },
+    scenarios: [{ rol: "negatief", gewicht: "0.25", irr: conditioneel("-0.10", "Buffertekort in jaar 2."), liquiditeit: [] }],
+    omgekeerde_toets: { omzetgroei: conditioneel("0.03", "Buiten de modeltolerantie.") },
+    // R1-F2: houdvak van 30,00 tot 30,10 bij koers 36 en advies HOUDEN.
+    houdprijs: { waarde: "30.10", status: "bruikbaar", redenen: [] },
+    // R1-F4: de beslissing hoort bij advies nr. 1, ook als advies nr. 2 het nieuwste is.
+    aanbevelingen: [advies1],
+    beslissingen: [{ id: id(420), keuze: "HOUDEN", reden: "Wacht op de jaarcijfers.", aanbeveling_id: advies1.id, tijdstip: "2026-11-27T11:30:00Z" }],
+    aanbevelingsopdracht: { run_id: r11.id, id: id(400), gestart: "2026-11-27T11:45:00Z", status: "bezig", reden: null } });
   known.set(r11.id, r11);
   runs = [r11, ...runs];
   await page.goto("about:blank");
@@ -451,11 +470,18 @@ async function analysis(page) {
   await hierarchy();
   const figures = region.locator(".analysis-figures");
   await expect(figures).toContainText("4,10% kasrendement jaar 1, wijkt af, verklaard");
-  await expect(figures).toContainText("— verlies in het stresspad: Stresspad ontbreekt.");
+  await expect(figures).toContainText("40,00% verlies in het stresspad conditioneel Buffertekort in jaar 2.");
   const basis = region.getByRole("button", { name: /^Onderbouwing/ });
   await expect(basis).toHaveAttribute("aria-expanded", "true");
   await expect(basis).toContainText("kasbrug wijkt af");
-  await expect(basis).toContainText("0 scenario's · 1 voorbehouden · kasbrug wijkt af, verklaard");
+  await expect(basis).toContainText("1 scenario's · 1 voorbehouden · kasbrug wijkt af, verklaard");
+  const why = region.getByRole("button", { name: /^Waarom en wanneer omslaan/ });
+  await why.click();
+  const whyPart = region.locator(".returns");
+  await expect(whyPart).toContainText("Negatief 25% · −10,00% (conditioneel)");
+  await expect(whyPart).not.toContainText("ontbreekt");
+  await expect(region.locator(".analysis-tile").filter({ hasText: "Omzetgroei tot de koers" })).toContainText("3,00%");
+  await expect(region.locator(".analysis-decision")).toContainText("Bij Advies nr. 1 · HOUDEN");
   const advies = region.getByRole("button", { name: /^Advies/ });
   await expect(advies).toHaveAttribute("aria-expanded", "true");
   await expect(advies).toContainText("wordt opgesteld");
@@ -465,6 +491,43 @@ async function analysis(page) {
   await expect(advies).toHaveAttribute("aria-expanded", "false");
   await page.waitForTimeout(2500);
   await expect(advies).toHaveAttribute("aria-expanded", "false");
+  // R1-F5: These en tegenbewijs blijft open als het nieuwe advies binnenkomt.
+  await advies.click();
+  const thesis = region.locator("details.analysis-history");
+  await thesis.locator("summary").click();
+  await expect(thesis).toHaveAttribute("open", "");
+  extras.set(r11.id, { ...extras.get(r11.id), aanbevelingen: [advies2, advies1],
+    aanbevelingsopdracht: { run_id: r11.id, id: id(400), gestart: "2026-11-27T11:45:00Z", status: "gereed", reden: null } });
+  await expect(region.getByRole("button", { name: "Opnieuw opstellen", exact: true })).toBeEnabled(timeout);
+  await expect(thesis).toHaveAttribute("open", "");
+  await expect(thesis).toContainText("These 2");
+  await expect(region.locator(".analysis-decision")).toContainText("Bij Advies nr. 1 · HOUDEN");
+  // R1-F2/R2-F1: op 375 px staat de adviesstip binnen het smalle houdvak (30,00–30,10) en het label leesbaar ernaast.
+  await page.setViewportSize({ width: 375, height: 812 });
+  const dot = region.locator(".ladder-mark-advies .ladder-dot");
+  await dot.scrollIntoViewIfNeeded();
+  await expect(dot).toHaveText("●");
+  await expect(dot).toBeInViewport(timeout);
+  const holdZone = await region.locator(".ladder-houden").boundingBox();
+  const dotBox = await dot.boundingBox();
+  const centre = dotBox.x + dotBox.width / 2;
+  expect(centre).toBeGreaterThanOrEqual(holdZone.x - 0.5);
+  expect(centre).toBeLessThanOrEqual(holdZone.x + holdZone.width + 0.5);
+  const markText = region.locator(".ladder-mark-advies .ladder-mark-text");
+  await expect(markText).toHaveText("advies");
+  await expect(markText).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // R1-F6: een mislukte opdracht noemt in de titelregel geen veldpad; de melding in de sectie blijft letterlijk.
+  extras.set(r11.id, { ...extras.get(r11.id), aanbevelingsopdracht: { run_id: r11.id, id: id(401),
+    gestart: "2026-11-27T12:30:00Z", status: "mislukt", reden: "volgmoment.drempel: begrip en periode vereist" } });
+  await page.reload();
+  await expect(heading(11)).toBeVisible(timeout);
+  await expect(advies).toHaveAttribute("aria-expanded", "true", timeout);
+  // R2-F2: de concrete oorzaak in gewone woorden vooraan de titelregel.
+  await expect(advies.locator(".fold-line")).toContainText(/^\s*mislukt\s+Bij de drempel ontbreken het begrip en de periode · /);
+  await expect(advies).not.toContainText("volgmoment");
+  await expect(region.getByRole("alert").filter({ hasText: "volgmoment.drempel: begrip en periode vereist" })).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 

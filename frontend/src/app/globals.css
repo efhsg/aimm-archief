@@ -2433,6 +2433,14 @@ button.link-quiet:hover {
   display: block;
 }
 
+/* Kop van het antwoord: de knoppen blijven rechts; een lange kopregel breekt binnen haar kolom. */
+@media (min-width: 481px) {
+  .analysis-title {
+    flex: 1 1 20rem;
+    min-width: 0;
+  }
+}
+
 /* Antwoord: inhoud links, beslisvlak rechts; kerncijfers als twee regels */
 .analysis-answer {
   display: grid;
@@ -2457,8 +2465,44 @@ button.link-quiet:hover {
   font-size: var(--fs-3);
 }
 
+.ladder-marks {
+  position: relative;
+  height: 20px;
+  margin-top: var(--s1);
+  font-size: var(--fs-2);
+  font-weight: 600;
+}
+
+.ladder-marks-two {
+  height: 40px;
+}
+
+/* Een teken: de stip gecentreerd op het zonemidden (breedte 0), het label rechts of links ervan. */
 .ladder-mark {
-  white-space: pre;
+  position: absolute;
+  top: 0;
+  width: 0;
+  white-space: nowrap;
+}
+
+.ladder-dot {
+  position: absolute;
+  left: 0;
+  transform: translateX(-50%);
+}
+
+.ladder-mark-text {
+  position: absolute;
+  left: 10px;
+}
+
+.ladder-mark-end .ladder-mark-text {
+  right: 10px;
+  left: auto;
+}
+
+.ladder-mark-low {
+  top: 20px;
 }
 
 .analysis-figures {
