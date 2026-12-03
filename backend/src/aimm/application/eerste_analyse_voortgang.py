@@ -109,15 +109,14 @@ def verwachting(
 ) -> Verwachting:
     """Begin van de lopende stap plus haar mediaan en, als die nog volgt, de controlemediaan.
 
-    Het snapshot heeft geen eigen meting: daarna volgen aannames en controle. Boven 1,5 maal
-    de mediaan van de lopende stap of zonder meting vervallen beide tijden; een verstreken
-    tijd vervalt alleen zelf.
+    Het snapshot heeft geen eigen meting en geeft dus `geen_meting`; de eerste schatting
+    volgt zodra `aannames` loopt. Boven 1,5 maal de mediaan van de lopende stap of zonder
+    meting vervallen beide tijden; een verstreken tijd vervalt alleen zelf.
     """
     lopend = next((s for s in reversed(stappen) if s.einde is None), None)
-    if lopend is None:
+    if lopend is None or lopend.soort == "snapshot":
         return Verwachting(None, None, "geen_meting")
     volgorde: dict[Stapsoort, list[Duursoort]] = {
-        "snapshot": ["aannames", "controle"],
         "aannames": ["aannames", "controle"],
         "bijstellen": ["bijstellen", "controle"],
         "controle": ["controle"],
@@ -125,7 +124,7 @@ def verwachting(
     soorten = volgorde[lopend.soort]
     if any(s not in mediaan for s in [*soorten, "advies"]):
         return Verwachting(None, None, "geen_meting")
-    if lopend.soort != "snapshot" and nu - lopend.begin > mediaan[soorten[0]] * _GRENS:
+    if nu - lopend.begin > mediaan[soorten[0]] * _GRENS:
         return Verwachting(None, None, "langer")
     analyse = lopend.begin + sum((mediaan[s] for s in soorten), timedelta())
     advies = analyse + mediaan["advies"]

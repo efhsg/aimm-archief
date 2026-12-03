@@ -36,6 +36,10 @@ from aimm.application.use_cases import Dossier, OpenDossier
 from aimm.evidence.contracts import Snapshot
 
 
+class _VervangenError(Exception):
+    """Een nieuwere opdracht verving deze tijdens haar beurt."""
+
+
 class EersteAnalyseHerstel:
     """Sluit opdrachten uit het vorige API-proces af, zoals FigureRunRecovery.
 
@@ -394,7 +398,9 @@ def uitvoer(
                         raise ValueError("Opdrachtopslag ontbreekt")
                     actief = dossier.eerste_analyses.laatste(opdracht.effect_id, lock=True)
                     if actief is None or actief.id != opdracht.id or actief.status != "bezig":
-                        return None
+                        # Een nieuwere opdracht verving deze: de buitenste afhandeling sluit de
+                        # lopende stap af en laat de nieuwe opdracht ongemoeid.
+                        raise _VervangenError
                     made = use_cases.analyse_run(
                         lambda: nullcontext(dossier),
                         aannames,

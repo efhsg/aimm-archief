@@ -134,19 +134,21 @@ class PostgresEersteAnalyses:
         )
 
     def duren(self, aantal: int) -> dict[Duursoort, tuple[timedelta, ...]]:
-        """De duren van de laatste `aantal` afgeronde stappen per soort, over alle aandelen."""
+        """De duren van de laatste `aantal` afgeronde stappen per soort, over alle aandelen.
+
+        Afgerond is elke stap of adviesopdracht met een eindtijd, ook als die mislukte.
+        """
         rows = self._session.execute(
             text("""
                 SELECT soort, duur FROM (
                     SELECT soort, einde - begin AS duur,
                         row_number() OVER (PARTITION BY soort ORDER BY einde DESC) AS n
                     FROM application.eerste_analysestappen
-                    WHERE einde IS NOT NULL AND uitkomst <> 'mislukt' AND soort <> 'snapshot'
+                    WHERE einde IS NOT NULL AND soort <> 'snapshot'
                     UNION ALL
                     SELECT 'advies', geeindigd - gestart,
                         row_number() OVER (ORDER BY geeindigd DESC)
-                    FROM application.aanbevelingsopdrachten
-                    WHERE status = 'gereed' AND geeindigd IS NOT NULL
+                    FROM application.adviesmetingen
                 ) d WHERE n <= :aantal
             """),
             {"aantal": aantal},

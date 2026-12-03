@@ -526,40 +526,60 @@ print("AI-LOGIN VOOR EERSTE ANALYSE BESCHIKBAAR; EODHD AFGESLOTEN")
     must call_api "$security_id" eersteanalyse
     expect "EERSTE ANALYSE KLAARGEZET"
     if [ -n "$acceptatie" ]; then
-        # Bekende afgeronde duren van een ander aandeel (het demo-aandeel), drie per soort, voor
-        # de schatting 'Analyse ~uu:mm · advies ~uu:mm'. De adviesopdrachten krijgen een run-ID
-        # zonder run: alleen hun duur telt, en dit wegwerpproject bewaart geen andere advies.
+        # Bekende afgeronde duren van een ander aandeel, drie per soort, voor de schatting
+        # 'Analyse ~uu:mm · advies ~uu:mm'. Het demo-aandeel krijgt een echte run op een kopie
+        # van het basissnapshot; de adviesmetingen horen bij die run, met alle sleutels actief.
         must dc exec -T api aimm seed
-        db_sql "
-BEGIN;
-SET LOCAL session_replication_role = replica;
-INSERT INTO application.eerste_analysestappen
-    (opdracht_id, nummer, effect_id, soort, poging, begin, einde, uitkomst)
-SELECT o, (i - 1) * 3 + d.n, s.id, d.soort, 1, now() - interval '1 day' + i * interval '1 hour',
-    now() - interval '1 day' + i * interval '1 hour' + d.duur, 'klaar'
-FROM securities.securities s, generate_series(1, 3) i, gen_random_uuid() o,
-    LATERAL (VALUES
-        (1, 'aannames', interval '8 minutes' + (i - 1) * interval '2 minutes'),
-        (2, 'controle', interval '20 seconds' + (i - 1) * interval '10 seconds'),
-        (3, 'bijstellen', interval '4 minutes' + (i - 1) * interval '1 minute')) d(n, soort, duur)
-WHERE s.is_fictitious;
-INSERT INTO application.aanbevelingsopdrachten
-    (run_id, id, gestart, status, provider, geeindigd)
-SELECT gen_random_uuid(), gen_random_uuid(), now() - interval '1 day' + i * interval '1 hour',
-    'gereed', 'claude', now() - interval '1 day' + i * interval '1 hour'
-        + interval '3 minutes' + (i - 1) * interval '1 minute'
-FROM generate_series(1, 3) i;
-COMMIT;"
         must dc exec -T api python -c '
+import sys
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+from aimm.analytics.runs import lees_document
+from aimm.application import use_cases
+from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
+from aimm.application.eerste_analyse_contracts import EersteAnalyseStap
 from aimm.application.eerste_analyse_voortgang import METINGEN, medianen
-with Runtime(load_settings()).dossier() as dossier:
+
+runtime = Runtime(load_settings())
+ahold, basis = UUID(sys.argv[1]), UUID(sys.argv[2])
+aannames = lees_document(sys.stdin.read())
+demo = use_cases.seed_demo_security(runtime.securities)
+with runtime.dossier() as dossier:
+    bron = dossier.evidence.snapshot(dossier.securities.get_security(ahold).company_id, basis)
+    kopie = dossier.evidence.add_snapshot(replace(
+        bron, company_id=demo.company_id,
+        completeness=replace(bron.completeness, company_id=demo.company_id))).snapshot
+run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=demo.id, snapshot_id=kopie.id).run
+assert run.effect_id == demo.id, run.effect_id
+nu = datetime.now(UTC)
+duren = {"aannames": (8, 10, 12), "controle": (0.33, 0.5, 0.67), "bijstellen": (4, 5, 6)}
+with runtime.dossier() as dossier:
+    for i in range(3):
+        opdracht, begin = uuid4(), nu - timedelta(days=1, hours=-i)
+        for nummer, (soort, minuten) in enumerate(duren.items(), 1):
+            einde = begin + timedelta(minutes=minuten[i])
+            dossier.eerste_analyses.bewaar_stap(EersteAnalyseStap(
+                opdracht, nummer, demo.id, soort, 1, begin, einde, "klaar"))
+            begin = einde
+# Drie adviesopdrachten na elkaar op dezelfde run, zoals Opnieuw opstellen: elke afgeronde
+# opdracht blijft een meting. Mislukt met een eigen reden, want er is geen advies geschreven.
+for adviesduur in (3, 4, 5):
+    with runtime.dossier() as dossier:
+        advies = Aanbevelingsopdracht(run.id, uuid4(), datetime.now(UTC) - timedelta(minutes=adviesduur),
+                                      "bezig", None, "claude")
+        dossier.opdrachten.start(advies)
+        dossier.opdrachten.bewaar(replace(advies, status="mislukt",
+                                          reden="Proefmeting voor de voortgang (spec 35)."))
+with runtime.dossier() as dossier:
     mediaan = medianen(dossier.eerste_analyses.duren(METINGEN))
-assert {k: int(v.total_seconds()) for k, v in mediaan.items()} == {
-    "aannames": 600, "controle": 30, "bijstellen": 300, "advies": 240}, mediaan
-print("GEMETEN DUREN KLAARGEZET", {k: str(v) for k, v in sorted(mediaan.items())})
-'
+    assert dossier.analytics.voor_effect(ahold) == (), "Ahold heeft al een analyse"
+seconden = {k: round(v.total_seconds()) for k, v in mediaan.items()}
+assert seconden == {"aannames": 600, "controle": 30, "bijstellen": 300, "advies": 240}, seconden
+print("GEMETEN DUREN KLAARGEZET", "demo-run", run.id, seconden)
+' "$security_id" "$snapshot_id" <"$aannames"
         expect "GEMETEN DUREN KLAARGEZET"
     fi
     # De marktbegrippenstap heeft het nieuwe snapshot al gemaakt; de eigenaar start de analyse.

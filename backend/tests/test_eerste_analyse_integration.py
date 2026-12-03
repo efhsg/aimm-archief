@@ -354,7 +354,7 @@ def test_eerste_analyse_tot_aanbeveling_en_pdf(  # noqa: PLR0915 — bestaande a
         assert dossier.evidence.snapshot(snapshot.company_id, snapshot.id) == snapshot
         assert dossier.eerste_analyses is not None
         duren = dossier.eerste_analyses.duren(20)
-    # Elke stap staat vast en sluit aan; het advies telt pas als het gereed is.
+    # Elke stap staat vast en sluit aan; ook een mislukt advies is een afgeronde meting.
     stand = client.get(analysepad, headers=_HEADERS).json()
     stappen = stand["stappen"]
     assert [(s["soort"], s["uitkomst"]) for s in stappen] == [
@@ -374,7 +374,14 @@ def test_eerste_analyse_tot_aanbeveling_en_pdf(  # noqa: PLR0915 — bestaande a
         "aannames": 1,
         "controle": 3,
         "bijstellen": 2,
-    } | ({} if mislukt else {"advies": 1})
+        "advies": 1,
+    }
+    # Opnieuw opstellen vervangt de adviesopdracht, maar de afgeronde meting blijft.
+    with app_runtime.dossier() as dossier:
+        start_in_dossier(dossier, runs[0].id, "codex")
+    with app_runtime.dossier() as dossier:
+        assert dossier.eerste_analyses is not None
+        assert len(dossier.eerste_analyses.duren(20)["advies"]) == 1
     if mislukt:
         assert detail["aanbevelingsopdracht"]["status"] == "mislukt"
         assert detail["aanbevelingsopdracht"]["reden"] == "Proeffout"
@@ -448,6 +455,18 @@ def test_nieuwste_opgeslagen_run_na_1000_2000_1000_of_fout(
     print(f"{laatste}: drie pogingen, twee runs; nieuwste run gereed en één opdracht na commit.")
 
 
+def _laatste_uitkomsten(runtime: Runtime, opdrachten: list[UUID]) -> list[str]:
+    """Elke stap van elke opdracht heeft een einde en uitkomst; geef de laatste uitkomsten."""
+    with runtime.dossier() as dossier:
+        assert dossier.eerste_analyses is not None
+        uitkomsten = []
+        for opdracht_id in opdrachten:
+            stappen = dossier.eerste_analyses.stappen(opdracht_id)
+            assert stappen and all(s.einde and s.uitkomst for s in stappen), stappen
+            uitkomsten.append(str(stappen[-1].uitkomst))
+    return sorted(uitkomsten)
+
+
 @pytest.mark.parametrize("oud_eerst", [True, False])
 def test_overlappende_posts_starten_alleen_bij_actieve_afronding(
     app_runtime: Runtime, test_database_url: str, oud_eerst: bool
@@ -476,8 +495,12 @@ def test_overlappende_posts_starten_alleen_bij_actieve_afronding(
         starts.append(opdracht)
         return opdracht
 
+    opdrachten: list[UUID] = []
+
     def post() -> int:
-        return _client(app_runtime).post(pad, headers=_HEADERS).status_code
+        antwoord = _client(app_runtime).post(pad, headers=_HEADERS)
+        opdrachten.append(UUID(antwoord.json()["id"]))
+        return antwoord.status_code
 
     with (
         patch.object(eerste_analyse, "start_in_dossier", side_effect=start),
@@ -512,6 +535,8 @@ def test_overlappende_posts_starten_alleen_bij_actieve_afronding(
         assert len(dossier.analytics.voor_effect(effect)) == 1
         assert dossier.opdrachten is not None
         assert dossier.opdrachten.laatste(starts[0].run_id) == starts[0]
+    # Ook de vervangen opdracht sluit haar laatste stap af, met eindtijd en uitkomst.
+    assert _laatste_uitkomsten(app_runtime, opdrachten) == ["klaar", "mislukt"]
     print(f"Twee POSTs, oud_eerst={oud_eerst}: vóór gereed nul starts, bij gereed precies één.")
 
 

@@ -1,4 +1,4 @@
-"""Stappen van de eerste analyse en de eindtijd van de adviesopdracht, voor voortgang en duren."""
+"""Stappen van de eerste analyse en eindtijd en metingen van het advies, voor de voortgang."""
 
 from alembic import op
 
@@ -32,6 +32,18 @@ def upgrade() -> None:
     """)
     op.execute("GRANT SELECT, INSERT, UPDATE ON application.eerste_analysestappen TO aimm_app")
     op.execute("ALTER TABLE application.aanbevelingsopdrachten ADD COLUMN geeindigd timestamptz")
+    # Elke afgeronde adviesopdracht blijft een meting, ook als Opnieuw opstellen haar rij
+    # in aanbevelingsopdrachten vervangt; ze gaat alleen mee met haar run.
+    op.execute("""
+        CREATE TABLE application.adviesmetingen (
+            opdracht_id uuid PRIMARY KEY,
+            run_id uuid NOT NULL REFERENCES analytics.runs(id) ON DELETE CASCADE,
+            gestart timestamptz NOT NULL,
+            geeindigd timestamptz NOT NULL
+        )
+    """)
+    op.execute("CREATE INDEX adviesmetingen_duren ON application.adviesmetingen (geeindigd DESC)")
+    op.execute("GRANT SELECT, INSERT ON application.adviesmetingen TO aimm_app")
 
 
 def downgrade() -> None:

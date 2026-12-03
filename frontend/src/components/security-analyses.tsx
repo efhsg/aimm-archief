@@ -1538,9 +1538,10 @@ function FirstTimeline({ start, analysis, advice }: { start: string; analysis: s
 
 function FirstProgress({ state, name }: { state: FirstAnalysisState; name: string }) {
   const order = state.opdracht?.status === "bezig" ? state.opdracht : null;
-  const steps = order ? state.stappen : [];
+  // Alleen de stappen van deze opdracht: een vervangen opdracht draagt niets over.
+  const steps = order ? state.stappen.filter((step) => step.opdracht_id === order.id) : [];
   const leave = "je kunt deze pagina verlaten";
-  const peildatum = state.opdracht_peildatum ?? state.peildatum;
+  const peildatum = order?.snapshot_id === state.snapshot_id ? state.peildatum : state.opdracht_peildatum;
   const meanwhile = order && <p className="first-meanwhile">Intussen: <a href={`#snapshots/${order.snapshot_id}`}>Snapshot bekijken</a>
     {peildatum && ` · snapshot van ${formatDate(peildatum)}`}</p>;
   // Een opdracht zonder stappen (van vóór de stappen, of net gestart) toont alleen het begin.
@@ -1774,7 +1775,9 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     try {
       const order = await startFirstAnalysis(securityId, controller.signal);
       firstInProgress.current = order.status === "bezig";
-      setFirst((current) => current && "data" in current ? { data: { ...current.data, opdracht: order } } : current);
+      // De nieuwe opdracht heeft nog geen stappen of schatting; haar snapshot is het nieuwste.
+      setFirst((current) => current && "data" in current ? { data: { ...current.data, opdracht: order, stappen: [],
+        verwacht: null, opdracht_peildatum: order.snapshot_id === current.data.snapshot_id ? current.data.peildatum : null } } : current);
       setAttempt((value) => value + 1);
     } catch (error) {
       if (!controller.signal.aborted) {

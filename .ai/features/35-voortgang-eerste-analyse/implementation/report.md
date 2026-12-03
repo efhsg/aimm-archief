@@ -2,20 +2,9 @@
 
 ## Wat nog niet vaststaat
 
-- **Beheer → Prompts bestaat nog niet.** Spec 34 is nog niet gebouwd. *Hoe werkt dit?* linkt naar
-  `/beheer#prompts`. Die link werkt pas als spec 34 die sectie levert.
-- **Verwachte tijd tijdens het snapshot.** De spec noemt geen meting voor `snapshot`. Tijdens die stap
-  telt AIMM het begin van de stap plus de medianen van aannames en controle. De grens van 1,5 maal geldt
-  daar niet. De stap duurt hooguit enkele seconden.
-- **Afgerond.** Een stap telt mee voor de mediaan met een einde en de uitkomst `klaar` of `bijstellen`.
-  Een advies telt mee met `gereed` en een eindtijd. Mislukte beurten tellen niet mee.
-- **Kasbrug en andere herstelredenen samen.** Noemt de herstelreden ook de kasbrug, dan bewaart de
-  controle de reden `kasbrug`. Anders bewaart ze `overig` met de herstelreden.
-- **Acceptatiedata.** `--acceptatie` maakt via `aimm seed` het demo-aandeel aan, met drie afgeronde
-  stappen per soort (mediaan aannames 10 min, controle 30 s, bijstellen 5 min). Er komen ook drie
-  adviesopdrachten bij (mediaan 4 min). Die adviesopdrachten verwijzen naar een run-ID zonder run
-  (`session_replication_role = replica`): voor alleen een duur is een echte run van een ander aandeel
-  te zwaar. Dit gebeurt alleen in het wegwerpproject.
+Bijgewerkt in [herstelverslag R1](repair-r1.md): `snapshot` geeft `geen_meting`, de metingen tellen ook
+mislukte stappen en adviezen mee, en de acceptatiedata gebruiken een echte run van het demo-aandeel. De link
+*Beheer → Prompts* wacht op spec 34.
 
 ## Wijzigingen per resultaat
 

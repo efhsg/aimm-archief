@@ -53,3 +53,6 @@ def test_mediaan_per_soort_geeft_analyse_en_advies_tot_langer() -> None:
     zonder: dict[Duursoort, timedelta] = {k: v for k, v in mediaan.items() if k != "advies"}
     assert verwachting(lopend("aannames"), zonder, T0) == Verwachting(None, None, "geen_meting")
     assert verwachting((), mediaan, T0) == Verwachting(None, None, "geen_meting")
+    # Tijdens het snapshot is er geen eigen meting, ook als alle andere medianen bekend zijn.
+    snapshot = (EersteAnalyseStap(uuid4(), 1, uuid4(), "snapshot", 1, T0),)
+    assert verwachting(snapshot, mediaan, T0) == Verwachting(None, None, "geen_meting")
