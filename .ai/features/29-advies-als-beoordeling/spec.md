@@ -34,8 +34,9 @@ uitkeringen en gewichten niet. De gewichten (50% neerwaarts, 15% opwaarts) heten
    passende passage, dan volgt het advies de modelzone en noemt het tegenbewijs de zwakte.
 4. **Wat Erwin ziet.** Na **Eerste analyse opstellen** toont het tabblad Analyse in de adviesweergave en de
    uitklap *These en tegenbewijs* een these en tegenbewijs die kasstroom, uitkeringen of gewichten noemen waar die
-   het advies dragen; een afwijking staat daar met haar tekst. Na **Rapport maken** noemen kwaliteitsoordeel, kans
-   en risico op p. 1, 3 en 5 gebeurtenissen in verhouding tot de jaarlijkse kasstroom.
+   het advies dragen; een afwijking staat daar met haar tekst. Na **Rapport maken** wegen kwaliteitsoordeel, kans
+   en risico gebeurtenissen af tegen de jaarlijkse kasstroom. Op p. 1 ziet Erwin de kwaliteitsduiding en de koppen
+   van kans en risico, op p. 3 de onderbouwing van kans en risico en op p. 5 de onderbouwing van alle drie.
 
 ## Meetbare acceptatie
 
