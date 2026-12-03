@@ -1,73 +1,101 @@
-# Bouwverslag — Resultaat 4: eigen gebeurtenisafweging per onderbouwing
+# Bouwverslag — Kwaliteitsoordeel en ontbrekende koppen in proef #5114
 
-## Gecontroleerde uitgangssituatie van proef #5101
+## Onderzoek aan opgeslagen advies en PDF
 
-Deze stap las de huidige proefdata van de gebonden worktree (`pm36-wt311-d7eade`):
-run `9bd6bcd1-de5c-413e-af89-f459247d2fe0`, opgeslagen op 3 december 2026 om
-05:12:45 UTC. De drie opgeslagen onderbouwingen zijn gelezen via Runtime en de publieke
-dossier-ingangen. Vervolgens is het bestaande rapport vanuit diezelfde opgeslagen gegevens
-opgebouwd en met `pdftotext -layout` als tekst gelezen, zonder een nieuwe analyse of
-adviesbeurt te starten.
+Gelezen in de gebonden worktree, Compose-project `pm36-wt311-d7eade`: run
+`0bbc2cf0-7f08-4735-881b-58d091ca4b0a`, opgeslagen op 3 december 2026 om
+05:28:08 UTC. De ruwe teksten beginnen met:
 
-| Veld | Opgeslagen inhoud | Gevonden rapporttekst |
-|---|---|---|
-| Kwaliteitsoordeel | Onverklaard verschil tussen modelkasbrug EUR 1,90 miljard en realisatie EUR 2,22 miljard; zwakke analyse | Zichtbaar op p. 5, maar geen gebeurtenisafweging tegenover F |
-| Kans | IRR 7,2%, houdgrens 5%, q 10%, k_e 8,1% en kasrendement J1 6,0% | Zichtbaar op p. 3 en 5, maar geen gebeurtenisafweging tegenover F |
-| Risico | Cyberincident EUR 75–100 miljoen tegenover EUR 2,6 miljard FCF 2025, plus Tesco-overname | Zichtbaar op p. 3 en 5, maar maatstaf bedrijfsresultaatimpact onvoldoende onderscheiden van kasstroom |
+- Kans: `Herstelruimte: Tesco-prijs ...`
+- Risico: `Zwaarte: Cyberimpact ...`
 
-Alle drie teksten zijn dus aanwezig in de gelezen pagina 5; het tekort voor resultaat 4
-zit hier in de eigen economische afweging per veld. Dit is geen bewijs dat alle overige
-rapportteksten passen: een voorbehoud heeft daar wel een plaatsgebrekmelding.
+Beide voldoen aan de bestaande kopregel: een niet-lege kop van maximaal 40 tekens vóór
+`: `. `rapport_schema._kop` levert respectievelijk `Herstelruimte` en `Zwaarte`.
+Dezelfde waarden staan in `cover.judgments`, bij `KANS · O` en `RISICO · O`.
+Deze adviesuitvoer veroorzaakt dus geen ontbrekende kop bij de omzetting naar rapportdata.
 
-De meegeleverde passages uit document `39c8996e-73d4-4d89-b064-432455e56d51`,
-posities 2, 9 en 30, beschrijven EUR 75–100 miljoen verwachte impact op het onderliggende
-en IFRS-bedrijfsresultaat in Q4. Zij beschrijven geen gelijk kasstroomverlies.
-De snapshothistorie van de run geeft EUR 2.600.000.000 vrije kasstroom over 2025.
-Het omslaggewicht ontbreekt: status `geblokkeerd`, met onder meer buffertekorten als redenen.
-Het zichtbare rendement en de uitleg over dit ontbrekende omslaggewicht staan al in het advies.
+De PDF is via de bestaande rapportleesroute van de draaiende proefimage opgehaald uit
+de ongewijzigde opgeslagen gegevens. Pagina 1 is met `pdftotext -layout` gelezen en als
+PNG visueel bekeken. De kwaliteitskop `Kasweerbaarheid` en de kwaliteitsduiding zijn
+zichtbaar; de kans- en risicokop ontbreken daadwerkelijk. Alleen de bovenrand van de
+gekleurde oordeelvakken verschijnt onderaan de pagina. De koppen en volledige teksten
+zijn wel teruggevonden op p. 3 en 5.
 
-Leesuitvoering, telkens `docker compose exec -T api python -`, exitstatus **0**.
-Bewijs onder `artifacts/29-advies-als-beoordeling/resultaat4/`:
-`opgeslagen-advies.json`, `rapport-p3-p5-voor-herstel.txt` en `bronpassages.txt`.
-Er zijn geen opgeslagen runs of adviezen gewijzigd.
+De oorzaak is rapportgeometrie: `_price_card` meet een hoogte van 536,8 pagina-eenheden;
+`cover.draw` verschuift de oordeelvakken daardoor met −236,8. `_judgments` tekent de
+vakken vanaf 1266,8, hun labels vanaf 1274,8 en hun koppen vanaf 1292,8 vanaf de bovenkant,
+terwijl de pagina slechts 1273 hoog is. Kortere kans- of risicokoppen lossen deze
+verschuiving door de prijskaart niet op.
 
-## Herstel per vereiste
+Dit is afzonderlijk vastgelegd als [specconflict](specconflict-koppen.md), omdat de
+opdracht rapportcode beschermt. Die code is in deze stap niet gewijzigd.
 
-Alleen de instructietekst van de bestaande adviesvraag is gewijzigd:
+Lees- en extractiecommando's, alle exitstatus **0**:
 
-- **Resultaat 4, alle drie velden:** kwaliteit, kans en risico moeten elk zelf een relevante
-  gebeurtenis afwegen tegenover de gerealiseerde jaarlijkse vrije kasstroom uit F, met
-  boekjaar, valuta, beschikbaar passagebedrag en passende bron.
-- **Kwaliteit:** de eigen betekenis is structurele kasgeneratie en weerbaarheid; alleen de
-  kasbrug bespreken is onvoldoende. Analysezwakte kan aanvullend worden benoemd.
-- **Kans:** de eigen betekenis is ruimte voor herstel, verbetering of uitkeringen op die
-  kasstroomschaal; alleen rendementen of q noemen is onvoldoende. Herstel mag niet zonder
-  onderbouwing worden voorgesteld.
-- **Risico:** de eigen betekenis is de zwaarte en tijdelijke of structurele aard van de
-  blootstelling tegenover de jaarlijkse kasstroom.
-- **Resultaat 1 en 4, begrippen:** de passage bepaalt de maatstaf. Bedrijfsresultaatimpact
-  is geen kasuitstroom of berekende daling van vrije kasstroom. De vergelijking met F is
-  een schaalvergelijking. Een overnameprijs wordt evenmin een jaarlijkse last.
-- **Ontbrekende gegevens en gewichtstoets:** ontbrekende gebeurtenis, bedrag of F-gegeven
-  moet het betreffende veld zelf melden. Bij ontbrekend omslaggewicht moet het advies de
-  opgeslagen status en redenen uitleggen en toch de gewichtsredenen kritisch beoordelen,
-  zonder een omslag te verzinnen.
+- `docker compose exec -T api python -`: advies en coverdata lezen, PDF via `rapport_pdf`
+  ophalen en de bestaande kaartmaten opmeten.
+- `docker compose exec -T api pdftotext -layout - -`: tekst uit de opgehaalde PDF.
+- `docker compose exec -T api pdftoppm -f 1 -singlefile -scale-to 1800 -png -`: pagina 1.
 
-De instructies voor zichtbaar rendement, afzonderlijk feitenblok F, het onderscheid
-kasbrugrealisatie/prognose, korte zelfstandige zinnen en passende bronnen zijn behouden.
-Er is geen Ahold-bedrag in de productprompt gezet. Schema, validatie, rapportindeling, UI,
-rekenregels, runopslag en de eerste-analysebeurt zijn niet gewijzigd.
+Bestanden onder `artifacts/29-advies-als-beoordeling/r5/`:
+`advies-en-cover.json`, `rapport-5114.pdf`, `rapport-5114.txt`,
+`rapport-5114-p1.png` en `plaatsing-koppen.json`. Er is geen nieuwe analyse of
+adviesbeurt gestart en er zijn geen opgeslagen gegevens gewijzigd.
 
-## Dekking en uitgevoerde controles
+## Herstel kwaliteitsoordeel
 
-De bestaande `test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten` bewaakt al
-de afzonderlijke doorgifte van kasbrug, F, rendement, gewichtsredenen en gebeurtenispassage;
-`test_adviesbeurt_gaat_door_met_ontbrekende_beoordelingsinvoer` bewaakt ontbrekende invoer.
-Deze tests zijn behouden. Zij bewijzen de interpretatie van de nieuwe instructie door een
-echte schrijver niet. Voor deze tekstwijziging zijn geen tests op letterlijke tekst toegevoegd.
+Het opgeslagen kwaliteitsoordeel vergelijkt de bedrijfsresultaatimpact met F, maar eindigt
+met de onverklaarde kasbrugafwijking. Dat is een analysediagnose, geen onderbouwd oordeel
+over weerbaarheid van de kasgeneratie.
+
+De bestaande adviesvraag vraagt nu expliciet dat de vergelijking met F direct uitmondt
+in een onderbouwd oordeel over die weerbaarheid, of benoemt wat de bronnen daarover
+openlaten. Een kleine verhouding of een eenmalige resultaatimpact bewijst op zichzelf
+geen weerbaarheid. De kasbrugdiagnose en haar analysezwakte moeten naar het tegenbewijs.
+
+De scheiding tussen bedrijfsresultaatimpact en vrije kasstroom blijft behouden, evenals
+het afzonderlijke feitenblok, de eigen economische betekenis van kans en risico, zichtbaar
+rendement, de gewichtstoets en uitleg bij ontbrekend omslaggewicht. Er zijn geen bedragen
+van het concrete Ahold-geval aan de productprompt toegevoegd.
+
+## R5-F1: volledige controle van resultaat 4
+
+De herproefbeschrijving is aangevuld. Controleer bij de Ahold-herproef alle volgende punten
+op het advies en rapport uit dezelfde geslaagde poging:
+
+1. **Analyse, adviesweergave:** lees these en tegenbewijs, het beschikbare kas- of
+   uitkeringsrendement als percentage en de gewichtstoets tegenover het omslaggewicht.
+   Als omslaggewicht ontbreekt, moet de uitleg de runstatus en redenen noemen. Controleer
+   een eventuele afwijking met haar tekst.
+2. **Analyse, uitklap These en tegenbewijs:** open de uitklap en controleer ook daar de
+   dragende kasstroom, uitkeringen of gewichten en de eventuele afwijkingstekst. Alleen
+   de adviesweergave lezen volstaat niet.
+3. **Pagina 1:** lees de kwaliteitsduiding en controleer visueel én in de PDF-tekst de koppen
+   van kans en risico. Het bestaan van `cover.judgments` bewijst hun zichtbaarheid niet.
+   Het huidige specconflict mag hier niet als geslaagd resultaat worden afgetekend.
+4. **Pagina 3:** lees de onderbouwing van kans en risico, ieder met passende bron en een eigen
+   economische afweging van een relevante gebeurtenis tegenover de jaarlijkse F-kasstroom.
+5. **Pagina 5:** lees alle drie onderbouwingen. Kwaliteit moet uit de vergelijking een
+   onderbouwd weerbaarheidsoordeel trekken of expliciet benoemen wat de bronnen openlaten;
+   kans en risico behouden hun eigen economische betekenis. Koppen of plaatsgebrekmeldingen
+   zijn geen vervanging voor de onderbouwingen.
+6. **Financiële betekenis en bron:** bij de gegeven Ahold-passages gaat EUR 75–100 miljoen
+   over bedrijfsresultaatimpact, tegenover EUR 2,6 miljard vrije kasstroom over 2025.
+   Dit is een schaalvergelijking, geen bewezen kasstroomverlies. Controleer bij alle drie
+   velden het gebruikte bedrag, boekjaar, valuta, bron en eventuele ontbreekmelding.
+7. **Eerste-analysefout:** keert het onbereikbare veldpad terug, leg dan de fouttekst apart
+   vast vóór Opnieuw opstellen. Beoordeel bovenstaande punten op de geslaagde poging;
+   zonder analyse met advies blijft er geen bewijs voor resultaat 4. De afzonderlijke
+   [veldpadbevinding](veldpadbevinding.md) blijft beschikbaar.
+
+**R5-F2 bij het proefaanbod:** het bestaande rapport kan bij een USD-slotkoers een
+kasbrugrealisatie van EUR 2,22 miljard nog als USD tonen. Deze afzonderlijke rapportbug
+is in deze stap niet hersteld.
+
+## Controles en grenzen
 
 Vanuit `backend/`, alle exitstatus **0**, logs onder
-`artifacts/29-advies-als-beoordeling/resultaat4/`:
+`artifacts/29-advies-als-beoordeling/r5/`:
 
 | Commando | Log |
 |---|---|
@@ -75,31 +103,13 @@ Vanuit `backend/`, alle exitstatus **0**, logs onder
 | `uv run --locked ruff format --check src/aimm/application/aanbeveling_prompt.py` | `ruff-format.log` |
 | `uv run --locked mypy src/aimm/application/aanbeveling_prompt.py` | `mypy.log` |
 
-Tests en `sh scripts/check.sh` zijn conform de bouwopdracht niet gestart. Er is geen nieuwe
-Ahold-proef op deze herstelversie uitgevoerd; de nieuwe opgeslagen onderbouwingen en hun
-rendering blijven daarmee onbekend.
-
-## Te beoordelen in de Ahold-herproef
-
-Lees eerst de drie opgeslagen onderbouwingen, vervolgens hun tekst op p. 3 (kans en risico)
-en p. 5 (alle drie). Elk veld moet een eigen korte economische duiding bevatten, met een
-relevante gebeurtenis tegenover de gerealiseerde jaarlijkse F-kasstroom. Controleer bron,
-boekjaar en valuta en dat EUR 75–100 miljoen bedrijfsresultaatimpact bij een vergelijking
-met EUR 2,6 miljard FCF over 2025 geen bewezen kasstroomverlies wordt. De schaalverhouding
-is ongeveer 2,9–3,8%; deze verhouding alleen vormt nog geen eigen oordeel voor elk veld.
-
-Controleer tevens het zichtbare rendement en, als omslaggewicht ontbreekt, de reden daarvan
-plus de kritische gewichtstoets. De [veldpadbevinding](veldpadbevinding.md) staat afzonderlijk;
-leg een volgende fouttekst vast vóór Opnieuw opstellen en beoordeel het advies van de
-geslaagde poging. Deze stap heeft de eerste-analysefout niet hersteld.
-
-**Afzonderlijke rapportvalutabevinding R4-F1, te vermelden bij het proefaanbod:** de bestaande
-rapportkasbrug kan bij een USD-slotkoers een EUR-realisatie als USD tonen. Deze rapportcode
-is volgens opdracht ongewijzigd; de bevinding blijft afzonderlijk open.
-
-## Bestanden
+Bestaande tests voor model-/feiteninvoer en ontbrekende gegevens zijn behouden. Zij
+bewijzen de interpretatie van de tekstwijziging door de schrijver niet. Voor deze
+tekstwijziging zijn geen tests op letterlijke tekst toegevoegd. Tests en `sh scripts/check.sh`
+zijn conform de bouwopdracht niet gestart. Nieuw adviesgedrag en een nieuwe Ahold-herproef
+zijn hier niet uitgevoerd; die resultaten blijven onbekend.
 
 Gewijzigd: `backend/src/aimm/application/aanbeveling_prompt.py`,
-`project/aimm_todo.md`, dit verslag en `implementation/veldpadbevinding.md` in deze featuremap.
-De spec is niet gewijzigd; SHA-256:
-`bf24564e8d966cb44a822054b61e2b082393b7aa8872db57aab16b7aca71bfdd`.
+`project/aimm_todo.md`, dit verslag en `implementation/specconflict-koppen.md`.
+Schema, validatie, rapport, UI en eerste-analysebeurt zijn ongewijzigd. De spec is niet
+gewijzigd; SHA-256 `bf24564e8d966cb44a822054b61e2b082393b7aa8872db57aab16b7aca71bfdd`.
