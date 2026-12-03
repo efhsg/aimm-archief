@@ -3,7 +3,7 @@
 **Doel** — Elke eerste analyse, voor elk aandeel, levert naast een bruikbare modelzone ook de invoer die het rapport
 draagt: verkoopmaatstaf, kasbasis, uitkeringen en alternatieven. Wat het snapshot draagt, komt in het rapport.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): het doel van de agent verbreden en hem de
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes): het doel van de agent verbreden en hem de
 bestaande velden tonen. Geen nieuwe weigering: een veld dat het snapshot niet draagt, wordt analistinvoer met reden
 of blijft weg.
 
@@ -47,7 +47,7 @@ kasstroom 6,989 − kascapex 2,564 − rente buiten CFO 0,261 − leasebetalinge
 kwam met € 1,585 mrd 29% lager uit, zonder verklaring.
 Voor boekjaar 2025 vergelijkt Erwin het dividend met de ongeronde EUR-waarde van `betaald_dividend` in het
 runsnapshot (boekjaareinde 28 december 2025, tolerantie 0,5%). De snapshotpost `inkoop_eigen_aandelen` over
-diezelfde periode is netto-inkoop ([Ahold-bronproef](../../../scripts/verify-esef-live.sh), € 1.008 mln).
+diezelfde periode is netto-inkoop ([Ahold-bronproef](../../../../scripts/verify-esef-live.sh), € 1.008 mln).
 Bruto-inkoop en uitgifte krijgen elk hun eigen bedrag en vindplaats als het snapshot die draagt. Is alleen
 netto-inkoop bekend, dan blijft bruto-inkoop open en vermeldt het rapport waarom.
 
