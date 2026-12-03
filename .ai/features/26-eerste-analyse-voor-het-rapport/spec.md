@@ -19,9 +19,11 @@ de aanvullende velden (`analytics/_run_input.py:356-366`) ziet ze niet, en haar 
 
 1. **Doel.** De beurt werkt naar een bruikbare modelzone én een rapport dat de belegger koopwaardering, kasbrug en
    aandeelhoudersrendement toont. Ze kiest een verkoopmaatstaf met multiple als het snapshot een historie draagt en
-   onderbouwt die met die historie.
+   onderbouwt die met die historie. De kasstroom voor aandeelhouders in jaar 1 van het basisscenario sluit aan op de
+   gerealiseerde kasbasis van het laatste boekjaar in het snapshot; wijkt ze meer dan 10% af, dan verklaart
+   `kasbrugafwijking` waarom, met bron.
 2. **Vorm.** De aannamevorm toont de aanvullende velden die het rapport leest (`uitkeringen`, `alternatieven`,
-   `historische_kasbasis`) met de vorm die hun lezer in Analytics verwacht, beschreven op één plek. De jaar-kasbasis
+   `historische_kasbasis`, `kasbrugafwijking`) met de vorm die hun lezer in Analytics verwacht, beschreven op één plek. De jaar-kasbasis
    in het rekencontract krijgt een vindplaats uit de snapshotherkomst.
 3. **Leesbare redenen.** Bedragen in redenen staan leesbaar (‘€ 4,79 mrd’), niet als ruw getal.
 4. **Wat Erwin ziet.** Na **Eerste analyse opstellen** en **Rapport maken** toont het rapport een verkoopmaatstaf
@@ -40,6 +42,9 @@ de aanvullende velden (`analytics/_run_input.py:356-366`) ziet ze niet, en haar 
 ## Beoordeelbare acceptatie
 
 De verkoopmultiple van Ahold ligt in of nabij de historische band, of de reden zegt waarom niet.
+De kasbrugtoets van Ahold is aansluitend of verklaard. Referentie: gerealiseerd 2025 is € 2,22 mrd (operationele
+kasstroom 6,989 − kascapex 2,564 − rente buiten CFO 0,261 − leasebetalingen 1,944, runsnapshot); run `947516b5`
+kwam met € 1,585 mrd 29% lager uit, zonder verklaring.
 Voor boekjaar 2025 vergelijkt Erwin het dividend met de ongeronde EUR-waarde van `betaald_dividend` in het
 runsnapshot (boekjaareinde 28 december 2025, tolerantie 0,5%). De snapshotpost `inkoop_eigen_aandelen` over
 diezelfde periode is netto-inkoop ([Ahold-bronproef](../../../scripts/verify-esef-live.sh), € 1.008 mln).
