@@ -674,30 +674,33 @@ _LANGE_FOUTREDEN = (
 def test_pagina1_toont_stand_en_volledige_foutreden(
     reden: str, kwaliteitskaart: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # R1-F1..R4-F1: de kwaliteitskaart toont de volledige foutreden als die in het vaste vak
+    # R1-F1..R5-F2: de kwaliteitskaart toont de volledige foutreden als die in het vaste vak
     # past; anders de stand en een verwijzing naar Kans en Risico, die meegroeien.
     invoer = rapportinvoer()
     opdracht = Aanbevelingsopdracht(
         invoer.run.id, uuid4(), datetime(2026, 12, 3, 9, 15, tzinfo=UTC), "mislukt", reden, "codex"
     )
     invoer = replace(invoer, aanbeveling=None, aanbeveling_aanwezig=False, opdracht=opdracht)
-    getekend: list[str] = []
+    # Per getekende tekst (geen meting) de plaats en de tekst ná het inpassen in het vak.
+    ingepast: list[str] = []
+    getekend: dict[tuple[float, float], str] = {}
 
     def opnemen(*args: Any, **kwargs: Any) -> tuple[Any, float]:
         alinea, hoogte = fit_paragraph(*args, **kwargs)
-        getekend.append(alinea.getPlainText())
+        ingepast.append(alinea.getPlainText())
         return alinea, hoogte
 
-    kaart: list[str] = []
     schrijven = cover.Pen.text
 
-    def kwaliteit(pen: cover.Pen, tekst: Any, x: float, y: float, *a: Any, **k: Any) -> float:
-        if (x, y) == (488, 176):  # het redenvak van de kwaliteitskaart
-            kaart.append(tekst)
-        return schrijven(pen, tekst, x, y, *a, **k)
+    def tekenen(pen: cover.Pen, tekst: Any, x: float, y: float, *a: Any, **k: Any) -> float:
+        hoogte = schrijven(pen, tekst, x, y, *a, **k)
+        if not k.get("measure"):
+            getekend[(x, y)] = ingepast[-1]
+        return hoogte
 
     monkeypatch.setattr(cover, "fit_paragraph", opnemen)
-    monkeypatch.setattr(cover.Pen, "text", kwaliteit)
+    monkeypatch.setattr(cover.Pen, "text", tekenen)
     render(schema8(invoer))
-    assert kaart == [kwaliteitskaart] and kwaliteitskaart in getekend
-    assert f"het advies is mislukt: {reden}." in getekend  # kans en risico, volledig
+    assert getekend[(488, 176)] == kwaliteitskaart  # het redenvak van Kwaliteit
+    for x in (56, 333.5):  # de toelichting van Kans en Risico (_judgments)
+        assert getekend[(x, 1078)] == f"het advies is mislukt: {reden}."

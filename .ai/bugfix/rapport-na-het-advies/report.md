@@ -142,3 +142,16 @@ koersladder begint direct eronder (y = 292).
 in het redenvak van de kwaliteitskaart staan, en de lange validatiefout geeft daar stand plus verwijzing; in beide
 gevallen staat ‘het advies is mislukt: {reden}.’ volledig in Kans en Risico. Met de stand van R3-F1 faalt het korte
 geval. Niet gedraaid. Gedraaid door deze stap: `ruff format`, `ruff check`, `mypy` en `lint-imports`: groen.
+
+### Herstel R5-F2
+
+**Oorzaak.** De test zocht ‘het advies is mislukt: {reden}.’ in alle uitkomsten van `fit_paragraph`, ook in de
+ongetekende meting van de kwaliteitskaart (`measure=True`). Daardoor slaagde hij ook als Kans en Risico de reden
+weglieten.
+
+**Wijziging.** Alleen `backend/tests/test_rapport.py::test_pagina1_toont_stand_en_volledige_foutreden`: de test legt per
+getekende `Pen.text`-aanroep (geen meting) de plaats en de tekst ná het inpassen vast. Hij eist de verwachte tekst in
+het redenvak van Kwaliteit (488, 176) en de volledige ‘het advies is mislukt: {reden}.’ in de toelichting van Kans
+(56, 1078) en Risico (333,5, 1078), voor de korte en de lange reden. Laat een van die kaarten de reden weg of kort
+ze in, dan faalt de test. Productcode ongewijzigd. Niet gedraaid. Gedraaid door deze stap: `ruff format`,
+`ruff check` en `mypy`: groen.
