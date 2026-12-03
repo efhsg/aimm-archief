@@ -120,7 +120,7 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **Bugfix — rapport na het advies.** **Rapport maken** staat uit zolang het eerste advies wordt opgesteld; het rapport noemt de echte adviesstand (wordt opgesteld, mislukt met reden, niet opgesteld). Besluit Erwin, 3 december 2026, optie A. [Rapport](../.ai/bugfix/.archive/rapport-na-het-advies/report.md)
 - [ ] **Bugfix — nazorg rapport na het advies.** Presentatietest van p. 1 weg (`testing.md`) en één constante voor de lokale tijdzone. [Rapport](../.ai/bugfix/.archive/rapport-na-het-advies-nazorg/report.md)
 - [ ] **Bugfix — servercontroles tot de essentie.** Browserproef terug naar invoerbehoud, `verify-f2.6` alleen bij de EODHD-adapter en het importpad, integratiesuite getoetst aan de kern van testing.md; doel: servercontroles hooguit 2 minuten. [Rapport](../.ai/bugfix/.archive/servercontroles-tot-de-essentie/report.md)
-- [ ] **Bugfix — opening: omzet en Q4-sleutel.** Een omzet van de agent met reden wint weer van de jaaromzet; een kwartaalsleutel tot 7 dagen na het boekjaareinde telt als dat boekjaareinde. Uit de controle van run 302. [Rapport](../.ai/bugfix/opening-omzet-en-q4-sleutel/report.md)
+- [ ] **Bugfix — opening: omzet en Q4-sleutel.** AIMM vult de jaaromzet alleen als de agent haar weglaat; elke agentwaarde blijft staan. Een kwartaalsleutel minder dan een maand na het boekjaareinde telt als dat boekjaareinde. Herschreven na lusrun 306 (gestopt). [Rapport](../.ai/bugfix/opening-omzet-en-q4-sleutel/report.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
