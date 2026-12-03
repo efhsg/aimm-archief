@@ -1,6 +1,6 @@
 # Design opening op de peildatum
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tekst, datum en badges.
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tekst, datum en badges.
 Alles hieronder komt uit het veld `opening` van de analyse (datum, soort, gevulde posten); het scherm leidt niets af.
 
 ## Analyse

@@ -6,7 +6,7 @@ kan lezen.
 
 **Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): eerst weghalen, dan pas toevoegen. Een
 bevinding over AI-uitvoer gaat via doel of invoer, niet via een extra promptzin. Geen nieuwe weigering. Besluit Erwin,
-3 december 2026 (optie A en transparantielaag 1). Bouw na [spec 33](../33-opening-op-de-peildatum/spec.md).
+3 december 2026 (optie A en transparantielaag 1). Bouw na [spec 33](../.archive/33-opening-op-de-peildatum/spec.md).
 Specreview 293 verwerkt. Ontwerp: [design.md](design.md).
 
 **Aanleiding.** De aannameprompt groeide van 7,6k naar 14,5k tekens en de adviesprompt van 4,7k naar 13,0k
