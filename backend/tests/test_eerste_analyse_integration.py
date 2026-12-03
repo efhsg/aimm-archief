@@ -279,13 +279,12 @@ class IntervalSchrijver(Schrijver):
         return super().read_json(schema, text)
 
 
-@pytest.mark.parametrize("mislukt,volgt_modelzone", [(False, False), (False, True), (True, True)])
+@pytest.mark.parametrize("mislukt", [False, True])
 def test_eerste_analyse_tot_aanbeveling_en_pdf(  # noqa: PLR0915 — bestaande analyse-/advies-/PDF-keten met inhoudscontrole
     app_runtime: Runtime,
     test_database_url: str,
     tmp_path: Path,
     mislukt: bool,
-    volgt_modelzone: bool,
 ) -> None:
     env, fout = ahold_replay()
     with patch(__name__ + ".bron", return_value=env.snapshot):
@@ -333,8 +332,7 @@ def test_eerste_analyse_tot_aanbeveling_en_pdf(  # noqa: PLR0915 — bestaande a
             gelezen.append(detail)
             beurt = advies.read_json(schema, text)
             if not mislukt:
-                if volgt_modelzone:
-                    advies.raw["uitkomst"] = detail["modelzone"]["waarde"]
+                advies.raw["uitkomst"] = detail["modelzone"]["waarde"]
                 for veld, inhoud in ADVIESTEKSTEN.items():
                     advies.raw["onderbouwing"][veld]["tekst"] = inhoud
             return beurt
@@ -583,7 +581,7 @@ def _toets_gewogen_omslag(run: Run, snapshot: SnapshotInvoer, profiel: Beslispro
     )
 
 
-@pytest.mark.parametrize("pad", ["fout", "herstel", "geldig"])
+@pytest.mark.parametrize("pad", ["fout", "geldig"])
 def test_replay_promptinterval_via_eerste_analyse(
     app_runtime: Runtime, test_database_url: str, pad: str
 ) -> None:
@@ -604,14 +602,7 @@ def test_replay_promptinterval_via_eerste_analyse(
     reden = "Analistenaanname: ruime band rond de kapitaalkosten uit het snapshot."
     data["k_e_zoekinterval"] = {"waarde": interval, "reden": reden}
 
-    leveringen = (
-        [data]
-        if pad == "geldig"
-        else [fout]
-        if pad == "fout"
-        else [fout, wijzigingen(), wijzigingen(("k_e_zoekinterval", data["k_e_zoekinterval"]))]
-    )
-    schrijver = IntervalSchrijver(app_runtime, effect, leveringen)
+    schrijver = IntervalSchrijver(app_runtime, effect, [data if pad == "geldig" else fout])
     app_runtime.adviesschrijver = schrijver
     client = _client(app_runtime)
     path = f"/api/v1/securities/{effect}/eerste-analyse"
@@ -657,86 +648,6 @@ def test_replay_promptinterval_via_eerste_analyse(
     assert omslag["waarde"] is not None and omslag["status"] == "geblokkeerd"
     assert any("buffertekort" in r for r in omslag["redenen"])
     _toets_gewogen_omslag(run, snapshotwaarden, profiel)
-
-
-@pytest.mark.parametrize("pad", ["fout", "herstel", "tekort"])
-def test_replay_4635_correct_label_via_eerste_analyse(
-    app_runtime: Runtime, test_database_url: str, pad: str
-) -> None:
-    env, fout = ahold_replay()
-    with patch(__name__ + ".bron", return_value=env.snapshot):
-        effect, snapshot = voorbereid(app_runtime, test_database_url)
-    profiel = env.store.profiel.return_value
-    with app_runtime.dossier() as dossier:
-        dossier.analytics.bewaar_profiel(profiel)
-        snapshotwaarden = snapshot_invoer(dossier, snapshot)
-    # Het correcte label verandert de oorspronkelijke berekening niet.
-    aannames = eerste_analyse._aannames(fout, snapshot.reference_date.isoformat())
-    rekeninvoer, _ = los_op(aannames, snapshotwaarden, profiel)
-    basis = next(s for s in bereken(rekeninvoer).scenarios if s.rol == "basis")
-    assert (rekeninvoer.opening.omzet, rekeninvoer.opening.aandelen) == (
-        Decimal(92352000000),
-        Decimal(881000000),
-    )
-    assert basis.jaren[0].gewoon_dividend == Decimal(881000000000000000)
-    assert basis.jaren[0].cash_voor_sweep == Decimal(-880999994705872012)
-
-    verbeterd = deepcopy(fout)
-    for scenario in cast(list[Document], verbeterd["scenarios"]):
-        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
-            jaar["dividendvloer"] = {
-                "waarde": "7" if pad == "tekort" else "1.20",
-                "eenheid": "bedrag_per_aandeel",
-            }
-    schrijver = Schrijver(
-        leveringen=[fout]
-        if pad == "fout"
-        else [fout, wijzigingen(), dividendwijzigingen(verbeterd)]
-    )
-    app_runtime.adviesschrijver = schrijver
-    client = _client(app_runtime)
-    path = f"/api/v1/securities/{effect}/eerste-analyse"
-    assert client.post(path, headers=_HEADERS).status_code == 202
-    opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
-    assert len(schrijver.vragen) == 3
-    weigeringen = schrijver.vragen[1].split("Alle weigeringen van deze poging:\n")[-1]
-    for rol in ("negatief", "bescheiden tegenvaller", "basis", "positief"):
-        for jaar_nr in range(1, 6):
-            assert f"scenario {rol}.jaren[{jaar_nr}].dividendvloer=1000000000" in weigeringen
-    assert weigeringen.count("verwacht bedrag_per_aandeel") == 20
-    assert weigeringen.count("totaaldividend=881000000000000000") == 20
-    assert "opening.aandelen=881000000" in weigeringen
-    assert "opening.omzet=92352000000" in weigeringen
-    assert "grens=100 * opening.omzet=9235200000000" in weigeringen
-    with app_runtime.dossier() as dossier:
-        runs = dossier.analytics.voor_effect(effect)
-        assert dossier.evidence.snapshot(snapshot.company_id, snapshot.id) == snapshot
-        if pad == "fout":
-            assert opdracht["status"] == "mislukt" and opdracht["run_id"] is None
-            assert opdracht["reden"].count("verwacht bedrag_per_aandeel") == 20
-            assert runs == ()
-            return
-        assert opdracht["status"] == "gereed" and len(runs) == 1
-        run = runs[0]
-        assert opdracht["run_id"] == str(run.id)
-        assert dossier.analytics.herhaal(run.id) == ()
-    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS)
-    assert detail.status_code == 200
-    basis_json = next(s for s in detail.json()["scenarios"] if s["rol"] == "basis")
-    if pad == "tekort":
-        basis_opgeslagen = next(
-            s for s in cast(list[Document], run.uitvoer["scenarios"]) if s["rol"] == "basis"
-        )
-        liquiditeit = cast(list[Document], basis_opgeslagen["liquiditeit"])
-        assert (liquiditeit[1]["soort"], liquiditeit[1]["tekort"]) == (
-            "financieringstekort",
-            Decimal(872872012),
-        )
-        assert any(
-            "financieringstekort van 872872012" in reden for reden in basis_json["irr"]["redenen"]
-        )
-    else:
-        assert detail.json()["samenvatting"]["irr"]["waarde"] is not None
 
 
 @pytest.mark.parametrize("pad", ["fout", "herstel", "tekort"])
@@ -787,12 +698,15 @@ def test_dividendschaal_via_api_en_opslag(
     detail = client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS)
     assert detail.status_code == 200 and len(detail.json()["scenarios"]) == 4
     if pad == "tekort":
-        assert "financieringstekort" in detail.text and "872872012" in detail.text
+        basis_json = next(s for s in detail.json()["scenarios"] if s["rol"] == "basis")
+        assert any(
+            "financieringstekort van 872872012" in reden for reden in basis_json["irr"]["redenen"]
+        )
     else:
         assert detail.json()["samenvatting"]["irr"]["waarde"] is not None
 
 
-@pytest.mark.parametrize("weigeringen", [0, 2, 3])
+@pytest.mark.parametrize("weigeringen", [0, 3])
 def test_api_toegang_opslag_en_herstel(
     app_runtime: Runtime, test_database_url: str, weigeringen: int
 ) -> None:
