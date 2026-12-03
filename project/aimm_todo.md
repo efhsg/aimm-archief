@@ -49,7 +49,7 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 ## Na de MVP
 
-- [ ] **Basislijn uit de historie (28).** Jaarverhoudingen en openingswerkkapitaal uit één snapshotboekjaar, invullen met herkomst, eigen waarden behouden en redenen bij afwijkingen in Analyse. Statische controles groen; uitvoering van gedragstests staat open. [Bouwverslag](../.ai/features/28-basislijn-uit-historie/implementation/report.md)
+- [ ] **Basislijn uit de historie (28).** R1-F1/R1-F2: voorwaardelijke rente-instructie voor de gekozen runopening en gelijke redenen onderdrukken bij Alle posten in Analyse. Regressietests toegevoegd; actuele controles aan de server gelaten. [Bouwverslag](../.ai/features/28-basislijn-uit-historie/implementation/report.md) · [Herstelverslag](../.ai/features/28-basislijn-uit-historie/implementation/repair-r1.md)
 
 - [ ] **Eerste analyse levert ook de rapportinvoer (26).** Kasbrugherstel en regressiedekking behouden; de gemelde PLR1714-vergelijking samengevoegd. Uitvoeringsbewijs van de server staat open. [Spec](../.ai/features/.archive/26-eerste-analyse-voor-het-rapport/spec.md) · [Bouwverslag](../.ai/features/.archive/26-eerste-analyse-voor-het-rapport/implementation/report.md)
 

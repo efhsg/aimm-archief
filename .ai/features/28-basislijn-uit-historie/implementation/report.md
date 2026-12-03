@@ -1,5 +1,9 @@
 # Bouwverslag — basislijn uit de historie
 
+Het actuele [herstel van R1-F1 en R1-F2](repair-r1.md) staat apart beschreven.
+Onderstaande uitvoeringsresultaten horen bij bouwstap #5141 en zijn in de herstelstap
+niet opnieuw uitgevoerd.
+
 ## Gebouwd
 
 | Vereiste | Wijziging en onderbouwing | Toegevoegde gedragstest (niet uitgevoerd) |

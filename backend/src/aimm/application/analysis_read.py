@@ -499,6 +499,23 @@ def _basislijnpaden(run: Run) -> set[str]:
     return gelijk
 
 
+def _broncontrole_voor_analyse(run: Run, basislijnpaden: set[str]) -> Document | None:
+    controle = _optioneel(run.uitvoer.get("broncontrole")) if run.calculation_version >= 9 else None
+    if controle is None:
+        return None
+    herkomst = _object(run.opgeloste_invoer["herkomst"])
+    posten: list[Json] = []
+    for post in _objecten(controle["posten"]):
+        pad = str(post["post"])
+        reden = _object(herkomst.get(pad, {})).get("reden")
+        # Alleen de leesprojectie verbergt de analistenreden; bronverwijzingen blijven staan.
+        onderdruk = (
+            pad in basislijnpaden and isinstance(reden, str) and post.get("herkomst") == reden
+        )
+        posten.append({**post, "herkomst": ""} if onderdruk else post)
+    return {**controle, "posten": posten}
+
+
 def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None = None) -> Analyse:
     """Bouw het antwoord binnen de transactie van de aanroeper."""
     run = dossier_run(dossier, run_id, effect_id)
@@ -574,9 +591,7 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         omslaggewicht=(
             _optioneel(uitvoer.get("omslaggewicht")) if run.calculation_version >= 8 else None
         ),
-        broncontrole=(
-            _optioneel(uitvoer.get("broncontrole")) if run.calculation_version >= 9 else None
-        ),
+        broncontrole=_broncontrole_voor_analyse(run, basislijnpaden),
         gevoeligheden=(
             uitvoer["gevoeligheden"]
             if run.calculation_version >= 4

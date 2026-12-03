@@ -23,6 +23,7 @@ from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, Run
 from aimm.analytics.runs import Runs, RunStore, json_tekst, lees_document
 from aimm.application import eerste_analyse
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
+from aimm.application.analysis_read import analyse_in_dossier
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
 from aimm.application.rapport_schema import schema8
 from aimm.application.use_cases import Dossier, snapshot_invoer
@@ -698,6 +699,98 @@ def basislijnproef() -> tuple[Omgeving, Document]:
             for veld in JAARVELDEN:
                 jaar.pop(veld)
     return env, data
+
+
+@pytest.mark.parametrize(
+    ("openingsveld", "renteveld"),
+    [("cash", "cashrentevoet"), ("bruto_schuld", "schuldrentevoet")],
+)
+def test_nulopening_houdt_rentevoet_analistinvoer_in_eerste_beurt(
+    openingsveld: str, renteveld: str
+) -> None:
+    env, data = basislijnproef()
+    reden = f"Eigen {renteveld} bij nulopening; Proefjaarverslag 2025, p. 10."
+    cast(Document, data["opening"])[openingsveld] = {
+        "waarde": 0,
+        "reden": "Analistenaanname: openingsstand nul.",
+    }
+    for scenario in cast(list[Document], data["scenarios"]):
+        inhoud = cast(Document, scenario["waarde"])
+        inhoud["bufferpad"] = [0] * 6
+        for jaar in cast(list[Document], inhoud["jaren"]):
+            jaar.update(aflossing=0, nieuwe_schuld=0)
+            jaar[renteveld] = {"waarde": "0.03", "reden": reden}
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.vragen) == len(env.runs) == 1
+    prompt = env.vragen[0]
+    assert "voorbeelden op basis van de snapshotopening" in prompt
+    assert "Beoordeel in dezezelfde beurt per rentevoet" in prompt
+    assert f"Bij opening.{openingsveld} = 0" in prompt
+    assert f"niet gedefinieerd: {renteveld} blijft analistinvoer" in prompt
+    context = lees_document(prompt.split("\n", 1)[1])
+    voorbeeld = cast(Document, cast(Document, context["basislijn"])[renteveld])
+    assert Decimal(str(voorbeeld["waarde"])) > 0  # Snapshotopening is wel positief.
+    run = env.runs[0]
+    werkelijk = cast(Document, cast(Document, run.opgeloste_invoer["basislijn"])[renteveld])
+    assert "waarde" not in werkelijk and werkelijk["reden"] == "De noemer is niet positief."
+    for scenario in cast(
+        list[Document], cast(Document, run.opgeloste_invoer["waarden"])["scenarios"]
+    ):
+        for nr, jaar in enumerate(cast(list[Document], scenario["jaren"]), 1):
+            assert jaar[renteveld] == Decimal("0.03")
+            pad = f"scenarios[{scenario['rol']}].jaren[{nr}].{renteveld}"
+            assert cast(Document, run.opgeloste_invoer["herkomst"])[pad] == {"reden": reden}
+    assert env.dossier.analytics.herhaal(run.id) == ()
+
+
+@pytest.mark.parametrize("afwijkend", [False, True])
+def test_analyse_verbergt_alleen_gelijke_werkkapitaalreden_zonder_runmutatie(
+    afwijkend: bool,
+) -> None:
+    env, data = basislijnproef()
+    reden = (
+        "Eigen werkkapitaal: Proefjaarverslag 2025, p. 10."
+        if afwijkend
+        else "Volgt het boekjaar 2025"
+    )
+    cast(Document, data["opening"])["werkkapitaal"] = {
+        "waarde": -1400000000 if afwijkend else -1457000000,
+        "reden": reden,
+    }
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.runs) == len(env.vragen) == 1
+    run = env.runs[0]
+    voor = deepcopy(run)
+    gelezen = analyse_in_dossier(env.dossier, run.id)
+    post = next(
+        p
+        for p in cast(list[Document], cast(Document, gelezen.broncontrole)["posten"])
+        if p["post"] == "opening.werkkapitaal"
+    )
+    assert post["herkomst"] == (reden if afwijkend else "")
+    assert ("reden" in cast(Document, gelezen.openingsherkomst["werkkapitaal"])) is afwijkend
+    redenen = [
+        r.reden for r in gelezen.aannameredenen if r.aannamepad.aanname == "opening.werkkapitaal"
+    ]
+    assert redenen == ([reden] if afwijkend else [])
+    assert run == voor
+    assert (
+        cast(Document, cast(Document, run.opgeloste_invoer["herkomst"])["opening.werkkapitaal"])[
+            "reden"
+        ]
+        == reden
+    )
+    bewaard = next(
+        p
+        for p in cast(list[Document], cast(Document, run.uitvoer["broncontrole"])["posten"])
+        if p["post"] == "opening.werkkapitaal"
+    )
+    assert bewaard["herkomst"] == reden
+    assert env.dossier.analytics.herhaal(run.id) == ()
 
 
 def test_basislijn_van_eerste_analyse_naar_nieuwer_snapshot() -> None:
