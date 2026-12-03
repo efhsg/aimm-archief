@@ -240,7 +240,6 @@ def _kasbrugherstel(run: Run) -> str | None:
                 "verschilposten": cast(list[Json], posten),
                 "vindplaatsen": {
                     "boekjaar": toets.get("herkomst"),
-                    "modelkasbasis": toets.get("modelvindplaats"),
                     "modelaannames": {
                         pad: bron
                         for pad, bron in herkomst.items()

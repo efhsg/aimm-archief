@@ -1296,14 +1296,13 @@ def _kasfan(ctx: _Context) -> Data:
         "title": f"Vrije kasstroom ({schaal} {ctx.valuta})".replace("( ", "("),
         "cashbasis": True,
         "reason": (
-            "Scenariopunten ontbreken: kasbasis aan het einde van de prognose "
-            "is onbewezen of ongelijk."
+            "Scenariopunten ontbreken: de kasstroom aan het einde van de prognose "
+            "ontbreekt in de opgeslagen run."
         )
         if punten
         else ontbreekt(
             "kasreeks",
-            "de historische kasbasis en de kasbasis aan het einde van de prognose "
-            "zijn niet onderbouwd",
+            "historische kasbasis en opgeslagen scenariokasstromen ontbreken",
         ),
         "history": punten,
         "ends": einden,
@@ -1315,7 +1314,7 @@ def _kasfan(ctx: _Context) -> Data:
             + (
                 reden
                 if not einden
-                else "Gelijke kasbasis bewezen; scenario aan het einde van de prognose."
+                else "Modelkasstroom per scenario aan het einde van de prognose."
             )
             if punten or einden
             else ""
@@ -2062,12 +2061,6 @@ def _kasbrugtoets(ctx: _Context) -> Data:
     extra = []
     verklaring = redenen if toets.get("status") == "afwijkend" else ""
     verklaringrefs = ctx.bronnen.analist(verklaring, volledig=True) if verklaring else []
-    vindplaats = toets.get("modelvindplaats")
-    if isinstance(vindplaats, str) and vindplaats.strip():
-        refs = ctx.bronnen.analist(vindplaats, volledig=True)
-        extra.append("Gelijke kasbasis " + " ".join(f"[{n}]" for n in refs))
-        if not redenen:
-            redenen = vindplaats
     for sleutel, naam in (
         ("vrije_kasstroom_onderneming", "Onderneming F"),
         ("definitieverschil", "Definitieverschil"),

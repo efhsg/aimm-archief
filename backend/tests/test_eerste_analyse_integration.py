@@ -120,6 +120,8 @@ def test_basislijn_via_provider_api_en_opslag(
                     "belastingtarief": Decimal("0.25"),
                     "schuldrentevoet": Decimal("0.044"),
                     "cashrentevoet": Decimal("0.03"),
+                    "leaseaflossingsratio": Decimal(0),
+                    "overige_nietkas": Decimal(0),
                 }
         return
     basis = cast(Document, run.opgeloste_invoer["basislijn"])

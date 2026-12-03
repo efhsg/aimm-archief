@@ -37,7 +37,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht                                                   actualiteit
@@ -589,16 +589,12 @@ for jaar, verwacht in (("2025", D(261000000)), ("2024", D(230000000))):
     assert rente.value == verwacht and rente.sources, rente
     assert all(b.source_path.strip() and b.value == verwacht for b in rente.sources), rente
     print("SNAPSHOT LENINGRENTE", jaar, rente.value, rente.sources)
-# De bestaande jaarbrug levert haar rentelast; de proef neemt die als expliciete addback.
-zaad = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
-                            snapshot_id=snapshot.id).run
-for scenario, berekend in zip(aannames["scenarios"], zaad.uitvoer["scenarios"]):
-    for jaar, brug in zip(scenario["jaren"], berekend["jaren"]):
-        jaar["kasbasis"] = {"waarde": {
-            "kascapex": 2564000000, "betaalde_rente_buiten_cfo": 261000000,
-            "leasebetalingen_buiten_cfo": 1944000000,
-            "rentelast_in_cfo": brug["schuldrente"], "vindplaats": bron,
-        }, "reden": bron + " Modelbedragen op kasbasis 2025 als expliciete scenarioaanname."}
+# Het model gebruikt de FY-basislijn voor leaseaflossing en overige niet-kasposten.
+for scenario in aannames["scenarios"]:
+    for jaar in scenario["jaren"]:
+        jaar.pop("kasbasis", None)
+        jaar.pop("leaseaflossingsratio", None)
+        jaar.pop("overige_nietkas", None)
 aannames["historische_kasbasis"] = {"waarde": {
     jaar: {"leasebetalingen_buiten_cfo": True, "vindplaats": bron} for jaar in ("2024", "2025")
 }, "reden": bron}
@@ -608,11 +604,12 @@ assert len(verklaring) == 163
 aannames["kasbrugafwijking"] = {"waarde": True, "reden": verklaring}
 run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
                            snapshot_id=snapshot.id).run
-assert run.calculation_version == 10
+assert run.calculation_version == 11
 toets = run.uitvoer["kasbrugtoets"]
 assert toets["gerealiseerd"]["status"] == "bruikbaar", toets
 assert toets["gerealiseerd"]["waarde"] == 2220000000, toets
-assert len(toets["rijen"]) == 6, toets
+assert len(toets["rijen"]) == 6 and toets["rijen"][-1]["naam"] == "Leaseaflossing", toets
+assert len(toets["scenario_op_h"]) == 4, toets
 assert abs(sum(r["verschil"] for r in toets["rijen"]) - toets["verschil"]) <= max(
     D("1e-9"), abs(toets["verschil"]) * D("1e-8")), toets
 with runtime.dossier() as dossier:
@@ -621,25 +618,16 @@ with runtime.dossier() as dossier:
     assert dossier.analytics.herhaal(run.id) == ()
     assert dossier.evidence.snapshot(security.company_id, oud_id) == oud
 Path("/tmp/kasbrug.pdf").write_bytes(rapport_pdf(runtime.dossier, effect, run.id))
-# Een nieuwe run zonder kasbewijs, naast de v7-run met bewijs; opgeslagen runs blijven intact.
+# Ontbrekende historische onderbouwing verbergt geen scenariopunten op H.
 onbewezen = copy.deepcopy(aannames)
-for scenario in onbewezen["scenarios"]:
-    for jaar in scenario["jaren"]:
-        del jaar["kasbasis"]
+onbewezen.pop("historische_kasbasis")
 zonder = use_cases.analyse_run(runtime.dossier, onbewezen, effect_id=effect,
                              snapshot_id=snapshot.id).run
+assert not zonder.uitvoer["kasbrugtoets"]["rijen"]
+assert len(zonder.uitvoer["kasbrugtoets"]["scenario_op_h"]) == 4
 Path("/tmp/kasbrug-onbewezen.pdf").write_bytes(rapport_pdf(runtime.dossier, effect, zonder.id))
-# J1 blijft bewezen, maar op H ontbreken de scenariopunten met een eigen reden.
-h_onbewezen = copy.deepcopy(aannames)
-for scenario in h_onbewezen["scenarios"]:
-    del scenario["jaren"][int(aannames["h"]["waarde"]) - 1]["kasbasis"]
-zonder_h = use_cases.analyse_run(runtime.dossier, h_onbewezen, effect_id=effect,
-                               snapshot_id=snapshot.id).run
-assert zonder_h.uitvoer["kasbrugtoets"]["rijen"]
-assert not zonder_h.uitvoer["kasbrugtoets"]["scenario_op_h"]
-Path("/tmp/kasbrug-h-onbewezen.pdf").write_bytes(rapport_pdf(runtime.dossier, effect, zonder_h.id))
 # V6-rapportproef op een kopie in geheugen, zonder een opgeslagen run te veranderen.
-v6 = replace(zaad, calculation_version=6)
+v6 = replace(run, calculation_version=6)
 Path("/tmp/kasbrug-v6.pdf").write_bytes(render(schema8(
     Rapportinvoer(security, v6, snapshot, None, {}, {}))))
 Path("/tmp/kasbrug.json").write_text(json.dumps(toets, default=str))
@@ -653,7 +641,6 @@ PYKAS
     run_url "Kasbrug 2025 tegenover Basis J1 (klik Rapport maken)" "$security_id" "$kasbrug_run"
     must dc exec -T api pdftotext -raw /tmp/kasbrug.pdf /tmp/kasbrug.txt
     must dc exec -T api pdftotext -raw /tmp/kasbrug-onbewezen.pdf /tmp/kasbrug-onbewezen.txt
-    must dc exec -T api pdftotext -raw /tmp/kasbrug-h-onbewezen.pdf /tmp/kasbrug-h-onbewezen.txt
     must dc exec -T api pdftotext -raw /tmp/kasbrug-v6.pdf /tmp/kasbrug-v6.txt
     must dc exec -T api python -c '
 import json
@@ -675,10 +662,8 @@ for pagina, bedragen in ((p[1], [t["gerealiseerd"]["waarde"], *[r["waarde"] for 
         tekst = f"{Decimal(bedrag) / deler:.1f}".replace(".", ",")
         assert tekst in pagina, (tekst, pagina)
 onbewezen = Path("/tmp/kasbrug-onbewezen.txt").read_text().split("\f")
-assert "kasbasis op H is onbewezen of ongelijk" in " ".join(onbewezen[1].split()), onbewezen[1]
-h_onbewezen = Path("/tmp/kasbrug-h-onbewezen.txt").read_text().split("\f")
-assert "kasbasis op H is onbewezen of ongelijk" in " ".join(h_onbewezen[1].split()), h_onbewezen[1]
-assert "Kasbrugtoets" in h_onbewezen[3]
+assert "kasbasis op H is onbewezen of ongelijk" not in " ".join(onbewezen[1].split())
+assert "Vrije kasstroom" in onbewezen[1]
 assert " ".join(t["redenen"]).strip() in " ".join(p[3].split()), p[3]
 print("PDF MARGEVARIANT 3,4%: volledige reden", len(" ".join(t["redenen"])), "tekens")
 assert t["definitie"] in onbewezen[1]
@@ -1108,7 +1093,7 @@ runtime = Runtime(load_settings())
 try:
     gelezen = rapport._lees(runtime.dossier, UUID(sys.argv[1]), UUID(sys.argv[2]))
     run = gelezen.run
-    assert run.calculation_version == 10
+    assert run.calculation_version == 11
     uitvoer = run.uitvoer
     cellen = uitvoer["gevoeligheidsraster"]["cellen"]
     assert len(cellen) == 25
@@ -1209,7 +1194,7 @@ from decimal import Decimal
 
 api = json.loads(sys.stdin.readline(), parse_float=Decimal)
 paginas = [" ".join(p.split()) for p in sys.stdin.read().split("\f")[:-1]]
-assert api["rekenversie"] == 10, api["rekenversie"]
+assert api["rekenversie"] == 11, api["rekenversie"]
 controle = api["broncontrole"]
 assert controle["status"] == "bruikbaar", controle
 posten = controle["posten"]
@@ -1491,7 +1476,7 @@ proef = {w["concept"] + "@" + str((w["period"] or {}).get("label") or w["on_date
          for w in json.loads(request("/snapshots/" + snapshot)[2])["values"]}
 koers, aandelen, omzet = proef["slotkoers@" + dag], proef["aandelen_uitstaand@" + dag], proef["netto_omzet@2025"]
 
-assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ouder, snapshot, 10), detail
+assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ouder, snapshot, 11), detail
 assert oud["rekenversie"] == 4, oud["rekenversie"]
 p0 = detail["p0_bron"]
 assert p0["verwijzing"] == {"snapshot": "slotkoers", "datum": dag}, p0
@@ -1538,7 +1523,7 @@ assert nieuw[0] == 201, nieuw
 herrekend_id = json.loads(nieuw[2])["id"]
 herrekend = json.loads(request("/analyses/" + herrekend_id)[2])
 assert (herrekend["rekenversie"], herrekend["snapshot_id"], herrekend["ouder_id"]) == (
-    10, eigen, ouder), herrekend
+    11, eigen, ouder), herrekend
 geweigerd = request("/analyses", {"ouder_id": herrekend_id, "snapshot_id": eigen})
 assert geweigerd[0] == 422, geweigerd
 assert json.loads(geweigerd[2])["detail"] == (
@@ -1552,7 +1537,7 @@ expect "NIEUWE ANALYSE"
 na_run=$(awk '/^NIEUWE ANALYSE/ {print $3}' "$out")
 run_url "Nieuwe analyse, variant van een ouder onder v5 (klik Rapport maken)" "$security_id" "$na_run"
 na_herrekend=$(awk '/^NIEUWE REKENVERSIE/ {print $3}' "$out")
-run_url "Ouder onder v4 op eigen snapshot, nu rekenversie 10 (klik Rapport)" "$security_id" "$na_herrekend"
+run_url "Ouder onder v4 op eigen snapshot, nu rekenversie 11 (klik Rapport)" "$security_id" "$na_herrekend"
 must dc exec -T api aimm analyse herhaal "$na_run"
 expect "0 verschillen"
 }
@@ -1689,7 +1674,7 @@ assert {veld: Decimal(waarde) for veld, waarde in profiel.items()} == {
 }, profiel
 with open(sys.argv[2]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 10, analyse["rekenversie"]
+assert analyse["rekenversie"] == 11, analyse["rekenversie"]
 assert Decimal(analyse["samenvatting"]["q"]) == Decimal(profiel["q"])
 assert Decimal(analyse["houdgrens"]["waarde"]) == Decimal(profiel["houdgrens"])
 for veld in ("houdgrens", "houdprijs", "modelzone"):
@@ -1754,7 +1739,7 @@ import json, sys
 from decimal import ROUND_HALF_UP, Decimal
 with open(sys.argv[1]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 10, analyse["rekenversie"]
+assert analyse["rekenversie"] == 11, analyse["rekenversie"]
 assert analyse["modelzone"]["waarde"] == "KOPEN", analyse["modelzone"]
 p0 = Decimal(analyse["samenvatting"]["p0"])
 uitkering = analyse["uitkeringsrendement"]
@@ -2864,7 +2849,7 @@ def staat(tekst, waar=p1, wat="p. 1"):
     assert tekst in waar, (wat, tekst, waar[:3000])
     print("P1 GETOETST" if waar is p1 else "GETOETST", tekst)
 
-assert run["versie"] == 10, ("rekenversie", run["versie"])
+assert run["versie"] == 11, ("rekenversie", run["versie"])
 # Spec 1 en Ahold: de opgeslagen underlying marge 2025 is 4,0% ± 0,1 pp (Q4 2025 Summary Report, p. 3).
 jaren = {j["jaar"]: j["m"] for j in run["jaren"]}
 marge = jaren["2025"]["underlying_marge"]
@@ -3082,8 +3067,8 @@ else:
     print("OMSLAG GETOETST", model[1], kopen and kopen[1], houden and houden[1])
 staat("F feit · M model · O oordeel · verdieping en bronnen p. 2–5")
 # Voetnoten p. 2 en p. 3: de rekenversie van de run.
-staat("M = run (rekenversie 10)", p2, "p. 2")
-staat("uit de run (rekenversie 10)", p3, "p. 3")
+staat("M = run (rekenversie 11)", p2, "p. 2")
+staat("uit de run (rekenversie 11)", p3, "p. 3")
 
 # Spec 5 en palet: lettergrootte van p. 1 en de Negatief-kleur, uit de paginastromen.
 pdf = open(pdfpad, "rb").read()

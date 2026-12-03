@@ -1,5 +1,6 @@
 """Interne jaarbrug, liquiditeit en aansluitcontroles."""
 
+from dataclasses import replace
 from decimal import Decimal
 
 from aimm.analytics.contracts import (
@@ -41,7 +42,11 @@ def _sbc(jaar: Jaarinvoer, begin: Stand, kosten: Decimal) -> tuple[Decimal, Deci
 
 
 def _jaarbrug(
-    begin: Stand, jaar: Jaarinvoer, buffer: Decimal, basis: Uitkeringsbasis, pad: str
+    begin: Stand,
+    jaar: Jaarinvoer,
+    buffer: Decimal,
+    basis: Uitkeringsbasis,
+    pad: str,
 ) -> Jaarbrug:
     """A.4-A.5: rente over opening, transacties en uitkeringen op jaarultimo."""
     omzet = begin.omzet * (EEN + jaar.omzetgroei)
@@ -59,15 +64,8 @@ def _jaarbrug(
     cfo = nettowinst + afschrijvingen + sbc_addback + jaar.overige_nietkas - delta_wc
     cfo += jaar.cashcorrectie
     capex = omzet * jaar.capexratio
-    if jaar.kasbasis is not None and jaar.kasbasis.gelijke_kasbasis:
-        kas = jaar.kasbasis
-        capex = kas.kascapex
-        cfo += (
-            min(kas.rentelast_in_cfo, schuldrente)
-            - kas.betaalde_rente_buiten_cfo
-            - kas.leasebetalingen_buiten_cfo
-        )
-    cash_fcf = cfo - capex
+    leaseaflossing = omzet * jaar.leaseaflossingsratio
+    cash_fcf = cfo - capex - leaseaflossing
     cash_fcfe = cash_fcf + jaar.nieuwe_schuld - jaar.aflossing
     if jaar.aflossing > begin.bruto_schuld:
         raise ValueError(f"{pad}.aflossing overschrijdt de openingsschuld")
@@ -116,6 +114,7 @@ def _jaarbrug(
         cashcorrectie=jaar.cashcorrectie,
         cfo=cfo,
         capex=capex,
+        leaseaflossing=leaseaflossing,
         cash_fcf=cash_fcf,
         cash_fcfe=cash_fcfe,
         nieuwe_schuld=jaar.nieuwe_schuld,
@@ -134,14 +133,22 @@ def _jaarbrug(
     )
 
 
-def projecteer(opening: Stand, scenario: Scenario, basis: Uitkeringsbasis) -> tuple[Jaarbrug, ...]:
+def projecteer(
+    opening: Stand, scenario: Scenario, basis: Uitkeringsbasis, *, operationele_leases: bool = False
+) -> tuple[Jaarbrug, ...]:
     """A.4: sluit ieder jaar aan op de eindstand van het voorafgaande jaar."""
     jaren = []
     begin = opening
     for tijd, (jaar, buffer) in enumerate(
         zip(scenario.jaren, scenario.bufferpad[1:], strict=True), 1
     ):
-        brug = _jaarbrug(begin, jaar, buffer, basis, f"{scenario.rol}.jaren[{tijd}]")
+        brug = _jaarbrug(
+            begin,
+            replace(jaar, leaseaflossingsratio=NUL) if operationele_leases else jaar,
+            buffer,
+            basis,
+            f"{scenario.rol}.jaren[{tijd}]",
+        )
         jaren.append(brug)
         begin = brug.eind
     return tuple(jaren)
@@ -209,6 +216,7 @@ def brugcontroles(jaren: tuple[Jaarbrug, ...]) -> tuple[Controle, ...]:
             jaar.begin.cash
             + jaar.cfo
             - jaar.capex
+            - jaar.leaseaflossing
             + jaar.nieuwe_schuld
             - jaar.aflossing
             + jaar.emissieopbrengst

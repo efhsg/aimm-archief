@@ -55,6 +55,7 @@ JAAR = Jaarinvoer(
     overige_nietkas=NUL,
     cashcorrectie=NUL,
     capexratio=D(".1"),
+    leaseaflossingsratio=NUL,
     nieuwe_schuld=NUL,
     aflossing=NUL,
     sbc=Cashbeloning(),
@@ -426,7 +427,7 @@ def test_marge_en_indexvergelijking() -> None:
     capaciteit = bereken(invoer)
     assert capaciteit.waarderingslabel == "capaciteitswaardering"
     assert capaciteit.contractversie == "3.0"
-    assert capaciteit.calculation_version == 10
+    assert capaciteit.calculation_version == 11
     assert capaciteit.methode == capaciteit.scenarios[0].methode == invoer.methode
     _bijna(".10", capaciteit.scenarios[0].langetermijnrendement.waarde)
     _bijna(".02", capaciteit.scenarios[0].indexvergelijking.verschil)
@@ -853,3 +854,46 @@ def test_omslag_k_e_zoekt_boven_g_en_rekent_terug() -> None:
 def test_aannamebestand_leest_beide_multipleverkoopvormen(aanname: Verkoopaanname) -> None:
     invoer = _met_verkoop(_ev_invoer(), aanname)
     assert rekeninvoer(document_van(invoer)) == invoer
+
+
+def test_kasstroom_uit_modeltoestand_en_leaseaflossing_met_omzet() -> None:
+    jaar = replace(
+        JAAR,
+        omzetgroei=D(".1"),
+        ebitmarge=D(".3"),
+        afschrijvingsratio=D(".1"),
+        sbc_ratio=D(".02"),
+        sbc=Verwateringspad(fractie_openingsaandelen=D(".01")),
+        schuldrentevoet=D(".05"),
+        cashrentevoet=D(".02"),
+        belastingtarief=D(".25"),
+        werkkapitaalratio=D(".1"),
+        overige_nietkas=D(3),
+        cashcorrectie=D(2),
+        capexratio=D(".08"),
+        leaseaflossingsratio=D(".06"),
+    )
+    invoer = replace(
+        _invoer(jaren=(jaar, jaar)),
+        opening=replace(OPENING, cash=D(10), bruto_schuld=D(20), werkkapitaal=D(10)),
+    )
+    uitvoer = bereken(invoer).scenarios[0]
+    j1, j2 = uitvoer.jaren
+    assert j1.nettowinst == D("24.15")
+    assert j1.cash_fcf == D("25.95")  # 24.15 + 11 + 2.2 + 3 + 2 - 1 - 8.8 - 6.6
+    assert j2.capex == D("9.68") and j2.leaseaflossing == D("7.26")
+    assert all(c.status == "geslaagd" for c in uitvoer.controles)
+    assert j1.eind.bruto_schuld == j2.eind.bruto_schuld == 20
+    operationeel = replace(invoer, methode=replace(invoer.methode, leases="operationeel"))
+    zonder = replace(
+        operationeel,
+        scenarios=tuple(
+            replace(s, jaren=tuple(replace(j, leaseaflossingsratio=D("NaN")) for j in s.jaren))
+            for s in operationeel.scenarios
+        ),
+    )
+    assert bereken(zonder).scenarios == bereken(operationeel).scenarios
+    assert bereken(operationeel).scenarios[0].jaren[0].cash_fcf == D("32.55")
+    negatief = replace(jaar, leaseaflossingsratio=D("-.01"))
+    with pytest.raises(ValueError, match="leaseaflossingsratio moet niet-negatief"):
+        bereken(_invoer(jaren=(negatief,)))

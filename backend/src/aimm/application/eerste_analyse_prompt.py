@@ -63,11 +63,6 @@ def aannamevorm() -> dict[str, object]:
         "additionalProperties": False,
         "description": "Dividendvloer per gewoon aandeel; de kern vermenigvuldigt met aandelen.",
     }
-    vorm["$defs"]["Kasbasis"]["properties"]["vindplaats"]["description"] = (
-        "Noem de snapshotherkomst (begrip, boekjaar, bron en vindplaats) van kascapex, "
-        "rente en leases buiten CFO en de al in model-CFO verwerkte rentelast. "
-        "Onderbouw de gelijke definitie met het gerealiseerde boekjaar; motiveer de prognose."
-    )
     return vorm
 
 
@@ -103,7 +98,8 @@ def vraag(
         "Laat markt, q, houdgrens, verliesbudget en concentratiegrens weg: "
         "AIMM vult de markt uit het snapshot en de normen uit het beslisprofiel in. "
         "De basislijn hieronder geeft per veld de waarde, rekenregel en het boekjaar. "
-        "Laat afschrijvingsratio, werkkapitaalratio, belastingtarief en opening.werkkapitaal "
+        "Laat afschrijvingsratio, werkkapitaalratio, belastingtarief, leaseaflossingsratio, "
+        "overige_nietkas en opening.werkkapitaal "
         "weg als je die basis volgt. De getoonde rentevoeten zijn voorbeelden op basis van "
         "de snapshotopening. Kies eerst je runopening. Beoordeel in dezezelfde beurt per "
         "rentevoet of je die in elk scenariojaar kunt weglaten: voor cashrentevoet moet "
@@ -121,7 +117,7 @@ def vraag(
         "Geef alleen bij een afwijking een eigen waarde met reden "
         "en bron. Een eigen waarde blijft altijd staan. Een veld zonder basislijnwaarde "
         "blijft analistinvoer; de basislijn noemt de reden. Bij methode.leases = operationeel "
-        "geldt de hele basislijn niet: lever dan deze velden zelf op de gekozen grondslag. "
+        "geldt de basislijn niet: lever de overige velden zelf; leaseaflossingsratio wordt 0. "
         "Vier scenario's: negatief, bescheiden tegenvaller, basis en positief; gewichten "
         "samen 1. Omhul elk scenario met waarde en reden, en elk gewicht met waarde en reden. "
         "Motiveer de methode met waarde en reden; de huidige kern gebruikt FCFE/perpetuiteit. "
@@ -149,11 +145,13 @@ def vraag(
         "Werk naar een bruikbare gekozen_verkoop in elk scenario, ook bij nul gewicht. "
         "Lever de aanvullende rapportvelden uit de aannamevorm waar het snapshot ze draagt: "
         "uitkeringen, alternatieven en historische_kasbasis per boekjaarlabel. "
-        "Vul jaren.kasbasis in alle scenariojaren, ook op H, met een vindplaats uit de "
-        "snapshotherkomst en onderbouw de prognose op dezelfde kasdefinitie. "
-        "Laat de kasstroom voor aandeelhouders in jaar 1 van basis aansluiten op het laatste "
-        "gerealiseerde boekjaar: CFO minus kascapex, betaalde rente en leasebetalingen buiten "
-        "CFO. Voorkom dubbele aftrek van rente en leases die al in CFO zitten. "
+        "De kern rekent cash_fcf = nettowinst + afschrijvingen + SBC-terugtelling + "
+        "overige_nietkas + cashcorrectie - werkkapitaalmutatie - capexratio * omzet "
+        "- leaseaflossingsratio * omzet. Rente zit één keer in de nettowinst; "
+        "nieuwe leases houden de leaseschuld gelijk. Leaseaflossingsratio is verplicht en "
+        "niet-negatief, behalve bij operationele leases: dan rekent AIMM met 0. "
+        "De historische referentie blijft CFO minus kascapex, rente en leases buiten CFO. "
+        "Laat basis-J1 aansluiten of verklaar de afwijking op deze kasdefinitie. "
         "Bij meer dan 10% afwijking verklaart kasbrugafwijking met waarde true en reden "
         "waarom, met bron; motiveer daarbij ook nieuwe schuld en aflossing. "
         "De berekende kasbrug bepaalt of de afwijking groter is dan 10%. Schrijf de "
@@ -199,8 +197,6 @@ def vraag(
                         "opening.omzet/cash/bruto_schuld/werkkapitaal; bufferpad; "
                         "jaren.overige_nietkas/cashcorrectie/nieuwe_schuld/aflossing; "
                         "emissie.bedrag; vrijwillige_inkoop.bedrag; sbc.afwikkelingswaarde; "
-                        "kasbasis.kascapex/betaalde_rente_buiten_cfo/"
-                        "leasebetalingen_buiten_cfo/rentelast_in_cfo; "
                         "core_fcfe_referentie; ev_posten"
                     ),
                     "aantal": "opening.aandelen",

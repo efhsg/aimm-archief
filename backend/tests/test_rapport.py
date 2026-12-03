@@ -20,6 +20,7 @@ from test_eerste_analyse import (
     ALTERNATIEFBRON,
     KASBRUGVERKLARING,
     ahold_rapportproef,
+    basislijnproef,
     kasbrug5045,
     rapportantwoorden,
     rapportproef,
@@ -95,12 +96,11 @@ def test_pdf_behoudt_dividend_en_vindplaats_kasbasis_van_eerste_analyse(
     assert "dividend" in paginas[0] and "betaald €1.045.000.123,45" in paginas[0]
     assert all(f"[{ref}]" in paginas[0] for ref in rapportdata["cover"]["payout"]["source_refs"])
     assert "Proefjaarverslag p. 10" in paginas[4]
-    assert "Gelijke kasbasis [" in paginas[3]
+    assert "Leaseaflossing" in paginas[3]
     if alleen_netto:
         assert "alleen netto-inkoop" in paginas[0] and "Bruto-inkoop open" in paginas[0]
     else:
         assert "aansluitend" in paginas[3]
-        assert "Proefjaarverslag p. 10, snapshot 2025" in paginas[3]
 
 
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
@@ -404,3 +404,90 @@ def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.Mon
 
 
 # ----------------------------------------------------------------- rapport-voorpagina
+
+
+def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path: Path) -> None:
+    env, data = basislijnproef()
+    for scenario in cast(list[Document], data["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            jaar.update(
+                omzetgroei=0,
+                ebitmarge=Decimal(3542000000) / Decimal(92352000000),
+                capexratio=Decimal(2564000000) / Decimal(92352000000),
+                cashcorrectie=0,
+                sbc={},
+                sbc_ratio=Decimal(70000000) / Decimal(92352000000),
+                nieuwe_schuld=0,
+                aflossing=0,
+            )
+            assert "leaseaflossingsratio" not in jaar and "overige_nietkas" not in jaar
+    data["historische_kasbasis"] = {
+        "waarde": {
+            "2025": {
+                "leasebetalingen_buiten_cfo": True,
+                "vindplaats": "Proefjaarverslag 2025, p. 10",
+            }
+        },
+        "reden": "Proefjaarverslag 2025, p. 10: rente en leasebetalingen buiten CFO.",
+    }
+    data["kasbrugafwijking"] = {
+        "waarde": True,
+        "reden": (
+            "Proefjaarverslag 2025, p. 10: basis-J1 normaliseert € 163 mln "
+            "werkkapitaalinstroom en behandelt € 70 mln SBC als cashbeloning. "
+            "Zonder nieuwe nettoschuld is € 1,987 mrd tegenover € 2,220 mrd verklaard."
+        ),
+    }
+    env.uitvoer = rapportantwoorden(data)
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    run = env.runs[-1]
+    assert run.calculation_version == 11
+    toets = cast(dict[str, Any], run.uitvoer["kasbrugtoets"])
+    assert toets["basis_j1"] == pytest.approx(Decimal(1987000000), rel=Decimal(".005"))
+    assert toets["gerealiseerd"]["waarde"] == 2220000000
+    assert toets["duiding"] == "verklaard"
+    assert len(toets["rijen"]) == 6 and toets["rijen"][-1]["naam"] == "Leaseaflossing"
+    for kolom, totaal in (
+        ("gerealiseerd", toets["gerealiseerd"]["waarde"]),
+        ("basis_j1", toets["basis_j1"]),
+        ("verschil", toets["verschil"]),
+    ):
+        assert sum(r[kolom] for r in toets["rijen"]) == pytest.approx(totaal, rel=Decimal("1e-8"))
+    scenarios = cast(list[Document], run.uitvoer["scenarios"])
+    assert toets["scenario_op_h"] == [
+        {"rol": s["rol"], "waarde": cast(list[Document], s["jaren"])[4]["cash_fcf"]}
+        for s in scenarios
+    ]
+    basis = cast(dict[str, Any], run.opgeloste_invoer["basislijn"])
+    assert basis["leaseaflossingsratio"]["waarde"] == pytest.approx(
+        Decimal(".016"), rel=Decimal(".005")
+    )
+    assert basis["overige_nietkas"]["waarde"] == pytest.approx(
+        Decimal(205000000), rel=Decimal(".005")
+    )
+    rapportdata = schema8(
+        replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None)
+    )
+    kasgrafiek = rapportdata["business_page"]["price_quality_data"]["charts"][1]
+    assert len(kasgrafiek["ends"]) == 4
+    assert kasgrafiek["end_label"] == "2031"
+    assert any(
+        r["name"] == "Leaseaflossing"
+        for r in rapportdata["company_page"]["cash_bridge"]["comparison"]
+    )
+    assert "modelvindplaats" not in str(rapportdata)
+    pdf = tmp_path / "kasstroom-zonder-kasbasis.pdf"
+    pdf.write_bytes(render(rapportdata))
+    # Reken-, provider-, schema- en PDF-rendercontroles hierboven draaien altijd.
+    # Alleen de tekstextractie vereist het externe programma.
+    if shutil.which("pdftotext") is None:
+        return
+    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
+        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
+    assert "Vrije kasstroom" in paginas[1] and "rekenversie 11" in paginas[1]
+    assert "Leaseaflossing" in paginas[3] and "verklaard" in paginas[3]

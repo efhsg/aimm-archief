@@ -603,7 +603,8 @@ WC[t]             = R[t] × werkkapitaalratio[t]
 CFO[t]            = NI[t] + D&A[t] + SBC_addback[t]
                     + overige_nietkas[t] − ΔWC[t] + cashcorrectie[t]
 Capex[t]          = R[t] × capexratio[t]
-Cash_FCF[t]       = CFO[t] − Capex[t]
+Leaseaflossing[t] = R[t] × leaseaflossingsratio[t]  # 0 bij operationele leases
+Cash_FCF[t]       = CFO[t] − Capex[t] − Leaseaflossing[t]
 Cash_FCFE[t]      = Cash_FCF[t] + Nieuwe_schuld[t] − Aflossing[t]
 B[t]              = B[t-1] + Nieuwe_schuld[t] − Aflossing[t]
 S[t]              = S[t-1] + SBC_aandelen[t] + Externe_aandelen[t]
@@ -618,6 +619,8 @@ D[t]              = (Gewoon_dividend[t] + Extra_dividend[t]) / S[t]
 ```
 
 Bij andere cashbeleidsvormen is Extra_dividend nul. Een payout of dividendvloer is een beleidsaanname, geen garantie dat cash beschikbaar is. De eenvoudige belastingregel geeft geen automatische belastingontvangst bij verlies en modelleert geen verliescompensatie; materiële belastingverschillen vragen een onderbouwd belastingpad. Overige niet-kasposten en cashcorrecties mogen geen verborgen financiering bevatten. Aflossing overschrijdt in deze modelvorm de openingsschuld niet; intrajaarfinanciering vereist een passende uitbreiding.
+
+Nieuwe leases houden de leaseschuld gelijk. Leaseaflossingsratio is niet-negatief en verplicht, behalve bij operationele leases; dan negeert de kern een opgegeven waarde en rekent hij met nul. Rente loopt één keer via de nettowinst.
 
 De cashbrug gebruikt fysieke kasstromen. Economische kostenproxies staan apart. Schuldmutaties zitten al in Cash_FCFE; aandelenemissies komen afzonderlijk in de cashbrug. Inkoop verlaagt zowel cash als aandelen en is geen extra dividend voor de blijvende aandeelhouder. Uitgiften, inkoopprijzen en dividendmomenten moeten bij een andere timingconventie samen worden aangepast.
 

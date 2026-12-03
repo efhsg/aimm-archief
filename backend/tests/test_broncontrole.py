@@ -5,7 +5,7 @@ from dataclasses import fields, replace
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from aimm.analytics._run_input import rekeninvoer
 from aimm.analytics.api import weeg
@@ -23,6 +23,12 @@ def _ahold() -> tuple[Invoer, Decimal]:
     tekst = _RASTER.read_text()
     assert sha256(tekst.encode()).hexdigest().startswith("907842b6")
     waarden = lees_document(tekst)
+    # Het historische record blijft bytegelijk; alleen de testinvoer volgt contract 11.
+    # De oude nul-kasbasis had geen invloed en krijgt geen leaseaflossing erbij.
+    for scenario in cast(list[dict[str, Any]], waarden["scenarios"]):
+        for jaar in scenario["jaren"]:
+            jaar.pop("kasbasis")
+            jaar["leaseaflossingsratio"] = 0
     namen = {f.name for f in fields(Invoer)}
     invoer = rekeninvoer({k: v for k, v in waarden.items() if k in namen})
     return invoer, D(str(waarden["houdgrens"]))

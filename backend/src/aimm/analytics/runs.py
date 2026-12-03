@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from aimm.analytics._run_input import (
     NORMEN,
+    _verwijder_kasbasis,
     is_verwijzing,
     json_tekst,
     json_waarde,
@@ -109,6 +110,9 @@ def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document, normen:
         )
     oud, oude_redenen = ontvouw(ouder.aannames)
     nieuw, redenen = ontvouw(aannames)
+    # Een vervallen invoerveld is geen inhoudelijke variantwijziging.
+    _verwijder_kasbasis(oud)
+    _verwijder_kasbasis(nieuw)
     oude_redenen, redenen = _veldherkomst(oude_redenen), _veldherkomst(redenen)
     if "markt" not in nieuw:
         redenen["markt"] = "Marktinvoer uit het eigen snapshot"
@@ -267,10 +271,7 @@ class Runs:
 
     def herhaal(self, run_id: UUID) -> tuple[Verschil, ...]:
         run = self.toon(run_id)
-        if (
-            run.calculation_version not in (9, CALCULATION_VERSION)
-            or run.contractversie != CONTRACTVERSIE
-        ):
+        if run.calculation_version != CALCULATION_VERSION or run.contractversie != CONTRACTVERSIE:
             raise ValueError(
                 f"Opgeslagen rekenversie {run.calculation_version} en contractversie "
                 f"{run.contractversie}; huidige rekenversie {CALCULATION_VERSION} "

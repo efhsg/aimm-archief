@@ -101,7 +101,7 @@ def _marge(aannames: Document, *, met_reden: bool = True) -> None:
     )
 
 
-def test_opgeslagen_v9_run_herhaalt_zonder_wijziging(
+def test_opgeslagen_v9_run_blijft_leesbaar(
     runtime: Runtime, test_database_url: str, analyse: Analyse
 ) -> None:
     effect = _security(runtime)
@@ -126,7 +126,9 @@ def test_opgeslagen_v9_run_herhaalt_zonder_wijziging(
         tijdstip=run.tijdstip,
     )
     voor = _rij(test_database_url, str(run.id))
-    assert "0 verschillen" in _geslaagd(analyse("herhaal", str(run.id)))
+    assert _geslaagd(analyse("toon", str(run.id)))
+    status, _, fout = analyse("herhaal", str(run.id))
+    assert status == 1 and "Opgeslagen rekenversie 9" in fout
     assert _rij(test_database_url, str(run.id)) == voor
 
 

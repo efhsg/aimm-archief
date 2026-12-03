@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock
@@ -395,6 +395,27 @@ def test_gerichte_herstelbeurten_bouwen_voort_op_samengestelde_basis(laatste_pay
     assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
 
 
+def test_null_jaarpad_krijgt_een_gerichte_providerherstelbeurt() -> None:
+    env = Omgeving()
+    geldig = invoer()
+    fout = deepcopy(geldig)
+    basis = next(
+        cast(Document, s["waarde"])
+        for s in cast(list[Document], fout["scenarios"])
+        if cast(Document, s["waarde"])["rol"] == "basis"
+    )
+    jaren = basis["jaren"]
+    basis["jaren"] = None
+    env.uitvoer = [fout, wijzigingen(("scenarios[basis].jaren", jaren))]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.vragen) == 2 and len(env.runs) == 1
+    assert "scenarios[basis].jaren heeft een ongeldige waarde: None" in env.vragen[1]
+    assert env.schrijver.read_json.call_args_list[1].args[0]["required"] == ["wijzigingen_json"]
+    assert env.runs[0].aannames == eerste_analyse._aannames(geldig, P.isoformat())
+    assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
+
+
 def test_decimale_h_behoudt_oorspronkelijke_validatiereden_zonder_run() -> None:
     env = Omgeving()
     data = invoer()
@@ -696,6 +717,8 @@ def basislijnproef() -> tuple[Omgeving, Document]:
     cast(Document, cast(Document, data["methode"])["waarde"])["leases"] = "financiering"
     for scenario in cast(list[Document], data["scenarios"]):
         for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            # Deze proef toetst aanvullen en herkomst, zonder afbouw van schuld.
+            jaar.update(nieuwe_schuld=0, aflossing=0)
             for veld in JAARVELDEN:
                 jaar.pop(veld)
     return env, data
@@ -904,6 +927,10 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
     env.dossier.evidence.snapshot.return_value = env.snapshot
     cast(Document, data["opening"])["werkkapitaal"] = {"waarde": 0, "reden": "Proefbalans."}
     cast(Document, cast(Document, data["methode"])["waarde"])["leases"] = "financiering"
+    with localcontext() as context:
+        context.prec = 60  # De ratio's moeten op kernprecisie exact deze proefbedragen geven.
+        capexratio = Decimal(2564000000) / Decimal(92352000000)
+        leaseaflossingsratio = Decimal(1944000000) / Decimal(92352000000)
     for scenario in cast(list[Document], data["scenarios"]):
         inhoud = cast(Document, scenario["waarde"])
         inhoud["bufferpad"] = [0] * 6
@@ -921,20 +948,12 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
                 cashrentevoet=0,
                 belastingtarief=0,
                 werkkapitaalratio=0,
-                overige_nietkas=0,
+                overige_nietkas=-261000000,
                 cashcorrectie=-110640000 if alleen_netto else 524360000,
                 nieuwe_schuld=0,
                 aflossing=0,
-                kasbasis={
-                    "kascapex": 2564000000,
-                    "betaalde_rente_buiten_cfo": 261000000,
-                    "leasebetalingen_buiten_cfo": 1944000000,
-                    "rentelast_in_cfo": 0,
-                    "vindplaats": (
-                        "Proefjaarverslag p. 10, snapshot 2025: CFO, capex, rente, leases."
-                    ),
-                    "gelijke_kasbasis": True,
-                },
+                capexratio=capexratio,
+                leaseaflossingsratio=leaseaflossingsratio,
             )
     data["ev_posten"] = {
         begrip: {"snapshot": begrip, "periode": "2025"}
@@ -1114,7 +1133,8 @@ def _controleer_rapportopdracht(vraag: str) -> None:
         "HistorischeKasbasis"
     ).keys()
     assert {"waarde", "reden"} <= eigenschappen("Kasbrugafwijking").keys()
-    assert "snapshotherkomst" in str(eigenschappen("Kasbasis")["vindplaats"])
+    assert "kasbasis" not in eigenschappen("Jaarinvoer")
+    assert "Kasbasis" not in definities
 
 
 @pytest.mark.parametrize("alleen_netto", [False, True])
@@ -1167,9 +1187,7 @@ def test_eerste_analyse_levert_rapportinvoer_tot_in_het_rapport(alleen_netto: bo
     assert payout["period"] == "2025"
     assert payout["dividend_paid_label"] == "€1.045.000.123,45" and payout["source_refs"]
     brug = rapport["company_page"]["cash_bridge"]
-    assert "Gelijke kasbasis [" in brug["references"]
-    if not alleen_netto:
-        assert "Proefjaarverslag p. 10, snapshot 2025" in brug["note"]
+    assert any(r["name"] == "Leaseaflossing" for r in brug["comparison"])
     tekst = str(rapport)
     assert "Marktrendementseis" in tekst and "Proefjaarverslag p. 10" in tekst
     if alleen_netto:
@@ -1198,6 +1216,12 @@ def test_herstel_vult_bovengrens_van_gemotiveerd_interval_aan() -> None:
 
 def test_leasegrondslag_herstelt_tot_bruikbare_verkoop_per_scenario() -> None:
     env, data = ahold_rapportproef()
+    # Houd de kasbrug gelijk bij de methodewissel: deze proef toetst de EV/EBITDA-
+    # grondslag. Een gewijzigde kasbrug vergt terecht eerst een nieuwe berekening.
+    for scenario in cast(list[Document], data["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            jaar["leaseaflossingsratio"] = 0
+            jaar["cashcorrectie"] = cast(Decimal, jaar["cashcorrectie"]) - Decimal(1944000000)
     cast(Document, cast(Document, data["methode"])["waarde"])["leases"] = "operationeel"
     eerste = deepcopy(data)
     verklaring = eerste.pop("kasbrugafwijking")
