@@ -18,10 +18,11 @@ rij per aandeel zonder stappen, eindtijden of herstelredenen. `application.aanbe
    `overig` met de bestaande herstelreden. Eerdere stappen blijven bewaard. De adviesopdracht krijgt een eindtijd.
    AIMM schrijft stappen in korte eigen transacties.
 2. **Schatting.** Per soort (`aannames`, `controle`, `bijstellen`, advies) geldt de mediaan van de laatste 20
-   afgeronde stappen over alle aandelen. De analysetijd is het begin van de lopende stap plus haar mediaan en,
-   als die nog volgt, de controlemediaan. Tel de adviesmediaan erbij voor de adviestijd. Boven 1,5 maal de mediaan
-   van de lopende stap of bij ontbrekende meting vervallen beide tijden (`langer` of `geen_meting`). Verstreken
-   tijden vervallen afzonderlijk.
+   afgeronde stappen over alle aandelen. Tijdens `snapshot` geldt `geen_meting`, omdat die stap geen eigen mediaan
+   heeft. De eerste schatting is mogelijk zodra `aannames` loopt. De analysetijd is het begin van de lopende stap
+   plus haar mediaan en, als die nog volgt, de controlemediaan. Tel de adviesmediaan erbij voor de adviestijd.
+   Boven 1,5 maal de mediaan van de lopende stap of bij ontbrekende meting vervallen beide tijden (`langer` of
+   `geen_meting`). Verstreken tijden vervallen afzonderlijk.
 3. **API.** `EersteAnalyseStand` levert `stappen` en `verwacht` met beschikbare tijden of de toepasselijke reden.
    Frontendtypen komen uit OpenAPI.
 4. **Scherm.** De kaart volgt [design.md](design.md). De onbepaalde balk vervalt. De tijdlijn verschijnt bij twee
