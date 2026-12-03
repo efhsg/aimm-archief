@@ -20,7 +20,7 @@ alinea's. **Opnieuw opstellen** blijft klikbaar terwijl een advies wordt opgeste
    `kasrendement_j1` (met de kasbrug in woorden) en `stress.verlies_p0`; ontbreekt er een, dan staat op die regel
    de eigen opgeslagen reden. De kopregel noemt bij een eerdere analyse van hetzelfde aandeel diens zone en
    rendement naast die van deze analyse. Een geblokkeerde modelzone houdt haar bestaande blok, met **Nieuwe
-   analyse** primair.
+   analyse** primair. Het beslisvlak blijft beschikbaar met **Beslissing vastleggen** als secundaire knop.
 2. **Ingeklapte secties met titelregel.** *Advies*, *Waarom en wanneer omslaan*, *Onderbouwing* en *Alle analyses*
    staan dicht. Elke titelregel is één regel uit opgeslagen waarden, volgens design.md: advies, relatie tot de
    modelzone en tijdstip; dichtstbijzijnde omslag, benodigde multiple tegen de eigen band en kₑ-ruimte; aantallen
