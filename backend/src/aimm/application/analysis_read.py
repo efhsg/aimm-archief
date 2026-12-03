@@ -10,7 +10,7 @@ from uuid import UUID
 from pydantic import GetPydanticSchema, JsonValue, PlainSerializer
 
 from aimm.analytics.run_contracts import Document, Json, Run, Verschil
-from aimm.analytics.runs import invoerverschillen, json_waarde
+from aimm.analytics.runs import invoerverschillen, json_waarde, lijstpad
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.use_cases import Dossier, OpenDossier, analyse_multiples, bronkoers
 from aimm.equity_intelligence.contracts import Aanbeveling, Beslissing, Keuze, Uitkomst
@@ -478,6 +478,27 @@ def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None =
         return analyse_in_dossier(dossier, run_id, effect_id=effect_id)
 
 
+def _basislijnpaden(run: Run) -> set[str]:
+    """Onderdruk alleen redenen voor waarden die de opgeslagen basislijn volgen."""
+    basis = _object(run.opgeloste_invoer.get("basislijn", {}))
+    waarden = _object(run.opgeloste_invoer["waarden"])
+    gelijk: set[str] = set()
+
+    def vergelijk(pad: str, veld: str, waarde: Json) -> None:
+        item = basis.get(veld)
+        if isinstance(item, dict) and "waarde" in item and item["waarde"] == waarde:
+            gelijk.add(pad)
+
+    vergelijk(
+        "opening.werkkapitaal", "opening.werkkapitaal", _object(waarden["opening"])["werkkapitaal"]
+    )
+    for i, scenario in enumerate(_objecten(waarden["scenarios"])):
+        for nr, jaar in enumerate(_objecten(scenario["jaren"]), 1):
+            for veld, waarde in jaar.items():
+                vergelijk(f"{lijstpad('scenarios', i, scenario)}.jaren[{nr}].{veld}", veld, waarde)
+    return gelijk
+
+
 def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None = None) -> Analyse:
     """Bouw het antwoord binnen de transactie van de aanroeper."""
     run = dossier_run(dossier, run_id, effect_id)
@@ -493,6 +514,7 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
     verschillen = _verschillen(ouder, run)
     waarden = _object(run.opgeloste_invoer["waarden"])
     herkomst = _object(run.opgeloste_invoer["herkomst"])
+    basislijnpaden = _basislijnpaden(run)
     uitvoer = run.uitvoer
     scenarios = tuple(map(_scenario, _scenarios(run)))
     stress = _optioneel(uitvoer.get("stress"))
@@ -520,7 +542,12 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         p0_bron=_object(herkomst["p0"]),
         opening=_object(waarden["opening"]),
         openingsherkomst={
-            veld: herkomst[f"opening.{veld}"] for veld in _object(waarden["opening"])
+            veld: {
+                k: v
+                for k, v in _object(herkomst[f"opening.{veld}"]).items()
+                if k != "reden" or f"opening.{veld}" not in basislijnpaden
+            }
+            for veld in _object(waarden["opening"])
         },
         omgekeerde_toets=_object(uitvoer["omgekeerde_toets"]),
         gewogen_omslagmultiple=gewogen,
@@ -565,6 +592,8 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         aannameredenen=tuple(
             AannameReden(_aannamepad(run, pad), reden)
             for pad, info in herkomst.items()
-            if isinstance(info, dict) and isinstance(reden := info.get("reden"), str)
+            if pad not in basislijnpaden
+            and isinstance(info, dict)
+            and isinstance(reden := info.get("reden"), str)
         ),
     )

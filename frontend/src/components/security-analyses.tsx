@@ -139,6 +139,9 @@ function MarketInputs({ value, money }: { value: Value; money: Formatter }) {
 }
 
 function Provenance({ value, money }: { value: Record<string, Value>; money: Formatter }) {
+  if (value.bron === "basislijn") {
+    return <span className="muted">Afgeleid uit boekjaar {String(value.boekjaar)}</span>;
+  }
   const { bronnen, reden, ...rest } = value;
   return <div className="analysis-reasons">
     {Array.isArray(bronnen) && bronnen.map((item, i) => {

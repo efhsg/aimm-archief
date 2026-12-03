@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from types import UnionType
 from typing import Literal, TypeAliasType, cast, get_args, get_origin
 
+from aimm.analytics.basislijn import JAARVELDEN, basislijn
 from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
 from aimm.analytics.marktinvoer import markt_uit_snapshot
 from aimm.analytics.run_contracts import (
@@ -263,10 +264,11 @@ def _vul_in(waarden: Document, snapshot: SnapshotInvoer, redenen: dict[str, str]
         waarde = object_.get(veld)
         reden = redenen.get(pad)
         if not isinstance(waarde, dict) or not is_verwijzing(waarde):
-            if veld not in object_ or reden is None:
+            if pad != "opening.werkkapitaal" and (veld not in object_ or reden is None):
                 fouten.append(f"{pad} vereist een aanname met reden of een snapshotverwijzing")
             else:
-                herkomst[pad] = {"reden": reden}
+                # Werkkapitaal mag zonder reden of na de opening uit de basislijn komen.
+                herkomst[pad] = {"reden": reden} if reden is not None else {}
             continue
         item = _vind(waarde, snapshot, pad, fouten)
         if item is None:
@@ -287,6 +289,38 @@ def _vul_in(waarden: Document, snapshot: SnapshotInvoer, redenen: dict[str, str]
     if fouten:
         raise ValueError("\n".join(fouten))
     return herkomst
+
+
+def _vul_basislijn_in(waarden: Document, snapshot: SnapshotInvoer, herkomst: Document) -> Document:
+    methode = waarden.get("methode")
+    if isinstance(methode, dict) and methode.get("leases") == "operationeel":
+        return {}
+    opening = cast(Document, waarden["opening"])
+    basis = basislijn(snapshot, opening)
+
+    def vul(houder: Document, veld: str, pad: str, sleutel: str) -> None:
+        item = cast(Document, basis[sleutel])
+        if veld not in houder and "waarde" in item:
+            houder[veld] = item["waarde"]
+            herkomst[pad] = {
+                "bron": "basislijn",
+                "boekjaar": item["boekjaar"],
+                "regel": item["regel"],
+            }
+
+    vul(opening, "werkkapitaal", "opening.werkkapitaal", "opening.werkkapitaal")
+    scenarios = waarden.get("scenarios")
+    for i, scenario in enumerate(scenarios if isinstance(scenarios, list) else []):
+        if not isinstance(scenario, dict):
+            continue
+        jaren = scenario.get("jaren")
+        for nr, jaar in enumerate(jaren if isinstance(jaren, list) else [], 1):
+            if isinstance(jaar, dict):
+                for veld in JAARVELDEN:
+                    vul(
+                        jaar, veld, f"{lijstpad('scenarios', i, scenario)}.jaren[{nr}].{veld}", veld
+                    )
+    return basis
 
 
 def _los_ev_posten_op(waarden: Document, snapshot: SnapshotInvoer, herkomst: Document) -> None:
@@ -340,6 +374,7 @@ def los_op(
         markt, marktbron = markt_uit_snapshot(snapshot)
         waarden["markt"] = document_van(markt)
     herkomst = _vul_in(waarden, snapshot, redenen)
+    basis = _vul_basislijn_in(waarden, snapshot, herkomst)
     herkomst.update(marktbron)
     _los_ev_posten_op(waarden, snapshot, herkomst)
     if waarden.get("k_e_zoekinterval") is not None and "k_e_zoekinterval" not in redenen:
@@ -376,6 +411,7 @@ def los_op(
     ):
         raise ValueError("EV/EBITDA-verkoop vereist beide snapshotverwijzingen in ev_posten")
     return invoer, {
+        "basislijn": basis,
         "waarden": {**document_van(invoer), "houdgrens": houdgrens},
         "herkomst": herkomst,
         "snapshot_peildatum": snapshot.peildatum.isoformat(),
