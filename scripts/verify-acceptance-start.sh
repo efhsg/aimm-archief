@@ -284,6 +284,9 @@ expect_url
     fail "geen migratie en herstart van api en web na de afgekeurde proef"
 grep -qF 'diagnose: EODHD_API_KEY=***' "$tree/$hook_log" || fail "geen diagnostiek in $hook_log"
 own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)
+tail -n 2 "$own" >"$base/failure-tail"
+grep -qF 'AFWIJKING in stap ' "$base/failure-tail" || fail "geen afwijking onderaan het proeflog"
+grep -qF 'diagnose via run: *** ***' "$base/failure-tail" || fail "geen verklarende stapuitvoer onderaan het proeflog"
 grep -qF 'diagnose: EODHD_API_KEY=*** CLAUDE_CODE_OAUTH_TOKEN=***' "$own" || fail "geen gefilterde diagnostiek in ${own#"$base"/}"
 grep -qF 'diagnose via run: *** ***' "$ctl/run.out" || fail "geen gefilterde diagnostiek in de .out van run tijdens de aanroep"
 for secret in "$fake_key" "$fake_token"; do
