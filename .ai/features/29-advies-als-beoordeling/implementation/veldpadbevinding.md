@@ -1,5 +1,26 @@
 # Afzonderlijke bevinding — onbereikbaar veldpad bij de eerste poging
 
+## Terugkeer gemeld bij proef #5101
+
+De huidige herstelopdracht meldt dat de veldpadfout is teruggekeerd. De exacte fouttekst
+en het oorspronkelijke wijzigingsobject zijn niet aangeleverd. Dit is als terugkeer
+vastgelegd op grond van die opdracht; het specifieke onbereikbare pad is onbekend.
+
+De in deze stap gelezen laatste opdracht `2b9190d6-248b-4c58-90d5-a95504b968a0`
+staat op `gereed`, met reden `null`, gestart op 3 december 2026 om 05:08:18 UTC.
+Zij verwijst naar run `9bd6bcd1-de5c-413e-af89-f459247d2fe0`, met opgeslagen advies.
+Leescommando: `docker compose exec -T api python -`, exitstatus 0; bewijs:
+`artifacts/29-advies-als-beoordeling/resultaat4/opgeslagen-advies.json`.
+De opslag vervangt de eerdere opdracht per aandeel; de eerdere fouttekst is uit deze
+laatste rij niet te reconstrueren. De geslaagde eindstand ontkent de gemelde terugkeer niet.
+
+Er is in deze bouwstap geen nieuwe eerste-analysebeurt gestart en de fout is niet
+hersteld. Bij de volgende proef moet de fouttekst vóór **Opnieuw opstellen** afzonderlijk
+worden vastgelegd, met het exacte veldpad. Of zij op de nieuwe versie opnieuw terugkomt
+blijft onbekend. Beoordeel daarna het advies en rapport uit de geslaagde poging.
+
+## Eerder vastgelegde context
+
 De herstelopdracht meldt een onbereikbaar veldpad bij de eerste poging van Ahold-proef
 #5083. De exacte fouttekst en het opgegeven wijzigingsobject zijn niet meegeleverd.
 De geraadpleegde API-logs van deze worktree bevatten geen veldpadmelding; zij geven
