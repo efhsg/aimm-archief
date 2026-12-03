@@ -35,7 +35,7 @@ uitkeringen en gewichten niet. De gewichten (50% neerwaarts, 15% opwaarts) heten
 4. **Wat Erwin ziet.** Na **Eerste analyse opstellen** toont het tabblad Analyse in de adviesweergave en de
    uitklap *These en tegenbewijs* een these en tegenbewijs die kasstroom, uitkeringen of gewichten noemen waar die
    het advies dragen; een afwijking staat daar met haar tekst. Na **Rapport maken** wegen kwaliteitsoordeel, kans
-   en risico gebeurtenissen af tegen de jaarlijkse kasstroom. Op p. 1 ziet Erwin de kwaliteitsduiding en de koppen
+   en risico elk gebeurtenissen af tegen de jaarlijkse kasstroom. Op p. 1 ziet Erwin de kwaliteitsduiding en de koppen
    van kans en risico, op p. 3 de onderbouwing van kans en risico en op p. 5 de onderbouwing van alle drie.
 
 ## Meetbare acceptatie
@@ -67,3 +67,6 @@ bronnen bij these en afwijking, en de volgorde waarin rapport en advies klaar zi
 
 `sh scripts/verify-ahold-keten-live.sh --acceptatie` zet Ahold klaar via de stap `eersteanalyse`.
 Erwin klikt **Eerste analyse opstellen**, wacht op het advies, opent Analyse, klikt **Rapport maken** en ziet resultaat 4.
+Stopt de eerste-analysebeurt vóór het advies op een onbereikbaar veldpad, leg de fouttekst afzonderlijk vast en
+vervolg dezelfde proef via **Opnieuw opstellen**. Beoordeel resultaat 4 op het advies en rapport uit de geslaagde
+poging. Levert ook de nieuwe poging geen analyse met advies op, dan is er geen acceptatiebewijs voor resultaat 4.
