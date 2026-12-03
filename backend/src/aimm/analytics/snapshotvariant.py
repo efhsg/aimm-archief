@@ -18,7 +18,6 @@ from decimal import Decimal
 from typing import cast
 
 from aimm.analytics._run_input import OPENINGSVERWIJZING, is_verwijzing
-from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.decision import _beurswaarde as beurswaardetoets
 from aimm.analytics.projection import controle
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
@@ -215,15 +214,14 @@ def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
         "waarde": {"snapshot": "aandelen_uitstaand", "datum": dag},
         "reden": reden,
     }
+    # Spec 33: kas, schuld en werkkapitaal die naar het oude snapshot verwezen, lossen opnieuw
+    # op uit de openingsdatum van dit snapshot, ongeacht wat daar beschikbaar is; `los_op`
+    # meldt wat ontbreekt. Getallen van de agent en de schuld bij operationele leases blijven.
     operationeel = _kern(_object(_kern(aannames.get("methode"))).get("leases")) == "operationeel"
-    start = openingsdatum(snapshot)
-    beschikbaar = {
-        "cash": "liquide_middelen" in start.posten,
-        "bruto_schuld": "bruto_schuld_totaal" in start.posten and not operationeel,
-        "werkkapitaal": start.werkkapitaal() is not None,
-    }
-    for veld, kan in beschikbaar.items():
-        if kan and is_verwijzing(_kern(opening.get(veld))):
+    for veld in ("cash", "bruto_schuld", "werkkapitaal"):
+        if veld == "bruto_schuld" and operationeel:
+            continue
+        if is_verwijzing(_kern(opening.get(veld))):
             opening[veld] = {"waarde": dict(OPENINGSVERWIJZING), "reden": reden}
     for pad in _HERLADEN:
         gevonden = _houder(aannames, pad)

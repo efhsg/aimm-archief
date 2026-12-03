@@ -1145,7 +1145,10 @@ _QUARTER_BALANCE = "Financials.Balance_Sheet.quarterly."
 
 
 def opening_values(
-    calendar: Iterable[FiscalPeriod], values: Iterable[SourceValue], reference_date: date
+    calendar: Iterable[FiscalPeriod],
+    values: Iterable[SourceValue],
+    reference_date: date,
+    balance_keys: Iterable[date] = (),
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """De openingsdatum (spec 33): de nieuwste EODHD-kwartaalsleutel na het laatste
     boekjaareinde (verder dan `EODHD_KEY_DAYS`, zodat de Q4-sleutel van dat jaareinde niet
@@ -1154,26 +1157,33 @@ def opening_values(
     kwartaaldatum in de bron en als één bron (`bevestigd`, alleen EODHD), zoals de
     aandelenstand. Anders geen waarden en per begrip een uitspraak `ontbrekend` met de
     oorzaak: de analyse opent dan op het boekjaareinde. Zonder boekjaar vóór de
-    peildatum, of met de peildatum op een boekjaareinde, niets."""
+    peildatum, of met de peildatum op een boekjaareinde, niets.
+
+    `balance_keys` zijn de kwartaalsleutels van de balans in de levering, ook van rijen zonder
+    genormaliseerde post: een nieuwere rij met alleen `totalAssets` telt dus als laatste balans."""
     ends = [p.end for p in calendar if p.kind == "boekjaar" and p.end <= reference_date]
     if not ends or max(ends) == reference_date:
         return (), ()
     year_end = max(ends)
+
     # Eerst de nieuwste sleutel van de hele kwartaalbalans, dan pas de vijf posten daarop: een
     # onvolledige laatste balans valt terug, ook als een eerder kwartaal compleet is.
+    def allowed(key: date) -> bool:
+        return year_end + timedelta(days=EODHD_KEY_DAYS) < key <= reference_date
+
     rows = [
         v
         for v in values
         if v.source == "eodhd"
         and v.observation.period_kind == "kwartaal"
         and v.observation.source_path.startswith(_QUARTER_BALANCE)
-        and year_end + timedelta(days=EODHD_KEY_DAYS) < v.observation.provider_key
-        and v.observation.provider_key <= reference_date
+        and allowed(v.observation.provider_key)
     ]
-    if not rows:
+    keys = {v.observation.provider_key for v in rows} | {k for k in balance_keys if allowed(k)}
+    if not keys:
         reason = f"geen EODHD-kwartaalbalans na {year_end} tot en met de peildatum"
         return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in OPENING_CONCEPTS)
-    key = max(v.observation.provider_key for v in rows)
+    key = max(keys)
     at = {
         v.observation.concept: v
         for v in rows

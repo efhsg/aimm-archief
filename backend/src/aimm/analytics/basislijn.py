@@ -37,7 +37,7 @@ class Openingsdatum:
     datum: date | None
     soort: Literal["kwartaal", "boekjaareinde"]
     posten: dict[str, SnapshotGetal]
-    reden: str | None  # alleen bij een terugval na het boekjaareinde
+    reden: str | None  # bij elke opening op een bekend boekjaareinde
 
     def werkkapitaal(self) -> Decimal | None:
         voorraad, vorderingen, leveranciers = (self.posten.get(b) for b in OPENINGSPOSTEN[2:])
@@ -71,9 +71,12 @@ def openingsdatum(snapshot: SnapshotInvoer) -> Openingsdatum:
         datums = {v.handelsdatum for v in kwartaal.values()}
         if len(kwartaal) == len(OPENINGSPOSTEN) and len(datums) == 1:
             return Openingsdatum(datums.pop(), "kwartaal", kwartaal, None)
+    # Elke opening op een bekend boekjaareinde draagt haar reden (spec 33, resultaat 3).
     reden = None
     if einde is not None and einde < snapshot.peildatum:
         reden = snapshot.opening_reden or "het snapshot heeft geen EODHD-kwartaalbalans"
+    elif einde is not None:
+        reden = "de peildatum is het boekjaareinde"
     jaar = {} if einde is None else posten(einde, kwartaal=False)
     return Openingsdatum(einde, "boekjaareinde", jaar, reden)
 

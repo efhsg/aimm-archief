@@ -308,22 +308,45 @@ _POSTNAMEN = {
 }
 
 
-def _laatste_omzet(opening: Document, snapshot: SnapshotInvoer) -> None:
-    """Een verwijzing naar `netto_omzet` geldt het laatste afgesloten boekjaar (spec 33)."""
-    omzet = opening.get("omzet")
+def _jaaromzet(snapshot: SnapshotInvoer) -> SnapshotGetal | None:
+    """`netto_omzet` van het laatste afgesloten boekjaar, als het snapshot die eenduidig heeft
+    (spec 33: de opening rekent met die omzet)."""
     einde = snapshot.laatste_boekjaareinde
-    if not is_verwijzing(omzet) or cast(Document, omzet).get("snapshot") != "netto_omzet":
-        return
     jaar = [
         v
         for v in snapshot.zoek("netto_omzet")
         if einde is not None
+        and v.eenheid == "bedrag"
         and v.periode is not None
         and v.periode.get("kind") == "boekjaar"
         and v.periode.get("end") == einde.isoformat()
     ]
-    if len(jaar) == 1 and jaar[0].periode is not None:
-        opening["omzet"] = {"snapshot": "netto_omzet", "periode": jaar[0].periode}
+    return jaar[0] if len(jaar) == 1 else None
+
+
+def _kies_jaaromzet(
+    opening: Document,
+    item: SnapshotGetal | None,
+    herkomst: Document,
+    reden: str | None,
+    fouten: list[str],
+) -> None:
+    """Na de validatie: de omzet van het laatste boekjaar met haar eigen herkomst, ook tegenover
+    een getal van de agent of een geldige verwijzing naar een ouder jaar; een ongeldige
+    verwijzing blijft een fout. De reden blijft alleen bij een verwijzing (zoals die van een
+    nieuwe analyse)."""
+    if item is None or any(f.startswith("opening.omzet") for f in fouten):
+        return
+    eigen = herkomst.get("opening.omzet")
+    verwezen = isinstance(eigen, dict) and "verwijzing" in eigen
+    opening["omzet"] = item.waarde
+    gegevens: Document = {
+        "verwijzing": {"snapshot": "netto_omzet", "periode": item.periode},
+        **item.herkomst,
+    }
+    if verwezen and reden is not None:
+        gegevens["reden"] = reden
+    herkomst["opening.omzet"] = gegevens
 
 
 def _vul_opening_in(
@@ -376,6 +399,10 @@ def _vul_opening_in(
             ],
         }
         bewaar("werkkapitaal", werkkapitaal, afgeleid)
+    elif opening.get("werkkapitaal") == OPENINGSVERWIJZING:
+        # Zonder volledig werkkapitaal op de openingsdatum ontbreekt de post, zoals een
+        # weggelaten werkkapitaal.
+        opening.pop("werkkapitaal")
     return {"datum": dag, "soort": start.soort, "posten": gevuld}
 
 
@@ -409,10 +436,16 @@ def _vul_in(
     fouten: list[str] = []
     herkomst: Document = {pad: {"reden": reden} for pad, reden in redenen.items()}
     start = openingsdatum(snapshot)
-    _laatste_omzet(opening, snapshot)
+    jaaromzet = _jaaromzet(snapshot)
     openingsveld = _vul_opening_in(waarden, opening, start, herkomst)
     gevuld = cast(list[Json], openingsveld["posten"])
-    for pad in [p for p in _EENHEDEN if p not in gevuld]:
+    # Spec 33: een getal van de agent voor de omzet wijkt voor de jaaromzet; een verwijzing
+    # wordt eerst gevalideerd en een weggelaten omzet blijft ontbrekende invoer.
+    eigen_omzet = (
+        jaaromzet is not None and "omzet" in opening and not is_verwijzing(opening["omzet"])
+    )
+    overslaan = {*gevuld, *(["opening.omzet"] if eigen_omzet else [])}
+    for pad in [p for p in _EENHEDEN if p not in overslaan]:
         object_, veld = (waarden, pad) if pad == "p0" else (opening, pad.removeprefix("opening."))
         waarde = object_.get(veld)
         reden = redenen.get(pad)
@@ -442,6 +475,7 @@ def _vul_in(
                 waarden["peildatum"] = dag
                 herkomst["peildatum"] = gegevens
         herkomst[pad] = gegevens
+    _kies_jaaromzet(opening, jaaromzet, herkomst, redenen.get("opening.omzet"), fouten)
     _terugvalvoorbehoud(waarden, start, gevuld)
     if fouten:
         raise ValueError("\n".join(fouten))

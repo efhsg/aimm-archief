@@ -234,8 +234,9 @@ _FINANCIALS: tuple[tuple[str, str, str, int], ...] = (
 # `bruto_schuld_totaal` staat ook per kwartaal in de feiten (spec 33, normalisatieversie 4):
 # alleen de openingsdatum gebruikt die. Een kwartaalsleutel koppelt nooit aan een boekjaar, dus
 # de jaareinden en de afleiding van `bruto_schuld_zonder_leases` lezen alleen de jaarsectie.
-# Een onleesbare kwartaalwaarde ervan (zoals "N/A") ontbreekt: de levering bleef daarvoor
-# geldig, en de opening valt dan terug op het boekjaareinde.
+# Een onleesbare kwartaalwaarde ervan (zoals "N/A") of een zonder bruikbare sectievaluta
+# ontbreekt: de levering bleef daarvoor geldig, en de opening valt dan terug op het
+# boekjaareinde (`quarter_balance_keys` houdt de sleutel wel).
 _QUARTER_OPTIONAL = frozenset({"bruto_schuld_totaal"})
 _FINANCIAL_PERIODS: tuple[tuple[str, FinancialPeriodKind], ...] = (
     ("yearly", "boekjaar"),
@@ -264,21 +265,12 @@ def _fundamentals(payload: object, _: str) -> NormalizedFacts:
                 if not isinstance(row, dict):
                     raise InvalidDeliveryError(f"{row_where}: verwacht een object")
                 optional = kind == "kwartaal" and concept in _QUARTER_OPTIONAL
-                value = _optional_decimal(row, field, row_where) if optional else None
-                if not optional:
-                    value = _decimal(row, field, row_where)
-                if value is None:
-                    continue
-                found.append(
-                    FinancialObservation(
-                        concept=concept,
-                        period_kind=kind,
-                        provider_key=provider_key,
-                        value=value if factor == 1 else Decimal(0) - value,
-                        unit="bedrag",
-                        currency=_section_currency(section, where),
-                        source_path=f"{row_where}.{field}",
-                    )
+                found += _amount(
+                    (concept, section_name, field, factor),
+                    section,
+                    row,
+                    (kind, provider_key, row_where),
+                    optional=optional,
                 )
     shares = _object(payload, "outstandingShares", "outstandingShares")
     for period_name, kind in _SHARE_PERIODS:
@@ -309,12 +301,62 @@ def _fundamentals(payload: object, _: str) -> NormalizedFacts:
     return NormalizedFacts(financials=tuple(found))
 
 
-def _optional_decimal(row: Mapping[str, object], field: str, where: str) -> Decimal | None:
-    """Een getal, of None als het ontbreekt of onleesbaar is (zoals "N/A")."""
+def _amount(
+    mapping: tuple[str, str, str, int],
+    section: Mapping[str, object],
+    row: Mapping[str, object],
+    place: tuple[FinancialPeriodKind, date, str],
+    *,
+    optional: bool,
+) -> list[FinancialObservation]:
+    """De waarneming van één veld van een rij (`place`: soort, sleutel en vindplaats), of geen;
+    `optional`: een onleesbaar getal of een onbruikbare sectievaluta geeft geen waarneming in
+    plaats van een ongeldige levering."""
+    concept, section_name, field, factor = mapping
+    kind, provider_key, row_where = place
     try:
-        return _decimal(row, field, where)
+        value = _decimal(row, field, row_where)
+        if value is None:
+            return []
+        currency = _section_currency(section, f"Financials.{section_name}")
     except InvalidDeliveryError:
-        return None
+        if optional:
+            return []
+        raise
+    return [
+        FinancialObservation(
+            concept=concept,
+            period_kind=kind,
+            provider_key=provider_key,
+            value=value if factor == 1 else Decimal(0) - value,
+            unit="bedrag",
+            currency=currency,
+            source_path=f"{row_where}.{field}",
+        )
+    ]
+
+
+def quarter_balance_keys(payload_text: str) -> tuple[date, ...]:
+    """De sleutels van `Financials.Balance_Sheet.quarterly` in een fundamentals-levering, ook
+    van rijen zonder genormaliseerde post (spec 33: de nieuwste kwartaalbalans bepaalt de
+    openingsdatum). Een onleesbare levering of sleutel geeft niets."""
+    try:
+        payload = parse_payload(payload_text)
+    except InvalidDeliveryError:
+        return ()
+    financials = payload.get("Financials") if isinstance(payload, dict) else None
+    sheet = financials.get("Balance_Sheet") if isinstance(financials, dict) else None
+    quarterly = sheet.get("quarterly") if isinstance(sheet, dict) else None
+    if not isinstance(quarterly, dict):
+        return ()
+    keys: list[date] = []
+    for key, row in quarterly.items():
+        if isinstance(row, dict) and _DATE.fullmatch(key):
+            try:
+                keys.append(date.fromisoformat(key))
+            except ValueError:
+                continue
+    return tuple(sorted(keys))
 
 
 def _object(parent: Mapping[str, object], name: str, where: str) -> Mapping[str, object]:
