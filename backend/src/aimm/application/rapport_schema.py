@@ -542,6 +542,16 @@ def _koersbereik(ctx: _Context) -> Data | None:
     }
 
 
+def _betaald_dividend(ctx: _Context, dividend: Document) -> tuple[str | None, list[int]]:
+    """Het gerealiseerde jaartotaal en zijn vindplaats rechtstreeks uit het runsnapshot."""
+    if dividend.get("grondslag") == "gerealiseerd":
+        label = str(dividend.get("periode", "")).removeprefix("FY")
+        for waarde in _boekjaarwaarden(ctx, "betaald_dividend"):
+            if waarde.period and waarde.period.label == label and waarde.currency == ctx.valuta:
+                return ctx.geld(float(waarde.value)), ctx.bronnen.snapshotwaarde(waarde)
+    return None, []
+
+
 def _uitkering(ctx: _Context) -> Data:
     """Netto uitkeringsrendement uit `uitkeringsrendement` van de run, of status met reden."""
     gegevens = _object(ctx.uitvoer.get("uitkeringsrendement"), "uitkeringsrendement")
@@ -553,17 +563,25 @@ def _uitkering(ctx: _Context) -> Data:
         onderdeel = gegevens.get(veld)
         if isinstance(onderdeel, dict):
             refs += ctx.bronnen.analist(onderdeel.get("bron"))
-    if not totaal.bruikbaar or totaal.waarde is None:
-        return {"total": None, "reason": totaal.kort(), "source_refs": sorted(set(refs))}
-    totaaldoc = _object(gegevens["totaal"], "totaal")
+    dividendbron = _object(gegevens.get("dividend"), "dividend")
+    betaald, dividendrefs = (
+        _betaald_dividend(ctx, dividendbron) if dividend.bruikbaar else (None, [])
+    )
+    refs += dividendrefs
+    totaaldoc = _object(gegevens["totaal"], "totaal") if totaal.bruikbaar else dividendbron
+    lacunes = _lijst(ctx.waarden.get("beslissende_lacunes", []), "beslissende_lacunes")
     return {
-        "total": totaal.waarde,
-        "total_label": procent(totaal.waarde),
-        "period": str(totaaldoc.get("periode")),
-        "basis": str(totaaldoc.get("grondslag")),
-        "dividend": dividend.waarde,
+        "total": totaal.waarde if totaal.bruikbaar else None,
+        "total_label": procent(totaal.waarde)
+        if totaal.bruikbaar and totaal.waarde is not None
+        else None,
+        "reason": " ".join((totaal.kort(), *(str(r) for r in lacunes))),
+        "period": str(totaaldoc.get("periode") or ""),
+        "basis": str(totaaldoc.get("grondslag") or ""),
+        "dividend": dividend.waarde if dividend.bruikbaar else None,
+        "dividend_paid_label": betaald,
         "dividend_reason": None if dividend.bruikbaar else dividend.kort(),
-        "buyback": netto.waarde,
+        "buyback": netto.waarde if netto.bruikbaar else None,
         "buyback_reason": None if netto.bruikbaar else netto.kort(),
         "source_refs": sorted(set(refs)),
     }
@@ -1986,6 +2004,12 @@ def _kasbrugtoets(ctx: _Context) -> Data:
         )
     redenen = "; ".join(str(r) for r in _lijst(toets.get("redenen", []), "redenen"))
     extra = []
+    vindplaats = toets.get("modelvindplaats")
+    if isinstance(vindplaats, str) and vindplaats.strip():
+        refs = ctx.bronnen.analist(vindplaats)
+        extra.append("Gelijke kasbasis " + " ".join(f"[{n}]" for n in refs))
+        if not redenen:
+            redenen = vindplaats
     for sleutel, naam in (
         ("vrije_kasstroom_onderneming", "Onderneming F"),
         ("definitieverschil", "Definitieverschil"),

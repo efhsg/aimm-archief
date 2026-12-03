@@ -229,7 +229,7 @@ def uitvoer(
             snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot)
             passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)
             documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
-        prompt = vraag(snapshot, profiel, passages, documenten)
+        prompt = vraag(snapshot, profiel, passages, documenten, snapshotwaarden)
         basis: Document | None = None
         for poging in range(3):
             schema = SCHEMA if basis is None else eerste_analyse_herstel.SCHEMA

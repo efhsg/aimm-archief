@@ -49,6 +49,8 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 ## Na de MVP
 
+- [ ] **Eerste analyse levert ook de rapportinvoer (26).** Herstel behouden; schema-afhandeling en promptasserties uitgesplitst voor de twee resterende lintmeldingen. Uitvoeringsbewijs van de server staat open. [Spec](../.ai/features/26-eerste-analyse-voor-het-rapport/spec.md) · [Bouwverslag](../.ai/features/26-eerste-analyse-voor-het-rapport/implementation/report.md)
+
 - [x] Gereleased van 25 tot en met 30 november (runs 201–248, onder meer R1, R2-rapport, documentactualiteit, kasbrugtoets, gevoeligheidsraster, aanbevelingsopdracht en bugfixes 01–03): één regel per item in het [archief](aimm_todo_archief.md#na-de-mvp--gereleased-25-tot-en-met-30-november).
 
 - [x] **Bugfix 04 — zoekbeurt voor de actualiteit.** De aanbevelingsopdracht zoekt alleen de perioden van de actualiteit en doet één extra zoekbeurt voor wat dan nog ontbreekt; nu mislukt ze en mist het rapport Kwaliteit, Kans, Risico en Volgmoment. [Rapport](../.ai/bugfix/.archive/04-zoekbeurt-actualiteit/report.md)
@@ -99,7 +101,6 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **23 Gerichte herstelbeurt bij Eerste analyse.** Gebouwd; R1-F1/R1-F2 en R2-F1 hersteld: getaltypen behouden, ontbrekend jaar en basisscenario per veldpad aanvullen; 32 betrokken tests en bestandscontroles geslaagd bij R2-F1. Acceptatievoorbereiding uit bouw #4841 behouden. Volledige `check.sh` en PostgreSQL-integratiesuite blijven bij de server. [Bouwverslag](../.ai/features/.archive/23-gerichte-herstelbeurt/implementation/report.md)
 - [ ] **24 Analyse altijd bruikbaar.** Gebouwd: lacunes als toelichting in rekenversie 10, modelzoneredenen in de bestaande herstelbeurt en inkorten van rapporttekst. 87 betrokken tests en bestandscontroles geslaagd; Ahold-replay geeft VERKOPEN met rapport. [Bouwverslag](../.ai/features/.archive/24-analyse-altijd-bruikbaar/implementation/report.md)
 - [ ] **25 Aanbeveling na de eerste analyse.** R1-F1/R1-F2 en de PDF-onderbouwing behouden. Nieuwe PDF-uitleestest volgt de bestaande omgevingsvoorwaarde: lokaal 8 rapporttests geslaagd en 7 overgeslagen zonder pdftotext; beide nieuwe PDF-gevallen daadwerkelijk geslaagd in de testimage. Strikte typen: 97 bronbestanden zonder fouten. [Bouwverslag](../.ai/features/.archive/25-aanbeveling-na-eerste-analyse/implementation/report.md)
-- [ ] **26 Eerste analyse levert ook de rapportinvoer.** Spec klaar, door specreview 293. [Spec](../.ai/features/26-eerste-analyse-voor-het-rapport/spec.md)
 - [ ] **27 Rapport zonder placeholders.** Gebouwd: gewone ontbreekredenen, krimpende lege vakken, volledige voorbehouden en passende kolomkoppen; vaste Ahold-proef bij `tekstruimte`. [Bouwverslag](../.ai/features/.archive/27-rapport-zonder-placeholders/implementation/report.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).

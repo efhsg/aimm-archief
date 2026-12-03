@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import TypeAdapter
 
 from aimm.analytics.contracts import Invoer
-from aimm.analytics.run_contracts import Beslisprofiel
+from aimm.analytics.run_contracts import Beslisprofiel, RapportAanvullingen, SnapshotInvoer
 from aimm.evidence.contracts import DocumentPassage, Snapshot
 
 SCHEMA: dict[str, object] = {
@@ -29,13 +29,12 @@ K_E_ZOEKINTERVAL_INSTRUCTIE = (
 )
 
 
-def vraag(
-    snapshot: Snapshot,
-    profiel: Beslisprofiel,
-    passages: tuple[tuple[DocumentPassage, UUID], ...],
-    documenten: dict[str, str],
-) -> str:
+def aannamevorm() -> dict[str, object]:
+    """Rekencontract en optionele rapportinvoer, ook voor gerichte aanvullingen."""
     vorm = TypeAdapter(Invoer).json_schema()
+    aanvullingen = TypeAdapter(RapportAanvullingen).json_schema()
+    vorm["properties"].update(aanvullingen["properties"])
+    vorm["$defs"].update(aanvullingen["$defs"])
     vorm["properties"]["k_e_zoekinterval"] = {
         "type": "object",
         "properties": {
@@ -59,6 +58,21 @@ def vraag(
         "additionalProperties": False,
         "description": "Dividendvloer per gewoon aandeel; de kern vermenigvuldigt met aandelen.",
     }
+    vorm["$defs"]["Kasbasis"]["properties"]["vindplaats"]["description"] = (
+        "Noem de snapshotherkomst (begrip, boekjaar, bron en vindplaats) van kascapex, "
+        "rente en leases buiten CFO en de al in model-CFO verwerkte rentelast. "
+        "Onderbouw de gelijke definitie met het gerealiseerde boekjaar; motiveer de prognose."
+    )
+    return vorm
+
+
+def vraag(
+    snapshot: Snapshot,
+    profiel: Beslisprofiel,
+    passages: tuple[tuple[DocumentPassage, UUID], ...],
+    documenten: dict[str, str],
+    snapshotinvoer: SnapshotInvoer,
+) -> str:
     return (
         "Stel de eerste fundamentele analyse in het Nederlands op uit deze snapshotwaarden. "
         "Geef alleen JSON met aannames_json: een string met het volledige JSON-aannamebestand. "
@@ -87,11 +101,48 @@ def vraag(
         "samen 1. Omhul elk scenario met waarde en reden, en elk gewicht met waarde en reden. "
         "Motiveer de methode met waarde en reden; de huidige kern gebruikt FCFE/perpetuiteit. "
         "H is standaard vijf jaar; N minstens H, met N jaarinvoeren en N+1 buffers. "
-        "Motiveer aannames; alleen de hooguit drie dragende aannames en de gewichten noemen "
-        "hun bron (document en pagina of passage) in de reden. Gebruik de snapshotherkomst "
+        "Motiveer aannames; de hooguit drie dragende aannames, de gewichten en de "
+        "rapportinvoer noemen hun bron (document en pagina of passage) in de reden. "
+        "Schrijf bedragen in redenen leesbaar, bijvoorbeeld '€ 4,79 mrd', "
+        "terwijl numerieke invoervelden de ongeronde hele valuta-eenheden behouden. "
+        "Gebruik de snapshotherkomst "
         "en aanbevelingspassages als die er zijn. Ontbrekende gegevens worden expliciete "
         "analistenaannames met reden, geen verzonnen bedrijfsfeiten. "
-        "Je doel is een bruikbare modelzone. Voorbehouden blijven als beslissende_lacunes "
+        "Je doel is een bruikbare modelzone én een rapport dat de belegger koopwaardering, "
+        "kasbrug en aandeelhoudersrendement toont. Kies per scenario een verkoopmaatstaf "
+        "met multiple als het snapshot een historie draagt; onderbouw de multiple met "
+        "die historische band en verklaar een keuze erbuiten. Voor EV/EBITDA lever je "
+        "verkoopaanname met naam en ev_ebitda, omhuld met waarde en bronreden, en "
+        "ev_posten met beide snapshotverwijzingen naar kortlopende_beleggingen en "
+        "minderheidsbelangen uit het laatste afgesloten boekjaar. "
+        "Gebruik boekjaarhistorie: de bestaande snapshotwaarden met jaarultimo-slotkoersen "
+        "en hun herkomst. Leid daarmee de historische multipleband af op dezelfde definitie. "
+        "Lever de aanvullende rapportvelden uit de aannamevorm waar het snapshot ze draagt: "
+        "uitkeringen, alternatieven en historische_kasbasis per boekjaarlabel. "
+        "Vul jaren.kasbasis in alle scenariojaren, ook op H, met een vindplaats uit de "
+        "snapshotherkomst en onderbouw de prognose op dezelfde kasdefinitie. "
+        "Laat de kasstroom voor aandeelhouders in jaar 1 van basis aansluiten op het laatste "
+        "gerealiseerde boekjaar: CFO minus kascapex, betaalde rente en leasebetalingen buiten "
+        "CFO. Voorkom dubbele aftrek van rente en leases die al in CFO zitten. "
+        "Bij meer dan 10% afwijking verklaart kasbrugafwijking met waarde true en reden "
+        "waarom, met bron; motiveer daarbij ook nieuwe schuld en aflossing. "
+        "Gebruik voor gerealiseerd dividend de ongeronde betaald_dividend-waarde uit het "
+        "snapshot over het laatste boekjaar, met de exacte periode en vindplaats. "
+        "Uitkeringen.dividend.bedrag is per aandeel: deel een totaal door de bijbehorende "
+        "aandelenstand uit het snapshot en noem totaal, deler en herkomst in de reden; "
+        "rond de numerieke waarde niet af voor weergave. Inkoop en uitgifte zijn totalen. "
+        "Lever aanvullende bedragen en rendementen als JSON-getallen, nooit als strings. "
+        "De snapshotpost inkoop_eigen_aandelen kan netto-inkoop zijn: neem de brondefinitie "
+        "over. Bruto-inkoop en uitgifte krijgen elk hun eigen bedrag en vindplaats als het "
+        "snapshot die draagt. Is alleen netto-inkoop bekend, laat bruto-inkoop open en "
+        "meld in beslissende_lacunes waarom, met netto-bedrag, periode en bron; neem geen "
+        "uitgifte van nul aan om netto als bruto voor te stellen. "
+        "Onderbouw beurswaarde op de koersdatum van P0 met snapshotkoers en aandelen. "
+        "Vul alternatieven met de brongebonden rente of rendementen uit het snapshot, "
+        "inclusief valuta, peildatum en vergelijkingsbasis; verzin geen looptijd, "
+        "vervaldatum of historische rendementen. Een niet gedragen aanvullend veld wordt "
+        "expliciete analistinvoer met reden of blijft weg; leg wat niet lukte met reden "
+        "vast in beslissende_lacunes. Voorbehouden blijven als beslissende_lacunes "
         "zichtbaar en blokkeren de uitkomst niet. AIMM geeft een onbruikbare modelzone "
         "met haar redenen terug in de gerichte herstelbeurt; onderbouw passende aannames. "
         "Stresspad en core_fcfe_referentie vereisen waarde en reden. "
@@ -101,8 +152,9 @@ def vraag(
         + json.dumps(
             {
                 "snapshot": asdict(snapshot),
+                "boekjaarhistorie": snapshotinvoer.historie,
                 "beslisprofiel": asdict(profiel),
-                "aannamevorm": vorm,
+                "aannamevorm": aannamevorm(),
                 "eenheden": {
                     "bedrag": (
                         "opening.omzet/cash/bruto_schuld/werkkapitaal; bufferpad; "

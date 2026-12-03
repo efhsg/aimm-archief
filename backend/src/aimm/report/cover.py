@@ -729,15 +729,24 @@ def _payout(r: Data, p: Pen) -> None:
     left, right = 56.0, 426.0
     refs = citation_text(r.get("source_refs", []))
     if r["total"] is None:
-        p.text("Terug aan aandeelhouders", left, 580, 370, 12, "semi", TEXT2, maxh=16)
+        head = "Terug aan aandeelhouders"
+        if r.get("period"):
+            head += " · " + r["period"]
+        p.text(head + (" " + refs if refs else ""), left, 580, 370, 12, "semi", TEXT2, maxh=32)
+        dividend = r.get("dividend")
+        if dividend is not None:
+            label = "dividend " + _one_decimal(dividend)
+            if r.get("dividend_paid_label"):
+                label += " · betaald " + r["dividend_paid_label"]
+            p.text(label, left, 616, 370, MIN_SIZE, color=BRAND, maxh=28)
         p.text(
             r["reason"] + (" " + refs if refs else ""),
             left,
-            600,
+            648 if dividend is not None else 616,
             370,
             MIN_SIZE,
             color=TEXT2,
-            maxh=56,
+            maxh=66,
         )
         return
     head = f"Terug aan aandeelhouders · {r['period']} · {r['basis']}" + (" " + refs if refs else "")
@@ -756,7 +765,8 @@ def _payout(r: Data, p: Pen) -> None:
     parts = [
         (
             "dividend "
-            + (_one_decimal(dividend) if dividend is not None else str(r["dividend_reason"])),
+            + (_one_decimal(dividend) if dividend is not None else str(r["dividend_reason"]))
+            + (" · betaald " + r["dividend_paid_label"] if r.get("dividend_paid_label") else ""),
             BRAND,
         ),
         (

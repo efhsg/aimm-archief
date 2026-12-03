@@ -16,6 +16,7 @@ from uuid import uuid4
 
 import pytest
 from rapport_fixture import ADVIESTEKSTEN, KOERSDATUM, rapportinvoer, run_document
+from test_eerste_analyse import rapportproef
 
 from aimm.analytics._run_input import rekeninvoer
 from aimm.analytics.run_contracts import Document
@@ -37,6 +38,39 @@ def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
     eerste, tweede = render(schema8(invoer)), render(schema8(invoer))
     assert eerste == tweede
     assert eerste.count(b"/Type /Page\n") + eerste.count(b"/Type /Page ") == 5
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
+@pytest.mark.parametrize("alleen_netto", [False, True])
+def test_pdf_behoudt_dividend_en_vindplaats_kasbasis_van_eerste_analyse(
+    alleen_netto: bool, tmp_path: Path
+) -> None:
+    env, data = rapportproef(alleen_netto=alleen_netto)
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    rapportdata = schema8(
+        replace(rapportinvoer(), run=env.runs[-1], snapshot=env.snapshot, aanbeveling=None)
+    )
+    pdf = tmp_path / "eerste-analyse.pdf"
+    pdf.write_bytes(render(rapportdata))
+    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
+        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    pdf.with_suffix(".txt").write_text(tekst)
+    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
+    assert "Terug aan aandeelhouders" in paginas[0] and "2025" in paginas[0]
+    assert "dividend" in paginas[0] and "betaald €1.045.000.123,45" in paginas[0]
+    assert all(f"[{ref}]" in paginas[0] for ref in rapportdata["cover"]["payout"]["source_refs"])
+    assert "Proefjaarverslag p. 10" in paginas[4]
+    assert "Gelijke kasbasis [" in paginas[3]
+    if alleen_netto:
+        assert "alleen netto-inkoop" in paginas[0] and "Bruto-inkoop open" in paginas[0]
+    else:
+        assert "aansluitend" in paginas[3]
+        assert "Proefjaarverslag p. 10, snapshot 2025" in paginas[3]
 
 
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
