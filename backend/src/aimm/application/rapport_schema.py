@@ -2036,6 +2036,19 @@ def _kasbrugtoets(ctx: _Context) -> Data:
         for r in rijen
     ]
     echt = _object(toets.get("gerealiseerd", {}), "gerealiseerd")
+    resultaat = (
+        " · ".join(
+            f"{naam} {ctx.geld(waarde)}"
+            for naam, getoond in (
+                ("Gerealiseerd", echt.get("waarde")),
+                ("Basis J1", toets.get("basis_j1")),
+                ("Verschil", toets.get("verschil")),
+            )
+            if (waarde := getal(getoond)) is not None
+        )
+        if rijen
+        else ""
+    )
     if rijen:
         regels.append(
             {
@@ -2069,6 +2082,7 @@ def _kasbrugtoets(ctx: _Context) -> Data:
         "/ Basis J1 / verschil",
         "rows": [],
         "comparison": regels,
+        "resultaat": resultaat,
         "note": (
             str(toets.get("status", "niet van toepassing"))
             + " · "

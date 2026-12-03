@@ -803,6 +803,12 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
     return env, data
 
 
+def rapportantwoorden(data: Document) -> list[Document]:
+    eerste = deepcopy(data)
+    verklaring = eerste.pop("kasbrugafwijking", None)
+    return [eerste, wijzigingen(("kasbrugafwijking", verklaring))] if verklaring else [eerste]
+
+
 def ahold_rapportproef() -> tuple[Omgeving, Document]:
     """Twee boekjaren, € 1,07 mrd betaald dividend en een latere rendementsbron."""
     env, data = rapportproef(alleen_netto=True)
@@ -924,17 +930,18 @@ def test_eerste_analyse_levert_rapportinvoer_tot_in_het_rapport(alleen_netto: bo
             "eodhd", "jaarultimolevering", "Proefkoers 2025", Decimal("31.25"), date(2025, 12, 26)
         )
     }
-    env.uitvoer = [data]
+    env.uitvoer = rapportantwoorden(data)
 
     def schrijf(schema: dict[str, object], vraag: str) -> HeadlessReading:
-        _controleer_rapportopdracht(vraag)
+        if not env.vragen:
+            _controleer_rapportopdracht(vraag)
         return env.beurt(schema, vraag)
 
     env.schrijver.read_json.side_effect = schrijf
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
-    assert len(env.vragen) == len(env.runs) == 1
-    run = env.runs[0]
+    assert len(env.vragen) == len(env.runs) == (2 if alleen_netto else 1)
+    run = env.runs[-1]
     aanvullend = cast(Document, run.opgeloste_invoer["aanvullend"])
     for veld in ("uitkeringen", "alternatieven", "historische_kasbasis"):
         assert aanvullend[veld] == data[veld]
@@ -997,7 +1004,12 @@ def test_herstel_vult_bovengrens_van_gemotiveerd_interval_aan() -> None:
 def test_leasegrondslag_herstelt_tot_bruikbare_verkoop_per_scenario() -> None:
     env, data = ahold_rapportproef()
     cast(Document, cast(Document, data["methode"])["waarde"])["leases"] = "operationeel"
-    env.uitvoer = [data, wijzigingen(("methode.leases", "financiering"))]
+    eerste = deepcopy(data)
+    verklaring = eerste.pop("kasbrugafwijking")
+    env.uitvoer = [
+        eerste,
+        wijzigingen(("methode.leases", "financiering"), ("kasbrugafwijking", verklaring)),
+    ]
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     assert len(env.runs) == 2 and len(env.vragen) == 2
@@ -1014,6 +1026,77 @@ def test_leasegrondslag_herstelt_tot_bruikbare_verkoop_per_scenario() -> None:
     for scenario in cast(list[Document], run.uitvoer["scenarios"]):
         assert cast(Document, scenario["gekozen_verkoop"])["status"] == "bruikbaar"
         assert cast(Document, scenario["horizonbrug"])["operationele_leases"] is False
+    assert env.dossier.analytics.herhaal(run.id) == ()
+
+
+def kasbrug5045() -> tuple[Omgeving, Document]:
+    env, data = rapportproef(alleen_netto=True)
+    for scenario in cast(list[Document], data["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            jaar["cashcorrectie"] = -395640000
+    data["kasbrugafwijking"] = {
+        "waarde": True,
+        "reden": "€ 1,3 mrd ligt binnen 10% van € 2,22 mrd; Proefjaarverslag p. 10.",
+    }
+    return env, data
+
+
+def kasbrugfeedback(vraag: str) -> Document:
+    tekst = vraag.rsplit("Berekende kasbrug voor herstel:\n", 1)[1]
+    return lees_document(tekst.split("\nEinde berekende kasbrug.", 1)[0])
+
+
+@pytest.mark.parametrize("variant", ["verklaren", "aansluiten", "ontbreekt", "achterhaald"])
+def test_kasbrug5045_herstelt_op_berekende_bedragen_en_bewaart_geen_oude_tekst(
+    variant: str,
+) -> None:
+    env, data = kasbrug5045()
+    fout = cast(Document, data["kasbrugafwijking"])["reden"]
+    verklaring: Document = {
+        "waarde": True,
+        "reden": "€ 920 mln lagere overige kasinstroom verklaart € 1,3 mrd tegenover "
+        "€ 2,22 mrd; Proefjaarverslag p. 10, kasstroomoverzicht. Capex, rente en leases "
+        "blijven gelijk; er is geen nieuwe nettoschuld.",
+    }
+    tweede = wijzigingen()
+    if variant in ("verklaren", "achterhaald"):
+        tweede = wijzigingen(("kasbrugafwijking", verklaring))
+    if variant in ("aansluiten", "achterhaald"):
+        correctie = 524360000 if variant == "aansluiten" else -195640000
+        tweede = wijzigingen(("scenarios[basis].jaren[1].cashcorrectie", correctie))
+        if variant == "achterhaald":
+            tweede = wijzigingen(
+                ("scenarios[basis].jaren[1].cashcorrectie", correctie),
+                ("kasbrugafwijking", verklaring),
+            )
+    env.uitvoer = [data, tweede, wijzigingen()]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    feedback = kasbrugfeedback(env.vragen[1])
+    assert cast(Document, feedback["gerealiseerd"])["waarde"] == Decimal(2220000000)
+    assert feedback["basis_j1"] == Decimal(1300000000) and feedback["verschil"] == Decimal(
+        -920000000
+    )
+    assert cast(list[Document], feedback["verschilposten"])[0]["naam"] == "Overige niet-kasposten"
+    assert "Proefjaarverslag p. 10" in str(feedback["vindplaatsen"])
+    assert cast(Document, env.runs[0].uitvoer["kasbrugtoets"])["duiding"] == "onverklaard"
+    run = env.runs[-1]
+    toets = cast(Document, run.uitvoer["kasbrugtoets"])
+    assert toets["duiding"] == {"verklaren": "verklaard", "aansluiten": "aansluitend"}.get(
+        variant, "onverklaard"
+    )
+    if variant == "verklaren":
+        assert toets["redenen"] == [verklaring["reden"]]
+    else:
+        assert "kasbrugafwijking" not in run.aannames
+    if variant == "achterhaald":
+        assert kasbrugfeedback(env.vragen[2])["basis_j1"] == Decimal(1500000000)
+        assert toets["verschil"] == Decimal(-720000000)
+    rapport = schema8(replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None))
+    assert str(fout) not in str(rapport)
+    if variant in ("ontbreekt", "achterhaald"):
+        assert str(verklaring["reden"]) not in str(rapport)
+        assert "onverklaard" in rapport["company_page"]["cash_bridge"]["note"]
     assert env.dossier.analytics.herhaal(run.id) == ()
 
 

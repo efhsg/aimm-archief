@@ -1,54 +1,41 @@
-# Bouwverslag — Typecontrole en bestaande verkoopvormen
+# Bouwverslag — PLR1714 in de kasbrugkoppeling
 
-Deze stap behandelt de rode typecontrole en de gemelde integratiefout. De eerdere
-herstelacties voor rapportinvoer blijven behouden; de spec is niet gewijzigd.
+Deze stap voegt de twee ongelijkheidsvergelijkingen voor de verklaringreden samen tot
+`reden not in (vorige_reden, self.vooraf)`. De controle op dezelfde berekende kasbrug blijft
+ongewijzigd. De redenen zijn JSON-waarden; de huidige reden is hier al als niet-lege string
+herkend. Een tuple behoudt de gelijkheidsvergelijking zonder hashbaarheid van eerdere
+JSON-waarden te vereisen. Er is geen automatische onveilige formatterfix gebruikt.
 
-## Herstel en gericht bewijs
+## Vereiste en behouden bewijs
 
-| Onderdeel | Wijziging in deze stap | Gericht bewijs |
-|---|---|---|
-| Dividendblok, R1-F1 | De renderer toetst de lokale variabele `betaald` voordat hij haar aan de dividendtekst toevoegt. Daardoor wordt dezelfde waarde vernauwd die in de tekst wordt gebruikt; `None` kan niet meer de rechteroperand van de stringoptelling zijn. De zichtbaarheid van het jaardividend en de rendementsdatumcontrole veranderen niet. | De servertypecontrole meldde precies deze optelling. De bestaande PDF-tests met betaald dividend, zonder bruikbaar rendement en met alleen netto-inkoop blijven behouden. De typecontrole na deze wijziging is nog niet uitgevoerd door deze stap. |
-| Bestaande verkoopvormen, R1-F2 | `_verkoopmultiple` zoekt eerst of de maatstaf EV/EBITDA of P/FCFE is. Economische verkoop en een vast bedrag per aandeel leveren voor deze uitlezing `None` op. De nieuwe multiplesamenvatting kan daardoor ook deze bestaande runs doorgeven aan het rapport, zonder een dictionariesleutel voor een niet-bestaande multiple op te vragen. De eigen verkoopwaardering blijft behouden. | `test_rapport_behoudt_verkoop_zonder_multiple` volgt beide bestaande verkoopvormen via berekende run, schema 8 en PDF. Hij toetst behoud van de verkoopvorm, bruikbare gekozen verkoop, afwezigheid van een verzonnen multiplekeuze en identieke PDF-bytes bij herhaling. Zonder het herstel eindigt de schema-opbouw met een onbekende dictionariesleutel. |
+Voor R1-F5 blijft gelden dat een verklaring nieuw moet zijn ten opzichte van zowel de vorige
+als de vooraf geschreven tekst, en bij de actuele berekening moet horen. De bestaande test
+`test_kasbrug5045_herstelt_op_berekende_bedragen_en_bewaart_geen_oude_tekst` behoudt alle vier
+varianten: verklaren, aansluiten, ontbreekt en achterhaald. De bestaande PDF-test blijft
+bedragen, afwijkende toetsstatus, onverklaarde duiding en afwezigheid van de onjuiste tekst eisen.
 
-## Verband met de gemelde integratiefout
-
-`test_api_202_404_en_rapport_na_mislukte_herpoging` maakt een run met economische verkoop
-en vraagt daarna een PDF op. `verkoopsoort` levert daarvoor de tekst `economisch` op.
-De toegevoegde multiplesamenvatting gaf die tekst door aan een dictionary met uitsluitend
-EV/EBITDA en P/FCFE als sleutels. Dezelfde fout bestond voor `bedrag per aandeel`.
-Dit is uit de gelezen callpath afgeleid. Het aangeleverde staartlog bevat alleen de naam van
-de mislukte integratietest, geen volledige traceback; de foutuitkomst na dit herstel blijft
-onbekend tot de server opnieuw uitvoert.
-
-De bestaande integratietest is niet aangepast: hij blijft HTTP 200 voor het rapport eisen,
-ook na een mislukte nieuwe aanbevelingspoging, met behoud van dezelfde aanbeveling en PDF.
-De bestaande tests voor EV/EBITDA, historische leasegrondslag, intervalherstel, kasbrugverklaring
-en leesbare bronnen blijven eveneens behouden.
+Er zijn geen verwachtingen gewijzigd of nieuwe gedragstests toegevoegd voor deze equivalente
+schrijfwijze. De eerdere herstelacties R1-F1 t/m R1-F5 blijven behouden. De spec is niet gewijzigd.
 
 ## Gewijzigde bestanden
 
-- `backend/src/aimm/report/cover.py`: vernauwing van de lokale optionele dividendtekst.
-- `backend/src/aimm/application/rapport_schema.py`: multiple-uitlezing beperkt tot de twee ondersteunde multiplemaatstaven.
-- `backend/tests/test_rapport.py`: regressie voor economische verkoop en een vast verkoopbedrag.
+- `backend/src/aimm/application/eerste_analyse.py`: samengevoegde vergelijking.
 - `project/aimm_todo.md` en dit verslag: administratie van deze stap.
 
 ## Uitvoering en open bewijs
 
 De aangeleverde servercontrole
-`sh scripts/check.sh 62b5f8193629153969391dbe88845899a8916ef2` meldt exitstatus 1 door
-één mypy-fout in het dividendblok; formattering en linting waren daarin groen.
-De aangeleverde integratie-uitvoer meldt 84 geslaagde tests en één mislukte test.
-Een afzonderlijk logpad en de volledige traceback zijn niet meegeleverd.
-Dit zijn resultaten van vóór het huidige herstel.
+`sh scripts/check.sh 7641e13e1f18b1ebd124f066f763b0491e8012b0` meldt exitstatus 1 door één
+PLR1714-melding. Een afzonderlijk logpad is niet meegeleverd.
 
-Volgens opdracht zijn in deze stap geen tests of controles gestart. De nieuwe regressie en
-de bestaande integratietest zijn dus nog niet door deze stap uitgevoerd; de server verzorgt dat.
+Volgens opdracht zijn in deze stap geen tests of controles gestart. Het resultaat na herstel
+blijft onbekend totdat de server ze uitvoert.
 
 Alleen formattering is uitgevoerd vanuit `backend/`:
 
 ```sh
-uv run --locked ruff format src/aimm/report/cover.py src/aimm/application/rapport_schema.py tests/test_rapport.py
+uv run --locked ruff format src/aimm/application/eerste_analyse.py
 ```
 
 Exitstatus 0. De uitvoer staat in de toolrespons; er is geen formatterlog aangemaakt.
-Dat is geen bewijs dat typecontrole, gedragstests of een nieuwe modelbeurt slagen.
+Dit is geen bewijs dat linting, typecontrole of gedragstests slagen.

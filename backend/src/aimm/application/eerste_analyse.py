@@ -4,13 +4,16 @@ import json
 import threading
 from contextlib import nullcontext
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Context, Decimal, localcontext
+from typing import cast
 from uuid import UUID, uuid4
 
-from aimm.analytics.run_contracts import Beslisprofiel, Document, Run, SnapshotInvoer
-from aimm.analytics.runs import los_op
+from aimm.analytics.contracts import Invoer
+from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, SnapshotInvoer
+from aimm.analytics.run_output import bereken_kasbrug
+from aimm.analytics.runs import json_tekst, los_op
 from aimm.application import eerste_analyse_herstel, use_cases
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, AdviesSchrijver
 from aimm.application.aanbevelingsopdracht import start_in_dossier
@@ -161,7 +164,9 @@ def _aannames(basis: Document, peildatum: str) -> Document:
     return aannames
 
 
-def _dividendschaal(aannames: Document, snapshot: SnapshotInvoer, profiel: Beslisprofiel) -> None:
+def _dividendschaal(
+    aannames: Document, snapshot: SnapshotInvoer, profiel: Beslisprofiel
+) -> tuple[Invoer, Document]:
     """Herken een evidente totaalschaal, los van de financierbaarheid van de run.
 
     Honderd jaaromzetten laat ook uitzonderlijke uitkeringen ruim toe. We toetsen
@@ -169,7 +174,7 @@ def _dividendschaal(aannames: Document, snapshot: SnapshotInvoer, profiel: Besli
     of een tweede snapshotoplosser. Dit is een schaalreferentie, geen dividendplafond
     voor de rekenkern; alleen gegenereerde eerste analyses doorlopen deze controle.
     """
-    invoer, _ = los_op(aannames, snapshot, profiel)
+    invoer, opgelost = los_op(aannames, snapshot, profiel)
     opening = invoer.opening
     fouten = []
     with localcontext(Context(prec=34)):
@@ -191,6 +196,7 @@ def _dividendschaal(aannames: Document, snapshot: SnapshotInvoer, profiel: Besli
                     )
     if fouten:
         raise ValueError("\n".join(fouten))
+    return invoer, opgelost
 
 
 def _afronden(dossier: Dossier, opdracht: EersteAnalyseOpdracht) -> Aanbevelingsopdracht | None:
@@ -205,6 +211,81 @@ def _afronden(dossier: Dossier, opdracht: EersteAnalyseOpdracht) -> Aanbevelings
         replace(opdracht, status="gereed" if run_id is not None else "mislukt", run_id=run_id)
     )
     return start_in_dossier(dossier, run_id, opdracht.provider) if run_id is not None else None
+
+
+def _kasbrugherstel(run: Run) -> str | None:
+    toets = run.uitvoer.get("kasbrugtoets")
+    if not isinstance(toets, dict) or toets.get("status") != "afwijkend":
+        return None
+    if toets.get("duiding") == "verklaard":
+        return None
+    rijen = cast(list[Document], toets.get("rijen", []))
+    posten = sorted(rijen, key=lambda r: abs(cast(Decimal, r["verschil"])), reverse=True)
+    herkomst = cast(Document, run.opgeloste_invoer["herkomst"])
+    return (
+        "Kasbrug groter dan 10%: onderstaande bedragen zijn ongerond berekend door AIMM "
+        "op de huidige aannames. De toetsstatus komt uit deze berekening, niet uit je tekst. "
+        "Stel de aannames gericht bij of geef een nieuwe kasbrugafwijking met waarde true "
+        "en een brongebonden reden die de berekende verschilposten verklaart. "
+        "Bij gewijzigde kasbrugcijfers beoordeel je eerst de nieuwe berekening; een eerdere "
+        "verklaring wordt dan niet overgenomen. Zonder verklaring komt de analyse gereed "
+        "met de duiding onverklaard.\nBerekende kasbrug voor herstel:\n"
+        + json_tekst(
+            {
+                "boekjaar": toets.get("boekjaar"),
+                "status": toets.get("status"),
+                "gerealiseerd": toets.get("gerealiseerd"),
+                "basis_j1": toets.get("basis_j1"),
+                "verschil": toets.get("verschil"),
+                "verschilposten": cast(list[Json], posten),
+                "vindplaatsen": {
+                    "boekjaar": toets.get("herkomst"),
+                    "modelkasbasis": toets.get("modelvindplaats"),
+                    "modelaannames": {
+                        pad: bron
+                        for pad, bron in herkomst.items()
+                        if pad.startswith("scenarios[basis].jaren[1]")
+                    },
+                },
+            }
+        )
+        + "\nEinde berekende kasbrug."
+    )
+
+
+def _kasbrugbasis(toets: Document) -> Document:
+    """Vergelijk berekening én bronnen; de vrije toelichting bepaalt de basis niet."""
+    return {k: v for k, v in toets.items() if k not in ("duiding", "redenen")}
+
+
+@dataclass(slots=True)
+class _KasbrugContext:
+    feedback: Document | None = None
+    bevestigd: tuple[Document, Json] | None = None
+    vooraf: Json = None
+
+    def voorbereiden(
+        self, aannames: Document, vorige: Json, snapshot: SnapshotInvoer, profiel: Beslisprofiel
+    ) -> None:
+        verklaring = aannames.pop("kasbrugafwijking", None)
+        invoer, opgelost = _dividendschaal(aannames, snapshot, profiel)
+        if self.feedback is None:
+            self.vooraf = verklaring.get("reden") if isinstance(verklaring, dict) else None
+            return
+        if not _met_reden(verklaring) or _waarde(verklaring) is not True:
+            return
+        actueel = _kasbrugbasis(bereken_kasbrug(invoer, opgelost))
+        reden = cast(Document, verklaring)["reden"]
+        vorige_reden = vorige.get("reden") if isinstance(vorige, dict) else None
+        if reden not in (vorige_reden, self.vooraf) and actueel == _kasbrugbasis(self.feedback):
+            self.bevestigd = actueel, deepcopy(verklaring)
+        if self.bevestigd == (actueel, verklaring):
+            aannames["kasbrugafwijking"] = verklaring
+
+    def beoordeel(self, run: Run) -> str | None:
+        toets = run.uitvoer.get("kasbrugtoets")
+        self.feedback = toets if isinstance(toets, dict) else None
+        return _herstelreden(run)
 
 
 def _herstelreden(run: Run) -> str | None:
@@ -224,6 +305,9 @@ def _herstelreden(run: Run) -> str | None:
                 f"Verkoopwaardering {scenario.get('rol')} niet bruikbaar: "
                 + json.dumps(verkoop, default=str, ensure_ascii=False)
             )
+    kasbrug = _kasbrugherstel(run)
+    if kasbrug:
+        redenen.append(kasbrug)
     return "\n".join(redenen) if redenen else None
 
 
@@ -251,6 +335,7 @@ def uitvoer(
             documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
         prompt = vraag(snapshot, profiel, passages, documenten, snapshotwaarden)
         basis: Document | None = None
+        kasbrug = _KasbrugContext()
         for poging in range(3):
             schema = SCHEMA if basis is None else eerste_analyse_herstel.SCHEMA
             beurt = schrijver.read_json(schema, prompt)
@@ -258,13 +343,14 @@ def uitvoer(
             if beurt.reason:
                 raise ValueError(beurt.reason)
             try:
+                vorige_verklaring = basis.get("kasbrugafwijking") if basis is not None else None
                 basis = (
                     eerste_analyse_herstel.lees_basis(beurt.output)
                     if basis is None
                     else eerste_analyse_herstel.pas_toe(basis, beurt.output)
                 )
                 aannames = _aannames(basis, snapshot.reference_date.isoformat())
-                _dividendschaal(aannames, snapshotwaarden, profiel)
+                kasbrug.voorbereiden(aannames, vorige_verklaring, snapshotwaarden, profiel)
                 with open_dossier() as dossier:
                     if dossier.eerste_analyses is None:
                         raise ValueError("Opdrachtopslag ontbreekt")
@@ -277,7 +363,7 @@ def uitvoer(
                         effect_id=opdracht.effect_id,
                         snapshot_id=opdracht.snapshot_id,
                     )
-                    herstel = _herstelreden(made.run)
+                    herstel = kasbrug.beoordeel(made.run)
                     bijgewerkt = replace(opdracht, cli_versie=versie, model=model)
                     if herstel and poging < 2:
                         dossier.eerste_analyses.bewaar(replace(bijgewerkt, run_id=made.run.id))

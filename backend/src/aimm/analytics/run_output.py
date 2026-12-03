@@ -119,6 +119,17 @@ def historische_waardering(rijen: tuple[Document, ...]) -> Document:
     }
 
 
+def bereken_kasbrug(invoer: Invoer, opgelost: Document) -> Document:
+    """Dezelfde kasbrug als runopslag, zonder opslag of het gevoeligheidsraster."""
+    with localcontext(Context(prec=34)):
+        return kasbrugtoets(
+            invoer,
+            document_van(bereken(invoer)),
+            _object(opgelost["aanvullend"]),
+            _object(opgelost["herkomst"]),
+        )
+
+
 def alle_normen(waarden: Document) -> Document:
     return {pad: waarden[pad] for pad in NORMEN if pad in waarden}
 

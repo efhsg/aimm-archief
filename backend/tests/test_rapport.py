@@ -16,7 +16,14 @@ from uuid import uuid4
 
 import pytest
 from rapport_fixture import ADVIESTEKSTEN, KOERSDATUM, rapportinvoer, run_document
-from test_eerste_analyse import ALTERNATIEFBRON, KASBRUGVERKLARING, ahold_rapportproef, rapportproef
+from test_eerste_analyse import (
+    ALTERNATIEFBRON,
+    KASBRUGVERKLARING,
+    ahold_rapportproef,
+    kasbrug5045,
+    rapportantwoorden,
+    rapportproef,
+)
 
 from aimm.analytics._run_input import rekeninvoer
 from aimm.analytics.run_contracts import Document
@@ -69,7 +76,7 @@ def test_pdf_behoudt_dividend_en_vindplaats_kasbasis_van_eerste_analyse(
     alleen_netto: bool, tmp_path: Path
 ) -> None:
     env, data = rapportproef(alleen_netto=alleen_netto)
-    env.uitvoer = [data]
+    env.uitvoer = rapportantwoorden(data)
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     rapportdata = schema8(
@@ -99,7 +106,7 @@ def test_pdf_behoudt_dividend_en_vindplaats_kasbasis_van_eerste_analyse(
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
 def test_pdf_toont_jaardividend_lange_kasbrug_en_leesbare_alternatiefbron(tmp_path: Path) -> None:
     env, data = ahold_rapportproef()
-    env.uitvoer = [data]
+    env.uitvoer = rapportantwoorden(data)
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     run = env.runs[-1]
@@ -132,6 +139,33 @@ def test_pdf_toont_jaardividend_lange_kasbrug_en_leesbare_alternatiefbron(tmp_pa
     assert f"[{bronnen[KASBRUGVERKLARING]}]" in paginas[3]
     assert f"[{bronnen[KASBRUGVERKLARING]}]" in paginas[4]
     assert f"[{bronnen[ALTERNATIEFBRON]}]" in paginas[4]
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
+def test_pdf_kasbrug5045_toont_berekend_verschil_en_geen_onjuiste_verklaring(
+    tmp_path: Path,
+) -> None:
+    env, data = kasbrug5045()
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    rapportdata = schema8(
+        replace(rapportinvoer(), run=env.runs[-1], snapshot=env.snapshot, aanbeveling=None)
+    )
+    pdf = tmp_path / "kasbrug5045.pdf"
+    pdf.write_bytes(render(rapportdata))
+    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
+        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    pdf.with_suffix(".txt").write_text(tekst)
+    pagina4 = " ".join(tekst.split("\f")[3].split())
+    assert "afwijkend" in pagina4 and "onverklaard" in pagina4
+    assert "Gerealiseerd €2.220.000.000,00" in pagina4
+    assert "Basis J1 €1.300.000.000,00" in pagina4
+    assert "Verschil \N{MINUS SIGN}€920.000.000,00" in pagina4
+    assert str(cast(Document, data["kasbrugafwijking"])["reden"]) not in tekst
 
 
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
