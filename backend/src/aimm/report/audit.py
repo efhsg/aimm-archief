@@ -372,7 +372,16 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
     t = p.text
     t("F/O · Bronnen en vindplaatsen", 30, top, 190, 10.5, True, maxh=16)
     y = top + 20
-    single = [(row, _source_label(row)) for row in view["sources_view"] if "items" in row]
+    for row in view["sources_view"]:
+        if row.get("volledig"):
+            label = _source_label(row)
+            height = text_height(p, label, 535, size=SOURCE_SIZE)
+            y += t(label, 30, y, 535, SOURCE_SIZE, color=MUTED, maxh=height) + 3
+    single = [
+        (row, _source_label(row))
+        for row in view["sources_view"]
+        if "items" in row and not row.get("volledig")
+    ]
     count = (len(single) + 1) // 2
     # Bronnen delen de resterende ruimte; onder 680 blijven begrippen en voetregel vrij.
     remaining = count + sum("groups" in row for row in view["sources_view"])

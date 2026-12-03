@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from decimal import Context, Decimal, localcontext
 from uuid import UUID, uuid4
 
-from aimm.analytics.run_contracts import Beslisprofiel, Document, SnapshotInvoer
+from aimm.analytics.run_contracts import Beslisprofiel, Document, Run, SnapshotInvoer
 from aimm.analytics.runs import los_op
 from aimm.application import eerste_analyse_herstel, use_cases
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, AdviesSchrijver
@@ -207,6 +207,26 @@ def _afronden(dossier: Dossier, opdracht: EersteAnalyseOpdracht) -> Aanbevelings
     return start_in_dossier(dossier, run_id, opdracht.provider) if run_id is not None else None
 
 
+def _herstelreden(run: Run) -> str | None:
+    zone = run.uitvoer.get("modelzone")
+    redenen = []
+    if isinstance(zone, dict) and zone.get("status") != "bruikbaar":
+        redenen.append(
+            "Modelzone niet bruikbaar: " + json.dumps(zone, default=str, ensure_ascii=False)
+        )
+    scenarios = run.uitvoer.get("scenarios")
+    for scenario in scenarios if isinstance(scenarios, list) else []:
+        if not isinstance(scenario, dict):
+            continue
+        verkoop = scenario.get("gekozen_verkoop")
+        if isinstance(verkoop, dict) and verkoop.get("status") != "bruikbaar":
+            redenen.append(
+                f"Verkoopwaardering {scenario.get('rol')} niet bruikbaar: "
+                + json.dumps(verkoop, default=str, ensure_ascii=False)
+            )
+    return "\n".join(redenen) if redenen else None
+
+
 def uitvoer(
     open_dossier: OpenDossier,
     opdracht: EersteAnalyseOpdracht,
@@ -257,8 +277,7 @@ def uitvoer(
                         effect_id=opdracht.effect_id,
                         snapshot_id=opdracht.snapshot_id,
                     )
-                    zone = made.run.uitvoer.get("modelzone")
-                    herstel = isinstance(zone, dict) and zone.get("status") != "bruikbaar"
+                    herstel = _herstelreden(made.run)
                     bijgewerkt = replace(opdracht, cli_versie=versie, model=model)
                     if herstel and poging < 2:
                         dossier.eerste_analyses.bewaar(replace(bijgewerkt, run_id=made.run.id))
@@ -267,9 +286,7 @@ def uitvoer(
                         aanbeveling = _afronden(dossier, bijgewerkt)
                 if herstel and poging < 2:
                     raise ValueError(
-                        "Modelzone niet bruikbaar: "
-                        + json.dumps(zone, default=str, ensure_ascii=False)
-                        + ". Werk naar een bruikbare uitkomst met onderbouwde aannames."
+                        herstel + ". Werk naar een bruikbare uitkomst met onderbouwde aannames."
                     )
                 return aanbeveling
             except ValueError as error:

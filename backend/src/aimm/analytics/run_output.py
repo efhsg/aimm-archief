@@ -100,6 +100,25 @@ def multipleband(reeks: list[tuple[str, Decimal]]) -> Document:
     return band
 
 
+def historische_waardering(rijen: tuple[Document, ...]) -> Document:
+    """De bestaande EV/EBITDA-berekening op snapshotcijfers, inclusief financieringsleases."""
+    jaren: list[Json] = []
+    reeks: list[tuple[str, Decimal]] = []
+    for jaar in rijen:
+        koers = jaar.get("koers")
+        waarden = {pad: _decimaal(getal, pad) for pad, getal in _object(jaar["waarden"]).items()}
+        multiple = historische_multiples(multiplewaarde(koers, "slotkoers"), waarden).ev_ebitda
+        if multiple.status == "bruikbaar" and multiple.waarde is not None:
+            reeks.append((str(jaar["jaar"]), multiple.waarde))
+        jaren.append({**jaar, "ev_ebitda": document_van(multiple)})
+    return {
+        "leases": "financiering",
+        "definitie": "EV incl. leases / (IFRS-bedrijfsresultaat + afschrijvingen incl. leases)",
+        "ev_band": multipleband(reeks),
+        "boekjaren": jaren,
+    }
+
+
 def alle_normen(waarden: Document) -> Document:
     return {pad: waarden[pad] for pad in NORMEN if pad in waarden}
 

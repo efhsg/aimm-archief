@@ -734,15 +734,17 @@ def _payout(r: Data, p: Pen) -> None:
             head += " · " + r["period"]
         p.text(head + (" " + refs if refs else ""), left, 580, 370, 12, "semi", TEXT2, maxh=32)
         dividend = r.get("dividend")
-        if dividend is not None:
-            label = "dividend " + _one_decimal(dividend)
-            if r.get("dividend_paid_label"):
-                label += " · betaald " + r["dividend_paid_label"]
+        betaald = r.get("dividend_paid_label")
+        if dividend is not None or betaald:
+            label = "dividendrendement " + _one_decimal(dividend) if dividend is not None else ""
+            if betaald:
+                label += (" · " if label else "") + "dividend betaald " + betaald
+                label += " over " + r["dividend_paid_period"]
             p.text(label, left, 616, 370, MIN_SIZE, color=BRAND, maxh=28)
         p.text(
             r["reason"] + (" " + refs if refs else ""),
             left,
-            648 if dividend is not None else 616,
+            648 if dividend is not None or betaald else 616,
             370,
             MIN_SIZE,
             color=TEXT2,
@@ -766,7 +768,11 @@ def _payout(r: Data, p: Pen) -> None:
         (
             "dividend "
             + (_one_decimal(dividend) if dividend is not None else str(r["dividend_reason"]))
-            + (" · betaald " + r["dividend_paid_label"] if r.get("dividend_paid_label") else ""),
+            + (
+                " · betaald " + r["dividend_paid_label"] + " over " + r["dividend_paid_period"]
+                if r.get("dividend_paid_label")
+                else ""
+            ),
             BRAND,
         ),
         (

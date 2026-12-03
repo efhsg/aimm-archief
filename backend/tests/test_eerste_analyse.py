@@ -41,6 +41,21 @@ DRAGENDE_REDEN = (
     "Dragende aanname: stabiele EBIT-marge door kostenbeheersing; "
     "Proefrapport, passage 1: stabiele kasstromen."
 )
+KASBRUGVERKLARING = (
+    "Analistenaanname: Basis J1 levert € 1,585 mrd op tegenover € 2,22 mrd in 2025. "
+    "Het verschil van € 635 mln komt uit lagere overige kasinstroom; capex, rente en "
+    "leasebetalingen blijven op dezelfde kasdefinitie staan. De gerealiseerde CFO bevat "
+    "meer instroom uit de afwikkeling van leveranciersposities dan we structureel verwachten. "
+    "We normaliseren die instroom en trekken rente of leases die al in CFO zitten niet "
+    "nogmaals af. Vindplaats: Proefjaarverslag 2025, kasstroomoverzicht p. 10 en toelichting "
+    "werkkapitaal p. 27, gekoppeld aan de snapshotpost operationele_kasstroom. "
+    "Financieringsverschil blijft nul."
+)
+ALTERNATIEFBRON = (
+    "ValueTrust European Capital Market Study, publicatie 10 maart 2026, PDF-pagina 13. "
+    "STOXX Europe 600, impliciet rendement 7,8%; runsnapshot, impliciet_indexrendement, "
+    "bronnotitie impliciet_indexrendement.txt, passage 1, rendement vóór kosten en belasting."
+)
 
 
 def invoer() -> Document:
@@ -658,7 +673,10 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
         "betaalde_rente_buiten_cfo": Decimal(261000000),
         "leasebetalingen": Decimal(1944000000),
         "nettowinst_gewone_aandeelhouders": Decimal(6464640000),
+        "bedrijfsresultaat_ifrs": Decimal(6464640000),
         "afschrijvingen_amortisatie": Decimal(0),
+        "aandelen_uitstaand": Decimal(881000000),
+        "liquide_middelen": Decimal(3547000000),
         "mutatie_werkkapitaal": Decimal(0),
         "betaald_dividend": Decimal("1045000123.45"),
         "inkoop_eigen_aandelen": Decimal(1008000000),
@@ -674,7 +692,7 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
                 periode,
                 None,
                 bedrag,
-                "bedrag",
+                "aantal" if begrip == "aandelen_uitstaand" else "bedrag",
                 "EUR",
                 "bevestigd",
                 (
@@ -690,6 +708,7 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
     env.dossier.evidence.snapshots.return_value = (env.snapshot,)
     env.dossier.evidence.snapshot.return_value = env.snapshot
     cast(Document, data["opening"])["werkkapitaal"] = {"waarde": 0, "reden": "Proefbalans."}
+    cast(Document, cast(Document, data["methode"])["waarde"])["leases"] = "financiering"
     for scenario in cast(list[Document], data["scenarios"]):
         inhoud = cast(Document, scenario["waarde"])
         inhoud["bufferpad"] = [0] * 6
@@ -784,6 +803,63 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
     return env, data
 
 
+def ahold_rapportproef() -> tuple[Omgeving, Document]:
+    """Twee boekjaren, € 1,07 mrd betaald dividend en een latere rendementsbron."""
+    env, data = rapportproef(alleen_netto=True)
+    ouder = ReportingPeriod("boekjaar", "2024", date(2024, 1, 1), date(2024, 12, 29))
+    waarden = tuple(
+        replace(
+            v,
+            value=Decimal(1070000000),
+            sources=tuple(replace(bron, value=Decimal(1070000000)) for bron in v.sources),
+        )
+        if v.concept == "betaald_dividend"
+        else v
+        for v in env.snapshot.values
+    )
+    env.snapshot = replace(
+        env.snapshot,
+        values=waarden
+        + tuple(
+            replace(v, period=ouder, on_date=None)
+            for v in waarden
+            if v.period is not None or v.concept == "bruto_schuld_totaal"
+        ),
+    )
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshot_year_end_closes.return_value = {
+        ouder.end: SnapshotSource(
+            "eodhd", "jaarultimolevering", "Proefkoers 2024", Decimal(25), ouder.end
+        ),
+        date(2025, 12, 28): SnapshotSource(
+            "eodhd", "jaarultimolevering", "Proefkoers 2025", Decimal("31.25"), date(2025, 12, 26)
+        ),
+    }
+    dividend = cast(Document, cast(Document, data["uitkeringen"])["dividend"])
+    dividend["bedrag"] = Decimal(1070000000) / Decimal(881000000)
+    dividend["peildatum"] = "2026-12-01"
+    cast(Document, data["kasbrugafwijking"])["reden"] = KASBRUGVERKLARING
+    alternatieven = cast(list[Document], cast(Document, data["alternatieven"])["rijen"])
+    alternatieven[0]["source_refs"] = [ALTERNATIEFBRON]
+    multiples = {
+        "negatief": "5.5",
+        "bescheiden tegenvaller": "5.9",
+        "basis": "6.2",
+        "positief": "6.8",
+    }
+    for scenario in cast(list[Document], data["scenarios"]):
+        inhoud = cast(Document, scenario["waarde"])
+        rol = str(inhoud["rol"])
+        inhoud["verkoopaanname"] = {
+            "waarde": {"naam": "EV/EBITDA", "ev_ebitda": Decimal(multiples[rol])},
+            "reden": f"{rol}: {multiples[rol]}x op dezelfde financieringsleasebasis; "
+            "historie 2024-2025 rond 5,7-6,6x. De korting of opslag weerspiegelt het "
+            "scenario. Proefjaarverslag p. 10 en Proefkoersen 2024-2025.",
+        }
+    return env, data
+
+
 def _controleer_rapportopdracht(vraag: str) -> None:
     # De provider krijgt de opdracht én de vorm van de echte Analytics-lezers.
     assert all(woord in vraag for woord in ("koopwaardering", "kasbrug", "aandeelhoudersrendement"))
@@ -801,6 +877,10 @@ def _controleer_rapportopdracht(vraag: str) -> None:
     assert koers["levering"] == "jaarultimolevering" and koers["vindplaats"] == "Proefkoers 2025"
     assert koers["handelsdatum"] == "2025-12-26"
     assert "Proefjaarverslag p. 10" in str(historie[-1]["herkomst"])
+    waardering = cast(Document, context["historische_waardering"])
+    assert waardering["leases"] == "financiering"
+    assert "methode.leases = financiering" in vraag
+    assert "laag" in cast(Document, waardering["ev_band"])
     bedrag = cast(Document, eigenschappen("Uitkeringsbron")["bedrag"])
     if "$ref" in bedrag:
         bedrag = cast(Document, definities[str(bedrag["$ref"]).rsplit("/", 1)[-1]])
@@ -911,6 +991,29 @@ def test_herstel_vult_bovengrens_van_gemotiveerd_interval_aan() -> None:
         "reden": reden,
     }
     assert cast(Document, data["k_e_zoekinterval"])["waarde"] == {"ondergrens": Decimal(".01")}
+    assert env.dossier.analytics.herhaal(run.id) == ()
+
+
+def test_leasegrondslag_herstelt_tot_bruikbare_verkoop_per_scenario() -> None:
+    env, data = ahold_rapportproef()
+    cast(Document, cast(Document, data["methode"])["waarde"])["leases"] = "operationeel"
+    env.uitvoer = [data, wijzigingen(("methode.leases", "financiering"))]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.runs) == 2 and len(env.vragen) == 2
+    assert "Verkoopwaardering basis niet bruikbaar" in env.vragen[1]
+    assert "historie met leaseschuld" in env.vragen[1]
+    run = env.runs[-1]
+    context = lees_document(env.vragen[0].split("\n", 1)[1])
+    band = cast(Document, cast(Document, context["historische_waardering"])["ev_band"])
+    opgeslagen = cast(Document, cast(Document, run.uitvoer["historie"])["ev_band"])
+    assert [Decimal(str(band[k])) for k in ("laag", "hoog")] == [
+        opgeslagen[k] for k in ("laag", "hoog")
+    ]
+    assert band["jaren"] == ["2024", "2025"]
+    for scenario in cast(list[Document], run.uitvoer["scenarios"]):
+        assert cast(Document, scenario["gekozen_verkoop"])["status"] == "bruikbaar"
+        assert cast(Document, scenario["horizonbrug"])["operationele_leases"] is False
     assert env.dossier.analytics.herhaal(run.id) == ()
 
 

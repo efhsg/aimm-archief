@@ -8,6 +8,7 @@ from pydantic import TypeAdapter
 
 from aimm.analytics.contracts import Invoer
 from aimm.analytics.run_contracts import Beslisprofiel, RapportAanvullingen, SnapshotInvoer
+from aimm.analytics.run_output import historische_waardering
 from aimm.evidence.contracts import DocumentPassage, Snapshot
 
 SCHEMA: dict[str, object] = {
@@ -117,6 +118,11 @@ def vraag(
         "minderheidsbelangen uit het laatste afgesloten boekjaar. "
         "Gebruik boekjaarhistorie: de bestaande snapshotwaarden met jaarultimo-slotkoersen "
         "en hun herkomst. Leid daarmee de historische multipleband af op dezelfde definitie. "
+        "Historische_waardering geeft de al berekende EV/EBITDA-band en de broncijfers. "
+        "Bij EV/EBITDA kies je methode.leases = financiering: bruto schuld en EBITDA "
+        "bevatten de financieringsleases, net als de historische berekening. Operationele "
+        "leasebehandeling maakt deze verkoopwaardering onbruikbaar; meng die grondslagen niet. "
+        "Werk naar een bruikbare gekozen_verkoop in elk scenario, ook bij nul gewicht. "
         "Lever de aanvullende rapportvelden uit de aannamevorm waar het snapshot ze draagt: "
         "uitkeringen, alternatieven en historische_kasbasis per boekjaarlabel. "
         "Vul jaren.kasbasis in alle scenariojaren, ook op H, met een vindplaats uit de "
@@ -140,7 +146,11 @@ def vraag(
         "Onderbouw beurswaarde op de koersdatum van P0 met snapshotkoers en aandelen. "
         "Vul alternatieven met de brongebonden rente of rendementen uit het snapshot, "
         "inclusief valuta, peildatum en vergelijkingsbasis; verzin geen looptijd, "
-        "vervaldatum of historische rendementen. Een niet gedragen aanvullend veld wordt "
+        "vervaldatum of historische rendementen. "
+        "Gebruik in source_refs leesbare vindplaatsen: bronnaam, document of levering, "
+        "boekjaar/datum en pagina of passage; geen losse nummers of onverklaarde identifiers. "
+        "Noem die vindplaats ook in de reden van kasbrugafwijking. "
+        "Een niet gedragen aanvullend veld wordt "
         "expliciete analistinvoer met reden of blijft weg; leg wat niet lukte met reden "
         "vast in beslissende_lacunes. Voorbehouden blijven als beslissende_lacunes "
         "zichtbaar en blokkeren de uitkomst niet. AIMM geeft een onbruikbare modelzone "
@@ -153,6 +163,7 @@ def vraag(
             {
                 "snapshot": asdict(snapshot),
                 "boekjaarhistorie": snapshotinvoer.historie,
+                "historische_waardering": historische_waardering(snapshotinvoer.historie),
                 "beslisprofiel": asdict(profiel),
                 "aannamevorm": aannamevorm(),
                 "eenheden": {
