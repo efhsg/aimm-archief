@@ -37,7 +37,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht                                                   actualiteit
@@ -525,6 +525,43 @@ print("AI-LOGIN VOOR EERSTE ANALYSE BESCHIKBAAR; EODHD AFGESLOTEN")
     fi
     must call_api "$security_id" eersteanalyse
     expect "EERSTE ANALYSE KLAARGEZET"
+    if [ -n "$acceptatie" ]; then
+        # Bekende afgeronde duren van een ander aandeel (het demo-aandeel), drie per soort, voor
+        # de schatting 'Analyse ~uu:mm · advies ~uu:mm'. De adviesopdrachten krijgen een run-ID
+        # zonder run: alleen hun duur telt, en dit wegwerpproject bewaart geen andere advies.
+        must dc exec -T api aimm seed
+        db_sql "
+BEGIN;
+SET LOCAL session_replication_role = replica;
+INSERT INTO application.eerste_analysestappen
+    (opdracht_id, nummer, effect_id, soort, poging, begin, einde, uitkomst)
+SELECT o, (i - 1) * 3 + d.n, s.id, d.soort, 1, now() - interval '1 day' + i * interval '1 hour',
+    now() - interval '1 day' + i * interval '1 hour' + d.duur, 'klaar'
+FROM securities.securities s, generate_series(1, 3) i, gen_random_uuid() o,
+    LATERAL (VALUES
+        (1, 'aannames', interval '8 minutes' + (i - 1) * interval '2 minutes'),
+        (2, 'controle', interval '20 seconds' + (i - 1) * interval '10 seconds'),
+        (3, 'bijstellen', interval '4 minutes' + (i - 1) * interval '1 minute')) d(n, soort, duur)
+WHERE s.is_fictitious;
+INSERT INTO application.aanbevelingsopdrachten
+    (run_id, id, gestart, status, provider, geeindigd)
+SELECT gen_random_uuid(), gen_random_uuid(), now() - interval '1 day' + i * interval '1 hour',
+    'gereed', 'claude', now() - interval '1 day' + i * interval '1 hour'
+        + interval '3 minutes' + (i - 1) * interval '1 minute'
+FROM generate_series(1, 3) i;
+COMMIT;"
+        must dc exec -T api python -c '
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.eerste_analyse_voortgang import METINGEN, medianen
+with Runtime(load_settings()).dossier() as dossier:
+    mediaan = medianen(dossier.eerste_analyses.duren(METINGEN))
+assert {k: int(v.total_seconds()) for k, v in mediaan.items()} == {
+    "aannames": 600, "controle": 30, "bijstellen": 300, "advies": 240}, mediaan
+print("GEMETEN DUREN KLAARGEZET", {k: str(v) for k, v in sorted(mediaan.items())})
+'
+        expect "GEMETEN DUREN KLAARGEZET"
+    fi
     # De marktbegrippenstap heeft het nieuwe snapshot al gemaakt; de eigenaar start de analyse.
     say "EERSTE ANALYSE KLAARGEZET: $origin/aandelen/$security_id#analyse"
 }

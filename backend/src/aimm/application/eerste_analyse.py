@@ -17,10 +17,23 @@ from aimm.analytics.runs import json_tekst, los_op
 from aimm.application import eerste_analyse_herstel, use_cases
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, AdviesSchrijver
 from aimm.application.aanbevelingsopdracht import start_in_dossier
-from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
+from aimm.application.eerste_analyse_contracts import (
+    EersteAnalyseOpdracht,
+    EersteAnalyseStand,
+    Kasbrugreden,
+    Overigereden,
+)
 from aimm.application.eerste_analyse_prompt import K_E_ZOEKINTERVAL_INSTRUCTIE, SCHEMA, vraag
+from aimm.application.eerste_analyse_voortgang import (
+    METINGEN,
+    Stappen,
+    kasbrugreden,
+    medianen,
+    verwachting,
+)
 from aimm.application.marktimport_contracts import MARKTNAMEN
 from aimm.application.use_cases import Dossier, OpenDossier
+from aimm.evidence.contracts import Snapshot
 
 
 class EersteAnalyseHerstel:
@@ -55,12 +68,25 @@ def stand(open_dossier: OpenDossier, effect_id: UUID) -> EersteAnalyseStand:
         security = dossier.securities.get_security(effect_id)
         snapshots = dossier.evidence.snapshots(security.company_id)
         nieuwste = max(snapshots, key=lambda s: s.recorded_at, default=None)
-        if dossier.eerste_analyses is None:
+        opslag = dossier.eerste_analyses
+        if opslag is None:
             raise ValueError("Opdrachtopslag ontbreekt")
+        opdracht = opslag.laatste(effect_id)
+        stappen = () if opdracht is None else opslag.stappen(opdracht.id)
+        verwacht = (
+            verwachting(stappen, medianen(opslag.duren(METINGEN)), datetime.now(UTC))
+            if opdracht is not None and opdracht.status == "bezig"
+            else None
+        )
         return EersteAnalyseStand(
             None if nieuwste is None else nieuwste.id,
             None if nieuwste is None else nieuwste.reference_date,
-            dossier.eerste_analyses.laatste(effect_id),
+            opdracht,
+            None
+            if opdracht is None
+            else next((s.reference_date for s in snapshots if s.id == opdracht.snapshot_id), None),
+            stappen,
+            verwacht,
         )
 
 
@@ -310,6 +336,28 @@ def _herstelreden(run: Run) -> str | None:
     return "\n".join(redenen) if redenen else None
 
 
+def _invoer(
+    open_dossier: OpenDossier, opdracht: EersteAnalyseOpdracht
+) -> tuple[Snapshot, Beslisprofiel, SnapshotInvoer, str]:
+    """Lees snapshot, profiel en passages in één transactie en stel de eerste vraag op."""
+    with open_dossier() as dossier:
+        security = dossier.securities.get_security(opdracht.effect_id)
+        snapshot = dossier.evidence.snapshot(security.company_id, opdracht.snapshot_id)
+        ontbrekend = dossier.evidence.missing_snapshot_market_concepts(snapshot)
+        if ontbrekend:
+            raise ValueError(
+                "Marktgegevens ontbreken: "
+                + ", ".join(MARKTNAMEN[c.key] for c in ontbrekend)
+                + ". Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
+            )
+        profiel = dossier.analytics.profiel()
+        snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot)
+        passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)
+        documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
+    prompt = vraag(snapshot, profiel, passages, documenten, snapshotwaarden)
+    return snapshot, profiel, snapshotwaarden, prompt
+
+
 def uitvoer(
     open_dossier: OpenDossier,
     opdracht: EersteAnalyseOpdracht,
@@ -317,22 +365,11 @@ def uitvoer(
 ) -> Aanbevelingsopdracht | None:
     """Bewaar bij gereed ook de aanbevelingsopdracht; de aanroeper voert haar daarna uit."""
     versie, model = None, None
+    stappen = Stappen(open_dossier, opdracht)
+    stappen.begin("snapshot", 1, opdracht.gestart)
     try:
-        with open_dossier() as dossier:
-            security = dossier.securities.get_security(opdracht.effect_id)
-            snapshot = dossier.evidence.snapshot(security.company_id, opdracht.snapshot_id)
-            ontbrekend = dossier.evidence.missing_snapshot_market_concepts(snapshot)
-            if ontbrekend:
-                raise ValueError(
-                    "Marktgegevens ontbreken: "
-                    + ", ".join(MARKTNAMEN[c.key] for c in ontbrekend)
-                    + ". Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
-                )
-            profiel = dossier.analytics.profiel()
-            snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot)
-            passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)
-            documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
-        prompt = vraag(snapshot, profiel, passages, documenten, snapshotwaarden)
+        snapshot, profiel, snapshotwaarden, prompt = _invoer(open_dossier, opdracht)
+        stappen.volgende("klaar", "aannames", 1)
         basis: Document | None = None
         kasbrug = _KasbrugContext()
         for poging in range(3):
@@ -341,6 +378,8 @@ def uitvoer(
             versie, model = beurt.cli_version, beurt.model
             if beurt.reason:
                 raise ValueError(beurt.reason)
+            stappen.volgende("klaar", "controle", poging + 1)
+            stapreden: Kasbrugreden | Overigereden | None = None
             try:
                 vorige_verklaring = basis.get("kasbrugafwijking") if basis is not None else None
                 basis = (
@@ -363,6 +402,7 @@ def uitvoer(
                         snapshot_id=opdracht.snapshot_id,
                     )
                     herstel = kasbrug.beoordeel(made.run)
+                    stapreden = kasbrugreden(made.run) if herstel else None
                     bijgewerkt = replace(opdracht, cli_versie=versie, model=model)
                     if herstel and poging < 2:
                         dossier.eerste_analyses.bewaar(replace(bijgewerkt, run_id=made.run.id))
@@ -373,10 +413,17 @@ def uitvoer(
                     raise ValueError(
                         herstel + ". Werk naar een bruikbare uitkomst met onderbouwde aannames."
                     )
+                stappen.einde("klaar" if aanbeveling is not None else "mislukt")
                 return aanbeveling
             except ValueError as error:
                 if poging == 2:
                     raise
+                stappen.volgende(
+                    "bijstellen",
+                    "bijstellen",
+                    poging + 2,
+                    stapreden or Overigereden("overig", str(error)),
+                )
                 prompt += (
                     "\nVorige uitvoer:\n"
                     + json.dumps(beurt.output, default=str)
@@ -394,6 +441,7 @@ def uitvoer(
                     )
                 )
     except Exception as error:
+        stappen.einde("mislukt")
         reden = str(error) if isinstance(error, ValueError) else "Eerste analyse afgebroken"
         with open_dossier() as dossier:
             return _afronden(

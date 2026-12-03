@@ -7,6 +7,7 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal, localcontext
+from itertools import pairwise
 from pathlib import Path
 from threading import Event, Lock
 from typing import cast
@@ -351,6 +352,29 @@ def test_eerste_analyse_tot_aanbeveling_en_pdf(  # noqa: PLR0915 — bestaande a
         assert dossier.opdrachten.laatste(runs[1].id) is None
         assert dossier.analytics.herhaal(runs[0].id) == ()
         assert dossier.evidence.snapshot(snapshot.company_id, snapshot.id) == snapshot
+        assert dossier.eerste_analyses is not None
+        duren = dossier.eerste_analyses.duren(20)
+    # Elke stap staat vast en sluit aan; het advies telt pas als het gereed is.
+    stand = client.get(analysepad, headers=_HEADERS).json()
+    stappen = stand["stappen"]
+    assert [(s["soort"], s["uitkomst"]) for s in stappen] == [
+        ("snapshot", "klaar"),
+        ("aannames", "klaar"),
+        ("controle", "bijstellen"),
+        ("bijstellen", "klaar"),
+        ("controle", "bijstellen"),
+        ("bijstellen", "klaar"),
+        ("controle", "klaar"),
+    ]
+    assert stappen[0]["begin"] == stand["opdracht"]["gestart"]
+    assert all(a["einde"] == b["begin"] for a, b in pairwise(stappen))
+    assert stand["opdracht_peildatum"] == snapshot.reference_date.isoformat()
+    assert stand["verwacht"] is None
+    assert {k: len(v) for k, v in duren.items()} == {
+        "aannames": 1,
+        "controle": 3,
+        "bijstellen": 2,
+    } | ({} if mislukt else {"advies": 1})
     if mislukt:
         assert detail["aanbevelingsopdracht"]["status"] == "mislukt"
         assert detail["aanbevelingsopdracht"]["reden"] == "Proeffout"

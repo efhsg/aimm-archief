@@ -22,7 +22,7 @@ class PostgresOpdrachten:
             ON CONFLICT (run_id) DO UPDATE SET
                 id = EXCLUDED.id, gestart = EXCLUDED.gestart, status = EXCLUDED.status,
                 reden = NULL, provider = EXCLUDED.provider, cli_versie = NULL,
-                model = NULL, aanbeveling_id = NULL
+                model = NULL, aanbeveling_id = NULL, geeindigd = NULL
         """),
             asdict(opdracht),
         )
@@ -41,7 +41,9 @@ class PostgresOpdrachten:
         self._session.execute(
             text("""
             UPDATE application.aanbevelingsopdrachten SET status = :status, reden = :reden,
-                cli_versie = :cli_versie, model = :model, aanbeveling_id = :aanbeveling_id
+                cli_versie = :cli_versie, model = :model, aanbeveling_id = :aanbeveling_id,
+                geeindigd = CASE WHEN :status = 'bezig' THEN NULL
+                    ELSE COALESCE(geeindigd, clock_timestamp()) END
             WHERE run_id = :run_id AND id = :id
         """),
             asdict(opdracht),

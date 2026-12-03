@@ -1638,30 +1638,126 @@ dd {
   accent-color: var(--brand);
 }
 
-.report-progress:indeterminate {
-  appearance: none;
-  border: 0;
-  background: linear-gradient(var(--brand), var(--brand)) 0 0 / 30% 100% no-repeat var(--muted);
-  animation: report-progress 2s ease-in-out infinite alternate;
+/* Voortgang van de eerste analyse: stappen links, 'Nu' rechts; op een telefoon 'Nu' eerst. */
+.first-status {
+  margin: 0 0 var(--s4);
 }
 
-.report-progress:indeterminate::-webkit-progress-bar {
-  background: transparent;
+.first-status .status-line {
+  display: inline;
 }
 
-.report-progress:indeterminate::-moz-progress-bar {
-  background: transparent;
+.first-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  grid-template-areas: "steps now" "steps extra";
+  gap: var(--s4) var(--s6);
 }
 
-@keyframes report-progress {
-  to { background-position: 100% 0; }
+.first-steps {
+  grid-area: steps;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .report-progress:indeterminate {
-    background-size: 100% 100%;
-    opacity: 0.5;
-    animation: none;
+.first-steps li {
+  display: grid;
+  grid-template-columns: var(--s5) minmax(0, 1fr) auto;
+  gap: var(--s2);
+  align-items: center;
+  min-height: 38px;
+  color: var(--text-2);
+}
+
+.first-steps .first-step-done,
+.first-steps .first-step-now {
+  color: var(--text);
+}
+
+.first-step-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  font-size: var(--fs-1);
+  line-height: 1;
+}
+
+.first-step-done .first-step-mark {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.first-step-now .first-step-mark {
+  border-color: var(--brand);
+  background: radial-gradient(circle, var(--brand) 0 3px, transparent 3.5px);
+}
+
+.first-now {
+  grid-area: now;
+}
+
+.first-now h3 {
+  margin: 0 0 var(--s3);
+}
+
+.first-now-label {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-2);
+}
+
+.first-extra {
+  grid-area: extra;
+}
+
+.first-reason {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.first-timeline {
+  margin: 0 0 var(--s3);
+}
+
+.first-timeline-bar {
+  position: relative;
+  height: var(--s2);
+  border-radius: var(--s1);
+  background: var(--muted);
+}
+
+.first-timeline-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--s1);
+  background: var(--brand);
+}
+
+.first-timeline-mark {
+  position: absolute;
+  top: calc(-1 * var(--s1));
+  bottom: calc(-1 * var(--s1));
+  width: 2px;
+  background: var(--text);
+}
+
+.first-timeline-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-top: var(--s1);
+  color: var(--text-2);
+  font-size: var(--fs-2);
+}
+
+@media (max-width: 640px) {
+  .first-progress {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "now" "steps" "extra";
   }
 }
 

@@ -56,6 +56,11 @@ def gerealiseerd(waarden: Document, basis: Json) -> Document:
     }
 
 
+def afwijking(verschil: Decimal, gerealiseerd: Decimal) -> Decimal:
+    """Relatieve kasbrugafwijking: |basis J1 - gerealiseerd| / |gerealiseerd|."""
+    return abs(verschil) / abs(gerealiseerd)
+
+
 def _scenario_op_h(invoer: Invoer, scenarios: list[Document]) -> list[Json]:
     einden: list[Json] = []
     for scenario, berekend in zip(invoer.scenarios, scenarios, strict=True):
@@ -148,7 +153,7 @@ def toets(invoer: Invoer, uitvoer: Document, extra: Document, herkomst: Document
         blok.update(vrije_kasstroom_onderneming=gepubliceerd, definitieverschil=gepubliceerd - echt)
     if echt == 0:
         return blok | onbruikbaar("Gerealiseerde vrije kasstroom is nul; nulnoemer.")
-    afwijkend = abs(verschil) / abs(echt) > D(".10")
+    afwijkend = afwijking(verschil, echt) > D(".10")
     verklaring = herkomst.get("kasbrugafwijking")
     reden = verklaring.get("reden") if isinstance(verklaring, dict) else None
     uitgelegd = isinstance(reden, str) and bool(reden.strip()) and "kasbrugafwijking" in extra

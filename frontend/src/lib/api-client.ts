@@ -1535,11 +1535,47 @@ function parseFirstAnalysisOrder(value: unknown): FirstAnalysisOrder {
   };
 }
 
+export type FirstAnalysisStep = components["schemas"]["EersteAnalyseStap"];
+
+function count(value: unknown): number {
+  if (typeof value !== "number" || !Number.isInteger(value)) throw unexpected();
+  return value;
+}
+
+function parseStepReason(value: unknown): FirstAnalysisStep["reden"] {
+  if (value === null || value === undefined) return null;
+  const item = record(value);
+  if (item.soort === "kasbrug") return {
+    soort: "kasbrug", boekjaar: text(item.boekjaar), gerealiseerd: text(item.gerealiseerd),
+    basis_j1: text(item.basis_j1), afwijking: text(item.afwijking),
+    richting: pick(["hoger", "lager"] as const, item.richting),
+  };
+  return { soort: pick(["overig"] as const, item.soort), herstelreden: text(item.herstelreden) };
+}
+
+function parseFirstAnalysisStep(value: unknown): FirstAnalysisStep {
+  const item = record(value);
+  return {
+    opdracht_id: text(item.opdracht_id), nummer: count(item.nummer), effect_id: text(item.effect_id),
+    soort: pick(["snapshot", "aannames", "controle", "bijstellen"] as const, item.soort),
+    poging: count(item.poging), begin: text(item.begin), einde: nullableText(item.einde ?? null),
+    uitkomst: item.uitkomst == null ? null : pick(["klaar", "bijstellen", "mislukt"] as const, item.uitkomst),
+    reden: parseStepReason(item.reden),
+  };
+}
+
 export async function getFirstAnalysis(securityId: string, signal: AbortSignal): Promise<FirstAnalysisState> {
   const item = record(await requestJson(firstAnalysisPath(securityId), signal));
+  const expected = item.verwacht == null ? null : record(item.verwacht);
   return {
     snapshot_id: nullableText(item.snapshot_id), peildatum: nullableText(item.peildatum),
     opdracht: item.opdracht === null ? null : parseFirstAnalysisOrder(item.opdracht),
+    opdracht_peildatum: nullableText(item.opdracht_peildatum ?? null),
+    stappen: list(item.stappen ?? [], parseFirstAnalysisStep),
+    verwacht: expected === null ? null : {
+      analyse: nullableText(expected.analyse), advies: nullableText(expected.advies),
+      reden: expected.reden == null ? null : pick(["langer", "geen_meting"] as const, expected.reden),
+    },
   };
 }
 

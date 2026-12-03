@@ -23,6 +23,7 @@ const TONE: Record<string, "ok" | "info" | "neutral" | "warn" | "err"> = {
   "nu": "info",
   "extractie bezig": "info",
   "wordt opgesteld": "info",
+  "laatste poging": "warn",
   "één bron": "neutral",
   "Fictief": "neutral",
   "niet van toepassing": "neutral",
@@ -44,8 +45,9 @@ const TONE: Record<string, "ok" | "info" | "neutral" | "warn" | "err"> = {
   "ontbreekt": "err",
 };
 
-export function Badge({ children }: { children: string }) {
-  return <span className={`badge badge-${TONE[children] ?? "neutral"}`}>{children}</span>;
+// `tone` alleen voor een status met een wisselende tekst, zoals "stap 2 van 4".
+export function Badge({ children, tone }: { children: string; tone?: "ok" | "info" | "neutral" | "warn" | "err" }) {
+  return <span className={`badge badge-${tone ?? TONE[children] ?? "neutral"}`}>{children}</span>;
 }
 
 // Laden: de bestaande tekst als status, met drie grijze regels.
@@ -103,6 +105,13 @@ export function Empty({ title, children, action }: { title: string; children: Re
 // voor een tijdstip.
 export function formatDateTime(value: string): string {
   return new Date(value).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" });
+}
+
+// Een tijdstip van vandaag als "22:53"; een ander dag via formatDateTime.
+export function formatTime(value: string): string {
+  const date = new Date(value);
+  if (date.toDateString() !== new Date().toDateString()) return formatDateTime(value);
+  return date.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
 }
 
 // Een losse datum, "13 nov 2026". Een kale datum (`2026-11-13`) telt als lokale dag, zodat

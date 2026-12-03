@@ -2,10 +2,10 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { conceptName } from "@/components/dossier-overview";
-import { Badge, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent } from "@/components/ui";
+import { Badge, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent, formatTime } from "@/components/ui";
 import type { components } from "@/generated/api";
 import { HistoryDelete, numbers } from "@/components/history-delete";
-import { ApiError, getFirstAnalysis, startFirstAnalysis, type FirstAnalysisState, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DeletedAnalysis, type DecisionInput } from "@/lib/api-client";
+import { ApiError, getFirstAnalysis, startFirstAnalysis, type FirstAnalysisState, type FirstAnalysisStep, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DeletedAnalysis, type DecisionInput } from "@/lib/api-client";
 
 type Value = components["schemas"]["JsonValue"];
 type Path = components["schemas"]["Aannamepad"];
@@ -1509,8 +1509,110 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
   </LoadError>;
 }
 
-function NoAnalysis({ state, starting, failure, onStart }: {
-  state: FirstAnalysisState; starting: boolean; failure: string | null; onStart: () => void;
+// --- Voortgang van de eerste analyse: alleen `stappen` en `verwacht` uit de API -------------
+const firstSteps = ["Snapshot gelezen", "Aannames opstellen", "Rekenen en controleren", "Advies"];
+const stepOf = (step: FirstAnalysisStep) => ({ snapshot: 0, aannames: 1, controle: 2, bijstellen: 2 })[step.soort];
+const billions = (value: string) => `${formatAmount(String(Number(value) / 1e9))} mrd`;
+const minutes = (step: FirstAnalysisStep) => {
+  const min = Math.round((Date.parse(step.einde ?? step.begin) - Date.parse(step.begin)) / 60_000);
+  return min < 1 ? "< 1 min" : `${min} min`;
+};
+
+function FirstTimeline({ start, analysis, advice }: { start: string; analysis: string; advice: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 2000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const from = Date.parse(start), to = Date.parse(advice);
+  const at = (time: number) => `${Math.min(100, Math.max(0, ((time - from) / Math.max(1, to - from)) * 100))}%`;
+  const labels = [`gestart ${formatTime(start)}`, `analyse ~${formatTime(analysis)}`, `advies ~${formatTime(advice)}`];
+  return <div className="first-timeline" role="img" aria-label={`Tijdlijn: ${labels.join(", ")}`}>
+    <div className="first-timeline-bar">
+      <span className="first-timeline-fill" style={{ width: at(now) }} />
+      <span className="first-timeline-mark" style={{ left: at(Date.parse(analysis)) }} />
+    </div>
+    <div className="first-timeline-labels" aria-hidden="true">{labels.map((label) => <span key={label}>{label}</span>)}</div>
+  </div>;
+}
+
+function FirstProgress({ state, name }: { state: FirstAnalysisState; name: string }) {
+  const order = state.opdracht?.status === "bezig" ? state.opdracht : null;
+  const steps = order ? state.stappen : [];
+  const leave = "je kunt deze pagina verlaten";
+  const peildatum = state.opdracht_peildatum ?? state.peildatum;
+  const meanwhile = order && <p className="first-meanwhile">Intussen: <a href={`#snapshots/${order.snapshot_id}`}>Snapshot bekijken</a>
+    {peildatum && ` · snapshot van ${formatDate(peildatum)}`}</p>;
+  // Een opdracht zonder stappen (van vóór de stappen, of net gestart) toont alleen het begin.
+  if (steps.length === 0) return <>
+    <StatusLine>Gestart {order ? formatTime(order.gestart) : "zojuist"} · {leave}.</StatusLine>
+    {meanwhile}
+  </>;
+  const current = [...steps].reverse().find((step) => step.einde == null) ?? null;
+  const last = current ?? steps[steps.length - 1]!;
+  const at = stepOf(last);
+  const reason = current?.soort === "bijstellen" ? steps[steps.indexOf(current) - 1]?.reden ?? null : null;
+  const bridge = reason?.soort === "kasbrug" ? reason : null;
+  const expected = state.verwacht;
+  const times = [expected?.analyse && `Analyse ~${formatTime(expected.analyse)}`,
+    expected?.advies && `${expected.analyse ? "advies" : "Advies"} ~${formatTime(expected.advies)}`].filter(Boolean);
+  const estimate = times.length > 0 ? times.join(" · ")
+    : expected?.reden === "langer" ? "Duurt langer dan gebruikelijk; de agent werkt nog" : "Nog geen schatting";
+  const percent = bridge && formatPercent(bridge.afwijking, 0, 0);
+  const title = !current ? firstSteps[at]! : bridge ? `Verwachte kasstroom ${percent} te ${bridge.richting === "hoger" ? "hoog" : "laag"}`
+    : reason ? "Controle: de agent stelt bij" : current.soort === "aannames" ? "Scenario’s en aannames met bron"
+      : current.soort === "snapshot" ? "Snapshot lezen" : "Rekenen en controleren";
+  return <>
+    <p className="first-status">
+      <Badge tone={last.poging >= 3 ? "warn" : "info"}>{last.poging >= 3 ? "laatste poging" : `stap ${at + 1} van 4`}</Badge>
+      {" "}<span role="status">{estimate} · {leave}</span>
+    </p>
+    <div className="first-progress">
+      <ol className="first-steps">
+        {firstSteps.map((label, index) => {
+          const own = steps.filter((step) => stepOf(step) === index);
+          const done = index < at || (index === at && !current);
+          const running = index === at && current !== null;
+          const end = done ? own[own.length - 1]?.einde : null;
+          return <li key={label} className={done ? "first-step-done" : running ? "first-step-now" : undefined}
+            aria-current={running ? "step" : undefined}>
+            <span className="first-step-mark" aria-hidden="true">{done ? "✓" : ""}</span>
+            <span className="first-step-name">{done && <span className="visually-hidden">Klaar: </span>}{label}
+              {done && index === 1 && own[0] && <span className="muted"> · {minutes(own[0])}</span>}
+              {running && (current?.soort === "bijstellen" ? " · agent stelt bij" : " · bezig")}
+            </span>
+            {end ? <span className="mono">{formatTime(end)}</span>
+              : index === 3 && expected?.advies ? <span className="mono">~{formatTime(expected.advies)}</span> : null}
+          </li>;
+        })}
+      </ol>
+      <section className="first-now" aria-label="Nu">
+        <p className="first-now-label">Nu</p>
+        <h3>{title}</h3>
+        {order && expected?.analyse && expected.advies &&
+          <FirstTimeline start={order.gestart} analysis={expected.analyse} advice={expected.advies} />}
+        {bridge ? <p>De verwachte vrije kasstroom voor het eerste jaar, {billions(bridge.basis_j1)}, ligt {percent}
+          {bridge.richting === "hoger" ? " boven" : " onder"} de {billions(bridge.gerealiseerd)} die {name} in {bridge.boekjaar} echt
+          binnenhaalde. De agent verklaart dat met een bron, of stelt groei, marge of investeringen bij. Dit is een gewone
+          controle; daarna rekent AIMM opnieuw.</p>
+          : current?.soort === "aannames" && <p>De agent stelt scenario’s, gewichten en een reden per aanname op uit het snapshot
+            {peildatum && ` van ${formatDate(peildatum)}`}.</p>}
+      </section>
+      <div className="first-extra">
+        {meanwhile}
+        <details>
+          <summary>Hoe werkt dit?</summary>
+          <p>Model {order?.model ?? order?.provider}; poging {last.poging} van 3.</p>
+          {reason?.soort === "overig" && <p className="first-reason">{reason.herstelreden}</p>}
+          <p>De opdrachten aan de agent staan in <a href="/beheer#prompts">Beheer → Prompts</a>.</p>
+        </details>
+      </div>
+    </div>
+  </>;
+}
+
+function NoAnalysis({ state, name, starting, failure, onStart }: {
+  state: FirstAnalysisState; name: string; starting: boolean; failure: string | null; onStart: () => void;
 }) {
   const titleId = useId();
   const order = state.opdracht;
@@ -1521,13 +1623,7 @@ function NoAnalysis({ state, starting, failure, onStart }: {
       <h2 id={titleId}>{busy ? "Eerste analyse wordt opgesteld" : "Eerste analyse mislukt"}</h2>
     </div>}
     <div className={busy || failed ? "card-b" : "card-b analysis-none"}>
-      {busy ? <>
-        <p>De agent stelt scenario’s, gewichten en een reden per aanname op uit het snapshot
-          {state.peildatum && ` van ${formatDate(state.peildatum)}`}.</p>
-        <progress className="report-progress" aria-label="Eerste analyse wordt opgesteld" />
-        <StatusLine>Wordt opgesteld · poging gestart {order ? formatDateTime(order.gestart) : "zojuist"}.
-          {" "}Je kunt deze pagina verlaten; de analyse verschijnt hier vanzelf.</StatusLine>
-      </> : failed ? <>
+      {busy ? <FirstProgress state={state} name={name} /> : failed ? <>
         <p role="alert">{order.reden}</p>
         {failure && <div role="alert">{failure}</div>}
         <div className="actions">
@@ -1696,7 +1792,7 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   if (runs.data.length === 0 || firstBusy) {
     if (first === null) return <Loading>Eerste analyse laden…</Loading>;
     if ("failure" in first) return <LoadError onRetry={() => setAttempt((value) => value + 1)}>{errorMessage(first.failure)}</LoadError>;
-    return <section className="analysis">{status}<NoAnalysis state={first.data} starting={starting} failure={startFailure} onStart={() => void startFirst()} /></section>;
+    return <section className="analysis">{status}<NoAnalysis state={first.data} name={name} starting={starting} failure={startFailure} onStart={() => void startFirst()} /></section>;
   }
   const chosen = firstSelected || runId || held || (runs.data[0]?.id ?? "");
   // Een hier gemaakte analyse is door het POST-antwoord bevestigd en opent ook als de analyselijst

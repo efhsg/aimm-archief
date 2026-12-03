@@ -29,9 +29,9 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   | Badge | Teksten |
   |---|---|
   | `badge-ok` | bevestigd, extractie gereed, rapportage-identiteit bevestigd, klaar, q gehaald |
-  | `badge-info` | leidend, extractie bezig, nu, wordt opgesteld |
+  | `badge-info` | leidend, extractie bezig, nu, wordt opgesteld, stap 2 van 4 |
   | `badge-neutral` | één bron, Fictief, niet van toepassing |
-  | `badge-warn` | keuze nodig, conflict, geen tekst, verouderd, ingetrokken, onvolledig, geblokkeerd, q niet gehaald, conditioneel, geen oplossing in het interval, kasbrug wijkt af |
+  | `badge-warn` | laatste poging, keuze nodig, conflict, geen tekst, verouderd, ingetrokken, onvolledig, geblokkeerd, q niet gehaald, conditioneel, geen oplossing in het interval, kasbrug wijkt af |
   | `badge-err` | ontbrekend, ongeldig, mislukt, ontbreekt |
 
   “niet in deze versie” is gewone tekst.
@@ -39,7 +39,7 @@ oorspronkelijke uitwerking staat in de gearchiveerde
 - **Mono** (IBM Plex Mono, `tabular-nums`) alleen voor getallen, identifiers (ISIN, LEI,
   ticker, bestandsnaam van een back-up) en uitgelezen tekst; niet voor labels of zinnen.
 - **Datum en tijd** via `formatDateTime` ("13 nov 2026, 15:01") en `formatDate`
-  ("13 nov 2026") uit `ui.tsx`, in lokale tijd. Een **periode** via `formatPeriod`
+  ("13 nov 2026") uit `ui.tsx`, in lokale tijd; een tijdstip van vandaag via `formatTime` ("22:53"). Een **periode** via `formatPeriod`
   ("30 dec 2024 – 28 dec 2025").
 - **Percentages en multiples** via `formatPercent` en `formatMultiple` uit `ui.tsx`.
   Schaal alleen voor weergave. Een verschil tussen percentages staat in procentpunt (pp).

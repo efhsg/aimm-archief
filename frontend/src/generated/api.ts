@@ -2010,6 +2010,44 @@ export interface components {
             /** Peildatum */
             peildatum: string | null;
             opdracht: components["schemas"]["EersteAnalyseOpdracht"] | null;
+            /** Opdracht Peildatum */
+            opdracht_peildatum: string | null;
+            /** Stappen */
+            stappen: components["schemas"]["EersteAnalyseStap"][];
+            verwacht: components["schemas"]["Verwachting"] | null;
+        };
+        /** EersteAnalyseStap */
+        EersteAnalyseStap: {
+            /**
+             * Opdracht Id
+             * Format: uuid
+             */
+            opdracht_id: string;
+            /** Nummer */
+            nummer: number;
+            /**
+             * Effect Id
+             * Format: uuid
+             */
+            effect_id: string;
+            /**
+             * Soort
+             * @enum {string}
+             */
+            soort: "snapshot" | "aannames" | "controle" | "bijstellen";
+            /** Poging */
+            poging: number;
+            /**
+             * Begin
+             * Format: date-time
+             */
+            begin: string;
+            /** Einde */
+            einde?: string | null;
+            /** Uitkomst */
+            uitkomst?: ("klaar" | "bijstellen" | "mislukt") | null;
+            /** Reden */
+            reden?: components["schemas"]["Kasbrugreden"] | components["schemas"]["Overigereden"] | null;
         };
         /**
          * ExtractionResponse
@@ -2357,6 +2395,32 @@ export interface components {
             nieuw: components["schemas"]["AnalyseWaarde"];
         };
         JsonValue: unknown;
+        /**
+         * Kasbrugreden
+         * @description De kasbrugtoets die het herstel startte.
+         *
+         *     afwijking = |basis_j1 - gerealiseerd| / |gerealiseerd|, zoals in de toets zelf.
+         */
+        Kasbrugreden: {
+            /**
+             * Soort
+             * @constant
+             */
+            soort: "kasbrug";
+            /** Boekjaar */
+            boekjaar: string;
+            /** Gerealiseerd */
+            gerealiseerd: string;
+            /** Basis J1 */
+            basis_j1: string;
+            /** Afwijking */
+            afwijking: string;
+            /**
+             * Richting
+             * @enum {string}
+             */
+            richting: "hoger" | "lager";
+        };
         /** @enum {string} */
         Keuze: "KOPEN" | "NIET KOPEN" | "HOUDEN" | "AFBOUWEN" | "VERKOPEN";
         /**
@@ -2855,6 +2919,16 @@ export interface components {
         };
         /** @enum {string} */
         Onderbouwingsveld: "kwaliteitsoordeel" | "risico" | "kans" | "volgmoment" | "omzetblootstelling" | "deeloordelen" | "afwijking";
+        /** Overigereden */
+        Overigereden: {
+            /**
+             * Soort
+             * @constant
+             */
+            soort: "overig";
+            /** Herstelreden */
+            herstelreden: string;
+        };
         /**
          * PassageHitResponse
          * @description Een treffer: het document met bronrevisie `sha256` en intrekmoment, de fysieke
@@ -3553,6 +3627,18 @@ export interface components {
             uitkomst: components["schemas"]["AnalyseDocument"];
             /** Ongewijzigd */
             ongewijzigd: boolean;
+        };
+        /**
+         * Verwachting
+         * @description Verwachte eindtijden; een vervallen tijd is None, met `reden` als beide vervallen.
+         */
+        Verwachting: {
+            /** Analyse */
+            analyse: string | null;
+            /** Advies */
+            advies: string | null;
+            /** Reden */
+            reden: ("langer" | "geen_meting") | null;
         };
         /**
          * VerwijdergevolgenResponse
