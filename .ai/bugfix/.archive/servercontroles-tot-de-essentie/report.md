@@ -23,7 +23,7 @@ om 21:58:38 en liepen parallel: `verify-invoerbehoud.sh` 171 s, `verify-f2.6.sh`
   de import via de CLI over het netwerk met een nepleverancier, nul leveranciersrequests bij lezen en geen sleutel in
   logs. De selector start het ook bij `evidence/api.py`, `contracts.py`, `normalization.py` en `adapters/postgres.py`.
 - **Integratiesuite niet tot de kern beperkt.** `scripts/relevante-tests.py` volgt de importgraaf transitief; vrijwel
-  elke test importeert Evidence. [testing.md](../../../.claude/rules/testing.md) houdt alleen essentiële tests (‘Een
+  elke test importeert Evidence. [testing.md](../../../../.claude/rules/testing.md) houdt alleen essentiële tests (‘Een
   niet-essentiële test gaat weg’), maar de 31 integratiebestanden zijn daar niet op getoetst.
 
 ## Gewenst gedrag
@@ -160,3 +160,61 @@ geval controleert nu dat `irr.redenen` van het basisscenario in het analysedetai
 `test_replay_4635`; de reden komt uit `analytics/returns.py`
 (`f"{moment.soort} van {moment.tekort}."`). De controle op `run.uitvoer` blijft.
 `ruff format --check`, `ruff check` en `mypy` slagen; de test zelf draaide in deze stap niet.
+
+<!-- promptmanager-loop-run-trace run=303 -->
+### Runspoor looprun #303
+
+Dit runspoor vat het opgeslagen bewijs van looprun #303 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 303
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-303-servercontroles-tot-de-essentie` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `d941c699f39c`, spec `c3fadfa0a3c0`
+
+#### Release
+
+- Releasecommit: `633e786db63b`
+- Mergecommit: `53c153d4ebf7`
+- Gedeployde commit: `53c153d4ebf7`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_eerste_analyse_integration.py`, `tests/test_marktgegevens_integration.py`
+- Testdienst hergebruikt van item #5376 (basis `50d16dd799ef`): `sh scripts/verify-invoerbehoud.sh`
+- Opdracht `sh scripts/check.sh 50d16dd799ef740bed4fbd4b760dea1a7bbcb873`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d941c699f39c`, spec `c3fadfa0a3c0`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_eerste_analyse_integration.py tests/test_marktgegevens_integration.py`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d941c699f39c`, spec `c3fadfa0a3c0`
+- Eerdere controlerondes: 2
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 4, gecontroleerde versie inhoud `ad548fbb94dd`, spec `c3fadfa0a3c0`, bevindingen: 6
+  - hoog: De volledige padenset van run 302 moet alleen check.sh en de integratiesuite selecteren, maar selecteert ook verify-invoerbehoud doordat verify-invoerbehoud.sh het gewijzigde scripts/invoerbehoud.mjs noemt, waardoor de browserbuild voor deze Evidence-wijziging op het controlepad blijft.
+  - hoog: Wijzigingen aan de componenten die de twee behouden proeven uitvoeren moeten verify-invoerbehoud selecteren, maar de padregels missen security-confirmation.tsx voor het open keuzeformulier, security-dossier.tsx voor herlezen na ontgrendeling, security-notes.tsx voor notitieopslag, security-document…
+  - hoog: Bij een geldige dividendvloer van 7 per aandeel moet het financieringstekort van 872.872.012 na databaseopslag via het analysedetail zichtbaar blijven, maar beide integratiegevallen die dat controleerden zijn geschrapt en de resterende unittest op regel 1494 van test\_eerste\_analyse.py controleert a…
+  - middel: De integratiesuite moet per regel één normaal en één faalgeval houden en presentatiecontroles schrappen, maar voor behoud van dezelfde koerslevering blijven zowel een ongeldige koerswaarde als HTTP 500 staan en de PDF-proef controleert nog advieskoppen en paginateksten.
+  - laag: De opdracht vraagt dat testing.md invoerbehoud als enige browserproef noemt, maar die regel ontbreekt, waardoor de grens voor het toevoegen van nieuwe browserproeven alleen in de scriptkop staat.
+  - laag: De acceptatieomgeving van deze reparatie kan de norm van hooguit twee minuten voor de eerstvolgende lusrun met een Evidence-wijziging pas verifiëren zodra die lusrun is voltooid en de server haar doorlooptijd heeft vastgelegd.
+  - Tegelijk met de controles (item #5366): controles green in 72 s, review in 144 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `ae5d9babba21`, spec `c3fadfa0a3c0`, bevindingen: 3
+  - hoog: Bij een dividendvloer van 7 per aandeel moet het analysedetail na databaseopslag het financieringstekort van 872.872.012 tonen in de IRR-redenen van het basisscenario, maar de herstelde test zoekt de twee waarden overal in het antwoord en blijft slagen zodra de waarden in 'liquiditeit' staan, zelfs…
+  - middel: De suite moet per regel één normaal en één faalgeval behouden en presentatiecontroles schrappen, maar de koersproef doet nog twee mislukte imports voordat zij dezelfde bewaarde koers controleert en de PDF-proef kan nog falen door een gewijzigde advieskop of paginaplaatsing.
+  - laag: De testregels moeten invoerbehoud als enige browserproef benoemen, maar de regel staat alleen in de kop van 'scripts/verify-invoerbehoud.sh', waardoor de projectbrede testregels de afgesproken grens missen.
+  - Tegelijk met de controles (item #5376): controles green in 68 s, review in 71 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `d941c699f39c`, spec `c3fadfa0a3c0`, bevindingen: 2
+  - middel: Het behoud van de laatst geldige koers vraagt één geslaagde en één mislukte import, maar de test doet zowel een import met een ongeldige slotkoers als een met HTTP 500 vóór dezelfde behoudscontrole, terwijl de PDF-proef nog kan falen door een gewijzigde advieskop of paginaplaatsing bij inhoudelijk …
+  - laag: De projectbrede testregels moeten invoerbehoud als enige browserproef aanwijzen, maar die afspraak staat alleen in scripts/verify-invoerbehoud.sh:2-5, waardoor de testregels de afgesproken grens voor nieuwe browserproeven missen.
+  - Tegelijk met de controles (item #5385): controles green in 69 s, review in 52 s
+
+#### Acceptatieproeven
+
+- Versie `633e786db63b`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-03 22:33:42: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
