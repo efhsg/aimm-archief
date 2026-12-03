@@ -266,10 +266,23 @@ def test_opening_omzet_is_het_laatste_boekjaar() -> None:
         {"valuta": "EUR"},
     )
     snapshot = replace(snapshot, waarden=(*snapshot.waarden, jaar_2024))
+    boekjaar_2025 = next(
+        v.periode
+        for v in snapshot.waarden
+        if v.begrip == "netto_omzet"
+        and v.periode
+        and v.periode.get("kind") == "boekjaar"
+        and v.periode.get("label") == "2025"
+    )
     eerder: list[Document] = [
         {
             "waarde": {"snapshot": "netto_omzet", "periode": "2024"},
             "reden": "ESEF 2024, € 89,354 mrd",
+        },
+        # R4-F2: ander begrip in hetzelfde boekjaar; de reden van het bedrijfsresultaat vervalt.
+        {
+            "waarde": {"snapshot": "bedrijfsresultaat_ifrs", "periode": boekjaar_2025},
+            "reden": "Bedrijfsresultaat 2025, € 3,542 mrd",
         },
         {"waarde": "89354000000", "reden": "Eigen omzet"},
     ]
@@ -281,7 +294,17 @@ def test_opening_omzet_is_het_laatste_boekjaar() -> None:
         herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.omzet"])
         verwijzing = cast(Document, herkomst["verwijzing"])
         assert cast(Document, verwijzing["periode"])["label"] == "2025"
-        assert "reden" not in herkomst  # de bronreden van 2024 vervalt (R3-F5)
+        assert "reden" not in herkomst  # de bronreden van een andere waarneming vervalt
+
+    # R4-F2: een verwijzing naar dezelfde netto-omzetwaarneming houdt haar reden.
+    cast(Document, data["opening"])["omzet"] = {
+        "waarde": {"snapshot": "netto_omzet", "periode": boekjaar_2025},
+        "reden": "ESEF 2025, € 92,352 mrd",
+    }
+    invoer, opgelost = los_op(data, snapshot, PROFIEL)
+    assert invoer.opening.omzet == D(92352000000)
+    herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.omzet"])
+    assert herkomst["reden"] == "ESEF 2025, € 92,352 mrd"
 
     # R3-F4: ongeldige invoer blijft een fout vóór opslag, ook met jaaromzet: een ontbrekende
     # periode (Ahold-ketenproef) en `null`, met of zonder reden.
@@ -289,6 +312,9 @@ def test_opening_omzet_is_het_laatste_boekjaar() -> None:
         ({"snapshot": "netto_omzet", "periode": "2026"}, r"opening\.omzet: .*2026.* ontbreekt"),
         (None, r"opening\.omzet vereist een aanname met reden"),
         ({"waarde": None, "reden": "Leeg"}, r"opening\.omzet vereist een eindig getal"),
+        # R4-F1: nul en negatief falen vóór de jaaromzet ze vervangt.
+        ({"waarde": "0", "reden": "Nul"}, r"opening\.omzet moet positief zijn"),
+        ({"waarde": "-5", "reden": "Negatief"}, r"opening\.omzet moet positief zijn"),
     ]
     for ongeldig, fout in ongeldige:
         cast(Document, data["opening"])["omzet"] = ongeldig

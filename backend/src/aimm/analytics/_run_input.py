@@ -328,33 +328,32 @@ def _kies_jaaromzet(
     opening: Document,
     item: SnapshotGetal | None,
     herkomst: Document,
-    reden: str | None,
+    bron: tuple[SnapshotGetal | None, str | None],
     fouten: list[str],
 ) -> None:
     """Na de validatie: de omzet van het laatste boekjaar met haar eigen herkomst, ook tegenover
-    een geldig getal van de agent of een geldige verwijzing naar een ouder jaar; ongeldige
-    invoer (zoals `null` of een ontbrekende periode) blijft een fout. De reden blijft alleen bij
-    een verwijzing naar diezelfde waarneming (zoals die van een nieuwe analyse)."""
+    een geldig getal van de agent of een geldige verwijzing naar een ander begrip of jaar.
+    Ongeldige invoer (`null`, nul, negatief of een ontbrekende verwijzing) blijft een fout,
+    getoetst op de oorspronkelijke, zo nodig opgeloste invoer. `bron` is de waarneming waarnaar
+    de invoer verwees (of None) en haar reden; die reden blijft alleen als dat dezelfde
+    waarneming is."""
     if item is None or any(f.startswith("opening.omzet") for f in fouten):
         return
     try:
-        _decimaal(opening.get("omzet"), "opening.omzet")
+        eigen = _decimaal(opening.get("omzet"), "opening.omzet")
     except ValueError as fout:
         fouten.append(str(fout))
         return
-    eigen = herkomst.get("opening.omzet")
-    verwijzing = eigen.get("verwijzing") if isinstance(eigen, dict) else None
-    zelfde = (
-        isinstance(verwijzing, dict)
-        and item.periode is not None
-        and verwijzing.get("periode") in (item.periode, item.periode.get("label"))
-    )
+    if eigen <= 0:
+        fouten.append("opening.omzet moet positief zijn")
+        return
+    verwezen, reden = bron
     opening["omzet"] = item.waarde
     gegevens: Document = {
         "verwijzing": {"snapshot": "netto_omzet", "periode": item.periode},
         **item.herkomst,
     }
-    if zelfde and reden is not None:
+    if verwezen == item and reden is not None:
         gegevens["reden"] = reden
     herkomst["opening.omzet"] = gegevens
 
@@ -461,6 +460,7 @@ def _vul_in(
     openingsveld = _vul_opening_in(waarden, opening, start, herkomst)
     gevuld = cast(list[Json], openingsveld["posten"])
     # Spec 33: de omzetinvoer wordt eerst gevalideerd; daarna wijkt zij voor de jaaromzet.
+    opgelost: dict[str, SnapshotGetal] = {}
     for pad in [p for p in _EENHEDEN if p not in gevuld]:
         object_, veld = (waarden, pad) if pad == "p0" else (opening, pad.removeprefix("opening."))
         waarde = object_.get(veld)
@@ -478,6 +478,7 @@ def _vul_in(
         item = _vind(waarde, snapshot, pad, fouten)
         if item is None:
             continue
+        opgelost[pad] = item
         object_[veld] = item.waarde
         gegevens: Document = {"verwijzing": waarde, **item.herkomst}
         if reden is not None:
@@ -491,7 +492,8 @@ def _vul_in(
                 waarden["peildatum"] = dag
                 herkomst["peildatum"] = gegevens
         herkomst[pad] = gegevens
-    _kies_jaaromzet(opening, jaaromzet, herkomst, redenen.get("opening.omzet"), fouten)
+    bron = (opgelost.get("opening.omzet"), redenen.get("opening.omzet"))
+    _kies_jaaromzet(opening, jaaromzet, herkomst, bron, fouten)
     _terugvalvoorbehoud(waarden, start, gevuld, herkomst)
     if fouten:
         raise ValueError("\n".join(fouten))
