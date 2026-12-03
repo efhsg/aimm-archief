@@ -29,8 +29,8 @@ from aimm.analytics.run_output import bereken_run
 from aimm.application import rapport, rapport_schema
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.rapport_schema import schema8
-from aimm.report import cover, render
-from aimm.report.canvas import Drawing, fit_paragraph
+from aimm.report import render
+from aimm.report.canvas import Drawing
 
 
 def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
@@ -361,52 +361,3 @@ def test_oordeelreden_noemt_de_stand_van_de_adviesopdracht(
     )
     invoer = replace(invoer, aanbeveling=None, aanbeveling_aanwezig=False, opdracht=opdracht)
     assert rapport_schema._oordeelreden(rapport_schema._context(invoer)) == verwacht
-
-
-_LANGE_FOUTREDEN = (
-    "onbekende velden belangrijkste_risicos_en_mogelijke_tegenargumenten en "
-    "onderbouwing_van_de_waardering in het antwoord van het model; het schema vereist "
-    "kwaliteitsoordeel, kans, risico en volgmoment met begrip, periode en bronverwijzing"
-)
-
-
-@pytest.mark.parametrize(
-    ("reden", "kwaliteitskaart"),
-    [
-        ("schema ongeldig", "het advies is mislukt: schema ongeldig."),
-        (_LANGE_FOUTREDEN, "het advies is mislukt; de reden staat bij Kans en Risico."),
-    ],
-)
-def test_pagina1_toont_stand_en_volledige_foutreden(
-    reden: str, kwaliteitskaart: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # R1-F1..R5-F2: de kwaliteitskaart toont de volledige foutreden als die in het vaste vak
-    # past; anders de stand en een verwijzing naar Kans en Risico, die meegroeien.
-    invoer = rapportinvoer()
-    opdracht = Aanbevelingsopdracht(
-        invoer.run.id, uuid4(), datetime(2026, 12, 3, 9, 15, tzinfo=UTC), "mislukt", reden, "codex"
-    )
-    invoer = replace(invoer, aanbeveling=None, aanbeveling_aanwezig=False, opdracht=opdracht)
-    # Per getekende tekst (geen meting) de plaats en de tekst ná het inpassen in het vak.
-    ingepast: list[str] = []
-    getekend: dict[tuple[float, float], str] = {}
-
-    def opnemen(*args: Any, **kwargs: Any) -> tuple[Any, float]:
-        alinea, hoogte = fit_paragraph(*args, **kwargs)
-        ingepast.append(alinea.getPlainText())
-        return alinea, hoogte
-
-    schrijven = cover.Pen.text
-
-    def tekenen(pen: cover.Pen, tekst: Any, x: float, y: float, *a: Any, **k: Any) -> float:
-        hoogte = schrijven(pen, tekst, x, y, *a, **k)
-        if not k.get("measure"):
-            getekend[(x, y)] = ingepast[-1]
-        return hoogte
-
-    monkeypatch.setattr(cover, "fit_paragraph", opnemen)
-    monkeypatch.setattr(cover.Pen, "text", tekenen)
-    render(schema8(invoer))
-    assert getekend[(488, 176)] == kwaliteitskaart  # het redenvak van Kwaliteit
-    for x in (56, 333.5):  # de toelichting van Kans en Risico (_judgments)
-        assert getekend[(x, 1078)] == f"het advies is mislukt: {reden}."

@@ -70,7 +70,6 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import BinaryIO, Literal, Protocol
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 from iso4217 import Currency
 
@@ -236,12 +235,12 @@ from aimm.evidence.normalization import (
     normalize,
     parse_payload,
 )
+from aimm.lokale_tijd import LOKALE_ZONE
 
 _DIVIDENDS_FROM = date(2016, 1, 1)
 _PRICE_YEARS = 5
 # Overzicht: de vijf laatste volledige kalenderjaren met dividend; "vandaag" in Nederland.
 _DIVIDEND_YEARS = 5
-_LOCAL_ZONE = ZoneInfo("Europe/Amsterdam")
 # Rapportages: de laatste vijf afgesloten boekjaren vóór de importdatum.
 _REPORT_YEARS = 5
 _HTTP_OK = 200
@@ -3303,7 +3302,7 @@ class Evidence:
         prices = self.dataset(listing_id, "eod", now)
         dividends = self.dataset(listing_id, "div", now)
         actions = dividends.facts.capital_actions
-        today = now.astimezone(_LOCAL_ZONE).date()
+        today = now.astimezone(LOKALE_ZONE).date()
         return MarketSummary(
             price_summary(prices.status, prices.facts.prices),
             DividendSummary(
