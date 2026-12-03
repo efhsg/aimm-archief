@@ -63,3 +63,45 @@ basislijn zelf.
   Pythonbestanden, mypy op die bestanden, `uv run --locked lint-imports`,
   `sh -n scripts/verify-ahold-keten-live.sh` en `git diff --check`.
   Geen tests uitgevoerd; die zijn voor de servercontroles.
+
+<!-- promptmanager-loop-run-trace run=293 -->
+### Runspoor looprun #293
+
+Dit runspoor vat het opgeslagen bewijs van looprun #293 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 293
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-293-rentelast-boven-modelrente` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `e2e4463228e6`, spec `9a352da715c5`
+
+#### Release
+
+- Releasecommit: `430844c909cb`
+- Mergecommit: `587f5b757d53`
+- Gedeployde commit: `587f5b757d53`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh 41afb029f409893485eb7960fa45a187c5ca9e23`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `e2e4463228e6`, spec `9a352da715c5`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_url_integration.py tests/te…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `e2e4463228e6`, spec `9a352da715c5`
+- Eerdere controlerondes: 0
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `e2e4463228e6`, spec `9a352da715c5`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #5159): controles green in 78 s, review in 41 s
+
+#### Acceptatieproeven
+
+- Versie `430844c909cb`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-03 14:00:40: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
