@@ -13,7 +13,6 @@ import pytest
 from rapport_fixture import rapportinvoer, run_document
 
 from aimm.analytics._run_input import rekeninvoer
-from aimm.analytics.contracts import Kasbasis
 from aimm.analytics.kasbrug import gerealiseerd
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Run, RunMade, SnapshotInvoer
 from aimm.analytics.run_output import bereken_run
@@ -21,13 +20,6 @@ from aimm.analytics.runs import Runs, RunStore, lees_document
 from aimm.application.use_cases import Dossier, snapshot_invoer
 
 D = Decimal
-KAS = Kasbasis(
-    kascapex=D(8),
-    betaalde_rente_buiten_cfo=D(2),
-    leasebetalingen_buiten_cfo=D(6),
-    rentelast_in_cfo=D(5),
-    vindplaats="Jaarverslag p. 10: bruto kascapex; rente en gecombineerde leases buiten CFO.",
-)
 HISTORIE: Document = {
     "jaar": "2025",
     "begin": "2025-01-01",
@@ -52,14 +44,14 @@ BASIS: Document = {"2025": {"leasebetalingen_buiten_cfo": True, "vindplaats": "J
 
 def proef(
     *,
-    kas: Kasbasis | None = KAS,
     historie: Document | None = None,
     grondslag: Document | None = BASIS,
     verklaring: str | None = None,
 ) -> dict[str, Any]:
     eerste: Any = run_document(
         jaar1={
-            "kasbasis": kas,
+            "capexratio": D(".08"),
+            "leaseaflossingsratio": D(".06"),
             "ebitmarge": D(".30"),
             "afschrijvingsratio": D(".1"),
             "schuldrentevoet": D(".05"),
@@ -85,49 +77,53 @@ def test_gecombineerde_lease_en_rentelast_tellen_een_keer() -> None:
         (D(20), D(25), D(5)),
         (D(9), D(10), D(1)),
         (D(-1), D(-2), D(-1)),
-        (D(7), D(8), D(1)),
+        (D(5), D(3), D(-2)),
         (D(-7), D(-8), D(-1)),
-        (D(-7), D(-8), D(-1)),
+        (D(-5), D(-6), D(-1)),
     ]
     assert (
         toets["gerealiseerd"]["waarde"],
         toets["basis_j1"],
         toets["verschil"],
         toets["definitieverschil"],
-    ) == (21, 25, 4, 2)
+    ) == (21, 22, 1, 2)
     assert sum(r["verschil"] for r in toets["rijen"]) == pytest.approx(
-        D(4), rel=D("1e-8"), abs=D("1e-9")
+        D(1), rel=D("1e-8"), abs=D("1e-9")
     )
     assert run["historie"]["boekjaren"][0]["maatstaven"]["cash_fcf"]["waarde"] == 21
-    assert all(s["jaren"][0]["cash_fcf"] == 25 for s in run["scenarios"])
-    assert all(p["waarde"] == 25 for p in toets["scenario_op_h"])
-    with pytest.raises(ValueError, match="kascapex"):
-        proef(kas=replace(KAS, kascapex=D(-1)))
+    assert all(s["jaren"][0]["cash_fcf"] == 22 for s in run["scenarios"])
+    assert all(p["waarde"] == 22 for p in toets["scenario_op_h"])
+    for kolom, totaal in (("gerealiseerd", 21), ("basis_j1", 22), ("verschil", 1)):
+        assert sum(r[kolom] for r in toets["rijen"]) == totaal
+    assert toets["rijen"][-1]["naam"] == "Leaseaflossing"
+    assert all(c["status"] == "geslaagd" for c in run["scenarios"][0]["controles"])
 
 
-@pytest.mark.parametrize("rentelast,cash_fcf", [(4, 24), (6, 25)])
-def test_rentelast_in_cfo_begrensd_op_modelrente(rentelast: int, cash_fcf: int) -> None:
-    run = proef(kas=replace(KAS, rentelast_in_cfo=D(rentelast)))
-    assert all(s["jaren"][0]["schuldrente"] == 5 for s in run["scenarios"])
-    assert all(s["jaren"][0]["cash_fcf"] == cash_fcf for s in run["scenarios"])
+def test_ontbrekende_historie_houdt_alle_scenariopunten_op_h() -> None:
+    historie: Any = deepcopy(HISTORIE)
+    del historie["waarden"]["leasebetalingen"]
+    toets = proef(historie=historie)["kasbrugtoets"]
+    assert toets["status"] == "niet van toepassing" and toets["waarde"] is None
+    assert "leasebetalingen ontbreekt" in toets["redenen"][0]
+    assert len(toets["scenario_op_h"]) == 4
 
 
-@pytest.mark.parametrize(
-    "kas,grondslag,begrip,reden",
-    [
-        (None, BASIS, None, "Modelkasbasis is onbewezen"),
-        (KAS, BASIS, "leasebetalingen", "leasebetalingen ontbreekt"),
-    ],
-)
-def test_onbruikbare_invoer(
-    kas: Kasbasis | None, grondslag: Document | None, begrip: str | None, reden: str
+@pytest.mark.parametrize("hoofdsom,rente,verwacht", [(None, 2, 3), (3, 2, 5), (None, None, 5)])
+def test_leaserente_wordt_alleen_bij_afgeleide_hoofdsom_uit_betalingen_gehaald(
+    hoofdsom: int | None, rente: int | None, verwacht: int
 ) -> None:
     historie: Any = deepcopy(HISTORIE)
-    if begrip:
-        del historie["waarden"][begrip]
-    toets = proef(kas=kas, grondslag=grondslag, historie=historie)["kasbrugtoets"]
-    assert toets["status"] == "niet van toepassing" and toets["waarde"] is None
-    assert reden in toets["redenen"][0]
+    if hoofdsom is not None:
+        historie["waarden"]["leaseaflossingen"] = D(hoofdsom)
+    if rente is not None:
+        historie["waarden"]["leaserente"] = D(rente)
+    toets = proef(historie=historie)["kasbrugtoets"]
+    assert toets["rijen"][-1]["gerealiseerd"] == -verwacht
+    assert sum(r["gerealiseerd"] for r in toets["rijen"]) == toets["gerealiseerd"]["waarde"] == 21
+    binnen: Document = {"2025": {"leasebetalingen_buiten_cfo": False, "vindplaats": "p. 10"}}
+    assert (
+        proef(historie=historie, grondslag=binnen)["kasbrugtoets"]["rijen"][-1]["gerealiseerd"] == 0
+    )
 
 
 def test_leases_in_cfo_niet_nogmaals_aftrekken_en_ontbrekend_is_geen_nul() -> None:
@@ -164,7 +160,7 @@ class Opslag:
         return self.run
 
 
-def test_onverklaard_wordt_opgeslagen_v7_herhaalt_en_v6_weigert() -> None:
+def test_oude_kasbasis_wordt_genegeerd_en_versie10_blijft_leesbaar() -> None:
     aannames: Any = lees_document(
         (Path(__file__).parent / "fixtures/analytics-aannamebestand.json").read_text()
     )
@@ -183,9 +179,10 @@ def test_onverklaard_wordt_opgeslagen_v7_herhaalt_en_v6_weigert() -> None:
     runs = Runs(cast(RunStore, opslag))
     nieuw = runs.maak(uuid4(), snapshot, aannames, None).run
     assert cast(dict[str, Any], nieuw.uitvoer)["kasbrugtoets"]["duiding"] == "onverklaard"
-    assert nieuw.calculation_version == 10 and runs.herhaal(nieuw.id) == ()
-    opslag.run = replace(nieuw, calculation_version=6)
-    with pytest.raises(ValueError, match="Opgeslagen rekenversie 6"):
+    assert nieuw.calculation_version == 11 and runs.herhaal(nieuw.id) == ()
+    opslag.run = replace(nieuw, calculation_version=10)
+    assert runs.toon(nieuw.id) == opslag.run
+    with pytest.raises(ValueError, match="Opgeslagen rekenversie 10"):
         runs.herhaal(nieuw.id)
 
 

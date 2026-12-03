@@ -9,6 +9,7 @@ from typing import cast
 import pytest
 from test_marktinvoer import EINDE, PROFIEL, aannames, snapshot
 
+from aimm.analytics.api import bereken
 from aimm.analytics.basislijn import JAARVELDEN, basislijn
 from aimm.analytics.broncontrole import zekerheid
 from aimm.analytics.run_contracts import Document, SnapshotGetal, SnapshotInvoer
@@ -17,6 +18,15 @@ from aimm.analytics.runs import los_op
 D = Decimal
 JAARWAARDEN = {
     "netto_omzet": 92352000000,
+    "bedrijfsresultaat_ifrs": 3542000000,
+    "operationele_kasstroom": 6989000000,
+    "mutatie_werkkapitaal": 163000000,
+    "aandelengebaseerde_beloning": 70000000,
+    "betaalde_rente_buiten_cfo": 261000000,
+    "leasebetalingen": 1944000000,
+    "leaserente": 465000000,
+    "capex_totaal": 2564000000,
+    "nettowinst_gewone_aandeelhouders": 2239000000,
     "afschrijvingen_amortisatie": 3586000000,
     "voorraden": 4794000000,
     "handelsvorderingen": 2758000000,
@@ -85,6 +95,8 @@ def test_volledig_boekjaar_en_opgeloste_opening() -> None:
             "schuldrentevoet": D(815) / D(18403),
             "cashrentevoet": D(159) / D(3547),
             "opening.werkkapitaal": D(-1457000000),
+            "leaseaflossingsratio": D(1479) / D(92352),
+            "overige_nietkas": D(2444000000) - (D(2886000000) - D(2886000000) * (D(649) / D(2895))),
         }
     assert {k: cast(Document, v)["waarde"] for k, v in basis.items()} == verwacht
     assert all(cast(Document, v)["boekjaar"] == "2025" for v in basis.values())
@@ -112,6 +124,8 @@ def test_niet_positief_resultaat_blijft_analistinvoer(resultaat: int) -> None:
     ("begrip", "veld", "waarde"),
     [
         ("belastinglast", "belastingtarief", 3000000000),
+        ("leasebetalingen", "leaseaflossingsratio", None),
+        ("leasebetalingen", "leaseaflossingsratio", -1),
         ("afschrijvingen_amortisatie", "afschrijvingsratio", -1),
         ("voorraden", "werkkapitaalratio", None),
         ("liquide_middelen", "cashrentevoet", 0),
@@ -179,3 +193,69 @@ def test_alle_scenariojaren_en_eigen_waarden_zonder_reden() -> None:
     cast(Document, data["methode"])["leases"] = "operationeel"
     with pytest.raises(ValueError, match="afschrijvingsratio ontbreekt"):
         los_op(data, boekjaar(), PROFIEL)
+
+
+@pytest.mark.parametrize(
+    "hoofdsom,rente,teller", [(1479000000, 465000000, 1479000000), (None, None, 1944000000)]
+)
+def test_leasebasis_volgt_hoofdsom_en_anders_betalingen(
+    hoofdsom: int | None, rente: int | None, teller: int
+) -> None:
+    bron = boekjaar()
+    bron = replace(
+        bron,
+        waarden=tuple(v for v in bron.waarden if rente is not None or v.begrip != "leaserente"),
+    )
+    if hoofdsom is not None:
+        betaling = next(v for v in bron.waarden if v.begrip == "leasebetalingen")
+        bron = replace(
+            bron,
+            waarden=(
+                *bron.waarden,
+                replace(betaling, begrip="leaseaflossingen", waarde=D(hoofdsom)),
+            ),
+        )
+    basis = basislijn(bron)
+    assert cast(Document, basis["leaseaflossingsratio"])["waarde"] == pytest.approx(
+        D(teller) / D(92352000000)
+    )
+    # Bij een afzonderlijke hoofdsom of zonder leaserente is het rentedeel nul.
+    verwacht = D(2909000000) - D(2886000000) * (1 - D(649) / D(2895))
+    assert cast(Document, basis["overige_nietkas"])["waarde"] == pytest.approx(verwacht)
+
+
+def test_oude_jaar_kasbasis_vervalt_zonder_subvelden_te_valideren() -> None:
+    data = aannames()
+    invoer, _ = los_op(data, boekjaar(), PROFIEL)
+    for scenario in cast(list[Document], data["scenarios"]):
+        for jaar in cast(list[Document], scenario["jaren"]):
+            jaar["kasbasis"] = {
+                "waarde": {"rentelast_in_cfo": {"waarde": "ongeldig"}, "kascapex": -999},
+                "reden": "",
+            }
+    origineel = deepcopy(data)
+    oud, opgelost = los_op(data, boekjaar(), PROFIEL)
+    assert oud == invoer and bereken(oud) == bereken(invoer)
+    assert data == origineel
+    herkomst = cast(Document, opgelost["herkomst"])
+    assert all(
+        "kasbasis verwijderd" in str(herkomst[f"scenarios[{s.rol}].jaren[{nr}].kasbasis"])
+        for s in oud.scenarios
+        for nr in range(1, len(s.jaren) + 1)
+    )
+    methode = cast(Document, data["methode"])
+    methode["leases"] = "operationeel"
+    for scenario in cast(list[Document], data["scenarios"]):
+        for jaar in cast(list[Document], scenario["jaren"]):
+            jaar.pop("leaseaflossingsratio")
+    operationeel, _ = los_op(data, boekjaar(), PROFIEL)
+    assert all(j.leaseaflossingsratio == 0 for s in operationeel.scenarios for j in s.jaren)
+    methode["leases"] = "financiering"
+    zonder = replace(
+        boekjaar(),
+        waarden=tuple(
+            v for v in boekjaar().waarden if v.begrip not in ("leaseaflossingen", "leasebetalingen")
+        ),
+    )
+    with pytest.raises(ValueError, match="leaseaflossingsratio ontbreekt"):
+        los_op(data, zonder, PROFIEL)

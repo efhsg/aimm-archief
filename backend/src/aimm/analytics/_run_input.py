@@ -180,6 +180,28 @@ def _lees(soort: object, waarde: Json, pad: str) -> object:  # noqa: PLR0911
 
 
 def rekeninvoer(waarden: Document) -> Invoer:
+    methode = waarden.get("methode")
+    scenarios = waarden.get("scenarios")
+    if (
+        isinstance(methode, dict)
+        and methode.get("leases") == "operationeel"
+        and isinstance(scenarios, list)
+    ):
+        waarden = {
+            **waarden,
+            "scenarios": [
+                {
+                    **s,
+                    "jaren": [
+                        {**j, "leaseaflossingsratio": 0} if isinstance(j, dict) else j
+                        for j in cast(list[Json], s["jaren"])
+                    ],
+                }
+                if isinstance(s, dict) and isinstance(s.get("jaren"), list)
+                else s
+                for s in scenarios
+            ],
+        }
     return cast(Invoer, _object(Invoer, waarden, ""))
 
 
@@ -198,6 +220,9 @@ def _aanname(waarde: Json, pad: str, redenen: dict[str, str]) -> Json:
 
 
 def _ontvouw(waarde: Json, pad: str, redenen: dict[str, str]) -> Json:
+    # Oude modelkasbasis vervalt vóór ontvouwen, ongeacht de vorm van subvelden.
+    if pad.endswith(".kasbasis") and ".jaren[" in pad:
+        return None
     if pad:
         waarde = _aanname(waarde, pad, redenen)
     if is_verwijzing(waarde):
@@ -362,6 +387,23 @@ def _los_ev_posten_op(waarden: Document, snapshot: SnapshotInvoer, herkomst: Doc
         raise ValueError("\n".join(fouten))
 
 
+def _verwijder_kasbasis(waarden: Document) -> Document:
+    herkomst: Document = {}
+    scenarios = waarden.get("scenarios")
+    for i, scenario in enumerate(scenarios if isinstance(scenarios, list) else []):
+        if not isinstance(scenario, dict):
+            continue
+        jaren = scenario.get("jaren")
+        for nr, jaar in enumerate(jaren if isinstance(jaren, list) else [], 1):
+            if isinstance(jaar, dict) and "kasbasis" in jaar:
+                jaar.pop("kasbasis")
+                pad = f"{lijstpad('scenarios', i, scenario)}.jaren[{nr}].kasbasis"
+                herkomst[pad] = {
+                    "reden": "kasbasis verwijderd; de kern rekent de kasstroom op rekenversie 11."
+                }
+    return herkomst
+
+
 NORMEN = ("q", "houdgrens", "verliesbudget", "concentratiegrens")
 
 
@@ -374,6 +416,7 @@ def los_op(
         markt, marktbron = markt_uit_snapshot(snapshot)
         waarden["markt"] = document_van(markt)
     herkomst = _vul_in(waarden, snapshot, redenen)
+    herkomst.update(_verwijder_kasbasis(waarden))
     basis = _vul_basislijn_in(waarden, snapshot, herkomst)
     herkomst.update(marktbron)
     _los_ev_posten_op(waarden, snapshot, herkomst)

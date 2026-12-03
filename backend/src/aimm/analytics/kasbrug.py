@@ -10,6 +10,17 @@ DEFINITIE = "CFO - kascapex - rente en leases buiten CFO"
 D = Decimal
 
 
+def leaserente_in_leasebetalingen(
+    leaseaflossingen: Decimal | None, leasebetalingen: Decimal | None, leaserente: Decimal | None
+) -> Decimal:
+    """Alleen de afleiding betalingen minus rente bevat een rentedeel."""
+    return (
+        leaserente
+        if leaseaflossingen is None and leasebetalingen is not None and leaserente is not None
+        else D(0)
+    )
+
+
 def getal(waarden: Document, sleutel: str) -> Decimal | None:
     waarde = waarden.get(sleutel)
     return D(waarde) if isinstance(waarde, int | Decimal) and not isinstance(waarde, bool) else None
@@ -48,17 +59,18 @@ def gerealiseerd(waarden: Document, basis: Json) -> Document:
 def _scenario_op_h(invoer: Invoer, scenarios: list[Document]) -> list[Json]:
     einden: list[Json] = []
     for scenario, berekend in zip(invoer.scenarios, scenarios, strict=True):
-        kas = scenario.jaren[invoer.h - 1].kasbasis
-        if kas is not None and kas.gelijke_kasbasis and kas.vindplaats.strip():
-            eind = cast(list[Document], berekend["jaren"])[invoer.h - 1]
-            einden.append({"rol": scenario.rol, "waarde": eind["cash_fcf"]})
+        eind = cast(list[Document], berekend["jaren"])[invoer.h - 1]
+        einden.append({"rol": scenario.rol, "waarde": eind["cash_fcf"]})
     return einden
 
 
-def toets(  # noqa: PLR0911 — één toets met redenen bij onbruikbare invoer
-    invoer: Invoer, uitvoer: Document, extra: Document, herkomst: Document
-) -> Document:
-    blok: Document = {"definitie": DEFINITIE, "rijen": [], "scenario_op_h": []}
+def toets(invoer: Invoer, uitvoer: Document, extra: Document, herkomst: Document) -> Document:
+    scenarios = cast(list[Document], uitvoer["scenarios"])
+    blok: Document = {
+        "definitie": DEFINITIE,
+        "rijen": [],
+        "scenario_op_h": _scenario_op_h(invoer, scenarios),
+    }
     historie = cast(list[Document], extra.get("historie", []))
     grondslagen = extra.get("historische_kasbasis", {})
     grondslagen = grondslagen if isinstance(grondslagen, dict) else {}
@@ -71,14 +83,6 @@ def toets(  # noqa: PLR0911 — één toets met redenen bij onbruikbare invoer
     blok.update(boekjaar=label, gerealiseerd=maat, herkomst=laatste.get("herkomst", {}))
     if maat["waarde"] is None:
         return blok | maat
-    scenarios = cast(list[Document], uitvoer["scenarios"])
-    blok["scenario_op_h"] = _scenario_op_h(invoer, scenarios)
-    basisinvoer = next(s for s in invoer.scenarios if s.rol == "basis")
-    kas = basisinvoer.jaren[0].kasbasis
-    if kas is None or not kas.vindplaats.strip():
-        return blok | onbruikbaar("Modelkasbasis is onbewezen.")
-    if not kas.gelijke_kasbasis:
-        return blok | onbruikbaar("Model en boekjaar hebben ongelijke kasbasis.")
     verplicht = (
         "nettowinst_gewone_aandeelhouders",
         "afschrijvingen_amortisatie",
@@ -93,22 +97,36 @@ def toets(  # noqa: PLR0911 — één toets met redenen bij onbruikbare invoer
     cfo = cast(Decimal, getal(waarden, "operationele_kasstroom"))
     historische_basis = cast(Document, grondslagen[label])
     rente = cast(Decimal, getal(waarden, "betaalde_rente_buiten_cfo"))
-    lease = (
+    betalingen = (
         cast(Decimal, getal(waarden, "leasebetalingen"))
         if historische_basis["leasebetalingen_buiten_cfo"]
         else D(0)
     )
-    betalingen = kas.betaalde_rente_buiten_cfo + kas.leasebetalingen_buiten_cfo
-    modelcfo = cast(Decimal, jaar["cfo"]) + betalingen
+    rentedeel = (
+        leaserente_in_leasebetalingen(
+            getal(waarden, "leaseaflossingen"),
+            getal(waarden, "leasebetalingen"),
+            getal(waarden, "leaserente"),
+        )
+        if historische_basis["leasebetalingen_buiten_cfo"]
+        else D(0)
+    )
+    lease = betalingen - rentedeel
     modelni, modelda = cast(Decimal, jaar["nettowinst"]), cast(Decimal, jaar["afschrijvingen"])
     modelwc = -cast(Decimal, jaar["delta_werkkapitaal"])
     posten = (
         ("Nettowinst", ni, modelni),
         ("Afschrijvingen", da, modelda),
         ("Werkkapitaal", wc, modelwc),
-        ("Overige niet-kasposten", cfo - ni - da - wc, modelcfo - modelni - modelda - modelwc),
-        ("Capex", -cast(Decimal, waarden["capex_totaal"]), -kas.kascapex),
-        ("Rente en leases", -rente - lease, -betalingen),
+        (
+            "Overige niet-kasposten",
+            cfo - rente - rentedeel - ni - da - wc,
+            cast(Decimal, jaar["overige_nietkas"])
+            + cast(Decimal, jaar["sbc_addback"])
+            + cast(Decimal, jaar["cashcorrectie"]),
+        ),
+        ("Capex", -cast(Decimal, waarden["capex_totaal"]), -cast(Decimal, jaar["capex"])),
+        ("Leaseaflossing", -lease, -cast(Decimal, jaar["leaseaflossing"])),
     )
     rijen: list[Json] = [
         {"naam": naam, "gerealiseerd": echt, "basis_j1": model, "verschil": model - echt}
@@ -121,7 +139,6 @@ def toets(  # noqa: PLR0911 — één toets met redenen bij onbruikbare invoer
         rijen=rijen,
         basis_j1=model,
         verschil=verschil,
-        modelvindplaats=kas.vindplaats,
         core_fcfe_referentie=invoer.core_fcfe_referentie,
     )
     gepubliceerd = getal(waarden, "vrije_kasstroom_onderneming")

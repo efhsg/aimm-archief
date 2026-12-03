@@ -19,7 +19,6 @@ from aimm.analytics.contracts import (
     Invoer,
     Jaarbrug,
     Jaarinvoer,
-    Kasbasis,
     Liquiditeit,
     Maat,
     Markt,
@@ -81,7 +80,7 @@ __all__ = (
     "horizonmultiples",
 )
 
-CALCULATION_VERSION = 10
+CALCULATION_VERSION = 11
 CONTRACTVERSIE = "3.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
@@ -125,7 +124,6 @@ def _decimalen(
     | Beloningsbudget
     | Invoer
     | Jaarinvoer
-    | Kasbasis
     | Bronwaarde
     | Scenario
     | Verkoopbedrag
@@ -176,23 +174,12 @@ def _valideer_jaar(pad: str, jaar: Jaarinvoer) -> None:
     if not isinstance(jaar, Jaarinvoer):
         raise ValueError(f"{pad} vereist volledige jaarinvoer")
     _decimalen(pad, jaar)
-    if jaar.kasbasis is not None:
-        kas = jaar.kasbasis
-        _decimalen(f"{pad}.kasbasis", kas)
-        _niet_negatief(
-            f"{pad}.kasbasis",
-            kascapex=kas.kascapex,
-            betaalde_rente_buiten_cfo=kas.betaalde_rente_buiten_cfo,
-            leasebetalingen_buiten_cfo=kas.leasebetalingen_buiten_cfo,
-            rentelast_in_cfo=kas.rentelast_in_cfo,
-        )
-        if not kas.vindplaats.strip():
-            raise ValueError(f"{pad}.kasbasis.vindplaats ontbreekt")
     _niet_negatief(
         pad,
         afschrijvingsratio=jaar.afschrijvingsratio,
         sbc_ratio=jaar.sbc_ratio,
         capexratio=jaar.capexratio,
+        leaseaflossingsratio=jaar.leaseaflossingsratio,
         nieuwe_schuld=jaar.nieuwe_schuld,
         aflossing=jaar.aflossing,
         dividendvloer=jaar.dividendvloer,
@@ -233,7 +220,7 @@ def _valideer_verkoop(pad: str, scenario: Scenario) -> None:
         raise ValueError(f"{pad}.verkoopaanname.p_fcfe vereist zonder herwaardering")
 
 
-def _valideer_scenario(scenario: Scenario, n: int) -> None:
+def _valideer_scenario(scenario: Scenario, n: int, operationele_leases: bool) -> None:
     """A.2-A.3 en A.6: een volledig jaar- en bufferpad per scenariorol."""
     pad = f"scenarios[{scenario.rol}]"
     _decimalen(pad, scenario)
@@ -247,7 +234,10 @@ def _valideer_scenario(scenario: Scenario, n: int) -> None:
         if buffer < NUL:
             raise ValueError(f"{pad}.bufferpad[{tijd}] moet niet-negatief zijn")
     for tijd, jaar in enumerate(scenario.jaren, 1):
-        _valideer_jaar(f"{pad}.jaren[{tijd}]", jaar)
+        _valideer_jaar(
+            f"{pad}.jaren[{tijd}]",
+            replace(jaar, leaseaflossingsratio=NUL) if operationele_leases else jaar,
+        )
     if not isinstance(scenario.terminaal, Terminaal):
         raise ValueError(f"{pad}.terminaal vereist expliciete eindfase-invoer")
     _decimalen(f"{pad}.terminaal", scenario.terminaal)
@@ -335,7 +325,7 @@ def _valideer_invoer(invoer: Invoer) -> None:
         ontbreekt = ", ".join(rol for rol in _ROLLEN if rol not in rollen)
         raise ValueError(f"scenarios vereist vier unieke rollen. Ontbrekend: {ontbreekt or 'geen'}")
     for scenario in invoer.scenarios:
-        _valideer_scenario(scenario, invoer.n)
+        _valideer_scenario(scenario, invoer.n, invoer.methode.leases == "operationeel")
     if invoer.stresspad not in rollen:
         raise ValueError("stresspad vereist een van de vier scenariorollen")
     for veld, waarde in (
@@ -361,7 +351,12 @@ def _economisch_scenario(
     invoer: Invoer, scenario: Scenario, k_e: Decimal
 ) -> tuple[tuple[Jaarbrug, ...], tuple[Liquiditeit, ...], Waardering]:
     """A.4-A.8: bereken jaarbrug, liquiditeit en economische waardering."""
-    jaren = projecteer(invoer.opening, scenario, invoer.methode.uitkeringsbasis)
+    jaren = projecteer(
+        invoer.opening,
+        scenario,
+        invoer.methode.uitkeringsbasis,
+        operationele_leases=invoer.methode.leases == "operationeel",
+    )
     pad = liquiditeit(jaren, scenario.bufferpad)
     waarde = fcfe_perpetuiteit(jaren, scenario.terminaal, scenario.bufferpad[-1], invoer.h, k_e)
     return jaren, pad, waarde

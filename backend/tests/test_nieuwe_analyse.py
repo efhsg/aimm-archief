@@ -13,6 +13,8 @@ from typing import Any, cast
 from uuid import uuid4
 
 import pytest
+from test_basislijn import JAARWAARDEN, boekjaar
+from test_marktinvoer import aannames
 
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
 from aimm.analytics.run_contracts import (
@@ -183,6 +185,47 @@ class _Opslag:
 
     def add(self, run: Run) -> RunMade:
         return RunMade(run, created=True)
+
+
+def test_v10_jaarkasbasis_weglaten_vergt_geen_variantreden() -> None:
+    data = aannames()  # De scenario's en jaarvelden hebben geen omhullende reden.
+    for scenario in cast(list[Document], data["scenarios"]):
+        for jaar in cast(list[Document], scenario["jaren"]):
+            jaar.pop("leaseaflossingsratio")  # De FY-basislijn vult het nieuwe veld aan.
+            jaar["kasbasis"] = {"rentelast_in_cfo": 999, "kascapex": 123}
+    analyses = Runs(cast(RunStore, _Opslag()))
+    snapshot = boekjaar()
+    snapshot = replace(
+        snapshot,
+        historie=tuple(
+            {**jaar, "waarden": {k: D(v) for k, v in JAARWAARDEN.items()}, "koers": None}
+            for jaar in snapshot.historie
+        ),
+    )
+    ouder = replace(
+        analyses.maak(uuid4(), snapshot, data, None).run,
+        calculation_version=10,
+    )
+    origineel = deepcopy(ouder)
+    nieuw = deepcopy(data)
+    for scenario in cast(list[Document], nieuw["scenarios"]):
+        for jaar in cast(list[Document], scenario["jaren"]):
+            jaar.pop("kasbasis")
+    variant = analyses.maak(ouder.effect_id, snapshot, nieuw, ouder).run
+    assert variant.calculation_version == 11 and variant.ouder_id == ouder.id
+    assert variant.uitvoer == ouder.uitvoer
+    assert ouder == origineel
+    basis = cast(Document, variant.opgeloste_invoer["basislijn"])
+    assert cast(Document, basis["leaseaflossingsratio"])["waarde"] == pytest.approx(
+        D(1479) / D(92352)
+    )
+    # Een echte aannamewijziging blijft een eigen reden vereisen.
+    scenario = cast(list[Document], nieuw["scenarios"])[0]
+    cast(list[Document], scenario["jaren"])[0]["capexratio"] = "0.11"
+    with pytest.raises(
+        ValueError, match=r"Gewijzigde variantvelden vereisen een reden: .*capexratio"
+    ):
+        analyses.maak(ouder.effect_id, snapshot, nieuw, ouder)
 
 
 def test_zelfde_snapshot_mag_alleen_onder_een_nieuwere_rekenversie(
