@@ -170,8 +170,9 @@ def test_pdf_kasbrug5045_toont_berekend_verschil_en_geen_onjuiste_verklaring(
 
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
 @pytest.mark.parametrize("volgt_modelzone", [True, False])
+@pytest.mark.parametrize("lange_uitkeringsreden", [False, True])
 def test_pdf_toont_drie_adviesonderbouwingen_op_pagina1(
-    volgt_modelzone: bool, tmp_path: Path
+    volgt_modelzone: bool, lange_uitkeringsreden: bool, tmp_path: Path
 ) -> None:
     invoer = rapportinvoer()
     assert invoer.aanbeveling is not None
@@ -187,8 +188,16 @@ def test_pdf_toont_drie_adviesonderbouwingen_op_pagina1(
         ),
     )
     invoer = replace(invoer, aanbeveling=aanbeveling)
+    rapportdata = schema8(invoer)
+    if lange_uitkeringsreden:
+        rapportdata["cover"]["payout"].update(
+            total=None,
+            total_label=None,
+            reason="Totaaluitkeringsrendement ontbreekt: bruto-inkoop is niet onderbouwd. "
+            + "Bronjaar 2025: alleen netto-inkoop beschikbaar, uitgifte niet vastgesteld. " * 24,
+        )
     pdf = tmp_path / "adviesonderbouwing.pdf"
-    pdf.write_bytes(render(schema8(invoer)))
+    pdf.write_bytes(render(rapportdata))
     pdftotext = shutil.which("pdftotext")
     assert pdftotext is not None
     tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF

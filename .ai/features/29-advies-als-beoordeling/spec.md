@@ -4,9 +4,9 @@
 de kasstroom, de uitkeringen, de scenariogewichten en de actualiteit naar hun omvang, en wijkt met bron af als de
 analyse niet draagt.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): alleen doel en invoer van de bestaande
-adviesbeurt verbreden. Geen nieuw schema, geen nieuwe validatie of weigering, geen extra beurt; rapport, UI en
-eerste-analysebeurt blijven gelijk.
+**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): verbreed alleen doel en invoer van de bestaande
+adviesbeurt. Geen nieuw schema, geen nieuwe validatie of weigering, geen extra beurt. UI en eerste-analysebeurt
+blijven gelijk. In het rapport is alleen de voorpagina-opmaakcorrectie onder Beschermde invarianten toegestaan.
 
 **Aanleiding.** De adviesbeurt ([aanbeveling_prompt.py](../../../backend/src/aimm/application/aanbeveling_prompt.py))
 krijgt alleen zone, IRR, grenzen en scenario-IRR's, met de opdracht ‘beoordeel het bedrijf op de actuele
@@ -34,8 +34,9 @@ uitkeringen en gewichten niet. De gewichten (50% neerwaarts, 15% opwaarts) heten
    passende passage, dan volgt het advies de modelzone en noemt het tegenbewijs de zwakte.
 4. **Wat Erwin ziet.** Na **Eerste analyse opstellen** toont het tabblad Analyse in de adviesweergave en de
    uitklap *These en tegenbewijs* een these en tegenbewijs die kasstroom, uitkeringen of gewichten noemen waar die
-   het advies dragen; een afwijking staat daar met haar tekst. Na **Rapport maken** noemen kwaliteitsoordeel, kans
-   en risico op p. 1, 3 en 5 gebeurtenissen in verhouding tot de jaarlijkse kasstroom.
+   het advies dragen; een afwijking staat daar met haar tekst. Na **Rapport maken** wegen kwaliteitsoordeel, kans
+   en risico elk gebeurtenissen af tegen de jaarlijkse kasstroom. Op p. 1 ziet Erwin de kwaliteitsduiding en de koppen
+   van kans en risico, op p. 3 de onderbouwing van kans en risico en op p. 5 de onderbouwing van alle drie.
 
 ## Meetbare acceptatie
 
@@ -54,6 +55,9 @@ jaarlijkse kasstroom uit het feitenblok.
 ## Beschermde invarianten
 
 - Adviesschema, validatie (afwijking met passagebron, KOPEN alleen bij q gehaald), rapport en UI blijven gelijk.
+  Alleen in [`cover.py`](../../../backend/src/aimm/report/cover.py) mag de voorpagina-opmaak worden aangepast voor
+  zover nodig om de kans- en risicokoppen op p. 1 zichtbaar te houden als de prijskaart uitgroeit door de reden
+  voor een ontbrekend totaaluitkeringsrendement.
 - De adviesvraag en -beurt voegen geen webrequest toe; het bestaande actualiseringspad vóór de beurt blijft.
 - Rekenregels, opgeslagen runs en de eerste-analysebeurt blijven gelijk.
 
@@ -66,3 +70,6 @@ bronnen bij these en afwijking, en de volgorde waarin rapport en advies klaar zi
 
 `sh scripts/verify-ahold-keten-live.sh --acceptatie` zet Ahold klaar via de stap `eersteanalyse`.
 Erwin klikt **Eerste analyse opstellen**, wacht op het advies, opent Analyse, klikt **Rapport maken** en ziet resultaat 4.
+Stopt de eerste-analysebeurt vóór het advies op een onbereikbaar veldpad, leg de fouttekst afzonderlijk vast en
+vervolg dezelfde proef via **Opnieuw opstellen**. Beoordeel resultaat 4 op het advies en rapport uit de geslaagde
+poging. Levert ook de nieuwe poging geen analyse met advies op, dan is er geen acceptatiebewijs voor resultaat 4.

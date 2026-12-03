@@ -1,9 +1,11 @@
 """Adviescontract, laatste schrijver en transactiegrens van de headless opdracht."""
 
 import copy
+import json
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Any
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -122,7 +124,7 @@ class Omgeving:
 
     def beurt(self, schema: Any, vraag: str) -> HeadlessReading:
         assert not self.actief
-        assert str(DOC) in vraag and PASSAGE.text in vraag
+        assert str(DOC) in vraag and self.dossier.evidence.cite.return_value.text in vraag
         return HeadlessReading(advies_json(), "0.169.0", "testmodel")
 
     def start(self) -> Aanbevelingsopdracht:
@@ -145,6 +147,220 @@ def test_geslaagde_provider_auteur_citaten_en_status() -> None:
     assert args[4][0].bronnen[0].citaat_id == env.dossier.evidence.cite.return_value.id
     assert env.opdracht.cli_versie == "0.169.0" and env.opdracht.model == "testmodel"
     env.schrijver.read_json.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "kasbegrip,bronbegrip,koersvaluta,gerealiseerde_valuta,modelvaluta",
+    [
+        ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "EUR", "EUR", "EUR"),
+        ("vrije_kasstroom_onderneming", "vrije_kasstroom_ahold", "EUR", "EUR", "EUR"),
+        ("vrije_kasstroom_ahold", "vrije_kasstroom_ahold", "EUR", "EUR", "EUR"),
+        ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "USD", "EUR", "EUR"),
+        ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "USD", "EUR", "GBP"),
+        ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "USD", None, "EUR"),
+        ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "USD", "EUR", None),
+    ],
+)
+def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
+    kasbegrip: str,
+    bronbegrip: str,
+    koersvaluta: str,
+    gerealiseerde_valuta: str | None,
+    modelvaluta: str | None,
+) -> None:
+    env = Omgeving()
+    gebeurtenis = DocumentPassage(DOC, 1, "Q4 2026: eenmalige cyberkosten van EUR 75-100 miljoen.")
+    env.dossier.evidence.aanbevelingspassages.return_value = ((gebeurtenis, REV),)
+    env.dossier.evidence.cite.return_value = replace(
+        env.dossier.evidence.cite.return_value, text=gebeurtenis.text
+    )
+    opgelost: Any = copy.deepcopy(env.run.opgeloste_invoer)
+    uitvoer: Any = copy.deepcopy(env.run.uitvoer)
+    opgelost["herkomst"]["p0"]["valuta"] = koersvaluta
+    opgelost["herkomst"]["opening.omzet"] = {"valuta": modelvaluta}
+    gewichten = {
+        "negatief": "0.30",
+        "bescheiden tegenvaller": "0.20",
+        "basis": "0.35",
+        "positief": "0.15",
+    }
+    for scenario in uitvoer["scenarios"]:
+        rol = scenario["rol"]
+        scenario["gewicht"] = Decimal(gewichten[rol])
+        opgelost["herkomst"][f"scenarios[{rol}].gewicht"] = {"reden": f"Bronreden voor {rol}"}
+    opgelost["waarden"]["beslissende_lacunes"] = ["Schuldverval is onbekend."]
+    opgelost["aanvullend"]["historie"] = [
+        {
+            "jaar": "2024",
+            "waarden": {kasbegrip: Decimal(999)},
+            "herkomst": {"operationele_kasstroom": {"valuta": "USD"}},
+        },
+        {
+            "jaar": "2025",
+            "begin": "2024-12-30",
+            "einde": "2025-12-28",
+            "waarden": {
+                "vrije_kasstroom_ahold": Decimal(123),
+                kasbegrip: Decimal(2600000000),
+                "betaald_dividend": Decimal(1060000000),
+                "inkoop_eigen_aandelen": Decimal(1000000000),
+            },
+            "herkomst": {
+                "operationele_kasstroom": {"eenheid": "bedrag", "valuta": gerealiseerde_valuta},
+                bronbegrip: {"eenheid": "bedrag", "valuta": "EUR"},
+                "betaald_dividend": {"eenheid": "bedrag", "valuta": "EUR"},
+                "inkoop_eigen_aandelen": {"eenheid": "bedrag", "valuta": "EUR"},
+            },
+        },
+    ]
+    uitvoer.update(
+        kasrendement_j1={
+            "waarde": Decimal("0.0651840583539569416274352914906682"),
+            "status": "bruikbaar",
+            "redenen": [],
+        },
+        kasbrugtoets={
+            "status": "afwijkend",
+            "duiding": "onverklaard",
+            "redenen": ["Verschil groter dan 10%; geen kasbrugafwijking opgegeven."],
+            "definitie": "CFO - kascapex - rente en leases buiten CFO",
+            "boekjaar": "2025",
+            "gerealiseerd": {"waarde": Decimal(2220000000), "status": "bruikbaar", "redenen": []},
+            "basis_j1": Decimal(1585000000),
+            "herkomst": opgelost["aanvullend"]["historie"][-1]["herkomst"],
+        },
+        omslaggewicht={"waarde": Decimal("4.2"), "scenario": "positief", "status": "bruikbaar"},
+        omslag_k_e={"waarde": Decimal("0.08"), "status": "bruikbaar", "redenen": []},
+        eigenvermogenskosten=Decimal("0.09"),
+    )
+    uitvoer["uitkeringsrendement"]["totaal"] = {
+        "waarde": Decimal("0.061"),
+        "status": "bruikbaar",
+        "redenen": [],
+    }
+    env.run = replace(env.run, opgeloste_invoer=opgelost, uitvoer=uitvoer)
+    env.dossier.analytics.toon.return_value = env.run
+    voor = copy.deepcopy(env.run)
+    env.uitvoer()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    env.schrijver.read_json.assert_called_once()
+    vraag = env.schrijver.read_json.call_args.args[1]
+    invoer = json.loads(vraag.split("\n", 1)[1])
+    model = invoer["M"]
+    assert model["kasrendement_j1"] == {
+        "waarde": "0.0651840583539569416274352914906682",
+        "status": "bruikbaar",
+        "redenen": [],
+        "eenheid": "fractie",
+    }
+    assert model["uitkeringsrendement"] == {
+        "waarde": "0.061",
+        "status": "bruikbaar",
+        "redenen": [],
+        "eenheid": "fractie",
+    }
+    assert model["kasbrugtoets"] == {
+        "status": "afwijkend",
+        "duiding": "onverklaard",
+        "redenen": ["Verschil groter dan 10%; geen kasbrugafwijking opgegeven."],
+        "definitie": "CFO - kascapex - rente en leases buiten CFO",
+        "boekjaar": "2025",
+        "gerealiseerd": {
+            "waarde": "2220000000",
+            "status": "bruikbaar",
+            "redenen": [],
+            "eenheid": gerealiseerde_valuta or "ontbrekend",
+        },
+        "basis_j1": {"waarde": "1585000000", "eenheid": modelvaluta or "ontbrekend"},
+    }
+    assert model["omslaggewicht"] == {
+        "waarde": "4.2",
+        "scenario": "positief",
+        "status": "bruikbaar",
+        "eenheid": "procentpunten",
+    }
+    assert model["omslag_k_e"] == {
+        "waarde": "0.08",
+        "status": "bruikbaar",
+        "redenen": [],
+        "eenheid": "fractie",
+    }
+    assert model["eigenvermogenskosten"] == {"waarde": "0.09", "eenheid": "fractie"}
+    assert model["beslissende_lacunes"] == ["Schuldverval is onbekend."]
+    assert len(model["scenarios"]) == 4
+    for scenario in model["scenarios"]:
+        rol = scenario["rol"]
+        assert scenario["gewicht"] == gewichten[rol]
+        assert scenario["gewicht_eenheid"] == "fractie"
+        assert scenario["gewicht_reden"] == f"Bronreden voor {rol}"
+    assert invoer["F"] == {
+        "boekjaar": "2025",
+        kasbegrip: {"waarde": "2600000000", "eenheid": "EUR", "valuta": "EUR"},
+        "betaald_dividend": {"waarde": "1060000000", "eenheid": "EUR", "valuta": "EUR"},
+        "inkoop_eigen_aandelen": {"waarde": "1000000000", "eenheid": "EUR", "valuta": "EUR"},
+    }
+    assert invoer["passages"][0]["text"] == gebeurtenis.text
+    assert env.run == voor
+
+
+@pytest.mark.parametrize("kasbrug_aanwezig", [True, False])
+def test_adviesbeurt_gaat_door_met_ontbrekende_beoordelingsinvoer(kasbrug_aanwezig: bool) -> None:
+    env = Omgeving()  # Deze run heeft al een onbruikbare kasbrug en geen snapshothistorie.
+    opgelost: Any = copy.deepcopy(env.run.opgeloste_invoer)
+    opgelost["aanvullend"].pop("historie")
+    opgelost["herkomst"] = {}
+    opgelost["waarden"].pop("beslissende_lacunes")
+    uitvoer = {
+        k: v
+        for k, v in env.run.uitvoer.items()
+        if k
+        not in (
+            "kasrendement_j1",
+            "uitkeringsrendement",
+            "omslaggewicht",
+            "omslag_k_e",
+            "eigenvermogenskosten",
+        )
+    }
+    if not kasbrug_aanwezig:
+        uitvoer.pop("kasbrugtoets")
+    env.run = replace(env.run, opgeloste_invoer=opgelost, uitvoer=uitvoer)
+    env.dossier.analytics.toon.return_value = env.run
+    env.uitvoer()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    env.schrijver.read_json.assert_called_once()
+    invoer = json.loads(env.schrijver.read_json.call_args.args[1].split("\n", 1)[1])
+    model = invoer["M"]
+    assert model["kasbrugtoets"]["status"] == (
+        "niet van toepassing" if kasbrug_aanwezig else "ontbrekend"
+    )
+    assert model["kasbrugtoets"]["duiding"] == "ontbrekend"
+    assert model["kasbrugtoets"]["basis_j1"]["status"] == "ontbrekend"
+    assert model["kasbrugtoets"]["gerealiseerd"]["status"] == "ontbrekend"
+    assert model["kasbrugtoets"]["gerealiseerd"]["eenheid"] == "ontbrekend"
+    assert model["kasbrugtoets"]["basis_j1"]["eenheid"] == "ontbrekend"
+    assert model["beslissende_lacunes"] == "ontbrekend"
+    for veld in (
+        "kasrendement_j1",
+        "uitkeringsrendement",
+        "omslaggewicht",
+        "omslag_k_e",
+        "eigenvermogenskosten",
+    ):
+        assert model[veld]["waarde"] is None and model[veld]["status"] == "ontbrekend"
+    assert all(s["gewicht_reden"] == "ontbrekend" for s in model["scenarios"])
+    assert invoer["F"] == {
+        "boekjaar": "ontbrekend",
+        **{
+            veld: {
+                "waarde": None,
+                "status": "ontbrekend",
+                "eenheid": "ontbrekend",
+                "valuta": "ontbrekend",
+            }
+            for veld in ("vrije_kasstroom_onderneming", "betaald_dividend", "inkoop_eigen_aandelen")
+        },
+    }
 
 
 @pytest.mark.parametrize("fout", ["provider", "revisie"])

@@ -657,10 +657,9 @@ def _price_card(d: Data, p: Pen) -> float:
     empty = v["label"] is None or not (v["band"] or v["points"] or v["now"] is not None)
     reason_height = p.text(v.get("reason") or "", 56, 0, 370, MIN_SIZE, maxh=2000, measure=True)
     shift = max(0, 80 - reason_height) if empty else 0
+    # _payout begrenst de ontbreekreden al tot 66 eenheden binnen deze kaart.
+    # Onbegrensde groei zou de scenario's en oordelen onder de pagina duwen.
     height = 300 - shift
-    if d["payout"]["total"] is None:
-        payout_height = p.text(d["payout"]["reason"], 56, 0, 370, MIN_SIZE, maxh=2000, measure=True)
-        height = 600 - shift + payout_height + 16 - 438
     card(p, 40, 438, 402, height)
     heading(p, "Prijs: wat betaal je?", 56, 454, 370, "F")
     _valuation(v, p)
