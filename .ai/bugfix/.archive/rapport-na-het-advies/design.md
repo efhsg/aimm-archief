@@ -1,6 +1,6 @@
 # Design rapport na het advies
 
-Bij een verschil wint het [rapport](report.md); [ui.md](../../../.claude/rules/ui.md) wint voor knoppen, datum en
+Bij een verschil wint het [rapport](report.md); [ui.md](../../../../.claude/rules/ui.md) wint voor knoppen, datum en
 toestanden.
 
 ## Analyse-kaart (kop)

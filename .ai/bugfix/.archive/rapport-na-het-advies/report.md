@@ -155,3 +155,63 @@ het redenvak van Kwaliteit (488, 176) en de volledige ‘het advies is mislukt: 
 (56, 1078) en Risico (333,5, 1078), voor de korte en de lange reden. Laat een van die kaarten de reden weg of kort
 ze in, dan faalt de test. Productcode ongewijzigd. Niet gedraaid. Gedraaid door deze stap: `ruff format`,
 `ruff check` en `mypy`: groen.
+
+<!-- promptmanager-loop-run-trace run=300 -->
+### Runspoor looprun #300
+
+Dit runspoor vat het opgeslagen bewijs van looprun #300 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 300
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-300-rapport-na-het-advies` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `689a1b34131b`, spec `c367f952051a`
+
+#### Release
+
+- Releasecommit: `82ce9386c145`
+- Mergecommit: `36c2e94e3f89`
+- Gedeployde commit: `36c2e94e3f89`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`
+- Testdienst hergebruikt van item #5313 (basis `a8b1d618e859`): `sh scripts/verify-invoerbehoud.sh`
+- Opdracht `sh scripts/check.sh a8b1d618e8594aa1cf125f705d68602854f41581`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `689a1b34131b`, spec `c367f952051a`
+- Eerdere controlerondes: 5
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `06bff590b81a`, spec `c367f952051a`, bevindingen: 2
+  - hoog: Bij een mislukt eerste advies kan de kwaliteitskaart op p. 1 alleen ‘…’ tonen waar de opdrachtstatus en foutreden moeten staan, doordat de validatiefout voor de onbekende velden 'belangrijkste\_risicos\_en\_mogelijke\_tegenargumenten' en 'onderbouwing\_van\_de\_waardering' met het nieuwe statusvoorvoegsel…
+  - middel: Een PDF-aanvraag tijdens het eerste advies kan nog steeds ‘de aanbeveling is niet opgesteld’ melden waar de starttijd of het voltooide advies hoort te staan, doordat de twee afzonderlijke PostgreSQL-lezingen een lege aanbevelingenlijst en status 'gereed' combineren als 'analysis\_decisions.py:111–11…
+  - Tegelijk met de controles (item #5284): controles green in 128 s, review in 187 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `43abcef58037`, spec `c367f952051a`, bevindingen: 2
+  - hoog: Bij de lange validatiefout uit R1-F1 moet de kwaliteitskaart op p. 1 de status én de foutreden tonen, maar de tekst van 69 eenheden valt in het vak van 56 terug op alleen ‘het advies is mislukt’, terwijl de nieuwe test op 'backend/tests/test\_rapport.py:679' alleen die status ergens op de pagina zoe…
+  - hoog: De vereiste laag-1-controle moet ook in de PromptManager-runner slagen, maar de nieuwe PDF-test faalt daar zodra hij de aanwezigheid van 'pdftotext' controleert, omdat het programma op het geverifieerde 'PATH' ontbreekt en 'scripts/check.sh' het niet installeert.
+  - Tegelijk met de controles (item #5291): controles red in 38 s, review in 90 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `0a6071b4f023`, spec `c367f952051a`, bevindingen: 1
+  - hoog: Bij de validatiefout uit R2-F1 laat de kwaliteitskaart op p. 1 het tweede onbekende veld 'onderbouwing\_van\_de\_waardering' weg uit de vereiste foutreden, omdat de tekst tot en met dat veld zelfs zonder spaties circa 656 eenheden breed is en het vak slechts vier regels van 156 eenheden biedt, terwijl…
+  - Tegelijk met de controles (item #5298): controles green in 46 s, review in 113 s
+- Reviewronde 4: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `fed2d242faac`, spec `c367f952051a`, bevindingen: 1
+  - hoog: Bij een mislukt eerste advies zonder aanbeveling moet de kaart Kwaliteit op p. 1 ‘het advies is mislukt: {reden}’ tonen, maar '\_kwaliteitsreden' vervangt zowel de lange validatiefout uit R3-F1 als de korte reden ‘schema ongeldig’ door een verwijzing naar Kans en Risico voordat 'cover.py:415' de kaa…
+  - Tegelijk met de controles (item #5305): controles green in 48 s, review in 48 s
+- Reviewronde 5: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `5e2b92b3d11a`, spec `c367f952051a`, bevindingen: 2
+  - hoog: Bij een mislukt eerste advies zonder aanbeveling moet Kwaliteit op pagina 1 ‘het advies is mislukt: {reden}’ tonen, maar de validatiefout uit R4-F1 meet 69 eenheden bij een limiet van 56, waardoor de kaart vóór het tekenen beide onbekende veldnamen vervangt door een verwijzing naar Kans en Risico.
+  - hoog: De regressietest moet aantonen dat de volledige lange foutreden daadwerkelijk in Kans en Risico op pagina 1 staat, maar de afgezwakte aanwezigheidscontrole slaagt al door de ongetekende meting van Kwaliteit op 'backend/src/aimm/report/cover.py:416', zelfs als beide kaarten de reden weglaten.
+  - Tegelijk met de controles (item #5313): controles green in 49 s, review in 44 s
+- Reviewronde 6: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `689a1b34131b`, spec `c367f952051a`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #5321): controles green in 35 s, review in 32 s
+
+#### Acceptatieproeven
+
+- Versie `82ce9386c145`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-03 20:50:15: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
