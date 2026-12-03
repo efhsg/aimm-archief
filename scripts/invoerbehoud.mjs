@@ -261,7 +261,8 @@ async function analysis(page) {
     omslag_k_e: null, k_e_zoekinterval: null, k_e_zoekinterval_bron: null, stress: null, p_fcfe_toets: null,
     houdgrens: {}, houdprijs: {}, modelzone: {}, zonevergelijking: null, uitkeringsrendement: {}, gevoeligheden: {},
     scenarios: [], multiples: { historie: [], kw_band: {}, ev_band: {}, laatste_jaar: null, bij_p0: {}, op_h: {} },
-    invoerverschillen: [], effect: [], aanbevelingen: [], beslissingen: [], ...extras.get(head.id),
+    invoerverschillen: [], effect: [], aanbevelingen: [], beslissingen: [], kasrendement_j1: null, kasbrugtoets: null,
+    beslissende_lacunes: null, ...extras.get(head.id),
   });
   const r5 = summary(5, s21);
   let runs = [r5];
@@ -307,10 +308,30 @@ async function analysis(page) {
   const make = panel.getByRole("button", { name: "Analyse maken" });
   const unread = region.getByRole("alert").filter({ hasText: "niet opnieuw gelezen" });
   const notice = region.getByRole("note");
-  // Zonder later snapshot is Rapport maken primair.
+  const decide = region.getByRole("button", { name: "Beslissing vastleggen", exact: true });
+  // Spec 31: Beslissing vastleggen is de enige primaire knop; Nieuwe analyse en Rapport maken zijn secundair.
+  const hierarchy = async () => {
+    await expect(decide).toHaveClass(/btn-primary/, timeout);
+    await expect(report).not.toHaveClass(/btn-primary/);
+    await expect(open).not.toHaveClass(/btn-primary/);
+  };
   await expect(heading(5)).toBeVisible(timeout);
-  await expect(report).toHaveClass(/btn-primary/, timeout);
-  await expect(open).not.toHaveClass(/btn-primary/);
+  await hierarchy();
+  // Het antwoord met beslisknop staat op 375 × 812 binnen het eerste scherm; de secties staan dicht.
+  const reopen = async () => {
+    await page.goto("about:blank");
+    await page.goto(`${base}/aandelen/${securityId}#analyse/${r5.id}`);
+    await expect(heading(5)).toBeVisible(timeout);
+  };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await reopen();
+  await expect(decide).toBeInViewport({ ratio: 1, ...timeout });
+  for (const title of ["Advies", "Waarom en wanneer omslaan", "Onderbouwing", "Alle analyses"]) {
+    await expect(region.getByRole("button", { name: new RegExp(`^${title}`) })).toHaveAttribute("aria-expanded", "false");
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await reopen();
 
   // R8-F1: nr. 6 wordt gemaakt, de herlezing van de analyselijst geeft 503.
   await open.click();
@@ -363,12 +384,11 @@ async function analysis(page) {
   await expect(heading(8)).toBeVisible(timeout);
   await expect(unread).toContainText("Toegelaten snapshots niet opnieuw gelezen", timeout);
   await expect(notice).toContainText("Snapshot 27 nov 2026 is later vastgelegd", timeout);
-  await expect(open).toHaveClass(/btn-primary/);
-  await expect(report).not.toHaveClass(/btn-primary/);
+  await hierarchy();
   expect(posts[2]).toEqual({ ouder_id: id(7), snapshot_id: s25.id });
 
   // Een variant op 27 november zelf: de vorige lijst noemt 27 november nog later, de server niet
-  // meer. Zonder later snapshot is Rapport maken primair, ook als de snapshotlezing mislukt.
+  // meer. De melding verdwijnt, ook als de snapshotlezing mislukt; de knophiërarchie blijft.
   await open.click();
   await snapshot.selectOption(s27.id);
   answer = summary(9, s27, 8);
@@ -377,8 +397,7 @@ async function analysis(page) {
   await expect(heading(9)).toBeVisible(timeout);
   await expect(unread).toContainText("Toegelaten snapshots niet opnieuw gelezen", timeout);
   await expect(notice).toHaveCount(0, timeout);
-  await expect(report).toHaveClass(/btn-primary/);
-  await expect(open).not.toHaveClass(/btn-primary/);
+  await hierarchy();
 
   // Bugfix 06-modelzone-geblokkeerd: badge, tekorttabel in mln, Nieuwe analyse primair.
   const zone = { status: "geblokkeerd", redenen: [
@@ -407,13 +426,21 @@ async function analysis(page) {
   await expect(region.locator(".analysis-actions").getByRole("button", { name: "Nieuwe analyse" })).toHaveClass(/btn-primary/);
   await expect(report).not.toHaveClass(/btn-primary/);
   expect(await page.getByRole("main").innerText()).not.toContain("446509170");
-  await expect(region.locator(".ladder")).toHaveAttribute("aria-label", /buffertekort van 446,5 mln/);
+  // Het geblokkeerde blok staat in plaats van zin en ladder; de beslisknop blijft, secundair.
+  await expect(region.locator(".ladder")).toHaveCount(0);
+  await expect(decide).not.toHaveClass(/btn-primary/);
 
   // R1-F2: houdgrens uitgeschakeld is geen blokkade; q-toets, rendementszin en Rapport maken blijven.
   const off = { status: "niet van toepassing", redenen: ["Houdgrens uitgeschakeld."] };
   const r11 = { ...summary(11, s27, 10), tijdstip: "2026-11-27T11:00:00Z", modelzone: off,
     irr: { waarde: "0.12", status: "bruikbaar", redenen: [] }, q_bij_p0: "q gehaald" };
-  extras.set(r11.id, { modelzone: off });
+  // Spec 31: de nieuwe API-velden in kerncijfers en titelregels; een afwijkende kasbrug opent
+  // Onderbouwing en een lopend advies opent Advies met de knop uit.
+  extras.set(r11.id, { modelzone: off, kasrendement_j1: { waarde: "0.041", status: "bruikbaar", redenen: [] },
+    kasbrugtoets: { status: "afwijkend", duiding: "verklaard", boekjaar: "2025", waarde: "1", redenen: ["Eenmalige belastingbetaling."], rijen: [] },
+    beslissende_lacunes: ["Herfinancieringsvoorwaarden onbekend."],
+    stress: { verlies_p0: { waarde: null, status: "onbeschikbaar", redenen: ["Stresspad ontbreekt."] } },
+    aanbevelingsopdracht: { run_id: r11.id, id: id(400), gestart: "2026-11-27T11:05:00Z", status: "bezig", reden: null } });
   known.set(r11.id, r11);
   runs = [r11, ...runs];
   await page.goto("about:blank");
@@ -421,7 +448,23 @@ async function analysis(page) {
   await expect(heading(11)).toBeVisible(timeout);
   await expect(region.locator(".analysis-zone .badge")).toHaveText(["niet van toepassing", "q gehaald"], timeout);
   await expect(region.locator(".analysis-sentence")).toContainText("levert het aandeel gewogen");
-  await expect(report).toHaveClass(/btn-primary/);
+  await hierarchy();
+  const figures = region.locator(".analysis-figures");
+  await expect(figures).toContainText("4,10% kasrendement jaar 1, wijkt af, verklaard");
+  await expect(figures).toContainText("— verlies in het stresspad: Stresspad ontbreekt.");
+  const basis = region.getByRole("button", { name: /^Onderbouwing/ });
+  await expect(basis).toHaveAttribute("aria-expanded", "true");
+  await expect(basis).toContainText("kasbrug wijkt af");
+  await expect(basis).toContainText("0 scenario's · 1 voorbehouden · kasbrug wijkt af, verklaard");
+  const advies = region.getByRole("button", { name: /^Advies/ });
+  await expect(advies).toHaveAttribute("aria-expanded", "true");
+  await expect(advies).toContainText("wordt opgesteld");
+  await expect(region.getByRole("button", { name: "Wordt opgesteld…", exact: true })).toBeDisabled();
+  // Dichtklappen blijft staan, ook als de lopende opdracht opnieuw wordt gelezen.
+  await advies.click();
+  await expect(advies).toHaveAttribute("aria-expanded", "false");
+  await page.waitForTimeout(2500);
+  await expect(advies).toHaveAttribute("aria-expanded", "false");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
@@ -622,6 +665,9 @@ async function deletion(page) {
   reset();
   await page.goto(`${base}/aandelen/${securityId}#analyse/${a}`);
   await expect(heading(1)).toBeVisible(timeout);
+  // Spec 31: Verwijderen staat in de ingeklapte sectie Onderbouwing.
+  const basis = analyse.getByRole("button", { name: /^Onderbouwing/ });
+  await basis.click();
   await analyse.getByRole("button", { name: "Verwijderen", exact: true }).click();
   const block = analyse.getByRole("dialog", { name: "Analyse nr. 1 verwijderen?" });
   await expect(block).toContainText("Analyse nr. 1 en 2 verdwijnen, met hun aanbevelingen en beslissingen.", timeout);
@@ -672,6 +718,7 @@ async function deletion(page) {
   await expect(table).toHaveCount(1);
   await expect(table).toHaveAttribute("aria-label", "Analyse nr. 1");
   await expect(table).toHaveAttribute("href", `#analyse/${c}`);
+  await basis.click();
   await analyse.getByRole("button", { name: "Verwijderen", exact: true }).click();
   await expect(analyse.getByRole("dialog", { name: "Analyse nr. 1 verwijderen?" }))
     .toContainText("Analyse nr. 1 verdwijnt", timeout);

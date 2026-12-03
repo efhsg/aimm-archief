@@ -4493,6 +4493,40 @@
             "type": "array",
             "title": "Aannameredenen",
             "default": []
+          },
+          "kasrendement_j1": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kasbrugtoets": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "beslissende_lacunes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beslissende Lacunes"
           }
         },
         "type": "object",

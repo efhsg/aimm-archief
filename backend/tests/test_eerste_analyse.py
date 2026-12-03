@@ -816,6 +816,23 @@ def test_analyse_verbergt_alleen_gelijke_werkkapitaalreden_zonder_runmutatie(
     assert env.dossier.analytics.herhaal(run.id) == ()
 
 
+def test_analyse_levert_kasdocumenten_en_voorbehouden_alleen_vanaf_hun_versie() -> None:
+    env, data = basislijnproef()
+    env.uitvoer = [data]
+    env.voer_uit()
+    run = env.runs[0]
+    gelezen = analyse_in_dossier(env.dossier, run.id)
+    assert gelezen.kasrendement_j1 == run.uitvoer["kasrendement_j1"]
+    assert gelezen.kasbrugtoets == run.uitvoer["kasbrugtoets"]
+    lacunes = cast(
+        list[str], cast(Document, run.opgeloste_invoer["waarden"])["beslissende_lacunes"]
+    )
+    assert gelezen.beslissende_lacunes == tuple(lacunes)
+    env.runs[0] = replace(run, calculation_version=6)
+    oud = analyse_in_dossier(env.dossier, run.id)
+    assert oud.kasrendement_j1 == run.uitvoer["kasrendement_j1"] and oud.kasbrugtoets is None
+
+
 def test_basislijn_van_eerste_analyse_naar_nieuwer_snapshot() -> None:
     env, data = basislijnproef()
     env.uitvoer = [data]

@@ -2248,7 +2248,7 @@ button.link-quiet:hover {
 .analysis {
   display: grid;
   gap: var(--s6);
-  max-width: 960px;
+  max-width: 1040px;
   min-width: 0;
 }
 
@@ -2367,8 +2367,8 @@ button.link-quiet:hover {
 }
 
 .ladder-line.ladder-price {
-  width: 4px;
-  margin-left: -2px;
+  width: 3px;
+  margin-left: -1px;
   background: var(--text);
 }
 
@@ -2433,35 +2433,242 @@ button.link-quiet:hover {
   display: block;
 }
 
-.analysis-figures {
+/* Antwoord: inhoud links, beslisvlak rechts; kerncijfers als twee regels */
+.analysis-answer {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: var(--s5);
+  align-items: start;
+}
+
+.analysis-decision {
+  padding: var(--s4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--elevated);
+}
+
+.analysis-decision p {
+  margin: 0 0 var(--s2);
+}
+
+.analysis-turn {
+  margin: 0 0 var(--s4);
+  font-size: var(--fs-3);
+}
+
+.ladder-mark {
+  white-space: pre;
+}
+
+.analysis-figures {
+  margin: var(--s4) 0 0;
+}
+
+.analysis-figure {
+  margin: 0 0 var(--s1);
+  color: var(--text-2);
+  font-size: var(--fs-2);
+}
+
+.analysis-figure .mono {
+  color: var(--text);
+  font-size: var(--fs-5);
+}
+
+/* Ingeklapte sectie: kop, titelregel van één regel en een pijltje */
+.fold-h {
+  margin: 0;
+  font-size: var(--fs-4);
+}
+
+.fold-toggle,
+.fold-toggle:hover {
+  display: flex;
+  justify-content: flex-start;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--s3) var(--s5);
+  border: none;
+  border-radius: var(--radius-card);
+  background: none;
+  text-align: left;
+}
+
+.fold-title {
+  flex: none;
+  font-size: var(--fs-4);
+  font-weight: 600;
+}
+
+.fold-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--fs-2);
+  font-weight: 400;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fold-arrow {
+  flex: none;
+  margin-left: auto;
+  transition: transform 0.15s;
+}
+
+.fold-toggle[aria-expanded="true"] .fold-arrow {
+  transform: rotate(90deg);
+}
+
+.fold-b {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.analysis-sub > summary {
+  min-height: 44px;
+  padding-block: var(--s3);
+  font-weight: 600;
+}
+
+.analysis-sub + .analysis-sub {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.analysis-delete {
+  margin-top: var(--s5);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--border);
+}
+
+.clamp-2,
+.clamp-3,
+.clamp-4 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+}
+
+.clamp-2 {
+  -webkit-line-clamp: 2;
+}
+
+.clamp-3 {
+  -webkit-line-clamp: 3;
+}
+
+.clamp-4 {
+  -webkit-line-clamp: 4;
+}
+
+.advice-timeline {
+  margin: var(--s4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.advice-timeline li {
+  display: flex;
+  gap: var(--s3);
+  padding: var(--s1) 0;
+  font-size: var(--fs-3);
+}
+
+.advice-timeline .analysis-decision-reason {
+  display: block;
+}
+
+.advice-mark {
+  flex: none;
+  width: 1em;
+  color: var(--text-2);
+  text-align: center;
+}
+
+/* Rendement per scenario tegen houdgrens en eis */
+.returns {
+  margin: 0 0 var(--s5);
+}
+
+.returns-bar {
+  position: relative;
+  height: 32px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+
+.returns-dot,
+.returns-weighted {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.returns-dot {
+  border: 1px solid var(--surface);
+  border-radius: 50%;
+  background: var(--text);
+  opacity: 0.75;
+}
+
+.returns-weighted {
+  color: var(--text);
+  font-size: var(--fs-4);
+}
+
+.returns figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin-top: var(--s2);
+  color: var(--text-2);
+  font-size: var(--fs-2);
+}
+
+.analysis-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s3);
   margin: 0 0 var(--s4);
 }
 
-.analysis-figures > div {
+.analysis-tiles-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.analysis-tile {
+  min-width: 0;
   padding: var(--s3) var(--s4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
-.analysis-figures dt {
+.analysis-tile h4 {
+  margin: 0;
   color: var(--text-2);
   font-size: var(--fs-2);
+  font-weight: 500;
 }
 
-.analysis-figures dd {
+.analysis-tile p {
   margin: var(--s1) 0 0;
+}
+
+.analysis-tile-value .mono {
   font-size: var(--fs-5);
 }
 
-.analysis-figures small {
+.analysis-tile-line {
+  overflow: hidden;
   color: var(--text-2);
-  font-size: var(--fs-1);
+  font-size: var(--fs-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.analysis-decisive,
 .analysis-source-check {
   margin: 0 0 var(--s4);
   padding: var(--s3) var(--s4);
@@ -2470,7 +2677,6 @@ button.link-quiet:hover {
   background: var(--elevated);
 }
 
-.analysis-why > summary,
 .analysis-source-check summary,
 .analysis-history > summary,
 .analysis-older > summary {
@@ -2540,15 +2746,6 @@ button.link-quiet:hover {
   background: transparent;
 }
 
-.analysis-advice > section > p {
-  margin: 0 0 var(--s2);
-}
-
-.analysis-history article {
-  padding: var(--s2) 0;
-  border-top: 1px solid var(--border-subtle);
-}
-
 .analysis-group th {
   background: var(--elevated);
   text-align: left;
@@ -2616,19 +2813,55 @@ button.link-quiet:hover {
     display: inline;
   }
 
-  .analysis-figures {
+  .analysis-answer,
+  .analysis-tiles,
+  .analysis-tiles-3 {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .analysis-figures > div {
+  /* Telefoon: Nieuwe analyse en Rapport maken onder de kerncijfers. */
+  .analysis-card {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0 var(--s2);
+    flex-direction: column;
   }
 
-  .analysis-figures small {
-    flex-basis: 100%;
+  .analysis-card > .card-h {
+    display: contents;
+  }
+
+  .analysis-title {
+    padding: var(--s3) var(--s4) 0;
+  }
+
+  .analysis-card > .card-b {
+    padding: var(--s3) var(--s4) var(--s4);
+  }
+
+  .analysis-card .analysis-actions {
+    order: 1;
+    padding: 0 var(--s4) var(--s4);
+  }
+
+  .analysis-sentence {
+    margin-bottom: var(--s3);
+  }
+
+  .fold-toggle,
+  .fold-toggle:hover {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s1) var(--s3);
+    padding: var(--s3) var(--s4);
+  }
+
+  .fold-line {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .fold-arrow {
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .analysis-panel-fields {
