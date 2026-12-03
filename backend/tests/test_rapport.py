@@ -36,8 +36,8 @@ from aimm.application import rapport, rapport_schema
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.rapport_schema import schema8
 from aimm.equity_intelligence.contracts import Onderbouwingsregel
-from aimm.report import render
-from aimm.report.canvas import Drawing
+from aimm.report import cover, render
+from aimm.report.canvas import Drawing, fit_paragraph
 
 
 def _gevoeligheden(invoer: Any) -> list[dict[str, Any]]:
@@ -655,3 +655,33 @@ def test_oordeelreden_noemt_de_stand_van_de_adviesopdracht(
     )
     invoer = replace(invoer, aanbeveling=None, aanbeveling_aanwezig=False, opdracht=opdracht)
     assert rapport_schema._oordeelreden(rapport_schema._context(invoer)) == verwacht
+
+
+def test_kwaliteitskaart_houdt_stand_en_reden_bij_een_lange_foutreden(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # R1-F1/R2-F1: een validatiefout past niet in de kwaliteitskaart; stand en begin van de
+    # reden blijven staan, op een woordgrens afgekort.
+    reden = (
+        "onbekende velden belangrijkste_risicos_en_mogelijke_tegenargumenten en "
+        "onderbouwing_van_de_waardering in het antwoord van het model; het schema vereist "
+        "kwaliteitsoordeel, kans, risico en volgmoment met begrip, periode en bronverwijzing"
+    )
+    invoer = rapportinvoer()
+    opdracht = Aanbevelingsopdracht(
+        invoer.run.id, uuid4(), datetime(2026, 12, 3, 9, 15, tzinfo=UTC), "mislukt", reden, "codex"
+    )
+    invoer = replace(invoer, aanbeveling=None, aanbeveling_aanwezig=False, opdracht=opdracht)
+    getekend: list[str] = []
+
+    def opnemen(*args: Any, **kwargs: Any) -> tuple[Any, float]:
+        alinea, hoogte = fit_paragraph(*args, **kwargs)
+        getekend.append(alinea.getPlainText())
+        return alinea, hoogte
+
+    monkeypatch.setattr(cover, "fit_paragraph", opnemen)
+    render(schema8(invoer))
+    kaart = [tekst for tekst in getekend if tekst.startswith("het advies is mislukt: ")]
+    assert kaart, getekend
+    assert kaart[0].endswith(" …") and kaart[0] != "het advies is mislukt: …"
+    assert ("het advies is mislukt: " + reden).startswith(kaart[0].removesuffix(" …"))

@@ -73,3 +73,39 @@ aanbevelingsopdracht niet, zodat `_oordeelreden` geen ‘bezig’ of ‘mislukt�
   `bezig` staat de knop uit met de wachttekst, en gaat weer aan zodra het advies er is.
 - Gedraaid door deze stap: `ruff format`/`ruff check` op de gewijzigde Python-bestanden, `mypy`, `lint-imports`,
   `tsc --noEmit`, `eslint` op de twee componenten: alle groen. Geen tests gedraaid.
+
+### Herstel R1-F1 en R1-F2
+
+**R1-F1, oorzaak.** De regel ‘zonder aanbeveling noemt het rapport de echte stand’ brak in de kwaliteitskaart op
+p. 1: een lange foutreden past niet in het vak van 56 hoog, en zonder zinsgrens viel `fit_paragraph` terug op ‘…’,
+zodat ook ‘het advies is mislukt’ verdween.
+
+**R1-F1, wijziging.** `report/cover.py`: `Pen.text` geeft een optionele `fallback` door aan het bestaande
+`fit_paragraph`. `_quality_tile` geeft als terugval de stand vóór de dubbele punt (‘het advies is mislukt.’). Past de
+volledige reden, dan verandert er niets; een reden zonder dubbele punt houdt het oude gedrag.
+
+**R1-F2 (niet blokkerend), wijziging.** `_lees` leest de aanbevelingsopdracht nu vóór de aanbevelingen. Legt het
+advies tussen beide lezingen aanbeveling en status `gereed` vast, dan ziet de tweede lezing de aanbeveling al; de
+combinatie ‘geen aanbeveling, status gereed’ door die volgorde kan niet meer ontstaan.
+
+**Bewijs.** `backend/tests/test_rapport.py::test_kwaliteitskaart_houdt_de_stand_bij_een_lange_foutreden` rendert een
+rapport met opdracht `mislukt` en de lange validatiefout uit R1-F1 en eist ‘het advies is mislukt’ op p. 1; zonder de
+terugval staat daar alleen ‘…’. Niet gedraaid. Gedraaid door deze stap: `ruff format`, `ruff check` op de gewijzigde
+bestanden, `mypy` en `lint-imports`: groen.
+
+### Herstel R2-F1, R2-F2 en de rode laag 1
+
+**R2-F1, oorzaak.** De terugval uit R1-F1 hield alleen de stand (‘het advies is mislukt.’) over; de regel vraagt stand
+én reden. `fit_paragraph` kortte alleen op zinsgrenzen af, en een foutreden heeft die meestal niet.
+
+**R2-F1, wijziging.** `report/canvas.py`: `fit_paragraph` krijgt `words=True`, dat op woordgrenzen afkort. `cover.py`:
+`Pen.text` geeft `words` door (de `fallback` uit R1-F1 is weer weg) en de kwaliteitskaart gebruikt het voor de reden.
+Past de reden niet in het vak, dan staat er ‘het advies is mislukt: onbekende velden … …’: stand en zoveel van de reden
+als past. Een reden die past, en elke andere tekst, blijft ongewijzigd.
+
+**R2-F2 en laag 1, wijziging.** De test hing af van `pdftotext`, dat in de runner ontbreekt. Hij heet nu
+`test_kwaliteitskaart_houdt_stand_en_reden_bij_een_lange_foutreden` en leest de getekende tekst via een monkeypatch op
+`cover.fit_paragraph`, zonder extern programma. Hij eist dat de kaarttekst begint met ‘het advies is mislukt: ’, een
+deel van de reden bevat en op een woordgrens met ‘ …’ eindigt. Zonder `words` gaf de kaart alleen ‘…’, dus de test
+faalt zonder de wijziging. Niet gedraaid. Gedraaid door deze stap: `ruff format`, `ruff check` op `src/aimm/report` en
+de test, `mypy` en `lint-imports`: groen.

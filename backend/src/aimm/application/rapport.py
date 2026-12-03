@@ -34,6 +34,9 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
                 f"Rekenversie {run.calculation_version}: het rapport vereist rekenversie "
                 f"{RAPPORT_REKENVERSIE}. Maak een nieuwe analyse."
             )
+        # Eerst de opdracht: legt de adviesopdracht tussen beide lezingen aanbeveling en status
+        # `gereed` vast, dan ziet de tweede lezing die aanbeveling al.
+        opdracht = dossier.opdrachten.laatste(run.id) if dossier.opdrachten else None
         aanbevelingen = dossier.equity_intelligence.recommendations(run.id)
         # Zonder aanbeveling, of als de nieuwste geen onderbouwing heeft, volgt het rapport
         # de modelzone (M); een oudere onderbouwde aanbeveling telt dan niet.
@@ -45,7 +48,6 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
         documenten = {d.id: d for d in dossier.evidence.documents(effect_id)}
         kalender = dossier.evidence.fiscal_years(security.id)
         koersbereik = _koersbereik(dossier, security, run, snapshot)
-        opdracht = dossier.opdrachten.laatste(run.id) if dossier.opdrachten else None
     return Rapportinvoer(
         security,
         run,
