@@ -147,6 +147,20 @@ def draw(c: Any, data: Data) -> Data | None:
             bridge_note = text(bridge["note"], 48, 0, 262, 8.5, maxh=1000, measure=True)
             buffer_note = text(cp["cash_buffer"]["note"], 343, 0, 204, 9.5, maxh=1000, measure=True)
             cash_height = min(196, max(44 + bridge_note, 61 + buffer_note))
+    explanation = bridge.get("explanation") or ""
+    explanation_text = " · ".join(
+        tekst
+        for tekst in (
+            bridge.get("resultaat") or "",
+            "Verklaring kasbrug: " + explanation if explanation else "",
+        )
+        if tekst
+    )
+    explanation_height = (
+        text(explanation_text, 48, 0, 499, 8.5, maxh=10000, measure=True) if explanation_text else 0
+    )
+    if explanation_text:
+        cash_height = max(cash_height, 196 + 12 + explanation_height)
     require(row3 + cash_height <= 784, "inhoud past niet op pagina; kort inhoudelijk in.")
     box(36, row2, 257, growth_height, border=LINE)
     box(302, row2, 257, facts_height, border=LINE)
@@ -159,6 +173,9 @@ def draw(c: Any, data: Data) -> Data | None:
     box(331, row3, 228, cash_height, border=LINE)
     _cash_bridge(bridge, row3, text, line, box, height=cash_height)
     rest = _cash_buffer(cp["cash_buffer"], row3, text, line)
+    if explanation_text:
+        box(36, row3 + 196, 523, cash_height - 196, border=LINE)
+        text(explanation_text, 48, row3 + 202, 499, 8.5, maxh=explanation_height)
     if cp["growth"].get("source_rows"):
         _source_rows(cp["growth"], row3 + cash_height + 9, 784, text, line, box)
     line(x, 789, x + w, 789)

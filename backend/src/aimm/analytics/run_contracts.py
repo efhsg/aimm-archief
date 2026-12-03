@@ -3,10 +3,130 @@
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Annotated, Literal, NotRequired, TypedDict
 from uuid import UUID
+
+from pydantic import WithJsonSchema
 
 type Json = bool | int | Decimal | str | list[Json] | dict[str, Json] | None
 type Document = dict[str, Json]
+type RapportGetal = Annotated[Decimal, WithJsonSchema({"type": "number"})]
+
+
+class Uitgiftetransactie(TypedDict):
+    """Emissie/aandelenbeloning vereist aantal en prijs; kasbeloning telt voor nul."""
+
+    soort: Literal["emissie", "aandelenbeloning", "kasbeloning"]
+    aantal: NotRequired[RapportGetal]
+    prijs: NotRequired[RapportGetal]
+    id: NotRequired[str | int]
+
+
+class Uitkeringsbron(TypedDict):
+    """Dividend per aandeel; inkoop en uitgifte als totaal in hele valuta-eenheden.
+
+    Periode is jjjj of FYjjjj; peildatum is de bronbeschikbaarheid, uiterlijk P0.
+    Alleen uitgifte mag transacties gebruiken in plaats van bedrag.
+    """
+
+    bedrag: NotRequired[RapportGetal]
+    transacties: NotRequired[list[Uitgiftetransactie]]
+    valuta: str
+    periode: str
+    grondslag: Literal["gerealiseerd", "aangekondigd"]
+    bron: str | list[str | int]
+    peildatum: date
+
+
+class Beurswaardebron(TypedDict):
+    """Positief totaalbedrag in de koersvaluta, op de koersdatum van P0."""
+
+    bedrag: RapportGetal
+    valuta: str
+    bron: str | list[str | int]
+    peildatum: date
+
+
+class Uitkeringsinvoer(TypedDict, total=False):
+    """Brongebonden jaarcomponenten, met dezelfde periode en grondslag.
+
+    Inkoop is bruto, nooit de netto-inkoop uit een snapshot als bruto heretiketteren.
+    Ontbrekende componenten blijven weg; hun reden hoort bij de beslissende lacunes.
+    """
+
+    dividend: Uitkeringsbron
+    inkoop: Uitkeringsbron
+    uitgifte: Uitkeringsbron
+    beurswaarde: Beurswaardebron
+
+
+class Alternatiefvergelijking(TypedDict):
+    costs: Literal["before"]
+    tax: Literal["before"]
+    horizon_years: int
+
+
+class Rendementshistorie(TypedDict):
+    """Aaneengesloten afgesloten jaren (period: jjjj-jjjj), rendementen als fracties."""
+
+    kind: Literal["historical_annual"]
+    return_basis: Literal["total_return"]
+    period: str
+    values: list[RapportGetal]
+    source_refs: str | list[str | int]
+
+
+class Alternatiefinvoer(TypedDict):
+    """Bron uiterlijk op P0; rendement vóór kosten en belasting.
+
+    Riskfree vereist ytm in beleggersvaluta, holding_basis to_maturity en maturity_date
+    precies H jaar na de koersdatum van P0. Historical gebruikt distribution,
+    andere rendementsmaatstaven annual_return (fractie, groter dan -1).
+    """
+
+    label: str
+    role: str
+    currency: str
+    as_of: date
+    source_refs: str | list[str | int]
+    comparison: Alternatiefvergelijking
+    return_kind: Literal["capm_required", "ytm", "cashflow_expected", "scenario_irr", "historical"]
+    annual_return: NotRequired[RapportGetal]
+    holding_basis: NotRequired[Literal["to_maturity"]]
+    maturity_date: NotRequired[date]
+    distribution: NotRequired[Rendementshistorie]
+
+
+class Alternatieveninvoer(TypedDict):
+    beleggersvaluta: str
+    rijen: list[Alternatiefinvoer]
+
+
+class HistorischeKasbasis(TypedDict):
+    """Per boekjaarlabel: bewijs of leases buiten CFO vallen, uit snapshotherkomst."""
+
+    leasebetalingen_buiten_cfo: bool
+    vindplaats: str
+
+
+class Kasbrugafwijking(TypedDict):
+    """Verklaar een verschil groter dan 10% met een leesbare reden en snapshotherkomst."""
+
+    waarde: bool
+    reden: str
+
+
+class RapportAanvullingen(TypedDict, total=False):
+    """Aanvullend aan Invoer, gelezen door decision en kasbrug; geen nieuwe validatie.
+
+    Ook deze velden mogen waarde/reden dragen. Kasbrugafwijking vereist die omhulling:
+    waarde true en een brongebonden reden voor een afwijking groter dan 10%.
+    """
+
+    uitkeringen: Uitkeringsinvoer
+    alternatieven: Alternatieveninvoer
+    historische_kasbasis: dict[str, HistorischeKasbasis]
+    kasbrugafwijking: Kasbrugafwijking
 
 
 @dataclass(frozen=True, slots=True)

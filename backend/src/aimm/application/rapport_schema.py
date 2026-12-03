@@ -275,11 +275,12 @@ class Bronnen:
             },
         )
 
-    def analist(self, bron: Json) -> list[int]:
+    def analist(self, bron: Json, *, volledig: bool = False) -> list[int]:
         """Bronnen uit het aannamebestand van de run (analistinvoer)."""
         items = bron if isinstance(bron, list) else [] if bron is None else [bron]
-        return [
-            self.nummer(
+        nummers = []
+        for item in items:
+            nummer = self.nummer(
                 ("analist", str(item)),
                 {
                     "title": f"Aannamebestand · {item}",
@@ -293,8 +294,10 @@ class Bronnen:
                     "detail": "analistinvoer bij de run",
                 },
             )
-            for item in items
-        ]
+            if volledig:
+                self.rijen[nummer - 1]["volledig"] = True
+            nummers.append(nummer)
+        return nummers
 
 
 def onderbouwingstekst(regel: Onderbouwingsregel, invoer: Rapportinvoer, bronnen: Bronnen) -> Data:
@@ -542,6 +545,25 @@ def _koersbereik(ctx: _Context) -> Data | None:
     }
 
 
+def _betaald_dividend(ctx: _Context) -> Data:
+    """Het gerealiseerde jaartotaal en zijn vindplaats rechtstreeks uit het runsnapshot."""
+    waarden = [
+        w
+        for w in _boekjaarwaarden(ctx, "betaald_dividend")
+        if w.currency == ctx.valuta
+        and w.period is not None
+        and w.period.end <= ctx.invoer.snapshot.reference_date
+    ]
+    if not waarden:
+        return {"label": None, "period": None, "source_refs": []}
+    waarde = waarden[-1]
+    return {
+        "label": ctx.geld(float(waarde.value)),
+        "period": waarde.period.label if waarde.period else "",
+        "source_refs": ctx.bronnen.snapshotwaarde(waarde),
+    }
+
+
 def _uitkering(ctx: _Context) -> Data:
     """Netto uitkeringsrendement uit `uitkeringsrendement` van de run, of status met reden."""
     gegevens = _object(ctx.uitvoer.get("uitkeringsrendement"), "uitkeringsrendement")
@@ -553,17 +575,25 @@ def _uitkering(ctx: _Context) -> Data:
         onderdeel = gegevens.get(veld)
         if isinstance(onderdeel, dict):
             refs += ctx.bronnen.analist(onderdeel.get("bron"))
-    if not totaal.bruikbaar or totaal.waarde is None:
-        return {"total": None, "reason": totaal.kort(), "source_refs": sorted(set(refs))}
-    totaaldoc = _object(gegevens["totaal"], "totaal")
+    dividendbron = _object(gegevens.get("dividend"), "dividend")
+    betaald = _betaald_dividend(ctx)
+    refs += betaald["source_refs"]
+    totaaldoc = _object(gegevens["totaal"], "totaal") if totaal.bruikbaar else dividendbron
+    lacunes = _lijst(ctx.waarden.get("beslissende_lacunes", []), "beslissende_lacunes")
     return {
-        "total": totaal.waarde,
-        "total_label": procent(totaal.waarde),
-        "period": str(totaaldoc.get("periode")),
-        "basis": str(totaaldoc.get("grondslag")),
-        "dividend": dividend.waarde,
+        "total": totaal.waarde if totaal.bruikbaar else None,
+        "total_label": procent(totaal.waarde)
+        if totaal.bruikbaar and totaal.waarde is not None
+        else None,
+        "reason": " ".join((totaal.kort(), *(str(r) for r in lacunes))),
+        "period": str(totaaldoc.get("periode") or ""),
+        "basis": str(totaaldoc.get("grondslag") or ""),
+        "dividend": dividend.waarde if dividend.bruikbaar else None,
+        "dividend_paid_label": betaald["label"],
+        "dividend_paid_period": betaald["period"],
+        "dividend_paid_refs": betaald["source_refs"],
         "dividend_reason": None if dividend.bruikbaar else dividend.kort(),
-        "buyback": netto.waarde,
+        "buyback": netto.waarde if netto.bruikbaar else None,
         "buyback_reason": None if netto.bruikbaar else netto.kort(),
         "source_refs": sorted(set(refs)),
     }
@@ -879,6 +909,31 @@ def _kerncijfers(ctx: _Context, boekjaren: list[Document]) -> list[Data]:
     ]
 
 
+def _verkoopkeuzes(ctx: _Context) -> str:
+    keuzes, refs = [], []
+    kort = {
+        "negatief": "neg",
+        "bescheiden tegenvaller": "tegen",
+        "basis": "basis",
+        "positief": "pos",
+    }
+    for scenario in ctx.scenarios():
+        rol = str(scenario.get("rol"))
+        multiple = _verkoopmultiple(scenario, verkoopsoort(scenario))
+        if multiple is None:
+            continue
+        keuzes.append(kort.get(rol, rol) + " " + _multipletekst(multiple))
+        herkomst = ctx.herkomst.get(f"scenarios[{rol}].verkoopaanname")
+        reden = herkomst.get("reden") if isinstance(herkomst, dict) else None
+        if isinstance(reden, str) and reden.strip():
+            refs += ctx.bronnen.analist(reden)
+    return (
+        "Keuze: " + "; ".join(keuzes) + " " + " ".join(f"[{n}]" for n in sorted(set(refs)))
+        if keuzes
+        else ""
+    )
+
+
 def _historiemaatstaf(ctx: _Context, ladder: Data) -> Data:
     """#16a: de verkoopmaatstaf van Basis bij P0 tegenover haar eigen historie (lacunes van de
     bestaande maatstafcontrole)."""
@@ -903,7 +958,7 @@ def _historiemaatstaf(ctx: _Context, ladder: Data) -> Data:
         "now": ladder.get("current"),
         "band": ladder.get("history") or [],
         "points": punten,
-        "reason": " ".join(ladder.get("limitations", [])) or None,
+        "reason": " ".join([_verkoopkeuzes(ctx), *ladder.get("limitations", [])]) or None,
     }
 
 
@@ -952,10 +1007,10 @@ def _omslag(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data:
 
 def _verkoopmultiple(scenario: Document, soort: str | None) -> float | None:
     """De opgeslagen verkoopmultiple van een pad in de maatstaf `soort`, of None."""
-    if soort is None or verkoopsoort(scenario) != soort:
+    sleutel = {"P/FCFE": "p_fcfe", "EV/EBITDA": "ev_ebitda"}.get(soort or "")
+    if sleutel is None or verkoopsoort(scenario) != soort:
         return None
     aanname = scenario.get("verkoopaanname")
-    sleutel = {"P/FCFE": "p_fcfe", "EV/EBITDA": "ev_ebitda"}[soort]
     waarde = aanname.get(sleutel) if isinstance(aanname, dict) else None
     with suppress(ValueError):
         return getal(waarde)
@@ -1365,7 +1420,12 @@ def _verkoopwaardering(
         "history": historisch,
         "limitations": lacunes,
         "note": " ".join(
-            [f"{naam} · nu bij P0 · omslagmultiples voor q (M).", *lacunes, *padlacunes]
+            [
+                _verkoopkeuzes(ctx),
+                f"{naam} · nu bij P0 · omslagmultiples voor q (M).",
+                *lacunes,
+                *padlacunes,
+            ]
         ),
     }
 
@@ -1607,6 +1667,7 @@ def _rapportcurve(ctx: _Context, curve: Document, ladder: Data, passend: bool) -
         "now_label": "bij P0",
         "metric_label": naam,
         "paths": ladder.get("paths", []),
+        "choice_note": _verkoopkeuzes(ctx),
         "limitations": lacunes,
     }
 
@@ -1723,7 +1784,7 @@ def _pagina3(ctx: _Context, waardering: Document, curve: Data) -> Data:
             "tiles": tegels,
             "curve": curve,
             "evidence": {"lower": lager, "higher": hoger},
-            "notes": [],
+            "notes": [curve["choice_note"]] if curve.get("choice_note") else [],
             "footnote": "Curve, omslagpunten en tegels uit de run (rekenversie "
             f"{ctx.invoer.run.calculation_version}); argumenten zijn oordeel (O) uit de "
             "aanbeveling. Bronnen: p. 5. V0: berekende waarde nu. EV: ondernemingswaarde. "
@@ -1975,6 +2036,19 @@ def _kasbrugtoets(ctx: _Context) -> Data:
         for r in rijen
     ]
     echt = _object(toets.get("gerealiseerd", {}), "gerealiseerd")
+    resultaat = (
+        " · ".join(
+            f"{naam} {ctx.geld(waarde)}"
+            for naam, getoond in (
+                ("Gerealiseerd", echt.get("waarde")),
+                ("Basis J1", toets.get("basis_j1")),
+                ("Verschil", toets.get("verschil")),
+            )
+            if (waarde := getal(getoond)) is not None
+        )
+        if rijen
+        else ""
+    )
     if rijen:
         regels.append(
             {
@@ -1986,6 +2060,14 @@ def _kasbrugtoets(ctx: _Context) -> Data:
         )
     redenen = "; ".join(str(r) for r in _lijst(toets.get("redenen", []), "redenen"))
     extra = []
+    verklaring = redenen if toets.get("status") == "afwijkend" else ""
+    verklaringrefs = ctx.bronnen.analist(verklaring, volledig=True) if verklaring else []
+    vindplaats = toets.get("modelvindplaats")
+    if isinstance(vindplaats, str) and vindplaats.strip():
+        refs = ctx.bronnen.analist(vindplaats, volledig=True)
+        extra.append("Gelijke kasbasis " + " ".join(f"[{n}]" for n in refs))
+        if not redenen:
+            redenen = vindplaats
     for sleutel, naam in (
         ("vrije_kasstroom_onderneming", "Onderneming F"),
         ("definitieverschil", "Definitieverschil"),
@@ -2000,15 +2082,18 @@ def _kasbrugtoets(ctx: _Context) -> Data:
         "/ Basis J1 / verschil",
         "rows": [],
         "comparison": regels,
+        "resultaat": resultaat,
         "note": (
             str(toets.get("status", "niet van toepassing"))
             + " · "
             + str(toets.get("duiding", ""))
-            + (" · " + redenen if redenen else "")
+            + (" · " + redenen if redenen and not verklaring else "")
         )
         if regels
         else ontbreekt("kasbrugtoets", redenen or "de historische kasbasis is niet onderbouwd"),
         "references": " · ".join(extra),
+        "explanation": verklaring
+        + (" " + " ".join(f"[{n}]" for n in verklaringrefs) if verklaringrefs else ""),
     }
 
 
@@ -2176,7 +2261,7 @@ def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
     for rij in alternatiefrijen if isinstance(alternatiefrijen, list) else []:
         gegevens = _object(rij, "alternatieven.rijen[]")
         label = str(gegevens.get("label") or gegevens.get("name") or gegevens.get("role") or "")
-        refs = ctx.bronnen.analist(gegevens.get("source_refs"))
+        refs = ctx.bronnen.analist(gegevens.get("source_refs"), volledig=True)
         basis = " ".join(f"[{n}]" for n in refs)
         if gegevens.get("status") != "bruikbaar":
             rijen.append(
@@ -2304,6 +2389,15 @@ def _pagina5(ctx: _Context) -> Data:
     bronnen: list[Data] = []
     soorten: dict[tuple[str, str], dict[str, list[tuple[int, str, str]]]] = {}
     for bron in ctx.bronnen.rijen:
+        if bron.get("volledig"):
+            bronnen.append(
+                {
+                    "badge": badges[bron["kind"]],
+                    "volledig": True,
+                    "items": [{"id": bron["id"], "title": bron.get("place") or bron["title"]}],
+                }
+            )
+            continue
         datum = bron.get("date")
         datumtekst = datum_kort(date.fromisoformat(datum)) if datum else "publicatiedatum onbekend"
         vanaf = bron.get("date_from")

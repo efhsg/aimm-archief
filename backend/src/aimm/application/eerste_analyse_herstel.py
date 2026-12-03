@@ -5,11 +5,9 @@ from copy import deepcopy
 from decimal import Decimal
 from typing import cast
 
-from pydantic import TypeAdapter
-
-from aimm.analytics.contracts import Invoer
 from aimm.analytics.run_contracts import Document, Json
 from aimm.analytics.runs import lees_document, lijstpad, veldpad
+from aimm.application.eerste_analyse_prompt import aannamevorm
 
 SCHEMA: dict[str, object] = {
     "type": "object",
@@ -47,13 +45,22 @@ def _vorm(vorm: Document, definities: Document) -> Document:
     return {**vorm, "properties": eigenschappen}
 
 
+def _inhoud(waarde: Json, vorm: Document, definities: Document) -> tuple[Json, Document]:
+    """Ontvouw de gemotiveerde waarde en haar eventuele schemaomhulling samen."""
+    vorm = _vorm(vorm, definities)
+    if isinstance(waarde, dict) and set(waarde) == {"waarde", "reden"}:
+        waarde = waarde["waarde"]
+        eigenschappen = cast(Document, vorm.get("properties", {}))
+        if set(eigenschappen) == {"waarde", "reden"}:
+            vorm = _vorm(cast(Document, eigenschappen["waarde"]), definities)
+    return waarde, vorm
+
+
 def _doel(
     waarde: Json, vorm: Document, definities: Document, gezocht: str, pad: str = ""
 ) -> tuple[Document | list[Json], str | int]:
     # Redenen blijven om hun veld staan; veldpaden bevatten geen .waarde-segment.
-    if isinstance(waarde, dict) and set(waarde) == {"waarde", "reden"}:
-        waarde = waarde["waarde"]
-    vorm = _vorm(vorm, definities)
+    waarde, vorm = _inhoud(waarde, vorm, definities)
     if isinstance(waarde, dict):
         eigenschappen = cast(Document, vorm.get("properties", {}))
         for veld in waarde.keys() | eigenschappen.keys():
@@ -98,7 +105,7 @@ def pas_toe(basis: Document, output: object) -> Document:
     if not isinstance(wijzigingen, list):
         raise ValueError("Wijzigingen moeten een JSON-lijst zijn; basis ongewijzigd")
     samengesteld = deepcopy(basis)
-    vorm = cast(Document, TypeAdapter(Invoer).json_schema())
+    vorm = cast(Document, aannamevorm())
     definities = cast(Document, vorm["$defs"])
     for wijziging in wijzigingen:
         if (

@@ -16,6 +16,14 @@ from uuid import uuid4
 
 import pytest
 from rapport_fixture import ADVIESTEKSTEN, KOERSDATUM, rapportinvoer, run_document
+from test_eerste_analyse import (
+    ALTERNATIEFBRON,
+    KASBRUGVERKLARING,
+    ahold_rapportproef,
+    kasbrug5045,
+    rapportantwoorden,
+    rapportproef,
+)
 
 from aimm.analytics._run_input import rekeninvoer
 from aimm.analytics.run_contracts import Document
@@ -37,6 +45,127 @@ def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
     eerste, tweede = render(schema8(invoer)), render(schema8(invoer))
     assert eerste == tweede
     assert eerste.count(b"/Type /Page\n") + eerste.count(b"/Type /Page ") == 5
+
+
+@pytest.mark.parametrize("economisch", [False, True])
+def test_rapport_behoudt_verkoop_zonder_multiple(economisch: bool) -> None:
+    run = run_document()
+    opgelost = cast(Document, run["_opgelost"])
+    waarden = cast(Document, opgelost["waarden"])
+    if economisch:
+        for scenario in cast(list[Document], waarden["scenarios"]):
+            scenario["verkoopaanname"] = {"naam": "Economische waarde"}
+        run = bereken_run(
+            rekeninvoer({pad: waarde for pad, waarde in waarden.items() if pad != "houdgrens"}),
+            opgelost,
+        ) | {"_opgelost": opgelost}
+    invoer = rapportinvoer(run)
+    data = schema8(invoer)
+    assert "Keuze:" not in str(data)
+    for scenario in cast(list[Document], invoer.run.uitvoer["scenarios"]):
+        verkoop = cast(Document, scenario["verkoopaanname"])
+        assert ("bedrag_per_aandeel" in verkoop) is (not economisch)
+        assert cast(Document, scenario["gekozen_verkoop"])["status"] == "bruikbaar"
+    pdf = render(data)
+    assert pdf.startswith(b"%PDF-") and pdf == render(schema8(invoer))
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
+@pytest.mark.parametrize("alleen_netto", [False, True])
+def test_pdf_behoudt_dividend_en_vindplaats_kasbasis_van_eerste_analyse(
+    alleen_netto: bool, tmp_path: Path
+) -> None:
+    env, data = rapportproef(alleen_netto=alleen_netto)
+    env.uitvoer = rapportantwoorden(data)
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    rapportdata = schema8(
+        replace(rapportinvoer(), run=env.runs[-1], snapshot=env.snapshot, aanbeveling=None)
+    )
+    pdf = tmp_path / "eerste-analyse.pdf"
+    pdf.write_bytes(render(rapportdata))
+    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
+        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    pdf.with_suffix(".txt").write_text(tekst)
+    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
+    assert "Terug aan aandeelhouders" in paginas[0] and "2025" in paginas[0]
+    assert "dividend" in paginas[0] and "betaald €1.045.000.123,45" in paginas[0]
+    assert all(f"[{ref}]" in paginas[0] for ref in rapportdata["cover"]["payout"]["source_refs"])
+    assert "Proefjaarverslag p. 10" in paginas[4]
+    assert "Gelijke kasbasis [" in paginas[3]
+    if alleen_netto:
+        assert "alleen netto-inkoop" in paginas[0] and "Bruto-inkoop open" in paginas[0]
+    else:
+        assert "aansluitend" in paginas[3]
+        assert "Proefjaarverslag p. 10, snapshot 2025" in paginas[3]
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
+def test_pdf_toont_jaardividend_lange_kasbrug_en_leesbare_alternatiefbron(tmp_path: Path) -> None:
+    env, data = ahold_rapportproef()
+    env.uitvoer = rapportantwoorden(data)
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    run = env.runs[-1]
+    rendement = cast(Document, cast(Document, run.uitvoer["uitkeringsrendement"])["dividend"])
+    assert rendement["status"] == "niet van toepassing"
+    assert "uiterlijk op de koersdatum" in str(rendement["redenen"])
+    rapportdata = schema8(
+        replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None)
+    )
+    assert rapportdata["cover"]["payout"]["dividend"] is None
+    assert rapportdata["cover"]["payout"]["dividend_paid_label"] == "€1.070.000.000,00"
+    pdf = tmp_path / "rapport-jaar-en-koersdatum.pdf"
+    pdf.write_bytes(render(rapportdata))
+    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
+        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    pdf.with_suffix(".txt").write_text(tekst)
+    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
+    assert "betaald €1.070.000.000,00 over 2025" in paginas[0]
+    assert "Bruto-inkoop open" in paginas[0] and "alleen netto-inkoop" in paginas[0]
+    for pagina in paginas[:3]:
+        assert "EV/EBITDA" in pagina
+        for label in ("neg 5,5", "tegen 5,9", "basis 6,2", "pos 6,8"):
+            assert label in pagina
+    assert KASBRUGVERKLARING in paginas[3]
+    assert KASBRUGVERKLARING in paginas[4] and ALTERNATIEFBRON in paginas[4]
+    bronnen = {bron["place"]: bron["id"] for bron in rapportdata["sources7"] if bron.get("place")}
+    assert f"[{bronnen[KASBRUGVERKLARING]}]" in paginas[3]
+    assert f"[{bronnen[KASBRUGVERKLARING]}]" in paginas[4]
+    assert f"[{bronnen[ALTERNATIEFBRON]}]" in paginas[4]
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
+def test_pdf_kasbrug5045_toont_berekend_verschil_en_geen_onjuiste_verklaring(
+    tmp_path: Path,
+) -> None:
+    env, data = kasbrug5045()
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    rapportdata = schema8(
+        replace(rapportinvoer(), run=env.runs[-1], snapshot=env.snapshot, aanbeveling=None)
+    )
+    pdf = tmp_path / "kasbrug5045.pdf"
+    pdf.write_bytes(render(rapportdata))
+    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
+        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    pdf.with_suffix(".txt").write_text(tekst)
+    pagina4 = " ".join(tekst.split("\f")[3].split())
+    assert "afwijkend" in pagina4 and "onverklaard" in pagina4
+    assert "Gerealiseerd €2.220.000.000,00" in pagina4
+    assert "Basis J1 €1.300.000.000,00" in pagina4
+    assert "Verschil \N{MINUS SIGN}€920.000.000,00" in pagina4
+    assert str(cast(Document, data["kasbrugafwijking"])["reden"]) not in tekst
 
 
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
