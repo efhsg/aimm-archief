@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import GetPydanticSchema, JsonValue, PlainSerializer
 
+from aimm.analytics.contracts import Voorbehoud
 from aimm.analytics.run_contracts import Document, Json, Run, Verschil
 from aimm.analytics.runs import invoerverschillen, json_waarde, lijstpad
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
@@ -174,7 +175,7 @@ class Analyse:
     aannameredenen: tuple[AannameReden, ...] = ()
     kasrendement_j1: AnalyseDocument | None = None
     kasbrugtoets: AnalyseDocument | None = None
-    beslissende_lacunes: tuple[str, ...] | None = None
+    beslissende_lacunes: tuple[Voorbehoud, ...] | None = None
 
 
 def _object(waarde: Json) -> Document:
@@ -198,13 +199,25 @@ def _vanaf(run: Run, veld: str, versie: int) -> Document | None:
     return _optioneel(run.uitvoer.get(veld)) if run.calculation_version >= versie else None
 
 
-def _lacunes(waarden: Document) -> tuple[str, ...] | None:
+def voorbehouden(waarden: Document) -> tuple[Voorbehoud, ...] | None:
+    """Bewaarde voorbehouden als items; een oude run met tekst leest als items zonder bron."""
     lacunes = waarden.get("beslissende_lacunes")
     if lacunes is None:
         return None
-    if not isinstance(lacunes, list) or not all(isinstance(r, str) for r in lacunes):
+    if not isinstance(lacunes, list):
         raise ValueError("Ongeldige beslissende_lacunes in bewaarde run")
-    return tuple(str(r) for r in lacunes)
+    items = []
+    for item in lacunes:
+        if isinstance(item, str):
+            items.append(Voorbehoud(tekst=item))
+        elif isinstance(item, dict) and isinstance(item.get("tekst"), str):
+            bron = item.get("bron")
+            items.append(
+                Voorbehoud(tekst=str(item["tekst"]), bron=bron if isinstance(bron, str) else "")
+            )
+        else:
+            raise ValueError("Ongeldige beslissende_lacunes in bewaarde run")
+    return tuple(items)
 
 
 def _getal(waarde: Json) -> Decimal:
@@ -630,5 +643,5 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         ),
         kasrendement_j1=_vanaf(run, "kasrendement_j1", 6),
         kasbrugtoets=_vanaf(run, "kasbrugtoets", 7),
-        beslissende_lacunes=_lacunes(waarden),
+        beslissende_lacunes=voorbehouden(waarden),
     )

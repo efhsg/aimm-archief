@@ -27,6 +27,7 @@ from test_eerste_analyse import (
 )
 
 from aimm.analytics._run_input import rekeninvoer
+from aimm.analytics.contracts import Voorbehoud
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.run_output import bereken_run
 from aimm.application import rapport, rapport_schema
@@ -98,7 +99,8 @@ def test_pdf_behoudt_dividend_en_vindplaats_kasbasis_van_eerste_analyse(
     assert "Proefjaarverslag p. 10" in paginas[4]
     assert "Leaseaflossing" in paginas[3]
     if alleen_netto:
-        assert "alleen netto-inkoop" in paginas[0] and "Bruto-inkoop open" in paginas[0]
+        # Spec 32: het voorbehoud staat één keer, op p. 5, niet bij de uitkering.
+        assert "alleen netto-inkoop" in paginas[4] and "Bruto-inkoop open" not in paginas[0]
     else:
         assert "aansluitend" in paginas[3]
 
@@ -128,7 +130,7 @@ def test_pdf_toont_jaardividend_lange_kasbrug_en_leesbare_alternatiefbron(tmp_pa
     pdf.with_suffix(".txt").write_text(tekst)
     paginas = [" ".join(p.split()) for p in tekst.split("\f")]
     assert "betaald €1.070.000.000,00 over 2025" in paginas[0]
-    assert "Bruto-inkoop open" in paginas[0] and "alleen netto-inkoop" in paginas[0]
+    assert "Bruto-inkoop open" in paginas[4] and "Bruto-inkoop open" not in paginas[0]
     for pagina in paginas[:3]:
         assert "EV/EBITDA" in pagina
         for label in ("neg 5,5", "tegen 5,9", "basis 6,2", "pos 6,8"):
@@ -220,10 +222,17 @@ def test_pdf_toont_drie_adviesonderbouwingen_op_pagina1(
 @pytest.mark.parametrize("buffer", ["0", "1000"])
 def test_rapport_komt_met_lange_lacunes_en_toont_blokkadestatus(buffer: str) -> None:
     reden = "Schuldverval is onzeker; de analist gebruikt een expliciete aanname. " * 20
-    run = run_document(lacunes=(reden,), buffer=buffer)
+    bron = "Jaarverslag 2025, toelichting 21 over schuldverval en herfinanciering " * 3
+    run = run_document(lacunes=(Voorbehoud(tekst=reden, bron=bron),), buffer=buffer)
     invoer = replace(rapportinvoer(run), aanbeveling=None)
     data = schema8(invoer)
-    assert reden in str(data)  # De volledige toelichting blijft in de verdieping.
+    # Spec 32: p. 5 kort tekst op 200 en bron op 80 tekens af; Analyse houdt de volledige tekst.
+    regel = data["audit_page"]["prepared"]["reservations"][0]
+    tekst, _, vindplaats = regel.removeprefix("1. ").partition(" — ")
+    assert len(tekst) == 200 and tekst.endswith("…") and reden.startswith(tekst[:-1])
+    assert len(vindplaats) == 80 and vindplaats.endswith("…")
+    assert data["audit_page"]["prepared"]["reservations_more"] is None
+    assert reden not in str(data)
     if buffer == "0":
         assert cast(Document, run["modelzone"])["status"] == "bruikbaar"
         assert data["cover"]["zones"]["buy"] is not None
@@ -263,18 +272,24 @@ def test_rapport_kort_tekst_ook_binnen_samengestelde_vakken_in(vak: str) -> None
 
 
 _VOORBEHOUDEN = tuple(
-    f"Voorbehoud bij {onderdeel}: de beschikbare informatie geeft nog geen zekerheid voor de hele "
-    "horizon. Een ongunstige ontwikkeling kan de kasstroom en het verwachte rendement verlagen. "
-    "De belegger moet dit bij nieuwe bedrijfsinformatie opnieuw beoordelen."
-    for onderdeel in (
-        "herfinanciering",
-        "dividendbeleid",
-        "werkkapitaal",
-        "leaseverplichtingen",
-        "valutakoersen",
-        "investeringen",
-        "belastingdruk",
-        "aandeleninkoop",
+    Voorbehoud(
+        tekst=f"Voorbehoud bij {onderdeel}: de beschikbare informatie geeft nog geen zekerheid "
+        "voor de hele horizon. Een ongunstige ontwikkeling kan de kasstroom verlagen.",
+        bron=f"Jaarverslag 2025, p. {nummer}",
+    )
+    for nummer, onderdeel in enumerate(
+        (
+            "herfinanciering",
+            "dividendbeleid",
+            "werkkapitaal",
+            "leaseverplichtingen",
+            "valutakoersen",
+            "investeringen",
+            "belastingdruk",
+            "aandeleninkoop",
+            "pensioenen",
+        ),
+        1,
     )
 )
 
@@ -347,9 +362,14 @@ def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(  # noqa: PLR0912, 
     if geval == "jpy":
         assert "JPY 70.000,00" in paginas[0] and "V0" in paginas[0]
     elif geval == "voorbehouden":
-        for nummer, reden in enumerate(_VOORBEHOUDEN, 1):
-            assert f"Voorbehoud {nummer}" in paginas[4]
-            assert reden in paginas[4]
+        # Spec 32: één lijst van hooguit acht, met bron; de rest staat in Analyse.
+        assert "VERANTWOORDING · Voorbehouden" in paginas[4]
+        for nummer, item in enumerate(_VOORBEHOUDEN[:8], 1):
+            assert f"{nummer}. {item.tekst} — {item.bron}" in paginas[4]
+        assert _VOORBEHOUDEN[8].tekst not in paginas[4]
+        assert "en 1 meer in Analyse" in paginas[4]
+        assert "past niet op deze pagina" not in paginas[4]
+        assert "Voorbehoud bij" not in " ".join(paginas[:4])
         assert "Nog geen kwaliteitsoordeel: de aanbeveling is niet opgesteld." in paginas[4]
     elif geval == "blokkade":
         assert "de aanbeveling bevat hiervoor geen onderbouwing." in paginas[0]
@@ -442,7 +462,7 @@ def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path:
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     run = env.runs[-1]
-    assert run.calculation_version == 11
+    assert run.calculation_version == 12
     toets = cast(dict[str, Any], run.uitvoer["kasbrugtoets"])
     assert toets["basis_j1"] == pytest.approx(Decimal(1987000000), rel=Decimal(".005"))
     assert toets["gerealiseerd"]["waarde"] == 2220000000

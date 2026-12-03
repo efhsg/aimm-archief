@@ -94,9 +94,7 @@ def omslaggewicht(invoer: Invoer, uitvoer: Uitvoer, houdgrens: Decimal | None) -
                     for s in uitvoer.scenarios
                 )
                 return beslis(
-                    weeg_scenarios(
-                        invoer, scenarios, lacunes_blokkeren=uitvoer.calculation_version == 9
-                    ),
+                    weeg_scenarios(invoer, scenarios),
                     invoer.q,
                     houdgrens,
                 )[2]

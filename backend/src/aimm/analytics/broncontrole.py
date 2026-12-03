@@ -5,7 +5,7 @@ from decimal import Context, Decimal, localcontext
 from typing import cast
 
 from aimm.analytics._run_input import document_van
-from aimm.analytics.api import CALCULATION_VERSION, weeg
+from aimm.analytics.api import weeg
 from aimm.analytics.contracts import EvPosten, Invoer
 from aimm.analytics.decision import Zone, beslis
 from aimm.analytics.run_contracts import Document, Json
@@ -79,8 +79,6 @@ def broncontrole(
     begin: Zone,
     houdgrens: Decimal | None,
     herkomst: Document,
-    *,
-    rekenversie: int = CALCULATION_VERSION,
 ) -> Document:
     """Resultaat 1-3: zoek per post en richting met bisectie op stappen van 0,01 pp."""
     posten = [(pad, w) for pad in POSTEN if (w := _waarde(invoer, pad)) is not None]
@@ -101,7 +99,7 @@ def broncontrole(
                 """A.10-zone van de proefstap; None bij een ongeldige stap, die nooit omslaat."""
                 gewijzigd = _met(invoer, pad, waarde * (1 + teken * k * STAP))
                 try:
-                    z = beslis(weeg(gewijzigd, rekenversie=rekenversie), gewijzigd.q, houdgrens)[2]
+                    z = beslis(weeg(gewijzigd), gewijzigd.q, houdgrens)[2]
                 except ValueError:
                     return None
                 return z if z.waarde is not None or z.status == "geblokkeerd" else None

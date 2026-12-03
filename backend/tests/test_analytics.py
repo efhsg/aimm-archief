@@ -35,7 +35,9 @@ from aimm.analytics.contracts import (
     Verkoopaanname,
     Verkoopbedrag,
     Verwateringspad,
+    Voorbehoud,
 )
+from aimm.analytics.decision import beslis
 
 D = Decimal
 NUL = D(0)
@@ -427,7 +429,7 @@ def test_marge_en_indexvergelijking() -> None:
     capaciteit = bereken(invoer)
     assert capaciteit.waarderingslabel == "capaciteitswaardering"
     assert capaciteit.contractversie == "3.0"
-    assert capaciteit.calculation_version == 11
+    assert capaciteit.calculation_version == 12
     assert capaciteit.methode == capaciteit.scenarios[0].methode == invoer.methode
     _bijna(".10", capaciteit.scenarios[0].langetermijnrendement.waarde)
     _bijna(".02", capaciteit.scenarios[0].indexvergelijking.verschil)
@@ -459,16 +461,33 @@ def test_financieringstekort_na_h_blokkeert_ook_bij_gewicht_nul() -> None:
     _aansluiting(uitkomst.scenarios[0].controles, "blokkade financieringstekort", "1", "fractie")
 
 
-def test_beslissende_lacune_is_toelichting_bij_bruikbare_koopgrens() -> None:
+def test_voorbehoud_staat_niet_in_redenen_van_uitkomsten() -> None:
+    """Spec 32: voorbehouden staan alleen in de invoer, niet achter koopgrens of modelzone."""
     invoer = _invoer()
-    zonder_lacune = bereken(invoer)
-    uitkomst = bereken(replace(invoer, beslissende_lacunes=("Schuldverval is onbekend.",)))
-    assert uitkomst.gewogen.koopgrens.status == "bruikbaar"
-    assert uitkomst.gewogen.koopgrens.waarde == zonder_lacune.gewogen.koopgrens.waarde
-    assert uitkomst.gewogen.koopgrens.redenen == ("Schuldverval is onbekend.",)
-    assert all(s.koopgrens.status == "bruikbaar" for s in uitkomst.scenarios)
-    assert uitkomst.stress.verlies_koopgrens.waarde == zonder_lacune.stress.verlies_koopgrens.waarde
+    zonder = bereken(invoer)
+    tekst = "Schuldverval is onbekend."
+    met = replace(invoer, beslissende_lacunes=(Voorbehoud(tekst=tekst, bron="Jaarverslag p. 3"),))
+    uitkomst = bereken(met)
+    zone = beslis(uitkomst.gewogen, met.q, None)[2]
+    redenen = (
+        *uitkomst.gewogen.koopgrens.redenen,
+        *zone.redenen,
+        *(r for s in uitkomst.scenarios for r in s.koopgrens.redenen),
+    )
+    assert not any(tekst in r for r in redenen), redenen
+    assert uitkomst.gewogen.koopgrens == zonder.gewogen.koopgrens
     assert all(c.status == "geslaagd" for s in uitkomst.scenarios for c in s.controles)
+
+
+def test_tekstvoorbehoud_lost_op_tot_item_zonder_bron() -> None:
+    """Spec 32: een oud aannamebestand met tekstvoorbehouden leest als items zonder bron."""
+    document = document_van(_invoer())
+    document["beslissende_lacunes"] = ["Schuldverval is onbekend."]
+    invoer = rekeninvoer(document)
+    assert invoer.beslissende_lacunes == (Voorbehoud(tekst="Schuldverval is onbekend.", bron=""),)
+    assert document_van(invoer)["beslissende_lacunes"] == [
+        {"tekst": "Schuldverval is onbekend.", "bron": ""}
+    ]
 
 
 @pytest.mark.parametrize("naam", ["rf"])

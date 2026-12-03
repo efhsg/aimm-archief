@@ -4518,7 +4518,7 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/Voorbehoud"
                 },
                 "type": "array"
               },
@@ -10834,6 +10834,25 @@
         ],
         "title": "VerwijdergevolgenResponse",
         "description": "Wat verwijderen nu doet. `intrekken` bij een tegenhouder; anders `verwijderen`, met de\nwaarnemingen (ook ingetrokken) en ingetrokken keuzes die meegaan."
+      },
+      "Voorbehoud": {
+        "properties": {
+          "tekst": {
+            "type": "string",
+            "title": "Tekst"
+          },
+          "bron": {
+            "type": "string",
+            "title": "Bron",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "tekst"
+        ],
+        "title": "Voorbehoud",
+        "description": "Een beslissende lacune met een leesbare vindplaats; `bron` is leeg als die ontbreekt."
       },
       "WithdrawalRequest": {
         "properties": {

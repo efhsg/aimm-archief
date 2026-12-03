@@ -246,24 +246,16 @@ def financieringsstatus(pad: tuple[Liquiditeit, ...]) -> tuple[Status, tuple[str
     return ("conditioneel" if redenen else "bruikbaar"), redenen
 
 
-def koopgrens(
-    modelprijs: Maat, v0: Maat, lacunes: tuple[str, ...], *, lacunes_blokkeren: bool = False
-) -> Maat:
-    """A.10: behoud de deelgrens; lacunes zijn toelichting, geen blokkade."""
-    redenen = tuple(dict.fromkeys((*modelprijs.redenen, *v0.redenen, *lacunes)))
+def koopgrens(modelprijs: Maat, v0: Maat) -> Maat:
+    """A.10: behoud de deelgrens; voorbehouden staan alleen in de opgeloste invoer."""
+    redenen = tuple(dict.fromkeys((*modelprijs.redenen, *v0.redenen)))
     if modelprijs.status == "niet financierbaar":
         return Maat(modelprijs.waarde, modelprijs.status, redenen)
-    geblokkeerd = (
-        bool(redenen)
-        if lacunes_blokkeren
-        else modelprijs.status != "bruikbaar" or v0.status != "bruikbaar"
-    )
+    geblokkeerd = modelprijs.status != "bruikbaar" or v0.status != "bruikbaar"
     return Maat(modelprijs.waarde, "geblokkeerd" if geblokkeerd else "bruikbaar", redenen)
 
 
-def blokkadecontroles(
-    pad: tuple[Liquiditeit, ...], grens: Maat, *, oude_lacunes: tuple[str, ...] | None = None
-) -> tuple[Controle, ...]:
+def blokkadecontroles(pad: tuple[Liquiditeit, ...], grens: Maat) -> tuple[Controle, ...]:
     """A.13: een aanwezig beletsel vereist een blokkade van K_s."""
     geblokkeerd = grens.status != "bruikbaar"
     return tuple(
@@ -273,7 +265,6 @@ def blokkadecontroles(
         for naam, aanwezig in (
             ("financieringstekort", any(moment.cash < NUL for moment in pad)),
             ("buffertekort", any(NUL <= moment.cash < moment.buffer for moment in pad)),
-            *((("beslissende lacune", bool(oude_lacunes)),) if oude_lacunes is not None else ()),
         )
     )
 
@@ -299,9 +290,7 @@ def _gewogen_verkoop(scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
     return Maat(None if status == "onbeschikbaar" else totaal, status, tuple(redenen))
 
 
-def weeg_scenarios(
-    invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...], *, lacunes_blokkeren: bool = False
-) -> GewogenUitvoer:
+def weeg_scenarios(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> GewogenUitvoer:
     """A.10: weeg ontvangsten per tijdstip, bereken IRR en weeg de afzonderlijke K_s."""
     dividenden = tuple(
         sum(
@@ -321,24 +310,8 @@ def weeg_scenarios(
         if any(grens is None for _, grens in waarden)
         else sum((gewicht * grens for gewicht, grens in waarden if grens is not None), NUL)
     )
-    redenen = tuple(
-        dict.fromkeys(
-            (
-                *(
-                    f"{s.rol}: {r}"
-                    for s in scenarios
-                    for r in s.koopgrens.redenen
-                    if r not in invoer.beslissende_lacunes
-                ),
-                *invoer.beslissende_lacunes,
-            )
-        )
-    )
-    geblokkeerd = (
-        bool(redenen)
-        if lacunes_blokkeren
-        else any(s.koopgrens.status != "bruikbaar" for s in scenarios)
-    )
+    redenen = tuple(dict.fromkeys(f"{s.rol}: {r}" for s in scenarios for r in s.koopgrens.redenen))
+    geblokkeerd = any(s.koopgrens.status != "bruikbaar" for s in scenarios)
     grens = Maat(waarde, "geblokkeerd" if geblokkeerd else "bruikbaar", redenen)
     if waarde is not None and horizon.modelprijs.waarde is not None:
         controles += (
@@ -494,7 +467,7 @@ def gewogen_omslagmultiple(
                 scenario.horizonbrug, aanname, Maat(multiple, "bruikbaar", ())
             )
             if prijsmaat.waarde is None:
-                return koopgrens(prijsmaat, grens, ())
+                return koopgrens(prijsmaat, grens)
     return Maat(multiple, grens.status, grens.redenen)
 
 

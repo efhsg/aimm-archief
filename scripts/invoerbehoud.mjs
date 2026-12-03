@@ -449,7 +449,7 @@ async function analysis(page) {
   // Onderbouwing en een lopend advies opent Advies met de knop uit.
   extras.set(r11.id, { modelzone: off, kasrendement_j1: { waarde: "0.041", status: "bruikbaar", redenen: [] },
     kasbrugtoets: { status: "afwijkend", duiding: "verklaard", boekjaar: "2025", waarde: "1", redenen: ["Eenmalige belastingbetaling."], rijen: [] },
-    beslissende_lacunes: ["Herfinancieringsvoorwaarden onbekend."],
+    beslissende_lacunes: [{ tekst: "Herfinancieringsvoorwaarden onbekend.", bron: "Jaarverslag 2025, p. 112" }],
     // R1-F1/F3: conditionele waarden blijven zichtbaar met status en reden.
     stress: { verlies_p0: conditioneel("0.40", "Buffertekort in jaar 2.") },
     scenarios: [{ rol: "negatief", gewicht: "0.25", irr: conditioneel("-0.10", "Buffertekort in jaar 2."), liquiditeit: [] }],
@@ -475,6 +475,11 @@ async function analysis(page) {
   await expect(basis).toHaveAttribute("aria-expanded", "true");
   await expect(basis).toContainText("kasbrug wijkt af");
   await expect(basis).toContainText("1 scenario's · 1 voorbehouden · kasbrug wijkt af, verklaard");
+  // Spec 32: Onderbouwing → Voorbehouden toont elk voorbehoud met zijn bron.
+  const reservations = region.locator("details.analysis-sub", { has: page.locator("summary", { hasText: /^Voorbehouden$/ }) });
+  await reservations.locator("summary").click();
+  await expect(reservations.locator("li")).toContainText("Herfinancieringsvoorwaarden onbekend.");
+  await expect(reservations.locator("li small")).toHaveText("Jaarverslag 2025, p. 112");
   const why = region.getByRole("button", { name: /^Waarom en wanneer omslaan/ });
   await why.click();
   const whyPart = region.locator(".returns");

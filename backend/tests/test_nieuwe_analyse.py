@@ -212,7 +212,7 @@ def test_v10_jaarkasbasis_weglaten_vergt_geen_variantreden() -> None:
         for jaar in cast(list[Document], scenario["jaren"]):
             jaar.pop("kasbasis")
     variant = analyses.maak(ouder.effect_id, snapshot, nieuw, ouder).run
-    assert variant.calculation_version == 11 and variant.ouder_id == ouder.id
+    assert variant.calculation_version == 12 and variant.ouder_id == ouder.id
     assert variant.uitvoer == ouder.uitvoer
     assert ouder == origineel
     basis = cast(Document, variant.opgeloste_invoer["basislijn"])

@@ -104,6 +104,7 @@ def _draw(c: Any, view: Data) -> None:
     sources_height = _sources(view, draft, 0)
     glossary_height = _glossary(view, draft, 0)
     risks_bottom = footer_y - 24 - sources_height - glossary_height
+    top = _reservations(view, p, top + 7)
     top = _risks(view, p, top + 7, risks_bottom)
     top = _sources(view, p, top + 7)
     top = _glossary(view, p, top + 7)
@@ -271,6 +272,22 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
         )
         height = t(content, 30, y, 535, 8.5, maxh=33)
     return float(y + height)
+
+
+def _reservations(view: Data, p: Drawing, top: float) -> float:
+    """Eén lijst voorbehouden, al ingekort; de volledige lijst staat in Analyse."""
+    rows = view.get("reservations") or []
+    if not rows:
+        return top
+    t = p.text
+    t("VERANTWOORDING · Voorbehouden", 30, top, 535, 10.5, True, BLUE, maxh=16)
+    y = top + 17
+    for row in rows:
+        y += t(row, 30, y, 535, 7.5, maxh=text_height(p, row, 535, size=7.5)) + 2
+    more = view.get("reservations_more")
+    if more:
+        y += t(more, 30, y, 535, 7.5, color=MUTED, maxh=10) + 2
+    return float(y)
 
 
 def _risks(view: Data, p: Drawing, top: float, bottom: float) -> float:

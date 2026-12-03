@@ -581,9 +581,7 @@ def bereken_run(
             **uitvoer,
             "gevoeligheidsraster": raster(invoer, houdgrens, rekenversie=rekenversie),
             "omslaggewicht": omslaggewicht(invoer, basis, houdgrens),
-            "broncontrole": broncontrole(
-                invoer, zone, houdgrens, herkomst, rekenversie=rekenversie
-            ),
+            "broncontrole": broncontrole(invoer, zone, houdgrens, herkomst),
             "houdgrens": document_van(
                 Maat(houdgrens, "bruikbaar", ())
                 if houdgrens is not None

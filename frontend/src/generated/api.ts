@@ -1118,7 +1118,7 @@ export interface components {
             kasrendement_j1?: components["schemas"]["AnalyseDocument"] | null;
             kasbrugtoets?: components["schemas"]["AnalyseDocument"] | null;
             /** Beslissende Lacunes */
-            beslissende_lacunes?: string[] | null;
+            beslissende_lacunes?: components["schemas"]["Voorbehoud"][] | null;
         };
         AnalyseDocument: {
             [key: string]: components["schemas"]["JsonValue"];
@@ -3570,6 +3570,19 @@ export interface components {
             ingetrokken_keuzes: number;
             /** Tegenhouders */
             tegenhouders: components["schemas"]["TegenhouderResponse"][];
+        };
+        /**
+         * Voorbehoud
+         * @description Een beslissende lacune met een leesbare vindplaats; `bron` is leeg als die ontbreekt.
+         */
+        Voorbehoud: {
+            /** Tekst */
+            tekst: string;
+            /**
+             * Bron
+             * @default
+             */
+            bron: string;
         };
         /** WithdrawalRequest */
         WithdrawalRequest: {
