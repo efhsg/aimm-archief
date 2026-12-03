@@ -118,6 +118,7 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **AI-beurten zichtbaar.** Besluit Erwin, 3 december 2026: per AI-beurt bewaart AIMM promptversie, invoerblokken met omvang, ruw antwoord en weigering, ook bij een mislukte opdracht; Analyse toont onder Onderbouwing een ingeklapte sectie *Hoe kwam dit tot stand?* met de beurten, en het rapport noemt model en promptversies. Na *Prompts snoeien*. Spec volgt.
 - [ ] **Bugfix — rapport na het advies.** **Rapport maken** staat uit zolang het eerste advies wordt opgesteld; het rapport noemt de echte adviesstand (wordt opgesteld, mislukt met reden, niet opgesteld). Besluit Erwin, 3 december 2026, optie A. [Rapport](../.ai/bugfix/.archive/rapport-na-het-advies/report.md)
 - [ ] **Bugfix — nazorg rapport na het advies.** Presentatietest van p. 1 weg (`testing.md`) en één constante voor de lokale tijdzone. [Rapport](../.ai/bugfix/.archive/rapport-na-het-advies-nazorg/report.md)
+- [ ] **Bugfix — servercontroles tot de essentie.** Browserproef terug naar invoerbehoud, `verify-f2.6` alleen bij de EODHD-adapter en het importpad, integratiesuite getoetst aan de kern van testing.md; doel: servercontroles hooguit 2 minuten. [Rapport](../.ai/bugfix/servercontroles-tot-de-essentie/report.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
