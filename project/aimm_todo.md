@@ -86,6 +86,7 @@ Eerst de lus, dan de productspecs hieronder. De PromptManager-specs staan in de 
 - [ ] **08 Verify-scripts snoeien.** Van 21 naar hooguit 8 plus de twee bibliotheken. [Spec](../.ai/features/08-verify-scripts-snoeien/spec.md)
 - [x] **Bugfix — servercontroles snel en leesbaar.** Unittests in laag 1 parallel; een rode proef eindigt met haar reden. [Rapport](../.ai/bugfix/.archive/servercontroles-snel-en-leesbaar/report.md)
 - [x] **PromptManager `loop-hergebruik-na-rode-controle`.** Groen bewijs uit een rode controleronde telt in de volgende ronde.
+- [x] **PDF-teksttests die nooit draaiden weg; verslag fase 2 gearchiveerd.** Uit de monitor van run 299. [Verslag](aimm_implementation_report.md#merge-en-deploy-refactorpdftekst-tests-weg-3-december-2026)
 
 ### Vereenvoudiging (inventaris van poorten, 2 december)
 
