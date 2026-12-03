@@ -21,6 +21,7 @@ from aimm.analytics._run_input import (
     veldpad,
 )
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
+from aimm.analytics.basislijn import JAARVELDEN, basislijn
 from aimm.analytics.projection import controle
 from aimm.analytics.run_contracts import (
     Beslisprofiel,
@@ -35,8 +36,10 @@ from aimm.analytics.run_output import alle_normen, bereken_run
 from aimm.analytics.snapshotvariant import snapshotvariant
 
 __all__ = (
+    "JAARVELDEN",
     "RunStore",
     "Runs",
+    "basislijn",
     "invoerverschillen",
     "json_tekst",
     "json_waarde",

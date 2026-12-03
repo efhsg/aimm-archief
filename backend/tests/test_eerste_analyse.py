@@ -14,13 +14,16 @@ from uuid import uuid4
 import pytest
 from pydantic import TypeAdapter
 from rapport_fixture import rapportinvoer
+from test_basislijn import BALANS, JAARWAARDEN
 from test_marktinvoer import PROFIEL, aannames
 from test_marktinvoer import snapshot as markt_snapshot
 
+from aimm.analytics.basislijn import JAARVELDEN
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, RunMade
 from aimm.analytics.runs import Runs, RunStore, json_tekst, lees_document
 from aimm.application import eerste_analyse
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
+from aimm.application.analysis_read import analyse_in_dossier
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
 from aimm.application.rapport_schema import schema8
 from aimm.application.use_cases import Dossier, snapshot_invoer
@@ -661,6 +664,198 @@ def grootbedrijf() -> tuple[Omgeving, Document]:
                 dividendvloer={"waarde": "1.20", "eenheid": "bedrag_per_aandeel"},
             )
     return env, data
+
+
+def basislijnproef() -> tuple[Omgeving, Document]:
+    env, data = grootbedrijf()
+    periode = ReportingPeriod("boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28))
+    env.snapshot = replace(
+        env.snapshot,
+        values=tuple(v for v in env.snapshot.values if v.concept not in JAARWAARDEN)
+        + tuple(
+            SnapshotValue(
+                k,
+                None if k in BALANS else periode,
+                periode.end if k in BALANS else None,
+                Decimal(v),
+                "bedrag",
+                "EUR",
+                "bevestigd",
+                (SnapshotSource("document", "proef", "Proefjaarverslag 2025, p. 10", Decimal(v)),),
+                True,
+            )
+            for k, v in JAARWAARDEN.items()
+        ),
+    )
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    opening = cast(Document, data["opening"])
+    opening.pop("werkkapitaal")
+    for veld, begrip in (("cash", "liquide_middelen"), ("bruto_schuld", "bruto_schuld_totaal")):
+        opening[veld] = {"snapshot": begrip, "datum": str(periode.end)}
+    cast(Document, cast(Document, data["methode"])["waarde"])["leases"] = "financiering"
+    for scenario in cast(list[Document], data["scenarios"]):
+        for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+            for veld in JAARVELDEN:
+                jaar.pop(veld)
+    return env, data
+
+
+@pytest.mark.parametrize(
+    ("openingsveld", "renteveld"),
+    [("cash", "cashrentevoet"), ("bruto_schuld", "schuldrentevoet")],
+)
+def test_nulopening_houdt_rentevoet_analistinvoer_in_eerste_beurt(
+    openingsveld: str, renteveld: str
+) -> None:
+    env, data = basislijnproef()
+    reden = f"Eigen {renteveld} bij nulopening; Proefjaarverslag 2025, p. 10."
+    cast(Document, data["opening"])[openingsveld] = {
+        "waarde": 0,
+        "reden": "Analistenaanname: openingsstand nul.",
+    }
+    for scenario in cast(list[Document], data["scenarios"]):
+        inhoud = cast(Document, scenario["waarde"])
+        inhoud["bufferpad"] = [0] * 6
+        for jaar in cast(list[Document], inhoud["jaren"]):
+            jaar.update(aflossing=0, nieuwe_schuld=0)
+            jaar[renteveld] = {"waarde": "0.03", "reden": reden}
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.vragen) == len(env.runs) == 1
+    prompt = env.vragen[0]
+    assert "voorbeelden op basis van de snapshotopening" in prompt
+    assert "Beoordeel in dezezelfde beurt per rentevoet" in prompt
+    assert f"Bij opening.{openingsveld} = 0" in prompt
+    assert f"niet gedefinieerd: {renteveld} blijft analistinvoer" in prompt
+    context = lees_document(prompt.split("\n", 1)[1])
+    voorbeeld = cast(Document, cast(Document, context["basislijn"])[renteveld])
+    assert Decimal(str(voorbeeld["waarde"])) > 0  # Snapshotopening is wel positief.
+    run = env.runs[0]
+    werkelijk = cast(Document, cast(Document, run.opgeloste_invoer["basislijn"])[renteveld])
+    assert "waarde" not in werkelijk and werkelijk["reden"] == "De noemer is niet positief."
+    for scenario in cast(
+        list[Document], cast(Document, run.opgeloste_invoer["waarden"])["scenarios"]
+    ):
+        for nr, jaar in enumerate(cast(list[Document], scenario["jaren"]), 1):
+            assert jaar[renteveld] == Decimal("0.03")
+            pad = f"scenarios[{scenario['rol']}].jaren[{nr}].{renteveld}"
+            assert cast(Document, run.opgeloste_invoer["herkomst"])[pad] == {"reden": reden}
+    assert env.dossier.analytics.herhaal(run.id) == ()
+
+
+@pytest.mark.parametrize("afwijkend", [False, True])
+def test_analyse_verbergt_alleen_gelijke_werkkapitaalreden_zonder_runmutatie(
+    afwijkend: bool,
+) -> None:
+    env, data = basislijnproef()
+    reden = (
+        "Eigen werkkapitaal: Proefjaarverslag 2025, p. 10."
+        if afwijkend
+        else "Volgt het boekjaar 2025"
+    )
+    cast(Document, data["opening"])["werkkapitaal"] = {
+        "waarde": -1400000000 if afwijkend else -1457000000,
+        "reden": reden,
+    }
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.runs) == len(env.vragen) == 1
+    run = env.runs[0]
+    voor = deepcopy(run)
+    gelezen = analyse_in_dossier(env.dossier, run.id)
+    post = next(
+        p
+        for p in cast(list[Document], cast(Document, gelezen.broncontrole)["posten"])
+        if p["post"] == "opening.werkkapitaal"
+    )
+    assert post["herkomst"] == (reden if afwijkend else "")
+    assert ("reden" in cast(Document, gelezen.openingsherkomst["werkkapitaal"])) is afwijkend
+    redenen = [
+        r.reden for r in gelezen.aannameredenen if r.aannamepad.aanname == "opening.werkkapitaal"
+    ]
+    assert redenen == ([reden] if afwijkend else [])
+    assert run == voor
+    assert (
+        cast(Document, cast(Document, run.opgeloste_invoer["herkomst"])["opening.werkkapitaal"])[
+            "reden"
+        ]
+        == reden
+    )
+    bewaard = next(
+        p
+        for p in cast(list[Document], cast(Document, run.uitvoer["broncontrole"])["posten"])
+        if p["post"] == "opening.werkkapitaal"
+    )
+    assert bewaard["herkomst"] == reden
+    assert env.dossier.analytics.herhaal(run.id) == ()
+
+
+def test_basislijn_van_eerste_analyse_naar_nieuwer_snapshot() -> None:
+    env, data = basislijnproef()
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert len(env.vragen) == len(env.runs) == 1
+    context = lees_document(env.vragen[0].split("\n", 1)[1])
+    basis = cast(Document, context["basislijn"])
+    assert (
+        cast(Document, basis["schuldrentevoet"])["regel"]
+        == "rentelasten_totaal / opening.bruto_schuld"
+    )
+    assert cast(Document, basis["schuldrentevoet"])["boekjaar"] == "2025"
+    oud = env.runs[0]
+    assert env.dossier.analytics.herhaal(oud.id) == ()
+    # Het volgende snapshot bevat zowel het oude als het nieuwe afgesloten boekjaar.
+    nieuw = replace(
+        env.snapshot,
+        id=uuid4(),
+        reference_date=date(2027, 11, 28),
+        values=env.snapshot.values
+        + tuple(
+            replace(
+                v,
+                period=ReportingPeriod("boekjaar", "2026", date(2025, 12, 29), date(2026, 12, 27))
+                if v.period
+                else None,
+                on_date=date(2026, 12, 27) if v.on_date else None,
+                value=v.value * 2 if v.concept == "afschrijvingen_amortisatie" else v.value,
+            )
+            for v in env.snapshot.values
+            if v.concept in JAARWAARDEN
+        )
+        + tuple(
+            replace(v, on_date=date(2027, 11, 28))
+            for v in env.snapshot.values
+            if v.concept in ("slotkoers", "aandelen_uitstaand")
+        ),
+    )
+    gemaakt = env.dossier.analytics.nieuwe_analyse(
+        env.effect, snapshot_invoer(env.dossier, nieuw), oud
+    ).run
+    assert (
+        cast(Document, cast(Document, gemaakt.opgeloste_invoer["waarden"])["opening"])[
+            "werkkapitaal"
+        ]
+        == -1457000000
+    )
+    bron = cast(Document, gemaakt.opgeloste_invoer["herkomst"])
+    pad = "scenarios[basis].jaren[5].afschrijvingsratio"
+    assert cast(Document, bron[pad])["boekjaar"] == "2026"
+    nieuwe_ratio = cast(
+        Document, cast(Document, gemaakt.opgeloste_invoer["basislijn"])["afschrijvingsratio"]
+    )["waarde"]
+    assert abs(
+        cast(Decimal, nieuwe_ratio)
+        - Decimal(str(cast(Document, basis["afschrijvingsratio"])["waarde"])) * 2
+    ) < Decimal("1e-27")
+    assert (
+        cast(Document, cast(Document, oud.opgeloste_invoer["herkomst"])[pad])["boekjaar"] == "2025"
+    )
+    assert env.dossier.analytics.herhaal(oud.id) == ()
+    assert env.dossier.analytics.herhaal(gemaakt.id) == ()
 
 
 def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:

@@ -40,6 +40,8 @@ def _met(invoer: Invoer, pad: str, waarde: Decimal) -> Invoer:
 
 def zekerheid(herkomst: Json) -> tuple[str, str]:
     """Resultaat 2: zekerheid en herkomsttekst uit de opgeslagen herkomst van één post."""
+    if isinstance(herkomst, dict) and herkomst.get("bron") == "basislijn":
+        return "afgeleid", f"Basislijn boekjaar {herkomst.get('boekjaar')}"
     if not isinstance(herkomst, dict) or "verwijzing" not in herkomst:
         reden = herkomst.get("reden") if isinstance(herkomst, dict) else None
         return "analistinvoer", str(reden or "")

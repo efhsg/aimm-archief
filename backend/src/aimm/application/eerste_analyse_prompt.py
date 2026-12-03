@@ -9,6 +9,7 @@ from pydantic import TypeAdapter
 from aimm.analytics.contracts import Invoer
 from aimm.analytics.run_contracts import Beslisprofiel, RapportAanvullingen, SnapshotInvoer
 from aimm.analytics.run_output import historische_waardering
+from aimm.analytics.runs import JAARVELDEN, basislijn
 from aimm.evidence.contracts import DocumentPassage, Snapshot
 
 SCHEMA: dict[str, object] = {
@@ -47,6 +48,9 @@ def aannamevorm() -> dict[str, object]:
         "description": "Gemotiveerd zoekinterval voor de gewogen omslag-k_e; grenzen als fracties.",
     }
     vorm["required"].append("k_e_zoekinterval")
+    for soort, velden in (("Jaarinvoer", JAARVELDEN), ("Stand", ("werkkapitaal",))):
+        definitie = vorm["$defs"][soort]
+        definitie["required"] = [v for v in definitie["required"] if v not in velden]
     jaarvelden = vorm["$defs"]["Jaarinvoer"]["properties"]
     jaarvelden["dividendvloer"] = {
         "type": "object",
@@ -98,6 +102,26 @@ def vraag(
         "scenariojaren en hun schaalreferentie; herstel de schaal, niet alleen het label. "
         "Laat markt, q, houdgrens, verliesbudget en concentratiegrens weg: "
         "AIMM vult de markt uit het snapshot en de normen uit het beslisprofiel in. "
+        "De basislijn hieronder geeft per veld de waarde, rekenregel en het boekjaar. "
+        "Laat afschrijvingsratio, werkkapitaalratio, belastingtarief en opening.werkkapitaal "
+        "weg als je die basis volgt. De getoonde rentevoeten zijn voorbeelden op basis van "
+        "de snapshotopening. Kies eerst je runopening. Beoordeel in dezezelfde beurt per "
+        "rentevoet of je die in elk scenariojaar kunt weglaten: voor cashrentevoet moet "
+        "opening.cash positief en eindig zijn, voor schuldrentevoet moet opening.bruto_schuld "
+        "positief en eindig zijn. Ook de teller uit het boekjaar moet bruikbaar zijn en de "
+        "verhouding moet binnen het domein van de rekenkern vallen. Dan rekent AIMM bij "
+        "het oplossen met de opgeloste opening van jouw run, ook als die afwijkt van het "
+        "snapshotvoorbeeld. Bij opening.cash = 0 is rentebaten / opening.cash niet "
+        "gedefinieerd: cashrentevoet blijft analistinvoer. Bij opening.bruto_schuld = 0 is "
+        "rentelasten_totaal / opening.bruto_schuld niet gedefinieerd: schuldrentevoet blijft "
+        "analistinvoer. Ook als de noemer niet positief of niet eindig is, de teller "
+        "ontbreekt of onbruikbaar is, of de uitkomst ongeldig is, mag je die rentevoet niet "
+        "weglaten. Lever dan in dezezelfde beurt voor alle scenariojaren een eigen waarde "
+        "met reden en bron; neem het snapshotvoorbeeld niet automatisch over. "
+        "Geef alleen bij een afwijking een eigen waarde met reden "
+        "en bron. Een eigen waarde blijft altijd staan. Een veld zonder basislijnwaarde "
+        "blijft analistinvoer; de basislijn noemt de reden. Bij methode.leases = operationeel "
+        "geldt de hele basislijn niet: lever dan deze velden zelf op de gekozen grondslag. "
         "Vier scenario's: negatief, bescheiden tegenvaller, basis en positief; gewichten "
         "samen 1. Omhul elk scenario met waarde en reden, en elk gewicht met waarde en reden. "
         "Motiveer de methode met waarde en reden; de huidige kern gebruikt FCFE/perpetuiteit. "
@@ -167,6 +191,7 @@ def vraag(
                 "snapshot": asdict(snapshot),
                 "boekjaarhistorie": snapshotinvoer.historie,
                 "historische_waardering": historische_waardering(snapshotinvoer.historie),
+                "basislijn": basislijn(snapshotinvoer),
                 "beslisprofiel": asdict(profiel),
                 "aannamevorm": aannamevorm(),
                 "eenheden": {

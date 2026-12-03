@@ -22,6 +22,7 @@ from test_aanbevelingsopdracht_integration import TestSchrijver, dekking
 from test_eerste_analyse import (
     DRAGENDE_REDEN,
     ahold_replay,
+    basislijnproef,
     bron,
     dividendwijzigingen,
     grootbedrijf,
@@ -33,6 +34,7 @@ from test_security_identity import AHOLD, ASML
 from test_waarneming_integration import _HEADERS, _app_url, _calendar, _client, _security, _upload
 
 from aimm.analytics.api import bereken
+from aimm.analytics.basislijn import JAARVELDEN, basislijn
 from aimm.analytics.contracts import EconomischeVerkoop
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Run, SnapshotInvoer
 from aimm.analytics.runs import json_tekst, los_op
@@ -52,6 +54,104 @@ from aimm.securities.contracts import CreateSecurity, ProviderIdentifierInput
 
 __all__ = ("app_runtime",)
 pytestmark = pytest.mark.integration
+
+
+def _basislijnlevering(grondslag: str) -> tuple[Snapshot, Document]:
+    env, data = basislijnproef()
+    if grondslag == "eigen":
+        jaar = cast(
+            list[Document],
+            cast(Document, cast(list[Document], data["scenarios"])[0]["waarde"])["jaren"],
+        )[0]
+        jaar["belastingtarief"] = {
+            "waarde": "0.3",
+            "reden": "Afwijkend fiscaal scenario: Proefjaarverslag 2025, p. 10.",
+        }
+        jaar["afschrijvingsratio"] = {
+            "waarde": cast(
+                Document,
+                basislijn(snapshot_invoer(env.dossier, env.snapshot))["afschrijvingsratio"],
+            )["waarde"],
+            "reden": "Volgt het boekjaar; Proefjaarverslag 2025, p. 10.",
+        }
+        cast(Document, data["opening"])["werkkapitaal"] = -123  # Ook zonder reden blijft dit staan.
+    elif grondslag == "operationeel":
+        cast(Document, cast(Document, data["methode"])["waarde"])["leases"] = "operationeel"
+        origineel = grootbedrijf()[1]
+        data["scenarios"] = origineel["scenarios"]
+        cast(Document, data["opening"])["werkkapitaal"] = -123
+    return env.snapshot, data
+
+
+@pytest.mark.parametrize("grondslag", ["basislijn", "eigen", "operationeel"])
+def test_basislijn_via_provider_api_en_opslag(
+    app_runtime: Runtime, test_database_url: str, grondslag: str
+) -> None:
+    brondata, data = _basislijnlevering(grondslag)
+    with patch(__name__ + ".bron", return_value=brondata):
+        effect, snapshot = voorbereid(app_runtime, test_database_url)
+    schrijver = Schrijver(leveringen=[data])
+    app_runtime.adviesschrijver = schrijver
+    client = _client(app_runtime)
+    pad = f"/api/v1/securities/{effect}/eerste-analyse"
+    assert client.post(pad, headers=_HEADERS).status_code == 202
+    opdracht = client.get(pad, headers=_HEADERS).json()["opdracht"]
+    assert opdracht["status"] == "gereed" and len(schrijver.vragen) == 1, opdracht
+    with app_runtime.dossier() as dossier:
+        (run,) = dossier.analytics.voor_effect(effect)
+        assert dossier.analytics.herhaal(run.id) == ()
+        assert dossier.evidence.snapshot(snapshot.company_id, snapshot.id) == snapshot
+    detail = client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS)
+    assert detail.status_code == 200
+    gelezen = detail.json()
+    herkomst = cast(Document, run.opgeloste_invoer["herkomst"])
+    waarden = cast(Document, run.opgeloste_invoer["waarden"])
+    if grondslag == "operationeel":
+        assert run.opgeloste_invoer["basislijn"] == {}
+        assert not any(
+            isinstance(v, dict) and v.get("bron") == "basislijn" for v in herkomst.values()
+        )
+        assert cast(Document, waarden["opening"])["werkkapitaal"] == -123
+        for scenario in cast(list[Document], waarden["scenarios"]):
+            for jaarinvoer in cast(list[Document], scenario["jaren"]):
+                assert {veld: jaarinvoer[veld] for veld in JAARVELDEN} == {
+                    "afschrijvingsratio": Decimal("0.0388"),
+                    "werkkapitaalratio": Decimal("-0.016"),
+                    "belastingtarief": Decimal("0.25"),
+                    "schuldrentevoet": Decimal("0.044"),
+                    "cashrentevoet": Decimal("0.03"),
+                }
+        return
+    basis = cast(Document, run.opgeloste_invoer["basislijn"])
+    for i, scenario in enumerate(cast(list[Document], waarden["scenarios"])):
+        for nr, jaar in enumerate(cast(list[Document], scenario["jaren"]), 1):
+            for veld in JAARVELDEN:
+                sleutel = f"scenarios[{scenario['rol']}].jaren[{nr}].{veld}"
+                if grondslag == "eigen" and i == 0 and nr == 1 and veld == "belastingtarief":
+                    assert jaar[veld] == Decimal("0.3")
+                    assert cast(Document, herkomst[sleutel])["reden"]
+                    continue
+                assert jaar[veld] == cast(Document, basis[veld])["waarde"]
+                if grondslag == "eigen" and i == 0 and nr == 1 and veld == "afschrijvingsratio":
+                    assert "reden" in cast(Document, herkomst[sleutel])
+                    continue
+                assert herkomst[sleutel] == {
+                    "bron": "basislijn",
+                    "boekjaar": "2025",
+                    "regel": cast(Document, basis[veld])["regel"],
+                }
+    ratio_redenen = [
+        r for r in gelezen["aannameredenen"] if r["aannamepad"]["aanname"] in JAARVELDEN
+    ]
+    assert len(ratio_redenen) == (1 if grondslag == "eigen" else 0)
+    if grondslag == "basislijn":
+        assert cast(Document, waarden["opening"])["werkkapitaal"] == -1457000000
+        post = next(
+            p for p in gelezen["broncontrole"]["posten"] if p["post"] == "opening.werkkapitaal"
+        )
+        assert post["zekerheid"] == "afgeleid"
+    else:
+        assert cast(Document, waarden["opening"])["werkkapitaal"] == -123
 
 
 def voorbereid(
