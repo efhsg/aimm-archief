@@ -65,3 +65,48 @@ Volgens de Build-opdracht zijn geen tests uitgevoerd. `sh scripts/check.sh`, pyt
 de integratiesuite en de live-keten zijn niet gedraaid; hun resultaat is onbekend.
 De toegevoegde tests bevatten de uitvoerbare bewijslast, maar hun slagen is nog geen waarneming.
 Ook de uiteindelijke browserweergave is niet uitgevoerd.
+
+<!-- promptmanager-loop-run-trace run=292 -->
+## Runspoor looprun #292
+
+Dit runspoor vat het opgeslagen bewijs van looprun #292 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 292
+- Keten: `Implementation loop`
+- Branch: `delivery/run-292-28-basislijn-uit-historie` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `e546820b6327`, spec `827a7f8a4aac`
+
+### Release
+
+- Releasecommit: `06dfe0167024`
+- Mergecommit: `0b3d7a7d08c8`
+- Gedeployde commit: `0b3d7a7d08c8`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_marktgegevens_integration.py`
+- Testdienst hergebruikt van item #5142 (basis `5b0ea6e938c6`): `tests/test_boekjaren_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`, `sh scripts/verify-invoerbehoud.sh`
+- Opdracht `sh scripts/check.sh 5b0ea6e938c65efb94c15d789be9ec3d177d8b4f`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `e546820b6327`, spec `827a7f8a4aac`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_document_delete_integration.py tests/test_document_volledig_verwijderen_integration.py tests/test_eerste_analyse_integration.py tests/test_marktgegevens_i…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `e546820b6327`, spec `827a7f8a4aac`
+- Eerdere controlerondes: 1
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `ee035f921bd6`, spec `827a7f8a4aac`, bevindingen: 2
+  - hoog: Bij € 3,547 mrd snapshotkas en € 159 mln rentebaten toont de prompt 4,48% als weglaatbare cashrentevoet, maar als de agent een toegestane runopening met € 0 kas kiest en de rentevoet weglaat, weigert de invoeroplosser de beurt met 'cashrentevoet ontbreekt' en volgt een extra AI-beurt zonder de rede…
+  - middel: Als de agent voor Ahold precies het basislijnbedrag van −€ 1,457 mrd als openingswerkkapitaal opgeeft met de reden 'Volgt het boekjaar 2025', toont Analyse die reden alsnog onder Eerste broncontrole → Alle posten, terwijl resultaat 4 alleen redenen bij afwijkingen vraagt.
+  - Tegelijk met de controles (item #5142): controles green in 86 s, review in 214 s
+
+### Acceptatieproeven
+
+- Versie `06dfe0167024`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-12-03 13:35:46: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

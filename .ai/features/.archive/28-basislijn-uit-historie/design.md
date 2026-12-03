@@ -1,6 +1,6 @@
 # Analyse: redenen bij afwijkingen
 
-Volgt de bestaande [UI-regels](../../../.claude/rules/ui.md).
+Volgt de bestaande [UI-regels](../../../../.claude/rules/ui.md).
 
 Het tabblad Analyse houdt zijn bestaande indeling. In **Aannames en redenen**
 staan bij de basislijnvelden alleen de redenen van waarden die afwijken van de

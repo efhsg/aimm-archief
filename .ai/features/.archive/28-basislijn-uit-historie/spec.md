@@ -3,7 +3,7 @@
 **Doel** — Elke eerste analyse, voor elk aandeel, krijgt de jaarverhoudingen die de agent nu met de hand uit het
 laatste afgesloten boekjaar narekent, van AIMM. De agent wijkt alleen met reden af. Hij levert oordelen, AIMM rekent.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): één boekjaar, bestaande begrippen, alleen
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes): één boekjaar, bestaande begrippen, alleen
 verhoudingen zonder oordeel. Geen nieuwe weigering, geen vraag vóór de beurt, geen extra AI-beurt. Vervangt de
 geparkeerde spec 22 (kernkeuzes), die een afleidingslaag met medianen, lacunevragen en een nieuwe herstelvorm werd.
 
