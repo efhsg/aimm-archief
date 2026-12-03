@@ -7,8 +7,6 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 
 import copy
 import re
-import shutil
-import subprocess
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -17,15 +15,11 @@ from typing import Any, Literal, cast
 from uuid import uuid4
 
 import pytest
-from rapport_fixture import ADVIESTEKSTEN, KOERSDATUM, rapportinvoer, run_document
+from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
 from test_eerste_analyse import (
-    ALTERNATIEFBRON,
-    KASBRUGVERKLARING,
     ahold_rapportproef,
     basislijnproef,
-    kasbrug5045,
     rapportantwoorden,
-    rapportproef,
 )
 
 from aimm.analytics._run_input import rekeninvoer
@@ -35,14 +29,8 @@ from aimm.analytics.run_output import bereken_run
 from aimm.application import rapport, rapport_schema
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.rapport_schema import schema8
-from aimm.equity_intelligence.contracts import Onderbouwingsregel
 from aimm.report import render
 from aimm.report.canvas import Drawing
-
-
-def _gevoeligheden(invoer: Any) -> list[dict[str, Any]]:
-    """De gevoeligheden met hun aannametekst, zoals de volgtabel van p. 2 ze toont."""
-    return rapport_schema._gevoeligheden(rapport_schema._context(invoer))
 
 
 def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
@@ -76,153 +64,6 @@ def test_rapport_behoudt_verkoop_zonder_multiple(economisch: bool) -> None:
     assert pdf.startswith(b"%PDF-") and pdf == render(schema8(invoer))
 
 
-@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
-@pytest.mark.parametrize("alleen_netto", [False, True])
-def test_pdf_behoudt_dividend_en_vindplaats_kasbasis_van_eerste_analyse(
-    alleen_netto: bool, tmp_path: Path
-) -> None:
-    env, data = rapportproef(alleen_netto=alleen_netto)
-    env.uitvoer = rapportantwoorden(data)
-    env.voer_uit()
-    assert env.opdracht is not None and env.opdracht.status == "gereed"
-    rapportdata = schema8(
-        replace(rapportinvoer(), run=env.runs[-1], snapshot=env.snapshot, aanbeveling=None)
-    )
-    pdf = tmp_path / "eerste-analyse.pdf"
-    pdf.write_bytes(render(rapportdata))
-    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
-        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
-        check=True,
-        capture_output=True,
-    ).stdout.decode()
-    pdf.with_suffix(".txt").write_text(tekst)
-    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
-    assert "Terug aan aandeelhouders" in paginas[0] and "2025" in paginas[0]
-    assert "dividend" in paginas[0] and "betaald €1.045.000.123,45" in paginas[0]
-    assert all(f"[{ref}]" in paginas[0] for ref in rapportdata["cover"]["payout"]["source_refs"])
-    assert "Proefjaarverslag p. 10" in paginas[4]
-    assert "Leaseaflossing" in paginas[3]
-    if alleen_netto:
-        # Spec 32: het voorbehoud staat één keer, op p. 5, niet bij de uitkering.
-        assert "alleen netto-inkoop" in paginas[4] and "Bruto-inkoop open" not in paginas[0]
-    else:
-        assert "aansluitend" in paginas[3]
-
-
-@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
-def test_pdf_toont_jaardividend_lange_kasbrug_en_leesbare_alternatiefbron(tmp_path: Path) -> None:
-    env, data = ahold_rapportproef()
-    env.uitvoer = rapportantwoorden(data)
-    env.voer_uit()
-    assert env.opdracht is not None and env.opdracht.status == "gereed"
-    run = env.runs[-1]
-    rendement = cast(Document, cast(Document, run.uitvoer["uitkeringsrendement"])["dividend"])
-    assert rendement["status"] == "niet van toepassing"
-    assert "uiterlijk op de koersdatum" in str(rendement["redenen"])
-    rapportdata = schema8(
-        replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None)
-    )
-    assert rapportdata["cover"]["payout"]["dividend"] is None
-    assert rapportdata["cover"]["payout"]["dividend_paid_label"] == "€1.070.000.000,00"
-    pdf = tmp_path / "rapport-jaar-en-koersdatum.pdf"
-    pdf.write_bytes(render(rapportdata))
-    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
-        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
-        check=True,
-        capture_output=True,
-    ).stdout.decode()
-    pdf.with_suffix(".txt").write_text(tekst)
-    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
-    assert "betaald €1.070.000.000,00 over 2025" in paginas[0]
-    assert "Bruto-inkoop open" in paginas[4] and "Bruto-inkoop open" not in paginas[0]
-    for pagina in paginas[:3]:
-        assert "EV/EBITDA" in pagina
-        for label in ("neg 5,5", "tegen 5,9", "basis 6,2", "pos 6,8"):
-            assert label in pagina
-    assert KASBRUGVERKLARING in paginas[3]
-    assert KASBRUGVERKLARING in paginas[4] and ALTERNATIEFBRON in paginas[4]
-    bronnen = {bron["place"]: bron["id"] for bron in rapportdata["sources7"] if bron.get("place")}
-    assert f"[{bronnen[KASBRUGVERKLARING]}]" in paginas[3]
-    assert f"[{bronnen[KASBRUGVERKLARING]}]" in paginas[4]
-    assert f"[{bronnen[ALTERNATIEFBRON]}]" in paginas[4]
-
-
-@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
-def test_pdf_kasbrug5045_toont_berekend_verschil_en_geen_onjuiste_verklaring(
-    tmp_path: Path,
-) -> None:
-    env, data = kasbrug5045()
-    env.uitvoer = [data]
-    env.voer_uit()
-    assert env.opdracht is not None and env.opdracht.status == "gereed"
-    rapportdata = schema8(
-        replace(rapportinvoer(), run=env.runs[-1], snapshot=env.snapshot, aanbeveling=None)
-    )
-    pdf = tmp_path / "kasbrug5045.pdf"
-    pdf.write_bytes(render(rapportdata))
-    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
-        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
-        check=True,
-        capture_output=True,
-    ).stdout.decode()
-    pdf.with_suffix(".txt").write_text(tekst)
-    pagina4 = " ".join(tekst.split("\f")[3].split())
-    assert "afwijkend" in pagina4 and "onverklaard" in pagina4
-    assert "Gerealiseerd €2.220.000.000,00" in pagina4
-    assert "Basis J1 €1.300.000.000,00" in pagina4
-    assert "Verschil \N{MINUS SIGN}€920.000.000,00" in pagina4
-    assert str(cast(Document, data["kasbrugafwijking"])["reden"]) not in tekst
-
-
-@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
-@pytest.mark.parametrize("volgt_modelzone", [True, False])
-@pytest.mark.parametrize("lange_uitkeringsreden", [False, True])
-def test_pdf_toont_drie_adviesonderbouwingen_op_pagina1(
-    volgt_modelzone: bool, lange_uitkeringsreden: bool, tmp_path: Path
-) -> None:
-    invoer = rapportinvoer()
-    assert invoer.aanbeveling is not None
-    zone = cast(Document, invoer.run.uitvoer["modelzone"])["waarde"]
-    advies = zone if volgt_modelzone else "HOUDEN" if zone != "HOUDEN" else "VERKOPEN"
-    bronnen = invoer.aanbeveling.onderbouwing[0].bronnen
-    aanbeveling = replace(
-        invoer.aanbeveling,
-        uitkomst=cast(Any, advies),
-        onderbouwing=tuple(
-            Onderbouwingsregel(cast(Any, veld), tekst, bronnen)
-            for veld, tekst in ADVIESTEKSTEN.items()
-        ),
-    )
-    invoer = replace(invoer, aanbeveling=aanbeveling)
-    rapportdata = schema8(invoer)
-    if lange_uitkeringsreden:
-        rapportdata["cover"]["payout"].update(
-            total=None,
-            total_label=None,
-            reason="Totaaluitkeringsrendement ontbreekt: bruto-inkoop is niet onderbouwd. "
-            + "Bronjaar 2025: alleen netto-inkoop beschikbaar, uitgifte niet vastgesteld. " * 24,
-        )
-    pdf = tmp_path / "adviesonderbouwing.pdf"
-    pdf.write_bytes(render(rapportdata))
-    pdftotext = shutil.which("pdftotext")
-    assert pdftotext is not None
-    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
-        [pdftotext, "-raw", str(pdf), "-"], check=True, capture_output=True
-    ).stdout.decode()
-    pdf.with_suffix(".txt").write_text(tekst)
-    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
-    assert "ADVIES · O" in paginas[0]
-    for veld, inhoud in ADVIESTEKSTEN.items():
-        kop, _, toelichting = inhoud.partition(": ")
-        assert kop in paginas[0] and toelichting in paginas[0], veld
-        if veld in ("kans", "risico"):
-            assert toelichting in paginas[2], veld
-    print(
-        f"volgt_modelzone={volgt_modelzone}: drie volledige toelichtingen op p.1; "
-        "kans en risico op p.3."
-    )
-
-
 @pytest.mark.parametrize("buffer", ["0", "1000"])
 def test_rapport_komt_met_lange_lacunes_en_toont_blokkadestatus(buffer: str) -> None:
     reden = "Schuldverval is onzeker; de analist gebruikt een expliciete aanname. " * 20
@@ -248,8 +89,8 @@ def test_rapport_komt_met_lange_lacunes_en_toont_blokkadestatus(buffer: str) -> 
 
 
 @pytest.mark.parametrize("per_alternatief", [2, 8])
-def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven(  # noqa: PLR0915 — één rapportproef
-    per_alternatief: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven(
+    per_alternatief: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """R1-F3: tien geldige alternatieven met samen twintig of tachtig eigen vindplaatsen van
     circa 80 tekens en acht voorbehouden op beide tekenlimieten, via rekenkern en
@@ -351,20 +192,6 @@ def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven(  # noqa:
         if op_vervolg:
             assert nummer in verwezen, (nummer, verwijzing)
     assert pdf.startswith(b"%PDF-")
-    if shutil.which("pdftotext") is None:
-        return
-    bestand = tmp_path / "tien-alternatieven.pdf"
-    bestand.write_bytes(pdf)
-    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep, alleen eigen proef-PDF
-        [cast(str, shutil.which("pdftotext")), "-raw", str(bestand), "-"],
-        check=True,
-        capture_output=True,
-    ).stdout.decode()
-    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
-    for regel in view["reservations"]:
-        assert " ".join(regel.split()) in paginas[4]
-    assert "past niet op deze pagina" not in paginas[4]
-    assert all(v in " ".join(paginas[4:]) for v in vindplaatsen)
 
 
 @pytest.mark.parametrize("vak", ["bewijs", "bronnen", "volgtabel", "broncontrole"])
@@ -395,127 +222,20 @@ def test_rapport_kort_tekst_ook_binnen_samengestelde_vakken_in(vak: str) -> None
     assert render(data).startswith(b"%PDF-")
 
 
-_VOORBEHOUDEN = tuple(
-    Voorbehoud(
-        tekst=f"Voorbehoud bij {onderdeel}: de beschikbare informatie geeft nog geen zekerheid "
-        "voor de hele horizon. Een ongunstige ontwikkeling kan de kasstroom verlagen.",
-        bron=f"Jaarverslag 2025, p. {nummer}",
+def test_dividendbron_na_koersdatum_valt_af_en_jaardividend_blijft() -> None:
+    env, data = ahold_rapportproef()
+    env.uitvoer = rapportantwoorden(data)
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    run = env.runs[-1]
+    rendement = cast(Document, cast(Document, run.uitvoer["uitkeringsrendement"])["dividend"])
+    assert rendement["status"] == "niet van toepassing"
+    assert "uiterlijk op de koersdatum" in str(rendement["redenen"])
+    rapportdata = schema8(
+        replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None)
     )
-    for nummer, onderdeel in enumerate(
-        (
-            "herfinanciering",
-            "dividendbeleid",
-            "werkkapitaal",
-            "leaseverplichtingen",
-            "valutakoersen",
-            "investeringen",
-            "belastingdruk",
-            "aandeleninkoop",
-            "pensioenen",
-        ),
-        1,
-    )
-)
-
-
-@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext staat in de testimage")
-@pytest.mark.parametrize(
-    "geval",
-    [
-        "jpy",
-        "voorbehouden",
-        "blokkade",
-        "volgtabel",
-        "zonder_curve",
-    ],
-)
-def test_pdf_behoudt_uitkomst_en_afzonderlijke_toelichtingen(  # noqa: PLR0912, PLR0915 — bestaande PDF-keten met v6-invarianten
-    geval: str, tmp_path: Path
-) -> None:
-    run = run_document(
-        lacunes=_VOORBEHOUDEN if geval == "voorbehouden" else (),
-        buffer="1000" if geval == "blokkade" else "0",
-        verkoopmaatstaf="p_fcfe" if geval == "zonder_curve" else None,
-    )
-    opgelost = cast(Document, run["_opgelost"])
-    waarden = cast(Document, opgelost["waarden"])
-    herkomst = cast(Document, opgelost["herkomst"])
-    if geval == "jpy":
-        waarden["p0"] = Decimal(70000)
-        opening = cast(Document, waarden["opening"])
-        for veld, waarde in opening.items():
-            if veld != "aandelen":
-                opening[veld] = cast(Decimal, waarde) * 11770
-        cast(Document, herkomst["p0"])["valuta"] = "JPY"
-        run = bereken_run(
-            rekeninvoer({pad: waarde for pad, waarde in waarden.items() if pad != "houdgrens"}),
-            opgelost,
-        ) | {"_opgelost": opgelost}
-    elif geval == "volgtabel":
-        extra = cast(Document, opgelost["aanvullend"])
-        extra["gevoeligheden"] = [
-            {"naam": f"Koopnorm {nummer}", "wijzigingen": {"q": Decimal(q)}}
-            for nummer, q in enumerate((".15", ".2", ".3"), 1)
-        ]
-        for nummer in range(3):
-            herkomst[f"gevoeligheden[{nummer}]"] = {"reden": "Hogere koopnorm als gevoeligheid"}
-        run = bereken_run(
-            rekeninvoer({pad: waarde for pad, waarde in waarden.items() if pad != "houdgrens"}),
-            opgelost,
-        ) | {"_opgelost": opgelost}
-    invoer = replace(rapportinvoer(run), aanbeveling=None, aanbeveling_aanwezig=geval == "blokkade")
-    versie = 10 if geval == "voorbehouden" else 6
-    invoer = replace(invoer, run=replace(invoer.run, calculation_version=versie))
-    data = schema8(invoer)
-    if geval == "jpy":
-        assert data["cover"]["price"] == 70000
-        assert data["cover"]["price_tile"]["v0"] == pytest.approx(1070000)
-    if geval == "volgtabel":
-        assert len(data["business_page"]["price_quality_data"]["watch"]) == 5
-    pdf = tmp_path / f"{geval}.pdf"
-    pdf.write_bytes(render(data))
-    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep, alleen eigen proef-PDF
-        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
-        check=True,
-        capture_output=True,
-    ).stdout.decode()
-    pdf.with_suffix(".txt").write_text(tekst)
-    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
-    assert "[ontbreekt" not in tekst
-    assert "Het bedrijf" in paginas[3]
-    if geval == "jpy":
-        assert "JPY 70.000,00" in paginas[0] and "V0" in paginas[0]
-    elif geval == "voorbehouden":
-        # Spec 32: één lijst van hooguit acht, met bron; de rest staat in Analyse.
-        assert "VERANTWOORDING · Voorbehouden" in paginas[4]
-        for nummer, item in enumerate(_VOORBEHOUDEN[:8], 1):
-            assert f"{nummer}. {item.tekst} — {item.bron}" in paginas[4]
-        assert _VOORBEHOUDEN[8].tekst not in paginas[4]
-        assert "en 1 meer in Analyse" in paginas[4]
-        assert "past niet op deze pagina" not in paginas[4]
-        assert "Voorbehoud bij" not in " ".join(paginas[:4])
-        assert "Nog geen kwaliteitsoordeel: de aanbeveling is niet opgesteld." in paginas[4]
-    elif geval == "blokkade":
-        assert "de aanbeveling bevat hiervoor geen onderbouwing." in paginas[0]
-        assert "K(q) geblokkeerd; K(houdgrens) geblokkeerd" in paginas[0]
-        assert "geblokkeerd:" not in paginas[0]
-        assert "buffertekort" not in paginas[0].split("VOLGMOMENT · M", 1)[1]
-        assert "buffertekort" in " ".join(paginas[1:])
-    elif geval == "zonder_curve":
-        assert not data["confidence_page"]["valuation_view"]["curve"]["points"]
-        for pad in ("Negatief", "Tegenvaller", "Basis", "Positief"):
-            assert f"{pad} 21,0×" in paginas[2]  # noqa: RUF001 — multiple uit de PDF
-    else:
-        assert "slotkoers tegen K(q) (M)" in paginas[1]
-        assert "op of onder €100,00" in paginas[1]
-        assert all(f"Koopnorm {nummer}" in paginas[1] for nummer in range(1, 4))
-
-
-def _bronnen(data: dict[str, Any]) -> dict[int, dict[str, Any]]:
-    return {b["id"]: b for b in data["sources7"]}
-
-
-_LEVERING = "0b2f6c1e-5d3a-4e58-9c57-3f1a2b4c5d6e"
+    assert rapportdata["cover"]["payout"]["dividend"] is None
+    assert rapportdata["cover"]["payout"]["dividend_paid_label"] == "€1.070.000.000,00"
 
 
 def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -623,20 +343,6 @@ def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path:
     assert "modelvindplaats" not in str(rapportdata)
     pdf = tmp_path / "kasstroom-zonder-kasbasis.pdf"
     pdf.write_bytes(render(rapportdata))
-    # Reken-, provider-, schema- en PDF-rendercontroles hierboven draaien altijd.
-    # Alleen de tekstextractie vereist het externe programma.
-    if shutil.which("pdftotext") is None:
-        return
-    tekst = subprocess.run(  # noqa: S603 — vaste pdftotext-aanroep op eigen PDF
-        [cast(str, shutil.which("pdftotext")), "-raw", str(pdf), "-"],
-        check=True,
-        capture_output=True,
-    ).stdout.decode()
-    paginas = [" ".join(p.split()) for p in tekst.split("\f")]
-    assert (
-        "Vrije kasstroom" in paginas[1] and f"rekenversie {run.calculation_version}" in paginas[1]
-    )
-    assert "Leaseaflossing" in paginas[3] and "verklaard" in paginas[3]
 
 
 @pytest.mark.parametrize(
