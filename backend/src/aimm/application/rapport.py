@@ -1,10 +1,11 @@
 """Het vijfpagina-rapport van een opgeslagen analyse (R2): lezen, schema 8 en renderen.
 
 Dit is de enige adapter naar schema 8 van de rapportmodule. De use-case leest run, effect,
-snapshot (`snapshot_id` van de run), de nieuwste aanbeveling en de citaten met hun documenten
-in één korte leestransactie, en rendert daarna buiten elke transactie. Er wordt niets
-nagerekend: elke financiële waarde komt uit de opgeslagen run (rekenversie 5) of uit het
-snapshot; deze module rondt alleen af voor weergave, kiest teksten en meldt lacunes.
+snapshot (`snapshot_id` van de run), de nieuwste aanbeveling, de laatste aanbevelingsopdracht
+en de citaten met hun documenten in één korte leestransactie, en rendert daarna buiten elke
+transactie. Er wordt niets nagerekend: elke financiële waarde komt uit de opgeslagen run
+(rekenversie 5) of uit het snapshot; deze module rondt alleen af voor weergave, kiest teksten
+en meldt lacunes.
 """
 
 from uuid import UUID
@@ -44,6 +45,7 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
         documenten = {d.id: d for d in dossier.evidence.documents(effect_id)}
         kalender = dossier.evidence.fiscal_years(security.id)
         koersbereik = _koersbereik(dossier, security, run, snapshot)
+        opdracht = dossier.opdrachten.laatste(run.id) if dossier.opdrachten else None
     return Rapportinvoer(
         security,
         run,
@@ -54,6 +56,7 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
         koersbereik,
         kalender,
         aanbeveling_aanwezig=bool(aanbevelingen),
+        opdracht=opdracht,
     )
 
 

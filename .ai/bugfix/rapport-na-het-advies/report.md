@@ -47,3 +47,29 @@ deze bugfix staat daarvoor bij die stap in de stappentabel.
 ## Buiten deze opdracht
 
 Automatisch een rapport maken na het advies, en de inhoud van advies en rapport.
+
+## Reparatie
+
+**Oorzaak.** De knop keek alleen naar het eigen downloadverzoek (`report.busy`), en `_lees` las de
+aanbevelingsopdracht niet, zodat `_oordeelreden` geen ‘bezig’ of ‘mislukt’ kon onderscheiden van ‘niet opgesteld’.
+
+**Wijziging.**
+- `application/rapport.py`, `_lees`: leest in dezelfde leestransactie `dossier.opdrachten.laatste(run.id)` en geeft die
+  als `opdracht` mee in `Rapportinvoer` (`rapport_schema.py`, nieuw optioneel veld).
+- `rapport_schema.py`, `_oordeelreden`: met een aanbeveling blijft ‘de aanbeveling bevat hiervoor geen onderbouwing’;
+  zonder aanbeveling ‘het advies wordt opgesteld (gestart {d mmm jjjj}, {uu:mm})’ (Europe/Amsterdam), ‘het advies is
+  mislukt: {reden}’ of ‘de aanbeveling is niet opgesteld’. Alle plaatsen op p. 1, 4 en 5 gebruiken deze functie al.
+  De API weigert niets nieuws.
+- `security-analyses.tsx` (kop van de Analyse-kaart): **Rapport maken** staat uit zolang
+  `aanbevelingsopdracht.status` `bezig` is en `aanbevelingen` leeg is, met `aria-describedby` naar de `StatusLine`
+  ‘Wacht op het advies (gestart {formatDateTime})’ direct onder de knoppen. `StatusLine` kreeg een optioneel `id`;
+  `globals.css` zet die regel op een eigen rij. De bestaande verversing van 2 s zet de knop weer aan.
+- `verify-ahold-keten-live.sh`: `rapport-na-het-advies` staat bij de stap `eersteanalyse`.
+
+**Bewijs.**
+- `backend/tests/test_rapport.py::test_oordeelreden_noemt_de_stand_van_de_adviesopdracht` (bezig en mislukt); zonder
+  de fix kent `Rapportinvoer` geen `opdracht` en geeft `_oordeelreden` ‘de aanbeveling is niet opgesteld’. Niet gedraaid.
+- `scripts/invoerbehoud.mjs` (analyse nr. 11): met advies blijft **Rapport maken** aan; zonder advies en opdracht
+  `bezig` staat de knop uit met de wachttekst, en gaat weer aan zodra het advies er is.
+- Gedraaid door deze stap: `ruff format`/`ruff check` op de gewijzigde Python-bestanden, `mypy`, `lint-imports`,
+  `tsc --noEmit`, `eslint` op de twee componenten: alle groen. Geen tests gedraaid.

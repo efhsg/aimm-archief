@@ -10,9 +10,10 @@ import re
 import shutil
 import subprocess
 from dataclasses import replace
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 from uuid import uuid4
 
 import pytest
@@ -32,6 +33,7 @@ from aimm.analytics.contracts import Voorbehoud
 from aimm.analytics.run_contracts import Document, Json
 from aimm.analytics.run_output import bereken_run
 from aimm.application import rapport, rapport_schema
+from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.rapport_schema import schema8
 from aimm.equity_intelligence.contracts import Onderbouwingsregel
 from aimm.report import render
@@ -635,3 +637,21 @@ def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path:
         "Vrije kasstroom" in paginas[1] and f"rekenversie {run.calculation_version}" in paginas[1]
     )
     assert "Leaseaflossing" in paginas[3] and "verklaard" in paginas[3]
+
+
+@pytest.mark.parametrize(
+    ("status", "reden", "verwacht"),
+    [
+        ("bezig", None, "het advies wordt opgesteld (gestart 3 dec 2026, 10:15)"),
+        ("mislukt", "schema ongeldig", "het advies is mislukt: schema ongeldig"),
+    ],
+)
+def test_oordeelreden_noemt_de_stand_van_de_adviesopdracht(
+    status: Literal["bezig", "mislukt"], reden: str | None, verwacht: str
+) -> None:
+    invoer = rapportinvoer()
+    opdracht = Aanbevelingsopdracht(
+        invoer.run.id, uuid4(), datetime(2026, 12, 3, 9, 15, tzinfo=UTC), status, reden, "codex"
+    )
+    invoer = replace(invoer, aanbeveling=None, aanbeveling_aanwezig=False, opdracht=opdracht)
+    assert rapport_schema._oordeelreden(rapport_schema._context(invoer)) == verwacht

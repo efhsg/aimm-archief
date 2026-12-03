@@ -1104,6 +1104,10 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
   }, [reselection]);
   const head = run.samenvatting;
   const reportable = run.rekenversie >= 5;
+  // Wacht met het rapport op een eerste advies dat nog wordt opgesteld; bestaat er al een advies, dan gebruikt het rapport dat.
+  const order = run.aanbevelingsopdracht;
+  const waiting = order?.status === "bezig" && run.aanbevelingen.length === 0 ? order : null;
+  const waitId = useId();
   // Beslissing vastleggen is de enige primaire knop; bij een geblokkeerde modelzone is dat Nieuwe analyse.
   const blocked = blockedZone(run);
   const latest = snapshots[0]?.id === run.snapshot_id;
@@ -1116,9 +1120,11 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
       </div>
       {!panel && <div className="analysis-actions">
         <button type="button" className={blocked ? "btn-primary" : undefined} onClick={() => show(true)}>Nieuwe analyse</button>
-        {reportable && <button type="button" disabled={report.busy} onClick={() => void report.download()}>
+        {reportable && <button type="button" disabled={report.busy || waiting !== null}
+          aria-describedby={waiting ? waitId : undefined} onClick={() => void report.download()}>
           <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
           {report.busy ? "Bezig…" : "Rapport maken"}</button>}
+        {reportable && waiting && <StatusLine id={waitId}>Wacht op het advies (gestart {formatDateTime(waiting.gestart)})</StatusLine>}
       </div>}
     </div>
     <div className="card-b">

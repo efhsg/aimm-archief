@@ -466,6 +466,14 @@ async function analysis(page) {
   await page.goto("about:blank");
   await page.goto(`${base}/aandelen/${securityId}#analyse/${r11.id}`);
   await expect(heading(11)).toBeVisible(timeout);
+  // Bugfix rapport-na-het-advies: zonder advies wacht Rapport maken op de lopende opdracht; met advies niet.
+  const reportButton = region.getByRole("button", { name: "Rapport maken", exact: true });
+  await expect(reportButton).toBeEnabled();
+  extras.set(r11.id, { ...extras.get(r11.id), aanbevelingen: [] });
+  await expect(reportButton).toBeDisabled(timeout);
+  await expect(region.getByRole("status").filter({ hasText: "Wacht op het advies (gestart" })).toBeVisible();
+  extras.set(r11.id, { ...extras.get(r11.id), aanbevelingen: [advies1] });
+  await expect(reportButton).toBeEnabled(timeout);
   await expect(region.locator(".analysis-zone .badge")).toHaveText(["niet van toepassing", "q gehaald"], timeout);
   await expect(region.locator(".analysis-sentence")).toContainText("levert het aandeel gewogen");
   await hierarchy();
