@@ -49,7 +49,7 @@ leases tegen € 18,403 mrd in de run.
 - **Opening.** Eén test: weggelaten posten krijgen de kwartaalwaarden en een agentwaarde blijft; bij `operationeel`
   blijft de schuld open. Eén test: een nieuwe analyse op een nieuwer snapshot verwijst naar de nieuwe openingsdatum.
 - Bestaande tests voor jaareinden en `with_gross_debt` blijven groen. `sh scripts/check.sh`, `sh scripts/api-types.sh`
-  (zonder verschil) en `sh scripts/verify-invoerbehoud.sh` slagen; `scripts/invoerbehoud.mjs` kent `openingsdatum`.
+  (zonder verschil) en `sh scripts/verify-invoerbehoud.sh` slagen.
 - Registreer `33-opening-op-de-peildatum` bij de ketenstap `eersteanalyse`.
 
 ## Beoordeelbare acceptatie
