@@ -4,11 +4,11 @@
 de kasstroom, de uitkeringen, de scenariogewichten en de actualiteit naar hun omvang, en wijkt met bron af als de
 analyse niet draagt.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): verbreed alleen doel en invoer van de bestaande
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes): verbreed alleen doel en invoer van de bestaande
 adviesbeurt. Geen nieuw schema, geen nieuwe validatie of weigering, geen extra beurt. UI en eerste-analysebeurt
 blijven gelijk. In het rapport is alleen de voorpagina-opmaakcorrectie onder Beschermde invarianten toegestaan.
 
-**Aanleiding.** De adviesbeurt ([aanbeveling_prompt.py](../../../backend/src/aimm/application/aanbeveling_prompt.py))
+**Aanleiding.** De adviesbeurt ([aanbeveling_prompt.py](../../../../backend/src/aimm/application/aanbeveling_prompt.py))
 krijgt alleen zone, IRR, grenzen en scenario-IRR's, met de opdracht ‘beoordeel het bedrijf op de actuele
 berichten’. Run `947516b5` werd VERKOPEN op een kasstroom 29% onder de realisatie; het advies zag dat niet. Ook
 het advies bij run `4ce334c5` (HOUDEN) draait om cyberverstoring en ‘Tesco-overname’ en noemt kasrendement,
@@ -55,7 +55,7 @@ jaarlijkse kasstroom uit het feitenblok.
 ## Beschermde invarianten
 
 - Adviesschema, validatie (afwijking met passagebron, KOPEN alleen bij q gehaald), rapport en UI blijven gelijk.
-  Alleen in [`cover.py`](../../../backend/src/aimm/report/cover.py) mag de voorpagina-opmaak worden aangepast voor
+  Alleen in [`cover.py`](../../../../backend/src/aimm/report/cover.py) mag de voorpagina-opmaak worden aangepast voor
   zover nodig om de kans- en risicokoppen op p. 1 zichtbaar te houden als de prijskaart uitgroeit door de reden
   voor een ontbrekend totaaluitkeringsrendement.
 - De adviesvraag en -beurt voegen geen webrequest toe; het bestaande actualiseringspad vóór de beurt blijft.
