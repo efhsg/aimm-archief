@@ -16,7 +16,6 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
@@ -38,6 +37,7 @@ from aimm.evidence.contracts import (
     SnapshotValue,
 )
 from aimm.evidence.contracts import Document as EvidenceDocument
+from aimm.lokale_tijd import LOKALE_ZONE
 from aimm.securities.contracts import Security
 
 type Data = dict[str, Any]
@@ -49,7 +49,6 @@ _KASDEFINITIE = (
     "en leasebetalingen."
 )
 GEEN_ADVIES = "GEEN ADVIES"
-_LOKAAL = ZoneInfo("Europe/Amsterdam")
 _MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 _ROLLEN = {
     "negatief": "Negatief",
@@ -1854,7 +1853,7 @@ def _oordeelreden(ctx: _Context) -> str:
         return "de aanbeveling bevat hiervoor geen onderbouwing"
     opdracht = invoer.opdracht
     if opdracht is not None and opdracht.status == "bezig":
-        gestart = opdracht.gestart.astimezone(_LOKAAL)
+        gestart = opdracht.gestart.astimezone(LOKALE_ZONE)
         return f"het advies wordt opgesteld (gestart {datum_kort(gestart.date())}, {gestart:%H:%M})"
     if opdracht is not None and opdracht.status == "mislukt":
         return f"het advies is mislukt: {opdracht.reden or 'reden onbekend'}"
