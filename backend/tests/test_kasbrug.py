@@ -101,10 +101,15 @@ def test_gecombineerde_lease_en_rentelast_tellen_een_keer() -> None:
     assert run["historie"]["boekjaren"][0]["maatstaven"]["cash_fcf"]["waarde"] == 21
     assert all(s["jaren"][0]["cash_fcf"] == 25 for s in run["scenarios"])
     assert all(p["waarde"] == 25 for p in toets["scenario_op_h"])
-    with pytest.raises(ValueError, match="modelrentelast"):
-        proef(kas=replace(KAS, rentelast_in_cfo=D(6)))
     with pytest.raises(ValueError, match="kascapex"):
         proef(kas=replace(KAS, kascapex=D(-1)))
+
+
+@pytest.mark.parametrize("rentelast,cash_fcf", [(4, 24), (6, 25)])
+def test_rentelast_in_cfo_begrensd_op_modelrente(rentelast: int, cash_fcf: int) -> None:
+    run = proef(kas=replace(KAS, rentelast_in_cfo=D(rentelast)))
+    assert all(s["jaren"][0]["schuldrente"] == 5 for s in run["scenarios"])
+    assert all(s["jaren"][0]["cash_fcf"] == cash_fcf for s in run["scenarios"])
 
 
 @pytest.mark.parametrize(
