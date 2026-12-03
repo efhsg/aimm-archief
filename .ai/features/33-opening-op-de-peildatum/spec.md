@@ -34,7 +34,9 @@ leases tegen € 18,403 mrd in de run.
    blijven op het boekjaar.
 5. **Nieuwe analyse.** Op een nieuwer snapshot verwijzen `opening.cash`, `opening.bruto_schuld` en
    `opening.werkkapitaal` die AIMM vulde of die naar het oude snapshot verwezen, naar de openingsdatum van het nieuwe
-   snapshot, zoals nu `p0` en `opening.aandelen`; getallen van de agent blijven staan.
+   snapshot, zoals nu `p0` en `opening.aandelen`; getallen van de agent blijven staan. Is werkkapitaal bij terugval op
+   het boekjaareinde onberekenbaar en is de bestaande expliciete verwijzing nog geldig op het nieuwe snapshot, dan
+   behoudt AIMM die verwijzing met haar werkelijke herkomst en vermeldt het behoud in het terugvalvoorbehoud.
 6. **Zichtbaar.** De analyse levert in `openingsdatum` de datum, soort (`kwartaal` of `boekjaareinde`) en welke posten
    AIMM daaruit vulde. Analyse en rapport tonen ‘per {datum}’ alleen bij die posten, in de weergave;
    `broncontrole.py` en de uitvoer veranderen niet.
