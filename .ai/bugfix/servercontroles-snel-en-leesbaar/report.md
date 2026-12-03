@@ -47,6 +47,8 @@ langste unittest duurt 7,3 s. Integratie (45 tests, vier werkers) duurde los 67 
 - `sh scripts/check.sh` slaagt; de unittests in laag 1 draaien met werkers.
 - Bij een rode proef noemen de laatste regels van de uitvoer de stap, de afwijking en de verklarende regel. De
   bestaande controle op `AFWIJKING in stap` in `scripts/verify-acceptance-start.sh` blijft slagen.
+- Bewijs zijn de servercontroles van deze lus zelf; gereedschap valt niet onder de essentiële tests van
+  [testing.md](../../../.claude/rules/testing.md).
 
 ## Buiten deze opdracht
 
