@@ -116,7 +116,7 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **Prompts snoeien.** Besluit Erwin, 3 december 2026, optie A: de kern vult de rapportinvoer zelf uit het snapshot (uitkeringen per aandeel, inkoop, `ev_posten`, `historische_kasbasis`, alternatieven); aanname- en adviesprompt terug naar rol, doel, invoer en uitvoervorm. Een bevinding over AI-uitvoer gaat via doel of invoer, niet via een extra promptzin. De prompts verhuizen naar Markdown-bestanden met versie en de koppen Rol, Doel, Invoer, Uitvoer en Grenzen; Beheer toont ze alleen lezen. Spec volgt.
 - [ ] **AI-beurten zichtbaar.** Besluit Erwin, 3 december 2026: per AI-beurt bewaart AIMM promptversie, invoerblokken met omvang, ruw antwoord en weigering, ook bij een mislukte opdracht; Analyse toont onder Onderbouwing een ingeklapte sectie *Hoe kwam dit tot stand?* met de beurten, en het rapport noemt model en promptversies. Na *Prompts snoeien*. Spec volgt.
 - [ ] **Bugfix — rapport na het advies.** **Rapport maken** staat uit zolang het eerste advies wordt opgesteld; het rapport noemt de echte adviesstand (wordt opgesteld, mislukt met reden, niet opgesteld). Besluit Erwin, 3 december 2026, optie A. [Rapport](../.ai/bugfix/.archive/rapport-na-het-advies/report.md)
-- [ ] **Bugfix — nazorg rapport na het advies.** Presentatietest van p. 1 weg (`testing.md`) en één constante voor de lokale tijdzone. [Rapport](../.ai/bugfix/rapport-na-het-advies-nazorg/report.md)
+- [ ] **Bugfix — nazorg rapport na het advies.** Presentatietest van p. 1 weg (`testing.md`) en één constante voor de lokale tijdzone. [Rapport](../.ai/bugfix/.archive/rapport-na-het-advies-nazorg/report.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
