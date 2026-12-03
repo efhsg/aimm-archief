@@ -447,6 +447,12 @@ analyse_stdin() {
     shift
     dc exec -T api aimm analyse "$@" <"$input"
 }
+python_stdin() {
+    # Zoals analyse_stdin: `must` zet stdin op /dev/null, dus het bestand opent binnen de opdracht.
+    input=$1
+    shift
+    dc exec -T api python -c "$@" <"$input"
+}
 run_urls=
 run_document() {
     db_sql "SELECT jsonb_build_object('invoer', resolved_input->'waarden', 'uitvoer', output)::text
@@ -530,7 +536,7 @@ print("AI-LOGIN VOOR EERSTE ANALYSE BESCHIKBAAR; EODHD AFGESLOTEN")
         # 'Analyse ~uu:mm · advies ~uu:mm'. Het demo-aandeel krijgt een echte run op een kopie
         # van het basissnapshot; de adviesmetingen horen bij die run, met alle sleutels actief.
         must dc exec -T api aimm seed
-        must dc exec -T api python -c '
+        must python_stdin "$aannames" '
 import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -600,7 +606,7 @@ assert seconden == {"aannames": 600, "controle": 30, "bijstellen": 300, "advies"
 print("ADVIESMETINGEN BIJ DEMO-RUN", run.id, "van", demo.id)
 print("AHOLD ZONDER ANALYSE", ahold)
 print("GEMETEN DUREN KLAARGEZET", seconden)
-' "$security_id" "$snapshot_id" <"$aannames"
+' "$security_id" "$snapshot_id"
         expect "ADVIESMETINGEN BIJ DEMO-RUN"
         expect "AHOLD ZONDER ANALYSE"
         expect "GEMETEN DUREN KLAARGEZET"

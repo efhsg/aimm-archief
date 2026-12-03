@@ -1605,7 +1605,6 @@ function FirstProgress({ state, name }: { state: FirstAnalysisState; name: strin
           <summary>Hoe werkt dit?</summary>
           <p>Model {order?.model ?? order?.provider}; poging {last.poging} van 3.</p>
           {reason?.soort === "overig" && <p className="first-reason">{reason.herstelreden}</p>}
-          <p>De opdrachten aan de agent staan in <a href="/beheer#prompts">Beheer → Prompts</a>.</p>
         </details>
       </div>
     </div>
