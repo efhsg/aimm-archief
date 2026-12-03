@@ -5,7 +5,8 @@ company_page.py (exporteert draw) en model_display.py (scenario_color).
 Alleen layout fundamentals; lege reeksen en blokken tonen een lacune. AIMM-toevoegingen:
 _source_rows, de bronnen per boekjaar en waarde onder de onderste blokken, en de kasblokken
 _cash_bridge (jaarbrug J1) en _cash_buffer (kasbuffer per jaar) uit het Basispad van de run, met
-draw_buffer_pages voor de kasbufferrijen die niet op p. 4 passen (vervolgpagina's na p. 5).
+draw_buffer_pages voor de kasbufferrijen en de kasbrugverklaring die niet op p. 4 passen
+(vervolgpagina's na p. 5).
 """
 
 # ruff: noqa: PLR0912, PLR0913, PLR0915, PLR0917, RUF001 — letterlijke handoffgeometrie met Nederlandse typografie
@@ -156,11 +157,27 @@ def draw(c: Any, data: Data) -> Data | None:
         )
         if tekst
     )
-    explanation_height = (
-        text(explanation_text, 48, 0, 499, 8.5, maxh=10000, measure=True) if explanation_text else 0
+    sources_height = (
+        _source_rows(cp["growth"], 0, 1e6, text, line, box, measure=True) + 9
+        if cp["growth"].get("source_rows")
+        else 0.0
     )
-    if explanation_text:
-        cash_height = max(cash_height, 196 + 12 + explanation_height)
+    # AIMM: past de verklaring van de kasbrug met de bronnen per boekjaar niet op p. 4, dan
+    # staat ze volledig op een vervolgpagina na p. 5 en hier alleen de verwijzing.
+    moved: str | None = None
+    explanation_height, full_height = _explanation_height(explanation_text, cash_height, text)
+    if explanation_text and row3 + full_height + sources_height > 784:
+        moved = explanation_text
+        explanation_text = " · ".join(
+            tekst
+            for tekst in (
+                bridge.get("resultaat") or "",
+                "Verklaring kasbrug: zie het vervolg na p. 5.",
+            )
+            if tekst
+        )
+        explanation_height, full_height = _explanation_height(explanation_text, cash_height, text)
+    cash_height = full_height
     require(row3 + cash_height <= 784, "inhoud past niet op pagina; kort inhoudelijk in.")
     box(36, row2, 257, growth_height, border=LINE)
     box(302, row2, 257, facts_height, border=LINE)
@@ -173,6 +190,8 @@ def draw(c: Any, data: Data) -> Data | None:
     box(331, row3, 228, cash_height, border=LINE)
     _cash_bridge(bridge, row3, text, line, box, height=cash_height)
     rest = _cash_buffer(cp["cash_buffer"], row3, text, line)
+    if moved:
+        rest = {**(rest or {"rows": []}), "explanation": moved}
     if explanation_text:
         box(36, row3 + 196, 523, cash_height - 196, border=LINE)
         text(explanation_text, 48, row3 + 202, 499, 8.5, maxh=explanation_height)
@@ -199,6 +218,14 @@ def draw(c: Any, data: Data) -> Data | None:
     text("4", 545, 819, 14, 9, color=MUTED, maxh=12, align=2)
     c.restoreState()
     return rest
+
+
+def _explanation_height(explanation: str, base: float, text: TextFn) -> tuple[float, float]:
+    """Hoogte van de kasbrugverklaring en van het kasblok met die verklaring eronder."""
+    if not explanation:
+        return 0.0, base
+    height = text(explanation, 48, 0, 499, 8.5, maxh=10000, measure=True)
+    return height, max(base, 196 + 12 + height)
 
 
 def _scorecard(cards: list[Data], start: float, text: TextFn, box: BoxFn) -> None:
@@ -377,9 +404,19 @@ def _growth(g: Data, top: float, text: TextFn, line: LineFn, box: BoxFn) -> None
     text(g.get("interpretation") or g.get("note"), x, top + 228, w, 8.7, maxh=24)
 
 
-def _source_rows(g: Data, top: float, limit: float, text: TextFn, line: LineFn, box: BoxFn) -> None:
+def _source_rows(
+    g: Data,
+    top: float,
+    limit: float,
+    text: TextFn,
+    line: LineFn,
+    box: BoxFn,
+    *,
+    measure: bool = False,
+) -> float:
     """AIMM: per boekjaar en per waarde alle bronnummers; een cel mag meerdere regels
-    beslaan. Wat niet boven `limit` past, wordt geweigerd."""
+    beslaan. Wat niet boven `limit` past, wordt geweigerd. Geeft de hoogte van het blok;
+    `measure` tekent niets."""
     x = 48
     w = 499
     colw = (w - 70) / 2
@@ -402,6 +439,8 @@ def _source_rows(g: Data, top: float, limit: float, text: TextFn, line: LineFn, 
         )
         rows.append((cursor, height, cells))
         cursor += height + 5
+    if measure:
+        return cursor + 1 - top
     box(36, top, 523, cursor + 1 - top, border=LINE)
     text(title, x, top + 10, w, 11.1, True, maxh=28)
     for (left, width), label in zip(
@@ -412,6 +451,7 @@ def _source_rows(g: Data, top: float, limit: float, text: TextFn, line: LineFn, 
         line(x, y - 3, x + w, y - 3, "#E2E6EB", 0.4)
         for (left, width), cell in zip(cols, cells, strict=True):
             text(cell, left, y, width, 8.5, maxh=height)
+    return cursor + 1 - top
 
 
 def _conversion(conv: Data, top: float, text: TextFn, line: LineFn, box: BoxFn) -> None:
@@ -870,30 +910,37 @@ def _cash_buffer(block: Data, top: float, text: TextFn, line: LineFn) -> Data | 
     return rest
 
 
+def _vervolg_kop(c: Any, data: Data, prefix: str, number: int) -> tuple[TextFn, LineFn, float]:
+    """Begin van een vervolgpagina van p. 4: bladwijzer, kop en lijn; geeft pen en bovenkant."""
+    c.bookmarkPage("report-page-" + str(number))
+    pen = Drawing(c, prefix=prefix, normalizer=plain, glyphs=GLYPHS)
+    c.saveState()
+    header = pen.text(
+        data["company"] + " · het bedrijf", 36, 30, 523, 10.5, True, MUTED, maxh=42, min_size=8.5
+    )
+    top = 51 + max(0.0, header - 15)
+    pen.line(36, top, 559, top, INK, 1.4)
+    return pen.text, pen.line, top
+
+
+def _vervolg_voet(c: Any, text: TextFn, number: int) -> None:
+    # Paginanummer rechts uitgelijnd op 559 pt, zo breed als het volledige nummer.
+    width = math.ceil(stringWidth(str(number), "C", 9)) + 2
+    text(str(number), 559 - width, 819, width, 9, color=MUTED, maxh=12, align=2)
+    c.restoreState()
+    c.showPage()
+
+
 def draw_buffer_pages(c: Any, data: Data, rest: Data, first: int) -> int:
-    """AIMM: vervolgpagina's van de kasbuffer na p. 5, zodat de paginaverwijzingen van het
-    rapport blijven kloppen; elke pagina herhaalt titel, eenheid en kolomkoppen. Geeft het
-    aantal getekende pagina's terug."""
-    rows, layout, pad = rest["rows"], rest["layout"], rest["pad"]
+    """AIMM: vervolgpagina's van p. 4 na p. 5, zodat de paginaverwijzingen van het rapport
+    blijven kloppen: eerst de kasbufferrijen (elke pagina herhaalt titel, eenheid en
+    kolomkoppen), dan zo nodig de volledige verklaring van de kasbrug. Geeft het aantal
+    getekende pagina's terug."""
+    rows = rest.get("rows") or []
     number = first
     while rows:
-        c.bookmarkPage("report-page-" + str(number))
-        pen = Drawing(c, prefix="Kasbuffer vervolg", normalizer=plain, glyphs=GLYPHS)
-        text, line = pen.text, pen.line
-        c.saveState()
-        header = text(
-            data["company"] + " · het bedrijf",
-            36,
-            30,
-            523,
-            10.5,
-            True,
-            MUTED,
-            maxh=42,
-            min_size=8.5,
-        )
-        top = 51 + max(0.0, header - 15)
-        line(36, top, 559, top, INK, 1.4)
+        layout, pad = rest["layout"], rest["pad"]
+        text, line, top = _vervolg_kop(c, data, "Kasbuffer vervolg", number)
         th = text(labelled_text(rest["title"]), 36, top + 12, BUFFER_W, 11.1, True, maxh=28)
         period = rest["period"] + f" · vervolg van p. {4 if number == first else number - 1}"
         ph = text(period, 36, top + 17 + th, BUFFER_W, 8.5, color=MUTED, maxh=22)
@@ -901,12 +948,14 @@ def draw_buffer_pages(c: Any, data: Data, rest: Data, first: int) -> int:
         count = _buffer_fit(rows, layout, pad, 784 - cursor - layout["lead"] - 3)
         _buffer_table(rows[:count], layout, pad, 36, cursor, text, line)
         rows = rows[count:]
-        if rows:
+        if rows or rest.get("explanation"):
             text(f"Vervolg op p. {number + 1}.", 36, 795, 523, 8.5, color=MUTED, maxh=12)
-        # Paginanummer rechts uitgelijnd op 559 pt, zo breed als het volledige nummer.
-        width = math.ceil(stringWidth(str(number), "C", 9)) + 2
-        text(str(number), 559 - width, 819, width, 9, color=MUTED, maxh=12, align=2)
-        c.restoreState()
-        c.showPage()
+        _vervolg_voet(c, text, number)
+        number += 1
+    if rest.get("explanation"):
+        text, _, top = _vervolg_kop(c, data, "Kasbrug vervolg", number)
+        th = text("Verklaring kasbrug · vervolg van p. 4", 36, top + 12, 523, 11.1, True, maxh=28)
+        text(rest["explanation"], 36, top + 22 + th, 523, 9.5, maxh=784 - top - 22 - th)
+        _vervolg_voet(c, text, number)
         number += 1
     return number - first

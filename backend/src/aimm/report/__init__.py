@@ -1,5 +1,5 @@
 """Rapport: tekent het vijfpagina-aandelenrapport uit een voorbereide schema-8-invoer; past de
-kasbuffer niet op p. 4, dan volgen na p. 5 vervolgpagina's.
+kasbuffer of de kasbrugverklaring niet op p. 4, dan volgen na p. 5 vervolgpagina's.
 
 Geport uit aandeel 3.57.2: report7_pdf.py (render). Alleen geometrie, weergaveafronding en
 tekstopmaak; geen berekening, database of netwerk. Publieke API: ReportError en render.
@@ -61,7 +61,7 @@ def _render(data: dict[str, Any]) -> bytes:
     legend = drawn[0]
     if not isinstance(legend, str) or "feit" not in legend or "model" not in legend:
         raise ReportError("F/M/O-legenda ontbreekt")
-    # AIMM: kasbufferrijen die niet op p. 4 passen, op vervolgpagina's na p. 5.
+    # AIMM: kasbufferrijen en kasbrugverklaring die niet op p. 4 passen, op vervolgpagina's na p. 5.
     rest = drawn[3]
     extra = (
         0
