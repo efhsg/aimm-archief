@@ -22,7 +22,7 @@ Geen nieuwe controle, rekenregel of route.
 ## Buiten deze opdracht
 
 De eerste beurt, de aannamevorm, Nieuwe analyse, varianten en
-[velden afleiden uit het snapshot](../../.backlog/22-eerste-analyse-kernkeuzes/spec.md).
+[velden afleiden uit het snapshot](../../28-basislijn-uit-historie/spec.md).
 
 ## Meetbare acceptatie
 
