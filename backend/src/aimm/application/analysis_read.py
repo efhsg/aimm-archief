@@ -172,6 +172,9 @@ class Analyse:
     beslissingen: tuple[Beslissing, ...]
     aanbevelingsopdracht: Aanbevelingsopdracht | None = None
     aannameredenen: tuple[AannameReden, ...] = ()
+    kasrendement_j1: AnalyseDocument | None = None
+    kasbrugtoets: AnalyseDocument | None = None
+    beslissende_lacunes: tuple[str, ...] | None = None
 
 
 def _object(waarde: Json) -> Document:
@@ -188,6 +191,20 @@ def _objecten(waarde: Json) -> tuple[Document, ...]:
 
 def _optioneel(waarde: Json) -> Document | None:
     return None if waarde is None else _object(waarde)
+
+
+def _vanaf(run: Run, veld: str, versie: int) -> Document | None:
+    """Een opgeslagen uitvoerdocument; een oudere run kent het veld niet."""
+    return _optioneel(run.uitvoer.get(veld)) if run.calculation_version >= versie else None
+
+
+def _lacunes(waarden: Document) -> tuple[str, ...] | None:
+    lacunes = waarden.get("beslissende_lacunes")
+    if lacunes is None:
+        return None
+    if not isinstance(lacunes, list) or not all(isinstance(r, str) for r in lacunes):
+        raise ValueError("Ongeldige beslissende_lacunes in bewaarde run")
+    return tuple(str(r) for r in lacunes)
 
 
 def _getal(waarde: Json) -> Decimal:
@@ -611,4 +628,7 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
             and isinstance(info, dict)
             and isinstance(reden := info.get("reden"), str)
         ),
+        kasrendement_j1=_vanaf(run, "kasrendement_j1", 6),
+        kasbrugtoets=_vanaf(run, "kasbrugtoets", 7),
+        beslissende_lacunes=_lacunes(waarden),
     )

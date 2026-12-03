@@ -1115,6 +1115,10 @@ export interface components {
              * @default []
              */
             aannameredenen: components["schemas"]["AannameReden"][];
+            kasrendement_j1?: components["schemas"]["AnalyseDocument"] | null;
+            kasbrugtoets?: components["schemas"]["AnalyseDocument"] | null;
+            /** Beslissende Lacunes */
+            beslissende_lacunes?: string[] | null;
         };
         AnalyseDocument: {
             [key: string]: components["schemas"]["JsonValue"];

@@ -29,9 +29,9 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   | Badge | Teksten |
   |---|---|
   | `badge-ok` | bevestigd, extractie gereed, rapportage-identiteit bevestigd, klaar, q gehaald |
-  | `badge-info` | leidend, extractie bezig, nu |
+  | `badge-info` | leidend, extractie bezig, nu, wordt opgesteld |
   | `badge-neutral` | één bron, Fictief, niet van toepassing |
-  | `badge-warn` | keuze nodig, conflict, geen tekst, verouderd, ingetrokken, onvolledig, geblokkeerd, q niet gehaald, conditioneel, geen oplossing in het interval |
+  | `badge-warn` | keuze nodig, conflict, geen tekst, verouderd, ingetrokken, onvolledig, geblokkeerd, q niet gehaald, conditioneel, geen oplossing in het interval, kasbrug wijkt af |
   | `badge-err` | ontbrekend, ongeldig, mislukt, ontbreekt |
 
   “niet in deze versie” is gewone tekst.
@@ -89,6 +89,10 @@ oorspronkelijke uitwerking staat in de gearchiveerde
 - **Tabbladen in het dossier**: één onderdeel in beeld; alle onderdelen blijven geladen, de
   andere staan verborgen. Het adres is de hash (`/aandelen/<id>#bevestiging`). Op een telefoon
   is het één rij die zelf horizontaal schuift.
+- **Ingeklapte secties**: een sectie die niet het antwoord is, staat dicht met een titelbalk:
+  kop, één titelregel uit opgeslagen waarden (afgekapt met ‘…’, op een telefoon onder de kop) en
+  een pijltje; klikdoel minstens 56 px. Ze opent vanzelf als ze aandacht vraagt, met haar
+  statusbadge vooraan de titelregel. Wat Erwin klapt, blijft tot hij het tabblad verlaat.
 - **Toestanden**: laden als `role="status"` met grijze regels; een fout als `alert` binnen
   alleen het onderdeel, met **Opnieuw proberen**; een lege lijst als blok met kop, één zin en
   zo nodig één knop. De uitkomst van een handeling is één statusregel met tijdstip
