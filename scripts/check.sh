@@ -36,9 +36,9 @@ if geraakt '^(backend/|scripts/(check\.sh|relevante-tests\.py)$)'; then
         # Alleen de unit-tests die de wijziging raakt (scripts/relevante-tests.py).
         tests=$(uv run --locked python -I ../scripts/relevante-tests.py unit ${base:+"$base"}) || tests=ALLE
         case $tests in
-            ALLE) uv run --locked pytest -m "not integration" ;;
+            ALLE) uv run --locked pytest -m "not integration" -n 4 ;;
             "") echo "Geen relevante unit-tests" ;;
-            *) uv run --locked pytest -m "not integration" $tests ;;
+            *) uv run --locked pytest -m "not integration" -n 4 $tests ;;
         esac
     )
 else

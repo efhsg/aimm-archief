@@ -68,6 +68,8 @@ source_sha=
 # spaties; cleanup verwijdert ze alleen als ze onder artifacts/. liggen.
 scratch=
 step=-1
+failure=
+failure_output=
 
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -111,6 +113,8 @@ stamp() {
 }
 
 fail() {
+    # Bewaar de stapuitvoer vóór containerlogs en opruimen; cleanup meldt haar als laatste.
+    failure_output=$(tail -n 10 "$out" 2>/dev/null) || failure_output=
     if [ -n "$owned" ]; then
         say "--- docker compose ps -a"
         dc ps -a 2>&1 | stamp
@@ -123,7 +127,8 @@ fail() {
 # Als fail, maar zonder ps en containerlogs in het log: voor de sleutelcontrole, waar
 # een containerlog de sleutel kan bevatten. Het opruimen loopt via de EXIT-trap.
 fail_without_logs() {
-    say "AFWIJKING in stap $step: $*"
+    failure="AFWIJKING in stap $step: $*"
+    say "$failure"
     say "VERIFICATIE MISLUKT; log: $log"
     exit 1
 }
@@ -191,6 +196,10 @@ cleanup() {
     for dir in $scratch; do
         case $dir in "$root"/artifacts/.*) rm -rf -- "$dir" ;; esac
     done
+    if [ -n "$failure" ]; then
+        say "$failure"
+        [ -z "$failure_output" ] || printf '%s\n' "$failure_output" | stamp
+    fi
     say "Log: $log"
     exit "$status"
 }
@@ -316,7 +325,11 @@ create_project() {
         else
             case $reserve in
                 *"is already in use"* | *Conflict*) say "Poort $port is gereserveerd door een andere verify-run" ;;
-                *) printf '%s\n' "$reserve" | stamp; fail "kan poort $port niet reserveren via Docker" ;;
+                *)
+                    printf '%s\n' "$reserve" | hide_lines >"$out"
+                    stamp <"$out"
+                    fail "kan poort $port niet reserveren via Docker"
+                    ;;
             esac
         fi
         port=$((port + 1))

@@ -54,3 +54,49 @@ langste unittest duurt 7,3 s. Integratie (45 tests, vier werkers) duurde los 67 
 
 Meer werkers of kortere ketentests voor de integratiesuite, en de env-bestanden van wegwerpprojecten in `artifacts/`
 (todo, trigger "de volgende wijziging aan `verify-lib.sh`"): die beslist Erwin apart.
+
+## Reparatie
+
+### 3 december 2026
+
+- **Oorzaak:** de verklarende stapuitvoer bleef vóór de containerlogs staan en `cleanup()`
+  schreef na de foutmelding nog opruimregels en het logpad. Beide unittestaanroepen in
+  `check.sh` hadden geen werkers; de automatische werkerkeuze is voor integratiedatabases.
+- **Wijziging:** beide unittestaanroepen gebruiken nu vier vaste werkers (`-n 4`), ook bij
+  een selectie van testbestanden. `fail()` bewaart de laatste tien regels van `$out` vóór
+  de containerlogs. Na het opruimen en het logpad schrijft `cleanup()` de afwijking met
+  stapnummer en daarna die stapuitvoer via de bestaande geheimenfiltering. Dit past binnen
+  de twaalf logregels die de acceptatiehook doorgeeft. `fail_without_logs()` neemt de
+  gevoelige uitvoer van de sleutelcontrole niet over.
+- **Bewijzende test toegevoegd:** de bestaande nagebootste faalproef in
+  `scripts/verify-acceptance-start.sh` controleert nu dat de laatste twee regels van het
+  proeflog zowel `AFWIJKING in stap` als `diagnose via run: *** ***` bevatten. Zonder de
+  wijziging eindigt dat log met `VERIFICATIE MISLUKT` en `Log:`. De bestaande controles
+  op foutstatus, hookuitvoer en geheimen blijven staan. De servercontroles tonen daarnaast
+  of laag 1 met vier werkers slaagt.
+- **Lokale controle:** shellsyntax van de drie gewijzigde scripts (`sh -n`) en
+  `git diff --check` slagen. Voor deze shellbestanden configureert het project geen aparte
+  lint- of typechecker. Geen tests uitgevoerd; die blijven volgens de opdracht bij de server.
+
+### 3 december 2026 — vervolg
+
+- **R1-F2 — regel en oorzaak:** de staart moet de reden van de actuele fout noemen.
+  Bij een onverwachte reserveringsfout stond die reden in `$reserve`; `$out` ontbrak of
+  bevatte nog uitvoer van een eerder commando. Het foutpad schrijft nu de reserveringsreden
+  via `hide_lines` naar `$out`, vóór het loggen en `fail()`. Daardoor herhaalt de bestaande
+  samenvatting de juiste, gefilterde reden. De behandeling van poortconflicten blijft gelijk.
+- **R1-F3 — regel en oorzaak:** gedrag buiten de foutdiagnostiek moet gelijk blijven.
+  De opruimer herkent een afgeronde opruimpoging aan `Log:` op de laatste logregel.
+  `cleanup()` schrijft die markering nu weer na de samenvatting, ook als het opruimen
+  onvolledig bleef. De afwijking en maximaal tien verklarende regels staan direct ervoor,
+  samen met de afsluitmarkering binnen de twaalf regels die de hook doorgeeft.
+- **Bewijzende controles toegevoegd:** de bestaande proef in
+  `scripts/verify-acceptance-start.sh` controleert nu de laatste drie regels voor het gewone
+  faalpad, inclusief de afsluitmarkering volgens dezelfde regex als de opruimer. Twee extra
+  varianten doorlopen `create_project()` met nagebootste Docker-aanroepen: oude of ontbrekende
+  stapuitvoer, een meerregelige reserveringsfout, containerdiagnostiek en een onvolledige
+  opruimpoging. Ze controleren de actuele reden en stap in de staart, filtering vóór opslag
+  en de laatste `Log:`-regel. Zonder deze wijzigingen ontbreekt de reserveringsreden in de
+  staart en is het log niet als afgesloten herkenbaar.
+- **Lokale controle:** `sh -n` op beide gewijzigde scripts en `git diff --check` slagen.
+  Voor shellbestanden is geen aparte lint- of typechecker geconfigureerd. Geen tests uitgevoerd.

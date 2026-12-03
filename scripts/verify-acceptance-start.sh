@@ -152,7 +152,38 @@ verify_name=verify-proef-live
 . "\$(dirname "\$0")/verify-live-lib.sh"
 source_commit start
 begin "Proef"
-live_project
+case \$(cat "$ctl/mode") in
+    reserve | reserve-zonder-uitvoer)
+        # Alleen deze proef bootst de Docker-aanroepen van create_project na.
+        docker() {
+            case "\$*" in
+                "create --name aimm-verify-poort-"*)
+                    printf 'Docker-reservering geweigerd: %s %s\\n' "\$key" "\$token" >&2
+                    echo 'daemon niet bereikbaar' >&2
+                    return 1
+                    ;;
+                "compose "*)
+                    i=0
+                    while [ "\$i" -lt 15 ]; do echo containerdiagnostiek; i=\$((i + 1)); done
+                    ;;
+            esac
+            return 0
+        }
+        remove_project() {
+            cp "\$out" "$ctl/run.out"
+            say "OPRUIMEN ONVOLLEDIG; resten van \$1:"
+            say "\$1-claim"
+            return 1
+        }
+        if [ "\$(cat "$ctl/mode")" = reserve ]; then
+            run printf '%s\\n' 'oude stapuitvoer'
+        else
+            rm -f "\$out"
+        fi
+        create_project
+        ;;
+    *) live_project ;;
+esac
 case \$(cat "$ctl/mode") in
     ok) keep_project ;;
     fail)
@@ -284,6 +315,10 @@ expect_url
     fail "geen migratie en herstart van api en web na de afgekeurde proef"
 grep -qF 'diagnose: EODHD_API_KEY=***' "$tree/$hook_log" || fail "geen diagnostiek in $hook_log"
 own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)
+tail -n 3 "$own" >"$base/failure-tail"
+grep -qF 'AFWIJKING in stap ' "$base/failure-tail" || fail "geen afwijking onderaan het proeflog"
+grep -qF 'diagnose via run: *** ***' "$base/failure-tail" || fail "geen verklarende stapuitvoer onderaan het proeflog"
+tail -n 1 "$own" | grep -qE '^[0-9TZ:-]+ Log: ' || fail "proeflog niet als afgesloten herkenbaar"
 grep -qF 'diagnose: EODHD_API_KEY=*** CLAUDE_CODE_OAUTH_TOKEN=***' "$own" || fail "geen gefilterde diagnostiek in ${own#"$base"/}"
 grep -qF 'diagnose via run: *** ***' "$ctl/run.out" || fail "geen gefilterde diagnostiek in de .out van run tijdens de aanroep"
 for secret in "$fake_key" "$fake_token"; do
@@ -291,6 +326,27 @@ for secret in "$fake_key" "$fake_token"; do
 done
 say "  .out van run tijdens de aanroep zonder geheimen"
 expect_no_secrets
+
+for case in reserve reserve-zonder-uitvoer; do
+    begin "Docker-reserveringsfout met onvolledig opruimen: $case"
+    mode "$case"
+    feature proef
+    expect_rc 3
+    expect 'kan poort 8600 niet reserveren via Docker'
+    expect 'Docker-reservering geweigerd: *** ***'
+    expect 'daemon niet bereikbaar'
+    expect_url
+    own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)
+    grep -qF 'containerdiagnostiek' "$own" || fail "containerdiagnostiek ontbreekt"
+    grep -qF 'OPRUIMEN ONVOLLEDIG' "$own" || fail "onvolledige opruimpoging ontbreekt"
+    tail -n 4 "$own" >"$base/failure-tail"
+    grep -qF 'AFWIJKING in stap ' "$base/failure-tail" || fail "geen afwijking onderaan het proeflog"
+    grep -qF 'Docker-reservering geweigerd: *** ***' "$base/failure-tail" || fail "verkeerde stapuitvoer onderaan het proeflog"
+    grep -qF 'daemon niet bereikbaar' "$base/failure-tail" || fail "meerregelige reserveringsreden ontbreekt"
+    grep -qFx 'Docker-reservering geweigerd: *** ***' "$ctl/run.out" || fail "reserveringsuitvoer niet gefilterd vóór opslag"
+    tail -n 1 "$own" | grep -qE '^[0-9TZ:-]+ Log: ' || fail "proeflog niet als afgesloten herkenbaar"
+    expect_no_secrets
+done
 
 begin "Herstart na de afgekeurde proef faalt: exit 1 zonder URL"
 mode fail
