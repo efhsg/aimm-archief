@@ -196,11 +196,11 @@ cleanup() {
     for dir in $scratch; do
         case $dir in "$root"/artifacts/.*) rm -rf -- "$dir" ;; esac
     done
-    say "Log: $log"
     if [ -n "$failure" ]; then
         say "$failure"
         [ -z "$failure_output" ] || printf '%s\n' "$failure_output" | stamp
     fi
+    say "Log: $log"
     exit "$status"
 }
 trap cleanup EXIT
@@ -325,7 +325,11 @@ create_project() {
         else
             case $reserve in
                 *"is already in use"* | *Conflict*) say "Poort $port is gereserveerd door een andere verify-run" ;;
-                *) printf '%s\n' "$reserve" | stamp; fail "kan poort $port niet reserveren via Docker" ;;
+                *)
+                    printf '%s\n' "$reserve" | hide_lines >"$out"
+                    stamp <"$out"
+                    fail "kan poort $port niet reserveren via Docker"
+                    ;;
             esac
         fi
         port=$((port + 1))

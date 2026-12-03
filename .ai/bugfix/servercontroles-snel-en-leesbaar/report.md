@@ -77,3 +77,26 @@ Meer werkers of kortere ketentests voor de integratiesuite, en de env-bestanden 
 - **Lokale controle:** shellsyntax van de drie gewijzigde scripts (`sh -n`) en
   `git diff --check` slagen. Voor deze shellbestanden configureert het project geen aparte
   lint- of typechecker. Geen tests uitgevoerd; die blijven volgens de opdracht bij de server.
+
+### 3 december 2026 — vervolg
+
+- **R1-F2 — regel en oorzaak:** de staart moet de reden van de actuele fout noemen.
+  Bij een onverwachte reserveringsfout stond die reden in `$reserve`; `$out` ontbrak of
+  bevatte nog uitvoer van een eerder commando. Het foutpad schrijft nu de reserveringsreden
+  via `hide_lines` naar `$out`, vóór het loggen en `fail()`. Daardoor herhaalt de bestaande
+  samenvatting de juiste, gefilterde reden. De behandeling van poortconflicten blijft gelijk.
+- **R1-F3 — regel en oorzaak:** gedrag buiten de foutdiagnostiek moet gelijk blijven.
+  De opruimer herkent een afgeronde opruimpoging aan `Log:` op de laatste logregel.
+  `cleanup()` schrijft die markering nu weer na de samenvatting, ook als het opruimen
+  onvolledig bleef. De afwijking en maximaal tien verklarende regels staan direct ervoor,
+  samen met de afsluitmarkering binnen de twaalf regels die de hook doorgeeft.
+- **Bewijzende controles toegevoegd:** de bestaande proef in
+  `scripts/verify-acceptance-start.sh` controleert nu de laatste drie regels voor het gewone
+  faalpad, inclusief de afsluitmarkering volgens dezelfde regex als de opruimer. Twee extra
+  varianten doorlopen `create_project()` met nagebootste Docker-aanroepen: oude of ontbrekende
+  stapuitvoer, een meerregelige reserveringsfout, containerdiagnostiek en een onvolledige
+  opruimpoging. Ze controleren de actuele reden en stap in de staart, filtering vóór opslag
+  en de laatste `Log:`-regel. Zonder deze wijzigingen ontbreekt de reserveringsreden in de
+  staart en is het log niet als afgesloten herkenbaar.
+- **Lokale controle:** `sh -n` op beide gewijzigde scripts en `git diff --check` slagen.
+  Voor shellbestanden is geen aparte lint- of typechecker geconfigureerd. Geen tests uitgevoerd.
