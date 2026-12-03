@@ -8,7 +8,7 @@ ze dat.
 voorbehouden hergebruiken; geen nieuwe weigering. Besluiten Erwin, 3 december 2026: herziet het besluit van
 15 november (catalogus versie 8) voor balansposten op de openingsdatum; de EODHD-kwartaalbalans telt daar als één bron
 zonder documentbevestiging, zoals de aandelenstand (19 november); de omzet blijft het boekjaar. Bouw na
-[spec 32](../32-voorbehouden-kort/spec.md). Specreview 293 verwerkt. Ontwerp: [design.md](design.md).
+[spec 32](../.archive/32-voorbehouden-kort/spec.md). Specreview 293 verwerkt. Ontwerp: [design.md](design.md).
 
 **Aanleiding.** De Ahold-run van 3 december 2026 combineert koers van 2 december, aandelen van 30 september en kas,
 schuld en werkkapitaal van 28 december 2025. EODHD geeft voor 30 september 2026 € 19,747 mrd bruto schuld inclusief

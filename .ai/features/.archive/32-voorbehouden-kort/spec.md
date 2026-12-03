@@ -3,15 +3,15 @@
 **Doel** — Elke analyse, voor elk aandeel, heeft voorbehouden die kort zijn, een bron hebben en één keer in run,
 Analyse en rapport staan, in plaats van achter elke uitkomst.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): de kern kopieert minder in plaats van dat er
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes): de kern kopieert minder in plaats van dat er
 een controle bijkomt; geen nieuwe weigering; opgeslagen runs blijven leesbaar. Besluit Erwin, 3 december 2026
 (optie A). Specreview 293 op de samengestelde spec verwerkt (S-03, S-05, S-06); het openingsdeel staat in
-[spec 33](../33-opening-op-de-peildatum/spec.md). Ontwerp: [design.md](design.md).
+[spec 33](../../33-opening-op-de-peildatum/spec.md). Ontwerp: [design.md](design.md).
 
 **Aanleiding.** De Ahold-run van 3 december 2026 heeft 14 voorbehouden van 300–700 tekens. De kern zet ze in de
-redenen van koopgrens en gewogen uitkomst ([returns.py](../../../backend/src/aimm/analytics/returns.py), `koopgrens`),
+redenen van koopgrens en gewogen uitkomst ([returns.py](../../../../backend/src/aimm/analytics/returns.py), `koopgrens`),
 zodat ze bij elke broncontrolepost terugkomen; het rapport hangt ze ook aan de uitkering
-([rapport_schema.py](../../../backend/src/aimm/application/rapport_schema.py), `_uitkering`) en p. 5 toonde er twaalf als
+([rapport_schema.py](../../../../backend/src/aimm/application/rapport_schema.py), `_uitkering`) en p. 5 toonde er twaalf als
 ‘De volledige toelichting past niet op deze pagina’.
 
 ## Resultaat

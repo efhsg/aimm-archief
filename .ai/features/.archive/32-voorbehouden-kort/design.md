@@ -1,6 +1,6 @@
 # Design voorbehouden
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens en tekstgrootte.
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens en tekstgrootte.
 
 ## Analyse
 
