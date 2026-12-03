@@ -4,7 +4,7 @@ import json
 from dataclasses import asdict
 from uuid import UUID
 
-from aimm.analytics.run_contracts import Run
+from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.application.aanbeveling_validatie import koersdatum
 from aimm.evidence.contracts import DocumentPassage
 
@@ -70,6 +70,39 @@ SCHEMA = _object(
 )
 
 
+def _gegevens(waarde: Json) -> Document:
+    return waarde if isinstance(waarde, dict) else {}
+
+
+def _maat(waarde: Json, eenheid: str) -> Document:
+    if isinstance(waarde, dict):
+        return {**waarde, "eenheid": eenheid}
+    return {
+        "waarde": waarde,
+        "eenheid": eenheid,
+        **({"status": "ontbrekend"} if waarde is None else {}),
+    }
+
+
+def _feiten(run: Run) -> Document:
+    historie = _gegevens(run.opgeloste_invoer.get("aanvullend")).get("historie")
+    laatste = _gegevens(historie[-1]) if isinstance(historie, list) and historie else {}
+    waarden = _gegevens(laatste.get("waarden"))
+    herkomst = _gegevens(laatste.get("herkomst"))
+    kasstroom = "vrije_kasstroom_onderneming"
+    if waarden.get(kasstroom) is None and waarden.get("vrije_kasstroom_ahold") is not None:
+        kasstroom = "vrije_kasstroom_ahold"
+    feiten: Document = {"boekjaar": laatste.get("jaar", "ontbrekend")}
+    for begrip in (kasstroom, "betaald_dividend", "inkoop_eigen_aandelen"):
+        bron = _gegevens(herkomst.get(begrip))
+        # Snapshotinvoer normaliseert de kasstroomnaam, maar bewaart de bron onder haar naam.
+        if begrip == "vrije_kasstroom_onderneming" and not bron:
+            bron = _gegevens(herkomst.get("vrije_kasstroom_ahold"))
+        valuta = str(bron.get("valuta") or "ontbrekend")
+        feiten[begrip] = {**_maat(waarden.get(begrip), valuta), "valuta": valuta}
+    return feiten
+
+
 def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
     waarden = run.opgeloste_invoer["waarden"]
     uitvoer = run.uitvoer
@@ -81,6 +114,9 @@ def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
     scenarios = uitvoer.get("scenarios")
     if not isinstance(scenarios, list):
         scenarios = []
+    herkomst = _gegevens(run.opgeloste_invoer.get("herkomst"))
+    valuta = str(_gegevens(herkomst.get("p0")).get("valuta") or "ontbrekend")
+    kasbrug = _gegevens(uitvoer.get("kasbrugtoets"))
     model = {
         "modelzone": uitvoer.get("modelzone"),
         "gewogen_irr": gewogen.get("irr") if isinstance(gewogen, dict) else None,
@@ -91,20 +127,64 @@ def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
         "houdprijs": uitvoer.get("houdprijs"),
         "v0": waardering.get("gewogen_v0") if isinstance(waardering, dict) else None,
         "stressverlies": stress.get("verlies_p0") if isinstance(stress, dict) else None,
+        "kasrendement_j1": _maat(uitvoer.get("kasrendement_j1"), "fractie"),
+        "uitkeringsrendement": _maat(
+            _gegevens(uitvoer.get("uitkeringsrendement")).get("totaal"), "fractie"
+        ),
+        "kasbrugtoets": {
+            "status": kasbrug.get("status", "ontbrekend"),
+            "duiding": kasbrug.get("duiding", "ontbrekend"),
+            "redenen": kasbrug.get("redenen", "ontbrekend"),
+            "definitie": kasbrug.get("definitie", "ontbrekend"),
+            "boekjaar": kasbrug.get("boekjaar", "ontbrekend"),
+            "gerealiseerd": _maat(kasbrug.get("gerealiseerd"), valuta),
+            "basis_j1": _maat(kasbrug.get("basis_j1"), valuta),
+        },
+        "omslaggewicht": _maat(uitvoer.get("omslaggewicht"), "procentpunten"),
+        "omslag_k_e": _maat(uitvoer.get("omslag_k_e"), "fractie"),
+        "eigenvermogenskosten": _maat(uitvoer.get("eigenvermogenskosten"), "fractie"),
+        "beslissende_lacunes": waarden.get("beslissende_lacunes", "ontbrekend"),
         "scenarios": [
-            {"rol": s.get("rol"), "gewicht": s.get("gewicht"), "irr": s.get("horizonrendement")}
+            {
+                "rol": s.get("rol"),
+                "gewicht": s.get("gewicht"),
+                "gewicht_eenheid": "fractie",
+                "gewicht_reden": _gegevens(herkomst.get(f"scenarios[{s.get('rol')}].gewicht")).get(
+                    "reden", "ontbrekend"
+                ),
+                "irr": s.get("horizonrendement"),
+            }
             for s in scenarios
             if isinstance(s, dict)
         ],
     }
     return (
-        "Stel een eigen beleggingsaanbeveling in het Nederlands op. Alleen JSON. "
-        "Beoordeel het bedrijf op de actuele berichten. Schrijf een compacte these van "
-        "één à twee zinnen en concreet tegenbewijs. "
+        "Beoordeel de analyse als onafhankelijke, kritische beoordelaar en stel een eigen "
+        "beleggingsaanbeveling in het Nederlands op. Alleen JSON. Scheid analysekwaliteit van "
+        "beleggingskwaliteit: een zwakke analyse bewijst geen slecht aandeel. Zoek de aanname "
+        "die de uitkomst draagt. Onderscheid de persoonlijke rendementseis q van economische "
+        "overwaardering; vergelijk omslag_k_e met eigenvermogenskosten. "
+        "Toets kasrendement_j1, uitkeringsrendement en kasbrugtoets aan de jaarlijkse "
+        "kasstroom en uitkeringen in F; respecteer verschillen in kasdefinitie en boekjaar. "
+        "Beoordeel de scenariogewichten tegenover hun redenen en omslaggewicht; neem een "
+        "subjectief analistengewicht niet zonder toets over. Weeg actuele gebeurtenissen "
+        "naar omvang tegenover de jaarlijkse kasstroom in F, met bedrag of verhouding waar "
+        "de passages dat toelaten, en onderscheid eenmalige van structurele effecten. "
+        "Schrijf een compacte these van één à twee zinnen en concreet tegenbewijs; noem "
+        "kasstroom, uitkeringen of gewichten waar die het advies dragen. "
         "Alle cijfers onder M zijn modeluitkomsten, geen bedrijfsfeiten. "
+        "F bevat afzonderlijk de opgeslagen snapshotfeiten van het laatste boekjaar, in hele "
+        "valuta-eenheden; inkoop_eigen_aandelen is netto, geen bruto-inkoop. Fracties zijn "
+        "geen procenten; omslaggewicht staat in procentpunten. Ontbrekend of null betekent "
+        "ontbrekende invoer: benoem de beperking en ga door zonder cijfers te verzinnen. "
         "Geef 1-3 dragende aannames met anker, bereik, tegenbewijs, omslagvoorwaarde en bronnen. "
         "Elke onderbouwing heeft maximaal 300 tekens en begint met een kop van 1-40 tekens, ': '. "
         "Kwaliteitsoordeel, kans en risico hebben elk bronnen. "
+        "Laat ook in kwaliteitsoordeel, kans en risico de omvang van gebeurtenissen tegenover "
+        "de jaarlijkse kasstroom meewegen. Draagt de analyse de modelzone niet, wijk dan af: "
+        "noem in de afwijkingstekst het beslissende rungegeven en citeer een meegeleverde "
+        "passage die het economische punt draagt. Zonder passende passage volg je de "
+        "modelzone en benoem je de zwakte in het tegenbewijs. "
         "Bij afwijking van de modelzone of ontbreken van haar label is afwijking met bron vereist. "
         "KOPEN mag alleen bij q gehaald. Gebruik minstens één bron uit het nieuwste document. "
         "Bronnen noemen uitsluitend meegeleverde document_id en positie. Auteur vult AIMM in. "
@@ -114,6 +194,7 @@ def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
                 "P": str(run.opgeloste_invoer["snapshot_peildatum"]),
                 "koersdatum": str(koersdatum(run)),
                 "M": model,
+                "F": _feiten(run),
                 "passages": [{**asdict(p), "extractierevisie": str(r)} for p, r in passages],
             },
             default=str,

@@ -49,6 +49,8 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 
 ## Na de MVP
 
+- [ ] **Advies als onafhankelijke beoordeling (29).** Bestaande adviesvraag verbreed met kasstroom, uitkeringen, gewichtsredenen, omslagen en afzonderlijke jaarfeiten; ketenstap `eersteanalyse` gekoppeld. Gerichte lint- en typecontroles slagen; toegevoegde gedragstests en volledige laag 1 nog niet uitgevoerd. [Bouwverslag](../.ai/features/29-advies-als-beoordeling/implementation/report.md)
+
 - [ ] **Eerste analyse levert ook de rapportinvoer (26).** Kasbrugherstel en regressiedekking behouden; de gemelde PLR1714-vergelijking samengevoegd. Uitvoeringsbewijs van de server staat open. [Spec](../.ai/features/.archive/26-eerste-analyse-voor-het-rapport/spec.md) · [Bouwverslag](../.ai/features/.archive/26-eerste-analyse-voor-het-rapport/implementation/report.md)
 
 - [x] Gereleased van 25 tot en met 30 november (runs 201–248, onder meer R1, R2-rapport, documentactualiteit, kasbrugtoets, gevoeligheidsraster, aanbevelingsopdracht en bugfixes 01–03): één regel per item in het [archief](aimm_todo_archief.md#na-de-mvp--gereleased-25-tot-en-met-30-november).
