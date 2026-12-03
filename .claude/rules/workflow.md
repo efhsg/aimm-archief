@@ -22,8 +22,8 @@ Bouwen in een worktree, review door een andere sessie (`/review-changes`), herst
 review zonder bevindingen gaat direct naar `/finalize-changes`; na herstel volgt geen tweede
 review. Een spec past op één pagina, met doel en vereiste kwaliteit bovenaan en de koppen
 Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde invarianten en
-Acceptatietest eigenaar. Die proef draait elk verify-script uit Meetbare acceptatie. Het script maakt
-de proefdata. De eigenaar opent en kijkt. Elk resultaat zegt wat de eigenaar daarna ziet. Wijzigt een opdracht de UI,
+Acceptatietest eigenaar. De servercontroles draaien de verify-scripts uit Meetbare acceptatie; de proef
+draait alleen de Acceptatietest eigenaar. Het script maakt de proefdata. De eigenaar opent en kijkt. Elk resultaat zegt wat de eigenaar daarna ziet. Wijzigt een opdracht de UI,
 dan staat in dezelfde commit een `design.md` naast (zoals bij feature 03). Voor live-data begint precies één regel onder
 Acceptatietest eigenaar (bij een bugfix onder Acceptatie) met
 `` `sh scripts/verify-<naam>-live.sh --acceptatie` ``. De hook draait het script in de

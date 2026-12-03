@@ -21,6 +21,9 @@ cd "$(dirname "$0")/.."
 # en een ander bestand onder scripts/ elk verify-script dat het bij naam noemt.
 rules='
 backend/*                                 test
+compose.yaml                              test
+docker/*.Dockerfile                       test
+docker/db-init.sh                         test
 compose.yaml                              verify-1b
 docker/*.Dockerfile                       verify-1b
 docker/db-init.sh                         verify-1b
