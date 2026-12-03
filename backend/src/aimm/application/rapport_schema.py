@@ -19,7 +19,11 @@ from uuid import UUID
 
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
-from aimm.application.analysis_read import verkoopsoort
+from aimm.application.analysis_read import (
+    verkoopsoort,
+    voorbehouden,
+    zonder_oude_voorbehouden,
+)
 from aimm.application.use_cases import snapshot_boekjaren
 from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
 from aimm.evidence.actualiteit import due_in_window, periods_until
@@ -365,7 +369,7 @@ def _koersdatum(waarden: Document) -> date:
 
 
 def _context(invoer: Rapportinvoer) -> _Context:
-    run = invoer.run
+    run = zonder_oude_voorbehouden(invoer.run)
     uitvoer = run.uitvoer
     waarden = _object(run.opgeloste_invoer.get("waarden"), "waarden")
     herkomst = _object(run.opgeloste_invoer.get("herkomst"), "herkomst")
@@ -579,13 +583,12 @@ def _uitkering(ctx: _Context) -> Data:
     betaald = _betaald_dividend(ctx)
     refs += betaald["source_refs"]
     totaaldoc = _object(gegevens["totaal"], "totaal") if totaal.bruikbaar else dividendbron
-    lacunes = _lijst(ctx.waarden.get("beslissende_lacunes", []), "beslissende_lacunes")
     return {
         "total": totaal.waarde if totaal.bruikbaar else None,
         "total_label": procent(totaal.waarde)
         if totaal.bruikbaar and totaal.waarde is not None
         else None,
-        "reason": " ".join((totaal.kort(), *(str(r) for r in lacunes))),
+        "reason": totaal.kort(),
         "period": str(totaaldoc.get("periode") or ""),
         "basis": str(totaaldoc.get("grondslag") or ""),
         "dividend": dividend.waarde if dividend.bruikbaar else None,
@@ -1975,6 +1978,14 @@ _UITKERINGSGRONDSLAG = {
     "capaciteit": ("Uitkeerbaar", "economische uitkeringscapaciteit"),
     "beleid": ("Dividend volgens beleid", "dividendbeleid"),
 }
+_VOORBEHOUDEN = 8  # p. 5 toont er hooguit zoveel; Analyse toont ze allemaal
+
+
+def _afkap(tekst: str, lengte: int) -> str:
+    tekst = tekst.strip()
+    return tekst if len(tekst) <= lengte else tekst[: lengte - 1].rstrip() + "…"
+
+
 _TEKORT = {"buffertekort": "Buffertekort", "financieringstekort": "Financieringstekort"}
 
 
@@ -2369,12 +2380,7 @@ def _pagina5(ctx: _Context) -> Data:
                 "signal": "O" if oordeel else "—",
             }
         )
-    lacunes = _lijst(ctx.waarden.get("beslissende_lacunes", []), "beslissende_lacunes")
-    # Elke lacune krijgt een eigen vak: inkorten mag nooit de overige voorbehouden opslokken.
-    voorbehouden = [
-        {"name": f"Voorbehoud {nummer}", "detail": str(reden), "source_refs": [], "signal": "O"}
-        for nummer, reden in enumerate(lacunes, 1)
-    ]
+    lacunes = voorbehouden(ctx.waarden) or ()
     # Een losse bron, zoals een citaat of een Evidence-herkomst, houdt haar eigen regel
     # (`items`). Het aannamebestand staat één keer, met (`groups`) haar bronmarkeringen per
     # datum (`parts`).
@@ -2460,7 +2466,15 @@ def _pagina5(ctx: _Context) -> Data:
                 or "Historische rijen gebruiken de opgeslagen statistieken van de run."
             )
             + " CAPM: model voor de rendementseis op basis van marktrisico.",
-            "risks": [*voorbehouden, *risicos],
+            "reservations": [
+                f"{nummer}. {_afkap(item.tekst, 200)}"
+                + (f" — {_afkap(item.bron, 80)}" if item.bron.strip() else "")
+                for nummer, item in enumerate(lacunes[:_VOORBEHOUDEN], 1)
+            ],
+            "reservations_more": f"en {len(lacunes) - _VOORBEHOUDEN} meer in Analyse"
+            if len(lacunes) > _VOORBEHOUDEN
+            else None,
+            "risks": risicos,
             "sources_view": bronnen,
             "glossary": [
                 {"term": t, "definition": d}

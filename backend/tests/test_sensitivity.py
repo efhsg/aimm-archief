@@ -7,7 +7,7 @@ from typing import Any
 from test_analytics import _invoer
 
 from aimm.analytics.api import bereken
-from aimm.analytics.contracts import EvEbitdaVerkoop, EvPosten, Verkoopbedrag
+from aimm.analytics.contracts import EvEbitdaVerkoop, EvPosten, Verkoopbedrag, Voorbehoud
 from aimm.analytics.sensitivity import omslaggewicht, raster
 
 D = Decimal
@@ -67,7 +67,7 @@ def test_omslaggewicht_en_statusvoorrang() -> None:
         ),
     )
     assert omslaggewicht(vlak, bereken(vlak), D(".05"))["status"] == "geen omslag"
-    met_lacunes = replace(invoer, beslissende_lacunes=("Bron ontbreekt.",))
+    met_lacunes = replace(invoer, beslissende_lacunes=(Voorbehoud(tekst="Bron ontbreekt."),))
     assert omslaggewicht(met_lacunes, bereken(met_lacunes), D(".05"))["waarde"] == omslag["waarde"]
     geblokkeerd = replace(
         invoer,

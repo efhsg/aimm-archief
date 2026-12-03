@@ -891,7 +891,8 @@ function Basis({ run, parent, money }: { run: Analysis; parent?: AnalysisSummary
     <details className="analysis-sub"><summary>Voorbehouden</summary>
       {run.beslissende_lacunes == null ? <p className="muted">{missing}</p> :
         run.beslissende_lacunes.length === 0 ? <p className="muted">Geen voorbehouden.</p> :
-          <ul className="analysis-values">{run.beslissende_lacunes.map((item, i) => <li key={i}>{reasonText(item)}</li>)}</ul>}
+          <ul className="analysis-values">{run.beslissende_lacunes.map((item, i) => <li key={i}>
+            {reasonText(item.tekst)}{item.bron && <small className="muted">{item.bron}</small>}</li>)}</ul>}
     </details>
     <details className="analysis-sub"><summary>Meer gegevens</summary><MoreData run={run} parent={parent} money={money} /></details>
   </>;

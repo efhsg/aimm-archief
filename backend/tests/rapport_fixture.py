@@ -9,7 +9,13 @@ from uuid import UUID, uuid4
 from test_analytics import JAAR, PEILDATUM, _ev_invoer, _invoer, _met_verkoop, _verkoop
 
 from aimm.analytics._run_input import document_van
-from aimm.analytics.contracts import EvEbitdaVerkoop, EvPosten, FcfeVerkoop, Uitkeringsbasis
+from aimm.analytics.contracts import (
+    EvEbitdaVerkoop,
+    EvPosten,
+    FcfeVerkoop,
+    Uitkeringsbasis,
+    Voorbehoud,
+)
 from aimm.analytics.run_contracts import Document, Run
 from aimm.analytics.run_output import bereken_run
 from aimm.application.rapport_schema import Rapportinvoer
@@ -68,7 +74,7 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
     houdgrens: str = ".05",
     uitgifte: int = 0,
     q: str = ".10",
-    lacunes: tuple[str, ...] = (),
+    lacunes: tuple[Voorbehoud, ...] = (),
     ebitda_nul: bool = False,
     verkoopmaatstaf: Literal["p_fcfe", "ev_ebitda"] | None = None,
     jaar1: dict[str, Any] | None = None,

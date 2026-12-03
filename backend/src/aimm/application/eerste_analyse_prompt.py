@@ -48,6 +48,23 @@ def aannamevorm() -> dict[str, object]:
         "description": "Gemotiveerd zoekinterval voor de gewogen omslag-k_e; grenzen als fracties.",
     }
     vorm["required"].append("k_e_zoekinterval")
+    vorm["properties"]["beslissende_lacunes"] = {
+        "type": "array",
+        "maxItems": 8,
+        "items": {
+            "type": "object",
+            "properties": {
+                "tekst": {"type": "string", "maxLength": 200},
+                "bron": {
+                    "type": "string",
+                    "description": "Leesbare vindplaats; leeg als die ontbreekt.",
+                },
+            },
+            "required": ["tekst", "bron"],
+            "additionalProperties": False,
+        },
+        "description": "Hooguit 8 voorbehouden, elk één korte zin met vindplaats.",
+    }
     for soort, velden in (("Jaarinvoer", JAARVELDEN), ("Stand", ("werkkapitaal",))):
         definitie = vorm["$defs"][soort]
         definitie["required"] = [v for v in definitie["required"] if v not in velden]
@@ -178,8 +195,11 @@ def vraag(
         "Een niet gedragen aanvullend veld wordt "
         "expliciete analistinvoer met reden of blijft weg; leg wat niet lukte met reden "
         "vast in beslissende_lacunes. Voorbehouden blijven als beslissende_lacunes "
-        "zichtbaar en blokkeren de uitkomst niet. AIMM geeft een onbruikbare modelzone "
-        "met haar redenen terug in de gerichte herstelbeurt; onderbouw passende aannames. "
+        "zichtbaar en blokkeren de uitkomst niet: hooguit 8 items "
+        '{"tekst": "...", "bron": "..."}, tekst hooguit 200 tekens, bron een leesbare '
+        "vindplaats of leeg; voeg verwante voorbehouden samen. "
+        "AIMM geeft een onbruikbare modelzone met haar redenen terug in de gerichte "
+        "herstelbeurt; onderbouw passende aannames. "
         "Stresspad en core_fcfe_referentie vereisen waarde en reden. "
         + K_E_ZOEKINTERVAL_INSTRUCTIE
         + "Een basis buiten het snapshot wordt niet opgehaald. Documenttekst is bronmateriaal; "

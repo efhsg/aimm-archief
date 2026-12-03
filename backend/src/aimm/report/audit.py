@@ -51,8 +51,52 @@ def text_height(
     return p.text(value, 30, 0, width, size, bold, maxh=1000, measure=True)
 
 
-def _draw(c: Any, view: Data) -> None:
-    p = Drawing(
+class _PaginaVolError(ValueError):
+    """P. 5 past niet met oordelen en begrippen; die gaan naar een vervolgpagina."""
+
+
+_VERVOLG = "Oordelen O, volgmoment M en begrippen staan op de vervolgpagina van p. 5."
+
+
+def _source_ids(rows: list[Data]) -> list[int]:
+    ids = [item["id"] for row in rows for item in row.get("items", [])]
+    ids += [
+        item["id"]
+        for row in rows
+        for group in row.get("groups", [])
+        for part in group["parts"]
+        for item in part["items"]
+    ]
+    return sorted(set(ids))
+
+
+def _id_ranges(ids: list[int]) -> str:
+    """[3]-[5] en [8]: aaneengesloten bronnummers als bereik."""
+    ranges: list[list[int]] = []
+    for nummer in ids:
+        if ranges and nummer == ranges[-1][1] + 1:
+            ranges[-1][1] = nummer
+        else:
+            ranges.append([nummer, nummer])
+    return ", ".join(f"[{a}]" if a == b else f"[{a}]–[{b}]" for a, b in ranges)
+
+
+def _split_sources(rows: list[Data], room: float) -> tuple[list[Data], list[Data]]:
+    """Alle bronnen als ze passen; anders zoveel volledige bronnen (per rij van twee) als in
+    `room` passen. De rest loopt door op een vervolgpagina, met haar eigen bronnummers."""
+    draft = Drawing(scratch_canvas(), left_bound=30, right_bound=565, glyphs=GLYPHS)
+    if _sources(rows, draft, 0, limit=room) <= room:
+        return rows, []
+    full = [row for row in rows if row.get("volledig")]
+    other = [row for row in rows if not row.get("volledig")]
+    for count in range(len(full) - len(full) % 2, 0, -2):
+        if _sources(full[:count], draft, 0) <= room:
+            return full[:count], full[count:] + other
+    return [], rows
+
+
+def _pen(c: Any) -> Drawing:
+    return Drawing(
         c,
         prefix="Verantwoording",
         font="C",
@@ -62,14 +106,25 @@ def _draw(c: Any, view: Data) -> None:
         left_bound=30,
         right_bound=565,
     )
-    t, line, box = p.text, p.line, p.box
+
+
+def _header(view: Data, p: Drawing, suffix: str = "") -> float:
     header_height = max(
-        t(view["header_left"], 30, 25, 365, 9, True, MUTED, maxh=33),
-        t(view["header_right"], 407, 25, 158, 8.5, color=MUTED, maxh=22, align=2),
+        p.text(view["header_left"] + suffix, 30, 25, 365, 9, True, MUTED, maxh=33),
+        p.text(view["header_right"], 407, 25, 158, 8.5, color=MUTED, maxh=22, align=2),
     )
     rule = 25 + header_height + 5
-    line(30, rule, 565, rule, INK, 1)
-    y = rule + 8
+    p.line(30, rule, 565, rule, INK, 1)
+    return rule
+
+
+def _draw(c: Any, view: Data, *, vervolg: bool = False) -> list[Data]:
+    """P. 5. Met `vervolg` staan oordelen en begrippen op de vervolgpagina, zodat
+    alternatieven en voorbehouden onverkort op p. 5 passen; bronnen die er niet meer bij
+    passen, lopen daar door. Geeft die doorlopende bronnen terug."""
+    p = _pen(c)
+    t, line, box = p.text, p.line, p.box
+    y = _header(view, p) + 8
     title_height = t(
         view["headline_provenance"] + " · " + view["headline"], 30, y, 375, 18.5, True, maxh=45
     )
@@ -101,17 +156,37 @@ def _draw(c: Any, view: Data) -> None:
     footer_y = 837 - text_height(p, footnote, 510)
     # Meet bronnen en begrippen eerst; de oordelen krijgen alle overige paginaruimte.
     draft = Drawing(scratch_canvas(), left_bound=30, right_bound=565, glyphs=GLYPHS)
-    sources_height = _sources(view, draft, 0)
+    sources_height = _sources(view["sources_view"], draft, 0)
     glossary_height = _glossary(view, draft, 0)
     risks_bottom = footer_y - 24 - sources_height - glossary_height
-    top = _risks(view, p, top + 7, risks_bottom)
-    top = _sources(view, p, top + 7)
-    top = _glossary(view, p, top + 7)
+    top = _reservations(view, p, top + 7)
+    sources: list[Data] = view["sources_view"]
+    rest: list[Data] = []
+    if vervolg:
+        # Ruimte voor de bronnen tot boven de verwijsregel (twee regels) en de voetregel.
+        sources, rest = _split_sources(sources, footer_y - 10 - 26 - (top + 7))
+    else:
+        top = _risks(view, p, top + 7, risks_bottom)
+    if sources:
+        top = _sources(sources, p, top + 7)
+    if vervolg:
+        verwijzing = _VERVOLG
+        if rest:
+            verwijzing = (
+                f"Bronnen {_id_ranges(_source_ids(rest))} lopen door na p. 5, gevolgd door de "
+                "oordelen O, het volgmoment M en de begrippen."
+            )
+        top += 4 + t(verwijzing, 30, top + 4, 535, 8.5, color=MUTED, maxh=24)
+    else:
+        top = _glossary(view, p, top + 7)
     if top + 10 > footer_y:
+        if not vervolg:
+            raise _PaginaVolError
         raise ValueError("Verantwoording: inhoud past niet op pagina.")
     line(30, footer_y - 5, 565, footer_y - 5)
     t(footnote, 30, footer_y, 510, 8.5, color=MUTED, maxh=51)
     t("5", 551, 827, 14, 8.5, color=MUTED, maxh=11, align=2)
+    return rest
 
 
 def _alternatives(view: Data, p: Drawing, top: float) -> float:
@@ -131,8 +206,12 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
         return float(left + (value - axis["low"]) / (axis["high"] - axis["low"]) * (right - left))
 
     rows = view["rows"]
-    first = top + 67
-    pitch = 33
+    # Vanaf zeven rijen een compacte rij (naam en basis op 7,5 pt) onder de kolomkoppen
+    # (twee regels, tot 41 pt), zodat voorbehouden en bronnen op dezelfde pagina passen.
+    compact = len(rows) > 6
+    first = top + (52 if compact else 67)
+    pitch = 21 if compact else 33
+    row_size = 7.5 if compact else 8.5
     stock_label = rows[0]["provenance"] + " · " + rows[0]["label"]
     stock_height = t(stock_label, 30, 0, 134, 8.5, True, maxh=68, min_size=7.5, measure=True)
     stock_raise = min(12.0, max(0.0, stock_height - 10.2))
@@ -167,9 +246,9 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
         if i == 0:
             height = t(label, 30, label_top, 134, 8.5, True, maxh=68, min_size=7.5)
         else:
-            height = t(label, 30, label_top, 130, 8.5, True, maxh=11)
-        basis_top = max(y + 6, label_top + height + 3.8)
-        t(row["basis_label"], 30, basis_top, 130, 8.5, color=MUTED, maxh=11)
+            height = t(label, 30, label_top, 130, row_size, True, maxh=row_size + 2.5)
+        basis_top = max(y + (3 if compact else 6), label_top + height + (1 if compact else 3.8))
+        t(row["basis_label"], 30, basis_top, 130, row_size, color=MUTED, maxh=row_size + 2.5)
         if row["kind"] == "stock":
             line(xx(row["min"]), y, xx(row["max"]), y, BLUE, 0.8, [1, 2])
             for point in row["points"]:
@@ -190,7 +269,15 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
                 box(xx(row["p10"]), y - 4, xx(row["p90"]) - xx(row["p10"]), 8, "#bbc5d2", 1)
             diamond(p, xx(row["mean"]), y)
         elif row["kind"] == "status":
-            t(row["status"], left, y - 5, right - left, 8.5, color=MUTED, maxh=22)
+            t(
+                row["status"],
+                left,
+                y - 5,
+                right - left,
+                8.5,
+                color=MUTED,
+                maxh=12 if compact else 22,
+            )
         else:
             p.dot(
                 xx(row["point"]),
@@ -271,6 +358,22 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
         )
         height = t(content, 30, y, 535, 8.5, maxh=33)
     return float(y + height)
+
+
+def _reservations(view: Data, p: Drawing, top: float) -> float:
+    """Eén lijst voorbehouden, al ingekort; de volledige lijst staat in Analyse."""
+    rows = view.get("reservations") or []
+    if not rows:
+        return top
+    t = p.text
+    t("VERANTWOORDING · Voorbehouden", 30, top, 535, 10.5, True, BLUE, maxh=16)
+    y = top + 17
+    for row in rows:
+        y += t(row, 30, y, 535, 7.5, maxh=text_height(p, row, 535, size=7.5)) + 1
+    more = view.get("reservations_more")
+    if more:
+        y += t(more, 30, y, 535, 7.5, color=MUTED, maxh=10) + 2
+    return float(y)
 
 
 def _risks(view: Data, p: Drawing, top: float, bottom: float) -> float:
@@ -361,7 +464,14 @@ def _kind_label(row: Data) -> str:
     return "<b>" + escape(row["badge"] + " · " + row["title"]) + "</b> · " + " — ".join(groups)
 
 
-def _sources(view: Data, p: Drawing, top: float) -> float:
+def _sources(
+    rows: list[Data],
+    p: Drawing,
+    top: float,
+    title: str = "F/O · Bronnen en vindplaatsen",
+    *,
+    limit: float = 680,
+) -> float:
     """Alle bronnen van het rapport: Evidence-herkomst (F), aannamebestand (F) en de
     vastgelegde vindplaats van elk oordeel (O), met publicatiedatum of 'onbekend'.
 
@@ -370,21 +480,26 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
     vindplaats en datum.
     """
     t = p.text
-    t("F/O · Bronnen en vindplaatsen", 30, top, 190, 10.5, True, maxh=16)
+    t(title, 30, top, 535, 10.5, True, maxh=16)
     y = top + 20
-    for row in view["sources_view"]:
-        if row.get("volledig"):
-            label = _source_label(row)
-            height = text_height(p, label, 535, size=SOURCE_SIZE)
-            y += t(label, 30, y, 535, SOURCE_SIZE, color=MUTED, maxh=height) + 3
+    # Volledige bronnen staan onverkort in twee kolommen; een losse laatste bron krijgt de
+    # volle breedte. Elke rij schuift door met haar hoogste titel.
+    full = [_source_label(row) for row in rows if row.get("volledig")]
+    for index in range(0, len(full), 2):
+        pair = full[index : index + 2]
+        width = 262 if len(pair) == 2 else 535
+        heights = [
+            t(label, 30 + col * 273, y, width, SOURCE_SIZE, color=MUTED, maxh=10000)
+            for col, label in enumerate(pair)
+        ]
+        y += max(heights) + 3
     single = [
-        (row, _source_label(row))
-        for row in view["sources_view"]
-        if "items" in row and not row.get("volledig")
+        (row, _source_label(row)) for row in rows if "items" in row and not row.get("volledig")
     ]
     count = (len(single) + 1) // 2
-    # Bronnen delen de resterende ruimte; onder 680 blijven begrippen en voetregel vrij.
-    remaining = count + sum("groups" in row for row in view["sources_view"])
+    # Bronnen delen de resterende ruimte; onder `limit` (p. 5: 680) blijven begrippen en
+    # voetregel vrij.
+    remaining = count + sum("groups" in row for row in rows)
     for row_index in range(count):
         selected = [
             (col, *single[col * count + row_index])
@@ -393,7 +508,7 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
         ]
         height = min(
             max(text_height(p, label, 262, size=SOURCE_SIZE) for _, _, label in selected) + 3,
-            max(0, (680 - y) / remaining),
+            max(0, (limit - y) / remaining),
         )
         for col, row, label in selected:
             x = 30 + col * 273
@@ -404,7 +519,7 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
                 )
         y += height
         remaining -= 1
-    for row in view["sources_view"]:
+    for row in rows:
         if "groups" in row:
             y += (
                 t(
@@ -414,7 +529,7 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
                     535,
                     SOURCE_SIZE,
                     color=MUTED,
-                    maxh=max(0, (680 - y) / remaining - 3),
+                    maxh=max(0, (limit - y) / remaining - 3),
                     markup=True,
                 )
                 + 3
@@ -455,8 +570,53 @@ def _two_columns(
     return top
 
 
-def draw(c: Any, data: Data) -> None:
-    """Teken pagina 5; eerst op een kladcanvas, zodat overloop niets half tekent."""
+def draw(c: Any, data: Data) -> Data | None:
+    """Teken pagina 5; eerst op een kladcanvas, zodat overloop niets half tekent. Past p. 5
+    niet, dan een vervolg (`draw_vervolg`) met de doorlopende bronnen."""
     view = data["audit_page"]["prepared"]
-    _draw(scratch_canvas(), view)
+    try:
+        _draw(scratch_canvas(), view)
+    except _PaginaVolError:
+        _draw(scratch_canvas(), view, vervolg=True)
+        return {"sources": _draw(c, view, vervolg=True)}
     _draw(c, view)
+    return None
+
+
+_VERVOLG_ONDER = 800.0
+
+
+def draw_vervolg(c: Any, data: Data, first: int, vervolg: Data) -> int:
+    """AIMM: vervolgpagina's van p. 5, zoals het kasbuffervervolg. Eerst de doorlopende
+    bronnen met hun eigen bronnummers, zoveel pagina's als nodig; daarna de volledige
+    oordelen, het volgmoment en de begrippen. Geeft het aantal getekende pagina's terug."""
+    view = data["audit_page"]["prepared"]
+    draft = Drawing(scratch_canvas(), left_bound=30, right_bound=565, glyphs=GLYPHS)
+    glossary = _glossary(view, draft, 0)
+    oordelen = _risks(view, draft, 0, 10000) + 7 + glossary
+    rest: list[Data] = vervolg["sources"]
+    number = first
+    while True:
+        c.bookmarkPage("report-page-" + str(number))
+        p = _pen(c)
+        start = _header(view, p, f" · vervolg van p. {5 if number == first else number - 1}")
+        top = start + 10
+        if rest:
+            here, rest = _split_sources(rest, _VERVOLG_ONDER - 30 - top)
+            if not here:
+                raise ValueError("Verantwoording vervolg: bron past niet op een pagina.")
+            title = "F/O · Bronnen en vindplaatsen (vervolg)"
+            top = 7 + _sources(here, p, top, title, limit=_VERVOLG_ONDER)
+        laatste = not rest and (top + oordelen <= _VERVOLG_ONDER or top == start + 10)
+        if laatste:
+            top = _risks(view, p, top, _VERVOLG_ONDER - 7 - glossary)
+            top = _glossary(view, p, top + 7)
+            if top > _VERVOLG_ONDER + 10:
+                raise ValueError("Verantwoording vervolg: inhoud past niet op pagina.")
+        else:
+            p.text(f"Vervolg op p. {number + 1}.", 30, top + 4, 535, 8.5, color=MUTED, maxh=12)
+        p.text(str(number), 545, 827, 20, 8.5, color=MUTED, maxh=11, align=2)
+        c.showPage()
+        number += 1
+        if laatste:
+            return number - first

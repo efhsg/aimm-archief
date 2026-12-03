@@ -80,7 +80,7 @@ __all__ = (
     "horizonmultiples",
 )
 
-CALCULATION_VERSION = 11
+CALCULATION_VERSION = 12
 CONTRACTVERSIE = "3.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
@@ -343,7 +343,7 @@ def _valideer_invoer(invoer: Invoer) -> None:
     _valideer_verkoopinvoer(invoer)
     for marge in invoer.marges:
         _decimaal("marges", marge)
-    if any(not reden.strip() for reden in invoer.beslissende_lacunes):
+    if any(not lacune.tekst.strip() for lacune in invoer.beslissende_lacunes):
         raise ValueError("beslissende_lacunes vereist een reden per lacune")
 
 
@@ -419,14 +419,12 @@ def _invariantiecontroles(
     return tuple(controles)
 
 
-def _bereken_scenario(  # noqa: PLR0913 — historische rekenregels expliciet per aanroep
+def _bereken_scenario(
     invoer: Invoer,
     scenario: Scenario,
     k_e: Decimal,
     totaalgewicht: Decimal,
     fcfe_multiple: Maat,
-    *,
-    rekenversie: int,
 ) -> Scenariouitvoer:
     """A.4-A.10 en A.13: sluit de jaarbrug, waardering en persoonlijke maten op elkaar aan."""
     jaren, pad, waardering = _economisch_scenario(invoer, scenario, k_e)
@@ -454,9 +452,7 @@ def _bereken_scenario(  # noqa: PLR0913 — historische rekenregels expliciet pe
     marge, potentieel, prijzen = veiligheidsmaten(invoer.p0, waardering.v0, invoer.marges)
     multipleverkoop = isinstance(aanname, EvEbitdaVerkoop | FcfeVerkoop)
     poort = Maat(None, status, redenen) if multipleverkoop else waardering.v0
-    grens = koopgrens(
-        horizon.modelprijs, poort, invoer.beslissende_lacunes, lacunes_blokkeren=rekenversie == 9
-    )
+    grens = koopgrens(horizon.modelprijs, poort)
     vereist = benodigde_verkoop(invoer.p0, dividenden[: invoer.h], invoer.q)
     omslag = (
         omslagmultiple(brug, aanname, grens, vereist)
@@ -491,11 +487,14 @@ def _bereken_scenario(  # noqa: PLR0913 — historische rekenregels expliciet pe
             *waarderingscontroles(waardering, jaren, scenario.terminaal, invoer.h, k_e),
             *controles,
             *_invariantiecontroles(invoer, scenario, jaren, pad, waardering),
-            *blokkadecontroles(
-                pad, grens, oude_lacunes=invoer.beslissende_lacunes if rekenversie == 9 else None
-            ),
+            *blokkadecontroles(pad, grens),
         ),
     )
+
+
+def _zonder_voorbehouden(invoer: Invoer) -> Invoer:
+    """Voorbehouden staan alleen in de opgeloste invoer, niet in een uitkomst (spec 32)."""
+    return replace(invoer, beslissende_lacunes=())
 
 
 def _groeivariant(scenario: Scenario, groei: Decimal) -> Scenario:
@@ -525,7 +524,7 @@ def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Omgekeer
     if not oplossingen:
         return OmgekeerdeToets(
             interval=interval,
-            vaste_invoer=invoer,
+            vaste_invoer=_zonder_voorbehouden(invoer),
             aantal_oplossingen=0,
             omzetgroei=Maat(None, "onbeschikbaar", ("geen oplossing in het interval",)),
             terugrekening=None,
@@ -540,7 +539,7 @@ def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Omgekeer
     status, redenen = financieringsstatus(oplossing.pad)
     return OmgekeerdeToets(
         interval=interval,
-        vaste_invoer=invoer,
+        vaste_invoer=_zonder_voorbehouden(invoer),
         aantal_oplossingen=aantal,
         omzetgroei=kwalificeer(Maat(oplossing.groei, "bruikbaar", ()), status, redenen),
         terugrekening=oplossing.terugrekening,
@@ -611,7 +610,7 @@ def _roosteroplossingen(
     return oplossingen
 
 
-def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...], rekenversie: int) -> Maat:
+def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
     interval = invoer.k_e_zoekinterval
     if interval is None:
         return niet_van_toepassing("Geen k_e-zoekinterval opgegeven.")
@@ -660,18 +659,14 @@ def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...], rekenver
         waarde = waarderingsstatus(
             economische_waarde(aanname, scenario, beste.groei), status, redenen
         )
-        grens = koopgrens(
-            waarde.p_h, waarde.v0, invoer.beslissende_lacunes, lacunes_blokkeren=rekenversie == 9
-        )
+        grens = koopgrens(waarde.p_h, waarde.v0)
         economische_scenarios.append(replace(scenario, gekozen_verkoop=waarde.p_h, koopgrens=grens))
-    gewogen_grens = weeg_scenarios(
-        invoer, tuple(economische_scenarios), lacunes_blokkeren=rekenversie == 9
-    ).koopgrens
+    gewogen_grens = weeg_scenarios(invoer, tuple(economische_scenarios)).koopgrens
     return Maat(beste.groei, gewogen_grens.status, gewogen_grens.redenen)
 
 
 def _scenarios(
-    invoer: Invoer, verkoopmultiple_factor: Decimal, rekenversie: int
+    invoer: Invoer, verkoopmultiple_factor: Decimal
 ) -> tuple[Decimal, Scenario, Decimal, Maat, tuple[Scenariouitvoer, ...]]:
     """A.1-A.10: valideer en reken de vier scenario's door, zonder gewogen toetsen."""
     _valideer_invoer(invoer)
@@ -683,20 +678,16 @@ def _scenarios(
     if fcfe_multiple.waarde is not None:
         fcfe_multiple = replace(fcfe_multiple, waarde=fcfe_multiple.waarde * verkoopmultiple_factor)
     scenarios = tuple(
-        _bereken_scenario(
-            invoer, scenario, k_e, totaalgewicht, fcfe_multiple, rekenversie=rekenversie
-        )
+        _bereken_scenario(invoer, scenario, k_e, totaalgewicht, fcfe_multiple)
         for scenario in invoer.scenarios
     )
     return k_e, basis, cash_p0, fcfe_multiple, scenarios
 
 
-def weeg(invoer: Invoer, *, rekenversie: int = CALCULATION_VERSION) -> GewogenUitvoer:
+def weeg(invoer: Invoer) -> GewogenUitvoer:
     """A.10 zonder omslag-kₑ en omgekeerde toets: genoeg voor de modelzone."""
     with localcontext(Context(prec=34)):
-        return weeg_scenarios(
-            invoer, _scenarios(invoer, EEN, rekenversie)[4], lacunes_blokkeren=rekenversie == 9
-        )
+        return weeg_scenarios(invoer, _scenarios(invoer, EEN)[4])
 
 
 def bereken(
@@ -704,12 +695,10 @@ def bereken(
 ) -> Uitvoer:
     """A.1-A.13: reken vier expliciete scenario's en de omgekeerde toets zuiver door."""
     with localcontext(Context(prec=34)):
-        k_e, basis, cash_p0, fcfe_multiple, scenarios = _scenarios(
-            invoer, verkoopmultiple_factor, rekenversie
-        )
+        k_e, basis, cash_p0, fcfe_multiple, scenarios = _scenarios(invoer, verkoopmultiple_factor)
         basisuitvoer = next(scenario for scenario in scenarios if scenario.rol == "basis")
         stress = next(scenario for scenario in scenarios if scenario.rol == invoer.stresspad)
-        gewogen = weeg_scenarios(invoer, scenarios, lacunes_blokkeren=rekenversie == 9)
+        gewogen = weeg_scenarios(invoer, scenarios)
         label = (
             "capaciteitswaardering"
             if invoer.methode.uitkeringsbasis == "capaciteit"
@@ -728,7 +717,7 @@ def bereken(
             gewogen_omslagmultiple=gewogen_omslagmultiple(
                 invoer, scenarios, gewogen.koopgrens, gewogen.dividenden
             ),
-            omslag_k_e=_omslag_k_e(invoer, scenarios, rekenversie),
+            omslag_k_e=_omslag_k_e(invoer, scenarios),
             omgekeerde_toets=_omgekeerde_toets(invoer, basis, k_e),
         )
 

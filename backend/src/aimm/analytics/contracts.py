@@ -183,6 +183,14 @@ class GroeiInterval:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Voorbehoud:
+    """Een beslissende lacune met een leesbare vindplaats; `bron` is leeg als die ontbreekt."""
+
+    tekst: str
+    bron: str = ""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Invoer:
     p0: Decimal
     peildatum: Datum
@@ -194,7 +202,7 @@ class Invoer:
     q: Decimal
     zoekinterval: GroeiInterval
     marges: tuple[Decimal, ...]
-    beslissende_lacunes: tuple[str, ...]
+    beslissende_lacunes: tuple[Voorbehoud, ...] = ()
     methode: Methode
     stresspad: Scenariorol
     core_fcfe_referentie: Decimal

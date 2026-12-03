@@ -380,10 +380,10 @@ def _h1_invoer(verkoop: str | None = None) -> Document:
 
 
 @pytest.mark.parametrize(
-    ("verkoop", "houdgrens", "lacune", "zone", "toets"),
+    ("verkoop", "houdgrens", "zone", "toets"),
     (
-        ("109.99999995", ".05", False, "KOPEN", "q gehaald"),
-        ("109.99999980", ".05", False, "HOUDEN", "q niet gehaald"),
+        ("109.99999995", ".05", "KOPEN", "q gehaald"),
+        ("109.99999980", ".05", "HOUDEN", "q niet gehaald"),
     ),
 )
 def test_v4_advies_volgt_opgeslagen_q_toets(  # noqa: PLR0913, PLR0917 — fixtures en grensgevallen
@@ -392,27 +392,17 @@ def test_v4_advies_volgt_opgeslagen_q_toets(  # noqa: PLR0913, PLR0917 — fixtu
     client: TestClient,
     verkoop: str,
     houdgrens: str | None,
-    lacune: bool,
     zone: str | None,
     toets: str,
 ) -> None:
     effect = _security(runtime)
     aannames = _h1_invoer(verkoop)
     aannames["houdgrens"] = houdgrens
-    if lacune:
-        aannames["beslissende_lacunes"] = ["Kredietvoorwaarden ontbreken."]
     run = _nieuwe_run(analyse, _snapshot(runtime, effect), effect, aannames)
     detail = client.get(f"/api/v1/securities/{effect}/analyses/{run}", headers=_HEADERS).json()
     assert detail["modelzone"]["waarde"] == zone
     assert detail["samenvatting"]["q_bij_p0"] == toets
-    if lacune:
-        assert detail["modelzone"]["status"] == detail["houdprijs"]["status"] == toets
-        assert (
-            detail["modelzone"]["redenen"]
-            == detail["houdprijs"]["redenen"]
-            == aannames["beslissende_lacunes"]
-        )
-    elif houdgrens is None:
+    if houdgrens is None:
         assert (
             detail["modelzone"]["status"] == detail["houdprijs"]["status"] == "niet van toepassing"
         )

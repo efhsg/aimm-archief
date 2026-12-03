@@ -818,16 +818,21 @@ def test_analyse_verbergt_alleen_gelijke_werkkapitaalreden_zonder_runmutatie(
 
 def test_analyse_levert_kasdocumenten_en_voorbehouden_alleen_vanaf_hun_versie() -> None:
     env, data = basislijnproef()
+    data["beslissende_lacunes"] = [
+        {"tekst": "Herfinanciering 2027 onbekend.", "bron": "Proefjaarverslag p. 10"}
+    ]
     env.uitvoer = [data]
     env.voer_uit()
     run = env.runs[0]
     gelezen = analyse_in_dossier(env.dossier, run.id)
     assert gelezen.kasrendement_j1 == run.uitvoer["kasrendement_j1"]
     assert gelezen.kasbrugtoets == run.uitvoer["kasbrugtoets"]
-    lacunes = cast(
-        list[str], cast(Document, run.opgeloste_invoer["waarden"])["beslissende_lacunes"]
+    lacunes = cast(Document, run.opgeloste_invoer["waarden"])["beslissende_lacunes"]
+    assert (
+        lacunes
+        and [{"tekst": item.tekst, "bron": item.bron} for item in gelezen.beslissende_lacunes or ()]
+        == lacunes
     )
-    assert gelezen.beslissende_lacunes == tuple(lacunes)
     env.runs[0] = replace(run, calculation_version=6)
     oud = analyse_in_dossier(env.dossier, run.id)
     assert oud.kasrendement_j1 == run.uitvoer["kasrendement_j1"] and oud.kasbrugtoets is None
@@ -1405,7 +1410,8 @@ def test_replay_4635_met_dividend_en_bufferherstel_tot_rapport(tmp_path: Path) -
     assert env.opdracht.run_id == run.id
     zone = cast(Document, run.uitvoer["modelzone"])
     assert zone["status"] == "bruikbaar" and zone["waarde"] in ("KOPEN", "HOUDEN", "VERKOPEN")
-    assert zone["redenen"] == verbeterd["beslissende_lacunes"]
+    # Spec 32: voorbehouden staan in de opgeloste invoer, niet achter de modelzone.
+    assert not zone["redenen"]
     assert env.dossier.analytics.herhaal(run.id) == ()
     rapport = replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None)
     rapport = replace(rapport, security=replace(rapport.security, name="Ahold replay #4635"))

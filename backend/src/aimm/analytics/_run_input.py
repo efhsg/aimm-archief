@@ -180,6 +180,15 @@ def _lees(soort: object, waarde: Json, pad: str) -> object:  # noqa: PLR0911
 
 
 def rekeninvoer(waarden: Document) -> Invoer:
+    lacunes = waarden.get("beslissende_lacunes")
+    if isinstance(lacunes, list):
+        # Oude tekstvoorbehouden lezen als items zonder bron.
+        waarden = {
+            **waarden,
+            "beslissende_lacunes": [
+                {"tekst": item} if isinstance(item, str) else item for item in lacunes
+            ],
+        }
     methode = waarden.get("methode")
     scenarios = waarden.get("scenarios")
     if (
