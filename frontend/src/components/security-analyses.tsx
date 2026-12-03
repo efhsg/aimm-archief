@@ -1773,11 +1773,12 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     firstRequest.current = controller;
     setStarting(true); setStartFailure(null);
     try {
-      const order = await startFirstAnalysis(securityId, controller.signal);
+      const { order, peildatum } = await startFirstAnalysis(securityId, controller.signal);
       firstInProgress.current = order.status === "bezig";
-      // De nieuwe opdracht heeft nog geen stappen of schatting; haar snapshot is het nieuwste.
+      // De nieuwe opdracht heeft nog geen stappen of schatting. Haar snapshot en peildatum komen
+      // uit de start zelf, ook als een ander tabblad intussen een nieuwer snapshot opsloeg.
       setFirst((current) => current && "data" in current ? { data: { ...current.data, opdracht: order, stappen: [],
-        verwacht: null, opdracht_peildatum: order.snapshot_id === current.data.snapshot_id ? current.data.peildatum : null } } : current);
+        verwacht: null, snapshot_id: order.snapshot_id, peildatum, opdracht_peildatum: peildatum } } : current);
       setAttempt((value) => value + 1);
     } catch (error) {
       if (!controller.signal.aborted) {

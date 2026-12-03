@@ -5,7 +5,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, localcontext
 from itertools import pairwise
 from pathlib import Path
@@ -772,6 +772,7 @@ def test_api_toegang_opslag_en_herstel(
     assert response.status_code == 202, response.text
     assert response.json()["status"] == "bezig"
     assert response.json()["snapshot_id"] == str(snapshot.id)
+    assert response.json()["peildatum"] == snapshot.reference_date.isoformat()
     stand = client.get(path, headers=_HEADERS).json()
     opdracht = stand["opdracht"]
     assert opdracht["cli_versie"] == "test-cli" and opdracht["model"] == "testmodel"
@@ -803,6 +804,38 @@ def test_api_toegang_opslag_en_herstel(
         assert client.post(path, headers=_HEADERS).status_code == 422
         with app_runtime.dossier() as dossier:
             assert dossier.analytics.herhaal(run.id) == ()
+
+
+def test_start_noemt_peildatum_van_nieuwer_snapshot_uit_ander_tabblad(
+    app_runtime: Runtime, test_database_url: str
+) -> None:
+    effect, snapshot = voorbereid(app_runtime, test_database_url)
+    client = _client(app_runtime)
+    app_runtime.adviesschrijver = Schrijver(3)
+    path = f"/api/v1/securities/{effect}/eerste-analyse"
+    assert client.post(path, headers=_HEADERS).status_code == 202
+    # De kaart las de mislukte opdracht; daarna slaat een ander tabblad een nieuwer snapshot op.
+    gelezen = client.get(path, headers=_HEADERS).json()
+    assert gelezen["opdracht"]["status"] == "mislukt"
+    assert gelezen["peildatum"] == snapshot.reference_date.isoformat()
+    nieuw = replace(
+        snapshot,
+        id=uuid4(),
+        reference_date=snapshot.reference_date + timedelta(days=1),
+        recorded_at=snapshot.recorded_at + timedelta(minutes=1),
+    )
+    engine = create_engine(test_database_url)
+    try:
+        with Session(engine) as session, session.begin():
+            nieuw = PostgresEvidenceStore(session).add_snapshot(nieuw).snapshot
+    finally:
+        engine.dispose()
+    # Opnieuw opstellen kiest het nieuwe snapshot; het antwoord noemt zijn peildatum direct,
+    # zonder dat de kaart eerst de stand opnieuw leest.
+    antwoord = client.post(path, headers=_HEADERS).json()
+    assert antwoord["snapshot_id"] == str(nieuw.id)
+    assert antwoord["peildatum"] == nieuw.reference_date.isoformat() != gelezen["peildatum"]
+    assert antwoord["status"] == "bezig"
 
 
 def test_opslagfout_rolt_run_terug(app_runtime: Runtime, test_database_url: str) -> None:

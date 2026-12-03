@@ -535,6 +535,8 @@ import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
 from aimm.analytics.runs import lees_document
 from aimm.application import use_cases
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
@@ -542,44 +544,65 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
 from aimm.application.eerste_analyse_contracts import EersteAnalyseStap
 from aimm.application.eerste_analyse_voortgang import METINGEN, medianen
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 
-runtime = Runtime(load_settings())
+settings = load_settings()
+runtime = Runtime(settings)
 ahold, basis = UUID(sys.argv[1]), UUID(sys.argv[2])
 aannames = lees_document(sys.stdin.read())
 demo = use_cases.seed_demo_security(runtime.securities)
 with runtime.dossier() as dossier:
     bron = dossier.evidence.snapshot(dossier.securities.get_security(ahold).company_id, basis)
-    kopie = dossier.evidence.add_snapshot(replace(
-        bron, company_id=demo.company_id,
-        completeness=replace(bron.completeness, company_id=demo.company_id))).snapshot
-run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=demo.id, snapshot_id=kopie.id).run
-assert run.effect_id == demo.id, run.effect_id
-nu = datetime.now(UTC)
-duren = {"aannames": (8, 10, 12), "controle": (0.33, 0.5, 0.67), "bijstellen": (4, 5, 6)}
-with runtime.dossier() as dossier:
-    for i in range(3):
-        opdracht, begin = uuid4(), nu - timedelta(days=1, hours=-i)
-        for nummer, (soort, minuten) in enumerate(duren.items(), 1):
-            einde = begin + timedelta(minutes=minuten[i])
-            dossier.eerste_analyses.bewaar_stap(EersteAnalyseStap(
-                opdracht, nummer, demo.id, soort, 1, begin, einde, "klaar"))
-            begin = einde
-# Drie adviesopdrachten na elkaar op dezelfde run, zoals Opnieuw opstellen: elke afgeronde
-# opdracht blijft een meting. Mislukt met een eigen reden, want er is geen advies geschreven.
-for adviesduur in (3, 4, 5):
+    assert dossier.analytics.voor_effect(ahold) == (), "Ahold heeft al een analyse"
+# Proefdata via de opslagroute van Evidence, zoals de integratietests: een eigen UUID en
+# de onderneming van het demo-aandeel; alle sleutels blijven actief.
+engine = create_engine(settings.database_url)
+try:
+    with Session(engine) as session, session.begin():
+        kopie = PostgresEvidenceStore(session).add_snapshot(replace(
+            bron, id=uuid4(), company_id=demo.company_id,
+            completeness=replace(bron.completeness, company_id=demo.company_id))).snapshot
+    run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=demo.id,
+                                snapshot_id=kopie.id).run
+    nu = datetime.now(UTC)
+    duren = {"aannames": (8, 10, 12), "controle": (0.33, 0.5, 0.67), "bijstellen": (4, 5, 6)}
     with runtime.dossier() as dossier:
-        advies = Aanbevelingsopdracht(run.id, uuid4(), datetime.now(UTC) - timedelta(minutes=adviesduur),
-                                      "bezig", None, "claude")
-        dossier.opdrachten.start(advies)
-        dossier.opdrachten.bewaar(replace(advies, status="mislukt",
-                                          reden="Proefmeting voor de voortgang (spec 35)."))
+        for i in range(3):
+            opdracht, begin = uuid4(), nu - timedelta(days=1, hours=-i)
+            for nummer, (soort, minuten) in enumerate(duren.items(), 1):
+                einde = begin + timedelta(minutes=minuten[i])
+                dossier.eerste_analyses.bewaar_stap(EersteAnalyseStap(
+                    opdracht, nummer, demo.id, soort, 1, begin, einde, "klaar"))
+                begin = einde
+    # Drie adviesopdrachten na elkaar op dezelfde run, zoals Opnieuw opstellen: elke afgeronde
+    # opdracht blijft een meting. Mislukt met een eigen reden: er is geen advies geschreven.
+    for adviesduur in (3, 4, 5):
+        with runtime.dossier() as dossier:
+            advies = Aanbevelingsopdracht(
+                run.id, uuid4(), datetime.now(UTC) - timedelta(minutes=adviesduur),
+                "bezig", None, "claude")
+            dossier.opdrachten.start(advies)
+            dossier.opdrachten.bewaar(replace(
+                advies, status="mislukt", reden="Proefmeting voor de voortgang (spec 35)."))
+    with Session(engine) as session:
+        eigenaars = session.execute(text(
+            "SELECT DISTINCT r.security_id FROM application.adviesmetingen m "
+            "JOIN analytics.runs r ON r.id = m.run_id")).scalars().all()
+finally:
+    engine.dispose()
+assert eigenaars == [demo.id], eigenaars
 with runtime.dossier() as dossier:
     mediaan = medianen(dossier.eerste_analyses.duren(METINGEN))
     assert dossier.analytics.voor_effect(ahold) == (), "Ahold heeft al een analyse"
+    assert dossier.analytics.voor_effect(demo.id)[0].id == run.id
 seconden = {k: round(v.total_seconds()) for k, v in mediaan.items()}
 assert seconden == {"aannames": 600, "controle": 30, "bijstellen": 300, "advies": 240}, seconden
-print("GEMETEN DUREN KLAARGEZET", "demo-run", run.id, seconden)
+print("ADVIESMETINGEN BIJ DEMO-RUN", run.id, "van", demo.id)
+print("AHOLD ZONDER ANALYSE", ahold)
+print("GEMETEN DUREN KLAARGEZET", seconden)
 ' "$security_id" "$snapshot_id" <"$aannames"
+        expect "ADVIESMETINGEN BIJ DEMO-RUN"
+        expect "AHOLD ZONDER ANALYSE"
         expect "GEMETEN DUREN KLAARGEZET"
     fi
     # De marktbegrippenstap heeft het nieuwe snapshot al gemaakt; de eigenaar start de analyse.

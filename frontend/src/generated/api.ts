@@ -2050,6 +2050,49 @@ export interface components {
             reden?: components["schemas"]["Kasbrugreden"] | components["schemas"]["Overigereden"] | null;
         };
         /**
+         * EersteAnalyseStart
+         * @description Het antwoord op de start: de opdracht met de peildatum van haar snapshot.
+         */
+        EersteAnalyseStart: {
+            /**
+             * Effect Id
+             * Format: uuid
+             */
+            effect_id: string;
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Gestart
+             * Format: date-time
+             */
+            gestart: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "bezig" | "gereed" | "mislukt";
+            /** Reden */
+            reden: string | null;
+            /** Provider */
+            provider: string;
+            /** Cli Versie */
+            cli_versie?: string | null;
+            /** Model */
+            model?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+            /** Peildatum */
+            peildatum?: string | null;
+        };
+        /**
          * ExtractionResponse
          * @description De laatste tekstextractie, zonder tekst. `item_count` telt fysieke PDF-pagina's of
          *     tekstpassages, `empty_count` daarvan die zonder tekst; beide leeg tijdens `bezig` en
@@ -6542,7 +6585,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EersteAnalyseOpdracht"];
+                    "application/json": components["schemas"]["EersteAnalyseStart"];
                 };
             };
             /** @description Analyse-toegang vereist */

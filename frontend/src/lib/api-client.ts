@@ -1579,8 +1579,12 @@ export async function getFirstAnalysis(securityId: string, signal: AbortSignal):
   };
 }
 
-export async function startFirstAnalysis(securityId: string, signal: AbortSignal): Promise<FirstAnalysisOrder> {
-  return parseFirstAnalysisOrder(await requestJson(firstAnalysisPath(securityId), signal, { method: "POST" }));
+export type FirstAnalysisStart = { order: FirstAnalysisOrder; peildatum: string | null };
+
+// De start noemt de peildatum van precies het snapshot dat de server voor de opdracht koos.
+export async function startFirstAnalysis(securityId: string, signal: AbortSignal): Promise<FirstAnalysisStart> {
+  const item = record(await requestJson(firstAnalysisPath(securityId), signal, { method: "POST" }));
+  return { order: parseFirstAnalysisOrder(item), peildatum: nullableText(item.peildatum ?? null) };
 }
 
 

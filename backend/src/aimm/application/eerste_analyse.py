@@ -5,7 +5,7 @@ import threading
 from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Context, Decimal, localcontext
 from typing import cast
 from uuid import UUID, uuid4
@@ -95,6 +95,13 @@ def stand(open_dossier: OpenDossier, effect_id: UUID) -> EersteAnalyseStand:
 
 
 def start(open_dossier: OpenDossier, effect_id: UUID, provider: str) -> EersteAnalyseOpdracht:
+    return start_met_peildatum(open_dossier, effect_id, provider)[0]
+
+
+def start_met_peildatum(
+    open_dossier: OpenDossier, effect_id: UUID, provider: str
+) -> tuple[EersteAnalyseOpdracht, date]:
+    """Start de opdracht en geef ook de peildatum van precies het gekozen snapshot."""
     with open_dossier() as dossier:
         security = dossier.securities.get_security(effect_id)
         snapshots = dossier.evidence.snapshots(security.company_id)
@@ -111,7 +118,7 @@ def start(open_dossier: OpenDossier, effect_id: UUID, provider: str) -> EersteAn
         # zodat een overlappende start geen inmiddels afgeronde analyse kan vervangen.
         if dossier.analytics.voor_effect(effect_id):
             raise ValueError("Dit aandeel heeft al een analyse")
-        return opdracht
+        return opdracht, nieuwste.reference_date
 
 
 def _met_reden(waarde: object) -> bool:

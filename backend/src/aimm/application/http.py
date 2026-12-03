@@ -68,7 +68,11 @@ from aimm.application.config import (
     load_search_settings,
     load_settings,
 )
-from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht, EersteAnalyseStand
+from aimm.application.eerste_analyse_contracts import (
+    EersteAnalyseOpdracht,
+    EersteAnalyseStand,
+    EersteAnalyseStart,
+)
 from aimm.application.marktimport_contracts import MarktImportStand, MarktImportTaak
 from aimm.backups.contracts import (
     BACKUP_NAME_PATTERN,
@@ -3020,9 +3024,9 @@ def _eerste_analyse_router(runtime: Runtime, access: _Access) -> APIRouter:
     @router.post("", status_code=202, responses={403: {"description": "Analyse-toegang vereist"}})
     def start_first_analysis(
         security_id: UUID, background_tasks: BackgroundTasks
-    ) -> EersteAnalyseOpdracht:
+    ) -> EersteAnalyseStart:
         try:
-            opdracht = eerste_analyse.start(
+            opdracht, peildatum = eerste_analyse.start_met_peildatum(
                 runtime.dossier, security_id, runtime.adviesschrijver.provider
             )
         except SecurityNotFoundError:
@@ -3034,7 +3038,7 @@ def _eerste_analyse_router(runtime: Runtime, access: _Access) -> APIRouter:
             runtime,
             opdracht,
         )
-        return opdracht
+        return EersteAnalyseStart(**asdict(opdracht), peildatum=peildatum)
 
     return router
 

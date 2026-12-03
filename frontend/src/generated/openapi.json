@@ -3484,7 +3484,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EersteAnalyseOpdracht"
+                  "$ref": "#/components/schemas/EersteAnalyseStart"
                 }
               }
             }
@@ -7182,6 +7182,112 @@
           "begin"
         ],
         "title": "EersteAnalyseStap"
+      },
+      "EersteAnalyseStart": {
+        "properties": {
+          "effect_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Effect Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Snapshot Id"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "gestart": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Gestart"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "bezig",
+              "gereed",
+              "mislukt"
+            ],
+            "title": "Status"
+          },
+          "reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reden"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "cli_versie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cli Versie"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "peildatum": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peildatum"
+          }
+        },
+        "type": "object",
+        "required": [
+          "effect_id",
+          "snapshot_id",
+          "id",
+          "gestart",
+          "status",
+          "reden",
+          "provider"
+        ],
+        "title": "EersteAnalyseStart",
+        "description": "Het antwoord op de start: de opdracht met de peildatum van haar snapshot."
       },
       "ExtractionResponse": {
         "properties": {

@@ -21,6 +21,13 @@ class EersteAnalyseOpdracht:
     run_id: UUID | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class EersteAnalyseStart(EersteAnalyseOpdracht):
+    """Het antwoord op de start: de opdracht met de peildatum van haar snapshot."""
+
+    peildatum: date | None = None
+
+
 Stapsoort = Literal["snapshot", "aannames", "controle", "bijstellen"]
 # De soorten met een gemeten duur; `advies` is de aanbevelingsopdracht na de analyse.
 Duursoort = Literal["aannames", "controle", "bijstellen", "advies"]
