@@ -52,3 +52,78 @@ om 21:58:38 en liepen parallel: `verify-invoerbehoud.sh` 171 s, `verify-f2.6.sh`
 ## Buiten deze opdracht
 
 Versnellen van de verify-scripts, de unittests in `check.sh`, en live-proeven (`verify-*-live.sh`).
+
+## Reparatie
+
+**Oorzaak.** De drie selecties groeiden mee met elke feature: `invoerbehoud.mjs` kreeg proeven
+voor presentatie en stromen, de selector koppelde `verify-f2.6` aan de hele Evidence-kern en
+`verify-invoerbehoud` aan `security-analyses.tsx`, en de integratietests kregen varianten per
+bug in plaats van één normaal en één faalgeval per regel.
+
+**Wijziging.**
+
+- `scripts/invoerbehoud.mjs`: alleen `notes` (proef 1) en `confirmation` (proef 2) blijven;
+  `analysis`, `deletion`, `documentDeletion` en de alleen daar gebruikte `longSource` zijn weg
+  (1170 → 240 regels, 212 → 22 `expect`-regels). De kop van `verify-invoerbehoud.sh` noemt
+  verwijderen op 375 px niet meer. `testing.md` noemt de browserproef niet en bleef ongewijzigd.
+- `scripts/verify-select.sh`: `verify-invoerbehoud` niet meer bij `security-analyses.tsx`;
+  `verify-f2.6` alleen bij `evidence/adapters/eodhd.py`, `application/cli.py` en
+  `scripts/eodhd-fake.mjs` (niet meer bij `postgres.py`, `api.py`, `normalization.py`,
+  `contracts.py`).
+- Integratiesuite, per bestand getoetst aan de kern van `testing.md`:
+
+| Bestand | Oordeel | Reden |
+|---|---|---|
+| `test_aanbevelingsopdracht` | blijft | dataverlies: advies en PDF blijven na een mislukte herpoging; citaten |
+| `test_bevestiging_http` | blijft | bronregel: keuze legt alleen de getoonde waarde vast, geen leveranciersrequest |
+| `test_boekjaren` | blijft | bronregel: boekjaren uit ESEF, geen leverancier op het leespad |
+| `test_document_delete` | blijft | dataverlies: gedeeld bestand, dossiergrens, rechten `aimm_app` |
+| `test_document_text` | blijft | bronregel: tekst per pagina, geen tekst over de dossiergrens |
+| `test_document_url` | blijft | bronregel: herkomst, geen web op lees- of extractiepad |
+| `test_document_volledig_verwijderen` | blijft | dataverlies: document met keuze, snapshot of citaat |
+| `test_documentcijfers` | blijft | bronregel: normaal (ma5), faal (ma6), andere onderneming |
+| `test_documents` | blijft | dataverlies: bytes ongewijzigd en binnen het dossier |
+| `test_eerste_analyse` | blijft, ingekort | rekenregels en opslag; zie hieronder |
+| `test_esef_import` | blijft | bronregel en dataverlies bij een mislukte filing |
+| `test_esef_leidend` | blijft | bronregel ESEF leidend en onveranderlijk snapshot |
+| `test_evidence` | blijft | dataverlies bij een mislukte import; geen leverancier bij lezen |
+| `test_identity` | blijft | dataverlies: migratie behoudt identiteit, geen halve schrijving |
+| `test_import_http` | blijft | bronregel: geen bronverkeer bij lezen of afwijzen |
+| `test_keuze_snapshot` | blijft | snapshots en rechten `aimm_app` |
+| `test_market` | blijft | bronregel slotkoersvaluta, toegang, bronbehoud |
+| `test_marktgegevens` | blijft, ingekort | bronregel marktimport en snapshot; zie hieronder |
+| `test_marktinvoer` | blijft | keten CLI → snapshot → analyse zonder leveranciersverkeer |
+| `test_nieuwe_analyse` | blijft | bronregel koers van eigen aandeel en valuta; geen tweede run |
+| `test_notes` | blijft | dataverlies: revisie tegen ongemerkt overschrijven |
+| `test_onderbouwing` | blijft | onveranderlijke citaten; geciteerd document blijft |
+| `test_reporting_identity` | blijft | uniciteit en rollback van de rapportage-identiteit |
+| `test_runopslag` | blijft | opgeslagen run leesbaar, rechten, q-toets normaal en faal |
+| `test_security_delete` | blijft | dataverlies: hele dossier weg, ander aandeel intact |
+| `test_seed` | blijft | geen halve identiteit; `verify-test-databases.sh` gebruikt dit bestand als proef |
+| `test_sensitivity` | blijft | opgeslagen v6-run blijft ongewijzigd (snapshotbehoud) |
+| `test_snapshot_analyse_verwijderen` | blijft | dataverlies bij verwijderen van snapshot of analyse |
+| `test_snapshot_http` | blijft | snapshot: niet dubbel, geen cijferverlies, eigen onderneming |
+| `test_testdatabase` | blijft | toegang: de fixture wist alleen de eigen testdatabase |
+| `test_waarneming` | blijft | bronregel: waarneming met vindplaats, document met verwijzing blijft |
+
+Weg binnen de ingekorte bestanden (samen 10 testgevallen minder):
+
+- `test_eerste_analyse`: `test_replay_4635_correct_label` (3 gevallen) weg, want dezelfde
+  regel (dividendvloer per aandeel) als `test_dividendschaal`; daarvan `tekort` weg (rekenregel
+  financieringstekort hoort in de unittests), blijven `fout` en `herstel`. Promptinterval:
+  `herstel` weg, blijven `fout` en `geldig`. `api_toegang`: 2 weigeringen weg, blijven 0 en 3.
+  `tot_aanbeveling_en_pdf`: de variant zonder modelzone weg, blijven gelukt en mislukt.
+- `test_marktgegevens`: import `(False, False, historisch)` weg (historische notering blijft
+  in de lokale en de foutvariant); overlappende EUR-imports houden `zoeken` en `vastleggen`
+  (vóór en na de lock), `rentebron` en `bronverzoek` weg.
+
+**Bewijs.** Geen nieuwe test: de wijziging snoeit controles. Uitgevoerd in deze stap:
+`ruff format --check` en `ruff check` op beide testbestanden en `mypy` (217 bestanden) slagen;
+`node --check scripts/invoerbehoud.mjs` slaagt; `sh scripts/verify-select.sh --check` meldt een
+volledige koppeling. Een kopie van de selector op de paden van
+`git diff --name-only 57463ae...delivery/run-302-33-opening-op-de-peildatum` noemt
+`check.sh`, de integratiesuite en `verify-invoerbehoud`; dat laatste alleen omdat run 302
+`scripts/invoerbehoud.mjs` zelf wijzigde, uitsluitend in de nu verwijderde `analysis` en
+`deletion`. Zonder dat pad noemt de selector alleen `check.sh` en de integratiesuite, zonder
+`verify-invoerbehoud` en zonder `verify-f2.6`. `verify-invoerbehoud.sh`, `check.sh` en de
+integratiesuite zijn in deze stap niet gedraaid.

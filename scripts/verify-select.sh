@@ -48,16 +48,13 @@ frontend/next.config.ts                   verify-backup
 .promptmanager/acceptance-start.sh        verify-acceptance-start
 docker/setup-env.sh                       verify-compose-setup
 backend/src/aimm/evidence/adapters/eodhd.py     verify-f2.6
-backend/src/aimm/evidence/adapters/postgres.py  verify-f2.6
-backend/src/aimm/evidence/api.py                verify-f2.6
-backend/src/aimm/evidence/normalization.py      verify-f2.6
-backend/src/aimm/evidence/contracts.py          verify-f2.6
+backend/src/aimm/application/cli.py             verify-f2.6
+scripts/eodhd-fake.mjs                          verify-f2.6
 frontend/src/components/note-editor.tsx      verify-invoerbehoud
 frontend/src/components/document-reader.tsx  verify-invoerbehoud
 frontend/src/components/lock-state.tsx       verify-invoerbehoud
 frontend/src/components/unlock-form.tsx      verify-invoerbehoud
 frontend/src/lib/api-client.ts               verify-invoerbehoud
-frontend/src/components/security-analyses.tsx verify-invoerbehoud
 '
 
 # Buiten --check (vastgelegd in .claude/rules/testing.md): de gedeelde kern, de

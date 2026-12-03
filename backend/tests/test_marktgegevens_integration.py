@@ -117,7 +117,6 @@ class MarktZoeker:
     [
         (False, False, "standaard"),
         (False, False, "nasdaq"),
-        (False, False, "historisch"),
         (True, False, "historisch"),
         (False, True, "historisch"),
     ],
@@ -409,7 +408,7 @@ def _eur_importbasis(
     return first, second, bronnen, web
 
 
-@pytest.mark.parametrize("pauze", ["zoeken", "rentebron", "bronverzoek", "vastleggen"])
+@pytest.mark.parametrize("pauze", ["zoeken", "vastleggen"])
 def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echte overlappende importketen
     runtime: Runtime, monkeypatch: pytest.MonkeyPatch, pauze: str
 ) -> None:
