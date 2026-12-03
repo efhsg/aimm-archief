@@ -29,12 +29,13 @@ from test_eerste_analyse import (
 
 from aimm.analytics._run_input import rekeninvoer
 from aimm.analytics.contracts import Voorbehoud
-from aimm.analytics.run_contracts import Document
+from aimm.analytics.run_contracts import Document, Json
 from aimm.analytics.run_output import bereken_run
 from aimm.application import rapport, rapport_schema
 from aimm.application.rapport_schema import schema8
 from aimm.equity_intelligence.contracts import Onderbouwingsregel
 from aimm.report import render
+from aimm.report.canvas import Drawing
 
 
 def _gevoeligheden(invoer: Any) -> list[dict[str, Any]]:
@@ -244,10 +245,13 @@ def test_rapport_komt_met_lange_lacunes_en_toont_blokkadestatus(buffer: str) -> 
     assert render(schema8(invoer)).startswith(b"%PDF-")
 
 
-def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven(tmp_path: Path) -> None:
-    """R1-F3: tien geldige alternatieven met tien eigen vindplaatsen van circa 80 tekens en acht
-    voorbehouden op beide tekenlimieten. P. 5 houdt alternatieven, alle acht voorbehouden met
-    bron en de bronnen; oordelen en begrippen gaan naar de vervolgpagina. Voorheen gaf dit
+def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven(  # noqa: PLR0915 — één rapportproef
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R1-F3: tien geldige alternatieven, elk met twee eigen vindplaatsen van circa 80 tekens,
+    en acht voorbehouden op beide tekenlimieten, via rekenkern en rapportschema. P. 5 houdt
+    alternatieven en alle acht voorbehouden met bron; bronnen die niet passen, lopen met hun
+    bronnummer door op de vervolgpagina, met een verwijzing vanaf p. 5. Voorheen gaf dit
     'inhoud past niet op pagina' (HTTP 409 bij Rapport maken)."""
     lacunes = tuple(
         Voorbehoud(
@@ -260,10 +264,14 @@ def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven(tmp_path:
     opgelost = cast(Document, run["_opgelost"])
     waarden = cast(Document, opgelost["waarden"])
     vindplaatsen = [
-        f"DSTA, Nederlandse staatsobligatie 20{30 + i}, rendement tot aflossing op de koersdatum"
+        f"{bron} 20{30 + i}, {soort}"
         for i in range(10)
+        for bron, soort in (
+            ("DSTA, Nederlandse staatsobligatie", "rendement tot aflossing op de koersdatum"),
+            ("Euronext Amsterdam, slotkoers obligatie", "prospectus pagina 4, couponbedrag"),
+        )
     ]
-    assert all(75 <= len(v) <= 85 for v in vindplaatsen)
+    assert len(set(vindplaatsen)) == 20 and all(70 <= len(v) <= 85 for v in vindplaatsen)
     cast(Document, opgelost["aanvullend"])["alternatieven"] = {
         "beleggersvaluta": "EUR",
         "rijen": [
@@ -274,10 +282,10 @@ def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven(tmp_path:
                 "annual_return": Decimal("0.03") + Decimal(i) / 1000,
                 "currency": "EUR",
                 "as_of": KOERSDATUM.isoformat(),
-                "source_refs": [vindplaats],
+                "source_refs": cast(Json, vindplaatsen[2 * i : 2 * i + 2]),
                 "comparison": {"horizon_years": 1, "costs": "before", "tax": "before"},
             }
-            for i, vindplaats in enumerate(vindplaatsen)
+            for i in range(10)
         ],
     }
     run = bereken_run(
@@ -287,10 +295,51 @@ def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven(tmp_path:
     data = schema8(replace(rapportinvoer(run), aanbeveling=None))
     view = data["audit_page"]["prepared"]
     assert len(view["rows"]) == 11 and all(r["kind"] == "point" for r in view["rows"][1:])
-    assert sum(1 for bron in view["sources_view"] if bron.get("volledig")) == 10
+    assert sum(1 for bron in view["sources_view"] if bron.get("volledig")) == 20
     assert len(view["reservations"]) == 8
     assert all(len(regel) > 280 for regel in view["reservations"])  # beide limieten benut
+    getekend: list[tuple[int, int, str, float]] = []
+    tekenen = Drawing.text
+
+    def opnemen(self: Drawing, content: Any, left: float, top: float, *a: Any, **k: Any) -> float:
+        hoogte = tekenen(self, content, left, top, *a, **k)
+        if not k.get("measure"):
+            pagina = self.canvas.getPageNumber()
+            getekend.append((id(self.canvas), pagina, str(content), top + hoogte))
+        return hoogte
+
+    monkeypatch.setattr(Drawing, "text", opnemen)
     pdf = render(data)
+    monkeypatch.undo()
+    # Het echte canvas is het enige met meer dan vijf pagina's; kladcanvassen hebben er één.
+    echt = max({c for c, *_ in getekend}, key=lambda c: max(p for cc, p, *_ in getekend if cc == c))
+    paginas_getekend = [(p, tekst, onder) for c, p, tekst, onder in getekend if c == echt]
+    p5 = [(tekst, onder) for p, tekst, onder in paginas_getekend if p == 5]
+    for regel in view["reservations"]:
+        assert any(tekst == regel and onder <= 827 for tekst, onder in p5), regel
+    assert not any("past niet op deze pagina" in tekst for tekst, _ in p5)
+    ids = {
+        item["title"]: item["id"]
+        for bron in view["sources_view"]
+        if bron.get("volledig")
+        for item in bron["items"]
+    }
+    assert set(ids) == set(vindplaatsen)
+    vervolg = [(p, tekst) for p, tekst, _ in paginas_getekend if p > 5]
+    assert any("vervolg van p. 5" in tekst for _, tekst in vervolg)
+    verwijzing = next(t for t, _ in p5 if "lopen door op de vervolgpagina van p. 5" in t)
+    verwezen = {
+        nummer
+        for begin, eind in re.findall(r"\[(\d+)\](?:–\[(\d+)\])?", verwijzing)  # noqa: RUF001
+        for nummer in range(int(begin), int(eind or begin) + 1)
+    }
+    for vindplaats, nummer in ids.items():
+        label = f"F [{nummer}] {vindplaats}"
+        op_p5 = any(tekst == label for tekst, _ in p5)
+        op_vervolg = any(tekst == label for _, tekst in vervolg)
+        assert op_p5 != op_vervolg, label  # precies één keer, met eigen bronnummer
+        if op_vervolg:
+            assert nummer in verwezen, (nummer, verwijzing)
     zonder_alternatieven = copy.deepcopy(data)
     zonder_alternatieven["audit_page"]["prepared"]["rows"] = view["rows"][:1]
     pagina = re.compile(rb"/Type /Page\b(?!s)")
@@ -308,9 +357,8 @@ def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven(tmp_path:
     paginas = [" ".join(p.split()) for p in tekst.split("\f")]
     for regel in view["reservations"]:
         assert " ".join(regel.split()) in paginas[4]
-    assert all(v in paginas[4] for v in vindplaatsen)
     assert "past niet op deze pagina" not in paginas[4]
-    assert "vervolg van p. 5" in paginas[5] and "Begrippen" in paginas[5]
+    assert all(v in " ".join(paginas[4:]) for v in vindplaatsen)
 
 
 @pytest.mark.parametrize("vak", ["bewijs", "bronnen", "volgtabel", "broncontrole"])

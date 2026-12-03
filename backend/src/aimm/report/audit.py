@@ -58,6 +58,43 @@ class _PaginaVolError(ValueError):
 _VERVOLG = "Oordelen O, volgmoment M en begrippen staan op de vervolgpagina van p. 5."
 
 
+def _source_ids(rows: list[Data]) -> list[int]:
+    ids = [item["id"] for row in rows for item in row.get("items", [])]
+    ids += [
+        item["id"]
+        for row in rows
+        for group in row.get("groups", [])
+        for part in group["parts"]
+        for item in part["items"]
+    ]
+    return sorted(set(ids))
+
+
+def _id_ranges(ids: list[int]) -> str:
+    """[3]-[5] en [8]: aaneengesloten bronnummers als bereik."""
+    ranges: list[list[int]] = []
+    for nummer in ids:
+        if ranges and nummer == ranges[-1][1] + 1:
+            ranges[-1][1] = nummer
+        else:
+            ranges.append([nummer, nummer])
+    return ", ".join(f"[{a}]" if a == b else f"[{a}]–[{b}]" for a, b in ranges)
+
+
+def _split_sources(rows: list[Data], room: float) -> tuple[list[Data], list[Data]]:
+    """Alle bronnen als ze passen; anders zoveel volledige bronnen (per rij van twee) als in
+    `room` passen. De rest loopt door op de vervolgpagina, met haar eigen bronnummers."""
+    draft = Drawing(scratch_canvas(), left_bound=30, right_bound=565, glyphs=GLYPHS)
+    if _sources(rows, draft, 0) <= room:
+        return rows, []
+    full = [row for row in rows if row.get("volledig")]
+    other = [row for row in rows if not row.get("volledig")]
+    for count in range(len(full) - len(full) % 2, 0, -2):
+        if _sources(full[:count], draft, 0) <= room:
+            return full[:count], full[count:] + other
+    return [], rows
+
+
 def _pen(c: Any) -> Drawing:
     return Drawing(
         c,
@@ -81,9 +118,10 @@ def _header(view: Data, p: Drawing, suffix: str = "") -> float:
     return rule
 
 
-def _draw(c: Any, view: Data, *, vervolg: bool = False) -> None:
+def _draw(c: Any, view: Data, *, vervolg: bool = False) -> list[Data]:
     """P. 5. Met `vervolg` staan oordelen en begrippen op de vervolgpagina, zodat
-    alternatieven, voorbehouden en bronnen onverkort op p. 5 passen."""
+    alternatieven en voorbehouden onverkort op p. 5 passen; bronnen die er niet meer bij
+    passen, lopen daar door. Geeft die doorlopende bronnen terug."""
     p = _pen(c)
     t, line, box = p.text, p.line, p.box
     y = _header(view, p) + 8
@@ -118,15 +156,27 @@ def _draw(c: Any, view: Data, *, vervolg: bool = False) -> None:
     footer_y = 837 - text_height(p, footnote, 510)
     # Meet bronnen en begrippen eerst; de oordelen krijgen alle overige paginaruimte.
     draft = Drawing(scratch_canvas(), left_bound=30, right_bound=565, glyphs=GLYPHS)
-    sources_height = _sources(view, draft, 0)
+    sources_height = _sources(view["sources_view"], draft, 0)
     glossary_height = _glossary(view, draft, 0)
     risks_bottom = footer_y - 24 - sources_height - glossary_height
     top = _reservations(view, p, top + 7)
-    if not vervolg:
-        top = _risks(view, p, top + 7, risks_bottom)
-    top = _sources(view, p, top + 7)
+    sources: list[Data] = view["sources_view"]
+    rest: list[Data] = []
     if vervolg:
-        top += 4 + t(_VERVOLG, 30, top + 4, 535, 8.5, color=MUTED, maxh=12)
+        # Ruimte voor de bronnen tot boven de verwijsregel (twee regels) en de voetregel.
+        sources, rest = _split_sources(sources, footer_y - 10 - 26 - (top + 7))
+    else:
+        top = _risks(view, p, top + 7, risks_bottom)
+    if sources:
+        top = _sources(sources, p, top + 7)
+    if vervolg:
+        verwijzing = _VERVOLG
+        if rest:
+            verwijzing = (
+                f"Bronnen {_id_ranges(_source_ids(rest))} lopen door op de vervolgpagina van "
+                "p. 5, met de oordelen O, het volgmoment M en de begrippen."
+            )
+        top += 4 + t(verwijzing, 30, top + 4, 535, 8.5, color=MUTED, maxh=24)
     else:
         top = _glossary(view, p, top + 7)
     if top + 10 > footer_y:
@@ -136,6 +186,7 @@ def _draw(c: Any, view: Data, *, vervolg: bool = False) -> None:
     line(30, footer_y - 5, 565, footer_y - 5)
     t(footnote, 30, footer_y, 510, 8.5, color=MUTED, maxh=51)
     t("5", 551, 827, 14, 8.5, color=MUTED, maxh=11, align=2)
+    return rest
 
 
 def _alternatives(view: Data, p: Drawing, top: float) -> float:
@@ -413,7 +464,9 @@ def _kind_label(row: Data) -> str:
     return "<b>" + escape(row["badge"] + " · " + row["title"]) + "</b> · " + " — ".join(groups)
 
 
-def _sources(view: Data, p: Drawing, top: float) -> float:
+def _sources(
+    rows: list[Data], p: Drawing, top: float, title: str = "F/O · Bronnen en vindplaatsen"
+) -> float:
     """Alle bronnen van het rapport: Evidence-herkomst (F), aannamebestand (F) en de
     vastgelegde vindplaats van elk oordeel (O), met publicatiedatum of 'onbekend'.
 
@@ -422,11 +475,11 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
     vindplaats en datum.
     """
     t = p.text
-    t("F/O · Bronnen en vindplaatsen", 30, top, 190, 10.5, True, maxh=16)
+    t(title, 30, top, 535, 10.5, True, maxh=16)
     y = top + 20
     # Volledige bronnen staan onverkort in twee kolommen; een losse laatste bron krijgt de
     # volle breedte. Elke rij schuift door met haar hoogste titel.
-    full = [_source_label(row) for row in view["sources_view"] if row.get("volledig")]
+    full = [_source_label(row) for row in rows if row.get("volledig")]
     for index in range(0, len(full), 2):
         pair = full[index : index + 2]
         width = 262 if len(pair) == 2 else 535
@@ -436,13 +489,11 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
         ]
         y += max(heights) + 3
     single = [
-        (row, _source_label(row))
-        for row in view["sources_view"]
-        if "items" in row and not row.get("volledig")
+        (row, _source_label(row)) for row in rows if "items" in row and not row.get("volledig")
     ]
     count = (len(single) + 1) // 2
     # Bronnen delen de resterende ruimte; onder 680 blijven begrippen en voetregel vrij.
-    remaining = count + sum("groups" in row for row in view["sources_view"])
+    remaining = count + sum("groups" in row for row in rows)
     for row_index in range(count):
         selected = [
             (col, *single[col * count + row_index])
@@ -462,7 +513,7 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
                 )
         y += height
         remaining -= 1
-    for row in view["sources_view"]:
+    for row in rows:
         if "groups" in row:
             y += (
                 t(
@@ -513,26 +564,30 @@ def _two_columns(
     return top
 
 
-def draw(c: Any, data: Data) -> bool:
-    """Teken pagina 5; eerst op een kladcanvas, zodat overloop niets half tekent. Geeft True
-    als oordelen en begrippen naar de vervolgpagina gaan (`draw_vervolg`)."""
+def draw(c: Any, data: Data) -> Data | None:
+    """Teken pagina 5; eerst op een kladcanvas, zodat overloop niets half tekent. Past p. 5
+    niet, dan een vervolg (`draw_vervolg`) met de doorlopende bronnen."""
     view = data["audit_page"]["prepared"]
     try:
         _draw(scratch_canvas(), view)
-        vervolg = False
     except _PaginaVolError:
-        vervolg = True
         _draw(scratch_canvas(), view, vervolg=True)
-    _draw(c, view, vervolg=vervolg)
-    return vervolg
+        return {"sources": _draw(c, view, vervolg=True)}
+    _draw(c, view)
+    return None
 
 
-def draw_vervolg(c: Any, data: Data, number: int) -> None:
-    """AIMM: vervolg van p. 5 met de volledige oordelen, het volgmoment en de begrippen."""
+def draw_vervolg(c: Any, data: Data, number: int, vervolg: Data) -> None:
+    """AIMM: vervolg van p. 5 met de doorlopende bronnen, de volledige oordelen, het
+    volgmoment en de begrippen."""
     view = data["audit_page"]["prepared"]
     for canvas in (scratch_canvas(), c):
         p = _pen(canvas)
         top = _header(view, p, " · vervolg van p. 5") + 10
+        if vervolg["sources"]:
+            top = 7 + _sources(
+                vervolg["sources"], p, top, "F/O · Bronnen en vindplaatsen (vervolg van p. 5)"
+            )
         draft = Drawing(scratch_canvas(), left_bound=30, right_bound=565, glyphs=GLYPHS)
         bottom = 800 - 7 - _glossary(view, draft, 0)
         top = _risks(view, p, top, bottom)

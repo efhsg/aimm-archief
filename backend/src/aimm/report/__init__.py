@@ -68,11 +68,12 @@ def _render(data: dict[str, Any]) -> bytes:
         if not isinstance(rest, dict)
         else company.draw_buffer_pages(canvas, data, rest, len(pages) + 1)
     )
-    # AIMM: past p. 5 niet, dan volgen oordelen en begrippen na het kasbuffervervolg.
-    if drawn[4] is True:
+    # AIMM: past p. 5 niet, dan volgen doorlopende bronnen, oordelen en begrippen na het
+    # kasbuffervervolg.
+    if isinstance(drawn[4], dict):
         number = len(pages) + 1 + extra
         canvas.bookmarkPage("report-page-" + str(number))
-        audit.draw_vervolg(canvas, data, number)
+        audit.draw_vervolg(canvas, data, number, drawn[4])
         canvas.showPage()
         extra += 1
     if "sensitivity_page" in data:
