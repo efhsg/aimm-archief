@@ -3,40 +3,67 @@
 # importgrenzen, unit-tests zonder database, de driftcontrole van de API-typen en de
 # volledigheid van de koppeling tussen paden en verify-scripts.
 # Dit script is de bron voor laag 1; AGENTS.md en CI verwijzen ernaar. Wijzigt geen
-# code of lockfiles. Gebruik vanuit de repository-root: sh scripts/check.sh
+# code of lockfiles. Gebruik vanuit de repository-root: sh scripts/check.sh [<base>]
+# Met een basis (de servercontroles van de lus geven hun laatste groene checkpoint) draait een
+# blok alleen als een pad van dat onderdeel sinds die basis veranderde, en kiezen de unit-tests
+# ten opzichte van die basis. Zonder basis, of als git de paden niet kan bepalen, draait alles.
 set -eu
 
+[ $# -le 1 ] || { echo 'Gebruik: sh scripts/check.sh [<base>]' >&2; exit 2; }
+base=${1:-}
 cd "$(dirname "$0")/.."
+
+paths=ALLE
+if [ -n "$base" ]; then
+    paths=$(git diff --name-only "$base"...HEAD && git diff --name-only HEAD && git ls-files --others --exclude-standard) \
+        || paths=ALLE
+fi
+# Of een gewijzigd pad onder het onderdeel valt (uitgebreide regex op het pad).
+geraakt() { [ "$paths" = ALLE ] || printf '%s\n' "$paths" | grep -Eq "$1"; }
 
 echo "== Verify-koppeling"
 sh scripts/verify-select.sh --check
 
-echo "== Backend"
-(
-    cd backend
-    uv sync --locked
-    uv run --locked ruff format --check .
-    uv run --locked ruff check .
-    uv run --locked mypy
-    uv run --locked lint-imports
-    # Alleen de unit-tests die de wijziging raakt (scripts/relevante-tests.py).
-    tests=$(uv run --locked python -I ../scripts/relevante-tests.py unit) || tests=ALLE
-    case $tests in
-        ALLE) uv run --locked pytest -m "not integration" ;;
-        "") echo "Geen relevante unit-tests" ;;
-        *) uv run --locked pytest -m "not integration" $tests ;;
-    esac
-)
+if geraakt '^(backend/|scripts/(check\.sh|relevante-tests\.py)$)'; then
+    echo "== Backend"
+    (
+        cd backend
+        uv sync --locked
+        uv run --locked ruff format --check .
+        uv run --locked ruff check .
+        uv run --locked mypy
+        uv run --locked lint-imports
+        # Alleen de unit-tests die de wijziging raakt (scripts/relevante-tests.py).
+        tests=$(uv run --locked python -I ../scripts/relevante-tests.py unit ${base:+"$base"}) || tests=ALLE
+        case $tests in
+            ALLE) uv run --locked pytest -m "not integration" ;;
+            "") echo "Geen relevante unit-tests" ;;
+            *) uv run --locked pytest -m "not integration" $tests ;;
+        esac
+    )
+else
+    echo "== Backend: ongewijzigd sinds $base"
+fi
 
-echo "== Frontend"
-(
-    cd frontend
-    pnpm install --frozen-lockfile
-    pnpm exec tsc --noEmit
-    pnpm exec eslint .
-)
+if geraakt '^(frontend/|scripts/check\.sh$)'; then
+    echo "== Frontend"
+    (
+        cd frontend
+        pnpm install --frozen-lockfile
+        pnpm exec tsc --noEmit
+        pnpm exec eslint .
+    )
+else
+    echo "== Frontend: ongewijzigd sinds $base"
+fi
 
-echo "== API-typen"
-sh scripts/api-types.sh --check
+if geraakt '^(backend/|frontend/|scripts/(check|api-types)\.sh$)'; then
+    echo "== API-typen"
+    # De export gebruikt openapi-typescript uit de frontendpakketten; het frontendblok installeerde ze mogelijk al.
+    geraakt '^(frontend/|scripts/check\.sh$)' || (cd frontend && pnpm install --frozen-lockfile)
+    sh scripts/api-types.sh --check
+else
+    echo "== API-typen: ongewijzigd sinds $base"
+fi
 
 echo "LAAG 1 GESLAAGD"
