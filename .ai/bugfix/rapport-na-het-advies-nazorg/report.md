@@ -37,3 +37,16 @@ maakte een tweede constante.
 ## Buiten deze opdracht
 
 De layout van de kwaliteitskaart en andere tests van het rapport.
+
+## Reparatie
+
+- **Oorzaak:** zoals hierboven: de herstelrondes van lusrun 300 borgden de terugval in `_quality_tile` met een tekentest
+  op vaste posities van p. 1, en `rapport_schema.py` kreeg naast `evidence/api.py` een eigen tijdzoneconstante.
+- **Wijziging:** `test_pagina1_toont_stand_en_volledige_foutreden` en `_LANGE_FOUTREDEN` zijn weg uit
+  `backend/tests/test_rapport.py`, met de daardoor ongebruikte imports `cover` en `fit_paragraph`; `_quality_tile`
+  is ongewijzigd. Nieuwe module `backend/src/aimm/lokale_tijd.py` met `LOKALE_ZONE = ZoneInfo("Europe/Amsterdam")`,
+  naast `aimm/text_search.py`; `rapport_schema.py` (`_LOKAAL`) en `evidence/api.py` (`_LOCAL_ZONE`) gebruiken die.
+- **Bewijs:** `test_oordeelreden_noemt_de_stand_van_de_adviesopdracht` blijft de test van de bugfix (‘gestart 3 dec
+  2026, 10:15’ uit 09:15 UTC, dus via de gedeelde zone); niet zelf gedraaid. Gedraaid op de gewijzigde bestanden:
+  `ruff check`, `ruff format --check` en `mypy` groen; `lint-imports` 15 contracten kept, 0 broken;
+  `grep -rn 'ZoneInfo("Europe/Amsterdam")' backend/src` geeft één regel (`backend/src/aimm/lokale_tijd.py:5`).
