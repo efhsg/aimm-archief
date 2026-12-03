@@ -3,7 +3,7 @@
 **Doel** — Tijdens de eerste analyse van elk aandeel ziet de belegger welke stap loopt, wanneer analyse en advies
 verwacht zijn en waarom de agent bijstelt, op basis van vastgelegde stappen en gemeten duren.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): bestaande opdracht, polling en kasbrugtoets
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes): bestaande opdracht, polling en kasbrugtoets
 hergebruiken. Besluit Erwin, 3 december 2026, zie [ontwerp](design.md).
 
 **Aanleiding.** Het scherm toont een onbepaalde balk en ‘poging gestart’. `application.eerste_analyses` bewaart één
@@ -28,10 +28,10 @@ rij per aandeel zonder stappen, eindtijden of herstelredenen. `application.aanbe
 4. **Scherm.** De kaart volgt [design.md](design.md). De onbepaalde balk vervalt. De tijdlijn verschijnt bij twee
    schattingen. Bij poging drie is de extra melding alleen de badge ‘laatste poging’. **Snapshot bekijken** opent
    het snapshot van de opdracht in Snapshots, met dezelfde peildatum als op de kaart. `ui.tsx` krijgt `formatTime`
-   (‘22:53’) voor vandaag, naast `formatDateTime` in [ui.md](../../../.claude/rules/ui.md). De mislukte staat blijft gelijk.
+   (‘22:53’) voor vandaag, naast `formatDateTime` in [ui.md](../../../../.claude/rules/ui.md). De mislukte staat blijft gelijk.
    *Hoe werkt dit?* toont het model, de poging en bij `overig` de herstelreden. Voor de link geldt Erwins besluit
    van 4 december 2026: toon *Beheer → Prompts* alleen als die sectie daadwerkelijk bestaat. De sectie valt onder
-   [spec 34](../34-prompts-snoeien/spec.md).
+   [spec 34](../../34-prompts-snoeien/spec.md).
 5. **Wat Erwin ziet.** Na **Eerste analyse opstellen** ziet Erwin lopende en afgeronde analysestappen met tijden en
    beschikbare schattingen. Advies is een verwachte mijlpaal tot de advieskaart overneemt. Bij kasbrugherstel noemt
    de uitleg beide vrije kasstromen, het boekjaar van de gerealiseerde en de procentuele afwijking en richting.

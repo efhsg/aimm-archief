@@ -1,6 +1,6 @@
 # Design voortgang eerste analyse
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, badges en tekst.
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, badges en tekst.
 Het scherm toont alleen `stappen` en `verwacht` uit de API en rekent zelf niets uit. Canvas: pagina *Eerste analyse
 bezig* ([ontwerp](https://claude.ai/artifact/VQJfFrg4cDuzpXMxhG7AUj#page-eerste)).
 

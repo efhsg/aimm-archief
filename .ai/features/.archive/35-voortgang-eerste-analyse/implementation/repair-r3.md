@@ -3,7 +3,7 @@
 ## Wat nog niet vaststaat
 
 - **De volledige `--acceptatie`-route draait pas op de vastgelegde versie.** Ik heb haar in deze worktree
-  gestart (`PROMPTMANAGER_TASK_PATH=.ai/features/35-voortgang-eerste-analyse sh scripts/verify-ahold-keten-live.sh
+  gestart (`PROMPTMANAGER_TASK_PATH=.ai/features/.archive/35-voortgang-eerste-analyse sh scripts/verify-ahold-keten-live.sh
   --acceptatie`). Stap 0 weigert een werkboom met wijzigingen: ‘commit eerst de werkboom; verify test de gecommitte
   HEAD’ (exit 1, `artifacts/acceptatie-r3.out`). Committen laat deze stap aan de server over. De acceptatiehook
   draait de route op de vastgelegde herstelversie. Daarna toont `artifacts/acceptatie/verify-ahold-keten-live.log`
