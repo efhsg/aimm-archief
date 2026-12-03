@@ -124,7 +124,7 @@ class Omgeving:
 
     def beurt(self, schema: Any, vraag: str) -> HeadlessReading:
         assert not self.actief
-        assert str(DOC) in vraag and PASSAGE.text in vraag
+        assert str(DOC) in vraag and self.dossier.evidence.cite.return_value.text in vraag
         return HeadlessReading(advies_json(), "0.169.0", "testmodel")
 
     def start(self) -> Aanbevelingsopdracht:
@@ -169,6 +169,11 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
     modelvaluta: str | None,
 ) -> None:
     env = Omgeving()
+    gebeurtenis = DocumentPassage(DOC, 1, "Q4 2026: eenmalige cyberkosten van EUR 75-100 miljoen.")
+    env.dossier.evidence.aanbevelingspassages.return_value = ((gebeurtenis, REV),)
+    env.dossier.evidence.cite.return_value = replace(
+        env.dossier.evidence.cite.return_value, text=gebeurtenis.text
+    )
     opgelost: Any = copy.deepcopy(env.run.opgeloste_invoer)
     uitvoer: Any = copy.deepcopy(env.run.uitvoer)
     opgelost["herkomst"]["p0"]["valuta"] = koersvaluta
@@ -196,7 +201,7 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
             "einde": "2025-12-28",
             "waarden": {
                 "vrije_kasstroom_ahold": Decimal(123),
-                kasbegrip: Decimal(2220000000),
+                kasbegrip: Decimal(2600000000),
                 "betaald_dividend": Decimal(1060000000),
                 "inkoop_eigen_aandelen": Decimal(1000000000),
             },
@@ -209,7 +214,11 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
         },
     ]
     uitvoer.update(
-        kasrendement_j1={"waarde": Decimal("0.074"), "status": "bruikbaar", "redenen": []},
+        kasrendement_j1={
+            "waarde": Decimal("0.0651840583539569416274352914906682"),
+            "status": "bruikbaar",
+            "redenen": [],
+        },
         kasbrugtoets={
             "status": "afwijkend",
             "duiding": "onverklaard",
@@ -239,7 +248,7 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
     invoer = json.loads(vraag.split("\n", 1)[1])
     model = invoer["M"]
     assert model["kasrendement_j1"] == {
-        "waarde": "0.074",
+        "waarde": "0.0651840583539569416274352914906682",
         "status": "bruikbaar",
         "redenen": [],
         "eenheid": "fractie",
@@ -286,10 +295,11 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
         assert scenario["gewicht_reden"] == f"Bronreden voor {rol}"
     assert invoer["F"] == {
         "boekjaar": "2025",
-        kasbegrip: {"waarde": "2220000000", "eenheid": "EUR", "valuta": "EUR"},
+        kasbegrip: {"waarde": "2600000000", "eenheid": "EUR", "valuta": "EUR"},
         "betaald_dividend": {"waarde": "1060000000", "eenheid": "EUR", "valuta": "EUR"},
         "inkoop_eigen_aandelen": {"waarde": "1000000000", "eenheid": "EUR", "valuta": "EUR"},
     }
+    assert invoer["passages"][0]["text"] == gebeurtenis.text
     assert env.run == voor
 
 
