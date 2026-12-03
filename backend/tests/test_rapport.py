@@ -654,3 +654,4 @@ def test_oordeelreden_noemt_de_stand_van_de_adviesopdracht(
         invoer.run.id, uuid4(), datetime(2026, 12, 3, 9, 15, tzinfo=UTC), status, reden, "codex"
     )
     invoer = replace(invoer, aanbeveling=None, aanbeveling_aanwezig=False, opdracht=opdracht)
+    assert rapport_schema._oordeelreden(rapport_schema._context(invoer)) == verwacht

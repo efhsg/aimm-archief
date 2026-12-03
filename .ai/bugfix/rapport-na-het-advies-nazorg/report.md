@@ -50,3 +50,14 @@ De layout van de kwaliteitskaart en andere tests van het rapport.
   2026, 10:15’ uit 09:15 UTC, dus via de gedeelde zone); niet zelf gedraaid. Gedraaid op de gewijzigde bestanden:
   `ruff check`, `ruff format --check` en `mypy` groen; `lint-imports` 15 contracten kept, 0 broken;
   `grep -rn 'ZoneInfo("Europe/Amsterdam")' backend/src` geeft één regel (`backend/src/aimm/lokale_tijd.py:5`).
+
+### Herstel R1-F1
+
+- **Oorzaak:** bij het weghalen van de presentatietest viel de regel ervoor mee weg (verkeerd regelbereik): de enige
+  assertie van `test_oordeelreden_noemt_de_stand_van_de_adviesopdracht`. De eerdere melding dat die test ongewijzigd
+  bleef, klopte daardoor niet.
+- **Wijziging:** de assertie `assert rapport_schema._oordeelreden(rapport_schema._context(invoer)) == verwacht` staat
+  weer letterlijk als in `main`; de diff van `backend/tests/test_rapport.py` tegen `main` bevat nu alleen het weghalen
+  van de presentatietest, `_LANGE_FOUTREDEN` en de imports `cover` en `fit_paragraph`.
+- **Bewijs:** de test controleert weer beide gevallen (‘gestart 3 dec 2026, 10:15’ en ‘schema ongeldig’); niet zelf
+  gedraaid. `ruff check`, `ruff format --check` en `mypy` (met de drie bronbestanden) groen.
