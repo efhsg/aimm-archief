@@ -231,10 +231,12 @@ _FINANCIALS: tuple[tuple[str, str, str, int], ...] = (
     ("schulden_aan_leveranciers", "Balance_Sheet", "accountsPayable", 1),
     ("eigen_vermogen", "Balance_Sheet", "totalStockholderEquity", 1),
 )
-# Alleen uit `yearly`: het totaal op de balansdatum van het boekjaar, zodat de afleiding van
-# `bruto_schuld_zonder_leases` het totaal en de leases van één balansdatum gebruikt. Een
-# afwijkende kwartaalwaarde op hetzelfde jaareinde (Ahold Q4 2025) maakt anders een conflict.
-_YEARLY_ONLY = frozenset({"bruto_schuld_totaal"})
+# `bruto_schuld_totaal` staat ook per kwartaal in de feiten (spec 33, normalisatieversie 4):
+# alleen de openingsdatum gebruikt die. Een kwartaalsleutel koppelt nooit aan een boekjaar, dus
+# de jaareinden en de afleiding van `bruto_schuld_zonder_leases` lezen alleen de jaarsectie.
+# Een onleesbare kwartaalwaarde ervan (zoals "N/A") ontbreekt: de levering bleef daarvoor
+# geldig, en de opening valt dan terug op het boekjaareinde.
+_QUARTER_OPTIONAL = frozenset({"bruto_schuld_totaal"})
 _FINANCIAL_PERIODS: tuple[tuple[str, FinancialPeriodKind], ...] = (
     ("yearly", "boekjaar"),
     ("quarterly", "kwartaal"),
@@ -256,14 +258,15 @@ def _fundamentals(payload: object, _: str) -> NormalizedFacts:
         where = f"Financials.{section_name}"
         section = _object(financials, section_name, where)
         for period_name, kind in _FINANCIAL_PERIODS:
-            if kind != "boekjaar" and concept in _YEARLY_ONLY:
-                continue
             for key, row in _object(section, period_name, f"{where}.{period_name}").items():
                 row_where = f"{where}.{period_name}.{key}"
                 provider_key = _key_date(key, row_where)
                 if not isinstance(row, dict):
                     raise InvalidDeliveryError(f"{row_where}: verwacht een object")
-                value = _decimal(row, field, row_where)
+                optional = kind == "kwartaal" and concept in _QUARTER_OPTIONAL
+                value = _optional_decimal(row, field, row_where) if optional else None
+                if not optional:
+                    value = _decimal(row, field, row_where)
                 if value is None:
                     continue
                 found.append(
@@ -304,6 +307,14 @@ def _fundamentals(payload: object, _: str) -> NormalizedFacts:
                 )
             )
     return NormalizedFacts(financials=tuple(found))
+
+
+def _optional_decimal(row: Mapping[str, object], field: str, where: str) -> Decimal | None:
+    """Een getal, of None als het ontbreekt of onleesbaar is (zoals "N/A")."""
+    try:
+        return _decimal(row, field, where)
+    except InvalidDeliveryError:
+        return None
 
 
 def _object(parent: Mapping[str, object], name: str, where: str) -> Mapping[str, object]:

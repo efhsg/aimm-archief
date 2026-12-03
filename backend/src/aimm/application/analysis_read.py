@@ -176,6 +176,9 @@ class Analyse:
     kasrendement_j1: AnalyseDocument | None = None
     kasbrugtoets: AnalyseDocument | None = None
     beslissende_lacunes: tuple[Voorbehoud, ...] | None = None
+    # Spec 33: openingsdatum, soort (`kwartaal` of `boekjaareinde`) en de posten die AIMM
+    # daaruit vulde; een oudere run kent het veld niet.
+    openingsdatum: AnalyseDocument | None = None
 
 
 def _object(waarde: Json) -> Document:
@@ -684,4 +687,5 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         kasrendement_j1=_vanaf(run, "kasrendement_j1", 6),
         kasbrugtoets=_vanaf(run, "kasbrugtoets", 7),
         beslissende_lacunes=voorbehouden(waarden),
+        openingsdatum=_optioneel(run.opgeloste_invoer.get("openingsdatum")),
     )

@@ -82,12 +82,14 @@ from aimm.evidence.actualiteit import (
 )
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_CONCEPTS, MARKET_KEYS
 from aimm.evidence.completeness import (
+    OPENING_CONCEPTS,
     check_completeness,
     choosable,
     confirm,
     current_choices,
     is_stock,
     open_requirements,
+    opening_values,
     overview,
     snapshot_observations,
     snapshot_rulings,
@@ -2475,6 +2477,11 @@ class Evidence:
         )
         values += market + selected
         missing += market_missing
+        # De openingsdatum (spec 33) vult de vijf balansposten alleen samen op de peildatum.
+        if not occupied.intersection(OPENING_CONCEPTS):
+            opening, opening_missing = opening_values(state.calendar, state.values, reference_date)
+            values += opening
+            missing += opening_missing
         completeness = check_completeness(
             CompletenessInput(
                 company_id,

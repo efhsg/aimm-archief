@@ -155,6 +155,8 @@ class SnapshotInvoer:
     waarden: tuple[SnapshotGetal, ...]
     laatste_boekjaareinde: date | None = None
     historie: tuple[Document, ...] = ()
+    # Waarom het snapshot geen kwartaalopening heeft (spec 33); None als het die niet noemt.
+    opening_reden: str | None = None
 
     def zoek(
         self, begrip: str, *, periode: Json = None, datum: str | None = None

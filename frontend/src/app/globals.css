@@ -2738,6 +2738,11 @@ button.link-quiet:hover {
   display: none;
 }
 
+.analysis-post-date {
+  display: block;
+  font-size: var(--fs-2);
+}
+
 .analysis-source-check h3,
 .analysis-source-check p {
   margin: 0 0 var(--s2);

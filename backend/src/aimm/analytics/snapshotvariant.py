@@ -1,8 +1,11 @@
 # ruff: noqa: RUF001, RUF002, RUF003 — maalteken in de formule f × P0 × aandelen
 """Aannames voor een nieuwe analyse: de ouderrun op een ander snapshot (nieuwe-analyse).
 
-P0 en openingsaandelen verwijzen naar het gekozen snapshot; andere verwijzingen blijven
-staan en lossen opnieuw op voor dezelfde datum of periode. Een gewijzigde snapshotwaarde
+P0 en openingsaandelen verwijzen naar het gekozen snapshot. Een verwijzing van kas, bruto
+schuld of werkkapitaal wordt `OPENINGSVERWIJZING` (spec 33): `los_op` vult die post uit de
+openingsdatum van het gekozen snapshot, net als een weggelaten post; de schuld bij operationele
+leases en getallen van de agent blijven staan. Andere verwijzingen blijven staan en lossen
+opnieuw op voor dezelfde datum of periode. Een gewijzigde snapshotwaarde
 krijgt de reden `Nieuwe analyse op snapshot <peildatum>`. De beurswaarde volgt
 f × P0 × openingsaandelen met de macht van tien f die bij de ouder aansluit. Overige
 aannames blijven gelijk; weggelaten normen vult `los_op` uit het actuele beslisprofiel.
@@ -14,7 +17,8 @@ from datetime import date
 from decimal import Decimal
 from typing import cast
 
-from aimm.analytics._run_input import is_verwijzing
+from aimm.analytics._run_input import OPENINGSVERWIJZING, is_verwijzing
+from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.decision import _beurswaarde as beurswaardetoets
 from aimm.analytics.projection import controle
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
@@ -211,6 +215,16 @@ def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
         "waarde": {"snapshot": "aandelen_uitstaand", "datum": dag},
         "reden": reden,
     }
+    operationeel = _kern(_object(_kern(aannames.get("methode"))).get("leases")) == "operationeel"
+    start = openingsdatum(snapshot)
+    beschikbaar = {
+        "cash": "liquide_middelen" in start.posten,
+        "bruto_schuld": "bruto_schuld_totaal" in start.posten and not operationeel,
+        "werkkapitaal": start.werkkapitaal() is not None,
+    }
+    for veld, kan in beschikbaar.items():
+        if kan and is_verwijzing(_kern(opening.get(veld))):
+            opening[veld] = {"waarde": dict(OPENINGSVERWIJZING), "reden": reden}
     for pad in _HERLADEN:
         gevonden = _houder(aannames, pad)
         if gevonden is None:

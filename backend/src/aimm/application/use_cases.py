@@ -1683,12 +1683,25 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
         }
         for periode in boekjaren
     ]
+    # De oorzaak die Evidence bij een ontbrekende kwartaalopening noemde (spec 33).
+    opening_reden = next(
+        (
+            reden
+            for c in bron.completeness.combinations
+            if c.concept == "liquide_middelen"
+            and c.on_date == bron.reference_date
+            and c.status != "beschikbaar"
+            for reden in c.reasons
+        ),
+        None,
+    )
     return SnapshotInvoer(
         bron.id,
         bron.reference_date,
         tuple(_analysewaarde(waarde) for waarde in bron.values),
         boekjaren[-1].end if boekjaren else None,
         tuple(historie),
+        opening_reden,
     )
 
 

@@ -7,7 +7,13 @@ from decimal import Decimal, InvalidOperation, localcontext
 from types import UnionType
 from typing import Literal, TypeAliasType, cast, get_args, get_origin
 
-from aimm.analytics.basislijn import JAARVELDEN, basislijn
+from aimm.analytics.basislijn import (
+    JAARVELDEN,
+    WERKKAPITAALREGEL,
+    Openingsdatum,
+    basislijn,
+    openingsdatum,
+)
 from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
 from aimm.analytics.marktinvoer import markt_uit_snapshot
 from aimm.analytics.run_contracts import (
@@ -287,13 +293,126 @@ def _vind(
     return item
 
 
-def _vul_in(waarden: Document, snapshot: SnapshotInvoer, redenen: dict[str, str]) -> Document:
+def _operationeel(waarden: Document) -> bool:
+    methode = waarden.get("methode")
+    return isinstance(methode, dict) and methode.get("leases") == "operationeel"
+
+
+# Spec 33: in een aannamebestand "vul deze post uit de openingsdatum van het snapshot"; een
+# nieuwe analyse zet een oude verwijzing van kas, schuld of werkkapitaal hierop om.
+OPENINGSVERWIJZING: Document = {"snapshot": "openingsdatum"}
+_POSTNAMEN = {
+    "opening.cash": "kas",
+    "opening.bruto_schuld": "bruto schuld",
+    "opening.werkkapitaal": "werkkapitaal",
+}
+
+
+def _laatste_omzet(opening: Document, snapshot: SnapshotInvoer) -> None:
+    """Een verwijzing naar `netto_omzet` geldt het laatste afgesloten boekjaar (spec 33)."""
+    omzet = opening.get("omzet")
+    einde = snapshot.laatste_boekjaareinde
+    if not is_verwijzing(omzet) or cast(Document, omzet).get("snapshot") != "netto_omzet":
+        return
+    jaar = [
+        v
+        for v in snapshot.zoek("netto_omzet")
+        if einde is not None
+        and v.periode is not None
+        and v.periode.get("kind") == "boekjaar"
+        and v.periode.get("end") == einde.isoformat()
+    ]
+    if len(jaar) == 1 and jaar[0].periode is not None:
+        opening["omzet"] = {"snapshot": "netto_omzet", "periode": jaar[0].periode}
+
+
+def _vul_opening_in(
+    waarden: Document, opening: Document, start: Openingsdatum, herkomst: Document
+) -> Document:
+    """Spec 33: vul weggelaten kas, bruto schuld en werkkapitaal (of een
+    `OPENINGSVERWIJZING`) uit de openingsdatum; een eigen waarde van de agent wint, en bij
+    operationele leases blijft de schuld open. Geeft het openingsveld van de run (datum,
+    soort en de posten die AIMM vulde)."""
+    dag = None if start.datum is None else start.datum.isoformat()
+    gevuld: list[Json] = []
+
+    def leeg(veld: str) -> bool:
+        return veld not in opening or opening[veld] == OPENINGSVERWIJZING
+
+    def bewaar(veld: str, waarde: Decimal, gegevens: Document) -> None:
+        opening[veld] = waarde
+        eerder = herkomst.get(f"opening.{veld}")
+        herkomst[f"opening.{veld}"] = {**(eerder if isinstance(eerder, dict) else {}), **gegevens}
+        gevuld.append(f"opening.{veld}")
+
+    for veld, begrip in (("cash", "liquide_middelen"), ("bruto_schuld", "bruto_schuld_totaal")):
+        item = start.posten.get(begrip)
+        if not leeg(veld) or item is None or (veld == "bruto_schuld" and _operationeel(waarden)):
+            continue
+        verwijzing: Document = {"snapshot": begrip, "datum": str(item.datum)}
+        bewaar(veld, item.waarde, {"verwijzing": verwijzing, **item.herkomst})
+    werkkapitaal = start.werkkapitaal()
+    if leeg("werkkapitaal") and werkkapitaal is not None:
+        # Eén afgeleide waarde; per bron (soort en levering of filing) de drie vindplaatsen.
+        bronnen: dict[tuple[Json, Json], list[str]] = {}
+        for begrip in ("voorraden", "handelsvorderingen", "schulden_aan_leveranciers"):
+            for bron in cast(list[Document], start.posten[begrip].herkomst.get("bronnen") or []):
+                plek = bronnen.setdefault((bron.get("bron"), bron.get("oorsprong")), [])
+                plek.append(str(bron.get("vindplaats")))
+        afgeleid: Document = {
+            "verwijzing": {"regel": WERKKAPITAALREGEL, "datum": dag},
+            "eenheid": "bedrag",
+            "valuta": start.posten["voorraden"].herkomst.get("valuta"),
+            "oorsprong": "afgeleid",
+            "bronnen": [
+                {
+                    "bron": b,
+                    "oorsprong": o,
+                    "vindplaats": "; ".join(v),
+                    "waarde": werkkapitaal,
+                    "datum": dag,
+                }
+                for (b, o), v in bronnen.items()
+            ],
+        }
+        bewaar("werkkapitaal", werkkapitaal, afgeleid)
+    return {"datum": dag, "soort": start.soort, "posten": gevuld}
+
+
+def _terugvalvoorbehoud(waarden: Document, start: Openingsdatum, gevuld: list[Json]) -> None:
+    """Spec 33: bij een terugval op het boekjaareinde één voorbehoud vooraan de lijst, met de
+    reden; het noemt alleen de posten die AIMM daaruit vulde."""
+    if start.reden is None or start.datum is None:
+        return
+    posten = [_POSTNAMEN[str(p)] for p in gevuld]
+    vervolg = (
+        f"{', '.join(posten)} per boekjaareinde {start.datum}"
+        if posten
+        else "de opening volgt de eigen waarden"
+    )
+    voorbehoud: Json = {
+        "tekst": f"Geen kwartaalopening ({start.reden}); {vervolg}.",
+        "bron": "Snapshot, laatste boekjaareinde",
+    }
+    lacunes = waarden.get("beslissende_lacunes")
+    lijst = lacunes if isinstance(lacunes, list) else []
+    if voorbehoud not in lijst:
+        waarden["beslissende_lacunes"] = [voorbehoud, *lijst]
+
+
+def _vul_in(
+    waarden: Document, snapshot: SnapshotInvoer, redenen: dict[str, str]
+) -> tuple[Document, Document]:
     opening = waarden.get("opening")
     if not isinstance(opening, dict):
         raise ValueError("opening vereist een object")
     fouten: list[str] = []
     herkomst: Document = {pad: {"reden": reden} for pad, reden in redenen.items()}
-    for pad in _EENHEDEN:
+    start = openingsdatum(snapshot)
+    _laatste_omzet(opening, snapshot)
+    openingsveld = _vul_opening_in(waarden, opening, start, herkomst)
+    gevuld = cast(list[Json], openingsveld["posten"])
+    for pad in [p for p in _EENHEDEN if p not in gevuld]:
         object_, veld = (waarden, pad) if pad == "p0" else (opening, pad.removeprefix("opening."))
         waarde = object_.get(veld)
         reden = redenen.get(pad)
@@ -303,6 +422,9 @@ def _vul_in(waarden: Document, snapshot: SnapshotInvoer, redenen: dict[str, str]
             else:
                 # Werkkapitaal mag zonder reden of na de opening uit de basislijn komen.
                 herkomst[pad] = {"reden": reden} if reden is not None else {}
+            continue
+        if waarde == OPENINGSVERWIJZING:
+            fouten.append(f"{pad}: het snapshot heeft deze post niet op de openingsdatum")
             continue
         item = _vind(waarde, snapshot, pad, fouten)
         if item is None:
@@ -320,14 +442,14 @@ def _vul_in(waarden: Document, snapshot: SnapshotInvoer, redenen: dict[str, str]
                 waarden["peildatum"] = dag
                 herkomst["peildatum"] = gegevens
         herkomst[pad] = gegevens
+    _terugvalvoorbehoud(waarden, start, gevuld)
     if fouten:
         raise ValueError("\n".join(fouten))
-    return herkomst
+    return herkomst, openingsveld
 
 
 def _vul_basislijn_in(waarden: Document, snapshot: SnapshotInvoer, herkomst: Document) -> Document:
-    methode = waarden.get("methode")
-    if isinstance(methode, dict) and methode.get("leases") == "operationeel":
+    if _operationeel(waarden):
         return {}
     opening = cast(Document, waarden["opening"])
     basis = basislijn(snapshot, opening)
@@ -424,7 +546,7 @@ def los_op(
     if "markt" not in waarden:
         markt, marktbron = markt_uit_snapshot(snapshot)
         waarden["markt"] = document_van(markt)
-    herkomst = _vul_in(waarden, snapshot, redenen)
+    herkomst, openingsveld = _vul_in(waarden, snapshot, redenen)
     herkomst.update(_verwijder_kasbasis(waarden))
     basis = _vul_basislijn_in(waarden, snapshot, herkomst)
     herkomst.update(marktbron)
@@ -468,4 +590,5 @@ def los_op(
         "herkomst": herkomst,
         "snapshot_peildatum": snapshot.peildatum.isoformat(),
         "aanvullend": aanvullend,
+        "openingsdatum": openingsveld,
     }

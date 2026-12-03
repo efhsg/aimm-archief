@@ -233,7 +233,11 @@ def test_volledigheid_periodeuitvouwing_vijf_afgesloten_boekjaren() -> None:
     assert shares[-1] == PEILDATUM
     assert len(shares) == len(set(shares)) == 6  # 5 jaarultimo's en de peildatum
     stocks = expand(_concept("voorraden"), CALENDAR, PEILDATUM)
-    assert stocks == tuple(p.end for p in years)  # geen tussentijdse stand
+    # Vijf jaarultimo's, geen tussentijdse stand; sinds catalogus 18 ook de openingsdatum op de
+    # peildatum, gewenst en niet vereist (spec 33).
+    assert stocks == (*(p.end for p in years), PEILDATUM)
+    vereist = _concept("voorraden").required_periods
+    assert vereist is not None and (vereist.year_ends, vereist.reference_date) == (5, False)
 
     with pytest.raises(IncompleteCalendarError):
         expand(_concept("netto_omzet"), CALENDAR[:4], PEILDATUM)

@@ -263,7 +263,9 @@ async function analysis(page) {
     houdgrens: {}, houdprijs: {}, modelzone: {}, zonevergelijking: null, uitkeringsrendement: {}, gevoeligheden: {},
     scenarios: [], multiples: { historie: [], kw_band: {}, ev_band: {}, laatste_jaar: null, bij_p0: {}, op_h: {} },
     invoerverschillen: [], effect: [], aanbevelingen: [], beslissingen: [], kasrendement_j1: null, kasbrugtoets: null,
-    beslissende_lacunes: null, ...extras.get(head.id),
+    beslissende_lacunes: null,
+    openingsdatum: { datum: "2026-09-30", soort: "kwartaal", posten: ["opening.cash", "opening.werkkapitaal"] },
+    ...extras.get(head.id),
   });
   const r5 = summary(5, s21);
   let runs = [r5];
@@ -609,7 +611,7 @@ async function deletion(page) {
     omslag_k_e: null, k_e_zoekinterval: null, k_e_zoekinterval_bron: null, stress: null, p_fcfe_toets: null,
     houdgrens: {}, houdprijs: {}, modelzone: {}, zonevergelijking: null, uitkeringsrendement: {}, gevoeligheden: {},
     scenarios: [], multiples: { historie: [], kw_band: {}, ev_band: {}, laatste_jaar: null, bij_p0: {}, op_h: {} },
-    invoerverschillen: [], effect: [], aanbevelingen: [], beslissingen: [],
+    invoerverschillen: [], effect: [], aanbevelingen: [], beslissingen: [], openingsdatum: null,
   });
   const snapshot = (snap) => ({
     id: snap.id, reference_date: snap.reference_date, catalog_version: 1, outcome: "volledig", deviations: 0,

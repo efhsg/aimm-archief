@@ -428,6 +428,13 @@ function postAmount(path: string, value: Value | undefined, currency: string | n
   return [unit, formatAmount(String(Number(shown) / divisor)), scale].filter(Boolean).join(" ");
 }
 
+// Spec 33: de datum alleen bij posten die AIMM uit de openingsdatum vulde.
+function openingDate(run: Analysis, path: string): string | null {
+  const opening = run.openingsdatum == null ? null : doc(run.openingsdatum);
+  const filled = Array.isArray(opening?.posten) && opening.posten.includes(path);
+  return filled && typeof opening?.datum === "string" ? formatDate(opening.datum) : null;
+}
+
 const distance = (post: Record<string, Value>) => `${formatPercent(String(post.afstand))} ${String(post.richting)}`;
 const zoneThen = (value?: Value) => zoneOf(value) ?? String(doc(value).status ?? missing);
 
@@ -459,10 +466,11 @@ function SourceCheck({ run }: { run: Analysis }) {
       <Table label="Alle posten" kind="broncontrole" columns={["Post", "Waarde", "Zekerheid", "Herkomst", "Afstand", "Modelzone dan"]}
         rows={posts.map((post) => {
           const path = String(post.post);
+          const date = openingDate(run, path);
           return {
             key: path,
             cells: [
-              postName(path),
+              date ? <Fragment key="post">{postName(path)}<small className="analysis-post-date muted">per {date}</small></Fragment> : postName(path),
               <span key="value" className="mono">{postAmount(path, post.waarde, currency)}</span>,
               String(post.zekerheid),
               typeof post.herkomst === "string" && post.herkomst ? reasonText(post.herkomst) : "—",
@@ -860,7 +868,8 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
       {run.k_e_zoekinterval_bron && <Provenance value={run.k_e_zoekinterval_bron} money={money} />}
       <h4>Openingswaarden</h4>
       <dl className="analysis-fields">{Object.entries(run.opening).map(([key, value]) => <div key={key}>
-        <dt>{nameOf(key)}</dt><dd><Facts value={value} field={key} money={money} />
+        <dt>{nameOf(key)}{openingDate(run, `opening.${key}`) && <small className="analysis-post-date muted">
+          per {openingDate(run, `opening.${key}`)}{doc(run.openingsdatum).soort === "boekjaareinde" ? ", laatste boekjaareinde" : ""}</small>}</dt><dd><Facts value={value} field={key} money={money} />
           <Provenance value={doc(run.openingsherkomst[key])} money={money} /></dd>
       </div>)}</dl>
       <h4>Multiples van P[H] in Basis</h4>

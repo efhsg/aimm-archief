@@ -1119,6 +1119,7 @@ export interface components {
             kasbrugtoets?: components["schemas"]["AnalyseDocument"] | null;
             /** Beslissende Lacunes */
             beslissende_lacunes?: components["schemas"]["Voorbehoud"][] | null;
+            openingsdatum?: components["schemas"]["AnalyseDocument"] | null;
         };
         AnalyseDocument: {
             [key: string]: components["schemas"]["JsonValue"];
