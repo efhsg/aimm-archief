@@ -35,9 +35,9 @@ leases tegen € 18,403 mrd in de run.
 5. **Nieuwe analyse.** Op een nieuwer snapshot verwijzen `opening.cash`, `opening.bruto_schuld` en
    `opening.werkkapitaal` die AIMM vulde of die naar het oude snapshot verwezen, naar de openingsdatum van het nieuwe
    snapshot, zoals nu `p0` en `opening.aandelen`; getallen van de agent blijven staan.
-6. **Zichtbaar.** De analyse levert `opening`: datum, soort (`kwartaal` of `boekjaareinde`) en welke posten AIMM daaruit
-   vulde. Analyse en rapport tonen ‘per {datum}’ alleen bij die posten, in de weergave; `broncontrole.py` en de
-   uitvoer veranderen niet.
+6. **Zichtbaar.** De analyse levert in `openingsdatum` de datum, soort (`kwartaal` of `boekjaareinde`) en welke posten
+   AIMM daaruit vulde. Analyse en rapport tonen ‘per {datum}’ alleen bij die posten, in de weergave;
+   `broncontrole.py` en de uitvoer veranderen niet.
 7. **Wat Erwin ziet.** Na **Eerste analyse opstellen** en **Rapport maken** staan kas, schuld en werkkapitaal per de
    laatste kwartaaldatum (Ahold: 30 sep 2026) in broncontrole en openingswaarden, en geen voorbehoud over gemengde
    openingsdatums.
@@ -49,7 +49,7 @@ leases tegen € 18,403 mrd in de run.
 - **Opening.** Eén test: weggelaten posten krijgen de kwartaalwaarden en een agentwaarde blijft; bij `operationeel`
   blijft de schuld open. Eén test: een nieuwe analyse op een nieuwer snapshot verwijst naar de nieuwe openingsdatum.
 - Bestaande tests voor jaareinden en `with_gross_debt` blijven groen. `sh scripts/check.sh`, `sh scripts/api-types.sh`
-  (zonder verschil) en `sh scripts/verify-invoerbehoud.sh` slagen; `scripts/invoerbehoud.mjs` kent `opening`.
+  (zonder verschil) en `sh scripts/verify-invoerbehoud.sh` slagen; `scripts/invoerbehoud.mjs` kent `openingsdatum`.
 - Registreer `33-opening-op-de-peildatum` bij de ketenstap `eersteanalyse`.
 
 ## Beoordeelbare acceptatie
