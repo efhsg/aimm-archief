@@ -127,3 +127,23 @@ volledige koppeling. Een kopie van de selector op de paden van
 `deletion`. Zonder dat pad noemt de selector alleen `check.sh` en de integratiesuite, zonder
 `verify-invoerbehoud` en zonder `verify-f2.6`. `verify-invoerbehoud.sh`, `check.sh` en de
 integratiesuite zijn in deze stap niet gedraaid.
+
+### Herstel R1-F2 en R1-F3
+
+**R1-F2.** Geschonden regel: de selector start `verify-invoerbehoud` bij de componenten van
+proef 1 en 2 (Gewenst gedrag 1). Die proeven lopen ook door `security-confirmation.tsx` (open
+keuzeformulier), `security-dossier.tsx` (herlezen na ontgrendelen), `security-notes.tsx`
+(notitieopslag), `security-documents.tsx` (de 401-poll) en `company-data.tsx` (start van de
+herlezing). Wijziging: die vijf paden staan nu in de koppeling van `scripts/verify-select.sh`.
+Bewijs: een kopie van de selector selecteert `verify-invoerbehoud` voor elk van de vijf paden
+apart. Op de paden van run 302 zonder `scripts/invoerbehoud.mjs` noemt ze nog steeds alleen
+`check.sh` en de integratiesuite. `verify-select.sh --check` meldt een volledige koppeling.
+
+**R1-F3.** Geschonden regel: per rekenregel één normaal en één faalgeval (`testing.md`). Het
+financieringstekort na databaseopslag (dividendvloer 7 per aandeel, tekort 872872012, zichtbaar
+in het analysedetail) had na het snoeien geen integratiegeval meer. Wijziging: het geval
+`tekort` van `test_dividendschaal_via_api_en_opslag` staat weer in de test, met dezelfde
+controles op `run.uitvoer` en het analysedetail. Deze test is nu gelijk aan die op `80452aa`.
+`test_replay_4635` blijft weg, want het controleerde hetzelfde tekort. De telling hierboven
+wordt 9 testgevallen minder. `ruff format --check`, `ruff check` en `mypy` slagen; de test zelf
+draaide in deze stap niet.

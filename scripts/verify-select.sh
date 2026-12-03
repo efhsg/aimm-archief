@@ -54,6 +54,11 @@ frontend/src/components/note-editor.tsx      verify-invoerbehoud
 frontend/src/components/document-reader.tsx  verify-invoerbehoud
 frontend/src/components/lock-state.tsx       verify-invoerbehoud
 frontend/src/components/unlock-form.tsx      verify-invoerbehoud
+frontend/src/components/security-confirmation.tsx    verify-invoerbehoud
+frontend/src/components/security-dossier.tsx         verify-invoerbehoud
+frontend/src/components/security-notes.tsx           verify-invoerbehoud
+frontend/src/components/security-documents.tsx       verify-invoerbehoud
+frontend/src/components/company-data.tsx             verify-invoerbehoud
 frontend/src/lib/api-client.ts               verify-invoerbehoud
 '
 

@@ -650,7 +650,7 @@ def test_replay_promptinterval_via_eerste_analyse(
     _toets_gewogen_omslag(run, snapshotwaarden, profiel)
 
 
-@pytest.mark.parametrize("pad", ["fout", "herstel"])
+@pytest.mark.parametrize("pad", ["fout", "herstel", "tekort"])
 def test_dividendschaal_via_api_en_opslag(
     app_runtime: Runtime, test_database_url: str, pad: str
 ) -> None:
@@ -661,6 +661,10 @@ def test_dividendschaal_via_api_en_opslag(
     for scenario in cast(list[Document], fout["scenarios"]):
         for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
             jaar["dividendvloer"] = {"waarde": 1000000000, "eenheid": "bedrag_per_aandeel"}
+    if pad == "tekort":
+        for scenario in cast(list[Document], data["scenarios"]):
+            for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
+                jaar["dividendvloer"] = {"waarde": "7", "eenheid": "bedrag_per_aandeel"}
     schrijver = Schrijver(
         leveringen=[fout] if pad == "fout" else [fout, wijzigingen(), dividendwijzigingen(data)]
     )
@@ -686,10 +690,17 @@ def test_dividendschaal_via_api_en_opslag(
         for scenario in scenarios:
             liquiditeit = cast(list[Document], scenario["liquiditeit"])
             assert len(liquiditeit) == 6
-            assert all(p["soort"] == "toereikend" for p in liquiditeit)
+            if pad == "tekort":
+                assert liquiditeit[1]["soort"] == "financieringstekort"
+                assert liquiditeit[1]["tekort"] == Decimal(872872012)
+            else:
+                assert all(p["soort"] == "toereikend" for p in liquiditeit)
     detail = client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS)
     assert detail.status_code == 200 and len(detail.json()["scenarios"]) == 4
-    assert detail.json()["samenvatting"]["irr"]["waarde"] is not None
+    if pad == "tekort":
+        assert "financieringstekort" in detail.text and "872872012" in detail.text
+    else:
+        assert detail.json()["samenvatting"]["irr"]["waarde"] is not None
 
 
 @pytest.mark.parametrize("weigeringen", [0, 3])
