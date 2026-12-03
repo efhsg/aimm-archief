@@ -23,6 +23,7 @@
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
 import { chromium, expect } from "@playwright/test";
+const longSource = "Jaarverslag_2025_Koninklijke_Ahold_Delhaize_NV_volledige_toelichting_leningen_en_convenanten.pdf, p. 112";
 
 const base = process.env.E2E_BASE_URL;
 const target = process.env.E2E_WEB_TARGET;
@@ -449,7 +450,7 @@ async function analysis(page) {
   // Onderbouwing en een lopend advies opent Advies met de knop uit.
   extras.set(r11.id, { modelzone: off, kasrendement_j1: { waarde: "0.041", status: "bruikbaar", redenen: [] },
     kasbrugtoets: { status: "afwijkend", duiding: "verklaard", boekjaar: "2025", waarde: "1", redenen: ["Eenmalige belastingbetaling."], rijen: [] },
-    beslissende_lacunes: [{ tekst: "Herfinancieringsvoorwaarden onbekend.", bron: "Jaarverslag 2025, p. 112" }],
+    beslissende_lacunes: [{ tekst: "Herfinancieringsvoorwaarden onbekend.", bron: longSource }],
     // R1-F1/F3: conditionele waarden blijven zichtbaar met status en reden.
     stress: { verlies_p0: conditioneel("0.40", "Buffertekort in jaar 2.") },
     scenarios: [{ rol: "negatief", gewicht: "0.25", irr: conditioneel("-0.10", "Buffertekort in jaar 2."), liquiditeit: [] }],
@@ -479,7 +480,14 @@ async function analysis(page) {
   const reservations = region.locator("details.analysis-sub", { has: page.locator("summary", { hasText: /^Voorbehouden$/ }) });
   await reservations.locator("summary").click();
   await expect(reservations.locator("li")).toContainText("Herfinancieringsvoorwaarden onbekend.");
-  await expect(reservations.locator("li small")).toHaveText("Jaarverslag 2025, p. 112");
+  await expect(reservations.locator("li small")).toHaveText(longSource);
+  // R1-F4: een lange bestandsnaam breekt op 375 px af en blijft volledig.
+  await page.setViewportSize({ width: 375, height: 812 });
+  const sourceBox = await reservations.locator("li small").boundingBox();
+  const regionBox = await region.boundingBox();
+  expect(sourceBox.x + sourceBox.width).toBeLessThanOrEqual(regionBox.x + regionBox.width + 0.5);
+  await expect(reservations.locator("li small")).toHaveText(longSource);
+  await page.setViewportSize({ width: 1280, height: 800 });
   const why = region.getByRole("button", { name: /^Waarom en wanneer omslaan/ });
   await why.click();
   const whyPart = region.locator(".returns");

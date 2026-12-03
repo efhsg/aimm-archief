@@ -2960,6 +2960,10 @@ button.link-quiet:hover {
   padding-inline-start: 1rem;
 }
 
+.analysis-values li {
+  overflow-wrap: anywhere;
+}
+
 .analysis-values small {
   font-size: var(--fs-2);
 }

@@ -243,6 +243,48 @@ def test_rapport_komt_met_lange_lacunes_en_toont_blokkadestatus(buffer: str) -> 
     assert render(schema8(invoer)).startswith(b"%PDF-")
 
 
+def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven() -> None:
+    """R1-F3: tien alternatieven met vier eigen bronnen en acht voorbehouden op de tekenlimiet
+    (twee regels elk) passen op p. 5; voorheen gaf dit 'inhoud past niet op pagina' (409)."""
+    lacunes = tuple(
+        Voorbehoud(
+            tekst=f"Voorbehoud {n} bij herfinanciering en dividendbeleid: " * 8,
+            bron="Jaarverslag 2025, p. 112, toelichting 21 over leningen en convenanten " * 2,
+        )
+        for n in range(1, 9)
+    )
+    data = schema8(replace(rapportinvoer(run_document(lacunes=lacunes)), aanbeveling=None))
+    view = data["audit_page"]["prepared"]
+    assert len(view["reservations"]) == 8
+    assert all(len(regel) > 280 for regel in view["reservations"])  # beide limieten benut
+    for nummer in range(1, 11):
+        view["rows"].append(
+            {
+                "provenance": "F",
+                "label": f"Staatsobligatie {nummer}",
+                "basis_label": f"Rendement tot aflossing [{20 + nummer % 4}]",
+                "kind": "point",
+                "point": 0.03,
+                "point_label": "3,00%",
+                "min": None,
+                "max": None,
+                "loss_share": None,
+                "loss_label": "—",
+                "worst_label": "—",
+                "center_label": "3,00%",
+            }
+        )
+    view["sources_view"] += [
+        {
+            "badge": "F",
+            "volledig": True,
+            "items": [{"id": 20 + i, "title": f"DSTA, staatsobligatie 203{i}, rendement op P0"}],
+        }
+        for i in range(4)
+    ]
+    assert render(data).startswith(b"%PDF-")
+
+
 @pytest.mark.parametrize("vak", ["bewijs", "bronnen", "volgtabel", "broncontrole"])
 def test_rapport_kort_tekst_ook_binnen_samengestelde_vakken_in(vak: str) -> None:
     data = schema8(rapportinvoer())
@@ -509,5 +551,7 @@ def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path:
         capture_output=True,
     ).stdout.decode()
     paginas = [" ".join(p.split()) for p in tekst.split("\f")]
-    assert "Vrije kasstroom" in paginas[1] and "rekenversie 11" in paginas[1]
+    assert (
+        "Vrije kasstroom" in paginas[1] and f"rekenversie {run.calculation_version}" in paginas[1]
+    )
     assert "Leaseaflossing" in paginas[3] and "verklaard" in paginas[3]

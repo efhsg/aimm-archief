@@ -107,7 +107,7 @@ def _draw(c: Any, view: Data) -> None:
     top = _reservations(view, p, top + 7)
     top = _risks(view, p, top + 7, risks_bottom)
     top = _sources(view, p, top + 7)
-    top = _glossary(view, p, top + 7)
+    top = _glossary(view, p, top + 7, footer_y - 10)
     if top + 10 > footer_y:
         raise ValueError("Verantwoording: inhoud past niet op pagina.")
     line(30, footer_y - 5, 565, footer_y - 5)
@@ -132,8 +132,12 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
         return float(left + (value - axis["low"]) / (axis["high"] - axis["low"]) * (right - left))
 
     rows = view["rows"]
-    first = top + 67
-    pitch = 33
+    # Vanaf zeven rijen een compacte rij (naam en basis op 7,5 pt) onder de kolomkoppen
+    # (twee regels, tot 41 pt), zodat voorbehouden en bronnen op dezelfde pagina passen.
+    compact = len(rows) > 6
+    first = top + (52 if compact else 67)
+    pitch = 21 if compact else 33
+    row_size = 7.5 if compact else 8.5
     stock_label = rows[0]["provenance"] + " · " + rows[0]["label"]
     stock_height = t(stock_label, 30, 0, 134, 8.5, True, maxh=68, min_size=7.5, measure=True)
     stock_raise = min(12.0, max(0.0, stock_height - 10.2))
@@ -168,9 +172,9 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
         if i == 0:
             height = t(label, 30, label_top, 134, 8.5, True, maxh=68, min_size=7.5)
         else:
-            height = t(label, 30, label_top, 130, 8.5, True, maxh=11)
-        basis_top = max(y + 6, label_top + height + 3.8)
-        t(row["basis_label"], 30, basis_top, 130, 8.5, color=MUTED, maxh=11)
+            height = t(label, 30, label_top, 130, row_size, True, maxh=row_size + 2.5)
+        basis_top = max(y + (3 if compact else 6), label_top + height + (1 if compact else 3.8))
+        t(row["basis_label"], 30, basis_top, 130, row_size, color=MUTED, maxh=row_size + 2.5)
         if row["kind"] == "stock":
             line(xx(row["min"]), y, xx(row["max"]), y, BLUE, 0.8, [1, 2])
             for point in row["points"]:
@@ -191,7 +195,15 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
                 box(xx(row["p10"]), y - 4, xx(row["p90"]) - xx(row["p10"]), 8, "#bbc5d2", 1)
             diamond(p, xx(row["mean"]), y)
         elif row["kind"] == "status":
-            t(row["status"], left, y - 5, right - left, 8.5, color=MUTED, maxh=22)
+            t(
+                row["status"],
+                left,
+                y - 5,
+                right - left,
+                8.5,
+                color=MUTED,
+                maxh=12 if compact else 22,
+            )
         else:
             p.dot(
                 xx(row["point"]),
@@ -283,7 +295,7 @@ def _reservations(view: Data, p: Drawing, top: float) -> float:
     t("VERANTWOORDING · Voorbehouden", 30, top, 535, 10.5, True, BLUE, maxh=16)
     y = top + 17
     for row in rows:
-        y += t(row, 30, y, 535, 7.5, maxh=text_height(p, row, 535, size=7.5)) + 2
+        y += t(row, 30, y, 535, 7.5, maxh=text_height(p, row, 535, size=7.5)) + 1
     more = view.get("reservations_more")
     if more:
         y += t(more, 30, y, 535, 7.5, color=MUTED, maxh=10) + 2
@@ -389,11 +401,17 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
     t = p.text
     t("F/O · Bronnen en vindplaatsen", 30, top, 190, 10.5, True, maxh=16)
     y = top + 20
-    for row in view["sources_view"]:
-        if row.get("volledig"):
-            label = _source_label(row)
-            height = text_height(p, label, 535, size=SOURCE_SIZE)
-            y += t(label, 30, y, 535, SOURCE_SIZE, color=MUTED, maxh=height) + 3
+    # Volledige bronnen staan onverkort in twee kolommen; een losse laatste bron krijgt de
+    # volle breedte. Elke rij schuift door met haar hoogste titel.
+    full = [_source_label(row) for row in view["sources_view"] if row.get("volledig")]
+    for index in range(0, len(full), 2):
+        pair = full[index : index + 2]
+        width = 262 if len(pair) == 2 else 535
+        heights = [
+            t(label, 30 + col * 273, y, width, SOURCE_SIZE, color=MUTED, maxh=10000)
+            for col, label in enumerate(pair)
+        ]
+        y += max(heights) + 3
     single = [
         (row, _source_label(row))
         for row in view["sources_view"]
@@ -440,10 +458,18 @@ def _sources(view: Data, p: Drawing, top: float) -> float:
     return float(y)
 
 
-def _glossary(view: Data, p: Drawing, top: float) -> float:
+def _glossary(view: Data, p: Drawing, top: float, bottom: float | None = None) -> float:
+    """Begrippen in twee kolommen; alleen bij een volle pagina één regel per begrip."""
     p.text("Begrippen", 30, top, 535, 10.5, True, maxh=15)
     entries = [(r["term"], r["definition"]) for r in view["glossary"]]
-    return _two_columns(p, top + 17, entries, size=SOURCE_SIZE)
+    maxh = 30.0
+    if bottom is not None:
+        draft = Drawing(scratch_canvas(), left_bound=30, right_bound=565, glyphs=GLYPHS)
+        if _two_columns(draft, top + 17, entries, size=SOURCE_SIZE) > bottom:
+            rows = (len(entries) + 1) // 2
+            line = SOURCE_SIZE * 1.2
+            maxh = max(line, min(maxh, (bottom - top - 17) / max(rows, 1) - 3))
+    return _two_columns(p, top + 17, entries, size=SOURCE_SIZE, maxh=maxh)
 
 
 def _two_columns(
@@ -452,8 +478,10 @@ def _two_columns(
     entries: list[tuple[str, str]],
     *,
     size: float = 8.5,
+    maxh: float = 30,
 ) -> float:
-    """Iedere rij schuift door met de hoogte van haar langste alinea."""
+    """Iedere rij schuift door met de hoogte van haar langste alinea; een te lange alinea
+    houdt bij inkorten haar begrip."""
     for index in range(0, len(entries), 2):
         heights = []
         for col, (label, detail) in enumerate(entries[index : index + 2]):
@@ -464,8 +492,9 @@ def _two_columns(
                 top,
                 262,
                 size,
-                maxh=30,
+                maxh=maxh,
                 markup=True,
+                fallback="<b>" + escape(label) + "</b> …",
             )
             heights.append(height)
         top += max(heights) + 3

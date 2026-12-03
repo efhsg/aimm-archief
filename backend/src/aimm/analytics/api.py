@@ -492,6 +492,11 @@ def _bereken_scenario(
     )
 
 
+def _zonder_voorbehouden(invoer: Invoer) -> Invoer:
+    """Voorbehouden staan alleen in de opgeloste invoer, niet in een uitkomst (spec 32)."""
+    return replace(invoer, beslissende_lacunes=())
+
+
 def _groeivariant(scenario: Scenario, groei: Decimal) -> Scenario:
     """A.11: zet uniforme groei, met behoud van de marge-, capex- en WC-ratio's."""
     return replace(
@@ -519,7 +524,7 @@ def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Omgekeer
     if not oplossingen:
         return OmgekeerdeToets(
             interval=interval,
-            vaste_invoer=invoer,
+            vaste_invoer=_zonder_voorbehouden(invoer),
             aantal_oplossingen=0,
             omzetgroei=Maat(None, "onbeschikbaar", ("geen oplossing in het interval",)),
             terugrekening=None,
@@ -534,7 +539,7 @@ def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Omgekeer
     status, redenen = financieringsstatus(oplossing.pad)
     return OmgekeerdeToets(
         interval=interval,
-        vaste_invoer=invoer,
+        vaste_invoer=_zonder_voorbehouden(invoer),
         aantal_oplossingen=aantal,
         omzetgroei=kwalificeer(Maat(oplossing.groei, "bruikbaar", ()), status, redenen),
         terugrekening=oplossing.terugrekening,

@@ -15,6 +15,7 @@ from test_keuze_snapshot_integration import client, runtime
 from test_runopslag_integration import Analyse, _rij, analyse
 from test_waarneming_integration import _HEADERS
 
+from aimm.analytics.api import CALCULATION_VERSION
 from aimm.analytics.runs import json_tekst, lees_document
 from aimm.application.bootstrap import Runtime
 
@@ -86,7 +87,11 @@ def test_ongewijzigde_ahold_voorpagina_v6(
     assert "gevoeligheidsraster" not in bewaard["output"]
     voor = _rij(test_database_url, run)
     status, _, fout = analyse("herhaal", run)
-    assert status == 1 and "Opgeslagen rekenversie 6" in fout and "huidige rekenversie 11" in fout
+    assert (
+        status == 1
+        and "Opgeslagen rekenversie 6" in fout
+        and f"huidige rekenversie {CALCULATION_VERSION}" in fout
+    )
     response = client.get(
         f"/api/v1/securities/{effect}/analyses/{run}/rapport.pdf", headers=_HEADERS
     )

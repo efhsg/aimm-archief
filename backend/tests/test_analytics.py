@@ -476,6 +476,22 @@ def test_voorbehoud_staat_niet_in_redenen_van_uitkomsten() -> None:
     )
     assert not any(tekst in r for r in redenen), redenen
     assert uitkomst.gewogen.koopgrens == zonder.gewogen.koopgrens
+    # R1-F1: ook de omgekeerde toets kopieert ze niet, zonder en met oplossing.
+    oplosbaar = _invoer(
+        jaren=(replace(JAAR, ebitmarge=D(".20"), werkkapitaalratio=D(".10")),),
+        basis="capaciteit",
+    )
+    oplosbaar = replace(
+        oplosbaar,
+        opening=replace(OPENING, werkkapitaal=D(10)),
+        p0=D(230) / D("1.10"),
+        beslissende_lacunes=met.beslissende_lacunes,
+    )
+    gevonden = bereken(oplosbaar)
+    assert not uitkomst.omgekeerde_toets.aantal_oplossingen
+    assert gevonden.omgekeerde_toets.aantal_oplossingen
+    for uit in (uitkomst, gevonden):
+        assert tekst not in str(document_van(uit))
     assert all(c.status == "geslaagd" for s in uitkomst.scenarios for c in s.controles)
 
 

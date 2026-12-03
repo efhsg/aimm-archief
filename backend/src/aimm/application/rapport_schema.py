@@ -19,7 +19,11 @@ from uuid import UUID
 
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
-from aimm.application.analysis_read import verkoopsoort, voorbehouden
+from aimm.application.analysis_read import (
+    verkoopsoort,
+    voorbehouden,
+    zonder_oude_voorbehouden,
+)
 from aimm.application.use_cases import snapshot_boekjaren
 from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
 from aimm.evidence.actualiteit import due_in_window, periods_until
@@ -365,7 +369,7 @@ def _koersdatum(waarden: Document) -> date:
 
 
 def _context(invoer: Rapportinvoer) -> _Context:
-    run = invoer.run
+    run = zonder_oude_voorbehouden(invoer.run)
     uitvoer = run.uitvoer
     waarden = _object(run.opgeloste_invoer.get("waarden"), "waarden")
     herkomst = _object(run.opgeloste_invoer.get("herkomst"), "herkomst")

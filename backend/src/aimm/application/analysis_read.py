@@ -1,10 +1,10 @@
 """Leesprojecties voor het dossier en `aimm analyse toon`."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, cast
 from uuid import UUID
 
 from pydantic import GetPydanticSchema, JsonValue, PlainSerializer
@@ -218,6 +218,45 @@ def voorbehouden(waarden: Document) -> tuple[Voorbehoud, ...] | None:
         else:
             raise ValueError("Ongeldige beslissende_lacunes in bewaarde run")
     return tuple(items)
+
+
+_VOORBEHOUDEN_APART = 12  # vanaf deze rekenversie kopieert de kern geen voorbehouden
+
+
+def zonder_oude_voorbehouden(run: Run) -> Run:
+    """Weergave van een run vóór rekenversie 12 zonder de voorbehouden die de kern in redenen en
+    vaste invoer kopieerde; ze staan één keer onder Voorbehouden. De opgeslagen run blijft gelijk.
+    """
+    if run.calculation_version >= _VOORBEHOUDEN_APART:
+        return run
+    waarden = run.opgeloste_invoer.get("waarden")
+    teksten = {v.tekst for v in voorbehouden(waarden) or ()} if isinstance(waarden, dict) else set()
+    if not teksten:
+        return run
+
+    def kopie(reden: Json) -> bool:
+        return isinstance(reden, str) and (reden in teksten or reden.split(": ", 1)[-1] in teksten)
+
+    def schoon(waarde: Json) -> Json:
+        if isinstance(waarde, list):
+            return [schoon(item) for item in waarde]
+        if not isinstance(waarde, dict):
+            return waarde
+        uit: Document = {}
+        for sleutel, item in waarde.items():
+            if sleutel == "beslissende_lacunes":
+                uit[sleutel] = []
+            elif sleutel == "redenen" and isinstance(item, list):
+                over: list[Json] = [r for r in item if not kopie(r)]
+                # Een status die alleen op voorbehouden rustte, houdt een verwijzing als reden.
+                if item and not over and waarde.get("status") not in (None, "bruikbaar"):
+                    over = ["Op grond van de voorbehouden; zie Voorbehouden."]
+                uit[sleutel] = over
+            else:
+                uit[sleutel] = schoon(item)
+        return uit
+
+    return replace(run, uitvoer=cast(Document, schoon(run.uitvoer)))
 
 
 def _getal(waarde: Json) -> Decimal:
@@ -476,6 +515,7 @@ def analyses(open_dossier: OpenDossier, effect_id: UUID) -> tuple[AnalyseSamenva
         vastgelegd = {s.id: s.recorded_at for s in dossier.evidence.snapshots(security.company_id)}
         runs = dossier.analytics.voor_effect(effect_id)
         nummers = analysenummers(runs)
+        runs = tuple(map(zonder_oude_voorbehouden, runs))
         per_id = {run.id: run for run in runs}
         run_ids = tuple(per_id)
         uitkomsten = dossier.equity_intelligence.latest_outcomes(run_ids)
@@ -548,7 +588,7 @@ def _broncontrole_voor_analyse(run: Run, basislijnpaden: set[str]) -> Document |
 
 def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None = None) -> Analyse:
     """Bouw het antwoord binnen de transactie van de aanroeper."""
-    run = dossier_run(dossier, run_id, effect_id)
+    run = zonder_oude_voorbehouden(dossier_run(dossier, run_id, effect_id))
     # Lees beslissingen eerst: elk zichtbaar advies-ID moet ook in het vervolgresultaat staan.
     beslissingen = dossier.equity_intelligence.decisions(run_id) if effect_id else ()
     aanbevelingen = dossier.equity_intelligence.recommendations(run_id) if effect_id else ()

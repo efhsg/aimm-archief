@@ -818,6 +818,9 @@ def test_analyse_verbergt_alleen_gelijke_werkkapitaalreden_zonder_runmutatie(
 
 def test_analyse_levert_kasdocumenten_en_voorbehouden_alleen_vanaf_hun_versie() -> None:
     env, data = basislijnproef()
+    data["beslissende_lacunes"] = [
+        {"tekst": "Herfinanciering 2027 onbekend.", "bron": "Proefjaarverslag p. 10"}
+    ]
     env.uitvoer = [data]
     env.voer_uit()
     run = env.runs[0]
