@@ -17,6 +17,7 @@ from uuid import uuid4
 import pytest
 from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
 from test_eerste_analyse import (
+    ahold_rapportproef,
     basislijnproef,
     rapportantwoorden,
 )
@@ -30,11 +31,6 @@ from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.rapport_schema import schema8
 from aimm.report import cover, render
 from aimm.report.canvas import Drawing, fit_paragraph
-
-
-def _gevoeligheden(invoer: Any) -> list[dict[str, Any]]:
-    """De gevoeligheden met hun aannametekst, zoals de volgtabel van p. 2 ze toont."""
-    return rapport_schema._gevoeligheden(rapport_schema._context(invoer))
 
 
 def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
@@ -226,11 +222,20 @@ def test_rapport_kort_tekst_ook_binnen_samengestelde_vakken_in(vak: str) -> None
     assert render(data).startswith(b"%PDF-")
 
 
-def _bronnen(data: dict[str, Any]) -> dict[int, dict[str, Any]]:
-    return {b["id"]: b for b in data["sources7"]}
-
-
-_LEVERING = "0b2f6c1e-5d3a-4e58-9c57-3f1a2b4c5d6e"
+def test_dividendbron_na_koersdatum_valt_af_en_jaardividend_blijft() -> None:
+    env, data = ahold_rapportproef()
+    env.uitvoer = rapportantwoorden(data)
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    run = env.runs[-1]
+    rendement = cast(Document, cast(Document, run.uitvoer["uitkeringsrendement"])["dividend"])
+    assert rendement["status"] == "niet van toepassing"
+    assert "uiterlijk op de koersdatum" in str(rendement["redenen"])
+    rapportdata = schema8(
+        replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None)
+    )
+    assert rapportdata["cover"]["payout"]["dividend"] is None
+    assert rapportdata["cover"]["payout"]["dividend_paid_label"] == "€1.070.000.000,00"
 
 
 def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.MonkeyPatch) -> None:
