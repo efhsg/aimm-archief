@@ -332,19 +332,29 @@ def _kies_jaaromzet(
     fouten: list[str],
 ) -> None:
     """Na de validatie: de omzet van het laatste boekjaar met haar eigen herkomst, ook tegenover
-    een getal van de agent of een geldige verwijzing naar een ouder jaar; een ongeldige
-    verwijzing blijft een fout. De reden blijft alleen bij een verwijzing (zoals die van een
-    nieuwe analyse)."""
+    een geldig getal van de agent of een geldige verwijzing naar een ouder jaar; ongeldige
+    invoer (zoals `null` of een ontbrekende periode) blijft een fout. De reden blijft alleen bij
+    een verwijzing naar diezelfde waarneming (zoals die van een nieuwe analyse)."""
     if item is None or any(f.startswith("opening.omzet") for f in fouten):
         return
+    try:
+        _decimaal(opening.get("omzet"), "opening.omzet")
+    except ValueError as fout:
+        fouten.append(str(fout))
+        return
     eigen = herkomst.get("opening.omzet")
-    verwezen = isinstance(eigen, dict) and "verwijzing" in eigen
+    verwijzing = eigen.get("verwijzing") if isinstance(eigen, dict) else None
+    zelfde = (
+        isinstance(verwijzing, dict)
+        and item.periode is not None
+        and verwijzing.get("periode") in (item.periode, item.periode.get("label"))
+    )
     opening["omzet"] = item.waarde
     gegevens: Document = {
         "verwijzing": {"snapshot": "netto_omzet", "periode": item.periode},
         **item.herkomst,
     }
-    if verwezen and reden is not None:
+    if zelfde and reden is not None:
         gegevens["reden"] = reden
     herkomst["opening.omzet"] = gegevens
 
@@ -406,9 +416,12 @@ def _vul_opening_in(
     return {"datum": dag, "soort": start.soort, "posten": gevuld}
 
 
-def _terugvalvoorbehoud(waarden: Document, start: Openingsdatum, gevuld: list[Json]) -> None:
+def _terugvalvoorbehoud(
+    waarden: Document, start: Openingsdatum, gevuld: list[Json], herkomst: Document
+) -> None:
     """Spec 33: bij een terugval op het boekjaareinde één voorbehoud vooraan de lijst, met de
-    reden; het noemt alleen de posten die AIMM daaruit vulde."""
+    reden; het noemt alleen de posten die AIMM daaruit vulde, en een behouden
+    werkkapitaalverwijzing als het werkkapitaal daar onberekenbaar is (resultaat 5)."""
     if start.reden is None or start.datum is None:
         return
     posten = [_POSTNAMEN[str(p)] for p in gevuld]
@@ -417,6 +430,14 @@ def _terugvalvoorbehoud(waarden: Document, start: Openingsdatum, gevuld: list[Js
         if posten
         else "de opening volgt de eigen waarden"
     )
+    werkkapitaal = herkomst.get("opening.werkkapitaal")
+    if (
+        start.werkkapitaal() is None
+        and isinstance(werkkapitaal, dict)
+        and "verwijzing" in werkkapitaal
+    ):
+        verwijzing = json_tekst(werkkapitaal["verwijzing"])
+        vervolg += f"; werkkapitaal is daar onberekenbaar en behoudt de verwijzing {verwijzing}"
     voorbehoud: Json = {
         "tekst": f"Geen kwartaalopening ({start.reden}); {vervolg}.",
         "bron": "Snapshot, laatste boekjaareinde",
@@ -439,13 +460,8 @@ def _vul_in(
     jaaromzet = _jaaromzet(snapshot)
     openingsveld = _vul_opening_in(waarden, opening, start, herkomst)
     gevuld = cast(list[Json], openingsveld["posten"])
-    # Spec 33: een getal van de agent voor de omzet wijkt voor de jaaromzet; een verwijzing
-    # wordt eerst gevalideerd en een weggelaten omzet blijft ontbrekende invoer.
-    eigen_omzet = (
-        jaaromzet is not None and "omzet" in opening and not is_verwijzing(opening["omzet"])
-    )
-    overslaan = {*gevuld, *(["opening.omzet"] if eigen_omzet else [])}
-    for pad in [p for p in _EENHEDEN if p not in overslaan]:
+    # Spec 33: de omzetinvoer wordt eerst gevalideerd; daarna wijkt zij voor de jaaromzet.
+    for pad in [p for p in _EENHEDEN if p not in gevuld]:
         object_, veld = (waarden, pad) if pad == "p0" else (opening, pad.removeprefix("opening."))
         waarde = object_.get(veld)
         reden = redenen.get(pad)
@@ -476,7 +492,7 @@ def _vul_in(
                 herkomst["peildatum"] = gegevens
         herkomst[pad] = gegevens
     _kies_jaaromzet(opening, jaaromzet, herkomst, redenen.get("opening.omzet"), fouten)
-    _terugvalvoorbehoud(waarden, start, gevuld)
+    _terugvalvoorbehoud(waarden, start, gevuld, herkomst)
     if fouten:
         raise ValueError("\n".join(fouten))
     return herkomst, openingsveld

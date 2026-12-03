@@ -8,6 +8,7 @@ een ouder boekjaar en een nieuwe analyse die op de oude openingsdatum blijft sta
 """
 
 import json
+from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Context, Decimal, localcontext
@@ -19,7 +20,7 @@ from test_basislijn import boekjaar
 from test_evidence_normalization import fundamentals_payload
 from test_marktinvoer import EINDE, PROFIEL, P, aannames
 
-from aimm.analytics.run_contracts import Document, Run, SnapshotGetal, SnapshotInvoer
+from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 from aimm.analytics.runs import los_op
 from aimm.analytics.snapshotvariant import snapshotvariant
 from aimm.evidence.completeness import (
@@ -67,7 +68,7 @@ def _kwartaalrij(concept: str, key: date, value: Decimal) -> SourceValue:
 
 @pytest.mark.parametrize("geval", ["geldig", "leveranciersnul", "laatste_onvolledig"])
 def test_bronregel_kwartaalbalans_of_terugval(geval: str) -> None:
-    # Een compleet eerder kwartaal en de Q4-sleutel van het boekjaareinde tellen nooit.
+    # Een compleet eerder kwartaal en de oudere Q4-sleutel van 31 december tellen niet.
     rijen = [_kwartaalrij(c, VORIG_KWARTAAL, v) for c, v in AHOLD_Q3.items()]
     rijen.append(_kwartaalrij("liquide_middelen", date(2025, 12, 31), D(1)))
     if geval == "laatste_onvolledig":  # 30 september draagt alleen eigen vermogen
@@ -134,6 +135,20 @@ def test_bronregel_kwartaalbalans_of_terugval(geval: str) -> None:
     eerste, *rest = invoer.beslissende_lacunes
     assert "de peildatum is het boekjaareinde" in eerste.tekst
     assert not any("kwartaalopening" in v.tekst for v in rest)
+
+
+def test_q4_sleutel_na_een_boekjaareinde_op_28_december_is_de_opening() -> None:
+    """R3-F1: boekjaareinde 28 december 2025, peildatum 5 januari 2026, vijf geldige posten op
+    de EODHD-sleutel 31 december 2025: die sleutel is de openingsdatum."""
+    peildatum, q4 = date(2026, 1, 5), date(2025, 12, 31)
+    rijen = [_kwartaalrij(c, q4, v) for c, v in AHOLD_Q3.items()]
+    waarden, uitspraken = opening_values((Y2025,), rijen, peildatum)
+    assert uitspraken == ()
+    assert {v.concept: v.value for v in waarden} == AHOLD_Q3
+    assert {(s.source, s.on_date) for v in waarden for s in v.sources} == {("eodhd", q4)}
+    # Een sleutel op het boekjaareinde zelf telt niet.
+    eind = [_kwartaalrij(c, EINDE, v) for c, v in AHOLD_Q3.items()]
+    assert opening_values((Y2025,), eind, peildatum)[0] == ()
 
 
 @pytest.mark.parametrize("geval", ["alleen_totaal", "schuld_zonder_valuta", "schuld_na"])
@@ -252,7 +267,10 @@ def test_opening_omzet_is_het_laatste_boekjaar() -> None:
     )
     snapshot = replace(snapshot, waarden=(*snapshot.waarden, jaar_2024))
     eerder: list[Document] = [
-        {"snapshot": "netto_omzet", "periode": "2024"},
+        {
+            "waarde": {"snapshot": "netto_omzet", "periode": "2024"},
+            "reden": "ESEF 2024, € 89,354 mrd",
+        },
         {"waarde": "89354000000", "reden": "Eigen omzet"},
     ]
     for omzet in eerder:
@@ -263,12 +281,19 @@ def test_opening_omzet_is_het_laatste_boekjaar() -> None:
         herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.omzet"])
         verwijzing = cast(Document, herkomst["verwijzing"])
         assert cast(Document, verwijzing["periode"])["label"] == "2025"
-        assert "reden" not in herkomst
+        assert "reden" not in herkomst  # de bronreden van 2024 vervalt (R3-F5)
 
-    # Een ontbrekende periode blijft een fout vóór opslag (Ahold-ketenproef).
-    cast(Document, data["opening"])["omzet"] = {"snapshot": "netto_omzet", "periode": "2026"}
-    with pytest.raises(ValueError, match=r"opening\.omzet: .*2026.* ontbreekt"):
-        los_op(data, snapshot, PROFIEL)
+    # R3-F4: ongeldige invoer blijft een fout vóór opslag, ook met jaaromzet: een ontbrekende
+    # periode (Ahold-ketenproef) en `null`, met of zonder reden.
+    ongeldige: list[tuple[Json, str]] = [
+        ({"snapshot": "netto_omzet", "periode": "2026"}, r"opening\.omzet: .*2026.* ontbreekt"),
+        (None, r"opening\.omzet vereist een aanname met reden"),
+        ({"waarde": None, "reden": "Leeg"}, r"opening\.omzet vereist een eindig getal"),
+    ]
+    for ongeldig, fout in ongeldige:
+        cast(Document, data["opening"])["omzet"] = ongeldig
+        with pytest.raises(ValueError, match=fout):
+            los_op(data, snapshot, PROFIEL)
 
     # Zonder jaaromzet blijft het aannamespoor bruikbaar.
     zonder = replace(
@@ -285,8 +310,8 @@ def test_opening_omzet_is_het_laatste_boekjaar() -> None:
     assert cast(Document, opgelost["herkomst"])["opening.omzet"] == {"reden": "Eigen omzet"}
 
 
-@pytest.mark.parametrize("leases", ["financiering", "operationeel"])
-def test_nieuwe_analyse_verwijst_naar_de_nieuwe_openingsdatum(leases: str) -> None:
+def _ouder(leases: str) -> Run:
+    """Een ouderrun op het boekjaareinde 2025 met verwijzingen voor kas, werkkapitaal en schuld."""
     oud = boekjaar()  # Zonder kwartaalbalans: de ouder opent op het boekjaareinde.
     aanname = _zonder_opening(aannames())
     cast(Document, aanname["methode"])["leases"] = leases
@@ -297,10 +322,14 @@ def test_nieuwe_analyse_verwijst_naar_de_nieuwe_openingsdatum(leases: str) -> No
     aanname["p0"] = {"snapshot": "slotkoers", "datum": P.isoformat()}
     _, opgelost = los_op(aanname, oud, PROFIEL)
     assert cast(Document, opgelost["openingsdatum"])["datum"] == EINDE.isoformat()
-    ouder = Run(
+    return Run(
         uuid4(), uuid4(), oud.id, None, aanname, opgelost, {}, 12, "3.0", "", datetime.now(UTC)
     )
 
+
+@pytest.mark.parametrize("leases", ["financiering", "operationeel"])
+def test_nieuwe_analyse_verwijst_naar_de_nieuwe_openingsdatum(leases: str) -> None:
+    ouder = _ouder(leases)
     nieuw = kwartaalsnapshot()
     variant = snapshotvariant(ouder, nieuw)
     reden = f"Nieuwe analyse op snapshot {P}"
@@ -328,15 +357,87 @@ def test_nieuwe_analyse_verwijst_naar_de_nieuwe_openingsdatum(leases: str) -> No
     herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.cash"])
     assert herkomst["reden"] == reden
 
-    # R2-F3: valt het nieuwe snapshot terug zonder leveranciersschulden, dan wijst ook het
-    # werkkapitaal naar de openingsdatum en ontbreekt het; de voorraden van 2025 tellen niet.
-    jaar = boekjaar()
+
+@pytest.mark.parametrize("leases", ["financiering", "operationeel"])
+def test_nieuwe_analyse_bij_terugval_behoudt_geldige_werkkapitaalverwijzing(leases: str) -> None:
+    ouder = _ouder(leases)
+    # R3-F2/F3: het nieuwe snapshot valt terug op boekjaareinde 2026 zonder leveranciersschulden.
+    # Het onberekenbare werkkapitaal behoudt de geldige voorradenverwijzing van 2025, met haar
+    # herkomst en vermeld in het voorbehoud; bij operationele leases gaat de jaarschuld zonder
+    # leases naar het nieuwe boekjaareinde.
+    if leases == "operationeel":
+        schuld: Document = {"snapshot": "bruto_schuld_zonder_leases", "datum": EINDE.isoformat()}
+        aannames_ouder = deepcopy(ouder.aannames)
+        cast(Document, aannames_ouder["opening"])["bruto_schuld"] = schuld
+        ouder = replace(ouder, aannames=aannames_ouder)
+    jaar = _boekjaar_2026()
+    variant = snapshotvariant(ouder, jaar)
+    reden = f"Nieuwe analyse op snapshot {P_2027}"
+    opening = cast(Document, variant["opening"])
+    voorraad = {"snapshot": "voorraden", "datum": EINDE.isoformat()}
+    assert opening["werkkapitaal"] == voorraad
+    invoer, opgelost = los_op(variant, jaar, PROFIEL)
+    assert invoer.opening.werkkapitaal == D(4794000000)
+    herkomst_wk = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
+    assert herkomst_wk["verwijzing"] == voorraad
+    assert invoer.opening.cash == D(3600000000)
+    eerste = invoer.beslissende_lacunes[0]
+    assert "behoudt de verwijzing" in eerste.tekst and "voorraden" in eerste.tekst
+    posten = ["opening.cash"]
+    if leases == "operationeel":
+        nieuw_schuld = {"snapshot": "bruto_schuld_zonder_leases", "datum": EINDE_2026.isoformat()}
+        assert opening["bruto_schuld"] == {"waarde": nieuw_schuld, "reden": reden}
+        assert invoer.opening.bruto_schuld == D(17000000000)
+    else:
+        assert opening["bruto_schuld"] == {"waarde": {"snapshot": "openingsdatum"}, "reden": reden}
+        assert invoer.opening.bruto_schuld == D(19000000000)
+        posten.append("opening.bruto_schuld")
+    assert opgelost["openingsdatum"] == {
+        "datum": EINDE_2026.isoformat(),
+        "soort": "boekjaareinde",
+        "posten": posten,
+    }
+
+    # Een ongeldige verwijzing houdt het bestaande foutpad.
     zonder = replace(
         jaar,
-        id=uuid4(),
-        waarden=tuple(v for v in jaar.waarden if v.begrip != "schulden_aan_leveranciers"),
+        waarden=tuple(
+            v for v in jaar.waarden if not (v.begrip == "voorraden" and v.datum == EINDE)
+        ),
     )
-    variant = snapshotvariant(ouder, zonder)
-    assert cast(Document, variant["opening"])["werkkapitaal"] == naar_opening
-    with pytest.raises(ValueError, match=r"opening\.werkkapitaal ontbreekt"):
-        los_op(variant, zonder, PROFIEL)
+    with pytest.raises(ValueError, match=r"opening\.werkkapitaal: .*voorraden.* ontbreekt"):
+        los_op(snapshotvariant(ouder, zonder), zonder, PROFIEL)
+
+
+P_2027 = date(2027, 1, 15)
+EINDE_2026 = date(2026, 12, 27)
+
+
+def _boekjaar_2026() -> SnapshotInvoer:
+    """Boekjaar 2025 plus boekjaareinde 2026 zonder leveranciersschulden en zonder
+    kwartaalbalans; koers en aandelen op een peildatum in 2027."""
+    bron = boekjaar()
+    jaareinde = {
+        "liquide_middelen": D(3600000000),
+        "bruto_schuld_totaal": D(19000000000),
+        "voorraden": D(5000000000),
+        "handelsvorderingen": D(2700000000),
+        "bruto_schuld_zonder_leases": D(17000000000),
+    }
+    nieuw = (
+        *(
+            SnapshotGetal(begrip, None, EINDE_2026, waarde, "bedrag", {"valuta": "EUR"})
+            for begrip, waarde in jaareinde.items()
+        ),
+        SnapshotGetal(
+            "bruto_schuld_zonder_leases", None, EINDE, D(16000000000), "bedrag", {"valuta": "EUR"}
+        ),
+    )
+    verschoven = tuple(replace(v, datum=P_2027) if v.datum == P else v for v in bron.waarden)
+    return replace(
+        bron,
+        id=uuid4(),
+        peildatum=P_2027,
+        laatste_boekjaareinde=EINDE_2026,
+        waarden=verschoven + nieuw,
+    )

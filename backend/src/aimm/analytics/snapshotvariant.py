@@ -1,14 +1,14 @@
 # ruff: noqa: RUF001, RUF002, RUF003 — maalteken in de formule f × P0 × aandelen
 """Aannames voor een nieuwe analyse: de ouderrun op een ander snapshot (nieuwe-analyse).
 
-P0 en openingsaandelen verwijzen naar het gekozen snapshot. Een verwijzing van kas, bruto
-schuld of werkkapitaal wordt `OPENINGSVERWIJZING` (spec 33): `los_op` vult die post uit de
-openingsdatum van het gekozen snapshot, net als een weggelaten post; de schuld bij operationele
-leases en getallen van de agent blijven staan. Andere verwijzingen blijven staan en lossen
-opnieuw op voor dezelfde datum of periode. Een gewijzigde snapshotwaarde
-krijgt de reden `Nieuwe analyse op snapshot <peildatum>`. De beurswaarde volgt
-f × P0 × openingsaandelen met de macht van tien f die bij de ouder aansluit. Overige
-aannames blijven gelijk; weggelaten normen vult `los_op` uit het actuele beslisprofiel.
+P0 en openingsaandelen verwijzen naar het gekozen snapshot. Een verwijzing van kas, bruto schuld
+of werkkapitaal wordt `OPENINGSVERWIJZING` (spec 33): `los_op` vult die post uit de
+openingsdatum van het gekozen snapshot, net als een weggelaten post; zie `_herlaad_opening` voor
+onberekenbaar werkkapitaal en de schuld bij operationele leases. Andere verwijzingen blijven
+staan en lossen opnieuw op voor dezelfde datum of periode. Een gewijzigde snapshotwaarde krijgt
+de reden `Nieuwe analyse op snapshot <peildatum>`. De beurswaarde volgt f × P0 ×
+openingsaandelen met de macht van tien f die bij de ouder aansluit. Overige aannames blijven
+gelijk; weggelaten normen vult `los_op` uit het actuele beslisprofiel.
 Een weigering is een ValueError met begrip en reden.
 """
 
@@ -18,6 +18,7 @@ from decimal import Decimal
 from typing import cast
 
 from aimm.analytics._run_input import OPENINGSVERWIJZING, is_verwijzing
+from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.decision import _beurswaarde as beurswaardetoets
 from aimm.analytics.projection import controle
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
@@ -196,6 +197,31 @@ def _toets(
     return koers, aandelen
 
 
+def _herlaad_opening(
+    opening: Document, snapshot: SnapshotInvoer, *, operationeel: bool, reden: str
+) -> None:
+    """Spec 33, resultaat 5: kas, schuld en werkkapitaal die naar het oude snapshot verwezen,
+    lossen opnieuw op uit de openingsdatum van dit snapshot; getallen van de agent blijven.
+    Is werkkapitaal daar onberekenbaar, dan blijft de bestaande verwijzing (`los_op` lost haar
+    op met haar herkomst of meldt dat ze ongeldig is). Bij operationele leases gaat een
+    schuldverwijzing op datum naar dezelfde post op het nieuwe boekjaareinde, als die er is;
+    AIMM vult die schuld nooit uit de kwartaalschuld inclusief leases."""
+    start = openingsdatum(snapshot)
+    einde = snapshot.laatste_boekjaareinde
+    for veld in ("cash", "bruto_schuld", "werkkapitaal"):
+        verwijzing = _kern(opening.get(veld))
+        if not is_verwijzing(verwijzing):
+            continue
+        if veld == "bruto_schuld" and operationeel:
+            oud = _object(verwijzing)
+            nieuw: Document = {"snapshot": oud.get("snapshot"), "datum": str(einde)}
+            item = _vind(snapshot, nieuw) if einde and "datum" in oud else None
+            if item is not None and item.eenheid == "bedrag" and nieuw != oud:
+                opening[veld] = {"waarde": nieuw, "reden": reden}
+        elif veld != "werkkapitaal" or start.werkkapitaal() is not None:
+            opening[veld] = {"waarde": dict(OPENINGSVERWIJZING), "reden": reden}
+
+
 def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
     """Het aannamebestand van de nieuwe analyse; ValueError met begrip en reden bij weigering."""
     koers, aandelen = _toets(
@@ -214,15 +240,8 @@ def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
         "waarde": {"snapshot": "aandelen_uitstaand", "datum": dag},
         "reden": reden,
     }
-    # Spec 33: kas, schuld en werkkapitaal die naar het oude snapshot verwezen, lossen opnieuw
-    # op uit de openingsdatum van dit snapshot, ongeacht wat daar beschikbaar is; `los_op`
-    # meldt wat ontbreekt. Getallen van de agent en de schuld bij operationele leases blijven.
     operationeel = _kern(_object(_kern(aannames.get("methode"))).get("leases")) == "operationeel"
-    for veld in ("cash", "bruto_schuld", "werkkapitaal"):
-        if veld == "bruto_schuld" and operationeel:
-            continue
-        if is_verwijzing(_kern(opening.get(veld))):
-            opening[veld] = {"waarde": dict(OPENINGSVERWIJZING), "reden": reden}
+    _herlaad_opening(opening, snapshot, operationeel=operationeel, reden=reden)
     for pad in _HERLADEN:
         gevonden = _houder(aannames, pad)
         if gevonden is None:

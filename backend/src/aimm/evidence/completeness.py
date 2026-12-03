@@ -39,7 +39,7 @@ waarnemingen en de keuzes, voor het overzicht in het dossier.
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_KEYS
@@ -1150,14 +1150,14 @@ def opening_values(
     reference_date: date,
     balance_keys: Iterable[date] = (),
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
-    """De openingsdatum (spec 33): de nieuwste EODHD-kwartaalsleutel na het laatste
-    boekjaareinde (verder dan `EODHD_KEY_DAYS`, zodat de Q4-sleutel van dat jaareinde niet
-    telt) en uiterlijk op de peildatum. Zijn de vijf `OPENING_CONCEPTS` daar alle geldig
-    (dezelfde regels als de volledigheidscontrole), dan staan ze op de peildatum, met de
-    kwartaaldatum in de bron en als één bron (`bevestigd`, alleen EODHD), zoals de
-    aandelenstand. Anders geen waarden en per begrip een uitspraak `ontbrekend` met de
-    oorzaak: de analyse opent dan op het boekjaareinde. Zonder boekjaar vóór de
-    peildatum, of met de peildatum op een boekjaareinde, niets.
+    """De openingsdatum (spec 33): de nieuwste EODHD-kwartaalsleutel na het laatste boekjaareinde
+    (strikt erna, ook de Q4-sleutel 31 december na een einde op 28 december) en uiterlijk op de
+    peildatum; de jaaruitlijning van `_eodhd_links` blijft ongewijzigd. Zijn de vijf
+    `OPENING_CONCEPTS` daar alle geldig (dezelfde regels als de volledigheidscontrole), dan
+    staan ze op de peildatum, met de kwartaaldatum in de bron en als één bron (`bevestigd`,
+    alleen EODHD), zoals de aandelenstand. Anders geen waarden en per begrip een uitspraak
+    `ontbrekend` met de oorzaak: de analyse opent dan op het boekjaareinde. Zonder boekjaar vóór
+    de peildatum, of met de peildatum op een boekjaareinde, niets.
 
     `balance_keys` zijn de kwartaalsleutels van de balans in de levering, ook van rijen zonder
     genormaliseerde post: een nieuwere rij met alleen `totalAssets` telt dus als laatste balans."""
@@ -1169,7 +1169,7 @@ def opening_values(
     # Eerst de nieuwste sleutel van de hele kwartaalbalans, dan pas de vijf posten daarop: een
     # onvolledige laatste balans valt terug, ook als een eerder kwartaal compleet is.
     def allowed(key: date) -> bool:
-        return year_end + timedelta(days=EODHD_KEY_DAYS) < key <= reference_date
+        return year_end < key <= reference_date
 
     rows = [
         v
