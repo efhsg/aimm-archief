@@ -153,8 +153,8 @@ export function formatMultiple(value: string): string {
 }
 
 // De uitkomst van een handeling: één regel, met het tijdstip in de tekst.
-export function StatusLine({ children }: { children: ReactNode }) {
-  return <p role="status" className="status-line">{children}</p>;
+export function StatusLine({ children, id }: { children: ReactNode; id?: string }) {
+  return <p id={id} role="status" className="status-line">{children}</p>;
 }
 
 // Destructieve bevestiging: de kop als vraag, één zin over wat verdwijnt, eerst de veilige

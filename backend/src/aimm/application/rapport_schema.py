@@ -16,9 +16,11 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
+from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.analysis_read import (
     verkoopsoort,
     voorbehouden,
@@ -47,6 +49,7 @@ _KASDEFINITIE = (
     "en leasebetalingen."
 )
 GEEN_ADVIES = "GEEN ADVIES"
+_LOKAAL = ZoneInfo("Europe/Amsterdam")
 _MAANDEN = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
 _ROLLEN = {
     "negatief": "Negatief",
@@ -77,6 +80,8 @@ class Rapportinvoer:
     koersbereik: CloseRange | None = None
     kalender: tuple[FiscalPeriod, ...] = ()
     aanbeveling_aanwezig: bool = False
+    # De laatste aanbevelingsopdracht van de run; noemt de stand als er geen aanbeveling is.
+    opdracht: Aanbevelingsopdracht | None = None
 
 
 def ontbreekt(onderdeel: str, reden: str | None = None) -> str:
@@ -1844,11 +1849,16 @@ def _feiten(
 
 
 def _oordeelreden(ctx: _Context) -> str:
-    return (
-        "de aanbeveling is niet opgesteld"
-        if ctx.invoer.aanbeveling is None and not ctx.invoer.aanbeveling_aanwezig
-        else "de aanbeveling bevat hiervoor geen onderbouwing"
-    )
+    invoer = ctx.invoer
+    if invoer.aanbeveling is not None or invoer.aanbeveling_aanwezig:
+        return "de aanbeveling bevat hiervoor geen onderbouwing"
+    opdracht = invoer.opdracht
+    if opdracht is not None and opdracht.status == "bezig":
+        gestart = opdracht.gestart.astimezone(_LOKAAL)
+        return f"het advies wordt opgesteld (gestart {datum_kort(gestart.date())}, {gestart:%H:%M})"
+    if opdracht is not None and opdracht.status == "mislukt":
+        return f"het advies is mislukt: {opdracht.reden or 'reden onbekend'}"
+    return "de aanbeveling is niet opgesteld"
 
 
 def _oordeelregel(ctx: _Context, veld: str, naam: str) -> str:

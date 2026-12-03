@@ -1,10 +1,11 @@
 """Het vijfpagina-rapport van een opgeslagen analyse (R2): lezen, schema 8 en renderen.
 
 Dit is de enige adapter naar schema 8 van de rapportmodule. De use-case leest run, effect,
-snapshot (`snapshot_id` van de run), de nieuwste aanbeveling en de citaten met hun documenten
-in één korte leestransactie, en rendert daarna buiten elke transactie. Er wordt niets
-nagerekend: elke financiële waarde komt uit de opgeslagen run (rekenversie 5) of uit het
-snapshot; deze module rondt alleen af voor weergave, kiest teksten en meldt lacunes.
+snapshot (`snapshot_id` van de run), de nieuwste aanbeveling, de laatste aanbevelingsopdracht
+en de citaten met hun documenten in één korte leestransactie, en rendert daarna buiten elke
+transactie. Er wordt niets nagerekend: elke financiële waarde komt uit de opgeslagen run
+(rekenversie 5) of uit het snapshot; deze module rondt alleen af voor weergave, kiest teksten
+en meldt lacunes.
 """
 
 from uuid import UUID
@@ -33,6 +34,9 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
                 f"Rekenversie {run.calculation_version}: het rapport vereist rekenversie "
                 f"{RAPPORT_REKENVERSIE}. Maak een nieuwe analyse."
             )
+        # Eerst de opdracht: legt de adviesopdracht tussen beide lezingen aanbeveling en status
+        # `gereed` vast, dan ziet de tweede lezing die aanbeveling al.
+        opdracht = dossier.opdrachten.laatste(run.id) if dossier.opdrachten else None
         aanbevelingen = dossier.equity_intelligence.recommendations(run.id)
         # Zonder aanbeveling, of als de nieuwste geen onderbouwing heeft, volgt het rapport
         # de modelzone (M); een oudere onderbouwde aanbeveling telt dan niet.
@@ -54,6 +58,7 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
         koersbereik,
         kalender,
         aanbeveling_aanwezig=bool(aanbevelingen),
+        opdracht=opdracht,
     )
 
 
