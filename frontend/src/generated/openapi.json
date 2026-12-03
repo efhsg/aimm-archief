@@ -4527,6 +4527,16 @@
               }
             ],
             "title": "Beslissende Lacunes"
+          },
+          "openingsdatum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

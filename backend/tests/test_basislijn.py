@@ -94,6 +94,8 @@ def test_volledig_boekjaar_en_opgeloste_opening() -> None:
             "belastingtarief": D(649) / D(2895),
             "schuldrentevoet": D(815) / D(18403),
             "cashrentevoet": D(159) / D(3547),
+            "opening.cash": D(3547000000),
+            "opening.bruto_schuld": D(18403000000),
             "opening.werkkapitaal": D(-1457000000),
             "leaseaflossingsratio": D(1479) / D(92352),
             "overige_nietkas": D(2444000000) - (D(2886000000) - D(2886000000) * (D(649) / D(2895))),

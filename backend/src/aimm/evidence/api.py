@@ -82,12 +82,14 @@ from aimm.evidence.actualiteit import (
 )
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_CONCEPTS, MARKET_KEYS
 from aimm.evidence.completeness import (
+    OPENING_CONCEPTS,
     check_completeness,
     choosable,
     confirm,
     current_choices,
     is_stock,
     open_requirements,
+    opening_values,
     overview,
     snapshot_observations,
     snapshot_rulings,
@@ -234,6 +236,7 @@ from aimm.evidence.normalization import (
     gross_profit_checks,
     normalize,
     parse_payload,
+    quarter_balance_keys,
 )
 from aimm.lokale_tijd import LOKALE_ZONE
 
@@ -2475,6 +2478,13 @@ class Evidence:
         )
         values += market + selected
         missing += market_missing
+        # De openingsdatum (spec 33) vult de vijf balansposten alleen samen op de peildatum.
+        if not occupied.intersection(OPENING_CONCEPTS):
+            opening, opening_missing = opening_values(
+                state.calendar, state.values, reference_date, self._balance_keys(state.values)
+            )
+            values += opening
+            missing += opening_missing
         completeness = check_completeness(
             CompletenessInput(
                 company_id,
@@ -2496,6 +2506,18 @@ class Evidence:
                 rule=SourceRule(SOURCE_RULE, state.checks),
             )
         )
+
+    def _balance_keys(self, values: Iterable[SourceValue]) -> tuple[date, ...]:
+        """De kwartaalsleutels van de balans in de EODHD-levering van de bronwaarden (spec 33),
+        ook van rijen zonder genormaliseerde post. Alleen lokaal."""
+        keys: list[date] = []
+        for origin in sorted({v.origin for v in values if v.source == "eodhd"}):
+            try:
+                delivery_id = UUID(origin)
+            except ValueError:
+                continue
+            keys += quarter_balance_keys(self._store.delivery_payload(delivery_id))
+        return tuple(keys)
 
     def _dated_choice(self, value: SnapshotValue) -> SnapshotValue:
         """Een gekozen EODHD-aandelenstand zonder kwartaaldatum (de nieuwste levering laat haar

@@ -154,8 +154,9 @@ def test_oplossen_vult_alleen_ontbrekende_markt_en_behoudt_aannames() -> None:
     invoer = aannames()
     voor = deepcopy(invoer)
     oud, _ = los_op(invoer, snapshot(), PROFIEL)
-    # Expliciete markt heeft geen snapshotmarkt nodig en verandert niet van inhoud of hash.
-    leeg = replace(snapshot(), waarden=(), laatste_boekjaareinde=None)
+    # Expliciete markt heeft geen snapshotmarkt nodig en verandert niet van inhoud of hash;
+    # alleen de marktgegevens verschillen, het boekjaareinde (en dus de opening) blijft gelijk.
+    leeg = replace(snapshot(), waarden=())
     gelijk, _ = los_op(invoer, leeg, PROFIEL)
     assert gelijk == oud
     assert invoer == voor

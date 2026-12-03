@@ -65,7 +65,10 @@ def aannamevorm() -> dict[str, object]:
         },
         "description": "Hooguit 8 voorbehouden, elk één korte zin met vindplaats.",
     }
-    for soort, velden in (("Jaarinvoer", JAARVELDEN), ("Stand", ("werkkapitaal",))):
+    for soort, velden in (
+        ("Jaarinvoer", JAARVELDEN),
+        ("Stand", ("cash", "bruto_schuld", "werkkapitaal")),
+    ):
         definitie = vorm["$defs"][soort]
         definitie["required"] = [v for v in definitie["required"] if v not in velden]
     jaarvelden = vorm["$defs"]["Jaarinvoer"]["properties"]
@@ -117,7 +120,10 @@ def vraag(
         "De basislijn hieronder geeft per veld de waarde, rekenregel en het boekjaar. "
         "Laat afschrijvingsratio, werkkapitaalratio, belastingtarief, leaseaflossingsratio, "
         "overige_nietkas en opening.werkkapitaal "
-        "weg als je die basis volgt. De getoonde rentevoeten zijn voorbeelden op basis van "
+        "weg als je die basis volgt. Laat ook opening.cash en opening.bruto_schuld weg: AIMM "
+        "vult kas, bruto schuld inclusief leases en werkkapitaal uit de openingsdatum van het "
+        "snapshot (basislijn, veld openingsdatum); bij methode.leases = operationeel lever je "
+        "opening.bruto_schuld zelf. De getoonde rentevoeten zijn voorbeelden op basis van "
         "de snapshotopening. Kies eerst je runopening. Beoordeel in dezezelfde beurt per "
         "rentevoet of je die in elk scenariojaar kunt weglaten: voor cashrentevoet moet "
         "opening.cash positief en eindig zijn, voor schuldrentevoet moet opening.bruto_schuld "

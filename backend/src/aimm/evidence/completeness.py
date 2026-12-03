@@ -1131,6 +1131,98 @@ def snapshot_rulings(
     return tuple(rulings)
 
 
+# Spec 33: de balansposten van de opening, in deze volgorde.
+OPENING_CONCEPTS = (
+    "liquide_middelen",
+    "bruto_schuld_totaal",
+    "voorraden",
+    "handelsvorderingen",
+    "schulden_aan_leveranciers",
+)
+
+
+_QUARTER_BALANCE = "Financials.Balance_Sheet.quarterly."
+
+
+def opening_values(
+    calendar: Iterable[FiscalPeriod],
+    values: Iterable[SourceValue],
+    reference_date: date,
+    balance_keys: Iterable[date] = (),
+) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
+    """De openingsdatum (spec 33): de nieuwste EODHD-kwartaalsleutel na het laatste boekjaareinde
+    (strikt erna, ook de Q4-sleutel 31 december na een einde op 28 december) en uiterlijk op de
+    peildatum; de jaaruitlijning van `_eodhd_links` blijft ongewijzigd. Zijn de vijf
+    `OPENING_CONCEPTS` daar alle geldig (dezelfde regels als de volledigheidscontrole), dan
+    staan ze op de peildatum, met de kwartaaldatum in de bron en als één bron (`bevestigd`,
+    alleen EODHD), zoals de aandelenstand. Anders geen waarden en per begrip een uitspraak
+    `ontbrekend` met de oorzaak: de analyse opent dan op het boekjaareinde. Zonder boekjaar vóór
+    de peildatum, of met de peildatum op een boekjaareinde, niets.
+
+    `balance_keys` zijn de kwartaalsleutels van de balans in de levering, ook van rijen zonder
+    genormaliseerde post: een nieuwere rij met alleen `totalAssets` telt dus als laatste balans."""
+    ends = [p.end for p in calendar if p.kind == "boekjaar" and p.end <= reference_date]
+    if not ends or max(ends) == reference_date:
+        return (), ()
+    year_end = max(ends)
+
+    # Eerst de nieuwste sleutel van de hele kwartaalbalans, dan pas de vijf posten daarop: een
+    # onvolledige laatste balans valt terug, ook als een eerder kwartaal compleet is.
+    def allowed(key: date) -> bool:
+        return year_end < key <= reference_date
+
+    rows = [
+        v
+        for v in values
+        if v.source == "eodhd"
+        and v.observation.period_kind == "kwartaal"
+        and v.observation.source_path.startswith(_QUARTER_BALANCE)
+        and allowed(v.observation.provider_key)
+    ]
+    keys = {v.observation.provider_key for v in rows} | {k for k in balance_keys if allowed(k)}
+    if not keys:
+        reason = f"geen EODHD-kwartaalbalans na {year_end} tot en met de peildatum"
+        return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in OPENING_CONCEPTS)
+    key = max(keys)
+    at = {
+        v.observation.concept: v
+        for v in rows
+        if v.observation.provider_key == key and v.observation.concept in OPENING_CONCEPTS
+    }
+    found: list[SnapshotValue] = []
+    invalid: list[str] = []
+    for concept in OPENING_CONCEPTS:
+        value = at.get(concept)
+        if value is None:
+            invalid.append(f"{concept} ontbreekt")
+            continue
+        row = value.observation
+        observation = Observation(
+            concept, row.value, row.unit, row.currency, "leverancier", True, on_date=reference_date
+        )
+        problems = _problems(_CONCEPTS[concept], reference_date, observation)
+        if problems:
+            invalid.append(f"{concept}: {problems[0]}")
+            continue
+        found.append(
+            SnapshotValue(
+                concept,
+                None,
+                reference_date,
+                row.value,
+                row.unit,
+                row.currency,
+                "bevestigd",
+                (SnapshotSource("eodhd", value.origin, row.source_path, row.value, key),),
+                document_confirmed=False,
+            )
+        )
+    if not invalid:
+        return tuple(found), ()
+    reason = f"de EODHD-kwartaalbalans van {key} is niet bruikbaar ({'; '.join(invalid)})"
+    return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in OPENING_CONCEPTS)
+
+
 def _on_date(item: Confirmation | SnapshotValue) -> date:
     if item.on_date is None:
         raise ValueError(f"{item.concept}: een combinatie heeft een periode óf een datum")

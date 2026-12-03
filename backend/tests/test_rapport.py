@@ -270,7 +270,8 @@ def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.Mon
 # ----------------------------------------------------------------- rapport-voorpagina
 
 
-def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path: Path) -> None:
+def _basislijnrun() -> tuple[Any, Any]:
+    """De FY-basislijnproef via de testprovider tot een opgeslagen v12-run."""
     env, data = basislijnproef()
     for scenario in cast(list[Document], data["scenarios"]):
         for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
@@ -305,7 +306,11 @@ def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path:
     env.uitvoer = rapportantwoorden(data)
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
-    run = env.runs[-1]
+    return env, env.runs[-1]
+
+
+def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path: Path) -> None:
+    env, run = _basislijnrun()
     assert run.calculation_version == 12
     toets = cast(dict[str, Any], run.uitvoer["kasbrugtoets"])
     assert toets["basis_j1"] == pytest.approx(Decimal(1987000000), rel=Decimal(".005"))
@@ -343,6 +348,54 @@ def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path:
     assert "modelvindplaats" not in str(rapportdata)
     pdf = tmp_path / "kasstroom-zonder-kasbasis.pdf"
     pdf.write_bytes(render(rapportdata))
+
+
+# Zo lang als de kasbrugverklaring van Ahold-analyse nr. 2 (acceptatietest #5425, 2.022 tekens).
+LANGE_KASBRUGVERKLARING = " ".join(
+    [
+        "Basis-J1 geeft € 2,52 mrd tegenover de gerealiseerde € 2,22 mrd (CFO € 6,99 mrd - capex "
+        "€ 2,56 mrd - betaalde rente buiten CFO € 261 mln - leasebetalingen € 1,94 mrd; "
+        "Proefjaarverslag 2025, p. 10). Verschil € 301 mln (13,6%), hoofdzakelijk voor rekening "
+        "van werkkapitaal en daarnaast van groei op vaste ratio's."
+    ]
+    * 7
+)
+
+
+def test_lange_kasbrugverklaring_gaat_naar_vervolg_en_broncontrole_dateert_opening() -> None:
+    """Acceptatietest #5425: met drie posten uit de openingsdatum en een lange kasbrugverklaring
+    paste p. 4 niet ('inhoud past niet op pagina'). Nu staat de verklaring op een vervolgpagina
+    na p. 5 en draagt de broncontrole drie gedateerde regels."""
+    env, run = _basislijnrun()
+    opgelost = dict(run.opgeloste_invoer)
+    opgelost["openingsdatum"] = {
+        "datum": "2026-09-30",
+        "soort": "kwartaal",
+        "posten": ["opening.cash", "opening.bruto_schuld", "opening.werkkapitaal"],
+    }
+    kort = replace(run, opgeloste_invoer=opgelost)
+    toets = {
+        **cast(Document, run.uitvoer["kasbrugtoets"]),
+        "status": "afwijkend",
+        "redenen": [LANGE_KASBRUGVERKLARING],
+    }
+    lang = replace(kort, uitvoer={**run.uitvoer, "kasbrugtoets": toets})
+    assert len(LANGE_KASBRUGVERKLARING) > 2022
+
+    def rapportdata(proef: Any) -> dict[str, Any]:
+        return schema8(replace(rapportinvoer(), run=proef, snapshot=env.snapshot, aanbeveling=None))
+
+    data = rapportdata(lang)
+    rijen = cast(list[Document], data["source_check_page"]["rijen"])
+    gedateerd = [r for r in rijen if str(r["herkomst"]).endswith(" · per 30 sep 2026")]
+    assert len(gedateerd) == 3
+    assert data["company_page"]["cash_bridge"]["explanation"].startswith("Basis-J1 geeft")
+
+    def paginas(pdf: bytes) -> int:
+        return pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ")
+
+    # Vóór dit herstel weigerde render dit met 'inhoud past niet op pagina'.
+    assert paginas(render(data)) > paginas(render(rapportdata(kort)))
 
 
 @pytest.mark.parametrize(

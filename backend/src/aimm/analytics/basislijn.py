@@ -1,9 +1,12 @@
 """Jaarverhoudingen uit één afgesloten snapshotboekjaar, zonder analistenoordeel."""
 
+from dataclasses import dataclass
+from datetime import date
 from decimal import Context, Decimal, InvalidOperation, localcontext
+from typing import Literal
 
 from aimm.analytics.kasbrug import leaserente_in_leasebetalingen
-from aimm.analytics.run_contracts import Document, Json, SnapshotInvoer
+from aimm.analytics.run_contracts import Document, Json, SnapshotGetal, SnapshotInvoer
 
 JAARVELDEN = (
     "afschrijvingsratio",
@@ -14,6 +17,68 @@ JAARVELDEN = (
     "leaseaflossingsratio",
     "overige_nietkas",
 )
+
+
+# Spec 33: de balansposten van de opening en de regel van het werkkapitaal.
+OPENINGSPOSTEN = (
+    "liquide_middelen",
+    "bruto_schuld_totaal",
+    "voorraden",
+    "handelsvorderingen",
+    "schulden_aan_leveranciers",
+)
+WERKKAPITAALREGEL = "voorraden + handelsvorderingen - schulden_aan_leveranciers"
+
+
+@dataclass(frozen=True, slots=True)
+class Openingsdatum:
+    """De datum waarop kas, schuld en werkkapitaal openen, met de snapshotwaarden daar."""
+
+    datum: date | None
+    soort: Literal["kwartaal", "boekjaareinde"]
+    posten: dict[str, SnapshotGetal]
+    reden: str | None  # bij elke opening op een bekend boekjaareinde
+
+    def werkkapitaal(self) -> Decimal | None:
+        voorraad, vorderingen, leveranciers = (self.posten.get(b) for b in OPENINGSPOSTEN[2:])
+        if voorraad is None or vorderingen is None or leveranciers is None:
+            return None
+        with localcontext(Context(prec=34)):
+            return voorraad.waarde + vorderingen.waarde - leveranciers.waarde
+
+
+def openingsdatum(snapshot: SnapshotInvoer) -> Openingsdatum:
+    """De kwartaalbalans die Evidence op de peildatum zette (vijf posten met één
+    kwartaaldatum in de bron), anders het laatste boekjaareinde met zijn eenduidige posten."""
+    einde = snapshot.laatste_boekjaareinde
+
+    def posten(dag: date, *, kwartaal: bool) -> dict[str, SnapshotGetal]:
+        gevonden = {}
+        for begrip in OPENINGSPOSTEN:
+            items = [
+                v
+                for v in snapshot.zoek(begrip, datum=dag.isoformat())
+                if v.periode is None
+                and v.eenheid == "bedrag"
+                and (not kwartaal or v.handelsdatum is not None)
+            ]
+            if len(items) == 1:
+                gevonden[begrip] = items[0]
+        return gevonden
+
+    if einde is not None and einde < snapshot.peildatum:
+        kwartaal = posten(snapshot.peildatum, kwartaal=True)
+        datums = {v.handelsdatum for v in kwartaal.values()}
+        if len(kwartaal) == len(OPENINGSPOSTEN) and len(datums) == 1:
+            return Openingsdatum(datums.pop(), "kwartaal", kwartaal, None)
+    # Elke opening op een bekend boekjaareinde draagt haar reden (spec 33, resultaat 3).
+    reden = None
+    if einde is not None and einde < snapshot.peildatum:
+        reden = snapshot.opening_reden or "het snapshot heeft geen EODHD-kwartaalbalans"
+    elif einde is not None:
+        reden = "de peildatum is het boekjaareinde"
+    jaar = {} if einde is None else posten(einde, kwartaal=False)
+    return Openingsdatum(einde, "boekjaareinde", jaar, reden)
 
 
 def _getal(waarde: Json) -> Decimal | None:
@@ -61,21 +126,26 @@ def basislijn(snapshot: SnapshotInvoer, opening: Document | None = None) -> Docu
         vind(k, balans=True)
         for k in ("voorraden", "handelsvorderingen", "schulden_aan_leveranciers")
     )
+    # De opening en de rentevoeten volgen de openingsdatum (spec 33); verhoudingen het boekjaar.
+    start = openingsdatum(snapshot)
+    bij_opening = {begrip: item.waarde for begrip, item in start.posten.items()}
     schuld = (
-        vind("bruto_schuld_totaal", balans=True)
+        bij_opening.get("bruto_schuld_totaal")
         if opening is None
         else _getal(opening.get("bruto_schuld"))
     )
-    cash = vind("liquide_middelen", balans=True) if opening is None else _getal(opening.get("cash"))
+    cash = bij_opening.get("liquide_middelen") if opening is None else _getal(opening.get("cash"))
     resultaat: Document = {}
 
     def voeg_toe(
         veld: str, regel: str, teller: Decimal | None, noemer: Decimal | None = None
     ) -> None:
         item: Document = {"boekjaar": label, "regel": regel}
+        if veld.startswith("opening."):
+            item["openingsdatum"] = None if start.datum is None else start.datum.isoformat()
         resultaat[veld] = item
         if teller is None or (
-            veld not in ("opening.werkkapitaal", "overige_nietkas") and noemer is None
+            not veld.startswith("opening.") and veld != "overige_nietkas" and noemer is None
         ):
             item["reden"] = "Benodigd begrip ontbreekt of is niet eenduidig in dit boekjaar."
             return
@@ -98,8 +168,10 @@ def basislijn(snapshot: SnapshotInvoer, opening: Document | None = None) -> Docu
             if voorraad is not None and vorderingen is not None and leveranciers is not None
             else None
         )
-        regel = "voorraden + handelsvorderingen - schulden_aan_leveranciers"
-        voeg_toe("opening.werkkapitaal", regel, werkkapitaal)
+        regel = WERKKAPITAALREGEL
+        for veld, begrip in (("cash", "liquide_middelen"), ("bruto_schuld", "bruto_schuld_totaal")):
+            voeg_toe(f"opening.{veld}", begrip, bij_opening.get(begrip))
+        voeg_toe("opening.werkkapitaal", regel, start.werkkapitaal())
         voeg_toe("werkkapitaalratio", f"({regel}) / netto_omzet", werkkapitaal, omzet)
         voeg_toe(
             "afschrijvingsratio",

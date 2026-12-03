@@ -63,14 +63,20 @@ Canonical-validatie §2 documenteert de bronbevindingen per begrip:
 
 - Bruto schuld (sinds versie 12, bruto-schuld-grote-jaarverslagen): `bruto_schuld_totaal` staat
   niet in §2. Het is het gepubliceerde totaal inclusief leases (EODHD
-  `shortLongTermDebtTotal`, alleen de jaarsectie), met bron E: een figure-run vraagt het niet,
-  zodat een afgerond documentbedrag geen conflict geeft; de volledigheidscontrole leidt daaruit met
-  `leaseverplichtingen` van dezelfde levering `bruto_schuld_zonder_leases` af, zoals §3 die
-  waarde bepaalt.
+  `shortLongTermDebtTotal`, op de jaareinden alleen de jaarsectie), met bron E: een figure-run
+  vraagt het niet, zodat een afgerond documentbedrag geen conflict geeft; de
+  volledigheidscontrole leidt daaruit met `leaseverplichtingen` van dezelfde levering
+  `bruto_schuld_zonder_leases` af, zoals §3 die waarde bepaalt.
 
 - Geen kwartalen (sinds versie 17, kalender-weg): boekjaren komen uit ESEF en kwartalen worden
   niet opgeslagen. Resultatenrekening, kasstroom en vergelijkbare omzetgroei vragen alleen
   afgesloten boekjaren.
+
+- Openingsdatum (sinds versie 18, spec 33, besluit Erwin 3 december 2026): kas, bruto schuld
+  (totaal) en de drie werkkapitaalposten vragen naast de jaareinden de peildatum als gewenste,
+  niet vereiste combinatie. Het snapshot vult die alleen met de nieuwste EODHD-kwartaalbalans na
+  het laatste boekjaareinde, als alle vijf daar geldig zijn; dat telt als één bron zonder
+  documentbevestiging, zoals de aandelenstand. Herziet versie 8 voor deze balansposten.
 
 Verhoog `CATALOG_VERSION` bij elke inhoudelijke wijziging van de catalogus.
 """
@@ -84,7 +90,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 17
+CATALOG_VERSION = 18
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -111,6 +117,12 @@ _NN: Sign = "niet-negatief"
 
 _P = _PER_FISCAL_YEAR  # resultatenrekening en kasstroom
 _B = _YEAR_ENDS  # balans
+# Een balanspost van de opening: ook op de peildatum, gewenst (spec 33).
+_B_OPENING = PeriodRequirement(
+    "jaarultimo: einde van 5 afgesloten boekjaren, en de openingsdatum op de peildatum",
+    year_ends=5,
+    reference_date=True,
+)
 
 CATALOG: tuple[Concept, ...] = (
     # Resultatenrekening
@@ -288,7 +300,7 @@ CATALOG: tuple[Concept, ...] = (
     _eur(
         "liquide_middelen",
         "Liquide middelen exclusief geblokkeerde kas, zoals in het kasstroomoverzicht (C)",
-        _B,
+        _B_OPENING,
         "E→D",
         _YEAR_ENDS,
         sign=_NN,
@@ -314,14 +326,21 @@ CATALOG: tuple[Concept, ...] = (
         "bruto_schuld_totaal",
         "Bruto financiële schuld inclusief leaseverplichtingen, zoals de onderneming die als "
         "totaal publiceert (bijvoorbeeld 'Gross debt'); geen nettoschuld.",
-        _B,
+        _B_OPENING,
         "E",
         sign=_NN,
     ),
     _eur("minderheidsbelangen", "Minderheidsbelangen", _B, "D", _LATEST_YEAR_END),
-    _eur("voorraden", "Voorraden", _B, "E→D", _YEAR_ENDS, sign=_NN),
-    _eur("handelsvorderingen", "Handelsvorderingen", _B, "E→D", _YEAR_ENDS, sign=_NN),
-    _eur("schulden_aan_leveranciers", "Schulden aan leveranciers", _B, "E→D", _YEAR_ENDS, sign=_NN),
+    _eur("voorraden", "Voorraden", _B_OPENING, "E→D", _YEAR_ENDS, sign=_NN),
+    _eur("handelsvorderingen", "Handelsvorderingen", _B_OPENING, "E→D", _YEAR_ENDS, sign=_NN),
+    _eur(
+        "schulden_aan_leveranciers",
+        "Schulden aan leveranciers",
+        _B_OPENING,
+        "E→D",
+        _YEAR_ENDS,
+        sign=_NN,
+    ),
     _eur("eigen_vermogen", "Eigen vermogen", _B, "E→D"),
     _eur(
         "goodwill_mva_gebruiksrechten",

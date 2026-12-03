@@ -191,7 +191,9 @@ def test_fundamentals_import_bewaart_financiele_waarnemingen_eenmalig(
     content = _fundamentals(runtime, security_id, first.status.listing_id)
 
     assert first.record is not None and first.record.normalization_version == NORMALIZATION_VERSION
-    assert first.record.fact_count == len(expected) == rows == 47
+    # 47 tot normalisatieversie 4; spec 33 bewaart ook de kwartaalschuld.
+    assert first.record.fact_count == len(expected) == rows == 48
+    assert ("bruto_schuld_totaal", "kwartaal") in {(f.concept, f.period_kind) for f in expected}
     assert again.record is not None and again.record.outcome == "unchanged"
     assert _financial_rows(test_database_url) == rows  # geen nieuwe rijen
     assert invalid.record is not None and invalid.record.outcome == "failed"
@@ -259,4 +261,8 @@ def test_versieovergang_zonder_force_normaliseert_zonder_request(
     assert new.status.freshness == "current"
     assert again.record is None
     content = _fundamentals(runtime, security_id, new.status.listing_id)
-    assert len(content.facts.financials) == _financial_rows(test_database_url) == 47
+    assert len(content.facts.financials) == _financial_rows(test_database_url) == 48
+    assert any(
+        f.concept == "bruto_schuld_totaal" and f.period_kind == "kwartaal"
+        for f in content.facts.financials
+    )  # de hernormalisatie maakt ook de kwartaalschuld, zonder request

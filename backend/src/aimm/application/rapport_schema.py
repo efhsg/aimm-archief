@@ -2616,6 +2616,13 @@ def _broncontrolepagina(ctx: _Context) -> Data | None:
         _object(p, "broncontrole.posten[]")
         for p in _lijst(opgeslagen.get("posten"), "broncontrole.posten")
     ]
+    # Spec 33: 'per {datum}' alleen bij posten die AIMM uit de openingsdatum vulde.
+    opening = ctx.invoer.run.opgeloste_invoer.get("openingsdatum")
+    opening = opening if isinstance(opening, dict) else {}
+    posten_ = opening.get("posten")
+    gevuld = posten_ if isinstance(posten_, list) else []
+    dag = opening.get("datum")
+    per = f" · per {datum_kort(date.fromisoformat(dag))}" if isinstance(dag, str) else ""
     rijen = []
     for post in posten:
         pad = str(post.get("post"))
@@ -2628,7 +2635,8 @@ def _broncontrolepagina(ctx: _Context) -> Data | None:
                 "zekerheid": str(post.get("zekerheid")),
                 "herkomst": str(post.get("herkomst") or "—")
                 .replace("LTM tot ", "de twaalf maanden tot en met ")
-                .replace("YTD", "YTD (vanaf het begin van het jaar)"),
+                .replace("YTD", "YTD (vanaf het begin van het jaar)")
+                + (per if pad in gevuld else ""),
                 "afstand": f"{afstand * 100:.2f}% ".replace(".", ",") + str(post.get("richting"))
                 if afstand is not None
                 else str(uitkomst or "—"),

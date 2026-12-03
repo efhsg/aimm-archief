@@ -138,7 +138,8 @@ def test_p0_en_aandelen_verwijzen_naar_het_snapshot_met_reden() -> None:
         "waarde": {"snapshot": "netto_omzet", "periode": "2025"},
         "reden": reden,
     }
-    assert opening["cash"] == {"snapshot": "liquide_middelen", "periode": "2025"}
+    # Spec 33 (R2-F3): kas die naar het oude snapshot verwees, lost op uit de nieuwe opening.
+    assert opening["cash"] == {"waarde": {"snapshot": "openingsdatum"}, "reden": reden}
     assert opening["werkkapitaal"] == {"waarde": "5", "reden": "Handmatig"}
     assert cast(Document, aannames["uitkeringen"])["reden"] == "Proef"
 
