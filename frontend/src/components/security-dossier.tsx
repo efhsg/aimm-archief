@@ -72,6 +72,12 @@ export function SecurityDossier({ id, open = null }: {
   const [analysisReselection, setAnalysisReselection] = useState(0);
   // Een keuzelabel bij Verwijderen van een document: Bevestiging opent Keuze intrekken.
   const [choiceRequest, setChoiceRequest] = useState<{ id: string; seq: number } | null>(null);
+  // Snapshot bekijken uit Analyse: Snapshots opent dat snapshot.
+  const [snapshotRequest, setSnapshotRequest] = useState<{ id: string; seq: number } | null>(null);
+  const openSnapshot = (href: string) => {
+    const snapshotId = decodeURIComponent(href.split("/")[1] ?? "");
+    if (snapshotId) setSnapshotRequest((current) => ({ id: snapshotId, seq: (current?.seq ?? 0) + 1 }));
+  };
   // Telt geslaagde snapshotopslagen: Analyse leest daarna haar toegelaten snapshots opnieuw.
   const [snapshotRevision, setSnapshotRevision] = useState(0);
   // Een voltooide eerste analyse of verwijdering laat Snapshots en het overzicht herlezen.
@@ -97,7 +103,12 @@ export function SecurityDossier({ id, open = null }: {
   const [focus, setFocus] = useState<{ part: Part } | null>(null);
   const tabs = useRef<HTMLElement>(null);
   useEffect(() => {
-    const read = () => setHash(window.location.hash);
+    const read = () => {
+      const current = window.location.hash;
+      setHash(current);
+      // Een snapshotlink na herladen, in een nieuw tabblad of via terug en vooruit.
+      if (current.startsWith("#snapshots/")) openSnapshot(current);
+    };
     read();
     // Terug, vooruit en een ingetypte hash.
     window.addEventListener("hashchange", read);
@@ -172,6 +183,7 @@ export function SecurityDossier({ id, open = null }: {
       const choiceId = decodeURIComponent(href.split("/")[2] ?? "");
       setChoiceRequest((current) => ({ id: choiceId, seq: (current?.seq ?? 0) + 1 }));
     }
+    if (href.startsWith("#snapshots/")) openSnapshot(href);
     setHash(href);
     if (inPart && part !== active) setFocus({ part });
   }
@@ -219,7 +231,7 @@ export function SecurityDossier({ id, open = null }: {
         identity={identityOf(security) + dataRevision} withdraw={choiceRequest} onLocked={lock}
         onReport={report.bevestiging} />)}
       {part("snapshots", <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
-        revision={analysisRevision} onLocked={lock} onLatest={setLatest} onSaved={() => setSnapshotRevision((value) => value + 1)} />)}
+        revision={analysisRevision} open={snapshotRequest} onLocked={lock} onLatest={setLatest} onSaved={() => setSnapshotRevision((value) => value + 1)} />)}
       {part("analyse", <SecurityAnalyses key={security.id} securityId={security.id} name={security.name}
         runId={active === "analyse" ? hash.split("/").slice(1).join("/") : ""} active={active === "analyse"}
         snapshotRevision={snapshotRevision} reselection={analysisReselection} onLocked={lock}

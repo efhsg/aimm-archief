@@ -6,6 +6,7 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, localcontext
+from itertools import pairwise
 from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock
@@ -24,7 +25,11 @@ from aimm.analytics.runs import Runs, RunStore, json_tekst, lees_document
 from aimm.application import eerste_analyse
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.analysis_read import analyse_in_dossier
-from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
+from aimm.application.eerste_analyse_contracts import (
+    EersteAnalyseOpdracht,
+    EersteAnalyseStap,
+    Kasbrugreden,
+)
 from aimm.application.rapport_schema import schema8
 from aimm.application.use_cases import Dossier, snapshot_invoer
 from aimm.evidence.api import Evidence
@@ -197,6 +202,10 @@ class Omgeving:
         self.dossier.eerste_analyses.start.side_effect = self.bewaar
         self.dossier.eerste_analyses.bewaar.side_effect = self.bewaar
         self.dossier.eerste_analyses.laatste.side_effect = lambda _, **kw: self.opdracht
+        self.stappen: dict[int, EersteAnalyseStap] = {}
+        self.dossier.eerste_analyses.bewaar_stap.side_effect = lambda stap: (
+            self.stappen.__setitem__(stap.nummer, stap)
+        )
         self.vragen: list[str] = []
         self.uitvoer = [invoer()]
         self.schrijver = MagicMock(provider="codex")
@@ -1313,6 +1322,25 @@ def test_kasbrug5045_herstelt_op_berekende_bedragen_en_bewaart_geen_oude_tekst(
     env.uitvoer = [data, tweede, wijzigingen()]
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
+    # De stappen sluiten aan vanaf de opdrachtstart; de eerste controle draagt de kasbrugreden.
+    stappen = [env.stappen[n] for n in sorted(env.stappen)]
+    assert stappen[0].soort == "snapshot" and stappen[0].begin == env.opdracht.gestart
+    assert all(a.einde == b.begin for a, b in pairwise(stappen))
+    assert [(s.soort, s.poging, s.uitkomst) for s in stappen[:4]] == [
+        ("snapshot", 1, "klaar"),
+        ("aannames", 1, "klaar"),
+        ("controle", 1, "bijstellen"),
+        ("bijstellen", 2, "klaar"),
+    ]
+    reden = stappen[2].reden
+    assert isinstance(reden, Kasbrugreden)
+    assert (reden.boekjaar, reden.gerealiseerd, reden.basis_j1) == (
+        "2025",
+        Decimal(2220000000),
+        Decimal(1300000000),
+    )
+    assert reden.richting == "lager" and round(reden.afwijking, 4) == Decimal("0.4144")
+    assert stappen[-1].soort == "controle" and stappen[-1].uitkomst == "klaar"
     feedback = kasbrugfeedback(env.vragen[1])
     assert cast(Document, feedback["gerealiseerd"])["waarde"] == Decimal(2220000000)
     assert feedback["basis_j1"] == Decimal(1300000000) and feedback["verschil"] == Decimal(

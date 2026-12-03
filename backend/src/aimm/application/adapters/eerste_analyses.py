@@ -1,13 +1,37 @@
 """Opdrachtstatus in dezelfde transactie als de nieuwe analyserun."""
 
+import json
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
+from aimm.application.eerste_analyse_contracts import (
+    Duursoort,
+    EersteAnalyseOpdracht,
+    EersteAnalyseStap,
+    Kasbrugreden,
+    Overigereden,
+)
+
+
+def _reden(waarde: dict[str, str] | None) -> Kasbrugreden | Overigereden | None:
+    if waarde is None:
+        return None
+    if waarde["soort"] == "kasbrug":
+        return Kasbrugreden(
+            "kasbrug",
+            waarde["boekjaar"],
+            Decimal(waarde["gerealiseerd"]),
+            Decimal(waarde["basis_j1"]),
+            Decimal(waarde["afwijking"]),
+            "hoger" if waarde["richting"] == "hoger" else "lager",
+        )
+    return Overigereden("overig", waarde["herstelreden"])
 
 
 class PostgresEersteAnalyses:
@@ -67,3 +91,69 @@ class PostgresEersteAnalyses:
             """),
             asdict(opdracht),
         )
+
+    def bewaar_stap(self, stap: EersteAnalyseStap) -> None:
+        waarden = asdict(stap)
+        waarden["reden"] = (
+            None if stap.reden is None else json.dumps(asdict(stap.reden), default=str)
+        )
+        self._session.execute(
+            text("""
+                INSERT INTO application.eerste_analysestappen
+                    (opdracht_id, nummer, effect_id, soort, poging, begin, einde, uitkomst, reden)
+                VALUES (:opdracht_id, :nummer, :effect_id, :soort, :poging, :begin, :einde,
+                    :uitkomst, CAST(:reden AS jsonb))
+                ON CONFLICT (opdracht_id, nummer) DO UPDATE SET
+                    einde = EXCLUDED.einde, uitkomst = EXCLUDED.uitkomst, reden = EXCLUDED.reden
+            """),
+            waarden,
+        )
+
+    def stappen(self, opdracht_id: UUID) -> tuple[EersteAnalyseStap, ...]:
+        rows = self._session.execute(
+            text("""
+                SELECT opdracht_id, nummer, effect_id, soort, poging, begin, einde, uitkomst, reden
+                FROM application.eerste_analysestappen WHERE opdracht_id = :opdracht_id
+                ORDER BY nummer
+            """),
+            {"opdracht_id": opdracht_id},
+        ).all()
+        return tuple(
+            EersteAnalyseStap(
+                row.opdracht_id,
+                row.nummer,
+                row.effect_id,
+                row.soort,
+                row.poging,
+                row.begin,
+                row.einde,
+                row.uitkomst,
+                _reden(row.reden),
+            )
+            for row in rows
+        )
+
+    def duren(self, aantal: int) -> dict[Duursoort, tuple[timedelta, ...]]:
+        """De duren van de laatste `aantal` afgeronde stappen per soort, over alle aandelen.
+
+        Afgerond is elke stap of adviesopdracht met een eindtijd, ook als die mislukte.
+        """
+        rows = self._session.execute(
+            text("""
+                SELECT soort, duur FROM (
+                    SELECT soort, einde - begin AS duur,
+                        row_number() OVER (PARTITION BY soort ORDER BY einde DESC) AS n
+                    FROM application.eerste_analysestappen
+                    WHERE einde IS NOT NULL AND soort <> 'snapshot'
+                    UNION ALL
+                    SELECT 'advies', geeindigd - gestart,
+                        row_number() OVER (ORDER BY geeindigd DESC)
+                    FROM application.adviesmetingen
+                ) d WHERE n <= :aantal
+            """),
+            {"aantal": aantal},
+        ).all()
+        duren: dict[Duursoort, list[timedelta]] = {}
+        for soort, duur in rows:
+            duren.setdefault(cast(Duursoort, soort), []).append(duur)
+        return {soort: tuple(waarden) for soort, waarden in duren.items()}

@@ -3484,7 +3484,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EersteAnalyseOpdracht"
+                  "$ref": "#/components/schemas/EersteAnalyseStart"
                 }
               }
             }
@@ -7052,15 +7052,242 @@
                 "type": "null"
               }
             ]
+          },
+          "opdracht_peildatum": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opdracht Peildatum"
+          },
+          "stappen": {
+            "items": {
+              "$ref": "#/components/schemas/EersteAnalyseStap"
+            },
+            "type": "array",
+            "title": "Stappen"
+          },
+          "verwacht": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Verwachting"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "snapshot_id",
           "peildatum",
-          "opdracht"
+          "opdracht",
+          "opdracht_peildatum",
+          "stappen",
+          "verwacht"
         ],
         "title": "EersteAnalyseStand"
+      },
+      "EersteAnalyseStap": {
+        "properties": {
+          "opdracht_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Opdracht Id"
+          },
+          "nummer": {
+            "type": "integer",
+            "title": "Nummer"
+          },
+          "effect_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Effect Id"
+          },
+          "soort": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "aannames",
+              "controle",
+              "bijstellen"
+            ],
+            "title": "Soort"
+          },
+          "poging": {
+            "type": "integer",
+            "title": "Poging"
+          },
+          "begin": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Begin"
+          },
+          "einde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Einde"
+          },
+          "uitkomst": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "klaar",
+                  "bijstellen",
+                  "mislukt"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uitkomst"
+          },
+          "reden": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Kasbrugreden"
+              },
+              {
+                "$ref": "#/components/schemas/Overigereden"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reden"
+          }
+        },
+        "type": "object",
+        "required": [
+          "opdracht_id",
+          "nummer",
+          "effect_id",
+          "soort",
+          "poging",
+          "begin"
+        ],
+        "title": "EersteAnalyseStap"
+      },
+      "EersteAnalyseStart": {
+        "properties": {
+          "effect_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Effect Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Snapshot Id"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "gestart": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Gestart"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "bezig",
+              "gereed",
+              "mislukt"
+            ],
+            "title": "Status"
+          },
+          "reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reden"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "cli_versie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cli Versie"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "peildatum": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peildatum"
+          }
+        },
+        "type": "object",
+        "required": [
+          "effect_id",
+          "snapshot_id",
+          "id",
+          "gestart",
+          "status",
+          "reden",
+          "provider"
+        ],
+        "title": "EersteAnalyseStart",
+        "description": "Het antwoord op de start: de opdracht met de peildatum van haar snapshot."
       },
       "ExtractionResponse": {
         "properties": {
@@ -7919,6 +8146,50 @@
         "title": "Invoerverschil"
       },
       "JsonValue": {},
+      "Kasbrugreden": {
+        "properties": {
+          "soort": {
+            "type": "string",
+            "const": "kasbrug",
+            "title": "Soort"
+          },
+          "boekjaar": {
+            "type": "string",
+            "title": "Boekjaar"
+          },
+          "gerealiseerd": {
+            "type": "string",
+            "title": "Gerealiseerd"
+          },
+          "basis_j1": {
+            "type": "string",
+            "title": "Basis J1"
+          },
+          "afwijking": {
+            "type": "string",
+            "title": "Afwijking"
+          },
+          "richting": {
+            "type": "string",
+            "enum": [
+              "hoger",
+              "lager"
+            ],
+            "title": "Richting"
+          }
+        },
+        "type": "object",
+        "required": [
+          "soort",
+          "boekjaar",
+          "gerealiseerd",
+          "basis_j1",
+          "afwijking",
+          "richting"
+        ],
+        "title": "Kasbrugreden",
+        "description": "De kasbrugtoets die het herstel startte.\n\nafwijking = |basis_j1 - gerealiseerd| / |gerealiseerd|, zoals in de toets zelf."
+      },
       "Keuze": {
         "type": "string",
         "enum": [
@@ -9100,6 +9371,25 @@
           "deeloordelen",
           "afwijking"
         ]
+      },
+      "Overigereden": {
+        "properties": {
+          "soort": {
+            "type": "string",
+            "const": "overig",
+            "title": "Soort"
+          },
+          "herstelreden": {
+            "type": "string",
+            "title": "Herstelreden"
+          }
+        },
+        "type": "object",
+        "required": [
+          "soort",
+          "herstelreden"
+        ],
+        "title": "Overigereden"
       },
       "PassageHitResponse": {
         "properties": {
@@ -10808,6 +11098,57 @@
           "ongewijzigd"
         ],
         "title": "VariantEffect"
+      },
+      "Verwachting": {
+        "properties": {
+          "analyse": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analyse"
+          },
+          "advies": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advies"
+          },
+          "reden": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "langer",
+                  "geen_meting"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reden"
+          }
+        },
+        "type": "object",
+        "required": [
+          "analyse",
+          "advies",
+          "reden"
+        ],
+        "title": "Verwachting",
+        "description": "Verwachte eindtijden; een vervallen tijd is None, met `reden` als beide vervallen."
       },
       "VerwijdergevolgenResponse": {
         "properties": {

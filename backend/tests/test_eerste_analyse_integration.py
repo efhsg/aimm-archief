@@ -5,8 +5,9 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, localcontext
+from itertools import pairwise
 from pathlib import Path
 from threading import Event, Lock
 from typing import cast
@@ -351,6 +352,36 @@ def test_eerste_analyse_tot_aanbeveling_en_pdf(  # noqa: PLR0915 — bestaande a
         assert dossier.opdrachten.laatste(runs[1].id) is None
         assert dossier.analytics.herhaal(runs[0].id) == ()
         assert dossier.evidence.snapshot(snapshot.company_id, snapshot.id) == snapshot
+        assert dossier.eerste_analyses is not None
+        duren = dossier.eerste_analyses.duren(20)
+    # Elke stap staat vast en sluit aan; ook een mislukt advies is een afgeronde meting.
+    stand = client.get(analysepad, headers=_HEADERS).json()
+    stappen = stand["stappen"]
+    assert [(s["soort"], s["uitkomst"]) for s in stappen] == [
+        ("snapshot", "klaar"),
+        ("aannames", "klaar"),
+        ("controle", "bijstellen"),
+        ("bijstellen", "klaar"),
+        ("controle", "bijstellen"),
+        ("bijstellen", "klaar"),
+        ("controle", "klaar"),
+    ]
+    assert stappen[0]["begin"] == stand["opdracht"]["gestart"]
+    assert all(a["einde"] == b["begin"] for a, b in pairwise(stappen))
+    assert stand["opdracht_peildatum"] == snapshot.reference_date.isoformat()
+    assert stand["verwacht"] is None
+    assert {k: len(v) for k, v in duren.items()} == {
+        "aannames": 1,
+        "controle": 3,
+        "bijstellen": 2,
+        "advies": 1,
+    }
+    # Opnieuw opstellen vervangt de adviesopdracht, maar de afgeronde meting blijft.
+    with app_runtime.dossier() as dossier:
+        start_in_dossier(dossier, runs[0].id, "codex")
+    with app_runtime.dossier() as dossier:
+        assert dossier.eerste_analyses is not None
+        assert len(dossier.eerste_analyses.duren(20)["advies"]) == 1
     if mislukt:
         assert detail["aanbevelingsopdracht"]["status"] == "mislukt"
         assert detail["aanbevelingsopdracht"]["reden"] == "Proeffout"
@@ -424,6 +455,18 @@ def test_nieuwste_opgeslagen_run_na_1000_2000_1000_of_fout(
     print(f"{laatste}: drie pogingen, twee runs; nieuwste run gereed en één opdracht na commit.")
 
 
+def _laatste_uitkomsten(runtime: Runtime, opdrachten: list[UUID]) -> list[str]:
+    """Elke stap van elke opdracht heeft een einde en uitkomst; geef de laatste uitkomsten."""
+    with runtime.dossier() as dossier:
+        assert dossier.eerste_analyses is not None
+        uitkomsten = []
+        for opdracht_id in opdrachten:
+            stappen = dossier.eerste_analyses.stappen(opdracht_id)
+            assert stappen and all(s.einde and s.uitkomst for s in stappen), stappen
+            uitkomsten.append(str(stappen[-1].uitkomst))
+    return sorted(uitkomsten)
+
+
 @pytest.mark.parametrize("oud_eerst", [True, False])
 def test_overlappende_posts_starten_alleen_bij_actieve_afronding(
     app_runtime: Runtime, test_database_url: str, oud_eerst: bool
@@ -452,8 +495,12 @@ def test_overlappende_posts_starten_alleen_bij_actieve_afronding(
         starts.append(opdracht)
         return opdracht
 
+    opdrachten: list[UUID] = []
+
     def post() -> int:
-        return _client(app_runtime).post(pad, headers=_HEADERS).status_code
+        antwoord = _client(app_runtime).post(pad, headers=_HEADERS)
+        opdrachten.append(UUID(antwoord.json()["id"]))
+        return antwoord.status_code
 
     with (
         patch.object(eerste_analyse, "start_in_dossier", side_effect=start),
@@ -488,6 +535,8 @@ def test_overlappende_posts_starten_alleen_bij_actieve_afronding(
         assert len(dossier.analytics.voor_effect(effect)) == 1
         assert dossier.opdrachten is not None
         assert dossier.opdrachten.laatste(starts[0].run_id) == starts[0]
+    # Ook de vervangen opdracht sluit haar laatste stap af, met eindtijd en uitkomst.
+    assert _laatste_uitkomsten(app_runtime, opdrachten) == ["klaar", "mislukt"]
     print(f"Twee POSTs, oud_eerst={oud_eerst}: vóór gereed nul starts, bij gereed precies één.")
 
 
@@ -723,6 +772,7 @@ def test_api_toegang_opslag_en_herstel(
     assert response.status_code == 202, response.text
     assert response.json()["status"] == "bezig"
     assert response.json()["snapshot_id"] == str(snapshot.id)
+    assert response.json()["peildatum"] == snapshot.reference_date.isoformat()
     stand = client.get(path, headers=_HEADERS).json()
     opdracht = stand["opdracht"]
     assert opdracht["cli_versie"] == "test-cli" and opdracht["model"] == "testmodel"
@@ -754,6 +804,38 @@ def test_api_toegang_opslag_en_herstel(
         assert client.post(path, headers=_HEADERS).status_code == 422
         with app_runtime.dossier() as dossier:
             assert dossier.analytics.herhaal(run.id) == ()
+
+
+def test_start_noemt_peildatum_van_nieuwer_snapshot_uit_ander_tabblad(
+    app_runtime: Runtime, test_database_url: str
+) -> None:
+    effect, snapshot = voorbereid(app_runtime, test_database_url)
+    client = _client(app_runtime)
+    app_runtime.adviesschrijver = Schrijver(3)
+    path = f"/api/v1/securities/{effect}/eerste-analyse"
+    assert client.post(path, headers=_HEADERS).status_code == 202
+    # De kaart las de mislukte opdracht; daarna slaat een ander tabblad een nieuwer snapshot op.
+    gelezen = client.get(path, headers=_HEADERS).json()
+    assert gelezen["opdracht"]["status"] == "mislukt"
+    assert gelezen["peildatum"] == snapshot.reference_date.isoformat()
+    nieuw = replace(
+        snapshot,
+        id=uuid4(),
+        reference_date=snapshot.reference_date + timedelta(days=1),
+        recorded_at=snapshot.recorded_at + timedelta(minutes=1),
+    )
+    engine = create_engine(test_database_url)
+    try:
+        with Session(engine) as session, session.begin():
+            nieuw = PostgresEvidenceStore(session).add_snapshot(nieuw).snapshot
+    finally:
+        engine.dispose()
+    # Opnieuw opstellen kiest het nieuwe snapshot; het antwoord noemt zijn peildatum direct,
+    # zonder dat de kaart eerst de stand opnieuw leest.
+    antwoord = client.post(path, headers=_HEADERS).json()
+    assert antwoord["snapshot_id"] == str(nieuw.id)
+    assert antwoord["peildatum"] == nieuw.reference_date.isoformat() != gelezen["peildatum"]
+    assert antwoord["status"] == "bezig"
 
 
 def test_opslagfout_rolt_run_terug(app_runtime: Runtime, test_database_url: str) -> None:

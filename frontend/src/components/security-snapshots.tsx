@@ -95,8 +95,9 @@ function deviations(count: number): string {
 // de analyses erop. `onLatest` geeft het nieuwste snapshot uit de lijst door aan het overzicht;
 // `onSaved` meldt een geslaagde opslag of verwijdering, ook als het onderdeel dan al verborgen is.
 // Een nieuwe `revision` (een elders verwijderde analyse) leest de lijst en zo het overzicht opnieuw.
-export function SecuritySnapshots({ securityId, revision = 0, onLocked, onLatest, onSaved }: {
-  securityId: string; revision?: number; onLocked: () => void; onLatest?: (latest: LatestSnapshot) => void; onSaved?: () => void;
+export function SecuritySnapshots({ securityId, revision = 0, open = null, onLocked, onLatest, onSaved }: {
+  securityId: string; revision?: number; open?: { id: string; seq: number } | null; onLocked: () => void;
+  onLatest?: (latest: LatestSnapshot) => void; onSaved?: () => void;
 }) {
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [reload, setReload] = useState(0);
@@ -105,7 +106,12 @@ export function SecuritySnapshots({ securityId, revision = 0, onLocked, onLatest
     setSeen(revision);
     setReload((value) => value + 1);
   }
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(open?.id ?? null);
+  const [opened, setOpened] = useState(open);
+  if (opened !== open) {
+    setOpened(open);
+    if (open) setSelected(open.id);
+  }
   const [referenceDate, setReferenceDate] = useState(today);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);

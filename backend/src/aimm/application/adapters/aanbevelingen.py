@@ -22,7 +22,7 @@ class PostgresOpdrachten:
             ON CONFLICT (run_id) DO UPDATE SET
                 id = EXCLUDED.id, gestart = EXCLUDED.gestart, status = EXCLUDED.status,
                 reden = NULL, provider = EXCLUDED.provider, cli_versie = NULL,
-                model = NULL, aanbeveling_id = NULL
+                model = NULL, aanbeveling_id = NULL, geeindigd = NULL
         """),
             asdict(opdracht),
         )
@@ -38,11 +38,20 @@ class PostgresOpdrachten:
         return None if row is None else Aanbevelingsopdracht(*row)
 
     def bewaar(self, opdracht: Aanbevelingsopdracht) -> None:
+        """Een afgeronde opdracht krijgt haar eindtijd en blijft als meting bewaard."""
         self._session.execute(
             text("""
-            UPDATE application.aanbevelingsopdrachten SET status = :status, reden = :reden,
-                cli_versie = :cli_versie, model = :model, aanbeveling_id = :aanbeveling_id
-            WHERE run_id = :run_id AND id = :id
+            WITH bijgewerkt AS (
+                UPDATE application.aanbevelingsopdrachten SET status = :status, reden = :reden,
+                    cli_versie = :cli_versie, model = :model, aanbeveling_id = :aanbeveling_id,
+                    geeindigd = CASE WHEN :status = 'bezig' THEN NULL
+                        ELSE COALESCE(geeindigd, clock_timestamp()) END
+                WHERE run_id = :run_id AND id = :id
+                RETURNING id, run_id, gestart, geeindigd
+            )
+            INSERT INTO application.adviesmetingen (opdracht_id, run_id, gestart, geeindigd)
+            SELECT id, run_id, gestart, geeindigd FROM bijgewerkt WHERE geeindigd IS NOT NULL
+            ON CONFLICT (opdracht_id) DO NOTHING
         """),
             asdict(opdracht),
         )

@@ -37,7 +37,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht                                                   actualiteit
@@ -447,6 +447,12 @@ analyse_stdin() {
     shift
     dc exec -T api aimm analyse "$@" <"$input"
 }
+python_stdin() {
+    # Zoals analyse_stdin: `must` zet stdin op /dev/null, dus het bestand opent binnen de opdracht.
+    input=$1
+    shift
+    dc exec -T api python -c "$@" <"$input"
+}
 run_urls=
 run_document() {
     db_sql "SELECT jsonb_build_object('invoer', resolved_input->'waarden', 'uitvoer', output)::text
@@ -525,6 +531,86 @@ print("AI-LOGIN VOOR EERSTE ANALYSE BESCHIKBAAR; EODHD AFGESLOTEN")
     fi
     must call_api "$security_id" eersteanalyse
     expect "EERSTE ANALYSE KLAARGEZET"
+    if [ -n "$acceptatie" ]; then
+        # Bekende afgeronde duren van een ander aandeel, drie per soort, voor de schatting
+        # 'Analyse ~uu:mm · advies ~uu:mm'. Het demo-aandeel krijgt een echte run op een kopie
+        # van het basissnapshot; de adviesmetingen horen bij die run, met alle sleutels actief.
+        must dc exec -T api aimm seed
+        must python_stdin "$aannames" '
+import sys
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
+from aimm.analytics.runs import lees_document
+from aimm.application import use_cases
+from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.eerste_analyse_contracts import EersteAnalyseStap
+from aimm.application.eerste_analyse_voortgang import METINGEN, medianen
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+
+settings = load_settings()
+runtime = Runtime(settings)
+ahold, basis = UUID(sys.argv[1]), UUID(sys.argv[2])
+aannames = lees_document(sys.stdin.read())
+demo = use_cases.seed_demo_security(runtime.securities)
+with runtime.dossier() as dossier:
+    bron = dossier.evidence.snapshot(dossier.securities.get_security(ahold).company_id, basis)
+    assert dossier.analytics.voor_effect(ahold) == (), "Ahold heeft al een analyse"
+# Proefdata via de opslagroute van Evidence, zoals de integratietests: een eigen UUID en
+# de onderneming van het demo-aandeel; alle sleutels blijven actief.
+engine = create_engine(settings.database_url)
+try:
+    with Session(engine) as session, session.begin():
+        kopie = PostgresEvidenceStore(session).add_snapshot(replace(
+            bron, id=uuid4(), company_id=demo.company_id,
+            completeness=replace(bron.completeness, company_id=demo.company_id))).snapshot
+    run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=demo.id,
+                                snapshot_id=kopie.id).run
+    nu = datetime.now(UTC)
+    duren = {"aannames": (8, 10, 12), "controle": (0.33, 0.5, 0.67), "bijstellen": (4, 5, 6)}
+    with runtime.dossier() as dossier:
+        for i in range(3):
+            opdracht, begin = uuid4(), nu - timedelta(days=1, hours=-i)
+            for nummer, (soort, minuten) in enumerate(duren.items(), 1):
+                einde = begin + timedelta(minutes=minuten[i])
+                dossier.eerste_analyses.bewaar_stap(EersteAnalyseStap(
+                    opdracht, nummer, demo.id, soort, 1, begin, einde, "klaar"))
+                begin = einde
+    # Drie adviesopdrachten na elkaar op dezelfde run, zoals Opnieuw opstellen: elke afgeronde
+    # opdracht blijft een meting. Mislukt met een eigen reden: er is geen advies geschreven.
+    for adviesduur in (3, 4, 5):
+        with runtime.dossier() as dossier:
+            advies = Aanbevelingsopdracht(
+                run.id, uuid4(), datetime.now(UTC) - timedelta(minutes=adviesduur),
+                "bezig", None, "claude")
+            dossier.opdrachten.start(advies)
+            dossier.opdrachten.bewaar(replace(
+                advies, status="mislukt", reden="Proefmeting voor de voortgang (spec 35)."))
+    with Session(engine) as session:
+        eigenaars = session.execute(text(
+            "SELECT DISTINCT r.security_id FROM application.adviesmetingen m "
+            "JOIN analytics.runs r ON r.id = m.run_id")).scalars().all()
+finally:
+    engine.dispose()
+assert eigenaars == [demo.id], eigenaars
+with runtime.dossier() as dossier:
+    mediaan = medianen(dossier.eerste_analyses.duren(METINGEN))
+    assert dossier.analytics.voor_effect(ahold) == (), "Ahold heeft al een analyse"
+    assert dossier.analytics.voor_effect(demo.id)[0].id == run.id
+seconden = {k: round(v.total_seconds()) for k, v in mediaan.items()}
+assert seconden == {"aannames": 600, "controle": 30, "bijstellen": 300, "advies": 240}, seconden
+print("ADVIESMETINGEN BIJ DEMO-RUN", run.id, "van", demo.id)
+print("AHOLD ZONDER ANALYSE", ahold)
+print("GEMETEN DUREN KLAARGEZET", seconden)
+' "$security_id" "$snapshot_id"
+        expect "ADVIESMETINGEN BIJ DEMO-RUN"
+        expect "AHOLD ZONDER ANALYSE"
+        expect "GEMETEN DUREN KLAARGEZET"
+    fi
     # De marktbegrippenstap heeft het nieuwe snapshot al gemaakt; de eigenaar start de analyse.
     say "EERSTE ANALYSE KLAARGEZET: $origin/aandelen/$security_id#analyse"
 }
