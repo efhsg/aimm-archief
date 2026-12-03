@@ -4,7 +4,7 @@
 beslissing in één open blok. De rest staat ingeklapt met een titelregel die de kern al noemt, en klapt vanzelf open
 als het aandacht vraagt.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [ui.md](../../../.claude/rules/ui.md). Het
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [ui.md](../../../../.claude/rules/ui.md). Het
 scherm tekent alleen waarden die de API levert en rekent niets nieuws uit. Bestaande handelingen, meldingen en
 formulieren blijven; geen rekenregel en geen nieuwe weigering. Ontwerp: [design.md](design.md).
 
@@ -39,7 +39,7 @@ alinea's. **Opnieuw opstellen** blijft klikbaar terwijl een advies wordt opgeste
 7. **API.** De analyse levert ook `kasrendement_j1` (vanaf versie 6) en `kasbrugtoets` (vanaf versie 7) als
    opgeslagen document, net als `broncontrole`, en de voorbehouden (`beslissende_lacunes`); bij een oudere run
    `null`. De frontendtypen volgen uit OpenAPI.
-8. **Regel.** [ui.md](../../../.claude/rules/ui.md) krijgt de regel voor ingeklapte secties met titelregel, de
+8. **Regel.** [ui.md](../../../../.claude/rules/ui.md) krijgt de regel voor ingeklapte secties met titelregel, de
    badge *wordt opgesteld* in `badge-info` en *kasbrug wijkt af* in `badge-warn`.
 9. **Wat Erwin ziet.** Op Analyse staat het antwoord met beslisknop op het eerste scherm, ook op 375 px; daaronder
    vier dichte secties met hun titelregel. Tijdens een nieuw advies staat *Advies* open en is de knop uitgeschakeld.

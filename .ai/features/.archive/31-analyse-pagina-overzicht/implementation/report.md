@@ -46,3 +46,61 @@ Niet gedraaid: `sh scripts/check.sh` volledig en `sh scripts/verify-invoerbehoud
 - ‘Beslissend: …’ verviel als losse regel; dezelfde waarde staat in het vak ‘Verkoopmultiple’ en in *Wat moet waar zijn?*.
 - De 375-px-meting gebruikt de nagebootste nr. 5; de echte Ahold-run (langere zin, advies- en beslisregel) is aan de
   eigenaar in de acceptatie.
+
+<!-- promptmanager-loop-run-trace run=295 -->
+## Runspoor looprun #295
+
+Dit runspoor vat het opgeslagen bewijs van looprun #295 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+### Run
+
+- Runnummer: 295
+- Keten: `Implementation loop`
+- Branch: `delivery/run-295-31-analyse-pagina-overzicht` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `6b7548684759`, spec `ed5dcc4c6c38`
+
+### Release
+
+- Releasecommit: `a80f0bc1d7f6`
+- Mergecommit: `aeaa19149e10`
+- Gedeployde commit: `aeaa19149e10`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_marktgegevens_integration.py`, `sh scripts/verify-invoerbehoud.sh`
+- Opdracht `sh scripts/check.sh 77d47c31ae28cc0e83cf599d11608cce595c0535`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6b7548684759`, spec `ed5dcc4c6c38`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_document_delete_integration.py tests/test_document_volledig_verwijderen_integration.py tests/test_eerste_analyse_integration.py tests/test_marktgegevens_i…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6b7548684759`, spec `ed5dcc4c6c38`
+- Opdracht `sh scripts/verify-invoerbehoud.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6b7548684759`, spec `ed5dcc4c6c38`
+- Eerdere controlerondes: 2
+
+### Hoofdbranch
+
+- Conflict met hoofdbranch `8b87a19716fc` vóór de review in `project/aimm_todo.md`
+
+### Reviews
+
+- Reviewronde 1: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `1f4c1e980355`, spec `e5ddfde1da8b`, bevindingen: 6
+  - hoog: Resultaat 1 vraagt het opgeslagen stressverlies in het antwoordblok, maar bij 'verlies\_p0.waarde = 0.40' met status 'conditioneel' en een buffertekort verschijnt alleen de reden en moet Erwin Onderbouwing openen om de 40,00% te zien.
+  - hoog: Bij een koopgrens van €30, een houdprijs van €30,10, een koers van €36 en advies HOUDEN is het houdvak op 375 px minder dan 4 px breed en knipt 'overflow: hidden' het adviesteken weg dat resultaat 1 in de prijsladder vereist.
+  - hoog: Resultaat 5 vraagt rendement per scenario en de opgeslagen omslaggetallen, maar de sectie noemt een conditionele IRR van −10,00% ‘Negatief ontbreekt’ en toont bij een conditionele omzetgroei van 3,00% alleen de status en reden.
+  - middel: Als Erwin een beslissing vastlegt bij advies nr. 1 en daarna advies nr. 2 ontvangt, zet het beslisvlak ‘Bij Advies nr. 2’ direct onder de bestaande keuze en reden, waardoor het antwoordblok de beslissing aan het verkeerde advies lijkt te koppelen.
+  - middel: Als Erwin tijdens Opnieuw opstellen ‘These en tegenbewijs’ openzet, sluit het bij ontvangst van het nieuwe advies doordat de component opnieuw wordt gemonteerd, terwijl resultaat 3 vraagt dat zijn keuze tot het verlaten van het tabblad blijft staan.
+  - middel: Een mislukte adviesopdracht wegens een ontbrekende drempel toont de ruwe sleutel 'volgmoment.drempel' in de titelregel, terwijl de beoordeelbare acceptatie titelregels zonder ruwe sleutels vereist.
+  - Tegelijk met de controles (item #5190): controles red in 156 s, review in 278 s
+- Reviewronde 2: rol `Loop: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `0520ce21ef8d`, spec `ed5dcc4c6c38`, bevindingen: 3
+  - hoog: Bij een koopgrens van €30, een houdprijs van €30,10, een koers van €36 en advies HOUDEN centreert de reparatie op 375 px de hele tekst ‘● advies’ onder het smalle houdvak, waardoor de stip onder KOPEN staat terwijl resultaat 1 het teken in de bijbehorende zone vereist.
+  - hoog: Bij de opgeslagen foutreden ‘volgmoment.drempel: begrip en periode vereist’ toont de titelregel alleen ‘advies niet opgesteld, de reden staat in de sectie’, waardoor Erwin de concrete oorzaak pas in de sectie leest terwijl resultaat 3 die in de titelregel vereist.
+  - hoog: De proef voor conditioneel stressverlies vervangt de bestaande controle op 'verlies\_p0.waarde = null' met reden ‘Stresspad ontbreekt.’, waardoor de browserproef nu groen kan blijven als het antwoordblok bij een ontbrekend stressverlies de door resultaat 1 vereiste opgeslagen reden weglaat.
+  - Tegelijk met de controles (item #5198): controles red in 148 s, review in 102 s
+
+### Acceptatieproeven
+
+- Versie `a80f0bc1d7f6`: AKKOORD
+
+### Eigenaarsbesluiten
+
+- 2026-12-03 17:19:29: release geaccepteerd, archiveren gekozen
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

@@ -3,7 +3,7 @@
 **Ontwerp:** het canvas ‘Aanbeveling en beslissing — herontwerp’
 (https://claude.ai/artifact/VQJfFrg4cDuzpXMxhG7AUj), pagina ‘Analyse-pagina’ (artboards ‘Analyse · desktop’ en
 ‘Analyse · 375 px’) en pagina ‘Sectie aanbeveling’ (toestanden van *Advies* en de uitklap *These en tegenbewijs*).
-- Bij een verschil met het canvas wint dit bestand; de [spec](spec.md) wint van beide; [ui.md](../../../.claude/rules/ui.md)
+- Bij een verschil met het canvas wint dit bestand; de [spec](spec.md) wint van beide; [ui.md](../../../../.claude/rules/ui.md)
   wint voor tokens, badges, knoppen en toestanden.
 - De cijfers komen van de Ahold-run van 3 december 2026 en zijn voorbeelden.
 
