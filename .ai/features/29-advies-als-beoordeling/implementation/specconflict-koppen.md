@@ -1,5 +1,19 @@
 # Specconflict — kans- en risicokoppen buiten pagina 1
 
+## Afhandeling met de gewijzigde spec
+
+De huidige spec (`580ec122ea81680b3e62ccf6cb1255356a1054469532b4decd7265a84269413c`)
+staat de gerichte opmaakcorrectie in `backend/src/aimm/report/cover.py` toe. Deze bouwstap
+verwijdert de onbegrensde kaarthoogte op basis van de ontbreekreden; de reden had al een
+begrensd tekstvak. Met de bewaarde voorpagina-invoer van #5114 zijn de kwaliteitsduiding
+en beide koppen na de correctie zichtbaar, zonder overlap met andere inhoud of voettekst.
+Een gebruikelijke prijskaart levert vóór en na de correctie identieke PDF-bytes op.
+Zie het [bouwverslag](report.md) en `artifacts/29-advies-als-beoordeling/r6/`.
+De onderstaande beschrijving bewaart de eerdere oorzaak en toenmalige scopegrens;
+die scopegrens is met de huidige spec voor deze specifieke correctie opgeheven.
+
+## Eerder vastgesteld conflict
+
 Resultaat 4 vraagt zichtbare kans- en risicokoppen op pagina 1. De beschermde invarianten
 houden rapport en rapportindeling gelijk. De proefgegevens tonen een opmaakprobleem dat
 binnen uitsluitend de adviesvraag niet opgelost kan worden.
