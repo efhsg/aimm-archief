@@ -39,7 +39,7 @@ waarnemingen en de keuzes, voor het overzicht in het dossier.
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_KEYS
@@ -1144,15 +1144,21 @@ OPENING_CONCEPTS = (
 _QUARTER_BALANCE = "Financials.Balance_Sheet.quarterly."
 
 
+# Een kwartaalsleutel tot zoveel dagen na het boekjaareinde beschrijft dat boekjaareinde: EODHD
+# zet het einde van een 52/53-weeks boekjaar op de laatste dag van de maand.
+Q4_MARGE = timedelta(days=31)
+
+
 def opening_values(
     calendar: Iterable[FiscalPeriod],
     values: Iterable[SourceValue],
     reference_date: date,
     balance_keys: Iterable[date] = (),
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
-    """De openingsdatum (spec 33): de nieuwste EODHD-kwartaalsleutel na het laatste boekjaareinde
-    (strikt erna, ook de Q4-sleutel 31 december na een einde op 28 december) en uiterlijk op de
-    peildatum; de jaaruitlijning van `_eodhd_links` blijft ongewijzigd. Zijn de vijf
+    """De openingsdatum (spec 33): de nieuwste EODHD-kwartaalsleutel meer dan 31 dagen na het
+    laatste boekjaareinde en uiterlijk op de peildatum; een eerdere sleutel (de Q4-sleutel
+    31 december na een einde op 28 december) beschrijft dat boekjaareinde; de jaaruitlijning
+    van `_eodhd_links` blijft ongewijzigd. Zijn de vijf
     `OPENING_CONCEPTS` daar alle geldig (dezelfde regels als de volledigheidscontrole), dan
     staan ze op de peildatum, met de kwartaaldatum in de bron en als één bron (`bevestigd`,
     alleen EODHD), zoals de aandelenstand. Anders geen waarden en per begrip een uitspraak
@@ -1169,7 +1175,7 @@ def opening_values(
     # Eerst de nieuwste sleutel van de hele kwartaalbalans, dan pas de vijf posten daarop: een
     # onvolledige laatste balans valt terug, ook als een eerder kwartaal compleet is.
     def allowed(key: date) -> bool:
-        return year_end < key <= reference_date
+        return year_end + Q4_MARGE < key <= reference_date
 
     rows = [
         v
@@ -1181,7 +1187,9 @@ def opening_values(
     ]
     keys = {v.observation.provider_key for v in rows} | {k for k in balance_keys if allowed(k)}
     if not keys:
-        reason = f"geen EODHD-kwartaalbalans na {year_end} tot en met de peildatum"
+        reason = (
+            f"geen EODHD-kwartaalbalans later dan 31 dagen na {year_end} tot en met de peildatum"
+        )
         return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in OPENING_CONCEPTS)
     key = max(keys)
     at = {

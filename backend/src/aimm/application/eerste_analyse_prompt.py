@@ -67,7 +67,7 @@ def aannamevorm() -> dict[str, object]:
     }
     for soort, velden in (
         ("Jaarinvoer", JAARVELDEN),
-        ("Stand", ("cash", "bruto_schuld", "werkkapitaal")),
+        ("Stand", ("omzet", "cash", "bruto_schuld", "werkkapitaal")),
     ):
         definitie = vorm["$defs"][soort]
         definitie["required"] = [v for v in definitie["required"] if v not in velden]
@@ -120,7 +120,8 @@ def vraag(
         "De basislijn hieronder geeft per veld de waarde, rekenregel en het boekjaar. "
         "Laat afschrijvingsratio, werkkapitaalratio, belastingtarief, leaseaflossingsratio, "
         "overige_nietkas en opening.werkkapitaal "
-        "weg als je die basis volgt. Laat ook opening.cash en opening.bruto_schuld weg: AIMM "
+        "weg als je die basis volgt. Laat opening.omzet weg als je netto_omzet van het "
+        "laatste boekjaar volgt. Laat ook opening.cash en opening.bruto_schuld weg: AIMM "
         "vult kas, bruto schuld inclusief leases en werkkapitaal uit de openingsdatum van het "
         "snapshot (basislijn, veld openingsdatum); bij methode.leases = operationeel lever je "
         "opening.bruto_schuld zelf. De getoonde rentevoeten zijn voorbeelden op basis van "

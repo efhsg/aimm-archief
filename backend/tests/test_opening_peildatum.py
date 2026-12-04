@@ -137,18 +137,41 @@ def test_bronregel_kwartaalbalans_of_terugval(geval: str) -> None:
     assert not any("kwartaalopening" in v.tekst for v in rest)
 
 
-def test_q4_sleutel_na_een_boekjaareinde_op_28_december_is_de_opening() -> None:
-    """R3-F1: boekjaareinde 28 december 2025, peildatum 5 januari 2026, vijf geldige posten op
-    de EODHD-sleutel 31 december 2025: die sleutel is de openingsdatum."""
-    peildatum, q4 = date(2026, 1, 5), date(2025, 12, 31)
+def test_q4_sleutel_na_een_boekjaareinde_op_28_december_is_geen_kwartaalopening() -> None:
+    """Boekjaareinde 28 december 2025 met de EODHD-sleutel 31 december 2025: die sleutel
+    beschrijft het boekjaareinde, bij het maken en bij het lezen van een snapshot; een sleutel
+    van 31 maart 2026 blijft de kwartaalopening."""
+    q4, q1 = date(2025, 12, 31), date(2026, 3, 31)
     rijen = [_kwartaalrij(c, q4, v) for c, v in AHOLD_Q3.items()]
-    waarden, uitspraken = opening_values((Y2025,), rijen, peildatum)
+    waarden, uitspraken = opening_values((Y2025,), rijen, date(2026, 1, 5))
+    assert waarden == () and {u.concept for u in uitspraken} == set(AHOLD_Q3)
+    rijen += [_kwartaalrij(c, q1, v) for c, v in AHOLD_Q3.items()]
+    waarden, uitspraken = opening_values((Y2025,), rijen, P)
     assert uitspraken == ()
-    assert {v.concept: v.value for v in waarden} == AHOLD_Q3
-    assert {(s.source, s.on_date) for v in waarden for s in v.sources} == {("eodhd", q4)}
-    # Een sleutel op het boekjaareinde zelf telt niet.
-    eind = [_kwartaalrij(c, EINDE, v) for c, v in AHOLD_Q3.items()]
-    assert opening_values((Y2025,), eind, peildatum)[0] == ()
+    assert {(s.source, s.on_date) for v in waarden for s in v.sources} == {("eodhd", q1)}
+
+    # Een bestaand snapshot met de Q4-sleutel op de peildatum valt terug op het boekjaareinde.
+    def met_sleutel(sleutel: date) -> SnapshotInvoer:
+        snapshot = kwartaalsnapshot()
+        return replace(
+            snapshot,
+            waarden=tuple(
+                replace(v, handelsdatum=sleutel) if v.handelsdatum == KWARTAAL else v
+                for v in snapshot.waarden
+            ),
+        )
+
+    invoer, opgelost = los_op(_zonder_opening(aannames()), met_sleutel(q4), PROFIEL)
+    assert cast(Document, opgelost["openingsdatum"])["datum"] == EINDE.isoformat()
+    assert cast(Document, opgelost["openingsdatum"])["soort"] == "boekjaareinde"
+    assert (invoer.opening.cash, invoer.opening.bruto_schuld) == (D(3547000000), D(18403000000))
+    assert str(q4) in invoer.beslissende_lacunes[0].tekst
+    _, opgelost = los_op(_zonder_opening(aannames()), met_sleutel(q1), PROFIEL)
+    assert opgelost["openingsdatum"] == {
+        "datum": q1.isoformat(),
+        "soort": "kwartaal",
+        "posten": ["opening.cash", "opening.bruto_schuld", "opening.werkkapitaal"],
+    }
 
 
 @pytest.mark.parametrize("geval", ["alleen_totaal", "schuld_zonder_valuta", "schuld_na"])
@@ -254,8 +277,8 @@ def test_opening_vult_weggelaten_posten_en_agentwaarde_wint() -> None:
 
 
 def test_opening_omzet_is_het_laatste_boekjaar() -> None:
-    """R2-F5/F6: een verwijzing wordt eerst gevalideerd; daarna geldt de jaaromzet van het
-    laatste boekjaar met haar herkomst, ook tegenover een ouder jaar of een agentgetal."""
+    """Een weggelaten omzet is de jaaromzet met haar herkomst; een agentgetal of geldige
+    verwijzing blijft staan; `null`, nul, negatief of een ontbrekende verwijzing is een fout."""
     snapshot = kwartaalsnapshot()
     jaar_2024 = SnapshotGetal(
         "netto_omzet",
@@ -266,53 +289,28 @@ def test_opening_omzet_is_het_laatste_boekjaar() -> None:
         {"valuta": "EUR"},
     )
     snapshot = replace(snapshot, waarden=(*snapshot.waarden, jaar_2024))
-    boekjaar_2025 = next(
-        v.periode
-        for v in snapshot.waarden
-        if v.begrip == "netto_omzet"
-        and v.periode
-        and v.periode.get("kind") == "boekjaar"
-        and v.periode.get("label") == "2025"
-    )
-    eerder: list[Document] = [
-        {
-            "waarde": {"snapshot": "netto_omzet", "periode": "2024"},
-            "reden": "ESEF 2024, € 89,354 mrd",
-        },
-        # R4-F2: ander begrip in hetzelfde boekjaar; de reden van het bedrijfsresultaat vervalt.
-        {
-            "waarde": {"snapshot": "bedrijfsresultaat_ifrs", "periode": boekjaar_2025},
-            "reden": "Bedrijfsresultaat 2025, € 3,542 mrd",
-        },
-        {"waarde": "89354000000", "reden": "Eigen omzet"},
-    ]
-    for omzet in eerder:
-        data = _zonder_opening(aannames())
-        cast(Document, data["opening"])["omzet"] = omzet
-        invoer, opgelost = los_op(data, snapshot, PROFIEL)
-        assert invoer.opening.omzet == D(92352000000)  # boekjaar 2025, niet 2024 of de agent
-        herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.omzet"])
-        verwijzing = cast(Document, herkomst["verwijzing"])
-        assert cast(Document, verwijzing["periode"])["label"] == "2025"
-        assert "reden" not in herkomst  # de bronreden van een andere waarneming vervalt
-
-    # R4-F2: een verwijzing naar dezelfde netto-omzetwaarneming houdt haar reden.
-    cast(Document, data["opening"])["omzet"] = {
-        "waarde": {"snapshot": "netto_omzet", "periode": boekjaar_2025},
-        "reden": "ESEF 2025, € 92,352 mrd",
-    }
+    data = _zonder_opening(aannames())
+    cast(Document, data["opening"]).pop("omzet")
     invoer, opgelost = los_op(data, snapshot, PROFIEL)
-    assert invoer.opening.omzet == D(92352000000)
+    assert invoer.opening.omzet == D(92352000000)  # netto_omzet boekjaar 2025
     herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.omzet"])
-    assert herkomst["reden"] == "ESEF 2025, € 92,352 mrd"
+    assert cast(Document, cast(Document, herkomst["verwijzing"])["periode"])["label"] == "2025"
 
-    # R3-F4: ongeldige invoer blijft een fout vóór opslag, ook met jaaromzet: een ontbrekende
-    # periode (Ahold-ketenproef) en `null`, met of zonder reden.
+    cast(Document, data["opening"])["omzet"] = {"waarde": "89354000000", "reden": "Eigen omzet"}
+    invoer, opgelost = los_op(data, snapshot, PROFIEL)
+    assert invoer.opening.omzet == D(89354000000)
+    assert cast(Document, opgelost["herkomst"])["opening.omzet"] == {"reden": "Eigen omzet"}
+
+    verwijzing: Json = {"snapshot": "netto_omzet", "periode": "2024"}
+    cast(Document, data["opening"])["omzet"] = {"waarde": verwijzing, "reden": "ESEF 2024"}
+    invoer, opgelost = los_op(data, snapshot, PROFIEL)
+    assert invoer.opening.omzet == D(89354000000)
+    herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.omzet"])
+    assert (herkomst["verwijzing"], herkomst["reden"]) == (verwijzing, "ESEF 2024")
+
     ongeldige: list[tuple[Json, str]] = [
         ({"snapshot": "netto_omzet", "periode": "2026"}, r"opening\.omzet: .*2026.* ontbreekt"),
-        (None, r"opening\.omzet vereist een aanname met reden"),
         ({"waarde": None, "reden": "Leeg"}, r"opening\.omzet vereist een eindig getal"),
-        # R4-F1: nul en negatief falen vóór de jaaromzet ze vervangt.
         ({"waarde": "0", "reden": "Nul"}, r"opening\.omzet moet positief zijn"),
         ({"waarde": "-5", "reden": "Negatief"}, r"opening\.omzet moet positief zijn"),
     ]
@@ -320,20 +318,6 @@ def test_opening_omzet_is_het_laatste_boekjaar() -> None:
         cast(Document, data["opening"])["omzet"] = ongeldig
         with pytest.raises(ValueError, match=fout):
             los_op(data, snapshot, PROFIEL)
-
-    # Zonder jaaromzet blijft het aannamespoor bruikbaar.
-    zonder = replace(
-        snapshot,
-        waarden=tuple(
-            v
-            for v in snapshot.waarden
-            if not (v.begrip == "netto_omzet" and v.periode and v.periode.get("label") == "2025")
-        ),
-    )
-    cast(Document, data["opening"])["omzet"] = {"waarde": "89354000000", "reden": "Eigen omzet"}
-    invoer, opgelost = los_op(data, zonder, PROFIEL)
-    assert invoer.opening.omzet == D(89354000000)
-    assert cast(Document, opgelost["herkomst"])["opening.omzet"] == {"reden": "Eigen omzet"}
 
 
 def _ouder(leases: str) -> Run:

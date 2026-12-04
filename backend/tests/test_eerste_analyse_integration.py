@@ -249,7 +249,7 @@ class Schrijver:
             )
         elif len(self.vragen) <= self.weigeringen:
             del cast(Document, data["opening"])["cash"]
-            del cast(Document, data["opening"])["omzet"]
+            cast(Document, data["opening"])["omzet"] = "100"  # zonder reden
         elif herstel and self.leveringen is not None and len(self.vragen) > len(self.leveringen):
             data = wijzigingen()
         output = data if "wijzigingen_json" in data else {"aannames_json": json_tekst(data)}
