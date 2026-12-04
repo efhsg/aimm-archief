@@ -542,6 +542,20 @@ def test_een_som_telt_alleen_met_echte_cellen(
         assert sum(figure.value for _, figure in checked) == expected
 
 
+def test_twee_gelijke_cellen_op_een_regel_tellen_elk_een_keer() -> None:
+    # Twee kolommen met elk 100,0 op dezelfde regel: beide tellen, een derde keer niet.
+    page = "€ million  Long-term  Short-term\nBorrowings  100.0  100.0\n"
+    short = FigureCell(1, "Borrowings", "Short-term", "100.0", 1_000_000)
+    proposal = replace(_proposal("Borrowings", "100.0", column="Long-term"), added=(short,))
+
+    both = check_cells(proposal, [page], _NON_NEGATIVE)
+    thrice = check_cells(replace(proposal, added=(short, short)), [page], _NON_NEGATIVE)
+
+    assert not isinstance(both, str)
+    assert sum(figure.value for _, figure in both) == 200_000_000
+    assert thrice == "cel p. 1: de cel staat twee keer in de som"
+
+
 _ROUNDED_PAGE = "€ million / billion  2025\nA  2.7\nB  2,743.1\nC  2,712.0\n"
 
 

@@ -15,6 +15,7 @@ andere vorm wordt afgewezen.
 """
 
 import re
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
@@ -146,12 +147,14 @@ def _three_digits_follow(text: str, index: int) -> bool:
 @dataclass(frozen=True, slots=True)
 class CheckedFigure:
     """Een voorstel dat de paginacontrole doorstond: de waarde met schaal en teken, de
-    tekstregel waarop regellabel en getal staan, en de afrondingsafstand: een halve eenheid
-    van het laatste getoonde cijfer maal de schaal."""
+    tekstregel waarop regellabel en getal staan, de afrondingsafstand: een halve eenheid
+    van het laatste getoonde cijfer maal de schaal, en hoeveel cellen na het label op die
+    regel deze getoonde tekst hebben."""
 
     value: Decimal
     line: str
     rounding: Decimal
+    cells: int = 1
 
 
 def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
@@ -175,7 +178,7 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
     bound = _line_with(page, label, shown)
     if bound is None:
         return f"regellabel en getal {shown!r} staan niet samen op één regel van die pagina"
-    line, number = bound
+    line, number, cells = bound
     flat = normalize(page)
     column = normalize(proposal.column).split()
     if not column or any(word not in flat for word in column):
@@ -189,7 +192,8 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
     value = number.magnitude * proposal.scale
     if number.negative and concept.sign != "niet-negatief":
         value = -value
-    return CheckedFigure(value, line, Decimal(5).scaleb(-number.decimals - 1) * proposal.scale)
+    rounding = Decimal(5).scaleb(-number.decimals - 1) * proposal.scale
+    return CheckedFigure(value, line, rounding, cells)
 
 
 def check_cells(
@@ -197,11 +201,11 @@ def check_cells(
 ) -> list[tuple[FigureCell, CheckedFigure]] | str:
     """Toets elke cel van een voorstel met `check_figure` op haar eigen pagina (`pages[0]` is
     positie 1); anders de reden, bij een som met de pagina van de cel. Elke getoonde cel telt
-    hooguit één keer: dezelfde pagina, gebonden tekstregel en getoonde tekst nogmaals is een
-    reden, welke kolomkop het model ook noemt."""
+    hooguit één keer: een getoonde tekst telt op een gebonden tekstregel hooguit zo vaak als
+    hij daar als cel na het label staat, welke kolomkop het model ook noemt."""
     cells = proposal.cells
     checked: list[tuple[FigureCell, CheckedFigure]] = []
-    seen: set[tuple[int, str, str]] = set()
+    seen: Counter[tuple[int, str, str]] = Counter()
     for cell in cells:
         where = "" if len(cells) == 1 else f"cel p. {cell.position}: "
         if not 1 <= cell.position <= len(pages):
@@ -219,9 +223,9 @@ def check_cells(
         if isinstance(found, str):
             return where + found
         key = (cell.position, found.line, _signed(cell.shown))
-        if key in seen:
+        seen[key] += 1
+        if seen[key] > found.cells:
             return f"{where}de cel staat twee keer in de som"
-        seen.add(key)
         checked.append((cell, found))
     return checked
 
@@ -312,13 +316,14 @@ def _merged(
     )
 
 
-def _line_with(page: str, label: str, shown: str) -> tuple[str, ShownNumber] | None:
+def _line_with(page: str, label: str, shown: str) -> tuple[str, ShownNumber, int] | None:
     """Bind aan een hele cel na het label, vóór normalisatie van de ruwe layoutregel.
 
     Twee of meer witruimtes (ook tabs) en de scheiding ` | ` van `html_passages` scheiden
     cellen; één witruimteteken kan een duizendtalscheiding zijn. Alleen een volledig geldig
     getal levert een waarde. De getaltekst moet mét teken of haakjes gelijk zijn aan de cel
-    (`(56)` past niet op `56`); het teken van de waarde komt uit die cel.
+    (`(56)` past niet op `56`); het teken van de waarde komt uit die cel. Geeft ook het
+    aantal cellen na het label met die getaltekst.
     """
     words = r"(?:\s+\|\s+|\s+)".join(re.escape(word) for word in label.split(" "))
     head = re.compile(r"(?<!\w)" + words + _FOOTNOTE + r"(?![^\W\d_])")
@@ -327,10 +332,13 @@ def _line_with(page: str, label: str, shown: str) -> tuple[str, ShownNumber] | N
         label_at = head.search(raw)
         if label_at is None:
             continue
-        for cell in _CELL_BOUNDARY.split(raw[label_at.end() :]):
-            number = shown_number(cell)
-            if number is not None and _signed(cell) == wanted:
-                return normalize(raw), number
+        matches = [
+            number
+            for cell in _CELL_BOUNDARY.split(raw[label_at.end() :])
+            if (number := shown_number(cell)) is not None and _signed(cell) == wanted
+        ]
+        if matches:
+            return normalize(raw), matches[0], len(matches)
     return None
 
 

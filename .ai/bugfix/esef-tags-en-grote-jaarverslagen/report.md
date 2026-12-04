@@ -192,3 +192,19 @@ Gecontroleerd: ruff (check en format) en mypy op de backend, `sh -n` op het live
 - R2-F2 niet gewijzigd: buiten de blokkerende bevindingen.
 
 Gecontroleerd: ruff (check en format) en mypy op de backend. Geen tests gedraaid.
+
+**Ronde 4 (herstel R3-F1).**
+
+- R3-F1 (regel 7: een som van getoonde cellen telt, elke cel één keer). Oorzaak: de sleutel uit ronde 3
+  (pagina, tekstregel, getoonde tekst) gaf twee echte cellen met dezelfde tekst op één regel (twee kolommen met
+  elk 100,0) dezelfde sleutel. De kolomkop kan ze niet scheiden: `check_figure` toetst die alleen als woord op de
+  pagina (R2-F1). Wijziging: `_line_with` telt ook hoeveel cellen na het label op de gebonden regel die getoonde
+  tekst hebben (`CheckedFigure.cells`); in `check_cells` telt een getoonde tekst op een regel hooguit zo vaak als
+  hij daar staat. Twee kolommen met 100,0 geven zo 200,0; een derde keer 100,0, of 2.709,0 twee keer op een regel
+  waar het één keer staat, wordt afgewezen. Bewijs: `test_documentcijfers.py::test_twee_gelijke_cellen_op_een_regel_tellen_elk_een_keer`;
+  `test_een_som_telt_alleen_met_echte_cellen` blijft de dubbele cel onder kolomkop "2025" en "25" afwijzen.
+- Grens: welke van twee gelijke cellen de kolomkop aanwijst, toetst AIMM niet (de kolomkop is alleen een woord op
+  de pagina); dat gold al vóór deze reparatie.
+- R3-F2 niet gewijzigd: buiten de blokkerende bevindingen.
+
+Gecontroleerd: ruff (check en format) en mypy op de backend. Geen tests gedraaid.
