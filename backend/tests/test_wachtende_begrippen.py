@@ -13,6 +13,7 @@ from aimm.evidence.completeness import open_requirements, overview, row_waits
 from aimm.evidence.contracts import (
     ConfirmationResult,
     Document,
+    DocumentExtraction,
     FigureRejection,
     FigureRun,
     FigureRunStatus,
@@ -94,17 +95,35 @@ def test_open_periode_geeft_ontbreekt_gedekt_niet() -> None:
     assert wait.kind != "ontbreekt"
 
 
+def _pages(document: Document, count: int | None) -> Document:
+    extraction = DocumentExtraction(
+        document.id, uuid4(), "gereed", "pdf", "1", count, 0, None, _NOW, _NOW
+    )
+    return replace(document, extraction=extraction)
+
+
 def test_afwijzing_in_gereed_run_geeft_afgewezen_in_mislukte_niet() -> None:
-    rejection = FigureRejection("netto_omzet", "2023", 87, "tabel onleesbaar")
-    document = _document(_run("gereed", rejection))
+    rejection = FigureRejection("netto_omzet", "2023", 2, "tabel onleesbaar")
+    document = _pages(_document(_run("gereed", rejection)), 2)
     assert _wait((_found(document),), (document,)) == RowWait(
-        "afgewezen", "2023", document.id, "jaarverslag", "2023", 87, "tabel onleesbaar"
+        "afgewezen", "2023", document.id, "jaarverslag", "2023", 2, "tabel onleesbaar"
     )
 
     failed = _document(replace(_run("mislukt", rejection), reason="time-out"))
     wait = _wait((_found(failed),), (failed,))
     assert wait is not None
     assert (wait.kind, wait.reason) == ("lezen", "cijfers lezen mislukt: time-out")
+
+
+def test_afwijzing_buiten_het_uitgelezen_document_heeft_geen_positie() -> None:
+    """Positie 3 en 0 in twee pagina's, of een onbekend aantal: Bevestiging valt terug op
+    Documenten, met document en afwijsreden."""
+    for position, count in ((3, 2), (0, 2), (2, None)):
+        rejection = FigureRejection("netto_omzet", "2023", position, "tabel onleesbaar")
+        document = _pages(_document(_run("gereed", rejection)), count)
+        assert _wait((_found(document),), (document,)) == RowWait(
+            "afgewezen", "2023", document.id, "jaarverslag", "2023", None, "tabel onleesbaar"
+        ), (position, count)
 
 
 def test_gedekt_zonder_gereed_run_is_lezen_met_gereed_run_geen_waarde() -> None:

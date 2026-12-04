@@ -1618,7 +1618,7 @@ def _row_wait(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
                     label,
                     document,
                     periods,
-                    position=rejection.position,
+                    position=_readable(document, rejection.position),
                     reason=rejection.reason,
                 )
     covering = [d for d in documents if any(p.label == label for p in periods.get(d.id, ()))]
@@ -1633,6 +1633,20 @@ def _row_wait(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     if label not in requested:
         return RowWait("niet_gezocht", label)
     return None
+
+
+def _readable(document: Document, position: int | None) -> int | None:
+    """`position` als de lezer haar kan openen: binnen de pagina's of passages van een gereed
+    extractie met bekend aantal (1 tot en met dat aantal); anders None."""
+    extraction = document.extraction
+    if (
+        position is None
+        or extraction is None
+        or extraction.status != "gereed"
+        or extraction.item_count is None
+    ):
+        return None
+    return position if 1 <= position <= extraction.item_count else None
 
 
 _EXTRACTION_WORDS = {"geen_tekst": "geen tekst", "bezig": "extractie bezig"}

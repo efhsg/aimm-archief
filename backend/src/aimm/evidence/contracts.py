@@ -1645,8 +1645,9 @@ class RowWait:
     """Waarop een open vereiste regel zonder documentwaarde wacht; alleen uitleg.
 
     `label` is het `calendar_label` van de regel. Bij een document: zijn ID, brontype en
-    `document_label` (zijn nieuwste periode, zonder periode de bestandsnaam). `position` en
-    `reason` bij `afgewezen` de positie en reden van de afwijzing; `reason` bij `lezen` wat
+    `document_label` (zijn nieuwste periode, zonder periode de bestandsnaam). `reason` bij
+    `afgewezen` de reden van de afwijzing, `position` haar positie alleen als die binnen de
+    pagina's of passages van een gereed extractie valt; `reason` bij `lezen` wat
     het lezen tegenhoudt, in de woorden van Documenten. `read_at` bij `geen_waarde` het einde
     van de gereed run; `candidate` bij `ontbreekt` de laatste kandidaat van de open periode.
     """
