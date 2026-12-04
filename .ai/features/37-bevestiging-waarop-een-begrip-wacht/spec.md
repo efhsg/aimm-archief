@@ -29,15 +29,17 @@ staat alleen op Documenten.
    - `geen_waarde`: een actief document met L in `periods` heeft een run `gereed` zonder waarde of afwijzing voor
      dit begrip en L; met het moment van lezen;
    - `niet_gezocht`: L is in geen zoekrun gevraagd en geen actief document heeft L.
-2. **Contract en API.** Evidence `row_waits(security_id, rows)` levert per (begrip, `calendar_label`) een `RowWait`;
-   de use case van `GET …/confirmation` roept haar aan met het `security_id` van de route en zet het resultaat op
-   `ConfirmationRowResponse.wait`: leeg, of `kind`, `label`, `document_id`, `source_type`, `document_label`
+2. **Contract en API.** Evidence `row_waits` levert per (begrip, `calendar_label`) een `RowWait`. De use case van
+   `GET …/confirmation` geeft het `security_id` van de route, de rijen en dezelfde kalender en peildatum als voor
+   het Bevestigingsoverzicht mee. De use case zet het resultaat op `ConfirmationRowResponse.wait`: leeg, of `kind`,
+   `label`, `document_id`, `source_type`, `document_label`
    (de periode van het document, of zonder periode de bestandsnaam), `position`, `reason`, `read_at` en `candidate`
    (de ruwe `ReportCandidateResponse` bij `ontbreekt`). Frontendtypen via `sh scripts/api-types.sh`. Geen migratie;
    `completeness.py` blijft in de pure kern; geen importgrens wijzigt.
 3. **Scherm.** Volgens [design.md](design.md): in de Begripcel een korte regel, in het open blok één zin met één
    link: **Naar Documenten** (`#documenten`) of **Pagina {n} openen** (`readerHref`). De oorzaak bij `ontbreekt`
-   komt uit `openCause` van Documenten (geëxporteerd), zodat beide schermen dezelfde woorden gebruiken.
+   komt uit `openCause` van Documenten (geëxporteerd), zodat beide schermen dezelfde woorden gebruiken. De eis
+   onder Beoordeelbare acceptatie geldt ook voor de korte regel bij `niet_gezocht`, die het jaarverslag en het jaar noemt.
 4. **Wat Erwin ziet.** Bij ASML filtert hij Bevestiging op *Aandacht nodig*. Een begrip zonder documentwaarde draagt
    een korte regel, zoals "Wacht op jaarverslag 2023"; in het open blok staat waarom, met een link naar Documenten of
    de lezer op die pagina.
