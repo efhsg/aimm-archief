@@ -10,11 +10,10 @@ documentvindplaats, `aimm keuze vastleggen|intrekken` de keuze per begrip en per
 `aimm snapshot maken|toon` de onveranderlijke snapshots. `aimm notities herbouw` leidt de
 zoektekst van alle notities opnieuw af, nodig na een wijziging van de extractor. Ze gebruiken
 alleen lokale gegevens. `aimm cijfers bijwerken` leest verouderde documenten opnieuw met de
-provider uit `AIMM_AI_PROVIDER` (scripts/release.sh start dit na een deploy)."""
+provider uit `load_ai_settings`, net als de API (scripts/release.sh start dit na een deploy)."""
 
 import argparse
 import json
-import os
 import sys
 from collections.abc import Sequence
 from dataclasses import fields
@@ -354,17 +353,14 @@ _RECOVERY_PAUSE_SECONDS = 10.0
 
 def update_figures(runtime: Runtime) -> int:
     """`aimm cijfers bijwerken`: per aandeel een figure-run voor elk verouderd document, na
-    elkaar: een document gaat pas op `bezig` als de run van het vorige is afgehandeld.
-    Zonder `AIMM_AI_PROVIDER` start niets.
+    elkaar: een document gaat pas op `bezig` als de run van het vorige is afgehandeld. De
+    lezer is die van de runtime: de provider uit `load_ai_settings`, net als de API.
 
     Een run die niet vast te leggen is, gaat naar `FigureRunRecovery`; die run gaat op
     `mislukt` (bij een onbereikbare database na herstel) voordat het volgende document start.
     Dat register leeft alleen in dit proces; ook aan het einde sluit de opdracht daarom de
     afgebroken runs af.
     """
-    if not os.environ.get("AIMM_AI_PROVIDER"):
-        print("Cijfers bijwerken: AIMM_AI_PROVIDER is niet gezet; er is niets gestart")
-        return 0
     failed = False
     try:
         for security in use_cases.list_securities(runtime.securities):

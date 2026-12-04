@@ -12,8 +12,9 @@ een herstart blijft blokkeren, een ingetrokken rapport of een intussen als prese
 document dat toch cijfers levert, twee actieve automatische waarden voor één combinatie, bewijs dat
 met een nieuwe tekstextractie verandert, een mislukte run die waarnemingen wijzigt of een 500 geeft,
 en een waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen. Bij cijfers bijwerken
-(bugfix 01): een run voor een document dat al onder de huidige catalogusversie is gelezen, of een
-start zonder `AIMM_AI_PROVIDER`.
+(bugfix 01): een run voor een document dat al onder de huidige catalogusversie is gelezen; een
+lege `AIMM_AI_PROVIDER` die niets start in plaats van de standaardprovider, of een ongeldige die
+toch iets start.
 """
 
 from collections.abc import Callable, Iterator
@@ -378,3 +379,46 @@ def test_cijfers_bijwerken_sluit_een_afgebroken_run_af_voor_het_volgende_documen
     assert cli.update_figures(runtime) == 1
     assert seen == [["bezig", "gereed"], ["bezig", "mislukt"]]
     assert statuses() == ["gereed", "mislukt"]
+
+
+def test_cijfers_bijwerken_leest_zonder_ai_provider_met_de_standaard(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Bugfix cijfers-bijwerken-standaardprovider: een lege `AIMM_AI_PROVIDER` is de standaard
+    # uit `load_ai_settings`, zoals in de API; de opdracht leest het verouderde document.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values())
+    document = _upload(client, security_id, _TEXT)
+
+    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    monkeypatch.delenv("AIMM_AI_PROVIDER", raising=False)
+    reader.script.append(_values())
+    assert cli.update_figures(runtime) == 0
+    assert len(reader.requests) == 2
+    assert _figures(client, security_id, document)["status"] == "gereed"
+    assert use_cases.outdated_figure_documents(runtime.evidence, security_id) == ()
+
+
+def test_cijfers_bijwerken_met_een_ongeldige_ai_provider_start_niets(
+    runtime: Runtime,
+    reader: ScriptedReader,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    test_database_url: str,
+) -> None:
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values())
+    document = _upload(_client(runtime), security_id, _TEXT)
+
+    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    monkeypatch.setenv("DATABASE_URL", test_database_url)
+    monkeypatch.setenv("AIMM_AI_PROVIDER", "onbekend")
+    capsys.readouterr()
+    assert cli.main(["cijfers", "bijwerken"]) == 2
+    error = capsys.readouterr().err
+    assert "AIMM_AI_PROVIDER" in error
+    assert "onbekend" not in error
+    assert len(reader.requests) == 1
+    assert use_cases.outdated_figure_documents(runtime.evidence, security_id) == (UUID(document),)
