@@ -168,3 +168,23 @@ def load_search_settings(environ: Mapping[str, str] = os.environ) -> EodhdSettin
     if not environ.get("EODHD_API_KEY"):
         return None
     return load_eodhd_settings(environ)
+
+
+# Contactadres in de User-Agent van de webbron (`AIMM_CONTACT`); alleen de API laadt het.
+_CONTACT_REFUSED = set("()[]{}<>,;")
+
+
+def load_contact(environ: Mapping[str, str] = os.environ) -> str:
+    """Het contactadres, of leeg zonder adres. Alleen zichtbare ASCII, precies één `@` en
+    geen haakje, komma of puntkomma; de fout noemt de variabele, nooit de waarde."""
+    contact = environ.get("AIMM_CONTACT", "")
+    if contact and (
+        contact.count("@") != 1
+        or any(not "!" <= ch <= "~" for ch in contact)
+        or _CONTACT_REFUSED.intersection(contact)
+    ):
+        raise ConfigurationError(
+            "Ongeldige configuratie: AIMM_CONTACT: alleen zichtbare ASCII, precies één @ en "
+            "geen haakje, komma of puntkomma"
+        )
+    return contact

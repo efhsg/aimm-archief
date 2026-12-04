@@ -24,7 +24,8 @@
 #   ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>
 # Bij exit 3 meldt de hook daarvoor de mislukte stap, foutregels en het logpad.
 # De omgeving krijgt geen geheimen van aimm-dev,
-# behalve de EODHD-sleutel en de Claude-login (compose-setup.sh).
+# behalve de EODHD-sleutel, de Claude-login en het contactadres AIMM_CONTACT van de
+# webbron (compose-setup.sh); de api leest dat adres uit de .env, de hook toont het nooit.
 # Weigert altijd in de hoofdmap: daar draait aimm-dev.
 #
 # Tijd: de hook blijft binnen de 1800 s van PromptManager. Het script krijgt hooguit

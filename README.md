@@ -979,7 +979,7 @@ lijst, de leesweergave, de extractie en `aimm bevestiging` doen nooit een webreq
 | Tijd | 30 seconden voor het geheel |
 | Grootte | Hooguit 50 MB; daarboven stopt het lezen |
 | Mediatype | `application/pdf`, `text/html` of `text/plain` |
-| Verder | Geen cookies, geen inloggegevens, geen JavaScript; User-Agent `AIMM/<versie>` |
+| Verder | Geen cookies, geen inloggegevens, geen JavaScript; User-Agent `AIMM/<versie>`, met `AIMM_CONTACT` `AIMM/<versie> (<adres>)` (SEC EDGAR weigert anders) |
 
 Een geweigerde URL, een geweigerd adres, een ander mediatype of een te groot antwoord geeft
 422; een onbereikbare bron of een HTTP-fout geeft 502 met de reden (bijvoorbeeld

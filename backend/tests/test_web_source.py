@@ -12,6 +12,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import version
 
 import pytest
 
@@ -32,9 +33,11 @@ class _Handler(BaseHTTPRequestHandler):
     # Content-Length vervangt de echte lengte, zodat een afwijkend antwoord kan.
     routes: dict[str, tuple[int, dict[str, str], bytes]] = {}  # noqa: RUF012 — per test gezet
     seen: list[str] = []  # noqa: RUF012 — per test gezet
+    agents: list[str | None] = []  # noqa: RUF012 — per test gezet
 
     def do_GET(self) -> None:
         self.seen.append(self.path)
+        self.agents.append(self.headers.get("User-Agent"))
         if self.path == "/traag":
             time.sleep(2)
         if self.path == "/verslag.pdf" and self.headers.get("Accept") != "*/*":
@@ -72,6 +75,7 @@ class _Handler(BaseHTTPRequestHandler):
 def server() -> Iterator[str]:
     _Handler.routes = {}
     _Handler.seen = []
+    _Handler.agents = []
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     httpd.daemon_threads = True
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -143,6 +147,16 @@ def test_url_outside_the_rules_is_refused_without_a_connection(
     with pytest.raises(WebSourceRefusedError, match=reason):
         HttpWebSource().fetch(url)
     assert connections == []
+
+
+def test_user_agent_names_the_contact_address_only_when_set(server: str) -> None:
+    _Handler.routes = {"/notulen.txt": (200, {"Content-Type": "text/plain"}, b"Notulen")}
+    product = f"AIMM/{version('aimm')}"
+
+    HttpWebSource(allowed=_only_local, contact="admin@example.org").fetch(f"{server}/notulen.txt")
+    HttpWebSource(allowed=_only_local).fetch(f"{server}/notulen.txt")
+
+    assert _Handler.agents == [f"{product} (admin@example.org)", product]
 
 
 def test_pdf_html_and_text_come_back_with_media_type_and_charset(server: str) -> None:

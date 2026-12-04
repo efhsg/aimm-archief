@@ -67,6 +67,7 @@ from aimm.application.config import (
     Settings,
     load_ai_settings,
     load_auth_settings,
+    load_contact,
     load_search_settings,
     load_settings,
 )
@@ -1229,6 +1230,7 @@ def create_app() -> FastAPI:
         settings = load_settings()
         auth = load_auth_settings()
         ai = load_ai_settings()
+        contact = load_contact()
         provider_settings = load_search_settings()
         search = instrument_search(provider_settings)
     except ConfigurationError as error:
@@ -1240,6 +1242,7 @@ def create_app() -> FastAPI:
             search=search,
             importer=None if provider_settings is None else eodhd_client(provider_settings),
             ai=ai,
+            contact=contact,
         ),
         auth,
     )

@@ -9,7 +9,8 @@ Grenzen: `http` en `https` zonder inloggegevens, hooguit 2048 tekens; hooguit vi
 omleidingen; één tijdlimiet voor het geheel, ook voor DNS en een antwoord dat traag
 bytes blijft sturen (een wachter sluit de verbinding op de deadline); hooguit
 `DOCUMENT_MAX_BYTES`, waarna het lezen stopt. Geen cookies, geen inloggegevens, geen
-JavaScript, geen proxy uit de omgeving. De User-Agent is `AIMM/<versie>`. Een fout heeft
+JavaScript, geen proxy uit de omgeving. De User-Agent is `AIMM/<versie>`, met een
+contactadres `AIMM/<versie> (<adres>)`: SEC EDGAR weigert een client zonder. Een fout heeft
 een korte eigen reden, nooit inhoud van de pagina.
 """
 
@@ -55,11 +56,12 @@ _ACCEPT = "*/*"
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
-def _user_agent() -> str:
+def _user_agent(contact: str) -> str:
     try:
-        return f"AIMM/{version('aimm')}"
+        product = f"AIMM/{version('aimm')}"
     except PackageNotFoundError:
-        return "AIMM"
+        product = "AIMM"
+    return f"{product} ({contact})" if contact else product
 
 
 def address_allowed(address: IpAddress) -> bool:
@@ -187,7 +189,7 @@ def _media_type(headers: Message) -> tuple[DocumentMediaType, str | None]:
 class HttpWebSource:
     """De standaardwaarden staan in de README; tests zetten een eigen resolver en regel."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 — elke grens is in tests vervangbaar
         self,
         *,
         resolver: Resolver = resolve,
@@ -195,13 +197,14 @@ class HttpWebSource:
         timeout_seconds: float = TIMEOUT_SECONDS,
         max_bytes: int = DOCUMENT_MAX_BYTES,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        contact: str = "",
     ) -> None:
         self._resolve = resolver
         self._allowed = allowed
         self._timeout = timeout_seconds
         self._max_bytes = max_bytes
         self._clock = clock
-        self._user_agent = _user_agent()
+        self._user_agent = _user_agent(contact)
         self._tls = ssl.create_default_context()
 
     def fetch(self, url: str) -> WebPage:

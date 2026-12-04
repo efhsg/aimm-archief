@@ -62,3 +62,30 @@ Een eigen User-Agent per host; het adres alleen naar sec.gov sturen; een adres b
 `.env`-waarden (NUL, `$`, escapes) in het proefscript; een bron die de User-Agent terugschrijft in haar pagina; de
 vertaling van "HTTP 403" naar gewone taal (opdracht documentenscherm); de analistinvoer voor ASML (betaalde rente,
 pensioen, underlying bedrijfsresultaat).
+
+## Reparatie
+
+**Oorzaak.** `HttpWebSource._user_agent` gaf altijd `AIMM/<versie>`; er was geen manier om een contactadres mee te
+sturen, dus SEC EDGAR weigerde elke request met HTTP 403.
+
+**Wijziging.**
+- Evidence: `HttpWebSource(contact=…)`; met adres is de User-Agent `AIMM/<versie> (<adres>)`, leeg blijft
+  `AIMM/<versie>` (`backend/src/aimm/evidence/adapters/web.py`).
+- Application: `load_contact` in `config.py` leest `AIMM_CONTACT` (leeg = geen adres) en weigert een waarde buiten
+  zichtbare ASCII, zonder precies één `@`, of met een haakje (`()[]{}<>`), komma of puntkomma, met een
+  `ConfigurationError` die de variabele noemt en niet de waarde. `create_app` laadt het naast `AIMM_AI_PROVIDER`
+  (een fout laat de api niet starten) en geeft het via `Runtime(contact=…)` aan `HttpWebSource`.
+- `compose.yaml` geeft `AIMM_CONTACT` alleen aan de dienst api; `.env.example` legt het uit (niet-persoonlijk
+  adres, gaat naar elke host); README-regel over de User-Agent bijgewerkt.
+- `.promptmanager/compose-setup.sh` neemt `AIMM_CONTACT` uit de `.env` van de hoofdmap over zoals
+  `CLAUDE_CODE_OAUTH_TOKEN`, zonder de waarde te tonen; toelichting in `acceptance-start.sh` en
+  `scripts/verify-compose-setup.sh` (met een synthetisch adres) bijgewerkt.
+- Nieuw `scripts/verify-sec-user-agent-live.sh`: controleert in de api-container alleen of `AIMM_CONTACT` niet leeg
+  is (exit 2, "AIMM_CONTACT ontbreekt"), maakt ASML aan zonder ESEF- of EODHD-import en voegt het jaarverslag 2022
+  van sec.gov toe via de URL-route; eist extractie `gereed` en 10.203.057 bytes ± 1%.
+
+**Bewijs.** `test_user_agent_names_the_contact_address_only_when_set` (`backend/tests/test_web_source.py`) faalt
+zonder de wijziging; `test_contact_with_header_injection_is_refused_without_revealing_it`
+(`backend/tests/test_config.py`) bewijst de weigering van `admin@example.org\r\nX: y` zonder de waarde. Ruff
+(format, check) en mypy op de gewijzigde Python-bestanden zijn groen; `sh -n` op de gewijzigde shellscripts. Tests
+niet zelf gedraaid.
