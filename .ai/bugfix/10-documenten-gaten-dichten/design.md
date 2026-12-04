@@ -41,6 +41,7 @@ Daaronder de lezer (alleen als die open is) en ingeklapt Zoeken in documenten.
 | Onbekend | "Actualiteit onbekend: nog geen periode gedekt." of "Actualiteit onbekend: geen periode verwacht in de laatste twaalf maanden." |
 | Andere open perioden | "Ook {labels} ontbreken." na Verouderd, anders "{labels} ontbreken." (enkelvoud bij één) |
 | Oorzaak | Eén oorzaak: "{oorzaak}." Meer: "{oorzaak} ({labels})." per oorzaak. Mislukte zoekrun: "Rapporten zoeken mislukt: {reden}." |
+| Gebruik | "Bron voor {w} waarnemingen in Bevestiging en voor de tekst van analyse en advies." (enkelvoud bij 1); "{w} waarnemingen in Bevestiging" is een link naar `#bevestiging`. w = som van `figures.accepted` van actieve documenten; bij 0: "Bron voor de tekst van analyse en advies." Tekst 2, `--fs-2`, direct boven de knop |
 | Knop | **Opnieuw zoeken** primair bij een open periode of mislukte zoekrun; anders **Rapporten zoeken** secundair. Tijdens een zoekrun de bestaande voortgang op de plek van de knop |
 | Geen zoekrun | Alleen "Nog niet naar rapporten gezocht." en **Rapporten zoeken** primair; geen raster |
 

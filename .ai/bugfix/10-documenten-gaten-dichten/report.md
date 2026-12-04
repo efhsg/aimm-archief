@@ -67,6 +67,10 @@ Volgens [design.md](design.md):
    - de oorzaak: bij één oorzaak voor alle open perioden "{oorzaak}."; bij meer "{oorzaak} ({labels})." per
      oorzaak. De vertaling van `HTTP <n>` en "niet gevonden" en "document ingetrokken" blijven zoals in 09.
      Een mislukte zoekrun: "Rapporten zoeken mislukt: {reden}.";
+   - het gebruik: "Bron voor {w} waarnemingen in Bevestiging en voor de tekst van analyse en advies.", met
+     "{w} waarnemingen in Bevestiging" als link naar `#bevestiging`; w is de som van `figures.accepted` van
+     de actieve documenten (enkelvoud bij 1). Bij w = 0 of zonder figure-run: "Bron voor de tekst van
+     analyse en advies." Geen nieuw API-veld;
    - **Opnieuw zoeken** (primair, de bestaande zoekrun met bevestiging en voortgang) als er een open periode
      of een mislukte zoekrun is; anders **Rapporten zoeken** (secundair).
    Zonder zoekrun bevat het blok alleen "Nog niet naar rapporten gezocht." en **Rapporten zoeken** (primair);
@@ -89,6 +93,8 @@ Volgens [design.md](design.md):
    - bovenaan de actualiteit voor een advies (actueel tot een periode, of `verouderd` met wat ontbreekt),
      daarna de andere ontbrekende perioden, de oorzaak in één zin en **Opnieuw zoeken**;
    - daaronder het raster 2022–2026 in de tekens van Dekking (✓ en ✕), ook op zijn telefoon in één beeld;
+   - in het antwoordblok waarvoor de documenten dienen: hoeveel waarnemingen ze aan Bevestiging leveren
+     (link) en dat analyse en advies hun tekst lezen;
    - Overige documenten (Betas.html, file.pdf), onderaan Alle cijfers opnieuw lezen, en de ingeklapte
      zoekfunctie;
    - na een klik op Opnieuw zoeken een ✓ waar het model een andere bron vond, of hetzelfde blok als het geen
