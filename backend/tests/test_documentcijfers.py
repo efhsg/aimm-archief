@@ -609,3 +609,71 @@ def test_een_lagere_leesversie_maakt_een_gelezen_document_verouderd() -> None:
     older = (document.id, "gereed", CATALOG_VERSION, FIGURE_READ_VERSION - 1)
     assert outdated_figure_documents((document,), (current,)) == ()
     assert outdated_figure_documents((document,), (older,)) == (document.id,)
+
+
+# --- Cijfers uit HTML-tabellen (bugfix html-tabelcijfers) ----------------------------------
+
+# Passages 4434 tot en met 4440 van `asml-20221231.html` (sec.gov), letterlijk uit `html_passages`.
+_ASML_2022_LEASES = (
+    "Lease liabilities are split between current and non-current. The non-current portion "
+    "mainly consists of properties and warehouses. For the year ended December 31, 2022, "
+    "Lease liabilities under an operating lease arrangement increased by €35.0 million, mainly "
+    "due to new leases of warehouses that commenced during 2022.",
+    "Year ended December 31 (€, in millions) | 2021 |  | 2022",
+    "Current | 46.6 |  |  | 47.6 |",
+    "Non-current | 120.3 |  |  | 151.5 |",
+    "Lease liabilities | 166.9 |  |  | 199.1 |",
+    "The Consolidated Statements of Operations include the following depreciation charges "
+    "relating to these leases:",
+    "Year ended December 31 (€, in millions) | 2020 | 2021 |  | 2022",
+)
+
+
+_HEADER = _ASML_2022_LEASES[1]
+_ROW = _ASML_2022_LEASES[4]
+
+
+@pytest.mark.parametrize(
+    ("pages", "position", "html", "column", "expected"),
+    [
+        (_ASML_2022_LEASES, 5, True, "2022", Decimal(199_100_000)),
+        (_ASML_2022_LEASES, 5, True, "2020", "kolomkop '2020' staat niet op die pagina"),
+        # PDF of tekst: de celgrens blijft zoals hij was.
+        (
+            (_ASML_2022_LEASES[0], f"{_HEADER}\n{_ROW}"),
+            2,
+            False,
+            "2022",
+            "regellabel en getal '199.1' staan niet samen op één regel van die pagina",
+        ),
+        # HTML-passage zonder ` | `: geen tabelrij, de controle per passage blijft.
+        (
+            (_ASML_2022_LEASES[0], _HEADER, "Lease liabilities 199.1"),
+            3,
+            True,
+            "2022",
+            "kolomkop '2022' staat niet op die pagina",
+        ),
+    ],
+)
+def test_html_tabelrij_toetst_kop_schaal_en_valuta_tegen_haar_tabel(
+    pages: tuple[str, ...], position: int, html: bool, column: str, expected: Decimal | str
+) -> None:
+    proposal = FigureProposal(
+        "leaseverplichtingen",
+        "2022",
+        position,
+        "Lease liabilities",
+        column,
+        "199.1",
+        1_000_000,
+        "EUR",
+    )
+
+    checked = check_cells(proposal, pages, _CONCEPTS["leaseverplichtingen"], html=html)
+
+    if isinstance(expected, str):
+        assert checked == expected
+    else:
+        assert not isinstance(checked, str)
+        assert checked[0][1].value == expected

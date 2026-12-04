@@ -72,3 +72,50 @@ uit lopende tekst ("€53.2 million as at December 31, 2022"), die de bronregel 
 en kwartaalberichten waarvan de hele tabel één passage zonder ` | ` is (`financialstatementsusgaa.html`, passage 6).
 Andere indelingen van `html_passages`. Of een US GAAP-waarde uit een 20-F gelijk telt aan een IFRS-waarde. De analistinvoer
 voor ASML (underlying bedrijfsresultaat, betaalde rente buiten CFO, pensioenverplichtingen 2025).
+
+## Reparatie
+
+**Oorzaak.** Bevestigd zoals beschreven. `_CELL_BOUNDARY` (`\s+\|\s+|\s{2,}`) eiste witruimte aan beide kanten
+van één `|`, zodat een lege cel (` |  |`) of een slotscheiding (`199.1 |`) aan het getal bleef plakken. En
+`check_cells` toetste kolomkop, schaalwoord en valuta alleen tegen de geciteerde passage zelf, terwijl die bij
+HTML in de kopregel van de tabel staan.
+
+**Wijziging** (alleen module Evidence):
+
+- `figures.py`: `_CELL_BOUNDARY` wordt `(?:\s+\|)+(?:\s+|$)|\s{2,}`: een reeks ` |` met witruimte of het
+  regeleinde erna is één celgrens, dus lege cellen scheiden en horen bij geen getal.
+- `figures.py`: nieuwe `_table(passages, index)` geeft de geciteerde rij, de aaneengesloten passages met ` | `
+  direct erboven en de eerste passage daarboven zonder ` | `. `check_cells(..., html=True)` geeft die tekst als
+  `context` aan `check_figure`; kolomkop, schaalwoord en valuta gelden dan daartegen. Label en getal blijven aan
+  de geciteerde rij gebonden. Zonder `html` (PDF en tekst) is de controle ongewijzigd.
+- `api.py` (`_figure_values`): `html=document.media_type == "text/html"`.
+- `FIGURE_READ_VERSION` 1 → 2.
+- Nieuw `scripts/verify-html-tabelcijfers-live.sh` volgens Acceptatie (exit 2 zonder token of `AIMM_CONTACT`,
+  ESEF-filing 17166, 20-F 2022 via de URL-route, figure-run `gereed` met minstens één aangenomen waarde,
+  leaseverplichtingen 31-12-2022 199,1 mln EUR ± 0,5% als die erbij staat, elke aangenomen waarde in het log).
+
+**Bewijzende test.** `test_html_tabelrij_toetst_kop_schaal_en_valuta_tegen_haar_tabel` in
+`backend/tests/test_documentcijfers.py`, met de passages 4434 tot en met 4440 van `asml-20221231.html` letterlijk
+(alleen-lezend uit aimm-dev gehaald): kolom `2022` geeft 199.100.000, kolom `2020` geeft "kolomkop '2020' staat
+niet op die pagina". Zonder de fix faalt het eerste geval op de celgrens. Ruff (check en format) en mypy op de
+gewijzigde Python-bestanden zijn groen; `sh -n` op het script is groen. Alleen deze nieuwe test is gedraaid (2
+geslaagd); het live-script is niet gedraaid.
+
+### Herstel R1-F1 en R1-F2
+
+**Geschonden regel.** Beide bevindingen schenden dezelfde regel: de verruimde controle geldt alleen voor
+HTML-tabelrijen (passages met ` | `). PDF, tekst en HTML-passages zonder ` | ` houden de controle van de
+startversie (Beschermde invarianten; Buiten deze opdracht).
+
+- **R1-F1.** De nieuwe celgrens gold voor elk document. Nu is `_CELL_BOUNDARY` terug zoals in de startversie, en de
+  nieuwe celgrens heet `_HTML_CELL_BOUNDARY`. `check_figure` gebruikt die alleen als het een `context` (tabel)
+  krijgt; `_line_with` krijgt de celgrens als argument.
+- **R1-F2.** `check_cells` gaf elke HTML-passage een tabel als context. Nu alleen een passage die zelf ` | `
+  bevat (`html and " | " in pages[index]`). Een HTML-passage zonder ` | ` wordt per passage getoetst, zoals
+  in de startversie.
+
+**Test.** `test_html_tabelrij_toetst_kop_schaal_en_valuta_tegen_haar_tabel` heeft twee gevallen erbij:
+de kop en rij uit het rapport als één PDF-pagina (`html=False`) wordt afgewezen op "regellabel en getal
+'199.1' staan niet samen op één regel van die pagina", en `Lease liabilities 199.1` als HTML-passage direct onder
+de tabelkop wordt afgewezen op "kolomkop '2022' staat niet op die pagina". Met `figures.py` van de vorige
+bouw falen beide gevallen (2 gefaald, 2 geslaagd); met de herstelde versie slagen alle vier. Ruff (check en format) en mypy op `figures.py`, `api.py` en de testmodule zijn groen.
