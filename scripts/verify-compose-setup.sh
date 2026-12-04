@@ -69,10 +69,17 @@ expect_contract() {
         if grep -qF -- "$value" "$out"; then fail "uitvoer van de setup bevat $secret"; fi
     done
     say "\$ (cd worktree && docker compose config)"
-    (cd "$tree" && docker compose config) >"$out" 2>&1 </dev/null ||
+    # Alleen in het geheugen: de uitvoer bevat de waarden uit .env (ook AIMM_CONTACT, ook een
+    # geëxporteerde), en die horen niet in artifacts/.
+    config=$(cd "$tree" && docker compose config 2>/dev/null </dev/null) ||
         fail "docker compose config faalt in de worktree"
     # De projectnaam is de enige YAML-sleutel `name` op het hoogste niveau (kolom 0).
-    [ "$(sed -n 's/^name: //p' "$out")" = "$1" ] || fail "docker compose config geeft niet de naam $1"
+    [ "$(printf '%s\n' "$config" | sed -n 's/^name: //p')" = "$1" ] ||
+        fail "docker compose config geeft niet de naam $1"
+    config=
+    for secret in "$fake_key" "$fake_token" "$fake_contact"; do
+        if grep -qF -- "$secret" "$out"; then fail "een synthetische waarde staat in artifacts/"; fi
+    done
     containers=$(docker ps -aq --filter "label=com.docker.compose.project=$1")
     [ -z "$containers" ] || fail "containers van project $1 na de setup: $containers"
     say "  docker compose config: $1; geen containers met het projectlabel"

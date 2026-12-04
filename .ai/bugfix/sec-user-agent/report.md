@@ -89,3 +89,18 @@ zonder de wijziging; `test_contact_with_header_injection_is_refused_without_reve
 (`backend/tests/test_config.py`) bewijst de weigering van `admin@example.org\r\nX: y` zonder de waarde. Ruff
 (format, check) en mypy op de gewijzigde Python-bestanden zijn groen; `sh -n` op de gewijzigde shellscripts. Tests
 niet zelf gedraaid.
+
+### Herstelronde R1-F1
+
+**Oorzaak.** `expect_contract` in `scripts/verify-compose-setup.sh` schreef de volledige uitvoer van
+`docker compose config` naar `artifacts/.verify-compose-setup-*.out`. Die uitvoer bevat de geïnterpoleerde waarden
+uit `.env` en de omgeving, dus ook `AIMM_CONTACT` (ook een geëxporteerd adres). Dat schendt Gewenst gedrag 3: het
+adres komt niet in `artifacts/`.
+
+**Wijziging.** `expect_contract` houdt de uitvoer van `docker compose config` alleen in een shellvariabele (stderr
+weg), haalt daar de projectnaam uit en leegt de variabele; niets ervan komt in `$out` of het log. Dat geldt meteen
+voor elke waarde die Compose interpoleert, ook de EODHD-sleutel en het Claude-token.
+
+**Bewijs.** `expect_contract` controleert daarna dat geen van de synthetische waarden (EODHD-sleutel, token,
+contactadres) in `$out` staat; met de oude code faalt die controle in de stap met `$name_b`, waar de `.env` het
+synthetische adres bevat. `sh -n` op het script is in orde; het script zelf is niet gedraaid.
