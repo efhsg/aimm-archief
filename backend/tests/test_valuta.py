@@ -1,6 +1,7 @@
 """Valuta als gegeven (spec 11): bronregel van de rekenvaluta en omrekening van koersen."""
 
 import json
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, cast
@@ -8,14 +9,15 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
+from test_esef_leidend import choice, rows, value
 from test_esef_leidend import snapshot as snapshot_uit_bronnen
-from test_esef_leidend import value
 from test_esef_normalization import END, YEAR, fact, xbrl
 
 from aimm.analytics.api import koers_in_rekenvaluta
 from aimm.analytics.decision import uitkeringsrendement
 from aimm.application import rapport
 from aimm.application.use_cases import WISSELKOERS_ONTBREEKT, koers_omgerekend, p0_weigering
+from aimm.evidence.api import counts_for_analysis
 from aimm.evidence.completeness import check_completeness
 from aimm.evidence.contracts import (
     CalculationCurrency,
@@ -28,6 +30,7 @@ from aimm.evidence.contracts import (
     SnapshotCurrency,
     SnapshotSource,
     SnapshotValue,
+    Unit,
 )
 from aimm.evidence.normalization import calculation_currencies, normalize
 
@@ -39,8 +42,14 @@ def _jaar(*feiten: dict[str, object]) -> str | None:
     return calculation_currencies(xbrl(*feiten)).get(JAAREINDE)
 
 
-def _omzet(valuta: str | None, omzet_valuta: str = "EUR") -> tuple[str, tuple[str, ...]]:
-    """Status en redenen van netto-omzet 2025 in `omzet_valuta` bij rekenvaluta `valuta`."""
+def _omzet(
+    valuta: str | None,
+    omzet_valuta: str = "EUR",
+    begrip: str = "netto_omzet",
+    eenheid: Unit = "bedrag",
+) -> tuple[str, tuple[str, ...]]:
+    """Status en redenen van netto-omzet 2025 (of `begrip`) in `omzet_valuta` bij rekenvaluta
+    `valuta`."""
     uitkomst = check_completeness(
         CompletenessInput(
             uuid4(),
@@ -48,9 +57,9 @@ def _omzet(valuta: str | None, omzet_valuta: str = "EUR") -> tuple[str, tuple[st
             (BOEKJAAR,),
             (
                 Observation(
-                    "netto_omzet",
+                    begrip,
                     Decimal(284312000000),
-                    "bedrag",
+                    eenheid,
                     omzet_valuta,
                     "leverancier",
                     chosen=True,
@@ -62,7 +71,7 @@ def _omzet(valuta: str | None, omzet_valuta: str = "EUR") -> tuple[str, tuple[st
         )
     )
     (combinatie,) = (
-        c for c in uitkomst.combinations if c.concept == "netto_omzet" and c.period == BOEKJAAR
+        c for c in uitkomst.combinations if c.concept == begrip and c.period == BOEKJAAR
     )
     return combinatie.status, combinatie.reasons
 
@@ -86,6 +95,28 @@ def test_rekenvaluta_volgt_balanstotaal_en_jaarresultaat_niet_de_toelichting() -
     assert _omzet("USD", "USD")[0] == "beschikbaar"
 
 
+def test_winst_per_aandeel_telt_alleen_in_de_rekenvaluta() -> None:
+    """2 EUR winst per aandeel bij rekenvaluta USD: afgekeurd in Bevestiging en buiten elke
+    analyse; een koers houdt haar noteringsvaluta en een oud snapshot al zijn waarden."""
+    wpa = "wpa_verwaterd_underlying"
+    assert _omzet("USD", "EUR", wpa, "bedrag_per_aandeel") == (
+        "ongeldig",
+        ("valuta EUR, rekenvaluta USD",),
+    )
+    assert _omzet("USD", "USD", wpa, "bedrag_per_aandeel")[0] == "beschikbaar"
+    snapshot = _snapshot({HANDELSDAG: Decimal("1.25")})
+    (slotkoers,) = snapshot.values
+
+    def waarde(valuta: str) -> SnapshotValue:
+        return replace(slotkoers, concept=wpa, currency=valuta, period=BOEKJAAR, on_date=None)
+
+    assert not counts_for_analysis(snapshot, waarde("EUR"))
+    assert counts_for_analysis(snapshot, waarde("USD"))
+    assert counts_for_analysis(snapshot, slotkoers)  # GBP-koers, omgerekend bij P0
+    oud = cast(Snapshot, type("S", (), {"currency": None}))
+    assert counts_for_analysis(oud, waarde("EUR"))
+
+
 def test_een_geldige_bron_in_de_rekenvaluta_telt_boven_esef_in_een_andere_valuta() -> None:
     """ESEF 100 EUR telt niet bij rekenvaluta USD; EODHD 110 USD telt en komt in het snapshot."""
     bronnen = [value("netto_omzet", "100"), value("netto_omzet", "110", "eodhd", currency="USD")]
@@ -95,6 +126,28 @@ def test_een_geldige_bron_in_de_rekenvaluta_telt_boven_esef_in_een_andere_valuta
     assert [s.source for s in omzet.sources] == ["eodhd"]
     assert volledigheid["netto_omzet", "2024"].status == "beschikbaar"
     # Alleen een EUR-bron: niets valt terug, de volledigheid meldt de valuta.
+    # Een eerdere keuze voor de EUR-waarde vervalt: de geldige USD-bron telt weer.
+    gekozen, _ = snapshot_uit_bronnen(
+        bronnen, choices=[choice("netto_omzet", "esef", "100")], currency="USD"
+    )
+    assert [(v.value, v.currency, v.origin) for v in gekozen if v.concept == "netto_omzet"] == [
+        (Decimal(110), "USD", "bevestigd")
+    ]
+    # Bevestiging houdt de keuze zichtbaar met haar valutamelding: naast de geldige 110 USD,
+    # na het wegvallen van de EUR-bron, en zonder geldige bron met de ontbreekreden.
+    melding = "keuze 100 EUR telt niet: valuta EUR, rekenvaluta USD"
+    keuze = [choice("netto_omzet", "esef", "100")]
+    usd = [value("netto_omzet", "110", "eodhd", currency="USD")]
+    for bron, bruikbaar, aandacht in [
+        (bronnen, True, None),
+        (usd, True, None),
+        ([], False, melding),
+        ([value("netto_omzet", "100")], False, "ongeldige waarde: valuta EUR, rekenvaluta USD"),
+    ]:
+        rij = rows(bron, choices=keuze, currency="USD")["netto_omzet", "2024"]
+        assert rij.notice is not None and melding in rij.notice
+        assert (rij.usable, rij.attention) == (bruikbaar, aandacht)
+        assert rij.current is not None and rij.current.choice.value == Decimal(100)
     _, alleen_eur = snapshot_uit_bronnen([value("netto_omzet", "100")], currency="USD")
     assert alleen_eur["netto_omzet", "2024"].reasons == ("valuta EUR, rekenvaluta USD",)
 
@@ -174,6 +227,9 @@ def test_p0_en_rendement_met_de_wisselkoers_van_de_handelsdag() -> None:
     rendement = _rendement(dividend, valuta, p0.waarde, herkomst)
     assert isinstance(rendement, Decimal) and rendement * 100 == Decimal("1.0812")
     assert p0_weigering(snapshot) is None
+    # Een teruggelezen run geeft wisselkoers 1 als int; het rendement blijft bruikbaar.
+    gelijk = {**herkomst, "wisselkoers": 1}
+    assert _rendement(dividend, valuta, Decimal(25), gelijk) == Decimal("0.010812")
 
 
 def test_zonder_wisselkoers_op_de_handelsdag_niet_beschikbaar() -> None:

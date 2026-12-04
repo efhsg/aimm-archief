@@ -1547,8 +1547,9 @@ class Choice:
 @dataclass(frozen=True, slots=True)
 class CurrentChoice:
     """De actuele keuze van één combinatie: de laatste niet-ingetrokken. `expired` als zij een
-    inmiddels ingetrokken handmatige waarneming kiest, of als haar periode niet meer gelijk is
-    aan de actuele kalenderperiode met dezelfde soort en hetzelfde label; dan telt zij niet."""
+    inmiddels ingetrokken handmatige waarneming kiest, als haar periode niet meer gelijk is
+    aan de actuele kalenderperiode met dezelfde soort en hetzelfde label, of als zij een bedrag
+    buiten de rekenvaluta kiest; dan telt zij niet."""
 
     choice: Choice
     expired: bool

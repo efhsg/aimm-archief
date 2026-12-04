@@ -19,8 +19,9 @@ Canonical-validatie §2 documenteert de bronbevindingen per begrip:
 - Teken: een begrip is `niet-negatief` of `vrij`. Bij een uitgave of last zegt de
   definitie dat positief de uitgave of last is. Inkoop eigen aandelen is netto (inkoop
   min uitgifte, besluit Erwin 7 november); een jaar met netto uitgifte is negatief.
-- Valuta: de catalogus kent geen vaste valuta. Een bedrag telt in de rekenvaluta van het
-  dossier, een koers in de valuta van haar notering ([besluit valuta](
+- Valuta: de catalogus kent geen vaste valuta. Een bedrag en een winst per aandeel tellen
+  in de rekenvaluta van het dossier, een koers of dividend (`LISTING_PRICES`) in de valuta
+  van haar notering ([besluit valuta](
   ../../../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026)).
 - Bron "E ✓" en "E + controle" zijn E; "E (…) → D" is E→D; "D (eventueel ECB)" is D.
 - Besluit 8 (canonical-validatie §4): een leveranciersbedrag telt pas na bevestiging tegen
@@ -527,3 +528,6 @@ MARKET_CONCEPTS = (
 )
 CATALOG += MARKET_CONCEPTS
 MARKET_KEYS = frozenset(c.key for c in MARKET_CONCEPTS)
+# Bedragen per aandeel in de valuta en koerseenheid van de notering; elk ander bedrag telt in
+# de rekenvaluta.
+LISTING_PRICES = frozenset({"slotkoers", "aangepaste_slotkoers", "dividend_per_aandeel"})

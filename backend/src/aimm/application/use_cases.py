@@ -63,6 +63,7 @@ from aimm.evidence.api import (
     ReportingSource,
     SearchPort,
     WebSource,
+    counts_for_analysis,
     document_source,
     find_reporting_identity,
     find_reports,
@@ -1848,7 +1849,9 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
         ),
         None,
     )
-    getallen = (_analysewaarde(waarde) for waarde in bron.values)
+    getallen = (
+        _analysewaarde(waarde) for waarde in bron.values if counts_for_analysis(bron, waarde)
+    )
     return SnapshotInvoer(
         bron.id,
         bron.reference_date,
@@ -1906,9 +1909,12 @@ def bronkoers(bron: SnapshotSource | None) -> AnalyseDocument | None:
 
 
 def _boekjaarwaarden(snapshot: Snapshot, periode: ReportingPeriod) -> dict[str, Decimal]:
-    waarden = {item.concept: item.value for item in snapshot.values if item.period == periode}
+    """De jaarwaarden van `periode` die in een analyse tellen: een bedrag of winst per aandeel
+    alleen in de rekenvaluta (`counts_for_analysis`)."""
+    telt = [item for item in snapshot.values if counts_for_analysis(snapshot, item)]
+    waarden = {item.concept: item.value for item in telt if item.period == periode}
     # Balansposten in het snapshot hebben een standdatum in plaats van een periode.
-    for item in snapshot.values:
+    for item in telt:
         if item.on_date != periode.end:
             continue
         # De peildatumaandelen kunnen een eerdere kwartaalstand zijn.

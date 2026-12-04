@@ -88,6 +88,7 @@ from aimm.evidence.completeness import (
     choosable,
     confirm,
     current_choices,
+    in_calculation_currency,
     is_stock,
     open_requirements,
     opening_values,
@@ -1056,6 +1057,20 @@ class _CheckedValue:
 def is_market_concept(key: str) -> bool:
     """Of een begrip publicatiedatums en automatische marktselectie gebruikt."""
     return key in MARKET_KEYS
+
+
+def counts_for_analysis(snapshot: Snapshot, value: SnapshotValue) -> bool:
+    """Telt een opgenomen waarde in een analyse (besluit valuta, punt 2): een bedrag of winst
+    per aandeel alleen in de rekenvaluta van het snapshot, zodat geen analyse een koers naast
+    een waarde in een andere valuta zet. Een snapshot van vóór spec 11 houdt al zijn waarden."""
+    if snapshot.currency is None:
+        return True
+    concept = _CONCEPTS.get(value.concept)
+    return (
+        concept is None
+        or not in_calculation_currency(concept)
+        or value.currency == snapshot.currency.calculation.currency
+    )
 
 
 def market_observation_scope(key: str, company_id: UUID, currency: str | None) -> str | None:
@@ -2444,15 +2459,16 @@ class Evidence:
         filing_ends = {} if esef is None else _filing_ends(esef)
         calendar = () if esef is None else derive_fiscal_years(esef.financials, filing_ends)
         values = tuple(self._source_values(listings, now, esef))
+        calculation = self._calculation(esef, calendar, day or now.date())
         return _Inputs(
             calendar,
             values,
             self._filing_checks(esef),
             manual,
             choices,
-            current_choices(choices, manual, calendar),
+            current_choices(choices, manual, calendar, currency=calculation.currency),
             filing_ends,
-            self._calculation(esef, calendar, day or now.date()),
+            calculation,
             self._debt_parts(values),
         )
 

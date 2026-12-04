@@ -244,13 +244,14 @@ def _dividend_in(dividend: Json, valuta: Json, omrekening: Json) -> Json:
     P0; anders ongewijzigd."""
     if not isinstance(dividend, dict) or not isinstance(omrekening, dict):
         return dividend
-    koersvaluta, wisselkoers = omrekening.get("koersvaluta"), omrekening.get("wisselkoers")
-    bedrag = _getal(dividend.get("bedrag"))
+    koersvaluta = omrekening.get("koersvaluta")
+    # Teruggelezen JSON geeft een gehele wisselkoers (1) als int.
+    bedrag, wisselkoers = _getal(dividend.get("bedrag")), _getal(omrekening.get("wisselkoers"))
     if (
         dividend.get("valuta") != koersvaluta
         or koersvaluta == valuta
         or bedrag is None
-        or not isinstance(wisselkoers, Decimal)
+        or wisselkoers is None
     ):
         return dividend
     return {**dividend, "bedrag": bedrag * wisselkoers, "valuta": valuta}

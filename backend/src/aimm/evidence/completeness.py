@@ -43,7 +43,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
-from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_KEYS
+from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, LISTING_PRICES, MARKET_KEYS
 from aimm.evidence.contracts import (
     CHECKED_CONCEPTS,
     CalendarGap,
@@ -338,10 +338,18 @@ def _source_problems(concept: Concept, observation: Observation) -> list[str]:
     return problems
 
 
+def in_calculation_currency(concept: Concept) -> bool:
+    """Telt het begrip in de rekenvaluta (besluit valuta, punt 2): een bedrag en een winst per
+    aandeel wel, een koers of dividend (`LISTING_PRICES`) in de valuta van de notering niet."""
+    return concept.unit == "bedrag" or (
+        concept.unit == "bedrag_per_aandeel" and concept.key not in LISTING_PRICES
+    )
+
+
 def _currency_problems(
     concept: Concept, observation: Observation, currency: str | None
 ) -> list[str]:
-    if concept.unit == "bedrag":
+    if in_calculation_currency(concept):
         if currency is None:
             return [UNKNOWN_CURRENCY]
         if observation.currency != currency:
@@ -360,8 +368,8 @@ def _problems(
 ) -> list[str]:
     """Onbruikbare waarde of verkeerde eenheid, valuta of periode; leeg is geldig.
 
-    Een bedrag telt alleen in de rekenvaluta `currency` (besluit valuta, punt 2); zonder
-    rekenvaluta telt geen bedrag. Een koers (bedrag per aandeel) houdt de valuta van haar
+    Een bedrag of winst per aandeel telt alleen in de rekenvaluta `currency` (besluit valuta,
+    punt 2); zonder rekenvaluta telt het niet. Een koers of dividend houdt de valuta van haar
     bron; een marktbegrip per valuta is al op de rekenvaluta geselecteerd. Andere eenheden
     hebben geen valuta."""
     problems: list[str] = []
@@ -579,7 +587,11 @@ def _in_currency(  # noqa: PLR0913, PLR0917 — de invoer van `_confirmation` pl
     """`_confirmation` over de bronwaarden in de rekenvaluta als die er zijn; anders over
     alle, zodat de volledigheid "valuta X, rekenvaluta Y" meldt."""
     valid = [v for v in values if v.observation.currency == currency]
-    if currency is None or _CONCEPTS[concept].unit != "bedrag" or len(valid) in {0, len(values)}:
+    if (
+        currency is None
+        or not in_calculation_currency(_CONCEPTS[concept])
+        or len(valid) in {0, len(values)}
+    ):
         return _confirmation(concept, target, values, checks, filing_ends)
     found = _confirmation(concept, target, valid, checks, filing_ends)
     left_out = "; ".join(
@@ -818,13 +830,16 @@ def current_choices(
     choices: Iterable[Choice],
     manual: Iterable[ManualObservation],
     calendar: Iterable[FiscalPeriod],
+    *,
+    currency: str | None = None,
 ) -> dict[CombinationKey, CurrentChoice]:
     """Per combinatie de laatste niet-ingetrokken keuze; `choices` staat oudste eerst.
 
     De actuele keuze is vervallen en telt niet als zij een inmiddels ingetrokken handmatige
-    waarneming kiest, of als de actuele kalender geen periode met haar soort en label heeft
-    met hetzelfde einde en, bij een stroom, hetzelfde begin. Een eerdere keuze neemt haar
-    plaats niet in.
+    waarneming kiest, als de actuele kalender geen periode met haar soort en label heeft
+    met hetzelfde einde en, bij een stroom, hetzelfde begin, of als zij een bedrag in een
+    andere valuta dan de bekende rekenvaluta `currency` kiest (besluit valuta, punt 2); dan
+    beslissen de bronwaarden weer. Een eerdere keuze neemt haar plaats niet in.
     """
     withdrawn = {str(o.id) for o in manual if o.withdrawn_at is not None}
     periods = {(p.kind, p.label): p for p in calendar}
@@ -835,6 +850,8 @@ def current_choices(
 
     def expired(choice: Choice) -> bool:
         if choice.source == "document" and choice.origin in withdrawn:
+            return True
+        if currency is not None and choice.unit == "bedrag" and choice.currency != currency:
             return True
         period = periods.get((choice.period_kind, choice.period_label))
         return (
@@ -1585,6 +1602,12 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         taken = None
     chosen: dict[CombinationKey, CurrentChoice] = {key: current} if valid and current else {}
     problems, blocked, lifted = _taken_problems(taken, chosen, calendar, checks, currency)
+    # Een keuze buiten de rekenvaluta blijft zichtbaar met haar valutamelding, ook zonder
+    # haar bron; de overige bronnen beslissen (besluit valuta, punt 2).
+    foreign = _foreign_choice(current, currency)
+    notice = notice if confirmation is None else confirmation.notice
+    if foreign is not None:
+        notice = "; ".join(n for n in (notice, foreign) if n)
     conflict = "onopgelost conflict" if status == "conflict" else None
     if confirmation is not None and confirmation.blocked is not None:
         # Een documentwaarde in de opgenomen waarde heft de blokkade op; anders staat zij open.
@@ -1624,17 +1647,34 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
             if (c.concept, c.target) == key and (current is None or c.id != current.choice.id)
         ),
         choice_needed=choice_needed,
-        notice=notice if confirmation is None else confirmation.notice,
+        notice=notice,
         checks=_period_checks(concept, target, checks) if with_esef else (),
         blocked=blocked,
         usable=problems == [],
-        attention=_attention(required, current, problems, blocked, conflict),
+        attention=(
+            foreign
+            if foreign is not None and taken is None
+            else _attention(required, None if foreign else current, problems, blocked, conflict)
+        ),
         automatic=confirmation is not None
         and confirmation.status == "leidend"
         and confirmation.automatic,
         block_lifted=lifted,
         derived_value=None if confirmation is None else confirmation.value,
         derived_currency=None if confirmation is None else confirmation.currency,
+    )
+
+
+def _foreign_choice(current: CurrentChoice | None, currency: str | None) -> str | None:
+    """De melding bij een actuele keuze voor een bedrag buiten de rekenvaluta; None anders."""
+    if current is None or currency is None:
+        return None
+    choice = current.choice
+    if choice.unit != "bedrag" or choice.currency == currency:
+        return None
+    return (
+        f"keuze {choice.value} {choice.currency} telt niet: "
+        f"valuta {choice.currency}, rekenvaluta {currency}"
     )
 
 

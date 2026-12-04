@@ -47,8 +47,11 @@ BRONCONTEXT = {
 BRONNEN = Path(__file__).parent / "fixtures" / "market-sources"
 
 
-def importeer(runtime: Runtime, effect: UUID, omzet: str) -> None:
+def importeer(runtime: Runtime, effect: UUID, omzet: str, currency: str = "EUR") -> None:
+    """Fundamentals in `currency`: de rekenvaluta van het dossier (besluit valuta, punt 2)."""
     payload = fundamentals_payload(["2025-12-28"], ["2026-09-27"])
+    for section in payload["Financials"].values():
+        section["currency_symbol"] = currency
     payload["General"] |= {
         "CountryName": "USA",
         "AddressData": {"Country": "Netherlands"},
@@ -163,7 +166,7 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
             now=NOW,
         )
     _calendar(runtime, effect, currency=currency)
-    importeer(runtime, effect, "1000")
+    importeer(runtime, effect, "1000", currency)
     client = _client(runtime)
     if lokaal:
         ander = security(runtime, ASML, "GEDEELD", "EUR")
@@ -192,7 +195,7 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
             )
             assert observed.status_code == 201, observed.text
     oud = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, day, NOW).snapshot
-    importeer(runtime, effect, "92352000000")
+    importeer(runtime, effect, "92352000000", currency)
     web = FakeWeb()
     for begrip, waarde in WAARDEN.items():
         if not fout and begrip in BRONCONTEXT:

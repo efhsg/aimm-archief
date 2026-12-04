@@ -407,11 +407,16 @@ def test_eerste_analyse_met_ontbrekend_begrip_geen_beurt(monkeypatch: pytest.Mon
     env.snapshot_maker.assert_not_called()
 
 
-def test_eerste_analyse_zonder_p0_geen_beurt(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Volledige marktgegevens maar geen slotkoers: mislukt vóór de eerste AI-beurt."""
+@pytest.mark.parametrize("zonder_erp", [False, True])
+def test_eerste_analyse_zonder_p0_geen_beurt(
+    monkeypatch: pytest.MonkeyPatch, zonder_erp: bool
+) -> None:
+    """Geen slotkoers, met of zonder ERP: mislukt vóór de eerste AI-beurt met de
+    wisselkoersmelding, ook als een marktbegrip ontbreekt."""
     env = MarktOmgeving(monkeypatch)
+    weg = {"slotkoers", "erp"} if zonder_erp else {"slotkoers"}
     env.dossier.evidence.snapshot.return_value = replace(
-        env.snapshot, values=tuple(v for v in env.snapshot.values if v.concept != "slotkoers")
+        env.snapshot, values=tuple(v for v in env.snapshot.values if v.concept not in weg)
     )
     opdracht = eerste_analyse.start(env.open, env.effect, "codex")
     eerste_analyse.uitvoer(env.open, opdracht, env.schrijver)

@@ -131,7 +131,8 @@ def test_de_afgeleide_schuld_staat_in_de_rekenvaluta() -> None:
     """Bruto schuld 100 USD min leases 30 USD is 70 USD, ook in Bevestiging."""
     usd = [replace(v, observation=replace(v.observation, currency="USD")) for v in (
         _eodhd(_TOTAL, 100), _eodhd(_LEASES, 30))]  # fmt: skip
-    rows, taken, _ = _run(usd, currency="USD")
+    parts = {("L1", date(2025, 12, 31)): (50 * _MLN, 20 * _MLN)}  # 50 + 20 + leases 30 = 100
+    rows, taken, _ = _run(usd, currency="USD", debt=parts)
     row = rows[_DEBT, Y2025.end]
     assert (row.derived_value, row.derived_currency) == (70 * _MLN, "USD")
     (value,) = [v for v in taken if v.concept == _DEBT]
