@@ -218,3 +218,16 @@ Volgens [design.md](design.md):
   aan `reload`, dus de route wordt opnieuw gelezen; lijst en open perioden verversen mee.
 - **Bewijs.** Geen nieuwe test: presentatie valt buiten de essentiële tests (testing.md). `tsc --noEmit`
   en `eslint` op `security-documents.tsx` slagen. Tests heb ik niet gedraaid.
+
+**Ronde 4 (herstel).**
+
+- **R3-F1.** Geschonden regel ([ui.md](../../../.claude/rules/ui.md), Toestanden): een fout staat binnen
+  alleen het onderdeel; dus herstelt **Opnieuw proberen** alleen dat onderdeel. In ronde 3 verhoogde de knop
+  bij de actualiteit de gedeelde `reload`. Daardoor laadden ook documenten en open perioden opnieuw, en een
+  fout daarin zette de hele lijst op `error`.
+- **Wijziging.** Een eigen teller `actualiteitRetry` staat nu in de afhankelijkheden van het
+  actualiteitseffect, naast `securityId` en `reload`. De knop zet de actualiteit op laden en verhoogt alleen
+  die teller. Lijst, open perioden, raster en lezer worden niet opnieuw gelezen. Andere verversingen
+  (`reload`) lezen de actualiteit nog steeds mee.
+- **Bewijs.** Geen nieuwe test: presentatie valt buiten de essentiële tests (testing.md). `tsc --noEmit`
+  en `eslint` op `security-documents.tsx` slagen. Tests heb ik niet gedraaid.

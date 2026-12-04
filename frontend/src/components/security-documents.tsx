@@ -641,6 +641,8 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   const [start, setStart] = useState(open);
   const [historical, setHistorical] = useState<ListState>({ status: "loading" });
   const [actualiteit, setActualiteit] = useState<ActualiteitState>({ status: "loading" });
+  // Opnieuw proberen bij de actualiteit leest alleen die route opnieuw, niet de lijst.
+  const [actualiteitRetry, setActualiteitRetry] = useState(0);
   // Telt het openen: elke klik maakt de lezer opnieuw aan op de beginpositie, ook als het
   // hetzelfde document is en de lezer intussen elders staat.
   const [opened, setOpened] = useState(0);
@@ -695,7 +697,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
       },
     );
     return () => controller.abort();
-  }, [securityId, reload]);
+  }, [securityId, reload, actualiteitRetry]);
 
   // Alleen de aangeklikte historische bron gebruikt snapshottoegang. Deze lijst is
   // geen dossierlijst: de actuele slotkoersvaluta kan inmiddels zijn veranderd.
@@ -960,7 +962,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
               {current && <p className="documents-lead"><ActualiteitLine actualiteit={current} /></p>}
               {actualiteit.status === "error" && <div role="alert">
                 <p>Actualiteit lezen mislukt: {actualiteit.message}</p>
-                <button type="button" onClick={() => { setActualiteit({ status: "loading" }); setReload((value) => value + 1); }}>
+                <button type="button" onClick={() => { setActualiteit({ status: "loading" }); setActualiteitRetry((value) => value + 1); }}>
                   Opnieuw proberen</button>
               </div>}
               {otherOpen.length > 0 && (
