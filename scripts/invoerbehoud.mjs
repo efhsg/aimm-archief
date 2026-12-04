@@ -4,7 +4,10 @@
 // 1. onopgeslagen notitietekst overleeft een 401 (poll en opslag) en het opnieuw
 //    ontgrendelen, ook als het herlezen daarna mislukt en bij Opnieuw proberen;
 // 2. een open blok in Bevestiging met een documentwaarde houdt zijn invoer bij een mislukte
-//    herlezing en bij Opnieuw proberen, en verstuurt daarna precies die invoer.
+//    herlezing en bij Opnieuw proberen, en verstuurt daarna precies die invoer;
+// 3. een open Documenten-pagina pikt na een release (spec 38) de herlezing van een tweede
+//    jaarverslag en zijn nieuwe cijfers op, ook na een meting zonder run op `bezig` en een
+//    verversing die één 503 krijgt.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -224,6 +227,70 @@ async function confirmation(page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
+// 3. Herlezen na een release (spec 38): `aimm cijfers bijwerken` leest twee jaarverslagen na
+// elkaar. Tussen beide meet de pagina geen enkele run op `bezig`; daarna start het tweede.
+async function rereading(page) {
+  const securityId = "77777777-7777-4777-8777-777777777777";
+  const path0 = `/api/v1/securities/${securityId}`;
+  const run = (id, status, accepted) => ({
+    id, status, provider: "claude", started_at: now, finished_at: status === "bezig" ? null : now,
+    reason: null, cli_version: null, model: null, accepted: status === "gereed" ? accepted : null,
+    rejected: status === "gereed" ? 0 : null, rejections: [], items: [], redelivered_observation_ids: [],
+  });
+  const report = (id, year, figures) => ({
+    id, security_id: securityId, filename: `jaarverslag-${year}.pdf`, media_type: "application/pdf",
+    size_bytes: 1, sha256: year.repeat(16), added_at: `${year}-03-01T10:00:00Z`, source_type: "jaarverslag",
+    source_description: null, withdrawn_at: null, origins: [], gevolgen: unused, figures,
+    periods: [{ kind: "boekjaar", label: year, start: `${year}-01-01`, end: `${year}-12-31` }],
+    extraction: { status: "gereed", extractor: "fixture", extractor_version: "1", item_count: 2,
+      empty_count: 0, reason: null, started_at: now, finished_at: now },
+  });
+  const first = "88888888-8888-4888-8888-888888888881";
+  const second = "88888888-8888-4888-8888-888888888882";
+  // Per fase de lijst: eerste bezig, beide gereed (tussenmeting), tweede bezig, beide gereed.
+  const phases = [
+    [report(first, "2024", run("a2", "bezig")), report(second, "2025", run("b1", "gereed", 1))],
+    [report(first, "2024", run("a2", "gereed", 2)), report(second, "2025", run("b1", "gereed", 1))],
+    [report(first, "2024", run("a2", "gereed", 2)), report(second, "2025", run("b2", "bezig"))],
+    [report(first, "2024", run("a2", "gereed", 2)), report(second, "2025", run("b2", "gereed", 4))],
+  ];
+  let phase = 0;
+  let busyCalls = 0;
+  const search = { id: "99999999-9999-4999-8999-999999999999", status: "gereed", provider: "claude",
+    started_at: now, finished_at: now, reason: null, cli_version: null, model: null, periods: [], candidates: [] };
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === path0) return route.fulfill({ json: security(securityId, "Herleestest") });
+    if (path === `${path0}/documents` && phase === 2 && ++busyCalls === 2) {
+      // De verversing na de stille meting die het tweede verslag op `bezig` zag: één 503.
+      return route.fulfill({ status: 503, json: { detail: "Database niet beschikbaar" } });
+    }
+    if (path === `${path0}/documents`) return route.fulfill({ json: phases[phase] });
+    if (path === `${path0}/report-searches/latest`) return route.fulfill({ json: search });
+    if (path === `${path0}/report-searches/actualiteit`) {
+      return route.fulfill({ json: { status: "onbekend", reason: "geen periodedekking", period: null, missing: [] } });
+    }
+    if (path === `${path0}/notes` || path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
+    if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
+
+  await page.goto(`${base}/aandelen/${securityId}#documenten`);
+  const part = page.getByRole("region", { name: "Documenten", exact: true });
+  const slow = { timeout: 20_000 };
+  await expect(part.getByTitle("Jaarverslag 2024: wordt gelezen", { exact: true })).toBeVisible(timeout);
+  phase = 1;
+  await expect(part.getByText("3 waarnemingen in Bevestiging")).toBeVisible(timeout);
+  await expect(part.getByTitle(/: wordt gelezen$/)).toHaveCount(0, timeout);
+  phase = 2;
+  await expect(part.getByTitle("Jaarverslag 2025: wordt gelezen", { exact: true })).toBeVisible(slow);
+  expect(busyCalls).toBeGreaterThanOrEqual(3);  // stille meting, de 503 en de nieuwe poging
+  phase = 3;
+  await expect(part.getByText("6 waarnemingen in Bevestiging")).toBeVisible(timeout);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+}
+
 const browser = await chromium.launch({ args });
 const page = await (await browser.newContext()).newPage();
 try {
@@ -231,6 +298,8 @@ try {
   console.log("GESLAAGD notitie: tekst overleeft 401, ontgrendelen en mislukte herlezing");
   await confirmation(page);
   console.log("GESLAAGD bevestiging: open blok houdt invoer bij mislukte herlezing en Opnieuw proberen");
+  await rereading(page);
+  console.log("GESLAAGD documenten: tweede herlezing en nieuwe cijfers na een meting zonder bezig");
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;

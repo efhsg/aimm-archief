@@ -1924,12 +1924,13 @@ class PostgresEvidenceStore:
         ).scalars()
         return tuple(rows)
 
-    def start_figure_run(
+    def start_figure_run(  # noqa: PLR0913, PLR0917 — elke versie is een argument
         self,
         document_id: UUID,
         run_id: UUID,
         provider: FigureProvider,
         catalog_version: int,
+        read_version: int,
         now: datetime,
     ) -> FigureRun:
         # De aanroeper houdt de exclusieve documentlock, net als bij het vastleggen van een
@@ -1945,8 +1946,9 @@ class PostgresEvidenceStore:
         row = self._session.execute(
             text(
                 "INSERT INTO evidence.figure_runs AS f "  # noqa: S608 — vaste tekst
-                "(id, document_id, status, started_at, provider, catalog_version) "
-                "VALUES (:run_id, :id, 'bezig', :now, :provider, :catalog_version) "
+                "(id, document_id, status, started_at, provider, catalog_version, read_version) "
+                "VALUES (:run_id, :id, 'bezig', :now, :provider, :catalog_version, "
+                ":read_version) "
                 f"RETURNING {_FIGURE_RUN_JSON}"
             ),
             {
@@ -1955,6 +1957,7 @@ class PostgresEvidenceStore:
                 "now": now,
                 "provider": provider,
                 "catalog_version": catalog_version,
+                "read_version": read_version,
             },
         ).scalar_one()
         return _to_figure_run(row)
@@ -1982,17 +1985,20 @@ class PostgresEvidenceStore:
         return len(rows)
 
     def outdated_figures(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
-        # De versie van een waarneming is de hoogste van haar eigen run en van elke run die
-        # haar identiek opnieuw leverde (0024); een run zonder versie telt als 0.
+        # De catalogus- en leesversie van een waarneming zijn elk de hoogste van haar eigen
+        # run en van elke run die haar identiek opnieuw leverde (0024); een run zonder
+        # catalogusversie telt als 0. Verouderd is ze als één van beide lager is dan die van
+        # de nieuwe run.
         rows = self._session.execute(
             text(
                 "SELECT o.id FROM evidence.manual_observations o "
                 "JOIN evidence.figure_runs r ON r.id = :run_id "
-                "WHERE o.document_id = :id AND o.figure_run_id IS NOT NULL "
-                "AND (SELECT coalesce(max(f.catalog_version), 0) FROM evidence.figure_runs f "
+                "CROSS JOIN LATERAL (SELECT coalesce(max(f.catalog_version), 0) AS catalog, "
+                "max(f.read_version) AS read FROM evidence.figure_runs f "
                 "WHERE f.id = o.figure_run_id OR f.id IN (SELECT x.run_id "
-                "FROM evidence.figure_redeliveries x WHERE x.observation_id = o.id)) "
-                "< r.catalog_version"
+                "FROM evidence.figure_redeliveries x WHERE x.observation_id = o.id)) v "
+                "WHERE o.document_id = :id AND o.figure_run_id IS NOT NULL "
+                "AND (v.catalog < r.catalog_version OR v.read < r.read_version)"
             ),
             {"id": document_id, "run_id": run_id},
         ).scalars()
@@ -2007,16 +2013,21 @@ class PostgresEvidenceStore:
             {"observation_id": observation_id, "run_id": run_id},
         )
 
-    def figure_run_versions(self, security_id: UUID) -> frozenset[tuple[UUID, str, int | None]]:
+    def figure_run_versions(
+        self, security_id: UUID
+    ) -> frozenset[tuple[UUID, str, int | None, int]]:
         rows = self._session.execute(
             text(
-                "SELECT f.document_id, f.status, f.catalog_version FROM evidence.figure_runs f "
+                "SELECT f.document_id, f.status, f.catalog_version, f.read_version "
+                "FROM evidence.figure_runs f "
                 "JOIN evidence.documents d ON d.id = f.document_id "
                 "WHERE d.security_id = :security_id"
             ),
             {"security_id": security_id},
         ).all()
-        return frozenset((row.document_id, row.status, row.catalog_version) for row in rows)
+        return frozenset(
+            (row.document_id, row.status, row.catalog_version, row.read_version) for row in rows
+        )
 
     def open_figure_run(self, document_id: UUID, run_id: UUID) -> FigureRun | None:
         row = self._session.execute(

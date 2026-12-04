@@ -20,7 +20,6 @@ import {
   setDocumentSource,
   SOURCE_TYPES,
   startExtraction,
-  startAllFigures,
   startFigures,
   startReportSearch,
   type DocumentActualiteit,
@@ -118,6 +117,15 @@ function formatSize(bytes: number): string {
 
 // Zolang een document `bezig` is, ververst de lijst zichzelf.
 const POLL_MS = 3_000;
+// Zonder document `bezig` kijkt een stille meting zo vaak of een run of extractie begon of
+// eindigde, zoals bij `aimm cijfers bijwerken` na een release.
+const IDLE_POLL_MS = 10_000;
+
+// Wat een run of extractie aan de lijst verandert: per document zijn laatste runs en status.
+function runState(documents: DocumentInfo[]): string {
+  return documents.map((item) => [item.id, item.extraction?.status, item.figures?.id, item.figures?.status]
+    .join(":")).join("|");
+}
 
 function count(value: number, one: string, many: string): string {
   return `${value.toLocaleString("nl-NL")} ${value === 1 ? one : many}`;
@@ -668,11 +676,16 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
     } else reported.current?.(report(list.documents, list.open, search));
   }, [list, reload, search, searchKnown, searchFailed]);
 
+  // Na een geslaagde eerste lading blijft de lijst staan als een verversing mislukt; de
+  // volgende poging volgt na het gewone verversingsinterval.
+  const listLoaded = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
+    let retry: ReturnType<typeof setTimeout> | undefined;
     Promise.all([listDocuments(securityId, controller.signal), listOpenPeriods(securityId, controller.signal)]).then(
       ([documents, openPeriods]) => {
         if (controller.signal.aborted) return;
+        listLoaded.current = true;
         setList({ status: "ready", documents, open: openPeriods, read: reload });
         // Het geopende document blijft open zolang het in de lijst staat.
         setReading((id) => documents.some((item) => item.id === id) ||
@@ -681,10 +694,11 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(error)) locked.current();
+        else if (listLoaded.current) retry = setTimeout(() => setReload((value) => value + 1), POLL_MS);
         else setList({ status: "error", message: errorMessage(error) });
       },
     );
-    return () => controller.abort();
+    return () => { controller.abort(); clearTimeout(retry); };
   }, [securityId, reload, open?.documentId, open?.snapshotId]);
 
   useEffect(() => {
@@ -725,6 +739,31 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
     const timer = setTimeout(() => setReload((value) => value + 1), POLL_MS);
     return () => clearTimeout(timer);
   }, [list]);
+
+  // Zonder document `bezig`, zolang het tabblad zichtbaar is: een stille meting van de lijst;
+  // alleen als een run of extractie begon of eindigde, volgt de gewone verversing. Zo pikt een
+  // open pagina de volgende herlezing na een release op, ook na een meting zonder `bezig`.
+  const [idleTick, setIdleTick] = useState(0);
+  useEffect(() => {
+    if (list.status !== "ready" || list.documents.some((item) =>
+      item.extraction?.status === "bezig" || item.figures?.status === "bezig")) return;
+    const known = runState(list.documents);
+    const controller = new AbortController();
+    const again = () => { if (!controller.signal.aborted) setIdleTick((value) => value + 1); };
+    const timer = setTimeout(() => {
+      if (globalThis.document.visibilityState !== "visible") { again(); return; }
+      listDocuments(securityId, controller.signal).then((documents) => {
+        if (controller.signal.aborted) return;
+        if (runState(documents) !== known) setReload((value) => value + 1);
+        else again();
+      }, (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) locked.current();
+        else again();
+      });
+    }, IDLE_POLL_MS);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [list, securityId, idleTick]);
 
   // Een geopend document komt in beeld; de tekstlezer scrolt zelf bij een vindplaats.
   useEffect(() => {
@@ -818,16 +857,6 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
         setReload((value) => value + 1);
         return `Cijfers lezen van ${document.filename} is gestart.`;
       });
-  }
-
-  function readAllFigures() {
-    if (busy || readingFigures) return;
-    run("Alle cijfers opnieuw lezen…", (signal) => startAllFigures(securityId, signal), (runs) => {
-      setReload((value) => value + 1);
-      return runs.length === 1
-        ? "Cijfers lezen is gestart voor 1 document."
-        : `Cijfers lezen is gestart voor ${runs.length} documenten, na elkaar.`;
-    });
   }
 
   // Na Verwijderen: de statusregel met uitkomst en reden; een verwijderd document sluit met
@@ -1060,13 +1089,6 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
               </span>
             ))}
           </p>
-        )}
-        {ready && ready.documents.some(readsFigures) && (
-          <div className="card-note card-foot">
-            <span />
-            <button type="button" className="btn-sm" onClick={readAllFigures} disabled={busy || readingFigures}>
-              Alle cijfers opnieuw lezen</button>
-          </div>
         )}
       </section>
       {historicalOpen && historical.status === "error" && (
