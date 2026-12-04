@@ -1,41 +1,37 @@
 # Valuta als gegeven
 
 **Doel** — AIMM volgt het [besluit valuta](../../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026):
-een dossier rekent in de rekenvaluta, alleen koersen worden omgerekend. Het besluit is de regel; deze spec zegt
-alleen waar de code verandert. Proefgeval Shell: cijfers in USD, notering in Amsterdam in EUR.
+elk dossier rekent in de rekenvaluta en rekent alleen koersen om. Proefgeval Shell rapporteert in USD en noteert in EUR (XAMS).
 
 **Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
-Werkt voor elk aandeel. EODHD via de bestaande `eod`-ophaling (`evidence/api.py:713`) en de datumregel van de
-slotkoers (`api.py:2651`); geen tweede route.
+Werkt voor elk aandeel via de bestaande EODHD-`eod`-ophaling (`evidence/api.py:713`) en slotkoersdatumregel (`api.py:2651`).
 
-**Aanleiding.** Bedragen staan vast op EUR (`catalog.py:111`, slotkoers `:410`) en een andere valuta is "ongeldig"
-(`completeness.py:356`): bij Shell telt 0 van 132 verplichte waarden. Marktbegrippen volgen de noteringsvaluta
-(`evidence/api.py:2074`); bèta (`marktinvoer.py:85`) en historische multiples (`use_cases.py:1804`) zetten
-EUR-koersen naast USD-cijfers.
+**Aanleiding.** Vast EUR sluit alle 132 verplichte waarden van Shell uit. Marktbegrippen volgen de noteringsvaluta.
+Bèta en historische multiples mengen EUR-koersen met USD-cijfers.
 
 ## Resultaat
 
-1. **Rekenvaluta (Evidence, één plek).** Bepaald volgens de tabel van het besluit uit de bewaarde ESEF-payload, zonder
-   ophaling of catalogusbegrip. Het snapshot legt jaar, valuta en bron vast. Onbekend (besluit 2):
-   Bevestiging meldt "rekenvaluta onbekend". Een snapshot van vóór deze opdracht leest als rekenvaluta = noteringsvaluta.
-2. **Bedragen (besluit 2).** De verwachte valuta in `completeness.py:356` en `:1073` wordt de rekenvaluta; de
-   melding is "valuta X, rekenvaluta Y". Geen catalogusbegrip houdt een vaste valuta; de valutanotitie
-   (`catalog.py:22`) verwijst naar het besluit.
-3. **Wisselkoers (besluit 3).** Begrip `wisselkoers`, dagelijks over 5 jaar. **Marktgegevens** (laatste importrij,
-   na ESEF) haalt de reeks bij elke import tot de importdatum, zoals Koersen, als de valuta's verschillen, vóór de
-   controle op ontbrekende marktbegrippen; het snapshot neemt haar op met per koers de FX-datum.
-4. **Marktbegrippen (besluit 4).** `evidence/api.py:2074` en Marktgegevens gebruiken de rekenvaluta.
+1. **Rekenvaluta (Evidence, één plek).** Bepaal volgens de besluittabel uit bewaarde ESEF-payload, zonder ophaling
+   of catalogusbegrip. Bewaar jaar, valuta en bron in het snapshot. Bevestiging meldt zo nodig "rekenvaluta onbekend".
+   Lees snapshots van vóór deze opdracht met noteringsvaluta als rekenvaluta.
+2. **Bedragen (besluit 2).** `completeness.py:356` en `:1073` verwachten de rekenvaluta en melden bij afwijking
+   "valuta X, rekenvaluta Y". Schrap vaste catalogusvaluta's en verwijs in `catalog.py:22` naar het besluit.
+3. **Wisselkoers (besluit 3).** Bij valutaverschil haalt **Marktgegevens** (laatste importrij, na ESEF) telkens
+   `wisselkoers` dagelijks over 5 jaar tot de importdatum op zoals Koersen, vóór controle op ontbrekende
+   marktbegrippen. Het snapshot bewaart de reeks met FX-datum per koers.
+4. **Marktbegrippen (besluit 4).** Vastleggen, delen en selecteren van valutagebonden marktbegrippen en toegang tot
+   hun gedeelde bron volgen de rekenvaluta, ook bij Marktgegevens.
 5. **Omrekening (besluit 3 en 5, één functie in de rekenkern).** Voor P0, bèta-herlevering, slotkoersen per
-   boekjaareinde en koersbereik (eerst per dag omrekenen, dan laagste en hoogste). Dividend: de normalisatie
-   (`normalization.py:136`) zet `GBX`, `GBp` en `ZAc` om; zonder eigen valuta krijgt een dividend noteringsvaluta ×
-   koerseenheid. Zonder wisselkoers is die waarde "niet beschikbaar" met reden; zonder P0 wordt Eerste analyse vóór
+   boekjaareinde en koersbereik (dagelijks omrekenen vóór minimum en maximum). Nieuwe analyse toetst de omgerekende
+   P0 aan de rekenvaluta van de ouder en behoudt de controle op de herleidbare notering van het aandeel.
+   `normalization.py:136` zet `GBX`, `GBp` en `ZAc` om. Bij dividend zonder eigen valuta geldt noteringsvaluta ×
+   koerseenheid. Zonder wisselkoers is de waarde "niet beschikbaar" met reden. Zonder P0 wordt Eerste analyse vóór
    elke AI-beurt ‘mislukt’ met "Wisselkoers ontbreekt. Importeer Marktgegevens en maak een nieuw snapshot."
-6. **Vastleggen.** Weg: de valutageldigheidsregels in `_record_market` (`api.py:1976`) en `record_observation`
-   (`:1851`), en `documents.validity_currency` waar alleen zij hem gebruiken. Blijft: een valutacode van drie letters.
-7. **Architectuur.** `ARCHITECTURE.md` noemt bij Evidence de rekenvaluta en bij Analytics de omrekening, met link
-   naar het besluit.
+6. **Vastleggen.** Schrap de oude valutageldigheidsregels in `_record_market` en `record_observation`, en
+   `documents.validity_currency` waar het alleen die regels dient. Behoud de valutacode van drie letters.
+7. **Architectuur.** Noem rekenvaluta bij Evidence en omrekening bij Analytics in `ARCHITECTURE.md`, met link naar het besluit.
 
-Erwin ziet daarna bij Shell in Bevestiging geen valuta-afkeuringen; in Snapshots de rekenvaluta en de wisselkoers.
+Erwin ziet bij Shell in Bevestiging geen valuta-afkeuringen en in Snapshots rekenvaluta en wisselkoers.
 
 ## Buiten deze opdracht
 
@@ -45,17 +41,19 @@ de bron van marktwaarden ([12](../12-marktwaarde-met-url/spec.md)).
 
 ## Meetbare acceptatie
 
-- Unit-test bronregel. Normaal: `Assets` en `ProfitLoss` in USD, met meer EUR- dan USD-feiten in de toelichting,
-  geven USD; een EUR-omzet telt niet en meldt "valuta EUR, rekenvaluta USD". Faal: `Assets` in USD en `ProfitLoss`
-  in EUR geven "rekenvaluta onbekend".
-- Unit-test rekenregel (fictief). Normaal: slotkoers 2.500 pence, wisselkoers 1,25 USD/GBP op de handelsdag en 1,30
-  op de latere peildatum: P0 = 31,25 USD; dividend 27,03 GBX geeft rendement 1,0812%. Faal: zonder wisselkoers op of
-  vóór de handelsdag zijn P0 en rendement "niet beschikbaar"; 1,30 vult niet aan. Vervangt de EUR-tests.
-- `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt. De Ahold-tests
-  slagen zonder gewijzigde verwachte waarden en zonder wisselkoers.
-- Live: Shell netto-omzet 2024 telt als 284 312 mln USD uit ESEF (`ifrs-full:Revenue`, tolerantie 0,5%). De
-  wisselkoers van P0 is de EODHD-`close` van `EURUSD.FOREX` (exact) op de handelsdag van P0, of de laatste FX-dag
-  daarvóór binnen de zeven dagen van de slotkoersregel.
+- Unit-test bronregel. `Assets` en `ProfitLoss` in USD geven USD ondanks meer EUR-feiten in de toelichting.
+  EUR-omzet telt niet en meldt "valuta EUR, rekenvaluta USD". Met `ProfitLoss` in EUR volgt "rekenvaluta onbekend".
+- Fictieve unit-test vervangt de EUR-tests. Slotkoers 2.500 pence met 1,25 USD/GBP op de handelsdag en 1,30 op de
+  latere peildatum geeft P0 31,25 USD en rendement 1,0812% bij 27,03 GBX dividend. Met FX alleen vóór en na de
+  handelsdag zijn beide "niet beschikbaar".
+- Bestaande integratieproeven. In `test_market_integration.py` delen dossiers met dezelfde rekenvaluta en
+  verschillende noteringsvaluta waarde en bron. De deelroute weigert dossiers met een andere rekenvaluta.
+  Met FX slaagt Nieuwe analyse bij valutaverschil en bewaart P0 in de rekenvaluta van de ouder.
+  Toets bij Eerste analyse opgeslagen P0 en koersinvoer voor historische multiples exact aan de fictieve fixturewaarden.
+- `sh scripts/check.sh` en de integratietests uit `sh scripts/verify-select.sh main` slagen. Ahold behoudt dezelfde
+  verwachte waarden, zonder wisselkoers.
+- Live telt Shell netto-omzet 2024 als 284 312 mln USD uit ESEF (`ifrs-full:Revenue`, tolerantie 0,5%). P0 gebruikt
+  exact de EODHD-`close` van `EURUSD.FOREX` op de handelsdag van de slotkoers.
 
 ## Beoordeelbare acceptatie
 
@@ -65,7 +63,7 @@ Een valutaverschil leest als melding bij de waarde. Geen analyse zet een koers n
 
 - Opgeslagen snapshots en runs veranderen niet en tonen dezelfde multiples als nu.
 - Marktbegrippen per valuta worden gedeeld tussen ondernemingen met dezelfde rekenvaluta.
-- Rekenvaluta gelijk aan noteringsvaluta (Ahold): dezelfde snapshotwaarden en P0 als nu.
+- Ahold behoudt snapshotwaarden. P0 blijft gelijk bij gelijke reken- en noteringsvaluta en koerseenheid 1.
 - Geen webrequest bij lezen of analyse; wisselkoersen komen alleen uit het snapshot.
 
 ## Acceptatietest eigenaar
