@@ -213,3 +213,16 @@ Volgens [design.md](design.md):
   R1-F8 meeloopt met het herstel van R1-F3.
 - **Gedraaid.** `ruff format`, `ruff check`, `mypy` (backend), `tsc --noEmit`, `eslint` (frontend) en
   `sh -n` op het ketenscript: alle met exit 0. Geen tests gedraaid.
+
+**Ronde 3 (herstel R2-F3).**
+
+- **R2-F3 (mislukte cijferrun verdwijnt na wijziging naar een ander brontype).** Geschonden regel:
+  Gewenst gedrag 5, "een mislukte figure-run … Cijfers lezen mislukt: {reden}", ook via `report()`
+  naar Te doen. Oorzaak: ronde 2 liet `failures()` een mislukte figure-run alleen meetellen bij een
+  jaarverslag of kwartaalbericht, dus na een wijziging naar bijvoorbeeld Statistiek viel het hele punt
+  weg, terwijl het raster nog `mislukt` toonde. Wijziging: `failures()` neemt weer elke mislukte
+  figure-run en extractie op, ook van een ingetrokken document, met de opgeslagen reden; alleen de
+  knop **Opnieuw lezen** staat er bij een brontype waarvan de API cijfers leest (`readsFigures`), zoals
+  in de lezer. **Opnieuw uitlezen** blijft bij elke mislukte extractie. Geen nieuwe test: het is
+  presentatie (testing.md).
+- **Gedraaid.** `tsc --noEmit` en `eslint` op `security-documents.tsx`: exit 0. Geen tests gedraaid.

@@ -353,13 +353,13 @@ function exception(document: DocumentInfo): string | null {
 
 type Failure = { document: DocumentInfo; kind: "figures" | "extraction"; reason: string };
 
-// Mislukte extracties van elk document, ook een ingetrokken (opnieuw uitlezen kan dan ook), en
-// mislukte figure-runs van een document waarvan de API cijfers leest.
+// Mislukte extracties en figure-runs van elk document, ook een ingetrokken; de opgeslagen reden
+// blijft staan. Opnieuw lezen staat er alleen bij een brontype waarvan de API cijfers leest.
 function failures(documents: DocumentInfo[]): Failure[] {
   return documents.flatMap((document): Failure[] => [
     ...(document.extraction?.status === "mislukt"
       ? [{ document, kind: "extraction" as const, reason: document.extraction.reason ?? "onbekende reden" }] : []),
-    ...(document.figures?.status === "mislukt" && readsFigures(document)
+    ...(document.figures?.status === "mislukt"
       ? [{ document, kind: "figures" as const, reason: document.figures.reason ?? "onbekende reden" }] : []),
   ]);
 }
@@ -867,9 +867,11 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
       <strong>Rapporten zoeken mislukt:</strong> {search.reason ?? "onbekende reden"}</> }] : []),
     ...failures(ready.documents).map(({ document, kind, reason }) => ({ key: `${kind}|${document.id}`, body: <>
       <strong>{FAILURE_TEXT[kind]}:</strong> {reason} · {documentName(document)}{" "}
-      <button type="button" className="btn-sm" disabled={busy || (kind === "figures" && readingFigures)}
-        onClick={() => kind === "figures" ? readFigures(document) : extract(document)}>
-        {kind === "figures" ? "Opnieuw lezen" : "Opnieuw uitlezen"}</button></> })),
+      {(kind === "extraction" || readsFigures(document)) && (
+        <button type="button" className="btn-sm" disabled={busy || (kind === "figures" && readingFigures)}
+          onClick={() => kind === "figures" ? readFigures(document) : extract(document)}>
+          {kind === "figures" ? "Opnieuw lezen" : "Opnieuw uitlezen"}</button>
+      )}</> })),
   ] : [];
   const withText = list.status === "ready"
     ? list.documents.filter((item) => item.extraction?.status === "gereed").length : 0;
