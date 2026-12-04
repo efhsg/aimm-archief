@@ -5,6 +5,8 @@
 **Herkomst:** aimm-dev alleen gelezen (documenten, zoekrun en figure-runs van ASML,
 `00ec33a7-cf54-4a01-9658-0bc0328edebf`); code op `main`. Geldt voor elk aandeel.
 **Git-basis bij onderzoek:** `2b7be13`
+**Besluiten:** specreview 293 review_1 verwerkt; Erwin, 4 december 2026: Aandacht kijkt over alle zoekruns
+(R1-03), en de primaire knop is Rapporten zoeken (R1-04)
 **Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../.claude/rules/ui.md)
 
 Doel: Erwin ziet op Documenten in één blik welke perioden gedekt zijn, wat ontbreekt en waarom, en welke
@@ -36,7 +38,8 @@ Bevestiging van ASML meldt 6 begrippen met "aandacht nodig". Documenten toont ni
   de woordenlijst van ui.md verbiedt dat woord.
 - `DocumentResponse` heeft geen periode. Alleen de laatste zoekrun koppelt een periode aan een
   `document_id`. `coverage()` in `backend/src/aimm/evidence/actualiteit.py` leidt de periode af over
-  alle zoekruns, maar de API levert die niet.
+  alle zoekruns, maar de API levert die niet. Ook welke gevraagde perioden nog zonder document zijn, staat
+  alleen in die functie.
 
 ## Gewenst gedrag
 
@@ -49,20 +52,23 @@ Volgens [design.md](design.md):
    een upload die geen zoekrun vond, krijgen een lege lijst. Eigenaar: Evidence. Application geeft het
    veld door. De frontendtypen komen uit `sh scripts/api-types.sh`; `api-client.ts` leest het veld.
    Er komt geen migratie en geen importgrens wijzigt.
-2. **Kop.** De kop heet "Documenten" en heeft één samenvattingsregel uit opgeslagen waarden: aantal
+2. **Open perioden (API).** `GET /api/v1/securities/{id}/report-searches/open-periods` geeft elke periode
+   die een zoekrun van dit aandeel ooit vroeg en die geen actief document dekt (dezelfde selectie als
+   `coverage()`), met `kind`, `label`, `start`, `end` en `candidate`: de laatste kandidaat voor dat label
+   over alle zoekruns (nieuwste zoekrun, laatste in de volgorde), als `ReportCandidateResponse`, of leeg.
+   Nieuwste periode-eind eerst. Eigenaar: Evidence, zonder netwerk; Application geeft het door.
+3. **Kop.** De kop heet "Documenten" en heeft één samenvattingsregel uit opgeslagen waarden: aantal
    documenten, gedekte boekjaren, aantal gedekte kwartalen en aantal aandachtspunten. Een periode is gedekt
-   als een document dat niet is ingetrokken haar in `periods` heeft. Eén knop in de kop: **Document
-   toevoegen**, primair. De knoppen Rapporten zoeken en Alle cijfers opnieuw lezen gaan uit de kop.
-3. **Aandacht.** Dit blok staat er alleen als er een regel is. Elke regel heeft een statusbadge, een
+   als een document dat niet is ingetrokken haar in `periods` heeft. De kop heeft twee knoppen:
+   **Rapporten zoeken** primair (de bestaande knop, met "Opnieuw zoeken" en de bestaande bevestiging bij
+   een lopende zoekrun) en **Document toevoegen** secundair. Alle cijfers opnieuw lezen gaat uit de kop.
+4. **Aandacht.** Dit blok staat er alleen als er een regel is. Elke regel heeft een statusbadge, een
    onderwerp, de oorzaak in gewone taal en waarvoor het nodig is. Zie design.md voor de vaste teksten. Er
-   zijn vijf soorten regels:
-   - **Gevraagde periode zonder document.** Een periode uit de laatste zoekrun die geen enkel actief
-     document in `periods` heeft. Badge `ontbreekt`. De oorzaak komt van de laatste kandidaat voor die
-     periode. Zonder kandidaat luidt ze "niet gevonden"; is die kandidaat `toegevoegd` of `al aanwezig`,
-     dan luidt ze "document ingetrokken". Deze regels delen één knop:
-     **Opnieuw zoeken** (de bestaande zoekrun, met de bestaande bevestiging bij een lopende run).
-   - **Nog niet gezocht.** Er is nog geen zoekrun. Badge `ontbreekt`, knop **Rapporten zoeken**.
-   - **Zoekrun mislukt.** De laatste zoekrun is `mislukt`. Badge `mislukt`, knop **Opnieuw zoeken**.
+   zijn vier soorten regels:
+   - **Open periode.** Elke periode uit regel 2. Badge `ontbreekt`. De oorzaak komt van `candidate`.
+     Zonder kandidaat luidt ze "niet gevonden"; is de kandidaat `toegevoegd` of `al aanwezig`, dan luidt ze
+     "document ingetrokken". Geen eigen knop: de primaire knop in de kop zoekt opnieuw.
+   - **Zoekrun mislukt.** De laatste zoekrun is `mislukt`. Badge `mislukt`; geen eigen knop.
    - **Cijfers lezen mislukt.** De laatste figure-run van een document is `mislukt`. Badge `mislukt`,
      knop **Opnieuw lezen** (de bestaande `startFigures`).
    - **Uitlezen mislukt.** De laatste extractie is `mislukt`. Badge `mislukt`, knop **Opnieuw uitlezen**
@@ -71,7 +77,7 @@ Volgens [design.md](design.md):
    toegang", 404 en 410 worden "{domein} heeft het document niet (meer)", elke andere code wordt
    "{domein} gaf foutcode {n}". Andere redenen komen er ongewijzigd te staan; AIMM schrijft ze al in het
    Nederlands. Dezelfde regels gaan via `report()` naar Te doen, in plaats van alleen mislukte extracties.
-4. **Tabel.** De documentkaarten worden een tabel met de kolommen Periode, Soort, Cijfers en Document.
+5. **Tabel.** De documentkaarten worden een tabel met de kolommen Periode, Soort, Cijfers en Document.
    - Volgorde: het eind van de laatste periode, nieuwste eerst; bij gelijk eind eerst het boekjaar. Een
      document zonder periode staat onderaan, nieuwste toevoeging eerst. Periode toont dan "–".
    - Cijfers: "{a} waarnemingen · {r} afgewezen". Bij een run zonder modelbeurt (`gereed`, `model`
@@ -83,23 +89,23 @@ Volgens [design.md](design.md):
    - Een klik op de rij klapt haar open. Dan staan er de bron (domein als link naar de volledige URL, met
      het moment van ophalen), type, grootte en pagina's, het moment van toevoegen, de afgewezen waarden
      en de bestaande acties. Daarbij opent de lezer, zoals nu.
-5. **Ingeklapt.** Twee secties staan dicht, met een titelregel volgens ui.md. `Fold` verhuist van
+6. **Ingeklapt.** Twee secties staan dicht, met een titelregel volgens ui.md. `Fold` verhuist van
    `security-analyses.tsx` naar `ui.tsx`, want een tweede scherm gebruikt hem nu.
    - **Laatste zoekrun.** Een rij per kandidaat met periode, soort, uitkomst en bron, plus een rij "niet
      gevonden" per gevraagde periode zonder kandidaat. De bron is het domein, als link alleen bij een
-     http(s)-adres; anders het adres als tekst. Verder de knop **Opnieuw zoeken** en de bestaande voortgang. De sectie opent vanzelf
+     http(s)-adres; anders het adres als tekst. Verder de bestaande voortgang. De sectie opent vanzelf
      bij `bezig` en `mislukt`.
    - **Zoeken in documenten.** De bestaande zoekfunctie. Ze staat onder de tabel.
-6. **Weg van het scherm.** Provider en model van zoekrun en figure-run komen niet meer op Documenten. De
+7. **Weg van het scherm.** Provider en model van zoekrun en figure-run komen niet meer op Documenten. De
    API houdt ze. Het item *AI-beurten zichtbaar* toont ze later bij de analyse. Gegevens is volgens
    ui.md alleen voor aandeel en rapportage-identiteit.
    De badgetabel van ui.md krijgt `wordt gelezen` en `wordt gezocht` onder `badge-info`.
-7. **Alle cijfers opnieuw lezen** wordt een secundaire knop in de voet van de tabel. Hij doet hetzelfde
+8. **Alle cijfers opnieuw lezen** wordt een secundaire knop in de voet van de tabel. Hij doet hetzelfde
    als nu.
-8. **Wat Erwin ziet.** Na de release opent Erwin ASML → Documenten op aimm-dev. Hij ziet:
+9. **Wat Erwin ziet.** Na de release opent Erwin ASML → Documenten op aimm-dev. Hij ziet:
    - de kop "10 documenten · boekjaren 2024 en 2025 · 6 kwartalen · 4 aandachtspunten";
    - Aandacht met vier regels `ontbreekt`: Kwartaalbericht 2026-Q3 en 2026-Q2, Jaarverslag 2023 en 2022,
-     elk met "www.sec.gov weigerde de toegang", en één knop Opnieuw zoeken;
+     elk met "www.sec.gov weigerde de toegang", en in de kop de primaire knop Rapporten zoeken;
    - een tabel die begint met 2026-Q1, met 2025 (Jaarverslag, 9 waarnemingen · 11 afgewezen) en 2024
      (Jaarverslag, 18 waarnemingen · 11 afgewezen), vijf kwartaalberichten met "geen waarden gevonden", en
      onderaan de twee statistiekdocumenten met "–";
@@ -109,9 +115,10 @@ Volgens [design.md](design.md):
 
 ## Acceptatie
 
-- Pure test van de periodeselectie in een nieuw `backend/tests/test_documentperioden.py`. Normaal geval: een kandidaat `toegevoegd` voor de gevraagde periode 2024
-  geeft het document periode 2024. Faalgeval: een kandidaat `overgeslagen`, of een label dat niet gevraagd
-  is, geeft geen periode.
+- Pure test van de periodeselectie in een nieuw `backend/tests/test_documentperioden.py`. Normaal geval: een
+  kandidaat `toegevoegd` voor de gevraagde periode 2024 geeft het document periode 2024, en 2024 is geen
+  open periode. Faalgeval: een kandidaat `overgeslagen` voor 2024 geeft geen periode, en 2024 is open met
+  die kandidaat; een label dat niet gevraagd is, geeft geen periode en geen open periode.
 - `sh scripts/check.sh` slaagt (die controleert ook de gegenereerde typen).
 - `sh scripts/verify-ahold-keten-live.sh --acceptatie` draait de stap `documententaak`. Die stap komt in
   de stappentabel met map `09-documenten-taakgericht`, keep `ja` en afhankelijkheid `actualiteit`; de functie
@@ -124,7 +131,7 @@ Volgens [design.md](design.md):
     2025-Q3; de live zoekrun: 2026-Q1, 2026-Q2, 2026-Q3) heeft precies die periode in `periods`;
   - de Q4-berichten die de basis via een URL toevoegde, hebben een lege `periods`;
   - de nieuwe zoekrun is `gereed` met die kandidaat `overgeslagen` en reden "geen https-adres";
-  - geen document heeft die periode in `periods`.
+  - geen document heeft die periode in `periods`, en `open-periods` noemt haar met die kandidaat.
   Erwin opent Ahold → Documenten in de acceptatieomgeving. De tabel begint met 2026-Q3 tot en met
   2026-Q1, dan 2025-Q3 tot en met 2025-Q1, elk met zijn periode; de Q4-berichten staan onderaan met "–".
   Onder Aandacht staat de overgeslagen periode met "geen https-adres". In Te doen staat dezelfde periode
