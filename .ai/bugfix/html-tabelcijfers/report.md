@@ -72,3 +72,31 @@ uit lopende tekst ("€53.2 million as at December 31, 2022"), die de bronregel 
 en kwartaalberichten waarvan de hele tabel één passage zonder ` | ` is (`financialstatementsusgaa.html`, passage 6).
 Andere indelingen van `html_passages`. Of een US GAAP-waarde uit een 20-F gelijk telt aan een IFRS-waarde. De analistinvoer
 voor ASML (underlying bedrijfsresultaat, betaalde rente buiten CFO, pensioenverplichtingen 2025).
+
+## Reparatie
+
+**Oorzaak.** Bevestigd zoals beschreven. `_CELL_BOUNDARY` (`\s+\|\s+|\s{2,}`) eiste witruimte aan beide kanten
+van één `|`, zodat een lege cel (` |  |`) of een slotscheiding (`199.1 |`) aan het getal bleef plakken. En
+`check_cells` toetste kolomkop, schaalwoord en valuta alleen tegen de geciteerde passage zelf, terwijl die bij
+HTML in de kopregel van de tabel staan.
+
+**Wijziging** (alleen module Evidence):
+
+- `figures.py`: `_CELL_BOUNDARY` wordt `(?:\s+\|)+(?:\s+|$)|\s{2,}`: een reeks ` |` met witruimte of het
+  regeleinde erna is één celgrens, dus lege cellen scheiden en horen bij geen getal.
+- `figures.py`: nieuwe `_table(passages, index)` geeft de geciteerde rij, de aaneengesloten passages met ` | `
+  direct erboven en de eerste passage daarboven zonder ` | `. `check_cells(..., html=True)` geeft die tekst als
+  `context` aan `check_figure`; kolomkop, schaalwoord en valuta gelden dan daartegen. Label en getal blijven aan
+  de geciteerde rij gebonden. Zonder `html` (PDF en tekst) is de controle ongewijzigd.
+- `api.py` (`_figure_values`): `html=document.media_type == "text/html"`.
+- `FIGURE_READ_VERSION` 1 → 2.
+- Nieuw `scripts/verify-html-tabelcijfers-live.sh` volgens Acceptatie (exit 2 zonder token of `AIMM_CONTACT`,
+  ESEF-filing 17166, 20-F 2022 via de URL-route, figure-run `gereed` met minstens één aangenomen waarde,
+  leaseverplichtingen 31-12-2022 199,1 mln EUR ± 0,5% als die erbij staat, elke aangenomen waarde in het log).
+
+**Bewijzende test.** `test_html_tabelrij_toetst_kop_schaal_en_valuta_tegen_haar_tabel` in
+`backend/tests/test_documentcijfers.py`, met de passages 4434 tot en met 4440 van `asml-20221231.html` letterlijk
+(alleen-lezend uit aimm-dev gehaald): kolom `2022` geeft 199.100.000, kolom `2020` geeft "kolomkop '2020' staat
+niet op die pagina". Zonder de fix faalt het eerste geval op de celgrens. Ruff (check en format) en mypy op de
+gewijzigde Python-bestanden zijn groen; `sh -n` op het script is groen. Alleen deze nieuwe test is gedraaid (2
+geslaagd); het live-script is niet gedraaid.

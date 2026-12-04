@@ -3304,7 +3304,8 @@ class Evidence:
                 reject(proposal, "de periode staat niet meer zo in ESEF")
                 continue
             concept = _CONCEPTS[proposal.concept]
-            checked = check_cells(proposal, request.pages, concept)
+            html = document.media_type == "text/html"
+            checked = check_cells(proposal, request.pages, concept, html=html)
             if isinstance(checked, str):
                 reject(proposal, checked)
                 continue
