@@ -4,11 +4,11 @@
 kwartaalbericht vanzelf opnieuw, zoals nu al na een nieuwe catalogusversie. De belegger hoeft daarvoor niets te doen;
 de knop **Alle cijfers opnieuw lezen** verdwijnt.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): het bestaande mechanisme van
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes): het bestaande mechanisme van
 `catalog_version` hergebruiken (`start_figure_run`, `outdated_figure_documents` en `outdated_figures` in
 `evidence/api.py` en `adapters/postgres.py`, `aimm cijfers bijwerken` in `cli.py`, de aanroep in `scripts/release.sh`);
 geen tweede route. Ontwerp: [design.md](design.md). Bouw na
-[bugfix 10](../../bugfix/.archive/10-documenten-gaten-dichten/report.md). Specreview 293 review_1 verwerkt.
+[bugfix 10](../../../bugfix/.archive/10-documenten-gaten-dichten/report.md). Specreview 293 review_1 verwerkt.
 
 **Aanleiding.** Erwin, 4 december 2026: "moet ik een document verwijderen en opnieuw toevoegen als de code
 verandert?" Nee, maar na een wijziging van de leescode zonder nieuwe catalogusversie (zoals de ESEF-bugfix: delen en
