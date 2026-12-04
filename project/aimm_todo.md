@@ -121,6 +121,7 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **Bugfix — nazorg rapport na het advies.** Presentatietest van p. 1 weg (`testing.md`) en één constante voor de lokale tijdzone. [Rapport](../.ai/bugfix/.archive/rapport-na-het-advies-nazorg/report.md)
 - [ ] **Bugfix — servercontroles tot de essentie.** Browserproef terug naar invoerbehoud, `verify-f2.6` alleen bij de EODHD-adapter en het importpad, integratiesuite getoetst aan de kern van testing.md; doel: servercontroles hooguit 2 minuten. [Rapport](../.ai/bugfix/.archive/servercontroles-tot-de-essentie/report.md)
 - [ ] **Bugfix — opening: omzet en Q4-sleutel.** AIMM vult de jaaromzet alleen als de agent haar weglaat; elke agentwaarde blijft staan. Een kwartaalsleutel binnen 31 dagen na het boekjaareinde telt als dat boekjaareinde. Herschreven na lusrun 306 (gestopt). [Rapport](../.ai/bugfix/.archive/opening-omzet-en-q4-sleutel/report.md)
+- [ ] **Bugfix — ESEF-tags en grote jaarverslagen.** ESEF-mapping voor gewogen aantallen en minderheidsbelangen (rentemapping geschrapt, besluit Erwin); de afleiding van bruto schuld alleen als het EODHD-totaal de leases precies één keer bevat; het model weigert alleen bij een andere onderneming; documenten boven 300.000 tekens in delen; een waarde als som van getoonde cellen; de preciezere waarde telt binnen de afrondingsafstand (vervangt het geparkeerde item). Aanleiding: ASML mist 9 begrippen. Specreview 293 verwerkt. [Rapport](../.ai/bugfix/esef-tags-en-grote-jaarverslagen/report.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
@@ -136,7 +137,6 @@ Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na
 
 - [ ] Director leest bewijs (PromptManager, na run 174): onafhankelijke herreview van het herstel. Zie het [archief](aimm_todo_archief.md#opdrachten).
 - [ ] Tolerantie tussen bronnen: de conflictlogica past de materialiteitsgrens uit `.claude/rules/workflow.md` toe, zodat een verschil tussen bronnen binnen de grens geen conflict geeft (bij Ahold: Q4 2025-bericht 18.404 tegenover EODHD 18.403 mln). Trigger: een volgend begrip met een document- en een EODHD-bron.
-- [ ] Grote documenten in delen lezen (meer dan 300.000 tekens, nu `FIGURE_TEXT_MAX_CHARS`). Aanpak uit looprun 170 (niet gemerged, code niet bewaard): tekst op pagina- of passagegrenzen in delen van hooguit 300.000 tekens, hooguit 8 delen, één modelbeurt per deel; vindplaatsen terug naar de documentpagina, een positie buiten het deel afwijzen; de run telt alleen als elk deel slaagt; aantal delen vastleggen op `figure_runs`. Trigger: een benodigde waarde die alleen in een groot jaarverslag staat.
 
 - [x] Laag 2 in de PromptManager-runner beschikbaar; zie het [archief fase 1](aimm_implementation_report_phase1.md#gebruiksketen-31-oktober).
 - [ ] Beperkt containerbeheer vanuit PromptManager (status, logs, starten/stoppen) later specificeren; nog geen beheervoorziening bouwen.
