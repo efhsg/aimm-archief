@@ -1,8 +1,11 @@
 # Design Documenten
 
-**Ontwerp:** dit bestand. Wijkt het canvas "AIMM schermen"
-(https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr) af, dan wint dit bestand. Het [rapport](report.md) wint
-van beide.
+**Ontwerp:** dit bestand, met de artboards
+[Documenten taakgericht](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr#artboard-Documenten-taakgericht)
+(1280 px, rij 2025 open) en
+[Telefoon](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr#artboard-Telefoon-Documenten-taakgericht)
+(375 px, Laatste zoekrun open) in het canvas "AIMM schermen", met de stand van ASML op 4 december 2026.
+Wijkt het canvas af, dan wint dit bestand. Het [rapport](report.md) wint van beide.
 - Stijl, tokens, badges, datums en ingeklapte secties komen uit [ui.md](../../../.claude/rules/ui.md).
   Datums gaan via `formatDateTime`.
 - Nieuwe badgeteksten komen in de badgetabel van ui.md: `wordt gelezen` en `wordt gezocht` onder
