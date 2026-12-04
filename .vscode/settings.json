@@ -10,5 +10,6 @@
     "activityBar.activeBackground": "#267347",
     "activityBar.activeBorder": "#FFFFFF",
     "activityBar.activeFocusBorder": "#FFFFFF"
-  }
+  },
+  "python.terminal.useEnvFile": true
 }
