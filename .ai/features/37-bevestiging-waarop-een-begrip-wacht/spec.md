@@ -7,7 +7,7 @@ Eén klik brengt hem naar Documenten of naar die pagina.
 **Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): alleen opgeslagen waarden; de bestaande selecties
 hergebruiken (`open_requirements` in `completeness.py`, `open_periods()` en `document_periods()` in `actualiteit.py`,
 `Document.figures`, `openCause` en `readerHref` in de frontend); geen netwerk in het leespad. Ontwerp:
-[design.md](design.md). Bouw na [bugfix 10](../../bugfix/10-documenten-gaten-dichten/report.md). Specreview 293
+[design.md](design.md). Bouw na [bugfix 10](../../bugfix/.archive/10-documenten-gaten-dichten/report.md). Specreview 293
 review_1 verwerkt.
 
 **Aanleiding.** Erwin, 4 december 2026, bij ASML: "Bevestiging meldt 6 begrippen die aandacht vragen; waarom?" De rij

@@ -1,7 +1,7 @@
 # Design Documenten zonder "Alle cijfers opnieuw lezen"
 
 **Ontwerp:** dit bestand; de [spec](spec.md) wint. Uitgangspunt is
-[design 10](../../bugfix/10-documenten-gaten-dichten/design.md); stijl: [ui.md](../../../.claude/rules/ui.md).
+[design 10](../../bugfix/.archive/10-documenten-gaten-dichten/design.md); stijl: [ui.md](../../../.claude/rules/ui.md).
 
 ## Wijziging
 

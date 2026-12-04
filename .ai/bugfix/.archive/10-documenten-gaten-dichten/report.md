@@ -9,8 +9,8 @@
 de actualiteit bovenaan en de knop bij het gat; daarna vereenvoudigd tot één antwoordblok, raster en
 overige documenten; Alle cijfers opnieuw lezen blijft tot een leesversie het automatisch doet (eigen item).
 Welke begrippen op een document wachten, toont Bevestiging later (eigen item).
-**Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../.claude/rules/ui.md); vorige stap:
-[bugfix 09](../.archive/09-documenten-taakgericht/report.md)
+**Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../../.claude/rules/ui.md); vorige stap:
+[bugfix 09](../09-documenten-taakgericht/report.md)
 
 Doel: Erwin ziet in één blok of zijn documenten actueel genoeg zijn voor een advies, wat ontbreekt en
 waarom, met één knop die echt iets anders probeert. Daaronder het raster om een bron te openen.
@@ -209,7 +209,7 @@ Volgens [design.md](design.md):
 
 **Ronde 3 (herstel).**
 
-- **R2-F1.** Geschonden regel ([ui.md](../../../.claude/rules/ui.md), Toestanden): een fout staat als
+- **R2-F1.** Geschonden regel ([ui.md](../../../../.claude/rules/ui.md), Toestanden): een fout staat als
   `alert` binnen het onderdeel, met **Opnieuw proberen**. Ronde 2 toonde bij een fout van alleen de route
   `actualiteit` de melding zonder actie; die route werd pas weer gelezen na een andere verversing.
 - **Wijziging.** De melding is nu een `alert` met "Actualiteit lezen mislukt: {reden}" en een knop
@@ -221,7 +221,7 @@ Volgens [design.md](design.md):
 
 **Ronde 4 (herstel).**
 
-- **R3-F1.** Geschonden regel ([ui.md](../../../.claude/rules/ui.md), Toestanden): een fout staat binnen
+- **R3-F1.** Geschonden regel ([ui.md](../../../../.claude/rules/ui.md), Toestanden): een fout staat binnen
   alleen het onderdeel; dus herstelt **Opnieuw proberen** alleen dat onderdeel. In ronde 3 verhoogde de knop
   bij de actualiteit de gedeelde `reload`. Daardoor laadden ook documenten en open perioden opnieuw, en een
   fout daarin zette de hele lijst op `error`.
@@ -231,3 +231,60 @@ Volgens [design.md](design.md):
   (`reload`) lezen de actualiteit nog steeds mee.
 - **Bewijs.** Geen nieuwe test: presentatie valt buiten de essentiële tests (testing.md). `tsc --noEmit`
   en `eslint` op `security-documents.tsx` slagen. Tests heb ik niet gedraaid.
+
+<!-- promptmanager-loop-run-trace run=318 -->
+### Runspoor looprun #318
+
+Dit runspoor vat het opgeslagen bewijs van looprun #318 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 318
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-318-10-documenten-gaten-dichten` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `24c45ef10aec`, spec `afbbce86aa87`
+
+#### Release
+
+- Releasecommit: `1e3ad6faa96d`
+- Mergecommit: `6405e3340294`
+- Gedeployde commit: `6405e3340294`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-invoerbehoud.sh`
+- Testdienst hergebruikt van item #5858 (basis `3c7f3954ee6a`): `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh 3c7f3954ee6add909fb6b94c4de41a5aca6be01e`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `24c45ef10aec`, spec `afbbce86aa87`
+- Opdracht `sh scripts/verify-invoerbehoud.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `24c45ef10aec`, spec `afbbce86aa87`
+- Eerdere controlerondes: 3
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `becff43346de`, spec `afbbce86aa87`, bevindingen: 5
+  - hoog: Bij een fout in alleen de nieuwe actualiteitsroute zet de gezamenlijke 'Promise.all' de hele documentenlijst op fout, waardoor zelfs zonder eerdere zoekrun succesvol geladen documenten, de geopende lezer en Rapporten zoeken verdwijnen terwijl alleen de actualiteitsregel onbeschikbaar hoort te zijn.
+  - hoog: De Ahold-proef controleerde vóór de reparatie dat de eerste zoekrun 'gereed' was, maar leest nu alleen de status van de tweede run, waardoor de proef kan slagen als de eerste run na het opslaan van de overgeslagen kandidaat als 'mislukt' eindigt.
+  - middel: Tijdens een lopende zoekrun toont het antwoordblok zowel de voortgang als een primaire knop Opnieuw zoeken, terwijl het ontwerp vraagt dat de voortgang op dat moment de plaats van de knop inneemt.
+  - middel: Bij een mislukt Q4-bericht dat het boekjaar 2025 dekt, noemt de celtitel het toegestane document ‘Jaarverslag 2025’ en noemt de herstelregel het ‘Kwartaalbericht 2025’, terwijl beide dezelfde soort en periode moeten noemen om de herstelactie aan de cel te koppelen.
+  - middel: Een leeg vakje heeft als verborgen tekst alleen ‘niet gevraagd’, waardoor de toegankelijke celnaam de vereiste soort en periode mist, bijvoorbeeld ‘Kwartaalbericht 2026-Q4 niet gevraagd’.
+  - Tegelijk met de controles (item #5844): controles red in 76 s, review in 160 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `5814ca8ee7df`, spec `afbbce86aa87`, bevindingen: 2
+  - hoog: Na een tijdelijke fout van alleen de actualiteitsroute bij een aandeel met een afgeronde zoekrun toont het herstel een melding zonder eigen actie ‘Opnieuw proberen’, waardoor de gebruiker de actualiteit voor advies pas terugkrijgt na een paginaverversing of een andere actie die de lijst herlaadt, t…
+  - middel: Bij een zoekrun die na het wegvallen van het API-proces op 'bezig' blijft staan, toont het blok naast de voortgang nog ‘Opnieuw zoeken’, omdat de in 'report.md:74-75' vereiste bestaande bevestiging alleen via die knop bereikbaar is, terwijl 'design.md:45' de voortgang tijdens diezelfde run op de pl…
+  - Tegelijk met de controles (item #5851): controles green in 44 s, review in 93 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `ca3c920e83bb`, spec `afbbce86aa87`, bevindingen: 1
+  - hoog: Bij een afgeronde zoekrun hoort ‘Opnieuw proberen’ na een actualiteitsfout alleen die regel te herstellen, maar de knop verhoogt de gedeelde 'reload', waardoor een tijdelijke fout bij het ongevraagd herladen van documenten of open perioden 'list' op 'error' zet en het raster, de geopende lezer en z…
+  - Tegelijk met de controles (item #5858): controles green in 47 s, review in 51 s
+- Reviewronde 4: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `24c45ef10aec`, spec `afbbce86aa87`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #5865): controles green in 49 s, review in 39 s
+
+#### Acceptatieproeven
+
+- Versie `1e3ad6faa96d`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-04 21:21:34: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

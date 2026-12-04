@@ -6,8 +6,8 @@
 [Telefoon](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr#artboard-Telefoon-Documenten-taakgericht)
 (375 px, lezer open) in het canvas "AIMM schermen". Wijkt het canvas af, dan wint dit bestand; het
 [rapport](report.md) wint van beide. Alles wat hier niet staat, blijft zoals in
-[design 09](../.archive/09-documenten-taakgericht/design.md).
-- Stijl, tokens en badges: [ui.md](../../../.claude/rules/ui.md). Het raster volgt Dekking op Overzicht
+[design 09](../09-documenten-taakgericht/design.md).
+- Stijl, tokens en badges: [ui.md](../../../../.claude/rules/ui.md). Het raster volgt Dekking op Overzicht
   (`.coverage`, `.mark`).
 
 ## Wat de belegger hier wil
