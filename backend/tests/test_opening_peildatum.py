@@ -277,9 +277,18 @@ def test_opening_vult_weggelaten_posten_en_agentwaarde_wint() -> None:
 
 
 def test_opening_omzet_is_het_laatste_boekjaar() -> None:
-    """Een weggelaten omzet is de jaaromzet met haar herkomst; een agentwaarde blijft staan;
-    `null`, nul of negatief is een fout."""
+    """Een weggelaten omzet is de jaaromzet met haar herkomst; een agentgetal of geldige
+    verwijzing blijft staan; `null`, nul, negatief of een ontbrekende verwijzing is een fout."""
     snapshot = kwartaalsnapshot()
+    jaar_2024 = SnapshotGetal(
+        "netto_omzet",
+        {"kind": "boekjaar", "label": "2024", "start": "2024-01-01", "end": "2024-12-29"},
+        None,
+        D(89354000000),
+        "bedrag",
+        {"valuta": "EUR"},
+    )
+    snapshot = replace(snapshot, waarden=(*snapshot.waarden, jaar_2024))
     data = _zonder_opening(aannames())
     cast(Document, data["opening"]).pop("omzet")
     invoer, opgelost = los_op(data, snapshot, PROFIEL)
@@ -292,7 +301,15 @@ def test_opening_omzet_is_het_laatste_boekjaar() -> None:
     assert invoer.opening.omzet == D(89354000000)
     assert cast(Document, opgelost["herkomst"])["opening.omzet"] == {"reden": "Eigen omzet"}
 
+    verwijzing: Json = {"snapshot": "netto_omzet", "periode": "2024"}
+    cast(Document, data["opening"])["omzet"] = {"waarde": verwijzing, "reden": "ESEF 2024"}
+    invoer, opgelost = los_op(data, snapshot, PROFIEL)
+    assert invoer.opening.omzet == D(89354000000)
+    herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.omzet"])
+    assert (herkomst["verwijzing"], herkomst["reden"]) == (verwijzing, "ESEF 2024")
+
     ongeldige: list[tuple[Json, str]] = [
+        ({"snapshot": "netto_omzet", "periode": "2026"}, r"opening\.omzet: .*2026.* ontbreekt"),
         ({"waarde": None, "reden": "Leeg"}, r"opening\.omzet vereist een eindig getal"),
         ({"waarde": "0", "reden": "Nul"}, r"opening\.omzet moet positief zijn"),
         ({"waarde": "-5", "reden": "Negatief"}, r"opening\.omzet moet positief zijn"),

@@ -322,9 +322,10 @@ def test_afronding_kiest_nieuwste_run_bij_hergebruik_of_fout(laatste: str) -> No
 def test_een_run_of_laatste_weigering_zonder_run(weigeringen: int) -> None:
     env = Omgeving()
     ongeldig = invoer()
-    # De bestaande analysevalidatie levert beide ontbrekende openingsvelden terug.
+    # De bestaande analysevalidatie levert beide ongeldige openingsvelden terug: een weggelaten
+    # kas en een omzet zonder reden (een weggelaten omzet vult AIMM uit het laatste boekjaar).
     del cast(Document, ongeldig["opening"])["cash"]
-    del cast(Document, ongeldig["opening"])["omzet"]
+    cast(Document, ongeldig["opening"])["omzet"] = "100"
     opening = cast(Document, invoer()["opening"])
     env.uitvoer = (
         [ongeldig]
@@ -524,7 +525,8 @@ def test_onbekend_pad_verwerpt_ook_eerdere_wijzigingen_in_de_lijst() -> None:
     env = Omgeving()
     data = invoer()
     opening = cast(Document, data["opening"])
-    omzet = opening.pop("omzet")
+    omzet = opening["omzet"]
+    opening["omzet"] = "100"  # zonder reden
     oorspronkelijk = deepcopy(opening["cash"])
     env.uitvoer = [
         data,

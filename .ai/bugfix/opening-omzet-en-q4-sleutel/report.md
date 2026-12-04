@@ -78,3 +78,17 @@ geslaagd. Twee tests in `backend/tests/test_opening_peildatum.py` falen zonder d
   de sleutel 31-12-2025 geeft `opening_values` geen waarden. Een bestaand snapshot met die sleutel opent op
   28-12-2025 (`boekjaareinde`, kas en schuld uit het boekjaar, de sleutel in het voorbehoud). De sleutel
   31-03-2026 blijft de kwartaalopening, zowel in `opening_values` als bij het lezen van een snapshot.
+
+### Herstel R1-F1 en R1-F2
+
+- **R1-F1.** Twee unittests in `backend/tests/test_eerste_analyse.py` en één integratietest in
+  `backend/tests/test_eerste_analyse_integration.py` lieten `opening.omzet` weg om een tweede validatiefout te
+  krijgen: `test_een_run_of_laatste_weigering_zonder_run`, `test_onbekend_pad_verwerpt_ook_eerdere_wijzigingen_in_de_lijst`
+  en `test_api_toegang_opslag_en_herstel`. Met deze bugfix is een weggelaten omzet geldig, want AIMM vult de
+  jaaromzet in. De tests geven nu een omzet zonder reden (`"100"`). Die blijft een fout zoals bij elke andere
+  openingspost, dus de tests toetsen weer dezelfde herstelroute. De productcode is niet gewijzigd.
+- **R1-F2.** `test_opening_omzet_is_het_laatste_boekjaar` dekt weer de verwijzingsgevallen. Een geldige
+  verwijzing naar `netto_omzet` 2024 met reden blijft staan: omzet 89.354.000.000, met dezelfde verwijzing en
+  reden in de herkomst. Een verwijzing naar 2026, die in het snapshot ontbreekt, geeft de fout
+  "opening.omzet: … ontbreekt" en valt niet terug op de jaaromzet.
+- Deze stap draaide geen tests. Ruff format, ruff check en mypy in `backend/` zijn geslaagd.
