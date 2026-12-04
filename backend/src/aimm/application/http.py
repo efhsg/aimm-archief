@@ -117,6 +117,7 @@ from aimm.evidence.contracts import (
     DisputableSource,
     DisputedValue,
     Document,
+    DocumentActualiteit,
     DocumentFileUnavailableError,
     DocumentMediaType,
     DocumentNotFoundError,
@@ -476,6 +477,27 @@ class OpenPeriodResponse(ReportPeriodResponse):
     def from_contract(cls, item: OpenPeriod) -> OpenPeriodResponse:
         return cls.model_validate(
             {**asdict(item.period), "candidate": item.candidate and asdict(item.candidate)}
+        )
+
+
+class DocumentActualiteitResponse(BaseModel):
+    """Of de documenten actueel genoeg zijn voor een advies: `period` is de nieuwste gedekte
+    periode bij `actueel`, `missing` de ontbrekende labels bij `verouderd`."""
+
+    status: Literal["actueel", "verouderd", "onbekend"]
+    reason: str | None
+    period: ReportPeriodResponse | None
+    missing: list[str]
+
+    @classmethod
+    def from_contract(cls, item: DocumentActualiteit) -> DocumentActualiteitResponse:
+        return cls.model_validate(
+            {
+                "status": item.status,
+                "reason": item.reason,
+                "period": item.period and asdict(item.period),
+                "missing": list(item.missing),
+            }
         )
 
 
@@ -2033,6 +2055,18 @@ def _report_search_router(runtime: Runtime, access: _Access) -> APIRouter:
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         return [OpenPeriodResponse.from_contract(item) for item in found]
+
+    @router.get("/actualiteit")
+    def report_actualiteit(security_id: UUID) -> DocumentActualiteitResponse:
+        """De actualiteit van de documenten voor een advies, met peildatum vandaag. Zonder
+        netwerk."""
+        try:
+            found = use_cases.document_actualiteit(
+                runtime.securities, runtime.evidence, security_id, date.today()
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        return DocumentActualiteitResponse.from_contract(found)
 
     return router
 

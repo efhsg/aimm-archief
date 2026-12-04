@@ -492,6 +492,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/report-searches/actualiteit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report Actualiteit
+         * @description De actualiteit van de documenten voor een advies, met peildatum vandaag. Zonder
+         *     netwerk.
+         */
+        get: operations["report_actualiteit_api_v1_securities__security_id__report_searches_actualiteit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/documents/{document_id}/extraction": {
         parameters: {
             query?: never;
@@ -1779,6 +1800,23 @@ export interface components {
             currency: string | null;
             /** Amount */
             amount: string | null;
+        };
+        /**
+         * DocumentActualiteitResponse
+         * @description Of de documenten actueel genoeg zijn voor een advies: `period` is de nieuwste gedekte
+         *     periode bij `actueel`, `missing` de ontbrekende labels bij `verouderd`.
+         */
+        DocumentActualiteitResponse: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "actueel" | "verouderd" | "onbekend";
+            /** Reason */
+            reason: string | null;
+            period: components["schemas"]["ReportPeriodResponse"] | null;
+            /** Missing */
+            missing: string[];
         };
         /**
          * DocumentDeleteConflictResponse
@@ -5496,6 +5534,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpenPeriodResponse"][];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_actualiteit_api_v1_securities__security_id__report_searches_actualiteit_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentActualiteitResponse"];
                 };
             };
             /** @description Niet ontgrendeld */

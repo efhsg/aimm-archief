@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 
 import { DossierSetup, type CompanyFacts } from "@/components/dossier-setup";
-import { Badge, SourceGate, formatDate, formatDateTime, formatPercent, formatMultiple, groupDigits, type Source } from "@/components/ui";
+import { Badge, MARKS, MarkSign, SourceGate, formatDate, formatDateTime, formatPercent, formatMultiple, groupDigits, type Source } from "@/components/ui";
 import {
   errorMessage,
   getSnapshot,
@@ -531,23 +531,14 @@ function LatestNoteCard({ report, onOpen }: { report: PartReport | undefined; on
 
 // Per begrip en boekjaar: bruikbaar (✓), keuze nodig (?) of telt niet (–), zoals Bevestiging
 // het nu ziet. Een combinatie zonder regel telt niet.
-const MARKS = {
-  ok: { sign: "✓", text: "bruikbaar" },
-  choice: { sign: "?", text: "keuze nodig" },
-  none: { sign: "–", text: "telt niet" },
-} as const;
-type Mark = keyof typeof MARKS;
+const COVERAGE_MARKS = ["ok", "choice", "none"] as const;
+type Mark = (typeof COVERAGE_MARKS)[number];
 
 function markFor(facts: CoverageFacts, concept: string, year: CoverageYear): Mark {
   const cell = facts.cells.find((item) => item.concept === concept && item.label === year.label
     && item.start === year.start && item.end === year.end);
   if (cell?.usable) return "ok";
   return cell?.choiceNeeded ? "choice" : "none";
-}
-
-function MarkSign({ mark }: { mark: Mark }) {
-  return <><span className={`mark mark-${mark}`} aria-hidden="true">{MARKS[mark].sign}</span>
-    <span className="visually-hidden">{MARKS[mark].text}</span></>;
 }
 
 function Coverage({ report }: { report: PartReport | undefined }) {
@@ -578,7 +569,7 @@ function Coverage({ report }: { report: PartReport | undefined }) {
             </table>
           </div>
           <div className="card-note">
-            <p className="legend">{(Object.keys(MARKS) as Mark[]).map((mark) => <span key={mark}>
+            <p className="legend">{COVERAGE_MARKS.map((mark) => <span key={mark}>
               <span className={`mark mark-${mark}`} aria-hidden="true">{MARKS[mark].sign}</span> {MARKS[mark].text}</span>)}</p>
             <p>Huidige stand; een nieuw snapshot legt deze vast.</p>
           </div>

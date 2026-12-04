@@ -914,6 +914,31 @@ def select_reports(reports: Iterable[ReportReference], today: date) -> list[Repo
     return [latest[end] for end in sorted(latest)[-_REPORT_YEARS:]]
 
 
+def skipped_urls(searches: Iterable[ReportSearch], run_id: UUID) -> tuple[str, ...]:
+    """De adressen die de zoekrun direct vóór `run_id` (in startvolgorde) oversloeg, behalve
+    die met "periode … is niet gevraagd"; leeg zonder eerdere zoekrun."""
+    previous: ReportSearch | None = None
+    for search in searches:
+        if search.id == run_id:
+            break
+        previous = search
+    else:
+        return ()
+    if previous is None:
+        return ()
+    return tuple(
+        dict.fromkeys(
+            candidate.url
+            for candidate in previous.candidates
+            if candidate.outcome == "overgeslagen"
+            and not (
+                (candidate.reason or "").startswith("periode ")
+                and (candidate.reason or "").endswith(" is niet gevraagd")
+            )
+        )
+    )
+
+
 def report_refusal(reference: ReportReference) -> str | None:
     """De reden om een rapportage niet op te halen: fouten volgens het register."""
     if reference.error_count:
@@ -3392,9 +3417,10 @@ class Evidence:
 
     def running_report_search(
         self, security_id: UUID, run_id: UUID
-    ) -> tuple[ReportSearch, dict[str, UUID]] | None:
+    ) -> tuple[ReportSearch, dict[str, UUID], tuple[str, ...]] | None:
         """De zoekrun als die nog de laatste is en `bezig`, vergrendeld tot de commit, met de
-        URL's (gevraagd en na omleiding) van de documenten van dit effect; anders None."""
+        URL's (gevraagd en na omleiding) van de documenten van dit effect en de adressen die de
+        zoekrun daarvóór oversloeg (`skipped_urls`); anders None."""
         running = self._store.open_report_search(security_id, run_id)
         if running is None:
             return None
@@ -3404,7 +3430,7 @@ class Evidence:
             for origin in document.origins
             for url in (origin.requested_url, origin.final_url)
         }
-        return running, urls
+        return running, urls, skipped_urls(self._store.report_searches(security_id), run_id)
 
     def record_report_candidates(
         self, security_id: UUID, run_id: UUID, waiting: tuple[ReportCandidateResult, ...]
