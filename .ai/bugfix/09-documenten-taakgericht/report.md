@@ -1,0 +1,130 @@
+# Documenten zegt niet wat er ontbreekt en wat Erwin kan doen
+
+**Status:** open
+**Vastgelegd:** 4 december 2026 (Erwin, ASML op aimm-dev: "de pagina Documenten is erg onduidelijk")
+**Herkomst:** aimm-dev alleen gelezen (documenten, zoekrun en figure-runs van ASML,
+`00ec33a7-cf54-4a01-9658-0bc0328edebf`); code op `main`. Geldt voor elk aandeel.
+**Git-basis bij onderzoek:** `2b7be13`
+**Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../.claude/rules/ui.md)
+
+Doel: Erwin ziet op Documenten in één blik welke perioden gedekt zijn, wat ontbreekt en waarom, en welke
+knop het oplost. Vereiste kwaliteit: alleen opgeslagen waarden, geen tweede route naast de bestaande zoekrun,
+figure-run en extractie.
+
+## Symptoom
+
+Bevestiging van ASML meldt 6 begrippen met "aandacht nodig". Documenten toont niet waarom. Op aimm-dev:
+
+- 10 documenten in kaarten, op toevoegmoment, zonder periode. 8 komen uit één zoekrun; 2 zijn statistiek.
+- De zoekrun van 4 december 01:57 (Codex, `gpt-6.1-sol`) vroeg 12 perioden. 8 kandidaten zijn toegevoegd.
+  4 zijn overgeslagen met "HTTP 403": 2026-Q3, 2026-Q2, 2023 en 2022, alle van `www.sec.gov`. Dat staat
+  als volledige URL in een lijst van 12 regels; de jaarverslagen staan op regel 11 en 12.
+- Elke kaart heeft de groene badge "extractie gereed". Vijf kwartaaldocumenten tonen "0 geaccepteerd,
+  0 afgewezen". Het model las ze wel; het vond niets.
+- De kop heeft drie gelijke knoppen: Alle cijfers opnieuw lezen, Document toevoegen en Rapporten zoeken.
+  Zoeken in documenten staat er boven.
+- Een mislukte figure-run ("onderbroken door een herstart", 13:54) staat als grijze tekstregel in een kaart.
+
+## Oorzaak
+
+- `frontend/src/components/security-documents.tsx` toont elk gegeven even zwaar. Er is geen samenvatting, geen
+  blok voor wat aandacht vraagt en geen ingeklapte sectie (ui.md, *Taakgericht* en *Ingeklapte secties*).
+- `reportSearchLabel` en de kandidatenlijst tonen provider, model, volledige URL en de ruwe reden. Dat
+  botst met ui.md, *Geen ruwe API-waarden*.
+- `EXTRACTION_BADGE` geeft elke status een badge, ook `gereed`. `figuresLabel` gebruikt "geaccepteerd";
+  de woordenlijst van ui.md verbiedt dat woord.
+- `DocumentResponse` heeft geen periode. Alleen de laatste zoekrun koppelt een periode aan een
+  `document_id`. `coverage()` in `backend/src/aimm/evidence/actualiteit.py` leidt de periode af over
+  alle zoekruns, maar de API levert die niet.
+
+## Gewenst gedrag
+
+Volgens [design.md](design.md):
+
+1. **Periode per document (API).** `DocumentResponse.periods` is een lijst van `ReportPeriodResponse`
+   (`kind`, `label`, `start`, `end`). De lijst bevat elke periode waarvoor een zoekrun van dit aandeel het
+   document `toegevoegd` of `al aanwezig` vond, met een label uit de gevraagde perioden van die zoekrun.
+   Dat is dezelfde selectie als `coverage()`; beide gebruiken één functie. Een ingetrokken document en
+   een upload die geen zoekrun vond, krijgen een lege lijst. Eigenaar: Evidence. Application geeft het
+   veld door. De frontendtypen komen uit `sh scripts/api-types.sh`; `api-client.ts` leest het veld.
+   Er komt geen migratie.
+2. **Kop.** De kop heet "Documenten" en heeft één samenvattingsregel uit opgeslagen waarden: aantal
+   documenten, gedekte boekjaren, aantal gedekte kwartalen en aantal aandachtspunten. Een periode is gedekt
+   als een document dat niet is ingetrokken haar in `periods` heeft. Eén knop in de kop: **Document
+   toevoegen**, primair. De knoppen Rapporten zoeken en Alle cijfers opnieuw lezen gaan uit de kop.
+3. **Aandacht.** Dit blok staat er alleen als er een regel is. Elke regel heeft een statusbadge, een
+   onderwerp, de oorzaak in gewone taal en waarvoor het nodig is. Zie design.md voor de vaste teksten. Er
+   zijn vijf soorten regels:
+   - **Gevraagde periode zonder document.** Een periode uit de laatste zoekrun die geen enkel actief
+     document in `periods` heeft. Badge `ontbreekt`. De oorzaak komt van de laatste kandidaat voor die
+     periode, of luidt "niet gevonden" als er geen kandidaat was. Deze regels delen één knop:
+     **Opnieuw zoeken** (de bestaande zoekrun, met de bestaande bevestiging bij een lopende run).
+   - **Nog niet gezocht.** Er is nog geen zoekrun. Badge `ontbreekt`, knop **Rapporten zoeken**.
+   - **Zoekrun mislukt.** De laatste zoekrun is `mislukt`. Badge `mislukt`, knop **Opnieuw zoeken**.
+   - **Cijfers lezen mislukt.** De laatste figure-run van een document is `mislukt`. Badge `mislukt`,
+     knop **Opnieuw lezen** (de bestaande `startFigures`).
+   - **Uitlezen mislukt.** De laatste extractie is `mislukt`. Badge `mislukt`, knop **Opnieuw uitlezen**
+     (de bestaande `startExtraction`).
+   Is de reden precies `HTTP <n>`, dan vertaalt het scherm haar: 401 en 403 worden "{domein} weigerde de
+   toegang", 404 en 410 worden "{domein} heeft het document niet (meer)", elke andere code wordt
+   "{domein} gaf foutcode {n}". Andere redenen komen er ongewijzigd te staan; AIMM schrijft ze al in het
+   Nederlands. Dezelfde regels gaan via `report()` naar Te doen, in plaats van alleen mislukte extracties.
+4. **Tabel.** De documentkaarten worden een tabel met de kolommen Periode, Soort, Cijfers en Document.
+   - Volgorde: het eind van de laatste periode, nieuwste eerst; bij gelijk eind eerst het boekjaar. Een
+     document zonder periode staat onderaan, nieuwste toevoeging eerst. Periode toont dan "–".
+   - Cijfers: "{a} waarnemingen · {r} afgewezen". Bij een run zonder modelbeurt (`gereed`, `model`
+     leeg) staat er "niets gevraagd". Bij 0 en 0 met modelbeurt staat er "geen waarden gevonden". Een
+     document zonder figure-run krijgt "–".
+   - Een badge staat er alleen bij een uitzondering: extractie `bezig`, `geen tekst` of `mislukt`, cijfers
+     `wordt gelezen` of `mislukt`, of `ingetrokken`. Zonder uitzondering is er geen badge, ook niet
+     "extractie gereed".
+   - Een klik op de rij klapt haar open. Dan staan er de bron (domein als link naar de volledige URL, met
+     het moment van ophalen), type, grootte en pagina's, het moment van toevoegen, de afgewezen waarden
+     en de bestaande acties. Daarbij opent de lezer, zoals nu.
+5. **Ingeklapt.** Twee secties staan dicht, met een titelregel volgens ui.md. `Fold` verhuist van
+   `security-analyses.tsx` naar `ui.tsx`, want een tweede scherm gebruikt hem nu.
+   - **Laatste zoekrun.** Een rij per gevraagde periode met periode, soort, uitkomst en bron (domein, geen
+     volledige URL). Verder de knop **Opnieuw zoeken** en de bestaande voortgang. De sectie opent vanzelf
+     bij `bezig` en `mislukt`.
+   - **Zoeken in documenten.** De bestaande zoekfunctie. Ze staat onder de tabel.
+6. **Weg van het scherm.** Provider en model van zoekrun en figure-run komen niet meer op Documenten. De
+   API houdt ze. Het item *AI-beurten zichtbaar* toont ze later bij de analyse. Gegevens is volgens
+   ui.md alleen voor aandeel en rapportage-identiteit.
+7. **Alle cijfers opnieuw lezen** wordt een secundaire knop in de voet van de tabel. Hij doet hetzelfde
+   als nu.
+8. **Wat Erwin ziet.** Na de release opent Erwin ASML → Documenten op aimm-dev. Hij ziet:
+   - de kop "10 documenten · boekjaren 2024 en 2025 · 6 kwartalen · 4 aandachtspunten";
+   - Aandacht met vier regels `ontbreekt`: Kwartaalbericht 2026-Q3 en 2026-Q2, Jaarverslag 2023 en 2022,
+     elk met "www.sec.gov weigerde de toegang", en één knop Opnieuw zoeken;
+   - een tabel die begint met 2026-Q1, met 2025 (Jaarverslag, 9 waarnemingen · 11 afgewezen) en 2024
+     (Jaarverslag, 18 waarnemingen · 11 afgewezen), vijf kwartaalberichten met "geen waarden gevonden", en
+     onderaan de twee statistiekdocumenten met "–";
+   - geen URL, geen model en geen badge "extractie gereed" zolang hij niets openklapt.
+   In Te doen staan dezelfde vier punten met "Naar Documenten". De aantallen gelden voor de stand van
+   4 december; de andere sessie kan ze veranderen.
+
+## Acceptatie
+
+- Pure test van de periodeselectie, in de bestaande test van `coverage()` of naast
+  `test_aanbevelingsopdracht.py`. Normaal geval: een kandidaat `toegevoegd` voor de gevraagde periode 2024
+  geeft het document periode 2024. Faalgeval: een kandidaat `overgeslagen`, of een label dat niet gevraagd
+  is, geeft geen periode.
+- `sh scripts/check.sh` slaagt. Na `sh scripts/api-types.sh` toont `git diff --exit-code` geen verschil
+  in de gegenereerde typen.
+- `sh scripts/verify-ahold-keten-live.sh --acceptatie` draait de stap `documententaak`. Die stap komt in
+  de stappentabel met map `09-documenten-taakgericht`, keep `ja` en afhankelijkheid `actualiteit`. Ze start
+  één zoekrun met een vaste vinder, zoals `stap_actualiteit`. Die vinder noemt één kandidaat: een
+  `http://`-adres voor de eerste gevraagde periode. De stap controleert via de API:
+  - elk van de drie kwartaalberichten uit `actualiteit` heeft precies zijn periode (2025-Q1, 2025-Q2,
+    2025-Q3) in `periods`;
+  - de nieuwe zoekrun is `gereed` met die kandidaat `overgeslagen` en reden "geen https-adres";
+  - geen document heeft die periode in `periods`.
+  Erwin opent Ahold → Documenten in de acceptatieomgeving en ziet de drie kwartaalberichten bovenaan de
+  tabel met hun periode. Onder Aandacht ziet hij de overgeslagen periode met "geen https-adres". Hij
+  vergelijkt het scherm met design.md op 375 en 1280 px.
+
+## Buiten deze opdracht
+
+- De ontbrekende ASML-gegevens en de HTTP 403 van `www.sec.gov` (andere sessie).
+- Een periode voor een upload. Die blijft "–" tot een zoekrun het document vindt (`al aanwezig`).
+- De lezer, het verwijderblok, het brontypeformulier en de teksten van redenen uit de backend.
