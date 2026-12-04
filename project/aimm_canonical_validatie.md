@@ -366,14 +366,15 @@ noteert in Amsterdam in EUR; met vast EUR telde geen enkele verplichte waarde. U
 | Valuta | Hoort bij | Bron | Geldt voor |
 |---|---|---|---|
 | Rapportagevaluta | onderneming, per boekjaar | ESEF-filing; zonder ESEF de EODHD-fundamentals | wat een jaarcijfer is |
-| Rekenvaluta | dossier | rapportagevaluta van het nieuwste boekjaar | ondernemingsbedragen, marktbegrippen, analyse en rapport |
-| Noteringsvaluta | notering, met koerseenheid (pence) | de notering | slotkoers en dividend per aandeel |
+| Rekenvaluta | dossier, vastgelegd in het snapshot | rapportagevaluta van het nieuwste boekjaar op de peildatum; zonder eenduidig bewijs onbekend | ondernemingsbedragen, marktbegrippen, analyse en rapport |
+| Noteringsvaluta | notering, met koerseenheid (pence) | de notering | koersen |
 
 1. Elke waarde draagt haar valuta (zie boven); er is geen standaardvaluta.
 2. Een ondernemingsbedrag in een andere valuta dan de rekenvaluta telt niet. Bevestiging meldt het en de combinatie
    valt terug op een bron in de rekenvaluta, of meldt wat ontbreekt.
-3. Er is één omrekening: de wisselkoers van noteringsvaluta naar rekenvaluta op de peildatum (EODHD
-   `{noteringsvaluta}{rekenvaluta}.FOREX`), als begrip in het snapshot. Jaarcijfers worden niet omgerekend.
+3. Alleen koersen worden omgerekend: koers × koerseenheid × wisselkoers van de handelsdag van die koers (EODHD
+   `{noteringsvaluta}{rekenvaluta}.FOREX`, uit het snapshot). Een dividend houdt de valuta en eenheid van zijn
+   waarneming. Jaarcijfers worden niet omgerekend.
 4. Rente, ERP en indexrendement gelden per rekenvaluta en worden gedeeld door ondernemingen met dezelfde rekenvaluta.
 5. De analyse rekent alleen in de rekenvaluta; de herkomst noemt oorspronkelijke koers, valuta en wisselkoers.
 
