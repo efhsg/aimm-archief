@@ -7,7 +7,8 @@
 **Specreview:** 293 review_1 verwerkt (R1-01 tot en met R1-09)
 **Besluiten Erwin, 4 december 2026:** het raster gebruikt de tekens van Dekking op Overzicht; na de UI-review
 de actualiteit bovenaan en de knop bij het gat; daarna vereenvoudigd tot één antwoordblok, raster en
-overige documenten. Welke begrippen op een document wachten, toont Bevestiging later (eigen item).
+overige documenten; Alle cijfers opnieuw lezen blijft tot een leesversie het automatisch doet (eigen item).
+Welke begrippen op een document wachten, toont Bevestiging later (eigen item).
 **Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../.claude/rules/ui.md); vorige stap:
 [bugfix 09](../.archive/09-documenten-taakgericht/report.md)
 
@@ -78,15 +79,16 @@ Volgens [design.md](design.md):
    (uitzondering, err-kleuren, ook een knop), "…" (bezig, info-kleuren, ook een knop), ✕ (ontbreekt,
    err-kleuren), leeg (niet gevraagd). Elke cel heeft een toegankelijke naam met soort, periode en
    toestand. Geen legenda. `.period-grid` vervalt; op 375 px scrollen pagina en raster niet.
-5. **Weg van de pagina.** De antwoordzin van 09, de aparte oorzaakregels voor open perioden, de legenda en de
-   voet met **Alle cijfers opnieuw lezen** (de API blijft; per document staat Cijfers opnieuw lezen in de
-   lezer). Overige documenten, de lezer en Zoeken in documenten blijven zoals in 09. Te doen krijgt de open
-   perioden zoals in 09.
+5. **Weg van de pagina.** De antwoordzin van 09, de aparte oorzaakregels voor open perioden en de legenda.
+   **Alle cijfers opnieuw lezen** blijft als secundaire knop onderaan de kaart: na een release die de leescode
+   wijzigt zonder nieuwe catalogusversie leest alleen die knop alle documenten opnieuw. Overige documenten,
+   de lezer en Zoeken in documenten blijven zoals in 09. Te doen krijgt de open perioden zoals in 09.
 6. **Wat Erwin ziet.** Na de release opent Erwin ASML → Documenten op aimm-dev:
    - bovenaan de actualiteit voor een advies (actueel tot een periode, of `verouderd` met wat ontbreekt),
      daarna de andere ontbrekende perioden, de oorzaak in één zin en **Opnieuw zoeken**;
    - daaronder het raster 2022–2026 in de tekens van Dekking (✓ en ✕), ook op zijn telefoon in één beeld;
-   - Overige documenten (Betas.html, file.pdf) en de ingeklapte zoekfunctie, en verder niets;
+   - Overige documenten (Betas.html, file.pdf), onderaan Alle cijfers opnieuw lezen, en de ingeklapte
+     zoekfunctie;
    - na een klik op Opnieuw zoeken een ✓ waar het model een andere bron vond, of hetzelfde blok als het geen
      andere vond. Dat de vorige adressen niet opnieuw zijn gevraagd, bewijst de ketenstap, niet het scherm.
 

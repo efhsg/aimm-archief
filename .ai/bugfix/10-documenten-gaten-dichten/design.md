@@ -24,6 +24,8 @@ Eén kaart "Documenten":
 3. Uitzonderingen (alleen bij een mislukte figure-run of extractie, zoals in 09)
 4. Raster
 5. Overige documenten (één regel, zoals in 09)
+6. Voet (`card-note`): rechts **Alle cijfers opnieuw lezen** (secundair, `btn-sm`), alleen als er een
+   jaarverslag of kwartaalbericht is
 
 Daaronder de lezer (alleen als die open is) en ingeklapt Zoeken in documenten.
 
@@ -56,5 +58,5 @@ gevraagde of gedekte periode (oud naar nieuw). Rijen: "Jaarverslag", "Kwartaal 1
 | Ontbreekt | `.mark` "✕" in de err-kleuren; naam "{Jaarverslag \| Kwartaalbericht} {label} ontbreekt" |
 | Niet gevraagd | Leeg; verborgen tekst "niet gevraagd" |
 
-Geen legenda en geen voet. Op een telefoon gelden de regels van Dekking: geen vaste kolombreedte, 2 px
+Geen legenda. Op een telefoon gelden de regels van Dekking: geen vaste kolombreedte, 2 px
 zijruimte, kleine jaarkoppen.
