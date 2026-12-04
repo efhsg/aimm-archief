@@ -2,10 +2,12 @@
 
 **Status:** open
 **Vastgelegd:** 4 december 2026 (vervolg op bugfix esef-tags-en-grote-jaarverslagen: ASML mist lease- en schuldposten
-2021–2022; besluit Erwin: SEC-403 eerst)
+2021–2022; besluit Erwin: SEC-403 eerst; specreview 293 review_1 verwerkt)
 **Herkomst:** aimm-dev alleen gelezen (zoekrun ASML); één proefrequest per User-Agent naar sec.gov, zonder
 persoonsgegevens; geldt voor elk aandeel en elke documentbron.
 **Git-basis bij onderzoek:** `2b7be13`
+**Voorwaarde vóór de lus:** Erwin kiest een niet-persoonlijk contactadres; een agent zet het als `AIMM_CONTACT` in de
+`.env` van de hoofdmap (die van aimm-dev). Zonder adres slaagt de acceptatie niet.
 
 ## Symptoom
 
@@ -23,28 +25,30 @@ vraagt van een geautomatiseerde client een User-Agent met contactgegevens en wei
 
 ## Gewenst gedrag
 
-1. **Contactadres uit de configuratie.** Nieuwe variabele `AIMM_CONTACT` (een e-mailadres), alleen voor de dienst
-   api, standaard leeg, in `.env.example` met uitleg en buiten Git. Is hij gezet, dan is de User-Agent
-   `AIMM/<versie> (<adres>)`; leeg blijft `AIMM/<versie>`, zoals nu.
-2. **Geen kopinjectie.** Een waarde die geen enkel e-mailadres is (bijvoorbeeld met spatie, regeleinde of
-   haakje) laat de api niet starten, met een reden die de variabele noemt maar niet de waarde, zoals bij
-   `AIMM_AI_PROVIDER`.
+1. **Contactadres uit de configuratie.** Nieuwe variabele `AIMM_CONTACT`, alleen voor de dienst api, standaard leeg,
+   in `.env.example` met uitleg en buiten Git. Is hij gezet, dan is de User-Agent `AIMM/<versie> (<adres>)`; leeg
+   blijft `AIMM/<versie>`, zoals nu. Het adres gaat mee naar elke host die de webbron ophaalt (URL-route, Rapporten
+   zoeken, marktbronnen); `.env.example` zegt daarom dat het een niet-persoonlijk adres is.
+2. **Geldige waarde.** Een waarde zonder precies één `@`, of met witruimte, een besturingsteken, een haakje, komma of
+   puntkomma, laat de api niet starten, met een reden die de variabele noemt maar niet de waarde, zoals bij
+   `AIMM_AI_PROVIDER`. Geen nieuwe dependency.
 3. Het adres staat nergens anders: niet in logs, `artifacts/`, de API-antwoorden of de browser.
-4. **Modules.** Application (configuratie en bootstrap geven het adres aan de adapter) en Evidence (de web-adapter).
-   Geen importgrens wijzigt; geen migratie.
-5. **Wat Erwin ziet.** Met `AIMM_CONTACT` in de `.env` van aimm-dev voegt **Rapporten zoeken** bij ASML de
+4. **Acceptatieomgeving.** `.promptmanager/compose-setup.sh` neemt `AIMM_CONTACT` uit de `.env` van de hoofdmap over,
+   zoals `CLAUDE_CODE_OAUTH_TOKEN`, zonder de waarde te tonen; de toelichting in `.promptmanager/acceptance-start.sh`
+   en `scripts/verify-compose-setup.sh` gaan mee.
+5. **Modules.** Application (configuratie en bootstrap geven het adres aan `HttpWebSource`) en Evidence (de
+   web-adapter). Geen importgrens wijzigt; geen migratie. De README-regel over de User-Agent van de webbron gaat mee.
+6. **Wat Erwin ziet.** Met `AIMM_CONTACT` in de `.env` van aimm-dev voegt **Rapporten zoeken** bij ASML de
    jaarverslagen 2022 en 2023 van sec.gov toe in plaats van ze over te slaan. Na het lezen tellen in Bevestiging de
    lease- en schuldposten op 31-12-2021 en 31-12-2022 en `leasebetalingen` 2021, waar die documenten ze tonen.
 
 ## Acceptatie
 
-- Unittest web-adapter: met `AIMM_CONTACT=admin@example.org` stuurt de request `AIMM/<versie> (admin@example.org)`;
-  zonder variabele `AIMM/<versie>`.
+- Unittest web-adapter: `HttpWebSource` met contactadres `admin@example.org` stuurt
+  `AIMM/<versie> (admin@example.org)`; zonder adres `AIMM/<versie>`.
 - Unittest configuratie: `admin@example.org\r\nX: y` laat de api niet starten en de reden bevat de waarde niet.
-- `sh scripts/check.sh` slaagt.
 - `sh scripts/verify-sec-user-agent-live.sh --acceptatie` weigert zonder `AIMM_CONTACT` in de worktree-`.env`, met
-  die reden. Met het adres zet het ASML op (ESEF-identifier `724500Y6DUVHQD6OXN27`, filing 23718, geen EODHD) en
-  voegt het via de URL-route
+  die reden. Met het adres maakt het ASML aan (zonder ESEF- of EODHD-import) en voegt het via de URL-route
   `https://www.sec.gov/Archives/edgar/data/937966/000093796623000014/asml-20221231.htm` toe als jaarverslag: het
   document staat erin (10.203.057 bytes, tolerantie 1%) met extractie gereed, en het adres staat in geen log onder
   `artifacts/acceptatie/`. Erwin opent ASML → Documenten.
