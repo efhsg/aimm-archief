@@ -20,16 +20,20 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import make_url
+from sqlalchemy.exc import OperationalError
 from test_waarneming_integration import _HEADERS, _calendar, _client, _documents, _security, _upload
 
 from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.application.use_cases import FigureRunRecovery
+from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
     FigureProposal,
     FigureProvider,
@@ -327,3 +331,50 @@ def test_cijfers_bijwerken_zet_alleen_het_document_dat_gelezen_wordt_op_bezig(
     assert cli.update_figures(runtime) == 0
     assert sorted(seen) == [["bezig", "gereed"], ["gereed", "bezig"]]
     assert [_figures(client, security_id, d)["status"] for d in documents] == ["gereed"] * 2
+
+
+def test_cijfers_bijwerken_sluit_een_afgebroken_run_af_voor_het_volgende_document(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R2-F1: uitkomst én foutstatus van de eerste run gaan niet op; de database valt daarna
+    # één keer weg. Het tweede document start pas als de eerste run op `mislukt` staat.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script += [_values(), _values()]
+    _upload(client, security_id, _TEXT)
+    _upload(client, security_id, _LEASE_TEXT)
+
+    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    monkeypatch.setenv("AIMM_AI_PROVIDER", reader.provider)
+    monkeypatch.setattr(cli, "_RECOVERY_PAUSE_SECONDS", 0.0)
+    record = Evidence.record_figure_run
+    failures = iter([True, True])
+
+    def flaky(self: Evidence, *args: Any, **kwargs: Any) -> FigureRun | None:
+        if next(failures, False):
+            raise OperationalError("vastleggen", None, Exception("database weg"))
+        return record(self, *args, **kwargs)
+
+    monkeypatch.setattr(Evidence, "record_figure_run", flaky)
+    recover = FigureRunRecovery.recover
+    outage = iter([True])
+
+    def down_once(self: FigureRunRecovery, *args: Any, **kwargs: Any) -> int:
+        if next(outage, False):
+            raise OperationalError("afsluiten", None, Exception("database weg"))
+        return recover(self, *args, **kwargs)
+
+    monkeypatch.setattr(FigureRunRecovery, "recover", down_once)
+
+    def statuses() -> list[str]:
+        # Buiten de API: een API-verzoek sluit in dit gedeelde proces zelf afgebroken runs af,
+        # wat de CLI-volgorde zou verbergen.
+        found = use_cases.list_documents(runtime.securities, runtime.evidence, security_id)
+        return sorted(d.figures.status for d in found if d.figures is not None)
+
+    seen: list[list[str]] = []
+    reader.on_read = lambda: seen.append(statuses())
+    reader.script += [_values(), _values()]
+    assert cli.update_figures(runtime) == 1
+    assert seen == [["bezig", "gereed"], ["bezig", "mislukt"]]
+    assert statuses() == ["gereed", "mislukt"]

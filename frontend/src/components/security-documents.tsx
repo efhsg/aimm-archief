@@ -117,6 +117,15 @@ function formatSize(bytes: number): string {
 
 // Zolang een document `bezig` is, ververst de lijst zichzelf.
 const POLL_MS = 3_000;
+// Zonder document `bezig` kijkt een stille meting zo vaak of een run of extractie begon of
+// eindigde, zoals bij `aimm cijfers bijwerken` na een release.
+const IDLE_POLL_MS = 10_000;
+
+// Wat een run of extractie aan de lijst verandert: per document zijn laatste runs en status.
+function runState(documents: DocumentInfo[]): string {
+  return documents.map((item) => [item.id, item.extraction?.status, item.figures?.id, item.figures?.status]
+    .join(":")).join("|");
+}
 
 function count(value: number, one: string, many: string): string {
   return `${value.toLocaleString("nl-NL")} ${value === 1 ? one : many}`;
@@ -724,6 +733,31 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
     const timer = setTimeout(() => setReload((value) => value + 1), POLL_MS);
     return () => clearTimeout(timer);
   }, [list]);
+
+  // Zonder document `bezig`, zolang het tabblad zichtbaar is: een stille meting van de lijst;
+  // alleen als een run of extractie begon of eindigde, volgt de gewone verversing. Zo pikt een
+  // open pagina de volgende herlezing na een release op, ook na een meting zonder `bezig`.
+  const [idleTick, setIdleTick] = useState(0);
+  useEffect(() => {
+    if (list.status !== "ready" || list.documents.some((item) =>
+      item.extraction?.status === "bezig" || item.figures?.status === "bezig")) return;
+    const known = runState(list.documents);
+    const controller = new AbortController();
+    const again = () => { if (!controller.signal.aborted) setIdleTick((value) => value + 1); };
+    const timer = setTimeout(() => {
+      if (globalThis.document.visibilityState !== "visible") { again(); return; }
+      listDocuments(securityId, controller.signal).then((documents) => {
+        if (controller.signal.aborted) return;
+        if (runState(documents) !== known) setReload((value) => value + 1);
+        else again();
+      }, (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) locked.current();
+        else again();
+      });
+    }, IDLE_POLL_MS);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [list, securityId, idleTick]);
 
   // Een geopend document komt in beeld; de tekstlezer scrolt zelf bij een vindplaats.
   useEffect(() => {

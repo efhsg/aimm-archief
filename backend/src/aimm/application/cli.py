@@ -357,9 +357,10 @@ def update_figures(runtime: Runtime) -> int:
     elkaar: een document gaat pas op `bezig` als de run van het vorige is afgehandeld.
     Zonder `AIMM_AI_PROVIDER` start niets.
 
-    Een run die niet vast te leggen is, gaat naar `FigureRunRecovery` en de volgende run gaat
-    door. Dat register leeft alleen in dit proces; de opdracht eindigt daarom pas als de
-    afgebroken runs op `mislukt` staan.
+    Een run die niet vast te leggen is, gaat naar `FigureRunRecovery`; die run gaat op
+    `mislukt` (bij een onbereikbare database na herstel) voordat het volgende document start.
+    Dat register leeft alleen in dit proces; ook aan het einde sluit de opdracht daarom de
+    afgebroken runs af.
     """
     if not os.environ.get("AIMM_AI_PROVIDER"):
         print("Cijfers bijwerken: AIMM_AI_PROVIDER is niet gezet; er is niets gestart")
@@ -402,6 +403,9 @@ def update_figures(runtime: Runtime) -> int:
                         file=sys.stderr,
                         flush=True,
                     )
+                    # Ook de foutstatus kon niet worden vastgelegd: sluit deze run af (zo nodig
+                    # na het herstel van de database) voordat het volgende document start.
+                    _close_abandoned_figure_runs(runtime)
     finally:
         _close_abandoned_figure_runs(runtime)
     return 1 if failed else 0
