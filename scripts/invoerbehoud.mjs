@@ -6,7 +6,8 @@
 // 2. een open blok in Bevestiging met een documentwaarde houdt zijn invoer bij een mislukte
 //    herlezing en bij Opnieuw proberen, en verstuurt daarna precies die invoer;
 // 3. een open Documenten-pagina pikt na een release (spec 38) de herlezing van een tweede
-//    jaarverslag en zijn nieuwe cijfers op, ook na een meting zonder run op `bezig`.
+//    jaarverslag en zijn nieuwe cijfers op, ook na een meting zonder run op `bezig` en een
+//    verversing die één 503 krijgt.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -254,11 +255,16 @@ async function rereading(page) {
     [report(first, "2024", run("a2", "gereed", 2)), report(second, "2025", run("b2", "gereed", 4))],
   ];
   let phase = 0;
+  let busyCalls = 0;
   const search = { id: "99999999-9999-4999-8999-999999999999", status: "gereed", provider: "claude",
     started_at: now, finished_at: now, reason: null, cli_version: null, model: null, periods: [], candidates: [] };
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === path0) return route.fulfill({ json: security(securityId, "Herleestest") });
+    if (path === `${path0}/documents` && phase === 2 && ++busyCalls === 2) {
+      // De verversing na de stille meting die het tweede verslag op `bezig` zag: één 503.
+      return route.fulfill({ status: 503, json: { detail: "Database niet beschikbaar" } });
+    }
     if (path === `${path0}/documents`) return route.fulfill({ json: phases[phase] });
     if (path === `${path0}/report-searches/latest`) return route.fulfill({ json: search });
     if (path === `${path0}/report-searches/actualiteit`) {
@@ -279,6 +285,7 @@ async function rereading(page) {
   await expect(part.getByTitle(/: wordt gelezen$/)).toHaveCount(0, timeout);
   phase = 2;
   await expect(part.getByTitle("Jaarverslag 2025: wordt gelezen", { exact: true })).toBeVisible(slow);
+  expect(busyCalls).toBeGreaterThanOrEqual(3);  // stille meting, de 503 en de nieuwe poging
   phase = 3;
   await expect(part.getByText("6 waarnemingen in Bevestiging")).toBeVisible(timeout);
   await page.unrouteAll({ behavior: "ignoreErrors" });

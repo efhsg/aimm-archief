@@ -676,11 +676,16 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
     } else reported.current?.(report(list.documents, list.open, search));
   }, [list, reload, search, searchKnown, searchFailed]);
 
+  // Na een geslaagde eerste lading blijft de lijst staan als een verversing mislukt; de
+  // volgende poging volgt na het gewone verversingsinterval.
+  const listLoaded = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
+    let retry: ReturnType<typeof setTimeout> | undefined;
     Promise.all([listDocuments(securityId, controller.signal), listOpenPeriods(securityId, controller.signal)]).then(
       ([documents, openPeriods]) => {
         if (controller.signal.aborted) return;
+        listLoaded.current = true;
         setList({ status: "ready", documents, open: openPeriods, read: reload });
         // Het geopende document blijft open zolang het in de lijst staat.
         setReading((id) => documents.some((item) => item.id === id) ||
@@ -689,10 +694,11 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(error)) locked.current();
+        else if (listLoaded.current) retry = setTimeout(() => setReload((value) => value + 1), POLL_MS);
         else setList({ status: "error", message: errorMessage(error) });
       },
     );
-    return () => controller.abort();
+    return () => { controller.abort(); clearTimeout(retry); };
   }, [securityId, reload, open?.documentId, open?.snapshotId]);
 
   useEffect(() => {
