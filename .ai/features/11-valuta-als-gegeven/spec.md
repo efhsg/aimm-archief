@@ -54,10 +54,13 @@ Jaarcijfers omrekenen, segmentcijfers in vreemde valuta, de valutabescherming bi
 
 ## Meetbare acceptatie
 
-- Unit-test bronregel: ESEF met `Assets` en `ProfitLoss` in USD, notering in EUR, geeft rekenvaluta USD; een
-  EUR-bedrag telt niet en geeft de melding; `Assets` en `ProfitLoss` in verschillende valuta geven "rekenvaluta onbekend".
-- Unit-test rekenregel: 2.500 pence × 0,01 × 1,25 = 31,25 USD; een dividend van 0,344 USD blijft 0,344 USD; zonder
-  wisselkoers is P0 "niet beschikbaar". Vervangt de EUR-tests; het aantal testmethoden daalt.
+- Unit-test bronregel. Normaal: `Assets` en `ProfitLoss` in USD, met meer EUR- dan USD-feiten in de toelichting,
+  geven rekenvaluta USD; een EUR-omzet telt niet en meldt "valuta EUR, rekenvaluta USD". Faal: `Assets` in USD en
+  `ProfitLoss` in EUR geven "rekenvaluta onbekend".
+- Unit-test rekenregel (fictief). Normaal: slotkoers 2.500 pence, wisselkoers 1,25 USD/GBP op de handelsdag en 1,30
+  op de latere peildatum: P0 = 31,25 USD; dividend 27,03 pence geeft rendement 1,0812% met de FX-waarneming van P0.
+  Faal: zonder wisselkoers op of vóór de handelsdag zijn P0 en rendement "niet beschikbaar"; 1,30 vult niet aan.
+  Vervangt de EUR-tests; het aantal testmethoden daalt.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt. De bestaande
   Ahold-tests (EUR = EUR, koerseenheid 1) slagen zonder gewijzigde verwachte waarden en zonder wisselkoers.
 - Live: Shell netto-omzet 2024 telt als 284 312 mln USD uit ESEF (`ifrs-full:Revenue`, tolerantie 0,5%). De
