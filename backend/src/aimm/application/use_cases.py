@@ -141,6 +141,7 @@ from aimm.evidence.contracts import (
     ReportSearch,
     ReportSearchRequest,
     ReportsStatus,
+    RowWait,
     Snapshot,
     SnapshotCurrency,
     SnapshotMade,
@@ -1457,7 +1458,8 @@ def _source_target(security: Security, now: datetime, provider: str) -> ImportTa
 @dataclass(frozen=True, slots=True)
 class ConfirmationView:
     """`choices` is per combinatie de actuele keuze, ook als die is vervallen. `overview` is
-    het overzicht voor het dossier, met de vereiste combinaties op de datum van vandaag."""
+    het overzicht voor het dossier, met de vereiste combinaties op de datum van vandaag.
+    `waits` zegt per (begrip, kalenderlabel) waarop een regel zonder documentwaarde wacht."""
 
     security: Security
     calendar: tuple[FiscalPeriod, ...]
@@ -1465,6 +1467,7 @@ class ConfirmationView:
     missing: tuple[str, ...]
     choices: dict[CombinationKey, CurrentChoice]
     overview: ConfirmationOverview
+    waits: dict[tuple[str, str], RowWait]
 
 
 def esef_listing(security: Security, now: datetime) -> UUID | None:
@@ -1514,13 +1517,14 @@ def confirmation(
     listings = _source_listings(security, now, strict=False)
     with open_evidence() as evidence:
         state = evidence.confirmation(security.company_id, listings, now)
+        waits = evidence.row_waits(security_id, state.overview.rows, state.calendar, now.date())
     missing = tuple(
         source
         for source, listing in ((_REPORT_DATASET, listings.esef), (PROVIDER, listings.eodhd))
         if listing is None
     )
     return ConfirmationView(
-        security, state.calendar, state.result, missing, state.choices, state.overview
+        security, state.calendar, state.result, missing, state.choices, state.overview, waits
     )
 
 

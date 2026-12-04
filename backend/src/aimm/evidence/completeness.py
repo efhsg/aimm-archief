@@ -40,9 +40,11 @@ waarnemingen en de keuzes, voor het overzicht in het dossier.
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from uuid import UUID
 
+from aimm.evidence.actualiteit import document_periods, open_periods
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, LISTING_PRICES, MARKET_KEYS
 from aimm.evidence.contracts import (
     CHECKED_CONCEPTS,
@@ -60,6 +62,7 @@ from aimm.evidence.contracts import (
     ConfirmationResult,
     ConfirmationStatus,
     CurrentChoice,
+    Document,
     FilingCheck,
     FinancialObservation,
     FinancialPeriodKind,
@@ -68,6 +71,7 @@ from aimm.evidence.contracts import (
     ManualObservation,
     Obligation,
     Observation,
+    OpenPeriod,
     OverviewRow,
     OverviewStatus,
     OverviewValue,
@@ -75,6 +79,10 @@ from aimm.evidence.contracts import (
     PeriodLink,
     PeriodRequirement,
     ReportingPeriod,
+    ReportPeriod,
+    ReportSearch,
+    RowWait,
+    RowWaitKind,
     Ruling,
     SnapshotSource,
     SnapshotValue,
@@ -1542,6 +1550,144 @@ def open_requirements(
         if row.calendar_label is not None
         and not row.usable
         and (row.concept, row.period if row.period is not None else row.on_date) in required
+    )
+
+
+def row_waits(
+    calendar: Iterable[FiscalPeriod],
+    rows: Iterable[OverviewRow],
+    reference_date: date,
+    searches: Iterable[ReportSearch],
+    documents: Iterable[Document],
+) -> dict[tuple[str, str], RowWait]:
+    """Per (begrip, `calendar_label`) waarop een regel uit `open_requirements` zonder
+    documentwaarde wacht; alleen uitleg, uit opgeslagen zoekruns en documenten. Een regel met
+    een documentwaarde, een conflict of een blokkade krijgt geen wacht: daar zegt `attention`
+    al waarom."""
+    searches, documents = tuple(searches), tuple(documents)
+    active = [d for d in documents if d.withdrawn_at is None]
+    periods = document_periods(searches, documents)
+    missing = {o.period.label: o for o in open_periods(searches, documents)}
+    requested = {p.label for search in searches for p in search.periods}
+
+    def newest(document: Document) -> tuple[date, datetime]:
+        found = periods.get(document.id, ())
+        run = document.figures
+        return (
+            found[-1].end if found else date.min,
+            run.started_at if run else datetime.min.replace(tzinfo=UTC),
+        )
+
+    by_newest = sorted(active, key=newest, reverse=True)
+    waits: dict[tuple[str, str], RowWait] = {}
+    for row in open_requirements(calendar, rows, reference_date):
+        label = row.calendar_label
+        if (
+            label is None
+            or row.status == "conflict"
+            or row.blocked is not None
+            or any(v.value.source == "document" for v in row.values)
+        ):
+            continue
+        wait = _row_wait(row.concept, label, missing, requested, by_newest, periods)
+        if wait is not None:
+            waits[row.concept, label] = wait
+    return waits
+
+
+def _row_wait(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
+    concept: str,
+    label: str,
+    missing: Mapping[str, OpenPeriod],
+    requested: set[str],
+    documents: list[Document],
+    periods: Mapping[UUID, tuple[ReportPeriod, ...]],
+) -> RowWait | None:
+    """De eerste passende wacht van spec 37; `documents` zijn de actieve, nieuwste periode
+    eerst."""
+    if label in missing:
+        return RowWait("ontbreekt", label, candidate=missing[label].candidate)
+    for document in documents:
+        run = document.figures
+        if run is None or run.status != "gereed":
+            continue
+        for rejection in run.rejections:
+            if (rejection.concept, rejection.period) == (concept, label):
+                return _document_wait(
+                    "afgewezen",
+                    label,
+                    document,
+                    periods,
+                    position=_readable(document, rejection.position),
+                    reason=rejection.reason,
+                )
+    covering = [d for d in documents if any(p.label == label for p in periods.get(d.id, ()))]
+    for document in covering:
+        blocked = _reading_blocked(document)
+        if blocked is not None:
+            return _document_wait("lezen", label, document, periods, reason=blocked)
+    if covering:
+        document = covering[0]
+        read_at = None if document.figures is None else document.figures.finished_at
+        return _document_wait("geen_waarde", label, document, periods, read_at=read_at)
+    if label not in requested:
+        return RowWait("niet_gezocht", label)
+    return None
+
+
+def _readable(document: Document, position: int | None) -> int | None:
+    """`position` als de lezer haar kan openen: binnen de pagina's of passages van een gereed
+    extractie met bekend aantal (1 tot en met dat aantal); anders None."""
+    extraction = document.extraction
+    if (
+        position is None
+        or extraction is None
+        or extraction.status != "gereed"
+        or extraction.item_count is None
+    ):
+        return None
+    return position if 1 <= position <= extraction.item_count else None
+
+
+_EXTRACTION_WORDS = {"geen_tekst": "geen tekst", "bezig": "extractie bezig"}
+
+
+def _reading_blocked(document: Document) -> str | None:
+    """Wat het lezen van cijfers uit `document` tegenhoudt, in de woorden en de volgorde van
+    Documenten; None als de laatste run gereed is en de extractie niet tegenhoudt."""
+    run, extraction = document.figures, document.extraction
+    status = None if extraction is None else extraction.status
+    if run is not None and run.status == "mislukt":
+        return f"cijfers lezen mislukt: {run.reason or 'onbekende reden'}"
+    if extraction is not None and status == "mislukt":
+        return f"uitlezen mislukt: {extraction.reason or 'onbekende reden'}"
+    if status in _EXTRACTION_WORDS:
+        return _EXTRACTION_WORDS[status]
+    if run is None or run.status == "bezig":
+        return "nog niet gelezen" if run is None else "cijfers worden gelezen"
+    return None
+
+
+def _document_wait(  # noqa: PLR0913 — de invoer blijft expliciet
+    kind: RowWaitKind,
+    label: str,
+    document: Document,
+    periods: Mapping[UUID, tuple[ReportPeriod, ...]],
+    *,
+    position: int | None = None,
+    reason: str | None = None,
+    read_at: datetime | None = None,
+) -> RowWait:
+    found = periods.get(document.id, ())
+    return RowWait(
+        kind,
+        label,
+        document.id,
+        document.source_type,
+        found[-1].label if found else document.filename,
+        position,
+        reason,
+        read_at,
     )
 
 

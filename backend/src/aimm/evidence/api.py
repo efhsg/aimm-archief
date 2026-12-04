@@ -96,6 +96,7 @@ from aimm.evidence.completeness import (
     open_requirements,
     opening_values,
     overview,
+    row_waits,
     snapshot_observations,
     snapshot_rulings,
     snapshot_values,
@@ -218,6 +219,7 @@ from aimm.evidence.contracts import (
     ReportsContent,
     ReportSearch,
     ReportSearchRequest,
+    RowWait,
     Ruling,
     SearchFailedError,
     Snapshot,
@@ -1784,6 +1786,23 @@ class Evidence:
     def open_periods(self, security_id: UUID) -> tuple[OpenPeriod, ...]:
         """Gevraagde perioden zonder actief document, met hun laatste kandidaat; zonder netwerk."""
         return open_periods(self._store.report_searches(security_id), self.documents(security_id))
+
+    def row_waits(
+        self,
+        security_id: UUID,
+        rows: Iterable[OverviewRow],
+        calendar: Iterable[FiscalPeriod],
+        reference_date: date,
+    ) -> dict[tuple[str, str], RowWait]:
+        """Per (begrip, `calendar_label`) waarop een open vereiste regel zonder documentwaarde
+        wacht (`completeness.row_waits`); alleen lokaal lezen, zonder netwerk."""
+        return row_waits(
+            calendar,
+            rows,
+            reference_date,
+            self._store.report_searches(security_id),
+            self.documents(security_id),
+        )
 
     def aanbevelingspassages(
         self,

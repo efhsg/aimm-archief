@@ -6,6 +6,7 @@ import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ConceptLabel, conceptName, figure, type CoverageFacts, type PartReport, type TodoPoint,
 } from "@/components/dossier-overview";
+import { openCause, slot } from "@/components/security-documents";
 import { Badge, Loading, Question, formatDate, formatDateTime, groupDigits, type Ask } from "@/components/ui";
 
 import {
@@ -23,6 +24,7 @@ import {
   type DocumentInfo,
   type FilingCheck,
   type ObservationInfo,
+  type RowWait,
   type SourceValueInfo,
 } from "@/lib/api-client";
 
@@ -119,9 +121,49 @@ function valueKey(value: SourceValueInfo): string {
 
 // De leesweergave van het document op deze pagina of passage, in het dossier van het effect
 // van het document.
-function readerHref(observation: ObservationInfo, securityId: string): string {
+function readerHref(observation: Pick<ObservationInfo, "document_id" | "position">, securityId: string): string {
   const query = new URLSearchParams({ document: observation.document_id, positie: String(observation.position) });
   return `/aandelen/${encodeURIComponent(securityId)}?${query.toString()}`;
+}
+
+// Het document van een wacht zoals Documenten het noemt: soort en periode, of de bestandsnaam.
+function waitDocument(wait: RowWait): string {
+  const label = wait.document_label ?? "";
+  return wait.source_type && slot(label) ? `${wait.source_type} ${label}` : label;
+}
+
+// De korte regel in de Begripcel bij een begrip zonder documentwaarde (design.md).
+function waitLine(wait: RowWait): string {
+  switch (wait.kind) {
+    case "ontbreekt": return `Wacht op jaarverslag ${wait.label}`;
+    case "afgewezen": return `Afgewezen in ${waitDocument(wait)}`;
+    case "lezen": return `Wacht op cijfers uit ${waitDocument(wait)}`;
+    case "geen_waarde": return `Geen waarde in ${waitDocument(wait)}`;
+    case "niet_gezocht": return `Jaarverslag ${wait.label} nog niet gezocht`;
+  }
+}
+
+function capitalized(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+// Waarom het begrip wacht, in één zin met één link: naar Documenten of naar de pagina. Alleen een
+// positie die de dossierroute opent (een geheel getal vanaf 1) wordt een paginalink.
+function WaitNote({ wait, securityId }: { wait: RowWait; securityId: string }) {
+  const document = waitDocument(wait);
+  const page = wait.kind === "afgewezen" && wait.document_id !== null && wait.position !== null
+    && Number.isInteger(wait.position) && wait.position >= 1
+    ? { document_id: wait.document_id, position: wait.position } : null;
+  const sentence = {
+    ontbreekt: `Wacht op jaarverslag ${wait.label}: ${openCause({ candidate: wait.candidate })}.`,
+    afgewezen: `Gevonden in ${document}${page ? `, p. ${page.position}` : ""}, maar afgewezen: ${wait.reason ?? "onbekende reden"}.`,
+    lezen: `${capitalized(document)}: ${wait.reason ?? "nog niet gelezen"}.`,
+    geen_waarde: `${capitalized(document)} gelezen${wait.read_at ? ` op ${formatDateTime(wait.read_at)}` : ""}; geen waarde voor dit begrip.`,
+    niet_gezocht: `Nog geen document voor ${wait.label} gezocht.`,
+  }[wait.kind];
+  return <p className="muted">{sentence}{" "}
+    {page ? <Link href={readerHref(page, securityId)}>Pagina {page.position} openen</Link>
+      : <a href="#documenten">Naar Documenten</a>}</p>;
 }
 
 // De bestaande zin over volledigheid; ook Te doen in het overzicht gebruikt hem.
@@ -173,8 +215,10 @@ function checkLine(check: FilingCheck): string {
 // bevestigd), dan laadt de bevestiging opnieuw, zodat ontbrekende bronnen actueel blijven.
 // `withdraw` (een keuzelabel bij Verwijderen van een document) opent het blok Keuze intrekken
 // van precies die keuze, ook als zij in Geschiedenis staat; `seq` telt de klikken.
-export function SecurityConfirmation({ securityId, identity = "", withdraw = null, onLocked, onReport }: {
-  securityId: string; identity?: string; withdraw?: { id: string; seq: number } | null;
+// `visit` telt terugkeren naar Bevestiging: de wachtredenen kunnen intussen op Documenten
+// veranderd zijn, dus de bevestiging wordt dan opnieuw gelezen.
+export function SecurityConfirmation({ securityId, identity = "", visit = 0, withdraw = null, onLocked, onReport }: {
+  securityId: string; identity?: string; visit?: number; withdraw?: { id: string; seq: number } | null;
   onLocked: () => void; onReport?: (report: PartReport) => void;
 }) {
   // De laatst gelezen bevestiging blijft staan als een herlezing mislukt (`failure`), zodat
@@ -204,7 +248,7 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
-  const request = `${securityId}|${identity}|${reload}`;
+  const request = `${securityId}|${identity}|${reload}|${visit}`;
   const stale = loaded !== null && loaded.request !== request;
   useEffect(() => {
     if (failure !== null) reported.current?.({ points: [], failed: true });
@@ -218,7 +262,7 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
     getConfirmation(securityId, controller.signal).then(
       (confirmation) => {
         if (controller.signal.aborted) return;
-        setLoaded({ confirmation, request: `${securityId}|${identity}|${reload}` });
+        setLoaded({ confirmation, request: `${securityId}|${identity}|${reload}|${visit}` });
         setFailure(null);
       },
       (error: unknown) => {
@@ -228,7 +272,7 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
       },
     );
     return () => controller.abort();
-  }, [securityId, identity, reload]);
+  }, [securityId, identity, reload, visit]);
 
   // Sluiten of herladen van het browsertabblad met onopgeslagen invoer: de waarschuwing van de browser.
   useEffect(() => {
@@ -340,7 +384,8 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
     // De actuele indeling van de API; een open blok verhuist mee en houdt zijn invoer (`draft`).
     const visible = rows.filter((row) => {
       if (shown === "alles") return true;
-      if (shown === "aandacht") return row.attention !== null;
+      // Ook een regel die alleen een wachtreden heeft (`wait`): die zegt waarom het begrip wacht.
+      if (shown === "aandacht") return row.attention !== null || row.wait !== null;
       return row.period?.kind === "boekjaar" && `jaar|${row.period.label}` === shown;
     });
     const visibleKeys = new Set(visible.map(rowKey));
@@ -471,6 +516,7 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
     <tr hidden={!visible} aria-label={`${row.concept} ${where(row)}`}>
       <td>
         <ConceptLabel concept={row.concept} />{withYear && when(row) && <span> {when(row)}</span>}
+        {row.wait && <span className="cell-sub">{waitLine(row.wait)}</span>}
         <span className="phone-only phone-badge"> <Badge>{status}</Badge></span>
       </td>
       <td className="phone-hide"><Badge>{status}</Badge></td>
@@ -688,6 +734,7 @@ function RowFacts({ row, form, show, canObserve, onForm, securityId }: {
       )}
       {row.reason && <p className="muted">{row.reason}</p>}
       {row.attention && <p role="note"><strong>Aandacht nodig:</strong> {row.attention}</p>}
+      {row.wait && <WaitNote wait={row.wait} securityId={securityId} />}
       {row.blocked && <p className="muted">Controleblokkade: {row.blocked}</p>}
       {row.block_lifted && (
         <p className="muted">Controleblokkade opgeheven door een documentwaarde: {row.block_lifted}</p>

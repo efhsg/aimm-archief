@@ -68,7 +68,7 @@ usd             ja  18-analysescherm,analysescherm-ruwe-weergave,06-modelzone-ge
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
 web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
 documentverwijderen ja document-volledig-verwijderen,05-tegenhouderlabels                 -
-documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten                   -
+documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten,37-bevestiging-waarop-een-begrip-wacht -
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
@@ -976,23 +976,36 @@ security_id = UUID(sys.argv[1])
 now = lambda: datetime.now(UTC)
 asked = []
 
+def request(path):
+    req = urllib.request.Request(f"http://127.0.0.1:8000/api/v1/securities/{security_id}{path}",
+        headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]})
+    with urllib.request.urlopen(req, timeout=60) as answer:
+        return json.load(answer)
+
+# Per boekjaar het eerste begrip uit `open_requirements` zonder documentwaarde: Bevestiging geeft
+# precies die regels een wacht (spec 37).
+waiting = {}
+for row in request("/confirmation")["rows"]:
+    if row["wait"] is not None and (row["period_label"] or "").isdigit():
+        waiting.setdefault(row["period_label"], row["concept"])
+
 class VasteVinder:
     provider = "claude"
     def find(self, request):
         asked.extend(request.periods)
-        period = request.periods[0]
+        period = next(p for p in request.periods if p.kind == "boekjaar" and p.label in waiting)
         url = f"http://example.invalid/{period.label}.pdf"
-        return ReportFinding(None, None, (ReportCandidate(url, period.label, "kwartaalbericht", period.label),))
+        return ReportFinding(None, None, (ReportCandidate(url, period.label, "jaarverslag", period.label),))
 
 runtime = Runtime(load_settings(), finder=VasteVinder())
 start = use_cases.start_report_search(runtime.securities, runtime.evidence, security_id,
                                      "claude", now(), date(2026, 11, 28))
-if not start.periods:
-    sys.exit("geen gevraagde periode")
+if not any(p.kind == "boekjaar" and p.label in waiting for p in start.periods):
+    sys.exit("geen vereiste rij zonder documentwaarde")
 done = use_cases.run_report_search(runtime.securities, runtime.evidence,
     runtime.document_storage, runtime.document_file_lock, runtime.web_source,
     VasteVinder(), security_id, start.id, now)
-label = asked[0].label
+label = next(p.label for p in asked if p.kind == "boekjaar" and p.label in waiting)
 first_url = f"http://example.invalid/{label}.pdf"
 # De eerste zoekrun is afgerond met precies de overgeslagen kandidaat.
 assert done.search is not None and done.search.status == "gereed", done.search
@@ -1017,12 +1030,6 @@ use_cases.run_report_search(runtime.securities, runtime.evidence,
 runtime.dispose()
 assert excluded == [(first_url,)], excluded
 
-def request(path):
-    req = urllib.request.Request(f"http://127.0.0.1:8000/api/v1/securities/{security_id}{path}",
-        headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]})
-    with urllib.request.urlopen(req, timeout=60) as answer:
-        return json.load(answer)
-
 search = request("/report-searches/latest")
 assert search["id"] == str(again.id) and search["status"] == "gereed", search
 assert search["candidates"] == [], search["candidates"]
@@ -1046,7 +1053,16 @@ for url in urls:
     found = [d for d in documents if any(o["requested_url"] == url for o in d["origins"])]
     assert len(found) == 1 and found[0]["periods"] == [], (url, found)
     basis.append(found[0])
+# Bevestiging zegt bij die rij waarop zij wacht: het ontbrekende jaarverslag, met de kandidaat.
+concept = waiting[label]
+row = next(r for r in request("/confirmation")["rows"]
+           if (r["concept"], r["period_label"]) == (concept, label) and r["wait"] is not None)
+wait = row["wait"]
+assert (wait["kind"], wait["label"]) == ("ontbreekt", label), wait
+assert (wait["candidate"]["url"], wait["candidate"]["outcome"], wait["candidate"]["reason"]) == (
+    first_url, "overgeslagen", "geen https-adres"), wait
 print("OPEN PERIODE", label, "geen https-adres", flush=True)
+print("WACHT", concept, label, f"Wacht op jaarverslag {label}", flush=True)
 print("ACTUALITEIT", actualiteit["status"],
       (actualiteit["period"] or {}).get("label") or ", ".join(actualiteit["missing"]) or actualiteit["reason"],
       flush=True)

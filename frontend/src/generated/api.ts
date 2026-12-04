@@ -1682,6 +1682,7 @@ export interface components {
             derived_value: string | null;
             /** Derived Currency */
             derived_currency: string | null;
+            wait: components["schemas"]["RowWaitResponse"] | null;
         };
         /** CreateSecurityRequest */
         CreateSecurityRequest: {
@@ -3556,6 +3557,35 @@ export interface components {
             current_until: {
                 [key: string]: string;
             };
+        };
+        /**
+         * RowWaitResponse
+         * @description Waarop een open vereiste regel zonder documentwaarde wacht (alleen uitleg): `kind`,
+         *     het kalenderlabel, bij een document zijn ID, brontype en label (periode of bestandsnaam),
+         *     bij `afgewezen` positie en reden, bij `lezen` wat het lezen tegenhoudt (`reason`), bij
+         *     `geen_waarde` het moment van lezen en bij `ontbreekt` de laatste kandidaat.
+         */
+        RowWaitResponse: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ontbreekt" | "afgewezen" | "lezen" | "geen_waarde" | "niet_gezocht";
+            /** Label */
+            label: string;
+            /** Document Id */
+            document_id: string | null;
+            /** Source Type */
+            source_type: ("jaarverslag" | "kwartaalbericht" | "transcript" | "presentatie" | "toezichthouder" | "statistiek" | "overig") | null;
+            /** Document Label */
+            document_label: string | null;
+            /** Position */
+            position: number | null;
+            /** Reason */
+            reason: string | null;
+            /** Read At */
+            read_at: string | null;
+            candidate: components["schemas"]["ReportCandidateResponse"] | null;
         };
         /** SecurityResponse */
         SecurityResponse: {

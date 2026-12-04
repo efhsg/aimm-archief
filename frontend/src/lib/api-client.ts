@@ -47,6 +47,7 @@ type RenameSecurityRequest = components["schemas"]["RenameSecurityRequest"];
 type UnlockRequest = components["schemas"]["UnlockRequest"];
 export type Confirmation = components["schemas"]["ConfirmationResponse"];
 export type ConfirmationRow = components["schemas"]["ConfirmationRowResponse"];
+export type RowWait = components["schemas"]["RowWaitResponse"];
 export type SourceValueInfo = components["schemas"]["SourceValueResponse"];
 export type ObservationInfo = components["schemas"]["ObservationResponse"];
 export type ChoiceInfo = components["schemas"]["ChoiceResponse"];
@@ -1047,6 +1048,21 @@ function parseRow(value: unknown): ConfirmationRow {
     blocked: nullableText(item.blocked), block_lifted: nullableText(item.block_lifted),
     automatic: item.automatic, usable: item.usable, attention: nullableText(item.attention),
     derived_value: nullableText(item.derived_value), derived_currency: nullableText(item.derived_currency),
+    wait: item.wait === null || item.wait === undefined ? null : parseRowWait(item.wait),
+  };
+}
+
+const WAIT_KINDS: readonly RowWait["kind"][] = ["ontbreekt", "afgewezen", "lezen", "geen_waarde", "niet_gezocht"];
+
+function parseRowWait(value: unknown): RowWait {
+  const item = record(value);
+  if (item.position !== null && typeof item.position !== "number") throw unexpected();
+  return {
+    kind: pick(WAIT_KINDS, item.kind), label: text(item.label), document_id: nullableText(item.document_id),
+    source_type: item.source_type === null ? null : pick(SOURCE_TYPES, item.source_type),
+    document_label: nullableText(item.document_label), position: item.position,
+    reason: nullableText(item.reason), read_at: nullableText(item.read_at),
+    candidate: item.candidate === null ? null : parseReportCandidate(item.candidate),
   };
 }
 
