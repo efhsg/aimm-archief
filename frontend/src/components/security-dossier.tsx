@@ -95,9 +95,12 @@ export function SecurityDossier({ id, open = null }: {
   // bijvoorbeeld na intrekken van een keuze via haar label in Bevestiging.
   const [shownPart, setShownPart] = useState(active);
   const [documentsVisit, setDocumentsVisit] = useState(0);
+  // Terugkeren naar Bevestiging leest de wachtredenen opnieuw, bijvoorbeeld na een zoekrun op Documenten.
+  const [confirmationVisit, setConfirmationVisit] = useState(0);
   if (shownPart !== active) {
     setShownPart(active);
     if (active === "documenten") setDocumentsVisit((value) => value + 1);
+    if (active === "bevestiging") setConfirmationVisit((value) => value + 1);
   }
   // Na een wissel via een link in een onderdeel: focus op dat onderdeel, tabbladrij in beeld.
   const [focus, setFocus] = useState<{ part: Part } | null>(null);
@@ -228,7 +231,7 @@ export function SecurityDossier({ id, open = null }: {
         securityId={security.id} open={open} visit={documentsVisit} onLocked={lock} onReport={report.documenten} />)}
       {notes}
       {part("bevestiging", <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}
-        identity={identityOf(security) + dataRevision} withdraw={choiceRequest} onLocked={lock}
+        identity={identityOf(security) + dataRevision} visit={confirmationVisit} withdraw={choiceRequest} onLocked={lock}
         onReport={report.bevestiging} />)}
       {part("snapshots", <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
         revision={analysisRevision} open={snapshotRequest} onLocked={lock} onLatest={setLatest} onSaved={() => setSnapshotRevision((value) => value + 1)} />)}

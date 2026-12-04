@@ -139,7 +139,7 @@ function waitLine(wait: RowWait): string {
     case "afgewezen": return `Afgewezen in ${waitDocument(wait)}`;
     case "lezen": return `Wacht op cijfers uit ${waitDocument(wait)}`;
     case "geen_waarde": return `Geen waarde in ${waitDocument(wait)}`;
-    case "niet_gezocht": return "Nog niet gezocht";
+    case "niet_gezocht": return `Jaarverslag ${wait.label} nog niet gezocht`;
   }
 }
 
@@ -147,10 +147,12 @@ function capitalized(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-// Waarom het begrip wacht, in één zin met één link: naar Documenten of naar de pagina.
+// Waarom het begrip wacht, in één zin met één link: naar Documenten of naar de pagina. Alleen een
+// positie die de dossierroute opent (een geheel getal vanaf 1) wordt een paginalink.
 function WaitNote({ wait, securityId }: { wait: RowWait; securityId: string }) {
   const document = waitDocument(wait);
   const page = wait.kind === "afgewezen" && wait.document_id !== null && wait.position !== null
+    && Number.isInteger(wait.position) && wait.position >= 1
     ? { document_id: wait.document_id, position: wait.position } : null;
   const sentence = {
     ontbreekt: `Wacht op jaarverslag ${wait.label}: ${openCause({ candidate: wait.candidate })}.`,
@@ -213,8 +215,10 @@ function checkLine(check: FilingCheck): string {
 // bevestigd), dan laadt de bevestiging opnieuw, zodat ontbrekende bronnen actueel blijven.
 // `withdraw` (een keuzelabel bij Verwijderen van een document) opent het blok Keuze intrekken
 // van precies die keuze, ook als zij in Geschiedenis staat; `seq` telt de klikken.
-export function SecurityConfirmation({ securityId, identity = "", withdraw = null, onLocked, onReport }: {
-  securityId: string; identity?: string; withdraw?: { id: string; seq: number } | null;
+// `visit` telt terugkeren naar Bevestiging: de wachtredenen kunnen intussen op Documenten
+// veranderd zijn, dus de bevestiging wordt dan opnieuw gelezen.
+export function SecurityConfirmation({ securityId, identity = "", visit = 0, withdraw = null, onLocked, onReport }: {
+  securityId: string; identity?: string; visit?: number; withdraw?: { id: string; seq: number } | null;
   onLocked: () => void; onReport?: (report: PartReport) => void;
 }) {
   // De laatst gelezen bevestiging blijft staan als een herlezing mislukt (`failure`), zodat
@@ -244,7 +248,7 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
-  const request = `${securityId}|${identity}|${reload}`;
+  const request = `${securityId}|${identity}|${reload}|${visit}`;
   const stale = loaded !== null && loaded.request !== request;
   useEffect(() => {
     if (failure !== null) reported.current?.({ points: [], failed: true });
@@ -258,7 +262,7 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
     getConfirmation(securityId, controller.signal).then(
       (confirmation) => {
         if (controller.signal.aborted) return;
-        setLoaded({ confirmation, request: `${securityId}|${identity}|${reload}` });
+        setLoaded({ confirmation, request: `${securityId}|${identity}|${reload}|${visit}` });
         setFailure(null);
       },
       (error: unknown) => {
@@ -268,7 +272,7 @@ export function SecurityConfirmation({ securityId, identity = "", withdraw = nul
       },
     );
     return () => controller.abort();
-  }, [securityId, identity, reload]);
+  }, [securityId, identity, reload, visit]);
 
   // Sluiten of herladen van het browsertabblad met onopgeslagen invoer: de waarschuwing van de browser.
   useEffect(() => {
