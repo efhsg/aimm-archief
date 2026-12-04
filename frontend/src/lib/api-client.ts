@@ -950,7 +950,16 @@ function parseObservation(value: unknown): ObservationInfo {
 function parseFigureEvidence(value: unknown): NonNullable<ObservationInfo["figure"]> {
   const item = record(value);
   if (typeof item.scale !== "number") throw unexpected();
+  const cells = item.cells ?? [];
+  if (!Array.isArray(cells)) throw unexpected();
   return { run_id: text(item.run_id), line: text(item.line), column: text(item.column),
+    shown: text(item.shown), scale: item.scale, cells: cells.map(parseFigureCell) };
+}
+
+function parseFigureCell(value: unknown): NonNullable<ObservationInfo["figure"]>["cells"][number] {
+  const item = record(value);
+  if (typeof item.position !== "number" || typeof item.scale !== "number") throw unexpected();
+  return { position: item.position, line: text(item.line), column: text(item.column),
     shown: text(item.shown), scale: item.scale };
 }
 

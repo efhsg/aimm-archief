@@ -359,6 +359,40 @@ def quarter_balance_keys(payload_text: str) -> tuple[date, ...]:
     return tuple(sorted(keys))
 
 
+# De delen van `shortLongTermDebtTotal` die de afleiding van bruto schuld zonder leases toetst.
+DEBT_PARTS = ("longTermDebt", "shortLongTermDebt")
+
+
+def debt_parts(payload_text: str) -> dict[date, tuple[Decimal | None, ...]]:
+    """Per sleutel van `Financials.Balance_Sheet.yearly` in een fundamentals-levering de
+    velden van `DEBT_PARTS` (None als een veld leeg of onleesbaar is). Een onleesbare
+    levering of sleutel geeft niets."""
+    try:
+        payload = parse_payload(payload_text)
+    except InvalidDeliveryError:
+        return {}
+    financials = payload.get("Financials") if isinstance(payload, dict) else None
+    sheet = financials.get("Balance_Sheet") if isinstance(financials, dict) else None
+    yearly = sheet.get("yearly") if isinstance(sheet, dict) else None
+    if not isinstance(yearly, dict):
+        return {}
+    found: dict[date, tuple[Decimal | None, ...]] = {}
+    for key, row in yearly.items():
+        if not isinstance(row, dict) or not _DATE.fullmatch(key):
+            continue
+        parts: list[Decimal | None] = []
+        for field in DEBT_PARTS:
+            try:
+                parts.append(_decimal(row, field, key))
+            except InvalidDeliveryError:
+                parts.append(None)
+        try:
+            found[date.fromisoformat(key)] = tuple(parts)
+        except ValueError:
+            continue
+    return found
+
+
 def _object(parent: Mapping[str, object], name: str, where: str) -> Mapping[str, object]:
     """Een deelobject; ontbreekt het of is het leeg (EODHD geeft dan soms `[]`), dan leeg."""
     value = parent.get(name)
@@ -394,8 +428,8 @@ ReportPeriodKind = Literal["stroom", "stand"]
 # min de overige, alleen met alle concepten in dezelfde valuta, anders niets; aftrek: het
 # eerste concept min de overige die er zijn (een ontbrekend concept telt als nul), zonder
 # het eerste niets en alleen in één valuta; terugval: het eerste concept dat er voor die
-# periode is, ook als nil (dan geen waarneming).
-Combination = Literal["een", "som", "verschil", "aftrek", "terugval"]
+# periode is, ook als nil (dan geen waarneming); nul: 0 als alleen het eerste concept er is.
+Combination = Literal["een", "som", "verschil", "aftrek", "terugval", "nul"]
 # Een stroom telt alleen over een boekjaar: 52 of 53 weken of een kalenderjaar.
 _YEAR_DAYS = range(364, 372)
 
@@ -541,6 +575,11 @@ def _combine(
             return None  # een verschil telt alleen met alle concepten
         value = present[0].value - sum((part.value for part in present[1:]), Decimal(0))
         path = " - ".join(part.path for part in present)
+    elif mapping.combination == "nul":
+        if parts[0] is None or len(present) != 1:
+            return None  # nul alleen met het eerste concept en zonder de andere
+        value = Decimal(0)
+        path = f"{parts[0].path} zonder " + " en ".join(mapping.sources[1:])
     else:
         value, path = present[0].value, present[0].path
     first = present[0]
@@ -676,7 +715,9 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
     ),
     TaxonomyMapping("eigen_vermogen", ("ifrs-full:EquityAttributableToOwnersOfParent",), "stand"),
     # Getagd, anders het restant van de balans: passiva min vreemd vermogen min het eigen
-    # vermogen van de aandeelhouders, alleen met alle vier.
+    # vermogen van de aandeelhouders, alleen met alle vier. Tagt de filing alleen het totale
+    # eigen vermogen, zonder minderheidsbelangen en zonder het deel van de aandeelhouders,
+    # dan is het nul (zoals de niet-getagde uitgifte bij netto inkoop).
     TaxonomyMapping("minderheidsbelangen", ("ifrs-full:NoncontrollingInterests",), "stand"),
     TaxonomyMapping(
         "minderheidsbelangen",
@@ -688,6 +729,16 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
         ),
         "stand",
         "verschil",
+    ),
+    TaxonomyMapping(
+        "minderheidsbelangen",
+        (
+            "ifrs-full:Equity",
+            "ifrs-full:NoncontrollingInterests",
+            "ifrs-full:EquityAttributableToOwnersOfParent",
+        ),
+        "stand",
+        "nul",
     ),
 )
 
@@ -720,9 +771,14 @@ def _esef(payload: object, _: str) -> NormalizedFacts:
         elif fact is not None:
             nil.append(fact)
     financials = tagged_financials(tagged, IFRS_ESEF, nil)
+    shares = tagged_shares(namespaces, facts)
+    taken = {(o.concept, o.provider_key) for o in shares}
+    shares += tuple(
+        o for o in weighted_shares(namespaces, facts) if (o.concept, o.provider_key) not in taken
+    )
     return NormalizedFacts(
         financials=financials
-        + weighted_shares(namespaces, facts)
+        + shares
         + underlying_operating_income(namespaces, facts, financials, tagged_leis)
     )
 
@@ -856,6 +912,59 @@ def _xbrl_currency(namespaces: Mapping[str, object], unit: object, where: str) -
         else:
             return code
     raise InvalidDeliveryError(f"{where}: geen geldige ISO 4217-eenheid ({unit})")
+
+
+# Getagde gewogen aantallen gaan vóór de EPS-toelichting (esef-tags-en-grote-jaarverslagen).
+_SHARE_TAGS = {
+    "ifrs-full:WeightedAverageShares": "gewogen_gemiddeld_aantal_aandelen",
+    "ifrs-full:AdjustedWeightedAverageShares": "gewogen_gemiddeld_aantal_aandelen_verwaterd",
+}
+
+
+def tagged_shares(
+    namespaces: Mapping[str, object], facts: Mapping[str, object]
+) -> tuple[FinancialObservation, ...]:
+    """Gewoon en verwaterd gewogen gemiddeld aantal aandelen uit hun tags: niet-dimensionaal,
+    in aandelen, positief en over een boekjaar. Twee verschillende waarden voor één periode
+    geven geen waarneming; een nil- of onleesbaar feit telt niet."""
+    values: dict[tuple[str, date, date], set[Decimal]] = {}
+    paths: dict[tuple[str, date, date], str] = {}
+    for fact_id, raw in facts.items():
+        dimensions = raw.get("dimensions") if isinstance(raw, dict) else None
+        if not isinstance(raw, dict) or not isinstance(dimensions, dict):
+            continue
+        concept, period, unit = (dimensions.get(k) for k in ("concept", "period", "unit"))
+        if not isinstance(concept, str) or not isinstance(period, str):
+            continue
+        name = _SHARE_TAGS.get(_ifrs_name(namespaces, concept) or "")
+        if name is None or not _CORE_ASPECTS.issuperset(dimensions):
+            continue
+        if not isinstance(unit, str) or "/" in unit or unit.rpartition(":")[2] != "shares":
+            continue
+        try:
+            start, end = _xbrl_period(period, f"facts.{fact_id}")
+            value = _decimal(raw, "value", f"facts.{fact_id}")
+        except InvalidDeliveryError:
+            continue
+        if value is None or value <= 0 or start is None:
+            continue
+        if (end - start).days + 1 in _YEAR_DAYS:
+            values.setdefault((name, start, end), set()).add(value)
+            paths[name, start, end] = f"{concept} {period}"
+    return tuple(
+        FinancialObservation(
+            concept=name,
+            period_kind="boekjaar",
+            provider_key=end,
+            value=min(found),
+            unit="aantal",
+            currency=None,
+            source_path=paths[name, start, end],
+            period_start=start,
+        )
+        for (name, start, end), found in sorted(values.items(), key=lambda item: item[0][2])
+        if len(found) == 1
+    )
 
 
 # --- Gewogen gemiddeld aantal aandelen uit de EPS-toelichting (esef-gewogen-aandelen) -----

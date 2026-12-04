@@ -30,7 +30,8 @@ van F2.9, met één uitzondering: een eenduidige EODHD-jaarwaarde zonder andere 
 
 `with_gross_debt` (bruto-schuld-grote-jaarverslagen) leidt `bruto_schuld_zonder_leases` op
 een jaareinde zonder eigen waarde of keuze af: de getelde `bruto_schuld_totaal` min de
-getelde `leaseverplichtingen`, allebei uit dezelfde EODHD-levering (canonical-validatie §3).
+getelde `leaseverplichtingen`, allebei uit dezelfde EODHD-levering (canonical-validatie §3),
+alleen als het totaal de leases precies één keer bevat (esef-tags-en-grote-jaarverslagen).
 
 `overview` (F2.9) zet de bevestiging naast de vereiste combinaties, de ingetrokken
 waarnemingen en de keuzes, voor het overzicht in het dossier.
@@ -937,6 +938,7 @@ def with_gross_debt(
     current: Mapping[CombinationKey, CurrentChoice],
     calendar: Iterable[FiscalPeriod],
     *,
+    debt: Mapping[tuple[str, date], tuple[Decimal | None, ...]],
     checks: Iterable[FilingCheck] = (),
 ) -> ConfirmationResult:
     """Bruto schuld zonder leases als afleiding (bruto-schuld-grote-jaarverslagen).
@@ -948,8 +950,11 @@ def with_gross_debt(
     haar pas bruikbaar maakt (zoals een leveranciersnul). Beide jaarwaarden komen uit dezelfde
     levering en hebben dezelfde balansdatum. Dan is de waarde het verschil: status `afgeleid`,
     als `derived` die twee EODHD-jaarwaarden (eerst het totaal) en een melding met beide en de
-    formule. Een gelijke tweede bron naast EODHD verandert de waarde niet en mag. Anders, of
-    bij een negatief verschil, volgt geen afleiding maar een melding met reden in `notices`.
+    formule. Een gelijke tweede bron naast EODHD verandert de waarde niet en mag. Het totaal
+    moet de leases precies één keer bevatten: binnen 0,5% van `longTermDebt` +
+    `shortLongTermDebt` (`debt`, per EODHD-levering en balansdatum) + de leases
+    (esef-tags-en-grote-jaarverslagen). Anders, of bij een negatief verschil, volgt geen
+    afleiding maar een melding met reden in `notices`.
     Telt maar een van beide, dan alleen een melding als die ene uit een document of keuze telt.
     Elke andere combinatie blijft zoals ze was."""
     calendar, checks = tuple(calendar), tuple(checks)
@@ -978,6 +983,8 @@ def with_gross_debt(
         pair, reason = _gross_debt_sources(total, leases, found, calendar, checks)
         if reason is None and difference < 0:
             reason = "het verschil is negatief"
+        if pair is not None and reason is None:
+            reason = _debt_mismatch(*pair, debt)
         if pair is None or reason is not None:
             notices.append((key, f"niet afgeleid: {formula}; {reason}"))
             continue
@@ -989,7 +996,7 @@ def with_gross_debt(
                 "afgeleid",
                 (),
                 notice=f"afgeleid: {formula} (EODHD-levering {pair[0].origin})",
-                derived=pair,
+                derived=(_snapshot_source(pair[0]), _snapshot_source(pair[1])),
                 value=difference,
             )
         )
@@ -1034,7 +1041,7 @@ def _gross_debt_sources(
     found: Mapping[CombinationKey, Confirmation],
     calendar: tuple[FiscalPeriod, ...],
     checks: tuple[FilingCheck, ...],
-) -> tuple[tuple[SnapshotSource, SnapshotSource] | None, str | None]:
+) -> tuple[tuple[SourceValue, SourceValue] | None, str | None]:
     """De EODHD-jaarwaarden van totaal en leases waaruit de afleiding volgt, of de reden
     waarom die er niet zijn: een keuze, geen EODHD-jaarwaarde, geen EUR, een waarde die
     alleen dankzij een document of ESEF telt, twee leveringen of twee balansdatums."""
@@ -1057,8 +1064,36 @@ def _gross_debt_sources(
     ]
     if not same_date:
         return None, "de waarden hebben verschillende balansdatums"
-    pair = same_date[0]
-    return (_snapshot_source(pair[0]), _snapshot_source(pair[1])), None
+    return same_date[0], None
+
+
+_DEBT_TOLERANCE = Decimal("0.005")  # 0,5% tussen bronnen (canonieke validatie)
+
+
+def _debt_mismatch(
+    total: SourceValue,
+    leases: SourceValue,
+    debt: Mapping[tuple[str, date], tuple[Decimal | None, ...]],
+) -> str | None:
+    """De reden waarom `shortLongTermDebtTotal` de leases niet precies één keer bevat: het
+    ligt niet binnen 0,5% van `longTermDebt` + `shortLongTermDebt` + `capitalLeaseObligations`
+    in dezelfde levering op die balansdatum; None als het dat wel doet."""
+    long_term, short_term = debt.get((total.origin, total.observation.provider_key), (None, None))
+    lease = leases.observation.value
+    if long_term is None or short_term is None:
+        return (
+            f"longTermDebt {'ontbreekt' if long_term is None else long_term} + "
+            f"shortLongTermDebt {'ontbreekt' if short_term is None else short_term} + "
+            f"capitalLeaseObligations {lease}: som onbekend"
+        )
+    expected = long_term + short_term + lease
+    if abs(total.observation.value - expected) <= _DEBT_TOLERANCE * abs(expected):
+        return None
+    return (
+        f"shortLongTermDebtTotal {total.observation.value} ligt meer dan 0,5% van "
+        f"longTermDebt {long_term} + shortLongTermDebt {short_term} + "
+        f"capitalLeaseObligations {lease} = {expected}"
+    )
 
 
 def _yearly_alone(

@@ -162,3 +162,26 @@ def test_ruwe_levering_bewaart_alleen_het_eps_blok_ongewijzigd() -> None:
         BASIC: Decimal(901000000),
         DILUTED: Decimal(905000000),
     }
+
+
+def test_getagde_aantallen_gaan_voor_de_eps_tabel() -> None:
+    # ASML 2025 (filing 23718) tagt beide aantallen; zonder tag telt de EPS-tabel (Ahold).
+    eps = [*tagged("2264000000.0", "2.51", "2.50"), block(AHOLD_EPS)]
+    asml = [
+        fact("WeightedAverageShares", "388500000", unit="xbrli:shares"),
+        fact("AdjustedWeightedAverageShares", "388900000", unit="xbrli:shares"),
+    ]
+
+    found = shares(*eps, *asml)
+
+    assert found == {
+        (BASIC, date(2025, 12, 28)): (
+            Decimal(388500000),
+            f"ifrs-full:WeightedAverageShares {YEAR}",
+        ),
+        (DILUTED, date(2025, 12, 28)): (
+            Decimal(388900000),
+            f"ifrs-full:AdjustedWeightedAverageShares {YEAR}",
+        ),
+    }
+    assert values(shares(*eps)) == {BASIC: Decimal(901000000), DILUTED: Decimal(905000000)}

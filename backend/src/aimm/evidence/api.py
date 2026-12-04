@@ -106,7 +106,6 @@ from aimm.evidence.contracts import (
     EXTRACTION_REASON_MAX_LENGTH,
     FIGURE_REASON_MAX_LENGTH,
     FIGURE_SOURCE_TYPES,
-    FIGURE_TEXT_MAX_CHARS,
     FISCAL_YEAR_DAYS,
     MAX_AGE,
     NORMALIZATION_VERSION,
@@ -156,6 +155,7 @@ from aimm.evidence.contracts import (
     ExtractedText,
     ExtractionStatus,
     FigureEvidence,
+    FigureEvidenceCell,
     FigureProposal,
     FigureProvider,
     FigureQuestion,
@@ -222,7 +222,7 @@ from aimm.evidence.contracts import (
     TextExtractionError,
     WebPage,
 )
-from aimm.evidence.figures import check_figure, company_core, names_company
+from aimm.evidence.figures import check_cells, figure_parts, merge_readings, most_precise
 from aimm.evidence.html_text import (
     HTML_EXTRACTOR,
     HTML_EXTRACTOR_VERSION,
@@ -233,6 +233,7 @@ from aimm.evidence.html_text import (
 )
 from aimm.evidence.market import market_source_value, select_market, supports_market_number
 from aimm.evidence.normalization import (
+    debt_parts,
     gross_profit_checks,
     normalize,
     parse_payload,
@@ -1512,6 +1513,15 @@ def text_passages(content: bytes) -> tuple[str, ...]:
     return tuple(part.strip() for part in _BLANK_LINE.split(text) if part.strip())
 
 
+def read_in_parts(
+    request: FigureRequest, read: Callable[[FigureRequest], FigureReading]
+) -> FigureReading:
+    """Eén modelbeurt (`read`) per deel van het document (`figure_parts`), na elkaar, en hun
+    samengevoegde uitkomst (`merge_readings`)."""
+    parts = figure_parts(request)
+    return merge_readings(parts, [read(part) for part in parts])
+
+
 def empty_count(items: tuple[str, ...]) -> int:
     """Het aantal pagina's of passages zonder zichtbare tekst."""
     return sum(1 for item in items if not item.strip())
@@ -1569,12 +1579,15 @@ class _Inputs:
     choices: tuple[Choice, ...]
     current: dict[CombinationKey, CurrentChoice]
     filing_ends: dict[str, date]
+    debt: dict[tuple[str, date], tuple[Decimal | None, ...]]
 
     def sources(self) -> ConfirmationResult:
         """De bevestiging uit de bronnen, met de afgeleide bruto schuld zonder leases
         (`with_gross_debt`)."""
         confirmed = confirm(self.calendar, self.values, self.manual, self.checks, self.filing_ends)
-        return with_gross_debt(confirmed, self.current, self.calendar, checks=self.checks)
+        return with_gross_debt(
+            confirmed, self.current, self.calendar, debt=self.debt, checks=self.checks
+        )
 
     def confirmed(self) -> ConfirmationResult:
         """De bevestiging naast de actuele keuzes."""
@@ -2356,15 +2369,32 @@ class Evidence:
         esef = None if listings.esef is None else self.reports(listings.esef, "esef")
         filing_ends = {} if esef is None else _filing_ends(esef)
         calendar = () if esef is None else derive_fiscal_years(esef.financials, filing_ends)
+        values = tuple(self._source_values(listings, now, esef))
         return _Inputs(
             calendar,
-            tuple(self._source_values(listings, now, esef)),
+            values,
             self._filing_checks(esef),
             manual,
             choices,
             current_choices(choices, manual, calendar),
             filing_ends,
+            self._debt_parts(values),
         )
+
+    def _debt_parts(
+        self, values: Iterable[SourceValue]
+    ) -> dict[tuple[str, date], tuple[Decimal | None, ...]]:
+        """De delen van `shortLongTermDebtTotal` per EODHD-levering van de bronwaarden en
+        balansdatum (`debt_parts`), voor de afleiding van bruto schuld. Alleen lokaal."""
+        found: dict[tuple[str, date], tuple[Decimal | None, ...]] = {}
+        for origin in sorted({v.origin for v in values if v.source == "eodhd"}):
+            try:
+                delivery_id = UUID(origin)
+            except ValueError:
+                continue
+            payload = self._store.delivery_payload(delivery_id)
+            found |= {(origin, day): parts for day, parts in debt_parts(payload).items()}
+        return found
 
     def _filing_checks(self, esef: ReportsContent | None) -> tuple[FilingCheck, ...]:
         """De rekencontrole uit de opgeslagen levering van elke geselecteerde filing. Alleen
@@ -2852,7 +2882,7 @@ class Evidence:
         """Registreer alleen de status van afgebroken runs, zonder hun waarnemingen te wijzigen."""
         return self._store.fail_abandoned_figure_runs(run_ids, now) if run_ids else 0
 
-    def figure_request(  # noqa: PLR0911, PLR0913, PLR0917 — invoer expliciet, reden per weigering
+    def figure_request(  # noqa: PLR0913, PLR0917 — invoer expliciet, reden per weigering
         self,
         company_id: UUID,
         security_id: UUID,
@@ -2867,12 +2897,11 @@ class Evidence:
         automatische waarden van dit document tellen daarbij niet mee, zodat opnieuw lezen
         ze kan vervangen. Combinaties van oudere versies worden ook bij een bruikbare waarde
         opnieuw gevraagd, zolang hun periode nog in de kalender staat. Alleen lokaal lezen.
-        Een reden als het document niet te lezen is:
-        geen uitgelezen tekst, of meer dan 300.000 tekens; of als het niet bij de onderneming
-        hoort: de eerste pagina of passage noemt `company_name` niet (`names_company`,
-        rapporten-zoeken). Dat geldt voor elke figure-run, ook op een handmatig toegevoegd
-        document. Een intussen ingehaalde run en een document dat intussen geen jaarverslag
-        of kwartaalbericht meer is, krijgen ook een reden, zodat ze het model niet aanroepen.
+        Een reden als het document geen uitgelezen tekst heeft. De vraag noemt `company_name`;
+        het model zegt of de tekst over een andere onderneming gaat; een groot document leest
+        de run in delen (`read_in_parts`). Een intussen ingehaalde run en een document dat
+        intussen geen jaarverslag of kwartaalbericht meer is, krijgen ook een reden, zodat ze
+        het model niet aanroepen.
         Een ingetrokken document krijgt een vraag zonder combinaties: geen modelbeurt, alleen
         de versieregel bij het vastleggen (lease-definitie)."""
         found = self._store.document(security_id, document_id)
@@ -2891,10 +2920,6 @@ class Evidence:
             status = "geen" if extraction is None else extraction.status
             return f"de tekst van het document is niet uitgelezen (extractie {status})"
         pages = self._store.passages(document_id)
-        if sum(len(page) for page in pages) > FIGURE_TEXT_MAX_CHARS:
-            return f"het document heeft meer dan {FIGURE_TEXT_MAX_CHARS:_} tekens".replace("_", ".")
-        if not pages or not names_company(pages[0], company_name):
-            return f"document hoort niet bij {company_core(company_name)}"
         manual = self._store.manual_observations(company_id)
         inputs = self._read(company_id, listings, now, without_active_figures(manual, document_id))
         state = self._state(inputs, now)
@@ -2922,7 +2947,9 @@ class Evidence:
             )
             for (concept, label), (start, end) in dates.items()
         )
-        return FigureRequest(run_id, questions, pages, document.media_type != "application/pdf")
+        return FigureRequest(
+            run_id, questions, pages, document.media_type != "application/pdf", company_name
+        )
 
     def record_figure_run(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         self,
@@ -3019,11 +3046,15 @@ class Evidence:
         now: datetime,
     ) -> tuple[list[ManualObservation], list[FigureRejection]]:
         """De geaccepteerde voorstellen als waarnemingen (per begrip en periode hooguit één),
-        en de afgewezen met reden."""
+        en de afgewezen met reden, na de afwijzingen van het samenvoegen van de delen.
+
+        Een som telt als elke cel `check_figure` doorstaat. Per begrip en periode telt de
+        preciezste waarde als elke andere binnen haar eigen afrondingsafstand ervan ligt
+        (`most_precise`; bij een som opgeteld over de cellen); anders wijzen ze elkaar af."""
         wanted = {(q.concept, q.period): q for q in request.questions}
         calendar = {p.label: p for p in self.fiscal_years(document.security_id)}
-        rejections: list[FigureRejection] = []
-        found: dict[tuple[str, str], list[tuple[FigureProposal, ManualObservation]]] = {}
+        rejections = list(reading.rejections)
+        found: dict[tuple[str, str], list[tuple[FigureProposal, ManualObservation, Decimal]]] = {}
 
         def reject(proposal: FigureProposal, reason: str) -> None:
             rejections.append(
@@ -3048,25 +3079,27 @@ class Evidence:
             ):
                 reject(proposal, "de periode staat niet meer zo in ESEF")
                 continue
-            if not 1 <= proposal.position <= len(request.pages):
-                reject(proposal, f"positie {proposal.position} bestaat niet in het document")
-                continue
             concept = _CONCEPTS[proposal.concept]
-            checked = check_figure(proposal, request.pages[proposal.position - 1], concept)
+            checked = check_cells(proposal, request.pages, concept)
             if isinstance(checked, str):
                 reject(proposal, checked)
                 continue
             currency = proposal.currency if concept.unit == "bedrag" else None
+            reason = f"Automatisch uit document (figure-run {request.run_id})"
+            if len(checked) > 1:
+                reason += ": som van " + " + ".join(
+                    f"p. {cell.position} {cell.label} {cell.shown}" for cell, _ in checked
+                )
             try:
                 value = _check_observation(
                     ObservationInput(
                         proposal.concept,
                         proposal.period,
-                        str(checked.value),
+                        str(sum((figure.value for _, figure in checked), Decimal(0))),
                         currency,
                         document.id,
                         proposal.position,
-                        f"Automatisch uit document (figure-run {request.run_id})",
+                        reason,
                     )
                 )
             except InvalidObservationError as error:
@@ -3091,19 +3124,30 @@ class Evidence:
                 reason=value.reason,
                 recorded_at=now,
                 figure=FigureEvidence(
-                    request.run_id, checked.line, proposal.column, proposal.shown, proposal.scale
+                    request.run_id,
+                    checked[0][1].line,
+                    proposal.column,
+                    proposal.shown,
+                    proposal.scale,
+                    ()
+                    if len(checked) == 1
+                    else tuple(
+                        FigureEvidenceCell(c.position, f.line, c.column, c.shown, c.scale)
+                        for c, f in checked
+                    ),
                 ),
             )
             found.setdefault((proposal.concept, proposal.period), []).append(
-                (proposal, observation)
+                (proposal, observation, sum((f.rounding for _, f in checked), Decimal(0)))
             )
         accepted: list[ManualObservation] = []
         for candidates in found.values():
-            if len({(o.value, o.currency) for _, o in candidates}) > 1:
-                for proposal, _ in candidates:
+            best = most_precise([(o.value, rounding) for _, o, rounding in candidates])
+            if best is None or len({o.currency for _, o, _ in candidates}) > 1:
+                for proposal, _, _ in candidates:
                     reject(proposal, "meer dan één waarde voor dit begrip en deze periode")
                 continue
-            accepted.append(candidates[0][1])
+            accepted.append(candidates[best][1])
         return accepted, rejections
 
     # --- Rapporten zoeken (rapporten-zoeken) ------------------------------------------------

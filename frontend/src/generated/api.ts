@@ -2123,9 +2123,26 @@ export interface components {
             finished_at: string | null;
         };
         /**
+         * FigureCellResponse
+         * @description Eén cel van een som: pagina, tekstregel, kolomkop, getoonde tekst en schaal.
+         */
+        FigureCellResponse: {
+            /** Position */
+            position: number;
+            /** Line */
+            line: string;
+            /** Column */
+            column: string;
+            /** Shown */
+            shown: string;
+            /** Scale */
+            scale: number;
+        };
+        /**
          * FigureEvidenceResponse
          * @description Het bewijs van een automatische documentwaarde: de run, de tekstregel met regellabel
-         *     en getal, de kolomkop, de getoonde tekst en de schaal.
+         *     en getal, de kolomkop, de getoonde tekst en de schaal; bij een som die van de eerste cel
+         *     en in `cells` alle cellen.
          */
         FigureEvidenceResponse: {
             /**
@@ -2141,6 +2158,11 @@ export interface components {
             shown: string;
             /** Scale */
             scale: number;
+            /**
+             * Cells
+             * @default []
+             */
+            cells: components["schemas"]["FigureCellResponse"][];
         };
         /**
          * FigureRejectionResponse

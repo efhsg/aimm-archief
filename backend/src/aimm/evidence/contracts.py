@@ -36,7 +36,7 @@ MAX_AGE: Mapping[Dataset, timedelta] = {
 # kunnen dan opnieuw genormaliseerd worden zonder nieuwe leveranciersrequest.
 NORMALIZATION_VERSION = 4
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
-REPORT_NORMALIZATION_VERSION = 6
+REPORT_NORMALIZATION_VERSION = 7
 # Actualiteitsregel per rapportage, zoals `fundamentals`; `--force` haalt opnieuw op.
 REPORT_MAX_AGE = timedelta(days=30)
 
@@ -687,20 +687,35 @@ class FigureQuestion:
 @dataclass(frozen=True, slots=True)
 class FigureRequest:
     """De vraag aan het model: de open vereiste combinaties en de tekst per pagina of
-    passage, genummerd vanaf 1 (`pages[0]` is positie 1). `passages` bij een tekst- of
-    HTML-document."""
+    passage, genummerd zoals in het document (`pages[0]` is positie `first`). `passages` bij
+    een tekst- of HTML-document; `company` is de onderneming waar de tekst over hoort te gaan.
+    Een deel van een groot document (`figure_parts`) heeft alleen zijn eigen pagina's."""
 
     run_id: UUID
     questions: tuple[FigureQuestion, ...]
     pages: tuple[str, ...]
     passages: bool = False
+    company: str = ""
+    first: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class FigureCell:
+    """Een getoonde cel: pagina, regellabel, kolomkop, getoonde tekst en schaal."""
+
+    position: int
+    label: str
+    column: str
+    shown: str
+    scale: int
 
 
 @dataclass(frozen=True, slots=True)
 class FigureProposal:
     """Een waarde zoals het model haar noemt; nog ongecontroleerd. `shown` is de getoonde
     tekst van het getal, `scale` 1, 1000, 1000000 of 1000000000 en `currency` een ISO-code
-    (None bij een aantal)."""
+    (None bij een aantal). Toont het document de waarde alleen in delen, dan is ze de som van
+    de eerste cel (de velden hierboven) en de cellen in `added`."""
 
     concept: str
     period: str
@@ -710,19 +725,30 @@ class FigureProposal:
     shown: str
     scale: int
     currency: str | None
+    added: tuple[FigureCell, ...] = ()
+
+    @property
+    def cells(self) -> tuple[FigureCell, ...]:
+        """Alle cellen van het voorstel, de eerste voorop."""
+        first = FigureCell(self.position, self.label, self.column, self.shown, self.scale)
+        return (first, *self.added)
 
 
 @dataclass(frozen=True, slots=True)
 class FigureReading:
     """De uitkomst van één modelbeurt: de voorstellen, of de reden van falen (`reason`).
     `items` zijn de soorten uitvoer van de CLI, zonder inhoud. `cli_version` zodra de adapter
-    die bepaalde; `model` alleen als de beurt is uitgevoerd."""
+    die bepaalde; `model` alleen als de beurt is uitgevoerd. `other_company`: het model zegt
+    dat de tekst over een andere onderneming gaat. `rejections` zijn de afwijzingen die het
+    samenvoegen van de delen al gaf (`merge_readings`)."""
 
     cli_version: str | None
     model: str | None
     proposals: tuple[FigureProposal, ...] = ()
     items: tuple[str, ...] = ()
     reason: str | None = None
+    other_company: bool = False
+    rejections: tuple[FigureRejection, ...] = ()
 
 
 # Rapporten zoeken (rapporten-zoeken): één headless beurt met alleen de zoektool van de
@@ -1368,16 +1394,29 @@ class ObservationInput:
 
 
 @dataclass(frozen=True, slots=True)
+class FigureEvidenceCell:
+    """Eén cel van een som: pagina, tekstregel, kolomkop, getoonde tekst en schaal."""
+
+    position: int
+    line: str
+    column: str
+    shown: str
+    scale: int
+
+
+@dataclass(frozen=True, slots=True)
 class FigureEvidence:
     """Het bewijs van een automatische documentwaarde (documentcijfers): de figure-run, de
     tekstregel waarop regellabel en getal staan, de kolomkop en de getoonde tekst zoals het
-    model ze noemde, en de schaal. Blijft staan als de tekst opnieuw wordt geëxtraheerd."""
+    model ze noemde, en de schaal; bij een som die van de eerste cel, en in `cells` alle
+    cellen. Blijft staan als de tekst opnieuw wordt geëxtraheerd."""
 
     run_id: UUID
     line: str
     column: str
     shown: str
     scale: int
+    cells: tuple[FigureEvidenceCell, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

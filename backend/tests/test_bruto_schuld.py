@@ -7,7 +7,7 @@ jaareinden mengt of negatief is, en een snapshot dat de afgeleide waarde als nul
 haar bronwaarden bewaart.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -74,14 +74,20 @@ def _document(concept: str, millions: int) -> ManualObservation:
     )  # fmt: skip
 
 
+# Ahold 2025: `longTermDebt` en `shortLongTermDebt` van levering L1 (18.403 = 4.577 + 1.852 +
+# leases 11.974).
+_AHOLD_PARTS = {("L1", date(2025, 12, 31)): (4_577 * _MLN, 1_852 * _MLN)}
+
+
 def _run(
     values: list[SourceValue],
     manual: Sequence[ManualObservation] = (),
     choices: Sequence[Choice] = (),
+    debt: Mapping[tuple[str, date], tuple[Decimal | None, ...]] = _AHOLD_PARTS,
 ) -> tuple[dict[tuple[str, date], OverviewRow], tuple[SnapshotValue, ...], dict[object, str]]:
     """Overzicht met afleiding, wat een nieuw snapshot opneemt en zijn volledigheid."""
     current = current_choices(choices, manual, CALENDAR)
-    result = with_gross_debt(confirm(CALENDAR, values, manual), current, CALENDAR)
+    result = with_gross_debt(confirm(CALENDAR, values, manual), current, CALENDAR, debt=debt)
     taken = snapshot_values(result.confirmations, current)
     completeness = check_completeness(
         CompletenessInput(
@@ -140,3 +146,24 @@ def test_ma3_tot_ma5_geen_afgeleide_waarde(
     else:
         assert len(notices) == 1 and notices[0].startswith("niet afgeleid") and reason in notices[0]
         assert not rows[_DEBT, Y2025.end].usable
+
+
+def test_geen_afleiding_als_het_totaal_de_leases_niet_bevat() -> None:
+    # ASML 2024: 4.687,6 = 3.677,3 + 1.010,3 zonder de leases van 306,0.
+    asml = {("L1", date(2025, 12, 31)): (Decimal(3_677_300_000), Decimal(1_010_300_000))}
+    values = [eodhd_year(_TOTAL, "4687600000"), eodhd_year(_LEASES, "306000000")]
+
+    rows, taken, _ = _run(values, debt=asml)
+
+    row = rows[_DEBT, Y2025.end]
+    assert row.status != "afgeleid"
+    assert not [v for v in taken if v.origin == "afgeleid"]
+    assert row.notice is not None
+    for part in (
+        "longTermDebt 3677300000",
+        "shortLongTermDebt 1010300000",
+        "capitalLeaseObligations 306000000",
+        "= 4993600000",
+    ):
+        assert part in row.notice
+    assert rows[_TOTAL, Y2025.end].usable

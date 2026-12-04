@@ -619,15 +619,27 @@ class DocumentSourceRequest(BaseModel):
 # kiezen is komen uit Evidence. Deze modellen vertalen alleen.
 
 
+class FigureCellResponse(BaseModel):
+    """Eén cel van een som: pagina, tekstregel, kolomkop, getoonde tekst en schaal."""
+
+    position: int
+    line: str
+    column: str
+    shown: str
+    scale: int
+
+
 class FigureEvidenceResponse(BaseModel):
     """Het bewijs van een automatische documentwaarde: de run, de tekstregel met regellabel
-    en getal, de kolomkop, de getoonde tekst en de schaal."""
+    en getal, de kolomkop, de getoonde tekst en de schaal; bij een som die van de eerste cel
+    en in `cells` alle cellen."""
 
     run_id: UUID
     line: str
     column: str
     shown: str
     scale: int
+    cells: list[FigureCellResponse] = []
 
 
 class ObservationResponse(BaseModel):

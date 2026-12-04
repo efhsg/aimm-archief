@@ -543,10 +543,11 @@ def reading(version: str | None, model: str, returncode: int, stdout: str) -> Fi
     found, answer = _answer(returncode, stdout, ALLOWED_ITEMS)
     if isinstance(answer, str):
         return FigureReading(version, model, items=found, reason=answer)
-    values = proposals(answer)
-    if values is None:
+    parsed = proposals(answer)
+    if parsed is None:
         return FigureReading(version, model, items=found, reason=_INVALID)
-    return FigureReading(version, model, values, found)
+    values, other = parsed
+    return FigureReading(version, model, values, found, other_company=other)
 
 
 def finding(version: str | None, model: str, returncode: int, stdout: str) -> ReportFinding:
