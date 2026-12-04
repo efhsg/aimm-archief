@@ -354,8 +354,32 @@ de twee voorbereide eigenaarcontroles staan in het uitvoeringsverslag.
 
 - Bedragen in volle euro's [obs]. Bijlage A rekent in miljoenen gedeeld door miljoenen aandelen. Voorstel: opslaan in volle eenheden met expliciete eenheid en valuta; schaal pas om aan de rekengrens, aan beide kanten gelijk.
 - Alles van Ahold is EUR [obs]: `currency_symbol`, `CurrencyCode`, symbollijst en alle 20 dividenden. Koersen hebben geen valutaveld en `Earnings` heeft `currency: null` [obs]. Elke waarneming legt haar valuta vast; ontbreekt die, dan komt hij uit een expliciete bron (notering of overzicht), nooit uit een standaard. `aim_old` viel stil terug op `USD` [old]; niet overnemen.
-- Segmentcijfers voor de Verenigde Staten komen uit documenten en vragen bij gebruik in USD een wisselkoers met datum (A.2). De pence/pond-valkuil van de LSE [doc] laat zien waarom een valutacontrole per waarneming nodig is.
+- De pence/pond-valkuil van de LSE [doc] laat zien waarom een valutacontrole per waarneming nodig is.
 - Percentages worden intern fracties (A.2). `PercentInstitutions` (58,78) is een percentage, `DividendYield` (0,0381) een fractie [obs]: de eenheid wordt per veld vastgelegd, niet per leverancier.
+
+#### Besluit valuta (Erwin, 4 december 2026)
+
+Valuta is een gegeven van elke waarde, geen vaste instelling. Aanleiding: Shell rapporteert in USD en
+noteert in Amsterdam in EUR; met vast EUR telde geen enkele verplichte waarde. Uitvoering:
+[spec 11](../.ai/features/11-valuta-als-gegeven/spec.md).
+
+| Valuta | Hoort bij | Bron | Geldt voor |
+|---|---|---|---|
+| Rapportagevaluta | onderneming, per boekjaar | ESEF-filing; zonder ESEF de EODHD-fundamentals | wat een jaarcijfer is |
+| Rekenvaluta | dossier | rapportagevaluta van het nieuwste boekjaar | ondernemingsbedragen, marktbegrippen, analyse en rapport |
+| Noteringsvaluta | notering, met koerseenheid (pence) | de notering | slotkoers en dividend per aandeel |
+
+1. Elke waarde draagt haar valuta (zie boven); er is geen standaardvaluta.
+2. Een ondernemingsbedrag in een andere valuta dan de rekenvaluta telt niet. Bevestiging meldt het en de combinatie
+   valt terug op een bron in de rekenvaluta, of meldt wat ontbreekt.
+3. Er is één omrekening: de wisselkoers van noteringsvaluta naar rekenvaluta op de peildatum (EODHD
+   `{noteringsvaluta}{rekenvaluta}.FOREX`), als begrip in het snapshot. Jaarcijfers worden niet omgerekend.
+4. Rente, ERP en indexrendement gelden per rekenvaluta en worden gedeeld door ondernemingen met dezelfde rekenvaluta.
+5. De analyse rekent alleen in de rekenvaluta; de herkomst noemt oorspronkelijke koers, valuta en wisselkoers.
+
+Zo vallen ook meerdere noteringen (elk een eigen wisselkoers) en segment- of documentcijfers in een andere valuta
+(melding, telt niet) onder dezelfde regels. Een onderneming die van rapportagevaluta wisselt, laat de oude jaren als
+gat zien; omrekenen met jaargemiddelde koersen is een later catalogusbegrip, alleen als dat gat een analyse blokkeert.
 
 ### Boekjaren en verslagperioden
 
