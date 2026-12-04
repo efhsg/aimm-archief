@@ -7,8 +7,8 @@ elk aandeel.
 **Git-basis bij onderzoek:** `5edf4379`
 **Specreview:** 293 review_1 verwerkt (R1-H1 tot en met R1-L6); R1-M3 volgt de woordenlijst van ui.md
 ("ophalen": een document van een URL halen), dus geen besluit nodig.
-**Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../.claude/rules/ui.md); vorige stap:
-[bugfix 10](../.archive/10-documenten-gaten-dichten/report.md)
+**Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../../.claude/rules/ui.md); vorige stap:
+[bugfix 10](../10-documenten-gaten-dichten/report.md)
 
 Doel: Erwin ziet op Documenten in zijn eigen woorden welke documenten er zijn en of ze cijfers leverden, en kan
 daarin zoeken. Vereiste kwaliteit: alleen opgeslagen waarden die de API al levert; geen nieuwe route.
@@ -38,7 +38,7 @@ daarin zoeken. Vereiste kwaliteit: alleen opgeslagen waarden die de API al lever
 Volgens [design.md](design.md):
 
 1. **Eén woord.** Op het scherm heten ze overal documenten, en het halen ervan heet ophalen (woordenlijst
-   [ui.md](../../../.claude/rules/ui.md)), zodat het niet lijkt op Zoeken in documenten. De knop wordt
+   [ui.md](../../../../.claude/rules/ui.md)), zodat het niet lijkt op Zoeken in documenten. De knop wordt
    **Documenten ophalen**, bij een open periode of mislukte zoekrun **Opnieuw ophalen**. De teksten worden "Nog
    geen documenten opgehaald.", "Documenten ophalen mislukt: {reden}.", "Documenten ophalen starten…" en, in de
    voortgang, "{Provider} zoekt documenten…"; ook Te doen noemt het onderdeel "Documenten ophalen". De
@@ -68,7 +68,7 @@ Volgens [design.md](design.md):
 
 ## Acceptatie
 
-- Geen nieuwe test: dit is presentatie ([testing.md](../../../.claude/rules/testing.md)). De bestaande proef
+- Geen nieuwe test: dit is presentatie ([testing.md](../../../../.claude/rules/testing.md)). De bestaande proef
   `scripts/invoerbehoud.mjs` blijft slagen.
 - Het "!" bij "geen waarde aangenomen" heeft geen proefdata in de Ahold-basis. De review beoordeelt het in de
   code; Erwin ziet het na de release bij ASML (Gewenst gedrag 5).
@@ -128,3 +128,52 @@ stonden alleen verspreid over raster en Overige documenten; `exception()` kende 
 
 **Bewijs:** geen nieuwe test (presentatie). `tsc --noEmit` en `eslint` op `security-documents.tsx`: exit 0,
 geen meldingen. Er zijn geen tests gedraaid.
+
+<!-- promptmanager-loop-run-trace run=322 -->
+### Runspoor looprun #322
+
+Dit runspoor vat het opgeslagen bewijs van looprun #322 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 322
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-322-12-documenten-lijst-en-cijfers` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `11f91b65632f`, spec `f3fb4f9e86e7`
+
+#### Release
+
+- Releasecommit: `fb0a217538e3`
+- Mergecommit: `18ef1cce817a`
+- Gedeployde commit: `18ef1cce817a`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-invoerbehoud.sh`
+- Testdienst hergebruikt van item #5983 (basis `dce06b46665d`): geen
+- Opdracht `sh scripts/check.sh dce06b46665dbfc996cb3096b8216d91a684054f`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `11f91b65632f`, spec `f3fb4f9e86e7`
+- Opdracht `sh scripts/verify-invoerbehoud.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `11f91b65632f`, spec `f3fb4f9e86e7`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `5b96cbc7c698`, spec `f3fb4f9e86e7`, bevindingen: 3
+  - hoog: Na ‘Opnieuw uitlezen’ blijft de vorige cijferuitkomst behouden doordat regel 858 alleen de extractiestatus bijwerkt, waardoor de nieuwe vroege return met ‘geen waarde aangenomen’ zowel het bestaande ‘…’ tijdens de extractie als de rastermelding bij een mislukte extractie verdringt.
+  - middel: Een handmatig toegevoegd jaarverslag waarvan de cijferlezing alles afwijst hoort zonder zoekrun alleen in ‘Alle documenten’ te staan, maar 'unaccepted' selecteert het ook wanneer het raster leeg is en toont bij regel 1055 de bestandsnaam met ‘Openen’ boven de ingeklapte sectie.
+  - laag: De reparatie verwijdert de regels voor '.documents-others' uit het gedeelde stylesheet, terwijl het rapport de productwijzigingen beperkt tot 'security-documents.tsx' en de tabelregel voor 'documententaak'.
+  - Tegelijk met de controles (item #5983): controles green in 75 s, review in 112 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `11f91b65632f`, spec `f3fb4f9e86e7`, bevindingen: 1
+  - laag: Bij het vervallen van ‘Overige documenten’ beperkt Gewenst gedrag 4 de productwijzigingen tot 'security-documents.tsx' en de tabelregel voor 'documententaak', maar de diff verwijdert ook 25 regels voor '.documents-others' uit het gedeelde stylesheet.
+  - Tegelijk met de controles (item #5990): controles green in 77 s, review in 59 s
+
+#### Acceptatieproeven
+
+- Versie `fb0a217538e3`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-05 00:42:36: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

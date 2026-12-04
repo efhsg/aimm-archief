@@ -1,8 +1,8 @@
 # Design Documenten: één woord, een lijst, en een eerlijk vinkje
 
 **Ontwerp:** dit bestand. Het [rapport](report.md) wint van dit bestand. Alles wat hier niet staat, blijft
-zoals in [design 10](../.archive/10-documenten-gaten-dichten/design.md).
-- Stijl, tokens en badges: [ui.md](../../../.claude/rules/ui.md).
+zoals in [design 10](../10-documenten-gaten-dichten/design.md).
+- Stijl, tokens en badges: [ui.md](../../../../.claude/rules/ui.md).
 
 ## Wat de belegger hier wil
 
