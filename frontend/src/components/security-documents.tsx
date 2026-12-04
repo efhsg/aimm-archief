@@ -958,7 +958,11 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
             {ready && !search && <p className="documents-lead">Nog niet naar rapporten gezocht.</p>}
             {ready && search && <>
               {current && <p className="documents-lead"><ActualiteitLine actualiteit={current} /></p>}
-              {actualiteit.status === "error" && <p role="alert">Actualiteit lezen mislukt: {actualiteit.message}</p>}
+              {actualiteit.status === "error" && <div role="alert">
+                <p>Actualiteit lezen mislukt: {actualiteit.message}</p>
+                <button type="button" onClick={() => { setActualiteit({ status: "loading" }); setReload((value) => value + 1); }}>
+                  Opnieuw proberen</button>
+              </div>}
               {otherOpen.length > 0 && (
                 <p>{behind.length > 0 ? "Ook " : ""}<Labels labels={otherOpen} /> {verb(otherOpen)}.</p>
               )}

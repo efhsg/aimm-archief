@@ -206,3 +206,15 @@ Volgens [design.md](design.md):
   `actualiteit` faalde die. De pure test uit ronde 1 blijft ongewijzigd. Gedraaid: `tsc --noEmit` en
   `eslint` op `security-documents.tsx` slagen, en `sh -n` op het ketenscript slaagt. Tests heb ik niet
   gedraaid.
+
+**Ronde 3 (herstel).**
+
+- **R2-F1.** Geschonden regel ([ui.md](../../../.claude/rules/ui.md), Toestanden): een fout staat als
+  `alert` binnen het onderdeel, met **Opnieuw proberen**. Ronde 2 toonde bij een fout van alleen de route
+  `actualiteit` de melding zonder actie; die route werd pas weer gelezen na een andere verversing.
+- **Wijziging.** De melding is nu een `alert` met "Actualiteit lezen mislukt: {reden}" en een knop
+  **Opnieuw proberen**. De knop zet de actualiteit op laden en verhoogt `reload`. Dat is hetzelfde
+  mechanisme als **Opnieuw proberen** bij een fout in de lijst. Het effect van de actualiteit hangt al
+  aan `reload`, dus de route wordt opnieuw gelezen; lijst en open perioden verversen mee.
+- **Bewijs.** Geen nieuwe test: presentatie valt buiten de essentiële tests (testing.md). `tsc --noEmit`
+  en `eslint` op `security-documents.tsx` slagen. Tests heb ik niet gedraaid.
