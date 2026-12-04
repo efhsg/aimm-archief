@@ -381,21 +381,22 @@ function openCauses(open: OpenPeriod[]): { cause: string; labels: string[] }[] {
 
 // Een uitzondering op een gedekt vakje ("!" of "…"); null als het document gewoon gelezen is.
 function exception(document: DocumentInfo): { mark: "error" | "busy"; text: string } | null {
-  const none = noneAccepted(document);
-  if (none) return { mark: "error", text: `geen waarde aangenomen (${none} afgewezen)` };
   if (document.figures?.status === "mislukt") return { mark: "error", text: "cijfers lezen mislukt" };
   if (document.extraction?.status === "mislukt") return { mark: "error", text: "uitlezen mislukt" };
   if (document.extraction?.status === "geen_tekst") return { mark: "error", text: "geen tekst" };
   if (document.extraction?.status === "bezig") return { mark: "busy", text: "extractie bezig" };
   if (document.figures?.status === "bezig") return { mark: "busy", text: "wordt gelezen" };
-  return null;
+  const none = noneAccepted(document);
+  return none ? { mark: "error", text: `geen waarde aangenomen (${none} afgewezen)` } : null;
 }
 
 // Het aantal afgewezen waarden als de laatste figure-run van een actief document er geen aannam
-// en er wel afwees; anders 0. Opnieuw lezen geeft dezelfde uitkomst, dus niet in Te doen.
+// en er wel afwees; anders 0. Alleen bij een gereed uitgelezen tekst: na Opnieuw uitlezen hoort
+// de vorige uitkomst niet meer bij de tekst. Opnieuw lezen geeft dezelfde uitkomst, dus niet in Te doen.
 function noneAccepted(document: DocumentInfo): number {
   const run = document.figures;
-  if (!isActive(document) || run?.status !== "gereed" || (run.accepted ?? 0) !== 0) return 0;
+  if (!isActive(document) || document.extraction?.status !== "gereed" || run?.status !== "gereed"
+    || (run.accepted ?? 0) !== 0) return 0;
   return run.rejected ?? 0;
 }
 
@@ -950,7 +951,8 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   const used = ready ? observations(ready.documents) : 0;
   const retry = Boolean(ready && (ready.open.length > 0 || search?.status === "mislukt"));
   const exceptions = ready ? failures(ready.documents) : [];
-  const unaccepted = ready ? ready.documents.filter((item) => noneAccepted(item) > 0) : [];
+  const unaccepted = grid ? [...new Set([...grid.shown.values()].map(({ document }) => document))]
+    .filter((item) => noneAccepted(item) > 0) : [];
   const all = list.status === "ready" ? allDocuments(list.documents) : [];
 
   return (
