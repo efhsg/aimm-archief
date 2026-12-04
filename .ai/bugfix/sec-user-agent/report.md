@@ -2,7 +2,8 @@
 
 **Status:** open
 **Vastgelegd:** 4 december 2026 (vervolg op bugfix esef-tags-en-grote-jaarverslagen: ASML mist lease- en schuldposten
-2021–2022; besluit Erwin: SEC-403 eerst; specreview 293 review_1 verwerkt)
+2021–2022; besluit Erwin: SEC-403 eerst; specreview 293 review_1 verwerkt; run 314 gestopt na drie
+herstelrondes aan randgevallen van het proefscript, acceptatie vereenvoudigd)
 **Herkomst:** aimm-dev alleen gelezen (zoekrun ASML); één proefrequest per User-Agent naar sec.gov, zonder
 persoonsgegevens; geldt voor elk aandeel en elke documentbron.
 **Git-basis bij onderzoek:** `2b7be13`
@@ -29,10 +30,10 @@ vraagt van een geautomatiseerde client een User-Agent met contactgegevens en wei
    in `.env.example` met uitleg en buiten Git. Is hij gezet, dan is de User-Agent `AIMM/<versie> (<adres>)`; leeg
    blijft `AIMM/<versie>`, zoals nu. Het adres gaat mee naar elke host die de webbron ophaalt (URL-route, Rapporten
    zoeken, marktbronnen); `.env.example` zegt daarom dat het een niet-persoonlijk adres is.
-2. **Geldige waarde.** Een waarde zonder precies één `@`, of met witruimte, een besturingsteken, een haakje, komma of
-   puntkomma, laat de api niet starten, met een reden die de variabele noemt maar niet de waarde, zoals bij
-   `AIMM_AI_PROVIDER`. Geen nieuwe dependency.
-3. Het adres staat nergens anders: niet in logs, `artifacts/`, de API-antwoorden of de browser.
+2. **Geldige waarde.** Een geldige waarde bestaat alleen uit zichtbare ASCII-tekens, bevat precies één `@` en geen
+   haakje, komma of puntkomma. Elke andere waarde laat de api niet starten, met een reden die de variabele noemt maar
+   niet de waarde, zoals bij `AIMM_AI_PROVIDER`. Geen nieuwe dependency.
+3. AIMM schrijft het adres nergens anders weg: niet in logs, `artifacts/`, de API-antwoorden of de browser.
 4. **Acceptatieomgeving.** `.promptmanager/compose-setup.sh` neemt `AIMM_CONTACT` uit de `.env` van de hoofdmap over,
    zoals `CLAUDE_CODE_OAUTH_TOKEN`, zonder de waarde te tonen; de toelichting in `.promptmanager/acceptance-start.sh`
    en `scripts/verify-compose-setup.sh` gaan mee.
@@ -47,13 +48,17 @@ vraagt van een geautomatiseerde client een User-Agent met contactgegevens en wei
 - Unittest web-adapter: `HttpWebSource` met contactadres `admin@example.org` stuurt
   `AIMM/<versie> (admin@example.org)`; zonder adres `AIMM/<versie>`.
 - Unittest configuratie: `admin@example.org\r\nX: y` laat de api niet starten en de reden bevat de waarde niet.
-- `sh scripts/verify-sec-user-agent-live.sh --acceptatie` weigert zonder `AIMM_CONTACT` in de worktree-`.env`, met
-  die reden. Met het adres maakt het ASML aan (zonder ESEF- of EODHD-import) en voegt het via de URL-route
+- `sh scripts/verify-sec-user-agent-live.sh --acceptatie` stopt met exit 2 en de reden "AIMM_CONTACT ontbreekt" als
+  de api geen niet-lege `AIMM_CONTACT` krijgt. Met het adres maakt het ASML aan (zonder ESEF- of EODHD-import) en
+  voegt het via de URL-route
   `https://www.sec.gov/Archives/edgar/data/937966/000093796623000014/asml-20221231.htm` toe als jaarverslag: het
-  document staat erin (10.203.057 bytes, tolerantie 1%) met extractie gereed, en het adres staat in geen log onder
-  `artifacts/acceptatie/`. Erwin opent ASML → Documenten.
+  document staat erin (10.203.057 bytes, tolerantie 1%) met extractie gereed. Het script leest of controleert de
+  waarde niet zelf: geen eigen `.env`-parser, geen logzoekfunctie, en de waarde komt niet in de uitvoer. De
+  geldigheid bewijst de unittest configuratie. Erwin opent ASML → Documenten.
 
 ## Buiten deze opdracht
 
-Een eigen User-Agent per host; het adres alleen naar sec.gov sturen; de vertaling van "HTTP 403" naar gewone taal
-(opdracht documentenscherm); de analistinvoer voor ASML (betaalde rente, pensioen, underlying bedrijfsresultaat).
+Een eigen User-Agent per host; het adres alleen naar sec.gov sturen; een adres buiten zichtbare ASCII; bijzondere
+`.env`-waarden (NUL, `$`, escapes) in het proefscript; een bron die de User-Agent terugschrijft in haar pagina; de
+vertaling van "HTTP 403" naar gewone taal (opdracht documentenscherm); de analistinvoer voor ASML (betaalde rente,
+pensioen, underlying bedrijfsresultaat).
