@@ -5,13 +5,15 @@
 **Herkomst:** code op `main` na run 317 (bugfix 09), alleen gelezen; geldt voor elk aandeel.
 **Git-basis bij onderzoek:** `4359cf6`
 **Specreview:** 293 review_1 verwerkt (R1-01 tot en met R1-09)
-**Besluit Erwin, 4 december 2026:** het raster gebruikt de tekens van Dekking op Overzicht; de lijst van
-ontbrekende perioden staat één keer op het scherm.
+**Besluiten Erwin, 4 december 2026:** het raster gebruikt de tekens van Dekking op Overzicht; de lijst van
+ontbrekende perioden staat één keer op het scherm; na de UI-review: actualiteit in de kop, Opnieuw zoeken
+bij de oorzaak, het telcijfer in de kaartkop, nul zichtbaar, geen raster vóór de eerste zoekrun.
 **Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../.claude/rules/ui.md); vorige stap:
 [bugfix 09](../.archive/09-documenten-taakgericht/report.md)
 
-Doel: een klik op Rapporten zoeken probeert echt iets anders, Erwin ziet wat een ontbrekende periode kost, en
-het raster spreekt dezelfde taal als Dekking en past op een telefoon. Vereiste kwaliteit: alleen opgeslagen waarden en bestaande mechanismen.
+Doel: Erwin ziet of zijn documenten actueel genoeg zijn voor een advies, wat er ontbreekt en wat dat kost,
+en herstelt een gat met een knop bij dat gat die echt iets anders probeert. Het raster spreekt dezelfde taal
+als Dekking en past op een telefoon. Vereiste kwaliteit: alleen opgeslagen waarden en bestaande mechanismen.
 
 ## Symptoom
 
@@ -28,6 +30,11 @@ Bij ASML staan jaarverslag 2022 en 2023 en de kwartalen 2026-Q2 en 2026-Q3 als `
    375 px (2026 valt rechts weg), en "–" betekent er "niet gevraagd" waar het in Dekking "telt niet" is.
    De ontbrekende perioden staan bovendien drie keer op het scherm: in de antwoordzin, het raster en de
    oorzaakregel.
+4. **Het belangrijkste ontbreekt, en de knop staat ver van het gat.** Of de documenten actueel genoeg zijn
+   voor een advies, staat nergens; het advies weigert wel als ze dat niet zijn. Rapporten zoeken staat in de
+   kop, terwijl Opnieuw lezen en Opnieuw uitlezen bij hun oorzaak staan. Een periode waarop niets wacht,
+   valt uit de regel "Wachten hierop", zodat nul en onbekend gelijk ogen. Vóór de eerste zoekrun toont het
+   raster lege cellen ("niet gevraagd"), alsof alles in orde is.
 
 ## Oorzaak
 
@@ -40,6 +47,9 @@ Bij ASML staan jaarverslag 2022 en 2023 en de kwartalen 2026-Q2 en 2026-Q3 als `
    `ontbreekt` in de cel, `security-documents.tsx:971`) naast de bestaande tekens van Dekking (`MARKS` en
    `MarkSign` in `dossier-overview.tsx:534-550`, `.mark` in `globals.css:1418-1443`). De antwoordzin van 09
    somt de perioden op die het raster en de oorzaakregel ook tonen.
+4. `document_actualiteit` (`backend/src/aimm/evidence/api.py`, `actualiteit()` in `actualiteit.py`)
+   bestaat en blokkeert het advies (`analysis_decisions.py:56-62`), maar geen route levert het aan het
+   scherm. Bugfix 09 zette Rapporten zoeken in de kop.
 
 ## Gewenst gedrag
 
@@ -56,14 +66,30 @@ Volgens [design.md](design.md):
    vereiste (`open_requirements`) waarvan het `calendar_label` gelijk is aan het label van de periode.
    Eigenaar: Evidence; `open_report_periods` geeft de noteringen via Securities door, zoals
    `start_report_search`. Application geeft het veld door; frontendtypen via `sh scripts/api-types.sh`.
-3. **Antwoordzin.** Met open perioden: "{n} perioden ontbreken." (bij één: "1 periode ontbreekt."), met
-   erna, als de vereniging van alle `waiting` niet leeg is: "{m} begrippen in Bevestiging wachten hierop."
-   (bij één: "1 begrip … wacht hierop."), het deel tot en met "Bevestiging" als link naar `#bevestiging`.
-   De andere zinnen van 09 blijven. Er komt geen uitleg onder de knoppen.
-4. **Oorzaakregel.** Zoals in 09 noemt "Niet opgehaald: {oorzaak} · {perioden}" de perioden; dat is de enige
-   plek met de lijst. Daaronder, als een van haar perioden iets heeft wachten: "Wachten hierop: {n} begrippen
-   voor {label}, {m} voor {label}." Enkelvoud bij 1; alleen perioden met n > 0, oudste eerst.
-5. **Tekens van Dekking.** `MARKS` en `MarkSign` verhuizen naar `ui.tsx` (een tweede scherm gebruikt ze);
+3. **Actualiteit (API).** `GET /api/v1/securities/{id}/report-searches/actualiteit` geeft
+   `document_actualiteit` met peildatum vandaag: `status` (`actueel`, `verouderd`, `onbekend`), `reason`,
+   `period` (een `ReportPeriodResponse` of leeg) en `missing` (labels). Eigenaar: Evidence (bestaat, zonder
+   netwerk); Application voegt alleen de route toe.
+4. **Kop.** Kaartkop "Documenten" met rechts, zoals "{n} van {m} bruikbaar" bij Dekking: "{g} van {v}
+   perioden", met v het aantal gevraagde perioden (gedekt plus open) en g de gedekte. Daaronder:
+   - de actualiteit: bij `actueel` "Actueel tot {label}." als gewone tekst; bij `verouderd` de badge
+     `verouderd` en "Voor een advies ontbreekt {labels}."; bij `onbekend` "Actualiteit onbekend: nog geen
+     periode gedekt." (reden "geen periodedekking") of "Actualiteit onbekend: geen periode verwacht in de
+     laatste twaalf maanden." (reden "geen verwachte periode in het venster");
+   - als de vereniging van alle `waiting` niet leeg is: "{m} begrippen in Bevestiging wachten op
+     ontbrekende perioden." (bij één: "1 begrip … wacht …"), het deel tot en met "Bevestiging" als link naar
+     `#bevestiging`.
+   De antwoordzin van 09 vervalt. De kop heeft **Document toevoegen** (secundair) en, alleen zonder open
+   periode en zonder mislukte zoekrun, **Rapporten zoeken** (secundair).
+   Zonder zoekrun toont de kaart geen raster maar `Empty` "Nog niet naar rapporten gezocht." met
+   **Rapporten zoeken** primair; documenten staan dan bij Overige documenten.
+5. **Oorzaakregels.** "Niet opgehaald: {oorzaak} · {perioden}" (zoals in 09) is de enige plek met de lijst.
+   Daaronder: "Wachten hierop: {n} begrippen voor {label}, {m} voor {label}; niets voor {labels}." Enkelvoud
+   bij 1; perioden oudste eerst; een deel zonder perioden valt weg. De regels "Niet opgehaald" en
+   "Rapporten zoeken mislukt" vormen één groep met daaronder **Opnieuw zoeken** (primair; de bestaande
+   zoekrun met de bestaande bevestiging en voortgang). Opnieuw lezen en Opnieuw uitlezen blijven bij hun
+   regel.
+6. **Tekens van Dekking.** `MARKS` en `MarkSign` verhuizen naar `ui.tsx` (een tweede scherm gebruikt ze);
    Dekking blijft er gelijk uitzien. Het raster gebruikt `.mark` en de tabelopmaak van Dekking (`.coverage`):
    - de laatste vijf jaren met een gevraagde of gedekte periode, zoals Dekking; een document met een periode
      buiten die jaren staat bij Overige documenten, met zijn periode;
@@ -75,12 +101,15 @@ Volgens [design.md](design.md):
    De drie nieuwe tekens komen in `MARKS`. De legenda staat in `card-note`, zoals bij Dekking, met alleen de
    tekens die het raster toont. `.period-grid` en de breedte-eisen van 09 vervallen. Op 375 px past het raster
    zonder te scrollen, zoals Dekking.
-6. **Wat Erwin ziet.** Na de release opent Erwin ASML → Documenten op aimm-dev:
-   - "4 perioden ontbreken." met erna het aantal begrippen in Bevestiging dat wacht, als link;
-   - onder de oorzaakregel de vier perioden en per periode hoeveel begrippen wachten;
+7. **Wat Erwin ziet.** Na de release opent Erwin ASML → Documenten op aimm-dev:
+   - rechts in de kaartkop "8 van 12 perioden";
+   - de actualiteit voor een advies (actueel tot een periode, of `verouderd` met wat ontbreekt) en het
+     aantal begrippen in Bevestiging dat wacht, als link;
+   - onder de oorzaakregel de vier perioden, per periode hoeveel begrippen wachten (ook "niets"), en daaronder
+     Opnieuw zoeken;
    - een raster 2022–2026 met dezelfde tekens als Dekking op Overzicht (✓ en ✕), ook op zijn telefoon in
      één beeld;
-   - na een klik op Rapporten zoeken: een vinkje waar het model een andere bron vond, of dezelfde
+   - na een klik op Opnieuw zoeken: een vinkje waar het model een andere bron vond, of dezelfde
      oorzaakregel als het geen andere vond. Dat de vorige adressen niet opnieuw zijn gevraagd, bewijst de
      ketenstap, niet het scherm.
    De aantallen hangen af van de stand van ASML en de andere sessie; het rapport noemt ze daarom niet.
@@ -99,11 +128,12 @@ Volgens [design.md](design.md):
   map `10-documenten-gaten-dichten` erbij. Na de bestaande zoekrun start de stap een tweede met een vaste
   vinder die controleert dat `request.excluded_urls` precies het `http://`-adres van de eerste bevat, en
   geen kandidaat noemt. De stap controleert via de API: de tweede zoekrun is `gereed`; elke open periode
-  heeft een lijst `waiting`; de overgeslagen periode is nog open met de kandidaat van de eerste zoekrun. Hij
-  drukt `waiting` van die periode en het aantal jaren in het raster af.
+  heeft een lijst `waiting`; de overgeslagen periode is nog open met de kandidaat van de eerste zoekrun;
+  `report-searches/actualiteit` geeft een `status` uit `actueel`, `verouderd` of `onbekend`. Hij drukt
+  `waiting` van die periode, de actualiteit en het aantal jaren in het raster af.
   Erwin opent Ahold → Documenten in de acceptatieomgeving op 375 en 1280 px. Hij ziet ✕ bij de
-  overgeslagen periode in dezelfde tekens als Dekking op Overzicht, en de legenda. Op 375 px scrollen pagina
-  en raster niet horizontaal.
+  overgeslagen periode in dezelfde tekens als Dekking op Overzicht, de legenda, de afgedrukte actualiteit in
+  de kop en Opnieuw zoeken onder de oorzaakregel. Op 375 px scrollen pagina en raster niet horizontaal.
 
 ## Buiten deze opdracht
 

@@ -14,8 +14,13 @@ in [design 09](../.archive/09-documenten-taakgericht/design.md).
 
 | Element | Inhoud | Opmaak |
 |---|---|---|
-| Antwoordzin | "{n} perioden ontbreken." (enkelvoud bij één), met erna als m > 0: "{m} begrippen in Bevestiging wachten hierop." (enkelvoud bij één). m is het aantal verschillende sleutels in alle `waiting`. Zonder open perioden de zinnen van 09 | `--fs-4`; het deel tot en met "Bevestiging" is een link naar `#bevestiging` |
-| Knoppen | Zoals in 09, zonder uitleg eronder | — |
+| Kaartkop | "Documenten" met rechts "{g} van {v} perioden" | `card-h`, zoals Dekking; telcijfer als `muted` |
+| Actualiteit | `actueel`: "Actueel tot {label}." · `verouderd`: badge `verouderd` + "Voor een advies ontbreekt {labels}." · `onbekend`: "Actualiteit onbekend: …" (tekst per reden in het rapport) | `--fs-4`, eerste regel van `card-b` |
+| Wachten | "{m} begrippen in Bevestiging wachten op ontbrekende perioden." (enkelvoud bij één), alleen als m > 0 | `--fs-3`; het deel tot en met "Bevestiging" is een link naar `#bevestiging` |
+| Knoppen | **Document toevoegen** secundair; **Rapporten zoeken** secundair, alleen zonder open periode en zonder mislukte zoekrun | rechts naast de actualiteit, `flex-wrap` |
+
+Zonder zoekrun: geen raster en geen oorzaken, maar `Empty` "Nog niet naar rapporten gezocht." met **Rapporten
+zoeken** primair; documenten staan bij Overige documenten.
 
 ## Raster
 
@@ -34,9 +39,13 @@ Op een telefoon gelden de regels van Dekking: geen vaste kolombreedte, 2 px zijr
 
 ## Oorzaken
 
-Zoals in 09. Onder "**Niet opgehaald:** {oorzaak} · {perioden}" een tweede regel in tekst 2, `--fs-2`:
-"Wachten hierop: {n} begrippen voor {label}, {m} voor {label}." Enkelvoud bij 1. Alleen perioden met n > 0,
-oudste eerst.
+Zoals in 09, met twee wijzigingen:
+- Onder "**Niet opgehaald:** {oorzaak} · {perioden}" een tweede regel in tekst 2, `--fs-2`: "Wachten hierop:
+  {n} begrippen voor {label}, {m} voor {label}; niets voor {labels}." Enkelvoud bij 1; oudste eerst; een
+  deel zonder perioden valt weg.
+- De regels "Niet opgehaald" en "Rapporten zoeken mislukt" staan samen, met daaronder **Opnieuw zoeken**
+  (primair, de enige primaire knop van de kaart). Tijdens een lopende zoekrun staat daar de bestaande
+  voortgang. Opnieuw lezen en Opnieuw uitlezen blijven achter hun eigen regel.
 
 ## Voet
 
