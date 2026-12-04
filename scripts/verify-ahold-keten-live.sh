@@ -1009,13 +1009,22 @@ documents = request("/documents")
 assert not any(p["label"] == label for d in documents for p in d["periods"]), documents
 open_periods = {p["label"]: p for p in request("/report-searches/open-periods")}
 assert open_periods[label]["candidate"] == search["candidates"][0], open_periods.get(label)
-basis = [d for d in documents if d["origins"] and "q4" in d["filename"].lower()]
-assert basis and all(d["periods"] == [] for d in basis), basis
+# Elk Q4-bericht dat de basis via een URL toevoegde, precies één document zonder periode.
+urls = sys.argv[2:]
+assert len(urls) == 5, urls
+basis = []
+for url in urls:
+    found = [d for d in documents if any(o["requested_url"] == url for o in d["origins"])]
+    assert len(found) == 1 and found[0]["periods"] == [], (url, found)
+    basis.append(found[0])
 print("OPEN PERIODE", label, "Niet opgehaald: geen https-adres", flush=True)
 print("OVERIGE DOCUMENTEN", ", ".join(sorted(d["filename"] for d in basis)), flush=True)
 PYTHON
+    # De URL's van de Q4-berichten uit de basis, uit dit script zelf.
+    basis_urls=$(sed -n "/<<'DOCUMENTS'\$/,/^DOCUMENTS\$/{/^https:/p;}" "$root/scripts/verify-ahold-keten-live.sh")
     documententaak() {
-        dc exec -T api python - "$security_id" <"$scratch/documententaak.py"
+        # shellcheck disable=SC2086 # één URL per woord
+        dc exec -T api python - "$security_id" $basis_urls <"$scratch/documententaak.py"
     }
     must documententaak
 }

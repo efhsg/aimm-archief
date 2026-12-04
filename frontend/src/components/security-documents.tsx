@@ -353,12 +353,13 @@ function exception(document: DocumentInfo): string | null {
 
 type Failure = { document: DocumentInfo; kind: "figures" | "extraction"; reason: string };
 
-// Mislukte figure-runs en extracties van actieve documenten.
+// Mislukte extracties van elk document, ook een ingetrokken (opnieuw uitlezen kan dan ook), en
+// mislukte figure-runs van een document waarvan de API cijfers leest.
 function failures(documents: DocumentInfo[]): Failure[] {
-  return documents.filter(isActive).flatMap((document): Failure[] => [
+  return documents.flatMap((document): Failure[] => [
     ...(document.extraction?.status === "mislukt"
       ? [{ document, kind: "extraction" as const, reason: document.extraction.reason ?? "onbekende reden" }] : []),
-    ...(document.figures?.status === "mislukt"
+    ...(document.figures?.status === "mislukt" && readsFigures(document)
       ? [{ document, kind: "figures" as const, reason: document.figures.reason ?? "onbekende reden" }] : []),
   ]);
 }
@@ -1016,7 +1017,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
       {reader && (
         <section ref={readerCard} className="card documents-reader" aria-label={`Lezer ${documentName(reader)}`}>
           <div className="card-h">
-            <h3>{reader.periods.length > 0 ? documentName(reader) : reader.filename}</h3>
+            <h3 className="reader-title">{reader.periods.length > 0 ? documentName(reader) : reader.filename}</h3>
             <button type="button" className="link" onClick={closeReader}>Sluiten</button>
           </div>
           <div className="card-b reader-meta">

@@ -1648,9 +1648,25 @@ button.period-doc[aria-current="true"] {
   color: var(--text-2);
 }
 
+.documents-others > span {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .documents-others button.link {
+  max-width: 100%;
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
+}
+
+/* Een lange bestandsnaam zonder spaties breekt af in plaats van de pagina te verbreden. */
+.reader-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.documents-reader > .card-h > button {
+  flex-shrink: 0;
 }
 
 .reader-meta {

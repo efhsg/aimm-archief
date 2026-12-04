@@ -44,13 +44,13 @@ def coverage(
 def document_periods(
     searches: Iterable[ReportSearch], documents: Iterable[Document]
 ) -> dict[UUID, tuple[ReportPeriod, ...]]:
-    """Per actief document de perioden waarvoor een zoekrun het vond, één per label (de
-    laatst gevraagde grenzen), oudste periode-eind eerst."""
-    found: dict[UUID, dict[tuple[str, str], ReportPeriod]] = {}
+    """Per actief document elke periode waarvoor een zoekrun het vond (dezelfde perioden als
+    `coverage()`, met hun grenzen), oudste periode-eind eerst."""
+    found: dict[UUID, set[ReportPeriod]] = {}
     for period, document_id in _covering(searches, documents):
-        found.setdefault(document_id, {})[period.kind, period.label] = period
+        found.setdefault(document_id, set()).add(period)
     return {
-        document_id: tuple(sorted(periods.values(), key=lambda p: (p.end, p.label)))
+        document_id: tuple(sorted(periods, key=lambda p: (p.end, p.start, p.label)))
         for document_id, periods in found.items()
     }
 
@@ -58,22 +58,34 @@ def document_periods(
 def open_periods(
     searches: Iterable[ReportSearch], documents: Iterable[Document]
 ) -> tuple[OpenPeriod, ...]:
-    """Elke ooit gevraagde periode die geen actief document dekt, met de laatste kandidaat
-    voor haar label over alle zoekruns; nieuwste periode-eind eerst."""
+    """Elke ooit gevraagde periode die `coverage()` niet dekt, met de laatste kandidaat voor
+    haar label over alle zoekruns; nieuwste periode-eind eerst."""
     searches = tuple(searches)
-    covered = {(p.kind, p.label) for p in coverage(searches, documents)}
-    requested: dict[tuple[str, str], ReportPeriod] = {}
+    covered = coverage(searches, documents)
+    requested: dict[ReportPeriod, None] = {}
     latest: dict[str, ReportCandidateResult] = {}
     for search in searches:
-        requested.update({(p.kind, p.label): p for p in search.periods})
+        requested.update(dict.fromkeys(search.periods))
         latest.update({c.period: c for c in search.candidates})
     return tuple(
         OpenPeriod(period, latest.get(period.label))
-        for key, period in sorted(
-            requested.items(), key=lambda item: (item[1].end, item[1].label), reverse=True
-        )
-        if key not in covered
+        for period in sorted(requested, key=lambda p: (p.end, p.start, p.label), reverse=True)
+        if period not in covered
     )
+
+
+def with_open_periods(
+    available: Iterable[FiscalPeriod | ReportPeriod],
+    searches: Iterable[ReportSearch],
+    documents: Iterable[Document],
+) -> tuple[tuple[FiscalPeriod | ReportPeriod, ...], set[str]]:
+    """De perioden voor Rapporten zoeken aangevuld met de open perioden (`open_periods`) die er
+    nog niet in staan, en de labels van die open perioden: een gat op Documenten blijft zoekbaar."""
+    available = tuple(available)
+    gaps = [item.period for item in open_periods(searches, documents)]
+    known = {p.label for p in available}
+    extra = tuple(dict.fromkeys(p for p in gaps if p.label not in known))
+    return (*available, *extra), {p.label for p in gaps}
 
 
 _QUARTER_WEEKS = timedelta(weeks=13)

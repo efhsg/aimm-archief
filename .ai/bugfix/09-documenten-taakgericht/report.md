@@ -182,3 +182,34 @@ Volgens [design.md](design.md):
 - **Gedraaid.** `ruff format`, `ruff check`, `mypy`, `lint-imports` (backend), `tsc --noEmit` en
   `eslint .` (frontend), `sh scripts/api-types.sh --check`, `sh scripts/verify-select.sh --check`,
   `sh -n` op het ketenscript: alle met exit 0. Geen tests gedraaid.
+
+**Ronde 2 (herstel R1-F1 tot en met R1-F5).**
+
+- **R1-F1 (de knop lost het getoonde gat niet op).** Oorzaak: `start_report_search` verzamelde alleen
+  open cijfervereisten en actualiteitsperioden; een open periode van Documenten zonder zo'n vereiste
+  (zoals jaarverslag 2022) kwam niet meer in een zoekrun. Wijziging: nieuwe pure functie
+  `with_open_periods()` in `actualiteit.py` vult de beschikbare perioden aan met elke open periode
+  uit `open_periods()` en voegt hun labels toe; `Evidence.start_report_search` gebruikt haar voor de
+  gewone zoekrun (niet voor `alleen_actualiteit`). De bestaande volgorde en grens van
+  `report_periods` blijven gelden. Test: `test_rapporten_zoeken_vraagt_een_open_periode_opnieuw`.
+- **R1-F2 (andere selectie dan `coverage()`).** Oorzaak: `open_periods()` en `document_periods()`
+  vergeleken op soort en label, `coverage()` op de hele periode met grenzen. Wijziging: beide werken
+  nu op de hele `ReportPeriod`: een interval dat `coverage()` niet dekt blijft open, en een document
+  houdt elk interval waarvoor een zoekrun het vond. Test:
+  `test_een_ander_interval_met_hetzelfde_label_blijft_apart`.
+- **R1-F3 (mislukte extractie van een ingetrokken document verdwijnt).** Oorzaak: `failures()` filterde
+  vooraf op actieve documenten. Wijziging: elke mislukte extractie telt, ook van een ingetrokken
+  document; een mislukte figure-run telt alleen bij een brontype waarvan de API cijfers leest
+  (`readsFigures`), zodat **Opnieuw lezen** niet bij een geweigerd brontype staat.
+- **R1-F4 (proef bewijst niet alle vijf Q4-berichten).** Oorzaak: de stap koos documenten op "q4" in
+  de bestandsnaam en eiste minstens één treffer. Wijziging: `stap_documententaak` leest de vijf URL's
+  uit het `DOCUMENTS`-blok van de basis in hetzelfde script, eist er precies vijf en per URL precies
+  één document met die `requested_url` en een lege `periods`.
+- **R1-F5 (lange bestandsnaam verbreedt de pagina op 375 px).** Oorzaak: de lezerkop (`h3`) en de
+  links bij Overige documenten hadden geen afbreekregel. Wijziging: `.reader-title` met `min-width: 0`
+  en `overflow-wrap: anywhere`, de knop Sluiten krimpt niet, en de items van Overige documenten
+  mogen krimpen tot de breedte.
+- **Niet in deze ronde.** R1-F6 tot en met R1-F9 (niet blokkerend) zijn niet gewijzigd, behalve dat
+  R1-F8 meeloopt met het herstel van R1-F3.
+- **Gedraaid.** `ruff format`, `ruff check`, `mypy` (backend), `tsc --noEmit`, `eslint` (frontend) en
+  `sh -n` op het ketenscript: alle met exit 0. Geen tests gedraaid.

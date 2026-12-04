@@ -81,6 +81,7 @@ from aimm.evidence.actualiteit import (
     open_periods,
     periods_until,
     search_labels,
+    with_open_periods,
 )
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_CONCEPTS, MARKET_KEYS
 from aimm.evidence.completeness import (
@@ -3355,13 +3356,16 @@ class Evidence:
                 for row in open_requirements(state.calendar, state.overview.rows, now.date())
                 if row.calendar_label is not None
             }
-        available = (
+        available: tuple[FiscalPeriod | ReportPeriod, ...] = (
             periods_until(state.calendar, reference_date) if reference_date else state.calendar
         )
+        searches = self._store.report_searches(security_id)
+        documents = self.documents(security_id)
+        if reference_date is None or not alleen_actualiteit:
+            available, gaps = with_open_periods(available, searches, documents)
+            open_labels.update(gaps)
         if reference_date is not None:
-            covered = coverage(
-                self._store.report_searches(security_id), self.documents(security_id)
-            )
+            covered = coverage(searches, documents)
             open_labels.update(search_labels(state.calendar, covered, reference_date))
             if alleen_actualiteit:
                 current = periods_until(state.calendar, reference_date)
