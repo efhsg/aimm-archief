@@ -3,9 +3,9 @@
 Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, kaarten en tekst.
 Geen nieuw scherm en geen nieuwe component.
 
-- **Begripsnamen.** `conceptName` krijgt "Wisselkoers" en "Rekenvaluta". In Snapshots staan ze tussen de overige
-  waarden, zoals de slotkoers: rekenvaluta als gewone tekst met jaar en bron, wisselkoers met valutapaar
-  ("EUR → USD") en FX-datum als gewone tekst, de koers mono.
+- **Snapshot.** `conceptName` krijgt "Wisselkoers"; in Snapshots staat zij tussen de overige waarden, zoals de
+  slotkoers, met valutapaar ("EUR → USD") en FX-datum als gewone tekst en de koers mono. De rekenvaluta is geen
+  begrip: zij staat als gewone tekst bij het snapshot, met jaar en bron ("Rekenvaluta USD · boekjaar 2025 · ESEF").
 - **Bevestiging.** "valuta EUR, rekenvaluta USD" en "rekenvaluta onbekend" komen van de API in de bestaande
   aandachtskolom; de status blijft de bestaande badge. Geen eigen opmaak.
 - **Analyse en rapport.** P0, slotkoersen per boekjaar en koersbereik tonen de bestaande waarden in de rekenvaluta.

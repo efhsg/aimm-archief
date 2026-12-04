@@ -365,16 +365,17 @@ noteert in Amsterdam in EUR; met vast EUR telde geen enkele verplichte waarde. U
 
 | Valuta | Hoort bij | Bron | Geldt voor |
 |---|---|---|---|
-| Rapportagevaluta | onderneming, per boekjaar | ESEF-filing; zonder ESEF de EODHD-fundamentals | wat een jaarcijfer is |
+| Rapportagevaluta | onderneming, per boekjaar | ESEF-filing; zonder ESEF onbekend | wat een jaarcijfer is |
 | Rekenvaluta | dossier, vastgelegd in het snapshot | valuta van geconsolideerd balanstotaal en jaarresultaat (ESEF, zonder dimensies) van het nieuwste boekjaar op de peildatum; ongelijk of zonder bewijs onbekend | ondernemingsbedragen, marktbegrippen, analyse en rapport |
 | Noteringsvaluta | notering, met koerseenheid (pence) | de notering | koersen |
 
 1. Elke waarde draagt haar valuta (zie boven); er is geen standaardvaluta.
-2. Een ondernemingsbedrag in een andere valuta dan de rekenvaluta telt niet. Bevestiging meldt het en de combinatie
-   valt terug op een bron in de rekenvaluta, of meldt wat ontbreekt.
-3. Alleen koersen worden omgerekend: koers × koerseenheid × wisselkoers van de handelsdag van die koers (EODHD
-   `{noteringsvaluta}{rekenvaluta}.FOREX`, uit het snapshot). Een dividend houdt de valuta en eenheid van zijn
-   waarneming; alleen voor het rendement op P0 krijgt een dividend in de noteringsvaluta exact de wisselkoers van P0.
+2. Een ondernemingsbedrag in een andere valuta dan de rekenvaluta telt niet; is de rekenvaluta onbekend, dan telt
+   geen bedrag. Bevestiging meldt het en de combinatie valt terug op een bron in de rekenvaluta, of meldt wat ontbreekt.
+3. Alleen koersen worden omgerekend; een dividend alleen voor het rendement op P0, met exact de wisselkoers van P0.
+   Een koers wordt koers × koerseenheid × wisselkoers van haar handelsdag (EODHD
+   `{noteringsvaluta}{rekenvaluta}.FOREX`, uit het snapshot). Een dividend in een subeenheid (`GBX`, `GBp`,
+   `ZAc`) wordt bij normalisatie hoofdvaluta × 0,01; verder houdt het zijn valuta.
    Jaarcijfers worden niet omgerekend.
 4. Rente, ERP en indexrendement gelden per rekenvaluta en worden gedeeld door ondernemingen met dezelfde rekenvaluta.
 5. De analyse rekent alleen in de rekenvaluta; de herkomst noemt oorspronkelijke koers, valuta en wisselkoers.
