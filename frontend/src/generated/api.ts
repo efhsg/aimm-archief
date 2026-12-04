@@ -1579,7 +1579,7 @@ export interface components {
          *     informatief EODHD-verschil, een herpresentatie met de filing die telt, de jaarsom van
          *     EODHD-kwartalen of de reden van een afgeleide nul. Status `afgeleid`: een kwartaal zonder
          *     waarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen, of een bruto schuld
-         *     zonder leases als verschil (`derived_value`, met bronwaarden en formule in `notice`);
+         *     zonder leases als verschil (`derived_value` in `derived_currency`, met formule in `notice`);
          *     `values` is dan leeg en `usable` zegt of de waarde telt. `checks` de
          *     ESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een
          *     blokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare
@@ -1632,6 +1632,8 @@ export interface components {
             attention: string | null;
             /** Derived Value */
             derived_value: string | null;
+            /** Derived Currency */
+            derived_currency: string | null;
         };
         /** CreateSecurityRequest */
         CreateSecurityRequest: {

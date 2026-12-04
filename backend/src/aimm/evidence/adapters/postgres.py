@@ -942,17 +942,23 @@ class PostgresEvidenceStore:
         self._session = session
 
     def last_import(
-        self, listing_id: UUID, dataset: StoredDataset, *, successful: bool
+        self,
+        listing_id: UUID,
+        dataset: StoredDataset,
+        *,
+        successful: bool,
+        provider_code: str | None = None,
     ) -> ImportRecord | None:
         outcome = "AND i.outcome IN ('published', 'unchanged')" if successful else ""
+        code = "" if provider_code is None else "AND i.provider_code = :code "
         query = text(
             f"SELECT {_IMPORT_COLUMNS} FROM evidence.imports i "  # noqa: S608 — vaste tekst
             "LEFT JOIN evidence.deliveries d ON d.id = i.delivery_id "
-            f"WHERE i.listing_id = :listing_id AND i.dataset = :dataset {outcome} "
+            f"WHERE i.listing_id = :listing_id AND i.dataset = :dataset {outcome} {code}"
             "ORDER BY i.fetched_at DESC, i.recorded_at DESC LIMIT 1"
         )
         row = self._session.execute(
-            query, {"listing_id": listing_id, "dataset": dataset}
+            query, {"listing_id": listing_id, "dataset": dataset, "code": provider_code}
         ).one_or_none()
         return None if row is None else _to_import(row)
 

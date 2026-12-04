@@ -596,7 +596,11 @@ def bereken_run(
                 "houdprijs": document_van(grensafstand(houdprijs, invoer.p0)),
             },
             "uitkeringsrendement": uitkeringsrendement(
-                extra.get("uitkeringen"), invoer.p0, valuta, koersdatum
+                extra.get("uitkeringen"),
+                invoer.p0,
+                valuta,
+                koersdatum,
+                _object(herkomst["p0"]).get("omrekening"),
             ),
             "alternatieven": alternatieven(
                 extra.get("alternatieven"), invoer.h, koersdatum, gewogen, valuta

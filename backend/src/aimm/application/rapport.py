@@ -14,7 +14,12 @@ from uuid import UUID
 from aimm.analytics.run_contracts import Run
 from aimm.application.analysis_read import dossier_run
 from aimm.application.rapport_schema import Rapportinvoer, koersvenster, p0_waarde, schema8
-from aimm.application.use_cases import Dossier, OpenDossier, koers_omgerekend
+from aimm.application.use_cases import (
+    WISSELKOERS_ONTBREEKT,
+    Dossier,
+    OpenDossier,
+    koers_omgerekend,
+)
 from aimm.evidence.contracts import CloseRange, PriceObservation, Snapshot
 from aimm.report import ReportError, render
 from aimm.securities.contracts import Security
@@ -48,7 +53,7 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
         citaten = dossier.evidence.citations(ids)
         documenten = {d.id: d for d in dossier.evidence.documents(effect_id)}
         kalender = dossier.evidence.fiscal_years(security.id)
-        koersbereik = _koersbereik(dossier, security, run, snapshot)
+        koersbereik, koersbereik_reden = _koersbereik(dossier, security, run, snapshot)
     return Rapportinvoer(
         security,
         run,
@@ -60,33 +65,42 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
         kalender,
         aanbeveling_aanwezig=bool(aanbevelingen),
         opdracht=opdracht,
+        koersbereik_reden=koersbereik_reden,
     )
 
 
 def _koersbereik(
     dossier: Dossier, security: Security, run: Run, snapshot: Snapshot
-) -> CloseRange | None:
+) -> tuple[CloseRange | None, str | None]:
     """Het koersbereik uit de levering en bronrevisie van de vastgelegde P0, alleen als die
-    eenduidig herleidbaar zijn tot een notering van dit aandeel; anders None (een lacune)."""
+    eenduidig herleidbaar zijn tot een notering van dit aandeel; anders None (een lacune).
+    Daarnaast de omrekenreden als een dag in het venster niet om te rekenen is."""
     try:
         waarde = p0_waarde(run, snapshot)
         begin, eind = koersvenster(run)
     except ValueError:
-        return None  # schema8 meldt de oorzaak
+        return None, None  # schema8 meldt de oorzaak
     if waarde is None or waarde.concept != "slotkoers":
-        return None
+        return None, None
+    redenen: list[str] = []
 
     def omgerekend(prijs: PriceObservation) -> Decimal | None:
         # Elke dag in de rekenvaluta van het snapshot, vóór minimum en maximum.
         if prijs.close is None:
             return None
         gevonden = koers_omgerekend(snapshot, prijs.close, prijs.currency, prijs.trade_date)
-        return prijs.close if gevonden is None else gevonden[0].waarde
+        if gevonden is None:
+            return prijs.close
+        if gevonden[0].waarde is None:
+            redenen.append(gevonden[0].reden or WISSELKOERS_ONTBREEKT)
+        return gevonden[0].waarde
 
     bereik = dossier.evidence.close_range(waarde, begin, eind, omgerekend)
+    if redenen:
+        return None, redenen[0]
     if bereik is None or bereik.listing_id not in {n.id for n in security.listings}:
-        return None
-    return bereik
+        return None, None
+    return bereik, None
 
 
 def rapport_pdf(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> bytes:

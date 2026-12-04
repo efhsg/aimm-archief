@@ -40,7 +40,9 @@ MAX_AGE: Mapping[StoredDataset, timedelta] = {
 
 # Verhoog bij een inhoudelijke wijziging van de normalisatie: bestaande ruwe leveringen
 # kunnen dan opnieuw genormaliseerd worden zonder nieuwe leveranciersrequest.
-NORMALIZATION_VERSION = 4
+# Versie 5 (spec 11): dividend in pence (GBX, GBp, ZAc) in de hoofdvaluta maal 0,01 en een
+# dividend zonder eigen valuta in noteringsvaluta maal koerseenheid.
+NORMALIZATION_VERSION = 5
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
 REPORT_NORMALIZATION_VERSION = 6
 # Actualiteitsregel per rapportage, zoals `fundamentals`; `--force` haalt opnieuw op.
@@ -1551,7 +1553,7 @@ class OverviewRow:
     door de actuele keuze). `attention` noemt waarom de combinatie aandacht nodig heeft: een
     onopgelost conflict, een controleblokkade, een vervallen keuze of een ontbrekende waarde
     die een berekening blokkeert; None als dat niet zo is. `derived_value` is bij `afgeleid`
-    de afgeleide waarde; None bij een afgeleide nul.
+    de afgeleide waarde; None bij een afgeleide nul. `derived_currency` is haar valuta.
     """
 
     concept: str
@@ -1575,6 +1577,7 @@ class OverviewRow:
     automatic: bool = False
     block_lifted: str | None = None
     derived_value: Decimal | None = None
+    derived_currency: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

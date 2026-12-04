@@ -501,12 +501,14 @@ def document_value(observation: ManualObservation) -> SourceValue:
     )
 
 
-def confirm(
+def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     calendar: Iterable[FiscalPeriod],
     values: Iterable[SourceValue],
     manual: Iterable[ManualObservation] = (),
     checks: Iterable[FilingCheck] = (),
     filing_ends: Mapping[str, date] | None = None,
+    *,
+    currency: str | None = None,
 ) -> ConfirmationResult:
     """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
 
@@ -523,6 +525,10 @@ def confirm(
     rekencontroles van de geselecteerde filings, gekoppeld op begin en einde, en
     `filing_ends` het periode-einde per filing-ID (`ReportReference.period_end`), voor een
     herpresentatie.
+
+    Een bedrag in een andere valuta dan de rekenvaluta `currency` telt niet zolang een
+    andere bronwaarde in de rekenvaluta er is (besluit valuta, punt 2): die bronwaarden
+    beslissen, en een melding noemt de weggelaten waarde (`_in_currency`).
     """
     calendar = tuple(calendar)
     checks = tuple(checks)
@@ -555,10 +561,32 @@ def confirm(
             groups.setdefault((observation.concept, target), []).append(value)
     order = sorted(groups, key=_combination_order)
     confirmations = [
-        _confirmation(concept, target, groups[concept, target], checks, ends)
+        _in_currency(concept, target, groups[concept, target], checks, ends, currency)
         for concept, target in order
     ]
     return ConfirmationResult(tuple(confirmations), tuple(sorted(uncoupled, key=_value_order)))
+
+
+def _in_currency(  # noqa: PLR0913, PLR0917 — de invoer van `_confirmation` plus de valuta
+    concept: str,
+    target: _Target,
+    values: list[SourceValue],
+    checks: tuple[FilingCheck, ...],
+    filing_ends: Mapping[str, date],
+    currency: str | None,
+) -> Confirmation:
+    """`_confirmation` over de bronwaarden in de rekenvaluta als die er zijn; anders over
+    alle, zodat de volledigheid "valuta X, rekenvaluta Y" meldt."""
+    valid = [v for v in values if v.observation.currency == currency]
+    if currency is None or _CONCEPTS[concept].unit != "bedrag" or len(valid) in {0, len(values)}:
+        return _confirmation(concept, target, values, checks, filing_ends)
+    found = _confirmation(concept, target, valid, checks, filing_ends)
+    left_out = "; ".join(
+        f"{v.source} {_show(v)} telt niet: valuta {v.observation.currency}, rekenvaluta {currency}"
+        for v in values
+        if v not in valid
+    )
+    return replace(found, notice="; ".join(n for n in (found.notice, left_out) if n))
 
 
 EODHD_KEY_DAYS = 7  # een boekjaar van 52 of 53 weken eindigt hooguit 7 dagen van 31 december
@@ -1571,6 +1599,7 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         and confirmation.automatic,
         block_lifted=lifted,
         derived_value=None if confirmation is None else confirmation.value,
+        derived_currency=None if confirmation is None else confirmation.currency,
     )
 
 

@@ -14,11 +14,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from test_bevestiging_http_integration import _block_network, _counts
+from test_eerste_analyse import P as P_EERSTE
+from test_eerste_analyse import invoer
+from test_eerste_analyse_integration import Schrijver
 from test_esef_import_integration import FakeRegister, register_filing
 from test_esef_normalization import fact, xbrl
 from test_evidence_integration import FakeEodhd
 from test_evidence_normalization import fundamentals_payload
-from test_nieuwe_analyse_integration import _IMPORT, _aannames, _snapshot
+from test_nieuwe_analyse_integration import _IMPORT, _snapshot
 from test_security_identity import AHOLD, ASML
 from test_waarneming_integration import (
     _HEADERS,
@@ -31,11 +34,13 @@ from test_waarneming_integration import (
     _upload,
 )
 
-from aimm.application import use_cases
+from aimm.analytics.runs import json_tekst
+from aimm.application import eerste_analyse, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
+from aimm.evidence.contracts import FX_DATASET, ExchangeRate, ImportTarget
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
 
 pytestmark = pytest.mark.integration
@@ -366,11 +371,40 @@ _KOERSEN = {"2025-12-24": "11.00", "2026-11-02": "12.34", "2026-11-20": "13.00"}
 _WISSELKOERSEN = {"2025-12-24": "1.04", "2026-11-02": "1.10", "2026-11-20": "1.20"}
 
 
+def _marktwaarden(runtime: Runtime, effect: UUID, dag: date) -> None:
+    """De vijf marktbegrippen uit de bronnotities, gepubliceerd uiterlijk op `dag`."""
+    client = _client(runtime)
+    sources = json.loads((Path(__file__).parent / "fixtures/market-observations.json").read_text())
+    for source in sources:
+        added = client.post(
+            base(effect) + "/documents",
+            params={
+                "filename": source["concept"] + ".txt",
+                "source_type": "statistiek",
+                "source_url": source["source_url"],
+            },
+            content=source["text"].encode(),
+            headers=_HEADERS | {"Content-Type": "text/plain"},
+        )
+        assert added.status_code == 201, added.text
+        saved = client.post(
+            base(effect) + "/observations",
+            headers=_HEADERS,
+            json={key: source[key] for key in ("concept", "value", "reason")}
+            | {
+                "period": min(source["period"], dag.isoformat()),
+                "document_id": added.json()["id"],
+                "position": 1,
+            },
+        )
+        assert saved.status_code == 201, saved.text
+
+
 def _levering(rijen: dict[str, str]) -> bytes:
     return json.dumps([{"date": d, "close": c} for d, c in rijen.items()]).encode()
 
 
-def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(
+def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # noqa: PLR0915 — één keten
     runtime: Runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
@@ -399,14 +433,37 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(
     )  # fmt: skip
     assert fx is not None and fx.outcome == "published"
     assert len(gevraagd) == 1 and "/eod/EURUSD.FOREX" in gevraagd[0]
+    _marktwaarden(runtime, effect, date(2026, 11, 3))
+    # De bèta-herlevering vraagt de bruto schuld van boekjaar 2025, in de rekenvaluta.
+    client = _client(runtime)
+    schuld = client.post(
+        base(effect) + "/observations",
+        headers=_HEADERS,
+        json={
+            "concept": "bruto_schuld_totaal",
+            "period": "2025",
+            "value": "65",
+            "currency": "USD",
+            "document_id": _upload(client, effect, b"Bruto schuld 2025: 65 USD, fictief.\n"),
+            "position": 1,
+            "reason": "Fictieve balans 2025.",
+        },
+    )
+    assert schuld.status_code == 201, schuld.text
     eerste = _snapshot(runtime, effect, date(2026, 11, 3), 1)
-    later = _snapshot(runtime, effect, date(2026, 11, 21), 2)
     calls = _block_network(monkeypatch)
 
-    # De opgeslagen run (zoals Eerste analyse via analyse_run): P0 en de jaarkoers in USD.
-    ouder = use_cases.analyse_run(
-        runtime.dossier, _aannames("12340000", "2026-11-03"), effect_id=effect, snapshot_id=eerste
-    ).run
+    # Eerste analyse zelf (zonder netwerk; de schrijver levert het fixture-aannamebestand):
+    # de opgeslagen P0 en de jaarkoers voor de historische multiples in USD.
+    opdracht = eerste_analyse.start(runtime.dossier, effect, "codex")
+    assert opdracht.snapshot_id == eerste
+    aannames = json.loads(json_tekst(invoer()).replace(P_EERSTE.isoformat(), "2026-11-03"))
+    eerste_analyse.uitvoer(runtime.dossier, opdracht, Schrijver(leveringen=[aannames]))
+    stand = _client(runtime).get(base(effect) + "/eerste-analyse", headers=_HEADERS).json()
+    assert stand["opdracht"]["status"] == "gereed", stand["opdracht"]["reden"]
+    with runtime.dossier() as dossier:
+        (ouder,) = dossier.analytics.voor_effect(effect)
+    assert ouder.snapshot_id == eerste
     opgelost = cast(dict[str, Any], ouder.opgeloste_invoer)
     assert opgelost["waarden"]["p0"] == Decimal("13.574")
     p0 = opgelost["herkomst"]["p0"]
@@ -424,6 +481,7 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(
     (jaar,) = opgelost["aanvullend"]["historie"]
     assert (jaar["jaar"], jaar["koers"]["slotkoers"]) == ("2025", Decimal("11.44"))
     assert jaar["koers"]["omrekening"]["fx_datum"] == "2025-12-24"
+    later = _snapshot(runtime, effect, date(2026, 11, 21), 2)
 
     # Nieuwe analyse bij valutaverschil: P0 in de rekenvaluta van de ouder.
     client = _client(runtime)
@@ -438,4 +496,23 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(
     assert nieuw["waarden"]["p0"] == Decimal("15.60")
     herkomst = nieuw["herkomst"]["p0"]
     assert (herkomst["valuta"], herkomst["omrekening"]["wisselkoers"]) == ("USD", Decimal("1.20"))
+
+    # Een latere EUR→GBP-import op dezelfde notering verdringt de EUR→USD-reeks niet.
+    listing = use_cases.get_security(runtime.securities, effect).listings[0].id
+    target = ImportTarget(listing, "EURGBP.FOREX", "GBP")
+    client_gbp = EodhdClient(
+        "synthetisch", "http://eodhd.test/api", lambda _: (200, _levering({"2026-11-20": "0.85"}))
+    )
+    with runtime.evidence() as evidence:
+        request = evidence.plan_import(target, FX_DATASET, force=True, now=_IMPORT)
+    assert request is not None
+    response = client_gbp.fetch(request)
+    with runtime.evidence() as evidence:
+        assert evidence.record_import(target, request, response).outcome == "published"
+    opnieuw = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, effect, date(2026, 11, 21), _IMPORT
+    ).snapshot
+    assert opnieuw.id == later
+    assert opnieuw.currency is not None and opnieuw.currency.pair == "EURUSD"
+    assert ExchangeRate(date(2026, 11, 20), Decimal("1.20")) in opnieuw.currency.rates
     assert calls == []

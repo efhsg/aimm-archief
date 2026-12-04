@@ -210,11 +210,14 @@ def snapshot(  # noqa: PLR0913 — de invoer blijft expliciet
     calendar: tuple[FiscalPeriod, ...] = CALENDAR,
     *,
     ends: dict[str, date] | None = None,
+    currency: str = "EUR",
 ) -> tuple[tuple[SnapshotValue, ...], dict[tuple[str, object], CombinationResult]]:
     """Wat een nieuw snapshot opneemt, en de volledigheid per (begrip, periodelabel of datum)."""
     manual = manual or []
     current = current_choices(choices or [], manual, calendar)
-    confirmations = confirm(calendar, values, manual, found or [], ends).confirmations
+    confirmations = confirm(
+        calendar, values, manual, found or [], ends, currency=currency
+    ).confirmations
     taken = snapshot_values(confirmations, current)
     result = check_completeness(
         CompletenessInput(
@@ -223,7 +226,7 @@ def snapshot(  # noqa: PLR0913 — de invoer blijft expliciet
             tuple(p.period for p in calendar),
             snapshot_observations(taken, current, found or []),
             snapshot_rulings(confirmations, current),
-            currency="EUR",
+            currency=currency,
         )
     )
     return taken, {

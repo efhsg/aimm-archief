@@ -150,26 +150,6 @@ def koers_in_rekenvaluta[D](  # noqa: PLR0913, PLR0917 — elke factor van de om
         return Koersomrekening(koers * koerseenheid * gevonden, gevonden)
 
 
-def rendement_op_p0(
-    dividend: Decimal,
-    dividendvaluta: str,
-    koersvaluta: str,
-    rekenvaluta: str,
-    p0: Koersomrekening,
-) -> Decimal | None:
-    """Het dividendrendement op P0 als fractie in de rekenvaluta, met exact de wisselkoers van
-    P0 (besluit valuta, punt 3). None als P0 niet beschikbaar is of het dividend in een andere
-    valuta dan koers- of rekenvaluta luidt."""
-    if p0.waarde is None or p0.wisselkoers is None or p0.waarde <= 0:
-        return None
-    with localcontext(Context(prec=34)):
-        if dividendvaluta == rekenvaluta:
-            return dividend / p0.waarde
-        if dividendvaluta == koersvaluta:
-            return dividend * p0.wisselkoers / p0.waarde
-        return None
-
-
 def _decimaal(pad: str, waarde: Decimal) -> None:
     """A.2: ieder vereist getal is een eindige Decimal."""
     if not isinstance(waarde, Decimal) or not waarde.is_finite():

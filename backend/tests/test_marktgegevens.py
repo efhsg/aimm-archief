@@ -407,6 +407,19 @@ def test_eerste_analyse_met_ontbrekend_begrip_geen_beurt(monkeypatch: pytest.Mon
     env.snapshot_maker.assert_not_called()
 
 
+def test_eerste_analyse_zonder_p0_geen_beurt(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Volledige marktgegevens maar geen slotkoers: mislukt vóór de eerste AI-beurt."""
+    env = MarktOmgeving(monkeypatch)
+    env.dossier.evidence.snapshot.return_value = replace(
+        env.snapshot, values=tuple(v for v in env.snapshot.values if v.concept != "slotkoers")
+    )
+    opdracht = eerste_analyse.start(env.open, env.effect, "codex")
+    eerste_analyse.uitvoer(env.open, opdracht, env.schrijver)
+    assert env.opdracht is not None and env.opdracht.status == "mislukt"
+    assert env.opdracht.reden == use_cases.WISSELKOERS_ONTBREEKT
+    assert not env.vragen and not env.zoekvragen and not env.urls
+
+
 @pytest.mark.parametrize(
     "address,expected", [({"Country": "Netherlands"}, "Netherlands"), (None, None)]
 )

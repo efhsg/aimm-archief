@@ -715,7 +715,7 @@ class ConfirmationRowResponse(BaseModel):
     informatief EODHD-verschil, een herpresentatie met de filing die telt, de jaarsom van
     EODHD-kwartalen of de reden van een afgeleide nul. Status `afgeleid`: een kwartaal zonder
     waarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen, of een bruto schuld
-    zonder leases als verschil (`derived_value`, met bronwaarden en formule in `notice`);
+    zonder leases als verschil (`derived_value` in `derived_currency`, met formule in `notice`);
     `values` is dan leeg en `usable` zegt of de waarde telt. `checks` de
     ESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een
     blokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare
@@ -742,6 +742,7 @@ class ConfirmationRowResponse(BaseModel):
     usable: bool
     attention: str | None
     derived_value: Decimal | None
+    derived_currency: str | None
 
     @classmethod
     def from_contract(cls, row: OverviewRow) -> ConfirmationRowResponse:
@@ -785,6 +786,7 @@ class ConfirmationRowResponse(BaseModel):
             usable=row.usable,
             attention=row.attention,
             derived_value=row.derived_value,
+            derived_currency=row.derived_currency,
         )
 
 

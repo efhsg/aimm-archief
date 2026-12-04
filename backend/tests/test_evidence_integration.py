@@ -266,3 +266,51 @@ def test_versieovergang_zonder_force_normaliseert_zonder_request(
         f.concept == "bruto_schuld_totaal" and f.period_kind == "kwartaal"
         for f in content.facts.financials
     )  # de hernormalisatie maakt ook de kwartaalschuld, zonder request
+
+
+_KOERS_EN_DIVIDEND: tuple[Dataset, ...] = ("eod", "div")
+
+
+def test_versie_5_hernormaliseert_pencedividend_en_behoudt_het_koersbereik(
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Een pencedividend zonder valutaveld, onder versie 4 als 27,03 GBP opgeslagen, wordt
+    zonder request 0,2703 GBP; het koersbereik van een eerder snapshot blijft bestaan."""
+    lse = ListingInput(
+        "XLON",
+        "VRZN",
+        "GBP",
+        Decimal("0.01"),
+        (ProviderIdentifierInput("eodhd", "VRZN.LSE", date(2026, 1, 1)),),
+    )
+    security_id = use_cases.create_security(runtime.securities, replace(AHOLD, listings=(lse,))).id
+    fake = FakeEodhd()
+    fake.answers["div"] = (200, b'[{"date":"2026-08-14","unadjustedValue":"27.03"}]')
+    # Versie 4 kende de koerseenheid bij een dividend zonder valuta niet.
+    monkeypatch.setattr("aimm.evidence.api.NORMALIZATION_VERSION", 4)
+    monkeypatch.setattr(
+        "aimm.evidence.api.normalize",
+        lambda dataset, payload, currency, _unit=Decimal(1): normalize(
+            dataset, payload, currency, Decimal(1)
+        ),
+    )
+    for dataset in _KOERS_EN_DIVIDEND:
+        _import(runtime, fake, security_id, dataset)
+    oud = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, date(2026, 11, 2), _NOW
+    ).snapshot
+    monkeypatch.undo()
+    listing = use_cases.get_security(runtime.securities, security_id).listings[0].id
+    with runtime.evidence() as evidence:
+        (oud_dividend,) = evidence.dataset(listing, "div", _NOW).facts.capital_actions
+    assert (oud_dividend.amount, oud_dividend.currency) == (Decimal("27.03"), "GBP")
+
+    for dataset in _KOERS_EN_DIVIDEND:
+        assert _import(runtime, fake, security_id, dataset, force=False).record is not None
+    assert len(fake.urls) == 2  # alleen de twee eerste imports vroegen de leverancier
+    with runtime.evidence() as evidence:
+        (dividend,) = evidence.dataset(listing, "div", _NOW).facts.capital_actions
+        koers = next(v for v in oud.values if v.concept == "slotkoers")
+        bereik = evidence.close_range(koers, date(2026, 11, 1), date(2026, 11, 2))
+    assert (dividend.amount, dividend.currency) == (Decimal("0.2703"), "GBP")
+    assert bereik is not None and bereik.low.close == bereik.high.close == Decimal("12.34")

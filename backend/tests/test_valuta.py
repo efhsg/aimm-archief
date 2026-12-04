@@ -3,12 +3,18 @@
 import json
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import cast
+from typing import Any, cast
+from unittest.mock import MagicMock
 from uuid import uuid4
 
+import pytest
+from test_esef_leidend import snapshot as snapshot_uit_bronnen
+from test_esef_leidend import value
 from test_esef_normalization import END, YEAR, fact, xbrl
 
-from aimm.analytics.api import koers_in_rekenvaluta, rendement_op_p0
+from aimm.analytics.api import koers_in_rekenvaluta
+from aimm.analytics.decision import uitkeringsrendement
+from aimm.application import rapport
 from aimm.application.use_cases import WISSELKOERS_ONTBREEKT, koers_omgerekend, p0_weigering
 from aimm.evidence.completeness import check_completeness
 from aimm.evidence.contracts import (
@@ -16,6 +22,7 @@ from aimm.evidence.contracts import (
     CompletenessInput,
     ExchangeRate,
     Observation,
+    PriceObservation,
     ReportingPeriod,
     Snapshot,
     SnapshotCurrency,
@@ -79,6 +86,19 @@ def test_rekenvaluta_volgt_balanstotaal_en_jaarresultaat_niet_de_toelichting() -
     assert _omzet("USD", "USD")[0] == "beschikbaar"
 
 
+def test_een_geldige_bron_in_de_rekenvaluta_telt_boven_esef_in_een_andere_valuta() -> None:
+    """ESEF 100 EUR telt niet bij rekenvaluta USD; EODHD 110 USD telt en komt in het snapshot."""
+    bronnen = [value("netto_omzet", "100"), value("netto_omzet", "110", "eodhd", currency="USD")]
+    genomen, volledigheid = snapshot_uit_bronnen(bronnen, currency="USD")
+    (omzet,) = [v for v in genomen if v.concept == "netto_omzet"]
+    assert (omzet.value, omzet.currency) == (Decimal(110), "USD")
+    assert [s.source for s in omzet.sources] == ["eodhd"]
+    assert volledigheid["netto_omzet", "2024"].status == "beschikbaar"
+    # Alleen een EUR-bron: niets valt terug, de volledigheid meldt de valuta.
+    _, alleen_eur = snapshot_uit_bronnen([value("netto_omzet", "100")], currency="USD")
+    assert alleen_eur["netto_omzet", "2024"].reasons == ("valuta EUR, rekenvaluta USD",)
+
+
 def test_ongelijke_valuta_of_ontbrekend_bewijs_geeft_rekenvaluta_onbekend() -> None:
     usd = "iso4217:USD"
     assert _jaar(fact("Assets", "9", END, unit=usd), fact("ProfitLoss", "5", YEAR)) is None
@@ -125,6 +145,22 @@ def _dividend() -> tuple[Decimal, str]:
     return actie.amount, actie.currency or ""
 
 
+def _rendement(dividend: Decimal, valuta: str, p0: Decimal, omrekening: object) -> object:
+    """Het dividendrendement zoals een analyse het rekent, in rekenvaluta USD."""
+    uitkeringen = {
+        "dividend": {
+            "grondslag": "gerealiseerd",
+            "periode": "2026",
+            "bron": ["Fictief dividendbericht"],
+            "peildatum": "2026-08-14",
+            "bedrag": dividend,
+            "valuta": valuta,
+        }
+    }
+    uitkomst = uitkeringsrendement(uitkeringen, p0, "USD", HANDELSDAG, omrekening)  # type: ignore[arg-type]
+    return cast(dict[str, object], uitkomst["dividend"])["waarde"]
+
+
 def test_p0_en_rendement_met_de_wisselkoers_van_de_handelsdag() -> None:
     snapshot = _snapshot({HANDELSDAG: Decimal("1.25"), PEILDATUM: Decimal("1.30")})
     gevonden = koers_omgerekend(snapshot, Decimal(2500), "GBP", HANDELSDAG)
@@ -134,9 +170,9 @@ def test_p0_en_rendement_met_de_wisselkoers_van_de_handelsdag() -> None:
     assert (herkomst["valutapaar"], herkomst["fx_datum"]) == ("GBP → USD", "2026-11-27")
     dividend, valuta = _dividend()
     assert (dividend, valuta) == (Decimal("0.2703"), "GBP")
-    rendement = rendement_op_p0(dividend, valuta, "GBP", "USD", p0)
-    assert rendement is not None
-    assert rendement * 100 == Decimal("1.0812")
+    assert p0.waarde is not None
+    rendement = _rendement(dividend, valuta, p0.waarde, herkomst)
+    assert isinstance(rendement, Decimal) and rendement * 100 == Decimal("1.0812")
     assert p0_weigering(snapshot) is None
 
 
@@ -147,5 +183,29 @@ def test_zonder_wisselkoers_op_de_handelsdag_niet_beschikbaar() -> None:
     assert (p0.waarde, p0.wisselkoers) == (None, None)
     assert p0.reden is not None and "ontbreekt" in p0.reden
     dividend, valuta = _dividend()
-    assert rendement_op_p0(dividend, valuta, "GBP", "USD", p0) is None
+    zonder_fx = {"koersvaluta": "GBP", "wisselkoers": None}
+    assert _rendement(dividend, valuta, Decimal("31.25"), zonder_fx) is None
     assert p0_weigering(_snapshot(koersen)) == WISSELKOERS_ONTBREEKT
+
+
+def test_koersbereik_noemt_de_ontbrekende_wisselkoers_van_een_dag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """P0-dag met FX, een andere dag in het venster zonder: de omrekenreden blijft staan."""
+    snapshot = _snapshot({HANDELSDAG: Decimal("1.25")})
+    (koers,) = snapshot.values
+    monkeypatch.setattr(rapport, "p0_waarde", lambda *_: koers)
+    monkeypatch.setattr(rapport, "koersvenster", lambda _: (date(2026, 1, 1), HANDELSDAG))
+    dagen = (HANDELSDAG, HANDELSDAG - timedelta(days=3))
+
+    def close_range(_: object, __: date, ___: date, convert: Any) -> None:
+        prijzen = [PriceObservation(d, None, None, None, Decimal(2500), None, None, "GBP")
+                   for d in dagen]  # fmt: skip
+        omgerekend = [convert(prijs) for prijs in prijzen]
+        assert omgerekend == [Decimal("31.25"), None]
+
+    dossier = MagicMock()
+    dossier.evidence.close_range.side_effect = close_range
+    bereik, reden = rapport._koersbereik(dossier, MagicMock(), MagicMock(), snapshot)
+    assert bereik is None
+    assert reden == "Wisselkoers GBP → USD ontbreekt op de handelsdag 2026-11-24"

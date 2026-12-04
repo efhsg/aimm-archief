@@ -6010,6 +6010,17 @@
               }
             ],
             "title": "Derived Value"
+          },
+          "derived_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derived Currency"
           }
         },
         "type": "object",
@@ -6034,10 +6045,11 @@
           "automatic",
           "usable",
           "attention",
-          "derived_value"
+          "derived_value",
+          "derived_currency"
         ],
         "title": "ConfirmationRowResponse",
-        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBronregel esef-leidend-4, zoals Evidence haar afleidt: `automatic` of de bronsoort van de\neerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een\ninformatief EODHD-verschil, een herpresentatie met de filing die telt, de jaarsom van\nEODHD-kwartalen of de reden van een afgeleide nul. Status `afgeleid`: een kwartaal zonder\nwaarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen, of een bruto schuld\nzonder leases als verschil (`derived_value`, met bronwaarden en formule in `notice`);\n`values` is dan leeg en `usable` zegt of de waarde telt. `checks` de\nESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een\nblokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare\nwaarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."
+        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBronregel esef-leidend-4, zoals Evidence haar afleidt: `automatic` of de bronsoort van de\neerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een\ninformatief EODHD-verschil, een herpresentatie met de filing die telt, de jaarsom van\nEODHD-kwartalen of de reden van een afgeleide nul. Status `afgeleid`: een kwartaal zonder\nwaarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen, of een bruto schuld\nzonder leases als verschil (`derived_value` in `derived_currency`, met formule in `notice`);\n`values` is dan leeg en `usable` zegt of de waarde telt. `checks` de\nESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een\nblokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare\nwaarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."
       },
       "CreateSecurityRequest": {
         "properties": {

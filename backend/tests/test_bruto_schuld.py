@@ -78,10 +78,12 @@ def _run(
     values: list[SourceValue],
     manual: Sequence[ManualObservation] = (),
     choices: Sequence[Choice] = (),
+    currency: str = "EUR",
 ) -> tuple[dict[tuple[str, date], OverviewRow], tuple[SnapshotValue, ...], dict[object, str]]:
     """Overzicht met afleiding, wat een nieuw snapshot opneemt en zijn volledigheid."""
     current = current_choices(choices, manual, CALENDAR)
-    result = with_gross_debt(confirm(CALENDAR, values, manual), current, CALENDAR, currency="EUR")
+    confirmed = confirm(CALENDAR, values, manual, currency=currency)
+    result = with_gross_debt(confirmed, current, CALENDAR, currency=currency)
     taken = snapshot_values(result.confirmations, current)
     completeness = check_completeness(
         CompletenessInput(
@@ -90,11 +92,11 @@ def _run(
             tuple(p.period for p in CALENDAR),
             snapshot_observations(taken, current),
             snapshot_rulings(result.confirmations, current),
-            currency="EUR",
+            currency=currency,
         )
     )
     view = overview(
-        CALENDAR, result, manual, choices, current, reference_date=PEILDATUM, currency="EUR"
+        CALENDAR, result, manual, choices, current, reference_date=PEILDATUM, currency=currency
     )
     rows = {(r.concept, r.on_date): r for r in view.rows if r.on_date is not None}
     statuses: dict[object, str] = {
@@ -117,6 +119,17 @@ def test_ma2_het_verschil_uit_een_levering_is_afgeleid_en_telt_in_het_snapshot()
         ("eodhd", "L1", 18_403 * _MLN),
         ("eodhd", "L1", 11_974 * _MLN),
     ]
+
+
+def test_de_afgeleide_schuld_staat_in_de_rekenvaluta() -> None:
+    """Bruto schuld 100 USD min leases 30 USD is 70 USD, ook in Bevestiging."""
+    usd = [replace(v, observation=replace(v.observation, currency="USD")) for v in (
+        _eodhd(_TOTAL, 100), _eodhd(_LEASES, 30))]  # fmt: skip
+    rows, taken, _ = _run(usd, currency="USD")
+    row = rows[_DEBT, Y2025.end]
+    assert (row.derived_value, row.derived_currency) == (70 * _MLN, "USD")
+    (value,) = [v for v in taken if v.concept == _DEBT]
+    assert (value.value, value.currency) == (70 * _MLN, "USD")
 
 
 @pytest.mark.parametrize(

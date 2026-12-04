@@ -466,7 +466,7 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
   // Een afgeleide waarde heeft geen eigen bronwaarde: een nul (esef-leidend-4) meldt geen bron,
   // een afgeleide bruto schuld toont haar waarde met beide bronwaarden en de formule.
   const derived = row.status !== "afgeleid" ? null : row.derived_value === null ? DERIVED_ZERO
-    : `${show({ value: row.derived_value, currency: "EUR" })} — ${row.notice ?? "afgeleid"}`;
+    : `${show({ value: row.derived_value, currency: row.derived_currency })} — ${row.notice ?? "afgeleid"}`;
   return <>
     <tr hidden={!visible} aria-label={`${row.concept} ${where(row)}`}>
       <td>

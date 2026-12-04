@@ -1013,7 +1013,7 @@ function parseRow(value: unknown): ConfirmationRow {
     notice: nullableText(item.notice), checks: list(item.checks, parseCheck),
     blocked: nullableText(item.blocked), block_lifted: nullableText(item.block_lifted),
     automatic: item.automatic, usable: item.usable, attention: nullableText(item.attention),
-    derived_value: nullableText(item.derived_value),
+    derived_value: nullableText(item.derived_value), derived_currency: nullableText(item.derived_currency),
   };
 }
 

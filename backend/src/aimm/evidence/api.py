@@ -347,9 +347,15 @@ class _EvidenceStore(Protocol):
         ...
 
     def last_import(
-        self, listing_id: UUID, dataset: StoredDataset, *, successful: bool
+        self,
+        listing_id: UUID,
+        dataset: StoredDataset,
+        *,
+        successful: bool,
+        provider_code: str | None = None,
     ) -> ImportRecord | None:
-        """De laatste import; met `successful` alleen published/unchanged."""
+        """De laatste import; met `successful` alleen published/unchanged, met
+        `provider_code` alleen die van die leverancierscode (zoals één valutapaar)."""
         ...
 
     def find_delivery(
@@ -1624,7 +1630,14 @@ class _Inputs:
     def sources(self) -> ConfirmationResult:
         """De bevestiging uit de bronnen, met de afgeleide bruto schuld zonder leases
         (`with_gross_debt`)."""
-        confirmed = confirm(self.calendar, self.values, self.manual, self.checks, self.filing_ends)
+        confirmed = confirm(
+            self.calendar,
+            self.values,
+            self.manual,
+            self.checks,
+            self.filing_ends,
+            currency=self.calculation.currency,
+        )
         return with_gross_debt(
             confirmed,
             self.current,
@@ -2614,7 +2627,7 @@ class Evidence:
     ) -> SnapshotCurrency:
         """Rekenvaluta, noteringsvaluta en koerseenheid; bij een valutaverschil de dagelijkse
         wisselkoers tot en met de peildatum uit de laatste geslaagde wisselkoersimport van de
-        slotkoersnotering, als die precies dit valutapaar is. Alleen lokaal."""
+        slotkoersnotering voor precies dit valutapaar. Alleen lokaal."""
         listing_currency, target = listings.currency, calculation.currency
         found = SnapshotCurrency(calculation, listing_currency, listings.quote_unit)
         if listings.eodhd is None or None in (listing_currency, target):
@@ -2622,8 +2635,11 @@ class Evidence:
         if listing_currency == target:
             return found
         pair = f"{listing_currency}{target}"
-        record = self._store.last_import(listings.eodhd, FX_DATASET, successful=True)
-        if record is None or record.delivery_id is None or record.provider_code != fx_code(pair):
+        # Per notering én valutapaar: een latere import van een ander paar verdringt deze niet.
+        record = self._store.last_import(
+            listings.eodhd, FX_DATASET, successful=True, provider_code=fx_code(pair)
+        )
+        if record is None or record.delivery_id is None:
             return replace(found, pair=pair)
         version = record.normalization_version or NORMALIZATION_VERSION
         rates = tuple(
@@ -2850,9 +2866,10 @@ class Evidence:
         """Laagste en hoogste slotkoers na `start` tot en met `end` uit de levering en
         bronrevisie van deze vastgelegde slotkoers, per dag omgerekend met `convert` als die
         er is. None als de koers niet uit precies één EODHD-levering komt, het venster geen
-        koersen heeft, een dag niet om te rekenen is of meer dan één bronrevisie van de
-        levering deze koers bevat (de gebruikte revisie is dan niet eenduidig, ook niet bij
-        gelijke uitersten)."""
+        koersen heeft, een dag niet om te rekenen is of meer dan één verschillende
+        bronrevisie van de levering deze koers bevat (de gebruikte revisie is dan niet
+        eenduidig, ook niet bij gelijke uitersten). Gelijke revisies, zoals na een nieuwe
+        normalisatieversie die de koersen niet raakt, tellen als één."""
         if len(value.sources) != 1:
             return None
         (anchor,) = value.sources
@@ -2862,7 +2879,7 @@ class Evidence:
             delivery_id = UUID(anchor.origin)
         except ValueError:
             return None
-        revisions = self._store.revisions_with_close(delivery_id, anchor)
+        revisions = tuple(dict.fromkeys(self._store.revisions_with_close(delivery_id, anchor)))
         if len(revisions) != 1:
             return None
         extremes = close_extremes(revisions[0], start, end, convert)

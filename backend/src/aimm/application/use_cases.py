@@ -22,7 +22,6 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from aimm.analytics.api import (
-    REKENVALUTA_ONBEKEND,
     Koersomrekening,
     historische_multiples,
     koers_in_rekenvaluta,
@@ -1791,20 +1790,19 @@ def _jaarkoers(bron: Snapshot, koers: SnapshotSource | None, valuta: str | None)
 
 
 def p0_weigering(bron: Snapshot) -> str | None:
-    """Waarom P0 van dit snapshot niet in zijn rekenvaluta beschikbaar is, of None."""
+    """`WISSELKOERS_ONTBREEKT` als dit snapshot geen P0 in zijn rekenvaluta heeft: geen
+    slotkoers op de peildatum, of geen omrekening (besluit valuta, punt 5); anders None."""
     koers = next(
         (v for v in bron.values if v.concept == "slotkoers" and v.on_date == bron.reference_date),
         None,
     )
     if koers is None:
-        return None
+        return WISSELKOERS_ONTBREEKT
     gevonden = koers_omgerekend(
         bron, koers.value, koers.currency, _analysewaarde(koers).handelsdatum
     )
     if gevonden is None or gevonden[0].waarde is not None:
         return None
-    if gevonden[0].reden == REKENVALUTA_ONBEKEND:
-        return "Rekenvaluta onbekend; P0 is niet beschikbaar."
     return WISSELKOERS_ONTBREEKT
 
 
