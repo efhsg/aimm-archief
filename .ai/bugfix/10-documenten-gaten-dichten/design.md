@@ -7,40 +7,38 @@
 (375 px, lezer open) in het canvas "AIMM schermen". "[n]" daar is het aantal uit `waiting`. Wijkt het canvas
 af, dan wint dit bestand; het [rapport](report.md) wint van beide. Alles wat hier niet staat, blijft zoals
 in [design 09](../.archive/09-documenten-taakgericht/design.md).
-- Stijl, tokens en badges: [ui.md](../../../.claude/rules/ui.md).
+- Stijl, tokens en badges: [ui.md](../../../.claude/rules/ui.md). Het raster volgt Dekking op Overzicht
+  (`.coverage`, `.mark`, legenda in `card-note`).
 
 ## Kop
 
 | Element | Inhoud | Opmaak |
 |---|---|---|
-| Antwoordzin | Zoals in 09, met erna (alleen als n > 0): "{n} begrippen in Bevestiging wachten hierop." (bij één: "1 begrip in Bevestiging wacht hierop."). n is het aantal verschillende sleutels in alle `waiting` | `--fs-4`; het deel tot en met "Bevestiging" is een link naar `#bevestiging` |
-| Hint | "Rapporten zoeken probeert eerst andere bronnen dan de adressen die vorige keer werden overgeslagen." Alleen als de laatste zoekrun minstens één kandidaat oversloeg | `--fs-2`, tekst 2, onder de knoppen |
+| Antwoordzin | "{n} perioden ontbreken." (enkelvoud bij één), met erna als m > 0: "{m} begrippen in Bevestiging wachten hierop." (enkelvoud bij één). m is het aantal verschillende sleutels in alle `waiting`. Zonder open perioden de zinnen van 09 | `--fs-4`; het deel tot en met "Bevestiging" is een link naar `#bevestiging` |
+| Knoppen | Zoals in 09, zonder uitleg eronder | — |
 
 ## Raster
 
-| Toestand | Vakje |
+Tabel `table coverage` met naam "Documenten per periode". Kolommen: "Periode" en de laatste vijf jaren met een
+gevraagde of gedekte periode (oud naar nieuw). Rijen: "Jaarverslag", "Kwartaal 1" tot en met "Kwartaal 4".
+
+| Toestand | Cel |
 |---|---|
-| Document | Ongewijzigd: vinkje in `--ok-bg`, 44 × 36 px |
-| Ontbreekt | Kruis (stroke-icoon, 16 px) in een vlak van 44 × 36 px in `--err-bg`, kleur `--err`; `role="img"` met naam "{Jaarverslag \| Kwartaalbericht} {label} ontbreekt" |
-| Niet gevraagd | Ongewijzigd: "–" |
-| Uitzondering | Badge achter het vinkje; op < 820 px eronder |
+| Document | `.mark` "✓" in de ok-kleuren (zoals "bruikbaar" in Dekking), in een knop van minstens 32 × 32 px zonder eigen achtergrond; naam "{Jaarverslag \| Kwartaalbericht} {label} openen". Het open document krijgt de focusring |
+| Uitzondering | `.mark` "!" in de err-kleuren, ook een knop; verborgen tekst "uitzondering" |
+| Bezig | `.mark` "…" in de info-kleuren, ook een knop; verborgen tekst "bezig" |
+| Ontbreekt | `.mark` "✕" in de err-kleuren; verborgen tekst "{Jaarverslag \| Kwartaalbericht} {label} ontbreekt" |
+| Niet gevraagd | Leeg; verborgen tekst "niet gevraagd" |
 
-Op ≥ 820 px: vakjes minstens 72 px breed, rijkoppen "Jaarverslag" en "Kwartaal 1"–"Kwartaal 4".
-
-Op < 820 px:
-- vakjes minstens 48 px, 2 px binnenruimte; het vlak van 44 × 36 px blijft;
-- rijkoppen "Jaar" en "Q1"–"Q4", met de lange naam als toegankelijke naam;
-- geen zijmarge rond het raster binnen de kaart;
-- een uitzonderingsbadge onder het vinkje.
-
-Zo past een raster van vijf jaren op 375 px; met meer jaren scrollt het in zijn `table-box`.
+Op een telefoon gelden de regels van Dekking: geen vaste kolombreedte, 2 px zijruimte, kleine jaarkoppen.
 
 ## Oorzaken
 
-Onder "**Niet opgehaald:** {oorzaak} · {perioden}" een tweede regel in tekst 2, `--fs-2`: "Wachten hierop:
-{n} begrippen voor {label}, {m} voor {label}." Enkelvoud bij 1. Alleen perioden met n > 0, oudste eerst.
+Zoals in 09. Onder "**Niet opgehaald:** {oorzaak} · {perioden}" een tweede regel in tekst 2, `--fs-2`:
+"Wachten hierop: {n} begrippen voor {label}, {m} voor {label}." Enkelvoud bij 1. Alleen perioden met n > 0,
+oudste eerst.
 
 ## Voet
 
-Links de legenda: een klein vinkjesvlak (24 × 20 px) met "document", een klein kruisvlak met "ontbreekt",
-en "– niet gevraagd". Rechts, zoals nu, **Alle cijfers opnieuw lezen**.
+`card-note` zoals bij Dekking: de legenda (`.legend`) met alleen de tekens die het raster toont, elk met zijn
+tekst ("document", "uitzondering", "bezig", "ontbreekt"). Rechts, zoals nu, **Alle cijfers opnieuw lezen**.
