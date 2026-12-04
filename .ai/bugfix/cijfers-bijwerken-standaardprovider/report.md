@@ -74,3 +74,13 @@ na deze fix niet meer (recht te zetten in een opdracht die `release.sh` raakt).
   `test_cijfers_bijwerken_met_een_ongeldige_ai_provider_start_niets` (via `cli.main`: exit 2, stderr noemt
   `AIMM_AI_PROVIDER` maar niet de waarde, geen lezing, document blijft verouderd). Ruff format/check en mypy op
   beide bestanden: groen. Tests zelf niet gedraaid in deze stap.
+
+### Herstel R1-F1
+
+- **Geschonden regel.** Acceptatie, faalgeval: "er ontstaat geen run". De test keek alleen naar de testlezer en naar
+  `outdated_figure_documents`, die een nieuwe run op `bezig` of `mislukt` niet zien.
+- **Wijziging.** `test_cijfers_bijwerken_met_een_ongeldige_ai_provider_start_niets` leest nu vóór en na
+  `cli.main(["cijfers", "bijwerken"])` alle rijen in `evidence.figure_runs` van het document, elke status
+  (`_scalar` uit `test_waarneming_integration`). Vooraf staat er precies één run op `gereed`; na exit 2 is dat
+  ongewijzigd. Geen productcode gewijzigd. Ruff format/check op het testbestand en `mypy` over de backend: groen.
+  Tests niet gedraaid in deze stap.

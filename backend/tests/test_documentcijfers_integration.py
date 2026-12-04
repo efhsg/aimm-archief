@@ -28,7 +28,15 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import make_url
 from sqlalchemy.exc import OperationalError
-from test_waarneming_integration import _HEADERS, _calendar, _client, _documents, _security, _upload
+from test_waarneming_integration import (
+    _HEADERS,
+    _calendar,
+    _client,
+    _documents,
+    _scalar,
+    _security,
+    _upload,
+)
 
 from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
@@ -412,6 +420,13 @@ def test_cijfers_bijwerken_met_een_ongeldige_ai_provider_start_niets(
     reader.script.append(_values())
     document = _upload(_client(runtime), security_id, _TEXT)
 
+    # Elke figure-run van het document, ook op `bezig` of `mislukt`.
+    runs = (
+        "SELECT array_agg(status ORDER BY id) FROM evidence.figure_runs "  # noqa: S608 — testwaarde
+        f"WHERE document_id = '{UUID(document)}'"
+    )
+    before = _scalar(test_database_url, runs)
+    assert before == ["gereed"]
     monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
     monkeypatch.setenv("DATABASE_URL", test_database_url)
     monkeypatch.setenv("AIMM_AI_PROVIDER", "onbekend")
@@ -421,4 +436,4 @@ def test_cijfers_bijwerken_met_een_ongeldige_ai_provider_start_niets(
     assert "AIMM_AI_PROVIDER" in error
     assert "onbekend" not in error
     assert len(reader.requests) == 1
-    assert use_cases.outdated_figure_documents(runtime.evidence, security_id) == (UUID(document),)
+    assert _scalar(test_database_url, runs) == before
