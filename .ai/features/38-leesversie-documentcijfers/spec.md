@@ -72,5 +72,5 @@ leesversie wordt verhoogd.
 ## Acceptatietest eigenaar
 
 `sh scripts/verify-ahold-keten-live.sh --acceptatie`
-Erwin opent Ahold → Documenten en ziet geen knop **Alle cijfers opnieuw lezen**; in de lezer van een jaarverslag
-staat **Cijfers opnieuw lezen** nog.
+Erwin opent Ahold → Documenten en ziet geen knop **Alle cijfers opnieuw lezen**; onder **Overige documenten** opent
+hij de lezer van een Q4-bericht en ziet daar **Cijfers opnieuw lezen**.
