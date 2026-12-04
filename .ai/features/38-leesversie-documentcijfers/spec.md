@@ -22,7 +22,7 @@ sommen van cellen) leest alleen die knop alle documenten opnieuw.
    `evidence/api.py`, en hun hulpfuncties), verhoogt dit getal. `ARCHITECTURE.md` noemt de regel één keer bij
    Evidence.
 2. **Opslag.** Migratie 0043 voegt `figure_runs.read_version` toe (integer, groter dan 0) en zet bestaande runs op 1,
-   zodat de invoering niets opnieuw laat lezen. Elke start van een figure-run legt `FIGURE_READ_VERSION` vast,
+   zodat de invoering niets opnieuw laat lezen (besluit Erwin, 4 december 2026: start op 1). Elke start van een figure-run legt `FIGURE_READ_VERSION` vast,
    naast `CATALOG_VERSION`. Alleen Evidence leest de constante; geen importgrens wijzigt.
 3. **Verouderd.** Een document is verouderd als het geen figure-run `gereed` heeft met de huidige catalogusversie én
    de huidige leesversie (`outdated_figure_documents`, `figure_run_versions`). Een automatische waarneming is
