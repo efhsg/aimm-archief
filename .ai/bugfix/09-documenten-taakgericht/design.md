@@ -1,120 +1,106 @@
 # Design Documenten
 
 **Ontwerp:** dit bestand, met de artboards
-[Documenten taakgericht](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr#artboard-Documenten-taakgericht)
-(1280 px, rij 2025 open) en
+[Documenten per periode](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr#artboard-Documenten-taakgericht)
+(1280 px, lezer dicht) en
 [Telefoon](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr#artboard-Telefoon-Documenten-taakgericht)
-(375 px, Laatste zoekrun open) in het canvas "AIMM schermen", met de stand van ASML op 4 december 2026.
-Wijkt het canvas af, dan wint dit bestand. Het [rapport](report.md) wint van beide.
+(375 px, lezer open na een klik op jaarverslag 2025) in het canvas "AIMM schermen", met de stand van ASML
+op 4 december 2026. Wijkt het canvas af, dan wint dit bestand. Het [rapport](report.md) wint van beide.
 - Stijl, tokens, badges, datums en ingeklapte secties komen uit [ui.md](../../../.claude/rules/ui.md).
   Datums gaan via `formatDateTime`.
-- Nieuwe badgeteksten komen in de badgetabel van ui.md: `wordt gelezen` en `wordt gezocht` onder
-  `badge-info`.
+- Nieuwe badgetekst in de badgetabel van ui.md: `wordt gelezen` onder `badge-info`.
+
+## Wat de belegger hier wil
+
+Zien: welke perioden een bron hebben, welke ontbreken en waarom. Doen: het gat laten vullen (één knop), een
+bron openen. Onderhoud van één document (brontype, opnieuw uitlezen, verwijderen) hoort in de lezer.
 
 ## Indeling
 
-Van boven naar beneden, in één kolom:
+Eén kaart "Documenten", daaronder de lezer (alleen als die open is) en de ingeklapte zoekfunctie:
 
-1. Kop met samenvatting en **Document toevoegen**
-2. Formulier Document toevoegen (alleen na de knop, zoals nu)
-3. Statusregel van de laatste handeling (`StatusLine`, zoals nu)
-4. Aandacht (alleen met regels)
-5. Tabel met voet
-6. Ingeklapt: Laatste zoekrun
-7. Ingeklapt: Zoeken in documenten
+1. Kop: titel, antwoordzin, knoppen
+2. Voortgang van een lopende zoekrun (bestaand, alleen tijdens `bezig`)
+3. Periodenraster
+4. Oorzaken
+5. Overige documenten
+6. Voet: legenda "– niet gevraagd" en **Alle cijfers opnieuw lezen**
+7. Lezer (onder de kaart, volle breedte)
+8. Ingeklapt: Zoeken in documenten
 
 | Breedte | Opbouw |
 |---|---|
-| ≥ 1024 px, lezer dicht | Alles over de volle breedte |
-| ≥ 1024 px, lezer open | Tabel links (360 px) met alleen Periode en Document; lezer rechts. Kop, Aandacht en de ingeklapte secties staan boven beide, over de volle breedte |
-| < 1024 px, lezer open | Alleen de open rij blijft staan, met de lezer eronder (zoals nu) |
-| < 820 px | De tabel scrollt in haar eigen `table-box`. Knoppen lopen onder elkaar door (`flex-wrap`) |
+| ≥ 820 px | Alles over de volle breedte; het raster is zo breed als zijn kolommen |
+| < 820 px | Knoppen in de kop lopen onder de zin door; het raster scrollt in zijn eigen `table-box` |
 
+Het formulier Document toevoegen en de statusregel van de laatste handeling staan onder de kop, zoals nu.
 Op 375 px geldt `scrollWidth` = `innerWidth`.
 
 ## Kop
 
-| Element | Inhoud en bron | Opmaak |
+| Element | Inhoud | Opmaak |
 |---|---|---|
-| Titel | "Documenten" | `card-h`, `h2` |
-| Samenvatting | "{n} documenten · boekjaren {lijst} · {k} kwartalen · {a} aandachtspunten". Een deel met 0 valt weg, behalve het aantal documenten. Een lijst van boekjaren gebruikt "en" voor de laatste. Bron: `periods` van documenten die niet zijn ingetrokken, en het aantal regels in Aandacht | tekst 2, `--fs-3`; aantallen gewone tekst |
-| Knoppen | **Rapporten zoeken** primair: de bestaande knop, die tijdens een lopende zoekrun "Opnieuw zoeken" heet en dan eerst de bestaande vraag stelt. **Document toevoegen** secundair | `flex-wrap`; primair eerst |
+| Titel | "Documenten" | `h2` |
+| Antwoordzin | Met open perioden: "{Jaarverslagen a en b} en {kwartalen c en d} ontbreken." (enkelvoud bij één: "Jaarverslag 2023 ontbreekt."; elk deel valt weg als het leeg is). Meer dan vier open perioden: "{n} perioden ontbreken." Geen open perioden en minstens één document met periode: "Alle gevraagde perioden hebben een document." Nog geen zoekrun: "Nog niet naar rapporten gezocht." | `--fs-4`, tekst |
+| Knoppen | **Rapporten zoeken** primair (bestaand; "Opnieuw zoeken" met de bestaande vraag tijdens een lopende zoekrun), **Document toevoegen** secundair | `flex-wrap` |
 
-Zonder documenten wordt de tabel het `Empty`-blok "Geen documenten" met één zin, "Nog geen document in
-dit dossier.". Aandacht blijft staan; daar staat waarom er niets is en welke knop het oplost.
+## Periodenraster
 
-## Aandacht
+Tabel met toegankelijke naam "Documenten per periode". Kopregel: "Periode" en de jaren, oud naar nieuw, in
+mono. Rijen: "Jaarverslag", "Kwartaal 1" tot en met "Kwartaal 4". Cellen gecentreerd, 44 px hoog, minstens
+104 px breed.
 
-Kaart met kop "Aandacht" en één regel per punt. Per regel staat links de badge, daarna het onderwerp vet,
-daaronder de oorzaak en waarvoor het nodig is als tekst 2, en rechts de knop (32 px, secundair) als de
-soort er een heeft. Zoeken gaat via de primaire knop in de kop.
-
-| Soort | Badge | Onderwerp | Oorzaak · nodig voor | Knop |
-|---|---|---|---|---|
-| Open periode (`open-periods`) | `ontbreekt` | "{Jaarverslag \| Kwartaalbericht} {label}" (boekjaar of kwartaal uit `kind`) | "Niet opgehaald: {oorzaak}. Nodig voor cijfers over {label} die alleen in documenten staan; zie Bevestiging." | geen |
-| Zoekrun mislukt | `mislukt` | "Rapporten zoeken" | "{reden}. Nodig om ontbrekende perioden te vullen." | geen |
-| Figure-run mislukt | `mislukt` | "Cijfers uit {Soort} {periode of bestandsnaam}" | "{reden}. Nodig om cijfers uit dit document in Bevestiging te krijgen." | **Opnieuw lezen** |
-| Extractie mislukt | `mislukt` | "Tekst van {Soort} {periode of bestandsnaam}" | "{reden}. Zonder tekst leest AIMM geen cijfers en vindt Zoeken niets." | **Opnieuw uitlezen** |
-
-De oorzaak bij een open periode komt van `candidate` (de laatste kandidaat over alle zoekruns).
-Zonder kandidaat staat er "niet gevonden"; is de laatste kandidaat `toegevoegd` of `al aanwezig`, dan
-staat er "document ingetrokken". De vertaling van `HTTP <n>` staat in het rapport, regel 4.
-Het domein is de host van de kandidaat-URL. Een bestandsnaam staat er alleen als het document geen
-periode heeft.
-
-Volgorde: eerst zoekrun en open perioden (periode-eind nieuwste eerst), dan figure-runs, dan
-extracties. Tijdens een lopende zoekrun vervallen de open perioden. De voortgang staat dan in Laatste
-zoekrun, die vanzelf open is.
-
-## Tabel
-
-`table-box`, regel ongeveer 38 px, kopregel `th`.
-
-| Kolom | Inhoud | Opmaak |
-|---|---|---|
-| Periode | Labels uit `periods`, gescheiden door ", "; anders "–" | mono |
-| Soort | `SOURCE_LABEL` (met omschrijving bij Overig) | tekst |
-| Cijfers | Volgens rapport regel 5, of een badge `wordt gelezen` of `mislukt` | getallen in mono, rechts |
-| Document | Bestandsnaam als knop (`link`), afgekapt met "…"; de volledige naam in `title`. Daarachter alleen een badge bij een uitzondering: `extractie bezig`, `geen tekst`, `mislukt` of `ingetrokken` | tekst |
-
-Een klik op de bestandsnaam of de rij zet `aria-expanded` en opent onder de rij een detailregel over de
-volle breedte:
-
-- "Bron: {domein} · opgehaald {datum}". Het domein is een link naar `requested_url` (nieuw tabblad), één
-  regel per herkomst. Bij een upload: "Bron: toegevoegd als bestand".
-- "{PDF | HTML | Tekst} · {grootte} · {n pagina's | passages}" plus de bestaande zin over pagina's zonder
-  tekst.
-- "Toegevoegd {datum}". "Ingetrokken op {datum}" alleen als dat zo is.
-- De tekst van de extractie alleen bij een uitzondering, met de bestaande teksten uit `extractionLabel`.
-- Cijfers: "Gelezen {datum}" en de bestaande `details` "Afgewezen waarden".
-- De bestaande acties: Opnieuw uitlezen, Cijfers opnieuw lezen, Brontype wijzigen, Downloaden en
-  Verwijderen (destructief, apart).
-
-**Voet** (`card-f`): **Alle cijfers opnieuw lezen** (secundair, `btn-sm`), met daarnaast tekst 2: "Leest
-alle jaarverslagen en kwartaalberichten opnieuw, na elkaar." De knop staat er alleen als er zo'n document is.
-
-## Laatste zoekrun (ingeklapt)
-
-| Element | Inhoud |
+| Toestand | Vakje |
 |---|---|
-| Kop | "Laatste zoekrun" |
-| Titelregel | Bij `gereed`: "{datum} · {x} toegevoegd · {y} al aanwezig · {z} overgeslagen". Overgeslagen telt ook grens bereikt. Bij `mislukt`: badge `mislukt` en "{datum} · {reden}". Bij `bezig`: badge `wordt gezocht` en "gestart {tijd}". Zonder zoekrun: "nog niet gezocht" |
-| Open vanzelf | bij `bezig` en `mislukt` |
-| Inhoud | Tabel met Periode, Soort, Uitkomst en Bron: één rij per kandidaat, in de volgorde van de zoekrun, plus een rij per gevraagde periode zonder kandidaat. Uitkomst is "wacht…", "toegevoegd", "al aanwezig", "overgeslagen: {oorzaak}", "grens bereikt: {reden}" of "niet gevonden". Soort komt van de gevraagde periode met dat label; bij een niet-gevraagd label "–". Bron is het domein als link naar de volledige URL, alleen bij een http(s)-adres; anders het adres als tekst. Daaronder de bestaande voortgang tijdens `bezig` en tekst 2: "Zoekt kwartaalberichten en jaarverslagen voor de open perioden en voegt ze toe." |
+| Document | Vinkje (stroke-icoon) in een vlak van 44 × 36 px in `--ok-bg`, kleur `--ok`; een link naar de lezer met `aria-label` "{Jaarverslag \| Kwartaalbericht} {label} openen". Het open document krijgt een focusrand in `--brand` |
+| Document met uitzondering | Vinkje met erachter de badge: `mislukt`, `geen tekst`, `extractie bezig` of `wordt gelezen` |
+| Ontbreekt | Badge `ontbreekt` |
+| Niet gevraagd | "–" in `--border-strong`, `aria-label` "niet gevraagd" |
 
-Geen provider en geen model.
+## Oorzaken
+
+Lijst onder het raster, één regel per oorzaak, `--fs-3`:
+
+- "**Niet opgehaald:** {oorzaak} · {perioden}", perioden in mono, oudste eerst.
+- "**Rapporten zoeken mislukt:** {reden}"
+- "**Cijfers lezen mislukt:** {reden} · {soort periode of bestandsnaam}" met knop **Opnieuw lezen**
+  (`btn-sm`, secundair)
+- "**Uitlezen mislukt:** {reden} · {soort periode of bestandsnaam}" met knop **Opnieuw uitlezen**
+
+Zonder oorzaak vervalt de lijst.
+
+## Overige documenten
+
+Eén regel met `border-top`: "Overige documenten" (tekst 2, vet), daarna per document de bestandsnaam als
+link en de soort als tekst 2; bij een tweede document voor dezelfde periode ook die periode; bij een
+ingetrokken document "ingetrokken". Zonder zulke documenten vervalt de regel.
+
+## Lezer
+
+Kaart onder de kaart Documenten, over de volle breedte; de pagina scrolt ernaartoe. Kop: "{Soort} {periode}"
+of de bestandsnaam, met **Sluiten**. Daaronder, `--fs-2`:
+
+- bestandsnaam (mono, breekt af waar nodig)
+- "Bron: {domein} · opgehaald {datum}", domein als link (nieuw tabblad) alleen bij een http(s)-adres; bij
+  een upload "Bron: toegevoegd als bestand"
+- "{PDF | HTML | Tekst} · {grootte} · {n pagina's | passages}" en de bestaande zin over pagina's zonder tekst
+- "Cijfers: {a} waarnemingen · {r} afgewezen (gelezen {datum})", of "niets gevraagd" / "geen waarden
+  gevonden" volgens het rapport, en de bestaande `details` "Afgewezen waarden"
+- de acties Opnieuw uitlezen, Cijfers opnieuw lezen, Brontype wijzigen, Downloaden en Verwijderen
+  (destructief, rechts)
+
+Dan de bestaande paginabalk en tekst.
 
 ## Zoeken in documenten (ingeklapt)
 
-| Element | Inhoud |
-|---|---|
-| Kop | "Zoeken in documenten" |
-| Titelregel | "{n} documenten met tekst" (extractie `gereed`) |
-| Inhoud | Het bestaande zoekformulier en de treffers. Een klik op een treffer opent de lezer en klapt de rij van dat document open |
+Titelbalk "Zoeken in documenten" met titelregel "{n} documenten met tekst" (extractie `gereed`). Inhoud:
+het bestaande formulier en de treffers; een treffer opent de lezer.
 
 ## Toestanden
 
-- Laden: `Loading` "Documenten laden…" in de tabelkaart. Kop en Aandacht wachten op lijst, zoekrun en open
+- Laden: `Loading` "Documenten laden…" in de kaart; de antwoordzin wacht op lijst, zoekrun en open
   perioden.
-- Fout bij de lijst of de zoekrun: `alert` in alleen dat onderdeel, met **Opnieuw proberen** (zoals nu).
+- Fout bij de lijst, de zoekrun of de open perioden: `alert` in de kaart met **Opnieuw proberen**.
+- Zonder documenten en zonder zoekrun: `Empty` "Geen documenten" met "Nog niet naar rapporten gezocht."; de
+  knoppen in de kop blijven.
 - De lijst ververst elke 3 s zolang een extractie, figure-run of zoekrun `bezig` is (zoals nu).
