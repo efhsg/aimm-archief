@@ -386,7 +386,18 @@ function exception(document: DocumentInfo): { mark: "error" | "busy"; text: stri
   if (document.extraction?.status === "geen_tekst") return { mark: "error", text: "geen tekst" };
   if (document.extraction?.status === "bezig") return { mark: "busy", text: "extractie bezig" };
   if (document.figures?.status === "bezig") return { mark: "busy", text: "wordt gelezen" };
-  return null;
+  const none = noneAccepted(document);
+  return none ? { mark: "error", text: `geen waarde aangenomen (${none} afgewezen)` } : null;
+}
+
+// Het aantal afgewezen waarden als de laatste figure-run van een actief document er geen aannam
+// en er wel afwees; anders 0. Alleen bij een gereed uitgelezen tekst: na Opnieuw uitlezen hoort
+// de vorige uitkomst niet meer bij de tekst. Opnieuw lezen geeft dezelfde uitkomst, dus niet in Te doen.
+function noneAccepted(document: DocumentInfo): number {
+  const run = document.figures;
+  if (!isActive(document) || document.extraction?.status !== "gereed" || run?.status !== "gereed"
+    || (run.accepted ?? 0) !== 0) return 0;
+  return run.rejected ?? 0;
 }
 
 type Failure = { document: DocumentInfo; kind: "figures" | "extraction"; reason: string };
@@ -405,8 +416,8 @@ function failures(documents: DocumentInfo[]): Failure[] {
 const FAILURE_TEXT = { figures: "cijfers lezen mislukt", extraction: "uitlezen mislukt" } as const;
 
 // Het raster: de laatste vijf jaren met een gevraagde of gedekte periode, per vakje het nieuwste
-// actieve document met die periode en de open perioden; daarnaast de documenten die geen vakje
-// tonen. Zonder zoekrun (`searched` onwaar) is er geen raster.
+// actieve document met die periode en de open perioden. Zonder zoekrun (`searched` onwaar) is er
+// geen raster.
 function periodGrid(documents: DocumentInfo[], open: OpenPeriod[], searched: boolean) {
   const active = documents.filter(isActive);
   const found = new Set<number>();
@@ -432,16 +443,13 @@ function periodGrid(documents: DocumentInfo[], open: OpenPeriod[], searched: boo
     const place = inGrid(period.label);
     if (place) missing.set(slotKey(place.year, place.row), period);
   }
-  const others = documents.flatMap((document) => {
-    if (!isActive(document)) return [{ document, periods: [] as Period[] }];
-    const hidden = document.periods.filter((period) => {
-      const place = inGrid(period.label);
-      return !place || shown.get(slotKey(place.year, place.row))?.document.id !== document.id;
-    });
-    if (document.periods.length === 0) return [{ document, periods: [] }];
-    return hidden.length > 0 ? [{ document, periods: hidden }] : [];
-  });
-  return { years, shown, missing, others };
+  return { years, shown, missing };
+}
+
+// Alle documenten, nieuwste periode eerst en daarna op naam; zonder periode achteraan, op naam.
+function allDocuments(documents: DocumentInfo[]): DocumentInfo[] {
+  const last = (document: DocumentInfo) => document.periods.reduce((end, period) => period.end > end ? period.end : end, "");
+  return [...documents].sort((a, b) => last(b).localeCompare(last(a)) || a.filename.localeCompare(b.filename));
 }
 
 // Wat dit onderdeel aan Te doen doorgeeft: dezelfde oorzaken als onder het raster.
@@ -452,8 +460,8 @@ function report(documents: DocumentInfo[], open: OpenPeriod[], search: ReportSea
       status: "ontbreekt", reason: `Niet opgehaald: ${cause}`,
     })),
     ...(search?.status === "mislukt" ? [{
-      key: "documenten|zoekrun", part: "documenten" as const, what: "Rapporten zoeken", mono: false,
-      status: "mislukt", reason: `Rapporten zoeken mislukt: ${search.reason ?? "onbekende reden"}`,
+      key: "documenten|zoekrun", part: "documenten" as const, what: "Documenten ophalen", mono: false,
+      status: "mislukt", reason: `Documenten ophalen mislukt: ${search.reason ?? "onbekende reden"}`,
     }] : []),
     ...failures(documents).map(({ document, kind, reason }) => ({
       key: `documenten|${kind}|${document.id}`, part: "documenten" as const, what: documentName(document),
@@ -462,25 +470,31 @@ function report(documents: DocumentInfo[], open: OpenPeriod[], search: ReportSea
   ] };
 }
 
-// De cijfers van de laatste figure-run in één regel.
-function figuresText(run: FigureRun): string {
+// De cijfers van de laatste figure-run in één regel, zonder tijdstip (Alle documenten).
+function figuresFound(run: FigureRun): string {
   switch (run.status) {
     case "bezig":
-      return `worden gelezen (gestart ${formatDateTime(run.started_at)})`;
+      return "worden gelezen";
     case "mislukt":
       return `lezen mislukt: ${run.reason ?? "onbekende reden"}`;
     case "gereed": {
       const accepted = run.accepted ?? 0;
       const rejected = run.rejected ?? 0;
-      const found = run.model === null ? "niets gevraagd"
+      return run.model === null ? "niets gevraagd"
         : accepted === 0 && rejected === 0 ? "geen waarden gevonden"
           : `${accepted} waarnemingen · ${rejected} afgewezen`;
-      return `${found} (gelezen ${formatDateTime(run.finished_at ?? run.started_at)})`;
     }
   }
 }
 
-// --- Rapporten zoeken ------------------------------------------------------------------------
+// De cijfers van de laatste figure-run in één regel, met tijdstip (de lezer).
+function figuresText(run: FigureRun): string {
+  if (run.status === "bezig") return `${figuresFound(run)} (gestart ${formatDateTime(run.started_at)})`;
+  if (run.status === "mislukt") return figuresFound(run);
+  return `${figuresFound(run)} (gelezen ${formatDateTime(run.finished_at ?? run.started_at)})`;
+}
+
+// --- Documenten ophalen ----------------------------------------------------------------------
 
 // De verstreken tijd sinds `since`, als "<m> min <s> s".
 function elapsed(since: string, now: number): string {
@@ -502,7 +516,7 @@ function ReportSearchProgress({ search }: { search: ReportSearch }) {
     return (
       <>
         <p role="status" className="status-line">
-          {PROVIDER_NAMES[search.provider]} zoekt rapporten… {elapsed(search.started_at, now)}
+          {PROVIDER_NAMES[search.provider]} zoekt documenten… {elapsed(search.started_at, now)}
         </p>
         <span className="muted">Dit duurt meestal enkele minuten.</span>
       </>
@@ -519,9 +533,9 @@ function ReportSearchProgress({ search }: { search: ReportSearch }) {
   );
 }
 
-// De laatste zoekrun en de knop "Rapporten zoeken". Tijdens een zoekrun leest het onderdeel de
-// zoekrun en de documentenlijst steeds opnieuw, zodat toegevoegde rapporten meteen verschijnen.
-// De knop heet dan "Opnieuw zoeken": na bevestiging vervangt een nieuwe zoekrun de lopende, ook
+// De laatste zoekrun en de knop "Documenten ophalen". Tijdens een zoekrun leest het onderdeel de
+// zoekrun en de documentenlijst steeds opnieuw, zodat toegevoegde documenten meteen verschijnen.
+// De knop heet dan "Opnieuw ophalen": na bevestiging vervangt een nieuwe zoekrun de lopende, ook
 // een die na het wegvallen van het API-proces op `bezig` is blijven staan. Zolang de laatste
 // zoekrun van dit aandeel niet gelezen is (`known`), wacht de knop: een lopende zoekrun mag nooit
 // zonder bevestiging worden vervangen. Ook na een mislukte start leest het onderdeel de laatste
@@ -608,10 +622,10 @@ function useReportSearch(securityId: string, onLocked: () => void, onProgress: (
       return;
     }
     setAsk({
-      label: "Opnieuw zoeken",
+      label: "Opnieuw ophalen",
       text: `Er loopt al een zoekrun (gestart ${formatDateTime(running.started_at)}). ` +
         "Een nieuwe zoekrun vervangt die. Doorgaan?",
-      confirm: "Opnieuw zoeken",
+      confirm: "Opnieuw ophalen",
       cancel: "Annuleren",
       onConfirm: start,
     });
@@ -626,9 +640,9 @@ function useReportSearch(securityId: string, onLocked: () => void, onProgress: (
 
 // --- Documenten ------------------------------------------------------------------------------
 
-// Documenten in het dossier, per periode (design.md): de kop met de antwoordzin en Rapporten
-// zoeken, het periodenraster met de oorzaken van wat ontbreekt, de overige documenten, de lezer
-// van één document met zijn acties en, ingeklapt, zoeken in de tekst. `open` opent bij het laden
+// Documenten in het dossier, per periode (design.md): de kop met de antwoordzin en Documenten
+// ophalen, het periodenraster met de oorzaken van wat ontbreekt, de lezer van één document met
+// zijn acties en, ingeklapt, alle documenten met zoeken in de tekst. `open` opent bij het laden
 // de lezer van één document op een beginpositie, zoals de vindplaats van een waarneming in de
 // bevestiging. Houdt een keuze, snapshot of citaat Verwijderen tegen, dan trekt de API het
 // document in: het blijft staan en te lezen. Downloaden bewaart het document als bestand.
@@ -937,8 +951,9 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   const used = ready ? observations(ready.documents) : 0;
   const retry = Boolean(ready && (ready.open.length > 0 || search?.status === "mislukt"));
   const exceptions = ready ? failures(ready.documents) : [];
-  const withText = list.status === "ready"
-    ? list.documents.filter((item) => item.extraction?.status === "gereed").length : 0;
+  const unaccepted = grid ? [...new Set([...grid.shown.values()].map(({ document }) => document))]
+    .filter((item) => noneAccepted(item) > 0) : [];
+  const all = list.status === "ready" ? allDocuments(list.documents) : [];
 
   return (
     <section aria-label="Documenten">
@@ -987,7 +1002,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
             Opnieuw proberen</button></div></div>}
         {(ready || searchFailed) && (
           <div className="card-b documents-answer">
-            {ready && !search && <p className="documents-lead">Nog niet naar rapporten gezocht.</p>}
+            {ready && !search && <p className="documents-lead">Nog geen documenten opgehaald.</p>}
             {ready && search && <>
               {current && <p className="documents-lead"><ActualiteitLine actualiteit={current} /></p>}
               {actualiteit.status === "error" && <div role="alert">
@@ -1001,14 +1016,14 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
               {causes.length === 1 && <p>{capitalize(causes[0]?.cause ?? "")}.</p>}
               {causes.length > 1 && <p>{causes.map(({ cause, labels }, index) => <span key={cause}>
                 {index > 0 && " "}{capitalize(cause)} (<Labels labels={labels} />).</span>)}</p>}
-              {search.status === "mislukt" && <p>Rapporten zoeken mislukt: {search.reason ?? "onbekende reden"}.</p>}
+              {search.status === "mislukt" && <p>Documenten ophalen mislukt: {search.reason ?? "onbekende reden"}.</p>}
               <p className="documents-use">{used > 0 ? <>Bron voor{" "}
                 <a href="#bevestiging">{count(used, "waarneming", "waarnemingen")} in Bevestiging</a> en voor de tekst
                 van analyse en advies.</> : "Bron voor de tekst van analyse en advies."}</p>
             </>}
             {(searchState.starting || searchState.error || searchState.readError || searchState.running) && (
               <div className="documents-search-status">
-                {searchState.starting && <p role="status">Rapporten zoeken starten…</p>}
+                {searchState.starting && <p role="status">Documenten ophalen starten…</p>}
                 {searchState.error && <p role="alert">{searchState.error}</p>}
                 {searchState.readError && (
                   <div role="alert">
@@ -1022,12 +1037,12 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
             <div>
               <button type="button" className={retry || !search || searchState.running ? "btn-primary" : undefined}
                 disabled={busy || searchState.starting || !searchState.known} onClick={searchState.click}>
-                {retry || searchState.running ? "Opnieuw zoeken" : "Rapporten zoeken"}
+                {retry || searchState.running ? "Opnieuw ophalen" : "Documenten ophalen"}
               </button>
             </div>
           </div>
         )}
-        {exceptions.length > 0 && (
+        {exceptions.length + unaccepted.length > 0 && (
           <ul className="documents-causes" aria-label="Uitzonderingen">
             {exceptions.map(({ document, kind, reason }) => (
               <li key={`${kind}|${document.id}`}>
@@ -1037,6 +1052,12 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
                     onClick={() => kind === "figures" ? readFigures(document) : extract(document)}>
                     {kind === "figures" ? "Opnieuw lezen" : "Opnieuw uitlezen"}</button>
                 )}
+              </li>
+            ))}
+            {unaccepted.map((document) => (
+              <li key={`none|${document.id}`}>
+                <strong>{cellName(document)}: geen waarde aangenomen</strong>: {noneAccepted(document)} afgewezen.{" "}
+                <button type="button" className="btn-sm" onClick={() => openDocument(document)}>Openen</button>
               </li>
             ))}
           </ul>
@@ -1075,20 +1096,6 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
               </tbody>
             </table>
           </div>
-        )}
-        {grid && grid.others.length > 0 && (
-          <p className="documents-others">
-            <strong>Overige documenten</strong>
-            {grid.others.map(({ document, periods }) => (
-              <span key={document.id}>
-                <button type="button" className="link" onClick={() => openDocument(document)}>{document.filename}</button>
-                {" "}<span className="muted">
-                  ({[SOURCE_LABEL[document.source_type], ...periods.map((period) => period.label),
-                    ...(isActive(document) ? [] : ["ingetrokken"])].join(", ")})
-                </span>
-              </span>
-            ))}
-          </p>
         )}
       </section>
       {historicalOpen && historical.status === "error" && (
@@ -1196,8 +1203,31 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
           )}
         </section>
       )}
-      <Fold title="Zoeken in documenten" line={`${withText} documenten met tekst`} reset={visit}>
+      <Fold title="Alle documenten" line={count(all.length, "document", "documenten")} reset={visit}>
         <DocumentSearch securityId={securityId} onOpen={openHit} onLocked={() => locked.current()} />
+        {all.length > 0 && (
+          <div className="table-box">
+            <table className="table" aria-label="Alle documenten">
+              <thead>
+                <tr><th scope="col">Document</th><th scope="col">Soort</th><th scope="col">Perioden</th><th scope="col">Cijfers</th></tr>
+              </thead>
+              <tbody>
+                {all.map((document) => (
+                  <tr key={document.id}>
+                    <td>
+                      <button type="button" className="link" aria-current={reading === document.id ? "true" : undefined}
+                        onClick={() => openDocument(document)}>{document.filename}</button>
+                      {!isActive(document) && <> <Badge>ingetrokken</Badge></>}
+                    </td>
+                    <td>{SOURCE_LABEL[document.source_type]}</td>
+                    <td className="mono">{document.periods.map((period) => period.label).join(", ")}</td>
+                    <td>{document.figures ? figuresFound(document.figures) : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Fold>
     </section>
   );

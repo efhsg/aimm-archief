@@ -68,7 +68,7 @@ usd             ja  18-analysescherm,analysescherm-ruwe-weergave,06-modelzone-ge
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
 web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
 documentverwijderen ja document-volledig-verwijderen,05-tegenhouderlabels                 -
-documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten,37-bevestiging-waarop-een-begrip-wacht,38-leesversie-documentcijfers -
+documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten,37-bevestiging-waarop-een-begrip-wacht,38-leesversie-documentcijfers,12-documenten-lijst-en-cijfers -
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie

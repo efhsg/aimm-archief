@@ -1615,31 +1615,6 @@ button.mark-cell[aria-current="true"] {
   margin-top: var(--s2);
 }
 
-.documents-others {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1) var(--s3);
-  margin: 0;
-  padding: var(--s3) var(--s5);
-  border-top: 1px solid var(--border-subtle);
-  font-size: var(--fs-2);
-}
-
-.documents-others > strong {
-  color: var(--text-2);
-}
-
-.documents-others > span {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.documents-others button.link {
-  max-width: 100%;
-  font-family: var(--font-mono);
-  overflow-wrap: anywhere;
-}
-
 /* Een lange bestandsnaam zonder spaties breekt af in plaats van de pagina te verbreden. */
 .reader-title {
   min-width: 0;

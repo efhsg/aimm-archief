@@ -85,3 +85,46 @@ Volgens [design.md](design.md):
 
 Een nieuwe API-route of een nieuw API-veld; de lezer zelf; Bevestiging; de cijferlezing uit HTML (bugfix
 `html-tabelcijfers`); de namen in de API, de CLI en de code (`report-searches`).
+
+## Reparatie
+
+**Oorzaak:** zoals onder Oorzaak: de schermteksten volgden de taaknaam "Rapporten zoeken"; de documenten zelf
+stonden alleen verspreid over raster en Overige documenten; `exception()` kende geen figure-run die `gereed` is met
+0 aangenomen en ≥ 1 afgewezen.
+
+**Wijziging** (`frontend/src/components/security-documents.tsx`):
+
+1. Schermteksten, Te doen en de bevestigingsvraag zeggen documenten en ophalen: **Documenten ophalen**,
+   **Opnieuw ophalen**, "Nog geen documenten opgehaald.", "Documenten ophalen mislukt: {reden}.", "Documenten
+   ophalen starten…", "{Provider} zoekt documenten…". API- en codenamen blijven.
+2. `noneAccepted()` geeft het aantal afgewezen waarden bij een actief document waarvan de laatste figure-run
+   `gereed` is met 0 aangenomen; `exception()` maakt daarvan "!" met "geen waarde aangenomen ({r} afgewezen)".
+   De uitzonderingenlijst krijgt per zo'n document de regel met **Openen** (opent de lezer). `failures()` en dus
+   Te doen blijven ongewijzigd.
+3. De Fold heet **Alle documenten** met "{n} documenten" (`count`, enkelvoud bij 1). Onder het zoekveld staat
+   een tabel in een `table-box` (`allDocuments()`: nieuwste periode-einde eerst, dan op bestandsnaam; zonder
+   periode achteraan), met naam als link naar de lezer, badge `ingetrokken`, soort, perioden in mono en
+   `figuresFound()`: de tekst van `figuresText()` zonder tijdstip; `figuresText()` gebruikt die nu zelf.
+4. `others` in `periodGrid()`, de regel Overige documenten en de CSS `.documents-others` zijn weg.
+
+`scripts/verify-ahold-keten-live.sh`: de tabelregel `documententaak` noemt nu ook map
+`12-documenten-lijst-en-cijfers`; de stap zelf is ongewijzigd.
+
+**Bewijs:** geen nieuwe test (presentatie, zie Acceptatie). `tsc --noEmit` en `eslint` op
+`security-documents.tsx` gaven geen meldingen; `sh -n` op het verify-script slaagde. Er zijn geen tests gedraaid.
+
+### Herstelronde R1
+
+- **R1-F1** (geschonden: Gewenst gedrag 4, het raster blijft zoals in bugfix 10). `extract()` werkt alleen de
+  extractie bij; de oude figure-run bleef staan, en de vroege return van "geen waarde aangenomen" verdrong
+  "extractie bezig" en "uitlezen mislukt". Herstel: de controle staat nu als laatste in `exception()`, en
+  `noneAccepted()` telt alleen bij een extractie die `gereed` is. Zo krijgt ook de regel onder het antwoordblok
+  geen oude uitkomst bij een nieuwe of mislukte extractie.
+- **R1-F2** (geschonden: Gewenst gedrag 3 en 5, de regel hoort bij een "!" in het raster). `unaccepted` neemt
+  nu alleen de documenten in de vakjes van het raster (`grid.shown`), elk één keer; zonder zoekrun is het
+  raster leeg en staat er dus geen regel.
+- **R1-F3** niet gewijzigd: de regels voor `.documents-others` horen alleen bij de vervallen regel Overige
+  documenten; terugzetten laat dode CSS achter. `globals.css` is deel van de frontendmodule.
+
+**Bewijs:** geen nieuwe test (presentatie). `tsc --noEmit` en `eslint` op `security-documents.tsx`: exit 0,
+geen meldingen. Er zijn geen tests gedraaid.
