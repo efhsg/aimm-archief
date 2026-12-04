@@ -924,14 +924,25 @@ def start_figure_run(
         return evidence.start_figure_run(security_id, document_id, provider, now)
 
 
-def start_outdated_figure_runs(
-    open_evidence: OpenEvidence, security_id: UUID, provider: FigureProvider, now: datetime
-) -> tuple[FigureRun, ...]:
-    """Cijfers bijwerken: zet in één korte transactie een figure-run op `bezig` voor elk
-    verouderd document van dit aandeel. De aanroeper draait ze daarna na elkaar met
-    `run_figure_run`."""
+def outdated_figure_documents(open_evidence: OpenEvidence, security_id: UUID) -> tuple[UUID, ...]:
+    """Cijfers bijwerken: de verouderde documenten van dit aandeel, in een korte
+    leestransactie."""
     with open_evidence() as evidence:
-        return evidence.start_outdated_figure_runs(security_id, provider, now)
+        return evidence.outdated_figure_documents(security_id)
+
+
+def start_outdated_figure_run(
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    document_id: UUID,
+    provider: FigureProvider,
+    now: datetime,
+) -> FigureRun | None:
+    """Cijfers bijwerken: zet in een korte transactie een figure-run op `bezig` voor dit
+    document als het nog verouderd is; anders None. De aanroeper draait hem met
+    `run_figure_run` voordat hij het volgende document start."""
+    with open_evidence() as evidence:
+        return evidence.start_outdated_figure_run(security_id, document_id, provider, now)
 
 
 class FigureRunRecovery:

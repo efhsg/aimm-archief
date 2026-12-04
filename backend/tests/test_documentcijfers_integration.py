@@ -16,7 +16,7 @@ en een waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen. Bij 
 start zonder `AIMM_AI_PROVIDER`.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,7 +27,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import make_url
 from test_waarneming_integration import _HEADERS, _calendar, _client, _documents, _security, _upload
 
-from aimm.application import use_cases
+from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.contracts import (
@@ -58,9 +58,11 @@ class ScriptedReader:
     def __init__(self) -> None:
         self.script: list[FigureReading | Exception] = []
         self.requests: list[FigureRequest] = []
+        self.on_read: Callable[[], None] = lambda: None
 
     def read(self, request: FigureRequest) -> FigureReading:
         self.requests.append(request)
+        self.on_read()
         found = self.script.pop(0)
         if isinstance(found, Exception):
             raise found
@@ -302,3 +304,26 @@ def test_naamcontrole_een_rapport_van_een_andere_onderneming_levert_geen_waarnem
     assert len(reader.requests) == 1
     assert reader.requests[0].company
     assert _automatic(runtime, security_id) == []
+
+
+def test_cijfers_bijwerken_zet_alleen_het_document_dat_gelezen_wordt_op_bezig(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R1-F1: na een hogere leesversie leest `aimm cijfers bijwerken` de verouderde documenten
+    # één voor één; het tweede staat nog niet op `bezig` terwijl het eerste wordt gelezen.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script += [_values(), _values()]
+    documents = (_upload(client, security_id, _TEXT), _upload(client, security_id, _LEASE_TEXT))
+    assert [_figures(client, security_id, d)["status"] for d in documents] == ["gereed"] * 2
+
+    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    monkeypatch.setenv("AIMM_AI_PROVIDER", reader.provider)
+    seen: list[list[object]] = []
+    reader.on_read = lambda: seen.append(
+        [_figures(client, security_id, d)["status"] for d in documents]
+    )
+    reader.script += [_values(), _values()]
+    assert cli.update_figures(runtime) == 0
+    assert sorted(seen) == [["bezig", "gereed"], ["gereed", "bezig"]]
+    assert [_figures(client, security_id, d)["status"] for d in documents] == ["gereed"] * 2

@@ -3073,26 +3073,26 @@ class Evidence:
             document_id, uuid4(), provider, CATALOG_VERSION, FIGURE_READ_VERSION, now
         )
 
-    def start_outdated_figure_runs(
-        self, security_id: UUID, provider: FigureProvider, now: datetime
-    ) -> tuple[FigureRun, ...]:
-        """Cijfers bijwerken na een nieuwe catalogus- of leesversie: een figure-run voor elk
-        verouderd document van dit aandeel (`outdated_figure_documents`), onder de exclusieve
-        documentlock; daaronder beslissen het document en zijn runs opnieuw gelezen."""
-        runs = self._store.figure_run_versions(security_id)
-        started: list[FigureRun] = []
-        for document_id in outdated_figure_documents(self._store.documents(security_id), runs):
-            document = self._store.lock_document(security_id, document_id, exclusive=True)
-            if document is None or not outdated_figure_documents(
-                (document,), self._store.figure_run_versions(security_id)
-            ):
-                continue
-            started.append(
-                self._store.start_figure_run(
-                    document.id, uuid4(), provider, CATALOG_VERSION, FIGURE_READ_VERSION, now
-                )
-            )
-        return tuple(started)
+    def outdated_figure_documents(self, security_id: UUID) -> tuple[UUID, ...]:
+        """De verouderde documenten van dit aandeel (`outdated_figure_documents`); leest alleen."""
+        return outdated_figure_documents(
+            self._store.documents(security_id), self._store.figure_run_versions(security_id)
+        )
+
+    def start_outdated_figure_run(
+        self, security_id: UUID, document_id: UUID, provider: FigureProvider, now: datetime
+    ) -> FigureRun | None:
+        """Cijfers bijwerken na een nieuwe catalogus- of leesversie: een figure-run op `bezig`
+        voor dit document als het onder de exclusieve documentlock nog verouderd is; anders
+        None. Per document, zodat alleen het document dat gelezen wordt op `bezig` staat."""
+        document = self._store.lock_document(security_id, document_id, exclusive=True)
+        if document is None or not outdated_figure_documents(
+            (document,), self._store.figure_run_versions(security_id)
+        ):
+            return None
+        return self._store.start_figure_run(
+            document.id, uuid4(), provider, CATALOG_VERSION, FIGURE_READ_VERSION, now
+        )
 
     def interrupt_figure_runs(self, started_before: datetime, now: datetime) -> int:
         """Na de start van het API-proces: een run op `bezig` die vóór `started_before` (de

@@ -354,11 +354,12 @@ _RECOVERY_PAUSE_SECONDS = 10.0
 
 def update_figures(runtime: Runtime) -> int:
     """`aimm cijfers bijwerken`: per aandeel een figure-run voor elk verouderd document, na
-    elkaar met `run_figure_run`. Zonder `AIMM_AI_PROVIDER` start niets.
+    elkaar: een document gaat pas op `bezig` als de run van het vorige is afgehandeld.
+    Zonder `AIMM_AI_PROVIDER` start niets.
 
-    Zoals de bulkherlezing van de API: een run die niet vast te leggen is, gaat naar
-    `FigureRunRecovery` en de volgende run gaat door. Dat register leeft alleen in dit
-    proces; de opdracht eindigt daarom pas als de afgebroken runs op `mislukt` staan.
+    Een run die niet vast te leggen is, gaat naar `FigureRunRecovery` en de volgende run gaat
+    door. Dat register leeft alleen in dit proces; de opdracht eindigt daarom pas als de
+    afgebroken runs op `mislukt` staan.
     """
     if not os.environ.get("AIMM_AI_PROVIDER"):
         print("Cijfers bijwerken: AIMM_AI_PROVIDER is niet gezet; er is niets gestart")
@@ -366,11 +367,22 @@ def update_figures(runtime: Runtime) -> int:
     failed = False
     try:
         for security in use_cases.list_securities(runtime.securities):
-            started = use_cases.start_outdated_figure_runs(
-                runtime.evidence, security.id, runtime.figure_reader.provider, datetime.now(UTC)
+            outdated = use_cases.outdated_figure_documents(runtime.evidence, security.id)
+            print(
+                f"Cijfers bijwerken {security.symbol}: {len(outdated)} document(en) verouderd",
+                flush=True,
             )
-            print(f"Cijfers bijwerken {security.symbol}: {len(started)} run(s) gestart", flush=True)
-            for run in started:
+            for document_id in outdated:
+                # Eén run tegelijk op `bezig`: het volgende document start pas na deze uitkomst.
+                run = use_cases.start_outdated_figure_run(
+                    runtime.evidence,
+                    security.id,
+                    document_id,
+                    runtime.figure_reader.provider,
+                    datetime.now(UTC),
+                )
+                if run is None:
+                    continue
                 try:
                     use_cases.run_figure_run(
                         runtime.securities,
