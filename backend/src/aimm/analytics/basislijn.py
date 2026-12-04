@@ -1,9 +1,9 @@
 """Jaarverhoudingen uit één afgesloten snapshotboekjaar, zonder analistenoordeel."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Context, Decimal, InvalidOperation, localcontext
-from typing import Literal
+from typing import Literal, cast
 
 from aimm.analytics.kasbrug import leaserente_in_leasebetalingen
 from aimm.analytics.run_contracts import Document, Json, SnapshotGetal, SnapshotInvoer
@@ -47,6 +47,10 @@ class Openingsdatum:
             return voorraad.waarde + vorderingen.waarde - leveranciers.waarde
 
 
+# Zoals Evidence: een kwartaalsleutel tot 31 dagen na het boekjaareinde beschrijft dat einde.
+Q4_MARGE = timedelta(days=31)
+
+
 def openingsdatum(snapshot: SnapshotInvoer) -> Openingsdatum:
     """De kwartaalbalans die Evidence op de peildatum zette (vijf posten met één
     kwartaaldatum in de bron), anders het laatste boekjaareinde met zijn eenduidige posten."""
@@ -66,15 +70,18 @@ def openingsdatum(snapshot: SnapshotInvoer) -> Openingsdatum:
                 gevonden[begrip] = items[0]
         return gevonden
 
-    if einde is not None and einde < snapshot.peildatum:
-        kwartaal = posten(snapshot.peildatum, kwartaal=True)
-        datums = {v.handelsdatum for v in kwartaal.values()}
-        if len(kwartaal) == len(OPENINGSPOSTEN) and len(datums) == 1:
-            return Openingsdatum(datums.pop(), "kwartaal", kwartaal, None)
     # Elke opening op een bekend boekjaareinde draagt haar reden (spec 33, resultaat 3).
     reden = None
     if einde is not None and einde < snapshot.peildatum:
         reden = snapshot.opening_reden or "het snapshot heeft geen EODHD-kwartaalbalans"
+        kwartaal = posten(snapshot.peildatum, kwartaal=True)
+        datums = {v.handelsdatum for v in kwartaal.values()}
+        if len(kwartaal) == len(OPENINGSPOSTEN) and len(datums) == 1:
+            dag = cast(date, datums.pop())
+            if dag > einde + Q4_MARGE:
+                return Openingsdatum(dag, "kwartaal", kwartaal, None)
+            # Een bestaand snapshot met de Q4-sleutel van een 52/53-weeks boekjaar.
+            reden = f"de EODHD-kwartaalsleutel {dag} beschrijft het boekjaareinde {einde}"
     elif einde is not None:
         reden = "de peildatum is het boekjaareinde"
     jaar = {} if einde is None else posten(einde, kwartaal=False)

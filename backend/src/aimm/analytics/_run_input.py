@@ -324,38 +324,18 @@ def _jaaromzet(snapshot: SnapshotInvoer) -> SnapshotGetal | None:
     return jaar[0] if len(jaar) == 1 else None
 
 
-def _kies_jaaromzet(
-    opening: Document,
-    item: SnapshotGetal | None,
-    herkomst: Document,
-    bron: tuple[SnapshotGetal | None, str | None],
-    fouten: list[str],
-) -> None:
-    """Na de validatie: de omzet van het laatste boekjaar met haar eigen herkomst, ook tegenover
-    een geldig getal van de agent of een geldige verwijzing naar een ander begrip of jaar.
-    Ongeldige invoer (`null`, nul, negatief of een ontbrekende verwijzing) blijft een fout,
-    getoetst op de oorspronkelijke, zo nodig opgeloste invoer. `bron` is de waarneming waarnaar
-    de invoer verwees (of None) en haar reden; die reden blijft alleen als dat dezelfde
-    waarneming is."""
-    if item is None or any(f.startswith("opening.omzet") for f in fouten):
-        return
-    try:
-        eigen = _decimaal(opening.get("omzet"), "opening.omzet")
-    except ValueError as fout:
-        fouten.append(str(fout))
-        return
-    if eigen <= 0:
-        fouten.append("opening.omzet moet positief zijn")
-        return
-    verwezen, reden = bron
+def _vul_omzet_in(opening: Document, snapshot: SnapshotInvoer, herkomst: Document) -> list[str]:
+    """Een weggelaten omzet is `netto_omzet` van het laatste boekjaar met haar herkomst; een
+    agentwaarde blijft staan en lost op zoals elke andere openingspost."""
+    item = _jaaromzet(snapshot)
+    if "omzet" in opening or item is None:
+        return []
     opening["omzet"] = item.waarde
-    gegevens: Document = {
+    herkomst["opening.omzet"] = {
         "verwijzing": {"snapshot": "netto_omzet", "periode": item.periode},
         **item.herkomst,
     }
-    if verwezen == item and reden is not None:
-        gegevens["reden"] = reden
-    herkomst["opening.omzet"] = gegevens
+    return ["opening.omzet"]
 
 
 def _vul_opening_in(
@@ -456,12 +436,10 @@ def _vul_in(
     fouten: list[str] = []
     herkomst: Document = {pad: {"reden": reden} for pad, reden in redenen.items()}
     start = openingsdatum(snapshot)
-    jaaromzet = _jaaromzet(snapshot)
     openingsveld = _vul_opening_in(waarden, opening, start, herkomst)
     gevuld = cast(list[Json], openingsveld["posten"])
-    # Spec 33: de omzetinvoer wordt eerst gevalideerd; daarna wijkt zij voor de jaaromzet.
-    opgelost: dict[str, SnapshotGetal] = {}
-    for pad in [p for p in _EENHEDEN if p not in gevuld]:
+    klaar = [*gevuld, *_vul_omzet_in(opening, snapshot, herkomst)]
+    for pad in [p for p in _EENHEDEN if p not in klaar]:
         object_, veld = (waarden, pad) if pad == "p0" else (opening, pad.removeprefix("opening."))
         waarde = object_.get(veld)
         reden = redenen.get(pad)
@@ -478,7 +456,6 @@ def _vul_in(
         item = _vind(waarde, snapshot, pad, fouten)
         if item is None:
             continue
-        opgelost[pad] = item
         object_[veld] = item.waarde
         gegevens: Document = {"verwijzing": waarde, **item.herkomst}
         if reden is not None:
@@ -492,8 +469,6 @@ def _vul_in(
                 waarden["peildatum"] = dag
                 herkomst["peildatum"] = gegevens
         herkomst[pad] = gegevens
-    bron = (opgelost.get("opening.omzet"), redenen.get("opening.omzet"))
-    _kies_jaaromzet(opening, jaaromzet, herkomst, bron, fouten)
     _terugvalvoorbehoud(waarden, start, gevuld, herkomst)
     if fouten:
         raise ValueError("\n".join(fouten))
@@ -630,6 +605,8 @@ def los_op(
         raise ValueError("kasbrugafwijking vereist een waarde met een reden")
     aanvullend["historie"] = list(snapshot.historie)
     invoer = rekeninvoer(waarden)
+    if invoer.opening.omzet <= 0:
+        raise ValueError("opening.omzet moet positief zijn")
     if houdgrens is not None and not 0 <= houdgrens <= invoer.q:
         raise ValueError("houdgrens moet tussen 0 en q liggen")
     if invoer.ev_posten is None and any(
