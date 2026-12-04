@@ -278,7 +278,7 @@ def _ouderkansen(ouder: Run) -> tuple[dict[str, Decimal], dict[str, Decimal]]:
     return per_rol(_ouderwaarde(ouder, "scenarios")), per_rol(ouder.uitvoer.get("scenarios"))
 
 
-# Gelijke genormaliseerde kans: hooguit afrondingsverschil van de rekenprecisie.
+# Gelijke genormaliseerde kans: hooguit dit relatieve afrondingsverschil van de rekenprecisie.
 _KANSTOLERANTIE = Decimal("1e-12")
 
 
@@ -295,9 +295,17 @@ def _gewijzigde_kansen(
     gewijzigd = {
         rol: kans
         for rol, kans in nieuw.items()
-        if rol not in genormaliseerd or abs(kans - genormaliseerd[rol]) > _KANSTOLERANTIE
+        if rol not in genormaliseerd or not _gelijke_kans(kans, genormaliseerd[rol])
     }
     return gewijzigd, sum(invoer.values(), Decimal(0))
+
+
+def _gelijke_kans(nieuw: Decimal, oud: Decimal) -> bool:
+    """Gelijk op afronding van de rekenprecisie na, relatief aan de grootste kans; een
+    overgang tussen een positieve kans en exact nul is altijd een wijziging (R3-F1)."""
+    if (nieuw == 0) != (oud == 0):
+        return False
+    return abs(nieuw - oud) <= _KANSTOLERANTIE * max(abs(nieuw), abs(oud))
 
 
 def uitgangspunten(

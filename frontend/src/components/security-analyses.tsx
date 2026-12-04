@@ -1019,7 +1019,7 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
     return Number(value) > 0 && Number(value) <= 1 ? value : null;
   };
   const nieuwQ = normGetal("q", normWaarde("q"));
-  const nieuweHoud = normWaarde("houdgrens") === "" ? null : normGetal("houdgrens", normWaarde("houdgrens"));
+  const nieuweHoud = normWaarde("houdgrens").trim() === "" ? null : normGetal("houdgrens", normWaarde("houdgrens"));
   const houdFout = nieuwQ !== null && nieuweHoud !== null && Number(nieuweHoud) > Number(nieuwQ);
   const kansFout = kansRollen.some(([rol]) => ongeldig(kansWaarde(rol))) ||
     kansRollen.every(([rol]) => Number(fraction(kansWaarde(rol)) ?? 0) === 0);
@@ -1028,7 +1028,10 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
     return waarde !== undefined && !(key === "houdgrens" && waarde.trim() === "" && oudNorm(key) === null) && normGetal(key, waarde) === null;
   });
   const redenFout = changed && !reden.trim();
-  const geldig = nieuwQ !== null && !houdFout && (normWaarde("houdgrens") === "" || nieuweHoud !== null);
+  // Een lege houdgrens is alleen geldig als de ouder er geen heeft; anders geldt dezelfde
+  // ongeldigheid als in het formulier en blijft de laatste geldige schaal staan (R3-F3).
+  const houdLeeg = normWaarde("houdgrens").trim() === "";
+  const geldig = nieuwQ !== null && !houdFout && (houdLeeg ? oudNorm("houdgrens") === null : nieuweHoud !== null);
   if (geldig && (lastValid?.q !== nieuwQ || lastValid.hold !== nieuweHoud)) setLastValid({ q: nieuwQ, hold: nieuweHoud });
   const scale = geldig ? { q: nieuwQ, hold: nieuweHoud } : lastValid;
   const som = kansRollen.reduce((total, [rol]) => total + Number(fraction(kansWaarde(rol)) ?? 0), 0);
@@ -1113,7 +1116,7 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
             rows={normVelden.map(([norm, naam]) => {
               const oud = oudNorm(norm);
               const waarde = normWaarde(norm);
-              const leeg = norm === "houdgrens" && waarde === "" && oud === null;
+              const leeg = norm === "houdgrens" && waarde.trim() === "" && oud === null;
               const fout = !leeg && normGetal(norm, waarde) === null ? "Geef een percentage boven 0 en hoogstens 100." :
                 norm === "houdgrens" && houdFout && nieuwQ !== null ? `De houdgrens mag niet boven de koopnorm van ${formatPercent(nieuwQ)} liggen.` : undefined;
               return { key: norm, cells: [<>{naam}{norm === "q" && <small className="muted"> nominaal, vóór belasting en kosten

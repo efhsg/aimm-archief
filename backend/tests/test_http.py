@@ -139,6 +139,16 @@ def test_first_analysis_without_body_reaches_the_use_case() -> None:
     assert session.post(path).status_code == 403
     text = {"Origin": _ORIGIN, "Content-Type": "text/plain"}
     assert session.post(path, content='{"horizon": 3}', headers=text).status_code == 415
+    # Aantoonbaar leeg (Content-Length 0) is weglating, ook met een ander Content-Type.
+    form = {
+        "Origin": _ORIGIN,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "0",
+    }
+    assert session.post(path, content=b"", headers=form).status_code == 503
+    assert (
+        session.post(path, content=b"", headers=form | {"Origin": "http://evil"}).status_code == 403
+    )
 
 
 def test_an_invalid_or_forged_credential_gives_401() -> None:

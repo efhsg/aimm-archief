@@ -1124,13 +1124,13 @@ def _unauthorized() -> HTTPException:
 
 
 def _heeft_body(request: Request) -> bool:
-    """Of de request een body meestuurt, af te lezen aan de headers (vóór bodyparsing)."""
+    """Of de request een niet-lege body meestuurt, af te lezen aan de headers (vóór
+    bodyparsing). Content-Length 0 is leeg, ongeacht het Content-Type; een lengte die geen
+    getal is of een overdracht in delen telt als body."""
+    if "Transfer-Encoding" in request.headers:
+        return True
     lengte = request.headers.get("Content-Length", "").strip()
-    return (
-        "Transfer-Encoding" in request.headers
-        or "Content-Type" in request.headers
-        or (lengte not in {"", "0"})
-    )
+    return lengte != "" and (not lengte.isdigit() or int(lengte) > 0)
 
 
 class _Access:

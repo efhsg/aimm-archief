@@ -487,4 +487,43 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     assert not any(pad.endswith(".gewicht") for pad in herkomst)
     assert run.aannames["scenarios"] == ouderrun.aannames["scenarios"]
     assert herkomst["q"] == {"bron": "eigenaar", "reden": "Alleen de koopnorm."}
+    # R3-F1: van een ouder met 1/1/1/1e-13 naar 1/1/1/0. De overgang naar exact nul is een
+    # wijziging: de negatieve kans wordt 0 met de reden van de eigenaar, de kern rekent met
+    # de gevraagde verdeling en het verwachte rendement is beschikbaar.
+    klein = post(
+        body
+        | {
+            "reden": "Negatief scenario bijna uitgesloten.",
+            "kansen": {"positief": 1, "basis": 1, "tegenvaller": 1, "negatief": "1e-13"},
+            "normen": None,
+        }
+    )
+    assert klein.status_code == 201, klein.text
+    reden = "Negatief scenario uitgesloten."
+    nul = post(
+        body
+        | {
+            "ouder_id": klein.json()["id"],
+            "reden": reden,
+            "kansen": {"positief": 1, "basis": 1, "tegenvaller": 1, "negatief": 0},
+            "normen": None,
+        }
+    )
+    assert nul.status_code == 201, nul.text
+    with runtime.dossier() as dossier:
+        run = dossier.analytics.toon(UUID(nul.json()["id"]))
+    gewichten = {
+        s["rol"]: s["gewicht"] for s in cast(list[dict[str, Any]], run.uitvoer["scenarios"])
+    }
+    assert gewichten["negatief"] == 0
+    assert all(_binnen(gewichten[r], Decimal(1) / 3) for r in gewichten if r != "negatief")
+    herkomst = cast(dict[str, Any], run.opgeloste_invoer["herkomst"])
+    assert herkomst["scenarios[negatief].gewicht"] == {"bron": "eigenaar", "reden": reden}
+    assert nul.json()["irr"].get("waarde") is not None, nul.json()["irr"]
+    detail = client.get(f"{pad}/{nul.json()['id']}", headers=_HEADERS).json()
+    negatief = next(
+        v for v in detail["invoerverschillen"] if v["pad"] == "scenarios[negatief].gewicht"
+    )
+    assert Decimal(negatief["oud"]["waarde"]) > 0 and Decimal(negatief["nieuw"]["waarde"]) == 0
+    assert negatief["nieuw"]["reden"] == reden
     assert _rij(url, ouder) == ouder_voor
