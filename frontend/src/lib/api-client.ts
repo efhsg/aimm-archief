@@ -25,6 +25,7 @@ export type DocumentSourceType = DocumentInfo["source_type"];
 export type DocumentExtraction = components["schemas"]["ExtractionResponse"];
 export type FigureRun = components["schemas"]["FigureRunResponse"];
 export type ReportSearch = components["schemas"]["ReportSearchResponse"];
+export type OpenPeriod = components["schemas"]["OpenPeriodResponse"];
 type ReportCandidate = components["schemas"]["ReportCandidateResponse"];
 export type DocumentOrigin = components["schemas"]["DocumentOriginResponse"];
 export type PassageSearch = components["schemas"]["PassageSearchResponse"];
@@ -641,8 +642,9 @@ function parseDocument(value: unknown): DocumentInfo {
     const extraction = value.extraction === null ? null : parseExtraction(value.extraction);
     const origins = value.origins.map(parseOrigin);
     const figures = value.figures === null ? null : parseFigureRun(value.figures);
+    const periods = list(value.periods, parseReportPeriod);
     return { id, security_id, filename, media_type, size_bytes, sha256, added_at,
-      source_type, source_description, extraction, withdrawn_at, origins, figures };
+      source_type, source_description, extraction, withdrawn_at, origins, figures, periods };
   }
   throw unexpected();
 }
@@ -783,6 +785,19 @@ const REPORT_OUTCOMES: readonly ReportCandidate["outcome"][] = [
 ];
 const REPORT_PERIOD_KINDS: readonly ReportSearch["periods"][number]["kind"][] = ["boekjaar", "kwartaal"];
 
+function parseReportPeriod(value: unknown): ReportSearch["periods"][number] {
+  const period = record(value);
+  return { kind: pick(REPORT_PERIOD_KINDS, period.kind), label: text(period.label),
+    start: text(period.start), end: text(period.end) };
+}
+
+function parseReportCandidate(value: unknown): ReportCandidate {
+  const candidate = record(value);
+  return { url: text(candidate.url), period: text(candidate.period),
+    outcome: pick(REPORT_OUTCOMES, candidate.outcome), reason: nullableText(candidate.reason),
+    document_id: nullableText(candidate.document_id) };
+}
+
 function parseReportSearch(value: unknown): ReportSearch {
   const item = record(value);
   return {
@@ -790,17 +805,8 @@ function parseReportSearch(value: unknown): ReportSearch {
     provider: pick(FIGURE_PROVIDERS, item.provider), started_at: text(item.started_at),
     finished_at: nullableText(item.finished_at), reason: nullableText(item.reason),
     cli_version: nullableText(item.cli_version), model: nullableText(item.model),
-    periods: list(item.periods, (entry) => {
-      const period = record(entry);
-      return { kind: pick(REPORT_PERIOD_KINDS, period.kind), label: text(period.label),
-        start: text(period.start), end: text(period.end) };
-    }),
-    candidates: list(item.candidates, (entry) => {
-      const candidate = record(entry);
-      return { url: text(candidate.url), period: text(candidate.period),
-        outcome: pick(REPORT_OUTCOMES, candidate.outcome), reason: nullableText(candidate.reason),
-        document_id: nullableText(candidate.document_id) };
-    }),
+    periods: list(item.periods, parseReportPeriod),
+    candidates: list(item.candidates, parseReportCandidate),
   };
 }
 
@@ -818,6 +824,15 @@ export async function startReportSearch(securityId: string, signal: AbortSignal)
 export async function latestReportSearch(securityId: string, signal: AbortSignal): Promise<ReportSearch | null> {
   const body = await requestJson(`${reportSearchesPath(securityId)}/latest`, signal);
   return body === null ? null : parseReportSearch(body);
+}
+
+// Elke ooit gevraagde periode zonder actief document, met de laatste kandidaat; nieuwste eerst.
+export async function listOpenPeriods(securityId: string, signal: AbortSignal): Promise<OpenPeriod[]> {
+  return list(await requestJson(`${reportSearchesPath(securityId)}/open-periods`, signal), (entry) => {
+    const item = record(entry);
+    return { ...parseReportPeriod(item),
+      candidate: item.candidate === null ? null : parseReportCandidate(item.candidate) };
+  });
 }
 
 // De bestaande route nummert zowel fysieke PDF-pagina's als tekstpassages vanaf 1.

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DocumentDelete } from "@/components/document-delete";
 import { DocumentReader } from "@/components/document-reader";
 import { conceptName, type PartReport } from "@/components/dossier-overview";
-import { Badge, Empty, Loading, Question, StatusLine, formatDateTime, type Ask } from "@/components/ui";
+import { Badge, Empty, Fold, Loading, Question, formatDateTime, type Ask } from "@/components/ui";
 
 import {
   addDocument,
@@ -14,6 +14,7 @@ import {
   isUnauthorized,
   latestReportSearch,
   listDocuments,
+  listOpenPeriods,
   searchPassages,
   setDocumentSource,
   SOURCE_TYPES,
@@ -21,21 +22,22 @@ import {
   startAllFigures,
   startFigures,
   startReportSearch,
-  type DocumentExtraction,
   type DocumentInfo,
   type PassageHit,
   type PassageSearch,
   type DocumentSource,
   type DocumentSourceType,
   type FigureRun,
+  type OpenPeriod,
   type ReportSearch,
 } from "@/lib/api-client";
 
 type ListState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  // `read`: de verversing waaruit de lijst komt; een nieuwere maakt de lijst oud.
-  | { status: "ready"; documents: DocumentInfo[]; read: number };
+  // `read`: de verversing waaruit de lijst komt; een nieuwere maakt de lijst oud. `open`: de
+  // gevraagde perioden zonder actief document, nieuwste eerst.
+  | { status: "ready"; documents: DocumentInfo[]; open: OpenPeriod[]; read: number };
 
 type Action = { status: "idle" } | { status: "busy"; label: string } |
   { status: "done"; message: string } | { status: "error"; message: string };
@@ -152,40 +154,12 @@ function showExtractionLabel(document: DocumentInfo): boolean {
     (document.media_type === "application/pdf" && (extraction.empty_count ?? 0) > 0);
 }
 
-// Badge voor de extractiestatus; de tekst ernaast blijft de uitleg.
-const EXTRACTION_BADGE: Record<DocumentExtraction["status"], string> = {
-  gereed: "extractie gereed", bezig: "extractie bezig", geen_tekst: "geen tekst", mislukt: "mislukt",
-};
-
 // Cijfers uit documenten (documentcijfers): alleen bij een jaarverslag of kwartaalbericht.
 function readsFigures(document: DocumentInfo): boolean {
   return document.source_type === "jaarverslag" || document.source_type === "kwartaalbericht";
 }
 
 const PROVIDER_NAMES: Record<FigureRun["provider"], string> = { codex: "Codex", claude: "Claude" };
-
-function figuresLabel(document: DocumentInfo): string | null {
-  const run = document.figures;
-  if (!run) return null;
-  // Welke provider en welk model lazen; het model is er pas na een uitgevoerde beurt.
-  const reader = `${PROVIDER_NAMES[run.provider]}${run.model ? `, ${run.model}` : ""}`;
-  switch (run.status) {
-    case "bezig":
-      return `Cijfers lezen met ${reader}… (gestart ${formatDateTime(run.started_at)})`;
-    case "gereed":
-      return `Cijfers (${reader}): ${run.accepted ?? 0} geaccepteerd, ${run.rejected ?? 0} afgewezen`;
-    case "mislukt":
-      return `Cijfers lezen met ${reader} mislukt: ${run.reason ?? "onbekende reden"}`;
-  }
-}
-
-// Wat dit onderdeel aan Te doen doorgeeft: documenten waarvan de extractie mislukt is.
-function report(documents: DocumentInfo[]): PartReport {
-  return { points: documents.filter((item) => item.extraction?.status === "mislukt").map((item) => ({
-    key: `documenten|${item.id}`, part: "documenten", what: item.filename, mono: true, status: "mislukt",
-    reason: `Uitlezen mislukt: ${item.extraction?.reason ?? "onbekende reden"}`,
-  })) };
-}
 
 // Alleen een http(s)-adres wordt een link; de API weigert andere al bij het toevoegen.
 function isWebUrl(value: string): boolean {
@@ -273,46 +247,204 @@ function DocumentSearch({ securityId, onOpen, onLocked }: {
   );
 }
 
-// Documenten in het dossier: toevoegen met brontype (bestand of URL), lijst (nieuwste eerst), brontype
-// corrigeren, ophalen als download, de tekstextractie met status en opnieuw starten, en
-// verwijderen na bevestiging, ook bij een ingetrokken document. Houdt een keuze, snapshot of
-// citaat het tegen, dan trekt de API het in: het blijft staan en te lezen.
-// De bestandsnaam opent een document: dan staan de acties erbij en, na het uitlezen, de lezer.
-// Downloaden bewaart het document als bestand; het opent nooit als pagina.
-// Rapporten zoeken (rapporten-zoeken): de status van de laatste zoekrun in één regel.
-function reportSearchLabel(search: ReportSearch): string {
-  const finder = `${PROVIDER_NAMES[search.provider]}${search.model ? `, ${search.model}` : ""}`;
-  switch (search.status) {
-    case "bezig":
-      return `Rapporten zoeken met ${finder}… (gestart ${formatDateTime(search.started_at)}); ` +
-        `${search.candidates.length} kandidaten verwerkt`;
-    case "gereed": {
-      const count = (outcome: ReportSearch["candidates"][number]["outcome"]) =>
-        search.candidates.filter((item) => item.outcome === outcome).length;
-      const when = formatDateTime(search.finished_at ?? search.started_at);
-      if (search.reason) return `Rapporten zoeken (${when}): ${search.reason}.`;
-      return `Rapporten gezocht met ${finder} (${when}): ${count("toegevoegd")} toegevoegd, ` +
-        `${count("al aanwezig")} al aanwezig, ${count("overgeslagen") + count("grens bereikt")} overgeslagen`;
-    }
-    case "mislukt":
-      return `Rapporten zoeken met ${finder} mislukt (${formatDateTime(search.finished_at ?? search.started_at)}): ` +
-        `${search.reason ?? "onbekende reden"}`;
+// --- Perioden ------------------------------------------------------------------------------
+
+const ROWS = ["Jaarverslag", "Kwartaal 1", "Kwartaal 2", "Kwartaal 3", "Kwartaal 4"] as const;
+type Period = DocumentInfo["periods"][number];
+
+// Jaar en rij uit het label: "2025" is een boekjaar (rij 0), "2025-Q2" kwartaal 2 van 2025.
+function slot(label: string): { year: number; row: number } | null {
+  const match = /^(\d{4})(?:-Q([1-4]))?$/.exec(label);
+  return match ? { year: Number(match[1]), row: match[2] ? Number(match[2]) : 0 } : null;
+}
+
+function slotKey(year: number, row: number): string {
+  return `${year}-${row}`;
+}
+
+function byEnd(a: Period, b: Period): number {
+  return a.end.localeCompare(b.end) || a.label.localeCompare(b.label);
+}
+
+function isActive(document: DocumentInfo): boolean {
+  return document.withdrawn_at === null;
+}
+
+// "Jaarverslag 2025" of "Kwartaalbericht 2025-Q2" (de soort volgt het vakje); zonder periode de
+// bestandsnaam.
+function periodName(period: Period): string {
+  return `${period.kind === "boekjaar" ? "Jaarverslag" : "Kwartaalbericht"} ${period.label}`;
+}
+
+function documentName(document: DocumentInfo): string {
+  if (document.periods.length === 0) return document.filename;
+  return `${SOURCE_LABEL[document.source_type]} ${document.periods.map((period) => period.label).join(", ")}`;
+}
+
+// Een opsomming: "a", "a en b", "a, b en c".
+function enumerate(items: string[]): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} en ${items[items.length - 1]}`;
+}
+
+// De antwoordzin in de kop (design.md, Kop).
+function answer(open: OpenPeriod[], documents: DocumentInfo[], search: ReportSearch | null): string {
+  if (open.length > 4) return `${open.length} perioden ontbreken.`;
+  if (open.length > 0) {
+    const oldest = [...open].sort(byEnd);
+    const years = oldest.filter((period) => period.kind === "boekjaar").map((period) => period.label);
+    const quarters = oldest.filter((period) => period.kind === "kwartaal").map((period) => period.label);
+    const parts = [
+      ...(years.length ? [`${years.length === 1 ? "jaarverslag" : "jaarverslagen"} ${enumerate(years)}`] : []),
+      ...(quarters.length ? [`${quarters.length === 1 ? "kwartaal" : "kwartalen"} ${enumerate(quarters)}`] : []),
+    ].join(" en ");
+    return `${parts.charAt(0).toUpperCase()}${parts.slice(1)} ${open.length === 1 ? "ontbreekt" : "ontbreken"}.`;
+  }
+  if (documents.some((document) => isActive(document) && document.periods.length > 0)) {
+    return "Alle gevraagde perioden hebben een document.";
+  }
+  return search ? "Er is nog geen periode gevraagd." : "Nog niet naar rapporten gezocht.";
+}
+
+function domain(url: string): string {
+  try {
+    return new URL(url).hostname || url;
+  } catch {
+    return url;
   }
 }
+
+// Een reden die precies `HTTP <n>` is, in gewone woorden; andere redenen blijven staan.
+function reasonText(reason: string, url: string): string {
+  const match = /^HTTP (\d+)$/.exec(reason);
+  if (!match) return reason;
+  const code = Number(match[1]);
+  if (code === 401 || code === 403) return `${domain(url)} weigerde de toegang`;
+  if (code === 404 || code === 410) return `${domain(url)} heeft het document niet (meer)`;
+  return `${domain(url)} gaf foutcode ${code}`;
+}
+
+// Waarom een open periode geen document heeft, uit haar laatste kandidaat.
+function openCause(period: OpenPeriod): string {
+  const candidate = period.candidate;
+  if (!candidate) return "niet gevonden";
+  if (candidate.outcome === "toegevoegd" || candidate.outcome === "al aanwezig") return "document ingetrokken";
+  if (candidate.outcome === "wacht") return "wordt nog opgehaald";
+  return reasonText(candidate.reason ?? "niet gevonden", candidate.url);
+}
+
+// De open perioden per oorzaak, oudste periode eerst.
+function openCauses(open: OpenPeriod[]): { cause: string; labels: string[] }[] {
+  const grouped = new Map<string, string[]>();
+  for (const period of [...open].sort(byEnd)) {
+    const cause = openCause(period);
+    grouped.set(cause, [...(grouped.get(cause) ?? []), period.label]);
+  }
+  return [...grouped].map(([cause, labels]) => ({ cause, labels }));
+}
+
+// Een uitzondering op een gedekt vakje; null als het document gewoon gelezen is.
+function exception(document: DocumentInfo): string | null {
+  if (document.extraction?.status === "mislukt" || document.figures?.status === "mislukt") return "mislukt";
+  if (document.extraction?.status === "geen_tekst") return "geen tekst";
+  if (document.extraction?.status === "bezig") return "extractie bezig";
+  if (document.figures?.status === "bezig") return "wordt gelezen";
+  return null;
+}
+
+type Failure = { document: DocumentInfo; kind: "figures" | "extraction"; reason: string };
+
+// Mislukte extracties en figure-runs van elk document, ook een ingetrokken; de opgeslagen reden
+// blijft staan. Opnieuw lezen staat er alleen bij een brontype waarvan de API cijfers leest.
+function failures(documents: DocumentInfo[]): Failure[] {
+  return documents.flatMap((document): Failure[] => [
+    ...(document.extraction?.status === "mislukt"
+      ? [{ document, kind: "extraction" as const, reason: document.extraction.reason ?? "onbekende reden" }] : []),
+    ...(document.figures?.status === "mislukt"
+      ? [{ document, kind: "figures" as const, reason: document.figures.reason ?? "onbekende reden" }] : []),
+  ]);
+}
+
+const FAILURE_TEXT = { figures: "Cijfers lezen mislukt", extraction: "Uitlezen mislukt" } as const;
+
+// Het raster: per vakje het nieuwste actieve document met die periode en de open perioden;
+// daarnaast de documenten die geen vakje tonen.
+function periodGrid(documents: DocumentInfo[], open: OpenPeriod[]) {
+  const shown = new Map<string, { document: DocumentInfo; period: Period }>();
+  const years = new Set<number>();
+  const newestFirst = [...documents].filter(isActive).sort((a, b) => b.added_at.localeCompare(a.added_at));
+  for (const document of newestFirst) {
+    for (const period of document.periods) {
+      const place = slot(period.label);
+      if (!place) continue;
+      years.add(place.year);
+      const key = slotKey(place.year, place.row);
+      if (!shown.has(key)) shown.set(key, { document, period });
+    }
+  }
+  const missing = new Set<string>();
+  for (const period of open) {
+    const place = slot(period.label);
+    if (!place) continue;
+    years.add(place.year);
+    missing.add(slotKey(place.year, place.row));
+  }
+  const others = documents.flatMap((document) => {
+    if (!isActive(document)) return [{ document, periods: [] as Period[] }];
+    const hidden = document.periods.filter((period) => {
+      const place = slot(period.label);
+      return !place || shown.get(slotKey(place.year, place.row))?.document.id !== document.id;
+    });
+    if (document.periods.length === 0) return [{ document, periods: [] }];
+    return hidden.length > 0 ? [{ document, periods: hidden }] : [];
+  });
+  const first = Math.min(...years);
+  const range = years.size === 0 ? [] :
+    Array.from({ length: Math.max(...years) - first + 1 }, (_, index) => first + index);
+  return { years: range, shown, missing, others };
+}
+
+// Wat dit onderdeel aan Te doen doorgeeft: dezelfde oorzaken als onder het raster.
+function report(documents: DocumentInfo[], open: OpenPeriod[], search: ReportSearch | null): PartReport {
+  return { points: [
+    ...openCauses(open).map(({ cause, labels }) => ({
+      key: `documenten|open|${cause}`, part: "documenten" as const, what: labels.join(", "), mono: true,
+      status: "ontbreekt", reason: `Niet opgehaald: ${cause}`,
+    })),
+    ...(search?.status === "mislukt" ? [{
+      key: "documenten|zoekrun", part: "documenten" as const, what: "Rapporten zoeken", mono: false,
+      status: "mislukt", reason: `Rapporten zoeken mislukt: ${search.reason ?? "onbekende reden"}`,
+    }] : []),
+    ...failures(documents).map(({ document, kind, reason }) => ({
+      key: `documenten|${kind}|${document.id}`, part: "documenten" as const, what: documentName(document),
+      mono: document.periods.length === 0, status: "mislukt", reason: `${FAILURE_TEXT[kind]}: ${reason}`,
+    })),
+  ] };
+}
+
+// De cijfers van de laatste figure-run in één regel.
+function figuresText(run: FigureRun): string {
+  switch (run.status) {
+    case "bezig":
+      return `worden gelezen (gestart ${formatDateTime(run.started_at)})`;
+    case "mislukt":
+      return `lezen mislukt: ${run.reason ?? "onbekende reden"}`;
+    case "gereed": {
+      const accepted = run.accepted ?? 0;
+      const rejected = run.rejected ?? 0;
+      const found = run.model === null ? "niets gevraagd"
+        : accepted === 0 && rejected === 0 ? "geen waarden gevonden"
+          : `${accepted} waarnemingen · ${rejected} afgewezen`;
+      return `${found} (gelezen ${formatDateTime(run.finished_at ?? run.started_at)})`;
+    }
+  }
+}
+
+// --- Rapporten zoeken ------------------------------------------------------------------------
 
 // De verstreken tijd sinds `since`, als "<m> min <s> s".
 function elapsed(since: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
   return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
-}
-
-// De bestandsnaam uit een kandidaat-URL; de hele URL als die er geen heeft.
-function urlFilename(url: string): string {
-  try {
-    return new URL(url).pathname.split("/").filter(Boolean).pop() ?? url;
-  } catch {
-    return url;
-  }
 }
 
 // De voortgang van een lopende zoekrun: eerst de zoekbeurt met een meelopende tijd, daarna het
@@ -346,20 +478,20 @@ function ReportSearchProgress({ search }: { search: ReportSearch }) {
   );
 }
 
-// De knop "Rapporten zoeken" met de status van de laatste zoekrun en per kandidaat de uitkomst.
-// Tijdens een zoekrun leest het onderdeel de zoekrun en de documentenlijst steeds opnieuw, zodat
-// toegevoegde rapporten meteen verschijnen. De knop heet dan "Opnieuw zoeken": na bevestiging
-// vervangt een nieuwe zoekrun de lopende, ook een die na het wegvallen van het API-proces op
-// `bezig` is blijven staan. Zolang de laatste zoekrun van dit aandeel niet gelezen is, is de knop
-// uitgeschakeld: een lopende zoekrun mag nooit zonder bevestiging worden vervangen. Ook na een
-// mislukte start leest het onderdeel de laatste zoekrun eerst opnieuw: de server kan de zoekrun
-// gestart hebben terwijl het antwoord verloren ging.
-function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
-  securityId: string; disabled: boolean; onLocked: () => void; onProgress: () => void;
-}) {
+// De laatste zoekrun en de knop "Rapporten zoeken". Tijdens een zoekrun leest het onderdeel de
+// zoekrun en de documentenlijst steeds opnieuw, zodat toegevoegde rapporten meteen verschijnen.
+// De knop heet dan "Opnieuw zoeken": na bevestiging vervangt een nieuwe zoekrun de lopende, ook
+// een die na het wegvallen van het API-proces op `bezig` is blijven staan. Zolang de laatste
+// zoekrun van dit aandeel niet gelezen is (`known`), wacht de knop: een lopende zoekrun mag nooit
+// zonder bevestiging worden vervangen. Ook na een mislukte start leest het onderdeel de laatste
+// zoekrun eerst opnieuw: de server kan de zoekrun gestart hebben terwijl het antwoord verloren ging.
+function useReportSearch(securityId: string, onLocked: () => void, onProgress: () => void) {
   const [search, setSearch] = useState<ReportSearch | null>(null);
   // Het aandeel waarvan de laatste zoekrun is gelezen; pas dan is bekend of er een loopt.
   const [readFor, setReadFor] = useState<string | null>(null);
+  // Of de zoekrun van dit aandeel ooit is gelezen: de pagina toont dan haar stand, ook terwijl
+  // de knop na een mislukte start op een nieuwe lezing wacht.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -384,6 +516,7 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
         if (stale()) return;
         setSearch(found);
         setReadFor(securityId);
+        setLoadedFor(securityId);
         setReadError(null);
         setReads((value) => value + 1);
         if (tick > 0) progress.current();
@@ -411,7 +544,7 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
     setError(null);
     epoch.current += 1;
     startReportSearch(securityId, new AbortController().signal).then(
-      (started) => { epoch.current += 1; setSearch(started); setStarting(false); },
+      (started) => { epoch.current += 1; setSearch(started); setStarting(false); progress.current(); },
       (failure: unknown) => {
         epoch.current += 1;
         setStarting(false);
@@ -443,56 +576,30 @@ function ReportSearchPanel({ securityId, disabled, onLocked, onProgress }: {
     });
   }
 
+  return {
+    search: loadedFor === securityId ? search : null, loaded: loadedFor === securityId, known, running, starting, error, readError, ask, click,
+    closeAsk: () => setAsk(null),
+    retry: () => { setReadError(null); setTick((value) => value + 1); },
+  };
+}
+
+// --- Documenten ------------------------------------------------------------------------------
+
+function CheckIcon() {
   return (
-    <div className="report-search" aria-label="Rapporten zoeken">
-      <div className="form-row">
-        <button type="button" className="btn-sm" disabled={disabled || starting || !known}
-          onClick={click}>
-          {running ? "Opnieuw zoeken" : "Rapporten zoeken"}
-        </button>
-        {!running && (
-          <span className="muted">
-            Zoekt kwartaalberichten en jaarverslagen voor de open perioden en voegt ze toe.
-          </span>
-        )}
-      </div>
-      {ask && <Question ask={ask} onClose={() => setAsk(null)} />}
-      {starting && <p role="status">Rapporten zoeken starten…</p>}
-      {error && <p role="alert">{error}</p>}
-      {readError && (
-        <div role="alert">
-          <p>Laatste zoekrun lezen mislukt: {readError}</p>
-          <button type="button" onClick={() => { setReadError(null); setTick((value) => value + 1); }}>
-            Opnieuw proberen</button>
-        </div>
-      )}
-      {running && <ReportSearchProgress key={running.id} search={running} />}
-      {search && !running && <StatusLine>{reportSearchLabel(search)}</StatusLine>}
-      {search && search.periods.length > 0 && (
-        <span className="muted">Gevraagd: {search.periods.map((period) => period.label).join(", ")}</span>
-      )}
-      {search && search.candidates.length > 0 && (
-        <ul aria-label="Kandidaten van de laatste zoekrun">
-          {search.candidates.map((item, index) => item.outcome === "wacht" ? (
-            <li key={index}>{item.period} · {urlFilename(item.url)} · wacht…</li>
-          ) : (
-            <li key={index}>
-              {item.period} · {item.outcome}
-              {item.reason && <>: {item.reason}</>}
-              {" "}·{" "}
-              {isWebUrl(item.url) ? (
-                <a href={item.url} target="_blank" rel="noopener noreferrer">{item.url}</a>
-              ) : item.url}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 18 18">
+      <path d="m4 9.5 3.2 3L14 5.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+        strokeLinejoin="round" />
+    </svg>
   );
 }
 
-// `open` opent bij het laden de leesweergave van één document op een beginpositie, zoals
-// de vindplaats van een waarneming in de bevestiging.
+// Documenten in het dossier, per periode (design.md): de kop met de antwoordzin en Rapporten
+// zoeken, het periodenraster met de oorzaken van wat ontbreekt, de overige documenten, de lezer
+// van één document met zijn acties en, ingeklapt, zoeken in de tekst. `open` opent bij het laden
+// de lezer van één document op een beginpositie, zoals de vindplaats van een waarneming in de
+// bevestiging. Houdt een keuze, snapshot of citaat Verwijderen tegen, dan trekt de API het
+// document in: het blijft staan en te lezen. Downloaden bewaart het document als bestand.
 export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked, onReport }: {
   securityId: string; open?: { documentId: string; position: number; snapshotId?: string } | null; visit?: number;
   onLocked: () => void; onReport?: (report: PartReport) => void;
@@ -510,33 +617,37 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   const [reading, setReading] = useState<string | null>(open?.documentId ?? null);
   const [start, setStart] = useState(open);
   const [historical, setHistorical] = useState<ListState>({ status: "loading" });
-  // Telt de klikken op een treffer: elke klik maakt de lezer opnieuw aan op de beginpositie,
-  // ook als het dezelfde treffer is en de lezer intussen elders staat.
+  // Telt het openen: elke klik maakt de lezer opnieuw aan op de beginpositie, ook als het
+  // hetzelfde document is en de lezer intussen elders staat.
   const [opened, setOpened] = useState(0);
   const [confirming, setConfirming] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const readerCard = useRef<HTMLElement>(null);
   const pending = useRef<AbortController | null>(null);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   useEffect(() => () => pending.current?.abort(), []);
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
+  const searchState = useReportSearch(securityId, () => locked.current(), () => setReload((value) => value + 1));
+  const { search, loaded: searchKnown, readError: searchFailed } = searchState;
+
   useEffect(() => {
     // Nog niets gelezen (ook na opnieuw monteren) of een herlezing loopt: een eerder
     // doorgegeven stand geldt niet.
     if (list.status === "error") reported.current?.({ points: [], failed: true });
-    else if (list.status === "loading" || list.read !== reload) reported.current?.({ points: [], loading: true });
-    else reported.current?.(report(list.documents));
-  }, [list, reload]);
+    else if (list.status === "loading" || list.read !== reload || !(searchKnown || searchFailed)) {
+      reported.current?.({ points: [], loading: true });
+    } else reported.current?.(report(list.documents, list.open, search));
+  }, [list, reload, search, searchKnown, searchFailed]);
 
   useEffect(() => {
     const controller = new AbortController();
-    listDocuments(securityId, controller.signal).then(
-      (documents) => {
+    Promise.all([listDocuments(securityId, controller.signal), listOpenPeriods(securityId, controller.signal)]).then(
+      ([documents, openPeriods]) => {
         if (controller.signal.aborted) return;
-        setList({ status: "ready", documents, read: reload });
-        // Het geopende document blijft open zolang het in de lijst staat; de lezer verschijnt
-        // alleen bij een gereed uitgelezen document.
+        setList({ status: "ready", documents, open: openPeriods, read: reload });
+        // Het geopende document blijft open zolang het in de lijst staat.
         setReading((id) => documents.some((item) => item.id === id) ||
           (id === open?.documentId && open.snapshotId) ? id : null);
       },
@@ -556,7 +667,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
     const controller = new AbortController();
     listDocuments(securityId, controller.signal, start.snapshotId).then(
       (documents) => {
-        if (!controller.signal.aborted) setHistorical({ status: "ready", documents, read: reload });
+        if (!controller.signal.aborted) setHistorical({ status: "ready", documents, open: [], read: reload });
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
@@ -574,6 +685,11 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
     const timer = setTimeout(() => setReload((value) => value + 1), POLL_MS);
     return () => clearTimeout(timer);
   }, [list]);
+
+  // Een geopend document komt in beeld; de tekstlezer scrolt zelf bij een vindplaats.
+  useEffect(() => {
+    if (opened > 0 && !start) readerCard.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [opened, start]);
 
   function run<T>(label: string, work: (signal: AbortSignal) => Promise<T>, done: (result: T) => string) {
     pending.current?.abort();
@@ -709,22 +825,22 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
     setReading(documentId);
   }
 
-  const busy = action.status === "busy";
-  const readingFigures = list.status === "ready" && (list.read !== reload ||
-    list.documents.some((item) => item.figures?.status === "bezig"));
-  const readerList = start?.snapshotId ? historical : list;
-  const reader = readerList.status === "ready"
-    ? readerList.documents.find((item) => item.id === reading &&
-      (start?.snapshotId || item.extraction?.status === "gereed")) : undefined;
-
-  // Een document openen of sluiten. Openen leest de lijst opnieuw, zodat de lezer de
-  // actuele extractie toont.
-  function toggle(document: DocumentInfo) {
+  // Een vinkje of overig document: de lezer opent op het begin en leest de lijst opnieuw, zodat
+  // hij de actuele extractie toont.
+  function openDocument(document: DocumentInfo) {
     setStart(null);
     setEditing(null);
     setConfirming(null);
-    setReading(reading === document.id ? null : document.id);
-    if (reading !== document.id) setReload((value) => value + 1);
+    setReading(document.id);
+    setOpened((value) => value + 1);
+    setReload((value) => value + 1);
+  }
+
+  function closeReader() {
+    setStart(null);
+    setReading(null);
+    setEditing(null);
+    setConfirming(null);
   }
 
   function closeAdd() {
@@ -735,197 +851,273 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
     setUrlSource(EMPTY_SOURCE);
   }
 
-  // Volgorde in de DOM: zoeken, lijst, lezer. Op een breed scherm staat de lijst links (360 px)
-  // en de lezer rechts. Op een smal scherm vervangt de lezer de lijst tot "Tekst sluiten"; alleen
-  // de regel van het open document blijft erboven, zodat zijn acties bereikbaar zijn.
+  const busy = action.status === "busy";
+  const readingFigures = list.status === "ready" && (list.read !== reload ||
+    list.documents.some((item) => item.figures?.status === "bezig"));
+  const historicalOpen = Boolean(start?.snapshotId);
+  const readerList = historicalOpen ? historical : list;
+  const reader = readerList.status === "ready"
+    ? readerList.documents.find((item) => item.id === reading) : undefined;
+  const ready = list.status === "ready" && searchKnown ? list : null;
+  const grid = ready ? periodGrid(ready.documents, ready.open) : null;
+  const causes = ready ? [
+    ...openCauses(ready.open).map(({ cause, labels }) => ({ key: `open|${cause}`, body: <>
+      <strong>Niet opgehaald:</strong> {cause} · <span className="mono">{labels.join(", ")}</span></> })),
+    ...(search?.status === "mislukt" ? [{ key: "zoekrun", body: <>
+      <strong>Rapporten zoeken mislukt:</strong> {search.reason ?? "onbekende reden"}</> }] : []),
+    ...failures(ready.documents).map(({ document, kind, reason }) => ({ key: `${kind}|${document.id}`, body: <>
+      <strong>{FAILURE_TEXT[kind]}:</strong> {reason} · {documentName(document)}{" "}
+      {(kind === "extraction" || readsFigures(document)) && (
+        <button type="button" className="btn-sm" disabled={busy || (kind === "figures" && readingFigures)}
+          onClick={() => kind === "figures" ? readFigures(document) : extract(document)}>
+          {kind === "figures" ? "Opnieuw lezen" : "Opnieuw uitlezen"}</button>
+      )}</> })),
+  ] : [];
+  const withText = list.status === "ready"
+    ? list.documents.filter((item) => item.extraction?.status === "gereed").length : 0;
+
   return (
     <section aria-label="Documenten">
-      <div className={reader ? "documents-layout has-reader" : "documents-layout"}>
-      <DocumentSearch securityId={securityId} onOpen={openHit} onLocked={() => locked.current()} />
-      <div className="area-list card">
-      <div className="card-h">
-        <h3>Alle documenten</h3>
-        {list.status === "ready" && list.documents.some(readsFigures) && (
-          <button type="button" className="btn-sm" onClick={readAllFigures}
-            disabled={busy || readingFigures}>
-            Alle cijfers opnieuw lezen</button>
+      <section className="card documents-card" aria-labelledby="documents-heading">
+        <div className="card-h documents-head">
+          <div>
+            <h2 id="documents-heading">Documenten</h2>
+            {ready && <p className="documents-answer">{answer(ready.open, ready.documents, search)}</p>}
+          </div>
+          <div className="documents-buttons">
+            <button type="button" className="btn-primary" disabled={busy || searchState.starting || !searchState.known}
+              onClick={searchState.click}>
+              {searchState.running ? "Opnieuw zoeken" : "Rapporten zoeken"}
+            </button>
+            {!adding && <button type="button" onClick={() => setAdding(true)}>Document toevoegen</button>}
+          </div>
+        </div>
+        {searchState.ask && <Question ask={searchState.ask} onClose={searchState.closeAsk} />}
+        {(searchState.starting || searchState.error || searchState.readError || searchState.running) && (
+          <div className="card-status">
+            {searchState.starting && <p role="status">Rapporten zoeken starten…</p>}
+            {searchState.error && <p role="alert">{searchState.error}</p>}
+            {searchState.readError && (
+              <div role="alert">
+                <p>Laatste zoekrun lezen mislukt: {searchState.readError}</p>
+                <button type="button" onClick={searchState.retry}>Opnieuw proberen</button>
+              </div>
+            )}
+            {searchState.running && <ReportSearchProgress key={searchState.running.id} search={searchState.running} />}
+          </div>
         )}
-        {!adding && <button type="button" className="btn-sm" onClick={() => setAdding(true)}>Document toevoegen</button>}
-      </div>
-      <ReportSearchPanel securityId={securityId} disabled={busy} onLocked={() => locked.current()}
-        onProgress={() => setReload((value) => value + 1)} />
-      {adding && (
-        <div className="documents-add">
-          <form onSubmit={submit} className="form-row" aria-label="Bestand toevoegen">
-            <label htmlFor="document-file">PDF, HTML of tekstbestand, tot 50 MB</label>
-            <label htmlFor="document-file" className="file-choice">Kies een bestand</label>
-            <input id="document-file" ref={input} type="file"
-              accept="application/pdf,text/html,text/plain,.pdf,.html,.htm,.txt"
-              disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAction({ status: "idle" }); }} />
-            <label htmlFor="document-source-url">Bron-URL bij dit bestand</label>
-            <input id="document-source-url" type="url" value={sourceUrl} disabled={busy}
-              onChange={(event) => setSourceUrl(event.target.value)} />
-            <SourceFields id="document-source" draft={source} disabled={busy} onChange={setSource} />
-            <button type="submit" className="btn-primary" disabled={!file || !completeSource(source) || busy}>Toevoegen</button>
-          </form>
-          <form onSubmit={submitUrl} className="form-row" aria-label="Toevoegen vanaf URL">
-            <label htmlFor="document-url">Toevoegen vanaf URL (PDF, HTML of tekst)</label>
-            <input id="document-url" type="url" required maxLength={2048} value={url} disabled={busy}
-              placeholder="https://…" onChange={(event) => { setUrl(event.target.value); setAction({ status: "idle" }); }} />
-            <SourceFields id="document-url-source" draft={urlSource} disabled={busy} onChange={setUrlSource} />
-            <button type="submit" disabled={!url.trim() || !completeSource(urlSource) || busy}>Ophalen</button>
-          </form>
-          <button type="button" disabled={busy} onClick={closeAdd}>Annuleren</button>
-        </div>
-      )}
-      {action.status !== "idle" && (
-        <div className="card-status">
-          {action.status === "busy" && <p role="status">{action.label}</p>}
-          {action.status === "done" && <p role="status">{action.message}</p>}
-          {action.status === "error" && <p role="alert">{action.message}</p>}
-        </div>
-      )}
-      {list.status === "loading" && <div className="card-b"><Loading>Documenten laden…</Loading></div>}
-      {list.status === "error" && <div className="card-b"><div role="alert"><p>{list.message}</p>
-        <button type="button" onClick={() => { setList({ status: "loading" }); setReload((value) => value + 1); }}>
-          Opnieuw proberen</button></div></div>}
-      {list.status === "ready" && list.documents.length === 0 && (
-        <div className="card-b"><Empty title="Geen documenten">Nog geen documenten.</Empty></div>
-      )}
-      {list.status === "ready" && list.documents.length > 0 && (
-        <ul className="documents" aria-label="Documentenlijst">
-          {list.documents.map((document) => {
-            const isOpen = reading === document.id;
-            const readable = document.extraction?.status === "gereed";
-            return (
-            <li key={document.id} className={isOpen ? "is-open" : undefined}>
-              <button type="button" className="link filename" aria-expanded={isOpen}
-                aria-controls={reader?.id === document.id ? `reader-${document.id}` : undefined}
-                onClick={() => toggle(document)}>
-                {document.filename}
-              </button>
-              <span className="muted">
-                {[sourceLabel(document), TYPE_LABEL[document.media_type], formatSize(document.size_bytes),
-                  ...(readable ? [itemCount(document)] : [])].join(" · ")}
-              </span>
-              <span className="muted">
-                Toegevoegd {formatDateTime(document.added_at)}
-                {document.extraction && <> <Badge>{EXTRACTION_BADGE[document.extraction.status]}</Badge></>}
-              </span>
-              {showExtractionLabel(document) && <span className="muted">{extractionLabel(document)}</span>}
-              {figuresLabel(document) && <span className="muted">{figuresLabel(document)}</span>}
-              {document.figures && document.figures.rejections.length > 0 && (
-                <details className="muted">
-                  <summary>Afgewezen waarden</summary>
-                  <ul>
-                    {document.figures.rejections.map((item, index) => (
-                      <li key={index}>
-                        {conceptName(item.concept) ?? item.concept} {item.period}
-                        {item.position !== null && ` (p. ${item.position})`}: {item.reason}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-              {document.withdrawn_at && (
-                <span><Badge>ingetrokken</Badge> Ingetrokken op {formatDateTime(document.withdrawn_at)}</span>
-              )}
-              {document.origins.map((origin) => (
-                <span key={origin.requested_url} className="muted">
-                  Bron:{" "}
-                  {isWebUrl(origin.requested_url) ? (
-                    <a href={origin.requested_url} target="_blank" rel="noopener noreferrer">
-                      {origin.requested_url}
-                    </a>
-                  ) : origin.requested_url}
-                  {" "}· opgehaald {formatDateTime(origin.fetched_at)}
+        {adding && (
+          <div className="documents-add">
+            <form onSubmit={submit} className="form-row" aria-label="Bestand toevoegen">
+              <label htmlFor="document-file">PDF, HTML of tekstbestand, tot 50 MB</label>
+              <label htmlFor="document-file" className="file-choice">Kies een bestand</label>
+              <input id="document-file" ref={input} type="file"
+                accept="application/pdf,text/html,text/plain,.pdf,.html,.htm,.txt"
+                disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAction({ status: "idle" }); }} />
+              <label htmlFor="document-source-url">Bron-URL bij dit bestand</label>
+              <input id="document-source-url" type="url" value={sourceUrl} disabled={busy}
+                onChange={(event) => setSourceUrl(event.target.value)} />
+              <SourceFields id="document-source" draft={source} disabled={busy} onChange={setSource} />
+              <button type="submit" className="btn-primary" disabled={!file || !completeSource(source) || busy}>Toevoegen</button>
+            </form>
+            <form onSubmit={submitUrl} className="form-row" aria-label="Toevoegen vanaf URL">
+              <label htmlFor="document-url">Toevoegen vanaf URL (PDF, HTML of tekst)</label>
+              <input id="document-url" type="url" required maxLength={2048} value={url} disabled={busy}
+                placeholder="https://…" onChange={(event) => { setUrl(event.target.value); setAction({ status: "idle" }); }} />
+              <SourceFields id="document-url-source" draft={urlSource} disabled={busy} onChange={setUrlSource} />
+              <button type="submit" disabled={!url.trim() || !completeSource(urlSource) || busy}>Ophalen</button>
+            </form>
+            <button type="button" disabled={busy} onClick={closeAdd}>Annuleren</button>
+          </div>
+        )}
+        {action.status !== "idle" && (
+          <div className="card-status">
+            {action.status === "busy" && <p role="status">{action.label}</p>}
+            {action.status === "done" && <p role="status">{action.message}</p>}
+            {action.status === "error" && <p role="alert">{action.message}</p>}
+          </div>
+        )}
+        {(list.status === "loading" || (list.status === "ready" && !searchKnown && !searchFailed)) && (
+          <div className="card-b"><Loading>Documenten laden…</Loading></div>
+        )}
+        {list.status === "error" && <div className="card-b"><div role="alert"><p>{list.message}</p>
+          <button type="button" onClick={() => { setList({ status: "loading" }); setReload((value) => value + 1); }}>
+            Opnieuw proberen</button></div></div>}
+        {ready && grid && ready.documents.length === 0 && !search && (
+          <div className="card-b"><Empty title="Geen documenten">Nog niet naar rapporten gezocht.</Empty></div>
+        )}
+        {ready && grid && grid.years.length > 0 && (
+          <div className="table-box period-box">
+            <table className="table period-grid" aria-label="Documenten per periode">
+              <thead>
+                <tr><th scope="col">Periode</th>{grid.years.map((year) => <th key={year} scope="col" className="mono">{year}</th>)}</tr>
+              </thead>
+              <tbody>
+                {ROWS.map((name, row) => (
+                  <tr key={name}>
+                    <th scope="row">{name}</th>
+                    {grid.years.map((year) => {
+                      const key = slotKey(year, row);
+                      const cell = grid.shown.get(key);
+                      const badge = cell && exception(cell.document);
+                      return (
+                        <td key={key}>
+                          {cell ? <>
+                            <button type="button" className="period-doc" aria-label={`${periodName(cell.period)} openen`}
+                              aria-current={reading === cell.document.id ? "true" : undefined} onClick={() => openDocument(cell.document)}>
+                              <CheckIcon />
+                            </button>
+                            {badge && <> <Badge>{badge}</Badge></>}
+                          </> : grid.missing.has(key) ? <Badge>ontbreekt</Badge> : <>
+                            <span className="period-none" aria-hidden="true">–</span>
+                            <span className="visually-hidden">niet gevraagd</span>
+                          </>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {causes.length > 0 && (
+          <ul className="documents-causes" aria-label="Oorzaken">
+            {causes.map((item) => <li key={item.key}>{item.body}</li>)}
+          </ul>
+        )}
+        {grid && grid.others.length > 0 && (
+          <p className="documents-others">
+            <strong>Overige documenten</strong>
+            {grid.others.map(({ document, periods }) => (
+              <span key={document.id}>
+                <button type="button" className="link" onClick={() => openDocument(document)}>{document.filename}</button>
+                {" "}<span className="muted">
+                  ({[SOURCE_LABEL[document.source_type], ...periods.map((period) => period.label),
+                    ...(isActive(document) ? [] : ["ingetrokken"])].join(", ")})
                 </span>
-              ))}
-              {isOpen && (
-                <span className="document-actions">
-                  <button type="button" className="link" disabled={busy} onClick={() => extract(document)}
-                    title={`Tekst opnieuw uitlezen: ${document.filename}`}>
-                    {document.extraction ? "Opnieuw uitlezen" : "Tekst uitlezen"}
-                  </button>
-                  {readsFigures(document) && (
-                    <button type="button" className="link" disabled={busy || readingFigures || !readable}
-                      onClick={() => readFigures(document)}
-                      title={`Cijfers opnieuw lezen: ${document.filename}`}>
-                      Cijfers opnieuw lezen
-                    </button>
-                  )}
-                  <button type="button" className="link" disabled={busy || editing?.id === document.id}
-                    title={`Brontype wijzigen: ${document.filename}`}
-                    onClick={() => setEditing({ id: document.id, draft: {
-                      type: document.source_type, description: document.source_description ?? "" } })}>
-                    Brontype wijzigen
-                  </button>
-                  {!(start?.snapshotId && start.documentId === document.id) && (
-                  <button type="button" className="link" disabled={busy} onClick={() => download(document)}
-                    title={`Downloaden: ${document.filename}`}>
-                    Downloaden
-                  </button>
-                  )}
-                  <button type="button" className="link link-danger" disabled={busy}
-                    aria-expanded={confirming === document.id}
-                    title={`Verwijderen: ${document.filename}`} onClick={() => setConfirming(document.id)}>
-                    Verwijderen
-                  </button>
-                </span>
-              )}
-              {isOpen && editing?.id === document.id && (
-                <form className="form-row box" aria-label={`Brontype van ${document.filename}`}
-                  onSubmit={(event) => saveSource(event, document, editing.draft)}>
-                  <SourceFields id={`source-${document.id}`} draft={editing.draft} disabled={busy}
-                    onChange={(draft) => setEditing({ id: document.id, draft })} />
-                  <button type="submit" disabled={!completeSource(editing.draft) || busy}>Opslaan</button>
-                  <button type="button" disabled={busy} onClick={() => setEditing(null)}>Annuleren</button>
-                </form>
-              )}
-              {isOpen && confirming === document.id && !busy && (
-                <DocumentDelete securityId={securityId} document={document} visit={visit} onLocked={onLocked}
-                  onDone={(message, deleted) => removed(document, message, deleted)}
-                  onCancel={() => setConfirming(null)} />
-              )}
-            </li>
-            );
-          })}
-        </ul>
-      )}
-      </div>
-      {start?.snapshotId && historical.status === "error" && (
-        <div className="area-reader" role="alert">
+              </span>
+            ))}
+          </p>
+        )}
+        {ready && ready.documents.length > 0 && (
+          <div className="card-note card-foot">
+            <span>– niet gevraagd</span>
+            {ready.documents.some(readsFigures) && (
+              <button type="button" className="btn-sm" onClick={readAllFigures} disabled={busy || readingFigures}>
+                Alle cijfers opnieuw lezen</button>
+            )}
+          </div>
+        )}
+      </section>
+      {historicalOpen && historical.status === "error" && (
+        <div className="card card-b" role="alert">
           <p>{historical.message}</p>
           <button type="button" onClick={() => setReload((value) => value + 1)}>Opnieuw proberen</button>
         </div>
       )}
       {reader && (
-        <div className="area-reader">
-          {start?.snapshotId && (
-            <button type="button" disabled={busy} onClick={() => download(reader)}>Downloaden</button>
-          )}
-          {reader.extraction?.status === "gereed" ? (
-          <DocumentReader key={`${reader.id}-${opened}`}
-            securityId={securityId} documentId={reader.id} snapshotId={start?.documentId === reader.id ? start.snapshotId : undefined}
-            filename={reader.filename} pdf={reader.media_type === "application/pdf"}
-            total={reader.extraction.item_count ?? 1}
-            start={start?.documentId === reader.id ? start.position : 1}
-            reveal={start?.documentId === reader.id} onLocked={onLocked}
-            onClose={() => { setStart(null); setReading(null); }} />
-          ) : (
-            <section id={`reader-${reader.id}`} className="document-reader" aria-label={`Bron van ${reader.filename}`}>
-              <div className="reader-head">
-                <h4>{reader.filename}</h4>
-                <button type="button" className="link" onClick={() => { setStart(null); setReading(null); }}>Sluiten</button>
+        <section ref={readerCard} className="card documents-reader" aria-label={`Lezer ${documentName(reader)}`}>
+          <div className="card-h">
+            <h3 className="reader-title">{reader.periods.length > 0 ? documentName(reader) : reader.filename}</h3>
+            <button type="button" className="link" onClick={closeReader}>Sluiten</button>
+          </div>
+          <div className="card-b reader-meta">
+            <p className="mono reader-filename">{reader.filename}</p>
+            {reader.withdrawn_at && (
+              <p><Badge>ingetrokken</Badge> Ingetrokken op {formatDateTime(reader.withdrawn_at)}</p>
+            )}
+            {reader.origins.length === 0 ? <p>Bron: toegevoegd als bestand</p> : reader.origins.map((origin) => (
+              <p key={origin.requested_url}>
+                Bron:{" "}
+                {isWebUrl(origin.requested_url) ? (
+                  <a href={origin.requested_url} target="_blank" rel="noopener noreferrer">{domain(origin.requested_url)}</a>
+                ) : domain(origin.requested_url)}
+                {" "}· opgehaald {formatDateTime(origin.fetched_at)}
+              </p>
+            ))}
+            <p>
+              {[TYPE_LABEL[reader.media_type], formatSize(reader.size_bytes),
+                ...(reader.extraction?.status === "gereed" ? [itemCount(reader)] : [])].join(" · ")}
+              {showExtractionLabel(reader) && <> · {extractionLabel(reader)}</>}
+            </p>
+            {reader.figures && <p>Cijfers: {figuresText(reader.figures)}</p>}
+            {reader.figures && reader.figures.rejections.length > 0 && (
+              <details>
+                <summary>Afgewezen waarden</summary>
+                <ul>
+                  {reader.figures.rejections.map((item, index) => (
+                    <li key={index}>
+                      {conceptName(item.concept) ?? item.concept} {item.period}
+                      {item.position !== null && ` (p. ${item.position})`}: {item.reason}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {historicalOpen ? (
+              <div className="document-actions">
+                <button type="button" className="link" disabled={busy} onClick={() => download(reader)}>Downloaden</button>
               </div>
-              <p>{reader.media_type === "application/pdf" ? "Pagina" : "Passage"} {start?.position ?? 1}
-                {reader.extraction?.item_count != null && ` van ${reader.extraction.item_count}`}</p>
-              <p>{extractionLabel(reader)} Open het oorspronkelijke bestand via Downloaden.</p>
-            </section>
+            ) : (
+              <div className="document-actions">
+                <button type="button" className="link" disabled={busy} onClick={() => extract(reader)}
+                  title={`Tekst opnieuw uitlezen: ${reader.filename}`}>
+                  {reader.extraction ? "Opnieuw uitlezen" : "Tekst uitlezen"}
+                </button>
+                {readsFigures(reader) && (
+                  <button type="button" className="link"
+                    disabled={busy || readingFigures || reader.extraction?.status !== "gereed"}
+                    onClick={() => readFigures(reader)} title={`Cijfers opnieuw lezen: ${reader.filename}`}>
+                    Cijfers opnieuw lezen
+                  </button>
+                )}
+                <button type="button" className="link" disabled={busy || editing?.id === reader.id}
+                  title={`Brontype wijzigen: ${reader.filename}`}
+                  onClick={() => setEditing({ id: reader.id, draft: {
+                    type: reader.source_type, description: reader.source_description ?? "" } })}>
+                  Brontype wijzigen
+                </button>
+                <button type="button" className="link" disabled={busy} onClick={() => download(reader)}
+                  title={`Downloaden: ${reader.filename}`}>
+                  Downloaden
+                </button>
+                <button type="button" className="link link-danger" disabled={busy}
+                  aria-expanded={confirming === reader.id}
+                  title={`Verwijderen: ${reader.filename}`} onClick={() => setConfirming(reader.id)}>
+                  Verwijderen
+                </button>
+              </div>
+            )}
+            {editing?.id === reader.id && (
+              <form className="form-row box" aria-label={`Brontype van ${reader.filename}`}
+                onSubmit={(event) => saveSource(event, reader, editing.draft)}>
+                <SourceFields id={`source-${reader.id}`} draft={editing.draft} disabled={busy}
+                  onChange={(draft) => setEditing({ id: reader.id, draft })} />
+                <button type="submit" disabled={!completeSource(editing.draft) || busy}>Opslaan</button>
+                <button type="button" disabled={busy} onClick={() => setEditing(null)}>Annuleren</button>
+              </form>
+            )}
+            {confirming === reader.id && !busy && (
+              <DocumentDelete securityId={securityId} document={reader} visit={visit} onLocked={onLocked}
+                onDone={(message, deleted) => removed(reader, message, deleted)}
+                onCancel={() => setConfirming(null)} />
+            )}
+          </div>
+          {reader.extraction?.status === "gereed" && (
+            <DocumentReader key={`${reader.id}-${opened}`}
+              securityId={securityId} documentId={reader.id}
+              snapshotId={start?.documentId === reader.id ? start.snapshotId : undefined}
+              filename={reader.filename} pdf={reader.media_type === "application/pdf"}
+              total={reader.extraction.item_count ?? 1}
+              start={start?.documentId === reader.id ? start.position : 1}
+              reveal={start?.documentId === reader.id} onLocked={onLocked} onClose={closeReader} />
           )}
-        </div>
+        </section>
       )}
-      </div>
+      <Fold title="Zoeken in documenten" line={`${withText} documenten met tekst`} reset={visit}>
+        <DocumentSearch securityId={securityId} onOpen={openHit} onLocked={() => locked.current()} />
+      </Fold>
     </section>
   );
 }

@@ -141,3 +141,88 @@ Volgens [design.md](design.md):
 - Een periode voor een upload. Die blijft "–" tot een zoekrun het document vindt (`al aanwezig`).
 - De tekstweergave van de lezer, het verwijderblok, het brontypeformulier en de teksten van redenen uit
   de backend.
+
+## Reparatie
+
+**Ronde 1 (bouw).**
+
+- **Oorzaak.** De periode van een document en de open perioden bestonden alleen binnen
+  `coverage()`; de API leverde ze niet, dus het scherm kon geen periode tonen en zette elk gegeven
+  even zwaar in een documentkaart, met ruwe zoekrunwaarden (provider, model, URL, reden).
+- **Backend.** `actualiteit.py` heeft één selectie `_covering()` (gevraagde periode met actief
+  document uit `toegevoegd` of `al aanwezig`); `coverage()`, het nieuwe `document_periods()` en
+  `open_periods()` gebruiken haar. `open_periods()` geeft elke ooit gevraagde periode zonder actief
+  document (per soort en label), met de laatste kandidaat voor dat label over alle zoekruns, nieuwste
+  periode-eind eerst (contract `OpenPeriod`). Evidence heeft `document_periods` en `open_periods`
+  (zonder netwerk); use cases `document_periods` en `open_report_periods` geven ze door.
+  `DocumentResponse.periods` (lijst van `ReportPeriodResponse`) wordt in de documentenlijst gevuld;
+  nieuwe route `GET …/report-searches/open-periods` (`OpenPeriodResponse` met `candidate`). Geen
+  migratie; frontendtypen via `sh scripts/api-types.sh`.
+- **Scherm.** `security-documents.tsx` is een kaart Documenten met antwoordzin, **Rapporten zoeken**
+  (primair, met de bestaande bevestiging en voortgang, nu als hook `useReportSearch`) en **Document
+  toevoegen**; daaronder het periodenraster (jaren × Jaarverslag/Kwartaal 1–4; vinkje, uitzonderings-
+  badge, `ontbreekt` of "–"), de oorzaken (open perioden per oorzaak met vertaling van `HTTP <n>`,
+  mislukte zoekrun, mislukte figure-run of extractie met **Opnieuw lezen**/**Opnieuw uitlezen**),
+  Overige documenten, en een voet met **Alle cijfers opnieuw lezen**. De lezer is een kaart onder de
+  kaart met bron (domein als link), type, grootte, cijfers ("{a} waarnemingen · {r} afgewezen",
+  "niets gevraagd", "geen waarden gevonden"), afgewezen waarden en de bestaande acties. Zoeken in
+  documenten staat ingeklapt in `Fold` ("{n} documenten met tekst"); `Fold` verhuisde naar `ui.tsx`.
+  `report()` geeft dezelfde oorzaken aan Te doen. Kandidatenlijst, provider, model, URL en de badge
+  "extractie gereed" zijn van het scherm. `wordt gelezen` staat onder `badge-info` in ui.md en
+  `ui.tsx`. Oude CSS van de documentkaarten is weg.
+- **Ketenproef.** `stap_documententaak` (na `stap_aanbeveling`) en de tabelregel
+  `documententaak ja 09-documenten-taakgericht -`: één zoekrun op 28 november 2026 met een vaste
+  vinder die één `http://`-kandidaat noemt voor de eerste gevraagde periode (anders faalt de stap met
+  "geen gevraagde periode"), en via de API de controles uit Acceptatie. De fixture van
+  `scripts/invoerbehoud.mjs` levert `periods` en `open-periods`, zodat de Documenten-poll blijft lopen.
+- **Bewijzende test.** `backend/tests/test_documentperioden.py`: `toegevoegd` voor 2024 geeft
+  periode 2024 en geen open periode; `overgeslagen` geeft geen periode en 2024 open met die
+  kandidaat; een ongevraagd label geeft geen periode en geen open periode. Zonder `document_periods`
+  en `open_periods` faalt de import.
+- **Gedraaid.** `ruff format`, `ruff check`, `mypy`, `lint-imports` (backend), `tsc --noEmit` en
+  `eslint .` (frontend), `sh scripts/api-types.sh --check`, `sh scripts/verify-select.sh --check`,
+  `sh -n` op het ketenscript: alle met exit 0. Geen tests gedraaid.
+
+**Ronde 2 (herstel R1-F1 tot en met R1-F5).**
+
+- **R1-F1 (de knop lost het getoonde gat niet op).** Oorzaak: `start_report_search` verzamelde alleen
+  open cijfervereisten en actualiteitsperioden; een open periode van Documenten zonder zo'n vereiste
+  (zoals jaarverslag 2022) kwam niet meer in een zoekrun. Wijziging: nieuwe pure functie
+  `with_open_periods()` in `actualiteit.py` vult de beschikbare perioden aan met elke open periode
+  uit `open_periods()` en voegt hun labels toe; `Evidence.start_report_search` gebruikt haar voor de
+  gewone zoekrun (niet voor `alleen_actualiteit`). De bestaande volgorde en grens van
+  `report_periods` blijven gelden. Test: `test_rapporten_zoeken_vraagt_een_open_periode_opnieuw`.
+- **R1-F2 (andere selectie dan `coverage()`).** Oorzaak: `open_periods()` en `document_periods()`
+  vergeleken op soort en label, `coverage()` op de hele periode met grenzen. Wijziging: beide werken
+  nu op de hele `ReportPeriod`: een interval dat `coverage()` niet dekt blijft open, en een document
+  houdt elk interval waarvoor een zoekrun het vond. Test:
+  `test_een_ander_interval_met_hetzelfde_label_blijft_apart`.
+- **R1-F3 (mislukte extractie van een ingetrokken document verdwijnt).** Oorzaak: `failures()` filterde
+  vooraf op actieve documenten. Wijziging: elke mislukte extractie telt, ook van een ingetrokken
+  document; een mislukte figure-run telt alleen bij een brontype waarvan de API cijfers leest
+  (`readsFigures`), zodat **Opnieuw lezen** niet bij een geweigerd brontype staat.
+- **R1-F4 (proef bewijst niet alle vijf Q4-berichten).** Oorzaak: de stap koos documenten op "q4" in
+  de bestandsnaam en eiste minstens één treffer. Wijziging: `stap_documententaak` leest de vijf URL's
+  uit het `DOCUMENTS`-blok van de basis in hetzelfde script, eist er precies vijf en per URL precies
+  één document met die `requested_url` en een lege `periods`.
+- **R1-F5 (lange bestandsnaam verbreedt de pagina op 375 px).** Oorzaak: de lezerkop (`h3`) en de
+  links bij Overige documenten hadden geen afbreekregel. Wijziging: `.reader-title` met `min-width: 0`
+  en `overflow-wrap: anywhere`, de knop Sluiten krimpt niet, en de items van Overige documenten
+  mogen krimpen tot de breedte.
+- **Niet in deze ronde.** R1-F6 tot en met R1-F9 (niet blokkerend) zijn niet gewijzigd, behalve dat
+  R1-F8 meeloopt met het herstel van R1-F3.
+- **Gedraaid.** `ruff format`, `ruff check`, `mypy` (backend), `tsc --noEmit`, `eslint` (frontend) en
+  `sh -n` op het ketenscript: alle met exit 0. Geen tests gedraaid.
+
+**Ronde 3 (herstel R2-F3).**
+
+- **R2-F3 (mislukte cijferrun verdwijnt na wijziging naar een ander brontype).** Geschonden regel:
+  Gewenst gedrag 5, "een mislukte figure-run … Cijfers lezen mislukt: {reden}", ook via `report()`
+  naar Te doen. Oorzaak: ronde 2 liet `failures()` een mislukte figure-run alleen meetellen bij een
+  jaarverslag of kwartaalbericht, dus na een wijziging naar bijvoorbeeld Statistiek viel het hele punt
+  weg, terwijl het raster nog `mislukt` toonde. Wijziging: `failures()` neemt weer elke mislukte
+  figure-run en extractie op, ook van een ingetrokken document, met de opgeslagen reden; alleen de
+  knop **Opnieuw lezen** staat er bij een brontype waarvan de API cijfers leest (`readsFigures`), zoals
+  in de lezer. **Opnieuw uitlezen** blijft bij elke mislukte extractie. Geen nieuwe test: het is
+  presentatie (testing.md).
+- **Gedraaid.** `tsc --noEmit` en `eslint` op `security-documents.tsx`: exit 0. Geen tests gedraaid.

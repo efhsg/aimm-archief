@@ -76,9 +76,12 @@ from iso4217 import Currency
 from aimm.evidence.actualiteit import (
     actualiteit,
     coverage,
+    document_periods,
     expected_documents,
+    open_periods,
     periods_until,
     search_labels,
+    with_open_periods,
 )
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_CONCEPTS, MARKET_KEYS
 from aimm.evidence.completeness import (
@@ -194,6 +197,7 @@ from aimm.evidence.contracts import (
     MarketSummary,
     NormalizedFacts,
     ObservationInput,
+    OpenPeriod,
     OverviewRow,
     OverviewValue,
     PassageNotFoundError,
@@ -1745,6 +1749,16 @@ class Evidence:
         legacy = periods_until(calendar, reference_date, legacy=True)
         covered = coverage(self._store.report_searches(security_id), self.documents(security_id))
         return actualiteit(periods, covered, reference_date, legacy)
+
+    def document_periods(self, security_id: UUID) -> dict[UUID, tuple[ReportPeriod, ...]]:
+        """Per actief document de perioden waarvoor een zoekrun het vond; zonder netwerk."""
+        return document_periods(
+            self._store.report_searches(security_id), self.documents(security_id)
+        )
+
+    def open_periods(self, security_id: UUID) -> tuple[OpenPeriod, ...]:
+        """Gevraagde perioden zonder actief document, met hun laatste kandidaat; zonder netwerk."""
+        return open_periods(self._store.report_searches(security_id), self.documents(security_id))
 
     def aanbevelingspassages(
         self,
@@ -3342,13 +3356,16 @@ class Evidence:
                 for row in open_requirements(state.calendar, state.overview.rows, now.date())
                 if row.calendar_label is not None
             }
-        available = (
+        available: tuple[FiscalPeriod | ReportPeriod, ...] = (
             periods_until(state.calendar, reference_date) if reference_date else state.calendar
         )
+        searches = self._store.report_searches(security_id)
+        documents = self.documents(security_id)
+        if reference_date is None or not alleen_actualiteit:
+            available, gaps = with_open_periods(available, searches, documents)
+            open_labels.update(gaps)
         if reference_date is not None:
-            covered = coverage(
-                self._store.report_searches(security_id), self.documents(security_id)
-            )
+            covered = coverage(searches, documents)
             open_labels.update(search_labels(state.calendar, covered, reference_date))
             if alleen_actualiteit:
                 current = periods_until(state.calendar, reference_date)

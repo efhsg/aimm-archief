@@ -142,6 +142,7 @@ from aimm.evidence.contracts import (
     MarketSummary,
     MissingProviderIdentifierError,
     ObservationInput,
+    OpenPeriod,
     OverviewRow,
     OverviewStatus,
     PassageNotFoundError,
@@ -151,6 +152,7 @@ from aimm.evidence.contracts import (
     ReportingPeriod,
     ReportingSourceUnavailableError,
     ReportOutcome,
+    ReportPeriod,
     ReportSearch,
     ReportSearchStatus,
     ReportsStatus,
@@ -464,6 +466,19 @@ class ReportSearchResponse(BaseModel):
         return cls.model_validate(asdict(search))
 
 
+class OpenPeriodResponse(ReportPeriodResponse):
+    """Een gevraagde periode zonder actief document; `candidate` is de laatste kandidaat voor
+    haar label over alle zoekruns, of leeg."""
+
+    candidate: ReportCandidateResponse | None
+
+    @classmethod
+    def from_contract(cls, item: OpenPeriod) -> OpenPeriodResponse:
+        return cls.model_validate(
+            {**asdict(item.period), "candidate": item.candidate and asdict(item.candidate)}
+        )
+
+
 class DocumentOriginResponse(BaseModel):
     """Herkomst van een document vanaf een URL. `title` is de `title` van een HTML-pagina;
     `published_on` komt alleen uit één geldige `article:published_time`."""
@@ -480,7 +495,8 @@ class DocumentResponse(BaseModel):
     is leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief
     document en anders het intrekmoment. `origins` is de herkomst per gevraagde URL,
     oudste eerst; leeg bij een upload. `figures` is de laatst gestarte figure-run; leeg als er
-    nooit cijfers zijn gelezen."""
+    nooit cijfers zijn gelezen. `periods` zijn in de lijst de perioden waarvoor een zoekrun dit
+    actieve document vond (`toegevoegd` of `al aanwezig`), oudste eerst; anders leeg."""
 
     id: UUID
     security_id: UUID
@@ -495,10 +511,13 @@ class DocumentResponse(BaseModel):
     withdrawn_at: datetime | None
     origins: list[DocumentOriginResponse]
     figures: FigureRunResponse | None
+    periods: list[ReportPeriodResponse]
 
     @classmethod
-    def from_contract(cls, document: Document) -> DocumentResponse:
-        return cls.model_validate(asdict(document))
+    def from_contract(
+        cls, document: Document, periods: tuple[ReportPeriod, ...] = ()
+    ) -> DocumentResponse:
+        return cls.model_validate({**asdict(document), "periods": [asdict(p) for p in periods]})
 
 
 class TegenhouderResponse(BaseModel):
@@ -2005,6 +2024,16 @@ def _report_search_router(runtime: Runtime, access: _Access) -> APIRouter:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         return None if found is None else ReportSearchResponse.from_contract(found)
 
+    @router.get("/open-periods")
+    def open_report_periods(security_id: UUID) -> list[OpenPeriodResponse]:
+        """Elke periode die een zoekrun van dit aandeel vroeg en die geen actief document dekt,
+        met de laatste kandidaat voor dat label; nieuwste periode-eind eerst. Zonder netwerk."""
+        try:
+            found = use_cases.open_report_periods(runtime.securities, runtime.evidence, security_id)
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        return [OpenPeriodResponse.from_contract(item) for item in found]
+
     return router
 
 
@@ -2035,11 +2064,14 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: 
         """Nieuwste eerst, elk met de gevolgen van verwijderen."""
         try:
             documents = verwijderen.documenten(runtime.dossier, security_id, snapshot_id)
+            periods = use_cases.document_periods(runtime.securities, runtime.evidence, security_id)
         except SecurityNotFoundError, InvalidSnapshotError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         return [
             DocumentListItemResponse(
-                **DocumentResponse.from_contract(document).model_dump(),
+                **DocumentResponse.from_contract(
+                    document, periods.get(document.id, ())
+                ).model_dump(),
                 gevolgen=VerwijdergevolgenResponse.from_contract(gevolgen),
             )
             for document, gevolgen in documents
