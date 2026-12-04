@@ -361,7 +361,7 @@ de twee voorbereide eigenaarcontroles staan in het uitvoeringsverslag.
 
 Valuta is een gegeven van elke waarde, geen vaste instelling. Aanleiding: Shell rapporteert in USD en
 noteert in Amsterdam in EUR; met vast EUR telde geen enkele verplichte waarde. Uitvoering:
-[spec 11](../.ai/features/11-valuta-als-gegeven/spec.md).
+[spec 11](../.ai/features/.archive/11-valuta-als-gegeven/spec.md).
 
 | Valuta | Hoort bij | Bron | Geldt voor |
 |---|---|---|---|

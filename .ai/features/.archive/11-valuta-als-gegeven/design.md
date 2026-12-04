@@ -1,6 +1,6 @@
 # Design Valuta als gegeven
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, kaarten en tekst.
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, kaarten en tekst.
 Geen nieuw scherm en geen nieuwe component.
 
 - **Snapshot.** `conceptName` krijgt "Wisselkoers"; in Snapshots staat zij tussen de overige waarden, zoals de

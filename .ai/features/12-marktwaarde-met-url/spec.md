@@ -29,7 +29,7 @@ Een ontbrekend marktbegrip na het aanvullen blijft een mislukte opdracht: zonder
 
 ## Buiten deze opdracht
 
-Ondernemingsbegrippen, valutaregels ([11](../11-valuta-als-gegeven/spec.md)) en de zoekbeurt zelf.
+Ondernemingsbegrippen, valutaregels ([11](../.archive/11-valuta-als-gegeven/spec.md)) en de zoekbeurt zelf.
 
 ## Meetbare acceptatie
 

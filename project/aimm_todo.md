@@ -95,7 +95,7 @@ houdt niets tegen; het dode restje gaat mee in 09).
 
 - [ ] **09 Bronvolgorde zonder keuzes (A3).** Vaste volgorde ESEF > document > EODHD, een conflict wordt een melding, keuzes en bevestigingsformulier weg. Wacht op D2. [Spec](../.ai/features/09-bronvolgorde-zonder-keuzes/spec.md)
 - [ ] **10 Verwijderen zonder tegenhouders (A5).** Bevestigen en weg; intrekken, tegenhouders en telcontroles vervallen. [Spec](../.ai/features/10-verwijderen-zonder-tegenhouders/spec.md)
-- [ ] **11 Valuta als gegeven (A6).** Dossiervaluta in plaats van vast EUR; valutaweigeringen worden meldingen. [Spec](../.ai/features/11-valuta-als-gegeven/spec.md)
+- [ ] **11 Valuta als gegeven (A6).** Dossiervaluta in plaats van vast EUR; valutaweigeringen worden meldingen. [Spec](../.ai/features/.archive/11-valuta-als-gegeven/spec.md)
 - [ ] **12 Marktwaarde met URL (D3).** Een marktwaarde mag rusten op URL en reden. Wacht op D3; vervalt bij nee. [Spec](../.ai/features/12-marktwaarde-met-url/spec.md)
 - [ ] **13–17 Evidence opsplitsen.** Smalle opslag-interfaces, `aimm.sources`, `aimm.normalization`, analyse uit Evidence, facades; elk een eigen branch. [13](../.ai/features/13-evidence-opslag-interfaces/spec.md) · [14](../.ai/features/14-bronnen-module/spec.md) · [15](../.ai/features/15-normalisatie-module/spec.md) · [16](../.ai/features/16-analyse-uit-evidence/spec.md) · [17](../.ai/features/17-evidence-facades/spec.md)
 - [ ] **18 Eén route naar een analyse.** [Spec](../.ai/features/18-een-route-naar-analyse/spec.md)

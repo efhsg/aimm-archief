@@ -1,9 +1,9 @@
 # Valuta als gegeven
 
-**Doel** — AIMM volgt het [besluit valuta](../../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026):
+**Doel** — AIMM volgt het [besluit valuta](../../../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026):
 elk dossier rekent in de rekenvaluta en rekent alleen koersen om. Proefgeval Shell rapporteert in USD en noteert in EUR (XAMS).
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 Werkt voor elk aandeel via de bestaande EODHD-`eod`-ophaling (`evidence/api.py:713`) en slotkoersdatumregel (`api.py:2651`).
 
 **Aanleiding.** Vast EUR sluit alle 132 verplichte waarden van Shell uit. Marktbegrippen volgen de noteringsvaluta.
@@ -36,8 +36,8 @@ Erwin ziet bij Shell in Bevestiging geen valuta-afkeuringen en in Snapshots reke
 ## Buiten deze opdracht
 
 Jaarcijfers omrekenen, segmentcijfers in vreemde valuta, een rendementseis per valuta (de eis van het beslisprofiel
-geldt in de rekenvaluta), de valutabescherming bij intrekken ([10](../10-verwijderen-zonder-tegenhouders/spec.md)) en
-de bron van marktwaarden ([12](../12-marktwaarde-met-url/spec.md)).
+geldt in de rekenvaluta), de valutabescherming bij intrekken ([10](../../10-verwijderen-zonder-tegenhouders/spec.md)) en
+de bron van marktwaarden ([12](../../12-marktwaarde-met-url/spec.md)).
 
 ## Meetbare acceptatie
 
