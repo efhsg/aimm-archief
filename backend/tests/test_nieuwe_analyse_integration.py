@@ -487,18 +487,30 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     assert not any(pad.endswith(".gewicht") for pad in herkomst)
     assert run.aannames["scenarios"] == ouderrun.aannames["scenarios"]
     assert herkomst["q"] == {"bron": "eigenaar", "reden": "Alleen de koopnorm."}
-    # R3-F1: van een ouder met 1/1/1/1e-13 naar 1/1/1/0. De overgang naar exact nul is een
-    # wijziging: de negatieve kans wordt 0 met de reden van de eigenaar, de kern rekent met
-    # de gevraagde verdeling en het verwachte rendement is beschikbaar.
+    # R3-F1: een ouder waarvan het negatieve scenario geen verkoopwaarde heeft (terminale groei
+    # onder nul): zolang die kans positief is, ontbreekt het verwachte rendement, ook bij
+    # 1/1/1/1e-13. De overgang naar exact nul is een wijziging: de negatieve kans wordt 0 met
+    # de reden van de eigenaar, de kern rekent met de gevraagde verdeling en het verwachte
+    # rendement komt beschikbaar.
+    zonder_verkoop = _aannames("12340000", "2026-11-03")
+    for scenario in cast(list[dict[str, Any]], zonder_verkoop["scenarios"]):
+        if scenario["rol"] == "negatief":
+            scenario["terminaal"]["groei"] = Decimal("-0.01")
+    gebroken = use_cases.analyse_run(
+        runtime.dossier, zonder_verkoop, effect_id=effect, snapshot_id=eerste
+    ).run
+    assert cast(dict[str, Any], gebroken.uitvoer["gewogen"])["irr"]["waarde"] is None
     klein = post(
         body
         | {
+            "ouder_id": str(gebroken.id),
             "reden": "Negatief scenario bijna uitgesloten.",
             "kansen": {"positief": 1, "basis": 1, "tegenvaller": 1, "negatief": "1e-13"},
             "normen": None,
         }
     )
     assert klein.status_code == 201, klein.text
+    assert klein.json()["irr"].get("waarde") is None, klein.json()["irr"]
     reden = "Negatief scenario uitgesloten."
     nul = post(
         body
@@ -526,4 +538,8 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     )
     assert Decimal(negatief["oud"]["waarde"]) > 0 and Decimal(negatief["nieuw"]["waarde"]) == 0
     assert negatief["nieuw"]["reden"] == reden
+    # Dezelfde gelijkheid als bij de herkomst: de drie gelijke kansen (1/3) zijn geen wijziging.
+    assert {v["pad"] for v in detail["invoerverschillen"] if v["pad"].endswith(".gewicht")} == {
+        "scenarios[negatief].gewicht"
+    }
     assert _rij(url, ouder) == ouder_voor

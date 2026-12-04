@@ -80,7 +80,15 @@ function pathName(path: Path): string {
       segment.replace(/^[^[]+/, nameOf)).join(" · "), path.jaar].filter((item) => item != null).join(" · ");
 }
 
+// Een kans: exact nul apart als 0%, een kleine positieve kans nooit als 0,00% (spec 36).
+function chanceFormat(value: string): string {
+  if (Number(value) === 0) return "0%";
+  const shown = formatPercent(value);
+  return Number(value) > 0 && shown === formatPercent("0") ? `< ${formatPercent("0.0001")}` : shown;
+}
+
 function assumptionFormat(key: string, money: Formatter): Formatter {
+  if (key === "gewicht") return chanceFormat;
   if (percentFields.has(key)) return formatPercent;
   if (key === "ev_ebitda" || key === "multiple") return formatMultiple;
   if (["omzet", "cash", "bruto_schuld", "werkkapitaal", "p0", "bedrag_per_aandeel", "cashcorrectie",

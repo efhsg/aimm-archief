@@ -34,7 +34,7 @@ from aimm.analytics.run_contracts import (
     Verschil,
 )
 from aimm.analytics.run_output import alle_normen, bereken_run
-from aimm.analytics.snapshotvariant import snapshotvariant, uitgangspunten
+from aimm.analytics.snapshotvariant import gelijke_kans, snapshotvariant, uitgangspunten
 
 __all__ = (
     "JAARVELDEN",
@@ -183,6 +183,18 @@ def _genormaliseerd(waarden: Document) -> Document:
         }
 
 
+def _gelijk(pad: str, oud: object, nieuw: object) -> bool:
+    """Gelijke invoer; een genormaliseerde kans met dezelfde gelijkheid als Nieuwe analyse."""
+    if (
+        pad.startswith("scenarios[")
+        and pad.endswith("].gewicht")
+        and isinstance(oud, Decimal)
+        and isinstance(nieuw, Decimal)
+    ):
+        return gelijke_kans(nieuw, oud)
+    return oud == nieuw
+
+
 def invoerverschillen(ouder: Run, variant: Run) -> tuple[Verschil, ...]:
     oude_methode = _herkomst(ouder).get("methode")
     nieuwe_methode = _herkomst(variant).get("methode")
@@ -196,7 +208,7 @@ def invoerverschillen(ouder: Run, variant: Run) -> tuple[Verschil, ...]:
             pad, _met_herkomst(pad, oud, oude_herkomst), _met_herkomst(pad, nieuw, nieuwe_herkomst)
         )
         for pad in sorted(oud.keys() | nieuw.keys())
-        if oud.get(pad, _ONTBREEKT) != nieuw.get(pad, _ONTBREEKT)
+        if not _gelijk(pad, oud.get(pad, _ONTBREEKT), nieuw.get(pad, _ONTBREEKT))
         or oude_herkomst.get(pad) != nieuwe_herkomst.get(pad)
     ]
     # De reden op methode is een eigen verschil; ze verklaart geen veld eronder.
