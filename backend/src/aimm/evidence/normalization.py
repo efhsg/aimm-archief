@@ -19,7 +19,6 @@ from iso4217 import Currency
 from aimm.evidence.contracts import (
     CapitalAction,
     CheckOutcome,
-    Dataset,
     FilingCheck,
     FinancialObservation,
     FinancialPeriodKind,
@@ -27,6 +26,7 @@ from aimm.evidence.contracts import (
     NormalizedFacts,
     PriceObservation,
     ReportDataset,
+    StoredDataset,
 )
 
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -46,13 +46,19 @@ def parse_payload(text: str) -> object:
 
 
 def normalize(
-    dataset: Dataset | ReportDataset, payload_text: str, listing_currency: str
+    dataset: StoredDataset | ReportDataset,
+    payload_text: str,
+    listing_currency: str,
+    quote_unit: Decimal = Decimal(1),
 ) -> NormalizedFacts:
-    """Feiten uit de opgeslagen payload."""
+    """Feiten uit de opgeslagen payload. Een wisselkoers heeft de vorm van een koersreeks;
+    `listing_currency` is dan de valuta waarin de koers luidt."""
     payload = parse_payload(payload_text)
-    normalizers: dict[Dataset | ReportDataset, Callable[[object, str], NormalizedFacts]] = {
+    if dataset == "div":
+        return _dividends(payload, listing_currency, quote_unit)
+    normalizers: dict[StoredDataset | ReportDataset, Callable[[object, str], NormalizedFacts]] = {
         "eod": _eod,
-        "div": _dividends,
+        "wisselkoers": _eod,
         "splits": _splits,
         "fundamentals": _fundamentals,
         "esef": _esef,
@@ -133,16 +139,28 @@ def _eod(payload: object, currency: str) -> NormalizedFacts:
     return NormalizedFacts(prices=tuple(sorted(prices, key=lambda price: price.trade_date)))
 
 
-def _dividends(payload: object, listing_currency: str) -> NormalizedFacts:
+# Subeenheden van een valuta in een dividendlevering: bedrag maal 0,01 in de hoofdvaluta
+# (besluit valuta, punt 3).
+_SUBUNITS = {"GBX": "GBP", "GBp": "GBP", "ZAc": "ZAR"}
+_SUBUNIT = Decimal("0.01")
+
+
+def _dividends(payload: object, listing_currency: str, quote_unit: Decimal) -> NormalizedFacts:
     # Een lege dividendlijst betekent bij EODHD meestal "niet gevonden" of een verkeerde
     # from-datum, niet "geen dividend" (canonical-validatie §3).
     actions: list[CapitalAction] = []
     for index, row in enumerate(_rows(payload, "div", allow_empty=False)):
         where = f"div[{index}]"
+        amount = _decimal(row, "unadjustedValue", where)
         currency = row.get("currency")
         if currency is None or currency == "":
-            # Geen valuta in de levering: die van de notering, nooit een standaardwaarde.
+            # Geen valuta in de levering: die van de notering in haar koerseenheid (een
+            # pence-notering levert pence), nooit een standaardwaarde.
             currency = listing_currency
+            amount = None if amount is None else amount * quote_unit
+        elif isinstance(currency, str) and currency in _SUBUNITS:
+            currency = _SUBUNITS[currency]
+            amount = None if amount is None else amount * _SUBUNIT
         if not isinstance(currency, str) or not _CURRENCY.fullmatch(currency):
             raise InvalidDeliveryError(f"{where}.currency: verwacht een ISO 4217-code")
         period = row.get("period")
@@ -158,7 +176,7 @@ def _dividends(payload: object, listing_currency: str) -> NormalizedFacts:
                 dividend_period=period or None,
                 # `value` is door de leverancier herrekend; het ontvangen bedrag is
                 # `unadjustedValue` (canonical-validatie §3).
-                amount=_decimal(row, "unadjustedValue", where),
+                amount=amount,
                 currency=currency,
             )
         )
@@ -783,6 +801,59 @@ def _esef_rounding(
         known = [d for d in (found.get(key, distance), distance) if d is not None]
         found[key] = min(known, default=None)
     return found
+
+
+# Rekenvaluta (besluit valuta): de valuta van het geconsolideerde balanstotaal en
+# jaarresultaat, zonder dimensies.
+_CALCULATION_ASSETS = "ifrs-full:Assets"
+_CALCULATION_RESULT = "ifrs-full:ProfitLoss"
+
+
+def calculation_currencies(payload_text: str) -> dict[date, str | None]:
+    """Per jaareinde in deze ESEF-levering de rekenvaluta: de ene valuta van het
+    niet-dimensionale `ifrs-full:Assets` op dat einde én van `ifrs-full:ProfitLoss` over het
+    jaar tot dat einde. Ontbreekt een van beide, of verschilt de valuta, dan None (onbekend).
+    Andere feiten (ook een toelichting in een andere valuta) tellen niet. Een onleesbare
+    levering geeft geen jaareinden."""
+    try:
+        payload = parse_payload(payload_text)
+        if not isinstance(payload, dict):
+            return {}
+        info = _object(payload, "documentInfo", "documentInfo")
+        namespaces = _object(info, "namespaces", "documentInfo.namespaces")
+        facts = _object(payload, "facts", "facts")
+    except InvalidDeliveryError:
+        return {}
+    found: dict[tuple[str, date], set[str]] = {}
+    for fact_id, raw in facts.items():
+        if not isinstance(raw, dict) or not isinstance(dimensions := raw.get("dimensions"), dict):
+            continue
+        concept, period = dimensions.get("concept"), dimensions.get("period")
+        if not _CORE_ASPECTS.issuperset(dimensions) or not isinstance(concept, str):
+            continue
+        name = _ifrs_name(namespaces, concept)
+        if name not in (_CALCULATION_ASSETS, _CALCULATION_RESULT) or not isinstance(period, str):
+            continue
+        try:
+            start, end = _xbrl_period(period, fact_id)
+            currency = _xbrl_currency(namespaces, dimensions.get("unit"), fact_id)
+        except InvalidDeliveryError:
+            continue
+        flow = name == _CALCULATION_RESULT
+        if (start is None) == flow:
+            continue  # het balanstotaal is een stand, het resultaat een stroom
+        if start is not None and (end - start).days + 1 not in _YEAR_DAYS:
+            continue
+        found.setdefault((name, end), set()).add(currency)
+    ends = {end for _, end in found}
+    result: dict[date, str | None] = {}
+    for end in ends:
+        assets = found.get((_CALCULATION_ASSETS, end), set())
+        profit = found.get((_CALCULATION_RESULT, end), set())
+        currencies = assets | profit
+        known = assets and profit and len(currencies) == 1
+        result[end] = next(iter(currencies)) if known else None
+    return result
 
 
 def esef_mapped(namespaces: object, concept: object) -> bool:

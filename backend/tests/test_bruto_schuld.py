@@ -81,7 +81,7 @@ def _run(
 ) -> tuple[dict[tuple[str, date], OverviewRow], tuple[SnapshotValue, ...], dict[object, str]]:
     """Overzicht met afleiding, wat een nieuw snapshot opneemt en zijn volledigheid."""
     current = current_choices(choices, manual, CALENDAR)
-    result = with_gross_debt(confirm(CALENDAR, values, manual), current, CALENDAR)
+    result = with_gross_debt(confirm(CALENDAR, values, manual), current, CALENDAR, currency="EUR")
     taken = snapshot_values(result.confirmations, current)
     completeness = check_completeness(
         CompletenessInput(
@@ -90,9 +90,12 @@ def _run(
             tuple(p.period for p in CALENDAR),
             snapshot_observations(taken, current),
             snapshot_rulings(result.confirmations, current),
+            currency="EUR",
         )
     )
-    view = overview(CALENDAR, result, manual, choices, current, reference_date=PEILDATUM)
+    view = overview(
+        CALENDAR, result, manual, choices, current, reference_date=PEILDATUM, currency="EUR"
+    )
     rows = {(r.concept, r.on_date): r for r in view.rows if r.on_date is not None}
     statuses: dict[object, str] = {
         (c.concept, c.on_date): c.status for c in completeness.combinations if c.on_date

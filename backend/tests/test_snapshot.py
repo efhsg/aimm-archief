@@ -119,7 +119,9 @@ def _check(confirmations: list[Confirmation], choices: list[Choice]) -> Complete
     current = current_choices(choices, (), FISCAL)
     values = snapshot_values(confirmations, current)
     return check_completeness(
-        CompletenessInput(COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values, current))
+        CompletenessInput(
+            COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values, current), currency="EUR"
+        )
     )
 
 
@@ -142,7 +144,9 @@ def test_snapshot_alle_v_bedragen_en_aantallen_bevestigd_zijn_beschikbaar() -> N
 
     values = snapshot_values(confirmations, {})
     result = check_completeness(
-        CompletenessInput(COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values, {}))
+        CompletenessInput(
+            COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values, {}), currency="EUR"
+        )
     )
 
     keys = {c.key for c in concepts}

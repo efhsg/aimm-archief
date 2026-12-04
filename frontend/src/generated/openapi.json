@@ -7935,12 +7935,20 @@
             "title": "Provider Code"
           },
           "dataset": {
-            "type": "string",
-            "enum": [
-              "eod",
-              "div",
-              "splits",
-              "fundamentals"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "eod",
+                  "div",
+                  "splits",
+                  "fundamentals"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "wisselkoers"
+              }
             ],
             "title": "Dataset"
           },
@@ -10468,6 +10476,61 @@
         "title": "SecuritySearchResponse",
         "description": "Voorstellen voor het aanmaakformulier: gewone aandelen per ISIN, primaire notering eerst."
       },
+      "SnapshotCurrencyResponse": {
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "listing_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Currency"
+          },
+          "quote_unit": {
+            "type": "string",
+            "title": "Quote Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "year",
+          "source",
+          "listing_currency",
+          "quote_unit"
+        ],
+        "title": "SnapshotCurrencyResponse",
+        "description": "De rekenvaluta van het snapshot met boekjaar en bron (None: onbekend), en valuta en\nkoerseenheid van de slotkoersnotering (spec 11). De wisselkoers op de handelsdag van de\nslotkoers staat als waarde `wisselkoers` tussen de waarden."
+      },
       "SnapshotRequest": {
         "properties": {
           "reference_date": {
@@ -10538,6 +10601,16 @@
               }
             ]
           },
+          "calculation_currency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotCurrencyResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "completeness": {
             "items": {
               "$ref": "#/components/schemas/CombinationResult"
@@ -10556,10 +10629,11 @@
           "recorded_at",
           "values",
           "source_rule",
+          "calculation_currency",
           "completeness"
         ],
         "title": "SnapshotResponse",
-        "description": "Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None\nbij een snapshot van vóór esef-leidend-1) en de volledigheidscontrole per vereiste\ncombinatie."
+        "description": "Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None\nbij een snapshot van vóór esef-leidend-1), de valuta (None bij een snapshot van vóór\nspec 11) en de volledigheidscontrole per vereiste combinatie."
       },
       "SnapshotSource": {
         "properties": {

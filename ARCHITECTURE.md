@@ -348,6 +348,19 @@ conflict of een blokkade, en bewaart de bronregel met de controles als extra sle
 volledigheidsuitkomst mee. Er zijn geen nieuwe tabellen of opgeslagen enumwaarden; een
 oud snapshot wordt gelezen zoals het is opgeslagen.
 
+Rekenvaluta ([besluit valuta](project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026)):
+elk dossier rekent in de valuta van zijn jaarverslag. Evidence leidt haar af uit de opgeslagen
+ESEF-payload (`normalization.calculation_currencies`): de valuta van het niet-dimensionale
+`ifrs-full:Assets` en `ifrs-full:ProfitLoss` van het nieuwste boekjaar op de peildatum; wijken
+die af of ontbreekt er een, dan is zij onbekend. De catalogus kent geen vaste valuta meer:
+`completeness` verwacht bij een bedrag de rekenvaluta ("valuta X, rekenvaluta Y"), en
+marktbegrippen per valuta worden per rekenvaluta vastgelegd en gedeeld. Bij een verschil met
+de noteringsvaluta haalt de stap Marktgegevens (`import_exchange_rate`) de dagkoersen van
+`<paar>.FOREX` als dataset `wisselkoers` (vijf jaar, migratie `0040`). `make_snapshot` bewaart
+rekenvaluta, boekjaar, bron en die reeks met FX-datum per koers als extra sleutel `currency`
+in de volledigheids-JSON; de vingerafdruk telt haar mee. Een oud snapshot zonder die sleutel
+rekent in de valuta van zijn notering.
+
 Documenten per aandeel (F2.4): `api.py` controleert type, grootte en bestandsnaam en
 legt het document vast (`evidence.documents`, uniek per aandeel en SHA-256). Alleen
 brontype en omschrijving zijn te wijzigen (F2.8); de vaste lijst staat in `contracts.py`. Het bestand zelf staat achter de poort `_DocumentFiles`
@@ -465,6 +478,15 @@ geeft die toegelaten snapshots. `Runs.nieuwe_analyse` leidt met de pure functie
 `analytics/snapshotvariant.py` de aannames af (P0 en openingsaandelen naar het snapshot, andere
 verwijzingen opnieuw opgelost, beurswaarde f × P0 × openingsaandelen) en gebruikt `Runs.maak`,
 de bestaande variantroute.
+
+Omrekening ([besluit valuta](project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026)):
+alleen koersen gaan naar de rekenvaluta, met één functie in de rekenkern,
+`api.koers_in_rekenvaluta` (koers × koerseenheid × wisselkoers van de handelsdag uit het
+snapshot). Application gebruikt haar voor P0, de herlevering van beta via P0, de slotkoersen
+per boekjaareinde en het koersbereik (per dag omgerekend vóór minimum en maximum). Zonder
+wisselkoers op de handelsdag is een waarde niet beschikbaar met een oorzaak; zonder P0 faalt
+Eerste analyse vóór de eerste AI-beurt. Nieuwe analyse toetst de omgerekende P0 aan de
+rekenvaluta van de ouder.
 
 ### Rapport
 

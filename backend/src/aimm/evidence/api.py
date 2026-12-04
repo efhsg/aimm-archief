@@ -83,6 +83,7 @@ from aimm.evidence.actualiteit import (
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_CONCEPTS, MARKET_KEYS
 from aimm.evidence.completeness import (
     OPENING_CONCEPTS,
+    UNKNOWN_CURRENCY,
     check_completeness,
     choosable,
     confirm,
@@ -108,6 +109,7 @@ from aimm.evidence.contracts import (
     FIGURE_SOURCE_TYPES,
     FIGURE_TEXT_MAX_CHARS,
     FISCAL_YEAR_DAYS,
+    FX_DATASET,
     MAX_AGE,
     NORMALIZATION_VERSION,
     PASSAGE_HIT_LIMIT,
@@ -120,6 +122,7 @@ from aimm.evidence.contracts import (
     SEARCH_QUERY_MAX_LENGTH,
     SEARCH_QUERY_MIN_LENGTH,
     SOURCE_RULE,
+    CalculationCurrency,
     CapitalAction,
     Choice,
     ChoiceInput,
@@ -153,6 +156,7 @@ from aimm.evidence.contracts import (
     DocumentSourceType,
     DocumentUpload,
     DocumentUse,
+    ExchangeRate,
     ExtractedText,
     ExtractionStatus,
     FigureEvidence,
@@ -212,6 +216,7 @@ from aimm.evidence.contracts import (
     Ruling,
     SearchFailedError,
     Snapshot,
+    SnapshotCurrency,
     SnapshotMade,
     SnapshotSource,
     SnapshotValue,
@@ -219,6 +224,7 @@ from aimm.evidence.contracts import (
     SourceListings,
     SourceRule,
     SourceValue,
+    StoredDataset,
     TextExtractionError,
     WebPage,
 )
@@ -233,6 +239,7 @@ from aimm.evidence.html_text import (
 )
 from aimm.evidence.market import market_source_value, select_market, supports_market_number
 from aimm.evidence.normalization import (
+    calculation_currencies,
     gross_profit_checks,
     normalize,
     parse_payload,
@@ -334,13 +341,13 @@ class WebSource(Protocol):
 
 class _EvidenceStore(Protocol):
     def observed_range(
-        self, delivery_id: UUID, dataset: Dataset, normalization_version: int
+        self, delivery_id: UUID, dataset: StoredDataset, normalization_version: int
     ) -> tuple[date | None, date | None]:
         """Eerste en laatste werkelijk opgeslagen waarnemingsdatum van de levering."""
         ...
 
     def last_import(
-        self, listing_id: UUID, dataset: Dataset, *, successful: bool
+        self, listing_id: UUID, dataset: StoredDataset, *, successful: bool
     ) -> ImportRecord | None:
         """De laatste import; met `successful` alleen published/unchanged."""
         ...
@@ -348,7 +355,7 @@ class _EvidenceStore(Protocol):
     def find_delivery(
         self,
         listing_id: UUID,
-        dataset: Dataset | ReportDataset,
+        dataset: StoredDataset | ReportDataset,
         content_hash: str,
         *,
         provider: str,
@@ -361,7 +368,7 @@ class _EvidenceStore(Protocol):
         self,
         delivery_id: UUID,
         target: ImportTarget,
-        dataset: Dataset | ReportDataset,
+        dataset: StoredDataset | ReportDataset,
         *,
         provider: str,
         content_hash: str,
@@ -703,9 +710,10 @@ class _DocumentText(Protocol):
         ...
 
 
-def provider_request(dataset: Dataset, code: str, today: date) -> ProviderRequest:
+def provider_request(dataset: StoredDataset, code: str, today: date) -> ProviderRequest:
     """Het begrensde request per dataset: koersen vijf jaar, dividenden vanaf 2016."""
-    if dataset == "eod":
+    if dataset in ("eod", FX_DATASET):
+        # Een wisselkoers heeft dezelfde vorm en hetzelfde venster als de koersen.
         start = _years_back(today, _PRICE_YEARS)
         return ProviderRequest(
             dataset,
@@ -956,6 +964,45 @@ def derive_fiscal_years(
     )
 
 
+def fx_code(pair: str) -> str:
+    """De EODHD-code van een wisselkoers: `EURUSD.FOREX` is één EUR in USD."""
+    return f"{pair}.FOREX"
+
+
+def _exchange_value(
+    currency: SnapshotCurrency, market: Iterable[SnapshotValue]
+) -> tuple[SnapshotValue, ...]:
+    """De wisselkoers op de handelsdag van de slotkoers als snapshotwaarde (`wisselkoers`,
+    in rekenvaluta per eenheid noteringsvaluta); leeg zonder valutaverschil, slotkoers of
+    dagkoers op die handelsdag."""
+    close = next((v for v in market if v.concept == "slotkoers"), None)
+    trade_date = None if close is None or not close.sources else close.sources[0].on_date
+    rate = next((r for r in currency.rates if r.on_date == trade_date), None)
+    if rate is None or currency.pair is None or currency.delivery_id is None:
+        return ()
+    return (
+        SnapshotValue(
+            "wisselkoers",
+            None,
+            None if close is None else close.on_date,
+            rate.rate,
+            "verhouding",
+            currency.calculation.currency,
+            "bevestigd",
+            (
+                SnapshotSource(
+                    "eodhd",
+                    str(currency.delivery_id),
+                    f"{fx_code(currency.pair)} {rate.on_date}.close",
+                    rate.rate,
+                    rate.on_date,
+                ),
+            ),
+            document_confirmed=False,
+        ),
+    )
+
+
 def _filing_ends(esef: ReportsContent) -> dict[str, date]:
     """Het periode-einde per filing-ID van de actuele selectie."""
     return {r.report.source_id: r.report.period_end for r in esef.imports}
@@ -1004,18 +1051,16 @@ def is_market_concept(key: str) -> bool:
     return key in MARKET_KEYS
 
 
-def market_observation_scope(
-    key: str, company_id: UUID, listings: SourceListings | None
-) -> str | None:
-    """Lockbereik uit de catalogus en de opgeloste slotkoersvaluta of onderneming.
+def market_observation_scope(key: str, company_id: UUID, currency: str | None) -> str | None:
+    """Lockbereik uit de catalogus en de rekenvaluta (`Evidence.calculation_currency`) of de
+    onderneming.
 
-    Geen marktbegrip geeft None. Een ontbrekende valuta blijft bij vastleggen onder
+    Geen marktbegrip geeft None. Een onbekende rekenvaluta blijft bij vastleggen onder
     de bestaande waarnemingsvalidatie vallen.
     """
     if not is_market_concept(key):
         return None
     concept = _CONCEPTS[key]
-    currency = None if listings is None else listings.currency
     scope = currency if concept.validity == "valuta" else str(company_id)
     return f"{scope}|{concept.key}"
 
@@ -1265,16 +1310,21 @@ def price_summary(status: DatasetStatus, prices: Iterable[PriceObservation]) -> 
 
 
 def close_extremes(
-    prices: Iterable[PriceObservation], start: date, end: date
+    prices: Iterable[PriceObservation],
+    start: date,
+    end: date,
+    convert: Callable[[PriceObservation], Decimal | None] | None = None,
 ) -> tuple[ClosingPrice, ClosingPrice] | None:
     """De laagste en hoogste slotkoers na `start` tot en met `end`; bij gelijke uitersten de
-    recentste handelsdag. None zonder slotkoers in het venster."""
-    closes = sorted(
-        (ClosingPrice(p.trade_date, p.close) for p in prices if p.close is not None),
-        key=lambda c: c.trade_date,
-        reverse=True,
-    )
-    window = [c for c in closes if start < c.trade_date <= end]
+    recentste handelsdag. None zonder slotkoers in het venster. Met `convert` telt elke dag
+    omgerekend (vóór minimum en maximum); een dag zonder omrekening maakt het bereik None."""
+    in_window = [p for p in prices if p.close is not None and start < p.trade_date <= end]
+    window: list[ClosingPrice] = []
+    for price in sorted(in_window, key=lambda p: p.trade_date, reverse=True):
+        close = price.close if convert is None else convert(price)
+        if close is None:
+            return None
+        window.append(ClosingPrice(price.trade_date, close))
     if not window:
         return None
     # min/max geven bij gelijke waarden het eerste element: de recentste handelsdag.
@@ -1569,12 +1619,19 @@ class _Inputs:
     choices: tuple[Choice, ...]
     current: dict[CombinationKey, CurrentChoice]
     filing_ends: dict[str, date]
+    calculation: CalculationCurrency
 
     def sources(self) -> ConfirmationResult:
         """De bevestiging uit de bronnen, met de afgeleide bruto schuld zonder leases
         (`with_gross_debt`)."""
         confirmed = confirm(self.calendar, self.values, self.manual, self.checks, self.filing_ends)
-        return with_gross_debt(confirmed, self.current, self.calendar, checks=self.checks)
+        return with_gross_debt(
+            confirmed,
+            self.current,
+            self.calendar,
+            checks=self.checks,
+            currency=self.calculation.currency,
+        )
 
     def confirmed(self) -> ConfirmationResult:
         """De bevestiging naast de actuele keuzes."""
@@ -1883,10 +1940,6 @@ class Evidence:
             raise InvalidObservationError(
                 f"Document {observation.document_id} hoort niet bij dit effect"
             )
-        if document.validity_currency is not None:
-            raise InvalidObservationError(
-                "Geldigheid van document is valuta; begrip geldt per onderneming"
-            )
         if document.withdrawn_at is not None:
             raise InvalidObservationError(f"Document {document.filename} is ingetrokken")
         extraction = document.extraction
@@ -1931,17 +1984,25 @@ class Evidence:
             )
         )
 
-    def scoped_documents(self, security_id: UUID, listings: SourceListings) -> list[Document]:
-        currency = listings.currency
+    def scoped_documents(
+        self, security_id: UUID, listings: SourceListings, day: date | None = None
+    ) -> list[Document]:
+        """De documenten van het effect en de gedeelde valutabronnen van zijn rekenvaluta op
+        `day` (zonder dag: vandaag)."""
+        currency = self._market_currency(listings, day)
         owned = [d for d in self.documents(security_id) if d.validity_currency is None]
         shared = [] if currency is None else self._store.currency_documents(currency)
         return sorted(owned + shared, key=lambda d: (d.added_at, d.id), reverse=True)
 
     def document_owner(
-        self, security_id: UUID, document_id: UUID, listings: SourceListings
+        self,
+        security_id: UUID,
+        document_id: UUID,
+        listings: SourceListings,
+        day: date | None = None,
     ) -> UUID:
         document = next(
-            (d for d in self.scoped_documents(security_id, listings) if d.id == document_id),
+            (d for d in self.scoped_documents(security_id, listings, day) if d.id == document_id),
             None,
         )
         if document is None:
@@ -1973,7 +2034,7 @@ class Evidence:
         ):
             raise InvalidObservationError("Een snapshot gebruikt deze valutabron; niets gewijzigd")
 
-    def _record_market(  # noqa: PLR0912, PLR0913, PLR0917 — één validatiepad
+    def _record_market(  # noqa: PLR0913, PLR0917 — één validatiepad
         self,
         company_id: UUID,
         security_id: UUID,
@@ -1993,15 +2054,12 @@ class Evidence:
             raise InvalidObservationError("Publicatiedag ligt na vandaag")
         if observation.corrects is not None:
             raise InvalidObservationError("Een marktbegrip heeft geen ESEF- of EODHD-correctie")
+        # Een begrip per valuta geldt in de rekenvaluta van het dossier (besluit valuta, 4).
         currency = None
         if concept.validity == "valuta":
-            currency = None if listings is None else listings.currency
+            currency = None if listings is None else self._market_currency(listings, None)
             if currency is None:
-                raise InvalidObservationError("Geen eenduidige slotkoersnotering met valuta")
-            if checked.currency is not None and checked.currency != currency:
-                raise InvalidObservationError(f"Geldigheid vraagt slotkoersvaluta {currency}")
-        elif checked.currency is not None:
-            raise InvalidObservationError("Een ondernemingsbegrip heeft geen valutageldigheid")
+                raise InvalidObservationError(UNKNOWN_CURRENCY.capitalize())
         owner = security_id
         if listings is not None:
             try:
@@ -2013,8 +2071,6 @@ class Evidence:
         document = self._store.lock_document(owner, observation.document_id, exclusive=True)
         if document is None or document.withdrawn_at is not None:
             raise InvalidObservationError("Document ontbreekt of is ingetrokken")
-        if currency is not None and document.validity_currency not in {None, currency}:
-            raise InvalidObservationError("Geldigheid van document en begrip verschilt")
         extraction = document.extraction
         if (
             extraction is None
@@ -2049,10 +2105,13 @@ class Evidence:
             )
         )
 
+    def _market_currency(self, listings: SourceListings, day: date | None) -> str | None:
+        """De rekenvaluta waarin marktbegrippen per valuta gelden (besluit valuta, punt 4)."""
+        return self.calculation_currency(listings, day or datetime.now(LOKALE_ZONE).date()).currency
+
     def _market_observations(
-        self, company_id: UUID, listings: SourceListings
+        self, company_id: UUID, currency: str | None
     ) -> tuple[ManualObservation, ...]:
-        currency = listings.currency
         manual = [
             o
             for o in self._store.manual_observations(company_id)
@@ -2067,17 +2126,16 @@ class Evidence:
         )
 
     def _market_values(
-        self, company_id: UUID, listings: SourceListings, day: date
+        self, company_id: UUID, currency: str | None, day: date
     ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
-        values = select_market(self._market_observations(company_id, listings), day)
+        values = select_market(self._market_observations(company_id, currency), day)
         present = {v.concept for v in values}
-        currency = listings.currency
         missing = tuple(
             Ruling(
                 c.key,
                 day,
                 "ontbrekend",
-                "Geen eenduidige slotkoersnotering met valuta"
+                UNKNOWN_CURRENCY.capitalize()
                 if c.validity == "valuta" and currency is None
                 else "Geen geldige marktwaarneming op of vóór de peildatum",
             )
@@ -2090,7 +2148,7 @@ class Evidence:
         self, company_id: UUID, listings: SourceListings, day: date
     ) -> tuple[Concept, ...]:
         """Ontbrekende marktbegrippen volgens precies de snapshotselectie op P."""
-        _, missing = self._market_values(company_id, listings, day)
+        _, missing = self._market_values(company_id, self._market_currency(listings, day), day)
         keys = {item.concept for item in missing}
         return tuple(concept for concept in MARKET_CONCEPTS if concept.key in keys)
 
@@ -2140,10 +2198,10 @@ class Evidence:
         raise InvalidObservationError("Geen passage met het brongetal in de opgehaalde bron")
 
     def _market_rows(
-        self, company_id: UUID, listings: SourceListings, day: date
+        self, company_id: UUID, currency: str | None, day: date
     ) -> tuple[OverviewRow, ...]:
-        observations = self._market_observations(company_id, listings)
-        values, missing = self._market_values(company_id, listings, day)
+        observations = self._market_observations(company_id, currency)
+        values, missing = self._market_values(company_id, currency, day)
         selected = {v.concept: v for v in values}
         reasons = {r.concept: r.reason for r in missing}
         rows = []
@@ -2227,9 +2285,9 @@ class Evidence:
         if found is None:
             raise InvalidObservationError(f"Waarneming {observation_id} bestaat niet")
         if found.validity == "valuta":
-            currency = None if listings is None else listings.currency
+            currency = None if listings is None else self._market_currency(listings, None)
             if currency is None or currency != found.currency:
-                raise InvalidObservationError("Waarneming hoort niet bij de slotkoersvaluta")
+                raise InvalidObservationError("Waarneming hoort niet bij de rekenvaluta")
         elif found.company_id != company_id:
             raise InvalidObservationError(
                 f"Waarneming {observation_id} hoort bij een andere onderneming dan dit effect"
@@ -2315,8 +2373,9 @@ class Evidence:
         handmatige waarnemingen en de keuzes zelf; `record_choice` toetst tegen dezelfde
         afleiding. Het overzicht toont de vereiste combinaties op de datum van `now`.
         """
-        state = self._state(self._read(company_id, listings, now), now)
-        rows = self._market_rows(company_id, listings, now.date())
+        inputs = self._read(company_id, listings, now)
+        state = self._state(inputs, now)
+        rows = self._market_rows(company_id, inputs.calculation.currency, now.date())
         return replace(state, overview=replace(state.overview, rows=state.overview.rows + rows))
 
     def _state(self, state: _Inputs, now: datetime) -> ConfirmationState:
@@ -2333,6 +2392,7 @@ class Evidence:
                 state.current,
                 reference_date=now.date(),
                 checks=state.checks,
+                currency=state.calculation.currency,
             ),
         )
 
@@ -2342,10 +2402,12 @@ class Evidence:
         listings: SourceListings,
         now: datetime,
         manual: tuple[ManualObservation, ...] | None = None,
+        day: date | None = None,
     ) -> _Inputs:
-        """Kalender, bronwaarden, handmatige waarnemingen en keuzes: de ene gelezen invoer
-        van bevestiging, keuze en snapshot. Een figure-run biedt zelf de waarnemingen aan
-        zonder de actieve automatische waarden van het eigen document."""
+        """Kalender, bronwaarden, handmatige waarnemingen, keuzes en de rekenvaluta op `day`
+        (zonder dag: die van `now`): de ene gelezen invoer van bevestiging, keuze en
+        snapshot. Een figure-run biedt zelf de waarnemingen aan zonder de actieve
+        automatische waarden van het eigen document."""
         if manual is None:
             manual = tuple(
                 o
@@ -2364,7 +2426,35 @@ class Evidence:
             choices,
             current_choices(choices, manual, calendar),
             filing_ends,
+            self._calculation(esef, calendar, day or now.date()),
         )
+
+    def calculation_currency(self, listings: SourceListings, day: date) -> CalculationCurrency:
+        """De rekenvaluta van het dossier op `day` (besluit valuta), uit de bewaarde
+        ESEF-levering van de ESEF-notering; zonder ophaling of catalogusbegrip."""
+        esef = None if listings.esef is None else self.reports(listings.esef, "esef")
+        calendar = () if esef is None else derive_fiscal_years(esef.financials, _filing_ends(esef))
+        return self._calculation(esef, calendar, day)
+
+    def _calculation(
+        self, esef: ReportsContent | None, calendar: Iterable[FiscalPeriod], day: date
+    ) -> CalculationCurrency:
+        """De filing van het nieuwste boekjaar dat uiterlijk op `day` eindigt bepaalt de
+        rekenvaluta: de valuta van haar balanstotaal en jaarresultaat over dat boekjaar
+        (`calculation_currencies`); ongelijk of zonder bewijs onbekend."""
+        records = [
+            (r.report.period_end, r.report.source_id, r.delivery_id)
+            for r in (() if esef is None else esef.imports)
+            if r.delivery_id is not None and r.report.period_end <= day
+        ]
+        if not records:
+            return CalculationCurrency(None, None)
+        end, _, delivery_id = max(records)
+        year = next(
+            (p.label for p in calendar if p.kind == "boekjaar" and p.end == end), str(end.year)
+        )
+        found = calculation_currencies(self._store.delivery_payload(delivery_id))
+        return CalculationCurrency(found.get(end), year)
 
     def _filing_checks(self, esef: ReportsContent | None) -> tuple[FilingCheck, ...]:
         """De rekencontrole uit de opgeslagen levering van elke geselecteerde filing. Alleen
@@ -2448,12 +2538,17 @@ class Evidence:
         de controle-uitkomsten. Dezelfde inhoud geeft het bestaande snapshot. Een peildatum
         na vandaag geeft InvalidSnapshotError.
 
-        `market_listings` bepaalt alleen de vijf marktbegrippen, met de slotkoersvaluta op
-        de peildatum. De bestaande bronselectie voor bedrijfsdata blijft `listings`.
+        `market_listings` bepaalt alleen de vijf marktbegrippen. De bestaande bronselectie
+        voor bedrijfsdata blijft `listings`. Het snapshot bewaart de rekenvaluta op de
+        peildatum (jaar, valuta en bron), valuta en koerseenheid van de slotkoersnotering en
+        bij een valutaverschil de dagelijkse wisselkoers uit de laatste geïmporteerde levering
+        (`_exchange_rates`); de wisselkoers op de handelsdag van de slotkoers staat als waarde
+        `wisselkoers` tussen de overige waarden.
         """
         if reference_date > now.date():
             raise InvalidSnapshotError(f"Peildatum {reference_date} ligt in de toekomst")
-        state = self._read(company_id, listings, now)
+        state = self._read(company_id, listings, now, day=reference_date)
+        calculation = state.calculation
         # Een EODHD-aandelenstand op de peildatum (ook als die een boekjaareinde is) telt
         # alleen volgens `_snapshot_market`: met een kwartaaldatum op of vóór de peildatum.
         # Een actuele keuze op die combinatie houdt haar bronrijen, met de kwartaaldatum.
@@ -2474,14 +2569,19 @@ class Evidence:
         occupied.update(item.concept for item in values if item.on_date == reference_date)
         market, missing = self._snapshot_market(listings.eodhd, reference_date, occupied)
         selected, market_missing = self._market_values(
-            company_id, market_listings if market_listings is not None else listings, reference_date
+            company_id, calculation.currency, reference_date
         )
-        values += market + selected
+        currency = self._snapshot_currency(listings, calculation, reference_date)
+        values += market + selected + _exchange_value(currency, market)
         missing += market_missing
         # De openingsdatum (spec 33) vult de vijf balansposten alleen samen op de peildatum.
         if not occupied.intersection(OPENING_CONCEPTS):
             opening, opening_missing = opening_values(
-                state.calendar, state.values, reference_date, self._balance_keys(state.values)
+                state.calendar,
+                state.values,
+                reference_date,
+                self._balance_keys(state.values),
+                calculation.currency,
             )
             values += opening
             missing += opening_missing
@@ -2492,6 +2592,7 @@ class Evidence:
                 tuple(p.period for p in state.calendar),
                 snapshot_observations(values, state.current, state.checks),
                 snapshot_rulings(confirmations, state.current) + missing,
+                calculation.currency,
             )
         )
         return self._store.add_snapshot(
@@ -2504,8 +2605,33 @@ class Evidence:
                 values=values,
                 completeness=completeness,
                 rule=SourceRule(SOURCE_RULE, state.checks),
+                currency=currency,
             )
         )
+
+    def _snapshot_currency(
+        self, listings: SourceListings, calculation: CalculationCurrency, reference_date: date
+    ) -> SnapshotCurrency:
+        """Rekenvaluta, noteringsvaluta en koerseenheid; bij een valutaverschil de dagelijkse
+        wisselkoers tot en met de peildatum uit de laatste geslaagde wisselkoersimport van de
+        slotkoersnotering, als die precies dit valutapaar is. Alleen lokaal."""
+        listing_currency, target = listings.currency, calculation.currency
+        found = SnapshotCurrency(calculation, listing_currency, listings.quote_unit)
+        if listings.eodhd is None or None in (listing_currency, target):
+            return found
+        if listing_currency == target:
+            return found
+        pair = f"{listing_currency}{target}"
+        record = self._store.last_import(listings.eodhd, FX_DATASET, successful=True)
+        if record is None or record.delivery_id is None or record.provider_code != fx_code(pair):
+            return replace(found, pair=pair)
+        version = record.normalization_version or NORMALIZATION_VERSION
+        rates = tuple(
+            ExchangeRate(price.trade_date, price.close)
+            for price in self._store.facts(record.delivery_id, version).prices
+            if price.close is not None and price.trade_date <= reference_date
+        )
+        return replace(found, pair=pair, delivery_id=record.delivery_id, rates=rates)
 
     def _balance_keys(self, values: Iterable[SourceValue]) -> tuple[date, ...]:
         """De kwartaalsleutels van de balans in de EODHD-levering van de bronwaarden (spec 33),
@@ -2714,10 +2840,17 @@ class Evidence:
                 )
         return closes
 
-    def close_range(self, value: SnapshotValue, start: date, end: date) -> CloseRange | None:
+    def close_range(
+        self,
+        value: SnapshotValue,
+        start: date,
+        end: date,
+        convert: Callable[[PriceObservation], Decimal | None] | None = None,
+    ) -> CloseRange | None:
         """Laagste en hoogste slotkoers na `start` tot en met `end` uit de levering en
-        bronrevisie van deze vastgelegde slotkoers. None als de koers niet uit precies één
-        EODHD-levering komt, het venster geen koersen heeft of meer dan één bronrevisie van de
+        bronrevisie van deze vastgelegde slotkoers, per dag omgerekend met `convert` als die
+        er is. None als de koers niet uit precies één EODHD-levering komt, het venster geen
+        koersen heeft, een dag niet om te rekenen is of meer dan één bronrevisie van de
         levering deze koers bevat (de gebruikte revisie is dan niet eenduidig, ook niet bij
         gelijke uitersten)."""
         if len(value.sources) != 1:
@@ -2732,7 +2865,7 @@ class Evidence:
         revisions = self._store.revisions_with_close(delivery_id, anchor)
         if len(revisions) != 1:
             return None
-        extremes = close_extremes(revisions[0], start, end)
+        extremes = close_extremes(revisions[0], start, end, convert)
         if extremes is None:
             return None
         low, high = extremes
@@ -3333,10 +3466,14 @@ class Evidence:
         )
 
     def plan_import(
-        self, target: ImportTarget, dataset: Dataset, *, force: bool, now: datetime
+        self, target: ImportTarget, dataset: StoredDataset, *, force: bool, now: datetime
     ) -> ProviderRequest | None:
         """Het request voor deze import; None als de dataset actueel is en `force` ontbreekt."""
-        if not force and self.status(target.listing_id, dataset, now).freshness == "current":
+        if (
+            not force
+            and dataset != "wisselkoers"
+            and self.status(target.listing_id, dataset, now).freshness == "current"
+        ):
             return None
         return provider_request(dataset, target.code, now.date())
 
@@ -3403,7 +3540,7 @@ class Evidence:
         self._store.add_import(record)
         return record
 
-    def renormalize(self, target: ImportTarget, dataset: Dataset) -> ImportRecord | None:
+    def renormalize(self, target: ImportTarget, dataset: StoredDataset) -> ImportRecord | None:
         """Normaliseer de actuele levering opnieuw als ze onder een oudere
         `NORMALIZATION_VERSION` gepubliceerd is, uit de opgeslagen payload en zonder
         leveranciersrequest: een importregel met dezelfde levering en ophaaltijd en
@@ -3430,12 +3567,12 @@ class Evidence:
         return record
 
     def _publish(
-        self, target: ImportTarget, dataset: Dataset, delivery_id: UUID
+        self, target: ImportTarget, dataset: StoredDataset, delivery_id: UUID
     ) -> tuple[ImportOutcome, str | None, int]:
         """Normaliseer uit de opgeslagen payload; feiten alleen voor een nieuwe levering."""
         payload = self._store.delivery_payload(delivery_id)
         try:
-            facts = normalize(dataset, payload, target.currency)
+            facts = normalize(dataset, payload, target.currency, target.quote_unit)
         except InvalidDeliveryError as invalid:
             return "failed", f"ongeldige levering: {invalid}", 0
         if not self._store.delivery_published(delivery_id, NORMALIZATION_VERSION):

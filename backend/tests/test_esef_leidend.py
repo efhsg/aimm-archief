@@ -223,6 +223,7 @@ def snapshot(  # noqa: PLR0913 — de invoer blijft expliciet
             tuple(p.period for p in calendar),
             snapshot_observations(taken, current, found or []),
             snapshot_rulings(confirmations, current),
+            currency="EUR",
         )
     )
     return taken, {
@@ -246,7 +247,7 @@ def rows(  # noqa: PLR0913 — de invoer blijft expliciet
     result = confirm(calendar, values, manual, found or [], ends)
     shown = overview(
         calendar, result, manual, choices or [], current, reference_date=PEILDATUM,
-        checks=found or [],
+        checks=found or [], currency="EUR",
     )  # fmt: skip
     return {(r.concept, r.period.label): r for r in shown.rows if r.period is not None}
 

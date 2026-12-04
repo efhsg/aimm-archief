@@ -15,6 +15,7 @@ from aimm.application import use_cases
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
+    CalculationCurrency,
     InvalidObservationError,
     ManualObservation,
     ObservationInput,
@@ -41,6 +42,7 @@ def test_snapshot_gebruikt_slotkoersnotering_op_peildatum(
             Mock(
                 id=old,
                 currency="EUR",
+                quote_unit=Decimal(1),
                 provider_identifiers=(
                     ProviderIdentifier(
                         uuid4(), "eodhd", "OUD.AS", date(2026, 1, 1), date(2026, 6, 30)
@@ -50,6 +52,7 @@ def test_snapshot_gebruikt_slotkoersnotering_op_peildatum(
             Mock(
                 id=new,
                 currency="USD",
+                quote_unit=Decimal(1),
                 provider_identifiers=(
                     ProviderIdentifier(uuid4(), "eodhd", "NIEUW.US", date(2026, 7, 1), None),
                     ProviderIdentifier(uuid4(), "esef", "LEI", date(2026, 7, 1), None),
@@ -114,7 +117,8 @@ def test_selectie_op_publicatiedag_dan_vastlegmoment_en_intrekking() -> None:
 
 @pytest.mark.parametrize(
     "fields, reason",
-    [({"validity": "onderneming"}, "Geldigheid"), ({"currency": "USD"}, "slotkoersvaluta")],
+    # Zonder ESEF-notering is de rekenvaluta onbekend: geen begrip per valuta (spec 11).
+    [({"validity": "onderneming"}, "Geldigheid"), ({}, "Rekenvaluta onbekend")],
 )
 def test_ongeldige_marktwaarneming_schrijft_niets(fields: dict[str, Any], reason: str) -> None:
     store = Mock(spec=PostgresEvidenceStore)
@@ -146,13 +150,14 @@ def test_ongeldige_marktwaarneming_schrijft_niets(fields: dict[str, Any], reason
 @pytest.mark.parametrize("rollback", [False, True])
 def test_handmatige_lock_omsluit_transactie(concept: str, rollback: bool) -> None:
     company = uuid4()
-    # De opgeloste EODHD-notering is EUR; de eerste notering is USD.
+    # De opgeloste EODHD-notering is USD; de rekenvaluta uit ESEF is EUR (spec 11).
     security = Mock(
         company_id=company,
         listings=(
-            Mock(currency="USD", provider_identifiers=()),
+            Mock(currency="EUR", provider_identifiers=()),
             Mock(
-                currency="EUR",
+                currency="USD",
+                quote_unit=Decimal(1),
                 provider_identifiers=(
                     ProviderIdentifier(uuid4(), "eodhd", "PROEF.AS", date(2026, 1, 1), None),
                 ),
@@ -161,6 +166,7 @@ def test_handmatige_lock_omsluit_transactie(concept: str, rollback: bool) -> Non
     )
     securities, evidence = Mock(), Mock()
     securities.get_security.return_value = security
+    evidence.calculation_currency.return_value = CalculationCurrency("EUR", "2025")
     events: list[str] = []
     locked = False
     expected_scope = f"{company}|{concept}" if concept == "ongeleverde_sectorbeta" else "EUR|erp"
@@ -179,6 +185,10 @@ def test_handmatige_lock_omsluit_transactie(concept: str, rollback: bool) -> Non
 
     @contextmanager
     def transaction() -> Iterator[Any]:
+        if concept != "netto_omzet" and not locked:
+            events.append("rekenvaluta")  # alleen lezen, vóór de lock
+            yield evidence
+            return
         assert locked == (concept != "netto_omzet")
         events.append("begin")
         try:
@@ -207,6 +217,8 @@ def test_handmatige_lock_omsluit_transactie(concept: str, rollback: bool) -> Non
         record()
     transaction_events = ["begin", "rollback" if rollback else "commit"]
     assert events == (
-        transaction_events if concept == "netto_omzet" else ["lock", *transaction_events, "unlock"]
+        transaction_events
+        if concept == "netto_omzet"
+        else ["rekenvaluta", "lock", *transaction_events, "unlock"]
     )
     assert not locked

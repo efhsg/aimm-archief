@@ -1618,6 +1618,8 @@ function NoAnalysis({ state, name, starting, failure, onStart }: {
   const order = state.opdracht;
   const busy = starting || order?.status === "bezig";
   const failed = order?.status === "mislukt";
+  // Een ontbrekende marktwaarde of wisselkoers los je op in Bedrijfsdata (spec 11).
+  const toData = ["Marktgegevens ontbreken: ", "Wisselkoers ontbreekt."].some((start) => order?.reden?.startsWith(start));
   return <article className="card" aria-labelledby={titleId}>
     {(busy || failed) && <div className="card-h">
       <h2 id={titleId}>{busy ? "Eerste analyse wordt opgesteld" : "Eerste analyse mislukt"}</h2>
@@ -1627,9 +1629,9 @@ function NoAnalysis({ state, name, starting, failure, onStart }: {
         <p role="alert">{order.reden}</p>
         {failure && <div role="alert">{failure}</div>}
         <div className="actions">
-          {order.reden?.startsWith("Marktgegevens ontbreken: ") &&
+          {toData &&
             <a className="btn btn-primary" href="#bedrijfsdata">Naar Bedrijfsdata</a>}
-          {state.snapshot_id ? <button className={order.reden?.startsWith("Marktgegevens ontbreken: ") ? "btn" : "btn btn-primary"}
+          {state.snapshot_id ? <button className={toData ? "btn" : "btn btn-primary"}
             onClick={onStart}>Opnieuw opstellen</button> : <p>Maak eerst een snapshot in Snapshots.</p>}
           <span className="status-line">Poging gestart {formatDateTime(order.gestart)}</span>
         </div>

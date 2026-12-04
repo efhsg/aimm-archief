@@ -8,13 +8,14 @@ transactie. Er wordt niets nagerekend: elke financiële waarde komt uit de opges
 en meldt lacunes.
 """
 
+from decimal import Decimal
 from uuid import UUID
 
 from aimm.analytics.run_contracts import Run
 from aimm.application.analysis_read import dossier_run
 from aimm.application.rapport_schema import Rapportinvoer, koersvenster, p0_waarde, schema8
-from aimm.application.use_cases import Dossier, OpenDossier
-from aimm.evidence.contracts import CloseRange, Snapshot
+from aimm.application.use_cases import Dossier, OpenDossier, koers_omgerekend
+from aimm.evidence.contracts import CloseRange, PriceObservation, Snapshot
 from aimm.report import ReportError, render
 from aimm.securities.contracts import Security
 
@@ -74,7 +75,15 @@ def _koersbereik(
         return None  # schema8 meldt de oorzaak
     if waarde is None or waarde.concept != "slotkoers":
         return None
-    bereik = dossier.evidence.close_range(waarde, begin, eind)
+
+    def omgerekend(prijs: PriceObservation) -> Decimal | None:
+        # Elke dag in de rekenvaluta van het snapshot, vóór minimum en maximum.
+        if prijs.close is None:
+            return None
+        gevonden = koers_omgerekend(snapshot, prijs.close, prijs.currency, prijs.trade_date)
+        return prijs.close if gevonden is None else gevonden[0].waarde
+
+    bereik = dossier.evidence.close_range(waarde, begin, eind, omgerekend)
     if bereik is None or bereik.listing_id not in {n.id for n in security.listings}:
         return None
     return bereik

@@ -31,6 +31,8 @@ from sqlalchemy.sql.expression import bindparam
 
 from aimm import text_search
 from aimm.evidence.contracts import (
+    FX_DATASET,
+    CalculationCurrency,
     CapitalAction,
     CapitalActionKind,
     CheckOutcome,
@@ -50,6 +52,7 @@ from aimm.evidence.contracts import (
     DocumentPassage,
     DocumentSourceType,
     DocumentUse,
+    ExchangeRate,
     ExtractionStatus,
     FigureEvidence,
     FigureProvider,
@@ -81,6 +84,7 @@ from aimm.evidence.contracts import (
     ReportSearch,
     ReportSearchStatus,
     Snapshot,
+    SnapshotCurrency,
     SnapshotInUseError,
     SnapshotMade,
     SnapshotObligation,
@@ -89,6 +93,7 @@ from aimm.evidence.contracts import (
     SnapshotValue,
     SourceKind,
     SourceRule,
+    StoredDataset,
 )
 
 _IMPORT_COLUMNS = (
@@ -106,8 +111,8 @@ _REPORT_SEARCH_COLUMNS = (
 )
 
 
-def _is_dataset(value: object) -> TypeIs[Dataset]:
-    return value in get_args(Dataset)
+def _is_dataset(value: object) -> TypeIs[StoredDataset]:
+    return value in (*get_args(Dataset), FX_DATASET)
 
 
 def _is_report_dataset(value: object) -> TypeIs[ReportDataset]:
@@ -519,6 +524,9 @@ def _to_choice(row: Row[*tuple[Any, ...]]) -> Choice:
 
 # De bronregel staat als extra sleutel in de volledigheids-JSON (esef-leidend-1).
 _RULE_KEY = "source_rule"
+# De valuta van het snapshot staat ook als extra sleutel (spec 11); een snapshot van daarvoor
+# heeft haar niet.
+_CURRENCY_KEY = "currency"
 
 
 def _period_json(period: ReportingPeriod | None) -> dict[str, str] | None:
@@ -604,8 +612,40 @@ def _rule_json(rule: SourceRule) -> dict[str, object]:
     return {"version": rule.version, "checks": [_check_json(check) for check in order]}
 
 
-def _completeness_json(result: CompletenessResult, rule: SourceRule | None) -> dict[str, object]:
-    extra = {} if rule is None else {_RULE_KEY: _rule_json(rule)}
+def _currency_json(currency: SnapshotCurrency) -> dict[str, object]:
+    calculation = currency.calculation
+    return {
+        "calculation": calculation.currency,
+        "year": calculation.year,
+        "source": calculation.source,
+        "listing": currency.listing_currency,
+        "quote_unit": str(currency.quote_unit),
+        "pair": currency.pair,
+        "delivery_id": None if currency.delivery_id is None else str(currency.delivery_id),
+        "rates": [[rate.on_date.isoformat(), str(rate.rate)] for rate in currency.rates],
+    }
+
+
+def _currency_from(value: Any) -> SnapshotCurrency | None:
+    """Een snapshot van vóór spec 11 heeft geen valuta; het rekent in die van zijn slotkoers."""
+    if value is None:
+        return None
+    return SnapshotCurrency(
+        CalculationCurrency(value["calculation"], value["year"], value["source"]),
+        value["listing"],
+        Decimal(value["quote_unit"]),
+        value["pair"],
+        None if value["delivery_id"] is None else UUID(value["delivery_id"]),
+        tuple(ExchangeRate(date.fromisoformat(day), Decimal(rate)) for day, rate in value["rates"]),
+    )
+
+
+def _completeness_json(
+    result: CompletenessResult, rule: SourceRule | None, currency: SnapshotCurrency | None
+) -> dict[str, object]:
+    extra: dict[str, object] = {} if rule is None else {_RULE_KEY: _rule_json(rule)}
+    if currency is not None:
+        extra[_CURRENCY_KEY] = _currency_json(currency)
     return extra | {
         "outcome": result.outcome,
         "combinations": [
@@ -767,6 +807,7 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
         values=tuple(_snapshot_value_from(v) for v in values),
         completeness=result,
         rule=_rule_from(completeness.get(_RULE_KEY)),
+        currency=_currency_from(completeness.get(_CURRENCY_KEY)),
     )
 
 
@@ -901,7 +942,7 @@ class PostgresEvidenceStore:
         self._session = session
 
     def last_import(
-        self, listing_id: UUID, dataset: Dataset, *, successful: bool
+        self, listing_id: UUID, dataset: StoredDataset, *, successful: bool
     ) -> ImportRecord | None:
         outcome = "AND i.outcome IN ('published', 'unchanged')" if successful else ""
         query = text(
@@ -918,7 +959,7 @@ class PostgresEvidenceStore:
     def find_delivery(
         self,
         listing_id: UUID,
-        dataset: Dataset | ReportDataset,
+        dataset: StoredDataset | ReportDataset,
         content_hash: str,
         *,
         provider: str,
@@ -946,7 +987,7 @@ class PostgresEvidenceStore:
         self,
         delivery_id: UUID,
         target: ImportTarget,
-        dataset: Dataset | ReportDataset,
+        dataset: StoredDataset | ReportDataset,
         *,
         provider: str,
         content_hash: str,
@@ -1160,11 +1201,12 @@ class PostgresEvidenceStore:
         )
 
     def observed_range(
-        self, delivery_id: UUID, dataset: Dataset, normalization_version: int
+        self, delivery_id: UUID, dataset: StoredDataset, normalization_version: int
     ) -> tuple[date | None, date | None]:
         # Alleen vaste tabel- en kolomnamen; nooit externe invoer in SQL.
         table, column = {
             "eod": ("price_observations", "trade_date"),
+            "wisselkoers": ("price_observations", "trade_date"),
             "div": ("capital_actions", "ex_date"),
             "splits": ("capital_actions", "ex_date"),
             "fundamentals": ("financial_observations", "provider_key"),
@@ -2282,7 +2324,7 @@ class PostgresEvidenceStore:
 
     def add_snapshot(self, snapshot: Snapshot) -> SnapshotMade:
         values = [_value_json(value) for value in snapshot.values]
-        completeness = _completeness_json(snapshot.completeness, snapshot.rule)
+        completeness = _completeness_json(snapshot.completeness, snapshot.rule, snapshot.currency)
         fingerprint = _fingerprint(snapshot, values, completeness)
         # De unieke sleutel op (onderneming, vingerafdruk) maakt ook gelijktijdig één snapshot.
         with _document_source(InvalidSnapshotError):

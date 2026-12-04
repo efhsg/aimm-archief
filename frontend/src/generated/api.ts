@@ -2375,11 +2375,8 @@ export interface components {
             listing_id: string;
             /** Provider Code */
             provider_code: string;
-            /**
-             * Dataset
-             * @enum {string}
-             */
-            dataset: "eod" | "div" | "splits" | "fundamentals";
+            /** Dataset */
+            dataset: ("eod" | "div" | "splits" | "fundamentals") | "wisselkoers";
             /** Endpoint */
             endpoint: string;
             /** Endpoint Version */
@@ -3426,6 +3423,24 @@ export interface components {
             matches: components["schemas"]["InstrumentMatch"][];
         };
         /**
+         * SnapshotCurrencyResponse
+         * @description De rekenvaluta van het snapshot met boekjaar en bron (None: onbekend), en valuta en
+         *     koerseenheid van de slotkoersnotering (spec 11). De wisselkoers op de handelsdag van de
+         *     slotkoers staat als waarde `wisselkoers` tussen de waarden.
+         */
+        SnapshotCurrencyResponse: {
+            /** Currency */
+            currency: string | null;
+            /** Year */
+            year: string | null;
+            /** Source */
+            source: string;
+            /** Listing Currency */
+            listing_currency: string | null;
+            /** Quote Unit */
+            quote_unit: string;
+        };
+        /**
          * SnapshotRequest
          * @description Een snapshot op de peildatum; zonder peildatum vandaag.
          */
@@ -3436,8 +3451,8 @@ export interface components {
         /**
          * SnapshotResponse
          * @description Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None
-         *     bij een snapshot van vóór esef-leidend-1) en de volledigheidscontrole per vereiste
-         *     combinatie.
+         *     bij een snapshot van vóór esef-leidend-1), de valuta (None bij een snapshot van vóór
+         *     spec 11) en de volledigheidscontrole per vereiste combinatie.
          */
         SnapshotResponse: {
             /**
@@ -3467,6 +3482,7 @@ export interface components {
             /** Values */
             values: components["schemas"]["SnapshotValueResponse"][];
             source_rule: components["schemas"]["SourceRule"] | null;
+            calculation_currency: components["schemas"]["SnapshotCurrencyResponse"] | null;
             /** Completeness */
             completeness: components["schemas"]["CombinationResult"][];
         };

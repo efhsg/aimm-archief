@@ -66,6 +66,9 @@ def _filing(cost_2024: str, cost_period: str = _Y2024, *extra: dict[str, Any]) -
         fact("Revenue", "90", _Y2024),
         fact("CostOfSales", cost_2024, cost_period),
         fact("GrossProfit", "30", _Y2024),
+        # Balanstotaal en jaarresultaat in EUR geven de rekenvaluta.
+        fact("Assets", "900", _Y2025.split("/")[1]),
+        fact("ProfitLoss", "250", _Y2025),
         *extra,
     ).encode()
 
@@ -180,6 +183,8 @@ def test_een_latere_filing_met_hetzelfde_periode_einde_telt_automatisch(
         fact("CostOfSales", "60", _Y2025),
         fact("GrossProfit", "41", _Y2025),
         fact("ProfitLossBeforeTax", "300", _Y2025),
+        fact("Assets", "900", _Y2025.split("/")[1]),
+        fact("ProfitLoss", "250", _Y2025),
     ).encode()
     register.add(register_filing("26", "2025-12-28", added="2026-04-01 10:00:00"), revised)
     _import_esef(runtime, register, security_id)  # selecteert alleen filing 26

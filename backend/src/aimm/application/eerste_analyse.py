@@ -361,6 +361,10 @@ def _invoer(
                 + ", ".join(MARKTNAMEN[c.key] for c in ontbrekend)
                 + ". Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
             )
+        # Zonder P0 in de rekenvaluta geen AI-beurt (besluit valuta, punt 5).
+        weigering = use_cases.p0_weigering(snapshot)
+        if weigering is not None:
+            raise ValueError(weigering)
         profiel = dossier.analytics.profiel()
         snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot)
         passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)

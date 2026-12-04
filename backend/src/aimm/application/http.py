@@ -915,22 +915,45 @@ class SnapshotValueResponse(BaseModel):
     choice_reason: str | None
 
 
+class SnapshotCurrencyResponse(BaseModel):
+    """De rekenvaluta van het snapshot met boekjaar en bron (None: onbekend), en valuta en
+    koerseenheid van de slotkoersnotering (spec 11). De wisselkoers op de handelsdag van de
+    slotkoers staat als waarde `wisselkoers` tussen de waarden."""
+
+    currency: str | None
+    year: str | None
+    source: str
+    listing_currency: str | None
+    quote_unit: Decimal
+
+
 class SnapshotResponse(SnapshotSummaryResponse):
     """Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None
-    bij een snapshot van vóór esef-leidend-1) en de volledigheidscontrole per vereiste
-    combinatie."""
+    bij een snapshot van vóór esef-leidend-1), de valuta (None bij een snapshot van vóór
+    spec 11) en de volledigheidscontrole per vereiste combinatie."""
 
     values: list[SnapshotValueResponse]
     source_rule: SourceRule | None
+    calculation_currency: SnapshotCurrencyResponse | None
     completeness: list[CombinationResult]
 
     @classmethod
     def from_contract(cls, snapshot: Snapshot) -> SnapshotResponse:
         summary = SnapshotSummaryResponse.from_contract(snapshot)
+        currency = snapshot.currency
         return cls(
             **summary.model_dump(),
             values=[SnapshotValueResponse.model_validate(asdict(v)) for v in snapshot.values],
             source_rule=snapshot.rule,
+            calculation_currency=None
+            if currency is None
+            else SnapshotCurrencyResponse(
+                currency=currency.calculation.currency,
+                year=currency.calculation.year,
+                source=currency.calculation.source,
+                listing_currency=currency.listing_currency,
+                quote_unit=currency.quote_unit,
+            ),
             completeness=list(snapshot.completeness.combinations),
         )
 

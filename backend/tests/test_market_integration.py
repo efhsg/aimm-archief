@@ -1,4 +1,4 @@
-"""Eén lokale keten: slotkoersvaluta, gedeelde bron, toegang en bronbehoud."""
+"""Eén lokale keten: rekenvaluta, gedeelde bron, toegang en bronbehoud."""
 
 import json
 from collections.abc import Iterator
@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 import pytest
@@ -14,13 +14,28 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from test_bevestiging_http_integration import _block_network, _counts
+from test_esef_import_integration import FakeRegister, register_filing
+from test_esef_normalization import fact, xbrl
+from test_evidence_integration import FakeEodhd
+from test_evidence_normalization import fundamentals_payload
+from test_nieuwe_analyse_integration import _IMPORT, _aannames, _snapshot
 from test_security_identity import AHOLD, ASML
-from test_waarneming_integration import _HEADERS, _KEY, _app_url, _client, _scalar, _upload
+from test_waarneming_integration import (
+    _HEADERS,
+    _KEY,
+    _app_url,
+    _calendar,
+    _client,
+    _scalar,
+    _security,
+    _upload,
+)
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.evidence.adapters.esef import EsefSource
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
 
 pytestmark = pytest.mark.integration
@@ -35,7 +50,37 @@ def runtime(test_database_url: str, tmp_path: Path) -> Iterator[Runtime]:
     runtime.dispose()
 
 
-def security(runtime: Runtime, identity: CreateSecurity, code: str, currency: str) -> UUID:
+def esef(runtime: Runtime, security_id: UUID, lei: str, currency: str) -> None:
+    """Synthetische filing over 2025: balanstotaal en jaarresultaat in `currency`."""
+    unit = f"iso4217:{currency}"
+    items = [
+        fact("Assets", "900", "2025-12-29T00:00:00", unit=unit),
+        fact("ProfitLoss", "50", "2024-12-30T00:00:00/2025-12-29T00:00:00", unit=unit),
+    ]
+    for item in items:
+        item["dimensions"]["entity"] = f"scheme:{lei}"
+    register = FakeRegister()
+    register.add(register_filing("25", "2025-12-28"), xbrl(*items).encode())
+    outcomes = use_cases.import_reports(
+        runtime.securities, runtime.evidence, runtime.import_lock,
+        EsefSource(register, "http://gleif.test/api/v1", "http://filings.test"),
+        security_id=security_id, force=True, report_id=None, now=NOW,
+    )  # fmt: skip
+    assert [o.failed for o in outcomes] == [False]
+
+
+def security(  # noqa: PLR0913 — notering en rekenvaluta blijven expliciet
+    runtime: Runtime,
+    identity: CreateSecurity,
+    code: str,
+    currency: str,
+    *,
+    calculation: str | None = None,
+    lei: str | None = None,
+) -> UUID:
+    """Een dossier met notering in `currency` en rekenvaluta `calculation` (standaard
+    `currency`) uit een synthetische ESEF-filing; de LEI volgt zonder opgave uit `code`."""
+    lei = lei or ("724500" + code).ljust(20, "0")[:20]
     # De eerste notering heeft juist een andere valuta dan de slotkoersnotering.
     listings = (
         ListingInput("XNYS", code, "USD" if currency == "EUR" else "EUR", Decimal(1)),
@@ -44,10 +89,14 @@ def security(runtime: Runtime, identity: CreateSecurity, code: str, currency: st
             code,
             currency,
             Decimal(1),
-            (ProviderIdentifierInput("eodhd", code + ".AS", date(2026, 1, 1)),),
+            (
+                ProviderIdentifierInput("eodhd", code + ".AS", date(2026, 1, 1)),
+                ProviderIdentifierInput("esef", lei, date(2026, 1, 1)),
+            ),
         ),
     )
     saved = use_cases.create_security(runtime.securities, replace(identity, listings=listings))
+    esef(runtime, saved.id, lei, calculation or currency)
     payload = json.dumps(
         [{"date": d.isoformat(), "close": "12.34"} for d in sorted({P, NOW.date()})]
     ).encode()
@@ -86,11 +135,17 @@ def test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering(  # noq
     test_database_url: str,
 ) -> None:
     client = _client(runtime)
-    first = security(runtime, AHOLD, "EERST", "EUR")
-    second = security(runtime, ASML, "TWEEDE", "EUR")
+    # Eerste en tweede rekenen in EUR maar noteren in EUR en USD; de derde rekent in USD.
+    first = security(runtime, AHOLD, "EERST", "EUR", lei="724500TEST0000000001")
+    second = security(runtime, ASML, "TWEEDE", "USD", calculation="EUR", lei="724500TEST0000000002")
     # Hetzelfde gewone aandeel mag niet dubbel; een ander geldig ISIN als derde proef.
     third = security(
-        runtime, replace(ASML, isin="US0378331005", company_name="Valutaverschil"), "DERDE", "USD"
+        runtime,
+        replace(ASML, isin="US0378331005", company_name="Valutaverschil"),
+        "DERDE",
+        "EUR",
+        calculation="USD",
+        lei="724500TEST0000000003",
     )
     calls = _block_network(monkeypatch)
     url = "https://bron.example/rente"
@@ -185,6 +240,21 @@ def test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering(  # noq
         "0.035014",
     )
     assert not any(v["concept"] == value["concept"] for v in snapshot(client, third)["values"])
+    # De deelroute weigert een dossier met een andere rekenvaluta.
+    refused = client.post(
+        base(third) + "/observations",
+        headers=_HEADERS,
+        json={
+            "concept": "risicovrije_rente",
+            "period": "2026-11-19",
+            "value": "0.035014",
+            "document_id": doc,
+            "position": 1,
+            "reason": "Bron van een EUR-dossier",
+        },
+    )
+    assert refused.status_code == 422, refused.text
+    assert "deze valuta" in refused.text
     listed = client.get(base(second) + "/documents", headers=_HEADERS).json()
     document = next(d for d in listed if d["id"] == doc)
     assert document["origins"][0]["requested_url"] == url
@@ -287,4 +357,85 @@ def test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering(  # noq
         params={"uitkomst": "verwijderen", "waarnemingen": 1},
     )
     assert removed.status_code == 204, removed.text
+    assert calls == []
+
+
+# Rekenvaluta USD (ESEF), notering in EUR: elke koers gaat met de wisselkoers van haar
+# handelsdag naar USD. Synthetische koersen en wisselkoersen, geen echte data.
+_KOERSEN = {"2025-12-24": "11.00", "2026-11-02": "12.34", "2026-11-20": "13.00"}
+_WISSELKOERSEN = {"2025-12-24": "1.04", "2026-11-02": "1.10", "2026-11-20": "1.20"}
+
+
+def _levering(rijen: dict[str, str]) -> bytes:
+    return json.dumps([{"date": d, "close": c} for d, c in rijen.items()]).encode()
+
+
+def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
+    _calendar(runtime, effect, "724500VALUTA00000001", currency="USD")
+    fake = FakeEodhd()
+    fake.answers["eod"] = (200, _levering(_KOERSEN))
+    payload = fundamentals_payload([], ["2026-09-30"])
+    payload["outstandingShares"]["quarterly"]["0"]["shares"] = 1
+    fake.answers["fundamentals"] = (200, json.dumps(payload).encode())
+    for dataset in ("eod", "fundamentals"):
+        use_cases.import_eodhd(
+            runtime.securities, runtime.evidence, runtime.import_lock,
+            EodhdClient("synthetisch", "http://eodhd.test/api", fake),
+            security_id=effect, dataset=dataset, force=True, now=_IMPORT,
+        )  # fmt: skip
+    gevraagd: list[str] = []
+
+    def wisselkoersen(url: str) -> tuple[int, bytes]:
+        gevraagd.append(url)
+        return 200, _levering(_WISSELKOERSEN)
+
+    fx = use_cases.import_exchange_rate(
+        runtime.securities, runtime.evidence, runtime.import_lock,
+        EodhdClient("synthetisch", "http://eodhd.test/api", wisselkoersen),
+        security_id=effect, now=_IMPORT,
+    )  # fmt: skip
+    assert fx is not None and fx.outcome == "published"
+    assert len(gevraagd) == 1 and "/eod/EURUSD.FOREX" in gevraagd[0]
+    eerste = _snapshot(runtime, effect, date(2026, 11, 3), 1)
+    later = _snapshot(runtime, effect, date(2026, 11, 21), 2)
+    calls = _block_network(monkeypatch)
+
+    # De opgeslagen run (zoals Eerste analyse via analyse_run): P0 en de jaarkoers in USD.
+    ouder = use_cases.analyse_run(
+        runtime.dossier, _aannames("12340000", "2026-11-03"), effect_id=effect, snapshot_id=eerste
+    ).run
+    opgelost = cast(dict[str, Any], ouder.opgeloste_invoer)
+    assert opgelost["waarden"]["p0"] == Decimal("13.574")
+    p0 = opgelost["herkomst"]["p0"]
+    assert p0["valuta"] == "USD"
+    assert p0["omrekening"] == {
+        "oorspronkelijke_koers": Decimal("12.34"),
+        "koersvaluta": "EUR",
+        "koerseenheid": Decimal(1),
+        "koersdatum": "2026-11-02",
+        "valutapaar": "EUR → USD",
+        "wisselkoers": Decimal("1.10"),
+        "fx_datum": "2026-11-02",
+        "oorzaak": None,
+    }
+    (jaar,) = opgelost["aanvullend"]["historie"]
+    assert (jaar["jaar"], jaar["koers"]["slotkoers"]) == ("2025", Decimal("11.44"))
+    assert jaar["koers"]["omrekening"]["fx_datum"] == "2025-12-24"
+
+    # Nieuwe analyse bij valutaverschil: P0 in de rekenvaluta van de ouder.
+    client = _client(runtime)
+    pad = f"/api/v1/securities/{effect}/analyses"
+    respons = client.post(
+        pad, headers=_HEADERS, json={"ouder_id": str(ouder.id), "snapshot_id": str(later)}
+    )
+    assert respons.status_code == 201, respons.text
+    with runtime.dossier() as dossier:
+        variant = dossier.analytics.toon(UUID(respons.json()["id"]))
+    nieuw = cast(dict[str, Any], variant.opgeloste_invoer)
+    assert nieuw["waarden"]["p0"] == Decimal("15.60")
+    herkomst = nieuw["herkomst"]["p0"]
+    assert (herkomst["valuta"], herkomst["omrekening"]["wisselkoers"]) == ("USD", Decimal("1.20"))
     assert calls == []

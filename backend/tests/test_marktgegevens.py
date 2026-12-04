@@ -22,6 +22,7 @@ from aimm.evidence.adapters.codex import CodexSearchJsonReader
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
+    CalculationCurrency,
     Document,
     DocumentAdded,
     DocumentExtraction,
@@ -72,6 +73,10 @@ class MarktOmgeving(Omgeving):
             o for o in self.observations if o.validity == "valuta"
         ]
         self.store.document.return_value = (MagicMock(withdrawn_at=None), "ref")
+        # Rekenvaluta gelijk aan de noteringsvaluta: geen wisselkoers (spec 11).
+        eur = CalculationCurrency("EUR", "2025")
+        self.evidence.calculation_currency = lambda listings, day: eur  # type: ignore[method-assign]
+        self.dossier.evidence.calculation_currency.return_value = eur
         self.dossier.evidence.missing_market_concepts.side_effect = (
             self.evidence.missing_market_concepts
         )

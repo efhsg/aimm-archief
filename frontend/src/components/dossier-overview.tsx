@@ -229,6 +229,7 @@ const CONCEPT_NAMES: Record<string, string> = {
   segmentcijfers: "Segmentcijfers",
   vergelijkbare_omzetgroei: "Vergelijkbare omzetgroei",
   wisselkoers_eur_usd: "Wisselkoers EUR/USD",
+  wisselkoers: "Wisselkoers",
   guidance: "Guidance",
   consensusramingen: "Consensusramingen",
 };

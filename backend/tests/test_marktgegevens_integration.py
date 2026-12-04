@@ -162,7 +162,7 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
             force=True,
             now=NOW,
         )
-    _calendar(runtime, effect)
+    _calendar(runtime, effect, currency=currency)
     importeer(runtime, effect, "1000")
     client = _client(runtime)
     if lokaal:

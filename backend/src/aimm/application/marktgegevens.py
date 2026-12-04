@@ -2,6 +2,7 @@
 
 import json
 import threading
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import cast
@@ -19,6 +20,7 @@ from aimm.application.marktimport_contracts import (
 from aimm.evidence.api import (
     DocumentReader,
     DocumentStorage,
+    EodhdPort,
     WebSource,
     market_observation_scope,
 )
@@ -26,6 +28,7 @@ from aimm.evidence.contracts import (
     Concept,
     MarketConversion,
     MarketProof,
+    MissingProviderIdentifierError,
     ObservationInput,
     SourceListings,
 )
@@ -62,6 +65,9 @@ class MarktBronnen:
     reader: DocumentReader
     zoeker: AdviesSchrijver
     begrip_lock: use_cases.MarktBegripLock
+    # De wisselkoers bij een valutaverschil (spec 11): dezelfde EODHD-route als Koersen.
+    koersen: EodhdPort | None = None
+    import_lock: use_cases.ImportLock = nullcontext
 
 
 # De marktdefinities uit de statustabel A.8 en de vergelijkingsmaat uit A.9.
@@ -200,7 +206,7 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
                 "onderneming": security.company_name,
                 "isin": security.isin,
                 "bedrijfscontext": context,
-                "bronvoorbeeld_valuta": _bronvoorbeeld(listings.currency, ontbrekend),
+                "bronvoorbeeld_valuta": _bronvoorbeeld(context.get("rekenvaluta"), ontbrekend),
                 "P_uiterste_publicatiedag": peildatum.isoformat(),
                 "begrippen": [
                     {
@@ -208,7 +214,7 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
                         "catalogusomschrijving": c.definition,
                         "definitie_MVP_A8_A9": DEFINITIES[c.key],
                         "eenheid": c.unit,
-                        "valuta": listings.currency if c.validity == "valuta" else None,
+                        "valuta": context.get("rekenvaluta") if c.validity == "valuta" else None,
                         "land_van_vestiging": context["land_van_vestiging"]
                         if c.validity == "onderneming"
                         else None,
@@ -291,7 +297,7 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
         concept.key,
         voorstel.publicatiedag.isoformat(),
         voorstel.waarde,
-        listings.currency if concept.validity == "valuta" else None,
+        None,  # Evidence legt een begrip per valuta vast in de rekenvaluta van het dossier
         document.id,
         passage.position,
         voorstel.reden
@@ -365,8 +371,11 @@ def start(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> tuple[MarktIm
         missing = dossier.evidence.missing_market_concepts(
             security.company_id, listings, now.date()
         )
+        # Bij een valutaverschil haalt elke import de wisselkoers opnieuw op.
+        rekenvaluta = dossier.evidence.calculation_currency(listings, now.date()).currency
+        verschil = rekenvaluta not in (None, listings.currency)
         taak = MarktImportTaak(
-            effect_id, uuid4(), now, now.date(), "bezig" if missing else "actueel"
+            effect_id, uuid4(), now, now.date(), "bezig" if missing or verschil else "actueel"
         )
         if dossier.marktimports is None:
             raise ValueError("Importtaakopslag ontbreekt")
@@ -396,10 +405,41 @@ def uitvoer(
         dossier.marktimports.bewaar(taak)
 
 
+def _wisselkoers(taak: MarktImportTaak, bronnen: MarktBronnen) -> str | None:
+    """Haal bij een valutaverschil de wisselkoers op, vóór de controle op ontbrekende
+    marktbegrippen; de reden als dat mislukt, anders None."""
+    try:
+        record = use_cases.import_exchange_rate(
+            bronnen.securities,
+            bronnen.evidence,
+            bronnen.import_lock,
+            bronnen.koersen,
+            security_id=taak.effect_id,
+            now=taak.gestart,
+        )
+    except MissingProviderIdentifierError as error:
+        return f"Wisselkoers: {error}"
+    if record is not None and record.outcome == "failed":
+        return f"Wisselkoers: {record.error}"
+    return None
+
+
 def _aanvullen(
     open_dossier: use_cases.OpenDossier, taak: MarktImportTaak, bronnen: MarktBronnen
 ) -> MarktImportTaak:
     day = taak.peildatum
+    wisselkoersfout = _wisselkoers(taak, bronnen)
+    taak = _begrippen(open_dossier, taak, bronnen, day)
+    if wisselkoersfout is None:
+        return taak
+    status = "deels mislukt" if taak.status in ("actueel", "geslaagd") else taak.status
+    reden = "; ".join(r for r in (wisselkoersfout, taak.reden) if r)
+    return replace(taak, status=status, reden=reden)
+
+
+def _begrippen(
+    open_dossier: use_cases.OpenDossier, taak: MarktImportTaak, bronnen: MarktBronnen, day: date
+) -> MarktImportTaak:
     with open_dossier() as dossier:
         security = dossier.securities.get_security(taak.effect_id)
         listings = use_cases._source_listings(
@@ -411,6 +451,8 @@ def _aanvullen(
         aantal_voor = len(ontbrekend)
         context = dossier.evidence.market_company_context(listings.eodhd)
         context["noteringsvaluta"] = listings.currency
+        rekenvaluta = dossier.evidence.calculation_currency(listings, day).currency
+        context["rekenvaluta"] = rekenvaluta
     if not ontbrekend:
         return replace(taak, status="actueel")
     weigeringen: dict[str, str] = {}
@@ -442,7 +484,7 @@ def _aanvullen(
             try:
                 # `ontbrekend` bevat uitsluitend marktbegrippen, dus altijd een lockbereik.
                 scope = cast(
-                    str, market_observation_scope(concept.key, security.company_id, listings)
+                    str, market_observation_scope(concept.key, security.company_id, rekenvaluta)
                 )
                 # Van de laatste controle tot en met de commit, buiten de leestransacties.
                 with bronnen.begrip_lock(scope):
