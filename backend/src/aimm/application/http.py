@@ -39,6 +39,8 @@ from pydantic import (
     StrictInt,
     StrictStr,
     StringConstraints,
+    field_validator,
+    model_validator,
 )
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
@@ -72,6 +74,7 @@ from aimm.application.eerste_analyse_contracts import (
     EersteAnalyseOpdracht,
     EersteAnalyseStand,
     EersteAnalyseStart,
+    Horizon,
 )
 from aimm.application.marktimport_contracts import MarktImportStand, MarktImportTaak
 from aimm.backups.contracts import (
@@ -1120,6 +1123,16 @@ def _unauthorized() -> HTTPException:
     )
 
 
+def _heeft_body(request: Request) -> bool:
+    """Of de request een niet-lege body meestuurt, af te lezen aan de headers (vóór
+    bodyparsing). Content-Length 0 is leeg, ongeacht het Content-Type; een lengte die geen
+    getal is of een overdracht in delen telt als body."""
+    if "Transfer-Encoding" in request.headers:
+        return True
+    lengte = request.headers.get("Content-Length", "").strip()
+    return lengte != "" and (not lengte.isdigit() or int(lengte) > 0)
+
+
 class _Access:
     """Single-user toegang aan de HTTP-grens, vóór elke use-case."""
 
@@ -1169,7 +1182,10 @@ class _Access:
                         "/analyses",
                         "/notes",
                     )
-                ),
+                )
+                # De horizonkeuze is optioneel: zonder body start de opdracht met 5 jaar,
+                # een meegestuurde body moet JSON zijn.
+                or (path.endswith("/eerste-analyse") and _heeft_body(request)),
             )
 
     def require_from_headers(self, request: Request) -> None:
@@ -1371,7 +1387,11 @@ def _add_access_check(app: FastAPI, access: _Access) -> None:
                 access.require_from_headers(request)
         except HTTPException as denied:
             # Het eerste-analysecontract gebruikt 403 voor ontbrekende Analyse-toegang.
-            if request.method == "POST" and path.endswith("/eerste-analyse"):
+            if (
+                denied.status_code == 401
+                and request.method == "POST"
+                and path.endswith("/eerste-analyse")
+            ):
                 return JSONResponse({"detail": "Analyse-toegang vereist"}, status_code=403)
             return JSONResponse(
                 {"detail": denied.detail}, status_code=denied.status_code, headers=denied.headers
@@ -2662,10 +2682,71 @@ def _beslisprofiel_router(runtime: Runtime, access: _Access) -> APIRouter:
     return router
 
 
+_Kans = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
+_Norm = Annotated[Decimal, Field(gt=0, le=1, allow_inf_nan=False)]
+
+
+class Kansen(BaseModel):
+    """Scenariokansen in één willekeurige schaal; de rekenkern normaliseert ze."""
+
+    model_config = ConfigDict(extra="forbid")
+    positief: _Kans
+    basis: _Kans
+    tegenvaller: _Kans
+    negatief: _Kans
+
+    @model_validator(mode="after")
+    def _som(self) -> Kansen:
+        if self.positief + self.basis + self.tegenvaller + self.negatief <= 0:
+            raise ValueError("de som van de kansen moet groter zijn dan nul")
+        return self
+
+
+class Normen(BaseModel):
+    """Alleen de gegeven normen gelden voor deze analyse; een weggelaten norm volgt de ouder."""
+
+    model_config = ConfigDict(extra="forbid")
+    q: _Norm | None = None
+    houdgrens: _Norm | None = None
+    verliesbudget: _Norm | None = None
+    concentratiegrens: _Norm | None = None
+
+
 class NewAnalysisRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ouder_id: UUID
     snapshot_id: UUID
+    kansen: Kansen | None = None
+    normen: Normen | None = None
+    reden: StrictStr | None = None
+
+    @model_validator(mode="after")
+    def _reden(self) -> NewAnalysisRequest:
+        if (self.kansen is not None or self.normen is not None) and not (
+            self.reden and self.reden.strip()
+        ):
+            raise ValueError("reden is verplicht bij eigen kansen of normen")
+        return self
+
+    def eigen(self) -> nieuwe_analyse.Uitgangspunten | None:
+        if self.kansen is None and self.normen is None:
+            return None
+        kansen = (
+            None
+            if self.kansen is None
+            else {
+                "positief": self.kansen.positief,
+                "basis": self.kansen.basis,
+                "bescheiden tegenvaller": self.kansen.tegenvaller,
+                "negatief": self.kansen.negatief,
+            }
+        )
+        normen = (
+            None
+            if self.normen is None
+            else {k: v for k, v in self.normen.model_dump().items() if v is not None}
+        )
+        return nieuwe_analyse.Uitgangspunten(str(self.reden).strip(), kansen, normen)
 
 
 class DecisionRequest(BaseModel):
@@ -2749,8 +2830,9 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: P
         background_tasks: BackgroundTasks,
     ) -> nieuwe_analyse.NieuweAnalyse:
         """Nieuwe analyse: de aannames van `ouder_id` op `snapshot_id`, met de huidige
-        rekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt
-        ook de toegelaten snapshots met hun vergelijking na de opslag. Geen webrequest."""
+        rekenversie; eigen `kansen` of `normen` gaan met `reden` en herkomst `eigenaar` mee.
+        201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt ook de
+        toegelaten snapshots met hun vergelijking na de opslag. Geen webrequest."""
         try:
             made, antwoord, opdracht = nieuwe_analyse.nieuwe_analyse(
                 runtime.dossier,
@@ -2758,6 +2840,7 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: P
                 body.ouder_id,
                 body.snapshot_id,
                 runtime.adviesschrijver.provider,
+                body.eigen(),
             )
         except (
             SecurityNotFoundError,
@@ -3039,6 +3122,19 @@ def _health_router(runtime: Runtime) -> APIRouter:
     return router
 
 
+class FirstAnalysisRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    horizon: Horizon = 5
+
+    @field_validator("horizon", mode="before")
+    @classmethod
+    def _geheel_getal(cls, waarde: object) -> object:
+        # Alleen de getallen 1, 2, 3 en 5; geen true, 3.0 of "3".
+        if type(waarde) is not int:
+            raise ValueError("horizon is 1, 2, 3 of 5 jaar")
+        return waarde
+
+
 def _eerste_analyse_achtergrond(runtime: Runtime, opdracht: EersteAnalyseOpdracht) -> None:
     aanbeveling = eerste_analyse.uitvoer(runtime.dossier, opdracht, runtime.adviesschrijver)
     if aanbeveling is not None:
@@ -3060,11 +3156,17 @@ def _eerste_analyse_router(runtime: Runtime, access: _Access) -> APIRouter:
 
     @router.post("", status_code=202, responses={403: {"description": "Analyse-toegang vereist"}})
     def start_first_analysis(
-        security_id: UUID, background_tasks: BackgroundTasks
+        security_id: UUID,
+        background_tasks: BackgroundTasks,
+        body: FirstAnalysisRequest | None = None,
     ) -> EersteAnalyseStart:
+        """Start de eerste analyse met de gekozen horizon; zonder keuze 5 jaar."""
         try:
             opdracht, peildatum = eerste_analyse.start_met_peildatum(
-                runtime.dossier, security_id, runtime.adviesschrijver.provider
+                runtime.dossier,
+                security_id,
+                runtime.adviesschrijver.provider,
+                5 if body is None else body.horizon,
             )
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None

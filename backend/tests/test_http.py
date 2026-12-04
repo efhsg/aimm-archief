@@ -129,6 +129,28 @@ def test_every_route_needs_access_and_every_mutation_the_origin_and_media_type()
             assert response.status_code == reached, (method, path, media_type)
 
 
+def test_first_analysis_without_body_reaches_the_use_case() -> None:
+    """Spec 36: zonder horizonkeuze (geen body) start de opdracht met 5 jaar; de Origin blijft
+    verplicht en een meegestuurde body moet JSON zijn."""
+    session = _client()
+    assert _unlock(session) == 204
+    path = f"{_SECURITIES}/{uuid4()}/eerste-analyse"
+    assert session.post(path, headers={"Origin": _ORIGIN}).status_code == 503
+    assert session.post(path).status_code == 403
+    text = {"Origin": _ORIGIN, "Content-Type": "text/plain"}
+    assert session.post(path, content='{"horizon": 3}', headers=text).status_code == 415
+    # Aantoonbaar leeg (Content-Length 0) is weglating, ook met een ander Content-Type.
+    form = {
+        "Origin": _ORIGIN,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Length": "0",
+    }
+    assert session.post(path, content=b"", headers=form).status_code == 503
+    assert (
+        session.post(path, content=b"", headers=form | {"Origin": "http://evil"}).status_code == 403
+    )
+
+
 def test_an_invalid_or_forged_credential_gives_401() -> None:
     client = _client()
 

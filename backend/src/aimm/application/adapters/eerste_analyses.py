@@ -57,12 +57,14 @@ class PostgresEersteAnalyses:
         self._session.execute(
             text("""
                 INSERT INTO application.eerste_analyses
-                    (effect_id, snapshot_id, id, gestart, status, reden, provider)
-                VALUES (:effect_id, :snapshot_id, :id, :gestart, :status, :reden, :provider)
+                    (effect_id, snapshot_id, id, gestart, status, reden, provider, horizon)
+                VALUES (:effect_id, :snapshot_id, :id, :gestart, :status, :reden, :provider,
+                    :horizon)
                 ON CONFLICT (effect_id) DO UPDATE SET
                     snapshot_id = EXCLUDED.snapshot_id, id = EXCLUDED.id,
                     gestart = EXCLUDED.gestart, status = EXCLUDED.status, reden = NULL,
-                    provider = EXCLUDED.provider, cli_versie = NULL, model = NULL, run_id = NULL
+                    provider = EXCLUDED.provider, cli_versie = NULL, model = NULL, run_id = NULL,
+                    horizon = EXCLUDED.horizon
             """),
             asdict(opdracht),
         )
@@ -70,7 +72,7 @@ class PostgresEersteAnalyses:
     def laatste(self, effect_id: UUID, *, lock: bool = False) -> EersteAnalyseOpdracht | None:
         sql = """
             SELECT effect_id, snapshot_id, id, gestart, status, reden, provider,
-                cli_versie, model, run_id
+                cli_versie, model, run_id, horizon
             FROM application.eerste_analyses WHERE effect_id = :effect_id
         """
         if lock:

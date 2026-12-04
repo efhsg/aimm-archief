@@ -86,12 +86,14 @@ def aannamevorm() -> dict[str, object]:
     return vorm
 
 
-def vraag(
+def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
     snapshot: Snapshot,
     profiel: Beslisprofiel,
     passages: tuple[tuple[DocumentPassage, UUID], ...],
     documenten: dict[str, str],
     snapshotinvoer: SnapshotInvoer,
+    *,
+    horizon: int = 5,
 ) -> str:
     return (
         "Stel de eerste fundamentele analyse in het Nederlands op uit deze snapshotwaarden. "
@@ -145,7 +147,8 @@ def vraag(
         "Vier scenario's: negatief, bescheiden tegenvaller, basis en positief; gewichten "
         "samen 1. Omhul elk scenario met waarde en reden, en elk gewicht met waarde en reden. "
         "Motiveer de methode met waarde en reden; de huidige kern gebruikt FCFE/perpetuiteit. "
-        "H is standaard vijf jaar; N minstens H, met N jaarinvoeren en N+1 buffers. "
+        f"H is {horizon} jaar, gekozen door de belegger; AIMM zet h op {horizon}. "
+        "N minstens H, met N jaarinvoeren en N+1 buffers. "
         "Motiveer aannames; de hooguit drie dragende aannames, de gewichten en de "
         "rapportinvoer noemen hun bron (document en pagina of passage) in de reden. "
         "Schrijf bedragen in redenen leesbaar, bijvoorbeeld '€ 4,79 mrd', "

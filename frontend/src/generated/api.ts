@@ -720,8 +720,9 @@ export interface paths {
         /**
          * Create Analysis
          * @description Nieuwe analyse: de aannames van `ouder_id` op `snapshot_id`, met de huidige
-         *     rekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt
-         *     ook de toegelaten snapshots met hun vergelijking na de opslag. Geen webrequest.
+         *     rekenversie; eigen `kansen` of `normen` gaan met `reden` en herkomst `eigenaar` mee.
+         *     201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt ook de
+         *     toegelaten snapshots met hun vergelijking na de opslag. Geen webrequest.
          */
         post: operations["create_analysis_api_v1_securities__security_id__analyses_post"];
         delete?: never;
@@ -837,7 +838,10 @@ export interface paths {
         /** Get First Analysis */
         get: operations["get_first_analysis_api_v1_securities__security_id__eerste_analyse_get"];
         put?: never;
-        /** Start First Analysis */
+        /**
+         * Start First Analysis
+         * @description Start de eerste analyse met de gekozen horizon; zonder keuze 5 jaar.
+         */
         post: operations["start_first_analysis_api_v1_securities__security_id__eerste_analyse_post"];
         delete?: never;
         options?: never;
@@ -1120,6 +1124,8 @@ export interface components {
             /** Beslissende Lacunes */
             beslissende_lacunes?: components["schemas"]["Voorbehoud"][] | null;
             openingsdatum?: components["schemas"]["AnalyseDocument"] | null;
+            normen?: components["schemas"]["AnalyseDocument"] | null;
+            opgeslagen_koopgrens?: components["schemas"]["AnalyseDocument"] | null;
         };
         AnalyseDocument: {
             [key: string]: components["schemas"]["JsonValue"];
@@ -2004,6 +2010,12 @@ export interface components {
             model?: string | null;
             /** Run Id */
             run_id?: string | null;
+            /**
+             * Horizon
+             * @default 5
+             * @enum {integer}
+             */
+            horizon: 1 | 2 | 3 | 5;
         };
         /** EersteAnalyseStand */
         EersteAnalyseStand: {
@@ -2091,6 +2103,12 @@ export interface components {
             model?: string | null;
             /** Run Id */
             run_id?: string | null;
+            /**
+             * Horizon
+             * @default 5
+             * @enum {integer}
+             */
+            horizon: 1 | 2 | 3 | 5;
             /** Peildatum */
             peildatum?: string | null;
         };
@@ -2312,6 +2330,15 @@ export interface components {
             /** Report Id */
             report_id?: string | null;
         };
+        /** FirstAnalysisRequest */
+        FirstAnalysisRequest: {
+            /**
+             * Horizon
+             * @default 5
+             * @enum {integer}
+             */
+            horizon: 1 | 2 | 3 | 5;
+        };
         /** FiscalPeriodResponse */
         FiscalPeriodResponse: {
             /**
@@ -2459,6 +2486,20 @@ export interface components {
             nieuw: components["schemas"]["AnalyseWaarde"];
         };
         JsonValue: unknown;
+        /**
+         * Kansen
+         * @description Scenariokansen in één willekeurige schaal; de rekenkern normaliseert ze.
+         */
+        Kansen: {
+            /** Positief */
+            positief: number | string;
+            /** Basis */
+            basis: number | string;
+            /** Tegenvaller */
+            tegenvaller: number | string;
+            /** Negatief */
+            negatief: number | string;
+        };
         /**
          * Kasbrugreden
          * @description De kasbrugtoets die het herstel startte.
@@ -2631,6 +2672,10 @@ export interface components {
              * Format: uuid
              */
             snapshot_id: string;
+            kansen?: components["schemas"]["Kansen"] | null;
+            normen?: components["schemas"]["Normen"] | null;
+            /** Reden */
+            reden?: string | null;
         };
         /**
          * NieuweAnalyse
@@ -2690,6 +2735,20 @@ export interface components {
             keuze: components["schemas"]["Keuze"] | null;
             /** Snapshots */
             snapshots: components["schemas"]["AnalyseSnapshot"][];
+        };
+        /**
+         * Normen
+         * @description Alleen de gegeven normen gelden voor deze analyse; een weggelaten norm volgt de ouder.
+         */
+        Normen: {
+            /** Q */
+            q?: number | string | null;
+            /** Houdgrens */
+            houdgrens?: number | string | null;
+            /** Verliesbudget */
+            verliesbudget?: number | string | null;
+            /** Concentratiegrens */
+            concentratiegrens?: number | string | null;
         };
         /** NoteConflictResponse */
         NoteConflictResponse: {
@@ -6617,7 +6676,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FirstAnalysisRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {

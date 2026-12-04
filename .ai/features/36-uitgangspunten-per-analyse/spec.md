@@ -1,13 +1,13 @@
 # Uitgangspunten per analyse
 
 **Doel** — Voor elk aandeel kiest de belegger de horizon bij de eerste analyse, en probeert hij daarna andere
-scenariokansen en persoonlijke normen uit op een bestaande analyse, zonder agent en met een reden. Hij ziet daarbij het
-verwachte rendement naast zijn normen.
+scenariokansen en persoonlijke normen uit op een bestaande analyse. AIMM rekent de variant zonder agent door met de
+reden van de belegger. Hij ziet daarbij het verwachte rendement naast zijn normen.
 
 **Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): de bestaande **Nieuwe analyse**, de normen met
 herkomst (`NORMEN` in `_run_input.py`) en de normalisatie van gewichten in de rekenkern hergebruiken; geen nieuwe
 rekenregel. Besluit Erwin, 4 december 2026 (canvas, pagina *Uitgangspunten*). Bouw na
-[spec 11](../11-valuta-als-gegeven/spec.md): normen en verwacht rendement gelden in de rekenvaluta. Ontwerp:
+[spec 11](../.archive/11-valuta-als-gegeven/spec.md): normen en verwacht rendement gelden in de rekenvaluta. Ontwerp:
 [design.md](design.md).
 
 **Aanleiding.** De `$aandeel`-skill liet de belegger horizon, kansen en normen per analyse kiezen. In AIMM gelden de
@@ -21,11 +21,14 @@ snapshot en ouderanalyse (`NewAnalysisRequest`).
 2. **Kansen en normen in Nieuwe analyse.** `NewAnalysisRequest` neemt naast ouder en snapshot optioneel `kansen`
    (positief, basis, tegenvaller, negatief; niet negatief, som groter dan nul) en `normen` (koopnorm q, houdgrens,
    verliesbudget, concentratiegrens), en een `reden` die verplicht is zodra één van beide is gegeven. AIMM zet de
-   gegeven waarden met die reden in de aannames van de ouder; de rekenkern normaliseert de kansen zoals nu. Er komt
-   geen agent aan te pas. Ongewijzigde kansen houden de reden van de agent; ongewijzigde normen volgen het huidige
-   gedrag. Een houdgrens boven de koopnorm blijft de bestaande weigering.
-3. **Herkomst.** Een gegeven kans of norm draagt in de herkomst `{"bron": "eigenaar", "reden": …}`; de bestaande
-   tabel *Gewijzigde invoer* toont oud naast nieuw.
+   gegeven waarden met die reden in de aannames van de ouder; de rekenkern normaliseert de kansen zoals nu. AIMM
+   berekent en bewaart de variant zonder agent of webrequest. De bestaande [aanbevelingsopdracht](../.archive/aanbeveling-opdracht/spec.md)
+   start na opslag op de achtergrond. De variant is direct beschikbaar. Per scenario bepaalt de genormaliseerde kans
+   of er iets is gewijzigd. Een gelijke kans behoudt de herkomst en reden van de ouder. Ongewijzigde normen volgen
+   het huidige gedrag. Een houdgrens boven de koopnorm blijft de bestaande weigering.
+3. **Herkomst.** Een gewijzigde genormaliseerde kans of een gegeven gewijzigde norm draagt in de herkomst
+   `{"bron": "eigenaar", "reden": …}`. De bestaande tabel *Gewijzigde invoer* toont oud naast nieuw, voor kansen
+   op dezelfde genormaliseerde schaal als de analyse.
 4. **Scherm.** Volgens [design.md](design.md): de horizon bij **Eerste analyse opstellen**, en in **Nieuwe analyse**
    de schaal met het verwachte rendement van de ouder tegen de normen, kansen en normen naast die van de ouder, en
    *Waarom deze variant?*. Ontbreekt een getal voor de schaal in de analyse-API (verwacht rendement, koopgrens,
@@ -49,13 +52,13 @@ de reden en de scenario's van de ouder; de schaal toont het verwachte rendement 
 ## Beschermde invarianten
 
 - Rekenregels, beslisprofiel, prompts (op de gegeven horizon na) en opgeslagen runs blijven gelijk; de ouder blijft.
-- **Nieuwe analyse** zonder kansen of normen werkt zoals nu; geen webrequest en geen agent erbij.
+- **Nieuwe analyse** zonder kansen of normen behoudt het bestaande gedrag, inclusief de aanbevelingsopdracht na opslag.
 - De toets van de omgerekende P0 aan de rekenvaluta van de ouder (spec 11, resultaat 5) blijft.
 
 ## Buiten deze opdracht
 
-Ke als invoer, huidige positie en AFBOUWEN, de horizon in **Nieuwe analyse** (die vraagt de agent), en normen
-vanuit dit paneel als standaard opslaan.
+Ke als invoer, huidige positie en AFBOUWEN, een andere horizon kiezen in **Nieuwe analyse**, en normen vanuit dit
+paneel als standaard opslaan.
 
 ## Acceptatietest eigenaar
 

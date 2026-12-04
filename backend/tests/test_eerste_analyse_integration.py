@@ -157,6 +157,33 @@ def test_basislijn_via_provider_api_en_opslag(
         assert cast(Document, waarden["opening"])["werkkapitaal"] == -123
 
 
+def test_gekozen_horizon_via_api_en_opslag(app_runtime: Runtime, test_database_url: str) -> None:
+    """Spec 36: horizon 3 bewaart de opdracht, staat in de vraag en geeft een run met h = 3;
+    horizon 4 bestaat niet en slaat niets op."""
+    brondata, data = _basislijnlevering("basislijn")
+    with patch(__name__ + ".bron", return_value=brondata):
+        effect, _ = voorbereid(app_runtime, test_database_url)
+    schrijver = Schrijver(leveringen=[data])
+    app_runtime.adviesschrijver = schrijver
+    client = _client(app_runtime)
+    pad = f"/api/v1/securities/{effect}/eerste-analyse"
+    for ongeldig in (4, True, 3.0, "3"):
+        assert client.post(pad, headers=_HEADERS, json={"horizon": ongeldig}).status_code == 422
+    assert client.get(pad, headers=_HEADERS).json()["opdracht"] is None
+    respons = client.post(pad, headers=_HEADERS, json={"horizon": 3})
+    assert respons.status_code == 202 and respons.json()["horizon"] == 3, respons.text
+    opdracht = client.get(pad, headers=_HEADERS).json()["opdracht"]
+    assert opdracht["status"] == "gereed" and opdracht["horizon"] == 3, opdracht
+    assert "H is 3 jaar" in schrijver.vragen[0]
+    with app_runtime.dossier() as dossier:
+        (run,) = dossier.analytics.voor_effect(effect)
+    assert cast(Document, run.opgeloste_invoer["waarden"])["h"] == 3
+    assert (
+        client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS).json()["h"]
+        == 3
+    )
+
+
 def voorbereid(
     runtime: Runtime, url: str, aandeel: CreateSecurity = AHOLD
 ) -> tuple[UUID, Snapshot]:

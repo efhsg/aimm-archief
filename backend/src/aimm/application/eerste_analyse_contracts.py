@@ -6,6 +6,9 @@ from decimal import Decimal
 from typing import Literal, Protocol
 from uuid import UUID
 
+# De horizon die de belegger bij de eerste analyse kiest, in jaren (spec 36).
+Horizon = Literal[1, 2, 3, 5]
+
 
 @dataclass(frozen=True, slots=True)
 class EersteAnalyseOpdracht:
@@ -19,6 +22,7 @@ class EersteAnalyseOpdracht:
     cli_versie: str | None = None
     model: str | None = None
     run_id: UUID | None = None
+    horizon: Horizon = 5
 
 
 @dataclass(frozen=True, slots=True)

@@ -13,11 +13,12 @@ Een weigering is een ValueError met begrip en reden.
 """
 
 import copy
+from collections.abc import Mapping
 from datetime import date
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from typing import cast
 
-from aimm.analytics._run_input import OPENINGSVERWIJZING, is_verwijzing
+from aimm.analytics._run_input import EIGENAAR, OPENINGSVERWIJZING, is_verwijzing
 from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.decision import _beurswaarde as beurswaardetoets
 from aimm.analytics.projection import controle
@@ -261,3 +262,84 @@ def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
         aannames["uitkeringen"] = inhoud
     inhoud["beurswaarde"] = {"waarde": _beurswaarde(ouder, koers, aandelen), "reden": reden}
     return aannames
+
+
+def _ouderkansen(ouder: Run) -> tuple[dict[str, Decimal], dict[str, Decimal]]:
+    """De ingevoerde gewichten van de ouder en haar genormaliseerde gewichten uit de uitvoer
+    van de rekenkern (zoals de analyse-API ze toont), per rol."""
+
+    def per_rol(scenarios: Json) -> dict[str, Decimal]:
+        return {
+            str(_kern(s.get("rol"))): gewicht
+            for s in (scenarios if isinstance(scenarios, list) else [])
+            if isinstance(s, dict) and (gewicht := _getal(s.get("gewicht"))) is not None
+        }
+
+    return per_rol(_ouderwaarde(ouder, "scenarios")), per_rol(ouder.uitvoer.get("scenarios"))
+
+
+# Gelijke genormaliseerde kans: hooguit dit relatieve afrondingsverschil van de rekenprecisie.
+_KANSTOLERANTIE = Decimal("1e-12")
+
+
+def _gewijzigde_kansen(
+    ouder: Run, kansen: Mapping[str, Decimal]
+) -> tuple[dict[str, Decimal], set[str], Decimal]:
+    """Spec 36: de gevraagde genormaliseerde kansen (kans / som, zoals de rekenkern), de rollen
+    waarvan die afwijkt van de genormaliseerde kans van de ouder, en de som van de ingevoerde
+    gewichten van de ouder. Een proportionele herschaling wijzigt dus niets."""
+    invoer, genormaliseerd = _ouderkansen(ouder)
+    with localcontext(Context(prec=34)):
+        totaal = sum(kansen.values(), Decimal(0))
+        nieuw = {rol: kans / totaal for rol, kans in kansen.items()}
+    gewijzigd = {
+        rol
+        for rol, kans in nieuw.items()
+        if rol not in genormaliseerd or not gelijke_kans(kans, genormaliseerd[rol])
+    }
+    return nieuw, gewijzigd, sum(invoer.values(), Decimal(0))
+
+
+def gelijke_kans(nieuw: Decimal, oud: Decimal) -> bool:
+    """Gelijk op afronding van de rekenprecisie na, relatief aan de grootste kans; een
+    overgang tussen een positieve kans en exact nul is altijd een wijziging (R3-F1)."""
+    if (nieuw == 0) != (oud == 0):
+        return False
+    return abs(nieuw - oud) <= _KANSTOLERANTIE * max(abs(nieuw), abs(oud))
+
+
+def uitgangspunten(
+    aannames: Document,
+    ouder: Run,
+    kansen: Mapping[str, Decimal] | None,
+    normen: Mapping[str, Decimal],
+    reden: str,
+) -> None:
+    """Spec 36: zet de kansen en normen van de belegger met reden en `bron: eigenaar` in de
+    aannames. Per scenario beslist de genormaliseerde kans (zie `_gewijzigde_kansen`): een
+    gelijke kans houdt haar gewicht en herkomst, een gewijzigde krijgt de bron eigenaar. Een
+    norm gelijk aan die van de ouder blijft weg, zodat zij het huidige gedrag volgt."""
+    if kansen is not None:
+        # Bij een gewijzigde verdeling rekent de kern met alle gevraagde kansen, in de schaal
+        # van de ouder. Een gewijzigde kans krijgt de bron eigenaar; een gelijke kans houdt
+        # haar herkomst en reden (alleen haar waarde volgt de gevraagde verdeling exact).
+        nieuw, gewijzigd, schaal = _gewijzigde_kansen(ouder, kansen)
+        scenarios = aannames.get("scenarios")
+        for item in scenarios if isinstance(scenarios, list) and gewijzigd else []:
+            scenario = _kern(item)
+            if not isinstance(scenario, dict):
+                continue
+            rol = _kern(scenario.get("rol"))
+            if not isinstance(rol, str) or rol not in kansen:
+                raise _weiger("scenarios", f"onbekend scenario {rol!r} in de ouder")
+            with localcontext(Context(prec=34)):
+                waarde = nieuw[rol] * schaal
+            gewicht = scenario.get("gewicht")
+            if rol in gewijzigd:
+                scenario["gewicht"] = {"waarde": waarde, "reden": reden, "bron": EIGENAAR}
+            elif isinstance(gewicht, dict) and "reden" in gewicht:
+                scenario["gewicht"] = {**gewicht, "waarde": waarde}
+            # Een gelijk gewicht zonder reden blijft staan: een andere waarde vraagt een reden.
+    for pad, waarde in normen.items():
+        if _getal(_ouderwaarde(ouder, pad)) != waarde:
+            aannames[pad] = {"waarde": waarde, "reden": reden, "bron": EIGENAAR}

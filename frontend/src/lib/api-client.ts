@@ -1546,9 +1546,12 @@ function parseFirstAnalysisOrder(value: unknown): FirstAnalysisOrder {
     gestart: text(item.gestart), status: pick(["bezig", "gereed", "mislukt"] as const, item.status),
     reden: nullableText(item.reden), provider: text(item.provider),
     cli_versie: nullableText(item.cli_versie), model: nullableText(item.model),
-    run_id: nullableText(item.run_id),
+    run_id: nullableText(item.run_id), horizon: pick(horizons, item.horizon ?? 5),
   };
 }
+
+export const horizons = [1, 2, 3, 5] as const;
+export type Horizon = typeof horizons[number];
 
 export type FirstAnalysisStep = components["schemas"]["EersteAnalyseStap"];
 
@@ -1597,8 +1600,8 @@ export async function getFirstAnalysis(securityId: string, signal: AbortSignal):
 export type FirstAnalysisStart = { order: FirstAnalysisOrder; peildatum: string | null };
 
 // De start noemt de peildatum van precies het snapshot dat de server voor de opdracht koos.
-export async function startFirstAnalysis(securityId: string, signal: AbortSignal): Promise<FirstAnalysisStart> {
-  const item = record(await requestJson(firstAnalysisPath(securityId), signal, { method: "POST" }));
+export async function startFirstAnalysis(securityId: string, horizon: Horizon, signal: AbortSignal): Promise<FirstAnalysisStart> {
+  const item = record(await requestJson(firstAnalysisPath(securityId), signal, { method: "POST", body: { horizon } }));
   return { order: parseFirstAnalysisOrder(item), peildatum: nullableText(item.peildatum ?? null) };
 }
 

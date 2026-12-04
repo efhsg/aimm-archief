@@ -1,10 +1,10 @@
 """Publieke operaties voor opslag, herhaling en varianten van Analytics-runs."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from hashlib import sha256
-from typing import Protocol
+from typing import Protocol, cast
 from uuid import UUID, uuid4
 
 from aimm.analytics._run_input import (
@@ -34,7 +34,7 @@ from aimm.analytics.run_contracts import (
     Verschil,
 )
 from aimm.analytics.run_output import alle_normen, bereken_run
-from aimm.analytics.snapshotvariant import snapshotvariant
+from aimm.analytics.snapshotvariant import gelijke_kans, snapshotvariant, uitgangspunten
 
 __all__ = (
     "JAARVELDEN",
@@ -162,20 +162,53 @@ def _met_herkomst(pad: str, velden: Document, herkomst: Document) -> Json:
     return {"waarde": velden[pad], **informatie}
 
 
+def _genormaliseerd(waarden: Document) -> Document:
+    """De waarden met elk scenariogewicht als kans (gewicht / som, zoals de rekenkern), zodat
+    oud en nieuw op dezelfde schaal staan (spec 36)."""
+    scenarios = waarden.get("scenarios")
+    if not isinstance(scenarios, list):
+        return waarden
+    gewichten = [s.get("gewicht") if isinstance(s, dict) else None for s in scenarios]
+    getallen = [g for g in gewichten if isinstance(g, int | Decimal) and type(g) is not bool]
+    with localcontext(Context(prec=34)):
+        totaal = sum((Decimal(g) for g in getallen), Decimal(0))
+        if len(getallen) != len(scenarios) or totaal <= 0:
+            return waarden
+        return {
+            **waarden,
+            "scenarios": [
+                {**s, "gewicht": Decimal(cast(Decimal, s["gewicht"])) / totaal}
+                for s in cast(list[Document], scenarios)
+            ],
+        }
+
+
+def _gelijk(pad: str, oud: object, nieuw: object) -> bool:
+    """Gelijke invoer; een genormaliseerde kans met dezelfde gelijkheid als Nieuwe analyse."""
+    if (
+        pad.startswith("scenarios[")
+        and pad.endswith("].gewicht")
+        and isinstance(oud, Decimal)
+        and isinstance(nieuw, Decimal)
+    ):
+        return gelijke_kans(nieuw, oud)
+    return oud == nieuw
+
+
 def invoerverschillen(ouder: Run, variant: Run) -> tuple[Verschil, ...]:
     oude_methode = _herkomst(ouder).get("methode")
     nieuwe_methode = _herkomst(variant).get("methode")
     oude_herkomst = _veldherkomst(_herkomst(ouder))
     nieuwe_herkomst = _veldherkomst(_herkomst(variant))
     gebundeld = _bundels(oude_herkomst.keys() | nieuwe_herkomst.keys())
-    oud = _velden(_waarden(ouder.opgeloste_invoer), gebundeld)
-    nieuw = _velden(_waarden(variant.opgeloste_invoer), gebundeld)
+    oud = _velden(_genormaliseerd(_waarden(ouder.opgeloste_invoer)), gebundeld)
+    nieuw = _velden(_genormaliseerd(_waarden(variant.opgeloste_invoer)), gebundeld)
     velden = [
         Verschil(
             pad, _met_herkomst(pad, oud, oude_herkomst), _met_herkomst(pad, nieuw, nieuwe_herkomst)
         )
         for pad in sorted(oud.keys() | nieuw.keys())
-        if oud.get(pad, _ONTBREEKT) != nieuw.get(pad, _ONTBREEKT)
+        if not _gelijk(pad, oud.get(pad, _ONTBREEKT), nieuw.get(pad, _ONTBREEKT))
         or oude_herkomst.get(pad) != nieuwe_herkomst.get(pad)
     ]
     # De reden op methode is een eigen verschil; ze verklaart geen veld eronder.
@@ -256,9 +289,24 @@ class Runs:
             )
         )
 
-    def nieuwe_analyse(self, effect_id: UUID, snapshot: SnapshotInvoer, ouder: Run) -> RunMade:
-        """Een variant van de ouder op dit snapshot via `maak`; zie `snapshotvariant`."""
-        return self.maak(effect_id, snapshot, snapshotvariant(ouder, snapshot), ouder)
+    def nieuwe_analyse(  # noqa: PLR0913 — kansen, normen en reden horen bij elkaar
+        self,
+        effect_id: UUID,
+        snapshot: SnapshotInvoer,
+        ouder: Run,
+        *,
+        kansen: Mapping[str, Decimal] | None = None,
+        normen: Mapping[str, Decimal] | None = None,
+        reden: str | None = None,
+    ) -> RunMade:
+        """Een variant van de ouder op dit snapshot via `maak`; zie `snapshotvariant`. Eigen
+        kansen of normen vragen een reden (spec 36, zie `uitgangspunten`)."""
+        aannames = snapshotvariant(ouder, snapshot)
+        if kansen is not None or normen:
+            if reden is None or not reden.strip():
+                raise ValueError("reden: eigen kansen of normen vragen een reden")
+            uitgangspunten(aannames, ouder, kansen, normen or {}, reden.strip())
+        return self.maak(effect_id, snapshot, aannames, ouder)
 
     def toon(self, run_id: UUID) -> Run:
         run = self._store.get(run_id)
