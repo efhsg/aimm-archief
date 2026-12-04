@@ -23,7 +23,8 @@ Bevestiging van ASML meldt 6 begrippen met "aandacht nodig". Documenten toont ni
   0 afgewezen". Het model las ze wel; het vond niets.
 - De kop heeft drie gelijke knoppen: Alle cijfers opnieuw lezen, Document toevoegen en Rapporten zoeken.
   Zoeken in documenten staat er boven.
-- Een mislukte figure-run ("onderbroken door een herstart", 13:54) staat als grijze tekstregel in een kaart.
+- Een mislukte figure-run ("onderbroken door een herstart", 13:54) stond als grijze tekstregel in een kaart.
+  Een latere run van hetzelfde document is inmiddels `gereed`.
 
 ## Oorzaak
 
@@ -47,7 +48,7 @@ Volgens [design.md](design.md):
    Dat is dezelfde selectie als `coverage()`; beide gebruiken één functie. Een ingetrokken document en
    een upload die geen zoekrun vond, krijgen een lege lijst. Eigenaar: Evidence. Application geeft het
    veld door. De frontendtypen komen uit `sh scripts/api-types.sh`; `api-client.ts` leest het veld.
-   Er komt geen migratie.
+   Er komt geen migratie en geen importgrens wijzigt.
 2. **Kop.** De kop heet "Documenten" en heeft één samenvattingsregel uit opgeslagen waarden: aantal
    documenten, gedekte boekjaren, aantal gedekte kwartalen en aantal aandachtspunten. Een periode is gedekt
    als een document dat niet is ingetrokken haar in `periods` heeft. Eén knop in de kop: **Document
@@ -57,7 +58,8 @@ Volgens [design.md](design.md):
    zijn vijf soorten regels:
    - **Gevraagde periode zonder document.** Een periode uit de laatste zoekrun die geen enkel actief
      document in `periods` heeft. Badge `ontbreekt`. De oorzaak komt van de laatste kandidaat voor die
-     periode, of luidt "niet gevonden" als er geen kandidaat was. Deze regels delen één knop:
+     periode. Zonder kandidaat luidt ze "niet gevonden"; is die kandidaat `toegevoegd` of `al aanwezig`,
+     dan luidt ze "document ingetrokken". Deze regels delen één knop:
      **Opnieuw zoeken** (de bestaande zoekrun, met de bestaande bevestiging bij een lopende run).
    - **Nog niet gezocht.** Er is nog geen zoekrun. Badge `ontbreekt`, knop **Rapporten zoeken**.
    - **Zoekrun mislukt.** De laatste zoekrun is `mislukt`. Badge `mislukt`, knop **Opnieuw zoeken**.
@@ -83,13 +85,15 @@ Volgens [design.md](design.md):
      en de bestaande acties. Daarbij opent de lezer, zoals nu.
 5. **Ingeklapt.** Twee secties staan dicht, met een titelregel volgens ui.md. `Fold` verhuist van
    `security-analyses.tsx` naar `ui.tsx`, want een tweede scherm gebruikt hem nu.
-   - **Laatste zoekrun.** Een rij per gevraagde periode met periode, soort, uitkomst en bron (domein, geen
-     volledige URL). Verder de knop **Opnieuw zoeken** en de bestaande voortgang. De sectie opent vanzelf
+   - **Laatste zoekrun.** Een rij per kandidaat met periode, soort, uitkomst en bron, plus een rij "niet
+     gevonden" per gevraagde periode zonder kandidaat. De bron is het domein, als link alleen bij een
+     http(s)-adres; anders het adres als tekst. Verder de knop **Opnieuw zoeken** en de bestaande voortgang. De sectie opent vanzelf
      bij `bezig` en `mislukt`.
    - **Zoeken in documenten.** De bestaande zoekfunctie. Ze staat onder de tabel.
 6. **Weg van het scherm.** Provider en model van zoekrun en figure-run komen niet meer op Documenten. De
    API houdt ze. Het item *AI-beurten zichtbaar* toont ze later bij de analyse. Gegevens is volgens
    ui.md alleen voor aandeel en rapportage-identiteit.
+   De badgetabel van ui.md krijgt `wordt gelezen` en `wordt gezocht` onder `badge-info`.
 7. **Alle cijfers opnieuw lezen** wordt een secundaire knop in de voet van de tabel. Hij doet hetzelfde
    als nu.
 8. **Wat Erwin ziet.** Na de release opent Erwin ASML → Documenten op aimm-dev. Hij ziet:
@@ -105,23 +109,26 @@ Volgens [design.md](design.md):
 
 ## Acceptatie
 
-- Pure test van de periodeselectie, in de bestaande test van `coverage()` of naast
-  `test_aanbevelingsopdracht.py`. Normaal geval: een kandidaat `toegevoegd` voor de gevraagde periode 2024
+- Pure test van de periodeselectie in een nieuw `backend/tests/test_documentperioden.py`. Normaal geval: een kandidaat `toegevoegd` voor de gevraagde periode 2024
   geeft het document periode 2024. Faalgeval: een kandidaat `overgeslagen`, of een label dat niet gevraagd
   is, geeft geen periode.
-- `sh scripts/check.sh` slaagt. Na `sh scripts/api-types.sh` toont `git diff --exit-code` geen verschil
-  in de gegenereerde typen.
+- `sh scripts/check.sh` slaagt (die controleert ook de gegenereerde typen).
 - `sh scripts/verify-ahold-keten-live.sh --acceptatie` draait de stap `documententaak`. Die stap komt in
-  de stappentabel met map `09-documenten-taakgericht`, keep `ja` en afhankelijkheid `actualiteit`. Ze start
-  één zoekrun met een vaste vinder, zoals `stap_actualiteit`. Die vinder noemt één kandidaat: een
-  `http://`-adres voor de eerste gevraagde periode. De stap controleert via de API:
-  - elk van de drie kwartaalberichten uit `actualiteit` heeft precies zijn periode (2025-Q1, 2025-Q2,
-    2025-Q3) in `periods`;
+  de stappentabel met map `09-documenten-taakgericht`, keep `ja` en afhankelijkheid `actualiteit`; de functie
+  `stap_documententaak` staat ná `stap_aanbeveling` (`test_actualiteit_proeftoegang.py` knipt het script
+  tussen die twee). De stap leest eerst via de API de gedekte perioden (`periods` van alle documenten). Dan
+  start ze één zoekrun met een vaste vinder, zoals `stap_actualiteit`. Die vinder noemt één kandidaat: een
+  `http://`-adres voor de eerste gevraagde periode die niet gedekt is. Is er zo'n periode niet, dan faalt
+  de stap met "geen open periode zonder document". De stap controleert via de API:
+  - elk document dat een zoekrun in `actualiteit` heeft toegevoegd (de vaste vinder: 2025-Q1, 2025-Q2,
+    2025-Q3; de live zoekrun: 2026-Q1, 2026-Q2, 2026-Q3) heeft precies die periode in `periods`;
+  - de Q4-berichten die de basis via een URL toevoegde, hebben een lege `periods`;
   - de nieuwe zoekrun is `gereed` met die kandidaat `overgeslagen` en reden "geen https-adres";
   - geen document heeft die periode in `periods`.
-  Erwin opent Ahold → Documenten in de acceptatieomgeving en ziet de drie kwartaalberichten bovenaan de
-  tabel met hun periode. Onder Aandacht ziet hij de overgeslagen periode met "geen https-adres". Hij
-  vergelijkt het scherm met design.md op 375 en 1280 px.
+  Erwin opent Ahold → Documenten in de acceptatieomgeving. De tabel begint met 2026-Q3 tot en met
+  2026-Q1, dan 2025-Q3 tot en met 2025-Q1, elk met zijn periode; de Q4-berichten staan onderaan met "–".
+  Onder Aandacht staat de overgeslagen periode met "geen https-adres". In Te doen staat dezelfde periode
+  met "Naar Documenten". Hij vergelijkt het scherm met design.md op 375 en 1280 px.
 
 ## Buiten deze opdracht
 

@@ -37,8 +37,8 @@ Op 375 px geldt `scrollWidth` = `innerWidth`.
 | Samenvatting | "{n} documenten · boekjaren {lijst} · {k} kwartalen · {a} aandachtspunten". Een deel met 0 valt weg, behalve het aantal documenten. Een lijst van boekjaren gebruikt "en" voor de laatste. Bron: `periods` van documenten die niet zijn ingetrokken, en het aantal regels in Aandacht | tekst 2, `--fs-3`; aantallen gewone tekst |
 | Knop | **Document toevoegen** | primair; de enige knop in de kop |
 
-Zonder documenten: het `Empty`-blok "Geen documenten" met één zin, "Voeg een document toe of zoek
-rapporten voor de open perioden.", en de knop **Rapporten zoeken**. Aandacht en tabel vervallen dan.
+Zonder documenten wordt de tabel het `Empty`-blok "Geen documenten" met één zin, "Nog geen document in
+dit dossier.". Aandacht blijft staan; daar staat waarom er niets is en welke knop het oplost.
 
 ## Aandacht
 
@@ -54,7 +54,8 @@ daaronder de oorzaak en waarvoor het nodig is als tekst 2, en rechts de knop (32
 | Extractie mislukt | `mislukt` | "Tekst van {Soort} {periode of bestandsnaam}" | "{reden}. Zonder tekst leest AIMM geen cijfers en vindt Zoeken niets." | **Opnieuw uitlezen** |
 
 De oorzaak bij een ontbrekende periode komt van de laatste kandidaat van die periode in de laatste zoekrun.
-Zonder kandidaat staat er "niet gevonden". De vertaling van `HTTP <n>` staat in het rapport, regel 3.
+Zonder kandidaat staat er "niet gevonden"; is de laatste kandidaat `toegevoegd` of `al aanwezig`, dan
+staat er "document ingetrokken". De vertaling van `HTTP <n>` staat in het rapport, regel 3.
 Het domein is de host van de kandidaat-URL. Een bestandsnaam staat er alleen als het document geen
 periode heeft.
 
@@ -96,7 +97,7 @@ alle jaarverslagen en kwartaalberichten opnieuw, na elkaar." De knop staat er al
 | Kop | "Laatste zoekrun" |
 | Titelregel | Bij `gereed`: "{datum} · {x} toegevoegd · {y} al aanwezig · {z} overgeslagen". Overgeslagen telt ook grens bereikt. Bij `mislukt`: badge `mislukt` en "{datum} · {reden}". Bij `bezig`: badge `wordt gezocht` en "gestart {tijd}". Zonder zoekrun: "nog niet gezocht" |
 | Open vanzelf | bij `bezig` en `mislukt` |
-| Inhoud | Tabel met Periode, Soort, Uitkomst en Bron. Uitkomst is "toegevoegd", "al aanwezig", "overgeslagen: {oorzaak}" of "niet gevonden". Bron is het domein als link naar de volledige URL. Daaronder de bestaande voortgang tijdens `bezig`, de knop **Opnieuw zoeken** (met de bestaande vraag bij een lopende run) en tekst 2: "Zoekt kwartaalberichten en jaarverslagen voor de open perioden en voegt ze toe." |
+| Inhoud | Tabel met Periode, Soort, Uitkomst en Bron: één rij per kandidaat, in de volgorde van de zoekrun, plus een rij per gevraagde periode zonder kandidaat. Uitkomst is "wacht…", "toegevoegd", "al aanwezig", "overgeslagen: {oorzaak}", "grens bereikt: {reden}" of "niet gevonden". Soort komt van de gevraagde periode met dat label; bij een niet-gevraagd label "–". Bron is het domein als link naar de volledige URL, alleen bij een http(s)-adres; anders het adres als tekst. Daaronder de bestaande voortgang tijdens `bezig`, de knop **Opnieuw zoeken** (met de bestaande vraag bij een lopende run) en tekst 2: "Zoekt kwartaalberichten en jaarverslagen voor de open perioden en voegt ze toe." |
 
 Geen provider en geen model.
 
