@@ -208,3 +208,63 @@ Gecontroleerd: ruff (check en format) en mypy op de backend. Geen tests gedraaid
 - R3-F2 niet gewijzigd: buiten de blokkerende bevindingen.
 
 Gecontroleerd: ruff (check en format) en mypy op de backend. Geen tests gedraaid.
+
+<!-- promptmanager-loop-run-trace run=312 -->
+### Runspoor looprun #312
+
+Dit runspoor vat het opgeslagen bewijs van looprun #312 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 312
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-312-esef-tags-en-grote-jaarverslagen` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `f7d2066e2216`, spec `427bce96e19a`
+
+#### Release
+
+- Releasecommit: `c9e584660cd0`
+- Mergecommit: `d6ab841324dd`
+- Gedeployde commit: `d6ab841324dd`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #5619 (basis `cb4427a540c5`): `docker compose run --build --rm test`, `sh scripts/verify-invoerbehoud.sh`
+- Opdracht `sh scripts/check.sh cb4427a540c56a498df1d6cb0fb96dd18d22378b`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `f7d2066e2216`, spec `427bce96e19a`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_url_integration.py tests/te…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `f7d2066e2216`, spec `427bce96e19a`
+- Eerdere controlerondes: 3
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `c9f4a5ac7654`, spec `427bce96e19a`, bevindingen: 5
+  - hoog: Handmatige documentwaarnemingen moeten zonder celbewijs kunnen worden opgeslagen, maar de psycopg-binding serialiseert 'None' als JSONB 'null', waardoor de nieuwe constraint in migratie 0040 de insert weigert als 'figure\_run\_id' SQL NULL is.
+  - hoog: Voor de ASML-schuld over 2025 moet elke balanscel hooguit één keer meetellen, maar 'check\_cells' accepteert de cel van 2.709,0 mln EUR tweemaal en '\_figure\_values' kan daardoor 5.418,0 mln EUR opslaan zodra dit het enige voorstel is.
+  - middel: Als alle delen van een groot jaarverslag mislukken, hoort de run 'mislukt' te zijn én elke fout onder 'afgewezen' te tonen, maar 'merge\_readings' levert in die tak lege 'rejections' en 'record\_figure\_run' bewaart alleen de samengevoegde reden van hooguit 200 tekens.
+  - middel: Bij een EODHD-jaarlevering met een ontbrekend schulddeel moet de afwijzing de drie leveranciersvelden noemen en aangeven dat de som onbekend is, maar '\_debt\_mismatch' noemt alleen 'longTermDebt' en 'shortLongTermDebt', zodat het bekende leasebedrag en de status van de som uit de melding verdwijnen.
+  - laag: De live-proef moet beide SHA-256-controles zonder uitvoeringsfouten doorlopen, maar regels 203 en 210 roepen de ongedefinieerde functie 'expect\_line' aan, waardoor de proef bij correcte hashes tweemaal 'not found' geeft en toch succes kan melden dankzij de eerdere Python-controle.
+  - Tegelijk met de controles (item #5605): controles red in 78 s, review in 294 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `49ade67e3e59`, spec `427bce96e19a`, bevindingen: 2
+  - hoog: Voor de bruto schuld van ASML over 2025 moet de dubbele cel van 2.709,0 mln EUR op p. 272 worden afgewezen, maar de reparatie gebruikt de opgegeven kolomkop als onderdeel van de celsleutel en 'check\_figure' accepteert ook '25' als substring van '2025', waardoor 'record\_figure\_run' bij dit enige voo…
+  - middel: Als alle delen van een groot ASML-jaarverslag mislukken, vereist regel 6 een mislukte run met één afwijzing per deel, maar de implementatie retourneert lege 'rejections' en 'record\_figure\_run' bewaart alleen de tot 200 tekens afgekorte samenvatting, waardoor Documenten de afzonderlijke afwijzingen …
+  - Tegelijk met de controles (item #5612): controles red in 80 s, review in 67 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `4679ff60f146`, spec `427bce96e19a`, bevindingen: 2
+  - hoog: Een jaarverslag dat de bruto schuld in twee afzonderlijke kolommen voor 2025 toont, bijvoorbeeld 'Long-term' en 'Short-term' met elk 100,0 mln EUR op de regel 'Borrowings', hoort volgens regel 7 een waarneming van 200,0 mln EUR op te leveren, maar de reparatie laat de kolom uit de celsleutel weg, w…
+  - middel: Als alle drie de modelbeurten van het grote jaarverslag mislukken, vereist regel 6 een mislukte run met drie afzonderlijke afwijzingen, maar 'merge\_readings' levert lege 'rejections' en 'record\_figure\_run' bewaart op 'api.py:3005' alleen de tot 200 tekens begrensde samenvatting, waardoor Documenten…
+  - Tegelijk met de controles (item #5619): controles green in 87 s, review in 91 s
+- Reviewronde 4: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `f7d2066e2216`, spec `427bce96e19a`, bevindingen: 2
+  - hoog: Bij een schuldstaat waarin 'Long-term debt' voor 2025 en 2024 elk 2.709,0 miljoen EUR bedraagt en de kortlopende schuld voor 2025 1.681,9 miljoen EUR bedraagt, moet een dubbele verwijzing naar de langlopende cel van 2025 worden afgewezen, maar de reparatie telt de twee gelijke getallen op de regel …
+  - middel: Als alle drie modelbeurten van een groot jaarverslag mislukken, vereist regel 6 een mislukte run met drie afzonderlijke afwijzingen, maar de ongewijzigde fouttak van 'merge\_readings' levert lege 'rejections' en 'record\_figure\_run' bewaart op 'backend/src/aimm/evidence/api.py:3005' alleen de tot 200…
+  - Tegelijk met de controles (item #5626): controles green in 111 s, review in 67 s
+
+#### Acceptatieproeven
+
+- Versie `c9e584660cd0`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-04 09:45:25: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
