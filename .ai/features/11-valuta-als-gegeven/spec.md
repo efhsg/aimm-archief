@@ -17,10 +17,10 @@ multiples (`use_cases.py:1804`) zetten EUR-koersen naast USD-cijfers.
 ## Resultaat
 
 1. **Rekenvaluta.** Het nieuwste boekjaar met einde op of vóór de peildatum telt. Met ESEF is de rekenvaluta de
-   valuta van de meeste bedragfeiten in de filing van dat jaar; zonder ESEF de `currency_symbol` van
-   `Financials.Income_Statement` van het nieuwste EODHD-jaar met einde op of vóór de peildatum. Bij gelijke stand of
-   zonder bewijs is zij onbekend: Bevestiging meldt "rekenvaluta onbekend" en geen bedrag telt. Het snapshot legt
-   jaar, valuta en bron vast.
+   valuta van `ifrs-full:Assets` en `ifrs-full:ProfitLoss` zonder dimensies in de filing van dat jaar, als beide
+   dezelfde valuta dragen. Zonder ESEF is het de `currency_symbol` van `Financials.Income_Statement`, alleen als dat
+   jaar het nieuwste jaar in de EODHD-levering is. Anders is zij onbekend: Bevestiging meldt "rekenvaluta onbekend"
+   en geen bedrag telt. Het snapshot legt jaar, valuta en bron vast.
 2. **Bedragen.** Ondernemingsbedragen verwachten de rekenvaluta. Een bedrag in een andere valuta telt niet;
    Bevestiging meldt "valuta X, rekenvaluta Y" en de combinatie valt terug op een bron in de rekenvaluta. De bruto
    schuld eist de rekenvaluta (`completeness.py:1073`). De valutanotitie van de catalogus (`catalog.py:22`) verwijst
@@ -32,9 +32,11 @@ multiples (`use_cases.py:1804`) zetten EUR-koersen naast USD-cijfers.
 4. **Marktbegrippen.** Rente, ERP en indexrendement gelden per rekenvaluta; Marktgegevens vraagt ze daarin.
 5. **Omrekening, één functie in de rekenkern.** Koers in rekenvaluta = koers × koerseenheid (pence 0,01) ×
    wisselkoers van de handelsdag van die koers. Dat geldt voor P0, de slotkoersen per boekjaareinde (historische
-   multiples) en het koersbereik. Een dividend houdt de valuta en eenheid van zijn waarneming (geen koerseenheid):
-   in de rekenvaluta onveranderd, in de noteringsvaluta × wisselkoers van de peildatum (het rendement op P0 blijft
-   gelijk), anders telt het niet. De herkomst noemt oorspronkelijke koers, koerseenheid, valutapaar en beide datums.
+   multiples) en het koersbereik (eerst elke dag omrekenen, dan laagste en hoogste kiezen). Een dividend houdt in
+   het snapshot bedrag, valuta en eenheid van zijn bron; de koerseenheid geldt alleen voor koersen. Voor het
+   dividendrendement op P0 wordt het dividend eerst hele eenheden van zijn valuta (27,03 pence = 0,2703 GBP). In de
+   rekenvaluta deelt het direct door P0; in de noteringsvaluta krijgt het exact de wisselkoers en FX-datum van P0;
+   anders is het rendement "niet beschikbaar" met reden. De herkomst noemt oorspronkelijke koers, koerseenheid, valutapaar en beide datums.
    Ontbreekt een wisselkoers, dan is die multiple of P0 "niet beschikbaar" met reden; zonder P0 wordt Eerste analyse
    vóór elke AI-beurt ‘mislukt’ met "Wisselkoers ontbreekt. Importeer Marktgegevens en maak een nieuw snapshot."
 6. **Vastleggen.** Blijft: een bedrag heeft een valutacode van drie letters en een document hoort bij het effect of
@@ -52,8 +54,8 @@ Jaarcijfers omrekenen, segmentcijfers in vreemde valuta, de valutabescherming bi
 
 ## Meetbare acceptatie
 
-- Unit-test bronregel: ESEF in USD, notering in EUR geeft rekenvaluta USD; een EUR-bedrag telt niet en geeft de
-  melding; gelijke stand geeft "rekenvaluta onbekend".
+- Unit-test bronregel: ESEF met `Assets` en `ProfitLoss` in USD, notering in EUR, geeft rekenvaluta USD; een
+  EUR-bedrag telt niet en geeft de melding; `Assets` en `ProfitLoss` in verschillende valuta geven "rekenvaluta onbekend".
 - Unit-test rekenregel: 2.500 pence × 0,01 × 1,25 = 31,25 USD; een dividend van 0,344 USD blijft 0,344 USD; zonder
   wisselkoers is P0 "niet beschikbaar". Vervangt de EUR-tests; het aantal testmethoden daalt.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt. De bestaande
