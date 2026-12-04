@@ -7,7 +7,8 @@
 **Git-basis bij onderzoek:** `2b7be13`
 **Besluiten:** specreview 293 review_1 verwerkt. Erwin, 4 december 2026: open perioden komen uit alle
 zoekruns (R1-03); de primaire knop is Rapporten zoeken (R1-04); het scherm wordt een periodenraster in
-plaats van een documenttabel.
+plaats van een documenttabel. Run 316 gestopt na zeven herstelrondes aan de live zoekrun in de proef;
+de ketenstap draait nu op de basis, zonder live zoekrun.
 **Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../.claude/rules/ui.md)
 
 Doel: Erwin ziet op Documenten in één blik welke perioden gedekt zijn, wat ontbreekt en waarom, en welke
@@ -117,26 +118,26 @@ Volgens [design.md](design.md):
   die kandidaat; een label dat niet gevraagd is, geeft geen periode en geen open periode.
 - `sh scripts/check.sh` slaagt (die controleert ook de gegenereerde typen).
 - `sh scripts/verify-ahold-keten-live.sh --acceptatie` draait de stap `documententaak`. Die stap komt in
-  de stappentabel met map `09-documenten-taakgericht`, keep `ja` en afhankelijkheid `actualiteit`; de functie
-  `stap_documententaak` staat ná `stap_aanbeveling` (`test_actualiteit_proeftoegang.py` knipt het script
-  tussen die twee). De stap leest eerst via de API de gedekte perioden (`periods` van alle documenten). Dan
-  start ze één zoekrun met een vaste vinder, zoals `stap_actualiteit`. Die vinder noemt één kandidaat: een
-  `http://`-adres voor de eerste gevraagde periode die niet gedekt is. Is er zo'n periode niet, dan faalt
-  de stap met "geen open periode zonder document". De stap controleert via de API:
-  - elk document dat een zoekrun in `actualiteit` heeft toegevoegd (de vaste vinder: 2025-Q1, 2025-Q2,
-    2025-Q3; de live zoekrun: 2026-Q1, 2026-Q2, 2026-Q3) heeft precies die periode in `periods`;
-  - de Q4-berichten die de basis via een URL toevoegde, hebben een lege `periods`;
-  - de nieuwe zoekrun is `gereed` met die kandidaat `overgeslagen` en reden "geen https-adres";
-  - geen document heeft die periode in `periods`, en `open-periods` noemt haar met die kandidaat.
-  Erwin opent Ahold → Documenten in de acceptatieomgeving. Het raster heeft vinkjes bij 2025-Q1 tot en
-  met 2025-Q3 en 2026-Q1 tot en met 2026-Q3; de Q4-berichten van de basis staan bij Overige documenten.
-  De overgeslagen periode staat als `ontbreekt` in het raster, met eronder "Niet opgehaald: geen
-  https-adres". In Te doen staat dezelfde periode met "Naar Documenten". Hij vergelijkt het scherm met
-  design.md op 375 en 1280 px.
+  de stappentabel met map `09-documenten-taakgericht`, keep `ja` en geen afhankelijkheid (`-`): ze draait
+  op de basis, die nog geen zoekrun heeft. De functie `stap_documententaak` staat ná `stap_aanbeveling`
+  (`test_actualiteit_proeftoegang.py` knipt het script tussen die twee). De stap start één zoekrun met
+  peildatum 28 november 2026 en een vaste vinder, zoals `stap_actualiteit`. Die vinder noemt één kandidaat:
+  een `http://`-adres voor de eerste periode die Evidence vraagt. Vraagt Evidence geen periode, dan faalt
+  de stap met "geen gevraagde periode". De stap controleert via de API:
+  - de zoekrun is `gereed` met die ene kandidaat `overgeslagen` en reden "geen https-adres";
+  - geen document heeft die periode in `periods`, en `open-periods` noemt haar met die kandidaat;
+  - de Q4-berichten die de basis via een URL toevoegde, hebben een lege `periods`.
+  De stap start, leest en controleert geen live zoekrun; regel 1 (periode per document) bewijst de pure
+  test. Erwin opent Ahold → Documenten in de acceptatieomgeving. De overgeslagen periode staat als
+  `ontbreekt` in het raster, met eronder "Niet opgehaald: geen https-adres"; de Q4-berichten van de basis
+  staan bij Overige documenten. In Te doen staat dezelfde periode met "Naar Documenten". Hij vergelijkt
+  het scherm met design.md op 375 en 1280 px.
 
 ## Buiten deze opdracht
 
 - De ontbrekende ASML-gegevens en de HTTP 403 van `www.sec.gov` (andere sessie).
+- Een live zoekrun of de documenten van `actualiteit` in de ketenproef; wat een echte vinder teruggeeft,
+  ligt niet vast.
 - Een periode voor een upload. Die blijft "–" tot een zoekrun het document vindt (`al aanwezig`).
 - De tekstweergave van de lezer, het verwijderblok, het brontypeformulier en de teksten van redenen uit
   de backend.
