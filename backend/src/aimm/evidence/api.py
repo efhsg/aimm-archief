@@ -76,7 +76,9 @@ from iso4217 import Currency
 from aimm.evidence.actualiteit import (
     actualiteit,
     coverage,
+    document_periods,
     expected_documents,
+    open_periods,
     periods_until,
     search_labels,
 )
@@ -194,6 +196,7 @@ from aimm.evidence.contracts import (
     MarketSummary,
     NormalizedFacts,
     ObservationInput,
+    OpenPeriod,
     OverviewRow,
     OverviewValue,
     PassageNotFoundError,
@@ -1745,6 +1748,16 @@ class Evidence:
         legacy = periods_until(calendar, reference_date, legacy=True)
         covered = coverage(self._store.report_searches(security_id), self.documents(security_id))
         return actualiteit(periods, covered, reference_date, legacy)
+
+    def document_periods(self, security_id: UUID) -> dict[UUID, tuple[ReportPeriod, ...]]:
+        """Per actief document de perioden waarvoor een zoekrun het vond; zonder netwerk."""
+        return document_periods(
+            self._store.report_searches(security_id), self.documents(security_id)
+        )
+
+    def open_periods(self, security_id: UUID) -> tuple[OpenPeriod, ...]:
+        """Gevraagde perioden zonder actief document, met hun laatste kandidaat; zonder netwerk."""
+        return open_periods(self._store.report_searches(security_id), self.documents(security_id))
 
     def aanbevelingspassages(
         self,

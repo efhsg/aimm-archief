@@ -68,6 +68,7 @@ usd             ja  18-analysescherm,analysescherm-ruwe-weergave,06-modelzone-ge
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
 web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
 documentverwijderen ja document-volledig-verwijderen,05-tegenhouderlabels                 -
+documententaak  ja  09-documenten-taakgericht                                              -
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
@@ -956,6 +957,67 @@ print("PDF p. 1: ADVIES · O en drie opgeslagen onderbouwingskoppen")
 PYADVIES
     # De API blijft zonder AI-login: een handmatige herpoging bereidt de faalproef.
     run_url "Aanbevelingsopdracht (Rapport; Opnieuw opstellen voor de faalproef)" "$security_id" "$aanbeveling_run"
+}
+
+stap_documententaak() {
+    begin "Documenten per periode: één overgeslagen kandidaat op 28 november 2026"
+    cat >"$scratch/documententaak.py" <<'PYTHON'
+import json, os, sys, urllib.request
+from datetime import UTC, date, datetime
+from uuid import UUID
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.evidence.contracts import ReportCandidate, ReportFinding
+
+assert not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
+assert "EODHD_API_KEY" not in os.environ
+security_id = UUID(sys.argv[1])
+now = lambda: datetime.now(UTC)
+asked = []
+
+class VasteVinder:
+    provider = "claude"
+    def find(self, request):
+        asked.extend(request.periods)
+        period = request.periods[0]
+        url = f"http://example.invalid/{period.label}.pdf"
+        return ReportFinding(None, None, (ReportCandidate(url, period.label, "kwartaalbericht", period.label),))
+
+runtime = Runtime(load_settings(), finder=VasteVinder())
+start = use_cases.start_report_search(runtime.securities, runtime.evidence, security_id,
+                                     "claude", now(), date(2026, 11, 28))
+if not start.periods:
+    sys.exit("geen gevraagde periode")
+done = use_cases.run_report_search(runtime.securities, runtime.evidence,
+    runtime.document_storage, runtime.document_file_lock, runtime.web_source,
+    VasteVinder(), security_id, start.id, now)
+runtime.dispose()
+label = asked[0].label
+
+def request(path):
+    req = urllib.request.Request(f"http://127.0.0.1:8000/api/v1/securities/{security_id}{path}",
+        headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]})
+    with urllib.request.urlopen(req, timeout=60) as answer:
+        return json.load(answer)
+
+search = request("/report-searches/latest")
+assert search["status"] == "gereed", search
+assert [(c["period"], c["outcome"], c["reason"]) for c in search["candidates"]] == [
+    (label, "overgeslagen", "geen https-adres")], search["candidates"]
+documents = request("/documents")
+assert not any(p["label"] == label for d in documents for p in d["periods"]), documents
+open_periods = {p["label"]: p for p in request("/report-searches/open-periods")}
+assert open_periods[label]["candidate"] == search["candidates"][0], open_periods.get(label)
+basis = [d for d in documents if d["origins"] and "q4" in d["filename"].lower()]
+assert basis and all(d["periods"] == [] for d in basis), basis
+print("OPEN PERIODE", label, "Niet opgehaald: geen https-adres", flush=True)
+print("OVERIGE DOCUMENTEN", ", ".join(sorted(d["filename"] for d in basis)), flush=True)
+PYTHON
+    documententaak() {
+        dc exec -T api python - "$security_id" <"$scratch/documententaak.py"
+    }
+    must documententaak
 }
 
 stap_ouderrun() {

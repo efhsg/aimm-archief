@@ -36,7 +36,7 @@ async function notes(page) {
     id: "55555555-5555-4555-8555-555555555555", security_id: securityId, filename: "bezig.pdf",
     media_type: "application/pdf", size_bytes: 1, sha256: "b".repeat(64), added_at: now,
     source_type: "jaarverslag", source_description: null, withdrawn_at: null, origins: [], figures: null,
-    gevolgen: unused, extraction: { status: "bezig", extractor: "fixture", extractor_version: "1", item_count: null,
+    periods: [], gevolgen: unused, extraction: { status: "bezig", extractor: "fixture", extractor_version: "1", item_count: null,
       empty_count: null, reason: null, started_at: now, finished_at: null },
   };
   await page.route("**/api/v1/**", async (route) => {
@@ -59,6 +59,7 @@ async function notes(page) {
       } });
     }
     if (path === `${path0}/documents`) return route.fulfill({ json: [busy] });
+    if (path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
     if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
@@ -168,7 +169,8 @@ async function confirmation(page) {
     const path = new URL(route.request().url()).pathname;
     if (path === path0) return route.fulfill({ json: security(securityId, "Leestest") });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
-    if (path === `${path0}/notes` || path === `${path0}/documents`) return route.fulfill({ json: [] });
+    if (path === `${path0}/notes` || path === `${path0}/documents` ||
+        path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
     if (path === `${path0}/confirmation`) return failing
       ? route.fulfill({ status: 503, json: { detail: "Niet beschikbaar" } })
       : route.fulfill({ json: data });

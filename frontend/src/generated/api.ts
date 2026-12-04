@@ -471,6 +471,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/report-searches/open-periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open Report Periods
+         * @description Elke periode die een zoekrun van dit aandeel vroeg en die geen actief document dekt,
+         *     met de laatste kandidaat voor dat label; nieuwste periode-eind eerst. Zonder netwerk.
+         */
+        get: operations["open_report_periods_api_v1_securities__security_id__report_searches_open_periods_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/documents/{document_id}/extraction": {
         parameters: {
             query?: never;
@@ -1812,6 +1833,8 @@ export interface components {
             /** Origins */
             origins: components["schemas"]["DocumentOriginResponse"][];
             figures: components["schemas"]["FigureRunResponse"] | null;
+            /** Periods */
+            periods: components["schemas"]["ReportPeriodResponse"][];
             /** Tegenhouders */
             tegenhouders: components["schemas"]["TegenhouderResponse"][];
         };
@@ -1859,6 +1882,8 @@ export interface components {
             /** Origins */
             origins: components["schemas"]["DocumentOriginResponse"][];
             figures: components["schemas"]["FigureRunResponse"] | null;
+            /** Periods */
+            periods: components["schemas"]["ReportPeriodResponse"][];
             gevolgen: components["schemas"]["VerwijdergevolgenResponse"];
         };
         /**
@@ -1887,7 +1912,8 @@ export interface components {
          *     is leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief
          *     document en anders het intrekmoment. `origins` is de herkomst per gevraagde URL,
          *     oudste eerst; leeg bij een upload. `figures` is de laatst gestarte figure-run; leeg als er
-         *     nooit cijfers zijn gelezen.
+         *     nooit cijfers zijn gelezen. `periods` zijn in de lijst de perioden waarvoor een zoekrun dit
+         *     actieve document vond (`toegevoegd` of `al aanwezig`), oudste eerst; anders leeg.
          */
         DocumentResponse: {
             /**
@@ -1929,6 +1955,8 @@ export interface components {
             /** Origins */
             origins: components["schemas"]["DocumentOriginResponse"][];
             figures: components["schemas"]["FigureRunResponse"] | null;
+            /** Periods */
+            periods: components["schemas"]["ReportPeriodResponse"][];
         };
         /**
          * DocumentSourceRequest
@@ -3042,6 +3070,31 @@ export interface components {
         };
         /** @enum {string} */
         Onderbouwingsveld: "kwaliteitsoordeel" | "risico" | "kans" | "volgmoment" | "omzetblootstelling" | "deeloordelen" | "afwijking";
+        /**
+         * OpenPeriodResponse
+         * @description Een gevraagde periode zonder actief document; `candidate` is de laatste kandidaat voor
+         *     haar label over alle zoekruns, of leeg.
+         */
+        OpenPeriodResponse: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "boekjaar" | "kwartaal";
+            /** Label */
+            label: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            candidate: components["schemas"]["ReportCandidateResponse"] | null;
+        };
         /** Overigereden */
         Overigereden: {
             /**
@@ -5391,6 +5444,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportSearchResponse"] | null;
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_report_periods_api_v1_securities__security_id__report_searches_open_periods_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenPeriodResponse"][];
                 };
             };
             /** @description Niet ontgrendeld */

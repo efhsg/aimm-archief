@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 // Kleine bouwstenen van de huisstijl; de kleuren komen uit de tokens in globals.css.
 
@@ -22,6 +22,7 @@ const TONE: Record<string, "ok" | "info" | "neutral" | "warn" | "err"> = {
   "afgeleid": "info",
   "nu": "info",
   "extractie bezig": "info",
+  "wordt gelezen": "info",
   "wordt opgesteld": "info",
   "laatste poging": "warn",
   "één bron": "neutral",
@@ -215,4 +216,29 @@ export function Question({ ask, onClose }: { ask: Ask; onClose: () => void }) {
       <button type="button" autoFocus onClick={onClose}>{ask.cancel}</button>
     </dialog>
   );
+}
+
+// Een sectie opent bij het laden als `auto` geldt en ook als `auto` later gaat gelden; wat Erwin
+// zelf klapt, blijft tot `reset` verandert (hij verliet het tabblad).
+export function Fold({ title, line, badge, auto = false, reset, children }: {
+  title: string; line: string; badge?: string | null; auto?: boolean; reset: number; children: ReactNode;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(auto);
+  const [seen, setSeen] = useState({ auto, reset });
+  if (seen.auto !== auto || seen.reset !== reset) {
+    setSeen({ auto, reset });
+    if (seen.reset !== reset) setOpen(auto);
+    else if (auto) setOpen(true);
+  }
+  return <section className="card fold" aria-labelledby={`${id}t`}>
+    <h2 className="fold-h">
+      <button type="button" className="fold-toggle" aria-expanded={open} aria-controls={`${id}b`} onClick={() => setOpen(!open)}>
+        <span id={`${id}t`} className="fold-title">{title}</span>
+        <span className="fold-line" title={line}>{badge && <Badge>{badge}</Badge>} {line}</span>
+        <svg className="fold-arrow" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+      </button>
+    </h2>
+    <div id={`${id}b`} className="card-b fold-b" hidden={!open}>{children}</div>
+  </section>;
 }

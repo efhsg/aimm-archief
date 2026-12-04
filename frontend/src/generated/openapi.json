@@ -1940,6 +1940,68 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/report-searches/open-periods": {
+      "get": {
+        "summary": "Open Report Periods",
+        "description": "Elke periode die een zoekrun van dit aandeel vroeg en die geen actief document dekt,\nmet de laatste kandidaat voor dat label; nieuwste periode-eind eerst. Zonder netwerk.",
+        "operationId": "open_report_periods_api_v1_securities__security_id__report_searches_open_periods_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OpenPeriodResponse"
+                  },
+                  "title": "Response Open Report Periods Api V1 Securities  Security Id  Report Searches Open Periods Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/documents/{document_id}/extraction": {
       "post": {
         "summary": "Start Extraction",
@@ -6530,6 +6592,13 @@
               }
             ]
           },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/ReportPeriodResponse"
+            },
+            "type": "array",
+            "title": "Periods"
+          },
           "tegenhouders": {
             "items": {
               "$ref": "#/components/schemas/TegenhouderResponse"
@@ -6553,6 +6622,7 @@
           "withdrawn_at",
           "origins",
           "figures",
+          "periods",
           "tegenhouders"
         ],
         "title": "DocumentIngetrokkenResponse",
@@ -6659,6 +6729,13 @@
               }
             ]
           },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/ReportPeriodResponse"
+            },
+            "type": "array",
+            "title": "Periods"
+          },
           "gevolgen": {
             "$ref": "#/components/schemas/VerwijdergevolgenResponse"
           }
@@ -6678,6 +6755,7 @@
           "withdrawn_at",
           "origins",
           "figures",
+          "periods",
           "gevolgen"
         ],
         "title": "DocumentListItemResponse",
@@ -6833,6 +6911,13 @@
                 "type": "null"
               }
             ]
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/ReportPeriodResponse"
+            },
+            "type": "array",
+            "title": "Periods"
           }
         },
         "type": "object",
@@ -6849,10 +6934,11 @@
           "extraction",
           "withdrawn_at",
           "origins",
-          "figures"
+          "figures",
+          "periods"
         ],
         "title": "DocumentResponse",
-        "description": "Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`\nis leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief\ndocument en anders het intrekmoment. `origins` is de herkomst per gevraagde URL,\noudste eerst; leeg bij een upload. `figures` is de laatst gestarte figure-run; leeg als er\nnooit cijfers zijn gelezen."
+        "description": "Metadata van een document; `sha256` is de bronrevisie van de inhoud. `extraction`\nis leeg als het document nooit is uitgelezen; `withdrawn_at` is leeg bij een actief\ndocument en anders het intrekmoment. `origins` is de herkomst per gevraagde URL,\noudste eerst; leeg bij een upload. `figures` is de laatst gestarte figure-run; leeg als er\nnooit cijfers zijn gelezen. `periods` zijn in de lijst de perioden waarvoor een zoekrun dit\nactieve document vond (`toegevoegd` of `al aanwezig`), oudste eerst; anders leeg."
       },
       "DocumentSourceRequest": {
         "properties": {
@@ -9676,6 +9762,52 @@
           "deeloordelen",
           "afwijking"
         ]
+      },
+      "OpenPeriodResponse": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "boekjaar",
+              "kwartaal"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "candidate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportCandidateResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "start",
+          "end",
+          "candidate"
+        ],
+        "title": "OpenPeriodResponse",
+        "description": "Een gevraagde periode zonder actief document; `candidate` is de laatste kandidaat voor\nhaar label over alle zoekruns, of leeg."
       },
       "Overigereden": {
         "properties": {

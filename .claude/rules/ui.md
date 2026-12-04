@@ -29,7 +29,7 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   | Badge | Teksten |
   |---|---|
   | `badge-ok` | bevestigd, extractie gereed, rapportage-identiteit bevestigd, klaar, q gehaald |
-  | `badge-info` | leidend, extractie bezig, nu, wordt opgesteld, stap 2 van 4 |
+  | `badge-info` | leidend, extractie bezig, wordt gelezen, nu, wordt opgesteld, stap 2 van 4 |
   | `badge-neutral` | één bron, Fictief, niet van toepassing |
   | `badge-warn` | laatste poging, keuze nodig, conflict, geen tekst, verouderd, ingetrokken, onvolledig, geblokkeerd, q niet gehaald, conditioneel, geen oplossing in het interval, kasbrug wijkt af |
   | `badge-err` | ontbrekend, ongeldig, mislukt, ontbreekt |

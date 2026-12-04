@@ -121,6 +121,7 @@ from aimm.evidence.contracts import (
     MarketSummary,
     MissingProviderIdentifierError,
     ObservationInput,
+    OpenPeriod,
     PassageNotFoundError,
     PassageSearch,
     PreparedDocument,
@@ -134,6 +135,7 @@ from aimm.evidence.contracts import (
     ReportingPeriod,
     ReportingSourceUnavailableError,
     ReportOutcome,
+    ReportPeriod,
     ReportsContent,
     ReportSearch,
     ReportSearchRequest,
@@ -1174,6 +1176,26 @@ def report_search(
         securities.get_security(security_id)
     with open_evidence() as evidence:
         return evidence.report_search(security_id)
+
+
+def document_periods(
+    open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID
+) -> dict[UUID, tuple[ReportPeriod, ...]]:
+    """Per actief document de perioden waarvoor een zoekrun van dit aandeel het vond."""
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    with open_evidence() as evidence:
+        return evidence.document_periods(security_id)
+
+
+def open_report_periods(
+    open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID
+) -> tuple[OpenPeriod, ...]:
+    """Gevraagde perioden van dit aandeel zonder actief document, met hun laatste kandidaat."""
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    with open_evidence() as evidence:
+        return evidence.open_periods(security_id)
 
 
 def run_report_search(  # noqa: PLR0912, PLR0913, PLR0917 — transacties, bron, opslag en zoeker blijven expliciet

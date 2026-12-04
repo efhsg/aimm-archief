@@ -864,6 +864,15 @@ class ReportSearch:
 
 
 @dataclass(frozen=True, slots=True)
+class OpenPeriod:
+    """Een gevraagde periode zonder actief document, met de laatste kandidaat voor haar
+    label over alle zoekruns, als die er is."""
+
+    period: ReportPeriod
+    candidate: ReportCandidateResult | None
+
+
+@dataclass(frozen=True, slots=True)
 class DocumentOrigin:
     """Herkomst van een document vanaf een URL: per gevraagde URL één, onveranderlijk.
 

@@ -141,3 +141,44 @@ Volgens [design.md](design.md):
 - Een periode voor een upload. Die blijft "–" tot een zoekrun het document vindt (`al aanwezig`).
 - De tekstweergave van de lezer, het verwijderblok, het brontypeformulier en de teksten van redenen uit
   de backend.
+
+## Reparatie
+
+**Ronde 1 (bouw).**
+
+- **Oorzaak.** De periode van een document en de open perioden bestonden alleen binnen
+  `coverage()`; de API leverde ze niet, dus het scherm kon geen periode tonen en zette elk gegeven
+  even zwaar in een documentkaart, met ruwe zoekrunwaarden (provider, model, URL, reden).
+- **Backend.** `actualiteit.py` heeft één selectie `_covering()` (gevraagde periode met actief
+  document uit `toegevoegd` of `al aanwezig`); `coverage()`, het nieuwe `document_periods()` en
+  `open_periods()` gebruiken haar. `open_periods()` geeft elke ooit gevraagde periode zonder actief
+  document (per soort en label), met de laatste kandidaat voor dat label over alle zoekruns, nieuwste
+  periode-eind eerst (contract `OpenPeriod`). Evidence heeft `document_periods` en `open_periods`
+  (zonder netwerk); use cases `document_periods` en `open_report_periods` geven ze door.
+  `DocumentResponse.periods` (lijst van `ReportPeriodResponse`) wordt in de documentenlijst gevuld;
+  nieuwe route `GET …/report-searches/open-periods` (`OpenPeriodResponse` met `candidate`). Geen
+  migratie; frontendtypen via `sh scripts/api-types.sh`.
+- **Scherm.** `security-documents.tsx` is een kaart Documenten met antwoordzin, **Rapporten zoeken**
+  (primair, met de bestaande bevestiging en voortgang, nu als hook `useReportSearch`) en **Document
+  toevoegen**; daaronder het periodenraster (jaren × Jaarverslag/Kwartaal 1–4; vinkje, uitzonderings-
+  badge, `ontbreekt` of "–"), de oorzaken (open perioden per oorzaak met vertaling van `HTTP <n>`,
+  mislukte zoekrun, mislukte figure-run of extractie met **Opnieuw lezen**/**Opnieuw uitlezen**),
+  Overige documenten, en een voet met **Alle cijfers opnieuw lezen**. De lezer is een kaart onder de
+  kaart met bron (domein als link), type, grootte, cijfers ("{a} waarnemingen · {r} afgewezen",
+  "niets gevraagd", "geen waarden gevonden"), afgewezen waarden en de bestaande acties. Zoeken in
+  documenten staat ingeklapt in `Fold` ("{n} documenten met tekst"); `Fold` verhuisde naar `ui.tsx`.
+  `report()` geeft dezelfde oorzaken aan Te doen. Kandidatenlijst, provider, model, URL en de badge
+  "extractie gereed" zijn van het scherm. `wordt gelezen` staat onder `badge-info` in ui.md en
+  `ui.tsx`. Oude CSS van de documentkaarten is weg.
+- **Ketenproef.** `stap_documententaak` (na `stap_aanbeveling`) en de tabelregel
+  `documententaak ja 09-documenten-taakgericht -`: één zoekrun op 28 november 2026 met een vaste
+  vinder die één `http://`-kandidaat noemt voor de eerste gevraagde periode (anders faalt de stap met
+  "geen gevraagde periode"), en via de API de controles uit Acceptatie. De fixture van
+  `scripts/invoerbehoud.mjs` levert `periods` en `open-periods`, zodat de Documenten-poll blijft lopen.
+- **Bewijzende test.** `backend/tests/test_documentperioden.py`: `toegevoegd` voor 2024 geeft
+  periode 2024 en geen open periode; `overgeslagen` geeft geen periode en 2024 open met die
+  kandidaat; een ongevraagd label geeft geen periode en geen open periode. Zonder `document_periods`
+  en `open_periods` faalt de import.
+- **Gedraaid.** `ruff format`, `ruff check`, `mypy`, `lint-imports` (backend), `tsc --noEmit` en
+  `eslint .` (frontend), `sh scripts/api-types.sh --check`, `sh scripts/verify-select.sh --check`,
+  `sh -n` op het ketenscript: alle met exit 0. Geen tests gedraaid.
