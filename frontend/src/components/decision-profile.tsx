@@ -14,7 +14,7 @@ const fields = [
 type ProfileField = (typeof fields)[number][0];
 type FormValues = Record<ProfileField, string>;
 
-function shiftDecimal(value: string, places: number): string {
+export function shiftDecimal(value: string, places: number): string {
   const [coefficient = "", exponent] = value.toLowerCase().split("e");
   const [whole = "", fraction = ""] = coefficient.split(".");
   const digits = whole + fraction;

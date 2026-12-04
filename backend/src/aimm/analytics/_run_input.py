@@ -224,34 +224,52 @@ def is_verwijzing(waarde: Json) -> bool:
     return isinstance(waarde, dict) and "snapshot" in waarde
 
 
-def _aanname(waarde: Json, pad: str, redenen: dict[str, str]) -> Json:
+# Spec 36: een waarde die de belegger zelf gaf, draagt naast haar reden `"bron": "eigenaar"`.
+EIGENAAR = "eigenaar"
+
+
+def _aanname(waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str]) -> Json:
     if isinstance(waarde, dict) and ("reden" in waarde or set(waarde) == {"waarde"}):
         reden = waarde.get("reden")
-        if set(waarde) != {"waarde", "reden"} or not isinstance(reden, str) or not reden.strip():
+        vorm = set(waarde) == {"waarde", "reden"} or (
+            set(waarde) == {"waarde", "reden", "bron"} and waarde["bron"] == EIGENAAR
+        )
+        if not vorm or not isinstance(reden, str) or not reden.strip():
             raise ValueError(f"{pad or 'aannamebestand'} vereist een waarde met een reden")
         redenen[pad] = reden
+        if "bron" in waarde:
+            eigenaar.add(pad)
         return waarde["waarde"]
     return waarde
 
 
-def _ontvouw(waarde: Json, pad: str, redenen: dict[str, str]) -> Json:
+def _ontvouw(waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str]) -> Json:
     # Oude modelkasbasis vervalt vóór ontvouwen, ongeacht de vorm van subvelden.
     if pad.endswith(".kasbasis") and ".jaren[" in pad:
         return None
     if pad:
-        waarde = _aanname(waarde, pad, redenen)
+        waarde = _aanname(waarde, pad, redenen, eigenaar)
     if is_verwijzing(waarde):
         return waarde
     if isinstance(waarde, dict):
-        return {naam: _ontvouw(item, veldpad(pad, naam), redenen) for naam, item in waarde.items()}
+        return {
+            naam: _ontvouw(item, veldpad(pad, naam), redenen, eigenaar)
+            for naam, item in waarde.items()
+        }
     if isinstance(waarde, list):
-        return [_ontvouw(item, lijstpad(pad, i, item), redenen) for i, item in enumerate(waarde)]
+        return [
+            _ontvouw(item, lijstpad(pad, i, item), redenen, eigenaar)
+            for i, item in enumerate(waarde)
+        ]
     return waarde
 
 
-def ontvouw(document: Document) -> tuple[Document, dict[str, str]]:
+def ontvouw(
+    document: Document, eigenaar: set[str] | None = None
+) -> tuple[Document, dict[str, str]]:
+    """Waarden en redenen per pad; `eigenaar` verzamelt de paden die de belegger gaf."""
     redenen: dict[str, str] = {}
-    waarden = _ontvouw(document, "", redenen)
+    waarden = _ontvouw(document, "", redenen, set() if eigenaar is None else eigenaar)
     if not isinstance(waarden, dict):
         raise ValueError("Een aannamebestand moet één JSON-object zijn")
     return waarden, redenen
@@ -568,7 +586,8 @@ NORMEN = ("q", "houdgrens", "verliesbudget", "concentratiegrens")
 def los_op(
     aannames: Document, snapshot: SnapshotInvoer, profiel: Beslisprofiel
 ) -> tuple[Invoer, Document]:
-    waarden, redenen = ontvouw(aannames)
+    eigenaar: set[str] = set()
+    waarden, redenen = ontvouw(aannames, eigenaar)
     marktbron: Document = {}
     if "markt" not in waarden:
         markt, marktbron = markt_uit_snapshot(snapshot)
@@ -587,6 +606,8 @@ def los_op(
         if pad not in waarden:
             waarden[pad] = getattr(profiel, pad)
             herkomst[pad] = {"bron": "beslisprofiel"}
+    for pad in eigenaar:
+        herkomst[pad] = {"bron": EIGENAAR, "reden": redenen[pad]}
     grens = waarden.pop("houdgrens")
     houdgrens = None if grens is None else _decimaal(grens, "houdgrens")
     aanvullend: Document = {

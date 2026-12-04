@@ -3226,3 +3226,114 @@ button.link-quiet:hover {
     font-weight: 600;
   }
 }
+
+/* Spec 36: horizonkeuze in de kaart Nog geen analyse */
+.first-horizon {
+  display: grid;
+  justify-items: center;
+  gap: var(--s1);
+  margin: var(--s4) auto var(--s3);
+}
+
+/* Spec 36: Nieuwe analyse met eigen kansen en normen */
+.analysis-panel-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4);
+}
+
+.analysis-panel-columns input {
+  width: 6rem;
+}
+
+.analysis-panel textarea {
+  width: 100%;
+  min-height: 4.5rem;
+}
+
+.norm-scale {
+  margin: 0;
+}
+
+.norm-scale-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s1) var(--s3);
+  margin-bottom: var(--s2);
+}
+
+.norm-scale-head h4,
+.norm-scale-head p {
+  margin: 0;
+}
+
+.norm-scale-bar {
+  position: relative;
+  height: 32px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.norm-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.norm-zone-low {
+  background: var(--muted);
+}
+
+.norm-zone-mid {
+  background: var(--elevated);
+}
+
+.norm-zone-high {
+  background: var(--surface);
+}
+
+.norm-old,
+.norm-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  margin-left: -1px;
+}
+
+.norm-old {
+  border-left: 2px dashed var(--text-2);
+}
+
+.norm-mark {
+  width: 3px;
+  background: var(--text);
+}
+
+.norm-scale figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin-top: var(--s2);
+  font-size: var(--fs-2);
+}
+
+@media (max-width: 480px) {
+  .analysis-panel-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.norm-zone + .norm-zone {
+  border-left: 1px solid var(--border-strong);
+}

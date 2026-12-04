@@ -20,6 +20,7 @@ from aimm.application.aanbevelingsopdracht import start_in_dossier
 from aimm.application.eerste_analyse_contracts import (
     EersteAnalyseOpdracht,
     EersteAnalyseStand,
+    Horizon,
     Kasbrugreden,
     Overigereden,
 )
@@ -94,14 +95,17 @@ def stand(open_dossier: OpenDossier, effect_id: UUID) -> EersteAnalyseStand:
         )
 
 
-def start(open_dossier: OpenDossier, effect_id: UUID, provider: str) -> EersteAnalyseOpdracht:
-    return start_met_peildatum(open_dossier, effect_id, provider)[0]
+def start(
+    open_dossier: OpenDossier, effect_id: UUID, provider: str, horizon: Horizon = 5
+) -> EersteAnalyseOpdracht:
+    return start_met_peildatum(open_dossier, effect_id, provider, horizon)[0]
 
 
 def start_met_peildatum(
-    open_dossier: OpenDossier, effect_id: UUID, provider: str
+    open_dossier: OpenDossier, effect_id: UUID, provider: str, horizon: Horizon = 5
 ) -> tuple[EersteAnalyseOpdracht, date]:
-    """Start de opdracht en geef ook de peildatum van precies het gekozen snapshot."""
+    """Start de opdracht met haar horizon en geef ook de peildatum van precies het gekozen
+    snapshot."""
     with open_dossier() as dossier:
         security = dossier.securities.get_security(effect_id)
         snapshots = dossier.evidence.snapshots(security.company_id)
@@ -109,7 +113,14 @@ def start_met_peildatum(
             raise ValueError("Maak eerst een snapshot")
         nieuwste = max(snapshots, key=lambda s: s.recorded_at)
         opdracht = EersteAnalyseOpdracht(
-            effect_id, nieuwste.id, uuid4(), datetime.now(UTC), "bezig", None, provider
+            effect_id,
+            nieuwste.id,
+            uuid4(),
+            datetime.now(UTC),
+            "bezig",
+            None,
+            provider,
+            horizon=horizon,
         )
         if dossier.eerste_analyses is None:
             raise ValueError("Opdrachtopslag ontbreekt")
@@ -170,9 +181,11 @@ def _dividendeenheden(inhoud: Document, nummer: int) -> list[str]:
     return fouten
 
 
-def _aannames(basis: Document, peildatum: str) -> Document:
+def _aannames(basis: Document, peildatum: str, horizon: int = 5) -> Document:
     # Behoud de getaltypen en laat de eenheidsvertaling alleen de kopie wijzigen.
     aannames = deepcopy(basis)
+    # De belegger koos de horizon (spec 36); `los_op` rekent met deze h.
+    aannames["h"] = horizon
     fouten = []
     if aannames.get("p0") != {"snapshot": "slotkoers", "datum": peildatum}:
         fouten.append("p0 vereist de slotkoers op de snapshotpeildatum")
@@ -370,7 +383,9 @@ def _invoer(
         snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot)
         passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)
         documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
-    prompt = vraag(snapshot, profiel, passages, documenten, snapshotwaarden)
+    prompt = vraag(
+        snapshot, profiel, passages, documenten, snapshotwaarden, horizon=opdracht.horizon
+    )
     return snapshot, profiel, snapshotwaarden, prompt
 
 
@@ -403,7 +418,7 @@ def uitvoer(
                     if basis is None
                     else eerste_analyse_herstel.pas_toe(basis, beurt.output)
                 )
-                aannames = _aannames(basis, snapshot.reference_date.isoformat())
+                aannames = _aannames(basis, snapshot.reference_date.isoformat(), opdracht.horizon)
                 kasbrug.voorbereiden(aannames, vorige_verklaring, snapshotwaarden, profiel)
                 with open_dossier() as dossier:
                     if dossier.eerste_analyses is None:

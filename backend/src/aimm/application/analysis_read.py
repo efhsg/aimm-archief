@@ -179,6 +179,11 @@ class Analyse:
     # Spec 33: openingsdatum, soort (`kwartaal` of `boekjaareinde`) en de posten die AIMM
     # daaruit vulde; een oudere run kent het veld niet.
     openingsdatum: AnalyseDocument | None = None
+    # Spec 36: de vier persoonlijke normen waarmee deze analyse rekende, voor Nieuwe analyse.
+    normen: AnalyseDocument | None = None
+    # Spec 36: de opgeslagen gewogen koopgrens met haar status en valuta, ook als die status
+    # niet bruikbaar is; `samenvatting.koopgrens` houdt haar betekenis voor de q-toets.
+    opgeslagen_koopgrens: AnalyseDocument | None = None
 
 
 def _object(waarde: Json) -> Document:
@@ -688,4 +693,12 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         kasbrugtoets=_vanaf(run, "kasbrugtoets", 7),
         beslissende_lacunes=voorbehouden(waarden),
         openingsdatum=_optioneel(run.opgeloste_invoer.get("openingsdatum")),
+        normen={
+            pad: waarden.get(pad)
+            for pad in ("q", "houdgrens", "verliesbudget", "concentratiegrens")
+        },
+        opgeslagen_koopgrens={
+            **_object(_object(uitvoer["gewogen"])["koopgrens"]),
+            "valuta": _valuta(run),
+        },
     )

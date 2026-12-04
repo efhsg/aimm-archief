@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import pytest
@@ -26,6 +27,7 @@ from test_waarneming_integration import _HEADERS, _app_url, _calendar, _client, 
 
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.runs import lees_document
+from aimm.application import http as http_routes
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
@@ -328,3 +330,161 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
         client.get(f"/api/v1/securities/{effect}/snapshots", headers=_HEADERS).json()
         == snapshots_voor
     )
+
+
+def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van invoer tot herkomst
+    runtime: Runtime,
+    app_runtime: Runtime,
+    test_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spec 36: kansen 3/10/4/3, koopnorm 11% en een reden geven een nieuwe analyse met
+    gewichten 15/50/20/15, q 0,11 en herkomst `eigenaar`; zonder reden 422 zonder opslag.
+    Een houdgrens boven de koopnorm blijft de bestaande weigering. Geen netwerk."""
+    url = test_database_url
+    effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
+    _calendar(runtime, effect, "724500NIEUW000000001")
+    _importeer(runtime, effect)
+    eerste = _snapshot(runtime, effect, date(2026, 11, 3), 1)
+    later = _snapshot(runtime, effect, date(2026, 11, 21), 2)
+    ouder = _ouder(runtime, url, effect, eerste, "12340000")
+    ouder_voor = _rij(url, ouder)
+    client = _client(app_runtime)
+    pad = f"/api/v1/securities/{effect}/analyses"
+    reden = "Ik weeg de basis zwaarder en eis 11%."
+    body: dict[str, Any] = {
+        "ouder_id": ouder,
+        "snapshot_id": str(later),
+        "kansen": {"positief": 3, "basis": 10, "tegenvaller": 4, "negatief": 3},
+        "normen": {"q": "0.11"},
+    }
+
+    # De aanbevelingsopdracht start na opslag op de achtergrond (eigen proef elders); hier
+    # telt alleen dat zij start. Tijdens de variantaanmaak geen netwerk.
+    gestart: list[UUID] = []
+    monkeypatch.setattr(
+        http_routes,
+        "_aanbeveling_achtergrond",
+        lambda _, __, opdracht: gestart.append(opdracht.run_id),
+    )
+
+    # Alleen de testdatabase mag worden opgezocht; elke andere naam is een webrequest.
+    database = urlsplit(url).hostname
+    opzoeken = socket.getaddrinfo
+
+    def alleen_database(host: object, *args: Any, **kwargs: Any) -> Any:
+        if host != database:
+            pytest.fail(f"Nieuwe analyse zoekt {host!r} op buiten PostgreSQL")
+        return opzoeken(host, *args, **kwargs)
+
+    def post(json: dict[str, Any]) -> Any:
+        with monkeypatch.context() as patch:
+            patch.setattr(socket, "getaddrinfo", alleen_database)
+            return client.post(pad, headers=_HEADERS, json=json)
+
+    aantal = _runs(url)
+    for zonder in ({}, {"reden": "  "}):
+        assert post(body | zonder).status_code == 422
+    houdgrens = post(body | {"reden": reden, "normen": {"q": "0.04"}})
+    assert houdgrens.status_code == 422 and "houdgrens" in houdgrens.json()["detail"]
+    assert _runs(url) == aantal
+
+    respons = post(body | {"reden": reden})
+    assert respons.status_code == 201, respons.text
+    variant = respons.json()["id"]
+    assert gestart == [UUID(variant)]
+    with runtime.dossier() as dossier:
+        run = dossier.analytics.toon(UUID(variant))
+        assert dossier.analytics.herhaal(run.id) == ()
+    gewichten = {
+        s["rol"]: s["gewicht"] for s in cast(list[dict[str, Any]], run.uitvoer["scenarios"])
+    }
+    assert gewichten == {
+        "positief": Decimal("0.15"),
+        "basis": Decimal("0.5"),
+        "bescheiden tegenvaller": Decimal("0.2"),
+        "negatief": Decimal("0.15"),
+    }
+    waarden = cast(dict[str, Any], run.opgeloste_invoer["waarden"])
+    herkomst = cast(dict[str, Any], run.opgeloste_invoer["herkomst"])
+    eigenaar = {"bron": "eigenaar", "reden": reden}
+    assert waarden["q"] == Decimal("0.11") and herkomst["q"] == eigenaar
+    assert all(herkomst[f"scenarios[{rol}].gewicht"] == eigenaar for rol in gewichten)
+    # Ongewijzigde normen volgen het huidige gedrag: het beslisprofiel.
+    assert herkomst["houdgrens"] == {"bron": "beslisprofiel"}
+    # De scenario's van de ouder blijven, op hun gewicht na.
+    with runtime.dossier() as dossier:
+        ouderrun = dossier.analytics.toon(UUID(ouder))
+
+    def zonder_gewicht(aannames: Document) -> list[Any]:
+        return [s | {"gewicht": None} for s in cast(list[dict[str, Any]], aannames["scenarios"])]
+
+    assert zonder_gewicht(run.aannames) == zonder_gewicht(ouderrun.aannames)
+    detail = client.get(f"{pad}/{variant}", headers=_HEADERS).json()
+    verschil = next(v for v in detail["invoerverschillen"] if v["pad"] == "q")["nieuw"]
+    assert (Decimal(verschil["waarde"]), verschil["bron"], verschil["reden"]) == (
+        Decimal("0.11"),
+        "eigenaar",
+        reden,
+    )
+    assert Decimal(detail["normen"]["q"]) == Decimal("0.11")
+    # De schaal leest de opgeslagen koopgrens met status en valuta, ook als die niet bruikbaar is.
+    grens = cast(dict[str, Any], cast(dict[str, Any], run.uitvoer["gewogen"])["koopgrens"])
+    opgeslagen = detail["opgeslagen_koopgrens"]
+    assert (opgeslagen["status"], opgeslagen["valuta"]) == (grens["status"], "EUR")
+    waarde = opgeslagen.get("waarde")
+    assert grens.get("waarde") == (None if waarde is None else Decimal(waarde))
+
+    # Gewijzigde invoer toont kansen genormaliseerd: 25% naast 15%.
+    kans = next(v for v in detail["invoerverschillen"] if v["pad"] == "scenarios[positief].gewicht")
+    assert (Decimal(kans["oud"]["waarde"]), Decimal(kans["nieuw"]["waarde"])) == (
+        Decimal("0.25"),
+        Decimal("0.15"),
+    )
+    assert (kans["nieuw"]["bron"], kans["nieuw"]["reden"]) == ("eigenaar", reden)
+
+    # R2-F1: 100/100/100/25 tegenover viermaal 25% wijzigt alle vier genormaliseerde kansen
+    # (30,77/30,77/30,77/7,69%); alle vier dragen de bron eigenaar met de reden.
+    reden = "Negatief scenario minder waarschijnlijk."
+    respons = post(
+        body
+        | {
+            "reden": reden,
+            "kansen": {"positief": 1, "basis": 1, "tegenvaller": 1, "negatief": "0.25"},
+            "normen": None,
+        }
+    )
+    assert respons.status_code == 201, respons.text
+    with runtime.dossier() as dossier:
+        run = dossier.analytics.toon(UUID(respons.json()["id"]))
+    herkomst = cast(dict[str, Any], run.opgeloste_invoer["herkomst"])
+    gewichten = {
+        s["rol"]: s["gewicht"] for s in cast(list[dict[str, Any]], run.uitvoer["scenarios"])
+    }
+    for rol, verwacht in (
+        ("positief", "1"),
+        ("basis", "1"),
+        ("bescheiden tegenvaller", "1"),
+        ("negatief", "0.25"),
+    ):
+        assert herkomst[f"scenarios[{rol}].gewicht"] == {"bron": "eigenaar", "reden": reden}
+        assert _binnen(gewichten[rol], Decimal(verwacht) / Decimal("3.25"))
+
+    # Een proportionele herschaling (2/2/2/2) houdt de kansen en hun herkomst; alleen de
+    # gewijzigde koopnorm is van de eigenaar.
+    respons = post(
+        body
+        | {
+            "reden": "Alleen de koopnorm.",
+            "kansen": {"positief": 2, "basis": 2, "tegenvaller": 2, "negatief": 2},
+            "normen": {"q": "0.12"},
+        }
+    )
+    assert respons.status_code == 201, respons.text
+    with runtime.dossier() as dossier:
+        run = dossier.analytics.toon(UUID(respons.json()["id"]))
+    herkomst = cast(dict[str, Any], run.opgeloste_invoer["herkomst"])
+    assert not any(pad.endswith(".gewicht") for pad in herkomst)
+    assert run.aannames["scenarios"] == ouderrun.aannames["scenarios"]
+    assert herkomst["q"] == {"bron": "eigenaar", "reden": "Alleen de koopnorm."}
+    assert _rij(url, ouder) == ouder_voor

@@ -2912,7 +2912,7 @@
       },
       "post": {
         "summary": "Create Analysis",
-        "description": "Nieuwe analyse: de aannames van `ouder_id` op `snapshot_id`, met de huidige\nrekenversie. 201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt\nook de toegelaten snapshots met hun vergelijking na de opslag. Geen webrequest.",
+        "description": "Nieuwe analyse: de aannames van `ouder_id` op `snapshot_id`, met de huidige\nrekenversie; eigen `kansen` of `normen` gaan met `reden` en herkomst `eigenaar` mee.\n201 als nieuw, 200 met dezelfde run bij gelijke invoer. Het antwoord draagt ook de\ntoegelaten snapshots met hun vergelijking na de opslag. Geen webrequest.",
         "operationId": "create_analysis_api_v1_securities__security_id__analyses_post",
         "security": [
           {
@@ -3457,6 +3457,7 @@
       },
       "post": {
         "summary": "Start First Analysis",
+        "description": "Start de eerste analyse met de gekozen horizon; zonder keuze 5 jaar.",
         "operationId": "start_first_analysis_api_v1_securities__security_id__eerste_analyse_post",
         "security": [
           {
@@ -3478,6 +3479,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/FirstAnalysisRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Successful Response",
@@ -4529,6 +4547,26 @@
             "title": "Beslissende Lacunes"
           },
           "openingsdatum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "normen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opgeslagen_koopgrens": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/AnalyseDocument"
@@ -7015,6 +7053,17 @@
               }
             ],
             "title": "Run Id"
+          },
+          "horizon": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3,
+              5
+            ],
+            "title": "Horizon",
+            "default": 5
           }
         },
         "type": "object",
@@ -7274,6 +7323,17 @@
               }
             ],
             "title": "Run Id"
+          },
+          "horizon": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3,
+              5
+            ],
+            "title": "Horizon",
+            "default": 5
           },
           "peildatum": {
             "anyOf": [
@@ -7813,6 +7873,24 @@
         "title": "FinancialObservation",
         "description": "Eén leverancierswaarde voor een begrip uit de catalogus, per leveranciersperiode.\n\n`provider_key` is de datum waaronder de leverancier de rij levert (canonical-validatie\n§3: een kalenderlabel); pas een expliciete periodekoppeling maakt er een verslagperiode\nvan. `currency` is None alleen bij de eenheid `aantal`. `source_path` wijst de waarde aan\nin de ruwe levering.\n\nUit een gedeponeerde rapportage: `provider_key` is de inclusieve einddatum,\n`period_start` de inclusieve begindatum van een stroom (None bij een stand) en\n`report_id` het bron-ID van de rapportage. Bij EODHD zijn beide None."
       },
+      "FirstAnalysisRequest": {
+        "properties": {
+          "horizon": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3,
+              5
+            ],
+            "title": "Horizon",
+            "default": 5
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FirstAnalysisRequest"
+      },
       "FiscalPeriodResponse": {
         "properties": {
           "kind": {
@@ -8208,6 +8286,68 @@
         "title": "Invoerverschil"
       },
       "JsonValue": {},
+      "Kansen": {
+        "properties": {
+          "positief": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Positief"
+          },
+          "basis": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Basis"
+          },
+          "tegenvaller": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Tegenvaller"
+          },
+          "negatief": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Negatief"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "positief",
+          "basis",
+          "tegenvaller",
+          "negatief"
+        ],
+        "title": "Kansen",
+        "description": "Scenariokansen in één willekeurige schaal; de rekenkern normaliseert ze."
+      },
       "Kasbrugreden": {
         "properties": {
           "soort": {
@@ -8593,6 +8733,37 @@
             "type": "string",
             "format": "uuid",
             "title": "Snapshot Id"
+          },
+          "kansen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Kansen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "normen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Normen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reden"
           }
         },
         "additionalProperties": false,
@@ -8765,6 +8936,78 @@
         ],
         "title": "NieuweAnalyse",
         "description": "Antwoord op een nieuwe analyse: de samenvatting plus de toegelaten snapshots, opgebouwd\nbinnen dezelfde transactie als de run en de opdracht."
+      },
+      "Normen": {
+        "properties": {
+          "q": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q"
+          },
+          "houdgrens": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Houdgrens"
+          },
+          "verliesbudget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verliesbudget"
+          },
+          "concentratiegrens": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concentratiegrens"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Normen",
+        "description": "Alleen de gegeven normen gelden voor deze analyse; een weggelaten norm volgt de ouder."
       },
       "NoteConflictResponse": {
         "properties": {

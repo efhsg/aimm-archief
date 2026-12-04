@@ -426,18 +426,17 @@ def test_null_jaarpad_krijgt_een_gerichte_providerherstelbeurt() -> None:
     assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
 
 
-def test_decimale_h_behoudt_oorspronkelijke_validatiereden_zonder_run() -> None:
+def test_h_van_de_agent_wijkt_voor_de_horizon_van_de_opdracht() -> None:
+    """Spec 36: AIMM zet h op de horizon van de opdracht (zonder keuze 5), ook als de agent
+    zelf een andere of ongeldige h levert."""
     env = Omgeving()
     data = invoer()
     data["h"] = Decimal("5.0")
     env.uitvoer = [{"aannames_json": json_tekst(data, behoud_schaal=True)}]
     env.voer_uit()
-    reden = "h heeft een ongeldige waarde: Decimal('5.0')"
-    assert len(env.vragen) == 3
-    assert reden in env.vragen[1]  # Al de eerste beurt weigert het oorspronkelijke getaltype.
-    assert env.opdracht is not None and env.opdracht.status == "mislukt"
-    assert env.opdracht.reden == reden
-    assert env.runs == []
+    assert env.opdracht is not None and env.opdracht.status == "gereed", env.opdracht
+    assert "H is 5 jaar" in env.vragen[0]
+    assert cast(Document, env.runs[-1].opgeloste_invoer["waarden"])["h"] == 5
 
 
 @pytest.mark.parametrize("hersteld", [True, False])

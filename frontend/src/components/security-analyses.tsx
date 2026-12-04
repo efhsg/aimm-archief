@@ -5,7 +5,8 @@ import { conceptName } from "@/components/dossier-overview";
 import { Badge, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent, formatTime } from "@/components/ui";
 import type { components } from "@/generated/api";
 import { HistoryDelete, numbers } from "@/components/history-delete";
-import { ApiError, getFirstAnalysis, startFirstAnalysis, type FirstAnalysisState, type FirstAnalysisStep, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DeletedAnalysis, type DecisionInput } from "@/lib/api-client";
+import { shiftDecimal } from "@/components/decision-profile";
+import { ApiError, getDecisionProfile, horizons, type DecisionProfile, type Horizon, getFirstAnalysis, startFirstAnalysis, type FirstAnalysisState, type FirstAnalysisStep, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DeletedAnalysis, type DecisionInput, type NewAnalysisInput } from "@/lib/api-client";
 
 type Value = components["schemas"]["JsonValue"];
 type Path = components["schemas"]["Aannamepad"];
@@ -907,6 +908,57 @@ function Basis({ run, parent, money }: { run: Analysis; parent?: AnalysisSummary
   </>;
 }
 
+const kansRollen = [["positief", "positief"], ["basis", "basis"], ["tegenvaller", "bescheiden tegenvaller"], ["negatief", "negatief"]] as const;
+const normVelden = [["q", "Koopnorm q"], ["houdgrens", "Houdgrens"], ["verliesbudget", "Verliesbudget"], ["concentratiegrens", "Concentratiegrens"]] as const;
+type Kans = typeof kansRollen[number][0];
+type Norm = typeof normVelden[number][0];
+
+// Een percentage uit een veld, met komma of punt, als fractie; null als het geen getal is.
+function fraction(textValue: string): string | null {
+  const clean = textValue.trim().replace(",", ".");
+  return /^\d+(\.\d+)?$/.test(clean) ? shiftDecimal(clean, -2) : null;
+}
+const percentText = (value: string | null) => value === null ? "" : shiftDecimal(value, 2).replace(".", ",");
+
+// Spec 36: het verwachte rendement van de ouder tegen de normen uit de velden. Zones van laag naar
+// hoog rendement; geen zone is de uitkomst. Het scherm rekent niets: alle getallen komen uit de API.
+function NormScale({ parent, number, q, hold }: { parent: Analysis; number: number; q: string; hold: string | null }) {
+  const head = parent.samenvatting;
+  const irr = stored(head.irr);
+  const parentQ = numberText(doc(parent.normen).q) ?? head.q;
+  const limit = doc(parent.stress).positielimiet;
+  // De opgeslagen koopgrens, ook als haar status niet bruikbaar is; die status staat erbij.
+  const opgeslagen = doc(parent.opgeslagen_koopgrens);
+  const grens = numberText(opgeslagen.waarde);
+  const grensStatus = typeof opgeslagen.status === "string" && opgeslagen.status !== "bruikbaar" ? ` (${opgeslagen.status})` : "";
+  const grensValuta = typeof opgeslagen.valuta === "string" ? opgeslagen.valuta : head.valuta;
+  const other = doc(parent.p0_bron).omrekening != null && head.valuta !== null;
+  const top = 1.5 * Math.max(...[irr, q, hold, parentQ].filter((v): v is string => v !== null).map(Number), 0.01);
+  const at = (value: string) => `${(Math.min(Math.max(Number(value), 0), top) / top) * 100}%`;
+  const label = [`Verwacht rendement nr. ${number}: ${irr === null ? "ontbreekt" : formatPercent(irr)}`,
+    hold !== null ? `houdgrens ${formatPercent(hold)}` : "geen houdgrens", `koopnorm ${formatPercent(q)}`,
+    parentQ !== q ? `koopnorm nr. ${number} ${formatPercent(parentQ)}` : null].filter(Boolean).join("; ") + ".";
+  return <figure className="norm-scale">
+    <div className="norm-scale-head">
+      <h4>Verwacht rendement nr. {number} tegen je normen{other ? ` in ${head.valuta}` : ""}</h4>
+      <p className="muted">Koopgrens {grens === null ? statusText(parent.opgeslagen_koopgrens ?? head.koopgrens) : `${amount(grensValuta)(grens)}${grensStatus}`}
+        {" · "}positielimiet {numberText(limit) === null ? "niet vastgesteld" : formatPercent(String(numberText(limit)))}
+        {" · "}modelzone {zoneName(head.modelzone)}</p>
+    </div>
+    <div className="norm-scale-bar" role="img" aria-label={label}>
+      {hold !== null && <span className="norm-zone norm-zone-low" style={{ left: 0, width: at(hold) }}>VERKOPEN</span>}
+      <span className="norm-zone norm-zone-mid" style={{ left: hold === null ? 0 : at(hold), width: `calc(${at(q)} - ${hold === null ? "0%" : at(hold)})` }}>HOUDEN</span>
+      <span className="norm-zone norm-zone-high" style={{ left: at(q), right: 0 }}>KOPEN</span>
+      {parentQ !== q && <span className="norm-old" style={{ left: at(parentQ) }} />}
+      {irr !== null && <span className="norm-mark" style={{ left: at(irr) }} />}
+    </div>
+    <figcaption className="muted">
+      {irr !== null && <span>▲ verwacht rendement nr. {number} {formatPercent(irr)}</span>}
+      {parentQ !== q && <span>┆ koopnorm nr. {number} {formatPercent(parentQ)}</span>}
+    </figcaption>
+  </figure>;
+}
+
 function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreated, onLocked }: {
   run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; securityId: string;
   onCancel: () => void; onCreated: (made: Created) => void; onLocked: () => void;
@@ -924,18 +976,83 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
   // (bevestigd door het POST-antwoord, herlezing mislukt).
   const options = runs.some((item) => item.id === run.samenvatting.id) ? runs : [run.samenvatting, ...runs];
   const parentRun = options.find((item) => item.id === parent);
+  // Kansen en normen van de ouder: van de geopende analyse, of gelezen bij een andere ouder.
+  const [read, setRead] = useState<Analysis | null>(null);
+  const detail = parent === run.samenvatting.id ? run : read?.samenvatting.id === parent ? read : null;
+  useEffect(() => {
+    if (parent === run.samenvatting.id) return;
+    const controller = new AbortController();
+    getAnalysis(securityId, parent, controller.signal).then(setRead, (error: unknown) => {
+      if (controller.signal.aborted) return;
+      if (isUnauthorized(error)) onLocked();
+      else setFailure(errorMessage(error));
+    });
+    return () => controller.abort();
+  }, [parent, run.samenvatting.id, securityId, onLocked]);
+  // Alleen gewijzigde velden staan hier; een leeg record volgt de ouder.
+  const [kansen, setKansen] = useState<Partial<Record<Kans, string>>>({});
+  const [normen, setNormen] = useState<Partial<Record<Norm, string>>>({});
+  const [reden, setReden] = useState("");
+  const [lastValid, setLastValid] = useState<{ q: string; hold: string | null } | null>(null);
+  const number = parentRun?.nummer ?? detail?.samenvatting.nummer ?? 0;
+  const oudKans = (rol: Kans) => {
+    const scenario = detail?.scenarios.find((item) => item.rol === kansRollen.find(([key]) => key === rol)?.[1]);
+    return scenario?.gewicht == null ? null : String(scenario.gewicht);
+  };
+  const oudNorm = (norm: Norm) => numberText(doc(detail?.normen)[norm]) ?? (norm === "q" ? detail?.samenvatting.q ?? null : null);
+  const kansWaarde = (rol: Kans) => kansen[rol] ?? percentText(oudKans(rol));
+  const normWaarde = (norm: Norm) => normen[norm] ?? percentText(oudNorm(norm));
+  // Een veld is gewijzigd als zijn getal afwijkt van de ouder; ongeldige tekst telt als gewijzigd.
+  const differs = (value: string | undefined, old: string | null) => value !== undefined &&
+    !(old === null && value.trim() === "") && (fraction(value) === null || old === null || Number(fraction(value)) !== Number(old));
+  const kansGewijzigd = kansRollen.filter(([rol]) => differs(kansen[rol], oudKans(rol)));
+  const normGewijzigd = normVelden.filter(([norm]) => differs(normen[norm], oudNorm(norm)));
+  const changed = kansGewijzigd.length > 0 || normGewijzigd.length > 0;
+  const ongeldig = (waarde: string) => fraction(waarde) === null;
+  // Een gewijzigde norm ligt boven 0% en hoogstens op 100%, zoals in Beheer en de API; de
+  // opgeslagen waarde van de ouder (ook een houdgrens van 0%) blijft geldig.
+  const normGetal = (key: Norm, waarde: string) => {
+    const value = fraction(waarde);
+    const old = oudNorm(key);
+    if (value === null) return null;
+    if (old !== null && Number(value) === Number(old)) return value;
+    return Number(value) > 0 && Number(value) <= 1 ? value : null;
+  };
+  const nieuwQ = normGetal("q", normWaarde("q"));
+  const nieuweHoud = normWaarde("houdgrens") === "" ? null : normGetal("houdgrens", normWaarde("houdgrens"));
+  const houdFout = nieuwQ !== null && nieuweHoud !== null && Number(nieuweHoud) > Number(nieuwQ);
+  const kansFout = kansRollen.some(([rol]) => ongeldig(kansWaarde(rol))) ||
+    kansRollen.every(([rol]) => Number(fraction(kansWaarde(rol)) ?? 0) === 0);
+  const normFout = normVelden.some(([key]) => {
+    const waarde = normen[key];
+    return waarde !== undefined && !(key === "houdgrens" && waarde.trim() === "" && oudNorm(key) === null) && normGetal(key, waarde) === null;
+  });
+  const redenFout = changed && !reden.trim();
+  const geldig = nieuwQ !== null && !houdFout && (normWaarde("houdgrens") === "" || nieuweHoud !== null);
+  if (geldig && (lastValid?.q !== nieuwQ || lastValid.hold !== nieuweHoud)) setLastValid({ q: nieuwQ, hold: nieuweHoud });
+  const scale = geldig ? { q: nieuwQ, hold: nieuweHoud } : lastValid;
+  const som = kansRollen.reduce((total, [rol]) => total + Number(fraction(kansWaarde(rol)) ?? 0), 0);
+  const blocked = changed && (kansFout || normFout || houdFout || redenFout);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !snapshot || !parent) return;
+    if (busy || !snapshot || !parent || blocked) return;
     const controller = new AbortController();
     pending.current = controller;
     // Zet het verzonden snapshot vast, zodat een lijstverversing de keuze niet verschuift.
     setChosen(snapshot);
     setBusy(true);
     setFailure(null);
+    // Ongewijzigde kansen gaan met de exacte waarde van de ouder mee en houden zo de reden van de agent.
+    const body: NewAnalysisInput = { ouder_id: parent, snapshot_id: snapshot };
+    if (kansGewijzigd.length > 0) {
+      body.kansen = Object.fromEntries(kansRollen.map(([rol]) =>
+        [rol, kansen[rol] === undefined ? oudKans(rol) ?? "0" : fraction(kansen[rol]) ?? "0"])) as Record<Kans, string>;
+    }
+    if (normGewijzigd.length > 0) body.normen = Object.fromEntries(normGewijzigd.map(([norm]) => [norm, fraction(normen[norm] ?? "")]));
+    if (changed) body.reden = reden.trim();
     try {
-      const { analysis, snapshots: read, created } = await createAnalysis(securityId, { ouder_id: parent, snapshot_id: snapshot }, controller.signal);
+      const { analysis, snapshots: read, created } = await createAnalysis(securityId, body, controller.signal);
       if (!controller.signal.aborted) onCreated({ id: analysis.id, nummer: analysis.nummer, tijdstip: analysis.tijdstip, created, snapshots: read });
     } catch (error: unknown) {
       if (controller.signal.aborted) return;
@@ -945,6 +1062,14 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
       if (!controller.signal.aborted) setBusy(false);
     }
   }
+
+  const percentInput = (id: string, value: string, invalid: boolean, onChange: (value: string) => void, label: string, error?: string) =>
+    <>
+      <input id={id} className="num" inputMode="decimal" aria-label={label} value={value} disabled={busy}
+        aria-invalid={invalid || undefined} aria-describedby={error ? `${id}-fout` : undefined}
+        onChange={(event) => onChange(event.target.value)} />
+      {error && <p id={`${id}-fout`} role="alert">{error}</p>}
+    </>;
 
   return <form className="analysis-panel" aria-label="Nieuwe analyse" onSubmit={submit}>
     <div className="analysis-panel-fields">
@@ -958,18 +1083,62 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
       </div>
       <div className="form-row">
         <label htmlFor="analysis-parent">Aannames van</label>
-        <select id="analysis-parent" value={parent} disabled={busy} onChange={(event) => setParent(event.target.value)}>
+        <select id="analysis-parent" value={parent} disabled={busy} onChange={(event) => {
+          setParent(event.target.value); setKansen({}); setNormen({}); setLastValid(null);
+        }}>
           {options.map((item) => <option key={item.id} value={item.id}>{runLabel(item)}</option>)}
         </select>
       </div>
     </div>
-    <p className="card-note">Neemt de aannames van nr. {parentRun?.nummer} over; koers, aandelen en jaarcijfers komen uit het snapshot.
-      Er komt een nieuwe analyse bij, nr. {parentRun?.nummer} blijft staan. Andere aannames, zoals nieuwe scenario&apos;s of
-      gewichten, stelt de agent op.</p>
+    {detail === null ? <Loading>{`Kansen en normen van nr. ${number} laden…`}</Loading> : <>
+      {scale && <NormScale parent={detail} number={number} q={scale.q} hold={scale.hold} />}
+      <div className="analysis-panel-columns">
+        <section>
+          <h4>Scenariokansen</h4>
+          <Table label="Scenariokansen" kind="kansen" stack={false} columns={["Scenario", `Agent nr. ${number} (%)`, "Nieuw (%)"]}
+            rows={kansRollen.map(([rol, naam]) => {
+              const oud = oudKans(rol);
+              const gewijzigd = kansGewijzigd.some(([key]) => key === rol);
+              return { key: rol, cells: [role(naam), oud === null ? "—" : formatAmount(shiftDecimal(oud, 2), 0, 2),
+                <>{percentInput(`kans-${rol}`, kansWaarde(rol), ongeldig(kansWaarde(rol)), (value) => setKansen({ ...kansen, [rol]: value }),
+                  `Nieuwe kans ${role(naam).toLowerCase()} (%)`, ongeldig(kansWaarde(rol)) ? "Geef een percentage van nul of meer." : undefined)}
+                {gewijzigd && <small> gewijzigd</small>}</>] };
+            })} />
+          <p className="muted">Samen {formatAmount(String(som * 100), 0, 2)}%; 3/10/4/3 wordt omgerekend.</p>
+          {changed && kansFout && !kansRollen.some(([rol]) => ongeldig(kansWaarde(rol))) && <p role="alert">De kansen moeten samen meer dan nul zijn.</p>}
+        </section>
+        <section>
+          <h4>Persoonlijke normen</h4>
+          <Table label="Persoonlijke normen" kind="normen" stack={false} columns={["Norm", `Nr. ${number} (%)`, "Nieuw (%)"]}
+            rows={normVelden.map(([norm, naam]) => {
+              const oud = oudNorm(norm);
+              const waarde = normWaarde(norm);
+              const leeg = norm === "houdgrens" && waarde === "" && oud === null;
+              const fout = !leeg && normGetal(norm, waarde) === null ? "Geef een percentage boven 0 en hoogstens 100." :
+                norm === "houdgrens" && houdFout && nieuwQ !== null ? `De houdgrens mag niet boven de koopnorm van ${formatPercent(nieuwQ)} liggen.` : undefined;
+              return { key: norm, cells: [<>{naam}{norm === "q" && <small className="muted"> nominaal, vóór belasting en kosten
+                {doc(detail.p0_bron).omrekening != null && detail.samenvatting.valuta ? `, in ${detail.samenvatting.valuta}` : ""}</small>}</>,
+                oud === null ? "uit" : formatAmount(shiftDecimal(oud, 2), 0, 2),
+                <>{percentInput(`norm-${norm}`, waarde, fout !== undefined, (value) => setNormen({ ...normen, [norm]: value }), `Nieuwe ${naam.toLowerCase()} (%)`, fout)}
+                  {normGewijzigd.some(([key]) => key === norm) && <small> gewijzigd</small>}</>] };
+            })} />
+        </section>
+      </div>
+      <div className="form-row">
+        <label className="stack" htmlFor="analysis-reden">Waarom deze variant?
+          <textarea id="analysis-reden" value={reden} disabled={busy} required={changed} aria-invalid={redenFout || undefined}
+            aria-describedby="analysis-reden-uitleg" onChange={(event) => setReden(event.target.value)} />
+        </label>
+        <p id="analysis-reden-uitleg" className="muted">Staat bij de analyse, zoals de redenen van de agent.</p>
+        {redenFout && <p role="alert">Geef een reden voor de gewijzigde kansen of normen.</p>}
+      </div>
+    </>}
+    <p className="card-note">Zelfde scenario&apos;s als nr. {number}, zonder agent; klaar in seconden, daarna oud naast nieuw.
+      Nr. {number} blijft staan. Koers, aandelen en jaarcijfers komen uit het snapshot.</p>
     {failure && <p role="alert">Geen nieuwe analyse: {failure}</p>}
     <div className="actions">
       <button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>Annuleren</button>
-      <button type="submit" className="btn-primary" disabled={busy || !snapshot}>{busy ? "Bezig…" : "Analyse maken"}</button>
+      <button type="submit" className="btn-primary" disabled={busy || !snapshot || blocked}>{busy ? "Bezig…" : "Analyse maken"}</button>
     </div>
   </form>;
 }
@@ -1611,10 +1780,39 @@ function FirstProgress({ state, name }: { state: FirstAnalysisState; name: strin
   </>;
 }
 
+// De persoonlijke normen in één regel, zoals Beheer ze noemt.
+function normsLine(norms: { q: string; houdgrens: string | null; verliesbudget: string; concentratiegrens: string }): string {
+  return [`koopnorm q ${formatPercent(norms.q)}`, `houdgrens ${norms.houdgrens === null ? "uit" : formatPercent(norms.houdgrens)}`,
+    `verliesbudget ${formatPercent(norms.verliesbudget)}`, `concentratiegrens ${formatPercent(norms.concentratiegrens)}`].join(" · ");
+}
+
+// Horizon bij de eerste analyse (spec 36); de normen gelden zoals in Beheer ingesteld.
+function HorizonChoice({ horizon, disabled, onChange }: { horizon: Horizon; disabled: boolean; onChange: (value: Horizon) => void }) {
+  const id = useId();
+  const [norms, setNorms] = useState<DecisionProfile | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    getDecisionProfile(controller.signal).then(setNorms, () => undefined);
+    return () => controller.abort();
+  }, []);
+  return <div className="first-horizon">
+    <label htmlFor={id}>Horizon</label>
+    <select id={id} value={horizon} disabled={disabled} aria-describedby={`${id}-uitleg`}
+      onChange={(event) => onChange(horizons.find((item) => String(item) === event.target.value) ?? 5)}>
+      {horizons.map((item) => <option key={item} value={item}>{item} jaar{item === 5 ? " (standaard)" : ""}</option>)}
+    </select>
+    <p id={`${id}-uitleg`} className="muted">De termijn waarover de agent rendement en risico beoordeelt; standaard 5 jaar.</p>
+    {horizon <= 2 && <p>Bij {horizon} jaar hangt de uitkomst vooral af van de verkoopwaarde, dus van herwaardering en timing.</p>}
+    {norms && <p className="muted">Je persoonlijke normen gelden zoals ingesteld: {normsLine(norms)}.{" "}
+      <a href="/beheer">Beheer → Persoonlijke normen</a></p>}
+  </div>;
+}
+
 function NoAnalysis({ state, name, starting, failure, onStart }: {
-  state: FirstAnalysisState; name: string; starting: boolean; failure: string | null; onStart: () => void;
+  state: FirstAnalysisState; name: string; starting: boolean; failure: string | null; onStart: (horizon: Horizon) => void;
 }) {
   const titleId = useId();
+  const [horizon, setHorizon] = useState<Horizon>(state.opdracht?.horizon ?? 5);
   const order = state.opdracht;
   const busy = starting || order?.status === "bezig";
   const failed = order?.status === "mislukt";
@@ -1632,7 +1830,7 @@ function NoAnalysis({ state, name, starting, failure, onStart }: {
           {toData &&
             <a className="btn btn-primary" href="#bedrijfsdata">Naar Bedrijfsdata</a>}
           {state.snapshot_id ? <button className={toData ? "btn" : "btn btn-primary"}
-            onClick={onStart}>Opnieuw opstellen</button> : <p>Maak eerst een snapshot in Snapshots.</p>}
+            onClick={() => onStart(order.horizon)}>Opnieuw opstellen</button> : <p>Maak eerst een snapshot in Snapshots.</p>}
           <span className="status-line">Poging gestart {formatDateTime(order.gestart)}</span>
         </div>
       </> : <>
@@ -1640,9 +1838,10 @@ function NoAnalysis({ state, name, starting, failure, onStart }: {
         <p>De eerste analyse van een aandeel stelt de agent op uit het nieuwste snapshot
           {state.peildatum && ` (${formatDate(state.peildatum)})`}, met scenario&apos;s, gewichten en een reden per aanname.</p>
         {failure && <div role="alert">{failure}</div>}
-        {state.snapshot_id ? <button className="btn btn-primary"
-          onClick={onStart}>Eerste analyse opstellen</button>
-          : <p>Maak eerst een snapshot in Snapshots.</p>}
+        {state.snapshot_id ? <>
+          <HorizonChoice horizon={horizon} disabled={starting} onChange={setHorizon} />
+          <button className="btn btn-primary" onClick={() => onStart(horizon)}>Eerste analyse opstellen</button>
+        </> : <p>Maak eerst een snapshot in Snapshots.</p>}
       </>}
     </div>
     {busy && <p className="card-note">Leest alleen het snapshot; er worden geen bronnen opgehaald.</p>}
@@ -1768,13 +1967,13 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     const timer = window.setInterval(() => setAttempt((value) => value + 1), 2000);
     return () => window.clearInterval(timer);
   }, [firstBusy]);
-  const startFirst = async () => {
+  const startFirst = async (horizon: Horizon) => {
     if (starting) return;
     const controller = new AbortController();
     firstRequest.current = controller;
     setStarting(true); setStartFailure(null);
     try {
-      const { order, peildatum } = await startFirstAnalysis(securityId, controller.signal);
+      const { order, peildatum } = await startFirstAnalysis(securityId, horizon, controller.signal);
       firstInProgress.current = order.status === "bezig";
       // De nieuwe opdracht heeft nog geen stappen of schatting. Haar snapshot en peildatum komen
       // uit de start zelf, ook als een ander tabblad intussen een nieuwer snapshot opsloeg.
@@ -1797,7 +1996,7 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   if (runs.data.length === 0 || firstBusy) {
     if (first === null) return <Loading>Eerste analyse laden…</Loading>;
     if ("failure" in first) return <LoadError onRetry={() => setAttempt((value) => value + 1)}>{errorMessage(first.failure)}</LoadError>;
-    return <section className="analysis">{status}<NoAnalysis state={first.data} name={name} starting={starting} failure={startFailure} onStart={() => void startFirst()} /></section>;
+    return <section className="analysis">{status}<NoAnalysis state={first.data} name={name} starting={starting} failure={startFailure} onStart={(horizon) => void startFirst(horizon)} /></section>;
   }
   const chosen = firstSelected || runId || held || (runs.data[0]?.id ?? "");
   // Een hier gemaakte analyse is door het POST-antwoord bevestigd en opent ook als de analyselijst

@@ -6,8 +6,10 @@ met haar automatische aanbevelingsopdracht. Een
 weigering is een ValueError met begrip en reden en slaat niets op. Geen webrequest.
 """
 
-from dataclasses import dataclass, fields
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, fields
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from aimm.analytics.run_contracts import RunMade
@@ -49,8 +51,22 @@ class NieuweAnalyse(AnalyseSamenvatting):
         return cls(**velden, snapshots=snapshots)
 
 
-def nieuwe_analyse(
-    open_dossier: OpenDossier, effect_id: UUID, ouder_id: UUID, snapshot_id: UUID, provider: str
+@dataclass(frozen=True, slots=True)
+class Uitgangspunten:
+    """Spec 36: eigen scenariokansen (per rol) en normen van de belegger, met reden."""
+
+    reden: str
+    kansen: Mapping[str, Decimal] | None = None
+    normen: Mapping[str, Decimal] | None = None
+
+
+def nieuwe_analyse(  # noqa: PLR0913, PLR0917 — de aanvraag blijft expliciet
+    open_dossier: OpenDossier,
+    effect_id: UUID,
+    ouder_id: UUID,
+    snapshot_id: UUID,
+    provider: str,
+    eigen: Uitgangspunten | None = None,
 ) -> tuple[RunMade, NieuweAnalyse, Aanbevelingsopdracht | None]:
     """Maak (of vind) de variant van `ouder_id` op `snapshot_id`, met de toegelaten snapshots
     in dezelfde transactie gelezen: faalt die lezing, dan is ook niets opgeslagen.
@@ -69,7 +85,12 @@ def nieuwe_analyse(
         weigering = slotkoersweigering(dossier, security, bron)
         if weigering is not None:
             raise ValueError(weigering)
-        made = dossier.analytics.nieuwe_analyse(security.id, snapshot_invoer(dossier, bron), ouder)
+        made = dossier.analytics.nieuwe_analyse(
+            security.id,
+            snapshot_invoer(dossier, bron),
+            ouder,
+            **({} if eigen is None else asdict(eigen)),
+        )
         opdracht = start_in_dossier(dossier, made.run.id, provider) if made.created else None
         try:
             # Een gelijktijdig gewist snapshot of ouder is ook hier niet-gevonden.
