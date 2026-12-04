@@ -6,7 +6,7 @@
 [Telefoon](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr#artboard-Telefoon-Documenten-taakgericht)
 (375 px, lezer open na een klik op jaarverslag 2025) in het canvas "AIMM schermen", met de stand van ASML
 op 4 december 2026. Wijkt het canvas af, dan wint dit bestand. Het [rapport](report.md) wint van beide.
-- Stijl, tokens, badges, datums en ingeklapte secties komen uit [ui.md](../../../.claude/rules/ui.md).
+- Stijl, tokens, badges, datums en ingeklapte secties komen uit [ui.md](../../../../.claude/rules/ui.md).
   Datums gaan via `formatDateTime`.
 - Nieuwe badgetekst in de badgetabel van ui.md: `wordt gelezen` onder `badge-info`.
 

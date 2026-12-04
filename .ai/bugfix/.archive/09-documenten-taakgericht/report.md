@@ -9,7 +9,7 @@
 zoekruns (R1-03); de primaire knop is Rapporten zoeken (R1-04); het scherm wordt een periodenraster in
 plaats van een documenttabel. Run 316 gestopt na zeven herstelrondes aan de live zoekrun in de proef;
 de ketenstap draait nu op de basis, zonder live zoekrun.
-**Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../.claude/rules/ui.md)
+**Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../../.claude/rules/ui.md)
 
 Doel: Erwin ziet op Documenten in één blik welke perioden gedekt zijn, wat ontbreekt en waarom, en welke
 knop het oplost. Vereiste kwaliteit: alleen opgeslagen waarden, geen tweede route naast de bestaande zoekrun,
@@ -226,3 +226,68 @@ Volgens [design.md](design.md):
   in de lezer. **Opnieuw uitlezen** blijft bij elke mislukte extractie. Geen nieuwe test: het is
   presentatie (testing.md).
 - **Gedraaid.** `tsc --noEmit` en `eslint` op `security-documents.tsx`: exit 0. Geen tests gedraaid.
+
+<!-- promptmanager-loop-run-trace run=317 -->
+### Runspoor looprun #317
+
+Dit runspoor vat het opgeslagen bewijs van looprun #317 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 317
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-317-09-documenten-taakgericht` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `b8d8cee2010b`, spec `fcfe97eaa226`
+
+#### Release
+
+- Releasecommit: `4609b2e19526`
+- Mergecommit: `3ef5566659c4`
+- Gedeployde commit: `3ef5566659c4`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-invoerbehoud.sh`
+- Testdienst hergebruikt van item #5827 (basis `00daeca27ce5`): `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_bevestiging_http_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh 00daeca27ce580bf2d0dcb84d6603c81f00d29dd`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `b8d8cee2010b`, spec `fcfe97eaa226`
+- Opdracht `sh scripts/verify-invoerbehoud.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `b8d8cee2010b`, spec `fcfe97eaa226`
+- Eerdere controlerondes: 2
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `bdd1161ae0fa`, spec `fcfe97eaa226`, bevindingen: 9
+  - hoog: Rapporten zoeken kan een zichtbaar gat zoals jaarverslag 2022 niet opnieuw zoeken zodra daarvoor geen vereiste cijfercombinatie meer openstaat, omdat de bestaande zoekrun alleen actuele cijfervereisten en actualiteitsperioden verzamelt terwijl het nieuwe scherm ook historische open perioden toont.
+  - hoog: Als twee zoekruns hetzelfde kwartaal met verschillende grensdatums vragen en alleen de eerste een document vindt, moet het tweede interval open blijven volgens 'coverage()', maar 'open\_periods()' onderdrukt het via '(kind, label)' en 'document\_periods()' verliest via dezelfde sleutel een interval w…
+  - hoog: Een ingetrokken document met een mislukte extractie verdwijnt uit Oorzaken en Te doen doordat 'failures()' vooraf op actief filtert, terwijl de vorige versie elke mislukte extractie doorgaf en de bestaande extractieroute ook voor ingetrokken documenten opnieuw kan uitlezen.
+  - hoog: De acceptatiestap moet de lege 'periods' van alle vijf via URL toegevoegde Q4-berichten bewijzen, maar de selectie op 'q4' in de opgeslagen bestandsnaam en de eis van één treffer laten de proef slagen als een verwacht basisdocument ontbreekt of onder een andere naam buiten de controle valt.
+  - hoog: Een bestand zonder periode met een geldige lange bestandsnaam zonder spaties maakt de pagina op 375 px horizontaal schuifbaar zodra Erwin het opent, omdat de nieuwe 'h3' de bestandsnaam zonder afbreekregel toont terwijl de vorige lezerkop deze wel afbrak.
+  - middel: Een document dat een zoekrun aan een periode koppelde, moet die periode in elke 'DocumentResponse' behouden, maar na een brontypewijziging of een dubbele toevoeging via bestand of URL geeft de standaardwaarde '()' een lege lijst terwijl 'GET \[pad weggelaten\]' voor hetzelfde document wel perioden le…
+  - middel: Tijdens de zoekbeurt moet de bestaande voortgang zichtbaar zijn zonder providernaam, maar 'ReportSearchProgress' toont vóór de eerste kandidaat nog ‘Codex zoekt rapporten’ of ‘Claude zoekt rapporten’.
+  - middel: Na wijziging van een jaarverslag met een mislukte cijferrun naar Statistiek blijft ‘Opnieuw lezen’ onder Oorzaken actief, hoewel de API dat brontype weigert en de lezer dezelfde actie al terecht verbergt.
+  - middel: Als de laatste zoekrun niet geladen kan worden en Documenten geen andere punten heeft, kan Te doen ‘Niets vraagt nu een handeling’ melden terwijl een mislukte zoekrun onbekend is, omdat 'searchFailed' als voldoende geldt om een gereed rapport zonder zoekrun door te geven.
+  - Tegelijk met de controles (item #5820): controles green in 76 s, review in 167 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `049de08a055b`, spec `fcfe97eaa226`, bevindingen: 6
+  - hoog: Rapporten zoeken moet het open interval van 2024-Q2 opnieuw aanvragen, maar als de kalender onder dat label al het gedekte interval bevat, filtert 'with\_open\_periods()' het open interval weg en krijgt de vinder via 'report\_periods()' opnieuw de gedekte datums, een pad dat de nieuwe test met identie…
+  - hoog: Bij het geteste 2024-Q2 met één gedekt en één open interval moet Erwin beide kunnen zien, maar punten 1–2 onderscheiden de intervallen op datum terwijl punt 4 één toestand per label voorschrijft, waardoor het vinkje de badge ‘ontbreekt’ verdringt en punt 5 bij de succesvolle kandidaat voor het ande…
+  - hoog: Na wijziging van een gekoppeld jaarverslag met een mislukte cijferrun naar Statistiek hoort de opgeslagen reden zichtbaar te blijven in Oorzaken en Te doen zonder een uitvoerbare herstart, maar het herstel filtert het hele punt weg terwijl het raster nog ‘mislukt’ toont.
+  - middel: Een actief document dat een zoekrun aan een periode koppelde moet die periode in elke 'DocumentResponse' behouden, maar na een brontypewijziging of dubbele toevoeging via bestand of URL gebruikt 'from\_contract()' de lege standaardlijst terwijl 'GET \[pad weggelaten\]' voor hetzelfde document wel de p…
+  - middel: De voortgang hoort tijdens de hele zoekrun zonder providernaam zichtbaar te zijn, maar vóór de eerste kandidaat toont 'ReportSearchProgress' nog ‘Codex zoekt rapporten’ of ‘Claude zoekt rapporten’.
+  - middel: Als '\[pad weggelaten\]' bij de eerste lezing faalt en er verder geen punten zijn, hoort Te doen aan te geven dat de stand onbekend is, maar 'searchFailed' laat 'report()' met 'search = null' als gereed door en Te doen meldt ‘Niets vraagt nu een handeling’.
+  - Tegelijk met de controles (item #5827): controles green in 77 s, review in 125 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `b8d8cee2010b`, spec `fcfe97eaa226`, bevindingen: 3
+  - middel: Een actief document dat een zoekrun aan een periode koppelde, moet die periode in elke DocumentResponse behouden, maar na een brontypewijziging of dubbele toevoeging via bestand of URL geeft from\_contract() de lege standaardlijst terug, zodat API-cliënten voor hetzelfde document andere perioden kri…
+  - middel: Tijdens een lopende zoekrun hoort de voortgang zonder providernaam zichtbaar te zijn, maar zolang er geen kandidaten zijn toont ReportSearchProgress via PROVIDER\_NAMES nog ‘Codex zoekt rapporten’ of ‘Claude zoekt rapporten’.
+  - middel: Als de eerste lezing van \[pad weggelaten\] faalt, hoort Te doen aan te geven dat de stand van Documenten onbekend is, maar searchFailed laat report() met search = null een gereed resultaat doorgeven, waardoor Te doen bij afwezigheid van andere punten ‘Niets vraagt nu een handeling’ meldt terwijl een…
+  - Tegelijk met de controles (item #5834): controles green in 48 s, review in 55 s
+
+#### Acceptatieproeven
+
+- Versie `4609b2e19526`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-04 19:01:02: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
