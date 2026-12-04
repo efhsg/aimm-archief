@@ -2002,6 +2002,64 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/report-searches/actualiteit": {
+      "get": {
+        "summary": "Report Actualiteit",
+        "description": "De actualiteit van de documenten voor een advies, met peildatum vandaag. Zonder\nnetwerk.",
+        "operationId": "report_actualiteit_api_v1_securities__security_id__report_searches_actualiteit_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentActualiteitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/documents/{document_id}/extraction": {
       "post": {
         "summary": "Start Extraction",
@@ -6465,6 +6523,56 @@
         ],
         "title": "DividendYear",
         "description": "Som van de dividenden per aandeel in één kalenderjaar van de ex-datum en één valuta.\n\n`amount` is None als een dividend van dat jaar en die valuta geen bedrag heeft; dan is de\nsom onbekend. De valuta komt uit de normalisatie, die bij een dividend zonder geleverde\nvaluta die van de notering invult."
+      },
+      "DocumentActualiteitResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "actueel",
+              "verouderd",
+              "onbekend"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportPeriodResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "reason",
+          "period",
+          "missing"
+        ],
+        "title": "DocumentActualiteitResponse",
+        "description": "Of de documenten actueel genoeg zijn voor een advies: `period` is de nieuwste gedekte\nperiode bij `actueel`, `missing` de ontbrekende labels bij `verouderd`."
       },
       "DocumentDeleteConflictResponse": {
         "properties": {

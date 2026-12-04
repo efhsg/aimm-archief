@@ -96,6 +96,7 @@ from aimm.evidence.contracts import (
     DatasetContent,
     DatasetStatus,
     Document,
+    DocumentActualiteit,
     DocumentAdded,
     DocumentDownload,
     DocumentExtraction,
@@ -1188,6 +1189,19 @@ def document_periods(
         return evidence.document_periods(security_id)
 
 
+def document_actualiteit(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    reference_date: date,
+) -> DocumentActualiteit:
+    """De actualiteit van de documenten van dit aandeel op de peildatum, zonder netwerk."""
+    with open_securities() as securities:
+        securities.get_security(security_id)
+    with open_evidence() as evidence:
+        return evidence.document_actualiteit(security_id, reference_date)
+
+
 def open_report_periods(
     open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID
 ) -> tuple[OpenPeriod, ...]:
@@ -1235,9 +1249,10 @@ def run_report_search(  # noqa: PLR0912, PLR0913, PLR0917 — transacties, bron,
             running = evidence.running_report_search(security_id, run_id)
         if running is None:
             return ReportSearchDone(None, ())
-        search = running[0]
+        search, _, excluded = running
         finding = _find_reports(
-            finder, ReportSearchRequest(security.company_name, security.isin, search.periods)
+            finder,
+            ReportSearchRequest(security.company_name, security.isin, search.periods, excluded),
         )
         if finding.reason is not None:
             with open_evidence() as evidence:

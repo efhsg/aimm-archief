@@ -11,6 +11,22 @@ export function Logo({ size = 32 }: { size?: number }) {
   );
 }
 
+// De tekens van Dekking en het documentenraster: het teken draagt de betekenis, de kleur volgt
+// de badges. `text` is de verborgen tekst; een cel kan een eigen, volledigere tekst geven.
+export const MARKS = {
+  ok: { sign: "✓", text: "bruikbaar" },
+  choice: { sign: "?", text: "keuze nodig" },
+  none: { sign: "–", text: "telt niet" },
+  missing: { sign: "✕", text: "ontbreekt" },
+  error: { sign: "!", text: "uitzondering" },
+  busy: { sign: "…", text: "bezig" },
+} as const;
+
+export function MarkSign({ mark, text }: { mark: keyof typeof MARKS; text?: string }) {
+  return <><span className={`mark mark-${mark}`} aria-hidden="true">{MARKS[mark].sign}</span>
+    <span className="visually-hidden">{text ?? MARKS[mark].text}</span></>;
+}
+
 // Statusbadges: de tekst draagt de betekenis, de kleur volgt de tekst.
 const TONE: Record<string, "ok" | "info" | "neutral" | "warn" | "err"> = {
   "bevestigd": "ok",

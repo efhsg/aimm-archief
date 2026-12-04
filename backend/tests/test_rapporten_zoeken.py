@@ -8,7 +8,7 @@ zoekt of ophaalt.
 import json
 import re
 import subprocess
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -24,10 +24,13 @@ from aimm.application.http import build_app
 from aimm.evidence.adapters.claude import ClaudeFigureReader, ClaudeReportFinder
 from aimm.evidence.adapters.codex import CodexFigureReader, CodexReportFinder
 from aimm.evidence.adapters.report_prompt import REPORT_SCHEMA
+from aimm.evidence.api import skipped_urls
 from aimm.evidence.contracts import (
     FigureProvider,
+    ReportCandidateResult,
     ReportFinding,
     ReportPeriod,
+    ReportSearch,
     ReportSearchRequest,
     WebPage,
 )
@@ -230,3 +233,42 @@ def test_een_geweigerd_verzoek_zoekt_en_haalt_niets_op() -> None:
         assert client.post(path, headers=headers).status_code == 401
 
     assert spy.calls == 0
+
+
+# --- Uitsluiten wat de vorige zoekrun oversloeg (bugfix 10) -------------------------------
+
+
+def _search(*candidates: ReportCandidateResult) -> ReportSearch:
+    return ReportSearch(
+        uuid4(),
+        uuid4(),
+        "gereed",
+        datetime(2026, 12, 4, tzinfo=UTC),
+        "codex",
+        candidates=candidates,
+    )
+
+
+def test_de_volgende_zoekrun_sluit_alleen_de_overgeslagen_adressen_van_de_vorige_uit() -> None:
+    weigerde = ReportCandidateResult(
+        "https://www.sec.gov/a.htm", "2023", "overgeslagen", "HTTP 403", None
+    )
+    oudere = _search(
+        ReportCandidateResult("https://oud.example/q2.pdf", "2026-Q2", "overgeslagen", "x", None)
+    )
+    vorige = _search(
+        weigerde,
+        ReportCandidateResult("https://ok.example/q3.pdf", "2026-Q3", "toegevoegd", None, uuid4()),
+        ReportCandidateResult(
+            "https://ok.example/x.pdf",
+            "2019",
+            "overgeslagen",
+            "periode '2019' is niet gevraagd",
+            None,
+        ),
+    )
+    nieuwe = _search()
+
+    assert skipped_urls((oudere, vorige, nieuwe), nieuwe.id) == ("https://www.sec.gov/a.htm",)
+    assert skipped_urls((oudere, vorige), vorige.id) == ("https://oud.example/q2.pdf",)
+    assert skipped_urls((nieuwe,), nieuwe.id) == ()

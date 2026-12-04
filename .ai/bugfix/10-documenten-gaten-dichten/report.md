@@ -123,3 +123,111 @@ Volgens [design.md](design.md):
 - Op Bevestiging per begrip met aandacht tonen op welk document het wacht (eigen item in de todo).
 - De HTTP 403 van `www.sec.gov` zelf (andere sessie).
 - Een ander soort document tonen per vinkje (persbericht of jaarverslag); dat staat in de lezer.
+
+## Reparatie
+
+**Ronde 1 (bouw).**
+
+- **Oorzaak 1, uitsluiten.** `run_report_search` gaf `excluded_urls` niet mee. Nu geeft
+  `Evidence.running_report_search` als derde element `skipped_urls(report_searches, run_id)`. Dat is een
+  pure functie in `evidence/api.py`: de `overgeslagen` adressen van de zoekrun direct vóór deze, in
+  startvolgorde, zonder die met reden "periode … is niet gevraagd" en zonder dubbele. `run_report_search`
+  zet die in `ReportSearchRequest`. Een kandidaat uit die lijst haalt AIMM gewoon op; er is geen nieuwe
+  weigerregel, geen migratie en geen nieuwe importgrens.
+- **Oorzaak 2, actualiteit.** Nieuwe route `GET …/report-searches/actualiteit`
+  (`DocumentActualiteitResponse`: `status`, `reason`, `period`, `missing`) via de use-case
+  `document_actualiteit`, met peildatum `date.today()`. Frontendtypen zijn opnieuw gegenereerd met
+  `sh scripts/api-types.sh`, met `getDocumentActualiteit` in `api-client.ts`.
+- **Oorzaak 3, scherm.** `MARKS` en `MarkSign` staan nu in `ui.tsx`, aangevuld met ✕ (`missing`), "!"
+  (`error`) en "…" (`busy`). `MarkSign` neemt een eigen verborgen tekst. Dekking toont alleen de tekens
+  ✓ ? – en ziet er hetzelfde uit. `security-documents.tsx` heeft nu:
+  - een kop met alleen Document toevoegen;
+  - het antwoordblok met actualiteit, andere open perioden, oorzaak, mislukte zoekrun, gebruik (som van
+    `figures.accepted`, link naar `#bevestiging`) en de knop;
+  - de uitzonderingsregels, beginnend met soort en periode;
+  - het raster als `table coverage` met de laatste vijf jaren met een gevraagde of gedekte periode;
+    cellen als `.mark` met naam en `title`;
+  - Overige documenten;
+  - een voet met alleen Alle cijfers opnieuw lezen.
+
+  Zonder zoekrun is er geen raster en staan documenten bij Overige documenten. De antwoordzin van 09,
+  de oorzaakregels van de open perioden, de legenda, `.period-grid`, `.period-box`, `.period-doc` en
+  `CheckIcon` zijn weg. Te doen is ongewijzigd.
+- **Eigen keuze.** Tijdens een zoekrun staat de voortgang op de plek van de knop, maar
+  **Opnieuw zoeken** blijft eronder staan, met bevestiging. Zonder die knop is een zoekrun die na het
+  wegvallen van het API-proces op `bezig` bleef staan niet meer te vervangen (gedrag uit 09).
+- **Ketenstap.** `documententaak` heeft nu map `10-documenten-gaten-dichten`. Na de eerste zoekrun
+  start de stap een tweede met `TweedeVinder`. Die eist dat `excluded_urls == (http-adres van de
+  eerste,)` en noemt geen kandidaat. Daarna controleert de stap via de API:
+  - de tweede zoekrun is `gereed` en zonder kandidaten;
+  - de periode is nog open met de kandidaat van de eerste zoekrun;
+  - `actualiteit.status` is `actueel`, `verouderd` of `onbekend`.
+
+  De stap drukt `ACTUALITEIT …` en `RASTER n jaren` af.
+- **Bewijzende test.** `test_de_volgende_zoekrun_sluit_alleen_de_overgeslagen_adressen_van_de_vorige_uit`
+  in `backend/tests/test_rapporten_zoeken.py`.
+  - Normaal geval: het `overgeslagen` adres van de vorige zoekrun wordt uitgesloten.
+  - Faalgeval: een adres dat de vorige zoekrun `toegevoegd` heeft, een adres met "periode … is niet
+    gevraagd" en een adres dat alleen een oudere zoekrun oversloeg, worden niet uitgesloten. Zonder
+    vorige zoekrun is de lijst leeg.
+- **Gedraaid.**
+  - Backend: `ruff format`, `ruff check`, `mypy` en `lint-imports` slagen.
+  - Frontend: `tsc --noEmit` en `eslint` op de gewijzigde bestanden slagen.
+  - `sh -n` op het ketenscript slaagt.
+  - Tests heb ik niet gedraaid; dat doen de servercontroles.
+
+**Ronde 2 (herstel).**
+
+- **Rode controle `verify-invoerbehoud.sh` en R1-F1.** Geschonden regel: een fout raakt alleen het
+  onderdeel waar hij zit. De fixture in `scripts/invoerbehoud.mjs` kent `…/actualiteit` niet en geeft
+  404. Ronde 1 laadde de actualiteit in dezelfde `Promise.all` als documenten en open perioden. Daardoor
+  ging de hele lijst op fout, stopte de poll op het bezige document en kwam de verwachte 401 nooit. De
+  actualiteit laadt nu in een eigen effect (`ActualiteitState`, op `securityId` en `reload`). Bij een 401
+  vergrendelt de pagina; bij een andere fout toont het blok alleen "Actualiteit lezen mislukt: {reden}".
+  Lijst, lezer, raster en knop blijven staan. Zonder actualiteit krijgen de open perioden geen "Ook".
+- **R1-F2.** Geschonden regel: de proef moet de eerste zoekrun als `gereed` bewijzen. `documententaak`
+  eist nu uit de uitkomst van de eerste `run_report_search` dat die zoekrun `gereed` is met precies één
+  kandidaat: het `http://`-adres, de periode, `overgeslagen` en "geen https-adres". Daarna volgt de
+  tweede zoekrun.
+- **R1-F4.** De uitzonderingsregel noemt soort en periode nu via `cellName`, met dezelfde
+  `periodName` als de celtitel. Een Q4-bericht voor boekjaar 2025 heet in cel en regel dus allebei
+  "Jaarverslag 2025". Te doen en de lezer houden `documentName`.
+- **R1-F5.** Een leeg vakje heeft nu als verborgen tekst "{Jaarverslag {jaar} | Kwartaalbericht
+  {jaar}-Q{n}} niet gevraagd" (`slotName`).
+- **R1-F3, niet gewijzigd: conflict voor de eigenaar.**
+  - Het rapport (Gewenst gedrag 3) wil **Opnieuw zoeken** "met bevestiging en voortgang". De
+    bevestiging bestaat alleen om een lopende zoekrun te vervangen.
+  - design.md wil dat de voortgang tijdens een zoekrun de plaats van de knop inneemt.
+  - Haal ik de knop tijdens een zoekrun weg, dan is een zoekrun die na het wegvallen van het
+    API-proces op `bezig` bleef staan niet meer te vervangen. Dat kon in 09 wel.
+  - Eenvoudigste regel die beide doelen dient: de voortgang staat op de plek van de knop, en
+    **Opnieuw zoeken** blijft eronder staan met de bestaande bevestiging. Zo staat het nu.
+- **Bewijs.** Voor R1-F1 is de bestaande proef `scripts/invoerbehoud.mjs` het bewijs: met de 404 op
+  `actualiteit` faalde die. De pure test uit ronde 1 blijft ongewijzigd. Gedraaid: `tsc --noEmit` en
+  `eslint` op `security-documents.tsx` slagen, en `sh -n` op het ketenscript slaagt. Tests heb ik niet
+  gedraaid.
+
+**Ronde 3 (herstel).**
+
+- **R2-F1.** Geschonden regel ([ui.md](../../../.claude/rules/ui.md), Toestanden): een fout staat als
+  `alert` binnen het onderdeel, met **Opnieuw proberen**. Ronde 2 toonde bij een fout van alleen de route
+  `actualiteit` de melding zonder actie; die route werd pas weer gelezen na een andere verversing.
+- **Wijziging.** De melding is nu een `alert` met "Actualiteit lezen mislukt: {reden}" en een knop
+  **Opnieuw proberen**. De knop zet de actualiteit op laden en verhoogt `reload`. Dat is hetzelfde
+  mechanisme als **Opnieuw proberen** bij een fout in de lijst. Het effect van de actualiteit hangt al
+  aan `reload`, dus de route wordt opnieuw gelezen; lijst en open perioden verversen mee.
+- **Bewijs.** Geen nieuwe test: presentatie valt buiten de essentiële tests (testing.md). `tsc --noEmit`
+  en `eslint` op `security-documents.tsx` slagen. Tests heb ik niet gedraaid.
+
+**Ronde 4 (herstel).**
+
+- **R3-F1.** Geschonden regel ([ui.md](../../../.claude/rules/ui.md), Toestanden): een fout staat binnen
+  alleen het onderdeel; dus herstelt **Opnieuw proberen** alleen dat onderdeel. In ronde 3 verhoogde de knop
+  bij de actualiteit de gedeelde `reload`. Daardoor laadden ook documenten en open perioden opnieuw, en een
+  fout daarin zette de hele lijst op `error`.
+- **Wijziging.** Een eigen teller `actualiteitRetry` staat nu in de afhankelijkheden van het
+  actualiteitseffect, naast `securityId` en `reload`. De knop zet de actualiteit op laden en verhoogt alleen
+  die teller. Lijst, open perioden, raster en lezer worden niet opnieuw gelezen. Andere verversingen
+  (`reload`) lezen de actualiteit nog steeds mee.
+- **Bewijs.** Geen nieuwe test: presentatie valt buiten de essentiële tests (testing.md). `tsc --noEmit`
+  en `eslint` op `security-documents.tsx` slagen. Tests heb ik niet gedraaid.

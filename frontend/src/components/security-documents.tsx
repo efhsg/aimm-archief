@@ -4,13 +4,14 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DocumentDelete } from "@/components/document-delete";
 import { DocumentReader } from "@/components/document-reader";
 import { conceptName, type PartReport } from "@/components/dossier-overview";
-import { Badge, Empty, Fold, Loading, Question, formatDateTime, type Ask } from "@/components/ui";
+import { Badge, Fold, Loading, MarkSign, Question, formatDateTime, type Ask } from "@/components/ui";
 
 import {
   addDocument,
   addDocumentFromUrl,
   downloadDocument,
   errorMessage,
+  getDocumentActualiteit,
   isUnauthorized,
   latestReportSearch,
   listDocuments,
@@ -22,6 +23,7 @@ import {
   startAllFigures,
   startFigures,
   startReportSearch,
+  type DocumentActualiteit,
   type DocumentInfo,
   type PassageHit,
   type PassageSearch,
@@ -38,6 +40,11 @@ type ListState =
   // `read`: de verversing waaruit de lijst komt; een nieuwere maakt de lijst oud. `open`: de
   // gevraagde perioden zonder actief document, nieuwste eerst.
   | { status: "ready"; documents: DocumentInfo[]; open: OpenPeriod[]; read: number };
+
+// Of de documenten actueel genoeg zijn voor een advies; los van de lijst, zodat een fout alleen
+// deze regel raakt.
+type ActualiteitState = { status: "loading" } | { status: "error"; message: string } |
+  { status: "ready"; value: DocumentActualiteit };
 
 type Action = { status: "idle" } | { status: "busy"; label: string } |
   { status: "done"; message: string } | { status: "error"; message: string };
@@ -276,33 +283,54 @@ function periodName(period: Period): string {
   return `${period.kind === "boekjaar" ? "Jaarverslag" : "Kwartaalbericht"} ${period.label}`;
 }
 
+// Soort en periode zoals de cellen van het raster ze noemen; zonder periode de bestandsnaam.
+function cellName(document: DocumentInfo): string {
+  return document.periods.length === 0 ? document.filename : document.periods.map(periodName).join(", ");
+}
+
+// De naam van een vakje: rij 0 is het jaarverslag, rij 1 tot en met 4 de kwartalen.
+function slotName(year: number, row: number): string {
+  return row === 0 ? `Jaarverslag ${year}` : `Kwartaalbericht ${year}-Q${row}`;
+}
+
 function documentName(document: DocumentInfo): string {
   if (document.periods.length === 0) return document.filename;
   return `${SOURCE_LABEL[document.source_type]} ${document.periods.map((period) => period.label).join(", ")}`;
 }
 
-// Een opsomming: "a", "a en b", "a, b en c".
-function enumerate(items: string[]): string {
-  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} en ${items[items.length - 1]}`;
+// Een opsomming: "a", "a en b", "a, b en c"; labels in mono.
+function Labels({ labels }: { labels: string[] }) {
+  return <>{labels.map((label, index) => <span key={label}>
+    {index === 0 ? "" : index === labels.length - 1 ? " en " : ", "}<span className="mono">{label}</span>
+  </span>)}</>;
 }
 
-// De antwoordzin in de kop (design.md, Kop).
-function answer(open: OpenPeriod[], documents: DocumentInfo[], search: ReportSearch | null): string {
-  if (open.length > 4) return `${open.length} perioden ontbreken.`;
-  if (open.length > 0) {
-    const oldest = [...open].sort(byEnd);
-    const years = oldest.filter((period) => period.kind === "boekjaar").map((period) => period.label);
-    const quarters = oldest.filter((period) => period.kind === "kwartaal").map((period) => period.label);
-    const parts = [
-      ...(years.length ? [`${years.length === 1 ? "jaarverslag" : "jaarverslagen"} ${enumerate(years)}`] : []),
-      ...(quarters.length ? [`${quarters.length === 1 ? "kwartaal" : "kwartalen"} ${enumerate(quarters)}`] : []),
-    ].join(" en ");
-    return `${parts.charAt(0).toUpperCase()}${parts.slice(1)} ${open.length === 1 ? "ontbreekt" : "ontbreken"}.`;
+function verb(labels: string[]): string {
+  return labels.length === 1 ? "ontbreekt" : "ontbreken";
+}
+
+function capitalize(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
+
+// De eerste zin van het antwoordblok: of de documenten actueel genoeg zijn voor een advies.
+function ActualiteitLine({ actualiteit }: { actualiteit: DocumentActualiteit }) {
+  switch (actualiteit.status) {
+    case "actueel":
+      return <>Actueel tot <span className="mono">{actualiteit.period?.label}</span>.</>;
+    case "verouderd":
+      return <><Badge>verouderd</Badge> Niet actueel voor een advies: <Labels labels={actualiteit.missing} />{" "}
+        {verb(actualiteit.missing)}.</>;
+    case "onbekend":
+      return <>{actualiteit.reason === "geen periodedekking"
+        ? "Actualiteit onbekend: nog geen periode gedekt."
+        : "Actualiteit onbekend: geen periode verwacht in de laatste twaalf maanden."}</>;
   }
-  if (documents.some((document) => isActive(document) && document.periods.length > 0)) {
-    return "Alle gevraagde perioden hebben een document.";
-  }
-  return search ? "Er is nog geen periode gevraagd." : "Nog niet naar rapporten gezocht.";
+}
+
+// Het aantal waarnemingen dat de actieve documenten aan Bevestiging leveren.
+function observations(documents: DocumentInfo[]): number {
+  return documents.filter(isActive).reduce((sum, document) => sum + (document.figures?.accepted ?? 0), 0);
 }
 
 function domain(url: string): string {
@@ -342,12 +370,13 @@ function openCauses(open: OpenPeriod[]): { cause: string; labels: string[] }[] {
   return [...grouped].map(([cause, labels]) => ({ cause, labels }));
 }
 
-// Een uitzondering op een gedekt vakje; null als het document gewoon gelezen is.
-function exception(document: DocumentInfo): string | null {
-  if (document.extraction?.status === "mislukt" || document.figures?.status === "mislukt") return "mislukt";
-  if (document.extraction?.status === "geen_tekst") return "geen tekst";
-  if (document.extraction?.status === "bezig") return "extractie bezig";
-  if (document.figures?.status === "bezig") return "wordt gelezen";
+// Een uitzondering op een gedekt vakje ("!" of "…"); null als het document gewoon gelezen is.
+function exception(document: DocumentInfo): { mark: "error" | "busy"; text: string } | null {
+  if (document.figures?.status === "mislukt") return { mark: "error", text: "cijfers lezen mislukt" };
+  if (document.extraction?.status === "mislukt") return { mark: "error", text: "uitlezen mislukt" };
+  if (document.extraction?.status === "geen_tekst") return { mark: "error", text: "geen tekst" };
+  if (document.extraction?.status === "bezig") return { mark: "busy", text: "extractie bezig" };
+  if (document.figures?.status === "bezig") return { mark: "busy", text: "wordt gelezen" };
   return null;
 }
 
@@ -364,43 +393,46 @@ function failures(documents: DocumentInfo[]): Failure[] {
   ]);
 }
 
-const FAILURE_TEXT = { figures: "Cijfers lezen mislukt", extraction: "Uitlezen mislukt" } as const;
+const FAILURE_TEXT = { figures: "cijfers lezen mislukt", extraction: "uitlezen mislukt" } as const;
 
-// Het raster: per vakje het nieuwste actieve document met die periode en de open perioden;
-// daarnaast de documenten die geen vakje tonen.
-function periodGrid(documents: DocumentInfo[], open: OpenPeriod[]) {
+// Het raster: de laatste vijf jaren met een gevraagde of gedekte periode, per vakje het nieuwste
+// actieve document met die periode en de open perioden; daarnaast de documenten die geen vakje
+// tonen. Zonder zoekrun (`searched` onwaar) is er geen raster.
+function periodGrid(documents: DocumentInfo[], open: OpenPeriod[], searched: boolean) {
+  const active = documents.filter(isActive);
+  const found = new Set<number>();
+  for (const period of [...active.flatMap((document) => document.periods), ...open]) {
+    const place = slot(period.label);
+    if (place) found.add(place.year);
+  }
+  const years = searched ? [...found].sort((a, b) => a - b).slice(-5) : [];
+  const inGrid = (label: string) => {
+    const place = slot(label);
+    return place && years.includes(place.year) ? place : null;
+  };
   const shown = new Map<string, { document: DocumentInfo; period: Period }>();
-  const years = new Set<number>();
-  const newestFirst = [...documents].filter(isActive).sort((a, b) => b.added_at.localeCompare(a.added_at));
+  const newestFirst = [...active].sort((a, b) => b.added_at.localeCompare(a.added_at));
   for (const document of newestFirst) {
     for (const period of document.periods) {
-      const place = slot(period.label);
-      if (!place) continue;
-      years.add(place.year);
-      const key = slotKey(place.year, place.row);
-      if (!shown.has(key)) shown.set(key, { document, period });
+      const place = inGrid(period.label);
+      if (place && !shown.has(slotKey(place.year, place.row))) shown.set(slotKey(place.year, place.row), { document, period });
     }
   }
-  const missing = new Set<string>();
+  const missing = new Map<string, OpenPeriod>();
   for (const period of open) {
-    const place = slot(period.label);
-    if (!place) continue;
-    years.add(place.year);
-    missing.add(slotKey(place.year, place.row));
+    const place = inGrid(period.label);
+    if (place) missing.set(slotKey(place.year, place.row), period);
   }
   const others = documents.flatMap((document) => {
     if (!isActive(document)) return [{ document, periods: [] as Period[] }];
     const hidden = document.periods.filter((period) => {
-      const place = slot(period.label);
+      const place = inGrid(period.label);
       return !place || shown.get(slotKey(place.year, place.row))?.document.id !== document.id;
     });
     if (document.periods.length === 0) return [{ document, periods: [] }];
     return hidden.length > 0 ? [{ document, periods: hidden }] : [];
   });
-  const first = Math.min(...years);
-  const range = years.size === 0 ? [] :
-    Array.from({ length: Math.max(...years) - first + 1 }, (_, index) => first + index);
-  return { years: range, shown, missing, others };
+  return { years, shown, missing, others };
 }
 
 // Wat dit onderdeel aan Te doen doorgeeft: dezelfde oorzaken als onder het raster.
@@ -416,7 +448,7 @@ function report(documents: DocumentInfo[], open: OpenPeriod[], search: ReportSea
     }] : []),
     ...failures(documents).map(({ document, kind, reason }) => ({
       key: `documenten|${kind}|${document.id}`, part: "documenten" as const, what: documentName(document),
-      mono: document.periods.length === 0, status: "mislukt", reason: `${FAILURE_TEXT[kind]}: ${reason}`,
+      mono: document.periods.length === 0, status: "mislukt", reason: `${capitalize(FAILURE_TEXT[kind])}: ${reason}`,
     })),
   ] };
 }
@@ -585,15 +617,6 @@ function useReportSearch(securityId: string, onLocked: () => void, onProgress: (
 
 // --- Documenten ------------------------------------------------------------------------------
 
-function CheckIcon() {
-  return (
-    <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 18 18">
-      <path d="m4 9.5 3.2 3L14 5.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-        strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 // Documenten in het dossier, per periode (design.md): de kop met de antwoordzin en Rapporten
 // zoeken, het periodenraster met de oorzaken van wat ontbreekt, de overige documenten, de lezer
 // van één document met zijn acties en, ingeklapt, zoeken in de tekst. `open` opent bij het laden
@@ -617,6 +640,9 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   const [reading, setReading] = useState<string | null>(open?.documentId ?? null);
   const [start, setStart] = useState(open);
   const [historical, setHistorical] = useState<ListState>({ status: "loading" });
+  const [actualiteit, setActualiteit] = useState<ActualiteitState>({ status: "loading" });
+  // Opnieuw proberen bij de actualiteit leest alleen die route opnieuw, niet de lijst.
+  const [actualiteitRetry, setActualiteitRetry] = useState(0);
   // Telt het openen: elke klik maakt de lezer opnieuw aan op de beginpositie, ook als het
   // hetzelfde document is en de lezer intussen elders staat.
   const [opened, setOpened] = useState(0);
@@ -659,6 +685,19 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
     );
     return () => controller.abort();
   }, [securityId, reload, open?.documentId, open?.snapshotId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getDocumentActualiteit(securityId, controller.signal).then(
+      (value) => { if (!controller.signal.aborted) setActualiteit({ status: "ready", value }); },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) locked.current();
+        else setActualiteit({ status: "error", message: errorMessage(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [securityId, reload, actualiteitRetry]);
 
   // Alleen de aangeklikte historische bron gebruikt snapshottoegang. Deze lijst is
   // geen dossierlijst: de actuele slotkoersvaluta kan inmiddels zijn veranderd.
@@ -859,53 +898,26 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   const reader = readerList.status === "ready"
     ? readerList.documents.find((item) => item.id === reading) : undefined;
   const ready = list.status === "ready" && searchKnown ? list : null;
-  const grid = ready ? periodGrid(ready.documents, ready.open) : null;
-  const causes = ready ? [
-    ...openCauses(ready.open).map(({ cause, labels }) => ({ key: `open|${cause}`, body: <>
-      <strong>Niet opgehaald:</strong> {cause} · <span className="mono">{labels.join(", ")}</span></> })),
-    ...(search?.status === "mislukt" ? [{ key: "zoekrun", body: <>
-      <strong>Rapporten zoeken mislukt:</strong> {search.reason ?? "onbekende reden"}</> }] : []),
-    ...failures(ready.documents).map(({ document, kind, reason }) => ({ key: `${kind}|${document.id}`, body: <>
-      <strong>{FAILURE_TEXT[kind]}:</strong> {reason} · {documentName(document)}{" "}
-      {(kind === "extraction" || readsFigures(document)) && (
-        <button type="button" className="btn-sm" disabled={busy || (kind === "figures" && readingFigures)}
-          onClick={() => kind === "figures" ? readFigures(document) : extract(document)}>
-          {kind === "figures" ? "Opnieuw lezen" : "Opnieuw uitlezen"}</button>
-      )}</> })),
-  ] : [];
+  const grid = ready ? periodGrid(ready.documents, ready.open, search !== null) : null;
+  const current = actualiteit.status === "ready" ? actualiteit.value : null;
+  const behind = current?.status === "verouderd" ? current.missing : [];
+  const otherOpen = ready ? [...ready.open].sort(byEnd).map((period) => period.label)
+    .filter((label) => !behind.includes(label)) : [];
+  const causes = ready ? openCauses(ready.open) : [];
+  const used = ready ? observations(ready.documents) : 0;
+  const retry = Boolean(ready && (ready.open.length > 0 || search?.status === "mislukt"));
+  const exceptions = ready ? failures(ready.documents) : [];
   const withText = list.status === "ready"
     ? list.documents.filter((item) => item.extraction?.status === "gereed").length : 0;
 
   return (
     <section aria-label="Documenten">
       <section className="card documents-card" aria-labelledby="documents-heading">
-        <div className="card-h documents-head">
-          <div>
-            <h2 id="documents-heading">Documenten</h2>
-            {ready && <p className="documents-answer">{answer(ready.open, ready.documents, search)}</p>}
-          </div>
-          <div className="documents-buttons">
-            <button type="button" className="btn-primary" disabled={busy || searchState.starting || !searchState.known}
-              onClick={searchState.click}>
-              {searchState.running ? "Opnieuw zoeken" : "Rapporten zoeken"}
-            </button>
-            {!adding && <button type="button" onClick={() => setAdding(true)}>Document toevoegen</button>}
-          </div>
+        <div className="card-h">
+          <h2 id="documents-heading">Documenten</h2>
+          {!adding && <button type="button" onClick={() => setAdding(true)}>Document toevoegen</button>}
         </div>
         {searchState.ask && <Question ask={searchState.ask} onClose={searchState.closeAsk} />}
-        {(searchState.starting || searchState.error || searchState.readError || searchState.running) && (
-          <div className="card-status">
-            {searchState.starting && <p role="status">Rapporten zoeken starten…</p>}
-            {searchState.error && <p role="alert">{searchState.error}</p>}
-            {searchState.readError && (
-              <div role="alert">
-                <p>Laatste zoekrun lezen mislukt: {searchState.readError}</p>
-                <button type="button" onClick={searchState.retry}>Opnieuw proberen</button>
-              </div>
-            )}
-            {searchState.running && <ReportSearchProgress key={searchState.running.id} search={searchState.running} />}
-          </div>
-        )}
         {adding && (
           <div className="documents-add">
             <form onSubmit={submit} className="form-row" aria-label="Bestand toevoegen">
@@ -943,14 +955,67 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
         {list.status === "error" && <div className="card-b"><div role="alert"><p>{list.message}</p>
           <button type="button" onClick={() => { setList({ status: "loading" }); setReload((value) => value + 1); }}>
             Opnieuw proberen</button></div></div>}
-        {ready && grid && ready.documents.length === 0 && !search && (
-          <div className="card-b"><Empty title="Geen documenten">Nog niet naar rapporten gezocht.</Empty></div>
+        {(ready || searchFailed) && (
+          <div className="card-b documents-answer">
+            {ready && !search && <p className="documents-lead">Nog niet naar rapporten gezocht.</p>}
+            {ready && search && <>
+              {current && <p className="documents-lead"><ActualiteitLine actualiteit={current} /></p>}
+              {actualiteit.status === "error" && <div role="alert">
+                <p>Actualiteit lezen mislukt: {actualiteit.message}</p>
+                <button type="button" onClick={() => { setActualiteit({ status: "loading" }); setActualiteitRetry((value) => value + 1); }}>
+                  Opnieuw proberen</button>
+              </div>}
+              {otherOpen.length > 0 && (
+                <p>{behind.length > 0 ? "Ook " : ""}<Labels labels={otherOpen} /> {verb(otherOpen)}.</p>
+              )}
+              {causes.length === 1 && <p>{capitalize(causes[0]?.cause ?? "")}.</p>}
+              {causes.length > 1 && <p>{causes.map(({ cause, labels }, index) => <span key={cause}>
+                {index > 0 && " "}{capitalize(cause)} (<Labels labels={labels} />).</span>)}</p>}
+              {search.status === "mislukt" && <p>Rapporten zoeken mislukt: {search.reason ?? "onbekende reden"}.</p>}
+              <p className="documents-use">{used > 0 ? <>Bron voor{" "}
+                <a href="#bevestiging">{count(used, "waarneming", "waarnemingen")} in Bevestiging</a> en voor de tekst
+                van analyse en advies.</> : "Bron voor de tekst van analyse en advies."}</p>
+            </>}
+            {(searchState.starting || searchState.error || searchState.readError || searchState.running) && (
+              <div className="documents-search-status">
+                {searchState.starting && <p role="status">Rapporten zoeken starten…</p>}
+                {searchState.error && <p role="alert">{searchState.error}</p>}
+                {searchState.readError && (
+                  <div role="alert">
+                    <p>Laatste zoekrun lezen mislukt: {searchState.readError}</p>
+                    <button type="button" onClick={searchState.retry}>Opnieuw proberen</button>
+                  </div>
+                )}
+                {searchState.running && <ReportSearchProgress key={searchState.running.id} search={searchState.running} />}
+              </div>
+            )}
+            <div>
+              <button type="button" className={retry || !search || searchState.running ? "btn-primary" : undefined}
+                disabled={busy || searchState.starting || !searchState.known} onClick={searchState.click}>
+                {retry || searchState.running ? "Opnieuw zoeken" : "Rapporten zoeken"}
+              </button>
+            </div>
+          </div>
+        )}
+        {exceptions.length > 0 && (
+          <ul className="documents-causes" aria-label="Uitzonderingen">
+            {exceptions.map(({ document, kind, reason }) => (
+              <li key={`${kind}|${document.id}`}>
+                <strong>{cellName(document)}: {FAILURE_TEXT[kind]}</strong>: {reason}{" "}
+                {(kind === "extraction" || readsFigures(document)) && (
+                  <button type="button" className="btn-sm" disabled={busy || (kind === "figures" && readingFigures)}
+                    onClick={() => kind === "figures" ? readFigures(document) : extract(document)}>
+                    {kind === "figures" ? "Opnieuw lezen" : "Opnieuw uitlezen"}</button>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
         {ready && grid && grid.years.length > 0 && (
-          <div className="table-box period-box">
-            <table className="table period-grid" aria-label="Documenten per periode">
+          <div className="table-box">
+            <table className="table coverage documents-grid" aria-label="Documenten per periode">
               <thead>
-                <tr><th scope="col">Periode</th>{grid.years.map((year) => <th key={year} scope="col" className="mono">{year}</th>)}</tr>
+                <tr><th scope="col">Periode</th>{grid.years.map((year) => <th key={year} scope="col">{year}</th>)}</tr>
               </thead>
               <tbody>
                 {ROWS.map((name, row) => (
@@ -959,19 +1024,19 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
                     {grid.years.map((year) => {
                       const key = slotKey(year, row);
                       const cell = grid.shown.get(key);
-                      const badge = cell && exception(cell.document);
+                      const gap = grid.missing.get(key);
+                      const odd = cell && exception(cell.document);
+                      const label = cell && (odd ? `${periodName(cell.period)}: ${odd.text}` : `${periodName(cell.period)} openen`);
                       return (
                         <td key={key}>
-                          {cell ? <>
-                            <button type="button" className="period-doc" aria-label={`${periodName(cell.period)} openen`}
-                              aria-current={reading === cell.document.id ? "true" : undefined} onClick={() => openDocument(cell.document)}>
-                              <CheckIcon />
+                          {cell ? (
+                            <button type="button" className="mark-cell" title={odd ? label : undefined}
+                              aria-current={reading === cell.document.id ? "true" : undefined}
+                              onClick={() => openDocument(cell.document)}>
+                              <MarkSign mark={odd?.mark ?? "ok"} text={label} />
                             </button>
-                            {badge && <> <Badge>{badge}</Badge></>}
-                          </> : grid.missing.has(key) ? <Badge>ontbreekt</Badge> : <>
-                            <span className="period-none" aria-hidden="true">–</span>
-                            <span className="visually-hidden">niet gevraagd</span>
-                          </>}
+                          ) : gap ? <MarkSign mark="missing" text={`${periodName(gap)} ontbreekt`} />
+                            : <span className="visually-hidden">{slotName(year, row)} niet gevraagd</span>}
                         </td>
                       );
                     })}
@@ -980,11 +1045,6 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
               </tbody>
             </table>
           </div>
-        )}
-        {causes.length > 0 && (
-          <ul className="documents-causes" aria-label="Oorzaken">
-            {causes.map((item) => <li key={item.key}>{item.body}</li>)}
-          </ul>
         )}
         {grid && grid.others.length > 0 && (
           <p className="documents-others">
@@ -1000,13 +1060,11 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
             ))}
           </p>
         )}
-        {ready && ready.documents.length > 0 && (
+        {ready && ready.documents.some(readsFigures) && (
           <div className="card-note card-foot">
-            <span>– niet gevraagd</span>
-            {ready.documents.some(readsFigures) && (
-              <button type="button" className="btn-sm" onClick={readAllFigures} disabled={busy || readingFigures}>
-                Alle cijfers opnieuw lezen</button>
-            )}
+            <span />
+            <button type="button" className="btn-sm" onClick={readAllFigures} disabled={busy || readingFigures}>
+              Alle cijfers opnieuw lezen</button>
           </div>
         )}
       </section>

@@ -26,6 +26,7 @@ export type DocumentExtraction = components["schemas"]["ExtractionResponse"];
 export type FigureRun = components["schemas"]["FigureRunResponse"];
 export type ReportSearch = components["schemas"]["ReportSearchResponse"];
 export type OpenPeriod = components["schemas"]["OpenPeriodResponse"];
+export type DocumentActualiteit = components["schemas"]["DocumentActualiteitResponse"];
 type ReportCandidate = components["schemas"]["ReportCandidateResponse"];
 export type DocumentOrigin = components["schemas"]["DocumentOriginResponse"];
 export type PassageSearch = components["schemas"]["PassageSearchResponse"];
@@ -833,6 +834,14 @@ export async function listOpenPeriods(securityId: string, signal: AbortSignal): 
     return { ...parseReportPeriod(item),
       candidate: item.candidate === null ? null : parseReportCandidate(item.candidate) };
   });
+}
+
+// Of de documenten actueel genoeg zijn voor een advies, met peildatum vandaag; zonder netwerk.
+export async function getDocumentActualiteit(securityId: string, signal: AbortSignal): Promise<DocumentActualiteit> {
+  const item = record(await requestJson(`${reportSearchesPath(securityId)}/actualiteit`, signal));
+  return { status: pick(["actueel", "verouderd", "onbekend"] as const, item.status),
+    reason: nullableText(item.reason), period: item.period === null ? null : parseReportPeriod(item.period),
+    missing: list(item.missing, text) };
 }
 
 // De bestaande route nummert zowel fysieke PDF-pagina's als tekstpassages vanaf 1.

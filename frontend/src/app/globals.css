@@ -1436,6 +1436,17 @@ dd {
   color: var(--warn);
 }
 
+.mark-missing,
+.mark-error {
+  background: var(--err-bg);
+  color: var(--err);
+}
+
+.mark-busy {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
 .mark-none {
   background: var(--muted);
   color: var(--text-2);
@@ -1550,74 +1561,44 @@ dd {
   font-family: var(--font);
 }
 
-/* Documenten: kop met antwoordzin en knoppen, het periodenraster, oorzaken, overige documenten
-   en een voet; de lezer staat als eigen kaart eronder, zoeken in documenten ingeklapt. */
-.documents-head > div:first-child {
-  min-width: 0;
+/* Documenten: het antwoordblok, uitzonderingen, het raster in de tekens van Dekking, overige
+   documenten en een voet; de lezer staat als eigen kaart eronder, zoeken in documenten ingeklapt. */
+.documents-answer {
+  display: grid;
+  gap: var(--s2);
+  justify-items: start;
+  font-size: var(--fs-3);
 }
 
-.documents-answer {
-  margin: var(--s1) 0 0;
+.documents-answer p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.documents-answer .documents-lead {
   font-size: var(--fs-4);
 }
 
-.documents-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
+.documents-answer .documents-use {
+  color: var(--text-2);
+  font-size: var(--fs-2);
 }
 
-.period-box {
-  width: fit-content;
-  margin: var(--s4) var(--s5);
-}
-
-@media (max-width: 819px) {
-  .period-box {
-    width: auto;
-  }
-}
-
-.table-box > .table.period-grid {
-  width: auto;
-  min-width: 0;
-}
-
-.period-grid :is(th, td) {
-  height: 44px;
-  vertical-align: middle;
-}
-
-.period-grid td,
-.period-grid thead th:not(:first-child) {
-  min-width: 104px;
-  text-align: center;
-}
-
-.period-grid th[scope="row"] {
-  white-space: nowrap;
-}
-
-button.period-doc {
+/* Een vakje met een document is een knop van minstens 32 × 32 px zonder eigen achtergrond. */
+button.mark-cell {
   display: inline-grid;
   place-items: center;
-  width: 44px;
-  height: 36px;
-  min-height: 36px;
+  min-width: 32px;
+  min-height: 32px;
   padding: 0;
-  border: 1px solid transparent;
-  background: var(--ok-bg);
-  color: var(--ok);
+  border: none;
+  background: none;
   vertical-align: middle;
 }
 
-button.period-doc[aria-current="true"] {
-  border-color: var(--brand);
-  box-shadow: 0 0 0 1px var(--brand);
-}
-
-.period-none {
-  color: var(--border-strong);
+button.mark-cell[aria-current="true"] {
+  outline: 3px solid var(--focus);
+  outline-offset: 0;
 }
 
 .documents-causes {

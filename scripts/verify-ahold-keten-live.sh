@@ -68,7 +68,7 @@ usd             ja  18-analysescherm,analysescherm-ruwe-weergave,06-modelzone-ge
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
 web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
 documentverwijderen ja document-volledig-verwijderen,05-tegenhouderlabels                 -
-documententaak  ja  09-documenten-taakgericht                                              -
+documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten                   -
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
@@ -960,7 +960,7 @@ PYADVIES
 }
 
 stap_documententaak() {
-    begin "Documenten per periode: één overgeslagen kandidaat op 28 november 2026"
+    begin "Documenten per periode: één overgeslagen kandidaat op 28 november 2026, daarna zonder dat adres"
     cat >"$scratch/documententaak.py" <<'PYTHON'
 import json, os, sys, urllib.request
 from datetime import UTC, date, datetime
@@ -992,8 +992,30 @@ if not start.periods:
 done = use_cases.run_report_search(runtime.securities, runtime.evidence,
     runtime.document_storage, runtime.document_file_lock, runtime.web_source,
     VasteVinder(), security_id, start.id, now)
-runtime.dispose()
 label = asked[0].label
+first_url = f"http://example.invalid/{label}.pdf"
+# De eerste zoekrun is afgerond met precies de overgeslagen kandidaat.
+assert done.search is not None and done.search.status == "gereed", done.search
+assert [(c.url, c.period, c.outcome, c.reason) for c in done.search.candidates] == [
+    (first_url, label, "overgeslagen", "geen https-adres")], done.search.candidates
+excluded = []
+
+class TweedeVinder:
+    """Opnieuw zoeken: het overgeslagen adres van de vorige zoekrun is uitgesloten."""
+    provider = "claude"
+    def find(self, request):
+        excluded.append(request.excluded_urls)
+        assert request.excluded_urls == (first_url,), request.excluded_urls
+        return ReportFinding(None, None, ())
+
+again = use_cases.start_report_search(runtime.securities, runtime.evidence, security_id,
+                                     "claude", now(), date(2026, 11, 28))
+assert again.status == "bezig", again
+use_cases.run_report_search(runtime.securities, runtime.evidence,
+    runtime.document_storage, runtime.document_file_lock, runtime.web_source,
+    TweedeVinder(), security_id, again.id, now)
+runtime.dispose()
+assert excluded == [(first_url,)], excluded
 
 def request(path):
     req = urllib.request.Request(f"http://127.0.0.1:8000/api/v1/securities/{security_id}{path}",
@@ -1002,13 +1024,20 @@ def request(path):
         return json.load(answer)
 
 search = request("/report-searches/latest")
-assert search["status"] == "gereed", search
-assert [(c["period"], c["outcome"], c["reason"]) for c in search["candidates"]] == [
-    (label, "overgeslagen", "geen https-adres")], search["candidates"]
+assert search["id"] == str(again.id) and search["status"] == "gereed", search
+assert search["candidates"] == [], search["candidates"]
 documents = request("/documents")
 assert not any(p["label"] == label for d in documents for p in d["periods"]), documents
-open_periods = {p["label"]: p for p in request("/report-searches/open-periods")}
-assert open_periods[label]["candidate"] == search["candidates"][0], open_periods.get(label)
+open_list = request("/report-searches/open-periods")
+open_periods = {p["label"]: p for p in open_list}
+candidate = open_periods[label]["candidate"]
+assert (candidate["url"], candidate["outcome"], candidate["reason"]) == (
+    first_url, "overgeslagen", "geen https-adres"), candidate
+actualiteit = request("/report-searches/actualiteit")
+assert actualiteit["status"] in ("actueel", "verouderd", "onbekend"), actualiteit
+# De jaren van het raster zoals Documenten ze kiest: de laatste vijf met een gevraagde of gedekte periode.
+years = {int(p["label"][:4]) for d in documents if d["withdrawn_at"] is None for p in d["periods"]}
+years |= {int(p["label"][:4]) for p in open_list if p["label"][:4].isdigit()}
 # Elk Q4-bericht dat de basis via een URL toevoegde, precies één document zonder periode.
 urls = sys.argv[2:]
 assert len(urls) == 5, urls
@@ -1017,7 +1046,11 @@ for url in urls:
     found = [d for d in documents if any(o["requested_url"] == url for o in d["origins"])]
     assert len(found) == 1 and found[0]["periods"] == [], (url, found)
     basis.append(found[0])
-print("OPEN PERIODE", label, "Niet opgehaald: geen https-adres", flush=True)
+print("OPEN PERIODE", label, "geen https-adres", flush=True)
+print("ACTUALITEIT", actualiteit["status"],
+      (actualiteit["period"] or {}).get("label") or ", ".join(actualiteit["missing"]) or actualiteit["reason"],
+      flush=True)
+print("RASTER", min(len(years), 5), "jaren", flush=True)
 print("OVERIGE DOCUMENTEN", ", ".join(sorted(d["filename"] for d in basis)), flush=True)
 PYTHON
     # De URL's van de Q4-berichten uit de basis, uit dit script zelf.
