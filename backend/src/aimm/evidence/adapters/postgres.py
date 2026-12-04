@@ -52,6 +52,7 @@ from aimm.evidence.contracts import (
     DocumentUse,
     ExtractionStatus,
     FigureEvidence,
+    FigureEvidenceCell,
     FigureProvider,
     FigureRejection,
     FigureRun,
@@ -409,7 +410,7 @@ _OBSERVATION_COLUMNS = (
     "d.security_id AS document_security_id, d.filename, d.media_type, o.position, o.reason, "
     "o.recorded_at, o.disputed_source, o.disputed_origin, o.disputed_path, o.disputed_value, "
     "w.withdrawn_at, w.reason AS withdrawal_reason, o.figure_run_id, o.figure_line, "
-    "o.figure_column, o.figure_shown, o.figure_scale, o.validity"
+    "o.figure_column, o.figure_shown, o.figure_scale, o.figure_cells, o.validity"
 )
 _OBSERVATIONS = (
     "evidence.manual_observations o JOIN evidence.documents d ON d.id = o.document_id "
@@ -466,6 +467,10 @@ def _to_observation(row: Row[*tuple[Any, ...]]) -> ManualObservation:
             row.figure_column,
             row.figure_shown,
             row.figure_scale,
+            tuple(
+                FigureEvidenceCell(c["position"], c["line"], c["column"], c["shown"], c["scale"])
+                for c in row.figure_cells or ()
+            ),
         ),
     )
 
@@ -2105,12 +2110,13 @@ class PostgresEvidenceStore:
                 "period_kind, period_label, period_start, period_end, value, unit, currency, "
                 "document_id, position, reason, disputed_source, disputed_origin, "
                 "disputed_path, disputed_value, recorded_at, figure_run_id, figure_line, "
-                "figure_column, figure_shown, figure_scale, validity) VALUES (:id, :company_id, "
+                "figure_column, figure_shown, figure_scale, figure_cells, validity) VALUES "
+                "(:id, :company_id, "
                 ":concept, :period_kind, :period_label, :period_start, :period_end, :value, "
                 ":unit, :currency, :document_id, :position, :reason, :disputed_source, "
                 ":disputed_origin, :disputed_path, :disputed_value, :recorded_at, "
                 ":figure_run_id, :figure_line, :figure_column, :figure_shown, "
-                ":figure_scale, :validity)"
+                ":figure_scale, CAST(:figure_cells AS jsonb), :validity)"
             ),
             {
                 "id": observation.id,
@@ -2137,6 +2143,21 @@ class PostgresEvidenceStore:
                 "figure_column": None if figure is None else figure.column,
                 "figure_shown": None if figure is None else figure.shown,
                 "figure_scale": None if figure is None else figure.scale,
+                # Tekst en CAST: zonder cellen SQL NULL, geen JSON-null.
+                "figure_cells": None
+                if figure is None or not figure.cells
+                else json.dumps(
+                    [
+                        {
+                            "position": c.position,
+                            "line": c.line,
+                            "column": c.column,
+                            "shown": c.shown,
+                            "scale": c.scale,
+                        }
+                        for c in figure.cells
+                    ]
+                ),
             },
         )
         stored = self.manual_observation(observation.id)

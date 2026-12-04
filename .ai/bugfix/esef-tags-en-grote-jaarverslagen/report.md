@@ -105,3 +105,90 @@ de ESEF-filings, vier staan alleen in de jaarverslagen, één rapporteert ASML n
   een controle op leveranciersvelden volgt bij herhaling.
 - `underlying_bedrijfsresultaat` bij ASML (analistinvoer door een agent); jaarverslagen 2021–2022 van ASML zoeken;
   eigen tags zoals `asml:RepaymentOfDebtAndLeaseObligations`; witruimte in PDF-tekst inkorten.
+
+## Reparatie
+
+**Ronde 1 (bouw).**
+
+Oorzaak, per regel van Gewenst gedrag:
+- 1–2: de ESEF-normalisatie las gewogen aantallen alleen uit de EPS-tabel en kende `ifrs-full:Equity` niet.
+- 3: `with_gross_debt` trok `capitalLeaseObligations` af van `shortLongTermDebtTotal` zonder te toetsen of dat
+  totaal de leases bevat.
+- 5–6: `figure_request` weigerde vóór de modelbeurt elk document boven 300.000 tekens en elk document waarvan
+  pagina 1 de naam niet noemt (`names_company`).
+- 7–8: een voorstel was één cel, en `_figure_values` wees twee verschillende waarden altijd af, ook als de ene
+  de afronding van de andere is.
+
+Wijziging:
+- `normalization.py`: `tagged_shares` leest `WeightedAverageShares` en `AdjustedWeightedAverageShares`
+  (niet-dimensionaal, in aandelen, boekjaar); de EPS-tabel vult alleen wat niet getagd is. Een derde regel voor
+  `minderheidsbelangen` (combinatie `nul`): `Equity` zonder `NoncontrollingInterests` en zonder
+  `EquityAttributableToOwnersOfParent` geeft 0. `REPORT_NORMALIZATION_VERSION` 6 → 7.
+- `completeness.py`: `with_gross_debt` leidt alleen af als `shortLongTermDebtTotal` binnen 0,5% ligt van
+  `longTermDebt` + `shortLongTermDebt` + `capitalLeaseObligations`; anders een melding met de drie velden en
+  de som. De twee velden komen per levering en balansdatum uit de opgeslagen fundamentals (`debt_parts`, zoals
+  `quarter_balance_keys`), niet uit de feiten; `NORMALIZATION_VERSION` blijft daarom 4.
+- `figures.py`/`api.py`: `names_company`, `company_core` en `LEGAL_FORMS` weg, ook de grens van 300.000 tekens
+  in `figure_request`. `figure_parts` deelt op pagina- of passagegrenzen; `read_in_parts` doet één beurt per
+  deel (in `run_figure_run`, onder de bestaande lock) en `merge_readings` voegt samen: "andere onderneming" in
+  een deel maakt de run `mislukt`, een mislukt deel wordt de afwijzing "deel N: <reden>", een cel buiten het
+  deel wordt afgewezen. `check_cells` toetst elke cel van een som met `check_figure`; `most_precise` kiest de
+  preciezste waarde als elke andere binnen haar eigen afrondingsafstand ligt.
+- Modelvraag (`figure_prompt.py`): noemt de onderneming, vraagt `other_company`, staat een som toe via
+  `added_cells` en nummert de pagina's zoals in het document. Beide adapters lezen `other_company`.
+- Opslag: migratie 0040 (`manual_observations.figure_cells`, jsonb); `FigureEvidence.cells` en
+  `FigureEvidenceResponse.cells`; frontendtypen opnieuw gegenereerd en `api-client.ts` leest de cellen (geen
+  schermwijziging). `ARCHITECTURE.md` bijgewerkt.
+- `scripts/verify-esef-tags-en-grote-jaarverslagen-live.sh` voor de Acceptatie (ASML, filing 23718, Claude,
+  geen EODHD).
+
+Bewijzende tests (falen zonder de wijziging):
+- `test_esef_gewogen_aandelen.py::test_getagde_aantallen_gaan_voor_de_eps_tabel`;
+  `test_esef_toelichtingen.py::test_alleen_totaal_eigen_vermogen_geeft_minderheidsbelangen_nul`.
+- `test_bruto_schuld.py::test_geen_afleiding_als_het_totaal_de_leases_niet_bevat` (ASML 2024); de bestaande
+  Ahold-test (18.403 → 6.429) krijgt de delen 4.577 + 1.852 mee.
+- `test_documentcijfers.py`: 700.000 tekens in drie beurten met documentpagina's, buiten het deel afgewezen,
+  "deel 2: …"; andere onderneming in deel 3; som van twee echte cellen telt, met een niet-bestaande cel niet;
+  "2.7" mld + "2,743.1" mln geeft 2.743,1, met "2,712.0" erbij niets.
+- `test_documentcijfers_integration.py`: de naamcontrole volgt nu uit het antwoord van het model. Het
+  test-paar voor `names_company` in `test_rapporten_zoeken.py` is weg.
+
+Gecontroleerd: ruff (check en format), mypy en lint-imports op de backend, tsc en eslint op `api-client.ts`,
+`sh -n` op het live-script. Tests zijn niet als bewijs gedraaid (de servercontroles doen dat); tijdens de bouw
+draaiden de pure tests van bruto schuld en ESEF wel één keer en wezen op de volgorde van redenen bij een negatief
+verschil (opgelost: "negatief" gaat vóór de leasetoets).
+
+**Ronde 2 (herstel R1-F1, R1-F2; ook R1-F4 en R1-F5).**
+
+- R1-F1 (regel: een handmatige waarneming heeft geen celbewijs). Oorzaak: de JSONB-binding van `figure_cells`
+  maakte van `None` een JSON-`null`, geen SQL `NULL`; de constraint uit migratie 0040 weigerde daarmee elke
+  waarneming zonder figure-run. Dat verklaart vermoedelijk de rode integratiesuite (handmatige waarnemingen in
+  waarneming-, snapshot- en analysetests); niet zelf gedraaid. Wijziging: `add_observation` geeft de cellen als
+  JSON-tekst met `CAST(:figure_cells AS jsonb)`, zonder cellen SQL `NULL`. Bewijs: de bestaande
+  integratietests die handmatige waarnemingen opslaan.
+- R1-F2 (regel 7: elke getoonde cel telt één keer). Oorzaak: `check_cells` toetste elke cel los en accepteerde
+  dezelfde cel twee keer. Wijziging: een cel met dezelfde pagina, gebonden tekstregel, kolomkop en getoonde tekst
+  als een eerdere cel geeft de reden "de cel staat twee keer in de som". Bewijs:
+  `test_documentcijfers.py::test_een_som_telt_alleen_met_echte_cellen` met het geval 2.709,0 + 2.709,0.
+- R1-F4: ontbreekt een schulddeel, dan noemt de melding nu alle drie velden (een ontbrekend als "ontbreekt") en
+  "som onbekend".
+- R1-F5: het live-script definieert `expect_line`.
+- R1-F3 niet gewijzigd: buiten de blokkerende bevindingen.
+
+Gecontroleerd: ruff (check en format) en mypy op de backend, `sh -n` op het live-script. Geen tests gedraaid.
+
+**Ronde 3 (herstel rode integratietest en R2-F1).**
+
+- Rode test `test_keuze_snapshot_integration.py::test_snapshot_neemt_keuzes_en_bevestigd_op_en_blijft_onveranderd_na_herimport`
+  (24 → 23 waarden). Oorzaak: de fixture-levering had geen `longTermDebt` en `shortLongTermDebt`; volgens regel 3
+  volgt dan terecht geen afleiding van bruto schuld zonder leases meer. Wijziging: de fixture zet beide delen op
+  0, zodat het totaal (1.000) precies de leases (1.000) bevat en de afleiding (0) blijft. De productcode is
+  ongewijzigd.
+- R2-F1 (regel 7: elke getoonde cel telt één keer). Oorzaak: de celsleutel van `check_cells` bevatte de door het
+  model genoemde kolomkop; `check_figure` toetst die kolomkop alleen als woord op de pagina, zodat dezelfde cel
+  onder kolomkop "25" opnieuw telde. Wijziging: de sleutel is pagina, gebonden tekstregel en getoonde tekst, zonder
+  kolomkop. Bewijs: `test_documentcijfers.py::test_een_som_telt_alleen_met_echte_cellen`, nu ook met 2.709,0
+  tweemaal onder kolomkop "25".
+- R2-F2 niet gewijzigd: buiten de blokkerende bevindingen.
+
+Gecontroleerd: ruff (check en format) en mypy op de backend. Geen tests gedraaid.

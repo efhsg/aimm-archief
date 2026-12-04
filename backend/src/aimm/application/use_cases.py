@@ -66,6 +66,7 @@ from aimm.evidence.api import (
     market_observation_scope,
     prepare_document,
     prepare_web_document,
+    read_in_parts,
     report_refusal,
     report_window,
     search_instruments,
@@ -957,7 +958,8 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
     """Lees de cijfers en leg de uitkomst vast; None als intussen een nieuwere run startte.
 
     De vraag (open vereiste combinaties en paginatekst) komt uit een korte leestransactie;
-    de modelbeurt loopt buiten elke transactie; daarna schrijft één transactie de run en
+    een groot document krijgt een modelbeurt per deel (`read_in_parts`);
+    de modelbeurten lopen buiten elke transactie; daarna schrijft één transactie de run en
     zijn waarnemingen. Geen leverancier en geen webbron: alleen de lezer spreekt het model
     aan. Elke fout eindigt in `mislukt` zonder waarneming erbij of eraf, zoals bij
     `run_extraction`: faalt het vastleggen, dan legt één nieuwe transactie alleen `mislukt`
@@ -983,7 +985,7 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
                 reading = FigureReading(None, None, reason=found)
             else:
                 request = found
-                reading = _read_figures(reader, request)
+                reading = read_in_parts(request, lambda part: _read_figures(reader, part))
             with open_evidence() as evidence:
                 return evidence.record_figure_run(
                     security.company_id, security_id, document_id, run_id, request, reading, clock()

@@ -1,8 +1,8 @@
 """Rapporten zoeken (rapporten-zoeken): pure regels en de zoek-CLI, zonder database.
 
-Risico's: een rapport van een andere onderneming dat toch cijfers levert (naamcontrole), een
-zoek-CLI met een lokale tool of met een AIMM-geheim in zijn omgeving, een schema-ongeldig
-antwoord dat toch kandidaten levert, en een geweigerd verzoek dat toch zoekt of ophaalt.
+Risico's: een zoek-CLI met een lokale tool of met een AIMM-geheim in zijn omgeving, een
+schema-ongeldig antwoord dat toch kandidaten levert, en een geweigerd verzoek dat toch
+zoekt of ophaalt.
 """
 
 import json
@@ -31,7 +31,6 @@ from aimm.evidence.contracts import (
     ReportSearchRequest,
     WebPage,
 )
-from aimm.evidence.figures import names_company
 
 _SECRETS = {
     "DATABASE_URL": "postgresql+psycopg://aimm_app:geheim@db/aimm",
@@ -49,26 +48,6 @@ _CANDIDATE = {
     "source_type": "kwartaalbericht",
     "period": "2025-Q1",
 }
-
-
-# --- Naamcontrole (Meetbare acceptatie 3) --------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("first_page", "company", "expected"),
-    [
-        (
-            "Koninklijke Ahold Delhaize N.V.\n\nQ4 2025 Report",
-            "Koninklijke Ahold Delhaize N.V.",
-            True,
-        ),
-        ("Jumbo Groep Holding\n\nKwartaalbericht", "Koninklijke Ahold Delhaize N.V.", False),
-    ],
-)
-def test_ma3_de_eerste_pagina_noemt_de_onderneming_zonder_rechtsvorm(
-    first_page: str, company: str, *, expected: bool
-) -> None:
-    assert names_company(first_page, company) is expected
 
 
 # --- De zoek-CLI: tools en omgeving (Meetbare acceptatie 2 en 4) --------------------------

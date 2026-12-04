@@ -6,13 +6,21 @@ naar voorstellen. De controle per waarde blijft in Evidence (`figures.check_figu
 import json
 from typing import Any
 
-from aimm.evidence.contracts import FIGURE_SCALES, FigureProposal, FigureRequest
+from aimm.evidence.contracts import FIGURE_SCALES, FigureCell, FigureProposal, FigureRequest
 
+_CELL: dict[str, Any] = {
+    "page": {"type": "integer"},
+    "label": {"type": "string"},
+    "column": {"type": "string"},
+    "shown": {"type": "string"},
+    "scale": {"type": "integer", "enum": list(FIGURE_SCALES)},
+}
 SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["values"],
+    "required": ["other_company", "values"],
     "properties": {
+        "other_company": {"type": "boolean"},
         "values": {
             "type": "array",
             "items": {
@@ -27,28 +35,40 @@ SCHEMA: dict[str, Any] = {
                     "shown",
                     "scale",
                     "currency",
+                    "added_cells",
                 ],
                 "properties": {
                     "concept": {"type": "string"},
                     "period": {"type": "string"},
-                    "page": {"type": "integer"},
-                    "label": {"type": "string"},
-                    "column": {"type": "string"},
-                    "shown": {"type": "string"},
-                    "scale": {"type": "integer", "enum": list(FIGURE_SCALES)},
+                    **_CELL,
                     "currency": {"type": ["string", "null"]},
+                    "added_cells": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": False,
+                            "required": list(_CELL),
+                            "properties": _CELL,
+                        },
+                    },
                 },
             },
-        }
+        },
     },
 }
 _INSTRUCTIONS = """\
-You read financial tables in the text of one document. Find values for the requested
-combinations of concept and period only. Use no tools; answer with JSON only.
+You read financial tables in the text of one document of {company}. Find values for the
+requested combinations of concept and period only. Use no tools; answer with JSON only.
 
 Rules:
+- Set "other_company" to true only if the text is about another company than {company},
+  and then report no values. Text that names no company is about {company}.
 - Report a value only if it is printed in a table row or text line on the {unit}. Never
-  compute, add up, subtract or derive a value. Leave a combination out if it is not printed.
+  compute, subtract or derive a value. Leave a combination out if it is not printed.
+- Only if the document shows the requested value solely in parts, for example long-term and
+  short-term borrowings without a printed total, report the first printed part in the fields
+  of the value and every other printed part in "added_cells" (each with its own page, label,
+  column, shown and scale); AIMM adds them up. Otherwise "added_cells" is empty.
 - "page" is the number of the {unit} where the value stands.
 - "label" is the row label exactly as printed on that line, for example "Underlying operating
   income". "column" is the column header exactly as printed, for example "Q4 2025" or "2025".
@@ -89,44 +109,65 @@ def prompt(request: FigureRequest) -> str:
             }
             for q in request.questions
         ],
-        units: [{unit: n, "text": text} for n, text in enumerate(request.pages, 1)],
+        units: [{unit: n, "text": text} for n, text in enumerate(request.pages, request.first)],
     }
-    instructions = _INSTRUCTIONS.format(unit=unit, units=units)
+    instructions = _INSTRUCTIONS.format(unit=unit, units=units, company=request.company)
     return instructions + "\n" + json.dumps(body, ensure_ascii=False)
 
 
-def proposals(data: object) -> tuple[FigureProposal, ...] | None:
-    """De voorstellen uit een antwoord volgens het schema (al als JSON gelezen); None bij
-    elke afwijking, ook bij één ongeldig voorstel naast geldige of een extra veld op welk
-    niveau ook: de run mislukt dan zonder waarneming."""
-    values = data["values"] if isinstance(data, dict) and set(data) == {"values"} else None
-    if not isinstance(values, list):
+def proposals(data: object) -> tuple[tuple[FigureProposal, ...], bool] | None:
+    """De voorstellen uit een antwoord volgens het schema (al als JSON gelezen) en of het
+    model zegt dat de tekst over een andere onderneming gaat; None bij elke afwijking, ook
+    bij één ongeldig voorstel naast geldige of een extra veld op welk niveau ook: de run
+    mislukt dan zonder waarneming."""
+    if not isinstance(data, dict) or set(data) != {"other_company", "values"}:
+        return None
+    values, other = data["values"], data["other_company"]
+    if not isinstance(values, list) or not isinstance(other, bool):
         return None
     found: list[FigureProposal] = []
-    text_fields = ("concept", "period", "label", "column", "shown")
     for value in values:
         if not isinstance(value, dict) or set(value) != set(SCHEMA_FIELDS):
             return None
-        page, scale, currency = value["page"], value["scale"], value["currency"]
-        if not all(isinstance(value[name], str) for name in text_fields):
-            return None
-        if type(page) is not int or type(scale) is not int or scale not in FIGURE_SCALES:
-            return None
-        if currency is not None and not isinstance(currency, str):
+        first, currency, added = _cell(value), value["currency"], value["added_cells"]
+        cells = (
+            [_cell(c) if isinstance(c, dict) and set(c) == set(_CELL) else None for c in added]
+            if isinstance(added, list)
+            else [None]
+        )
+        if (
+            first is None
+            or None in cells
+            or not isinstance(value["concept"], str)
+            or not isinstance(value["period"], str)
+            or (currency is not None and not isinstance(currency, str))
+        ):
             return None
         found.append(
             FigureProposal(
                 value["concept"],
                 value["period"],
-                page,
-                value["label"],
-                value["column"],
-                value["shown"],
-                scale,
+                first.position,
+                first.label,
+                first.column,
+                first.shown,
+                first.scale,
                 currency,
+                tuple(cell for cell in cells if cell is not None),
             )
         )
-    return tuple(found)
+    return tuple(found), other
+
+
+def _cell(value: dict[str, Any]) -> FigureCell | None:
+    """De celvelden van een voorstel of toegevoegde cel; None bij een ongeldig veld."""
+    page, scale = value["page"], value["scale"]
+    texts = (value["label"], value["column"], value["shown"])
+    if not all(isinstance(text, str) for text in texts):
+        return None
+    if type(page) is not int or type(scale) is not int or scale not in FIGURE_SCALES:
+        return None
+    return FigureCell(page, *texts, scale)
 
 
 SCHEMA_FIELDS = tuple(SCHEMA["properties"]["values"]["items"]["required"])
