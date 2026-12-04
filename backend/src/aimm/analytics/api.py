@@ -1,6 +1,6 @@
 """Publieke berekening voor Analytics."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields, replace
 from decimal import Context, Decimal, localcontext
 
@@ -110,6 +110,44 @@ def herlever_beta(
         if bruto_schuld < 0:
             raise ValueError("bruto_schuld_totaal: negatieve D/E")
         return beta_ongeleverd * (1 + (1 - tarief) * bruto_schuld / beurswaarde)
+
+
+REKENVALUTA_ONBEKEND = "rekenvaluta onbekend"
+
+
+@dataclass(frozen=True, slots=True)
+class Koersomrekening:
+    """Een koers in de rekenvaluta (besluit valuta, punten 3 en 5): koers maal koerseenheid
+    maal de wisselkoers van haar handelsdag. Zonder wisselkoers op precies die dag (of zonder
+    rekenvaluta) zijn `waarde` en `wisselkoers` None: niet beschikbaar, met `reden`."""
+
+    waarde: Decimal | None
+    wisselkoers: Decimal | None
+    reden: str | None = None
+
+
+def koers_in_rekenvaluta[D](  # noqa: PLR0913, PLR0917 — elke factor van de omrekening expliciet
+    koers: Decimal,
+    koersvaluta: str,
+    koerseenheid: Decimal,
+    handelsdag: D,
+    rekenvaluta: str | None,
+    wisselkoersen: Mapping[D, Decimal],
+) -> Koersomrekening:
+    """De enige omrekening van een koers: voor P0, de bèta-herlevering, de slotkoersen per
+    boekjaareinde en (per dag, vóór minimum en maximum) het koersbereik. `wisselkoersen` geeft
+    per handelsdag één eenheid koersvaluta in rekenvaluta; een andere dag telt niet."""
+    if rekenvaluta is None:
+        return Koersomrekening(None, None, REKENVALUTA_ONBEKEND)
+    gevonden = EEN if koersvaluta == rekenvaluta else wisselkoersen.get(handelsdag)
+    if gevonden is None:
+        return Koersomrekening(
+            None,
+            None,
+            f"Wisselkoers {koersvaluta} → {rekenvaluta} ontbreekt op de handelsdag {handelsdag}",
+        )
+    with localcontext(Context(prec=34)):
+        return Koersomrekening(koers * koerseenheid * gevonden, gevonden)
 
 
 def _decimaal(pad: str, waarde: Decimal) -> None:

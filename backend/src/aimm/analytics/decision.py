@@ -239,6 +239,24 @@ def _uitkomst(
     return {"waarde": waarde(), "status": "bruikbaar", "redenen": []}
 
 
+def _dividend_in(dividend: Json, valuta: Json, omrekening: Json) -> Json:
+    """Het dividend in de rekenvaluta: een dividend in de koersvaluta maal de wisselkoers van
+    P0; anders ongewijzigd."""
+    if not isinstance(dividend, dict) or not isinstance(omrekening, dict):
+        return dividend
+    koersvaluta = omrekening.get("koersvaluta")
+    # Teruggelezen JSON geeft een gehele wisselkoers (1) als int.
+    bedrag, wisselkoers = _getal(dividend.get("bedrag")), _getal(omrekening.get("wisselkoers"))
+    if (
+        dividend.get("valuta") != koersvaluta
+        or koersvaluta == valuta
+        or bedrag is None
+        or wisselkoers is None
+    ):
+        return dividend
+    return {**dividend, "bedrag": bedrag * wisselkoers, "valuta": valuta}
+
+
 def _vergelijkbaar(invoer: dict[str, Document], namen: tuple[str, ...]) -> str | None:
     tekst = ", ".join(_UITKERINGEN[naam].lower() for naam in namen)
     if len({str(invoer[naam].get("periode")) for naam in namen}) > 1:
@@ -248,9 +266,20 @@ def _vergelijkbaar(invoer: dict[str, Document], namen: tuple[str, ...]) -> str |
     return None
 
 
-def uitkeringsrendement(invoer: Json, koers: Decimal, valuta: Json, koersdatum: date) -> Document:
-    """Netto uitkeringsrendement: dividend / P0 + (bruto inkoop - uitgifte) / beurswaarde."""
+def uitkeringsrendement(
+    invoer: Json,
+    koers: Decimal,
+    valuta: Json,
+    koersdatum: date,
+    omrekening: Json = None,
+) -> Document:
+    """Netto uitkeringsrendement: dividend / P0 + (bruto inkoop - uitgifte) / beurswaarde.
+
+    `omrekening` is de herkomst van een omgerekende P0 (koersvaluta en wisselkoers). Een
+    dividend in de koersvaluta gaat met exact die wisselkoers naar de rekenvaluta `valuta`
+    (besluit valuta, punt 3)."""
     gegevens = invoer if isinstance(invoer, dict) else {}
+    gegevens = {**gegevens, "dividend": _dividend_in(gegevens.get("dividend"), valuta, omrekening)}
     markt = _beurswaarde(gegevens.get("beurswaarde"), valuta, koersdatum)
     bron = {
         naam: rij if isinstance(rij := gegevens.get(naam), dict) else {} for naam in _UITKERINGEN

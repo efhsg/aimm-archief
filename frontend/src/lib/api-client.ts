@@ -1022,7 +1022,7 @@ function parseRow(value: unknown): ConfirmationRow {
     notice: nullableText(item.notice), checks: list(item.checks, parseCheck),
     blocked: nullableText(item.blocked), block_lifted: nullableText(item.block_lifted),
     automatic: item.automatic, usable: item.usable, attention: nullableText(item.attention),
-    derived_value: nullableText(item.derived_value),
+    derived_value: nullableText(item.derived_value), derived_currency: nullableText(item.derived_currency),
   };
 }
 
@@ -1126,9 +1126,15 @@ function parseCombination(value: unknown): CombinationInfo {
 function parseSnapshot(value: unknown): SnapshotInfo {
   const item = record(value);
   const rule = item.source_rule === null ? null : record(item.source_rule);
+  // Een snapshot van vóór spec 11 heeft geen valuta.
+  const currency = item.calculation_currency == null ? null : record(item.calculation_currency);
   return {
     ...parseSnapshotSummary(item), values: list(item.values, parseSnapshotValue),
     source_rule: rule === null ? null : { version: text(rule.version), checks: list(rule.checks, parseCheck) },
+    calculation_currency: currency === null ? null : {
+      currency: nullableText(currency.currency), year: nullableText(currency.year), source: text(currency.source),
+      listing_currency: nullableText(currency.listing_currency), quote_unit: text(currency.quote_unit),
+    },
     completeness: list(item.completeness, parseCombination),
   };
 }

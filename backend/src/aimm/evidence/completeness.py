@@ -43,7 +43,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
-from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_KEYS
+from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, LISTING_PRICES, MARKET_KEYS
 from aimm.evidence.contracts import (
     CHECKED_CONCEPTS,
     CalendarGap,
@@ -104,7 +104,7 @@ def check_completeness(snapshot: CompletenessInput) -> CompletenessResult:
         )
         results = [
             replace(
-                _assess(concept, requirement, observations, snapshot.rulings),
+                _assess(concept, requirement, observations, snapshot.rulings, snapshot.currency),
                 obligation="V" if requirement in required else "O",
             )
             for requirement in requirements
@@ -235,6 +235,7 @@ def _assess(
     requirement: Requirement,
     observations: list[Observation],
     rulings: Iterable[Ruling] = (),
+    currency: str | None = None,
 ) -> CombinationResult:
     """Stap 2: één status voor één combinatie; alleen beschikbaar draagt een waarde.
 
@@ -257,7 +258,7 @@ def _assess(
         )
         missing: CompletenessStatus = "ontbrekend" if ruling is None else ruling.status
         return result(missing, reasons=("geen waarneming" if ruling is None else ruling.reason,))
-    problems = {id(o): _problems(concept, requirement, o) for o in matching}
+    problems = {id(o): _problems(concept, requirement, o, currency) for o in matching}
     valid = [o for o in matching if not problems[id(o)]]
     usable = [o for o in valid if o.chosen and not _unconfirmed(concept, o)]
     if len(usable) == 1:
@@ -278,6 +279,7 @@ def _assess(
 
 
 _UNCONFIRMED = "waarde niet bevestigd tegen het document"
+UNKNOWN_CURRENCY = "rekenvaluta onbekend"
 _SUPPLIER_ZERO = "leveranciersnul zonder bevestiging"
 _WRONG_SIGN = "teken past niet bij het begrip"
 
@@ -336,8 +338,40 @@ def _source_problems(concept: Concept, observation: Observation) -> list[str]:
     return problems
 
 
-def _problems(concept: Concept, requirement: Requirement, observation: Observation) -> list[str]:
-    """Onbruikbare waarde of verkeerde eenheid, valuta of periode; leeg is geldig."""
+def in_calculation_currency(concept: Concept) -> bool:
+    """Telt het begrip in de rekenvaluta (besluit valuta, punt 2): een bedrag en een winst per
+    aandeel wel, een koers of dividend (`LISTING_PRICES`) in de valuta van de notering niet."""
+    return concept.unit == "bedrag" or (
+        concept.unit == "bedrag_per_aandeel" and concept.key not in LISTING_PRICES
+    )
+
+
+def _currency_problems(
+    concept: Concept, observation: Observation, currency: str | None
+) -> list[str]:
+    if in_calculation_currency(concept):
+        if currency is None:
+            return [UNKNOWN_CURRENCY]
+        if observation.currency != currency:
+            return [f"valuta {observation.currency}, rekenvaluta {currency}"]
+    elif (
+        concept.unit != "bedrag_per_aandeel"
+        and concept.validity != "valuta"
+        and observation.currency is not None
+    ):
+        return [f"valuta {observation.currency}, verwacht geen valuta"]
+    return []
+
+
+def _problems(
+    concept: Concept, requirement: Requirement, observation: Observation, currency: str | None
+) -> list[str]:
+    """Onbruikbare waarde of verkeerde eenheid, valuta of periode; leeg is geldig.
+
+    Een bedrag of winst per aandeel telt alleen in de rekenvaluta `currency` (besluit valuta,
+    punt 2); zonder rekenvaluta telt het niet. Een koers of dividend houdt de valuta van haar
+    bron; een marktbegrip per valuta is al op de rekenvaluta geselecteerd. Andere eenheden
+    hebben geen valuta."""
     problems: list[str] = []
     value = observation.value
     if isinstance(value, Decimal):
@@ -353,8 +387,7 @@ def _problems(concept: Concept, requirement: Requirement, observation: Observati
     problems += _source_problems(concept, observation)
     if observation.unit != concept.unit:
         problems.append(f"eenheid {observation.unit}, verwacht {concept.unit}")
-    if concept.validity != "valuta" and observation.currency != concept.currency:
-        problems.append(f"valuta {observation.currency}, verwacht {concept.currency}")
+    problems += _currency_problems(concept, observation, currency)
     if isinstance(requirement, ReportingPeriod) and observation.period is not None:
         got = observation.period
         if got.kind != requirement.kind:
@@ -477,12 +510,14 @@ def document_value(observation: ManualObservation) -> SourceValue:
     )
 
 
-def confirm(
+def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     calendar: Iterable[FiscalPeriod],
     values: Iterable[SourceValue],
     manual: Iterable[ManualObservation] = (),
     checks: Iterable[FilingCheck] = (),
     filing_ends: Mapping[str, date] | None = None,
+    *,
+    currency: str | None = None,
 ) -> ConfirmationResult:
     """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
 
@@ -499,6 +534,10 @@ def confirm(
     rekencontroles van de geselecteerde filings, gekoppeld op begin en einde, en
     `filing_ends` het periode-einde per filing-ID (`ReportReference.period_end`), voor een
     herpresentatie.
+
+    Een bedrag in een andere valuta dan de rekenvaluta `currency` telt niet zolang een
+    andere bronwaarde in de rekenvaluta er is (besluit valuta, punt 2): die bronwaarden
+    beslissen, en een melding noemt de weggelaten waarde (`_in_currency`).
     """
     calendar = tuple(calendar)
     checks = tuple(checks)
@@ -531,10 +570,36 @@ def confirm(
             groups.setdefault((observation.concept, target), []).append(value)
     order = sorted(groups, key=_combination_order)
     confirmations = [
-        _confirmation(concept, target, groups[concept, target], checks, ends)
+        _in_currency(concept, target, groups[concept, target], checks, ends, currency)
         for concept, target in order
     ]
     return ConfirmationResult(tuple(confirmations), tuple(sorted(uncoupled, key=_value_order)))
+
+
+def _in_currency(  # noqa: PLR0913, PLR0917 — de invoer van `_confirmation` plus de valuta
+    concept: str,
+    target: _Target,
+    values: list[SourceValue],
+    checks: tuple[FilingCheck, ...],
+    filing_ends: Mapping[str, date],
+    currency: str | None,
+) -> Confirmation:
+    """`_confirmation` over de bronwaarden in de rekenvaluta als die er zijn; anders over
+    alle, zodat de volledigheid "valuta X, rekenvaluta Y" meldt."""
+    valid = [v for v in values if v.observation.currency == currency]
+    if (
+        currency is None
+        or not in_calculation_currency(_CONCEPTS[concept])
+        or len(valid) in {0, len(values)}
+    ):
+        return _confirmation(concept, target, values, checks, filing_ends)
+    found = _confirmation(concept, target, valid, checks, filing_ends)
+    left_out = "; ".join(
+        f"{v.source} {_show(v)} telt niet: valuta {v.observation.currency}, rekenvaluta {currency}"
+        for v in values
+        if v not in valid
+    )
+    return replace(found, notice="; ".join(n for n in (found.notice, left_out) if n))
 
 
 EODHD_KEY_DAYS = 7  # een boekjaar van 52 of 53 weken eindigt hooguit 7 dagen van 31 december
@@ -765,13 +830,16 @@ def current_choices(
     choices: Iterable[Choice],
     manual: Iterable[ManualObservation],
     calendar: Iterable[FiscalPeriod],
+    *,
+    currency: str | None = None,
 ) -> dict[CombinationKey, CurrentChoice]:
     """Per combinatie de laatste niet-ingetrokken keuze; `choices` staat oudste eerst.
 
     De actuele keuze is vervallen en telt niet als zij een inmiddels ingetrokken handmatige
-    waarneming kiest, of als de actuele kalender geen periode met haar soort en label heeft
-    met hetzelfde einde en, bij een stroom, hetzelfde begin. Een eerdere keuze neemt haar
-    plaats niet in.
+    waarneming kiest, als de actuele kalender geen periode met haar soort en label heeft
+    met hetzelfde einde en, bij een stroom, hetzelfde begin, of als zij een bedrag in een
+    andere valuta dan de bekende rekenvaluta `currency` kiest (besluit valuta, punt 2); dan
+    beslissen de bronwaarden weer. Een eerdere keuze neemt haar plaats niet in.
     """
     withdrawn = {str(o.id) for o in manual if o.withdrawn_at is not None}
     periods = {(p.kind, p.label): p for p in calendar}
@@ -782,6 +850,8 @@ def current_choices(
 
     def expired(choice: Choice) -> bool:
         if choice.source == "document" and choice.origin in withdrawn:
+            return True
+        if currency is not None and choice.unit == "bedrag" and choice.currency != currency:
             return True
         period = periods.get((choice.period_kind, choice.period_label))
         return (
@@ -933,26 +1003,27 @@ _GROSS_DEBT_TOTAL = "bruto_schuld_totaal"
 _LEASES = "leaseverplichtingen"
 
 
-def with_gross_debt(
+def with_gross_debt(  # noqa: PLR0913 — de invoer blijft expliciet
     result: ConfirmationResult,
     current: Mapping[CombinationKey, CurrentChoice],
     calendar: Iterable[FiscalPeriod],
     *,
     debt: Mapping[tuple[str, date], tuple[Decimal | None, ...]],
     checks: Iterable[FilingCheck] = (),
+    currency: str | None,
 ) -> ConfirmationResult:
     """Bruto schuld zonder leases als afleiding (bruto-schuld-grote-jaarverslagen).
 
     Alleen op het einde van een boekjaar waar `bruto_schuld_zonder_leases` ontbreekt (geen
     bronwaarde en geen keuze) en waar `bruto_schuld_totaal` en `leaseverplichtingen` allebei
     tellen zoals in een nieuw snapshot (`_counted_value`). Elk van beide moet tellen uit een
-    EODHD-jaarwaarde alleen: in EUR, zonder keuze en zonder dat een document- of ESEF-waarde
-    haar pas bruikbaar maakt (zoals een leveranciersnul). Beide jaarwaarden komen uit dezelfde
-    levering en hebben dezelfde balansdatum. Dan is de waarde het verschil: status `afgeleid`,
-    als `derived` die twee EODHD-jaarwaarden (eerst het totaal) en een melding met beide en de
-    formule. Een gelijke tweede bron naast EODHD verandert de waarde niet en mag. Het totaal
-    moet de leases precies één keer bevatten: binnen 0,5% van `longTermDebt` +
-    `shortLongTermDebt` (`debt`, per EODHD-levering en balansdatum) + de leases
+    EODHD-jaarwaarde alleen: in de rekenvaluta `currency`, zonder keuze en zonder dat een
+    document- of ESEF-waarde haar pas bruikbaar maakt (zoals een leveranciersnul). Beide
+    jaarwaarden komen uit dezelfde levering en hebben dezelfde balansdatum. Dan is de waarde het
+    verschil: status `afgeleid`, als `derived` die twee EODHD-jaarwaarden (eerst het totaal) en
+    een melding met beide en de formule. Een gelijke tweede bron naast EODHD verandert de waarde
+    niet en mag. Het totaal moet de leases precies één keer bevatten: binnen 0,5% van
+    `longTermDebt` + `shortLongTermDebt` (`debt`, per EODHD-levering en balansdatum) + de leases
     (esef-tags-en-grote-jaarverslagen). Anders, of bij een negatief verschil, volgt geen
     afleiding maar een melding met reden in `notices`.
     Telt maar een van beide, dan alleen een melding als die ene uit een document of keuze telt.
@@ -965,22 +1036,24 @@ def with_gross_debt(
         key: CombinationKey = (_GROSS_DEBT, day)
         if key in found or key in current:
             continue
-        total = _counted_value((_GROSS_DEBT_TOTAL, day), found, current, calendar, checks)
-        leases = _counted_value((_LEASES, day), found, current, calendar, checks)
+        total = _counted_value((_GROSS_DEBT_TOTAL, day), found, current, calendar, checks, currency)
+        leases = _counted_value((_LEASES, day), found, current, calendar, checks, currency)
         if total is None or leases is None:
             # MA3: telt alleen het totaal of alleen de leases, dan blijft het begrip
             # ontbrekend; komt die ene waarde uit een document of keuze, dan een melding.
             missing, single = (_GROSS_DEBT_TOTAL, leases) if total is None else (_LEASES, total)
-            alone = None if single is None else _yearly_alone(single, found, calendar, checks)
+            alone = (
+                None if single is None else _yearly_alone(single, found, calendar, checks, currency)
+            )
             if isinstance(alone, str):
                 notices.append((key, f"niet afgeleid: {missing} telt niet; {alone}"))
             continue
         difference = total.value - leases.value
         formula = (
-            f"{_GROSS_DEBT_TOTAL} {total.value} EUR - {_LEASES} {leases.value} EUR "
-            f"= {difference} EUR"
+            f"{_GROSS_DEBT_TOTAL} {total.value} {currency} - {_LEASES} {leases.value} "
+            f"{currency} = {difference} {currency}"
         )
-        pair, reason = _gross_debt_sources(total, leases, found, calendar, checks)
+        pair, reason = _gross_debt_sources(total, leases, found, calendar, checks, currency)
         if reason is None and difference < 0:
             reason = "het verschil is negatief"
         if pair is not None and reason is None:
@@ -998,6 +1071,7 @@ def with_gross_debt(
                 notice=f"afgeleid: {formula} (EODHD-levering {pair[0].origin})",
                 derived=(_snapshot_source(pair[0]), _snapshot_source(pair[1])),
                 value=difference,
+                currency=currency,
             )
         )
     if not added and len(notices) == len(result.notices):
@@ -1014,12 +1088,13 @@ def with_gross_debt(
     )
 
 
-def _counted_value(
+def _counted_value(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     key: CombinationKey,
     found: Mapping[CombinationKey, Confirmation],
     current: Mapping[CombinationKey, CurrentChoice],
     calendar: tuple[FiscalPeriod, ...],
     checks: tuple[FilingCheck, ...],
+    currency: str | None,
 ) -> SnapshotValue | None:
     """De waarde die een nieuw snapshot voor `key` bruikbaar opneemt: de actuele keuze,
     anders de automatische waarde, met dezelfde validatie als het snapshot; anders None."""
@@ -1031,23 +1106,24 @@ def _counted_value(
         taken, choices = _confirmed_value(confirmation), {}
     else:
         return None
-    problems, _, _ = _taken_problems(taken, choices, calendar, checks)
+    problems, _, _ = _taken_problems(taken, choices, calendar, checks, currency)
     return taken if problems == [] else None
 
 
-def _gross_debt_sources(
+def _gross_debt_sources(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     total: SnapshotValue,
     leases: SnapshotValue,
     found: Mapping[CombinationKey, Confirmation],
     calendar: tuple[FiscalPeriod, ...],
     checks: tuple[FilingCheck, ...],
+    currency: str | None,
 ) -> tuple[tuple[SourceValue, SourceValue] | None, str | None]:
     """De EODHD-jaarwaarden van totaal en leases waaruit de afleiding volgt, of de reden
-    waarom die er niet zijn: een keuze, geen EODHD-jaarwaarde, geen EUR, een waarde die
+    waarom die er niet zijn: een keuze, geen EODHD-jaarwaarde, niet de rekenvaluta, een waarde die
     alleen dankzij een document of ESEF telt, twee leveringen of twee balansdatums."""
     yearly: list[list[SourceValue]] = []
     for value in (total, leases):
-        alone = _yearly_alone(value, found, calendar, checks)
+        alone = _yearly_alone(value, found, calendar, checks, currency)
         if isinstance(alone, str):
             return None, alone
         yearly.append(alone)
@@ -1101,12 +1177,13 @@ def _yearly_alone(
     found: Mapping[CombinationKey, Confirmation],
     calendar: tuple[FiscalPeriod, ...],
     checks: tuple[FilingCheck, ...],
+    currency: str | None,
 ) -> list[SourceValue] | str:
     """De EODHD-jaarwaarden waarmee `value` op zichzelf telt, of de reden waarom er geen is."""
     if value.origin == "keuze":
         return f"{value.concept} telt uit een keuze"
-    if value.currency != "EUR":
-        return f"{value.concept} is niet in EUR"
+    if currency is None or value.currency != currency:
+        return f"valuta {value.currency}, rekenvaluta {currency or 'onbekend'}"
     candidates = [
         v
         for v in found[value.concept, _target(value)].values
@@ -1116,7 +1193,7 @@ def _yearly_alone(
     ]
     if not candidates:
         return f"{value.concept} telt uit een document of ESEF, niet uit EODHD"
-    alone = [v for v in candidates if _counts_alone(value, v, calendar, checks)]
+    alone = [v for v in candidates if _counts_alone(value, v, calendar, checks, currency)]
     if not alone:
         return f"{value.concept} telt alleen dankzij een document of ESEF"
     return alone
@@ -1127,12 +1204,13 @@ def _counts_alone(
     source: SourceValue,
     calendar: tuple[FiscalPeriod, ...],
     checks: tuple[FilingCheck, ...],
+    currency: str | None,
 ) -> bool:
     """De waarde telt ook met alleen deze EODHD-jaarwaarde als bron, zonder document of ESEF."""
     alone = replace(
         taken, origin="bevestigd", sources=(_snapshot_source(source),), document_confirmed=False
     )
-    problems, _, _ = _taken_problems(alone, {}, calendar, checks)
+    problems, _, _ = _taken_problems(alone, {}, calendar, checks, currency)
     return problems == []
 
 
@@ -1189,6 +1267,7 @@ def opening_values(
     values: Iterable[SourceValue],
     reference_date: date,
     balance_keys: Iterable[date] = (),
+    currency: str | None = None,
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """De openingsdatum (spec 33): de nieuwste EODHD-kwartaalsleutel meer dan 31 dagen na het
     laatste boekjaareinde en uiterlijk op de peildatum; een eerdere sleutel (de Q4-sleutel
@@ -1243,7 +1322,7 @@ def opening_values(
         observation = Observation(
             concept, row.value, row.unit, row.currency, "leverancier", True, on_date=reference_date
         )
-        problems = _problems(_CONCEPTS[concept], reference_date, observation)
+        problems = _problems(_CONCEPTS[concept], reference_date, observation, currency)
         if problems:
             invalid.append(f"{concept}: {problems[0]}")
             continue
@@ -1333,7 +1412,7 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
             on_date=confirmation.on_date,
             value=Decimal(0) if confirmation.value is None else confirmation.value,
             unit="bedrag",
-            currency=concept.currency,
+            currency=confirmation.currency,
             origin="afgeleid",
             sources=confirmation.derived,
             document_confirmed=False,
@@ -1370,6 +1449,7 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
     *,
     reference_date: date,
     checks: Iterable[FilingCheck] = (),
+    currency: str | None = None,
 ) -> ConfirmationOverview:
     """De bevestiging (`result`, naast de keuzes) als overzicht; niets wordt gekozen.
 
@@ -1424,6 +1504,7 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
             checks,
             notices.get(key),
             required=key in required,
+            currency=currency,
         )
         for key in sorted(
             (
@@ -1498,6 +1579,7 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     notice: str | None = None,
     *,
     required: bool,
+    currency: str | None,
 ) -> OverviewRow:
     """Eén regel; `notice` is de melding bij een combinatie zonder bevestiging
     (`ConfirmationResult.notices`)."""
@@ -1519,7 +1601,13 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     else:
         taken = None
     chosen: dict[CombinationKey, CurrentChoice] = {key: current} if valid and current else {}
-    problems, blocked, lifted = _taken_problems(taken, chosen, calendar, checks)
+    problems, blocked, lifted = _taken_problems(taken, chosen, calendar, checks, currency)
+    # Een keuze buiten de rekenvaluta blijft zichtbaar met haar valutamelding, ook zonder
+    # haar bron; de overige bronnen beslissen (besluit valuta, punt 2).
+    foreign = _foreign_choice(current, currency)
+    notice = notice if confirmation is None else confirmation.notice
+    if foreign is not None:
+        notice = "; ".join(n for n in (notice, foreign) if n)
     conflict = "onopgelost conflict" if status == "conflict" else None
     if confirmation is not None and confirmation.blocked is not None:
         # Een documentwaarde in de opgenomen waarde heft de blokkade op; anders staat zij open.
@@ -1559,16 +1647,34 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
             if (c.concept, c.target) == key and (current is None or c.id != current.choice.id)
         ),
         choice_needed=choice_needed,
-        notice=notice if confirmation is None else confirmation.notice,
+        notice=notice,
         checks=_period_checks(concept, target, checks) if with_esef else (),
         blocked=blocked,
         usable=problems == [],
-        attention=_attention(required, current, problems, blocked, conflict),
+        attention=(
+            foreign
+            if foreign is not None and taken is None
+            else _attention(required, None if foreign else current, problems, blocked, conflict)
+        ),
         automatic=confirmation is not None
         and confirmation.status == "leidend"
         and confirmation.automatic,
         block_lifted=lifted,
         derived_value=None if confirmation is None else confirmation.value,
+        derived_currency=None if confirmation is None else confirmation.currency,
+    )
+
+
+def _foreign_choice(current: CurrentChoice | None, currency: str | None) -> str | None:
+    """De melding bij een actuele keuze voor een bedrag buiten de rekenvaluta; None anders."""
+    if current is None or currency is None:
+        return None
+    choice = current.choice
+    if choice.unit != "bedrag" or choice.currency == currency:
+        return None
+    return (
+        f"keuze {choice.value} {choice.currency} telt niet: "
+        f"valuta {choice.currency}, rekenvaluta {currency}"
     )
 
 
@@ -1590,6 +1696,7 @@ def _taken_problems(
     current: Mapping[CombinationKey, CurrentChoice],
     calendar: tuple[FiscalPeriod, ...],
     checks: tuple[FilingCheck, ...],
+    currency: str | None,
 ) -> tuple[list[str] | None, str | None, str | None]:
     """Waarom een nieuw snapshot de opgenomen waarde `taken` niet als beschikbaar telt, met
     dezelfde validatie als `check_completeness` tegen de actuele kalender (leeg: bruikbaar;
@@ -1606,7 +1713,7 @@ def _taken_problems(
             (p.period for p in calendar if (p.kind, p.label) == (target.kind, target.label)),
             target,
         )
-    problems = _problems(concept, requirement, observation)
+    problems = _problems(concept, requirement, observation, currency)
     if _unconfirmed(concept, observation):
         problems.append(_UNCONFIRMED)
     found = "; ".join(observation.blocked) or None

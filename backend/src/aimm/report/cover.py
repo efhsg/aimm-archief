@@ -544,8 +544,9 @@ def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
     p.text(now, nx, 380, nw, 12.5, True, maxh=17)
     r = d.get("price_range")
     if r is None:
+        reden = d.get("price_range_reason") or "de lokale koersreeks is niet eenduidig herleidbaar"
         p.text(
-            "Nog geen koersbereik: de lokale koersreeks is niet eenduidig herleidbaar.",
+            f"Nog geen koersbereik: {reden}.",
             40,
             402,
             820,

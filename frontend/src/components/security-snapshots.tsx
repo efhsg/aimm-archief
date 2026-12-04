@@ -71,6 +71,12 @@ function name(concept: string) {
 
 // Herkomst als korte tekst. `bevestigd` is de opslagcode voor een automatische opname en
 // beweert geen onafhankelijke tweede bron; documentonderbouwing staat er apart bij.
+// De wisselkoers op de handelsdag van de slotkoers: valutapaar en FX-datum (spec 11).
+function exchange(value: SnapshotValueInfo, listing: string | null): string {
+  const day = value.sources[0]?.on_date;
+  return [`${listing ?? "?"} → ${value.currency ?? "?"}`, ...(day ? [`FX-datum ${formatDate(day)}`] : []), "EODHD"].join(" · ");
+}
+
 function provenance(value: SnapshotValueInfo, rule: string | null): string {
   if (value.origin === "keuze") return `keuze: ${value.choice_reason ?? "zonder reden"}`;
   const [total, leases] = value.sources;
@@ -284,6 +290,10 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
     return count > 0 ? [`${status} ${count}`] : [];
   });
   const title = `Snapshot ${formatDate(snapshot.reference_date)}`;
+  // Spec 11: de rekenvaluta is geen begrip, maar gewone tekst bij het snapshot.
+  const valuta = snapshot.calculation_currency;
+  const rekenvaluta = valuta && [`Rekenvaluta ${valuta.currency ?? "onbekend"}`,
+    ...(valuta.year ? [`boekjaar ${valuta.year}`] : []), valuta.source].join(" · ");
   return (
     <article aria-label={title} className="card">
       <div className="card-h"><h3>{title}</h3>
@@ -292,6 +302,7 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
         {[`${snapshot.values.length} opgenomen ${snapshot.values.length === 1 ? "waarde" : "waarden"}`,
           ...(unit && snapshot.values.length > 0 ? [unit] : []), ...counts].join(" · ")}
       </p>
+      {rekenvaluta && <p className="card-note">{rekenvaluta}</p>}
       {shown.length > 0 && <div className="table-box">
         <table className="table table-stack" aria-label="Opgenomen waarden">
           <thead><tr><th scope="col">Begrip</th><th scope="col">Boekjaar</th>
@@ -301,8 +312,10 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
             return <tr key={`${value.concept}|${where(value)}`}>
               <td><strong>{name(value.concept)}</strong></td>
               <td>{year(value)}</td>
-              <td className="num" data-label="Waarde">{amount.text}{unit === null && amount.unit && ` ${amount.unit}`}</td>
-              <td>{provenance(value, rule?.version ?? null)}
+              <td className="num" data-label="Waarde">{value.concept === "wisselkoers" ? exact(value.value)
+                : <>{amount.text}{unit === null && amount.unit && ` ${amount.unit}`}</>}</td>
+              <td>{value.concept === "wisselkoers" ? exchange(value, valuta?.listing_currency ?? null)
+                : provenance(value, rule?.version ?? null)}
                 {value.sources.filter((source) => source.document_id).map((source) => <div key={source.origin}>
                   <Link href={`/aandelen/${securityId}?document=${source.document_id}&positie=${source.position}&snapshot=${snapshot.id}`}>
                     {source.source_path}</Link>{source.reason && <> · {source.reason}</>}

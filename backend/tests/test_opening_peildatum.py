@@ -78,10 +78,15 @@ def test_bronregel_kwartaalbalans_of_terugval(geval: str) -> None:
     if geval == "leveranciersnul":
         rijen[-3] = _kwartaalrij("voorraden", KWARTAAL, D(0))
 
-    waarden, uitspraken = opening_values((Y2025,), rijen, P)
+    waarden, uitspraken = opening_values((Y2025,), rijen, P, currency="EUR")
     status = check_completeness(
         CompletenessInput(
-            uuid4(), P, (Y2025.period,), snapshot_observations(waarden, {}), uitspraken
+            uuid4(),
+            P,
+            (Y2025.period,),
+            snapshot_observations(waarden, {}),
+            uitspraken,
+            currency="EUR",
         )
     )
     op_peildatum = {
@@ -143,10 +148,10 @@ def test_q4_sleutel_na_een_boekjaareinde_op_28_december_is_geen_kwartaalopening(
     van 31 maart 2026 blijft de kwartaalopening."""
     q4, q1 = date(2025, 12, 31), date(2026, 3, 31)
     rijen = [_kwartaalrij(c, q4, v) for c, v in AHOLD_Q3.items()]
-    waarden, uitspraken = opening_values((Y2025,), rijen, date(2026, 1, 5))
+    waarden, uitspraken = opening_values((Y2025,), rijen, date(2026, 1, 5), currency="EUR")
     assert waarden == () and {u.concept for u in uitspraken} == set(AHOLD_Q3)
     rijen += [_kwartaalrij(c, q1, v) for c, v in AHOLD_Q3.items()]
-    waarden, uitspraken = opening_values((Y2025,), rijen, P)
+    waarden, uitspraken = opening_values((Y2025,), rijen, P, currency="EUR")
     assert uitspraken == ()
     assert {(s.source, s.on_date) for v in waarden for s in v.sources} == {("eodhd", q1)}
 
@@ -200,7 +205,7 @@ def test_onbruikbare_laatste_kwartaalbalans_in_de_levering_valt_terug(geval: str
     )
     jaar = FiscalPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31), "ESEF")
     bron = [SourceValue("eodhd", "L1", f) for f in feiten]
-    waarden, uitspraken = opening_values((jaar,), bron, P, quarter_balance_keys(tekst))
+    waarden, uitspraken = opening_values((jaar,), bron, P, quarter_balance_keys(tekst), "EUR")
     assert waarden == ()
     assert {u.concept for u in uitspraken} == set(AHOLD_Q3)
     assert all("2026-09-30 is niet bruikbaar" in u.reason for u in uitspraken)

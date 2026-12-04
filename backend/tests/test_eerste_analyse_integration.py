@@ -161,6 +161,7 @@ def voorbereid(
     runtime: Runtime, url: str, aandeel: CreateSecurity = AHOLD
 ) -> tuple[UUID, Snapshot]:
     effect = _security(runtime, aandeel)
+    lei = ("724500" + aandeel.isin).ljust(20, "0")
     with runtime.securities() as securities:
         security = securities.get_security(effect)
         company = security.company_id
@@ -169,6 +170,9 @@ def voorbereid(
             security.listings[0].id,
             ProviderIdentifierInput("eodhd", security.symbol + ".AS", date(2020, 1, 1)),
         )
+    # Rekenvaluta EUR uit ESEF, zodat de marktwaarden een rekenvaluta hebben.
+    _calendar(runtime, effect, lei)
+    listings = SourceListings(security.listings[0].id, None, "EUR")
     snapshot = replace(bron(), company_id=company)
     snapshot = replace(
         snapshot,
@@ -215,7 +219,7 @@ def voorbereid(
                     "Bestaande lokale marktwaarde.",
                 ),
                 datetime.now().astimezone(),
-                SourceListings(None, None, "EUR"),
+                listings,
             )
     return effect, snapshot
 

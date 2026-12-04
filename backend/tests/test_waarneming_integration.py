@@ -69,14 +69,19 @@ def _security(
     return created.id
 
 
-def _calendar(runtime: Runtime, security_id: UUID, lei: str = LEI) -> None:
-    """Boekjaar 2025 uit ESEF (`_esef`); het effect krijgt daarvoor ESEF-identifier `lei`."""
-    listing_id = use_cases.get_security(runtime.securities, security_id).listings[0].id
-    with runtime.securities() as securities:
-        securities.add_provider_identifier(
-            security_id, listing_id, ProviderIdentifierInput("esef", lei, _FROM)
-        )
-    _esef(runtime, security_id, lei)
+def _calendar(runtime: Runtime, security_id: UUID, lei: str = LEI, currency: str = "EUR") -> None:
+    """Boekjaar 2025 uit ESEF (`_esef`); het effect krijgt daarvoor ESEF-identifier `lei`,
+    tenzij het er al een heeft."""
+    listings = use_cases.get_security(runtime.securities, security_id).listings
+    known = [i.code for x in listings for i in x.provider_identifiers if i.provider == "esef"]
+    if known:
+        lei = known[0]
+    else:
+        with runtime.securities() as securities:
+            securities.add_provider_identifier(
+                security_id, listings[0].id, ProviderIdentifierInput("esef", lei, _FROM)
+            )
+    _esef(runtime, security_id, lei, currency=currency)
 
 
 def _esef(
@@ -84,11 +89,17 @@ def _esef(
     security_id: UUID,
     lei: str = LEI,
     filing: tuple[str, str] = ("25", "2026-03-01 10:00:00"),
+    currency: str = "EUR",
     **values: str,
 ) -> None:
     """Een synthetische ESEF-filing (ID, registratie) over boekjaar 2025 met de rentebaten
-    (1000) en `values` (IFRS-naam: waarde); geen echte data."""
+    (1000) en `values` (IFRS-naam: waarde); geen echte data. Balanstotaal en jaarresultaat
+    in `currency` geven de rekenvaluta."""
     items = [fact(c, v, _Y2025) for c, v in ({"RevenueFromInterest": "1000"} | values).items()]
+    if "Assets" not in values:
+        items.append(fact("Assets", "9000", _Y2025.split("/")[1], f"iso4217:{currency}"))
+    if "ProfitLoss" not in values:
+        items.append(fact("ProfitLoss", "500", _Y2025, f"iso4217:{currency}"))
     for item in items:
         item["dimensions"]["entity"] = f"scheme:{lei}"
     register = FakeRegister()

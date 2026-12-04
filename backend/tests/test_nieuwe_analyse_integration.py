@@ -22,7 +22,7 @@ from test_keuze_snapshot_integration import runtime
 from test_security_delete_integration import _execute
 from test_security_identity import AHOLD, ASML
 from test_snapshot_http_integration import _same_company
-from test_waarneming_integration import _HEADERS, _app_url, _client, _scalar, _security
+from test_waarneming_integration import _HEADERS, _app_url, _calendar, _client, _scalar, _security
 
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.runs import lees_document
@@ -169,6 +169,7 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
 ) -> None:
     url = test_database_url
     effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
+    _calendar(runtime, effect, "724500NIEUW000000001")  # rekenvaluta EUR uit ESEF
     _importeer(runtime, effect)
     eerste = _snapshot(runtime, effect, date(2026, 11, 3), 1)
     later = _snapshot(runtime, effect, date(2026, 11, 21), 2)
@@ -177,10 +178,12 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
 
     # Een ander effect van dezelfde onderneming met een eigen koers; en een andere onderneming.
     zuster = _security(runtime, ASML, ("eodhd", "ASML.AS"))
+    _calendar(runtime, zuster, "724500NIEUW000000002")
     _same_company(url, effect, zuster)
     _importeer(runtime, zuster, aandelen=False)
     zusterkoers = _snapshot(runtime, zuster, date(2026, 11, 21), 3)
     vreemd = _security(runtime, _VREEMD, ("eodhd", "HEIA.AS"))
+    _calendar(runtime, vreemd, "724500NIEUW000000003")
     _importeer(runtime, vreemd)
     vreemd_snapshot = _snapshot(runtime, vreemd, date(2026, 11, 21), 4)
     vreemde_ouder = _ouder(runtime, url, vreemd, vreemd_snapshot, "13", "2026-11-21")
@@ -203,9 +206,8 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
         },
     )
     weigeringen = {
-        "p0: de slotkoers luidt in USD; de ouder rekent in EUR": _kopie(
-            url, later, "slotkoers", {"currency": "USD"}
-        ),
+        # Een USD-koers in een EUR-snapshot zonder wisselkoers: P0 niet beschikbaar.
+        "slotkoers: Wisselkoers ontbreekt.": _kopie(url, later, "slotkoers", {"currency": "USD"}),
     }
 
     client = _client(app_runtime)

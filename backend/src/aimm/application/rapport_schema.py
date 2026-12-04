@@ -81,6 +81,8 @@ class Rapportinvoer:
     aanbeveling_aanwezig: bool = False
     # De laatste aanbevelingsopdracht van de run; noemt de stand als er geen aanbeveling is.
     opdracht: Aanbevelingsopdracht | None = None
+    # Waarom het koersbereik ontbreekt als een dag niet in de rekenvaluta om te rekenen is.
+    koersbereik_reden: str | None = None
 
 
 def ontbreekt(onderdeel: str, reden: str | None = None) -> str:
@@ -1166,6 +1168,7 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
             else "K(houdgrens) " + _of_ontbreekt(ctx.houdprijs, "houdprijs", "{}", kort=True),
         },
         "price_range": koersbereik,
+        "price_range_reason": ctx.invoer.koersbereik_reden,
         "valuation": _historiemaatstaf(ctx, ladder),
         "payout": _uitkering(ctx),
         "margins": _marges(ctx, boekjaren),

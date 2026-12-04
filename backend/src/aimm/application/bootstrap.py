@@ -200,6 +200,8 @@ class Runtime:
             self.document_reader,
             markt or marktzoeker(settings, ai or AiSettings()),
             self.marktbegrip_lock,
+            self.importer,
+            self.import_lock,
         )
         # Rapporten zoeken: één beurt met alleen de zoektool van de provider per zoekrun,
         # buiten een transactie (use_cases.run_report_search); de documenten haalt AIMM zelf

@@ -68,7 +68,7 @@ def _observations(concept: Concept, number: int) -> list[Observation]:
             concept.key,
             value,
             concept.unit,
-            concept.currency,
+            "EUR" if concept.unit in ("bedrag", "bedrag_per_aandeel") else None,
             source,
             chosen=True,
             period=period,
@@ -99,7 +99,7 @@ def _observations(concept: Concept, number: int) -> list[Observation]:
 
 def complete_snapshot() -> CompletenessInput:
     observations = [o for n, c in enumerate(CATALOG, 1) for o in _observations(c, n)]
-    return CompletenessInput(COMPANY, PEILDATUM, CALENDAR, tuple(observations))
+    return CompletenessInput(COMPANY, PEILDATUM, CALENDAR, tuple(observations), currency="EUR")
 
 
 def incomplete_snapshot() -> CompletenessInput:
@@ -120,7 +120,7 @@ def incomplete_snapshot() -> CompletenessInput:
         on_date=PEILDATUM,
     )
     manual = replace(shares, value=Decimal(899_123_456), source="handmatig")
-    return CompletenessInput(COMPANY, PEILDATUM, CALENDAR, (*kept, shares, manual))
+    return CompletenessInput(COMPANY, PEILDATUM, CALENDAR, (*kept, shares, manual), currency="EUR")
 
 
 def _deviations(result: CompletenessResult) -> list[tuple[str, str, str | date | None]]:

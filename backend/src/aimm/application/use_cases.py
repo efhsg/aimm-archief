@@ -14,14 +14,18 @@ import logging
 import threading
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import cast
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from aimm.analytics.api import historische_multiples
+from aimm.analytics.api import (
+    Koersomrekening,
+    historische_multiples,
+    koers_in_rekenvaluta,
+)
 from aimm.analytics.contracts import Multiples
 from aimm.analytics.run_contracts import (
     Beslisprofiel,
@@ -59,9 +63,11 @@ from aimm.evidence.api import (
     ReportingSource,
     SearchPort,
     WebSource,
+    counts_for_analysis,
     document_source,
     find_reporting_identity,
     find_reports,
+    fx_code,
     is_market_concept,
     market_observation_scope,
     prepare_document,
@@ -74,6 +80,7 @@ from aimm.evidence.api import (
 )
 from aimm.evidence.contracts import (
     FIGURE_SOURCE_TYPES,
+    FX_DATASET,
     PROVIDER,
     REPORT_MAX_AGE,
     REPORT_SEARCH_MAX_CANDIDATES,
@@ -104,6 +111,7 @@ from aimm.evidence.contracts import (
     FigureRun,
     FiscalPeriod,
     IdentitySearch,
+    ImportRecord,
     ImportResult,
     ImportTarget,
     InstrumentMatch,
@@ -131,6 +139,7 @@ from aimm.evidence.contracts import (
     ReportSearchRequest,
     ReportsStatus,
     Snapshot,
+    SnapshotCurrency,
     SnapshotMade,
     SnapshotSource,
     SnapshotValue,
@@ -390,7 +399,7 @@ def confirm_reporting_identity(  # noqa: PLR0913 — de afhankelijkheden blijven
 
 def _valid_targets(security: Security, today: datetime, provider: str) -> list[ImportTarget]:
     return [
-        ImportTarget(listing.id, identifier.code, listing.currency)
+        ImportTarget(listing.id, identifier.code, listing.currency, listing.quote_unit)
         for listing in security.listings
         for identifier in listing.provider_identifiers
         if identifier.provider == provider
@@ -444,6 +453,42 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
             record = evidence.record_import(target, request, response)
             # Commit bij het verlaten van deze context, vóór het resultaat terugkomt.
             return ImportResult(record, evidence.status(target.listing_id, dataset, now))
+
+
+def import_exchange_rate(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    lock: ImportLock,
+    provider: EodhdPort | None,
+    *,
+    security_id: UUID,
+    now: datetime,
+) -> ImportRecord | None:
+    """Bij een valutaverschil de dagelijkse wisselkoers van noteringsvaluta naar rekenvaluta
+    over 5 jaar tot vandaag (EODHD `{noteringsvaluta}{rekenvaluta}.FOREX`, besluit valuta),
+    opgehaald zoals Koersen en vastgelegd bij de slotkoersnotering; telkens een nieuw request.
+    None zonder slotkoersnotering, rekenvaluta of valutaverschil. Plannen en vastleggen zijn
+    elk één transactie; de request valt daartussen, onder de importlock."""
+    with open_securities() as securities:
+        security = securities.get_security(security_id)
+    listings = _source_listings(security, now, strict=False)
+    if listings.eodhd is None or listings.currency is None:
+        return None
+    with open_evidence() as evidence:
+        currency = evidence.calculation_currency(listings, now.date()).currency
+    if currency is None or currency == listings.currency:
+        return None
+    if provider is None:
+        raise MissingProviderIdentifierError("EODHD-sleutel ontbreekt")
+    target = ImportTarget(listings.eodhd, fx_code(f"{listings.currency}{currency}"), currency)
+    with lock():
+        with open_evidence() as evidence:
+            request = evidence.plan_import(target, FX_DATASET, force=True, now=now)
+        if request is None:
+            return None
+        response = provider.fetch(request)
+        with open_evidence() as evidence:
+            return evidence.record_import(target, request, response)
 
 
 def renormalize_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
@@ -1414,6 +1459,7 @@ def _source_listings(
         None if esef is None else esef.listing_id,
         None if eodhd is None else eodhd.listing_id,
         None if eodhd is None else eodhd.currency,
+        Decimal(1) if eodhd is None else eodhd.quote_unit,
     )
 
 
@@ -1473,7 +1519,11 @@ def record_observation(  # noqa: PLR0913 — optionele peildatum voor de slotkoe
         else market_listings
         or _source_listings(security, now, strict=not market, reference_date=reference_date)
     )
-    scope = market_observation_scope(observation.concept, security.company_id, listings)
+    currency = None
+    if market and listings is not None:
+        with open_evidence() as evidence:
+            currency = evidence.calculation_currency(listings, now.date()).currency
+    scope = market_observation_scope(observation.concept, security.company_id, currency)
     with (
         nullcontext() if scope is None else marktbegrip_lock(scope),
         open_evidence() as evidence,
@@ -1566,7 +1616,12 @@ def make_snapshot(  # noqa: PLR0913 — optionele notering uit de startsnapshotb
     if market_listings is not None:
         # Een aanvulling blijft bij de notering die de slotkoersbron aanwees; de gewone
         # snapshotroute leest haar actuele bedrijfswaarden en keuzes opnieuw.
-        listings = SourceListings(listings.esef, market_listings.eodhd, market_listings.currency)
+        listings = SourceListings(
+            listings.esef,
+            market_listings.eodhd,
+            market_listings.currency,
+            market_listings.quote_unit,
+        )
     market_listings = market_listings or _source_listings(
         security, now, strict=False, reference_date=reference_date
     )
@@ -1663,16 +1718,113 @@ def analyse_run(
         return dossier.analytics.maak(security.id, invoer, aannames, ouder)
 
 
+WISSELKOERS_ONTBREEKT = "Wisselkoers ontbreekt. Importeer Marktgegevens en maak een nieuw snapshot."
+
+
+def koers_omgerekend(
+    bron: Snapshot, koers: Decimal, valuta: str | None, handelsdag: date | None
+) -> tuple[Koersomrekening, AnalyseDocument] | None:
+    """Een koers uit dit snapshot in zijn rekenvaluta (Analytics `koers_in_rekenvaluta`, met
+    de wisselkoers uit het snapshot), met de herkomst: oorspronkelijke koers, koerseenheid,
+    valutapaar, koersdatum, FX-datum en zo nodig de oorzaak. None bij een snapshot van vóór
+    spec 11: dat rekent in de valuta van zijn slotkoers, ongewijzigd."""
+    snapshotvaluta = bron.currency
+    if snapshotvaluta is None:
+        return None
+    rekenvaluta = snapshotvaluta.calculation.currency
+    if valuta is None or handelsdag is None:
+        omrekening = Koersomrekening(None, None, "valuta of handelsdag van de koers ontbreekt")
+    else:
+        omrekening = koers_in_rekenvaluta(
+            koers,
+            valuta,
+            snapshotvaluta.quote_unit,
+            handelsdag,
+            rekenvaluta,
+            {r.on_date: r.rate for r in snapshotvaluta.rates},
+        )
+    fx = omrekening.wisselkoers is not None and valuta != rekenvaluta
+    return omrekening, {
+        "oorspronkelijke_koers": koers,
+        "koersvaluta": valuta,
+        "koerseenheid": snapshotvaluta.quote_unit,
+        "koersdatum": None if handelsdag is None else handelsdag.isoformat(),
+        "valutapaar": f"{valuta} → {rekenvaluta}",
+        "wisselkoers": omrekening.wisselkoers,
+        "fx_datum": handelsdag.isoformat() if fx and handelsdag is not None else None,
+        # `oorzaak`, geen `reden`: een herkomst met `reden` leest de run als aanname.
+        "oorzaak": omrekening.reden,
+    }
+
+
+def _koersgetal(bron: Snapshot, getal: SnapshotGetal) -> SnapshotGetal | None:
+    """Een slotkoers als getal in de rekenvaluta; None als zij niet beschikbaar is (dan zet
+    geen analyse haar naast waarden in een andere valuta)."""
+    gevonden = koers_omgerekend(
+        bron, getal.waarde, cast(str | None, getal.herkomst.get("valuta")), getal.handelsdatum
+    )
+    if gevonden is None:
+        return getal
+    omrekening, herkomst = gevonden
+    if omrekening.waarde is None:
+        return None
+    return replace(
+        getal,
+        waarde=omrekening.waarde,
+        herkomst={
+            **getal.herkomst,
+            "valuta": cast(SnapshotCurrency, bron.currency).calculation.currency,
+            "omrekening": herkomst,
+        },
+    )
+
+
+def _jaarkoers(bron: Snapshot, koers: SnapshotSource | None, valuta: str | None) -> Json:
+    """De slotkoers op een boekjaareinde voor de historische multiples, in de rekenvaluta;
+    zonder wisselkoers `slotkoers` None met de reden."""
+    document = bronkoers(koers)
+    if document is None or koers is None:
+        return document
+    gevonden = koers_omgerekend(bron, koers.value, valuta, koers.on_date)
+    if gevonden is None:
+        return document
+    omrekening, herkomst = gevonden
+    return {**document, "slotkoers": omrekening.waarde, "omrekening": herkomst}
+
+
+def p0_weigering(bron: Snapshot) -> str | None:
+    """`WISSELKOERS_ONTBREEKT` als dit snapshot geen P0 in zijn rekenvaluta heeft: geen
+    slotkoers op de peildatum, of geen omrekening (besluit valuta, punt 5); anders None."""
+    koers = next(
+        (v for v in bron.values if v.concept == "slotkoers" and v.on_date == bron.reference_date),
+        None,
+    )
+    if koers is None:
+        return WISSELKOERS_ONTBREEKT
+    gevonden = koers_omgerekend(
+        bron, koers.value, koers.currency, _analysewaarde(koers).handelsdatum
+    )
+    if gevonden is None or gevonden[0].waarde is not None:
+        return None
+    return WISSELKOERS_ONTBREEKT
+
+
 def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
-    """Het snapshot als gewone waarden voor de runopslag, met de boekjaarhistorie."""
+    """Het snapshot als gewone waarden voor de runopslag, met de boekjaarhistorie. Koersen
+    staan in de rekenvaluta van het snapshot (besluit valuta, punten 3 en 5)."""
     boekjaren = snapshot_boekjaren(bron)
     koersen = dossier.evidence.snapshot_year_end_closes(bron, tuple(p.end for p in boekjaren))
+    p0 = next(
+        (v for v in bron.values if v.concept == "slotkoers" and v.on_date == bron.reference_date),
+        None,
+    )
+    koersvaluta = None if p0 is None else p0.currency
     historie: list[AnalyseDocument] = [
         {
             "jaar": periode.label,
             "begin": periode.start.isoformat(),
             "einde": periode.end.isoformat(),
-            "koers": bronkoers(koersen.get(periode.end)),
+            "koers": _jaarkoers(bron, koersen.get(periode.end), koersvaluta),
             "waarden": {
                 "vrije_kasstroom_onderneming" if k == "vrije_kasstroom_ahold" else k: v
                 for k, v in _boekjaarwaarden(bron, periode).items()
@@ -1697,10 +1849,18 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
         ),
         None,
     )
+    getallen = (
+        _analysewaarde(waarde) for waarde in bron.values if counts_for_analysis(bron, waarde)
+    )
     return SnapshotInvoer(
         bron.id,
         bron.reference_date,
-        tuple(_analysewaarde(waarde) for waarde in bron.values),
+        tuple(
+            getal
+            for item in getallen
+            if (getal := _koersgetal(bron, item) if item.begrip == "slotkoers" else item)
+            is not None
+        ),
         boekjaren[-1].end if boekjaren else None,
         tuple(historie),
         opening_reden,
@@ -1720,7 +1880,8 @@ def slotkoersweigering(dossier: Dossier, security: Security, bron: Snapshot) -> 
     eigen = {listing.id for listing in security.listings}
     if any(notering not in eigen for notering in noteringen):
         return "slotkoers: de koers hoort bij een notering van een ander aandeel"
-    return None
+    weigering = p0_weigering(bron)
+    return None if weigering is None else f"slotkoers: {weigering}"
 
 
 def lees_beslisprofiel(open_analytics: Callable[[], AbstractContextManager[Runs]]) -> Beslisprofiel:
@@ -1748,9 +1909,12 @@ def bronkoers(bron: SnapshotSource | None) -> AnalyseDocument | None:
 
 
 def _boekjaarwaarden(snapshot: Snapshot, periode: ReportingPeriod) -> dict[str, Decimal]:
-    waarden = {item.concept: item.value for item in snapshot.values if item.period == periode}
+    """De jaarwaarden van `periode` die in een analyse tellen: een bedrag of winst per aandeel
+    alleen in de rekenvaluta (`counts_for_analysis`)."""
+    telt = [item for item in snapshot.values if counts_for_analysis(snapshot, item)]
+    waarden = {item.concept: item.value for item in telt if item.period == periode}
     # Balansposten in het snapshot hebben een standdatum in plaats van een periode.
-    for item in snapshot.values:
+    for item in telt:
         if item.on_date != periode.end:
             continue
         # De peildatumaandelen kunnen een eerdere kwartaalstand zijn.

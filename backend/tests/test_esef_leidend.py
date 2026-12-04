@@ -210,11 +210,14 @@ def snapshot(  # noqa: PLR0913 — de invoer blijft expliciet
     calendar: tuple[FiscalPeriod, ...] = CALENDAR,
     *,
     ends: dict[str, date] | None = None,
+    currency: str = "EUR",
 ) -> tuple[tuple[SnapshotValue, ...], dict[tuple[str, object], CombinationResult]]:
     """Wat een nieuw snapshot opneemt, en de volledigheid per (begrip, periodelabel of datum)."""
     manual = manual or []
-    current = current_choices(choices or [], manual, calendar)
-    confirmations = confirm(calendar, values, manual, found or [], ends).confirmations
+    current = current_choices(choices or [], manual, calendar, currency=currency)
+    confirmations = confirm(
+        calendar, values, manual, found or [], ends, currency=currency
+    ).confirmations
     taken = snapshot_values(confirmations, current)
     result = check_completeness(
         CompletenessInput(
@@ -223,6 +226,7 @@ def snapshot(  # noqa: PLR0913 — de invoer blijft expliciet
             tuple(p.period for p in calendar),
             snapshot_observations(taken, current, found or []),
             snapshot_rulings(confirmations, current),
+            currency=currency,
         )
     )
     return taken, {
@@ -239,14 +243,15 @@ def rows(  # noqa: PLR0913 — de invoer blijft expliciet
     calendar: tuple[FiscalPeriod, ...] = CALENDAR,
     *,
     ends: dict[str, date] | None = None,
+    currency: str = "EUR",
 ) -> dict[tuple[str, str], OverviewRow]:
     """Het overzicht in het dossier per (begrip, periode), uit dezelfde invoer als `snapshot`."""
     manual = manual or []
-    current = current_choices(choices or [], manual, calendar)
-    result = confirm(calendar, values, manual, found or [], ends)
+    current = current_choices(choices or [], manual, calendar, currency=currency)
+    result = confirm(calendar, values, manual, found or [], ends, currency=currency)
     shown = overview(
         calendar, result, manual, choices or [], current, reference_date=PEILDATUM,
-        checks=found or [],
+        checks=found or [], currency=currency,
     )  # fmt: skip
     return {(r.concept, r.period.label): r for r in shown.rows if r.period is not None}
 

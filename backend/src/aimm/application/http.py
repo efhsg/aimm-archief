@@ -727,7 +727,7 @@ class ConfirmationRowResponse(BaseModel):
     informatief EODHD-verschil, een herpresentatie met de filing die telt, de jaarsom van
     EODHD-kwartalen of de reden van een afgeleide nul. Status `afgeleid`: een kwartaal zonder
     waarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen, of een bruto schuld
-    zonder leases als verschil (`derived_value`, met bronwaarden en formule in `notice`);
+    zonder leases als verschil (`derived_value` in `derived_currency`, met formule in `notice`);
     `values` is dan leeg en `usable` zegt of de waarde telt. `checks` de
     ESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een
     blokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare
@@ -754,6 +754,7 @@ class ConfirmationRowResponse(BaseModel):
     usable: bool
     attention: str | None
     derived_value: Decimal | None
+    derived_currency: str | None
 
     @classmethod
     def from_contract(cls, row: OverviewRow) -> ConfirmationRowResponse:
@@ -797,6 +798,7 @@ class ConfirmationRowResponse(BaseModel):
             usable=row.usable,
             attention=row.attention,
             derived_value=row.derived_value,
+            derived_currency=row.derived_currency,
         )
 
 
@@ -927,22 +929,45 @@ class SnapshotValueResponse(BaseModel):
     choice_reason: str | None
 
 
+class SnapshotCurrencyResponse(BaseModel):
+    """De rekenvaluta van het snapshot met boekjaar en bron (None: onbekend), en valuta en
+    koerseenheid van de slotkoersnotering (spec 11). De wisselkoers op de handelsdag van de
+    slotkoers staat als waarde `wisselkoers` tussen de waarden."""
+
+    currency: str | None
+    year: str | None
+    source: str
+    listing_currency: str | None
+    quote_unit: Decimal
+
+
 class SnapshotResponse(SnapshotSummaryResponse):
     """Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None
-    bij een snapshot van vóór esef-leidend-1) en de volledigheidscontrole per vereiste
-    combinatie."""
+    bij een snapshot van vóór esef-leidend-1), de valuta (None bij een snapshot van vóór
+    spec 11) en de volledigheidscontrole per vereiste combinatie."""
 
     values: list[SnapshotValueResponse]
     source_rule: SourceRule | None
+    calculation_currency: SnapshotCurrencyResponse | None
     completeness: list[CombinationResult]
 
     @classmethod
     def from_contract(cls, snapshot: Snapshot) -> SnapshotResponse:
         summary = SnapshotSummaryResponse.from_contract(snapshot)
+        currency = snapshot.currency
         return cls(
             **summary.model_dump(),
             values=[SnapshotValueResponse.model_validate(asdict(v)) for v in snapshot.values],
             source_rule=snapshot.rule,
+            calculation_currency=None
+            if currency is None
+            else SnapshotCurrencyResponse(
+                currency=currency.calculation.currency,
+                year=currency.calculation.year,
+                source=currency.calculation.source,
+                listing_currency=currency.listing_currency,
+                quote_unit=currency.quote_unit,
+            ),
             completeness=list(snapshot.completeness.combinations),
         )
 

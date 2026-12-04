@@ -22,6 +22,7 @@ from aimm.evidence.adapters.codex import CodexSearchJsonReader
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
+    CalculationCurrency,
     Document,
     DocumentAdded,
     DocumentExtraction,
@@ -72,6 +73,10 @@ class MarktOmgeving(Omgeving):
             o for o in self.observations if o.validity == "valuta"
         ]
         self.store.document.return_value = (MagicMock(withdrawn_at=None), "ref")
+        # Rekenvaluta gelijk aan de noteringsvaluta: geen wisselkoers (spec 11).
+        eur = CalculationCurrency("EUR", "2025")
+        self.evidence.calculation_currency = lambda listings, day: eur  # type: ignore[method-assign]
+        self.dossier.evidence.calculation_currency.return_value = eur
         self.dossier.evidence.missing_market_concepts.side_effect = (
             self.evidence.missing_market_concepts
         )
@@ -400,6 +405,24 @@ def test_eerste_analyse_met_ontbrekend_begrip_geen_beurt(monkeypatch: pytest.Mon
     )
     assert not env.vragen and not env.zoekvragen and not env.urls
     env.snapshot_maker.assert_not_called()
+
+
+@pytest.mark.parametrize("zonder_erp", [False, True])
+def test_eerste_analyse_zonder_p0_geen_beurt(
+    monkeypatch: pytest.MonkeyPatch, zonder_erp: bool
+) -> None:
+    """Geen slotkoers, met of zonder ERP: mislukt vóór de eerste AI-beurt met de
+    wisselkoersmelding, ook als een marktbegrip ontbreekt."""
+    env = MarktOmgeving(monkeypatch)
+    weg = {"slotkoers", "erp"} if zonder_erp else {"slotkoers"}
+    env.dossier.evidence.snapshot.return_value = replace(
+        env.snapshot, values=tuple(v for v in env.snapshot.values if v.concept not in weg)
+    )
+    opdracht = eerste_analyse.start(env.open, env.effect, "codex")
+    eerste_analyse.uitvoer(env.open, opdracht, env.schrijver)
+    assert env.opdracht is not None and env.opdracht.status == "mislukt"
+    assert env.opdracht.reden == use_cases.WISSELKOERS_ONTBREEKT
+    assert not env.vragen and not env.zoekvragen and not env.urls
 
 
 @pytest.mark.parametrize(

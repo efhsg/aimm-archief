@@ -12,6 +12,11 @@ DATASETS: tuple[Dataset, ...] = ("eod", "div", "splits", "fundamentals")
 # Dataset van een gedeponeerde rapportage (rapportagebron); los van `Dataset`, dat het
 # HTTP-leespad van EODHD beschrijft.
 ReportDataset = Literal["esef"]
+# Wat Evidence van EODHD bewaart: de datasets van een notering en de dagelijkse wisselkoers
+# van noteringsvaluta naar rekenvaluta (besluit valuta, punt 3). De wisselkoers hangt aan de
+# slotkoersnotering, maar is geen dataset die het HTTP-leespad van EODHD per notering toont.
+StoredDataset = Dataset | Literal["wisselkoers"]
+FX_DATASET: Literal["wisselkoers"] = "wisselkoers"
 
 # published: nieuwe of opnieuw geldige levering is de actuele dataset; unchanged: gelijke
 # inhoud als de actuele levering, alleen de controle is geregistreerd; failed: de actuele
@@ -25,8 +30,9 @@ PROVIDER = "eodhd"
 # Actualiteitsregel per dataset: zo lang na de laatste geslaagde import (ook een controle
 # zonder wijziging) geldt de lokale dataset als actueel. Een gewone leesactie importeert
 # nooit; een import zonder --force slaat een actuele dataset over.
-MAX_AGE: Mapping[Dataset, timedelta] = {
+MAX_AGE: Mapping[StoredDataset, timedelta] = {
     "eod": timedelta(days=1),  # slotkoersen: één handelsdag
+    "wisselkoers": timedelta(days=1),  # wisselkoersen: Marktgegevens haalt telkens op
     "div": timedelta(days=7),  # dividenden worden weken vooraf aangekondigd
     "splits": timedelta(days=30),  # splitsingen zijn zeldzaam
     "fundamentals": timedelta(days=30),  # jaar- en kwartaalcijfers: per kwartaal
@@ -34,7 +40,9 @@ MAX_AGE: Mapping[Dataset, timedelta] = {
 
 # Verhoog bij een inhoudelijke wijziging van de normalisatie: bestaande ruwe leveringen
 # kunnen dan opnieuw genormaliseerd worden zonder nieuwe leveranciersrequest.
-NORMALIZATION_VERSION = 4
+# Versie 5 (spec 11): dividend in pence (GBX, GBp, ZAc) in de hoofdvaluta maal 0,01 en een
+# dividend zonder eigen valuta in noteringsvaluta maal koerseenheid.
+NORMALIZATION_VERSION = 5
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
 REPORT_NORMALIZATION_VERSION = 7
 # Actualiteitsregel per rapportage, zoals `fundamentals`; `--force` haalt opnieuw op.
@@ -43,18 +51,21 @@ REPORT_MAX_AGE = timedelta(days=30)
 
 @dataclass(frozen=True, slots=True)
 class ImportTarget:
-    """De notering waarvoor geïmporteerd wordt, met haar leverancierscode en valuta."""
+    """De notering waarvoor geïmporteerd wordt, met haar leverancierscode, valuta en
+    koerseenheid (0,01 bij een notering in pence). Bij een wisselkoers is `code` het
+    valutapaar (`EURUSD.FOREX`) en `currency` de rekenvaluta."""
 
     listing_id: UUID
     code: str
     currency: str
+    quote_unit: Decimal = Decimal(1)
 
 
 @dataclass(frozen=True, slots=True)
 class ProviderRequest:
     """Eén leveranciersrequest, zonder sleutel: de adapter voegt die pas bij verzenden toe."""
 
-    dataset: Dataset
+    dataset: StoredDataset
     code: str
     endpoint: str
     endpoint_version: str | None
@@ -83,7 +94,7 @@ class ImportRecord:
     provider: str
     listing_id: UUID
     provider_code: str
-    dataset: Dataset
+    dataset: StoredDataset
     endpoint: str
     endpoint_version: str | None
     parameters: Mapping[str, str]
@@ -343,12 +354,12 @@ class PeriodRequirement:
 
 @dataclass(frozen=True, slots=True)
 class Concept:
-    """Eén begrip uit de catalogus; `currency` is None voor een begrip zonder valuta."""
+    """Eén begrip uit de catalogus. Een bedrag telt in de rekenvaluta van het dossier; de
+    catalogus kent geen vaste valuta (besluit valuta)."""
 
     key: str
     definition: str
     unit: Unit
-    currency: str | None
     periods: PeriodRequirement
     expected_source: ExpectedSource
     required_periods: PeriodRequirement | None = None
@@ -434,6 +445,8 @@ class CompletenessInput:
     calendar: tuple[ReportingPeriod, ...]
     observations: tuple[Observation, ...]
     rulings: tuple[Ruling, ...] = ()
+    # De rekenvaluta van het snapshot (besluit valuta); None: onbekend, dan telt geen bedrag.
+    currency: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1350,6 +1363,8 @@ class Confirmation:
     counted: tuple[str, ...] = ()
     derived: tuple[SnapshotSource, ...] = ()
     value: Decimal | None = None
+    # De valuta van een afgeleide waarde: de rekenvaluta waarin haar bronnen tellen.
+    currency: str | None = None
 
     @property
     def automatic(self) -> bool:
@@ -1532,8 +1547,9 @@ class Choice:
 @dataclass(frozen=True, slots=True)
 class CurrentChoice:
     """De actuele keuze van één combinatie: de laatste niet-ingetrokken. `expired` als zij een
-    inmiddels ingetrokken handmatige waarneming kiest, of als haar periode niet meer gelijk is
-    aan de actuele kalenderperiode met dezelfde soort en hetzelfde label; dan telt zij niet."""
+    inmiddels ingetrokken handmatige waarneming kiest, als haar periode niet meer gelijk is
+    aan de actuele kalenderperiode met dezelfde soort en hetzelfde label, of als zij een bedrag
+    buiten de rekenvaluta kiest; dan telt zij niet."""
 
     choice: Choice
     expired: bool
@@ -1577,7 +1593,7 @@ class OverviewRow:
     door de actuele keuze). `attention` noemt waarom de combinatie aandacht nodig heeft: een
     onopgelost conflict, een controleblokkade, een vervallen keuze of een ontbrekende waarde
     die een berekening blokkeert; None als dat niet zo is. `derived_value` is bij `afgeleid`
-    de afgeleide waarde; None bij een afgeleide nul.
+    de afgeleide waarde; None bij een afgeleide nul. `derived_currency` is haar valuta.
     """
 
     concept: str
@@ -1601,6 +1617,7 @@ class OverviewRow:
     automatic: bool = False
     block_lifted: str | None = None
     derived_value: Decimal | None = None
+    derived_currency: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1643,11 +1660,14 @@ class MarketProof:
 class SourceListings:
     """Per bronsoort de notering waarvan Evidence de actuele waarden leest; None als het
     effect voor die bron geen geldige identifier heeft. Welke notering bij een bron hoort,
-    bepaalt de aanroeper. `currency` is de valuta van precies die slotkoersnotering."""
+    bepaalt de aanroeper. `currency` en `quote_unit` zijn valuta en koerseenheid van precies
+    die slotkoersnotering (de noteringsvaluta); de rekenvaluta leidt Evidence zelf af uit de
+    ESEF-notering (`Evidence.calculation_currency`)."""
 
     esef: UUID | None
     eodhd: UUID | None
     currency: str | None = None
+    quote_unit: Decimal = Decimal(1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1714,8 +1734,46 @@ class SourceRule:
 
 
 @dataclass(frozen=True, slots=True)
+class CalculationCurrency:
+    """De rekenvaluta van een dossier (besluit valuta): de valuta van het geconsolideerde
+    balanstotaal en jaarresultaat in de ESEF-filing van het nieuwste boekjaar op de peildatum.
+    `currency` is None als die ongelijk zijn of het bewijs ontbreekt (onbekend); `year` is het
+    label van dat boekjaar, None zonder ESEF-boekjaar."""
+
+    currency: str | None
+    year: str | None
+    source: str = "ESEF"
+
+
+@dataclass(frozen=True, slots=True)
+class ExchangeRate:
+    """Eén dagkoers van de wisselkoers: één eenheid noteringsvaluta in rekenvaluta, met de
+    handelsdag (FX-datum) en de EODHD-levering."""
+
+    on_date: date
+    rate: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotCurrency:
+    """Valuta van een snapshot (spec 11): de rekenvaluta met jaar en bron, de valuta en
+    koerseenheid van de slotkoersnotering, en bij een valutaverschil de dagelijkse
+    wisselkoers (`{noteringsvaluta}{rekenvaluta}.FOREX`) uit één EODHD-levering. `rates` is
+    leeg zonder valutaverschil of zonder geïmporteerde wisselkoers."""
+
+    calculation: CalculationCurrency
+    listing_currency: str | None
+    quote_unit: Decimal
+    pair: str | None = None
+    delivery_id: UUID | None = None
+    rates: tuple[ExchangeRate, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Snapshot:
-    """Een onveranderlijk snapshot met de opgenomen waarden en de volledigheidscontrole."""
+    """Een onveranderlijk snapshot met de opgenomen waarden en de volledigheidscontrole.
+    `currency` ontbreekt bij een snapshot van vóór spec 11: dat rekent in de valuta van zijn
+    slotkoers, met koerseenheid 1."""
 
     id: UUID
     company_id: UUID
@@ -1725,6 +1783,7 @@ class Snapshot:
     values: tuple[SnapshotValue, ...]
     completeness: CompletenessResult
     rule: SourceRule | None = None
+    currency: SnapshotCurrency | None = None
 
     @property
     def outcome(self) -> CompletenessOutcome:
