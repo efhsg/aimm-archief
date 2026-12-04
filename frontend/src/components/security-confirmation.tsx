@@ -384,7 +384,8 @@ export function SecurityConfirmation({ securityId, identity = "", visit = 0, wit
     // De actuele indeling van de API; een open blok verhuist mee en houdt zijn invoer (`draft`).
     const visible = rows.filter((row) => {
       if (shown === "alles") return true;
-      if (shown === "aandacht") return row.attention !== null;
+      // Ook een regel die alleen een wachtreden heeft (`wait`): die zegt waarom het begrip wacht.
+      if (shown === "aandacht") return row.attention !== null || row.wait !== null;
       return row.period?.kind === "boekjaar" && `jaar|${row.period.label}` === shown;
     });
     const visibleKeys = new Set(visible.map(rowKey));
