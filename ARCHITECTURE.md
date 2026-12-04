@@ -277,6 +277,9 @@ netwerk. Zie [gebruik](README.md#gedeponeerde-rapportages-esef-import).
 `completeness.py` de volledigheidscontrole (F2.7): beide rekenkern zonder opslag of netwerk,
 met publieke typen in `contracts.py`. De controle krijgt boekjaren en waarnemingen als
 gewone waarden en geeft per begrip en periode beschikbaar, ontbrekend, conflicterend of ongeldig.
+`FIGURE_READ_VERSION` in `figures.py` is de leesversie van de figure-run: wie de leescode
+wijzigt, verhoogt dat getal, zoals `CATALOG_VERSION` bij de catalogus. Elke run legt beide vast;
+`aimm cijfers bijwerken` (in `release.sh`) leest elk document zonder run `gereed` onder beide.
 
 Boekjaren en bevestiging (F2.9, kalender-weg): er is geen opgeslagen kalender.
 `derive_fiscal_years` (puur) leidt de boekjaren af uit de periodes van de ESEF-filings in de

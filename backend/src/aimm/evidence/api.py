@@ -235,7 +235,13 @@ from aimm.evidence.contracts import (
     TextExtractionError,
     WebPage,
 )
-from aimm.evidence.figures import check_cells, figure_parts, merge_readings, most_precise
+from aimm.evidence.figures import (
+    FIGURE_READ_VERSION,
+    check_cells,
+    figure_parts,
+    merge_readings,
+    most_precise,
+)
 from aimm.evidence.html_text import (
     HTML_EXTRACTOR,
     HTML_EXTRACTOR_VERSION,
@@ -624,22 +630,25 @@ class _EvidenceStore(Protocol):
         """De tekst per pagina of passage van de laatste extractie, op volgorde."""
         ...
 
-    def start_figure_run(
+    def start_figure_run(  # noqa: PLR0913, PLR0917 — elke versie is een argument
         self,
         document_id: UUID,
         run_id: UUID,
         provider: FigureProvider,
         catalog_version: int,
+        read_version: int,
         now: datetime,
     ) -> FigureRun:
-        """Een nieuwe run op `bezig` met zijn provider en catalogusversie; een andere lopende
-        run van dit document wordt `mislukt` (ingehaald). De aanroeper houdt de exclusieve
-        documentlock (`lock_document`)."""
+        """Een nieuwe run op `bezig` met zijn provider, catalogusversie en leesversie; een
+        andere lopende run van dit document wordt `mislukt` (ingehaald). De aanroeper houdt de
+        exclusieve documentlock (`lock_document`)."""
         ...
 
-    def figure_run_versions(self, security_id: UUID) -> frozenset[tuple[UUID, str, int | None]]:
-        """Per figure-run van dit aandeel: document, status en catalogusversie (None bij een
-        run van vóór de versie)."""
+    def figure_run_versions(
+        self, security_id: UUID
+    ) -> frozenset[tuple[UUID, str, int | None, int]]:
+        """Per figure-run van dit aandeel: document, status, catalogusversie (None bij een
+        run van vóór de versie) en leesversie."""
         ...
 
     def open_figure_run(self, document_id: UUID, run_id: UUID) -> FigureRun | None:
@@ -658,9 +667,9 @@ class _EvidenceStore(Protocol):
 
     def outdated_figures(self, document_id: UUID, run_id: UUID) -> frozenset[UUID]:
         """De automatische waarnemingen van dit document die alleen onder een oudere
-        catalogusversie dan run `run_id` gelezen zijn: hun eigen run en elke run die haar
-        identiek opnieuw leverde, hebben een lagere versie of geen versie (van vóór de
-        vastlegging)."""
+        catalogusversie of leesversie dan run `run_id` gelezen zijn: de hoogste versie van hun
+        eigen run en van elke run die haar identiek opnieuw leverde, is lager (een run zonder
+        catalogusversie, van vóór de vastlegging, telt als 0)."""
         ...
 
     def redeliver_figure(self, observation_id: UUID, run_id: UUID) -> None:
@@ -879,12 +888,16 @@ def find_reports(
 
 
 def outdated_figure_documents(
-    documents: Iterable[Document], runs: Iterable[tuple[UUID, str, int | None]]
+    documents: Iterable[Document], runs: Iterable[tuple[UUID, str, int | None, int]]
 ) -> tuple[UUID, ...]:
     """De verouderde documenten: actief, jaarverslag of kwartaalbericht, en zonder figure-run
-    op `gereed` onder de huidige `CATALOG_VERSION`. `runs` geeft per run document, status en
-    catalogusversie."""
-    ready = {d for d, status, version in runs if status == "gereed" and version == CATALOG_VERSION}
+    op `gereed` onder de huidige `CATALOG_VERSION` én de huidige `FIGURE_READ_VERSION`. `runs`
+    geeft per run document, status, catalogusversie en leesversie."""
+    ready = {
+        d
+        for d, status, catalog, read in runs
+        if status == "gereed" and catalog == CATALOG_VERSION and read == FIGURE_READ_VERSION
+    }
     return tuple(
         d.id
         for d in documents
@@ -3056,29 +3069,15 @@ class Evidence:
             raise InvalidDocumentError(
                 "Cijfers lezen kan alleen bij een jaarverslag of kwartaalbericht"
             )
-        return self._store.start_figure_run(document_id, uuid4(), provider, CATALOG_VERSION, now)
-
-    def start_all_figure_runs(
-        self, security_id: UUID, provider: FigureProvider, now: datetime
-    ) -> tuple[FigureRun, ...]:
-        """Alle cijfers opnieuw lezen (lease-definitie): een nieuwe figure-run voor elk
-        jaarverslag en kwartaalbericht van dit aandeel, ook als het document is ingetrokken.
-        Het actuele brontype en bestaan beslissen onder de exclusieve documentlock."""
-        started: list[FigureRun] = []
-        for listed in self._store.documents(security_id):
-            document = self._store.lock_document(security_id, listed.id, exclusive=True)
-            if document is None or document.source_type not in FIGURE_SOURCE_TYPES:
-                continue
-            started.append(
-                self._store.start_figure_run(document.id, uuid4(), provider, CATALOG_VERSION, now)
-            )
-        return tuple(started)
+        return self._store.start_figure_run(
+            document_id, uuid4(), provider, CATALOG_VERSION, FIGURE_READ_VERSION, now
+        )
 
     def start_outdated_figure_runs(
         self, security_id: UUID, provider: FigureProvider, now: datetime
     ) -> tuple[FigureRun, ...]:
-        """Cijfers bijwerken na een nieuwe catalogusversie: een figure-run voor elk verouderd
-        document van dit aandeel (`outdated_figure_documents`), onder de exclusieve
+        """Cijfers bijwerken na een nieuwe catalogus- of leesversie: een figure-run voor elk
+        verouderd document van dit aandeel (`outdated_figure_documents`), onder de exclusieve
         documentlock; daaronder beslissen het document en zijn runs opnieuw gelezen."""
         runs = self._store.figure_run_versions(security_id)
         started: list[FigureRun] = []
@@ -3089,7 +3088,9 @@ class Evidence:
             ):
                 continue
             started.append(
-                self._store.start_figure_run(document.id, uuid4(), provider, CATALOG_VERSION, now)
+                self._store.start_figure_run(
+                    document.id, uuid4(), provider, CATALOG_VERSION, FIGURE_READ_VERSION, now
+                )
             )
         return tuple(started)
 

@@ -1,20 +1,19 @@
-"""Cijfers uit documenten (documentcijfers) tegen PostgreSQL, met een testlezer in plaats van
-de Codex CLI.
+"""Cijfers uit documenten (documentcijfers) tegen PostgreSQL, met een testlezer in plaats van de
+Codex CLI.
 
 Risico's: een herleesrun die een waarde intrekt die ze niet vervangt (onder dezelfde
-catalogusversie), een oude automatische waarde die na een nieuwe catalogusversie blijft
-tellen of door een keuze blijft staan, een keuze die mee wordt ingetrokken, een handmatige
-waarneming of een identiek opnieuw geleverde waarde die mee wordt ingetrokken, een
-automatische waarneming die met de hand wordt ingetrokken, "Alle cijfers opnieuw lezen" dat
-een ander document leest, een ongeldige start of een teruggedraaide start bij een
-gelijktijdige documentwijziging, een ingehaalde run die het model toch aanroept of toch
-schrijft, een run van een vorig proces die na een herstart blijft blokkeren, een ingetrokken
-rapport of een intussen als presentatie gecorrigeerd document dat toch cijfers levert, twee
-actieve automatische waarden voor één combinatie, bewijs dat met een nieuwe tekstextractie
-verandert, een mislukte run die waarnemingen wijzigt of een 500 geeft, en een
-waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen. Bij cijfers bijwerken
-(bugfix 01): een run voor een document dat al onder de huidige catalogusversie is gelezen, of
-een start zonder `AIMM_AI_PROVIDER`.
+catalogusversie), een oude automatische waarde die na een nieuwe catalogusversie blijft tellen of
+door een keuze blijft staan, een keuze die mee wordt ingetrokken, een handmatige waarneming of een
+identiek opnieuw geleverde waarde die mee wordt ingetrokken, een automatische waarneming die met de
+hand wordt ingetrokken, een niet opnieuw geleverde waarde die na een hogere leesversie blijft tellen
+(spec 38), een ongeldige start of een teruggedraaide start bij een gelijktijdige documentwijziging,
+een ingehaalde run die het model toch aanroept of toch schrijft, een run van een vorig proces die na
+een herstart blijft blokkeren, een ingetrokken rapport of een intussen als presentatie gecorrigeerd
+document dat toch cijfers levert, twee actieve automatische waarden voor één combinatie, bewijs dat
+met een nieuwe tekstextractie verandert, een mislukte run die waarnemingen wijzigt of een 500 geeft,
+en een waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen. Bij cijfers bijwerken
+(bugfix 01): een run voor een document dat al onder de huidige catalogusversie is gelezen, of een
+start zonder `AIMM_AI_PROVIDER`.
 """
 
 from collections.abc import Iterator
@@ -38,7 +37,9 @@ from aimm.evidence.contracts import (
     FigureRequest,
     FigureRun,
     ManualObservation,
+    ObservationInput,
 )
+from aimm.evidence.figures import FIGURE_READ_VERSION
 
 pytestmark = pytest.mark.integration
 
@@ -120,8 +121,8 @@ def _reread(client: TestClient, security_id: UUID, document_id: str) -> None:
     assert response.status_code == 202, response.text
 
 
-def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schrijft_niet(
-    runtime: Runtime, client: TestClient, reader: ScriptedReader
+def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schrijft_niet(  # noqa: PLR0915 — één tijdlijn
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     security_id = _security(runtime)
     _calendar(runtime, security_id)
@@ -190,6 +191,40 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
     assert _automatic(runtime, security_id) == before
     assert len(reader.requests) == asked  # R3-F4: geen modelbeurt voor een ingehaalde run
 
+    # Spec 38: een run onder een hogere leesversie trekt een niet opnieuw geleverde
+    # automatische waarde in; een identiek geleverde en een handmatige waarneming blijven.
+    reader.script.append(_values(_lease(), _lease("leaseaflossingen")))
+    lease_id = _upload(client, security_id, _LEASE_TEXT)
+    read = {
+        o.concept: o for o in _automatic(runtime, security_id) if o.document_id == UUID(lease_id)
+    }
+    manual = use_cases.record_observation(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ObservationInput("netto_omzet", "2025", "1234000000", "EUR", UUID(lease_id), 2, "proef"),
+        datetime.now(UTC),
+        marktbegrip_lock=runtime.marktbegrip_lock,
+    )
+    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    reader.script.append(_values(_lease()))
+    _reread(client, security_id, lease_id)
+    assert _figures(client, security_id, lease_id)["status"] == "gereed"
+    assert {(q.concept, q.period) for q in reader.requests[-1].questions} >= {
+        ("leasebetalingen", "2025"),
+        ("leaseaflossingen", "2025"),
+    }
+    after = {o.id: o for o in _automatic(runtime, security_id)}
+    assert after[read["leasebetalingen"].id] == read["leasebetalingen"]
+    assert after[read["leaseaflossingen"].id].withdrawal_reason == (
+        "vervangen na nieuwe catalogusversie"
+    )
+    assert after[new.id].withdrawn_at is None  # een ander document blijft buiten deze run
+    company_id = use_cases.get_security(runtime.securities, security_id).company_id
+    with runtime.evidence() as evidence:
+        (kept,) = [o for o in evidence.manual_observations(company_id) if o.id == manual.id]
+    assert kept == manual
+
 
 _LEASE_TEXT = (
     "Koninklijke Ahold Delhaize N.V., jaarverslag, synthetisch.\n\n€ million            Q1 2025\n"
@@ -197,9 +232,9 @@ _LEASE_TEXT = (
 ).encode()
 
 
-def _lease() -> FigureProposal:
+def _lease(concept: str = "leasebetalingen") -> FigureProposal:
     return FigureProposal(
-        "leasebetalingen",
+        concept,
         "2025",
         2,
         "Repayment of lease liabilities",

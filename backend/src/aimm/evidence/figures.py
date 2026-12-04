@@ -76,6 +76,10 @@ CURRENCY_SYMBOLS: dict[str, tuple[str, ...]] = {
     "PLN": ("zł",),
     "CHF": ("Fr.",),
 }
+# Wie de leescode wijzigt (`figures.py`, `adapters/figure_prompt.py`, de figure-lezers in
+# `adapters/codex.py` en `adapters/claude.py`, `figure_request`, `record_figure_run` en
+# `_figure_values` in `evidence/api.py`, en hun hulpfuncties), verhoogt dit getal.
+FIGURE_READ_VERSION = 1
 _ISO = re.compile(r"[A-Z]{3}")
 _MINUS = ("-", "\u2212", "\u2013")  # koppelteken-min, wiskundige min en en-dash
 _APOSTROPHES = "'\u2019"

@@ -20,7 +20,6 @@ import {
   setDocumentSource,
   SOURCE_TYPES,
   startExtraction,
-  startAllFigures,
   startFigures,
   startReportSearch,
   type DocumentActualiteit,
@@ -820,16 +819,6 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
       });
   }
 
-  function readAllFigures() {
-    if (busy || readingFigures) return;
-    run("Alle cijfers opnieuw lezen…", (signal) => startAllFigures(securityId, signal), (runs) => {
-      setReload((value) => value + 1);
-      return runs.length === 1
-        ? "Cijfers lezen is gestart voor 1 document."
-        : `Cijfers lezen is gestart voor ${runs.length} documenten, na elkaar.`;
-    });
-  }
-
   // Na Verwijderen: de statusregel met uitkomst en reden; een verwijderd document sluit met
   // zijn brontypeformulier, en de lijst ververst.
   function removed(document: DocumentInfo, message: string, deleted: boolean) {
@@ -1060,13 +1049,6 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
               </span>
             ))}
           </p>
-        )}
-        {ready && ready.documents.some(readsFigures) && (
-          <div className="card-note card-foot">
-            <span />
-            <button type="button" className="btn-sm" onClick={readAllFigures} disabled={busy || readingFigures}>
-              Alle cijfers opnieuw lezen</button>
-          </div>
         )}
       </section>
       {historicalOpen && historical.status === "error" && (

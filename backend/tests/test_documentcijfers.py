@@ -13,7 +13,7 @@ opnieuw wordt gelezen, of een ingetrokken document of ander brontype dat toch wo
 import json
 import subprocess
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -25,16 +25,23 @@ from codex_samples import bundled
 from aimm.evidence.adapters.claude import ClaudeFigureReader
 from aimm.evidence.adapters.codex import CodexFigureReader, reading
 from aimm.evidence.adapters.figure_prompt import SCHEMA, prompt
-from aimm.evidence.api import read_in_parts
-from aimm.evidence.catalog import CATALOG
+from aimm.evidence.api import outdated_figure_documents, read_in_parts
+from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.contracts import (
+    Document,
     FigureCell,
     FigureProposal,
     FigureQuestion,
     FigureReading,
     FigureRequest,
 )
-from aimm.evidence.figures import check_cells, check_figure, most_precise, shown_number
+from aimm.evidence.figures import (
+    FIGURE_READ_VERSION,
+    check_cells,
+    check_figure,
+    most_precise,
+    shown_number,
+)
 
 _CONCEPTS = {c.key: c for c in CATALOG}
 _NON_NEGATIVE = _CONCEPTS["netto_omzet"]
@@ -581,3 +588,24 @@ def test_afgerond_en_exact_geeft_de_preciezste_waarde(
     found = most_precise([(f.value, f.rounding) for f in checked if not isinstance(f, str)])
 
     assert found == expected
+
+
+# --- Leesversie (spec 38) ------------------------------------------------------------------
+
+
+def test_een_lagere_leesversie_maakt_een_gelezen_document_verouderd() -> None:
+    document = Document(
+        uuid4(),
+        uuid4(),
+        "q4.pdf",
+        "application/pdf",
+        1,
+        "0" * 64,
+        datetime(2026, 12, 4, tzinfo=UTC),
+        "kwartaalbericht",
+        None,
+    )
+    current = (document.id, "gereed", CATALOG_VERSION, FIGURE_READ_VERSION)
+    older = (document.id, "gereed", CATALOG_VERSION, FIGURE_READ_VERSION - 1)
+    assert outdated_figure_documents((document,), (current,)) == ()
+    assert outdated_figure_documents((document,), (older,)) == (document.id,)

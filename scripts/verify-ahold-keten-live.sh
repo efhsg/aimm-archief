@@ -68,7 +68,7 @@ usd             ja  18-analysescherm,analysescherm-ruwe-weergave,06-modelzone-ge
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
 web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
 documentverwijderen ja document-volledig-verwijderen,05-tegenhouderlabels                 -
-documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten,37-bevestiging-waarop-een-begrip-wacht -
+documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten,37-bevestiging-waarop-een-begrip-wacht,38-leesversie-documentcijfers -
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
@@ -1076,6 +1076,46 @@ PYTHON
         dc exec -T api python - "$security_id" $basis_urls <"$scratch/documententaak.py"
     }
     must documententaak
+
+    begin "Leesversie: elke figure-run gereed van Ahold onder de huidige leesversie, geen Q4-bericht verouderd"
+    # Spec 38: alleen lezen, geen run starten.
+    db_sql "SELECT coalesce(json_agg(json_build_array(f.document_id, f.status, f.catalog_version, f.read_version)), '[]')
+        FROM evidence.figure_runs f JOIN evidence.documents d ON d.id = f.document_id
+        WHERE d.security_id = '$security_id'"
+    cp "$out" "$scratch/leesversie-runs.json"
+    cat >"$scratch/leesversie.py" <<'PYTHON'
+import json, sys
+from uuid import UUID
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.evidence.api import outdated_figure_documents
+from aimm.evidence.figures import FIGURE_READ_VERSION
+
+security_id = UUID(sys.argv[1])
+runs = [(UUID(d), status, catalog, read) for d, status, catalog, read in json.loads(sys.argv[2])]
+urls = set(sys.argv[3:])
+ready = [run for run in runs if run[1] == "gereed"]
+assert ready, "geen figure-run gereed"
+other = [run for run in ready if run[3] != FIGURE_READ_VERSION]
+assert not other, other
+runtime = Runtime(load_settings())
+documents = use_cases.list_documents(runtime.securities, runtime.evidence, security_id)
+runtime.dispose()
+basis = [d for d in documents if any(o.requested_url in urls for o in d.origins)]
+assert len(basis) == 5, [d.filename for d in basis]
+outdated = set(outdated_figure_documents(documents, runs)) & {d.id for d in basis}
+assert not outdated, sorted(d.filename for d in basis if d.id in outdated)
+print("LEESVERSIE", FIGURE_READ_VERSION, f"{len(ready)} runs gereed, 0 van 5 Q4-berichten verouderd",
+      flush=True)
+PYTHON
+    leesversie() {
+        # shellcheck disable=SC2086 # één URL per woord
+        dc exec -T api python - "$security_id" "$(cat "$scratch/leesversie-runs.json")" $basis_urls \
+            <"$scratch/leesversie.py"
+    }
+    must leesversie
+    expect "0 van 5 Q4-berichten verouderd"
 }
 
 stap_ouderrun() {
