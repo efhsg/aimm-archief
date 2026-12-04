@@ -104,3 +104,49 @@ voor elke waarde die Compose interpoleert, ook de EODHD-sleutel en het Claude-to
 **Bewijs.** `expect_contract` controleert daarna dat geen van de synthetische waarden (EODHD-sleutel, token,
 contactadres) in `$out` staat; met de oude code faalt die controle in de stap met `$name_b`, waar de `.env` het
 synthetische adres bevat. `sh -n` op het script is in orde; het script zelf is niet gedraaid.
+
+<!-- promptmanager-loop-run-trace run=315 -->
+### Runspoor looprun #315
+
+Dit runspoor vat het opgeslagen bewijs van looprun #315 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 315
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-315-sec-user-agent` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `6ad846c12c6e`, spec `416ece1c9c3b`
+
+#### Release
+
+- Releasecommit: `0111a8a440cb`
+- Mergecommit: `85640afbaa72`
+- Gedeployde commit: `85640afbaa72`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-compose-setup.sh`
+- Testdienst hergebruikt van item #5750 (basis `77d69bed1838`): `docker compose run --build --rm test`, `sh scripts/verify-1b.sh`, `sh scripts/verify-test-databases.sh`, `sh scripts/verify-deploy.sh`
+- Opdracht `sh scripts/check.sh 77d69bed1838b8506a07ae12a8e4a5753ff3ceef`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6ad846c12c6e`, spec `416ece1c9c3b`
+- Opdracht `sh scripts/verify-compose-setup.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6ad846c12c6e`, spec `416ece1c9c3b`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `6e44c3c8e014`, spec `416ece1c9c3b`, bevindingen: 1
+  - hoog: Een geldig AIMM\_CONTACT moet buiten artifacts/ blijven, maar een proef met het synthetische adres bevestigt dat docker compose config het adres onbewerkt uitvoert en expect\_contract schrijft die uitvoer naar artifacts/.\*.out, ook als een geëxporteerd contactadres de testwaarde overschrijft.
+  - Tegelijk met de controles (item #5750): controles green in 148 s, review in 145 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `6ad846c12c6e`, spec `416ece1c9c3b`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #5757): controles green in 8 s, review in 39 s
+
+#### Acceptatieproeven
+
+- Versie `0111a8a440cb`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-04 17:29:14: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
