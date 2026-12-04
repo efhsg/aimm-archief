@@ -119,3 +119,55 @@ de kop en rij uit het rapport als één PDF-pagina (`html=False`) wordt afgeweze
 '199.1' staan niet samen op één regel van die pagina", en `Lease liabilities 199.1` als HTML-passage direct onder
 de tabelkop wordt afgewezen op "kolomkop '2022' staat niet op die pagina". Met `figures.py` van de vorige
 bouw falen beide gevallen (2 gefaald, 2 geslaagd); met de herstelde versie slagen alle vier. Ruff (check en format) en mypy op `figures.py`, `api.py` en de testmodule zijn groen.
+
+<!-- promptmanager-loop-run-trace run=321 -->
+### Runspoor looprun #321
+
+Dit runspoor vat het opgeslagen bewijs van looprun #321 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 321
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-321-html-tabelcijfers` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `35f911b38b7b`, spec `c246cc538b6b`
+
+#### Release
+
+- Releasecommit: `fd88a5223254`
+- Mergecommit: `523ac33cc444`
+- Gedeployde commit: `523ac33cc444`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #5964 (basis `6106d9fc6135`): geen
+- Opdracht `sh scripts/check.sh 6106d9fc61357b601d28f32837731d124eb4201d`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `35f911b38b7b`, spec `c246cc538b6b`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_url_integration.py tests/te…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `35f911b38b7b`, spec `c246cc538b6b`
+- Eerdere controlerondes: 1
+
+#### Hoofdbranch
+
+- Hoofdbranch `99fb698c0101` samengevoegd na de acceptatie: merge `fd88a5223254`
+- Controles op het samengevoegde resultaat (item #5978): overgenomen van item #5971, de hoofdbranch bracht alleen Markdown
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `92a646fbd478`, spec `c246cc538b6b`, bevindingen: 2
+  - hoog: De nieuwe celscheiding geldt ook voor PDF en platte tekst, waardoor de rij ‘Lease liabilities | 166.9 | | | 199.1 |’ met de kop op dezelfde pagina nu 199.100.000 EUR oplevert terwijl de startversie het voorstel afwees op de celgrens en het rapport ongewijzigde controle vereist.
+  - hoog: De reparatie verruimt de broncontrole ook voor HTML-passages zonder ‘ | ’, waardoor ‘Lease liabilities 199.1’ direct onder de tabelkop uit het rapport 199.100.000 EUR oplevert terwijl de bestaande controle de kolomkop op de geciteerde passage mist en het rapport deze passages buiten de fix houdt.
+  - Tegelijk met de controles (item #5964): controles green in 78 s, review in 194 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `35f911b38b7b`, spec `c246cc538b6b`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #5971): controles green in 105 s, review in 33 s
+
+#### Acceptatieproeven
+
+- Versie `473b4aee7fbf`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-05 00:27:46: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
