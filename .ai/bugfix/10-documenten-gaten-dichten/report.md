@@ -78,7 +78,9 @@ Volgens [design.md](design.md):
    Overige documenten. Cellen: ✓ (document; knop van minstens 32 × 32 px die de lezer opent), "!"
    (uitzondering, err-kleuren, ook een knop), "…" (bezig, info-kleuren, ook een knop), ✕ (ontbreekt,
    err-kleuren), leeg (niet gevraagd). Elke cel heeft een toegankelijke naam met soort, periode en
-   toestand. Geen legenda. `.period-grid` vervalt; op 375 px scrollen pagina en raster niet.
+   toestand. Geen legenda; een cel met "!" of "…" krijgt daarom een `title` met de uitzondering in gewone
+   taal ("{Soort} {label}: cijfers lezen mislukt", "…: uitlezen mislukt", "…: geen tekst", "…: extractie
+   bezig", "…: wordt gelezen"), en de regel onder het antwoordblok noemt dezelfde soort en periode. `.period-grid` vervalt; op 375 px scrollen pagina en raster niet.
 5. **Weg van de pagina.** De antwoordzin van 09, de aparte oorzaakregels voor open perioden en de legenda.
    **Alle cijfers opnieuw lezen** blijft als secundaire knop onderaan de kaart: na een release die de leescode
    wijzigt zonder nieuwe catalogusversie leest alleen die knop alle documenten opnieuw. Overige documenten,

@@ -21,7 +21,8 @@ Eén kaart "Documenten":
 
 1. Kaartkop: "Documenten" en **Document toevoegen** (secundair)
 2. Antwoordblok
-3. Uitzonderingen (alleen bij een mislukte figure-run of extractie, zoals in 09)
+3. Uitzonderingen (alleen bij een mislukte figure-run of extractie, zoals in 09; de regel begint met soort en
+   periode, zoals de `title` van de cel)
 4. Raster
 5. Overige documenten (één regel, zoals in 09)
 6. Voet (`card-note`): rechts **Alle cijfers opnieuw lezen** (secundair, `btn-sm`), alleen als er een
@@ -53,10 +54,11 @@ gevraagde of gedekte periode (oud naar nieuw). Rijen: "Jaarverslag", "Kwartaal 1
 | Toestand | Cel |
 |---|---|
 | Document | `.mark` "✓" in de ok-kleuren, in een knop van minstens 32 × 32 px zonder eigen achtergrond; naam "{Jaarverslag \| Kwartaalbericht} {label} openen". Het open document krijgt de focusring |
-| Uitzondering | `.mark` "!" in de err-kleuren, ook een knop; naam "… openen, uitzondering" |
-| Bezig | `.mark` "…" in de info-kleuren, ook een knop; naam "… openen, bezig" |
+| Uitzondering | `.mark` "!" in de err-kleuren, ook een knop; naam en `title` "{Soort} {label}: {cijfers lezen mislukt \| uitlezen mislukt \| geen tekst}" |
+| Bezig | `.mark` "…" in de info-kleuren, ook een knop; naam en `title` "{Soort} {label}: {extractie bezig \| wordt gelezen}" |
 | Ontbreekt | `.mark` "✕" in de err-kleuren; naam "{Jaarverslag \| Kwartaalbericht} {label} ontbreekt" |
 | Niet gevraagd | Leeg; verborgen tekst "niet gevraagd" |
 
 Geen legenda. Op een telefoon gelden de regels van Dekking: geen vaste kolombreedte, 2 px
-zijruimte, kleine jaarkoppen.
+zijruimte, kleine jaarkoppen, en de laatste kolom houdt rechts 12 px ruimte tot de kaartrand (gemeten op de
+artboards: op 375 px is het raster 341 px breed zonder overloop).
