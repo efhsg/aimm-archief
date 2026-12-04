@@ -16,8 +16,8 @@ sommen van cellen) leest alleen die knop alle documenten opnieuw.
 
 ## Resultaat
 
-1. **Leesversie.** `FIGURE_READ_VERSION = 1` in `backend/src/aimm/evidence/figures.py`, met erboven één regel
-   commentaar: wie de leescode wijzigt (`figures.py`, `adapters/figure_prompt.py`, de figure-lezers in
+1. **Leesversie.** `FIGURE_READ_VERSION = 1` in `backend/src/aimm/evidence/figures.py`, met erboven één
+   commentaarzin: wie de leescode wijzigt (`figures.py`, `adapters/figure_prompt.py`, de figure-lezers in
    `adapters/codex.py` en `adapters/claude.py`, `figure_request`, `record_figure_run` en `_figure_values` in
    `evidence/api.py`, en hun hulpfuncties), verhoogt dit getal. `ARCHITECTURE.md` noemt de regel één keer bij
    Evidence.
@@ -55,7 +55,7 @@ sommen van cellen) leest alleen die knop alle documenten opnieuw.
 
 ## Beoordeelbare acceptatie
 
-De commentaarregel bij `FIGURE_READ_VERSION` noemt precies de bestanden en functies uit resultaat 1.
+De commentaarzin bij `FIGURE_READ_VERSION` noemt precies de bestanden en functies uit resultaat 1.
 
 ## Beschermde invarianten
 
