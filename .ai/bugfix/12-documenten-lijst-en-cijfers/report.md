@@ -85,3 +85,30 @@ Volgens [design.md](design.md):
 
 Een nieuwe API-route of een nieuw API-veld; de lezer zelf; Bevestiging; de cijferlezing uit HTML (bugfix
 `html-tabelcijfers`); de namen in de API, de CLI en de code (`report-searches`).
+
+## Reparatie
+
+**Oorzaak:** zoals onder Oorzaak: de schermteksten volgden de taaknaam "Rapporten zoeken"; de documenten zelf
+stonden alleen verspreid over raster en Overige documenten; `exception()` kende geen figure-run die `gereed` is met
+0 aangenomen en ≥ 1 afgewezen.
+
+**Wijziging** (`frontend/src/components/security-documents.tsx`):
+
+1. Schermteksten, Te doen en de bevestigingsvraag zeggen documenten en ophalen: **Documenten ophalen**,
+   **Opnieuw ophalen**, "Nog geen documenten opgehaald.", "Documenten ophalen mislukt: {reden}.", "Documenten
+   ophalen starten…", "{Provider} zoekt documenten…". API- en codenamen blijven.
+2. `noneAccepted()` geeft het aantal afgewezen waarden bij een actief document waarvan de laatste figure-run
+   `gereed` is met 0 aangenomen; `exception()` maakt daarvan "!" met "geen waarde aangenomen ({r} afgewezen)".
+   De uitzonderingenlijst krijgt per zo'n document de regel met **Openen** (opent de lezer). `failures()` en dus
+   Te doen blijven ongewijzigd.
+3. De Fold heet **Alle documenten** met "{n} documenten" (`count`, enkelvoud bij 1). Onder het zoekveld staat
+   een tabel in een `table-box` (`allDocuments()`: nieuwste periode-einde eerst, dan op bestandsnaam; zonder
+   periode achteraan), met naam als link naar de lezer, badge `ingetrokken`, soort, perioden in mono en
+   `figuresFound()`: de tekst van `figuresText()` zonder tijdstip; `figuresText()` gebruikt die nu zelf.
+4. `others` in `periodGrid()`, de regel Overige documenten en de CSS `.documents-others` zijn weg.
+
+`scripts/verify-ahold-keten-live.sh`: de tabelregel `documententaak` noemt nu ook map
+`12-documenten-lijst-en-cijfers`; de stap zelf is ongewijzigd.
+
+**Bewijs:** geen nieuwe test (presentatie, zie Acceptatie). `tsc --noEmit` en `eslint` op
+`security-documents.tsx` gaven geen meldingen; `sh -n` op het verify-script slaagde. Er zijn geen tests gedraaid.
