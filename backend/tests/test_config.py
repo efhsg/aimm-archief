@@ -2,7 +2,12 @@
 
 import pytest
 
-from aimm.application.config import ConfigurationError, load_auth_settings, load_settings
+from aimm.application.config import (
+    ConfigurationError,
+    load_auth_settings,
+    load_contact,
+    load_settings,
+)
 
 
 def test_invalid_configuration_does_not_reveal_database_password() -> None:
@@ -29,3 +34,13 @@ def test_short_api_key_is_refused_without_revealing_it() -> None:
 
     assert "AIMM_API_KEY" in str(raised.value)
     assert "te-kort-geheim" not in str(raised.value)
+
+
+def test_contact_with_header_injection_is_refused_without_revealing_it() -> None:
+    assert load_contact({"AIMM_CONTACT": "admin@example.org"}) == "admin@example.org"
+
+    with pytest.raises(ConfigurationError) as raised:
+        load_contact({"AIMM_CONTACT": "admin@example.org\r\nX: y"})
+
+    assert "AIMM_CONTACT" in str(raised.value)
+    assert "example.org" not in str(raised.value)

@@ -147,6 +147,7 @@ class Runtime:
         figures: FigureReader | None = None,
         finder: ReportFinder | None = None,
         ai: AiSettings | None = None,
+        contact: str = "",
         advies: AdviesSchrijver | None = None,
         markt: AdviesSchrijver | None = None,
     ) -> None:
@@ -181,8 +182,8 @@ class Runtime:
         # rapportage-identiteit en expliciet importeren roepen die aan, buiten een transactie.
         self.reporting = reporting or EsefSource()
         # De webbron; alleen "document toevoegen vanaf URL" en "Rapporten zoeken" roepen die
-        # aan, buiten een transactie.
-        self.web_source = web or HttpWebSource()
+        # aan, buiten een transactie. Het contactadres (`AIMM_CONTACT`) staat in de User-Agent.
+        self.web_source = web or HttpWebSource(contact=contact)
         # Cijfers uit documenten: één beurt van de CLI van de gekozen provider per
         # figure-run, buiten een transactie (use_cases.run_figure_run); alleen de
         # paginatekst gaat mee.
