@@ -629,18 +629,48 @@ _ASML_2022_LEASES = (
 )
 
 
+_HEADER = _ASML_2022_LEASES[1]
+_ROW = _ASML_2022_LEASES[4]
+
+
 @pytest.mark.parametrize(
-    ("column", "expected"),
-    [("2022", Decimal(199_100_000)), ("2020", "kolomkop '2020' staat niet op die pagina")],
+    ("pages", "position", "html", "column", "expected"),
+    [
+        (_ASML_2022_LEASES, 5, True, "2022", Decimal(199_100_000)),
+        (_ASML_2022_LEASES, 5, True, "2020", "kolomkop '2020' staat niet op die pagina"),
+        # PDF of tekst: de celgrens blijft zoals hij was.
+        (
+            (_ASML_2022_LEASES[0], f"{_HEADER}\n{_ROW}"),
+            2,
+            False,
+            "2022",
+            "regellabel en getal '199.1' staan niet samen op één regel van die pagina",
+        ),
+        # HTML-passage zonder ` | `: geen tabelrij, de controle per passage blijft.
+        (
+            (_ASML_2022_LEASES[0], _HEADER, "Lease liabilities 199.1"),
+            3,
+            True,
+            "2022",
+            "kolomkop '2022' staat niet op die pagina",
+        ),
+    ],
 )
 def test_html_tabelrij_toetst_kop_schaal_en_valuta_tegen_haar_tabel(
-    column: str, expected: Decimal | str
+    pages: tuple[str, ...], position: int, html: bool, column: str, expected: Decimal | str
 ) -> None:
     proposal = FigureProposal(
-        "leaseverplichtingen", "2022", 5, "Lease liabilities", column, "199.1", 1_000_000, "EUR"
+        "leaseverplichtingen",
+        "2022",
+        position,
+        "Lease liabilities",
+        column,
+        "199.1",
+        1_000_000,
+        "EUR",
     )
 
-    checked = check_cells(proposal, _ASML_2022_LEASES, _CONCEPTS["leaseverplichtingen"], html=True)
+    checked = check_cells(proposal, pages, _CONCEPTS["leaseverplichtingen"], html=html)
 
     if isinstance(expected, str):
         assert checked == expected

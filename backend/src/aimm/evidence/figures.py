@@ -85,9 +85,11 @@ _MINUS = ("-", "\u2212", "\u2013")  # koppelteken-min, wiskundige min en en-dash
 _APOSTROPHES = "'\u2019"
 _SHAPE = re.compile(r"[0-9](?:[0-9,. " + _APOSTROPHES + r"]*[0-9])?")
 _GROUP = 3  # cijfers na een duizendtalscheiding
-# Celgrens in een ruwe regel: twee of meer witruimtes, of een of meer ` |` uit `html_passages`
-# (een lege HTML-cel scheidt ook), gevolgd door witruimte of het regeleinde.
-_CELL_BOUNDARY = re.compile(r"(?:\s+\|)+(?:\s+|$)|\s{2,}")
+# Celgrens in een ruwe regel: twee of meer witruimtes, of ` | ` uit `html_passages`.
+_CELL_BOUNDARY = re.compile(r"\s+\|\s+|\s{2,}")
+# Celgrens in een HTML-tabelrij (`_table`): ook een of meer ` |` (een lege HTML-cel scheidt
+# ook), gevolgd door witruimte of het regeleinde.
+_HTML_CELL_BOUNDARY = re.compile(r"(?:\s+\|)+(?:\s+|$)|\s{2,}")
 _FOOTNOTE = r"(?:[0-9¹²³⁴⁵⁶⁷⁸⁹⁰]{1,2}(?![0-9]))?"
 
 
@@ -171,7 +173,8 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
     achter het label telt niet mee); elk woord van de kolomkop staat op de pagina; bij een
     schaal boven 1 een schaalwoord van die schaal; bij een bedrag de ISO-code of een symbool
     van de valuta. Bij een niet-negatief begrip telt de absolute waarde. Met `context` (de
-    tabel van een HTML-rij, `_table`) gelden kolomkop, schaalwoord en valuta daartegen.
+    tabel van een HTML-tabelrij, `_table`) gelden kolomkop, schaalwoord en valuta daartegen
+    en scheidt ook een lege HTML-cel cellen (`_HTML_CELL_BOUNDARY`).
     """
     if proposal.scale not in FIGURE_SCALES:
         return f"schaal {proposal.scale} is niet 1, duizend, miljoen of miljard"
@@ -181,7 +184,8 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
     label, shown = normalize(proposal.label), normalize(proposal.shown)
     if not label:
         return "geen regellabel"
-    bound = _line_with(page, label, shown)
+    boundary = _CELL_BOUNDARY if context is None else _HTML_CELL_BOUNDARY
+    bound = _line_with(page, label, shown, boundary)
     if bound is None:
         return f"regellabel en getal {shown!r} staan niet samen op één regel van die pagina"
     line, number, cells = bound
@@ -209,7 +213,9 @@ def check_cells(
     positie 1); anders de reden, bij een som met de pagina van de cel. Elke getoonde cel telt
     hooguit één keer: een getoonde tekst telt op een gebonden tekstregel hooguit zo vaak als
     hij daar als cel na het label staat, welke kolomkop het model ook noemt. Bij een
-    HTML-document (`html`) gelden kolomkop, schaalwoord en valuta tegen de tabel (`_table`)."""
+    HTML-document (`html`) is een passage met ` | ` een tabelrij: daar gelden kolomkop,
+    schaalwoord en valuta tegen de tabel (`_table`) en scheidt een lege cel cellen. Andere
+    passages en documenten houden de controle per pagina."""
     cells = proposal.cells
     checked: list[tuple[FigureCell, CheckedFigure]] = []
     seen: Counter[tuple[int, str, str]] = Counter()
@@ -227,7 +233,7 @@ def check_cells(
             added=(),
         )
         index = cell.position - 1
-        context = _table(pages, index) if html else None
+        context = _table(pages, index) if html and " | " in pages[index] else None
         found = check_figure(one, pages[index], concept, context)
         if isinstance(found, str):
             return where + found
@@ -325,14 +331,17 @@ def _merged(
     )
 
 
-def _line_with(page: str, label: str, shown: str) -> tuple[str, ShownNumber, int] | None:
+def _line_with(
+    page: str, label: str, shown: str, boundary: re.Pattern[str]
+) -> tuple[str, ShownNumber, int] | None:
     """Bind aan een hele cel na het label, vóór normalisatie van de ruwe layoutregel.
 
-    Twee of meer witruimtes (ook tabs) en elke ` |` van `html_passages` (ook rond een lege
-    cel) scheiden cellen; één witruimteteken kan een duizendtalscheiding zijn. Alleen een
-    volledig geldig getal levert een waarde. De getaltekst moet mét teken of haakjes gelijk
-    zijn aan de cel (`(56)` past niet op `56`); het teken van de waarde komt uit die cel.
-    Geeft ook het aantal cellen na het label met die getaltekst.
+    `boundary` scheidt de cellen: `_CELL_BOUNDARY` (twee of meer witruimtes, ook tabs, en de
+    scheiding ` | ` van `html_passages`) of in een HTML-tabelrij `_HTML_CELL_BOUNDARY`; één
+    witruimteteken kan een duizendtalscheiding zijn. Alleen een volledig geldig getal levert
+    een waarde. De getaltekst moet mét teken of haakjes gelijk zijn aan de cel (`(56)` past
+    niet op `56`); het teken van de waarde komt uit die cel. Geeft ook het aantal cellen na
+    het label met die getaltekst.
     """
     words = r"(?:\s+\|\s+|\s+)".join(re.escape(word) for word in label.split(" "))
     head = re.compile(r"(?<!\w)" + words + _FOOTNOTE + r"(?![^\W\d_])")
@@ -343,7 +352,7 @@ def _line_with(page: str, label: str, shown: str) -> tuple[str, ShownNumber, int
             continue
         matches = [
             number
-            for cell in _CELL_BOUNDARY.split(raw[label_at.end() :])
+            for cell in boundary.split(raw[label_at.end() :])
             if (number := shown_number(cell)) is not None and _signed(cell) == wanted
         ]
         if matches:

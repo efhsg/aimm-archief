@@ -100,3 +100,22 @@ HTML in de kopregel van de tabel staan.
 niet op die pagina". Zonder de fix faalt het eerste geval op de celgrens. Ruff (check en format) en mypy op de
 gewijzigde Python-bestanden zijn groen; `sh -n` op het script is groen. Alleen deze nieuwe test is gedraaid (2
 geslaagd); het live-script is niet gedraaid.
+
+### Herstel R1-F1 en R1-F2
+
+**Geschonden regel.** Beide bevindingen schenden dezelfde regel: de verruimde controle geldt alleen voor
+HTML-tabelrijen (passages met ` | `). PDF, tekst en HTML-passages zonder ` | ` houden de controle van de
+startversie (Beschermde invarianten; Buiten deze opdracht).
+
+- **R1-F1.** De nieuwe celgrens gold voor elk document. Nu is `_CELL_BOUNDARY` terug zoals in de startversie, en de
+  nieuwe celgrens heet `_HTML_CELL_BOUNDARY`. `check_figure` gebruikt die alleen als het een `context` (tabel)
+  krijgt; `_line_with` krijgt de celgrens als argument.
+- **R1-F2.** `check_cells` gaf elke HTML-passage een tabel als context. Nu alleen een passage die zelf ` | `
+  bevat (`html and " | " in pages[index]`). Een HTML-passage zonder ` | ` wordt per passage getoetst, zoals
+  in de startversie.
+
+**Test.** `test_html_tabelrij_toetst_kop_schaal_en_valuta_tegen_haar_tabel` heeft twee gevallen erbij:
+de kop en rij uit het rapport als één PDF-pagina (`html=False`) wordt afgewezen op "regellabel en getal
+'199.1' staan niet samen op één regel van die pagina", en `Lease liabilities 199.1` als HTML-passage direct onder
+de tabelkop wordt afgewezen op "kolomkop '2022' staat niet op die pagina". Met `figures.py` van de vorige
+bouw falen beide gevallen (2 gefaald, 2 geslaagd); met de herstelde versie slagen alle vier. Ruff (check en format) en mypy op `figures.py`, `api.py` en de testmodule zijn groen.
