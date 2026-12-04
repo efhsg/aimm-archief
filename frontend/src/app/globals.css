@@ -1981,6 +1981,10 @@ button.link-danger:hover {
   vertical-align: middle;
 }
 
+.confirmation-table .cell-sub {
+  font-size: var(--fs-2);
+}
+
 .confirmation-table .counts {
   color: var(--text-2);
   font-size: var(--fs-2);

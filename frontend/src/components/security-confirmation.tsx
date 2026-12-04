@@ -6,6 +6,7 @@ import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ConceptLabel, conceptName, figure, type CoverageFacts, type PartReport, type TodoPoint,
 } from "@/components/dossier-overview";
+import { openCause, slot } from "@/components/security-documents";
 import { Badge, Loading, Question, formatDate, formatDateTime, groupDigits, type Ask } from "@/components/ui";
 
 import {
@@ -23,6 +24,7 @@ import {
   type DocumentInfo,
   type FilingCheck,
   type ObservationInfo,
+  type RowWait,
   type SourceValueInfo,
 } from "@/lib/api-client";
 
@@ -119,9 +121,47 @@ function valueKey(value: SourceValueInfo): string {
 
 // De leesweergave van het document op deze pagina of passage, in het dossier van het effect
 // van het document.
-function readerHref(observation: ObservationInfo, securityId: string): string {
+function readerHref(observation: Pick<ObservationInfo, "document_id" | "position">, securityId: string): string {
   const query = new URLSearchParams({ document: observation.document_id, positie: String(observation.position) });
   return `/aandelen/${encodeURIComponent(securityId)}?${query.toString()}`;
+}
+
+// Het document van een wacht zoals Documenten het noemt: soort en periode, of de bestandsnaam.
+function waitDocument(wait: RowWait): string {
+  const label = wait.document_label ?? "";
+  return wait.source_type && slot(label) ? `${wait.source_type} ${label}` : label;
+}
+
+// De korte regel in de Begripcel bij een begrip zonder documentwaarde (design.md).
+function waitLine(wait: RowWait): string {
+  switch (wait.kind) {
+    case "ontbreekt": return `Wacht op jaarverslag ${wait.label}`;
+    case "afgewezen": return `Afgewezen in ${waitDocument(wait)}`;
+    case "lezen": return `Wacht op cijfers uit ${waitDocument(wait)}`;
+    case "geen_waarde": return `Geen waarde in ${waitDocument(wait)}`;
+    case "niet_gezocht": return "Nog niet gezocht";
+  }
+}
+
+function capitalized(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+// Waarom het begrip wacht, in één zin met één link: naar Documenten of naar de pagina.
+function WaitNote({ wait, securityId }: { wait: RowWait; securityId: string }) {
+  const document = waitDocument(wait);
+  const page = wait.kind === "afgewezen" && wait.document_id !== null && wait.position !== null
+    ? { document_id: wait.document_id, position: wait.position } : null;
+  const sentence = {
+    ontbreekt: `Wacht op jaarverslag ${wait.label}: ${openCause({ candidate: wait.candidate })}.`,
+    afgewezen: `Gevonden in ${document}${page ? `, p. ${page.position}` : ""}, maar afgewezen: ${wait.reason ?? "onbekende reden"}.`,
+    lezen: `${capitalized(document)}: ${wait.reason ?? "nog niet gelezen"}.`,
+    geen_waarde: `${capitalized(document)} gelezen${wait.read_at ? ` op ${formatDateTime(wait.read_at)}` : ""}; geen waarde voor dit begrip.`,
+    niet_gezocht: `Nog geen document voor ${wait.label} gezocht.`,
+  }[wait.kind];
+  return <p className="muted">{sentence}{" "}
+    {page ? <Link href={readerHref(page, securityId)}>Pagina {page.position} openen</Link>
+      : <a href="#documenten">Naar Documenten</a>}</p>;
 }
 
 // De bestaande zin over volledigheid; ook Te doen in het overzicht gebruikt hem.
@@ -471,6 +511,7 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
     <tr hidden={!visible} aria-label={`${row.concept} ${where(row)}`}>
       <td>
         <ConceptLabel concept={row.concept} />{withYear && when(row) && <span> {when(row)}</span>}
+        {row.wait && <span className="cell-sub">{waitLine(row.wait)}</span>}
         <span className="phone-only phone-badge"> <Badge>{status}</Badge></span>
       </td>
       <td className="phone-hide"><Badge>{status}</Badge></td>
@@ -688,6 +729,7 @@ function RowFacts({ row, form, show, canObserve, onForm, securityId }: {
       )}
       {row.reason && <p className="muted">{row.reason}</p>}
       {row.attention && <p role="note"><strong>Aandacht nodig:</strong> {row.attention}</p>}
+      {row.wait && <WaitNote wait={row.wait} securityId={securityId} />}
       {row.blocked && <p className="muted">Controleblokkade: {row.blocked}</p>}
       {row.block_lifted && (
         <p className="muted">Controleblokkade opgeheven door een documentwaarde: {row.block_lifted}</p>

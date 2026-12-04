@@ -260,7 +260,7 @@ const ROWS = ["Jaarverslag", "Kwartaal 1", "Kwartaal 2", "Kwartaal 3", "Kwartaal
 type Period = DocumentInfo["periods"][number];
 
 // Jaar en rij uit het label: "2025" is een boekjaar (rij 0), "2025-Q2" kwartaal 2 van 2025.
-function slot(label: string): { year: number; row: number } | null {
+export function slot(label: string): { year: number; row: number } | null {
   const match = /^(\d{4})(?:-Q([1-4]))?$/.exec(label);
   return match ? { year: Number(match[1]), row: match[2] ? Number(match[2]) : 0 } : null;
 }
@@ -351,8 +351,9 @@ function reasonText(reason: string, url: string): string {
   return `${domain(url)} gaf foutcode ${code}`;
 }
 
-// Waarom een open periode geen document heeft, uit haar laatste kandidaat.
-function openCause(period: OpenPeriod): string {
+// Waarom een open periode geen document heeft, uit haar laatste kandidaat; ook Bevestiging
+// gebruikt deze woorden.
+export function openCause(period: Pick<OpenPeriod, "candidate">): string {
   const candidate = period.candidate;
   if (!candidate) return "niet gevonden";
   if (candidate.outcome === "toegevoegd" || candidate.outcome === "al aanwezig") return "document ingetrokken";

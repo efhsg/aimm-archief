@@ -1637,6 +1637,31 @@ class CalendarGap:
     concepts: tuple[str, ...]
 
 
+RowWaitKind = Literal["ontbreekt", "afgewezen", "lezen", "geen_waarde", "niet_gezocht"]
+
+
+@dataclass(frozen=True, slots=True)
+class RowWait:
+    """Waarop een open vereiste regel zonder documentwaarde wacht; alleen uitleg.
+
+    `label` is het `calendar_label` van de regel. Bij een document: zijn ID, brontype en
+    `document_label` (zijn nieuwste periode, zonder periode de bestandsnaam). `position` en
+    `reason` bij `afgewezen` de positie en reden van de afwijzing; `reason` bij `lezen` wat
+    het lezen tegenhoudt, in de woorden van Documenten. `read_at` bij `geen_waarde` het einde
+    van de gereed run; `candidate` bij `ontbreekt` de laatste kandidaat van de open periode.
+    """
+
+    kind: RowWaitKind
+    label: str
+    document_id: UUID | None = None
+    source_type: DocumentSourceType | None = None
+    document_label: str | None = None
+    position: int | None = None
+    reason: str | None = None
+    read_at: datetime | None = None
+    candidate: ReportCandidateResult | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class ConfirmationOverview:
     """`checks` zijn alle controles van de geselecteerde ESEF-filings."""

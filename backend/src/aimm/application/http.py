@@ -157,6 +157,8 @@ from aimm.evidence.contracts import (
     ReportSearch,
     ReportSearchStatus,
     ReportsStatus,
+    RowWait,
+    RowWaitKind,
     SearchFailedError,
     Snapshot,
     SnapshotOrigin,
@@ -762,6 +764,27 @@ class SourceValueResponse(BaseModel):
     choosable: bool
 
 
+class RowWaitResponse(BaseModel):
+    """Waarop een open vereiste regel zonder documentwaarde wacht (alleen uitleg): `kind`,
+    het kalenderlabel, bij een document zijn ID, brontype en label (periode of bestandsnaam),
+    bij `afgewezen` positie en reden, bij `lezen` wat het lezen tegenhoudt (`reason`), bij
+    `geen_waarde` het moment van lezen en bij `ontbreekt` de laatste kandidaat."""
+
+    kind: RowWaitKind
+    label: str
+    document_id: UUID | None
+    source_type: DocumentSourceType | None
+    document_label: str | None
+    position: int | None
+    reason: str | None
+    read_at: datetime | None
+    candidate: ReportCandidateResponse | None
+
+    @classmethod
+    def from_contract(cls, wait: RowWait) -> RowWaitResponse:
+        return cls.model_validate(asdict(wait))
+
+
 class ConfirmationRowResponse(BaseModel):
     """Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het
     label van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg
@@ -800,9 +823,10 @@ class ConfirmationRowResponse(BaseModel):
     attention: str | None
     derived_value: Decimal | None
     derived_currency: str | None
+    wait: RowWaitResponse | None
 
     @classmethod
-    def from_contract(cls, row: OverviewRow) -> ConfirmationRowResponse:
+    def from_contract(cls, row: OverviewRow, wait: RowWait | None) -> ConfirmationRowResponse:
         current = row.current
         return cls(
             concept=row.concept,
@@ -844,6 +868,7 @@ class ConfirmationRowResponse(BaseModel):
             attention=row.attention,
             derived_value=row.derived_value,
             derived_currency=row.derived_currency,
+            wait=None if wait is None else RowWaitResponse.from_contract(wait),
         )
 
 
@@ -2540,7 +2565,15 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
             calendar=[FiscalPeriodResponse.from_contract(p) for p in view.calendar],
             missing_sources=list(view.missing),
             gaps=list(view.overview.gaps),
-            rows=[ConfirmationRowResponse.from_contract(row) for row in view.overview.rows],
+            rows=[
+                ConfirmationRowResponse.from_contract(
+                    row,
+                    None
+                    if row.calendar_label is None
+                    else view.waits.get((row.concept, row.calendar_label)),
+                )
+                for row in view.overview.rows
+            ],
             source_rule=SOURCE_RULE,
             checks=list(view.overview.checks),
         )
