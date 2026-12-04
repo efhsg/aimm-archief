@@ -1,26 +1,47 @@
-# Design Documenten: gaten dichten
+# Design Documenten: één antwoord
 
 **Ontwerp:** dit bestand, met de artboards
 [Documenten per periode](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr#artboard-Documenten-taakgericht)
 (1280 px) en
 [Telefoon](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr#artboard-Telefoon-Documenten-taakgericht)
-(375 px, lezer open) in het canvas "AIMM schermen". "[n]" daar is het aantal uit `waiting`. Wijkt het canvas
-af, dan wint dit bestand; het [rapport](report.md) wint van beide. Alles wat hier niet staat, blijft zoals
-in [design 09](../.archive/09-documenten-taakgericht/design.md).
+(375 px, lezer open) in het canvas "AIMM schermen". Wijkt het canvas af, dan wint dit bestand; het
+[rapport](report.md) wint van beide. Alles wat hier niet staat, blijft zoals in
+[design 09](../.archive/09-documenten-taakgericht/design.md).
 - Stijl, tokens en badges: [ui.md](../../../.claude/rules/ui.md). Het raster volgt Dekking op Overzicht
-  (`.coverage`, `.mark`, legenda in `card-note`).
+  (`.coverage`, `.mark`).
 
-## Kop
+## Wat de belegger hier wil
 
-| Element | Inhoud | Opmaak |
-|---|---|---|
-| Kaartkop | "Documenten" met rechts "{g} van {v} perioden" | `card-h`, zoals Dekking; telcijfer als `muted` |
-| Actualiteit | `actueel`: "Actueel tot {label}." · `verouderd`: badge `verouderd` + "Voor een advies ontbreekt {labels}." · `onbekend`: "Actualiteit onbekend: …" (tekst per reden in het rapport) | `--fs-4`, eerste regel van `card-b` |
-| Wachten | "{m} begrippen in Bevestiging wachten op ontbrekende perioden." (enkelvoud bij één), alleen als m > 0 | `--fs-3`; het deel tot en met "Bevestiging" is een link naar `#bevestiging` |
-| Knoppen | **Document toevoegen** secundair; **Rapporten zoeken** secundair, alleen zonder open periode en zonder mislukte zoekrun | rechts naast de actualiteit, `flex-wrap` |
+Zien: kan ik verder (actueel voor een advies?), en zo niet, wat ontbreekt en waarom. Doen: het gat laten vullen,
+een bron openen. Alles wat daar niet aan bijdraagt, staat niet op de pagina.
 
-Zonder zoekrun: geen raster en geen oorzaken, maar `Empty` "Nog niet naar rapporten gezocht." met **Rapporten
-zoeken** primair; documenten staan bij Overige documenten.
+## Indeling
+
+Eén kaart "Documenten":
+
+1. Kaartkop: "Documenten" en **Document toevoegen** (secundair)
+2. Antwoordblok
+3. Uitzonderingen (alleen bij een mislukte figure-run of extractie, zoals in 09)
+4. Raster
+5. Overige documenten (één regel, zoals in 09)
+
+Daaronder de lezer (alleen als die open is) en ingeklapt Zoeken in documenten.
+
+## Antwoordblok
+
+`card-b`, eerste regel `--fs-4`, de rest `--fs-3`, knop eronder.
+
+| Situatie | Inhoud |
+|---|---|
+| Verouderd | badge `verouderd` + "Niet actueel voor een advies: {labels} ontbreekt." (meervoud "ontbreken") |
+| Actueel | "Actueel tot {label}." |
+| Onbekend | "Actualiteit onbekend: nog geen periode gedekt." of "Actualiteit onbekend: geen periode verwacht in de laatste twaalf maanden." |
+| Andere open perioden | "Ook {labels} ontbreken." na Verouderd, anders "{labels} ontbreken." (enkelvoud bij één) |
+| Oorzaak | Eén oorzaak: "{oorzaak}." Meer: "{oorzaak} ({labels})." per oorzaak. Mislukte zoekrun: "Rapporten zoeken mislukt: {reden}." |
+| Knop | **Opnieuw zoeken** primair bij een open periode of mislukte zoekrun; anders **Rapporten zoeken** secundair. Tijdens een zoekrun de bestaande voortgang op de plek van de knop |
+| Geen zoekrun | Alleen "Nog niet naar rapporten gezocht." en **Rapporten zoeken** primair; geen raster |
+
+Labels oudste eerst, in mono.
 
 ## Raster
 
@@ -29,25 +50,11 @@ gevraagde of gedekte periode (oud naar nieuw). Rijen: "Jaarverslag", "Kwartaal 1
 
 | Toestand | Cel |
 |---|---|
-| Document | `.mark` "✓" in de ok-kleuren (zoals "bruikbaar" in Dekking), in een knop van minstens 32 × 32 px zonder eigen achtergrond; naam "{Jaarverslag \| Kwartaalbericht} {label} openen". Het open document krijgt de focusring |
-| Uitzondering | `.mark` "!" in de err-kleuren, ook een knop; verborgen tekst "uitzondering" |
-| Bezig | `.mark` "…" in de info-kleuren, ook een knop; verborgen tekst "bezig" |
-| Ontbreekt | `.mark` "✕" in de err-kleuren; verborgen tekst "{Jaarverslag \| Kwartaalbericht} {label} ontbreekt" |
+| Document | `.mark` "✓" in de ok-kleuren, in een knop van minstens 32 × 32 px zonder eigen achtergrond; naam "{Jaarverslag \| Kwartaalbericht} {label} openen". Het open document krijgt de focusring |
+| Uitzondering | `.mark` "!" in de err-kleuren, ook een knop; naam "… openen, uitzondering" |
+| Bezig | `.mark` "…" in de info-kleuren, ook een knop; naam "… openen, bezig" |
+| Ontbreekt | `.mark` "✕" in de err-kleuren; naam "{Jaarverslag \| Kwartaalbericht} {label} ontbreekt" |
 | Niet gevraagd | Leeg; verborgen tekst "niet gevraagd" |
 
-Op een telefoon gelden de regels van Dekking: geen vaste kolombreedte, 2 px zijruimte, kleine jaarkoppen.
-
-## Oorzaken
-
-Zoals in 09, met twee wijzigingen:
-- Onder "**Niet opgehaald:** {oorzaak} · {perioden}" een tweede regel in tekst 2, `--fs-2`: "Wachten hierop:
-  {n} begrippen voor {label}, {m} voor {label}; niets voor {labels}." Enkelvoud bij 1; oudste eerst; een
-  deel zonder perioden valt weg.
-- De regels "Niet opgehaald" en "Rapporten zoeken mislukt" staan samen, met daaronder **Opnieuw zoeken**
-  (primair, de enige primaire knop van de kaart). Tijdens een lopende zoekrun staat daar de bestaande
-  voortgang. Opnieuw lezen en Opnieuw uitlezen blijven achter hun eigen regel.
-
-## Voet
-
-`card-note` zoals bij Dekking: de legenda (`.legend`) met alleen de tekens die het raster toont, elk met zijn
-tekst ("document", "uitzondering", "bezig", "ontbreekt"). Rechts, zoals nu, **Alle cijfers opnieuw lezen**.
+Geen legenda en geen voet. Op een telefoon gelden de regels van Dekking: geen vaste kolombreedte, 2 px
+zijruimte, kleine jaarkoppen.
