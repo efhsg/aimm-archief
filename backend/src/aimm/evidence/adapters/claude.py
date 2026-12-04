@@ -179,10 +179,11 @@ class ClaudeFigureReader(_ClaudeCli):
         turn = self._turn(SCHEMA, prompt(request))
         if turn.reason is not None:
             return FigureReading(turn.version, turn.model, reason=turn.reason)
-        values = proposals(turn.output)
-        if values is None:
+        answer = proposals(turn.output)
+        if answer is None:
             return FigureReading(turn.version, turn.model, reason=_INVALID)
-        return FigureReading(turn.version, turn.model, values)
+        values, other = answer
+        return FigureReading(turn.version, turn.model, values, other_company=other)
 
 
 class ClaudeReportFinder(_ClaudeCli):

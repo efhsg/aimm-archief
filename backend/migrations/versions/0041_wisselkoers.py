@@ -4,8 +4,8 @@ De controles op de dataset van leveringen en imports staan nu ook `wisselkoers` 
 wisselkoersreeks is een EODHD-levering van `<paar>.FOREX` bij de slotkoersnotering.
 Bestaande rijen veranderen niet. Uitsluitend vooruit migreren.
 
-Revision ID: 0040
-Revises: 0039
+Revision ID: 0041
+Revises: 0040
 Create Date: 2026-12-04
 """
 
@@ -13,8 +13,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0040"
-down_revision: str | Sequence[str] | None = "0039"
+revision: str = "0041"
+down_revision: str | Sequence[str] | None = "0040"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

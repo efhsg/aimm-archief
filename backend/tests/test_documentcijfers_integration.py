@@ -18,6 +18,7 @@ een start zonder `AIMM_AI_PROVIDER`.
 """
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
@@ -253,19 +254,16 @@ def test_ma6_een_mislukte_beurt_wordt_mislukt_met_reden_zonder_waarneming_erbij_
 def test_naamcontrole_een_rapport_van_een_andere_onderneming_levert_geen_waarneming(
     runtime: Runtime, client: TestClient, reader: ScriptedReader
 ) -> None:
-    # rapporten-zoeken, Meetbare acceptatie 3: de naam staat pas na de eerste passage.
+    # esef-tags-en-grote-jaarverslagen: geen paginacontrole meer; het model zegt het.
     security_id = _security(runtime)
     _calendar(runtime, security_id)
-    reader.script.append(_values(_sales()))
+    reader.script.append(replace(_values(_sales()), other_company=True))
     other = _TEXT.replace(b"Koninklijke Ahold Delhaize N.V.", b"Jumbo Groep Holding B.V.")
-    document_id = _upload(
-        client, security_id, other + b"\n\nConcurrent: Koninklijke Ahold Delhaize.\n"
-    )
+    document_id = _upload(client, security_id, other)
 
     run = _figures(client, security_id, document_id)
-    assert (run["status"], run["reason"]) == (
-        "mislukt",
-        "document hoort niet bij Koninklijke Ahold Delhaize",
-    )
-    assert reader.requests == []  # geen modelbeurt
+    assert run["status"] == "mislukt"
+    assert str(run["reason"]).startswith("de tekst gaat over een andere onderneming dan ")
+    assert len(reader.requests) == 1
+    assert reader.requests[0].company
     assert _automatic(runtime, security_id) == []

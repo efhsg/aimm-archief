@@ -66,6 +66,24 @@ def test_minderheidsbelangen_getagd_of_als_restant_van_de_balans() -> None:
     assert incomplete == {}
 
 
+def test_alleen_totaal_eigen_vermogen_geeft_minderheidsbelangen_nul() -> None:
+    # ASML tagt op de balansdatum alleen `Equity`; met het deel van de aandeelhouders erbij
+    # blijft het restant van de balans de regel (zonder passiva: geen waarde).
+    equity = fact("Equity", "19600000000", END)
+
+    alone = found("minderheidsbelangen", equity)
+    with_owners = found("minderheidsbelangen", equity, fact(*BALANCE[3], END))
+
+    assert alone == {
+        Y2025: (
+            Decimal(0),
+            f"ifrs-full:Equity {END} zonder ifrs-full:NoncontrollingInterests en "
+            "ifrs-full:EquityAttributableToOwnersOfParent",
+        )
+    }
+    assert with_owners == {}
+
+
 def test_netto_inkoop_is_inkoop_min_getagde_uitgifte() -> None:
     purchase = fact("PaymentsToAcquireOrRedeemEntitysShares", "1008000000")
 

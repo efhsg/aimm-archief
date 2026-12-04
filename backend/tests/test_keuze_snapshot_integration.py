@@ -68,9 +68,14 @@ def _fundamentals(
     cash_flow: str = "1000.00", revenue: str = "1000.00", quarter_cash: str | None = None
 ) -> bytes:
     """Alle gemapte velden 1000.00 voor boekjaar 2025; kasstroom en omzet apart. Met
-    `quarter_cash` ook een kwartaalrij op dezelfde datum, met die liquide middelen."""
+    `quarter_cash` ook een kwartaalrij op dezelfde datum, met die liquide middelen. De
+    schulddelen zijn 0, zodat het totaal precies de leases bevat (afleiding bruto schuld)."""
     payload: dict[str, Any] = fundamentals_payload([_KEY], [] if quarter_cash is None else [_KEY])
     financials = payload["Financials"]
+    financials["Balance_Sheet"]["yearly"][_KEY] |= {
+        "longTermDebt": "0.00",
+        "shortLongTermDebt": "0.00",
+    }
     financials["Cash_Flow"]["yearly"][_KEY]["totalCashFromOperatingActivities"] = cash_flow
     financials["Income_Statement"]["yearly"][_KEY]["totalRevenue"] = revenue
     if quarter_cash is not None:

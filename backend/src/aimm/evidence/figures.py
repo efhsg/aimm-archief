@@ -15,10 +15,22 @@ andere vorm wordt afgewezen.
 """
 
 import re
-from dataclasses import dataclass
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
-from aimm.evidence.contracts import FIGURE_SCALES, Concept, FigureProposal
+from aimm.evidence.contracts import (
+    FIGURE_REASON_MAX_LENGTH,
+    FIGURE_SCALES,
+    FIGURE_TEXT_MAX_CHARS,
+    Concept,
+    FigureCell,
+    FigureProposal,
+    FigureReading,
+    FigureRejection,
+    FigureRequest,
+)
 
 # Schaalwoorden per schaal; als los woord, zonder onderscheid tussen hoofd- en kleine letters.
 SCALE_WORDS: dict[int, tuple[str, ...]] = {
@@ -134,11 +146,15 @@ def _three_digits_follow(text: str, index: int) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class CheckedFigure:
-    """Een voorstel dat de paginacontrole doorstond: de waarde met schaal en teken, en de
-    tekstregel waarop regellabel en getal staan."""
+    """Een voorstel dat de paginacontrole doorstond: de waarde met schaal en teken, de
+    tekstregel waarop regellabel en getal staan, de afrondingsafstand: een halve eenheid
+    van het laatste getoonde cijfer maal de schaal, en hoeveel cellen na het label op die
+    regel deze getoonde tekst hebben."""
 
     value: Decimal
     line: str
+    rounding: Decimal
+    cells: int = 1
 
 
 def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
@@ -162,7 +178,7 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
     bound = _line_with(page, label, shown)
     if bound is None:
         return f"regellabel en getal {shown!r} staan niet samen op één regel van die pagina"
-    line, number = bound
+    line, number, cells = bound
     flat = normalize(page)
     column = normalize(proposal.column).split()
     if not column or any(word not in flat for word in column):
@@ -176,16 +192,138 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
     value = number.magnitude * proposal.scale
     if number.negative and concept.sign != "niet-negatief":
         value = -value
-    return CheckedFigure(value, line)
+    rounding = Decimal(5).scaleb(-number.decimals - 1) * proposal.scale
+    return CheckedFigure(value, line, rounding, cells)
 
 
-def _line_with(page: str, label: str, shown: str) -> tuple[str, ShownNumber] | None:
+def check_cells(
+    proposal: FigureProposal, pages: Sequence[str], concept: Concept
+) -> list[tuple[FigureCell, CheckedFigure]] | str:
+    """Toets elke cel van een voorstel met `check_figure` op haar eigen pagina (`pages[0]` is
+    positie 1); anders de reden, bij een som met de pagina van de cel. Elke getoonde cel telt
+    hooguit één keer: een getoonde tekst telt op een gebonden tekstregel hooguit zo vaak als
+    hij daar als cel na het label staat, welke kolomkop het model ook noemt."""
+    cells = proposal.cells
+    checked: list[tuple[FigureCell, CheckedFigure]] = []
+    seen: Counter[tuple[int, str, str]] = Counter()
+    for cell in cells:
+        where = "" if len(cells) == 1 else f"cel p. {cell.position}: "
+        if not 1 <= cell.position <= len(pages):
+            return f"{where}positie {cell.position} bestaat niet in het document"
+        one = replace(
+            proposal,
+            position=cell.position,
+            label=cell.label,
+            column=cell.column,
+            shown=cell.shown,
+            scale=cell.scale,
+            added=(),
+        )
+        found = check_figure(one, pages[cell.position - 1], concept)
+        if isinstance(found, str):
+            return where + found
+        key = (cell.position, found.line, _signed(cell.shown))
+        seen[key] += 1
+        if seen[key] > found.cells:
+            return f"{where}de cel staat twee keer in de som"
+        checked.append((cell, found))
+    return checked
+
+
+def most_precise(values: Sequence[tuple[Decimal, Decimal]]) -> int | None:
+    """Van (waarde, afrondingsafstand) de index van de preciezste waarde, als elke andere
+    binnen haar eigen afrondingsafstand ervan ligt; anders None."""
+    best = min(range(len(values)), key=lambda index: values[index][1])
+    exact = values[best][0]
+    return best if all(abs(value - exact) <= rounding for value, rounding in values) else None
+
+
+def figure_parts(request: FigureRequest) -> tuple[FigureRequest, ...]:
+    """Opeenvolgende delen van hooguit `FIGURE_TEXT_MAX_CHARS` tekens op pagina- of
+    passagegrenzen; een grotere pagina is een eigen deel. Elk deel heeft dezelfde vraag en
+    alleen zijn eigen pagina's, genummerd zoals in het document."""
+    parts: list[FigureRequest] = []
+    start = size = 0
+    for index, page in enumerate(request.pages):
+        if index > start and size + len(page) > FIGURE_TEXT_MAX_CHARS:
+            parts.append(replace(request, pages=request.pages[start:index], first=start + 1))
+            start, size = index, 0
+        size += len(page)
+    parts.append(replace(request, pages=request.pages[start:], first=start + 1))
+    return tuple(parts)
+
+
+def merge_readings(
+    parts: Sequence[FigureRequest], readings: Sequence[FigureReading]
+) -> FigureReading:
+    """Eén uitkomst uit de modelbeurten per deel (`figure_parts`).
+
+    Zegt een deel dat de tekst over een andere onderneming gaat, dan telt geen deel: de
+    uitkomst heeft die reden. Een mislukt deel wordt een afwijzing "deel N: <reden>"; een
+    voorstel met een cel buiten zijn deel wordt afgewezen. Telt geen deel, dan heeft de
+    uitkomst de reden(en). Bij één deel blijft de uitkomst zoals de beurt haar gaf."""
+    many = len(parts) > 1
+    if not many and not readings[0].other_company:
+        return readings[0]
+    proposals: list[FigureProposal] = []
+    rejections: list[FigureRejection] = []
+    failed: list[str] = []
+    for number, (part, reading) in enumerate(zip(parts, readings, strict=True), 1):
+        prefix = f"deel {number}: " if many else ""
+        if reading.other_company:
+            other = f"{prefix}de tekst gaat over een andere onderneming dan {part.company}"
+            return _merged(readings, (), (), other)
+        if reading.reason is not None:
+            failed.append(prefix + reading.reason)
+            continue
+        last = part.first + len(part.pages) - 1
+        for proposal in reading.proposals:
+            outside = [c.position for c in proposal.cells if not part.first <= c.position <= last]
+            if many and outside:
+                rejections.append(
+                    FigureRejection(
+                        proposal.concept[:100],
+                        proposal.period[:100],
+                        proposal.position,
+                        f"positie {outside[0]} valt buiten deel {number} "
+                        f"(pagina {part.first} tot en met {last})",
+                    )
+                )
+                continue
+            proposals.append(proposal)
+    if len(failed) == len(parts):
+        return _merged(readings, (), (), "; ".join(failed))
+    rejections += [
+        FigureRejection("", "", None, reason[:FIGURE_REASON_MAX_LENGTH]) for reason in failed
+    ]
+    return _merged(readings, tuple(proposals), tuple(rejections), None)
+
+
+def _merged(
+    readings: Sequence[FigureReading],
+    proposals: tuple[FigureProposal, ...],
+    rejections: tuple[FigureRejection, ...],
+    reason: str | None,
+) -> FigureReading:
+    """De samengevoegde uitkomst met CLI-versie, model en uitvoersoorten van de beurten."""
+    return FigureReading(
+        next((r.cli_version for r in readings if r.cli_version is not None), None),
+        next((r.model for r in readings if r.model is not None), None),
+        proposals,
+        tuple(dict.fromkeys(item for r in readings for item in r.items)),
+        reason,
+        rejections=rejections,
+    )
+
+
+def _line_with(page: str, label: str, shown: str) -> tuple[str, ShownNumber, int] | None:
     """Bind aan een hele cel na het label, vóór normalisatie van de ruwe layoutregel.
 
     Twee of meer witruimtes (ook tabs) en de scheiding ` | ` van `html_passages` scheiden
     cellen; één witruimteteken kan een duizendtalscheiding zijn. Alleen een volledig geldig
     getal levert een waarde. De getaltekst moet mét teken of haakjes gelijk zijn aan de cel
-    (`(56)` past niet op `56`); het teken van de waarde komt uit die cel.
+    (`(56)` past niet op `56`); het teken van de waarde komt uit die cel. Geeft ook het
+    aantal cellen na het label met die getaltekst.
     """
     words = r"(?:\s+\|\s+|\s+)".join(re.escape(word) for word in label.split(" "))
     head = re.compile(r"(?<!\w)" + words + _FOOTNOTE + r"(?![^\W\d_])")
@@ -194,10 +332,13 @@ def _line_with(page: str, label: str, shown: str) -> tuple[str, ShownNumber] | N
         label_at = head.search(raw)
         if label_at is None:
             continue
-        for cell in _CELL_BOUNDARY.split(raw[label_at.end() :]):
-            number = shown_number(cell)
-            if number is not None and _signed(cell) == wanted:
-                return normalize(raw), number
+        matches = [
+            number
+            for cell in _CELL_BOUNDARY.split(raw[label_at.end() :])
+            if (number := shown_number(cell)) is not None and _signed(cell) == wanted
+        ]
+        if matches:
+            return normalize(raw), matches[0], len(matches)
     return None
 
 
@@ -230,45 +371,3 @@ def _currency_on_page(currency: str, text: str) -> bool:
         symbol in text if symbol in "€£$" else _word(symbol, text)
         for symbol in CURRENCY_SYMBOLS.get(currency, ())
     )
-
-
-# Rechtsvormen aan het eind van een ondernemingsnaam; de naamcontrole (rapporten-zoeken) laat
-# ze weg, omdat een rapport de naam vaak zonder of met een andere schrijfwijze noemt.
-LEGAL_FORMS = (
-    "N.V.",
-    "NV",
-    "B.V.",
-    "BV",
-    "SE",
-    "AG",
-    "plc",
-    "S.A.",
-    "SA",
-    "ASA",
-    "AB",
-    "Oyj",
-    "S.p.A.",
-    "SpA",
-    "A/S",
-    "GmbH",
-    "Inc.",
-    "Ltd",
-)
-_LEGAL_FORM = re.compile(
-    r"[\s,]+(?:" + "|".join(re.escape(form) for form in LEGAL_FORMS) + r")\.?$", re.IGNORECASE
-)
-
-
-def company_core(name: str) -> str:
-    """De naam van de onderneming zonder rechtsvorm aan het eind, met genormaliseerde
-    witruimte; blijft er niets over, dan de hele naam."""
-    full = normalize(name)
-    core = _LEGAL_FORM.sub("", full).strip()
-    return core or full
-
-
-def names_company(first_page: str, company_name: str) -> bool:
-    """Staat de naam van de onderneming (zonder rechtsvorm aan het eind) in de tekst van de
-    eerste pagina of passage, hoofdletterongevoelig en met genormaliseerde witruimte?"""
-    core = company_core(company_name).casefold()
-    return bool(core) and core in normalize(first_page).casefold()

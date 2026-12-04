@@ -113,8 +113,9 @@ en op dezelfde startroute als `FigureReader`, maar met alleen de zoektool van de
 vraag en het schema staan in `evidence/adapters/report_prompt.py`. Evidence kiest de perioden
 (`report_periods`) en legt de zoekrun vast in `evidence.report_searches`; alleen de laatst
 gestarte zoekrun van een effect schrijft. Application controleert elke kandidaat en voegt hem
-toe via `add_document_from_url`. Vóór elke figure-run controleert Evidence dat de eerste
-pagina de naam van de onderneming noemt (`figures.names_company`).
+toe via `add_document_from_url`. De modelvraag van een figure-run noemt de onderneming; zegt
+het model dat de tekst over een andere onderneming gaat, dan mislukt de run. Boven 300.000
+tekens leest de run het document in delen, een modelbeurt per deel (`read_in_parts`).
 
 ## Latere AI-functionaliteit
 
@@ -356,7 +357,7 @@ die af of ontbreekt er een, dan is zij onbekend. De catalogus kent geen vaste va
 `completeness` verwacht bij een bedrag de rekenvaluta ("valuta X, rekenvaluta Y"), en
 marktbegrippen per valuta worden per rekenvaluta vastgelegd en gedeeld. Bij een verschil met
 de noteringsvaluta haalt de stap Marktgegevens (`import_exchange_rate`) de dagkoersen van
-`<paar>.FOREX` als dataset `wisselkoers` (vijf jaar, migratie `0040`). `make_snapshot` bewaart
+`<paar>.FOREX` als dataset `wisselkoers` (vijf jaar, migratie `0041`). `make_snapshot` bewaart
 rekenvaluta, boekjaar, bron en die reeks met FX-datum per koers als extra sleutel `currency`
 in de volledigheids-JSON; de vingerafdruk telt haar mee. Een oud snapshot zonder die sleutel
 rekent in de valuta van zijn notering.

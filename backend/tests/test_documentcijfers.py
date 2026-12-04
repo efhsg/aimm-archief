@@ -12,6 +12,7 @@ opnieuw wordt gelezen, of een ingetrokken document of ander brontype dat toch wo
 
 import json
 import subprocess
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -23,14 +24,17 @@ from codex_samples import bundled
 
 from aimm.evidence.adapters.claude import ClaudeFigureReader
 from aimm.evidence.adapters.codex import CodexFigureReader, reading
-from aimm.evidence.adapters.figure_prompt import SCHEMA
+from aimm.evidence.adapters.figure_prompt import SCHEMA, prompt
+from aimm.evidence.api import read_in_parts
 from aimm.evidence.catalog import CATALOG
 from aimm.evidence.contracts import (
+    FigureCell,
     FigureProposal,
     FigureQuestion,
+    FigureReading,
     FigureRequest,
 )
-from aimm.evidence.figures import check_figure, shown_number
+from aimm.evidence.figures import check_cells, check_figure, most_precise, shown_number
 
 _CONCEPTS = {c.key: c for c in CATALOG}
 _NON_NEGATIVE = _CONCEPTS["netto_omzet"]
@@ -201,7 +205,7 @@ def test_ma8_de_cli_krijgt_alleen_pad_home_en_loginmap_en_start_read_only_zonder
             off = {command[i + 1] for i, part in enumerate(command) if part == "--disable"}
             state = "false" if "shell_tool" in off else "true"
             return subprocess.CompletedProcess(command, 0, _features(shell_tool=state), "")
-        answer = json.dumps({"values": []})
+        answer = json.dumps({"other_company": False, "values": []})
         event = {"type": "item.completed", "item": {"type": "agent_message", "text": answer}}
         return subprocess.CompletedProcess(command, 0, json.dumps(event) + "\n", "")
 
@@ -246,7 +250,9 @@ def _codex_features(
             returncode, stdout = listing(disabled)
             return subprocess.CompletedProcess(command, returncode, stdout, "")
         turns.append(command)
-        return subprocess.CompletedProcess(command, 0, _events(_message('{"values": []}')), "")
+        return subprocess.CompletedProcess(
+            command, 0, _events(_message('{"other_company": false, "values": []}')), ""
+        )
 
     monkeypatch.setattr("aimm.evidence.adapters.codex.subprocess.run", fake_run)
     return CodexFigureReader(tmp_path), turns
@@ -303,7 +309,7 @@ def _result(**fields: Any) -> str:
         "type": "result",
         "is_error": False,
         "permission_denials": [],
-        "structured_output": {"values": []},
+        "structured_output": {"other_company": False, "values": []},
     }
     return json.dumps(base | fields)
 
@@ -402,6 +408,7 @@ def _schema_value(**fields: Any) -> dict[str, Any]:
         "shown": "1,234",
         "scale": 1_000_000,
         "currency": "EUR",
+        "added_cells": [],
     }
     return base | fields
 
@@ -421,10 +428,22 @@ def _message(text: str) -> dict[str, Any]:
             0,
             _events(
                 {"type": "item.completed", "item": {"type": "command_execution"}},
-                _message('{"values": []}'),
+                _message('{"other_company": false, "values": []}'),
             ),
         ),
-        (0, _events(_message(json.dumps({"values": [_schema_value(), _schema_value(scale=42)]})))),
+        (
+            0,
+            _events(
+                _message(
+                    json.dumps(
+                        {
+                            "other_company": False,
+                            "values": [_schema_value(), _schema_value(scale=42)],
+                        }
+                    )
+                )
+            ),
+        ),
     ],
 )
 def test_ma6_een_toolaanroep_ongeldige_json_of_cli_fout_geeft_een_reden(
@@ -437,3 +456,128 @@ def test_ma6_een_toolaanroep_ongeldige_json_of_cli_fout_geeft_een_reden(
 
 
 # --- Cijfers bijwerken na een nieuwe catalogusversie (bugfix 01) --------------------------
+
+
+# --- Grote jaarverslagen (esef-tags-en-grote-jaarverslagen) -------------------------------
+
+_PAGE_100K = "€ million 2025\n" + "x" * 99_985  # een pagina van 100.000 tekens
+
+
+def _at(position: int) -> FigureProposal:
+    return FigureProposal("netto_omzet", "2025", position, "Net sales", "2025", "1", 1, "EUR")
+
+
+def _parts_run(
+    script: list[FigureReading],
+) -> tuple[FigureReading, list[FigureRequest]]:
+    """Een document van 700.000 tekens met een neplezer die per deel de volgende uitkomst geeft."""
+    request = FigureRequest(uuid4(), _REQUEST.questions, (_PAGE_100K,) * 7, company="ASML Holding")
+    asked: list[FigureRequest] = []
+
+    def read(part: FigureRequest) -> FigureReading:
+        asked.append(part)
+        return script.pop(0)
+
+    return read_in_parts(request, read), asked
+
+
+def test_een_groot_document_wordt_per_deel_gelezen_met_documentpaginas() -> None:
+    reading, asked = _parts_run(
+        [
+            FigureReading("1", "m", (_at(2),)),
+            FigureReading("1", "m", reason="time-out"),
+            FigureReading("1", "m", (_at(7), _at(2))),
+        ]
+    )
+
+    assert [(part.first, len(part.pages)) for part in asked] == [(1, 3), (4, 3), (7, 1)]
+    assert '"page": 7' in prompt(asked[2]) and '"page": 1,' not in prompt(asked[2])
+    assert reading.reason is None
+    assert [p.position for p in reading.proposals] == [2, 7]
+    assert [r.reason for r in reading.rejections] == [
+        "positie 2 valt buiten deel 3 (pagina 7 tot en met 7)",
+        "deel 2: time-out",
+    ]
+
+
+def test_andere_onderneming_in_een_deel_laat_geen_deel_tellen() -> None:
+    reading, _ = _parts_run(
+        [
+            FigureReading("1", "m", (_at(2),)),
+            FigureReading("1", "m", (_at(5),)),
+            FigureReading("1", "m", other_company=True),
+        ]
+    )
+
+    assert reading.reason == "deel 3: de tekst gaat over een andere onderneming dan ASML Holding"
+    assert reading.proposals == ()
+
+
+_DEBT_PAGE = "€ million  2025\nLong-term debt  2,709.0\nLoans and borrowings  1,681.9\n"
+
+
+@pytest.mark.parametrize(
+    ("label", "shown", "column", "expected"),
+    [
+        ("Loans and borrowings", "1,681.9", "2025", Decimal("4390.9") * 1_000_000),
+        ("Other debt", "1,681.9", "2025", None),
+        # Dezelfde cel twee keer, ook onder een andere kolomkop die op de pagina staat.
+        ("Long-term debt", "2,709.0", "2025", None),
+        ("Long-term debt", "2,709.0", "25", None),
+    ],
+)
+def test_een_som_telt_alleen_met_echte_cellen(
+    label: str, shown: str, column: str, expected: Decimal | None
+) -> None:
+    # ASML 2025, p. 272: bruto schuld zonder leases als som van twee balansregels.
+    second = FigureCell(1, label, column, shown, 1_000_000)
+    proposal = replace(_proposal("Long-term debt", "2,709.0"), added=(second,))
+
+    checked = check_cells(proposal, [_DEBT_PAGE], _NON_NEGATIVE)
+
+    if expected is None:
+        assert isinstance(checked, str) and checked.startswith("cel p. 1: ")
+    else:
+        assert not isinstance(checked, str)
+        assert sum(figure.value for _, figure in checked) == expected
+
+
+def test_twee_gelijke_cellen_op_een_regel_tellen_elk_een_keer() -> None:
+    # Twee kolommen met elk 100,0 op dezelfde regel: beide tellen, een derde keer niet.
+    page = "€ million  Long-term  Short-term\nBorrowings  100.0  100.0\n"
+    short = FigureCell(1, "Borrowings", "Short-term", "100.0", 1_000_000)
+    proposal = replace(_proposal("Borrowings", "100.0", column="Long-term"), added=(short,))
+
+    both = check_cells(proposal, [page], _NON_NEGATIVE)
+    thrice = check_cells(replace(proposal, added=(short, short)), [page], _NON_NEGATIVE)
+
+    assert not isinstance(both, str)
+    assert sum(figure.value for _, figure in both) == 200_000_000
+    assert thrice == "cel p. 1: de cel staat twee keer in de som"
+
+
+_ROUNDED_PAGE = "€ million / billion  2025\nA  2.7\nB  2,743.1\nC  2,712.0\n"
+
+
+@pytest.mark.parametrize(
+    ("cells", "expected"),
+    [
+        ([("A", "2.7", 1_000_000_000), ("B", "2,743.1", 1_000_000)], 1),
+        (
+            [("A", "2.7", 1_000_000_000), ("B", "2,743.1", 1_000_000), ("C", "2,712.0", 1_000_000)],
+            None,
+        ),
+    ],
+)
+def test_afgerond_en_exact_geeft_de_preciezste_waarde(
+    cells: list[tuple[str, str, int]], expected: int | None
+) -> None:
+    checked = [
+        check_figure(_proposal(label, shown, scale=scale), _ROUNDED_PAGE, _NON_NEGATIVE)
+        for label, shown, scale in cells
+    ]
+    assert all(not isinstance(figure, str) for figure in checked)
+
+    found = most_precise([(f.value, f.rounding) for f in checked if not isinstance(f, str)])
+
+    assert found == expected
