@@ -23,10 +23,12 @@ snapshot en ouderanalyse (`NewAnalysisRequest`).
    verliesbudget, concentratiegrens), en een `reden` die verplicht is zodra één van beide is gegeven. AIMM zet de
    gegeven waarden met die reden in de aannames van de ouder; de rekenkern normaliseert de kansen zoals nu. AIMM
    berekent en bewaart de variant zonder agent of webrequest. De bestaande [aanbevelingsopdracht](../.archive/aanbeveling-opdracht/spec.md)
-   start na opslag op de achtergrond. De variant is direct beschikbaar. Ongewijzigde kansen houden de reden van de
-   agent; ongewijzigde normen volgen het huidige gedrag. Een houdgrens boven de koopnorm blijft de bestaande weigering.
-3. **Herkomst.** Een gegeven kans of norm draagt in de herkomst `{"bron": "eigenaar", "reden": …}`; de bestaande
-   tabel *Gewijzigde invoer* toont oud naast nieuw.
+   start na opslag op de achtergrond. De variant is direct beschikbaar. Per scenario bepaalt de genormaliseerde kans
+   of er iets is gewijzigd. Een gelijke kans behoudt de herkomst en reden van de ouder. Ongewijzigde normen volgen
+   het huidige gedrag. Een houdgrens boven de koopnorm blijft de bestaande weigering.
+3. **Herkomst.** Een gewijzigde genormaliseerde kans of een gegeven gewijzigde norm draagt in de herkomst
+   `{"bron": "eigenaar", "reden": …}`. De bestaande tabel *Gewijzigde invoer* toont oud naast nieuw, voor kansen
+   op dezelfde genormaliseerde schaal als de analyse.
 4. **Scherm.** Volgens [design.md](design.md): de horizon bij **Eerste analyse opstellen**, en in **Nieuwe analyse**
    de schaal met het verwachte rendement van de ouder tegen de normen, kansen en normen naast die van de ouder, en
    *Waarom deze variant?*. Ontbreekt een getal voor de schaal in de analyse-API (verwacht rendement, koopgrens,
