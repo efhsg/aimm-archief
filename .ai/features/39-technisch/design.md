@@ -19,7 +19,8 @@ tekst. Het scherm rekent niets uit: het toont waarden en lezingen uit de API. Ca
 Grafieken eerst, uitleg ingeklapt; elk getal staat één keer op het tabblad. Van boven naar onder:
 
 1. **Kaart Koers, 12 maanden** (h2, rechts ‘t/m {formatDate}’): bovenaan het bestaande `.kpis`-raster met twee
-   vakken, Slotkoers (met datum) en Beweeglijkheid (ATR in % per dag, met het bedrag); daaronder de koersgrafiek.
+   vakken, Slotkoers (met datum) en Beweeglijkheid (ATR in % per dag, met het bedrag en ‘mediaan 12 mnd {pct}’ als
+   referentie van het aandeel zelf); daaronder de koersgrafiek.
 2. Twee kaarten naast elkaar, even hoog (op 375 px onder elkaar):
    - **Momentum en trend** (h2, ‘in %’): staven rond een nullijn voor Momentum 12-1, Momentum 6-1 en t.o.v. SMA200,
      in `--brand`; de richting volgt uit links of rechts van nul en het teken in het getal aan het staafeinde. Een
@@ -52,7 +53,9 @@ Elke schaal volgt uit de waarden van het aandeel, nooit uit vaste getallen (proe
 
 - Eén lijngrafiek over 12 maanden: aangepast slot (doorgetrokken), SMA200 (gestreept), 52-weekshoog en stopniveau
   als horizontale lijnen (gestippeld en streep-punt), in tekst- en randkleuren, niet in statuskleuren. Een legenda
-  erboven noemt elke lijn met haar laatste waarde; lijnen verschillen in streep, niet alleen in kleur.
+  erboven noemt elke lijn met haar naam, zonder getal (de getallen staan al in de kerncijfers en het 52-weeksbereik);
+  lijnen verschillen in streep, niet alleen in kleur. Aanwijzen of focus op een dag toont datum, slotkoers, SMA200,
+  52-weekshoog en stopniveau.
 - As in de valuta van de notering; geen lijn voor koopgrens of modelzone.
 
 ## Toestanden

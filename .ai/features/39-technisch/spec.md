@@ -25,13 +25,14 @@ bestaan naast elkaar, nooit vermengd; de visie van analisten krijgt een eigen ta
    Met `t` de laatste handelsdag: **momentum** 12-1 en 6-1 (slot[t−21] / slot[t−252 of t−126] − 1);
    **52-weeksbereik**: laagste laag en hoogste hoog van 252 dagen met hun datum, en afstand slot[t] / hoog − 1;
    **trend**: SMA200 en afstand slot[t] / SMA200 − 1; **beweeglijkheid**: ATR(14), ook als percentage van slot[t],
-   stopniveau slot[t] − 2 × ATR en afstand slot[t] / stopniveau − 1. Elke maat heeft een lezing (positief of negatief, boven of onder) en beschrijft het verleden;
+   met de mediaan van dat percentage over 252 dagen als referentie, stopniveau slot[t] − 2 × ATR en afstand
+   slot[t] / stopniveau − 1. Elke maat heeft een lezing (positief of negatief, boven of onder) en beschrijft het verleden;
    geen uitkomst is een projectie, koersdoel of advies. Te weinig dagen geeft voor die maat `onbekend` met de oorzaak
    (‘minder dan 253 handelsdagen’); de andere rekenen door.
 4. **Coördinatie (Application).** Leest in één korte transactie, zet de koersen om in de invoertypen van `technical`
    en rekent buiten de transactie. `GET /api/v1/securities/{id}/technisch` geeft de maten met herkomst (import-ID,
    ophaalmoment en actualiteit van de `eod`-dataset, notering, valuta), de methodeversie met parameters, en per
-   handelsdag van de laatste 12 maanden datum, aangepast slot en SMA200. Er wordt niets opgeslagen. `technical` importeert geen andere module en
+   handelsdag van de laatste 12 maanden datum, aangepast slot en SMA200 (ook voor aanwijzen in de grafiek). Er wordt niets opgeslagen. `technical` importeert geen andere module en
    wordt alleen door Application geïmporteerd (import-linter). `ARCHITECTURE.md` krijgt de sectie *Technical*: geen
    analyse, leest geen snapshot, schrijft geen run.
 5. **Scherm.** Volgens [design.md](design.md): het tabblad **Analyse** heet **Fundamenteel** (adres `#analyse`
@@ -68,7 +69,8 @@ waarden uit de API.
 ## Buiten deze opdracht
 
 Visie van analisten ([spec 40](../40-analistenvisie/spec.md)), een overzicht over alle aandelen, RSI, Fibonacci,
-forward PE en PEG, vergelijking met sector of index, instelbare parameters en maten bewaren bij een beslissing.
+forward PE en PEG, vergelijking met sector of index (relatief momentum), een neutrale band rond SMA200, een
+schakelaar voor 5 jaar koers, instelbare parameters en maten bewaren bij een beslissing.
 
 ## Acceptatietest eigenaar
 
