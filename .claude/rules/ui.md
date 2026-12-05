@@ -93,6 +93,9 @@ oorspronkelijke uitwerking staat in de gearchiveerde
   kop, één titelregel uit opgeslagen waarden (afgekapt met ‘…’, op een telefoon onder de kop) en
   een pijltje; klikdoel minstens 56 px. Ze opent vanzelf als ze aandacht vraagt, met haar
   statusbadge vooraan de titelregel. Wat Erwin klapt, blijft tot hij het tabblad verlaat.
+  Een keuzetabel met meer dan één rij per groep toont eerst de eerste primaire rij; de rest
+  staat achter de tekstknop ‘{n} andere … tonen’ met `aria-expanded`; een gekozen rij blijft
+  zichtbaar.
 - **Toestanden**: laden als `role="status"` met grijze regels; een fout als `alert` binnen
   alleen het onderdeel, met **Opnieuw proberen**; een lege lijst als blok met kop, één zin en
   zo nodig één knop. De uitkomst van een handeling is één statusregel met tijdstip

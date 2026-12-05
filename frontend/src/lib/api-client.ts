@@ -252,11 +252,15 @@ export async function createSecurity(body: CreateSecurityRequest, signal: AbortS
 
 function parseListingProposal(value: unknown): ListingProposal {
   if (!isRecord(value)) throw unexpected();
-  const { symbol, exchange_code, mic, currency, quote_unit, provider, provider_code, primary } = value;
+  const { symbol, exchange_code, mic, currency, quote_unit, provider, provider_code, primary,
+    exchange_name, previous_close, previous_close_date, close_currency } = value;
   if (typeof symbol === "string" && typeof exchange_code === "string" && isNullableString(mic) &&
       isNullableString(currency) && isNullableString(quote_unit) && typeof provider === "string" &&
-      typeof provider_code === "string" && typeof primary === "boolean") {
-    return { symbol, exchange_code, mic, currency, quote_unit, provider, provider_code, primary };
+      typeof provider_code === "string" && typeof primary === "boolean" &&
+      isNullableString(exchange_name) && isNullableString(previous_close) &&
+      isNullableString(previous_close_date) && isNullableString(close_currency)) {
+    return { symbol, exchange_code, mic, currency, quote_unit, provider, provider_code, primary,
+      exchange_name, previous_close, previous_close_date, close_currency };
   }
   throw unexpected();
 }

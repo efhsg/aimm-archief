@@ -7,7 +7,10 @@
 //    herlezing en bij Opnieuw proberen, en verstuurt daarna precies die invoer;
 // 3. een open Documenten-pagina pikt na een release (spec 38) de herlezing van een tweede
 //    jaarverslag en zijn nieuwe cijfers op, ook na een meting zonder run op `bezig` en een
-//    verversing die één 503 krijgt.
+//    verversing die één 503 krijgt;
+// 4. Nieuw aandeel (spec 42): een niet-primaire notering uit synthetische zoekdata kiezen en
+//    aanmaken; het aanmaakverzoek en het teruggelezen dossier hebben alleen die notering met
+//    haar EODHD-code, geldig vanaf vandaag.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -291,6 +294,78 @@ async function rereading(page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
+// 4. Nieuw aandeel: kies de verborgen, niet-primaire notering van de eerste onderneming.
+async function listingChoice(page) {
+  const securityId = "77777777-7777-4777-8777-777777777777";
+  const today = new Date().toISOString().slice(0, 10);
+  const listing = (symbol, exchange_code, exchange_name, mic, primary, close) => ({
+    symbol, exchange_code, exchange_name, mic, currency: "EUR", quote_unit: "1", provider: "eodhd",
+    provider_code: `${symbol}.${exchange_code}`, primary, previous_close: close,
+    previous_close_date: "2026-12-04", close_currency: "EUR",
+  });
+  const matches = [
+    { isin: "NL0000000001", name: "Voorbeeld Holding NV", listings: [
+      listing("VBH", "AS", "Euronext Amsterdam", "XAMS", true, "1235.0"),
+      listing("VBH", "F", "Frankfurt", "XFRA", false, "1205.4"),
+    ] },
+    { isin: "US0000000002", name: "Voorbeeld Holding NV ADR", listings: [
+      { ...listing("VBHY", "US", "Verenigde Staten", null, true, null), currency: "USD", close_currency: "USD" },
+    ] },
+  ];
+  let created = null;
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const method = route.request().method();
+    if (path === "/api/v1/securities" && method === "GET") return route.fulfill({ json: [] });
+    if (path === "/api/v1/securities/search") return route.fulfill({ json: { matches } });
+    if (path === "/api/v1/securities" && method === "POST") {
+      created = route.request().postDataJSON();
+      return route.fulfill({ status: 201, json: saved() });
+    }
+    if (path === `/api/v1/securities/${securityId}` && created) return route.fulfill({ json: saved() });
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
+  // Het dossier zoals de API het teruggeeft: precies de verstuurde noteringen.
+  const saved = () => ({
+    ...security(securityId, created.name), company_name: created.company_name, isin: created.isin,
+    share_class: created.share_class, symbol: created.listings[0].symbol, exchange: created.listings[0].exchange,
+    is_fictitious: false,
+    listings: created.listings.map((item, index) => ({ id: `${securityId.slice(0, -1)}${index}`, ...item,
+      provider_identifiers: item.provider_identifiers.map((identifier) => ({ id: securityId, ...identifier })) })),
+  });
+
+  await page.goto(`${base}/aandelen/nieuw`);
+  const main = page.getByRole("main");
+  await main.getByLabel("Zoek op naam, ticker of ISIN").fill("Voorbeeld");
+  await main.getByRole("button", { name: "Zoeken" }).click();
+  await expect(main.getByText("2 ondernemingen gevonden.", { exact: false })).toBeVisible(timeout);
+  await expect(main.getByRole("radio", { checked: true })).toHaveCount(0);
+  await main.getByRole("button", { name: "Deze notering gebruiken" }).click();
+  await expect(main.getByRole("alert")).toHaveText("Kies eerst een notering.");
+  const more = main.getByRole("button", { name: "1 andere notering tonen" });
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(main.getByRole("radio", { name: /^VBH, Frankfurt/ })).toHaveCount(0);
+  await more.click();
+  await main.getByRole("radio", { name: "VBH, Frankfurt, EUR (Voorbeeld Holding NV)" }).check();
+  await main.getByRole("button", { name: "Deze notering gebruiken" }).click();
+  await expect(main.getByText("Gekozen:", { exact: false })).toBeVisible(timeout);
+  await expect(main.getByRole("heading", { name: "Gegevens" })).toBeFocused();
+  await expect(main.getByLabel("Aandelenklasse")).toHaveValue("Gewoon");
+  await expect(main.getByText("VBH.F", { exact: true })).toBeVisible();
+  await main.getByRole("button", { name: "Aandeel aanmaken" }).click();
+  await page.waitForURL(`**/aandelen/${securityId}**`, timeout);
+  expect(created.listings).toEqual([{ exchange: "XFRA", symbol: "VBH", currency: "EUR", quote_unit: "1",
+    provider_identifiers: [{ provider: "eodhd", code: "VBH.F", valid_from: today, valid_until: null }] }]);
+  expect(created.share_class).toBe("Gewoon");
+  await page.goto(`${base}/aandelen/${securityId}#gegevens`);
+  const detail = page.getByRole("article", { name: "Aandeel", exact: true });
+  await expect(detail.getByText("VBH XFRA", { exact: true })).toBeVisible(timeout);
+  await expect(detail.getByText("VBH.F", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Notering", { exact: true })).toHaveCount(1);
+  await expect(detail.getByText("EODHD-identifier", { exact: true })).toHaveCount(1);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+}
+
 const browser = await chromium.launch({ args });
 const page = await (await browser.newContext()).newPage();
 try {
@@ -300,6 +375,8 @@ try {
   console.log("GESLAAGD bevestiging: open blok houdt invoer bij mislukte herlezing en Opnieuw proberen");
   await rereading(page);
   console.log("GESLAAGD documenten: tweede herlezing en nieuwe cijfers na een meting zonder bezig");
+  await listingChoice(page);
+  console.log("GESLAAGD nieuw aandeel: niet-primaire notering gekozen, alleen die aangemaakt met haar EODHD-code");
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;

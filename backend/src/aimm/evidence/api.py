@@ -775,6 +775,17 @@ _EXCHANGE_MIC = {
     "F": "XFRA",
     "STU": "XSTU",
 }
+# EODHD-beurscode naar beursnaam, voor de keuze van de notering; `US` zonder één beurs.
+_EXCHANGE_NAME = {
+    "AS": "Euronext Amsterdam",
+    "BR": "Euronext Brussel",
+    "PA": "Euronext Parijs",
+    "LSE": "London Stock Exchange",
+    "XETRA": "Xetra",
+    "F": "Frankfurt",
+    "STU": "Stuttgart",
+    "US": "Verenigde Staten",
+}
 _COMMON_STOCK = "Common Stock"
 
 
@@ -1339,8 +1350,28 @@ def _search_hit(item: object) -> tuple[str, str, ListingProposal] | None:
         provider=PROVIDER,
         provider_code=f"{symbol}.{exchange}",
         primary=item.get("isPrimary") is True,
+        exchange_name=_EXCHANGE_NAME.get(exchange.upper()),
+        previous_close=_positive_number(item.get("previousClose")),
+        previous_close_date=_iso_date(text.get("previousCloseDate", "")),
+        close_currency=text.get("Currency") or None,
     )
     return isin, text.get("Name", ""), listing
+
+
+def _positive_number(raw: object) -> Decimal | None:
+    """Een JSON-getal groter dan nul; een tekst, boolean, NaN of oneindig niet."""
+    if isinstance(raw, bool) or not isinstance(raw, int | float):
+        return None
+    value = Decimal(str(raw))
+    return value if value.is_finite() and value > 0 else None
+
+
+def _iso_date(raw: str) -> date | None:
+    """Een datum als JJJJ-MM-DD; anders None."""
+    try:
+        return date.fromisoformat(raw) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw) else None
+    except ValueError:
+        return None
 
 
 def _iso_currency(raw: str) -> str | None:

@@ -1057,8 +1057,9 @@ SEARCH_QUERY_MAX_LENGTH = 100
 class ListingProposal:
     """Een notering zoals voorgesteld; None waar de leverancier geen betrouwbaar gegeven levert.
 
-    `mic` alleen voor een bekende beurscode, `currency` alleen voor een ISO 4217-code, en
-    `quote_unit` alleen als de valuta bekend is.
+    `mic` en `exchange_name` alleen voor een bekende beurscode, `currency` alleen voor een
+    ISO 4217-code, en `quote_unit` alleen als de valuta bekend is. De laatste slotkoers staat
+    in `close_currency` zoals geleverd (ook `GBX`); alleen ter vergelijking bij het kiezen.
     """
 
     symbol: str
@@ -1069,6 +1070,10 @@ class ListingProposal:
     provider: str
     provider_code: str
     primary: bool
+    exchange_name: str | None
+    previous_close: Decimal | None
+    previous_close_date: date | None
+    close_currency: str | None
 
 
 @dataclass(frozen=True, slots=True)

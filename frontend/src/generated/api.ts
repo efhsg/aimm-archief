@@ -2622,8 +2622,9 @@ export interface components {
          * ListingProposal
          * @description Een notering zoals voorgesteld; None waar de leverancier geen betrouwbaar gegeven levert.
          *
-         *     `mic` alleen voor een bekende beurscode, `currency` alleen voor een ISO 4217-code, en
-         *     `quote_unit` alleen als de valuta bekend is.
+         *     `mic` en `exchange_name` alleen voor een bekende beurscode, `currency` alleen voor een
+         *     ISO 4217-code, en `quote_unit` alleen als de valuta bekend is. De laatste slotkoers staat
+         *     in `close_currency` zoals geleverd (ook `GBX`); alleen ter vergelijking bij het kiezen.
          */
         ListingProposal: {
             /** Symbol */
@@ -2642,6 +2643,14 @@ export interface components {
             provider_code: string;
             /** Primary */
             primary: boolean;
+            /** Exchange Name */
+            exchange_name: string | null;
+            /** Previous Close */
+            previous_close: string | null;
+            /** Previous Close Date */
+            previous_close_date: string | null;
+            /** Close Currency */
+            close_currency: string | null;
         };
         /** ListingRequest */
         ListingRequest: {
