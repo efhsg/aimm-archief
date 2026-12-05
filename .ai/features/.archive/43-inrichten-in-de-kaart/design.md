@@ -1,6 +1,6 @@
 # Design inrichten in de kaart
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en
 tekst. Canvas: [dossier na aanmaken, klikbaar](https://claude.ai/artifact/43cjhGPasWzCizNYyb5eNt#artboard-Main),
 [andere kandidaat kiezen](https://claude.ai/artifact/43cjhGPasWzCizNYyb5eNt#artboard-Kiezen),
 [register niet bereikbaar](https://claude.ai/artifact/43cjhGPasWzCizNYyb5eNt#artboard-Onbereikbaar),

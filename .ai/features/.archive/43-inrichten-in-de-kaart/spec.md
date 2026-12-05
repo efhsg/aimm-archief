@@ -4,10 +4,10 @@
 rapportage-identiteit in de kaart Inrichten; AIMM haalt daarna zelf de bedrijfsdata op. Zonder van tabblad te
 wisselen komt hij bij het eerste werk dat zijn oordeel vraagt: **Waarden bevestigen**.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): geen tweede route. Inrichten hergebruikt het
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes): geen tweede route. Inrichten hergebruikt het
 blok rapportage-identiteit (`reporting-identity.tsx`) en de import van Bedrijfsdata (`company-data.tsx`, **Alle
 bedrijfsdata importeren**); de backend verandert niet. Zoeken bij het register gebeurt alleen op een klik en slaat
-niets op. Het scherm volgt [ui.md](../../../.claude/rules/ui.md). Ontwerp: [design.md](design.md).
+niets op. Het scherm volgt [ui.md](../../../../.claude/rules/ui.md). Ontwerp: [design.md](design.md).
 
 **Aanleiding** (Erwin, 5 december 2026). Na het aanmaken van ASML stuurt Inrichten naar Gegevens. Daar zoekt Erwin,
 leest een tabel van zeven kolommen en bevestigt; daarna terug, naar Bedrijfsdata, importeren en weer terug: ongeveer
