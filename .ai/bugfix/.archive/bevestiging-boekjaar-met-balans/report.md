@@ -5,8 +5,8 @@
 **Herkomst:** code op `main` na run 330, alleen gelezen; geldt voor elk aandeel.
 **Git-basis bij onderzoek:** `3be236b7`
 **Specreview:** 293 review_1 verwerkt (F1 tot en met F4)
-**Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../.claude/rules/ui.md); vorige stap:
-[spec 41](../../features/.archive/41-verplicht-volgt-rekenkern/spec.md)
+**Ontwerp:** [design.md](design.md); [Schermen en huisstijl](../../../../.claude/rules/ui.md); vorige stap:
+[spec 41](../../../features/.archive/41-verplicht-volgt-rekenkern/spec.md)
 
 Doel: Erwin ziet in Bevestiging onder het standaardfilter "Boekjaar {jaar}" alles wat bij dat boekjaar hoort: de
 stromen over het jaar en de standen op de laatste dag ervan. Vereiste kwaliteit: alleen de frontend, met velden die
@@ -47,7 +47,7 @@ Volgens [design.md](design.md):
 
 ## Acceptatie
 
-- Geen nieuwe test: dit is presentatie ([testing.md](../../../.claude/rules/testing.md)).
+- Geen nieuwe test: dit is presentatie ([testing.md](../../../../.claude/rules/testing.md)).
   `sh scripts/verify-invoerbehoud.sh` slaagt.
 - `sh scripts/verify-verplicht-volgt-rekenkern-live.sh --acceptatie` maakt ASML (filing 23718) en Heineken (filing
   23635) aan. Het script verandert niet. Erwin opent ASML → Bevestiging in de acceptatieomgeving, op 375 en 1280 px.
@@ -84,3 +84,45 @@ Toon, de standaardkeuze, de telling, het open blok en de dekking zijn niet gewij
 `node_modules` van de hoofdmap gekoppeld en daarna weer verwijderd. Met die koppeling slaagden `tsc --noEmit`
 (exit 0) en `eslint src/components/security-confirmation.tsx` (exit 0). `verify-invoerbehoud.sh` heb ik niet
 gedraaid; dat doen de servercontroles.
+
+<!-- promptmanager-loop-run-trace run=333 -->
+### Runspoor looprun #333
+
+Dit runspoor vat het opgeslagen bewijs van looprun #333 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 333
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-333-bevestiging-boekjaar-met-balans` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `302d78a4299e`, spec `edb6c4efdec5`
+
+#### Release
+
+- Releasecommit: `6d500e12c024`
+- Mergecommit: `128994de4d91`
+- Gedeployde commit: `128994de4d91`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-invoerbehoud.sh`
+- Opdracht `sh scripts/check.sh 846b030ce2cb9ea1c5d3dcca070e5a2dd3cd15f5`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `302d78a4299e`, spec `edb6c4efdec5`
+- Opdracht `sh scripts/verify-invoerbehoud.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `302d78a4299e`, spec `edb6c4efdec5`
+- Eerdere controlerondes: 0
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `302d78a4299e`, spec `edb6c4efdec5`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #6162): controles green in 68 s, review in 66 s
+
+#### Acceptatieproeven
+
+- Versie `6d500e12c024`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-05 23:29:37: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

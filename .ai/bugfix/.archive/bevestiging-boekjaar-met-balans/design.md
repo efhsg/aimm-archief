@@ -1,7 +1,7 @@
 # Design Bevestiging: een boekjaar met zijn balans
 
 **Ontwerp:** dit bestand; het [rapport](report.md) wint. Stijl, tokens en badges:
-[ui.md](../../../.claude/rules/ui.md). Geen artboard: alleen welke regels een bestaand filter toont, en de datum
+[ui.md](../../../../.claude/rules/ui.md). Geen artboard: alleen welke regels een bestaand filter toont, en de datum
 achter een stand onder een boekjaarfilter.
 
 ## Wat de belegger hier wil
