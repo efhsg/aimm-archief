@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import cast
 
 from aimm.analytics.contracts import Invoer
+from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.run_contracts import Document, Json
 
 DEFINITIE = "CFO - kascapex - rente en leases buiten CFO"
@@ -69,7 +70,24 @@ def _scenario_op_h(invoer: Invoer, scenarios: list[Document]) -> list[Json]:
     return einden
 
 
+# De begrippen die de toets uit het laatste boekjaar leest, ook via `gerealiseerd`.
+_LAATSTE_BOEKJAAR = (
+    "operationele_kasstroom",
+    "capex_totaal",
+    "betaalde_rente_buiten_cfo",
+    "leasebetalingen",
+    "nettowinst_gewone_aandeelhouders",
+    "afschrijvingen_amortisatie",
+    "mutatie_werkkapitaal",
+    "leaseaflossingen",
+    "leaserente",
+    "vrije_kasstroom_onderneming",
+)
+
+
 def toets(invoer: Invoer, uitvoer: Document, extra: Document, herkomst: Document) -> Document:
+    for begrip in _LAATSTE_BOEKJAAR:
+        leest(begrip, "laatste_boekjaar")
     scenarios = cast(list[Document], uitvoer["scenarios"])
     blok: Document = {
         "definitie": DEFINITIE,

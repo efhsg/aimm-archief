@@ -203,6 +203,7 @@ from aimm.evidence.contracts import (
     OverviewValue,
     PassageNotFoundError,
     PassageSearch,
+    PeriodRequirement,
     PreparedDocument,
     PriceObservation,
     PriceSummary,
@@ -1797,10 +1798,14 @@ class Evidence:
         store: _EvidenceStore,
         files: _DocumentFiles,
         esef_listing: Callable[[UUID], UUID | None] | None = None,
+        obligations: Mapping[str, PeriodRequirement] | None = None,
     ) -> None:
+        """`obligations`: de verplichting per begrip; de samenstelling leidt haar af uit de
+        leesbehoefte van de rekenkern (spec 41)."""
         self._store = store
         self._files = files
         self._esef_listing = esef_listing
+        self._obligations: Mapping[str, PeriodRequirement] = obligations or {}
 
     def fiscal_years(self, security_id: UUID) -> tuple[FiscalPeriod, ...]:
         """De boekjaren van het effect uit zijn ESEF-filings (`derive_fiscal_years`); leeg
@@ -2533,6 +2538,7 @@ class Evidence:
                 state.choices,
                 state.current,
                 reference_date=now.date(),
+                obligations=self._obligations,
                 checks=state.checks,
                 currency=state.calculation.currency,
             ),
@@ -2753,7 +2759,8 @@ class Evidence:
                 snapshot_observations(values, state.current, state.checks),
                 snapshot_rulings(confirmations, state.current) + missing,
                 calculation.currency,
-            )
+            ),
+            self._obligations,
         )
         return self._store.add_snapshot(
             Snapshot(

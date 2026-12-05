@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 import pytest
 from test_evidence_volledigheid import CALENDAR, COMPANY, PEILDATUM, _observations
 
+from aimm.application.bootstrap import VERPLICHTING
 from aimm.evidence.catalog import CATALOG
 from aimm.evidence.completeness import (
     check_completeness,
@@ -121,14 +122,13 @@ def _check(confirmations: list[Confirmation], choices: list[Choice]) -> Complete
     return check_completeness(
         CompletenessInput(
             COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values, current), currency="EUR"
-        )
+        ),
+        VERPLICHTING,
     )
 
 
 def test_snapshot_alle_v_bedragen_en_aantallen_bevestigd_zijn_beschikbaar() -> None:
-    concepts = [
-        c for c in CATALOG if c.required_periods is not None and c.unit in ("bedrag", "aantal")
-    ]
+    concepts = [c for c in CATALOG if c.key in VERPLICHTING and c.unit in ("bedrag", "aantal")]
     confirmations = [
         Confirmation(
             o.concept,
@@ -146,7 +146,8 @@ def test_snapshot_alle_v_bedragen_en_aantallen_bevestigd_zijn_beschikbaar() -> N
     result = check_completeness(
         CompletenessInput(
             COMPANY, PEILDATUM, CALENDAR, snapshot_observations(values, {}), currency="EUR"
-        )
+        ),
+        VERPLICHTING,
     )
 
     keys = {c.key for c in concepts}

@@ -23,6 +23,7 @@ from test_marktinvoer import EINDE, PROFIEL, P, aannames
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 from aimm.analytics.runs import los_op
 from aimm.analytics.snapshotvariant import snapshotvariant
+from aimm.application.bootstrap import VERPLICHTING
 from aimm.evidence.completeness import (
     check_completeness,
     opening_values,
@@ -87,7 +88,8 @@ def test_bronregel_kwartaalbalans_of_terugval(geval: str) -> None:
             snapshot_observations(waarden, {}),
             uitspraken,
             currency="EUR",
-        )
+        ),
+        VERPLICHTING,
     )
     op_peildatum = {
         c.concept: c for c in status.combinations if c.on_date == P and c.concept in AHOLD_Q3

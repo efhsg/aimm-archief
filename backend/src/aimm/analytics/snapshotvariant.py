@@ -21,6 +21,7 @@ from typing import cast
 from aimm.analytics._run_input import EIGENAAR, OPENINGSVERWIJZING, is_verwijzing
 from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.decision import _beurswaarde as beurswaardetoets
+from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.projection import controle
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 
@@ -58,6 +59,7 @@ def _kern(waarde: Json) -> Json:
 
 
 def _op_peildatum(snapshot: SnapshotInvoer, begrip: str) -> SnapshotGetal | None:
+    leest(begrip, "peildatum")
     gevonden = [
         item
         for item in snapshot.waarden

@@ -689,6 +689,23 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
         ("ifrs-full:PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities",),
         "stroom",
     ),
+    # Betaalde rente buiten CFO (spec 41, variant A): de financieringsregel, en 0 als de filing
+    # rente alleen operationeel toont. Geen dubbeltelling met `leasebetalingen`: beide zijn
+    # regels van één kasstroomoverzicht, en een overzicht toont elke betaling één keer.
+    TaxonomyMapping(
+        "betaalde_rente_buiten_cfo",
+        ("ifrs-full:InterestPaidClassifiedAsFinancingActivities",),
+        "stroom",
+    ),
+    TaxonomyMapping(
+        "betaalde_rente_buiten_cfo",
+        (
+            "ifrs-full:InterestPaidClassifiedAsOperatingActivities",
+            "ifrs-full:InterestPaidClassifiedAsFinancingActivities",
+        ),
+        "stroom",
+        "nul",
+    ),
     TaxonomyMapping(
         "betaald_dividend", ("ifrs-full:DividendsPaidClassifiedAsFinancingActivities",), "stroom"
     ),

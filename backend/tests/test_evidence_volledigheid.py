@@ -2,8 +2,8 @@
 
 Het volledige snapshot heeft voor elk begrip een gekozen waarneming over de hele
 kalender; de controle kiest zelf welke perioden nodig zijn. Het onvolledige snapshot
-mist de capex van boekjaar 2022 en heeft een conflicterende aandelenstand op de
-peildatum (leverancier tegenover handmatig, zonder keuze).
+mist de capex van het laatste afgesloten boekjaar 2024 en heeft een conflicterende
+aandelenstand op de peildatum (leverancier tegenover handmatig, zonder keuze).
 """
 
 from collections.abc import Callable
@@ -15,6 +15,7 @@ from uuid import UUID
 
 import pytest
 
+from aimm.application.bootstrap import VERPLICHTING
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.completeness import check_completeness, couple_financials, expand
 from aimm.evidence.contracts import (
@@ -28,6 +29,7 @@ from aimm.evidence.contracts import (
     Observation,
     ObservationSource,
     PeriodLink,
+    PeriodRequirement,
     ReportingPeriod,
 )
 
@@ -103,11 +105,11 @@ def complete_snapshot() -> CompletenessInput:
 
 
 def incomplete_snapshot() -> CompletenessInput:
-    """Zonder capex 2022 en met een conflicterende aandelenstand op de peildatum."""
+    """Zonder capex 2024 en met een conflicterende aandelenstand op de peildatum."""
     kept = [
         o
         for o in complete_snapshot().observations
-        if not (o.concept == "capex_totaal" and o.period and o.period.label == "2022")
+        if not (o.concept == "capex_totaal" and o.period and o.period.label == "2024")
         and not (o.concept == "aandelen_uitstaand" and o.on_date == PEILDATUM)
     ]
     shares = Observation(
@@ -132,7 +134,7 @@ def _deviations(result: CompletenessResult) -> list[tuple[str, str, str | date |
 
 
 def test_volledigheid_volledig_snapshot_is_volledig_met_alleen_beschikbaar() -> None:
-    result = check_completeness(complete_snapshot())
+    result = check_completeness(complete_snapshot(), VERPLICHTING)
 
     assert result.outcome == "volledig"
     assert result.deviations == ()
@@ -141,11 +143,11 @@ def test_volledigheid_volledig_snapshot_is_volledig_met_alleen_beschikbaar() -> 
 
 
 def test_volledigheid_onvolledig_snapshot_mist_capex_en_conflicteert_aandelenstand() -> None:
-    result = check_completeness(incomplete_snapshot())
+    result = check_completeness(incomplete_snapshot(), VERPLICHTING)
 
     assert result.outcome == "onvolledig"
     assert _deviations(result) == [
-        ("capex_totaal", "ontbrekend", "2022"),
+        ("capex_totaal", "ontbrekend", "2024"),
         ("aandelen_uitstaand", "conflicterend", PEILDATUM),
     ]
     assert [c.value for c in result.deviations] == [None, None]  # geen nul, geen benadering
@@ -172,7 +174,7 @@ def test_volledigheid_andere_valuta_eenheid_of_kalenderperiode_is_ongeldig() -> 
         return o
 
     result = check_completeness(
-        replace(snapshot, observations=tuple(map(changed, snapshot.observations)))
+        replace(snapshot, observations=tuple(map(changed, snapshot.observations))), VERPLICHTING
     )
 
     assert result.outcome == "onvolledig"
@@ -203,7 +205,7 @@ def test_volledigheid_leaseaflossingen_vragen_documentbevestiging(
     changed = replace(lease, source=source, document_confirmed=confirmed)
     observations = tuple(changed if o is lease else o for o in snapshot.observations)
 
-    result = check_completeness(replace(snapshot, observations=observations))
+    result = check_completeness(replace(snapshot, observations=observations), VERPLICHTING)
 
     [combination] = [
         c
@@ -236,11 +238,33 @@ def test_volledigheid_periodeuitvouwing_vijf_afgesloten_boekjaren() -> None:
     # Vijf jaarultimo's, geen tussentijdse stand; sinds catalogus 18 ook de openingsdatum op de
     # peildatum, gewenst en niet vereist (spec 33).
     assert stocks == (*(p.end for p in years), PEILDATUM)
-    vereist = _concept("voorraden").required_periods
-    assert vereist is not None and (vereist.year_ends, vereist.reference_date) == (5, False)
+    vereist = VERPLICHTING["voorraden"]  # spec 41: alleen het laatste jaareinde
+    assert (vereist.year_ends, vereist.reference_date) == (1, False)
 
     with pytest.raises(IncompleteCalendarError):
         expand(_concept("netto_omzet"), CALENDAR[:4], PEILDATUM)
+
+
+@pytest.mark.parametrize("with_latest", [True, False])
+def test_volledigheid_verplicht_alleen_het_laatste_boekjaar(with_latest: bool) -> None:
+    """Spec 41: een verplichting voor het laatste boekjaar maakt een ouder jaar optioneel."""
+    revenue = [
+        o
+        for o in _observations(_concept("netto_omzet"), 1)
+        if o.period is not None and o.period.label == "2024" and with_latest
+    ]
+    snapshot = CompletenessInput(COMPANY, PEILDATUM, CALENDAR, tuple(revenue), currency="EUR")
+    latest = PeriodRequirement("laatste boekjaar", fiscal_years=1)
+
+    result = check_completeness(snapshot, {"netto_omzet": latest})
+
+    latest_year, older_year = (_at(result, "netto_omzet", y) for y in ("2024", "2023"))
+    assert (latest_year.status, latest_year.obligation) == (
+        "beschikbaar" if with_latest else "ontbrekend",
+        "V",
+    )
+    assert (older_year.status, older_year.obligation) == ("ontbrekend", "O")
+    assert result.outcome == ("volledig" if with_latest else "onvolledig")
 
 
 # --- Bronregels R1 tot en met R4 (F2.7-normalisatie) -------------------------------------
@@ -281,7 +305,7 @@ def test_volledigheid_r1_leveranciersnul_telt_pas_na_bevestiging(confirmed: bool
         ),
     )
 
-    combination = _at(check_completeness(snapshot), "eigen_vermogen", year_end)
+    combination = _at(check_completeness(snapshot, VERPLICHTING), "eigen_vermogen", year_end)
 
     if confirmed:
         assert (combination.status, combination.value) == ("beschikbaar", Decimal(0))
@@ -296,7 +320,7 @@ def test_volledigheid_r2_teken_negatieve_capex_ongeldig_netto_uitgifte_bruikbaar
             return replace(o, value=Decimal(-5))
         return o
 
-    result = check_completeness(_changed(complete_snapshot(), negative))
+    result = check_completeness(_changed(complete_snapshot(), negative), VERPLICHTING)
 
     assert _deviations(result) == [("capex_totaal", "ongeldig", "2020")]
     assert "teken" in result.deviations[0].reasons[0]

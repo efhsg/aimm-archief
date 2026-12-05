@@ -232,3 +232,27 @@ def test_alleen_een_jaarduur_telt_ook_van_53_weken() -> None:
 def test_ongeldige_levering_noemt_de_vindplaats(facts: list[dict[str, Any]], where: str) -> None:
     with pytest.raises(InvalidDeliveryError, match=where):
         normalize("esef", xbrl(*facts), "EUR")
+
+
+@pytest.mark.parametrize(
+    ("tags", "expected"),
+    [
+        (
+            (
+                "InterestPaidClassifiedAsFinancingActivities",
+                "InterestPaidClassifiedAsOperatingActivities",
+            ),
+            Decimal(114_500_000),
+        ),
+        (("InterestPaidClassifiedAsOperatingActivities",), Decimal(0)),
+    ],
+)
+def test_betaalde_rente_buiten_cfo_uit_financiering_en_nul_bij_alleen_operationeel(
+    tags: tuple[str, ...], expected: Decimal
+) -> None:
+    """Spec 41, variant A: de financieringsregel telt; alleen operationeel bewijst 0."""
+    found = esef(*(fact(tag, "114500000") for tag in tags))
+
+    _, end, value, currency, path = found["betaalde_rente_buiten_cfo"]
+    assert (end, value, currency) == (date(2025, 12, 28), expected, "EUR")
+    assert path.startswith(f"ifrs-full:{tags[0]} {YEAR}")
