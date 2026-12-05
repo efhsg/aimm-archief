@@ -4,15 +4,15 @@
 rekenkern declareert één keer welke bedrijfsdata ze leest en voor welke periode; daaruit volgt wat verplicht is, zodat
 die lijst niet meer kan afdrijven. Betaalde rente buiten CFO komt uit ESEF, ook als bewezen 0.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en het MVP-principe "alleen ontbrekende invoer
-die een concrete berekening nodig heeft blokkeert die berekening" ([MVP](../../../project/aimm_mvp.md)). Eén bron voor
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en het MVP-principe "alleen ontbrekende invoer
+die een concrete berekening nodig heeft blokkeert die berekening" ([MVP](../../../../project/aimm_mvp.md)). Eén bron voor
 de verplichting, op de modulegrens Analytics → Application → Evidence; Evidence en Analytics importeren elkaar niet.
 Bestaande mechanismen: `PeriodRequirement`, `IFRS_ESEF` met zijn combinatietypen, de ESEF-import, de bronregel van
 Bevestiging. ASML is proefgeval.
 
 **Aanleiding.** Erwin, 5 december 2026: AIMM moet een betrouwbare tool worden; verplichte velden volgen uit de analyse
 die AIMM draait, voor elk aandeel gelijk. De catalogus kwam uit de minimale Ahold-gegevenslijst
-([canonical-validatie §2](../../../project/aimm_canonical_validatie.md)) met "vijf afgesloten boekjaren" per begrip en
+([canonical-validatie §2](../../../../project/aimm_canonical_validatie.md)) met "vijf afgesloten boekjaren" per begrip en
 is nooit afgeleid uit de rekenkern, die alleen het laatste afgesloten boekjaar, zijn jaareinde en de peildatum leest.
 Een breedteproef over tien AEX-aandelen gaf bij elk een onvolledig snapshot (git-basis `16e64bda`). **Besluiten Erwin, 5 december 2026:** verplicht
 volgt de rekenkern per begrip én periode, strikt; één declaratie; ESEF-rente variant A (resultaat 4).
