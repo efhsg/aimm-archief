@@ -56,13 +56,15 @@ function steps(data: CompanyFacts, usable: { count: number; total: number; atten
     {
       title: "Bedrijfsdata importeren", done: data.imported, target: "bedrijfsdata",
       doneText: <>Laatste import {formatTime(data.lastImport)} · <a href="#bedrijfsdata">Naar Bedrijfsdata</a></>,
+      // Zonder EODHD-sleutel blijft de import te starten: ESEF loopt, de datasets tellen als mislukt.
       nowText: "Haal koersen, dividenden, fundamentals en ESEF-rapportages op.",
-      blocked: data.keyMissing ? "De EODHD-sleutel ontbreekt in de API." : null,
     },
     {
-      title: "Waarden bevestigen", done: n === 0, target: "bevestiging",
-      doneText: usable.total > 0 ? `${usable.count} van ${usable.total} waarden tellen` : "Geen waarden te bevestigen.",
-      nowText: n === 1 ? "1 waarde vraagt een keuze of een waarneming." : `${n} waarden vragen een keuze of een waarneming.`,
+      // Zonder waarden is er nog niets bevestigd: Waarden bevestigen blijft de volgende stap.
+      title: "Waarden bevestigen", done: n === 0 && usable.total > 0, target: "bevestiging",
+      doneText: `${usable.count} van ${usable.total} waarden tellen`,
+      nowText: usable.total === 0 ? "Geen waarden te bevestigen."
+        : n === 1 ? "1 waarde vraagt een keuze of een waarneming." : `${n} waarden vragen een keuze of een waarneming.`,
     },
     {
       title: "Snapshot maken", done: false, target: "snapshots", doneText: null,
@@ -81,13 +83,15 @@ export function DossierSetup({ reports, security, state, names, onIdentity, onIm
 }) {
   const data = reports.bedrijfsdata;
   const confirmation = reports.bevestiging;
-  // Tijdens de import leest Bevestiging steeds opnieuw; stap 3 is dan nog niet aan de beurt,
-  // dus de vorige stand volstaat en de voortgang blijft in beeld.
+  // Tijdens de import lezen Bedrijfsdata en Bevestiging steeds opnieuw; stap 3 is dan nog niet
+  // aan de beurt, dus de vorige stand en de uitkomsten van deze sessie volstaan en de voortgang
+  // blijft in beeld. Mislukt het herlezen na een import, dan geeft Bedrijfsdata de bekende
+  // uitkomsten toch door.
   const running = data?.data?.running === true;
   const sources: Source[] = [
     { name: "het aandeel", see: "Gegevens", state },
     { name: NAMES.bedrijfsdata, see: NAMES.bedrijfsdata,
-      state: data?.failed ? "failed" : !data?.data || data.loading ? "loading" : "ready" },
+      state: !data?.data ? (data?.failed ? "failed" : "loading") : data.loading && !running ? "loading" : "ready" },
     { name: NAMES.bevestiging, see: NAMES.bevestiging,
       state: confirmation?.failed ? "failed"
         : !confirmation?.usable || (confirmation.loading && !running) ? "loading" : "ready" },
@@ -126,6 +130,7 @@ function ImportNow({ facts, onImport }: { facts: CompanyFacts; onImport: () => v
   if (!facts.running) {
     return <>
       <p className="muted">Haal koersen, dividenden, fundamentals en ESEF-rapportages op.</p>
+      {facts.keyMissing && <p className="muted">De EODHD-sleutel ontbreekt in de API.</p>}
       <button type="button" className="btn-primary" onClick={onImport}>Bedrijfsdata importeren</button>
     </>;
   }

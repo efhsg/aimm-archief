@@ -24,7 +24,43 @@ const EXPLAIN = "Koersen: eod, 5 jaar tot de importdatum. Dividenden: vanaf 2016
 type Outcome = "geslaagd" | "actueel" | "deels mislukt" | "mislukt" | "geblokkeerd" |
   "niet uitgevoerd" | "Importeren…" | "Uitkomst onbekend";
 type Result = { outcome: Outcome; reason?: string; needsRead?: boolean };
-type Local = { datasets: DatasetStatus[]; available: boolean; reports: ReportsStatus | null; market: MarketImportState | null };
+type Local = {
+  datasets: DatasetStatus[]; available: boolean; reports: ReportsStatus | null; market: MarketImportState | null;
+  esefAttempt: EsefAttempt | null;
+};
+// De laatste afgeronde ESEF-poging uit deze browser, per dossier en rapportage-identiteit (`lei`).
+// Is het register onbereikbaar, dan bewaart de API geen poging; zo telt die poging in Inrichten
+// ook na herladen. Een nieuwe afgeronde ESEF-poging vervangt haar.
+type EsefAttempt = { lei: string; at: string; outcome: Outcome; reason?: string };
+const esefKey = (securityId: string) => `aimm.esef-poging.${securityId}`;
+
+function readEsefAttempt(securityId: string, lei: string): EsefAttempt | null {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(esefKey(securityId)) ?? "null");
+    if (!value || typeof value !== "object") return null;
+    const attempt = value as Partial<EsefAttempt>;
+    return attempt.lei === lei && typeof attempt.at === "string" && typeof attempt.outcome === "string"
+      ? { lei, at: attempt.at, outcome: attempt.outcome, reason: typeof attempt.reason === "string" ? attempt.reason : undefined }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveEsefAttempt(securityId: string, lei: string, result: Result) {
+  const attempt: EsefAttempt = { lei, at: new Date().toISOString(), outcome: result.outcome, reason: result.reason };
+  try {
+    window.localStorage.setItem(esefKey(securityId), JSON.stringify(attempt));
+  } catch {
+    // Zonder opslag in de browser telt de poging alleen in deze sessie.
+  }
+}
+
+// Een afgeronde uitkomst in Inrichten: geslaagd en actueel zijn klaar, al het andere mislukt.
+function outcomeState(outcome: Outcome, reason: string | undefined): Pick<SetupPart, "state" | "error"> {
+  return ["geslaagd", "actueel"].includes(outcome) ? { state: "klaar", error: null }
+    : { state: "mislukt", error: reason || "geen reden" };
+}
 
 // De unieke geldige bronidentifier van vandaag en de notering waaronder die staat; de
 // import van de API kiest dezelfde notering.
@@ -144,6 +180,10 @@ function points(local: Local, eodhd: string | null, sourceListing: string | null
 function storedPart(local: Local, part: typeof COUNTED[number], sourceListing: string | null): Omit<SetupPart, "key" | "name"> {
   if (part === "esef") {
     const attempts = local.reports?.attempts ?? [];
+    const own = local.esefAttempt;
+    const latest = Math.max(...attempts.map((r) => Date.parse(r.fetched_at)));
+    // De poging uit deze browser telt als ze nieuwer is dan elke opgeslagen poging.
+    if (own && (attempts.length === 0 || Date.parse(own.at) > latest)) return outcomeState(own.outcome, own.reason);
     if (attempts.length === 0) return { state: "wacht", error: null };
     const failed = attempts.filter((r) => r.outcome === "failed")
       .sort((a, b) => Date.parse(a.fetched_at) - Date.parse(b.fetched_at)).at(-1);
@@ -176,8 +216,7 @@ function facts(local: Local, eodhd: string | null, esef: string | null, sourceLi
     if (!result || result.outcome === "niet uitgevoerd") {
       return busy && result ? { ...own, state: "wacht", error: null } : { ...own, ...storedPart(local, part, sourceListing) };
     }
-    return ["geslaagd", "actueel"].includes(result.outcome) ? { ...own, state: "klaar", error: null }
-      : { ...own, state: "mislukt", error: result.reason || "geen reden" };
+    return { ...own, ...outcomeState(result.outcome, result.reason) };
   });
   const running = waiting || (busy && COUNTED.some((part) =>
     ["niet uitgevoerd", "Importeren…"].includes(results[part]?.outcome ?? "")));
@@ -230,7 +269,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
         return null;
       }),
     ]);
-    return { datasets, available, reports, market };
+    return { datasets, available, reports, market, esefAttempt: esef ? readEsefAttempt(security.id, esef) : null };
   }
   useEffect(() => {
     const controller = new AbortController();
@@ -271,13 +310,17 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   }, [security.id, marketBusy, marketUnknown]);
 
   useEffect(() => {
-    if (reading === "failed") callbacks.current.onReport?.({ points: [], failed: true });
-    else if (local) {
-      const data = facts(local, eodhd, esef, eodhdListing, results, busy, waiting);
-      // Tijdens een import gelden de uitkomsten van deze sessie; de tussentijdse lezingen
-      // houden de voortgang in Inrichten niet tegen.
-      callbacks.current.onReport?.({ points: points(local, eodhd, eodhdListing), data,
-        loading: reading === "reading" && !data.running });
+    if (reading === "failed") {
+      // Te doen is onbekend; Inrichten houdt de uitkomsten die deze sessie al kent, ook als
+      // het herlezen van de stand daarna mislukt.
+      const known = COUNTED.some((part) => results[part] && results[part]?.outcome !== "niet uitgevoerd");
+      callbacks.current.onReport?.({ points: [], failed: true,
+        data: local && known ? facts(local, eodhd, esef, eodhdListing, results, busy, waiting) : undefined });
+    } else if (local) {
+      // Te doen wacht tijdens een (her)lezing op de actuele stand; Inrichten toont tijdens een
+      // import de uitkomsten van deze sessie (zie DossierSetup).
+      callbacks.current.onReport?.({ points: points(local, eodhd, eodhdListing),
+        data: facts(local, eodhd, esef, eodhdListing, results, busy, waiting), loading: reading === "reading" });
     }
     // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
     else callbacks.current.onReport?.({ points: [], loading: true });
@@ -286,7 +329,8 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   // Een verzoek van buiten start dezelfde import als de knoppen hier, zodra de stand van de
   // huidige identiteit gelezen is en er geen import loopt.
   useEffect(() => {
-    if (!start || !waiting || busy || reading !== "read" || !local) return;
+    // Na een mislukte lezing (stand onbekend) start een verzoek wel: Opnieuw proberen in Inrichten.
+    if (!start || !waiting || busy || reading === "reading" || !local) return;
     void run(start.parts, start.seq);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start, waiting, busy, reading, local]);
@@ -375,6 +419,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
                 ? "actueel" : "geslaagd", reason: failed ? status.last_failure?.error ?? undefined : undefined };
           }
           setResults((old) => ({ ...old, [part]: result }));
+          if (part === "esef" && esef) saveEsefAttempt(security.id, esef, result);
           setHandled(++count);
           // De import staat vast; andere kaarten lezen opnieuw, ook als de statuslezing hierna faalt.
           callbacks.current.onChanged?.();
@@ -384,8 +429,12 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
             failure.status !== undefined && failure.status < 500;
           const supplier = failure instanceof ApiError && failure.status === 503 && failure.kind === "http";
           const uncertain = !known && !supplier;
-          setResults((old) => ({ ...old, [part]: { outcome: uncertain ? "Uitkomst onbekend" : "mislukt",
-            reason: errorMessage(failure), needsRead: uncertain || (failure instanceof ApiError && failure.status === 409) } }));
+          const failed: Result = { outcome: uncertain ? "Uitkomst onbekend" : "mislukt",
+            reason: errorMessage(failure), needsRead: uncertain || (failure instanceof ApiError && failure.status === 409) };
+          setResults((old) => ({ ...old, [part]: failed }));
+          // 404 en 409: geen importpoging (notering weg, of er loopt al een import).
+          const attempted = !(failure instanceof ApiError && [404, 409].includes(failure.status ?? 0));
+          if (part === "esef" && esef && attempted) saveEsefAttempt(security.id, esef, failed);
           setHandled(++count);
           if (uncertain) { await reread(part); break; }
           if (failure instanceof ApiError && [404, 409].includes(failure.status ?? 0)) break;

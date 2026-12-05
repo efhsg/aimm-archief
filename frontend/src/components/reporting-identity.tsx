@@ -68,7 +68,9 @@ export function ReportingIdentity({ security, onSaved, onLocked, open = false }:
 // Zoeken, voorstel, kandidaten en bevestigen: één blok voor Gegevens en Inrichten.
 // `start="form"` (Gegevens): een uitklapbare zoekactie met zoekveld. `start="button"`
 // (Inrichten): de knop Zoeken bij het register met de bedrijfsnaam als zoekterm; het
-// zoekveld staat dan boven de kandidatentabel.
+// zoekveld staat dan boven de kandidatentabel, of meteen in beeld als de bedrijfsnaam geen
+// geldige zoekterm is. In Inrichten is alleen een kandidaat met ESEF-rapportages te bevestigen:
+// zonder rapportages blijft het dossier op stap 1.
 export function IdentitySearch({ security, start, open = false, label = "", onSaved, onLocked, onSearch, onResults }: {
   security: Security; start: "form" | "button"; open?: boolean; label?: string;
   onSaved: Saved; onLocked: () => void; onSearch?: () => void; onResults?: (result: ReportingIdentitySearch) => void;
@@ -106,17 +108,23 @@ export function IdentitySearch({ security, start, open = false, label = "", onSa
   }
 
   if (security.isin === null) return <p>Dit effect heeft geen ISIN; de rapportage-identiteit is niet te zoeken.</p>;
-  const form = <form role="search" onSubmit={submit} className="form-row">
+  const name = security.company_name.trim();
+  // Dezelfde grens als in `find`: past de bedrijfsnaam niet, dan zoekt de belegger met het zoekveld.
+  const nameUsable = name.length >= 2 && name.length <= 100;
+  const searchForm = (label = "Zoeken", primary = false) => <form role="search" onSubmit={submit} className="form-row">
     <label className="stack">Naam van de onderneming
-      <input name="q" type="search" maxLength={100} defaultValue={security.company_name} /></label>
-    <button type="submit" disabled={search.status === "searching"}>Zoeken</button>
+      <input name="q" type="search" maxLength={100} defaultValue={name.slice(0, 100)} /></label>
+    <button type="submit" className={primary ? "btn-primary" : undefined}
+      disabled={search.status === "searching"}>{label}</button>
   </form>;
+  const form = searchForm();
   const status = <>
     {search.status === "searching" && <p role="status">Zoeken bij de rapportagebron…</p>}
     {search.status === "error" && <p role="alert">{search.message}</p>}
   </>;
   const results = search.status === "results" && <Confirmation key={search.round} security={security}
     result={search.result} onLocked={onLocked} searchForm={start === "button" ? form : null}
+    reportsOnly={start === "button"}
     onSaved={(updated, message, candidate) => { setSearch({ status: "idle" }); onSaved(updated, message, candidate); }} />;
   if (start === "form") {
     return <details open={open || undefined} className="identity-search">
@@ -128,8 +136,10 @@ export function IdentitySearch({ security, start, open = false, label = "", onSa
   return <>
     <p>Zoek bij het register welke onderneming de jaarverslagen van dit aandeel publiceert. Zoeken slaat niets op.</p>
     <p className="muted">AIMM zoekt met naam en ISIN en stelt een onderneming voor; jij bevestigt.</p>
-    <button type="button" className="btn-primary" disabled={search.status === "searching"}
-      onClick={() => void find(security.company_name)}>Zoeken bij het register</button>
+    {nameUsable
+      ? <button type="button" className="btn-primary" disabled={search.status === "searching"}
+        onClick={() => void find(name)}>Zoeken bij het register</button>
+      : searchForm("Zoeken bij het register", true)}
     {status}
   </>;
 }
@@ -144,18 +154,23 @@ function reasons(candidate: IdentityCandidate, isin: string | null): ReactNode {
     {!candidate.active && <> <strong>Waarschuwing: geen actieve registratie</strong></>}</>;
 }
 
-function Confirmation({ security, result, searchForm, onSaved, onLocked }: {
+function Confirmation({ security, result, searchForm, reportsOnly, onSaved, onLocked }: {
   security: Security;
   result: ReportingIdentitySearch;
   searchForm: ReactNode;
+  reportsOnly: boolean;
   onSaved: Saved;
   onLocked: () => void;
 }) {
   const [listingId, setListingId] = useState(result.preselected_listing_id ?? "");
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const proposal = result.preselected_listing_id
+  // `reportsOnly` (Inrichten): een kandidaat zonder ESEF-rapportages is niet te bevestigen.
+  const selectable = (candidate: IdentityCandidate) => !reportsOnly || candidate.has_reports;
+  const proposed = result.preselected_listing_id
     ? result.candidates.find((candidate) => candidate.identifier.code === result.preselected?.code) ?? null : null;
+  const proposal = proposed && selectable(proposed) ? proposed : null;
+  const choosable = result.candidates.some(selectable);
   // Het voorstel staat eerst; Andere kandidaat kiezen toont de tabel.
   const [table, setTable] = useState(proposal === null);
   const pending = useRef<AbortController | null>(null);
@@ -167,7 +182,7 @@ function Confirmation({ security, result, searchForm, onSaved, onLocked }: {
     event.preventDefault();
     if (saving) return;
     const code = String(new FormData(event.currentTarget).get("candidate") ?? "");
-    const candidate = result.candidates.find((item) => item.identifier.code === code);
+    const candidate = result.candidates.find((item) => item.identifier.code === code && selectable(item));
     if (!candidate || !target) {
       setProblem("Kies een kandidaat en een notering.");
       return;
@@ -231,7 +246,8 @@ function Confirmation({ security, result, searchForm, onSaved, onLocked }: {
           <tbody>
             {result.candidates.map((candidate) => <tr key={candidate.identifier.code}>
               <td className="pick"><label><input type="radio" name="candidate" value={candidate.identifier.code}
-                defaultChecked={candidate.identifier.code === result.preselected?.code}
+                disabled={!selectable(candidate)}
+                defaultChecked={selectable(candidate) && candidate.identifier.code === result.preselected?.code}
                 aria-label={`${candidate.identifier.code} kiezen`} /></label></td>
               <td>{candidate.legal_name || "Naam onbekend"}
                 <span className="cell-sub">LEI <span className="mono">{candidate.identifier.code}</span> · {countryName(candidate.country)}</span></td>
@@ -250,8 +266,9 @@ function Confirmation({ security, result, searchForm, onSaved, onLocked }: {
           </select></label>
           : target && <p>Doelnotering: {target.symbol} · {target.exchange}</p>}
         {existing}
+        {!choosable && <p>Geen kandidaat heeft ESEF-rapportages. Zonder rapportages blijft Inrichten op stap 1.</p>}
         <div className="form-row">
-          <button type="submit" className="btn-primary" disabled={Boolean(target?.existing_code)}>Bevestigen</button>
+          {choosable && <button type="submit" className="btn-primary" disabled={Boolean(target?.existing_code)}>Bevestigen</button>}
           {proposal && <button type="button" className="link" onClick={() => setTable(false)}>Terug naar het voorstel</button>}
         </div>
         {outcome}
