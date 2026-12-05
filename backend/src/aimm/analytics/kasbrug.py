@@ -1,5 +1,6 @@
 """Kasbrugtoets op één kasdefinitie; alleen de rekenkern leidt bedragen af."""
 
+from collections.abc import Callable
 from decimal import Decimal
 from typing import cast
 
@@ -31,7 +32,10 @@ def onbruikbaar(reden: str) -> Document:
     return {"waarde": None, "status": "niet van toepassing", "redenen": [reden]}
 
 
-def gerealiseerd(waarden: Document, basis: Json) -> Document:
+def gerealiseerd(
+    waarden: Document, basis: Json, lees: Callable[[Document, str], Decimal | None] = getal
+) -> Document:
+    """`lees` haalt een post uit de jaarwaarden; de toets geeft haar declaratiecontrole mee."""
     if (
         not isinstance(basis, dict)
         or not isinstance(basis.get("vindplaats"), str)
@@ -43,7 +47,7 @@ def gerealiseerd(waarden: Document, basis: Json) -> Document:
         return onbruikbaar("Plaats van leasebetalingen ten opzichte van CFO is onbewezen.")
     begrippen = ["operationele_kasstroom", "capex_totaal", "betaalde_rente_buiten_cfo"]
     begrippen += ["leasebetalingen"] if buiten else []
-    posten = [getal(waarden, k) for k in begrippen]
+    posten = [lees(waarden, k) for k in begrippen]
     for begrip, waarde in zip(begrippen, posten, strict=True):
         if waarde is None:
             return onbruikbaar(f"{begrip} ontbreekt.")
@@ -70,24 +74,17 @@ def _scenario_op_h(invoer: Invoer, scenarios: list[Document]) -> list[Json]:
     return einden
 
 
-# De begrippen die de toets uit het laatste boekjaar leest, ook via `gerealiseerd`.
-_LAATSTE_BOEKJAAR = (
-    "operationele_kasstroom",
-    "capex_totaal",
-    "betaalde_rente_buiten_cfo",
-    "leasebetalingen",
-    "nettowinst_gewone_aandeelhouders",
-    "afschrijvingen_amortisatie",
-    "mutatie_werkkapitaal",
-    "leaseaflossingen",
-    "leaserente",
-    "vrije_kasstroom_onderneming",
-)
+# Een oud snapshot (catalogus 13) noemt de gepubliceerde vrije kasstroom zo.
+_OUDE_NAMEN = {"vrije_kasstroom_ahold": "vrije_kasstroom_onderneming"}
+
+
+def _laatste_boekjaar(waarden: Document, begrip: str) -> Decimal | None:
+    """Een post van het laatste boekjaar, alleen als de rekenkern die combinatie declareert."""
+    leest(_OUDE_NAMEN.get(begrip, begrip), "laatste_boekjaar")
+    return getal(waarden, begrip)
 
 
 def toets(invoer: Invoer, uitvoer: Document, extra: Document, herkomst: Document) -> Document:
-    for begrip in _LAATSTE_BOEKJAAR:
-        leest(begrip, "laatste_boekjaar")
     scenarios = cast(list[Document], uitvoer["scenarios"])
     blok: Document = {
         "definitie": DEFINITIE,
@@ -102,7 +99,7 @@ def toets(invoer: Invoer, uitvoer: Document, extra: Document, herkomst: Document
     laatste = historie[-1]
     label = str(laatste["jaar"])
     waarden = cast(Document, laatste["waarden"])
-    maat = gerealiseerd(waarden, grondslagen.get(label))
+    maat = gerealiseerd(waarden, grondslagen.get(label), _laatste_boekjaar)
     blok.update(boekjaar=label, gerealiseerd=maat, herkomst=laatste.get("herkomst", {}))
     if maat["waarde"] is None:
         return blok | maat
@@ -112,24 +109,24 @@ def toets(invoer: Invoer, uitvoer: Document, extra: Document, herkomst: Document
         "mutatie_werkkapitaal",
     )
     for begrip in verplicht:
-        if getal(waarden, begrip) is None:
+        if _laatste_boekjaar(waarden, begrip) is None:
             return blok | onbruikbaar(f"{begrip} ontbreekt.")
     basis = next(s for s in scenarios if s["rol"] == "basis")
     jaar = cast(list[Document], basis["jaren"])[0]
-    ni, da, wc = (cast(Decimal, getal(waarden, k)) for k in verplicht)
-    cfo = cast(Decimal, getal(waarden, "operationele_kasstroom"))
+    ni, da, wc = (cast(Decimal, _laatste_boekjaar(waarden, k)) for k in verplicht)
+    cfo = cast(Decimal, _laatste_boekjaar(waarden, "operationele_kasstroom"))
     historische_basis = cast(Document, grondslagen[label])
-    rente = cast(Decimal, getal(waarden, "betaalde_rente_buiten_cfo"))
+    rente = cast(Decimal, _laatste_boekjaar(waarden, "betaalde_rente_buiten_cfo"))
     betalingen = (
-        cast(Decimal, getal(waarden, "leasebetalingen"))
+        cast(Decimal, _laatste_boekjaar(waarden, "leasebetalingen"))
         if historische_basis["leasebetalingen_buiten_cfo"]
         else D(0)
     )
     rentedeel = (
         leaserente_in_leasebetalingen(
-            getal(waarden, "leaseaflossingen"),
-            getal(waarden, "leasebetalingen"),
-            getal(waarden, "leaserente"),
+            _laatste_boekjaar(waarden, "leaseaflossingen"),
+            _laatste_boekjaar(waarden, "leasebetalingen"),
+            _laatste_boekjaar(waarden, "leaserente"),
         )
         if historische_basis["leasebetalingen_buiten_cfo"]
         else D(0)
@@ -148,7 +145,11 @@ def toets(invoer: Invoer, uitvoer: Document, extra: Document, herkomst: Document
             + cast(Decimal, jaar["sbc_addback"])
             + cast(Decimal, jaar["cashcorrectie"]),
         ),
-        ("Capex", -cast(Decimal, waarden["capex_totaal"]), -cast(Decimal, jaar["capex"])),
+        (
+            "Capex",
+            -cast(Decimal, _laatste_boekjaar(waarden, "capex_totaal")),
+            -cast(Decimal, jaar["capex"]),
+        ),
         ("Leaseaflossing", -lease, -cast(Decimal, jaar["leaseaflossing"])),
     )
     rijen: list[Json] = [
@@ -164,9 +165,9 @@ def toets(invoer: Invoer, uitvoer: Document, extra: Document, herkomst: Document
         verschil=verschil,
         core_fcfe_referentie=invoer.core_fcfe_referentie,
     )
-    gepubliceerd = getal(waarden, "vrije_kasstroom_onderneming")
+    gepubliceerd = _laatste_boekjaar(waarden, "vrije_kasstroom_onderneming")
     if gepubliceerd is None:
-        gepubliceerd = getal(waarden, "vrije_kasstroom_ahold")
+        gepubliceerd = _laatste_boekjaar(waarden, "vrije_kasstroom_ahold")
     if gepubliceerd is not None:
         blok.update(vrije_kasstroom_onderneming=gepubliceerd, definitieverschil=gepubliceerd - echt)
     if echt == 0:
