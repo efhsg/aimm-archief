@@ -69,7 +69,7 @@ export function ReportingIdentity({ security, onSaved, onLocked, open = false }:
 // `start="form"` (Gegevens): een uitklapbare zoekactie met zoekveld. `start="button"`
 // (Inrichten): de knop Zoeken bij het register met de bedrijfsnaam als zoekterm; het
 // zoekveld staat dan boven de kandidatentabel, of meteen in beeld als de bedrijfsnaam geen
-// geldige zoekterm is. In Inrichten is alleen een kandidaat met ESEF-rapportages te bevestigen:
+// geldige zoekterm is. Alleen een kandidaat met ESEF-rapportages is te bevestigen:
 // zonder rapportages blijft het dossier op stap 1.
 export function IdentitySearch({ security, start, open = false, label = "", onSaved, onLocked, onSearch, onResults }: {
   security: Security; start: "form" | "button"; open?: boolean; label?: string;
@@ -124,7 +124,6 @@ export function IdentitySearch({ security, start, open = false, label = "", onSa
   </>;
   const results = search.status === "results" && <Confirmation key={search.round} security={security}
     result={search.result} onLocked={onLocked} searchForm={start === "button" ? form : null}
-    reportsOnly={start === "button"}
     onSaved={(updated, message, candidate) => { setSearch({ status: "idle" }); onSaved(updated, message, candidate); }} />;
   if (start === "form") {
     return <details open={open || undefined} className="identity-search">
@@ -154,19 +153,19 @@ function reasons(candidate: IdentityCandidate, isin: string | null): ReactNode {
     {!candidate.active && <> <strong>Waarschuwing: geen actieve registratie</strong></>}</>;
 }
 
-function Confirmation({ security, result, searchForm, reportsOnly, onSaved, onLocked }: {
+function Confirmation({ security, result, searchForm, onSaved, onLocked }: {
   security: Security;
   result: ReportingIdentitySearch;
   searchForm: ReactNode;
-  reportsOnly: boolean;
   onSaved: Saved;
   onLocked: () => void;
 }) {
   const [listingId, setListingId] = useState(result.preselected_listing_id ?? "");
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  // `reportsOnly` (Inrichten): een kandidaat zonder ESEF-rapportages is niet te bevestigen.
-  const selectable = (candidate: IdentityCandidate) => !reportsOnly || candidate.has_reports;
+  // Alleen een kandidaat met ESEF-rapportages is te bevestigen, in Inrichten en Gegevens: zonder
+  // rapportages blijft het dossier op stap 1. Eén controle voor voorstel, tabel en opslaan.
+  const selectable = (candidate: IdentityCandidate) => candidate.has_reports;
   const proposed = result.preselected_listing_id
     ? result.candidates.find((candidate) => candidate.identifier.code === result.preselected?.code) ?? null : null;
   const proposal = proposed && selectable(proposed) ? proposed : null;

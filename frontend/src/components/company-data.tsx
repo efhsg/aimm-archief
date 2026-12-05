@@ -34,9 +34,22 @@ type Local = {
 type EsefAttempt = { lei: string; at: string; outcome: Outcome; reason?: string };
 const esefKey = (securityId: string) => `aimm.esef-poging.${securityId}`;
 
+// Weigert de browser lokale opslag, dan staat de poging in de geschiedenisvermelding van het
+// dossier (`history.state`): die blijft bij herladen van dezelfde pagina staan.
+function storedAttempt(key: string): unknown {
+  try {
+    const stored = window.localStorage.getItem(key);
+    if (stored !== null) return JSON.parse(stored);
+  } catch {
+    // Geen lokale opslag: de geschiedenisvermelding.
+  }
+  const state: unknown = window.history.state;
+  return state && typeof state === "object" ? (state as Record<string, unknown>)[key] ?? null : null;
+}
+
 function readEsefAttempt(securityId: string, lei: string): EsefAttempt | null {
   try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(esefKey(securityId)) ?? "null");
+    const value = storedAttempt(esefKey(securityId));
     if (!value || typeof value !== "object") return null;
     const attempt = value as Partial<EsefAttempt>;
     return attempt.lei === lei && typeof attempt.at === "string" && typeof attempt.outcome === "string"
@@ -49,10 +62,18 @@ function readEsefAttempt(securityId: string, lei: string): EsefAttempt | null {
 
 function saveEsefAttempt(securityId: string, lei: string, result: Result) {
   const attempt: EsefAttempt = { lei, at: new Date().toISOString(), outcome: result.outcome, reason: result.reason };
+  const key = esefKey(securityId);
   try {
-    window.localStorage.setItem(esefKey(securityId), JSON.stringify(attempt));
+    window.localStorage.setItem(key, JSON.stringify(attempt));
   } catch {
-    // Zonder opslag in de browser telt de poging alleen in deze sessie.
+    // Geen lokale opslag: bewaar de poging in de huidige geschiedenisvermelding, met behoud van
+    // de bestaande state (ook die van de router) en het adres.
+    try {
+      const state: unknown = window.history.state;
+      window.history.replaceState({ ...(state && typeof state === "object" ? state : {}), [key]: attempt }, "");
+    } catch {
+      // Ook dat niet: de poging telt alleen in deze sessie.
+    }
   }
 }
 
@@ -335,11 +356,13 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start, waiting, busy, reading, local]);
 
-  function blocked(part: Part): string | undefined {
+  // `targeted`: een herpoging van één onderdeel. Die stuurt de import-POST ook als de eerder
+  // gelezen stand zegt dat de EODHD-sleutel ontbreekt; de API-uitkomst bepaalt dan de status.
+  function blocked(part: Part, targeted = false): string | undefined {
     if (part === "esef") return esef ? undefined : "Geen geldige ESEF-identifier";
     if (!eodhd) return "Geen geldige EODHD-identifier";
     if (part === "markt") return;
-    if (!local?.available) return "EODHD-sleutel ontbreekt in de API";
+    if (!local?.available && !targeted) return "EODHD-sleutel ontbreekt in de API";
   }
 
   // Na een leesfout is de stand onbekend: het overzicht toont dan geen oude stappen of punten.
@@ -379,7 +402,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     let current = local;
     try {
       for (const part of parts) {
-        const reason = blocked(part);
+        const reason = blocked(part, parts.length === 1);
         if (reason) {
           setResults((old) => ({ ...old, [part]: { outcome: "geblokkeerd", reason } }));
           setHandled(++count); continue;
