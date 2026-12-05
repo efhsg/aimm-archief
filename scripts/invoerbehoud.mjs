@@ -319,7 +319,7 @@ async function listingChoice(page) {
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     const method = route.request().method();
-    if (path === "/api/v1/auth/unlock") {
+    if (path === "/api/v1/auth/unlock" && method === "POST") {
       unlocks++;
       return route.fulfill({ status: 204 });
     }

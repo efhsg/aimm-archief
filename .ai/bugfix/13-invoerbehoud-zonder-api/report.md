@@ -93,3 +93,12 @@ De speclus en implementatielus van PromptManager, het gedrag van **Nieuw aandeel
   `USD` (code `VBF.F`), anders dan de primaire `VBH`/`EUR`; de aanvraagcontrole eist `XFRA`/`VBF`/`USD` en `VBF.F`.
 - **Bewijs.** `sh scripts/verify-invoerbehoud.sh`: zonder deze wijziging komt er geen unlock-verzoek (`unlocks` 0) en
   slaagt de aanvraagcontrole ook met ticker of valuta van de primaire notering. Lokaal alleen `node --check` (exit 0).
+
+### Herstelronde R2
+
+- **R2-F1 (ontgrendelen telde elke methode).** Geschonden regel: Gewenst gedrag 1, ontgrendelen wordt nagebootst
+  zoals de echte API het aanbiedt, en die registreert alleen `POST /api/v1/auth/unlock`. De nabootsing geeft nu alleen
+  bij `POST` een 204 en telt alleen die mee; een andere methode krijgt vóór ontgrendelen 401 (de kaart blijft staan)
+  en daarna de nagebootste 404.
+- **Bewijs.** `sh scripts/verify-invoerbehoud.sh`: verstuurt het scherm een andere methode dan `POST`, dan blijft de
+  kaart **Ontgrendelen** staan en faalt `expect(unlocks).toBe(1)`. Lokaal alleen `node --check` (exit 0).
