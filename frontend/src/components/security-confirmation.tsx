@@ -386,7 +386,9 @@ export function SecurityConfirmation({ securityId, identity = "", visit = 0, wit
       if (shown === "alles") return true;
       // Ook een regel die alleen een wachtreden heeft (`wait`): die zegt waarom het begrip wacht.
       if (shown === "aandacht") return row.attention !== null || row.wait !== null;
-      return row.period?.kind === "boekjaar" && `jaar|${row.period.label}` === shown;
+      // Een boekjaar toont zijn stromen en de standen op zijn einddatum (`period_label`).
+      if (row.period) return row.period.kind === "boekjaar" && `jaar|${row.period.label}` === shown;
+      return row.on_date !== null && row.period_label !== null && `jaar|${row.period_label}` === shown;
     });
     const visibleKeys = new Set(visible.map(rowKey));
     // Het open blok blijft onder zijn sleutel gemonteerd als de regel buiten Toon valt.
@@ -465,7 +467,7 @@ export function SecurityConfirmation({ securityId, identity = "", visit = 0, wit
                     <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form} opened={opened}
                       draft={draft} onDraft={setDraft} saving={saving && (saving.busy || saving.opened === opened) ? saving : null} onRun={run}
                       visible={visibleKeys.has(rowKey(row))} current={currentKeys.has(rowKey(row))}
-                      show={display(unit)} withYear={!shown.startsWith("jaar|")} onForm={(next) => {
+                      show={display(unit)} withYear={!shown.startsWith("jaar|") || !row.period} onForm={(next) => {
                         if (next && !filters[id]) setFilters((previous) => ({ ...previous, [id]: shown }));
                         show(next);
                       }}

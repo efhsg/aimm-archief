@@ -61,3 +61,26 @@ Volgens [design.md](design.md):
 
 De dekking op Gegevens (`coverage`, alleen stromen); standen op een kwartaaleinde in een eigen filter; de API en de
 indeling verplicht of aanvullend.
+
+## Reparatie
+
+**Oorzaak.** In `frontend/src/components/security-confirmation.tsx` nam het filter "Boekjaar {label}" alleen regels
+met `period.kind === "boekjaar"`. Een stand heeft geen `period` maar `on_date`, en viel dus buiten elk boekjaarfilter.
+Daarnaast zette `withYear` onder een boekjaarfilter voor elke regel de tekst achter het begrip uit, dus ook de datum
+van een stand.
+
+**Wijziging.** Alleen `security-confirmation.tsx`:
+
+- Het boekjaarfilter toont een stroom zoals voorheen. Een stand (`period` leeg) toont het als `on_date` gevuld is en
+  `period_label` gelijk is aan het gekozen label. De API zet dat label met `_calendar_label` (`completeness.py`). Op
+  de einddatum van een boekjaar is dat het boekjaarlabel. Op alleen een kwartaaleinde is het `{jaar}-Q{n}`
+  (`actualiteit.py`), en op een andere datum is het leeg. Zulke standen blijven dus buiten elk boekjaarfilter.
+- `withYear` is nu `!shown.startsWith("jaar|") || !row.period`. Onder een boekjaarfilter staat daardoor bij een stand
+  "op {datum}" (`when`, `formatDate`), en een stroom blijft zonder jaar.
+
+Toon, de standaardkeuze, de telling, het open blok en de dekking zijn niet gewijzigd. De API is niet gewijzigd.
+
+**Bewijs.** Er is geen nieuwe test, omdat dit presentatie is (zie Acceptatie). In de worktree heb ik tijdelijk
+`node_modules` van de hoofdmap gekoppeld en daarna weer verwijderd. Met die koppeling slaagden `tsc --noEmit`
+(exit 0) en `eslint src/components/security-confirmation.tsx` (exit 0). `verify-invoerbehoud.sh` heb ik niet
+gedraaid; dat doen de servercontroles.
