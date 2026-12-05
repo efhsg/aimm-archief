@@ -17,9 +17,10 @@ stap 2 vast, omdat die stap van elk onderdeel een geslaagde import eist.
 ## Resultaat
 
 1. **Stap 1 in de kaart.** Staptitel **Rapportage-identiteit bevestigen**. Is stap 1 aan de beurt, dan toont Inrichten
-   het blok rapportage-identiteit zelf, met de knop **Zoeken bij het register** (zoekterm: de bedrijfsnaam); zonder
-   ISIN toont het blok zijn bestaande melding. De knop **Naar Gegevens** bij stap 1 vervalt. Gegevens toont hetzelfde
-   blok op zijn huidige plek.
+   het blok rapportage-identiteit zelf, met de knop **Zoeken bij het register** (zoekterm: de bedrijfsnaam). Valt de
+   bedrijfsnaam buiten de geldige zoeklengte, dan kan de belegger in hetzelfde blok de zoekterm aanpassen en met een
+   klik zoeken. Zonder ISIN toont het blok zijn bestaande melding. De knop **Naar Gegevens** bij stap 1 vervalt.
+   Gegevens toont hetzelfde blok op zijn huidige plek.
 2. **Voorstel.** Levert de API `preselected` en `preselected_listing_id`,
    dan toont het blok die kandidaat als voorstel: juridische naam, LEI, land, **Waarom deze** (ISIN-koppeling,
    rapportages, registratie) en **Koppelen aan**, met **Bevestigen** en de tekstknop **Andere kandidaat kiezen**.
@@ -35,7 +36,8 @@ stap 2 vast, omdat die stap van elk onderdeel een geslaagde import eist.
    poging heeft en ESEF minstens één importpoging, geslaagd of mislukt. Is er een mislukte, dan krijgt stap 2 de badge `onvolledig`, een
    `alert` met de laatste fout uit de API en de knop **{onderdeel} opnieuw proberen**, die alleen dat onderdeel
    opnieuw importeert; stap 3 is aan de beurt. Ontbreekt een poging en loopt er geen import, dan toont stap 2 de
-   primaire knop **Bedrijfsdata importeren**, die dezelfde import start.
+   primaire knop **Bedrijfsdata importeren**, die dezelfde import start. Na herladen volgt de kaart de opgeslagen
+   importstand van de API. Alleen zolang het dossier open is telt ook een ontvangen ESEF-uitkomst die de API niet opslaat.
 6. **Wat Erwin ziet.** In het nieuwe dossier ASML staat in Inrichten **Zoeken bij het register**; na die klik het
    voorstel ASML Holding N.V. met LEI `724500Y6DUVHQD6OXN27`; na **Bevestigen** de voortgang van de import en daarna
    stap 3 **Waarden bevestigen** aan de beurt, allemaal op het tabblad Overzicht.
@@ -56,7 +58,8 @@ voortgang binnen de kaart Inrichten; teksten volgen design.md. De review leest i
 - De API's voor aanmaken, zoeken, bevestigen en importeren blijven gelijk; de backend verandert niet.
 - Een bezoek aan het overzicht doet geen request naar het register; alleen **Zoeken bij het register** zoekt.
 - Bestaande meldingen blijven letterlijk. Te doen, Koers, Dividend, Laatste notitie en Dekking blijven gelijk.
-- Een aandeel zonder ISIN of zonder kandidaat met ESEF blijft op stap 1, zoals nu.
+- Een dossier zonder bevestigde rapportage-identiteit blijft op stap 1. Inrichten en Gegevens houden de bestaande
+  regels voor het bevestigen van kandidaten, ook voor een kandidaat zonder gevonden ESEF-rapportages.
 
 ## Buiten deze opdracht
 

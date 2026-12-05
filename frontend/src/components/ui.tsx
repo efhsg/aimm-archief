@@ -37,6 +37,7 @@ const TONE: Record<string, "ok" | "info" | "neutral" | "warn" | "err"> = {
   "leidend": "info",
   "afgeleid": "info",
   "nu": "info",
+  "bezig": "info",
   "extractie bezig": "info",
   "wordt gelezen": "info",
   "wordt opgesteld": "info",
