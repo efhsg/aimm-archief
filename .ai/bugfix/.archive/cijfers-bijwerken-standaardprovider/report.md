@@ -84,3 +84,49 @@ na deze fix niet meer (recht te zetten in een opdracht die `release.sh` raakt).
   (`_scalar` uit `test_waarneming_integration`). Vooraf staat er precies één run op `gereed`; na exit 2 is dat
   ongewijzigd. Geen productcode gewijzigd. Ruff format/check op het testbestand en `mypy` over de backend: groen.
   Tests niet gedraaid in deze stap.
+
+<!-- promptmanager-loop-run-trace run=323 -->
+### Runspoor looprun #323
+
+Dit runspoor vat het opgeslagen bewijs van looprun #323 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 323
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-323-cijfers-bijwerken-standaardprovider` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `c77c66482e47`, spec `6b667d045d1a`
+
+#### Release
+
+- Releasecommit: `53cb497a5ba6`
+- Mergecommit: `0adefaa3e3c6`
+- Gedeployde commit: `0adefaa3e3c6`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`
+- Testdienst hergebruikt van item #6000 (basis `6abf5c9c48da`): `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_onderbouwing_integration.py`, `tests/test_waarneming_integration.py`, `sh scripts/verify-f2.6.sh`
+- Opdracht `sh scripts/check.sh 6abf5c9c48da7c9b98a1b5dbbbfca265855d5cc5`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `c77c66482e47`, spec `6b667d045d1a`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_document_volledig_verwijderen_integration.py tests/test_documentcijfers_integration.py`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `c77c66482e47`, spec `6b667d045d1a`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `702b569543d6`, spec `6b667d045d1a`, bevindingen: 1
+  - hoog: Bij 'AIMM\_AI\_PROVIDER=onbekend' moet de test aantonen dat er geen run is aangemaakt, maar 'reader.requests' volgt alleen de testlezer en 'outdated\_figure\_documents()' telt alleen actuele runs op 'gereed' mee, waardoor de test slaagt als 'cli.main' een run op 'bezig' of 'mislukt' opslaat en daarna m…
+  - Tegelijk met de controles (item #6000): controles green in 58 s, review in 53 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `c77c66482e47`, spec `6b667d045d1a`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #6007): controles green in 28 s, review in 39 s
+
+#### Acceptatieproeven
+
+- Versie `53cb497a5ba6`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-05 01:00:06: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
