@@ -59,3 +59,28 @@ De uitvoer van `aimm cijfers bijwerken` in het releaselog (nu `exec -d`); een an
 zelf versnellen of parallel draaien; `AIMM_AI_PROVIDER` in de `.env` van aimm-dev zetten; het commentaar in
 `scripts/release.sh` ("Zonder AIMM_AI_PROVIDER start de opdracht niets"), want dat is een beschermd pad en klopt
 na deze fix niet meer (recht te zetten in een opdracht die `release.sh` raakt).
+
+## Reparatie
+
+- **Oorzaak.** `update_figures` in `backend/src/aimm/application/cli.py` stopte met exit 0 als
+  `AIMM_AI_PROVIDER` leeg was, terwijl `main` de lezer al bouwt uit `load_ai_settings()` (leeg = `codex`).
+- **Wijziging.** De poort op de omgevingsvariabele en de ongebruikte `import os` zijn weg; de opdracht leest met
+  `runtime.figure_reader`, dus met dezelfde provider als de API. Een ongeldige waarde stopt al in `main` via
+  `ConfigurationError` (exit 2). De docstrings van de module, van `update_figures` en van de testmodule zijn
+  bijgewerkt.
+- **Bewijs.** In `backend/tests/test_documentcijfers_integration.py`:
+  `test_cijfers_bijwerken_leest_zonder_ai_provider_met_de_standaard` (zonder variabele leest de opdracht het
+  verouderde document, status `gereed`, niets meer verouderd; faalt op de oude poort) en
+  `test_cijfers_bijwerken_met_een_ongeldige_ai_provider_start_niets` (via `cli.main`: exit 2, stderr noemt
+  `AIMM_AI_PROVIDER` maar niet de waarde, geen lezing, document blijft verouderd). Ruff format/check en mypy op
+  beide bestanden: groen. Tests zelf niet gedraaid in deze stap.
+
+### Herstel R1-F1
+
+- **Geschonden regel.** Acceptatie, faalgeval: "er ontstaat geen run". De test keek alleen naar de testlezer en naar
+  `outdated_figure_documents`, die een nieuwe run op `bezig` of `mislukt` niet zien.
+- **Wijziging.** `test_cijfers_bijwerken_met_een_ongeldige_ai_provider_start_niets` leest nu vóór en na
+  `cli.main(["cijfers", "bijwerken"])` alle rijen in `evidence.figure_runs` van het document, elke status
+  (`_scalar` uit `test_waarneming_integration`). Vooraf staat er precies één run op `gereed`; na exit 2 is dat
+  ongewijzigd. Geen productcode gewijzigd. Ruff format/check op het testbestand en `mypy` over de backend: groen.
+  Tests niet gedraaid in deze stap.
