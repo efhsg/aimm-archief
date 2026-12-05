@@ -4,15 +4,15 @@
 gegevens samen. Alleen de aandelenklasse ligt nog bij hem. De gekozen notering bepaalt de koersen die AIMM
 importeert (`import_target`) en daarmee P0; daarom toont de keuze per notering de laatste slotkoers met datum.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): Evidence vertaalt het zoekantwoord, het scherm
-toont; zoeken blijft precies één leveranciersrequest en slaat niets op. Het scherm volgt [ui.md](../../../.claude/rules/ui.md)
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes): Evidence vertaalt het zoekantwoord, het scherm
+toont; zoeken blijft precies één leveranciersrequest en slaat niets op. Het scherm volgt [ui.md](../../../../.claude/rules/ui.md)
 en het patroon van de rapportage-identiteit (rondje in de kolom **Kies**). Ontwerp: [design.md](design.md).
 
 **Aanleiding** (Erwin, 4 december 2026). Vinkjes suggereren meerdere noteringen, maar alleen de eerste krijgt een
 leveranciersidentifier. Na **Formulier invullen** moet Erwin scrollen en begint de aandelenklasse leeg, terwijl zoeken
 alleen gewone aandelen toont en niets met de klasse rekent. "ASML" geeft twee ondernemingen met dezelfde ticker en
 een slotkoersverschil van 2,4% tussen Frankfurt en Amsterdam. Dit vervangt de regel uit
-[F2.1 aandelenklasse](../.archive/f2-1-aandelenklasse/spec.md) dat de aandelenklasse altijd leeg begint.
+[F2.1 aandelenklasse](../f2-1-aandelenklasse/spec.md) dat de aandelenklasse altijd leeg begint.
 
 ## Resultaat
 

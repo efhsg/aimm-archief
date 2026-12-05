@@ -1,6 +1,6 @@
 # Design notering kiezen
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en
 tekst. Canvas: [desktop, klikbaar](https://claude.ai/artifact/CLsUZJbSSupPrRaXQmRUCK#artboard-Main),
 [telefoon, kiezen](https://claude.ai/artifact/CLsUZJbSSupPrRaXQmRUCK#artboard-TelefoonKiezen) en
 [telefoon, na de keuze](https://claude.ai/artifact/CLsUZJbSSupPrRaXQmRUCK#artboard-Telefoon). Het scherm blijft
