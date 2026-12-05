@@ -7,8 +7,8 @@ die lijst niet meer kan afdrijven. Betaalde rente buiten CFO komt uit ESEF, ook 
 **Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en het MVP-principe "alleen ontbrekende invoer
 die een concrete berekening nodig heeft blokkeert die berekening" ([MVP](../../../project/aimm_mvp.md)). Eén bron voor
 de verplichting, op de modulegrens Analytics → Application → Evidence; Evidence en Analytics importeren elkaar niet.
-Bestaande mechanismen: `PeriodRequirement`, `IFRS_ESEF`, de ESEF-import, de bronregel van Bevestiging, het herlezen
-na een nieuwe catalogusversie. ASML is proefgeval.
+Bestaande mechanismen: `PeriodRequirement`, `IFRS_ESEF` met zijn combinatietypen, de ESEF-import, de bronregel van
+Bevestiging. ASML is proefgeval.
 
 **Aanleiding.** Erwin, 5 december 2026: AIMM moet een betrouwbare tool worden; verplichte velden volgen uit de analyse
 die AIMM draait, voor elk aandeel gelijk. De catalogus kwam uit de minimale Ahold-gegevenslijst
@@ -25,18 +25,22 @@ volgt de rekenkern per begrip én periode, strikt; één declaratie; ESEF-rente 
    kasbrug; een begrip dat ze alleen als alternatief, ter vergelijking of als tussentijdse opening leest (zoals
    `leaserente`, `leaseaflossingen`, `vrije_kasstroom_onderneming` en de vijf openingsposten op de peildatum) staat
    erin met `verplicht` nee. `slotkoers` staat erin (peildatum, verplicht); de andere marktbegrippen en hun bestaande
-   weigering blijven buiten de lijst. Deze leespunten lezen alleen via een hulpfunctie die een niet-gedeclareerde
-   combinatie weigert met een fout: `basislijn.vind` en `openingsdatum`, `_run_input._jaaromzet` en
-   `_los_ev_posten_op`, `marktinvoer.vind`, de peildatumwaarden in `snapshotvariant` (`slotkoers`,
-   `aandelen_uitstaand`) en `kasbrug.toets` voor het laatste boekjaar. `run_output`, `kasbrug.gerealiseerd` per
-   historisch jaar en agentverwijzingen buiten `ev_posten` blijven ongewijzigd.
+   weigering blijven buiten de lijst. Een hulpfunctie toetst alleen begrip en periode tegen de lijst en weigert een
+   niet-gedeclareerde combinatie met een fout; elk leespunt zoekt de waarde daarna zelf zoals nu (de kasbrug in haar
+   jaarwaarden). Deze leespunten roepen haar aan: `basislijn.vind` en `openingsdatum`, `_run_input._jaaromzet` en
+   `_los_ev_posten_op`, `marktinvoer.vind` voor `bruto_schuld_totaal`, `slotkoers` en `aandelen_uitstaand`, de
+   peildatumwaarden in `snapshotvariant` (`slotkoers`, `aandelen_uitstaand`) en `kasbrug.toets` voor het laatste
+   boekjaar. `run_output`, `kasbrug.gerealiseerd` per historisch jaar en agentverwijzingen buiten `ev_posten` blijven
+   ongewijzigd.
 2. **Evidence volgt de declaratie.** `bootstrap` vertaalt de lijst naar een verplichting per begrip
    (`PeriodRequirement`: `laatste_boekjaar` → `fiscal_years=1`, `laatste_jaareinde` → `year_ends=1`, `peildatum` →
    `reference_date`) en geeft die aan Evidence bij het opbouwen. De volledigheid (`check_completeness`) en het
    overzicht van Bevestiging (`overview`) lezen de verplichting daaruit in plaats van uit `required_periods`; dat veld
    vervalt uit de catalogus. `periods`, bron en definitie blijven, dus documenten en ESEF leveren dezelfde perioden als
    nu. "Laatste afgesloten boekjaar" is het boekjaar dat vóór de peildatum eindigt, zoals de volledigheid nu rekent.
-   `CATALOG_VERSION` gaat van 19 naar 20.
+   `CATALOG_VERSION` blijft 19: documenten lezen alleen `periods`, dus een hogere versie zou elk document zonder nut
+   opnieuw door het model laten lezen. De regel in de docstring van de catalogus wordt: verhoog de versie bij een
+   wijziging van begrip, `periods`, bron of definitie.
 3. **Uitkomst.** De verplichting die daaruit volgt, is precies deze tabel:
 
    | Verplicht voor | Begrippen |
@@ -49,26 +53,26 @@ volgt de rekenkern per begrip én periode, strikt; één declaratie; ESEF-rente 
    De andere marktbegrippen zijn niet verplicht in de volledigheid, zoals nu; de marktinvoer weigert ze zoals nu.
 4. **Betaalde rente uit ESEF (variant A).** `IFRS_ESEF` in `backend/src/aimm/evidence/normalization.py` levert per
    filing en boekjaar `betaalde_rente_buiten_cfo` uit `ifrs-full:InterestPaidClassifiedAsFinancingActivities`, en 0 bij
-   alleen `ifrs-full:InterestPaidClassifiedAsOperatingActivities` in die filing. `REPORT_NORMALIZATION_VERSION` gaat
-   omhoog. Het commentaar zegt waarom er geen dubbeltelling is: ESEF-rente en ESEF-leasebetalingen zijn regels van
-   één kasstroomoverzicht, en een overzicht toont elke betaling één keer. Daarna geldt de
-   bestaande bronregel: de ESEF-waarde telt; een gelijke documentwaarde bevestigt; een afwijkende geeft een conflict dat
-   Erwin in Bevestiging met een keuze oplost.
-5. **Wat Erwin ziet.** Na de release leest aimm-dev alle jaarverslagen en kwartaalberichten opnieuw (nieuwe
-   catalogusversie); een vervangen automatische waarde die hij had gekozen, vraagt opnieuw om een keuze. Daarna
-   importeert hij per aandeel in Bedrijfsdata de ESEF-gegevens opnieuw (bestaande knop). Dan staan in Bevestiging onder
-   "Nodig voor fundamentele analyse" alleen de stromen van het laatste boekjaar en de balans per het laatste jaareinde;
-   oudere jaren en optionele begrippen staan onder "Aanvullende gegevens" (bestaande groepering; geen UI-wijziging).
-   Betaalde rente buiten CFO komt uit ESEF (ASML 2025: 114,5 mln EUR; Heineken: 0). Een nieuw snapshot noemt alleen nog
-   combinaties uit resultaat 3 als ontbrekend verplicht.
+   alleen `ifrs-full:InterestPaidClassifiedAsOperatingActivities` in die filing: met de bestaande combinatietypen één
+   regel `een` op de financieringstag, daarna één regel `nul` op de operationele tag gevolgd door de financieringstag.
+   `REPORT_NORMALIZATION_VERSION` gaat omhoog. Het commentaar zegt waarom er geen dubbeltelling is: ESEF-rente en
+   ESEF-leasebetalingen zijn regels van één kasstroomoverzicht, en een overzicht toont elke betaling één keer. Daarna
+   geldt de bestaande bronregel: de ESEF-waarde telt; een gelijke documentwaarde bevestigt; een afwijkende geeft een
+   conflict dat Erwin in Bevestiging met een keuze oplost.
+5. **Wat Erwin ziet.** Na de release importeert hij per aandeel in Bedrijfsdata de ESEF-gegevens opnieuw (bestaande
+   knop); documenten worden niet opnieuw gelezen. Dan staan in Bevestiging onder "Nodig voor fundamentele analyse"
+   alleen de stromen van het laatste boekjaar en de balans per het laatste jaareinde; oudere jaren en optionele
+   begrippen staan onder "Aanvullende gegevens" (bestaande groepering; geen UI-wijziging). Betaalde rente buiten CFO
+   komt uit ESEF (ASML 2025: 114,5 mln EUR; Heineken: 0). Een nieuw snapshot noemt alleen nog combinaties uit
+   resultaat 3 als ontbrekend verplicht.
 
 ## Meetbare acceptatie
 
-- Pure test in Analytics: een gedeclareerde lezing levert de waarde; een niet-gedeclareerde combinatie geeft een fout.
+- Pure test in Analytics: een gedeclareerde combinatie slaagt; een niet-gedeclareerde geeft een fout.
 - Pure test van de volledigheid met een verplichting voor het laatste boekjaar: alleen een waarde voor dat boekjaar
   geeft `beschikbaar` als `V` en een ontbrekend ouder jaar `O`; zonder die waarde is het `ontbrekend` als `V`.
 - Pure test van resultaat 4 met synthetische feiten: de financieringstag van 114.500.000 EUR over 2025 geeft die rente;
-  alleen de operationele tag geeft 0; geen van beide geeft geen waarneming.
+  alleen de operationele tag geeft 0.
 - `sh scripts/check.sh` slaagt, inclusief de importgrenzen.
 
 ## Beoordeelbare acceptatie
