@@ -43,7 +43,7 @@ een slotkoersverschil van 2,4% tussen Frankfurt en Amsterdam. Dit vervangt de re
 - `sh scripts/check.sh` slaagt, met de controle op frontendtypen.
 - Kies in de browser een niet-primaire notering uit synthetische zoekdata en klik **Aandeel aanmaken**. De opgevangen
   aanmaakaanvraag bevat alleen die notering met haar bij aanmaken geldige EODHD-code (besluit Erwin, 5 december 2026,
-  [bugfix 13](../../../bugfix/13-invoerbehoud-zonder-api/report.md)).
+  [bugfix 13](../../../bugfix/.archive/13-invoerbehoud-zonder-api/report.md)).
 
 ## Beoordeelbare acceptatie
 

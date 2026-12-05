@@ -12,7 +12,7 @@ rapport aangepast.
 
 Doel: `verify-invoerbehoud` bewijst weer met een nagebootste API dat invoer niet verloren gaat, ook bij **Nieuw
 aandeel**, en dat de gekozen notering wordt verstuurd, zonder database, migratie of API te starten. Vereiste kwaliteit:
-één manier van proeven in het script; alleen essentiële controles ([testing.md](../../../.claude/rules/testing.md)).
+één manier van proeven in het script; alleen essentiële controles ([testing.md](../../../../.claude/rules/testing.md)).
 
 ## Symptoom
 
@@ -102,3 +102,55 @@ De speclus en implementatielus van PromptManager, het gedrag van **Nieuw aandeel
   en daarna de nagebootste 404.
 - **Bewijs.** `sh scripts/verify-invoerbehoud.sh`: verstuurt het scherm een andere methode dan `POST`, dan blijft de
   kaart **Ontgrendelen** staan en faalt `expect(unlocks).toBe(1)`. Lokaal alleen `node --check` (exit 0).
+
+<!-- promptmanager-loop-run-trace run=327 -->
+### Runspoor looprun #327
+
+Dit runspoor vat het opgeslagen bewijs van looprun #327 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 327
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-327-13-invoerbehoud-zonder-api` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `6cf1d5aa4427`, spec `c3299c6b910b`
+
+#### Release
+
+- Releasecommit: `a97116b9bd43`
+- Mergecommit: `6fad8d0d838a`
+- Gedeployde commit: `6fad8d0d838a`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-invoerbehoud.sh`
+- Testdienst hergebruikt van item #6053 (basis `eb80956ad550`): geen
+- Opdracht `sh scripts/check.sh eb80956ad55051144145b739d7e5c900cf4dc87f`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6cf1d5aa4427`, spec `c3299c6b910b`
+- Opdracht `sh scripts/verify-invoerbehoud.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6cf1d5aa4427`, spec `c3299c6b910b`
+- Eerdere controlerondes: 2
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `5afd97274da0`, spec `c3299c6b910b`, bevindingen: 4
+  - hoog: Proef 4 slaat bij Nieuw aandeel de vereiste nagebootste ontgrendeling over doordat de eerste toegangscontrole direct 200 geeft en de proef geen POST naar \[pad weggelaten\] uitvoert, waardoor een defect in die stap onopgemerkt blijft.
+  - hoog: De 201 op regel 325 laat Nieuw aandeel het dossier openen, terwijl de proef de API-route vóór het sluiten van de browser verwijdert, waardoor de automatische dossierlezing uit security-dossier.tsx:149 buiten de verplichte nabootsing om via de Next-proxy kan gaan.
+  - middel: De primaire Amsterdamse notering en de gekozen Frankfurter notering leveren beide VBH en EUR, waardoor de aanmaakcontrole op regels 353–355 ook slaagt als ticker of valuta van de primaire notering komt en dus niet bewijst dat beide velden de keuze volgen.
+  - laag: Het acceptatielog moet eindigen met 'INVOERBEHOUD VERIFICATIE GESLAAGD', maar de 'EXIT'-trap in scripts/verify-lib.sh:187–206 schrijft daarna de opruimregels en 'Log:' naar hetzelfde bestand.
+  - Tegelijk met de controles (item #6046): controles green in 44 s, review in 99 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `8e4d07f407a1`, spec `c3299c6b910b`, bevindingen: 1
+  - hoog: De reparatie geeft bij Nieuw aandeel ook een PUT naar '\[pad weggelaten\]' status 204 en laat die meetellen als de vereiste ontgrendeling, zodat proef 4 groen kan blijven bij een verzoek dat de echte API weigert omdat die alleen POST registreert ('backend/src/aimm/application/http.py:1498').
+  - Tegelijk met de controles (item #6053): controles green in 43 s, review in 74 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `6cf1d5aa4427`, spec `c3299c6b910b`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #6060): controles green in 44 s, review in 49 s
+
+#### Acceptatieproeven
+
+- Versie `a97116b9bd43`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-05 17:06:21: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
