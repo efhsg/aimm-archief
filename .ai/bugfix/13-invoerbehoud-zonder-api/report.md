@@ -63,3 +63,42 @@ verstuurde body al op met een nagebootste API (`waitForRequest`, `postDataJSON`)
 ## Buiten deze opdracht
 
 De speclus en implementatielus van PromptManager, het gedrag van **Nieuw aandeel**, en de liveproef van spec 42.
+
+## Reparatie
+
+- **Oorzaak.** Proef 4 in `scripts/invoerbehoud.mjs` ontgrendelde met de echte sleutel, maakte het aandeel via de
+  echte API aan en las het dossier terug; daarom bouwde en startte `scripts/verify-invoerbehoud.sh` `db`, `migrate`
+  en `api`.
+- **Wijziging.** Proef 4 bootst alle `/api/v1/**`-verzoeken na met `page.route`: `GET /api/v1/securities` (toegang)
+  geeft `[]`, de eerste zoekopdracht 502, de tweede de synthetische treffers, `POST /api/v1/securities` 201. De proef
+  controleert dat Onderneming en Ticker na de 502-melding hun waarden houden, en vangt de aanmaakbody op met
+  `waitForRequest`/`postDataJSON`: precies één notering `XFRA`/`VBH`/`EUR` met één identifier `eodhd` `VBH.F`, geldig
+  vanaf vandaag (UTC). Controles op rondjes, tekstknop, focus en aandelenklasse en het teruglezen zijn weg. Het
+  shellscript bouwt weer alleen `web e2e` en start `web` met `--no-deps`; beide koppen zeggen weer dat de API is
+  nagebootst. De GESLAAGD-regel luidt `GESLAAGD nieuw aandeel: invoer overleeft 502; aanmaakaanvraag bevat alleen de
+  gekozen notering`.
+- **Bewijs.** `sh scripts/verify-invoerbehoud.sh` (door `verify-select.sh` geselecteerd, naast `scripts/check.sh`);
+  zonder de wijziging start het script `db`, `api` en `migrate` en noemt het log de oude regel. Lokaal alleen
+  `sh -n` en `node --check` gedraaid (exit 0); de proef zelf draait in de servercontroles.
+
+### Herstelronde R1
+
+- **R1-F1 (ontgrendelen niet nagebootst).** Geschonden regel: Gewenst gedrag 1, ontgrendelen loopt via `page.route`.
+  De nabootsing geeft nu elk verzoek vóór ontgrendelen 401; de proef vult een fixture-sleutel in, klikt
+  **Ontgrendelen**, wacht tot de kaart weg is en eist precies één `POST /api/v1/auth/unlock`.
+- **R1-F2 (dossier na aanmaken buiten de nabootsing).** Geschonden regel: geen verzoek bereikt een echte API. Proef 4
+  is de laatste proef en verwijdert haar route niet meer; het geopende dossier krijgt tot het sluiten van de browser
+  de nagebootste 404.
+- **R1-F3 (ticker en valuta niet onderscheidend).** De gekozen Frankfurter notering heeft nu ticker `VBF` en valuta
+  `USD` (code `VBF.F`), anders dan de primaire `VBH`/`EUR`; de aanvraagcontrole eist `XFRA`/`VBF`/`USD` en `VBF.F`.
+- **Bewijs.** `sh scripts/verify-invoerbehoud.sh`: zonder deze wijziging komt er geen unlock-verzoek (`unlocks` 0) en
+  slaagt de aanvraagcontrole ook met ticker of valuta van de primaire notering. Lokaal alleen `node --check` (exit 0).
+
+### Herstelronde R2
+
+- **R2-F1 (ontgrendelen telde elke methode).** Geschonden regel: Gewenst gedrag 1, ontgrendelen wordt nagebootst
+  zoals de echte API het aanbiedt, en die registreert alleen `POST /api/v1/auth/unlock`. De nabootsing geeft nu alleen
+  bij `POST` een 204 en telt alleen die mee; een andere methode krijgt vóór ontgrendelen 401 (de kaart blijft staan)
+  en daarna de nagebootste 404.
+- **Bewijs.** `sh scripts/verify-invoerbehoud.sh`: verstuurt het scherm een andere methode dan `POST`, dan blijft de
+  kaart **Ontgrendelen** staan en faalt `expect(unlocks).toBe(1)`. Lokaal alleen `node --check` (exit 0).
