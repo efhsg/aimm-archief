@@ -5,7 +5,7 @@
 **Herkomst:** `scripts/invoerbehoud.mjs`, `scripts/verify-invoerbehoud.sh` en `scripts/verify-select.sh` op `main`
 (`b1434bae`); oorzaak in de speclus vastgelegd in PromptManager `.ai/bugfix/spec-review-dure-proefplek`.
 **Git-basis bij onderzoek:** `b1434bae`
-**Specreview:** 293 review_1 verwerkt (F1 tot en met F5)
+**Specreview:** 293 review_1 verwerkt (F1 tot en met F5); tweede review (R1 tot en met R3, Laag) verwerkt
 **Besluit Erwin, 5 december 2026:** de eis uit spec 42 dat het dossier na aanmaken via de echte API wordt
 teruggelezen, vervalt; de opgevangen aanmaakaanvraag bewijst de regel. Spec 42 is in dezelfde commit als dit
 rapport aangepast.
@@ -44,7 +44,8 @@ verstuurde body al op met een nagebootste API (`waitForRequest`, `postDataJSON`)
      dossier niet.
    Controles op aantal rondjes, tekstknop, focus en aandelenklasse vervallen; klikken om er te komen blijft.
 2. **`scripts/verify-invoerbehoud.sh`** bouwt en start weer alleen `web` en `e2e` (`--no-deps`), zoals vóór run 326;
-   de kop noemt proef 4 en zegt weer dat de API is nagebootst.
+   de kop noemt proef 4 en zegt weer dat de API is nagebootst. Ook de kop van `scripts/invoerbehoud.mjs` zegt weer
+   dat alle proeven de API nabootsen.
 3. **Blijft:** proef 1 tot en met 3, de koppeling van `security-create.tsx` in `verify-select.sh` (proef 4 beschermt
    invoer), `security-create.tsx`, `scripts/verify-notering-kiezen-live.sh` en `scripts/notering-kiezen-proef.py`.
 4. **Wat Erwin ziet.** In de app verandert niets. In de servercontroles van een volgende lus draait
@@ -53,7 +54,8 @@ verstuurde body al op met een nagebootste API (`waitForRequest`, `postDataJSON`)
 ## Acceptatie
 
 - `sh scripts/verify-invoerbehoud.sh` slaagt; het log heeft vier regels `GESLAAGD <proef>`, waaronder
-  `GESLAAGD nieuw aandeel`, en eindigt met `INVOERBEHOUD VERIFICATIE GESLAAGD`.
+  `GESLAAGD nieuw aandeel: invoer overleeft 502; aanmaakaanvraag bevat alleen de gekozen notering`, en eindigt met
+  `INVOERBEHOUD VERIFICATIE GESLAAGD`.
 - `scripts/verify-invoerbehoud.sh` bouwt en start alleen `web` en `e2e`; geen `dc`-regel noemt `db`, `api` of
   `migrate`.
 - Geen live-proef: er verandert geen productgedrag en geen live-data.
