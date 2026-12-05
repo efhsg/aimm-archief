@@ -17,9 +17,10 @@ stap 2 vast, omdat die stap van elk onderdeel een geslaagde import eist.
 ## Resultaat
 
 1. **Stap 1 in de kaart.** Staptitel **Rapportage-identiteit bevestigen**. Is stap 1 aan de beurt, dan toont Inrichten
-   het blok rapportage-identiteit zelf, met de knop **Zoeken bij het register** (zoekterm: de bedrijfsnaam); zonder
-   ISIN toont het blok zijn bestaande melding. De knop **Naar Gegevens** bij stap 1 vervalt. Gegevens toont hetzelfde
-   blok op zijn huidige plek.
+   het blok rapportage-identiteit zelf, met de knop **Zoeken bij het register** (zoekterm: de bedrijfsnaam). Valt de
+   bedrijfsnaam buiten de geldige zoeklengte, dan kan de belegger in hetzelfde blok de zoekterm aanpassen en met een
+   klik zoeken. Zonder ISIN toont het blok zijn bestaande melding. De knop **Naar Gegevens** bij stap 1 vervalt.
+   Gegevens toont hetzelfde blok op zijn huidige plek.
 2. **Voorstel.** Levert de API `preselected` en `preselected_listing_id`,
    dan toont het blok die kandidaat als voorstel: juridische naam, LEI, land, **Waarom deze** (ISIN-koppeling,
    rapportages, registratie) en **Koppelen aan**, met **Bevestigen** en de tekstknop **Andere kandidaat kiezen**.
