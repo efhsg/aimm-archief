@@ -326,13 +326,13 @@ async function listingChoice(page) {
   const search = main.getByRole("button", { name: "Zoeken" });
   // Handmatige invoer blijft staan als een volgende zoekopdracht mislukt.
   await main.getByRole("button", { name: "Gegevens zelf invullen" }).click();
-  await main.getByLabel("Onderneming").fill("Handmatig BV");
-  await main.getByLabel("Ticker").fill("HAND");
+  await main.getByLabel("Onderneming", { exact: true }).fill("Handmatig BV");
+  await main.getByLabel("Ticker", { exact: true }).fill("HAND");
   await query.fill("Voorbeeld");
   await search.click();
   await expect(main.getByRole("alert")).toContainText("Vul het formulier hieronder handmatig in.", timeout);
-  await expect(main.getByLabel("Onderneming")).toHaveValue("Handmatig BV");
-  await expect(main.getByLabel("Ticker")).toHaveValue("HAND");
+  await expect(main.getByLabel("Onderneming", { exact: true })).toHaveValue("Handmatig BV");
+  await expect(main.getByLabel("Ticker", { exact: true })).toHaveValue("HAND");
 
   await search.click();
   await expect(main.getByText("2 ondernemingen gevonden.", { exact: false })).toBeVisible(timeout);
