@@ -5,6 +5,7 @@ from datetime import date
 
 from aimm.analytics.api import herlever_beta
 from aimm.analytics.contracts import Bronwaarde, Datum, Markt
+from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.run_contracts import Document, SnapshotGetal, SnapshotInvoer
 
 
@@ -50,10 +51,12 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
 
     def vind(begrip: str) -> SnapshotGetal:
         if begrip in ("slotkoers", "aandelen_uitstaand"):
+            leest(begrip, "peildatum")
             gevonden = snapshot.zoek(begrip, datum=snapshot.peildatum.isoformat())
         else:
             gevonden = snapshot.zoek(begrip)
         if begrip == "bruto_schuld_totaal":
+            leest(begrip, "laatste_jaareinde")
             gevonden = [
                 v
                 for v in gevonden

@@ -94,7 +94,10 @@ from aimm.evidence.contracts import (
 type Requirement = ReportingPeriod | date
 
 
-def check_completeness(snapshot: CompletenessInput) -> CompletenessResult:
+def check_completeness(
+    snapshot: CompletenessInput, obligations: Mapping[str, PeriodRequirement]
+) -> CompletenessResult:
+    """`obligations`: de verplichting per begrip, uit de leesbehoefte van de rekenkern."""
     combinations: list[CombinationResult] = []
     summaries: list[ConceptSummary] = []
     for concept in CATALOG:
@@ -108,7 +111,7 @@ def check_completeness(snapshot: CompletenessInput) -> CompletenessResult:
                 ),
             )
         required, required_gaps = _expand(
-            concept.required_periods, snapshot.calendar, snapshot.reference_date
+            obligations.get(concept.key), snapshot.calendar, snapshot.reference_date
         )
         results = [
             replace(
@@ -1456,6 +1459,7 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
     current: Mapping[CombinationKey, CurrentChoice],
     *,
     reference_date: date,
+    obligations: Mapping[str, PeriodRequirement],
     checks: Iterable[FilingCheck] = (),
     currency: str | None = None,
 ) -> ConfirmationOverview:
@@ -1463,7 +1467,8 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
 
     Daarnaast de vereiste combinaties van bedragen en aantallen volgens de catalogus en de
     kalender op `reference_date`, zoals de volledigheidscontrole ze afleidt: een vereiste
-    combinatie in de kalender zonder bronwaarde is `ontbrekend`. Een vereiste periode die de
+    combinatie in de kalender zonder bronwaarde is `ontbrekend`; `obligations` is de verplichting
+    per begrip, zoals bij `check_completeness`. Een vereiste periode die de
     kalender mist, is geen combinatie maar een tekort, met reden. Een combinatie met een
     ingetrokken waarneming of een keuze blijft staan, ook zonder actieve bronwaarde
     (`ontbrekend`). `choices` staat oudste eerst. `checks` zijn de controles van de
@@ -1483,7 +1488,7 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
         if concept.unit not in ("bedrag", "aantal"):
             continue
         requirements, missing = _expand(concept.periods, periods, reference_date)
-        needed, _ = _expand(concept.required_periods, periods, reference_date)
+        needed, _ = _expand(obligations.get(concept.key), periods, reference_date)
         for requirement in requirements:
             if _calendar_label(calendar, requirement) is not None:
                 keys.setdefault((concept.key, requirement))

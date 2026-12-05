@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import pytest
 
+from aimm.application.bootstrap import VERPLICHTING
 from aimm.evidence.completeness import (
     check_completeness,
     confirm,
@@ -99,10 +100,18 @@ def _run(
             snapshot_observations(taken, current),
             snapshot_rulings(result.confirmations, current),
             currency=currency,
-        )
+        ),
+        VERPLICHTING,
     )
     view = overview(
-        CALENDAR, result, manual, choices, current, reference_date=PEILDATUM, currency=currency
+        CALENDAR,
+        result,
+        manual,
+        choices,
+        current,
+        reference_date=PEILDATUM,
+        currency=currency,
+        obligations=VERPLICHTING,
     )
     rows = {(r.concept, r.on_date): r for r in view.rows if r.on_date is not None}
     statuses: dict[object, str] = {

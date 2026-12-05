@@ -44,7 +44,8 @@ MAX_AGE: Mapping[StoredDataset, timedelta] = {
 # dividend zonder eigen valuta in noteringsvaluta maal koerseenheid.
 NORMALIZATION_VERSION = 5
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
-REPORT_NORMALIZATION_VERSION = 7
+# Versie 8 (spec 41): betaalde rente buiten CFO uit ESEF.
+REPORT_NORMALIZATION_VERSION = 8
 # Actualiteitsregel per rapportage, zoals `fundamentals`; `--force` haalt opnieuw op.
 REPORT_MAX_AGE = timedelta(days=30)
 
@@ -362,7 +363,6 @@ class Concept:
     unit: Unit
     periods: PeriodRequirement
     expected_source: ExpectedSource
-    required_periods: PeriodRequirement | None = None
     sign: Sign = "vrij"
     validity: Literal["onderneming", "valuta"] = "onderneming"
 

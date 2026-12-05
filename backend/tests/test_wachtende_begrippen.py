@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
+from aimm.application.bootstrap import VERPLICHTING
 from aimm.evidence.completeness import open_requirements, overview, row_waits
 from aimm.evidence.contracts import (
     ConfirmationResult,
@@ -40,7 +41,13 @@ _KEY = ("netto_omzet", "2023")
 
 def _rows() -> tuple[OverviewRow, ...]:
     return overview(
-        _CALENDAR, ConfirmationResult((), ()), (), (), {}, reference_date=_REFERENCE
+        _CALENDAR,
+        ConfirmationResult((), ()),
+        (),
+        (),
+        {},
+        reference_date=_REFERENCE,
+        obligations=VERPLICHTING,
     ).rows
 
 

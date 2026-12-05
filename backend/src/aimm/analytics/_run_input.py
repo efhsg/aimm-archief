@@ -15,6 +15,7 @@ from aimm.analytics.basislijn import (
     openingsdatum,
 )
 from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
+from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.marktinvoer import markt_uit_snapshot
 from aimm.analytics.run_contracts import (
     Beslisprofiel,
@@ -329,6 +330,7 @@ _POSTNAMEN = {
 def _jaaromzet(snapshot: SnapshotInvoer) -> SnapshotGetal | None:
     """`netto_omzet` van het laatste afgesloten boekjaar, als het snapshot die eenduidig heeft
     (spec 33: de opening rekent met die omzet)."""
+    leest("netto_omzet", "laatste_boekjaar")
     einde = snapshot.laatste_boekjaareinde
     jaar = [
         v
@@ -532,6 +534,7 @@ def _los_ev_posten_op(waarden: Document, snapshot: SnapshotInvoer, herkomst: Doc
         raise ValueError("ev_posten vereist twee snapshotverwijzingen")
     fouten: list[str] = []
     for begrip in _EV_POSTEN:
+        leest(begrip, "laatste_jaareinde")
         pad = f"ev_posten.{begrip}"
         verwijzing = posten.get(begrip)
         if not isinstance(verwijzing, dict) or verwijzing.get("snapshot") != begrip:

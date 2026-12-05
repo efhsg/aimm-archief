@@ -16,6 +16,7 @@ from test_esef_normalization import END, YEAR, fact, xbrl
 from aimm.analytics.api import koers_in_rekenvaluta
 from aimm.analytics.decision import uitkeringsrendement
 from aimm.application import rapport
+from aimm.application.bootstrap import VERPLICHTING
 from aimm.application.use_cases import WISSELKOERS_ONTBREEKT, koers_omgerekend, p0_weigering
 from aimm.evidence.api import counts_for_analysis
 from aimm.evidence.completeness import check_completeness
@@ -68,7 +69,8 @@ def _omzet(
                 ),
             ),
             currency=valuta,
-        )
+        ),
+        VERPLICHTING,
     )
     (combinatie,) = (
         c for c in uitkomst.combinations if c.concept == begrip and c.period == BOEKJAAR

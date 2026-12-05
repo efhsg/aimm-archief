@@ -12,6 +12,7 @@ from uuid import uuid4
 import pytest
 from rapport_fixture import rapportinvoer, run_document
 
+from aimm.analytics import kasbrug
 from aimm.analytics._run_input import rekeninvoer
 from aimm.analytics.kasbrug import gerealiseerd
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Run, RunMade, SnapshotInvoer
@@ -197,3 +198,33 @@ def test_v13_snapshot_levert_generieke_vrije_kasstroom_zonder_mutatie() -> None:
     assert nieuw.waarden[0].begrip == "vrije_kasstroom_onderneming"
     assert cast(Document, nieuw.historie[0]["waarden"])["vrije_kasstroom_onderneming"] == 23
     assert snapshot.catalog_version == 13 and snapshot.values[0].concept == "vrije_kasstroom_ahold"
+
+
+def test_elke_lezing_van_het_laatste_boekjaar_raadpleegt_de_declaratie(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spec 41: ook de terugval op de oude naam vrije_kasstroom_ahold leest via de declaratie."""
+    gelezen: list[tuple[str, str]] = []
+    monkeypatch.setattr(kasbrug, "leest", lambda begrip, periode: gelezen.append((begrip, periode)))
+    historie: Any = deepcopy(HISTORIE)
+    historie["waarden"]["vrije_kasstroom_ahold"] = historie["waarden"].pop(
+        "vrije_kasstroom_onderneming"
+    )
+
+    toets = proef(historie=historie)["kasbrugtoets"]
+
+    assert toets["definitieverschil"] == 2  # de terugval geeft dezelfde uitkomst
+    assert {periode for _, periode in gelezen} == {"laatste_boekjaar"}
+    assert gelezen[-2:] == [("vrije_kasstroom_onderneming", "laatste_boekjaar")] * 2
+    assert {begrip for begrip, _ in gelezen} == {
+        "operationele_kasstroom",
+        "capex_totaal",
+        "betaalde_rente_buiten_cfo",
+        "leasebetalingen",
+        "nettowinst_gewone_aandeelhouders",
+        "afschrijvingen_amortisatie",
+        "mutatie_werkkapitaal",
+        "leaseaflossingen",
+        "leaserente",
+        "vrije_kasstroom_onderneming",
+    }

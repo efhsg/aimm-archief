@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
 from aimm.analytics.adapters.postgres import PostgresRunStore
+from aimm.analytics.leesbehoefte import LEESBEHOEFTE
 from aimm.analytics.runs import Runs
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
 from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
@@ -57,7 +58,7 @@ from aimm.evidence.api import (
     SearchPort,
     WebSource,
 )
-from aimm.evidence.contracts import ImportBusyError
+from aimm.evidence.contracts import ImportBusyError, PeriodRequirement
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
 from aimm.securities.api import Securities
 
@@ -131,6 +132,26 @@ def _esef_listing(session: Session) -> Callable[[UUID], UUID | None]:
         return esef_listing(security, datetime.now(UTC))
 
     return find
+
+
+def _verplichting() -> dict[str, PeriodRequirement]:
+    """De verplichting per begrip uit de leesbehoefte van de rekenkern (spec 41)."""
+    perioden: dict[str, set[str]] = {}
+    for regel in LEESBEHOEFTE:
+        if regel.verplicht:
+            perioden.setdefault(regel.begrip, set()).add(regel.periode)
+    return {
+        begrip: PeriodRequirement(
+            "verplicht voor de rekenkern: " + ", ".join(sorted(soort)).replace("_", " "),
+            fiscal_years=int("laatste_boekjaar" in soort),
+            year_ends=int("laatste_jaareinde" in soort),
+            reference_date="peildatum" in soort,
+        )
+        for begrip, soort in perioden.items()
+    }
+
+
+VERPLICHTING = _verplichting()
 
 
 class Runtime:
@@ -232,7 +253,12 @@ class Runtime:
     def evidence(self) -> Iterator[Evidence]:
         """Eén sessie en één transactie, zoals `securities`."""
         with self._sessions.begin() as session:
-            yield Evidence(PostgresEvidenceStore(session), self._documents, _esef_listing(session))
+            yield Evidence(
+                PostgresEvidenceStore(session),
+                self._documents,
+                _esef_listing(session),
+                VERPLICHTING,
+            )
 
     @contextmanager
     def equity_intelligence(self) -> Iterator[EquityIntelligence]:
@@ -252,7 +278,12 @@ class Runtime:
         with self._sessions.begin() as session:
             yield Dossier(
                 Securities(PostgresSecuritiesStore(session)),
-                Evidence(PostgresEvidenceStore(session), self._documents, _esef_listing(session)),
+                Evidence(
+                    PostgresEvidenceStore(session),
+                    self._documents,
+                    _esef_listing(session),
+                    VERPLICHTING,
+                ),
                 EquityIntelligence(PostgresEquityIntelligenceStore(session)),
                 Runs(PostgresRunStore(session)),
                 PostgresOpdrachten(session),

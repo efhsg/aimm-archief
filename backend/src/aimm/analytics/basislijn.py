@@ -6,6 +6,7 @@ from decimal import Context, Decimal, InvalidOperation, localcontext
 from typing import Literal, cast
 
 from aimm.analytics.kasbrug import leaserente_in_leasebetalingen
+from aimm.analytics.leesbehoefte import Periode, leest
 from aimm.analytics.run_contracts import Document, Json, SnapshotGetal, SnapshotInvoer
 
 JAARVELDEN = (
@@ -59,6 +60,7 @@ def openingsdatum(snapshot: SnapshotInvoer) -> Openingsdatum:
     def posten(dag: date, *, kwartaal: bool) -> dict[str, SnapshotGetal]:
         gevonden = {}
         for begrip in OPENINGSPOSTEN:
+            leest(begrip, "peildatum" if kwartaal else "laatste_jaareinde")
             items = [
                 v
                 for v in snapshot.zoek(begrip, datum=dag.isoformat())
@@ -88,6 +90,11 @@ def openingsdatum(snapshot: SnapshotInvoer) -> Openingsdatum:
     return Openingsdatum(einde, "boekjaareinde", jaar, reden)
 
 
+def _zoek(snapshot: SnapshotInvoer, begrip: str, periode: Periode) -> list[SnapshotGetal]:
+    leest(begrip, periode)
+    return snapshot.zoek(begrip)
+
+
 def _getal(waarde: Json) -> Decimal | None:
     if isinstance(waarde, bool) or not isinstance(waarde, int | Decimal | str):
         return None
@@ -114,7 +121,7 @@ def basislijn(snapshot: SnapshotInvoer, opening: Document | None = None) -> Docu
     def vind(begrip: str, *, balans: bool = False) -> Decimal | None:
         gevonden = [
             v
-            for v in snapshot.zoek(begrip)
+            for v in _zoek(snapshot, begrip, "laatste_jaareinde" if balans else "laatste_boekjaar")
             if einde is not None
             and v.eenheid == "bedrag"
             and (

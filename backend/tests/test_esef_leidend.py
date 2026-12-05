@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from aimm.application.bootstrap import VERPLICHTING
 from aimm.evidence.completeness import (
     check_completeness,
     confirm,
@@ -227,7 +228,8 @@ def snapshot(  # noqa: PLR0913 — de invoer blijft expliciet
             snapshot_observations(taken, current, found or []),
             snapshot_rulings(confirmations, current),
             currency=currency,
-        )
+        ),
+        VERPLICHTING,
     )
     return taken, {
         (c.concept, c.period.label if c.period is not None else c.on_date): c
@@ -251,7 +253,7 @@ def rows(  # noqa: PLR0913 — de invoer blijft expliciet
     result = confirm(calendar, values, manual, found or [], ends, currency=currency)
     shown = overview(
         calendar, result, manual, choices or [], current, reference_date=PEILDATUM,
-        checks=found or [], currency=currency,
+        checks=found or [], currency=currency, obligations=VERPLICHTING,
     )  # fmt: skip
     return {(r.concept, r.period.label): r for r in shown.rows if r.period is not None}
 
