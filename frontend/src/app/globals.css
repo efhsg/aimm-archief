@@ -849,7 +849,7 @@ dd {
 }
 
 @media (max-width: 480px) {
-  .table-box > .table:not(.table-stack) {
+  .table-box > .table:not(.table-stack, .table-fit) {
     min-width: 36rem;
   }
 
@@ -2148,8 +2148,82 @@ button.link-quiet:hover {
   }
 }
 
-.identifier-line {
+/* Nieuw aandeel, stap 1: één rondje over alle noteringen; de tabel past ook op een telefoon. */
+.listing-choice fieldset {
   margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.listing-choice legend {
+  margin-bottom: var(--s3);
+  padding: 0;
+}
+
+.match {
+  margin-bottom: var(--s4);
+}
+
+.match h3 {
+  margin: 0;
+}
+
+.match > p {
+  margin: 0 0 var(--s2);
+}
+
+.table tr.chosen {
+  background: var(--muted);
+}
+
+.table-fit .pick {
+  width: 44px;
+  padding: 0;
+}
+
+.table-fit .pick label {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.table-fit .exchange {
+  overflow-wrap: anywhere;
+}
+
+.table-fit .close {
+  white-space: nowrap;
+}
+
+.table-fit .close :is(.muted, .currency) {
+  font-family: var(--font);
+}
+
+.chosen-line p {
+  margin: 0;
+}
+
+/* Stap 2: samenvatting en de aandelenklasse in een eigen blok. */
+.create-summary .detail {
+  margin: 0 0 var(--s2);
+}
+
+.create-security .share-class {
+  margin: var(--s4) 0;
+  padding: var(--s4);
+  border-radius: var(--radius);
+  background: var(--elevated);
+}
+
+.create-security .share-class > p {
+  margin: var(--s2) 0 0;
+}
+
+@media (max-width: 480px) {
+  .create-summary .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Telefoon: acties over de volle breedte */

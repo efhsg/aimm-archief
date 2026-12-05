@@ -59,6 +59,7 @@ frontend/src/components/security-dossier.tsx         verify-invoerbehoud
 frontend/src/components/security-notes.tsx           verify-invoerbehoud
 frontend/src/components/security-documents.tsx       verify-invoerbehoud
 frontend/src/components/company-data.tsx             verify-invoerbehoud
+frontend/src/components/security-create.tsx          verify-invoerbehoud
 frontend/src/lib/api-client.ts               verify-invoerbehoud
 '
 

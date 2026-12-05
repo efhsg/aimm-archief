@@ -6,6 +6,7 @@ bruikbare zoekterm en de sleutel in een antwoord of log.
 
 import json
 import logging
+from decimal import Decimal
 from urllib.error import URLError
 
 import pytest
@@ -100,3 +101,40 @@ def test_search_settings_never_reveal_the_key() -> None:
 
     assert settings is not None
     assert _LEVERANCIERSSLEUTEL not in repr(settings)
+
+
+# Synthetisch, in de vorm van EODHD `search/ASML`: de velden voor de keuze van de notering.
+_ASML = {"Code": "ASML", "Exchange": "AS", "Name": "ASML Holding NV", "Type": "Common Stock",
+         "Currency": "EUR", "ISIN": "NL0010273215", "isPrimary": True,
+         "previousClose": 1235, "previousCloseDate": "2026-12-04"}  # fmt: skip
+
+
+def test_search_gives_exchange_name_and_last_close_per_listing() -> None:
+    fake = FakeSearch(body=json.dumps([_ASML]).encode())
+
+    response = _client(fake).get(_SEARCH, params={"q": "ASML"}, headers=_bearer())
+
+    assert response.status_code == 200
+    [listing] = response.json()["matches"][0]["listings"]
+    assert listing["provider_code"] == "ASML.AS"
+    assert listing["exchange_name"] == "Euronext Amsterdam"
+    assert Decimal(listing["previous_close"]) == Decimal(1235)
+    assert listing["previous_close_date"] == "2026-12-04"
+    assert listing["close_currency"] == "EUR"
+    assert len(fake.urls) == 1
+
+
+@pytest.mark.parametrize("close", [None, "1235", True, 0])
+def test_missing_or_non_numeric_close_is_none_and_keeps_the_listing(close: object) -> None:
+    item = {**_ASML, "previousClose": close, "previousCloseDate": "onbekend"}
+    if close is None:
+        del item["previousClose"]
+    fake = FakeSearch(body=json.dumps([item]).encode())
+
+    response = _client(fake).get(_SEARCH, params={"q": "ASML"}, headers=_bearer())
+
+    assert response.status_code == 200
+    [listing] = response.json()["matches"][0]["listings"]
+    assert listing["provider_code"] == "ASML.AS"
+    assert listing["previous_close"] is None
+    assert listing["previous_close_date"] is None

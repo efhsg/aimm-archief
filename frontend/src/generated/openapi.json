@@ -8704,6 +8704,51 @@
           "primary": {
             "type": "boolean",
             "title": "Primary"
+          },
+          "exchange_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Name"
+          },
+          "previous_close": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Close"
+          },
+          "previous_close_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Close Date"
+          },
+          "close_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Currency"
           }
         },
         "type": "object",
@@ -8715,10 +8760,14 @@
           "quote_unit",
           "provider",
           "provider_code",
-          "primary"
+          "primary",
+          "exchange_name",
+          "previous_close",
+          "previous_close_date",
+          "close_currency"
         ],
         "title": "ListingProposal",
-        "description": "Een notering zoals voorgesteld; None waar de leverancier geen betrouwbaar gegeven levert.\n\n`mic` alleen voor een bekende beurscode, `currency` alleen voor een ISO 4217-code, en\n`quote_unit` alleen als de valuta bekend is."
+        "description": "Een notering zoals voorgesteld; None waar de leverancier geen betrouwbaar gegeven levert.\n\n`mic` en `exchange_name` alleen voor een bekende beurscode, `currency` alleen voor een\nISO 4217-code, en `quote_unit` alleen als de valuta bekend is. De laatste slotkoers staat\nin `close_currency` zoals geleverd (ook `GBX`); alleen ter vergelijking bij het kiezen."
       },
       "ListingRequest": {
         "properties": {

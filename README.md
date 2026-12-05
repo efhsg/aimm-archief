@@ -416,22 +416,26 @@ leveranciersrequest (`search/<term>`, `type=stock`, hoogstens 50 treffers) via
 `GET /api/v1/securities/search?q=<term>`, na ontgrendelen. De zoekterm is na trimmen 2 tot
 en met 100 tekens; anders volgt 422 zonder request.
 
-De uitkomst toont alleen gewone aandelen, per ISIN gegroepeerd, met per notering ticker,
-beurs en valuta; de primaire notering staat bovenaan en is voorgeselecteerd. Een ADR heeft
-een eigen ISIN en dus een eigen groep. **Formulier invullen** vult onderneming, naam, ISIN en
-per gekozen notering MIC, ticker, valuta en koerseenheid in. Alleen de eerste gekozen
-notering in de volgorde van het zoekresultaat krijgt de leveranciersidentifier (`eodhd`,
-code zoals `AD.AS`, geldig vanaf vandaag in UTC): een effect heeft per leverancier één
-geldige identifier. Is de primaire notering gekozen, dan krijgt zij hem. Alles blijft wijzigbaar; pas
-**Aandeel aanmaken** slaat op, via de gewone validatie. Zoeken slaat niets op.
+Stap 1 **Notering kiezen** toont alleen gewone aandelen, per ISIN gegroepeerd in de volgorde
+van de API, met naam, ISIN en land. Een ADR heeft een eigen ISIN en dus een eigen groep. Per
+notering staan beurs (naam, beurscode en MIC), ticker en de laatste slotkoers met valuta en
+datum (`previousClose`, `previousCloseDate`, `Currency` zoals geleverd, ook `GBX`): de gekozen
+notering bepaalt welke koersen AIMM importeert. Per onderneming staat eerst de primaire
+notering; de andere staan achter **{n} andere noteringen tonen**. Eén rondje geldt voor alle
+ondernemingen en niets is vooraf gekozen. **Deze notering gebruiken** vult onderneming, naam,
+ISIN, MIC, ticker, valuta, koerseenheid en de leveranciersidentifier (`eodhd`, code zoals
+`AD.AS`, geldig vanaf vandaag in UTC) in, klapt stap 1 in tot één regel en toont in stap 2
+een samenvatting. **Gegevens wijzigen** opent de velden; pas **Aandeel aanmaken** slaat op,
+via de gewone validatie. Zoeken slaat niets op.
 
-De aandelenklasse blijft na zoeken leeg en kies je altijd zelf: het type bij de leverancier
-is niet betrouwbaar, want ook een preferent aandeel of ADR kan als `Common Stock` terugkomen.
-Onbekend blijft verder leeg en vul je zelf in: de MIC bij een beurscode
+De aandelenklasse begint op **Gewoon**; kies zelf een andere bij een preferent aandeel of
+certificaat, want ook die kan bij de leverancier als `Common Stock` terugkomen. Ontbreekt na
+de keuze een verplicht gegeven, dan staan de velden direct open: de MIC bij een beurscode
 buiten de vaste tabel (`AS`, `BR`, `PA`, `LSE`, `XETRA`, `F`, `STU`; `US` wijst niet op één
 beurs), en valuta en koerseenheid bij een code die geen ISO 4217 is, zoals `GBX`.
-Zonder sleutel (503) of bij een fout of onleesbaar antwoord van de leverancier (502) meldt
-het zoekvak dat; handmatig invullen werkt dan gewoon.
+**Gegevens zelf invullen** onder het zoekveld opent lege velden. Zonder sleutel (503) of bij
+een fout of onleesbaar antwoord van de leverancier (502) meldt het zoekvak dat en staan de
+velden open.
 
 ## Rapportage-identiteit op de dossierpagina
 
