@@ -57,7 +57,8 @@ voortgang binnen de kaart Inrichten; teksten volgen design.md. De review leest i
 - De API's voor aanmaken, zoeken, bevestigen en importeren blijven gelijk; de backend verandert niet.
 - Een bezoek aan het overzicht doet geen request naar het register; alleen **Zoeken bij het register** zoekt.
 - Bestaande meldingen blijven letterlijk. Te doen, Koers, Dividend, Laatste notitie en Dekking blijven gelijk.
-- Een aandeel zonder ISIN of zonder kandidaat met ESEF blijft op stap 1, zoals nu.
+- Een dossier dat stap 1 nog moet afronden, blijft daar zonder ISIN of zonder kandidaat met ESEF-rapportages.
+  Het gedeelde blok laat in Inrichten en Gegevens alleen kandidaten met ESEF-rapportages bevestigen.
 
 ## Buiten deze opdracht
 
