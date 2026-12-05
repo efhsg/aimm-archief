@@ -1,6 +1,6 @@
-// Invoerbehoud in Chromium voor scripts/verify-invoerbehoud.sh, met een nagebootste API
-// (page.route; geen verzoek bereikt een echte API). Overgenomen uit de verwijderde
-// Playwright-tests notes-lock.ts en document-reader.ts, beperkt tot:
+// Invoerbehoud in Chromium voor scripts/verify-invoerbehoud.sh. Proef 1 tot en met 3 bootsen
+// de API na (page.route); proef 4 bootst alleen het zoekantwoord na en gebruikt verder de
+// echte API. Proef 1 tot en met 3 zijn overgenomen uit de verwijderde Playwright-tests notes-lock.ts en document-reader.ts, beperkt tot:
 // 1. onopgeslagen notitietekst overleeft een 401 (poll en opslag) en het opnieuw
 //    ontgrendelen, ook als het herlezen daarna mislukt en bij Opnieuw proberen;
 // 2. een open blok in Bevestiging met een documentwaarde houdt zijn invoer bij een mislukte
@@ -8,9 +8,9 @@
 // 3. een open Documenten-pagina pikt na een release (spec 38) de herlezing van een tweede
 //    jaarverslag en zijn nieuwe cijfers op, ook na een meting zonder run op `bezig` en een
 //    verversing die één 503 krijgt;
-// 4. Nieuw aandeel (spec 42): een niet-primaire notering uit synthetische zoekdata kiezen en
-//    aanmaken; het aanmaakverzoek en het teruggelezen dossier hebben alleen die notering met
-//    haar EODHD-code, geldig vanaf vandaag.
+// 4. Nieuw aandeel (spec 42): handmatige invoer overleeft een zoekfout; daarna een niet-primaire
+//    notering uit synthetische zoekdata kiezen en via de echte API aanmaken; het teruggelezen
+//    dossier heeft alleen die notering met haar EODHD-code, geldig vanaf vandaag.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -294,17 +294,18 @@ async function rereading(page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
-// 4. Nieuw aandeel: kies de verborgen, niet-primaire notering van de eerste onderneming.
+// 4. Nieuw aandeel: alleen het zoekantwoord is nagebootst; aanmaken en teruglezen gaan via de
+// echte API met een lege wegwerpdatabase. Eerst houdt handmatige invoer een zoekfout (502) uit.
 async function listingChoice(page) {
-  const securityId = "77777777-7777-4777-8777-777777777777";
   const today = new Date().toISOString().slice(0, 10);
   const listing = (symbol, exchange_code, exchange_name, mic, primary, close) => ({
     symbol, exchange_code, exchange_name, mic, currency: "EUR", quote_unit: "1", provider: "eodhd",
     provider_code: `${symbol}.${exchange_code}`, primary, previous_close: close,
     previous_close_date: "2026-12-04", close_currency: "EUR",
   });
+  // Synthetisch, met geldige ISIN-controlecijfers.
   const matches = [
-    { isin: "NL0000000001", name: "Voorbeeld Holding NV", listings: [
+    { isin: "NL0000000016", name: "Voorbeeld Holding NV", listings: [
       listing("VBH", "AS", "Euronext Amsterdam", "XAMS", true, "1235.0"),
       listing("VBH", "F", "Frankfurt", "XFRA", false, "1205.4"),
     ] },
@@ -312,32 +313,28 @@ async function listingChoice(page) {
       { ...listing("VBHY", "US", "Verenigde Staten", null, true, null), currency: "USD", close_currency: "USD" },
     ] },
   ];
-  let created = null;
-  await page.route("**/api/v1/**", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (path === "/api/v1/securities" && method === "GET") return route.fulfill({ json: [] });
-    if (path === "/api/v1/securities/search") return route.fulfill({ json: { matches } });
-    if (path === "/api/v1/securities" && method === "POST") {
-      created = route.request().postDataJSON();
-      return route.fulfill({ status: 201, json: saved() });
-    }
-    if (path === `/api/v1/securities/${securityId}` && created) return route.fulfill({ json: saved() });
-    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
-  });
-  // Het dossier zoals de API het teruggeeft: precies de verstuurde noteringen.
-  const saved = () => ({
-    ...security(securityId, created.name), company_name: created.company_name, isin: created.isin,
-    share_class: created.share_class, symbol: created.listings[0].symbol, exchange: created.listings[0].exchange,
-    is_fictitious: false,
-    listings: created.listings.map((item, index) => ({ id: `${securityId.slice(0, -1)}${index}`, ...item,
-      provider_identifiers: item.provider_identifiers.map((identifier) => ({ id: securityId, ...identifier })) })),
-  });
+  let searches = 0;
+  await page.route("**/api/v1/securities/search**", (route) => (++searches === 1
+    ? route.fulfill({ status: 502, json: { detail: "De leverancier gaf geen bruikbaar antwoord." } })
+    : route.fulfill({ json: { matches } })));
 
   await page.goto(`${base}/aandelen/nieuw`);
   const main = page.getByRole("main");
-  await main.getByLabel("Zoek op naam, ticker of ISIN").fill("Voorbeeld");
-  await main.getByRole("button", { name: "Zoeken" }).click();
+  await main.getByLabel("API-sleutel").fill(process.env.AIMM_API_KEY);
+  await main.getByRole("button", { name: "Ontgrendelen" }).click();
+  const query = main.getByLabel("Zoek op naam, ticker of ISIN");
+  const search = main.getByRole("button", { name: "Zoeken" });
+  // Handmatige invoer blijft staan als een volgende zoekopdracht mislukt.
+  await main.getByRole("button", { name: "Gegevens zelf invullen" }).click();
+  await main.getByLabel("Onderneming").fill("Handmatig BV");
+  await main.getByLabel("Ticker").fill("HAND");
+  await query.fill("Voorbeeld");
+  await search.click();
+  await expect(main.getByRole("alert")).toContainText("Vul het formulier hieronder handmatig in.", timeout);
+  await expect(main.getByLabel("Onderneming")).toHaveValue("Handmatig BV");
+  await expect(main.getByLabel("Ticker")).toHaveValue("HAND");
+
+  await search.click();
   await expect(main.getByText("2 ondernemingen gevonden.", { exact: false })).toBeVisible(timeout);
   await expect(main.getByRole("radio", { checked: true })).toHaveCount(0);
   await main.getByRole("button", { name: "Deze notering gebruiken" }).click();
@@ -353,16 +350,20 @@ async function listingChoice(page) {
   await expect(main.getByLabel("Aandelenklasse")).toHaveValue("Gewoon");
   await expect(main.getByText("VBH.F", { exact: true })).toBeVisible();
   await main.getByRole("button", { name: "Aandeel aanmaken" }).click();
-  await page.waitForURL(`**/aandelen/${securityId}**`, timeout);
-  expect(created.listings).toEqual([{ exchange: "XFRA", symbol: "VBH", currency: "EUR", quote_unit: "1",
+  await page.waitForURL(/\/aandelen\/[0-9a-f-]{36}/, { timeout: 20_000 });
+  const securityId = new URL(page.url()).pathname.split("/").pop();
+  expect(searches).toBe(2);
+
+  // Teruglezen via de echte API, met de sessie van de browser.
+  const answer = await page.request.get(`${base}/api/v1/securities/${securityId}`);
+  expect(answer.status()).toBe(200);
+  const saved = await answer.json();
+  expect(saved.isin).toBe("NL0000000016");
+  expect(saved.share_class).toBe("Gewoon");
+  expect(saved.listings.map(({ exchange, symbol, currency, provider_identifiers }) => ({ exchange, symbol, currency,
+    provider_identifiers: provider_identifiers.map(({ provider, code, valid_from, valid_until }) =>
+      ({ provider, code, valid_from, valid_until })) }))).toEqual([{ exchange: "XFRA", symbol: "VBH", currency: "EUR",
     provider_identifiers: [{ provider: "eodhd", code: "VBH.F", valid_from: today, valid_until: null }] }]);
-  expect(created.share_class).toBe("Gewoon");
-  await page.goto(`${base}/aandelen/${securityId}#gegevens`);
-  const detail = page.getByRole("article", { name: "Aandeel", exact: true });
-  await expect(detail.getByText("VBH XFRA", { exact: true })).toBeVisible(timeout);
-  await expect(detail.getByText("VBH.F", { exact: true })).toBeVisible();
-  await expect(detail.getByText("Notering", { exact: true })).toHaveCount(1);
-  await expect(detail.getByText("EODHD-identifier", { exact: true })).toHaveCount(1);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
@@ -376,7 +377,7 @@ try {
   await rereading(page);
   console.log("GESLAAGD documenten: tweede herlezing en nieuwe cijfers na een meting zonder bezig");
   await listingChoice(page);
-  console.log("GESLAAGD nieuw aandeel: niet-primaire notering gekozen, alleen die aangemaakt met haar EODHD-code");
+  console.log("GESLAAGD nieuw aandeel: invoer overleeft 502; niet-primaire notering via de echte API aangemaakt en teruggelezen");
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;

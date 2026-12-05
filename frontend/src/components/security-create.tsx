@@ -82,11 +82,10 @@ export function SecurityCreate() {
     requestAnimationFrame(() => heading.current?.focus());
   }
 
-  function manual() {
-    setChoice(null);
+  // Opent de velden zonder het formulier opnieuw op te bouwen: wat al is ingevuld, blijft staan,
+  // ook als een volgende zoekopdracht mislukt.
+  function openFields() {
     setStep2("fields");
-    setMessage(null);
-    setFormKey((key) => key + 1);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -129,7 +128,7 @@ export function SecurityCreate() {
       <nav aria-label="Kruimelpad" className="breadcrumb"><ol><li><Link href="/">Aandelen</Link></li>
         <li aria-current="page">Nieuw aandeel</li></ol></nav>
       <div className="page-head"><h1>Nieuw aandeel</h1></div>
-      <SecuritySearch disabled={saving} chosen={choice} onChoose={choose} onManual={manual} onLocked={lockOut} />
+      <SecuritySearch disabled={saving} chosen={choice} onChoose={choose} onManual={openFields} onLocked={lockOut} />
       <section aria-labelledby="create-data-heading" className="card">
       <div className="card-h"><h2 id="create-data-heading" ref={heading} tabIndex={-1}>
         <span className="step" aria-hidden="true">2</span>Gegevens</h2></div>

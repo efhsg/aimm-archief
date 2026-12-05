@@ -3,8 +3,9 @@
 # browserproef. Onopgeslagen notitietekst overleeft een 401 en het opnieuw ontgrendelen, en
 # een open blok in Bevestiging houdt zijn invoer bij een mislukte herlezing en bij "Opnieuw
 # proberen". Draait scripts/invoerbehoud.mjs in de e2e-image tegen de web-image van deze
-# bron, in een eigen wegwerpproject (scripts/verify-lib.sh), nooit aimm-dev. De API is
-# nagebootst in de browser; db en api starten daarom niet.
+# bron, in een eigen wegwerpproject (scripts/verify-lib.sh), nooit aimm-dev. De eerste proeven
+# bootsen de API na in de browser; Nieuw aandeel (spec 42) maakt het aandeel aan en leest het
+# terug via de echte API op een lege wegwerpdatabase, alleen met een nagebootst zoekantwoord.
 # Log en bij een afwijking een screenshot: artifacts/verify-invoerbehoud-<UTC>.log en .png.
 # Gebruik vanuit de repository-root: sh scripts/verify-invoerbehoud.sh
 set -u
@@ -17,10 +18,12 @@ source_commit start
 
 begin "Wegwerpproject en images"
 create_project
-must dc --profile tools build web e2e
+must dc --profile tools build db api web e2e
 
-begin "Web zonder API"
-must dc up -d --no-deps --wait --wait-timeout 120 web
+begin "Lege database, API en web"
+must dc up -d --wait db
+must dc run --rm -T migrate
+must dc up -d --wait --wait-timeout 120 api web
 
 begin "Invoerbehoud bij vergrendelen en een mislukte herlezing"
 say "\$ dc run --rm -T --no-deps e2e node --input-type=module - < scripts/invoerbehoud.mjs"

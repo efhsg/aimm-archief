@@ -10,6 +10,7 @@ worden nooit geprint.
 import json
 import os
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, date, datetime, timedelta
@@ -21,8 +22,16 @@ req = urllib.request.Request(
     "http://127.0.0.1:8000/api/v1/securities/search?q=" + urllib.parse.quote("ASML"),
     headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]},
 )
-with urllib.request.urlopen(req, timeout=60) as answer:
-    matches = json.load(answer)["matches"]
+# Ook zonder bruikbaar zoekantwoord volgt elke eis, met de reden erbij.
+matches: list[dict] = []
+api_problem = ""
+try:
+    with urllib.request.urlopen(req, timeout=60) as answer:
+        matches = json.load(answer)["matches"]
+except urllib.error.HTTPError as error:
+    api_problem = f"; zoek-API gaf HTTP {error.code}"
+except (OSError, ValueError, KeyError, TypeError) as error:
+    api_problem = f"; zoek-API onbruikbaar: {type(error).__name__}"
 raw = EodhdClient(
     os.environ["EODHD_API_KEY"], os.environ.get("EODHD_BASE_URL") or "https://eodhd.com/api"
 ).search("ASML")
@@ -34,7 +43,7 @@ failed: list[str] = []
 def eis(name: str, ok: bool, detail: str) -> None:
     if not ok:
         failed.append(name)
-    print(f"EIS {name}: {'GESLAAGD' if ok else 'MISLUKT'} ({detail})")
+    print(f"EIS {name}: {'GESLAAGD' if ok else 'MISLUKT'} ({detail}{'' if ok else api_problem})")
 
 
 isins = [m["isin"] for m in matches]
@@ -68,11 +77,12 @@ eis(
     f"API {close}, EODHD {reference}, HTTP {raw.http_status}",
 )
 day = listing.get("previous_close_date")
-limit = datetime.now(UTC).date() - timedelta(days=7)
+today = datetime.now(UTC).date()
+limit = today - timedelta(days=7)
 eis(
     "slotdatum hoogstens 7 dagen oud",
-    day is not None and date.fromisoformat(day) >= limit,
-    f"slotdatum {day}, grens {limit}",
+    day is not None and limit <= date.fromisoformat(day) <= today,
+    f"slotdatum {day}, toegestaan {limit} tot en met {today}",
 )
 print("NOTERING KIEZEN GETOETST" if not failed else f"{len(failed)} EISEN MISLUKT")
 sys.exit(1 if failed else 0)
