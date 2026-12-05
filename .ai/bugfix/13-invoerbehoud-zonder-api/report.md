@@ -63,3 +63,20 @@ verstuurde body al op met een nagebootste API (`waitForRequest`, `postDataJSON`)
 ## Buiten deze opdracht
 
 De speclus en implementatielus van PromptManager, het gedrag van **Nieuw aandeel**, en de liveproef van spec 42.
+
+## Reparatie
+
+- **Oorzaak.** Proef 4 in `scripts/invoerbehoud.mjs` ontgrendelde met de echte sleutel, maakte het aandeel via de
+  echte API aan en las het dossier terug; daarom bouwde en startte `scripts/verify-invoerbehoud.sh` `db`, `migrate`
+  en `api`.
+- **Wijziging.** Proef 4 bootst alle `/api/v1/**`-verzoeken na met `page.route`: `GET /api/v1/securities` (toegang)
+  geeft `[]`, de eerste zoekopdracht 502, de tweede de synthetische treffers, `POST /api/v1/securities` 201. De proef
+  controleert dat Onderneming en Ticker na de 502-melding hun waarden houden, en vangt de aanmaakbody op met
+  `waitForRequest`/`postDataJSON`: precies één notering `XFRA`/`VBH`/`EUR` met één identifier `eodhd` `VBH.F`, geldig
+  vanaf vandaag (UTC). Controles op rondjes, tekstknop, focus en aandelenklasse en het teruglezen zijn weg. Het
+  shellscript bouwt weer alleen `web e2e` en start `web` met `--no-deps`; beide koppen zeggen weer dat de API is
+  nagebootst. De GESLAAGD-regel luidt `GESLAAGD nieuw aandeel: invoer overleeft 502; aanmaakaanvraag bevat alleen de
+  gekozen notering`.
+- **Bewijs.** `sh scripts/verify-invoerbehoud.sh` (door `verify-select.sh` geselecteerd, naast `scripts/check.sh`);
+  zonder de wijziging start het script `db`, `api` en `migrate` en noemt het log de oude regel. Lokaal alleen
+  `sh -n` en `node --check` gedraaid (exit 0); de proef zelf draait in de servercontroles.

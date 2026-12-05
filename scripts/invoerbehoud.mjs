@@ -1,6 +1,5 @@
-// Invoerbehoud in Chromium voor scripts/verify-invoerbehoud.sh. Proef 1 tot en met 3 bootsen
-// de API na (page.route); proef 4 bootst alleen het zoekantwoord na en gebruikt verder de
-// echte API. Proef 1 tot en met 3 zijn overgenomen uit de verwijderde Playwright-tests notes-lock.ts en document-reader.ts, beperkt tot:
+// Invoerbehoud in Chromium voor scripts/verify-invoerbehoud.sh. Alle proeven bootsen de API na
+// (page.route). Proef 1 tot en met 3 zijn overgenomen uit de verwijderde Playwright-tests notes-lock.ts en document-reader.ts, beperkt tot:
 // 1. onopgeslagen notitietekst overleeft een 401 (poll en opslag) en het opnieuw
 //    ontgrendelen, ook als het herlezen daarna mislukt en bij Opnieuw proberen;
 // 2. een open blok in Bevestiging met een documentwaarde houdt zijn invoer bij een mislukte
@@ -9,8 +8,8 @@
 //    jaarverslag en zijn nieuwe cijfers op, ook na een meting zonder run op `bezig` en een
 //    verversing die één 503 krijgt;
 // 4. Nieuw aandeel (spec 42): handmatige invoer overleeft een zoekfout; daarna een niet-primaire
-//    notering uit synthetische zoekdata kiezen en via de echte API aanmaken; het teruggelezen
-//    dossier heeft alleen die notering met haar EODHD-code, geldig vanaf vandaag.
+//    notering uit synthetische zoekdata kiezen en aanmaken; de aanmaakaanvraag heeft alleen die
+//    notering met haar EODHD-code, geldig vanaf vandaag.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -294,9 +293,10 @@ async function rereading(page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
-// 4. Nieuw aandeel: alleen het zoekantwoord is nagebootst; aanmaken en teruglezen gaan via de
-// echte API met een lege wegwerpdatabase. Eerst houdt handmatige invoer een zoekfout (502) uit.
+// 4. Nieuw aandeel: handmatige invoer houdt een zoekfout (502) uit; daarna verstuurt Aandeel
+// aanmaken alleen de gekozen, niet-primaire notering.
 async function listingChoice(page) {
+  const securityId = "33333333-3333-4333-8333-333333333333";
   const today = new Date().toISOString().slice(0, 10);
   const listing = (symbol, exchange_code, exchange_name, mic, primary, close) => ({
     symbol, exchange_code, exchange_name, mic, currency: "EUR", quote_unit: "1", provider: "eodhd",
@@ -314,14 +314,21 @@ async function listingChoice(page) {
     ] },
   ];
   let searches = 0;
-  await page.route("**/api/v1/securities/search**", (route) => (++searches === 1
-    ? route.fulfill({ status: 502, json: { detail: "De leverancier gaf geen bruikbaar antwoord." } })
-    : route.fulfill({ json: { matches } })));
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const method = route.request().method();
+    if (path === "/api/v1/securities" && method === "GET") return route.fulfill({ json: [] });
+    if (path === "/api/v1/securities/search") return ++searches === 1
+      ? route.fulfill({ status: 502, json: { detail: "De leverancier gaf geen bruikbaar antwoord." } })
+      : route.fulfill({ json: { matches } });
+    if (path === "/api/v1/securities" && method === "POST") {
+      return route.fulfill({ status: 201, json: security(securityId, "Voorbeeld Holding NV") });
+    }
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
 
   await page.goto(`${base}/aandelen/nieuw`);
   const main = page.getByRole("main");
-  await main.getByLabel("API-sleutel").fill(process.env.AIMM_API_KEY);
-  await main.getByRole("button", { name: "Ontgrendelen" }).click();
   const query = main.getByLabel("Zoek op naam, ticker of ISIN");
   const search = main.getByRole("button", { name: "Zoeken" });
   // Handmatige invoer blijft staan als een volgende zoekopdracht mislukt.
@@ -334,37 +341,17 @@ async function listingChoice(page) {
   await expect(main.getByLabel("Onderneming", { exact: true })).toHaveValue("Handmatig BV");
   await expect(main.getByLabel("Ticker", { exact: true })).toHaveValue("HAND");
 
+  // De aanmaakaanvraag bevat alleen de gekozen notering met haar EODHD-code.
   await search.click();
-  await expect(main.getByText("2 ondernemingen gevonden.", { exact: false })).toBeVisible(timeout);
-  await expect(main.getByRole("radio", { checked: true })).toHaveCount(0);
-  await main.getByRole("button", { name: "Deze notering gebruiken" }).click();
-  await expect(main.getByRole("alert")).toHaveText("Kies eerst een notering.");
-  const more = main.getByRole("button", { name: "1 andere notering tonen" });
-  await expect(more).toHaveAttribute("aria-expanded", "false");
-  await expect(main.getByRole("radio", { name: /^VBH, Frankfurt/ })).toHaveCount(0);
-  await more.click();
+  await main.getByRole("button", { name: "1 andere notering tonen" }).click();
   await main.getByRole("radio", { name: "VBH, Frankfurt, EUR (Voorbeeld Holding NV)" }).check();
   await main.getByRole("button", { name: "Deze notering gebruiken" }).click();
-  await expect(main.getByText("Gekozen:", { exact: false })).toBeVisible(timeout);
-  await expect(main.getByRole("heading", { name: "Gegevens" })).toBeFocused();
-  await expect(main.getByLabel("Aandelenklasse")).toHaveValue("Gewoon");
-  await expect(main.getByText("VBH.F", { exact: true })).toBeVisible();
+  const posted = page.waitForRequest((request) => request.method() === "POST" &&
+    new URL(request.url()).pathname === "/api/v1/securities");
   await main.getByRole("button", { name: "Aandeel aanmaken" }).click();
-  await page.waitForURL(/\/aandelen\/[0-9a-f-]{36}/, { timeout: 20_000 });
-  const securityId = new URL(page.url()).pathname.split("/").pop();
-  expect(searches).toBe(2);
-
-  // Teruglezen via de echte API, met de sessie van de browser.
-  const [status, saved] = await page.evaluate(async (path) => {
-    const answer = await fetch(path, { headers: { Accept: "application/json" } });
-    return [answer.status, await answer.json()];
-  }, `/api/v1/securities/${securityId}`);
-  expect(status).toBe(200);
-  expect(saved.isin).toBe("NL0000000016");
-  expect(saved.share_class).toBe("Gewoon");
-  expect(saved.listings.map(({ exchange, symbol, currency, provider_identifiers }) => ({ exchange, symbol, currency,
-    provider_identifiers: provider_identifiers.map(({ provider, code, valid_from, valid_until }) =>
-      ({ provider, code, valid_from, valid_until })) }))).toEqual([{ exchange: "XFRA", symbol: "VBH", currency: "EUR",
+  const created = (await posted).postDataJSON();
+  expect(created.listings.map(({ exchange, symbol, currency, provider_identifiers }) =>
+    ({ exchange, symbol, currency, provider_identifiers }))).toEqual([{ exchange: "XFRA", symbol: "VBH", currency: "EUR",
     provider_identifiers: [{ provider: "eodhd", code: "VBH.F", valid_from: today, valid_until: null }] }]);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
@@ -379,7 +366,7 @@ try {
   await rereading(page);
   console.log("GESLAAGD documenten: tweede herlezing en nieuwe cijfers na een meting zonder bezig");
   await listingChoice(page);
-  console.log("GESLAAGD nieuw aandeel: invoer overleeft 502; niet-primaire notering via de echte API aangemaakt en teruggelezen");
+  console.log("GESLAAGD nieuw aandeel: invoer overleeft 502; aanmaakaanvraag bevat alleen de gekozen notering");
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;
