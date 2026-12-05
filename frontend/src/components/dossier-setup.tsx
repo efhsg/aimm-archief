@@ -60,10 +60,12 @@ function steps(data: CompanyFacts, usable: { count: number; total: number; atten
       nowText: "Haal koersen, dividenden, fundamentals en ESEF-rapportages op.",
     },
     {
-      // Zonder waarden is er nog niets bevestigd: Waarden bevestigen blijft de volgende stap.
-      title: "Waarden bevestigen", done: n === 0 && usable.total > 0, target: "bevestiging",
+      // Klaar pas als er een waarde telt en geen waarde om aandacht vraagt; zonder waarden, of
+      // met waarden waarvan er geen telt, blijft Waarden bevestigen de volgende stap.
+      title: "Waarden bevestigen", done: n === 0 && usable.count > 0, target: "bevestiging",
       doneText: `${usable.count} van ${usable.total} waarden tellen`,
       nowText: usable.total === 0 ? "Geen waarden te bevestigen."
+        : n === 0 ? `Nog geen waarde telt: ${usable.count} van ${usable.total}. Bekijk in Bevestiging wat ontbreekt.`
         : n === 1 ? "1 waarde vraagt een keuze of een waarneming." : `${n} waarden vragen een keuze of een waarneming.`,
     },
     {

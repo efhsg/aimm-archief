@@ -76,6 +76,7 @@ say "EIS voorselectie esef $lei met notering XAMS ASML: GESLAAGD"
 grep -qF -- "$EODHD_API_KEY" "$log" && fail "de sleutel staat in het verify-log"
 
 say "DOSSIER: $origin/aandelen/$security_id (Inrichten: Zoeken bij het register, Bevestigen)"
+say "CONTROLE EIGENAAR: na Bevestigen loopt de import in stap 2; daarna staat stap 3 Waarden bevestigen op nu (badge nu), niet Snapshot maken"
 if [ "$mode" = keep ]; then
     keep_project
 fi
