@@ -355,9 +355,11 @@ async function listingChoice(page) {
   expect(searches).toBe(2);
 
   // Teruglezen via de echte API, met de sessie van de browser.
-  const answer = await page.request.get(`${base}/api/v1/securities/${securityId}`);
-  expect(answer.status()).toBe(200);
-  const saved = await answer.json();
+  const [status, saved] = await page.evaluate(async (path) => {
+    const answer = await fetch(path, { headers: { Accept: "application/json" } });
+    return [answer.status, await answer.json()];
+  }, `/api/v1/securities/${securityId}`);
+  expect(status).toBe(200);
   expect(saved.isin).toBe("NL0000000016");
   expect(saved.share_class).toBe("Gewoon");
   expect(saved.listings.map(({ exchange, symbol, currency, provider_identifiers }) => ({ exchange, symbol, currency,
