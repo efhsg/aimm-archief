@@ -1,8 +1,8 @@
 # Analistenvisie
 
 **Doel** — Voor elk aandeel ziet de belegger op een eigen tabblad **Analistenvisie** wat analisten verwachten van de
-winst per aandeel: de consensus voor dit en volgend boekjaar en hoe die in 90 dagen veranderde, hoe breed die
-verandering gedragen wordt, en hoe de werkelijke winst de afgelopen 20 kwartalen tegenover hun verwachting uitkwam.
+winst per aandeel, met de consensus voor dit en volgend boekjaar, de verandering over 90 dagen en de herzieningen
+in 30 dagen. De werkelijke winst staat tegenover de raming voor de laatste 20 kwartalen met beide bedragen.
 Het tabblad toont de mening van anderen met bron en datum; het geeft geen eigen oordeel en raakt analyse, modelzone en
 koopgrens niet.
 
@@ -12,9 +12,9 @@ leveranciersaanroepen bij openen; de consensus is een gegeven (externe verwachti
 AIMM-aanname. Besluit Erwin, 4 december 2026: fundamenteel, technisch en analistenvisie bestaan naast elkaar, nooit
 vermengd. Bouw na [spec 39](../39-technisch/spec.md) (tabbladvolgorde). Ontwerp: [design.md](design.md).
 
-**Aanleiding.** De opgeslagen `fundamentals`-levering bevat `Earnings.Trend.Annual` en `Earnings.History` (bij Ahold
-88 kwartalen met verwachte en werkelijke winst per aandeel, sinds 2004); Evidence normaliseert ze niet. EODHD geeft de
-consensus alleen nu en tot 90 dagen terug. `Trend.Annual` houdt oude boekjaren met het label `0y` en nulwaarden.
+**Aanleiding.** De opgeslagen `fundamentals`-levering bevat `Earnings.Trend.Annual` en `Earnings.History`. Evidence
+normaliseert ze niet. EODHD geeft de consensus alleen nu en tot 90 dagen terug. `Trend.Annual` houdt oude boekjaren
+met het label `0y` en nulwaarden.
 
 ## Resultaat
 
@@ -29,15 +29,13 @@ consensus alleen nu en tot 90 dagen terug. `Trend.Annual` houdt oude boekjaren m
      (`currency`, anders `currency_symbol` van `Income_Statement`), `source_path`.
    Het publieke contract geeft ze voor de actuele levering, met import-ID en ophaalmoment.
 2. **Uitkomsten (module `consensus`).** Een pure rekenkern (`api.py`, `contracts.py` met `methodeversie`):
-   - per boekjaar het verschil tussen consensus nu en 90 dagen eerder in procent, met lezing omhoog, omlaag of gelijk
-     (gelijk bij exact nul);
-   - per boekjaar de herzieningen in 30 dagen als deel van het aantal analisten: omlaag, ongewijzigd (analisten −
-     omhoog − omlaag) en omhoog. Aanname: EODHD telt analisten, niet bijstellingen; is omhoog + omlaag groter dan het
-     aantal analisten of ontbreekt een telling, dan is de verdeling `onbekend` met de oorzaak, nooit nul;
+   - per boekjaar omhoog, omlaag of exact gelijk op basis van de bedragen nu en 90 dagen eerder. Verschil in procent
+     bij een positieve basis, anders `n.v.t.`;
+   - per boekjaar de geleverde tellingen omlaag en omhoog in 30 dagen, met het analistentotaal apart.
    - over de laatste 20 kwartaalvergelijkingen het aantal kwartalen boven, gelijk aan en onder de verwachting, op de
      bedragen (gelijk bij exact gelijke bedragen); de verrassing in procent alleen bij een verwachting groter dan nul,
      anders `n.v.t.`.
-   Ontbreekt een gegeven, dan is alleen dat onderdeel `onbekend` met de oorzaak (‘geen consensus in de levering’).
+   Ontbreekt een gegeven, dan is alleen dat onderdeel `onbekend` met de oorzaak (bijv. ‘geen consensus in de levering’).
 3. **Coördinatie (Application).** Leest in één korte transactie, zet de feiten om in de invoertypen van `consensus`
    en rekent erbuiten. `GET /api/v1/securities/{id}/analistenvisie` geeft de uitkomsten, per boekjaar de consensus nu
    en 7, 30, 60 en 90 dagen eerder met laag en hoog, de laatste 20 kwartaalvergelijkingen, met herkomst (import-ID,
@@ -52,24 +50,22 @@ consensus alleen nu en tot 90 dagen terug. `Trend.Annual` houdt oude boekjaren m
 
 ## Meetbare acceptatie
 
-- **Normalisatie.** Eén test op een uittreksel van de Ahold-levering van 2 november 2026
-  (`artifacts/eodhd-validatie/raw/fundamentals-AD.AS.json`, als testfixture): twee consensuswaarnemingen voor
-  boekjaar 2026 (2,7083; 90 dagen eerder 2,7637; 15 analisten) en 2027 (2,9048; 2,9599; 15); 88
-  kwartaalvergelijkingen, waarvan kwartaal 30 juni 2026 werkelijk 0,64 en verwacht 0,63 (1,5873%); een levering
-  zonder `Trend` of `History` geeft die feiten niet.
-- **Rekenregels.** Eén unittest: verschil en lezing per boekjaar; de verdeling van herzieningen (16 analisten, 10
-  omlaag, 5 omhoog geeft 1 ongewijzigd) en `onbekend` bij een ontbrekende of te grote telling; telling boven, gelijk
-  en onder over 20 kwartalen en `n.v.t.` bij een verwachting van nul of minder.
+- **Normalisatie.** Eén synthetische levering van 1 juli 2026. Twee consensuswaarnemingen behouden de invoer
+  (boekjaareinde / nu / 90 dagen eerder / analisten) `2026-12-31 / 2,40 / 2,50 / 8` en
+  `2027-12-31 / 2,60 / 2,50 / 9`. Alle 88 kwartalen t/m juni 2026 behouden `epsActual` 0,66, `epsEstimate` 0,60
+  en `surprisePercent` 10. Zonder `Trend` of `History` ontbreken die feiten.
+- **Rekenregels.** Eén unittest voor verschil en lezing per boekjaar (−1,00 naar −0,50 geeft omhoog en `n.v.t.`),
+  `onbekend` bij een ontbrekende herzieningstelling, plus telling boven, gelijk en onder over 20 kwartalen en `n.v.t.`
+  bij een verwachting van nul of minder.
 - **API.** Eén integratietest: `GET …/analistenvisie` doet geen leveranciersaanroep en schrijft niets.
 - `sh scripts/check.sh` (met import-linter) en `sh scripts/api-types.sh` (zonder verschil) slagen.
-- Registreer `40-analistenvisie` bij een nieuwe ketenstap `analistenvisie` zonder afhankelijkheid: die opent de API
-  voor Ahold en vergelijkt consensus en kwartalen met `Earnings.Trend` en `Earnings.History` uit de levering van die
-  dag.
+- Registreer `40-analistenvisie` bij ketenstap `analistenvisie` zonder afhankelijkheid. Vergelijk Aholds consensus en
+  kwartalen uit de API met `Earnings.Trend` en `Earnings.History` uit de opgeslagen levering bij de import-ID uit het antwoord.
 
 ## Beoordeelbare acceptatie
 
 Elke grafiek is in één oogopslag af te lezen; de bronregel noemt bron en ophaaldatum, de kop van de winstverwachting
-het aantal analisten. Niets op het tabblad vat samen, voorspelt een koers of verwijst naar koopgrens of modelzone.
+het aantal analisten. Het tabblad geeft geen overkoepelend oordeel, koersvoorspelling of verwijzing naar koopgrens of modelzone.
 
 ## Beschermde invarianten
 
@@ -85,6 +81,8 @@ Erwin, 4 december 2026) adviezen van analisten (`AnalystRatings`: bij EODHD alle
 sterke koopbias) en het koersdoel (`WallStreetTargetPrice`: zonder horizon, datum of aantal analisten; koersdoelen
 liggen gemiddeld 15 procentpunt te hoog en worden aan het eind van 12 maanden in 38% van de gevallen gehaald, volgens
 [Bradshaw, Brown en Huang 2013](https://ideas.repec.org/a/spr/reaccs/v18y2013i4d10.1007_s11142-012-9216-5.html)).
+
+Een 100%-verdeling van herzieningen blijft een open punt. Een vast kwartaalvenster valt buiten deze opdracht.
 
 ## Acceptatietest eigenaar
 

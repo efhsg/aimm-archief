@@ -23,14 +23,12 @@ toegankelijke naam met alle waarden; een onbekend onderdeel toont ‘onbekend: {
 2. **Verwacht tegenover werkelijk** (h2, ‘winst per aandeel per kwartaal, in %’), over de volle breedte: bovenaan in
    tekst 2 ‘Boven de verwachting in {n} van {m} kwartalen · gelijk {n} · eronder {n}’ (aantallen in mono); daaronder
    per kwartaal een staande staaf rond een nullijn, omhoog bij boven en omlaag bij onder de verwachting, een streepje
-   bij gelijk; een label onder elk vierde kwartaal (‘Q4 ’25’). De laatste 20 kwartalen, oudste links. Elke staaf is
-   aan te wijzen en met Tab te bereiken en toont dan ‘Q{n} {jaar}, gerapporteerd {formatDate}: werkelijk {bedrag}
+   bij gelijk; een label onder elk vierde kwartaal (‘Q4 ’25’). De laatste 20 kwartaalvergelijkingen uit de API, oudste
+   links. Elke staaf is aan te wijzen en met Tab te bereiken en toont dan ‘Q{n} {jaar}, gerapporteerd {formatDate}: werkelijk {bedrag}
    tegen verwacht {bedrag} {valuta}, {pct}’. Is de verwachting nul of negatief, dan geen staaf maar ‘n.v.t.’ en in de
    tooltip alleen de bedragen.
-3. **Herzieningen** (h2, ‘30 dagen · deel van alle analisten’), over de volle breedte: per boekjaar één liggende
-   staaf van 100% van de analisten, verdeeld in omlaag (lichte tint van `--brand` met rand), ongewijzigd (`--muted`
-   met rand) en omhoog (`--brand`), met het aantal in elk deel dat breed genoeg is; legenda erboven. Een onbekende
-   verdeling toont ‘onbekend: {oorzaak}’.
+3. **Herzieningen** (h2, ‘laatste 30 dagen’), over de volle breedte met per boekjaar twee liggende staven met label en
+   telling, omlaag in een lichte tint van `--brand` met rand en omhoog in `--brand`. Het analistentotaal staat apart in tekst.
 4. **Bronregel** in tekst 2: ‘Bron: verwachtingen van analisten via EODHD, import {formatDate} · {notering, ticker
    in mono} · Bekijk in Bedrijfsdata’ (link naar `#bedrijfsdata`), met de badge `verouderd` vooraan als de `fundamentals`-dataset niet actueel is.
 5. **Hoe te lezen** (`details`): één zin per kaart, bij Verwacht tegenover werkelijk ‘Bij de meeste beursfondsen valt de winst vaker mee dan tegen, bij
@@ -41,11 +39,10 @@ toegankelijke naam met alle waarden; een onbekend onderdeel toont ‘onbekend: {
 
 - **Winstverwachting:** de y-as omvat alleen de punten van beide lijnen, met 8% marge, zodat een verandering zichtbaar
   blijft; de bandbreedte staat als getal in het label. Rasterlijnen op ronde stappen.
-- **Herzieningen:** elke staaf is 100% van het aantal analisten van dat boekjaar.
 - **Verwacht tegenover werkelijk:** vaste schaal −25% tot +25%, zodat aandelen vergelijkbaar zijn; daarbuiten loopt
   de staaf tot de rand met een pijlpunt, en de toegankelijke naam noemt het echte getal.
 - Een label bij een uiteinde lijnt uit naar binnen, zodat het niet buiten de kaart valt.
-- **Contrast:** een staaf of balkdeel in een lichte tint van `--brand` (onder 3:1 tegen de achtergrond) krijgt een
+- **Contrast:** een staaf in een lichte tint van `--brand` (onder 3:1 tegen de achtergrond) krijgt een
   rand van 1 px in `--brand`, zodat elk grafisch element 3:1 haalt (WCAG 1.4.11).
 
 ## Toestanden
