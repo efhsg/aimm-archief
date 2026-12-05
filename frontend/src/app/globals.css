@@ -1549,6 +1549,60 @@ dd {
   margin-top: var(--s2);
 }
 
+/* Stap 1 in Inrichten: het voorstel als omlijst blok; het formulier zelf heeft geen rand. */
+fieldset.plain {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.detail.proposal {
+  margin: var(--s3) 0;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* Stap 2: per onderdeel naam en stand, minstens 170 px per kolom. */
+.setup-progress {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--s2) var(--s4);
+  margin: var(--s2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-progress > li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+/* Kandidaten in drie kolommen: lange namen en de LEI breken, zodat de tabel op 375 px past. */
+.identity-candidates :is(th, td) {
+  overflow-wrap: anywhere;
+}
+
+/* Telefoon: term boven waarde; primaire knoppen in de stap vullen de tekstkolom. */
+@media (max-width: 480px) {
+  .detail.proposal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setup-text fieldset {
+    padding: var(--s2);
+  }
+
+  .identity-candidates :is(th, td):not(.pick) {
+    padding: var(--s2);
+  }
+
+  .setup-text button.btn-primary {
+    width: 100%;
+  }
+}
+
 /* Het boekjaarlabel in de kalendertabel: vier cijfers. */
 .year-label {
   width: 9ch;

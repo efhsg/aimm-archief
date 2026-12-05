@@ -1,15 +1,30 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Badge, formatDate } from "@/components/ui";
 import {
   confirmReportingIdentity, errorMessage, isUnauthorized, searchReportingIdentity,
-  type ReportingIdentitySearch, type Security,
+  type IdentityCandidate, type ReportingIdentitySearch, type Security,
 } from "@/lib/api-client";
 
 type Search = { status: "idle" } | { status: "searching" } | { status: "error"; message: string } |
   { status: "results"; result: ReportingIdentitySearch; round: number };
+
+// Na bevestigen: het bijgewerkte aandeel, de statusregel en de bevestigde kandidaat.
+type Saved = (security: Security, message: string, candidate: IdentityCandidate) => void;
+
+const regions = new Intl.DisplayNames("nl", { type: "region" });
+
+// De landnaam bij een landcode; een onbekende of lege code blijft de code of "onbekend".
+function countryName(code: string): string {
+  if (!code) return "onbekend";
+  try {
+    return regions.of(code.toUpperCase()) ?? code;
+  } catch {
+    return code;
+  }
+}
 
 // Rapportage-identiteit op de dossierpagina: zoeken bij de rapportagebron slaat niets op;
 // pas bevestigen zet de identifier op de doelnotering. Rangschikking, voorselectie en
@@ -20,39 +35,10 @@ export function ReportingIdentity({ security, onSaved, onLocked, open = false }:
   onSaved: (security: Security) => void;
   onLocked: () => void;
 }) {
-  const [search, setSearch] = useState<Search>({ status: "idle" });
   const [saved, setSaved] = useState<string | null>(null);
   // De juridische naam per LEI uit de zoekresultaten van deze sessie: de API bewaart die naam
   // niet bij de bevestigde identifier, dus na bevestigen blijft hij hier zichtbaar.
   const [names, setNames] = useState<Record<string, string>>({});
-  const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (search.status === "searching") return;
-    const query = String(new FormData(event.currentTarget).get("q") ?? "").trim();
-    setSaved(null);
-    // Dezelfde grens als zoeken bij het aanmaken; zonder geldige term geen request.
-    if (query.length < 2 || query.length > 100) {
-      setSearch({ status: "error", message: "Gebruik een zoekterm van 2 tot en met 100 tekens." });
-      return;
-    }
-    const controller = new AbortController();
-    pending.current = controller;
-    setSearch({ status: "searching" });
-    try {
-      const result = await searchReportingIdentity(security.id, query, controller.signal);
-      if (controller.signal.aborted) return;
-      setSearch({ status: "results", result, round: Date.now() });
-      setNames((old) => ({ ...old, ...Object.fromEntries(result.candidates
-        .filter((candidate) => candidate.legal_name).map((candidate) => [candidate.identifier.code, candidate.legal_name])) }));
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      if (isUnauthorized(error)) onLocked();
-      else setSearch({ status: "error", message: errorMessage(error) });
-    }
-  }
 
   // De bevestigde identifiers met hun notering; de juridische naam komt uit een zoekresultaat.
   const identities = security.listings.flatMap((listing) => listing.provider_identifiers
@@ -69,38 +55,113 @@ export function ReportingIdentity({ security, onSaved, onLocked, open = false }:
         {identifier.valid_until && ` tot en met ${formatDate(identifier.valid_until)}`}</dd>
       <dt>Gekoppeld aan</dt><dd className="mono">{listing.symbol} {listing.exchange}</dd>
     </dl>)}
-    {security.isin === null
-      ? <p>Dit effect heeft geen ISIN; de rapportage-identiteit is niet te zoeken.</p>
-      : <details open={open || undefined} className="identity-search">
-        <summary>{confirmed ? "Opnieuw zoeken" : "Rapportage-identiteit zoeken"}</summary>
-        <form role="search" onSubmit={submit} className="form-row">
-          <label className="stack">Naam van de onderneming
-            <input name="q" type="search" maxLength={100} defaultValue={security.company_name} /></label>
-          <button type="submit" disabled={search.status === "searching"}>Zoeken</button>
-        </form>
-        {search.status === "searching" && <p role="status">Zoeken bij de rapportagebron…</p>}
-        {search.status === "error" && <p role="alert">{search.message}</p>}
-        {search.status === "results" && <Confirmation key={search.round} security={security}
-          result={search.result} onLocked={onLocked}
-          onSaved={(updated, message) => { setSearch({ status: "idle" }); setSaved(message); onSaved(updated); }} />}
-      </details>}
+    <IdentitySearch security={security} start="form" open={open} label={confirmed ? "Opnieuw zoeken" : "Rapportage-identiteit zoeken"}
+      onLocked={onLocked} onSearch={() => setSaved(null)}
+      onResults={(result) => setNames((old) => ({ ...old, ...Object.fromEntries(result.candidates
+        .filter((candidate) => candidate.legal_name).map((candidate) => [candidate.identifier.code, candidate.legal_name])) }))}
+      onSaved={(updated, message) => { setSaved(message); onSaved(updated); }} />
     {saved && <p role="status">{saved}</p>}
     </div>
   </section>;
 }
 
-function Confirmation({ security, result, onSaved, onLocked }: {
+// Zoeken, voorstel, kandidaten en bevestigen: één blok voor Gegevens en Inrichten.
+// `start="form"` (Gegevens): een uitklapbare zoekactie met zoekveld. `start="button"`
+// (Inrichten): de knop Zoeken bij het register met de bedrijfsnaam als zoekterm; het
+// zoekveld staat dan boven de kandidatentabel.
+export function IdentitySearch({ security, start, open = false, label = "", onSaved, onLocked, onSearch, onResults }: {
+  security: Security; start: "form" | "button"; open?: boolean; label?: string;
+  onSaved: Saved; onLocked: () => void; onSearch?: () => void; onResults?: (result: ReportingIdentitySearch) => void;
+}) {
+  const [search, setSearch] = useState<Search>({ status: "idle" });
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function find(raw: string) {
+    if (search.status === "searching") return;
+    const query = raw.trim();
+    onSearch?.();
+    // Dezelfde grens als zoeken bij het aanmaken; zonder geldige term geen request.
+    if (query.length < 2 || query.length > 100) {
+      setSearch({ status: "error", message: "Gebruik een zoekterm van 2 tot en met 100 tekens." });
+      return;
+    }
+    const controller = new AbortController();
+    pending.current = controller;
+    setSearch({ status: "searching" });
+    try {
+      const result = await searchReportingIdentity(security.id, query, controller.signal);
+      if (controller.signal.aborted) return;
+      setSearch({ status: "results", result, round: Date.now() });
+      onResults?.(result);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (isUnauthorized(error)) onLocked();
+      else setSearch({ status: "error", message: errorMessage(error) });
+    }
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void find(String(new FormData(event.currentTarget).get("q") ?? ""));
+  }
+
+  if (security.isin === null) return <p>Dit effect heeft geen ISIN; de rapportage-identiteit is niet te zoeken.</p>;
+  const form = <form role="search" onSubmit={submit} className="form-row">
+    <label className="stack">Naam van de onderneming
+      <input name="q" type="search" maxLength={100} defaultValue={security.company_name} /></label>
+    <button type="submit" disabled={search.status === "searching"}>Zoeken</button>
+  </form>;
+  const status = <>
+    {search.status === "searching" && <p role="status">Zoeken bij de rapportagebron…</p>}
+    {search.status === "error" && <p role="alert">{search.message}</p>}
+  </>;
+  const results = search.status === "results" && <Confirmation key={search.round} security={security}
+    result={search.result} onLocked={onLocked} searchForm={start === "button" ? form : null}
+    onSaved={(updated, message, candidate) => { setSearch({ status: "idle" }); onSaved(updated, message, candidate); }} />;
+  if (start === "form") {
+    return <details open={open || undefined} className="identity-search">
+      <summary>{label}</summary>
+      {form}{status}{results}
+    </details>;
+  }
+  if (search.status === "results") return <>{status}{results}</>;
+  return <>
+    <p>Zoek bij het register welke onderneming de jaarverslagen van dit aandeel publiceert. Zoeken slaat niets op.</p>
+    <p className="muted">AIMM zoekt met naam en ISIN en stelt een onderneming voor; jij bevestigt.</p>
+    <button type="button" className="btn-primary" disabled={search.status === "searching"}
+      onClick={() => void find(security.company_name)}>Zoeken bij het register</button>
+    {status}
+  </>;
+}
+
+// Waarom het register deze kandidaat voorstelt: alleen de delen die waar zijn.
+function reasons(candidate: IdentityCandidate, isin: string | null): ReactNode {
+  const parts: ReactNode[] = [];
+  if (candidate.isin_linked) parts.push(<>Gekoppeld aan ISIN <span className="mono">{isin}</span></>);
+  if (candidate.has_reports) parts.push("rapportages aanwezig");
+  if (candidate.active) parts.push("actieve registratie");
+  return <>{parts.map((part, index) => <span key={index}>{index > 0 && " · "}{part}</span>)}
+    {!candidate.active && <> <strong>Waarschuwing: geen actieve registratie</strong></>}</>;
+}
+
+function Confirmation({ security, result, searchForm, onSaved, onLocked }: {
   security: Security;
   result: ReportingIdentitySearch;
-  onSaved: (security: Security, message: string) => void;
+  searchForm: ReactNode;
+  onSaved: Saved;
   onLocked: () => void;
 }) {
   const [listingId, setListingId] = useState(result.preselected_listing_id ?? "");
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const proposal = result.preselected_listing_id
+    ? result.candidates.find((candidate) => candidate.identifier.code === result.preselected?.code) ?? null : null;
+  // Het voorstel staat eerst; Andere kandidaat kiezen toont de tabel.
+  const [table, setTable] = useState(proposal === null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
-  const target = result.listings.find((listing) => listing.listing_id === listingId);
+  const shownListing = table ? listingId : result.preselected_listing_id ?? "";
+  const target = result.listings.find((listing) => listing.listing_id === shownListing);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -120,7 +181,7 @@ function Confirmation({ security, result, onSaved, onLocked }: {
         { listing_id: target.listing_id, ...candidate.identifier }, controller.signal);
       if (controller.signal.aborted) return;
       onSaved(updated, `Opgeslagen: ${candidate.identifier.provider} ${candidate.identifier.code} ` +
-        `op ${target.symbol} · ${target.exchange}.`);
+        `op ${target.symbol} · ${target.exchange}.`, candidate);
     } catch (error) {
       if (controller.signal.aborted) return;
       if (isUnauthorized(error)) onLocked();
@@ -129,43 +190,72 @@ function Confirmation({ security, result, onSaved, onLocked }: {
     }
   }
 
-  return <form onSubmit={submit} className="search-result">
+  const existing = target?.existing_code && <p role="status">
+    Deze notering heeft al een identifier van deze bron: <code>{target.existing_code}</code>.
+    Bevestigen vervangt niets.</p>;
+  const outcome = <>
+    {saving && <p role="status">Opslaan…</p>}
+    {problem && <p role="alert">{problem}</p>}
+  </>;
+  const n = result.candidates.length;
+  return <div className="search-result">
     {result.notices.map((notice) => <p key={notice} role="alert">{notice}</p>)}
-    {result.candidates.length > 0 && <fieldset disabled={saving}>
-      <legend>Kandidaten</legend>
-      <div className="table-box">
-      <table className="table">
-        <thead><tr><th>Kies</th><th>Identifier</th><th>Juridische naam</th><th>Land</th><th>Status</th>
-          <th>ISIN-koppeling</th><th>Rapportages aanwezig</th></tr></thead>
-        <tbody>
-          {result.candidates.map((candidate) => <tr key={candidate.identifier.code}>
-            <td><input type="radio" name="candidate" value={candidate.identifier.code}
-              defaultChecked={candidate.identifier.code === result.preselected?.code}
-              aria-label={`${candidate.identifier.code} kiezen`} /></td>
-            <td>{candidate.identifier.provider}: <code>{candidate.identifier.code}</code></td>
-            <td>{candidate.legal_name || "Naam onbekend"}</td>
-            <td>{candidate.country || "onbekend"}</td>
-            <td>{candidate.status}{!candidate.active && <> <strong>Waarschuwing: geen actieve registratie</strong></>}</td>
-            <td>{candidate.isin_linked ? "Ja" : "Nee"}</td>
-            <td>{candidate.has_reports ? "Ja" : "Nee"}</td>
-          </tr>)}
-        </tbody>
-      </table>
+    {!table && proposal && <form onSubmit={submit}><fieldset className="plain" disabled={saving}>
+      <p>AIMM vond bij het register één onderneming die bij dit aandeel past.</p>
+      <p className="muted">Hiermee kies je wiens jaarverslagen de cijfers leveren. Een verkeerde keuze geeft cijfers
+        van een andere onderneming.</p>
+      <input type="hidden" name="candidate" value={proposal.identifier.code} />
+      <dl className="detail proposal">
+        <dt>Juridische naam</dt><dd><strong>{proposal.legal_name || "Naam onbekend"}</strong></dd>
+        <dt>LEI</dt><dd className="mono">{proposal.identifier.code}</dd>
+        <dt>Land</dt><dd>{countryName(proposal.country)}</dd>
+        <dt>Waarom deze</dt><dd>{reasons(proposal, security.isin)}</dd>
+        <dt>Koppelen aan</dt><dd>{target && <><span className="mono">{target.symbol}</span> · {target.exchange}</>}</dd>
+      </dl>
+      {existing}
+      <div className="form-row">
+        <button type="submit" className="btn-primary" disabled={Boolean(target?.existing_code)}>Bevestigen</button>
+        <button type="button" className="link" onClick={() => setTable(true)}>Andere kandidaat kiezen</button>
       </div>
-      <p className="table-hint">Veeg opzij voor de hele tabel.</p>
-      {result.listings.length > 1
-        ? <label>Doelnotering<select value={listingId} onChange={(event) => setListingId(event.target.value)}>
-          <option value="" disabled>Kies een notering</option>
-          {result.listings.map((listing) => <option key={listing.listing_id} value={listing.listing_id}>
-            {listing.symbol} · {listing.exchange}</option>)}
-        </select></label>
-        : target && <p>Doelnotering: {target.symbol} · {target.exchange}</p>}
-      {target?.existing_code && <p role="status">
-        Deze notering heeft al een identifier van deze bron: <code>{target.existing_code}</code>.
-        Bevestigen vervangt niets.</p>}
-      <button type="submit" className="btn-primary" disabled={Boolean(target?.existing_code)}>Bevestigen</button>
-      {saving && <p role="status">Opslaan…</p>}
-      {problem && <p role="alert">{problem}</p>}
-    </fieldset>}
-  </form>;
+      {outcome}
+    </fieldset></form>}
+    {table && <>
+      {searchForm}
+      {n > 0 && <form onSubmit={submit}><fieldset disabled={saving}>
+        <legend>{n} {n === 1 ? "kandidaat" : "kandidaten"}. Kies de onderneming die de jaarverslagen van dit aandeel
+          publiceert; een verkeerde keuze geeft cijfers van een andere onderneming.</legend>
+        <div className="table-box">
+        <table className="table table-fit identity-candidates">
+          <thead><tr><th scope="col" className="pick">Kies</th><th scope="col">Onderneming</th>
+            <th scope="col">Controle</th></tr></thead>
+          <tbody>
+            {result.candidates.map((candidate) => <tr key={candidate.identifier.code}>
+              <td className="pick"><label><input type="radio" name="candidate" value={candidate.identifier.code}
+                defaultChecked={candidate.identifier.code === result.preselected?.code}
+                aria-label={`${candidate.identifier.code} kiezen`} /></label></td>
+              <td>{candidate.legal_name || "Naam onbekend"}
+                <span className="cell-sub">LEI <span className="mono">{candidate.identifier.code}</span> · {countryName(candidate.country)}</span></td>
+              <td>{candidate.isin_linked ? "Gekoppeld aan de ISIN" : "Niet aan de ISIN gekoppeld"}
+                <span className="cell-sub">{candidate.has_reports ? "Rapportages aanwezig" : "Geen rapportages"}</span>
+                {!candidate.active && <strong className="cell-sub">Waarschuwing: geen actieve registratie</strong>}</td>
+            </tr>)}
+          </tbody>
+        </table>
+        </div>
+        {result.listings.length > 1
+          ? <label>Doelnotering<select value={listingId} onChange={(event) => setListingId(event.target.value)}>
+            <option value="" disabled>Kies een notering</option>
+            {result.listings.map((listing) => <option key={listing.listing_id} value={listing.listing_id}>
+              {listing.symbol} · {listing.exchange}</option>)}
+          </select></label>
+          : target && <p>Doelnotering: {target.symbol} · {target.exchange}</p>}
+        {existing}
+        <div className="form-row">
+          <button type="submit" className="btn-primary" disabled={Boolean(target?.existing_code)}>Bevestigen</button>
+          {proposal && <button type="button" className="link" onClick={() => setTable(false)}>Terug naar het voorstel</button>}
+        </div>
+        {outcome}
+      </fieldset></form>}
+    </>}
+  </div>;
 }

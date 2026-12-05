@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { CompanyData } from "@/components/company-data";
+import { CompanyData, IMPORT_PARTS, type ImportRequest } from "@/components/company-data";
 import {
   DossierOverview, DossierTabs, partOf, useLatestSnapshot,
   type LatestSnapshot, type Part, type PartReport, type Reports,
 } from "@/components/dossier-overview";
 import { MarketCards } from "@/components/dossier-market";
+import { DossierSetup } from "@/components/dossier-setup";
 import { ReportingIdentity } from "@/components/reporting-identity";
 import { SecurityConfirmation } from "@/components/security-confirmation";
 import { useLock } from "@/components/lock-state";
@@ -64,6 +65,10 @@ export function SecurityDossier({ id, open = null }: {
   const [attempt, setAttempt] = useState(0);
   const [dataRevision, setDataRevision] = useState(0);
   const [identityOpen, setIdentityOpen] = useState(false);
+  // Bevestigen in Inrichten start de import van Bedrijfsdata; de juridische naam blijft
+  // voor de klaar-tekst van stap 1 (de API bewaart haar niet).
+  const [importRequest, setImportRequest] = useState<ImportRequest | null>(null);
+  const [identityNames, setIdentityNames] = useState<Record<string, string>>({});
   const [reports, setReports] = useState<Reports>({});
   const [latest, setLatest] = useState<LatestSnapshot>({ status: "loading" });
   // Openen in Laatste notitie: een nieuw verzoek aan Notities bij elke klik.
@@ -190,6 +195,10 @@ export function SecurityDossier({ id, open = null }: {
     setHash(href);
     if (inPart && part !== active) setFocus({ part });
   }
+  // Zonder onderdelen: alles, zoals Alle bedrijfsdata importeren.
+  function startImport(parts: ImportRequest["parts"] = IMPORT_PARTS) {
+    setImportRequest((current) => ({ seq: (current?.seq ?? 0) + 1, parts }));
+  }
   function retry() {
     setState((current) => current.status === "ready"
       ? { status: "ready", security: current.security, reading: true } : { status: "loading" });
@@ -223,9 +232,15 @@ export function SecurityDossier({ id, open = null }: {
     <DossierTabs ref={tabs} reports={reports} active={active} onClick={(event) => follow(event, false)} />
     <div key="parts" className="dossier-parts" onClick={(event) => follow(event, true)}>
       {part("overzicht", <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={reports}
-        security={state.refreshError ? "failed" : state.reading ? "loading" : "ready"}
+        setup={<DossierSetup reports={reports} security={security} names={identityNames} onLocked={lock}
+          state={state.refreshError ? "failed" : state.reading ? "loading" : "ready"}
+          onIdentity={(saved, lei, legalName) => {
+            setState({ status: "ready", security: saved });
+            if (legalName) setIdentityNames((old) => ({ ...old, [lei]: legalName }));
+            startImport();
+          }}
+          onImport={startImport} />}
         market={<MarketCards key={`market-${security.id}`} security={security} revision={dataRevision} onLocked={lock} />}
-        onIdentity={() => setIdentityOpen(true)}
         onOpenNote={(noteId) => setNoteRequest((current) => ({ id: noteId, seq: (current?.seq ?? 0) + 1 }))} />)}
       {part("documenten", <SecurityDocuments key={`documents-${security.id}-${openKey}`}
         securityId={security.id} open={open} visit={documentsVisit} onLocked={lock} onReport={report.documenten} />)}
@@ -240,7 +255,7 @@ export function SecurityDossier({ id, open = null }: {
         snapshotRevision={snapshotRevision} reselection={analysisReselection} onLocked={lock}
         onDeleted={analysisChanged} onFirstCompleted={analysisChanged} />)}
       {part("bedrijfsdata", <CompanyData key={`data-${security.id}`} security={security} onLocked={lock}
-        onReport={report.bedrijfsdata} onChanged={() => setDataRevision((value) => value + 1)}
+        onReport={report.bedrijfsdata} onChanged={() => setDataRevision((value) => value + 1)} start={importRequest}
         onIdentity={() => setIdentityOpen(true)} />)}
       {part("gegevens", <>
         <SecurityDetail key={security.id} security={security} title="Aandeel"

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PartReport, TodoPoint } from "@/components/dossier-overview";
-import type { CompanyFacts } from "@/components/dossier-setup";
+import type { CompanyFacts, SetupPart } from "@/components/dossier-setup";
 import { Badge, Loading, formatDate, formatDateTime, formatPeriod, groupDigits } from "@/components/ui";
 import {
   ApiError, errorMessage, getCompanyData, getImportAvailability, getReports, getMarketImport, getMarketImportTask, startMarketImport, importDataset,
@@ -10,7 +10,13 @@ import {
 } from "@/lib/api-client";
 
 const PARTS = ["eod", "div", "splits", "fundamentals", "esef", "markt"] as const;
-type Part = typeof PARTS[number];
+export const IMPORT_PARTS = PARTS;
+export type Part = typeof PARTS[number];
+// Een verzoek van buiten (Inrichten) om deze onderdelen te importeren, zoals de knoppen hier.
+// Elk nieuw `seq` start één keer, zodra de stand van de huidige identiteit gelezen is.
+export type ImportRequest = { seq: number; parts: readonly Part[] };
+// De onderdelen die in Inrichten tellen; Marktgegevens loopt mee maar telt niet.
+const COUNTED = ["eod", "div", "splits", "fundamentals", "esef"] as const;
 // De korte uitleg per dataset, in de voetregel.
 const EXPLAIN = "Koersen: eod, 5 jaar tot de importdatum. Dividenden: vanaf 2016. Splitsingen: de " +
   "geleverde historie, zonder periodefilter. Fundamentals: financiële waarnemingen en aandelenstanden, in de " +
@@ -133,22 +139,57 @@ function points(local: Local, eodhd: string | null, sourceListing: string | null
     status: missing.length > 0 ? "ontbreekt" : "verouderd", reason }];
 }
 
-// De stand voor Inrichten: elke dataset met een geslaagde import en een geldige ESEF-import.
-// Alleen de notering met de EODHD-identifier telt; de import vult geen andere notering.
-function facts(local: Local, eodhd: string | null, esef: string | null, sourceListing: string | null): CompanyFacts {
+// De opgeslagen stand van één onderdeel: klaar na een geslaagde poging, mislukt als de laatste
+// poging mislukte (met de fout uit de API), anders wacht het nog op een eerste poging.
+function storedPart(local: Local, part: typeof COUNTED[number], sourceListing: string | null): Omit<SetupPart, "key" | "name"> {
+  if (part === "esef") {
+    const attempts = local.reports?.attempts ?? [];
+    if (attempts.length === 0) return { state: "wacht", error: null };
+    const failed = attempts.filter((r) => r.outcome === "failed")
+      .sort((a, b) => Date.parse(a.fetched_at) - Date.parse(b.fetched_at)).at(-1);
+    return failed ? { state: "mislukt", error: failed.error || "geen reden" } : { state: "klaar", error: null };
+  }
+  const status = local.datasets.find((d) => d.dataset === part && d.listing_id === sourceListing);
+  const success = status?.last_success;
+  const failure = status?.last_failure;
+  if (failure && (!success || later(failure.fetched_at, success.fetched_at))) {
+    return { state: "mislukt", error: failure.error || "geen reden" };
+  }
+  return { state: success ? "klaar" : "wacht", error: null };
+}
+
+// De stand voor Inrichten. Per onderdeel dat telt: de uitkomst van deze sessie, anders de
+// opgeslagen stand; geslaagd en actueel zijn klaar, deels mislukt, geblokkeerd en onbekend
+// mislukt. Stap 2 is klaar (`imported`) zodra elk onderdeel een geslaagde of mislukte poging
+// heeft en er geen import van die onderdelen loopt. Alleen de notering met de
+// EODHD-identifier telt; de import vult geen andere notering.
+function facts(local: Local, eodhd: string | null, esef: string | null, sourceListing: string | null,
+  results: Partial<Record<Part, Result>>, busy: boolean, waiting: boolean): CompanyFacts {
   const esefImports = (local.reports?.imports ?? []).filter((r) => r.outcome !== "failed");
   const datasets = local.datasets.filter((d) => d.listing_id === sourceListing);
   const times = [...datasets.flatMap((d) => d.last_success ? [d.last_success.fetched_at] : []),
     ...esefImports.map((r) => r.fetched_at)].sort();
+  const parts: SetupPart[] = COUNTED.map((part) => {
+    const result = results[part];
+    const own = { key: part, name: NAME[part] };
+    if (result?.outcome === "Importeren…") return { ...own, state: "bezig", error: null };
+    if (!result || result.outcome === "niet uitgevoerd") {
+      return busy && result ? { ...own, state: "wacht", error: null } : { ...own, ...storedPart(local, part, sourceListing) };
+    }
+    return ["geslaagd", "actueel"].includes(result.outcome) ? { ...own, state: "klaar", error: null }
+      : { ...own, state: "mislukt", error: result.reason || "geen reden" };
+  });
+  const running = waiting || (busy && COUNTED.some((part) =>
+    ["niet uitgevoerd", "Importeren…"].includes(results[part]?.outcome ?? "")));
   return {
-    eodhd, esef: esef !== null, keyMissing: !local.available, lastImport: times.at(-1) ?? null,
-    imported: datasets.length > 0 && datasets.every((d) => d.last_success !== null) && esefImports.length > 0,
+    eodhd, esef: esef !== null, keyMissing: !local.available, lastImport: times.at(-1) ?? null, parts, running,
+    imported: !running && parts.every((part) => part.state === "klaar" || part.state === "mislukt"),
   };
 }
 
-export function CompanyData({ security, onLocked, onReport, onChanged, onIdentity }: {
+export function CompanyData({ security, onLocked, onReport, onChanged, onIdentity, start = null }: {
   security: Security; onLocked: () => void; onReport?: (report: PartReport) => void;
-  onChanged?: () => void; onIdentity?: () => void;
+  onChanged?: () => void; onIdentity?: () => void; start?: ImportRequest | null;
 }) {
   const [local, setLocal] = useState<Local | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -156,6 +197,9 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const [results, setResults] = useState<Partial<Record<Part, Result>>>({});
   const [busy, setBusy] = useState(false);
   const [handled, setHandled] = useState<number | null>(null);
+  // Het laatst gestarte verzoek van buiten; een nieuwer verzoek wacht tot het kan starten.
+  const [started, setStarted] = useState(0);
+  const waiting = start !== null && start.seq !== started;
   // De stand voor Inrichten, bij de lezing (`request`) waaruit ze komt: tijdens een (her)lezing
   // geldt de vorige stand niet ("reading"), na een leesfout is ze onbekend ("failed") tot een
   // volgende geslaagde lezing. Een andere identiteit start een nieuwe lezing.
@@ -228,11 +272,24 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
 
   useEffect(() => {
     if (reading === "failed") callbacks.current.onReport?.({ points: [], failed: true });
-    else if (local) callbacks.current.onReport?.({ points: points(local, eodhd, eodhdListing),
-      data: facts(local, eodhd, esef, eodhdListing), loading: reading === "reading" });
+    else if (local) {
+      const data = facts(local, eodhd, esef, eodhdListing, results, busy, waiting);
+      // Tijdens een import gelden de uitkomsten van deze sessie; de tussentijdse lezingen
+      // houden de voortgang in Inrichten niet tegen.
+      callbacks.current.onReport?.({ points: points(local, eodhd, eodhdListing), data,
+        loading: reading === "reading" && !data.running });
+    }
     // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
     else callbacks.current.onReport?.({ points: [], loading: true });
-  }, [local, reading, eodhd, esef, eodhdListing]);
+  }, [local, reading, eodhd, esef, eodhdListing, results, busy, waiting]);
+
+  // Een verzoek van buiten start dezelfde import als de knoppen hier, zodra de stand van de
+  // huidige identiteit gelezen is en er geen import loopt.
+  useEffect(() => {
+    if (!start || !waiting || busy || reading !== "read" || !local) return;
+    void run(start.parts, start.seq);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start, waiting, busy, reading, local]);
 
   function blocked(part: Part): string | undefined {
     if (part === "esef") return esef ? undefined : "Geen geldige ESEF-identifier";
@@ -265,9 +322,11 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     }
   }
 
-  async function run(parts: readonly Part[]) {
+  // `request`: het verzoek van buiten dat deze import start.
+  async function run(parts: readonly Part[], request?: number) {
     if (pending.current || !local) return;
     pending.current = true;
+    if (request !== undefined) setStarted(request);
     setBusy(true); setError(null); setHandled(0);
     const initial = Object.fromEntries(PARTS.map((p) => [p, parts.includes(p)
       ? { outcome: "niet uitgevoerd" as const } : results[p]]));

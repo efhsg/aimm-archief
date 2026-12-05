@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 
-import { DossierSetup, type CompanyFacts } from "@/components/dossier-setup";
+import type { CompanyFacts } from "@/components/dossier-setup";
 import { Badge, MARKS, MarkSign, SourceGate, formatDate, formatDateTime, formatPercent, formatMultiple, groupDigits, type Source } from "@/components/ui";
 import {
   errorMessage,
@@ -582,16 +582,16 @@ function Coverage({ report }: { report: PartReport | undefined }) {
 // Het overzicht voor de belegger: links het hoofdblok (Inrichten zolang er geen snapshot is,
 // anders Kerncijfers) met daaronder Koers en Dividend (`market`, ook zonder snapshot), rechts
 // Te doen, Laatste notitie en Dekking. Op een telefoon staat Te doen bovenaan.
-// `security`: de stand van het aandeel, een bron van Inrichten.
-export function DossierOverview({ snapshot, onRetry, reports, security, market, onIdentity, onOpenNote }: {
-  snapshot: SnapshotState; onRetry: () => void; reports: Reports; security: Source["state"];
-  market: ReactNode; onIdentity: () => void; onOpenNote: (id: string) => void;
+// `setup`: de kaart Inrichten.
+export function DossierOverview({ snapshot, onRetry, reports, setup: setupCard, market, onOpenNote }: {
+  snapshot: SnapshotState; onRetry: () => void; reports: Reports; setup: ReactNode;
+  market: ReactNode; onOpenNote: (id: string) => void;
 }) {
   const setup = snapshot.status === "none";
   return (
     <section aria-label="Overzicht" className="overview">
       <div className="overview-main">
-        {setup ? <DossierSetup reports={reports} security={security} onIdentity={onIdentity} />
+        {setup ? setupCard
           : <KeyFigures state={snapshot} onRetry={onRetry} />}
         {market}
       </div>
