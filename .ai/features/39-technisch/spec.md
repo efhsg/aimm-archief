@@ -27,8 +27,8 @@ bestaan naast elkaar, nooit vermengd; de visie van analisten krijgt een eigen ta
    **trend**: SMA200 en afstand slot[t] / SMA200 − 1; **beweeglijkheid**: ATR(14), ook als percentage van slot[t],
    met de mediaan van dat percentage over 252 dagen als referentie, stopniveau slot[t] − 2 × ATR en afstand
    slot[t] / stopniveau − 1. Elke maat heeft een lezing (positief of negatief, boven of onder) en beschrijft het verleden;
-   geen uitkomst is een projectie, koersdoel of advies. Te weinig dagen geeft voor die maat `onbekend` met de oorzaak
-   (‘minder dan 253 handelsdagen’); de andere rekenen door.
+   geen uitkomst is een projectie, koersdoel of advies. Bij te weinig dagen of een ontbrekend bronveld is alleen de
+   afhankelijke uitkomst `onbekend` met oorzaak.
 4. **Coördinatie (Application).** Leest in één korte transactie, zet de koersen om in de invoertypen van `technical`
    en rekent buiten de transactie. `GET /api/v1/securities/{id}/technisch` geeft de maten met herkomst (import-ID,
    ophaalmoment en actualiteit van de `eod`-dataset, notering, valuta), de methodeversie met parameters, en per
@@ -39,27 +39,26 @@ bestaan naast elkaar, nooit vermengd; de visie van analisten krijgt een eigen ta
    blijft; een analyse blijft een opgeslagen run) en krijgt bovenaan één regel; **Technisch** staat direct erna.
    `ui.md` krijgt in de woordenlijst *Fundamenteel* (het tabblad met de analyses; niet: Analyse als tabnaam) en
    *Technisch* (het tabblad met koersmaten, los van de analyse; niet: signalen, technische analyse).
-6. **Wat Erwin ziet.** In het dossier van elk aandeel de tabbladen **Fundamenteel** en **Technisch**; op Technisch
-   de koersgrafiek met slotkoers en beweeglijkheid, de staven Momentum en trend, de balk 52-weeksbereik en één
-   bronregel met de weg naar **Bedrijfsdata**; zonder koersen één zin met die weg. Schalen volgen de data, ook bij
-   een aandeel als BESI (waarden buiten ±20%, stop onder het 52-weekslaag).
+6. **Wat Erwin ziet.** Elk dossier heeft **Fundamenteel** en **Technisch**. Technisch toont een koersgrafiek met
+   slotkoers en beweeglijkheid, staven voor momentum en trend, de balk 52-weeksbereik en één bronregel naar **Bedrijfsdata**.
+   Zonder koersen één zin met die weg. Schalen volgen de data, ook buiten ±20% of bij een stop onder het 52-weekslaag.
 
 ## Meetbare acceptatie
 
-- **Rekenregels.** Eén unittest per maat: een vaste reeks van 300 dagen geeft de verwachte uitkomsten; een reeks
-  van 100 dagen geeft `onbekend` met oorzaak. SMA200 en ATR(14) komen overeen met een opgeslagen antwoord van de
-  EODHD-functies `sma` en `atr` voor dezelfde reeks (tolerantie 0,5%).
+- **Rekenregels.** Eén unittest per maat (`backend/tests/test_technical.py`) toetst 300 dagen met splitsing aan
+  vaste, onafhankelijke referenties op aangepaste koersen (0,5% voor SMA200 en ATR(14)). Bij 100 volledige dagen zijn
+  ATR(14), ATR%, stopniveau en stopafstand bekend. Bij ontbrekend laag op de laatste dag met geldig aangepast slot
+  blijven de onafhankelijke uitkomsten bekend. De rest is telkens `onbekend` met oorzaak.
 - **API.** Eén integratietest: `GET …/technisch` doet geen leveranciersaanroep, schrijft niets en geeft vier maten
   met herkomst en methodeversie.
 - `sh scripts/check.sh` (met import-linter) en `sh scripts/api-types.sh` (zonder verschil) slagen.
-- Registreer `39-technisch` bij een nieuwe ketenstap `technisch` zonder afhankelijkheid: die opent de API voor Ahold
-  en vergelijkt SMA200 en ATR(14) met de EODHD-functies `sma` en `atr` van dezelfde dag (tolerantie 0,5%).
+- Ketenstap `technisch` (`39-technisch`, geen afhankelijkheden) opent de Technisch-API voor Ahold.
 
 ## Beoordeelbare acceptatie
 
-Elke maat is in één oogopslag af te lezen uit een grafiek of balk met haar waarde; de regels staan ingeklapt. Niets
-op Technisch vat de maten samen, voorspelt een koers of verwijst naar koopgrens of modelzone; grafieken tonen alleen
-waarden uit de API.
+Grafieken en balken tonen waarde en lezing in één oogopslag. Lees beide momentumtekens, slot t.o.v. 52-weekshoog
+en SMA200, ATR% t.o.v. de mediaan en stopafstand in % bij de stop. Regels staan ingeklapt. Alleen API-waarden.
+Geen samenvatting, koersvoorspelling of verwijzing naar koopgrens of modelzone.
 
 ## Beschermde invarianten
 
@@ -75,4 +74,4 @@ schakelaar voor 5 jaar koers, instelbare parameters en maten bewaren bij een bes
 ## Acceptatietest eigenaar
 
 `sh scripts/verify-ahold-keten-live.sh --acceptatie` zet Ahold klaar via de stap `technisch`.
-Erwin opent het dossier van Ahold, ziet **Fundamenteel** en klikt **Technisch**; hij ziet resultaat 6.
+Erwin ziet in Ahold **Fundamenteel** en toetst op **Technisch** resultaat 6 en de beoordeelbare acceptatie.
