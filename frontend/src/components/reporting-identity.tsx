@@ -69,8 +69,7 @@ export function ReportingIdentity({ security, onSaved, onLocked, open = false }:
 // `start="form"` (Gegevens): een uitklapbare zoekactie met zoekveld. `start="button"`
 // (Inrichten): de knop Zoeken bij het register met de bedrijfsnaam als zoekterm; het
 // zoekveld staat dan boven de kandidatentabel, of meteen in beeld als de bedrijfsnaam geen
-// geldige zoekterm is. Alleen een kandidaat met ESEF-rapportages is te bevestigen:
-// zonder rapportages blijft het dossier op stap 1.
+// geldige zoekterm is.
 export function IdentitySearch({ security, start, open = false, label = "", onSaved, onLocked, onSearch, onResults }: {
   security: Security; start: "form" | "button"; open?: boolean; label?: string;
   onSaved: Saved; onLocked: () => void; onSearch?: () => void; onResults?: (result: ReportingIdentitySearch) => void;
@@ -163,13 +162,8 @@ function Confirmation({ security, result, searchForm, onSaved, onLocked }: {
   const [listingId, setListingId] = useState(result.preselected_listing_id ?? "");
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  // Alleen een kandidaat met ESEF-rapportages is te bevestigen, in Inrichten en Gegevens: zonder
-  // rapportages blijft het dossier op stap 1. Eén controle voor voorstel, tabel en opslaan.
-  const selectable = (candidate: IdentityCandidate) => candidate.has_reports;
-  const proposed = result.preselected_listing_id
+  const proposal = result.preselected_listing_id
     ? result.candidates.find((candidate) => candidate.identifier.code === result.preselected?.code) ?? null : null;
-  const proposal = proposed && selectable(proposed) ? proposed : null;
-  const choosable = result.candidates.some(selectable);
   // Het voorstel staat eerst; Andere kandidaat kiezen toont de tabel.
   const [table, setTable] = useState(proposal === null);
   const pending = useRef<AbortController | null>(null);
@@ -181,7 +175,7 @@ function Confirmation({ security, result, searchForm, onSaved, onLocked }: {
     event.preventDefault();
     if (saving) return;
     const code = String(new FormData(event.currentTarget).get("candidate") ?? "");
-    const candidate = result.candidates.find((item) => item.identifier.code === code && selectable(item));
+    const candidate = result.candidates.find((item) => item.identifier.code === code);
     if (!candidate || !target) {
       setProblem("Kies een kandidaat en een notering.");
       return;
@@ -245,8 +239,7 @@ function Confirmation({ security, result, searchForm, onSaved, onLocked }: {
           <tbody>
             {result.candidates.map((candidate) => <tr key={candidate.identifier.code}>
               <td className="pick"><label><input type="radio" name="candidate" value={candidate.identifier.code}
-                disabled={!selectable(candidate)}
-                defaultChecked={selectable(candidate) && candidate.identifier.code === result.preselected?.code}
+                defaultChecked={candidate.identifier.code === result.preselected?.code}
                 aria-label={`${candidate.identifier.code} kiezen`} /></label></td>
               <td>{candidate.legal_name || "Naam onbekend"}
                 <span className="cell-sub">LEI <span className="mono">{candidate.identifier.code}</span> · {countryName(candidate.country)}</span></td>
@@ -265,9 +258,8 @@ function Confirmation({ security, result, searchForm, onSaved, onLocked }: {
           </select></label>
           : target && <p>Doelnotering: {target.symbol} · {target.exchange}</p>}
         {existing}
-        {!choosable && <p>Geen kandidaat heeft ESEF-rapportages. Zonder rapportages blijft Inrichten op stap 1.</p>}
         <div className="form-row">
-          {choosable && <button type="submit" className="btn-primary" disabled={Boolean(target?.existing_code)}>Bevestigen</button>}
+          <button type="submit" className="btn-primary" disabled={Boolean(target?.existing_code)}>Bevestigen</button>
           {proposal && <button type="button" className="link" onClick={() => setTable(false)}>Terug naar het voorstel</button>}
         </div>
         {outcome}
