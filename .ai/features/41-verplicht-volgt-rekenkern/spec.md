@@ -46,7 +46,7 @@ volgt de rekenkern per begrip én periode, strikt; één declaratie; ESEF-rente 
    | Verplicht voor | Begrippen |
    |---|---|
    | laatste afgesloten boekjaar | `netto_omzet`, `bedrijfsresultaat_ifrs`, `afschrijvingen_amortisatie`, `aandelengebaseerde_beloning`, `rentelasten_totaal`, `rentebaten`, `resultaat_voor_belasting`, `belastinglast`, `nettowinst_gewone_aandeelhouders`, `betaalde_rente_buiten_cfo`, `operationele_kasstroom`, `capex_totaal`, `leasebetalingen`, `mutatie_werkkapitaal` |
-   | laatste jaareinde | `liquide_middelen`, `voorraden`, `handelsvorderingen`, `schulden_aan_leveranciers`, `bruto_schuld_totaal` (komt alleen uit EODHD), `minderheidsbelangen`, `kortlopende_beleggingen` |
+   | laatste jaareinde | `liquide_middelen`, `voorraden`, `handelsvorderingen`, `schulden_aan_leveranciers`, `bruto_schuld_totaal`, `minderheidsbelangen`, `kortlopende_beleggingen` |
    | peildatum | `aandelen_uitstaand`, `slotkoers` |
    | niet (optioneel) | elk ander begrip, waaronder `pensioenverplichtingen`, `brutomarge`, `gewogen_gemiddeld_aantal_aandelen`(`_verwaterd`), `underlying_bedrijfsresultaat`, `bruto_schuld_zonder_leases`, `leaseverplichtingen`, `betaald_dividend`, `inkoop_eigen_aandelen` en oudere boekjaren |
 
@@ -84,6 +84,8 @@ De declaratie staat op één plek; de commentaarregel erbij zegt wat `verplicht`
 - Wat de rekenkern berekent, het rapport, de AI-vraag, de kasbrugtoets en haar grens van 10% veranderen niet.
 - Documenten lezen dezelfde begrippen en perioden: `open_requirements` volgt `periods`.
 - Bestaande snapshots, handmatige waarnemingen en keuzes op niet-vervangen waarden blijven bewaard.
+- De bronregels van Bevestiging veranderen niet: een documentwaarde of analistinvoer telt voor elk begrip zoals nu;
+  alleen de ESEF-mapping van resultaat 4 komt erbij.
 - Geen migratie.
 
 ## Buiten deze opdracht
