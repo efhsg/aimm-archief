@@ -19,14 +19,15 @@ tekst. Het scherm rekent niets uit: het toont waarden en lezingen uit de API. Ca
 Grafieken eerst, uitleg ingeklapt; elk getal staat één keer op het tabblad. Van boven naar onder:
 
 1. **Kaart Koers, 12 maanden** (h2, rechts ‘t/m {formatDate}’): bovenaan het bestaande `.kpis`-raster met twee
-   vakken, Slotkoers (met datum) en Beweeglijkheid (ATR in % per dag, met het bedrag en ‘mediaan 12 mnd {pct}’ als
-   referentie van het aandeel zelf); daaronder de koersgrafiek.
+   vakken, Slotkoers (met datum) en Beweeglijkheid (ATR in bedrag en % per dag, met lezing ten opzichte van
+   ‘mediaan 12 mnd {pct}’). Daaronder de koersgrafiek.
 2. Twee kaarten naast elkaar, even hoog (op 375 px onder elkaar):
    - **Momentum en trend** (h2, ‘in %’): staven rond een nullijn voor Momentum 12-1, Momentum 6-1 en t.o.v. SMA200,
-     in `--brand`; de richting volgt uit links of rechts van nul en het teken in het getal aan het staafeinde. Een
-     onbekende rij toont ‘onbekend: {oorzaak}’ in plaats van een staaf. Op 375 px staat het label boven de staaf.
+     in `--brand`; de richting volgt uit links of rechts van nul en het teken in het getal aan het staafeinde.
+     Op 375 px staat het label boven de staaf.
    - **52-weeksbereik** (h2, valuta): een balk van laagste tot hoogste koers met de datum onder de uiteinden; een
-     driehoek ‘koers {bedrag}’ erboven en een gestreepte streep ‘stop {bedrag}’ eronder.
+     driehoek ‘koers {bedrag}’ met procentuele afstand tot het hoog erboven en een gestreepte streep ‘stop {bedrag}’
+     met procentuele stopafstand eronder.
 3. **Bronregel** in tekst 2: ‘Bron: koersen van EODHD, import {formatDate} · {notering, ticker in mono} · Bekijk in
    Bedrijfsdata’ (link naar `#bedrijfsdata`); de badge `verouderd` vooraan als de `eod`-dataset niet actueel is.
    Import-ID's staan niet in de gewone weergave.
@@ -40,8 +41,6 @@ lezing is geen oordeel. Elke grafiek heeft een toegankelijke naam met alle waard
 
 Elke schaal volgt uit de waarden van het aandeel, nooit uit vaste getallen (proefgeval naast Ahold: BESI).
 
-- **Momentum en trend:** vaste schaal −20% tot +20%, zodat aandelen vergelijkbaar zijn. Een waarde daarbuiten loopt
-  tot de rand met een pijlpunt en het echte getal; er blijft ruimte voor dat getal naast de rand.
 - **52-weeksbereik:** van het laagste tot het hoogste van 52-weekslaag, 52-weekshoog, koers en stopniveau, met 4%
   marge. Ligt het stopniveau onder het 52-weekslaag, dan staat de stop links van de balk.
 - **Koersgrafiek:** de y-as omvat slotkoersen, SMA200, 52-weekshoog en stopniveau, met marge.
@@ -63,3 +62,4 @@ Elke schaal volgt uit de waarden van het aandeel, nooit uit vaste getallen (proe
 - Laden: `Loading` met grijze regels. Fout: `alert` binnen het tabblad met **Opnieuw proberen**.
 - Geen koersen: `Empty` met kop ‘Nog geen koersen’, de zin ‘Importeer de bedrijfsdata om de koersmaten te zien.’ en
   een link naar **Bedrijfsdata**.
+- Een onbekende uitkomst toont ‘onbekend: {oorzaak}’ op de plek van die uitkomst.
