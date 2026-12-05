@@ -80,3 +80,16 @@ De speclus en implementatielus van PromptManager, het gedrag van **Nieuw aandeel
 - **Bewijs.** `sh scripts/verify-invoerbehoud.sh` (door `verify-select.sh` geselecteerd, naast `scripts/check.sh`);
   zonder de wijziging start het script `db`, `api` en `migrate` en noemt het log de oude regel. Lokaal alleen
   `sh -n` en `node --check` gedraaid (exit 0); de proef zelf draait in de servercontroles.
+
+### Herstelronde R1
+
+- **R1-F1 (ontgrendelen niet nagebootst).** Geschonden regel: Gewenst gedrag 1, ontgrendelen loopt via `page.route`.
+  De nabootsing geeft nu elk verzoek vóór ontgrendelen 401; de proef vult een fixture-sleutel in, klikt
+  **Ontgrendelen**, wacht tot de kaart weg is en eist precies één `POST /api/v1/auth/unlock`.
+- **R1-F2 (dossier na aanmaken buiten de nabootsing).** Geschonden regel: geen verzoek bereikt een echte API. Proef 4
+  is de laatste proef en verwijdert haar route niet meer; het geopende dossier krijgt tot het sluiten van de browser
+  de nagebootste 404.
+- **R1-F3 (ticker en valuta niet onderscheidend).** De gekozen Frankfurter notering heeft nu ticker `VBF` en valuta
+  `USD` (code `VBF.F`), anders dan de primaire `VBH`/`EUR`; de aanvraagcontrole eist `XFRA`/`VBF`/`USD` en `VBF.F`.
+- **Bewijs.** `sh scripts/verify-invoerbehoud.sh`: zonder deze wijziging komt er geen unlock-verzoek (`unlocks` 0) en
+  slaagt de aanvraagcontrole ook met ticker of valuta van de primaire notering. Lokaal alleen `node --check` (exit 0).

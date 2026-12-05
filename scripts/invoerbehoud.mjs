@@ -307,16 +307,23 @@ async function listingChoice(page) {
   const matches = [
     { isin: "NL0000000016", name: "Voorbeeld Holding NV", listings: [
       listing("VBH", "AS", "Euronext Amsterdam", "XAMS", true, "1235.0"),
-      listing("VBH", "F", "Frankfurt", "XFRA", false, "1205.4"),
+      // Eigen ticker en valuta, zodat de aanvraag aantoonbaar de gekozen notering volgt.
+      { ...listing("VBF", "F", "Frankfurt", "XFRA", false, "1205.4"), currency: "USD", close_currency: "USD" },
     ] },
     { isin: "US0000000002", name: "Voorbeeld Holding NV ADR", listings: [
       { ...listing("VBHY", "US", "Verenigde Staten", null, true, null), currency: "USD", close_currency: "USD" },
     ] },
   ];
   let searches = 0;
+  let unlocks = 0;
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     const method = route.request().method();
+    if (path === "/api/v1/auth/unlock") {
+      unlocks++;
+      return route.fulfill({ status: 204 });
+    }
+    if (!unlocks) return route.fulfill({ status: 401, json: { detail: "Niet ontgrendeld" } });
     if (path === "/api/v1/securities" && method === "GET") return route.fulfill({ json: [] });
     if (path === "/api/v1/securities/search") return ++searches === 1
       ? route.fulfill({ status: 502, json: { detail: "De leverancier gaf geen bruikbaar antwoord." } })
@@ -329,6 +336,11 @@ async function listingChoice(page) {
 
   await page.goto(`${base}/aandelen/nieuw`);
   const main = page.getByRole("main");
+  // De toegangscontrole krijgt 401; ontgrendelen gaat naar de nagebootste API.
+  await main.getByLabel("API-sleutel").fill("fixture-sleutel");
+  await main.getByRole("button", { name: "Ontgrendelen" }).click();
+  await expect(main.getByRole("heading", { name: "Ontgrendelen" })).toHaveCount(0, timeout);
+  expect(unlocks).toBe(1);
   const query = main.getByLabel("Zoek op naam, ticker of ISIN");
   const search = main.getByRole("button", { name: "Zoeken" });
   // Handmatige invoer blijft staan als een volgende zoekopdracht mislukt.
@@ -344,16 +356,17 @@ async function listingChoice(page) {
   // De aanmaakaanvraag bevat alleen de gekozen notering met haar EODHD-code.
   await search.click();
   await main.getByRole("button", { name: "1 andere notering tonen" }).click();
-  await main.getByRole("radio", { name: "VBH, Frankfurt, EUR (Voorbeeld Holding NV)" }).check();
+  await main.getByRole("radio", { name: "VBF, Frankfurt, USD (Voorbeeld Holding NV)" }).check();
   await main.getByRole("button", { name: "Deze notering gebruiken" }).click();
   const posted = page.waitForRequest((request) => request.method() === "POST" &&
     new URL(request.url()).pathname === "/api/v1/securities");
   await main.getByRole("button", { name: "Aandeel aanmaken" }).click();
   const created = (await posted).postDataJSON();
   expect(created.listings.map(({ exchange, symbol, currency, provider_identifiers }) =>
-    ({ exchange, symbol, currency, provider_identifiers }))).toEqual([{ exchange: "XFRA", symbol: "VBH", currency: "EUR",
-    provider_identifiers: [{ provider: "eodhd", code: "VBH.F", valid_from: today, valid_until: null }] }]);
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+    ({ exchange, symbol, currency, provider_identifiers }))).toEqual([{ exchange: "XFRA", symbol: "VBF", currency: "USD",
+    provider_identifiers: [{ provider: "eodhd", code: "VBF.F", valid_from: today, valid_until: null }] }]);
+  // Laatste proef: de nabootsing blijft staan tot de browser sluit, zodat het geopende dossier
+  // geen echte API bereikt.
 }
 
 const browser = await chromium.launch({ args });
