@@ -1,20 +1,18 @@
 # Notering kiezen
 
-**Doel** — Bij **Nieuw aandeel** herkent de belegger de juiste notering en maakt hij een aandeel aan met twee
-handelingen na het zoeken: één notering kiezen en **Aandeel aanmaken**. Wat AIMM al heeft, staat als samenvatting;
-alleen de aandelenklasse ligt nog bij hem. De gekozen notering bepaalt de koersen die AIMM importeert
-(`import_target`) en daarmee P0; daarom toont de keuze per notering de laatste slotkoers met datum.
+**Doel** — Bij **Nieuw aandeel** kiest de belegger de juiste notering en maakt het aandeel aan. AIMM vat bekende
+gegevens samen. Alleen de aandelenklasse ligt nog bij hem. De gekozen notering bepaalt de koersen die AIMM
+importeert (`import_target`) en daarmee P0; daarom toont de keuze per notering de laatste slotkoers met datum.
 
 **Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): Evidence vertaalt het zoekantwoord, het scherm
 toont; zoeken blijft precies één leveranciersrequest en slaat niets op. Het scherm volgt [ui.md](../../../.claude/rules/ui.md)
 en het patroon van de rapportage-identiteit (rondje in de kolom **Kies**). Ontwerp: [design.md](design.md).
 
-**Aanleiding** (Erwin, 4 december 2026). Vinkjes suggereren dat meer noteringen kunnen, maar alleen de eerste krijgt
-een leveranciersidentifier; na **Formulier invullen** moet hij zelf naar het formulier scrollen; de aandelenklasse
-begint leeg, terwijl zoeken alleen gewone aandelen toont en niets met de klasse rekent. Bij "ASML" staan twee
-ondernemingen met elk de ticker ASML, en wijken Frankfurt (1.265,00 EUR, 3 dec) en Amsterdam (1.235,00 EUR, 4 dec)
-2,4% af. Deze opdracht vervangt de regel uit [F2.1 aandelenklasse](../.archive/f2-1-aandelenklasse/spec.md) dat de
-aandelenklasse altijd leeg begint (kritiek Erwin, 4 december 2026).
+**Aanleiding** (Erwin, 4 december 2026). Vinkjes suggereren meerdere noteringen, maar alleen de eerste krijgt een
+leveranciersidentifier. Na **Formulier invullen** moet Erwin scrollen en begint de aandelenklasse leeg, terwijl zoeken
+alleen gewone aandelen toont en niets met de klasse rekent. "ASML" geeft twee ondernemingen met dezelfde ticker en
+een slotkoersverschil van 2,4% tussen Frankfurt en Amsterdam. Dit vervangt de regel uit
+[F2.1 aandelenklasse](../.archive/f2-1-aandelenklasse/spec.md) dat de aandelenklasse altijd leeg begint.
 
 ## Resultaat
 
@@ -43,6 +41,8 @@ aandelenklasse altijd leeg begint (kritiek Erwin, 4 december 2026).
 - `backend/tests/test_security_search.py`: één normaal geval (ASML.AS geeft slotkoers 1235, datum 2026-12-04,
   `close_currency` EUR) en één faalgeval (`previousClose` ontbreekt of is geen getal: `None`, de notering blijft).
 - `sh scripts/check.sh` slaagt, met de controle op frontendtypen.
+- Kies in de browser een niet-primaire notering uit synthetische zoekdata en maak het aandeel aan. Het teruggelezen
+  dossier bevat alleen die notering met haar bij aanmaken geldige EODHD-code.
 
 ## Beoordeelbare acceptatie
 
