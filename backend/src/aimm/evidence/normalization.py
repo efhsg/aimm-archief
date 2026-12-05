@@ -26,6 +26,7 @@ from aimm.evidence.contracts import (
     NormalizedFacts,
     PriceObservation,
     ReportDataset,
+    SnapshotSource,
     StoredDataset,
 )
 
@@ -377,8 +378,8 @@ def quarter_balance_keys(payload_text: str) -> tuple[date, ...]:
     return tuple(sorted(keys))
 
 
-# De delen van `shortLongTermDebtTotal` die de afleiding van bruto schuld zonder leases toetst.
-DEBT_PARTS = ("longTermDebt", "shortLongTermDebt")
+# De EODHD-delen waarmee Evidence `shortLongTermDebtTotal` vergelijkt.
+DEBT_PARTS = ("longTermDebt", "shortLongTermDebt", "capitalLeaseObligations")
 
 
 def debt_parts(payload_text: str) -> dict[date, tuple[Decimal | None, ...]]:
@@ -973,6 +974,104 @@ def _ifrs_name(namespaces: Mapping[str, object], concept: str) -> str | None:
     if not isinstance(namespace, str) or not _IFRS_NAMESPACE.fullmatch(namespace):
         return None
     return f"ifrs-full:{local}"
+
+
+_BORROWINGS = "Borrowings"
+_NONCURRENT_BORROWINGS = ("NoncurrentPortionOfNoncurrentBorrowings", "LongtermBorrowings")
+_CURRENT_BORROWINGS = "CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings"
+_CURRENT_PORTION = ("CurrentPortionOfNoncurrentBorrowings", "CurrentPortionOfLongtermBorrowings")
+_SHORT_BORROWINGS = "ShorttermBorrowings"
+_LEASE_LIABILITIES = "LeaseLiabilities"
+_LEASE_PARTS = ("NoncurrentLeaseLiabilities", "CurrentLeaseLiabilities")
+_DEBT_TAGS = frozenset(
+    f"ifrs-full:{tag}"
+    for tag in (
+        _BORROWINGS,
+        *_NONCURRENT_BORROWINGS,
+        _CURRENT_BORROWINGS,
+        *_CURRENT_PORTION,
+        _SHORT_BORROWINGS,
+        _LEASE_LIABILITIES,
+        *_LEASE_PARTS,
+    )
+)
+type EsefDebt = tuple[Decimal, tuple[SnapshotSource, ...]]
+
+
+def esef_debt_parts(payload_text: str, report_id: str) -> dict[tuple[date, str], EsefDebt | None]:
+    """De schuld met haar feiten, per balansdatum en valuta in één filing.
+
+    Een onvolledige of tegenstrijdige groep geeft None, zodat een oudere filing
+    die groep niet vervangt. Nil telt als een ontbrekend feit.
+    """
+    try:
+        payload = parse_payload(payload_text)
+        if not isinstance(payload, dict):
+            return {}
+        info = _object(payload, "documentInfo", "documentInfo")
+        namespaces = _object(info, "namespaces", "documentInfo.namespaces")
+        facts = _object(payload, "facts", "facts")
+    except InvalidDeliveryError:
+        return {}
+    groups: dict[tuple[date, str], dict[str, set[Decimal]]] = {}
+    for fact_id, raw in facts.items():
+        if not isinstance(raw, dict) or not isinstance(dimensions := raw.get("dimensions"), dict):
+            continue
+        concept, period = dimensions.get("concept"), dimensions.get("period")
+        if not (
+            _CORE_ASPECTS.issuperset(dimensions)
+            and isinstance(concept, str)
+            and isinstance(period, str)
+            and (name := _ifrs_name(namespaces, concept)) is not None
+            and name in _DEBT_TAGS
+        ):
+            continue
+        try:
+            start, end = _xbrl_period(period, fact_id)
+            if start is not None:
+                continue
+            currency = _xbrl_currency(namespaces, dimensions.get("unit"), fact_id)
+            value = _decimal(raw, "value", fact_id)
+        except InvalidDeliveryError, ArithmeticError, TypeError:
+            continue
+        group = groups.setdefault((end, currency), {})
+        if value is not None:
+            group.setdefault(name.removeprefix("ifrs-full:"), set()).add(value)
+    return {key: _esef_debt_sources(report_id, tags) for key, tags in groups.items()}
+
+
+def _esef_debt_sources(report_id: str, tags: Mapping[str, set[Decimal]]) -> EsefDebt | None:
+    if any(len(values) > 1 for values in tags.values()):
+        return None
+    loans: tuple[str, ...]
+    if _BORROWINGS in tags:
+        loans = (_BORROWINGS,)
+    else:
+        noncurrent = next((tag for tag in _NONCURRENT_BORROWINGS if tag in tags), None)
+        current: tuple[str, ...]
+        if _CURRENT_BORROWINGS in tags:
+            current = (_CURRENT_BORROWINGS,)
+        else:
+            portion = next((tag for tag in _CURRENT_PORTION if tag in tags), None)
+            current = tuple(
+                tag for tag in (portion, _SHORT_BORROWINGS) if tag is not None and tag in tags
+            )
+        if noncurrent is None or not current:
+            return None
+        loans = (noncurrent, *current)
+    leases = (
+        (_LEASE_LIABILITIES,)
+        if _LEASE_LIABILITIES in tags
+        else tuple(tag for tag in _LEASE_PARTS if tag in tags)
+    )
+    sources = tuple(
+        SnapshotSource("esef", report_id, f"ifrs-full:{tag}", next(iter(tags[tag])))
+        for tag in (*loans, *leases)
+    )
+    try:
+        return sum((source.value for source in sources), Decimal(0)), sources
+    except ArithmeticError:
+        return None
 
 
 def _xbrl_period(period: str, where: str) -> tuple[date | None, date]:

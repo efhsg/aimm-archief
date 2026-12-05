@@ -89,6 +89,7 @@ from aimm.evidence.contracts import (
     SourceKind,
     SourceValue,
 )
+from aimm.evidence.normalization import DEBT_PARTS, EsefDebt
 
 # Eén vereiste combinatie: een verslagperiode (ook een reeks) óf een datum.
 type Requirement = ReportingPeriod | date
@@ -1014,6 +1015,80 @@ _GROSS_DEBT_TOTAL = "bruto_schuld_totaal"
 _LEASES = "leaseverplichtingen"
 
 
+def with_esef_debt_total(  # noqa: PLR0913 — de invoer blijft expliciet
+    result: ConfirmationResult,
+    current: Mapping[CombinationKey, CurrentChoice],
+    calendar: tuple[FiscalPeriod, ...],
+    *,
+    debt: Mapping[tuple[str, date], tuple[Decimal | None, ...]],
+    esef_debt: Mapping[tuple[date, str], EsefDebt | None],
+    checks: tuple[FilingCheck, ...],
+    currency: str | None,
+) -> ConfirmationResult:
+    """Toets het getelde EODHD-totaal op jaareinden aan ESEF en de eigen EODHD-delen."""
+    if currency is None or not esef_debt:
+        return result
+    found = {(c.concept, _target(c)): c for c in result.confirmations}
+    for day in {p.end for p in calendar if p.kind == "boekjaar"}:
+        key: CombinationKey = (_GROSS_DEBT_TOTAL, day)
+        reported = esef_debt.get((day, currency))
+        total = _counted_value(key, found, current, calendar, checks, currency)
+        if reported is None or total is None or any(s.source != "eodhd" for s in total.sources):
+            continue
+        yearly = _yearly_alone(total, found, calendar, checks, currency)
+        if isinstance(yearly, str):
+            continue
+        found[key] = _compared_debt_total(found[key], yearly[0], reported, debt, currency)
+    return replace(result, confirmations=tuple(found.values()))
+
+
+def _compared_debt_total(
+    confirmation: Confirmation,
+    total: SourceValue,
+    reported: EsefDebt,
+    debt: Mapping[tuple[str, date], tuple[Decimal | None, ...]],
+    currency: str,
+) -> Confirmation:
+    amount, facts = reported
+    original = total.observation.value
+    if _within_debt_tolerance(original, amount):
+        return confirmation
+    filing = facts[0].origin
+    parts = debt.get((total.origin, total.observation.provider_key), (None, None, None))
+    long_term, short_term, lease = parts
+    if long_term is not None and short_term is not None:
+        amounts = (long_term, short_term, lease if lease is not None else Decimal(0))
+        combined = sum(amounts, Decimal(0))
+        if _within_debt_tolerance(combined, amount):
+            esef_facts = " + ".join(f"{fact.source_path} {fact.value}" for fact in facts)
+            eodhd_parts = " + ".join(
+                f"{tag} {value}" for tag, value in zip(DEBT_PARTS, amounts, strict=True)
+            )
+            notice = (
+                f"ESEF {amount} {currency} (filing {filing}: {esef_facts}) komt overeen met "
+                f"EODHD-delen {eodhd_parts} = {combined} {currency}; "
+                f"EODHD-totaal {original} {currency} telt niet"
+            )
+            return replace(
+                confirmation,
+                status="afgeleid",
+                values=(),
+                value=amount,
+                currency=currency,
+                derived=facts,
+                notice=_joined_notice(confirmation, notice),
+            )
+    notice = (
+        f"ESEF {amount} {currency} (filing {filing}) wijkt meer dan 0,5% af van "
+        f"EODHD-totaal {original} {currency}; EODHD telt"
+    )
+    return replace(confirmation, notice=_joined_notice(confirmation, notice))
+
+
+def _joined_notice(confirmation: Confirmation, notice: str) -> str:
+    return "; ".join(n for n in (confirmation.notice, notice) if n)
+
+
 def with_gross_debt(  # noqa: PLR0913 — de invoer blijft expliciet
     result: ConfirmationResult,
     current: Mapping[CombinationKey, CurrentChoice],
@@ -1157,6 +1232,10 @@ def _gross_debt_sources(  # noqa: PLR0913, PLR0917 — de invoer blijft explicie
 _DEBT_TOLERANCE = Decimal("0.005")  # 0,5% tussen bronnen (canonieke validatie)
 
 
+def _within_debt_tolerance(value: Decimal, reference: Decimal) -> bool:
+    return abs(value - reference) <= _DEBT_TOLERANCE * abs(reference)
+
+
 def _debt_mismatch(
     total: SourceValue,
     leases: SourceValue,
@@ -1165,7 +1244,8 @@ def _debt_mismatch(
     """De reden waarom `shortLongTermDebtTotal` de leases niet precies één keer bevat: het
     ligt niet binnen 0,5% van `longTermDebt` + `shortLongTermDebt` + `capitalLeaseObligations`
     in dezelfde levering op die balansdatum; None als het dat wel doet."""
-    long_term, short_term = debt.get((total.origin, total.observation.provider_key), (None, None))
+    parts = debt.get((total.origin, total.observation.provider_key), (None, None))
+    long_term, short_term = parts[:2]
     lease = leases.observation.value
     if long_term is None or short_term is None:
         return (
@@ -1174,7 +1254,7 @@ def _debt_mismatch(
             f"capitalLeaseObligations {lease}: som onbekend"
         )
     expected = long_term + short_term + lease
-    if abs(total.observation.value - expected) <= _DEBT_TOLERANCE * abs(expected):
+    if _within_debt_tolerance(total.observation.value, expected):
         return None
     return (
         f"shortLongTermDebtTotal {total.observation.value} ligt meer dan 0,5% van "
@@ -1411,8 +1491,9 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
     """De automatisch opgenomen waarde: de getelde ESEF-waarde als die er is, met alle
     gelijke bronwaarden in vaste volgorde; een afwijkende EODHD-waarde of een filing die niet
     telt (`Confirmation.counted`), ook met dezelfde waarde, draagt haar niet. Een afgeleide
-    nul (esef-leidend-4) heeft als bronnen het jaaranker en de aanwezige EODHD-kwartalen; een
-    afgeleide bruto schuld (`with_gross_debt`) het verschil, met beide getelde bronwaarden."""
+    nul (esef-leidend-4) heeft als bronnen het jaaranker en de aanwezige EODHD-kwartalen.
+    Een afgeleid schuldtotaal bewaart de getelde ESEF-feiten en bruto schuld zonder leases
+    bewaart beide bronwaarden van het verschil."""
     if confirmation.status == "afgeleid":
         concept = _CONCEPTS[confirmation.concept]
         if concept.unit != "bedrag":

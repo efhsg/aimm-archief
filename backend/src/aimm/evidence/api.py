@@ -101,6 +101,7 @@ from aimm.evidence.completeness import (
     snapshot_rulings,
     snapshot_values,
     with_choices,
+    with_esef_debt_total,
     with_gross_debt,
 )
 from aimm.evidence.contracts import (
@@ -253,8 +254,10 @@ from aimm.evidence.html_text import (
 )
 from aimm.evidence.market import market_source_value, select_market, supports_market_number
 from aimm.evidence.normalization import (
+    EsefDebt,
     calculation_currencies,
     debt_parts,
+    esef_debt_parts,
     gross_profit_checks,
     normalize,
     parse_payload,
@@ -1728,16 +1731,26 @@ class _Inputs:
     filing_ends: dict[str, date]
     calculation: CalculationCurrency
     debt: dict[tuple[str, date], tuple[Decimal | None, ...]]
+    esef_debt: dict[tuple[date, str], EsefDebt | None]
 
     def sources(self) -> ConfirmationResult:
-        """De bevestiging uit de bronnen, met de afgeleide bruto schuld zonder leases
-        (`with_gross_debt`)."""
+        """De bevestiging uit de bronnen, met de toets van het schuldtotaal en de afleiding
+        van bruto schuld zonder leases."""
         confirmed = confirm(
             self.calendar,
             self.values,
             self.manual,
             self.checks,
             self.filing_ends,
+            currency=self.calculation.currency,
+        )
+        confirmed = with_esef_debt_total(
+            confirmed,
+            self.current,
+            self.calendar,
+            debt=self.debt,
+            esef_debt=self.esef_debt,
+            checks=self.checks,
             currency=self.calculation.currency,
         )
         return with_gross_debt(
@@ -2568,16 +2581,18 @@ class Evidence:
         calendar = () if esef is None else derive_fiscal_years(esef.financials, filing_ends)
         values = tuple(self._source_values(listings, now, esef))
         calculation = self._calculation(esef, calendar, day or now.date())
+        checks, esef_debt = self._filing_evidence(esef)
         return _Inputs(
             calendar,
             values,
-            self._filing_checks(esef),
+            checks,
             manual,
             choices,
             current_choices(choices, manual, calendar, currency=calculation.currency),
             filing_ends,
             calculation,
             self._debt_parts(values),
+            esef_debt,
         )
 
     def calculation_currency(self, listings: SourceListings, day: date) -> CalculationCurrency:
@@ -2622,20 +2637,23 @@ class Evidence:
             found |= {(origin, day): parts for day, parts in debt_parts(payload).items()}
         return found
 
-    def _filing_checks(self, esef: ReportsContent | None) -> tuple[FilingCheck, ...]:
-        """De rekencontrole uit de opgeslagen levering van elke geselecteerde filing. Alleen
-        lokaal."""
-        if esef is None:
-            return ()
+    def _filing_evidence(
+        self, esef: ReportsContent | None
+    ) -> tuple[tuple[FilingCheck, ...], dict[tuple[date, str], EsefDebt | None]]:
+        """Rekencontroles en bruto schuld uit de opgeslagen leveringen. De selectie van
+        `reports` staat op verslagperiode-einde, zodat een nieuwere filing de schuld op
+        dezelfde balansdatum kan herpresenteren."""
         checks: list[FilingCheck] = []
+        debt: dict[tuple[date, str], EsefDebt | None] = {}
         seen: set[UUID] = set()
-        for record in esef.imports:
+        for record in () if esef is None else esef.imports:
             if record.delivery_id is None or record.delivery_id in seen:
                 continue
             seen.add(record.delivery_id)
             payload = self._store.delivery_payload(record.delivery_id)
             checks += gross_profit_checks(payload, record.report.source_id)
-        return tuple(checks)
+            debt.update(esef_debt_parts(payload, record.report.source_id))
+        return tuple(checks), debt
 
     def _source_values(
         self, listings: SourceListings, now: datetime, esef: ReportsContent | None = None
