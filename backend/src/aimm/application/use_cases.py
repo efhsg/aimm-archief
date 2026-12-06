@@ -17,7 +17,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import cast
+from typing import Literal, cast
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -353,8 +353,14 @@ def search_reporting_identity(
     Zonder ISIN (MissingIsinError) of met een ongeldige zoekterm (InvalidSearchQueryError)
     volgt geen request; een onbereikbare bron geeft ReportingSourceUnavailableError.
     """
-    with open_securities() as securities:
-        security = securities.get_security(security_id)
+    return _search_reporting_identity(
+        get_security(open_securities, security_id), source, query, now
+    )
+
+
+def _search_reporting_identity(
+    security: Security, source: ReportingSource, query: str, now: datetime
+) -> ReportingIdentitySearch:
     if security.isin is None:
         raise MissingIsinError
     search = find_reporting_identity(source, query, security.isin)
@@ -386,6 +392,46 @@ def search_reporting_identity(
     return ReportingIdentitySearch(search, listings, preselected)
 
 
+def establish_reporting_identity(
+    open_securities: OpenSecurities, source: ReportingSource, security_id: UUID, *, now: datetime
+) -> tuple[Literal["confirmed", "without_esef"], Security] | ReportingIdentitySearch:
+    security = get_security(open_securities, security_id)
+    Securities.require_no_reporting_identity(security, source.provider)
+    result = _search_reporting_identity(security, source, security.company_name, now)
+    preselected, listing_id = result.search.preselected, result.preselected_listing_id
+    today = now.date()
+    with open_securities() as securities:
+        if not any(candidate.has_reports for candidate in result.search.candidates):
+            return "without_esef", securities.mark_without_esef(security_id, source.provider, today)
+        # Bevestigen kan intussen in een andere transactie zijn uitgevoerd.
+        securities.lock_without_reporting_identity(security_id, source.provider)
+        if preselected is not None and listing_id is not None:
+            candidate = next(c for c in result.search.candidates if c.identifier == preselected)
+            return "confirmed", securities.add_provider_identifier(
+                security_id,
+                listing_id,
+                _reporting_identifier(source, preselected, today, candidate.legal_name),
+            )
+        return result
+
+
+def mark_without_esef(
+    open_securities: OpenSecurities, source: ReportingSource, security_id: UUID, *, today: date
+) -> Security:
+    with open_securities() as securities:
+        return securities.mark_without_esef(security_id, source.provider, today)
+
+
+def _reporting_identifier(
+    source: ReportingSource, identifier: ReportingIdentifier, today: date, legal_name: str | None
+) -> ProviderIdentifierInput:
+    if identifier.provider != source.provider:
+        raise InvalidIdentityError(f"Leverancier: verwacht {source.provider}")
+    return ProviderIdentifierInput(
+        identifier.provider, identifier.code, today, legal_name=legal_name or None
+    )
+
+
 def confirm_reporting_identity(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     open_securities: OpenSecurities,
     source: ReportingSource,
@@ -394,19 +440,15 @@ def confirm_reporting_identity(  # noqa: PLR0913 — de afhankelijkheden blijven
     listing_id: UUID,
     identifier: ReportingIdentifier,
     today: date,
+    legal_name: str | None = None,
 ) -> Security:
     """Zet de bevestigde identifier op de doelnotering, geldig vanaf vandaag.
 
     Eén transactie; het resultaat komt pas terug na de commit bij het sluiten.
     """
-    if identifier.provider != source.provider:
-        raise InvalidIdentityError(f"Leverancier: verwacht {source.provider}")
+    validated = _reporting_identifier(source, identifier, today, legal_name)
     with open_securities() as securities:
-        return securities.add_provider_identifier(
-            security_id,
-            listing_id,
-            ProviderIdentifierInput(identifier.provider, identifier.code, today),
-        )
+        return securities.add_provider_identifier(security_id, listing_id, validated)
 
 
 def _valid_targets(security: Security, today: datetime, provider: str) -> list[ImportTarget]:

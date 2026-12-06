@@ -4,7 +4,7 @@ import json
 import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict
 from datetime import UTC, date, datetime
@@ -218,6 +218,7 @@ class SecurityResponse(BaseModel):
     isin: str | None
     share_class: str | None
     listings: tuple[Listing, ...]
+    without_esef_on: date | None
 
     @classmethod
     def from_contract(cls, security: Security) -> SecurityResponse:
@@ -303,6 +304,16 @@ class ReportingIdentitySearchResponse(BaseModel):
         )
 
 
+class EstablishedReportingIdentity(BaseModel):
+    status: Literal["confirmed", "without_esef"]
+    security: SecurityResponse
+
+
+class ReportingIdentityChoice(BaseModel):
+    status: Literal["choice"]
+    search: ReportingIdentitySearchResponse
+
+
 class ConfirmReportingIdentityRequest(BaseModel):
     """De bevestigde kandidaat en de doelnotering; onbekende velden geven 422."""
 
@@ -311,6 +322,7 @@ class ConfirmReportingIdentityRequest(BaseModel):
     listing_id: UUID
     provider: StrictStr
     code: StrictStr
+    legal_name: StrictStr | None = None
 
 
 class BackupFileResponse(BaseModel):
@@ -1712,6 +1724,31 @@ def _backups_router(runtime: Runtime, access: _Access) -> APIRouter:
     return router
 
 
+@contextmanager
+def _reporting_identity_errors() -> Iterator[None]:
+    try:
+        yield
+    except SecurityNotFoundError:
+        raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+    except ListingNotFoundError:
+        raise HTTPException(status_code=404, detail="Notering niet gevonden") from None
+    except use_cases.MissingIsinError:
+        raise HTTPException(
+            status_code=422,
+            detail="Dit effect heeft geen ISIN; de rapportage-identiteit is niet te zoeken.",
+        ) from None
+    except (InvalidSearchQueryError, InvalidIdentityError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except DuplicateIdentityError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    except ReportingSourceUnavailableError as error:
+        logger.warning("Rapportagebron niet bereikbaar: %s", error)
+        raise HTTPException(
+            status_code=503,
+            detail=f"De rapportagebron is niet bereikbaar ({error}); probeer het later.",
+        ) from None
+
+
 def _reporting_identity_router(runtime: Runtime, access: _Access) -> APIRouter:
     """Rapportage-identiteit: zoeken bij de rapportagebron en bevestigen op een notering."""
     router = APIRouter(
@@ -1724,18 +1761,20 @@ def _reporting_identity_router(runtime: Runtime, access: _Access) -> APIRouter:
         },
     )
 
-    @router.get(
-        "/search",
-        responses={
-            422: {"description": "Zoekterm ongeldig of effect zonder ISIN"},
-            503: {"description": "De rapportagebron is niet bereikbaar"},
-        },
-    )
+    search_errors: dict[int | str, dict[str, Any]] = {
+        422: {"description": "Zoekterm ongeldig of effect zonder ISIN"},
+        503: {"description": "De rapportagebron is niet bereikbaar"},
+    }
+    existing_identity: dict[int | str, dict[str, Any]] = {
+        409: {"description": "Het effect heeft al een rapportage-identiteit"},
+    }
+
+    @router.get("/search", responses=search_errors)
     def search_reporting_identity(
         security_id: UUID, q: Annotated[str, Query(max_length=1000)]
     ) -> ReportingIdentitySearchResponse:
         """Zoekt de onderneming op naam bij de rapportagebron; slaat niets op."""
-        try:
+        with _reporting_identity_errors():
             result = use_cases.search_reporting_identity(
                 runtime.securities,
                 runtime.reporting,
@@ -1743,27 +1782,41 @@ def _reporting_identity_router(runtime: Runtime, access: _Access) -> APIRouter:
                 query=q,
                 now=datetime.now(UTC),
             )
-        except SecurityNotFoundError:
-            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
-        except use_cases.MissingIsinError:
-            raise HTTPException(
-                status_code=422,
-                detail="Dit effect heeft geen ISIN; de rapportage-identiteit is niet te zoeken.",
-            ) from None
-        except InvalidSearchQueryError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from None
-        except ReportingSourceUnavailableError as error:
-            logger.warning("Rapportagebron niet bereikbaar: %s", error)
-            raise HTTPException(
-                status_code=503,
-                detail=f"De rapportagebron is niet bereikbaar ({error}); probeer het later.",
-            ) from None
         return ReportingIdentitySearchResponse.from_result(result)
+
+    @router.post("/establish", responses=search_errors | existing_identity)
+    def establish_reporting_identity(
+        security_id: UUID,
+    ) -> EstablishedReportingIdentity | ReportingIdentityChoice:
+        """Stelt met bedrijfsnaam en ISIN de rapportage-identiteit vast."""
+        with _reporting_identity_errors():
+            result = use_cases.establish_reporting_identity(
+                runtime.securities, runtime.reporting, security_id, now=datetime.now(UTC)
+            )
+        if isinstance(result, use_cases.ReportingIdentitySearch):
+            return ReportingIdentityChoice(
+                status="choice", search=ReportingIdentitySearchResponse.from_result(result)
+            )
+        status, security = result
+        return EstablishedReportingIdentity(
+            status=status, security=SecurityResponse.from_contract(security)
+        )
+
+    @router.post("/without-esef", responses=existing_identity)
+    def mark_without_esef(security_id: UUID) -> SecurityResponse:
+        """Legt vast dat het effect zonder ESEF verdergaat."""
+        with _reporting_identity_errors():
+            security = use_cases.mark_without_esef(
+                runtime.securities, runtime.reporting, security_id, today=datetime.now(UTC).date()
+            )
+        return SecurityResponse.from_contract(security)
 
     @router.post(
         "",
         responses={
-            409: {"description": "De notering heeft al een identifier van deze bron"},
+            409: {
+                "description": "Het effect heeft al een identifier van deze bron op een notering"
+            },
             415: {"description": "Geen JSON"},
             422: {"description": "Ongeldige identifier"},
         },
@@ -1772,7 +1825,7 @@ def _reporting_identity_router(runtime: Runtime, access: _Access) -> APIRouter:
         security_id: UUID, body: ConfirmReportingIdentityRequest
     ) -> SecurityResponse:
         """Slaat de bevestigde identifier op de notering op en geeft het effect na de commit."""
-        try:
+        with _reporting_identity_errors():
             security = use_cases.confirm_reporting_identity(
                 runtime.securities,
                 runtime.reporting,
@@ -1780,15 +1833,8 @@ def _reporting_identity_router(runtime: Runtime, access: _Access) -> APIRouter:
                 listing_id=body.listing_id,
                 identifier=ReportingIdentifier(body.provider, body.code),
                 today=datetime.now(UTC).date(),
+                legal_name=body.legal_name,
             )
-        except SecurityNotFoundError:
-            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
-        except ListingNotFoundError:
-            raise HTTPException(status_code=404, detail="Notering niet gevonden") from None
-        except InvalidIdentityError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from None
-        except DuplicateIdentityError as error:
-            raise HTTPException(status_code=409, detail=str(error)) from None
         return SecurityResponse.from_contract(security)
 
     return router

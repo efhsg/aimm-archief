@@ -3,6 +3,7 @@ half, en migratie behoudt bestaande gegevens."""
 
 from dataclasses import asdict
 from decimal import Decimal
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -18,8 +19,17 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
+from aimm.securities.contracts import CreateSecurity
 
 pytestmark = pytest.mark.integration
+
+
+def _create_body(request: CreateSecurity) -> dict[str, Any]:
+    body: dict[str, Any] = jsonable_encoder(asdict(request))
+    for listing in body["listings"]:
+        for identifier in listing["provider_identifiers"]:
+            del identifier["legal_name"]
+    return body
 
 
 def test_api_identity_and_rejections_leave_no_partial_writes(test_database_url: str) -> None:
@@ -28,10 +38,10 @@ def test_api_identity_and_rejections_leave_no_partial_writes(test_database_url: 
     headers = {"Authorization": f"Bearer {'a' * 64}"}
     path = "/api/v1/securities"
     with TestClient(build_app(runtime, auth)) as client:
-        ahold_response = client.post(path, json=jsonable_encoder(asdict(AHOLD)), headers=headers)
-        assert ahold_response.status_code == 201
+        ahold_response = client.post(path, json=_create_body(AHOLD), headers=headers)
+        assert ahold_response.status_code == 201, ahold_response.text
         ahold = ahold_response.json()
-        asml_response = client.post(path, json=jsonable_encoder(asdict(ASML)), headers=headers)
+        asml_response = client.post(path, json=_create_body(ASML), headers=headers)
         assert asml_response.status_code == 201
         asml = asml_response.json()
         assert ahold["id"] != asml["id"]
@@ -43,7 +53,7 @@ def test_api_identity_and_rejections_leave_no_partial_writes(test_database_url: 
         baseline = client.get(path, headers=headers).json()
         cases = [(AHOLD, 409, "ISIN")]
         for request, status, message in cases:
-            response = client.post(path, json=jsonable_encoder(asdict(request)), headers=headers)
+            response = client.post(path, json=_create_body(request), headers=headers)
             assert response.status_code == status, response.text
             # De fout noemt de regel die gold met één kenmerkend woord.
             assert message.casefold() in response.json()["detail"].casefold()

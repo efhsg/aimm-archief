@@ -31,6 +31,10 @@ hem" (de keuzelijst blijft in Gegevens). Specreview 293 review_1 verwerkt (F1, F
      aandeel de datum "zonder ESEF" vast → `without_esef`;
    - anders niets opslaan → `choice`, met het zoekantwoord (kandidaten, `notices` letterlijk).
 
+   Dezelfde rapporterende onderneming kan bij meerdere aandelen horen. Bij automatisch of handmatig bevestigen
+   mag dezelfde ESEF-LEI daarom aan verschillende aandelen worden gekoppeld. Elk aandeel gebruikt zijn eigen
+   gekozen notering voor koersimport.
+
    Zonder ISIN, met een ongeldige zoekterm of een onbereikbaar register: dezelfde fouten als zoeken. Heeft het aandeel
    al een rapportage-identiteit, dan 409 zonder request. Een tweede route `POST …/reporting-identity/without-esef`
    legt "zonder ESEF" vast zonder request (409 als er een identiteit is). Toegang en 404 als bevestigen.
@@ -39,8 +43,9 @@ hem" (de keuzelijst blijft in Gegevens). Specreview 293 review_1 verwerkt (F1, F
    uit de kandidaat, bevestigen krijgt het optionele veld `legal_name`. Stap 1 en Gegevens tonen hem.
 3. **Nieuw aandeel.** Volgens design.md: **Aandeel aanmaken** direct onder de keuzetabel; **Deze notering gebruiken**
    en de samenvatting vervallen; de aandelenklasse is Gewoon. Gegevens opent alleen na **Gegevens wijzigen**,
-   **Gegevens zelf invullen** of als een verplicht veld ontbreekt. Na het aanmaken opent het dossier met
-   `?inrichten=start`.
+   **Gegevens zelf invullen** of als een verplicht veld ontbreekt. Bij een zoekfout met Gegevens dicht blijft
+   de fouttekst staan en verwijst de invulinstructie bij de fout naar **Gegevens zelf invullen**. Na het aanmaken
+   opent het dossier met `?inrichten=start`.
 4. **Inrichten, stap 1.** Alleen met `?inrichten=start` (daarna direct uit het adres) of na een klik op **Zoeken
    bij het register** of **Opnieuw proberen** roept het dossier vaststellen aan; de bestaande blokkade zonder
    EODHD-identifier gaat voor en dan stelt het niets vast. Bij `confirmed` of `without_esef` start dezelfde import als
@@ -75,9 +80,11 @@ alleen `?inrichten=start` en een klik vaststellen aanroepen.
 ## Beschermde invarianten
 
 - Een bezoek aan het dossier zonder `?inrichten=start` doet geen request naar het register.
-- Een bevestigde identiteit blijft onvervangbaar; bevestigen en zijn 409's blijven, op `legal_name` na, gelijk.
+- Een bevestigde identiteit blijft onvervangbaar. Bevestigen en zijn 409's blijven gelijk, met alleen het optionele
+  `legal_name` en de uitzondering uit resultaat 1 voor een ESEF-LEI die al aan een ander aandeel is gekoppeld.
 - Zoeken bij EODHD blijft één request; `POST /api/v1/securities` en spec 45 blijven gelijk.
-- Bestaande meldingen blijven letterlijk. Import, normalisatie, snapshot en analyse veranderen niet.
+- Bestaande meldingen blijven letterlijk, behalve de invulinstructie bij een zoekfout met Gegevens dicht
+  (resultaat 3). Import, normalisatie, snapshot en analyse veranderen niet.
 
 ## Buiten deze opdracht
 

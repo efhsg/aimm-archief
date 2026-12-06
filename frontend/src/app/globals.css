@@ -2254,15 +2254,6 @@ button.link-quiet:hover {
   font-family: var(--font);
 }
 
-.chosen-line p {
-  margin: 0;
-}
-
-/* Stap 2: samenvatting en de aandelenklasse in een eigen blok. */
-.create-summary .detail {
-  margin: 0 0 var(--s2);
-}
-
 .create-security .share-class {
   margin: var(--s4) 0;
   padding: var(--s4);
@@ -2274,16 +2265,11 @@ button.link-quiet:hover {
   margin: var(--s2) 0 0;
 }
 
-@media (max-width: 480px) {
-  .create-summary .detail {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* Telefoon: acties over de volle breedte */
 @media (max-width: 480px) {
   .page-head .actions,
-  .page-head .actions > * {
+  .page-head .actions > *,
+  .primary-actions > button {
     flex: 1 1 100%;
   }
 

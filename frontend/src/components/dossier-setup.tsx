@@ -1,24 +1,23 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { source, type Part as DataPart } from "@/components/company-data";
+import { reportingIdentity, source, withoutEsef, type Part as DataPart } from "@/components/company-data";
 import type { Reports } from "@/components/dossier-overview";
 import { IdentitySearch } from "@/components/reporting-identity";
 import { Badge, SourceGate, formatDateTime, type Source } from "@/components/ui";
 import type { Security } from "@/lib/api-client";
 
 // Inrichten: een dossier brengen tot het eerste snapshot. De stand volgt uit wat de onderdelen
-// al laden en doorgeven. Stap 1 toont het blok rapportage-identiteit zelf; dat zoekt alleen op
-// een klik. Na bevestigen hier start dezelfde import als in Bedrijfsdata.
+// al laden en doorgeven. Na het vaststellen start dezelfde import als in Bedrijfsdata.
 
 // Eén onderdeel van de import dat in stap 2 telt, met de laatste fout uit de API.
 export type SetupPart = { key: DataPart; name: string; state: "wacht" | "bezig" | "klaar" | "mislukt"; error: string | null };
-// Wat Bedrijfsdata doorgeeft: de identifiers van vandaag en de stand van de import. `imported`:
+// Wat Bedrijfsdata doorgeeft over de import. `imported`:
 // elk onderdeel heeft een geslaagde of mislukte poging en er loopt geen import ervan.
 export type CompanyFacts = {
-  eodhd: string | null; esef: boolean; keyMissing: boolean; imported: boolean; lastImport: string | null;
-  parts: SetupPart[]; running: boolean;
+  keyMissing: boolean; imported: boolean; lastImport: string | null;
+  parts: SetupPart[]; running: boolean; waitingForImport: boolean;
 };
 // De onderdelen waar een stap naartoe springt; het id is het anker.
 const NAMES = { gegevens: "Gegevens", bedrijfsdata: "Bedrijfsdata", bevestiging: "Bevestiging", snapshots: "Snapshots" };
@@ -26,38 +25,55 @@ type Target = keyof typeof NAMES;
 
 type Step = {
   title: string; done: boolean; doneText: ReactNode; nowText: string; target: Target;
-  blocked?: string | null;
+  blocked?: string | null; incomplete?: boolean;
 };
+
+const EEA = new Set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO".split(" "));
+
+export function identityDone(security: Security): boolean {
+  return source(security, "eodhd") !== null && (reportingIdentity(security) !== null || withoutEsef(security));
+}
 
 function formatTime(value: string | null): string {
   return value ? formatDateTime(value) : "onbekend";
 }
 
-// Klaar-tekst van stap 1: juridische naam (als die in deze sessie bekend is), LEI en notering.
-function identityText(security: Security, names: Record<string, string>): ReactNode {
-  const identity = source(security, "esef");
+function identityText(security: Security, eea: boolean, onSearchInDetails: () => void): ReactNode {
+  if (withoutEsef(security)) {
+    const link = <a href="#gegevens" onClick={onSearchInDetails}>Toch zoeken in Gegevens</a>;
+    return <>
+      {eea ? <>
+        <p>Zonder ESEF: ongebruikelijk voor een ISIN uit de EU.</p>
+        <p className="muted">De jaarcijfers komen nu alleen uit de fundamentals van EODHD.</p>
+      </> : <p className="muted">Zonder ESEF: AIMM gebruikt geen jaarverslagen uit het ESEF-register; ESEF geldt
+        alleen voor noteringen in de EU en de EER. De jaarcijfers komen uit de fundamentals van EODHD.</p>}
+      {link}
+    </>;
+  }
+  const identity = reportingIdentity(security);
   const listing = security.listings.find((item) => item.id === identity?.listingId);
   if (!identity || !listing) return "Rapportage-identiteit bevestigd";
-  const name = names[identity.code];
-  return <>{name && `${name} · `}LEI <span className="mono">{identity.code}</span> · op{" "}
-    <span className="mono">{listing.symbol}</span> {listing.exchange}</>;
+  return <p className="muted">{identity.legalName && `${identity.legalName} · `}LEI{" "}
+    <span className="mono">{identity.code}</span> · op <span className="mono">{listing.symbol}</span> {listing.exchange}</p>;
 }
 
-function steps(data: CompanyFacts, usable: { count: number; total: number; attention: number },
-  identity: ReactNode): Step[] {
+function steps(security: Security, data: CompanyFacts | undefined, usable: { count: number; total: number; attention: number },
+  onSearchInDetails: () => void): Step[] {
   const n = usable.attention;
+  const eea = EEA.has(security.isin?.slice(0, 2) ?? "");
   return [
     {
-      title: "Rapportage-identiteit bevestigen", done: data.eodhd !== null && data.esef, target: "gegevens",
-      doneText: identity, nowText: "",
-      blocked: data.eodhd === null
+      title: "Rapportage-identiteit bevestigen", done: identityDone(security), target: "gegevens",
+      doneText: identityText(security, eea, onSearchInDetails), nowText: "",
+      incomplete: eea && withoutEsef(security),
+      blocked: source(security, "eodhd") === null
         ? "De EODHD-identifier ontbreekt. Die is alleen bij het aanmaken van een aandeel vast te leggen." : null,
     },
     {
-      title: "Bedrijfsdata importeren", done: data.imported, target: "bedrijfsdata",
-      doneText: <>Laatste import {formatTime(data.lastImport)} · <a href="#bedrijfsdata">Naar Bedrijfsdata</a></>,
+      title: "Bedrijfsdata importeren", done: data?.imported ?? false, target: "bedrijfsdata",
+      doneText: <>Laatste import {formatTime(data?.lastImport ?? null)} · <a href="#bedrijfsdata">Naar Bedrijfsdata</a></>,
       // Zonder EODHD-sleutel blijft de import te starten: ESEF loopt, de datasets tellen als mislukt.
-      nowText: "Haal koersen, dividenden, fundamentals en ESEF-rapportages op.",
+      nowText: "",
     },
     {
       // Klaar pas als er een waarde telt en geen waarde om aandacht vraagt; zonder waarden, of
@@ -76,11 +92,10 @@ function steps(data: CompanyFacts, usable: { count: number; total: number; atten
 }
 
 // Het blok Inrichten in het overzicht, zolang er geen snapshot is. Bronnen: het aandeel
-// (`security`), Bedrijfsdata en Bevestiging. `onIdentity`: na bevestigen in stap 1, met de
-// juridische naam; `onImport` start de import van Bedrijfsdata voor de genoemde onderdelen.
-export function DossierSetup({ reports, security, state, names, onIdentity, onImport, onLocked }: {
-  reports: Reports; security: Security; state: Source["state"]; names: Record<string, string>;
-  onIdentity: (security: Security, lei: string, legalName: string) => void;
+// (`security`), Bedrijfsdata en Bevestiging.
+export function DossierSetup({ reports, security, state, autoStart, onIdentity, onSearchInDetails, onImport, onLocked }: {
+  reports: Reports; security: Security; state: Source["state"]; autoStart: (() => void) | null;
+  onIdentity: (security: Security) => void; onSearchInDetails: () => void;
   onImport: (parts?: readonly DataPart[]) => void; onLocked: () => void;
 }) {
   const data = reports.bedrijfsdata;
@@ -98,31 +113,34 @@ export function DossierSetup({ reports, security, state, names, onIdentity, onIm
       state: confirmation?.failed ? "failed"
         : !confirmation?.usable || (confirmation.loading && !running) ? "loading" : "ready" },
   ];
-  const ready = data?.data && confirmation?.usable
-    ? steps(data.data, confirmation.usable, identityText(security, names)) : null;
-  const current = ready ? ready.findIndex((step) => !step.done) : -1;
-  const shown = sources.every((source) => source.state === "ready") && ready !== null;
+  // Stap 1 steunt alleen op het aandeel. Een herlezing van Bevestiging of Bedrijfsdata
+  // mag het zoeken of kiezen in die stap niet afbreken.
+  const firstStep = state === "ready" && !identityDone(security);
+  const shown = firstStep || sources.every((source) => source.state === "ready");
+  const all = steps(security, data?.data, confirmation?.usable ?? { count: 0, total: 0, attention: 0 }, onSearchInDetails);
+  const current = all.findIndex((step) => !step.done);
   // Na bevestigen in stap 1 gaat de focus naar de kop van stap 2, zodra die er staat.
   const focus = useRef(false);
+  const [choice, setChoice] = useState(false);
   useEffect(() => {
     const heading = document.getElementById("setup-step-2");
     if (!focus.current || !heading || current < 1) return;
     heading.focus();
     focus.current = false;
   });
-  const identity = <IdentitySearch security={security} start="button" onLocked={onLocked}
-    onSaved={(updated, _message, candidate) => {
+  const identity = <IdentitySearch security={security} setup={{ autoStart, choice, onChoice: () => setChoice(true) }} onLocked={onLocked}
+    onSaved={(updated) => {
       focus.current = true;
-      onIdentity(updated, candidate.identifier.code, candidate.legal_name);
+      setChoice(false);
+      onIdentity(updated);
     }} />;
   return (
     <section aria-labelledby="setup-heading" className="card">
       <div className="card-h"><h3 id="setup-heading">Inrichten</h3>
-        {shown && <span className="muted">stap {current + 1} van {ready.length}</span>}</div>
-      <SourceGate card="Inrichten" sources={sources} loading="Inrichten laden…">
-        {() => ready && data?.data && <SetupSteps all={ready} current={current} facts={data.data}
-          identity={identity} onImport={onImport} />}
-      </SourceGate>
+        {shown && <span className="muted">stap {current + 1} van {all.length}</span>}</div>
+      {shown ? <SetupSteps all={all} current={current} facts={data?.data} security={security}
+        identity={identity} choice={choice} onImport={onImport} />
+        : <SourceGate card="Inrichten" sources={sources} loading="Inrichten laden…">{() => null}</SourceGate>}
     </section>
   );
 }
@@ -131,18 +149,18 @@ export function DossierSetup({ reports, security, state, names, onIdentity, onIm
 function ImportNow({ facts, onImport }: { facts: CompanyFacts; onImport: () => void }) {
   if (!facts.running) {
     return <>
-      <p className="muted">Haal koersen, dividenden, fundamentals en ESEF-rapportages op.</p>
       {facts.keyMissing && <p className="muted">De EODHD-sleutel ontbreekt in de API.</p>}
       <button type="button" className="btn-primary" onClick={onImport}>Bedrijfsdata importeren</button>
     </>;
   }
-  return <ImportProgress parts={facts.parts} />;
+  return <ImportProgress parts={facts.parts} waitingForImport={facts.waitingForImport} />;
 }
 
-function ImportProgress({ parts }: { parts: SetupPart[] }) {
+function ImportProgress({ parts, waitingForImport }: { parts: SetupPart[]; waitingForImport: boolean }) {
   const done = parts.filter((part) => part.state === "klaar").length;
   return <>
-    <p role="status">AIMM haalt de bedrijfsdata op ({done} van {parts.length} klaar).</p>
+    <p role="status">{waitingForImport ? "Er loopt al een import. AIMM gaat verder zodra het importslot vrijkomt."
+      : `AIMM haalt de bedrijfsdata op (${done} van ${parts.length} klaar).`}</p>
     <ul className="setup-progress" aria-label="Voortgang van de import">
       {parts.map((part) => <li key={part.key}><span>{part.name}</span>
         {part.state === "wacht" ? <span className="muted">wacht</span> : <Badge>{part.state}</Badge>}</li>)}
@@ -159,11 +177,18 @@ function ImportFailures({ parts, onImport }: { parts: SetupPart[]; onImport: (pa
   </div>)}</>;
 }
 
-function SetupSteps({ all, current, facts, identity, onImport }: {
-  all: Step[]; current: number; facts: CompanyFacts; identity: ReactNode;
+function SetupSteps({ all, current, facts, security, identity, choice, onImport }: {
+  all: Step[]; current: number; facts: CompanyFacts | undefined; security: Security; identity: ReactNode; choice: boolean;
   onImport: (parts?: readonly DataPart[]) => void;
 }) {
-  const incomplete = facts.parts.some((part) => part.state === "mislukt");
+  const incomplete = facts?.parts.some((part) => part.state === "mislukt");
+  const listing = security.listings.find((item) => item.id === source(security, "eodhd")?.listingId);
+  const importSources = <>
+    {listing && <p className="muted">Koersen, dividenden, splitsingen en fundamentals komen van EODHD, voor de
+      notering <span className="mono">{listing.symbol}</span> {listing.exchange}.</p>}
+    {!withoutEsef(security) && <p className="muted">Jaarverslagen komen uit het ESEF-register, voor de onderneming
+      uit stap 1.</p>}
+  </>;
   return (
     <ol aria-label="Inrichten" className="setup-steps">
       {all.map((step, index) => {
@@ -176,19 +201,20 @@ function SetupSteps({ all, current, facts, identity, onImport }: {
         let primary: ReactNode = null;
         let badge: string | null = null;
         if (index < current) {
-          text = step.doneText;
-          badge = index === 1 && incomplete ? "onvolledig" : "klaar";
-          if (index === 1 && incomplete) body = <ImportFailures parts={facts.parts} onImport={onImport} />;
+          text = index === 0 ? null : step.doneText;
+          badge = step.incomplete || (index === 1 && incomplete) ? "onvolledig" : "klaar";
+          if (index === 0) body = step.doneText;
+          if (index === 1 && incomplete && facts) body = <ImportFailures parts={facts.parts} onImport={onImport} />;
         } else if (blocked) {
           text = blocked;
           badge = "geblokkeerd";
         } else if (now && index === 0) {
           text = null;
           body = identity;
-          badge = "nu";
-        } else if (now && index === 1) {
+          badge = choice ? "keuze nodig" : "nu";
+        } else if (now && index === 1 && facts) {
           text = null;
-          body = <ImportNow facts={facts} onImport={() => onImport()} />;
+          body = <>{importSources}<ImportNow facts={facts} onImport={() => onImport()} /></>;
           badge = facts.running ? "bezig" : "nu";
         } else if (now) {
           text = step.nowText;
@@ -198,7 +224,10 @@ function SetupSteps({ all, current, facts, identity, onImport }: {
           // Een snapshot mag onvolledig zijn: Waarden bevestigen blokkeert Snapshot maken niet.
           text = "Kan al: een snapshot mag onvolledig zijn.";
           link = <a href={`#${step.target}`}>Naar {NAMES[step.target]}</a>;
-        } else text = index === 1 && current === 0 ? "Start vanzelf na stap 1." : `Wacht op stap ${index}.`;
+        } else if (index === 1 && current === 0) {
+          text = "Start vanzelf na stap 1.";
+          body = importSources;
+        } else text = `Wacht op stap ${index}.`;
         const state = index < current ? "done" : now ? "now" : "later";
         return (
           <li key={step.title} className={`setup-${state}`} aria-current={now ? "step" : undefined}>

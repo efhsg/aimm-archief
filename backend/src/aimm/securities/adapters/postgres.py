@@ -11,6 +11,7 @@ from uuid import UUID
 from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
+    Index,
     MetaData,
     Numeric,
     String,
@@ -18,6 +19,7 @@ from sqlalchemy import (
     UniqueConstraint,
     select,
     text,
+    update,
 )
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
@@ -82,6 +84,7 @@ class SecurityRecord(Base):
     is_fictitious: Mapped[bool]
     isin: Mapped[str | None] = mapped_column(String(12), unique=True)
     share_class: Mapped[str | None] = mapped_column(Text)
+    without_esef_on: Mapped[date | None]
 
 
 class ListingRecord(Base):
@@ -102,7 +105,13 @@ class ListingRecord(Base):
 class ProviderIdentifierRecord(Base):
     __tablename__ = "provider_identifiers"
     __table_args__ = (
-        UniqueConstraint("provider", "code"),
+        Index(
+            "uq_provider_identifiers_provider_code",
+            "provider",
+            "code",
+            unique=True,
+            postgresql_where=text("provider <> 'esef'"),
+        ),
         CheckConstraint("valid_until IS NULL OR valid_until >= valid_from", name="validity"),
     )
 
@@ -112,6 +121,7 @@ class ProviderIdentifierRecord(Base):
     code: Mapped[str] = mapped_column(Text)
     valid_from: Mapped[date]
     valid_until: Mapped[date | None]
+    legal_name: Mapped[str | None] = mapped_column(Text)
 
 
 class PostgresSecuritiesStore:
@@ -132,6 +142,7 @@ class PostgresSecuritiesStore:
                     code=i.code,
                     valid_from=i.valid_from,
                     valid_until=i.valid_until,
+                    legal_name=i.legal_name,
                 )
                 for i in self._session.scalars(
                     select(ProviderIdentifierRecord)
@@ -162,6 +173,7 @@ class PostgresSecuritiesStore:
             isin=record.isin,
             share_class=record.share_class,
             listings=tuple(listings),
+            without_esef_on=record.without_esef_on,
         )
 
     def list_securities(self) -> list[Security]:
@@ -221,6 +233,12 @@ class PostgresSecuritiesStore:
             is not None
         )
 
+    def lock_esef_identifier(self, code: str) -> None:
+        self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
+            {"scope": f"securities:esef:{code}"},
+        )
+
     def company_has_other_security(self, company_id: UUID, security_id: UUID) -> bool:
         return (
             self._session.scalar(
@@ -251,9 +269,17 @@ class PostgresSecuritiesStore:
                 code=identifier.code,
                 valid_from=identifier.valid_from,
                 valid_until=identifier.valid_until,
+                legal_name=identifier.legal_name,
             )
         )
         self._session.flush()
+
+    def set_without_esef(self, security_id: UUID, today: date) -> None:
+        self._session.execute(
+            update(SecurityRecord)
+            .where(SecurityRecord.id == security_id)
+            .values(without_esef_on=today)
+        )
 
     def rename_security(self, security_id: UUID, name: str) -> bool:
         record = self._session.get(SecurityRecord, security_id)

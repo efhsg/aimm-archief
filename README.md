@@ -416,17 +416,17 @@ leveranciersrequest (`search/<term>`, `type=stock`, hoogstens 50 treffers) via
 `GET /api/v1/securities/search?q=<term>`, na ontgrendelen. De zoekterm is na trimmen 2 tot
 en met 100 tekens; anders volgt 422 zonder request.
 
-Stap 1 **Notering kiezen** toont alleen gewone aandelen, per ISIN gegroepeerd in de volgorde
+**Notering kiezen** toont alleen gewone aandelen, per ISIN gegroepeerd in de volgorde
 van de API, met naam, ISIN en land. Een ADR heeft een eigen ISIN en dus een eigen groep. Per
 notering staan beurs (naam, beurscode en MIC), ticker en de laatste slotkoers met valuta en
 datum (`previousClose`, `previousCloseDate`, `Currency` zoals geleverd, ook `GBX`): de gekozen
 notering bepaalt welke koersen AIMM importeert. Per onderneming staat eerst de primaire
 notering; de andere staan achter **{n} andere noteringen tonen**. Eén rondje geldt voor alle
-ondernemingen en niets is vooraf gekozen. **Deze notering gebruiken** vult onderneming, naam,
-ISIN, MIC, ticker, valuta, koerseenheid en de leveranciersidentifier (`eodhd`, code zoals
-`AD.AS`, geldig vanaf vandaag in UTC) in, klapt stap 1 in tot één regel en toont in stap 2
-een samenvatting. **Gegevens wijzigen** opent de velden; pas **Aandeel aanmaken** slaat op,
-via de gewone validatie. Zoeken slaat niets op.
+ondernemingen en niets is vooraf gekozen. **Aandeel aanmaken** onder de tabel slaat de
+gekozen notering en de leveranciersidentifier op (`eodhd`, code zoals `AD.AS`, geldig
+vanaf vandaag in UTC). **Gegevens wijzigen** opent de ingevulde velden. Het dossier opent na
+opslaan met `?inrichten=start`, dat Inrichten één keer laat vaststellen en daarna uit het
+adres verdwijnt.
 
 De aandelenklasse begint op **Gewoon**; kies zelf een andere bij een preferent aandeel of
 certificaat, want ook die kan bij de leverancier als `Common Stock` terugkomen. Voor `GBX`,
@@ -434,14 +434,15 @@ certificaat, want ook die kan bij de leverancier als `Common Stock` terugkomen. 
 of koerseenheid, dan staan de velden direct open.
 
 Voor beurscodes met één bekende MIC vult AIMM de MIC in. Bij een ontbrekende MIC, zoals bij
-`MSFT.US`, staat in de samenvatting ‘MIC volgt bij aanmaken’. **Aandeel aanmaken** vraagt de
-MIC dan op bij EODHD via `GET /api/v1/securities/search/mic?code=<code>` en stuurt die mee
+`MSFT.US`, vraagt **Aandeel aanmaken** de MIC op bij EODHD via
+`GET /api/v1/securities/search/mic?code=<code>` en stuurt die mee
 bij het opslaan. Als de opvraag mislukt, opent AIMM de velden met de foutmelding en de focus
 op **Beurs (MIC)**. De andere waarden blijven ingevuld.
 
 **Gegevens zelf invullen** onder het zoekveld opent lege velden. Zonder EODHD-code is de
 MIC verplicht. Zonder sleutel (503) of bij een fout of onleesbaar antwoord van de
-leverancier (502) meldt het zoekvak dat en staan de velden open.
+leverancier (502) meldt het zoekvak dat. Als Gegevens dicht is, verwijst de melding naar
+**Gegevens zelf invullen**. Reeds ingevulde gegevens blijven staan.
 
 ## Rapportage-identiteit op de dossierpagina
 
@@ -449,7 +450,17 @@ Gedeponeerde rapportages worden gevonden via de **rapportagebron**: per regio ee
 (eerst ESEF: GLEIF en filings.xbrl.org, openbaar en zonder sleutel). Daarvoor heeft de
 notering een identifier van die bron nodig; voor Europa `esef` met de LEI als code.
 
-Op de dossierpagina opent **Rapportage-identiteit zoeken** een zoekveld, voorgevuld met de
+Inrichten vraagt na het aanmaken of met **Zoeken bij het register**
+`POST /api/v1/securities/<id>/reporting-identity/establish` aan. AIMM zoekt met de
+ondernemingsnaam en ISIN. Bij een voorgeselecteerde kandidaat en doelnotering bevestigt
+AIMM de identiteit en bewaart de juridische naam uit GLEIF. Heeft geen kandidaat
+rapportages, dan legt AIMM de datum vast waarop het aandeel zonder ESEF verdergaat.
+Anders kiest de belegger in de kandidatentabel of gebruikt **Geen van deze: verder zonder
+ESEF** (`POST /api/v1/securities/<id>/reporting-identity/without-esef`). Een bestaande
+identiteit geeft bij beide routes 409. Na het bevestigen of verdergaan zonder ESEF start
+de import. Bij een bezoek aan een bestaand dossier opent Inrichten zonder zoekopdracht.
+
+In Gegevens opent **Rapportage-identiteit zoeken** een zoekveld, voorgevuld met de
 ondernemingsnaam. **Zoeken** doet `GET /api/v1/securities/<id>/reporting-identity/search?q=<naam>`:
 drie requests buiten een transactie (GLEIF op naam, GLEIF op de ISIN van het effect, het
 register voor alle kandidaten), en slaat niets op. Kandidaat is elke LEI uit beide
@@ -464,10 +475,13 @@ niet zoeken. Een onbereikbare dienst geeft 503.
 
 Heeft het effect meer noteringen, dan kies je de doelnotering; voorgeselecteerd is die met de
 geldige `eodhd`-identifier. **Bevestigen** (`POST /api/v1/securities/<id>/reporting-identity`)
-zet de identifier op die notering, geldig vanaf vandaag (UTC) zonder einddatum. Een effect
+zet de identifier en de optionele juridische naam op die notering, geldig vanaf vandaag
+(UTC) zonder einddatum. Een effect
 heeft hooguit één geldige identifier per bron: een andere code op dezelfde notering of een
 geldige identifier van de bron op een andere notering geeft 409, dezelfde opnieuw voegt
-niets toe. Een bestaande identifier toont de actie en vervangt niets.
+niets toe. Een bestaande identifier toont de actie en vervangt niets. Aandelenklassen
+van dezelfde onderneming kunnen bij bevestigen dezelfde ESEF-LEI krijgen. De koersimport
+gebruikt de EODHD-notering van het betreffende aandeel.
 
 Zonder database, voor een controle in de runner:
 
