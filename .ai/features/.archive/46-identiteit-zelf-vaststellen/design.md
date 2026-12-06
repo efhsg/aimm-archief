@@ -1,6 +1,6 @@
 # Design identiteit zelf vaststellen
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en
 tekst. Canvas "Dossier inrichten – herontwerp", versie 10:
 [Nieuw aandeel](https://claude.ai/artifact/43cjhGPasWzCizNYyb5eNt#artboard-NieuwAandeel),
 [dossier na aanmaken, klikbaar](https://claude.ai/artifact/43cjhGPasWzCizNYyb5eNt#artboard-Main),

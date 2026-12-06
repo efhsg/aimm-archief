@@ -5,21 +5,21 @@
 geen ESEF-jaarverslagen zijn, en start de import. Alleen als naam en ISIN geen eenduidig antwoord geven, kiest hij.
 Elke stap zegt welke bron AIMM gebruikt.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en `coding-standards.md`: de bestaande
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en `coding-standards.md`: de bestaande
 zoekroute (`find_reporting_identity`, `search_reporting_identity`) en bevestigroute (`confirm_reporting_identity`)
 in plaats van een tweede; geen HTTP binnen een open transactie. Securities bezit beide nieuwe velden (met migratie),
 Application de use-case; Evidence en de importgrenzen blijven gelijk. ARCHITECTURE.md en README volgen; de route
 neemt SEC-2026-07 mee. Het
-scherm volgt [ui.md](../../../.claude/rules/ui.md). Elk aandeel; ASML (`NL0010273215`) en Microsoft
-(`US5949181045`) zijn proefgevallen. Bouwt op [spec 45](../.archive/45-notering-zonder-typen/spec.md). Ontwerp:
+scherm volgt [ui.md](../../../../.claude/rules/ui.md). Elk aandeel; ASML (`NL0010273215`) en Microsoft
+(`US5949181045`) zijn proefgevallen. Bouwt op [spec 45](../45-notering-zonder-typen/spec.md). Ontwerp:
 [design.md](design.md).
 
 **Aanleiding** (Erwin, 5 december 2026). Na het aanmaken zoekt de belegger in Inrichten een tweede keer, zonder te
 zien waarom of bij welke bron. **Besluit Erwin, 5 december 2026:** AIMM bevestigt zelf als de uitkomst eenduidig is.
 Een bevestigde rapportage-identiteit is niet te wijzigen; herstel is **Aandeel verwijderen**. Dit vervangt uit
-[spec 43](../.archive/43-inrichten-in-de-kaart/spec.md) de knop als enige start van het zoeken, "Doorgaan zonder
+[spec 43](../43-inrichten-in-de-kaart/spec.md) de knop als enige start van het zoeken, "Doorgaan zonder
 ESEF: nu niet", "zonder rapportage-identiteit blijft op stap 1" en "Te doen blijft gelijk"; uit
-[spec 42](../.archive/42-notering-kiezen/spec.md) **Deze notering gebruiken** en "alleen de aandelenklasse ligt bij
+[spec 42](../42-notering-kiezen/spec.md) **Deze notering gebruiken** en "alleen de aandelenklasse ligt bij
 hem" (de keuzelijst blijft in Gegevens). Specreview 293 review_1 verwerkt (F1, F3–F9; F2 niet: een verlopen LEI blijft dezelfde onderneming).
 
 ## Resultaat
