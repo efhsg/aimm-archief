@@ -28,20 +28,19 @@ beurzen bij het zoeken, standaard alle beurzen.
 3. **Scherm.** In `security-create.tsx` naast het zoekveld de keuzelijst **Beurs** met ‘Alle beurzen’ (standaard)
    en de beurzen uit resultaat 2. Zoeken stuurt de gekozen code mee. De legend noemt de beurs waarmee gezocht is (‘op {naam}’). Heeft
    een onderneming op die beurs geen primaire notering, dan staat onder haar tabel de regel uit design.md. AIMM
-   onthoudt de keuze niet. Lukt het laden van de lijst niet, dan zoekt het scherm op alle beurzen, zonder melding.
+   onthoudt de keuze niet. Bij een lijstfout geldt de foutregel uit ui.md en blijft zoeken op alle beurzen mogelijk.
    README §*Aandeel zoeken bij het aanmaken* noemt het filter.
-4. **Wat Erwin ziet.** Na de release opent hij **Nieuw aandeel**, kiest Euronext Amsterdam en zoekt "shell". Hij ziet
-   één onderneming, Shell PLC (`GB00BP6MXD84`), met als enige rij `SHELL` op Euronext Amsterdam in EUR en de regel
-   dat deze beurs geen primaire notering heeft, zonder iets open te klappen. Hij kiest de rij en klikt **Aandeel
-   aanmaken**. Met ‘Alle beurzen’ ziet hij Shell
-   zoals nu.
+4. **Wat Erwin ziet.** Na de release opent hij **Nieuw aandeel**. Met ‘Alle beurzen’ ziet hij Shell zoals nu.
+   Hij kiest Euronext Amsterdam en zoekt "shell". Hij ziet één onderneming, Shell PLC (`GB00BP6MXD84`), met als
+   enige rij `SHELL` op Euronext Amsterdam in EUR en de regel dat deze beurs geen primaire notering heeft, zonder
+   iets open te klappen. Hij kiest de rij.
 
 ## Meetbare acceptatie
 
 - `backend/tests/test_security_search.py`: één normaal geval (`exchange=AS` geeft precies één request met
   `exchange=AS` en het gewone antwoord) en één faalgeval (`exchange=XX` geeft 422 en geen request).
-- `sh scripts/verify-invoerbehoud.sh`: proef 4 vangt ook de beurzenlijst af, kiest daarnaast een beurs, en de
-  opgevangen zoekaanvraag bevat `exchange` met die code.
+- `sh scripts/verify-invoerbehoud.sh`: proef 4 onderschept ook de beurzenlijst. De zoekaanvraag bevat `exchange` met
+  de gekozen code, de onderschepte aanmaakaanvraag alleen de gekozen notering.
 - `sh scripts/check.sh` slaagt, met de controle op frontendtypen.
 
 ## Beoordeelbare acceptatie
@@ -64,4 +63,4 @@ noteringen bij ‘Alle beurzen’.
 Het bestaande script (spec 42 en 45) eist daarnaast via de API van de acceptatieomgeving: zoeken op "shell" met
 `exchange=AS` geeft de onderneming `GB00BP6MXD84` met alleen de notering `SHELL.AS`, beursnaam Euronext Amsterdam
 en `close_currency` EUR (EODHD, 6 december 2026); de beurzenlijst noemt `AS` met Euronext Amsterdam. Kop en eigenaarsregel (`say`) van het script
-noemen de nieuwe stap (Euronext Amsterdam, "shell"). Het log noemt per eis de uitkomst. Erwin opent **Aandelen → Nieuw aandeel** en ziet resultaat 4.
+noemen de nieuwe stap (Euronext Amsterdam, "shell"). Het log noemt per eis de uitkomst. Erwin opent **Aandelen → Nieuw aandeel** en doorloopt resultaat 4.
