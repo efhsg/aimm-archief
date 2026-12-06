@@ -35,6 +35,7 @@ type FragmentPart = components["schemas"]["FragmentPartResponse"];
 type DocumentUrlRequest = components["schemas"]["DocumentUrlRequest"];
 export type InstrumentMatch = components["schemas"]["InstrumentMatch"];
 export type ListingProposal = components["schemas"]["ListingProposal"];
+export type SearchExchange = components["schemas"]["SearchExchange"];
 type ListingMic = components["schemas"]["ListingMicResponse"];
 export type ReportingIdentitySearch = components["schemas"]["ReportingIdentitySearchResponse"];
 type ReportingIdentityOutcome = components["schemas"]["EstablishedReportingIdentity"] |
@@ -278,10 +279,11 @@ function parseInstrumentMatch(value: unknown): InstrumentMatch {
 
 // Zoeken bij de leverancier voor het aanmaakformulier: één request per aanroep, slaat niets
 // op. Zonder sleutel (503) of bij een leveranciersfout (502) blijft handmatig invullen mogelijk.
-export async function searchSecurities(query: string, signal: AbortSignal): Promise<InstrumentMatch[]> {
+export async function searchSecurities(query: string, signal: AbortSignal, exchange?: string): Promise<InstrumentMatch[]> {
+  const filter = exchange ? `&exchange=${encodeURIComponent(exchange)}` : "";
   let body: unknown;
   try {
-    body = await requestJson(`/api/v1/securities/search?q=${encodeURIComponent(query)}`, signal);
+    body = await requestJson(`/api/v1/securities/search?q=${encodeURIComponent(query)}${filter}`, signal);
   } catch (error) {
     if (error instanceof ApiError && error.status === 503 && error.kind === "http") {
       throw new ApiError("http", "Zoeken is niet ingesteld: er is geen leverancierssleutel.", error.status);
@@ -290,6 +292,17 @@ export async function searchSecurities(query: string, signal: AbortSignal): Prom
   }
   if (!isRecord(body) || !Array.isArray(body.matches)) throw unexpected();
   return body.matches.map(parseInstrumentMatch);
+}
+
+export async function listSearchExchanges(signal: AbortSignal): Promise<SearchExchange[]> {
+  const body = await requestJson("/api/v1/securities/search/exchanges", signal);
+  if (!isRecord(body) || !Array.isArray(body.exchanges)) throw unexpected();
+  return body.exchanges.map((value: unknown) => {
+    if (!isRecord(value) || typeof value.code !== "string" || typeof value.name !== "string") {
+      throw unexpected();
+    }
+    return { code: value.code, name: value.name };
+  });
 }
 
 export async function getListingMic(code: string, signal: AbortSignal): Promise<ListingMic> {

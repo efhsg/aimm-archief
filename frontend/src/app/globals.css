@@ -2203,6 +2203,10 @@ button.link-quiet:hover {
 }
 
 /* Nieuw aandeel, stap 1: één rondje over alle noteringen; de tabel past ook op een telefoon. */
+.security-search .search-exchange {
+  flex: 0 1 auto;
+}
+
 .listing-choice fieldset {
   margin: 0;
   padding: 0;
@@ -2269,8 +2273,13 @@ button.link-quiet:hover {
 @media (max-width: 480px) {
   .page-head .actions,
   .page-head .actions > *,
+  .security-search > :is(label, button),
   .primary-actions > button {
     flex: 1 1 100%;
+  }
+
+  .security-search .search-exchange {
+    flex-basis: 100%;
   }
 
   .actions-end > button {

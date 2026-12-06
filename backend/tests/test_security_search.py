@@ -111,10 +111,14 @@ _ASML = {"Code": "ASML", "Exchange": "AS", "Name": "ASML Holding NV", "Type": "C
          "previousClose": 1235, "previousCloseDate": "2026-12-04"}  # fmt: skip
 
 
-def test_search_gives_exchange_name_and_last_close_per_listing() -> None:
+@pytest.mark.parametrize("exchange", [None, "AS"])
+def test_search_gives_exchange_name_and_last_close_per_listing(exchange: str | None) -> None:
     fake = FakeSearch(body=json.dumps([_ASML]).encode())
+    params = {"q": "ASML"}
+    if exchange is not None:
+        params["exchange"] = exchange
 
-    response = _client(fake).get(_SEARCH, params={"q": "ASML"}, headers=_bearer())
+    response = _client(fake).get(_SEARCH, params=params, headers=_bearer())
 
     assert response.status_code == 200
     [listing] = response.json()["matches"][0]["listings"]
@@ -123,7 +127,52 @@ def test_search_gives_exchange_name_and_last_close_per_listing() -> None:
     assert Decimal(listing["previous_close"]) == Decimal(1235)
     assert listing["previous_close_date"] == "2026-12-04"
     assert listing["close_currency"] == "EUR"
-    assert len(fake.urls) == 1
+    [url] = fake.urls
+    parsed = urlsplit(url)
+    assert parsed.path == "/api/search/ASML"
+    expected = {
+        "type": ["stock"],
+        "limit": ["50"],
+        "fmt": ["json"],
+        "api_token": [_LEVERANCIERSSLEUTEL],
+    }
+    if exchange is not None:
+        expected["exchange"] = [exchange]
+    assert parse_qs(parsed.query) == expected
+
+
+def test_search_rejects_unknown_exchange_without_request() -> None:
+    fake = FakeSearch()
+    response = _client(fake).get(
+        _SEARCH, params={"q": "Shell", "exchange": "XX"}, headers=_bearer()
+    )
+
+    assert response.status_code == 422
+    assert not fake.urls
+
+
+def test_exchange_list_requires_access_and_uses_no_provider_request() -> None:
+    fake = FakeSearch()
+    client = _client(fake)
+    path = f"{_SEARCH}/exchanges"
+
+    assert client.get(path).status_code == 401
+    response = client.get(path, headers=_bearer())
+
+    assert response.status_code == 200
+    exchanges = response.json()["exchanges"]
+    assert [item["code"] for item in exchanges] == [
+        "AS",
+        "BR",
+        "PA",
+        "LSE",
+        "XETRA",
+        "F",
+        "STU",
+        "US",
+    ]
+    assert exchanges[0] == {"code": "AS", "name": "Euronext Amsterdam"}
+    assert not fake.urls
 
 
 def test_search_proposes_main_currency_and_single_exchange_mic() -> None:

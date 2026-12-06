@@ -65,9 +65,12 @@ class EodhdClient:
         path = request.endpoint.format(code=quote(request.code, safe=""))
         return self._get(path, request.parameters)
 
-    def search(self, query: str) -> ProviderResponse:
+    def search(self, query: str, exchange: str | None = None) -> ProviderResponse:
         """Gewone aandelen en andere effecten op naam, ticker of ISIN; de aanroeper filtert."""
-        return self._get(f"search/{quote(query, safe='')}", _SEARCH_PARAMETERS)
+        parameters = (
+            _SEARCH_PARAMETERS if exchange is None else {**_SEARCH_PARAMETERS, "exchange": exchange}
+        )
+        return self._get(f"search/{quote(query, safe='')}", parameters)
 
     def _get(self, path: str, parameters: Mapping[str, str]) -> ProviderResponse:
         query = urlencode({**parameters, "api_token": self._key})

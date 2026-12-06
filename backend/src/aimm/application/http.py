@@ -100,6 +100,7 @@ from aimm.equity_intelligence.contracts import (
     NoteNotFoundError,
     NoteRevisionConflictError,
 )
+from aimm.evidence.api import search_exchanges
 from aimm.evidence.contracts import (
     DOCUMENT_MAX_BYTES,
     DOCUMENT_MEDIA_TYPES,
@@ -158,7 +159,9 @@ from aimm.evidence.contracts import (
     ReportsStatus,
     RowWait,
     RowWaitKind,
+    SearchExchange,
     SearchFailedError,
+    SearchUnavailableError,
     Snapshot,
     SnapshotOrigin,
     SnapshotSource,
@@ -276,6 +279,10 @@ class SecuritySearchResponse(BaseModel):
     """Voorstellen voor het aanmaakformulier: gewone aandelen per ISIN, primaire notering eerst."""
 
     matches: list[InstrumentMatch]
+
+
+class SearchExchangesResponse(BaseModel):
+    exchanges: list[SearchExchange]
 
 
 class ListingMicResponse(BaseModel):
@@ -1543,16 +1550,18 @@ def _security_search_routes(router: APIRouter, runtime: Runtime) -> None:
     @router.get(
         "/search",
         responses={
-            422: {"description": "Zoekterm leeg, korter dan 2 of langer dan 100 tekens"},
+            422: {"description": "Ongeldige beurscode of zoekterm (verwacht 2 tot 100 tekens)"},
             502: {"description": "De leverancier gaf geen bruikbaar antwoord"},
             503: {"description": "Zoeken is niet ingesteld (geen leverancierssleutel)"},
         },
     )
-    def search_securities(q: Annotated[str, Query(max_length=1000)]) -> SecuritySearchResponse:
+    def search_securities(
+        q: Annotated[str, Query(max_length=1000)], exchange: str | None = None
+    ) -> SecuritySearchResponse:
         """Zoekt bij de leverancier op naam, ticker of ISIN: precies één request, slaat niets op."""
         try:
-            matches = use_cases.search_securities(runtime.search, q)
-        except use_cases.SearchUnavailableError:
+            matches = use_cases.search_securities(runtime.search, q, exchange)
+        except SearchUnavailableError:
             raise HTTPException(
                 status_code=503,
                 detail="Zoeken is niet ingesteld: er is geen leverancierssleutel.",
@@ -1567,6 +1576,11 @@ def _security_search_routes(router: APIRouter, runtime: Runtime) -> None:
             ) from None
         return SecuritySearchResponse(matches=matches)
 
+    @router.get("/search/exchanges")
+    def list_search_exchanges() -> SearchExchangesResponse:
+        """Geeft de beschikbare beursfilters zonder leveranciersrequest."""
+        return SearchExchangesResponse(exchanges=search_exchanges())
+
     @router.get(
         "/search/mic",
         responses={
@@ -1580,7 +1594,7 @@ def _security_search_routes(router: APIRouter, runtime: Runtime) -> None:
         """Vraagt de beurs van een EODHD-notering op; slaat niets op."""
         try:
             return ListingMicResponse(mic=use_cases.get_listing_mic(runtime.importer, code))
-        except use_cases.SearchUnavailableError:
+        except SearchUnavailableError:
             raise HTTPException(status_code=503, detail="Er is geen leverancierssleutel") from None
         except SearchFailedError as error:
             logger.warning("MIC-opvraag bij de leverancier mislukt: %s", error)

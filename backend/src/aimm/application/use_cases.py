@@ -143,6 +143,7 @@ from aimm.evidence.contracts import (
     ReportSearchRequest,
     ReportsStatus,
     RowWait,
+    SearchUnavailableError,
     Snapshot,
     SnapshotCurrency,
     SnapshotMade,
@@ -293,18 +294,14 @@ def create_security(open_securities: OpenSecurities, request: CreateSecurity) ->
         return securities.create_security(request)
 
 
-class SearchUnavailableError(Exception):
-    """Zoeken bij de leverancier is niet ingesteld (geen sleutel); handmatig invoeren kan wel."""
-
-
-def search_securities(search: SearchPort | None, query: str) -> list[InstrumentMatch]:
+def search_securities(
+    search: SearchPort | None, query: str, exchange: str | None = None
+) -> list[InstrumentMatch]:
     """Een voorstel voor het aanmaakformulier: één leveranciersrequest, geen transactie of opslag.
 
-    Een ongeldige zoekterm geeft InvalidSearchQueryError zonder request.
+    Een ongeldige zoekterm of beurs geeft InvalidSearchQueryError zonder request.
     """
-    if search is None:
-        raise SearchUnavailableError
-    return search_instruments(search, query)
+    return search_instruments(search, query, exchange)
 
 
 def get_listing_mic(provider: EodhdPort | None, code: str) -> str:

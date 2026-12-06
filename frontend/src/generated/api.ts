@@ -82,6 +82,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/search/exchanges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Search Exchanges
+         * @description Geeft de beschikbare beursfilters zonder leveranciersrequest.
+         */
+        get: operations["list_search_exchanges_api_v1_securities_search_exchanges_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/search/mic": {
         parameters: {
             query?: never;
@@ -3661,6 +3681,18 @@ export interface components {
             read_at: string | null;
             candidate: components["schemas"]["ReportCandidateResponse"] | null;
         };
+        /** SearchExchange */
+        SearchExchange: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
+        /** SearchExchangesResponse */
+        SearchExchangesResponse: {
+            /** Exchanges */
+            exchanges: components["schemas"]["SearchExchange"][];
+        };
         /** SecurityResponse */
         SecurityResponse: {
             /**
@@ -4205,6 +4237,7 @@ export interface operations {
         parameters: {
             query: {
                 q: string;
+                exchange?: string | null;
             };
             header?: never;
             path?: never;
@@ -4235,7 +4268,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Zoekterm leeg, korter dan 2 of langer dan 100 tekens */
+            /** @description Ongeldige beurscode of zoekterm (verwacht 2 tot 100 tekens) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4251,6 +4284,40 @@ export interface operations {
             };
             /** @description Zoeken is niet ingesteld (geen leverancierssleutel) */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_search_exchanges_api_v1_securities_search_exchanges_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchExchangesResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
