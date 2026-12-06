@@ -1,7 +1,7 @@
 # Codex-fout zonder oorzaak: "exitcode 1"
 
 **Doel:** een mislukte Codex-beurt noemt de oorzaak die de CLI zelf meldt, bij elke Codex-poort.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Gebruik de bestaande
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes). Gebruik de bestaande
 Codex-adapter en haar redenen. Er komt geen nieuwe controle bij.
 **Vastgelegd:** 6 december 2026 (besluit Erwin: "Bugfix en spec 2"). Ingekort uit de eerdere
 versie, die ook passages per document groepeerde. De crash zelf lost de voorbewerking van
@@ -138,3 +138,57 @@ Dit vervangt het gevolg uit de vorige ronde: een 401 in `(code …)` telt nu wé
 R2-F1. De test verwacht "de Codex-login is ongeldig of verlopen". Dat dit geval zonder dit herstel
 faalt, is beredeneerd, niet gedraaid. `ruff format`, `ruff check` en `mypy` slagen op beide
 bestanden; tests zijn in deze stap niet gedraaid.
+
+<!-- promptmanager-loop-run-trace run=339 -->
+### Runspoor looprun #339
+
+Dit runspoor vat het opgeslagen bewijs van looprun #339 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 339
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-339-codex-melding-zichtbaar` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `34b2ce40f239`, spec `e6be6d293b6a`
+
+#### Release
+
+- Releasecommit: `70b6fe6e7952`
+- Mergecommit: `dc02cf8cc022`
+- Gedeployde commit: `dc02cf8cc022`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`
+- Testdienst hergebruikt van item #6265 (basis `442c81a92be4`): geen
+- Opdracht `sh scripts/check.sh 442c81a92be4c8b1ebc5533bbdd53a90223f6ed0`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `34b2ce40f239`, spec `e6be6d293b6a`
+- Eerdere controlerondes: 2
+
+#### Hoofdbranch
+
+- Hoofdbranch `733a18128958` samengevoegd na de acceptatie: merge `70b6fe6e7952`
+- Controles op het samengevoegde resultaat (item #6285): uitkomst green; deze controles gaven de geaccepteerde release vrij
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `2f928ba293ac`, spec `e6be6d293b6a`, bevindingen: 2
+  - hoog: Bij de lengtefout uit het rapport met 'data: {"input":"failed: documenttekst"}' zoekt '\_cli\_error' het laatste 'failed: ' voordat het de ingesloten data afsnijdt, waardoor bij ASML → Analyse → Opnieuw opstellen een fragment uit de documenttekst op de foutkaart verschijnt terwijl daar alleen de fout…
+  - hoog: Bij dezelfde lengtefout met 'data: {"input":"1401"}' ziet '\_answer' de deelreeks '401' in stderr aan voor een authenticatiefout, waardoor de foutkaart een ongeldige of verlopen login meldt terwijl die de overschreden invoerlimiet hoort te noemen.
+  - Tegelijk met de controles (item #6253): controles green in 34 s, review in 62 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `47eb8baf4933`, spec `e6be6d293b6a`, bevindingen: 1
+  - hoog: De herstelwijziging verwijdert '(code 401)' vóór de logincontrole, waardoor 'reading' bij exit 1, lege stdout en stderr 'Error: turn/start: turn/start failed: Unauthorized (code 401), data: {}' de reden 'de Codex CLI meldde een fout (exitcode 1): Unauthorized' teruggeeft, terwijl het rapport voor e…
+  - Tegelijk met de controles (item #6265): controles green in 21 s, review in 46 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `34b2ce40f239`, spec `e6be6d293b6a`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #6276): controles green in 19 s, review in 65 s
+
+#### Acceptatieproeven
+
+- Versie `70fbebfac766`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-06 15:17:48: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

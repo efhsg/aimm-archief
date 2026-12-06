@@ -144,7 +144,7 @@ houdt niets tegen; het dode restje gaat mee in 09).
 
 Aanleiding: de eerste analyse van ASML mislukt; de vraag is 1.174.634 tekens en Codex neemt er 1.048.576. Meting op de 32 documenten van ASML en Ahold (6 december): HTML-passages zijn snippers (asml-20251231: 23.585 passages van gemiddeld 59 tekens); lagen 1–2 brengen dat naar 466 passages en de documenttekst met kader van 24,5 naar 14,0 mln tekens, met alle 193 gelezen cijfers behouden; secties (laag 3) laten cijfers lezen bij jaarverslagen met ongeveer een derde van de tekst beginnen, 186 van 193 cijfers staan daarin. Volgorde besloten door Erwin.
 
-- [ ] **Bugfix — Codex-melding zichtbaar.** Een mislukte Codex-beurt noemt de foutzin van de CLI in plaats van alleen de exitcode. [Rapport](../.ai/bugfix/codex-melding-zichtbaar/report.md)
+- [ ] **Bugfix — Codex-melding zichtbaar.** Een mislukte Codex-beurt noemt de foutzin van de CLI in plaats van alleen de exitcode. [Rapport](../.ai/bugfix/.archive/codex-melding-zichtbaar/report.md)
 - [ ] **Eén bron voor begrippen (48).** De naam van een begrip staat in de catalogus en gaat gegenereerd naar de frontend; `MARKTNAMEN` vervalt; de leesbehoefte kan alleen catalogusbegrippen noemen. [Spec](../.ai/features/48-een-bron-voor-begrippen/spec.md)
 - [ ] **Voorbewerking van documenten, lagen 1–2.** Snippers samenvoegen, verborgen XBRL overslaan, witruimte en herhaalde koppen weg; bestaande documenten opnieuw uitlezen. Lost de crash van ASML structureel op. Spec nog te schrijven.
 - [ ] **Extractiemodule met secties en leesvolgorde.** `FigureReader` wordt de extractieservice; secties uit bladwijzers, iXBRL of model; eerst de relevante secties, de rest alleen voor wat ontbreekt. Spec nog te schrijven.
