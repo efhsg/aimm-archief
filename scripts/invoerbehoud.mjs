@@ -324,6 +324,8 @@ async function listingChoice(page) {
   ] };
   const exchanges = matches[0].listings.map(({ exchange_code, exchange_name }) =>
     ({ code: exchange_code, name: exchange_name }));
+  const firstExchangeResponse = Promise.withResolvers();
+  const retryExchangeResponse = Promise.withResolvers();
   let exchangeListAttempts = 0;
   const searches = [];
   let unlocks = 0;
@@ -361,8 +363,12 @@ async function listingChoice(page) {
     if (!unlocks) return route.fulfill({ status: 401, json: { detail: "Niet ontgrendeld" } });
     if (path === "/api/v1/securities" && method === "GET") return route.fulfill({ json: [] });
     if (path === "/api/v1/securities/search/exchanges") {
-      if (++exchangeListAttempts === 1) return route.fulfill({ status: 503,
-        json: { detail: "Beurzenlijst tijdelijk onbereikbaar." } });
+      exchangeListAttempts++;
+      if (exchangeListAttempts === 1) {
+        await firstExchangeResponse.promise;
+        return route.fulfill({ status: 503, json: { detail: "Beurzenlijst tijdelijk onbereikbaar." } });
+      }
+      if (exchangeListAttempts === 2) await retryExchangeResponse.promise;
       return route.fulfill({ json: { exchanges } });
     }
     if (path === "/api/v1/securities/search") {
@@ -489,16 +495,36 @@ async function listingChoice(page) {
   const query = main.getByLabel("Zoek op naam, ticker of ISIN");
   const search = main.getByRole("button", { name: "Zoeken" });
   const alert = main.getByRole("alert");
-  const exchange = main.getByLabel("Beurs", { exact: true });
+  const exchange = main.getByRole("combobox", { name: "Beurs", exact: true });
+  const exchangeLoading = main.getByRole("status").filter({ hasText: "Beurzenlijst laden…" });
   const exchangeFailure = alert.filter({ hasText: "De beurzenlijst kon niet worden geladen." });
+  try {
+    await expect(exchangeLoading).toBeVisible(timeout);
+    await expect(exchange).toHaveValue("");
+    await expect(search).toBeEnabled();
+  } finally {
+    firstExchangeResponse.resolve();
+  }
   await expect(exchangeFailure).toBeVisible(timeout);
+  await expect(exchangeLoading).toBeHidden();
   await expect(exchange).toHaveValue("");
   await query.fill("ASML");
   await search.click();
   await expect(main.getByRole("radio", { name: /ASML, Euronext Amsterdam/ })).toBeVisible(timeout);
   expect(searches).toEqual([{ q: "ASML", exchange: null }]);
   await exchangeFailure.getByRole("button", { name: "Opnieuw proberen" }).click();
+  try {
+    await expect(exchangeLoading).toBeVisible(timeout);
+    await expect(exchange).toHaveValue("");
+    await query.fill("Microsoft");
+    await search.click();
+    await expect(main.getByRole("radio", { name: /MSFT, Verenigde Staten/ })).toBeVisible(timeout);
+    expect(searches.at(-1)).toEqual({ q: "Microsoft", exchange: null });
+  } finally {
+    retryExchangeResponse.resolve();
+  }
   await expect(exchange.locator("option")).toHaveText(["Alle beurzen", ...exchanges.map(({ name }) => name)], timeout);
+  await expect(exchangeLoading).toBeHidden();
   await expect(exchangeFailure).toHaveCount(0, timeout);
 
   await query.fill("Geen sleutel");

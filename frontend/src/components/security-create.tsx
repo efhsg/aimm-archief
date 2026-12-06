@@ -19,6 +19,8 @@ type Identifier = { provider: string; code: string };
 const SHARE_CLASSES = ["Gewoon", "Preferent", "Klasse A", "Klasse B", "Certificaat"] as const;
 
 type Search = { status: "idle" | "searching" | "results" | "empty" } | { status: "error"; message: string };
+type ExchangeList = { status: "loading" } | { status: "ready"; items: SearchExchange[] } |
+  { status: "error"; message: string };
 
 const regions = new Intl.DisplayNames("nl", { type: "region" });
 
@@ -238,32 +240,30 @@ function SecuritySearch({ active, disabled, chosen, fields, status, onChoose, on
   const [results, setResults] = useState<{ matches: InstrumentMatch[]; round: number; searchedExchangeName?: string }>({
     matches: [], round: 0,
   });
-  const [exchanges, setExchanges] = useState<SearchExchange[]>([]);
-  const [exchangeError, setExchangeError] = useState<string | null>(null);
-  const [exchangeAttempt, setExchangeAttempt] = useState(0);
+  const [exchangeList, setExchangeList] = useState<ExchangeList>({ status: "loading" });
+  const loadingExchanges = exchangeList.status === "loading";
+  const exchanges = exchangeList.status === "ready" ? exchangeList.items : [];
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
-    if (!active) return;
+    if (!active || !loadingExchanges) return;
     const controller = new AbortController();
     listSearchExchanges(controller.signal).then(
       (items) => {
         if (controller.signal.aborted) return;
-        setExchanges(items);
-        setExchangeError(null);
+        setExchangeList({ status: "ready", items });
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(error)) {
           onLocked();
         } else {
-          setExchanges([]);
-          setExchangeError(errorMessage(error));
+          setExchangeList({ status: "error", message: errorMessage(error) });
         }
       },
     );
     return () => controller.abort();
-  }, [active, exchangeAttempt, onLocked]);
+  }, [active, loadingExchanges, onLocked]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -297,16 +297,19 @@ function SecuritySearch({ active, disabled, chosen, fields, status, onChoose, on
     <div className="card-b">
     <form role="search" onSubmit={submit} className="form-row security-search">
       <label className="stack">Zoek op naam, ticker of ISIN<input name="q" type="search" required minLength={2} maxLength={100} /></label>
-      <label className="stack search-exchange">Beurs<select name="exchange" defaultValue="">
-        <option value="">Alle beurzen</option>
-        {exchanges.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
-      </select></label>
+      <label className="stack search-exchange">
+        <span id="search-exchange-label">Beurs</span>
+        <select name="exchange" aria-labelledby="search-exchange-label" defaultValue="">
+          <option value="">Alle beurzen</option>
+          {exchanges.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+        </select>
+      </label>
       <button type="submit" disabled={disabled || search.status === "searching"}>Zoeken</button>
     </form>
-    {exchangeError && <LoadError onRetry={() => {
-      setExchangeError(null);
-      setExchangeAttempt((attempt) => attempt + 1);
-    }}>De beurzenlijst kon niet worden geladen. {exchangeError}</LoadError>}
+    {loadingExchanges && <Loading>Beurzenlijst laden…</Loading>}
+    {exchangeList.status === "error" && <LoadError onRetry={() => setExchangeList({ status: "loading" })}>
+      De beurzenlijst kon niet worden geladen. {exchangeList.message}
+    </LoadError>}
     <p className="muted">AIMM zoekt bij EODHD. De notering die je kiest, bepaalt de koersen.</p>
     {(!chosen || (search.status === "error" && !fields)) && <p>Staat de juiste notering er niet bij? <button type="button" className="link" disabled={disabled}
       onClick={onManual}>Gegevens zelf invullen</button></p>}
