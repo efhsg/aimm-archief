@@ -14,7 +14,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | Pad | Inhoud |
 |---|---|
 | `backend/` | FastAPI, SQLAlchemy, Alembic; `aimm.securities`, `aimm.backups`, `aimm.evidence` en `aimm.equity_intelligence` (modules) en `aimm.application` (HTTP, toegang, CLI, samenstelling) |
-| `frontend/` | Next.js App Router; `src/lib/api-client.ts` is de enige API-client, `src/generated/` komt uit OpenAPI |
+| `frontend/` | Next.js App Router. `src/lib/api-client.ts` is de enige API-client en `src/generated/` bevat het OpenAPI-schema, de API-typen en de begripsnamen uit de catalogus. |
 | `docker/` | Dockerfiles (`tooling`-, `lockcheck`-, `app`-, `test`- en `e2e`-stage; `db.Dockerfile` met de stages `db` en `backup`), `setup-env.sh`, `db-init.sh` (databaserollen), `backup.sh` (back-updienst) en `eodhd-search.env` (leverancierssleutel naar `api`, alleen als `.env` er een heeft) |
 | `scripts/check.sh` | Laag 1 in één commando, ook in CI; controleert ook dat elk verify-script in `verify-select.sh` staat |
 | `scripts/test-databases.sh` | Maakt ontbrekende werkerdatabases van de parallelle integratietests op een bestaand volume ([Integratietests](#integratietests)) |
@@ -1455,9 +1455,10 @@ gebruiker door de fixture) slagen alleen met `AIMM_DB_TEST_AS_APP=1`: alleen dan
 `aimm_test` lid van `aimm_app`, met `INHERIT FALSE`, `ADMIN FALSE` en `SET TRUE`
 ([Opbouw](#opbouw), Databaserollen).
 
-Na een API-wijziging: `sh scripts/api-types.sh` genereert `frontend/src/generated/`
-opnieuw (OpenAPI-export zonder database of sleutel, daarna openapi-typescript). Bewerk
-die bestanden niet met de hand; `sh scripts/api-types.sh --check` faalt bij drift.
+Na een API- of cataloguswijziging genereert `sh scripts/api-types.sh`
+`frontend/src/generated/` opnieuw. Het exporteert OpenAPI en de begripsnamen zonder
+database of sleutel en leidt de typen af met openapi-typescript. Bewerk die bestanden
+nooit met de hand. `sh scripts/api-types.sh --check` faalt bij drift.
 
 ## Configuratie
 

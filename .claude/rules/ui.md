@@ -53,9 +53,9 @@ oorspronkelijke uitwerking staat in de gearchiveerde
 - **Geen ruwe API-waarden op het scherm**: geen ISO-tijdstempels, Engelse statuswaarden
   (`published`) of UUID's in de gewone weergave. Vertaal ze naar Nederlandse tekst; een
   technisch ID hoort alleen bij Gegevens.
-- **Begripsnamen in het Nederlands** in Te doen, Bevestiging, Snapshots en Analyse ("Resultaat voor
-  belasting", niet `resultaat_voor_belasting`), via de ene tabel `conceptName` in
-  `frontend/src/components/dossier-overview.tsx`. Een onbekende sleutel blijft zichtbaar als sleutel.
+- **Begripsnamen in het Nederlands** komen voor catalogusbegrippen uit de Evidence-catalogus,
+  via `frontend/src/generated/begrippen.json`. Voor andere termen levert `conceptName` in
+  `frontend/src/components/dossier-overview.tsx` de naam. Een onbekende sleutel blijft zichtbaar als sleutel.
 - **Nederlandse termen, één woord per begrip**: menunaam en paginatitel gelijk; bestaande
   meldingen blijven letterlijk, omdat tests en scripts erop steunen. Nieuwe teksten volgen de
   woordenlijst hieronder; een bestaande afwijking verandert alleen binnen een opdracht die dat

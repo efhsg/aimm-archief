@@ -32,8 +32,8 @@ from aimm.application.eerste_analyse_voortgang import (
     medianen,
     verwachting,
 )
-from aimm.application.marktimport_contracts import MARKTNAMEN
 from aimm.application.use_cases import Dossier, OpenDossier
+from aimm.evidence.api import concepts
 from aimm.evidence.contracts import Snapshot
 
 
@@ -374,9 +374,10 @@ def _invoer(
             raise ValueError(weigering)
         ontbrekend = dossier.evidence.missing_snapshot_market_concepts(snapshot)
         if ontbrekend:
+            namen = {concept.key: concept.name for concept in concepts()}
             raise ValueError(
                 "Marktgegevens ontbreken: "
-                + ", ".join(MARKTNAMEN[c.key] for c in ontbrekend)
+                + ", ".join(namen[c.key] for c in ontbrekend)
                 + ". Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
             )
         profiel = dossier.analytics.profiel()

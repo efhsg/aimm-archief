@@ -359,6 +359,7 @@ class Concept:
     catalogus kent geen vaste valuta (besluit valuta)."""
 
     key: str
+    name: str
     definition: str
     unit: Unit
     periods: PeriodRequirement

@@ -5,14 +5,6 @@ from datetime import date, datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
-MARKTNAMEN = {
-    "risicovrije_rente": "Risicovrije rente",
-    "erp": "ERP",
-    "impliciet_indexrendement": "Indexrendement",
-    "wettelijk_belastingtarief": "Belastingtarief",
-    "ongeleverde_sectorbeta": "Sectorbèta",
-}
-
 
 @dataclass(frozen=True, slots=True)
 class MarktImportTaak:
