@@ -222,7 +222,9 @@ from aimm.evidence.contracts import (
     ReportSearchRequest,
     RowWait,
     Ruling,
+    SearchExchange,
     SearchFailedError,
+    SearchUnavailableError,
     Snapshot,
     SnapshotCurrency,
     SnapshotMade,
@@ -284,7 +286,7 @@ class EodhdPort(Protocol):
 
 
 class SearchPort(Protocol):
-    def search(self, query: str) -> ProviderResponse:
+    def search(self, query: str, exchange: str | None = None) -> ProviderResponse:
         """Precies één zoekrequest; fouten komen terug in het antwoord, niet als uitzondering."""
         ...
 
@@ -877,14 +879,25 @@ def passage_term(raw: str) -> str:
     return term
 
 
-def search_instruments(provider: SearchPort, raw_query: str) -> list[InstrumentMatch]:
+def search_exchanges() -> list[SearchExchange]:
+    """De ondersteunde beursfilters, in volgorde van de keuzelijst."""
+    return [SearchExchange(code, name) for code, name in _EXCHANGE_NAME.items()]
+
+
+def search_instruments(
+    provider: SearchPort | None, raw_query: str, exchange: str | None = None
+) -> list[InstrumentMatch]:
     """Eén zoekrequest; gewone aandelen per ISIN, in volgorde van het antwoord.
 
     Elke leverancierscode staat één keer per ISIN; bij een dubbele treffer blijft de
     primaire, anders de eerste. Een ongeldige zoekterm doet geen request. Een fout of
     onleesbaar antwoord geeft SearchFailedError met een vaste melding. Slaat niets op.
     """
-    response = provider.search(search_query(raw_query))
+    if exchange is not None and exchange not in _EXCHANGE_NAME:
+        raise InvalidSearchQueryError("Kies een geldige beurs.")
+    if provider is None:
+        raise SearchUnavailableError
+    response = provider.search(search_query(raw_query), exchange)
     if response.body is None:
         raise SearchFailedError(response.error or "geen antwoord van de leverancier")
     if response.http_status != _HTTP_OK:

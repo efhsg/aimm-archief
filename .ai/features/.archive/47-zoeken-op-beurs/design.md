@@ -1,6 +1,6 @@
 # Design zoeken op beurs
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en
 tekst. Canvas "Dossier inrichten – herontwerp":
 [Nieuw aandeel](https://claude.ai/artifact/43cjhGPasWzCizNYyb5eNt#artboard-NieuwAandeel) en
 [zoeken op één beurs](https://claude.ai/artifact/43cjhGPasWzCizNYyb5eNt#artboard-NieuwAandeelBeurs).

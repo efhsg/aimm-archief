@@ -1085,8 +1085,18 @@ class InstrumentMatch:
     listings: tuple[ListingProposal, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class SearchExchange:
+    code: str
+    name: str
+
+
 class InvalidSearchQueryError(ValueError):
-    """De zoekterm is leeg, te kort of te lang; er is geen request gedaan."""
+    """De zoekterm of beurscode is ongeldig; er is geen request gedaan."""
+
+
+class SearchUnavailableError(Exception):
+    """Zoeken bij de leverancier is niet ingesteld (geen sleutel)."""
 
 
 class SearchFailedError(Exception):

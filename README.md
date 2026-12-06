@@ -416,6 +416,10 @@ leveranciersrequest (`search/<term>`, `type=stock`, hoogstens 50 treffers) via
 `GET /api/v1/securities/search?q=<term>`, na ontgrendelen. De zoekterm is na trimmen 2 tot
 en met 100 tekens; anders volgt 422 zonder request.
 
+Kies bij **Beurs** een beurs om direct haar notering te zien, ook als die daar niet
+primair is. **Alle beurzen** is de standaard. Een beurskeuze gaat als `exchange` mee
+in dezelfde zoekopdracht, bijvoorbeeld `exchange=AS` voor Euronext Amsterdam.
+
 **Notering kiezen** toont alleen gewone aandelen, per ISIN gegroepeerd in de volgorde
 van de API, met naam, ISIN en land. Een ADR heeft een eigen ISIN en dus een eigen groep. Per
 notering staan beurs (naam, beurscode en MIC), ticker en de laatste slotkoers met valuta en

@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useLock } from "@/components/lock-state";
-import { formatAmount, formatDate, Loading } from "@/components/ui";
+import { formatAmount, formatDate, LoadError, Loading } from "@/components/ui";
 import { UnlockForm } from "@/components/unlock-form";
 import {
-  createSecurity, errorMessage, getListingMic, isUnauthorized, listSecurities, searchSecurities,
-  type CreateSecurityRequest, type InstrumentMatch, type ListingProposal,
+  createSecurity, errorMessage, getListingMic, isUnauthorized, listSearchExchanges, listSecurities, searchSecurities,
+  type CreateSecurityRequest, type InstrumentMatch, type ListingProposal, type SearchExchange,
 } from "@/lib/api-client";
 
 // De gekozen notering: de beginwaarden van het formulier, daarna gewoon wijzigbaar.
@@ -19,6 +19,8 @@ type Identifier = { provider: string; code: string };
 const SHARE_CLASSES = ["Gewoon", "Preferent", "Klasse A", "Klasse B", "Certificaat"] as const;
 
 type Search = { status: "idle" | "searching" | "results" | "empty" } | { status: "error"; message: string };
+type ExchangeList = { status: "loading" } | { status: "ready"; items: SearchExchange[] } |
+  { status: "error"; message: string };
 
 const regions = new Intl.DisplayNames("nl", { type: "region" });
 
@@ -161,7 +163,7 @@ export function SecurityCreate() {
       <nav aria-label="Kruimelpad" className="breadcrumb"><ol><li><Link href="/">Aandelen</Link></li>
         <li aria-current="page">Nieuw aandeel</li></ol></nav>
       <div className="page-head"><h1>Nieuw aandeel</h1></div>
-      <SecuritySearch disabled={saving} chosen={choice} fields={fields} status={status}
+      <SecuritySearch active={!locked && checked} disabled={saving} chosen={choice} fields={fields} status={status}
         onChoose={choose} onClearChoice={clearChoice} onManual={() => {
           openFields();
           requestAnimationFrame(() => heading.current?.focus());
@@ -223,7 +225,8 @@ function ProviderIdentifier({ identifier, onChange, validFrom }: {
 }
 
 // Zoeken bij de leverancier: alleen een klik of Enter doet één request; typen doet niets.
-function SecuritySearch({ disabled, chosen, fields, status, onChoose, onClearChoice, onManual, onLocked }: {
+function SecuritySearch({ active, disabled, chosen, fields, status, onChoose, onClearChoice, onManual, onLocked }: {
+  active: boolean;
   disabled: boolean;
   chosen: Choice | null;
   fields: boolean;
@@ -234,19 +237,45 @@ function SecuritySearch({ disabled, chosen, fields, status, onChoose, onClearCho
   onLocked: () => void;
 }) {
   const [search, setSearch] = useState<Search>({ status: "idle" });
-  const [results, setResults] = useState<{ matches: InstrumentMatch[]; round: number }>({ matches: [], round: 0 });
+  const [results, setResults] = useState<{ matches: InstrumentMatch[]; round: number; searchedExchangeName?: string }>({
+    matches: [], round: 0,
+  });
+  const [exchangeList, setExchangeList] = useState<ExchangeList>({ status: "loading" });
+  const loadingExchanges = exchangeList.status === "loading";
+  const exchanges = exchangeList.status === "ready" ? exchangeList.items : [];
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    if (!active || !loadingExchanges) return;
+    const controller = new AbortController();
+    listSearchExchanges(controller.signal).then(
+      (items) => {
+        if (controller.signal.aborted) return;
+        setExchangeList({ status: "ready", items });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isUnauthorized(error)) {
+          onLocked();
+        } else {
+          setExchangeList({ status: "error", message: errorMessage(error) });
+        }
+      },
+    );
+    return () => controller.abort();
+  }, [active, loadingExchanges, onLocked]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (search.status === "searching") return;
-    const query = String(new FormData(event.currentTarget).get("q") ?? "");
+    const data = new FormData(event.currentTarget);
+    const query = String(data.get("q") ?? "");
+    const exchange = exchanges.find(({ code }) => code === data.get("exchange"));
     const controller = new AbortController();
     pending.current = controller;
     setSearch({ status: "searching" });
     try {
-      const matches = await searchSecurities(query, controller.signal);
+      const matches = await searchSecurities(query, controller.signal, exchange?.code);
       if (controller.signal.aborted) return;
       if (chosen) {
         const key = choiceKey(chosen.match, chosen.listing);
@@ -254,7 +283,7 @@ function SecuritySearch({ disabled, chosen, fields, status, onChoose, onClearCho
           onClearChoice();
         }
       }
-      setResults(({ round }) => ({ matches, round: round + 1 }));
+      setResults(({ round }) => ({ matches, round: round + 1, searchedExchangeName: exchange?.name }));
       setSearch({ status: matches.length ? "results" : "empty" });
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -266,10 +295,21 @@ function SecuritySearch({ disabled, chosen, fields, status, onChoose, onClearCho
   return <section aria-labelledby="create-search-heading" className="card">
     <div className="card-h"><h2 id="create-search-heading">Notering kiezen</h2></div>
     <div className="card-b">
-    <form role="search" onSubmit={submit} className="form-row">
+    <form role="search" onSubmit={submit} className="form-row security-search">
       <label className="stack">Zoek op naam, ticker of ISIN<input name="q" type="search" required minLength={2} maxLength={100} /></label>
+      <label className="stack search-exchange">
+        <span id="search-exchange-label">Beurs</span>
+        <select name="exchange" aria-labelledby="search-exchange-label" defaultValue="">
+          <option value="">Alle beurzen</option>
+          {exchanges.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+        </select>
+      </label>
       <button type="submit" disabled={disabled || search.status === "searching"}>Zoeken</button>
     </form>
+    {loadingExchanges && <Loading>Beurzenlijst laden…</Loading>}
+    {exchangeList.status === "error" && <LoadError onRetry={() => setExchangeList({ status: "loading" })}>
+      De beurzenlijst kon niet worden geladen. {exchangeList.message}
+    </LoadError>}
     <p className="muted">AIMM zoekt bij EODHD. De notering die je kiest, bepaalt de koersen.</p>
     {(!chosen || (search.status === "error" && !fields)) && <p>Staat de juiste notering er niet bij? <button type="button" className="link" disabled={disabled}
       onClick={onManual}>Gegevens zelf invullen</button></p>}
@@ -278,7 +318,8 @@ function SecuritySearch({ disabled, chosen, fields, status, onChoose, onClearCho
       ? "Vul het formulier hieronder handmatig in."
       : <>Kies <strong>Gegevens zelf invullen</strong> om de gegevens handmatig in te voeren.</>}</p>}
     {search.status === "empty" && <p role="status">Geen gewone aandelen gevonden.</p>}
-    {results.matches.length > 0 && <ListingChoice key={results.round} matches={results.matches} chosen={chosen}
+    {results.matches.length > 0 && <ListingChoice key={results.round} matches={results.matches}
+      searchedExchangeName={results.searchedExchangeName} chosen={chosen}
       disabled={disabled || search.status === "searching"} fields={fields} status={status}
       onChoose={onChoose} onManual={onManual} />}
     </div>
@@ -288,8 +329,9 @@ function SecuritySearch({ disabled, chosen, fields, status, onChoose, onClearCho
 }
 
 // Eén rondje over alle ondernemingen; niets vooraf gekozen.
-function ListingChoice({ matches, chosen, disabled, fields, status, onChoose, onManual }: {
+function ListingChoice({ matches, searchedExchangeName, chosen, disabled, fields, status, onChoose, onManual }: {
   matches: InstrumentMatch[];
+  searchedExchangeName?: string;
   chosen: Choice | null;
   disabled: boolean;
   fields: boolean;
@@ -300,12 +342,13 @@ function ListingChoice({ matches, chosen, disabled, fields, status, onChoose, on
   const picked = chosen ? choiceKey(chosen.match, chosen.listing) : "";
   const [problem, setProblem] = useState(false);
 
-  const count = matches.length === 1 ? "1 onderneming gevonden." : `${matches.length} ondernemingen gevonden.`;
+  const count = matches.length === 1 ? "1 onderneming" : `${matches.length} ondernemingen`;
+  const market = searchedExchangeName ? ` op ${searchedExchangeName}` : "";
   return <div className="listing-choice">
     <fieldset disabled={disabled}>
-      <legend>{count} Kies de notering waarvan AIMM koersen en cijfers importeert. Vergelijk beurs en laatste slotkoers.
+      <legend>{count} gevonden{market}. Kies de notering waarvan AIMM koersen en cijfers importeert. Vergelijk beurs en laatste slotkoers.
         Kies bij voorkeur de primaire notering.</legend>
-      {matches.map((match) => <MatchListings key={match.isin} match={match} picked={picked}
+      {matches.map((match) => <MatchListings key={match.isin} match={match} picked={picked} filtered={Boolean(searchedExchangeName)}
         onPick={(listing) => { onChoose(match, listing); setProblem(false); }} />)}
       {problem && <p role="alert">Kies eerst een notering.</p>}
       {chosen && status}
@@ -320,13 +363,14 @@ function ListingChoice({ matches, chosen, disabled, fields, status, onChoose, on
   </div>;
 }
 
-function MatchListings({ match, picked, onPick }: {
-  match: InstrumentMatch; picked: string; onPick: (listing: ListingProposal) => void;
+function MatchListings({ match, picked, filtered, onPick }: {
+  match: InstrumentMatch; picked: string; filtered: boolean; onPick: (listing: ListingProposal) => void;
 }) {
   const [open, setOpen] = useState(false);
   const name = match.name || "Naam onbekend";
   // Eerst de eerste primaire notering in API-volgorde (zonder primaire: de eerste) en de gekozen.
-  const first = match.listings.find((listing) => listing.primary) ?? match.listings[0];
+  const primary = match.listings.find((listing) => listing.primary);
+  const first = primary ?? match.listings[0];
   const shown = open ? match.listings
     : match.listings.filter((listing) => listing === first || choiceKey(match, listing) === picked);
   const hidden = match.listings.length - shown.length;
@@ -356,6 +400,7 @@ function MatchListings({ match, picked, onPick }: {
       </tbody>
     </table>
     </div>
+    {filtered && !primary && <p className="muted">Op deze beurs geen primaire notering. Andere beurzen: kies Alle beurzen.</p>}
     {(hidden > 0 || open) && <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
       {open ? "Andere noteringen verbergen" : hidden === 1 ? "1 andere notering tonen" : `${hidden} andere noteringen tonen`}
     </button>}

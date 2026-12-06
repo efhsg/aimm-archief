@@ -180,6 +180,22 @@
               "maxLength": 1000,
               "title": "Q"
             }
+          },
+          {
+            "name": "exchange",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exchange"
+            }
           }
         ],
         "responses": {
@@ -200,7 +216,7 @@
             "description": "Origin"
           },
           "422": {
-            "description": "Zoekterm leeg, korter dan 2 of langer dan 100 tekens"
+            "description": "Ongeldige beurscode of zoekterm (verwacht 2 tot 100 tekens)"
           },
           "502": {
             "description": "De leverancier gaf geen bruikbaar antwoord"
@@ -209,6 +225,39 @@
             "description": "Zoeken is niet ingesteld (geen leverancierssleutel)"
           }
         }
+      }
+    },
+    "/api/v1/securities/search/exchanges": {
+      "get": {
+        "summary": "List Search Exchanges",
+        "description": "Geeft de beschikbare beursfilters zonder leveranciersrequest.",
+        "operationId": "list_search_exchanges_api_v1_securities_search_exchanges_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchExchangesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ]
       }
     },
     "/api/v1/securities/search/mic": {
@@ -11293,6 +11342,40 @@
         ],
         "title": "RowWaitResponse",
         "description": "Waarop een open vereiste regel zonder documentwaarde wacht (alleen uitleg): `kind`,\nhet kalenderlabel, bij een document zijn ID, brontype en label (periode of bestandsnaam),\nbij `afgewezen` positie en reden, bij `lezen` wat het lezen tegenhoudt (`reason`), bij\n`geen_waarde` het moment van lezen en bij `ontbreekt` de laatste kandidaat."
+      },
+      "SearchExchange": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "SearchExchange"
+      },
+      "SearchExchangesResponse": {
+        "properties": {
+          "exchanges": {
+            "items": {
+              "$ref": "#/components/schemas/SearchExchange"
+            },
+            "type": "array",
+            "title": "Exchanges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "exchanges"
+        ],
+        "title": "SearchExchangesResponse"
       },
       "SecurityResponse": {
         "properties": {
