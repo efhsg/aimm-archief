@@ -69,7 +69,9 @@ Canonical-validatie §2 documenteert de bronbevindingen per begrip:
   `shortLongTermDebtTotal`, op de jaareinden alleen de jaarsectie), met bron E: een figure-run
   vraagt het niet, zodat een afgerond documentbedrag geen conflict geeft; de
   volledigheidscontrole leidt daaruit met `leaseverplichtingen` van dezelfde levering
-  `bruto_schuld_zonder_leases` af, zoals §3 die waarde bepaalt.
+  `bruto_schuld_zonder_leases` af, zoals §3 die waarde bepaalt. Op een boekjaareinde telt de
+  ESEF-waarde als EODHD's delen er binnen 0,5% mee overeenkomen en het getelde EODHD-totaal
+  meer afwijkt, anders blijft een afwijkend totaal met een melding tellen.
 
 - Geen kwartalen (sinds versie 17, kalender-weg): boekjaren komen uit ESEF en kwartalen worden
   niet opgeslagen. Resultatenrekening, kasstroom en vergelijkbare omzetgroei vragen alleen
