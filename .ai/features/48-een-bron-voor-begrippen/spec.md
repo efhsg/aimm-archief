@@ -64,7 +64,8 @@ staat met de hand alleen in `catalog.py`; `begrippen.json` is gegenereerd.
 
 - `CATALOG_VERSION` blijft 19. Documenten worden niet opnieuw gelezen. Dat klopt alleen zolang `name` in geen
   modelvraag, snapshot, fingerprint of volledigheidsuitkomst komt; zo blijft het.
-- Snapshots, waarnemingen, keuzes, analyses en de responses van de API veranderen niet.
+- Snapshots, waarnemingen en keuzes blijven gelijk, evenals de analyses zelf. In de API-responses wijzigen
+  uitsluitend de begripsnamen in de twee meldingen uit resultaat 4. Het API-schema blijft gelijk.
 - De schermnamen van catalogusbegrippen blijven letterlijk gelijk.
 - Geen migratie.
 
