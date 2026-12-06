@@ -114,3 +114,27 @@ beide bestanden slagen; tests zijn in deze stap niet gedraaid.
 Bij beide data-gevallen verwacht de test alleen de foutzin over de maximale lengte; vóór dit
 herstel zouden ze falen (beredeneerd, niet gedraaid). Bij het derde geval verwacht de test de loginmelding. `ruff format`,
 `ruff check` en `mypy` slagen op beide bestanden; tests zijn in deze stap niet gedraaid.
+
+### Herstelronde R2-F1
+
+**Geschonden regel:** "een 401 op stderr geeft de Codex-login is ongeldig of verlopen". De vorige
+ronde haalde ` (code …)` weg vóór de logincontrole. `Error: … failed: Unauthorized (code 401),
+data: {}` gaf daardoor "…(exitcode 1): Unauthorized" in plaats van de loginmelding.
+
+**Wijziging** (`backend/src/aimm/evidence/adapters/codex.py`):
+- `_cli_error` geeft nu de eigen tekst van de CLI uit de eerste `Error:`-regel: alles tot vóór
+  `, data:`, de `(code …)` inbegrepen.
+- `_answer` zoekt de 401 (als los getal) in die tekst, dus ook in `(code 401)`, maar niet in de
+  data.
+- De foutzin voor de reden komt uit dezelfde tekst: eerst tot vóór ` (code`, dan vanaf het laatste
+  `failed: `.
+- De data valt eerst weg, dus R1-F1 (`failed: ` in de data) en R1-F2 (`1401` in de data) blijven
+  opgelost.
+
+Dit vervangt het gevolg uit de vorige ronde: een 401 in `(code …)` telt nu wél als loginfout; een
+401 in de data nog steeds niet.
+
+**Bewijs:** `test_een_cli_fout_noemt_de_foutzin_van_stderr` heeft een nieuw geval met de stderr uit
+R2-F1. De test verwacht "de Codex-login is ongeldig of verlopen". Dat dit geval zonder dit herstel
+faalt, is beredeneerd, niet gedraaid. `ruff format`, `ruff check` en `mypy` slagen op beide
+bestanden; tests zijn in deze stap niet gedraaid.

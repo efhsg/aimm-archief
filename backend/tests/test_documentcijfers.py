@@ -480,9 +480,12 @@ def test_ma6_een_toolaanroep_ongeldige_json_of_cli_fout_geeft_een_reden(
             )
             for data in ('{"input":"failed: documenttekst"}', '{"input":"1401"}')
         ),
-        (
-            "Error: unexpected status 401 Unauthorized\n",
-            "de Codex-login is ongeldig of verlopen",
+        *(
+            (error, "de Codex-login is ongeldig of verlopen")
+            for error in (
+                "Error: unexpected status 401 Unauthorized\n",
+                "Error: turn/start: turn/start failed: Unauthorized (code 401), data: {}\n",
+            )
         ),
         ("", "de Codex CLI meldde een fout (exitcode 1)"),
     ],
