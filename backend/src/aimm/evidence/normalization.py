@@ -146,6 +146,12 @@ _SUBUNITS = {"GBX": "GBP", "GBp": "GBP", "ZAc": "ZAR"}
 _SUBUNIT = Decimal("0.01")
 
 
+def quote_subunit(raw: str) -> tuple[str, Decimal] | None:
+    """De hoofdvaluta en factor van een bekende koerseenheid."""
+    currency = _SUBUNITS.get(raw)
+    return (currency, _SUBUNIT) if currency is not None else None
+
+
 def _dividends(payload: object, listing_currency: str, quote_unit: Decimal) -> NormalizedFacts:
     # Een lege dividendlijst betekent bij EODHD meestal "niet gevonden" of een verkeerde
     # from-datum, niet "geen dividend" (canonical-validatie §3).
@@ -154,14 +160,15 @@ def _dividends(payload: object, listing_currency: str, quote_unit: Decimal) -> N
         where = f"div[{index}]"
         amount = _decimal(row, "unadjustedValue", where)
         currency = row.get("currency")
+        subunit = quote_subunit(currency) if isinstance(currency, str) else None
         if currency is None or currency == "":
             # Geen valuta in de levering: die van de notering in haar koerseenheid (een
             # pence-notering levert pence), nooit een standaardwaarde.
             currency = listing_currency
             amount = None if amount is None else amount * quote_unit
-        elif isinstance(currency, str) and currency in _SUBUNITS:
-            currency = _SUBUNITS[currency]
-            amount = None if amount is None else amount * _SUBUNIT
+        elif subunit is not None:
+            currency, factor = subunit
+            amount = None if amount is None else amount * factor
         if not isinstance(currency, str) or not _CURRENCY.fullmatch(currency):
             raise InvalidDeliveryError(f"{where}.currency: verwacht een ISO 4217-code")
         period = row.get("period")

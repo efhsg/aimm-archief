@@ -429,13 +429,19 @@ een samenvatting. **Gegevens wijzigen** opent de velden; pas **Aandeel aanmaken*
 via de gewone validatie. Zoeken slaat niets op.
 
 De aandelenklasse begint op **Gewoon**; kies zelf een andere bij een preferent aandeel of
-certificaat, want ook die kan bij de leverancier als `Common Stock` terugkomen. Ontbreekt na
-de keuze een verplicht gegeven, dan staan de velden direct open: de MIC bij een beurscode
-buiten de vaste tabel (`AS`, `BR`, `PA`, `LSE`, `XETRA`, `F`, `STU`; `US` wijst niet op één
-beurs), en valuta en koerseenheid bij een code die geen ISO 4217 is, zoals `GBX`.
-**Gegevens zelf invullen** onder het zoekveld opent lege velden. Zonder sleutel (503) of bij
-een fout of onleesbaar antwoord van de leverancier (502) meldt het zoekvak dat en staan de
-velden open.
+certificaat, want ook die kan bij de leverancier als `Common Stock` terugkomen. Voor `GBX`,
+`GBp` en `ZAc` vult AIMM de hoofdvaluta in met koerseenheid 0,01. Ontbreekt de naam, valuta
+of koerseenheid, dan staan de velden direct open.
+
+Voor beurscodes met één bekende MIC vult AIMM de MIC in. Bij een ontbrekende MIC, zoals bij
+`MSFT.US`, staat in de samenvatting ‘MIC volgt bij aanmaken’. **Aandeel aanmaken** vraagt de
+MIC dan op bij EODHD via `GET /api/v1/securities/search/mic?code=<code>` en stuurt die mee
+bij het opslaan. Als de opvraag mislukt, opent AIMM de velden met de foutmelding en de focus
+op **Beurs (MIC)**. De andere waarden blijven ingevuld.
+
+**Gegevens zelf invullen** onder het zoekveld opent lege velden. Zonder EODHD-code is de
+MIC verplicht. Zonder sleutel (503) of bij een fout of onleesbaar antwoord van de
+leverancier (502) meldt het zoekvak dat en staan de velden open.
 
 ## Rapportage-identiteit op de dossierpagina
 

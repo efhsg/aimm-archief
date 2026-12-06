@@ -8,6 +8,7 @@ import json
 import logging
 from decimal import Decimal
 from urllib.error import URLError
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -26,6 +27,7 @@ _LEVERANCIERSSLEUTEL = "synthetische-zoeksleutel"
 _KEY = "d" * 64
 _UNREACHABLE = Settings(database_url="postgresql+psycopg://aimm:x@127.0.0.1:1/aimm")
 _SEARCH = "/api/v1/securities/search"
+_MIC = f"{_SEARCH}/mic"
 # Synthetisch, in de vorm van EODHD `search/{query}`; geen leveranciersdata.
 _ANSWER = [
     {"Code": "0VBD", "Exchange": "LSE", "Name": "Voorbeeld NV", "Type": "Common Stock",
@@ -66,9 +68,9 @@ def _provider(fake: FakeSearch) -> EodhdClient:
 
 
 def _client(fake: FakeSearch | None) -> TestClient:
-    search = None if fake is None else _provider(fake)
+    provider = None if fake is None else _provider(fake)
     auth = AuthSettings(api_key=SecretStr(_KEY), web_origin="http://aimm-test.localhost:8504")
-    return TestClient(build_app(Runtime(_UNREACHABLE, search=search), auth))
+    return TestClient(build_app(Runtime(_UNREACHABLE, search=provider, importer=provider), auth))
 
 
 def _bearer() -> dict[str, str]:
@@ -122,6 +124,72 @@ def test_search_gives_exchange_name_and_last_close_per_listing() -> None:
     assert listing["previous_close_date"] == "2026-12-04"
     assert listing["close_currency"] == "EUR"
     assert len(fake.urls) == 1
+
+
+def test_search_proposes_main_currency_and_single_exchange_mic() -> None:
+    shell = {**_ASML, "Code": "SHEL", "Exchange": "LSE", "Currency": "GBX", "ISIN": "GB00BP6MXD84"}
+    novo = {**_ASML, "Code": "NOVO-B", "Exchange": "CO", "Currency": "DKK", "ISIN": "DK0062498333"}
+    fake = FakeSearch(body=json.dumps([shell, novo]).encode())
+
+    response = _client(fake).get(_SEARCH, params={"q": "Voorbeeld"}, headers=_bearer())
+
+    assert response.status_code == 200
+    shell_listing, novo_listing = (match["listings"][0] for match in response.json()["matches"])
+    assert shell_listing["mic"] == "XLON"
+    assert shell_listing["currency"] == "GBP"
+    assert Decimal(shell_listing["quote_unit"]) == Decimal("0.01")
+    assert shell_listing["close_currency"] == "GBX"
+    assert novo_listing["mic"] == "XCSE"
+    assert novo_listing["currency"] == "DKK"
+    assert Decimal(novo_listing["quote_unit"]) == Decimal(1)
+    assert novo_listing["exchange_name"] is None
+    assert len(fake.urls) == 1
+
+
+def test_search_leaves_ambiguous_mic_and_unknown_currency_open() -> None:
+    item = {**_ASML, "Exchange": "US", "Currency": "XYZ"}
+    fake = FakeSearch(body=json.dumps([item]).encode())
+
+    response = _client(fake).get(_SEARCH, params={"q": "ASML"}, headers=_bearer())
+
+    assert response.status_code == 200
+    [listing] = response.json()["matches"][0]["listings"]
+    assert listing["mic"] is None
+    assert listing["currency"] is None
+    assert listing["quote_unit"] is None
+    assert listing["close_currency"] == "XYZ"
+    assert len(fake.urls) == 1
+
+
+def test_listing_mic_uses_one_filtered_fundamentals_request_after_unlock() -> None:
+    fake = FakeSearch(body=b'"XNAS"')
+    client = _client(fake)
+
+    assert client.get(_MIC, params={"code": "MSFT.US"}).status_code == 401
+    assert not fake.urls
+    response = client.get(_MIC, params={"code": "MSFT.US"}, headers=_bearer())
+
+    assert response.status_code == 200
+    assert response.json() == {"mic": "XNAS"}
+    [url] = fake.urls
+    parsed = urlsplit(url)
+    assert parsed.path == "/api/v1.1/fundamentals/MSFT.US"
+    assert parse_qs(parsed.query)["filter"] == ["General::OperatingMIC"]
+
+
+def test_listing_mic_rejects_invalid_provider_value() -> None:
+    fake = FakeSearch(body=b'"NAS"')
+    response = _client(fake).get(_MIC, params={"code": "MSFT.US"}, headers=_bearer())
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "de leverancier gaf geen geldige MIC"}
+    assert len(fake.urls) == 1
+
+
+def test_listing_mic_requires_a_provider_key() -> None:
+    response = _client(None).get(_MIC, params={"code": "MSFT.US"}, headers=_bearer())
+
+    assert response.status_code == 503
 
 
 @pytest.mark.parametrize("close", [None, "1235", True, 0])

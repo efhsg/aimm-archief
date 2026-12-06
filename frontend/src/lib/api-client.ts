@@ -35,6 +35,7 @@ type FragmentPart = components["schemas"]["FragmentPartResponse"];
 type DocumentUrlRequest = components["schemas"]["DocumentUrlRequest"];
 export type InstrumentMatch = components["schemas"]["InstrumentMatch"];
 export type ListingProposal = components["schemas"]["ListingProposal"];
+type ListingMic = components["schemas"]["ListingMicResponse"];
 export type ReportingIdentitySearch = components["schemas"]["ReportingIdentitySearchResponse"];
 export type IdentityCandidate = components["schemas"]["IdentityCandidate"];
 export type ReportingListing = components["schemas"]["ReportingListing"];
@@ -109,8 +110,7 @@ async function httpError(response: Response, supplierRequest: boolean): Promise<
   if (status === 404) return new ApiError("http", "Niet gevonden.", status);
   if (status === 503) {
     if (!supplierRequest) return new ApiError("http", "De database is tijdelijk niet beschikbaar.", status);
-    // Import-503 beschrijft een leveranciersfout. Een afgebroken/onleesbaar antwoord
-    // blijft onzeker; de importflow moet eerst lokaal herlezen en de reeks stoppen.
+    // Bij een leveranciersopvraag beschrijft 503 de fout bij die opvraag.
     let body: unknown;
     try { body = await response.json(); }
     catch { return new ApiError("invalid-response", "De API gaf een onleesbaar antwoord.", status); }
@@ -155,7 +155,8 @@ async function request(
       credentials: "same-origin",
       signal: AbortSignal.any([signal, timeout]),
     });
-    if (!response.ok) throw await httpError(response, path.includes("/imports/"));
+    if (!response.ok) throw await httpError(response,
+      path.includes("/imports/") || path.startsWith("/api/v1/securities/search/mic?"));
     return response;
   } catch (error) {
     if (error instanceof ApiError || signal.aborted) throw error;
@@ -287,6 +288,13 @@ export async function searchSecurities(query: string, signal: AbortSignal): Prom
   }
   if (!isRecord(body) || !Array.isArray(body.matches)) throw unexpected();
   return body.matches.map(parseInstrumentMatch);
+}
+
+export async function getListingMic(code: string, signal: AbortSignal): Promise<ListingMic> {
+  const body = await requestJson(`/api/v1/securities/search/mic?code=${encodeURIComponent(code)}`, signal);
+  if (!isRecord(body) || typeof body.mic !== "string" ||
+      body.mic.length !== 4 || !/^[A-Z0-9]+$/.test(body.mic)) throw unexpected();
+  return { mic: body.mic };
 }
 
 function parseReportingIdentifier(value: unknown): ReportingIdentifier {

@@ -82,6 +82,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/search/mic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Listing Mic
+         * @description Vraagt de beurs van een EODHD-notering op; slaat niets op.
+         */
+        get: operations["get_listing_mic_api_v1_securities_search_mic_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}": {
         parameters: {
             query?: never;
@@ -2618,6 +2638,11 @@ export interface components {
             /** Provider Identifiers */
             provider_identifiers: components["schemas"]["ProviderIdentifier"][];
         };
+        /** ListingMicResponse */
+        ListingMicResponse: {
+            /** Mic */
+            mic: string;
+        };
         /**
          * ListingProposal
          * @description Een notering zoals voorgesteld; None waar de leverancier geen betrouwbaar gegeven levert.
@@ -4161,6 +4186,65 @@ export interface operations {
                 content?: never;
             };
             /** @description Zoeken is niet ingesteld (geen leverancierssleutel) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_listing_mic_api_v1_securities_search_mic_get: {
+        parameters: {
+            query: {
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingMicResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description De leverancier gaf geen bruikbare MIC */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Er is geen leverancierssleutel */
             503: {
                 headers: {
                     [name: string]: unknown;

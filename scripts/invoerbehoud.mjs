@@ -9,7 +9,8 @@
 //    verversing die één 503 krijgt;
 // 4. Nieuw aandeel (spec 42): handmatige invoer overleeft een zoekfout; daarna een niet-primaire
 //    notering uit synthetische zoekdata kiezen en aanmaken; de aanmaakaanvraag heeft alleen die
-//    notering met haar EODHD-code, geldig vanaf vandaag.
+//    notering met haar EODHD-code, geldig vanaf vandaag. Een US-notering vraagt haar MIC op
+//    vóór het aanmaken.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -294,7 +295,7 @@ async function rereading(page) {
 }
 
 // 4. Nieuw aandeel: handmatige invoer houdt een zoekfout (502) uit; daarna verstuurt Aandeel
-// aanmaken alleen de gekozen, niet-primaire notering.
+// aanmaken alleen de gekozen, niet-primaire notering en bij een US-notering de opgehaalde MIC.
 async function listingChoice(page) {
   const securityId = "33333333-3333-4333-8333-333333333333";
   const today = new Date().toISOString().slice(0, 10);
@@ -316,9 +317,11 @@ async function listingChoice(page) {
   ];
   let searches = 0;
   let unlocks = 0;
+  const saves = [];
   await page.route("**/api/v1/**", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    const method = route.request().method();
+    const request = route.request();
+    const { pathname: path, searchParams } = new URL(request.url());
+    const method = request.method();
     if (path === "/api/v1/auth/unlock" && method === "POST") {
       unlocks++;
       return route.fulfill({ status: 204 });
@@ -328,7 +331,12 @@ async function listingChoice(page) {
     if (path === "/api/v1/securities/search") return ++searches === 1
       ? route.fulfill({ status: 502, json: { detail: "De leverancier gaf geen bruikbaar antwoord." } })
       : route.fulfill({ json: { matches } });
+    if (path === "/api/v1/securities/search/mic" && method === "GET") {
+      saves.push(searchParams.get("code"));
+      return route.fulfill({ json: { mic: "XNAS" } });
+    }
     if (path === "/api/v1/securities" && method === "POST") {
+      saves.push(request.postDataJSON().listings[0].exchange);
       return route.fulfill({ status: 201, json: security(securityId, "Voorbeeld Holding NV") });
     }
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
@@ -365,6 +373,24 @@ async function listingChoice(page) {
   expect(created.listings.map(({ exchange, symbol, currency, provider_identifiers }) =>
     ({ exchange, symbol, currency, provider_identifiers }))).toEqual([{ exchange: "XFRA", symbol: "VBF", currency: "USD",
     provider_identifiers: [{ provider: "eodhd", code: "VBF.F", valid_from: today, valid_until: null }] }]);
+  await page.waitForURL(`**/aandelen/${securityId}`);
+  expect(saves).toEqual(["XFRA"]);
+
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.goto(`${base}/aandelen/nieuw`);
+  await query.fill("Voorbeeld");
+  await search.click();
+  await main.getByRole("radio", { name: "VBHY, Verenigde Staten, USD (Voorbeeld Holding NV ADR)" }).check();
+  await main.getByRole("button", { name: "Deze notering gebruiken" }).click();
+  const summary = main.locator(".create-summary");
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(summary).toContainText("VBHY · Verenigde Staten (MIC volgt bij aanmaken) · USD · koerseenheid 1");
+    await expect(main.getByLabel("Beurs (MIC)", { exact: true })).toBeHidden();
+  }
+  await main.getByRole("button", { name: "Aandeel aanmaken" }).click();
+  await page.waitForURL(`**/aandelen/${securityId}`);
+  expect(saves).toEqual(["XFRA", "VBHY.US", "XNAS"]);
   // Laatste proef: de nabootsing blijft staan tot de browser sluit, zodat het geopende dossier
   // geen echte API bereikt.
 }
@@ -379,7 +405,7 @@ try {
   await rereading(page);
   console.log("GESLAAGD documenten: tweede herlezing en nieuwe cijfers na een meting zonder bezig");
   await listingChoice(page);
-  console.log("GESLAAGD nieuw aandeel: invoer overleeft 502; aanmaakaanvraag bevat alleen de gekozen notering");
+  console.log("GESLAAGD nieuw aandeel: invoer overleeft 502; aanmaken gebruikt de gekozen notering en haalt ontbrekende MIC op");
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;

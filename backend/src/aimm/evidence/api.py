@@ -3,10 +3,9 @@
 De opslag wordt geïnjecteerd via de interne protocollen `_EvidenceStore` (metadata) en
 `_DocumentFiles` (bestanden in de documentmap); `DocumentStorage` schrijft een bestand
 zonder database, zodat Application dat buiten een open transactie doet. De leverancier
-zit achter de poort `EodhdPort`; alleen het importpad (Application) roept die aan, tussen
-`plan_import` en `record_import` en buiten een open transactie. De enige andere aanroep is
-`search_instruments` achter `SearchPort`: een voorstel voor het aanmaakformulier, zonder opslag.
-Lezen raakt de leverancier nooit.
+zit achter de poort `EodhdPort`. Application gebruikt die buiten een open transactie voor
+import en voor `lookup_listing_mic`. `search_instruments` achter `SearchPort` geeft een
+voorstel voor het aanmaakformulier, zonder opslag. Dossierlezingen gebruiken alleen de opslag.
 
 Rapportagebron: de poort `ReportingSource` heeft per regio een adapter (eerst ESEF). Alleen
 `find_reporting_identity` (zoeken op de dossierpagina en in de CLI) en het importpad
@@ -262,6 +261,7 @@ from aimm.evidence.normalization import (
     normalize,
     parse_payload,
     quarter_balance_keys,
+    quote_subunit,
 )
 from aimm.lokale_tijd import LOKALE_ZONE
 
@@ -768,16 +768,74 @@ def provider_request(dataset: StoredDataset, code: str, today: date) -> Provider
     )
 
 
-# EODHD-beurscode naar MIC; alleen codes die op één beurs wijzen. `US` omvat meerdere
-# Amerikaanse beurzen en ontbreekt daarom, net als elke andere code: liever leeg dan gegokt.
+# Bron: EODHD /api/exchanges-list/ (6 december 2026), codes met precies één OperatingMIC.
 _EXCHANGE_MIC = {
     "AS": "XAMS",
+    "AT": "ASEX",
+    "AU": "XASX",
+    "BA": "XBUE",
+    "BC": "XCAS",
+    "BK": "XBKK",
     "BR": "XBRU",
-    "PA": "XPAR",
-    "LSE": "XLON",
-    "XETRA": "XETR",
+    "BUD": "XBUD",
+    "CC": "CRYP",
+    "CM": "XCOL",
+    "CO": "XCSE",
+    "DSE": "XDAR",
+    "DU": "XDUS",
+    "EGX": "NILX",
     "F": "XFRA",
+    "FOREX": "CDSL",
+    "GSE": "XGHA",
+    "HA": "XHAN",
+    "HE": "XHEL",
+    "HM": "XHAM",
+    "IR": "XDUB",
+    "JK": "XIDX",
+    "JSE": "XJSE",
+    "KAR": "XKAR",
+    "KLSE": "XKLS",
+    "KO": "XKRX",
+    "KQ": "XKRX",
+    "LIM": "XLIM",
+    "LS": "XLIS",
+    "LSE": "XLON",
+    "LU": "XLUX",
+    "LUSE": "XLUS",
+    "MC": "BMEX",
+    "MSE": "XMSW",
+    "MU": "XMUN",
+    "MX": "XMEX",
+    "NEO": "NEOE",
+    "OL": "XOSL",
+    "PA": "XPAR",
+    "PR": "XPRA",
+    "PSE": "XPHS",
+    "RO": "XBSE",
+    "RSE": "RSEX",
+    "SA": "BVMF",
+    "SEM": "XMAU",
+    "SHE": "XSHE",
+    "SHG": "XSHG",
+    "SN": "XSGO",
+    "ST": "XSTO",
     "STU": "XSTU",
+    "SW": "XSWX",
+    "TO": "XTSE",
+    "TW": "XTAI",
+    "TWO": "ROCO",
+    "USE": "XUGA",
+    "V": "XTSX",
+    "VFEX": "VFEX",
+    "VI": "XWBO",
+    "VN": "XSTC",
+    "WAR": "XWAR",
+    "XBOT": "XBOT",
+    "XETRA": "XETR",
+    "XNAI": "XNAI",
+    "XNSA": "XNSA",
+    "XZIM": "XZIM",
+    "ZSE": "XZAG",
 }
 # EODHD-beurscode naar beursnaam, voor de keuze van de notering; `US` zonder één beurs.
 _EXCHANGE_NAME = {
@@ -854,6 +912,29 @@ def search_instruments(provider: SearchPort, raw_query: str) -> list[InstrumentM
         )
         for isin, (name, listings) in groups.items()
     ]
+
+
+def lookup_listing_mic(provider: EodhdPort, code: str) -> str:
+    """Vraagt de operating MIC op met één fundamentals-request en slaat niets op."""
+    request = ProviderRequest(
+        "fundamentals",
+        code,
+        "v1.1/fundamentals/{code}",
+        "v1.1",
+        {"filter": "General::OperatingMIC", "fmt": "json"},
+        None,
+        None,
+    )
+    response = provider.fetch(request)
+    if response.http_status != _HTTP_OK or response.body is None:
+        raise SearchFailedError("geen bruikbaar antwoord van de leverancier")
+    try:
+        mic = json.loads(response.body)
+    except ValueError:
+        raise SearchFailedError("onleesbaar antwoord van de leverancier") from None
+    if not isinstance(mic, str) or not re.fullmatch(r"[A-Z0-9]{4}", mic):
+        raise SearchFailedError("de leverancier gaf geen geldige MIC")
+    return mic
 
 
 def find_reporting_identity(
@@ -1344,13 +1425,14 @@ def _search_hit(item: object) -> tuple[str, str, ListingProposal] | None:
     symbol, exchange = text.get("Code", ""), text.get("Exchange", "")
     if text.get("Type") != _COMMON_STOCK or not (isin and symbol and exchange):
         return None
-    currency = _iso_currency(text.get("Currency", ""))
+    raw_currency = text.get("Currency", "")
+    currency, quote_unit = quote_subunit(raw_currency) or (_iso_currency(raw_currency), Decimal(1))
     listing = ListingProposal(
         symbol=symbol,
         exchange_code=exchange,
         mic=_EXCHANGE_MIC.get(exchange.upper()),
         currency=currency,
-        quote_unit=Decimal(1) if currency else None,
+        quote_unit=quote_unit if currency else None,
         provider=PROVIDER,
         provider_code=f"{symbol}.{exchange}",
         primary=item.get("isPrimary") is True,

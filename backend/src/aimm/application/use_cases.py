@@ -69,6 +69,7 @@ from aimm.evidence.api import (
     find_reports,
     fx_code,
     is_market_concept,
+    lookup_listing_mic,
     market_observation_scope,
     prepare_document,
     prepare_web_document,
@@ -304,6 +305,13 @@ def search_securities(search: SearchPort | None, query: str) -> list[InstrumentM
     if search is None:
         raise SearchUnavailableError
     return search_instruments(search, query)
+
+
+def get_listing_mic(provider: EodhdPort | None, code: str) -> str:
+    """Vraagt de MIC op bij de leverancier, buiten een transactie en zonder opslag."""
+    if provider is None:
+        raise SearchUnavailableError
+    return lookup_listing_mic(provider, code)
 
 
 class MissingIsinError(Exception):
