@@ -34,13 +34,23 @@ function outcomeState(outcome: Outcome, reason: string | undefined): Pick<SetupP
 
 // De unieke geldige bronidentifier van vandaag en de notering waaronder die staat; de
 // import van de API kiest dezelfde notering.
-export function source(security: Security, provider: string): { code: string; listingId: string } | null {
+export function source(security: Security, provider: string) {
   const today = new Date().toISOString().slice(0, 10);
   const identifiers = security.listings.flatMap((listing) => listing.provider_identifiers
     .filter((item) => item.provider === provider && item.valid_from <= today &&
       (item.valid_until === null || today <= item.valid_until))
-    .map((item) => ({ code: item.code, listingId: listing.id })));
+    .map((item) => ({ code: item.code, legalName: item.legal_name, listingId: listing.id })));
   return identifiers.length === 1 ? identifiers[0] ?? null : null;
+}
+
+export function reportingIdentity(security: Security) {
+  return source(security, "esef") ?? security.listings.flatMap((listing) => listing.provider_identifiers
+    .filter((item) => item.provider === "esef")
+    .map((item) => ({ code: item.code, legalName: item.legal_name, listingId: listing.id })))[0] ?? null;
+}
+
+export function withoutEsef(security: Security): boolean {
+  return security.without_esef_on !== null && reportingIdentity(security) === null;
 }
 
 const NAME: Record<Part, string> = {
@@ -169,13 +179,14 @@ function storedPart(local: Local, part: typeof COUNTED[number], sourceListing: s
 // mislukt. Stap 2 is klaar (`imported`) zodra elk onderdeel een geslaagde of mislukte poging
 // heeft en er geen import van die onderdelen loopt. Alleen de notering met de
 // EODHD-identifier telt; de import vult geen andere notering.
-function facts(local: Local, eodhd: string | null, esef: string | null, sourceListing: string | null,
+function facts(local: Local, skipEsef: boolean, sourceListing: string | null,
   results: Partial<Record<Part, Result>>, busy: boolean, waiting: boolean): CompanyFacts {
   const esefImports = (local.reports?.imports ?? []).filter((r) => r.outcome !== "failed");
   const datasets = local.datasets.filter((d) => d.listing_id === sourceListing);
   const times = [...datasets.flatMap((d) => d.last_success ? [d.last_success.fetched_at] : []),
     ...esefImports.map((r) => r.fetched_at)].sort();
-  const parts: SetupPart[] = COUNTED.map((part) => {
+  const counted = COUNTED.filter((part) => part !== "esef" || !skipEsef);
+  const parts: SetupPart[] = counted.map((part) => {
     const result = results[part];
     const own = { key: part, name: NAME[part] };
     if (result?.outcome === "Importeren…") return { ...own, state: "bezig", error: null };
@@ -184,10 +195,10 @@ function facts(local: Local, eodhd: string | null, esef: string | null, sourceLi
     }
     return { ...own, ...outcomeState(result.outcome, result.reason) };
   });
-  const running = waiting || (busy && COUNTED.some((part) =>
+  const running = waiting || (busy && counted.some((part) =>
     ["niet uitgevoerd", "Importeren…"].includes(results[part]?.outcome ?? "")));
   return {
-    eodhd, esef: esef !== null, keyMissing: !local.available, lastImport: times.at(-1) ?? null, parts, running,
+    keyMissing: !local.available, lastImport: times.at(-1) ?? null, parts, running,
     imported: !running && parts.every((part) => part.state === "klaar" || part.state === "mislukt"),
   };
 }
@@ -215,6 +226,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const listing = security.listings[0];
   const listingLabel = listing ? `${listing.symbol} ${listing.exchange}` : security.name;
   const esef = source(security, "esef")?.code ?? null;
+  const skipEsef = withoutEsef(security);
   const eodhdSource = source(security, "eodhd");
   const eodhd = eodhdSource?.code ?? null;
   const eodhdListing = eodhdSource?.listingId ?? null;
@@ -289,16 +301,16 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
       // het herlezen van de stand daarna mislukt.
       const known = COUNTED.some((part) => results[part] && results[part]?.outcome !== "niet uitgevoerd");
       callbacks.current.onReport?.({ points: [], failed: true,
-        data: local && known ? facts(local, eodhd, esef, eodhdListing, results, busy, waiting) : undefined });
+        data: local && known ? facts(local, skipEsef, eodhdListing, results, busy, waiting) : undefined });
     } else if (local) {
       // Te doen wacht tijdens een (her)lezing op de actuele stand; Inrichten toont tijdens een
       // import de uitkomsten van deze sessie (zie DossierSetup).
       callbacks.current.onReport?.({ points: points(local, eodhd, eodhdListing),
-        data: facts(local, eodhd, esef, eodhdListing, results, busy, waiting), loading: reading === "reading" });
+        data: facts(local, skipEsef, eodhdListing, results, busy, waiting), loading: reading === "reading" });
     }
     // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
     else callbacks.current.onReport?.({ points: [], loading: true });
-  }, [local, reading, eodhd, esef, eodhdListing, results, busy, waiting]);
+  }, [local, reading, eodhd, skipEsef, eodhdListing, results, busy, waiting]);
 
   // Een verzoek van buiten start dezelfde import als de knoppen hier, zodra de stand van de
   // huidige identiteit gelezen is en er geen import loopt.

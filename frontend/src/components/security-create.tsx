@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useLock } from "@/components/lock-state";
 import { formatAmount, formatDate, Loading } from "@/components/ui";
@@ -18,11 +18,7 @@ type Identifier = { provider: string; code: string };
 // Dezelfde vaste keuzes als `SHARE_CLASSES` in `securities/contracts.py`; de server weigert andere.
 const SHARE_CLASSES = ["Gewoon", "Preferent", "Klasse A", "Klasse B", "Certificaat"] as const;
 
-type Search = { status: "idle" } | { status: "searching" } |
-  { status: "results"; matches: InstrumentMatch[] } | { status: "error"; message: string };
-
-// Stap 2: nog niets (vóór de keuze), de samenvatting of de velden.
-type Step2 = "none" | "summary" | "fields";
+type Search = { status: "idle" | "searching" | "results" | "empty" } | { status: "error"; message: string };
 
 const regions = new Intl.DisplayNames("nl", { type: "region" });
 
@@ -40,7 +36,10 @@ const exchangeName = (listing: ListingProposal) => listing.exchange_name ?? list
 const closeCurrency = (listing: ListingProposal) => listing.close_currency ?? listing.currency ?? "valuta onbekend";
 const choiceKey = (match: InstrumentMatch, listing: ListingProposal) => `${match.isin} ${listing.provider_code}`;
 // Een ontbrekende MIC kan AIMM nog ophalen bij het aanmaken.
-const complete = (choice: Choice) => Boolean(choice.match.name && choice.listing.currency && choice.listing.quote_unit);
+const complete = ({ match, listing }: Choice) => Boolean(
+  match.name.trim() && match.isin && listing.symbol && listing.currency && listing.quote_unit &&
+  (listing.mic || (listing.provider === "eodhd" && listing.provider_code)),
+);
 
 export function SecurityCreate() {
   const router = useRouter();
@@ -48,7 +47,7 @@ export function SecurityCreate() {
   const [message, setMessage] = useState<string | null>(null);
   const { locked, lockOut } = useLock();
   const [choice, setChoice] = useState<Choice | null>(null);
-  const [step2, setStep2] = useState<Step2>("none");
+  const [fields, setFields] = useState(false);
   const [identifier, setIdentifier] = useState<Identifier>({ provider: "", code: "" });
   const eodhdCode = identifier.provider.trim().toLowerCase() === "eodhd" ? identifier.code.trim() : "";
   // Een nieuwe sleutel bouwt het formulier opnieuw op met de beginwaarden van de keuze.
@@ -79,17 +78,23 @@ export function SecurityCreate() {
     const next = { match, listing, validFrom: new Date().toISOString().slice(0, 10) };
     setChoice(next);
     setIdentifier({ provider: listing.provider, code: listing.provider_code });
-    setStep2(complete(next) ? "summary" : "fields");
+    setFields(!complete(next));
     setMessage(null);
     setFormKey((key) => key + 1);
-    // Na het renderen: de focus naar de kop van stap 2, die direct onder de ene regel staat.
-    requestAnimationFrame(() => heading.current?.focus());
+  }
+
+  function clearChoice() {
+    setChoice(null);
+    setIdentifier({ provider: "", code: "" });
+    setFields(false);
+    setMessage(null);
+    setFormKey((key) => key + 1);
   }
 
   // Opent de velden zonder het formulier opnieuw op te bouwen: wat al is ingevuld, blijft staan,
   // ook als een volgende zoekopdracht mislukt.
   function openFields() {
-    setStep2("fields");
+    setFields(true);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -134,7 +139,7 @@ export function SecurityCreate() {
     }
     try {
       const saved = await createSecurity(body, controller.signal);
-      if (!controller.signal.aborted) router.push(`/aandelen/${saved.id}`);
+      if (!controller.signal.aborted) router.push(`/aandelen/${saved.id}?inrichten=start`);
     } catch (error) {
       if (controller.signal.aborted) return;
       if (isUnauthorized(error)) lockOut();
@@ -144,6 +149,10 @@ export function SecurityCreate() {
   }
 
   const listing = choice?.listing;
+  const status = <>
+    {saving && <p role="status">Aandeel opslaan…</p>}
+    {message && <p role="alert">Aanmaken mislukt: {message}</p>}
+  </>;
   // Vergrendeld blijft het formulier verborgen staan, zodat de invoer het ontgrendelen overleeft.
   return <>
     {locked && <UnlockForm />}
@@ -152,27 +161,14 @@ export function SecurityCreate() {
       <nav aria-label="Kruimelpad" className="breadcrumb"><ol><li><Link href="/">Aandelen</Link></li>
         <li aria-current="page">Nieuw aandeel</li></ol></nav>
       <div className="page-head"><h1>Nieuw aandeel</h1></div>
-      <SecuritySearch disabled={saving} chosen={choice} onChoose={choose} onManual={openFields} onLocked={lockOut} />
-      <section aria-labelledby="create-data-heading" className="card">
-      <div className="card-h"><h2 id="create-data-heading" ref={heading} tabIndex={-1}>
-        <span className="step" aria-hidden="true">2</span>Gegevens</h2></div>
-      {step2 === "none" && <div className="card-b"><p className="muted">Kies eerst een notering. AIMM vult de
-        gegevens dan zelf in; jij kiest alleen nog de aandelenklasse.</p></div>}
-      {step2 !== "none" && <form key={formKey} onSubmit={submit} className="card-b create-security">
-        {choice && listing && step2 === "summary" && <div className="create-summary">
-          <p className="muted">AIMM vulde deze gegevens in vanuit de leverancier.</p>
-          <dl className="detail">
-            <dt>Naam</dt><dd>{choice.match.name}</dd>
-            <dt>ISIN</dt><dd><span className="mono">{choice.match.isin}</span> · {country(choice.match.isin)}</dd>
-            <dt>Notering</dt><dd><span className="mono">{listing.symbol}</span> · {exchangeName(listing)} ({listing.mic ?? "MIC volgt bij aanmaken"})
-              {" · "}{listing.currency} · koerseenheid <span className="mono">{listing.quote_unit}</span></dd>
-            <dt>Leveranciersidentifier</dt><dd>{listing.provider.toUpperCase()} <span className="mono">{listing.provider_code}</span>,
-              geldig vanaf {formatDate(choice.validFrom)}</dd>
-          </dl>
-          <button type="button" className="link" disabled={saving} onClick={() => setStep2("fields")}>Gegevens wijzigen</button>
-        </div>}
-        {/* De velden blijven in het formulier, ook achter de samenvatting: zo gaat de keuze mee. */}
-        <div hidden={step2 !== "fields"}>
+      <SecuritySearch disabled={saving} chosen={choice} fields={fields} status={status}
+        onChoose={choose} onClearChoice={clearChoice} onManual={() => {
+          openFields();
+          requestAnimationFrame(() => heading.current?.focus());
+        }} onLocked={lockOut} />
+      <section aria-labelledby="create-data-heading" className="card" hidden={!fields}>
+        <div className="card-h"><h2 id="create-data-heading" ref={heading} tabIndex={-1}>Gegevens</h2></div>
+        <form id="create-security" key={formKey} onSubmit={submit} className="card-b create-security">
           <fieldset disabled={saving} className="field-grid">
             <legend>Effect</legend>
             <label>Onderneming<input name="company_name" required maxLength={200} defaultValue={choice?.match.name} /></label>
@@ -190,23 +186,19 @@ export function SecurityCreate() {
             <p className="muted">Valuta-eenheden per koerspunt: 1 voor hele valuta, 0,01 voor pence in GBP.</p>
             <ProviderIdentifier identifier={identifier} onChange={setIdentifier} validFrom={choice?.validFrom} />
           </fieldset>
-        </div>
-        <fieldset disabled={saving} className="share-class">
-          <label>Aandelenklasse<select name="share_class" required defaultValue="Gewoon">
-            {SHARE_CLASSES.map((shareClass) => <option key={shareClass} value={shareClass}>
-              {shareClass === "Certificaat" ? "Certificaat (ADR of ander certificaat)" : shareClass}
-            </option>)}
-          </select></label>
-          <p className="muted">Kies bij voorkeur het gewone aandeel op de thuisbeurs. Bij een certificaat rekent AIMM
-            met de koers per certificaat; een omrekenverhouding kent AIMM nog niet.</p>
-        </fieldset>
-        {saving && <p role="status">Aandeel opslaan…</p>}
-        {message && <p role="alert">Aanmaken mislukt: {message}</p>}
-        <div className="actions actions-end">
-          <button type="submit" className="btn-primary" disabled={saving}>Aandeel aanmaken</button>
-        </div>
-      </form>}
-      <p className="card-note">Na het aanmaken opent het dossier bij Inrichten, stap 1.</p>
+          <fieldset disabled={saving} className="share-class">
+            <label>Aandelenklasse<select name="share_class" required defaultValue="Gewoon">
+              {SHARE_CLASSES.map((shareClass) => <option key={shareClass} value={shareClass}>
+                {shareClass === "Certificaat" ? "Certificaat (ADR of ander certificaat)" : shareClass}
+              </option>)}
+            </select></label>
+            <p className="muted">Kies bij voorkeur het gewone aandeel op de thuisbeurs. Bij een certificaat rekent AIMM
+              met de koers per certificaat; een omrekenverhouding kent AIMM nog niet.</p>
+          </fieldset>
+          {!choice && <>{status}<div className="actions actions-end">
+            <button type="submit" className="btn-primary" disabled={saving}>Aandeel aanmaken</button>
+          </div></>}
+        </form>
       </section>
     </div>
   </>;
@@ -231,17 +223,18 @@ function ProviderIdentifier({ identifier, onChange, validFrom }: {
 }
 
 // Zoeken bij de leverancier: alleen een klik of Enter doet één request; typen doet niets.
-// Bij een fout of zonder sleutel openen de velden van stap 2 voor handmatige invoer.
-function SecuritySearch({ disabled, chosen, onChoose, onManual, onLocked }: {
+function SecuritySearch({ disabled, chosen, fields, status, onChoose, onClearChoice, onManual, onLocked }: {
   disabled: boolean;
   chosen: Choice | null;
+  fields: boolean;
+  status: ReactNode;
   onChoose: (match: InstrumentMatch, listing: ListingProposal) => void;
+  onClearChoice: () => void;
   onManual: () => void;
   onLocked: () => void;
 }) {
   const [search, setSearch] = useState<Search>({ status: "idle" });
-  // Na de keuze is stap 1 één regel; "Andere notering kiezen" zet de resultaten terug.
-  const [collapsed, setCollapsed] = useState(false);
+  const [results, setResults] = useState<{ matches: InstrumentMatch[]; round: number }>({ matches: [], round: 0 });
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -254,89 +247,81 @@ function SecuritySearch({ disabled, chosen, onChoose, onManual, onLocked }: {
     setSearch({ status: "searching" });
     try {
       const matches = await searchSecurities(query, controller.signal);
-      if (!controller.signal.aborted) setSearch({ status: "results", matches });
+      if (controller.signal.aborted) return;
+      if (chosen) {
+        const key = choiceKey(chosen.match, chosen.listing);
+        if (!matches.some((match) => match.listings.some((listing) => choiceKey(match, listing) === key))) {
+          onClearChoice();
+        }
+      }
+      setResults(({ round }) => ({ matches, round: round + 1 }));
+      setSearch({ status: matches.length ? "results" : "empty" });
     } catch (error) {
       if (controller.signal.aborted) return;
       if (isUnauthorized(error)) onLocked();
-      setSearch({ status: "error",
-        message: `${errorMessage(error)} Vul het formulier hieronder handmatig in.` });
-      onManual();
+      setSearch({ status: "error", message: errorMessage(error) });
     }
   }
 
-  function use(match: InstrumentMatch, listing: ListingProposal) {
-    setCollapsed(true);
-    onChoose(match, listing);
-  }
-
-  if (chosen && collapsed) {
-    return <section aria-labelledby="create-search-heading" className="card">
-      <div className="card-h chosen-line">
-        <h2 id="create-search-heading" className="visually-hidden">Notering kiezen</h2>
-        <p><span className="step" aria-hidden="true">1</span>Gekozen: <strong>{chosen.match.name || "Naam onbekend"}</strong>
-          {" · "}<span className="mono">{chosen.listing.symbol}</span> · {exchangeName(chosen.listing)} · {closeCurrency(chosen.listing)}</p>
-        <button type="button" className="link" disabled={disabled} onClick={() => setCollapsed(false)}>Andere notering kiezen</button>
-      </div>
-    </section>;
-  }
-
   return <section aria-labelledby="create-search-heading" className="card">
-    <div className="card-h"><h2 id="create-search-heading"><span className="step" aria-hidden="true">1</span>Notering kiezen</h2></div>
+    <div className="card-h"><h2 id="create-search-heading">Notering kiezen</h2></div>
     <div className="card-b">
     <form role="search" onSubmit={submit} className="form-row">
       <label className="stack">Zoek op naam, ticker of ISIN<input name="q" type="search" required minLength={2} maxLength={100} /></label>
       <button type="submit" disabled={disabled || search.status === "searching"}>Zoeken</button>
     </form>
-    {!chosen && <p>Staat de juiste notering er niet bij? <button type="button" className="link" disabled={disabled}
+    <p className="muted">AIMM zoekt bij EODHD. De notering die je kiest, bepaalt de koersen.</p>
+    {(!chosen || (search.status === "error" && !fields)) && <p>Staat de juiste notering er niet bij? <button type="button" className="link" disabled={disabled}
       onClick={onManual}>Gegevens zelf invullen</button></p>}
     {search.status === "searching" && <p role="status">Zoeken…</p>}
-    {search.status === "error" && <p role="alert">{search.message}</p>}
-    {search.status === "results" && (search.matches.length === 0
-      ? <p role="status">Geen gewone aandelen gevonden.</p>
-      : <ListingChoice matches={search.matches} chosen={chosen} disabled={disabled} onChoose={use} />)}
+    {search.status === "error" && <p role="alert">{search.message} {fields
+      ? "Vul het formulier hieronder handmatig in."
+      : <>Kies <strong>Gegevens zelf invullen</strong> om de gegevens handmatig in te voeren.</>}</p>}
+    {search.status === "empty" && <p role="status">Geen gewone aandelen gevonden.</p>}
+    {results.matches.length > 0 && <ListingChoice key={results.round} matches={results.matches} chosen={chosen}
+      disabled={disabled || search.status === "searching"} fields={fields} status={status}
+      onChoose={onChoose} onManual={onManual} />}
     </div>
+    <p className="card-note">Na het aanmaken zoekt AIMM met naam en ISIN zelf de onderneming die de jaarverslagen
+      publiceert, en start de import.</p>
   </section>;
 }
 
 // Eén rondje over alle ondernemingen; niets vooraf gekozen.
-function ListingChoice({ matches, chosen, disabled, onChoose }: {
+function ListingChoice({ matches, chosen, disabled, fields, status, onChoose, onManual }: {
   matches: InstrumentMatch[];
   chosen: Choice | null;
   disabled: boolean;
+  fields: boolean;
+  status: ReactNode;
   onChoose: (match: InstrumentMatch, listing: ListingProposal) => void;
+  onManual: () => void;
 }) {
-  const [picked, setPicked] = useState(chosen ? choiceKey(chosen.match, chosen.listing) : "");
-  const [problem, setProblem] = useState<string | null>(null);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    for (const match of matches) {
-      const listing = match.listings.find((item) => choiceKey(match, item) === picked);
-      if (listing) {
-        setProblem(null);
-        onChoose(match, listing);
-        return;
-      }
-    }
-    setProblem("Kies eerst een notering.");
-  }
+  const picked = chosen ? choiceKey(chosen.match, chosen.listing) : "";
+  const [problem, setProblem] = useState(false);
 
   const count = matches.length === 1 ? "1 onderneming gevonden." : `${matches.length} ondernemingen gevonden.`;
-  return <form onSubmit={submit} className="listing-choice">
+  return <div className="listing-choice">
     <fieldset disabled={disabled}>
-      <legend>{count} Kies de notering waarvan AIMM koersen en cijfers importeert. Vergelijk beurs en laatste slotkoers.</legend>
+      <legend>{count} Kies de notering waarvan AIMM koersen en cijfers importeert. Vergelijk beurs en laatste slotkoers.
+        Kies bij voorkeur de primaire notering.</legend>
       {matches.map((match) => <MatchListings key={match.isin} match={match} picked={picked}
-        onPick={(key) => { setPicked(key); setProblem(null); }} />)}
-      {problem && <p role="alert">{problem}</p>}
-      <div className="actions actions-end">
-        <button type="submit" className="btn-primary">Deze notering gebruiken</button>
+        onPick={(listing) => { onChoose(match, listing); setProblem(false); }} />)}
+      {problem && <p role="alert">Kies eerst een notering.</p>}
+      {chosen && status}
+      <div className="form-row primary-actions">
+        <button type={chosen ? "submit" : "button"} form="create-security" className="btn-primary"
+          onClick={chosen ? undefined : () => setProblem(true)}>Aandeel aanmaken</button>
+        {chosen && !fields && <button type="button" className="link" onClick={onManual}>Gegevens wijzigen</button>}
       </div>
+      {chosen && !fields && <p className="muted">Als gewoon aandeel, met{" "}
+        <span className="mono">{chosen.listing.symbol}</span> op {exchangeName(chosen.listing)}.</p>}
     </fieldset>
-  </form>;
+  </div>;
 }
 
 function MatchListings({ match, picked, onPick }: {
-  match: InstrumentMatch; picked: string; onPick: (key: string) => void;
+  match: InstrumentMatch; picked: string; onPick: (listing: ListingProposal) => void;
 }) {
   const [open, setOpen] = useState(false);
   const name = match.name || "Naam onbekend";
@@ -357,7 +342,7 @@ function MatchListings({ match, picked, onPick }: {
           const key = choiceKey(match, listing);
           return <tr key={listing.provider_code} className={key === picked ? "chosen" : undefined}>
             <td className="pick"><label><input type="radio" name="notering" value={key} checked={key === picked}
-              onChange={() => onPick(key)}
+              onChange={() => onPick(listing)}
               aria-label={`${listing.symbol}, ${exchangeName(listing)}, ${closeCurrency(listing)} (${name})`} /></label></td>
             <td className="exchange">{exchangeName(listing)} <span className="muted">
               {listing.mic ? `${listing.exchange_code} · ${listing.mic}` : listing.exchange_code}</span>

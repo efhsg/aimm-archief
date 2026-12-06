@@ -210,12 +210,14 @@ Bezit onderneming, effect, noteringen en leveranciersidentifiers (schema
 `securities`). Biedt lezen, hernoemen, het idempotent aanmaken van een fictief effect
 en het atomair handmatig aanmaken van een echt effect met ISIN, aandelenklasse en
 minstens één notering, en het toevoegen van een leveranciersidentifier aan een bestaande
-notering (dezelfde validatie en uniciteit). Een effect heeft per leverancier hooguit één
+notering. Een effect heeft per leverancier hooguit één
 geldige identifier: de geldigheidsperioden van twee identifiers van dezelfde leverancier
 overlappen binnen één effect nooit, ook niet over noteringen heen. Aanmaken en toevoegen
 gebruiken die regel; toevoegen vergrendelt daarvoor het effect. Identiteitsvalidatie en
-uniciteitscontroles vóór schrijven staan in `api.py`; databaseconstraints beschermen daarnaast tegen gelijktijdige
-duplicaten. Application vertaalt die pas na rollback naar modulefouten.
+uniciteitscontroles vóór schrijven staan in `api.py`. PostgreSQL bewaakt de wereldwijde
+uniciteit van leverancierscodes buiten ESEF. Bij bevestigen mag dezelfde ESEF-LEI bij
+verschillende effecten staan. Application vertaalt opslagconflicten pas na rollback
+naar modulefouten.
 Verwijderen (`delete_security`) wist identifiers, noteringen, het effect en zijn
 onderneming via de databasefunctie `securities.delete_security` (migratie 0019), en weigert als
 de onderneming nog een ander effect heeft. Evidence wist het dossier op dezelfde manier
@@ -228,7 +230,13 @@ een uitgestelde trigger laat de commit anders falen. Application wist eerst Secu
 dan Analytics zolang die toestemming bestaat, daarna Evidence en de notities. Dat gebeurt
 onder het importslot en in één transactie.
 Het dossier leest deze lokale identiteit via het publieke contract; er is geen
-leveranciersaanroep. Zie [gebruik en verificatie](README.md#echte-aandelen-en-identiteit-basis-f21).
+leveranciersaanroep voor een lezing. Securities bewaart de juridische naam bij de
+rapportage-identifier en de datum van verdergaan zonder ESEF bij het effect. Application
+gebruikt bij vaststellen dezelfde zoeklogica via Evidence, buiten de transactie. Daarna
+controleert Securities onder het effectslot of er al een rapportage-identiteit is. In die
+transactie bevestigt Application de voorgeselecteerde identiteit op de doelnotering, legt
+het verdergaan zonder ESEF vast of geeft het de kandidaten terug voor een keuze.
+Zie [gebruik en verificatie](README.md#echte-aandelen-en-identiteit-basis-f21).
 
 ### Backups
 

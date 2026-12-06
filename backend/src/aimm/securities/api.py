@@ -6,6 +6,7 @@ importeren alleen `Securities` en de contracten.
 
 import re
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 from typing import Protocol
 from unicodedata import category
@@ -19,6 +20,7 @@ from aimm.securities.contracts import (
     DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE,
     LISTING_HAS_PROVIDER_MESSAGE,
     OVERLAPPING_PROVIDER_IN_REQUEST_MESSAGE,
+    REPORTING_IDENTITY_EXISTS_MESSAGE,
     SECURITY_HAS_PROVIDER_MESSAGE,
     SECURITY_NAME_MAX_LENGTH,
     SHARE_CLASSES,
@@ -54,6 +56,8 @@ class _SecuritiesStore(Protocol):
 
     def provider_identifier_exists(self, provider: str, code: str) -> bool: ...
 
+    def lock_esef_identifier(self, code: str) -> None: ...
+
     def lock_security(self, security_id: UUID) -> bool:
         """Vergrendel het effect tot het einde van de transactie; False als het niet bestaat."""
         ...
@@ -63,6 +67,8 @@ class _SecuritiesStore(Protocol):
     ) -> None: ...
 
     def company_has_other_security(self, company_id: UUID, security_id: UUID) -> bool: ...
+
+    def set_without_esef(self, security_id: UUID, today: date) -> None: ...
 
     def delete_security(self, security_id: UUID) -> bool:
         """Wis identifiers, noteringen, het effect en zijn onderneming; False als het effect
@@ -99,6 +105,29 @@ class Securities:
             raise SecurityNotFoundError(security_id)
         return security
 
+    @staticmethod
+    def require_no_reporting_identity(security: Security, provider: str) -> None:
+        if any(
+            identifier.provider == provider
+            for listing in security.listings
+            for identifier in listing.provider_identifiers
+        ):
+            raise DuplicateIdentityError(REPORTING_IDENTITY_EXISTS_MESSAGE)
+
+    def lock_without_reporting_identity(self, security_id: UUID, provider: str) -> Security:
+        if not self._store.lock_security(security_id):
+            raise SecurityNotFoundError(security_id)
+        security = self.get_security(security_id)
+        self.require_no_reporting_identity(security, provider)
+        return security
+
+    def mark_without_esef(self, security_id: UUID, provider: str, today: date) -> Security:
+        security = self.lock_without_reporting_identity(security_id, provider)
+        if security.without_esef_on is not None:
+            return security
+        self._store.set_without_esef(security_id, today)
+        return self.get_security(security_id)
+
     def rename_security(self, security_id: UUID, name: str) -> Security:
         """Wijzig de weergavenaam; witruimte aan begin en eind telt niet mee.
 
@@ -123,6 +152,13 @@ class Securities:
                 raise DuplicateIdentityError(OVERLAPPING_PROVIDER_IN_REQUEST_MESSAGE)
         if self._store.identity_exists(request.isin):
             raise DuplicateIdentityError(DUPLICATE_ISIN_MESSAGE)
+        # Aanmaken houdt de wereldwijde duplicaatcontrole voor meegeleverde identifiers.
+        # Het ESEF-slot ordent het aanmaken ten opzichte van andere koppelingen van dezelfde LEI.
+        esef_codes = [item.code for item in identifiers if item.provider == "esef"]
+        if len(set(esef_codes)) != len(esef_codes):
+            raise DuplicateIdentityError(DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE)
+        for code in sorted(esef_codes):
+            self._store.lock_esef_identifier(code)
         for listing in request.listings:
             if self._store.listing_exists(listing.exchange, listing.symbol):
                 raise DuplicateIdentityError(DUPLICATE_LISTING_MESSAGE)
@@ -155,13 +191,13 @@ class Securities:
     ) -> Security:
         """Voeg een leveranciersidentifier toe aan een bestaande notering.
 
-        Dezelfde validatie en uniciteit als bij het aanmaken. Een effect heeft per leverancier
+        ESEF-codes mogen bij verschillende effecten horen. Een effect heeft per leverancier
         nooit twee identifiers met overlappende geldigheid, ook niet op verschillende
         noteringen. Dezelfde, al geldige code op dezelfde notering voegt niets toe; een andere
         code op die notering, of een overlappende identifier op een andere notering, geeft
         DuplicateIdentityError. Een gelijke code die op `valid_from` nog niet geldig is, geeft
-        ook DuplicateIdentityError, want (leverancier, code) is uniek. De vergrendeling van het
-        effect laat een gelijktijdige toevoeging op elke notering ervan wachten tot deze
+        ook DuplicateIdentityError. De vergrendeling van het effect laat een gelijktijdige
+        toevoeging op elke notering ervan wachten tot deze
         transactie klaar is. Effect, onderneming en andere noteringen blijven ongewijzigd.
         """
         identifier = _validate_identifier(identifier)
@@ -189,7 +225,16 @@ class Securities:
             if existing.code != identifier.code:
                 raise DuplicateIdentityError(LISTING_HAS_PROVIDER_MESSAGE)
             raise DuplicateIdentityError(DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE)
-        if self._store.provider_identifier_exists(identifier.provider, identifier.code):
+        if identifier.provider == "esef":
+            self._store.lock_esef_identifier(identifier.code)
+            duplicate = any(
+                existing.provider == identifier.provider and existing.code == identifier.code
+                for listing in security.listings
+                for existing in listing.provider_identifiers
+            )
+        else:
+            duplicate = self._store.provider_identifier_exists(identifier.provider, identifier.code)
+        if duplicate:
             raise DuplicateIdentityError(DUPLICATE_PROVIDER_IDENTIFIER_MESSAGE)
         self._store.add_provider_identifier(uuid4(), listing_id, identifier)
         return self.get_security(security_id)

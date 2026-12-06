@@ -14,6 +14,7 @@ export default async function DossierPage({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<Search>;
 }) {
   const { id } = await params;
+  const search = await searchParams;
   return <main className="container">
-    <SecurityDossier key={id} id={id} open={opened(await searchParams)} /></main>;
+    <SecurityDossier key={id} id={id} open={opened(search)} startSetup={search.inrichten === "start"} /></main>;
 }

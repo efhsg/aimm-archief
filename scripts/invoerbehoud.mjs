@@ -7,10 +7,10 @@
 // 3. een open Documenten-pagina pikt na een release (spec 38) de herlezing van een tweede
 //    jaarverslag en zijn nieuwe cijfers op, ook na een meting zonder run op `bezig` en een
 //    verversing die één 503 krijgt;
-// 4. Nieuw aandeel (spec 42): handmatige invoer overleeft een zoekfout; daarna een niet-primaire
+// 4. Nieuw aandeel (spec 46): handmatige invoer overleeft een zoekfout; daarna een niet-primaire
 //    notering uit synthetische zoekdata kiezen en aanmaken; de aanmaakaanvraag heeft alleen die
 //    notering met haar EODHD-code, geldig vanaf vandaag. Een US-notering vraagt haar MIC op
-//    vóór het aanmaken.
+//    vóór het aanmaken. Inrichten stelt de identiteit vast en importeert de bijbehorende bronnen.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -315,9 +315,29 @@ async function listingChoice(page) {
       { ...listing("VBHY", "US", "Verenigde Staten", null, true, null), currency: "USD", close_currency: "USD" },
     ] },
   ];
-  let searches = 0;
+  const asml = { isin: "NL0010273215", name: "ASML Holding N.V.", listings: [
+    listing("ASML", "AS", "Euronext Amsterdam", "XAMS", true, null),
+  ] };
+  const microsoft = { isin: "US5949181045", name: "Microsoft Corporation", listings: [
+    { ...listing("MSFT", "US", "Verenigde Staten", "XNAS", true, null), currency: "USD", close_currency: "USD" },
+  ] };
   let unlocks = 0;
   const saves = [];
+  const establishments = [];
+  const imports = [];
+  const path0 = `/api/v1/securities/${securityId}`;
+  const datasets = ["eod", "div", "splits", "fundamentals"];
+  const lei = "724500Y6DUVHQD6OXN27";
+  const company = "Voorbeeld Holding NV";
+  // Stap 1 kan starten terwijl Bevestiging nog laadt.
+  const firstEstablishment = Promise.withResolvers();
+  let dossier = security(securityId, company);
+  let choiceRound = 0;
+  const notice = "Geen kandidaat is aan de ISIN van het effect gekoppeld; controleer de keuze.";
+  const status = (dataset) => ({
+    listing_id: securityId, dataset, freshness: "missing", current_until: null,
+    last_success: null, last_failure: null, stored_from: null, stored_until: null,
+  });
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const { pathname: path, searchParams } = new URL(request.url());
@@ -328,16 +348,90 @@ async function listingChoice(page) {
     }
     if (!unlocks) return route.fulfill({ status: 401, json: { detail: "Niet ontgrendeld" } });
     if (path === "/api/v1/securities" && method === "GET") return route.fulfill({ json: [] });
-    if (path === "/api/v1/securities/search") return ++searches === 1
-      ? route.fulfill({ status: 502, json: { detail: "De leverancier gaf geen bruikbaar antwoord." } })
-      : route.fulfill({ json: { matches } });
+    if (path === "/api/v1/securities/search") {
+      const q = searchParams.get("q");
+      if (q === "Geen sleutel") return route.fulfill({ status: 503, headers: { "X-Request-ID": "fixture" },
+        json: { detail: "Zoeken is niet ingesteld: er is geen leverancierssleutel." } });
+      if (q === "Zoekfout") return route.fulfill({ status: 502, headers: { "X-Request-ID": "fixture" },
+        json: { detail: "De leverancier gaf geen bruikbaar antwoord." } });
+      return route.fulfill({ json: { matches: q === "ASML" ? [asml] : q === "Microsoft" ? [microsoft] : matches } });
+    }
     if (path === "/api/v1/securities/search/mic" && method === "GET") {
       saves.push(searchParams.get("code"));
       return route.fulfill({ json: { mic: "XNAS" } });
     }
     if (path === "/api/v1/securities" && method === "POST") {
-      saves.push(request.postDataJSON().listings[0].exchange);
-      return route.fulfill({ status: 201, json: security(securityId, "Voorbeeld Holding NV") });
+      const body = request.postDataJSON();
+      const listing = body.listings[0];
+      saves.push(listing.exchange);
+      imports.length = 0;
+      dossier = { ...security(securityId, company), ...body, symbol: listing.symbol,
+        exchange: listing.exchange, currency: listing.currency, without_esef_on: null,
+        is_fictitious: false, listings: [{ ...listing, id: securityId,
+          provider_identifiers: listing.provider_identifiers.map((item) => ({ ...item, id: securityId })) }] };
+      return route.fulfill({ status: 201, json: dossier });
+    }
+    if (path === path0) return route.fulfill({ json: dossier });
+    if (path === `${path0}/reporting-identity/establish` && method === "POST") {
+      establishments.push(dossier.isin);
+      firstEstablishment.resolve();
+      if (choiceRound === 1) {
+        choiceRound++;
+        return route.fulfill({ status: 503, headers: { "X-Request-ID": "fixture" },
+          json: { detail: "De rapportagebron is niet bereikbaar." } });
+      }
+      if (choiceRound === 2) {
+        return route.fulfill({ json: { status: "choice", search: {
+          candidates: [{ identifier: { provider: "esef", code: lei }, legal_name: company,
+            country: "NL", status: "ACTIVE/ISSUED", active: true, isin_linked: false, has_reports: true }],
+          preselected: null, notices: [notice], preselected_listing_id: securityId,
+          listings: [{ listing_id: securityId, symbol: dossier.symbol, exchange: dossier.exchange, existing_code: null }],
+        } } });
+      }
+      const esef = dossier.isin.startsWith("NL");
+      if (esef) dossier.listings[0].provider_identifiers.push({
+        id: "44444444-4444-4444-8444-444444444444", provider: "esef", code: lei, legal_name: company,
+        valid_from: today, valid_until: null,
+      });
+      else dossier.without_esef_on = today;
+      return route.fulfill({ json: { status: esef ? "confirmed" : "without_esef", security: dossier } });
+    }
+    if (path === `${path0}/reporting-identity/without-esef` && method === "POST") {
+      dossier.without_esef_on = today;
+      return route.fulfill({ json: dossier });
+    }
+    if (path === `${path0}/company-data`) {
+      return route.fulfill({ json: { datasets: datasets.map(status), import_available: true } });
+    }
+    if (path === `${path0}/confirmation`) {
+      await firstEstablishment.promise;
+      const esef = dossier.listings[0].provider_identifiers.some((item) => item.provider === "esef");
+      return route.fulfill({ json: { calendar: [], missing_sources: esef ? [] : ["esef"], gaps: [],
+        source_rule: "esef-leidend-1", checks: [], rows: [] } });
+    }
+    if (path === `${path0}/reports`) {
+      return route.fulfill({ json: { imports: [], attempts: [], financials: [], current_until: {} } });
+    }
+    if (method === "POST" && path.startsWith(`${path0}/imports/`)) {
+      const part = path.split("/").at(-1);
+      imports.push(part);
+      if (part === "esef") return route.fulfill({ json: { message: null, outcomes: [{
+        report: { source_id: "1", period_end: today, registered_at: now, location: "https://example.test/1",
+          data_location: null, error_count: null },
+        record: null, error: null,
+      }] } });
+      return route.fulfill({ json: status(part) });
+    }
+    if (path === `${path0}/marktimports`) {
+      if (method === "POST") {
+        imports.push("markt");
+        return route.fulfill({ json: { id: securityId, effect_id: securityId, gestart: now,
+          peildatum: today, status: "actueel", reden: null } });
+      }
+      return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    }
+    if (["notes", "documents", "report-searches/open-periods", "snapshots"].some((part) => path === `${path0}/${part}`)) {
+      return route.fulfill({ json: [] });
     }
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
@@ -351,29 +445,64 @@ async function listingChoice(page) {
   expect(unlocks).toBe(1);
   const query = main.getByLabel("Zoek op naam, ticker of ISIN");
   const search = main.getByRole("button", { name: "Zoeken" });
+  const alert = main.getByRole("alert");
+  await query.fill("Geen sleutel");
+  await search.click();
+  await expect(alert).toContainText("Zoeken is niet ingesteld: er is geen leverancierssleutel.", timeout);
+  await expect(alert).toContainText("Gegevens zelf invullen");
+  await expect(main.getByRole("heading", { name: "Gegevens", exact: true })).toBeHidden();
+  await query.fill("Zoekfout");
+  await search.click();
+  await expect(alert).toContainText("De leverancier gaf geen bruikbaar antwoord.", timeout);
+  await expect(alert).toContainText("Gegevens zelf invullen");
+  await expect(main.getByRole("heading", { name: "Gegevens", exact: true })).toBeHidden();
+
+  await query.fill("ASML");
+  await search.click();
+  await main.getByRole("radio", { name: /ASML, Euronext Amsterdam/ }).check();
+  await query.fill("Microsoft");
+  await search.click();
+  const microsoftRow = main.getByRole("radio", { name: /MSFT, Verenigde Staten/ });
+  await expect(microsoftRow).toBeVisible(timeout);
+  await expect(microsoftRow).not.toBeChecked();
+  await main.getByRole("button", { name: "Aandeel aanmaken" }).click();
+  await expect(alert).toHaveText("Kies eerst een notering.", timeout);
+  expect(saves).toEqual([]);
+  await expect(page).toHaveURL(`${base}/aandelen/nieuw`);
+
   // Handmatige invoer blijft staan als een volgende zoekopdracht mislukt.
   await main.getByRole("button", { name: "Gegevens zelf invullen" }).click();
   await main.getByLabel("Onderneming", { exact: true }).fill("Handmatig BV");
   await main.getByLabel("Ticker", { exact: true }).fill("HAND");
-  await query.fill("Voorbeeld");
+  await query.fill("Zoekfout");
   await search.click();
-  await expect(main.getByRole("alert")).toContainText("Vul het formulier hieronder handmatig in.", timeout);
+  await expect(alert.first()).toContainText("De leverancier gaf geen bruikbaar antwoord.", timeout);
+  await expect(alert.first()).toContainText("Vul het formulier hieronder handmatig in.");
   await expect(main.getByLabel("Onderneming", { exact: true })).toHaveValue("Handmatig BV");
   await expect(main.getByLabel("Ticker", { exact: true })).toHaveValue("HAND");
 
   // De aanmaakaanvraag bevat alleen de gekozen notering met haar EODHD-code.
+  await query.fill("Voorbeeld");
   await search.click();
   await main.getByRole("button", { name: "1 andere notering tonen" }).click();
   await main.getByRole("radio", { name: "VBF, Frankfurt, USD (Voorbeeld Holding NV)" }).check();
-  await main.getByRole("button", { name: "Deze notering gebruiken" }).click();
+  await expect(main.getByRole("heading", { name: "Gegevens", exact: true })).toBeHidden();
   const posted = page.waitForRequest((request) => request.method() === "POST" &&
     new URL(request.url()).pathname === "/api/v1/securities");
   await main.getByRole("button", { name: "Aandeel aanmaken" }).click();
   const created = (await posted).postDataJSON();
+  expect(created.share_class).toBe("Gewoon");
   expect(created.listings.map(({ exchange, symbol, currency, provider_identifiers }) =>
     ({ exchange, symbol, currency, provider_identifiers }))).toEqual([{ exchange: "XFRA", symbol: "VBF", currency: "USD",
     provider_identifiers: [{ provider: "eodhd", code: "VBF.F", valid_from: today, valid_until: null }] }]);
   await page.waitForURL(`**/aandelen/${securityId}`);
+  const setup = main.getByRole("region", { name: "Inrichten" });
+  const step = (number) => setup.locator(`#setup-step-${number}`);
+  await expect(step(3)).toContainText("nu", timeout);
+  await expect(setup.getByText(`${company} · LEI ${lei} · op VBF XFRA`)).toBeVisible(timeout);
+  await expect.poll(() => imports, timeout).toEqual([...datasets, "esef", "markt"]);
+  const europeanDossier = structuredClone(dossier);
+  expect(establishments).toEqual(["NL0000000016"]);
   expect(saves).toEqual(["XFRA"]);
 
   await page.setViewportSize({ width: 375, height: 900 });
@@ -381,16 +510,53 @@ async function listingChoice(page) {
   await query.fill("Voorbeeld");
   await search.click();
   await main.getByRole("radio", { name: "VBHY, Verenigde Staten, USD (Voorbeeld Holding NV ADR)" }).check();
-  await main.getByRole("button", { name: "Deze notering gebruiken" }).click();
-  const summary = main.locator(".create-summary");
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(summary).toContainText("VBHY · Verenigde Staten (MIC volgt bij aanmaken) · USD · koerseenheid 1");
+    await expect(main.getByText("Als gewoon aandeel, met VBHY op Verenigde Staten.")).toBeVisible();
     await expect(main.getByLabel("Beurs (MIC)", { exact: true })).toBeHidden();
   }
   await main.getByRole("button", { name: "Aandeel aanmaken" }).click();
   await page.waitForURL(`**/aandelen/${securityId}`);
+  await expect(step(3)).toContainText("nu", timeout);
+  await expect(step(1)).toContainText("klaar", timeout);
+  await expect(setup.getByText(/^Zonder ESEF: AIMM gebruikt/)).toBeVisible(timeout);
+  await expect.poll(() => imports, timeout).toEqual([...datasets, "markt"]);
+  expect(establishments).toEqual(["NL0000000016", "US0000000002"]);
   expect(saves).toEqual(["XFRA", "VBHY.US", "XNAS"]);
+
+  dossier = europeanDossier;
+  dossier.listings[0].provider_identifiers = dossier.listings[0].provider_identifiers
+    .filter((item) => item.provider !== "esef");
+  choiceRound = 1;
+  imports.length = 0;
+  await page.reload();
+  const start = setup.getByRole("button", { name: "Zoeken bij het register" });
+  const todo = main.getByRole("region", { name: "Te doen" });
+  await expect(start).toBeVisible(timeout);
+  await expect(todo.getByText("Niets vraagt nu een handeling.")).toBeVisible(timeout);
+  expect(establishments).toHaveLength(2);
+  expect(imports).toEqual([]);
+  await start.click();
+  await expect(setup.getByRole("alert")).toHaveText("De rapportagebron is niet bereikbaar; probeer het later opnieuw.", timeout);
+  await setup.getByRole("button", { name: "Zoeken op naam" }).click();
+  await expect(setup.getByLabel("Naam van de onderneming")).toBeVisible();
+  await setup.getByRole("button", { name: "Opnieuw proberen" }).click();
+  await expect(step(1)).toContainText("keuze nodig", timeout);
+  await expect(setup.getByText(notice, { exact: true })).toBeVisible();
+  await expect(setup.getByRole("alert")).toHaveCount(0);
+  expect(imports).toEqual([]);
+  await setup.getByRole("button", { name: "Geen van deze: verder zonder ESEF" }).click();
+  await expect(step(1)).toContainText("onvolledig", timeout);
+  await expect(step(3)).toContainText("nu", timeout);
+  await expect.poll(() => imports, timeout).toEqual([...datasets, "markt"]);
+  await expect(todo.getByText("Geen ESEF-identifier:", { exact: false })).toHaveCount(0);
+
+  dossier.without_esef_on = null;
+  dossier.listings[0].provider_identifiers = [];
+  await page.goto(`${base}/aandelen/${securityId}?inrichten=start`);
+  await page.waitForURL(`**/aandelen/${securityId}`);
+  await expect(step(1)).toContainText("geblokkeerd", timeout);
+  expect(establishments).toHaveLength(4);
   // Laatste proef: de nabootsing blijft staan tot de browser sluit, zodat het geopende dossier
   // geen echte API bereikt.
 }
@@ -405,7 +571,7 @@ try {
   await rereading(page);
   console.log("GESLAAGD documenten: tweede herlezing en nieuwe cijfers na een meting zonder bezig");
   await listingChoice(page);
-  console.log("GESLAAGD nieuw aandeel: invoer overleeft 502; aanmaken gebruikt de gekozen notering en haalt ontbrekende MIC op");
+  console.log("GESLAAGD nieuw aandeel en inrichten: gekozen notering, MIC, automatisch vaststellen en bronnen importeren");
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;

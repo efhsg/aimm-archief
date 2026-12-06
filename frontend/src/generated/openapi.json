@@ -641,6 +641,132 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/reporting-identity/establish": {
+      "post": {
+        "summary": "Establish Reporting Identity",
+        "description": "Stelt met bedrijfsnaam en ISIN de rapportage-identiteit vast.",
+        "operationId": "establish_reporting_identity_api_v1_securities__security_id__reporting_identity_establish_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EstablishedReportingIdentity"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReportingIdentityChoice"
+                    }
+                  ],
+                  "title": "Response Establish Reporting Identity Api V1 Securities  Security Id  Reporting Identity Establish Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of onbekende notering"
+          },
+          "422": {
+            "description": "Zoekterm ongeldig of effect zonder ISIN"
+          },
+          "503": {
+            "description": "De rapportagebron is niet bereikbaar"
+          },
+          "409": {
+            "description": "Het effect heeft al een rapportage-identiteit"
+          }
+        }
+      }
+    },
+    "/api/v1/securities/{security_id}/reporting-identity/without-esef": {
+      "post": {
+        "summary": "Mark Without Esef",
+        "description": "Legt vast dat het effect zonder ESEF verdergaat.",
+        "operationId": "mark_without_esef_api_v1_securities__security_id__reporting_identity_without_esef_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of onbekende notering"
+          },
+          "409": {
+            "description": "Het effect heeft al een rapportage-identiteit"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/reporting-identity": {
       "post": {
         "summary": "Confirm Reporting Identity",
@@ -697,7 +823,7 @@
             "description": "Onbekend effect of onbekende notering"
           },
           "409": {
-            "description": "De notering heeft al een identifier van deze bron"
+            "description": "Het effect heeft al een identifier van deze bron op een notering"
           },
           "415": {
             "description": "Geen JSON"
@@ -5922,6 +6048,17 @@
           "code": {
             "type": "string",
             "title": "Code"
+          },
+          "legal_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Name"
           }
         },
         "additionalProperties": false,
@@ -7565,6 +7702,27 @@
         ],
         "title": "EersteAnalyseStart",
         "description": "Het antwoord op de start: de opdracht met de peildatum van haar snapshot."
+      },
+      "EstablishedReportingIdentity": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "without_esef"
+            ],
+            "title": "Status"
+          },
+          "security": {
+            "$ref": "#/components/schemas/SecurityResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "security"
+        ],
+        "title": "EstablishedReportingIdentity"
       },
       "ExtractionResponse": {
         "properties": {
@@ -10278,6 +10436,17 @@
               }
             ],
             "title": "Valid Until"
+          },
+          "legal_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Name"
           }
         },
         "type": "object",
@@ -10787,6 +10956,24 @@
         "title": "ReportingIdentifier",
         "description": "De leveranciersidentifier van de rapportagebron, zoals die op een notering komt."
       },
+      "ReportingIdentityChoice": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "choice",
+            "title": "Status"
+          },
+          "search": {
+            "$ref": "#/components/schemas/ReportingIdentitySearchResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "search"
+        ],
+        "title": "ReportingIdentityChoice"
+      },
       "ReportingIdentitySearchResponse": {
         "properties": {
           "candidates": {
@@ -11171,6 +11358,18 @@
             },
             "type": "array",
             "title": "Listings"
+          },
+          "without_esef_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Without Esef On"
           }
         },
         "type": "object",
@@ -11185,7 +11384,8 @@
           "company_name",
           "isin",
           "share_class",
-          "listings"
+          "listings",
+          "without_esef_on"
         ],
         "title": "SecurityResponse"
       },

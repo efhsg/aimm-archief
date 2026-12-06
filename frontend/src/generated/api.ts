@@ -186,6 +186,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/reporting-identity/establish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Establish Reporting Identity
+         * @description Stelt met bedrijfsnaam en ISIN de rapportage-identiteit vast.
+         */
+        post: operations["establish_reporting_identity_api_v1_securities__security_id__reporting_identity_establish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/reporting-identity/without-esef": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Without Esef
+         * @description Legt vast dat het effect zonder ESEF verdergaat.
+         */
+        post: operations["mark_without_esef_api_v1_securities__security_id__reporting_identity_without_esef_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/reporting-identity": {
         parameters: {
             query?: never;
@@ -1592,6 +1632,8 @@ export interface components {
             provider: string;
             /** Code */
             code: string;
+            /** Legal Name */
+            legal_name?: string | null;
         };
         /**
          * ConfirmationResponse
@@ -2176,6 +2218,15 @@ export interface components {
             horizon: 1 | 2 | 3 | 5;
             /** Peildatum */
             peildatum?: string | null;
+        };
+        /** EstablishedReportingIdentity */
+        EstablishedReportingIdentity: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "confirmed" | "without_esef";
+            security: components["schemas"]["SecurityResponse"];
         };
         /**
          * ExtractionResponse
@@ -3267,6 +3318,8 @@ export interface components {
             valid_from: string;
             /** Valid Until */
             valid_until: string | null;
+            /** Legal Name */
+            legal_name?: string | null;
         };
         /** ProviderIdentifierRequest */
         ProviderIdentifierRequest: {
@@ -3489,6 +3542,15 @@ export interface components {
             /** Code */
             code: string;
         };
+        /** ReportingIdentityChoice */
+        ReportingIdentityChoice: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "choice";
+            search: components["schemas"]["ReportingIdentitySearchResponse"];
+        };
         /**
          * ReportingIdentitySearchResponse
          * @description Kandidaten met beide controles eerst, de voorselectie en de doelnoteringen.
@@ -3629,6 +3691,8 @@ export interface components {
             share_class: string | null;
             /** Listings */
             listings: components["schemas"]["Listing"][];
+            /** Without Esef On */
+            without_esef_on: string | null;
         };
         /**
          * SecuritySearchResponse
@@ -4618,6 +4682,129 @@ export interface operations {
             };
         };
     };
+    establish_reporting_identity_api_v1_securities__security_id__reporting_identity_establish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstablishedReportingIdentity"] | components["schemas"]["ReportingIdentityChoice"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of onbekende notering */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Het effect heeft al een rapportage-identiteit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Zoekterm ongeldig of effect zonder ISIN */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description De rapportagebron is niet bereikbaar */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mark_without_esef_api_v1_securities__security_id__reporting_identity_without_esef_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityResponse"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of onbekende notering */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Het effect heeft al een rapportage-identiteit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     confirm_reporting_identity_api_v1_securities__security_id__reporting_identity_post: {
         parameters: {
             query?: never;
@@ -4663,7 +4850,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description De notering heeft al een identifier van deze bron */
+            /** @description Het effect heeft al een identifier van deze bron op een notering */
             409: {
                 headers: {
                     [name: string]: unknown;

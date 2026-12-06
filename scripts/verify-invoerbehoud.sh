@@ -4,7 +4,8 @@
 # een open blok in Bevestiging houdt zijn invoer bij een mislukte herlezing en bij "Opnieuw
 # proberen". Draait scripts/invoerbehoud.mjs in de e2e-image tegen de web-image van deze
 # bron, in een eigen wegwerpproject (scripts/verify-lib.sh), nooit aimm-dev. Nieuw aandeel
-# (spec 42) houdt handmatige invoer bij een zoekfout en verstuurt alleen de gekozen notering.
+# houdt handmatige invoer bij een zoekfout en verstuurt alleen de gekozen notering.
+# Inrichten stelt de identiteit vast en importeert de bronnen die bij de uitkomst horen.
 # De API is nagebootst in de browser; db en api starten daarom niet.
 # Log en bij een afwijking een screenshot: artifacts/verify-invoerbehoud-<UTC>.log en .png.
 # Gebruik vanuit de repository-root: sh scripts/verify-invoerbehoud.sh

@@ -37,6 +37,8 @@ export type InstrumentMatch = components["schemas"]["InstrumentMatch"];
 export type ListingProposal = components["schemas"]["ListingProposal"];
 type ListingMic = components["schemas"]["ListingMicResponse"];
 export type ReportingIdentitySearch = components["schemas"]["ReportingIdentitySearchResponse"];
+type ReportingIdentityOutcome = components["schemas"]["EstablishedReportingIdentity"] |
+  components["schemas"]["ReportingIdentityChoice"];
 export type IdentityCandidate = components["schemas"]["IdentityCandidate"];
 export type ReportingListing = components["schemas"]["ReportingListing"];
 type ReportingIdentifier = components["schemas"]["ReportingIdentifier"];
@@ -219,7 +221,7 @@ function parseSecurity(value: unknown): Security {
     const { id, name, symbol, exchange, currency, is_fictitious } = value;
     return { id, name, symbol, exchange, currency, is_fictitious,
       company_id: value.company_id, company_name: value.company_name,
-      isin: value.isin, share_class: value.share_class,
+      isin: value.isin, share_class: value.share_class, without_esef_on: nullableText(value.without_esef_on ?? null),
       listings: value.listings.map(parseListing),
     };
   }
@@ -231,7 +233,7 @@ function parseProviderIdentifier(value: unknown): ProviderIdentifier {
       typeof value.code === "string" && typeof value.valid_from === "string" &&
       isNullableString(value.valid_until)) {
     return { id: value.id, provider: value.provider, code: value.code,
-      valid_from: value.valid_from, valid_until: value.valid_until };
+      valid_from: value.valid_from, valid_until: value.valid_until, legal_name: nullableText(value.legal_name ?? null) };
   }
   throw unexpected();
 }
@@ -324,24 +326,7 @@ function parseReportingListing(value: unknown): ReportingListing {
   throw unexpected();
 }
 
-// Zoeken naar de rapportage-identiteit: de API vraagt GLEIF en het register, slaat niets op.
-// De rangschikking, voorselectie en meldingen komen van de API.
-export async function searchReportingIdentity(
-  securityId: string,
-  query: string,
-  signal: AbortSignal,
-): Promise<ReportingIdentitySearch> {
-  const path = `/api/v1/securities/${encodeURIComponent(securityId)}/reporting-identity/search` +
-    `?q=${encodeURIComponent(query)}`;
-  let body: unknown;
-  try {
-    body = await requestJson(path, signal, { timeoutMs: 60_000 });
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 503 && error.kind === "http") {
-      throw new ApiError("http", "De rapportagebron is niet bereikbaar; probeer het later opnieuw.", error.status);
-    }
-    throw error;
-  }
+function parseReportingIdentitySearch(body: unknown): ReportingIdentitySearch {
   if (!isRecord(body) || !Array.isArray(body.candidates) || !Array.isArray(body.notices) ||
       !Array.isArray(body.listings) || !isNullableString(body.preselected_listing_id)) {
     throw unexpected();
@@ -355,14 +340,50 @@ export async function searchReportingIdentity(
   };
 }
 
+function reportingIdentityPath(securityId: string): string {
+  return `/api/v1/securities/${encodeURIComponent(securityId)}/reporting-identity`;
+}
+
+async function requestReportingIdentity(path: string, signal: AbortSignal, method: "GET" | "POST") {
+  try {
+    return await requestJson(path, signal, { method, timeoutMs: 60_000 });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503 && error.kind === "http") {
+      throw new ApiError("http", "De rapportagebron is niet bereikbaar; probeer het later opnieuw.", error.status);
+    }
+    throw error;
+  }
+}
+
+export async function searchReportingIdentity(
+  securityId: string,
+  query: string,
+  signal: AbortSignal,
+): Promise<ReportingIdentitySearch> {
+  const path = `${reportingIdentityPath(securityId)}/search?q=${encodeURIComponent(query)}`;
+  return parseReportingIdentitySearch(await requestReportingIdentity(path, signal, "GET"));
+}
+
+export async function establishReportingIdentity(securityId: string, signal: AbortSignal): Promise<ReportingIdentityOutcome> {
+  const body = record(await requestReportingIdentity(`${reportingIdentityPath(securityId)}/establish`, signal, "POST"));
+  if (body.status === "choice") return { status: body.status, search: parseReportingIdentitySearch(body.search) };
+  if (body.status === "confirmed" || body.status === "without_esef") {
+    return { status: body.status, security: parseSecurity(body.security) };
+  }
+  throw unexpected();
+}
+
+export async function markWithoutEsef(securityId: string, signal: AbortSignal): Promise<Security> {
+  return parseSecurity(await requestJson(`${reportingIdentityPath(securityId)}/without-esef`, signal, { method: "POST" }));
+}
+
 // Eén poging, geen retry; het antwoord is het effect na de commit.
 export async function confirmReportingIdentity(
   securityId: string,
   body: ConfirmReportingIdentityRequest,
   signal: AbortSignal,
 ): Promise<Security> {
-  const path = `/api/v1/securities/${encodeURIComponent(securityId)}/reporting-identity`;
-  return parseSecurity(await requestJson(path, signal, { method: "POST", body }));
+  return parseSecurity(await requestJson(reportingIdentityPath(securityId), signal, { method: "POST", body }));
 }
 
 export async function listSecurities(signal: AbortSignal): Promise<Security[]> {

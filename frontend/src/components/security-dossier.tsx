@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { CompanyData, IMPORT_PARTS, type ImportRequest } from "@/components/company-data";
+import { CompanyData, IMPORT_PARTS, withoutEsef, type ImportRequest } from "@/components/company-data";
 import {
   DossierOverview, DossierTabs, partOf, useLatestSnapshot,
   type LatestSnapshot, type Part, type PartReport, type Reports,
 } from "@/components/dossier-overview";
 import { MarketCards } from "@/components/dossier-market";
-import { DossierSetup } from "@/components/dossier-setup";
+import { DossierSetup, identityDone } from "@/components/dossier-setup";
 import { ReportingIdentity } from "@/components/reporting-identity";
 import { SecurityConfirmation } from "@/components/security-confirmation";
 import { useLock } from "@/components/lock-state";
@@ -58,17 +58,22 @@ function identityOf(security: Security): string {
 // Het dossier toont één onderdeel: dat uit de hash, anders Documenten bij een vindplaatslink
 // en anders Overzicht. Alle onderdelen blijven gekoppeld en geladen, verborgen met `hidden`;
 // een wissel doet zo geen verzoek en laat invoer staan.
-export function SecurityDossier({ id, open = null }: {
-  id: string; open?: { documentId: string; position: number; snapshotId?: string } | null;
+export function SecurityDossier({ id, open = null, startSetup = false }: {
+  id: string; open?: { documentId: string; position: number; snapshotId?: string } | null; startSetup?: boolean;
 }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [dataRevision, setDataRevision] = useState(0);
   const [identityOpen, setIdentityOpen] = useState(false);
-  // Bevestigen in Inrichten start de import van Bedrijfsdata; de juridische naam blijft
-  // voor de klaar-tekst van stap 1 (de API bewaart haar niet).
   const [importRequest, setImportRequest] = useState<ImportRequest | null>(null);
-  const [identityNames, setIdentityNames] = useState<Record<string, string>>({});
+  const [setupStart, setSetupStart] = useState(startSetup);
+  useEffect(() => {
+    if (!startSetup) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("inrichten", "start")) return;
+    url.searchParams.delete("inrichten");
+    window.history.replaceState(null, "", url);
+  }, [startSetup]);
   const [reports, setReports] = useState<Reports>({});
   const [latest, setLatest] = useState<LatestSnapshot>({ status: "loading" });
   // Openen in Laatste notitie: een nieuw verzoek aan Notities bij elke klik.
@@ -104,6 +109,7 @@ export function SecurityDossier({ id, open = null }: {
   const [confirmationVisit, setConfirmationVisit] = useState(0);
   if (shownPart !== active) {
     setShownPart(active);
+    if (shownPart === "gegevens") setIdentityOpen(false);
     if (active === "documenten") setDocumentsVisit((value) => value + 1);
     if (active === "bevestiging") setConfirmationVisit((value) => value + 1);
   }
@@ -195,10 +201,6 @@ export function SecurityDossier({ id, open = null }: {
     setHash(href);
     if (inPart && part !== active) setFocus({ part });
   }
-  // Zonder onderdelen: alles, zoals Alle bedrijfsdata importeren.
-  function startImport(parts: ImportRequest["parts"] = IMPORT_PARTS) {
-    setImportRequest((current) => ({ seq: (current?.seq ?? 0) + 1, parts }));
-  }
   function retry() {
     setState((current) => current.status === "ready"
       ? { status: "ready", security: current.security, reading: true } : { status: "loading" });
@@ -210,6 +212,27 @@ export function SecurityDossier({ id, open = null }: {
     return <><Head /><div role="alert"><p>{state.message}</p><button onClick={retry}>Opnieuw proberen</button></div></>;
   }
   const { security } = state;
+  const skipEsef = withoutEsef(security);
+  const setupOpen = snapshot.state.status === "none" || snapshot.state.status === "loading";
+  const identityReady = identityDone(security);
+  const visibleReports: Reports = {
+    ...reports,
+    bedrijfsdata: reports.bedrijfsdata && {
+      ...reports.bedrijfsdata,
+      points: reports.bedrijfsdata.points.filter((point) => point.key !== "bedrijfsdata|datasets" ||
+        !setupOpen || (identityReady && reports.bedrijfsdata?.data?.imported)),
+    },
+    bevestiging: reports.bevestiging && {
+      ...reports.bevestiging,
+      points: reports.bevestiging.points.filter((point) => point.key !== "gegevens|esef" ||
+        (!skipEsef && (!setupOpen || identityReady))),
+    },
+  };
+  function startImport(parts: ImportRequest["parts"] = IMPORT_PARTS, skip = skipEsef) {
+    setImportRequest((current) => ({
+      seq: (current?.seq ?? 0) + 1, parts: skip ? parts.filter((part) => part !== "esef") : parts,
+    }));
+  }
   const part = (id: Part, children: ReactNode, className = "dossier-part") =>
     <div key={id} id={id} className={className} tabIndex={-1} hidden={active !== id}>{children}</div>;
   // Vaste key: bij vergrendelen en ontgrendelen blijft dezelfde Notities-instantie staan.
@@ -229,15 +252,17 @@ export function SecurityDossier({ id, open = null }: {
     {state.refreshError && <div role="alert">
       <p>Dossier opnieuw lezen mislukt: {state.refreshError}</p><button onClick={retry}>Opnieuw proberen</button>
     </div>}
-    <DossierTabs ref={tabs} reports={reports} active={active} onClick={(event) => follow(event, false)} />
+    <DossierTabs ref={tabs} reports={visibleReports} active={active} onClick={(event) => follow(event, false)} />
     <div key="parts" className="dossier-parts" onClick={(event) => follow(event, true)}>
-      {part("overzicht", <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={reports}
-        setup={<DossierSetup reports={reports} security={security} names={identityNames} onLocked={lock}
+      {part("overzicht", <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={visibleReports}
+        setup={<DossierSetup reports={reports} security={security} onLocked={lock}
+          autoStart={setupStart ? () => setSetupStart(false) : null}
+          onSearchInDetails={() => setIdentityOpen(true)}
           state={state.refreshError ? "failed" : state.reading ? "loading" : "ready"}
-          onIdentity={(saved, lei, legalName) => {
+          onIdentity={(saved) => {
+            setSetupStart(false);
             setState({ status: "ready", security: saved });
-            if (legalName) setIdentityNames((old) => ({ ...old, [lei]: legalName }));
-            startImport();
+            startImport(IMPORT_PARTS, withoutEsef(saved));
           }}
           onImport={startImport} />}
         market={<MarketCards key={`market-${security.id}`} security={security} revision={dataRevision} onLocked={lock} />}

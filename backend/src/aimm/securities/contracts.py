@@ -19,6 +19,9 @@ SECURITY_HAS_PROVIDER_MESSAGE = (
 OVERLAPPING_PROVIDER_IN_REQUEST_MESSAGE = (
     "De invoer bevat twee identifiers van dezelfde leverancier met overlappende geldigheid"
 )
+REPORTING_IDENTITY_EXISTS_MESSAGE = (
+    "Dit effect heeft al een rapportage-identiteit; er is niets gewijzigd"
+)
 # Vaste keuzes bij het aanmaken; opgeslagen afwijkende of lege waarden blijven leesbaar.
 # De frontend (`security-create.tsx`) houdt dezelfde lijst aan.
 SHARE_CLASSES = ("Gewoon", "Preferent", "Klasse A", "Klasse B", "Certificaat")
@@ -30,6 +33,7 @@ class ProviderIdentifierInput:
     code: str
     valid_from: date
     valid_until: date | None = None
+    legal_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +62,7 @@ class ProviderIdentifier:
     code: str
     valid_from: date
     valid_until: date | None
+    legal_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +90,7 @@ class Security:
     isin: str | None
     share_class: str | None
     listings: tuple[Listing, ...]
+    without_esef_on: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
