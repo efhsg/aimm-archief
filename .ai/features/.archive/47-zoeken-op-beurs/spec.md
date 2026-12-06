@@ -4,10 +4,10 @@
 beurs ziet hij direct de notering op die beurs, ook als die niet primair is, zonder eerst andere noteringen open te
 klappen. Zoeken blijft één request.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en `coding-standards.md`: de bestaande
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en `coding-standards.md`: de bestaande
 zoekroute (`search_instruments`, `SearchPort`, `GET /api/v1/securities/search`) in plaats van een tweede; de
-beursnamen staan één keer, in `_EXCHANGE_NAME`. Het scherm volgt [ui.md](../../../.claude/rules/ui.md). Elk aandeel;
-Shell (`GB00BP6MXD84`) is proefgeval. Bouwt op [spec 46](../.archive/46-identiteit-zelf-vaststellen/spec.md).
+beursnamen staan één keer, in `_EXCHANGE_NAME`. Het scherm volgt [ui.md](../../../../.claude/rules/ui.md). Elk aandeel;
+Shell (`GB00BP6MXD84`) is proefgeval. Bouwt op [spec 46](../46-identiteit-zelf-vaststellen/spec.md).
 Ontwerp: [design.md](design.md). Specreview 293 review_1 verwerkt (F1–F4).
 
 **Aanleiding** (Erwin, 6 december 2026). Bij "shell" stond `SHELL.AS` achter ‘3 andere noteringen tonen’, omdat
