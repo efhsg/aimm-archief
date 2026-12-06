@@ -998,11 +998,11 @@ _DEBT_TAGS = frozenset(
 type EsefDebt = tuple[Decimal, tuple[SnapshotSource, ...]]
 
 
-def esef_debt_parts(payload_text: str, report_id: str) -> dict[tuple[date, str], EsefDebt | None]:
+def esef_debt_parts(payload_text: str, report_id: str) -> dict[date, dict[str, EsefDebt]]:
     """De schuld met haar feiten, per balansdatum en valuta in één filing.
 
-    Een onvolledige of tegenstrijdige groep geeft None, zodat een oudere filing
-    die groep niet vervangt. Nil telt als een ontbrekend feit.
+    Elke gerapporteerde balansdatum staat in de uitkomst, ook zonder bruikbare schuld.
+    Een onvolledige of tegenstrijdige groep geeft geen waarde voor haar valuta.
     """
     try:
         payload = parse_payload(payload_text)
@@ -1013,31 +1013,41 @@ def esef_debt_parts(payload_text: str, report_id: str) -> dict[tuple[date, str],
         facts = _object(payload, "facts", "facts")
     except InvalidDeliveryError:
         return {}
-    groups: dict[tuple[date, str], dict[str, set[Decimal]]] = {}
+    groups: dict[date, dict[str, dict[str, set[Decimal]]]] = {}
     for fact_id, raw in facts.items():
         if not isinstance(raw, dict) or not isinstance(dimensions := raw.get("dimensions"), dict):
             continue
         concept, period = dimensions.get("concept"), dimensions.get("period")
+        if not isinstance(period, str) or "/" in period:
+            continue
+        try:
+            _, end = _xbrl_period(period, fact_id)
+        except InvalidDeliveryError, OverflowError:
+            continue
+        currencies = groups.setdefault(end, {})
         if not (
             _CORE_ASPECTS.issuperset(dimensions)
             and isinstance(concept, str)
-            and isinstance(period, str)
             and (name := _ifrs_name(namespaces, concept)) is not None
             and name in _DEBT_TAGS
         ):
             continue
         try:
-            start, end = _xbrl_period(period, fact_id)
-            if start is not None:
-                continue
             currency = _xbrl_currency(namespaces, dimensions.get("unit"), fact_id)
             value = _decimal(raw, "value", fact_id)
-        except InvalidDeliveryError, ArithmeticError, TypeError:
+        except InvalidDeliveryError:
             continue
-        group = groups.setdefault((end, currency), {})
         if value is not None:
+            group = currencies.setdefault(currency, {})
             group.setdefault(name.removeprefix("ifrs-full:"), set()).add(value)
-    return {key: _esef_debt_sources(report_id, tags) for key, tags in groups.items()}
+    return {
+        day: {
+            currency: debt
+            for currency, tags in currencies.items()
+            if (debt := _esef_debt_sources(report_id, tags)) is not None
+        }
+        for day, currencies in groups.items()
+    }
 
 
 def _esef_debt_sources(report_id: str, tags: Mapping[str, set[Decimal]]) -> EsefDebt | None:

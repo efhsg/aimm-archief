@@ -1731,7 +1731,7 @@ class _Inputs:
     filing_ends: dict[str, date]
     calculation: CalculationCurrency
     debt: dict[tuple[str, date], tuple[Decimal | None, ...]]
-    esef_debt: dict[tuple[date, str], EsefDebt | None]
+    esef_debt: dict[date, dict[str, EsefDebt]]
 
     def sources(self) -> ConfirmationResult:
         """De bevestiging uit de bronnen, met de toets van het schuldtotaal en de afleiding
@@ -2639,12 +2639,12 @@ class Evidence:
 
     def _filing_evidence(
         self, esef: ReportsContent | None
-    ) -> tuple[tuple[FilingCheck, ...], dict[tuple[date, str], EsefDebt | None]]:
+    ) -> tuple[tuple[FilingCheck, ...], dict[date, dict[str, EsefDebt]]]:
         """Rekencontroles en bruto schuld uit de opgeslagen leveringen. De selectie van
-        `reports` staat op verslagperiode-einde, zodat een nieuwere filing de schuld op
-        dezelfde balansdatum kan herpresenteren."""
+        `reports` staat op verslagperiode-einde. Per balansdatum vervangt de nieuwere filing
+        de schuldwaarden van de oudere, ook met een lege verzameling."""
         checks: list[FilingCheck] = []
-        debt: dict[tuple[date, str], EsefDebt | None] = {}
+        debt: dict[date, dict[str, EsefDebt]] = {}
         seen: set[UUID] = set()
         for record in () if esef is None else esef.imports:
             if record.delivery_id is None or record.delivery_id in seen:

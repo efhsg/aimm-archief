@@ -1021,7 +1021,7 @@ def with_esef_debt_total(  # noqa: PLR0913 — de invoer blijft expliciet
     calendar: tuple[FiscalPeriod, ...],
     *,
     debt: Mapping[tuple[str, date], tuple[Decimal | None, ...]],
-    esef_debt: Mapping[tuple[date, str], EsefDebt | None],
+    esef_debt: Mapping[date, Mapping[str, EsefDebt]],
     checks: tuple[FilingCheck, ...],
     currency: str | None,
 ) -> ConfirmationResult:
@@ -1031,7 +1031,7 @@ def with_esef_debt_total(  # noqa: PLR0913 — de invoer blijft expliciet
     found = {(c.concept, _target(c)): c for c in result.confirmations}
     for day in {p.end for p in calendar if p.kind == "boekjaar"}:
         key: CombinationKey = (_GROSS_DEBT_TOTAL, day)
-        reported = esef_debt.get((day, currency))
+        reported = esef_debt.get(day, {}).get(currency)
         total = _counted_value(key, found, current, calendar, checks, currency)
         if reported is None or total is None or any(s.source != "eodhd" for s in total.sources):
             continue

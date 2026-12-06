@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
+import pytest
 from test_esef_normalization import fact, xbrl
 from test_evidence_normalization import fundamentals_payload
 
@@ -43,7 +44,7 @@ def _balance_facts(year: int, long_term: str, short_term: str | None) -> list[di
     ]
 
 
-def _stored_evidence(listing: UUID) -> Evidence:
+def _stored_evidence(listing: UUID, *, supported_comparative_debt: bool) -> Evidence:
     fundamentals_id = uuid4()
     records = [
         ReportImport(
@@ -55,11 +56,18 @@ def _stored_evidence(listing: UUID) -> Evidence:
         )
         for filing, end in (("ouder", _END_2024), ("23718", _END_2025))
     ]  # fmt: skip
-    old_report = xbrl(*_balance_facts(2024, "2709000000", "1681900000"))
+    # De oudere filing bevestigt de som van de EODHD-delen inclusief leases (4.993,6 mln).
+    old_report = xbrl(*_balance_facts(2024, "3677300000", "1316300000"))
+    comparative = _balance_facts(2024, "3677300000", "1010300000")
+    if not supported_comparative_debt:
+        comparative[:2] = [
+            fact("OtherNoncurrentFinancialLiabilities", "3677300000", "2025-01-01T00:00:00"),
+            fact("OtherCurrentFinancialLiabilities", "1010300000", "2025-01-01T00:00:00"),
+        ]
     new_report = xbrl(
         *_balance_facts(2022, "4577000000", None),
         *_balance_facts(2023, "1397500000", "299900000"),
-        *_balance_facts(2024, "3677300000", "1010300000"),
+        *comparative,
         *_balance_facts(2025, "2709000000", "1681900000"),
     )
     # Boekjaar 2025 koppelt via een EODHD-sleutel die afwijkt van de echte balansdatum.
@@ -117,10 +125,13 @@ def _stored_evidence(listing: UUID) -> Evidence:
     return Evidence(store, MagicMock(), obligations=VERPLICHTING)
 
 
-def test_schuldtotaal_in_bevestiging_en_snapshot() -> None:
+@pytest.mark.parametrize(
+    "supported_comparative_debt", [True, False], ids=["met-schuldwaarde", "met-andere-tags"]
+)
+def test_schuldtotaal_in_bevestiging_en_snapshot(supported_comparative_debt: bool) -> None:
     company, listing = uuid4(), uuid4()
     listings = SourceListings(listing, listing, "EUR")
-    evidence = _stored_evidence(listing)
+    evidence = _stored_evidence(listing, supported_comparative_debt=supported_comparative_debt)
     state = evidence.confirmation(company, listings, _NOW)
     rows = {r.on_date: r for r in state.overview.rows if r.concept == _TOTAL}
     incomplete = rows[_END_2022]
@@ -157,6 +168,10 @@ def test_schuldtotaal_in_bevestiging_en_snapshot() -> None:
     assert combinations[_END_2023] == ("beschikbaar", Decimal("1725400000"))
     assert combinations[_END_2024] == ("beschikbaar", Decimal("4687600000"))
     assert combinations[_END_2025] == ("beschikbaar", Decimal("4390900000"))
+    (comparative,) = [v for v in snapshot.values if v.concept == _TOTAL and v.on_date == _END_2024]
+    assert comparative.origin == "bevestigd" and {s.source for s in comparative.sources} == {
+        "eodhd"
+    }
     (taken,) = [v for v in snapshot.values if v.concept == _TOTAL and v.on_date == _END_2025]
     assert (taken.origin, taken.currency, taken.value) == ("afgeleid", "EUR", Decimal("4390900000"))
     assert [(s.source, s.origin, s.source_path, s.value) for s in taken.sources] == [
@@ -185,9 +200,8 @@ def test_schuldfeiten_gebruiken_de_tagvolgorde_en_tellen_nooit_strijdige_feiten(
         fact("vrzn:Borrowings", "1000", period),
         fact("Borrowings", "200", period, "iso4217:USD"),
     ]
-    eur = (_END_2025, "EUR")
-    value = esef_debt_parts(xbrl(*facts), "23718")[eur]
-    assert value is not None and value[0] == Decimal(345)
+    value = esef_debt_parts(xbrl(*facts), "23718")[_END_2025]["EUR"]
+    assert value[0] == Decimal(345)
 
     facts.extend(
         [
@@ -195,13 +209,13 @@ def test_schuldfeiten_gebruiken_de_tagvolgorde_en_tellen_nooit_strijdige_feiten(
             fact("LeaseLiabilities", "50", period),
         ]
     )
-    value = esef_debt_parts(xbrl(*facts), "23718")[eur]
-    assert value is not None and value[0] == Decimal(370)
+    value = esef_debt_parts(xbrl(*facts), "23718")[_END_2025]["EUR"]
+    assert value[0] == Decimal(370)
 
     facts.extend([fact("Borrowings", "300", period), fact("Borrowings", "300", period)])
-    value = esef_debt_parts(xbrl(*facts), "23718")[eur]
-    assert value is not None and value[0] == Decimal(350)
+    value = esef_debt_parts(xbrl(*facts), "23718")[_END_2025]["EUR"]
+    assert value[0] == Decimal(350)
 
     facts.append(fact("Borrowings", "301", period))
-    assert esef_debt_parts(xbrl(*facts), "23718")[eur] is None
-    assert esef_debt_parts(xbrl(fact(_LONG, "250", period)), "23718")[eur] is None
+    assert set(esef_debt_parts(xbrl(*facts), "23718")[_END_2025]) == {"USD"}
+    assert esef_debt_parts(xbrl(fact(_LONG, "250", period)), "23718")[_END_2025] == {}
