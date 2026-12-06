@@ -1,6 +1,6 @@
 # Design één bron voor begrippen
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en
 tekst.
 
 Geen schermwijziging. Elk scherm dat een begrip toont (Te doen, Bevestiging, Snapshots, Analyse, Documenten,

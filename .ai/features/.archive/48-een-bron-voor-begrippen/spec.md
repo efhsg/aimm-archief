@@ -4,8 +4,8 @@
 Evidence. De leesbehoefte van de rekenkern kan alleen begrippen noemen die de catalogus kent. Een nieuw begrip wordt
 daarna op één plek toegevoegd, met naam, definitie, eenheid, perioden en bron.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en de
-[codestandaard](../../../.claude/rules/coding-standards.md): de frontend krijgt namen gegenereerd uit de backend,
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en de
+[codestandaard](../../../../.claude/rules/coding-standards.md): de frontend krijgt namen gegenereerd uit de backend,
 zoals de typen uit OpenAPI. Bestaande mechanismen: `Concept` en `CATALOG` in Evidence, `LEESBEHOEFTE` in Analytics
 en de samenstelling `_verplichting` in Application (spec 41), `scripts/api-types.sh` met zijn driftcontrole, en
 `conceptName` in de frontend. Evidence en Analytics importeren elkaar niet; Application gebruikt alleen de voordeur
