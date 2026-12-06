@@ -1,8 +1,8 @@
-"""Proef notering kiezen (spec 42) in de API-container, voor verify-notering-kiezen-live.sh.
+"""Proef notering kiezen (spec 42 en 45) in de API-container.
 
-Eén zoekopdracht "ASML" via de API en daarna één eigen EODHD-zoekrequest; drukt per eis een
-regel `EIS <eis>: GESLAAGD|MISLUKT (<waarden>)`. De sleutels komen uit de containeromgeving en
-worden nooit geprint.
+Vergelijkt ASML met een rechtstreeks EODHD-zoekrequest en controleert Shell, Novo Nordisk
+en Microsoft via de API. Drukt per eis een regel `EIS <eis>: GESLAAGD|MISLUKT (<waarden>)`.
+De sleutels komen uit de containeromgeving en worden nooit geprint.
 """
 
 # ruff: noqa: S310 — uitsluitend de vaste lokale API
@@ -18,20 +18,26 @@ from decimal import Decimal
 
 from aimm.evidence.adapters.eodhd import EodhdClient
 
-req = urllib.request.Request(
-    "http://127.0.0.1:8000/api/v1/securities/search?q=" + urllib.parse.quote("ASML"),
-    headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]},
-)
-# Ook zonder bruikbaar zoekantwoord volgt elke eis, met de reden erbij.
-matches: list[dict] = []
-api_problem = ""
-try:
-    with urllib.request.urlopen(req, timeout=60) as answer:
-        matches = json.load(answer)["matches"]
-except urllib.error.HTTPError as error:
-    api_problem = f"; zoek-API gaf HTTP {error.code}"
-except (OSError, ValueError, KeyError, TypeError) as error:
-    api_problem = f"; zoek-API onbruikbaar: {type(error).__name__}"
+
+def read_api(path: str, **params: str) -> tuple[dict, str]:
+    request = urllib.request.Request(
+        "http://127.0.0.1:8000/api/v1/securities/" + path + "?" + urllib.parse.urlencode(params),
+        headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as answer:
+            result = json.load(answer)
+        if isinstance(result, dict):
+            return result, ""
+        return {}, "; antwoord van de API is geen object"
+    except urllib.error.HTTPError as error:
+        return {}, f"; API gaf HTTP {error.code}"
+    except (OSError, ValueError) as error:
+        return {}, f"; API onbruikbaar: {type(error).__name__}"
+
+
+asml_result, api_problem = read_api("search", q="ASML")
+matches = asml_result.get("matches", [])
 raw = EodhdClient(
     os.environ["EODHD_API_KEY"], os.environ.get("EODHD_BASE_URL") or "https://eodhd.com/api"
 ).search("ASML")
@@ -40,10 +46,10 @@ own = next((i for i in items if i.get("Code") == "ASML" and i.get("Exchange") ==
 failed: list[str] = []
 
 
-def eis(name: str, ok: bool, detail: str) -> None:
+def eis(name: str, ok: bool, detail: str, problem: str = api_problem) -> None:
     if not ok:
         failed.append(name)
-    print(f"EIS {name}: {'GESLAAGD' if ok else 'MISLUKT'} ({detail}{'' if ok else api_problem})")
+    print(f"EIS {name}: {'GESLAAGD' if ok else 'MISLUKT'} ({detail}{'' if ok else problem})")
 
 
 isins = [m["isin"] for m in matches]
@@ -84,5 +90,41 @@ eis(
     day is not None and limit <= date.fromisoformat(day) <= today,
     f"slotdatum {day}, toegestaan {limit} tot en met {today}",
 )
+
+
+def check_listing(
+    query: str, code: str, fields: dict[str, str], *, isin: str | None = None
+) -> None:
+    result, problem = read_api("search", q=query)
+    listing = next(
+        (
+            listing
+            for match in result.get("matches", [])
+            if isin is None or match["isin"] == isin
+            for listing in match["listings"]
+            if listing["provider_code"] == code
+        ),
+        None,
+    )
+    expected = f"{code} ({isin})" if isin else code
+    eis(f"notering {expected}", listing is not None, f"gevonden={listing is not None}", problem)
+    for field, value in fields.items():
+        actual = listing.get(field) if listing else None
+        ok = actual is not None and (
+            Decimal(actual) == Decimal(value) if field == "quote_unit" else actual == value
+        )
+        eis(f"{code} {field} {value}", ok, f"{field}={actual}", problem)
+
+
+check_listing(
+    "Shell",
+    "SHEL.LSE",
+    {"currency": "GBP", "quote_unit": "0.01", "mic": "XLON"},
+    isin="GB00BP6MXD84",
+)
+check_listing("Novo Nordisk", "NOVO-B.CO", {"currency": "DKK", "quote_unit": "1", "mic": "XCSE"})
+result, mic_problem = read_api("search/mic", code="MSFT.US")
+eis("MSFT.US MIC XNAS", result.get("mic") == "XNAS", f"mic={result.get('mic')}", mic_problem)
+
 print("NOTERING KIEZEN GETOETST" if not failed else f"{len(failed)} EISEN MISLUKT")
 sys.exit(1 if failed else 0)

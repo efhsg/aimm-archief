@@ -211,6 +211,68 @@
         }
       }
     },
+    "/api/v1/securities/search/mic": {
+      "get": {
+        "summary": "Get Listing Mic",
+        "description": "Vraagt de beurs van een EODHD-notering op; slaat niets op.",
+        "operationId": "get_listing_mic_api_v1_securities_search_mic_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingMicResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "502": {
+            "description": "De leverancier gaf geen bruikbare MIC"
+          },
+          "503": {
+            "description": "Er is geen leverancierssleutel"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}": {
       "get": {
         "summary": "Get Security",
@@ -8649,6 +8711,19 @@
           "provider_identifiers"
         ],
         "title": "Listing"
+      },
+      "ListingMicResponse": {
+        "properties": {
+          "mic": {
+            "type": "string",
+            "title": "Mic"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mic"
+        ],
+        "title": "ListingMicResponse"
       },
       "ListingProposal": {
         "properties": {

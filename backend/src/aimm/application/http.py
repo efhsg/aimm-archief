@@ -277,6 +277,10 @@ class SecuritySearchResponse(BaseModel):
     matches: list[InstrumentMatch]
 
 
+class ListingMicResponse(BaseModel):
+    mic: str
+
+
 class ReportingIdentitySearchResponse(BaseModel):
     """Kandidaten met beide controles eerst, de voorselectie en de doelnoteringen."""
 
@@ -1522,6 +1526,55 @@ def _auth_router(access: _Access) -> APIRouter:
     return router
 
 
+def _security_search_routes(router: APIRouter, runtime: Runtime) -> None:
+    # Vóór `/{security_id}`: anders zou "search" als effect-ID gelden.
+    @router.get(
+        "/search",
+        responses={
+            422: {"description": "Zoekterm leeg, korter dan 2 of langer dan 100 tekens"},
+            502: {"description": "De leverancier gaf geen bruikbaar antwoord"},
+            503: {"description": "Zoeken is niet ingesteld (geen leverancierssleutel)"},
+        },
+    )
+    def search_securities(q: Annotated[str, Query(max_length=1000)]) -> SecuritySearchResponse:
+        """Zoekt bij de leverancier op naam, ticker of ISIN: precies één request, slaat niets op."""
+        try:
+            matches = use_cases.search_securities(runtime.search, q)
+        except use_cases.SearchUnavailableError:
+            raise HTTPException(
+                status_code=503,
+                detail="Zoeken is niet ingesteld: er is geen leverancierssleutel.",
+            ) from None
+        except InvalidSearchQueryError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        except SearchFailedError as error:
+            logger.warning("Zoeken bij de leverancier mislukt: %s", error)
+            raise HTTPException(
+                status_code=502,
+                detail=f"Zoeken bij de leverancier mislukt: {error}.",
+            ) from None
+        return SecuritySearchResponse(matches=matches)
+
+    @router.get(
+        "/search/mic",
+        responses={
+            502: {"description": "De leverancier gaf geen bruikbare MIC"},
+            503: {"description": "Er is geen leverancierssleutel"},
+        },
+    )
+    def get_listing_mic(
+        code: Annotated[str, Query(min_length=1, max_length=200)],
+    ) -> ListingMicResponse:
+        """Vraagt de beurs van een EODHD-notering op; slaat niets op."""
+        try:
+            return ListingMicResponse(mic=use_cases.get_listing_mic(runtime.importer, code))
+        except use_cases.SearchUnavailableError:
+            raise HTTPException(status_code=503, detail="Er is geen leverancierssleutel") from None
+        except SearchFailedError as error:
+            logger.warning("MIC-opvraag bij de leverancier mislukt: %s", error)
+            raise HTTPException(status_code=502, detail=str(error)) from None
+
+
 def _securities_router(runtime: Runtime, access: _Access) -> APIRouter:
     router = APIRouter(
         prefix=f"{_API_PREFIX}/securities",
@@ -1553,33 +1606,7 @@ def _securities_router(runtime: Runtime, access: _Access) -> APIRouter:
             raise HTTPException(status_code=409, detail=str(error)) from None
         return SecurityResponse.from_contract(security)
 
-    # Vóór `/{security_id}`: anders zou "search" als effect-ID gelden.
-    @router.get(
-        "/search",
-        responses={
-            422: {"description": "Zoekterm leeg, korter dan 2 of langer dan 100 tekens"},
-            502: {"description": "De leverancier gaf geen bruikbaar antwoord"},
-            503: {"description": "Zoeken is niet ingesteld (geen leverancierssleutel)"},
-        },
-    )
-    def search_securities(q: Annotated[str, Query(max_length=1000)]) -> SecuritySearchResponse:
-        """Zoekt bij de leverancier op naam, ticker of ISIN: precies één request, slaat niets op."""
-        try:
-            matches = use_cases.search_securities(runtime.search, q)
-        except use_cases.SearchUnavailableError:
-            raise HTTPException(
-                status_code=503,
-                detail="Zoeken is niet ingesteld: er is geen leverancierssleutel.",
-            ) from None
-        except InvalidSearchQueryError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from None
-        except SearchFailedError as error:
-            logger.warning("Zoeken bij de leverancier mislukt: %s", error)
-            raise HTTPException(
-                status_code=502,
-                detail=f"Zoeken bij de leverancier mislukt: {error}.",
-            ) from None
-        return SecuritySearchResponse(matches=matches)
+    _security_search_routes(router, runtime)
 
     @router.get("/{security_id}", responses={404: {"description": "Onbekend"}})
     def get_security(security_id: UUID) -> SecurityResponse:

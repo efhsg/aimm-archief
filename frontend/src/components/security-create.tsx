@@ -7,12 +7,13 @@ import { useLock } from "@/components/lock-state";
 import { formatAmount, formatDate, Loading } from "@/components/ui";
 import { UnlockForm } from "@/components/unlock-form";
 import {
-  createSecurity, errorMessage, isUnauthorized, listSecurities, searchSecurities,
+  createSecurity, errorMessage, getListingMic, isUnauthorized, listSecurities, searchSecurities,
   type CreateSecurityRequest, type InstrumentMatch, type ListingProposal,
 } from "@/lib/api-client";
 
 // De gekozen notering: de beginwaarden van het formulier, daarna gewoon wijzigbaar.
 type Choice = { match: InstrumentMatch; listing: ListingProposal; validFrom: string };
+type Identifier = { provider: string; code: string };
 
 // Dezelfde vaste keuzes als `SHARE_CLASSES` in `securities/contracts.py`; de server weigert andere.
 const SHARE_CLASSES = ["Gewoon", "Preferent", "Klasse A", "Klasse B", "Certificaat"] as const;
@@ -38,9 +39,8 @@ function country(isin: string): string {
 const exchangeName = (listing: ListingProposal) => listing.exchange_name ?? listing.exchange_code;
 const closeCurrency = (listing: ListingProposal) => listing.close_currency ?? listing.currency ?? "valuta onbekend";
 const choiceKey = (match: InstrumentMatch, listing: ListingProposal) => `${match.isin} ${listing.provider_code}`;
-// Alles wat het formulier verplicht vraagt, is ingevuld: dan volstaat de samenvatting.
-const complete = (choice: Choice) => Boolean(choice.match.name && choice.listing.mic &&
-  choice.listing.currency && choice.listing.quote_unit);
+// Een ontbrekende MIC kan AIMM nog ophalen bij het aanmaken.
+const complete = (choice: Choice) => Boolean(choice.match.name && choice.listing.currency && choice.listing.quote_unit);
 
 export function SecurityCreate() {
   const router = useRouter();
@@ -49,9 +49,12 @@ export function SecurityCreate() {
   const { locked, lockOut } = useLock();
   const [choice, setChoice] = useState<Choice | null>(null);
   const [step2, setStep2] = useState<Step2>("none");
+  const [identifier, setIdentifier] = useState<Identifier>({ provider: "", code: "" });
+  const eodhdCode = identifier.provider.trim().toLowerCase() === "eodhd" ? identifier.code.trim() : "";
   // Een nieuwe sleutel bouwt het formulier opnieuw op met de beginwaarden van de keuze.
   const [formKey, setFormKey] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  const micField = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   // Deze pagina leest zelf niets; een lokale lezing controleert bij het openen de toegang,
@@ -75,6 +78,7 @@ export function SecurityCreate() {
     // Dezelfde datum als de import (`import_target`): vandaag in UTC.
     const next = { match, listing, validFrom: new Date().toISOString().slice(0, 10) };
     setChoice(next);
+    setIdentifier({ provider: listing.provider, code: listing.provider_code });
     setStep2(complete(next) ? "summary" : "fields");
     setMessage(null);
     setFormKey((key) => key + 1);
@@ -94,20 +98,40 @@ export function SecurityCreate() {
     const data = new FormData(event.currentTarget);
     const text = (key: string) => String(data.get(key) ?? "");
     const hasProvider = ["provider", "code", "valid_from", "valid_until"].some((key) => text(key));
+    const listingInput: CreateSecurityRequest["listings"][number] = {
+      exchange: text("exchange"), symbol: text("symbol"), currency: text("currency"),
+      quote_unit: text("quote_unit"), provider_identifiers: hasProvider ? [{
+        provider: text("provider"), code: text("code"), valid_from: text("valid_from"),
+        valid_until: text("valid_until") || null,
+      }] : [],
+    };
     const body: CreateSecurityRequest = {
       company_name: text("company_name"), name: text("name"), isin: text("isin"),
-      share_class: text("share_class"),
-      listings: [{ exchange: text("exchange"), symbol: text("symbol"), currency: text("currency"),
-        quote_unit: text("quote_unit"), provider_identifiers: hasProvider ? [{
-          provider: text("provider"), code: text("code"), valid_from: text("valid_from"),
-          valid_until: text("valid_until") || null,
-        }] : [],
-      }],
+      share_class: text("share_class"), listings: [listingInput],
     };
     const controller = new AbortController();
     pending.current = controller;
     setSaving(true);
     setMessage(null);
+    if (!listingInput.exchange.trim() && eodhdCode) {
+      try {
+        const { mic } = await getListingMic(eodhdCode, controller.signal);
+        if (controller.signal.aborted) return;
+        listingInput.exchange = mic;
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        openFields();
+        setSaving(false);
+        if (isUnauthorized(error)) {
+          lockOut();
+        } else {
+          const reason = errorMessage(error).replace(/\.$/, "");
+          setMessage(`AIMM kon de beurs (MIC) niet bij de leverancier ophalen: ${reason}. Vul de MIC in en klik opnieuw op Aandeel aanmaken.`);
+          requestAnimationFrame(() => micField.current?.focus());
+        }
+        return;
+      }
+    }
     try {
       const saved = await createSecurity(body, controller.signal);
       if (!controller.signal.aborted) router.push(`/aandelen/${saved.id}`);
@@ -140,7 +164,7 @@ export function SecurityCreate() {
           <dl className="detail">
             <dt>Naam</dt><dd>{choice.match.name}</dd>
             <dt>ISIN</dt><dd><span className="mono">{choice.match.isin}</span> · {country(choice.match.isin)}</dd>
-            <dt>Notering</dt><dd><span className="mono">{listing.symbol}</span> · {exchangeName(listing)} ({listing.mic})
+            <dt>Notering</dt><dd><span className="mono">{listing.symbol}</span> · {exchangeName(listing)} ({listing.mic ?? "MIC volgt bij aanmaken"})
               {" · "}{listing.currency} · koerseenheid <span className="mono">{listing.quote_unit}</span></dd>
             <dt>Leveranciersidentifier</dt><dd>{listing.provider.toUpperCase()} <span className="mono">{listing.provider_code}</span>,
               geldig vanaf {formatDate(choice.validFrom)}</dd>
@@ -157,13 +181,14 @@ export function SecurityCreate() {
           </fieldset>
           <fieldset disabled={saving} className="field-grid">
             <legend>Notering</legend>
-            <label>Beurs (MIC)<input name="exchange" required maxLength={4} defaultValue={listing?.mic ?? undefined} /></label>
+            <label>Beurs (MIC)<input name="exchange" ref={micField} required={!eodhdCode} maxLength={4}
+              defaultValue={listing?.mic ?? undefined} /></label>
             <label>Ticker<input name="symbol" required maxLength={200} defaultValue={listing?.symbol} /></label>
             <label>Noteringsvaluta (ISO 4217)<input name="currency" required maxLength={3} defaultValue={listing?.currency ?? undefined} /></label>
             <label>Koerseenheid<input name="quote_unit" required type="number" min="0.00000001" step="any"
               defaultValue={listing ? listing.quote_unit ?? undefined : "1"} /></label>
             <p className="muted">Valuta-eenheden per koerspunt: 1 voor hele valuta, 0,01 voor pence in GBP.</p>
-            <ProviderIdentifier proposal={listing} validFrom={choice?.validFrom} />
+            <ProviderIdentifier identifier={identifier} onChange={setIdentifier} validFrom={choice?.validFrom} />
           </fieldset>
         </div>
         <fieldset disabled={saving} className="share-class">
@@ -188,16 +213,18 @@ export function SecurityCreate() {
 }
 
 // De leveranciersidentifier van de notering; zonder voorstel optioneel en ingeklapt.
-function ProviderIdentifier({ proposal, validFrom }: {
-  proposal: ListingProposal | undefined; validFrom: string | undefined;
+function ProviderIdentifier({ identifier, onChange, validFrom }: {
+  identifier: Identifier; onChange: (identifier: Identifier) => void; validFrom: string | undefined;
 }) {
   const fields = <>
-    <label>Leverancier<input name="provider" maxLength={200} defaultValue={proposal?.provider} /></label>
-    <label>Leverancierscode<input name="code" maxLength={200} defaultValue={proposal?.provider_code} /></label>
-    <label>Geldig vanaf<input name="valid_from" type="date" defaultValue={proposal && validFrom} /></label>
+    <label>Leverancier<input name="provider" maxLength={200} value={identifier.provider}
+      onChange={(event) => onChange({ ...identifier, provider: event.target.value })} /></label>
+    <label>Leverancierscode<input name="code" maxLength={200} value={identifier.code}
+      onChange={(event) => onChange({ ...identifier, code: event.target.value })} /></label>
+    <label>Geldig vanaf<input name="valid_from" type="date" defaultValue={validFrom} /></label>
     <label>Geldig tot en met<input name="valid_until" type="date" /></label>
   </>;
-  if (!proposal) {
+  if (!validFrom) {
     return <details><summary>Leveranciersidentifier (optioneel)</summary><div className="field-grid">{fields}</div></details>;
   }
   return <>{fields}</>;

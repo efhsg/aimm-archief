@@ -1,11 +1,12 @@
 #!/bin/sh
-# Proef notering kiezen (spec 42) met echte EODHD-zoekdata, op abonnement.
+# Proef notering kiezen (spec 42 en 45) met echte EODHD-data, op abonnement.
 # Start vanuit de runworktree met sh scripts/verify-notering-kiezen-live.sh [--keep | --acceptatie].
 # Zoekt via de API één keer op "ASML" en eist de ondernemingen NL0010273215 en USN070592100;
 # bij NL0010273215 de primaire notering ASML.AS met beursnaam Euronext Amsterdam,
 # close_currency EUR, een slotkoers binnen 0,5% van previousClose van ASML.AS uit een eigen
 # EODHD-zoekrequest direct erna, en een slotdatum hoogstens 7 dagen voor vandaag. Het log
-# noemt per eis de uitkomst. Met --keep of --acceptatie blijven API (met zoeksleutel) en web
+# noemt per eis de uitkomst, ook voor SHEL.LSE, NOVO-B.CO en de MIC-opvraag voor MSFT.US.
+# Met --keep of --acceptatie blijven API (met zoeksleutel) en web
 # staan, zodat de eigenaar bij Nieuw aandeel zelf kan zoeken; er wordt niets aangemaakt.
 set -eu
 acceptatie=
@@ -37,7 +38,7 @@ must dc up -d --wait db
 must dc run --rm -T migrate
 must dc up -d --wait api
 
-begin "Zoeken op ASML via de API en controle met een eigen EODHD-zoekrequest"
+begin "Noteringen voor ASML, Shell en Novo Nordisk en de MIC van Microsoft"
 run dc exec -T api python -c "$(cat "$root/scripts/notering-kiezen-proef.py")" || fail "eisen niet gehaald; zie de EIS-regels hierboven"
 expect "NOTERING KIEZEN GETOETST"
 grep -qF -- "$EODHD_API_KEY" "$log" && fail "de sleutel staat in het verify-log"
@@ -45,7 +46,7 @@ grep -qF -- "$EODHD_API_KEY" "$log" && fail "de sleutel staat in het verify-log"
 if [ "$mode" = keep ]; then
     begin "Web voor de eigenaar; API houdt de zoeksleutel voor Nieuw aandeel"
     must dc up -d --wait --no-deps web
-    say "NIEUW AANDEEL: $origin/aandelen/nieuw (zoek \"ASML\", kies Euronext Amsterdam)"
+    say "NIEUW AANDEEL: $origin/aandelen/nieuw (kies SHEL.LSE, NOVO-B.CO en MSFT.US en maak Microsoft aan)"
     keep_project
 fi
 source_commit end
