@@ -471,6 +471,19 @@ def test_ma6_een_toolaanroep_ongeldige_json_of_cli_fout_geeft_een_reden(
             "de Codex CLI meldde een fout (exitcode 1): Input exceeds the maximum length of"
             " 1048576 characters.",
         ),
+        *(
+            (
+                "Error: turn/start: turn/start failed: Input exceeds the maximum length of"
+                f" 1048576 characters. (code -32602), data: {data}\n",
+                "de Codex CLI meldde een fout (exitcode 1): Input exceeds the maximum length of"
+                " 1048576 characters.",
+            )
+            for data in ('{"input":"failed: documenttekst"}', '{"input":"1401"}')
+        ),
+        (
+            "Error: unexpected status 401 Unauthorized\n",
+            "de Codex-login is ongeldig of verlopen",
+        ),
         ("", "de Codex CLI meldde een fout (exitcode 1)"),
     ],
 )

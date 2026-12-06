@@ -499,14 +499,15 @@ def _json(text: str) -> object:
 
 def _cli_error(stderr: str) -> str | None:
     """De eigen foutzin van de CLI uit de eerste `Error:`-regel op stderr, zonder ingesloten
-    data: vanaf het laatste `failed: ` (of na `Error: `) tot vóór ` (code` of `, data:`."""
+    data: eerst alles vanaf ` (code` of `, data:` eraf, dan vanaf het laatste `failed: ` (of na
+    `Error: `). Zo telt een `failed: ` in de data niet mee."""
     line = next((x for x in stderr.splitlines() if x.startswith("Error:")), None)
     if line is None:
         return None
-    text = line.removeprefix("Error:").strip().rsplit("failed: ", 1)[-1]
+    text = line.removeprefix("Error:")
     for end in (" (code", ", data:"):
         text = text.split(end, 1)[0]
-    return text.strip() or None
+    return text.rsplit("failed: ", 1)[-1].strip() or None
 
 
 def _answer(
@@ -541,11 +542,12 @@ def _answer(
     if tools:
         return found, f"toolaanroep in de CLI-uitvoer ({tools[0]})"
     if failed or returncode != 0:
-        if unauthorized or "401" in stderr:
+        message = _cli_error(stderr)
+        if unauthorized or re.search(r"\b401\b", message or ""):
             return found, "de Codex-login is ongeldig of verlopen"
         reason = f"de Codex CLI meldde een fout (exitcode {returncode})"
-        message = _cli_error(stderr) if returncode != 0 else None
-        reason = reason if message is None else f"{reason}: {message}"
+        if returncode != 0 and message is not None:
+            reason = f"{reason}: {message}"
         return found, reason[:FIGURE_REASON_MAX_LENGTH]
     if answer is None:
         return found, _INVALID

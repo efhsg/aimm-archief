@@ -90,3 +90,27 @@ met de stderr-regel uit de Oorzaak is de reden "de Codex CLI meldde een fout (ex
 exceeds the maximum length of 1048576 characters."; zonder stderr "de Codex CLI meldde een fout
 (exitcode 1)". Het eerste geval faalt zonder de fix. `ruff format`, `ruff check` en `mypy` op
 beide bestanden slagen; tests zijn in deze stap niet gedraaid.
+
+### Herstelronde R1-F1, R1-F2
+
+**Geschonden regel:** alleen de eigen zin van de CLI komt mee, niet de ingesloten data.
+- R1-F1: `_cli_error` zocht het laatste `failed: ` vóórdat de data eraf ging. Een `failed: ` in
+  de data (bijvoorbeeld documenttekst) verschoof daardoor het begin van de melding naar die data.
+- R1-F2: `_answer` zocht `401` in de hele stderr, data inbegrepen. Daardoor gaf `"1401"` in de data
+  een loginmelding in plaats van de lengtefout.
+
+**Wijziging** (`backend/src/aimm/evidence/adapters/codex.py`):
+- `_cli_error` haalt nu eerst alles vanaf ` (code` of `, data:` weg en zoekt pas dan het laatste
+  `failed: `.
+- `_answer` herkent een 401 op stderr nu alleen in die foutzin, als los getal (`\b401\b`). Een 401
+  op stdout werkt ongewijzigd. Gevolg: een 401 die alleen in de data of de `(code …)` staat, telt
+  niet als loginfout. Dat is de eenvoudigste lezing van "een 401 op stderr" die geen data meeleest.
+
+**Bewijs:** `test_een_cli_fout_noemt_de_foutzin_van_stderr` heeft drie nieuwe gevallen:
+- de lengtefout met `data: {"input":"failed: documenttekst"}`;
+- de lengtefout met `data: {"input":"1401"}`;
+- `Error: unexpected status 401 Unauthorized`.
+
+Bij beide data-gevallen verwacht de test alleen de foutzin over de maximale lengte; vóór dit
+herstel zouden ze falen (beredeneerd, niet gedraaid). Bij het derde geval verwacht de test de loginmelding. `ruff format`,
+`ruff check` en `mypy` slagen op beide bestanden; tests zijn in deze stap niet gedraaid.
