@@ -11,7 +11,7 @@ leverancierssleutel. De CLI draait read-only, zonder tools en zonder sessiebesta
 lege werkmap, met een tijdlimiet. Alleen de paginatekst en de vraag gaan mee, via stdin; het
 antwoord is JSON volgens een vast schema. Meldt de JSON-uitvoer toch een andere soort dan
 een antwoord of redenering (een toolaanroep), dan mislukt de beurt. De reden bij falen is een
-eigen korte tekst, zonder documenttekst of foutuitvoer van de CLI.
+eigen korte tekst, met hooguit de foutzin van de CLI, zonder documenttekst.
 
 Vóór de eerste beurt van een CLI-versie leest de adapter `codex features list` met zijn eigen
 vlaggen en zet elke aanstaande feature buiten `ALLOWED_FEATURES` uit; staat er daarna nog een
@@ -55,6 +55,7 @@ from typing import Any
 from aimm.evidence.adapters.figure_prompt import SCHEMA, prompt, proposals
 from aimm.evidence.adapters.report_prompt import REPORT_SCHEMA, candidates, report_prompt
 from aimm.evidence.contracts import (
+    FIGURE_REASON_MAX_LENGTH,
     FigureProvider,
     FigureReading,
     FigureRequest,
@@ -136,13 +137,14 @@ class _Setup:
 
 @dataclass(frozen=True, slots=True)
 class _Turn:
-    """Een uitgevoerde beurt (`returncode`, `stdout`), of de reden waarom die niet startte of
-    afbrak. `model` alleen als de beurt startte."""
+    """Een uitgevoerde beurt (`returncode`, `stdout`, `stderr`), of de reden waarom die niet
+    startte of afbrak. `model` alleen als de beurt startte."""
 
     version: str | None
     model: str | None
     returncode: int = 0
     stdout: str = ""
+    stderr: str = ""
     reason: str | None = None
 
 
@@ -249,7 +251,7 @@ class _CodexCli:
                 return _Turn(version, self._model, reason=f"time-out na {self._timeout:g} seconden")
             except OSError:
                 return _Turn(version, None, reason="de Codex CLI start niet")
-        return _Turn(version, self._model, completed.returncode, completed.stdout)
+        return _Turn(version, self._model, completed.returncode, completed.stdout, completed.stderr)
 
     def _setup(self, version: str) -> _Setup | str:
         """De features die bij deze CLI-versie uit moeten en de eigen catalogus, of de reden
@@ -434,7 +436,7 @@ class CodexFigureReader(_CodexCli):
         turn = self._turn(SCHEMA, prompt(request))
         if turn.reason is not None:
             return FigureReading(turn.version, turn.model, reason=turn.reason)
-        return reading(turn.version, self._model, turn.returncode, turn.stdout)
+        return reading(turn.version, self._model, turn.returncode, turn.stdout, turn.stderr)
 
 
 class CodexReportFinder(_CodexCli):
@@ -450,7 +452,7 @@ class CodexReportFinder(_CodexCli):
         turn = self._turn(REPORT_SCHEMA, report_prompt(request))
         if turn.reason is not None:
             return ReportFinding(turn.version, turn.model, reason=turn.reason)
-        return finding(turn.version, self._model, turn.returncode, turn.stdout)
+        return finding(turn.version, self._model, turn.returncode, turn.stdout, turn.stderr)
 
 
 def _tools(body: bytes) -> tuple[str, ...] | None:
@@ -495,8 +497,20 @@ def _json(text: str) -> object:
         return None
 
 
+def _cli_error(stderr: str) -> str | None:
+    """De eigen foutzin van de CLI uit de eerste `Error:`-regel op stderr, zonder ingesloten
+    data: vanaf het laatste `failed: ` (of na `Error: `) tot vóór ` (code` of `, data:`."""
+    line = next((x for x in stderr.splitlines() if x.startswith("Error:")), None)
+    if line is None:
+        return None
+    text = line.removeprefix("Error:").strip().rsplit("failed: ", 1)[-1]
+    for end in (" (code", ", data:"):
+        text = text.split(end, 1)[0]
+    return text.strip() or None
+
+
 def _answer(
-    returncode: int, stdout: str, allowed: frozenset[str]
+    returncode: int, stdout: str, allowed: frozenset[str], stderr: str = ""
 ) -> tuple[tuple[str, ...], object | str]:
     """De soorten uitvoer uit de JSONL-uitvoer van `codex exec --json`, en het laatste antwoord
     als JSON; of de reden bij een fout, een soort buiten `allowed` (een toolaanroep) of een
@@ -527,20 +541,23 @@ def _answer(
     if tools:
         return found, f"toolaanroep in de CLI-uitvoer ({tools[0]})"
     if failed or returncode != 0:
-        return found, (
-            "de Codex-login is ongeldig of verlopen"
-            if unauthorized
-            else f"de Codex CLI meldde een fout (exitcode {returncode})"
-        )
+        if unauthorized or "401" in stderr:
+            return found, "de Codex-login is ongeldig of verlopen"
+        reason = f"de Codex CLI meldde een fout (exitcode {returncode})"
+        message = _cli_error(stderr) if returncode != 0 else None
+        reason = reason if message is None else f"{reason}: {message}"
+        return found, reason[:FIGURE_REASON_MAX_LENGTH]
     if answer is None:
         return found, _INVALID
     return found, _json(answer)
 
 
-def reading(version: str | None, model: str, returncode: int, stdout: str) -> FigureReading:
+def reading(
+    version: str | None, model: str, returncode: int, stdout: str, stderr: str = ""
+) -> FigureReading:
     """De uitkomst van een figure-run: de soorten uitvoer, en de voorstellen uit het laatste
     antwoord; een reden bij een fout, een toolaanroep of ongeldige JSON."""
-    found, answer = _answer(returncode, stdout, ALLOWED_ITEMS)
+    found, answer = _answer(returncode, stdout, ALLOWED_ITEMS, stderr)
     if isinstance(answer, str):
         return FigureReading(version, model, items=found, reason=answer)
     parsed = proposals(answer)
@@ -550,10 +567,12 @@ def reading(version: str | None, model: str, returncode: int, stdout: str) -> Fi
     return FigureReading(version, model, values, found, other_company=other)
 
 
-def finding(version: str | None, model: str, returncode: int, stdout: str) -> ReportFinding:
+def finding(
+    version: str | None, model: str, returncode: int, stdout: str, stderr: str = ""
+) -> ReportFinding:
     """De uitkomst van een zoekbeurt: de kandidaten uit het laatste antwoord. Naast een
     antwoord en redenering mag alleen de zoektool van de provider in de uitvoer staan."""
-    _, answer = _answer(returncode, stdout, SEARCH_ITEMS)
+    _, answer = _answer(returncode, stdout, SEARCH_ITEMS, stderr)
     if isinstance(answer, str):
         return ReportFinding(version, model, reason=answer)
     found = candidates(answer)
@@ -573,7 +592,7 @@ class CodexJsonReader(_CodexCli):
         turn = self._turn(schema, text)
         if turn.reason is not None:
             return HeadlessReading(cli_version=turn.version, model=turn.model, reason=turn.reason)
-        _, output = _answer(turn.returncode, turn.stdout, self.allowed_items)
+        _, output = _answer(turn.returncode, turn.stdout, self.allowed_items, turn.stderr)
         if isinstance(output, str):
             return HeadlessReading(cli_version=turn.version, model=turn.model, reason=output)
         return HeadlessReading(output, turn.version, turn.model)

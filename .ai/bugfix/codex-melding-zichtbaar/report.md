@@ -65,3 +65,28 @@ vervangt haar.
 - De crash van ASML zelf: die verdwijnt met de voorbewerking van documenten.
 - Een eigen lengtecontrole vóór de Codex-aanroep: Codex weigert zelf, en deze melding maakt dat
   zichtbaar.
+
+## Reparatie
+
+**Oorzaak:** `_CodexCli._turn` ving stderr op maar gaf het niet door; `_Turn` had alleen
+`returncode` en `stdout`, en `_answer` las alleen stdout. Zonder fout-event op stdout bleef de
+reden "de Codex CLI meldde een fout (exitcode N)", bij elke Codex-poort.
+
+**Wijziging** (`backend/src/aimm/evidence/adapters/codex.py`):
+- `_Turn` heeft `stderr`; `_turn` vult het, en `read`, `find` en `read_json` geven het via
+  `reading`, `finding` en `_answer` door (optionele parameter, standaard leeg).
+- Nieuw `_cli_error`: de eerste regel op stderr die met `Error:` begint, vanaf het laatste
+  `failed: ` (anders na `Error: `), tot vóór ` (code` of `, data:`.
+- `_answer`: een 401 op stderr geeft ook "de Codex-login is ongeldig of verlopen". Bij een
+  exitcode ongelijk aan 0 komt de foutzin achter de bestaande tekst ("…(exitcode N): <melding>"),
+  afgekapt op de bestaande grens `FIGURE_REASON_MAX_LENGTH` (200). Zonder `Error:`-regel blijft de
+  oude tekst. Redenen van toolaanroep, ongeldige JSON en time-out zijn ongewijzigd.
+- De docstring van de adapter zegt nu: een eigen korte tekst, met hooguit de foutzin van de CLI,
+  zonder documenttekst.
+
+**Bewijs:** `test_een_cli_fout_noemt_de_foutzin_van_stderr` in
+`backend/tests/test_documentcijfers.py` (geparametriseerd, via `reading`, exit 1, lege stdout):
+met de stderr-regel uit de Oorzaak is de reden "de Codex CLI meldde een fout (exitcode 1): Input
+exceeds the maximum length of 1048576 characters."; zonder stderr "de Codex CLI meldde een fout
+(exitcode 1)". Het eerste geval faalt zonder de fix. `ruff format`, `ruff check` en `mypy` op
+beide bestanden slagen; tests zijn in deze stap niet gedraaid.

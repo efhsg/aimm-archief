@@ -462,6 +462,23 @@ def test_ma6_een_toolaanroep_ongeldige_json_of_cli_fout_geeft_een_reden(
     assert result.proposals == ()
 
 
+@pytest.mark.parametrize(
+    ("stderr", "reason"),
+    [
+        (
+            "Error: turn/start: turn/start failed: Input exceeds the maximum length of 1048576"
+            ' characters. (code -32602), data: {"input": "x"}\n',
+            "de Codex CLI meldde een fout (exitcode 1): Input exceeds the maximum length of"
+            " 1048576 characters.",
+        ),
+        ("", "de Codex CLI meldde een fout (exitcode 1)"),
+    ],
+)
+def test_een_cli_fout_noemt_de_foutzin_van_stderr(stderr: str, reason: str) -> None:
+    """Bugfix codex-melding-zichtbaar: de eigen foutzin van de CLI, zonder ingesloten data."""
+    assert reading("0.169.0", "model", 1, "", stderr).reason == reason
+
+
 # --- Cijfers bijwerken na een nieuwe catalogusversie (bugfix 01) --------------------------
 
 
