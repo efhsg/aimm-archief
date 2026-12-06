@@ -4,7 +4,7 @@
 en EODHD's eigen delen samen weerleggen. Dan telt de waarde waarover die twee bronnen het eens zijn. Waar ze het niet
 eens worden, telt EODHD zoals nu, met de afwijking zichtbaar.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes). Bestaande mechanismen: de opgeslagen
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes). Bestaande mechanismen: de opgeslagen
 ESEF-levering die Evidence bij het lezen al gebruikt voor de rekencontrole (`gross_profit_checks` via
 `_filing_checks`), de EODHD-schulddelen (`debt_parts` via `_debt_parts`), de koppeling van EODHD-jaarwaarden aan het
 boekjaareinde (`_eodhd_links`), de regel voor herpresentatie (`_counted`), de afgeleide waarde van Bevestiging (status
@@ -28,7 +28,7 @@ hieronder:
 Alleen EODHD-gegevens volstaan niet: bij Philips 2021–2022 zitten de leases al in `longTermDebt`, zodat
 `longTermDebt` + `shortLongTermDebt` + `capitalLeaseObligations` dubbel telt. Een blokkade laat de analyse mislukken,
 omdat `marktinvoer.vind` de schuld op het laatste jaareinde leest.
-[ETG-03](../../bugfix/.archive/esef-tags-en-grote-jaarverslagen/report.md#buiten-deze-opdracht) noemde ASML al.
+[ETG-03](../../../bugfix/.archive/esef-tags-en-grote-jaarverslagen/report.md#buiten-deze-opdracht) noemde ASML al.
 **Besluit Erwin, 6 december 2026:** deze regel.
 
 ## Resultaat
