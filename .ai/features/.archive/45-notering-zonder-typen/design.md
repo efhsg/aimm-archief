@@ -1,8 +1,8 @@
 # Design notering zonder typen
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en
 tekst. Het scherm blijft `frontend/src/components/security-create.tsx`; alles wat hier niet staat, blijft zoals in
-[design 42](../.archive/42-notering-kiezen/design.md).
+[design 42](../42-notering-kiezen/design.md).
 
 ## Stap 2 — Gegevens
 

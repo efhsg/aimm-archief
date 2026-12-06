@@ -4,11 +4,11 @@
 koerseenheid te typen. AIMM vult ze uit EODHD. De velden openen alleen nog na **Gegevens wijzigen** of **Gegevens
 zelf invullen**, of als EODHD echt niets levert.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en de afspraak dat Erwin nooit zelf gegevens
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en de afspraak dat Erwin nooit zelf gegevens
 aanvult. Bestaande mechanismen: `_SUBUNITS` en `_SUBUNIT` in `evidence/normalization.py` (de regel voor subeenheden
-uit het [besluit valuta](../../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026), punt 3),
+uit het [besluit valuta](../../../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026), punt 3),
 de EODHD-fundamentals (`v1.1/fundamentals/{code}`) en `POST /api/v1/securities` met zijn validatie. Zoeken blijft
-precies één request (invariant uit [spec 42](../.archive/42-notering-kiezen/spec.md)). Geen HTTP binnen een open
+precies één request (invariant uit [spec 42](../42-notering-kiezen/spec.md)). Geen HTTP binnen een open
 transactie (`coding-standards.md`). Elk aandeel; MSFT.US, SHEL.LSE en NOVO-B.CO zijn proefgevallen. Ontwerp:
 [design.md](design.md).
 

@@ -11,7 +11,7 @@ in plaats van een tweede; geen HTTP binnen een open transactie. Securities bezit
 Application de use-case; Evidence en de importgrenzen blijven gelijk. ARCHITECTURE.md en README volgen; de route
 neemt SEC-2026-07 mee. Het
 scherm volgt [ui.md](../../../.claude/rules/ui.md). Elk aandeel; ASML (`NL0010273215`) en Microsoft
-(`US5949181045`) zijn proefgevallen. Bouwt op [spec 45](../45-notering-zonder-typen/spec.md). Ontwerp:
+(`US5949181045`) zijn proefgevallen. Bouwt op [spec 45](../.archive/45-notering-zonder-typen/spec.md). Ontwerp:
 [design.md](design.md).
 
 **Aanleiding** (Erwin, 5 december 2026). Na het aanmaken zoekt de belegger in Inrichten een tweede keer, zonder te
