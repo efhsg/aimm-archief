@@ -325,7 +325,14 @@ async function listingChoice(page) {
   const saves = [];
   const establishments = [];
   const imports = [];
-  const path0 = `/api/v1/securities/${securityId}`;
+  const asmlId = "55555555-5555-4555-8555-555555555555";
+  const microsoftId = "66666666-6666-4666-8666-666666666666";
+  const overlapDossiers = new Map();
+  const asmlImports = [];
+  const microsoftImports = [];
+  const releaseAsml = Promise.withResolvers();
+  let asmlImporting = false;
+  const microsoftConflicts = [];
   const datasets = ["eod", "div", "splits", "fundamentals"];
   const lei = "724500Y6DUVHQD6OXN27";
   const company = "Voorbeeld Holding NV";
@@ -334,11 +341,11 @@ async function listingChoice(page) {
   let dossier = security(securityId, company);
   let choiceRound = 0;
   const notice = "Geen kandidaat is aan de ISIN van het effect gekoppeld; controleer de keuze.";
-  const status = (dataset) => ({
-    listing_id: securityId, dataset, freshness: "missing", current_until: null,
+  const status = (dataset, id) => ({
+    listing_id: id, dataset, freshness: "missing", current_until: null,
     last_success: null, last_failure: null, stored_from: null, stored_until: null,
   });
-  await page.route("**/api/v1/**", async (route) => {
+  await page.context().route("**/api/v1/**", async (route) => {
     const request = route.request();
     const { pathname: path, searchParams } = new URL(request.url());
     const method = request.method();
@@ -363,49 +370,60 @@ async function listingChoice(page) {
     if (path === "/api/v1/securities" && method === "POST") {
       const body = request.postDataJSON();
       const listing = body.listings[0];
+      const id = body.isin === asml.isin ? asmlId : body.isin === microsoft.isin ? microsoftId : securityId;
+      const created = { ...security(id, body.name), ...body, symbol: listing.symbol,
+        exchange: listing.exchange, currency: listing.currency, without_esef_on: null,
+        is_fictitious: false, listings: [{ ...listing, id,
+          provider_identifiers: listing.provider_identifiers.map((item) => ({ ...item, id })) }] };
+      if (id !== securityId) {
+        overlapDossiers.set(id, created);
+        return route.fulfill({ status: 201, json: created });
+      }
       saves.push(listing.exchange);
       imports.length = 0;
-      dossier = { ...security(securityId, company), ...body, symbol: listing.symbol,
-        exchange: listing.exchange, currency: listing.currency, without_esef_on: null,
-        is_fictitious: false, listings: [{ ...listing, id: securityId,
-          provider_identifiers: listing.provider_identifiers.map((item) => ({ ...item, id: securityId })) }] };
+      dossier = created;
       return route.fulfill({ status: 201, json: dossier });
     }
-    if (path === path0) return route.fulfill({ json: dossier });
+    const id = path.split("/")[4];
+    const path0 = `/api/v1/securities/${id}`;
+    const current = id === securityId ? dossier : overlapDossiers.get(id);
+    if (!current) return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+    const ownImports = id === asmlId ? asmlImports : id === microsoftId ? microsoftImports : imports;
+    if (path === path0) return route.fulfill({ json: current });
     if (path === `${path0}/reporting-identity/establish` && method === "POST") {
-      establishments.push(dossier.isin);
+      establishments.push(current.isin);
       firstEstablishment.resolve();
-      if (choiceRound === 1) {
+      if (id === securityId && choiceRound === 1) {
         choiceRound++;
         return route.fulfill({ status: 503, headers: { "X-Request-ID": "fixture" },
           json: { detail: "De rapportagebron is niet bereikbaar." } });
       }
-      if (choiceRound === 2) {
+      if (id === securityId && choiceRound === 2) {
         return route.fulfill({ json: { status: "choice", search: {
           candidates: [{ identifier: { provider: "esef", code: lei }, legal_name: company,
             country: "NL", status: "ACTIVE/ISSUED", active: true, isin_linked: false, has_reports: true }],
           preselected: null, notices: [notice], preselected_listing_id: securityId,
-          listings: [{ listing_id: securityId, symbol: dossier.symbol, exchange: dossier.exchange, existing_code: null }],
+          listings: [{ listing_id: id, symbol: current.symbol, exchange: current.exchange, existing_code: null }],
         } } });
       }
-      const esef = dossier.isin.startsWith("NL");
-      if (esef) dossier.listings[0].provider_identifiers.push({
-        id: "44444444-4444-4444-8444-444444444444", provider: "esef", code: lei, legal_name: company,
+      const esef = current.isin.startsWith("NL");
+      if (esef) current.listings[0].provider_identifiers.push({
+        id: "44444444-4444-4444-8444-444444444444", provider: "esef", code: lei, legal_name: current.company_name,
         valid_from: today, valid_until: null,
       });
-      else dossier.without_esef_on = today;
-      return route.fulfill({ json: { status: esef ? "confirmed" : "without_esef", security: dossier } });
+      else current.without_esef_on = today;
+      return route.fulfill({ json: { status: esef ? "confirmed" : "without_esef", security: current } });
     }
     if (path === `${path0}/reporting-identity/without-esef` && method === "POST") {
-      dossier.without_esef_on = today;
-      return route.fulfill({ json: dossier });
+      current.without_esef_on = today;
+      return route.fulfill({ json: current });
     }
     if (path === `${path0}/company-data`) {
-      return route.fulfill({ json: { datasets: datasets.map(status), import_available: true } });
+      return route.fulfill({ json: { datasets: datasets.map((part) => status(part, id)), import_available: true } });
     }
     if (path === `${path0}/confirmation`) {
       await firstEstablishment.promise;
-      const esef = dossier.listings[0].provider_identifiers.some((item) => item.provider === "esef");
+      const esef = current.listings[0].provider_identifiers.some((item) => item.provider === "esef");
       return route.fulfill({ json: { calendar: [], missing_sources: esef ? [] : ["esef"], gaps: [],
         source_rule: "esef-leidend-1", checks: [], rows: [] } });
     }
@@ -414,18 +432,27 @@ async function listingChoice(page) {
     }
     if (method === "POST" && path.startsWith(`${path0}/imports/`)) {
       const part = path.split("/").at(-1);
-      imports.push(part);
+      if (id === microsoftId && asmlImporting) {
+        microsoftConflicts.push(path);
+        return route.fulfill({ status: 409, json: { detail: "Er loopt al een import" } });
+      }
+      ownImports.push(part);
+      if (id === asmlId && part === "esef") {
+        asmlImporting = true;
+        await releaseAsml.promise;
+        asmlImporting = false;
+      }
       if (part === "esef") return route.fulfill({ json: { message: null, outcomes: [{
         report: { source_id: "1", period_end: today, registered_at: now, location: "https://example.test/1",
           data_location: null, error_count: null },
         record: null, error: null,
       }] } });
-      return route.fulfill({ json: status(part) });
+      return route.fulfill({ json: status(part, id) });
     }
     if (path === `${path0}/marktimports`) {
       if (method === "POST") {
-        imports.push("markt");
-        return route.fulfill({ json: { id: securityId, effect_id: securityId, gestart: now,
+        ownImports.push("markt");
+        return route.fulfill({ json: { id, effect_id: id, gestart: now,
           peildatum: today, status: "actueel", reden: null } });
       }
       return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
@@ -557,8 +584,35 @@ async function listingChoice(page) {
   await page.waitForURL(`**/aandelen/${securityId}`);
   await expect(step(1)).toContainText("geblokkeerd", timeout);
   expect(establishments).toHaveLength(4);
-  // Laatste proef: de nabootsing blijft staan tot de browser sluit, zodat het geopende dossier
-  // geen echte API bereikt.
+
+  const secondPage = await page.context().newPage();
+  const create = async (target, term, ticker) => {
+    await target.goto(`${base}/aandelen/nieuw`);
+    await target.getByLabel("Zoek op naam, ticker of ISIN").fill(term);
+    await target.getByRole("button", { name: "Zoeken", exact: true }).click();
+    await target.getByRole("radio", { name: new RegExp(`^${ticker},`) }).check();
+    await target.getByRole("button", { name: "Aandeel aanmaken" }).click();
+  };
+  try {
+    await create(page, "ASML", "ASML");
+    await expect.poll(() => asmlImporting, timeout).toBe(true);
+    await create(secondPage, "Microsoft", "MSFT");
+    const microsoftSetup = secondPage.getByRole("region", { name: "Inrichten" });
+    await expect(microsoftSetup.getByText(/^Zonder ESEF: AIMM gebruikt/)).toBeVisible(timeout);
+    await expect(microsoftSetup.getByRole("status")).toContainText("Er loopt al een import.", timeout);
+    await expect(microsoftSetup.getByRole("list", { name: "Voortgang van de import" })).not.toContainText("ESEF");
+    await expect.poll(() => microsoftConflicts.length, timeout).toBeGreaterThanOrEqual(2);
+    expect(microsoftConflicts.every((path) => path === `/api/v1/securities/${microsoftId}/imports/eodhd/eod`)).toBe(true);
+    expect(microsoftImports).toEqual([]);
+    releaseAsml.resolve();
+    await expect.poll(() => microsoftImports, timeout).toEqual([...datasets, "markt"]);
+    await expect(microsoftSetup.locator("#setup-step-3")).toContainText("nu", timeout);
+    await expect.poll(() => asmlImports, timeout).toEqual([...datasets, "esef", "markt"]);
+    console.log("GESLAAGD ASML en Microsoft: Microsoft wacht tijdens ASML ESEF en importeert daarna automatisch zonder ESEF");
+  } finally {
+    releaseAsml.resolve();
+    await secondPage.close();
+  }
 }
 
 const browser = await chromium.launch({ args });

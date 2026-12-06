@@ -228,9 +228,10 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
         (!skipEsef && (!setupOpen || identityReady))),
     },
   };
-  function startImport(parts: ImportRequest["parts"] = IMPORT_PARTS, skip = skipEsef) {
+  function startImport(parts: ImportRequest["parts"] = IMPORT_PARTS, skip = skipEsef, retryOnBusy = false) {
     setImportRequest((current) => ({
       seq: (current?.seq ?? 0) + 1, parts: skip ? parts.filter((part) => part !== "esef") : parts,
+      retryOnBusy,
     }));
   }
   const part = (id: Part, children: ReactNode, className = "dossier-part") =>
@@ -262,7 +263,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
           onIdentity={(saved) => {
             setSetupStart(false);
             setState({ status: "ready", security: saved });
-            startImport(IMPORT_PARTS, withoutEsef(saved));
+            startImport(IMPORT_PARTS, withoutEsef(saved), true);
           }}
           onImport={startImport} />}
         market={<MarketCards key={`market-${security.id}`} security={security} revision={dataRevision} onLocked={lock} />}

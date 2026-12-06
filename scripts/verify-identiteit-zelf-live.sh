@@ -104,7 +104,9 @@ begin "ASML en Microsoft aanmaken, identiteit vaststellen en verwijderen"
 must dc exec -T api python -c "$proef_code"
 grep -qF -- "$EODHD_API_KEY" "$log" && fail "de sleutel staat in het verify-log"
 say "WEB: $origin"
-say "CONTROLE EIGENAAR: maak ASML (Euronext Amsterdam) en Microsoft aan via Aandelen → Nieuw aandeel."
+say "CONTROLE EIGENAAR: maak ASML (Euronext Amsterdam) aan via Aandelen → Nieuw aandeel."
+say "Maak Microsoft in een tweede tabblad aan terwijl ASML nog ESEF importeert."
+say "Controleer dat Microsoft Zonder ESEF toont, wacht en na het vrijkomen van het importslot zonder klik doorgaat tot stap 3. ESEF hoort niet in de voortgang van Microsoft."
 if [ -n "$acceptatie" ]; then
     keep_project
 fi

@@ -17,7 +17,7 @@ export type SetupPart = { key: DataPart; name: string; state: "wacht" | "bezig" 
 // elk onderdeel heeft een geslaagde of mislukte poging en er loopt geen import ervan.
 export type CompanyFacts = {
   keyMissing: boolean; imported: boolean; lastImport: string | null;
-  parts: SetupPart[]; running: boolean;
+  parts: SetupPart[]; running: boolean; waitingForImport: boolean;
 };
 // De onderdelen waar een stap naartoe springt; het id is het anker.
 const NAMES = { gegevens: "Gegevens", bedrijfsdata: "Bedrijfsdata", bevestiging: "Bevestiging", snapshots: "Snapshots" };
@@ -153,13 +153,14 @@ function ImportNow({ facts, onImport }: { facts: CompanyFacts; onImport: () => v
       <button type="button" className="btn-primary" onClick={onImport}>Bedrijfsdata importeren</button>
     </>;
   }
-  return <ImportProgress parts={facts.parts} />;
+  return <ImportProgress parts={facts.parts} waitingForImport={facts.waitingForImport} />;
 }
 
-function ImportProgress({ parts }: { parts: SetupPart[] }) {
+function ImportProgress({ parts, waitingForImport }: { parts: SetupPart[]; waitingForImport: boolean }) {
   const done = parts.filter((part) => part.state === "klaar").length;
   return <>
-    <p role="status">AIMM haalt de bedrijfsdata op ({done} van {parts.length} klaar).</p>
+    <p role="status">{waitingForImport ? "Er loopt al een import. AIMM gaat verder zodra het importslot vrijkomt."
+      : `AIMM haalt de bedrijfsdata op (${done} van ${parts.length} klaar).`}</p>
     <ul className="setup-progress" aria-label="Voortgang van de import">
       {parts.map((part) => <li key={part.key}><span>{part.name}</span>
         {part.state === "wacht" ? <span className="muted">wacht</span> : <Badge>{part.state}</Badge>}</li>)}

@@ -14,7 +14,7 @@ export const IMPORT_PARTS = PARTS;
 export type Part = typeof PARTS[number];
 // Een verzoek van buiten (Inrichten) om deze onderdelen te importeren, zoals de knoppen hier.
 // Elk nieuw `seq` start één keer, zodra de stand van de huidige identiteit gelezen is.
-export type ImportRequest = { seq: number; parts: readonly Part[] };
+export type ImportRequest = { seq: number; parts: readonly Part[]; retryOnBusy: boolean };
 // De onderdelen die in Inrichten tellen; Marktgegevens loopt mee maar telt niet.
 const COUNTED = ["eod", "div", "splits", "fundamentals", "esef"] as const;
 // De korte uitleg per dataset, in de voetregel.
@@ -22,9 +22,27 @@ const EXPLAIN = "Koersen: eod, 5 jaar tot de importdatum. Dividenden: vanaf 2016
   "geleverde historie, zonder periodefilter. Fundamentals: financiële waarnemingen en aandelenstanden, in de " +
   "geleverde jaar- en kwartaalperioden. ESEF: de laatste vijf beschikbare afgesloten boekjaren, als xBRL-JSON.";
 type Outcome = "geslaagd" | "actueel" | "deels mislukt" | "mislukt" | "geblokkeerd" |
-  "niet uitgevoerd" | "Importeren…" | "Uitkomst onbekend";
+  "niet uitgevoerd" | "Importeren…" | "Wacht op importslot" | "Uitkomst onbekend";
 type Result = { outcome: Outcome; reason?: string; needsRead?: boolean };
 type Local = { datasets: DatasetStatus[]; available: boolean; reports: ReportsStatus | null; market: MarketImportState | null };
+
+async function importWithRetry<T>(
+  send: () => Promise<T>, wait: AbortSignal | undefined, onWait: () => void,
+): Promise<T> {
+  for (;;) {
+    try {
+      return await send();
+    } catch (failure) {
+      // Deze 409 komt vóór de import. Bij andere fouten kan de POST al writes hebben gedaan.
+      if (!wait || !(failure instanceof ApiError && failure.kind === "http" &&
+        failure.status === 409 && failure.message === "Er loopt al een import")) throw failure;
+      wait.throwIfAborted();
+      onWait();
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 2000));
+      wait.throwIfAborted();
+    }
+  }
+}
 
 // Een afgeronde uitkomst in Inrichten: geslaagd en actueel zijn klaar, al het andere mislukt.
 function outcomeState(outcome: Outcome, reason: string | undefined): Pick<SetupPart, "state" | "error"> {
@@ -189,16 +207,19 @@ function facts(local: Local, skipEsef: boolean, sourceListing: string | null,
   const parts: SetupPart[] = counted.map((part) => {
     const result = results[part];
     const own = { key: part, name: NAME[part] };
+    if (result?.outcome === "Wacht op importslot") return { ...own, state: "wacht", error: null };
     if (result?.outcome === "Importeren…") return { ...own, state: "bezig", error: null };
     if (!result || result.outcome === "niet uitgevoerd") {
       return busy && result ? { ...own, state: "wacht", error: null } : { ...own, ...storedPart(local, part, sourceListing) };
     }
     return { ...own, ...outcomeState(result.outcome, result.reason) };
   });
-  const running = waiting || (busy && counted.some((part) =>
+  const waitingForImport = busy && counted.some((part) => results[part]?.outcome === "Wacht op importslot");
+  const running = waiting || waitingForImport || (busy && counted.some((part) =>
     ["niet uitgevoerd", "Importeren…"].includes(results[part]?.outcome ?? "")));
   return {
     keyMissing: !local.available, lastImport: times.at(-1) ?? null, parts, running,
+    waitingForImport,
     imported: !running && parts.every((part) => part.state === "klaar" || part.state === "mislukt"),
   };
 }
@@ -221,6 +242,8 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   // volgende geslaagde lezing. Een andere identiteit start een nieuwe lezing.
   const [readState, setReadState] = useState<{ request: string; value: "reading" | "read" | "failed" } | null>(null);
   const pending = useRef(false);
+  const importWait = useRef<AbortController | null>(null);
+  useEffect(() => () => importWait.current?.abort(), []);
   const callbacks = useRef({ onLocked, onReport, onChanged });
   useEffect(() => { callbacks.current = { onLocked, onReport, onChanged }; }, [onLocked, onReport, onChanged]);
   const listing = security.listings[0];
@@ -317,7 +340,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   useEffect(() => {
     // Na een mislukte lezing (stand onbekend) start een verzoek wel: Opnieuw proberen in Inrichten.
     if (!start || !waiting || busy || reading === "reading" || !local) return;
-    void run(start.parts, start.seq);
+    void run(start.parts, start);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start, waiting, busy, reading, local]);
 
@@ -355,10 +378,12 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   }
 
   // `request`: het verzoek van buiten dat deze import start.
-  async function run(parts: readonly Part[], request?: number) {
+  async function run(parts: readonly Part[], request?: ImportRequest) {
     if (pending.current || !local) return;
     pending.current = true;
-    if (request !== undefined) setStarted(request);
+    if (request) setStarted(request.seq);
+    const wait = request?.retryOnBusy ? new AbortController() : null;
+    importWait.current = wait;
     setBusy(true); setError(null); setHandled(0);
     const initial = Object.fromEntries(PARTS.map((p) => [p, parts.includes(p)
       ? { outcome: "niet uitgevoerd" as const } : results[p]]));
@@ -372,6 +397,8 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           setResults((old) => ({ ...old, [part]: { outcome: "geblokkeerd", reason } }));
           setHandled(++count); continue;
         }
+        const showWaiting = () => setResults((old) => old[part]?.outcome === "Wacht op importslot"
+          ? old : { ...old, [part]: { outcome: "Wacht op importslot" } });
         setResults((old) => ({ ...old, [part]: { outcome: "Importeren…" } }));
         try {
           let result: Result;
@@ -391,14 +418,18 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
             }
             result = { outcome: task.status, reason: task.reden ?? undefined };
           } else if (part === "esef") {
-            const response = await importReports(security.id, new AbortController().signal);
+            const response = await importWithRetry(
+              () => importReports(security.id, new AbortController().signal), wait?.signal, showWaiting,
+            );
             const failures = response.outcomes.filter((o) => o.error || o.record?.outcome === "failed");
             result = { outcome: response.outcomes.length === 0 ? "mislukt" : failures.length
               ? failures.length === response.outcomes.length ? "mislukt" : "deels mislukt"
               : response.outcomes.every((o) => o.record === null) ? "actueel" : "geslaagd",
               reason: response.message ?? failures.map((o) => o.error ?? o.record?.error).join("; ") };
           } else {
-            const status = await importDataset(security.id, part, new AbortController().signal);
+            const status = await importWithRetry(
+              () => importDataset(security.id, part, new AbortController().signal), wait?.signal, showWaiting,
+            );
             const before = current.datasets.find((d) =>
               d.dataset === status.dataset && d.listing_id === status.listing_id);
             const failed = status.last_failure && status.last_failure.id !== before?.last_failure?.id;
@@ -411,6 +442,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           // De import staat vast; andere kaarten lezen opnieuw, ook als de statuslezing hierna faalt.
           callbacks.current.onChanged?.();
         } catch (failure) {
+          if (wait?.signal.aborted && failure === wait.signal.reason) break;
           if (isUnauthorized(failure)) { callbacks.current.onLocked(); break; }
           const known = failure instanceof ApiError && failure.kind === "http" &&
             failure.status !== undefined && failure.status < 500;
@@ -437,7 +469,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           break;
         }
       }
-    } finally { pending.current = false; setBusy(false); }
+    } finally { importWait.current = null; pending.current = false; setBusy(false); }
   }
 
   const retry = PARTS.filter((p) => results[p] &&
