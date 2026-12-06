@@ -177,19 +177,25 @@ function Side({ value, path, money }: { value: Value; path: Path; money: Formatt
 }
 
 const numericColumns = new Set(["Nr.", "P0", "q", "K(q)", "IRR", "Gewicht", "V0", "P[H]", "Verkoop op H",
-  "M(q)", "K_s", "Omslagmultiple", "Oud", "Nieuw", "Verschil", "Slotkoers", "K/W", "EV/EBITDA", "Gewogen IRR",
+  "M(q)", "K_s", "Omslagmultiple", "Oud", "Nieuw", "Verschil", "K/W", "EV/EBITDA", "Gewogen IRR",
   "Waarde", "Afstand"]);
 const numericColumn = (label: string) => numericColumns.has(label) || /^(Opening|Jaar \d+)$/.test(label);
 
 function Table({ label, columns, rows, kind, stack = true }: {
-  label: string; columns: string[]; rows: { key: string; cells: ReactNode[]; selected?: boolean }[];
+  label: string; columns: (string | { label: string; numeric: boolean })[];
+  rows: { key: string; cells: ReactNode[]; selected?: boolean }[];
   kind?: string; stack?: boolean;
 }) {
+  const headers = columns.map((column) => {
+    const label = typeof column === "string" ? column : column.label;
+    const numeric = typeof column === "string" ? numericColumn(column) : column.numeric;
+    return { label, className: kind !== "invoer" && numeric ? "num" : undefined };
+  });
   return <div className="table-box"><table aria-label={label} className={`table analysis-table${stack ? " table-stack" : ""}${kind ? ` analysis-${kind}-table` : ""}`}>
-    <thead><tr>{columns.map((label) => <th key={label} scope="col" className={kind !== "invoer" && numericColumn(label) ? "num" : undefined}>{label}</th>)}</tr></thead>
+    <thead><tr>{headers.map(({ label, className }) => <th key={label} scope="col" className={className}>{label}</th>)}</tr></thead>
     <tbody>{rows.map(({ key, cells, selected }) =>
-      <tr key={key} className={selected ? "analysis-selected" : undefined}>{columns.map((column, i) =>
-        <td key={column} data-label={column} className={kind !== "invoer" && numericColumn(column) ? "num" : undefined}>{cells[i]}</td>)}</tr>)}</tbody>
+      <tr key={key} className={selected ? "analysis-selected" : undefined}>{headers.map(({ label, className }, i) =>
+        <td key={label} data-label={label} className={className}>{cells[i]}</td>)}</tr>)}</tbody>
   </table></div>;
 }
 
@@ -820,7 +826,8 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
     <section className="analysis-section"><h3>Gevoeligheden</h3><Sensitivities run={run} /></section>
     <section className="analysis-section">
       <h3>Historische multiples</h3>
-      <Table label="Historische multiples" columns={["Boekjaar", "Slotkoers", "K/W", "EV/EBITDA", "Koersbron"]} rows={[
+      <Table label="Historische multiples"
+        columns={["Boekjaar", { label: nameOf("slotkoers"), numeric: true }, "K/W", "EV/EBITDA", "Koersbron"]} rows={[
         ...history.historie.map((row) => {
           const source = doc(row.koers);
           return { key: row.jaar, cells: [row.jaar, source.slotkoers == null ? "—" : numeric(source.slotkoers, money),
