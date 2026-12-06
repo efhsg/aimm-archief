@@ -1,0 +1,242 @@
+[
+  {
+    "key": "netto_omzet",
+    "name": "Netto-omzet"
+  },
+  {
+    "key": "brutomarge",
+    "name": "Brutomarge"
+  },
+  {
+    "key": "bedrijfsresultaat_ifrs",
+    "name": "Bedrijfsresultaat (IFRS)"
+  },
+  {
+    "key": "underlying_bedrijfsresultaat",
+    "name": "Underlying bedrijfsresultaat"
+  },
+  {
+    "key": "afschrijvingen_amortisatie",
+    "name": "Afschrijvingen en amortisatie"
+  },
+  {
+    "key": "aandelengebaseerde_beloning",
+    "name": "Aandelengebaseerde beloning"
+  },
+  {
+    "key": "rentelasten_totaal",
+    "name": "Rentelasten"
+  },
+  {
+    "key": "leaserente",
+    "name": "Leaserente"
+  },
+  {
+    "key": "rentebaten",
+    "name": "Rentebaten"
+  },
+  {
+    "key": "resultaat_voor_belasting",
+    "name": "Resultaat voor belasting"
+  },
+  {
+    "key": "belastinglast",
+    "name": "Belastinglast"
+  },
+  {
+    "key": "nettowinst_gewone_aandeelhouders",
+    "name": "Nettowinst gewone aandeelhouders"
+  },
+  {
+    "key": "resultaat_beeindigde_activiteiten",
+    "name": "Resultaat beëindigde activiteiten"
+  },
+  {
+    "key": "eenmalige_posten",
+    "name": "Eenmalige posten"
+  },
+  {
+    "key": "wpa_verwaterd_underlying",
+    "name": "Winst per aandeel, verwaterd underlying"
+  },
+  {
+    "key": "wpa_ifrs",
+    "name": "Winst per aandeel (IFRS)"
+  },
+  {
+    "key": "betaalde_rente_buiten_cfo",
+    "name": "Betaalde rente buiten CFO"
+  },
+  {
+    "key": "operationele_kasstroom",
+    "name": "Operationele kasstroom"
+  },
+  {
+    "key": "capex_totaal",
+    "name": "Capex"
+  },
+  {
+    "key": "leasebetalingen",
+    "name": "Leasebetalingen"
+  },
+  {
+    "key": "leaseaflossingen",
+    "name": "Leaseaflossingen"
+  },
+  {
+    "key": "mutatie_werkkapitaal",
+    "name": "Mutatie werkkapitaal"
+  },
+  {
+    "key": "betaald_dividend",
+    "name": "Betaald dividend"
+  },
+  {
+    "key": "inkoop_eigen_aandelen",
+    "name": "Inkoop eigen aandelen"
+  },
+  {
+    "key": "opname_schuld",
+    "name": "Opname van schuld"
+  },
+  {
+    "key": "aflossing_schuld",
+    "name": "Aflossing van schuld"
+  },
+  {
+    "key": "vrije_kasstroom_onderneming",
+    "name": "Vrije kasstroom onderneming"
+  },
+  {
+    "key": "liquide_middelen",
+    "name": "Liquide middelen"
+  },
+  {
+    "key": "kortlopende_beleggingen",
+    "name": "Kortlopende beleggingen"
+  },
+  {
+    "key": "bruto_schuld_zonder_leases",
+    "name": "Bruto schuld zonder leases"
+  },
+  {
+    "key": "leaseverplichtingen",
+    "name": "Leaseverplichtingen"
+  },
+  {
+    "key": "bruto_schuld_totaal",
+    "name": "Bruto schuld inclusief leases"
+  },
+  {
+    "key": "minderheidsbelangen",
+    "name": "Minderheidsbelangen"
+  },
+  {
+    "key": "voorraden",
+    "name": "Voorraden"
+  },
+  {
+    "key": "handelsvorderingen",
+    "name": "Handelsvorderingen"
+  },
+  {
+    "key": "schulden_aan_leveranciers",
+    "name": "Schulden aan leveranciers"
+  },
+  {
+    "key": "eigen_vermogen",
+    "name": "Eigen vermogen"
+  },
+  {
+    "key": "goodwill_mva_gebruiksrechten",
+    "name": "Goodwill, materiële vaste activa en gebruiksrechten"
+  },
+  {
+    "key": "pensioenverplichtingen",
+    "name": "Pensioenverplichtingen"
+  },
+  {
+    "key": "kredietfaciliteiten",
+    "name": "Kredietfaciliteiten"
+  },
+  {
+    "key": "aandelen_uitstaand",
+    "name": "Uitstaande aandelen"
+  },
+  {
+    "key": "gewogen_gemiddeld_aantal_aandelen",
+    "name": "Gewogen gemiddeld aantal aandelen"
+  },
+  {
+    "key": "gewogen_gemiddeld_aantal_aandelen_verwaterd",
+    "name": "Gewogen gemiddeld aantal aandelen (verwaterd)"
+  },
+  {
+    "key": "eigen_aandelen_andere_klassen",
+    "name": "Eigen aandelen en andere klassen"
+  },
+  {
+    "key": "splitsingen_kapitaalhandelingen",
+    "name": "Splitsingen en kapitaalhandelingen"
+  },
+  {
+    "key": "slotkoers",
+    "name": "Slotkoers"
+  },
+  {
+    "key": "aangepaste_slotkoers",
+    "name": "Aangepaste slotkoers"
+  },
+  {
+    "key": "dividend_per_aandeel",
+    "name": "Dividend per aandeel"
+  },
+  {
+    "key": "dividend_inkoopbeleid",
+    "name": "Dividend- en inkoopbeleid"
+  },
+  {
+    "key": "adr_verhouding",
+    "name": "ADR-verhouding"
+  },
+  {
+    "key": "segmentcijfers",
+    "name": "Segmentcijfers"
+  },
+  {
+    "key": "vergelijkbare_omzetgroei",
+    "name": "Vergelijkbare omzetgroei"
+  },
+  {
+    "key": "wisselkoers_eur_usd",
+    "name": "Wisselkoers EUR/USD"
+  },
+  {
+    "key": "guidance",
+    "name": "Guidance"
+  },
+  {
+    "key": "consensusramingen",
+    "name": "Consensusramingen"
+  },
+  {
+    "key": "risicovrije_rente",
+    "name": "Risicovrije rente"
+  },
+  {
+    "key": "erp",
+    "name": "Aandelenrisicopremie"
+  },
+  {
+    "key": "impliciet_indexrendement",
+    "name": "Impliciet indexrendement"
+  },
+  {
+    "key": "wettelijk_belastingtarief",
+    "name": "Wettelijk belastingtarief"
+  },
+  {
+    "key": "ongeleverde_sectorbeta",
+    "name": "Ongeleverde sectorbèta zonder kascorrectie"
+  }
+]

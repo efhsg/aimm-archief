@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref 
 
 import type { CompanyFacts } from "@/components/dossier-setup";
 import { Badge, MARKS, MarkSign, SourceGate, formatDate, formatDateTime, formatPercent, formatMultiple, groupDigits, type Source } from "@/components/ui";
+import begrippen from "@/generated/begrippen.json";
 import {
   errorMessage,
   getSnapshot,
@@ -97,7 +98,9 @@ export function useLatestSnapshot(securityId: string, latest: LatestSnapshot, on
   return { state, retry: () => setAttempt((value) => value + 1) };
 }
 
-// Nederlandse namen van de catalogusbegrippen; de catalogus zelf heeft alleen een definitie.
+const CATALOG_NAMES = new Map(begrippen.map(({ key, name }) => [key, name]));
+
+// Nederlandse namen voor velden van analyse en rapport buiten de catalogus.
 // Een onbekende sleutel blijft zichtbaar als sleutel (`conceptName` geeft dan null).
 const CONCEPT_NAMES: Record<string, string> = {
   ebitmarge: "EBIT-marge",
@@ -152,7 +155,6 @@ const CONCEPT_NAMES: Record<string, string> = {
   jaren: "Jaren",
   scenario: "Scenario",
   rf: "Risicovrije rente",
-  erp: "Aandelenrisicopremie",
   leases: "Leases",
   ondergrens: "Ondergrens",
   bovengrens: "Bovengrens",
@@ -170,72 +172,14 @@ const CONCEPT_NAMES: Record<string, string> = {
   identiteit: "Identiteit",
   leverancierscode: "Leverancierscode",
   rapportagevaluta_standaard: "Rapportagevaluta en standaard",
-  risicovrije_rente: "Risicovrije rente",
-  impliciet_indexrendement: "Impliciet indexrendement",
-  wettelijk_belastingtarief: "Wettelijk belastingtarief",
-  ongeleverde_sectorbeta: "Ongeleverde sectorbèta zonder kascorrectie",
-  netto_omzet: "Netto-omzet",
-  brutomarge: "Brutomarge",
-  bedrijfsresultaat_ifrs: "Bedrijfsresultaat (IFRS)",
-  underlying_bedrijfsresultaat: "Underlying bedrijfsresultaat",
-  afschrijvingen_amortisatie: "Afschrijvingen en amortisatie",
-  aandelengebaseerde_beloning: "Aandelengebaseerde beloning",
-  rentelasten_totaal: "Rentelasten",
-  leaserente: "Leaserente",
-  rentebaten: "Rentebaten",
-  resultaat_voor_belasting: "Resultaat voor belasting",
-  belastinglast: "Belastinglast",
-  nettowinst_gewone_aandeelhouders: "Nettowinst gewone aandeelhouders",
-  resultaat_beeindigde_activiteiten: "Resultaat beëindigde activiteiten",
-  eenmalige_posten: "Eenmalige posten",
-  wpa_verwaterd_underlying: "Winst per aandeel, verwaterd underlying",
-  wpa_ifrs: "Winst per aandeel (IFRS)",
-  operationele_kasstroom: "Operationele kasstroom",
-  capex_totaal: "Capex",
   capex_onderhoud_groei: "Capex naar onderhoud en groei",
-  leasebetalingen: "Leasebetalingen",
-  leaseaflossingen: "Leaseaflossingen",
-  mutatie_werkkapitaal: "Mutatie werkkapitaal",
-  betaald_dividend: "Betaald dividend",
-  inkoop_eigen_aandelen: "Inkoop eigen aandelen",
-  opname_schuld: "Opname van schuld",
-  aflossing_schuld: "Aflossing van schuld",
-  betaalde_rente_buiten_cfo: "Betaalde rente buiten CFO",
-  vrije_kasstroom_onderneming: "Vrije kasstroom onderneming",
   vrije_kasstroom_ahold: "Vrije kasstroom (Ahold)",
-  liquide_middelen: "Liquide middelen",
-  kortlopende_beleggingen: "Kortlopende beleggingen",
-  bruto_schuld_zonder_leases: "Bruto schuld zonder leases",
-  leaseverplichtingen: "Leaseverplichtingen",
-  bruto_schuld_totaal: "Bruto schuld inclusief leases",
-  minderheidsbelangen: "Minderheidsbelangen",
-  voorraden: "Voorraden",
-  handelsvorderingen: "Handelsvorderingen",
-  schulden_aan_leveranciers: "Schulden aan leveranciers",
-  eigen_vermogen: "Eigen vermogen",
-  goodwill_mva_gebruiksrechten: "Goodwill, materiële vaste activa en gebruiksrechten",
-  pensioenverplichtingen: "Pensioenverplichtingen",
-  kredietfaciliteiten: "Kredietfaciliteiten",
-  aandelen_uitstaand: "Uitstaande aandelen",
-  gewogen_gemiddeld_aantal_aandelen: "Gewogen gemiddeld aantal aandelen",
-  gewogen_gemiddeld_aantal_aandelen_verwaterd: "Gewogen gemiddeld aantal aandelen (verwaterd)",
-  eigen_aandelen_andere_klassen: "Eigen aandelen en andere klassen",
-  splitsingen_kapitaalhandelingen: "Splitsingen en kapitaalhandelingen",
-  slotkoers: "Slotkoers",
-  aangepaste_slotkoers: "Aangepaste slotkoers",
-  dividend_per_aandeel: "Dividend per aandeel",
-  dividend_inkoopbeleid: "Dividend- en inkoopbeleid",
-  adr_verhouding: "ADR-verhouding",
-  segmentcijfers: "Segmentcijfers",
-  vergelijkbare_omzetgroei: "Vergelijkbare omzetgroei",
-  wisselkoers_eur_usd: "Wisselkoers EUR/USD",
   wisselkoers: "Wisselkoers",
-  guidance: "Guidance",
-  consensusramingen: "Consensusramingen",
 };
 
 export function conceptName(concept: string): string | null {
-  return Object.hasOwn(CONCEPT_NAMES, concept) ? CONCEPT_NAMES[concept] ?? null : null;
+  return CATALOG_NAMES.get(concept) ??
+    (Object.hasOwn(CONCEPT_NAMES, concept) ? CONCEPT_NAMES[concept] ?? null : null);
 }
 
 // Een begrip als vet tekstlabel: de Nederlandse naam, of de sleutel in mono als die onbekend is.

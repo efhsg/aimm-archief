@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
 from aimm.analytics.adapters.postgres import PostgresRunStore
-from aimm.analytics.leesbehoefte import LEESBEHOEFTE
+from aimm.analytics.leesbehoefte import LEESBEHOEFTE, Leesregel
 from aimm.analytics.runs import Runs
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
 from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
@@ -57,6 +57,7 @@ from aimm.evidence.api import (
     ReportingSource,
     SearchPort,
     WebSource,
+    concepts,
 )
 from aimm.evidence.contracts import ImportBusyError, PeriodRequirement
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
@@ -134,10 +135,13 @@ def _esef_listing(session: Session) -> Callable[[UUID], UUID | None]:
     return find
 
 
-def _verplichting() -> dict[str, PeriodRequirement]:
+def _verplichting(leesbehoefte: tuple[Leesregel, ...]) -> dict[str, PeriodRequirement]:
     """De verplichting per begrip uit de leesbehoefte van de rekenkern (spec 41)."""
+    catalogussleutels = {concept.key for concept in concepts()}
     perioden: dict[str, set[str]] = {}
-    for regel in LEESBEHOEFTE:
+    for regel in leesbehoefte:
+        if regel.begrip not in catalogussleutels:
+            raise ValueError(f"Onbekend catalogusbegrip in de leesbehoefte: {regel.begrip}")
         if regel.verplicht:
             perioden.setdefault(regel.begrip, set()).add(regel.periode)
     return {
@@ -151,7 +155,7 @@ def _verplichting() -> dict[str, PeriodRequirement]:
     }
 
 
-VERPLICHTING = _verplichting()
+VERPLICHTING = _verplichting(LEESBEHOEFTE)
 
 
 class Runtime:

@@ -1,5 +1,5 @@
 #!/bin/sh
-# OpenAPI-export en TypeScript-typen (laag 1; in de runner en in CI).
+# OpenAPI-export, TypeScript-typen en begripsnamen (laag 1; in de runner en in CI).
 #
 #   sh scripts/api-types.sh          genereert frontend/src/generated/ opnieuw
 #   sh scripts/api-types.sh --check  driftcontrole: genereert naar een tijdelijke map en
@@ -31,19 +31,20 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/generated"
 
 (cd "$root/backend" && uv run --locked aimm openapi) >"$work/generated/openapi.json"
+(cd "$root/backend" && uv run --locked aimm begrippen) >"$work/generated/begrippen.json"
 (cd "$root/frontend" && pnpm exec openapi-typescript "$work/generated/openapi.json" \
     --output "$work/generated/api.ts")
 
 if [ "$mode" = check ]; then
     if diff -r "$target" "$work/generated"; then
-        echo "API-typen actueel: $target"
+        echo "API-typen en begripsnamen actueel: $target"
         exit 0
     fi
-    echo "Drift: frontend/src/generated/ wijkt af van de OpenAPI-export." >&2
+    echo "Drift: frontend/src/generated/ wijkt af van de API-typen of begripsnamen." >&2
     echo "Genereer opnieuw met: sh scripts/api-types.sh" >&2
     exit 1
 fi
 
 rm -rf "$target"
 cp -R "$work/generated" "$target"
-echo "Gegenereerd: frontend/src/generated/ (openapi.json, api.ts)"
+echo "Gegenereerd: frontend/src/generated/ (openapi.json, api.ts, begrippen.json)"

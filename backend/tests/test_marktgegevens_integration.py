@@ -220,11 +220,21 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
     path = base(effect) + "/eerste-analyse"
 
     if fout:
-        assert taak["status"] == "mislukt" and "Belastingtarief" in taak["reden"]
+        assert taak["status"] == "mislukt"
+        namen = [
+            "Risicovrije rente",
+            "Aandelenrisicopremie",
+            "Impliciet indexrendement",
+            "Wettelijk belastingtarief",
+            "Ongeleverde sectorbèta zonder kascorrectie",
+        ]
+        assert all(f"{naam}:" in taak["reden"] for naam in namen)
         assert client.post(path, headers=_HEADERS).status_code == 202
         opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
-        assert opdracht["status"] == "mislukt" and opdracht["reden"].startswith(
+        assert opdracht["status"] == "mislukt" and opdracht["reden"] == (
             "Marktgegevens ontbreken: "
+            + ", ".join(namen)
+            + ". Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
         )
         assert len(zoeker.vragen) == 3 and schrijver.vragen == []
         assert client.get(base(effect) + "/analyses", headers=_HEADERS).json() == []

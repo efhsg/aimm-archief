@@ -12,16 +12,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from aimm.application import use_cases
 from aimm.application.aanbeveling_contracts import AdviesSchrijver
-from aimm.application.marktimport_contracts import (
-    MARKTNAMEN,
-    MarktImportStand,
-    MarktImportTaak,
-)
+from aimm.application.marktimport_contracts import MarktImportStand, MarktImportTaak
 from aimm.evidence.api import (
     DocumentReader,
     DocumentStorage,
     EodhdPort,
     WebSource,
+    concepts,
+    is_market_concept,
     market_observation_scope,
 )
 from aimm.evidence.contracts import (
@@ -347,7 +345,7 @@ def stand(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> MarktImportSt
         missing = dossier.evidence.missing_market_concepts(
             security.company_id, listings, now.date()
         )
-        count = len(MARKTNAMEN) - len(missing)
+        count = sum(is_market_concept(concept.key) for concept in concepts()) - len(missing)
         return MarktImportStand(count, count, taak)
 
 
@@ -500,7 +498,8 @@ def _begrippen(
             break
     reden = None
     if ontbrekend:
-        reden = "; ".join(MARKTNAMEN[c.key] + ": " + weigeringen[c.key] for c in ontbrekend)
+        namen = {concept.key: concept.name for concept in concepts()}
+        reden = "; ".join(f"{namen[c.key]}: {weigeringen[c.key]}" for c in ontbrekend)
     return replace(
         taak,
         status="geslaagd"

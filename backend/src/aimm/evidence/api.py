@@ -1185,6 +1185,11 @@ _CURRENCY = re.compile(r"[A-Z]{3}")
 _CONCEPT_REFERENCE = re.compile(r"`([a-z0-9_]+)`")
 
 
+def concepts() -> tuple[Concept, ...]:
+    """Geef alle begrippen in catalogusvolgorde."""
+    return CATALOG
+
+
 def _question_definition(key: str) -> str:
     """De definitie voor het model, met de definitie van elk begrip dat ze noemt
     (lease-definitie): ook als dat begrip niet gevraagd is, ziet het model dat een regel

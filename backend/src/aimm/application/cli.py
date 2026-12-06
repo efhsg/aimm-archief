@@ -1,5 +1,6 @@
 """CLI-transport: `aimm seed` maakt het fictieve demo-aandeel aan; `aimm openapi`
-schrijft het OpenAPI-schema naar stdout (zonder database of configuratie);
+schrijft het OpenAPI-schema naar stdout en `aimm begrippen` de begripsnamen
+(beide zonder database of configuratie);
 `aimm import eodhd` importeert één EODHD-dataset en `aimm import esef` de gedeponeerde
 rapportages (de importpaden; de API gebruikt de leverancierssleutel alleen voor zoeken bij
 het aanmaken); `aimm identiteit zoek` zoekt de rapportage-identiteit zonder database en
@@ -38,7 +39,7 @@ from aimm.application.config import (
 )
 from aimm.application.http import openapi_document
 from aimm.equity_intelligence.contracts import AanbevelingInput, InvalidNoteError
-from aimm.evidence.api import EodhdPort, ReportingSource, find_reporting_identity
+from aimm.evidence.api import EodhdPort, ReportingSource, concepts, find_reporting_identity
 from aimm.evidence.contracts import (
     DATASETS,
     SOURCE_RULE,
@@ -88,6 +89,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("seed", help="maak het fictieve demo-aandeel aan (herhaalbaar)")
     commands.add_parser("openapi", help="schrijf het OpenAPI-schema als JSON naar stdout")
+    commands.add_parser("begrippen", help="schrijf de begripsnamen als JSON naar stdout")
     importer = commands.add_parser("import", help="importeer leveranciersdata (expliciet)")
     providers = importer.add_subparsers(dest="provider", required=True)
     eodhd = providers.add_parser(
@@ -300,6 +302,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "openapi":
         print(json.dumps(openapi_document(), indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "begrippen":
+        begrippen = [{"key": concept.key, "name": concept.name} for concept in concepts()]
+        print(json.dumps(begrippen, indent=2, ensure_ascii=False))
         return 0
     if args.command == "identiteit":
         return search_identity(reporting_source(), args.name, args.isin)

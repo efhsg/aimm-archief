@@ -2,7 +2,8 @@
 
 import pytest
 
-from aimm.analytics.leesbehoefte import leest
+from aimm.analytics.leesbehoefte import Leesregel, leest
+from aimm.application.bootstrap import _verplichting
 
 
 def test_gedeclareerde_combinatie_slaagt_en_een_andere_periode_weigert() -> None:
@@ -10,3 +11,10 @@ def test_gedeclareerde_combinatie_slaagt_en_een_andere_periode_weigert() -> None
 
     with pytest.raises(ValueError, match="pensioenverplichtingen niet voor laatste_jaareinde"):
         leest("pensioenverplichtingen", "laatste_jaareinde")
+
+
+def test_leesbehoefte_weigert_onbekend_catalogusbegrip() -> None:
+    regel = Leesregel("netto_omzett", "laatste_boekjaar", verplicht=False)
+
+    with pytest.raises(ValueError, match="netto_omzett"):
+        _verplichting((regel,))

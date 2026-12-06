@@ -325,7 +325,7 @@ def test_weigering_per_begrip_geen_waarneming_of_analyse(
     env.voer_uit()
     assert env.taak is not None and env.taak.reden is not None
     assert env.taak.status == "mislukt"
-    assert "Belastingtarief" in env.taak.reden and reden in env.taak.reden
+    assert "Wettelijk belastingtarief:" in env.taak.reden and reden in env.taak.reden
     assert len(env.zoekvragen) == 3 and len(env.observations) == 3
     assert env.vragen == [] and env.runs == []
     env.snapshot_maker.assert_not_called()
@@ -400,8 +400,8 @@ def test_eerste_analyse_met_ontbrekend_begrip_geen_beurt(monkeypatch: pytest.Mon
     eerste_analyse.uitvoer(env.open, opdracht, env.schrijver)
     assert env.opdracht is not None and env.opdracht.status == "mislukt"
     assert (
-        env.opdracht.reden
-        == "Marktgegevens ontbreken: ERP. Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
+        env.opdracht.reden == "Marktgegevens ontbreken: Aandelenrisicopremie. "
+        "Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
     )
     assert not env.vragen and not env.zoekvragen and not env.urls
     env.snapshot_maker.assert_not_called()
