@@ -295,7 +295,8 @@ async function rereading(page) {
 }
 
 // 4. Nieuw aandeel: handmatige invoer houdt een zoekfout (502) uit; daarna verstuurt Aandeel
-// aanmaken alleen de gekozen, niet-primaire notering en bij een US-notering de opgehaalde MIC.
+// aanmaken alleen de gekozen, niet-primaire notering uit een beurszoekopdracht en bij een
+// US-notering de opgehaalde MIC.
 async function listingChoice(page) {
   const securityId = "33333333-3333-4333-8333-333333333333";
   const today = new Date().toISOString().slice(0, 10);
@@ -321,6 +322,10 @@ async function listingChoice(page) {
   const microsoft = { isin: "US5949181045", name: "Microsoft Corporation", listings: [
     { ...listing("MSFT", "US", "Verenigde Staten", "XNAS", true, null), currency: "USD", close_currency: "USD" },
   ] };
+  const exchanges = matches[0].listings.map(({ exchange_code, exchange_name }) =>
+    ({ code: exchange_code, name: exchange_name }));
+  let exchangeListAttempts = 0;
+  const searches = [];
   let unlocks = 0;
   const saves = [];
   const establishments = [];
@@ -355,13 +360,24 @@ async function listingChoice(page) {
     }
     if (!unlocks) return route.fulfill({ status: 401, json: { detail: "Niet ontgrendeld" } });
     if (path === "/api/v1/securities" && method === "GET") return route.fulfill({ json: [] });
+    if (path === "/api/v1/securities/search/exchanges") {
+      if (++exchangeListAttempts === 1) return route.fulfill({ status: 503,
+        json: { detail: "Beurzenlijst tijdelijk onbereikbaar." } });
+      return route.fulfill({ json: { exchanges } });
+    }
     if (path === "/api/v1/securities/search") {
       const q = searchParams.get("q");
+      const exchange = searchParams.get("exchange");
+      searches.push({ q, exchange });
       if (q === "Geen sleutel") return route.fulfill({ status: 503, headers: { "X-Request-ID": "fixture" },
         json: { detail: "Zoeken is niet ingesteld: er is geen leverancierssleutel." } });
       if (q === "Zoekfout") return route.fulfill({ status: 502, headers: { "X-Request-ID": "fixture" },
         json: { detail: "De leverancier gaf geen bruikbaar antwoord." } });
-      return route.fulfill({ json: { matches: q === "ASML" ? [asml] : q === "Microsoft" ? [microsoft] : matches } });
+      const found = q === "ASML" ? [asml] : q === "Microsoft" ? [microsoft] : matches;
+      const filtered = exchange ? found.map((match) => ({
+        ...match, listings: match.listings.filter((item) => item.exchange_code === exchange),
+      })).filter((match) => match.listings.length) : found;
+      return route.fulfill({ json: { matches: filtered } });
     }
     if (path === "/api/v1/securities/search/mic" && method === "GET") {
       saves.push(searchParams.get("code"));
@@ -473,6 +489,18 @@ async function listingChoice(page) {
   const query = main.getByLabel("Zoek op naam, ticker of ISIN");
   const search = main.getByRole("button", { name: "Zoeken" });
   const alert = main.getByRole("alert");
+  const exchange = main.getByLabel("Beurs", { exact: true });
+  const exchangeFailure = alert.filter({ hasText: "De beurzenlijst kon niet worden geladen." });
+  await expect(exchangeFailure).toBeVisible(timeout);
+  await expect(exchange).toHaveValue("");
+  await query.fill("ASML");
+  await search.click();
+  await expect(main.getByRole("radio", { name: /ASML, Euronext Amsterdam/ })).toBeVisible(timeout);
+  expect(searches).toEqual([{ q: "ASML", exchange: null }]);
+  await exchangeFailure.getByRole("button", { name: "Opnieuw proberen" }).click();
+  await expect(exchange.locator("option")).toHaveText(["Alle beurzen", ...exchanges.map(({ name }) => name)], timeout);
+  await expect(exchangeFailure).toHaveCount(0, timeout);
+
   await query.fill("Geen sleutel");
   await search.click();
   await expect(alert).toContainText("Zoeken is niet ingesteld: er is geen leverancierssleutel.", timeout);
@@ -512,6 +540,18 @@ async function listingChoice(page) {
   await query.fill("Voorbeeld");
   await search.click();
   await main.getByRole("button", { name: "1 andere notering tonen" }).click();
+  await expect(main.getByRole("radio", { name: "VBF, Frankfurt, USD (Voorbeeld Holding NV)" })).toBeVisible();
+  await exchange.selectOption("F");
+  const searchCount = searches.length;
+  await search.click();
+  const filteredResults = main.getByRole("group", { name: /^1 onderneming gevonden op Frankfurt\./ });
+  await expect(filteredResults).toBeVisible(timeout);
+  expect(searches.slice(searchCount)).toEqual([{ q: "Voorbeeld", exchange: "F" }]);
+  await expect(filteredResults.getByRole("radio")).toHaveCount(1);
+  await expect(filteredResults.getByText("Op deze beurs geen primaire notering. Andere beurzen: kies Alle beurzen.")).toBeVisible();
+  await exchange.selectOption("");
+  await expect(filteredResults).toBeVisible();
+  await exchange.selectOption("F");
   await main.getByRole("radio", { name: "VBF, Frankfurt, USD (Voorbeeld Holding NV)" }).check();
   await expect(main.getByRole("heading", { name: "Gegevens", exact: true })).toBeHidden();
   const posted = page.waitForRequest((request) => request.method() === "POST" &&
@@ -534,6 +574,7 @@ async function listingChoice(page) {
 
   await page.setViewportSize({ width: 375, height: 900 });
   await page.goto(`${base}/aandelen/nieuw`);
+  await expect(exchange).toHaveValue("");
   await query.fill("Voorbeeld");
   await search.click();
   await main.getByRole("radio", { name: "VBHY, Verenigde Staten, USD (Voorbeeld Holding NV ADR)" }).check();
@@ -625,7 +666,7 @@ try {
   await rereading(page);
   console.log("GESLAAGD documenten: tweede herlezing en nieuwe cijfers na een meting zonder bezig");
   await listingChoice(page);
-  console.log("GESLAAGD nieuw aandeel en inrichten: gekozen notering, MIC, automatisch vaststellen en bronnen importeren");
+  console.log("GESLAAGD nieuw aandeel en inrichten: beursfilter, gekozen notering, MIC, automatisch vaststellen en bronnen importeren");
 } catch (error) {
   console.log(`MISLUKT ${error.message.split("\n").slice(0, 3).join(" ")}`);
   process.exitCode = 1;

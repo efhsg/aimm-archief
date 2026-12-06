@@ -1,7 +1,8 @@
-"""Proef notering kiezen (spec 42 en 45) in de API-container.
+"""Proef notering kiezen (spec 42, 45 en 47) in de API-container.
 
 Vergelijkt ASML met een rechtstreeks EODHD-zoekrequest en controleert Shell, Novo Nordisk
-en Microsoft via de API. Drukt per eis een regel `EIS <eis>: GESLAAGD|MISLUKT (<waarden>)`.
+en Microsoft via de API, plus het filter Euronext Amsterdam voor Shell.
+Drukt per eis een regel `EIS <eis>: GESLAAGD|MISLUKT (<waarden>)`.
 De sleutels komen uit de containeromgeving en worden nooit geprint.
 """
 
@@ -125,6 +126,50 @@ check_listing(
 check_listing("Novo Nordisk", "NOVO-B.CO", {"currency": "DKK", "quote_unit": "1", "mic": "XCSE"})
 result, mic_problem = read_api("search/mic", code="MSFT.US")
 eis("MSFT.US MIC XNAS", result.get("mic") == "XNAS", f"mic={result.get('mic')}", mic_problem)
+
+shell_result, shell_problem = read_api("search", q="shell", exchange="AS")
+shell_matches = shell_result.get("matches", [])
+shell_isins = [match["isin"] for match in shell_matches]
+eis(
+    "shell op AS geeft alleen onderneming GB00BP6MXD84",
+    shell_isins == ["GB00BP6MXD84"],
+    f"ISIN's={shell_isins}",
+    shell_problem,
+)
+shell_listings = next(
+    (match["listings"] for match in shell_matches if match["isin"] == "GB00BP6MXD84"), []
+)
+shell_codes = [item["provider_code"] for item in shell_listings]
+eis(
+    "shell op AS geeft alleen SHELL.AS",
+    shell_codes == ["SHELL.AS"],
+    f"codes={shell_codes}",
+    shell_problem,
+)
+shell_listing = next((item for item in shell_listings if item["provider_code"] == "SHELL.AS"), {})
+for field, expected_value in (
+    ("exchange_name", "Euronext Amsterdam"),
+    ("close_currency", "EUR"),
+    ("primary", False),
+):
+    value = shell_listing.get(field)
+    eis(
+        f"SHELL.AS {field} {expected_value}",
+        value == expected_value,
+        f"{field}={value}",
+        shell_problem,
+    )
+
+exchange_result, exchange_problem = read_api("search/exchanges")
+amsterdam = next(
+    (item for item in exchange_result.get("exchanges", []) if item["code"] == "AS"), {}
+)
+eis(
+    "beurzenlijst noemt AS als Euronext Amsterdam",
+    amsterdam.get("name") == "Euronext Amsterdam",
+    f"AS={amsterdam.get('name')}",
+    exchange_problem,
+)
 
 print("NOTERING KIEZEN GETOETST" if not failed else f"{len(failed)} EISEN MISLUKT")
 sys.exit(1 if failed else 0)
