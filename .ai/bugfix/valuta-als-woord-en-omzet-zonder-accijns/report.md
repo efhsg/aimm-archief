@@ -146,3 +146,19 @@ namespaces met dezelfde lokale naam) en voegt `test_tegenstrijdige_omzetfeiten_b
 toe; `test_esef_leidend.py::test_controle_volgt_precisie_en_versie_van_de_netto_omzet` dekt R1-F3 (tolerantie 0,
 `mislukt`) en R1-F1 (`net=False` rekent met de bruto omzet). In deze stap draaiden `ruff format`, `ruff check` en
 `mypy` (geslaagd) en `sh -n` op het script; geen tests.
+
+### Herstel R2
+
+- **R2-F1** (regel: de tolerantie volgt de precisie van de gebruikte feiten; bij gelijke waarden telt het
+  nauwkeurigste voorkomen, zoals al in `_gross_profit`). Oorzaak: `net_revenue` voegde voorkomens van één concept en
+  waarde samen met het laatste voorkomen als winnaar. Wijziging: `net_revenue` sorteert de bedragen eerst op
+  afrondingsafstand (`_distance`) en houdt per (concept, waarde) het nauwkeurigste voorkomen; ook het feit dat het
+  verschil staaft is het nauwkeurigste.
+- **R2-F2** (regel 1, tweede punt: het verschil staat zelf als bedrag in de filing). Oorzaak: een tweede voorkomen
+  van het accijnsfeit gold als bewijs, omdat alleen het gekozen voorkomen was uitgesloten. Wijziging: het staafde
+  feit moet een ander concept zijn dan de accijns.
+
+Tests (`test_esef_leidend.py`): `test_controle_volgt_precisie_en_versie_van_de_netto_omzet` krijgt een afgerond
+tweede voorkomen van de netto-omzet ná het exacte (tolerantie blijft 0, `mislukt`); nieuw
+`test_hetzelfde_accijnsfeit_staaft_het_verschil_niet` (omzet blijft 100, `mislukt` met verschil 50). In deze stap
+draaiden `ruff format`, `ruff check` en `mypy` (geslaagd); geen tests.

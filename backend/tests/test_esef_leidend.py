@@ -136,6 +136,7 @@ def test_controle_volgt_precisie_en_versie_van_de_netto_omzet() -> None:
     facts = (
         fact("Revenue", "100", -1),
         fact("ext:RevenueLessExciseTaxExpense", "82", None),
+        fact("ext:RevenueLessExciseTaxExpense", "82", -1),  # het nauwkeurigste voorkomen telt
         fact("CostOfSales", "50", None),
         fact("GrossProfit", "30", None),
     )
@@ -145,6 +146,18 @@ def test_controle_volgt_precisie_en_versie_van_de_netto_omzet() -> None:
 
     assert (net.outcome, net.tolerance) == ("mislukt", Decimal(0))
     assert (gross.outcome, gross.difference) == ("mislukt", Decimal(20))
+
+
+def test_hetzelfde_accijnsfeit_staaft_het_verschil_niet() -> None:
+    (check,) = checks(
+        fact("Revenue", "100"),
+        fact("ext:ExciseDuties", "50"),
+        fact("ext:ExciseDuties", "50", None),
+        fact("CostOfSales", "30"),
+        fact("GrossProfit", "20"),
+    )
+
+    assert (check.outcome, check.difference) == ("mislukt", Decimal(50))
 
 
 # --- De bronregel in bevestiging en snapshot ---------------------------------------------

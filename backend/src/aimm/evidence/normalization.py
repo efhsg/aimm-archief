@@ -902,17 +902,24 @@ def net_revenue(
     valuta: het enige accijnsvrije omzetbedrag van een extensie; anders omzet min het enige
     accijnsbedrag van een extensie, als dat verschil zelf als bedrag in de filing staat; anders
     de omzet. Een kandidaat telt alleen groter dan nul en kleiner dan de omzet; één concept met
-    één waarde is één kandidaat. Eén selectie voor de ESEF-normalisatie en de brutomargecontrole."""
-    candidates = {
-        (a.concept, a.value): a for a in amounts if a.extension and 0 < a.value < revenue
-    }.values()
+    één waarde is één kandidaat, met zijn nauwkeurigste voorkomen. Het verschil staaft alleen
+    een ander concept dan de accijns. Eén selectie voor de ESEF-normalisatie en de
+    brutomargecontrole."""
+    precise = sorted(amounts, key=lambda a: _distance(a.decimals))  # nauwkeurigste eerst
+    found: dict[tuple[tuple[str, str], Decimal], Amount] = {}
+    for amount in precise:
+        if amount.extension and 0 < amount.value < revenue:
+            found.setdefault((amount.concept, amount.value), amount)
+    candidates = found.values()
     net = [a for a in candidates if _names(a) == (True, True)]
     if len(net) == 1:
         return net[0].value, net[0].path, net[0]
     excise = [a for a in candidates if _names(a) == (False, True)]
     if len(excise) == 1:
         value = revenue - excise[0].value
-        same = next((a for a in amounts if a.value == value and a != excise[0]), None)
+        same = next(
+            (a for a in precise if a.value == value and a.concept != excise[0].concept), None
+        )
         if same is not None:
             return value, f"{path} - {excise[0].path} = {same.path}", same
     return revenue, path, None
