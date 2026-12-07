@@ -1,8 +1,8 @@
-# Live-proef rekenvaluta stuurt een ongeldige aandelenklasse
+# Live-proef rekenvaluta: ongeldige aandelenklasse en een eis die verloopt
 
 **Status:** open
-**Doel:** de live-proef van de rekenvaluta draait door en bewijst met echte ESEF-filings dat een aandeel met
-tussentijdse filings de rekenvaluta van zijn jaarfiling krijgt.
+**Doel:** de live-proef van de rekenvaluta draait door en bewijst met echte ESEF-filings dat de rekenvaluta uit de
+jaarfiling komt, ook als er nieuwere tussentijdse filings zijn. De proef blijft geldig als het register verandert.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Alleen het script verandert.
 **Vastgelegd:** 7 december 2026, na run 341 (besluit Erwin: "Script herstellen"). Specreview 293: review 1
 verwerkt.
@@ -21,16 +21,23 @@ alleen met synthetische data bewezen.
 `SHARE_CLASSES` uit `backend/src/aimm/securities/contracts.py` ("Gewoon", "Preferent", "Klasse A", "Klasse B",
 "Certificaat") en weigert een andere waarde met 422. De andere live-scripts sturen "Gewoon".
 
+Daarnaast eist het script dat de nieuwste ESEF-filing van Novo Nordisk tussentijds is. Dat geldt nu (nieuwste filing: juni 2026),
+maar niet meer zodra Novo de jaarfiling over 2026 indient; dan faalt de proef terwijl de code klopt.
+
 ## Gewenst gedrag
 
-Het script stuurt `"share_class":"Klasse B"`: NOVO-B is een B-aandeel en "Klasse B" is een toegestane klasse. Verder
-verandert er niets.
+1. Het script stuurt `"share_class":"Klasse B"`: NOVO-B is een B-aandeel en "Klasse B" is een toegestane klasse.
+2. "Nieuwste ESEF-filing tussentijds" wordt een vermelding in het log, geen eis: het script logt het periode-einde van
+   de nieuwste filing en of die tussentijds is. De eisen blijven: rekenvaluta DKK met het label van het laatste
+   boekjaar uit de kalender, en geen combinatie met "rekenvaluta onbekend".
+3. De kop van het script beschrijft de eisen zo. Verder verandert er niets.
 
 ## Acceptatie
 
 `sh scripts/verify-rekenvaluta-uit-jaarfiling-live.sh --acceptatie`
-- Het log bevat "VERIFICATIE GESLAAGD" en de drie eisen geslaagd: nieuwste ESEF-filing tussentijds, rekenvaluta
-  DKK met het label van het laatste boekjaar, geen combinatie met "rekenvaluta onbekend".
+- Het log bevat "VERIFICATIE GESLAAGD", de twee eisen geslaagd (rekenvaluta DKK met het label van het laatste
+  boekjaar, geen combinatie met "rekenvaluta onbekend") en de vermelding van de nieuwste filing, op dit moment
+  tussentijds.
 - **Wat Erwin daarna ziet:** in de acceptatieomgeving Novo Nordisk → Snapshots met "Rekenvaluta DKK · boekjaar 2025 ·
   ESEF". Op aimm-dev verandert niets.
 
