@@ -1,12 +1,12 @@
 ---
 name: start-loop
-description: Start een implementation-, bugfix- of specreviewlus van AIMM via de PromptManager-MCP en geef het runnummer
+description: Start een implementation-, bugfix- of specreviewlus van AIMM via de PromptManager-MCP en volg haar live
 ---
 
 # Start lus
 
-Start een lus van PromptManager voor AIMM zonder de startpagina, en geef Erwin het runnummer
-om te volgen. De aanroep van Erwin is de opdracht om te starten.
+Start een lus van PromptManager voor AIMM zonder de startpagina en volg haar meteen live.
+De aanroep van Erwin is de opdracht om te starten.
 
 ## Invoer
 
@@ -18,6 +18,7 @@ om te volgen. De aanroep van Erwin is de opdracht om te starten.
 - `map`: de naam onder `.ai/features/` of `.ai/bugfix/`, of het volledige pad.
 - Optioneel `workflow_id`, `budget` (bugfix of spec) en `supervisor_provider` (`codex` of
   `claude`, alleen implementation).
+- Optioneel `--zonder-monitor`: start alleen en volg niet.
 
 ## Werkwijze
 
@@ -36,8 +37,12 @@ om te volgen. De aanroep van Erwin is de opdracht om te starten.
    - `refused` met een andere reden: geef `message` door; een genoemde lus blokkeert de start.
 5. **Sluiten.** `promptmanager_close` met `completed` na een start, anders `stopped`, met een
    korte samenvatting.
+6. **Volgen.** Na `started` zonder `--zonder-monitor`: meld eerst de start in één regel, lees dan
+   `/opt/dev/pma/promptmanager/.claude/skills/loop-monitor.md` en volg dat contract met het
+   `run_id`, zoals [`/loop-monitor`](../commands/loop-monitor.md) dat doet.
 
 ## Uitvoer
 
-Eén regel met de uitkomst: runnummer, status en Workflow, of de weigering met de reden. Na een
-start is de laatste regel `/loop-monitor <run_id> / Klaar?`.
+Eén regel met de uitkomst: runnummer, status en Workflow, of de weigering met de reden. Daarna
+volgt de uitvoer van de monitor. Met `--zonder-monitor` is de laatste regel na een start
+`/loop-monitor <run_id> / Klaar?`.

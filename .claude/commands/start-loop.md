@@ -1,7 +1,7 @@
 ---
-description: Start een implementation-, bugfix- of specreviewlus van AIMM via de PromptManager-MCP
+description: Start een implementation-, bugfix- of specreviewlus van AIMM via de PromptManager-MCP en volg haar live
 label: Start lus
-argument-hint: '[implementation | bugfix | spec] <map> [workflow_id] [budget]'
+argument-hint: '[implementation | bugfix | spec] <map> [workflow_id] [budget] [--zonder-monitor]'
 ---
 
 # Start lus
