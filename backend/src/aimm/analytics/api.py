@@ -16,6 +16,7 @@ from aimm.analytics.contracts import (
     FcfeVerkoop,
     GewogenUitvoer,
     GroeiInterval,
+    Horizonbrug,
     Invoer,
     Jaarbrug,
     Jaarinvoer,
@@ -25,8 +26,11 @@ from aimm.analytics.contracts import (
     Multiples,
     OmgekeerdeToets,
     Scenario,
+    Scenariorol,
     Scenariouitvoer,
+    ScenarioVoorWeging,
     Stand,
+    Status,
     Terminaal,
     Uitvoer,
     Verkoopbedrag,
@@ -49,6 +53,7 @@ from aimm.analytics.returns import (
     fcfe_toets,
     financieringsstatus,
     gewogen_omslagmultiple,
+    horizonprijs,
     horizonrendement,
     huidige_fcfe_multiple,
     koopgrens,
@@ -78,6 +83,8 @@ __all__ = (
     "herlever_beta",
     "historische_multiples",
     "horizonmultiples",
+    "weeg",
+    "weeg_licht",
 )
 
 CALCULATION_VERSION = 13
@@ -385,19 +392,30 @@ def _valideer_invoer(invoer: Invoer) -> None:
         raise ValueError("beslissende_lacunes vereist een reden per lacune")
 
 
-def _economisch_scenario(
-    invoer: Invoer, scenario: Scenario, k_e: Decimal
-) -> tuple[tuple[Jaarbrug, ...], tuple[Liquiditeit, ...], Waardering]:
-    """A.4-A.8: bereken jaarbrug, liquiditeit en economische waardering."""
+def _projectie(
+    invoer: Invoer, scenario: Scenario
+) -> tuple[tuple[Jaarbrug, ...], tuple[Liquiditeit, ...]]:
     jaren = projecteer(
         invoer.opening,
         scenario,
         invoer.methode.uitkeringsbasis,
         operationele_leases=invoer.methode.leases == "operationeel",
     )
-    pad = liquiditeit(jaren, scenario.bufferpad)
-    waarde = fcfe_perpetuiteit(jaren, scenario.terminaal, scenario.bufferpad[-1], invoer.h, k_e)
-    return jaren, pad, waarde
+    return jaren, liquiditeit(jaren, scenario.bufferpad)
+
+
+def _waardeer_scenario(
+    invoer: Invoer, scenario: Scenario, jaren: tuple[Jaarbrug, ...], k_e: Decimal
+) -> Waardering:
+    return fcfe_perpetuiteit(jaren, scenario.terminaal, scenario.bufferpad[-1], invoer.h, k_e)
+
+
+def _economisch_scenario(
+    invoer: Invoer, scenario: Scenario, k_e: Decimal
+) -> tuple[tuple[Jaarbrug, ...], tuple[Liquiditeit, ...], Waardering]:
+    """A.4-A.8: bereken jaarbrug, liquiditeit en economische waardering."""
+    jaren, pad = _projectie(invoer, scenario)
+    return jaren, pad, _waardeer_scenario(invoer, scenario, jaren, k_e)
 
 
 def _invariantiecontroles(
@@ -457,30 +475,103 @@ def _invariantiecontroles(
     return tuple(controles)
 
 
-def _bereken_scenario(
+@dataclass(frozen=True, slots=True)
+class _LichtScenario:
+    rol: Scenariorol
+    gewicht: Decimal
+    jaren: tuple[Jaarbrug, ...]
+    gekozen_verkoop: Maat
+    koopgrens: Maat
+
+
+@dataclass(frozen=True, slots=True)
+class _Scenarioparameters:
+    k_e: Decimal
+    basis: Scenario
+    cash_p0: Decimal
+    fcfe_multiple: Maat
+    totaalgewicht: Decimal
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Scenariobasis:
+    gewicht: Decimal
+    jaren: tuple[Jaarbrug, ...]
+    pad: tuple[Liquiditeit, ...]
+    financiering: tuple[Status, tuple[str, ...]]
+    waardering: Waardering | None
+    brug: Horizonbrug | None
+    verkoop: Maat
+    poort: Maat
+    dividenden: tuple[Decimal, ...]
+
+
+def _scenariobasis(
     invoer: Invoer,
     scenario: Scenario,
-    k_e: Decimal,
-    totaalgewicht: Decimal,
-    fcfe_multiple: Maat,
+    parameters: _Scenarioparameters,
+) -> _Scenariobasis:
+    """A.4-A.10: projecteer het pad en bepaal de gekozen verkoop met haar poort."""
+    jaren, pad = _projectie(invoer, scenario)
+    status, redenen = financieringsstatus(pad)
+    aanname = scenario.verkoopaanname
+    waardering = None
+    brug = None
+    if isinstance(aanname, EvEbitdaVerkoop | FcfeVerkoop):
+        brug = horizonbrug(jaren[invoer.h - 1], invoer.methode, invoer.ev_posten)
+        multiple = (
+            Maat(aanname.ev_ebitda, "bruikbaar", ())
+            if isinstance(aanname, EvEbitdaVerkoop)
+            else parameters.fcfe_multiple
+        )
+        verkoop = kwalificeer(multipleprijs(brug, aanname, multiple), status, redenen)
+        poort = Maat(None, status, redenen)
+    else:
+        waardering = waarderingsstatus(
+            _waardeer_scenario(invoer, scenario, jaren, parameters.k_e), status, redenen
+        )
+        verkoop = (
+            Maat(aanname.bedrag_per_aandeel, status, redenen)
+            if isinstance(aanname, Verkoopbedrag)
+            else waardering.p_h
+        )
+        poort = waardering.v0
+
+    return _Scenariobasis(
+        gewicht=scenario.gewicht / parameters.totaalgewicht,
+        jaren=jaren,
+        pad=pad,
+        financiering=(status, redenen),
+        waardering=waardering,
+        brug=brug,
+        verkoop=verkoop,
+        poort=poort,
+        dividenden=tuple(jaar.dividend_per_aandeel for jaar in jaren[: invoer.h]),
+    )
+
+
+def _licht_scenario(
+    invoer: Invoer, scenario: Scenario, parameters: _Scenarioparameters
+) -> _LichtScenario:
+    basis = _scenariobasis(invoer, scenario, parameters)
+    modelprijs = horizonprijs(invoer.q, basis.dividenden, basis.verkoop)
+    return _LichtScenario(
+        scenario.rol, basis.gewicht, basis.jaren, basis.verkoop, koopgrens(modelprijs, basis.poort)
+    )
+
+
+def _bereken_scenario(
+    invoer: Invoer, scenario: Scenario, parameters: _Scenarioparameters
 ) -> Scenariouitvoer:
     """A.4-A.10 en A.13: sluit de jaarbrug, waardering en persoonlijke maten op elkaar aan."""
-    jaren, pad, waardering = _economisch_scenario(invoer, scenario, k_e)
-    status, redenen = financieringsstatus(pad)
-    waardering = waarderingsstatus(waardering, status, redenen)
-    verkoop = waardering.p_h
-    aanname = scenario.verkoopaanname
-    brug = horizonbrug(jaren[invoer.h - 1], invoer.methode, invoer.ev_posten)
-    if isinstance(aanname, Verkoopbedrag):
-        verkoop = Maat(aanname.bedrag_per_aandeel, status, redenen)
-    elif isinstance(aanname, EvEbitdaVerkoop):
-        verkoop = kwalificeer(
-            multipleprijs(brug, aanname, Maat(aanname.ev_ebitda, "bruikbaar", ())), status, redenen
-        )
-    elif isinstance(aanname, FcfeVerkoop):
-        verkoop = kwalificeer(multipleprijs(brug, aanname, fcfe_multiple), status, redenen)
-    dividenden = tuple(jaar.dividend_per_aandeel for jaar in jaren)
-    horizon, controles = horizonrendement(invoer.p0, invoer.q, dividenden[: invoer.h], verkoop)
+    basis = _scenariobasis(invoer, scenario, parameters)
+    jaren, pad, verkoop, dividenden = basis.jaren, basis.pad, basis.verkoop, basis.dividenden
+    status, redenen = basis.financiering
+    waardering = basis.waardering or waarderingsstatus(
+        _waardeer_scenario(invoer, scenario, jaren, parameters.k_e), status, redenen
+    )
+    brug = basis.brug or horizonbrug(jaren[invoer.h - 1], invoer.methode, invoer.ev_posten)
+    horizon, controles = horizonrendement(invoer.p0, invoer.q, dividenden, verkoop)
     langetermijn = langetermijnrendement(
         invoer,
         jaren,
@@ -488,10 +579,9 @@ def _bereken_scenario(
         scenario.terminaal.groei,
     )
     marge, potentieel, prijzen = veiligheidsmaten(invoer.p0, waardering.v0, invoer.marges)
-    multipleverkoop = isinstance(aanname, EvEbitdaVerkoop | FcfeVerkoop)
-    poort = Maat(None, status, redenen) if multipleverkoop else waardering.v0
-    grens = koopgrens(horizon.modelprijs, poort)
-    vereist = benodigde_verkoop(invoer.p0, dividenden[: invoer.h], invoer.q)
+    grens = koopgrens(horizon.modelprijs, basis.poort)
+    vereist = benodigde_verkoop(invoer.p0, dividenden, invoer.q)
+    aanname = scenario.verkoopaanname
     omslag = (
         omslagmultiple(brug, aanname, grens, vereist)
         if isinstance(aanname, EvEbitdaVerkoop | FcfeVerkoop)
@@ -499,7 +589,7 @@ def _bereken_scenario(
     )
     return Scenariouitvoer(
         rol=scenario.rol,
-        gewicht=scenario.gewicht / totaalgewicht,
+        gewicht=basis.gewicht,
         methode=invoer.methode,
         jaren=jaren,
         liquiditeit=pad,
@@ -514,15 +604,13 @@ def _bereken_scenario(
         langetermijnrendement=langetermijn,
         indexvergelijking=vergelijk_index(langetermijn, invoer),
         benodigde_verkoop_q=Maat(vereist, status, redenen),
-        benodigde_verkoop_nul=Maat(
-            benodigde_verkoop(invoer.p0, dividenden[: invoer.h], NUL), status, redenen
-        ),
+        benodigde_verkoop_nul=Maat(benodigde_verkoop(invoer.p0, dividenden, NUL), status, redenen),
         veiligheidsmarge=marge,
         opwaarts_potentieel=potentieel,
         margeprijzen=prijzen,
         controles=(
             *brugcontroles(jaren),
-            *waarderingscontroles(waardering, jaren, scenario.terminaal, invoer.h, k_e),
+            *waarderingscontroles(waardering, jaren, scenario.terminaal, invoer.h, parameters.k_e),
             *controles,
             *_invariantiecontroles(invoer, scenario, jaren, pad, waardering),
             *blokkadecontroles(pad, grens),
@@ -703,10 +791,7 @@ def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
     return Maat(beste.groei, gewogen_grens.status, gewogen_grens.redenen)
 
 
-def _scenarios(
-    invoer: Invoer, verkoopmultiple_factor: Decimal
-) -> tuple[Decimal, Scenario, Decimal, Maat, tuple[Scenariouitvoer, ...]]:
-    """A.1-A.10: valideer en reken de vier scenario's door, zonder gewogen toetsen."""
+def _scenarioparameters(invoer: Invoer, verkoopmultiple_factor: Decimal) -> _Scenarioparameters:
     _valideer_invoer(invoer)
     k_e = _kapitaalkosten(invoer)
     totaalgewicht = sum((scenario.gewicht for scenario in invoer.scenarios), NUL)
@@ -715,17 +800,36 @@ def _scenarios(
     fcfe_multiple = huidige_fcfe_multiple(invoer, cash_p0)
     if fcfe_multiple.waarde is not None:
         fcfe_multiple = replace(fcfe_multiple, waarde=fcfe_multiple.waarde * verkoopmultiple_factor)
+    return _Scenarioparameters(k_e, basis, cash_p0, fcfe_multiple, totaalgewicht)
+
+
+def _scenarios(
+    invoer: Invoer, verkoopmultiple_factor: Decimal
+) -> tuple[Decimal, Scenario, Decimal, Maat, tuple[Scenariouitvoer, ...]]:
+    """A.1-A.10: reken de vier scenario's door, zonder gewogen toetsen."""
+    parameters = _scenarioparameters(invoer, verkoopmultiple_factor)
     scenarios = tuple(
-        _bereken_scenario(invoer, scenario, k_e, totaalgewicht, fcfe_multiple)
-        for scenario in invoer.scenarios
+        _bereken_scenario(invoer, scenario, parameters) for scenario in invoer.scenarios
     )
-    return k_e, basis, cash_p0, fcfe_multiple, scenarios
+    return parameters.k_e, parameters.basis, parameters.cash_p0, parameters.fcfe_multiple, scenarios
+
+
+def weeg_licht(
+    invoer: Invoer, *, verkoopmultiple_factor: Decimal = EEN
+) -> tuple[tuple[ScenarioVoorWeging, ...], GewogenUitvoer]:
+    """Bereken de velden voor de weging en het raster. De factor schaalt de P/FCFE-multiple."""
+    with localcontext(Context(prec=34)):
+        parameters = _scenarioparameters(invoer, verkoopmultiple_factor)
+        scenarios = tuple(
+            _licht_scenario(invoer, scenario, parameters) for scenario in invoer.scenarios
+        )
+        return scenarios, weeg_scenarios(invoer, scenarios)
 
 
 def weeg(invoer: Invoer) -> GewogenUitvoer:
-    """A.10 zonder omslag-kₑ en omgekeerde toets: genoeg voor de modelzone."""
-    with localcontext(Context(prec=34)):
-        return weeg_scenarios(invoer, _scenarios(invoer, EEN)[4])
+    """Voor de modelzone volstaan de gewogen ontvangsten, IRR en koopgrens."""
+    _, gewogen = weeg_licht(invoer)
+    return gewogen
 
 
 def bereken(

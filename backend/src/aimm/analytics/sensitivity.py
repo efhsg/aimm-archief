@@ -4,7 +4,7 @@ from dataclasses import replace
 from decimal import Context, Decimal, localcontext
 
 from aimm.analytics._run_input import document_van
-from aimm.analytics.api import CALCULATION_VERSION, bereken
+from aimm.analytics.api import weeg_licht
 from aimm.analytics.contracts import EvEbitdaVerkoop, FcfeVerkoop, Invoer, Scenariouitvoer, Uitvoer
 from aimm.analytics.decision import Zone, beslis
 from aimm.analytics.projection import EEN, NUL
@@ -15,10 +15,8 @@ MARGES = tuple(Decimal(x) for x in ("-.01", "-.005", "0", ".005", ".01"))
 FACTOREN = tuple(Decimal(x) for x in (".8", ".9", "1", "1.1", "1.2"))
 
 
-def raster(
-    invoer: Invoer, houdgrens: Decimal | None, *, rekenversie: int = CALCULATION_VERSION
-) -> Document:
-    """Elke cel doorloopt opnieuw alle jaren, poorten, waardering en rendementen."""
+def raster(invoer: Invoer, houdgrens: Decimal | None) -> Document:
+    """Per cel volstaan de gewogen IRR en zone, plus de FCFE uit het eerste basisjaar."""
     if not all(
         isinstance(s.verkoopaanname, EvEbitdaVerkoop | FcfeVerkoop) for s in invoer.scenarios
     ):
@@ -42,18 +40,17 @@ def raster(
                     )
                     for s in invoer.scenarios
                 )
-                uitvoer = bereken(
+                scenario_uitvoer, gewogen = weeg_licht(
                     replace(invoer, scenarios=scenarios),
                     verkoopmultiple_factor=factor,
-                    rekenversie=rekenversie,
                 )
-                basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
-                zone = beslis(uitvoer.gewogen, invoer.q, houdgrens)[2]
+                basis = next(s for s in scenario_uitvoer if s.rol == "basis")
+                zone = beslis(gewogen, invoer.q, houdgrens)[2]
                 cellen.append(
                     {
                         "margeverschil": marge,
                         "multiplefactor": factor,
-                        "irr": document_van(uitvoer.gewogen.irr),
+                        "irr": document_van(gewogen.irr),
                         "modelzone": document_van(zone),
                         "basis_fcfe_j1": basis.jaren[0].cash_fcfe,
                     }
