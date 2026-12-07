@@ -5,7 +5,8 @@ dweilen met de kraan open." Herzien op 7 december na een externe review en een m
 `1001f3b4`. Gelezen: code, migraties, specs en reviews in `artifacts/spec-review/`; aimm-dev alleen gelezen. De meting
 liep op een kopie van de aimm-dev-database, die daarna is verwijderd.
 
-**Status:** voorstel, versie 2. Erwin beslist over B4; de andere besluiten gelden pas na zijn akkoord.
+**Status:** voorstel, versie 2. B4 is besloten: route A (Erwin, 7 december 2026). De andere besluiten gelden pas na
+zijn akkoord.
 
 ## Samenvatting
 
@@ -107,7 +108,8 @@ mogen altijd opnieuw worden gemaakt. Een mislukte ronde laat de vorige tekst sta
    na de laatste uitleesronde van haar document. Anders meldt het scherm "citaat ontbreekt". Op aimm-dev geldt de
    herkomst vandaag voor alle waarnemingen; de migratie moet dat zelf aantonen.
 
-**B4 — Tekst in de analyse: open productbesluit voor Erwin.** Er zijn twee routes.
+**B4 — Tekst in de analyse: route A, alleen het snapshot.** Besloten door Erwin op 7 december 2026. De twee routes
+die voorlagen:
 
 | | A — Alleen het snapshot | B — Snapshot en opgeslagen passages (MVP nu) |
 |---|---|---|
@@ -121,8 +123,8 @@ In beide routes geldt hetzelfde:
 - **Een aanbevelingsbron wordt getoetst** tegen haar tekst en anker (B3).
 - **De architectuurregel en het MVP** krijgen dezelfde zin.
 
-**Advies: route A.** Die volgt de bestaande MVP-regel "elke informatiebehoefte is een begrip" en laat één route
-over. Route B blijft een selectie die niemand bevestigt.
+**Waarom route A:** die volgt de bestaande MVP-regel "elke informatiebehoefte is een begrip" en laat één route
+over. Route B blijft een selectie die niemand bevestigt. In het MVP vervalt "en de opgeslagen passages".
 
 **B5 — Vijf modules, elk onderdeel één eigenaar.** De modules volgen de stappen uit [CLAUDE.md](../../CLAUDE.md#principes).
 Application stelt samen; de modules importeren elkaar niet, behalve de contracten.
@@ -135,17 +137,17 @@ Application stelt samen; de modules importeren elkaar niet, behalve de contracte
 | **Normalisatie** (`aimm.normalization`) | Ruw naar genormaliseerd, catalogus en bevestigingsregels; zuiver | `normalization.py`, `catalog.py`, `completeness.py`, `market.py`, `actualiteit.py` | 15, zonder `html_text` en `figures` |
 | **Evidence** | Opslaan: documenten, waarnemingen (append-only), keuzes, snapshots, citaten | adapter `postgres`, de facades | 13, 16 en 17 |
 
-Analytics leest alleen het snapshot (en bij route B de passages). Rapport leest daarnaast run, aanbeveling en
+Analytics leest alleen het snapshot. Rapport leest daarnaast run, aanbeveling en
 citaten. Specs 14 en 15 worden op deze tabel bijgewerkt voordat een van beide sporen begint.
 
 **B6 — Volgorde.** Elke spec noemt welke stap hij zet en wordt daarop getoetst.
 
 | # | Stap | Wat Erwin daarna ziet |
 |---|---|---|
-| 1 | Doelbeeld in `ARCHITECTURE.md` (sectie Documentketen), MVP en architectuurregel gelijk (B4), specs 14 en 15 bijgewerkt (B5) | niets op het scherm |
+| 1 | Doelbeeld in `ARCHITECTURE.md` (sectie Documentketen), MVP en architectuurregel gelijk op route A (B4), specs 14 en 15 bijgewerkt (B5) | niets op het scherm |
 | 2 | **Bescherming (B3):** gelijkheid zonder positie, tekst en anker bij nieuwe waarden, snapshotbronnen, notities en aanbevelingsbronnen; oude snapshots ongewijzigd | dezelfde vindplaatsen; "citaat ontbreekt" waar de herkomst niet vaststaat |
 | 3 | **Documenttekst met voorbewerking**, en daarna bestaande documenten opnieuw uitgelezen. Vooraf nakijken: de twee verschillen in het 20-F 2023. | het 20-F van ASML in ongeveer 2.000 in plaats van 23.585 passages; de eerste analyse van ASML start weer; keuzes blijven staan |
-| 4 | **Route uit B4:** tekstbegrippen (A) of een vaste passageselectie (B) | bij A: guidance en dividendbeleid met citaat in Bevestiging, en de analyse noemt ze als bron |
+| 4 | **Tekstbegrippen (B4, route A):** per begrip wat, vanaf welke publicatiedatum en wanneer het telt; `aanbevelingspassages`, de 300.000-grens en de extra zoekbeurt vervallen | guidance en dividendbeleid met citaat in Bevestiging, en de analyse noemt ze als bron |
 
 Het splitsingsplan 13–17 loopt als eigen spoor mee, alleen structuur, na stap 1.
 
@@ -159,14 +161,14 @@ of strijdig bedrag later in het document missen.
   zou nu keuzes laten vervallen.
 - **Stap 2 vraagt een migratie** op append-only tabellen: een kolom toevoegen voor tekst en anker. Oude rijen worden
   alleen aangevuld waar de herkomst aantoonbaar is (B3.4).
-- **Een tekstbegrip (route A) heeft geen tweede bron.** De controle is het letterlijke citaat met anker. Daarom moet
+- **Een tekstbegrip heeft geen tweede bron.** De controle is het letterlijke citaat met anker. Daarom moet
   "één bron" voor zulke begrippen zonder keuze kunnen tellen. Dat is een nieuwe bronregel en hoort bij stap 4.
 - **Meer modules betekent meer grenzen.** Daar staat tegenover dat een wijziging aan het uitlezen dan alleen
   Documenttekst raakt.
 
 ## Besluiten voor Erwin
 
-1. B4: route A of route B?
+1. ~~B4: route A of route B?~~ Route A (7 december 2026).
 2. Akkoord met B1–B3, B5 en B6, zodat stap 1 kan beginnen?
 
 ## Bronnen
