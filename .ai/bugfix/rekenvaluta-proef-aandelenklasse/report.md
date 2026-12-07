@@ -44,3 +44,20 @@ maar niet meer zodra Novo de jaarfiling over 2026 indient; dan faalt de proef te
 ## Beschermde invarianten
 
 Backend, frontend, tests en de andere scripts blijven gelijk.
+
+## Reparatie
+
+**Oorzaak:** `scripts/verify-rekenvaluta-uit-jaarfiling-live.sh` stuurde `"share_class":"B"`, geen waarde uit
+`SHARE_CLASSES`, dus de API weigerde het effect met 422. Daarnaast faalde de proef als de nieuwste ESEF-filing niet
+tussentijds was, een eigenschap van het register en niet van de code.
+
+**Wijziging (alleen het script):**
+- `share_class` is nu `"Klasse B"`.
+- De API-hulp logt `FILING|<periode-einde nieuwste filing>|tussentijds ja/nee` na `BOEKJAAR` en eist het niet meer;
+  het script zegt `VERMELDING nieuwste ESEF-filing: <einde>, tussentijds ja/nee`. De eisen rekenvaluta DKK met het
+  label van het laatste boekjaar en geen "rekenvaluta onbekend" blijven ongewijzigd.
+- De kop en de stapnaam beschrijven de twee eisen en de vermelding.
+
+**Bewijs:** geen nieuwe test (alleen het script verandert; de live-proef zelf is het bewijs). Gecontroleerd:
+`sh -n` op het script, `py_compile` op de ingebedde Python-hulp, en de `sed`-extractie van de vermelding op een
+voorbeeldregel. `shellcheck` is hier niet geïnstalleerd.
