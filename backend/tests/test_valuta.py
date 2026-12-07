@@ -2,11 +2,11 @@
 
 import json
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from test_esef_leidend import choice, rows, value
@@ -18,19 +18,25 @@ from aimm.analytics.decision import uitkeringsrendement
 from aimm.application import rapport
 from aimm.application.bootstrap import VERPLICHTING
 from aimm.application.use_cases import WISSELKOERS_ONTBREEKT, koers_omgerekend, p0_weigering
-from aimm.evidence.api import counts_for_analysis
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.api import Evidence, counts_for_analysis
 from aimm.evidence.completeness import check_completeness
 from aimm.evidence.contracts import (
     CalculationCurrency,
     CompletenessInput,
     ExchangeRate,
+    FinancialObservation,
+    NormalizedFacts,
     Observation,
     PriceObservation,
+    ReportImport,
     ReportingPeriod,
+    ReportReference,
     Snapshot,
     SnapshotCurrency,
     SnapshotSource,
     SnapshotValue,
+    SourceListings,
     Unit,
 )
 from aimm.evidence.normalization import calculation_currencies, normalize
@@ -159,6 +165,57 @@ def test_ongelijke_valuta_of_ontbrekend_bewijs_geeft_rekenvaluta_onbekend() -> N
     assert _jaar(fact("Assets", "9", END, unit=usd), fact("ProfitLoss", "5", YEAR)) is None
     assert _jaar(fact("Assets", "9", END, unit=usd)) is None
     assert _omzet(None) == ("ongeldig", ("rekenvaluta onbekend",))
+
+
+def test_rekenvaluta_komt_uit_de_jaarfiling_niet_uit_een_nieuwere_halfjaarfiling() -> None:
+    """Bugfix rekenvaluta-uit-jaarfiling: een nieuwere halfjaarfiling (zoals bij Novo Nordisk)
+    maakt de rekenvaluta niet onbekend; zonder jaarfiling blijft ze onbekend."""
+    dkk, registered = "iso4217:DKK", datetime(2026, 8, 1, tzinfo=UTC)
+    # Per filing: periode-einde (inclusief), stroomperiode en balansdatum in xBRL-JSON.
+    filings = {
+        "jaar": (JAAREINDE, YEAR, END),
+        "half": (date(2026, 6, 28), "2025-12-29T00:00:00/2026-06-29T00:00:00", "2026-06-29"),
+    }
+    deliveries = {uuid4(): name for name in filings}
+    by_name = {name: delivery for delivery, name in deliveries.items()}
+
+    def imports(*names: str) -> list[ReportImport]:
+        return [
+            ReportImport(
+                uuid4(), "esef", "esef", uuid4(), "LEI",
+                ReportReference(name, filings[name][0], registered, "pakket"),
+                JAAREINDE, date(2026, 6, 28), registered, 1, "published", None,
+                by_name[name], None, None, 2, None,
+            )
+            for name in names
+        ]  # fmt: skip
+
+    def facts(delivery_id: UUID, _version: int) -> NormalizedFacts:
+        name = deliveries[delivery_id]
+        end, period, _ = filings[name]
+        start = date.fromisoformat(period[:10])
+        omzet = FinancialObservation(
+            "netto_omzet", "boekjaar", end, Decimal(1), "bedrag", "DKK", "f-1", start, name
+        )
+        return NormalizedFacts(financials=(omzet,))
+
+    def payload(delivery_id: UUID) -> str:
+        _, period, balance = filings[deliveries[delivery_id]]
+        return xbrl(
+            fact("Assets", "9", balance, unit=dkk), fact("ProfitLoss", "5", period, unit=dkk)
+        )
+
+    store = MagicMock(spec=PostgresEvidenceStore)
+    store.facts.side_effect = facts
+    store.delivery_payload.side_effect = payload
+    evidence = Evidence(store, MagicMock())
+    listings = SourceListings(uuid4(), None, "DKK")
+    day = date(2026, 12, 7)
+
+    store.report_imports.return_value = imports("jaar", "half")
+    assert evidence.calculation_currency(listings, day) == CalculationCurrency("DKK", "2025")
+    store.report_imports.return_value = imports("half")
+    assert evidence.calculation_currency(listings, day) == CalculationCurrency(None, None)
 
 
 # Fictief: een notering in pence (GBP, koerseenheid 0,01) bij rekenvaluta USD.

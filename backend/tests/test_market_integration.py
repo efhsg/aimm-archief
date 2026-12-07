@@ -56,9 +56,11 @@ def runtime(test_database_url: str, tmp_path: Path) -> Iterator[Runtime]:
 
 
 def esef(runtime: Runtime, security_id: UUID, lei: str, currency: str) -> None:
-    """Synthetische filing over 2025: balanstotaal en jaarresultaat in `currency`."""
+    """Synthetische filing over 2025: balanstotaal en jaarresultaat in `currency`, met de
+    rentebaten voor boekjaar 2025 in de kalender (de rekenvaluta komt uit de jaarfiling)."""
     unit = f"iso4217:{currency}"
     items = [
+        fact("RevenueFromInterest", "10", "2024-12-30T00:00:00/2025-12-29T00:00:00", unit=unit),
         fact("Assets", "900", "2025-12-29T00:00:00", unit=unit),
         fact("ProfitLoss", "50", "2024-12-30T00:00:00/2025-12-29T00:00:00", unit=unit),
     ]

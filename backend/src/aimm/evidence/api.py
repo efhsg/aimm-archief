@@ -2705,22 +2705,23 @@ class Evidence:
     def _calculation(
         self, esef: ReportsContent | None, calendar: Iterable[FiscalPeriod], day: date
     ) -> CalculationCurrency:
-        """De filing van het nieuwste boekjaar dat uiterlijk op `day` eindigt bepaalt de
-        rekenvaluta: de valuta van haar balanstotaal en jaarresultaat over dat boekjaar
-        (`calculation_currencies`); ongelijk of zonder bewijs onbekend."""
+        """De nieuwste jaarfiling tot en met `day` bepaalt de rekenvaluta: de filing waarvan
+        het periode-einde het einde van een boekjaar uit `calendar` is, met de valuta van haar
+        balanstotaal en jaarresultaat over dat boekjaar (`calculation_currencies`); ongelijk
+        of zonder bewijs onbekend. Een tussentijdse filing telt niet."""
+        years = {p.end: p.label for p in calendar if p.kind == "boekjaar"}
         records = [
             (r.report.period_end, r.report.source_id, r.delivery_id)
             for r in (() if esef is None else esef.imports)
-            if r.delivery_id is not None and r.report.period_end <= day
+            if r.delivery_id is not None
+            and r.report.period_end <= day
+            and r.report.period_end in years
         ]
         if not records:
             return CalculationCurrency(None, None)
         end, _, delivery_id = max(records)
-        year = next(
-            (p.label for p in calendar if p.kind == "boekjaar" and p.end == end), str(end.year)
-        )
         found = calculation_currencies(self._store.delivery_payload(delivery_id))
-        return CalculationCurrency(found.get(end), year)
+        return CalculationCurrency(found.get(end), years[end])
 
     def _debt_parts(
         self, values: Iterable[SourceValue]
