@@ -2047,7 +2047,8 @@ def snapshot_boekjaren(snapshot: Snapshot) -> list[ReportingPeriod]:
 
 
 def analyse_multiples(dossier: Dossier, run: Run) -> Multiplevergelijking:
-    """Reken de kruistoets bij het tonen met de onveranderlijke snapshotbronnen."""
+    """Reken de kruistoets bij het tonen met de onveranderlijke snapshotbronnen, met de K/W
+    zoals de run haar rekende (`wpa`): alleen voor een run zonder opgeslagen historie."""
     security = dossier.securities.get_security(run.effect_id)
     snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
     perioden = snapshot_boekjaren(snapshot)
@@ -2059,7 +2060,7 @@ def analyse_multiples(dossier: Dossier, run: Run) -> Multiplevergelijking:
     for periode in perioden:
         jaarwaarden = _boekjaarwaarden(snapshot, periode)
         bron = koersen.get(periode.end)
-        multiples = historische_multiples(bron.value if bron else None, jaarwaarden)
+        multiples = historische_multiples(bron.value if bron else None, jaarwaarden, wpa=True)
         historie.append(Jaarmultiples(periode.label, bron, multiples))
     return Multiplevergelijking(
         historie=tuple(historie),
@@ -2080,10 +2081,13 @@ def analyse_multiples(dossier: Dossier, run: Run) -> Multiplevergelijking:
         ),
         laatste_jaar=perioden[-1].label if perioden else None,
         bij_p0=historische_multiples(
-            multiplewaarde(run.opgeloste_invoer, "waarden", "p0"), jaarwaarden
+            multiplewaarde(run.opgeloste_invoer, "waarden", "p0"), jaarwaarden, wpa=True
         ),
         op_h=multiples_op_h(
-            run.uitvoer, cast(AnalyseDocument, run.opgeloste_invoer["waarden"]), jaarwaarden
+            run.uitvoer,
+            cast(AnalyseDocument, run.opgeloste_invoer["waarden"]),
+            jaarwaarden,
+            wpa=True,
         ),
     )
 

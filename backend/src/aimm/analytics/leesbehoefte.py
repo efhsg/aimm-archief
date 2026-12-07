@@ -1,12 +1,17 @@
-"""Welke bedrijfsdata de rekenkern uit een snapshot leest, en voor welke periode (spec 41).
+"""Welke bedrijfsdata rekenkern, rapport en modelvragen uit een snapshot lezen, en voor welke
+periode (spec 41).
 
-Dit is de enige declaratie; de verplichting in Evidence volgt eruit via de samenstelling.
+Dit is de enige declaratie; de verplichting in Evidence volgt uit de verplichte regels, de
+open combinaties uit alle regels, beide via de samenstelling.
 """
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Literal
 
-Periode = Literal["laatste_boekjaar", "laatste_jaareinde", "peildatum"]
+Periode = Literal[
+    "laatste_boekjaar", "laatste_jaareinde", "peildatum", "alle_boekjaren", "alle_jaareinden"
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +78,35 @@ LEESBEHOEFTE: tuple[Leesregel, ...] = (
         "handelsvorderingen",
         "schulden_aan_leveranciers",
     ),
+    # De historie: maatstaven, kasbrug en multiples per afgesloten boekjaar, en wat het rapport
+    # en de eerste analyse per boekjaar lezen (nieuwe schuld en aflossing).
+    *_regels(
+        "alle_boekjaren",
+        False,
+        "netto_omzet",
+        "bedrijfsresultaat_ifrs",
+        "afschrijvingen_amortisatie",
+        "underlying_bedrijfsresultaat",
+        "nettowinst_gewone_aandeelhouders",
+        "operationele_kasstroom",
+        "capex_totaal",
+        "leasebetalingen",
+        "betaalde_rente_buiten_cfo",
+        "betaald_dividend",
+        "inkoop_eigen_aandelen",
+        "opname_schuld",
+        "aflossing_schuld",
+    ),
+    *_regels(
+        "alle_jaareinden",
+        False,
+        "aandelen_uitstaand",
+        "slotkoers",
+        "bruto_schuld_totaal",
+        "liquide_middelen",
+        "kortlopende_beleggingen",
+        "minderheidsbelangen",
+    ),
 )
 
 _GEDECLAREERD = frozenset((r.begrip, r.periode) for r in LEESBEHOEFTE)
@@ -82,3 +116,26 @@ def leest(begrip: str, periode: Periode) -> None:
     """Weiger een leespunt dat een niet-gedeclareerde combinatie leest."""
     if (begrip, periode) not in _GEDECLAREERD:
         raise ValueError(f"De rekenkern declareert {begrip} niet voor {periode}")
+
+
+def leest_historie(begrip: str) -> None:
+    """Weiger een lezing in de historie van een begrip dat niet voor alle boekjaren of alle
+    jaareinden gedeclareerd is."""
+    if not {(begrip, "alle_boekjaren"), (begrip, "alle_jaareinden")} & _GEDECLAREERD:
+        raise ValueError(f"De rekenkern declareert {begrip} niet voor de historie")
+
+
+class Jaarwaarden(dict[str, Decimal]):
+    """De waarden van één afgesloten boekjaar; elke lezing toetst `leest_historie`."""
+
+    def __getitem__(self, begrip: str) -> Decimal:
+        leest_historie(begrip)
+        return super().__getitem__(begrip)
+
+    def __contains__(self, begrip: object) -> bool:
+        leest_historie(str(begrip))
+        return super().__contains__(begrip)
+
+    def get(self, begrip: str, default: Decimal | None = None) -> Decimal | None:  # type: ignore[override]
+        leest_historie(begrip)
+        return super().get(begrip, default)

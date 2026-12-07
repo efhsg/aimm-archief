@@ -39,7 +39,7 @@ from test_waarneming_integration import (
 )
 
 from aimm.application import cli, use_cases
-from aimm.application.bootstrap import Runtime
+from aimm.application.bootstrap import GELEZEN, Runtime
 from aimm.application.config import Settings
 from aimm.application.use_cases import FigureRunRecovery
 from aimm.evidence.api import Evidence
@@ -222,6 +222,17 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
         marktbegrip_lock=runtime.marktbegrip_lock,
     )
     monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    # Buiten de leesbehoefte wordt een verouderde waarde niet gevraagd en blijft zij staan.
+    lease = {"leasebetalingen", "leaseaflossingen"}
+    monkeypatch.setattr("aimm.application.bootstrap.GELEZEN", GELEZEN - lease)
+    asked = len(reader.requests)
+    reader.script.append(_values())
+    _reread(client, security_id, lease_id)
+    reader.script.clear()  # zonder open combinatie geen modelbeurt
+    assert not lease & {q.concept for r in reader.requests[asked:] for q in r.questions}
+    current = {o.id: o for o in _automatic(runtime, security_id)}
+    assert [current[o.id] for o in read.values()] == list(read.values())
+    monkeypatch.setattr("aimm.application.bootstrap.GELEZEN", GELEZEN)
     reader.script.append(_values(_lease()))
     _reread(client, security_id, lease_id)
     assert _figures(client, security_id, lease_id)["status"] == "gereed"

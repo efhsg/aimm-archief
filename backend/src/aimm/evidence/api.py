@@ -1912,13 +1912,16 @@ class Evidence:
         files: _DocumentFiles,
         esef_listing: Callable[[UUID], UUID | None] | None = None,
         obligations: Mapping[str, PeriodRequirement] | None = None,
+        read: frozenset[str] = frozenset(),
     ) -> None:
-        """`obligations`: de verplichting per begrip; de samenstelling leidt haar af uit de
-        leesbehoefte van de rekenkern (spec 41)."""
+        """`obligations`: de verplichting per begrip; `read`: de begrippen die rekenkern,
+        rapport en modelvragen lezen, de enige die open staan (`open_requirements`). De
+        samenstelling leidt beide af uit de leesbehoefte (spec 41)."""
         self._store = store
         self._files = files
         self._esef_listing = esef_listing
         self._obligations: Mapping[str, PeriodRequirement] = obligations or {}
+        self._gelezen = read
 
     def fiscal_years(self, security_id: UUID) -> tuple[FiscalPeriod, ...]:
         """De boekjaren van het effect uit zijn ESEF-filings (`derive_fiscal_years`); leeg
@@ -1964,6 +1967,7 @@ class Evidence:
             reference_date,
             self._store.report_searches(security_id),
             self.documents(security_id),
+            self._gelezen,
         )
 
     def aanbevelingspassages(
@@ -3309,7 +3313,9 @@ class Evidence:
                 None if row.period is None else row.period.start,
                 row.period.end if row.period is not None else row.on_date or now.date(),
             )
-            for row in open_requirements(state.calendar, state.overview.rows, now.date())
+            for row in open_requirements(
+                state.calendar, state.overview.rows, now.date(), self._gelezen
+            )
         }
         outdated = self._store.outdated_figures(document_id, run_id)
         periods = {(p.kind, p.label): p for p in state.calendar}
@@ -3318,8 +3324,14 @@ class Evidence:
                 continue
             period = periods.get((observation.period_kind, observation.period_label))
             known = _CONCEPTS.get(observation.concept)
-            # Bron E wordt niet gevraagd (`open_requirements`): de run trekt die waarde in.
-            if period is not None and known is not None and known.expected_source != "E":
+            # Bron E wordt niet gevraagd (`open_requirements`): de run trekt die waarde in. Een
+            # niet-gedeclareerd begrip wordt ook niet gevraagd; zijn waarde blijft staan.
+            if (
+                period is not None
+                and known is not None
+                and known.expected_source != "E"
+                and observation.concept in self._gelezen
+            ):
                 start = None if is_stock(observation.concept) else period.start
                 dates.setdefault((observation.concept, period.label), (start, period.end))
         questions = tuple(
@@ -3357,7 +3369,8 @@ class Evidence:
         met datums van vóór een kalendercorrectie. Een combinatie zonder geaccepteerde
         waarde blijft ongewijzigd, behalve een actieve automatische waarneming die alleen
         onder een oudere catalogusversie (of zonder versie) gelezen is: die wordt ingetrokken
-        met reden "vervangen na nieuwe catalogusversie" (lease-definitie); een keuze die haar
+        met reden "vervangen na nieuwe catalogusversie" (lease-definitie), tenzij haar begrip
+        buiten de leesbehoefte valt en het document niet ingetrokken is; een keuze die haar
         kiest, blijft bewaard en is daarmee vervallen (`current_choices`). Een identiek
         opnieuw geleverde waarneming blijft staan en telt daarna als gelezen onder de versie
         van deze run (`redeliver_figure`). Het document blijft exclusief vergrendeld tot de
@@ -3406,7 +3419,10 @@ class Evidence:
         delivered = {(o.concept, o.period_kind, o.period_label) for o in accepted}
         outdated = self._store.outdated_figures(document_id, run_id)
         for key, old in active.items():
-            if key not in delivered and old.id in outdated:
+            # Een niet-gedeclareerd begrip is niet gevraagd: zijn waarde blijft staan, behalve
+            # bij een ingetrokken document.
+            gevraagd = old.concept in self._gelezen or document.withdrawn_at is not None
+            if key not in delivered and old.id in outdated and gevraagd:
                 self._store.withdraw_observation(old.id, "vervangen na nieuwe catalogusversie")
         return self._store.finish_figure_run(
             replace(
@@ -3556,7 +3572,9 @@ class Evidence:
         if reference_date is None or not alleen_actualiteit:
             open_labels = {
                 row.calendar_label
-                for row in open_requirements(state.calendar, state.overview.rows, now.date())
+                for row in open_requirements(
+                    state.calendar, state.overview.rows, now.date(), self._gelezen
+                )
                 if row.calendar_label is not None
             }
         available: tuple[FiscalPeriod | ReportPeriod, ...] = (

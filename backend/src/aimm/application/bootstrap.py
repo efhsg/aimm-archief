@@ -156,6 +156,8 @@ def _verplichting(leesbehoefte: tuple[Leesregel, ...]) -> dict[str, PeriodRequir
 
 
 VERPLICHTING = _verplichting(LEESBEHOEFTE)
+# Alleen deze begrippen staan open voor documentlezing, Bevestiging en zoekruns.
+GELEZEN = frozenset(regel.begrip for regel in LEESBEHOEFTE)
 
 
 class Runtime:
@@ -262,6 +264,7 @@ class Runtime:
                 self._documents,
                 _esef_listing(session),
                 VERPLICHTING,
+                GELEZEN,
             )
 
     @contextmanager
@@ -287,6 +290,7 @@ class Runtime:
                     self._documents,
                     _esef_listing(session),
                     VERPLICHTING,
+                    GELEZEN,
                 ),
                 EquityIntelligence(PostgresEquityIntelligenceStore(session)),
                 Runs(PostgresRunStore(session)),

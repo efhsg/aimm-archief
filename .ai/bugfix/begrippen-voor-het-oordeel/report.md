@@ -98,3 +98,79 @@ Specreview 293: review 1 verwerkt.
   `mutatie_werkkapitaal` vastleggen ("kasstroomeffect; een toename van werkkapitaal is negatief"). Dat gebeurt bij
   de volgende catalogusversie die toch een herlezing vraagt; het teken is nog nooit uit een document gelezen.
 - Scherpere definities van `eenmalige_posten` en `bruto_schuld_zonder_leases`: geen berekening leest ze.
+
+## Reparatie
+
+**Oorzaak.** De drie oorzaken hierboven kloppen: `historische_multiples` las het lege begrip
+`wpa_verwaterd_underlying`, `open_requirements` volgde de hele catalogus in plaats van de
+leesbehoefte, en `_jaarmaatstaven` rekende de nettoschuld uit schuld zonder leases plus
+leaseverplichtingen.
+
+**Wijziging.**
+- `analytics/leesbehoefte.py`: perioden `alle_boekjaren` en `alle_jaareinden` met de niet-verplichte
+  regels uit Gewenst gedrag 3; de docstring noemt rekenkern, rapport en modelvragen.
+- `analytics/valuation.py`: `historische_multiples` rekent de K/W als koers × `aandelen_uitstaand` /
+  `nettowinst_gewone_aandeelhouders`; ontbreekt een van beide of is de winst niet positief, dan
+  onbeschikbaar met die reden. Ze roept `leest` aan voor slotkoers, nettowinst en de EV-posten.
+- `analytics/api.py`: `horizonmultiples` geeft de horizonnettowinst als
+  `nettowinst_gewone_aandeelhouders` door, dus dezelfde formule; `CALCULATION_VERSION` 13.
+- `analytics/run_output.py`: nettoschuld = `bruto_schuld_totaal − liquide_middelen`, reden
+  "Bruto schuld totaal, liquide middelen of EBITDA ontbreekt."; `_jaarmaatstaven` en de kasbrug
+  per boekjaar (`gerealiseerd` met `_boekjaarpost`) roepen `leest` aan.
+- `evidence/completeness.py`, `evidence/api.py`: `open_requirements` en `row_waits` krijgen
+  `read`; Evidence krijgt die set bij de constructie en geeft haar door aan cijfers lezen,
+  `row_waits` en de zoekrun. `application/bootstrap.py` geeft `GELEZEN` (alle begrippen uit
+  `LEESBEHOEFTE`) door, naast `VERPLICHTING`, die ongewijzigd uit de verplichte regels komt.
+- `scripts/verify-ahold-keten-live.sh`: stap `nieuweanalyse` krijgt map
+  `begrippen-voor-het-oordeel` en controleert een bruikbare K/W in minstens één boekjaar en een
+  `kw_band` met jaren; de verwachte rekenversie is overal 13. De rekenversie in
+  `test_analytics`, `test_kasbrug`, `test_rapport` en `test_nieuwe_analyse` is ook 13.
+
+**Bewijzende tests (aangepast, niet gedraaid in deze stap).**
+- `test_historische_multiples`: K/W 20 × 10 / 20 = 10; zonder nettowinst onbeschikbaar met
+  "nettowinst_gewone_aandeelhouders ontbreekt". Faalt op de oude code (die zocht de wpa).
+- `test_nettoschuld_ebitda_op_balansdatum`: (500 − 100) / 200 = 2 uit `bruto_schuld_totaal`;
+  zonder dat begrip de nieuwe reden.
+- `test_documentwaarde_en_bron_e_krijgen_geen_wacht`: `netto_omzet` staat open,
+  `segmentcijfers` niet.
+
+`ruff check`, `ruff format` en `mypy` slagen op de gewijzigde bestanden; `mypy src` slaagt.
+`sh -n` op het live-script slaagt.
+
+**Opmerking.** Ook `bruto_schuld_zonder_leases` en `leaseverplichtingen` zijn nu niet
+gedeclareerd en worden dus niet meer in documenten gezocht; bestaande waarnemingen blijven.
+De vervangingsvraag voor waarden onder een oudere catalogusversie (`figure_request`, `outdated`)
+is ongemoeid: de catalogusversie blijft 19, dus die route vraagt nu niets nieuws.
+
+### Herstelronde 1
+
+- **Importcontract (check.sh).** `valuation.py` mocht `leesbehoefte` niet importeren ("Analytics
+  rekent uitsluitend met het eigen contract"). De `leest`-aanroepen zijn uit `historische_multiples`
+  weg; de declaratie zit nu in de waarden zelf: `leesbehoefte.Jaarwaarden` toetst elke lezing
+  (`get`, `[]`, `in`) met `leest_historie` (gedeclareerd voor `alle_boekjaren` of
+  `alle_jaareinden`). `_historie` en `historische_waardering` geven hun boekjaarwaarden zo door,
+  dus ook `historische_multiples` en `_jaarmaatstaven` falen bij een niet-gedeclareerde lezing
+  (dekt ook R1-F6; de vaste lijsten in `_jaarmaatstaven` zijn weg). `_historie` roept
+  `leest("slotkoers", "alle_jaareinden")` aan. Afwijking van de letter van Gewenst gedrag 3:
+  `historische_multiples` roept `leest` niet zelf aan; het contract verbiedt dat, het doel
+  (een lezing zonder declaratie faalt) blijft gehaald.
+- **R1-F1.** Bij een hogere leesversie vraagt `figure_request` een verouderde waarde alleen
+  opnieuw als haar begrip gedeclareerd is, en `record_figure_run` trekt een verouderde waarde van
+  een niet-gedeclareerd begrip niet in (behalve bij een ingetrokken document, zoals voorheen).
+  Bewijs: `test_ma5_…` in `test_documentcijfers_integration.py` herleest het leasedocument onder
+  leesversie + 1 met `GELEZEN` zonder de twee leasebegrippen: geen vraag ernaar, beide waarden
+  ongewijzigd; daarna loopt de bestaande controle met de volledige set.
+- **R1-F2.** Runs onder rekenversie 3 en eerder rekenen hun multiples bij het tonen opnieuw
+  (`analyse_multiples`). Die geven nu `wpa=True` door aan `historische_multiples` en via
+  `multiples_op_h` aan `horizonmultiples`, dat dan exact de oude route volgt (K/W = koers /
+  `wpa_verwaterd_underlying`, met de wpa uit nettowinst en aandelen op de horizon). Hun weergave
+  blijft dus gelijk. Bewijs: `test_historische_multiples` met `wpa=True` geeft
+  "wpa_verwaterd_underlying ontbreekt" bij aanwezige nettowinst.
+- **R1-F3.** `test_nieuwe_analyse_integration.py:278` verwacht rekenversie 13.
+- **R1-F4.** In `stap_nieuweanalyse` wordt `na_herrekend` uit `$out` gelezen vóór de K/W-query
+  die `$out` overschrijft.
+- **R1-F5.** `test_historische_multiples` toetst weer een niet-positieve winst (nul nettowinst:
+  onbeschikbaar, "nettowinst_gewone_aandeelhouders is niet positief") naast de ontbrekende.
+
+`ruff format`, `ruff check`, `mypy src` en `lint-imports` (15 kept, 0 broken) slagen; `sh -n` op
+het live-script slaagt. Geen tests gedraaid.

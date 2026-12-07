@@ -429,7 +429,7 @@ def test_marge_en_indexvergelijking() -> None:
     capaciteit = bereken(invoer)
     assert capaciteit.waarderingslabel == "capaciteitswaardering"
     assert capaciteit.contractversie == "3.0"
-    assert capaciteit.calculation_version == 12
+    assert capaciteit.calculation_version == 13
     assert capaciteit.methode == capaciteit.scenarios[0].methode == invoer.methode
     _bijna(".10", capaciteit.scenarios[0].langetermijnrendement.waarde)
     _bijna(".02", capaciteit.scenarios[0].indexvergelijking.verschil)
@@ -674,7 +674,7 @@ def test_omgekeerde_toets_varieert_omzet_en_herinvestering() -> None:
 def test_historische_multiples() -> None:
     koers = D(20)
     waarden = {
-        "wpa_verwaterd_underlying": D(2),
+        "nettowinst_gewone_aandeelhouders": D(20),
         "aandelen_uitstaand": D(10),
         "bruto_schuld_totaal": D(60),
         "liquide_middelen": D(10),
@@ -691,9 +691,16 @@ def test_historische_multiples() -> None:
     assert uitkomst.kw.waarde == D(10)
     assert uitkomst.ev_ebitda.waarde is None
     assert uitkomst.ev_ebitda.redenen == ("minderheidsbelangen ontbreekt",)
-    uitkomst = historische_multiples(koers, {**waarden, "wpa_verwaterd_underlying": NUL})
+    nul = historische_multiples(koers, {**waarden, "nettowinst_gewone_aandeelhouders": NUL})
+    assert (nul.kw.waarde, nul.kw.status) == (None, "onbeschikbaar")
+    assert nul.kw.redenen == ("nettowinst_gewone_aandeelhouders is niet positief",)
+    # Een run zonder opgeslagen historie houdt haar K/W uit de winst per aandeel.
+    oud = historische_multiples(koers, waarden, wpa=True)
+    assert oud.kw.redenen == ("wpa_verwaterd_underlying ontbreekt",)
+    del waarden["nettowinst_gewone_aandeelhouders"]
+    uitkomst = historische_multiples(koers, waarden)
     assert uitkomst.kw.waarde is None
-    assert "wpa_verwaterd_underlying" in uitkomst.kw.redenen[0]
+    assert uitkomst.kw.redenen == ("nettowinst_gewone_aandeelhouders ontbreekt",)
     uitkomst = historische_multiples(None, waarden)
     assert uitkomst.kw.waarde is uitkomst.ev_ebitda.waarde is None
     assert uitkomst.kw.redenen == uitkomst.ev_ebitda.redenen == ("slotkoers ontbreekt",)
