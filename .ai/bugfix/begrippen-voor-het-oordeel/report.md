@@ -191,3 +191,15 @@ het live-script slaagt. Geen tests gedraaid.
 
 `ruff format`, `ruff check`, `mypy src` en `lint-imports` (15 kept, 0 broken) slagen. Geen tests
 gedraaid.
+
+### Herstelronde 3
+
+- **R3-F1.** Het filter uit herstelronde 2 liet alleen afwijzingen met een gedeclareerd begrip
+  door. `merge_readings` meldt een mislukt deel (bijvoorbeeld "deel 2: time-out") zonder begrip,
+  dus die melding viel weg. Het filter houdt nu ook afwijzingen zonder begrip; alleen een
+  afwijzing van een begrip buiten de leesbehoefte valt weg. Bewijs: run A in `test_ma5_…`
+  (`test_documentcijfers_integration.py`) krijgt uit het samenvoegen een afwijzing voor
+  `segmentcijfers` en "deel 2: time-out"; de run telt `rejected 2` (de niet-gevraagde periode en
+  het mislukte deel) en toont "deel 2: time-out". Zonder de wijziging is dat `rejected 1`.
+
+`ruff format`, `ruff check` en `mypy src` slagen. Geen tests gedraaid.

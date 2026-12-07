@@ -3451,8 +3451,9 @@ class Evidence:
         wanted = {(q.concept, q.period): q for q in request.questions}
         calendar = {p.label: p for p in self.fiscal_years(document.security_id)}
         # Een begrip buiten de leesbehoefte krijgt geen waarde en geen afwijzing: het is
-        # nooit gevraagd, ook niet als het model het toch levert.
-        rejections = [r for r in reading.rejections if r.concept in self._gelezen]
+        # nooit gevraagd, ook niet als het model het toch levert. Een mislukt deel heeft geen
+        # begrip (`merge_readings`) en blijft zichtbaar.
+        rejections = [r for r in reading.rejections if not r.concept or r.concept in self._gelezen]
         found: dict[tuple[str, str], list[tuple[FigureProposal, ManualObservation, Decimal]]] = {}
 
         def reject(proposal: FigureProposal, reason: str) -> None:
