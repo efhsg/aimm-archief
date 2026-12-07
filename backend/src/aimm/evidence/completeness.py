@@ -9,7 +9,7 @@ combinatie zonder status beschikbaar heeft geen waarde.
 met een expliciete periodekoppeling.
 
 `confirm` (F2.9) geeft per begrip en periode of ESEF, EODHD en handmatige waarnemingen met
-een documentvindplaats dezelfde waarde geven, via de boekjaren uit ESEF; ook dat is
+een documentvindplaats dezelfde waarde geven, via de boekjaren uit ESEF en EODHD; ook dat is
 rekenkern en kiest niets. EODHD koppelt aan een boekjaar via de enige EODHD-sleutel van
 dezelfde soort binnen 7 dagen van zijn einde.
 
@@ -201,7 +201,7 @@ def _closed(
         return (), None
     closed = _closed_periods(calendar, kind, reference_date)
     gap = (
-        f"boekjaren uit ESEF: {len(closed)} afgesloten {kind}perioden vóór "
+        f"boekjaren uit ESEF of EODHD: {len(closed)} afgesloten {kind}perioden vóór "
         f"{reference_date}, nodig {count}"
         if len(closed) < count
         else None
@@ -530,10 +530,11 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     filing_ends: Mapping[str, date] | None = None,
     *,
     currency: str | None = None,
+    calculation_source: str = "ESEF",
 ) -> ConfirmationResult:
     """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
 
-    `calendar` zijn de boekjaren uit ESEF. EODHD koppelt op het einde van een boekjaar
+    `calendar` zijn de boekjaren uit ESEF en EODHD. EODHD koppelt op het einde van een boekjaar
     (`_eodhd_links`). ESEF koppelt op de echte datums: een stroom aan het boekjaar met precies
     dezelfde begin- en einddatum, een stand aan het einde van een boekjaar. Een handmatige
     waarneming (`manual`, bronsoort document) koppelt ook op de echte datums: een stroom aan
@@ -582,7 +583,9 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
             groups.setdefault((observation.concept, target), []).append(value)
     order = sorted(groups, key=_combination_order)
     confirmations = [
-        _in_currency(concept, target, groups[concept, target], checks, ends, currency)
+        _in_currency(
+            concept, target, groups[concept, target], checks, ends, currency, calculation_source
+        )
         for concept, target in order
     ]
     return ConfirmationResult(tuple(confirmations), tuple(sorted(uncoupled, key=_value_order)))
@@ -595,10 +598,18 @@ def _in_currency(  # noqa: PLR0913, PLR0917 — de invoer van `_confirmation` pl
     checks: tuple[FilingCheck, ...],
     filing_ends: Mapping[str, date],
     currency: str | None,
+    calculation_source: str,
 ) -> Confirmation:
     """`_confirmation` over de bronwaarden in de rekenvaluta als die er zijn; anders over
     alle, zodat de volledigheid "valuta X, rekenvaluta Y" meldt."""
     valid = [v for v in values if v.observation.currency == currency]
+    if (
+        calculation_source == "EODHD"
+        and any(v.source == "esef" for v in values)
+        and all(v.source != "esef" for v in valid)
+    ):
+        # Een nieuwe EODHD-rekenvaluta maakt een oudere EODHD-waarde niet leidend boven ESEF.
+        valid = [v for v in valid if v.source == "document"]
     if (
         currency is None
         or not in_calculation_currency(_CONCEPTS[concept])
@@ -614,18 +625,14 @@ def _in_currency(  # noqa: PLR0913, PLR0917 — de invoer van `_confirmation` pl
     return replace(found, notice="; ".join(n for n in (found.notice, left_out) if n))
 
 
-EODHD_KEY_DAYS = 7  # een boekjaar van 52 of 53 weken eindigt hooguit 7 dagen van 31 december
+EODHD_KEY_DAYS = 7  # marge tussen werkelijk jaareinde en de kalenderdatum van EODHD
 
 
 def _eodhd_links(
     calendar: tuple[FiscalPeriod, ...], values: tuple[SourceValue, ...]
 ) -> list[PeriodLink]:
-    """De EODHD-koppelingen van de boekjaren uit ESEF, op de einddatum.
-
-    Een boekjaar krijgt de EODHD-sleutel van dezelfde soort uit `values` die hooguit
-    `EODHD_KEY_DAYS` dagen van zijn einde ligt, alleen als precies één sleutel zo dichtbij
-    ligt en die sleutel bij geen ander boekjaar past. Er wordt niets opgeslagen.
-    """
+    """Een EODHD-boekjaar koppelt op zijn eigen sleutel. Voor ESEF mag de sleutel hooguit
+    7 dagen van het einde liggen. De koppeling moet aan beide kanten eenduidig zijn."""
     keys = {
         (v.observation.period_kind, v.observation.provider_key)
         for v in values
@@ -635,7 +642,8 @@ def _eodhd_links(
         p.period: [
             (kind, key)
             for kind, key in keys
-            if kind == p.kind and abs((key - p.end).days) <= EODHD_KEY_DAYS
+            if kind == p.kind
+            and abs((key - p.end).days) <= (0 if p.source.startswith("EODHD:") else EODHD_KEY_DAYS)
         ]
         for p in calendar
     }

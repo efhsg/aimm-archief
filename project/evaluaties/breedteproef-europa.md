@@ -45,8 +45,9 @@ register, EODHD (koersen, dividend, splitsingen, fundamentals) en ESEF importere
    analyse noemde ten onrechte het laatste afgesloten boekjaar. Raakt de meeste Britse en Franse aandelen. Dit stond
    al als open punt uit de breedteproef van 5 december (spec 41, Buiten deze opdracht).
 3. **Boekjaren lopen achter op ESEF.** filings.xbrl.org heeft voor Air Liquide geen filing over 2025, terwijl het
-   Universal Registration Document 2025 wel werd opgehaald. Omdat boekjaren alleen uit ESEF komen, is 2024 het laatste
-   boekjaar en is de analyse een jaar oud. Raakt elk aandeel waarvan het register achterloopt.
+   Universal Registration Document 2025 wel werd opgehaald. Tijdens de proef kwamen boekjaren alleen uit ESEF.
+   Daardoor was 2024 het laatste boekjaar en liep de analyse een jaar achter. Dit raakt elk aandeel waarvan het
+   register achterloopt.
 
 ### Onjuiste of botsende waarden
 

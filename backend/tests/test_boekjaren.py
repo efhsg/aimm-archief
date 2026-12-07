@@ -1,17 +1,21 @@
-"""Boekjaren uit ESEF (kalender-weg): pure functie, synthetische ESEF-waarden.
+"""Boekjaren uit ESEF en EODHD, met synthetische bronwaarden.
 
 Risico: een verkeerd boekjaar, waarmee de kerncijfers stil het verkeerde jaar tonen. Het
 label is het kalenderjaar met de meeste dagen (begin en einde inclusief); bij gelijkspel het
 jaar van de einddatum. Wijken twee filings af over hetzelfde jaar, dan telt de nieuwste.
 """
 
+import json
 from datetime import date
 from decimal import Decimal
+from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 
-from aimm.evidence.api import derive_fiscal_years
-from aimm.evidence.contracts import FinancialObservation
+from aimm.evidence.api import Evidence, derive_fiscal_years
+from aimm.evidence.contracts import CalculationCurrency, FinancialObservation, SourceListings
+from aimm.evidence.normalization import eodhd_year_currencies
 
 
 def _flow(start: date, end: date, filing: str) -> FinancialObservation:
@@ -43,3 +47,67 @@ def test_bij_afwijkende_filings_telt_de_nieuwste_met_melding() -> None:
 
     assert (year.label, year.end) == ("2024", date(2024, 12, 31))
     assert year.source.startswith("ESEF: B; wijkt af van 2024-01-01 t/m 2024-12-29 uit A")
+
+
+def _fundamentals(*year_ends: str, income_currency: str = "GBP") -> str:
+    return json.dumps(
+        {
+            "General": {},
+            "Financials": {
+                "Balance_Sheet": {
+                    "yearly": {
+                        end: {"totalAssets": "1000", "currency_symbol": "GBP"} for end in year_ends
+                    }
+                },
+                "Income_Statement": {
+                    "yearly": {
+                        end: {"netIncome": "0", "currency_symbol": income_currency}
+                        for end in year_ends
+                    }
+                    | {"2022-06-30": {"netIncome": "20", "currency_symbol": "GBP"}}
+                },
+            },
+        }
+    )
+
+
+def test_eodhd_boekjaar_vraagt_beide_jaarstaten() -> None:
+    years = eodhd_year_currencies(_fundamentals("2024-02-29"))
+
+    (year,) = derive_fiscal_years((), {}, years)
+
+    assert (year.start, year.end, year.label, year.source) == (
+        date(2023, 3, 1), date(2024, 2, 29), "2023", "EODHD: 2024-02-29",
+    )  # fmt: skip
+
+
+def test_eodhd_vult_pas_aan_na_de_marge_en_voorkomt_opeenvolgende_dubbele_labels() -> None:
+    end = date(2024, 6, 30)
+    esef = _flow(date(2023, 7, 3), end, "A")  # evenveel dagen in 2023 en 2024
+    years = eodhd_year_currencies(
+        _fundamentals("2023-06-30", "2024-06-30", "2024-07-07", "2025-06-30", "2026-06-30")
+    )
+
+    calendar = derive_fiscal_years((esef,), {"A": end}, years)
+
+    assert [(p.label, p.start, p.end) for p in calendar] == [
+        ("2024", date(2023, 7, 3), end),
+        ("2025", date(2024, 7, 1), date(2025, 6, 30)),
+        ("2026", date(2025, 7, 1), date(2026, 6, 30)),
+    ]
+
+
+@pytest.mark.parametrize(("income_currency", "expected"), [("GBP", "GBP"), ("USD", None)])
+def test_rekenvaluta_uit_beide_eodhd_jaarrijen_op_peildatum(
+    income_currency: str, expected: str | None
+) -> None:
+    store = Mock()
+    store.last_import.return_value = Mock(delivery_id=uuid4())
+    store.delivery_payload.return_value = _fundamentals(
+        "2025-12-31", "2026-12-31", income_currency=income_currency
+    )
+    evidence = Evidence(store, Mock())
+
+    result = evidence.calculation_currency(SourceListings(None, uuid4()), date(2026, 12, 1))
+
+    assert result == CalculationCurrency(expected, "2025", "EODHD")

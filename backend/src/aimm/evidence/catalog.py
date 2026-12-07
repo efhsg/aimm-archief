@@ -73,9 +73,9 @@ Canonical-validatie §2 documenteert de bronbevindingen per begrip:
   ESEF-waarde als EODHD's delen er binnen 0,5% mee overeenkomen en het getelde EODHD-totaal
   meer afwijkt, anders blijft een afwijkend totaal met een melding tellen.
 
-- Geen kwartalen (sinds versie 17, kalender-weg): boekjaren komen uit ESEF en kwartalen worden
-  niet opgeslagen. Resultatenrekening, kasstroom en vergelijkbare omzetgroei vragen alleen
-  afgesloten boekjaren.
+- Geen kwartalen (sinds versie 17, kalender-weg): boekjaren komen uit ESEF en aanvullend uit EODHD.
+  Kwartalen worden ter plekke berekend. Resultatenrekening, kasstroom en vergelijkbare
+  omzetgroei vragen alleen afgesloten boekjaren.
 
 - Openingsdatum (sinds versie 18, spec 33, besluit Erwin 3 december 2026): kas, bruto schuld
   (totaal) en de drie werkkapitaalposten vragen naast de jaareinden de peildatum als gewenste,

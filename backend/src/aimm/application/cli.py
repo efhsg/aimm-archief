@@ -710,7 +710,7 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
     lines = [f"Bevestiging voor {security.company_name} (onderneming {security.company_id})"]
     lines += _missing(view.missing)
     if not view.calendar:
-        lines.append("Geen boekjaren uit ESEF: niets is gekoppeld")
+        lines.append("Geen boekjaren uit ESEF of EODHD: niets is gekoppeld")
     gaps = view.overview.gaps
     if gaps:
         lines.append(f"Tekorten aan boekjaren ({len(gaps)}):")

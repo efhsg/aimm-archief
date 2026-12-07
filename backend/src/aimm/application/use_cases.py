@@ -1511,13 +1511,6 @@ class ConfirmationView:
     waits: dict[tuple[str, str], RowWait]
 
 
-def esef_listing(security: Security, now: datetime) -> UUID | None:
-    """De ESEF-notering van het effect zoals bij de import; None zonder geldige identifier.
-    Evidence leidt daar de boekjaren uit af."""
-    target = _source_target(security, now, _REPORT_DATASET)
-    return None if target is None else target.listing_id
-
-
 def _source_listings(
     security: Security,
     now: datetime,
@@ -1689,8 +1682,8 @@ def make_snapshot(  # noqa: PLR0913 — optionele notering uit de startsnapshotb
 ) -> SnapshotMade:
     """Maak een snapshot voor de onderneming van het effect; zonder peildatum vandaag.
 
-    Eén transactie die keuzes en bevestiging leest en alleen het snapshot schrijft; geen
-    leverancier of register. Dezelfde inhoud geeft het bestaande snapshot.
+    Eén transactie voor eventuele hernormalisatie van de opgeslagen fundamentals en het
+    snapshot uit keuzes en bevestiging. Dezelfde inhoud geeft het bestaande snapshot.
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)

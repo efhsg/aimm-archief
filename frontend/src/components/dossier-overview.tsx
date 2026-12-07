@@ -38,7 +38,7 @@ export type TodoPoint = {
   key: string; part: Part; what: string; mono: boolean; status: string; reason: string; link?: false;
   concept?: string; periods?: string[];
 };
-// Wat Bevestiging nu ziet, voor Dekking: de boekjaren uit ESEF en per combinatie of de
+// Wat Bevestiging nu ziet, voor Dekking: de boekjaren uit ESEF en EODHD en per combinatie of de
 // waarde bruikbaar is of een keuze vraagt.
 export type CoverageYear = { label: string; start: string; end: string };
 export type CoverageFacts = {

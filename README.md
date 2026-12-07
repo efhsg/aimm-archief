@@ -539,9 +539,10 @@ blijven als historie bewaard. Of ESEF en EODHD dezelfde waarde geven, toont
 
 ## Boekjaren en bevestiging (F2.9)
 
-Boekjaren komen uit de periodes van de ESEF-filings in de actuele selectie, ook uit
-vergelijkende cijfers; nooit uit kalenderlabels van leveranciers. Er is geen opgeslagen
-kalender en niets te bevestigen. Elke jaarstroom van 364 tot en met 371 dagen is een
+Boekjaren komen uit de periodes van de actuele ESEF-filings, ook uit vergelijkende cijfers.
+EODHD vult aan met jaarsleutels met een balanstotaal, een jaarresultaat en een valuta in beide
+rijen. Die sleutels tellen zonder ESEF of meer dan 7 dagen na het nieuwste ESEF-jaareinde.
+Er is geen opgeslagen kalender en niets te bevestigen. Elke jaarstroom van 364 tot en met 371 dagen is een
 boekjaar; het label is het kalenderjaar met de meeste dagen. Wijken twee filings af over
 hetzelfde jaar, dan telt de nieuwste en noemt de bron van het boekjaar de afwijking.
 Kwartalen worden niet opgeslagen: actualiteit, rapporten zoeken en volgmoment berekenen ze ter
@@ -707,9 +708,9 @@ docker compose run --rm api aimm snapshot toon <effect-id> [<snapshot-id>]
 Het dossier van een aandeel heeft een onderdeel **Bevestiging**, naast de CLI. Het toont per
 begrip en periode of datum de status, de waarden per bron (exact, met cijfergroepering) en
 de vindplaats van elke waarde. Daarnaast staan de vereiste combinaties van bedragen en
-aantallen volgens de catalogus en de boekjaren uit ESEF op de datum van vandaag: zonder
-bronwaarde zijn ze `ontbrekend`. Een vereist boekjaar dat ESEF nog mist, staat er als tekort
-met de reden; importeer dan de ESEF-rapportages.
+aantallen volgens de catalogus en de boekjaren uit ESEF en EODHD op de datum van vandaag.
+Zonder bronwaarde zijn ze `ontbrekend`. Een vereist boekjaar dat beide bronnen missen,
+staat er als tekort met de reden.
 
 - **Filters:** standaard **Aandacht nodig** (onopgeloste conflicten en controleblokkades,
   vervallen keuzes en ontbrekende waarden die een berekening blokkeren; Evidence deelt in),

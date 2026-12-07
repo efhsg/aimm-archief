@@ -52,6 +52,9 @@ def importeer(runtime: Runtime, effect: UUID, omzet: str, currency: str = "EUR")
     payload = fundamentals_payload(["2025-12-28"], ["2026-09-27"])
     for section in payload["Financials"].values():
         section["currency_symbol"] = currency
+        for period in ("yearly", "quarterly"):
+            for row in section[period].values():
+                row["currency_symbol"] = currency
     payload["General"] |= {
         "CountryName": "USA",
         "AddressData": {"Country": "Netherlands"},
