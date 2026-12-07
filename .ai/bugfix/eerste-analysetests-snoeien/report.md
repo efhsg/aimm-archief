@@ -111,3 +111,16 @@ tests/test_eerste_analyse_integration.py` in dezelfde worktree-omgeving:
 | Na | 8 passed | 19,90 s | 16,9 s |
 
 Logs: `artifacts/eerste-analyse-voor.log` en `artifacts/eerste-analyse-na.log` (buiten Git).
+
+### Herstel R1-F1
+
+**Oorzaak:** de eerste reparatie schrapte in de ketentest ook de controle op de opgeslagen aanbeveling. Wat bleef
+(adviesopdracht `gereed` en PDF-status 200) slaagt ook zonder advies, omdat `rapport.py` (r. 45–51) dan een PDF op
+de modelzone maakt. Zo was de garantie "de keten tot advies" uit punt 1 niet meer bewaakt.
+
+**Wijziging:** `test_eerste_analyse_tot_aanbeveling_en_pdf` toetst weer dat de nieuwste run een opgeslagen,
+onderbouwd advies teruggeeft: `detail["aanbevelingen"][0]["onderbouwing"]` bevat minstens `kwaliteitsoordeel`,
+`kans` en `risico` (de bestaande controle uit de bronversie, ongewijzigd teruggezet). Geen andere wijziging.
+
+**Bewijs:** de controle faalt zonder aanbeveling (lege lijst geeft een `IndexError`) en zonder onderbouwing. `ruff
+format --check`, `ruff check` op het bestand en `mypy` (234 bestanden) zijn groen; de test zelf heb ik niet gedraaid.

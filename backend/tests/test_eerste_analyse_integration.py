@@ -218,6 +218,11 @@ def test_eerste_analyse_tot_aanbeveling_en_pdf(
         assert dossier.analytics.herhaal(runs[0].id) == ()
         assert dossier.evidence.snapshot(snapshot.company_id, snapshot.id) == snapshot
     assert detail["aanbevelingsopdracht"]["status"] == "gereed", detail
+    assert {r["veld"] for r in detail["aanbevelingen"][0]["onderbouwing"]} >= {
+        "kwaliteitsoordeel",
+        "kans",
+        "risico",
+    }
     pdf = client.get(basis + "/rapport.pdf", headers=_HEADERS)
     assert pdf.status_code == 200, pdf.text
 
