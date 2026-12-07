@@ -3,8 +3,8 @@
 **Doel** — Een zoek- of rasterpunt van de analyse rekent alleen wat het leest. Uitkomsten blijven identiek; elke
 analyse en elke test die een analyse doorrekent, wordt daardoor sneller. Dat geldt voor elk aandeel.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en de
-[codestandaard](../../../.claude/rules/coding-standards.md). Bestaande mechanismen: `weeg` en `bereken` in
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en de
+[codestandaard](../../../../.claude/rules/coding-standards.md). Bestaande mechanismen: `weeg` en `bereken` in
 `backend/src/aimm/analytics/api.py`, `_scenarios` en `_bereken_scenario` daarin, `weeg_scenarios` in `returns.py`,
 `raster` in `sensitivity.py` en `broncontrole` in `broncontrole.py`. Er komt geen tweede rekenpad: het volledige en
 het lichte pad delen dezelfde functies. Geen nieuwe controle of test. Specreview 293 review_1 verwerkt.
