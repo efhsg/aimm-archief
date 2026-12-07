@@ -2,7 +2,9 @@
 
 **Status:** open
 **Doel:** een aandeel krijgt op de peildatum de nieuwste EODHD-aandelenstand, ook als de onderneming per halfjaar
-rapporteert. Dat geldt voor elk aandeel, zonder regel per land of bedrijf.
+rapporteert; een stand van vóór een splitsing of bonusuitgifte telt niet, zodat aantal en koers altijd bij elkaar
+passen. Dat geldt voor
+elk aandeel, zonder regel per land of bedrijf.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Het bestaande
 [besluit over de EODHD-kwartaalstand](../../../project/aimm_canonical_validatie.md#datatypes-en-precisie) blijft: de
 stand vult de peildatum aan, zonder marge en gedateerd op de kwartaaldatum die EODHD noemt. Alleen de toegestane
@@ -10,7 +12,8 @@ ouderdom past zich aan het ritme van de onderneming aan. De regel is een pure fu
 module- of importgrens.
 **Vastgelegd:** 7 december 2026, uit de [breedteproef Europa](../../../project/evaluaties/breedteproef-europa.md),
 bevinding 2 (besluit Erwin: "Bugfix aandelenstand"). Specreview 293: review 1 verwerkt.
-**Git-basis bij onderzoek:** `3e59d210`
+**Git-basis bij onderzoek:** `3e59d210`; splitsingsblokkade toegevoegd op `b89f521d` (besluit Erwin: "Correctie toevoegen"); specreview 293 review 2
+verwerkt
 
 ## Symptoom
 
@@ -40,24 +43,41 @@ meldde op de peildatum: "Geen kwartaalstand op of binnen 120 dagen vóór de pei
    bij EODHD één kwartaalstand, dan telt de vorige in plaats van dat de analyse weigert. Het commentaar in
    `scripts/verify-ahold-aanvullen-live.sh` (r. 119) en elke andere vermelding van "120 dagen" voor de peildatumstand
    gaan mee.
-2. **De melding noemt de juiste periode.** Voor slotkoers en aandelen zegt de weigering "ontbreekt op de peildatum
+2. **Een splitsing na de stand blokkeert die stand.** Ligt er tussen de datum van de stand (exclusief) en de
+   peildatum (inclusief) een splitsing van de notering, dan telt de stand niet. De melding noemt de splitsing met datum
+   en verhouding, en dat de volgende EODHD-stand nodig is. De splitsingen komen uit de nieuwste geslaagde
+   `splits`-import van de notering, gelezen met het bestaande mechanisme (`last_import(…, "splits",
+   successful=True)` met `facts()`, zoals `_snapshot_currency` de wisselkoersen leest). Is die import niet op of na de
+   peildatum opgehaald en ook niet meer actueel, of ontbreekt ze, dan telt alleen een stand van hooguit 120 dagen,
+   zoals nu, en noemt de melding ook "importeer splitsingen".
+   Waarom: Air Liquide keert om de twee jaar bonusaandelen uit (EODHD-splitsingen 11/10 op 6 juni 2022, 10 juni 2024
+   en 8 juni 2026). Op een peildatum van 15 juni 2026 is de nieuwste stand die van 31 december 2025, van vóór de
+   uitgifte; zonder blokkade is het aantal ongeveer 10% te laag en de waarde per aandeel 10% te hoog. Blokkeren is
+   eenvoudiger en nooit fout; corrigeren zou vertrouwen op EODHD-verhoudingen, die koersfactoren zijn en niet altijd
+   aandelenfactoren, en op standen die EODHD soms achteraf herrekent.
+3. **De melding noemt de juiste periode.** Voor slotkoers en aandelen zegt de weigering "ontbreekt op de peildatum
    <datum>"; voor de andere begrippen blijft "voor het laatste afgesloten boekjaar". De melding in het snapshot noemt
    de toegestane ouderdom en houdt de stap "importeer fundamentals".
 
 ## Acceptatie
 
-- Eén pure test op de regel: standen op 31 december en 30 juni geven op 7 december de stand van 30 juni; een stand
-  die ouder is dan cyclus plus 120 dagen telt niet.
+- Pure tests op de twee regels: standen op 31 december en 30 juni geven op 7 december de stand van 30 juni, en een
+  stand die ouder is dan cyclus plus 120 dagen telt niet; een splitsing tussen stand en peildatum laat de stand
+  niet tellen, een splitsing op of vóór de standdatum wel.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 - `sh scripts/verify-aandelenstand-halfjaar-live.sh --acceptatie` maakt Air Liquide (AI.PA) aan, importeert alleen
-  EODHD-fundamentals en maakt een snapshot op de vaste peildatum 1 december 2025, zonder ESEF of modelbeurt. Het
-  script controleert dat het snapshot op die peildatum de stand van 30 juni 2025 heeft (578.077.900; EODHD
-  `outstandingShares.quarterly`, 154 dagen oud, dus vóór deze bugfix geweigerd). Erwin opent **Air Liquide →
-  Snapshots** in de acceptatieomgeving en ziet bij de peildatum de uitstaande aandelen met kwartaaldatum
-  30 juni 2025.
+  EODHD-fundamentals en -splitsingen, en maakt twee snapshots op vaste peildatums, zonder ESEF of modelbeurt:
+  - 1 december 2025: de stand van 30 juni 2025 (578.077.900; EODHD `outstandingShares.quarterly`, 154 dagen oud,
+    dus vóór deze bugfix geweigerd);
+  - 15 juni 2026: geen stand, want de nieuwste (31 december 2025) ligt vóór de EODHD-splitsing van 8 juni 2026; de
+    melding noemt die splitsing.
+
+  Erwin opent **Air Liquide → Snapshots** in de acceptatieomgeving en ziet bij 1 december 2025 de uitstaande aandelen
+  met kwartaaldatum 30 juni 2025, en bij 15 juni 2026 de melding over de splitsing.
 - **Wat Erwin daarna ziet** op aimm-dev: bij een aandeel dat per halfjaar rapporteert, staat in een nieuw snapshot
-  de aandelenstand op de peildatum, en de eerste analyse weigert niet meer om die reden. Bij Ahold en ASML verandert
-  niets.
+  de aandelenstand op de peildatum, en de eerste analyse weigert niet meer om die reden. Na een splitsing of
+  bonusuitgifte telt geen stand van daarvóór; de melding zegt dat de volgende stand nodig is. Bij Ahold en ASML
+  blijft de gekozen stand dezelfde zolang EODHD elk kwartaal levert.
 
 ## Beschermde invarianten
 
@@ -72,3 +92,6 @@ meldde op de peildatum: "Geen kwartaalstand op of binnen 120 dagen vóór de pei
 - De aandelenstand op een jaareinde dat niet op 31 december valt: EODHD dateert `outstandingShares.annual` altijd op
   31 december, ook bij Diageo (boekjaar tot 30 juni). Dat hoort bij de boekjaarlabels en de spec SEC-XBRL.
 - `SharesStats.SharesOutstanding`: exact, maar zonder datum.
+- Een stand corrigeren voor een splitsing: EODHD-verhoudingen zijn koersfactoren (Air Liquide 2010: 1,06828), en
+  EODHD herrekent standen soms achteraf (Air Liquide 2022-03-31 en 2022-06-30 zijn gelijk, rond de splitsing van
+  6 juni 2022).
