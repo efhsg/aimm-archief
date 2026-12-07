@@ -1,11 +1,11 @@
 # Voorstel — de documentketen structureel opzetten
 
 Opgesteld op 6 december 2026 door Claude Code (Claude Opus 5.5), op verzoek van Erwin: "Ik heb het gevoel dat we
-dweilen met de kraan open." Herzien op 7 december na een externe review en een meting. Getoetste versie: `main` op
-`1001f3b4`. Gelezen: code, migraties, specs en reviews in `artifacts/spec-review/`; aimm-dev alleen gelezen. De meting
+dweilen met de kraan open." Herzien op 7 december na twee externe reviews en een meting. Getoetste versie: `main`
+op `a1f3fa1d`. Gelezen: code, migraties, specs en reviews in `artifacts/spec-review/`; aimm-dev alleen gelezen. De meting
 liep op een kopie van de aimm-dev-database, die daarna is verwijderd.
 
-**Status:** voorstel, versie 2. B4 is besloten: route A (Erwin, 7 december 2026). De andere besluiten gelden pas na
+**Status:** voorstel, versie 3. B4 is besloten: route A (Erwin, 7 december 2026). De andere besluiten gelden pas na
 zijn akkoord.
 
 ## Samenvatting
@@ -21,6 +21,8 @@ oplevert. Ze mag pas op bestaande dossiers als B3 het bewijs beschermt.
 
 ## Wat er sinds versie 1 veranderde
 
+Versie 2, na de eerste review:
+
 | Reviewpunt | Uitkomst |
 |---|---|
 | 1. "Exacte migratie" niet bewezen | Klopt. Oude snapshots blijven onaangeroerd (B3). |
@@ -29,6 +31,19 @@ oplevert. Ze mag pas op bestaande dossiers als B3 het bewijs beschermt.
 | 4. B4 mist de route naar het snapshot | Klopt. B4 is nu een open productbesluit, met de eisen per tekstbegrip. |
 | 5. Passages schrappen is een productbesluit; Rapport leest meer dan het snapshot | Klopt. Zie P3 en B4. |
 | 6. Specs 14–15 en B5 delen dezelfde code anders in | Klopt. B5 wijst nu per onderdeel één eigenaar aan, passend op 14–15. |
+
+Versie 3, na de tweede review (van B1–B3, B5 en B6):
+
+| Reviewpunt | Uitkomst |
+|---|---|
+| Een keuze en het snapshot vergelijken het bronpad ("bestand passage 40") | Klopt. Een keuze hangt nu aan het waarneming-ID (B3.2). |
+| Afgewezen cijfers linken naar een oud nummer | Klopt. Zie B3.4. |
+| Een notitie bewaart bij het schrijven alleen document en nummer | Klopt. Zie B3.3. |
+| Een cijferrun kan tekst van vóór een heruitlezing vastleggen | Klopt; dat is ook nu al een fout. Zie B3.5. |
+| Een som heeft een anker per cel nodig; platte tekst ook een anker | Klopt. Zie B3.3. |
+| B2: de start van een uitleesronde wist al status, versie en aantal | Klopt. B2 is aangescherpt. |
+| B5: Documenttekst legt de tabelopbouw vast; de rapportzoeker hoort bij Bronnen | Klopt. B5 is aangepast. |
+| De twee ASML-verschillen | Nagekeken in het 20-F; ze komen niet door de voorbewerking (Meting). |
 
 ## Aanleiding
 
@@ -59,15 +74,24 @@ De twee verschillen in het 20-F 2023:
 - **Niet meer geaccepteerd:** eenmalige posten 2021, −229,6 mln EUR. Het model stelt nu 213,7 voor, en de
   regelcontrole wijst dat af.
 
-Welke waarde in het document klopt, is nog niet nagekeken. PDF-documenten zijn niet gemeten; het prototype raakt
-alleen HTML.
+Nagekeken in het 20-F 2023 op sec.gov (7 december). Geen van beide verschillen komt door de voorbewerking; beide
+wijzen op een begrip dat de catalogus niet scherp genoeg definieert:
+- **4.260,4** is de langlopende schuld: 746,2 kortlopend deel plus 3.514,2 langlopend deel. Volgens de leasetoelichting
+  staan leases deels in juist deze regels (leaseverplichtingen 2022: 199,1). "Zonder leases" is voor dit getal dus
+  niet aangetoond.
+- **−229,6** is de som van twee correcties in het kasstroomoverzicht: −213,7 winst op de verkoop van onderdelen van
+  Berliner Glas en −15,9 winst bij afstoting. Of het begrip 213,7 of 229,6 telt, en met welk teken, legt de catalogus
+  niet vast.
+
+Beide gaan als catalogusvraag naar de [todo](../aimm_todo.md); ze houden stap 3 niet tegen. PDF-documenten zijn niet
+gemeten; het prototype raakt alleen HTML.
 
 ## Onderliggende problemen
 
 | # | Probleem | Bewijs | Gevolg |
 |---|---|---|---|
 | P1 | **Evidence doet te veel.** Eén module haalt, normaliseert, leest tekst uit, laat een model cijfers lezen, bevestigt, kiest, maakt snapshots en beheert marktgegevens. | `evidence/api.py` 4.049 regels; de klasse `Evidence` heeft 74 publieke methoden. Het splitsingsplan (specs 13–17) staat open. | Elke wijziging raakt onvoorziene plekken; de review ontdekt ze. |
-| P2 | **Een passagenummer is identiteit.** Een vindplaats is "positie N in de laatste uitleesronde". Dat nummer bepaalt vier dingen. | (a) Gelijkheid: `_same_figure` vergelijkt waarde, valuta, **positie** en periode ([api.py:1073](../../backend/src/aimm/evidence/api.py)). Schuift dezelfde regel van passage 40 naar 12, dan trekt de volgende figure-run de oude waarde in als "vervangen", en vervalt de keuze erop ([completeness.py:863](../../backend/src/aimm/evidence/completeness.py)). (b) Bewijs: handmatige waarnemingen en snapshotbronnen bewaren alleen document en positie. (c) Notities: de lezer toetst alleen of het nummer nog bestaat ([use_cases.py:2175](../../backend/src/aimm/application/use_cases.py)). (d) Aanbeveling: elke bron wordt bij opslaan getoetst tegen de actuele extractie ([analysis_decisions.py:65](../../backend/src/aimm/application/analysis_decisions.py)). | Elke verbetering van het uitlezen laat keuzes vervallen, verschuift bewijs en laat notities stil naar andere tekst wijzen. `record_extraction` wist bovendien alle passages, dus een mislukte ronde wist de tekst. |
+| P2 | **Een passagenummer is identiteit.** Een vindplaats is "positie N in de laatste uitleesronde". Dat nummer bepaalt zes dingen. | (a) Gelijkheid: `_same_figure` vergelijkt waarde, valuta, **positie** en periode ([api.py:1073](../../backend/src/aimm/evidence/api.py)). Schuift dezelfde regel van passage 40 naar 12, dan trekt de volgende figure-run de oude waarde in als "vervangen", en vervalt de keuze erop ([completeness.py:863](../../backend/src/aimm/evidence/completeness.py)). (b) Bewijs: handmatige waarnemingen en snapshotbronnen bewaren alleen document en positie. (c) Notities: de lezer toetst alleen of het nummer nog bestaat ([use_cases.py:2175](../../backend/src/aimm/application/use_cases.py)). (d) Aanbeveling: elke bron wordt bij opslaan getoetst tegen de actuele extractie ([analysis_decisions.py:65](../../backend/src/aimm/application/analysis_decisions.py)). (e) Keuze en snapshot: een keuze controleert het bronpad "bestand passage 40" ([api.py:1401](../../backend/src/aimm/evidence/api.py)), en het snapshot herkent dubbele bronnen op dat pad ([completeness.py:1462](../../backend/src/aimm/evidence/completeness.py)). (f) Cijferrun: de run leest de tekst, laat het model buiten de transactie werken en legt vast zonder te toetsen of het document intussen opnieuw is uitgelezen ([use_cases.py:1048](../../backend/src/aimm/application/use_cases.py)). | Elke verbetering van het uitlezen laat keuzes vervallen, telt een bron dubbel, verschuift bewijs en laat notities en links stil naar andere tekst wijzen. De start van een ronde wist bovendien status, versie en aantal, en een mislukte ronde wist alle passages ([postgres.py:1747](../../backend/src/aimm/evidence/adapters/postgres.py)). |
 | P3 | **Er is geen vaste afspraak over tekst in de analyse.** | Het [MVP](../aimm_mvp.md) zegt "een analyse leest alleen het snapshot en de opgeslagen passages"; de [architectuurregel](../../.claude/rules/architecture.md) noemt alleen het snapshot. `aanbevelingspassages` stuurt tot 300.000 tekens mee, gekozen op volgorde. De aanbeveling laat zo nodig zelf rapporten zoeken ([aanbevelingsopdracht.py:62](../../backend/src/aimm/application/aanbevelingsopdracht.py)), terwijl het MVP "nooit een zoekbeurt in de analyse" zegt. | De vraag wordt te groot en de keuze van tekst is willekeurig en niet te controleren. |
 | P4 | **Geen doelbeeld voor de keten.** | `ARCHITECTURE.md` beschrijft Evidence als één geheel. Spec 14 zet de PDF- en modeladapters in `sources`; spec 15 zet `html_text` en `figures` in `normalization`. | Elke spec is een losse reparatie, en twee sporen delen dezelfde code verschillend in. |
 
@@ -89,24 +113,36 @@ raakt het rapport niet.
 **B1 — De bron is onveranderlijk.** Een document is zijn bestand met SHA-256 en herkomst. Het verandert nooit; een
 andere versie is een ander document.
 
-**B2 — Uitgelezen tekst is een herbouwbare index.** Tekst en passages zijn afgeleid van de bron, met een versie. Ze
-mogen altijd opnieuw worden gemaakt. Een mislukte ronde laat de vorige tekst staan.
+Dezelfde bytes langs een tweede weg leveren geen nieuw document, maar een extra herkomst bij het bestaande. Zo werkt
+AIMM al.
 
-**B3 — Een positie is nooit identiteit.** Vier regels:
+**B2 — Uitgelezen tekst is een herbouwbare index.** Tekst en passages zijn afgeleid van de bron, met een versie. Ze
+mogen altijd opnieuw worden gemaakt. De laatste geslaagde ronde blijft, met haar status, versie en aantal, bruikbaar
+voor lezen, zoeken en citeren tot een nieuwe ronde slaagt. Dan wisselen tekst en gegevens in één keer. De uitkomst van
+een lopende of mislukte poging staat apart.
+
+**B3 — Een positie is nooit identiteit.** Vijf regels:
 1. **Gelijkheid.** Een documentwaarde is dezelfde als document, begrip, periode, waarde en valuta gelijk zijn.
-   `_same_figure` laat de positie los. Verschuift alleen de vindplaats, dan blijft de waarneming actief en blijft
-   haar keuze staan.
-2. **Vindplaats.** Elke nieuwe waarde uit een document bewaart de letterlijke tekst waarop ze rust (regel of
-   cellen) en een anker in de bron. Het anker komt uit het onveranderlijke bestand, niet uit de index: bij HTML het
-   elementpad, bij PDF de pagina. Het houdt met een volgnummer twee gelijkluidende regels uit elkaar. Cijfers uit een
-   figure-run bewaren de tekst al (`figure_line`, `figure_cells`); handmatige waarnemingen, nieuwe snapshotbronnen,
-   notitieverwijzingen en aanbevelingsbronnen krijgen tekst en anker.
-3. **Controle.** Een notitie of aanbeveling toetst haar bron aan de bewaarde tekst en het anker, niet aan het
-   positienummer. Klopt de tekst niet meer, dan zegt het scherm dat; het wijst niet stil naar andere tekst.
-4. **Oude snapshots blijven onaangeroerd.** Hun inhoud en vingerafdruk veranderen niet. Een historische aanvulling
-   met tekst verschijnt alleen als de herkomst aantoonbaar is: de extractie is gereed en de waarneming is vastgelegd
-   na de laatste uitleesronde van haar document. Anders meldt het scherm "citaat ontbreekt". Op aimm-dev geldt de
-   herkomst vandaag voor alle waarnemingen; de migratie moet dat zelf aantonen.
+   `_same_figure` laat de positie los. Verschuift alleen de vindplaats, dan blijft dezelfde waarneming (met hetzelfde
+   ID) actief; alleen haar vindplaats wordt bijgewerkt.
+2. **Een keuze hangt aan de waarneming.** Een keuze voor een documentwaarde bindt aan het waarneming-ID en de getoonde
+   waarde, niet aan het bronpad. Een nieuw snapshot herkent dubbele bronnen aan diezelfde verwijzing, zodat één
+   documentbron één keer telt.
+3. **Vindplaats.** Elke nieuwe waarde uit een document bewaart de letterlijke tekst waarop ze rust en een anker per
+   regel of cel. Het anker komt uit het onveranderlijke bestand, niet uit de index: bij HTML het elementpad, bij PDF
+   de pagina, bij platte tekst een bereik in het bestand. Een volgnummer in de bronvolgorde houdt gelijkluidende
+   regels uit elkaar. Dat geldt voor cijferwaarden (elke cel van een som), handmatige waarnemingen, nieuwe
+   snapshotbronnen en notities. Een notitie legt bij het schrijven het fragment vast dat Erwin zag.
+4. **Controle en weergave.** Een notitie of aanbeveling toetst haar bron aan de bewaarde tekst en het anker, niet aan
+   het positienummer. Een link (ook bij een afgewezen cijfer) opent de bewaarde vindplaats. Ontbreekt die, of klopt de
+   tekst niet meer, dan zegt het scherm dat, zonder link; het wijst nooit stil naar andere tekst.
+5. **Wat gelezen is, wordt vastgelegd.** Een cijferrun legt vast welke uitleesronde hij las. Is het document intussen
+   opnieuw uitgelezen, dan legt hij geen waarden vast; een nieuwe run leest de nieuwe tekst.
+
+**Oude snapshots blijven onaangeroerd.** Hun inhoud en vingerafdruk veranderen niet. Aanvullend bewijs voor oude
+waarden staat erbuiten. Een historisch citaat verschijnt alleen als aantoonbaar is dat het de destijds gelezen tekst
+is. Bij twijfel meldt het scherm "citaat ontbreekt". Een datumvergelijking alleen is niet genoeg: een cijferrun kan
+oude tekst na een heruitlezing hebben vastgelegd.
 
 **B4 — Tekst in de analyse: route A, alleen het snapshot.** Besloten door Erwin op 7 december 2026. De twee routes
 die voorlagen:
@@ -120,7 +156,8 @@ die voorlagen:
 
 In beide routes geldt hetzelfde:
 - **Verzamelen gebeurt vóór het snapshot, nooit in de analyse.** De extra zoekbeurt in de aanbeveling vervalt.
-- **Een aanbevelingsbron wordt getoetst** tegen haar tekst en anker (B3).
+- **Een aanbevelingsbron wordt getoetst** tegen haar tekst en anker (B3.4). Bij route A komt ze in stap 4 uit
+  het snapshot en de tekstbegrippen.
 - **De architectuurregel en het MVP** krijgen dezelfde zin.
 
 **Waarom route A:** die volgt de bestaande MVP-regel "elke informatiebehoefte is een begrip" en laat één route
@@ -131,22 +168,23 @@ Application stelt samen; de modules importeren elkaar niet, behalve de contracte
 
 | Module | Taak | Onderdelen (nu in `evidence`) | Spec |
 |---|---|---|---|
-| **Bronnen** (`aimm.sources`) | Ophalen en onveranderlijk bewaren | adapters `eodhd`, `esef` (ruwe feiten), `web`, `files` | 14, zonder `pdf_text` en de modeladapters |
-| **Documenttekst** | Van bron naar tekst: voorbewerking, anker, versie; deterministisch, zonder model | `html_text.py`, adapter `pdf_text` | nieuw; `html_text` gaat uit 15 |
-| **Documentextractie** | Van tekst en leesbehoefte naar voorstellen met citaat, getoetst tegen de tekst; het model achter een poort | `figures.py`, `FigureReader`, adapters `codex`, `claude`, `figure_prompt`, `report_prompt` | nieuw; `figures` gaat uit 15, de modeladapters gaan uit 14 |
+| **Bronnen** (`aimm.sources`) | Ophalen en onveranderlijk bewaren, ook rapporten zoeken om op te halen | adapters `eodhd`, `esef` (ruwe feiten), `web`, `files`; `ReportFinder` met `report_prompt` en zijn Codex- en Claude-adapter | 14, zonder `pdf_text` en de cijferlezer |
+| **Documenttekst** | Van bron naar tekst: voorbewerking, tabelopbouw (rij, cel, kolomkop), anker, versie; deterministisch, zonder model | `html_text.py`, adapter `pdf_text`, `text_passages` | nieuw; `html_text` gaat uit 15 |
+| **Documentextractie** | Van tekst en leesbehoefte naar voorstellen met citaat: past deze cel bij begrip, periode, valuta en schaal? Het model zit achter een poort. | `figures.py`, `FigureReader` met `figure_prompt` en zijn Codex- en Claude-adapter | nieuw; `figures` gaat uit 15, de cijferlezer uit 14 |
 | **Normalisatie** (`aimm.normalization`) | Ruw naar genormaliseerd, catalogus en bevestigingsregels; zuiver | `normalization.py`, `catalog.py`, `completeness.py`, `market.py`, `actualiteit.py` | 15, zonder `html_text` en `figures` |
 | **Evidence** | Opslaan: documenten, waarnemingen (append-only), keuzes, snapshots, citaten | adapter `postgres`, de facades | 13, 16 en 17 |
 
-Analytics leest alleen het snapshot. Rapport leest daarnaast run, aanbeveling en
-citaten. Specs 14 en 15 worden op deze tabel bijgewerkt voordat een van beide sporen begint.
+De Codex- en Claude-adapters krijgen per taak een eigenaar: zoeken bij Bronnen, cijfers lezen bij Documentextractie.
+Documentextractie leest de tabelopbouw uit Documenttekst en raadt de tabelcontext niet meer uit naburige passages.
+Analytics leest alleen het snapshot. Rapport leest daarnaast run, aanbeveling en citaten. Specs 14 en 15 worden op deze tabel bijgewerkt voordat een van beide sporen begint.
 
 **B6 — Volgorde.** Elke spec noemt welke stap hij zet en wordt daarop getoetst.
 
 | # | Stap | Wat Erwin daarna ziet |
 |---|---|---|
 | 1 | Doelbeeld in `ARCHITECTURE.md` (sectie Documentketen), MVP en architectuurregel gelijk op route A (B4), specs 14 en 15 bijgewerkt (B5) | niets op het scherm |
-| 2 | **Bescherming (B3):** gelijkheid zonder positie, tekst en anker bij nieuwe waarden, snapshotbronnen, notities en aanbevelingsbronnen; oude snapshots ongewijzigd | dezelfde vindplaatsen; "citaat ontbreekt" waar de herkomst niet vaststaat |
-| 3 | **Documenttekst met voorbewerking**, en daarna bestaande documenten opnieuw uitgelezen. Vooraf nakijken: de twee verschillen in het 20-F 2023. | het 20-F van ASML in ongeveer 2.000 in plaats van 23.585 passages; de eerste analyse van ASML start weer; keuzes blijven staan |
+| 2 | **Bescherming (B2 en B3):** vorige tekst blijft tot de nieuwe slaagt; gelijkheid zonder positie; keuze aan het waarneming-ID; tekst en anker per regel en cel; notities, links en cijferrun op tekst en anker; oude snapshots ongewijzigd. Acceptatie: de omzetregel schuift van passage 40 naar 12, en op 40 komt een andere regel met hetzelfde bedrag. De keuze blijft geldig, een nieuw snapshot telt één documentbron, en de link opent de omzetregel in de juiste jaarkolom, bij een som voor elke cel. | dezelfde vindplaatsen en keuzes na opnieuw uitlezen; "citaat ontbreekt" waar de herkomst niet vaststaat |
+| 3 | **Documenttekst met voorbewerking en tabelopbouw**, en daarna bestaande documenten opnieuw uitgelezen | het 20-F van ASML in ongeveer 2.000 in plaats van 23.585 passages; de eerste analyse van ASML start weer; keuzes blijven staan |
 | 4 | **Tekstbegrippen (B4, route A):** per begrip wat, vanaf welke publicatiedatum en wanneer het telt; `aanbevelingspassages`, de 300.000-grens en de extra zoekbeurt vervallen | guidance en dividendbeleid met citaat in Bevestiging, en de analyse noemt ze als bron |
 
 Het splitsingsplan 13–17 loopt als eigen spoor mee, alleen structuur, na stap 1.
@@ -159,8 +197,12 @@ of strijdig bedrag later in het document missen.
 
 - **De ASML-analyse wacht tot stap 3,** en stap 3 wacht op stap 2. Een tussenoplossing laat P2 staan: heruitlezen
   zou nu keuzes laten vervallen.
-- **Stap 2 vraagt een migratie** op append-only tabellen: een kolom toevoegen voor tekst en anker. Oude rijen worden
-  alleen aangevuld waar de herkomst aantoonbaar is (B3.4).
+- **Stap 2 vraagt een migratie.** Er komen kolommen voor tekst en anker op append-only tabellen, en een
+  waarneming-ID bij keuzes. Bestaande keuzes worden gekoppeld via hun huidige bronpad. De migratie toont aan dat
+  elk pad naar precies één waarneming wijst; een keuze waarbij dat niet lukt, vervalt zichtbaar met reden. Oude waarden krijgen alleen een citaat als de herkomst aantoonbaar is (B3).
+- **Stap 2 is groter dan versie 2 suggereerde.** Ze raakt Evidence, Bevestiging, Notities en de cijferrun. Wordt de
+  spec te groot voor één pagina, dan splitst ze in gelijkheid en keuze (B3.1–2) en vindplaats en controle (B3.3–5).
+  Heruitlezen (stap 3) wacht op beide.
 - **Een tekstbegrip heeft geen tweede bron.** De controle is het letterlijke citaat met anker. Daarom moet
   "één bron" voor zulke begrippen zonder keuze kunnen tellen. Dat is een nieuwe bronregel en hoort bij stap 4.
 - **Meer modules betekent meer grenzen.** Daar staat tegenover dat een wijziging aan het uitlezen dan alleen
@@ -178,7 +220,10 @@ of strijdig bedrag later in het document missen.
   [todo, Documentextractie](../aimm_todo.md).
 - **Specreviews:** `artifacts/spec-review/49-voorbewerking-documenten/review_1` en `review_2`, en
   `artifacts/spec-review/49-extractierevisies-onveranderlijk/review_1` (lokaal, niet in Git).
-- **Externe review van versie 1:** 6 december, zes punten, in het gesprek met Erwin.
+- **Externe reviews:** van versie 1 (6 december, zes punten) en van B1–B3, B5 en B6 (7 december), in het gesprek
+  met Erwin.
+- **ASML 20-F 2023** op sec.gov: toelichtingen langlopende schuld (R27), leases (R25), afstotingen (R21) en het
+  kasstroomoverzicht (R10).
 - **Splitsingsplan:** [13](../../.ai/features/13-evidence-opslag-interfaces/spec.md),
   [14](../../.ai/features/14-bronnen-module/spec.md), [15](../../.ai/features/15-normalisatie-module/spec.md),
   [16](../../.ai/features/16-analyse-uit-evidence/spec.md), [17](../../.ai/features/17-evidence-facades/spec.md).
