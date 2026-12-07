@@ -5,10 +5,10 @@
 #
 # Novo Nordisk (esef 549300DAQ1CVT6CXN342) rapporteert ook tussentijds in ESEF. Na de
 # ESEF-import (een filing die het register met fouten meldt, blijft geweigerd) en een snapshot
-# op vandaag: de nieuwste ESEF-filing is tussentijds (haar
-# periode-einde ligt na het laatste boekjaar uit de kalender), de rekenvaluta is DKK met als
-# jaar het label van dat laatste boekjaar, en geen combinatie heeft de reden
-# "rekenvaluta onbekend".
+# op vandaag eist de proef: de rekenvaluta is DKK met als jaar het label van het laatste
+# boekjaar uit de kalender, en geen combinatie heeft de reden "rekenvaluta onbekend". Het log
+# vermeldt het periode-einde van de nieuwste ESEF-filing en of die tussentijds is (na het
+# laatste boekjaar); dat is geen eis, want het verandert met het register.
 # Met --acceptatie (of --keep) blijft de omgeving draaien voor de eigenaar: Novo Nordisk →
 # Snapshots.
 #
@@ -31,12 +31,12 @@ esac
 verify_name=verify-rekenvaluta-uit-jaarfiling-live
 . "$(dirname "$0")/verify-live-lib.sh"
 
-novo='{"company_name":"Novo Nordisk A/S","name":"Novo Nordisk","isin":"DK0062498333","share_class":"B","listings":[{"exchange":"XCSE","symbol":"NOVO-B","currency":"DKK","quote_unit":"1","provider_identifiers":[{"provider":"esef","code":"549300DAQ1CVT6CXN342","valid_from":"2020-01-01"}]}]}'
+novo='{"company_name":"Novo Nordisk A/S","name":"Novo Nordisk","isin":"DK0062498333","share_class":"Klasse B","listings":[{"exchange":"XCSE","symbol":"NOVO-B","currency":"DKK","quote_unit":"1","provider_identifiers":[{"provider":"esef","code":"549300DAQ1CVT6CXN342","valid_from":"2020-01-01"}]}]}'
 
 # De API van het dossier, met de sleutel van de API-container. argv[1] is het effect-ID of
 # "nieuw" (dan argv[3] de body), argv[2] het commando. Uitvoer per regel, velden met |:
 #   effect     "EFFECT|<id>"
-#   novo       "FILING|<nieuwste periode-einde>", "BOEKJAAR|<label>|<einde>",
+#   novo       "BOEKJAAR|<label>|<einde>", "FILING|<nieuwste periode-einde>|<tussentijds ja/nee>",
 #              "SNAPSHOT|<id>|<peildatum>|<valuta>|<jaar>|<bron>", "ONBEKEND|<n>";
 #              exit 1 bij een afwijking
 api_code='
@@ -67,7 +67,6 @@ elif command == "novo":
     if status != 200 or not reports["imports"]:
         sys.exit("geen ESEF-filings: HTTP " + str(status))
     newest = max(r["report"]["period_end"] for r in reports["imports"])
-    line("FILING", newest)
     status, snapshot = call("POST", base + "/snapshots", {"reference_date": date.today().isoformat()})
     if status not in (200, 201):
         sys.exit("snapshot niet gemaakt: HTTP " + str(status) + " " + json.dumps(snapshot))
@@ -77,6 +76,7 @@ elif command == "novo":
         sys.exit("geen boekjaar in het snapshot")
     end = max(years)
     line("BOEKJAAR", years[end], end)
+    line("FILING", newest, "tussentijds ja" if newest > end else "tussentijds nee")
     currency = snapshot["calculation_currency"] or {}
     line("SNAPSHOT", snapshot["id"], snapshot["reference_date"], currency.get("currency"),
         currency.get("year"), currency.get("source"))
@@ -84,9 +84,6 @@ elif command == "novo":
         if any("rekenvaluta onbekend" in r for r in c["reasons"])]
     line("ONBEKEND", len(unknown))
     errors = []
-    if newest <= end:
-        errors.append("nieuwste ESEF-filing " + newest + " is niet tussentijds (boekjaar eindigt "
-            + end + ")")
     if currency.get("currency") != "DKK" or currency.get("year") != years[end]:
         errors.append("rekenvaluta " + str(currency.get("currency")) + " boekjaar "
             + str(currency.get("year")) + ", verwacht DKK boekjaar " + years[end])
@@ -120,10 +117,10 @@ if ! run dc run --rm -T api aimm import esef "$novo_id"; then
     say "Import esef: alleen filings met registerfouten geweigerd"
 fi
 
-begin "Novo Nordisk: tussentijdse nieuwste filing, rekenvaluta DKK uit de jaarfiling"
+begin "Novo Nordisk: rekenvaluta DKK uit de jaarfiling"
 api "$novo_id" novo
 grep -E '^(FILING|BOEKJAAR|SNAPSHOT|ONBEKEND)\|' "$out" | stamp
-say "EIS nieuwste ESEF-filing tussentijds: GESLAAGD"
+say "VERMELDING nieuwste ESEF-filing: $(sed -n 's/^FILING|\(.*\)|\(.*\)$/\1, \2/p' "$out")"
 say "EIS rekenvaluta DKK met het label van het laatste boekjaar: GESLAAGD"
 say "EIS geen combinatie met rekenvaluta onbekend: GESLAAGD"
 
