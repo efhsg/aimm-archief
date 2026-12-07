@@ -260,7 +260,7 @@ _FINANCIALS: tuple[tuple[str, str, str, int], ...] = (
 # `bruto_schuld_totaal` staat ook per kwartaal in de feiten (spec 33, normalisatieversie 4):
 # alleen de openingsdatum gebruikt die. Een kwartaalsleutel koppelt nooit aan een boekjaar, dus
 # de jaareinden en de afleiding van `bruto_schuld_zonder_leases` lezen alleen de jaarsectie.
-# Een onleesbare kwartaalwaarde ervan (zoals "N/A") of een zonder bruikbare sectievaluta
+# Een onleesbare kwartaalwaarde ervan (zoals "N/A") of een zonder bruikbare rijvaluta
 # ontbreekt: de levering bleef daarvoor geldig, en de opening valt dan terug op het
 # boekjaareinde (`quarter_balance_keys` houdt de sleutel wel).
 _QUARTER_OPTIONAL = frozenset({"bruto_schuld_totaal"})
@@ -276,7 +276,7 @@ _SHARE_PERIODS: tuple[tuple[str, FinancialPeriodKind], ...] = (
 
 def _fundamentals(payload: object, _: str) -> NormalizedFacts:
     """Financiële waarnemingen per begrip en leveranciersperiode; de valuta komt alleen uit
-    `currency_symbol` van de sectie, nooit uit een standaard of de notering."""
+    `currency_symbol` van de rij."""
     if not isinstance(payload, dict) or not isinstance(payload.get("General"), dict):
         raise InvalidDeliveryError("fundamentals: verwacht een object met General")
     financials = _object(payload, "Financials", "Financials")
@@ -293,7 +293,6 @@ def _fundamentals(payload: object, _: str) -> NormalizedFacts:
                 optional = kind == "kwartaal" and concept in _QUARTER_OPTIONAL
                 found += _amount(
                     (concept, section_name, field, factor),
-                    section,
                     row,
                     (kind, provider_key, row_where),
                     optional=optional,
@@ -329,22 +328,22 @@ def _fundamentals(payload: object, _: str) -> NormalizedFacts:
 
 def _amount(
     mapping: tuple[str, str, str, int],
-    section: Mapping[str, object],
     row: Mapping[str, object],
     place: tuple[FinancialPeriodKind, date, str],
     *,
     optional: bool,
 ) -> list[FinancialObservation]:
     """De waarneming van één veld van een rij (`place`: soort, sleutel en vindplaats), of geen;
-    `optional`: een onleesbaar getal of een onbruikbare sectievaluta geeft geen waarneming in
-    plaats van een ongeldige levering."""
-    concept, section_name, field, factor = mapping
+    `optional`: een onleesbaar getal geeft geen waarneming in plaats van een ongeldige levering."""
+    concept, _, field, factor = mapping
     kind, provider_key, row_where = place
+    currency = _row_currency(row)
+    if currency is None:
+        return []
     try:
         value = _decimal(row, field, row_where)
         if value is None:
             return []
-        currency = _section_currency(section, f"Financials.{section_name}")
     except InvalidDeliveryError:
         if optional:
             return []
@@ -438,11 +437,51 @@ def _key_date(key: str, where: str) -> date:
     raise InvalidDeliveryError(f"{where}: sleutel is geen datum JJJJ-MM-DD")
 
 
-def _section_currency(section: Mapping[str, object], where: str) -> str:
-    currency = section.get("currency_symbol")
-    if not isinstance(currency, str) or not _CURRENCY.fullmatch(currency):
-        raise InvalidDeliveryError(f"{where}.currency_symbol: verwacht een ISO 4217-code")
-    return currency
+def _row_currency(row: Mapping[str, object]) -> str | None:
+    currency = row.get("currency_symbol")
+    return currency if isinstance(currency, str) and _CURRENCY.fullmatch(currency) else None
+
+
+def eodhd_amount_currency(payload: object, source_path: str) -> str | None:
+    """Valuta van de rij achter een opgeslagen EODHD-keuze, via de gekozen vindplaats."""
+    row: object = payload
+    for key in source_path.split(".")[:-1]:
+        row = row.get(key) if isinstance(row, dict) else None
+    return _row_currency(row) if isinstance(row, dict) else None
+
+
+def eodhd_year_currencies(payload_text: str) -> dict[date, str | None]:
+    """Jaarsleutels met een balanstotaal en jaarresultaat, elk met een bruikbare rijvaluta.
+    De sleutel blijft staan bij verschillende valuta, met None als rekenvaluta."""
+    try:
+        payload = parse_payload(payload_text)
+        financials = (
+            _object(payload, "Financials", "Financials") if isinstance(payload, dict) else {}
+        )
+        balance = _object(financials, "Balance_Sheet", "Financials.Balance_Sheet")
+        income = _object(financials, "Income_Statement", "Financials.Income_Statement")
+        assets = _object(balance, "yearly", "Financials.Balance_Sheet.yearly")
+        results = _object(income, "yearly", "Financials.Income_Statement.yearly")
+    except InvalidDeliveryError:
+        return {}
+    years: dict[date, str | None] = {}
+    for key in assets.keys() & results.keys():
+        asset, result = assets[key], results[key]
+        if not isinstance(asset, dict) or not isinstance(result, dict):
+            continue
+        balance_currency, income_currency = _row_currency(asset), _row_currency(result)
+        if balance_currency is None or income_currency is None:
+            continue
+        try:
+            end = _key_date(key, key)
+            if (
+                _decimal(asset, "totalAssets", key) is not None
+                and _decimal(result, "netIncome", key) is not None
+            ):
+                years[end] = balance_currency if balance_currency == income_currency else None
+        except InvalidDeliveryError:
+            continue
+    return years
 
 
 # --- Gedeponeerde rapportages: mappingtabel per taxonomie --------------------------------

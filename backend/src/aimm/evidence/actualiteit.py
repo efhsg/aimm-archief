@@ -1,5 +1,5 @@
 """Periodedekking en actualiteit, uitsluitend uit lokaal vastgelegde zoekuitkomsten en de
-boekjaren uit ESEF; kwartalen worden hier ter plekke berekend en nooit opgeslagen."""
+boekjaren uit ESEF en EODHD; kwartalen worden hier ter plekke berekend en nooit opgeslagen."""
 
 import calendar as months
 from collections.abc import Iterable, Iterator, Mapping
@@ -116,7 +116,7 @@ def _add_months(day: date, count: int) -> date:
 def periods_until(
     calendar: Iterable[FiscalPeriod], reference: date, *, legacy: bool = False
 ) -> tuple[ReportPeriod, ...]:
-    """De boekjaren uit ESEF, doorgetrokken tot voorbij `reference`, elk met zijn kwartalen."""
+    """Boekjaren uit ESEF en EODHD, doorgetrokken tot voorbij `reference`, met kwartalen."""
     # legacy: de oude afleiding met vaste dagenlengte, om eerder vastgelegde grenzen te herkennen.
     years = [
         ReportPeriod(p.kind, p.label, p.start, p.end) for p in calendar if p.kind == "boekjaar"

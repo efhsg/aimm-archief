@@ -1035,6 +1035,13 @@ class PostgresEvidenceStore:
         ).scalar_one()
         return payload
 
+    def lock_delivery_publication(self, delivery_id: UUID) -> None:
+        """Serialiseer publicatie van fundamentals door import en snapshot."""
+        self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:delivery, 0))"),
+            {"delivery": str(delivery_id)},
+        )
+
     def delivery_published(self, delivery_id: UUID, normalization_version: int) -> bool:
         query = text(
             "SELECT EXISTS (SELECT 1 FROM evidence.imports WHERE delivery_id = :id "

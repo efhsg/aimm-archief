@@ -40,9 +40,8 @@ MAX_AGE: Mapping[StoredDataset, timedelta] = {
 
 # Verhoog bij een inhoudelijke wijziging van de normalisatie: bestaande ruwe leveringen
 # kunnen dan opnieuw genormaliseerd worden zonder nieuwe leveranciersrequest.
-# Versie 5 (spec 11): dividend in pence (GBX, GBp, ZAc) in de hoofdvaluta maal 0,01 en een
-# dividend zonder eigen valuta in noteringsvaluta maal koerseenheid.
-NORMALIZATION_VERSION = 5
+# Versie 6 (spec 50): valuta uit de eigen EODHD-rij per financieel bedrag.
+NORMALIZATION_VERSION = 6
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
 # Versie 8 (spec 41): betaalde rente buiten CFO uit ESEF.
 REPORT_NORMALIZATION_VERSION = 8
@@ -340,7 +339,7 @@ CompletenessOutcome = Literal["volledig", "onvolledig"]
 class PeriodRequirement:
     """Welke combinaties van periode of datum een begrip nodig heeft.
 
-    Aantallen tellen terug vanaf de peildatum over afgesloten boekjaren uit ESEF. Een reeks
+    Aantallen tellen terug vanaf de peildatum over afgesloten boekjaren uit ESEF en EODHD. Een reeks
     (koersen, dividenden) is één combinatie die het bereik tot de peildatum moet dekken:
     vanaf `series_from`, of `series_years` jaar terug.
     """
@@ -1248,9 +1247,8 @@ class ReportsStatus:
 
 
 # --- Boekjaren en bevestiging (F2.9) ----------------------------------------------------
-# Boekjaren komen uit de periodes van de ESEF-filings (`fiscal_years`), nooit uit
-# kalenderlabels van leveranciers. Kwartalen worden niet opgeslagen. De bevestiging zelf is
-# rekenkern (`completeness.py`).
+# ESEF-filings bepalen de boekjaren. Jaarsleutels uit EODHD vullen aan na het laatste
+# ESEF-boekjaar of als ESEF ontbreekt. Kwartalen worden ter plekke berekend.
 
 FISCAL_YEAR_DAYS = range(364, 372)  # 52 of 53 weken, of een kalenderjaar
 
@@ -1258,7 +1256,7 @@ FISCAL_YEAR_DAYS = range(364, 372)  # 52 of 53 weken, of een kalenderjaar
 @dataclass(frozen=True, slots=True)
 class FiscalPeriod:
     """Een boekjaar (of een kwartaal, alleen ter plekke berekend); begin en einde inclusief,
-    `source` noemt de filings waaruit het komt."""
+    `source` noemt de ESEF-filings of de EODHD-jaarsleutel."""
 
     kind: FinancialPeriodKind
     label: str
@@ -1368,6 +1366,7 @@ class Confirmation:
     ESEF-waarde telt: bij een herpresentatie alleen die over de laatste verslagperiode. Bij
     een conflict met een afwijkende documentwaarde staan ze er ook, voor een latere keuze;
     zijn ze niet eenduidig, dan is `counted` leeg.
+    `esef_precedes_eodhd` geeft aan wanneer een EODHD-keuze door ESEF vervalt.
 
     Bij `afgeleid` (esef-leidend-4) is `values` leeg: de waarde is nul, en `derived` zijn de
     bronwaarden waaruit die nul volgt: het jaaranker en de aanwezige EODHD-kwartalen. Bij een
@@ -1390,6 +1389,7 @@ class Confirmation:
     value: Decimal | None = None
     # De valuta van een afgeleide waarde: de rekenvaluta waarin haar bronnen tellen.
     currency: str | None = None
+    esef_precedes_eodhd: bool = False
 
     @property
     def automatic(self) -> bool:
@@ -1574,7 +1574,7 @@ class CurrentChoice:
     """De actuele keuze van één combinatie: de laatste niet-ingetrokken. `expired` als zij een
     inmiddels ingetrokken handmatige waarneming kiest, als haar periode niet meer gelijk is
     aan de actuele kalenderperiode met dezelfde soort en hetzelfde label, of als zij een bedrag
-    buiten de rekenvaluta kiest; dan telt zij niet."""
+    buiten de rekenvaluta kiest. Een EODHD-keuze vervalt ook als ESEF voorrang krijgt."""
 
     choice: Choice
     expired: bool
@@ -1592,8 +1592,9 @@ OverviewStatus = Literal["bevestigd", "conflict", "leidend", "één bron", "afge
 @dataclass(frozen=True, slots=True)
 class OverviewValue:
     """Eén actieve bronwaarde; `observation` alleen bij een documentwaarde. `choosable` zegt
-    of Evidence een keuze van haar accepteert: elke waarde bij een conflict, bij één bron
-    alleen een documentwaarde, bij een controleblokkade alleen een documentwaarde."""
+    of Evidence een keuze van haar accepteert. Bij een conflict is EODHD te kiezen zolang
+    ESEF geen voorrang heeft. Bij één bron of een controleblokkade is alleen een
+    documentwaarde te kiezen."""
 
     value: SourceValue
     observation: ManualObservation | None
@@ -1712,8 +1713,8 @@ class SourceListings:
     """Per bronsoort de notering waarvan Evidence de actuele waarden leest; None als het
     effect voor die bron geen geldige identifier heeft. Welke notering bij een bron hoort,
     bepaalt de aanroeper. `currency` en `quote_unit` zijn valuta en koerseenheid van precies
-    die slotkoersnotering (de noteringsvaluta); de rekenvaluta leidt Evidence zelf af uit de
-    ESEF-notering (`Evidence.calculation_currency`)."""
+    die slotkoersnotering (de noteringsvaluta); Evidence leidt de rekenvaluta af uit de bron
+    van het nieuwste boekjaar (`Evidence.calculation_currency`)."""
 
     esef: UUID | None
     eodhd: UUID | None
@@ -1787,9 +1788,9 @@ class SourceRule:
 @dataclass(frozen=True, slots=True)
 class CalculationCurrency:
     """De rekenvaluta van een dossier (besluit valuta): de valuta van het geconsolideerde
-    balanstotaal en jaarresultaat in de ESEF-filing van het nieuwste boekjaar op de peildatum.
+    balanstotaal en jaarresultaat uit de bron van het nieuwste boekjaar op de peildatum.
     `currency` is None als die ongelijk zijn of het bewijs ontbreekt (onbekend); `year` is het
-    label van dat boekjaar, None zonder ESEF-boekjaar."""
+    label van dat boekjaar, None zonder boekjaar met een bepaling uit ESEF of EODHD."""
 
     currency: str | None
     year: str | None

@@ -117,11 +117,12 @@ def test_selectie_op_publicatiedag_dan_vastlegmoment_en_intrekking() -> None:
 
 @pytest.mark.parametrize(
     "fields, reason",
-    # Zonder ESEF-notering is de rekenvaluta onbekend: geen begrip per valuta (spec 11).
+    # Zonder boekjaar uit ESEF of EODHD is de rekenvaluta onbekend.
     [({"validity": "onderneming"}, "Geldigheid"), ({}, "Rekenvaluta onbekend")],
 )
 def test_ongeldige_marktwaarneming_schrijft_niets(fields: dict[str, Any], reason: str) -> None:
     store = Mock(spec=PostgresEvidenceStore)
+    store.last_import.return_value = None
     store.latest_close.return_value = (uuid4(), Mock(currency="EUR"))
     evidence = Evidence(store, Mock())
     observation = ObservationInput(

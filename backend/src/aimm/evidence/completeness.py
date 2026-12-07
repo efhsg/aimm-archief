@@ -9,7 +9,7 @@ combinatie zonder status beschikbaar heeft geen waarde.
 met een expliciete periodekoppeling.
 
 `confirm` (F2.9) geeft per begrip en periode of ESEF, EODHD en handmatige waarnemingen met
-een documentvindplaats dezelfde waarde geven, via de boekjaren uit ESEF; ook dat is
+een documentvindplaats dezelfde waarde geven, via de boekjaren uit ESEF en EODHD; ook dat is
 rekenkern en kiest niets. EODHD koppelt aan een boekjaar via de enige EODHD-sleutel van
 dezelfde soort binnen 7 dagen van zijn einde.
 
@@ -201,7 +201,7 @@ def _closed(
         return (), None
     closed = _closed_periods(calendar, kind, reference_date)
     gap = (
-        f"boekjaren uit ESEF: {len(closed)} afgesloten {kind}perioden vóór "
+        f"boekjaren uit ESEF of EODHD: {len(closed)} afgesloten {kind}perioden vóór "
         f"{reference_date}, nodig {count}"
         if len(closed) < count
         else None
@@ -530,10 +530,11 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     filing_ends: Mapping[str, date] | None = None,
     *,
     currency: str | None = None,
+    calculation_source: str = "ESEF",
 ) -> ConfirmationResult:
     """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
 
-    `calendar` zijn de boekjaren uit ESEF. EODHD koppelt op het einde van een boekjaar
+    `calendar` zijn de boekjaren uit ESEF en EODHD. EODHD koppelt op het einde van een boekjaar
     (`_eodhd_links`). ESEF koppelt op de echte datums: een stroom aan het boekjaar met precies
     dezelfde begin- en einddatum, een stand aan het einde van een boekjaar. Een handmatige
     waarneming (`manual`, bronsoort document) koppelt ook op de echte datums: een stroom aan
@@ -582,7 +583,9 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
             groups.setdefault((observation.concept, target), []).append(value)
     order = sorted(groups, key=_combination_order)
     confirmations = [
-        _in_currency(concept, target, groups[concept, target], checks, ends, currency)
+        _in_currency(
+            concept, target, groups[concept, target], checks, ends, currency, calculation_source
+        )
         for concept, target in order
     ]
     return ConfirmationResult(tuple(confirmations), tuple(sorted(uncoupled, key=_value_order)))
@@ -595,37 +598,55 @@ def _in_currency(  # noqa: PLR0913, PLR0917 — de invoer van `_confirmation` pl
     checks: tuple[FilingCheck, ...],
     filing_ends: Mapping[str, date],
     currency: str | None,
+    calculation_source: str,
 ) -> Confirmation:
     """`_confirmation` over de bronwaarden in de rekenvaluta als die er zijn; anders over
     alle, zodat de volledigheid "valuta X, rekenvaluta Y" meldt."""
+    monetary = in_calculation_currency(_CONCEPTS[concept])
     valid = [v for v in values if v.observation.currency == currency]
-    if (
-        currency is None
-        or not in_calculation_currency(_CONCEPTS[concept])
-        or len(valid) in {0, len(values)}
-    ):
-        return _confirmation(concept, target, values, checks, filing_ends)
-    found = _confirmation(concept, target, valid, checks, filing_ends)
-    left_out = "; ".join(
-        f"{v.source} {_show(v)} telt niet: valuta {v.observation.currency}, rekenvaluta {currency}"
-        for v in values
-        if v not in valid
+    keep_esef = (
+        monetary
+        and calculation_source == "EODHD"
+        and any(v.source == "esef" for v in values)
+        and all(v.source != "esef" for v in valid)
     )
-    return replace(found, notice="; ".join(n for n in (found.notice, left_out) if n))
+    if keep_esef:
+        # Een nieuwe EODHD-rekenvaluta maakt een oudere EODHD-waarde niet leidend boven ESEF.
+        valid = [v for v in valid if v.source == "document"]
+    if currency is None or not monetary or len(valid) in {0, len(values)}:
+        found = _confirmation(concept, target, values, checks, filing_ends)
+    else:
+        found = _confirmation(concept, target, valid, checks, filing_ends)
+        left_out = "; ".join(
+            f"{v.source} {_show(v)} telt niet: valuta {v.observation.currency}, "
+            f"rekenvaluta {currency}"
+            for v in values
+            if v not in valid
+        )
+        found = replace(found, notice="; ".join(n for n in (found.notice, left_out) if n))
+    if keep_esef or (monetary and _usable_esef(found, currency)):
+        return replace(found, esef_precedes_eodhd=True)
+    return found
 
 
-EODHD_KEY_DAYS = 7  # een boekjaar van 52 of 53 weken eindigt hooguit 7 dagen van 31 december
+def _usable_esef(confirmation: Confirmation, currency: str | None) -> bool:
+    # Een documentconflict blijft staan. Valideer hier alleen de eenduidige ESEF-waarde.
+    if not confirmation.counted or confirmation.blocked is not None:
+        return False
+    problems, _, _ = _taken_problems(
+        _confirmed_value(confirmation), {}, (), confirmation.checks, currency
+    )
+    return problems == []
+
+
+EODHD_KEY_DAYS = 7  # marge tussen werkelijk jaareinde en de kalenderdatum van EODHD
 
 
 def _eodhd_links(
     calendar: tuple[FiscalPeriod, ...], values: tuple[SourceValue, ...]
 ) -> list[PeriodLink]:
-    """De EODHD-koppelingen van de boekjaren uit ESEF, op de einddatum.
-
-    Een boekjaar krijgt de EODHD-sleutel van dezelfde soort uit `values` die hooguit
-    `EODHD_KEY_DAYS` dagen van zijn einde ligt, alleen als precies één sleutel zo dichtbij
-    ligt en die sleutel bij geen ander boekjaar past. Er wordt niets opgeslagen.
-    """
+    """Een EODHD-boekjaar koppelt op zijn eigen sleutel. Voor ESEF mag de sleutel hooguit
+    7 dagen van het einde liggen. De koppeling moet aan beide kanten eenduidig zijn."""
     keys = {
         (v.observation.period_kind, v.observation.provider_key)
         for v in values
@@ -635,7 +656,8 @@ def _eodhd_links(
         p.period: [
             (kind, key)
             for kind, key in keys
-            if kind == p.kind and abs((key - p.end).days) <= EODHD_KEY_DAYS
+            if kind == p.kind
+            and abs((key - p.end).days) <= (0 if p.source.startswith("EODHD:") else EODHD_KEY_DAYS)
         ]
         for p in calendar
     }
@@ -844,6 +866,7 @@ def current_choices(
     calendar: Iterable[FiscalPeriod],
     *,
     currency: str | None = None,
+    confirmations: Iterable[Confirmation] = (),
 ) -> dict[CombinationKey, CurrentChoice]:
     """Per combinatie de laatste niet-ingetrokken keuze; `choices` staat oudste eerst.
 
@@ -851,10 +874,12 @@ def current_choices(
     waarneming kiest, als de actuele kalender geen periode met haar soort en label heeft
     met hetzelfde einde en, bij een stroom, hetzelfde begin, of als zij een bedrag in een
     andere valuta dan de bekende rekenvaluta `currency` kiest (besluit valuta, punt 2); dan
-    beslissen de bronwaarden weer. Een eerdere keuze neemt haar plaats niet in.
+    beslissen de bronwaarden weer. Ook een EODHD-keuze waar ESEF voorrang krijgt vervalt.
+    Een eerdere keuze neemt haar plaats niet in.
     """
     withdrawn = {str(o.id) for o in manual if o.withdrawn_at is not None}
     periods = {(p.kind, p.label): p for p in calendar}
+    esef_priority = {(c.concept, _target(c)) for c in confirmations if c.esef_precedes_eodhd}
     current: dict[CombinationKey, Choice] = {}
     for choice in choices:
         if choice.withdrawn_at is None:
@@ -862,6 +887,8 @@ def current_choices(
 
     def expired(choice: Choice) -> bool:
         if choice.source == "document" and choice.origin in withdrawn:
+            return True
+        if choice.source == "eodhd" and (choice.concept, choice.target) in esef_priority:
             return True
         if currency is not None and choice.unit == "bedrag" and choice.currency != currency:
             return True
@@ -1920,11 +1947,12 @@ def _foreign_choice(current: CurrentChoice | None, currency: str | None) -> str 
 
 def choosable(confirmation: Confirmation, source: SourceKind) -> bool:
     """Accepteert Evidence een keuze van een waarde van `source` in deze bevestiging: bij
-    een conflict elke waarde, bij één bron alleen een documentwaarde; bij een
-    controleblokkade alleen een documentwaarde. Het overzicht en de keuzeroute gebruiken
-    allebei deze regel.
+    een conflict de bronnen die mogen meetellen; bij één bron of een controleblokkade
+    alleen een documentwaarde. Het overzicht en de keuzeroute gebruiken allebei deze regel.
     """
     if confirmation.blocked is not None and source != "document":
+        return False
+    if confirmation.esef_precedes_eodhd and source == "eodhd":
         return False
     return confirmation.status == "conflict" or (
         confirmation.status == "één bron" and source == "document"

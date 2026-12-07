@@ -402,8 +402,11 @@ export function SecurityConfirmation({ securityId, identity = "", visit = 0, wit
   const unit = units.size === 1 ? [...units][0] ?? null : null;
   const oldest = fiscalYears.at(-1)?.label;
   const newest = fiscalYears[0]?.label;
-  const confirmed = fiscalYears.length === 0 ? "Geen boekjaren uit ESEF" : fiscalYears.length === 1
-    ? `Boekjaar ${newest ?? ""} uit ESEF` : `Boekjaren ${oldest ?? ""}–${newest ?? ""} uit ESEF`;
+  const sources = ["ESEF", "EODHD"].filter((source) =>
+    fiscalYears.some((year) => year.source.startsWith(`${source}:`))
+  ).join(" en ");
+  const confirmed = fiscalYears.length === 0 ? "Geen boekjaren" : fiscalYears.length === 1
+    ? `Boekjaar ${newest ?? ""} uit ${sources}` : `Boekjaren ${oldest ?? ""}–${newest ?? ""} uit ${sources}`;
   const counted = groups.map((group) => group.count).join(" · ");
   return (
     <section aria-label="Bevestiging" className="card confirmation">
@@ -417,7 +420,7 @@ export function SecurityConfirmation({ securityId, identity = "", visit = 0, wit
       ))}
       {confirmation.gaps.length > 0 && (
         <div aria-label="Tekorten aan boekjaren">
-          <p>ESEF levert nog niet genoeg afgesloten boekjaren. Overige ontbrekende invoer blijft hieronder zichtbaar:</p>
+          <p>ESEF en EODHD leveren samen te weinig afgesloten boekjaren.</p>
           <ul>{confirmation.gaps.map((gap) => (
             <li key={gap.reason}>{gap.reason} ({gap.concepts.map((concept) => conceptName(concept) ?? concept).join(", ")})</li>
           ))}</ul>

@@ -112,7 +112,7 @@ def fundamentals_payload(years: list[str], quarters: list[str]) -> dict[str, Any
     def rows(keys: list[str], section: str) -> dict[str, object]:
         fields = [f for _, s, f in MAPPING if s == section] + list(UNMAPPED[section])
         return {
-            key: {"date": key}
+            key: {"date": key, "currency_symbol": "EUR"}
             | {f: "-1000.00" if f == "salePurchaseOfStock" else "1000.00" for f in fields}
             for key in keys
         }
@@ -162,6 +162,27 @@ def test_normalisatie_fundamentals_geeft_per_gemapt_veld_een_waarneming() -> Non
     assert {(f.unit, f.currency) for f in money} == {("bedrag", "EUR")}  # niet de notering
     shares = [f for f in financials if f.concept == "aandelen_uitstaand"]
     assert {(f.unit, f.currency, f.value) for f in shares} == {("aantal", None, Decimal(881000000))}
+
+
+def test_fundamentals_gebruikt_rijvaluta_en_slaat_een_rij_zonder_valuta_over() -> None:
+    payload = {
+        "General": {},
+        "Financials": {
+            "Income_Statement": {
+                "currency_symbol": "USD",
+                "yearly": {
+                    "2022-06-30": {"totalRevenue": "250", "currency_symbol": "GBP"},
+                    "2023-06-30": {"totalRevenue": "251"},
+                },
+            },
+        },
+    }
+
+    (revenue,) = normalize("fundamentals", json.dumps(payload), "USD").financials
+
+    assert (revenue.concept, revenue.provider_key, revenue.currency, revenue.value) == (
+        "netto_omzet", date(2022, 6, 30), "GBP", Decimal(250),
+    )  # fmt: skip
 
 
 def test_normalisatie_fundamentals_teken_decimalen_nul_en_leeg() -> None:

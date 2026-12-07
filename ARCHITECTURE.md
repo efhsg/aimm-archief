@@ -290,13 +290,17 @@ wijzigt, verhoogt dat getal, zoals `CATALOG_VERSION` bij de catalogus. Elke run 
 `aimm cijfers bijwerken` (in `release.sh`) leest elk document zonder run `gereed` onder beide.
 
 Boekjaren en bevestiging (F2.9, kalender-weg): er is geen opgeslagen kalender.
-`derive_fiscal_years` (puur) leidt de boekjaren af uit de periodes van de ESEF-filings in de
-actuele selectie, nooit uit kalenderlabels van leveranciers; bij afwijkende filings telt de
-nieuwste, met een melding in de bron. `Evidence.fiscal_years` leest ze per effect via de
-ESEF-notering die Application aanlevert. Kwartalen berekent `actualiteit` ter plekke voor
-actualiteit, rapporten zoeken en volgmoment; ze worden nooit opgeslagen.
+`derive_fiscal_years` (puur) gebruikt de periodes van de actuele ESEF-filings. Bij afwijkingen
+telt de nieuwste filing, met een melding in de bron. Een EODHD-jaarsleutel met balanstotaal,
+jaarresultaat en valuta in beide rijen telt zonder ESEF of meer dan 7 dagen na het nieuwste
+ESEF-jaareinde. De periode begint de dag na het vorige einde, voor de oudste de dag na
+dezelfde datum een jaar eerder. Een dubbel EODHD-label wordt het vorige label plus één.
+`Evidence.fiscal_years` leest de opgeslagen leveringen van de bronnoteringen die Application
+aanlevert. De bron van het nieuwste boekjaar tot en met de peildatum levert de twee bedragen
+waarvan de valuta gelijk moet zijn voor een bekende rekenvaluta. Kwartalen berekent
+`actualiteit` ter plekke voor actualiteit, rapporten zoeken en volgmoment.
 `completeness.confirm` (rekenkern) koppelt de actuele EODHD- en ESEF-waarnemingen aan die
-boekjaren (EODHD op het einde, hooguit 7 dagen verschil) en geeft per begrip en periode conflict, leidend, bevestigd of één bron; niets
+boekjaren (EODHD op de eigen jaarsleutel, bij ESEF hooguit 7 dagen verschil) en geeft per begrip en periode conflict, leidend, bevestigd of één bron; niets
 wordt gekozen of opgeslagen. Application kiest de notering per bron zoals bij de import en geeft
 die als `SourceListings` (alleen ID's) door; Evidence leest zelf de ESEF- en EODHD-waarden en
 leidt de bevestiging naast de keuzes op één plek af (`Evidence.confirmation`). Keuze,
@@ -316,7 +320,9 @@ Keuze en snapshot (F2.9): `Evidence.record_choice` is de enige plek waar gekozen
 keuze (`evidence.choices`, intrekken in `evidence.choice_withdrawals`) bewaart de gekozen
 waarde zelf. `Evidence.make_snapshot` leest keuzes en bevestiging, bepaalt met de rekenkern
 (`current_choices`, `snapshot_values`, `check_completeness`) wat het opneemt en schrijft
-alleen het snapshot (`evidence.snapshots`, als JSON met een vingerafdruk van de inhoud).
+het snapshot (`evidence.snapshots`, als JSON met een vingerafdruk van de inhoud). Het
+normaliseert oudere EODHD-fundamentals eerst opnieuw uit de opgeslagen levering, zodat ieder
+bedrag de valuta van zijn eigen rij draagt.
 Alle drie zijn alleen toevoegen.
 Bevestiging in het dossier (F2.9): de HTTP-routes `GET /confirmation`, `POST /observations`,
 `POST /observations/{id}/withdrawal`, `POST /choices` en `POST /choices/{id}/withdrawal`

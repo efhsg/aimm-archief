@@ -70,7 +70,10 @@ teksten uit punt 4 zeggen hetzelfde als de code; een lezer ziet bij `derive_fisc
 
 - Een aandeel waarvan het nieuwste ESEF-boekjaar ook het nieuwste EODHD-jaar is, zoals Ahold, houdt dezelfde
   boekjaren, rekenvaluta en snapshotwaarden.
-- EODHD vervangt nooit een ESEF-boekjaar of een ESEF-waarde.
+- Een ESEF-boekjaar houdt zijn bron. Een bruikbare ESEF-waarde houdt voorrang boven EODHD.
+  Bij rekenvaluta uit ESEF geldt het bestaande valutabesluit: valt een ESEF-bedrag buiten de rekenvaluta,
+  dan kan een EODHD-bedrag in de rekenvaluta meetellen volgens de bestaande bronregel.
+  Bij rekenvaluta uit EODHD mag die nieuwe rekenvaluta geen aanwezig ESEF-bedrag door een EODHD-bedrag verdringen.
 - Geen databasemigratie, geen wijziging aan de catalogus, geen nieuw scherm.
 - ESEF-boekjaren houden hun label.
 

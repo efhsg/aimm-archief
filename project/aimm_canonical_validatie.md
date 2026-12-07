@@ -97,7 +97,7 @@ leggen de bronbevindingen vast.
 | Onderneming, effect, notering (naam, ISIN, beurs, ticker, noteringsvaluta) | Actueel | Tekst; ISO 4217 | E (`General`, symbollijst) + controle |
 | Leverancierscode per notering (`AD.AS`) | Actueel, met geldigheid | Tekst | E |
 | Rapportagevaluta en verslaggevingsstandaard (EUR, IFRS-EU verwacht) | Per boekjaar | ISO 4217; tekst | D |
-| Boekjaren: begin- en einddatum, aantal weken (52/53) | Per boekjaar in de lijst | Datums; weken | ESEF: de periodes van de filings, nooit kalenderlabels van leveranciers (EODHD geeft alleen de maand; `filing_date` bevatte tot medio 2023 de echte einddatum, daarna niet). Kwartalen worden niet opgeslagen; actualiteit, rapporten zoeken en volgmoment berekenen ze ter plekke uit het boekjaar |
+| Boekjaren: begin- en einddatum, aantal weken (52/53) | Per boekjaar in de lijst | Datums; weken | ESEF-filings bepalen de periodes. Een EODHD-jaarsleutel met een balanstotaal en jaarresultaat, elk met rijvaluta, telt zonder ESEF of meer dan 7 dagen na het nieuwste ESEF-jaareinde. Kwartalen worden ter plekke berekend |
 
 ### Resultatenrekening (5 boekjaren)
 
@@ -353,7 +353,7 @@ de twee voorbereide eigenaarcontroles staan in het uitvoeringsverslag.
 ### Eenheden en valuta
 
 - Bedragen in volle euro's [obs]. Bijlage A rekent in miljoenen gedeeld door miljoenen aandelen. Voorstel: opslaan in volle eenheden met expliciete eenheid en valuta; schaal pas om aan de rekengrens, aan beide kanten gelijk.
-- Alles van Ahold is EUR [obs]: `currency_symbol`, `CurrencyCode`, symbollijst en alle 20 dividenden. Koersen hebben geen valutaveld en `Earnings` heeft `currency: null` [obs]. Elke waarneming legt haar valuta vast; ontbreekt die, dan komt hij uit een expliciete bron (notering of overzicht), nooit uit een standaard. `aim_old` viel stil terug op `USD` [old]; niet overnemen.
+- Alles van Ahold is EUR [obs]: `currency_symbol`, `CurrencyCode`, symbollijst en alle 20 dividenden. Koersen hebben geen valutaveld en `Earnings` heeft `currency: null` [obs]. Elke waarneming legt haar valuta vast; financiële bedragen van EODHD gebruiken de valuta van hun rij. Een rij zonder valuta levert geen bedrag. `aim_old` viel stil terug op `USD` [old]; niet overnemen.
 - De pence/pond-valkuil van de LSE [doc] laat zien waarom een valutacontrole per waarneming nodig is.
 - Percentages worden intern fracties (A.2). `PercentInstitutions` (58,78) is een percentage, `DividendYield` (0,0381) een fractie [obs]: de eenheid wordt per veld vastgelegd, niet per leverancier.
 
@@ -365,13 +365,14 @@ noteert in Amsterdam in EUR; met vast EUR telde geen enkele verplichte waarde. U
 
 | Valuta | Hoort bij | Bron | Geldt voor |
 |---|---|---|---|
-| Rapportagevaluta | onderneming, per boekjaar | ESEF-filing; zonder ESEF onbekend | wat een jaarcijfer is |
-| Rekenvaluta | dossier, vastgelegd in het snapshot | valuta van geconsolideerd balanstotaal en jaarresultaat (ESEF, zonder dimensies) van het nieuwste boekjaar op de peildatum; ongelijk of zonder bewijs onbekend | ondernemingsbedragen, marktbegrippen, analyse en rapport |
+| Rapportagevaluta | onderneming, per boekjaar | ESEF-filing of, voor een EODHD-boekjaar, de eigen EODHD-rij | wat een jaarcijfer is |
+| Rekenvaluta | dossier, vastgelegd in het snapshot | valuta van balanstotaal en jaarresultaat van het nieuwste boekjaar tot en met de peildatum, uit ESEF (geconsolideerd en zonder dimensies) of uit de twee EODHD-jaarrijen die het boekjaar bepalen. EODHD bepaalt een boekjaar zonder ESEF of meer dan 7 dagen na het nieuwste ESEF-jaareinde. Ongelijke valuta of ontbrekend bewijs geeft onbekend | ondernemingsbedragen, marktbegrippen, analyse en rapport |
 | Noteringsvaluta | notering, met koerseenheid (pence) | de notering | koersen |
 
 1. Elke waarde draagt haar valuta (zie boven); er is geen standaardvaluta.
 2. Een ondernemingsbedrag in een andere valuta dan de rekenvaluta telt niet; is de rekenvaluta onbekend, dan telt
    geen bedrag. Bevestiging meldt het en de combinatie valt terug op een bron in de rekenvaluta, of meldt wat ontbreekt.
+   Bij een rekenvaluta uit EODHD houdt een aanwezige ESEF-waarde voorrang boven EODHD.
 3. Alleen koersen worden omgerekend; een dividend alleen voor het rendement op P0, met exact de wisselkoers van P0.
    Een koers wordt koers × koerseenheid × wisselkoers van haar handelsdag (EODHD
    `{noteringsvaluta}{rekenvaluta}.FOREX`, uit het snapshot). Een dividend in een subeenheid (`GBX`, `GBp`,
@@ -387,7 +388,7 @@ gat zien; omrekenen met jaargemiddelde koersen is een later catalogusbegrip, all
 ### Boekjaren en verslagperioden
 
 - **Belangrijkste risico, bevestigd.** Ahold werkt met boekjaren van 52/53 weken. 2026 is een jaar van 53 weken [pers]. De oude `filing_date`-waarden tonen de echte einddatums: boekjaar 2020 eindigde op 3 januari 2021, 2015 op 3 januari 2016, 2019 op 29 december 2019 [obs].
-- EODHD zet alle perioden op kalenderdatums (`2025-12-31`, `2026-06-30`). Vanaf Q3 2023 is de echte einddatum nergens meer in de levering te vinden [obs]. Boekjaren komen dus uit de periodes van de ESEF-filing, nooit uit kalenderlabels van leveranciers. Een EODHD-sleutel koppelt aan het boekjaar dat hooguit 7 dagen eerder of later eindigt, als precies één sleutel zo dichtbij ligt. Wijken twee filings af over hetzelfde jaar, dan telt de nieuwste filing, met een melding in de bron van het boekjaar (kalender-weg, 1 december 2026).
+- ESEF geeft de werkelijke periodes. Bij afwijkende filings over hetzelfde jaar telt de nieuwste en noemt de bron de afwijking. EODHD geeft kalenderdatums (`2025-12-31`, `2026-06-30`). Een jaarsleutel van EODHD telt als boekjaareinde als `totalAssets` en `netIncome` er beide een waarde en rijvaluta hebben en er geen ESEF-boekjaar is of de sleutel meer dan 7 dagen na het nieuwste ESEF-jaareinde ligt. Het EODHD-boekjaar begint direct na het vorige boekjaar. Het oudste begint de dag na dezelfde datum een jaar eerder. Bij een dubbel label krijgt het EODHD-boekjaar het vorige label plus één. De bron noemt EODHD en de jaarsleutel. Voor een bestaand ESEF-boekjaar koppelt EODHD een eenduidige sleutel binnen 7 dagen aan de periode voor de bevestiging.
 - `aim_old` leidde boekjaar en kwartaal af uit kalenderjaar en -maand [old]. Voor Ahold wordt boekjaar 2020 dan 2021. Niet overnemen.
 - **Kwartalen zijn niet overal betrouwbaar** [obs]. De vier kwartalen tellen exact op tot het jaar voor omzet 2022–2025 (2021: 1 mln verschil). Maar: 2019 telt op tot 68.152 tegenover 66.260 voor het jaar. In 2019 verschuift `filing_date` een kwartaal ten opzichte van de sleutel (`2019-06-30` → `2019-09-29`). Q2 en Q3 2020 hebben precies dezelfde omzet (17.826), net als Q4 2024 en Q1 2025 (23.276). Bij capex 2025 staan twee kwartalen op `"0"`, terwijl het jaar 2.564 is. Betaald dividend 2023 telt per kwartaal op tot 1.618, tegenover 1.044 voor het jaar.
 - Gevolg: sinds kalender-weg (1 december 2026) vraagt de catalogus geen kwartalen en koppelen EODHD-kwartaalwaarden niet. Jaarsom en kwartaalcontrole R3 zijn vervallen. Of Q4 gerapporteerd of afgeleid is (jaar min negen maanden), is uit de levering niet vast te stellen.
@@ -430,8 +431,8 @@ Securities-model mag na deze validatie worden vervangen
 5. **Verslagperiode.** Onderneming, boekjaarlabel, soort (jaar, kwartaal, halfjaar,
    cumulatief), begin, einde, aantal weken en de bron. Een standmoment (balansultimo,
    peildatum) is een datum, geen periode. Sinds kalender-weg (1 december 2026) slaat
-   Evidence geen kalender op: de boekjaren komen uit de periodes van de ESEF-filings in de
-   actuele selectie, met de filings als bron. Kwartalen worden alleen ter plekke berekend.
+   Evidence geen kalender op. De actuele ESEF-filings bepalen de periodes, aangevuld met
+   EODHD-jaareinden volgens §Boekjaren en verslagperioden. Kwartalen worden alleen ter plekke berekend.
 6. **Begrip.** Eén catalogus, gevuld uit de lijst in deel 2: sleutel, definitie,
    soort (stroom over een periode, stand op een datum, per aandeel, aantal,
    verhouding), eenheidstype, toegestaan teken en tekenconventie, verwachte bron,
@@ -612,7 +613,7 @@ De controle leest de begrippen uit de ene catalogus (deel 4, punt 6). Er is geen
 eigen lijst. Per snapshot:
 
 1. Vouw elk begrip uit tot de vereiste combinaties van begrip en periode of datum,
-   met de periode-eis uit de catalogus en de boekjaren uit ESEF.
+   met de periode-eis uit de catalogus en de boekjaren uit ESEF en EODHD.
    Voorbeeld: omzet over vijf boekjaren is vijf jaarperioden.
 2. Geef elke combinatie één status: **beschikbaar** (precies één geldige gekozen
    waarneming met de juiste eenheid en valuta), **ontbrekend** (geen waarneming),
@@ -624,8 +625,10 @@ eigen lijst. Per snapshot:
    de dekking van aanvullende combinaties.
 4. Bewaar de uitkomst bij het snapshot, met de catalogusversie. Sinds F2.9 staat die in
    `evidence.snapshots` (kolom `completeness`, met `catalog_version` en `outcome`); de
-   opgenomen waarden gaan als gekozen waarnemingen de controle in. Boekjaren die ESEF
-   voor de peildatum nog mist, zijn ontbrekend.
+   opgenomen waarden gaan als gekozen waarnemingen de controle in. EODHD vult boekjaren
+   aan zonder ESEF of meer dan 7 dagen na het nieuwste ESEF-jaareinde, volgens
+   [Boekjaren en verslagperioden](#boekjaren-en-verslagperioden). Een vereist boekjaar
+   waarvoor beide bronnen ontbreken, blijft een tekort.
 5. Sinds ESEF leidend (`esef-leidend-1`) telt een opgenomen ESEF-waarde via haar eigen
    bronregel, ook bij verwachte bron D of E→D; een gerapporteerde ESEF-nul is geen
    leveranciersnul. Een combinatie zonder opgenomen waarde met een onopgelost conflict is

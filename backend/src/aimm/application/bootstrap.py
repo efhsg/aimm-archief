@@ -24,7 +24,7 @@ from aimm.application.adapters.marktimports import PostgresMarktImports
 from aimm.application.config import AiSettings, EodhdSettings, Settings
 from aimm.application.eerste_analyse import EersteAnalyseHerstel
 from aimm.application.marktgegevens import MarktBronnen, MarktImportHerstel
-from aimm.application.use_cases import Dossier, FigureRunRecovery, esef_listing
+from aimm.application.use_cases import Dossier, FigureRunRecovery, _source_listings
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.equity_intelligence.adapters.postgres import PostgresEquityIntelligenceStore
@@ -59,7 +59,7 @@ from aimm.evidence.api import (
     WebSource,
     concepts,
 )
-from aimm.evidence.contracts import ImportBusyError, PeriodRequirement
+from aimm.evidence.contracts import ImportBusyError, PeriodRequirement, SourceListings
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
 from aimm.securities.api import Securities
 
@@ -124,13 +124,12 @@ def instrument_search(settings: EodhdSettings | None) -> SearchPort | None:
     return EodhdClient(settings.api_key.get_secret_value(), settings.base_url)
 
 
-def _esef_listing(session: Session) -> Callable[[UUID], UUID | None]:
-    """De ESEF-notering van een effect in dezelfde sessie: Evidence leidt daar de boekjaren
-    uit af."""
+def _evidence_listings(session: Session) -> Callable[[UUID], SourceListings]:
+    """De bronnoteringen van een effect in dezelfde sessie als Evidence."""
 
-    def find(security_id: UUID) -> UUID | None:
+    def find(security_id: UUID) -> SourceListings:
         security = Securities(PostgresSecuritiesStore(session)).get_security(security_id)
-        return esef_listing(security, datetime.now(UTC))
+        return _source_listings(security, datetime.now(UTC), strict=False)
 
     return find
 
@@ -262,7 +261,7 @@ class Runtime:
             yield Evidence(
                 PostgresEvidenceStore(session),
                 self._documents,
-                _esef_listing(session),
+                _evidence_listings(session),
                 VERPLICHTING,
                 GELEZEN,
             )
@@ -288,7 +287,7 @@ class Runtime:
                 Evidence(
                     PostgresEvidenceStore(session),
                     self._documents,
-                    _esef_listing(session),
+                    _evidence_listings(session),
                     VERPLICHTING,
                     GELEZEN,
                 ),

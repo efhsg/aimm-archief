@@ -38,7 +38,7 @@ export type TodoPoint = {
   key: string; part: Part; what: string; mono: boolean; status: string; reason: string; link?: false;
   concept?: string; periods?: string[];
 };
-// Wat Bevestiging nu ziet, voor Dekking: de boekjaren uit ESEF en per combinatie of de
+// Wat Bevestiging nu ziet, voor Dekking: de boekjaren uit ESEF en EODHD en per combinatie of de
 // waarde bruikbaar is of een keuze vraagt.
 export type CoverageYear = { label: string; start: string; end: string };
 export type CoverageFacts = {
@@ -497,7 +497,7 @@ function Coverage({ report }: { report: PartReport | undefined }) {
       <div className="card-h"><h3 id="coverage-heading">Dekking van de gegevens</h3>
         {total > 0 && <span className="muted">{usable} van {total} bruikbaar</span>}</div>
       <SourceGate card="Dekking" sources={[{ name: "Bevestiging", see: "Bevestiging", state }]} loading="Dekking laden…">
-        {() => total === 0 ? <div className="card-b"><p className="muted">Verschijnt zodra ESEF boekjaren levert.</p></div> : <>
+        {() => total === 0 ? <div className="card-b"><p className="muted">Importeer ESEF-rapportages of EODHD-fundamentals via <a href="#bedrijfsdata">Bedrijfsdata</a> om boekjaren te laden.</p></div> : <>
           <div className="table-box">
             <table className="table coverage" aria-label="Dekking van de gegevens">
               <thead><tr>

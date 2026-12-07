@@ -1441,7 +1441,7 @@ def _verkoopwaardering(
 
 def _volgmoment(ctx: _Context, *, kort: bool = False) -> str:
     kalender = ctx.invoer.kalender
-    kop = "geen boekjaren uit ESEF"
+    kop = "geen boekjaren uit ESEF of EODHD"
     if kalender:
         kandidaten = []
         for periode in periods_until(kalender, ctx.koersdatum + timedelta(days=366)):

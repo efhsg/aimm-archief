@@ -20,9 +20,9 @@ buiten een open transactie aan, tussen `start_extraction` en `record_extraction`
 `Evidence.search_passages` zoekt in die tekst met de zoekvector van PostgreSQL (migratie
 0016), zonder netwerk en zonder iets te wijzigen.
 
-Boekjaren (F2.9): `derive_fiscal_years` leidt ze af uit de periodes van de ESEF-filings in
-de actuele selectie; er is geen opgeslagen kalender. Kwartalen berekent `actualiteit` ter
-plekke.
+Boekjaren: `derive_fiscal_years` gebruikt de actuele ESEF-filings en vult uit de opgeslagen
+EODHD-jaarrijen aan na het laatste ESEF-boekjaar of als ESEF ontbreekt. Kwartalen berekent
+`actualiteit` ter plekke.
 
 Verwijderen (document-volledig-verwijderen): `Evidence.document_use` vergrendelt het document
 en zegt wat verwijderen meeneemt en wat het tegenhoudt; `Evidence.delete_document` wist het met
@@ -49,7 +49,8 @@ gelezen invoer.
 
 Keuze en snapshot (F2.9): `Evidence.record_choice` is de enige plek waar gekozen wordt; de
 keuze bewaart de gekozen waarde zelf. `Evidence.make_snapshot` leest keuzes en bevestiging,
-draait de volledigheidscontrole en schrijft alleen het snapshot; dezelfde inhoud geeft het
+draait de volledigheidscontrole en schrijft het snapshot. Het normaliseert verouderde
+EODHD-fundamentals eerst opnieuw uit de opgeslagen levering. Dezelfde inhoud geeft het
 bestaande snapshot terug.
 
 ESEF leidend (bronregel esef-leidend-4): bij het lezen draait Evidence op de opgeslagen
@@ -85,6 +86,7 @@ from aimm.evidence.actualiteit import (
 )
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_CONCEPTS, MARKET_KEYS
 from aimm.evidence.completeness import (
+    EODHD_KEY_DAYS,
     OPENING_CONCEPTS,
     UNKNOWN_CURRENCY,
     check_completeness,
@@ -259,6 +261,8 @@ from aimm.evidence.normalization import (
     EsefDebt,
     calculation_currencies,
     debt_parts,
+    eodhd_amount_currency,
+    eodhd_year_currencies,
     esef_debt_parts,
     gross_profit_checks,
     normalize,
@@ -407,6 +411,8 @@ class _EvidenceStore(Protocol):
     def delivery_payload(self, delivery_id: UUID) -> str:
         """De opgeslagen payload als JSON-tekst."""
         ...
+
+    def lock_delivery_publication(self, delivery_id: UUID) -> None: ...
 
     def delivery_published(self, delivery_id: UUID, normalization_version: int) -> bool:
         """Een geslaagde import heeft deze levering met deze normalisatieversie al gepubliceerd."""
@@ -1082,13 +1088,15 @@ def _same_figure(old: ManualObservation, new: ManualObservation) -> bool:
 
 
 def derive_fiscal_years(
-    financials: Iterable[FinancialObservation], filing_ends: Mapping[str, date]
+    financials: Iterable[FinancialObservation],
+    filing_ends: Mapping[str, date],
+    eodhd_year_ends: Iterable[date] = (),
 ) -> tuple[FiscalPeriod, ...]:
-    """De boekjaren uit de periodes van de ESEF-filings in de actuele selectie, chronologisch:
-    elke jaarstroom van 364 tot en met 371 dagen, met de filings die haar noemen (ook als
-    vergelijkende cijfers). Overlappen twee periodes of krijgen ze hetzelfde label, dan telt
-    die uit de nieuwste filing (het laatste periode-einde in `filing_ends`) en noemt de bron
-    de afwijking. Nooit uit kalenderlabels van een leverancier."""
+    """ESEF bepaalt de periode uit jaarstromen van 364 tot en met 371 dagen, ook vergelijkende.
+    Bij overlap of gelijk label gaat de nieuwste filing voor en noemt de bron de afwijking.
+    EODHD vult aan met jaarsleutels met bewijs in beide jaarstaten. Binnen 7 dagen kan een
+    kalenderdatum van EODHD hetzelfde boekjaar van 52 of 53 weken aanduiden. Daarom tellen
+    alleen jaarsleutels meer dan 7 dagen na het nieuwste ESEF-einde, of alle zonder ESEF."""
     found: dict[tuple[date, date], set[str]] = {}
     for financial in financials:
         start, end = financial.period_start, financial.provider_key
@@ -1114,7 +1122,7 @@ def derive_fiscal_years(
                 f"wijkt af van {start} t/m {end} uit {', '.join(sorted(found[start, end]))}; "
                 "de nieuwste filing telt"
             )
-    return tuple(
+    years = [
         FiscalPeriod(
             "boekjaar",
             _year_label(start, end),
@@ -1123,7 +1131,23 @@ def derive_fiscal_years(
             "; ".join(["ESEF: " + ", ".join(sorted(found[start, end])), *kept[start, end]]),
         )
         for start, end in sorted(kept)
-    )
+    ]
+    latest_esef = years[-1].end if years else None
+    labels = {year.label for year in years}
+    for end in sorted(set(eodhd_year_ends)):
+        if latest_esef is not None and (end - latest_esef).days <= EODHD_KEY_DAYS:
+            continue
+        previous = years[-1] if years else None
+        if previous is not None:
+            start = previous.end + timedelta(days=1)
+        else:
+            start = _years_back(end, 1) + timedelta(days=1) if end.year > 1 else date.min
+        label = _year_label(start, end)
+        if previous is not None and label in labels:
+            label = str(int(previous.label) + 1)
+        years.append(FiscalPeriod("boekjaar", label, start, end, f"EODHD: {end}"))
+        labels.add(label)
+    return tuple(years)
 
 
 SHARES_MARGIN_DAYS = 120
@@ -1418,6 +1442,8 @@ def _refusal(confirmation: Confirmation, source: SourceKind, where: str) -> str:
     if confirmation.status == "leidend":
         name = _SOURCE_NAMES[confirmation.values[0].source]
         return f"{where} is leidend: de {name}-waarde telt automatisch; geen keuze nodig"
+    if confirmation.esef_precedes_eodhd and source == "eodhd":
+        return f"ESEF heeft voorrang voor {where}; kies tussen ESEF en het document"
     return (
         f"Een waarde van alleen {_SOURCE_NAMES[source]} is niet te kiezen ({where}: één bron); "
         "leg eerst een waarneming met documentvindplaats vast"
@@ -1854,7 +1880,7 @@ class _Inputs:
     manual: tuple[ManualObservation, ...]
     choices: tuple[Choice, ...]
     current: dict[CombinationKey, CurrentChoice]
-    filing_ends: dict[str, date]
+    confirmation: ConfirmationResult
     calculation: CalculationCurrency
     debt: dict[tuple[str, date], tuple[Decimal | None, ...]]
     esef_debt: dict[date, dict[str, EsefDebt]]
@@ -1862,16 +1888,8 @@ class _Inputs:
     def sources(self) -> ConfirmationResult:
         """De bevestiging uit de bronnen, met de toets van het schuldtotaal en de afleiding
         van bruto schuld zonder leases."""
-        confirmed = confirm(
-            self.calendar,
-            self.values,
-            self.manual,
-            self.checks,
-            self.filing_ends,
-            currency=self.calculation.currency,
-        )
         confirmed = with_esef_debt_total(
-            confirmed,
+            self.confirmation,
             self.current,
             self.calendar,
             debt=self.debt,
@@ -1936,7 +1954,7 @@ class Evidence:
         self,
         store: _EvidenceStore,
         files: _DocumentFiles,
-        esef_listing: Callable[[UUID], UUID | None] | None = None,
+        source_listings: Callable[[UUID], SourceListings] | None = None,
         obligations: Mapping[str, PeriodRequirement] | None = None,
         read: frozenset[str] = frozenset(),
     ) -> None:
@@ -1945,20 +1963,19 @@ class Evidence:
         samenstelling leidt beide af uit de leesbehoefte (spec 41)."""
         self._store = store
         self._files = files
-        self._esef_listing = esef_listing
+        self._source_listings = source_listings
         self._obligations: Mapping[str, PeriodRequirement] = obligations or {}
         self._gelezen = read
 
     def fiscal_years(self, security_id: UUID) -> tuple[FiscalPeriod, ...]:
-        """De boekjaren van het effect uit zijn ESEF-filings (`derive_fiscal_years`); leeg
-        zonder ESEF-notering. Alleen lokaal lezen."""
-        if self._esef_listing is None:
-            raise RuntimeError("ESEF-notering niet aangesloten")
-        listing = self._esef_listing(security_id)
-        if listing is None:
-            return ()
-        esef = self.reports(listing, "esef")
-        return derive_fiscal_years(esef.financials, _filing_ends(esef))
+        """De boekjaren uit opgeslagen ESEF-filings en aanvullende EODHD-jaarrijen."""
+        _, _, _, calendar = self._fiscal_inputs(self._listings_for(security_id))
+        return calendar
+
+    def _listings_for(self, security_id: UUID) -> SourceListings:
+        if self._source_listings is None:
+            raise RuntimeError("Bronnoteringen niet aangesloten")
+        return self._source_listings(security_id)
 
     def document_actualiteit(self, security_id: UUID, reference_date: date) -> DocumentActualiteit:
         """Lees de actualiteit zonder netwerk."""
@@ -2219,11 +2236,13 @@ class Evidence:
         checked = _check_observation(observation)
         if checked.concept in MARKET_KEYS:
             return self._record_market(company_id, security_id, observation, checked, now, listings)
-        calendar = self.fiscal_years(security_id)
+        esef, fundamentals, _, calendar = self._fiscal_inputs(
+            listings if listings is not None else self._listings_for(security_id)
+        )
         period = next((p for p in calendar if p.label == observation.period), None)
         if period is None:
             raise InvalidObservationError(
-                f"Periode {observation.period!r} is geen boekjaar uit ESEF"
+                f"Periode {observation.period!r} is geen boekjaar uit ESEF of EODHD"
             )
         document = self._store.lock_document(security_id, observation.document_id, exclusive=False)
         if document is None:
@@ -2245,7 +2264,7 @@ class Evidence:
             if observation.corrects is None or listings is None
             else _disputed(
                 calendar,
-                self._source_values(listings, now),
+                self._source_values(esef, fundamentals),
                 checked.concept,
                 period,
                 observation.corrects,
@@ -2630,7 +2649,9 @@ class Evidence:
         state = self._read(company_id, listings, now)
         period = next((p for p in state.calendar if p.label == choice.period), None)
         if period is None:
-            raise InvalidChoiceError(f"Periode {choice.period!r} is geen boekjaar uit ESEF")
+            raise InvalidChoiceError(
+                f"Periode {choice.period!r} is geen boekjaar uit ESEF of EODHD"
+            )
         chosen = _chosen(state.confirmed().confirmations, choice, period)
         observation = chosen.observation
         return self._store.add_choice(
@@ -2706,40 +2727,102 @@ class Evidence:
                 if o.concept not in MARKET_KEYS
             )
         choices = tuple(self._store.choices(company_id))
-        esef = None if listings.esef is None else self.reports(listings.esef, "esef")
+        esef, fundamentals, eodhd_years, calendar = self._fiscal_inputs(listings)
         filing_ends = {} if esef is None else _filing_ends(esef)
-        calendar = () if esef is None else derive_fiscal_years(esef.financials, filing_ends)
-        values = tuple(self._source_values(listings, now, esef))
-        calculation = self._calculation(esef, calendar, day or now.date())
+        values = tuple(self._source_values(esef, fundamentals))
+        calculation = self._calculation(esef, calendar, eodhd_years, day or now.date())
         checks, esef_debt = self._filing_evidence(esef)
+        confirmation = confirm(
+            calendar,
+            values,
+            manual,
+            checks,
+            filing_ends,
+            currency=calculation.currency,
+            calculation_source=calculation.source,
+        )
+        current = current_choices(
+            choices,
+            manual,
+            calendar,
+            currency=calculation.currency,
+            confirmations=confirmation.confirmations,
+        )
+        self._expire_wrong_eodhd_currencies(current)
         return _Inputs(
             calendar,
             values,
             checks,
             manual,
             choices,
-            current_choices(choices, manual, calendar, currency=calculation.currency),
-            filing_ends,
+            current,
+            confirmation,
             calculation,
             self._debt_parts(values),
             esef_debt,
         )
 
+    def _expire_wrong_eodhd_currencies(self, current: dict[CombinationKey, CurrentChoice]) -> None:
+        """Een eerder gekozen EODHD-bedrag met de verkeerde rijvaluta telt niet meer.
+        Vergelijk met de levering van de keuze zelf, zodat een herimport haar niet wijzigt."""
+        deliveries: dict[str, object] = {}
+        for key, item in current.items():
+            choice = item.choice
+            if item.expired or choice.source != "eodhd" or choice.unit != "bedrag":
+                continue
+            if choice.origin not in deliveries:
+                deliveries[choice.origin] = parse_payload(
+                    self._store.delivery_payload(UUID(choice.origin))
+                )
+            currency = eodhd_amount_currency(deliveries[choice.origin], choice.source_path)
+            if currency is None or currency != choice.currency:
+                current[key] = replace(item, expired=True)
+
     def calculation_currency(self, listings: SourceListings, day: date) -> CalculationCurrency:
         """De rekenvaluta van het dossier op `day` (besluit valuta), uit de bewaarde
-        ESEF-levering van de ESEF-notering; zonder ophaling of catalogusbegrip."""
+        levering van de bron van het nieuwste boekjaar."""
+        esef, _, eodhd_years, calendar = self._fiscal_inputs(listings)
+        return self._calculation(esef, calendar, eodhd_years, day)
+
+    def _fiscal_inputs(
+        self, listings: SourceListings
+    ) -> tuple[
+        ReportsContent | None, ImportRecord | None, dict[date, str | None], tuple[FiscalPeriod, ...]
+    ]:
+        """Eén lokale bronselectie voor boekjaren, bronwaarden en rekenvaluta."""
         esef = None if listings.esef is None else self.reports(listings.esef, "esef")
-        calendar = () if esef is None else derive_fiscal_years(esef.financials, _filing_ends(esef))
-        return self._calculation(esef, calendar, day)
+        fundamentals = self._fundamentals_import(listings)
+        eodhd_years = (
+            {}
+            if fundamentals is None or fundamentals.delivery_id is None
+            else eodhd_year_currencies(self._store.delivery_payload(fundamentals.delivery_id))
+        )
+        calendar = derive_fiscal_years(
+            () if esef is None else esef.financials,
+            {} if esef is None else _filing_ends(esef),
+            eodhd_years,
+        )
+        return esef, fundamentals, eodhd_years, calendar
+
+    def _fundamentals_import(self, listings: SourceListings) -> ImportRecord | None:
+        if listings.eodhd is None:
+            return None
+        return self._store.last_import(listings.eodhd, "fundamentals", successful=True)
 
     def _calculation(
-        self, esef: ReportsContent | None, calendar: Iterable[FiscalPeriod], day: date
+        self,
+        esef: ReportsContent | None,
+        calendar: tuple[FiscalPeriod, ...],
+        eodhd_years: Mapping[date, str | None],
+        day: date,
     ) -> CalculationCurrency:
-        """De nieuwste jaarfiling tot en met `day` bepaalt de rekenvaluta: de filing waarvan
-        het periode-einde het einde van een boekjaar uit `calendar` is, met de valuta van haar
-        balanstotaal en jaarresultaat over dat boekjaar (`calculation_currencies`); ongelijk
-        of zonder bewijs onbekend. Een tussentijdse filing telt niet."""
-        years = {p.end: p.label for p in calendar if p.kind == "boekjaar"}
+        """De valuta van balanstotaal en jaarresultaat uit de bron van het nieuwste boekjaar
+        tot en met `day`. Bij ESEF telt zoals voorheen de laatste filing over een boekjaar.
+        Bij ongelijke valuta of ontbrekend bewijs blijft de rekenvaluta onbekend."""
+        newest = next((p for p in reversed(calendar) if p.end <= day), None)
+        if newest is not None and newest.source.startswith("EODHD:"):
+            return CalculationCurrency(eodhd_years[newest.end], newest.label, "EODHD")
+        years = {p.end: p.label for p in calendar if p.source.startswith("ESEF:")}
         records = [
             (r.report.period_end, r.report.source_id, r.delivery_id)
             for r in (() if esef is None else esef.imports)
@@ -2787,24 +2870,28 @@ class Evidence:
         return tuple(checks), debt
 
     def _source_values(
-        self, listings: SourceListings, now: datetime, esef: ReportsContent | None = None
+        self, esef: ReportsContent | None, fundamentals: ImportRecord | None
     ) -> list[SourceValue]:
         """De ESEF-waarden van de actuele selectie (oorsprong: filing-ID) en de EODHD-waarden
-        van de actuele fundamentals (oorsprong: leverings-ID); een bronsoort zonder notering
-        levert niets. `esef` is de al gelezen selectie, als die er is."""
-        values: list[SourceValue] = []
-        if listings.esef is not None:
-            selection = esef if esef is not None else self.reports(listings.esef, "esef")
+        van dezelfde fundamentals-levering als de boekjaarafleiding (oorsprong: leverings-ID)."""
+        values = [
+            SourceValue("esef", financial.report_id or "?", financial)
+            for financial in (() if esef is None else esef.financials)
+        ]
+        if fundamentals is not None and fundamentals.delivery_id is not None:
+            version = fundamentals.normalization_version or NORMALIZATION_VERSION
+            if version < NORMALIZATION_VERSION:
+                # De huidige normalisatie van fundamentals gebruikt alleen de rijvaluta.
+                payload = self._store.delivery_payload(fundamentals.delivery_id)
+                try:
+                    facts = normalize("fundamentals", payload, "")
+                except InvalidDeliveryError:
+                    return values
+            else:
+                facts = self._store.facts(fundamentals.delivery_id, version)
             values += [
-                SourceValue("esef", financial.report_id or "?", financial)
-                for financial in selection.financials
-            ]
-        if listings.eodhd is not None:
-            content = self.dataset(listings.eodhd, "fundamentals", now)
-            success = content.status.last_success
-            origin = str(success.delivery_id) if success is not None else "?"
-            values += [
-                SourceValue("eodhd", origin, financial) for financial in content.facts.financials
+                SourceValue("eodhd", str(fundamentals.delivery_id), financial)
+                for financial in facts.financials
             ]
         return values
 
@@ -2845,13 +2932,12 @@ class Evidence:
     ) -> SnapshotMade:
         """Maak in de transactie van de aanroeper een snapshot op de peildatum.
 
-        Per combinatie de actuele keuze, anders de automatisch bruikbare waarde
+        Per combinatie de actuele geldige keuze, anders de automatisch bruikbare waarde
         (esef-leidend-4, met de jaarsom over boekjaren vóór de peildatum); daarna de
         volledigheidscontrole met de actuele kalender, waarin een
-        onopgelost conflict conflicterend en een controleblokkade ongeldig is. Leest alleen
-        keuzes, bevestiging en controles en schrijft alleen het snapshot, met de bronregel en
-        de controle-uitkomsten. Dezelfde inhoud geeft het bestaande snapshot. Een peildatum
-        na vandaag geeft InvalidSnapshotError.
+        onopgelost conflict conflicterend en een controleblokkade ongeldig is. Normaliseert
+        eerst verouderde fundamentals uit de opgeslagen levering. Dezelfde inhoud geeft
+        het bestaande snapshot. Een peildatum na vandaag geeft InvalidSnapshotError.
 
         `market_listings` bepaalt alleen de vijf marktbegrippen. De bestaande bronselectie
         voor bedrijfsdata blijft `listings`. Het snapshot bewaart de rekenvaluta op de
@@ -2862,6 +2948,14 @@ class Evidence:
         """
         if reference_date > now.date():
             raise InvalidSnapshotError(f"Peildatum {reference_date} ligt in de toekomst")
+        fundamentals = self._fundamentals_import(listings)
+        if fundamentals is not None:
+            target = ImportTarget(
+                fundamentals.listing_id, fundamentals.provider_code, listings.currency or ""
+            )
+            renewed = self.renormalize(target, "fundamentals")
+            if renewed is not None and renewed.outcome == "failed":
+                raise InvalidSnapshotError(f"EODHD-fundamentals: {renewed.error}")
         state = self._read(company_id, listings, now, day=reference_date)
         calculation = state.calculation
         # Een EODHD-aandelenstand op de peildatum (ook als die een boekjaareinde is) telt
@@ -3936,7 +4030,8 @@ class Evidence:
         if (
             success is None
             or success.delivery_id is None
-            or success.normalization_version in (None, NORMALIZATION_VERSION)
+            or success.normalization_version is None
+            or success.normalization_version >= NORMALIZATION_VERSION
         ):
             return None
         outcome, error, fact_count = self._publish(target, dataset, success.delivery_id)
@@ -3961,6 +4056,8 @@ class Evidence:
             facts = normalize(dataset, payload, target.currency, target.quote_unit)
         except InvalidDeliveryError as invalid:
             return "failed", f"ongeldige levering: {invalid}", 0
+        if dataset == "fundamentals":
+            self._store.lock_delivery_publication(delivery_id)
         if not self._store.delivery_published(delivery_id, NORMALIZATION_VERSION):
             self._store.add_facts(delivery_id, target.listing_id, NORMALIZATION_VERSION, facts)
         current = self._store.last_import(target.listing_id, dataset, successful=True)
