@@ -23,7 +23,7 @@ from test_esef_normalization import LEI, fact, xbrl
 from test_evidence_integration import FakeEodhd
 from test_evidence_normalization import fundamentals_payload
 from test_security_identity import AHOLD, ASML
-from test_waarneming_integration import _client, _upload
+from test_waarneming_integration import _HEADERS, _client, _scalar, _upload
 
 from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
@@ -35,8 +35,10 @@ from aimm.evidence.contracts import (
     CalculationCurrency,
     ChoiceInput,
     Confirmation,
+    ImportResult,
     NormalizedFacts,
     ObservationInput,
+    SnapshotValue,
 )
 from aimm.evidence.normalization import normalize
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
@@ -101,10 +103,8 @@ def _filing() -> bytes:
     ).encode()
 
 
-def _import_both(
-    runtime: Runtime, eodhd: FakeEodhd, register: FakeRegister, security: UUID
-) -> None:
-    use_cases.import_eodhd(
+def _import_fundamentals(runtime: Runtime, eodhd: FakeEodhd, security: UUID) -> ImportResult:
+    return use_cases.import_eodhd(
         runtime.securities,
         runtime.evidence,
         runtime.import_lock,
@@ -114,6 +114,9 @@ def _import_both(
         force=True,
         now=_NOW,
     )
+
+
+def _import_esef(runtime: Runtime, register: FakeRegister, security: UUID) -> None:
     outcomes = use_cases.import_reports(
         runtime.securities,
         runtime.evidence,
@@ -124,7 +127,7 @@ def _import_both(
         report_id=None,
         now=_NOW,
     )
-    assert [o.failed for o in outcomes] == [False]
+    assert outcomes and not any(o.failed for o in outcomes)
 
 
 def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
@@ -137,7 +140,8 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
     register.add(register_filing("25", "2025-12-28"), _filing())
     ahold = _security(runtime, AHOLD, (("eodhd", _EODHD_CODE), ("esef", LEI)))
     asml = _security(runtime, ASML, (("eodhd", "ASML.AS"),))
-    _import_both(runtime, eodhd, register, ahold)
+    _import_fundamentals(runtime, eodhd, ahold)
+    _import_esef(runtime, register, ahold)
     # Vanaf hier geblokkeerd en geteld: het transport dat de CLI werkelijk kan gebruiken
     # (zoals read_code in scripts/verify-esef-live.sh); PostgreSQL loopt via libpq.
     calls: list[object] = []
@@ -184,8 +188,7 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
     assert (asml_view.calendar, asml_view.result.confirmations) == ((), ())
 
 
-def _import_esef_2024(runtime: Runtime, security_id: UUID) -> None:
-    register = FakeRegister()
+def _report_2024(register: FakeRegister) -> None:
     year = "2024-01-01T00:00:00/2025-01-01T00:00:00"
     filing = xbrl(
         fact("Revenue", "900", year),
@@ -193,17 +196,23 @@ def _import_esef_2024(runtime: Runtime, security_id: UUID) -> None:
         fact("ProfitLoss", "50", year),
     ).encode()
     register.add(register_filing("24", "2024-12-31"), filing)
-    outcomes = use_cases.import_reports(
-        runtime.securities,
-        runtime.evidence,
-        runtime.import_lock,
-        EsefSource(register, "http://gleif.test/api/v1", "http://filings.test"),
-        security_id=security_id,
-        force=True,
-        report_id=None,
-        now=_NOW,
+
+
+def _normalize_v5(
+    dataset: str, raw: str, _currency: str, _unit: Decimal = Decimal(1)
+) -> NormalizedFacts:
+    facts = normalize("fundamentals", raw, "USD")
+    assert dataset == "fundamentals"
+    sections = json.loads(raw)["Financials"]
+    return replace(
+        facts,
+        financials=tuple(
+            replace(f, currency=sections[f.source_path.split(".")[1]]["currency_symbol"])
+            if f.currency is not None
+            else f
+            for f in facts.financials
+        ),
     )
-    assert [outcome.failed for outcome in outcomes] == [False]
 
 
 def _choose_cash_flow_with_old_section_currency(runtime: Runtime, security_id: UUID) -> UUID:
@@ -276,39 +285,18 @@ def test_snapshot_gebruikt_eodhd_jaareinde_en_hernormaliseert_opgeslagen_rijvalu
     )
     eodhd.answers["fundamentals"] = (200, json.dumps(payload).encode())
 
-    def normalize_v5(dataset: str, raw: str, _currency: str, _unit: Decimal) -> NormalizedFacts:
-        facts = normalize("fundamentals", raw, "USD")
-        assert dataset == "fundamentals"
-        sections = json.loads(raw)["Financials"]
-        return replace(
-            facts,
-            financials=tuple(
-                replace(f, currency=sections[f.source_path.split(".")[1]]["currency_symbol"])
-                if f.currency is not None
-                else f
-                for f in facts.financials
-            ),
-        )
-
-    with monkeypatch.context() as legacy:
-        legacy.setattr("aimm.evidence.api.NORMALIZATION_VERSION", NORMALIZATION_VERSION - 1)
-        legacy.setattr("aimm.evidence.api.normalize", normalize_v5)
-        old = use_cases.import_eodhd(
-            runtime.securities,
-            runtime.evidence,
-            runtime.import_lock,
-            EodhdClient("synthetische-sleutel", "http://eodhd.test/api", eodhd),
-            security_id=security_id,
-            dataset="fundamentals",
-            force=True,
-            now=_NOW,
-        )
-    assert old.record is not None and old.record.normalization_version == NORMALIZATION_VERSION - 1
-
     old_choice = None
     if with_esef:
-        _import_esef_2024(runtime, security_id)
-        old_choice = _choose_cash_flow_with_old_section_currency(runtime, security_id)
+        register = FakeRegister()
+        _report_2024(register)
+        _import_esef(runtime, register, security_id)
+    with monkeypatch.context() as legacy:
+        legacy.setattr("aimm.evidence.api.NORMALIZATION_VERSION", NORMALIZATION_VERSION - 1)
+        legacy.setattr("aimm.evidence.api.normalize", _normalize_v5)
+        old = _import_fundamentals(runtime, eodhd, security_id)
+        if with_esef:
+            old_choice = _choose_cash_flow_with_old_section_currency(runtime, security_id)
+    assert old.record is not None and old.record.normalization_version == NORMALIZATION_VERSION - 1
 
     snapshot = use_cases.make_snapshot(
         runtime.securities, runtime.evidence, security_id, _NOW.date(), _NOW
@@ -348,3 +336,116 @@ def test_snapshot_gebruikt_eodhd_jaareinde_en_hernormaliseert_opgeslagen_rijvalu
     assert len(eodhd.urls) == 1
 
     _record_missing_profit_before_tax(runtime, security_id)
+
+
+@pytest.mark.parametrize("esef_currency", ["EUR", "USD"], ids=["voorrang", "valutaterugval"])
+def test_latere_esef_filing_neemt_voorrang_bij_bruikbare_omzet(
+    runtime: Runtime, esef_currency: str
+) -> None:
+    security_id = _security(runtime, AHOLD, (("eodhd", "AI.PA"), ("esef", LEI)))
+    eodhd, register = FakeEodhd(), FakeRegister()
+    _report_2024(register)
+    _import_esef(runtime, register, security_id)
+    end = "2025-12-31"
+    payload = fundamentals_payload([end], [])
+    payload["Financials"]["Balance_Sheet"]["yearly"][end]["totalAssets"] = "50000000000"
+    payload["Financials"]["Income_Statement"]["yearly"][end]["totalRevenue"] = "26940200000"
+    eodhd.answers["fundamentals"] = (200, json.dumps(payload).encode())
+    _import_fundamentals(runtime, eodhd, security_id)
+    document = _upload(_client(runtime), security_id, b"Omzet 26900000000 EUR.")
+    concept = "netto_omzet"
+    observation = use_cases.record_observation(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ObservationInput(concept, "2025", "26900000000", "EUR", UUID(document), 1, "Jaarverslag"),
+        _NOW,
+        marktbegrip_lock=runtime.marktbegrip_lock,
+    )
+    choice = use_cases.record_choice(
+        runtime.securities, runtime.evidence, security_id,
+        ChoiceInput(concept, "2025", "eodhd", "EODHD bij documentconflict"), _NOW,
+    )  # fmt: skip
+
+    def revenue() -> list[SnapshotValue]:
+        snapshot = use_cases.make_snapshot(
+            runtime.securities, runtime.evidence, security_id, _NOW.date(), _NOW
+        ).snapshot
+        return [v for v in snapshot.values if v.concept == concept and v.period == choice.target]
+
+    (before,) = revenue()
+    assert before.choice_id == choice.id
+    year = "2025-01-01T00:00:00/2026-01-01T00:00:00"
+    filing = xbrl(
+        fact("Revenue", "26940000000", year, unit=f"iso4217:{esef_currency}"),
+        fact("Assets", "50000000000", "2026-01-01T00:00:00"),
+        fact("ProfitLoss", "5000000000", year),
+    ).encode()
+    register.add(register_filing("25", end), filing)
+    _import_esef(runtime, register, security_id)
+
+    view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, _NOW)
+    row = next(r for r in view.overview.rows if r.concept == concept and r.period == choice.target)
+    assert row.current is not None and row.current.choice == choice
+    if esef_currency == "USD":
+        assert not row.current.expired
+        assert revenue() == [before]
+        return
+    assert row.current.expired
+    assert (row.status, row.choice_needed) == ("conflict", True)
+    assert {v.value.source for v in row.values if v.choosable} == {"esef", "document"}
+    assert revenue() == []
+    use_cases.withdraw_observation(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        observation.id,
+        "Verkeerde omzetregel",
+    )
+    (after,) = revenue()
+    assert (after.value, after.choice_id) == (Decimal("26940000000"), None)
+    assert [(s.source, s.origin) for s in after.sources] == [("esef", "25")]
+
+
+def test_bevestiging_leest_diageo_2022_in_gbp_zonder_opslag(
+    runtime: Runtime,
+    monkeypatch: pytest.MonkeyPatch,
+    test_database_url: str,
+) -> None:
+    security_id = _security(runtime, AHOLD, (("eodhd", "DGE.LSE"),))
+    eodhd = FakeEodhd()
+    payload = fundamentals_payload(["2022-06-30", "2025-06-30"], [])
+    for section in payload["Financials"].values():
+        section["currency_symbol"] = "USD"
+        section["yearly"]["2022-06-30"]["currency_symbol"] = "GBP"
+        section["yearly"]["2025-06-30"]["currency_symbol"] = "USD"
+    assets = payload["Financials"]["Balance_Sheet"]["yearly"]
+    for row in assets.values():
+        row["totalAssets"] = "1000"
+    eodhd.answers["fundamentals"] = (200, json.dumps(payload).encode())
+    with monkeypatch.context() as legacy:
+        legacy.setattr("aimm.evidence.api.NORMALIZATION_VERSION", NORMALIZATION_VERSION - 1)
+        legacy.setattr("aimm.evidence.api.normalize", _normalize_v5)
+        old = _import_fundamentals(runtime, eodhd, security_id)
+    counts = (
+        "SELECT ARRAY[(SELECT count(*) FROM evidence.imports), "
+        "(SELECT count(*) FROM evidence.financial_observations)]"
+    )
+    before = _scalar(test_database_url, counts)
+
+    response = _client(runtime).get(
+        f"/api/v1/securities/{security_id}/confirmation", headers=_HEADERS
+    )
+
+    assert response.status_code == 200, response.text
+    (revenue,) = [
+        row
+        for row in response.json()["rows"]
+        if row["concept"] == "netto_omzet" and (row["period"] or {}).get("end") == "2022-06-30"
+    ]
+    (value,) = revenue["values"]
+    assert value["currency"] == "GBP"
+    assert value["source_path"] == "Financials.Income_Statement.yearly.2022-06-30.totalRevenue"
+    assert old.record is not None and value["origin"] == str(old.record.delivery_id)
+    assert _scalar(test_database_url, counts) == before
+    assert len(eodhd.urls) == 1

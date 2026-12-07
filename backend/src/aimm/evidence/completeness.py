@@ -602,27 +602,41 @@ def _in_currency(  # noqa: PLR0913, PLR0917 — de invoer van `_confirmation` pl
 ) -> Confirmation:
     """`_confirmation` over de bronwaarden in de rekenvaluta als die er zijn; anders over
     alle, zodat de volledigheid "valuta X, rekenvaluta Y" meldt."""
+    monetary = in_calculation_currency(_CONCEPTS[concept])
     valid = [v for v in values if v.observation.currency == currency]
-    if (
-        calculation_source == "EODHD"
+    keep_esef = (
+        monetary
+        and calculation_source == "EODHD"
         and any(v.source == "esef" for v in values)
         and all(v.source != "esef" for v in valid)
-    ):
+    )
+    if keep_esef:
         # Een nieuwe EODHD-rekenvaluta maakt een oudere EODHD-waarde niet leidend boven ESEF.
         valid = [v for v in valid if v.source == "document"]
-    if (
-        currency is None
-        or not in_calculation_currency(_CONCEPTS[concept])
-        or len(valid) in {0, len(values)}
-    ):
-        return _confirmation(concept, target, values, checks, filing_ends)
-    found = _confirmation(concept, target, valid, checks, filing_ends)
-    left_out = "; ".join(
-        f"{v.source} {_show(v)} telt niet: valuta {v.observation.currency}, rekenvaluta {currency}"
-        for v in values
-        if v not in valid
+    if currency is None or not monetary or len(valid) in {0, len(values)}:
+        found = _confirmation(concept, target, values, checks, filing_ends)
+    else:
+        found = _confirmation(concept, target, valid, checks, filing_ends)
+        left_out = "; ".join(
+            f"{v.source} {_show(v)} telt niet: valuta {v.observation.currency}, "
+            f"rekenvaluta {currency}"
+            for v in values
+            if v not in valid
+        )
+        found = replace(found, notice="; ".join(n for n in (found.notice, left_out) if n))
+    if keep_esef or (monetary and _usable_esef(found, currency)):
+        return replace(found, esef_precedes_eodhd=True)
+    return found
+
+
+def _usable_esef(confirmation: Confirmation, currency: str | None) -> bool:
+    # Een documentconflict blijft staan. Valideer hier alleen de eenduidige ESEF-waarde.
+    if not confirmation.counted or confirmation.blocked is not None:
+        return False
+    problems, _, _ = _taken_problems(
+        _confirmed_value(confirmation), {}, (), confirmation.checks, currency
     )
-    return replace(found, notice="; ".join(n for n in (found.notice, left_out) if n))
+    return problems == []
 
 
 EODHD_KEY_DAYS = 7  # marge tussen werkelijk jaareinde en de kalenderdatum van EODHD
@@ -852,6 +866,7 @@ def current_choices(
     calendar: Iterable[FiscalPeriod],
     *,
     currency: str | None = None,
+    confirmations: Iterable[Confirmation] = (),
 ) -> dict[CombinationKey, CurrentChoice]:
     """Per combinatie de laatste niet-ingetrokken keuze; `choices` staat oudste eerst.
 
@@ -859,10 +874,12 @@ def current_choices(
     waarneming kiest, als de actuele kalender geen periode met haar soort en label heeft
     met hetzelfde einde en, bij een stroom, hetzelfde begin, of als zij een bedrag in een
     andere valuta dan de bekende rekenvaluta `currency` kiest (besluit valuta, punt 2); dan
-    beslissen de bronwaarden weer. Een eerdere keuze neemt haar plaats niet in.
+    beslissen de bronwaarden weer. Ook een EODHD-keuze waar ESEF voorrang krijgt vervalt.
+    Een eerdere keuze neemt haar plaats niet in.
     """
     withdrawn = {str(o.id) for o in manual if o.withdrawn_at is not None}
     periods = {(p.kind, p.label): p for p in calendar}
+    esef_priority = {(c.concept, _target(c)) for c in confirmations if c.esef_precedes_eodhd}
     current: dict[CombinationKey, Choice] = {}
     for choice in choices:
         if choice.withdrawn_at is None:
@@ -870,6 +887,8 @@ def current_choices(
 
     def expired(choice: Choice) -> bool:
         if choice.source == "document" and choice.origin in withdrawn:
+            return True
+        if choice.source == "eodhd" and (choice.concept, choice.target) in esef_priority:
             return True
         if currency is not None and choice.unit == "bedrag" and choice.currency != currency:
             return True
@@ -1928,11 +1947,12 @@ def _foreign_choice(current: CurrentChoice | None, currency: str | None) -> str 
 
 def choosable(confirmation: Confirmation, source: SourceKind) -> bool:
     """Accepteert Evidence een keuze van een waarde van `source` in deze bevestiging: bij
-    een conflict elke waarde, bij één bron alleen een documentwaarde; bij een
-    controleblokkade alleen een documentwaarde. Het overzicht en de keuzeroute gebruiken
-    allebei deze regel.
+    een conflict de bronnen die mogen meetellen; bij één bron of een controleblokkade
+    alleen een documentwaarde. Het overzicht en de keuzeroute gebruiken allebei deze regel.
     """
     if confirmation.blocked is not None and source != "document":
+        return False
+    if confirmation.esef_precedes_eodhd and source == "eodhd":
         return False
     return confirmation.status == "conflict" or (
         confirmation.status == "één bron" and source == "document"

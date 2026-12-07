@@ -1442,6 +1442,8 @@ def _refusal(confirmation: Confirmation, source: SourceKind, where: str) -> str:
     if confirmation.status == "leidend":
         name = _SOURCE_NAMES[confirmation.values[0].source]
         return f"{where} is leidend: de {name}-waarde telt automatisch; geen keuze nodig"
+    if confirmation.esef_precedes_eodhd and source == "eodhd":
+        return f"ESEF heeft voorrang voor {where}; kies tussen ESEF en het document"
     return (
         f"Een waarde van alleen {_SOURCE_NAMES[source]} is niet te kiezen ({where}: één bron); "
         "leg eerst een waarneming met documentvindplaats vast"
@@ -1878,7 +1880,7 @@ class _Inputs:
     manual: tuple[ManualObservation, ...]
     choices: tuple[Choice, ...]
     current: dict[CombinationKey, CurrentChoice]
-    filing_ends: dict[str, date]
+    confirmation: ConfirmationResult
     calculation: CalculationCurrency
     debt: dict[tuple[str, date], tuple[Decimal | None, ...]]
     esef_debt: dict[date, dict[str, EsefDebt]]
@@ -1886,17 +1888,8 @@ class _Inputs:
     def sources(self) -> ConfirmationResult:
         """De bevestiging uit de bronnen, met de toets van het schuldtotaal en de afleiding
         van bruto schuld zonder leases."""
-        confirmed = confirm(
-            self.calendar,
-            self.values,
-            self.manual,
-            self.checks,
-            self.filing_ends,
-            currency=self.calculation.currency,
-            calculation_source=self.calculation.source,
-        )
         confirmed = with_esef_debt_total(
-            confirmed,
+            self.confirmation,
             self.current,
             self.calendar,
             debt=self.debt,
@@ -2738,9 +2731,24 @@ class Evidence:
         filing_ends = {} if esef is None else _filing_ends(esef)
         values = tuple(self._source_values(esef, fundamentals))
         calculation = self._calculation(esef, calendar, eodhd_years, day or now.date())
-        current = current_choices(choices, manual, calendar, currency=calculation.currency)
-        self._expire_wrong_eodhd_currencies(current)
         checks, esef_debt = self._filing_evidence(esef)
+        confirmation = confirm(
+            calendar,
+            values,
+            manual,
+            checks,
+            filing_ends,
+            currency=calculation.currency,
+            calculation_source=calculation.source,
+        )
+        current = current_choices(
+            choices,
+            manual,
+            calendar,
+            currency=calculation.currency,
+            confirmations=confirmation.confirmations,
+        )
+        self._expire_wrong_eodhd_currencies(current)
         return _Inputs(
             calendar,
             values,
@@ -2748,7 +2756,7 @@ class Evidence:
             manual,
             choices,
             current,
-            filing_ends,
+            confirmation,
             calculation,
             self._debt_parts(values),
             esef_debt,
@@ -2872,7 +2880,15 @@ class Evidence:
         ]
         if fundamentals is not None and fundamentals.delivery_id is not None:
             version = fundamentals.normalization_version or NORMALIZATION_VERSION
-            facts = self._store.facts(fundamentals.delivery_id, version)
+            if version < NORMALIZATION_VERSION:
+                # De huidige normalisatie van fundamentals gebruikt alleen de rijvaluta.
+                payload = self._store.delivery_payload(fundamentals.delivery_id)
+                try:
+                    facts = normalize("fundamentals", payload, "")
+                except InvalidDeliveryError:
+                    return values
+            else:
+                facts = self._store.facts(fundamentals.delivery_id, version)
             values += [
                 SourceValue("eodhd", str(fundamentals.delivery_id), financial)
                 for financial in facts.financials
@@ -2916,7 +2932,7 @@ class Evidence:
     ) -> SnapshotMade:
         """Maak in de transactie van de aanroeper een snapshot op de peildatum.
 
-        Per combinatie de actuele keuze, anders de automatisch bruikbare waarde
+        Per combinatie de actuele geldige keuze, anders de automatisch bruikbare waarde
         (esef-leidend-4, met de jaarsom over boekjaren vóór de peildatum); daarna de
         volledigheidscontrole met de actuele kalender, waarin een
         onopgelost conflict conflicterend en een controleblokkade ongeldig is. Normaliseert

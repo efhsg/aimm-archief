@@ -625,8 +625,10 @@ eigen lijst. Per snapshot:
    de dekking van aanvullende combinaties.
 4. Bewaar de uitkomst bij het snapshot, met de catalogusversie. Sinds F2.9 staat die in
    `evidence.snapshots` (kolom `completeness`, met `catalog_version` en `outcome`); de
-   opgenomen waarden gaan als gekozen waarnemingen de controle in. Boekjaren die ESEF
-   voor de peildatum nog mist, zijn ontbrekend.
+   opgenomen waarden gaan als gekozen waarnemingen de controle in. EODHD vult boekjaren
+   aan zonder ESEF of meer dan 7 dagen na het nieuwste ESEF-jaareinde, volgens
+   [Boekjaren en verslagperioden](#boekjaren-en-verslagperioden). Een vereist boekjaar
+   waarvoor beide bronnen ontbreken, blijft een tekort.
 5. Sinds ESEF leidend (`esef-leidend-1`) telt een opgenomen ESEF-waarde via haar eigen
    bronregel, ook bij verwachte bron D of E→D; een gerapporteerde ESEF-nul is geen
    leveranciersnul. Een combinatie zonder opgenomen waarde met een onopgelost conflict is

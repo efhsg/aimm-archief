@@ -497,7 +497,7 @@ function Coverage({ report }: { report: PartReport | undefined }) {
       <div className="card-h"><h3 id="coverage-heading">Dekking van de gegevens</h3>
         {total > 0 && <span className="muted">{usable} van {total} bruikbaar</span>}</div>
       <SourceGate card="Dekking" sources={[{ name: "Bevestiging", see: "Bevestiging", state }]} loading="Dekking laden…">
-        {() => total === 0 ? <div className="card-b"><p className="muted">Verschijnt zodra ESEF boekjaren levert.</p></div> : <>
+        {() => total === 0 ? <div className="card-b"><p className="muted">Importeer ESEF-rapportages of EODHD-fundamentals via <a href="#bedrijfsdata">Bedrijfsdata</a> om boekjaren te laden.</p></div> : <>
           <div className="table-box">
             <table className="table coverage" aria-label="Dekking van de gegevens">
               <thead><tr>
