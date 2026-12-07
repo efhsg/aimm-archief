@@ -4,12 +4,12 @@
 **Doel:** de netto-omzet van elk aandeel is de omzet zonder accijns, en een documentcijfer telt ook als het verslag
 de valuta voluit schrijft. Onjuiste omzet vertekent elke marge en elke waardering op omzet; afgewezen documentcijfers
 laten bevestiging en analistinvoer leeg. Dat geldt voor elk aandeel, zonder regel per bedrijf.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Bestaande mechanismen: de ESEF-mappingtabel
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes). Bestaande mechanismen: de ESEF-mappingtabel
 `IFRS_ESEF` en de brutomargecontrole `gross_profit_checks` (`normalization.py`), de valutacontrole
 `_currency_on_page` met `CURRENCY_SYMBOLS` (`figures.py`), `REPORT_NORMALIZATION_VERSION`, `FIGURE_READ_VERSION` met
 `aimm cijfers bijwerken` en `CATALOG_VERSION`. Eén selectie van de netto-omzet, gebruikt door de ESEF-normalisatie én
 de brutomargecontrole; geen nieuwe module of bron. Specreview 293 review_1 verwerkt.
-**Vastgelegd:** 7 december 2026, uit de [breedteproef Europa](../../../project/evaluaties/breedteproef-europa.md),
+**Vastgelegd:** 7 december 2026, uit de [breedteproef Europa](../../../../project/evaluaties/breedteproef-europa.md),
 bevindingen 4 en 5 (besluit Erwin: "Bugfix valuta en accijns schrijven").
 
 ## Symptoom
@@ -162,3 +162,64 @@ Tests (`test_esef_leidend.py`): `test_controle_volgt_precisie_en_versie_van_de_n
 tweede voorkomen van de netto-omzet ná het exacte (tolerantie blijft 0, `mislukt`); nieuw
 `test_hetzelfde_accijnsfeit_staaft_het_verschil_niet` (omzet blijft 100, `mislukt` met verschil 50). In deze stap
 draaiden `ruff format`, `ruff check` en `mypy` (geslaagd); geen tests.
+
+<!-- promptmanager-loop-run-trace run=348 -->
+### Runspoor looprun #348
+
+Dit runspoor vat het opgeslagen bewijs van looprun #348 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 348
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-348-valuta-als-woord-en-omzet-zonder-accijns` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `d87cbc36c5d5`, spec `090e0dea0514`
+
+#### Release
+
+- Releasecommit: `4a5355da5cd2`
+- Mergecommit: `140a8585a654`
+- Gedeployde commit: `140a8585a654`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #6455 (basis `6cdee80bac47`): `tests/test_bevestiging_http_integration.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`
+- Opdracht `sh scripts/check.sh 6cdee80bac4758ba850d65698862f1568cc228a5`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d87cbc36c5d5`, spec `090e0dea0514`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_url_integration.py tests/te…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d87cbc36c5d5`, spec `090e0dea0514`
+- Eerdere controlerondes: 2
+
+#### Hoofdbranch
+
+- Hoofdbranch `a352889f2013` samengevoegd vóór de review: merge `35eb2e5f453d`
+- Controles op het samengevoegde resultaat (item #6448): uitkomst green
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `8413ab24c333`, spec `090e0dea0514`, bevindingen: 6
+  - hoog: Vóór herimport hoort de eerder geïmporteerde Diageo-omzet geblokkeerd te blijven, maar 'reports()' levert nog 27.762 mln USD uit versie 8 terwijl de controle al slaagt met 19.643 mln USD, waardoor Bevestiging zonder documentwaarde de omzet inclusief accijns als leidend aan een nieuw snapshot kan do…
+  - hoog: Twee conflicterende 'Revenue'-feiten van 100 en 110 EUR in hetzelfde boekjaar horen de import ongeldig te maken, maar met één accijnsvrij extensiefeit van 80 EUR vervangt '\_esef' beide bedragen door 80 vóór 'tagged\_financials' de bronwaarden vergelijkt, waardoor de import de tegenstrijdige filing a…
+  - hoog: De brutomargecontrole hoort de precisie van de gebruikte netto-omzet te volgen, maar bij grof afgeronde 'Revenue' van 100 EUR met 'decimals=-1' en exacte feiten voor netto-omzet 82, kostprijs 50 en brutomarge 30 EUR erft de controle een tolerantie van 5 EUR en laat zij een exacte afwijking van 2 EU…
+  - hoog: Bij 'Revenue' van 100 EUR en één accijnsextensie van 20 EUR hoort een niet-dimensionaal IFRS-feit van 80 EUR uit dezelfde filing, jaarperiode en valuta het verschil te staven, maar de zoeklijst bevat alleen extensiefeiten, waardoor 100 EUR als netto-omzet blijft staan.
+  - hoog: Bij twee afzonderlijke extensieconcepten met de lokale naam 'RevenueLessExciseTaxExpense' uit verschillende namespaces en elk een waarde van 80 EUR hoort de selectie door te gaan naar de volgende regel, maar de sleutel met alleen lokale naam en waarde voegt beide kandidaten samen en kiest 80 EUR.
+  - hoog: De live-proef hoort bij Heineken alleen de netto-omzet en vindplaats te toetsen, maar eist ook daar een geslaagde brutomargecontrole, waardoor een correcte omzet van 28.753 mln EUR de acceptatieomgeving niet opent als de controle 'niet uitvoerbaar' meldt bij ontbrekende kostprijs of brutomarge, zoa…
+  - Tegelijk met de controles (item #6448): controles green in 125 s, review in 213 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `1196d6b23b57`, spec `090e0dea0514`, bevindingen: 2
+  - hoog: Bij twee voorkomens van hetzelfde netto-omzetfeit van 80 USD hoort de nauwkeurigste precisie te gelden, maar de reparatie laat het laatste voorkomen winnen, waardoor Bevestiging bij een exacte kostprijs van 50 USD en brutomarge van 28 USD beide waarden ten onrechte bruikbaar verklaart met toleranti…
+  - hoog: Bij 'Revenue' van 100 USD en tweemaal hetzelfde 'ExciseDuties'-feit van 50 USD met verschillende precisie hoort de omzet 100 USD te blijven zolang een afzonderlijk feit het verschil niet staaft, maar de reparatie gebruikt het tweede accijnsfeit als bewijs en laat Bevestiging daardoor bij een kostpr…
+  - Tegelijk met de controles (item #6455): controles green in 105 s, review in 206 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `d87cbc36c5d5`, spec `090e0dea0514`, bevindingen: 1
+  - hoog: Een EUR-jaarfiling zonder accijns hoort bij omzet 100, kostprijs 60 en brutomarge 40 dezelfde waarden en geslaagde controle te houden, maar de reparatie berekent vóór de kandidaatselectie ook de afrondingsafstand van een los extensiefeit 'OtherIncome' met waarde 0 en 'decimals=-1000001', waardoor '…
+  - Tegelijk met de controles (item #6462): controles green in 99 s, review in 73 s
+
+#### Acceptatieproeven
+
+- Versie `4a5355da5cd2`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-07 23:01:54: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
