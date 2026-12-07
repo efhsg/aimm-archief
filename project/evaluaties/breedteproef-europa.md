@@ -61,7 +61,7 @@ register, EODHD (koersen, dividend, splitsingen, fundamentals) en ESEF importere
 ### Kosten zonder baat
 
 8. **Segmentcijfers:** 435 van de 700 afwijzingen, meestal "meer dan één waarde voor dit begrip en deze periode".
-   Geen berekening leest het begrip; de [bugfix begrippen voor het oordeel](../../.ai/bugfix/begrippen-voor-het-oordeel/report.md)
+   Geen berekening leest het begrip; de [bugfix begrippen voor het oordeel](../../.ai/bugfix/.archive/begrippen-voor-het-oordeel/report.md)
    haalt het uit de vraag.
 9. **Kwartalen bij een halfjaarrapporteerder:** Rapportages zoeken haalde vier trading statements van Diageo op;
    cijfers lezen vond er niets in.

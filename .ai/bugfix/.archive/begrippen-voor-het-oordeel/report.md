@@ -3,11 +3,11 @@
 **Status:** open
 **Doel:** de begrippen die het kwaliteits- en prijsoordeel dragen, zijn gevuld, en cijfers lezen zoekt alleen wat
 een berekening of modelvraag leest. Dat geldt voor elk aandeel.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Er komt geen nieuw mechanisme bij: de
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes). Er komt geen nieuw mechanisme bij: de
 leesbehoefte (spec 41) wordt de enige declaratie van wat analyse, rapport en modelvragen lezen, en de historie rekent
 zoals de projectie. De catalogus verandert niet.
 **Vastgelegd:** 7 december 2026, na het doorlichten van de catalogus op kosten en baten (besluit Erwin:
-"Nakijken en bugfix"). Aanleiding: [voorstel documentketen](../../../project/evaluaties/documentketen.md).
+"Nakijken en bugfix"). Aanleiding: [voorstel documentketen](../../../../project/evaluaties/documentketen.md).
 Specreview 293: review 1 verwerkt.
 **Git-basis bij onderzoek:** `3736e928`
 
@@ -92,7 +92,7 @@ Specreview 293: review 1 verwerkt.
 
 ## Buiten deze opdracht
 
-- **ROIC en geïnvesteerd kapitaal** ([beoordeling beleggingsexpert](../../../project/evaluaties/beleggingsexpert.md),
+- **ROIC en geïnvesteerd kapitaal** ([beoordeling beleggingsexpert](../../../../project/evaluaties/beleggingsexpert.md),
   na de MVP). Die spec declareert `eigen_vermogen` en wat ze verder leest.
 - **De catalogus zelf opruimen:** `wpa_verwaterd_underlying` (geen bron) verwijderen en het teken van
   `mutatie_werkkapitaal` vastleggen ("kasstroomeffect; een toename van werkkapitaal is negatief"). Dat gebeurt bij
@@ -203,3 +203,61 @@ gedraaid.
   het mislukte deel) en toont "deel 2: time-out". Zonder de wijziging is dat `rejected 1`.
 
 `ruff format`, `ruff check` en `mypy src` slagen. Geen tests gedraaid.
+
+<!-- promptmanager-loop-run-trace run=343 -->
+### Runspoor looprun #343
+
+Dit runspoor vat het opgeslagen bewijs van looprun #343 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 343
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-343-begrippen-voor-het-oordeel` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `dbb1b90e754e`, spec `9a3f49cb4307`
+
+#### Release
+
+- Releasecommit: `142108b0b619`
+- Mergecommit: `83d05e42ce63`
+- Gedeployde commit: `83d05e42ce63`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #6355 (basis `6f3159440761`): `tests/test_bevestiging_http_integration.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`, `tests/test_sensitivity_integration.py`
+- Opdracht `sh scripts/check.sh 6f3159440761d8a14ae34368abffdbf2c1eaf22f`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `dbb1b90e754e`, spec `9a3f49cb4307`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_url_integration.py tests/te…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `dbb1b90e754e`, spec `9a3f49cb4307`
+- Eerdere controlerondes: 3
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `ca04568c9601`, spec `9a3f49cb4307`, bevindingen: 6
+  - hoog: Bij herlezing van een document met actieve segmentcijfers uit leesversie 1 merkt 'outdated\_figures' die waarneming onder de huidige leesversie 2 aan als verouderd, waarna 'figure\_request' haar buiten de leesbehoefte om opnieuw vraagt en 'record\_figure\_run' haar kan vervangen of intrekken, terwijl h…
+  - hoog: Bij het openen van een bestaande analyse op rekenversie 3 valt '\_multiples' terug op 'analyse\_multiples', dat de gewijzigde formule toepast en bij koers 20, tien aandelen en nettowinst 20 zonder opgeslagen WPA nu een K/W van 10 toont waar die eerder onbeschikbaar was, terwijl de bestaande analyse d…
+  - hoog: De door de selector opgenomen HTTP-integratietest verwacht bij de geslaagde factor-tweevariant nog rekenversie 12 op regel 278, terwijl de nieuwe variant volgens de opdracht onder versie 13 wordt opgeslagen, waardoor de vereiste integratiecontrole faalt.
+  - hoog: De nieuwe K/W-query overschrijft via 'db\_sql' en 'tee "$out"' de uitvoer met het ID van 'NIEUWE REKENVERSIE' voordat het script dat ID op regel 1800 uitleest, waardoor de link naar de herrekende variant leeg is en de bestaande vervolgstap 'verwijderen' geen analyse-ID ontvangt.
+  - hoog: De bestaande test vervangt de controle op een niet-positieve winstgrondslag door de controle op een ontbrekende nettowinst, waardoor de test groen kan blijven als een boekjaar met nul nettowinst een bruikbare K/W krijgt of bij de deling faalt terwijl de opdracht een onbeschikbare K/W met reden vere…
+  - middel: De declaratiecontrole in '\_jaarmaatstaven' loopt over vaste lijsten los van de daadwerkelijke opvragingen, zodat bijvoorbeeld een historische lezing van 'leaseverplichtingen' via hetzelfde 'waarden.get'-patroon kan slagen terwijl de opdracht vereist dat een nieuwe lezing zonder declaratie faalt.
+  - Tegelijk met de controles (item #6341): controles red in 120 s, review in 221 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `979a2055c8eb`, spec `9a3f49cb4307`, bevindingen: 2
+  - hoog: Bij een nieuwe analyse met P0 en zonder afgesloten boekjaar geeft '\_historie' een gewone lege dict door, waardoor de vervangende declaratiecontrole bij de opvraging van nettowinst en aandelen wordt overgeslagen en een nieuwe lezing zonder declaratie op dat pad kan doorgaan terwijl die moet falen.
+  - hoog: Als de lezer bij een herlezing naast gevraagde netto-omzet ook 'segmentcijfers' teruggeeft, laat het antwoordschema die sleutel door en slaat de figure-run via 'reject' alsnog een afwijzing voor 'segmentcijfers' op, terwijl de acceptatie voor dat begrip geen nieuwe afwijzingen toestaat.
+  - Tegelijk met de controles (item #6348): controles green in 129 s, review in 227 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `8109d5f6dcbf`, spec `9a3f49cb4307`, bevindingen: 1
+  - hoog: Als bij herlezing van een groot jaarverslag één deel wel wordt gelezen en een ander deel een time-out krijgt, gooit het nieuwe filter de melding ‘deel 2: time-out’ weg omdat 'merge\_readings' die met een leeg begrip aanlevert, waardoor de run als gereed met nul afwijzingen kan verschijnen terwijl de…
+  - Tegelijk met de controles (item #6355): controles green in 121 s, review in 68 s
+- Reviewronde 4: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `dbb1b90e754e`, spec `9a3f49cb4307`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #6362): controles green in 133 s, review in 42 s
+
+#### Acceptatieproeven
+
+- Versie `142108b0b619`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-07 17:28:58: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
