@@ -1334,6 +1334,8 @@ import re
 import sys
 from decimal import Decimal
 
+from aimm.application.rapport_schema import maat, statusmaat
+
 api = json.loads(sys.stdin.readline(), parse_float=Decimal)
 samenvatting = api["samenvatting"]
 assert samenvatting["id"] == sys.argv[1], samenvatting["id"]
@@ -1359,13 +1361,18 @@ def geld(waarde):
 
 basis = next(s for s in api["scenarios"] if s["rol"] == "basis")
 multiple = f"{Decimal(str(api['p_fcfe_toets']['multiple'])):.1f}".replace(".", ",")
-vergelijking = (f"Basis op H: verkoop {geld(basis['gekozen_verkoop']['waarde'])} "
+vergelijking = (f"Basis aan het einde van de prognose: verkoop {geld(basis['gekozen_verkoop']['waarde'])} "
                 f"(P/FCFE {multiple}×) · economisch {geld(basis['p_h']['waarde'])}")
 assert vergelijking in laatste, (vergelijking, laatste)
 ke = api["omslag_k_e"]
 assert ke["waarde"] is None
-assert "Omslag-kₑ (economische verkoop, K(q) = P0): " + ke["status"] + ": " + " ".join(ke["redenen"]) in laatste
-assert "Gewogen IRR: " + procent(samenvatting["irr"]["waarde"]) in laatste
+irr = maat(samenvatting["irr"], "samenvatting.irr")
+rendement = procent(irr.waarde) if irr.waarde is not None else irr.reden()
+rendementregel = (
+    f"Gewogen IRR: {rendement} · Omslag-kₑ (economische verkoop, K(q) = P0): "
+    + maat(ke, "omslag_k_e").reden()
+)
+assert " ".join(rendementregel.split()) in laatste, rendementregel
 grootste = max(abs(Decimal(str(c["basis_fcfe_j1"]))) for c in cellen)
 deler = Decimal("1e9") if grootste >= Decimal("1e9") else Decimal("1e6") if grootste >= Decimal("1e6") else Decimal(1)
 for begin in range(0, 25, 5):
@@ -1394,15 +1401,24 @@ match = re.fullmatch(" ".join(patronen), rijtekst)
 assert match is not None, ("Rasterrij", aslabels[0], rijtekst, patronen)
 for kolom, zone in zonder_zone:
     verwijzing = match.group(f"reden{kolom}")
-    redenpatroon = re.escape(f"({verwijzing}) " + zone["status"] + ": ")
-    redenpatroon += r";? ".join(re.escape(" ".join(r.split())) for r in zone["redenen"])
-    assert re.search(redenpatroon, laatste), (kolom, zone, verwijzing)
+    reden = statusmaat(zone, "cel.modelzone").reden()
+    assert " ".join(f"({verwijzing}) {reden}".split()) in laatste, (kolom, zone, verwijzing)
 gewicht = api["omslaggewicht"]
 rollen = {"negatief": "Negatief", "bescheiden tegenvaller": "Tegenvaller",
           "basis": "Basis", "positief": "Positief"}
-omslagregel = ("Omslaggewicht: +" + f"{Decimal(str(gewicht['waarde'])):.2f}".replace(".", ",")
-               + " pp op " + rollen[gewicht["scenario"]])
-assert omslagregel in [" ".join(r.split()) for r in paginatekst[-2].splitlines()], omslagregel
+gewichtmaat = maat(gewicht, "omslaggewicht")
+regels = [" ".join(r.split()) for r in paginatekst[-2].splitlines() if r.strip()]
+if gewichtmaat.bruikbaar:
+    omslagregel = ("Omslaggewicht: +" + f"{gewichtmaat.waarde:.2f}".replace(".", ",")
+                   + " pp op " + rollen[gewicht["scenario"]])
+    assert omslagregel in regels, omslagregel
+else:
+    # De PDF kan de redenen op deze ene regel afkorten, ook tot alleen een ellips.
+    omslagregel = " ".join(("Omslaggewicht: " + gewichtmaat.reden()).split())
+    getoond = regels[regels.index(vergelijking) - 1]
+    assert getoond == omslagregel or (
+        getoond.endswith("…") and omslagregel.startswith(getoond.removesuffix("…").rstrip())
+    ), (omslagregel, getoond)
 print("RASTER GETOETST", samenvatting["id"], "25 cellen", gewicht)
 print("MIDDENCEL", cellen[12])
 print("BUITENCEL", cellen[24])
