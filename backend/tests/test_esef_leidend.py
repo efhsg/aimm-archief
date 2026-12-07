@@ -120,6 +120,46 @@ def test_tolerantie_is_de_som_van_de_afrondingsafstanden(
     assert (check.outcome, check.tolerance) == (expected, Decimal(1))
 
 
+def test_controle_rekent_met_de_omzet_zonder_accijns() -> None:
+    (check,) = checks(  # Diageo 2026, in miljoenen
+        fact("Revenue", "27762"),
+        fact("ext:ExciseDuties", "8119"),
+        fact("ext:NetSales", "19643"),
+        fact("CostOfSales", "7962"),
+        fact("GrossProfit", "11681"),
+    )
+
+    assert (check.outcome, check.difference) == ("geslaagd", Decimal(0))
+
+
+def test_controle_volgt_precisie_en_versie_van_de_netto_omzet() -> None:
+    facts = (
+        fact("Revenue", "100", -1),
+        fact("ext:RevenueLessExciseTaxExpense", "82", None),
+        fact("ext:RevenueLessExciseTaxExpense", "82", -1),  # het nauwkeurigste voorkomen telt
+        fact("CostOfSales", "50", None),
+        fact("GrossProfit", "30", None),
+    )
+    (net,) = checks(*facts)
+    payload = {"documentInfo": {"namespaces": NAMESPACES}, "facts": dict(enumerate(facts))}
+    (gross,) = gross_profit_checks(json.dumps(payload), "F1", net=False)
+
+    assert (net.outcome, net.tolerance) == ("mislukt", Decimal(0))
+    assert (gross.outcome, gross.difference) == ("mislukt", Decimal(20))
+
+
+def test_hetzelfde_accijnsfeit_staaft_het_verschil_niet() -> None:
+    (check,) = checks(
+        fact("Revenue", "100"),
+        fact("ext:ExciseDuties", "50"),
+        fact("ext:ExciseDuties", "50", None),
+        fact("CostOfSales", "30"),
+        fact("GrossProfit", "20"),
+    )
+
+    assert (check.outcome, check.difference) == ("mislukt", Decimal(50))
+
+
 # --- De bronregel in bevestiging en snapshot ---------------------------------------------
 
 

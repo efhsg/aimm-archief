@@ -74,6 +74,16 @@ def test_ma1_een_waarde_buiten_haar_regel_of_zonder_kop_schaal_of_valuta_wordt_a
     assert isinstance(check_figure(proposal, page, _NON_NEGATIVE), str)
 
 
+def test_valuta_als_woord_op_de_pagina() -> None:
+    page = "in millions of {}   2025\nNet sales   120"
+    euros = check_figure(_proposal("Net sales", "120"), page.format("euros"), _NON_NEGATIVE)
+    dollars = check_figure(_proposal("Net sales", "120"), page.format("dollars"), _NON_NEGATIVE)
+
+    assert not isinstance(euros, str)
+    assert euros.value == Decimal(120_000_000)
+    assert isinstance(dollars, str)
+
+
 def test_ma1_regel_kolomkop_schaal_en_valuta_op_de_pagina_geven_de_waarde() -> None:
     euro = check_figure(
         _proposal("Operating profit", "120"), "€m 2025\nOperating profit 120", _NON_NEGATIVE

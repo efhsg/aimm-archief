@@ -118,6 +118,7 @@ from aimm.evidence.contracts import (
     FISCAL_YEAR_DAYS,
     FX_DATASET,
     MAX_AGE,
+    NET_REVENUE_VERSION,
     NORMALIZATION_VERSION,
     PASSAGE_HIT_LIMIT,
     PASSAGE_TERM_MAX_LENGTH,
@@ -2865,7 +2866,10 @@ class Evidence:
                 continue
             seen.add(record.delivery_id)
             payload = self._store.delivery_payload(record.delivery_id)
-            checks += gross_profit_checks(payload, record.report.source_id)
+            version = record.normalization_version or REPORT_NORMALIZATION_VERSION
+            checks += gross_profit_checks(
+                payload, record.report.source_id, net=version >= NET_REVENUE_VERSION
+            )
             debt.update(esef_debt_parts(payload, record.report.source_id))
         return tuple(checks), debt
 

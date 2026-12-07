@@ -90,3 +90,75 @@ bevindingen 4 en 5 (besluit Erwin: "Bugfix valuta en accijns schrijven").
 - Een extensie die de accijns zelf is maar omzet of verkoop in de naam draagt (zoals `ExciseDutiesOnSales`), zou als
   netto-omzet tellen.
 - Een filing die vóór de release is geïmporteerd, krijgt de netto-omzet bij de volgende ESEF-import.
+
+## Reparatie
+
+**Oorzaak.** Zoals hierboven: `IFRS_ESEF` en `gross_profit_checks` lazen alleen `ifrs-full:Revenue`, zonder
+naar de accijnsextensies van de filing te kijken; `_currency_on_page` kende geen valutanamen.
+
+**Wijziging.**
+- `normalization.py`: `extension_amounts` verzamelt de niet-dimensionale geldbedragen buiten de IFRS-namespace per
+  periode en valuta; `net_revenue` is de ene selectie uit Gewenst gedrag 1 (accijnsvrij omzetbedrag; anders omzet min
+  accijns als het verschil zelf in de filing staat; anders `ifrs-full:Revenue`; kandidaten alleen tussen nul en de
+  omzet, twee of meer kandidaten vallen door). `_esef` vervangt waarde en vindplaats van het `Revenue`-feit vóór
+  `tagged_financials`; `_gross_profit` rekent met dezelfde selectie. Vindplaats Heineken: het extensiefeit; Diageo:
+  `ifrs-full:Revenue … - deo:ExciseDuties … = deo:NetSales …`.
+- `figures.py`: `CURRENCY_NAMES` naast `CURRENCY_SYMBOLS`; `_currency_on_page` aanvaardt die namen als los woord,
+  hoofdletterongevoelig (ook "d'euros"). `FIGURE_READ_VERSION` 2 → 3.
+- `catalog.py`: definitie netto-omzet "Netto-omzet (R), zonder accijns die de onderneming afdraagt";
+  `CATALOG_VERSION` 19 → 20. `contracts.py`: `REPORT_NORMALIZATION_VERSION` 8 → 9.
+- `scripts/verify-omzet-zonder-accijns-live.sh`: de live-proef uit Acceptatie (Heineken en Diageo via ESEF, geen
+  sleutel); niet gedraaid in deze stap.
+
+**Bewijzende tests** (ontworpen om zonder de wijziging te falen; in deze stap niet gedraaid):
+- `test_esef_toelichtingen.py::test_netto_omzet_is_omzet_zonder_accijns` (Heineken- en Diageo-vorm) en
+  `::test_zonder_bruikbaar_accijnsfeit_blijft_de_omzet` (ASML-vorm, kandidaat groter dan de omzet);
+- `test_esef_leidend.py::test_controle_rekent_met_de_omzet_zonder_accijns` (Diageo-vorm slaagt);
+- `test_documentcijfers.py::test_valuta_als_woord_op_de_pagina` ("in millions of euros" aanvaardt EUR, alleen
+  "dollars" weigert EUR).
+
+In deze stap draaiden `ruff format`, `ruff check` op de gewijzigde bestanden en `mypy` (geslaagd) en `sh -n` op het
+script; geen tests.
+
+### Herstel R1
+
+- **R1-F1** (regel: Beschermde invariant, bestaande imports blijven zoals opgeslagen tot de volgende ESEF-import).
+  Oorzaak: de controle rekende ook voor een levering uit versie 8 met de netto-omzet, terwijl daar de bruto omzet is
+  opgeslagen. Wijziging: `NET_REVENUE_VERSION = 9` (`contracts.py`); `_filing_evidence` geeft
+  `gross_profit_checks(..., net=versie >= 9)` mee, zodat een oudere levering met haar opgeslagen omzet gecontroleerd
+  blijft (Diageo dan `mislukt` en geblokkeerd).
+- **R1-F2** (regel: tegenstrijdige feiten maken de levering ongeldig). Oorzaak: de vervanging gebeurde vóór
+  `tagged_financials`. Wijziging: `_esef` past `net_revenue` nu toe op de waarneming `netto_omzet` ná
+  `tagged_financials` (`_without_excise`).
+- **R1-F3** (regel: de tolerantie volgt de precisie van de gebruikte feiten). `net_revenue` geeft ook het feit met de
+  netto waarde terug; `_gross_profit` neemt diens `decimals` (Heineken-vorm: de extensie, Diageo-vorm: het feit dat
+  het verschil staaft).
+- **R1-F4** (regel 1, tweede punt: het verschil staat als niet-dimensionaal bedrag in de filing, ook een IFRS-feit).
+  `filing_amounts` (was `extension_amounts`) verzamelt alle niet-dimensionale geldbedragen; alleen de kandidaten voor
+  accijnsvrije omzet en accijns moeten een extensie zijn (`Amount.extension`).
+- **R1-F5** (regel: twee of meer kandidaten laten de regel vallen). Een kandidaat is nu (namespace, lokale naam,
+  waarde) in plaats van (lokale naam, waarde).
+- **R1-F6** (Acceptatie: de controle en blokkade alleen bij Diageo). Het live-script toetst bij Heineken alleen
+  waarde en vindplaats (`-` als begin slaat controle en blokkade over).
+
+Tests: `test_esef_toelichtingen.py` breidt de normale en faaltest uit (IFRS-feit staaft het verschil; twee
+namespaces met dezelfde lokale naam) en voegt `test_tegenstrijdige_omzetfeiten_blijven_ongeldig_naast_een_accijnsvrij_bedrag`
+toe; `test_esef_leidend.py::test_controle_volgt_precisie_en_versie_van_de_netto_omzet` dekt R1-F3 (tolerantie 0,
+`mislukt`) en R1-F1 (`net=False` rekent met de bruto omzet). In deze stap draaiden `ruff format`, `ruff check` en
+`mypy` (geslaagd) en `sh -n` op het script; geen tests.
+
+### Herstel R2
+
+- **R2-F1** (regel: de tolerantie volgt de precisie van de gebruikte feiten; bij gelijke waarden telt het
+  nauwkeurigste voorkomen, zoals al in `_gross_profit`). Oorzaak: `net_revenue` voegde voorkomens van één concept en
+  waarde samen met het laatste voorkomen als winnaar. Wijziging: `net_revenue` sorteert de bedragen eerst op
+  afrondingsafstand (`_distance`) en houdt per (concept, waarde) het nauwkeurigste voorkomen; ook het feit dat het
+  verschil staaft is het nauwkeurigste.
+- **R2-F2** (regel 1, tweede punt: het verschil staat zelf als bedrag in de filing). Oorzaak: een tweede voorkomen
+  van het accijnsfeit gold als bewijs, omdat alleen het gekozen voorkomen was uitgesloten. Wijziging: het staafde
+  feit moet een ander concept zijn dan de accijns.
+
+Tests (`test_esef_leidend.py`): `test_controle_volgt_precisie_en_versie_van_de_netto_omzet` krijgt een afgerond
+tweede voorkomen van de netto-omzet ná het exacte (tolerantie blijft 0, `mislukt`); nieuw
+`test_hetzelfde_accijnsfeit_staaft_het_verschil_niet` (omzet blijft 100, `mislukt` met verschil 50). In deze stap
+draaiden `ruff format`, `ruff check` en `mypy` (geslaagd); geen tests.

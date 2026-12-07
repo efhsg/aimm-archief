@@ -44,7 +44,11 @@ MAX_AGE: Mapping[StoredDataset, timedelta] = {
 NORMALIZATION_VERSION = 6
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
 # Versie 8 (spec 41): betaalde rente buiten CFO uit ESEF.
-REPORT_NORMALIZATION_VERSION = 8
+# Versie 9 (bugfix valuta-als-woord-en-omzet-zonder-accijns): netto-omzet zonder accijns.
+REPORT_NORMALIZATION_VERSION = 9
+# Vanaf deze versie is de opgeslagen ESEF-omzet zonder accijns; de brutomargecontrole van een
+# oudere levering rekent met de omzet die toen is opgeslagen.
+NET_REVENUE_VERSION = 9
 # Actualiteitsregel per rapportage, zoals `fundamentals`; `--force` haalt opnieuw op.
 REPORT_MAX_AGE = timedelta(days=30)
 
