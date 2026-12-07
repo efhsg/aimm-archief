@@ -16,8 +16,10 @@ def _split(day: date) -> CapitalAction:
 
 def test_halfjaarstand_telt_binnen_cyclus_plus_120_dagen() -> None:
     limit = shares_max_age(_HALFJAAR)
+    assert limit == 184 + 120  # grootste afstand: 30 juni 2025 tot 31 december 2025
     assert (_PEILDATUM - _HALFJAAR[0]).days <= limit  # 160 dagen oud: telt
-    assert (date(2027, 2, 1) - _HALFJAAR[0]).days > limit  # ouder dan cyclus + 120: telt niet
+    assert (date(2027, 4, 30) - _HALFJAAR[0]).days == limit  # op de grens: telt nog
+    assert (date(2027, 5, 1) - _HALFJAAR[0]).days > limit  # ouder dan cyclus + 120: telt niet
     assert shares_max_age(_HALFJAAR[:1]) == 120
 
 

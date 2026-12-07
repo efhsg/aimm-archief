@@ -91,11 +91,6 @@ meldde op de peildatum: "Geen kwartaalstand op of binnen 120 dagen vóór de pei
   grootste afstand dempt dat, maar sluit het niet uit.
 - De aandelenstand op een jaareinde dat niet op 31 december valt: EODHD dateert `outstandingShares.annual` altijd op
   31 december, ook bij Diageo (boekjaar tot 30 juni). Dat hoort bij de boekjaarlabels en de spec SEC-XBRL.
-- Een grote wijziging van het aantal die geen splitsing is (uitgifte voor een overname, claimemissie, grote inkoop):
-  met de ruimere ouderdom kan een stand tot ongeveer tien maanden oud tellen zonder die wijziging. Structureel komt
-  het aantal uit de rapportage van de onderneming zelf: bij SEC-XBRL het gedateerde
-  `dei:EntityCommonStockSharesOutstanding` van elke 10-K en 10-Q, in Europa het aantal uit half- en jaarverslag via de
-  documentketen.
 - `SharesStats.SharesOutstanding`: exact, maar zonder datum.
 - Een stand corrigeren voor een splitsing: EODHD-verhoudingen zijn koersfactoren (Air Liquide 2010: 1,06828), en
   EODHD herrekent standen soms achteraf (Air Liquide 2022-03-31 en 2022-06-30 zijn gelijk, rond de splitsing van
@@ -132,3 +127,18 @@ cyclus plus 120 dagen niet; met één stand geldt 120. Een splitsing op 8 juni 2
 31 december 2025 op 15 juni 2026; een splitsing op of vóór de standdatum niet. Zonder de wijziging bestaan
 `shares_max_age` en `blocking_split` niet en faalt de test. Ruff (check en format) en mypy op de gewijzigde
 Python-bestanden zijn groen; tests zijn niet gedraaid.
+
+### Herstelronde 1
+
+- Rapporttekst buiten Reparatie teruggezet naar de startversie (`b42479ef`); de samenvoeging met `main` had een
+  extra punt onder "Buiten deze opdracht" meegebracht.
+- **R1-F1** (regel: een stand ouder dan cyclus plus 120 dagen telt niet). De pure test toetste een stand van 216
+  dagen tegen een grens van 304 en faalde. `test_halfjaarstand_telt_binnen_cyclus_plus_120_dagen` toetst nu de grens
+  exact: cyclus 184 dagen (30 juni tot 31 december 2025) plus 120 is 304; de stand van 30 juni 2026 telt op
+  30 april 2027 (304 dagen) nog en op 1 mei 2027 (305 dagen) niet.
+- **R1-F2** (vindplaats: EODHD `outstandingShares.quarterly`, waarde 578.077.900). Het live-script eist nu exact die
+  stand in plaats van een marge van 0,5%.
+- **R1-F3** (regel: een splitsing na de stand blokkeert haar, de melding noemt datum en verhouding).
+  `_snapshot_shares` toetst de splitsing nu vóór de ouderdom, zodat ook bij een verlopen splitsingenimport de melding
+  de bekende splitsing noemt. De ouderdomsregel en de stap "importeer splitsingen" blijven gelijk.
+- Ruff (check en format) en mypy op `api.py` en de test zijn groen; tests zijn niet gedraaid.

@@ -3098,11 +3098,11 @@ class Evidence:
         step = (
             "importeer fundamentals." if known else "importeer fundamentals; importeer splitsingen."
         )
-        if not standen or (reference_date - standen[0][1].provider_key).days > max_age:
-            return None, (
-                f"Geen kwartaalstand op of binnen {max_age} dagen vóór de peildatum; {step}"
-            )
-        split = blocking_split(standen[0][1].provider_key, reference_date, splits)
+        split = (
+            None
+            if not standen
+            else blocking_split(standen[0][1].provider_key, reference_date, splits)
+        )
         if split is not None:
             ratio = "/".join(
                 "?" if part is None else f"{part.normalize():f}"
@@ -3111,6 +3111,10 @@ class Evidence:
             return None, (
                 f"De kwartaalstand van {standen[0][1].provider_key} ligt vóór de splitsing "
                 f"{ratio} van {split.ex_date}; de volgende EODHD-stand is nodig. {step}"
+            )
+        if not standen or (reference_date - standen[0][1].provider_key).days > max_age:
+            return None, (
+                f"Geen kwartaalstand op of binnen {max_age} dagen vóór de peildatum; {step}"
             )
         return standen[0], ""
 

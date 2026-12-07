@@ -53,7 +53,7 @@ snapshot_id, values, _ = snapshot("2025-12-01")
 (value,) = values
 (source,) = value["sources"]
 assert source["source"] == "eodhd" and source["on_date"] == "2025-06-30", source
-assert abs(Decimal(value["value"]) - Decimal("578077900")) <= Decimal("578077900") * Decimal("0.005"), value
+assert Decimal(value["value"]) == Decimal("578077900"), value
 print(f"OK Snapshot {snapshot_id}: 2025-12-01 {value["value"]} aandelen, kwartaaldatum 2025-06-30")
 
 # 15 juni 2026: de stand van 31 december 2025 ligt vóór de splitsing van 8 juni 2026.
