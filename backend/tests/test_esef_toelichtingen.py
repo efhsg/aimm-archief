@@ -102,3 +102,34 @@ def test_netto_inkoop_is_inkoop_min_getagde_uitgifte() -> None:
     )
     assert issue_only == {}
     assert issue_nil == {}  # een getagde nil is geen nul
+
+
+# Netto-omzet zonder accijns (bugfix valuta-als-woord-en-omzet-zonder-accijns): de vormen van
+# Heineken 2025 en Diageo 2026, in miljoenen.
+REVENUE = fact("Revenue", "34257")
+NET = (Decimal(28753), f"vrzn:RevenueLessExciseTaxExpense {YEAR}")
+
+
+def test_netto_omzet_is_omzet_zonder_accijns() -> None:
+    heineken = found("netto_omzet", REVENUE, fact("vrzn:RevenueLessExciseTaxExpense", "28753"))
+    diageo = found(
+        "netto_omzet",
+        fact("Revenue", "27762"),
+        fact("vrzn:ExciseDuties", "8119"),
+        fact("vrzn:NetSales", "19643"),
+    )
+
+    assert heineken == {Y2025: NET}
+    assert diageo == {
+        Y2025: (
+            Decimal(19643),
+            f"ifrs-full:Revenue {YEAR} - vrzn:ExciseDuties {YEAR} = vrzn:NetSales {YEAR}",
+        )
+    }
+
+
+def test_zonder_bruikbaar_accijnsfeit_blijft_de_omzet() -> None:
+    gross = (Decimal(34257), f"ifrs-full:Revenue {YEAR}")
+
+    assert found("netto_omzet", REVENUE) == {Y2025: gross}  # ASML-vorm
+    assert found("netto_omzet", REVENUE, fact("vrzn:RevenueExcise", "40000")) == {Y2025: gross}

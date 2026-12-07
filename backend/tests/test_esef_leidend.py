@@ -120,6 +120,18 @@ def test_tolerantie_is_de_som_van_de_afrondingsafstanden(
     assert (check.outcome, check.tolerance) == (expected, Decimal(1))
 
 
+def test_controle_rekent_met_de_omzet_zonder_accijns() -> None:
+    (check,) = checks(  # Diageo 2026, in miljoenen
+        fact("Revenue", "27762"),
+        fact("ext:ExciseDuties", "8119"),
+        fact("ext:NetSales", "19643"),
+        fact("CostOfSales", "7962"),
+        fact("GrossProfit", "11681"),
+    )
+
+    assert (check.outcome, check.difference) == ("geslaagd", Decimal(0))
+
+
 # --- De bronregel in bevestiging en snapshot ---------------------------------------------
 
 

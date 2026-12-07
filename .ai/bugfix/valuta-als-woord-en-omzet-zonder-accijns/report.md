@@ -90,3 +90,32 @@ bevindingen 4 en 5 (besluit Erwin: "Bugfix valuta en accijns schrijven").
 - Een extensie die de accijns zelf is maar omzet of verkoop in de naam draagt (zoals `ExciseDutiesOnSales`), zou als
   netto-omzet tellen.
 - Een filing die vóór de release is geïmporteerd, krijgt de netto-omzet bij de volgende ESEF-import.
+
+## Reparatie
+
+**Oorzaak.** Zoals hierboven: `IFRS_ESEF` en `gross_profit_checks` lazen alleen `ifrs-full:Revenue`, zonder
+naar de accijnsextensies van de filing te kijken; `_currency_on_page` kende geen valutanamen.
+
+**Wijziging.**
+- `normalization.py`: `extension_amounts` verzamelt de niet-dimensionale geldbedragen buiten de IFRS-namespace per
+  periode en valuta; `net_revenue` is de ene selectie uit Gewenst gedrag 1 (accijnsvrij omzetbedrag; anders omzet min
+  accijns als het verschil zelf in de filing staat; anders `ifrs-full:Revenue`; kandidaten alleen tussen nul en de
+  omzet, twee of meer kandidaten vallen door). `_esef` vervangt waarde en vindplaats van het `Revenue`-feit vóór
+  `tagged_financials`; `_gross_profit` rekent met dezelfde selectie. Vindplaats Heineken: het extensiefeit; Diageo:
+  `ifrs-full:Revenue … - deo:ExciseDuties … = deo:NetSales …`.
+- `figures.py`: `CURRENCY_NAMES` naast `CURRENCY_SYMBOLS`; `_currency_on_page` aanvaardt die namen als los woord,
+  hoofdletterongevoelig (ook "d'euros"). `FIGURE_READ_VERSION` 2 → 3.
+- `catalog.py`: definitie netto-omzet "Netto-omzet (R), zonder accijns die de onderneming afdraagt";
+  `CATALOG_VERSION` 19 → 20. `contracts.py`: `REPORT_NORMALIZATION_VERSION` 8 → 9.
+- `scripts/verify-omzet-zonder-accijns-live.sh`: de live-proef uit Acceptatie (Heineken en Diageo via ESEF, geen
+  sleutel); niet gedraaid in deze stap.
+
+**Bewijzende tests** (ontworpen om zonder de wijziging te falen; in deze stap niet gedraaid):
+- `test_esef_toelichtingen.py::test_netto_omzet_is_omzet_zonder_accijns` (Heineken- en Diageo-vorm) en
+  `::test_zonder_bruikbaar_accijnsfeit_blijft_de_omzet` (ASML-vorm, kandidaat groter dan de omzet);
+- `test_esef_leidend.py::test_controle_rekent_met_de_omzet_zonder_accijns` (Diageo-vorm slaagt);
+- `test_documentcijfers.py::test_valuta_als_woord_op_de_pagina` ("in millions of euros" aanvaardt EUR, alleen
+  "dollars" weigert EUR).
+
+In deze stap draaiden `ruff format`, `ruff check` op de gewijzigde bestanden en `mypy` (geslaagd) en `sh -n` op het
+script; geen tests.

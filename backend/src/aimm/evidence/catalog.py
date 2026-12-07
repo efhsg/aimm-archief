@@ -103,7 +103,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 19
+CATALOG_VERSION = 20
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -138,7 +138,14 @@ _B_OPENING = PeriodRequirement(
 
 CATALOG: tuple[Concept, ...] = (
     # Resultatenrekening
-    _amount("netto_omzet", "Netto-omzet", "Netto-omzet (R)", _P, "E→D", sign=_NN),
+    _amount(
+        "netto_omzet",
+        "Netto-omzet",
+        "Netto-omzet (R), zonder accijns die de onderneming afdraagt",
+        _P,
+        "E→D",
+        sign=_NN,
+    ),
     _amount("brutomarge", "Brutomarge", "Brutomarge", _P, "E→D"),
     _amount(
         "bedrijfsresultaat_ifrs",

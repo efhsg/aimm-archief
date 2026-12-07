@@ -76,10 +76,20 @@ CURRENCY_SYMBOLS: dict[str, tuple[str, ...]] = {
     "PLN": ("zł",),
     "CHF": ("Fr.",),
 }
+# Valutanamen als los woord, hoofdletterongevoelig ("d'euros" telt als "euros").
+CURRENCY_NAMES: dict[str, tuple[str, ...]] = {
+    "EUR": ("euro", "euros"),
+    "GBP": ("pound", "pounds", "sterling"),
+    "USD": ("dollar", "dollars"),
+    "CHF": ("franc", "francs", "Franken"),
+    "DKK": ("krone", "kroner"),
+    "NOK": ("krone", "kroner"),
+    "SEK": ("krona", "kronor"),
+}
 # Wie de leescode wijzigt (`figures.py`, `adapters/figure_prompt.py`, de figure-lezers in
 # `adapters/codex.py` en `adapters/claude.py`, `figure_request`, `record_figure_run` en
 # `_figure_values` in `evidence/api.py`, en hun hulpfuncties), verhoogt dit getal.
-FIGURE_READ_VERSION = 2
+FIGURE_READ_VERSION = 3
 _ISO = re.compile(r"[A-Z]{3}")
 _MINUS = ("-", "\u2212", "\u2013")  # koppelteken-min, wiskundige min en en-dash
 _APOSTROPHES = "'\u2019"
@@ -388,8 +398,8 @@ def _word(word: str, text: str, *, ignore_case: bool = False) -> bool:
 
 
 def _currency_on_page(currency: str, text: str) -> bool:
-    """De ISO-code (ook met een schaalvoorvoegsel zoals in `TEUR` of `MCHF`) of een symbool
-    van die valuta staat op de pagina."""
+    """De ISO-code (ook met een schaalvoorvoegsel zoals in `TEUR` of `MCHF`), een symbool of
+    de naam van die valuta staat op de pagina."""
     if not _ISO.fullmatch(currency):
         return False
     if re.search(r"(?<![A-Za-z])[TMmk]?" + currency + r"(?![A-Za-z])", text):
@@ -397,4 +407,4 @@ def _currency_on_page(currency: str, text: str) -> bool:
     return any(
         symbol in text if symbol in "€£$" else _word(symbol, text)
         for symbol in CURRENCY_SYMBOLS.get(currency, ())
-    )
+    ) or any(_word(name, text, ignore_case=True) for name in CURRENCY_NAMES.get(currency, ()))
