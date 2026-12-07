@@ -40,9 +40,10 @@ register, EODHD (koersen, dividend, splitsingen, fundamentals) en ESEF importere
 1. **Rekenvaluta uit een tussentijdse filing.** `Evidence._calculation` neemt de nieuwste ESEF-filing, ook een
    halfjaar- of kwartaalbericht. Bij Novo Nordisk is dat juni 2026; daar is geen jaarresultaat, dus de rekenvaluta is
    onbekend en telt geen enkel bedrag. Raakt elk aandeel dat tussentijds in ESEF rapporteert.
-2. **Geen aandelenstand bij halfjaarrapporteerders.** Diageo en Air Liquide hebben geen aandelenstand op het
-   laatste jaareinde en geen kwartaalstand binnen 120 dagen vóór de peildatum. Raakt de meeste Britse en Franse
-   aandelen. Dit stond al als open punt uit de breedteproef van 5 december (spec 41, Buiten deze opdracht).
+2. **Geen aandelenstand bij halfjaarrapporteerders.** Diageo en Air Liquide hebben geen kwartaalstand binnen 120
+   dagen vóór de peildatum: EODHD heeft voor hen alleen standen op 30 juni en 31 december. De weigering van de eerste
+   analyse noemde ten onrechte het laatste afgesloten boekjaar. Raakt de meeste Britse en Franse aandelen. Dit stond
+   al als open punt uit de breedteproef van 5 december (spec 41, Buiten deze opdracht).
 3. **Boekjaren lopen achter op ESEF.** filings.xbrl.org heeft voor Air Liquide geen filing over 2025, terwijl het
    Universal Registration Document 2025 wel werd opgehaald. Omdat boekjaren alleen uit ESEF komen, is 2024 het laatste
    boekjaar en is de analyse een jaar oud. Raakt elk aandeel waarvan het register achterloopt.
