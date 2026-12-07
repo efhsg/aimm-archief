@@ -3,9 +3,9 @@
 **Status:** open
 **Doel:** de rekenvaluta komt uit de nieuwste jaarfiling, ook als een onderneming daarna tussentijds in ESEF
 rapporteert. Dat geldt voor elk aandeel.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Gebruik de bestaande boekjaren en
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes). Gebruik de bestaande boekjaren en
 `calculation_currencies`; er komt geen nieuwe controle of bron bij.
-**Vastgelegd:** 7 december 2026, uit de [breedteproef Europa](../../../project/evaluaties/breedteproef-europa.md),
+**Vastgelegd:** 7 december 2026, uit de [breedteproef Europa](../../../../project/evaluaties/breedteproef-europa.md),
 bevinding 1 (besluit Erwin: "Bugfix rekenvaluta"). Specreview 293: review 1 verwerkt.
 **Git-basis bij onderzoek:** `b5a2b0e8`
 
@@ -112,3 +112,49 @@ combinatie heeft de reden "rekenvaluta onbekend".
 **Uitgevoerd in deze ronde.** `ruff check`, `ruff format --check` op `test_market_integration.py` en `mypy`
 (233 bestanden): geslaagd. `sh -n` op het live-script en `sh scripts/verify-select.sh --check`: geslaagd. Geen tests
 en geen live-script gedraaid.
+
+<!-- promptmanager-loop-run-trace run=341 -->
+### Runspoor looprun #341
+
+Dit runspoor vat het opgeslagen bewijs van looprun #341 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 341
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-341-rekenvaluta-uit-jaarfiling` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `09f4ac46549c`, spec `35f7be67fb9e`
+
+#### Release
+
+- Releasecommit: `95d46ce0ead6`
+- Mergecommit: `8fc87cf47784`
+- Gedeployde commit: `8fc87cf47784`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #6314 (basis `a7deca71b3c0`): geen
+- Opdracht `sh scripts/check.sh a7deca71b3c0def1503eecc6ba444b2a896947e7`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `09f4ac46549c`, spec `35f7be67fb9e`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_market_integration.py tests/test_marktgegevens_integration.py tests/test_marktinvoer_integration.py tests/test_aanbevelingsopdracht_integration.py tests/test_boekjaren_integration.py tests/test_documen…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `09f4ac46549c`, spec `35f7be67fb9e`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `ef6beb500c7b`, spec `35f7be67fb9e`, bevindingen: 1
+  - hoog: De acceptatieproef stopt vóór het vereiste Novo Nordisk-snapshot met DKK voor boekjaar 2025, doordat het register 43 fouten meldt voor kwartaalfiling 27965 (30 september 2026), de import die filing weigert ('backend/src/aimm/evidence/api.py:1066') en de CLI daardoor exitcode 1 teruggeeft ('backend/…
+  - Tegelijk met de controles (item #6314): controles red in 121 s, review in 124 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `09f4ac46549c`, spec `35f7be67fb9e`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #6321): controles green in 97 s, review in 151 s
+
+#### Acceptatieproeven
+
+- Versie `95d46ce0ead6`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-07 16:35:50: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
