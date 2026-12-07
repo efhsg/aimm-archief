@@ -1452,27 +1452,42 @@ stap_broncontrole() {
 import json, sys
 from decimal import Decimal
 
+from aimm.analytics.broncontrole import POSTEN
+from aimm.application.rapport_schema import statusmaat
+
 api = json.loads(sys.stdin.readline(), parse_float=Decimal)
 paginas = [" ".join(p.split()) for p in sys.stdin.read().split("\f")[:-1]]
 assert api["rekenversie"] == 13, api["rekenversie"]
 controle = api["broncontrole"]
-assert controle["status"] == "bruikbaar", controle
 posten = controle["posten"]
-eerste = posten[0]
-assert eerste["post"] == "opening.omzet" and eerste["afstand"] is not None, eerste
-met_afstand = [Decimal(str(p["afstand"])) for p in posten if p["afstand"] is not None]
-assert met_afstand == sorted(met_afstand), met_afstand
 slot = paginas[-1]
 assert slot.startswith("Welke bron eerst?"), slot[:80]
-assert "Omzet ligt het dichtst bij een omslag." in slot, slot
-procent = Decimal(str(eerste["afstand"])) * 100
-afstand = f"{procent:.2f}% ".replace(".", ",") + eerste["richting"]
-zone = eerste["modelzone"]["waarde"] or eerste["modelzone"]["status"]
-assert f"Is omzet {afstand}," in slot and f"dan wordt de modelzone {zone}." in slot, slot
-assert "de waarde is " + eerste["zekerheid"] + "." in slot, slot
 assert f"Alle posten ({len(posten)})" in slot, slot
-print("BRONCONTROLE GETOETST", api["samenvatting"]["id"], "omzet", afstand, "→", zone,
-      "·", eerste["zekerheid"], "·", len(posten), "posten")
+beginzone = api["modelzone"]
+if beginzone["waarde"] is None:
+    assert controle["status"] == beginzone["status"], controle
+    assert controle["redenen"] == beginzone["redenen"], controle
+    assert [p["post"] for p in posten] == list(POSTEN), posten
+    for post in posten:
+        assert all(post[veld] is None for veld in ("afstand", "richting", "waarde_dan", "modelzone", "uitkomst")), post
+    reden = statusmaat(controle, "broncontrole").reden()
+    assert " ".join(reden.split()) in slot, reden
+    assert slot.count("— —") == len(posten), slot
+    uitkomst = (controle["status"],)
+else:
+    assert controle["status"] == "bruikbaar", controle
+    eerste = posten[0]
+    assert eerste["post"] == "opening.omzet" and eerste["afstand"] is not None, eerste
+    met_afstand = [Decimal(str(p["afstand"])) for p in posten if p["afstand"] is not None]
+    assert met_afstand == sorted(met_afstand), met_afstand
+    assert "Omzet ligt het dichtst bij een omslag." in slot, slot
+    procent = Decimal(str(eerste["afstand"])) * 100
+    afstand = f"{procent:.2f}% ".replace(".", ",") + eerste["richting"]
+    zone = eerste["modelzone"]["waarde"] or eerste["modelzone"]["status"]
+    assert f"Is omzet {afstand}," in slot and f"dan wordt de modelzone {zone}." in slot, slot
+    assert "de waarde is " + eerste["zekerheid"] + "." in slot, slot
+    uitkomst = ("omzet", afstand, "→", zone, "·", eerste["zekerheid"])
+print("BRONCONTROLE GETOETST", api["samenvatting"]["id"], *uitkomst, "·", len(posten), "posten")
 for p in posten:
     print("POST", p["post"], p["zekerheid"], p["uitkomst"], p["afstand"], p["richting"],
           (p["modelzone"] or {}).get("waarde") or (p["modelzone"] or {}).get("status"))
