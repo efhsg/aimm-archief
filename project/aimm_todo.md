@@ -140,6 +140,14 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **Bugfix 13 — Invoerbehoud zonder API.** Proef 4 (Nieuw aandeel) in `verify-invoerbehoud` bootst de API weer na en vangt de aanmaakaanvraag op in plaats van het dossier via de echte API terug te lezen; het script start geen database en API meer. Besluit Erwin 5 december 2026; specreview 293 verwerkt. [Rapport](../.ai/bugfix/.archive/13-invoerbehoud-zonder-api/report.md)
 - [ ] **Bugfix — cijfers bijwerken met de standaardprovider.** `aimm cijfers bijwerken` gebruikt de provider van `load_ai_settings` (leeg = `codex`) in plaats van niets te starten zonder `AIMM_AI_PROVIDER`; sinds bugfix 01 las aimm-dev na een release nooit opnieuw (34 documenten wachten op leesversie 2). Specreview 293 verwerkt. [Rapport](../.ai/bugfix/.archive/cijfers-bijwerken-standaardprovider/report.md)
 
+### Europese en Amerikaanse aandelen (besluit 7 december)
+
+AIMM richt zich op Europese en Amerikaanse aandelen (besluit Erwin, 7 december 2026). Tot nu toe zijn alleen Nederlandse ESEF-aandelen in EUR doorlopen; zonder ESEF heeft een aandeel geen boekjaren en geen rekenvaluta, zodat geen bedrag in een snapshot telt (`Evidence.fiscal_years`, `_calculation`).
+
+- [ ] **Breedteproef Europa.** Drie ESEF-aandelen die elk op één punt van ASML en Ahold verschillen (valuta buiten EUR, PDF-jaarverslag, andere sector), op een wegwerpkopie: inrichten, import, documenten, cijfers lezen, snapshot en eerste analyse; per stap werkt, breekt of onvolledig, met oorzaak. Toetst ook de bugfix begrippen voor het oordeel en het [voorstel documentketen](evaluaties/documentketen.md).
+- [ ] **Boekjaren en rekenvaluta zonder rapportagebron.** Een aandeel zonder ESEF (bijvoorbeeld Zwitserland) krijgt boekjaren en rekenvaluta uit EODHD, zodat de bestaande terugval met jaarverslag en EODHD werkt. Spec nog te schrijven.
+- [ ] **SEC-XBRL als tweede rapportagebron (opdracht 13).** `companyfacts` per CIK levert boekjaren, rekenvaluta en bevestiging voor een Amerikaans aandeel, zoals ESEF voor een Europees. [Plan](aimm_na_mvp.md#opdrachten-uit-de-todo)
+
 ### Documentextractie (plan 6 december)
 
 Aanleiding: de eerste analyse van ASML mislukt; de vraag is 1.174.634 tekens en Codex neemt er 1.048.576. Meting op de 32 documenten van ASML en Ahold (6 december): HTML-passages zijn snippers (asml-20251231: 23.585 passages van gemiddeld 59 tekens); lagen 1–2 brengen dat naar 466 passages en de documenttekst met kader van 24,5 naar 14,0 mln tekens, met alle 193 gelezen cijfers behouden; secties (laag 3) laten cijfers lezen bij jaarverslagen met ongeveer een derde van de tekst beginnen, 186 van 193 cijfers staan daarin. Volgorde besloten door Erwin.

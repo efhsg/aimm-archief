@@ -1,8 +1,8 @@
 # AIMM MVP
 
-**Versie:** 1.23
+**Versie:** 1.24
 
-**Datum:** 22 november 2026
+**Datum:** 7 december 2026
 
 **Status:** MVP-afbakening; opgeleverd en op 25 november 2026 door Erwin geaccepteerd ([doorloop fase 6](evaluaties/fase-6-doorloop.md)), met één beperking: F3.1 zonder menselijke beoordeling  
 **Uitgangspunt:** de AIMM-definitie, de vastgelegde techstack en de ontwerpbespreking over `$aandeel`, `$waarde`, modulegrenzen en geheugen.
@@ -20,7 +20,7 @@ en fundamentacceptatie in het [implementatieplan](aimm_implementation_plan.md).
 
 ## 1. Doel
 
-De MVP helpt één belegger een gekozen aandeel te onderzoeken, onderbouwde scenario’s door te rekenen, een beslissing vast te leggen en de analyse later te herbeoordelen. Vanaf de eerste analyse ontstaat een blijvend dossier van feiten, aannames, verwachtingen, berekeningen en beslissingen.
+De MVP helpt één belegger een gekozen Europees of Amerikaans aandeel te onderzoeken (besluit Erwin, 7 december 2026), onderbouwde scenario’s door te rekenen, een beslissing vast te leggen en de analyse later te herbeoordelen. Vanaf de eerste analyse ontstaat een blijvend dossier van feiten, aannames, verwachtingen, berekeningen en beslissingen.
 
 De centrale vraag is:
 

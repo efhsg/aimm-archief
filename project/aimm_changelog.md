@@ -188,6 +188,11 @@ het oudere financiële contract met de gekozen actuele methode staat nog open.
 
 ## MVP
 
+### Versie 1.24
+
+7 december 2026: een gekozen aandeel is een Europees of Amerikaans aandeel (besluit Erwin). SEC-XBRL
+(opdracht 13) gaat terug naar de [todo](aimm_todo.md), met boekjaren en rekenvaluta voor aandelen zonder ESEF.
+
 ### Versie 1.23
 
 22 november 2026: de MVP is ingekort tot de centrale vraag voor één aandeel. Chat,
