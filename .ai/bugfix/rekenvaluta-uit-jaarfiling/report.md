@@ -65,3 +65,50 @@ jaarfiling over 2025 (periode-einde 31 december 2025) had DKK gegeven.
 
 - Aandelenstand bij halfjaarrapporteerders, boekjaren die achterlopen op ESEF, valuta als woord, omzet inclusief
   accijns en boekjaarlabels: de andere bevindingen van de breedteproef, elk een eigen punt in de todo.
+
+## Reparatie
+
+**Oorzaak.** `Evidence._calculation` (`backend/src/aimm/evidence/api.py`) nam de ESEF-filing met het laatste
+periode-einde tot en met de peildatum, ook als dat een halfjaar- of kwartaalfiling was. Daarin vindt
+`calculation_currencies` geen jaarresultaat over een heel jaar tot dat einde, dus bleef de rekenvaluta onbekend.
+
+**Wijziging.** `_calculation` kiest nu alleen uit filings waarvan het periode-einde het einde van een boekjaar uit
+`calendar` is, en neemt daarvan de nieuwste tot en met de peildatum. De rekenvaluta komt zoals voorheen uit
+`calculation_currencies`; het jaar is het label van dat boekjaar. Zonder zo'n filing is de rekenvaluta onbekend
+(`CalculationCurrency(None, None)`). De docstring zegt "de nieuwste jaarfiling". `calculation_currencies` en
+`derive_fiscal_years` zijn niet gewijzigd.
+
+**Bewijs.** `test_rekenvaluta_komt_uit_de_jaarfiling_niet_uit_een_nieuwere_halfjaarfiling` in
+`backend/tests/test_valuta.py` roept `Evidence.calculation_currency` aan met een nep-store
+(`MagicMock(spec=PostgresEvidenceStore)`): een jaarfiling in DKK (boekjaar 2025) plus een nieuwere halfjaarfiling geeft
+`CalculationCurrency("DKK", "2025")`; zonder fix kiest de code de halfjaarfiling en geeft onbekend. Met alleen de
+halfjaarfiling blijft de rekenvaluta onbekend. Nieuw live-script `scripts/verify-rekenvaluta-uit-jaarfiling-live.sh`
+(naar `verify-verplicht-volgt-rekenkern-live.sh`): Novo Nordisk met ESEF `549300DAQ1CVT6CXN342`, ESEF-import zonder
+EODHD en zonder modelbeurt, snapshot op vandaag. Het controleert dat de nieuwste filing na het laatste boekjaar eindigt,
+dat de rekenvaluta DKK is met het label van dat boekjaar, en dat geen combinatie de reden "rekenvaluta onbekend" heeft.
+
+**Uitgevoerd in deze stap.** `ruff check` en `ruff format --check` op de twee gewijzigde Python-bestanden en `mypy`
+(233 bestanden): geslaagd. `sh -n` op het live-script en `sh scripts/verify-select.sh --check`: geslaagd. Geen tests
+en geen live-script gedraaid; de test en het script zijn dus nog niet waargenomen.
+
+### Herstelronde: rode integratietests en R1-F1
+
+**Integratietests (7 rood).** De synthetische ESEF-filing in `esef` van `backend/tests/test_market_integration.py`
+bevatte alleen `Assets` en `ProfitLoss`. Geen van beide is een catalogusbegrip, dus `derive_fiscal_years` vond geen
+boekjaar en volgens regel 1 telde de filing niet meer als jaarfiling. Daardoor was de rekenvaluta onbekend in
+`test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering` en de zes falende tests in
+`test_marktgegevens_integration.py`; die maken hun dossier via `security` uit `test_market_integration.py`. Een echte
+jaarfiling heeft altijd jaarstromen uit de catalogus; alleen de fixture miste ze. De fixture krijgt nu, net als `_esef`
+in `test_waarneming_integration.py`, rentebaten (`RevenueFromInterest`) over boekjaar 2025. De productcode is in deze
+ronde niet gewijzigd.
+
+**R1-F1.** Het register meldt 43 fouten in kwartaalfiling 27965 van Novo Nordisk. `report_refusal` weigert die filing,
+zoals bedoeld, en `aimm import esef` eindigt daardoor met exit 1. Het live-script brak daarop af. Nu verdraagt het
+exit 1 alleen als elke mislukte filing in de uitvoer een weigering met "het register meldt" is. Elke andere mislukte
+filing laat de proef nog steeds falen. De controles daarna lezen de lokale selectie (`/reports`) en het snapshot: de
+nieuwste geïmporteerde filing is tussentijds, de rekenvaluta is DKK met het label van het laatste boekjaar en geen
+combinatie heeft de reden "rekenvaluta onbekend".
+
+**Uitgevoerd in deze ronde.** `ruff check`, `ruff format --check` op `test_market_integration.py` en `mypy`
+(233 bestanden): geslaagd. `sh -n` op het live-script en `sh scripts/verify-select.sh --check`: geslaagd. Geen tests
+en geen live-script gedraaid.
