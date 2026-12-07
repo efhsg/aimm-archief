@@ -23,10 +23,12 @@ Met beide punten licht (prototype, niet bewaard) gingen drie zware tests van 20,
 
 ## Resultaat
 
-1. **Licht scenario voor de zone.** `_bereken_scenario` krijgt een keuze tussen volledig en licht. Licht slaat over
-   wat `weeg_scenarios`, `beslis` en de rastercel niet lezen: de scenario-IRR, het langetermijnrendement, de
-   invariantiecontroles en de omslagmultiple. Alles wat licht wel rekent, rekent het precies zoals volledig. `weeg`
-   gebruikt licht; `bereken` blijft volledig.
+1. **Licht scenario voor de zone, als eigen smal type.** Het lichte pad levert per scenario een smal, getypeerd
+   object met alleen wat de weging en de rastercel lezen: nu `rol`, `gewicht`, `jaren`, `gekozen_verkoop` en
+   `koopgrens`. Het slaat de rest over, zoals de scenario-IRR, het langetermijnrendement, de invariantiecontroles en
+   de omslagmultiple. Wat het wel rekent, rekent het met dezelfde functies als het volledige pad. `weeg_scenarios` en
+   de rastercel vragen alleen dat smalle type (een `Protocol`); `Scenariouitvoer` voldoet er vanzelf aan, dus
+   `bereken` blijft ongewijzigd. Leest een lezer later een veld dat het smalle type niet heeft, dan faalt mypy.
 2. **Broncontrole** gebruikt `weeg` al en profiteert zonder wijziging.
 3. **Gevoeligheidsraster via het lichte pad.** Eén publieke functie in `api.py` levert de lichte scenario's en hun
    weging voor een gegeven `verkoopmultiple_factor`; `weeg` gebruikt dezelfde functie met factor 1. Elke cel van
@@ -46,14 +48,15 @@ Met beide punten licht (prototype, niet bewaard) gingen drie zware tests van 20,
 
 ## Beoordeelbare acceptatie
 
-Er is één rekenpad met een keuze, geen kopie. Een lezer ziet bij `weeg`, `raster` en `_gevoeligheden` waarom licht
+Er is één rekenpad, geen kopie; het smalle type maakt zichtbaar wat de zone nodig heeft. Een lezer ziet bij `weeg`, `raster` en `_gevoeligheden` waarom licht
 volstaat.
 
 ## Beschermde invarianten
 
 - `CALCULATION_VERSION` blijft 13; elke opgeslagen uitvoer en `aimm analyse herhaal` geven dezelfde waarden.
 - De volledige `bereken` en alles wat een analyse opslaat of toont, blijven gelijk. Een licht scenario verlaat de
-  weging en de rastercel nooit; het contract `Scenariouitvoer` blijft gelijk.
+  weging en de rastercel nooit; het contract `Scenariouitvoer` blijft gelijk. Welke velden het smalle type heeft,
+  volgt uit wat zijn lezers lezen, niet uit een lijst.
 - Geen migratie, geen nieuw scherm, geen wijziging aan de catalogus.
 
 ## Buiten deze opdracht
