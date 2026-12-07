@@ -49,8 +49,11 @@ for concept, (amount, parts) in expected.items():
         assert Decimal(value["value"]) == Decimal(amount) and value["currency"] == currency, value
         for part in parts:
             assert part in value["source_path"], (part, value)
-    assert row["blocked"] is None, row
-    print(f"OK {name} {concept} tot {end}: {amount} {currency}, vindplaats {esef[0]["source_path"]}, niet geblokkeerd", flush=True)
+    assert start == "-" or row["blocked"] is None, row
+    print(f"OK {name} {concept} tot {end}: {amount} {currency}, vindplaats {esef[0]["source_path"]}", flush=True)
+if start == "-":  # alleen omzet en vindplaats; de controle hoort bij Diageo
+    sys.exit()
+print(f"OK {name} omzet en brutomarge niet geblokkeerd", flush=True)
 checks = [c for c in rows["netto_omzet"]["checks"] if c["start"] == start and c["end"] == end]
 assert checks and all(c["outcome"] == "geslaagd" and c["currency"] == currency for c in checks), checks
 print(f"OK {name} brutomargecontrole {start} t/m {end} geslaagd: {checks[0]["reason"]}", flush=True)
@@ -79,7 +82,7 @@ diageo_id=$(sed -n 's/^EFFECT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 must dc run --rm -T api aimm import esef "$diageo_id"
 
 begin "Heineken: netto-omzet 2025 zonder accijns in Bevestiging"
-must dc exec -T api python -c "$api_code" "$heineken_id" Heineken 2025-01-01 2025-12-31 EUR \
+must dc exec -T api python -c "$api_code" "$heineken_id" Heineken - 2025-12-31 EUR \
     '{"netto_omzet": ["28753000000", ["heia:RevenueLessExciseTaxExpense"]]}'
 
 begin "Diageo: netto-omzet en brutomarge tot 30 juni 2026, controle geslaagd"

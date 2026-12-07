@@ -46,6 +46,9 @@ NORMALIZATION_VERSION = 6
 # Versie 8 (spec 41): betaalde rente buiten CFO uit ESEF.
 # Versie 9 (bugfix valuta-als-woord-en-omzet-zonder-accijns): netto-omzet zonder accijns.
 REPORT_NORMALIZATION_VERSION = 9
+# Vanaf deze versie is de opgeslagen ESEF-omzet zonder accijns; de brutomargecontrole van een
+# oudere levering rekent met de omzet die toen is opgeslagen.
+NET_REVENUE_VERSION = 9
 # Actualiteitsregel per rapportage, zoals `fundamentals`; `--force` haalt opnieuw op.
 REPORT_MAX_AGE = timedelta(days=30)
 

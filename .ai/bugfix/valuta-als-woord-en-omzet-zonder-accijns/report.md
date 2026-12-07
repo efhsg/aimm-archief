@@ -119,3 +119,30 @@ naar de accijnsextensies van de filing te kijken; `_currency_on_page` kende geen
 
 In deze stap draaiden `ruff format`, `ruff check` op de gewijzigde bestanden en `mypy` (geslaagd) en `sh -n` op het
 script; geen tests.
+
+### Herstel R1
+
+- **R1-F1** (regel: Beschermde invariant, bestaande imports blijven zoals opgeslagen tot de volgende ESEF-import).
+  Oorzaak: de controle rekende ook voor een levering uit versie 8 met de netto-omzet, terwijl daar de bruto omzet is
+  opgeslagen. Wijziging: `NET_REVENUE_VERSION = 9` (`contracts.py`); `_filing_evidence` geeft
+  `gross_profit_checks(..., net=versie >= 9)` mee, zodat een oudere levering met haar opgeslagen omzet gecontroleerd
+  blijft (Diageo dan `mislukt` en geblokkeerd).
+- **R1-F2** (regel: tegenstrijdige feiten maken de levering ongeldig). Oorzaak: de vervanging gebeurde vóór
+  `tagged_financials`. Wijziging: `_esef` past `net_revenue` nu toe op de waarneming `netto_omzet` ná
+  `tagged_financials` (`_without_excise`).
+- **R1-F3** (regel: de tolerantie volgt de precisie van de gebruikte feiten). `net_revenue` geeft ook het feit met de
+  netto waarde terug; `_gross_profit` neemt diens `decimals` (Heineken-vorm: de extensie, Diageo-vorm: het feit dat
+  het verschil staaft).
+- **R1-F4** (regel 1, tweede punt: het verschil staat als niet-dimensionaal bedrag in de filing, ook een IFRS-feit).
+  `filing_amounts` (was `extension_amounts`) verzamelt alle niet-dimensionale geldbedragen; alleen de kandidaten voor
+  accijnsvrije omzet en accijns moeten een extensie zijn (`Amount.extension`).
+- **R1-F5** (regel: twee of meer kandidaten laten de regel vallen). Een kandidaat is nu (namespace, lokale naam,
+  waarde) in plaats van (lokale naam, waarde).
+- **R1-F6** (Acceptatie: de controle en blokkade alleen bij Diageo). Het live-script toetst bij Heineken alleen
+  waarde en vindplaats (`-` als begin slaat controle en blokkade over).
+
+Tests: `test_esef_toelichtingen.py` breidt de normale en faaltest uit (IFRS-feit staaft het verschil; twee
+namespaces met dezelfde lokale naam) en voegt `test_tegenstrijdige_omzetfeiten_blijven_ongeldig_naast_een_accijnsvrij_bedrag`
+toe; `test_esef_leidend.py::test_controle_volgt_precisie_en_versie_van_de_netto_omzet` dekt R1-F3 (tolerantie 0,
+`mislukt`) en R1-F1 (`net=False` rekent met de bruto omzet). In deze stap draaiden `ruff format`, `ruff check` en
+`mypy` (geslaagd) en `sh -n` op het script; geen tests.

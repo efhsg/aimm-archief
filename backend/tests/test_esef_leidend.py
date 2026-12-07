@@ -132,6 +132,21 @@ def test_controle_rekent_met_de_omzet_zonder_accijns() -> None:
     assert (check.outcome, check.difference) == ("geslaagd", Decimal(0))
 
 
+def test_controle_volgt_precisie_en_versie_van_de_netto_omzet() -> None:
+    facts = (
+        fact("Revenue", "100", -1),
+        fact("ext:RevenueLessExciseTaxExpense", "82", None),
+        fact("CostOfSales", "50", None),
+        fact("GrossProfit", "30", None),
+    )
+    (net,) = checks(*facts)
+    payload = {"documentInfo": {"namespaces": NAMESPACES}, "facts": dict(enumerate(facts))}
+    (gross,) = gross_profit_checks(json.dumps(payload), "F1", net=False)
+
+    assert (net.outcome, net.tolerance) == ("mislukt", Decimal(0))
+    assert (gross.outcome, gross.difference) == ("mislukt", Decimal(20))
+
+
 # --- De bronregel in bevestiging en snapshot ---------------------------------------------
 
 

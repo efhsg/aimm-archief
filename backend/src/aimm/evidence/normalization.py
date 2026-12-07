@@ -834,38 +834,42 @@ _CORE_ASPECTS = frozenset({"concept", "entity", "period", "unit"})
 _ESEF_SOURCES = frozenset(source for mapping in IFRS_ESEF for source in mapping.sources)
 
 
-_REVENUE = "ifrs-full:Revenue"
-
-
 @dataclass(frozen=True, slots=True)
-class ExtensionAmount:
-    """Een niet-dimensionaal geldbedrag over een periode, met een concept buiten IFRS."""
+class Amount:
+    """Een niet-dimensionaal geldbedrag over een periode uit een filing."""
 
-    name: str  # lokale naam, zonder voorvoegsel
+    concept: tuple[str, str]  # namespace en lokale naam
     value: Decimal
+    decimals: int | None  # None: oneindige precisie
     path: str  # concept en periode zoals in de rapportage
 
+    @property
+    def extension(self) -> bool:
+        return _IFRS_NAMESPACE.fullmatch(self.concept[0]) is None
 
-def extension_amounts(
+
+def filing_amounts(
     namespaces: Mapping[str, object], facts: Mapping[str, object], *, entity: bool = False
-) -> dict[tuple[object, ...], list[ExtensionAmount]]:
-    """De extensiebedragen van een filing per (begin, einde, valuta); met `entity` per
-    (entiteit, begin, einde, valuta). Een onleesbaar feit telt niet."""
-    found: dict[tuple[object, ...], list[ExtensionAmount]] = {}
+) -> dict[tuple[object, ...], list[Amount]]:
+    """De niet-dimensionale geldbedragen over een periode per (begin, einde, valuta); met
+    `entity` per (entiteit, begin, einde, valuta). Een onleesbaar feit telt niet."""
+    found: dict[tuple[object, ...], list[Amount]] = {}
     for fact_id, raw in facts.items():
         dimensions = raw.get("dimensions") if isinstance(raw, dict) else None
         if not isinstance(raw, dict) or not isinstance(dimensions, dict):
             continue
         concept, period = dimensions.get("concept"), dimensions.get("period")
+        decimals = raw.get("decimals")
         if not (
             _CORE_ASPECTS.issuperset(dimensions)
             and isinstance(concept, str)
             and isinstance(period, str)
+            and (decimals is None or (isinstance(decimals, int) and not isinstance(decimals, bool)))
         ):
             continue
         prefix, _, local = concept.partition(":")
         namespace = namespaces.get(prefix)
-        if not isinstance(namespace, str) or _IFRS_NAMESPACE.fullmatch(namespace):
+        if not isinstance(namespace, str):
             continue
         where = f"facts.{fact_id}"
         try:
@@ -879,35 +883,39 @@ def extension_amounts(
         key: tuple[object, ...] = (start, end, currency)
         if entity:
             key = (dimensions.get("entity"), *key)
-        found.setdefault(key, []).append(ExtensionAmount(local, value, f"{concept} {period}"))
+        amount = Amount((namespace, local), value, decimals, f"{concept} {period}")
+        found.setdefault(key, []).append(amount)
     return found
 
 
-def _names(amount: ExtensionAmount) -> tuple[bool, bool]:
+def _names(amount: Amount) -> tuple[bool, bool]:
     """Noemt de naam omzet of verkoop, en noemt hij accijns."""
-    name = amount.name.lower()
+    name = amount.concept[1].lower()
     return ("revenue" in name or "sales" in name), "excise" in name
 
 
 def net_revenue(
-    revenue: Decimal, path: str, amounts: Sequence[ExtensionAmount]
-) -> tuple[Decimal, str]:
-    """De netto-omzet zonder accijns met vindplaats, uit `ifrs-full:Revenue` en de
-    extensiebedragen van dezelfde filing, periode en valuta: het enige accijnsvrije
-    omzetbedrag; anders omzet min het enige accijnsbedrag, als dat verschil zelf in de filing
-    staat; anders de omzet. Een kandidaat telt alleen groter dan nul en kleiner dan de omzet.
-    Eén selectie voor de ESEF-normalisatie en de brutomargecontrole."""
-    candidates = {(a.name, a.value): a for a in amounts if 0 < a.value < revenue}.values()
+    revenue: Decimal, path: str, amounts: Sequence[Amount]
+) -> tuple[Decimal, str, Amount | None]:
+    """De netto-omzet zonder accijns met vindplaats en het feit met die waarde (None als de
+    omzet blijft), uit `ifrs-full:Revenue` en de bedragen van dezelfde filing, periode en
+    valuta: het enige accijnsvrije omzetbedrag van een extensie; anders omzet min het enige
+    accijnsbedrag van een extensie, als dat verschil zelf als bedrag in de filing staat; anders
+    de omzet. Een kandidaat telt alleen groter dan nul en kleiner dan de omzet; één concept met
+    één waarde is één kandidaat. Eén selectie voor de ESEF-normalisatie en de brutomargecontrole."""
+    candidates = {
+        (a.concept, a.value): a for a in amounts if a.extension and 0 < a.value < revenue
+    }.values()
     net = [a for a in candidates if _names(a) == (True, True)]
     if len(net) == 1:
-        return net[0].value, net[0].path
+        return net[0].value, net[0].path, net[0]
     excise = [a for a in candidates if _names(a) == (False, True)]
     if len(excise) == 1:
         value = revenue - excise[0].value
-        same = next((a for a in amounts if a.value == value and a.name != excise[0].name), None)
+        same = next((a for a in amounts if a.value == value and a != excise[0]), None)
         if same is not None:
-            return value, f"{path} - {excise[0].path} = {same.path}"
-    return revenue, path
+            return value, f"{path} - {excise[0].path} = {same.path}", same
+    return revenue, path, None
 
 
 def _esef(payload: object, _: str) -> NormalizedFacts:
@@ -928,13 +936,14 @@ def _esef(payload: object, _: str) -> NormalizedFacts:
                 tagged_leis.add(entity.rpartition(":")[2])
         elif fact is not None:
             nil.append(fact)
-    amounts = extension_amounts(namespaces, facts)
-    for index, item in enumerate(tagged):
-        if item.concept == _REVENUE and item.start is not None:
-            same = amounts.get((item.start, item.end, item.currency), [])
-            value, path = net_revenue(item.value, item.path, same)
-            tagged[index] = replace(item, value=value, path=path)
     financials = tagged_financials(tagged, IFRS_ESEF, nil)
+    amounts = filing_amounts(namespaces, facts)
+    financials = tuple(
+        _without_excise(o, amounts.get((o.period_start, o.provider_key, o.currency), []))
+        if o.concept == "netto_omzet"
+        else o
+        for o in financials
+    )
     shares = tagged_shares(namespaces, facts)
     taken = {(o.concept, o.provider_key) for o in shares}
     shares += tuple(
@@ -945,6 +954,14 @@ def _esef(payload: object, _: str) -> NormalizedFacts:
         + shares
         + underlying_operating_income(namespaces, facts, financials, tagged_leis)
     )
+
+
+def _without_excise(
+    observation: FinancialObservation, amounts: Sequence[Amount]
+) -> FinancialObservation:
+    """De netto-omzet zonder accijns, na de controle op tegenstrijdige omzetfeiten."""
+    value, path, _ = net_revenue(observation.value, observation.source_path, amounts)
+    return replace(observation, value=value, source_path=path)
 
 
 def _esef_fact(
@@ -1886,9 +1903,12 @@ class _CheckFact:
 type _CheckKey = tuple[str, date, date, str]
 
 
-def gross_profit_checks(payload_text: str, report_id: str) -> tuple[FilingCheck, ...]:
+def gross_profit_checks(
+    payload_text: str, report_id: str, *, net: bool = True
+) -> tuple[FilingCheck, ...]:
     """Per jaarperiode en valuta van deze filing: `Revenue - CostOfSales = GrossProfit`,
-    met de omzet zonder accijns van `net_revenue`.
+    met `net` de omzet zonder accijns van `net_revenue`, zoals de normalisatie haar opslaat
+    (vanaf `NET_REVENUE_VERSION`); zonder `net` de omzet van een oudere normalisatie.
 
     Alleen niet-dimensionale feiten uit de IFRS-namespace, met een jaarperiode en een
     ISO 4217-eenheid, tellen als vergelijkbaar; ze worden gegroepeerd per entiteit, periode
@@ -1914,7 +1934,7 @@ def gross_profit_checks(payload_text: str, report_id: str) -> tuple[FilingCheck,
         if found is not None:
             key, fact = found
             groups.setdefault(key, []).append(fact)
-    amounts = extension_amounts(namespaces, facts, entity=True)
+    amounts = filing_amounts(namespaces, facts, entity=True) if net else {}
     return tuple(
         _gross_profit(report_id, key, groups[key], amounts.get(key, []))
         for key in sorted(groups)
@@ -2004,7 +2024,7 @@ def _check_period(period: str, where: str) -> tuple[date, date, str | None] | No
 
 
 def _gross_profit(
-    report_id: str, key: _CheckKey, facts: list[_CheckFact], amounts: Sequence[ExtensionAmount]
+    report_id: str, key: _CheckKey, facts: list[_CheckFact], amounts: Sequence[Amount]
 ) -> FilingCheck:
     _, start, end, currency = key
 
@@ -2028,10 +2048,11 @@ def _gross_profit(
                 return check("niet uitvoerbaar", f"{role} {missing}", (f.path for f in facts))
             # Dezelfde waarde met verschillende precisie: de nauwkeurigste telt.
             value, fact = min(present, key=lambda item: _distance(item[1].decimals))
-            path = fact.path
+            path, decimals = fact.path, fact.decimals
             if role == "omzet":  # zonder accijns, zoals de ESEF-normalisatie
-                value, path = net_revenue(value, path, amounts)
-            chosen[role] = (value, _distance(fact.decimals), path)
+                value, path, used = net_revenue(value, path, amounts)
+                decimals = decimals if used is None else used.decimals
+            chosen[role] = (value, _distance(decimals), path)
         (revenue, *_), (cost, *_), (gross, *_) = chosen.values()
         difference = revenue - cost - gross
         tolerance = sum((distance for _, distance, _ in chosen.values()), Decimal(0))
