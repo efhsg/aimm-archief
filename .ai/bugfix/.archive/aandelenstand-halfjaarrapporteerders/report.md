@@ -5,12 +5,12 @@
 rapporteert; een stand van vóór een splitsing of bonusuitgifte telt niet, zodat aantal en koers altijd bij elkaar
 passen. Dat geldt voor
 elk aandeel, zonder regel per land of bedrijf.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Het bestaande
-[besluit over de EODHD-kwartaalstand](../../../project/aimm_canonical_validatie.md#datatypes-en-precisie) blijft: de
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes). Het bestaande
+[besluit over de EODHD-kwartaalstand](../../../../project/aimm_canonical_validatie.md#datatypes-en-precisie) blijft: de
 stand vult de peildatum aan, zonder marge en gedateerd op de kwartaaldatum die EODHD noemt. Alleen de toegestane
 ouderdom past zich aan het ritme van de onderneming aan. De regel is een pure functie in Evidence; er komt geen nieuwe
 module- of importgrens.
-**Vastgelegd:** 7 december 2026, uit de [breedteproef Europa](../../../project/evaluaties/breedteproef-europa.md),
+**Vastgelegd:** 7 december 2026, uit de [breedteproef Europa](../../../../project/evaluaties/breedteproef-europa.md),
 bevinding 2 (besluit Erwin: "Bugfix aandelenstand"). Specreview 293: review 1 verwerkt.
 **Git-basis bij onderzoek:** `3e59d210`; splitsingsblokkade toegevoegd op `b89f521d` (besluit Erwin: "Correctie toevoegen"); specreview 293 review 2
 verwerkt
@@ -142,3 +142,56 @@ Python-bestanden zijn groen; tests zijn niet gedraaid.
   `_snapshot_shares` toetst de splitsing nu vóór de ouderdom, zodat ook bij een verlopen splitsingenimport de melding
   de bekende splitsing noemt. De ouderdomsregel en de stap "importeer splitsingen" blijven gelijk.
 - Ruff (check en format) en mypy op `api.py` en de test zijn groen; tests zijn niet gedraaid.
+
+<!-- promptmanager-loop-run-trace run=345 -->
+### Runspoor looprun #345
+
+Dit runspoor vat het opgeslagen bewijs van looprun #345 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 345
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-345-aandelenstand-halfjaarrapporteerders` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `ea3664afc9b4`, spec `51b383e8dd5b`
+
+#### Release
+
+- Releasecommit: `0ca3605b5017`
+- Mergecommit: `473b516bf5e5`
+- Gedeployde commit: `473b516bf5e5`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh b42479efecfef0778723bd149e817832cd21341d`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `ea3664afc9b4`, spec `51b383e8dd5b`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_url_integration.py tests/te…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `ea3664afc9b4`, spec `51b383e8dd5b`
+- Eerdere controlerondes: 1
+
+#### Hoofdbranch
+
+- Hoofdbranch `af678d9124e2` samengevoegd vóór de review: merge `e32b4ac302cd`
+- Controles op het samengevoegde resultaat (item #6400): uitkomst invalid
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `862e8a9ae914`, spec `91966fba3043`, bevindingen: 3
+  - hoog: De verplichte pure test faalt doordat de stand van 30 juni 2026 op 1 februari 2027 pas 216 dagen oud is bij een berekende grens van 304 dagen, terwijl de afwijzing pas vanaf dag 305 moet worden getoetst.
+  - hoog: De acceptatieproef voor Air Liquide op 1 december 2025 moet de vastgelegde EODHD-stand van 578.077.900 aantonen, maar de toegevoegde marge van 0,5% laat bijvoorbeeld ook 575.200.000 aandelen slagen.
+  - middel: Voor Air Liquide op peildatum 15 juni 2026 geeft een verlopen import van 9 juni met de bekende splitsing van 8 juni uitsluitend de 120-dagenmelding, doordat de reparatie vóór de splitsingscontrole terugkeert en daardoor de vereiste datum, verhouding 11/10 en instructie over de volgende EODHD-stand …
+  - Tegelijk met de controles (item #6400): controles invalid in 3 s, review in 176 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `ea3664afc9b4`, spec `51b383e8dd5b`, bevindingen: 1
+  - middel: De acceptatietest moet aantonen dat de halfjaarstand van 30 juni op 7 december wordt gekozen en na 304 dagen wordt geweigerd, maar vergelijkt alleen vooraf ingevulde datums met de berekende grens, zodat hij ook slaagt als de ouderdomscontrole in backend/src/aimm/evidence/api.py:3115 wegvalt.
+  - Tegelijk met de controles (item #6407): controles green in 97 s, review in 89 s
+
+#### Acceptatieproeven
+
+- Versie `0ca3605b5017`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-07 19:32:00: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
