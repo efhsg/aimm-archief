@@ -91,6 +91,11 @@ meldde op de peildatum: "Geen kwartaalstand op of binnen 120 dagen vóór de pei
   grootste afstand dempt dat, maar sluit het niet uit.
 - De aandelenstand op een jaareinde dat niet op 31 december valt: EODHD dateert `outstandingShares.annual` altijd op
   31 december, ook bij Diageo (boekjaar tot 30 juni). Dat hoort bij de boekjaarlabels en de spec SEC-XBRL.
+- Een grote wijziging van het aantal die geen splitsing is (uitgifte voor een overname, claimemissie, grote inkoop):
+  met de ruimere ouderdom kan een stand tot ongeveer tien maanden oud tellen zonder die wijziging. Structureel komt
+  het aantal uit de rapportage van de onderneming zelf: bij SEC-XBRL het gedateerde
+  `dei:EntityCommonStockSharesOutstanding` van elke 10-K en 10-Q, in Europa het aantal uit half- en jaarverslag via de
+  documentketen.
 - `SharesStats.SharesOutstanding`: exact, maar zonder datum.
 - Een stand corrigeren voor een splitsing: EODHD-verhoudingen zijn koersfactoren (Air Liquide 2010: 1,06828), en
   EODHD herrekent standen soms achteraf (Air Liquide 2022-03-31 en 2022-06-30 zijn gelijk, rond de splitsing van
