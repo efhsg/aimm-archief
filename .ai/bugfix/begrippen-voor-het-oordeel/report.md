@@ -174,3 +174,20 @@ is ongemoeid: de catalogusversie blijft 19, dus die route vraagt nu niets nieuws
 
 `ruff format`, `ruff check`, `mypy src` en `lint-imports` (15 kept, 0 broken) slagen; `sh -n` op
 het live-script slaagt. Geen tests gedraaid.
+
+### Herstelronde 2
+
+- **R2-F1.** `_historie` begon met een gewone lege dict; zonder afgesloten boekjaar las `bij_p0`
+  (en `multiples_op_h`) die zonder declaratiecontrole. De beginwaarde is nu `Jaarwaarden()`, zodat
+  ook dat pad elke lezing toetst. Geen aparte test: dezelfde controle als op elk boekjaar.
+- **R2-F2.** `_figure_values` sloeg een voorstel voor een niet-gevraagd begrip op als afwijzing
+  ("begrip of periode is niet gevraagd"), ook buiten de leesbehoefte. Nu slaat het een voorstel
+  van een begrip buiten de leesbehoefte over, zonder waarde en zonder afwijzing; afwijzingen uit
+  het samenvoegen van delen (`reading.rejections`) voor zulke begrippen vallen ook weg. Een
+  gedeclareerd begrip voor een niet-gevraagde periode blijft een afwijzing. Bewijs: run A in
+  `test_ma5_…` (`test_documentcijfers_integration.py`) levert naast netto-omzet ook een
+  `segmentcijfers`-voorstel en houdt `accepted 1, rejected 1`; zonder de wijziging is dat
+  `rejected 2`.
+
+`ruff format`, `ruff check`, `mypy src` en `lint-imports` (15 kept, 0 broken) slagen. Geen tests
+gedraaid.

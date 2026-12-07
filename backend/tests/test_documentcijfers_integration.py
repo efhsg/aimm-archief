@@ -141,8 +141,10 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
 ) -> None:
     security_id = _security(runtime)
     _calendar(runtime, security_id)
-    # Run A bij het toevoegen: één geldige waarde en één voor een niet-gevraagde periode.
-    reader.script.append(_values(_sales(), _sales(period="2019")))
+    # Run A bij het toevoegen: één geldige waarde en één voor een niet-gevraagde periode; een
+    # begrip buiten de leesbehoefte telt niet, ook niet als afwijzing.
+    segment = replace(_sales(), concept="segmentcijfers")
+    reader.script.append(_values(_sales(), _sales(period="2019"), segment))
     document_id = _upload(client, security_id, _TEXT)
 
     (first,) = _automatic(runtime, security_id)

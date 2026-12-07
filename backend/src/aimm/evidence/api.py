@@ -3450,7 +3450,9 @@ class Evidence:
         (`most_precise`; bij een som opgeteld over de cellen); anders wijzen ze elkaar af."""
         wanted = {(q.concept, q.period): q for q in request.questions}
         calendar = {p.label: p for p in self.fiscal_years(document.security_id)}
-        rejections = list(reading.rejections)
+        # Een begrip buiten de leesbehoefte krijgt geen waarde en geen afwijzing: het is
+        # nooit gevraagd, ook niet als het model het toch levert.
+        rejections = [r for r in reading.rejections if r.concept in self._gelezen]
         found: dict[tuple[str, str], list[tuple[FigureProposal, ManualObservation, Decimal]]] = {}
 
         def reject(proposal: FigureProposal, reason: str) -> None:
@@ -3464,6 +3466,8 @@ class Evidence:
             )
 
         for proposal in reading.proposals:
+            if proposal.concept not in self._gelezen:
+                continue
             question = wanted.get((proposal.concept, proposal.period))
             period = calendar.get(proposal.period)
             if question is None:

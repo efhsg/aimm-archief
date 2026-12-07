@@ -273,7 +273,7 @@ def _historie(
     boekjaren: list[Json] = []
     kw_reeks: list[tuple[str, Decimal]] = []
     ev_reeks: list[tuple[str, Decimal]] = []
-    waarden: dict[str, Decimal] = {}
+    waarden: dict[str, Decimal] = Jaarwaarden()
     laatste_jaar = None
     vorig_einde: date | None = None
     for item in cast(list[Json], rijen):
