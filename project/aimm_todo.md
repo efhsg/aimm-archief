@@ -144,9 +144,12 @@ houdt niets tegen; het dode restje gaat mee in 09).
 
 AIMM richt zich op Europese en Amerikaanse aandelen (besluit Erwin, 7 december 2026). Tot nu toe zijn alleen Nederlandse ESEF-aandelen in EUR doorlopen; zonder ESEF heeft een aandeel geen boekjaren en geen rekenvaluta, zodat geen bedrag in een snapshot telt (`Evidence.fiscal_years`, `_calculation`).
 
-- [ ] **Breedteproef Europa.** Drie ESEF-aandelen die elk op één punt van ASML en Ahold verschillen (valuta buiten EUR, PDF-jaarverslag, andere sector), op een wegwerpkopie: inrichten, import, documenten, cijfers lezen, snapshot en eerste analyse; per stap werkt, breekt of onvolledig, met oorzaak. Toetst ook de bugfix begrippen voor het oordeel en het [voorstel documentketen](evaluaties/documentketen.md).
-- [ ] **Boekjaren en rekenvaluta zonder rapportagebron.** Een aandeel zonder ESEF (bijvoorbeeld Zwitserland) krijgt boekjaren en rekenvaluta uit EODHD, zodat de bestaande terugval met jaarverslag en EODHD werkt. Spec nog te schrijven.
-- [ ] **SEC-XBRL als tweede rapportagebron (opdracht 13).** `companyfacts` per CIK levert boekjaren, rekenvaluta en bevestiging voor een Amerikaans aandeel, zoals ESEF voor een Europees. [Plan](aimm_na_mvp.md#opdrachten-uit-de-todo)
+- [x] **Breedteproef Europa.** Novo Nordisk, Diageo en Air Liquide op een wegwerpproject (7 december): geen komt tot een eerste analyse; vijf generieke oorzaken. [Verslag](evaluaties/breedteproef-europa.md)
+- [ ] **Rekenvaluta alleen uit een jaarfiling.** Nu telt de nieuwste ESEF-filing, ook een halfjaarbericht; bij Novo Nordisk is de rekenvaluta daardoor onbekend en telt geen bedrag. [Verslag, bevinding 1](evaluaties/breedteproef-europa.md#bevindingen-op-gewicht)
+- [ ] **Aandelenstand bij halfjaarrapporteerders.** Diageo en Air Liquide hebben geen aandelenstand op het laatste jaareinde of de peildatum; de eerste analyse weigert. [Verslag, bevinding 2](evaluaties/breedteproef-europa.md#bevindingen-op-gewicht)
+- [ ] **Valuta als woord en omzet zonder accijns.** Cijfers lezen herkent "in millions of euros" niet; `ifrs-full:Revenue` is bij accijnsbedrijven omzet inclusief accijns. [Verslag, bevindingen 4 en 5](evaluaties/breedteproef-europa.md#bevindingen-op-gewicht)
+- [ ] **Boekjaren en rekenvaluta als ESEF ontbreekt of achterloopt.** Een aandeel zonder ESEF (bijvoorbeeld Zwitserland), of met een register dat achterloopt (Air Liquide: geen filing over 2025), krijgt boekjaren en rekenvaluta uit EODHD. Spec nog te schrijven.
+- [ ] **SEC-XBRL als tweede rapportagebron (opdracht 13).** `companyfacts` per CIK levert boekjaren, rekenvaluta en bevestiging voor een Amerikaans aandeel, zoals ESEF voor een Europees; met leasebehandeling onder US GAAP en boekjaarlabels die niet op 31 december eindigen (Diageo heet nu 2025 voor fiscal 2026). Spec na de breedteproef (besluit Erwin, 7 december). [Plan](aimm_na_mvp.md#opdrachten-uit-de-todo)
 
 ### Documentextractie (plan 6 december)
 
