@@ -28,8 +28,9 @@ from aimm.analytics.decision import (
     stock_distribution,
     uitkeringsrendement,
 )
-from aimm.analytics.kasbrug import gerealiseerd
+from aimm.analytics.kasbrug import gerealiseerd, getal
 from aimm.analytics.kasbrug import toets as kasbrugtoets
+from aimm.analytics.leesbehoefte import Jaarwaarden, leest
 from aimm.analytics.projection import EEN, NUL, controle
 from aimm.analytics.returns import (
     benodigde_verkoop,
@@ -50,7 +51,7 @@ def multiplewaarde(document: Json, *velden: str) -> Decimal | None:
 
 
 def multiples_op_h(
-    uitvoer: Document, waarden: Document, jaarwaarden: dict[str, Decimal]
+    uitvoer: Document, waarden: Document, jaarwaarden: dict[str, Decimal], *, wpa: bool = False
 ) -> Multiples:
     scenarios = cast(list[Document], uitvoer["scenarios"])
     basis = next(s for s in scenarios if s["rol"] == "basis")
@@ -86,6 +87,7 @@ def multiples_op_h(
         {post: waarde for post, waarde in posts.items() if waarde is not None},
         nettowinst=multiplewaarde(jaar, "nettowinst"),
         operationele_leases=operationele_leases,
+        wpa=wpa,
     )
 
 
@@ -106,7 +108,10 @@ def historische_waardering(rijen: tuple[Document, ...]) -> Document:
     reeks: list[tuple[str, Decimal]] = []
     for jaar in rijen:
         koers = jaar.get("koers")
-        waarden = {pad: _decimaal(getal, pad) for pad, getal in _object(jaar["waarden"]).items()}
+        waarden = Jaarwaarden(
+            {pad: _decimaal(getal, pad) for pad, getal in _object(jaar["waarden"]).items()}
+        )
+        leest("slotkoers", "alle_jaareinden")
         multiple = historische_multiples(multiplewaarde(koers, "slotkoers"), waarden).ev_ebitda
         if multiple.status == "bruikbaar" and multiple.waarde is not None:
             reeks.append((str(jaar["jaar"]), multiple.waarde))
@@ -196,14 +201,9 @@ def _jaarmaatstaven(waarden: dict[str, Decimal], vorige: dict[str, Decimal] | No
     afschrijving = waarden.get("afschrijvingen_amortisatie")
     omzet = waarden.get("netto_omzet")
     ebitda = ebit + afschrijving if ebit is not None and afschrijving is not None else None
-    schuld = waarden.get("bruto_schuld_zonder_leases")
-    leases = waarden.get("leaseverplichtingen")
+    schuld = waarden.get("bruto_schuld_totaal")
     cash = waarden.get("liquide_middelen")
-    nettoschuld = (
-        schuld + leases - cash
-        if schuld is not None and leases is not None and cash is not None
-        else None
-    )
+    nettoschuld = schuld - cash if schuld is not None and cash is not None else None
     if vorige is None:
         omzetgroei = niet_van_toepassing("Geen direct voorafgaand boekjaar.")
     else:
@@ -242,11 +242,17 @@ def _jaarmaatstaven(waarden: dict[str, Decimal], vorige: dict[str, Decimal] | No
             _quotient(
                 nettoschuld,
                 ebitda,
-                "Schuld zonder leases, leaseverplichtingen, liquide middelen of EBITDA ontbreekt.",
+                "Bruto schuld totaal, liquide middelen of EBITDA ontbreekt.",
                 "EBITDA is niet positief.",
             )
         ),
     }
+
+
+def _boekjaarpost(waarden: Document, begrip: str) -> Decimal | None:
+    """Een post van een afgesloten boekjaar, alleen als de leesbehoefte haar declareert."""
+    leest(begrip, "alle_boekjaren")
+    return getal(waarden, begrip)
 
 
 def kasrendement_j1(uitvoer: Uitvoer, invoer: Invoer) -> Maat:
@@ -267,18 +273,21 @@ def _historie(
     boekjaren: list[Json] = []
     kw_reeks: list[tuple[str, Decimal]] = []
     ev_reeks: list[tuple[str, Decimal]] = []
-    waarden: dict[str, Decimal] = {}
+    waarden: dict[str, Decimal] = Jaarwaarden()
     laatste_jaar = None
     vorig_einde: date | None = None
     for item in cast(list[Json], rijen):
         jaar = _object(item)
         laatste_jaar = str(jaar["jaar"])
         vorige = waarden
-        waarden = {pad: _decimaal(getal, pad) for pad, getal in _object(jaar["waarden"]).items()}
+        waarden = Jaarwaarden(
+            {pad: _decimaal(getal, pad) for pad, getal in _object(jaar["waarden"]).items()}
+        )
         begin = date.fromisoformat(str(jaar["begin"]))
         direct = vorig_einde is not None and vorig_einde + timedelta(days=1) == begin
         vorig_einde = date.fromisoformat(str(jaar["einde"]))
         koers = jaar["koers"]
+        leest("slotkoers", "alle_jaareinden")
         slotkoers = (
             _meetwaarde(_object(koers)["slotkoers"], "slotkoers") if koers is not None else None
         )
@@ -289,7 +298,9 @@ def _historie(
             ev_reeks.append((laatste_jaar, multiples.ev_ebitda.waarde))
         maatstaven = _jaarmaatstaven(waarden, vorige if direct else None)
         maatstaven["cash_fcf"] = gerealiseerd(
-            dict(waarden), kasbasis.get(laatste_jaar) if isinstance(kasbasis, dict) else None
+            dict(waarden),
+            kasbasis.get(laatste_jaar) if isinstance(kasbasis, dict) else None,
+            _boekjaarpost,
         )
         boekjaren.append(
             {

@@ -38,7 +38,7 @@ waarnemingen en de keuzes, voor het overzicht in het dossier.
 """
 
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -1617,17 +1617,24 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
 
 
 def open_requirements(
-    calendar: Iterable[FiscalPeriod], rows: Iterable[OverviewRow], reference_date: date
+    calendar: Iterable[FiscalPeriod],
+    rows: Iterable[OverviewRow],
+    reference_date: date,
+    read: Collection[str],
 ) -> tuple[OverviewRow, ...]:
     """De regels van het overzicht (`overview`) die een vereiste combinatie van een bedrag of
     aantal in de kalender zijn en die een nieuw snapshot nu niet bruikbaar opneemt
-    (documentcijfers: alleen deze worden gevraagd). Een begrip met bron E komt alleen van de
-    leverancier en wordt nooit in een document gezocht (bruto-schuld-grote-jaarverslagen)."""
+    (documentcijfers: alleen deze worden gevraagd). Alleen begrippen in `read`, de
+    leesbehoefte van rekenkern, rapport en modelvragen, met de perioden uit de catalogus. Een
+    begrip met bron E komt alleen van de leverancier en wordt nooit in een document gezocht
+    (bruto-schuld-grote-jaarverslagen)."""
     periods = tuple(p.period for p in calendar)
     required = {
         (concept.key, requirement)
         for concept in CATALOG
-        if concept.unit in ("bedrag", "aantal") and concept.expected_source != "E"
+        if concept.key in read
+        and concept.unit in ("bedrag", "aantal")
+        and concept.expected_source != "E"
         for requirement in _expand(concept.periods, periods, reference_date)[0]
     }
     return tuple(
@@ -1639,12 +1646,13 @@ def open_requirements(
     )
 
 
-def row_waits(
+def row_waits(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     calendar: Iterable[FiscalPeriod],
     rows: Iterable[OverviewRow],
     reference_date: date,
     searches: Iterable[ReportSearch],
     documents: Iterable[Document],
+    read: Collection[str],
 ) -> dict[tuple[str, str], RowWait]:
     """Per (begrip, `calendar_label`) waarop een regel uit `open_requirements` zonder
     documentwaarde wacht; alleen uitleg, uit opgeslagen zoekruns en documenten. Een regel met
@@ -1666,7 +1674,7 @@ def row_waits(
 
     by_newest = sorted(active, key=newest, reverse=True)
     waits: dict[tuple[str, str], RowWait] = {}
-    for row in open_requirements(calendar, rows, reference_date):
+    for row in open_requirements(calendar, rows, reference_date, read):
         label = row.calendar_label
         if (
             label is None

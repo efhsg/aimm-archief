@@ -68,20 +68,18 @@ def test_omzetgroei_tegen_het_direct_voorafgaande_boekjaar() -> None:
 
 def test_nettoschuld_ebitda_op_balansdatum() -> None:
     posten = {
-        "bruto_schuld_zonder_leases": 300,
-        "leaseverplichtingen": 200,
+        "bruto_schuld_totaal": 500,
         "liquide_middelen": 100,
         "afschrijvingen_amortisatie": 50,
     }
     (goed,) = _maatstaven(_jaar(2025, bedrijfsresultaat_ifrs=150, **posten))
-    _waarde(goed["nettoschuld_ebitda"], "2")  # (300 + 200 - 100) / (150 + 50)
+    _waarde(goed["nettoschuld_ebitda"], "2")  # (500 - 100) / (150 + 50)
     (negatief,) = _maatstaven(_jaar(2025, bedrijfsresultaat_ifrs=-60, **posten))
     _status(negatief["nettoschuld_ebitda"], "EBITDA is niet positief.")
-    del posten["leaseverplichtingen"]
+    del posten["bruto_schuld_totaal"]
     (zonder,) = _maatstaven(_jaar(2025, bedrijfsresultaat_ifrs=150, **posten))
     _status(
-        zonder["nettoschuld_ebitda"],
-        "Schuld zonder leases, leaseverplichtingen, liquide middelen of EBITDA ontbreekt.",
+        zonder["nettoschuld_ebitda"], "Bruto schuld totaal, liquide middelen of EBITDA ontbreekt."
     )
 
 

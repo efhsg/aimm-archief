@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
-from aimm.application.bootstrap import VERPLICHTING
+from aimm.application.bootstrap import GELEZEN, VERPLICHTING
 from aimm.evidence.completeness import open_requirements, overview, row_waits
 from aimm.evidence.contracts import (
     ConfirmationResult,
@@ -89,7 +89,7 @@ def _found(document: Document) -> ReportSearch:
 
 
 def _wait(searches: tuple[ReportSearch, ...], documents: tuple[Document, ...]) -> RowWait | None:
-    return row_waits(_CALENDAR, _rows(), _REFERENCE, searches, documents).get(_KEY)
+    return row_waits(_CALENDAR, _rows(), _REFERENCE, searches, documents, GELEZEN).get(_KEY)
 
 
 def test_open_periode_geeft_ontbreekt_gedekt_niet() -> None:
@@ -165,14 +165,18 @@ def test_documentwaarde_en_bron_e_krijgen_geen_wacht() -> None:
         else row
         for row in rows
     )
-    waits = row_waits(_CALENDAR, waiting, _REFERENCE, (), ())
+    waits = row_waits(_CALENDAR, waiting, _REFERENCE, (), (), GELEZEN)
     assert _KEY not in waits
     assert ("netto_omzet", "2022") in waits
 
-    open_rows = open_requirements(_CALENDAR, rows, _REFERENCE)
+    open_rows = open_requirements(_CALENDAR, rows, _REFERENCE, GELEZEN)
+    # Alleen wat de leesbehoefte declareert, staat open (begrippen-voor-het-oordeel).
+    assert any(row.concept == "netto_omzet" for row in open_rows)
+    assert any(row.concept == "segmentcijfers" for row in rows)
+    assert not any(row.concept == "segmentcijfers" for row in open_rows)
     assert any(row.concept == "bruto_schuld_totaal" for row in rows)
     assert not any(row.concept == "bruto_schuld_totaal" for row in open_rows)
     assert not any(
         concept == "bruto_schuld_totaal"
-        for concept, _ in row_waits(_CALENDAR, rows, _REFERENCE, (), ())
+        for concept, _ in row_waits(_CALENDAR, rows, _REFERENCE, (), (), GELEZEN)
     )

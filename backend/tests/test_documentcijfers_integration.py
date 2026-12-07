@@ -21,7 +21,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 import pytest
@@ -39,7 +39,7 @@ from test_waarneming_integration import (
 )
 
 from aimm.application import cli, use_cases
-from aimm.application.bootstrap import Runtime
+from aimm.application.bootstrap import GELEZEN, Runtime
 from aimm.application.config import Settings
 from aimm.application.use_cases import FigureRunRecovery
 from aimm.evidence.api import Evidence
@@ -47,6 +47,7 @@ from aimm.evidence.contracts import (
     FigureProposal,
     FigureProvider,
     FigureReading,
+    FigureRejection,
     FigureRequest,
     FigureRun,
     ManualObservation,
@@ -141,13 +142,23 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
 ) -> None:
     security_id = _security(runtime)
     _calendar(runtime, security_id)
-    # Run A bij het toevoegen: één geldige waarde en één voor een niet-gevraagde periode.
-    reader.script.append(_values(_sales(), _sales(period="2019")))
+    # Run A bij het toevoegen: één geldige waarde en één voor een niet-gevraagde periode; een
+    # begrip buiten de leesbehoefte telt niet, ook niet als afwijzing; een mislukt deel wel.
+    segment = replace(_sales(), concept="segmentcijfers")
+    deel = (
+        FigureRejection("segmentcijfers", "2025", 2, "dubbel"),
+        FigureRejection("", "", None, "deel 2: time-out"),
+    )
+    reading = _values(_sales(), _sales(period="2019"), segment)
+    reader.script.append(replace(reading, rejections=deel))
     document_id = _upload(client, security_id, _TEXT)
 
     (first,) = _automatic(runtime, security_id)
     run_a = _figures(client, security_id, document_id)
-    assert (run_a["status"], run_a["accepted"], run_a["rejected"]) == ("gereed", 1, 1)
+    assert (run_a["status"], run_a["accepted"], run_a["rejected"]) == ("gereed", 1, 2)
+    assert "deel 2: time-out" in {
+        r["reason"] for r in cast(list[dict[str, str]], run_a["rejections"])
+    }
     assert first.value == 1_234_000_000
     assert first.figure is not None
     assert first.figure.line == "Net sales 1,234"
@@ -222,6 +233,17 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
         marktbegrip_lock=runtime.marktbegrip_lock,
     )
     monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    # Buiten de leesbehoefte wordt een verouderde waarde niet gevraagd en blijft zij staan.
+    lease = {"leasebetalingen", "leaseaflossingen"}
+    monkeypatch.setattr("aimm.application.bootstrap.GELEZEN", GELEZEN - lease)
+    asked = len(reader.requests)
+    reader.script.append(_values())
+    _reread(client, security_id, lease_id)
+    reader.script.clear()  # zonder open combinatie geen modelbeurt
+    assert not lease & {q.concept for r in reader.requests[asked:] for q in r.questions}
+    current = {o.id: o for o in _automatic(runtime, security_id)}
+    assert [current[o.id] for o in read.values()] == list(read.values())
+    monkeypatch.setattr("aimm.application.bootstrap.GELEZEN", GELEZEN)
     reader.script.append(_values(_lease()))
     _reread(client, security_id, lease_id)
     assert _figures(client, security_id, lease_id)["status"] == "gereed"

@@ -187,25 +187,45 @@ def horizonbrug(jaar: Jaarbrug, methode: Methode, ev_posten: EvPosten | None) ->
     )
 
 
+def _kw(koers: Decimal, waarden: dict[str, Decimal]) -> Maat:
+    winst = "nettowinst_gewone_aandeelhouders"
+    ontbreekt = tuple(
+        f"{post} ontbreekt" for post in (winst, "aandelen_uitstaand") if post not in waarden
+    )
+    if ontbreekt:
+        return Maat(None, "onbeschikbaar", ontbreekt)
+    if waarden[winst] <= NUL:
+        return Maat(None, "onbeschikbaar", (f"{winst} is niet positief",))
+    return Maat(koers * waarden["aandelen_uitstaand"] / waarden[winst], "bruikbaar", ())
+
+
+def _kw_uit_wpa(koers: Decimal, waarden: dict[str, Decimal]) -> Maat:
+    wpa = waarden.get("wpa_verwaterd_underlying")
+    if wpa is None:
+        return Maat(None, "onbeschikbaar", ("wpa_verwaterd_underlying ontbreekt",))
+    if wpa <= NUL:
+        return Maat(None, "onbeschikbaar", ("wpa_verwaterd_underlying is niet positief",))
+    return Maat(koers / wpa, "bruikbaar", ())
+
+
 def ev_correctie(schuld: Decimal, cash: Decimal, posten: EvPosten) -> Decimal:
     """Brug van beurswaarde naar EV, met financieringsleases in de bruto schuld."""
     return schuld - cash - posten.kortlopende_beleggingen + posten.minderheidsbelangen
 
 
-def historische_multiples(koers: Decimal | None, waarden: dict[str, Decimal]) -> Multiples:
-    """A.7: prijswinst en EV inclusief leases per afgesloten boekjaar."""
+def historische_multiples(
+    koers: Decimal | None, waarden: dict[str, Decimal], *, wpa: bool = False
+) -> Multiples:
+    """A.7: prijswinst en EV inclusief leases per afgesloten boekjaar. De K/W is de beurswaarde
+    (koers maal aandelen) gedeeld door de nettowinst, zoals op de horizon. `wpa`: de K/W van
+    rekenversie 12 en eerder, koers gedeeld door `wpa_verwaterd_underlying`; alleen voor een
+    run zonder opgeslagen historie, zodat haar weergave gelijk blijft."""
     if koers is None:
         ontbreekt = Maat(None, "onbeschikbaar", ("slotkoers ontbreekt",))
         return Multiples(ontbreekt, ontbreekt)
 
     with localcontext(Context(prec=34)):
-        wpa = waarden.get("wpa_verwaterd_underlying")
-        if wpa is None:
-            kw = Maat(None, "onbeschikbaar", ("wpa_verwaterd_underlying ontbreekt",))
-        elif wpa <= NUL:
-            kw = Maat(None, "onbeschikbaar", ("wpa_verwaterd_underlying is niet positief",))
-        else:
-            kw = Maat(koers / wpa, "bruikbaar", ())
+        kw = _kw_uit_wpa(koers, waarden) if wpa else _kw(koers, waarden)
         ontbrekende_posten = tuple(
             f"{post} ontbreekt" for post in _EV_POSTEN if post not in waarden
         )

@@ -80,7 +80,7 @@ __all__ = (
     "horizonmultiples",
 )
 
-CALCULATION_VERSION = 12
+CALCULATION_VERSION = 13
 CONTRACTVERSIE = "3.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
@@ -766,12 +766,18 @@ def horizonmultiples(
     *,
     nettowinst: Decimal | None,
     operationele_leases: bool,
+    wpa: bool = False,
 ) -> Multiples:
-    aandelen = waarden.get("aandelen_uitstaand")
-    if nettowinst is not None and aandelen:
-        with localcontext(Context(prec=34)):
-            waarden = {**waarden, "wpa_verwaterd_underlying": nettowinst / aandelen}
-    multiples = historische_multiples(koers, waarden)
+    """`wpa`: zoals `historische_multiples`, met de winst per aandeel uit nettowinst en
+    aandelen zoals rekenversie 12 en eerder."""
+    if wpa:
+        aandelen = waarden.get("aandelen_uitstaand")
+        if nettowinst is not None and aandelen:
+            with localcontext(Context(prec=34)):
+                waarden = {**waarden, "wpa_verwaterd_underlying": nettowinst / aandelen}
+    elif nettowinst is not None:
+        waarden = {**waarden, "nettowinst_gewone_aandeelhouders": nettowinst}
+    multiples = historische_multiples(koers, waarden, wpa=wpa)
     if not operationele_leases:
         return multiples
     ev = multiples.ev_ebitda
