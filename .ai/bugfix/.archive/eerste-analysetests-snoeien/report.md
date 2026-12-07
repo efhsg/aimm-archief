@@ -4,7 +4,7 @@
 **Doel:** de integratietests van de eerste analyse houden alleen de essentiële controles, zodat de servercontroles
 van elke lusronde korter worden zonder dat een essentiële garantie onbewaakt raakt. Dat ondersteunt elke opdracht:
 de integratietests bepalen de duur van de servercontroles.
-**Vereiste kwaliteit:** [testing.md](../../../.claude/rules/testing.md): alleen essentiële tests, per regel één
+**Vereiste kwaliteit:** [testing.md](../../../../.claude/rules/testing.md): alleen essentiële tests, per regel één
 normaal en één faalgeval, op de goedkoopste plek; geen tests voor presentatie, teksten, randgevallen of triviaal
 gedrag. Alleen `backend/tests/test_eerste_analyse_integration.py` verandert; geen productcode, geen nieuwe test.
 Specreview 293 review_1 en de review van run 349 (R1-F2) verwerkt.
@@ -124,3 +124,49 @@ onderbouwd advies teruggeeft: `detail["aanbevelingen"][0]["onderbouwing"]` bevat
 
 **Bewijs:** de controle faalt zonder aanbeveling (lege lijst geeft een `IndexError`) en zonder onderbouwing. `ruff
 format --check`, `ruff check` op het bestand en `mypy` (234 bestanden) zijn groen; de test zelf heb ik niet gedraaid.
+
+<!-- promptmanager-loop-run-trace run=350 -->
+### Runspoor looprun #350
+
+Dit runspoor vat het opgeslagen bewijs van looprun #350 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 350
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-350-eerste-analysetests-snoeien` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `bbda952b6a4e`, spec `affd0649c767`
+
+#### Release
+
+- Releasecommit: `e985b50f056e`
+- Mergecommit: `80e426816928`
+- Gedeployde commit: `80e426816928`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_eerste_analyse_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`
+- Testdienst hergebruikt van item #6485 (basis `0877766dd73c`): geen
+- Opdracht `sh scripts/check.sh 0877766dd73ce39c6cac5cfb70a4a1c2487905a9`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `bbda952b6a4e`, spec `affd0649c767`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_eerste_analyse_integration.py tests/test_market_integration.py tests/test_marktgegevens_integration.py`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `bbda952b6a4e`, spec `affd0649c767`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `ec29e59537d6`, spec `affd0649c767`, bevindingen: 1
+  - hoog: Bij een geslaagde eerste analyse moet de nieuwste run een opgeslagen, onderbouwd advies teruggeven, maar sinds de reparatie kan de ketentest groen worden met status 'gereed' en een lege lijst 'aanbevelingen', omdat 'rapport.py:45–51' ook zonder advies een PDF op basis van de modelzone laat maken.
+  - Tegelijk met de controles (item #6485): controles green in 70 s, review in 102 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `bbda952b6a4e`, spec `affd0649c767`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #6492): controles green in 50 s, review in 43 s
+
+#### Acceptatieproeven
+
+- Versie `e985b50f056e`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-08 00:48:17: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
