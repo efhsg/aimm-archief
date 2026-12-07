@@ -116,7 +116,8 @@ elif command == "snapshot":
         print("V", *key(row), row["status"], row["value"], sources or " / ".join(row["reasons"]))
     # Resultaat 2: elke stand komt uit de opgeslagen EODHD-levering en draagt de kwartaaldatum
     # die EODHD noemt. De jaarstand hoort bij het vastgelegde boekjaareinde (28 december
-    # 2025); op een peildatum telt alleen een stand van op of hoogstens 120 dagen vóór die dag.
+    # 2025); op een peildatum telt alleen een stand van op of hoogstens één rapportagecyclus
+    # plus 120 dagen vóór die dag.
     def shares(found, day):
         [value] = [v for v in found["values"] if key(v) == ("aandelen_uitstaand", day)]
         [coverage] = [r for r in found["completeness"] if key(r) == key(value)]

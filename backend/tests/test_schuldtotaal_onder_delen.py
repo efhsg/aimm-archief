@@ -120,7 +120,7 @@ def _stored_evidence(listing: UUID, *, supported_comparative_debt: bool) -> Evid
     store.choices.return_value = []
     store.currency_observations.return_value = []
     store.latest_close.return_value = None
-    store.latest_quarter_shares.return_value = None
+    store.recent_quarter_shares.return_value = ()
     store.add_snapshot.side_effect = lambda snapshot: SnapshotMade(snapshot, True)
     return Evidence(store, MagicMock(), obligations=VERPLICHTING)
 

@@ -95,3 +95,35 @@ meldde op de peildatum: "Geen kwartaalstand op of binnen 120 dagen vóór de pei
 - Een stand corrigeren voor een splitsing: EODHD-verhoudingen zijn koersfactoren (Air Liquide 2010: 1,06828), en
   EODHD herrekent standen soms achteraf (Air Liquide 2022-03-31 en 2022-06-30 zijn gelijk, rond de splitsing van
   6 juni 2022).
+
+## Reparatie
+
+**Oorzaak.** `_snapshot_market` vroeg de opslag om een kwartaalstand binnen vast 120 dagen vóór de peildatum
+(`latest_quarter_shares`); bij een halfjaarrapporteerder is de nieuwste stand vaak ouder. Een splitsing tussen stand
+en peildatum werd niet bekeken. `markt_uit_snapshot` noemde voor elk ontbrekend begrip "het laatste afgesloten
+boekjaar".
+
+**Wijziging.**
+- Opslag: `latest_quarter_shares(listing, start, end)` is vervangen door `recent_quarter_shares(listing, end)`: de
+  drie nieuwste standen op of vóór de peildatum uit geslaagde fundamentalsimports, per kwartaaldatum die van de
+  nieuwste import (`backend/src/aimm/evidence/adapters/postgres.py`).
+- Pure regels in Evidence (`backend/src/aimm/evidence/api.py`): `shares_max_age` (grootste afstand tussen de drie
+  nieuwste standen, hooguit 365 dagen, plus 120; met minder dan twee standen 120) en `blocking_split` (de nieuwste
+  splitsing na de standdatum tot en met de peildatum).
+- `Evidence._snapshot_shares` neemt de nieuwste stand als die binnen de toegestane ouderdom valt en geen splitsing
+  haar blokkeert. De splitsingen komen uit `last_import(…, "splits", successful=True)` met `facts()`. Is die import
+  niet op of na de peildatum opgehaald en niet meer actueel (`MAX_AGE["splits"]`), of ontbreekt ze, dan geldt
+  120 dagen en noemt de melding ook "importeer splitsingen". De melding noemt de toegestane ouderdom, of de splitsing
+  met datum en verhouding en dat de volgende EODHD-stand nodig is.
+- `markt_uit_snapshot`: voor slotkoers en aandelen "ontbreekt op de peildatum <datum>".
+- Commentaar in `scripts/verify-ahold-aanvullen-live.sh` bijgewerkt; nieuw
+  `scripts/verify-aandelenstand-halfjaar-live.sh` voor Air Liquide op 1 december 2025 en 15 juni 2026.
+- `backend/tests/test_schuldtotaal_onder_delen.py`: de nepopslag levert `recent_quarter_shares` in plaats van de
+  vervallen methode.
+
+**Bewijzende test.** `backend/tests/test_aandelenstand_peildatum.py`: standen op 30 juni en 31 december geven op
+7 december 2026 een toegestane ouderdom die de stand van 30 juni (160 dagen) laat tellen, en een stand ouder dan
+cyclus plus 120 dagen niet; met één stand geldt 120. Een splitsing op 8 juni 2026 blokkeert de stand van
+31 december 2025 op 15 juni 2026; een splitsing op of vóór de standdatum niet. Zonder de wijziging bestaan
+`shares_max_age` en `blocking_split` niet en faalt de test. Ruff (check en format) en mypy op de gewijzigde
+Python-bestanden zijn groen; tests zijn niet gedraaid.
