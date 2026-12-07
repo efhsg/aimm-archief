@@ -66,6 +66,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from itertools import pairwise
 from pathlib import Path
 from typing import BinaryIO, Literal, Protocol
 from uuid import UUID, uuid4
@@ -449,12 +450,12 @@ class _EvidenceStore(Protocol):
         vastgelegde slotkoers bevat, één tuple per revisie."""
         ...
 
-    def latest_quarter_shares(
-        self, listing_id: UUID, start: date, end: date
-    ) -> tuple[UUID, FinancialObservation] | None:
-        """De laatste EODHD-kwartaalstand `aandelen_uitstaand` met kwartaaldatum van `start`
-        tot en met `end` uit een geslaagde fundamentalsimport van de notering, met haar
-        levering; bij gelijke kwartaaldatum die van de nieuwste import."""
+    def recent_quarter_shares(
+        self, listing_id: UUID, end: date
+    ) -> tuple[tuple[UUID, FinancialObservation], ...]:
+        """De drie nieuwste EODHD-kwartaalstanden `aandelen_uitstaand` met kwartaaldatum op of
+        vóór `end` uit geslaagde fundamentalsimports van de notering, nieuwste eerst, elk met
+        haar levering; per kwartaaldatum die van de nieuwste import."""
         ...
 
     def delivered_shares(self, delivery_id: UUID, source_path: str) -> FinancialObservation | None:
@@ -1122,6 +1123,31 @@ def derive_fiscal_years(
             "; ".join(["ESEF: " + ", ".join(sorted(found[start, end])), *kept[start, end]]),
         )
         for start, end in sorted(kept)
+    )
+
+
+SHARES_MARGIN_DAYS = 120
+
+
+def shares_max_age(dates: tuple[date, ...]) -> int:
+    """De toegestane ouderdom in dagen van de aandelenstand op de peildatum: één
+    rapportagecyclus plus 120 dagen. `dates` zijn de kwartaaldatums van de nieuwste standen
+    op of vóór de peildatum, nieuwste eerst; de cyclus is de grootste afstand tussen de
+    drie nieuwste, hooguit een jaar, en nul met minder dan twee standen."""
+    newest = sorted(dates, reverse=True)[:3]
+    gaps = [(later - earlier).days for later, earlier in pairwise(newest)]
+    return min(max(gaps, default=0), 365) + SHARES_MARGIN_DAYS
+
+
+def blocking_split(
+    stand: date, reference_date: date, splits: Iterable[CapitalAction]
+) -> CapitalAction | None:
+    """De nieuwste splitsing na de standdatum (exclusief) tot en met de peildatum: daarmee
+    passen aantal en koers niet meer bij elkaar. None als er geen is."""
+    return max(
+        (s for s in splits if s.kind == "split" and stand < s.ex_date <= reference_date),
+        key=lambda s: s.ex_date,
+        default=None,
     )
 
 
@@ -2856,7 +2882,7 @@ class Evidence:
         values = tuple(self._dated_choice(v) for v in snapshot_values(confirmations, state.current))
         occupied = {item.concept for item in confirmations if item.on_date == reference_date}
         occupied.update(item.concept for item in values if item.on_date == reference_date)
-        market, missing = self._snapshot_market(listings.eodhd, reference_date, occupied)
+        market, missing = self._snapshot_market(listings.eodhd, reference_date, now, occupied)
         selected, market_missing = self._market_values(
             company_id, calculation.currency, reference_date
         )
@@ -2965,6 +2991,7 @@ class Evidence:
         self,
         listing_id: UUID | None,
         reference_date: date,
+        now: datetime,
         occupied: set[str],
     ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
         """Vul alleen vrije combinaties op de peildatum aan uit lokale EODHD-leveringen."""
@@ -3008,14 +3035,14 @@ class Evidence:
                     )
                 )
         if "aandelen_uitstaand" not in occupied:
-            # De leeftijd telt vanaf de kwartaaldatum die EODHD bij de stand noemt; elke
-            # geslaagde fundamentalsimport telt, ook als een nieuwere de stand weglaat.
-            stand = (
-                None
-                if listing_id is None
-                else self._store.latest_quarter_shares(
-                    listing_id, reference_date - timedelta(days=120), reference_date
+            stand, problem = (
+                (
+                    None,
+                    f"Geen kwartaalstand op of binnen {SHARES_MARGIN_DAYS} dagen vóór de "
+                    "peildatum; importeer fundamentals.",
                 )
+                if listing_id is None
+                else self._snapshot_shares(listing_id, reference_date, now)
             )
             if stand is not None:
                 delivery_id, row = stand
@@ -3041,16 +3068,55 @@ class Evidence:
                     )
                 )
             else:
-                missing.append(
-                    Ruling(
-                        "aandelen_uitstaand",
-                        reference_date,
-                        "ontbrekend",
-                        "Geen kwartaalstand op of binnen 120 dagen vóór de peildatum; "
-                        "importeer fundamentals.",
-                    )
-                )
+                missing.append(Ruling("aandelen_uitstaand", reference_date, "ontbrekend", problem))
         return tuple(values), tuple(missing)
+
+    def _snapshot_shares(
+        self, listing_id: UUID, reference_date: date, now: datetime
+    ) -> tuple[tuple[UUID, FinancialObservation] | None, str]:
+        """De nieuwste EODHD-kwartaalstand op of vóór de peildatum, binnen de ouderdom van
+        `shares_max_age` en zonder splitsing tussen standdatum en peildatum; anders None en
+        de reden. De leeftijd telt vanaf de kwartaaldatum die EODHD bij de stand noemt; elke
+        geslaagde fundamentalsimport telt, ook als een nieuwere de stand weglaat. Zonder
+        splitsingenimport die op of na de peildatum is opgehaald of nog actueel is, geldt
+        120 dagen. Alleen lokaal."""
+        standen = self._store.recent_quarter_shares(listing_id, reference_date)
+        record = self._store.last_import(listing_id, "splits", successful=True)
+        splits: tuple[CapitalAction, ...] = ()
+        if record is not None and record.delivery_id is not None:
+            version = record.normalization_version or NORMALIZATION_VERSION
+            splits = self._store.facts(record.delivery_id, version).capital_actions
+        known = record is not None and (
+            record.fetched_at.astimezone(LOKALE_ZONE).date() >= reference_date
+            or now < record.fetched_at + MAX_AGE["splits"]
+        )
+        max_age = (
+            shares_max_age(tuple(row.provider_key for _, row in standen))
+            if known
+            else SHARES_MARGIN_DAYS
+        )
+        step = (
+            "importeer fundamentals." if known else "importeer fundamentals; importeer splitsingen."
+        )
+        split = (
+            None
+            if not standen
+            else blocking_split(standen[0][1].provider_key, reference_date, splits)
+        )
+        if split is not None:
+            ratio = "/".join(
+                "?" if part is None else f"{part.normalize():f}"
+                for part in (split.numerator, split.denominator)
+            )
+            return None, (
+                f"De kwartaalstand van {standen[0][1].provider_key} ligt vóór de splitsing "
+                f"{ratio} van {split.ex_date}; de volgende EODHD-stand is nodig. {step}"
+            )
+        if not standen or (reference_date - standen[0][1].provider_key).days > max_age:
+            return None, (
+                f"Geen kwartaalstand op of binnen {max_age} dagen vóór de peildatum; {step}"
+            )
+        return standen[0], ""
 
     def snapshots(self, company_id: UUID) -> tuple[Snapshot, ...]:
         """Alle snapshots van de onderneming, oudste eerst."""

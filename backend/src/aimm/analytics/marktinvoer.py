@@ -69,6 +69,8 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
                 )
             ]
         if not gevonden or (gevonden[0].datum is None and gevonden[0].periode is None):
+            if begrip in ("slotkoers", "aandelen_uitstaand"):
+                raise weiger(f"{begrip} ontbreekt op de peildatum {snapshot.peildatum}")
             raise weiger(f"{begrip} ontbreekt voor het laatste afgesloten boekjaar")
         return gevonden[0]
 
