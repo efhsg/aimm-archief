@@ -1,0 +1,74 @@
+# Geen aandelenstand op de peildatum bij halfjaarrapporteerders
+
+**Status:** open
+**Doel:** een aandeel krijgt op de peildatum de nieuwste EODHD-aandelenstand, ook als de onderneming per halfjaar
+rapporteert. Dat geldt voor elk aandeel, zonder regel per land of bedrijf.
+**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Het bestaande
+[besluit over de EODHD-kwartaalstand](../../../project/aimm_canonical_validatie.md#datatypes-en-precisie) blijft: de
+stand vult de peildatum aan, zonder marge en gedateerd op de kwartaaldatum die EODHD noemt. Alleen de toegestane
+ouderdom past zich aan het ritme van de onderneming aan. De regel is een pure functie in Evidence; er komt geen nieuwe
+module- of importgrens.
+**Vastgelegd:** 7 december 2026, uit de [breedteproef Europa](../../../project/evaluaties/breedteproef-europa.md),
+bevinding 2 (besluit Erwin: "Bugfix aandelenstand"). Specreview 293: review 1 verwerkt.
+**Git-basis bij onderzoek:** `3e59d210`
+
+## Symptoom
+
+In de breedteproef van 7 december mislukte de eerste analyse van Diageo en Air Liquide met "Marktinvoer boekjaar
+2025: aandelen_uitstaand ontbreekt voor het laatste afgesloten boekjaar" (Air Liquide: boekjaar 2024). Het snapshot
+meldde op de peildatum: "Geen kwartaalstand op of binnen 120 dagen vóór de peildatum; importeer fundamentals."
+
+## Oorzaak
+
+1. `Evidence` zoekt de stand op de peildatum met `latest_quarter_shares` tussen de peildatum min 120 dagen en de
+   peildatum (`backend/src/aimm/evidence/api.py`). Dat past bij een onderneming die per kwartaal rapporteert. Diageo
+   en Air Liquide rapporteren per halfjaar: EODHD (`outstandingShares.quarterly`) heeft voor beide alleen standen op
+   30 juni en 31 december. Op 7 december 2026 is de nieuwste stand van 30 juni 2026, 160 dagen oud, terwijl er nog
+   geen nieuwere bestaat.
+2. De melding in `markt_uit_snapshot` (`backend/src/aimm/analytics/marktinvoer.py`) noemt "het laatste afgesloten
+   boekjaar" ook voor slotkoers en aandelen, die op de peildatum worden gezocht. Daardoor wees de melding naar de
+   verkeerde periode.
+
+## Gewenst gedrag
+
+1. **De ouderdom volgt het ritme van de onderneming.** De stand op de peildatum is de nieuwste EODHD-kwartaalstand
+   op of vóór de peildatum die niet ouder is dan één rapportagecyclus plus 120 dagen. De cyclus is de grootste van de
+   twee afstanden tussen de drie nieuwste standen op of vóór de peildatum, hooguit een jaar. Met minder dan drie
+   standen telt alleen de afstand die er is; met minder dan twee geldt 120 dagen, zoals nu. Cyclus en keuze komen uit
+   dezelfde standen: die van elke geslaagde fundamentalsimport van de notering.
+   Dit verruimt de grens ook voor een kwartaalrapporteerder, van 120 naar ongeveer 210 dagen. Dat is bedoeld: ontbreekt
+   bij EODHD één kwartaalstand, dan telt de vorige in plaats van dat de analyse weigert. Het commentaar in
+   `scripts/verify-ahold-aanvullen-live.sh` (r. 119) en elke andere vermelding van "120 dagen" voor de peildatumstand
+   gaan mee.
+2. **De melding noemt de juiste periode.** Voor slotkoers en aandelen zegt de weigering "ontbreekt op de peildatum
+   <datum>"; voor de andere begrippen blijft "voor het laatste afgesloten boekjaar". De melding in het snapshot noemt
+   de toegestane ouderdom en houdt de stap "importeer fundamentals".
+
+## Acceptatie
+
+- Eén pure test op de regel: standen op 31 december en 30 juni geven op 7 december de stand van 30 juni; een stand
+  die ouder is dan cyclus plus 120 dagen telt niet.
+- `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
+- `sh scripts/verify-aandelenstand-halfjaar-live.sh --acceptatie` maakt Air Liquide (AI.PA) aan, importeert alleen
+  EODHD-fundamentals en maakt een snapshot op de vaste peildatum 1 december 2025, zonder ESEF of modelbeurt. Het
+  script controleert dat het snapshot op die peildatum de stand van 30 juni 2025 heeft (578.077.900; EODHD
+  `outstandingShares.quarterly`, 154 dagen oud, dus vóór deze bugfix geweigerd). Erwin opent **Air Liquide →
+  Snapshots** in de acceptatieomgeving en ziet bij de peildatum de uitstaande aandelen met kwartaaldatum
+  30 juni 2025.
+- **Wat Erwin daarna ziet** op aimm-dev: bij een aandeel dat per halfjaar rapporteert, staat in een nieuw snapshot
+  de aandelenstand op de peildatum, en de eerste analyse weigert niet meer om die reden. Bij Ahold en ASML verandert
+  niets.
+
+## Beschermde invarianten
+
+- Het besluit over de kwartaalstand (zonder marge, gedateerd op de kwartaaldatum, telt als één bron) blijft.
+- Bestaande snapshots en de catalogus veranderen niet.
+- Geen migratie, geen nieuw scherm.
+
+## Buiten deze opdracht
+
+- Een afwijkend nieuwste trio standen bij EODHD (een ontbrekende of extra stand) kan de grens verschuiven; de
+  grootste afstand dempt dat, maar sluit het niet uit.
+- De aandelenstand op een jaareinde dat niet op 31 december valt: EODHD dateert `outstandingShares.annual` altijd op
+  31 december, ook bij Diageo (boekjaar tot 30 juni). Dat hoort bij de boekjaarlabels en de spec SEC-XBRL.
+- `SharesStats.SharesOutstanding`: exact, maar zonder datum.
