@@ -20,6 +20,7 @@ from aimm.analytics.contracts import (
     Margeprijs,
     Multipleverkoop,
     Scenariouitvoer,
+    ScenarioVoorWeging,
     Status,
     Stresstoets,
     Waardering,
@@ -76,6 +77,13 @@ def _irr(p0: Decimal, dividenden: tuple[Decimal, ...], verkoop: Decimal) -> Deci
     return EEN / factor - EEN
 
 
+def horizonprijs(q: Decimal, dividenden: tuple[Decimal, ...], verkoop: Maat) -> Maat:
+    """A.8-A.10: waardeer de gekozen verkoop en dividenden tegen de norm."""
+    if verkoop.waarde is None:
+        return verkoop
+    return Maat(economische_pv(dividenden, verkoop.waarde, q), verkoop.status, verkoop.redenen)
+
+
 def horizonrendement(
     p0: Decimal,
     q: Decimal,
@@ -84,13 +92,13 @@ def horizonrendement(
 ) -> tuple[Horizonrendement, tuple[Controle, ...]]:
     """A.8-A.10 en A.13: waardeer de gekozen verkoop en reken IRR en norm na."""
     prijs = verkoop.waarde
-    if prijs is None:
+    modelprijs = horizonprijs(q, dividenden, verkoop)
+    modelwaarde = modelprijs.waarde
+    if prijs is None or modelwaarde is None:
         return Horizonrendement(modelprijs=verkoop, irr=verkoop, irr_label=None), (
             _irr_niet_van_toepassing(" ".join(verkoop.redenen), p0),
         )
 
-    modelwaarde = economische_pv(dividenden, prijs, q)
-    modelprijs = Maat(modelwaarde, verkoop.status, verkoop.redenen)
     normcontrole = controle(
         "norm q op gekozen verkoop",
         prijs,
@@ -269,7 +277,7 @@ def blokkadecontroles(pad: tuple[Liquiditeit, ...], grens: Maat) -> tuple[Contro
     )
 
 
-def _gewogen_verkoop(scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
+def _gewogen_verkoop(scenarios: tuple[ScenarioVoorWeging, ...]) -> Maat:
     """A.10: weeg de gekozen verkopen en vermeld liquiditeitsproblemen uit de scenario's."""
     totaal = NUL
     redenen: list[str] = []
@@ -290,7 +298,7 @@ def _gewogen_verkoop(scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
     return Maat(None if status == "onbeschikbaar" else totaal, status, tuple(redenen))
 
 
-def weeg_scenarios(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> GewogenUitvoer:
+def weeg_scenarios(invoer: Invoer, scenarios: tuple[ScenarioVoorWeging, ...]) -> GewogenUitvoer:
     """A.10: weeg ontvangsten per tijdstip, bereken IRR en weeg de afzonderlijke K_s."""
     dividenden = tuple(
         sum(

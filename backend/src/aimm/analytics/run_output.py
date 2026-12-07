@@ -8,7 +8,13 @@ from typing import cast
 
 from aimm.analytics._run_input import NORMEN, _decimaal, document_van, rekeninvoer
 from aimm.analytics._run_input import _object as lees_object
-from aimm.analytics.api import CALCULATION_VERSION, bereken, historische_multiples, horizonmultiples
+from aimm.analytics.api import (
+    CALCULATION_VERSION,
+    bereken,
+    historische_multiples,
+    horizonmultiples,
+    weeg_licht,
+)
 from aimm.analytics.broncontrole import broncontrole
 from aimm.analytics.contracts import (
     EvEbitdaVerkoop,
@@ -148,8 +154,9 @@ def _meetwaarde(waarde: Json, pad: str) -> Decimal | None:
 
 
 def _gevoeligheden(
-    invoer: Invoer, rijen: Json, houdgrens: Decimal | None, herkomst: Document, rekenversie: int
+    invoer: Invoer, rijen: Json, houdgrens: Decimal | None, herkomst: Document
 ) -> Json:
+    """Een variant toont alleen de gewogen IRR en de modelzone."""
     if rijen is None:
         return {"status": "niet van toepassing", "redenen": ["Geen gevoeligheden doorgerekend."]}
     if not isinstance(rijen, list):
@@ -170,7 +177,7 @@ def _gevoeligheden(
         variant = rekeninvoer({**document_van(invoer), **wijzigingen})
         if houdgrens is not None and houdgrens > variant.q:
             raise ValueError(f"gevoeligheden[{i}].q mag niet onder de houdgrens liggen")
-        resultaat = bereken(variant, rekenversie=rekenversie).gewogen
+        _, resultaat = weeg_licht(variant)
         _, _, zone = beslis(resultaat, variant.q, houdgrens)
         uitvoer.append(
             {
@@ -590,7 +597,7 @@ def bereken_run(
         verdeling = stock_distribution(basis.scenarios, gewogen.irr)
         return {
             **uitvoer,
-            "gevoeligheidsraster": raster(invoer, houdgrens, rekenversie=rekenversie),
+            "gevoeligheidsraster": raster(invoer, houdgrens),
             "omslaggewicht": omslaggewicht(invoer, basis, houdgrens),
             "broncontrole": broncontrole(invoer, zone, houdgrens, herkomst),
             "houdgrens": document_van(
@@ -629,7 +636,7 @@ def bereken_run(
                 )
             ),
             "gevoeligheden": _gevoeligheden(
-                invoer, extra.get("gevoeligheden"), houdgrens, herkomst, rekenversie
+                invoer, extra.get("gevoeligheden"), houdgrens, herkomst
             ),
             "historie": _historie(
                 extra["historie"], invoerwaarden, uitvoer, extra.get("historische_kasbasis")

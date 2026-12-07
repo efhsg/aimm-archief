@@ -46,8 +46,8 @@ marge           ja  08-ahold-keten                                              
 ontbrekend      ja  08-ahold-keten                                                         -
 regressie       ja  08-ahold-keten                                                         ouderrun
 verkoop         ja  09-verkoop-omslag                                                      ouderrun
-raster          nee gevoeligheidsraster                                                   verkoop
-broncontrole    nee data-eisen-naar-gevoeligheid                                           verkoop
+raster          nee gevoeligheidsraster,49-rekenpunten-alleen-wat-ze-lezen                  verkoop
+broncontrole    nee data-eisen-naar-gevoeligheid,49-rekenpunten-alleen-wat-ze-lezen          verkoop
 terugvullen     ja  09-verkoop-omslag                                                      verkoop
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
 apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave                           ouderrun,marge

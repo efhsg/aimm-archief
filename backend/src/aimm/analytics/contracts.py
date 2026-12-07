@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, Protocol
 
 type Scenariorol = Literal["negatief", "bescheiden tegenvaller", "basis", "positief"]
 type Cashbeleid = Literal["vasthouden", "inkoop", "dividend boven de buffer"]
@@ -340,6 +340,21 @@ class Scenariouitvoer:
     opwaarts_potentieel: Maat
     margeprijzen: tuple[Margeprijs, ...]
     controles: tuple[Controle, ...]
+
+
+class ScenarioVoorWeging(Protocol):
+    """Scenariovelden die de weging en de rastercel lezen."""
+
+    @property
+    def rol(self) -> Scenariorol: ...
+    @property
+    def gewicht(self) -> Decimal: ...
+    @property
+    def jaren(self) -> tuple[Jaarbrug, ...]: ...
+    @property
+    def gekozen_verkoop(self) -> Maat: ...
+    @property
+    def koopgrens(self) -> Maat: ...
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
