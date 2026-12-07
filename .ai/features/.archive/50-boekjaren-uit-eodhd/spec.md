@@ -5,14 +5,14 @@ register dat achterloopt. Zonder boekjaar telt geen jaarcijfer en zonder rekenva
 kwaliteits- of prijsoordeel. ESEF blijft leidend; EODHD vult alleen aan na het nieuwste ESEF-boekjaar, of overal
 als ESEF ontbreekt. Dat geldt voor elk aandeel, ook een Amerikaans, tot SEC-XBRL er is (opdracht 13).
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en de
-[codestandaard](../../../.claude/rules/coding-standards.md). Bestaande mechanismen: `derive_fiscal_years` en
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en de
+[codestandaard](../../../../.claude/rules/coding-standards.md). Bestaande mechanismen: `derive_fiscal_years` en
 `_calculation` in `backend/src/aimm/evidence/api.py`; het lezen van een opgeslagen levering zoals `debt_parts` en
 `calculation_currencies`; de EODHD-koppeling `_eodhd_links` (`completeness.py`); de normalisatie `_fundamentals`
 met `NORMALIZATION_VERSION` en `Evidence.renormalize`. Eén afleiding van de boekjaren voor alle lezers; geen tweede
 kalender, geen opgeslagen kalender, geen nieuw scherm. Specreview 293 review_1 en review_2 verwerkt, net als de review van run 346 (R1-F2 tot en met F4).
 
-**Aanleiding.** [Breedteproef Europa](../../../project/evaluaties/breedteproef-europa.md), bevinding 3: Air Liquide
+**Aanleiding.** [Breedteproef Europa](../../../../project/evaluaties/breedteproef-europa.md), bevinding 3: Air Liquide
 heeft in filings.xbrl.org geen filing over 2025, dus is 2024 het laatste boekjaar. Een Zwitsers aandeel heeft geen
 ESEF en dus geen boekjaren. EODHD heeft beide wel. Daarbij bleek dat EODHD de valuta per rij geeft, niet per sectie:
 bij Diageo (DGE.LSE) zegt de sectie `USD`, maar staan de jaren tot en met 2022 in `GBP`. AIMM neemt nu de
@@ -37,7 +37,7 @@ sectievaluta en geeft die GBP-bedragen dus de verkeerde valuta.
    EODHD, dan is de rekenvaluta de ene valuta van die twee rijen; verschillen ze, dan is zij onbekend. De bron van de
    rekenvaluta is `EODHD`. Komt het nieuwste boekjaar uit ESEF, dan blijft de regel van nu.
 4. **Besluiten en architectuur bijgewerkt.** In
-   [canonical-validatie](../../../project/aimm_canonical_validatie.md) noemen de tabelrij "Boekjaren", §Boekjaren en
+   [canonical-validatie](../../../../project/aimm_canonical_validatie.md) noemen de tabelrij "Boekjaren", §Boekjaren en
    verslagperioden en de tabel van het besluit valuta EODHD als bron voor een boekjaar zonder ESEF, met de regel uit
    punt 2. Elke andere tekst die zegt dat boekjaren alleen uit ESEF komen (documentatie, docstrings, meldingen en de
    woordenlijst in `.claude/rules/ui.md`), noemt EODHD op dezelfde manier.

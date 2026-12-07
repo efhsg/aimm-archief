@@ -1,6 +1,6 @@
 # Design boekjaren uit EODHD
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en
 tekst.
 
 Eén tekstwijziging, geen nieuw element: de boekjarenregel bovenaan **Bevestiging** noemt de bron van de getoonde
