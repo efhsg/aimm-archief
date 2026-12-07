@@ -80,3 +80,47 @@ eerste analyse met database.
 - De andere integratiebestanden (zoals de markt- en marktgegevenstests in de top 20); die vragen een eigen toets.
 - De opbouw van de acceptatieomgeving tijdens de servercontroles; dat hoort in PromptManager.
 - Twee gelijktijdige starts (bijvoorbeeld uit twee tabbladen) zijn na deze opdracht niet meer door een test bewaakt.
+
+## Reparatie
+
+**Oorzaak:** `backend/tests/test_eerste_analyse_integration.py` draaide naast de keten rekenregels, faalpaden,
+gelijktijdige POSTs en presentatie elk via een volledige eerste analyse met database (12 tests, 22 varianten).
+
+**Wijziging:** alleen dit testbestand.
+- De acht varianten uit punt 1 blijven, zonder parametrisering. Horizon toetst van de ongeldige waarden alleen 4
+  (422); het promptinterval alleen het kale interval (drie weigeringen, geen run) met de gewone `Schrijver`; de
+  dividendschaal alleen het tekort (872872012 in de opslag en in de IRR-redenen van de API).
+- De ketentest houdt runs, herhaalbaarheid, ongewijzigd snapshot, adviesstatus `gereed` en PDF-status 200.
+  `KetenSchrijver` zet alleen nog de uitkomst van het advies op de modelzone van de run (nodig voor een geldig
+  advies); de PDF-tekst, stappenlijst, duren en de controles tijdens het advies zijn weg.
+- Vervallen: de basislijntest (3), dividend `fout`/`herstel`, keten `mislukt=True`, interval `geldig`, de drie
+  overlaptests, de peildatumtest en de varianten `weigeringen=3`, `laatste="hergebruik"` en
+  `opstartherstel_mislukt=True`. Mee weg: `_basislijnlevering`, `IntervalSchrijver`, `_laatste_uitkomsten`,
+  `_toets_gewogen_omslag`, de weigeringenlogica van `Schrijver` en de ongebruikte imports
+  (o.a. `ADVIESTEKSTEN`, `pdftotext`/`subprocess`, threads).
+- Diff: 69 regels erbij, 590 eraf; 12 → 8 testmethoden.
+
+**Bewijs:** geen nieuwe test (de opdracht verbiedt die). `ruff format`, `ruff check` op het bestand en `mypy`
+(234 bestanden) zijn groen. Duur van dit bestand, gemeten met
+`docker compose run --build --rm test pytest -m integration -n 0 -p no:cacheprovider --durations=0
+tests/test_eerste_analyse_integration.py` in dezelfde worktree-omgeving:
+
+| | Varianten | pytest-totaal | Som setup+call+teardown |
+|---|---|---|---|
+| Vóór (bron `3b04e1c7`) | 22 passed | 51,48 s | 48,7 s |
+| Na | 8 passed | 19,90 s | 16,9 s |
+
+Logs: `artifacts/eerste-analyse-voor.log` en `artifacts/eerste-analyse-na.log` (buiten Git).
+
+### Herstel R1-F1
+
+**Oorzaak:** de eerste reparatie schrapte in de ketentest ook de controle op de opgeslagen aanbeveling. Wat bleef
+(adviesopdracht `gereed` en PDF-status 200) slaagt ook zonder advies, omdat `rapport.py` (r. 45–51) dan een PDF op
+de modelzone maakt. Zo was de garantie "de keten tot advies" uit punt 1 niet meer bewaakt.
+
+**Wijziging:** `test_eerste_analyse_tot_aanbeveling_en_pdf` toetst weer dat de nieuwste run een opgeslagen,
+onderbouwd advies teruggeeft: `detail["aanbevelingen"][0]["onderbouwing"]` bevat minstens `kwaliteitsoordeel`,
+`kans` en `risico` (de bestaande controle uit de bronversie, ongewijzigd teruggezet). Geen andere wijziging.
+
+**Bewijs:** de controle faalt zonder aanbeveling (lege lijst geeft een `IndexError`) en zonder onderbouwing. `ruff
+format --check`, `ruff check` op het bestand en `mypy` (234 bestanden) zijn groen; de test zelf heb ik niet gedraaid.
