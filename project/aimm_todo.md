@@ -165,6 +165,7 @@ Aanleiding: de eerste analyse van ASML mislukt; de vraag is 1.174.634 tekens en 
 - [ ] **Stap 4 — tekstbegrippen (route A).** Per begrip wat, vanaf welke publicatiedatum en wanneer het telt; aanbevelingspassages, de 300.000-grens en de extra zoekbeurt in de aanbeveling vervallen. [Voorstel, B4](evaluaties/documentketen.md#besluiten)
 - [x] **Bugfix — begrippen voor het oordeel.** Historische K/W uit nettowinst en aandelen, nettoschuld uit bruto schuld totaal, cijfers lezen alleen gedeclareerde begrippen. Run 343 (drie herstelrondes), gereleased 7 december (merge `83d05e42`); Ahold toont een K/W-band 2021–2025. [Rapport](../.ai/bugfix/.archive/begrippen-voor-het-oordeel/report.md)
 - [ ] **Ketenproef: herkomst van P0 op een peildatum zonder handelsdag.** In run 343 faalde stap `nieuweanalyse` op `assert opgeslagen(p0) == herkomst(koers)` bij peildatum maandag 7 december en koers van 4 december; zelfde waarde, andere vorm. Vermoeden, nog niet nagekeken.
+- [ ] **Bugfix — servercontroles sneller.** Laag 1 op zes en de integratiesuite op acht werkers (nu vier en vier op 14 CPU's); van ongeveer twee minuten naar 75 tot 90 seconden per ronde. Specreview 293 verwerkt. [Rapport](../.ai/bugfix/servercontroles-sneller/report.md)
 
 Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na de MVP](aimm_na_mvp.md).
 
