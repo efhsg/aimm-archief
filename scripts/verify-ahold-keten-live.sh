@@ -1317,102 +1317,100 @@ run_url "Ahold P/FCFE" "$security_id" "$fcfe_id"
 }
 
 stap_raster() {
-    begin "Ahold P/FCFE-raster (vanaf v8), herhaling en PDF via HTTP"
+    begin "Ahold P/FCFE-raster (vanaf v8), herhaling, API en PDF"
     must dc exec -T api aimm analyse herhaal "$fcfe_id"
     expect "0 verschillen"
     must dc exec -T api aimm analyse toon "$fcfe_id"
     expect "Omslaggewicht"
     expect "Gevoeligheidsraster"
+    must call_api "$security_id" analyse "$fcfe_id"
+    cp "$out" "$scratch/raster-api.json"
     rapport_pdf "$security_id" "$fcfe_id" "$scratch/raster.pdf" || fail "rasterrapport niet gedownload"
     dc exec -T api pdftotext -raw - - <"$scratch/raster.pdf" >"$scratch/raster.txt" \
         || fail "pdftotext raster faalde"
     cat >"$scratch/raster-controle.py" <<'PYRASTER'
+import json
 import re
 import sys
-from uuid import UUID
-from aimm.application import rapport
-from aimm.application.bootstrap import Runtime
-from aimm.application.config import load_settings
 from decimal import Decimal
 
-runtime = Runtime(load_settings())
-try:
-    gelezen = rapport._lees(runtime.dossier, UUID(sys.argv[1]), UUID(sys.argv[2]))
-    run = gelezen.run
-    assert run.calculation_version == 13
-    uitvoer = run.uitvoer
-    cellen = uitvoer["gevoeligheidsraster"]["cellen"]
-    assert len(cellen) == 25
-    assert cellen[12]["irr"] == uitvoer["gewogen"]["irr"]
-    assert cellen[12]["modelzone"] == uitvoer["modelzone"]
-    assert "status" in uitvoer["omslaggewicht"]
-    paginatekst = sys.stdin.read().split("\f")[:-1]
-    paginas = [" ".join(p.split()) for p in paginatekst]
-    laatste = paginas[-2]
-    assert "Waar rust het advies op?" in laatste and "Welke bron eerst?" in paginas[-1]
-    def procent(waarde):
-        return f"{Decimal(str(waarde)) * 100:.1f}%".replace(".", ",").replace("-", "−")
+api = json.loads(sys.stdin.readline(), parse_float=Decimal)
+samenvatting = api["samenvatting"]
+assert samenvatting["id"] == sys.argv[1], samenvatting["id"]
+assert api["rekenversie"] == 13, api["rekenversie"]
+raster = api.get("gevoeligheidsraster")
+assert isinstance(raster, dict), "Gevoeligheidsraster ontbreekt in het HTTP-analysedetail."
+cellen = raster.get("cellen")
+assert isinstance(cellen, list) and len(cellen) == 25, "Verwacht 25 rastercellen in het HTTP-analysedetail."
+assert cellen[12]["irr"] == samenvatting["irr"]
+assert cellen[12]["modelzone"] == api["modelzone"]
+assert "status" in api["omslaggewicht"]
+paginatekst = sys.stdin.read().split("\f")[:-1]
+paginas = [" ".join(p.split()) for p in paginatekst]
+laatste = paginas[-2]
+assert "Waar rust het advies op?" in laatste and "Welke bron eerst?" in paginas[-1]
+def procent(waarde):
+    return f"{Decimal(str(waarde)) * 100:.1f}%".replace(".", ",").replace("-", "−")
 
-    def geld(waarde):
-        bedrag = Decimal(str(waarde))
-        tekst = f"{abs(bedrag):,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
-        return ("−" if bedrag < 0 else "") + "€" + tekst
+def geld(waarde):
+    bedrag = Decimal(str(waarde))
+    tekst = f"{abs(bedrag):,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    return ("−" if bedrag < 0 else "") + "€" + tekst
 
-    basis = next(s for s in uitvoer["scenarios"] if s["rol"] == "basis")
-    multiple = f"{Decimal(str(uitvoer['p_fcfe_toets']['multiple'])):.1f}".replace(".", ",")
-    vergelijking = (f"Basis op H: verkoop {geld(basis['gekozen_verkoop']['waarde'])} "
-                    f"(P/FCFE {multiple}×) · economisch {geld(basis['waardering']['p_h']['waarde'])}")
-    assert vergelijking in laatste, (vergelijking, laatste)
-    ke = uitvoer["omslag_k_e"]
-    assert ke["waarde"] is None
-    assert "Omslag-kₑ (economische verkoop, K(q) = P0): " + ke["status"] + ": " + " ".join(ke["redenen"]) in laatste
-    assert "Gewogen IRR: " + procent(uitvoer["gewogen"]["irr"]["waarde"]) in laatste
-    grootste = max(abs(Decimal(str(c["basis_fcfe_j1"]))) for c in cellen)
-    deler = Decimal("1e9") if grootste >= Decimal("1e9") else Decimal("1e6") if grootste >= Decimal("1e6") else Decimal(1)
-    for begin in range(0, 25, 5):
-        rij = cellen[begin:begin + 5]
-        for cel in rij:
-            if cel["modelzone"]["waarde"] is not None:
-                assert cel["modelzone"]["waarde"] + " · " + procent(cel["irr"]["waarde"]) in laatste
-        assert geld(Decimal(str(rij[0]["basis_fcfe_j1"])) / deler) in laatste
-    # Toets de vijf cellen op hun eigen positie tussen de eerste twee marge-aslabels.
-    rij = cellen[:5]
-    aslabels = [f"{Decimal(str(cellen[i]['margeverschil'])) * 100:+.1f} pp".replace(".", ",")
-               for i in (0, 5)]
-    rijtekst = laatste.split(aslabels[0], 1)[1].split(aslabels[1], 1)[0].strip()
-    patronen = []
-    zonder_zone = []
-    for kolom, cel in enumerate(rij):
-        zone, irr = cel["modelzone"], cel["irr"]
-        if zone["waarde"] is not None:
-            patronen.append(re.escape(zone["waarde"] + " · " + procent(irr["waarde"])))
-        else:
-            rendement = procent(irr["waarde"]) + " · " if irr["status"] == "bruikbaar" and irr["waarde"] is not None else ""
-            patronen.append(re.escape(rendement + zone["status"]) + rf" \((?P<reden{kolom}>[0-9]+)\)")
-            zonder_zone.append((kolom, zone))
-    patronen.append(re.escape(geld(Decimal(str(rij[0]["basis_fcfe_j1"])) / deler)))
-    match = re.fullmatch(" ".join(patronen), rijtekst)
-    assert match is not None, ("Rasterrij", aslabels[0], rijtekst, patronen)
-    for kolom, zone in zonder_zone:
-        verwijzing = match.group(f"reden{kolom}")
-        redenpatroon = re.escape(f"({verwijzing}) " + zone["status"] + ": ")
-        redenpatroon += r";? ".join(re.escape(" ".join(r.split())) for r in zone["redenen"])
-        assert re.search(redenpatroon, laatste), (kolom, zone, verwijzing)
-    gewicht = uitvoer["omslaggewicht"]
-    rollen = {"negatief": "Negatief", "bescheiden tegenvaller": "Tegenvaller",
-              "basis": "Basis", "positief": "Positief"}
-    omslagregel = ("Omslaggewicht: +" + f"{Decimal(str(gewicht['waarde'])):.2f}".replace(".", ",")
-                   + " pp op " + rollen[gewicht["scenario"]])
-    assert omslagregel in [" ".join(r.split()) for r in paginatekst[-2].splitlines()], omslagregel
-    print("RASTER GETOETST", run.id, "25 cellen", gewicht)
-    print("MIDDENCEL", cellen[12])
-    print("BUITENCEL", cellen[24])
-    print("VERGELIJKING", vergelijking, "IRR", uitvoer["gewogen"]["irr"], "omslag-k_e", ke)
-finally:
-    runtime.dispose()
+basis = next(s for s in api["scenarios"] if s["rol"] == "basis")
+multiple = f"{Decimal(str(api['p_fcfe_toets']['multiple'])):.1f}".replace(".", ",")
+vergelijking = (f"Basis op H: verkoop {geld(basis['gekozen_verkoop']['waarde'])} "
+                f"(P/FCFE {multiple}×) · economisch {geld(basis['p_h']['waarde'])}")
+assert vergelijking in laatste, (vergelijking, laatste)
+ke = api["omslag_k_e"]
+assert ke["waarde"] is None
+assert "Omslag-kₑ (economische verkoop, K(q) = P0): " + ke["status"] + ": " + " ".join(ke["redenen"]) in laatste
+assert "Gewogen IRR: " + procent(samenvatting["irr"]["waarde"]) in laatste
+grootste = max(abs(Decimal(str(c["basis_fcfe_j1"]))) for c in cellen)
+deler = Decimal("1e9") if grootste >= Decimal("1e9") else Decimal("1e6") if grootste >= Decimal("1e6") else Decimal(1)
+for begin in range(0, 25, 5):
+    rij = cellen[begin:begin + 5]
+    for cel in rij:
+        if cel["modelzone"]["waarde"] is not None:
+            assert cel["modelzone"]["waarde"] + " · " + procent(cel["irr"]["waarde"]) in laatste
+    assert geld(Decimal(str(rij[0]["basis_fcfe_j1"])) / deler) in laatste
+# Toets de vijf cellen op hun eigen positie tussen de eerste twee marge-aslabels.
+rij = cellen[:5]
+aslabels = [f"{Decimal(str(cellen[i]['margeverschil'])) * 100:+.1f} pp".replace(".", ",")
+           for i in (0, 5)]
+rijtekst = laatste.split(aslabels[0], 1)[1].split(aslabels[1], 1)[0].strip()
+patronen = []
+zonder_zone = []
+for kolom, cel in enumerate(rij):
+    zone, irr = cel["modelzone"], cel["irr"]
+    if zone["waarde"] is not None:
+        patronen.append(re.escape(zone["waarde"] + " · " + procent(irr["waarde"])))
+    else:
+        rendement = procent(irr["waarde"]) + " · " if irr["status"] == "bruikbaar" and irr["waarde"] is not None else ""
+        patronen.append(re.escape(rendement + zone["status"]) + rf" \((?P<reden{kolom}>[0-9]+)\)")
+        zonder_zone.append((kolom, zone))
+patronen.append(re.escape(geld(Decimal(str(rij[0]["basis_fcfe_j1"])) / deler)))
+match = re.fullmatch(" ".join(patronen), rijtekst)
+assert match is not None, ("Rasterrij", aslabels[0], rijtekst, patronen)
+for kolom, zone in zonder_zone:
+    verwijzing = match.group(f"reden{kolom}")
+    redenpatroon = re.escape(f"({verwijzing}) " + zone["status"] + ": ")
+    redenpatroon += r";? ".join(re.escape(" ".join(r.split())) for r in zone["redenen"])
+    assert re.search(redenpatroon, laatste), (kolom, zone, verwijzing)
+gewicht = api["omslaggewicht"]
+rollen = {"negatief": "Negatief", "bescheiden tegenvaller": "Tegenvaller",
+          "basis": "Basis", "positief": "Positief"}
+omslagregel = ("Omslaggewicht: +" + f"{Decimal(str(gewicht['waarde'])):.2f}".replace(".", ",")
+               + " pp op " + rollen[gewicht["scenario"]])
+assert omslagregel in [" ".join(r.split()) for r in paginatekst[-2].splitlines()], omslagregel
+print("RASTER GETOETST", samenvatting["id"], "25 cellen", gewicht)
+print("MIDDENCEL", cellen[12])
+print("BUITENCEL", cellen[24])
+print("VERGELIJKING", vergelijking, "IRR", samenvatting["irr"], "omslag-k_e", ke)
 PYRASTER
     controle_raster() {
-        dc exec -T api python -c "$(cat "$scratch/raster-controle.py")" "$security_id" "$fcfe_id" <"$scratch/raster.txt"
+        cat "$scratch/raster-api.json" "$scratch/raster.txt" \
+            | dc exec -T api python -c "$(cat "$scratch/raster-controle.py")" "$fcfe_id"
     }
     must controle_raster
     expect "RASTER GETOETST"
