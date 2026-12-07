@@ -7,7 +7,7 @@ de integratietests bepalen de duur van de servercontroles.
 **Vereiste kwaliteit:** [testing.md](../../../.claude/rules/testing.md): alleen essentiële tests, per regel één
 normaal en één faalgeval, op de goedkoopste plek; geen tests voor presentatie, teksten, randgevallen of triviaal
 gedrag. Alleen `backend/tests/test_eerste_analyse_integration.py` verandert; geen productcode, geen nieuwe test.
-Specreview 293 review_1 verwerkt.
+Specreview 293 review_1 en de review van run 349 (R1-F2) verwerkt.
 **Vastgelegd:** 7 december 2026, na de meting van de servercontroles (besluit Erwin: "Eerste-analysetests toetsen",
 daarna "Opdracht schrijven").
 
@@ -25,7 +25,7 @@ eerste analyse met database.
 
 ## Gewenst gedrag
 
-1. **Zeven varianten blijven**, elk voor een essentiële garantie:
+1. **Acht varianten blijven**, elk voor een essentiële garantie:
    - `test_api_toegang_opslag_en_herstel` met `weigeringen=0`: toegang (401/403) en een opgeslagen, herhaalbare run;
    - `test_eerste_analyse_tot_aanbeveling_en_pdf` met `mislukt=False`: de keten tot advies en PDF;
    - `test_nieuwste_opgeslagen_run_na_1000_2000_1000_of_fout` met `laatste="fout"`: het advies start pas na de commit,
@@ -37,18 +37,18 @@ eerste analyse met database.
      waarden blijft alleen horizon 4 met 422;
    - `test_replay_promptinterval_via_eerste_analyse` met alleen `pad="fout"`: het enige faalgeval van de regel dat
      `k_e_zoekinterval` een waarde met een reden vereist (drie weigeringen, geen run), zonder de promptcontroles van
-     `IntervalSchrijver`.
+     `IntervalSchrijver`;
+   - `test_dividendschaal_via_api_en_opslag` met alleen `pad="tekort"`: de API geeft het financieringstekort
+     (872872012) in de redenen van de IRR terug, zoals run 303 vastlegde (review run 349, R1-F2).
    De parametrisering van deze varianten verdwijnt.
 2. **In de ketentest vervallen de presentatiecontroles**: de PDF-tekst (`pdftotext` en de adviesteksten per pagina),
    de stappenlijst, de gemeten duren en de controles binnen `KetenSchrijver` (die dekt
    `test_nieuwste_opgeslagen_run_…` al). De controles op runs, herhaalbaarheid, ongewijzigd snapshot, adviesstatus en
    een PDF met status 200 blijven.
-3. **Vijftien varianten vervallen**, met waar de garantie al bewaakt wordt:
+3. **Veertien varianten vervallen**, met waar de garantie al bewaakt wordt:
    - `test_basislijn_via_provider_api_en_opslag` (3): `test_basislijn.py` en `test_eerste_analyse.py`;
-   - `test_dividendschaal_via_api_en_opslag` (3): `test_eerste_analyse.py` (r. 1523 en
-     `test_totaaldividend_wordt_geen_geslaagde_eerste_analyse`), `test_analytics.py` (r. 446) en
-     `test_runopslag_integration.py`. Run 303 zette de variant `tekort` ooit terug na een reviewbevinding; die regel
-     blijft op deze vier plekken bewaakt;
+   - `test_dividendschaal_via_api_en_opslag` met `pad="fout"` en `pad="herstel"`: `test_eerste_analyse.py` (r. 1523
+     en `test_totaaldividend_wordt_geen_geslaagde_eerste_analyse`) en `test_analytics.py` (r. 446);
    - `test_eerste_analyse_tot_aanbeveling_en_pdf` met `mislukt=True`: `test_aanbevelingsopdracht_integration.py`;
    - `test_replay_promptinterval_via_eerste_analyse` met `pad="geldig"`: de intervaltests met reden in
      `test_eerste_analyse.py` (r. 609 en 1231);
@@ -60,12 +60,12 @@ eerste analyse met database.
      van een bewaakte garantie.
    Hulpfuncties en imports die daarna niemand meer gebruikt, gaan mee.
 4. **Wat Erwin daarna ziet:** niets in AIMM zelf; in het dashboard duren de servercontroles van een lusronde met
-   een wijziging die deze tests raakt naar schatting ruim 10 s korter.
+   een wijziging die deze tests raakt naar schatting ongeveer 10 s korter.
 
 ## Acceptatie
 
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
-- `test_eerste_analyse_integration.py` bevat precies de zeven varianten uit punt 1, zonder parametrisering, en geen
+- `test_eerste_analyse_integration.py` bevat precies de acht varianten uit punt 1, zonder parametrisering, en geen
   ander testbestand verandert. De commit verkleint het aantal testmethoden.
 - Het verslag noemt de pytest-duur van dit bestand vóór en na (`--durations` of de som van zijn tests), gemeten in
   dezelfde omgeving.
