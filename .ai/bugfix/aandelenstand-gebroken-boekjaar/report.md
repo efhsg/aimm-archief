@@ -81,3 +81,20 @@ Erwin, 8 december).
 - De keuze van de 10-K voor de andere standen (eigen bugfix `sec-balans-juiste-10k`, eerst te bouwen).
 - De EV/EBITDA-band, die ook de andere EV-posten vraagt.
 - Apple meldt rente niet apart; dat ligt aan de bron.
+
+## Reparatie
+
+- De koppeling zocht voor een boekjaar alleen EODHD-jaarrijen. Daardoor bleef de passende kwartaalstand buiten het
+  snapshot. De SEC-aanvulling had geen aandelenstand en de bestaande selectie voor andere balansposten staat een
+  latere 10-K met vergelijkende cijfers toe.
+- De bevestiging en de SEC-filter gebruiken dezelfde EODHD-koppeling voor aandelenstanden. Als de jaarstand
+  ontbreekt, telt een passende kwartaalstand binnen de bestaande datummarge, met haar eigen datum en bronpad.
+  SEC vult een open boekjaar aan met `CommonStockSharesOutstanding` in `shares` op de eigen balansdatum van de 10-K.
+  Die stand telt als `aantal` zonder valuta. Ontbreekt het ondernemingsfeit, dan blijft de stand open.
+  Valt de peildatum samen met het boekjaareinde, dan blijft de bestaande selectie voor de peildatum gelden.
+- `test_kwartaalaandelen_tellen_alleen_als_jaarstand_op_het_boekjaareinde` legt de koppeling voor september, de
+  ESEF-marge, de ontbrekende koppeling voor januari en de voorrang van de jaarstand vast.
+  `test_aandelenstand_komt_van_de_eigen_balansdatum` legt vast dat het eigen feit vóór de splitsing telt en dat
+  een klassespecifiek feit geen stand oplevert, ook als de latere 10-K een herrekend ondernemingsfeit heeft.
+- Het nieuwe live-script controleert de drie gevraagde bronwaarden in bevestiging en snapshot met tolerantie 0
+  en schrijft de links naar de bevestigingspagina’s van Apple en Nvidia.

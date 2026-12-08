@@ -94,6 +94,7 @@ from aimm.evidence.completeness import (
     confirm,
     current_choices,
     eodhd_period_links,
+    eodhd_value_links,
     in_calculation_currency,
     is_stock,
     open_requirements,
@@ -3005,21 +3006,29 @@ class Evidence:
         eodhd = {
             (v.observation.provider_key, v.observation.concept)
             for v in available
-            if v.source == "eodhd" and v.observation.period_kind == "boekjaar"
+            if v.source == "eodhd"
+            and v.observation.period_kind == "boekjaar"
+            and v.observation.concept != "aandelen_uitstaand"
         }
+        _, shares = eodhd_value_links(calendar, available)
+        years_with_shares = set(shares.values())
         esef = {
             (v.observation.period_start, v.observation.provider_key, v.observation.concept)
             for v in available
             if v.source == "esef"
         }
-        return [
-            SourceValue("sec", str(latest.delivery_id), fact)
-            for year in calendar
-            if (end := links.get(year.period)) is not None
-            for fact in sec_financials(filings, year, end, eodhd_years[end])
-            if (end, fact.concept) not in eodhd
-            and (fact.period_start, fact.provider_key, fact.concept) not in esef
-        ]
+        values: list[SourceValue] = []
+        for year in calendar:
+            end = links.get(year.period)
+            currency = None if end is None else eodhd_years[end]
+            values.extend(
+                SourceValue("sec", str(latest.delivery_id), fact)
+                for fact in sec_financials(filings, year, end, currency)
+                if (end, fact.concept) not in eodhd
+                and (fact.concept != "aandelen_uitstaand" or year.period not in years_with_shares)
+                and (fact.period_start, fact.provider_key, fact.concept) not in esef
+            )
+        return values
 
     def choices(self, company_id: UUID) -> tuple[Choice, ...]:
         """Alle keuzes van de onderneming, ook ingetrokken, oudste eerst."""
@@ -3084,8 +3093,8 @@ class Evidence:
                 raise InvalidSnapshotError(f"EODHD-fundamentals: {renewed.error}")
         state = self._read(company_id, listings, now, day=reference_date)
         calculation = state.calculation
-        # Een EODHD-aandelenstand op de peildatum (ook als die een boekjaareinde is) telt
-        # alleen volgens `_snapshot_market`: met een kwartaaldatum op of vóór de peildatum.
+        # Op de peildatum geldt voor de automatische aandelenstand `_snapshot_market`,
+        # ook als de peildatum samenvalt met een boekjaareinde met een EODHD- of SEC-stand.
         # Een actuele keuze op die combinatie houdt haar bronrijen, met de kwartaaldatum.
         chosen = state.current.get(("aandelen_uitstaand", reference_date))
         confirmations = tuple(
@@ -3095,7 +3104,7 @@ class Evidence:
                 item.concept == "aandelen_uitstaand"
                 and item.on_date == reference_date
                 and item.values
-                and all(v.source == "eodhd" for v in item.values)
+                and all(v.source in ("eodhd", "sec") for v in item.values)
                 and (chosen is None or chosen.expired)
             )
         )

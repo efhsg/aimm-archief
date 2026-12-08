@@ -118,6 +118,55 @@ def test_standen_komen_uit_een_10k_met_de_balans() -> None:
     assert "voorraden" not in {row.concept for row in rows}
 
 
+@pytest.mark.parametrize("with_total", [True, False], ids=["onderneming", "alleen-aandelenklasse"])
+def test_aandelenstand_komt_van_de_eigen_balansdatum(with_total: bool) -> None:
+    end = date(2024, 1, 28)
+    year = FiscalPeriod("boekjaar", "2024", date(2023, 1, 30), end, f"EODHD: {end}")
+    later_end = "2025-01-26"
+    own_balance = {"end": str(end), "filed": "2024-02-21"}
+    later_balance = {"end": later_end, "accn": ACCESSION, "filed": "2025-02-26"}
+    own_shares = previous_fact(2_464_000_000, **own_balance)
+    if not with_total:
+        own_shares["dimensions"] = {"klasse": "A"}
+    tag = "CommonStockSharesOutstanding"
+    payload = json.loads(
+        companyfacts(
+            Assets=[
+                previous_fact(100, **own_balance),
+                fact(120, **later_balance),
+            ]
+        )
+    )
+    payload["facts"]["us-gaap"][tag] = {
+        "units": {
+            "shares": [
+                own_shares,
+                fact(24_643_000_000, **(later_balance | {"end": str(end)})),
+            ]
+        }
+    }
+    values = {
+        row.concept: row
+        for row in sec_financials(sec_filings(json.dumps(payload)), year, end, "USD")
+    }
+
+    if not with_total:
+        assert "aandelen_uitstaand" not in values
+    else:
+        shares = values["aandelen_uitstaand"]
+        assert (shares.value, shares.unit, shares.currency) == (
+            Decimal(2_464_000_000),
+            "aantal",
+            None,
+        )
+        assert (shares.period_start, shares.provider_key, shares.report_id) == (
+            None,
+            end,
+            PREVIOUS_ACCESSION,
+        )
+        assert shares.source_path == f"10-K {PREVIOUS_ACCESSION} · us-gaap:{tag} · {end}"
+
+
 def test_geen_10k_geeft_geen_bewezen_nul() -> None:
     payload = companyfacts(Assets=[fact(100, form="20-F"), fact(100, form="10-K/A")])
     assert sec_financials(sec_filings(payload), YEAR, YEAR.end, "USD") == ()
