@@ -102,6 +102,15 @@ class PostgresRunStore:
             for rij in self._session.execute(_PER_EFFECT, {"effect": effect_id}).mappings()
         )
 
+    def laatste_id(self, effect_id: UUID) -> UUID | None:
+        return self._session.execute(
+            text("""
+                SELECT id FROM analytics.runs WHERE security_id = :effect
+                ORDER BY recorded_at DESC, id DESC LIMIT 1
+            """),
+            {"effect": effect_id},
+        ).scalar_one_or_none()
+
     def add(self, run: Run) -> RunMade:
         identiteit: dict[str, Any] = {
             "effect": run.effect_id,

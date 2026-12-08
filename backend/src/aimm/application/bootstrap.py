@@ -22,8 +22,8 @@ from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
 from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
 from aimm.application.adapters.marktimports import PostgresMarktImports
 from aimm.application.config import REPORT_SOURCES, AiSettings, EodhdSettings, Settings
-from aimm.application.eerste_analyse import EersteAnalyseHerstel
-from aimm.application.marktgegevens import MarktBronnen, MarktImportHerstel
+from aimm.application.herstel import Opstartherstel
+from aimm.application.marktgegevens import MarktBronnen
 from aimm.application.use_cases import Dossier, FigureRunRecovery, _source_listings
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
@@ -223,8 +223,7 @@ class Runtime:
         # paginatekst gaat mee.
         self.figure_reader = figures or figure_reader(settings, ai or AiSettings())
         self.figure_run_recovery = FigureRunRecovery()
-        self.eerste_analyse_herstel = EersteAnalyseHerstel()
-        self.marktimport_herstel = MarktImportHerstel()
+        self.opstartherstel = Opstartherstel()
         self.adviesschrijver = advies or adviesschrijver(settings, ai or AiSettings())
         self.marktbronnen = MarktBronnen(
             self.securities,

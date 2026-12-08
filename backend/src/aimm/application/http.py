@@ -9,7 +9,6 @@ from contextvars import ContextVar
 from dataclasses import asdict
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from functools import partial
 from typing import Annotated, Any, BinaryIO, Literal
 from urllib.parse import quote
 from uuid import UUID, uuid4
@@ -48,6 +47,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from aimm.analytics.run_contracts import Beslisprofiel, RunBronOntbreektError
 from aimm.application import (
     aanbevelingsopdracht,
+    activiteit,
     analysis_decisions,
     analysis_read,
     eerste_analyse,
@@ -1359,14 +1359,16 @@ def openapi_document() -> dict[str, Any]:
     return build_app(Runtime(placeholder), auth).openapi()
 
 
-def _recover_marktimports(runtime: Runtime) -> None:
-    try:
-        runtime.marktimport_herstel.recover(runtime.dossier)
-    except Exception as error:
-        logger.warning("Onderbroken marktimports niet afgesloten: %s", type(error).__name__)
-
-
 def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
+    def recover_opdrachten() -> None:
+        try:
+            count = runtime.opstartherstel.recover(runtime.dossier, datetime.now(UTC))
+        except Exception as error:
+            logger.warning("Onderbroken opdrachten niet afgesloten: %s", type(error).__name__)
+            return
+        if count:
+            logger.info("Onderbroken opdrachten afgesloten: %d", count)
+
     def recover_figure_runs() -> None:
         try:
             count = runtime.figure_run_recovery.recover(runtime.evidence, datetime.now(UTC))
@@ -1376,25 +1378,10 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
         if count:
             logger.info("Onderbroken figure-runs afgesloten: %d", count)
 
-    def recover_eerste_analyses() -> None:
-        try:
-            count = runtime.eerste_analyse_herstel.recover(runtime.dossier)
-        except Exception as error:
-            logger.warning("Onderbroken eerste analyses niet afgesloten: %s", type(error).__name__)
-            return
-        if count:
-            logger.info("Onderbroken eerste analyses afgesloten: %d", count)
-
-    recover_marktimports = partial(_recover_marktimports, runtime)
-
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        runtime.figure_run_recovery.start(datetime.now(UTC))
-        runtime.eerste_analyse_herstel.start(datetime.now(UTC))
-        runtime.marktimport_herstel.start(datetime.now(UTC))
-        await run_in_threadpool(recover_figure_runs)
-        await run_in_threadpool(recover_eerste_analyses)
-        await run_in_threadpool(recover_marktimports)
+        runtime.opstartherstel.start(datetime.now(UTC))
+        await run_in_threadpool(recover_opdrachten)
         yield
         runtime.dispose()
 
@@ -1406,26 +1393,23 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     _add_request_context(app)
     _add_error_handlers(app)
     app.include_router(_auth_router(access))
+    herstel = [Depends(recover_opdrachten)]
     app.include_router(_securities_router(runtime, access))
     app.include_router(_backups_router(runtime, access))
     app.include_router(_reporting_identity_router(runtime, access))
     app.include_router(_company_data_router(runtime, access))
-    app.include_router(
-        _marktimport_router(runtime, access), dependencies=[Depends(recover_marktimports)]
-    )
+    app.include_router(_marktimport_router(runtime, access), dependencies=herstel)
     # Herstel de runstatus vóór Documenten haar leest of een nieuwe run start.
-    recover = [Depends(recover_figure_runs)]
+    recover = [*herstel, Depends(recover_figure_runs)]
     app.include_router(_documents_router(runtime, access), dependencies=recover)
-    app.include_router(_document_url_router(runtime, access))
-    app.include_router(_report_search_router(runtime, access))
+    app.include_router(_document_url_router(runtime, access), dependencies=herstel)
+    app.include_router(_report_search_router(runtime, access), dependencies=herstel)
     app.include_router(_document_text_router(runtime, access), dependencies=recover)
     app.include_router(_passage_search_router(runtime, access))
     app.include_router(_confirmation_router(runtime, access))
     app.include_router(_snapshot_router(runtime, access))
-    app.include_router(_analyses_router(runtime, access))
-    app.include_router(
-        _eerste_analyse_router(runtime, access), dependencies=[Depends(recover_eerste_analyses)]
-    )
+    app.include_router(_analyses_router(runtime, access), dependencies=herstel)
+    app.include_router(_eerste_analyse_router(runtime, access), dependencies=herstel)
     app.include_router(_beslisprofiel_router(runtime, access))
     app.include_router(_note_search_router(runtime, access))
     app.include_router(_notes_router(runtime, access))
@@ -1643,6 +1627,17 @@ def _securities_router(runtime: Runtime, access: _Access) -> APIRouter:
         return SecurityResponse.from_contract(security)
 
     _security_search_routes(router, runtime)
+
+    @router.get("/activiteit")
+    def list_activiteit() -> list[activiteit.AandeelActiviteit]:
+        return activiteit.voor_lijst(runtime.dossier, datetime.now(UTC))
+
+    @router.get("/{security_id}/activiteit", responses={404: {"description": "Onbekend"}})
+    def get_activiteit(security_id: UUID) -> activiteit.Activiteit:
+        try:
+            return activiteit.voor_aandeel(runtime.dossier, security_id, datetime.now(UTC))
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
 
     @router.get("/{security_id}", responses={404: {"description": "Onbekend"}})
     def get_security(security_id: UUID) -> SecurityResponse:

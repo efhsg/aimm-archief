@@ -1,7 +1,6 @@
 """Importeer ontbrekende marktwaarnemingen met de bestaande bron- en bewijsroute."""
 
 import json
-import threading
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
@@ -337,27 +336,6 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
         evidence.record_missing_market_observation(
             security.company_id, effect_id, observation, datetime.now(UTC), listings, peildatum
         )
-
-
-class MarktImportHerstel:
-    def __init__(self) -> None:
-        self._gestart_voor: datetime | None = None
-        self._lock = threading.Lock()
-
-    def start(self, now: datetime) -> None:
-        with self._lock:
-            self._gestart_voor = now
-
-    def recover(self, open_dossier: use_cases.OpenDossier) -> int:
-        with self._lock:
-            if self._gestart_voor is None:
-                return 0
-            with open_dossier() as dossier:
-                if dossier.marktimports is None:
-                    raise ValueError("Importtaakopslag ontbreekt")
-                count = dossier.marktimports.onderbreek(self._gestart_voor)
-            self._gestart_voor = None
-            return count
 
 
 def stand(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> MarktImportStand:

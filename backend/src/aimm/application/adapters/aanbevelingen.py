@@ -1,6 +1,7 @@
 """Opdrachtstatus in Application, binnen de transactie van de use-case."""
 
 from dataclasses import asdict
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import text
@@ -29,13 +30,24 @@ class PostgresOpdrachten:
 
     def laatste(self, run_id: UUID, *, lock: bool = False) -> Aanbevelingsopdracht | None:
         sql = """
-            SELECT run_id, id, gestart, status, reden, provider, cli_versie, model, aanbeveling_id
+            SELECT run_id, id, gestart, status, reden, provider, cli_versie, model,
+                aanbeveling_id
             FROM application.aanbevelingsopdrachten WHERE run_id = :run_id
         """
         if lock:
             sql += " FOR UPDATE"
         row = self._session.execute(text(sql), {"run_id": run_id}).first()
         return None if row is None else Aanbevelingsopdracht(*row)
+
+    def eindtijd(self, run_id: UUID, opdracht_id: UUID) -> datetime | None:
+        gevonden: datetime | None = self._session.execute(
+            text("""
+                SELECT geeindigd FROM application.aanbevelingsopdrachten
+                WHERE run_id = :run_id AND id = :id
+            """),
+            {"run_id": run_id, "id": opdracht_id},
+        ).scalar_one_or_none()
+        return gevonden
 
     def bewaar(self, opdracht: Aanbevelingsopdracht) -> None:
         """Een afgeronde opdracht krijgt haar eindtijd en blijft als meting bewaard."""
@@ -54,4 +66,16 @@ class PostgresOpdrachten:
             ON CONFLICT (opdracht_id) DO NOTHING
         """),
             asdict(opdracht),
+        )
+
+    def onderbreek(self, gestart_voor: datetime, now: datetime) -> int:
+        return len(
+            self._session.execute(
+                text("""
+                    UPDATE application.aanbevelingsopdrachten SET status = 'mislukt',
+                        reden = 'onderbroken door een herstart', geeindigd = :now
+                    WHERE status = 'bezig' AND gestart < :before RETURNING id
+                """),
+                {"now": now, "before": gestart_voor},
+            ).all()
         )

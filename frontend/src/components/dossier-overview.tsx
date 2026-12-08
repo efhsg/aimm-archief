@@ -36,7 +36,7 @@ export function partOf(hash: string): Part | null {
 // Met `concept` en `periods` toont het overzicht de Nederlandse begripsnaam met de perioden.
 export type TodoPoint = {
   key: string; part: Part; what: string; mono: boolean; status: string; reason: string; link?: false;
-  concept?: string; periods?: string[];
+  concept?: string; periods?: string[]; href?: string; action?: string;
 };
 // Wat Bevestiging nu ziet, voor Dekking: de boekjaren uit ESEF en EODHD en per combinatie of de
 // waarde bruikbaar is of een keuze vraagt.
@@ -417,33 +417,33 @@ const PHONE_LIMIT = 3;
 
 // `primary`: het eerste punt krijgt de primaire knop; niet zolang Inrichten er staat, dat
 // heeft zelf de primaire knop.
-function Todo({ reports, primary }: { reports: Reports; primary: boolean }) {
+function Todo({ reports, primary, activityPoints }: { reports: Reports; primary: boolean; activityPoints: TodoPoint[] }) {
   const [all, setAll] = useState(false);
   const sources: Source[] = (["documenten", "bevestiging", "bedrijfsdata"] as const).map((part) =>
     ({ name: label(part), see: label(part), state: sourceState(reports[part]) }));
   const ready = sources.every((source) => source.state === "ready");
-  const points = allPoints(reports);
+  const points = [...activityPoints, ...allPoints(reports)];
   const note = reports.bevestiging?.usable?.note;
+  const displayPoints = (items: TodoPoint[]) => <ul className="rows" aria-label="Punten">
+    {items.map((point, index) => {
+      const { text, mono } = pointText(point);
+      return <li key={point.key} className={index >= PHONE_LIMIT ? "todo-extra" : undefined}>
+        <p className="todo-part">{label(point.part)}</p>
+        <p><strong className={mono ? "mono" : undefined}>{text}</strong><Badge>{point.status}</Badge></p>
+        <p className="muted">{point.reason}</p>
+        {point.link !== false && <a href={point.href ?? `#${point.part}`}
+          className={primary && index === 0 ? "btn btn-primary" : "btn"}>{point.action ?? `Naar ${label(point.part)}`}</a>}
+      </li>;
+    })}
+  </ul>;
   return (
     <section aria-labelledby="todo-heading" className={all ? "card todo all" : "card todo"}>
       <div className="card-h"><h3 id="todo-heading">Te doen</h3>
-        {ready && points.length > 0 && <span className="nav-count">{points.length}<span className="visually-hidden"> punten</span></span>}</div>
+        {(ready || activityPoints.length > 0) && points.length > 0 && <span className="nav-count">{points.length}<span className="visually-hidden"> punten</span></span>}</div>
+      {!ready && activityPoints.length > 0 && displayPoints(activityPoints)}
       <SourceGate card="Te doen" sources={sources} loading="Te doen laden…">
         {() => points.length === 0 ? <div className="card-b"><p>Niets vraagt nu een handeling.{note && <> {note}</>}</p></div> : <>
-          <ul className="rows" aria-label="Punten">
-            {points.map((point, index) => {
-              const { text, mono } = pointText(point);
-              return (
-                <li key={point.key} className={index >= PHONE_LIMIT ? "todo-extra" : undefined}>
-                  <p className="todo-part">{label(point.part)}</p>
-                  <p><strong className={mono ? "mono" : undefined}>{text}</strong><Badge>{point.status}</Badge></p>
-                  <p className="muted">{point.reason}</p>
-                  {point.link !== false && <a href={`#${point.part}`}
-                    className={primary && index === 0 ? "btn btn-primary" : "btn"}>Naar {label(point.part)}</a>}
-                </li>
-              );
-            })}
-          </ul>
+          {displayPoints(points)}
           {points.length > PHONE_LIMIT && (
             <button type="button" className="btn-sm more" aria-expanded={all} onClick={() => setAll((value) => !value)}>
               {all ? "minder tonen" : `alles tonen (${points.length})`}
@@ -528,9 +528,9 @@ function Coverage({ report }: { report: PartReport | undefined }) {
 // anders Kerncijfers) met daaronder Koers en Dividend (`market`, ook zonder snapshot), rechts
 // Te doen, Laatste notitie en Dekking. Op een telefoon staat Te doen bovenaan.
 // `setup`: de kaart Inrichten.
-export function DossierOverview({ snapshot, onRetry, reports, setup: setupCard, market, onOpenNote }: {
+export function DossierOverview({ snapshot, onRetry, reports, setup: setupCard, market, onOpenNote, activity, activityPoints }: {
   snapshot: SnapshotState; onRetry: () => void; reports: Reports; setup: ReactNode;
-  market: ReactNode; onOpenNote: (id: string) => void;
+  activity: ReactNode; activityPoints: TodoPoint[]; market: ReactNode; onOpenNote: (id: string) => void;
 }) {
   const setup = snapshot.status === "none";
   return (
@@ -541,7 +541,8 @@ export function DossierOverview({ snapshot, onRetry, reports, setup: setupCard, 
         {market}
       </div>
       <div className="overview-side">
-        <Todo reports={reports} primary={!setup} />
+        <Todo reports={reports} primary={!setup} activityPoints={activityPoints} />
+        {activity}
         <LatestNoteCard report={reports.notities} onOpen={onOpenNote} />
         <Coverage report={reports.bevestiging} />
       </div>
@@ -552,10 +553,10 @@ export function DossierOverview({ snapshot, onRetry, reports, setup: setupCard, 
 // De tabbladen van het dossier: links met de hash als adres; het actieve tabblad volgt
 // `active`. Op een telefoon scrolt de rij zelf horizontaal en schuift het actieve tabblad
 // in beeld, zonder de pagina te verschuiven.
-export function DossierTabs({ reports, active, onClick, ref }: {
-  reports: Reports; active: Part; onClick: (event: MouseEvent<HTMLElement>) => void; ref?: Ref<HTMLElement>;
+export function DossierTabs({ reports, activityPoints, active, onClick, ref }: {
+  reports: Reports; activityPoints: TodoPoint[]; active: Part; onClick: (event: MouseEvent<HTMLElement>) => void; ref?: Ref<HTMLElement>;
 }) {
-  const points = allPoints(reports);
+  const points = [...activityPoints, ...allPoints(reports)];
   const list = useRef<HTMLUListElement>(null);
   // Bij een wissel en bij elke andere maat van de rij of een tabblad: een andere breedte
   // (draaien van de telefoon) of een later geladen aantal bij een eerder tabblad.

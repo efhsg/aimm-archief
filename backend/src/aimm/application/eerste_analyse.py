@@ -1,7 +1,6 @@
 """De eerste analyse: snapshot lezen, buiten de transactie schrijven en via analyse_run toetsen."""
 
 import json
-import threading
 from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, replace
@@ -39,33 +38,6 @@ from aimm.evidence.contracts import Snapshot
 
 class _VervangenError(Exception):
     """Een nieuwere opdracht verving deze tijdens haar beurt."""
-
-
-class EersteAnalyseHerstel:
-    """Sluit opdrachten uit het vorige API-proces af, zoals FigureRunRecovery.
-
-    De grens vervalt pas na de commit; een lees- of startrequest kan een mislukte
-    opstartcontrole opnieuw proberen zonder opdrachten uit dit proces af te sluiten.
-    """
-
-    def __init__(self) -> None:
-        self._gestart_voor: datetime | None = None
-        self._lock = threading.Lock()
-
-    def start(self, now: datetime) -> None:
-        with self._lock:
-            self._gestart_voor = now
-
-    def recover(self, open_dossier: OpenDossier) -> int:
-        with self._lock:
-            if self._gestart_voor is None:
-                return 0
-            with open_dossier() as dossier:
-                if dossier.eerste_analyses is None:
-                    raise ValueError("Opdrachtopslag ontbreekt")
-                aantal = dossier.eerste_analyses.onderbreek(self._gestart_voor)
-            self._gestart_voor = None
-            return aantal
 
 
 def stand(open_dossier: OpenDossier, effect_id: UUID) -> EersteAnalyseStand:

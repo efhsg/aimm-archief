@@ -462,7 +462,9 @@ rapportages, dan legt AIMM de datum vast waarop het aandeel zonder ESEF verderga
 Anders kiest de belegger in de kandidatentabel of gebruikt **Geen van deze: verder zonder
 ESEF** (`POST /api/v1/securities/<id>/reporting-identity/without-esef`). Een bestaande
 identiteit geeft bij beide routes 409. Na het bevestigen of verdergaan zonder ESEF start
-de import. Bij een bezoek aan een bestaand dossier opent Inrichten zonder zoekopdracht.
+de import. Tijdens de import toont **Activiteit** op het overzicht de voortgang per onderdeel.
+Daar staan ook de laatste taken, eventuele foutredenen en nieuwe gegevens na het laatste snapshot.
+Bij een bezoek aan een bestaand dossier opent Inrichten zonder zoekopdracht.
 
 In Gegevens opent **Rapportage-identiteit zoeken** een zoekveld, voorgevuld met de
 ondernemingsnaam. **Zoeken** doet `GET /api/v1/securities/<id>/reporting-identity/search?q=<naam>`:

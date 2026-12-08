@@ -30,6 +30,8 @@ const security = (id, name) => ({
 });
 
 // 1. Notitie: 401 in de Documenten-poll, 401 bij opslaan, daarna een mislukte herlezing.
+const idleActivity = { taken: [], snapshot_verouderd: false, snapshot_tijdstip: null };
+
 async function notes(page) {
   const securityId = "44444444-4444-4444-8444-444444444444";
   const path0 = `/api/v1/securities/${securityId}`;
@@ -54,6 +56,7 @@ async function notes(page) {
       return route.fulfill({ status: 204 });
     }
     if (expired) return route.fulfill({ status: 401, json: { detail: "Niet ontgrendeld" } });
+    if (path === `${path0}/activiteit`) return route.fulfill({ json: idleActivity });
     if (path === path0 && rereadFails) return route.fulfill({ status: 503, json: { detail: "Database niet beschikbaar" } });
     if (path === path0) return route.fulfill({ json: security(securityId, "Notitietest") });
     if (path === `${path0}/notes` && method === "GET") return route.fulfill({ json: [] });
@@ -173,6 +176,7 @@ async function confirmation(page) {
   let failing = false;
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === `${path0}/activiteit`) return route.fulfill({ json: idleActivity });
     if (path === path0) return route.fulfill({ json: security(securityId, "Leestest") });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
     if (path === `${path0}/notes` || path === `${path0}/documents` ||
@@ -263,6 +267,7 @@ async function rereading(page) {
     started_at: now, finished_at: now, reason: null, cli_version: null, model: null, periods: [], candidates: [] };
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === `${path0}/activiteit`) return route.fulfill({ json: idleActivity });
     if (path === path0) return route.fulfill({ json: security(securityId, "Herleestest") });
     if (path === `${path0}/documents` && phase === 2 && ++busyCalls === 2) {
       // De verversing na de stille meting die het tweede verslag op `bezig` zag: één 503.
@@ -411,6 +416,7 @@ async function listingChoice(page) {
     const current = id === securityId ? dossier : overlapDossiers.get(id);
     if (!current) return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
     const ownImports = id === asmlId ? asmlImports : id === microsoftId ? microsoftImports : imports;
+    if (path === `${path0}/activiteit`) return route.fulfill({ json: idleActivity });
     if (path === path0) return route.fulfill({ json: current });
     if (path === `${path0}/reporting-identity/establish` && method === "POST") {
       establishments.push(current.isin);
@@ -677,8 +683,13 @@ async function listingChoice(page) {
     await create(secondPage, "Microsoft", "MSFT");
     const microsoftSetup = secondPage.getByRole("region", { name: "Inrichten" });
     await expect(microsoftSetup.getByText(/^Zonder ESEF: AIMM gebruikt/)).toBeVisible(timeout);
-    await expect(microsoftSetup.getByRole("status")).toContainText("Er loopt al een import.", timeout);
-    await expect(microsoftSetup.getByRole("list", { name: "Voortgang van de import" })).not.toContainText("ESEF");
+    const activity = secondPage.getByRole("region", { name: "Activiteit", exact: true });
+    await expect(microsoftSetup.getByRole("status")).toContainText("AIMM haalt de bedrijfsdata op.", timeout);
+    await microsoftSetup.getByRole("link", { name: "Activiteit" }).click();
+    await expect(activity.getByText(/^Er loopt al een import\./)).toBeVisible(timeout);
+    const progress = activity.getByRole("list", { name: "Voortgang van de import" });
+    await expect(progress).toBeVisible(timeout);
+    await expect(progress).not.toContainText("ESEF");
     await expect.poll(() => microsoftConflicts.length, timeout).toBeGreaterThanOrEqual(2);
     expect(microsoftConflicts.every((path) => path === `/api/v1/securities/${microsoftId}/imports/eodhd/eod`)).toBe(true);
     expect(microsoftImports).toEqual([]);

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { EEA, reportingIdentity, source, withoutEsef, type Part as DataPart } from "@/components/company-data";
+import { ACTIVITY_HREF } from "@/components/dossier-activity";
 import type { Reports } from "@/components/dossier-overview";
 import { IdentitySearch } from "@/components/reporting-identity";
 import { Badge, SourceGate, formatDateTime, type Source } from "@/components/ui";
@@ -19,7 +20,7 @@ export type SetupPart = {
 // elk onderdeel heeft een geslaagde of mislukte poging en er loopt geen import ervan.
 export type CompanyFacts = {
   keyMissing: boolean; imported: boolean; lastImport: string | null;
-  parts: SetupPart[]; running: boolean; waitingForImport: boolean;
+  parts: SetupPart[]; running: boolean; waitingForImport: boolean; startedAt: string | null;
 };
 // De onderdelen waar een stap naartoe springt; het id is het anker.
 const NAMES = { gegevens: "Gegevens", bedrijfsdata: "Bedrijfsdata", bevestiging: "Bevestiging", snapshots: "Snapshots" };
@@ -146,30 +147,6 @@ export function DossierSetup({ reports, security, state, autoStart, onIdentity, 
   );
 }
 
-// Stap 2 aan de beurt of tijdens de import: de voortgang per onderdeel, of de knop.
-function ImportNow({ facts, onImport }: { facts: CompanyFacts; onImport: () => void }) {
-  if (!facts.running) {
-    return <>
-      {facts.keyMissing && <p className="muted">De EODHD-sleutel ontbreekt in de API.</p>}
-      <button type="button" className="btn-primary" onClick={onImport}>Bedrijfsdata importeren</button>
-    </>;
-  }
-  return <ImportProgress parts={facts.parts} waitingForImport={facts.waitingForImport} />;
-}
-
-function ImportProgress({ parts, waitingForImport }: { parts: SetupPart[]; waitingForImport: boolean }) {
-  const done = parts.filter((part) => part.state === "klaar").length;
-  return <>
-    <p role="status">{waitingForImport ? "Er loopt al een import. AIMM gaat verder zodra het importslot vrijkomt."
-      : `AIMM haalt de bedrijfsdata op (${done} van ${parts.length} klaar).`}</p>
-    <ul className="setup-progress" aria-label="Voortgang van de import">
-      {parts.map((part) => <li key={part.key}><span>{part.name}</span>
-        {part.state === "overgeslagen" ? <span className="muted">overgeslagen · {part.error}</span>
-          : part.state === "wacht" ? <span className="muted">wacht</span> : <Badge>{part.state}</Badge>}</li>)}
-    </ul>
-  </>;
-}
-
 // Stap 2 klaar met een mislukt onderdeel: per onderdeel de fout en Opnieuw proberen.
 function ImportFailures({ parts, onImport }: { parts: SetupPart[]; onImport: (parts: readonly DataPart[]) => void }) {
   return <>{parts.filter((part) => part.state === "mislukt").map((part) => <div key={part.key}>
@@ -220,7 +197,13 @@ function SetupSteps({ all, current, facts, security, identity, choice, onImport 
           badge = choice ? "keuze nodig" : "nu";
         } else if (now && index === 1 && facts) {
           text = null;
-          body = <>{importSources}<ImportNow facts={facts} onImport={() => onImport()} /></>;
+          body = facts.running
+            ? <p role="status">AIMM haalt de bedrijfsdata op. De voortgang per onderdeel staat in{" "}
+              <a href={ACTIVITY_HREF}>Activiteit</a>.</p>
+            : <>{importSources}
+              {facts.keyMissing && <p className="muted">De EODHD-sleutel ontbreekt in de API.</p>}
+              <button type="button" className="btn-primary" onClick={() => onImport()}>Bedrijfsdata importeren</button>
+            </>;
           badge = facts.running ? "bezig" : "nu";
         } else if (now) {
           text = step.nowText;

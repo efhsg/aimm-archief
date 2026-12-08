@@ -3433,3 +3433,92 @@ button.link-quiet:hover {
 .norm-zone + .norm-zone {
   border-left: 1px solid var(--border-strong);
 }
+
+/* Activiteit op het dossier en in de aandelenlijst. */
+.activity-rows {
+  margin-bottom: 0;
+}
+
+.activity-rows > li {
+  padding: var(--s3);
+}
+
+.activity-rows > .activity-failed {
+  background: var(--err-bg);
+  border-radius: var(--radius);
+}
+
+.activity-rows > li + li {
+  margin-top: var(--s1);
+}
+
+.activity-task,
+.activity-actions,
+.activity-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+
+.activity-task {
+  margin-bottom: var(--s1);
+}
+
+.activity-task time {
+  margin-left: auto;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.activity-task time,
+.activity-rows p,
+.activity-status,
+.securities-activity {
+  font-size: var(--fs-2);
+  overflow-wrap: anywhere;
+}
+
+.activity-reason {
+  color: var(--err);
+}
+
+.activity-rows > li > .activity-stale {
+  margin-top: var(--s2);
+  padding: var(--s1) var(--s2);
+  background: var(--warn-bg);
+}
+
+.activity-status {
+  justify-content: flex-start;
+}
+
+.activity-status > a {
+  margin-left: auto;
+}
+
+.securities-activity a {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 32px;
+  gap: var(--s1);
+}
+
+@media (max-width: 1023px) {
+  .overview .activity {
+    order: -1;
+  }
+}
+
+@media (max-width: 480px) {
+  .card > .table-box .securities-table td.securities-activity:not(:empty) {
+    display: block;
+    margin-top: var(--s1);
+    font-family: var(--font);
+  }
+
+  .securities-table td.securities-activity:not(:empty)::before {
+    content: "AIMM ";
+  }
+}

@@ -533,12 +533,11 @@ function ReportSearchProgress({ search }: { search: ReportSearch }) {
 
 // De laatste zoekrun en de knop "Documenten ophalen". Tijdens een zoekrun leest het onderdeel de
 // zoekrun en de documentenlijst steeds opnieuw, zodat toegevoegde documenten meteen verschijnen.
-// De knop heet dan "Opnieuw ophalen": na bevestiging vervangt een nieuwe zoekrun de lopende, ook
-// een die na het wegvallen van het API-proces op `bezig` is blijven staan. Zolang de laatste
+// De knop heet dan "Opnieuw ophalen": na bevestiging vervangt een nieuwe zoekrun de lopende. Zolang de laatste
 // zoekrun van dit aandeel niet gelezen is (`known`), wacht de knop: een lopende zoekrun mag nooit
 // zonder bevestiging worden vervangen. Ook na een mislukte start leest het onderdeel de laatste
 // zoekrun eerst opnieuw: de server kan de zoekrun gestart hebben terwijl het antwoord verloren ging.
-function useReportSearch(securityId: string, onLocked: () => void, onProgress: () => void) {
+function useReportSearch(securityId: string, onLocked: () => void, onProgress: () => void, activityRevision: string) {
   const [search, setSearch] = useState<ReportSearch | null>(null);
   // Het aandeel waarvan de laatste zoekrun is gelezen; pas dan is bekend of er een loopt.
   const [readFor, setReadFor] = useState<string | null>(null);
@@ -582,7 +581,7 @@ function useReportSearch(securityId: string, onLocked: () => void, onProgress: (
       },
     );
     return () => controller.abort();
-  }, [securityId, tick]);
+  }, [securityId, tick, activityRevision]);
 
   // Ook na een mislukte lezing, ook met dezelfde melding, blijft een lopende zoekrun ververst.
   useEffect(() => {
@@ -644,9 +643,9 @@ function useReportSearch(securityId: string, onLocked: () => void, onProgress: (
 // de lezer van één document op een beginpositie, zoals de vindplaats van een waarneming in de
 // bevestiging. Houdt een keuze, snapshot of citaat Verwijderen tegen, dan trekt de API het
 // document in: het blijft staan en te lezen. Downloaden bewaart het document als bestand.
-export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked, onReport }: {
+export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked, onReport, activityRevision = "" }: {
   securityId: string; open?: { documentId: string; position: number; snapshotId?: string } | null; visit?: number;
-  onLocked: () => void; onReport?: (report: PartReport) => void;
+  onLocked: () => void; onReport?: (report: PartReport) => void; activityRevision?: string;
 }) {
   const [sourceUrl, setSourceUrl] = useState("");
   const [list, setList] = useState<ListState>({ status: "loading" });
@@ -660,6 +659,15 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useState<string | null>(open?.documentId ?? null);
   const [start, setStart] = useState(open);
+  const target = open ? `${open.documentId}|${open.position}|${open.snapshotId ?? ""}` : null;
+  const [previousTarget, setPreviousTarget] = useState(target);
+  if (previousTarget !== target) {
+    setPreviousTarget(target);
+    if (open) {
+      setReading(open.documentId);
+      setStart(open);
+    }
+  }
   const [historical, setHistorical] = useState<ListState>({ status: "loading" });
   const [actualiteit, setActualiteit] = useState<ActualiteitState>({ status: "loading" });
   // Opnieuw proberen bij de actualiteit leest alleen die route opnieuw, niet de lijst.
@@ -676,7 +684,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   useEffect(() => () => pending.current?.abort(), []);
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
-  const searchState = useReportSearch(securityId, () => locked.current(), () => setReload((value) => value + 1));
+  const searchState = useReportSearch(securityId, () => locked.current(), () => setReload((value) => value + 1), activityRevision);
   const { search, loaded: searchKnown, readError: searchFailed } = searchState;
 
   useEffect(() => {
@@ -711,7 +719,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
       },
     );
     return () => { controller.abort(); clearTimeout(retry); };
-  }, [securityId, reload, open?.documentId, open?.snapshotId]);
+  }, [securityId, reload, open?.documentId, open?.snapshotId, activityRevision]);
 
   useEffect(() => {
     const controller = new AbortController();

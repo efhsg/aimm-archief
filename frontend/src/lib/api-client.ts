@@ -99,6 +99,8 @@ export class ApiError extends Error {
   }
 }
 
+export const ACTIVITY_CHANGED = "aimm:activiteit";
+
 const TIMEOUT_MS = 10_000;
 
 async function httpError(response: Response, supplierRequest: boolean): Promise<ApiError> {
@@ -158,6 +160,10 @@ async function request(
       credentials: "same-origin",
       signal: AbortSignal.any([signal, timeout]),
     });
+    if (init.method && init.method !== "GET") {
+      const match = path.match(/^\/api\/v1\/securities\/([^/]+)\/(imports|marktimports|report-searches|documents|snapshots|analyses|eerste-analyse|reporting-identity)(?=\/|\?|$)/);
+      if (match?.[1]) window.dispatchEvent(new CustomEvent(ACTIVITY_CHANGED, { detail: decodeURIComponent(match[1]) }));
+    }
     if (!response.ok) throw await httpError(response,
       path.includes("/imports/") || path.startsWith("/api/v1/securities/search/mic?"));
     return response;
@@ -405,6 +411,40 @@ export async function listSecurities(signal: AbortSignal): Promise<Security[]> {
     throw new ApiError("invalid-response", "De API gaf een onverwacht antwoord.");
   }
   return body.map(parseSecurity);
+}
+
+export type Activity = components["schemas"]["Activiteit"];
+export type ActivityTask = components["schemas"]["ActiviteitTaak"];
+export type SecurityActivity = components["schemas"]["AandeelActiviteit"];
+
+const ACTIVITY_TYPES = [
+  "Bedrijfsdata importeren", "Marktgegevens aanvullen", "Documenten zoeken", "Documenten lezen",
+  "Eerste analyse opstellen", "Aanbeveling opstellen",
+] as const satisfies readonly ActivityTask["soort"][];
+
+export async function getActivity(id: string, signal: AbortSignal): Promise<Activity> {
+  const item = record(await requestJson(`/api/v1/securities/${encodeURIComponent(id)}/activiteit`, signal));
+  const taken = list(item.taken, (value) => {
+    const task = record(value);
+    pick(ACTIVITY_TYPES, task.soort);
+    pick(["bezig", "klaar", "onvolledig", "mislukt", "nog niet gestart"] as const, task.status);
+    if (!Array.isArray(task.datasets)) throw unexpected();
+    return task as ActivityTask;
+  });
+  if (typeof item.snapshot_verouderd !== "boolean") throw unexpected();
+  return { taken, snapshot_tijdstip: nullableText(item.snapshot_tijdstip), snapshot_verouderd: item.snapshot_verouderd };
+}
+
+export async function listActivity(signal: AbortSignal): Promise<SecurityActivity[]> {
+  return list(await requestJson("/api/v1/securities/activiteit", signal), (value) => {
+    const item = record(value);
+    return {
+      security_id: text(item.security_id),
+      bezig: item.bezig === true,
+      status: item.status == null ? null : pick(["mislukt", "bezig", "verouderd"] as const, item.status),
+      soort: item.soort == null ? null : pick(ACTIVITY_TYPES, item.soort),
+    };
+  });
 }
 
 export async function getSecurity(id: string, signal: AbortSignal): Promise<Security> {

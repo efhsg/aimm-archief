@@ -14,10 +14,9 @@
 #    - ophaalfase: `bezig` met kandidaten, waarvan ten minste één op `wacht` (balk en "wacht…");
 #    - `started_at` blijft gelijk en het aantal verwerkte kandidaten daalt nooit;
 #    - einde: `gereed`, ten minste één kandidaat en geen kandidaat meer op `wacht`.
-# 3. Met --keep: start nog een zoekrun en herstart de API (uitval). Die zoekrun blijft `bezig`,
-#    zodat het dossier "Opnieuw zoeken" met de bevestigingsvraag toont. Controleert dat web het
-#    dossier serveert en dat het bewaarde env-bestand AIMM_API_KEY bevat; toont de dossier-URL en
-#    het pad van het env-bestand, en laat het project draaien.
+# 3. Met --keep: start nog een zoekrun en herstart de API (uitval). Controleert dat
+#    die zoekrun mislukt met de herstartreden, web het dossier serveert en het bewaarde
+#    env-bestand AIMM_API_KEY bevat. Toont de dossier-URL en laat het project draaien.
 #
 # Gebruik:
 #   sh scripts/verify-rapporten-zoeken-nazorg-live.sh [--keep | --acceptatie]
@@ -62,7 +61,7 @@ body='{"company_name":"Koninklijke Ahold Delhaize N.V.","name":"Ahold Delhaize",
 #              <model>|<reden>", "GEVRAAGD|<perioden>" en per kandidaat
 #              "KANDIDAAT|<periode>|<uitkomst>|<url>|<reden>"
 #   starten    start een zoekrun zonder te wachten: "GESTART|<status>|<zoekrun-id>"
-#   laatste    "LAATSTE|<status>|<zoekrun-id>"
+#   laatste    "LAATSTE|<status>|<zoekrun-id>|<reden>"
 api_code='
 import json, os, sys, time, urllib.error, urllib.request
 security_id, command = sys.argv[1], sys.argv[2]
@@ -121,7 +120,7 @@ elif command == "starten":
     line("GESTART", search["status"], search["id"])
 elif command == "laatste":
     _, search = call("GET", "/" + security_id + "/report-searches/latest")
-    line("LAATSTE", search["status"], search["id"])
+    line("LAATSTE", search["status"], search["id"], search["reason"])
 '
 api() { run dc exec -T api python -c "$api_code" "$@" || fail "API-hulp $2 exit $rc"; }
 
@@ -175,11 +174,11 @@ if [ "$mode" = keep ]; then
     api "$security_id" starten
     running_id=$(sed -n 's/^GESTART|bezig|\([0-9a-f-]\{36\}\)$/\1/p' "$out")
     [ -n "$running_id" ] || fail "nieuwe zoekrun niet bezig: $(cat "$out")"
-    must dc restart api
+    must dc restart -t 0 api
     must dc up -d --wait api web
     api "$security_id" laatste
-    expect_line "LAATSTE|bezig|$running_id"
-    say "Zoekrun $running_id blijft bezig; het dossier toont \"Opnieuw zoeken\""
+    expect_line "LAATSTE|mislukt|$running_id|onderbroken door een herstart"
+    say "Zoekrun $running_id is mislukt met de reden: onderbroken door een herstart"
     run dc exec -T web node -e "fetch('http://127.0.0.1:3000/aandelen/$security_id').then((r) => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1))" ||
         fail "web serveert het dossier niet"
     grep -q '^AIMM_API_KEY=..*' "$env_file" || fail "env-bestand zonder AIMM_API_KEY"
