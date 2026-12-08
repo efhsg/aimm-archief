@@ -4,8 +4,10 @@ Risico's: een variant op een snapshot met een koers van een ander aandeel of in 
 valuta, opslag bij een weigering, een tweede run bij herhaling en een gewijzigde ouder.
 """
 
+import io
 import json
 import socket
+import sys
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -23,10 +25,18 @@ from test_keuze_snapshot_integration import runtime
 from test_security_delete_integration import _execute
 from test_security_identity import AHOLD, ASML
 from test_snapshot_http_integration import _same_company
-from test_waarneming_integration import _HEADERS, _app_url, _calendar, _client, _scalar, _security
+from test_waarneming_integration import (
+    _HEADERS,
+    _app_url,
+    _calendar,
+    _cli,
+    _client,
+    _scalar,
+    _security,
+)
 
 from aimm.analytics.run_contracts import Document
-from aimm.analytics.runs import lees_document
+from aimm.analytics.runs import json_tekst, lees_document
 from aimm.application import http as http_routes
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
@@ -141,9 +151,9 @@ def _ouder(  # noqa: PLR0913, PLR0917 — proefknoppen van één ouder
     beurswaarde: str,
     dag: str = "2026-11-03",
 ) -> str:
-    made = use_cases.analyse_run(
-        runtime.dossier, _aannames(beurswaarde, dag), effect_id=effect, snapshot_id=snapshot
-    )
+    aannames = _aannames(beurswaarde, dag)
+    del aannames["q"]
+    made = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect, snapshot_id=snapshot)
     # Een ouder onder rekenversie 5.
     _execute(
         url, "UPDATE analytics.runs SET calculation_version = 4 WHERE id = :id", id=made.run.id
@@ -236,9 +246,20 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     snapshots_voor = client.get(f"/api/v1/securities/{effect}/snapshots", headers=_HEADERS).json()
     ouder_voor = _rij(url, ouder)
     profiel = client.get("/api/v1/beslisprofiel", headers=_HEADERS).json()
-    assert profiel["houdgrens"] == "0.05"
-    assert client.put("/api/v1/beslisprofiel", headers=_HEADERS,
-                      json=profiel | {"houdgrens": "0.04"}).status_code == 200  # fmt: skip
+    assert (profiel["q"], profiel["houdgrens"]) == ("0.10", "0.05")
+    assert (
+        client.put(
+            "/api/v1/beslisprofiel",
+            headers=_HEADERS,
+            json={
+                "q": "0.12",
+                "houdgrens": "0.04",
+                "verliesbudget": "0.05",
+                "concentratiegrens": "0.11",
+            },
+        ).status_code
+        == 200
+    )
 
     def geen_netwerk(*_: object, **__: object) -> None:
         pytest.fail("Nieuwe analyse opent een netwerkverbinding buiten PostgreSQL")
@@ -298,11 +319,22 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     assert (herkomst["p0"]["reden"], herkomst["p0"]["handelsdatum"]) == (_REDEN, "2026-11-20")
     assert herkomst["opening.aandelen"]["reden"] == _REDEN
     assert herkomst["opening.omzet"] == {"reden": "Synthetische openingsstand"}
-    # Weggelaten norm: de actuele profielnorm met haar bron, niet die van de ouder.
-    assert (waarden["houdgrens"], herkomst["houdgrens"]) == (
-        Decimal("0.04"),
-        {"bron": "beslisprofiel"},
+    normvelden = ("q", "houdgrens", "verliesbudget", "concentratiegrens")
+    details = [client.get(f"{pad}/{id_}", headers=_HEADERS).json() for id_ in (ouder, variant)]
+    assert {norm: Decimal(profiel[norm]) for norm in normvelden} == {
+        norm: waarden[norm] for norm in normvelden
+    }
+    assert (
+        details[0]["normherkomst"]
+        == details[1]["normherkomst"]
+        == {norm: {"bron": "beslisprofiel"} for norm in normvelden}
     )
+    lijst = {
+        rij["id"]: (Decimal(rij["q"]), Decimal(rij["houdgrens"]))
+        for rij in client.get(pad, headers=_HEADERS).json()
+        if rij["id"] in (ouder, variant)
+    }
+    assert lijst == dict.fromkeys((ouder, variant), (Decimal("0.10"), Decimal("0.05")))
     markt = cast(dict[str, Any], run.uitvoer["uitkeringsrendement"])["beurswaarde"]
     assert markt["status"] == "bruikbaar" and _binnen(Decimal(markt["bedrag"]), Decimal(26000000))
     assert (markt["peildatum"], markt["valuta"], markt["factor"]) == (
@@ -337,6 +369,7 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     app_runtime: Runtime,
     test_database_url: str,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Spec 36: kansen 3/10/4/3, koopnorm 11% en een reden geven een nieuwe analyse met
     gewichten 15/50/20/15, q 0,11 en herkomst `eigenaar`; zonder reden 422 zonder opslag.
@@ -410,7 +443,7 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     eigenaar = {"bron": "eigenaar", "reden": reden}
     assert waarden["q"] == Decimal("0.11") and herkomst["q"] == eigenaar
     assert all(herkomst[f"scenarios[{rol}].gewicht"] == eigenaar for rol in gewichten)
-    # Ongewijzigde normen volgen het huidige gedrag: het beslisprofiel.
+    # De niet opgegeven houdgrens houdt de profielherkomst van de ouder.
     assert herkomst["houdgrens"] == {"bron": "beslisprofiel"}
     # De scenario's van de ouder blijven, op hun gewicht na.
     with runtime.dossier() as dossier:
@@ -445,19 +478,35 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
 
     # R2-F1: 100/100/100/25 tegenover viermaal 25% wijzigt alle vier genormaliseerde kansen
     # (30,77/30,77/30,77/7,69%); alle vier dragen de bron eigenaar met de reden.
+    # Op hetzelfde snapshot gaan alle overige normen over op eigen waarden, met behoud van q.
     reden = "Negatief scenario minder waarschijnlijk."
     respons = post(
         body
         | {
             "reden": reden,
             "kansen": {"positief": 1, "basis": 1, "tegenvaller": 1, "negatief": "0.25"},
-            "normen": None,
+            "ouder_id": variant,
+            "normen": {
+                "houdgrens": None,
+                "verliesbudget": "0.06",
+                "concentratiegrens": "0.15",
+            },
         }
     )
     assert respons.status_code == 201, respons.text
+    assert respons.json()["houdgrens"] is None
     with runtime.dossier() as dossier:
         run = dossier.analytics.toon(UUID(respons.json()["id"]))
     herkomst = cast(dict[str, Any], run.opgeloste_invoer["herkomst"])
+    waarden = cast(dict[str, Any], run.opgeloste_invoer["waarden"])
+    assert herkomst["q"] == eigenaar
+    for norm, waarde in (
+        ("houdgrens", None),
+        ("verliesbudget", Decimal("0.06")),
+        ("concentratiegrens", Decimal("0.15")),
+    ):
+        assert waarden[norm] == waarde
+        assert herkomst[norm] == {"bron": "eigenaar", "reden": reden}
     gewichten = {
         s["rol"]: s["gewicht"] for s in cast(list[dict[str, Any]], run.uitvoer["scenarios"])
     }
@@ -469,6 +518,20 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     ):
         assert herkomst[f"scenarios[{rol}].gewicht"] == {"bron": "eigenaar", "reden": reden}
         assert _binnen(gewichten[rol], Decimal(verwacht) / Decimal("3.25"))
+
+    # De CLI erft eigen waarden en redenen ook als het nieuwe aannamebestand ze weglaat.
+    normvelden = ("q", "houdgrens", "verliesbudget", "concentratiegrens")
+    cli_aannames = {pad: waarde for pad, waarde in run.aannames.items() if pad not in normvelden}
+    cli_aannames["h"] = {"waarde": 2, "reden": "Kortere horizon."}
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json_tekst(cli_aannames)))
+    status, uitvoer, fout = _cli(runtime, capsys, "analyse", "variant", str(run.id))
+    assert status == 0, fout
+    cli_detail = client.get(f"{pad}/{uitvoer.split()[1]}", headers=_HEADERS).json()
+    assert cli_detail["samenvatting"]["houdgrens"] is None
+    assert Decimal(cli_detail["samenvatting"]["q"]) == Decimal("0.11")
+    assert cli_detail["normherkomst"] == {norm: herkomst[norm] for norm in normvelden}
+    assert Decimal(cli_detail["normen"]["verliesbudget"]) == Decimal("0.06")
+    assert Decimal(cli_detail["normen"]["concentratiegrens"]) == Decimal("0.15")
 
     # Een proportionele herschaling (2/2/2/2) houdt de kansen en hun herkomst; alleen de
     # gewijzigde koopnorm is van de eigenaar.

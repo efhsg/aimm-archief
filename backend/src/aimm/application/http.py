@@ -2944,7 +2944,11 @@ class NewAnalysisRequest(BaseModel):
         normen = (
             None
             if self.normen is None
-            else {k: v for k, v in self.normen.model_dump().items() if v is not None}
+            else {
+                k: v
+                for k, v in self.normen.model_dump(exclude_unset=True).items()
+                if v is not None or k == "houdgrens"
+            }
         )
         return nieuwe_analyse.Uitgangspunten(str(self.reden).strip(), kansen, normen)
 

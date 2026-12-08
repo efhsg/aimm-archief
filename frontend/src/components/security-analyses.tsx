@@ -5,8 +5,8 @@ import { conceptName } from "@/components/dossier-overview";
 import { Badge, Fold, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent, formatTime } from "@/components/ui";
 import type { components } from "@/generated/api";
 import { HistoryDelete, numbers } from "@/components/history-delete";
-import { shiftDecimal } from "@/components/decision-profile";
-import { ApiError, getDecisionProfile, horizons, type DecisionProfile, type Horizon, getFirstAnalysis, startFirstAnalysis, type FirstAnalysisState, type FirstAnalysisStep, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DeletedAnalysis, type DecisionInput, type NewAnalysisInput } from "@/lib/api-client";
+import { FirstAnalysisNorms, fraction, holdAboveQ, invalidNorm, normDiffers, normsLine, normValue, normVelden, percentText, shiftDecimal, useDecisionProfile, type Norm } from "@/components/decision-profile";
+import { ApiError, horizons, type Horizon, getFirstAnalysis, startFirstAnalysis, type FirstAnalysisState, type FirstAnalysisStep, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DeletedAnalysis, type DecisionInput, type NewAnalysisInput } from "@/lib/api-client";
 
 type Value = components["schemas"]["JsonValue"];
 type Path = components["schemas"]["Aannamepad"];
@@ -181,17 +181,17 @@ const numericColumns = new Set(["Nr.", "P0", "q", "K(q)", "IRR", "Gewicht", "V0"
   "Waarde", "Afstand"]);
 const numericColumn = (label: string) => numericColumns.has(label) || /^(Opening|Jaar \d+)$/.test(label);
 
-function Table({ label, columns, rows, kind, stack = true }: {
+function Table({ label, columns, rows, kind, stack = true, fit = false }: {
   label: string; columns: (string | { label: string; numeric: boolean })[];
   rows: { key: string; cells: ReactNode[]; selected?: boolean }[];
-  kind?: string; stack?: boolean;
+  kind?: string; stack?: boolean; fit?: boolean;
 }) {
   const headers = columns.map((column) => {
     const label = typeof column === "string" ? column : column.label;
     const numeric = typeof column === "string" ? numericColumn(column) : column.numeric;
     return { label, className: kind !== "invoer" && numeric ? "num" : undefined };
   });
-  return <div className="table-box"><table aria-label={label} className={`table analysis-table${stack ? " table-stack" : ""}${kind ? ` analysis-${kind}-table` : ""}`}>
+  return <div className="table-box"><table aria-label={label} className={`table analysis-table${stack ? " table-stack" : ""}${fit ? " table-fit" : ""}${kind ? ` analysis-${kind}-table` : ""}`}>
     <thead><tr>{headers.map(({ label, className }) => <th key={label} scope="col" className={className}>{label}</th>)}</tr></thead>
     <tbody>{rows.map(({ key, cells, selected }) =>
       <tr key={key} className={selected ? "analysis-selected" : undefined}>{headers.map(({ label, className }, i) =>
@@ -404,9 +404,16 @@ function Outcome({ run, onNew }: { run: Analysis; onNew: () => void }) {
   const hold = usable(run.houdgrens);
   const manual = !Array.isArray(run.p0_bron.bronnen);
   const price = `${manual ? "Bij de handmatige koers" : "Bij de slotkoers"} van ${amount(head.valuta)(head.p0)} (${formatDate(head.koersdatum)})`;
-  const norms = zone === "KOPEN" ? `boven je koopnorm van ${formatPercent(head.q, 0, 2)}` :
-    zone === "HOUDEN" ? `onder je koopnorm van ${formatPercent(head.q, 0, 2)}${hold ? `, boven je houdgrens van ${formatPercent(hold, 0, 2)}` : ""}` :
-      zone === "VERKOPEN" ? `onder je ${hold ? `houdgrens van ${formatPercent(hold, 0, 2)}` : `koopnorm van ${formatPercent(head.q, 0, 2)}`}` : null;
+  const norm = (key: "q" | "houdgrens", label: string, value: string) => {
+    const percent = formatPercent(value, 0, 2);
+    return doc(doc(run.normherkomst)[key]).bron === "eigenaar" ?
+      `de ${label} van deze analyse, ${percent}` : `je ${label} van ${percent}`;
+  };
+  const buy = norm("q", "koopnorm", head.q);
+  const holding = hold === null ? null : norm("houdgrens", "houdgrens", hold);
+  const norms = zone === "KOPEN" ? `boven ${buy}` :
+    zone === "HOUDEN" ? `onder ${buy}${holding ? `, boven ${holding}` : ""}` :
+      zone === "VERKOPEN" ? `onder ${holding ?? buy}` : null;
   if (blocked) return <div className="analysis-outcome">
     <p className="analysis-zone"><span className="muted">Modelzone</span>
       <Badge>{String(doc(run.modelzone).status)}</Badge></p>
@@ -748,7 +755,7 @@ function tileValue(value: Value | null | undefined, format: Formatter, suffix?: 
     <span className="mono">{format(shown)}{suffix ? ` ${suffix}` : ""}</span>;
 }
 
-function Why({ run }: { run: Analysis }) {
+function Why({ run, money }: { run: Analysis; money: Formatter }) {
   const head = run.samenvatting;
   const weight = doc(run.omslaggewicht);
   const points = numberText(weight.waarde);
@@ -767,6 +774,17 @@ function Why({ run }: { run: Analysis }) {
         line={points !== null && typeof weight.scenario === "string" ? `naar ${role(weight.scenario)} → ${zoneThen(weight.modelzone)}` : "gewicht dat de zone omslaat"} />
     </div>
     <SourceCheck run={run} />
+    <Scenarios run={run} money={money} />
+    <Table label="Normen" kind="normherkomst" stack={false} fit columns={["Norm", { label: "Waarde (%)", numeric: true }, "Herkomst"]}
+      rows={normVelden.map(([key, label]) => {
+        const value = numberText(doc(run.normen)[key]);
+        const source = doc(doc(run.normherkomst)[key]);
+        const reason = typeof source.reden === "string" ? reasonText(source.reden) : null;
+        const origin = source.bron === "beslisprofiel" ? "standaard" :
+          source.bron === "eigenaar" ? `eigen${reason ? `: ${reason}` : ""}` : reason ?? "—";
+        return { key, cells: [label, value === null ? key === "houdgrens" ? "uit" : "—" : formatPercent(value, 0, 2, "").trim(),
+          <span key={key} className="clamp-2">{origin}</span>] };
+      })} />
   </>;
 }
 
@@ -906,7 +924,6 @@ function Basis({ run, parent, money }: { run: Analysis; parent?: AnalysisSummary
   return <>
     <details className="analysis-sub" open={bridgeDeviates(run) || undefined}>
       <summary>Kasbrugtoets</summary><Bridge run={run} /></details>
-    <details className="analysis-sub"><summary>Scenario&apos;s</summary><Scenarios run={run} money={money} /></details>
     <details className="analysis-sub"><summary>Afwijkingen van de basislijn</summary>
       {reasons.length === 0 ? <p className="muted">Geen afwijkingen van de basislijn.</p> :
         <dl className="analysis-fields">{reasons.map((item, index) => <div key={index}>
@@ -924,16 +941,7 @@ function Basis({ run, parent, money }: { run: Analysis; parent?: AnalysisSummary
 }
 
 const kansRollen = [["positief", "positief"], ["basis", "basis"], ["tegenvaller", "bescheiden tegenvaller"], ["negatief", "negatief"]] as const;
-const normVelden = [["q", "Koopnorm q"], ["houdgrens", "Houdgrens"], ["verliesbudget", "Verliesbudget"], ["concentratiegrens", "Concentratiegrens"]] as const;
 type Kans = typeof kansRollen[number][0];
-type Norm = typeof normVelden[number][0];
-
-// Een percentage uit een veld, met komma of punt, als fractie; null als het geen getal is.
-function fraction(textValue: string): string | null {
-  const clean = textValue.trim().replace(",", ".");
-  return /^\d+(\.\d+)?$/.test(clean) ? shiftDecimal(clean, -2) : null;
-}
-const percentText = (value: string | null) => value === null ? "" : shiftDecimal(value, 2).replace(".", ",");
 
 // Spec 36: het verwachte rendement van de ouder tegen de normen uit de velden. Zones van laag naar
 // hoog rendement; geen zone is de uitkomst. Het scherm rekent niets: alle getallen komen uit de API.
@@ -987,6 +995,7 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
   const [failure, setFailure] = useState<string | null>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  const standard = useDecisionProfile(onLocked);
   // De geopende analyse is altijd een ouderoptie, ook als de analyselijst haar nog niet bevat
   // (bevestigd door het POST-antwoord, herlezing mislukt).
   const options = runs.some((item) => item.id === run.samenvatting.id) ? runs : [run.samenvatting, ...runs];
@@ -1015,23 +1024,26 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
     return scenario?.gewicht == null ? null : String(scenario.gewicht);
   };
   const oudNorm = (norm: Norm) => numberText(doc(detail?.normen)[norm]) ?? (norm === "q" ? detail?.samenvatting.q ?? null : null);
+  const profiel = standard.profile;
+  const standaardWijktAf = detail !== null && profiel !== null &&
+    normVelden.some(([norm]) => normDiffers(percentText(profiel[norm]), oudNorm(norm)));
   const kansWaarde = (rol: Kans) => kansen[rol] ?? percentText(oudKans(rol));
   const normWaarde = (norm: Norm) => normen[norm] ?? percentText(oudNorm(norm));
   // Een veld is gewijzigd als zijn getal afwijkt van de ouder; ongeldige tekst telt als gewijzigd.
   const differs = (value: string | undefined, old: string | null) => value !== undefined &&
     !(old === null && value.trim() === "") && (fraction(value) === null || old === null || Number(fraction(value)) !== Number(old));
   const kansGewijzigd = kansRollen.filter(([rol]) => differs(kansen[rol], oudKans(rol)));
-  const normGewijzigd = normVelden.filter(([norm]) => differs(normen[norm], oudNorm(norm)));
+  const normGewijzigd = normVelden.filter(([norm]) => {
+    const waarde = normen[norm];
+    return waarde !== undefined && normDiffers(waarde, oudNorm(norm));
+  });
   const changed = kansGewijzigd.length > 0 || normGewijzigd.length > 0;
   const ongeldig = (waarde: string) => fraction(waarde) === null;
   // Een gewijzigde norm ligt boven 0% en hoogstens op 100%, zoals in Beheer en de API; de
   // opgeslagen waarde van de ouder (ook een houdgrens van 0%) blijft geldig.
   const normGetal = (key: Norm, waarde: string) => {
-    const value = fraction(waarde);
     const old = oudNorm(key);
-    if (value === null) return null;
-    if (old !== null && Number(value) === Number(old)) return value;
-    return Number(value) > 0 && Number(value) <= 1 ? value : null;
+    return !normDiffers(waarde, old) ? old : normValue(waarde);
   };
   const nieuwQ = normGetal("q", normWaarde("q"));
   const nieuweHoud = normWaarde("houdgrens").trim() === "" ? null : normGetal("houdgrens", normWaarde("houdgrens"));
@@ -1040,13 +1052,11 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
     kansRollen.every(([rol]) => Number(fraction(kansWaarde(rol)) ?? 0) === 0);
   const normFout = normVelden.some(([key]) => {
     const waarde = normen[key];
-    return waarde !== undefined && !(key === "houdgrens" && waarde.trim() === "" && oudNorm(key) === null) && normGetal(key, waarde) === null;
+    return waarde !== undefined && !(key === "houdgrens" && waarde.trim() === "") && normGetal(key, waarde) === null;
   });
   const redenFout = changed && !reden.trim();
-  // Een lege houdgrens is alleen geldig als de ouder er geen heeft; anders geldt dezelfde
-  // ongeldigheid als in het formulier en blijft de laatste geldige schaal staan (R3-F3).
   const houdLeeg = normWaarde("houdgrens").trim() === "";
-  const geldig = nieuwQ !== null && !houdFout && (houdLeeg ? oudNorm("houdgrens") === null : nieuweHoud !== null);
+  const geldig = nieuwQ !== null && !houdFout && (houdLeeg || nieuweHoud !== null);
   if (geldig && (lastValid?.q !== nieuwQ || lastValid.hold !== nieuweHoud)) setLastValid({ q: nieuwQ, hold: nieuweHoud });
   const scale = geldig ? { q: nieuwQ, hold: nieuweHoud } : lastValid;
   const som = kansRollen.reduce((total, [rol]) => total + Number(fraction(kansWaarde(rol)) ?? 0), 0);
@@ -1054,7 +1064,7 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !snapshot || !parent || blocked) return;
+    if (busy || !snapshot || !parent || !detail || blocked) return;
     const controller = new AbortController();
     pending.current = controller;
     // Zet het verzonden snapshot vast, zodat een lijstverversing de keuze niet verschuift.
@@ -1113,7 +1123,9 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
       <div className="analysis-panel-columns">
         <section>
           <h4>Scenariokansen</h4>
-          <Table label="Scenariokansen" kind="kansen" stack={false} columns={["Scenario", `Agent nr. ${number} (%)`, "Nieuw (%)"]}
+          <Table label="Scenariokansen" kind="kansen" stack={false} fit columns={[
+            "Scenario", { label: `Agent nr. ${number} (%)`, numeric: true }, { label: "Nieuw (%)", numeric: true },
+          ]}
             rows={kansRollen.map(([rol, naam]) => {
               const oud = oudKans(rol);
               const gewijzigd = kansGewijzigd.some(([key]) => key === rol);
@@ -1126,14 +1138,24 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
           {changed && kansFout && !kansRollen.some(([rol]) => ongeldig(kansWaarde(rol))) && <p role="alert">De kansen moeten samen meer dan nul zijn.</p>}
         </section>
         <section>
-          <h4>Persoonlijke normen</h4>
-          <Table label="Persoonlijke normen" kind="normen" stack={false} columns={["Norm", `Nr. ${number} (%)`, "Nieuw (%)"]}
+          <div className="actions actions-split">
+            <h4>Persoonlijke normen</h4>
+            {standaardWijktAf && profiel && <button type="button" className="link" disabled={busy}
+              onClick={() => setNormen(Object.fromEntries(normVelden.map(([norm]) => [norm, percentText(profiel[norm])])))}>
+              Standaard overnemen
+            </button>}
+          </div>
+          {standaardWijktAf && profiel && <p className="muted">Standaard nu: {normsLine(profiel, "q")}</p>}
+          {standard.failure && <LoadError onRetry={standard.retry}>{standard.failure}</LoadError>}
+          <Table label="Persoonlijke normen" kind="normen" stack={false} fit columns={[
+            "Norm", { label: `Nr. ${number} (%)`, numeric: true }, { label: "Nieuw (%)", numeric: true },
+          ]}
             rows={normVelden.map(([norm, naam]) => {
               const oud = oudNorm(norm);
               const waarde = normWaarde(norm);
-              const leeg = norm === "houdgrens" && waarde.trim() === "" && oud === null;
-              const fout = !leeg && normGetal(norm, waarde) === null ? "Geef een percentage boven 0 en hoogstens 100." :
-                norm === "houdgrens" && houdFout && nieuwQ !== null ? `De houdgrens mag niet boven de koopnorm van ${formatPercent(nieuwQ)} liggen.` : undefined;
+              const leeg = norm === "houdgrens" && waarde.trim() === "";
+              const fout = !leeg && normGetal(norm, waarde) === null ? invalidNorm :
+                norm === "houdgrens" && houdFout && nieuwQ !== null ? holdAboveQ(nieuwQ) : undefined;
               return { key: norm, cells: [<>{naam}{norm === "q" && <small className="muted"> nominaal, vóór belasting en kosten
                 {doc(detail.p0_bron).omrekening != null && detail.samenvatting.valuta ? `, in ${detail.samenvatting.valuta}` : ""}</small>}</>,
                 oud === null ? "uit" : formatAmount(shiftDecimal(oud, 2), 0, 2),
@@ -1156,7 +1178,7 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
     {failure && <p role="alert">Geen nieuwe analyse: {failure}</p>}
     <div className="actions">
       <button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>Annuleren</button>
-      <button type="submit" className="btn-primary" disabled={busy || !snapshot || blocked}>{busy ? "Bezig…" : "Analyse maken"}</button>
+      <button type="submit" className="btn-primary" disabled={busy || !snapshot || detail === null || blocked}>{busy ? "Bezig…" : "Analyse maken"}</button>
     </div>
   </form>;
 }
@@ -1540,25 +1562,32 @@ function groups(runs: AnalysisSummary[]): { key: string; peildatum: string; runs
 }
 
 function RunRows({ runs, selected }: { runs: AnalysisSummary[]; selected: string }) {
+  const norms = (run: AnalysisSummary) => {
+    const percent = (value: string) => formatPercent(value, 0, 2, "").trim();
+    return `${percent(run.q)} · ${run.houdgrens === null ? "uit" : percent(run.houdgrens)}`;
+  };
   return <>
     <div className="table-box analysis-runs-table"><table className="table" aria-label="Alle analyses">
       <thead><tr><th scope="col" className="num">Nr.</th><th scope="col">Tijdstip</th><th scope="col">Herkomst</th>
-        <th scope="col" className="num">IRR</th><th scope="col">Modelzone</th><th scope="col">Aanbeveling</th></tr></thead>
+        <th scope="col" className="num">IRR</th><th scope="col" className="num">Normen (q · houdgrens, %)</th>
+        <th scope="col">Modelzone</th><th scope="col">Aanbeveling</th></tr></thead>
       <tbody>{groups(runs).map((group) => <Fragment key={group.key}>
-        <tr className="analysis-group"><th scope="rowgroup" colSpan={6}>Snapshot {formatDate(group.peildatum)}</th></tr>
+        <tr className="analysis-group"><th scope="rowgroup" colSpan={7}>Snapshot {formatDate(group.peildatum)}</th></tr>
         {group.runs.map((run) => <tr key={run.id} className={run.id === selected ? "analysis-selected" : undefined}>
           <td className="num"><a href={runLink(run.id)} aria-label={`Analyse nr. ${run.nummer}`}
             aria-current={run.id === selected ? "location" : undefined}>
             <span className="mono">{run.nummer}</span></a></td>
           <td>{formatDateTime(run.tijdstip)}</td><td>{origin(run)}</td>
           <td className="num"><Measure value={run.irr} format={formatPercent} /></td>
+          <td className="num">{norms(run)}</td>
           <td>{zoneName(run.modelzone)}</td><td>{run.uitkomst ?? "—"}</td>
         </tr>)}
       </Fragment>)}</tbody>
     </table></div>
     <ul className="analysis-runs-list">{runs.map((run) => <li key={run.id}>
       <a href={runLink(run.id)} aria-current={run.id === selected ? "location" : undefined}>
-        <span><span className="mono">{run.nummer}</span> · {zoneName(run.modelzone)} · <Measure value={run.irr} format={formatPercent} /></span>
+        <span><span className="mono">{run.nummer}</span> · {zoneName(run.modelzone)} · <Measure value={run.irr} format={formatPercent} />
+          {" · "}normen <span className="mono">{norms(run)}</span></span>
         <small className="muted">{formatDateTime(run.tijdstip)} · {origin(run)} · aanbeveling {run.uitkomst ?? "—"}</small>
       </a></li>)}</ul>
   </>;
@@ -1652,7 +1681,7 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
             setAttempt((value) => value + 1);
           }} />
       </Fold>
-      <Fold title="Waarom en wanneer omslaan" line={whyLine(run)} reset={visit}><Why run={run} /></Fold>
+      <Fold title="Waarom deze uitkomst" line={whyLine(run)} reset={visit}><Why run={run} money={amount(head.valuta)} /></Fold>
       <Fold title="Onderbouwing" line={basisLine(run)} badge={bridgeDeviates(run) ? "kasbrug wijkt af" : null}
         auto={bridgeDeviates(run)} reset={visit}>
         <Basis key={visit} run={run} parent={runs.find((item) => item.id === run.ouder_id)} money={amount(head.valuta)} />
@@ -1771,21 +1800,8 @@ function FirstProgress({ state, name }: { state: FirstAnalysisState; name: strin
   </>;
 }
 
-// De persoonlijke normen in één regel, zoals Beheer ze noemt.
-function normsLine(norms: { q: string; houdgrens: string | null; verliesbudget: string; concentratiegrens: string }): string {
-  return [`koopnorm q ${formatPercent(norms.q)}`, `houdgrens ${norms.houdgrens === null ? "uit" : formatPercent(norms.houdgrens)}`,
-    `verliesbudget ${formatPercent(norms.verliesbudget)}`, `concentratiegrens ${formatPercent(norms.concentratiegrens)}`].join(" · ");
-}
-
-// Horizon bij de eerste analyse (spec 36); de normen gelden zoals in Beheer ingesteld.
 function HorizonChoice({ horizon, disabled, onChange }: { horizon: Horizon; disabled: boolean; onChange: (value: Horizon) => void }) {
   const id = useId();
-  const [norms, setNorms] = useState<DecisionProfile | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    getDecisionProfile(controller.signal).then(setNorms, () => undefined);
-    return () => controller.abort();
-  }, []);
   return <div className="first-horizon">
     <label htmlFor={id}>Horizon</label>
     <select id={id} value={horizon} disabled={disabled} aria-describedby={`${id}-uitleg`}
@@ -1794,16 +1810,15 @@ function HorizonChoice({ horizon, disabled, onChange }: { horizon: Horizon; disa
     </select>
     <p id={`${id}-uitleg`} className="muted">De termijn waarover de agent rendement en risico beoordeelt; standaard 5 jaar.</p>
     {horizon <= 2 && <p>Bij {horizon} jaar hangt de uitkomst vooral af van de verkoopwaarde, dus van herwaardering en timing.</p>}
-    {norms && <p className="muted">Je persoonlijke normen gelden zoals ingesteld: {normsLine(norms)}.{" "}
-      <a href="/beheer">Beheer → Persoonlijke normen</a></p>}
   </div>;
 }
 
-function NoAnalysis({ state, name, starting, failure, onStart }: {
-  state: FirstAnalysisState; name: string; starting: boolean; failure: string | null; onStart: (horizon: Horizon) => void;
+function NoAnalysis({ state, name, starting, failure, onStart, onLocked }: {
+  state: FirstAnalysisState; name: string; starting: boolean; failure: string | null; onStart: (horizon: Horizon) => void; onLocked: () => void;
 }) {
   const titleId = useId();
   const [horizon, setHorizon] = useState<Horizon>(state.opdracht?.horizon ?? 5);
+  const [editing, setEditing] = useState(false);
   const order = state.opdracht;
   const busy = starting || order?.status === "bezig";
   const failed = order?.status === "mislukt";
@@ -1831,7 +1846,10 @@ function NoAnalysis({ state, name, starting, failure, onStart }: {
         {failure && <div role="alert">{failure}</div>}
         {state.snapshot_id ? <>
           <HorizonChoice horizon={horizon} disabled={starting} onChange={setHorizon} />
-          <button className="btn btn-primary" onClick={() => onStart(horizon)}>Eerste analyse opstellen</button>
+          <FirstAnalysisNorms editing={editing} onEdit={setEditing} onLocked={onLocked} />
+          <button className="btn btn-primary first-start" disabled={editing} aria-describedby={editing ? `${titleId}-normen` : undefined}
+            onClick={() => onStart(horizon)}>Eerste analyse opstellen</button>
+          {editing && <p id={`${titleId}-normen`} className="muted">Bewaar of annuleer eerst de nieuwe normen.</p>}
         </> : <p>Maak eerst een snapshot in Snapshots.</p>}
       </>}
     </div>
@@ -1987,7 +2005,8 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   if (runs.data.length === 0 || firstBusy) {
     if (first === null) return <Loading>Eerste analyse laden…</Loading>;
     if ("failure" in first) return <LoadError onRetry={() => setAttempt((value) => value + 1)}>{errorMessage(first.failure)}</LoadError>;
-    return <section className="analysis">{status}<NoAnalysis state={first.data} name={name} starting={starting} failure={startFailure} onStart={(horizon) => void startFirst(horizon)} /></section>;
+    return <section className="analysis">{status}<NoAnalysis state={first.data} name={name} starting={starting}
+      failure={startFailure} onStart={(horizon) => void startFirst(horizon)} onLocked={onLocked} /></section>;
   }
   const chosen = firstSelected || runId || held || (runs.data[0]?.id ?? "");
   // Een hier gemaakte analyse is door het POST-antwoord bevestigd en opent ook als de analyselijst

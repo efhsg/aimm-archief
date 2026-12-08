@@ -37,7 +37,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel                             actualiteit
@@ -52,7 +52,7 @@ broncontrole    nee data-eisen-naar-gevoeligheid,49-rekenpunten-alleen-wat-ze-le
 terugvullen     ja  09-verkoop-omslag                                                      verkoop
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
 apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave                           ouderrun,marge
-nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie,gevoeligheidsraster,begrippen-voor-het-oordeel apitoon
+nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie,gevoeligheidsraster,begrippen-voor-het-oordeel,53-normen-per-analyse apitoon
 verwijderen     ja  snapshot-analyse-verwijderen                                           nieuweanalyse
 profiel         nee r1-rekenregels-skill                                                   -
 uitkering       nee r1-herstel                                                             apitoon
@@ -111,12 +111,13 @@ must dc up -d --wait db
 api='
 import json, os, sys, time, urllib.request
 
-base = "http://127.0.0.1:8000/api/v1/securities"
-def request(path="", data=None):
+api = "http://127.0.0.1:8000/api/v1"
+base = api + "/securities"
+def request(path="", data=None, method=None, *, root=None):
     headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
     if data is not None:
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(base + path, headers=headers,
+    req = urllib.request.Request((root or base) + path, headers=headers, method=method,
         data=None if data is None else json.dumps(data).encode())
     with urllib.request.urlopen(req, timeout=180) as answer:
         return json.load(answer)
@@ -178,6 +179,41 @@ elif command == "eersteanalyse":
     print("EERSTE ANALYSE KLAARGEZET", stand["snapshot_id"])
 elif command == "analyse":
     print(json.dumps(request("/analyses/" + sys.argv[3])))
+elif command == "normenvariant":
+    from decimal import Decimal
+
+    ouder_id = sys.argv[3]
+    ouderpad = "/analyses/" + ouder_id
+    ouder = request(ouderpad)
+    normen = ouder["normen"]
+    bronnen = ouder["normherkomst"]
+    profiel = request("/beslisprofiel", root=api)
+    assert normen == profiel and bronnen == {n: {"bron": "beslisprofiel"} for n in normen}
+    samenvatting = next(r for r in request("/analyses") if r["id"] == ouder_id)
+    assert samenvatting["q"] == normen["q"]
+    assert samenvatting["houdgrens"] == normen["houdgrens"]
+    print("OUDERSAMENVATTING q", samenvatting["q"], "houdgrens", samenvatting["houdgrens"])
+    q_nieuw = str(Decimal(samenvatting["q"]) + Decimal("0.02"))
+    verwacht = profiel | {"q": q_nieuw}
+    assert request("/beslisprofiel", verwacht, "PUT", root=api) == verwacht
+    print("STANDAARD BEWAARD q", q_nieuw)
+
+    kansen = {
+        s["rol"].replace("bescheiden tegenvaller", "tegenvaller"): s["gewicht"]
+        for s in ouder["scenarios"]
+    }
+    kansen["positief"] = str(Decimal(kansen["positief"]) + Decimal("0.02"))
+    variant = request("/analyses", {
+        "ouder_id": ouder_id, "snapshot_id": ouder["snapshot_id"], "kansen": kansen,
+        "reden": "Proef normen per analyse: het positieve scenario weegt zwaarder.",
+    })
+    detail = request("/analyses/" + variant["id"])
+    assert detail["ouder_id"] == ouder_id
+    assert detail["normen"] == normen and detail["normherkomst"] == bronnen, detail["normen"]
+    assert (variant["q"], variant["houdgrens"]) == (samenvatting["q"], samenvatting["houdgrens"])
+    assert request(ouderpad)["normherkomst"] == bronnen and request(ouderpad)["normen"] == normen
+    print("NORMENVARIANT", variant["id"], "q", variant["q"], "houdgrens", variant["houdgrens"],
+          "herkomst", detail["normherkomst"])
 elif command == "snapshot":
     rows = request("/confirmation")["rows"]
     pension = next((r for r in rows if r["concept"] == "pensioenverplichtingen"
@@ -553,6 +589,7 @@ from aimm.application.config import load_settings
 from aimm.application.eerste_analyse_contracts import EersteAnalyseStap
 from aimm.application.eerste_analyse_voortgang import METINGEN, medianen
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.securities.contracts import FictitiousSecuritySeed
 
 settings = load_settings()
 runtime = Runtime(settings)
@@ -596,6 +633,16 @@ try:
         eigenaars = session.execute(text(
             "SELECT DISTINCT r.security_id FROM application.adviesmetingen m "
             "JOIN analytics.runs r ON r.id = m.run_id")).scalars().all()
+    if sys.argv[3] == "53-normen-per-analyse":
+        with runtime.securities() as securities:
+            tweede = securities.ensure_fictitious_security(FictitiousSecuritySeed(
+                "53-normen-per-analyse", "AIMM Normenproef", "AIMM Normenproef",
+                "NORMENPROEF", "DEMO", "EUR"))
+        with Session(engine) as session, session.begin():
+            PostgresEvidenceStore(session).add_snapshot(replace(
+                bron, id=uuid4(), company_id=tweede.company_id,
+                completeness=replace(bron.completeness, company_id=tweede.company_id)))
+        print("TWEEDE DOSSIER", tweede.id)
 finally:
     engine.dispose()
 assert eigenaars == [demo.id], eigenaars
@@ -608,10 +655,16 @@ assert seconden == {"aannames": 600, "controle": 30, "bijstellen": 300, "advies"
 print("ADVIESMETINGEN BIJ DEMO-RUN", run.id, "van", demo.id)
 print("AHOLD ZONDER ANALYSE", ahold)
 print("GEMETEN DUREN KLAARGEZET", seconden)
-' "$security_id" "$snapshot_id"
+' "$security_id" "$snapshot_id" "$taak"
         expect "ADVIESMETINGEN BIJ DEMO-RUN"
         expect "AHOLD ZONDER ANALYSE"
         expect "GEMETEN DUREN KLAARGEZET"
+        if [ "$taak" = 53-normen-per-analyse ]; then
+            tweede=$(awk '/^TWEEDE DOSSIER/ {print $3}' "$out")
+            must call_api "$tweede" eersteanalyse
+            expect "EERSTE ANALYSE KLAARGEZET"
+            say "TWEEDE DOSSIER MET SNAPSHOT ZONDER ANALYSE: $origin/aandelen/$tweede#analyse"
+        fi
     fi
     # De marktbegrippenstap heeft het nieuwe snapshot al gemaakt; de eigenaar start de analyse.
     say "EERSTE ANALYSE KLAARGEZET: $origin/aandelen/$security_id#analyse"
@@ -1727,6 +1780,7 @@ expect "INSERT 0 1"
 cat >"$scratch/na-controle.py" <<'PY'
 import json, os, sys, urllib.error, urllib.request
 from decimal import Decimal
+from aimm.analytics.api import CALCULATION_VERSION
 
 effect, ouder, snapshot, dag = sys.argv[1:5]
 base = "http://127.0.0.1:8000/api/v1/securities/" + effect
@@ -1775,7 +1829,8 @@ proef = {w["concept"] + "@" + str((w["period"] or {}).get("label") or w["on_date
          for w in json.loads(request("/snapshots/" + snapshot)[2])["values"]}
 koers, aandelen, omzet = proef["slotkoers@" + dag], proef["aandelen_uitstaand@" + dag], proef["netto_omzet@2025"]
 
-assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (ouder, snapshot, 16), detail
+assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (
+    ouder, snapshot, CALCULATION_VERSION), detail
 assert oud["rekenversie"] == 4, oud["rekenversie"]
 p0 = detail["p0_bron"]
 assert p0["verwijzing"] == {"snapshot": "slotkoers", "datum": dag}, p0
@@ -1822,7 +1877,7 @@ assert nieuw[0] == 201, nieuw
 herrekend_id = json.loads(nieuw[2])["id"]
 herrekend = json.loads(request("/analyses/" + herrekend_id)[2])
 assert (herrekend["rekenversie"], herrekend["snapshot_id"], herrekend["ouder_id"]) == (
-    15, eigen, ouder), herrekend
+    CALCULATION_VERSION, eigen, ouder), herrekend
 geweigerd = request("/analyses", {"ouder_id": herrekend_id, "snapshot_id": eigen})
 assert geweigerd[0] == 422, geweigerd
 assert json.loads(geweigerd[2])["detail"] == (
@@ -1836,7 +1891,7 @@ expect "NIEUWE ANALYSE"
 na_run=$(awk '/^NIEUWE ANALYSE/ {print $3}' "$out")
 run_url "Nieuwe analyse, variant van een ouder onder v5 (klik Rapport maken)" "$security_id" "$na_run"
 na_herrekend=$(awk '/^NIEUWE REKENVERSIE/ {print $3}' "$out")
-run_url "Ouder onder v4 op eigen snapshot, nu rekenversie 16 (klik Rapport)" "$security_id" "$na_herrekend"
+run_url "Ouder onder v4 op eigen snapshot, nu in de actieve rekenversie (klik Rapport)" "$security_id" "$na_herrekend"
 # Historische K/W uit nettowinst en aandelen (begrippen-voor-het-oordeel): minstens één
 # afgesloten boekjaar bruikbaar, een K/W-band met jaren en een K/W bij P0.
 db_sql "SELECT jsonb_build_object(
@@ -1854,6 +1909,17 @@ print("HISTORISCHE KW", historie["kw_band"], "P0", historie["kw_p0"])
 PY
 must dc exec -T api aimm analyse herhaal "$na_run"
 expect "0 verschillen"
+if [ "$taak" = 53-normen-per-analyse ]; then
+    begin "Ahold: profiel wijzigen, variant houdt oudernormen"
+    maak_profielrun
+    must call_api "$security_id" normenvariant "$profiel_run"
+    expect "OUDERSAMENVATTING"
+    expect "STANDAARD BEWAARD"
+    expect "NORMENVARIANT"
+    normenvariant=$(awk '/^NORMENVARIANT/ {print $2}' "$out")
+    run_url "Ahold-ouder met normen uit het profiel" "$security_id" "$profiel_run"
+    run_url "Ahold-variant met dezelfde normen en herkomst" "$security_id" "$normenvariant"
+fi
 }
 
 stap_verwijderen() {
@@ -1960,8 +2026,7 @@ run_urls="${run_urls}Dossier met Proef verwijderen B (Documenten): $origin/aande
 "
 }
 
-stap_profiel() {
-    begin "Ahold-run met persoonlijke normen uit Beheer"
+maak_profielrun() {
     python3 - "$aannames" <<'PY' >"$scratch/ahold-beslisprofiel.json"
 import json, sys
 with open(sys.argv[1]) as bestand:
@@ -1972,6 +2037,11 @@ print(json.dumps(aannames))
 PY
     must analyse_stdin "$scratch/ahold-beslisprofiel.json" run --effect "$security_id" --snapshot "$snapshot_id"
     profiel_run=$(awk '/^Run / {print $2}' "$out")
+}
+
+stap_profiel() {
+    begin "Ahold-run met persoonlijke normen uit Beheer"
+    maak_profielrun
     must call_api beslisprofiel
     cp "$out" "$scratch/beslisprofiel.json"
     must call_api "$security_id" analyse "$profiel_run"

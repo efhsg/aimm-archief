@@ -57,7 +57,7 @@ class Uitgangspunten:
 
     reden: str
     kansen: Mapping[str, Decimal] | None = None
-    normen: Mapping[str, Decimal] | None = None
+    normen: Mapping[str, Decimal | None] | None = None
 
 
 def nieuwe_analyse(  # noqa: PLR0913, PLR0917 — de aanvraag blijft expliciet

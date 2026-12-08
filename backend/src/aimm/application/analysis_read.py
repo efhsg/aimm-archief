@@ -11,7 +11,7 @@ from pydantic import GetPydanticSchema, JsonValue, PlainSerializer
 
 from aimm.analytics.contracts import Voorbehoud
 from aimm.analytics.run_contracts import Document, Json, Run, Verschil
-from aimm.analytics.runs import invoerverschillen, json_waarde, lijstpad
+from aimm.analytics.runs import NORMEN, invoerverschillen, json_waarde, lijstpad
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.use_cases import Dossier, OpenDossier, analyse_multiples, bronkoers
 from aimm.equity_intelligence.contracts import Aanbeveling, Beslissing, Keuze, Uitkomst
@@ -70,6 +70,7 @@ class AnalyseSamenvatting:
     p0: Decimal
     valuta: str | None
     q: Decimal
+    houdgrens: Decimal | None
     verkoopmethode: str | None
     koopgrens: AnalyseDocument
     irr: AnalyseDocument
@@ -181,6 +182,7 @@ class Analyse:
     openingsdatum: AnalyseDocument | None = None
     # Spec 36: de vier persoonlijke normen waarmee deze analyse rekende, voor Nieuwe analyse.
     normen: AnalyseDocument | None = None
+    normherkomst: AnalyseDocument | None = None
     # Spec 36: de opgeslagen gewogen koopgrens met haar status en valuta, ook als die status
     # niet bruikbaar is; `samenvatting.koopgrens` houdt haar betekenis voor de q-toets.
     opgeslagen_koopgrens: AnalyseDocument | None = None
@@ -424,6 +426,7 @@ def _samenvatting(  # noqa: PLR0913, PLR0917 — de gelezen delen blijven explic
         p0,
         _valuta(run),
         _getal(waarden["q"]),
+        None if (houdgrens := waarden.get("houdgrens")) is None else _getal(houdgrens),
         next(iter(soorten)) if len(soorten) == 1 else "gemengd",
         koopgrens,
         _object(gewogen["irr"]),
@@ -693,10 +696,8 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         kasbrugtoets=_vanaf(run, "kasbrugtoets", 7),
         beslissende_lacunes=voorbehouden(waarden),
         openingsdatum=_optioneel(run.opgeloste_invoer.get("openingsdatum")),
-        normen={
-            pad: waarden.get(pad)
-            for pad in ("q", "houdgrens", "verliesbudget", "concentratiegrens")
-        },
+        normen={pad: waarden.get(pad) for pad in NORMEN},
+        normherkomst={pad: herkomst[pad] for pad in NORMEN if pad in herkomst},
         opgeslagen_koopgrens={
             **_object(_object(uitvoer["gewogen"])["koopgrens"]),
             "valuta": _valuta(run),
