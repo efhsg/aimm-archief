@@ -43,7 +43,7 @@ Erwin: "Bugfix schrijven met alle drie de punten"). Specreview 293 review_1 verw
 3. **Activiteit eerst bij aandacht.** Is een taak `bezig` of `mislukt`, dan staat Activiteit boven Te doen, ook op een
    telefoon. Mislukte taken zijn geen punt meer in Te doen; de telling op hun tabblad blijft. Het punt
    "Snapshot · verouderd" blijft in Te doen.
-4. **Wat Erwin daarna ziet:** tijdens de import van een nieuw aandeel staat Te doen leeg ("Niets buiten Inrichten.")
+4. **Wat Erwin daarna ziet:** tijdens de import van een nieuw aandeel staat Te doen leeg ("Niets vraagt nu een handeling.")
    en Activiteit bovenaan met de import `bezig`. Bij Novo op aimm-dev, met één mislukte ESEF-rapportage naast geslaagde,
    staat Bedrijfsdata importeren geel `onvolledig` met het gevolg, en de lijst Aandelen toont bij Novo niets of
    `verouderd`.
