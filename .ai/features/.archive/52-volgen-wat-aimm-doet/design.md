@@ -2,7 +2,7 @@
 
 Canvas "Dossier – volgen wat AIMM doet" (<https://claude.ai/artifact/4eVwi8a42FmpXqPv8FrDRn>), versie 3, 8 december
 2026: borden Fout, Vastgelopen en bezig, Tijdens het inrichten, Alles klaar, Telefoon, Ander tabblad en Lijst Aandelen.
-Bij verschil gelden deze tekst en [ui.md](../../../.claude/rules/ui.md).
+Bij verschil gelden deze tekst en [ui.md](../../../../.claude/rules/ui.md).
 
 **Afwijkingen van het canvas.** Geen "Door jou" of "Vanzelf" (niet opgeslagen); geen status `vastgelopen`: een
 onderbroken taak is `mislukt` met haar reden; geen rij Rapportage-identiteit (geen run opgeslagen; Inrichten toont

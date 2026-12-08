@@ -4,9 +4,9 @@
  oorzaak en het gevolg voor de analyse, en of het laatste snapshot ouder is dan nieuwe gegevens. In de lijst Aandelen en
 op elk ander tabblad ziet hij dat er iets loopt of misging, zonder elk tabblad te openen.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en `coding-standards.md`: de route leest alleen
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en `coding-standards.md`: de route leest alleen
 wat de modules al opslaan, via hun publieke API; geen nieuwe tabel, geen tweede herstelmechanisme. Het scherm volgt
-[ui.md](../../../.claude/rules/ui.md). Elk aandeel; Novo Nordisk B (`DK0062498333`) is proefgeval.
+[ui.md](../../../../.claude/rules/ui.md). Elk aandeel; Novo Nordisk B (`DK0062498333`) is proefgeval.
 Ontwerp: [design.md](design.md). Specreview 293 review_1 verwerkt (L1–L6).
 
 **Aanleiding** (Erwin, 8 december 2026). Een mislukte marktimport of eerste analyse zag hij pas in haar eigen tabblad;
