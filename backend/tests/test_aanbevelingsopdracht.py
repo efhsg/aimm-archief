@@ -159,11 +159,12 @@ def test_geslaagde_provider_auteur_citaten_en_status() -> None:
         ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "USD", "EUR", "GBP"),
         ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "USD", None, "EUR"),
         ("vrije_kasstroom_onderneming", "vrije_kasstroom_onderneming", "USD", "EUR", None),
+        (None, None, "USD", "USD", "USD"),
     ],
 )
 def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
-    kasbegrip: str,
-    bronbegrip: str,
+    kasbegrip: str | None,
+    bronbegrip: str | None,
     koersvaluta: str,
     gerealiseerde_valuta: str | None,
     modelvaluta: str | None,
@@ -189,10 +190,13 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
         scenario["gewicht"] = Decimal(gewichten[rol])
         opgelost["herkomst"][f"scenarios[{rol}].gewicht"] = {"reden": f"Bronreden voor {rol}"}
     opgelost["waarden"]["beslissende_lacunes"] = ["Schuldverval is onbekend."]
+    kasfeiten = (
+        {"vrije_kasstroom_ahold": Decimal(123), kasbegrip: Decimal(2600000000)} if kasbegrip else {}
+    )
     opgelost["aanvullend"]["historie"] = [
         {
             "jaar": "2024",
-            "waarden": {kasbegrip: Decimal(999)},
+            "waarden": {kasbegrip or "vrije_kasstroom_onderneming": Decimal(999)},
             "herkomst": {"operationele_kasstroom": {"valuta": "USD"}},
         },
         {
@@ -200,14 +204,13 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
             "begin": "2024-12-30",
             "einde": "2025-12-28",
             "waarden": {
-                "vrije_kasstroom_ahold": Decimal(123),
-                kasbegrip: Decimal(2600000000),
+                **kasfeiten,
                 "betaald_dividend": Decimal(1060000000),
                 "inkoop_eigen_aandelen": Decimal(1000000000),
             },
             "herkomst": {
                 "operationele_kasstroom": {"eenheid": "bedrag", "valuta": gerealiseerde_valuta},
-                bronbegrip: {"eenheid": "bedrag", "valuta": "EUR"},
+                **({bronbegrip: {"eenheid": "bedrag", "valuta": "EUR"}} if bronbegrip else {}),
                 "betaald_dividend": {"eenheid": "bedrag", "valuta": "EUR"},
                 "inkoop_eigen_aandelen": {"eenheid": "bedrag", "valuta": "EUR"},
             },
@@ -245,7 +248,12 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     env.schrijver.read_json.assert_called_once()
     vraag = env.schrijver.read_json.call_args.args[1]
-    invoer = json.loads(vraag.split("\n", 1)[1])
+    instructie, gegevens = vraag.split("\n", 1)
+    assert "M.kasbrugtoets.gerealiseerd als enige noemer" in instructie
+    assert "af tegen F.vrije_kasstroom_onderneming" not in instructie
+    assert "gerealiseerd bedrag uit de kasbrug als noemer" not in instructie
+    assert vraag.count("2220000000") == 1
+    invoer = json.loads(gegevens)
     model = invoer["M"]
     assert model["kasrendement_j1"] == {
         "waarde": "0.0651840583539569416274352914906682",
@@ -295,7 +303,16 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
         assert scenario["gewicht_reden"] == f"Bronreden voor {rol}"
     assert invoer["F"] == {
         "boekjaar": "2025",
-        kasbegrip: {"waarde": "2600000000", "eenheid": "EUR", "valuta": "EUR"},
+        kasbegrip or "vrije_kasstroom_onderneming": (
+            {"waarde": "2600000000", "eenheid": "EUR", "valuta": "EUR"}
+            if kasbegrip
+            else {
+                "waarde": None,
+                "status": "ontbrekend",
+                "eenheid": "ontbrekend",
+                "valuta": "ontbrekend",
+            }
+        ),
         "betaald_dividend": {"waarde": "1060000000", "eenheid": "EUR", "valuta": "EUR"},
         "inkoop_eigen_aandelen": {"waarde": "1000000000", "eenheid": "EUR", "valuta": "EUR"},
     }
@@ -305,7 +322,7 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
 
 @pytest.mark.parametrize("kasbrug_aanwezig", [True, False])
 def test_adviesbeurt_gaat_door_met_ontbrekende_beoordelingsinvoer(kasbrug_aanwezig: bool) -> None:
-    env = Omgeving()  # Deze run heeft al een onbruikbare kasbrug en geen snapshothistorie.
+    env = Omgeving()
     opgelost: Any = copy.deepcopy(env.run.opgeloste_invoer)
     opgelost["aanvullend"].pop("historie")
     opgelost["herkomst"] = {}
@@ -322,22 +339,38 @@ def test_adviesbeurt_gaat_door_met_ontbrekende_beoordelingsinvoer(kasbrug_aanwez
             "eigenvermogenskosten",
         )
     }
-    if not kasbrug_aanwezig:
+    reden = "capex_totaal ontbreekt."
+    if kasbrug_aanwezig:
+        uitvoer["kasbrugtoets"] = {
+            "status": "niet van toepassing",
+            "gerealiseerd": {"waarde": None, "status": "niet van toepassing", "redenen": [reden]},
+        }
+    else:
         uitvoer.pop("kasbrugtoets")
     env.run = replace(env.run, opgeloste_invoer=opgelost, uitvoer=uitvoer)
     env.dossier.analytics.toon.return_value = env.run
     env.uitvoer()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     env.schrijver.read_json.assert_called_once()
-    invoer = json.loads(env.schrijver.read_json.call_args.args[1].split("\n", 1)[1])
+    instructie, gegevens = env.schrijver.read_json.call_args.args[1].split("\n", 1)
+    assert (
+        "Is M.kasbrugtoets.gerealiseerd niet bruikbaar of ontbreekt de kasbrugtoets, "
+        "benoem die beperking met de opgeslagen reden als die er is. Verzin geen getal."
+        in instructie
+    )
+    invoer = json.loads(gegevens)
     model = invoer["M"]
     assert model["kasbrugtoets"]["status"] == (
         "niet van toepassing" if kasbrug_aanwezig else "ontbrekend"
     )
     assert model["kasbrugtoets"]["duiding"] == "ontbrekend"
     assert model["kasbrugtoets"]["basis_j1"]["status"] == "ontbrekend"
-    assert model["kasbrugtoets"]["gerealiseerd"]["status"] == "ontbrekend"
-    assert model["kasbrugtoets"]["gerealiseerd"]["eenheid"] == "ontbrekend"
+    assert model["kasbrugtoets"]["gerealiseerd"] == {
+        "waarde": None,
+        "status": "niet van toepassing" if kasbrug_aanwezig else "ontbrekend",
+        "eenheid": "ontbrekend",
+        **({"redenen": [reden]} if kasbrug_aanwezig else {}),
+    }
     assert model["kasbrugtoets"]["basis_j1"]["eenheid"] == "ontbrekend"
     assert model["beslissende_lacunes"] == "ontbrekend"
     for veld in (
