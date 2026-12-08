@@ -4,12 +4,12 @@
 **Doel:** een aandeel zonder ESEF krijgt evenveel boekjaren als het ESEF-venster (`_REPORT_YEARS`, vijf), zodat de eerste analyse
 een vraag aan het model stelt die past. Nu blokkeert de lange EODHD-historie de eerste analyse van elk aandeel zonder
 ESEF, zoals Apple; zonder analyse is er geen prijsoordeel.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Hergebruik de bestaande grens van ESEF
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes). Hergebruik de bestaande grens van ESEF
 (`_REPORT_YEARS` in `backend/src/aimm/evidence/api.py`); geen nieuwe instelling. `derive_fiscal_years` en de teksten
 die de regel beschrijven veranderen (canonical-validatie: rij Boekjaren en §Boekjaren en verslagperioden;
 `ARCHITECTURE.md`; de docstring); de live-proef van spec 50 krijgt één controle erbij. Specreview 293 review_1
 verwerkt.
-**Vastgelegd:** 8 december 2026, uit de [tweede breedteproef](../../../project/evaluaties/breedteproef-2.md),
+**Vastgelegd:** 8 december 2026, uit de [tweede breedteproef](../../../../project/evaluaties/breedteproef-2.md),
 bevinding 2 (besluit Erwin: "Stap 1 als bugfix").
 
 ## Symptoom
@@ -85,3 +85,52 @@ De docstring, architectuurbeschrijving en canonical-validatie vermelden die volg
 De bestaande test `test_eodhd_beperkt_de_boekjaren_alleen_zonder_esef` gebruikt nu 30 december
 2020 als oudste jaareinde. Hij controleert dat de vijf nieuwste jaren meetellen en dat
 boekjaar 2021 op 31 december 2020 begint, de begindatum waarop de opgeslagen keuze berust.
+
+<!-- promptmanager-loop-run-trace run=355 -->
+### Runspoor looprun #355
+
+Dit runspoor vat het opgeslagen bewijs van looprun #355 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 355
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-355-eodhd-hooguit-vijf-boekjaren` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `53a6bf20a6be`, spec `1f6ba82ad659`
+
+#### Release
+
+- Releasecommit: `16b82bdafb0d`
+- Mergecommit: `6093dd037181`
+- Gedeployde commit: `6093dd037181`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #6572 (basis `f209be369dbc`): geen
+- Opdracht `sh scripts/check.sh f209be369dbce38aab207c52e9c6e2096a894a1b`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `53a6bf20a6be`, spec `1f6ba82ad659`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_url_integration.py tests/te…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `53a6bf20a6be`, spec `1f6ba82ad659`
+- Eerdere controlerondes: 2
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `41bda5e65821`, spec `1f6ba82ad659`, bevindingen: 1
+  - hoog: Bij zes EODHD-jaareinden van 2020 tot en met 2025 zonder ESEF hoort een snapshot op 1 december 2021 de rekenvaluta CHF uit boekjaar 2020 te krijgen als beide jaarrijen CHF vermelden, maar de reparatie verwijdert 2020 voordat '\_calculation' op de peildatum filtert, waardoor het snapshot een onbekend…
+  - Tegelijk met de controles (item #6558): controles green in 93 s, review in 74 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `bce3349e8643`, spec `1f6ba82ad659`, bevindingen: 1
+  - hoog: Bij zes EODHD-jaareinden zonder ESEF, met 30 december 2020 gevolgd door 31 december in 2021–2025, hoort een opgeslagen omzetkeuze voor het behouden boekjaar 2021 te blijven gelden, maar doordat de reparatie vóór de periodeafleiding afkapt, verspringt de begindatum van 31 december 2020 naar 1 januar…
+  - Tegelijk met de controles (item #6572): controles green in 92 s, review in 153 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `53a6bf20a6be`, spec `1f6ba82ad659`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #6589): controles green in 75 s, review in 95 s
+
+#### Acceptatieproeven
+
+- Versie `16b82bdafb0d`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-08 03:09:31: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
