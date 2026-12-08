@@ -13,6 +13,10 @@ SEC-XBRL. Reviews 1 en 2 (aparte agent, vorm 293) verwerkt; vereenvoudigd na run
 **Vastgelegd:** 8 december 2026, uit Fiserv, Inc. op aimm-dev (besluiten Erwin: "Rapport voor 1 en 2"; "Stoppen en
 aanpassen" voor de keten; "Zo laten": één volgorde voor alle aandelen; "Na triage ingrijpen": run 352 draaide drie
 herstelrondes rond op de afwezigheidsregel, die vervalt).
+**Startpunt:** begin vanaf `delivery/run-352-sec-documenten-en-afwezige-posten` (checkpoint `94a5ace8`) en neem
+keten, bron `sec`, configuratie, statusregel en live-proef over. Verwijder de afwezigheidsregel met haar tests: de
+melding in `figure_prompt.py` en `_figure_values` (`evidence/api.py`), de tabelnummering in `html_text.py` en de
+markering in `catalog.py`. Pas de live-proef aan op de acceptatie hieronder.
 
 ## Symptoom
 
