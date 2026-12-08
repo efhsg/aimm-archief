@@ -8,8 +8,8 @@ een post die de onderneming niet heeft, is een bewezen 0 omdat twee bronnen haar
 bleven zes verplichte posten van 2025 open; uit tekst is afwezigheid niet eenduidig te toetsen (run 352). Besluit
 Erwin, 8 december 2026: "Ieder aandeel moet geautomatiseerd tot de analysestap komen."
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en de
-[codestandaard](../../../.claude/rules/coding-standards.md). Bestaande mechanismen: de opgeslagen EODHD-levering
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en de
+[codestandaard](../../../../.claude/rules/coding-standards.md). Bestaande mechanismen: de opgeslagen EODHD-levering
 met `General.CIK`, levering en normalisatie zoals bij de EODHD-import, `TaxonomyMapping`, de bronregel zonder
 register in `completeness.py` (een jaarwaarde zonder andere bron telt, esef-leidend-2 en -5), de
 `WebSource`-User-Agent met `AIMM_CONTACT`. SEC vult aan en is geen register: boekjaren, rekenvaluta en de bronregel
