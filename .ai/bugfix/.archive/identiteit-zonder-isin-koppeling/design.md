@@ -1,6 +1,6 @@
 # Design Identiteit zonder ISIN-koppeling
 
-Het [rapport](report.md) wint van dit bestand; [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en
+Het [rapport](report.md) wint van dit bestand; [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en
 tekst. Geen nieuw element, één nieuw punt.
 
 ## Overzicht → Inrichten
