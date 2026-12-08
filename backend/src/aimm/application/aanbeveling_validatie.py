@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 
 from aimm.analytics.run_contracts import Run
 from aimm.application.analysis_read import koopstatus
-from aimm.equity_intelligence.api import check_onderbouwing
+from aimm.equity_intelligence.api import check_aanbevelingsteksten, check_onderbouwing
 from aimm.equity_intelligence.contracts import AanbevelingInput, AannameInput, Bronverwijzing
 
 
@@ -57,23 +57,13 @@ def geldigheid(  # noqa: PLR0912 — elke contractweigering heeft haar eigen red
     bronnen = [bron for deel in delen.values() for bron in deel.bronnen]
     if not 1 <= len(advies.dragende_aannames) <= 3:
         raise ValueError("Geef één tot drie dragende aannames")
+    check_aanbevelingsteksten(advies)
     for aanname in advies.dragende_aannames:
         if not isinstance(aanname, AannameInput):
             raise ValueError(
                 "Dragende aanname vereist aanname, anker, bereik, tegenbewijs, "
                 "omslagvoorwaarde en bronnen"
             )
-        if not all(
-            tekst.strip()
-            for tekst in (
-                aanname.aanname,
-                aanname.anker,
-                aanname.bereik,
-                aanname.tegenbewijs,
-                aanname.omslagvoorwaarde,
-            )
-        ):
-            raise ValueError("Alle aannamevelden moeten gevuld zijn")
         if not aanname.bronnen or any(
             type(b.positie) is not int or b.positie < 1 for b in aanname.bronnen
         ):

@@ -15,11 +15,13 @@ from uuid import UUID, uuid4
 
 from aimm.equity_intelligence import content as _content
 from aimm.equity_intelligence.contracts import (
+    AANBEVELING_MAX_LENGTH,
     NOTE_HIT_LIMIT,
     NOTE_SCHEMA_VERSION,
     NOTE_TERM_MAX_LENGTH,
     ONDERBOUWING_MAX_LENGTH,
     ONDERBOUWINGSVELDEN,
+    TEKST_MIN_LENGTH,
     Aanbeveling,
     AanbevelingInput,
     AannameInput,
@@ -45,6 +47,8 @@ from aimm.equity_intelligence.contracts import (
     Uitkomst,
 )
 
+_AANNAME_TEKSTVELDEN = ("aanname", "anker", "bereik", "tegenbewijs", "omslagvoorwaarde")
+
 
 def prepare_note(note: NoteInput) -> PreparedNote:
     """Controleer titel en inhoud en leid de zoektekst af; ongeldig geeft InvalidNoteError
@@ -59,18 +63,36 @@ def note_references(note: Note) -> tuple[SourceReference, ...]:
     return _content.source_references(note.content)
 
 
-def _onderbouwingstekst(veld: str, tekst: object) -> str:
-    if (
-        not isinstance(tekst, str)
-        or not 1 <= len(tekst) <= ONDERBOUWING_MAX_LENGTH
-        or not tekst.strip()
-        or any(category(c) in {"Cc", "Cs"} for c in tekst)
-    ):
-        raise InvalidOnderbouwingError(
-            f"{veld}.tekst: geef 1 tot {ONDERBOUWING_MAX_LENGTH} tekens niet-lege tekst "
-            "zonder stuurtekens"
-        )
+def _tekst(veld: str, tekst: object, maximum: int, fout: type[ValueError] = ValueError) -> str:
+    if not isinstance(tekst, str):
+        raise fout(f"{veld}: geef tekst")
+    if len(tekst) > maximum:
+        grens = f"{maximum:,}".replace(",", ".")
+        raise fout(f"{veld}: langer dan {grens} tekens")
+    if any(category(c) in {"Cc", "Cs"} for c in tekst):
+        raise fout(f"{veld}: bevat een stuurteken")
+    if len(tekst) < TEKST_MIN_LENGTH or not tekst.strip():
+        raise fout(f"{veld}: tekst is leeg")
     return tekst
+
+
+def _onderbouwingstekst(veld: str, tekst: object) -> str:
+    return _tekst(
+        f"onderbouwing.{veld}.tekst", tekst, ONDERBOUWING_MAX_LENGTH, InvalidOnderbouwingError
+    )
+
+
+def check_aanbevelingsteksten(advies: AanbevelingInput) -> None:
+    _tekst("these", advies.these, AANBEVELING_MAX_LENGTH)
+    for index, aanname in enumerate(advies.dragende_aannames):
+        veld = f"dragende_aannames[{index}]"
+        if isinstance(aanname, str):
+            _tekst(veld, aanname, AANBEVELING_MAX_LENGTH)
+        else:
+            for tekstveld in _AANNAME_TEKSTVELDEN:
+                _tekst(f"{veld}.{tekstveld}", getattr(aanname, tekstveld), AANBEVELING_MAX_LENGTH)
+    _tekst("tegenbewijs", advies.tegenbewijs, AANBEVELING_MAX_LENGTH)
+    _tekst("auteur", advies.auteur, AANBEVELING_MAX_LENGTH)
 
 
 def _bron(veld: str, bron: object) -> Bronverwijzing:
@@ -90,17 +112,9 @@ def _bron(veld: str, bron: object) -> Bronverwijzing:
 
 def check_aanname(raw: object) -> AannameInput:
     """Volledige gestructureerde aanname; bronposities zonder verliesgevende conversie."""
-    if not isinstance(raw, dict) or set(raw) != {
-        "aanname",
-        "anker",
-        "bereik",
-        "tegenbewijs",
-        "omslagvoorwaarde",
-        "bronnen",
-    }:
+    if not isinstance(raw, dict) or set(raw) != {*_AANNAME_TEKSTVELDEN, "bronnen"}:
         raise InvalidOnderbouwingError("Dragende aanname: geef de vijf tekstvelden en bronnen")
-    teksten = [raw[k] for k in ("aanname", "anker", "bereik", "tegenbewijs", "omslagvoorwaarde")]
-    if any(not isinstance(t, str) or not t.strip() for t in teksten):
+    if any(not isinstance(raw[veld], str) for veld in _AANNAME_TEKSTVELDEN):
         raise InvalidOnderbouwingError("Alle aannamevelden moeten gevuld zijn")
     bronnen = raw["bronnen"]
     if not isinstance(bronnen, list) or not bronnen:
@@ -341,22 +355,7 @@ class EquityIntelligence:
         bron het citaat dat Evidence vastlegde."""
         if not 1 <= len(advice.dragende_aannames) <= 3:
             raise ValueError("Geef één tot drie dragende aannames")
-        teksten = tuple(
-            tekst
-            for a in advice.dragende_aannames
-            for tekst in (
-                (a,)
-                if isinstance(a, str)
-                else (a.aanname, a.anker, a.bereik, a.tegenbewijs, a.omslagvoorwaarde)
-            )
-        )
-        for value in (advice.these, *teksten, advice.tegenbewijs, advice.auteur):
-            if (
-                not 1 <= len(value) <= 2000
-                or not value.strip()
-                or any(category(c) in {"Cc", "Cs"} for c in value)
-            ):
-                raise ValueError("Gebruik per tekst 1 tot 2.000 tekens zonder stuurtekens")
+        check_aanbevelingsteksten(advice)
         verwacht = check_onderbouwing(advice.onderbouwing)
         if tuple((d.veld, d.tekst, d.bronnen, d.datum, d.drempel) for d in verwacht) != tuple(
             (
