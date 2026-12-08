@@ -38,7 +38,13 @@ from aimm.application.config import (
     load_settings,
 )
 from aimm.application.http import openapi_document
-from aimm.equity_intelligence.contracts import AanbevelingInput, InvalidNoteError
+from aimm.equity_intelligence.contracts import (
+    AANBEVELING_MAX_LENGTH,
+    ONDERBOUWING_MAX_LENGTH,
+    TEKST_MIN_LENGTH,
+    AanbevelingInput,
+    InvalidNoteError,
+)
 from aimm.evidence.api import EodhdPort, ReportingSource, concepts, find_reporting_identity
 from aimm.evidence.contracts import (
     DATASETS,
@@ -144,12 +150,15 @@ def _parser() -> argparse.ArgumentParser:
         description=(
             "Lees één JSON-object op stdin met uitkomst (KOPEN, HOUDEN, AFBOUWEN, VERKOPEN of "
             "ONVOLDOENDE BASIS), these, dragende_aannames (één tot drie), tegenbewijs en auteur. "
-            "Gebruik per tekst 1 tot 2.000 tekens zonder stuurtekens. KOPEN vereist q gehaald. "
+            f"Gebruik per tekst {TEKST_MIN_LENGTH} tot "
+            f"{format(AANBEVELING_MAX_LENGTH, ',').replace(',', '.')} tekens "
+            "zonder stuurtekens. KOPEN vereist q gehaald. "
             "Een beslissend niet te begrenzen informatiegat wordt ONVOLDOENDE BASIS. "
             "Schrijf maximaal drie thesezinnen. Geef dragende aannames met getallen uit de run. "
             "Bespreek bestaand bewijs en geef aan welk tegenbewijs de these ontkracht. "
             "Optioneel onderbouwing: een object met kwaliteitsoordeel, risico, kans, "
-            "volgmoment, omzetblootstelling en/of deeloordelen, elk met tekst (1 tot 300 "
+            "volgmoment, omzetblootstelling en/of deeloordelen, elk met tekst "
+            f"({TEKST_MIN_LENGTH} tot {ONDERBOUWING_MAX_LENGTH} "
             "tekens) en bronnen: minstens één "
             '{"document_id": "<uuid>", "positie": <pagina of passage vanaf 1>} van een '
             "uitgelezen document van hetzelfde effect. Weglaten of {} is geen onderbouwing."
@@ -1111,7 +1120,7 @@ def _run_aanbeveling(runtime: Runtime, run_id: UUID) -> int:
         onbekend = sorted(set(velden) - {f.name for f in fields(AanbevelingInput)})
         if onbekend:
             raise ValueError(f"Onbekend veld: {', '.join(onbekend)}")
-        advice = lees_aanbeveling(velden)
+        advice = lees_aanbeveling(velden, modeluitvoer=False)
         record = analysis_decisions.aanbeveling_vastleggen(runtime.dossier, run_id, advice)
     except ValidationError as error:
         print(error.json(include_input=False, include_url=False), file=sys.stderr)

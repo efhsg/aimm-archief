@@ -40,7 +40,8 @@ marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
 eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
-aanbeveling     ja  aanbeveling-opdracht                                                   actualiteit
+aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel                             actualiteit
+codexadvies     nee aanbeveling-tekstregel                                                 actualiteit
 ouderrun        ja  08-ahold-keten                                                         -
 marge           ja  08-ahold-keten                                                         ouderrun
 ontbrekend      ja  08-ahold-keten                                                         -
@@ -911,19 +912,12 @@ PYTHON
     must actualiteit_controle
 }
 
-stap_aanbeveling() {
-    begin "Aanbevelingsopdracht: actuele Ahold-run op 28 november 2026"
-    # Alleen de worker krijgt de gekozen AI-provider; geen EODHD-toegang.
-    (
-        CLAUDE_CODE_OAUTH_TOKEN=$claude_token
-        AIMM_AI_PROVIDER=claude
-        export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
-        aanbeveling_live() {
-            dc exec -T -e CLAUDE_CODE_OAUTH_TOKEN -e AIMM_AI_PROVIDER api python -c \
-                "$(cat "$root/scripts/aanbeveling-live-proef.py")" "$security_id" "$snapshot_id" <"$aannames"
-        }
-        must aanbeveling_live
-    ) || return "$?"
+aanbeveling_live() {
+    "$@" api python -c "$(cat "$root/scripts/aanbeveling-live-proef.py")" \
+        "$security_id" "$snapshot_id" <"$aannames"
+}
+
+controleer_aanbeveling() {
     cp "$out" "$scratch/aanbeveling-advies.txt"
     aanbeveling_run=$(awk '/^AANBEVELINGSRUN / {print $2}' "$out")
     [ -n "$aanbeveling_run" ] || fail "geen geslaagde aanbevelingsrun"
@@ -955,8 +949,38 @@ for veld in ("kwaliteitsoordeel", "kans", "risico"):
     assert oordelen[veld] in text, (veld, oordelen[veld], text)
 print("PDF p. 1: ADVIES · O en drie opgeslagen onderbouwingskoppen")
 PYADVIES
+}
+
+stap_aanbeveling() {
+    begin "Aanbevelingsopdracht met Claude: actuele Ahold-run op 28 november 2026"
+    # Alleen de worker krijgt het token; geen EODHD-toegang.
+    (
+        CLAUDE_CODE_OAUTH_TOKEN=$claude_token
+        export CLAUDE_CODE_OAUTH_TOKEN
+        must aanbeveling_live dc exec -T -e CLAUDE_CODE_OAUTH_TOKEN -e AIMM_AI_PROVIDER=claude
+    ) || return "$?"
+    controleer_aanbeveling
     # De API blijft zonder AI-login: een handmatige herpoging bereidt de faalproef.
     run_url "Aanbevelingsopdracht (Rapport; Opnieuw opstellen voor de faalproef)" "$security_id" "$aanbeveling_run"
+}
+
+stap_codexadvies() {
+    begin "Aanbevelingsopdracht met Codex: actuele Ahold-run op 28 november 2026"
+    (
+        AIMM_CODEX_VOLUME=aimm-codex
+        AIMM_CODEX_EXTERNAL=true
+        export AIMM_CODEX_VOLUME AIMM_CODEX_EXTERNAL
+        docker volume inspect "$AIMM_CODEX_VOLUME" >/dev/null 2>&1 ||
+            fail "Het volume $AIMM_CODEX_VOLUME ontbreekt; maak eerst de login met sh scripts/verify-documentcijfers-live.sh --login."
+        run dc run --rm --no-deps -T api env -i PATH=/usr/local/bin:/usr/bin:/bin \
+            HOME=/data/codex CODEX_HOME=/data/codex codex login status ||
+            fail "Codex-login ongeldig: codex login status exit $rc"
+        grep -qF 'Logged in using ChatGPT' "$out" ||
+            fail "Codex-login ongeldig: verwacht 'Logged in using ChatGPT'"
+        must aanbeveling_live dc run --rm --no-deps -T -e AIMM_AI_PROVIDER=codex
+    ) || return "$?"
+    controleer_aanbeveling
+    run_url "Aanbevelingsopdracht met Codex (Analyse)" "$security_id" "$aanbeveling_run"
 }
 
 stap_documententaak() {

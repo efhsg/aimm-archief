@@ -78,3 +78,21 @@ Erwin opent na de proef het gemelde Ahold-dossier, tab Analyse: Kwaliteit, Kans 
   dat zij nodig is; de nieuwe melding laat zien of een model de grens toch overschrijdt.
 - Afkappen van te lange tekst: dat verliest onderbouwing zonder dat iemand het ziet.
 - Het rapport toont de reden per oordeelveld; één keer tonen is een weergavekeuze, geen fout.
+
+## Reparatie
+
+- Het providerschema gaf de lengtegrens van de vrije adviesvelden niet mee. De opslagcontrole weigerde ook tabs en
+  regeleinden en gaf voor verschillende tekstfouten dezelfde melding.
+- Het schema, de CLI-hulp en de tekstcontrole gebruiken dezelfde grenzen. De modelinvoer wordt vóór de controle
+  genormaliseerd. Een tekstweigering noemt het veld en de overtreden regel zonder de invoertekst. De Ahold-keten
+  controleert het vastgelegde advies en de getoonde oordelen voor Claude en Codex op dezelfde analysevariant.
+- `test_modelwitruimte_wordt_genormaliseerd_vastgelegd` controleert de opgeslagen these, aanname en onderbouwing.
+  `test_modeltekstweigering_noemt_veld_en_regel` controleert de geweigerde aanname bij 2.001 tekens, lege tekst en
+  een stuurteken. Ruff, mypy, de importcontrole en de shellsyntax zijn geslaagd. Er zijn lokaal geen tests gedraaid.
+
+- R1-F1. De parser keurde de genormaliseerde auteurswaarde af voordat AIMM die kon vervangen. De dubbele
+  tekstcontrole is uit de parser gehaald. De bestaande opslagroute controleert het advies nadat AIMM de auteur
+  heeft ingevuld. Bij CLI-invoer controleert die route de aangeleverde auteur.
+- `test_modelwitruimte_wordt_genormaliseerd_vastgelegd` geeft één spatie als modelauteur mee en controleert dat
+  de door AIMM ingevulde auteur bij het advies wordt opgeslagen. Ruff en mypy zijn geslaagd voor de gewijzigde
+  Python-bestanden. Er zijn lokaal geen tests gedraaid.

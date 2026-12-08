@@ -17,6 +17,7 @@ from rapport_fixture import rapportinvoer
 from aimm.application import aanbevelingsopdracht
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.aanbeveling_validatie import geldigheid
+from aimm.equity_intelligence.api import EquityIntelligence
 from aimm.equity_intelligence.contracts import AanbevelingInput
 from aimm.evidence.contracts import (
     Citation,
@@ -147,6 +148,53 @@ def test_geslaagde_provider_auteur_citaten_en_status() -> None:
     assert args[4][0].bronnen[0].citaat_id == env.dossier.evidence.cite.return_value.id
     assert env.opdracht.cli_versie == "0.169.0" and env.opdracht.model == "testmodel"
     env.schrijver.read_json.assert_called_once()
+
+
+def test_modelwitruimte_wordt_genormaliseerd_vastgelegd() -> None:
+    env = Omgeving()
+    opslag = MagicMock()
+    env.dossier.equity_intelligence = EquityIntelligence(opslag)
+    raw = advies_json()
+    raw["auteur"] = " "
+    raw["these"] = "  Groei\n ondersteunt\tde positie.  "
+    raw["dragende_aannames"][0]["anker"] = "4% omzetgroei\r\nQ3 2026"
+    raw["onderbouwing"]["kans"]["tekst"] = "Stabiel:\t omzetgroei houdt aan."
+    env.schrijver.read_json.side_effect = None
+    env.schrijver.read_json.return_value = HeadlessReading(raw, model="testmodel")
+
+    env.uitvoer()
+
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    opslag.add_recommendation.assert_called_once()
+    advies = opslag.add_recommendation.call_args.args[1]
+    assert advies.auteur == f"AIMM · codex testmodel · {date.today()}"
+    assert advies.these == "Groei ondersteunt de positie."
+    assert advies.dragende_aannames[0].anker == "4% omzetgroei Q3 2026"
+    assert next(deel.tekst for deel in advies.onderbouwing if deel.veld == "kans") == (
+        "Stabiel: omzetgroei houdt aan."
+    )
+
+
+@pytest.mark.parametrize(
+    "tekst,reden",
+    [
+        ("x" * 2_001, "langer dan 2.000 tekens"),
+        ("\n \t", "tekst is leeg"),
+        ("\x1cOmzetkrimp", "bevat een stuurteken"),
+    ],
+)
+def test_modeltekstweigering_noemt_veld_en_regel(tekst: str, reden: str) -> None:
+    env = Omgeving()
+    raw = advies_json()
+    raw["dragende_aannames"][0]["tegenbewijs"] = tekst
+    env.schrijver.read_json.side_effect = None
+    env.schrijver.read_json.return_value = HeadlessReading(raw)
+
+    env.uitvoer()
+
+    assert env.opdracht is not None and env.opdracht.status == "mislukt"
+    assert env.opdracht.reden == f"dragende_aannames[0].tegenbewijs: {reden}"
+    env.dossier.equity_intelligence.recommend.assert_not_called()
 
 
 @pytest.mark.parametrize(

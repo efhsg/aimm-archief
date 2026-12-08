@@ -6,6 +6,11 @@ from uuid import UUID
 
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.application.aanbeveling_validatie import koersdatum
+from aimm.equity_intelligence.contracts import (
+    AANBEVELING_MAX_LENGTH,
+    ONDERBOUWING_MAX_LENGTH,
+    TEKST_MIN_LENGTH,
+)
 from aimm.evidence.contracts import DocumentPassage
 
 
@@ -18,35 +23,39 @@ def _object(properties: dict[str, object]) -> dict[str, object]:
     }
 
 
-_TEXT: dict[str, object] = {"type": "string"}
-_BRON = _object({"document_id": _TEXT, "positie": {"type": "integer", "minimum": 1}})
+_ADVIESTEKST: dict[str, object] = {
+    "type": "string",
+    "minLength": TEKST_MIN_LENGTH,
+    "maxLength": AANBEVELING_MAX_LENGTH,
+}
+_BRON = _object({"document_id": _ADVIESTEKST, "positie": {"type": "integer", "minimum": 1}})
 _BRONNEN = {"type": "array", "items": _BRON, "minItems": 1}
-_OORDEELTEKST = {"type": "string", "minLength": 1, "maxLength": 300}
+_OORDEELTEKST = {**_ADVIESTEKST, "maxLength": ONDERBOUWING_MAX_LENGTH}
 _DEEL = _object({"tekst": _OORDEELTEKST, "bronnen": _BRONNEN})
 SCHEMA = _object(
     {
         "uitkomst": {
-            "type": "string",
+            **_ADVIESTEKST,
             "enum": ["KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN", "ONVOLDOENDE BASIS"],
         },
-        "these": _TEXT,
+        "these": _ADVIESTEKST,
         "dragende_aannames": {
             "type": "array",
             "minItems": 1,
             "maxItems": 3,
             "items": _object(
                 {
-                    "aanname": _TEXT,
-                    "anker": _TEXT,
-                    "bereik": _TEXT,
-                    "tegenbewijs": _TEXT,
-                    "omslagvoorwaarde": _TEXT,
+                    "aanname": _ADVIESTEKST,
+                    "anker": _ADVIESTEKST,
+                    "bereik": _ADVIESTEKST,
+                    "tegenbewijs": _ADVIESTEKST,
+                    "omslagvoorwaarde": _ADVIESTEKST,
                     "bronnen": _BRONNEN,
                 }
             ),
         },
-        "tegenbewijs": _TEXT,
-        "auteur": _TEXT,
+        "tegenbewijs": _ADVIESTEKST,
+        "auteur": _ADVIESTEKST,
         "onderbouwing": {
             "anyOf": [
                 _object(
@@ -205,7 +214,9 @@ def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
         "geen procenten; omslaggewicht staat in procentpunten. Ontbrekend of null betekent "
         "ontbrekende invoer: benoem de beperking en ga door zonder cijfers te verzinnen. "
         "Geef 1-3 dragende aannames met anker, bereik, tegenbewijs, omslagvoorwaarde en bronnen. "
-        "Elke onderbouwing heeft maximaal 300 tekens en begint met een kop van 1-40 tekens, ': '. "
+        "Gebruik gewone witruimte en geen andere stuurtekens. "
+        f"Elke onderbouwing heeft maximaal {ONDERBOUWING_MAX_LENGTH} tekens en begint met "
+        "een kop van 1-40 tekens, ': '. "
         "Schrijf voor kwaliteitsoordeel, kans en risico elk één korte, zelfstandige zin met "
         "een passende meegeleverde bron; streef per tekst inclusief kop naar hooguit 180 tekens. "
         "Zet direct na de kop de kernvergelijking met de cijfers vooraan, gevolgd door het "

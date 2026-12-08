@@ -148,6 +148,8 @@ ONDERBOUWINGSVELDEN: tuple[Onderbouwingsveld, ...] = (
     "deeloordelen",
     "afwijking",
 )
+TEKST_MIN_LENGTH = 1
+AANBEVELING_MAX_LENGTH = 2_000
 ONDERBOUWING_MAX_LENGTH = 300
 
 
