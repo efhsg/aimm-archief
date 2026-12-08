@@ -1,12 +1,12 @@
 # AIMM — Todo
 
-**Datum:** 30 november 2026
+**Datum:** 8 december 2026
 
 **Status:** MVP afgerond: fase 1, 2, 3 en 6 geaccepteerd (fase 6 op 25 november). Sinds 22 november
 is het MVP de centrale vraag voor één aandeel ([besluit](evaluaties/mvp-versnellen.md)); fase 4
 en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm_na_mvp.md).
 
-**Volgende opdracht:** geen; het vervolg na de MVP staat in [Na de MVP](aimm_na_mvp.md) en hieronder, elk met zijn trigger.
+**Volgende feature:** 53 · Normen per analyse. De [featureprioriteiten](#featureprioriteiten) geven de volgorde na de MVP.
 
 **Stand op `main` (`512d525`, 30 november):** aimm-dev draait op `08e75a3` (bugfix
 03-kasbrug-leasevereiste, `artifacts/release-20261130T110241Z.log`). Migratie 0030, catalogusversie 15,
@@ -22,6 +22,31 @@ afvinken pas als resultaat en controle bewijs hebben. Het [plan van aanpak](aimm
 beheert fasen en acceptatie, de [werkwijze](../.claude/rules/workflow.md#ontwikkelcyclus) de
 cyclus. Afgeronde fasen en de volledige tekst van oudere items staan in het
 [archief](aimm_todo_archief.md).
+
+## Featureprioriteiten
+
+Gerangschikt op belang voor de fundamentele analyse van één aandeel. Bij een afhankelijkheid staat vermeld wanneer de bouw kan beginnen.
+
+1. [ ] **53 · Normen per analyse.** Een variant erft de normen en hun herkomst van de ouder. Een wijziging van de standaard kan zo de vergelijking met de ouder niet vertekenen. [Spec](../.ai/features/53-normen-per-analyse/spec.md)
+2. [ ] **34 · Prompts snoeien.** Laat de kern dividend, beurswaarde en andere rapportinvoer uit het snapshot vullen. Stem de gereviewde spec af op de huidige kasstroomregels en de bugfix voor de aanbeveling. Maak de drie prompts leesbaar in Beheer. [Spec](../.ai/features/34-prompts-snoeien/spec.md)
+3. [ ] **18 · Eén route naar een analyse.** Laat CLI, eerste analyse en formulier dezelfde controle op de slotkoers en de bijbehorende notering gebruiken. [Spec](../.ai/features/18-een-route-naar-analyse/spec.md)
+4. [ ] **04 · Broncontrole-opdracht.** Controleer de bronpost die het oordeel het snelst doet omslaan en neem een onderbouwde correctie over als variant. Werk eerst uit hoe de controle haar bewijs uit het snapshot krijgt. [Spec](../.ai/features/04-broncontrole-opdracht/spec.md)
+5. [ ] **03 · Overzicht rond kwaliteit en prijs.** Toon kwaliteit, prijs en persoonlijke beslissing uit de nieuwste analyse, met een link naar het beslisblok in Analyse. Versmal de spec en schrap de extra afkeurregel voor de kwaliteitskop. [Spec](../.ai/features/03-overzicht-kwaliteit-prijs/spec.md)
+6. [ ] **13–17 · Evidence opsplitsen.** Na het besluit over de modulegrenzen en stap 1 van het documentketenplan. Werk specs 14 en 15 daarop bij. Bouw in volgorde, elk op een eigen branch. [Documentketenplan](evaluaties/documentketen.md) · [13](../.ai/features/13-evidence-opslag-interfaces/spec.md) · [14](../.ai/features/14-bronnen-module/spec.md) · [15](../.ai/features/15-normalisatie-module/spec.md) · [16](../.ai/features/16-analyse-uit-evidence/spec.md) · [17](../.ai/features/17-evidence-facades/spec.md)
+7. [ ] **Herstel van een oudere dump.** Maak na hostverlies een dump van de direct voorafgaande uitgerolde schemaversie herstelbaar. De bestaande herstelroute eist dezelfde schemaversie. Specreview 293 staat open. [Spec](../.ai/features/.backlog/herstel-oudere-dump/spec.md)
+8. [ ] **20 · Eén snapshotopzoeking.** Leg per begrip vast welke periode, datum en eenheid tellen en gebruik die selectie bij elke opzoeking. [Spec](../.ai/features/20-een-snapshotopzoeking/spec.md)
+9. [ ] **19 · Application dun.** Verplaats bij de volgende wijziging aan rapport of koopstatus het rapportschema naar `report` en de financiële berekeningen naar `analytics`. [Spec](../.ai/features/19-application-dun/spec.md)
+10. [ ] **08 · Verify-scripts snoeien.** Schrap aantoonbare overlap en behoud controles die als enige een risico afdekken. Herzie het vaste aantal scripts als acceptatie-eis. [Spec](../.ai/features/08-verify-scripts-snoeien/spec.md)
+11. [ ] **39 · Technisch.** Voeg een tabblad toe met momentum, 52-weeksbereik, SMA200 en ATR uit opgeslagen koersen. Het tabblad Analyse krijgt de naam Fundamenteel. [Spec](../.ai/features/39-technisch/spec.md) · [Ontwerp](../.ai/features/39-technisch/design.md) · [Onderzoek](../.ai/features/39-technisch/onderzoek.md)
+12. [ ] **40 · Analistenvisie.** Bouw na 39. Toon de winstverwachting, herzieningen en verwacht tegenover werkelijk uit opgeslagen fundamentals. Deze externe verwachtingen staan los van de fundamentele analyse. [Spec](../.ai/features/40-analistenvisie/spec.md) · [Ontwerp](../.ai/features/40-analistenvisie/design.md)
+
+### Geparkeerde features
+
+- [ ] **09 · Bronvolgorde zonder keuzes.** Herzie de bronvolgorde voor zowel ESEF als SEC. Besluit D2 is open en bepaalt welke bron telt en wanneer een conflict als melding mag doorgaan. [Spec](../.ai/features/09-bronvolgorde-zonder-keuzes/spec.md)
+- [ ] **12 · Marktwaarde met URL.** Besluit D3 is open. Onderzoek bij herhaling van de mislukte broncontrole eerst de AI-uitvoer. Beslis daarna of URL, publicatiedatum en reden volstaan. [Spec](../.ai/features/12-marktwaarde-met-url/spec.md)
+- [ ] **10 · Verwijderen zonder tegenhouders.** Heroverweeg bij concrete hinder door intrekken. Weeg dan het definitief verwijderen van de bron af tegen de herleidbaarheid van bestaande analyses en citaten. [Spec](../.ai/features/10-verwijderen-zonder-tegenhouders/spec.md)
+- [ ] **07 · Lichte opdracht.** Hervat zodra PromptManager de vrije specvorm en de gewijzigde acceptatiestap ondersteunt. Dan kunnen specreview en live ketenproef op aanvraag. [Spec](../.ai/features/07-lichte-opdracht/spec.md)
+- [ ] **99 · Refactorloop.** Laagste prioriteit. Het ontwerp wacht op de automatische aansluiting in PromptManager. Voor het opsplitsen van Evidence liggen 13–17 al klaar. [Spec](../.ai/features/.backlog/99-refactor-loop/spec.md)
 
 ## Fase 1 — Werkend fundament
 
@@ -69,38 +94,24 @@ Opdracht 10–17 staan sinds 22 november in [Na de MVP](aimm_na_mvp.md#opdrachte
 - [x] **Kalender weg (optie a).** Geen opgeslagen boekjaarkalender en geen bevestigingsstap meer. Bij die oplevering kwamen boekjaren uit de periodes van de ESEF-filings en koppelde EODHD binnen 7 dagen van het ESEF-jaareinde, kwartalen alleen ter plekke voor actualiteit, rapporten zoeken en volgmoment. Catalogusversie 17 zonder kwartalen; jaarsom, nulkwartalen en R3 vervallen; migratie 0036 verwijdert `evidence.fiscal_periods`. Gereleased op 1 december (`28a207f`); de afgeleide boekjaren van Ahold in aimm-dev zijn gelijk aan de zes oude.
 - [ ] **Aanbevelingsopdracht zonder zoekpad.** De aanbevelingsopdracht zoekt bij niet-actuele documenten nog zelf; volgens de [snapshotregel](../.claude/rules/architecture.md) wordt dat de ontbrekende stap **Rapporten zoeken**. Na Eerste analyse opstellen. [Spec aanbevelingsopdracht](../.ai/features/.archive/aanbeveling-opdracht/spec.md#resultaat)
 
-- [ ] **Overzicht rond kwaliteit en prijs.** Overzicht toont kwaliteit, prijs en persoonlijke beslissing elk in een eigen kaart, uit de nieuwste analyse en het snapshot; nu toont het vooral de stand van de gegevens. Na Eerste analyse opstellen. [Spec](../.ai/features/03-overzicht-kwaliteit-prijs/spec.md)
-
-- [ ] **Broncontrole-opdracht.** Eén klik laat AIMM de eerste broncontrole uitvoeren; een tweede klik neemt het voorstel over als variant met nieuwe analyse. Na de eerste broncontrole. [Spec](../.ai/features/04-broncontrole-opdracht/spec.md)
-
 - [ ] **Marktgegevens aanvullen.** Eerste analyse opstellen zoekt ontbrekende marktbegrippen eerst zelf op, haalt de bron op en legt ze vast. Gereleased 2 december (`d3b145f`), zonder review na R2 (akkoord Erwin); live in de acceptatieomgeving vijf waarden, belastingtarief 0,258. Open: eigenaaracceptatie op aimm-dev (Eerste analyse Ahold) en servercontroles op `fa6175b`–`a22d389`. Het halen verhuist naar Bedrijfsdata in 21. [Spec](../.ai/features/.archive/05-marktgegevens-aanvullen/spec.md) · [Verslag](aimm_implementation_report_phase2.md#marktgegevens-aanvullen-05)
 
 ### Lus lichter (2 december)
 
-Eerst de lus, dan de productspecs hieronder. De PromptManager-specs staan in de PromptManager-repository.
+De bijbehorende PromptManager-specs staan in de PromptManager-repository.
 
 - [ ] **PromptManager `01-loop-vrije-specvorm`.** De lus start op elke niet-lege spec; geen vaste koppen, geen escalatie zonder acceptatietestkop. Vóór 07.
-- [ ] **07 Lichte opdracht.** Spec = doel, Resultaat, Acceptatie; specreview 293 alleen op aanvraag; de hook start alleen de omgeving, de live keten draait op aanvraag. [Spec](../.ai/features/07-lichte-opdracht/spec.md)
 - [ ] **PromptManager `02-loop-proef-als-advies`.** De AI-acceptatiestap is de enige proef (besluit 2 december); haar afkeuring wordt advies bij het aanbod, geen verplichte herstelronde.
 - [ ] **PromptManager `03-loop-een-review`.** Eén review per featurelus; na herstel direct naar controles en aanbod.
-- [ ] **08 Verify-scripts snoeien.** Van 21 naar hooguit 8 plus de twee bibliotheken. [Spec](../.ai/features/08-verify-scripts-snoeien/spec.md)
 - [x] **Bugfix — servercontroles snel en leesbaar.** Unittests in laag 1 parallel; een rode proef eindigt met haar reden. [Rapport](../.ai/bugfix/.archive/servercontroles-snel-en-leesbaar/report.md)
 - [x] **PromptManager `loop-hergebruik-na-rode-controle`.** Groen bewijs uit een rode controleronde telt in de volgende ronde.
 - [x] **PDF-teksttests die nooit draaiden weg; verslag fase 2 gearchiveerd.** Uit de monitor van run 299. [Verslag](aimm_implementation_report.md#merge-en-deploy-refactorpdftekst-tests-weg-3-december-2026)
 
 ### Vereenvoudiging (inventaris van poorten, 2 december)
 
-Volgorde van boven naar beneden; 09 wacht op besluit D2, 12 op besluit D3. A1, A2 en A4 zijn klaar (A4: volledigheid
-houdt niets tegen; het dode restje gaat mee in 09).
+A1, A2 en A4 zijn klaar. Het opschonen van de resterende code voor volledigheid hoort bij 09.
 
-- [ ] **09 Bronvolgorde zonder keuzes (A3).** Vaste volgorde ESEF > document > EODHD, een conflict wordt een melding, keuzes en bevestigingsformulier weg. Wacht op D2. [Spec](../.ai/features/09-bronvolgorde-zonder-keuzes/spec.md)
-- [ ] **10 Verwijderen zonder tegenhouders (A5).** Bevestigen en weg; intrekken, tegenhouders en telcontroles vervallen. [Spec](../.ai/features/10-verwijderen-zonder-tegenhouders/spec.md)
 - [ ] **11 Valuta als gegeven (A6).** Dossiervaluta in plaats van vast EUR; valutaweigeringen worden meldingen. [Spec](../.ai/features/.archive/11-valuta-als-gegeven/spec.md)
-- [ ] **12 Marktwaarde met URL (D3).** Een marktwaarde mag rusten op URL en reden. Wacht op D3; vervalt bij nee. [Spec](../.ai/features/12-marktwaarde-met-url/spec.md)
-- [ ] **13–17 Evidence opsplitsen.** Smalle opslag-interfaces, `aimm.sources`, `aimm.normalization`, analyse uit Evidence, facades; elk een eigen branch. [13](../.ai/features/13-evidence-opslag-interfaces/spec.md) · [14](../.ai/features/14-bronnen-module/spec.md) · [15](../.ai/features/15-normalisatie-module/spec.md) · [16](../.ai/features/16-analyse-uit-evidence/spec.md) · [17](../.ai/features/17-evidence-facades/spec.md)
-- [ ] **18 Eén route naar een analyse.** [Spec](../.ai/features/18-een-route-naar-analyse/spec.md)
-- [ ] **19 Application dun.** Rapportschema naar `report`, multiples en koopstatus naar `analytics`. [Spec](../.ai/features/19-application-dun/spec.md)
-- [ ] **20 Eén snapshotopzoeking.** [Spec](../.ai/features/20-een-snapshotopzoeking/spec.md)
 - [ ] **21 Marktgegevens halen bij importeren.** Marktgegevens worden een zesde importrij in Bedrijfsdata; Eerste analyse leest alleen het snapshot (principe 1). Specreview 293 verwerkt. [Spec](../.ai/features/.archive/21-marktgegevens-bij-importeren/spec.md) · [Ontwerp](https://claude.ai/artifact/NsR4rRs7BJhkbZRE1n679c) · [Bouwverslag](../.ai/features/.archive/21-marktgegevens-bij-importeren/implementation/report.md)
 - [ ] **23 Gerichte herstelbeurt bij Eerste analyse.** Gebouwd; R1-F1/R1-F2 en R2-F1 hersteld: getaltypen behouden, ontbrekend jaar en basisscenario per veldpad aanvullen; 32 betrokken tests en bestandscontroles geslaagd bij R2-F1. Acceptatievoorbereiding uit bouw #4841 behouden. Volledige `check.sh` en PostgreSQL-integratiesuite blijven bij de server. [Bouwverslag](../.ai/features/.archive/23-gerichte-herstelbeurt/implementation/report.md)
 - [ ] **24 Analyse altijd bruikbaar.** Gebouwd: lacunes als toelichting in rekenversie 10, modelzoneredenen in de bestaande herstelbeurt en inkorten van rapporttekst. 87 betrokken tests en bestandscontroles geslaagd; Ahold-replay geeft VERKOPEN met rapport. [Bouwverslag](../.ai/features/.archive/24-analyse-altijd-bruikbaar/implementation/report.md)
@@ -114,7 +125,6 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **32 Voorbehouden kort en één keer.** Hooguit 8 voorbehouden `{tekst, bron}`, één keer in de opgeloste invoer; de kern en het rapport hangen ze nergens anders aan; p. 5 en Analyse tonen de lijst (rekenversie 12). Gebouwd; lint, typen en de twee kerntests geslaagd, overige controles aan de server. [Spec](../.ai/features/.archive/32-voorbehouden-kort/spec.md) · [Bouwverslag](../.ai/features/.archive/32-voorbehouden-kort/implementation/report.md) · [Herstelverslag R1](../.ai/features/.archive/32-voorbehouden-kort/implementation/repair-r1.md)
 - [ ] **33 Opening op de peildatum.** Besluiten Erwin, 3 december 2026: opening op de laatste EODHD-kwartaalbalans na het boekjaareinde, die daar zonder documentbevestiging telt; omzet blijft het boekjaar; terugval met voorbehoud. Na 32; specreview 293 verwerkt. Gebouwd: kwartaalopening in het snapshot (catalogus 18, normalisatie 4), invullen bij oplossen en nieuwe analyse, ‘per {datum}’ in Analyse en rapport; lint en typen geslaagd, tests aan de server. [Spec](../.ai/features/.archive/33-opening-op-de-peildatum/spec.md) · [Bouwverslag](../.ai/features/.archive/33-opening-op-de-peildatum/implementation/report.md) · [Herstelverslag R1](../.ai/features/.archive/33-opening-op-de-peildatum/implementation/repair-r1.md) · [Herstelverslag R2](../.ai/features/.archive/33-opening-op-de-peildatum/implementation/repair-r2.md) · [Herstelverslag R3](../.ai/features/.archive/33-opening-op-de-peildatum/implementation/repair-r3.md) · [Herstelverslag R4](../.ai/features/.archive/33-opening-op-de-peildatum/implementation/repair-r4.md) · [Herstel acceptatie #5425](../.ai/features/.archive/33-opening-op-de-peildatum/implementation/repair-acceptatie-5425.md)
 - [ ] **Omzet over de laatste vier kwartalen (geparkeerd).** Besluit Erwin, 3 december 2026: na spec 33. Trigger: de eerste analyse na een overname of desinvestering midden in een boekjaar (bij Ahold de aankoop van Tesco Tsjechië en Slowakije, 2027).
-- [ ] **34 Prompts snoeien.** De kern vult de rapportinvoer uit het snapshot (met beschikbaarheidsdatum per bron); aanname-, herstel- en adviesprompt worden versiebeheerde Markdown-bestanden met Rol, Doel, Invoer, Uitvoer en Grenzen, zichtbaar in *Beheer → Prompts*. Na 33. Specreview 293 verwerkt. [Spec](../.ai/features/34-prompts-snoeien/spec.md)
 - [ ] **35 Voortgang eerste analyse.** Tijdens de eerste analyse ziet de belegger de stappen met tijden, verwachte tijden voor analyse en advies uit gemeten duren, en bij een controle in gewone woorden waarom de agent bijstelt. Na 34. Specreview 293 verwerkt (run 304). Gebouwd: stappen en adviesduur vastgelegd (migratie 0039), schatting uit medianen, kaart met stappen, tijdlijn en kasbruguitleg. [Spec](../.ai/features/.archive/35-voortgang-eerste-analyse/spec.md) · [Bouwverslag](../.ai/features/.archive/35-voortgang-eerste-analyse/implementation/report.md) · [Herstelverslag R1](../.ai/features/.archive/35-voortgang-eerste-analyse/implementation/repair-r1.md) · [Herstelverslag R2](../.ai/features/.archive/35-voortgang-eerste-analyse/implementation/repair-r2.md) · [Herstelverslag R3](../.ai/features/.archive/35-voortgang-eerste-analyse/implementation/repair-r3.md)
 - [ ] **AI-beurten zichtbaar.** Besluit Erwin, 3 december 2026: per AI-beurt bewaart AIMM promptversie, invoerblokken met omvang, ruw antwoord en weigering, ook bij een mislukte opdracht; Analyse toont onder Onderbouwing een ingeklapte sectie *Hoe kwam dit tot stand?* met de beurten, en het rapport noemt model en promptversies. Na *Prompts snoeien*. Spec volgt.
 - [ ] **Bugfix — rapport na het advies.** **Rapport maken** staat uit zolang het eerste advies wordt opgesteld; het rapport noemt de echte adviesstand (wordt opgesteld, mislukt met reden, niet opgesteld). Besluit Erwin, 3 december 2026, optie A. [Rapport](../.ai/bugfix/.archive/rapport-na-het-advies/report.md)
@@ -126,8 +136,6 @@ houdt niets tegen; het dode restje gaat mee in 09).
 - [ ] **Bugfix 10 — Documenten: één antwoord.** Bovenaan één blok: actueel voor een advies (nieuwe route op `document_actualiteit`), wat verder ontbreekt, de oorzaak en Opnieuw zoeken; Rapporten zoeken geeft het model de vorige overgeslagen adressen als `excluded_urls`; het raster gebruikt de tekens van Dekking; telcijfer, legenda en voetknop weg. Na bugfix 09; specreview 293 verwerkt. [Rapport](../.ai/bugfix/.archive/10-documenten-gaten-dichten/report.md) · [Ontwerp](../.ai/bugfix/.archive/10-documenten-gaten-dichten/design.md)
 - [ ] **37 Bevestiging: waarop een begrip wacht.** Bij een begrip zonder documentwaarde noemt Bevestiging waarop het wacht (ontbrekend document, afgewezen voorstel, lezing, geen waarde, niet gezocht), met een link naar Documenten of de pagina (Erwin, 4 december 2026: "waarom 6 begrippen?"). Na bugfix 10; specreview 293 verwerkt. [Spec](../.ai/features/.archive/37-bevestiging-waarop-een-begrip-wacht/spec.md) · [Ontwerp](../.ai/features/.archive/37-bevestiging-waarop-een-begrip-wacht/design.md)
 - [ ] **38 Leesversie voor documentcijfers.** Elke figure-run legt naast `catalog_version` een leesversie vast; `aimm cijfers bijwerken` leest na een release met een hogere leesversie vanzelf opnieuw; **Alle cijfers opnieuw lezen** en zijn route vervallen. Na bugfix 10; specreview 293 verwerkt. [Spec](../.ai/features/.archive/38-leesversie-documentcijfers/spec.md) · [Ontwerp](../.ai/features/.archive/38-leesversie-documentcijfers/design.md)
-- [ ] **39 Technisch.** Tabblad Analyse heet Fundamenteel; nieuw tabblad Technisch met momentum, 52-weekshoog, SMA200 en ATR-stop uit de opgeslagen koersen, in een eigen pure module, los van de analyse (besluit Erwin, 4 december 2026). Specreview 293 nog te doen. [Spec](../.ai/features/39-technisch/spec.md) · [Ontwerp](../.ai/features/39-technisch/design.md) · [Onderzoek](../.ai/features/39-technisch/onderzoek.md)
-- [ ] **40 Analistenvisie.** Nieuw tabblad met de winstverwachting van analisten (verloop over 90 dagen, herzieningen, verwacht tegenover werkelijk over 20 kwartalen) uit de opgeslagen fundamentals-levering, als externe verwachting buiten snapshot en analyse; koersdoel en adviezen geschrapt. Na 39; specreview 293 nog te doen. [Spec](../.ai/features/40-analistenvisie/spec.md) · [Ontwerp](../.ai/features/40-analistenvisie/design.md)
 - [ ] **41 Verplicht volgt de rekenkern.** Eén declaratie in Analytics zegt welke bedrijfsdata de rekenkern leest en voor welke periode; Evidence leidt "verplicht" daaruit af (laatste boekjaar, laatste jaareinde, peildatum) in plaats van vijf jaar per begrip. Betaalde rente buiten CFO uit ESEF: financieringstag, of 0 bij de operationele tag. Aanleiding: ASML en een breedteproef over tien AEX-aandelen, allemaal onvolledig. Besluiten Erwin 5 december 2026; specreview 293 (drie rondes) en specloop 324 verwerkt. [Spec](../.ai/features/.archive/41-verplicht-volgt-rekenkern/spec.md)
 - [ ] **42 Notering kiezen.** Nieuw aandeel: één rondje per notering, eerst de primaire, met laatste slotkoers en datum uit het zoekantwoord; na de keuze een samenvatting met aandelenklasse Gewoon en direct Aandeel aanmaken; één notering per aandeel. Aanleiding: kritiek Erwin op vinkjes, scrollen en lege aandelenklasse. Specreview 293 verwerkt. [Spec](../.ai/features/.archive/42-notering-kiezen/spec.md) · [Ontwerp](../.ai/features/.archive/42-notering-kiezen/design.md)
 - [ ] **43 Inrichten in de kaart.** Na Aandeel aanmaken bevestigt de belegger de rapportage-identiteit in de kaart Inrichten (Zoeken bij het register, voorstel, Bevestigen); daarna start de import vanzelf en blokkeert een mislukt onderdeel stap 2 niet. Kandidatentabel overal drie kolommen. Zonder ESEF nu niet (besluit Erwin 5 december 2026). [Spec](../.ai/features/.archive/43-inrichten-in-de-kaart/spec.md) · [Ontwerp](../.ai/features/.archive/43-inrichten-in-de-kaart/design.md)
@@ -208,7 +216,6 @@ Geparkeerde MVP-functionaliteit, met haar oorspronkelijke eisen en triggers: [Na
   los van Ahold, methode terugschalen per geval, kasposten en aandelenaantallen, ROIC,
   positionering (de beslislog ging mee in opdracht 19). Trigger: afsluiting van fase 6; de catalogus uiterlijk bij
   opdracht 13, de kasposten zo mogelijk in opdracht 10 (beide geparkeerd).
-- [ ] Herstel van een dump met een oudere schemaversie na verlies van de host. [Spec](../.ai/features/.backlog/herstel-oudere-dump/spec.md) in de backlog, nog niet door specreview 293. Na de MVP (besluit Erwin, 24 november); F6.5 vraagt herstel op dezelfde schemaversie.
 
 ## Nice-to-have — geen oplevervoorwaarde
 
