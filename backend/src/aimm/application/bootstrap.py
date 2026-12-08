@@ -46,7 +46,7 @@ from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.files import LocalDocumentFiles
 from aimm.evidence.adapters.pdf_text import PdfText
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.adapters.sec import SecReportFinder
+from aimm.evidence.adapters.sec import SecCompanyFacts, SecReportFinder
 from aimm.evidence.adapters.web import HttpWebSource
 from aimm.evidence.api import (
     DocumentReader,
@@ -217,6 +217,7 @@ class Runtime:
         # De webbron; alleen "document toevoegen vanaf URL" en "Rapporten zoeken" roepen die
         # aan, buiten een transactie. Het contactadres (`AIMM_CONTACT`) staat in de User-Agent.
         self.web_source = web or HttpWebSource(contact=contact)
+        self.sec_company_facts = SecCompanyFacts(contact)
         # Cijfers uit documenten: één beurt van de CLI van de gekozen provider per
         # figure-run, buiten een transactie (use_cases.run_figure_run); alleen de
         # paginatekst gaat mee.

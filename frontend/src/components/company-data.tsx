@@ -6,23 +6,24 @@ import type { CompanyFacts, SetupPart } from "@/components/dossier-setup";
 import { Badge, Loading, formatDate, formatDateTime, formatPeriod, groupDigits } from "@/components/ui";
 import {
   ApiError, errorMessage, getCompanyData, getImportAvailability, getReports, getMarketImport, getMarketImportTask, startMarketImport, importDataset,
-  importReports, isUnauthorized, type DatasetStatus, type ReportsStatus, type Security, type MarketImportState,
+  importReports, importSecFacts, isUnauthorized, type DatasetStatus, type ReportsStatus, type Security, type MarketImportState,
 } from "@/lib/api-client";
 
-const PARTS = ["eod", "div", "splits", "fundamentals", "esef", "markt"] as const;
+const PARTS = ["eod", "div", "splits", "fundamentals", "sec", "esef", "markt"] as const;
 export const IMPORT_PARTS = PARTS;
 export type Part = typeof PARTS[number];
 // Een verzoek van buiten (Inrichten) om deze onderdelen te importeren, zoals de knoppen hier.
 // Elk nieuw `seq` start één keer, zodra de stand van de huidige identiteit gelezen is.
 export type ImportRequest = { seq: number; parts: readonly Part[]; retryOnBusy: boolean };
 // De onderdelen die in Inrichten tellen; Marktgegevens loopt mee maar telt niet.
-const COUNTED = ["eod", "div", "splits", "fundamentals", "esef"] as const;
+const COUNTED = ["eod", "div", "splits", "fundamentals", "sec", "esef"] as const;
 // De korte uitleg per dataset, in de voetregel.
 const EXPLAIN = "Koersen: eod, 5 jaar tot de importdatum. Dividenden: vanaf 2016. Splitsingen: de " +
   "geleverde historie, zonder periodefilter. Fundamentals: financiële waarnemingen en aandelenstanden, in de " +
-  "geleverde jaar- en kwartaalperioden. ESEF: de laatste vijf beschikbare afgesloten boekjaren, als xBRL-JSON.";
+  "geleverde jaar- en kwartaalperioden. SEC-feiten: aanvullingen uit 10-K's. " +
+  "ESEF: de laatste vijf beschikbare afgesloten boekjaren, als xBRL-JSON.";
 type Outcome = "geslaagd" | "actueel" | "deels mislukt" | "mislukt" | "geblokkeerd" |
-  "niet uitgevoerd" | "Importeren…" | "Wacht op importslot" | "Uitkomst onbekend";
+  "overgeslagen" | "niet uitgevoerd" | "Importeren…" | "Wacht op importslot" | "Uitkomst onbekend";
 type Result = { outcome: Outcome; reason?: string; needsRead?: boolean };
 type Local = { datasets: DatasetStatus[]; available: boolean; reports: ReportsStatus | null; market: MarketImportState | null };
 
@@ -46,6 +47,7 @@ async function importWithRetry<T>(
 
 // Een afgeronde uitkomst in Inrichten: geslaagd en actueel zijn klaar, al het andere mislukt.
 function outcomeState(outcome: Outcome, reason: string | undefined): Pick<SetupPart, "state" | "error"> {
+  if (outcome === "overgeslagen") return { state: "overgeslagen", error: reason ?? null };
   return ["geslaagd", "actueel"].includes(outcome) ? { state: "klaar", error: null }
     : { state: "mislukt", error: reason || "geen reden" };
 }
@@ -72,7 +74,8 @@ export function withoutEsef(security: Security): boolean {
 }
 
 const NAME: Record<Part, string> = {
-  eod: "Koersen", div: "Dividenden", splits: "Splitsingen", fundamentals: "Fundamentals", esef: "ESEF", markt: "Marktgegevens",
+  eod: "Koersen", div: "Dividenden", splits: "Splitsingen", fundamentals: "Fundamentals",
+  sec: "SEC-feiten", esef: "ESEF", markt: "Marktgegevens",
 };
 
 // Eén regel van de tabel, alleen uit wat de API levert. `failure`: de laatste poging als die
@@ -127,8 +130,11 @@ function esefRow(reports: ReportsStatus | null): Row {
 
 function rowsOf(local: Local, sourceListing: string | null): Record<Part, Row | null> {
   const find = (dataset: DatasetStatus["dataset"]) =>
-    datasetRow(local.datasets.find((d) => d.dataset === dataset && d.listing_id === sourceListing));
-  return { eod: find("eod"), div: find("div"), splits: find("splits"), fundamentals: find("fundamentals"),
+    local.datasets.find((d) => d.dataset === dataset && d.listing_id === sourceListing);
+  const sec = find("sec");
+  return { eod: datasetRow(find("eod")), div: datasetRow(find("div")), splits: datasetRow(find("splits")),
+    fundamentals: datasetRow(find("fundamentals")),
+    sec: sec ? { ...datasetRow(sec), range: sec.last_success ? (sec.last_success.fact_count ? "10-K-feiten" : "geen 10-K") : "Nog niet geïmporteerd" } : null,
     esef: esefRow(local.reports), markt: local.market && {
       freshness: local.market.begrippen === 5 ? "current" : "missing",
       range: `${local.market.begrippen} van 5 begrippen`, facts: local.market.feiten,
@@ -156,7 +162,7 @@ function points(local: Local, eodhd: string | null, sourceListing: string | null
     return [{ key: "gegevens|eodhd", part: "gegevens", mono: false, what: "EODHD-identifier",
       status: "ontbreekt", reason: "Alleen vast te leggen bij het aanmaken van een aandeel.", link: false }];
   }
-  const open = local.datasets.filter((d) => d.listing_id === sourceListing && d.freshness !== "current");
+  const open = local.datasets.filter((d) => d.dataset !== "sec" && d.listing_id === sourceListing && d.freshness !== "current");
   if (open.length === 0) return [];
   const names = (freshness: DatasetStatus["freshness"]) =>
     [...new Set(open.filter((d) => d.freshness === freshness).map((d) => NAME[d.dataset]))];
@@ -189,6 +195,7 @@ function storedPart(local: Local, part: typeof COUNTED[number], sourceListing: s
   if (failure && (!success || later(failure.fetched_at, success.fetched_at))) {
     return { state: "mislukt", error: failure.error || "geen reden" };
   }
+  if (part === "sec" && success?.fact_count === 0) return { state: "overgeslagen", error: "geen 10-K" };
   return { state: success ? "klaar" : "wacht", error: null };
 }
 
@@ -203,7 +210,8 @@ function facts(local: Local, skipEsef: boolean, sourceListing: string | null,
   const datasets = local.datasets.filter((d) => d.listing_id === sourceListing);
   const times = [...datasets.flatMap((d) => d.last_success ? [d.last_success.fetched_at] : []),
     ...esefImports.map((r) => r.fetched_at)].sort();
-  const counted = COUNTED.filter((part) => part !== "esef" || !skipEsef);
+  const counted = COUNTED.filter((part) =>
+    (part !== "esef" || !skipEsef) && (part !== "sec" || results.sec || datasets.some((d) => d.dataset === "sec")));
   const parts: SetupPart[] = counted.map((part) => {
     const result = results[part];
     const own = { key: part, name: NAME[part] };
@@ -220,7 +228,8 @@ function facts(local: Local, skipEsef: boolean, sourceListing: string | null,
   return {
     keyMissing: !local.available, lastImport: times.at(-1) ?? null, parts, running,
     waitingForImport,
-    imported: !running && parts.every((part) => part.state === "klaar" || part.state === "mislukt"),
+    imported: !running && parts.every((part) =>
+      part.state === "klaar" || part.state === "mislukt" || part.state === "overgeslagen"),
   };
 }
 
@@ -233,7 +242,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const [marketError, setMarketError] = useState<string | null>(null);
   const [results, setResults] = useState<Partial<Record<Part, Result>>>({});
   const [busy, setBusy] = useState(false);
-  const [handled, setHandled] = useState<number | null>(null);
+  const [progress, setProgress] = useState<{ parts: readonly Part[]; handled: number } | null>(null);
   // Het laatst gestarte verzoek van buiten; een nieuwer verzoek wacht tot het kan starten.
   const [started, setStarted] = useState(0);
   const waiting = start !== null && start.seq !== started;
@@ -348,6 +357,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   // gelezen stand zegt dat de EODHD-sleutel ontbreekt; de API-uitkomst bepaalt dan de status.
   function blocked(part: Part, targeted = false): string | undefined {
     if (part === "esef") return esef ? undefined : "Geen geldige ESEF-identifier";
+    if (part === "sec") return;
     if (!eodhd) return "Geen geldige EODHD-identifier";
     if (part === "markt") return;
     if (!local?.available && !targeted) return "EODHD-sleutel ontbreekt in de API";
@@ -384,7 +394,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     if (request) setStarted(request.seq);
     const wait = request?.retryOnBusy ? new AbortController() : null;
     importWait.current = wait;
-    setBusy(true); setError(null); setHandled(0);
+    setBusy(true); setError(null); setProgress({ parts, handled: 0 });
     const initial = Object.fromEntries(PARTS.map((p) => [p, parts.includes(p)
       ? { outcome: "niet uitgevoerd" as const } : results[p]]));
     setResults(initial);
@@ -395,7 +405,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
         const reason = blocked(part, parts.length === 1);
         if (reason) {
           setResults((old) => ({ ...old, [part]: { outcome: "geblokkeerd", reason } }));
-          setHandled(++count); continue;
+          setProgress({ parts, handled: ++count }); continue;
         }
         const showWaiting = () => setResults((old) => old[part]?.outcome === "Wacht op importslot"
           ? old : { ...old, [part]: { outcome: "Wacht op importslot" } });
@@ -426,6 +436,12 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
               ? failures.length === response.outcomes.length ? "mislukt" : "deels mislukt"
               : response.outcomes.every((o) => o.record === null) ? "actueel" : "geslaagd",
               reason: response.message ?? failures.map((o) => o.error ?? o.record?.error).join("; ") };
+          } else if (part === "sec") {
+            const response = await importWithRetry(
+              () => importSecFacts(security.id, new AbortController().signal), wait?.signal, showWaiting,
+            );
+            result = response.message ? { outcome: "overgeslagen", reason: response.message }
+              : { outcome: response.status?.last_success?.outcome === "unchanged" ? "actueel" : "geslaagd" };
           } else {
             const status = await importWithRetry(
               () => importDataset(security.id, part, new AbortController().signal), wait?.signal, showWaiting,
@@ -438,7 +454,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
                 ? "actueel" : "geslaagd", reason: failed ? status.last_failure?.error ?? undefined : undefined };
           }
           setResults((old) => ({ ...old, [part]: result }));
-          setHandled(++count);
+          setProgress({ parts, handled: ++count });
           // De import staat vast; andere kaarten lezen opnieuw, ook als de statuslezing hierna faalt.
           callbacks.current.onChanged?.();
         } catch (failure) {
@@ -451,7 +467,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           const failed: Result = { outcome: uncertain ? "Uitkomst onbekend" : "mislukt",
             reason: errorMessage(failure), needsRead: uncertain || (failure instanceof ApiError && failure.status === 409) };
           setResults((old) => ({ ...old, [part]: failed }));
-          setHandled(++count);
+          setProgress({ parts, handled: ++count });
           if (uncertain) { await reread(part); break; }
           if (failure instanceof ApiError && [404, 409].includes(failure.status ?? 0)) break;
           // Onafhankelijke leveranciersfouten houden andere onderdelen niet tegen.
@@ -475,7 +491,8 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const retry = PARTS.filter((p) => results[p] &&
     ["mislukt", "deels mislukt", "geblokkeerd"].includes(results[p]!.outcome) &&
     !results[p]?.needsRead && !blocked(p));
-  const complete = PARTS.every((p) => ["geslaagd", "actueel"].includes(results[p]?.outcome ?? ""));
+  const complete = progress?.parts.every((p) =>
+    ["geslaagd", "actueel", "overgeslagen"].includes(results[p]?.outcome ?? ""));
   const allBlocked = PARTS.every((p) => !!blocked(p));
   // De laadregel: tijdens een (her)lezing en na een leesfout toont de tabel geen opgeslagen stand,
   // alleen de datasets met hun handelingen en de uitkomsten van deze sessie.
@@ -493,12 +510,11 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
       {!local && !error && <Loading>Bedrijfsdata laden…</Loading>}
       {error && <p role="alert">{error}</p>}
       {local && allBlocked && <p>Bevestig eerst een bronidentifier; voor EODHD is ook de API-sleutel nodig.</p>}
-      {/* Alleen na een import in deze sessie: de samenvatting, letterlijk zoals voorheen. */}
-      {handled !== null && <p role="status">Afgehandeld: {handled} van 6</p>}
-      {!busy && handled !== null && <p>{complete ? "De afgesproken import is afgerond." :
+      {progress && <p role="status">Afgehandeld: {progress.handled} van {progress.parts.length}</p>}
+      {!busy && progress && <p>{complete ? "De afgesproken import is afgerond." :
         "De import is niet volledig afgerond; bekijk de uitkomsten per onderdeel."}</p>}
-      {!busy && handled !== null && <p aria-label="Samenvatting import">
-        {PARTS.map((part) => `${part === "esef" ? "ESEF" : part}: ${results[part]?.outcome ?? "niet uitgevoerd"}`).join(" · ")}
+      {!busy && progress && <p aria-label="Samenvatting import">
+        {progress.parts.map((part) => `${part === "esef" ? "ESEF" : part}: ${results[part]?.outcome ?? "niet uitgevoerd"}`).join(" · ")}
       </p>}
       {retry.length > 0 && <button disabled={busy} onClick={() => void run(retry)}>
         Mislukte onderdelen opnieuw proberen: {retry.join(", ")}</button>}
@@ -540,7 +556,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
         })}</tbody>
       </table></div>}
     <div className="card-note">
-      <p>Importeren haalt gegevens op bij EODHD, ESEF en openbare marktbronnen en slaat ze lokaal op. Welke waarden tellen, bepaal je
+      <p>Importeren haalt gegevens op bij EODHD, SEC, ESEF en openbare marktbronnen en slaat ze lokaal op. Welke waarden tellen, bepaal je
         in Bevestiging. <a href="#bevestiging" onClick={() => callbacks.current.onChanged?.()}>Gegevens controleren</a></p>
       <p>{EXPLAIN}</p>
     </div>

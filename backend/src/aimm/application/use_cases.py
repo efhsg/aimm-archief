@@ -87,6 +87,7 @@ from aimm.evidence.contracts import (
     REPORT_MAX_AGE,
     REPORT_SEARCH_MAX_CANDIDATES,
     REPORT_SEARCH_REASON_MAX_LENGTH,
+    SEC_COMPANYFACTS_URL,
     Choice,
     ChoiceInput,
     CombinationKey,
@@ -128,6 +129,8 @@ from aimm.evidence.contracts import (
     PassageNotFoundError,
     PassageSearch,
     PreparedDocument,
+    ProviderRequest,
+    ProviderResponse,
     ReportCandidate,
     ReportCandidateOutcome,
     ReportCandidateResult,
@@ -543,6 +546,43 @@ def import_exchange_rate(  # noqa: PLR0913 — de afhankelijkheden blijven expli
             return evidence.record_import(target, request, response)
 
 
+def import_sec_facts(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    lock: ImportLock,
+    fetch: Callable[[ProviderRequest], ProviderResponse],
+    *,
+    security_id: UUID,
+    now: datetime,
+) -> ImportResult | None:
+    """Lees de CIK uit fundamentals en haal één Company Facts-levering op onder het importslot."""
+    security = get_security(open_securities, security_id)
+    listings = _source_listings(security, now, strict=False)
+    if listings.eodhd is None:
+        return None
+    with lock():
+        with open_evidence() as evidence:
+            cik = evidence.sec_cik(listings)
+        if cik is None:
+            return None
+        target = ImportTarget(listings.eodhd, cik, listings.currency or "")
+        request = ProviderRequest(
+            "sec",
+            cik,
+            SEC_COMPANYFACTS_URL.format(cik=cik),
+            None,
+            {},
+            None,
+            None,
+        )
+        response = fetch(request)
+        with open_evidence() as evidence:
+            record = evidence.record_import(target, request, response)
+            return ImportResult(
+                record, evidence.status(target.listing_id, "sec", now, provider_code=cik)
+            )
+
+
 def renormalize_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
@@ -677,7 +717,12 @@ def company_data(
     with open_securities() as securities:
         security = securities.get_security(security_id)
     with open_evidence() as evidence:
-        return evidence.statuses([listing.id for listing in security.listings], now)
+        statuses = evidence.statuses([listing.id for listing in security.listings], now)
+        listings = _source_listings(security, now, strict=False)
+        cik = evidence.sec_cik(listings)
+        if listings.eodhd is not None and cik is not None:
+            statuses.append(evidence.status(listings.eodhd, "sec", now, provider_code=cik))
+        return statuses
 
 
 def company_dataset(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet

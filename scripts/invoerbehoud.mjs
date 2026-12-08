@@ -464,6 +464,9 @@ async function listingChoice(page) {
         await releaseAsml.promise;
         asmlImporting = false;
       }
+      if (part === "sec") return route.fulfill({ json: id === asmlId
+        ? { status: status(part, id), message: "geen 10-K" }
+        : { status: null, message: "geen CIK" } });
       if (part === "esef") return route.fulfill({ json: { message: null, outcomes: [{
         report: { source_id: "1", period_end: today, registered_at: now, location: "https://example.test/1",
           data_location: null, error_count: null },
@@ -593,7 +596,8 @@ async function listingChoice(page) {
   const step = (number) => setup.locator(`#setup-step-${number}`);
   await expect(step(3)).toContainText("nu", timeout);
   await expect(setup.getByText(`${company} · LEI ${lei} · op VBF XFRA`)).toBeVisible(timeout);
-  await expect.poll(() => imports, timeout).toEqual([...datasets, "esef", "markt"]);
+  await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "esef", "markt"]);
+  await expect(setup.getByText("SEC-feiten overgeslagen · geen CIK")).toBeVisible(timeout);
   const europeanDossier = structuredClone(dossier);
   expect(establishments).toEqual(["NL0000000016"]);
   expect(saves).toEqual(["XFRA"]);
@@ -614,7 +618,7 @@ async function listingChoice(page) {
   await expect(step(3)).toContainText("nu", timeout);
   await expect(step(1)).toContainText("klaar", timeout);
   await expect(setup.getByText(/^Zonder ESEF: AIMM gebruikt/)).toBeVisible(timeout);
-  await expect.poll(() => imports, timeout).toEqual([...datasets, "markt"]);
+  await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "markt"]);
   expect(establishments).toEqual(["NL0000000016", "US0000000002"]);
   expect(saves).toEqual(["XFRA", "VBHY.US", "XNAS"]);
 
@@ -642,7 +646,7 @@ async function listingChoice(page) {
   await setup.getByRole("button", { name: "Geen van deze: verder zonder ESEF" }).click();
   await expect(step(1)).toContainText("onvolledig", timeout);
   await expect(step(3)).toContainText("nu", timeout);
-  await expect.poll(() => imports, timeout).toEqual([...datasets, "markt"]);
+  await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "markt"]);
   await expect(todo.getByText("Geen ESEF-identifier:", { exact: false })).toHaveCount(0);
 
   dossier.without_esef_on = null;
@@ -672,9 +676,18 @@ async function listingChoice(page) {
     expect(microsoftConflicts.every((path) => path === `/api/v1/securities/${microsoftId}/imports/eodhd/eod`)).toBe(true);
     expect(microsoftImports).toEqual([]);
     releaseAsml.resolve();
-    await expect.poll(() => microsoftImports, timeout).toEqual([...datasets, "markt"]);
+    await expect.poll(() => microsoftImports, timeout).toEqual([...datasets, "sec", "markt"]);
     await expect(microsoftSetup.locator("#setup-step-3")).toContainText("nu", timeout);
-    await expect.poll(() => asmlImports, timeout).toEqual([...datasets, "esef", "markt"]);
+    await expect.poll(() => asmlImports, timeout).toEqual([...datasets, "sec", "esef", "markt"]);
+    await page.getByRole("navigation", { name: "Onderdelen van het dossier" })
+      .getByRole("link", { name: /^Bedrijfsdata/ }).click();
+    const companyData = page.getByRole("region", { name: "Bedrijfsdata", exact: true });
+    const requested = [...datasets, "sec", "esef", "markt"];
+    await companyData.getByRole("button", { name: "Alle bedrijfsdata importeren" }).click();
+    await expect.poll(() => asmlImports, timeout).toEqual([...requested, ...requested]);
+    await expect(companyData.getByText("Afgehandeld: 7 van 7", { exact: true })).toBeVisible(timeout);
+    await expect(companyData.getByText("overgeslagen · geen 10-K", { exact: true })).toBeVisible(timeout);
+    await expect(companyData.getByText("De afgesproken import is afgerond.", { exact: true })).toBeVisible(timeout);
     console.log("GESLAAGD ASML en Microsoft: Microsoft wacht tijdens ASML ESEF en importeert daarna automatisch zonder ESEF");
   } finally {
     releaseAsml.resolve();

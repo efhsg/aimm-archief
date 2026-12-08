@@ -93,6 +93,7 @@ from aimm.evidence.completeness import (
     choosable,
     confirm,
     current_choices,
+    eodhd_period_links,
     in_calculation_currency,
     is_stock,
     open_requirements,
@@ -129,6 +130,7 @@ from aimm.evidence.contracts import (
     REPORT_SEARCH_REASON_MAX_LENGTH,
     SEARCH_QUERY_MAX_LENGTH,
     SEARCH_QUERY_MIN_LENGTH,
+    SEC_NORMALIZATION_VERSION,
     SOURCE_RULE,
     CalculationCurrency,
     CapitalAction,
@@ -138,6 +140,7 @@ from aimm.evidence.contracts import (
     CloseRange,
     ClosingPrice,
     CombinationKey,
+    CompanyDataset,
     CompletenessInput,
     Concept,
     Confirmation,
@@ -164,6 +167,7 @@ from aimm.evidence.contracts import (
     DocumentSourceType,
     DocumentUpload,
     DocumentUse,
+    EodhdDataset,
     ExchangeRate,
     ExtractedText,
     ExtractionStatus,
@@ -270,6 +274,8 @@ from aimm.evidence.normalization import (
     parse_payload,
     quarter_balance_keys,
     quote_subunit,
+    sec_filings,
+    sec_financials,
 )
 from aimm.lokale_tijd import LOKALE_ZONE
 
@@ -749,7 +755,7 @@ class _DocumentText(Protocol):
         ...
 
 
-def provider_request(dataset: StoredDataset, code: str, today: date) -> ProviderRequest:
+def provider_request(dataset: EodhdDataset, code: str, today: date) -> ProviderRequest:
     """Het begrensde request per dataset: koersen vijf jaar, dividenden vanaf 2016."""
     if dataset in ("eod", FX_DATASET):
         # Een wisselkoers heeft dezelfde vorm en hetzelfde venster als de koersen.
@@ -1392,7 +1398,12 @@ def _disputed(
     )
 
 
-_SOURCE_NAMES: dict[SourceKind, str] = {"esef": "ESEF", "eodhd": "EODHD", "document": "document"}
+_SOURCE_NAMES: dict[SourceKind, str] = {
+    "esef": "ESEF",
+    "sec": "SEC",
+    "eodhd": "EODHD",
+    "document": "document",
+}
 
 
 def _chosen(
@@ -2499,12 +2510,15 @@ class Evidence:
     def sec_cik(self, listings: SourceListings) -> str | None:
         """De SEC-CIK (`General.CIK`) uit de laatst geïmporteerde EODHD-fundamentals; alleen
         lokaal lezen, None zonder levering of CIK."""
-        record = self._fundamentals_import(listings)
+        return self._fundamentals_cik(self._fundamentals_import(listings))
+
+    def _fundamentals_cik(self, record: ImportRecord | None) -> str | None:
         if record is None or record.delivery_id is None:
             return None
         general = json.loads(self._store.delivery_payload(record.delivery_id)).get("General")
         cik = general.get("CIK") if isinstance(general, dict) else None
-        return str(cik) if isinstance(cik, (str, int)) and str(cik).isdigit() else None
+        code = str(cik)
+        return code.zfill(10) if re.fullmatch(r"[0-9]{1,10}", code) and int(code) else None
 
     def market_source_passage(
         self, security_id: UUID, document_id: UUID, proof: MarketProof, value: str
@@ -2755,7 +2769,8 @@ class Evidence:
         choices = tuple(self._store.choices(company_id))
         esef, fundamentals, eodhd_years, calendar = self._fiscal_inputs(listings)
         filing_ends = {} if esef is None else _filing_ends(esef)
-        values = tuple(self._source_values(esef, fundamentals))
+        available = self._source_values(esef, fundamentals)
+        values = tuple(available + self._sec_values(fundamentals, eodhd_years, calendar, available))
         calculation = self._calculation(esef, calendar, eodhd_years, day or now.date())
         checks, esef_debt = self._filing_evidence(esef)
         confirmation = confirm(
@@ -2928,6 +2943,47 @@ class Evidence:
                 for financial in facts.financials
             ]
         return values
+
+    def _sec_values(
+        self,
+        fundamentals: ImportRecord | None,
+        eodhd_years: Mapping[date, str | None],
+        calendar: tuple[FiscalPeriod, ...],
+        available: list[SourceValue],
+    ) -> list[SourceValue]:
+        if fundamentals is None:
+            return []
+        latest = self._store.last_import(fundamentals.listing_id, "sec", successful=True)
+        if (
+            latest is None
+            or latest.delivery_id is None
+            or not latest.fact_count
+            or latest.provider_code != self._fundamentals_cik(fundamentals)
+        ):
+            return []
+        filings = sec_filings(self._store.delivery_payload(latest.delivery_id))
+        links = {
+            link.period: link.provider_key
+            for link in eodhd_period_links(calendar, {("boekjaar", end) for end in eodhd_years})
+        }
+        eodhd = {
+            (v.observation.provider_key, v.observation.concept)
+            for v in available
+            if v.source == "eodhd" and v.observation.period_kind == "boekjaar"
+        }
+        esef = {
+            (v.observation.period_start, v.observation.provider_key, v.observation.concept)
+            for v in available
+            if v.source == "esef"
+        }
+        return [
+            SourceValue("sec", str(latest.delivery_id), fact)
+            for year in calendar
+            if (end := links.get(year.period)) is not None
+            for fact in sec_financials(filings, year, end, eodhd_years[end])
+            if (end, fact.concept) not in eodhd
+            and (fact.period_start, fact.provider_key, fact.concept) not in esef
+        ]
 
     def choices(self, company_id: UUID) -> tuple[Choice, ...]:
         """Alle keuzes van de onderneming, ook ingetrokken, oudste eerst."""
@@ -3939,9 +3995,20 @@ class Evidence:
             security_id, passage_term(raw_term), PASSAGE_HIT_LIMIT, document_ids
         )
 
-    def status(self, listing_id: UUID, dataset: Dataset, now: datetime) -> DatasetStatus:
-        success = self._store.last_import(listing_id, dataset, successful=True)
-        latest = self._store.last_import(listing_id, dataset, successful=False)
+    def status(
+        self,
+        listing_id: UUID,
+        dataset: CompanyDataset,
+        now: datetime,
+        *,
+        provider_code: str | None = None,
+    ) -> DatasetStatus:
+        success = self._store.last_import(
+            listing_id, dataset, successful=True, provider_code=provider_code
+        )
+        latest = self._store.last_import(
+            listing_id, dataset, successful=False, provider_code=provider_code
+        )
         failure = latest if latest is not None and latest.outcome == "failed" else None
         if success is None:
             return DatasetStatus(listing_id, dataset, "missing", None, None, failure)
@@ -3949,7 +4016,7 @@ class Evidence:
         freshness: Freshness = "current" if now < until else "stale"
         start, end = (
             (None, None)
-            if success.delivery_id is None
+            if success.delivery_id is None or dataset == "sec"
             else self._store.observed_range(
                 success.delivery_id, dataset, success.normalization_version or NORMALIZATION_VERSION
             )
@@ -3985,7 +4052,7 @@ class Evidence:
         )
 
     def plan_import(
-        self, target: ImportTarget, dataset: StoredDataset, *, force: bool, now: datetime
+        self, target: ImportTarget, dataset: EodhdDataset, *, force: bool, now: datetime
     ) -> ProviderRequest | None:
         """Het request voor deze import; None als de dataset actueel is en `force` ontbreekt."""
         if (
@@ -4006,6 +4073,7 @@ class Evidence:
         mislukte levering laat de actuele dataset staan.
         """
         dataset = request.dataset
+        provider = "sec" if dataset == "sec" else PROVIDER
         delivery_id: UUID | None = None
         content_hash: str | None = None
         outcome: ImportOutcome = "failed"
@@ -4017,7 +4085,7 @@ class Evidence:
         else:
             content_hash = hashlib.sha256(response.body).hexdigest()
             delivery_id = self._store.find_delivery(
-                target.listing_id, dataset, content_hash, provider=PROVIDER
+                target.listing_id, dataset, content_hash, provider=provider
             )
             if delivery_id is None:
                 delivery_id = uuid4()
@@ -4025,7 +4093,7 @@ class Evidence:
                     delivery_id,
                     target,
                     dataset,
-                    provider=PROVIDER,
+                    provider=provider,
                     content_hash=content_hash,
                     payload_json=_payload_json(response.body),
                     fetched_at=response.fetched_at,
@@ -4034,10 +4102,10 @@ class Evidence:
                 error = error or f"HTTP {response.http_status}"
             else:
                 outcome, error, fact_count = self._publish(target, dataset, delivery_id)
-                version = NORMALIZATION_VERSION
+                version = SEC_NORMALIZATION_VERSION if dataset == "sec" else NORMALIZATION_VERSION
         record = ImportRecord(
             id=uuid4(),
-            provider=PROVIDER,
+            provider=provider,
             listing_id=target.listing_id,
             provider_code=target.code,
             dataset=dataset,
@@ -4059,7 +4127,7 @@ class Evidence:
         self._store.add_import(record)
         return record
 
-    def renormalize(self, target: ImportTarget, dataset: StoredDataset) -> ImportRecord | None:
+    def renormalize(self, target: ImportTarget, dataset: EodhdDataset) -> ImportRecord | None:
         """Normaliseer de actuele levering opnieuw als ze onder een oudere
         `NORMALIZATION_VERSION` gepubliceerd is, uit de opgeslagen payload en zonder
         leveranciersrequest: een importregel met dezelfde levering en ophaaltijd en
@@ -4092,6 +4160,15 @@ class Evidence:
         """Normaliseer uit de opgeslagen payload; feiten alleen voor een nieuwe levering."""
         payload = self._store.delivery_payload(delivery_id)
         try:
+            if dataset == "sec":
+                # De aanvulling hangt af van de actuele jaarsleutels en EODHD-waarden.
+                # Bewaar de ruwe 10-K-feiten en normaliseer die bij het lokale lezen.
+                filings = sec_filings(payload)
+                current = self._store.last_import(target.listing_id, dataset, successful=True)
+                outcome: ImportOutcome = (
+                    "unchanged" if current and current.delivery_id == delivery_id else "published"
+                )
+                return outcome, None, sum(map(len, filings.values()))
             facts = normalize(dataset, payload, target.currency, target.quote_unit)
         except InvalidDeliveryError as invalid:
             return "failed", f"ongeldige levering: {invalid}", 0

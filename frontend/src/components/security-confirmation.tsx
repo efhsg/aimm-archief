@@ -60,7 +60,7 @@ const EMPTY_DRAFT: Draft = {
 };
 
 const SOURCE_LABEL: Record<SourceValueInfo["source"], string> = {
-  esef: "ESEF", eodhd: "EODHD", document: "document",
+  esef: "ESEF", sec: "SEC", eodhd: "EODHD", document: "document",
 };
 
 // De bronnen als kolommen van de tabel, in deze volgorde.
@@ -70,8 +70,8 @@ const CONFIRMATION_GROUPS = [
 ] as const;
 type GroupId = typeof CONFIRMATION_GROUPS[number]["id"];
 
-const SOURCES = ["esef", "eodhd", "document"] as const;
-const COLUMN: Record<SourceValueInfo["source"], string> = { esef: "ESEF", eodhd: "EODHD", document: "Document" };
+const SOURCES = ["esef", "sec", "eodhd", "document"] as const;
+const COLUMN: Record<SourceValueInfo["source"], string> = { ...SOURCE_LABEL, document: "Document" };
 
 // De actie van een regel zonder open blok.
 const ACTION = { choice: "Kiezen", observation: "Waarneming vastleggen", details: "Toelichting" } as const;
@@ -397,6 +397,8 @@ export function SecurityConfirmation({ securityId, identity = "", visit = 0, wit
     const usable = rows.filter((row) => row.usable).length;
     return { ...group, shown, items, visibleKeys, count: `${group.label}: ${usable} van ${rows.length} tellen` };
   });
+  const hasSec = confirmation.rows.some((row) => row.values.some((value) => value.source === "sec"));
+  const columns = SOURCES.filter((source) => source !== "sec" || hasSec);
   const units = new Set(groups.flatMap(({ items }) => items).filter((row) => currentKeys.has(rowKey(row)))
     .flatMap((row) => row.values.map((value) => figure(value).unit)));
   const unit = units.size === 1 ? [...units][0] ?? null : null;
@@ -462,12 +464,12 @@ export function SecurityConfirmation({ securityId, identity = "", visit = 0, wit
               <table className="table table-stack confirmation-table" aria-labelledby={titleId}>
                 <thead><tr>
                   <th scope="col">Begrip</th><th scope="col">Status</th>
-                  {SOURCES.map((source) => <th key={source} scope="col" className="num">{COLUMN[source]}</th>)}
+                  {columns.map((source) => <th key={source} scope="col" className="num">{COLUMN[source]}</th>)}
                   <th scope="col">In snapshot</th><th scope="col"><span className="visually-hidden">Actie</span></th>
                 </tr></thead>
                 <tbody>
                   {items.map((row) => (
-                    <ConfirmationItem key={rowKey(row)} row={row} securityId={securityId} form={form} opened={opened}
+                    <ConfirmationItem key={rowKey(row)} row={row} columns={columns} securityId={securityId} form={form} opened={opened}
                       draft={draft} onDraft={setDraft} saving={saving && (saving.busy || saving.opened === opened) ? saving : null} onRun={run}
                       visible={visibleKeys.has(rowKey(row))} current={currentKeys.has(rowKey(row))}
                       show={display(unit)} withYear={!shown.startsWith("jaar|") || !row.period} onForm={(next) => {
@@ -482,7 +484,8 @@ export function SecurityConfirmation({ securityId, identity = "", visit = 0, wit
             </div>
           </Fragment>;
         })}
-        <p className="card-note">Een eenduidige ESEF-waarde telt automatisch; bij een herpresentatie telt de filing over de laatste verslagperiode. EODHD is daarnaast informatief; zonder ESEF en document telt een EODHD-jaarwaarde automatisch. EODHD-kwartalen van een afgesloten boekjaar tellen automatisch als ze binnen de afronding optellen tot de getelde ESEF- of documentwaarde van het jaar; die jaarsom bewijst het totaal, niet elk kwartaal.</p>
+        <p className="card-note">Een eenduidige ESEF-waarde telt automatisch; bij een herpresentatie telt de filing over de laatste verslagperiode. EODHD is daarnaast informatief; zonder ESEF en document telt een EODHD-jaarwaarde automatisch. EODHD-kwartalen van een afgesloten boekjaar tellen automatisch als ze binnen de afronding optellen tot de getelde ESEF- of documentwaarde van het jaar; die jaarsom bewijst het totaal, niet elk kwartaal.
+          {hasSec && " Een SEC-jaarwaarde zonder andere bron telt automatisch."}</p>
       </>
       {ask && <Question ask={ask} onClose={() => setAsk(null)} />}
     </section>
@@ -491,6 +494,7 @@ export function SecurityConfirmation({ securityId, identity = "", visit = 0, wit
 
 type ItemProps = {
   row: ConfirmationRow; securityId: string; form: Form | null; opened: number; show: Show; withYear: boolean;
+  columns: readonly SourceValueInfo["source"][];
   visible: boolean; current: boolean; draft: Draft; onDraft: (draft: Draft) => void;
   saving: Saving | null; onRun: Run;
   onForm: (form: Form | null) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
@@ -499,7 +503,7 @@ type ItemProps = {
 
 // Eén regel van de tabel, met zijn blok eronder als dat open staat. Op een telefoon is de
 // regel een blok: begrip en status, de bronwaarden onder elkaar, telt en de actie.
-function ConfirmationItem({ row, form, opened, show, withYear, visible, current, onForm, ...rest }: ItemProps) {
+function ConfirmationItem({ row, columns, form, opened, show, withYear, visible, current, onForm, ...rest }: ItemProps) {
   const key = rowKey(row);
   const open = form?.key === key ? form : null;
   const documentValue = row.values.some((value) => value.source === "document");
@@ -511,7 +515,7 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
   const work = row.status === "ontbrekend" || row.choice_needed || row.attention !== null;
   const status = row.choice_needed ? "keuze nodig" : row.status;
   const block = `blok-${key.replace(/[^\w-]/g, "-")}`;
-  const values = SOURCES.flatMap((source) => row.values.filter((value) => value.source === source)
+  const values = columns.flatMap((source) => row.values.filter((value) => value.source === source)
     .map((value) => `${COLUMN[source]} ${show(value)}`));
   // Een afgeleide waarde heeft geen eigen bronwaarde: een nul (esef-leidend-4) meldt geen bron,
   // een afgeleide bruto schuld toont haar waarde met beide bronwaarden en de formule.
@@ -525,7 +529,7 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
         <span className="phone-only phone-badge"> <Badge>{status}</Badge></span>
       </td>
       <td className="phone-hide"><Badge>{status}</Badge></td>
-      {derived !== null ? <td colSpan={SOURCES.length} className="phone-hide">{derived}</td> : SOURCES.map((source) => {
+      {derived !== null ? <td colSpan={columns.length} className="phone-hide">{derived}</td> : columns.map((source) => {
         const shown = row.values.filter((value) => value.source === source).map(show);
         return <td key={source} className="num phone-hide" data-label={COLUMN[source]}>
           {shown.length === 0 ? "—" : shown.join(" / ")}</td>;
@@ -543,7 +547,7 @@ function ConfirmationItem({ row, form, opened, show, withYear, visible, current,
       </td>
     </tr>
     {open && (
-      <tr className="row-block"><td colSpan={7} id={block}>
+      <tr className="row-block"><td colSpan={columns.length + 4} id={block}>
         {!visible && <p role="note">Open blok voor <ConceptLabel concept={row.concept} /> {when(row)}.
           {current ? " Deze regel valt buiten Toon." : " Deze combinatie staat niet meer in de actuele bevestiging. Opslaan kan zodra zij terugkomt."}
           {" "}De invoer blijft bewaard.{" "}
@@ -663,8 +667,8 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
                 </label>
               ))}
             </fieldset>
-            {target?.source === "eodhd" && (
-              <p className="muted">Een gekozen EODHD-waarde telt in een snapshot alleen als een documentwaarde gelijk is.</p>
+            {(target?.source === "eodhd" || target?.source === "sec") && (
+              <p className="muted">Een gekozen {SOURCE_LABEL[target.source]}-waarde telt in een snapshot alleen als een documentwaarde gelijk is.</p>
             )}
             {target?.source === "esef" && (
               <p className="muted">Een gekozen ESEF-waarde telt zonder document alleen als geen ESEF-controle in die
@@ -745,6 +749,8 @@ function RowFacts({ row, form, show, canObserve, onForm, securityId }: {
         <p className="muted">Controleblokkade opgeheven door een documentwaarde: {row.block_lifted}</p>
       )}
       {row.notice && <p className="muted">{row.notice}</p>}
+      {row.values.filter((value) => value.source === "sec").map((value) =>
+        <p key={valueKey(value)} className="muted">SEC · {value.source_path}</p>)}
       {row.checks.length > 0 && (
         <ul className="muted">{row.checks.map((check) => (
           <li key={`${check.report_id}|${check.currency}`}>Controle {checkLine(check)}</li>

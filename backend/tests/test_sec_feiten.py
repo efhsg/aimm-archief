@@ -1,0 +1,133 @@
+"""10-K-selectie en bewijs voor afwezige posten uit een ingekorte Company Facts-levering."""
+
+import json
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from aimm.evidence.contracts import FiscalPeriod
+from aimm.evidence.normalization import sec_filings, sec_financials
+
+PRETAX = (
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterest"
+    "AndIncomeLossFromEquityMethodInvestments"
+)
+PRETAX_ALT = (
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"
+)
+ACCESSION = "0000798354-26-000009"
+PREVIOUS_ACCESSION = "0000798354-25-000010"
+LEASE_SCHEDULE = "FinanceLeaseLiabilityPaymentsDueNextTwelveMonths"
+YEAR = FiscalPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31), "EODHD: 2025-12-31")
+
+
+def fact(value: int, **overrides: object) -> dict[str, object]:
+    return {
+        "end": "2025-12-31",
+        "accn": ACCESSION,
+        "form": "10-K",
+        "filed": "2026-02-17",
+        "val": value,
+    } | overrides
+
+
+def previous_fact(value: int, **overrides: object) -> dict[str, object]:
+    return fact(value, end="2024-12-31", accn=PREVIOUS_ACCESSION, filed="2025-02-20") | overrides
+
+
+def companyfacts(**tags: list[dict[str, object]]) -> str:
+    return json.dumps(
+        {"facts": {"us-gaap": {tag: {"units": {"USD": rows}} for tag, rows in tags.items()}}}
+    )
+
+
+def test_nieuwste_10k_en_eerste_passende_tag_tellen() -> None:
+    payload = companyfacts(**{
+        PRETAX: [
+            fact(1, start="2025-01-01", filed="2026-01-01", accn="ouder"),
+            fact(2, start="2025-01-01", filed="2026-03-01", accn="amendement", form="10-K/A"),
+            fact(3, start="2025-01-09", end="2026-01-08", filed="2026-04-01", accn="buiten marge"),
+            fact(4, start="2025-10-01", filed="2026-05-01", accn="kwartaal"),
+            fact(5, start="2025-01-01", filed="2026-06-01", accn="segment",
+                 dimensions={"regio": "VS"}),
+            fact(4_264_000_000, start="2025-01-04", end="2026-01-03"),
+        ],
+        PRETAX_ALT: [fact(6, start="2025-01-01")],
+    })  # fmt: skip
+
+    values = {
+        row.concept: row for row in sec_financials(sec_filings(payload), YEAR, YEAR.end, "USD")
+    }
+
+    pretax = values["resultaat_voor_belasting"]
+    assert pretax.value == Decimal(4_264_000_000)
+    assert (pretax.period_start, pretax.provider_key) == (YEAR.start, YEAR.end)
+    assert pretax.report_id == ACCESSION and PRETAX in pretax.source_path
+    assert values["betaalde_rente_buiten_cfo"].value == 0
+
+
+@pytest.mark.parametrize(
+    ("tags", "expected"),
+    [
+        ({}, {"voorraden": 0, "kortlopende_beleggingen": 0, "minderheidsbelangen": 0,
+              "leasebetalingen": 0}),
+        ({"InventoryNet": [fact(15)], "MarketableSecuritiesCurrent": [fact(7)],
+          "MinorityInterest": [fact(17)],
+          "FinanceLeasePrincipalPayments": [fact(5, start="2025-01-01")]},
+         {"voorraden": 15, "kortlopende_beleggingen": 7, "minderheidsbelangen": 17,
+          "leasebetalingen": 5, "leaseaflossingen": 5}),
+        ({"InventoryFinishedGoods": [fact(15)], "OtherSecuritiesCurrent": [fact(7)],
+          "NoncontrollingInterestInEquity": [fact(17)], "FinanceLeaseLiability": [fact(5)]},
+         {}),
+    ],
+)  # fmt: skip
+def test_ongemapt_bewijs_van_aanwezigheid_blokkeert_een_nul(
+    tags: dict[str, list[dict[str, object]]],
+    expected: dict[str, int],
+) -> None:
+    payload = companyfacts(Assets=[fact(100), fact(10, end="2024-12-31")], **tags)
+    rows = sec_financials(sec_filings(payload), YEAR, YEAR.end, "USD")
+
+    assert {row.concept: row.value for row in rows} == expected | {"betaalde_rente_buiten_cfo": 0}
+    assert all(f"10-K {ACCESSION}" in row.source_path for row in rows)
+
+
+def test_geen_10k_geeft_geen_bewezen_nul() -> None:
+    payload = companyfacts(Assets=[fact(100, form="20-F"), fact(100, form="10-K/A")])
+    assert sec_financials(sec_filings(payload), YEAR, YEAR.end, "USD") == ()
+
+
+@pytest.mark.parametrize("schedule", [345_000_000, None], ids=["met-plan", "zonder-plan"])
+def test_leaseafleiding_gebruikt_alleen_het_plan_uit_de_vorige_10k(schedule: int | None) -> None:
+    planned = [
+        fact(999, end="2024-12-31"),  # vergelijkend feit uit de 10-K van het doeljaar
+        previous_fact(888, end="2024-12-23"),  # buiten de balansdatummarge
+        previous_fact(777, start="2024-01-01"),  # geen balansfeit
+    ]
+    if schedule is not None:
+        planned.append(previous_fact(schedule))
+    payload = companyfacts(
+        Assets=[previous_fact(100)],
+        FinanceLeaseLiability=[fact(1_000)],
+        FinanceLeasePrincipalPayments=[fact(-1, start="2025-01-01")],
+        **{LEASE_SCHEDULE: planned},
+    )
+
+    values = sec_financials(sec_filings(payload), YEAR, YEAR.end, "USD")
+
+    leases = {
+        row.concept: row for row in values if row.concept in ("leasebetalingen", "leaseaflossingen")
+    }
+    if schedule is None:
+        assert not leases
+        return
+    assert leases.keys() == {"leasebetalingen", "leaseaflossingen"}
+    for row in leases.values():
+        assert (row.value, row.currency) == (Decimal(schedule), "USD")
+        assert (row.period_start, row.provider_key) == (YEAR.start, YEAR.end)
+        assert row.report_id == PREVIOUS_ACCESSION
+        assert row.source_path == (
+            f"10-K {PREVIOUS_ACCESSION} · us-gaap:{LEASE_SCHEDULE} · "
+            "2024-12-31 · toen geplande betalingen"
+        )

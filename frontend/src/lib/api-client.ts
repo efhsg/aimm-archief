@@ -523,7 +523,7 @@ export async function requestRestore(name: string, signal: AbortSignal): Promise
   return requestBackupJob(`/api/v1/backups/${encodeURIComponent(name)}/restore`, signal);
 }
 
-const DATASETS: readonly DatasetStatus["dataset"][] = ["eod", "div", "splits", "fundamentals"];
+const DATASETS: readonly DatasetStatus["dataset"][] = ["eod", "div", "splits", "fundamentals", "sec"];
 const FRESHNESS: readonly DatasetStatus["freshness"][] = ["current", "stale", "missing"];
 const OUTCOMES: readonly ImportRecord["outcome"][] = ["published", "unchanged", "failed"];
 
@@ -949,7 +949,7 @@ export async function downloadDocument(
 // komen van de API; waarden blijven decimale tekst. Alleen lokale gegevens: geen
 // leverancier of register.
 
-const SOURCES: readonly SourceValueInfo["source"][] = ["esef", "eodhd", "document"];
+const SOURCES: readonly SourceValueInfo["source"][] = ["esef", "sec", "eodhd", "document"];
 const UNITS: readonly SourceValueInfo["unit"][] = ["bedrag", "aantal", "fractie", "verhouding"];
 const PERIOD_KINDS: readonly ReportingPeriod["kind"][] = ["boekjaar", "kwartaal", "reeks"];
 const OVERVIEW_STATUSES: readonly ConfirmationRow["status"][] = [
@@ -1594,10 +1594,21 @@ export async function getReports(securityId: string, signal: AbortSignal): Promi
 }
 
 export async function importDataset(
-  securityId: string, dataset: DatasetStatus["dataset"], signal: AbortSignal,
+  securityId: string, dataset: Exclude<DatasetStatus["dataset"], "sec">, signal: AbortSignal,
 ): Promise<DatasetStatus> {
   return parseDatasetStatus(await requestJson(`${securityPath(securityId)}/imports/eodhd/${dataset}`,
     signal, { method: "POST", timeoutMs: 120_000 }));
+}
+
+export async function importSecFacts(
+  securityId: string, signal: AbortSignal,
+): Promise<components["schemas"]["SecFactsImportResponse"]> {
+  const body = record(await requestJson(`${securityPath(securityId)}/imports/sec`,
+    signal, { method: "POST", timeoutMs: 120_000 }));
+  return {
+    status: body.status === null ? null : parseDatasetStatus(body.status),
+    message: body.message === null ? null : pick(["geen CIK", "geen 10-K"] as const, body.message),
+  };
 }
 
 export async function importReports(securityId: string, signal: AbortSignal): Promise<ReportsImport> {

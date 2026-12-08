@@ -28,7 +28,7 @@ type DetailState = { status: "loading"; id: string } | { status: "error"; id: st
   { status: "ready"; snapshot: SnapshotInfo };
 
 const SOURCE_LABEL: Record<SnapshotValueInfo["sources"][number]["source"], string> = {
-  esef: "ESEF", eodhd: "EODHD", document: "document",
+  esef: "ESEF", sec: "SEC", eodhd: "EODHD", document: "document",
 };
 const STATUSES: readonly CombinationInfo["status"][] = ["ontbrekend", "conflicterend", "ongeldig", "beschikbaar"];
 // De eerste bronregel: alleen een bevestigde opname met ESEF is automatisch (geen keuze).
