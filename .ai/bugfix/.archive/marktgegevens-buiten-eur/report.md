@@ -4,7 +4,7 @@
 **Doel:** een aandeel met een andere rekenvaluta dan EUR of USD krijgt marktgegevens, zodat de eerste analyse een
 prijsoordeel geeft. Nu weigert die voor Novo Nordisk (DKK): "Marktgegevens ontbreken: Risicovrije rente,
 Aandelenrisicopremie, Impliciet indexrendement". Dat geldt voor elke valuta, niet alleen DKK.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); KISS en YAGNI (besluit Erwin). Bestaande
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); KISS en YAGNI (besluit Erwin). Bestaande
 mechanismen: `_bronvoorbeeld`, `vraag` en `DEFINITIES` in `backend/src/aimm/application/marktgegevens.py`, de
 marktinvoer in `backend/src/aimm/analytics/marktinvoer.py` en `MARKET_CONCEPTS`. Geen nieuwe bron in code, geen
 nieuwe module, geen nieuw scherm. Specreview 293 review_1 verwerkt.
@@ -92,3 +92,52 @@ Codex niets.
   bestaande assert gebruikt nu de grootte van `MARKET_KEYS` en vergelijkt de sleutels met
   die set. Zo geldt precies één waarneming per marktbegrip. De stapteksten noemen vier
   marktbegrippen.
+
+<!-- promptmanager-loop-run-trace run=359 -->
+### Runspoor looprun #359
+
+Dit runspoor vat het opgeslagen bewijs van looprun #359 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 359
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-359-marktgegevens-buiten-eur` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `2453c845c3d9`, spec `9d4fa23104f1`
+
+#### Release
+
+- Releasecommit: `87cb8da2a4e3`
+- Mergecommit: `92ba65c2695b`
+- Gedeployde commit: `92ba65c2695b`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-invoerbehoud.sh`
+- Testdienst hergebruikt van item #6718 (basis `61ee2a672596`): `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh 61ee2a67259683c697c64d3240b704059c950daf`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `2453c845c3d9`, spec `9d4fa23104f1`
+- Opdracht `sh scripts/verify-invoerbehoud.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `2453c845c3d9`, spec `9d4fa23104f1`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `2ebc19925b17`, spec `9d4fa23104f1`, bevindingen: 3
+  - hoog: Na een geslaagde marktimport hoort Bedrijfsdata alle vier begrippen als actueel te tonen, maar met de nieuwe API-uitkomst van vier geeft de bestaande vergelijking met vijf de status ‘ontbreekt’ en de tekst ‘4 van 5 begrippen’.
+  - hoog: De bestaande Ahold-ketenproef hoort na een geslaagde import de volledige set van vier marktwaarnemingen te accepteren, maar de uitgevoerde assert met precies de vier actuele 'MARKET\_KEYS' geeft 'False' doordat hij nog vijf waarnemingen eist.
+  - middel: Voor Novo Nordisk botst het landentabelvoorbeeld uit punt 3 met punten 2 en 4, omdat de voorgeschreven Deense tabelrij 4,23% ontleent aan de Amerikaanse S&P 500 en dus geen impliciete premie van een DKK-index op dezelfde basis als de Deense rente levert. \[Damodarans tabel en methode\](https://pages.…
+  - Tegelijk met de controles (item #6718): controles green in 56 s, review in 185 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `2453c845c3d9`, spec `9d4fa23104f1`, bevindingen: 1
+  - middel: Bij de bronkeuze voor Novo Nordisk botst punt 3 van het rapport met punten 2 en 4, omdat de voorgeschreven Deense tabelrij 4,23% overneemt van de op de S&P 500 gebaseerde premie voor ontwikkelde markten en daarmee geen impliciete premie levert van een DKK-index op dezelfde basis als de Deense rente…
+  - Tegelijk met de controles (item #6725): controles green in 73 s, review in 76 s
+
+#### Acceptatieproeven
+
+- Versie `87cb8da2a4e3`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-08 04:37:22: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
