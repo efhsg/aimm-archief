@@ -44,8 +44,11 @@ van het rapport; toets aan primaire bronnen en aan je eigen narekening.
     `get_sec_company_financials` alleen als een oudere jaarreeks nodig is (zeer groot);
   - alle aandelen: `get_fundamentals_data` (jaarrekening, `outstandingShares`, `General.CIK`),
     `get_historical_stock_prices`; controleer bij bruto schuld of `shortLongTermDebtTotal` de leases bevat;
-  - marktgegevens op de peildatum: `get_ust_yield_rates` voor de Amerikaanse staatsrente (de laatste dag staat aan
-    het eind: `offset = total − 14`);
+  - rf op de peildatum: de 10-jaars staatsrente in de rekenvaluta. USD: `get_ust_yield_rates` (de laatste dag
+    staat aan het eind: `offset = total − 14`); EUR: de ECB-rendementscurve (AAA, 10 jaar); andere valuta: de
+    centrale bank of het statistiekbureau van het land, via WebFetch;
+  - wisselkoers bij een rekenvaluta die afwijkt van de koersvaluta: `get_historical_stock_prices` op het valutapaar
+    (bijvoorbeeld `DKKUSD.FOREX`) op de koersdatum;
   - EU/EER: het ESEF-jaarverslag (filings.xbrl.org) of het jaarverslag op de IR-site, via WebFetch.
   Rechtstreeks SEC EDGAR vraagt een contactadres in de User-Agent; gebruik dan de EODHD-route.
 - **Bekende punten:** zoek met `grep -i` op ticker, naam, regio, bron (ESEF, SEC, EODHD) en de geraakte begrippen
@@ -60,16 +63,18 @@ van het rapport; toets aan primaire bronnen en aan je eigen narekening.
    of een andere valuta dan de koers is een bekende risicoplek: toets daar periode en valuta extra.
 2. **Feiten (tabel A).** Vergelijk de kerncijfers van het laatste boekjaar met de primaire bron: netto-omzet, EBIT,
    resultaat vóór belasting, nettowinst, operationele kasstroom, capex, betaald dividend, inkoop eigen aandelen,
-   kas, kortlopende beleggingen, bruto schuld inclusief leases en aandelen uitstaand. Noteer elke post die een
-   oordeel kan veranderen maar ontbreekt (bijvoorbeeld langlopende beleggingen in de EV).
+   kas, kortlopende beleggingen, bruto schuld inclusief leases en aandelen uitstaand. Wijkt de rekenvaluta af van de
+   koersvaluta, voeg dan de wisselkoers op de koersdatum toe als dertiende regel. Heeft de onderneming meer
+   aandelenklassen, toets dan of het aantal alle economisch gelijke klassen omvat. Noteer elke post die een oordeel
+   kan veranderen maar ontbreekt (bijvoorbeeld langlopende beleggingen in de EV).
 3. **Aannames (tabel B).** Toets altijd deze tien, uit `omgekeerde_toets.vaste_invoer` en `aannameredenen`:
    rf, ERP, bèta, omzetgroei (basis), EBIT-marge (basis), capex, werkkapitaal, scenariogewichten, verkoopmultiples
    (tegenover `multiples.ev_band` of `kw_band`) en kasbuffer. Toets bij rf en ERP ook de datum tegenover de
    peildatum. Wijs de aanname aan die het advies het meest bepaalt.
 4. **Narekening (tabel C).** Reken na uit de run zelf, niet met een eigen model:
-   - verkoopprijs per scenario uit `horizonbrug` en `verkoopaanname`: (multiple × EBITDA_H − bruto schuld + cash
-     + EV-posten) / aandelen bij EV/EBITDA, of multiple × FCFE_H / aandelen bij P/FCFE; vergelijk met
-     `gekozen_verkoop`;
+   - verkoopprijs per scenario uit `horizonbrug` en `verkoopaanname`: bij EV/EBITDA (multiple × (EBIT_H +
+     afschrijvingen_H) − bruto schuld + cash + kortlopende beleggingen − minderheidsbelangen) / aandelen, bij
+     P/FCFE multiple × FCFE_H / aandelen; vergelijk met `gekozen_verkoop`;
    - multiple bij P0 uit P0, aandelen, schuld, kas, EV-posten en EBITDA van het laatste boekjaar; vergelijk met
      `multiples.bij_p0`;
    - kₑ uit rf + bèta × ERP; vergelijk met `eigenvermogenskosten`;
@@ -89,7 +94,8 @@ van het rapport; toets aan primaire bronnen en aan je eigen narekening.
 Verslag in `artifacts/controle/<ticker>-<peildatum>/verslag.md`, steeds in deze vorm:
 
 1. **Oordeel** in drie zinnen: haalt de analyse doel 1 en doel 2, en hoe betrouwbaar is het advies? Daaronder één
-   regel: `Score feiten x/12 · aannames onderbouwd y/10 · narekening k/m binnen 1% · bevindingen H/M/L a/b/c`.
+   regel: `Score feiten x/n · aannames onderbouwd y/10 · narekening k/m binnen 1% · bevindingen H/M/L a/b/c`
+   (n = 12, of 13 met wisselkoers).
 2. **Tabel A, feiten:** begrip · periode · AIMM · bron · vindplaats · afwijking · geslaagd (≤ 0,5%) of niet.
 3. **Tabel B, aannames:** aanname · waarde · onderbouwing in de run · eigen toets · onderbouwd ja/nee.
 4. **Tabel C, narekening:** grootheid · AIMM · eigen berekening · afwijking · oorzaak bij > 1%.
