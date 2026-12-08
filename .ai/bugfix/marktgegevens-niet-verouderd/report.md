@@ -85,3 +85,42 @@ Snapshot `30c36272` van Apple: `risicovrije_rente` 0,0395 USD, datum 2026-02-01,
 
 - De andere bevindingen uit de Apple-controle (P/FCFE-toets met twee kasdefinities, terminale K/W achter "Boven
   waarde", bruto schuld 2026 zonder leases): eigen todo-items.
+
+## Reparatie
+
+De import gebruikte aanwezigheid als stopcriterium, ook bij het vastleggen onder de marktbegripslock.
+De catalogus bevat nu per marktbegrip de maximale ouderdom in de rekenvaluta. De import vraagt
+ontbrekende en verouderde begrippen op en kan voor een verouderd begrip een nieuwere editie opslaan.
+De selectie blijft de nieuwste bruikbare waarneming op of vóór de peildatum gebruiken. Een nieuw
+snapshot en Activiteit tonen bij een verouderde waarde de publicatiedag en de grens. Bedrijfsdata
+toont de gekozen risicovrije rente met bron en publicatiedag.
+
+`test_usd_rente_vernieuwen_met_behoud_van_snapshotwaarde` controleert de nieuwe zoekvraag bij een
+USD-rente van 50 dagen, het gebruik en de melding zolang een nieuwere bron uitblijft, en het
+overnemen van een nieuwere editie in een volgend snapshot. Bij 20 dagen verwacht de test geen
+zoekvraag. De Apple-proef controleert een nieuwe USD-rente binnen 45 dagen vóór de peildatum met
+bron en vindplaats.
+
+### Datum van de dagrente
+
+De bewijsroute controleerde het brongetal en de omzetting. De datum van de rentewaarneming kwam
+uit het zoekvoorstel. Daardoor kon een oud brongetal onder een recentere datum worden vastgelegd.
+Voor dagrente buiten EUR moeten datum en getal nu samen blijken uit dezelfde gedateerde bronrij
+of uit de bijbehorende datumkolom in dezelfde tabel. De Apple-proef controleert die koppeling
+opnieuw in het opgeslagen brondocument voordat zij de ouderdom toetst.
+
+De bestaande USD-importtest biedt bij 50 dagen hetzelfde oude getal aan met de datum van een
+andere rij. Het oude snapshotgegeven blijft beschikbaar met de melding. Een volgende import
+slaat de rente uit een aantoonbaar nieuwere datumkolom op. De marktselectietest controleert ook
+dat een datumkop alleen voor haar eigen kolom en tabel geldt en dat de publicatiedatum van de
+pagina geen waarnemingsdatum bewijst.
+
+### Datumlabel van FRED
+
+De datumlezer wees een geldige FRED-regel zoals `#2026-12-04| 5.01` af doordat het hekje
+aan het datumlabel vastzat. De datumlezer verwerkt nu één voorloophekje als onderdeel van de
+bronnotatie. Het brongetal moet nog steeds bij de opgegeven datum op dezelfde rij of in de
+juiste datumkolom staan.
+
+De bestaande USD-importtests gebruiken de FRED-notatie voor een geldige regel en voor twee
+regels waarbij het getal uit de oudere rij niet bij de recentere datum hoort.

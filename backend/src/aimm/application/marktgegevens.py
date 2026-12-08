@@ -1,4 +1,4 @@
-"""Importeer ontbrekende marktwaarnemingen met de bestaande bron- en bewijsroute."""
+"""Importeer ontbrekende en verouderde marktwaarnemingen via de bestaande bewijsroute."""
 
 import json
 from contextlib import nullcontext
@@ -144,7 +144,7 @@ def _bronvoorbeeld(valuta: str | None, ontbrekend: tuple[Concept, ...]) -> dict[
 
 
 def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
-    ontbrekend: tuple[Concept, ...],
+    gevraagd: tuple[Concept, ...],
     security: Security,
     listings: SourceListings,
     context: dict[str, str | None],
@@ -153,7 +153,7 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
     afgewezen: dict[str, MarktVoorstel],
 ) -> str:
     return (
-        "Zoek alleen de gevraagde ontbrekende marktbegrippen in openbare PDF-, HTML- of "
+        "Zoek alleen de ontbrekende of verouderde marktbegrippen in openbare PDF-, HTML- of "
         "tekstbronnen met de zoek- en pagina-leestool van de provider. "
         "Zoek elk gevraagd begrip afzonderlijk, ook "
         "met de Engelse vakterm en gerichte zoekvragen naar de bronrij of het citaat. "
@@ -162,6 +162,11 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
         "Kies per begrip de nieuwste editie die uiterlijk op P verscheen, te beginnen bij het "
         "bronvoorbeeld; een oudere publicatie of een andere bron alleen als die geen waarde "
         "uiterlijk P geeft, en noem dan in de reden waarom. "
+        "Geef voor een dagelijkse reeks de meest recente gepubliceerde dagwaarneming op P of "
+        "daarvóór. Voor risicovrije rente buiten EUR is publicatiedag de datum van de "
+        "dagwaarneming. Kies een bron met een rij die met de volledige datum begint en het "
+        "brongetal bevat, of een tabel met de volledige datum als kolomkop, zoals H.15. "
+        "Geef bij die datumkolom het letterlijke rijlabel van de rente als broncontext. "
         "Vraag de zoektool expliciet om de letterlijke passage met het getal of de "
         "exacte rijlabels en kolomkoppen van de gevonden URL; een samenvatting is geen citaat. "
         "Bron en land horen bij de gevraagde valuta; het bronvoorbeeld voldoet daaraan. "
@@ -216,7 +221,7 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
                 "onderneming": security.company_name,
                 "isin": security.isin,
                 "bedrijfscontext": context,
-                "bronvoorbeeld_valuta": _bronvoorbeeld(context.get("rekenvaluta"), ontbrekend),
+                "bronvoorbeeld_valuta": _bronvoorbeeld(context.get("rekenvaluta"), gevraagd),
                 "P_uiterste_publicatiedag": peildatum.isoformat(),
                 "begrippen": [
                     {
@@ -233,7 +238,7 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
                         if c.key in afgewezen
                         else None,
                     }
-                    for c in ontbrekend
+                    for c in gevraagd
                 ],
             },
             ensure_ascii=False,
@@ -248,7 +253,8 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
     concept: Concept,
     peildatum: date,
     listings: SourceListings,
-) -> None:
+    rekenvaluta: str | None,
+) -> bool:
     effect_id = security.id
     if voorstel.publicatiedag > peildatum:
         raise ValueError("Publicatiedag ligt na de peildatum")
@@ -256,9 +262,9 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
     with bronnen.evidence() as evidence:
         if concept.key not in {
             c.key
-            for c in evidence.missing_market_concepts(security.company_id, listings, peildatum)
+            for c in evidence.market_concepts_to_refresh(security.company_id, listings, peildatum)
         }:
-            return
+            return False
     try:
         added = use_cases.add_document_from_url(
             bronnen.securities,
@@ -312,9 +318,17 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
         )
     with bronnen.evidence() as evidence:
         proof = MarketProof(
-            voorstel.brongetal, voorstel.broncontext, voorstel.kolom, voorstel.omzetting
+            voorstel.brongetal,
+            voorstel.broncontext,
+            voorstel.kolom,
+            voorstel.omzetting,
+            voorstel.publicatiedag
+            if concept.key == "risicovrije_rente" and rekenvaluta not in (None, "EUR")
+            else None,
         )
-        passage = evidence.market_source_passage(effect_id, document.id, proof, voorstel.waarde)
+        passage = evidence.market_source_passage(
+            effect_id, document.id, proof, voorstel.waarde, reader=bronnen.reader
+        )
     observation = ObservationInput(
         concept.key,
         voorstel.publicatiedag.isoformat(),
@@ -331,8 +345,11 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
         + proof.conversion.replace("_", " "),
     )
     with bronnen.evidence() as evidence:
-        evidence.record_missing_market_observation(
-            security.company_id, effect_id, observation, datetime.now(UTC), listings, peildatum
+        return (
+            evidence.record_market_update(
+                security.company_id, effect_id, observation, datetime.now(UTC), listings, peildatum
+            )
+            is not None
         )
 
 
@@ -369,14 +386,14 @@ def start(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> tuple[MarktIm
         listings = use_cases._source_listings(security, now, strict=False)
         if listings.eodhd is None:
             raise ValueError("Geen geldige EODHD-identifier")
-        missing = dossier.evidence.missing_market_concepts(
+        gevraagd = dossier.evidence.market_concepts_to_refresh(
             security.company_id, listings, now.date()
         )
         # Bij een valutaverschil haalt elke import de wisselkoers opnieuw op.
         rekenvaluta = dossier.evidence.calculation_currency(listings, now.date()).currency
         verschil = rekenvaluta not in (None, listings.currency)
         taak = MarktImportTaak(
-            effect_id, uuid4(), now, now.date(), "bezig" if missing or verschil else "actueel"
+            effect_id, uuid4(), now, now.date(), "bezig" if gevraagd or verschil else "actueel"
         )
         if dossier.marktimports is None:
             raise ValueError("Importtaakopslag ontbreekt")
@@ -407,7 +424,7 @@ def uitvoer(
 
 
 def _wisselkoers(taak: MarktImportTaak, bronnen: MarktBronnen) -> str | None:
-    """Haal bij een valutaverschil de wisselkoers op, vóór de controle op ontbrekende
+    """Haal bij een valutaverschil de wisselkoers op, vóór de controle op te vernieuwen
     marktbegrippen; de reden als dat mislukt, anders None."""
     try:
         record = use_cases.import_exchange_rate(
@@ -448,20 +465,21 @@ def _begrippen(
         )
         if listings.eodhd is None:
             raise ValueError("Geen geldige EODHD-identifier")
-        ontbrekend = dossier.evidence.missing_market_concepts(security.company_id, listings, day)
-        aantal_voor = len(ontbrekend)
+        gevraagd = dossier.evidence.market_concepts_to_refresh(security.company_id, listings, day)
+        aantal_voor = len(gevraagd)
         context = dossier.evidence.market_company_context(listings.eodhd)
         context["noteringsvaluta"] = listings.currency
         rekenvaluta = dossier.evidence.calculation_currency(listings, day).currency
         context["rekenvaluta"] = rekenvaluta
-    if not ontbrekend:
+    if not gevraagd:
         return replace(taak, status="actueel")
     weigeringen: dict[str, str] = {}
     afgewezen: dict[str, MarktVoorstel] = {}
+    bijgewerkt = False
     for _ in range(3):
         beurt = bronnen.zoeker.read_json(
             MarktUitvoer.model_json_schema(),
-            vraag(ontbrekend, security, listings, context, day, weigeringen, afgewezen),
+            vraag(gevraagd, security, listings, context, day, weigeringen, afgewezen),
         )
         voorstellen: dict[str, MarktVoorstel] = {}
         fout = beurt.reason
@@ -474,41 +492,46 @@ def _begrippen(
                 fout = "Ongeldige JSON voor marktgegevens"
         # Een ander dossier kan tijdens de zoekbeurt gedeelde valutawaarden aanvullen.
         with open_dossier() as dossier:
-            ontbrekend = dossier.evidence.missing_market_concepts(
+            gevraagd = dossier.evidence.market_concepts_to_refresh(
                 security.company_id, listings, day
             )
-        for concept in ontbrekend:
+        for concept in gevraagd:
             voorstel = voorstellen.get(concept.key)
             if fout or voorstel is None:
                 weigeringen[concept.key] = fout or "Geen waarde met bron geleverd"
                 continue
             try:
-                # `ontbrekend` bevat uitsluitend marktbegrippen, dus altijd een lockbereik.
+                # `gevraagd` bevat uitsluitend marktbegrippen, dus altijd een lockbereik.
                 scope = cast(
                     str, market_observation_scope(concept.key, security.company_id, rekenvaluta)
                 )
                 # Van de laatste controle tot en met de commit, buiten de leestransacties.
                 with bronnen.begrip_lock(scope):
-                    _vastleggen(bronnen, security, voorstel, concept, day, listings)
+                    bijgewerkt |= _vastleggen(
+                        bronnen, security, voorstel, concept, day, listings, rekenvaluta
+                    )
             except ValueError as error:
                 weigeringen[concept.key] = str(error)
                 afgewezen[concept.key] = voorstel
         with open_dossier() as dossier:
-            ontbrekend = dossier.evidence.missing_market_concepts(
+            gevraagd = dossier.evidence.market_concepts_to_refresh(
                 security.company_id, listings, day
             )
-        if not ontbrekend:
+        if not gevraagd:
             break
     reden = None
-    if ontbrekend:
+    if gevraagd:
         namen = {concept.key: concept.name for concept in concepts()}
-        reden = "; ".join(f"{namen[c.key]}: {weigeringen[c.key]}" for c in ontbrekend)
+        reden = "; ".join(
+            f"{namen[c.key]}: {weigeringen.get(c.key, 'Geen actuele waarde met bron geleverd')}"
+            for c in gevraagd
+        )
     return replace(
         taak,
         status="geslaagd"
-        if not ontbrekend
+        if not gevraagd
         else "deels mislukt"
-        if len(ontbrekend) < aantal_voor
+        if bijgewerkt or len(gevraagd) < aantal_voor
         else "mislukt",
         reden=reden,
     )

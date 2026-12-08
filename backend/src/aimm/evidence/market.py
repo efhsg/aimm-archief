@@ -1,11 +1,12 @@
-"""Marktwaarden: de nieuwste publicatie op of vóór de peildatum, zonder ouderdomsgrens."""
+"""De nieuwste marktpublicatie op of vóór de peildatum en haar actualiteit."""
 
 import re
+from calendar import monthrange
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
-from aimm.evidence.catalog import MARKET_CONCEPTS
+from aimm.evidence.catalog import MARKET_CONCEPTS, MarketAge
 from aimm.evidence.contracts import (
     InvalidObservationError,
     ManualObservation,
@@ -47,6 +48,64 @@ def supports_market_number(text: str, proof: MarketProof) -> bool:
     return number.search(" ".join(text.split())) is not None
 
 
+def _market_date(label: str) -> date | None:
+    # FRED zet een # vóór het datumlabel van een dagregel.
+    label = " ".join(label.split()).removeprefix("#").lstrip()
+    if len(label) < 8:
+        return None
+    for form in ("%Y-%m-%d", "%Y %b %d", "%b %d, %Y", "%B %d, %Y", "%d %B %Y"):
+        try:
+            return datetime.strptime(label, form).date()
+        except ValueError:
+            continue
+    return None
+
+
+def supports_dated_market_line(text: str, proof: MarketProof) -> bool:
+    """Een losse dagregel bevat alleen een datum en het brongetal."""
+    shown = re.escape(" ".join(proof.source_number.split()))
+    for line in text.splitlines():
+        match = re.fullmatch(r"(.+?)(?:\s*[:|]\s*|\s+)" + shown, " ".join(line.split()))
+        if match and _market_date(match[1]) == proof.observation_date:
+            return True
+    return False
+
+
+def dated_market_table_positions(
+    tables: Iterable[Iterable[tuple[int, tuple[str, ...]]]], proof: MarketProof
+) -> set[int]:
+    """Koppel het getal aan de datum in dezelfde rij of in de kop van zijn eigen kolom."""
+    positions = set()
+    shown = " ".join(proof.source_number.split())
+    context = " ".join(proof.context.split()).casefold()
+    for table in tables:
+        days: tuple[date | None, ...] = ()
+        for position, (label, *cells) in table:
+            row_day = _market_date(label)
+            if row_day is not None:
+                if (
+                    row_day == proof.observation_date
+                    and shown in cells
+                    and not any(_market_date(cell) for cell in cells)
+                ):
+                    positions.add(position)
+                continue
+            header = tuple(_market_date(cell) for cell in cells)
+            if header and all(header):
+                days = header
+            elif (
+                days
+                and label.casefold() == context
+                and len(days) == len(cells)
+                and any(
+                    day == proof.observation_date and cell == shown
+                    for day, cell in zip(days, cells, strict=True)
+                )
+            ):
+                positions.add(position)
+    return positions
+
+
 def select_market(
     observations: Iterable[ManualObservation], reference_date: date
 ) -> tuple[SnapshotValue, ...]:
@@ -80,3 +139,29 @@ def select_market(
         for concept in MARKET_CONCEPTS
         if (observation := selected.get(concept.key)) is not None
     )
+
+
+def _market_cutoff(day: date, age: MarketAge) -> date:
+    count, unit = age
+    if unit == "dagen":
+        return day - timedelta(days=count)
+    year_offset, month = divmod(day.month - 1 - count, 12)
+    year = day.year + year_offset
+    month += 1
+    return date(year, month, min(day.day, monthrange(year, month)[1]))
+
+
+def market_warnings(
+    values: Iterable[SnapshotValue], currency: str | None, day: date
+) -> dict[str, str]:
+    days = {value.concept: value.on_date for value in values}
+    warnings = {}
+    for concept in MARKET_CONCEPTS:
+        published = days.get(concept.key)
+        age = (concept.euro_max_age if currency == "EUR" else None) or concept.max_age
+        if published is not None and published < _market_cutoff(day, age):
+            count, unit = age
+            warnings[concept.key] = (
+                f"Waarneming van {published:%d-%m-%Y} verouderd. Grens {count} {unit}."
+            )
+    return warnings

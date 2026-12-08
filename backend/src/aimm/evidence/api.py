@@ -264,8 +264,16 @@ from aimm.evidence.html_text import (
     charset_parameter,
     html_details,
     html_passages,
+    html_table_rows,
 )
-from aimm.evidence.market import market_source_value, select_market, supports_market_number
+from aimm.evidence.market import (
+    dated_market_table_positions,
+    market_source_value,
+    market_warnings,
+    select_market,
+    supports_dated_market_line,
+    supports_market_number,
+)
 from aimm.evidence.normalization import (
     EsefDebt,
     calculation_currencies,
@@ -1958,6 +1966,19 @@ class DocumentReader:
         items = html_passages(content, document.charset) if html else text_passages(content)
         return ExtractedText(extractor, extractor_version, items)
 
+    def dated_market_positions(
+        self, document: Document, storage_ref: str, proof: MarketProof
+    ) -> set[int]:
+        """Geef de passages met bewezen datum en getal binnen dezelfde HTML-tabel."""
+        if document.media_type != "text/html":
+            return set()
+        try:
+            with self._files.open(storage_ref) as file:
+                tables = html_table_rows(file.read(), document.charset)
+        except DocumentFileUnavailableError:
+            return set()
+        return dated_market_table_positions(tables, proof)
+
 
 @dataclass(frozen=True, slots=True)
 class _Inputs:
@@ -2278,7 +2299,7 @@ class Evidence:
             raise DocumentNotFoundError
         return found[0]
 
-    def record_missing_market_observation(  # noqa: PLR0913, PLR0917 — expliciete broncontext
+    def record_market_update(  # noqa: PLR0913, PLR0917 — expliciete broncontext
         self,
         company_id: UUID,
         security_id: UUID,
@@ -2287,7 +2308,7 @@ class Evidence:
         listings: SourceListings,
         day: date,
     ) -> ManualObservation | None:
-        """Importeer alleen als het begrip nog ontbreekt.
+        """Vul een ontbrekend begrip aan of leg een nieuwere editie van een verouderd begrip vast.
 
         De aanroeper houdt de marktbegripsessielock al vast vanaf de laatste controle
         vóór bronophaling tot na de commit van deze korte transactie.
@@ -2295,8 +2316,15 @@ class Evidence:
         concept = _CONCEPTS.get(observation.concept)
         if concept is None or concept.key not in MARKET_KEYS:
             raise InvalidObservationError("Geen marktbegrip")
-        if concept not in self.missing_market_concepts(company_id, listings, day):
-            return None
+        values, missing, warnings = self.market_values(company_id, listings, day)
+        if concept not in missing:
+            if concept.key not in warnings:
+                return None
+            latest = next(value.on_date for value in values if value.concept == concept.key)
+            if latest is not None and date.fromisoformat(observation.period) <= latest:
+                raise InvalidObservationError(
+                    "Publicatiedag is niet nieuwer dan de bestaande waarneming"
+                )
         return self.record_observation(company_id, security_id, observation, now, listings)
 
     def record_observation(
@@ -2547,6 +2575,12 @@ class Evidence:
         """Ontbrekende marktbegrippen volgens precies de snapshotselectie op P."""
         return self.market_values(company_id, listings, day)[1]
 
+    def market_concepts_to_refresh(
+        self, company_id: UUID, listings: SourceListings, day: date
+    ) -> tuple[Concept, ...]:
+        _, missing, warnings = self.market_values(company_id, listings, day)
+        return tuple(c for c in MARKET_CONCEPTS if c in missing or c.key in warnings)
+
     def missing_snapshot_market_concepts(self, snapshot: Snapshot) -> tuple[Concept, ...]:
         """Lees uitsluitend de onveranderlijke marktselectie van dit snapshot."""
         present = {value.concept for value in snapshot.values}
@@ -2580,7 +2614,13 @@ class Evidence:
         return code.zfill(10) if re.fullmatch(r"[0-9]{1,10}", code) and int(code) else None
 
     def market_source_passage(
-        self, security_id: UUID, document_id: UUID, proof: MarketProof, value: str
+        self,
+        security_id: UUID,
+        document_id: UUID,
+        proof: MarketProof,
+        value: str,
+        *,
+        reader: DocumentReader | None = None,
     ) -> DocumentPassage:
         """De eerste passage met het brongetal, als de waarde het brongetal na omzetting is."""
         try:
@@ -2589,10 +2629,21 @@ class Evidence:
             raise InvalidObservationError("Ongeldige marktwaarde") from None
         if not expected.is_finite() or market_source_value(proof) != expected:
             raise InvalidObservationError("Waarde komt niet overeen met brongetal en omzetting")
-        self.extraction_source(security_id, document_id)
+        document, storage_ref = self.extraction_source(security_id, document_id)
+        passages = self._store.passages(document_id)
+        if proof.observation_date is not None:
+            in_table = (
+                reader.dated_market_positions(document, storage_ref, proof)
+                if reader is not None
+                else set()
+            )
+            for position, text in enumerate(passages, 1):
+                if position in in_table or supports_dated_market_line(text, proof):
+                    return DocumentPassage(document_id, position, text)
+            raise InvalidObservationError("Geen bronrij met het brongetal op de publicatiedag")
         candidates = [
             DocumentPassage(document_id, position, text)
-            for position, text in enumerate(self._store.passages(document_id), 1)
+            for position, text in enumerate(passages, 1)
             if supports_market_number(text, proof)
         ]
         if candidates:
@@ -3213,6 +3264,17 @@ class Evidence:
             ),
             self._obligations,
         )
+        warnings = market_warnings(selected, calculation.currency, reference_date)
+        if warnings:
+            completeness = replace(
+                completeness,
+                combinations=tuple(
+                    replace(row, reasons=(warnings[row.concept],))
+                    if row.status == "beschikbaar" and row.concept in warnings
+                    else row
+                    for row in completeness.combinations
+                ),
+            )
         return self._store.add_snapshot(
             Snapshot(
                 id=uuid4(),
@@ -4168,10 +4230,15 @@ class Evidence:
 
     def market_values(
         self, company_id: UUID, listings: SourceListings, day: date
-    ) -> tuple[tuple[SnapshotValue, ...], tuple[Concept, ...]]:
-        values, missing = self._market_values(company_id, self._market_currency(listings, day), day)
+    ) -> tuple[tuple[SnapshotValue, ...], tuple[Concept, ...], dict[str, str]]:
+        currency = self._market_currency(listings, day)
+        values, missing = self._market_values(company_id, currency, day)
         keys = {item.concept for item in missing}
-        return values, tuple(concept for concept in MARKET_CONCEPTS if concept.key in keys)
+        return (
+            values,
+            tuple(concept for concept in MARKET_CONCEPTS if concept.key in keys),
+            market_warnings(values, currency, day),
+        )
 
     def status(
         self,

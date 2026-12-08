@@ -249,8 +249,8 @@ function facts(local: Local, skipEsef: boolean, sourceListing: string | null,
   };
 }
 
-export function CompanyData({ security, onLocked, onReport, onChanged, onIdentity, start = null }: {
-  security: Security; onLocked: () => void; onReport?: (report: PartReport) => void;
+export function CompanyData({ security, rente, onLocked, onReport, onChanged, onIdentity, start = null }: {
+  security: Security; rente: string | null; onLocked: () => void; onReport?: (report: PartReport) => void;
   onChanged?: () => void; onIdentity?: () => void; start?: ImportRequest | null;
 }) {
   const [local, setLocal] = useState<Local | null>(null);
@@ -562,7 +562,9 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
               {result && <span role="status" className="cell-sub">{result.outcome}
                 {result.reason && <> · {result.reason}</>}</span>}
             </td>
-            <td>{notApplicable ? "Alleen voor noteringen in de EU en de EER" : row?.range ?? ""}</td>
+            <td>{notApplicable ? "Alleen voor noteringen in de EU en de EER" : row?.range ?? ""}
+              {part === "markt" && row && rente && <span className="cell-sub">{rente}</span>}
+            </td>
             <td>{row?.last ? formatDateTime(row.last) : ""}</td>
             <td className="num" data-label="Feiten">{row?.facts == null ? "" : groupDigits(String(row.facts))}</td>
             <td>{row?.until ? formatDate(row.until) : ""}</td>

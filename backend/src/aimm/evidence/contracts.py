@@ -1739,12 +1739,14 @@ class MarketProof:
 
     Bij een HTML-tabel is context het rijlabel en column de exacte kolomkop.
     Anders is context een citaat dat begrip, brongetal en eventuele schijf samen draagt.
+    Bij een dagrente is observation_date de dag die de bron voor het getal moet staven.
     """
 
     source_number: str
     context: str
     column: str | None
     conversion: MarketConversion
+    observation_date: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
