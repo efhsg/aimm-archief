@@ -215,7 +215,7 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
             continue
         text = "Geen getallen" if fout else f"{begrip}: {waarde}"
         if not fout and begrip == "risicovrije_rente" and currency == "USD":
-            text = f"{day - timedelta(days=1)}: {waarde}"
+            text = f"#{day - timedelta(days=1)}| {waarde}"
         web.serve("https://bron.example/" + begrip, f"<h1>Bron</h1><p>{text}</p>".encode())
     zoeker = MarktZoeker()
     runtime.marktbronnen = replace(runtime.marktbronnen, web=web, zoeker=zoeker)
@@ -352,7 +352,7 @@ def test_usd_rente_vernieuwen_met_behoud_van_snapshotwaarde(
     nieuwere_datum = NOW.date() - timedelta(days=1)
     url = "https://bron.example/" + rente
     web = FakeWeb()
-    web.serve(url, f"{publicatiedag} 0.035\n{nieuwere_datum} 0.036".encode(), "text/plain")
+    web.serve(url, f"#{publicatiedag}| 0.035\n#{nieuwere_datum}| 0.036".encode(), "text/plain")
     zoeker = MarktZoeker()
     runtime.marktbronnen = replace(runtime.marktbronnen, web=web, zoeker=zoeker)
     taak = client.post(pad + "/marktimports", headers=_HEADERS).json()

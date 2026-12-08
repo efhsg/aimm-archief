@@ -114,3 +114,13 @@ andere rij. Het oude snapshotgegeven blijft beschikbaar met de melding. Een volg
 slaat de rente uit een aantoonbaar nieuwere datumkolom op. De marktselectietest controleert ook
 dat een datumkop alleen voor haar eigen kolom en tabel geldt en dat de publicatiedatum van de
 pagina geen waarnemingsdatum bewijst.
+
+### Datumlabel van FRED
+
+De datumlezer wees een geldige FRED-regel zoals `#2026-12-04| 5.01` af doordat het hekje
+aan het datumlabel vastzat. De datumlezer verwerkt nu één voorloophekje als onderdeel van de
+bronnotatie. Het brongetal moet nog steeds bij de opgegeven datum op dezelfde rij of in de
+juiste datumkolom staan.
+
+De bestaande USD-importtests gebruiken de FRED-notatie voor een geldige regel en voor twee
+regels waarbij het getal uit de oudere rij niet bij de recentere datum hoort.

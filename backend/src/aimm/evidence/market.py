@@ -49,7 +49,8 @@ def supports_market_number(text: str, proof: MarketProof) -> bool:
 
 
 def _market_date(label: str) -> date | None:
-    label = " ".join(label.split())
+    # FRED zet een # vóór het datumlabel van een dagregel.
+    label = " ".join(label.split()).removeprefix("#").lstrip()
     if len(label) < 8:
         return None
     for form in ("%Y-%m-%d", "%Y %b %d", "%b %d, %Y", "%B %d, %Y", "%d %B %Y"):
