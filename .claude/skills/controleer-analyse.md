@@ -49,6 +49,8 @@ van het rapport; toets aan primaire bronnen en aan je eigen narekening.
     centrale bank of het statistiekbureau van het land, via WebFetch;
   - wisselkoers bij een rekenvaluta die afwijkt van de koersvaluta: `get_historical_stock_prices` op het valutapaar
     (bijvoorbeeld `DKKUSD.FOREX`) op de koersdatum;
+  - ERP en bèta: de bron die de run noemt (`aannameredenen`, snapshotherkomst); buiten EUR Damodarans landentabel
+    (`ctryprem.html`) en `Betas.html`, voor EUR de ValueTrust European Capital Market Study; toets editie en datum;
   - EU/EER: het ESEF-jaarverslag (filings.xbrl.org) of het jaarverslag op de IR-site, via WebFetch.
   Rechtstreeks SEC EDGAR vraagt een contactadres in de User-Agent; gebruik dan de EODHD-route.
 - **Bekende punten:** zoek met `grep -i` op ticker, naam, regio, bron (ESEF, SEC, EODHD) en de geraakte begrippen
@@ -75,8 +77,8 @@ van het rapport; toets aan primaire bronnen en aan je eigen narekening.
    - verkoopprijs per scenario uit `horizonbrug` en `verkoopaanname`: bij EV/EBITDA (multiple × (EBIT_H +
      afschrijvingen_H) − bruto schuld + cash + kortlopende beleggingen − minderheidsbelangen) / aandelen, bij
      P/FCFE multiple × FCFE_H / aandelen; vergelijk met `gekozen_verkoop`;
-   - multiple bij P0 uit P0, aandelen, schuld, kas, EV-posten en EBITDA van het laatste boekjaar; vergelijk met
-     `multiples.bij_p0`;
+   - multiple bij P0: (P0 × aandelen + bruto schuld − kas − kortlopende beleggingen + minderheidsbelangen) /
+     (EBIT + afschrijvingen van het laatste boekjaar); vergelijk met `multiples.bij_p0`;
    - kₑ uit rf + bèta × ERP; vergelijk met `eigenvermogenskosten`;
    - koopgrens = Σ gewicht × koopgrens per scenario; de gewogen IRR is de IRR van de gewogen kasstromen, dus niet
      het gewogen gemiddelde van de scenario-IRR's;
