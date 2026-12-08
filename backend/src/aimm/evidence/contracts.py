@@ -1294,6 +1294,8 @@ class FiscalPeriod:
     start: date
     end: date
     source: str
+    # De oorspronkelijke EODHD-jaarsleutel als de SEC de werkelijke balansdatum levert.
+    eodhd_key: date | None = None
 
     @property
     def period(self) -> ReportingPeriod:

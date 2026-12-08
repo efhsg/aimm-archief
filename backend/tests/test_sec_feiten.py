@@ -1,7 +1,7 @@
 """10-K-selectie en bewijs voor afwezige posten uit een ingekorte Company Facts-levering."""
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -118,10 +118,25 @@ def test_standen_komen_uit_een_10k_met_de_balans() -> None:
     assert "voorraden" not in {row.concept for row in rows}
 
 
-@pytest.mark.parametrize("with_total", [True, False], ids=["onderneming", "alleen-aandelenklasse"])
-def test_aandelenstand_komt_van_de_eigen_balansdatum(with_total: bool) -> None:
+@pytest.mark.parametrize(
+    ("source", "offset", "with_total", "expected"),
+    [
+        ("EODHD", 3, True, True),
+        ("EODHD", 3, False, False),
+        ("EODHD", 7, True, True),
+        ("EODHD", 8, True, False),
+        ("ESEF", 0, True, True),
+        ("ESEF", 3, True, False),
+    ],
+)
+def test_aandelenstand_komt_van_de_eigen_balansdatum(
+    source: str, offset: int, with_total: bool, expected: bool
+) -> None:
     end = date(2024, 1, 28)
-    year = FiscalPeriod("boekjaar", "2024", date(2023, 1, 30), end, f"EODHD: {end}")
+    calendar_end = end + timedelta(days=offset)
+    year = FiscalPeriod(
+        "boekjaar", "2024", date(2023, 1, 30), calendar_end, f"{source}: {calendar_end}"
+    )
     later_end = "2025-01-26"
     own_balance = {"end": str(end), "filed": "2024-02-21"}
     later_balance = {"end": later_end, "accn": ACCESSION, "filed": "2025-02-26"}
@@ -147,10 +162,10 @@ def test_aandelenstand_komt_van_de_eigen_balansdatum(with_total: bool) -> None:
     }
     values = {
         row.concept: row
-        for row in sec_financials(sec_filings(json.dumps(payload)), year, end, "USD")
+        for row in sec_financials(sec_filings(json.dumps(payload)), year, calendar_end, "USD")
     }
 
-    if not with_total:
+    if not expected:
         assert "aandelen_uitstaand" not in values
     else:
         shares = values["aandelen_uitstaand"]

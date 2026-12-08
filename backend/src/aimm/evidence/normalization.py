@@ -665,13 +665,15 @@ def _sec_shares(
     if filing is None:
         return None
     accession, _, balance = filing
+    if year.source.startswith("ESEF:") and balance[0].end != year.end:
+        return None  # ESEF heeft al een werkelijke verslagdatum.
     tag = "CommonStockSharesOutstanding"
     for fact in balance:
         if fact.tag == tag and fact.unit == "shares" and fact.value is not None:
             return FinancialObservation(
                 "aandelen_uitstaand",
                 "boekjaar",
-                year.end,
+                fact.end,
                 fact.value,
                 "aantal",
                 None,

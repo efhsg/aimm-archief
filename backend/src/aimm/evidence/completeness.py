@@ -666,7 +666,8 @@ def eodhd_period_links(
             (kind, key)
             for kind, key in keys
             if kind == p.kind
-            and abs((key - p.end).days) <= (0 if p.source.startswith("EODHD:") else EODHD_KEY_DAYS)
+            and abs((key - (p.eodhd_key or p.end)).days)
+            <= (0 if p.source.startswith("EODHD:") else EODHD_KEY_DAYS)
         ]
         for p in calendar
     }

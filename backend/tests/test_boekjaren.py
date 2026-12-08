@@ -140,6 +140,7 @@ def test_rekenvaluta_uit_beide_eodhd_jaarrijen_op_peildatum(
     result = evidence.calculation_currency(SourceListings(None, uuid4()), day)
 
     assert result == expected
+    store.facts.assert_not_called()
 
 
 def _filing(end: date) -> ReportReference:
