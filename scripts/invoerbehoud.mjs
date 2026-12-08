@@ -692,6 +692,10 @@ async function listingChoice(page) {
   await page.goto(`${base}/aandelen/${securityId}?inrichten=start`);
   await page.waitForURL(`**/aandelen/${securityId}`);
   await expect(step(1)).toContainText("geblokkeerd", timeout);
+  await expect(setup.locator('[aria-current="step"]').getByText(
+    "De EODHD-identifier ontbreekt. Die is alleen bij het aanmaken van een aandeel vast te leggen.",
+    { exact: true },
+  )).toBeVisible(timeout);
   await expect(todo.getByText("Niets vraagt nu een handeling.")).toBeVisible(timeout);
   await expect(todo.getByRole("listitem")).toHaveCount(0);
   expect(establishments).toHaveLength(4);

@@ -103,3 +103,10 @@ hij Novo Nordisk B en ziet Activiteit boven Te doen.
   stappen voor rapportage-identiteit en EODHD-identifier in Inrichten.
 - ESLint, TypeScript, de JavaScript-syntaxiscontrole en `git diff --check` slaagden.
   Deze stap draaide geen gedragstests.
+
+- De browserproef controleerde bij een handmatig dossier zonder EODHD-identifier alleen
+  de badge `geblokkeerd`. De bestaande proef controleert in de actieve stap van Inrichten
+  nu ook dat de gebruiker ziet wat ontbreekt en waar de identifier kan worden vastgelegd.
+  De proef verwacht daarnaast nog steeds een lege kaart Te doen.
+- De JavaScript-syntaxiscontrole, ESLint, de frontend-typecontrole en `git diff --check`
+  eindigden met exitcode 0. Deze stap draaide geen gedragstests.
