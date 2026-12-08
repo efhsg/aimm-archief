@@ -74,6 +74,7 @@ services:
       # Wijzigende browserrequests moeten van deze origin komen (ook de cookiehost).
       AIMM_WEB_ORIGIN: http://${AIMM_HOSTNAME:?}:${AIMM_WEB_PORT:?}
       AIMM_SESSION_DAYS: ${AIMM_SESSION_DAYS:-30}
+      AIMM_LOCAL_TRUST: ${AIMM_LOCAL_TRUST:-}
       # Cijfers uit documenten (ai-providers): de provider (codex of claude, standaard
       # codex), het model van Claude en de Claude-login. Alleen de API krijgt ze; leeg
       # betekent de standaard, of geen Claude-login.

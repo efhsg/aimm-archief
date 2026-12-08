@@ -73,3 +73,17 @@ hostpoort.
   lezen en wijzigen. Dat is aanvaard: zo'n proces kan `.env` ook lezen.
 - Een ongeldige oude cookie (na sleutelrotatie) geeft nog `401` en het ontgrendelscherm; cookie wissen of herladen
   na vergrendelen lost dat op.
+
+## Reparatie
+
+De toegangscontrole vereiste een geldige bearer of sessiecookie, ook voor de eerste aanvraag van de
+aandelenlijst op aimm-dev. Met `AIMM_LOCAL_TRUST=1` volstaan de exacte doorgestuurde host en poort en
+`Sec-Fetch-Site: same-origin` als de bearer en sessiecookie ontbreken. Dezelfde controle op Origin
+en mediatype blijft gelden. De API valideert bij start dat de instelling alleen op een lokale HTTP-origin aanstaat.
+Compose geeft de instelling door aan de API en `scripts/deploy.sh` wist een eventueel geëxporteerde waarde.
+§6 van het implementatieplan beschrijft de instelling.
+
+`test_local_browser_access_requires_its_own_host_and_fetch_site` toetst de GET en JSON-POST op de
+aandelenroute en de weigeringen bij afwijkende headers, ongeldige inloggegevens en uitgeschakelde
+lokale toegang. `test_local_trust_requires_a_local_http_origin` toetst lokale HTTP-origins, weigering
+van externe origins en HTTPS, en de lege instelling. De tests zijn toegevoegd en in deze stap niet uitgevoerd.

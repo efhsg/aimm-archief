@@ -1,20 +1,23 @@
 """Toegangsgrens zonder PostgreSQL: sleutel, cookie en Origin per route; geen geheim in fouten.
 
-Een request dat de toegangscontrole passeert, eindigt hier in 503: de database is
-onbereikbaar. Zo blijkt dat de controle vóór de use-case zit.
+Een request dat de toegangscontrole passeert en de database nodig heeft, eindigt in 503.
+Zo blijkt dat de controle vóór de use-case zit.
 """
 
 from typing import Any
 from urllib.parse import urlencode
 from uuid import uuid4
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import SESSION_COOKIE, build_app
+from aimm.securities.contracts import Security
 
 # Poort 1 op localhost weigert direct: een onbereikbare database zonder wachttijd.
 _UNREACHABLE = Settings(database_url="postgresql+psycopg://aimm:geheim-wachtwoord@127.0.0.1:1/aimm")
@@ -23,9 +26,10 @@ _ORIGIN = "http://aimm-dev.localhost:8504"
 _SECURITIES = "/api/v1/securities"
 
 
-def _app(key: str = _KEY) -> FastAPI:
+def _app(key: str = _KEY, *, local_trust: bool = False) -> FastAPI:
     return build_app(
-        Runtime(_UNREACHABLE), AuthSettings(api_key=SecretStr(key), web_origin=_ORIGIN)
+        Runtime(_UNREACHABLE),
+        AuthSettings(api_key=SecretStr(key), web_origin=_ORIGIN, local_trust=local_trust),
     )
 
 
@@ -127,6 +131,55 @@ def test_every_route_needs_access_and_every_mutation_the_origin_and_media_type()
             body = b"%PDF-1" if media_type else None
             response = session.request(method, path, content=body, headers=headers)
             assert response.status_code == reached, (method, path, media_type)
+
+
+def test_local_browser_access_requires_its_own_host_and_fetch_site(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = TestClient(_app(local_trust=True))
+    security = Security(
+        id=uuid4(),
+        name="Proef",
+        symbol="PROEF",
+        exchange="XAMS",
+        currency="EUR",
+        is_fictitious=True,
+        company_id=uuid4(),
+        company_name="Proef",
+        isin="NL0000000001",
+        share_class="Gewoon",
+        listings=(),
+    )
+    monkeypatch.setattr(use_cases, "list_securities", lambda _: [])
+    monkeypatch.setattr(use_cases, "create_security", lambda *_: security)
+    headers = {
+        "X-Forwarded-Host": _ORIGIN.removeprefix("http://"),
+        "Sec-Fetch-Site": "same-origin",
+    }
+    assert client.get(_SECURITIES, headers=headers).status_code == 200
+    assert _client().get(_SECURITIES, headers=headers).status_code == 401
+    for rejected in (
+        {"X-Forwarded-Host": "evil.localhost:8504"},
+        {"X-Forwarded-Host": "aimm-dev.localhost:8505"},
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Authorization": "Bearer fout"},
+        {"Authorization": "Bearer"},
+        {"Cookie": f"{SESSION_COOKIE}=9999999999.vervalst"},
+    ):
+        assert client.get(_SECURITIES, headers=headers | rejected).status_code == 401
+
+    body: dict[str, object] = {
+        "company_name": security.company_name,
+        "name": security.name,
+        "isin": security.isin,
+        "share_class": security.share_class,
+        "listings": [],
+    }
+    mutation = headers | {"Origin": _ORIGIN}
+    assert client.post(_SECURITIES, json=body, headers=mutation).status_code == 201
+    other_origin = headers | {"Origin": "http://evil.localhost:8504"}
+    assert client.post(_SECURITIES, json=body, headers=other_origin).status_code == 403
+    assert client.post(_SECURITIES, content="{}", headers=mutation).status_code == 415
 
 
 def test_first_analysis_without_body_reaches_the_use_case() -> None:

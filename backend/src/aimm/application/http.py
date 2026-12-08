@@ -10,7 +10,7 @@ from dataclasses import asdict
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, BinaryIO, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from uuid import UUID, uuid4
 
 from fastapi import (
@@ -1236,6 +1236,7 @@ class _Access:
     def __init__(self, auth: AuthSettings) -> None:
         self._key = auth.api_key.get_secret_value()
         self._origin = auth.web_origin
+        self._local_host = urlsplit(auth.web_origin).netloc if auth.local_trust else None
         self._secure = auth.secure_cookie
         self._session_seconds = auth.session_days * 86_400
 
@@ -1253,12 +1254,20 @@ class _Access:
         bearer: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
         session: Annotated[str | None, Depends(_session)],
     ) -> None:
-        """Bearer voor lokale clients, anders de sessiecookie; zonder geldige toegang 401."""
+        """Controleer de bearer, sessiecookie of lokale browsertoegang."""
         if bearer is not None:
             if key_matches(self._key, bearer.credentials):
                 return
             raise _unauthorized()
-        if session is None or not session_token_valid(self._key, session, now=time.time()):
+        if session is None:
+            if (
+                self._local_host is None
+                or request.headers.get("X-Forwarded-Host") != self._local_host
+                or request.headers.get("Sec-Fetch-Site") != "same-origin"
+                or request.headers.get("Authorization", "").partition(" ")[0].lower() == "bearer"
+            ):
+                raise _unauthorized()
+        elif not session_token_valid(self._key, session, now=time.time()):
             raise _unauthorized()
         if request.method not in _SAFE_METHODS:
             # Vergrendelen (POST) en verwijderen (DELETE) hebben geen JSON-body; PATCH wel.
