@@ -163,7 +163,10 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
         "bronvoorbeeld; een oudere publicatie of een andere bron alleen als die geen waarde "
         "uiterlijk P geeft, en noem dan in de reden waarom. "
         "Geef voor een dagelijkse reeks de meest recente gepubliceerde dagwaarneming op P of "
-        "daarvóór. "
+        "daarvóór. Voor risicovrije rente buiten EUR is publicatiedag de datum van de "
+        "dagwaarneming. Kies een bron met een rij die met de volledige datum begint en het "
+        "brongetal bevat, of een tabel met de volledige datum als kolomkop, zoals H.15. "
+        "Geef bij die datumkolom het letterlijke rijlabel van de rente als broncontext. "
         "Vraag de zoektool expliciet om de letterlijke passage met het getal of de "
         "exacte rijlabels en kolomkoppen van de gevonden URL; een samenvatting is geen citaat. "
         "Bron en land horen bij de gevraagde valuta; het bronvoorbeeld voldoet daaraan. "
@@ -250,6 +253,7 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
     concept: Concept,
     peildatum: date,
     listings: SourceListings,
+    rekenvaluta: str | None,
 ) -> bool:
     effect_id = security.id
     if voorstel.publicatiedag > peildatum:
@@ -314,9 +318,17 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
         )
     with bronnen.evidence() as evidence:
         proof = MarketProof(
-            voorstel.brongetal, voorstel.broncontext, voorstel.kolom, voorstel.omzetting
+            voorstel.brongetal,
+            voorstel.broncontext,
+            voorstel.kolom,
+            voorstel.omzetting,
+            voorstel.publicatiedag
+            if concept.key == "risicovrije_rente" and rekenvaluta not in (None, "EUR")
+            else None,
         )
-        passage = evidence.market_source_passage(effect_id, document.id, proof, voorstel.waarde)
+        passage = evidence.market_source_passage(
+            effect_id, document.id, proof, voorstel.waarde, reader=bronnen.reader
+        )
     observation = ObservationInput(
         concept.key,
         voorstel.publicatiedag.isoformat(),
@@ -495,7 +507,9 @@ def _begrippen(
                 )
                 # Van de laatste controle tot en met de commit, buiten de leestransacties.
                 with bronnen.begrip_lock(scope):
-                    bijgewerkt |= _vastleggen(bronnen, security, voorstel, concept, day, listings)
+                    bijgewerkt |= _vastleggen(
+                        bronnen, security, voorstel, concept, day, listings, rekenvaluta
+                    )
             except ValueError as error:
                 weigeringen[concept.key] = str(error)
                 afgewezen[concept.key] = voorstel

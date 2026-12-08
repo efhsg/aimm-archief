@@ -3,7 +3,7 @@
 import re
 from calendar import monthrange
 from collections.abc import Iterable
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from aimm.evidence.catalog import MARKET_CONCEPTS, MarketAge
@@ -46,6 +46,63 @@ def supports_market_number(text: str, proof: MarketProof) -> bool:
     shown = proof.source_number.strip()
     number = re.compile(r"(?<![\w.,])" + re.escape(shown) + r"(?![\w]|[.,]\d)")
     return number.search(" ".join(text.split())) is not None
+
+
+def _market_date(label: str) -> date | None:
+    label = " ".join(label.split())
+    if len(label) < 8:
+        return None
+    for form in ("%Y-%m-%d", "%Y %b %d", "%b %d, %Y", "%B %d, %Y", "%d %B %Y"):
+        try:
+            return datetime.strptime(label, form).date()
+        except ValueError:
+            continue
+    return None
+
+
+def supports_dated_market_line(text: str, proof: MarketProof) -> bool:
+    """Een losse dagregel bevat alleen een datum en het brongetal."""
+    shown = re.escape(" ".join(proof.source_number.split()))
+    for line in text.splitlines():
+        match = re.fullmatch(r"(.+?)(?:\s*[:|]\s*|\s+)" + shown, " ".join(line.split()))
+        if match and _market_date(match[1]) == proof.observation_date:
+            return True
+    return False
+
+
+def dated_market_table_positions(
+    tables: Iterable[Iterable[tuple[int, tuple[str, ...]]]], proof: MarketProof
+) -> set[int]:
+    """Koppel het getal aan de datum in dezelfde rij of in de kop van zijn eigen kolom."""
+    positions = set()
+    shown = " ".join(proof.source_number.split())
+    context = " ".join(proof.context.split()).casefold()
+    for table in tables:
+        days: tuple[date | None, ...] = ()
+        for position, (label, *cells) in table:
+            row_day = _market_date(label)
+            if row_day is not None:
+                if (
+                    row_day == proof.observation_date
+                    and shown in cells
+                    and not any(_market_date(cell) for cell in cells)
+                ):
+                    positions.add(position)
+                continue
+            header = tuple(_market_date(cell) for cell in cells)
+            if header and all(header):
+                days = header
+            elif (
+                days
+                and label.casefold() == context
+                and len(days) == len(cells)
+                and any(
+                    day == proof.observation_date and cell == shown
+                    for day, cell in zip(days, cells, strict=True)
+                )
+            ):
+                positions.add(position)
+    return positions
 
 
 def select_market(

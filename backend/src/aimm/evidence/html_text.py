@@ -144,7 +144,7 @@ def _collapse(text: str) -> str:
 
 
 class _Parser(HTMLParser):
-    def __init__(self) -> None:
+    def __init__(self, *, collect_tables: bool = False) -> None:
         super().__init__(convert_charrefs=True)
         self.passages: list[str] = []
         self.published: list[str] = []
@@ -157,6 +157,9 @@ class _Parser(HTMLParser):
         self._row: list[str] | None = None
         self._cell: list[str] | None = None
         self._nested = 0
+        self._collect_tables = collect_tables
+        self.tables: list[list[tuple[int, tuple[str, ...]]]] = []
+        self._table: list[tuple[int, tuple[str, ...]]] | None = None
 
     def _break(self) -> None:
         passage = _collapse("".join(self._text))
@@ -174,6 +177,8 @@ class _Parser(HTMLParser):
         # Lege cellen houden hun plaats; een rij met alleen lege cellen vervalt.
         if self._row is not None and any(self._row):
             self.passages.append(" | ".join(self._row).strip())
+            if self._table is not None:
+                self._table.append((len(self.passages), tuple(self._row)))
         self._row = None
 
     def _skip(self, tag: str, *, start: bool) -> bool:
@@ -220,7 +225,9 @@ class _Parser(HTMLParser):
             return
         if tag == "tr" or (tag == "table" and not start):
             self._close_row()
-            if tag == "tr" and start:
+            if tag == "table":
+                self._table = None
+            elif start:
                 self._break()
                 self._row = []
         elif tag in _CELLS and start:
@@ -230,6 +237,9 @@ class _Parser(HTMLParser):
             self._cell = []
         elif tag in _BLOCKS or tag == "table":
             self._break()
+            if tag == "table" and self._collect_tables:
+                self._table = []
+                self.tables.append(self._table)
 
     def _in_cell(self, tag: str, *, start: bool) -> None:
         """Binnen een cel: een geneste tabel en blokelementen zijn alleen een spatie;
@@ -275,8 +285,8 @@ class HtmlDetails:
     published_on: date | None
 
 
-def _parse(content: bytes, charset: str | None) -> _Parser:
-    parser = _Parser()
+def _parse(content: bytes, charset: str | None, *, collect_tables: bool = False) -> _Parser:
+    parser = _Parser(collect_tables=collect_tables)
     _feed(parser, _decode(content, charset))
     return parser
 
@@ -284,6 +294,11 @@ def _parse(content: bytes, charset: str | None) -> _Parser:
 def html_passages(content: bytes, charset: str | None) -> tuple[str, ...]:
     """De passages van een HTML-document in volgorde; leeg als de pagina geen tekst heeft."""
     return tuple(_parse(content, charset).passages)
+
+
+def html_table_rows(content: bytes, charset: str | None) -> list[list[tuple[int, tuple[str, ...]]]]:
+    """Bewaar de tabelgrenzen en bestaande passagenummers voor een controle op datumkolom."""
+    return _parse(content, charset, collect_tables=True).tables
 
 
 def _published_on(raw: str) -> date | None:

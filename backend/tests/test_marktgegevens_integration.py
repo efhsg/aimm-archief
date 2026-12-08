@@ -100,7 +100,9 @@ class MarktZoeker:
                         ).isoformat(),
                         "bron_url": "https://bron.example/" + c["begrip"],
                         "brongetal": BRONGETAL[c["begrip"]],
-                        "broncontext": BRONCONTEXT.get(
+                        "broncontext": c["begrip"]
+                        if c["begrip"] == "risicovrije_rente" and c["valuta"] not in (None, "EUR")
+                        else BRONCONTEXT.get(
                             c["begrip"], c["begrip"] + ": " + WAARDEN[c["begrip"]]
                         ),
                         "kolom": "Unlevered beta"
@@ -212,6 +214,8 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
             )
             continue
         text = "Geen getallen" if fout else f"{begrip}: {waarde}"
+        if not fout and begrip == "risicovrije_rente" and currency == "USD":
+            text = f"{day - timedelta(days=1)}: {waarde}"
         web.serve("https://bron.example/" + begrip, f"<h1>Bron</h1><p>{text}</p>".encode())
     zoeker = MarktZoeker()
     runtime.marktbronnen = replace(runtime.marktbronnen, web=web, zoeker=zoeker)
@@ -345,16 +349,17 @@ def test_usd_rente_vernieuwen_met_behoud_van_snapshotwaarde(
         )
         assert response.status_code == 201, response.text
 
-    with patch.object(
-        MarktZoeker, "read_json", return_value=HeadlessReading({"waarden": []})
-    ) as zoek:
-        runtime.marktbronnen = replace(runtime.marktbronnen, zoeker=MarktZoeker())
-        taak = client.post(pad + "/marktimports", headers=_HEADERS).json()
-        assert taak["status"] == ("bezig" if verouderd else "actueel")
-        for beurt in zoek.call_args_list:
-            vraag = json.loads(beurt.args[1].split("\n", 1)[1])
-            assert [c["begrip"] for c in vraag["begrippen"]] == [rente]
-        assert zoek.called == verouderd
+    nieuwere_datum = NOW.date() - timedelta(days=1)
+    url = "https://bron.example/" + rente
+    web = FakeWeb()
+    web.serve(url, f"{publicatiedag} 0.035\n{nieuwere_datum} 0.036".encode(), "text/plain")
+    zoeker = MarktZoeker()
+    runtime.marktbronnen = replace(runtime.marktbronnen, web=web, zoeker=zoeker)
+    taak = client.post(pad + "/marktimports", headers=_HEADERS).json()
+    assert taak["status"] == ("bezig" if verouderd else "actueel")
+    assert bool(zoeker.vragen) == verouderd
+    for vraag in zoeker.vragen:
+        assert [c["begrip"] for c in vraag["begrippen"]] == [rente]
 
     opgeslagen = snapshot(client, effect, NOW.date())
     [waarde] = [v for v in opgeslagen["values"] if v["concept"] == rente]
@@ -368,10 +373,13 @@ def test_usd_rente_vernieuwen_met_behoud_van_snapshotwaarde(
     [markt] = [t for t in activiteit["taken"] if t["soort"] == "Marktgegevens aanvullen"]
     if verouderd:
         assert melding in markt["gevolg"] and "ontbre" not in markt["gevolg"]
-
-        web = FakeWeb()
-        web.serve("https://bron.example/" + rente, b"risicovrije_rente: 0.035", "text/plain")
-        runtime.marktbronnen = replace(runtime.marktbronnen, web=web)
+        assert "Geen bronrij" in markt["reden"]
+        html = (
+            f"<table><tr><th>Instruments</th><th>{publicatiedag:%Y<br>%b<br>%d}</th>"
+            f"<th>{nieuwere_datum:%Y<br>%b<br>%d}</th></tr>"
+            f"<tr><td>{rente}</td><td>0.036</td><td>0.035</td></tr></table>"
+        )
+        web.serve(url, html.encode())
         client.post(pad + "/marktimports", headers=_HEADERS).raise_for_status()
         assert client.get(pad + "/marktimports", headers=_HEADERS).json()["taak"]["status"] == (
             "geslaagd"

@@ -100,3 +100,17 @@ USD-rente van 50 dagen, het gebruik en de melding zolang een nieuwere bron uitbl
 overnemen van een nieuwere editie in een volgend snapshot. Bij 20 dagen verwacht de test geen
 zoekvraag. De Apple-proef controleert een nieuwe USD-rente binnen 45 dagen vóór de peildatum met
 bron en vindplaats.
+
+### Datum van de dagrente
+
+De bewijsroute controleerde het brongetal en de omzetting. De datum van de rentewaarneming kwam
+uit het zoekvoorstel. Daardoor kon een oud brongetal onder een recentere datum worden vastgelegd.
+Voor dagrente buiten EUR moeten datum en getal nu samen blijken uit dezelfde gedateerde bronrij
+of uit de bijbehorende datumkolom in dezelfde tabel. De Apple-proef controleert die koppeling
+opnieuw in het opgeslagen brondocument voordat zij de ouderdom toetst.
+
+De bestaande USD-importtest biedt bij 50 dagen hetzelfde oude getal aan met de datum van een
+andere rij. Het oude snapshotgegeven blijft beschikbaar met de melding. Een volgende import
+slaat de rente uit een aantoonbaar nieuwere datumkolom op. De marktselectietest controleert ook
+dat een datumkop alleen voor haar eigen kolom en tabel geldt en dat de publicatiedatum van de
+pagina geen waarnemingsdatum bewijst.

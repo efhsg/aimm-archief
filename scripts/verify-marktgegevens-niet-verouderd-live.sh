@@ -27,6 +27,11 @@ import os
 import time
 import urllib.request
 from datetime import date
+from uuid import UUID
+
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.evidence.contracts import MarketProof
 
 root = "http://127.0.0.1:8000/api/v1/securities"
 headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
@@ -84,14 +89,29 @@ assert (p - date.fromisoformat(oude_datum)).days > 45, taak
 [bronwaarde] = rij["values"]
 waarneming = bronwaarde["observation"]
 publicatiedag = waarneming["period_end"]
-assert 0 <= (p - date.fromisoformat(publicatiedag)).days <= 45, (taak, waarneming)
 assert rij["usable"] and waarneming["currency"] == "USD" and waarneming["id"] != oud["id"], rij
 
 documentpad = base + "/documents/" + waarneming["document_id"]
 [herkomst, *_] = document(waarneming["document_id"])["origins"]
 assert herkomst["requested_url"] and waarneming["location"], waarneming
 passage = call(documentpad + "/passages/" + str(waarneming["position"]))
-assert passage["text"].strip(), passage
+bewijs = dict(line.split(": ", 1) for line in waarneming["reason"].splitlines()[-4:])
+bron_datum = date.fromisoformat(publicatiedag)
+proof = MarketProof(
+    bewijs["Brongetal"], bewijs["Broncontext"], bewijs["Kolom"] or None,
+    bewijs["Omzetting"].replace(" ", "_"), observation_date=bron_datum,
+)
+runtime = Runtime(load_settings())
+try:
+    with runtime.evidence() as evidence:
+        bevestigd = evidence.market_source_passage(
+            UUID(apple["id"]), UUID(waarneming["document_id"]), proof, waarneming["value"],
+            reader=runtime.document_reader,
+        )
+finally:
+    runtime.dispose()
+assert bevestigd.position == waarneming["position"] and bevestigd.text == passage["text"], waarneming
+assert 0 <= (p - bron_datum).days <= 45, (taak, waarneming)
 [markt] = [t for t in call(base + "/activiteit")["taken"] if t["soort"] == "Marktgegevens aanvullen"]
 assert markt["marktwaarde"]["begrip"] == rente and markt["marktwaarde"]["peildatum"] == publicatiedag, markt
 print("Risicovrije rente", publicatiedag, waarneming["value"], herkomst["requested_url"],

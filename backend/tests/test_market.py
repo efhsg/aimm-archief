@@ -18,10 +18,12 @@ from aimm.evidence.contracts import (
     CalculationCurrency,
     InvalidObservationError,
     ManualObservation,
+    MarketProof,
     ObservationInput,
     SourceListings,
 )
-from aimm.evidence.market import select_market
+from aimm.evidence.html_text import html_table_rows
+from aimm.evidence.market import dated_market_table_positions, select_market
 from aimm.securities.contracts import ProviderIdentifier
 
 P = date(2026, 11, 28)
@@ -113,6 +115,24 @@ def test_selectie_op_publicatiedag_dan_vastlegmoment_en_intrekking() -> None:
     assert value.on_date == date(2026, 11, 19)
     assert value.sources[0].document_id == first.document_id
     assert value.sources[0].reason == first.reason
+
+
+def test_dagrente_hoort_bij_datumkolom_in_dezelfde_tabel() -> None:
+    html = b"""
+    <p>Release date: December 7, 2026</p>
+    <table>
+      <tr><th>Instruments</th><th>2026<br>Dec<br>3</th><th>2026<br>Dec<br>4</th></tr>
+      <tr><td>10-year</td><td>5.01</td><td>5.08</td></tr>
+      <tr><td>10-year</td><td>5.08</td><td>5.01</td></tr>
+    </table>
+    <table><tr><td>10-year</td><td>5.08</td><td>5.01</td></tr></table>
+    """
+    tables = html_table_rows(html, None)
+    proof = MarketProof("5.01", "10-year", "2026 Dec 4", "procent_naar_fractie", date(2026, 12, 4))
+    assert dated_market_table_positions(tables, proof) == {4}
+    assert not dated_market_table_positions(
+        tables, replace(proof, observation_date=date(2026, 12, 7))
+    )
 
 
 @pytest.mark.parametrize(

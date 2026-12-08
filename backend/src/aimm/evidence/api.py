@@ -264,11 +264,14 @@ from aimm.evidence.html_text import (
     charset_parameter,
     html_details,
     html_passages,
+    html_table_rows,
 )
 from aimm.evidence.market import (
+    dated_market_table_positions,
     market_source_value,
     market_warnings,
     select_market,
+    supports_dated_market_line,
     supports_market_number,
 )
 from aimm.evidence.normalization import (
@@ -1963,6 +1966,19 @@ class DocumentReader:
         items = html_passages(content, document.charset) if html else text_passages(content)
         return ExtractedText(extractor, extractor_version, items)
 
+    def dated_market_positions(
+        self, document: Document, storage_ref: str, proof: MarketProof
+    ) -> set[int]:
+        """Geef de passages met bewezen datum en getal binnen dezelfde HTML-tabel."""
+        if document.media_type != "text/html":
+            return set()
+        try:
+            with self._files.open(storage_ref) as file:
+                tables = html_table_rows(file.read(), document.charset)
+        except DocumentFileUnavailableError:
+            return set()
+        return dated_market_table_positions(tables, proof)
+
 
 @dataclass(frozen=True, slots=True)
 class _Inputs:
@@ -2598,7 +2614,13 @@ class Evidence:
         return code.zfill(10) if re.fullmatch(r"[0-9]{1,10}", code) and int(code) else None
 
     def market_source_passage(
-        self, security_id: UUID, document_id: UUID, proof: MarketProof, value: str
+        self,
+        security_id: UUID,
+        document_id: UUID,
+        proof: MarketProof,
+        value: str,
+        *,
+        reader: DocumentReader | None = None,
     ) -> DocumentPassage:
         """De eerste passage met het brongetal, als de waarde het brongetal na omzetting is."""
         try:
@@ -2607,10 +2629,21 @@ class Evidence:
             raise InvalidObservationError("Ongeldige marktwaarde") from None
         if not expected.is_finite() or market_source_value(proof) != expected:
             raise InvalidObservationError("Waarde komt niet overeen met brongetal en omzetting")
-        self.extraction_source(security_id, document_id)
+        document, storage_ref = self.extraction_source(security_id, document_id)
+        passages = self._store.passages(document_id)
+        if proof.observation_date is not None:
+            in_table = (
+                reader.dated_market_positions(document, storage_ref, proof)
+                if reader is not None
+                else set()
+            )
+            for position, text in enumerate(passages, 1):
+                if position in in_table or supports_dated_market_line(text, proof):
+                    return DocumentPassage(document_id, position, text)
+            raise InvalidObservationError("Geen bronrij met het brongetal op de publicatiedag")
         candidates = [
             DocumentPassage(document_id, position, text)
-            for position, text in enumerate(self._store.passages(document_id), 1)
+            for position, text in enumerate(passages, 1)
             if supports_market_number(text, proof)
         ]
         if candidates:
