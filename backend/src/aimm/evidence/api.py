@@ -1105,7 +1105,8 @@ def derive_fiscal_years(
     EODHD vult aan met jaarsleutels met bewijs in beide jaarstaten. Binnen 7 dagen kan een
     kalenderdatum van EODHD hetzelfde boekjaar van 52 of 53 weken aanduiden. Daarom tellen
     alleen jaarsleutels meer dan 7 dagen na het nieuwste ESEF-einde. Zonder ESEF-boekjaar
-    tellen de nieuwste `_REPORT_YEARS` EODHD-jaareinden."""
+    blijven de nieuwste `_REPORT_YEARS` perioden over nadat begin, einde en label uit alle
+    EODHD-jaareinden zijn afgeleid."""
     found: dict[tuple[date, date], set[str]] = {}
     for financial in financials:
         start, end = financial.period_start, financial.provider_key
@@ -1143,12 +1144,10 @@ def derive_fiscal_years(
     ]
     latest_esef = years[-1].end if years else None
     year_ends = sorted(set(eodhd_year_ends))
-    if latest_esef is None:
-        year_ends = year_ends[-_REPORT_YEARS:]
-    else:
+    if latest_esef is not None:
         year_ends = [end for end in year_ends if (end - latest_esef).days > EODHD_KEY_DAYS]
     _append_eodhd_years(years, year_ends)
-    return tuple(years)
+    return tuple(years[-_REPORT_YEARS:] if latest_esef is None else years)
 
 
 def _append_eodhd_years(years: list[FiscalPeriod], year_ends: Iterable[date]) -> None:

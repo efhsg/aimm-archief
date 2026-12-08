@@ -75,3 +75,13 @@ jaareinden. Op 1 december 2021 verwacht hij de valuta en het label van boekjaar 
 de begrensde kalender een onbekend boekjaar gaf. De test controleert ook een peildatum
 binnen het venster, een peildatum precies op een jaareinde met verschillende rijvaluta's
 en een peildatum vóór het eerste jaareinde.
+
+De selectie vóór de periodeafleiding verschoof de begindatum van het eerste behouden
+boekjaar als het voorafgaande jaareinde afweek. `current_choices` liet een opgeslagen keuze
+voor een stroom daardoor vervallen. `derive_fiscal_years` past de vijfjaarsgrens nu toe na
+het afleiden van de perioden en labels, zodat het venster alleen bepaalt welke jaren meetellen.
+De docstring, architectuurbeschrijving en canonical-validatie vermelden die volgorde.
+
+De bestaande test `test_eodhd_beperkt_de_boekjaren_alleen_zonder_esef` gebruikt nu 30 december
+2020 als oudste jaareinde. Hij controleert dat de vijf nieuwste jaren meetellen en dat
+boekjaar 2021 op 31 december 2020 begint, de begindatum waarop de opgeslagen keuze berust.
