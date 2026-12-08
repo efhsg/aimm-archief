@@ -1,7 +1,9 @@
 # SEC-feiten voor wat EODHD mist
 
-**Doel** — Elk Amerikaans aandeel dat een 10-K indient, komt zonder handwerk door Bevestiging tot de analysestap. De
-verplichte jaarposten die EODHD niet levert, komen uit de getagde 10-K-feiten van de SEC (publiek, gestructureerd);
+**Doel** — Elk Amerikaans aandeel dat een 10-K indient, komt zonder handwerk door Bevestiging tot de analysestap.
+Voor deze versie geldt één uitzondering: een verplichte leasebetaling blijft open als EODHD geen waarde levert en
+de 10-K wel een `FinanceLease`-feit heeft maar geen bruikbaar `FinanceLeasePrincipalPayments`-jaarfeit.
+De verplichte jaarposten die EODHD niet levert, komen uit de getagde 10-K-feiten van de SEC (publiek, gestructureerd);
 een post die de onderneming niet heeft, is een bewezen 0 omdat twee bronnen haar niet kennen, geen aanname. Bij Fiserv
 bleven zes verplichte posten van 2025 open; uit tekst is afwezigheid niet eenduidig te toetsen (run 352). Besluit
 Erwin, 8 december 2026: "Ieder aandeel moet geautomatiseerd tot de analysestap komen."
