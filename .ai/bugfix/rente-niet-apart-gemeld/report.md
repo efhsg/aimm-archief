@@ -93,3 +93,11 @@ toe. EODHD geeft voor 2024 een 0 en daarna niets; de SEC-feiten hebben geen rent
   controleert dat beide renteposten leesbaar en aanvullend zijn.
 - De Apple-proef importeert EODHD en SEC, controleert dat geen combinatie aandacht vraagt en controleert de
   waarde en terugvalroute in de basislijn. Ze verwijdert haar eigen proefsnapshot en toont de dossierlink.
+
+- De volledigheidscontrole wees onbevestigde EODHD-nullen af, maar de opslag nam ze alsnog op. Nieuwe
+  snapshots laten deze waarden weg met dezelfde bronregel die de volledigheidscontrole gebruikt. De afkeurreden
+  blijft zichtbaar in de volledigheidsuitkomst. De bestaande SEC-integratietest controleert beide historische
+  rentenullen en controleert dat gerapporteerde SEC-nullen wel in het snapshot staan.
+- De aandachtsregel onderdrukte ook de valutawaarschuwing wanneer de keuze en de overblijvende bron buiten
+  de rekenvaluta vielen. Die combinatie behoudt nu haar waarschuwing. De bestaande valutatest dekt de vreemde
+  bron met en zonder eerdere keuze, het wegvallen van de bron en een bruikbare bron in de rekenvaluta.

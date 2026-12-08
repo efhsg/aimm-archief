@@ -339,15 +339,21 @@ def _source_problems(concept: Concept, observation: Observation) -> list[str]:
         return problems
     if concept.sign == "niet-negatief" and value < 0:
         problems.append(_WRONG_SIGN)
-    if (
-        value == 0
+    if unconfirmed_supplier_zero(observation):
+        problems.append(_SUPPLIER_ZERO)
+    return problems
+
+
+def unconfirmed_supplier_zero(observation: Observation) -> bool:
+    """Een leveranciersnul zonder bevestiging telt niet mee en blijft buiten het snapshot."""
+    return (
+        isinstance(observation.value, Decimal)
+        and observation.value.is_zero()
         and observation.source == "leverancier"
         and not observation.document_confirmed
         and not observation.esef
         and not observation.derived
-    ):
-        problems.append(_SUPPLIER_ZERO)
-    return problems
+    )
 
 
 def in_calculation_currency(concept: Concept) -> bool:
@@ -1971,7 +1977,14 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         attention=(
             foreign
             if foreign is not None and taken is None
-            else _attention(required, None if foreign else current, problems, blocked, conflict)
+            else _attention(
+                required
+                or (foreign is not None and taken is not None and taken.currency != currency),
+                None if foreign else current,
+                problems,
+                blocked,
+                conflict,
+            )
         ),
         automatic=confirmation is not None
         and confirmation.status == "leidend"
