@@ -5,7 +5,7 @@
 de koers inprijst. Nu staat bij elke analyse van AIMM "Nog geen curve: de analyse bevat geen bruikbare
 waarderingsreeks", en bij een duur aandeel "Impliciete omzetgroei: onbeschikbaar: geen oplossing in het interval".
 Gezien bij Apple (8 december 2026); de analyse van Ahold op aimm-dev mist de curve ook.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); KISS en YAGNI. Rekenkern
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); KISS en YAGNI. Rekenkern
 (`backend/src/aimm/analytics/run_output.py`, `analytics/api.py`) en de bestaande rapportweergave. Geen nieuw begrip,
 geen nieuw scherm. Geldt voor elke analyse.
 **Vastgelegd:** 8 december 2026, na het eerste Apple-rapport (besluit Erwin: "Ja, schrijven").
@@ -99,3 +99,58 @@ de stippen blijven in de grafiek. Bij voldoende ruimte blijven de labels bij de 
 
 `test_eerste_analyse_levert_rapportinvoer_tot_in_het_rapport` vereist voor beide varianten
 curvepunten met de EV/EBITDA-modelmultiple 6,2 op p. 3 én een renderbare PDF.
+
+<!-- promptmanager-loop-run-trace run=374 -->
+### Runspoor looprun #374
+
+Dit runspoor vat het opgeslagen bewijs van looprun #374 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 374
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-374-waarderingscurve-uit-de-run` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `144a705a0500`, spec `bd4730dbbc3f`
+
+#### Release
+
+- Releasecommit: `7418bc324e01`
+- Mergecommit: `174e76889a06`
+- Gedeployde commit: `174e76889a06`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_eerste_analyse_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`
+- Testdienst hergebruikt van item #7003 (basis `6183caf357cd`): `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh 6183caf357cd35bf62454e151fbeed80c7853da5`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `144a705a0500`, spec `bd4730dbbc3f`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_eerste_analyse_integration.py tests/test_market_integration.py tests/test_marktgegevens_integration.py`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `144a705a0500`, spec `bd4730dbbc3f`
+- Eerdere controlerondes: 1
+
+#### Hoofdbranch
+
+- Hoofdbranch `0a89961a39ab` samengevoegd vóór de review: merge `b8d03d11a007`
+- Controles op het samengevoegde resultaat (item #7003): uitkomst red
+- Hoofdbranch `2d750c201d0d` samengevoegd vóór de review: merge `16db4f6bac8b`
+- Controles op het samengevoegde resultaat (item #7011): uitkomst green
+- Hoofdbranch `3df140be1648` samengevoegd na de acceptatie: merge `7418bc324e01`
+- Controles op het samengevoegde resultaat (item #7022): uitkomst green; deze controles gaven de geaccepteerde release vrij
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `00cfa9ad29cf`, spec `bd4730dbbc3f`, bevindingen: 1
+  - hoog: Een nieuwe berekening met de echte Ahold-invoer uit 'ahold-raster-invoer.json' en zes opgeslagen boekjaren levert zonder 'waarderingsbasis' 29 curvepunten op voor p. 1 en p. 3, waarna het modellabel 'model EV/EBITDA 6,4× → 8,2%' de PDF-renderer laat afbreken met 'curvelabel past niet vrij van lijne…
+  - Tegelijk met de controles (item #7003): controles red in 102 s, review in 286 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `144a705a0500`, spec `bd4730dbbc3f`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #7011): controles green in 98 s, review in 140 s
+
+#### Acceptatieproeven
+
+- Versie `16db4f6bac8b`: geen gevraagde controles
+
+#### Eigenaarsbesluiten
+
+- 2026-12-08 20:09:12: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
