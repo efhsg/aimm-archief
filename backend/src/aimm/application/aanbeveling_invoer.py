@@ -5,7 +5,7 @@ from dataclasses import fields
 
 from pydantic import TypeAdapter
 
-from aimm.equity_intelligence.api import check_aanbevelingsteksten, check_aanname
+from aimm.equity_intelligence.api import check_aanname
 from aimm.equity_intelligence.contracts import AanbevelingInput
 
 # Laat andere C0- en C1-stuurtekens staan, ook als Python ze als witruimte ziet.
@@ -34,7 +34,4 @@ def lees_aanbeveling(raw: object, *, modeluitvoer: bool = True) -> AanbevelingIn
     if isinstance(aannames, list):
         for aanname in aannames:
             check_aanname(aanname)
-    advies = TypeAdapter(AanbevelingInput).validate_python(raw)
-    if modeluitvoer:
-        check_aanbevelingsteksten(advies)
-    return advies
+    return TypeAdapter(AanbevelingInput).validate_python(raw)

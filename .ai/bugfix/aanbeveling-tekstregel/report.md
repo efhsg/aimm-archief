@@ -89,3 +89,10 @@ Erwin opent na de proef het gemelde Ahold-dossier, tab Analyse: Kwaliteit, Kans 
 - `test_modelwitruimte_wordt_genormaliseerd_vastgelegd` controleert de opgeslagen these, aanname en onderbouwing.
   `test_modeltekstweigering_noemt_veld_en_regel` controleert de geweigerde aanname bij 2.001 tekens, lege tekst en
   een stuurteken. Ruff, mypy, de importcontrole en de shellsyntax zijn geslaagd. Er zijn lokaal geen tests gedraaid.
+
+- R1-F1. De parser keurde de genormaliseerde auteurswaarde af voordat AIMM die kon vervangen. De dubbele
+  tekstcontrole is uit de parser gehaald. De bestaande opslagroute controleert het advies nadat AIMM de auteur
+  heeft ingevuld. Bij CLI-invoer controleert die route de aangeleverde auteur.
+- `test_modelwitruimte_wordt_genormaliseerd_vastgelegd` geeft één spatie als modelauteur mee en controleert dat
+  de door AIMM ingevulde auteur bij het advies wordt opgeslagen. Ruff en mypy zijn geslaagd voor de gewijzigde
+  Python-bestanden. Er zijn lokaal geen tests gedraaid.

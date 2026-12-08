@@ -155,17 +155,19 @@ def test_modelwitruimte_wordt_genormaliseerd_vastgelegd() -> None:
     opslag = MagicMock()
     env.dossier.equity_intelligence = EquityIntelligence(opslag)
     raw = advies_json()
+    raw["auteur"] = " "
     raw["these"] = "  Groei\n ondersteunt\tde positie.  "
     raw["dragende_aannames"][0]["anker"] = "4% omzetgroei\r\nQ3 2026"
     raw["onderbouwing"]["kans"]["tekst"] = "Stabiel:\t omzetgroei houdt aan."
     env.schrijver.read_json.side_effect = None
-    env.schrijver.read_json.return_value = HeadlessReading(raw)
+    env.schrijver.read_json.return_value = HeadlessReading(raw, model="testmodel")
 
     env.uitvoer()
 
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     opslag.add_recommendation.assert_called_once()
     advies = opslag.add_recommendation.call_args.args[1]
+    assert advies.auteur == f"AIMM · codex testmodel · {date.today()}"
     assert advies.these == "Groei ondersteunt de positie."
     assert advies.dragende_aannames[0].anker == "4% omzetgroei Q3 2026"
     assert next(deel.tekst for deel in advies.onderbouwing if deel.veld == "kans") == (
