@@ -57,3 +57,9 @@ analysepeildatum", niet dezelfde dag.
   want het beleidspad heeft geen langetermijnrendement).
 - Het ontbrekende uitkeringsrendement uit breedteproef 2, bevinding 7 ("Dividend: de bron moet uiterlijk op de
   koersdatum van P0 beschikbaar zijn").
+
+## Reparatie
+
+- De datumcontrole in `vergelijk_index` eiste dat de publicatiedag van het indexrendement samenviel met de koersdatum van P0. Daardoor viel ook een indexrendement van vóór P0 af.
+- De controle wijst alleen indexrendement van na P0 af, met de reden “Het indexrendement is van na de peildatum van P0.” MVP A.8 volgt dezelfde regel. Nieuwe analyses krijgen rekenversie 14 en de bijbehorende versieasserties zijn bijgewerkt.
+- De bestaande test `test_marge_en_indexvergelijking` verwacht bij één dag vóór P0 “vergelijkbaar” met een verschil van 2 procentpunt. Bij één dag na P0 verwacht de test “niet vergelijkbaar” met de nieuwe reden.

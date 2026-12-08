@@ -180,7 +180,7 @@ def test_oude_kasbasis_wordt_genegeerd_en_versie10_blijft_leesbaar() -> None:
     runs = Runs(cast(RunStore, opslag))
     nieuw = runs.maak(uuid4(), snapshot, aannames, None).run
     assert cast(dict[str, Any], nieuw.uitvoer)["kasbrugtoets"]["duiding"] == "onverklaard"
-    assert nieuw.calculation_version == 13 and runs.herhaal(nieuw.id) == ()
+    assert nieuw.calculation_version == 14 and runs.herhaal(nieuw.id) == ()
     opslag.run = replace(nieuw, calculation_version=10)
     assert runs.toon(nieuw.id) == opslag.run
     with pytest.raises(ValueError, match="Opgeslagen rekenversie 10"):

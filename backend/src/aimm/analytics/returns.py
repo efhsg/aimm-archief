@@ -179,14 +179,19 @@ def langetermijnrendement(
 
 
 def vergelijk_index(rendement: Maat, invoer: Invoer) -> Indexvergelijking:
-    """A.8-A.9: vergelijk gelijke maten op dezelfde peildatum."""
+    """A.8-A.9: vergelijk gelijke maten met indexrendement van uiterlijk de peildatum van P0."""
     index = invoer.markt.indexrendement
-    if index.peildatum != invoer.peildatum:
+    indexdatum, p0_datum = index.peildatum, invoer.peildatum
+    if (indexdatum.jaar, indexdatum.maand, indexdatum.dag) > (
+        p0_datum.jaar,
+        p0_datum.maand,
+        p0_datum.dag,
+    ):
         return Indexvergelijking(
             indexrendement=index,
             status="niet vergelijkbaar",
             verschil=None,
-            redenen=("De peildata van indexrendement en P0 verschillen.",),
+            redenen=("Het indexrendement is van na de peildatum van P0.",),
         )
     if beperking := invoer.markt.indexbeperking:
         return Indexvergelijking(
@@ -195,10 +200,10 @@ def vergelijk_index(rendement: Maat, invoer: Invoer) -> Indexvergelijking:
             verschil=None,
             redenen=(beperking, *rendement.redenen),
         )
-    return _vergelijk_gelijke_peildatum(index, rendement)
+    return _vergelijk_langetermijnrendement(index, rendement)
 
 
-def _vergelijk_gelijke_peildatum(index: Bronwaarde, rendement: Maat) -> Indexvergelijking:
+def _vergelijk_langetermijnrendement(index: Bronwaarde, rendement: Maat) -> Indexvergelijking:
     """A.8: toon het verschil alleen wanneer de langetermijnmaat beschikbaar is."""
     if rendement.waarde is None or rendement.status == "niet financierbaar":
         return Indexvergelijking(
