@@ -38,6 +38,7 @@ from aimm.analytics.snapshotvariant import gelijke_kans, snapshotvariant, uitgan
 
 __all__ = (
     "JAARVELDEN",
+    "NORMEN",
     "RunStore",
     "Runs",
     "basislijn",
@@ -47,6 +48,7 @@ __all__ = (
     "lees_document",
     "lijstpad",
     "los_op",
+    "variant_invoer",
     "veldpad",
 )
 
@@ -96,13 +98,24 @@ def _veldherkomst[T](herkomst: dict[str, T]) -> dict[str, T]:
     return {pad: info for pad, info in herkomst.items() if pad != "methode"}
 
 
+def _overige_aannames(aannames: Document) -> Document:
+    return {pad: waarde for pad, waarde in aannames.items() if pad not in NORMEN}
+
+
+def variant_invoer(aannames: Document, opgelost: Document) -> Document:
+    """Identiteit van een variant: overige aannames en de vastgelegde normen met hun herkomst."""
+    return {
+        "aannames": _overige_aannames(aannames),
+        "normen": alle_normen(_waarden(opgelost)),
+        "normherkomst": alle_normen(cast(Document, opgelost["herkomst"])),
+    }
+
+
 def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document, normen: Document) -> None:
-    oude_waarden = _waarden(ouder.opgeloste_invoer)
-    zelfde_normen = alle_normen(oude_waarden) == normen
     if (
         snapshot_id == ouder.snapshot_id
-        and json_tekst(aannames) == json_tekst(ouder.aannames)
-        and zelfde_normen
+        and json_tekst(_overige_aannames(aannames)) == json_tekst(_overige_aannames(ouder.aannames))
+        and alle_normen(_waarden(ouder.opgeloste_invoer)) == normen
         and (ouder.calculation_version, ouder.contractversie)
         == (CALCULATION_VERSION, CONTRACTVERSIE)
     ):
@@ -123,11 +136,11 @@ def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document, normen:
     onverklaard = [
         pad
         for pad in sorted(oude_velden.keys() | nieuwe_velden.keys())
-        if (
+        if pad not in NORMEN
+        and (
             oude_velden.get(pad, _ONTBREEKT) != nieuwe_velden.get(pad, _ONTBREEKT)
             or reden_bij(pad, oude_redenen) != reden_bij(pad, redenen)
         )
-        and (pad not in NORMEN or pad in nieuw)
         and reden_bij(pad, redenen) is None
     ]
     if onverklaard:
@@ -272,11 +285,13 @@ class Runs:
     ) -> RunMade:
         if ouder is not None and ouder.effect_id != effect_id:
             raise ValueError("Een variant hoort bij het effect van de ouderrun")
-        invoer, opgelost = los_op(aannames, snapshot, self.profiel())
+        invoer, opgelost = los_op(aannames, snapshot, self.profiel() if ouder is None else ouder)
         normen = alle_normen(_waarden(opgelost))
+        identiteit: Document = {"aannames": aannames, "normen": normen}
         if ouder is not None:
             _valideer_variant(ouder, snapshot.id, aannames, normen)
             opgelost["oudernormen"] = alle_normen(_waarden(ouder.opgeloste_invoer))
+            identiteit = variant_invoer(aannames, opgelost)
         uitvoer = bereken_run(invoer, opgelost)
         return self._store.add(
             Run(
@@ -289,9 +304,7 @@ class Runs:
                 uitvoer=uitvoer,
                 calculation_version=CALCULATION_VERSION,
                 contractversie=CONTRACTVERSIE,
-                invoerhash=sha256(
-                    json_tekst({"aannames": aannames, "normen": normen}).encode()
-                ).hexdigest(),
+                invoerhash=sha256(json_tekst(identiteit).encode()).hexdigest(),
                 tijdstip=datetime.now(UTC),
                 eerste_analyse_id=eerste_analyse_id,
             )
@@ -304,7 +317,7 @@ class Runs:
         ouder: Run,
         *,
         kansen: Mapping[str, Decimal] | None = None,
-        normen: Mapping[str, Decimal] | None = None,
+        normen: Mapping[str, Decimal | None] | None = None,
         reden: str | None = None,
     ) -> RunMade:
         """Een variant van de ouder op dit snapshot via `maak`; zie `snapshotvariant`. Eigen

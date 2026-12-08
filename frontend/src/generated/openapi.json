@@ -5276,6 +5276,16 @@
               }
             ]
           },
+          "normherkomst": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "opgeslagen_koopgrens": {
             "anyOf": [
               {
@@ -5447,6 +5457,17 @@
             "type": "string",
             "title": "Q"
           },
+          "houdgrens": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Houdgrens"
+          },
           "verkoopmethode": {
             "anyOf": [
               {
@@ -5521,6 +5542,7 @@
           "p0",
           "valuta",
           "q",
+          "houdgrens",
           "verkoopmethode",
           "koopgrens",
           "irr",
@@ -9787,6 +9809,17 @@
             "type": "string",
             "title": "Q"
           },
+          "houdgrens": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Houdgrens"
+          },
           "verkoopmethode": {
             "anyOf": [
               {
@@ -9868,6 +9901,7 @@
           "p0",
           "valuta",
           "q",
+          "houdgrens",
           "verkoopmethode",
           "koopgrens",
           "irr",

@@ -21,6 +21,7 @@ from aimm.analytics.run_contracts import (
     Beslisprofiel,
     Document,
     Json,
+    Run,
     SnapshotGetal,
     SnapshotInvoer,
 )
@@ -586,8 +587,38 @@ def _verwijder_kasbasis(waarden: Document) -> Document:
 NORMEN = ("q", "houdgrens", "verliesbudget", "concentratiegrens")
 
 
+def _los_normen_op(
+    waarden: Document, herkomst: Document, redenen: dict[str, str], bron: Beslisprofiel | Run
+) -> None:
+    if isinstance(bron, Beslisprofiel):
+        for pad in NORMEN:
+            if pad not in waarden:
+                waarden[pad] = getattr(bron, pad)
+                herkomst[pad] = {"bron": "beslisprofiel"}
+            elif pad in ("verliesbudget", "concentratiegrens") and pad not in redenen:
+                raise ValueError(f"{pad} vereist een waarde met een reden")
+        return
+    oud = cast(Document, bron.opgeloste_invoer["waarden"])
+    bronnen = cast(Document, bron.opgeloste_invoer["herkomst"])
+    for pad in NORMEN:
+        vorige = oud.get(pad)
+        keuze = waarden.get(pad, vorige)
+        if keuze is not None:
+            keuze = _decimaal(keuze, pad)
+        if keuze == vorige:
+            waarden[pad] = vorige
+            herkomst.pop(pad, None)
+            if pad in bronnen:
+                herkomst[pad] = bronnen[pad]
+        else:
+            if pad not in redenen:
+                raise ValueError(f"{pad} vereist een waarde met een reden")
+            waarden[pad] = keuze
+            herkomst[pad] = {"bron": EIGENAAR, "reden": redenen[pad]}
+
+
 def los_op(
-    aannames: Document, snapshot: SnapshotInvoer, profiel: Beslisprofiel
+    aannames: Document, snapshot: SnapshotInvoer, profiel: Beslisprofiel | Run
 ) -> tuple[Invoer, Document]:
     eigenaar: set[str] = set()
     waarden, redenen = ontvouw(aannames, eigenaar)
@@ -602,15 +633,12 @@ def los_op(
     _los_ev_posten_op(waarden, snapshot, herkomst)
     if waarden.get("k_e_zoekinterval") is not None and "k_e_zoekinterval" not in redenen:
         raise ValueError("k_e_zoekinterval vereist een waarde met een reden")
-    for pad in ("stresspad", "core_fcfe_referentie", "verliesbudget", "concentratiegrens"):
+    for pad in ("stresspad", "core_fcfe_referentie"):
         if pad in waarden and pad not in redenen:
             raise ValueError(f"{pad} vereist een waarde met een reden")
-    for pad in NORMEN:
-        if pad not in waarden:
-            waarden[pad] = getattr(profiel, pad)
-            herkomst[pad] = {"bron": "beslisprofiel"}
     for pad in eigenaar:
         herkomst[pad] = {"bron": EIGENAAR, "reden": redenen[pad]}
+    _los_normen_op(waarden, herkomst, redenen, profiel)
     grens = waarden.pop("houdgrens")
     houdgrens = None if grens is None else _decimaal(grens, "houdgrens")
     aanvullend: Document = {

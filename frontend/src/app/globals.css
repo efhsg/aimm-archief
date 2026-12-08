@@ -3326,6 +3326,37 @@ button.link-quiet:hover {
   margin: var(--s4) auto var(--s3);
 }
 
+.first-start {
+  margin-top: var(--s3);
+}
+
+.analysis-profile {
+  display: grid;
+  gap: var(--s3);
+  max-width: 40rem;
+  margin: var(--s3) auto 0;
+  text-align: left;
+}
+
+.analysis-profile h3,
+.analysis-profile p {
+  margin: 0;
+}
+
+.analysis-profile input {
+  width: 5rem;
+  text-align: right;
+}
+
+.analysis-profile th small,
+.analysis-profile td small,
+.analysis-panel-columns td :is(p, small) {
+  display: block;
+  font-family: var(--font);
+  font-weight: normal;
+  white-space: normal;
+}
+
 /* Spec 36: Nieuwe analyse met eigen kansen en normen */
 .analysis-panel-columns {
   display: grid;
@@ -3395,6 +3426,7 @@ button.link-quiet:hover {
 }
 
 .norm-old,
+.norm-q,
 .norm-mark {
   position: absolute;
   top: 0;
@@ -3404,6 +3436,10 @@ button.link-quiet:hover {
 
 .norm-old {
   border-left: 2px dashed var(--text-2);
+}
+
+.norm-q {
+  border-left: 2px solid var(--border-strong);
 }
 
 .norm-mark {
@@ -3422,6 +3458,35 @@ button.link-quiet:hover {
 @media (max-width: 480px) {
   .analysis-panel-columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .analysis-panel-columns input {
+    width: 4.5rem;
+  }
+
+  :is(.analysis-panel-columns, .analysis-profile) :is(td, th) {
+    padding-inline: var(--s2);
+  }
+
+  .analysis-panel-columns th.num {
+    white-space: normal;
+  }
+
+  .analysis-normherkomst-table {
+    table-layout: fixed;
+  }
+
+  .analysis-normherkomst-table :is(td, th) {
+    padding-inline: var(--s2);
+  }
+
+  .analysis-normherkomst-table th:first-child {
+    width: 48%;
+  }
+
+  .analysis-normherkomst-table th.num {
+    width: 22%;
+    white-space: normal;
   }
 }
 

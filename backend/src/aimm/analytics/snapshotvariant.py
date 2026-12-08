@@ -7,8 +7,9 @@ openingsdatum van het gekozen snapshot, net als een weggelaten post; zie `_herla
 onberekenbaar werkkapitaal en de schuld bij operationele leases. Andere verwijzingen blijven
 staan en lossen opnieuw op voor dezelfde datum of periode. Een gewijzigde snapshotwaarde krijgt
 de reden `Nieuwe analyse op snapshot <peildatum>`. De beurswaarde volgt f × P0 ×
-openingsaandelen met de macht van tien f die bij de ouder aansluit. Overige aannames blijven
-gelijk; weggelaten normen vult `los_op` uit het actuele beslisprofiel.
+openingsaandelen met de macht van tien f die bij de ouder aansluit. Ongewijzigde normen,
+ook een uitgeschakelde houdgrens, komen met hun herkomst uit de opgeloste invoer van de
+ouder. Het actuele beslisprofiel speelt bij een variant geen rol.
 Een weigering is een ValueError met begrip en reden.
 """
 
@@ -18,7 +19,7 @@ from datetime import date
 from decimal import Context, Decimal, localcontext
 from typing import cast
 
-from aimm.analytics._run_input import EIGENAAR, OPENINGSVERWIJZING, is_verwijzing
+from aimm.analytics._run_input import EIGENAAR, NORMEN, OPENINGSVERWIJZING, is_verwijzing
 from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.decision import _beurswaarde as beurswaardetoets
 from aimm.analytics.leesbehoefte import leest
@@ -233,7 +234,9 @@ def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
         _op_peildatum(snapshot, "aandelen_uitstaand"),
     )
     reden = f"Nieuwe analyse op snapshot {snapshot.peildatum.isoformat()}"
-    aannames = copy.deepcopy(ouder.aannames)
+    aannames = copy.deepcopy(
+        {pad: waarde for pad, waarde in ouder.aannames.items() if pad not in NORMEN}
+    )
     opening = _kern(aannames.get("opening"))
     if not isinstance(opening, dict):
         raise _weiger("opening", "de ouder heeft geen openingswaarden")
@@ -314,13 +317,13 @@ def uitgangspunten(
     aannames: Document,
     ouder: Run,
     kansen: Mapping[str, Decimal] | None,
-    normen: Mapping[str, Decimal],
+    normen: Mapping[str, Decimal | None],
     reden: str,
 ) -> None:
     """Spec 36: zet de kansen en normen van de belegger met reden en `bron: eigenaar` in de
     aannames. Per scenario beslist de genormaliseerde kans (zie `_gewijzigde_kansen`): een
     gelijke kans houdt haar gewicht en herkomst, een gewijzigde krijgt de bron eigenaar. Een
-    norm gelijk aan die van de ouder blijft weg, zodat zij het huidige gedrag volgt."""
+    norm gelijk aan die van de ouder blijft weg en behoudt haar waarde en herkomst via `los_op`."""
     if kansen is not None:
         # Bij een gewijzigde verdeling rekent de kern met alle gevraagde kansen, in de schaal
         # van de ouder. Een gewijzigde kans krijgt de bron eigenaar; een gelijke kans houdt
@@ -342,6 +345,6 @@ def uitgangspunten(
             elif isinstance(gewicht, dict) and "reden" in gewicht:
                 scenario["gewicht"] = {**gewicht, "waarde": waarde}
             # Een gelijk gewicht zonder reden blijft staan: een andere waarde vraagt een reden.
-    for pad, waarde in normen.items():
-        if _getal(_ouderwaarde(ouder, pad)) != waarde:
-            aannames[pad] = {"waarde": waarde, "reden": reden, "bron": EIGENAAR}
+    for pad, norm in normen.items():
+        if _getal(_ouderwaarde(ouder, pad)) != norm:
+            aannames[pad] = {"waarde": norm, "reden": reden, "bron": EIGENAAR}

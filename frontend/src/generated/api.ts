@@ -1348,6 +1348,7 @@ export interface components {
             beslissende_lacunes?: components["schemas"]["Voorbehoud"][] | null;
             openingsdatum?: components["schemas"]["AnalyseDocument"] | null;
             normen?: components["schemas"]["AnalyseDocument"] | null;
+            normherkomst?: components["schemas"]["AnalyseDocument"] | null;
             opgeslagen_koopgrens?: components["schemas"]["AnalyseDocument"] | null;
         };
         AnalyseDocument: {
@@ -1404,6 +1405,8 @@ export interface components {
             valuta: string | null;
             /** Q */
             q: string;
+            /** Houdgrens */
+            houdgrens: string | null;
             /** Verkoopmethode */
             verkoopmethode: string | null;
             koopgrens: components["schemas"]["AnalyseDocument"];
@@ -3004,6 +3007,8 @@ export interface components {
             valuta: string | null;
             /** Q */
             q: string;
+            /** Houdgrens */
+            houdgrens: string | null;
             /** Verkoopmethode */
             verkoopmethode: string | null;
             koopgrens: components["schemas"]["AnalyseDocument"];
