@@ -174,8 +174,6 @@ function readsFigures(document: DocumentInfo): boolean {
   return document.source_type === "jaarverslag" || document.source_type === "kwartaalbericht";
 }
 
-const PROVIDER_NAMES: Record<FigureRun["provider"], string> = { codex: "Codex", claude: "Claude" };
-
 // Alleen een http(s)-adres wordt een link; de API weigert andere al bij het toevoegen.
 function isWebUrl(value: string): boolean {
   return /^https?:\/\//i.test(value);
@@ -502,11 +500,11 @@ function elapsed(since: string, now: number): string {
   return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
-// De voortgang van een lopende zoekrun: eerst de zoekbeurt met een meelopende tijd, daarna het
-// ophalen van de kandidaten met een balk.
+// De voortgang van een lopende zoekrun: zolang een bron nog kandidaten noemt (geen kandidaat
+// wacht) een meelopende tijd, daarna het ophalen van de kandidaten met een balk.
 function ReportSearchProgress({ search }: { search: ReportSearch }) {
   const [now, setNow] = useState(() => Date.now());
-  const searching = search.candidates.length === 0;
+  const searching = search.candidates.every((item) => item.outcome !== "wacht");
   useEffect(() => {
     if (!searching) return;
     const timer = setInterval(() => setNow(Date.now()), 1_000);
@@ -516,7 +514,7 @@ function ReportSearchProgress({ search }: { search: ReportSearch }) {
     return (
       <>
         <p role="status" className="status-line">
-          {PROVIDER_NAMES[search.provider]} zoekt documenten… {elapsed(search.started_at, now)}
+          Documenten ophalen… {elapsed(search.started_at, now)}
         </p>
         <span className="muted">Dit duurt meestal enkele minuten.</span>
       </>
@@ -1017,6 +1015,8 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
               {causes.length > 1 && <p>{causes.map(({ cause, labels }, index) => <span key={cause}>
                 {index > 0 && " "}{capitalize(cause)} (<Labels labels={labels} />).</span>)}</p>}
               {search.status === "mislukt" && <p>Documenten ophalen mislukt: {search.reason ?? "onbekende reden"}.</p>}
+              {search.status === "gereed" && search.reason && search.reason !== "niets te zoeken" && (
+                <p>Een bron faalde: {search.reason}.</p>)}
               <p className="documents-use">{used > 0 ? <>Bron voor{" "}
                 <a href="#bevestiging">{count(used, "waarneming", "waarnemingen")} in Bevestiging</a> en voor de tekst
                 van analyse en advies.</> : "Bron voor de tekst van analyse en advies."}</p>

@@ -21,7 +21,7 @@ from aimm.application.aanbeveling_contracts import AdviesSchrijver
 from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
 from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
 from aimm.application.adapters.marktimports import PostgresMarktImports
-from aimm.application.config import AiSettings, EodhdSettings, Settings
+from aimm.application.config import REPORT_SOURCES, AiSettings, EodhdSettings, Settings
 from aimm.application.eerste_analyse import EersteAnalyseHerstel
 from aimm.application.marktgegevens import MarktBronnen, MarktImportHerstel
 from aimm.application.use_cases import Dossier, FigureRunRecovery, _source_listings
@@ -46,6 +46,7 @@ from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.files import LocalDocumentFiles
 from aimm.evidence.adapters.pdf_text import PdfText
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.adapters.sec import SecReportFinder
 from aimm.evidence.adapters.web import HttpWebSource
 from aimm.evidence.api import (
     DocumentReader,
@@ -59,7 +60,12 @@ from aimm.evidence.api import (
     WebSource,
     concepts,
 )
-from aimm.evidence.contracts import ImportBusyError, PeriodRequirement, SourceListings
+from aimm.evidence.contracts import (
+    FigureProvider,
+    ImportBusyError,
+    PeriodRequirement,
+    SourceListings,
+)
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
 from aimm.securities.api import Securities
 
@@ -174,6 +180,7 @@ class Runtime:
         finder: ReportFinder | None = None,
         ai: AiSettings | None = None,
         contact: str = "",
+        report_sources: tuple[str, ...] = REPORT_SOURCES,
         advies: AdviesSchrijver | None = None,
         markt: AdviesSchrijver | None = None,
     ) -> None:
@@ -230,10 +237,16 @@ class Runtime:
             self.importer,
             self.import_lock,
         )
-        # Rapporten zoeken: één beurt met alleen de zoektool van de provider per zoekrun,
-        # buiten een transactie (use_cases.run_report_search); de documenten haalt AIMM zelf
-        # op via de webbron.
-        self.report_finder = finder or report_finder(settings, ai or AiSettings())
+        # Rapporten zoeken: de bronnenketen (`AIMM_REPORT_SOURCES`) in volgorde, buiten een
+        # transactie (use_cases.run_report_search): `sec` leest de SEC-index, `model` is één
+        # beurt met alleen de zoektool van de provider. De documenten haalt AIMM zelf op via
+        # de webbron. De zoekrun legt de provider van `AIMM_AI_PROVIDER` vast.
+        self.report_provider: FigureProvider = (ai or AiSettings()).provider
+        named: dict[str, ReportFinder] = {
+            "sec": SecReportFinder(contact),
+            "model": finder or report_finder(settings, ai or AiSettings()),
+        }
+        self.report_finders = tuple(named[name] for name in report_sources)
 
     @contextmanager
     def securities(self) -> Iterator[Securities]:

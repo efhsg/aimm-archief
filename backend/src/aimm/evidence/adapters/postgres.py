@@ -340,6 +340,7 @@ def _to_candidate(value: Mapping[str, Any]) -> ReportCandidateResult:
         outcome,
         value.get("reason"),
         None if document is None else UUID(document),
+        value.get("source"),
     )
 
 
@@ -403,6 +404,7 @@ def _report_search_params(search: ReportSearch) -> dict[str, Any]:
                 "outcome": c.outcome,
                 "reason": c.reason,
                 "document_id": None if c.document_id is None else str(c.document_id),
+                "source": c.source,
             }
             for c in search.candidates
         ],

@@ -94,3 +94,38 @@ voorraden. EODHD levert ze niet (`normalization.py`).
 - De herlezing na de nieuwe catalogusversie volgt het bestaande gedrag: een gelijke waarde op een andere vindplaats
   vervangt de waarneming (documentketen, B3). De eerste analyse met een grote inline-XBRL-10-K kan zoals bij ASML op
   de vraaglengte stuiten ([documentketen](../../../project/evaluaties/documentketen.md)).
+
+## Reparatie
+
+**Oorzaak in de code.** `run_report_search` vroeg één `ReportFinder` (de modelbeurt) en liet een periode met een
+geweigerde kandidaat open. De catalogusdefinities van rente en leases buiten CFO beschreven alleen IFRS.
+
+**Wijziging.**
+
+- Overgenomen van `delivery/run-352-sec-documenten-en-afwezige-posten` (checkpoint `94a5ace8`): de keten
+  (`AIMM_REPORT_SOURCES` via `load_report_sources`, `Runtime.report_finders`, `ReportFinder.source`, per bron
+  `REPORT_SEARCH_MAX_CANDIDATES`, `skipped_in`, `source` per kandidaat, kandidaten achter die van de vorige bron,
+  `finish_report_search(failed=…)`), bron `sec` (`evidence/adapters/sec.py`, CIK via `Evidence.sec_cik`), de
+  statusregel in **Documenten**, OpenAPI-typen, `compose.yaml`, `.env.example` en de live-proef.
+- Niet overgenomen, dus zoals op `main`: de afwezigheidsregel (`absent` in `figure_prompt.py`, `_absence_checked`,
+  `_absences`, `_html_tables` en de ankers in `_figure_values`/`figure_request`, `html_tables` in `html_text.py`,
+  `absent_from` en `ANCHORS` in de catalogus, `FigureProposal.absent`, `FigureQuestion.absent_from`) met haar tests,
+  en de herleesregel van R1/R2 (`Concept.revised`, `kept`, `outdated_figures` als dict, de uitbreiding van
+  `test_ma5_…`): de herlezing na de nieuwe catalogusversie volgt het bestaande gedrag.
+- Catalogus: US GAAP-zinnen bij `betaalde_rente_buiten_cfo` (een regel "Interest paid" in een aanvullende toelichting
+  bij het kasstroomoverzicht is niet deze waarde), `leasebetalingen` en `leaseaflossingen` (de aflossing op
+  financiële leases is beide); `CATALOG_VERSION` 21.
+- `sec_candidates`: een filing met een lege `accessionNumber` of `primaryDocument` telt niet, en kolommen van
+  ongelijke lengte zijn een bronfout (`zip(strict=True)` geeft ValueError, die `SecReportFinder.find` tot reden maakt).
+- Live-proef: toetst resultaat vóór belasting, leasebetalingen en minderheidsbelangen 2025 uit de 10-K en dat er geen
+  documentwaarde 1.408.000.000 voor betaalde rente buiten CFO is; geen 0-verwachting voor voorraden, kortlopende
+  beleggingen en rente buiten CFO, en geen eis op leaseaflossingen.
+
+**Bewijs.** `backend/tests/test_sec_documenten.py`: keten (periode zonder SEC-kandidaat en een 10-K met HTTP 403 gaan
+naar het model; `AIMM_REPORT_SOURCES=model` vraagt geen `sec`; `sec,sec` ongeldig) en `sec` (ingekorte Fiserv-index:
+10-K voor 2025 en 2025-Q4, 10-Q voor 2026-Q3; 20-F/6-K en alleen een 10-K/A geven niets; geen `filings.recent` is een
+bronfout; nieuw: ongelijke kolommen geven ValueError, een lege `primaryDocument` geeft niets). Zonder de wijziging
+bestaan `SecReportFinder` en `load_report_sources` niet. Gedraaid in deze stap: `ruff format`, `ruff check`, `mypy`
+en `lint-imports` in `backend` (geslaagd); `sh scripts/api-types.sh --check` (actueel); `tsc --noEmit` en `eslint`
+op de gewijzigde frontendbestanden (exit 0); `sh -n` en een Python-compilatie van de API-hulp in het live-script. Geen
+tests en geen live-proef gedraaid.

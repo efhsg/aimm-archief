@@ -444,6 +444,7 @@ class CodexReportFinder(_CodexCli):
     (`web_search="live"`); verder dezelfde vlaggen en featurecontrole als cijfers lezen."""
 
     provider: FigureProvider = "codex"
+    source = "codex"
 
     def __init__(self, login_dir: Path, **options: Any) -> None:
         super().__init__(login_dir, web_search="live", **options)

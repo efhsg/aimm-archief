@@ -12,7 +12,7 @@ de notering (`SourceListings`); Evidence leest zelf de waarden en leidt de beves
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
@@ -78,6 +78,7 @@ from aimm.evidence.api import (
     report_window,
     search_instruments,
     select_reports,
+    skipped_in,
 )
 from aimm.evidence.contracts import (
     FIGURE_SOURCE_TYPES,
@@ -1254,28 +1255,36 @@ def open_report_periods(
         return evidence.open_periods(security_id)
 
 
-def run_report_search(  # noqa: PLR0912, PLR0913, PLR0917 — transacties, bron, opslag en zoeker blijven expliciet
+def run_report_search(  # noqa: PLR0913, PLR0917 — transacties, bron, opslag en zoekers blijven expliciet
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
     storage: DocumentStorage,
     file_lock: DocumentFileLock,
     web: WebSource,
-    finder: ReportFinder,
+    finders: Sequence[ReportFinder],
     security_id: UUID,
     run_id: UUID,
     clock: Clock,
 ) -> ReportSearchDone:
-    """Zoek, verwerk de kandidaten en rond de zoekrun af.
+    """Vraag de bronnen in volgorde, verwerk hun kandidaten en rond de zoekrun af.
 
-    De zoekbeurt en elk ophalen lopen buiten een transactie. De CLI noemt alleen URL's; AIMM
+    De eerste bron krijgt de open perioden; elke periode zonder toegevoegd of al aanwezig
+    document gaat naar de volgende bron, met alle overgeslagen adressen uitgesloten. De
+    kandidaten van een volgende bron komen achter die van de vorige; elke kandidaat legt zijn
+    bron vast. Faalt een bron, dan gaat de zoekrun door met de volgende; falen alle gevraagde
+    bronnen, dan is hij `mislukt` met hun redenen. `sec` krijgt de CIK uit de opgeslagen
+    EODHD-fundamentals.
+
+    Elke beurt en elk ophalen lopen buiten een transactie. Een bron noemt alleen URL's; AIMM
     haalt een kandidaat zelf op via `add_document_from_url`, met het brontype van de
-    kandidaat. Direct na de beurt staan alle kandidaten vast met `wacht`. Per kandidaat, in
+    kandidaat. Direct na een beurt staan haar kandidaten vast met `wacht`. Per kandidaat, in
     volgorde: een te ontleden URL, alleen `https`, een gevraagde periode en een URL
     die bij een document van dit aandeel hoort, wordt `al aanwezig` met dat document;
     overige ongeldige kandidaten worden overgeslagen met reden. Een fout van `WebSource`
     (of een ongeldig document) slaat de kandidaat over met die reden;
-    dezelfde inhoud telt als al aanwezig. Hooguit `REPORT_SEARCH_MAX_CANDIDATES` kandidaten
-    worden verwerkt; elke volgende krijgt "grens bereikt", zonder webrequest.
+    dezelfde inhoud telt als al aanwezig. Per bron worden hooguit
+    `REPORT_SEARCH_MAX_CANDIDATES` kandidaten verwerkt; elke volgende krijgt "grens bereikt",
+    zonder webrequest.
 
     Alleen de laatst gestarte zoekrun schrijft: vóór elk ophalen en bij elke uitkomst wordt
     dat gecontroleerd, bij een document in dezelfde transactie als het document en zijn
@@ -1287,68 +1296,73 @@ def run_report_search(  # noqa: PLR0912, PLR0913, PLR0917 — transacties, bron,
     try:
         with open_securities() as securities:
             security = securities.get_security(security_id)
+        listings = _source_listings(security, clock(), strict=False)
         with open_evidence() as evidence:
             running = evidence.running_report_search(security_id, run_id)
+            cik = evidence.sec_cik(listings)
         if running is None:
             return ReportSearchDone(None, ())
         search, _, excluded = running
-        finding = _find_reports(
-            finder,
-            ReportSearchRequest(security.company_name, security.isin, search.periods, excluded),
-        )
-        if finding.reason is not None:
+        covered: set[str] = set()
+        # Adressen die een eerdere bron van deze zoekrun oversloeg: de volgende bron haalt ze
+        # niet opnieuw op. Die van een vorige zoekrun staan alleen in de vraag, zoals voorheen.
+        skipped: list[str] = []
+        failures: list[str] = []
+        asked = 0
+        cli_version = model = None
+        for finder in finders:
+            periods = tuple(p for p in search.periods if p.label not in covered)
+            if not periods:
+                break
+            if finder.source == "sec" and cik is None:
+                continue  # zonder CIK wordt `sec` niet gevraagd en telt ze niet als bron
+            asked += 1
+            request = ReportSearchRequest(
+                security.company_name,
+                security.isin,
+                periods,
+                tuple(dict.fromkeys((*excluded, *skipped))),
+                cik,
+            )
+            finding = _find_reports(finder, request)
+            cli_version = finding.cli_version or cli_version
+            model = finding.model or model
+            if finding.reason is not None:
+                failures.append(f"{finder.source}: {finding.reason}")
+                continue
+            results = _process_candidates(
+                open_securities,
+                open_evidence,
+                storage,
+                file_lock,
+                web,
+                security_id,
+                run_id,
+                clock,
+                finder.source,
+                request,
+                frozenset(skipped),
+                finding.candidates,
+                added,
+            )
+            # Alleen een actief document dekt een periode; een ingetrokken document niet.
             with open_evidence() as evidence:
-                finished = evidence.finish_report_search(
-                    security_id, run_id, finding.cli_version, finding.model, finding.reason, clock()
-                )
-            return ReportSearchDone(finished, ())
-        _record_waiting(open_evidence, security_id, run_id, finding.candidates)
-        asked = {period.label for period in search.periods}
-        processed = 0
-        for candidate in finding.candidates:
-            document: DocumentAdded | None = None
-            if processed >= REPORT_SEARCH_MAX_CANDIDATES:
-                result = _candidate_result(
-                    candidate,
-                    "grens bereikt",
-                    f"hooguit {REPORT_SEARCH_MAX_CANDIDATES} kandidaten per zoekrun",
-                )
-            else:
-                processed += 1
-                known = _known_urls(open_evidence, security_id, run_id)
-                refusal = _candidate_refusal(candidate, asked)
-                if refusal is not None:
-                    result = _candidate_result(candidate, "overgeslagen", refusal)
-                elif candidate.url in known:
-                    result = _candidate_result(candidate, "al aanwezig", None, known[candidate.url])
-                else:
-                    result, document = _fetch_candidate(
-                        lambda url, kind, confirm: add_document_from_url(
-                            open_securities,
-                            open_evidence,
-                            storage,
-                            file_lock,
-                            web,
-                            security_id,
-                            url,
-                            kind,
-                            None,
-                            clock(),
-                            confirm,
-                        ),
-                        candidate,
-                        security_id,
-                        run_id,
-                    )
-            if document is None:
-                with open_evidence() as evidence:
-                    if evidence.record_report_candidate(security_id, run_id, result) is None:
-                        raise _SearchOvertakenError
-            elif document.created:
-                added.append(document.document)
+                active = {d.id for d in evidence.documents(security_id) if d.withdrawn_at is None}
+            covered.update(
+                r.period
+                for r in results
+                if r.outcome in ("toegevoegd", "al aanwezig") and r.document_id in active
+            )
+            skipped.extend(skipped_in(results))
         with open_evidence() as evidence:
             finished = evidence.finish_report_search(
-                security_id, run_id, finding.cli_version, finding.model, None, clock()
+                security_id,
+                run_id,
+                cli_version,
+                model,
+                "; ".join(failures) or None,
+                clock(),
+                failed=bool(failures) and len(failures) == asked,
             )
         return ReportSearchDone(finished, tuple(added))
     except _SearchOvertakenError:
@@ -1364,6 +1378,74 @@ def run_report_search(  # noqa: PLR0912, PLR0913, PLR0917 — transacties, bron,
                 clock(),
             )
         return ReportSearchDone(finished, tuple(added))
+
+
+def _process_candidates(  # noqa: PLR0913, PLR0917 — de transacties en bronnen blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    storage: DocumentStorage,
+    file_lock: DocumentFileLock,
+    web: WebSource,
+    security_id: UUID,
+    run_id: UUID,
+    clock: Clock,
+    source: str,
+    request: ReportSearchRequest,
+    refused: frozenset[str],
+    candidates: tuple[ReportCandidate, ...],
+    added: list[Document],
+) -> list[ReportCandidateResult]:
+    """Leg de kandidaten van één bron vast met `wacht` en verwerk ze in volgorde; geeft hun
+    uitkomsten. Een adres dat een eerdere bron van deze zoekrun oversloeg (`refused`), wordt
+    overgeslagen zonder webrequest. Een nieuw document komt in `added`."""
+    candidates = tuple(replace(c, source=source) for c in candidates)
+    _record_waiting(open_evidence, security_id, run_id, candidates)
+    asked = {period.label for period in request.periods}
+    results: list[ReportCandidateResult] = []
+    for candidate in candidates:
+        document: DocumentAdded | None = None
+        if len(results) >= REPORT_SEARCH_MAX_CANDIDATES:
+            result = _candidate_result(
+                candidate,
+                "grens bereikt",
+                f"hooguit {REPORT_SEARCH_MAX_CANDIDATES} kandidaten per bron",
+            )
+        else:
+            known = _known_urls(open_evidence, security_id, run_id)
+            refusal = _candidate_refusal(candidate, asked)
+            if refusal is None and candidate.url in refused:
+                refusal = "adres is eerder overgeslagen"
+            if refusal is not None:
+                result = _candidate_result(candidate, "overgeslagen", refusal)
+            elif candidate.url in known:
+                result = _candidate_result(candidate, "al aanwezig", None, known[candidate.url])
+            else:
+                result, document = _fetch_candidate(
+                    lambda url, kind, confirm: add_document_from_url(
+                        open_securities,
+                        open_evidence,
+                        storage,
+                        file_lock,
+                        web,
+                        security_id,
+                        url,
+                        kind,
+                        None,
+                        clock(),
+                        confirm,
+                    ),
+                    candidate,
+                    security_id,
+                    run_id,
+                )
+        if document is None:
+            with open_evidence() as evidence:
+                if evidence.record_report_candidate(security_id, run_id, result) is None:
+                    raise _SearchOvertakenError
+        elif document.created:
+            added.append(document.document)
+        results.append(result)
+    return results
 
 
 class _SearchOvertakenError(Exception):
@@ -1458,6 +1540,7 @@ def _candidate_result(
         outcome,
         None if reason is None else reason[:REPORT_SEARCH_REASON_MAX_LENGTH],
         document_id,
+        candidate.source,
     )
 
 

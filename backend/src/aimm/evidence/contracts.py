@@ -807,22 +807,26 @@ class DocumentActualiteit:
 
 @dataclass(frozen=True, slots=True)
 class ReportSearchRequest:
-    """De onderneming en gevraagde perioden, met desgewenst al geprobeerde URL's."""
+    """De onderneming en gevraagde perioden, met desgewenst al geprobeerde URL's en de
+    SEC-CIK uit de opgeslagen EODHD-levering (`General.CIK`)."""
 
     company_name: str
     isin: str | None
     periods: tuple[ReportPeriod, ...]
     excluded_urls: tuple[str, ...] = ()
+    cik: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ReportCandidate:
-    """Een kandidaat zoals het model hem noemt; nog ongecontroleerd."""
+    """Een kandidaat zoals een bron hem noemt; nog ongecontroleerd. `source` zet de
+    zoekrun: de bron die hem noemde."""
 
     url: str
     title: str
     source_type: ReportKind
     period: str
+    source: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -839,13 +843,15 @@ class ReportFinding:
 @dataclass(frozen=True, slots=True)
 class ReportCandidateResult:
     """De uitkomst van één kandidaat: `reason` bij overgeslagen of grens bereikt,
-    `document_id` bij toegevoegd of al aanwezig."""
+    `document_id` bij toegevoegd of al aanwezig; `source` de bron die hem noemde (`sec` of
+    de provider), leeg bij een zoekrun van vóór de bronnenketen."""
 
     url: str
     period: str
     outcome: ReportCandidateOutcome
     reason: str | None = None
     document_id: UUID | None = None
+    source: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

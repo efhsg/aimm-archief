@@ -188,3 +188,21 @@ def load_contact(environ: Mapping[str, str] = os.environ) -> str:
             "geen haakje, komma of puntkomma"
         )
     return contact
+
+
+# De bronnen van documenten in volgorde (`AIMM_REPORT_SOURCES`); `model` is de zoekvraag met
+# de provider van `AIMM_AI_PROVIDER`. Alleen de API laadt het.
+REPORT_SOURCES = ("sec", "model")
+
+
+def load_report_sources(environ: Mapping[str, str] = os.environ) -> tuple[str, ...]:
+    """De bronnen in volgorde, standaard `sec,model`; een onbekende of dubbele naam of een
+    lege lijst is een ongeldige configuratie."""
+    raw = environ.get("AIMM_REPORT_SOURCES", ",".join(REPORT_SOURCES))
+    names = tuple(name.strip() for name in raw.split(","))
+    if not raw.strip() or len(set(names)) != len(names) or not set(names) <= set(REPORT_SOURCES):
+        raise ConfigurationError(
+            "Ongeldige configuratie: AIMM_REPORT_SOURCES: een of meer van sec en model, "
+            "door komma's gescheiden, elk hooguit één keer"
+        )
+    return names
