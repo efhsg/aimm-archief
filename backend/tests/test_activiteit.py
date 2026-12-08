@@ -69,7 +69,7 @@ def test_activiteit_toont_onderbroken_marktimport_en_nieuwe_bedrijfsdata(
     assert calls == []
 
 
-def test_ongewijzigde_import_maakt_snapshot_niet_verouderd(runtime: Runtime) -> None:
+def test_eodhd_herimport_behoudt_eerdere_stand(runtime: Runtime) -> None:
     effect = security(runtime, AHOLD, "GELIJK", "EUR")
     path = base(effect)
     with _client(runtime) as client:
@@ -93,6 +93,21 @@ def test_ongewijzigde_import_maakt_snapshot_niet_verouderd(runtime: Runtime) -> 
         assert activiteit["snapshot_verouderd"] is False
         assert activiteit["taken"][0]["nieuwer_dan_snapshot"] is False
         assert "ongewijzigd" in activiteit["taken"][0]["uitkomst"]
+
+        storing = use_cases.import_eodhd(
+            runtime.securities,
+            runtime.evidence,
+            runtime.import_lock,
+            EodhdClient("synthetisch", "http://eodhd.test/api", lambda _: (500, b"storing")),
+            security_id=effect,
+            dataset="eod",
+            force=True,
+            now=datetime.now(UTC),
+        )
+        assert storing.record is not None and storing.record.outcome == "failed"
+        taak = client.get(path + "/activiteit", headers=_HEADERS).json()["taken"][0]
+        assert taak["status"] == "onvolledig" and "500" in taak["reden"]
+        assert "de analyse gebruikt de stand van" in taak["gevolg"]
 
 
 def test_lopende_cijferrun_blijft_zichtbaar_na_nieuwere_afgeronde_extractie(
@@ -165,13 +180,14 @@ def test_esef_fout_geldt_zolang_boekjaar_in_de_vijfjaarsselectie_zit(runtime: Ru
 
         activiteit = client.get(path + "/activiteit", headers=_HEADERS).json()
         taak = activiteit["taken"][0]
-        assert taak["status"] == "mislukt" and "500" in taak["reden"]
+        assert taak["status"] == "onvolledig" and "500" in taak["reden"]
+        assert "ESEF 31-12-2020 telt niet mee; de andere ESEF-rapportages wel." in taak["gevolg"]
         rij = next(
             item
             for item in client.get(_LIST, headers=_HEADERS).json()
             if item["security_id"] == str(effect)
         )
-        assert (rij["status"], rij["soort"]) == ("mislukt", taak["soort"])
+        assert rij["status"] is None
 
         register.add(register_filing("2025", "2025-12-31"), revenue("101", "2025-12-31"))
         herimport = _import_esef(runtime, register, effect, force=True)

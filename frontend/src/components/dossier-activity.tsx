@@ -88,18 +88,14 @@ function localTasks(data: Activity | null, company: CompanyFacts | undefined): A
   return [local, ...taken.filter((taak) => taak.soort !== IMPORT)];
 }
 
-export function activityPoints(data: Activity | null, company: CompanyFacts | undefined): TodoPoint[] {
-  const points: TodoPoint[] = localTasks(data, company).filter((taak) => taak.status === "mislukt")
-    .map((taak) => ({
-      key: `activiteit|${taak.soort}`, part: TAB[taak.soort], what: taak.soort, mono: false,
-      status: "mislukt", reason: "De oorzaak en Opnieuw proberen staan in Activiteit.",
-      href: ACTIVITY_HREF, action: "Naar Activiteit",
-    }));
-  if (data?.snapshot_verouderd && data.snapshot_tijdstip) points.push({
+export function activityOverview(data: Activity | null, company: CompanyFacts | undefined) {
+  const taken = localTasks(data, company);
+  const failedParts = taken.filter((taak) => taak.status === "mislukt").map((taak) => TAB[taak.soort]);
+  const stalePoint: TodoPoint | null = data?.snapshot_verouderd && data.snapshot_tijdstip ? {
     key: "activiteit|snapshot", part: "snapshots", what: "Snapshot", mono: false,
     status: "verouderd", reason: `Na het laatste snapshot (${formatDateTime(data.snapshot_tijdstip)}) kwamen nieuwe gegevens.`,
-  });
-  return points;
+  } : null;
+  return { failedParts, stalePoint, attention: failedParts.length > 0 || taken.some((taak) => taak.status === "bezig") };
 }
 
 export function ActivityStatus({ data, company }: { data: Activity | null; company?: CompanyFacts }) {
@@ -219,13 +215,16 @@ export function ActivityCard({ data, failure, refresh, company, securityId, onLo
   const attention = first?.status === "mislukt" || first?.status === "bezig" ? first.status : null;
   const newest = taken.map((taak) => ({ taak, tijd: taak.geeindigd ?? taak.gestart }))
     .filter((entry) => entry.tijd != null).sort((a, b) => Date.parse(b.tijd!) - Date.parse(a.tijd!))[0];
-  const summary = attention && first ? first.soort : data?.snapshot_verouderd
-    ? "Niets bezig, niets mislukt · nieuwe gegevens na het laatste snapshot"
-    : newest?.tijd ? `Niets bezig, niets mislukt · laatste: ${newest.taak.soort}, ${formatTime(newest.tijd)}`
-      : "Niets bezig, niets mislukt";
-  return <div id="activiteit" className="activity" tabIndex={-1}>
+  const incomplete = taken.filter((taak) => taak.status === "onvolledig");
+  const summary = attention && first ? first.soort : [
+    "Niets bezig, niets mislukt",
+    ...incomplete.map((taak) => `${taak.soort} onvolledig`),
+    data?.snapshot_verouderd ? "nieuwe gegevens na het laatste snapshot"
+      : incomplete.length === 0 && newest?.tijd ? `laatste: ${newest.taak.soort}, ${formatTime(newest.tijd)}` : null,
+  ].filter(Boolean).join(" · ");
+  return <div id="activiteit" className={incomplete.length > 0 && !attention ? "activity activity-incomplete" : "activity"} tabIndex={-1}>
     <Fold title="Activiteit" line={data || attention ? summary : ""} badge={attention}
-      auto={requested || attention !== null || failure !== null} reset={0}>
+      auto={requested || attention !== null || failure !== null} followAuto reset={0}>
       {failure && <LoadError onRetry={refresh}>Activiteit lezen mislukt: {failure}</LoadError>}
       {!data && !failure && taken.length === 0 && <Loading>Activiteit laden…</Loading>}
       <ul className="rows activity-rows">
@@ -244,6 +243,7 @@ export function ActivityCard({ data, failure, refresh, company, securityId, onLo
               ? "Start na de import." : `Start jij in ${tabName(taak)}.`}</p>}
             {detail && <p>{detail}</p>}
             {taak.status === "mislukt" && <p className="activity-reason">{taak.reden ?? "Geen reden opgeslagen."}</p>}
+            {taak.status === "onvolledig" && taak.reden && <p>{taak.reden}</p>}
             {taak.gevolg && <p><strong>Gevolg:</strong> {taak.gevolg}</p>}
             {taak.soort === IMPORT && company?.running && <>
               {company.waitingForImport && <p>Er loopt al een import. AIMM gaat verder zodra het importslot vrijkomt.</p>}
@@ -254,7 +254,8 @@ export function ActivityCard({ data, failure, refresh, company, securityId, onLo
                     : <Badge>{part.state}</Badge>}</li>)}
               </ul>
             </>}
-            {taak.status === "mislukt" && <Retry taak={taak} securityId={securityId} onLocked={onLocked} onImport={onImport} />}
+            {(taak.status === "mislukt" || taak.status === "onvolledig") &&
+              <Retry taak={taak} securityId={securityId} onLocked={onLocked} onImport={onImport} />}
             {resultLink(taak)}
             {taak.nieuwer_dan_snapshot && data?.snapshot_tijdstip && <p className="activity-stale">
               <Badge>verouderd</Badge> Het laatste snapshot ({formatDateTime(data.snapshot_tijdstip)}) is ouder dan deze gegevens.{" "}

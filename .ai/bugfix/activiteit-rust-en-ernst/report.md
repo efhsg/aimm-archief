@@ -71,3 +71,35 @@ hij Novo Nordisk B en ziet Activiteit boven Te doen.
 - Waarom de ESEF-rapportage van Novo van 30-09-2026 faalt.
 - De ontbrekende nettowinst voor gewone aandeelhouders bij Novo (eigen onderzoek).
 - Kopenhagen in de keuzelijst Beurs.
+
+## Reparatie
+
+- Te doen gebruikte twee uitzonderingen op puntniveau. Het overzicht gebruikt nu dezelfde stappen als Inrichten
+  en verbergt vóór het eerste snapshot de punten van de huidige en volgende stappen. Bij Zonder ESEF blijft
+  `gegevens|esef` verborgen. Voor de lege kaart geldt de tekst uit gedragsregel 1 en het ontwerp,
+  “Niets vraagt nu een handeling.”
+- Een mislukte laatste poging maakte de hele bedrijfsimport rood. De taak is nu `onvolledig` als elke dataset
+  met een mislukte poging al eens een geslaagde levering had. Voor ESEF telt die historie over de rapportages
+  heen. De melding benoemt de uitgesloten periode of de eerder geleverde stand.
+- Activiteit staat bij een lopende of mislukte taak vóór Te doen, ook op een telefoon. Mislukte taken tellen
+  nog op hun tabblad. Het verouderde snapshot blijft in Te doen. Een onvolledige import toont in Activiteit
+  de reden, het gevolg en Opnieuw proberen.
+- De bestaande gevallen in `backend/tests/test_activiteit.py` leggen vast dat een gemengde ESEF-import en een
+  mislukte EODHD-herimport met eerdere levering `onvolledig` zijn. De bestaande ESEF-proef zonder geslaagde
+  levering verwacht `mislukt`. Het live-proefscript vergelijkt de importstatus met de gelogde uitkomsten.
+- Ruff, mypy, ESLint, TypeScript en de syntaxiscontroles van het proefscript slaagden. Deze stap draaide
+  geen gedragstests.
+
+### Gericht herstel
+
+- Een achtergebleven mobiele CSS-regel zette Activiteit altijd bovenaan. De kaartvolgorde
+  volgt nu ook op een telefoon de taakstatus uit het overzicht.
+- Bevestiging kon tijdens de eerste import nog de ontbrekende rapportage-identiteit uit de
+  vorige lezing melden terwijl Gegevens al klaar was. Te doen gebruikt tijdens Inrichten de
+  geldige ESEF-identifier van het aandeel om die achterhaalde melding weg te laten.
+- De bestaande browserproef houdt de herlezing van Bevestiging en de eerste importaanvraag
+  tijdelijk tegen. Daarmee controleert hij de lege kaart tijdens de overgang naar stap 2
+  en op 375 px de kaartvolgorde tijdens en na de import. De proef verwacht de nog te nemen
+  stappen voor rapportage-identiteit en EODHD-identifier in Inrichten.
+- ESLint, TypeScript, de JavaScript-syntaxiscontrole en `git diff --check` slaagden.
+  Deze stap draaide geen gedragstests.

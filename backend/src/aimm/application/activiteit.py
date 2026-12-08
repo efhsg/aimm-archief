@@ -109,30 +109,53 @@ def _imports(pogingen: tuple[ImportPoging, ...], snapshot: datetime | None) -> A
     for poging in actuele_pogingen:
         boekjaar = poging.period_to if poging.dataset == "esef" else None
         per_dataset[poging.listing_id, poging.dataset, boekjaar].append(poging)
+    geleverd = {(p.listing_id, p.dataset) for p in pogingen if p.outcome != "failed"}
     laatste_pogingen = []
     redenen, gevolgen, datasets = [], [], []
+    status: Status = "klaar"
     for groep in per_dataset.values():
         # Dezelfde deponeringsvolgorde als Evidence.reports. Een latere download van
         # een oude deponering verandert de stand van het boekjaar niet.
-        poging = max(
-            groep,
+        groep.sort(
             key=lambda p: (
                 p.rapport_geregistreerd or datetime.min.replace(tzinfo=UTC),
                 p.rapport or "",
                 p.recorded_at,
             ),
+            reverse=True,
         )
+        poging = groep[0]
         laatste_pogingen.append(poging)
         if poging.outcome != "failed":
             continue
         naam = _DATASETS[poging.dataset]
-        success = max((p.fetched_at for p in groep if p.outcome != "failed"), default=None)
+        if (poging.listing_id, poging.dataset) not in geleverd:
+            status = "mislukt"
+        elif status == "klaar":
+            status = "onvolledig"
+        if poging.dataset == "esef" and poging.period_to:
+            naam += f" {poging.period_to:%d-%m-%Y}"
+        success = next((p for p in groep if p.outcome != "failed"), None)
         redenen.append(f"{naam}: {poging.error or 'Geen reden opgeslagen'}")
-        gevolgen.append(
-            f"{naam} niet bijgewerkt; de analyse gebruikt de stand van {_datum(success)}."
-            if success
-            else f"{naam} niet bijgewerkt; de analyse heeft hiervoor geen eerdere levering."
-        )
+        if success is not None:
+            gevolgen.append(
+                f"{naam} niet bijgewerkt; "
+                f"de analyse gebruikt de stand van {_datum(success.fetched_at)}."
+            )
+        elif poging.dataset == "esef" and poging.period_to:
+            andere_rapportages = any(
+                p.listing_id == poging.listing_id and p.dataset == "esef" and p.outcome != "failed"
+                for p in actuele_pogingen
+            )
+            gevolgen.append(
+                f"{naam} telt niet mee; de andere ESEF-rapportages wel."
+                if andere_rapportages
+                else f"{naam} telt niet mee."
+            )
+        else:
+            gevolgen.append(
+                f"{naam} niet bijgewerkt; de analyse heeft hiervoor geen eerdere levering."
+            )
         datasets.append(poging.dataset)
     laatste = max(laatste_pogingen, key=lambda p: p.recorded_at)
     bron = laatste.provider.upper()
@@ -140,7 +163,7 @@ def _imports(pogingen: tuple[ImportPoging, ...], snapshot: datetime | None) -> A
         bron += f", {laatste.period_to:%d-%m-%Y}"
     return ActiviteitTaak(
         soort,
-        "mislukt" if redenen else "klaar",
+        status,
         laatste.fetched_at,
         laatste.recorded_at,
         uitkomst=f"{_DATASETS[laatste.dataset]} {_RESULTATEN[laatste.outcome]} ({bron})",
