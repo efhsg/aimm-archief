@@ -209,6 +209,10 @@ Fase 1a draait alleen op localhost met fictieve data en heeft nog geen sleutel.
 - Wijzigende cookie-requests: `Origin` moet de geconfigureerde web-origin zijn en
   het mediatype moet kloppen. Geen brede CORS. Persoonlijke antwoorden krijgen
   `Cache-Control: no-store`.
+- Met `AIMM_LOCAL_TRUST=1` accepteert de API op een lokale HTTP-origin ook
+  browserrequests zonder bearer of sessiecookie als `X-Forwarded-Host` exact met
+  de host en poort van die origin overeenkomt en `Sec-Fetch-Site` `same-origin`
+  is, met dezelfde Origin- en mediatypecontrole bij wijzigingen.
 - Sleutel, cookie en Authorization-header komen niet in logs of traces. Rotatie:
   waarde vervangen en de API herstarten; oude sleutel en cookies vervallen.
 - De backend gebruikt een applicatierol zonder superuser- of migratierechten;

@@ -11,7 +11,15 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+)
 
 from aimm.evidence.contracts import FigureProvider
 
@@ -53,6 +61,7 @@ class AuthSettings(BaseModel):
     api_key: SecretStr = Field(min_length=API_KEY_MIN_LENGTH)
     web_origin: str
     session_days: int = Field(default=30, ge=1, le=365)
+    local_trust: bool = False
 
     @field_validator("web_origin")
     @classmethod
@@ -63,6 +72,23 @@ class AuthSettings(BaseModel):
         if parts.path or parts.query or parts.fragment or parts.username or parts.password:
             raise ValueError("alleen schema, host en poort; geen pad of andere delen")
         return value
+
+    @field_validator("local_trust", mode="before")
+    @classmethod
+    def _require_local_origin(cls, value: object, info: ValidationInfo) -> bool:
+        if value is not True and value != "1":
+            return False
+        origin = urlsplit(info.data.get("web_origin", ""))
+        host = origin.hostname or ""
+        if origin.scheme != "http" or (
+            host not in {"localhost", "127.0.0.1"} and not host.endswith(".localhost")
+        ):
+            raise ValueError("vereist een lokale http-origin in AIMM_WEB_ORIGIN")
+        try:
+            _ = origin.port
+        except ValueError:
+            raise ValueError("vereist een geldige poort in AIMM_WEB_ORIGIN") from None
+        return True
 
     @property
     def secure_cookie(self) -> bool:
@@ -115,6 +141,7 @@ _AUTH_ENV = {
     "api_key": "AIMM_API_KEY",
     "web_origin": "AIMM_WEB_ORIGIN",
     "session_days": "AIMM_SESSION_DAYS",
+    "local_trust": "AIMM_LOCAL_TRUST",
 }
 
 
