@@ -75,12 +75,18 @@ if command == "inrichten":
     esef = call(path + "/imports/esef", "POST")["outcomes"]
     if not esef:
         print("ESEF-import gaf geen rapportages", flush=True)
+    esef_standen = set()
     for outcome in esef:
         report = "{source_id} ({period_end})".format(**outcome["report"])
         record = outcome["record"] or {}
         error = outcome["error"] or record.get("error")
         status = f"failed: {error}" if error else record.get("outcome", "actueel")
         print(f"ESEF-rapportage {report}: {status}", flush=True)
+        if record or not error:
+            esef_standen.add(record.get("outcome", "actueel"))
+    verwacht = "klaar"
+    if "failed" in esef_standen:
+        verwacht = "onvolledig" if esef_standen - {"failed"} else "mislukt"
     call(path + "/snapshots", "POST", {})
     print("Snapshot gemaakt", flush=True)
     success = call(path + "/imports/eodhd/fundamentals", "POST")["last_success"]
@@ -88,13 +94,14 @@ if command == "inrichten":
         sys.exit("Fundamentals leverde geen nieuwe waarden op")
     print("Fundamentals bijgewerkt na het snapshot", flush=True)
     print("EFFECT|" + share["id"])
+    print("BEDRIJFSDATA|" + verwacht)
 elif command == "start":
     effect, = args
     task = call("/" + effect + "/marktimports", "POST")
     if not eis("marktimport bezig vóór de herstart", task["status"] == "bezig", task["status"]):
         sys.exit(1)
 elif command == "stand":
-    effect, = args
+    effect, verwacht = args
     result = call("/" + effect + "/activiteit")
     taken = {task["soort"]: task for task in result["taken"]}
     markt = taken["Marktgegevens aanvullen"]
@@ -107,10 +114,14 @@ elif command == "stand":
         eis("Marktgegevens aanvullen heeft een herstartreden",
             "onderbroken door een herstart" in (markt["reden"] or ""), markt["reden"]),
         eis("Marktgegevens aanvullen heeft een gevolg", bool(markt["gevolg"]), markt["gevolg"]),
+        eis("Bedrijfsdata importeren volgt de importuitkomsten",
+            data["status"] == verwacht, f"{data_stand}, verwacht={verwacht}"),
         eis("Bedrijfsdata importeren is nieuwer dan het snapshot",
             data["nieuwer_dan_snapshot"], data_stand),
         eis("snapshot_verouderd", result["snapshot_verouderd"], result["snapshot_verouderd"]),
-        eis("Aandelen toont mislukt bij Novo", row["status"] == "mislukt", lijst_stand),
+        eis("Aandelen toont mislukt bij Novo",
+            row["status"] == "mislukt" and
+            row["soort"] == (data["soort"] if verwacht == "mislukt" else markt["soort"]), lijst_stand),
     ]
     sys.exit(0 if all(tests) else 1)
 '
@@ -127,6 +138,7 @@ begin "Novo Nordisk B inrichten tot en met de nieuwe fundamentals"
 must dc exec -T api python -c "$api_code" inrichten
 security_id=$(sed -n 's/^EFFECT|\([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$security_id" ] || fail "geen effect-ID"
+verwacht=$(sed -n 's/^BEDRIJFSDATA|//p' "$out")
 
 begin "Marktimport onderbreken zodra die bezig meldt"
 must dc exec -T api python -c "$api_code" start "$security_id"
@@ -134,7 +146,7 @@ must dc restart -t 0 api
 must dc up -d --wait api web
 
 begin "Activiteit in Novo Nordisk B en Aandelen controleren"
-must dc exec -T api python -c "$api_code" stand "$security_id"
+must dc exec -T api python -c "$api_code" stand "$security_id" "$verwacht"
 say "Aandelen: $origin/"
 say "Novo Nordisk B: $origin/aandelen/$security_id"
 source_commit end

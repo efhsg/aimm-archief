@@ -417,13 +417,17 @@ const PHONE_LIMIT = 3;
 
 // `primary`: het eerste punt krijgt de primaire knop; niet zolang Inrichten er staat, dat
 // heeft zelf de primaire knop.
-function Todo({ reports, primary, activityPoints }: { reports: Reports; primary: boolean; activityPoints: TodoPoint[] }) {
+function Todo({ reports, primary, stalePoint, setupParts }: {
+  reports: Reports; primary: boolean; stalePoint: TodoPoint | null; setupParts: Part[];
+}) {
   const [all, setAll] = useState(false);
-  const sources: Source[] = (["documenten", "bevestiging", "bedrijfsdata"] as const).map((part) =>
-    ({ name: label(part), see: label(part), state: sourceState(reports[part]) }));
+  const sources: Source[] = (["documenten", "bevestiging", "bedrijfsdata"] as const)
+    .filter((part) => !setupParts.includes(part))
+    .map((part) => ({ name: label(part), see: label(part), state: sourceState(reports[part]) }));
   const ready = sources.every((source) => source.state === "ready");
-  const points = [...activityPoints, ...allPoints(reports)];
-  const note = reports.bevestiging?.usable?.note;
+  const points = allPoints(reports).filter((point) => !setupParts.includes(point.part));
+  if (stalePoint) points.unshift(stalePoint);
+  const note = setupParts.includes("bevestiging") ? null : reports.bevestiging?.usable?.note;
   const displayPoints = (items: TodoPoint[]) => <ul className="rows" aria-label="Punten">
     {items.map((point, index) => {
       const { text, mono } = pointText(point);
@@ -439,8 +443,8 @@ function Todo({ reports, primary, activityPoints }: { reports: Reports; primary:
   return (
     <section aria-labelledby="todo-heading" className={all ? "card todo all" : "card todo"}>
       <div className="card-h"><h3 id="todo-heading">Te doen</h3>
-        {(ready || activityPoints.length > 0) && points.length > 0 && <span className="nav-count">{points.length}<span className="visually-hidden"> punten</span></span>}</div>
-      {!ready && activityPoints.length > 0 && displayPoints(activityPoints)}
+        {(ready || stalePoint) && points.length > 0 && <span className="nav-count">{points.length}<span className="visually-hidden"> punten</span></span>}</div>
+      {!ready && stalePoint && displayPoints([stalePoint])}
       <SourceGate card="Te doen" sources={sources} loading="Te doen laden…">
         {() => points.length === 0 ? <div className="card-b"><p>Niets vraagt nu een handeling.{note && <> {note}</>}</p></div> : <>
           {displayPoints(points)}
@@ -526,25 +530,27 @@ function Coverage({ report }: { report: PartReport | undefined }) {
 
 // Het overzicht voor de belegger: links het hoofdblok (Inrichten zolang er geen snapshot is,
 // anders Kerncijfers) met daaronder Koers en Dividend (`market`, ook zonder snapshot), rechts
-// Te doen, Laatste notitie en Dekking. Op een telefoon staat Te doen bovenaan.
-// `setup`: de kaart Inrichten.
-export function DossierOverview({ snapshot, onRetry, reports, setup: setupCard, market, onOpenNote, activity, activityPoints }: {
+// Op een telefoon staat de rechterkolom vóór de hoofdkaarten.
+export function DossierOverview({ snapshot, onRetry, reports, setup: setupCard, market, onOpenNote, activity, activityFirst, stalePoint, setupParts }: {
   snapshot: SnapshotState; onRetry: () => void; reports: Reports; setup: ReactNode;
-  activity: ReactNode; activityPoints: TodoPoint[]; market: ReactNode; onOpenNote: (id: string) => void;
+  activity: ReactNode; activityFirst: boolean; stalePoint: TodoPoint | null; setupParts: Part[];
+  market: ReactNode; onOpenNote: (id: string) => void;
 }) {
   const setup = snapshot.status === "none";
+  const cards = [
+    <Todo key="todo" reports={reports} primary={!setup} stalePoint={stalePoint} setupParts={setupParts} />,
+    <LatestNoteCard key="note" report={reports.notities} onOpen={onOpenNote} />,
+    <Coverage key="coverage" report={reports.bevestiging} />,
+  ];
   return (
     <section aria-label="Overzicht" className="overview">
+      <div className="overview-side">
+        {activityFirst ? [activity, ...cards] : [...cards, activity]}
+      </div>
       <div className="overview-main">
         {setup ? setupCard
           : <KeyFigures state={snapshot} onRetry={onRetry} />}
         {market}
-      </div>
-      <div className="overview-side">
-        <Todo reports={reports} primary={!setup} activityPoints={activityPoints} />
-        {activity}
-        <LatestNoteCard report={reports.notities} onOpen={onOpenNote} />
-        <Coverage report={reports.bevestiging} />
       </div>
     </section>
   );
@@ -553,10 +559,12 @@ export function DossierOverview({ snapshot, onRetry, reports, setup: setupCard, 
 // De tabbladen van het dossier: links met de hash als adres; het actieve tabblad volgt
 // `active`. Op een telefoon scrolt de rij zelf horizontaal en schuift het actieve tabblad
 // in beeld, zonder de pagina te verschuiven.
-export function DossierTabs({ reports, activityPoints, active, onClick, ref }: {
-  reports: Reports; activityPoints: TodoPoint[]; active: Part; onClick: (event: MouseEvent<HTMLElement>) => void; ref?: Ref<HTMLElement>;
+export function DossierTabs({ reports, failedParts, stalePoint, active, onClick, ref }: {
+  reports: Reports; failedParts: Part[]; stalePoint: TodoPoint | null;
+  active: Part; onClick: (event: MouseEvent<HTMLElement>) => void; ref?: Ref<HTMLElement>;
 }) {
-  const points = [...activityPoints, ...allPoints(reports)];
+  const attentionParts = [...failedParts, ...allPoints(reports).map((point) => point.part)];
+  if (stalePoint) attentionParts.push(stalePoint.part);
   const list = useRef<HTMLUListElement>(null);
   // Bij een wissel en bij elke andere maat van de rij of een tabblad: een andere breedte
   // (draaien van de telefoon) of een later geladen aantal bij een eerder tabblad.
@@ -584,7 +592,7 @@ export function DossierTabs({ reports, activityPoints, active, onClick, ref }: {
   return (
     <nav ref={ref} aria-label="Onderdelen van het dossier" className="dossier-tabs" onClick={onClick}>
       <ul ref={list}>{PARTS.map((part) => {
-        const count = points.filter((point) => point.part === part.id).length;
+        const count = attentionParts.filter((target) => target === part.id).length;
         return (
           <li key={part.id}>
             <a href={`#${part.id}`} aria-current={active === part.id ? "page" : undefined}>

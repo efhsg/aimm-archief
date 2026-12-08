@@ -31,7 +31,7 @@ type Step = {
   blocked?: string | null; incomplete?: boolean;
 };
 
-export function identityDone(security: Security): boolean {
+function identityDone(security: Security): boolean {
   return source(security, "eodhd") !== null && (reportingIdentity(security) !== null || withoutEsef(security));
 }
 
@@ -59,8 +59,9 @@ function identityText(security: Security, eea: boolean, onSearchInDetails: () =>
     <span className="mono">{identity.code}</span> · op <span className="mono">{listing.symbol}</span> {listing.exchange}</p>;
 }
 
-function steps(security: Security, data: CompanyFacts | undefined, usable: { count: number; total: number; attention: number },
-  onSearchInDetails: () => void): Step[] {
+export function setupSteps(security: Security, reports: Reports, onSearchInDetails: () => void): Step[] {
+  const data = reports.bedrijfsdata?.data;
+  const usable = reports.bevestiging?.usable ?? { count: 0, total: 0, attention: 0 };
   const n = usable.attention;
   const eea = EEA.has(security.isin?.slice(0, 2) ?? "");
   return [
@@ -95,9 +96,9 @@ function steps(security: Security, data: CompanyFacts | undefined, usable: { cou
 
 // Het blok Inrichten in het overzicht, zolang er geen snapshot is. Bronnen: het aandeel
 // (`security`), Bedrijfsdata en Bevestiging.
-export function DossierSetup({ reports, security, state, autoStart, onIdentity, onSearchInDetails, onImport, onLocked }: {
+export function DossierSetup({ reports, security, all, current, state, autoStart, onIdentity, onImport, onLocked }: {
   reports: Reports; security: Security; state: Source["state"]; autoStart: (() => void) | null;
-  onIdentity: (security: Security) => void; onSearchInDetails: () => void;
+  all: Step[]; current: number; onIdentity: (security: Security) => void;
   onImport: (parts?: readonly DataPart[]) => void; onLocked: () => void;
 }) {
   const data = reports.bedrijfsdata;
@@ -117,10 +118,8 @@ export function DossierSetup({ reports, security, state, autoStart, onIdentity, 
   ];
   // Stap 1 steunt alleen op het aandeel. Een herlezing van Bevestiging of Bedrijfsdata
   // mag het zoeken of kiezen in die stap niet afbreken.
-  const firstStep = state === "ready" && !identityDone(security);
+  const firstStep = state === "ready" && current === 0;
   const shown = firstStep || sources.every((source) => source.state === "ready");
-  const all = steps(security, data?.data, confirmation?.usable ?? { count: 0, total: 0, attention: 0 }, onSearchInDetails);
-  const current = all.findIndex((step) => !step.done);
   // Na bevestigen in stap 1 gaat de focus naar de kop van stap 2, zodra die er staat.
   const focus = useRef(false);
   const [choice, setChoice] = useState(false);

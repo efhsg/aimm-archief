@@ -237,16 +237,18 @@ export function Question({ ask, onClose }: { ask: Ask; onClose: () => void }) {
 
 // Een sectie opent bij het laden als `auto` geldt en ook als `auto` later gaat gelden; wat Erwin
 // zelf klapt, blijft tot `reset` verandert (hij verliet het tabblad).
-export function Fold({ title, line, badge, auto = false, reset, children }: {
-  title: string; line: string; badge?: string | null; auto?: boolean; reset: number; children: ReactNode;
+export function Fold({ title, line, badge, auto = false, followAuto = false, reset, children }: {
+  title: string; line: string; badge?: string | null; auto?: boolean; followAuto?: boolean;
+  reset: number; children: ReactNode;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(auto);
+  const [opened, setOpen] = useState<boolean | null>(followAuto ? null : auto);
+  const open = opened ?? auto;
   const [seen, setSeen] = useState({ auto, reset });
   if (seen.auto !== auto || seen.reset !== reset) {
     setSeen({ auto, reset });
-    if (seen.reset !== reset) setOpen(auto);
-    else if (auto) setOpen(true);
+    if (seen.reset !== reset) setOpen(followAuto ? null : auto);
+    else if (auto && !followAuto) setOpen(true);
   }
   return <section className="card fold" aria-labelledby={`${id}t`}>
     <h2 className="fold-h">

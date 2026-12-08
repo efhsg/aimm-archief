@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { CompanyData, IMPORT_PARTS, withoutEsef, type ImportRequest } from "@/components/company-data";
+import { CompanyData, IMPORT_PARTS, source, withoutEsef, type ImportRequest } from "@/components/company-data";
 import {
   DossierOverview, DossierTabs, partOf, useLatestSnapshot,
   type LatestSnapshot, type Part, type PartReport, type Reports,
 } from "@/components/dossier-overview";
-import { ACTIVITY_HREF, ActivityCard, ActivityStatus, activityBusy, activityPoints, useActivityRead } from "@/components/dossier-activity";
+import { ACTIVITY_HREF, ActivityCard, ActivityStatus, activityBusy, activityOverview, useActivityRead } from "@/components/dossier-activity";
 import { MarketCards } from "@/components/dossier-market";
-import { DossierSetup, identityDone } from "@/components/dossier-setup";
+import { DossierSetup, setupSteps } from "@/components/dossier-setup";
 import { ReportingIdentity } from "@/components/reporting-identity";
 import { SecurityConfirmation } from "@/components/security-confirmation";
 import { useLock } from "@/components/lock-state";
@@ -193,7 +193,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
   const documentsActivity = activity.data?.taken.filter((task) =>
     task.soort === "Documenten lezen" || task.soort === "Documenten zoeken")
     .map((task) => `${task.gestart}|${task.status}`).join(";") ?? "";
-  const points = activityPoints(activity.data, localCompany);
+  const { failedParts, stalePoint, attention } = activityOverview(activity.data, localCompany);
   const documentId = hash.startsWith("#documenten/") ? hash.split("/")[1] : null;
   const documentOpen = documentId ? { documentId, position: 1 } : open;
   // Een link `#<onderdeel>` wisselt van tabblad in plaats van naar een anker te springen.
@@ -231,8 +231,12 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
   }
   const { security } = state;
   const skipEsef = withoutEsef(security);
-  const setupOpen = snapshot.state.status === "none" || snapshot.state.status === "loading";
-  const identityReady = identityDone(security);
+  const setupOpen = latest.status === "loading" || snapshot.state.status === "none";
+  // Bevestiging kan bij het starten van de eerste import nog de vorige identiteit melden.
+  const hideMissingEsef = skipEsef || (setupOpen && source(security, "esef") !== null);
+  const steps = setupSteps(security, reports, () => setIdentityOpen(true));
+  const currentStep = steps.findIndex((step) => !step.done);
+  const setupParts = setupOpen ? steps.slice(currentStep).map((step) => step.target) : [];
   const documentFailures = new Set(activity.data?.taken.flatMap((task) => {
     if (task.status !== "mislukt") return [];
     if (task.soort === "Documenten zoeken") return ["documenten|zoekrun"];
@@ -247,15 +251,9 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
       ...reports.documenten,
       points: reports.documenten.points.filter((point) => !documentFailures.has(point.key)),
     },
-    bedrijfsdata: reports.bedrijfsdata && {
-      ...reports.bedrijfsdata,
-      points: reports.bedrijfsdata.points.filter((point) => point.key !== "bedrijfsdata|datasets" ||
-        !setupOpen || (identityReady && reports.bedrijfsdata?.data?.imported)),
-    },
     bevestiging: reports.bevestiging && {
       ...reports.bevestiging,
-      points: reports.bevestiging.points.filter((point) => point.key !== "gegevens|esef" ||
-        (!skipEsef && (!setupOpen || identityReady))),
+      points: reports.bevestiging.points.filter((point) => !hideMissingEsef || point.key !== "gegevens|esef"),
     },
   };
   function startImport(parts: ImportRequest["parts"] = IMPORT_PARTS, skip = skipEsef, retryOnBusy = false) {
@@ -286,16 +284,15 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     {active !== "overzicht" && <div onClick={(event) => follow(event, true)}>
       <ActivityStatus data={activity.data} company={localCompany} />
     </div>}
-    <DossierTabs ref={tabs} reports={visibleReports} activityPoints={points} active={active} onClick={(event) => follow(event, false)} />
+    <DossierTabs ref={tabs} reports={visibleReports} failedParts={failedParts} stalePoint={stalePoint} active={active} onClick={(event) => follow(event, false)} />
     <div key="parts" className="dossier-parts" onClick={(event) => follow(event, true)}>
       {part("overzicht", <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={visibleReports}
-        activityPoints={points}
+        setupParts={setupParts} stalePoint={stalePoint} activityFirst={attention}
         activity={<ActivityCard key={`${active}|${activityVisit}`} {...activity} company={localCompany}
           securityId={id} onLocked={lock} requested={hash === ACTIVITY_HREF}
           onImport={(parts) => startImport(parts.map((part) => part === "wisselkoers" ? "markt" : part))} />}
-        setup={<DossierSetup reports={reports} security={security} onLocked={lock}
+        setup={<DossierSetup reports={reports} security={security} all={steps} current={currentStep} onLocked={lock}
           autoStart={setupStart ? () => setSetupStart(false) : null}
-          onSearchInDetails={() => setIdentityOpen(true)}
           state={state.refreshError ? "failed" : state.reading ? "loading" : "ready"}
           onIdentity={(saved) => {
             setSetupStart(false);

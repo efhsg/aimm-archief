@@ -1179,16 +1179,11 @@ dd {
   .overview {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
-}
-
-@media (max-width: 1023px) {
-  .overview-main,
-  .overview-side {
-    display: contents;
+  .overview-main {
+    grid-area: 1 / 1;
   }
-
-  .overview .todo {
-    order: -1;
+  .overview-side {
+    grid-area: 1 / 2;
   }
 }
 
@@ -3439,6 +3434,11 @@ button.link-quiet:hover {
   margin-bottom: 0;
 }
 
+.activity-incomplete .fold-line {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .activity-rows > li {
   padding: var(--s3);
 }
@@ -3503,12 +3503,6 @@ button.link-quiet:hover {
   align-items: center;
   min-height: 32px;
   gap: var(--s1);
-}
-
-@media (max-width: 1023px) {
-  .overview .activity {
-    order: -1;
-  }
 }
 
 @media (max-width: 480px) {
