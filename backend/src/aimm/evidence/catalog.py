@@ -100,7 +100,9 @@ Verhoog `CATALOG_VERSION` bij een wijziging van begrip, `periods`, bron of defin
 Een naamswijziging laat de versie gelijk. Documenten en modelvragen gebruiken de naam niet.
 """
 
+from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 
 from aimm.evidence.contracts import (
     Concept,
@@ -554,8 +556,17 @@ CATALOG: tuple[Concept, ...] = (
 )
 
 
+type MarketAge = tuple[int, Literal["dagen", "maanden"]]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MarketConcept(Concept):
+    max_age: MarketAge
+    euro_max_age: MarketAge | None = None
+
+
 MARKET_CONCEPTS = (
-    Concept(
+    MarketConcept(
         "risicovrije_rente",
         "Risicovrije rente",
         "Risicovrije rente",
@@ -563,8 +574,10 @@ MARKET_CONCEPTS = (
         PeriodRequirement("publicatiedag", reference_date=True),
         "D/H",
         validity="valuta",
+        max_age=(45, "dagen"),
+        euro_max_age=(9, "maanden"),
     ),
-    Concept(
+    MarketConcept(
         "erp",
         "Aandelenrisicopremie",
         "Equity risk premium (ERP)",
@@ -572,22 +585,26 @@ MARKET_CONCEPTS = (
         PeriodRequirement("publicatiedag", reference_date=True),
         "D/H",
         validity="valuta",
+        max_age=(13, "maanden"),
+        euro_max_age=(9, "maanden"),
     ),
-    Concept(
+    MarketConcept(
         "wettelijk_belastingtarief",
         "Wettelijk belastingtarief",
         "Wettelijk belastingtarief",
         "fractie",
         PeriodRequirement("publicatiedag", reference_date=True),
         "D/H",
+        max_age=(13, "maanden"),
     ),
-    Concept(
+    MarketConcept(
         "ongeleverde_sectorbeta",
         "Ongeleverde sectorbèta zonder kascorrectie",
         "Ongeleverde sectorbèta zonder kascorrectie; noem de bronsector in de reden",
         "verhouding",
         PeriodRequirement("publicatiedag", reference_date=True),
         "D/H",
+        max_age=(13, "maanden"),
     ),
 )
 CATALOG += MARKET_CONCEPTS

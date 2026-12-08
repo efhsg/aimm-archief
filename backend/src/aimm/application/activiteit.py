@@ -9,6 +9,7 @@ from uuid import UUID
 
 from aimm.application.marktimport_contracts import MarktImportStatus
 from aimm.application.use_cases import Dossier, OpenDossier, _source_listings
+from aimm.evidence.api import concepts
 from aimm.evidence.contracts import (
     Document,
     DocumentExtraction,
@@ -197,7 +198,7 @@ def _markt(
     status = _MARKTSTATUS[taak.status]
     marktwaarde, gevolg = None, None
     if status != "bezig":
-        waarden, missing = dossier.evidence.market_values(
+        waarden, missing, waarschuwingen = dossier.evidence.market_values(
             security.company_id, listings, taak.peildatum
         )
         if status in ("onvolledig", "mislukt"):
@@ -207,6 +208,11 @@ def _markt(
                 if namen
                 else "De beschikbare marktwaarden blijven gelden voor de analyse."
             )
+        if waarschuwingen:
+            meldingen = (
+                f"{c.name}. {waarschuwingen[c.key]}" for c in concepts() if c.key in waarschuwingen
+            )
+            gevolg = " ".join(filter(None, (gevolg, *meldingen)))
         if waarden:
             waarde = waarden[0]
             bron = waarde.sources[0]

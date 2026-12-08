@@ -118,9 +118,7 @@ function resultLink(taak: ActivityTask) {
   </a>;
 }
 
-function outcome(taak: ActivityTask) {
-  const item = taak.marktwaarde;
-  if (!item) return taak.uitkomst;
+export function formatMarketValue(item: NonNullable<ActivityTask["marktwaarde"]>) {
   const number = item.eenheid === "fractie" ? formatPercent(item.waarde, 1, 2)
     : item.eenheid === "verhouding" ? formatMultiple(item.waarde) : item.waarde;
   return `${conceptName(item.begrip)} ${number} (${item.bron}${item.peildatum ? `, ${formatDate(item.peildatum)}` : ""})`;
@@ -231,7 +229,7 @@ export function ActivityCard({ data, failure, refresh, company, securityId, onLo
         {taken.map((taak) => {
           const time = taak.geeindigd ?? taak.gestart;
           const minutes = taak.gestart ? Math.max(0, Math.floor((clock - Date.parse(taak.gestart)) / 60000)) : null;
-          const detail = outcome(taak);
+          const detail = taak.marktwaarde ? formatMarketValue(taak.marktwaarde) : taak.uitkomst;
           return <li key={taak.soort} className={taak.status === "mislukt" ? "activity-failed" : undefined}>
             <div className="activity-task">
               <strong>{taak.soort}</strong> <Badge>{taak.status}</Badge>

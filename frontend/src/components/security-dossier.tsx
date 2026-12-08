@@ -7,7 +7,7 @@ import {
   DossierOverview, DossierTabs, partOf, useLatestSnapshot,
   type LatestSnapshot, type Part, type PartReport, type Reports,
 } from "@/components/dossier-overview";
-import { ACTIVITY_HREF, ActivityCard, ActivityStatus, activityBusy, activityOverview, useActivityRead } from "@/components/dossier-activity";
+import { ACTIVITY_HREF, ActivityCard, ActivityStatus, activityBusy, activityOverview, formatMarketValue, useActivityRead } from "@/components/dossier-activity";
 import { MarketCards } from "@/components/dossier-market";
 import { DossierSetup, setupSteps } from "@/components/dossier-setup";
 import { ReportingIdentity } from "@/components/reporting-identity";
@@ -190,6 +190,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
   const activity = useActivityRead(readActivity, activityBusy, {
     locked: locked || state.status !== "ready", securityId: id, onLocked: lock, localBusy: localCompany?.running,
   });
+  const rente = activity.data?.taken.find((task) => task.soort === "Marktgegevens aanvullen")?.marktwaarde;
   const documentsActivity = activity.data?.taken.filter((task) =>
     task.soort === "Documenten lezen" || task.soort === "Documenten zoeken")
     .map((task) => `${task.gestart}|${task.status}`).join(";") ?? "";
@@ -315,6 +316,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
         snapshotRevision={snapshotRevision} reselection={analysisReselection} onLocked={lock}
         onDeleted={analysisChanged} onFirstCompleted={analysisChanged} />)}
       {part("bedrijfsdata", <CompanyData key={`data-${security.id}`} security={security} onLocked={lock}
+        rente={rente?.begrip === "risicovrije_rente" ? formatMarketValue(rente) : null}
         onReport={report.bedrijfsdata} onChanged={() => setDataRevision((value) => value + 1)} start={importRequest}
         onIdentity={() => setIdentityOpen(true)} />)}
       {part("gegevens", <>

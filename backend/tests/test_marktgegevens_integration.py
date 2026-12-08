@@ -18,9 +18,9 @@ from test_document_url_integration import FakeWeb
 from test_eerste_analyse import grootbedrijf
 from test_eerste_analyse_integration import Schrijver
 from test_evidence_normalization import fundamentals_payload
-from test_market_integration import NOW, P, base, runtime, security
+from test_market_integration import NOW, P, base, runtime, security, snapshot
 from test_security_identity import AHOLD, ASML
-from test_waarneming_integration import _HEADERS, _KEY, _calendar, _client
+from test_waarneming_integration import _HEADERS, _KEY, _calendar, _client, _upload
 
 from aimm.application import marktgegevens, use_cases
 from aimm.application.bootstrap import Runtime
@@ -94,7 +94,10 @@ class MarktZoeker:
                     {
                         "begrip": c["begrip"],
                         "waarde": WAARDEN[c["begrip"]],
-                        "publicatiedag": "2026-11-19",
+                        "publicatiedag": (
+                            date.fromisoformat(context["P_uiterste_publicatiedag"])
+                            - timedelta(days=1)
+                        ).isoformat(),
                         "bron_url": "https://bron.example/" + c["begrip"],
                         "brongetal": BRONGETAL[c["begrip"]],
                         "broncontext": BRONCONTEXT.get(
@@ -188,7 +191,7 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
                 headers=_HEADERS,
                 json={
                     "concept": concept.key,
-                    "period": "2026-11-19",
+                    "period": day.isoformat(),
                     "value": WAARDEN[concept.key],
                     "document_id": doc.json()["id"],
                     "position": 1,
@@ -315,6 +318,71 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
             if observation.concept in BRONCONTEXT:
                 assert observation.reason.startswith("Synthetische bron:")
                 assert "Broncontext: " + BRONCONTEXT[observation.concept] in observation.reason
+
+
+@pytest.mark.parametrize("ouderdom, verouderd", [(50, True), (20, False)])
+def test_usd_rente_vernieuwen_met_behoud_van_snapshotwaarde(
+    runtime: Runtime, ouderdom: int, verouderd: bool
+) -> None:
+    effect = security(runtime, AHOLD, "RENTE", "USD")
+    client = _client(runtime)
+    pad = base(effect)
+    rente = "risicovrije_rente"
+    bron = _upload(client, effect)
+    publicatiedag = NOW.date() - timedelta(days=ouderdom)
+    for begrip, waarde in WAARDEN.items():
+        response = client.post(
+            pad + "/observations",
+            headers=_HEADERS,
+            json={
+                "concept": begrip,
+                "period": (publicatiedag if begrip == rente else NOW.date()).isoformat(),
+                "value": waarde,
+                "document_id": bron,
+                "position": 1,
+                "reason": "Bestaande bron voor de proef.",
+            },
+        )
+        assert response.status_code == 201, response.text
+
+    with patch.object(
+        MarktZoeker, "read_json", return_value=HeadlessReading({"waarden": []})
+    ) as zoek:
+        runtime.marktbronnen = replace(runtime.marktbronnen, zoeker=MarktZoeker())
+        taak = client.post(pad + "/marktimports", headers=_HEADERS).json()
+        assert taak["status"] == ("bezig" if verouderd else "actueel")
+        for beurt in zoek.call_args_list:
+            vraag = json.loads(beurt.args[1].split("\n", 1)[1])
+            assert [c["begrip"] for c in vraag["begrippen"]] == [rente]
+        assert zoek.called == verouderd
+
+    opgeslagen = snapshot(client, effect, NOW.date())
+    [waarde] = [v for v in opgeslagen["values"] if v["concept"] == rente]
+    assert waarde["on_date"] == publicatiedag.isoformat()
+    assert Decimal(waarde["value"]) == Decimal(WAARDEN[rente])
+    [dekking] = [v for v in opgeslagen["completeness"] if v["concept"] == rente]
+    assert dekking["status"] == "beschikbaar"
+    melding = f"Waarneming van {publicatiedag:%d-%m-%Y} verouderd. Grens 45 dagen."
+    assert dekking["reasons"] == ([melding] if verouderd else [])
+    activiteit = client.get(pad + "/activiteit", headers=_HEADERS).json()
+    [markt] = [t for t in activiteit["taken"] if t["soort"] == "Marktgegevens aanvullen"]
+    if verouderd:
+        assert melding in markt["gevolg"] and "ontbre" not in markt["gevolg"]
+
+        web = FakeWeb()
+        web.serve("https://bron.example/" + rente, b"risicovrije_rente: 0.035", "text/plain")
+        runtime.marktbronnen = replace(runtime.marktbronnen, web=web)
+        client.post(pad + "/marktimports", headers=_HEADERS).raise_for_status()
+        assert client.get(pad + "/marktimports", headers=_HEADERS).json()["taak"]["status"] == (
+            "geslaagd"
+        )
+        vernieuwd = snapshot(client, effect, NOW.date())
+        [waarde] = [v for v in vernieuwd["values"] if v["concept"] == rente]
+        assert waarde["on_date"] == (NOW.date() - timedelta(days=1)).isoformat()
+        assert (
+            client.get(pad + "/snapshots/" + opgeslagen["id"], headers=_HEADERS).json()
+            == opgeslagen
+        )
 
 
 def test_taak_dubbele_start_herstart_en_toegang(runtime: Runtime) -> None:
@@ -459,7 +527,7 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
         return answer
 
     monkeypatch.setattr(zoeker, "read_json", zoek)
-    record = Evidence.record_missing_market_observation
+    record = Evidence.record_market_update
 
     def leg_vast(self: Evidence, *args: Any) -> Any:
         if args[1] == first and pauze == "vastleggen":
@@ -467,7 +535,7 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
             assert hervat.wait(15)
         return record(self, *args)
 
-    monkeypatch.setattr(Evidence, "record_missing_market_observation", leg_vast)
+    monkeypatch.setattr(Evidence, "record_market_update", leg_vast)
     add_document = use_cases.add_document_from_url
 
     def voeg_bron_toe(*args: Any) -> Any:
@@ -528,7 +596,8 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
         ]
         assert len(own) == 1
         if pauze != "rentebron":
-            assert own[0].company_id == company and own[0].period_end == date(2026, 11, 19)
+            assert own[0].company_id == company
+            assert own[0].period_end == taak1.peildatum - timedelta(days=1)
     erp_values = [
         next(
             v

@@ -1,11 +1,12 @@
-"""Marktwaarden: de nieuwste publicatie op of vóór de peildatum, zonder ouderdomsgrens."""
+"""De nieuwste marktpublicatie op of vóór de peildatum en haar actualiteit."""
 
 import re
+from calendar import monthrange
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
-from aimm.evidence.catalog import MARKET_CONCEPTS
+from aimm.evidence.catalog import MARKET_CONCEPTS, MarketAge
 from aimm.evidence.contracts import (
     InvalidObservationError,
     ManualObservation,
@@ -80,3 +81,29 @@ def select_market(
         for concept in MARKET_CONCEPTS
         if (observation := selected.get(concept.key)) is not None
     )
+
+
+def _market_cutoff(day: date, age: MarketAge) -> date:
+    count, unit = age
+    if unit == "dagen":
+        return day - timedelta(days=count)
+    year_offset, month = divmod(day.month - 1 - count, 12)
+    year = day.year + year_offset
+    month += 1
+    return date(year, month, min(day.day, monthrange(year, month)[1]))
+
+
+def market_warnings(
+    values: Iterable[SnapshotValue], currency: str | None, day: date
+) -> dict[str, str]:
+    days = {value.concept: value.on_date for value in values}
+    warnings = {}
+    for concept in MARKET_CONCEPTS:
+        published = days.get(concept.key)
+        age = (concept.euro_max_age if currency == "EUR" else None) or concept.max_age
+        if published is not None and published < _market_cutoff(day, age):
+            count, unit = age
+            warnings[concept.key] = (
+                f"Waarneming van {published:%d-%m-%Y} verouderd. Grens {count} {unit}."
+            )
+    return warnings

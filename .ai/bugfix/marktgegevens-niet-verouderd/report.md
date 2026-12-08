@@ -85,3 +85,18 @@ Snapshot `30c36272` van Apple: `risicovrije_rente` 0,0395 USD, datum 2026-02-01,
 
 - De andere bevindingen uit de Apple-controle (P/FCFE-toets met twee kasdefinities, terminale K/W achter "Boven
   waarde", bruto schuld 2026 zonder leases): eigen todo-items.
+
+## Reparatie
+
+De import gebruikte aanwezigheid als stopcriterium, ook bij het vastleggen onder de marktbegripslock.
+De catalogus bevat nu per marktbegrip de maximale ouderdom in de rekenvaluta. De import vraagt
+ontbrekende en verouderde begrippen op en kan voor een verouderd begrip een nieuwere editie opslaan.
+De selectie blijft de nieuwste bruikbare waarneming op of vóór de peildatum gebruiken. Een nieuw
+snapshot en Activiteit tonen bij een verouderde waarde de publicatiedag en de grens. Bedrijfsdata
+toont de gekozen risicovrije rente met bron en publicatiedag.
+
+`test_usd_rente_vernieuwen_met_behoud_van_snapshotwaarde` controleert de nieuwe zoekvraag bij een
+USD-rente van 50 dagen, het gebruik en de melding zolang een nieuwere bron uitblijft, en het
+overnemen van een nieuwere editie in een volgend snapshot. Bij 20 dagen verwacht de test geen
+zoekvraag. De Apple-proef controleert een nieuwe USD-rente binnen 45 dagen vóór de peildatum met
+bron en vindplaats.

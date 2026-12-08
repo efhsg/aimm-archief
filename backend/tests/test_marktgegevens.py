@@ -81,6 +81,9 @@ class MarktOmgeving(Omgeving):
         self.dossier.evidence.missing_market_concepts.side_effect = (
             self.evidence.missing_market_concepts
         )
+        self.dossier.evidence.market_concepts_to_refresh.side_effect = (
+            self.evidence.market_concepts_to_refresh
+        )
         self.dossier.evidence.snapshot_close_listings.return_value = (self.listing,)
         self.dossier.evidence.market_company_context.return_value = {
             "land_van_vestiging": "Netherlands",
@@ -115,7 +118,7 @@ class MarktOmgeving(Omgeving):
         )
         monkeypatch.setattr(use_cases, "add_document_from_url", self.document)
         monkeypatch.setattr(use_cases, "run_extraction", self.extractie)
-        self.dossier.evidence.record_missing_market_observation.side_effect = (
+        self.dossier.evidence.record_market_update.side_effect = (
             lambda company, effect, observation, now, listings, day: self.waarneming(
                 None, None, effect, observation, reference_date=day, market_listings=listings
             )

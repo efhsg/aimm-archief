@@ -265,7 +265,12 @@ from aimm.evidence.html_text import (
     html_details,
     html_passages,
 )
-from aimm.evidence.market import market_source_value, select_market, supports_market_number
+from aimm.evidence.market import (
+    market_source_value,
+    market_warnings,
+    select_market,
+    supports_market_number,
+)
 from aimm.evidence.normalization import (
     EsefDebt,
     calculation_currencies,
@@ -2278,7 +2283,7 @@ class Evidence:
             raise DocumentNotFoundError
         return found[0]
 
-    def record_missing_market_observation(  # noqa: PLR0913, PLR0917 — expliciete broncontext
+    def record_market_update(  # noqa: PLR0913, PLR0917 — expliciete broncontext
         self,
         company_id: UUID,
         security_id: UUID,
@@ -2287,7 +2292,7 @@ class Evidence:
         listings: SourceListings,
         day: date,
     ) -> ManualObservation | None:
-        """Importeer alleen als het begrip nog ontbreekt.
+        """Vul een ontbrekend begrip aan of leg een nieuwere editie van een verouderd begrip vast.
 
         De aanroeper houdt de marktbegripsessielock al vast vanaf de laatste controle
         vóór bronophaling tot na de commit van deze korte transactie.
@@ -2295,8 +2300,15 @@ class Evidence:
         concept = _CONCEPTS.get(observation.concept)
         if concept is None or concept.key not in MARKET_KEYS:
             raise InvalidObservationError("Geen marktbegrip")
-        if concept not in self.missing_market_concepts(company_id, listings, day):
-            return None
+        values, missing, warnings = self.market_values(company_id, listings, day)
+        if concept not in missing:
+            if concept.key not in warnings:
+                return None
+            latest = next(value.on_date for value in values if value.concept == concept.key)
+            if latest is not None and date.fromisoformat(observation.period) <= latest:
+                raise InvalidObservationError(
+                    "Publicatiedag is niet nieuwer dan de bestaande waarneming"
+                )
         return self.record_observation(company_id, security_id, observation, now, listings)
 
     def record_observation(
@@ -2546,6 +2558,12 @@ class Evidence:
     ) -> tuple[Concept, ...]:
         """Ontbrekende marktbegrippen volgens precies de snapshotselectie op P."""
         return self.market_values(company_id, listings, day)[1]
+
+    def market_concepts_to_refresh(
+        self, company_id: UUID, listings: SourceListings, day: date
+    ) -> tuple[Concept, ...]:
+        _, missing, warnings = self.market_values(company_id, listings, day)
+        return tuple(c for c in MARKET_CONCEPTS if c in missing or c.key in warnings)
 
     def missing_snapshot_market_concepts(self, snapshot: Snapshot) -> tuple[Concept, ...]:
         """Lees uitsluitend de onveranderlijke marktselectie van dit snapshot."""
@@ -3213,6 +3231,17 @@ class Evidence:
             ),
             self._obligations,
         )
+        warnings = market_warnings(selected, calculation.currency, reference_date)
+        if warnings:
+            completeness = replace(
+                completeness,
+                combinations=tuple(
+                    replace(row, reasons=(warnings[row.concept],))
+                    if row.status == "beschikbaar" and row.concept in warnings
+                    else row
+                    for row in completeness.combinations
+                ),
+            )
         return self._store.add_snapshot(
             Snapshot(
                 id=uuid4(),
@@ -4168,10 +4197,15 @@ class Evidence:
 
     def market_values(
         self, company_id: UUID, listings: SourceListings, day: date
-    ) -> tuple[tuple[SnapshotValue, ...], tuple[Concept, ...]]:
-        values, missing = self._market_values(company_id, self._market_currency(listings, day), day)
+    ) -> tuple[tuple[SnapshotValue, ...], tuple[Concept, ...], dict[str, str]]:
+        currency = self._market_currency(listings, day)
+        values, missing = self._market_values(company_id, currency, day)
         keys = {item.concept for item in missing}
-        return values, tuple(concept for concept in MARKET_CONCEPTS if concept.key in keys)
+        return (
+            values,
+            tuple(concept for concept in MARKET_CONCEPTS if concept.key in keys),
+            market_warnings(values, currency, day),
+        )
 
     def status(
         self,

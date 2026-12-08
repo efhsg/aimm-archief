@@ -282,6 +282,9 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
     ? [...figures, ...regular.filter((value) => rank(value.concept) < 0)] : figures;
   const market = snapshot.values.filter((value) => MARKET.includes(value.concept));
   const missingMarket = snapshot.completeness.filter((item) => MARKET.includes(item.concept) && item.status !== "beschikbaar");
+  const marketWarnings = new Map(snapshot.completeness
+    .filter((item) => MARKET.includes(item.concept) && item.status === "beschikbaar" && item.reasons.length > 0)
+    .map((item) => [item.concept, item.reasons.join("; ")]));
   // De eenheid één keer in de regel als alle waarden haar hebben; anders per waarde.
   const units = new Set(snapshot.values.map((value) => figure(value).unit));
   const unit = units.size === 1 ? [...units][0] || null : null;
@@ -335,7 +338,7 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
             <td>{value.sources.map((source) => <div key={source.origin}>
               {source.document_id && <Link href={`/aandelen/${securityId}?document=${source.document_id}&positie=${source.position}&snapshot=${snapshot.id}`}>
                 {source.source_path}</Link>}{source.reason && <p>{source.reason}</p>}
-            </div>)}</td>
+            </div>)}{marketWarnings.has(value.concept) && <p>{marketWarnings.get(value.concept)}</p>}</td>
           </tr>)}{missingMarket.map((item) => <tr key={item.concept}>
             <td>{name(item.concept)} <Badge>ontbrekend</Badge></td>
             <td colSpan={4}>{item.reasons.join("; ")} <a href="#bedrijfsdata">Naar Bedrijfsdata</a></td>
