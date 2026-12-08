@@ -54,6 +54,7 @@ van het rapport; toets aan primaire bronnen en aan je eigen narekening.
   - ERP en bèta: de bron die de run noemt (`aannameredenen`, snapshotherkomst); buiten EUR Damodarans landentabel
     (`ctryprem.html`) en `Betas.html`, voor EUR de ValueTrust European Capital Market Study; toets editie en datum;
   - EU/EER: het ESEF-jaarverslag (filings.xbrl.org) of het jaarverslag op de IR-site, via WebFetch.
+  Bewaar grote antwoorden (`get_fundamentals_data` circa 1 MB, nieuws) in een bestand en lees ze met een script.
   Rechtstreeks SEC EDGAR vraagt een contactadres in de User-Agent; gebruik dan de EODHD-route.
 - **Bekende punten:** zoek met `grep -i` op ticker, naam, regio, bron (ESEF, SEC, EODHD) en de geraakte begrippen
   in de open items van [project/aimm_todo.md](../../project/aimm_todo.md) en in de lopende rapporten onder
@@ -71,7 +72,8 @@ van het rapport; toets aan primaire bronnen en aan je eigen narekening.
    koersvaluta, voeg dan de wisselkoers op de koersdatum toe als dertiende regel. Heeft de onderneming meer
    aandelenklassen, toets dan of het aantal alle economisch gelijke klassen omvat. Noteer elke post die een oordeel
    kan veranderen maar ontbreekt (bijvoorbeeld langlopende beleggingen in de EV). Zoek met `get_company_news`
-   tussen boekjaareinde en peildatum naar kwartaalcijfers, overnames of winstwaarschuwingen die het advies raken.
+   tussen boekjaareinde en peildatum naar kwartaalcijfers, overnames of winstwaarschuwingen die het advies raken; vraag
+   per cijferdatum een venster van enkele dagen op.
 3. **Aannames (tabel B).** Toets altijd deze tien, uit `omgekeerde_toets.vaste_invoer` en `aannameredenen`:
    rf, ERP, bèta, omzetgroei (basis), EBIT-marge (basis), capex, werkkapitaal, scenariogewichten, verkoopmultiples
    (tegenover `multiples.ev_band` of `kw_band`) en kasbuffer. Toets bij rf en ERP ook de datum tegenover de
@@ -105,7 +107,8 @@ van het rapport; toets aan primaire bronnen en aan je eigen narekening.
 
 ## Uitvoer
 
-Verslag in `artifacts/controle/<ticker>-<peildatum>/verslag.md`, steeds in deze vorm:
+Verslag in `artifacts/controle/<ticker>-<peildatum>/verslag.md`; overschrijf nooit een verslag: bestaat het al,
+schrijf dan `verslag-ronde<n>.md` met het eerstvolgende n. Steeds in deze vorm:
 
 1. **Oordeel** in drie zinnen: haalt de analyse doel 1 en doel 2, en hoe betrouwbaar is het advies? Daaronder één
    regel: `Score feiten x/n · narekening k/m binnen 1% · bevindingen H/M/L a/b/c`
