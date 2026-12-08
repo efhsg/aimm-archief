@@ -145,18 +145,21 @@ def test_een_geldige_bron_in_de_rekenvaluta_telt_boven_esef_in_een_andere_valuta
     # na het wegvallen van de EUR-bron, en zonder geldige bron met de ontbreekreden.
     melding = "keuze 100 EUR telt niet: valuta EUR, rekenvaluta USD"
     keuze = [choice("netto_omzet", "esef", "100")]
+    eur = [value("netto_omzet", "100")]
     usd = [value("netto_omzet", "110", "eodhd", currency="USD")]
     for bron, bruikbaar, aandacht in [
         (bronnen, True, None),
         (usd, True, None),
         ([], False, melding),
-        ([value("netto_omzet", "100")], False, "ongeldige waarde: valuta EUR, rekenvaluta USD"),
+        (eur, False, "ongeldige waarde: valuta EUR, rekenvaluta USD"),
     ]:
         rij = rows(bron, choices=keuze, currency="USD")["netto_omzet", "2024"]
+        assert not rij.required
         assert rij.notice is not None and melding in rij.notice
         assert (rij.usable, rij.attention) == (bruikbaar, aandacht)
         assert rij.current is not None and rij.current.choice.value == Decimal(100)
-    _, alleen_eur = snapshot_uit_bronnen([value("netto_omzet", "100")], currency="USD")
+    assert rows(eur, currency="USD")["netto_omzet", "2024"].attention is None
+    _, alleen_eur = snapshot_uit_bronnen(eur, currency="USD")
     assert alleen_eur["netto_omzet", "2024"].reasons == ("valuta EUR, rekenvaluta USD",)
 
 

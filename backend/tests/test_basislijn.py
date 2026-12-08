@@ -108,6 +108,25 @@ def test_volledig_boekjaar_en_opgeloste_opening() -> None:
     assert cast(Document, eigen["schuldrentevoet"])["waarde"] == D("0.1")
 
 
+@pytest.mark.parametrize("met_resultaat", [True, False])
+def test_overige_nietkas_gebruikt_resultaat_voor_belasting_zonder_rente(
+    met_resultaat: bool,
+) -> None:
+    bron = boekjaar()
+    ontbreekt = {"rentelasten_totaal", "rentebaten"}
+    if not met_resultaat:
+        ontbreekt.add("resultaat_voor_belasting")
+    bron = replace(bron, waarden=tuple(v for v in bron.waarden if v.begrip not in ontbreekt))
+
+    item = cast(Document, basislijn(bron)["overige_nietkas"])
+
+    if met_resultaat:
+        assert item["waarde"] == pytest.approx(D(198000000))
+        assert str(item["regel"]).endswith("ebt = resultaat_voor_belasting")
+    else:
+        assert "waarde" not in item and item["reden"]
+
+
 @pytest.mark.parametrize("resultaat", [0, -1000000000])
 def test_niet_positief_resultaat_blijft_analistinvoer(resultaat: int) -> None:
     bron = boekjaar()

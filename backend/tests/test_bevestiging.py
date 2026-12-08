@@ -10,12 +10,15 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from aimm.evidence.completeness import confirm
+import pytest
+
+from aimm.evidence.completeness import confirm, overview
 from aimm.evidence.contracts import (
     FinancialObservation,
     FinancialPeriodKind,
     FiscalPeriod,
     ManualObservation,
+    PeriodRequirement,
     SourceValue,
 )
 
@@ -87,6 +90,30 @@ def test_gelijke_bronnen_zijn_bevestigd_met_beide_vindplaatsen() -> None:
         ("eodhd", "levering-1", f"Financials.boekjaar.{_KEY}"),
     ]
     assert result.uncoupled == ()
+
+
+@pytest.mark.parametrize("verplicht", [False, True])
+def test_leveranciersnul_vraagt_alleen_aandacht_als_de_combinatie_verplicht_is(
+    verplicht: bool,
+) -> None:
+    concept = "rentebaten"
+    result = confirm(CALENDAR, [eodhd(concept, "0")], currency="EUR")
+    overzicht = overview(
+        CALENDAR,
+        result,
+        (),
+        (),
+        {},
+        reference_date=_NOW.date(),
+        obligations={concept: PeriodRequirement("proef", fiscal_years=1)} if verplicht else {},
+        currency="EUR",
+    )
+    (rij,) = (r for r in overzicht.rows if r.concept == concept and r.period == YEAR.period)
+
+    assert rij.required is verplicht and not rij.usable
+    assert rij.attention == (
+        "ongeldige waarde: leveranciersnul zonder bevestiging" if verplicht else None
+    )
 
 
 def test_koppeling_alleen_via_de_boekjaren_uit_esef() -> None:

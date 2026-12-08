@@ -271,7 +271,7 @@ def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.Mon
 
 
 def _basislijnrun() -> tuple[Any, Any]:
-    """De FY-basislijnproef via de testprovider tot een opgeslagen v12-run."""
+    """De FY-basislijnproef via de testprovider tot een opgeslagen run."""
     env, data = basislijnproef()
     for scenario in cast(list[Document], data["scenarios"]):
         for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
@@ -311,7 +311,7 @@ def _basislijnrun() -> tuple[Any, Any]:
 
 def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path: Path) -> None:
     env, run = _basislijnrun()
-    assert run.calculation_version == 14
+    assert run.calculation_version == 15
     toets = cast(dict[str, Any], run.uitvoer["kasbrugtoets"])
     assert toets["basis_j1"] == pytest.approx(Decimal(1987000000), rel=Decimal(".005"))
     assert toets["gerealiseerd"]["waarde"] == 2220000000

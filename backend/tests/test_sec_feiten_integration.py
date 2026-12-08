@@ -66,6 +66,9 @@ def _fundamentals(*, cik: str | None, inventory: int | None, currency: str = "EU
     eodhd_year = balances["2025-12-31"]
     eodhd_year["inventory"] = inventory
     eodhd_year["shortTermInvestments"] = None
+    payload["Financials"]["Income_Statement"]["yearly"]["2024-12-31"].update(
+        interestExpense=0, interestIncome=0
+    )
     payload["General"]["CIK"] = cik
     return json.dumps(payload).replace('"EUR"', json.dumps(currency)).encode()
 
@@ -192,6 +195,23 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
     assert all(
         row["status"] == "beschikbaar" for row in after["completeness"] if row["obligation"] == "V"
     )
+    rente = {"rentelasten_totaal", "rentebaten"}
+    assert {
+        row["concept"]
+        for row in after["completeness"]
+        if (row["period"] or {}).get("label") == "2024"
+        and row["status"] == "ongeldig"
+        and "leveranciersnul zonder bevestiging" in row["reasons"]
+    } >= rente
+    assert not any(
+        row["concept"] in rente and (row["period"] or {}).get("label") == "2024"
+        for row in after["values"]
+    )
+    assert {"voorraden", "kortlopende_beleggingen", "betaalde_rente_buiten_cfo"} <= {
+        row["concept"]
+        for row in after["values"]
+        if Decimal(row["value"]) == 0 and any(s["source"] == "sec" for s in row["sources"])
+    }
     for concept in ("leasebetalingen", "leaseaflossingen"):
         (lease,) = [
             row

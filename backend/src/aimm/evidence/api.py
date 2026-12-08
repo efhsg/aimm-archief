@@ -104,6 +104,7 @@ from aimm.evidence.completeness import (
     snapshot_observations,
     snapshot_rulings,
     snapshot_values,
+    unconfirmed_supplier_zero,
     with_choices,
     with_esef_debt_total,
     with_gross_debt,
@@ -3147,7 +3148,8 @@ class Evidence:
         Per combinatie de actuele geldige keuze, anders de automatisch bruikbare waarde
         (esef-leidend-4, met de jaarsom over boekjaren vóór de peildatum); daarna de
         volledigheidscontrole met de actuele kalender, waarin een
-        onopgelost conflict conflicterend en een controleblokkade ongeldig is. Normaliseert
+        onopgelost conflict conflicterend en een controleblokkade ongeldig is. Een onbevestigde
+        leveranciersnul is ongeldig en blijft buiten de opgeslagen waarden. Normaliseert
         eerst verouderde fundamentals uit de opgeslagen levering. Dezelfde inhoud geeft
         het bestaande snapshot. Een peildatum na vandaag geeft InvalidSnapshotError.
 
@@ -3206,12 +3208,13 @@ class Evidence:
             )
             values += opening
             missing += opening_missing
+        observations = snapshot_observations(values, state.current, state.checks)
         completeness = check_completeness(
             CompletenessInput(
                 company_id,
                 reference_date,
                 tuple(p.period for p in state.calendar),
-                snapshot_observations(values, state.current, state.checks),
+                observations,
                 snapshot_rulings(confirmations, state.current) + missing,
                 calculation.currency,
             ),
@@ -3224,7 +3227,11 @@ class Evidence:
                 reference_date=reference_date,
                 catalog_version=completeness.catalog_version,
                 recorded_at=now,
-                values=values,
+                values=tuple(
+                    value
+                    for value, observation in zip(values, observations, strict=True)
+                    if not unconfirmed_supplier_zero(observation)
+                ),
                 completeness=completeness,
                 rule=SourceRule(SOURCE_RULE, state.checks),
                 currency=currency,

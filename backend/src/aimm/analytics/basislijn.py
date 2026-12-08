@@ -1,5 +1,6 @@
 """Jaarverhoudingen uit één afgesloten snapshotboekjaar, zonder analistenoordeel."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Context, Decimal, InvalidOperation, localcontext
@@ -103,6 +104,15 @@ def _getal(waarde: Json) -> Decimal | None:
     except InvalidOperation:
         return None
     return getal if getal.is_finite() else None
+
+
+def _ebt(vind: Callable[[str], Decimal | None]) -> tuple[Decimal | None, str]:
+    rentelasten, rentebaten = vind("rentelasten_totaal"), vind("rentebaten")
+    if rentelasten is None or rentebaten is None:
+        return vind("resultaat_voor_belasting"), "ebt = resultaat_voor_belasting"
+    ebit = vind("bedrijfsresultaat_ifrs")
+    waarde = None if ebit is None else ebit - rentelasten + rentebaten
+    return waarde, "ebt = bedrijfsresultaat_ifrs - rentelasten_totaal + rentebaten"
 
 
 def basislijn(snapshot: SnapshotInvoer, opening: Document | None = None) -> Document:
@@ -229,18 +239,18 @@ def basislijn(snapshot: SnapshotInvoer, opening: Document | None = None) -> Docu
             "aandelengebaseerde_beloning",
             "afschrijvingen_amortisatie",
             "betaalde_rente_buiten_cfo",
-            "bedrijfsresultaat_ifrs",
-            "rentelasten_totaal",
-            "rentebaten",
         )
         posten = [vind(k) for k in begrippen]
+        ebt, ebt_regel = _ebt(vind)
         tarief = resultaat["belastingtarief"]
         overige = None
-        if all(v is not None for v in posten) and isinstance(tarief, dict) and "waarde" in tarief:
-            cfo, wc, sbc, da, rente, ebit, rentelasten, rentebaten = (
-                Decimal(v) for v in posten if v is not None
-            )
-            ebt = ebit - rentelasten + rentebaten
+        if (
+            ebt is not None
+            and all(v is not None for v in posten)
+            and isinstance(tarief, dict)
+            and "waarde" in tarief
+        ):
+            cfo, wc, sbc, da, rente = (v for v in posten if v is not None)
             ni = ebt - max(ebt, Decimal(0)) * Decimal(str(tarief["waarde"]))
             overige = cfo - wc - sbc - da - rente - rentedeel - ni
         voeg_toe(
@@ -248,7 +258,7 @@ def basislijn(snapshot: SnapshotInvoer, opening: Document | None = None) -> Docu
             "operationele_kasstroom - mutatie_werkkapitaal - aandelengebaseerde_beloning "
             "- afschrijvingen_amortisatie - betaalde_rente_buiten_cfo "
             "- leaserente in leasebetalingen - NI; NI = ebt - max(ebt, 0) * belastingtarief; "
-            "ebt = bedrijfsresultaat_ifrs - rentelasten_totaal + rentebaten",
+            + ebt_regel,
             overige,
         )
     return resultaat
