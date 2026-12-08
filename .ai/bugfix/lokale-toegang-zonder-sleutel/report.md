@@ -5,10 +5,11 @@
 API-sleutel te plakken. Nu toont elke nieuwe browser of sessie eerst "Ontgrendelen". Een agent mag geen sleutel in
 een formulier typen en kan de UI dus niet zelf bekijken; dat remt de ontwikkeling.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); KISS en YAGNI. Eén instelling in de API
-(`backend/src/aimm/application/config.py` en `http.py`), doorgegeven in `compose.yaml`. Geen wijziging aan de
-web-app, geen nieuw scherm. De sleutel komt nooit in de browser. Werkt alleen voor requests van de eigen lokale
+(`backend/src/aimm/application/config.py` en `http.py`), doorgegeven in `compose.yaml`; `scripts/deploy.sh` neemt
+haar niet uit de shell over (bestaande `unset`-regel). Geen wijziging aan de web-app, geen nieuw scherm. De sleutel komt nooit in de browser. Werkt alleen voor requests van de eigen lokale
 origin.
 **Vastgelegd:** 8 december 2026, na de Apple-melding op aimm-dev (besluit Erwin: "2. Bugfix schrijven").
+Herschreven na gestopte run 369: die liep vast op een geëxporteerde shellwaarde, nu aanvaard restrisico.
 
 ## Symptoom
 
@@ -24,8 +25,8 @@ hostpoort.
 
 ## Gewenst gedrag
 
-1. **Instelling `AIMM_LOCAL_TRUST`** (standaard uit; leeg is uit), in `compose.yaml` doorgegeven aan de dienst
-   `api`. Staat zij op `1`, dan geldt een request zonder bearer en zonder cookie als ontgrendeld, maar alleen als
+1. **Instelling `AIMM_LOCAL_TRUST`** (standaard uit; leeg is uit), in `compose.yaml` als
+   `AIMM_LOCAL_TRUST: ${AIMM_LOCAL_TRUST:-}` doorgegeven aan de dienst `api`. Staat zij op `1`, dan geldt een request zonder bearer en zonder cookie als ontgrendeld, maar alleen als
    `X-Forwarded-Host` exact gelijk is aan host:poort van `AIMM_WEB_ORIGIN` én `Sec-Fetch-Site` `same-origin` is.
    Anders `401`, zoals nu. Zo kan een andere website (ook via DNS-rebinding of een `<img>`-request) niets lezen of
    starten. Bearer en cookie werken zoals nu; een onjuiste bearer of een vervalste cookie blijft `401`.
@@ -33,8 +34,10 @@ hostpoort.
    mediatype) geldt ook zonder cookie.
 3. **Alleen lokaal.** De API start niet met `AIMM_LOCAL_TRUST=1` als `AIMM_WEB_ORIGIN` geen `http`-origin op
    `localhost`, `*.localhost` of `127.0.0.1` is. De melding noemt beide namen.
-4. **Waar aan:** alleen in de `.env` van de hoofdmap (aimm-dev); dat zet Claude Code na de release op besluit van
-   Erwin. `docker/setup-env.sh`, `.env.example`, proefomgevingen en tests laten de instelling uit.
+4. **Waar aan:** via de `.env` van het project. Alleen de `.env` van de hoofdmap (aimm-dev) krijgt de regel, na de
+   release door Claude Code op besluit van Erwin; daarna volstaat een herstart van de API. `scripts/deploy.sh` zet
+   `AIMM_LOCAL_TRUST` in zijn bestaande `unset`-regel, zodat de release de waarde uit de `.env` leest.
+   `docker/setup-env.sh`, `.env.example` en proef-`.env`'s hebben de regel niet.
 5. **Vergrendelen** blijft bestaan; met lokale toegang is de pagina na herladen weer open.
 6. Implementatieplan §6 krijgt één zin over `AIMM_LOCAL_TRUST`.
 7. **Wat Erwin daarna ziet:** `http://aimm-dev.localhost:8504/` opent direct de aandelenlijst, zonder
@@ -64,6 +67,8 @@ hostpoort.
 
 - Toegang op afstand of via HTTPS: daar blijft de sleutel verplicht.
 - De Apple-melding zelf (rente 2026 ontbreekt): eigen onderzoek na deze bugfix.
+- Een in de shell geëxporteerde `AIMM_LOCAL_TRUST` gaat bij een directe `docker compose`-aanroep voor op de `.env`
+  en kan zo ook een proefomgeving openen. Aanvaard restrisico; geen extra controle (besluit Erwin, 8 december).
 - Restrisico: een lokaal proces of container met toegang tot de webpoort kan headers zelf zetten en zonder sleutel
   lezen en wijzigen. Dat is aanvaard: zo'n proces kan `.env` ook lezen.
 - Een ongeldige oude cookie (na sleutelrotatie) geeft nog `401` en het ontgrendelscherm; cookie wissen of herladen
