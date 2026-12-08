@@ -25,7 +25,8 @@ stuurtekens". Het rapport toont Kwaliteit, Kans en Risico als "het advies is mis
 2. **Witruimte telt als fout.** Een regeleinde of tab valt in `Cc` en weigert de hele opdracht, terwijl het in lopende
    tekst onschuldig is.
 3. **Niet te herleiden.** De melding dekt drie regels (lengte, leeg, stuurteken) en noemt geen veld. AIMM bewaart de
-   ruwe uitvoer bewust niet (`--ephemeral`, `aanbevelingsopdracht.py:96`), dus welk veld en welke regel bij Ahold
+   ruwe uitvoer bewust niet (`--ephemeral` in `evidence/adapters/codex.py:190`; geen ruwe uitvoer in de reden,
+   `aanbevelingsopdracht.py:96`), dus welk veld en welke regel bij Ahold
    faalde, is niet meer vast te stellen. Zeker is alleen dat het een van de zeven velden uit punt 1 was: de melding
    is letterlijk die van `recommend`, niet die van `_onderbouwingstekst`.
 
@@ -33,11 +34,13 @@ stuurtekens". Het rapport toont Kwaliteit, Kans en Risico als "het advies is mis
 
 1. **Eén tekstregel, één bron.** `equity_intelligence` legt de grenzen vast als constanten naast
    `ONDERBOUWING_MAX_LENGTH` en heeft één tekstcontrole voor `recommend` en `_onderbouwingstekst`. `SCHEMA` neemt
-   `minLength` en `maxLength` voor elk tekstveld uit diezelfde constanten.
+   `minLength` en `maxLength` voor elk tekstveld uit diezelfde constanten, net als de CLI-hulptekst
+   (`application/cli.py:147`).
 2. **Witruimte normaliseren aan de grens.** `lees_aanbeveling` vervangt in elk tekstveld van de modeluitvoer
    regeleinden, tabs en reeksen witruimte door één spatie en trimt, vóór de controle. Andere stuurtekens blijven
    geweigerd.
-3. **Melding noemt veld en regel.** Een weigering zegt welk veld en welke regel, bijvoorbeeld
+3. **Melding noemt veld en regel.** Een weigering op de tekstregel (lengte, leeg, stuurteken) zegt welk veld en
+   welke regel, bijvoorbeeld
    `dragende_aannames[1].tegenbewijs: langer dan 2.000 tekens`; zonder de tekst zelf, zodat er geen ruwe uitvoer in
    opslag of rapport komt.
 4. **Wat Erwin daarna ziet:** een nieuw advies voor Ahold toont Kwaliteit, Kans en Risico. Mislukt een advies toch,
