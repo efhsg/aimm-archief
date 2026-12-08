@@ -203,6 +203,7 @@ class _Spy:
     """Zoeker en webbron die elke aanroep tellen."""
 
     provider: FigureProvider = "codex"
+    source = "codex"
 
     def __init__(self) -> None:
         self.calls = 0

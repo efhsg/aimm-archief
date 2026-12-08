@@ -341,16 +341,18 @@ class FigureReader(Protocol):
 
 
 class ReportFinder(Protocol):
-    """Een headless modelbeurt met alleen de zoektool van de provider, die kandidaat-URL's
-    van rapporten noemt (rapporten-zoeken).
+    """Eén bron van de bronnenketen die kandidaat-URL's van rapporten noemt
+    (rapporten-zoeken): de SEC-index (`sec`) of een headless modelbeurt met alleen de
+    zoektool van de provider (`source` is dan de provider).
 
-    Geen lokale tool, database of leverancier; de CLI haalt zelf niets op. Een verwacht falen
-    (CLI-fout, ontbrekende login, time-out, een schema-ongeldig antwoord, een lokale tool)
-    wordt een uitkomst met reden. Application roept `find` buiten een open transactie aan.
+    Geen lokale tool, database of leverancier; de bron haalt zelf geen document op. Een
+    verwacht falen (CLI-fout, ontbrekende login, time-out, een schema-ongeldig antwoord, een
+    lokale tool, een onleesbare index) wordt een uitkomst met reden. Application roept `find`
+    buiten een open transactie aan.
     """
 
     @property
-    def provider(self) -> FigureProvider: ...
+    def source(self) -> str: ...
 
     def find(self, request: ReportSearchRequest) -> ReportFinding: ...
 
@@ -1058,10 +1060,15 @@ def skipped_urls(searches: Iterable[ReportSearch], run_id: UUID) -> tuple[str, .
         return ()
     if previous is None:
         return ()
+    return skipped_in(previous.candidates)
+
+
+def skipped_in(candidates: Iterable[ReportCandidateResult]) -> tuple[str, ...]:
+    """De overgeslagen adressen, behalve die met "periode … is niet gevraagd"."""
     return tuple(
         dict.fromkeys(
             candidate.url
-            for candidate in previous.candidates
+            for candidate in candidates
             if candidate.outcome == "overgeslagen"
             and not (
                 (candidate.reason or "").startswith("periode ")
@@ -2481,6 +2488,16 @@ class Evidence:
             "industrie": general.get("Industry"),
         }
 
+    def sec_cik(self, listings: SourceListings) -> str | None:
+        """De SEC-CIK (`General.CIK`) uit de laatst geïmporteerde EODHD-fundamentals; alleen
+        lokaal lezen, None zonder levering of CIK."""
+        record = self._fundamentals_import(listings)
+        if record is None or record.delivery_id is None:
+            return None
+        general = json.loads(self._store.delivery_payload(record.delivery_id)).get("General")
+        cik = general.get("CIK") if isinstance(general, dict) else None
+        return str(cik) if isinstance(cik, (str, int)) and str(cik).isdigit() else None
+
     def market_source_passage(
         self, security_id: UUID, document_id: UUID, proof: MarketProof, value: str
     ) -> DocumentPassage:
@@ -3800,12 +3817,14 @@ class Evidence:
     def record_report_candidates(
         self, security_id: UUID, run_id: UUID, waiting: tuple[ReportCandidateResult, ...]
     ) -> ReportSearch | None:
-        """Leg alle kandidaten na de beurt vast, elk met `wacht`; None als de zoekrun is
-        ingehaald."""
+        """Leg alle kandidaten van een bron na haar beurt vast, elk met `wacht`, achter die
+        van een vorige bron; None als de zoekrun is ingehaald."""
         running = self._store.open_report_search(security_id, run_id)
         if running is None:
             return None
-        return self._store.update_report_search(replace(running, candidates=waiting))
+        return self._store.update_report_search(
+            replace(running, candidates=running.candidates + waiting)
+        )
 
     def record_report_candidate(
         self, security_id: UUID, run_id: UUID, result: ReportCandidateResult
@@ -3831,10 +3850,13 @@ class Evidence:
         model: str | None,
         reason: str | None,
         now: datetime,
+        *,
+        failed: bool | None = None,
     ) -> ReportSearch | None:
-        """Rond de zoekrun af: `mislukt` met reden, anders `gereed`. Een kandidaat die nog
-        wacht, wordt overgeslagen met de reden van de mislukking. None als hij is ingehaald;
-        die schrijft niets."""
+        """Rond de zoekrun af: `mislukt` met reden, anders `gereed`; met `failed` onwaar
+        `gereed` met de reden van een bron die faalde. Een kandidaat die nog wacht, wordt
+        overgeslagen met de reden van de mislukking. None als hij is ingehaald; die schrijft
+        niets."""
         running = self._store.open_report_search(security_id, run_id)
         if running is None:
             return None
@@ -3848,7 +3870,7 @@ class Evidence:
                     else c
                     for c in running.candidates
                 ),
-                status="gereed" if reason is None else "mislukt",
+                status="mislukt" if (reason is not None and failed is not False) else "gereed",
                 finished_at=now,
                 reason=None if reason is None else reason[:REPORT_SEARCH_REASON_MAX_LENGTH],
                 cli_version=cli_version,

@@ -1,0 +1,100 @@
+"""De SEC als `ReportFinder`: 10-K en 10-Q uit de submissions-index van EDGAR.
+
+Met de CIK uit de vraag leest de adapter `https://data.sec.gov/submissions/CIK<10 cijfers>.json`,
+buiten een transactie en met de User-Agent van de webbron (`AIMM_CONTACT`). Per gevraagd boekjaar
+en vierde kwartaal de 10-K uit `filings.recent` met `reportDate` binnen 7 dagen van het einde, per
+ander kwartaal zo de 10-Q; geen `/A`. Zonder CIK, of met alleen 20-F en 6-K, geen kandidaten. Een
+onleesbare index, ook een omleiding, is een uitkomst met reden; de documenten haalt AIMM daarna
+zelf op via `WebSource`.
+"""
+
+import json
+import urllib.request
+from collections.abc import Callable
+from datetime import date, timedelta
+from typing import Any
+
+from aimm.evidence.adapters.web import TIMEOUT_SECONDS, _user_agent
+from aimm.evidence.contracts import (
+    DOCUMENT_MAX_BYTES,
+    ReportCandidate,
+    ReportFinding,
+    ReportKind,
+    ReportPeriod,
+    ReportSearchRequest,
+)
+
+_INDEX = "https://data.sec.gov/submissions/CIK{cik:0>10}.json"
+_ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{document}"
+_DAYS = timedelta(days=7)
+_FORMS: dict[str, ReportKind] = {"10-K": "jaarverslag", "10-Q": "kwartaalbericht"}
+
+
+class SecReportFinder:
+    """De bron `sec` van de bronnenketen; `fetch` is in tests vervangbaar."""
+
+    source = "sec"
+
+    def __init__(self, contact: str, fetch: Callable[[str], object] | None = None) -> None:
+        self._user_agent = _user_agent(contact)
+        self._fetch = fetch or self._get
+
+    def find(self, request: ReportSearchRequest) -> ReportFinding:
+        if not request.cik or not request.cik.isdigit():
+            return ReportFinding(None, None)
+        try:
+            found = sec_candidates(self._fetch(_INDEX.format(cik=request.cik)), request)
+        except (OSError, ValueError) as error:
+            return ReportFinding(None, None, reason=f"SEC-index niet gelezen ({error})"[:200])
+        return ReportFinding(None, None, found)
+
+    def _get(self, url: str) -> object:
+        """De index van de vaste SEC-host; zonder proxy en zonder omleiding: een omleiding is
+        een HTTP-fout, zodat geen vervolgverbinding de adrescontrole van `WebSource` mist."""
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+        request = urllib.request.Request(url, headers={"User-Agent": self._user_agent})  # noqa: S310 — vaste https-host
+        with opener.open(request, timeout=TIMEOUT_SECONDS) as answer:
+            return json.loads(answer.read(DOCUMENT_MAX_BYTES))
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_: Any, **__: Any) -> None:
+        return None
+
+
+def sec_candidates(index: object, request: ReportSearchRequest) -> tuple[ReportCandidate, ...]:
+    """Per gevraagde periode de 10-K of 10-Q uit `filings.recent`, zonder uitgesloten adres; een
+    filing met een lege kolom telt niet. ValueError als de index geen `filings.recent` met die
+    kolommen van gelijke lengte heeft (zoals een foutobject): dat is een onleesbare index, geen
+    leeg antwoord."""
+    filings = index.get("filings") if isinstance(index, dict) else None
+    recent = filings.get("recent") if isinstance(filings, dict) else None
+    columns = ("form", "reportDate", "accessionNumber", "primaryDocument")
+    if not isinstance(recent, dict) or not all(isinstance(recent.get(c), list) for c in columns):
+        raise ValueError("geen filings.recent")
+    cik = str(int(request.cik or "0"))
+    rows = list(zip(*(recent[c] for c in columns), strict=True))
+    found: list[ReportCandidate] = []
+    for period in request.periods:
+        form = "10-K" if _yearly(period) else "10-Q"
+        for kind, reported, accession, document in rows:
+            if kind != form or not (accession and document) or not _near(reported, period.end):
+                continue
+            url = _ARCHIVE.format(
+                cik=cik, accession=str(accession).replace("-", ""), document=document
+            )
+            if url not in request.excluded_urls:
+                found.append(ReportCandidate(url, f"{form} {reported}", _FORMS[form], period.label))
+            break
+    return tuple(found)
+
+
+def _yearly(period: ReportPeriod) -> bool:
+    return period.kind == "boekjaar" or period.label.endswith("-Q4")
+
+
+def _near(reported: object, end: date) -> bool:
+    try:
+        return abs(date.fromisoformat(str(reported)) - end) <= _DAYS
+    except ValueError:
+        return False

@@ -90,6 +90,12 @@ Canonical-validatie §2 documenteert de bronbevindingen per begrip:
   begrip heeft (`periods`), niet welke verplicht zijn. Dat volgt uit de leesbehoefte van de
   rekenkern, die de samenstelling bij het opbouwen aan Evidence geeft.
 
+- US GAAP (sinds versie 21, bugfix sec-documenten-en-afwezige-posten): onder US GAAP zit
+  betaalde rente in CFO, dus is een regel "Interest paid" in een aanvullende toelichting niet
+  `betaalde_rente_buiten_cfo`; de leasebetaling buiten CFO is de aflossing op financiële
+  leases, die `leasebetalingen` én `leaseaflossingen` is, zodat de kasbrug geen leaserente
+  afrekent. Die zinnen veranderen niets voor een IFRS-jaarverslag.
+
 Verhoog `CATALOG_VERSION` bij een wijziging van begrip, `periods`, bron of definitie.
 Een naamswijziging laat de versie gelijk. Documenten en modelvragen gebruiken de naam niet.
 """
@@ -103,7 +109,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 20
+CATALOG_VERSION = 21
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -247,7 +253,10 @@ CATALOG: tuple[Concept, ...] = (
     _amount(
         "betaalde_rente_buiten_cfo",
         "Betaalde rente buiten CFO",
-        "Betaalde rente buiten CFO, exclusief leasebetalingen; 0 bij bewezen afwezigheid",
+        "Betaalde rente buiten CFO, exclusief leasebetalingen; 0 bij bewezen afwezigheid. "
+        "Onder US GAAP zit betaalde rente in de operationele kasstroom (CFO); een regel "
+        "'Interest paid' in een aanvullende toelichting bij het kasstroomoverzicht is dus niet "
+        "deze waarde.",
         _PER_FISCAL_YEAR,
         "E→D",
         sign=_NN,
@@ -274,7 +283,9 @@ CATALOG: tuple[Concept, ...] = (
         "Alle betalingen op leaseverplichtingen in de kasstroom (IFRS 16), hoofdsom en rente "
         "samen, positief is uitgave. Toont de onderneming één regel zoals 'Repayment of lease "
         "liabilities' of 'Payments of lease liabilities', dan is dat deze waarde, ook als rente "
-        "erin zit.",
+        "erin zit. Onder US GAAP zijn operationele leasebetalingen en leaserente deel van CFO; "
+        "dan is deze waarde alleen de aflossing op financiële leases in de financieringskasstroom "
+        "(zoals 'Principal payments on finance leases').",
         _P,
         "D",
         sign=_NN,
@@ -284,7 +295,9 @@ CATALOG: tuple[Concept, ...] = (
         "Leaseaflossingen",
         "Alleen de hoofdsom van leasebetalingen, positief is uitgave. Alleen als de onderneming "
         "hoofdsom en rente als aparte regels of in een toelichting apart toont; een regel die "
-        "beide bevat, is `leasebetalingen`.",
+        "beide bevat, is `leasebetalingen`. Onder US GAAP is de aflossing op financiële leases "
+        "in de financieringskasstroom (zoals 'Principal payments on finance leases') deze "
+        "waarde.",
         "bedrag",
         _P,
         "E→D",

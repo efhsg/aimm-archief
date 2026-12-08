@@ -191,6 +191,7 @@ class ClaudeReportFinder(_ClaudeCli):
     (`--tools WebSearch --allowedTools WebSearch`); verder dezelfde vlaggen als cijfers lezen."""
 
     provider: FigureProvider = "claude"
+    source = "claude"
 
     def __init__(self, token: str | None, model: str, **options: Any) -> None:
         super().__init__(token, model, tools=("WebSearch",), **options)

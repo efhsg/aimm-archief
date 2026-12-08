@@ -3382,6 +3382,8 @@ export interface components {
             reason: string | null;
             /** Document Id */
             document_id: string | null;
+            /** Source */
+            source: string | null;
         };
         /**
          * ReportImport
@@ -3515,7 +3517,8 @@ export interface components {
          * ReportSearchResponse
          * @description De laatst gestarte zoekrun van een aandeel (rapporten-zoeken): status, gevraagde
          *     perioden en per kandidaat de uitkomst, in volgorde; tijdens `bezig` groeit die lijst.
-         *     `reason` bij `mislukt`, of een toelichting bij `gereed` ("niets te zoeken"). De
+         *     `reason` bij `mislukt`, of een toelichting bij `gereed` ("niets te zoeken", of de reden
+         *     van een bron die faalde terwijl een volgende verder kon). De
          *     provider staat vast vanaf de start; CLI-versie en model na de beurt.
          */
         ReportSearchResponse: {

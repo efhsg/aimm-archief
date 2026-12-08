@@ -835,7 +835,7 @@ function parseReportCandidate(value: unknown): ReportCandidate {
   const candidate = record(value);
   return { url: text(candidate.url), period: text(candidate.period),
     outcome: pick(REPORT_OUTCOMES, candidate.outcome), reason: nullableText(candidate.reason),
-    document_id: nullableText(candidate.document_id) };
+    document_id: nullableText(candidate.document_id), source: nullableText(candidate.source) };
 }
 
 function parseReportSearch(value: unknown): ReportSearch {

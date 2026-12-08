@@ -68,6 +68,7 @@ from aimm.application.config import (
     load_ai_settings,
     load_auth_settings,
     load_contact,
+    load_report_sources,
     load_search_settings,
     load_settings,
 )
@@ -467,12 +468,14 @@ class ReportCandidateResponse(BaseModel):
     outcome: ReportCandidateOutcome
     reason: str | None
     document_id: UUID | None
+    source: str | None
 
 
 class ReportSearchResponse(BaseModel):
     """De laatst gestarte zoekrun van een aandeel (rapporten-zoeken): status, gevraagde
     perioden en per kandidaat de uitkomst, in volgorde; tijdens `bezig` groeit die lijst.
-    `reason` bij `mislukt`, of een toelichting bij `gereed` ("niets te zoeken"). De
+    `reason` bij `mislukt`, of een toelichting bij `gereed` ("niets te zoeken", of de reden
+    van een bron die faalde terwijl een volgende verder kon). De
     provider staat vast vanaf de start; CLI-versie en model na de beurt."""
 
     id: UUID
@@ -1319,6 +1322,7 @@ def create_app() -> FastAPI:
         auth = load_auth_settings()
         ai = load_ai_settings()
         contact = load_contact()
+        report_sources = load_report_sources()
         provider_settings = load_search_settings()
         search = instrument_search(provider_settings)
     except ConfigurationError as error:
@@ -1331,6 +1335,7 @@ def create_app() -> FastAPI:
             importer=None if provider_settings is None else eodhd_client(provider_settings),
             ai=ai,
             contact=contact,
+            report_sources=report_sources,
         ),
         auth,
     )
@@ -2089,7 +2094,7 @@ def _report_search_in_background(runtime: Runtime, security_id: UUID, run_id: UU
             runtime.document_storage,
             runtime.document_file_lock,
             runtime.web_source,
-            runtime.report_finder,
+            runtime.report_finders,
             security_id,
             run_id,
             lambda: datetime.now(UTC),
@@ -2127,7 +2132,7 @@ def _report_search_router(runtime: Runtime, access: _Access) -> APIRouter:
                 runtime.securities,
                 runtime.evidence,
                 security_id,
-                runtime.report_finder.provider,
+                runtime.report_provider,
                 datetime.now(UTC),
                 date.today(),
             )
@@ -2924,7 +2929,7 @@ def _aanbeveling_achtergrond(
             runtime.dossier,
             security_id,
             opdracht,
-            runtime.report_finder.provider,
+            runtime.report_provider,
             datetime.now(UTC),
             extra=extra,
         )
@@ -2936,7 +2941,7 @@ def _aanbeveling_achtergrond(
             runtime.document_storage,
             runtime.document_file_lock,
             runtime.web_source,
-            runtime.report_finder,
+            runtime.report_finders,
             security_id,
             search.id,
             lambda: datetime.now(UTC),

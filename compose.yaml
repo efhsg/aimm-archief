@@ -82,6 +82,8 @@ services:
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       # Contactadres in de User-Agent van de webbron (SEC EDGAR vraagt erom); leeg is geen adres.
       AIMM_CONTACT: ${AIMM_CONTACT:-}
+      # De bronnen van documenten in volgorde (sec, model); zonder variabele sec,model.
+      AIMM_REPORT_SOURCES: ${AIMM_REPORT_SOURCES-sec,model}
     # Leverancierssleutel uit .env, voor zoeken bij het aanmaken en de importknoppen; geen
     # andere dienst krijgt hem. Alleen met een sleutel leest Compose docker/eodhd-search.env
     # (EODHD_API_KEY en EODHD_BASE_URL); zonder sleutel staat er geen EODHD-variabele in de
