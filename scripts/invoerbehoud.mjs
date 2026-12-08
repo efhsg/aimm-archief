@@ -652,6 +652,7 @@ async function listingChoice(page) {
   await expect(step(3)).toContainText("nu", timeout);
   await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "markt"]);
   await expect(identityPoint.getByText("onvolledig", { exact: true })).toBeVisible(timeout);
+  await expect(todo.getByText("Geen ESEF-identifier:", { exact: false })).toHaveCount(0, timeout);
 
   dossier.without_esef_on = null;
   dossier.listings[0].provider_identifiers = [];

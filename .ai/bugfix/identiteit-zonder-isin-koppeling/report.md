@@ -88,3 +88,7 @@ handeling".
   Na verdergaan zonder ESEF voor het EU-aandeel verwacht zij ‘onvolledig’. Zonder
   EODHD-identifier verwacht zij het identifierpunt en geen identiteitspunt.
   Het nagebootste keuzeantwoord bevat nu twee kandidaten met beide controles.
+- De controle op ‘onvolledig’ liet ook een tweede identiteitspunt toe. De browserproef
+  controleert na ‘verder zonder ESEF’ voor het EU-aandeel weer dat ‘Geen ESEF-identifier’
+  ontbreekt zodra ‘Rapportage-identiteit · onvolledig’ zichtbaar is. De proef faalt als
+  beide meldingen in Te doen staan.
