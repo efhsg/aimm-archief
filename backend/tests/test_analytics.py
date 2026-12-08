@@ -426,21 +426,22 @@ def test_marge_en_indexvergelijking() -> None:
     assert uitkomst.indexvergelijking.redenen
 
     invoer = _voorbeeld_3()
-    capaciteit = bereken(invoer)
+    index = invoer.markt.indexrendement
+    eerder = replace(index, peildatum=Datum(jaar=2026, maand=11, dag=20))
+    capaciteit = bereken(replace(invoer, markt=replace(invoer.markt, indexrendement=eerder)))
     assert capaciteit.waarderingslabel == "capaciteitswaardering"
     assert capaciteit.contractversie == "3.0"
-    assert capaciteit.calculation_version == 13
+    assert capaciteit.calculation_version == 14
     assert capaciteit.methode == capaciteit.scenarios[0].methode == invoer.methode
     _bijna(".10", capaciteit.scenarios[0].langetermijnrendement.waarde)
-    _bijna(".02", capaciteit.scenarios[0].indexvergelijking.verschil)
-    andere_datum = replace(
-        invoer.markt.indexrendement, peildatum=Datum(jaar=2026, maand=11, dag=20)
-    )
-    markt = replace(invoer.markt, indexrendement=andere_datum)
+    vergelijking = capaciteit.scenarios[0].indexvergelijking
+    assert vergelijking.status == "vergelijkbaar"
+    _bijna(".02", vergelijking.verschil)
+    later = replace(index, peildatum=Datum(jaar=2026, maand=11, dag=22))
+    markt = replace(invoer.markt, indexrendement=later)
     afwijkend = bereken(replace(invoer, markt=markt)).scenarios[0].indexvergelijking
-    print(f"verwacht niet vergelijkbaar | berekend {afwijkend.status}")
     assert afwijkend.status == "niet vergelijkbaar"
-    assert afwijkend.redenen
+    assert afwijkend.redenen == ("Het indexrendement is van na de peildatum van P0.",)
 
 
 def test_financieringstekort_na_h_blokkeert_ook_bij_gewicht_nul() -> None:

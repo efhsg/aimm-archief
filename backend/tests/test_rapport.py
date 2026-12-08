@@ -311,7 +311,7 @@ def _basislijnrun() -> tuple[Any, Any]:
 
 def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path: Path) -> None:
     env, run = _basislijnrun()
-    assert run.calculation_version == 13
+    assert run.calculation_version == 14
     toets = cast(dict[str, Any], run.uitvoer["kasbrugtoets"])
     assert toets["basis_j1"] == pytest.approx(Decimal(1987000000), rel=Decimal(".005"))
     assert toets["gerealiseerd"]["waarde"] == 2220000000
