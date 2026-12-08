@@ -55,7 +55,10 @@ stuurtekens". Het rapport toont Kwaliteit, Kans en Risico als "het advies is mis
   - faalgeval: een `tegenbewijs` van 2.001 tekens wordt geweigerd met een melding die `tegenbewijs` en de lengteregel
     noemt.
 - Ketenproef: de stap `aanbeveling` krijgt de map `aanbeveling-tekstregel` en blijft een vastgelegd advies met
-  Kwaliteit, Kans en Risico eisen.
+  Kwaliteit, Kans en Risico eisen (Claude). Een nieuwe stap `codexadvies` (keep nee, alleen deze map, zelfde
+  afhankelijkheden als `aanbeveling`) stelt hetzelfde advies op met Codex, via het login-volume `aimm-codex` zoals
+  `scripts/verify-rapporten-zoeken-nazorg-live.sh`, en eist hetzelfde. Ontbreekt het volume, dan faalt de stap met
+  die reden.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 
 Erwin opent na de proef het gemelde Ahold-dossier, tab Analyse: Kwaliteit, Kans en Risico hebben tekst met bronnen.
