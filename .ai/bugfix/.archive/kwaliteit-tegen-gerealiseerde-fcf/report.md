@@ -5,7 +5,7 @@
 bedrijf op dezelfde manier. Nu zegt het Apple-advies "F-vrije kasstroom 2026 ontbreekt; de margeverbetering bewijst
 daardoor geen structurele kasweerbaarheid", terwijl het rapport een gerealiseerde vrije kasstroom van 135,5 mrd
 toont. Kans en Risico herhalen dat argument.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); KISS, YAGNI en DRY. Alleen de adviesprompt
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); KISS, YAGNI en DRY. Alleen de adviesprompt
 (`backend/src/aimm/application/aanbeveling_prompt.py`); de waarde staat al in de run. Geen herberekening, geen nieuw
 begrip, geen nieuw scherm.
 **Vastgelegd:** 8 december 2026, na het eerste Apple-rapport (besluit Erwin: "Ja, schrijven").
@@ -72,3 +72,53 @@ De bestaande test van de adviesbeurt controleert nu ook een run zonder eigen bed
 opgeslagen realisatie als enige noemer, één vermelding van het bedrag en afwezigheid van het oude verbod.
 De test voor ontbrekende beoordelingsinvoer controleert de opgeslagen reden en een lege waarde bij een
 onbruikbare realisatie, plus de invoer voor een run zonder kasbrugtoets.
+
+<!-- promptmanager-loop-run-trace run=375 -->
+### Runspoor looprun #375
+
+Dit runspoor vat het opgeslagen bewijs van looprun #375 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 375
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-375-kwaliteit-tegen-gerealiseerde-fcf` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `c961324b5f4c`, spec `fd40d8163195`
+
+#### Release
+
+- Releasecommit: `fde7aa311d55`
+- Mergecommit: `84b13ba92a9a`
+- Gedeployde commit: `84b13ba92a9a`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_market_integration.py`, `tests/test_onderbouwing_integration.py`
+- Opdracht `sh scripts/check.sh 6183caf357cd35bf62454e151fbeed80c7853da5`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `c961324b5f4c`, spec `fd40d8163195`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_document_delete_integration.py tests/test_document_volledig_verwijderen_integration.py tests/test_eerste_analyse_integration.py tests/test_market_integrat…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `c961324b5f4c`, spec `fd40d8163195`
+- Eerdere controlerondes: 0
+
+#### Hoofdbranch
+
+- Hoofdbranch `0a89961a39ab` samengevoegd vóór de review: merge `7d823cc395c3`
+- Controles op het samengevoegde resultaat (item #6996): uitkomst green
+- Hoofdbranch `2d750c201d0d` samengevoegd na de acceptatie: merge `fde7aa311d55`
+- Controles op het samengevoegde resultaat (item #7015): overgenomen van item #6996, de hoofdbranch bracht alleen Markdown
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `c961324b5f4c`, spec `fd40d8163195`, bevindingen: 1
+  - middel: Bij een run met Aholds gepubliceerde vrije kasstroom van € 2,6 mrd over 2025 hoort de opgeslagen vindplaats mee te gaan naar de schrijver, maar '\_feiten' geeft alleen het bedrag en de valuta door en laat 'herkomst.bronnen\[\].vindplaats' weg, waardoor de vergelijking haar bronverwijzing verliest.
+  - Tegelijk met de controles (item #6996): controles green in 79 s, review in 85 s
+
+#### Acceptatieproeven
+
+- Versie `7d823cc395c3`: geen gevraagde controles
+
+#### Eigenaarsbesluiten
+
+- 2026-12-08 20:06:54: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
