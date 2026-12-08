@@ -725,8 +725,16 @@ async function listingChoice(page) {
     expect(microsoftConflicts.every((path) => path === `/api/v1/securities/${microsoftId}/imports/eodhd/eod`)).toBe(true);
     expect(microsoftImports).toEqual([]);
     releaseAsml.resolve();
-    await expect.poll(() => microsoftImports, timeout).toEqual([...datasets, "sec", "markt"]);
+    const microsoftParts = [...datasets, "sec", "markt"];
+    await expect.poll(() => microsoftImports, timeout).toEqual(microsoftParts);
     await expect(microsoftSetup.locator("#setup-step-3")).toContainText("nu", timeout);
+    await secondPage.getByRole("navigation", { name: "Onderdelen van het dossier" })
+      .getByRole("link", { name: /^Bedrijfsdata/ }).click();
+    const microsoftData = secondPage.getByRole("region", { name: "Bedrijfsdata", exact: true });
+    await microsoftData.getByRole("button", { name: "Alle bedrijfsdata importeren" }).click();
+    await expect.poll(() => microsoftImports, timeout).toEqual([...microsoftParts, ...microsoftParts]);
+    await expect(microsoftData.getByText("Afgehandeld: 6 van 6", { exact: true })).toBeVisible(timeout);
+    await expect(microsoftData.getByText("De afgesproken import is afgerond.", { exact: true })).toBeVisible(timeout);
     await expect.poll(() => asmlImports, timeout).toEqual([...datasets, "sec", "esef", "markt"]);
     await page.getByRole("navigation", { name: "Onderdelen van het dossier" })
       .getByRole("link", { name: /^Bedrijfsdata/ }).click();

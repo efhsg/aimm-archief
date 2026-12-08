@@ -305,7 +305,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
       {part("documenten", <SecurityDocuments key={`documents-${security.id}-${openKey}`}
         securityId={security.id} open={documentOpen} visit={documentsVisit} activityRevision={documentsActivity} onLocked={lock} onReport={report.documenten} />)}
       {notes}
-      {part("bevestiging", <SecurityConfirmation key={`confirmation-${security.id}`} securityId={security.id}
+      {part("bevestiging", <SecurityConfirmation key={`confirmation-${security.id}`} security={security}
         identity={identityOf(security) + dataRevision} visit={confirmationVisit} withdraw={choiceRequest} onLocked={lock}
         onReport={report.bevestiging} />)}
       {part("snapshots", <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}

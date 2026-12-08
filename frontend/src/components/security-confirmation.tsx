@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 
+import { esefNotApplicable } from "@/components/company-data";
 import {
   ConceptLabel, conceptName, figure, type CoverageFacts, type PartReport, type TodoPoint,
 } from "@/components/dossier-overview";
@@ -25,6 +26,7 @@ import {
   type FilingCheck,
   type ObservationInfo,
   type RowWait,
+  type Security,
   type SourceValueInfo,
 } from "@/lib/api-client";
 
@@ -217,10 +219,11 @@ function checkLine(check: FilingCheck): string {
 // van precies die keuze, ook als zij in Geschiedenis staat; `seq` telt de klikken.
 // `visit` telt terugkeren naar Bevestiging: de wachtredenen kunnen intussen op Documenten
 // veranderd zijn, dus de bevestiging wordt dan opnieuw gelezen.
-export function SecurityConfirmation({ securityId, identity = "", visit = 0, withdraw = null, onLocked, onReport }: {
-  securityId: string; identity?: string; visit?: number; withdraw?: { id: string; seq: number } | null;
+export function SecurityConfirmation({ security, identity = "", visit = 0, withdraw = null, onLocked, onReport }: {
+  security: Security; identity?: string; visit?: number; withdraw?: { id: string; seq: number } | null;
   onLocked: () => void; onReport?: (report: PartReport) => void;
 }) {
+  const securityId = security.id;
   // De laatst gelezen bevestiging blijft staan als een herlezing mislukt (`failure`), zodat
   // een open blok en zijn onopgeslagen invoer niet verdwijnen.
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -370,6 +373,7 @@ export function SecurityConfirmation({ securityId, identity = "", visit = 0, wit
       {failed || <Loading>Bevestiging laden…</Loading>}</div></section>;
   }
   const { confirmation } = loaded;
+  const missingSources = confirmation.missing_sources.filter((source) => source !== "esef" || !esefNotApplicable(security));
   // De boekjaren, nieuwste eerst; Toon kiest standaard het nieuwste.
   const fiscalYears = confirmation.calendar.filter((period) => period.kind === "boekjaar")
     .sort((a, b) => b.end.localeCompare(a.end));
@@ -415,7 +419,7 @@ export function SecurityConfirmation({ securityId, identity = "", visit = 0, wit
       <div className="card-h"><h3>Bevestiging</h3>{unit && <span className="muted card-unit">{unit}</span>}</div>
       <div className="card-b">
       {failed}
-      {confirmation.missing_sources.map((source) => (
+      {missingSources.map((source) => (
         <p key={source} className="muted">
           Geen {source === "esef" ? "ESEF" : "EODHD"}-identifier: deze bron ontbreekt in de bevestiging.
         </p>
