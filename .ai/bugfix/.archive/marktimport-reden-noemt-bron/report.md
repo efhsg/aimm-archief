@@ -4,11 +4,11 @@
 **Doel:** mislukt het ophalen van een voorgestelde marktbron, dan zegt de reden welke URL en welke fout. Nu zegt ze
 alleen het type fout, zodat niemand kan zien waarom een aandeel geen marktgegevens krijgt; zonder marktgegevens is er
 geen prijsoordeel. Dat geldt voor elke valuta en elk marktbegrip.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Alleen de foutafhandeling in `_vastleggen`
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes). Alleen de foutafhandeling in `_vastleggen`
 (`backend/src/aimm/application/marktgegevens.py`) verandert; de foutmeldingen van `evidence/adapters/web.py` en
 `InvalidDocumentError` bestaan al en bevatten geen pagina-inhoud. Geen nieuw scherm. Specreview 293 review_1
 en runs 354 en 356 (rondjes op query en serverkop) verwerkt.
-**Vastgelegd:** 8 december 2026, uit de [tweede breedteproef](../../../project/evaluaties/breedteproef-2.md),
+**Vastgelegd:** 8 december 2026, uit de [tweede breedteproef](../../../../project/evaluaties/breedteproef-2.md),
 bevinding 1 (besluit Erwin: "Bugfix importreden").
 
 ## Symptoom
@@ -65,3 +65,46 @@ fouttype. De getoonde URL en foutmelding zijn elk begrensd tot 200 tekens.
 Het bestaande testgeval `bron` geeft de bron-URL een query en fragment en laat het ophalen mislukken met
 `WebSourceUnavailableError`. Per begrip controleert het testgeval de opgeschoonde URL en de tijdlimietmelding
 in de taakreden en de weigering in het volgende modelverzoek.
+
+<!-- promptmanager-loop-run-trace run=357 -->
+### Runspoor looprun #357
+
+Dit runspoor vat het opgeslagen bewijs van looprun #357 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 357
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-357-marktimport-reden-noemt-bron` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `bb4d48caebf6`, spec `6d924f891b2e`
+
+#### Release
+
+- Releasecommit: `a7a5264d22b5`
+- Mergecommit: `a6b67c2c6f0d`
+- Gedeployde commit: `a6b67c2c6f0d`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_marktgegevens_integration.py`
+- Opdracht `sh scripts/check.sh fc31fb930337227c177ba7162dc8ebd65cb92bdd`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `bb4d48caebf6`, spec `6d924f891b2e`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_marktgegevens_integration.py`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `bb4d48caebf6`, spec `6d924f891b2e`
+- Eerdere controlerondes: 0
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `bb4d48caebf6`, spec `6d924f891b2e`, bevindingen: 1
+  - laag: Bij een URL met een letterlijk NUL-teken in het pad hoort de taak als mislukt met een bronreden te eindigen, maar de webadapter weigert die URL terwijl 'urlsplit' het teken in de reden laat staan, waardoor PostgreSQL de status en reden samen weigert en Bedrijfsdata de import als bezig blijft tonen …
+  - Tegelijk met de controles (item #6671): controles green in 51 s, review in 107 s
+
+#### Acceptatieproeven
+
+- Versie `a7a5264d22b5`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-08 03:39:14: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
