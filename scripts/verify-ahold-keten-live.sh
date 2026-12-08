@@ -1715,7 +1715,7 @@ done
 
 stap_nieuweanalyse() {
 begin "Nieuwe analyse via HTTP op een later snapshot"
-# Proefinvoer: een ouder onder rekenversie 5 met een omzetverwijzing, handmatige overige
+# Proefinvoer: een ouder onder rekenversie 4 met een omzetverwijzing, handmatige overige
 # openingswaarden en een beurswaarde gelijk aan P0 maal openingsaandelen (f = 1). Het latere
 # snapshot krijgt een andere koers (peildatum vandaag) en in een proefkopie een andere
 # aandelenstand en netto-omzet 2025.
@@ -1825,8 +1825,9 @@ run = json.loads(eerste[2])["id"]
 assert json.loads(tweede[2])["id"] == run, (eerste, tweede)
 detail = json.loads(request("/analyses/" + run)[2])
 oud = json.loads(request("/analyses/" + ouder)[2])
+snapshot_detail = json.loads(request("/snapshots/" + snapshot)[2])
 proef = {w["concept"] + "@" + str((w["period"] or {}).get("label") or w["on_date"]): w
-         for w in json.loads(request("/snapshots/" + snapshot)[2])["values"]}
+         for w in snapshot_detail["values"]}
 koers, aandelen, omzet = proef["slotkoers@" + dag], proef["aandelen_uitstaand@" + dag], proef["netto_omzet@2025"]
 
 assert (detail["ouder_id"], detail["snapshot_id"], detail["rekenversie"]) == (
@@ -1836,9 +1837,31 @@ p0 = detail["p0_bron"]
 assert p0["verwijzing"] == {"snapshot": "slotkoers", "datum": dag}, p0
 handelsdatum = koers["sources"][0]["on_date"]
 assert (p0["reden"], p0["handelsdatum"], p0["valuta"]) == (reden, handelsdatum, "EUR"), p0
-# Herkomst exact tegen de proefinvoer: eenheid, valuta, oorsprong en elke bron met levering.
-assert opgeslagen(p0) == herkomst(koers), (p0, koers)
-assert binnen(detail["samenvatting"]["p0"], koers["value"]), (detail["samenvatting"]["p0"], koers)
+valuta = snapshot_detail["calculation_currency"]
+assert (koers["currency"], valuta["listing_currency"], valuta["currency"]) == ("EUR", "EUR", "EUR"), valuta
+koerseenheid = Decimal(valuta["quote_unit"])
+assert koerseenheid == 1, valuta
+oorspronkelijke_koers = Decimal(koers["value"])
+verwachte_omrekening = {
+    "oorspronkelijke_koers": oorspronkelijke_koers, "koersvaluta": "EUR",
+    "koerseenheid": koerseenheid, "koersdatum": handelsdatum, "valutapaar": "EUR → EUR",
+    "wisselkoers": Decimal(1), "fx_datum": None, "oorzaak": None,
+}
+
+def toets_koersherkomst(bewaard):
+    bron = opgeslagen(bewaard)
+    omrekening = bron.pop("omrekening", None)
+    # Eenheid, valuta, oorsprong en iedere snapshotbron blijven exact getoetst.
+    assert bron == herkomst(koers), (bron, koers)
+    assert isinstance(omrekening, dict) and omrekening.keys() == verwachte_omrekening.keys(), omrekening
+    omzetting = dict(omrekening)
+    for veld in ("oorspronkelijke_koers", "koerseenheid", "wisselkoers"):
+        omzetting[veld] = Decimal(str(omrekening[veld]))
+    assert omzetting == verwachte_omrekening, (omrekening, verwachte_omrekening)
+
+toets_koersherkomst(p0)
+verwachte_p0 = oorspronkelijke_koers * koerseenheid * verwachte_omrekening["wisselkoers"]
+assert binnen(detail["samenvatting"]["p0"], verwachte_p0), (detail["samenvatting"]["p0"], koers)
 assert detail["samenvatting"]["p0"] != oud["samenvatting"]["p0"], "koers niet gewijzigd"
 stand = detail["openingsherkomst"]["aandelen"]
 assert stand["verwijzing"] == {"snapshot": "aandelen_uitstaand", "datum": dag}, stand
@@ -1860,13 +1883,17 @@ markt = detail["uitkeringsrendement"]["beurswaarde"]
 # Verwacht uit proefkoers, proefaandelenstand en proeffactor (de proefouder heeft f = 1), niet
 # uit de opgeslagen P0 en aandelen: zo telt een afwijking in elk van beide mee in de beurswaarde.
 proeffactor = Decimal(1)
-verwacht = proeffactor * Decimal(str(koers["value"])) * Decimal(str(aandelen["value"]))
+verwacht = proeffactor * verwachte_p0 * Decimal(str(aandelen["value"]))
 assert markt["status"] == "bruikbaar" and binnen(markt["bedrag"], verwacht), (markt, verwacht)
 assert (markt["peildatum"], markt["valuta"], Decimal(markt["factor"])) == (
     handelsdatum, koers["currency"], proeffactor), markt
 assert markt["bron"] == ["f × P0 × openingsaandelen uit het snapshot"], markt
-assert {k: opgeslagen(v) for k, v in markt["herkomst"].items()} == {
-    "p0": herkomst(koers), "opening.aandelen": herkomst(aandelen)}, markt["herkomst"]
+marktbron = markt["herkomst"]
+assert marktbron.keys() == {"p0", "opening.aandelen"}, marktbron
+toets_koersherkomst(marktbron["p0"])
+assert opgeslagen(marktbron["opening.aandelen"]) == herkomst(aandelen), marktbron
+print("KOERSHERKOMST GETOETST voor P0 en beurswaarde", handelsdatum, verwachte_omrekening["valutapaar"],
+      "koerseenheid", koerseenheid, "wisselkoers", verwachte_omrekening["wisselkoers"])
 pdf = request("/analyses/" + run + "/rapport.pdf")
 assert pdf[0] == 200 and pdf[1] == "application/pdf" and pdf[2].startswith(b"%PDF"), pdf[:2]
 # Zelfde snapshot: een ouder onder een oudere rekenversie geeft een run onder de huidige;
@@ -1882,14 +1909,15 @@ geweigerd = request("/analyses", {"ouder_id": herrekend_id, "snapshot_id": eigen
 assert geweigerd[0] == 422, geweigerd
 assert json.loads(geweigerd[2])["detail"] == (
     "Een variant vereist een nieuw aannamebestand, snapshot, normen of rekenversie"), geweigerd
-print("NIEUWE REKENVERSIE", herrekend_id)
-print("NIEUWE ANALYSE", run, "P0", detail["samenvatting"]["p0"], "aandelen",
+print("NIEUWE REKENVERSIE", herrekend_id, "op hetzelfde snapshot", herrekend["rekenversie"])
+print("NIEUWE ANALYSE", run, "op later snapshot", "rekenversie", detail["rekenversie"],
+      "P0", detail["samenvatting"]["p0"], "aandelen",
       detail["opening"]["aandelen"], "beurswaarde", markt["bedrag"], "PDF", len(pdf[2]), "bytes")
 PY
 must dc exec -T api python -c "$(cat "$scratch/na-controle.py")" "$security_id" "$na_ouder" "$na_snapshot" "$na_dag"
 expect "NIEUWE ANALYSE"
 na_run=$(awk '/^NIEUWE ANALYSE/ {print $3}' "$out")
-run_url "Nieuwe analyse, variant van een ouder onder v5 (klik Rapport maken)" "$security_id" "$na_run"
+run_url "Nieuwe analyse op later snapshot, variant van een ouder onder v4 (klik Rapport maken)" "$security_id" "$na_run"
 na_herrekend=$(awk '/^NIEUWE REKENVERSIE/ {print $3}' "$out")
 run_url "Ouder onder v4 op eigen snapshot, nu in de actieve rekenversie (klik Rapport)" "$security_id" "$na_herrekend"
 # Historische K/W uit nettowinst en aandelen (begrippen-voor-het-oordeel): minstens één
