@@ -129,3 +129,21 @@ bestaan `SecReportFinder` en `load_report_sources` niet. Gedraaid in deze stap: 
 en `lint-imports` in `backend` (geslaagd); `sh scripts/api-types.sh --check` (actueel); `tsc --noEmit` en `eslint`
 op de gewijzigde frontendbestanden (exit 0); `sh -n` en een Python-compilatie van de API-hulp in het live-script. Geen
 tests en geen live-proef gedraaid.
+
+### Herstel R1
+
+- **R1-F1** (een bestaande aanroeper van `run_report_search` blijft werken). Oorzaak: de keten maakte van de
+  zoekerparameter een reeks (`finders`) met `source`, maar `scripts/verify-ahold-keten-live.sh` gaf nog één zoeker met
+  `provider` door; de lus over `finders` gaf een `TypeError` en de zoekrun werd `mislukt`. Wijziging: alle vier
+  aanroepen in dat script geven een tuple van één zoeker (`(VasteVoorgangers(),)`, `(finder,)`, `(VasteVinder(),)`,
+  `(TweedeVinder(),)`), en de drie nepzoekers heten `source = "claude"`. Geen andere aanroeper buiten `http.py`
+  (al `runtime.report_finders`) en `test_sec_documenten.py`. Bewijs: de Ahold-proef zelf; `sh -n` slaagt.
+- **R1-F3** (de live-proef toont de 10-K en drie 10-Q's van `www.sec.gov` aan). Oorzaak: de proef keek alleen naar de
+  uitkomst en de URL van de kandidaat. Wijziging: na de zoekrun leest de proef `GET /documents` en eist per periode
+  2025 en 2026-Q1 t/m Q3 een actief document met brontype `jaarverslag` respectievelijk `kwartaalbericht` en als
+  herkomst (`origins[].final_url`) alleen host `www.sec.gov`, en drie verschillende documenten voor de kwartalen. Elk
+  document verschijnt als regel `DOCUMENT|<periode>|<brontype>|<bestand>|<hosts>` in het log. Bewijs: `sh -n` en een
+  Python-compilatie van de API-hulp slagen.
+- R1-F4 (niet blokkerend) is niet aangepakt.
+
+Gedraaid in deze stap: `sh -n` op beide scripts en de compilatie van de API-hulp; geen tests, geen live-proef.

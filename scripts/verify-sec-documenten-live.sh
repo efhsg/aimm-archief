@@ -56,7 +56,7 @@ body='{"company_name":"Fiserv, Inc.","name":"Fiserv","isin":"US3377381088","shar
 #            bronnen; "KANDIDAAT|<bron>|<periode>|<uitkomst>|<url>|<reden>", "TENK <document-id>"
 #   cijfers  wacht op de cijfers van de 10-K en toetst de waarden voor 2025: "WAARDE|..."
 api_code='
-import json, os, sys, time, urllib.error, urllib.request
+import json, os, sys, time, urllib.error, urllib.parse, urllib.request
 from decimal import Decimal
 
 root = "http://127.0.0.1:8000/api/v1/securities"
@@ -104,10 +104,24 @@ if command == "ophalen":
     if any(c["source"] != "sec" for c in search["candidates"]):
         failed.append("een kandidaat zonder bron sec")
     found = {c["period"]: c for c in search["candidates"] if c["outcome"] in ("toegevoegd", "al aanwezig")}
-    for period in ("2025", "2026-Q1", "2026-Q2", "2026-Q3"):
+    # Het opgeslagen document zelf: actief, met het juiste brontype en herkomst www.sec.gov;
+    # de drie 10-Q-filings zijn drie verschillende documenten.
+    _, documents = call("GET", base + "/documents")
+    stored = {d["id"]: d for d in documents if d["withdrawn_at"] is None}
+    kinds = {"2025": "jaarverslag", "2026-Q1": "kwartaalbericht", "2026-Q2": "kwartaalbericht",
+             "2026-Q3": "kwartaalbericht"}
+    for period, kind in kinds.items():
         c = found.get(period)
-        if c is None or not c["url"].startswith("https://www.sec.gov/"):
+        d = stored.get(c and c["document_id"])
+        hosts = {urllib.parse.urlsplit(o["final_url"]).hostname for o in (d or {}).get("origins", [])}
+        line("DOCUMENT", period, d and d["source_type"], d and d["filename"], ",".join(sorted(map(str, hosts))))
+        if c is None or not c["url"].startswith("https://www.sec.gov/") or d is None:
             failed.append(period + ": geen document van www.sec.gov")
+        elif d["source_type"] != kind or hosts != {"www.sec.gov"}:
+            failed.append(period + ": document is geen " + kind + " van www.sec.gov")
+    quarters = {(found.get(p) or {}).get("document_id") for p in ("2026-Q1", "2026-Q2", "2026-Q3")}
+    if len(quarters - {None}) != 3:
+        failed.append("2026-Q1 t/m Q3: geen drie verschillende 10-Q-documenten")
     if found.get("2025", {}).get("url") != TENK:
         failed.append("2025: niet de 10-K " + TENK)
     else:

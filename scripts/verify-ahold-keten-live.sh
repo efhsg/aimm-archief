@@ -779,7 +779,7 @@ p = date(2026, 11, 28)
 now = lambda: datetime.now(UTC)
 
 class VasteVoorgangers:
-    provider = "claude"
+    source = "claude"
     def find(self, request):
         urls = {
             "2025-Q1": "https://media.aholddelhaize.com/media/32fj3pya/interim-report-q1-2025.pdf",
@@ -802,7 +802,7 @@ start = use_cases.start_report_search(runtime.securities, runtime.evidence, secu
                                      "claude", now())
 seed = use_cases.run_report_search(runtime.securities, runtime.evidence,
     runtime.document_storage, runtime.document_file_lock, runtime.web_source,
-    VasteVoorgangers(), security_id, start.id, now)
+    (VasteVoorgangers(),), security_id, start.id, now)
 assert seed.search is not None and seed.search.status == "gereed", seed
 assert all(c.document_id for c in seed.search.candidates), seed.search
 with runtime.evidence() as evidence:
@@ -841,7 +841,7 @@ finder = ClaudeReportFinder(os.environ["CLAUDE_CODE_OAUTH_TOKEN"], ai.claude_mod
 # Alleen deze beurt heeft de AI-zoekpoort; de API houdt haar gesloten omgeving.
 done = use_cases.run_report_search(runtime.securities, runtime.evidence,
     runtime.document_storage, runtime.document_file_lock, runtime.web_source,
-    finder, security_id, start.id, now)
+    (finder,), security_id, start.id, now)
 assert done.search is not None and done.search.status == "gereed", done
 for label in stale.missing:
     candidates = [c for c in done.search.candidates if c.period == label]
@@ -990,7 +990,7 @@ for row in request("/confirmation")["rows"]:
         waiting.setdefault(row["period_label"], row["concept"])
 
 class VasteVinder:
-    provider = "claude"
+    source = "claude"
     def find(self, request):
         asked.extend(request.periods)
         period = next(p for p in request.periods if p.kind == "boekjaar" and p.label in waiting)
@@ -1004,7 +1004,7 @@ if not any(p.kind == "boekjaar" and p.label in waiting for p in start.periods):
     sys.exit("geen vereiste rij zonder documentwaarde")
 done = use_cases.run_report_search(runtime.securities, runtime.evidence,
     runtime.document_storage, runtime.document_file_lock, runtime.web_source,
-    VasteVinder(), security_id, start.id, now)
+    (VasteVinder(),), security_id, start.id, now)
 label = next(p.label for p in asked if p.kind == "boekjaar" and p.label in waiting)
 first_url = f"http://example.invalid/{label}.pdf"
 # De eerste zoekrun is afgerond met precies de overgeslagen kandidaat.
@@ -1015,7 +1015,7 @@ excluded = []
 
 class TweedeVinder:
     """Opnieuw zoeken: het overgeslagen adres van de vorige zoekrun is uitgesloten."""
-    provider = "claude"
+    source = "claude"
     def find(self, request):
         excluded.append(request.excluded_urls)
         assert request.excluded_urls == (first_url,), request.excluded_urls
@@ -1026,7 +1026,7 @@ again = use_cases.start_report_search(runtime.securities, runtime.evidence, secu
 assert again.status == "bezig", again
 use_cases.run_report_search(runtime.securities, runtime.evidence,
     runtime.document_storage, runtime.document_file_lock, runtime.web_source,
-    TweedeVinder(), security_id, again.id, now)
+    (TweedeVinder(),), security_id, again.id, now)
 runtime.dispose()
 assert excluded == [(first_url,)], excluded
 
