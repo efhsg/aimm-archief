@@ -4,9 +4,9 @@
 **Doel:** het overzicht van een dossier toont alleen wat de belegger nu moet weten of doen. Nu toont het tijdens de
 import al "ontbrekend" voor waarden die nog binnenkomen, kleurt het een fout zonder gevolg voor de analyse rood, en
 staat Activiteit onder de vouw terwijl er iets loopt of misging.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); KISS. Eén regel vervangt losse uitzonderingen;
-geen nieuwe opslag. Het scherm volgt [ui.md](../../../.claude/rules/ui.md). Elk aandeel; Novo Nordisk B
-(`DK0062498333`) is proefgeval. Bouwt op [spec 52](../../features/.archive/52-volgen-wat-aimm-doet/spec.md).
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); KISS. Eén regel vervangt losse uitzonderingen;
+geen nieuwe opslag. Het scherm volgt [ui.md](../../../../.claude/rules/ui.md). Elk aandeel; Novo Nordisk B
+(`DK0062498333`) is proefgeval. Bouwt op [spec 52](../../../features/.archive/52-volgen-wat-aimm-doet/spec.md).
 Ontwerp: [design.md](design.md).
 **Vastgelegd:** 8 december 2026, na de live-test van Erwin op aimm-dev en de acceptatieproef van run 364 (besluit
 Erwin: "Bugfix schrijven met alle drie de punten"). Specreview 293 review_1 verwerkt (F1–F3, L1–L5).
@@ -110,3 +110,56 @@ hij Novo Nordisk B en ziet Activiteit boven Te doen.
   De proef verwacht daarnaast nog steeds een lege kaart Te doen.
 - De JavaScript-syntaxiscontrole, ESLint, de frontend-typecontrole en `git diff --check`
   eindigden met exitcode 0. Deze stap draaide geen gedragstests.
+
+<!-- promptmanager-loop-run-trace run=365 -->
+### Runspoor looprun #365
+
+Dit runspoor vat het opgeslagen bewijs van looprun #365 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 365
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-365-activiteit-rust-en-ernst` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `3fc4aab3f904`, spec `b53747d53cf9`
+
+#### Release
+
+- Releasecommit: `3ddd34f996e4`
+- Mergecommit: `03d840d1b5b2`
+- Gedeployde commit: `03d840d1b5b2`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-invoerbehoud.sh`
+- Testdienst hergebruikt van item #6837 (basis `de271bc786bd`): `tests/test_activiteit.py`
+- Opdracht `sh scripts/check.sh de271bc786bd0e993e702a22dec4c9a556484bf3`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `3fc4aab3f904`, spec `b53747d53cf9`
+- Opdracht `sh scripts/verify-invoerbehoud.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `3fc4aab3f904`, spec `b53747d53cf9`
+- Eerdere controlerondes: 2
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `86389c2d097a`, spec `b53747d53cf9`, bevindingen: 4
+  - hoog: Op een telefoon hoort bij een afgeronde of alleen onvolledige import Te doen eerst en Activiteit ingeklapt na Dekking, maar de achtergebleven regel 'order: -1' trekt Activiteit in het nieuwe kaartgrid altijd naar boven.
+  - hoog: Na het bevestigen van de rapportage-identiteit kan Te doen tijdens de eerste import ten onrechte nog ‘Rapportage-identiteit ontbreekt’ tonen, doordat Bevestiging bij herlezen het oude punt 'gegevens|esef' met 'loading: true' doorgeeft, terwijl de nieuwe bronfilter de laadcontrole voor Bevestiging o…
+  - hoog: De liveproef moet aantonen dat de rode melding bij Novo in Aandelen van de onderbroken marktimport komt, maar zodra alle ESEF-rapportages bij de eerste levering falen accepteert regel 124 juist 'Bedrijfsdata importeren' als bron van die melding.
+  - laag: Voor dezelfde lege kaart tijdens de eerste import schrijven gedragsregel 1 en het ontwerp ‘Niets vraagt nu een handeling.’ voor, terwijl gedragsregel 4 ‘Niets buiten Inrichten.’ voorschrijft en de implementatie de eerste tekst toont.
+  - Tegelijk met de controles (item #6830): controles red in 104 s, review in 135 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `70589c885e6c`, spec `b53747d53cf9`, bevindingen: 2
+  - hoog: Bij een handmatig aangemaakt aandeel zonder EODHD-identifier verwacht de browserproef terecht een lege kaart Te doen, maar de eerdere controle dat de gebruiker de ontbrekende identifier te zien krijgt is weggevallen doordat de proef in Inrichten alleen de badge ‘geblokkeerd’ controleert en ook slaa…
+  - laag: Voor de lege kaart Te doen tijdens de eerste import schrijft gedragsregel 4 ‘Niets buiten Inrichten.’ voor, terwijl gedragsregel 1 op regel 37 en het ontwerp ‘Niets vraagt nu een handeling.’ voorschrijven, de tekst die het herstel toont en de browserproef op regel 624 controleert.
+  - Tegelijk met de controles (item #6837): controles green in 92 s, review in 159 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `3fc4aab3f904`, spec `b53747d53cf9`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #6844): controles green in 64 s, review in 43 s
+
+#### Acceptatieproeven
+
+- Versie `3ddd34f996e4`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-08 15:56:09: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

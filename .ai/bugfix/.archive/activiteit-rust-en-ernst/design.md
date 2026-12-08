@@ -1,7 +1,7 @@
 # Ontwerp — Overzicht zonder schijnalarm
 
-Uitgangspunt: het [ontwerp van spec 52](../../features/.archive/52-volgen-wat-aimm-doet/design.md) en het canvas
-"Dossier – volgen wat AIMM doet". Bij verschil gelden deze tekst en [ui.md](../../../.claude/rules/ui.md).
+Uitgangspunt: het [ontwerp van spec 52](../../../features/.archive/52-volgen-wat-aimm-doet/design.md) en het canvas
+"Dossier – volgen wat AIMM doet". Bij verschil gelden deze tekst en [ui.md](../../../../.claude/rules/ui.md).
 
 ## Volgorde in de rechterkolom
 
