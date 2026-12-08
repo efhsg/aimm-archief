@@ -96,6 +96,14 @@ rows = [row for row in confirmation["rows"] if row["required"] and row["period_l
 assert rows and all(row["usable"] for row in rows), [row for row in rows if not row["usable"]]
 assert {row["concept"] for row in rows if any(v["source"] == "sec" for v in row["values"])} == expected.keys()
 
+minority = next(row for row in confirmation["rows"]
+                if row["concept"] == "minderheidsbelangen" and row["on_date"] == "2023-12-31")
+(sec,) = [value for value in minority["values"] if value["source"] == "sec"]
+# SEC Company Facts, us-gaap:MinorityInterest (USD), vergelijkende balans van 2023.
+assert minority["usable"] and sec["currency"] == "USD" and Decimal(sec["value"]) == 651000000, minority
+assert sec["source_path"] == "10-K 0000798354-25-000047 · us-gaap:MinorityInterest · 2023-12-31", sec
+print("2023-12-31 minderheidsbelangen", sec["value"], sec["source_path"], flush=True)
+
 _, snapshot = import_and_snapshot("Microsoft", "Microsoft Corporation", "US5949181045", "MSFT")
 microsoft = check_values(snapshot, "2026-06-30", "0001193125-26-323660",
                          {"resultaat_voor_belasting": 165934000000, "leasebetalingen": 3101000000})

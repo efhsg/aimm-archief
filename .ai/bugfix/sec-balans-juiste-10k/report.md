@@ -62,3 +62,10 @@ De nulregel (`_SEC_ZEROS`) ziet geen tag op balansdatum en neemt 0 op.
 - De aandelenstand bij een gebroken boekjaar (eigen bugfix `aandelenstand-gebroken-boekjaar`).
 - De live-proef SEC en haar filter op `ontbreekt` (todo, trigger: de volgende wijziging aan dat script).
 - De trage marktimport van Fiserv (17,4 min) en de 503 van het register (waarnemingen in de todo).
+
+## Reparatie
+
+- Een oud beginsaldo van `StockholdersEquity` liet een 10-K zonder de gevraagde balans winnen. De nulregel gebruikte vervolgens de tags uit diezelfde 10-K.
+- `sec_financials` selecteert voor balansposten en hun nulwaarden de nieuwste 10-K met een stand binnen `_SEC_END_DAYS` van de doeldatum en een eigen balansdatum hooguit één boekjaar plus die marge later. Zonder zo'n 10-K vervalt de balansaanvulling. Het bronpad vermeldt de geselecteerde 10-K. Stroomfeiten en leaseafleiding volgen hun bestaande selectie.
+- `test_standen_komen_uit_een_10k_met_de_balans` legt voor 2023 vast dat minderheidsbelangen en de voorraadnul uit de 10-K over 2024 komen, dat het resultaat vóór belasting uit de 10-K over 2025 komt en dat die laatste 10-K alleen geen voorraadnul oplevert.
+- De live-proef controleert in het bevestigingsoverzicht van Fiserv het SEC-bedrag van 651.000.000 USD op 31 december 2023, met bronpad `10-K 0000798354-25-000047 · us-gaap:MinorityInterest · 2023-12-31`.

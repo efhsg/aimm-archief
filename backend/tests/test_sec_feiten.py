@@ -93,6 +93,31 @@ def test_ongemapt_bewijs_van_aanwezigheid_blokkeert_een_nul(
     assert all(f"10-K {ACCESSION}" in row.source_path for row in rows)
 
 
+def test_standen_komen_uit_een_10k_met_de_balans() -> None:
+    end = date(2023, 12, 31)
+    year = FiscalPeriod("boekjaar", "2023", date(2023, 1, 1), end, "EODHD: 2023-12-31")
+    late = {
+        PRETAX: [fact(42, start="2023-01-01", end="2023-12-31")],
+        "StockholdersEquity": [fact(100), fact(10, end="2023-12-31")],
+    }
+    payload = companyfacts(
+        **late,
+        Assets=[previous_fact(100)],
+        MinorityInterest=[previous_fact(17, end="2023-12-31")],
+    )
+    values = {row.concept: row for row in sec_financials(sec_filings(payload), year, end, "USD")}
+
+    minority = values["minderheidsbelangen"]
+    assert (minority.value, minority.report_id) == (Decimal(17), PREVIOUS_ACCESSION)
+    assert minority.source_path == f"10-K {PREVIOUS_ACCESSION} · us-gaap:MinorityInterest · {end}"
+    inventory = values["voorraden"]
+    assert inventory.value == 0 and inventory.source_path.startswith(f"10-K {PREVIOUS_ACCESSION} ·")
+    assert values["resultaat_voor_belasting"].report_id == ACCESSION
+
+    rows = sec_financials(sec_filings(companyfacts(**late)), year, end, "USD")
+    assert "voorraden" not in {row.concept for row in rows}
+
+
 def test_geen_10k_geeft_geen_bewezen_nul() -> None:
     payload = companyfacts(Assets=[fact(100, form="20-F"), fact(100, form="10-K/A")])
     assert sec_financials(sec_filings(payload), YEAR, YEAR.end, "USD") == ()
