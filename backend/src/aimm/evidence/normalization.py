@@ -628,15 +628,24 @@ def _sec_filing(
     end: date,
     *,
     filed_before: date | None = None,
+    stock: bool = False,
 ) -> tuple[str, list[_SecFact], list[_SecFact]] | None:
     for (filed, accession), facts in sorted(filings.items(), reverse=True):
         if filed_before is not None and filed >= filed_before:
             continue
         annual = [
-            fact for fact in facts if fact.annual and abs((fact.end - end).days) <= _SEC_END_DAYS
+            fact
+            for fact in facts
+            if (fact.start is None if stock else fact.annual)
+            and abs((fact.end - end).days) <= _SEC_END_DAYS
         ]
-        if annual:
-            return accession, facts, annual
+        if not annual:
+            continue
+        if stock:
+            balance_end = max(fact.end for fact in facts if fact.start is None)
+            if (balance_end - end).days > _YEAR_DAYS[-1] + _SEC_END_DAYS:
+                continue
+        return accession, facts, annual
     return None
 
 
@@ -676,15 +685,18 @@ def sec_financials(
     eodhd_end: date,
     currency: str | None,
 ) -> tuple[FinancialObservation, ...]:
-    """Waarnemingen uit de nieuwste 10-K met jaarfeiten rond de EODHD-jaardatum."""
+    """SEC-jaarfeiten en standen uit de nieuwste 10-K die de balans bevat."""
     filing = _sec_filing(filings, eodhd_end)
     if filing is None:
         return ()
     accession, facts, annual = filing
+    balance_accession, _, balance = _sec_filing(filings, eodhd_end, stock=True) or (None, [], [])
     by_tag: dict[str, list[_SecFact]] = {}
     for fact in annual:
         by_tag.setdefault(fact.tag, []).append(fact)
-    stocks = {fact.tag for fact in annual if fact.start is None}
+    stocks: dict[str, list[_SecFact]] = {}
+    for fact in balance:
+        stocks.setdefault(fact.tag, []).append(fact)
     tags = {fact.tag for fact in facts}
     principal = _sec_amount(_SEC_LEASE_PRINCIPAL, by_tag, eodhd_end, currency, lease=True)
     has_finance_leases = any(map(_SEC_ZEROS["leasebetalingen"][0], tags))
@@ -696,7 +708,9 @@ def sec_financials(
     found = []
     for mapping in _SEC_MAPPINGS:
         stock = mapping.kind == "stand"
-        report_id = accession
+        report_id = balance_accession if stock else accession
+        if report_id is None:
+            continue
         note = ""
         if mapping.concept in _SEC_LEASES:
             match = principal
@@ -704,7 +718,7 @@ def sec_financials(
                 report_id, match = schedule
                 note = " · toen geplande betalingen"
         else:
-            match = _sec_amount(mapping, by_tag, eodhd_end, currency)
+            match = _sec_amount(mapping, stocks if stock else by_tag, eodhd_end, currency)
         unit: str | None
         if match is not None:
             fact, amount = match
@@ -716,7 +730,7 @@ def sec_financials(
             if any(map(present, stocks if stock else tags)):
                 continue
             amount, unit = Decimal(0), currency
-            path = f"10-K {accession} · {reason}"
+            path = f"10-K {report_id} · {reason}"
         else:
             continue
         found.append(
