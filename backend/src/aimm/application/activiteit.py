@@ -107,7 +107,7 @@ def _imports(pogingen: tuple[ImportPoging, ...], snapshot: datetime | None) -> A
         return ActiviteitTaak(soort)
     per_dataset: dict[tuple[UUID, Dataset, date | None], list[ImportPoging]] = defaultdict(list)
     for poging in actuele_pogingen:
-        boekjaar = poging.period_to if poging.dataset == "esef" else None
+        boekjaar = (poging.boekjaareinde or poging.period_to) if poging.dataset == "esef" else None
         per_dataset[poging.listing_id, poging.dataset, boekjaar].append(poging)
     geleverd = {(p.listing_id, p.dataset) for p in pogingen if p.outcome != "failed"}
     laatste_pogingen = []
@@ -353,8 +353,10 @@ def _analyses(
 
 def _activiteit(dossier: Dossier, security: Security, now: datetime) -> Activiteit:
     snapshot = dossier.evidence.latest_snapshot_time(security.company_id)
-    pogingen = dossier.evidence.import_pogingen(tuple(listing.id for listing in security.listings))
     listings = _source_listings(security, now, strict=False)
+    pogingen = dossier.evidence.import_pogingen(
+        tuple(listing.id for listing in security.listings), eodhd_listing_id=listings.eodhd
+    )
     imports = _imports(pogingen, snapshot) if pogingen or listings.eodhd or listings.esef else None
     documenten = [
         doc for doc in dossier.evidence.documents(security.id) if doc.withdrawn_at is None

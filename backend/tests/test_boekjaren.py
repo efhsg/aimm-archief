@@ -6,15 +6,23 @@ jaar van de einddatum. Wijken twee filings af over hetzelfde jaar, dan telt de n
 """
 
 import json
-from datetime import date
+from dataclasses import replace
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
 
-from aimm.evidence.api import Evidence, derive_fiscal_years
-from aimm.evidence.contracts import CalculationCurrency, FinancialObservation, SourceListings
+from aimm.evidence.api import Evidence, derive_fiscal_years, select_reports
+from aimm.evidence.contracts import (
+    CalculationCurrency,
+    FinancialObservation,
+    ImportPoging,
+    NormalizedFacts,
+    ReportReference,
+    SourceListings,
+)
 from aimm.evidence.normalization import eodhd_year_currencies
 
 
@@ -132,3 +140,80 @@ def test_rekenvaluta_uit_beide_eodhd_jaarrijen_op_peildatum(
     result = evidence.calculation_currency(SourceListings(None, uuid4()), day)
 
     assert result == expected
+
+
+def _filing(end: date) -> ReportReference:
+    return ReportReference(end.isoformat(), end, datetime.combine(end, time(), UTC), "register")
+
+
+def test_selectie_telt_vijf_jaarverslagen_ook_over_de_jaargrens() -> None:
+    years = [_filing(date(year, 12, 31)) for year in range(2021, 2025)]
+    years.append(_filing(date(2026, 1, 1)))
+    reports = [
+        _filing(date(2020, 12, 31)),
+        *years,
+        _filing(date(2025, 12, 31)),  # oudere deponering voor het boekjaar van 1 januari
+        _filing(date(2025, 9, 30)),
+        _filing(date(2026, 3, 31)),
+    ]
+
+    assert select_reports(reports, date(2026, 12, 8), date(2025, 12, 31)) == years
+
+
+@pytest.mark.parametrize("with_fundamentals", [True, False])
+def test_eerder_geimporteerd_kwartaal_telt_niet_in_de_actuele_selectie(
+    with_fundamentals: bool,
+) -> None:
+    annual, quarter = _filing(date(2025, 12, 31)), _filing(date(2026, 3, 31))
+    listing = uuid4()
+    eodhd = uuid4() if with_fundamentals else None
+    annual_fact = _flow(date(2025, 1, 1), annual.period_end, annual.source_id)
+    if with_fundamentals:
+        annual_fact = replace(annual_fact, concept="balanstotaal", period_start=None)
+    quarter_fact = replace(
+        _flow(date(2026, 1, 1), quarter.period_end, quarter.source_id), period_kind="kwartaal"
+    )
+    store = Mock()
+    store.last_import.return_value = Mock(delivery_id=uuid4())
+    store.delivery_payload.return_value = _fundamentals("2025-12-31")
+    store.report_imports.return_value = [
+        Mock(
+            report=report,
+            outcome="published",
+            period_from=annual.period_end,
+            period_to=quarter.period_end,
+            delivery_id=uuid4(),
+            normalization_version=None,
+        )
+        for report in (annual, quarter)
+    ]
+    facts = {
+        record.delivery_id: NormalizedFacts(financials=(flow,))
+        for record, flow in zip(
+            store.report_imports.return_value, (annual_fact, quarter_fact), strict=True
+        )
+    }
+    store.facts.side_effect = lambda delivery_id, _: facts[delivery_id]
+    store.import_pogingen.return_value = tuple(
+        ImportPoging(
+            listing,
+            "esef",
+            report.source_id,
+            "esef",
+            report.registered_at,
+            report.registered_at,
+            report.period_end,
+            "published",
+            None,
+        )
+        for report in (annual, quarter)
+    )
+    evidence = Evidence(store, Mock())
+
+    assert evidence.report_year_end(SourceListings(listing, eodhd)) == annual.period_end
+    content = evidence.reports(listing, "esef", eodhd_listing_id=eodhd)
+    attempts = evidence.import_pogingen((listing,), eodhd_listing_id=eodhd)
+
+    assert [record.report for record in content.imports] == [annual]
+    assert content.financials == (annual_fact,)
+    assert [attempt.period_to for attempt in attempts] == [annual.period_end]

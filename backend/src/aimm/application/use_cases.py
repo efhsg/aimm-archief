@@ -635,13 +635,16 @@ def import_reports(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     selectie (anders ReportNotSelectedError).
     """
     with open_securities() as securities:
-        target = import_target(securities.get_security(security_id), now, source.provider)
+        security = securities.get_security(security_id)
+    target = import_target(security, now, source.provider)
+    listings = _source_listings(security, now, strict=False)
     identifier = ReportingIdentifier(source.provider, target.code)
     dataset = _REPORT_DATASET
     with lock():
-        selection = select_reports(
-            find_reports(source, identifier, *report_window(now.date())), now.date()
-        )
+        reports = find_reports(source, identifier, *report_window(now.date()))
+        with open_evidence() as evidence:
+            year_end = evidence.report_year_end(SourceListings(target.listing_id, listings.eodhd))
+        selection = select_reports(reports, now.date(), year_end)
         if not selection:
             return ()
         window = (selection[0].period_end, selection[-1].period_end)
@@ -657,7 +660,11 @@ def import_reports(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
             if error is None:
                 with open_evidence() as evidence:
                     current = evidence.report_current(
-                        target.listing_id, dataset, reference.source_id, now
+                        target.listing_id,
+                        dataset,
+                        reference.source_id,
+                        now,
+                        within_selection=year_end is not None,
                     )
                 if current and not force:
                     outcomes.append(ReportOutcome(reference, None))
@@ -703,14 +710,16 @@ def company_reports(
     security_id: UUID,
     *,
     listing_id: UUID,
+    now: datetime | None = None,
 ) -> ReportsContent:
     """De actuele selectie van gedeponeerde rapportages van één notering; alleen lokaal."""
     with open_securities() as securities:
         security = securities.get_security(security_id)
     if listing_id not in {listing.id for listing in security.listings}:
         raise ListingNotFoundError
+    listings = _source_listings(security, now or datetime.now(UTC), strict=False)
     with open_evidence() as evidence:
-        return evidence.reports(listing_id, _REPORT_DATASET)
+        return evidence.reports(listing_id, _REPORT_DATASET, eodhd_listing_id=listings.eodhd)
 
 
 def company_data(
@@ -2372,7 +2381,7 @@ def local_reports(
     with open_securities() as securities:
         target = import_target(securities.get_security(security_id), now, "esef")
     content = company_reports(
-        open_securities, open_evidence, security_id, listing_id=target.listing_id
+        open_securities, open_evidence, security_id, listing_id=target.listing_id, now=now
     )
     with open_evidence() as evidence:
         attempts = evidence.report_attempts(target.listing_id)

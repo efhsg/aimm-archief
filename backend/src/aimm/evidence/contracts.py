@@ -133,6 +133,7 @@ class ImportPoging:
     error: str | None
     rapport_geregistreerd: datetime | None = None
     in_selectie: bool = True
+    boekjaareinde: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1260,9 +1261,7 @@ class ReportOutcome:
 
 @dataclass(frozen=True, slots=True)
 class ReportsContent:
-    """De actuele selectie van een notering: per periode-einde de nieuwste geslaagd
-    geïmporteerde rapportage binnen het bereik van de laatste import, met haar waarnemingen.
-    """
+    """De actuele rapportages binnen het laatste importbereik, met hun waarnemingen."""
 
     imports: tuple[ReportImport, ...]
     financials: tuple[FinancialObservation, ...]
