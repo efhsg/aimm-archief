@@ -5,7 +5,7 @@
 prijsoordeel. Bij een boekjaar dat niet op 31 december eindigt, ontbreekt die stand in elk boekjaar, en rekent de
 analyse met aangenomen multiples. Gezien bij Apple (boekjaar tot september): vijf boekjaren "aandelen_uitstaand
 ontbreekt", oordeel VERKOPEN op multiples 16 tot 28.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); KISS en YAGNI; goed genoeg voor het kwaliteit- en
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); KISS en YAGNI; goed genoeg voor het kwaliteit- en
 prijsoordeel. Hetzelfde begrip als bij boekjaren tot 31 december (de EODHD-stand), met de SEC alleen waar EODHD
 niets heeft. Bestaande mechanismen: de EODHD-koppeling in `backend/src/aimm/evidence/completeness.py` en de
 SEC-aanvulling in `backend/src/aimm/evidence/normalization.py` en `api.py`. Geen nieuwe bron, geen nieuw scherm.
@@ -122,3 +122,52 @@ Erwin, 8 december).
 - De uitgebreide ketentest kiest vóór SEC-import 24.514.000.000 aandelen uit een document en controleert
   dezelfde actieve keuze, het aantal in het snapshot en de historie na de import. De bestaande valutatoets
   controleert ook dat het pad zonder bruikbare SEC-levering geen genormaliseerde feiten opvraagt.
+
+<!-- promptmanager-loop-run-trace run=368 -->
+### Runspoor looprun #368
+
+Dit runspoor vat het opgeslagen bewijs van looprun #368 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 368
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-368-aandelenstand-gebroken-boekjaar` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `6d70c81b7631`, spec `bf21f98882be`
+
+#### Release
+
+- Releasecommit: `221d258a783d`
+- Mergecommit: `33ab2ce83c5a`
+- Gedeployde commit: `33ab2ce83c5a`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #6881 (basis `3030e6c3d960`): `tests/test_bevestiging_http_integration.py`, `tests/test_herstel.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`
+- Opdracht `sh scripts/check.sh 3030e6c3d960e3c6fcb89640d3b0baaa441bc74c`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6d70c81b7631`, spec `bf21f98882be`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6d70c81b7631`, spec `bf21f98882be`
+- Eerdere controlerondes: 2
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `9b3c5848b11a`, spec `bf21f98882be`, bevindingen: 1
+  - hoog: De reparatie koppelt Nvidia’s juiste 10-K-aandelenstanden van 28 januari 2024 en 25 januari 2026 in bevestiging en snapshot aan 31 januari, waardoor de liveproef op regel 402 faalt zonder bevestigingsrij voor 25 januari 2026 en de historische K/W voor 2026 rekent met $191,13 op 30 januari in plaats…
+  - Tegelijk met de controles (item #6874): controles green in 94 s, review in 262 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `989404c7f05e`, spec `bf21f98882be`, bevindingen: 1
+  - hoog: De kalenderreparatie laat een geldige documentkeuze voor hetzelfde Nvidia-boekjaar vervallen bij de SEC-import, waardoor in een leesproef met de echte 10-K-waarden het nieuwe snapshot en de historische K/W automatisch 24.304.000.000 aandelen gebruikten terwijl de expliciet gekozen 24.514.000.000 ac…
+  - Tegelijk met de controles (item #6881): controles red in 91 s, review in 277 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `6d70c81b7631`, spec `bf21f98882be`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #6888): controles green in 86 s, review in 223 s
+
+#### Acceptatieproeven
+
+- Versie `221d258a783d`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-08 17:20:19: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
