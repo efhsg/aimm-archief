@@ -7,7 +7,7 @@ geen prijsoordeel. Dat geldt voor elke valuta en elk marktbegrip.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Alleen de foutafhandeling in `_vastleggen`
 (`backend/src/aimm/application/marktgegevens.py`) verandert; de foutmeldingen van `evidence/adapters/web.py` en
 `InvalidDocumentError` bestaan al en bevatten geen pagina-inhoud. Geen nieuw scherm. Specreview 293 review_1
-verwerkt.
+en run 354 (rondjes op de query van de URL) verwerkt.
 **Vastgelegd:** 8 december 2026, uit de [tweede breedteproef](../../../project/evaluaties/breedteproef-2.md),
 bevinding 1 (besluit Erwin: "Bugfix importreden").
 
@@ -28,8 +28,9 @@ voorstellen bestaan alleen in het geheugen van de importtaak.
 1. Bij een fout van het ophalen wordt de weigering "Bronfout bij ophalen van <bron_url>: <foutmelding>", met de
    bestaande melding van de fout (bijvoorbeeld "tijdlimiet van 30 seconden overschreden" of "mediatype … wordt niet
    ondersteund"). Alleen `WebSourceRefusedError`, `WebSourceUnavailableError` en `InvalidDocumentError` tonen hun
-   melding, zoals `use_cases._fetch_candidate` al doet; elke andere fout houdt alleen haar type. URL en melding zijn
-   elk begrensd tot 200 tekens.
+   melding, zoals `use_cases._fetch_candidate` al doet; elke andere fout houdt alleen haar type. De reden toont van de
+   URL alleen schema, host en pad, zonder query en fragment (die kunnen een geheim bevatten); URL en melding zijn elk
+   begrensd tot 200 tekens.
 2. De weigering gaat zoals nu naar de reden van de taak en naar het volgende verzoek aan het model, zodat ook het model
    ziet waarom zijn bron faalde.
 3. **Wat Erwin daarna ziet:** onder **Bedrijfsdata** noemt de mislukte marktimport, per begrip dat op een bronfout
@@ -38,13 +39,14 @@ voorstellen bestaan alleen in het geheugen van de importtaak.
 ## Acceptatie
 
 - In `backend/tests/test_marktgegevens.py` laat het bestaande geval `bron` van de geparametriseerde weigeringstest de
-  bron falen met een `WebSourceUnavailableError` en controleert de reden op URL en melding; geen nieuw geval.
+  bron falen met een `WebSourceUnavailableError` en controleert de reden op URL zonder query en op de melding; geen
+  nieuw geval.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 
 ## Beschermde invarianten
 
 - Welke bron AIMM ophaalt en wanneer een marktwaarde telt, verandert niet.
-- Geen pagina-inhoud of geheim in de reden.
+- Geen pagina-inhoud, query of fragment in de reden. Een geheim in het pad van een URL valt buiten deze opdracht.
 
 ## Buiten deze opdracht
 
