@@ -2052,7 +2052,7 @@ def _attention(
     een bronconflict."""
     if current is not None and current.expired:
         return "vervallen keuze"
-    if problems == []:
+    if not required or problems == []:
         return None
     if conflict is not None:
         return conflict
@@ -2060,4 +2060,4 @@ def _attention(
         return "controleblokkade"
     if problems:
         return "ongeldige waarde: " + "; ".join(dict.fromkeys(problems))
-    return "geen bruikbare waarde" if required else None
+    return "geen bruikbare waarde"

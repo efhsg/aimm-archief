@@ -37,8 +37,6 @@ LEESBEHOEFTE: tuple[Leesregel, ...] = (
         "bedrijfsresultaat_ifrs",
         "afschrijvingen_amortisatie",
         "aandelengebaseerde_beloning",
-        "rentelasten_totaal",
-        "rentebaten",
         "resultaat_voor_belasting",
         "belastinglast",
         "nettowinst_gewone_aandeelhouders",
@@ -51,6 +49,8 @@ LEESBEHOEFTE: tuple[Leesregel, ...] = (
     *_regels(
         "laatste_boekjaar",
         False,
+        "rentelasten_totaal",
+        "rentebaten",
         "leaserente",
         "leaseaflossingen",
         "vrije_kasstroom_onderneming",

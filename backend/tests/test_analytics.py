@@ -431,7 +431,7 @@ def test_marge_en_indexvergelijking() -> None:
     capaciteit = bereken(replace(invoer, markt=replace(invoer.markt, indexrendement=eerder)))
     assert capaciteit.waarderingslabel == "capaciteitswaardering"
     assert capaciteit.contractversie == "3.0"
-    assert capaciteit.calculation_version == 14
+    assert capaciteit.calculation_version == 15
     assert capaciteit.methode == capaciteit.scenarios[0].methode == invoer.methode
     _bijna(".10", capaciteit.scenarios[0].langetermijnrendement.waarde)
     vergelijking = capaciteit.scenarios[0].indexvergelijking

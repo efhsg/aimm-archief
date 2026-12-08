@@ -86,7 +86,7 @@ def interest(found, year, millions):
     return errors
 # Resultaat 3: per periodesoort de verplichte begrippen.
 YEAR = ("netto_omzet bedrijfsresultaat_ifrs afschrijvingen_amortisatie aandelengebaseerde_beloning "
-    "rentelasten_totaal rentebaten resultaat_voor_belasting belastinglast "
+    "resultaat_voor_belasting belastinglast "
     "nettowinst_gewone_aandeelhouders betaalde_rente_buiten_cfo operationele_kasstroom capex_totaal "
     "leasebetalingen mutatie_werkkapitaal").split()
 END = ("liquide_middelen voorraden handelsvorderingen schulden_aan_leveranciers bruto_schuld_totaal "

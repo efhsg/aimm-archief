@@ -78,3 +78,18 @@ toe. EODHD geeft voor 2024 een 0 en daarna niets; de SEC-feiten hebben geen rent
   ontbreekt). Niet verplicht en zonder invloed op het oordeel; todo-item, geen bugfix.
 - Rente afleiden uit het verschil tussen resultaat vóór belasting en bedrijfsresultaat: dat verschil bevat ook
   andere posten en geeft geen aparte rentelasten.
+
+## Reparatie
+
+- De basislijn liet `overige_nietkas` leeg zodra een rentepost ontbrak. Bij ontbrekende rentelasten of rentebaten
+  rekent ze nu met het gemelde `resultaat_voor_belasting`. De formuletekst vermeldt de gebruikte route. Met beide
+  renteposten geldt de bestaande jaarbrugformule. De rekenversie is 15.
+- Rentelasten en rentebaten zijn aanvullend voor het laatste boekjaar. Alleen verplichte combinaties vragen
+  aandacht bij ontbrekende of ongeldige waarden, conflicten en controleblokkades. Een vervallen keuze en de
+  bestaande valutamelding bij een keuze buiten de rekenvaluta behouden hun aandacht.
+- `test_basislijn.py` controleert de waarde en formule bij ontbrekende rente en de lege uitkomst als ook het
+  resultaat vóór belasting ontbreekt. `test_bevestiging.py` controleert dat een onbevestigde leveranciersnul
+  onbruikbaar blijft en alleen bij een verplichte combinatie aandacht vraagt. De bestaande leesbehoeftetest
+  controleert dat beide renteposten leesbaar en aanvullend zijn.
+- De Apple-proef importeert EODHD en SEC, controleert dat geen combinatie aandacht vraagt en controleert de
+  waarde en terugvalroute in de basislijn. Ze verwijdert haar eigen proefsnapshot en toont de dossierlink.

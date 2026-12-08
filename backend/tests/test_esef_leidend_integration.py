@@ -154,7 +154,8 @@ def test_misvormde_kostprijs_leidend_en_weigeringen_zonder_opslag_of_netwerk(
     assert (by_year["2024"]["outcome"], by_year["2025"]["outcome"]) == ("fout", "geslaagd")
     for concept in ("netto_omzet", "brutomarge"):
         blocked = _row(body, concept, "2024")
-        assert (blocked["usable"], blocked["attention"]) == (False, "controleblokkade")
+        assert not blocked["required"] and blocked["blocked"]
+        assert (blocked["usable"], blocked["attention"]) == (False, None)
     cash = _row(body, "operationele_kasstroom", "2024")  # alleen de bedoelde blokkades
     pretax = _row(body, "resultaat_voor_belasting", "2025")
     revenue = _row(body, "netto_omzet", "2025")

@@ -150,7 +150,7 @@ def test_een_geldige_bron_in_de_rekenvaluta_telt_boven_esef_in_een_andere_valuta
         (bronnen, True, None),
         (usd, True, None),
         ([], False, melding),
-        ([value("netto_omzet", "100")], False, "ongeldige waarde: valuta EUR, rekenvaluta USD"),
+        ([value("netto_omzet", "100")], False, None),
     ]:
         rij = rows(bron, choices=keuze, currency="USD")["netto_omzet", "2024"]
         assert rij.notice is not None and melding in rij.notice
