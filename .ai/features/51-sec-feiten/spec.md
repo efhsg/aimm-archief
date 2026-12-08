@@ -1,8 +1,8 @@
 # SEC-feiten voor wat EODHD mist
 
 **Doel** — Elk Amerikaans aandeel dat een 10-K indient, komt zonder handwerk door Bevestiging tot de analysestap.
-Voor deze versie geldt één uitzondering: een verplichte leasebetaling blijft open als EODHD geen waarde levert en
-de 10-K wel een `FinanceLease`-feit heeft maar geen bruikbaar `FinanceLeasePrincipalPayments`-jaarfeit.
+Voor deze versie geldt één uitzondering: een verplichte leasebetaling blijft open als EODHD geen waarde levert,
+de 10-K financiële leases toont en zowel de gerapporteerde jaaraflossing als de afleiding uit de vorige 10-K ontbreekt.
 De verplichte jaarposten die EODHD niet levert, komen uit de getagde 10-K-feiten van de SEC (publiek, gestructureerd);
 een post die de onderneming niet heeft, is een bewezen 0 omdat twee bronnen haar niet kennen, geen aanname. Bij Fiserv
 bleven zes verplichte posten van 2025 open; uit tekst is afwezigheid niet eenduidig te toetsen (run 352). Besluit
@@ -25,20 +25,25 @@ agent) verwerkt: geen presentatie lezen, geen `fy`-labels, geen volledig registe
 2. **Welke feiten.** Per EODHD-boekjaar telt de nieuwste 10-K (`form` 10-K, geen `/A`) met dimensieloze
    `us-gaap`-feiten waarvan `end` binnen 7 dagen van het boekjaareinde ligt (stroom: een jaarduur van 350 tot 380
    dagen). SEC levert een begrip alleen voor een boekjaar waarin EODHD het niet levert; zo ontstaat geen conflict met
-   EODHD.
+   EODHD. De leaseafleiding in Resultaat 3 gebruikt het feit op de balansdatum van het direct voorafgaande boekjaar.
 3. **Mapping**, per begrip de tags in volgorde, de eerste met een feit telt: `resultaat_voor_belasting`
    (`IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments`,
    `IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest`),
    `minderheidsbelangen` (`MinorityInterest`), `leasebetalingen` en `leaseaflossingen`
    (`FinanceLeasePrincipalPayments`), `voorraden` (`InventoryNet`), `kortlopende_beleggingen`
-   (`ShortTermInvestments`, `MarketableSecuritiesCurrent`).
+   (`ShortTermInvestments`, `MarketableSecuritiesCurrent`). Als de 10-K een `FinanceLease`-feit heeft maar geen bruikbaar
+   `FinanceLeasePrincipalPayments`-jaarfeit, gebruikt AIMM voor beide leasebegrippen het dimensieloze `us-gaap`-feit
+   `FinanceLeaseLiabilityPaymentsDueNextTwelveMonths` uit de 10-K van het direct voorafgaande boekjaar in dezelfde
+   companyfacts-levering, voor zover EODHD het begrip niet levert. Het bedrag telt als afgeleide SEC-jaarwaarde voor het
+   doelboekjaar. De vindplaats vermeldt de vorige 10-K, de tag en dat het om de toen geplande betalingen gaat. Ontbreekt
+   ook dit bruikbare feit, dan blijft de post open.
 4. **Bewezen 0, uit twee bronnen.** `betaalde_rente_buiten_cfo` is 0 voor elk boekjaar met een 10-K: onder US GAAP is
    betaalde rente operationeel, zoals de ESEF-regel "nul". `voorraden`, `kortlopende_beleggingen` en
    `minderheidsbelangen` zijn 0 als die 10-K geen enkel feit heeft met `Inventor`, met `ShortTermInvestments` of
    `Securities` en `Current`, of met `MinorityInterest` of `NoncontrollingInterest` in de tagnaam (balansdatum), en
    EODHD voor dat jaar ook geen waarde heeft. `leasebetalingen` is 0 als die 10-K geen feit met een tagnaam die met
-   `FinanceLease` begint heeft. Heeft de 10-K wel zo'n feit maar geen gemapte tag, dan blijft de regel open. Elke 0 is
-   een SEC-waarde met de 10-K als vindplaats.
+   `FinanceLease` begint heeft. Heeft de 10-K wel zo'n feit, dan geldt voor ontbrekende leasebedragen Resultaat 3. Elke 0
+   is een SEC-waarde met de 10-K als vindplaats.
 5. **Bronregel.** Een SEC-jaarwaarde zonder andere bron telt (zoals esef-leidend-2 voor EODHD); gelijk aan een
    documentwaarde is ze bevestigd, anders conflict, zoals nu.
 6. **Wat Erwin ziet.** Bij Fiserv, na de dossierknop: in **Bevestiging** geen open verplichte regel voor 2025; de zes
@@ -51,6 +56,8 @@ agent) verwerkt: geen presentatie lezen, geen `fy`-labels, geen volledig registe
 - Per regel één normaal en één faalgeval, met een ingekorte companyfacts:
   - feiten: een feit van de nieuwste 10-K telt; een `10-K/A` en een feit met `end` buiten 7 dagen niet;
   - aanvullen: een begrip dat EODHD voor dat jaar levert, krijgt geen SEC-waarde;
+  - leaseafleiding: bij financiële leases zonder bruikbare jaaraflossing telt het bruikbare feit uit de vorige 10-K
+    voor beide leasebegrippen, met die 10-K als vindplaats; zonder dat feit blijft de post open;
   - bewezen 0: zonder `Inventor`-feit en zonder EODHD-waarde voorraden 0; met `InventoryNet` geen 0; met een
     EODHD-waarde geen SEC-0; rente buiten CFO 0 bij een 10-K, niet zonder.
 
