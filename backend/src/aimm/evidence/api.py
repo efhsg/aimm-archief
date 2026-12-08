@@ -94,6 +94,7 @@ from aimm.evidence.completeness import (
     confirm,
     current_choices,
     eodhd_period_links,
+    eodhd_value_links,
     in_calculation_currency,
     is_stock,
     open_requirements,
@@ -1205,6 +1206,38 @@ def _append_eodhd_years(years: list[FiscalPeriod], year_ends: Iterable[date]) ->
         labels.add(label)
 
 
+def _with_current_fiscal_dates[T: (ManualObservation, Choice)](
+    records: Iterable[T], calendar: tuple[FiscalPeriod, ...]
+) -> tuple[T, ...]:
+    """Koppel de vastgelegde EODHD-periode aan hetzelfde boekjaar met een SEC-balansdatum."""
+    aliases: dict[tuple[str, str, date | None, date], FiscalPeriod] = {}
+    previous_end: date | None = None
+    for year in calendar:
+        end = year.eodhd_key or year.end
+        if year.source.startswith("EODHD:"):
+            start = previous_end + timedelta(days=1) if previous_end is not None else year.start
+            if (start, end) != (year.start, year.end):
+                aliases[year.kind, year.label, start, end] = year
+            if end != year.end:
+                aliases[year.kind, year.label, None, end] = year
+        previous_end = end
+
+    linked: list[T] = []
+    for record in records:
+        key = (record.period_kind, record.period_label, record.period_start, record.period_end)
+        period = aliases.get(key)
+        linked.append(
+            record
+            if period is None
+            else replace(
+                record,
+                period_start=None if record.period_start is None else period.start,
+                period_end=period.end,
+            )
+        )
+    return tuple(linked)
+
+
 SHARES_MARGIN_DAYS = 120
 
 
@@ -2029,7 +2062,7 @@ class Evidence:
 
     def fiscal_years(self, security_id: UUID) -> tuple[FiscalPeriod, ...]:
         """De boekjaren uit opgeslagen ESEF-filings en aanvullende EODHD-jaarrijen."""
-        _, _, _, calendar = self._fiscal_inputs(self._listings_for(security_id))
+        _, _, calendar, _ = self._fiscal_inputs(self._listings_for(security_id))
         return calendar
 
     def _listings_for(self, security_id: UUID) -> SourceListings:
@@ -2296,8 +2329,9 @@ class Evidence:
         checked = _check_observation(observation)
         if checked.concept in MARKET_KEYS:
             return self._record_market(company_id, security_id, observation, checked, now, listings)
-        esef, fundamentals, _, calendar = self._fiscal_inputs(
-            listings if listings is not None else self._listings_for(security_id)
+        _, _, calendar, values = self._fiscal_inputs(
+            listings if listings is not None else self._listings_for(security_id),
+            with_values=observation.corrects is not None,
         )
         period = next((p for p in calendar if p.label == observation.period), None)
         if period is None:
@@ -2324,7 +2358,7 @@ class Evidence:
             if observation.corrects is None or listings is None
             else _disputed(
                 calendar,
-                self._source_values(esef, fundamentals),
+                (value for value in values if value.source != "sec"),
                 checked.concept,
                 period,
                 observation.corrects,
@@ -2797,11 +2831,10 @@ class Evidence:
                 for o in self._store.manual_observations(company_id)
                 if o.concept not in MARKET_KEYS
             )
-        choices = tuple(self._store.choices(company_id))
-        esef, fundamentals, eodhd_years, calendar = self._fiscal_inputs(listings)
+        esef, eodhd_years, calendar, values = self._fiscal_inputs(listings, with_values=True)
+        manual = _with_current_fiscal_dates(manual, calendar)
+        choices = _with_current_fiscal_dates(self._store.choices(company_id), calendar)
         filing_ends = {} if esef is None else _filing_ends(esef)
-        available = self._source_values(esef, fundamentals)
-        values = tuple(available + self._sec_values(fundamentals, eodhd_years, calendar, available))
         calculation = self._calculation(esef, calendar, eodhd_years, day or now.date())
         checks, esef_debt = self._filing_evidence(esef)
         confirmation = confirm(
@@ -2853,13 +2886,16 @@ class Evidence:
     def calculation_currency(self, listings: SourceListings, day: date) -> CalculationCurrency:
         """De rekenvaluta van het dossier op `day` (besluit valuta), uit de bewaarde
         levering van de bron van het nieuwste boekjaar."""
-        esef, _, eodhd_years, calendar = self._fiscal_inputs(listings)
+        esef, eodhd_years, calendar, _ = self._fiscal_inputs(listings)
         return self._calculation(esef, calendar, eodhd_years, day)
 
     def _fiscal_inputs(
-        self, listings: SourceListings
+        self, listings: SourceListings, *, with_values: bool = False
     ) -> tuple[
-        ReportsContent | None, ImportRecord | None, dict[date, str | None], tuple[FiscalPeriod, ...]
+        ReportsContent | None,
+        dict[date, str | None],
+        tuple[FiscalPeriod, ...],
+        tuple[SourceValue, ...],
     ]:
         """Eén lokale bronselectie voor boekjaren, bronwaarden en rekenvaluta."""
         fundamentals = self._fundamentals_import(listings)
@@ -2874,7 +2910,16 @@ class Evidence:
             {} if esef is None else _filing_ends(esef),
             eodhd_years,
         )
-        return esef, fundamentals, eodhd_years, calendar
+        delivery_id = self._sec_delivery(fundamentals)
+        available = (
+            self._source_values(esef, fundamentals)
+            if with_values or delivery_id is not None
+            else []
+        )
+        if delivery_id is None:
+            return esef, eodhd_years, calendar, tuple(available)
+        calendar, sec = self._sec_values(delivery_id, eodhd_years, calendar, available)
+        return esef, eodhd_years, calendar, (*available, *sec)
 
     def _fundamentals_import(self, listings: SourceListings) -> ImportRecord | None:
         if listings.eodhd is None:
@@ -2903,7 +2948,9 @@ class Evidence:
             _append_eodhd_years(history, sorted(end for end in eodhd_years if end <= day))
             newest = history[-1] if history else None
         if newest is not None and newest.source.startswith("EODHD:"):
-            return CalculationCurrency(eodhd_years[newest.end], newest.label, "EODHD")
+            return CalculationCurrency(
+                eodhd_years[newest.eodhd_key or newest.end], newest.label, "EODHD"
+            )
         years = {p.end: p.label for p in calendar if p.source.startswith("ESEF:")}
         records = [
             (r.report.period_end, r.report.source_id, r.delivery_id)
@@ -2980,15 +3027,9 @@ class Evidence:
             ]
         return values
 
-    def _sec_values(
-        self,
-        fundamentals: ImportRecord | None,
-        eodhd_years: Mapping[date, str | None],
-        calendar: tuple[FiscalPeriod, ...],
-        available: list[SourceValue],
-    ) -> list[SourceValue]:
+    def _sec_delivery(self, fundamentals: ImportRecord | None) -> UUID | None:
         if fundamentals is None:
-            return []
+            return None
         latest = self._store.last_import(fundamentals.listing_id, "sec", successful=True)
         if (
             latest is None
@@ -2996,8 +3037,17 @@ class Evidence:
             or not latest.fact_count
             or latest.provider_code != self._fundamentals_cik(fundamentals)
         ):
-            return []
-        filings = sec_filings(self._store.delivery_payload(latest.delivery_id))
+            return None
+        return latest.delivery_id
+
+    def _sec_values(
+        self,
+        delivery_id: UUID,
+        eodhd_years: Mapping[date, str | None],
+        calendar: tuple[FiscalPeriod, ...],
+        available: list[SourceValue],
+    ) -> tuple[tuple[FiscalPeriod, ...], list[SourceValue]]:
+        filings = sec_filings(self._store.delivery_payload(delivery_id))
         links = {
             link.period: link.provider_key
             for link in eodhd_period_links(calendar, {("boekjaar", end) for end in eodhd_years})
@@ -3005,21 +3055,57 @@ class Evidence:
         eodhd = {
             (v.observation.provider_key, v.observation.concept)
             for v in available
-            if v.source == "eodhd" and v.observation.period_kind == "boekjaar"
+            if v.source == "eodhd"
+            and v.observation.period_kind == "boekjaar"
+            and v.observation.concept != "aandelen_uitstaand"
         }
+        _, shares = eodhd_value_links(calendar, available)
+        years_with_shares = set(shares.values())
         esef = {
             (v.observation.period_start, v.observation.provider_key, v.observation.concept)
             for v in available
             if v.source == "esef"
         }
-        return [
-            SourceValue("sec", str(latest.delivery_id), fact)
-            for year in calendar
-            if (end := links.get(year.period)) is not None
-            for fact in sec_financials(filings, year, end, eodhd_years[end])
-            if (end, fact.concept) not in eodhd
-            and (fact.period_start, fact.provider_key, fact.concept) not in esef
-        ]
+        periods: list[FiscalPeriod] = []
+        values: list[SourceValue] = []
+        for year in calendar:
+            end = links.get(year.period)
+            currency = None if end is None else eodhd_years[end]
+            # Selecteer de overige SEC-posten op de oorspronkelijke EODHD-sleutel.
+            facts = [
+                fact
+                for fact in sec_financials(filings, year, end, currency)
+                if (end, fact.concept) not in eodhd
+                and (fact.concept != "aandelen_uitstaand" or year.period not in years_with_shares)
+                and (fact.period_start, fact.provider_key, fact.concept) not in esef
+            ]
+            balance_date = next(
+                (fact.provider_key for fact in facts if fact.concept == "aandelen_uitstaand"),
+                year.end,
+            )
+            period = year
+            if year.source.startswith("EODHD:"):
+                start = periods[-1].end + timedelta(days=1) if periods else year.start
+                period = replace(
+                    year,
+                    start=start,
+                    end=balance_date,
+                    eodhd_key=year.end if balance_date != year.end else None,
+                )
+            periods.append(period)
+            values.extend(
+                SourceValue(
+                    "sec",
+                    str(delivery_id),
+                    replace(
+                        fact,
+                        provider_key=period.end,
+                        period_start=None if fact.period_start is None else period.start,
+                    ),
+                )
+                for fact in facts
+            )
+        return tuple(periods), values
 
     def choices(self, company_id: UUID) -> tuple[Choice, ...]:
         """Alle keuzes van de onderneming, ook ingetrokken, oudste eerst."""
@@ -3084,8 +3170,8 @@ class Evidence:
                 raise InvalidSnapshotError(f"EODHD-fundamentals: {renewed.error}")
         state = self._read(company_id, listings, now, day=reference_date)
         calculation = state.calculation
-        # Een EODHD-aandelenstand op de peildatum (ook als die een boekjaareinde is) telt
-        # alleen volgens `_snapshot_market`: met een kwartaaldatum op of vóór de peildatum.
+        # Op de peildatum geldt voor de automatische aandelenstand `_snapshot_market`,
+        # ook als de peildatum samenvalt met een boekjaareinde met een EODHD- of SEC-stand.
         # Een actuele keuze op die combinatie houdt haar bronrijen, met de kwartaaldatum.
         chosen = state.current.get(("aandelen_uitstaand", reference_date))
         confirmations = tuple(
@@ -3095,7 +3181,7 @@ class Evidence:
                 item.concept == "aandelen_uitstaand"
                 and item.on_date == reference_date
                 and item.values
-                and all(v.source == "eodhd" for v in item.values)
+                and all(v.source in ("eodhd", "sec") for v in item.values)
                 and (chosen is None or chosen.expired)
             )
         )

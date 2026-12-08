@@ -561,16 +561,7 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     checks = tuple(checks)
     ends = dict(filing_ends or {})
     values = tuple(values)
-    links = _link_periods(
-        eodhd_period_links(
-            calendar,
-            {
-                (v.observation.period_kind, v.observation.provider_key)
-                for v in values
-                if v.source == "eodhd"
-            },
-        )
-    )
+    links, shares = eodhd_value_links(calendar, values)
     periods = {(p.kind, p.start, p.end): p.period for p in calendar}
     period_ends = {p.end for p in calendar}
     groups: dict[tuple[str, _Target], list[SourceValue]] = {}
@@ -578,12 +569,21 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     documents = [
         document_value(o) for o in manual if o.withdrawn_at is None and o.concept in _CONCEPTS
     ]
-    for value in (*values, *documents):
-        observation = value.observation
+    for source_value in (*values, *documents):
+        value = source_value
+        observation = source_value.observation
         stock = is_stock(observation.concept)  # een onbekend begrip is een fout
         target: _Target | None
         if value.source == "eodhd":
-            period = links.get((observation.period_kind, observation.provider_key))
+            key = (observation.period_kind, observation.provider_key)
+            period = links.get(key)
+            if observation.concept == "aandelen_uitstaand":
+                if observation.period_kind == "boekjaar":
+                    period = shares.get(key)
+                elif key in shares:
+                    period = shares[key]
+                    # Behoud de datum en het bronpad van de kwartaalrij die als jaarstand telt.
+                    value = replace(value, observation=replace(observation, period_kind="boekjaar"))
             target = period.end if period is not None and stock else period
         elif observation.period_start is None:
             target = observation.provider_key if observation.provider_key in period_ends else None
@@ -666,7 +666,8 @@ def eodhd_period_links(
             (kind, key)
             for kind, key in keys
             if kind == p.kind
-            and abs((key - p.end).days) <= (0 if p.source.startswith("EODHD:") else EODHD_KEY_DAYS)
+            and abs((key - (p.eodhd_key or p.end)).days)
+            <= (0 if p.source.startswith("EODHD:") else EODHD_KEY_DAYS)
         ]
         for p in calendar
     }
@@ -678,6 +679,40 @@ def eodhd_period_links(
         for kind, key in found
         if wanted[kind, key] == 1
     ]
+
+
+def eodhd_value_links(
+    calendar: tuple[FiscalPeriod, ...], values: Iterable[SourceValue]
+) -> tuple[
+    dict[tuple[FinancialPeriodKind, date], ReportingPeriod],
+    dict[tuple[FinancialPeriodKind, date], ReportingPeriod],
+]:
+    """Gewone periodekoppelingen en de aandelenstanden per boekjaar, inclusief kwartaalterugval."""
+    observations = [v.observation for v in values if v.source == "eodhd"]
+    keys = {(o.period_kind, o.provider_key) for o in observations}
+    share_keys = {
+        (o.period_kind, o.provider_key) for o in observations if o.concept == "aandelen_uitstaand"
+    }
+    links = _link_periods(eodhd_period_links(calendar, keys))
+    annual = {key for key in share_keys if key[0] == "boekjaar"}
+    shares = {
+        (link.period_kind, link.provider_key): link.period
+        for link in eodhd_period_links(calendar, annual)
+    }
+    years_with_shares = set(shares.values())
+    fallback_years = tuple(
+        p for p in calendar if p.kind == "boekjaar" and p.period not in years_with_shares
+    )
+    quarters: set[tuple[FinancialPeriodKind, date]] = {
+        ("boekjaar", day) for kind, day in share_keys if kind == "kwartaal"
+    }
+    shares.update(
+        {
+            ("kwartaal", link.provider_key): link.period
+            for link in eodhd_period_links(fallback_years, quarters)
+        }
+    )
+    return links, shares
 
 
 def _value_order(value: SourceValue) -> tuple[int, int, date, str, str]:

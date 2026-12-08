@@ -17,7 +17,13 @@ import pytest
 
 from aimm.application.bootstrap import VERPLICHTING
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
-from aimm.evidence.completeness import check_completeness, couple_financials, expand
+from aimm.evidence.completeness import (
+    check_completeness,
+    confirm,
+    couple_financials,
+    expand,
+    snapshot_values,
+)
 from aimm.evidence.contracts import (
     CombinationResult,
     CompletenessInput,
@@ -25,12 +31,14 @@ from aimm.evidence.contracts import (
     Concept,
     FinancialObservation,
     FinancialPeriodKind,
+    FiscalPeriod,
     IncompleteCalendarError,
     Observation,
     ObservationSource,
     PeriodLink,
     PeriodRequirement,
     ReportingPeriod,
+    SourceValue,
 )
 
 COMPANY = UUID("00000000-0000-4000-8000-0000000000a1")
@@ -357,6 +365,50 @@ def test_volledigheid_koppeling_jaar_en_q4_met_dezelfde_sleutel() -> None:
     assert {(o.source, o.chosen, o.document_confirmed) for o in (year, quarter)} == {
         ("leverancier", False, False)
     }
+
+
+@pytest.mark.parametrize(
+    ("end", "quarter", "source", "expected"),
+    [
+        (date(2025, 9, 30), date(2025, 9, 30), "EODHD", 200),
+        (date(2025, 9, 27), date(2025, 9, 30), "ESEF", 200),
+        (date(2025, 9, 27), date(2025, 9, 30), "EODHD", None),
+        (date(2026, 1, 26), _KEY, "EODHD", None),
+        (_KEY, _KEY, "EODHD", 100),
+        (_YEAR_2025.end, _KEY, "ESEF", 100),
+    ],
+)
+def test_kwartaalaandelen_tellen_alleen_als_jaarstand_op_het_boekjaareinde(
+    end: date, quarter: date, source: str, expected: int | None
+) -> None:
+    year = FiscalPeriod("boekjaar", "2025", end - timedelta(days=364), end, f"{source}: {end}")
+    annual = replace(_financial("aandelen_uitstaand", "boekjaar"), currency=None)
+    quarterly = replace(
+        _financial("aandelen_uitstaand", "kwartaal", 200),
+        provider_key=quarter,
+        currency=None,
+        source_path="outstandingShares.quarterly.0.shares",
+    )
+    revenue = replace(_financial("netto_omzet", "kwartaal"), provider_key=quarter)
+    rows: tuple[FinancialObservation, ...] = (quarterly, revenue)
+    if end.month != 1:
+        rows += (annual,)
+    if end == _YEAR_2025.end:
+        rows += (replace(_financial("netto_omzet", "boekjaar"), provider_key=end),)
+    confirmed = confirm((year,), (SourceValue("eodhd", "fundamentals", row) for row in rows))
+    values = snapshot_values(confirmed.confirmations, {})
+
+    if expected is None:
+        assert confirmed.confirmations == () and values == ()
+    else:
+        (value,) = values
+        assert (value.concept, value.on_date, value.value) == (
+            "aandelen_uitstaand",
+            end,
+            Decimal(expected),
+        )
+        (origin,) = value.sources
+        assert origin.source_path == (quarterly if expected == 200 else annual).source_path
 
 
 @pytest.mark.parametrize(

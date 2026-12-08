@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import pytest
 from test_bevestiging_http_integration import _choice, _value
@@ -25,7 +26,7 @@ from test_sec_feiten import (
 
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
-from aimm.application.use_cases import create_security
+from aimm.application.use_cases import create_security, snapshot_invoer
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import ProviderRequest, ProviderResponse
@@ -266,6 +267,104 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
     assert stored["current_choice"] == chosen.json()
     assert stored["current_choice"]["source_path"] == sec["source_path"]
     assert not stored["usable"]
+
+
+@pytest.mark.parametrize("with_choice", [False, True], ids=["sec", "eerdere-documentkeuze"])
+def test_sec_aandelenstand_draagt_balansdatum_tot_in_historische_koers(  # noqa: PLR0915 — één keten
+    dossier: tuple[Runtime, FakeEodhd], monkeypatch: pytest.MonkeyPatch, with_choice: bool
+) -> None:
+    runtime, eodhd = dossier
+    http = client(runtime)
+    security_id = _security(runtime)
+    base = f"/api/v1/securities/{security_id}"
+    end, key = "2026-01-25", "2026-01-31"
+    payload = fundamentals_payload([key], ["2025-12-31"])
+    payload["General"]["CIK"] = "1045810"
+    payload["Financials"]["Balance_Sheet"]["yearly"][key]["totalAssets"] = 100_000
+    payload["outstandingShares"]["annual"] = {}
+    eodhd.answers["fundamentals"] = (200, json.dumps(payload).encode())
+    eodhd.answers["eod"] = (
+        200,
+        b'[{"date":"2026-01-23","close":"187.67"},{"date":"2026-01-30","close":"191.13"},'
+        b'{"date":"2026-02-27","close":"177.19"}]',
+    )
+    for dataset in ("fundamentals", "eod"):
+        assert http.post(f"{base}/imports/eodhd/{dataset}").json()["last_success"]
+
+    concept = "aandelen_uitstaand"
+    choice_id = None
+    if with_choice:
+        chosen_amount = Decimal(24_514_000_000)
+        for index, amount in enumerate((chosen_amount, Decimal(24_500_000_000)), start=1):
+            document = http.post(
+                f"{base}/documents",
+                params={"filename": f"balans-{index}.txt", "source_type": "jaarverslag"},
+                content=f"Aandelen uitstaand op 25 januari 2026: {amount}.".encode(),
+                headers={"Content-Type": "text/plain"},
+            )
+            assert document.status_code == 201, document.text
+            observation = http.post(
+                f"{base}/observations",
+                json={
+                    "concept": concept,
+                    "period": "2025",
+                    "value": str(amount),
+                    "document_id": document.json()["id"],
+                    "position": 1,
+                    "reason": "Aandelenstand uit jaarverslag",
+                },
+            )
+            assert observation.status_code == 201, observation.text
+        (row,) = [
+            row
+            for row in http.get(f"{base}/confirmation").json()["rows"]
+            if row["concept"] == concept
+        ]
+        assert row["on_date"] == key
+        value = next(v for v in row["values"] if Decimal(v["value"]) == chosen_amount)
+        choice = http.post(f"{base}/choices", json=_choice(value, concept))
+        assert choice.status_code == 201, choice.text
+        choice_id = choice.json()["id"]
+
+    def fetch(_request: ProviderRequest) -> ProviderResponse:
+        balance = {"end": end, "filed": "2026-02-25"}
+        filing = json.loads(companyfacts(Assets=[fact(100_000, **balance)]))
+        filing["facts"]["us-gaap"]["CommonStockSharesOutstanding"] = {
+            "units": {"shares": [fact(24_304_000_000, **balance)]}
+        }
+        return ProviderResponse(datetime.now(UTC), 200, json.dumps(filing).encode(), 1)
+
+    monkeypatch.setattr(runtime.sec_company_facts, "fetch", fetch)
+    assert http.post(f"{base}/imports/sec").json()["status"]["last_success"]
+    confirmation = http.get(f"{base}/confirmation").json()
+    (shares,) = [row for row in confirmation["rows"] if row["concept"] == concept]
+    assert (shares["on_date"], shares["period_label"], shares["usable"]) == (end, "2025", True)
+    if with_choice:
+        assert (shares["current_choice"]["id"], shares["current_choice"]["expired"]) == (
+            choice_id,
+            False,
+        )
+
+    response = http.post(f"{base}/snapshots", json={"reference_date": _DATE})
+    assert response.status_code == 201, response.text
+    with runtime.dossier() as state:
+        company_id = state.securities.get_security(security_id).company_id
+        snapshot = state.evidence.snapshot(company_id, UUID(response.json()["id"]))
+        (year,) = snapshot_invoer(state, snapshot).historie
+    (stand,) = [
+        v for v in snapshot.values if v.concept == concept and v.on_date != snapshot.reference_date
+    ]
+    assert (stand.on_date, stand.sources[0].source) == (
+        date.fromisoformat(end),
+        "document" if with_choice else "sec",
+    )
+    assert stand.choice_id == (UUID(choice_id) if choice_id is not None else None)
+    assert year["einde"] == end
+    values, close = year["waarden"], year["koers"]
+    assert isinstance(values, dict) and isinstance(close, dict)
+    assert values[concept] == Decimal(24_514_000_000 if with_choice else 24_304_000_000)
+    assert values["netto_omzet"] == Decimal(1000)
+    assert (close["handelsdatum"], close["slotkoers"]) == ("2026-01-23", Decimal("187.67"))
 
 
 @pytest.mark.parametrize(("cik", "reason"), [(None, "geen CIK"), ("937966", "geen 10-K")])

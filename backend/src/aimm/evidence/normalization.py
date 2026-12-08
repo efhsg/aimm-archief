@@ -628,7 +628,7 @@ def _sec_filing(
     end: date,
     *,
     filed_before: date | None = None,
-    stock: bool = False,
+    balance: Literal["eigen", "vergelijkend"] | None = None,
 ) -> tuple[str, list[_SecFact], list[_SecFact]] | None:
     for (filed, accession), facts in sorted(filings.items(), reverse=True):
         if filed_before is not None and filed >= filed_before:
@@ -636,16 +636,50 @@ def _sec_filing(
         annual = [
             fact
             for fact in facts
-            if (fact.start is None if stock else fact.annual)
+            if (fact.start is None if balance else fact.annual)
             and abs((fact.end - end).days) <= _SEC_END_DAYS
         ]
         if not annual:
             continue
-        if stock:
+        if balance == "eigen":
+            # Een stand na de indiening kan een raming zijn, geen eigen balansdatum.
+            balance_end = max(
+                (fact.end for fact in facts if fact.start is None and fact.end <= filed),
+                default=None,
+            )
+            annual = [fact for fact in annual if fact.end == balance_end]
+            if not annual:
+                continue
+        elif balance == "vergelijkend":
             balance_end = max(fact.end for fact in facts if fact.start is None)
             if (balance_end - end).days > _YEAR_DAYS[-1] + _SEC_END_DAYS:
                 continue
         return accession, facts, annual
+    return None
+
+
+def _sec_shares(
+    filings: dict[tuple[date, str], list[_SecFact]], year: FiscalPeriod
+) -> FinancialObservation | None:
+    filing = _sec_filing(filings, year.end, balance="eigen")
+    if filing is None:
+        return None
+    accession, _, balance = filing
+    if year.source.startswith("ESEF:") and balance[0].end != year.end:
+        return None  # ESEF heeft al een werkelijke verslagdatum.
+    tag = "CommonStockSharesOutstanding"
+    for fact in balance:
+        if fact.tag == tag and fact.unit == "shares" and fact.value is not None:
+            return FinancialObservation(
+                "aandelen_uitstaand",
+                "boekjaar",
+                fact.end,
+                fact.value,
+                "aantal",
+                None,
+                f"10-K {accession} · us-gaap:{tag} · {fact.end}",
+                report_id=accession,
+            )
     return None
 
 
@@ -682,15 +716,20 @@ def _sec_lease_schedule(
 def sec_financials(
     filings: dict[tuple[date, str], list[_SecFact]],
     year: FiscalPeriod,
-    eodhd_end: date,
+    eodhd_end: date | None,
     currency: str | None,
 ) -> tuple[FinancialObservation, ...]:
-    """SEC-jaarfeiten en standen uit de nieuwste 10-K die de balans bevat."""
-    filing = _sec_filing(filings, eodhd_end)
-    if filing is None:
-        return ()
+    """SEC-jaarfeiten en standen, met de aandelenstand uit de eigen 10-K."""
+    shares = _sec_shares(filings, year)
+    found = [] if shares is None else [shares]
+    if eodhd_end is None or (filing := _sec_filing(filings, eodhd_end)) is None:
+        return tuple(found)
     accession, facts, annual = filing
-    balance_accession, _, balance = _sec_filing(filings, eodhd_end, stock=True) or (None, [], [])
+    balance_accession, _, balance = _sec_filing(filings, eodhd_end, balance="vergelijkend") or (
+        None,
+        [],
+        [],
+    )
     by_tag: dict[str, list[_SecFact]] = {}
     for fact in annual:
         by_tag.setdefault(fact.tag, []).append(fact)
@@ -705,7 +744,6 @@ def sec_financials(
         if principal is None and has_finance_leases
         else None
     )
-    found = []
     for mapping in _SEC_MAPPINGS:
         stock = mapping.kind == "stand"
         report_id = balance_accession if stock else accession
