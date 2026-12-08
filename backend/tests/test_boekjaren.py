@@ -81,6 +81,18 @@ def test_eodhd_boekjaar_vraagt_beide_jaarstaten() -> None:
     )  # fmt: skip
 
 
+def test_eodhd_beperkt_de_boekjaren_alleen_zonder_esef() -> None:
+    year_ends = [date(year, 12, 31) for year in range(2020, 2026)]
+    esef_end = date(2019, 12, 31)
+    esef = _flow(date(2019, 1, 1), esef_end, "A")
+
+    without_esef = derive_fiscal_years((), {}, reversed(year_ends))
+    with_esef = derive_fiscal_years((esef,), {"A": esef_end}, reversed(year_ends))
+
+    assert [year.end for year in without_esef] == year_ends[1:]
+    assert [year.end for year in with_esef] == [esef_end, *year_ends]
+
+
 def test_eodhd_vult_pas_aan_na_de_marge_en_voorkomt_opeenvolgende_dubbele_labels() -> None:
     end = date(2024, 6, 30)
     esef = _flow(date(2023, 7, 3), end, "A")  # evenveel dagen in 2023 en 2024

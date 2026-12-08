@@ -51,3 +51,16 @@ boekjaarhistorie onbegrensd mee.
 - De andere bevindingen uit de tweede breedteproef.
 - Of de eerste analyse van Apple daarna slaagt: de verwachting is ja (vijf in plaats van 42 boekjaren; Diageo slaagde
   met zeven); dat toont de volgende proef van Apple.
+
+## Reparatie
+
+Zonder ESEF-boekjaar gebruikte `derive_fiscal_years` alle EODHD-jaareinden. De rekenkern selecteert
+in dat geval nu de nieuwste `_REPORT_YEARS` unieke jaareinden vóór het afleiden van de perioden.
+Met ESEF blijft de bestaande marge van zeven dagen na het nieuwste ESEF-boekjaar gelden. De
+docstrings, architectuurbeschrijving en canonical-validatie beschrijven dezelfde bronregel.
+
+De rekenkerntest `test_eodhd_beperkt_de_boekjaren_alleen_zonder_esef` voert zes jaareinden in
+omgekeerde volgorde in. Zonder ESEF verwacht hij de nieuwste vijf, waar de oude code alle zes
+teruggaf. Met een ouder ESEF-boekjaar verwacht hij dat alle zes EODHD-jaareinden meetellen.
+De live-proef controleert voor Nestlé de volledige lijst boekjaarlabels 2021–2025 uit Bevestiging
+en verwijst rechtstreeks naar dat tabblad.
