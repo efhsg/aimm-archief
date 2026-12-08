@@ -17,53 +17,87 @@ van het rapport; toets aan primaire bronnen en aan je eigen narekening.
 ## Grenzen
 
 - Alleen lezen. Maak geen snapshot, analyse, keuze, waarneming of notitie; start geen import; wijzig niets in AIMM,
-  de repository of de database.
-- Lees aimm-dev via de UI (`http://aimm-dev.localhost:8504/`) of met GET via dezelfde origin:
-  `curl -s -H 'Sec-Fetch-Site: same-origin' http://aimm-dev.localhost:8504/api/v1/securities/...`. Geen sleutels,
-  tokens of `.env`-inhoud in uitvoer of verslag.
+  de repository of de database. Klik in de UI niets dat iets start of opslaat.
+- Geen sleutels, tokens of `.env`-inhoud in uitvoer of verslag.
 - Feiten tussen bronnen mogen 0,5% afwijken; begrip, periode en valuta moeten exact kloppen.
-- Bekende punten staan als open items in [project/aimm_todo.md](../../project/aimm_todo.md). Meld ze niet opnieuw,
-  tenzij ze bij dit aandeel erger uitpakken dan daar beschreven; noem dan het item.
+- Weeg kosten en baten: meld alleen wat een kwaliteits- of prijsoordeel verandert of een stille fout daarin
+  voorkomt. Vermeld per claim of je haar zelf nakeek; wat je niet kon nakijken, heet onbekend.
+
+## Toegang
+
+- **AIMM (aimm-dev), alleen GET**, zonder sleutel via de eigen origin:
+  `curl -s -H 'Sec-Fetch-Site: same-origin' http://aimm-dev.localhost:8504/api/v1/securities<pad>`
+
+  | Pad | Inhoud |
+  |---|---|
+  | (leeg) | alle aandelen: `id`, `name`, `symbol`, ISIN, noteringen |
+  | `/{id}` | het aandeel, met `without_esef_on` en de EODHD-identifier (de CIK staat in EODHD `General.CIK`) |
+  | `/{id}/analyses` | analyses, nieuwste eerst |
+  | `/{id}/analyses/{run}` | de run: `samenvatting`, `opening`, `scenarios[]` (gewicht, IRR, `horizonbrug`, `verkoopaanname`, `gekozen_verkoop`), `multiples` (`bij_p0`, `ev_band`, `kw_band`, `historie`), `kasbrugtoets`, `eigenvermogenskosten`, `p_fcfe_toets`, `aannameredenen`, `aanbevelingen`, `beslissende_lacunes` |
+  | `/{id}/analyses/{run}/rapport.pdf` | het rapport; lees met `pdftotext -layout` |
+  | `/{id}/snapshots/{snapshot}` | de snapshotwaarden met bron en vindplaats |
+  | `/{id}/confirmation` | boekjaren (`calendar`) en de bevestiging per begrip en periode |
+
+  De UI is `http://aimm-dev.localhost:8504/aandelen/{id}`.
+- **Primaire bronnen** via de EODHD-MCP-tools (laad ze met ToolSearch):
+  - VS (SEC-filer): `get_sec_filings` met `form=10k` en `limit=1` (jaarcijfers met accessienummer, compact);
+    `get_sec_company_financials` alleen als een oudere jaarreeks nodig is (zeer groot);
+  - alle aandelen: `get_fundamentals_data` (jaarrekening, `outstandingShares`, `General.CIK`),
+    `get_historical_stock_prices`; controleer bij bruto schuld of `shortLongTermDebtTotal` de leases bevat;
+  - marktgegevens op de peildatum: `get_ust_yield_rates` voor de Amerikaanse staatsrente (de laatste dag staat aan
+    het eind: `offset = total − 14`);
+  - EU/EER: het ESEF-jaarverslag (filings.xbrl.org) of het jaarverslag op de IR-site, via WebFetch.
+  Rechtstreeks SEC EDGAR vraagt een contactadres in de User-Agent; gebruik dan de EODHD-route.
+- **Bekende punten:** zoek met `grep -i` op ticker, naam, regio, bron (ESEF, SEC, EODHD) en de geraakte begrippen
+  in de open items van [project/aimm_todo.md](../../project/aimm_todo.md) en in de lopende rapporten onder
+  `.ai/bugfix/` en `.ai/features/` (niet `.archive`). Meld ze niet opnieuw, tenzij ze hier erger uitpakken; noem
+  dan het item.
 
 ## Werkwijze
 
-1. **Kijken.** Zoek het aandeel (`GET /api/v1/securities`), de analyse (`/analyses`), haar snapshot en het rapport
-   (`/analyses/{run}/rapport.pdf`, lees de tekst met `pdftotext -layout`). Noteer peildatum, P0, horizon, q,
-   houdgrens, rekenversie en het boekjaareinde.
-2. **Primaire bronnen** naar notering:
-   - VS: 10-K's via SEC EDGAR (CIK uit het dossier, Gegevens);
-   - EU/EER: het ESEF-jaarverslag (filings.xbrl.org of de IR-site), anders het jaarverslag van de onderneming;
-   - elders: het geauditeerde jaarverslag.
-   Koersen en fundamentals van EODHD; rf, ERP en bèta volgens de bronnen die de analyse noemt.
-3. **Feiten en normalisatie.** Vergelijk minstens tien kerncijfers van het laatste boekjaar met de primaire bron:
-   netto-omzet, EBIT, resultaat vóór belasting, nettowinst, operationele kasstroom, capex, uitkeringen (dividend en
-   inkoop), kas en beleggingen, bruto schuld inclusief leases, aandelen uitstaand. Per cijfer: begrip, periode,
-   valuta, herkomst. Ontbreekt een post die het oordeel kan veranderen?
-4. **Aannames.** Toets kₑ (rf, ERP, bèta en bronnen), de scenario's (groei, marge, capex, werkkapitaal, gewichten),
-   de verkoopmultiples tegenover de historische band en de kasbuffer. Welke aanname weegt het zwaarst in het advies,
-   en is die met feiten onderbouwd?
-5. **Narekening.** Reken onafhankelijk en globaal koopgrens, gewogen rendement, V0 en omslag-kₑ na met de aannames
-   van de run. Zoek bij meer dan 10% verschil de oorzaak. Toets de waarderingsbrug (schuld, kas, beleggingen,
-   minderheidsbelangen, leases; kas één keer).
-6. **Oordelen.** Volgt het advies logisch uit feiten, aannames en methode? Zijn Kwaliteit, Kans, Risico en
-   Volgmoment met bronnen onderbouwd? Wat ontbreekt voor een verdedigbaar kwaliteitsoordeel (rendement op kapitaal,
-   marges in de tijd, kasconversie, concentratie)?
-7. **Rapport.** Kloppen de cijfers met run en snapshot, de labels F/M/O en de bronverwijzingen? Ziet een belegger
+1. **Kijken.** Zoek aandeel, run, snapshot en rapport. Noteer peildatum, P0, horizon, q, houdgrens, rekenversie,
+   **rekenvaluta** en **boekjaareinde** (uit `confirmation.calendar`). Een boekjaar dat niet op 31 december eindigt
+   of een andere valuta dan de koers is een bekende risicoplek: toets daar periode en valuta extra.
+2. **Feiten (tabel A).** Vergelijk de kerncijfers van het laatste boekjaar met de primaire bron: netto-omzet, EBIT,
+   resultaat vóór belasting, nettowinst, operationele kasstroom, capex, betaald dividend, inkoop eigen aandelen,
+   kas, kortlopende beleggingen, bruto schuld inclusief leases en aandelen uitstaand. Noteer elke post die een
+   oordeel kan veranderen maar ontbreekt (bijvoorbeeld langlopende beleggingen in de EV).
+3. **Aannames (tabel B).** Toets altijd deze tien, uit `omgekeerde_toets.vaste_invoer` en `aannameredenen`:
+   rf, ERP, bèta, omzetgroei (basis), EBIT-marge (basis), capex, werkkapitaal, scenariogewichten, verkoopmultiples
+   (tegenover `multiples.ev_band` of `kw_band`) en kasbuffer. Toets bij rf en ERP ook de datum tegenover de
+   peildatum. Wijs de aanname aan die het advies het meest bepaalt.
+4. **Narekening (tabel C).** Reken na uit de run zelf, niet met een eigen model:
+   - verkoopprijs per scenario uit `horizonbrug` en `verkoopaanname`: (multiple × EBITDA_H − bruto schuld + cash
+     + EV-posten) / aandelen bij EV/EBITDA, of multiple × FCFE_H / aandelen bij P/FCFE; vergelijk met
+     `gekozen_verkoop`;
+   - multiple bij P0 uit P0, aandelen, schuld, kas, EV-posten en EBITDA van het laatste boekjaar; vergelijk met
+     `multiples.bij_p0`;
+   - kₑ uit rf + bèta × ERP; vergelijk met `eigenvermogenskosten`;
+   - koopgrens = Σ gewicht × koopgrens per scenario; de gewogen IRR is de IRR van de gewogen kasstromen, dus niet
+     het gewogen gemiddelde van de scenario-IRR's;
+   - samenhang: koopgrens < P0 precies als de gewogen IRR < q; houdprijs tussen koopgrens en P0 precies bij
+     VERKOPEN.
+   Verschilt een getal meer dan 1%, zoek de oorzaak.
+5. **Oordelen.** Volgt het advies uit feiten, aannames en methode? Zijn Kwaliteit, Kans, Risico en Volgmoment met
+   bronnen onderbouwd, en kloppen de getallen die ze noemen met de run? Wat ontbreekt voor een verdedigbaar
+   kwaliteitsoordeel (rendement op kapitaal, marges in de tijd, kasconversie, concentratie)?
+6. **Rapport.** Kloppen de cijfers met run en snapshot, de labels F/M/O en de bronverwijzingen? Ziet een belegger
    in vijf minuten het advies, waarop het rust en wat het laat omslaan? Wat is onduidelijk of misleidend?
-
-Weeg kosten en baten: meld alleen wat een kwaliteits- of prijsoordeel verandert of een stille fout daarin voorkomt.
-Vermeld per claim of je haar zelf nakeek; wat je niet kon nakijken, heet onbekend.
 
 ## Uitvoer
 
-Verslag in `artifacts/controle/<ticker>-<peildatum>/verslag.md`:
+Verslag in `artifacts/controle/<ticker>-<peildatum>/verslag.md`, steeds in deze vorm:
 
-1. **Oordeel** in drie zinnen: haalt de analyse doel 1 en doel 2, en hoe betrouwbaar is het advies?
-2. **Bevindingen** op ernst (Hoog: verandert of ondermijnt het advies of een oordeel; Midden: verzwakt de
-   onderbouwing; Laag). Per bevinding: AIMM-getal tegenover bron-getal met vindplaats; generiek (elk aandeel, elke
-   regio of bron) of alleen dit aandeel; vermoedelijke oorzaak in AIMM (data, normalisatie, aanname, methode,
-   weergave); een permanente, generieke en robuuste oplossing in één of twee zinnen.
-3. **Narekening** met de gebruikte invoer.
-4. **Wat goed is**, hooguit vijf punten.
+1. **Oordeel** in drie zinnen: haalt de analyse doel 1 en doel 2, en hoe betrouwbaar is het advies? Daaronder één
+   regel: `Score feiten x/12 · aannames onderbouwd y/10 · narekening k/m binnen 1% · bevindingen H/M/L a/b/c`.
+2. **Tabel A, feiten:** begrip · periode · AIMM · bron · vindplaats · afwijking · geslaagd (≤ 0,5%) of niet.
+3. **Tabel B, aannames:** aanname · waarde · onderbouwing in de run · eigen toets · onderbouwd ja/nee.
+4. **Tabel C, narekening:** grootheid · AIMM · eigen berekening · afwijking · oorzaak bij > 1%.
+5. **Bevindingen** op ernst (Hoog: verandert of ondermijnt het advies of een oordeel; Midden: verzwakt de
+   onderbouwing; Laag). Per bevinding: wat, met getal en vindplaats; generiek (elk aandeel, elke regio of bron) of
+   alleen dit aandeel; vermoedelijke oorzaak in AIMM (data, normalisatie, aanname, methode, weergave); een
+   permanente, generieke en robuuste oplossing in één of twee zinnen.
+6. **Wat goed is**, hooguit vijf punten.
+7. **Over de skill:** wat onduidelijk was, niet werkte of veel tijd kostte, in hooguit vijf regels.
 
-Antwoord in de chat met het oordeel, de bevindingen Hoog en Midden en het pad van het verslag.
+Antwoord in de chat met het oordeel, de scoreregel, de bevindingen Hoog en Midden en het pad van het verslag.
