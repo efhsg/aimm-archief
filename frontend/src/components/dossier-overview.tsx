@@ -155,6 +155,7 @@ const CONCEPT_NAMES: Record<string, string> = {
   jaren: "Jaren",
   scenario: "Scenario",
   rf: "Risicovrije rente",
+  impliciet_indexrendement: "Impliciet indexrendement",
   leases: "Leases",
   ondergrens: "Ondergrens",
   bovengrens: "Bovengrens",

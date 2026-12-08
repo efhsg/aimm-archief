@@ -35,7 +35,6 @@ pytestmark = pytest.mark.integration
 WAARDEN = {
     "risicovrije_rente": "0.035",
     "erp": "0.0463",
-    "impliciet_indexrendement": "0.078",
     "wettelijk_belastingtarief": "0.258",
     "ongeleverde_sectorbeta": "0.65",
 }
@@ -173,7 +172,7 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
     client = _client(runtime)
     if lokaal:
         ander = security(runtime, ASML, "GEDEELD", "EUR")
-        for concept in MARKET_CONCEPTS[:3]:
+        for concept in MARKET_CONCEPTS[:2]:
             doc = client.post(
                 base(ander) + "/documents",
                 params={
@@ -227,7 +226,6 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
         namen = [
             "Risicovrije rente",
             "Aandelenrisicopremie",
-            "Impliciet indexrendement",
             "Wettelijk belastingtarief",
             "Ongeleverde sectorbèta zonder kascorrectie",
         ]
@@ -257,20 +255,20 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
     assert opdracht["snapshot_id"] == str(nieuw_snapshot.id)
     assert web.calls == urls_voor and zoeker.vragen == zoekvragen_voor
     status = client.get(importpath, headers=_HEADERS).json()
-    assert status["begrippen"] == status["feiten"] == 5
+    assert status["begrippen"] == status["feiten"] == 4
     volgende = client.post(importpath, headers=_HEADERS).json()
     assert volgende["status"] == "actueel" and volgende["id"] != taak["id"]
     assert client.get(importpath + "/" + taak["id"], headers=_HEADERS).json() == taak
     latest = client.get(importpath, headers=_HEADERS).json()
-    assert latest["taak"] == volgende and latest["begrippen"] == latest["feiten"] == 5
+    assert latest["taak"] == volgende and latest["begrippen"] == latest["feiten"] == 4
 
     assert len(schrijver.vragen) == len(zoeker.vragen) == 1
     for concept in zoeker.vragen[0]["begrippen"]:
         if concept["begrip"] == "wettelijk_belastingtarief":
             assert concept["land_van_vestiging"] == "Netherlands"
-        elif concept["begrip"] in {"risicovrije_rente", "erp", "impliciet_indexrendement"}:
+        elif concept["begrip"] in {"risicovrije_rente", "erp"}:
             assert concept["valuta"] == currency
-    assert len(web.calls) == (2 if lokaal else 5)
+    assert len(web.calls) == (2 if lokaal else 4)
     with runtime.dossier() as dossier:
         run = dossier.analytics.voor_effect(effect)[0]
         nieuw = dossier.evidence.snapshot(oud.company_id, run.snapshot_id)
@@ -293,7 +291,7 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
             )
             assert document.extraction is not None
             assert document.extraction.status == "gereed"
-            if not lokaal or value.concept not in {c.key for c in MARKET_CONCEPTS[:3]}:
+            if not lokaal or value.concept not in {c.key for c in MARKET_CONCEPTS[:2]}:
                 assert document.source_type == "statistiek"
                 assert document.origins[0].requested_url.startswith("https://")
             assert source.position is not None and value.on_date is not None
@@ -305,13 +303,13 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
                 )
             if value.concept == "wettelijk_belastingtarief":
                 assert "Vpb-tarief 2e schijf" in passage.text and "200.000" in passage.text
-            if value.concept in {"risicovrije_rente", "erp", "impliciet_indexrendement"}:
+            if value.concept in {"risicovrije_rente", "erp"}:
                 assert value.currency == currency
         assert dossier.analytics.herhaal(run.id) == ()
         observations = [
             o for o in dossier.evidence.manual_observations(oud.company_id) if o.concept in WAARDEN
         ]
-        assert len(observations) == (2 if lokaal else 5)
+        assert len(observations) == (2 if lokaal else 4)
         for observation in observations:
             assert observation.value == Decimal(WAARDEN[observation.concept])
             if observation.concept in BRONCONTEXT:
@@ -375,8 +373,8 @@ def test_import_zonder_fundamentals_of_sleutel(runtime: Runtime) -> None:
         assert client.post(path, headers=_HEADERS).status_code == 202
         state = client.get(path, headers=_HEADERS).json()
         assert state["taak"]["status"] == "geslaagd", state
-        assert state["begrippen"] == state["feiten"] == 5
-    assert len(zoeker.vragen) == 1 and len(web.calls) == 5
+        assert state["begrippen"] == state["feiten"] == 4
+    assert len(zoeker.vragen) == 1 and len(web.calls) == 4
     assert all(c["land_van_vestiging"] is None for c in zoeker.vragen[0]["begrippen"])
 
 
@@ -413,7 +411,7 @@ def _eur_importbasis(
     for effect in (first, second):
         taak, _ = marktgegevens.start(runtime.dossier, effect)
         marktgegevens.uitvoer(runtime.dossier, taak, bronnen)
-        assert marktgegevens.stand(runtime.dossier, effect).begrippen == 5
+        assert marktgegevens.stand(runtime.dossier, effect).begrippen == 4
     with runtime.securities() as securities:
         company = securities.get_security(first).company_id
     with runtime.evidence() as evidence:
@@ -518,7 +516,7 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
     for effect in (first, second):
         stand = marktgegevens.stand(runtime.dossier, effect)
         assert stand.taak is not None and stand.taak.status == "geslaagd", stand
-        assert stand.begrippen == 5
+        assert stand.begrippen == 4
     with runtime.securities() as securities:
         other_company = securities.get_security(second).company_id
     with runtime.evidence() as evidence:
@@ -619,7 +617,7 @@ def test_post_en_import_delen_eur_lock(  # noqa: PLR0915 — beide volgordes met
     state = marktgegevens.stand(runtime.dossier, first)
     assert state.taak is not None and state.taak.status == "geslaagd", state
     for effect in (first, second):
-        assert marktgegevens.stand(runtime.dossier, effect).begrippen == 5
+        assert marktgegevens.stand(runtime.dossier, effect).begrippen == 4
         snapshot = use_cases.make_snapshot(
             runtime.securities, runtime.evidence, effect, NOW.date(), NOW
         ).snapshot

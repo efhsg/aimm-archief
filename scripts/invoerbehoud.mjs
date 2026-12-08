@@ -480,7 +480,8 @@ async function listingChoice(page) {
         return route.fulfill({ json: { id, effect_id: id, gestart: now,
           peildatum: today, status: "actueel", reden: null } });
       }
-      return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+      const count = ownImports.includes("markt") ? 4 : 0;
+      return route.fulfill({ json: { begrippen: count, feiten: count, taak: null } });
     }
     if (["notes", "documents", "report-searches/open-periods", "snapshots"].some((part) => path === `${path0}/${part}`)) {
       return route.fulfill({ json: [] });
@@ -688,6 +689,9 @@ async function listingChoice(page) {
     await expect(companyData.getByText("Afgehandeld: 7 van 7", { exact: true })).toBeVisible(timeout);
     await expect(companyData.getByText("overgeslagen · geen 10-K", { exact: true })).toBeVisible(timeout);
     await expect(companyData.getByText("De afgesproken import is afgerond.", { exact: true })).toBeVisible(timeout);
+    const market = companyData.getByRole("row").filter({ hasText: "Marktgegevens" });
+    await expect(market.getByText("4 van 4 begrippen", { exact: true })).toBeVisible(timeout);
+    await expect(market.getByText("ontbreekt", { exact: true })).toHaveCount(0);
     console.log("GESLAAGD ASML en Microsoft: Microsoft wacht tijdens ASML ESEF en importeert daarna automatisch zonder ESEF");
   } finally {
     releaseAsml.resolve();

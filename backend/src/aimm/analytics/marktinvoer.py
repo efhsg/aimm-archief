@@ -74,19 +74,39 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
             raise weiger(f"{begrip} ontbreekt voor het laatste afgesloten boekjaar")
         return gevonden[0]
 
-    rf, beta, erp, index, tarief, schuld, koers, aandelen = (
+    rf, beta, erp, tarief, schuld, koers, aandelen = (
         vind(begrip)
         for begrip in (
             "risicovrije_rente",
             "ongeleverde_sectorbeta",
             "erp",
-            "impliciet_indexrendement",
             "wettelijk_belastingtarief",
             "bruto_schuld_totaal",
             "slotkoers",
             "aandelen_uitstaand",
         )
     )
+    if snapshot.zoek("impliciet_indexrendement"):
+        index = vind("impliciet_indexrendement")
+        indexrendement = _bronwaarde(index)
+        indexherkomst = index.herkomst
+    else:
+        indexreden = "verwacht marktrendement = risicovrije rente + impliciete aandelenrisicopremie"
+        indexdag = max(_datum(rf), _datum(erp))
+        indexrendement = Bronwaarde(
+            waarde=rf.waarde + erp.waarde,
+            bron="; ".join((indexreden, _bron(rf), _bron(erp))),
+            peildatum=Datum(jaar=indexdag.year, maand=indexdag.month, dag=indexdag.day),
+        )
+        indexherkomst = {
+            "reden": indexreden,
+            "bronnen": [
+                bron
+                for invoerbron in (rf, erp)
+                if isinstance(bronnenlijst := invoerbron.herkomst.get("bronnen"), list)
+                for bron in bronnenlijst
+            ],
+        }
     if schuld.herkomst.get("valuta") != koers.herkomst.get("valuta"):
         opmerkingen.append("bruto schuld en beurswaarde hebben verschillende valuta")
     bronnen = schuld.herkomst.get("bronnen")
@@ -128,11 +148,11 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
             waarde=waarde, bron=reden, peildatum=Datum(jaar=dag.year, maand=dag.month, dag=dag.day)
         ),
         erp=_bronwaarde(erp),
-        indexrendement=_bronwaarde(index),
+        indexrendement=indexrendement,
     )
     return markt, {
         "markt.rf": rf.herkomst,
         "markt.erp": erp.herkomst,
-        "markt.indexrendement": index.herkomst,
+        "markt.indexrendement": indexherkomst,
         "markt.beta": {"reden": reden},
     }

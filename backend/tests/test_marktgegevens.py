@@ -61,7 +61,7 @@ class MarktOmgeving(Omgeving):
         )
         self.observations = [
             market(concept=c, value=v.value)
-            for c in ("risicovrije_rente", "erp", "impliciet_indexrendement")
+            for c in ("risicovrije_rente", "erp")
             for v in self.snapshot.values
             if c == v.concept
         ]
@@ -188,11 +188,7 @@ class MarktOmgeving(Omgeving):
             raise WebSourceUnavailableError("tijdlimiet van 30 seconden overschreden")
         url = args[6]
         concept = url.rsplit("/", 1)[1]
-        scope = (
-            "EUR"
-            if concept in {"risicovrije_rente", "erp", "impliciet_indexrendement"}
-            else str(self.security.company_id)
-        )
+        scope = "EUR" if concept in {"risicovrije_rente", "erp"} else str(self.security.company_id)
         assert self.lock_scope == f"{scope}|{concept}"
         self.urls.append(url)
         doc_id = uuid4()
@@ -284,7 +280,7 @@ def test_import_vraagt_alleen_ontbrekende_begrippen_zonder_snapshot(
     env.voer_uit()
     assert env.taak is not None
     assert env.taak.status == "geslaagd"
-    assert len(env.zoekvragen) == 1 and len(env.documenten) == 2 and len(env.observations) == 5
+    assert len(env.zoekvragen) == 1 and len(env.documenten) == 2 and len(env.observations) == 4
     assert {c["begrip"] for c in env.zoekvragen[0]["begrippen"]} == {
         "wettelijk_belastingtarief",
         "ongeleverde_sectorbeta",
@@ -298,7 +294,7 @@ def test_import_vraagt_alleen_ontbrekende_begrippen_zonder_snapshot(
     ]
     env.zoeker.read_json.assert_called_once()
     assert len(env.vragen) == 0
-    for observation in env.observations[3:]:
+    for observation in env.observations[2:]:
         assert observation.reason.startswith(
             "Sector Retail; tarief / 100, sectorbeta zonder kascorrectie.\nBrongetal: "
         )
@@ -325,11 +321,18 @@ def test_weigering_per_begrip_geen_waarneming_of_analyse(
     monkeypatch: pytest.MonkeyPatch, fout: str, reden: str
 ) -> None:
     env = MarktOmgeving(monkeypatch, fout)
+    env.observations.clear()
     env.voer_uit()
     assert env.taak is not None and env.taak.reden is not None
     assert env.taak.status == "mislukt"
     assert "Wettelijk belastingtarief:" in env.taak.reden and reden in env.taak.reden
-    assert len(env.zoekvragen) == 3 and len(env.observations) == 3
+    assert len(env.zoekvragen) == 3 and not env.observations
+    assert {c["begrip"] for c in env.zoekvragen[0]["begrippen"]} == {
+        "risicovrije_rente",
+        "erp",
+        "wettelijk_belastingtarief",
+        "ongeleverde_sectorbeta",
+    }
     assert env.vragen == [] and env.runs == []
     env.snapshot_maker.assert_not_called()
     assert all(reden in c["laatste_weigering"] for c in env.zoekvragen[-1]["begrippen"])
@@ -405,7 +408,10 @@ def test_eerste_analyse_leest_alleen_startsnapshot(monkeypatch: pytest.MonkeyPat
 def test_eerste_analyse_met_ontbrekend_begrip_geen_beurt(monkeypatch: pytest.MonkeyPatch) -> None:
     env = MarktOmgeving(monkeypatch)
     env.dossier.evidence.snapshot.return_value = replace(
-        env.snapshot, values=tuple(v for v in env.snapshot.values if v.concept != "erp")
+        env.snapshot,
+        values=tuple(
+            v for v in env.snapshot.values if v.concept not in {"erp", "impliciet_indexrendement"}
+        ),
     )
     opdracht = eerste_analyse.start(env.open, env.effect, "codex")
     eerste_analyse.uitvoer(env.open, opdracht, env.schrijver)
@@ -472,7 +478,7 @@ def test_herstel_vraagt_alleen_wat_na_eerdere_poging_ontbreekt(
     env.voer_uit()
     assert env.taak is not None
     mislukt = env.taak
-    assert mislukt.status == "deels mislukt" and len(env.observations) == 4
+    assert mislukt.status == "deels mislukt" and len(env.observations) == 3
     env.snapshot_maker.assert_not_called()
     assert env.vragen == []
     for context in env.zoekvragen[1:]:
@@ -484,7 +490,7 @@ def test_herstel_vraagt_alleen_wat_na_eerdere_poging_ontbreekt(
     env.fout = None
     env.voer_uit()
     assert env.taak is not None
-    assert env.taak.status == "geslaagd" and len(env.observations) == 5
+    assert env.taak.status == "geslaagd" and len(env.observations) == 4
     assert [c["begrip"] for c in env.zoekvragen[-1]["begrippen"]] == ["ongeleverde_sectorbeta"]
     assert len(env.vragen) == 0
 
@@ -503,14 +509,14 @@ def test_eindstatus_leest_dekking_na_taak(monkeypatch: pytest.MonkeyPatch) -> No
     env.dossier.marktimports.laatste.side_effect = voltooi
     stand = marktgegevens.stand(env.open, env.effect)
     assert stand.taak is not None and stand.taak.status == "geslaagd"
-    assert stand.begrippen == stand.feiten == 5
+    assert stand.begrippen == stand.feiten == 4
 
 
 def test_erp_aangevuld_tijdens_rentebron_wordt_niet_opgehaald(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     env = MarktOmgeving(monkeypatch)
-    env.observations = [o for o in env.observations if o.concept == "impliciet_indexrendement"]
+    env.observations.clear()
     env.observations.extend(
         market(concept=c, value=Decimal("0.258"), validity="onderneming", period_end=P)
         for c in ("wettelijk_belastingtarief", "ongeleverde_sectorbeta")

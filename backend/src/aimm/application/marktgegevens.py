@@ -73,14 +73,10 @@ class MarktBronnen:
 # De marktdefinities uit de statustabel A.8 en de vergelijkingsmaat uit A.9.
 DEFINITIES = {
     "risicovrije_rente": "Risicovrije rente passend bij de valuta en nominale/reële basis.",
-    "erp": "Equity risk premium voor k_e = Rf + bèta * ERP, op dezelfde basis als Rf.",
-    "impliciet_indexrendement": (
-        "Impliciet langetermijnrendement van een brede index op dezelfde peildatum en basis "
-        "als het aandeel; disconteringsvoet die uitkeringen en perpetuïteit aan de prijs "
-        "gelijkstelt (r > g), geen historisch rendement of horizon-IRR. Zoek ook op "
-        "implied cost of equity, implied market return en dividend discount model. "
-        "Kies een brede index passend bij de valuta; beperk je niet tot één index. "
-        "Noem de index."
+    "erp": (
+        "Impliciete aandelenrisicopremie (implied equity risk premium) voor "
+        "k_e = Rf + bèta * ERP, op dezelfde basis als Rf. Gebruik geen historische "
+        "premie of enquêtepremie."
     ),
     "wettelijk_belastingtarief": (
         "Wettelijk belastingtarief van het land van vestiging voor herlevering "
@@ -107,11 +103,26 @@ def _bronvoorbeeld(valuta: str | None, ontbrekend: tuple[Concept, ...]) -> dict[
         "erp": (
             'site:value-trust.com "European Capital Market Study" "implied market risk premium of"'
         ),
-        "impliciet_indexrendement": 'site:value-trust.com "The implied market return lies at"',
     }
-    gevraagd = {c.key: vragen[c.key] for c in ontbrekend if c.key in vragen}
-    if valuta != "EUR" or not gevraagd:
+    if valuta is None:
         return None
+    if valuta != "EUR":
+        vragen = {
+            "risicovrije_rente": (
+                f"Rendement van de 10-jaars staatsobligatie in {valuta} bij de centrale bank "
+                "of het statistiekbureau van het land."
+            ),
+            "erp": (
+                "Damodarans landentabel "
+                "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/ctryprem.html, "
+                f"kolom Equity Risk Premium, rij van het land van {valuta}."
+            ),
+        }
+    gevraagd = {c.key: vragen[c.key] for c in ontbrekend if c.key in vragen}
+    if not gevraagd:
+        return None
+    if valuta != "EUR":
+        return {"zoekvragen": gevraagd}
     return {
         "studie": "ValueTrust European Capital Market Study, STOXX Europe 600, EUR",
         "publicatiepagina": "https://value-trust.com/news/",
@@ -154,16 +165,16 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
         "Vraag de zoektool expliciet om de letterlijke passage met het getal of de "
         "exacte rijlabels en kolomkoppen van de gevonden URL; een samenvatting is geen citaat. "
         "Zoek de valutabegrippen ook samen in gepubliceerde capital market studies: "
-        "risk-free rate, equity risk premium en implied market return / implied cost of "
-        "equity van brede indices in de gevraagde valuta. Zoek daarbij ook op implied "
-        "returns en dividend discount model. Zoek niet uitsluitend naar dagkoersen of "
+        "risk-free rate en implied equity risk premium van brede indices in de gevraagde valuta. "
+        "Markt en index van de bron moeten bij de gevraagde valuta horen. "
+        "Zoek niet uitsluitend naar dagkoersen of "
         "publicaties in het jaar van P; onderzoek ook studies uit eerdere jaren. "
         "Laat een begrip niet weg op basis van alleen een algemene zoeksamenvatting: "
         "stel een gerichte vervolgvraag aan de zoektool naar de letterlijke brontekst "
         "van de gevonden URL en de toepasselijke index, rente of kolom. "
         "Begin voor de gevraagde valutabegrippen met de meegegeven zoekvragen uit "
         "bronvoorbeeld_valuta, indien aanwezig. Vraag de zoektool vervolgens om de "
-        "letterlijke bronzin met het getal uit de gevonden studie. Controleer of editie, "
+        "letterlijke bronzin of tabelrij met het getal uit de gevonden bron. Controleer of editie, "
         "valuta, maatstaf en publicatiedag passen. Het voorbeeld levert geen marktwaarden. "
         "Kan de pagina-leestool een PDF niet lezen, zoek dan gericht op de exacte URL, "
         "publicatietitel en rubriek naar het letterlijke brongetal en zijn context. "
@@ -196,6 +207,8 @@ def vraag(  # noqa: PLR0913, PLR0917 — expliciete zoekcontext
         "'Vpb-tarief 2e schijf' en als kolom '2026'. Neem voor deze PDF geen "
         "broncontext van een andere webpagina over. "
         "AIMM haalt de URL zelf op en controleert context, kolom en omzetting. "
+        "Een weigering met HTTP 403 of 401 betekent dat de host AIMM blokkeert, kies dan een "
+        "andere host. "
         "Bij een weigering krijg je het vorige voorstel terug: herstel de vindplaats "
         "of zoek een andere onderbouwde waarde. "
         "Als het vestigingsland onbekend is, stel dit uit een openbare ondernemingsbron vast; "

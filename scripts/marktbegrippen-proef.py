@@ -27,7 +27,6 @@ PUBLICATIEDAGEN = {
     "erp": "2026-11-01",
     "ongeleverde_sectorbeta": "2026-01-09",
     "wettelijk_belastingtarief": "2025-12-17",
-    "impliciet_indexrendement": "2026-03-10",
 }
 
 sources = json.loads(sys.argv[2])

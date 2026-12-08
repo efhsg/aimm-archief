@@ -73,7 +73,7 @@ try:
         observed = [
             o for o in dossier.evidence.manual_observations(company) if is_market_concept(o.concept)
         ]
-    assert len(observed) == 5 and {o.concept for o in observed} == MARKET_KEYS
+    assert len(observed) == len(MARKET_KEYS) and {o.concept for o in observed} == MARKET_KEYS
     waarden = {v["concept"]: v for v in snapshot["values"] if v["concept"] in MARKET_KEYS}
     assert set(waarden) == MARKET_KEYS
     for observation in observed:
