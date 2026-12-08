@@ -74,6 +74,8 @@ export function withoutEsef(security: Security): boolean {
   return security.without_esef_on !== null && reportingIdentity(security) === null;
 }
 
+export const EEA = new Set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO".split(" "));
+
 const NAME: Record<Part, string> = {
   eod: "Koersen", div: "Dividenden", splits: "Splitsingen", fundamentals: "Fundamentals",
   sec: "SEC-feiten", esef: "ESEF", markt: "Marktgegevens",
@@ -156,15 +158,23 @@ function statusText(rows: Record<Part, Row | null>): string {
   return [missing && `Ontbreekt: ${missing}.`, stale && `Verouderd: ${stale}.`].filter(Boolean).join(" ");
 }
 
-// Te doen per oorzaak: zonder EODHD-identifier alleen dat punt; anders één punt voor alle
-// datasets die niet actueel zijn, met hun namen en de laatste leveranciersfout.
-function points(local: Local, eodhd: string | null, sourceListing: string | null): TodoPoint[] {
+// Zonder EODHD-identifier alleen dat punt. Anders eerst de rapportage-identiteit,
+// daarna één punt voor alle datasets die niet actueel zijn.
+function points(local: Local, security: Security, eodhd: string | null, sourceListing: string | null): TodoPoint[] {
   if (eodhd === null) {
     return [{ key: "gegevens|eodhd", part: "gegevens", mono: false, what: "EODHD-identifier",
       status: "ontbreekt", reason: "Alleen vast te leggen bij het aanmaken van een aandeel.", link: false }];
   }
+  const todo: TodoPoint[] = [];
+  const skipEsef = withoutEsef(security);
+  if (reportingIdentity(security) === null && (!skipEsef || EEA.has(security.isin?.slice(0, 2) ?? ""))) {
+    todo.push({ key: "gegevens|identiteit", part: "gegevens", mono: false, what: "Rapportage-identiteit",
+      status: skipEsef ? "onvolledig" : "keuze nodig",
+      reason: skipEsef ? "Zonder ESEF: ongebruikelijk voor een ISIN uit de EU. Zoek in Gegevens."
+        : "Kies in Inrichten de onderneming of ga verder zonder ESEF." });
+  }
   const open = local.datasets.filter((d) => d.dataset !== "sec" && d.listing_id === sourceListing && d.freshness !== "current");
-  if (open.length === 0) return [];
+  if (open.length === 0) return todo;
   const names = (freshness: DatasetStatus["freshness"]) =>
     [...new Set(open.filter((d) => d.freshness === freshness).map((d) => NAME[d.dataset]))];
   const missing = names("missing");
@@ -176,8 +186,9 @@ function points(local: Local, eodhd: string | null, sourceListing: string | null
     stale.length > 0 ? `Verouderd: ${stale.join(", ")}.` : "",
     failure?.error ? `Laatste fout: ${failure.error}` : "",
   ].filter(Boolean).join(" ");
-  return [{ key: "bedrijfsdata|datasets", part: "bedrijfsdata", mono: false, what: "Bedrijfsdata",
-    status: missing.length > 0 ? "ontbreekt" : "verouderd", reason }];
+  todo.push({ key: "bedrijfsdata|datasets", part: "bedrijfsdata", mono: false, what: "Bedrijfsdata",
+    status: missing.length > 0 ? "ontbreekt" : "verouderd", reason });
+  return todo;
 }
 
 // De opgeslagen stand van één onderdeel: klaar na een geslaagde poging, mislukt als de laatste
@@ -338,12 +349,12 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     } else if (local) {
       // Te doen wacht tijdens een (her)lezing op de actuele stand; Inrichten toont tijdens een
       // import de uitkomsten van deze sessie (zie DossierSetup).
-      callbacks.current.onReport?.({ points: points(local, eodhd, eodhdListing),
+      callbacks.current.onReport?.({ points: points(local, security, eodhd, eodhdListing),
         data: facts(local, skipEsef, eodhdListing, results, busy, waiting), loading: reading === "reading" });
     }
     // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
     else callbacks.current.onReport?.({ points: [], loading: true });
-  }, [local, reading, eodhd, skipEsef, eodhdListing, results, busy, waiting]);
+  }, [local, reading, security, eodhd, skipEsef, eodhdListing, results, busy, waiting]);
 
   // Een verzoek van buiten start dezelfde import als de knoppen hier, zodra de stand van de
   // huidige identiteit gelezen is en er geen import loopt.

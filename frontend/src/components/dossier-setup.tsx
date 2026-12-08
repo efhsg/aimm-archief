@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { reportingIdentity, source, withoutEsef, type Part as DataPart } from "@/components/company-data";
+import { EEA, reportingIdentity, source, withoutEsef, type Part as DataPart } from "@/components/company-data";
 import type { Reports } from "@/components/dossier-overview";
 import { IdentitySearch } from "@/components/reporting-identity";
 import { Badge, SourceGate, formatDateTime, type Source } from "@/components/ui";
@@ -29,8 +29,6 @@ type Step = {
   title: string; done: boolean; doneText: ReactNode; nowText: string; target: Target;
   blocked?: string | null; incomplete?: boolean;
 };
-
-const EEA = new Set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO".split(" "));
 
 export function identityDone(security: Security): boolean {
   return source(security, "eodhd") !== null && (reportingIdentity(security) !== null || withoutEsef(security));
