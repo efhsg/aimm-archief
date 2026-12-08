@@ -1214,6 +1214,8 @@ def test_eerste_analyse_levert_rapportinvoer_tot_in_het_rapport(alleen_netto: bo
     assert cast(Document, run.uitvoer["alternatieven"])["status"] == "bruikbaar"
     assert env.dossier.analytics.herhaal(run.id) == ()
     rapport = schema8(replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None))
+    curve = rapport["confidence_page"]["valuation_view"]["curve"]
+    assert curve["points"] and curve["multiple"]["model"] == 6.2
     payout = rapport["cover"]["payout"]
     assert payout["dividend"] == float(cast(Decimal, dividend["waarde"]))
     assert payout["period"] == "2025"

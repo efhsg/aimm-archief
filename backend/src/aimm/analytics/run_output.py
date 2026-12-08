@@ -24,6 +24,7 @@ from aimm.analytics.contracts import (
     Maat,
     Multiples,
     Multipleverkoop,
+    Scenariorol,
     Uitvoer,
 )
 from aimm.analytics.decision import (
@@ -403,17 +404,36 @@ def curve_heeft_verkoopmaatstaf(grondslag: Document, basis: Document) -> bool:
         )
 
 
+def _curvegrondslag(uitvoer: Uitvoer) -> tuple[Decimal, dict[Scenariorol, Decimal]] | None:
+    maatstaf_op_h = NUL
+    netto_brug_op_h: dict[Scenariorol, Decimal] = {}
+    for scenario in uitvoer.scenarios:
+        if not scenario.gewicht and scenario.rol != "basis":
+            continue
+        aanname = scenario.verkoopaanname
+        if not isinstance(aanname, EvEbitdaVerkoop | FcfeVerkoop):
+            return None
+        brug = scenario.horizonbrug
+        maatbasis = multiplebasis(brug, aanname)
+        if isinstance(maatbasis, Maat):
+            return None
+        kasstroom, correctie = maatbasis
+        netto_brug_op_h[scenario.rol] = correctie / brug.aandelen
+        if scenario.rol == "basis":
+            maatstaf_op_h = kasstroom / brug.aandelen
+    return maatstaf_op_h, netto_brug_op_h
+
+
 def _waarderingscurve(
-    uitvoer: Uitvoer, invoer: Invoer, houdgrens: Decimal | None, grondslag: Json
+    uitvoer: Uitvoer, invoer: Invoer, houdgrens: Decimal | None, historie: Document
 ) -> Document:
     """Schaal volgens belief_results.derive_curve, op de gewogen AIMM-kasstromen."""
-    gegevens = grondslag if isinstance(grondslag, dict) else {}
-    noemer = _getal(gegevens.get("maatstaf_op_h"))
-    bruggen = gegevens.get("netto_brug_op_h")
-    if noemer is None or noemer <= NUL or not isinstance(bruggen, dict):
+    grondslag = _curvegrondslag(uitvoer)
+    if grondslag is None:
         return _curve_status(
             "Een positieve verkoopmaatstaf en netto brug per scenario zijn vereist."
         )
+    noemer, bruggen = grondslag
 
     gewogen = uitvoer.gewogen
     if gewogen.verkoop.waarde is None:
@@ -422,9 +442,11 @@ def _waarderingscurve(
     modelmultiple = NUL
     fundamenteel = None
     for scenario in uitvoer.scenarios:
-        netto = _getal(bruggen.get(scenario.rol))
+        if scenario.rol not in bruggen:
+            continue
+        netto = bruggen[scenario.rol]
         verkoop = scenario.gekozen_verkoop.waarde
-        if netto is None or verkoop is None or verkoop < netto:
+        if verkoop is None or verkoop < netto:
             return _curve_status(
                 "Een verkoopwaarde of bruikbare netto brug per scenario ontbreekt."
             )
@@ -444,21 +466,20 @@ def _waarderingscurve(
 
     koop = omslag(invoer.q)
     houd = omslag(houdgrens) if houdgrens is not None else None
-    basis_nu = _getal(gegevens.get("maatstaf_nu"))
-    brug_nu = _getal(gegevens.get("netto_brug_nu"))
+    basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
+    ev_verkoop = isinstance(basis.verkoopaanname, EvEbitdaVerkoop)
     nu = (
-        (invoer.p0 - brug_nu) / basis_nu
-        if basis_nu is not None and basis_nu > NUL and brug_nu is not None and invoer.p0 > brug_nu
-        else None
+        multiplewaarde(historie, "bij_p0", "ev_ebitda", "waarde")
+        if ev_verkoop
+        else uitvoer.p_fcfe_toets.multiple
     )
-    bandinvoer = gegevens.get("historische_band")
+    bandlaag = multiplewaarde(historie, "ev_band", "laag") if ev_verkoop else None
+    bandhoog = multiplewaarde(historie, "ev_band", "hoog") if ev_verkoop else None
     band: Document = document_van(niet_van_toepassing("Geen vergelijkbare historische band."))
     historisch: tuple[Decimal, ...] = ()
-    if isinstance(bandinvoer, dict):
-        bandlaag, bandhoog = _getal(bandinvoer.get("laag")), _getal(bandinvoer.get("hoog"))
-        if bandlaag is not None and bandhoog is not None and bandlaag <= bandhoog:
-            historisch = (bandlaag, bandhoog)
-            band = {"laag": bandlaag, "hoog": bandhoog, "status": "bruikbaar", "redenen": []}
+    if bandlaag is not None and bandhoog is not None:
+        historisch = (bandlaag, bandhoog)
+        band = {"laag": bandlaag, "hoog": bandhoog, "status": "bruikbaar", "redenen": []}
     onder = min(x for x in (modelmultiple, nu, houd, *historisch) if x is not None)
     boven = max(x for x in (modelmultiple, nu, koop, fundamenteel, *historisch) if x is not None)
     laag = max(Decimal(".05") * modelmultiple, Decimal(floor(onder - 1)))
@@ -595,6 +616,9 @@ def bereken_run(
         vergelijking = _zonevergelijking(basis, normen, opgelost.get("oudernormen"), modelzone)
         uitvoer = document_van(basis)
         verdeling = stock_distribution(basis.scenarios, gewogen.irr)
+        historie = _historie(
+            extra["historie"], invoerwaarden, uitvoer, extra.get("historische_kasbasis")
+        )
         return {
             **uitvoer,
             "gevoeligheidsraster": raster(invoer, houdgrens),
@@ -638,13 +662,11 @@ def bereken_run(
             "gevoeligheden": _gevoeligheden(
                 invoer, extra.get("gevoeligheden"), houdgrens, herkomst
             ),
-            "historie": _historie(
-                extra["historie"], invoerwaarden, uitvoer, extra.get("historische_kasbasis")
-            ),
+            "historie": historie,
             "kasbrugtoets": kasbrugtoets(invoer, uitvoer, extra, herkomst),
             "kasrendement_j1": document_van(kasrendement_j1(basis, invoer)),
             "waardering": {
                 **_waardering(basis, invoer, houdgrens, houdprijs),
-                "curve": _waarderingscurve(basis, invoer, houdgrens, extra.get("waarderingsbasis")),
+                "curve": _waarderingscurve(basis, invoer, houdgrens, historie),
             },
         }

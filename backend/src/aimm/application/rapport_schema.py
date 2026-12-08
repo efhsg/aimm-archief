@@ -2694,7 +2694,7 @@ def schema8(invoer: Rapportinvoer) -> Data:
         "metric_label" in ladder
         and bool(curve.get("punten"))
         and all(not getal(s.get("gewicht")) or verkoopsoort(s) == soort for s in scenarios)
-        and curve_heeft_verkoopmaatstaf(grondslag, basis)
+        and ("waarderingsbasis" not in extra or curve_heeft_verkoopmaatstaf(grondslag, basis))
     )
     rapportcurve = _rapportcurve(ctx, curve, ladder, passend)
     ankers = _object(curve.get("ankers", {}), "ankers") if passend else {}

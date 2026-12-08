@@ -23,6 +23,7 @@ from aimm.analytics.contracts import (
     GroeiInterval,
     Invoer,
     Jaarinvoer,
+    Maat,
     Markt,
     Methode,
     OmgekeerdeToets,
@@ -431,7 +432,7 @@ def test_marge_en_indexvergelijking() -> None:
     capaciteit = bereken(replace(invoer, markt=replace(invoer.markt, indexrendement=eerder)))
     assert capaciteit.waarderingslabel == "capaciteitswaardering"
     assert capaciteit.contractversie == "3.0"
-    assert capaciteit.calculation_version == 15
+    assert capaciteit.calculation_version == 16
     assert capaciteit.methode == capaciteit.scenarios[0].methode == invoer.methode
     _bijna(".10", capaciteit.scenarios[0].langetermijnrendement.waarde)
     vergelijking = capaciteit.scenarios[0].indexvergelijking
@@ -659,11 +660,31 @@ def test_omgekeerde_toets_varieert_omzet_en_herinvestering() -> None:
 
     lager = GroeiInterval(ondergrens=NUL, bovengrens=D(".05"))
     afwezig = _omgekeerde_toets(replace(invoer, zoekinterval=lager))
-    print(f"verwacht geen oplossing in het interval | berekend {afwezig.omzetgroei.redenen}")
-    assert afwezig.omzetgroei.waarde is None
-    assert afwezig.omzetgroei.redenen == ("geen oplossing in het interval",)
+    assert afwezig.omzetgroei == Maat(
+        None, "onbeschikbaar", ("ingeprijsde groei boven 5,0% p.j. (bovengrens zoekinterval)",)
+    )
     assert afwezig.terugrekening is None
     assert afwezig.aantal_oplossingen == 0
+
+    hoger = GroeiInterval(ondergrens=D(".15"), bovengrens=D(".20"))
+    assert _omgekeerde_toets(replace(invoer, zoekinterval=hoger)).omzetgroei == Maat(
+        None, "onbeschikbaar", ("ingeprijsde groei onder 15,0% p.j. (ondergrens zoekinterval)",)
+    )
+
+    # Bij extra groei daalt de beschikbare kas sterker dan de eindwaarde stijgt.
+    dalend = replace(
+        invoer,
+        p0=D(400),
+        zoekinterval=lager,
+        opening=replace(invoer.opening, cash=D(100), werkkapitaal=D(300)),
+        scenarios=tuple(
+            replace(s, jaren=(replace(s.jaren[0], werkkapitaalratio=D(3)),))
+            for s in invoer.scenarios
+        ),
+    )
+    assert _omgekeerde_toets(dalend).omzetgroei == Maat(
+        None, "onbeschikbaar", ("geen oplossing in het interval",)
+    )
 
 
 # Twee jaar: bij 0% groei vrije cash 9,27 en 2, P[2] = 4,8303 / 0,10 = 48,303 en
