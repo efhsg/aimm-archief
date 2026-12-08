@@ -300,6 +300,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/imports/sec": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Sec Facts */
+        post: operations["import_sec_facts_api_v1_securities__security_id__imports_sec_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/imports/esef": {
         parameters: {
             query?: never;
@@ -1510,7 +1527,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "esef" | "eodhd" | "document";
+            source: "esef" | "sec" | "eodhd" | "document";
             /** Reason */
             reason: string;
             /** Origin */
@@ -1561,7 +1578,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "esef" | "eodhd" | "document";
+            source: "esef" | "sec" | "eodhd" | "document";
             /** Origin */
             origin: string;
             /** Source Path */
@@ -1781,11 +1798,8 @@ export interface components {
              * Format: uuid
              */
             listing_id: string;
-            /**
-             * Dataset
-             * @enum {string}
-             */
-            dataset: "eod" | "div" | "splits" | "fundamentals";
+            /** Dataset */
+            dataset: ("eod" | "div" | "splits" | "fundamentals") | "sec";
             /**
              * Freshness
              * @enum {string}
@@ -2563,7 +2577,7 @@ export interface components {
             /** Provider Code */
             provider_code: string;
             /** Dataset */
-            dataset: ("eod" | "div" | "splits" | "fundamentals") | "wisselkoers";
+            dataset: ("eod" | "div" | "splits" | "fundamentals") | "wisselkoers" | "sec";
             /** Endpoint */
             endpoint: string;
             /** Endpoint Version */
@@ -3696,6 +3710,12 @@ export interface components {
             /** Exchanges */
             exchanges: components["schemas"]["SearchExchange"][];
         };
+        /** SecFactsImportResponse */
+        SecFactsImportResponse: {
+            status: components["schemas"]["DatasetStatus"] | null;
+            /** Message */
+            message: ("geen CIK" | "geen 10-K") | null;
+        };
         /** SecurityResponse */
         SecurityResponse: {
             /**
@@ -3811,7 +3831,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "esef" | "eodhd" | "document";
+            source: "esef" | "sec" | "eodhd" | "document";
             /** Origin */
             origin: string;
             /** Source Path */
@@ -3917,7 +3937,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "esef" | "eodhd" | "document";
+            source: "esef" | "sec" | "eodhd" | "document";
             /** Value */
             value: string;
             /**
@@ -5007,6 +5027,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DatasetStatus"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_sec_facts_api_v1_securities__security_id__imports_sec_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecFactsImportResponse"];
                 };
             };
             /** @description Niet ontgrendeld */

@@ -12,7 +12,9 @@ import type { Security } from "@/lib/api-client";
 // al laden en doorgeven. Na het vaststellen start dezelfde import als in Bedrijfsdata.
 
 // Eén onderdeel van de import dat in stap 2 telt, met de laatste fout uit de API.
-export type SetupPart = { key: DataPart; name: string; state: "wacht" | "bezig" | "klaar" | "mislukt"; error: string | null };
+export type SetupPart = {
+  key: DataPart; name: string; state: "wacht" | "bezig" | "klaar" | "mislukt" | "overgeslagen"; error: string | null;
+};
 // Wat Bedrijfsdata doorgeeft over de import. `imported`:
 // elk onderdeel heeft een geslaagde of mislukte poging en er loopt geen import ervan.
 export type CompanyFacts = {
@@ -44,9 +46,10 @@ function identityText(security: Security, eea: boolean, onSearchInDetails: () =>
     return <>
       {eea ? <>
         <p>Zonder ESEF: ongebruikelijk voor een ISIN uit de EU.</p>
-        <p className="muted">De jaarcijfers komen nu alleen uit de fundamentals van EODHD.</p>
+        <p className="muted">De jaarcijfers komen uit de fundamentals van EODHD, waar mogelijk aangevuld met SEC-feiten.</p>
       </> : <p className="muted">Zonder ESEF: AIMM gebruikt geen jaarverslagen uit het ESEF-register; ESEF geldt
-        alleen voor noteringen in de EU en de EER. De jaarcijfers komen uit de fundamentals van EODHD.</p>}
+        alleen voor noteringen in de EU en de EER. De jaarcijfers komen uit de fundamentals van EODHD,
+        waar mogelijk aangevuld met SEC-feiten.</p>}
       {link}
     </>;
   }
@@ -163,7 +166,8 @@ function ImportProgress({ parts, waitingForImport }: { parts: SetupPart[]; waiti
       : `AIMM haalt de bedrijfsdata op (${done} van ${parts.length} klaar).`}</p>
     <ul className="setup-progress" aria-label="Voortgang van de import">
       {parts.map((part) => <li key={part.key}><span>{part.name}</span>
-        {part.state === "wacht" ? <span className="muted">wacht</span> : <Badge>{part.state}</Badge>}</li>)}
+        {part.state === "overgeslagen" ? <span className="muted">overgeslagen · {part.error}</span>
+          : part.state === "wacht" ? <span className="muted">wacht</span> : <Badge>{part.state}</Badge>}</li>)}
     </ul>
   </>;
 }
@@ -204,7 +208,11 @@ function SetupSteps({ all, current, facts, security, identity, choice, onImport 
           text = index === 0 ? null : step.doneText;
           badge = step.incomplete || (index === 1 && incomplete) ? "onvolledig" : "klaar";
           if (index === 0) body = step.doneText;
-          if (index === 1 && incomplete && facts) body = <ImportFailures parts={facts.parts} onImport={onImport} />;
+          if (index === 1 && facts) body = <>
+            {facts.parts.filter((part) => part.state === "overgeslagen").map((part) =>
+              <p className="muted" key={part.key}>{part.name} overgeslagen · {part.error}</p>)}
+            {incomplete && <ImportFailures parts={facts.parts} onImport={onImport} />}
+          </>;
         } else if (blocked) {
           text = blocked;
           badge = "geblokkeerd";

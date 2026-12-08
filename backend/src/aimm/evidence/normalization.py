@@ -19,15 +19,16 @@ from iso4217 import Currency
 from aimm.evidence.contracts import (
     CapitalAction,
     CheckOutcome,
+    EodhdDataset,
     FilingCheck,
     FinancialObservation,
     FinancialPeriodKind,
+    FiscalPeriod,
     InvalidDeliveryError,
     NormalizedFacts,
     PriceObservation,
     ReportDataset,
     SnapshotSource,
-    StoredDataset,
 )
 
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -47,7 +48,7 @@ def parse_payload(text: str) -> object:
 
 
 def normalize(
-    dataset: StoredDataset | ReportDataset,
+    dataset: EodhdDataset | ReportDataset,
     payload_text: str,
     listing_currency: str,
     quote_unit: Decimal = Decimal(1),
@@ -57,7 +58,7 @@ def normalize(
     payload = parse_payload(payload_text)
     if dataset == "div":
         return _dividends(payload, listing_currency, quote_unit)
-    normalizers: dict[StoredDataset | ReportDataset, Callable[[object, str], NormalizedFacts]] = {
+    normalizers: dict[EodhdDataset | ReportDataset, Callable[[object, str], NormalizedFacts]] = {
         "eod": _eod,
         "wisselkoers": _eod,
         "splits": _splits,
@@ -527,6 +528,168 @@ class TaxonomyMapping:
     sources: tuple[str, ...]
     kind: ReportPeriodKind
     combination: Combination = "een"
+
+
+# SEC Company Facts bevat standaardtaxonomie-feiten op ondernemingsniveau. Voor de
+# afwezigheidsproef tellen ook ongemapte tags van de geselecteerde 10-K.
+_SEC_MAPPINGS = (
+    TaxonomyMapping(
+        "resultaat_voor_belasting",
+        (
+            "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+            "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+        ),
+        "stroom",
+    ),
+    TaxonomyMapping("minderheidsbelangen", ("MinorityInterest",), "stand"),
+    TaxonomyMapping("leasebetalingen", ("FinanceLeasePrincipalPayments",), "stroom"),
+    TaxonomyMapping("leaseaflossingen", ("FinanceLeasePrincipalPayments",), "stroom"),
+    TaxonomyMapping("voorraden", ("InventoryNet",), "stand"),
+    TaxonomyMapping(
+        "kortlopende_beleggingen", ("ShortTermInvestments", "MarketableSecuritiesCurrent"), "stand"
+    ),
+    TaxonomyMapping("betaalde_rente_buiten_cfo", (), "stroom"),
+)
+
+# Per begrip: welke tag bewijst aanwezigheid en waarom mag anders een nul worden opgenomen?
+_SEC_ZEROS: dict[str, tuple[Callable[[str], bool], str]] = {
+    "minderheidsbelangen": (
+        lambda tag: "MinorityInterest" in tag or "NoncontrollingInterest" in tag,
+        "geen tag voor minderheidsbelangen op balansdatum",
+    ),
+    "leasebetalingen": (
+        lambda tag: tag.startswith("FinanceLease"),
+        "geen tag voor financiële leases in de 10-K",
+    ),
+    "voorraden": (lambda tag: "Inventor" in tag, "geen voorraadtag op balansdatum"),
+    "kortlopende_beleggingen": (
+        lambda tag: "ShortTermInvestments" in tag or ("Securities" in tag and "Current" in tag),
+        "geen tag voor kortlopende beleggingen op balansdatum",
+    ),
+    "betaalde_rente_buiten_cfo": (lambda _: False, "betaalde rente valt onder US GAAP in CFO"),
+}
+_SEC_END_DAYS = 7
+_SEC_YEAR_DAYS = range(350, 381)
+
+
+@dataclass(frozen=True, slots=True)
+class _SecFact:
+    tag: str
+    unit: str
+    start: date | None
+    end: date
+    value: Decimal | None
+
+    @property
+    def annual(self) -> bool:
+        return self.start is None or (self.end - self.start).days + 1 in _SEC_YEAR_DAYS
+
+
+def sec_filings(payload_text: str) -> dict[tuple[date, str], list[_SecFact]]:
+    """Groepeer dimensieloze us-gaap-feiten per oorspronkelijke 10-K."""
+    payload = parse_payload(payload_text)
+    facts = payload.get("facts") if isinstance(payload, dict) else None
+    if not isinstance(facts, dict):
+        raise InvalidDeliveryError("SEC: verwacht een facts-object")
+    taxonomy = facts.get("us-gaap", {})
+    if not isinstance(taxonomy, dict):
+        raise InvalidDeliveryError("SEC: verwacht een us-gaap-taxonomie")
+    filings: dict[tuple[date, str], list[_SecFact]] = {}
+    for tag, data in taxonomy.items():
+        units = data.get("units") if isinstance(data, dict) else None
+        if not isinstance(units, dict):
+            raise InvalidDeliveryError(f"SEC {tag}: verwacht eenheden")
+        for unit, rows in units.items():
+            for row in _rows(rows, f"SEC {tag}.{unit}", allow_empty=True):
+                if row.get("form") != "10-K" or row.get("dimensions") or row.get("segment"):
+                    continue
+                filed = _date_value(row, "filed", tag)
+                end = _date_value(row, "end", tag)
+                accession = row.get("accn")
+                if filed is None or end is None or not isinstance(accession, str) or not accession:
+                    raise InvalidDeliveryError(f"SEC {tag}: 10-K mist datum of accession")
+                start = _date_value(row, "start", tag)
+                filings.setdefault((filed, accession), []).append(
+                    _SecFact(tag, unit, start, end, _decimal(row, "val", f"SEC {tag}"))
+                )
+    return filings
+
+
+def sec_financials(
+    filings: dict[tuple[date, str], list[_SecFact]],
+    year: FiscalPeriod,
+    eodhd_end: date,
+    currency: str | None,
+) -> tuple[FinancialObservation, ...]:
+    """Waarnemingen uit de nieuwste 10-K met jaarfeiten rond de EODHD-jaardatum."""
+    for (_, filing_id), facts in sorted(filings.items(), reverse=True):
+        annual = [
+            fact
+            for fact in facts
+            if fact.annual and abs((fact.end - eodhd_end).days) <= _SEC_END_DAYS
+        ]
+        if annual:
+            accession = filing_id
+            break
+    else:
+        return ()
+
+    by_tag: dict[str, list[_SecFact]] = {}
+    for fact in annual:
+        by_tag.setdefault(fact.tag, []).append(fact)
+    stocks = {fact.tag for fact in annual if fact.start is None}
+    tags = {fact.tag for fact in facts}
+    found = []
+    for mapping in _SEC_MAPPINGS:
+        stock = mapping.kind == "stand"
+        match = _sec_amount(mapping, by_tag, eodhd_end, currency)
+        unit: str | None
+        if match is not None:
+            fact, amount = match
+            start = "" if fact.start is None else f"{fact.start}/"
+            path = f"10-K {accession} · us-gaap:{fact.tag} · {start}{fact.end}"
+            unit = fact.unit
+        elif mapping.concept in _SEC_ZEROS:
+            present, reason = _SEC_ZEROS[mapping.concept]
+            if any(map(present, stocks if stock else tags)):
+                continue
+            amount, unit = Decimal(0), currency
+            path = f"10-K {accession} · {reason}"
+        else:
+            continue
+        found.append(
+            FinancialObservation(
+                mapping.concept,
+                "boekjaar",
+                year.end,
+                amount,
+                "bedrag",
+                unit,
+                path,
+                None if stock else year.start,
+                accession,
+            )
+        )
+    return tuple(found)
+
+
+def _sec_amount(
+    mapping: TaxonomyMapping, by_tag: Mapping[str, list[_SecFact]], end: date, currency: str | None
+) -> tuple[_SecFact, Decimal] | None:
+    for tag in mapping.sources:
+        facts = sorted(
+            (
+                fact
+                for fact in by_tag.get(tag, ())
+                if (fact.start is None) == (mapping.kind == "stand")
+                and _CURRENCY.fullmatch(fact.unit)
+            ),
+            key=lambda fact: (abs((fact.end - end).days), fact.unit != currency),
+        )
+        for fact in facts:
+            if fact.value is not None:
+                return fact, fact.value
+    return None
 
 
 # Rapportage, concept, begin (None bij een stand) en einde, beide inclusief.

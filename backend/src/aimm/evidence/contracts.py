@@ -15,8 +15,11 @@ ReportDataset = Literal["esef"]
 # Wat Evidence van EODHD bewaart: de datasets van een notering en de dagelijkse wisselkoers
 # van noteringsvaluta naar rekenvaluta (besluit valuta, punt 3). De wisselkoers hangt aan de
 # slotkoersnotering, maar is geen dataset die het HTTP-leespad van EODHD per notering toont.
-StoredDataset = Dataset | Literal["wisselkoers"]
+EodhdDataset = Dataset | Literal["wisselkoers"]
+CompanyDataset = Dataset | Literal["sec"]
+StoredDataset = EodhdDataset | Literal["sec"]
 FX_DATASET: Literal["wisselkoers"] = "wisselkoers"
+SEC_COMPANYFACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
 
 # published: nieuwe of opnieuw geldige levering is de actuele dataset; unchanged: gelijke
 # inhoud als de actuele levering, alleen de controle is geregistreerd; failed: de actuele
@@ -36,12 +39,14 @@ MAX_AGE: Mapping[StoredDataset, timedelta] = {
     "div": timedelta(days=7),  # dividenden worden weken vooraf aangekondigd
     "splits": timedelta(days=30),  # splitsingen zijn zeldzaam
     "fundamentals": timedelta(days=30),  # jaar- en kwartaalcijfers: per kwartaal
+    "sec": timedelta(days=30),  # dezelfde actualiteitsweergave als fundamentals
 }
 
 # Verhoog bij een inhoudelijke wijziging van de normalisatie: bestaande ruwe leveringen
 # kunnen dan opnieuw genormaliseerd worden zonder nieuwe leveranciersrequest.
 # Versie 6 (spec 50): valuta uit de eigen EODHD-rij per financieel bedrag.
 NORMALIZATION_VERSION = 6
+SEC_NORMALIZATION_VERSION = 1
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
 # Versie 8 (spec 41): betaalde rente buiten CFO uit ESEF.
 # Versie 9 (bugfix valuta-als-woord-en-omzet-zonder-accijns): netto-omzet zonder accijns.
@@ -124,7 +129,7 @@ class DatasetStatus:
     """
 
     listing_id: UUID
-    dataset: Dataset
+    dataset: CompanyDataset
     freshness: Freshness
     current_until: datetime | None
     last_success: ImportRecord | None
@@ -333,7 +338,7 @@ Unit = Literal[
 # Teken: bij `niet-negatief` is een negatieve waarde ongeldig; bij een uitgave of last noemt
 # de definitie dat positief de uitgave of last is.
 Sign = Literal["niet-negatief", "vrij"]
-ObservationSource = Literal["leverancier", "document", "handmatig"]
+ObservationSource = Literal["leverancier", "document", "handmatig", "sec"]
 PeriodKind = Literal["boekjaar", "kwartaal", "reeks"]
 CompletenessStatus = Literal["beschikbaar", "ontbrekend", "conflicterend", "ongeldig"]
 CompletenessOutcome = Literal["volledig", "onvolledig"]
@@ -402,6 +407,8 @@ class Observation:
     D of E→D, en een ESEF-nul is geen leveranciersnul. `leading` zegt dat een EODHD-jaarwaarde
     zonder andere bron automatisch telt: ook bij verwachte bron E→D, maar een leveranciersnul
     blijft onbevestigd.
+    Een SEC-jaarwaarde telt ook als `leading`. Een SEC-nul heeft een vindplaats in de 10-K
+    en valt buiten de validatie van onbevestigde EODHD-nullen.
     `blocked` noemt een mislukte of foute controle; zonder `document_confirmed` maakt die de
     waarde ongeldig. `derived` zegt dat de waarde is afgeleid (zoals de bruto schuld zonder
     leases): geen leveranciersnul.
@@ -1281,7 +1288,7 @@ class FiscalPeriod:
 
 # Onafhankelijke bronsoorten (besluit 9); twee ESEF-filings zijn één bronsoort, net als
 # waarden uit verschillende documenten.
-SourceKind = Literal["esef", "eodhd", "document"]
+SourceKind = Literal["esef", "sec", "eodhd", "document"]
 # De bronsoorten waarvan een handmatige waarneming een waarde kan betwisten.
 DisputableSource = Literal["esef", "eodhd"]
 # `leidend` (bronregel esef-leidend-3): één bronsoort telt automatisch, zonder keuze: een
@@ -1351,8 +1358,8 @@ class DisputedValue:
 class SourceValue:
     """Eén waarde van een bronsoort met haar vindplaats.
 
-    `origin` is bij ESEF het filing-ID, bij EODHD het ID van de levering en bij een document
-    het ID van de handmatige waarneming; het bronpad (bij een document bestandsnaam en
+    `origin` is bij ESEF het filing-ID, bij EODHD en SEC het ID van de levering en bij
+    een document het ID van de handmatige waarneming; het bronpad (bij een document bestandsnaam en
     pagina of passage) staat in `observation.source_path`. `disputed` alleen bij een
     documentwaarde die een correctie is.
     """

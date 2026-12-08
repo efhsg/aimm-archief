@@ -390,6 +390,11 @@ class CompanyDataResponse(BaseModel):
     import_available: bool
 
 
+class SecFactsImportResponse(BaseModel):
+    status: DatasetStatus | None
+    message: Literal["geen CIK", "geen 10-K"] | None
+
+
 class ReportsImportResponse(BaseModel):
     outcomes: list[ReportOutcome]
     message: str | None
@@ -1902,6 +1907,33 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:  # noq
                 detail="Leveranciersfout: " + (result.record.error or "geen bruikbaar antwoord"),
             )
         return result.status
+
+    @router.post("/imports/sec")
+    def import_sec_facts(security_id: UUID) -> SecFactsImportResponse:
+        try:
+            result = use_cases.import_sec_facts(
+                runtime.securities,
+                runtime.evidence,
+                runtime.import_lock,
+                runtime.sec_company_facts.fetch,
+                security_id=security_id,
+                now=datetime.now(UTC),
+            )
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+        except ImportBusyError:
+            raise HTTPException(status_code=409, detail="Er loopt al een import") from None
+        if result is None:
+            return SecFactsImportResponse(status=None, message="geen CIK")
+        if result.record is not None and result.record.outcome == "failed":
+            raise HTTPException(
+                status_code=503, detail="Leveranciersfout: " + (result.record.error or "SEC")
+            )
+        success = result.status.last_success
+        return SecFactsImportResponse(
+            status=result.status,
+            message="geen 10-K" if success is not None and not success.fact_count else None,
+        )
 
     @router.post("/imports/esef")
     def import_esef(security_id: UUID) -> ReportsImportResponse:

@@ -1006,6 +1006,60 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/imports/sec": {
+      "post": {
+        "summary": "Import Sec Facts",
+        "operationId": "import_sec_facts_api_v1_securities__security_id__imports_sec_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecFactsImportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/imports/esef": {
       "post": {
         "summary": "Import Esef",
@@ -5766,6 +5820,7 @@
             "type": "string",
             "enum": [
               "esef",
+              "sec",
               "eodhd",
               "document"
             ],
@@ -5889,6 +5944,7 @@
             "type": "string",
             "enum": [
               "esef",
+              "sec",
               "eodhd",
               "document"
             ],
@@ -6480,12 +6536,20 @@
             "title": "Listing Id"
           },
           "dataset": {
-            "type": "string",
-            "enum": [
-              "eod",
-              "div",
-              "splits",
-              "fundamentals"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "eod",
+                  "div",
+                  "splits",
+                  "fundamentals"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "sec"
+              }
             ],
             "title": "Dataset"
           },
@@ -8492,6 +8556,10 @@
               {
                 "type": "string",
                 "const": "wisselkoers"
+              },
+              {
+                "type": "string",
+                "const": "sec"
               }
             ],
             "title": "Dataset"
@@ -11389,6 +11457,41 @@
         ],
         "title": "SearchExchangesResponse"
       },
+      "SecFactsImportResponse": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatasetStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "geen CIK",
+                  "geen 10-K"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "SecFactsImportResponse"
+      },
       "SecurityResponse": {
         "properties": {
           "id": {
@@ -11666,6 +11769,7 @@
             "type": "string",
             "enum": [
               "esef",
+              "sec",
               "eodhd",
               "document"
             ],
@@ -11929,6 +12033,7 @@
             "type": "string",
             "enum": [
               "esef",
+              "sec",
               "eodhd",
               "document"
             ],

@@ -199,7 +199,7 @@ function figureName(concept: string): string {
 }
 
 const SOURCE_LABEL: Record<SnapshotValueInfo["sources"][number]["source"], string> = {
-  esef: "ESEF", eodhd: "EODHD", document: "document",
+  esef: "ESEF", sec: "SEC", eodhd: "EODHD", document: "document",
 };
 
 type Period = NonNullable<SnapshotValueInfo["period"]>;

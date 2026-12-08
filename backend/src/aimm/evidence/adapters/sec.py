@@ -9,14 +9,20 @@ zelf op via `WebSource`.
 """
 
 import json
+import re
+import urllib.error
 import urllib.request
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
+from http.client import HTTPException
 from typing import Any
 
 from aimm.evidence.adapters.web import TIMEOUT_SECONDS, _user_agent
 from aimm.evidence.contracts import (
     DOCUMENT_MAX_BYTES,
+    SEC_COMPANYFACTS_URL,
+    ProviderRequest,
+    ProviderResponse,
     ReportCandidate,
     ReportFinding,
     ReportKind,
@@ -49,12 +55,40 @@ class SecReportFinder:
         return ReportFinding(None, None, found)
 
     def _get(self, url: str) -> object:
-        """De index van de vaste SEC-host; zonder proxy en zonder omleiding: een omleiding is
-        een HTTP-fout, zodat geen vervolgverbinding de adrescontrole van `WebSource` mist."""
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
-        request = urllib.request.Request(url, headers={"User-Agent": self._user_agent})  # noqa: S310 — vaste https-host
-        with opener.open(request, timeout=TIMEOUT_SECONDS) as answer:
-            return json.loads(answer.read(DOCUMENT_MAX_BYTES))
+        return json.loads(_sec_json(url, self._user_agent))
+
+
+class SecCompanyFacts:
+    """Eén Company Facts-request met dezelfde User-Agent als de webbron."""
+
+    def __init__(self, contact: str) -> None:
+        self._user_agent = _user_agent(contact)
+
+    def fetch(self, request: ProviderRequest) -> ProviderResponse:
+        now = datetime.now(UTC)
+        if not re.fullmatch(r"[0-9]{10}", request.code):
+            raise ValueError("SEC verwacht een CIK met tien cijfers")
+        try:
+            body = _sec_json(SEC_COMPANYFACTS_URL.format(cik=request.code), self._user_agent)
+        except urllib.error.HTTPError as error:
+            error.close()
+            return ProviderResponse(now, error.code, None, 1, f"SEC HTTP {error.code}")
+        except (OSError, HTTPException, ValueError) as error:
+            return ProviderResponse(
+                now, None, None, 1, f"SEC niet bereikbaar ({type(error).__name__})"
+            )
+        return ProviderResponse(now, 200, body, 1)
+
+
+def _sec_json(url: str, user_agent: str) -> bytes:
+    """De vaste SEC-host, zonder proxy of omleiding."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    request = urllib.request.Request(url, headers={"User-Agent": user_agent})  # noqa: S310 — vaste https-host
+    with opener.open(request, timeout=TIMEOUT_SECONDS) as answer:
+        body: bytes = answer.read(DOCUMENT_MAX_BYTES + 1)
+    if len(body) > DOCUMENT_MAX_BYTES:
+        raise ValueError("SEC-antwoord is te groot")
+    return body
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

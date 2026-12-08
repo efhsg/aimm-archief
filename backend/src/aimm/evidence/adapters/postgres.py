@@ -113,7 +113,7 @@ _REPORT_SEARCH_COLUMNS = (
 
 
 def _is_dataset(value: object) -> TypeIs[StoredDataset]:
-    return value in (*get_args(Dataset), FX_DATASET)
+    return value in (*get_args(Dataset), FX_DATASET, "sec")
 
 
 def _is_report_dataset(value: object) -> TypeIs[ReportDataset]:

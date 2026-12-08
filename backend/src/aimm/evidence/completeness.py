@@ -496,11 +496,15 @@ def is_stock(key: str) -> bool:
     return bool(concept.periods.year_ends)
 
 
-# --- Bevestiging met drie bronsoorten (F2.9, besluit 9) ---------------------------------
+# --- Bevestiging per bronsoort (F2.9, besluit 9) ---------------------------------------
 
 type _Target = ReportingPeriod | date
-_SOURCE_ORDER: dict[SourceKind, int] = {"esef": 0, "eodhd": 1, "document": 2}
+_SOURCE_ORDER: dict[SourceKind, int] = {"esef": 0, "sec": 1, "eodhd": 2, "document": 3}
 _CATALOG_ORDER = {c.key: index for index, c in enumerate(CATALOG)}
+
+
+def _source_name(source: SourceKind) -> str:
+    return "SEC" if source == "sec" else source
 
 
 def document_value(observation: ManualObservation) -> SourceValue:
@@ -535,8 +539,9 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
 
     `calendar` zijn de boekjaren uit ESEF en EODHD. EODHD koppelt op het einde van een boekjaar
-    (`_eodhd_links`). ESEF koppelt op de echte datums: een stroom aan het boekjaar met precies
-    dezelfde begin- en einddatum, een stand aan het einde van een boekjaar. Een handmatige
+    (`eodhd_period_links`). SEC gebruikt de datums van het gekoppelde boekjaar. ESEF koppelt
+    op de echte datums: een stroom aan het boekjaar met dezelfde begin- en einddatum,
+    een stand aan het einde van een boekjaar. Een handmatige
     waarneming (`manual`, bronsoort document) koppelt ook op de echte datums: een stroom aan
     de periode met dezelfde soort, begin en einde, een stand aan het einde van een boekjaar;
     een ingetrokken waarneming telt niet mee. Een waarde zonder passende periode telt niet
@@ -556,7 +561,16 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     checks = tuple(checks)
     ends = dict(filing_ends or {})
     values = tuple(values)
-    links = _link_periods(_eodhd_links(calendar, values))
+    links = _link_periods(
+        eodhd_period_links(
+            calendar,
+            {
+                (v.observation.period_kind, v.observation.provider_key)
+                for v in values
+                if v.source == "eodhd"
+            },
+        )
+    )
     periods = {(p.kind, p.start, p.end): p.period for p in calendar}
     period_ends = {p.end for p in calendar}
     groups: dict[tuple[str, _Target], list[SourceValue]] = {}
@@ -618,7 +632,7 @@ def _in_currency(  # noqa: PLR0913, PLR0917 — de invoer van `_confirmation` pl
     else:
         found = _confirmation(concept, target, valid, checks, filing_ends)
         left_out = "; ".join(
-            f"{v.source} {_show(v)} telt niet: valuta {v.observation.currency}, "
+            f"{_source_name(v.source)} {_show(v)} telt niet: valuta {v.observation.currency}, "
             f"rekenvaluta {currency}"
             for v in values
             if v not in valid
@@ -642,16 +656,11 @@ def _usable_esef(confirmation: Confirmation, currency: str | None) -> bool:
 EODHD_KEY_DAYS = 7  # marge tussen werkelijk jaareinde en de kalenderdatum van EODHD
 
 
-def _eodhd_links(
-    calendar: tuple[FiscalPeriod, ...], values: tuple[SourceValue, ...]
+def eodhd_period_links(
+    calendar: tuple[FiscalPeriod, ...], keys: set[tuple[FinancialPeriodKind, date]]
 ) -> list[PeriodLink]:
     """Een EODHD-boekjaar koppelt op zijn eigen sleutel. Voor ESEF mag de sleutel hooguit
     7 dagen van het einde liggen. De koppeling moet aan beide kanten eenduidig zijn."""
-    keys = {
-        (v.observation.period_kind, v.observation.provider_key)
-        for v in values
-        if v.source == "eodhd"
-    }
     candidates = {
         p.period: [
             (kind, key)
@@ -725,10 +734,8 @@ def _confirmation(
         kinds = {v.source for v in values}
         status: ConfirmationStatus = "bevestigd" if len(kinds) > 1 else "één bron"
         yearly = any(v.observation.period_kind == "boekjaar" for v in values)
-        if kinds == {"eodhd"} and yearly:
-            status = "leidend"  # een EODHD-jaarwaarde zonder andere bron telt (esef-leidend-2)
-        elif kinds == {"document"} and yearly:
-            status = "leidend"  # een documentjaar zonder andere bron telt (esef-leidend-5)
+        if yearly and len(kinds) == 1:  # SEC, EODHD en document tellen zelfstandig per jaar.
+            status = "leidend"
         return Confirmation(concept, period, on_date, status, tuple(values))
     esef = [v for v in values if v.source == "esef"]
     documents = [v for v in values if v.source == "document"]
@@ -853,7 +860,9 @@ def _conflict_reason(values: list[SourceValue]) -> str:
         )
     present = [found for found in by_source.values() if found]
     if len(present) > 1 and not within:
-        reasons.append(", ".join(f"{found[0].source} {show(found[0])}" for found in present))
+        reasons.append(
+            ", ".join(f"{_source_name(found[0].source)} {show(found[0])}" for found in present)
+        )
     return "; ".join(reasons)
 
 
@@ -879,7 +888,11 @@ def current_choices(
     """
     withdrawn = {str(o.id) for o in manual if o.withdrawn_at is not None}
     periods = {(p.kind, p.label): p for p in calendar}
+    confirmations = tuple(confirmations)
     esef_priority = {(c.concept, _target(c)) for c in confirmations if c.esef_precedes_eodhd}
+    sec_targets = {
+        (c.concept, _target(c)) for c in confirmations if any(v.source == "sec" for v in c.values)
+    }
     current: dict[CombinationKey, Choice] = {}
     for choice in choices:
         if choice.withdrawn_at is None:
@@ -889,6 +902,8 @@ def current_choices(
         if choice.source == "document" and choice.origin in withdrawn:
             return True
         if choice.source == "eodhd" and (choice.concept, choice.target) in esef_priority:
+            return True
+        if choice.source == "sec" and (choice.concept, choice.target) not in sec_targets:
             return True
         if currency is not None and choice.unit == "bedrag" and choice.currency != currency:
             return True
@@ -984,9 +999,9 @@ def snapshot_observations(
     mislukte of foute controle uit `checks` over haar periode van een filing die de waarde
     draagt, maakt haar zonder documentwaarde ongeldig, ook als een keuze haar draagt en de
     actuele bevestiging geen ESEF-waarde meer heeft. Een automatisch opgenomen waarde van
-    alleen EODHD is een leidende jaarwaarde (`leading`). Een gekozen EODHD-waarde telt
-    alleen als een documentwaarde gelijk was. Bij een keuze beslist alleen de gekozen bron
-    uit `current`; de andere dragende bronnen staan er voor de herkomst. Een afgeleide
+    alleen EODHD of SEC is een leidende jaarwaarde (`leading`). Een bij conflict gekozen
+    EODHD- of SEC-waarde telt alleen als een documentwaarde gelijk was. Bij een keuze beslist
+    alleen de gekozen bron uit `current`; de andere bronnen staan er voor de herkomst. Een afgeleide
     waarde telt zonder controle van haar bronnen: die zijn al getoetst toen zij werd
     afgeleid.
     """
@@ -1023,7 +1038,7 @@ def snapshot_observations(
                 value.value,
                 value.unit,
                 value.currency,
-                "document" if document else "leverancier",
+                "document" if document else "sec" if "sec" in kinds else "leverancier",
                 chosen=True,
                 period=value.period,
                 on_date=value.on_date,
@@ -1031,7 +1046,7 @@ def snapshot_observations(
                 conflicting=value.origin == "keuze" and not document and not esef,
                 esef=esef,
                 blocked=tuple(c.describe() for c in blocking) if esef else (),
-                leading=value.origin == "bevestigd" and kinds == {"eodhd"},
+                leading=value.origin == "bevestigd" and kinds in ({"eodhd"}, {"sec"}),
             )
         )
     return tuple(observations)
