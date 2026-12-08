@@ -1,24 +1,22 @@
 # Design SEC-documenten en afwezige posten
 
 Het [rapport](report.md) wint van dit bestand; [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten
-en tekst. Geen nieuw element, alleen twee teksten.
+en tekst. Geen nieuw element.
 
 ## Documenten
 
-De zoekrun noemt haar bron zoals nu de provider:
+De statusregel tijdens een zoekrun volgt de bron die nu werkt:
 
 | Toestand | Tekst |
 |---|---|
-| bezig, bron `sec` | "SEC EDGAR zoekt documenten… {verstreken tijd}" |
-| bezig, model | "{Provider} zoekt documenten… {verstreken tijd}" (zoals nu) |
+| een bron noemt nog kandidaten (`sec` of het model) | "Documenten ophalen… {tijd}" (was "{Provider} zoekt documenten… {tijd}") |
+| kandidaten worden opgehaald | "Documenten ophalen: {n} van {m}" (zoals nu) |
 
-Een kandidaat, een overgeslagen adres en "Documenten ophalen: {n} van {m}" tonen zoals nu.
+Zo staat er tijdens de modelbeurt na de SEC-kandidaten geen volle balk "{n} van {n}". De bron van een document staat
+al in de lezer ("Bron: www.sec.gov"); er komt geen bronkolom bij. Een bron die faalde, staat met haar reden onder de
+zoekrun, zoals nu de reden van een mislukte zoekrun.
 
 ## Bevestiging
 
-- Een afwezige post (rapport, punt 2) is een gewone documentwaarde 0 met vindplaats, en toont zoals elke
-  documentwaarde.
-- De rente onder US GAAP (punt 3) is een afgeleide regel en toont zoals de bestaande afgeleide waarde, met de reden
-  als toelichting: "0 USD — US GAAP: betaalde rente zit in de operationele kasstroom".
-
-De bestaande afgeleide nul van een kwartaal ("0 — niet gemeld; volgt uit het jaar en de andere kwartalen") blijft.
+Een afwezige post (rapport, punt 3), ook betaalde rente buiten CFO onder US GAAP, is een gewone documentwaarde 0 met
+vindplaats, en toont zoals elke documentwaarde. De bestaande afgeleide nul van een kwartaal blijft.
