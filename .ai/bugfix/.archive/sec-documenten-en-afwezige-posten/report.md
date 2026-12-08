@@ -5,7 +5,7 @@
 krijgt zo zijn 10-K en 10-Q's uit de SEC, en rente en leases tellen onder US GAAP niet dubbel. Zonder documenten
 blijven belastingtarief en kasbrug leeg; met dubbele rente krijgt de kasbrug een fout van meer dan een miljard. Dat
 geldt voor elk aandeel, zonder regel per bedrijf.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Bestaande mechanismen: de poort `ReportFinder`
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes). Bestaande mechanismen: de poort `ReportFinder`
 met `report_periods`, `run_report_search` met `REPORT_SEARCH_MAX_CANDIDATES` en `skipped_urls`,
 `add_document_from_url` met `WebSource`, de User-Agent met `AIMM_CONTACT`, de opgeslagen EODHD-fundamentalslevering
 en `CATALOG_VERSION`. De keten is een geordende lijst adapters achter dezelfde poort, geen klasse per schakel. Geen
@@ -93,7 +93,7 @@ voorraden. EODHD levert ze niet (`normalization.py`).
   buiten `filings.recent`; boekjaren van 52 of 53 weken buiten 7 dagen.
 - De herlezing na de nieuwe catalogusversie volgt het bestaande gedrag: een gelijke waarde op een andere vindplaats
   vervangt de waarneming (documentketen, B3). De eerste analyse met een grote inline-XBRL-10-K kan zoals bij ASML op
-  de vraaglengte stuiten ([documentketen](../../../project/evaluaties/documentketen.md)).
+  de vraaglengte stuiten ([documentketen](../../../../project/evaluaties/documentketen.md)).
 
 ## Reparatie
 
@@ -147,3 +147,52 @@ tests en geen live-proef gedraaid.
 - R1-F4 (niet blokkerend) is niet aangepakt.
 
 Gedraaid in deze stap: `sh -n` op beide scripts en de compilatie van de API-hulp; geen tests, geen live-proef.
+
+<!-- promptmanager-loop-run-trace run=353 -->
+### Runspoor looprun #353
+
+Dit runspoor vat het opgeslagen bewijs van looprun #353 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 353
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-353-sec-documenten-en-afwezige-posten` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `9b413996041f`, spec `ec2d1d6ceabc`
+
+#### Release
+
+- Releasecommit: `e58302d00a56`
+- Mergecommit: `84f82ee140e0`
+- Gedeployde commit: `84f82ee140e0`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`
+- Testdienst hergebruikt van item #6536 (basis `02e91dd60dff`): `docker compose run --build --rm test`, `sh scripts/verify-1b.sh`, `sh scripts/verify-test-databases.sh`, `sh scripts/verify-deploy.sh`, `sh scripts/verify-invoerbehoud.sh`
+- Opdracht `sh scripts/check.sh 02e91dd60dff74d4b1aad91a417787aedd757011`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `9b413996041f`, spec `ec2d1d6ceabc`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `65ab22f0ce51`, spec `ec2d1d6ceabc`, bevindingen: 4
+  - hoog: De bestaande Ahold-proef strandt op regel 806 vóór de eerste download van IFRS-rapporten, doordat zij één 'VasteVoorgangers()' doorgeeft aan 'run\_report\_search', waar de nieuwe iteratie over 'finders' op 'backend/src/aimm/application/use\_cases.py:1313' een 'TypeError' oplevert en de zoekrun als 'mi…
+  - hoog: De Fiserv-proef moet alleen de 10-K 2025 uitlezen, maar de zoekroute stuurt elk nieuw document naar '\_extract\_in\_background' op 'backend/src/aimm/application/http.py:2105', waardoor ook de 10-Q’s na geslaagde tekstextractie een cijferlezing krijgen en de 10-K in de wachtrij achter de nieuwere kwart…
+  - hoog: De live-proef kan succes melden zonder de drie gevraagde Fiserv-10-Q’s van 'www.sec.gov' aan te tonen, omdat hij voor 2026-Q1 tot en met Q3 alleen de uitkomst en URL-prefix van de kandidaten controleert en het brontype en de herkomst van de opgeslagen documenten nergens verifieert.
+  - middel: Bij 'AIMM\_REPORT\_SOURCES=model,sec' verdwijnt de SEC-reden volledig als Codex een foutreden van 200 tekens geeft en de SEC-index 'filings.recent' mist, doordat de opslag de samengevoegde tekst op 200 tekens afkapt terwijl de mislukte zoekrun beide oorzaken moet tonen.
+  - Tegelijk met de controles (item #6536): controles green in 191 s, review in 220 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `9b413996041f`, spec `ec2d1d6ceabc`, bevindingen: 1
+  - middel: Bij 'AIMM\_REPORT\_SOURCES=model,sec' moet een mislukte zoekrun beide bronredenen tonen, maar de reparatie voegt ze samen in 'backend/src/aimm/application/use\_cases.py:1363' en de opslag kapt de tekst na 200 tekens af, waardoor bij een Codex-fout van 200 tekens de SEC-melding over ontbrekend 'filings…
+  - Tegelijk met de controles (item #6543): controles green in 7 s, review in 63 s
+
+#### Acceptatieproeven
+
+- Versie `e58302d00a56`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-08 02:50:02: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

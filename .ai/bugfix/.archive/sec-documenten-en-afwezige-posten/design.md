@@ -1,6 +1,6 @@
 # Design SEC-documenten en afwezige posten
 
-Het [rapport](report.md) wint van dit bestand; [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten
+Het [rapport](report.md) wint van dit bestand; [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten
 en tekst. Geen nieuw element, één tekst.
 
 ## Documenten
