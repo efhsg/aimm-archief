@@ -217,23 +217,21 @@ def test_establish_records_without_esef_when_no_candidate_has_reports(
     runtime.dispose()
 
 
-def test_establish_returns_search_response_for_a_candidate_without_isin_link(
+def test_establish_records_without_esef_for_candidates_without_isin_link(
     test_database_url: str,
 ) -> None:
     runtime, client = _setup(test_database_url, FakeServices(linked=()))
     security = use_cases.create_security(runtime.securities, AHOLD)
-    path = _reporting_path(security)
 
-    response = client.post(f"{path}/establish", headers=_HEADERS)
+    response = client.post(f"{_reporting_path(security)}/establish", headers=_HEADERS)
 
     assert response.status_code == 200, response.text
-    search = client.get(f"{path}/search", params={"q": security.company_name}, headers=_HEADERS)
-    assert search.status_code == 200, search.text
-    assert response.json() == {"status": "choice", "search": search.json()}
-    assert response.json()["search"]["notices"] == [
-        "Geen kandidaat is aan de ISIN van het effect gekoppeld; controleer de keuze."
-    ]
-    assert use_cases.get_security(runtime.securities, security.id) == security
+    today = datetime.now(UTC).date()
+    assert response.json()["status"] == "without_esef"
+    assert response.json()["security"]["without_esef_on"] == today.isoformat()
+    saved = use_cases.get_security(runtime.securities, security.id)
+    assert saved.without_esef_on == today
+    assert saved.listings == security.listings
     runtime.dispose()
 
 

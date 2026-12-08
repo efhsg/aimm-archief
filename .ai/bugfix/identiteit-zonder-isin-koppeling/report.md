@@ -70,3 +70,21 @@ handeling".
 
 - Een regel per land of beurs (bijvoorbeeld "ISIN buiten de EER is altijd zonder ESEF").
 - Andere meldingen of teksten van de identiteitszoektocht.
+
+## Reparatie
+
+- Een kandidaat met rapportages maar zonder ISIN-koppeling hield automatisch verdergaan tegen.
+  `establish_reporting_identity` gebruikt nu `mark_without_esef` als geen kandidaat beide
+  kenmerken heeft. De bestaande bevestiging en keuze blijven in dezelfde route.
+- Bedrijfsdata gaf geen identiteitspunt door aan Te doen. Bij een EODHD-identifier levert
+  Bedrijfsdata nu vóór het datasetpunt ‘keuze nodig’ voor een open identiteit en ‘onvolledig’
+  voor ‘zonder ESEF’ bij een ISIN uit de EU of EER. Inrichten gebruikt dezelfde landenset.
+- De hernoemde integratietest
+  `test_establish_records_without_esef_for_candidates_without_isin_link` controleert de status
+  `without_esef` en de datum in de API-respons en opslag. Onder de oude voorwaarde zou de
+  statusassert falen met `choice`. De bestaande test voor automatische bevestiging is behouden.
+- De browserproef verwachtte een lege lijst bij een open rapportage-identiteit. De bestaande
+  proef in `scripts/invoerbehoud.mjs` verwacht nu ‘Rapportage-identiteit’ met ‘keuze nodig’.
+  Na verdergaan zonder ESEF voor het EU-aandeel verwacht zij ‘onvolledig’. Zonder
+  EODHD-identifier verwacht zij het identifierpunt en geen identiteitspunt.
+  Het nagebootste keuzeantwoord bevat nu twee kandidaten met beide controles.

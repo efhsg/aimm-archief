@@ -402,7 +402,10 @@ def establish_reporting_identity(
     preselected, listing_id = result.search.preselected, result.preselected_listing_id
     today = now.date()
     with open_securities() as securities:
-        if not any(candidate.has_reports for candidate in result.search.candidates):
+        if not any(
+            candidate.isin_linked and candidate.has_reports
+            for candidate in result.search.candidates
+        ):
             return "without_esef", securities.mark_without_esef(security_id, source.provider, today)
         # Bevestigen kan intussen in een andere transactie zijn uitgevoerd.
         securities.lock_without_reporting_identity(security_id, source.provider)
