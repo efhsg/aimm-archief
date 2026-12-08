@@ -22,11 +22,11 @@ case "$contact" in
     ""|'""'|"''") echo 'AIMM_CONTACT ontbreekt.' >&2; exit 2 ;;
 esac
 [ -n "$eodhd_key" ] || { echo 'EODHD_API_KEY ontbreekt.' >&2; exit 2; }
-EODHD_API_KEY=$eodhd_key
-export EODHD_API_KEY
 
 verify_name=verify-sec-feiten-live
 . "$(dirname "$0")/verify-live-lib.sh"
+EODHD_API_KEY=$eodhd_key
+export EODHD_API_KEY
 
 api_code='
 import json
