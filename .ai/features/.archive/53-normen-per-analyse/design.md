@@ -1,8 +1,8 @@
 # Design normen per analyse
 
-Bij een verschil gaat de spec voor; [ui.md](../../../.claude/rules/ui.md) gaat voor bij tokens, componenten en
+Bij een verschil gaat de spec voor; [ui.md](../../../../.claude/rules/ui.md) gaat voor bij tokens, componenten en
 tekst. Het scherm rekent niets uit. Het toont de normen uit de API naast wat Erwin invoert. Dit bouwt voort op
-[uitgangspunten per analyse](../.archive/36-uitgangspunten-per-analyse/design.md); wat daar staat en hier niet
+[uitgangspunten per analyse](../36-uitgangspunten-per-analyse/design.md); wat daar staat en hier niet
 genoemd wordt, blijft zoals het is. Canvas: *AIMM — Normen per analyse*
 (<https://claude.ai/artifact/9TpQ1GnhDXMVJMnw61XZfE>), vijf artboards; bij verschil gaat dit bestand voor.
 

@@ -6,9 +6,9 @@ variant. Een opgeslagen analyse, en elke variant daarvan, rekent met de normen d
 latere wijziging van de standaard verandert die normen niet. Op het scherm ziet hij met welke normen een uitkomst
 tot stand kwam.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en `coding-standards.md`. Bestaande routes
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en `coding-standards.md`. Bestaande routes
 blijven in gebruik: `PUT beslisprofiel` en het variantverzoek. Er komt geen tweede route voor eigen normen, geen
-nieuwe tabel en geen migratie. Het scherm volgt [ui.md](../../../.claude/rules/ui.md). Ontwerp: [design.md](design.md).
+nieuwe tabel en geen migratie. Het scherm volgt [ui.md](../../../../.claude/rules/ui.md). Ontwerp: [design.md](design.md).
 Ahold Delhaize (`NL0011794037`) is proefgeval.
 
 **Aanleiding** (Erwin, 8 december 2026). Normen zijn nu alleen in Beheer aan te passen. Een variant vult een

@@ -27,7 +27,7 @@ cyclus. Afgeronde fasen en de volledige tekst van oudere items staan in het
 
 Gerangschikt op belang voor de fundamentele analyse van één aandeel. Bij een afhankelijkheid staat vermeld wanneer de bouw kan beginnen.
 
-1. [ ] **53 · Normen per analyse.** Een variant erft de normen en hun herkomst van de ouder. Een wijziging van de standaard kan zo de vergelijking met de ouder niet vertekenen. [Spec](../.ai/features/53-normen-per-analyse/spec.md)
+1. [ ] **53 · Normen per analyse.** Een variant erft de normen en hun herkomst van de ouder. Een wijziging van de standaard kan zo de vergelijking met de ouder niet vertekenen. [Spec](../.ai/features/.archive/53-normen-per-analyse/spec.md)
 2. [ ] **34 · Prompts snoeien.** Laat de kern dividend, beurswaarde en andere rapportinvoer uit het snapshot vullen. Stem de gereviewde spec af op de huidige kasstroomregels en de bugfix voor de aanbeveling. Maak de drie prompts leesbaar in Beheer. [Spec](../.ai/features/34-prompts-snoeien/spec.md)
 3. [ ] **18 · Eén route naar een analyse.** Laat CLI, eerste analyse en formulier dezelfde controle op de slotkoers en de bijbehorende notering gebruiken. [Spec](../.ai/features/18-een-route-naar-analyse/spec.md)
 4. [ ] **04 · Broncontrole-opdracht.** Controleer de bronpost die het oordeel het snelst doet omslaan en neem een onderbouwde correctie over als variant. Werk eerst uit hoe de controle haar bewijs uit het snapshot krijgt. [Spec](../.ai/features/04-broncontrole-opdracht/spec.md)
