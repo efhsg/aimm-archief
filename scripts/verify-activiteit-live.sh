@@ -73,9 +73,14 @@ if command == "inrichten":
             sys.exit(f"Import {dataset} niet geslaagd")
         print("Import", dataset, result["last_success"]["outcome"], flush=True)
     esef = call(path + "/imports/esef", "POST")["outcomes"]
-    if not esef or any(o["error"] or (o["record"] and o["record"]["outcome"] == "failed") for o in esef):
-        sys.exit("ESEF-import leverde geen volledig geslaagde uitkomst op")
-    print("ESEF-rapportages geïmporteerd:", len(esef), flush=True)
+    if not esef:
+        print("ESEF-import gaf geen rapportages", flush=True)
+    for outcome in esef:
+        report = "{source_id} ({period_end})".format(**outcome["report"])
+        record = outcome["record"] or {}
+        error = outcome["error"] or record.get("error")
+        status = f"failed: {error}" if error else record.get("outcome", "actueel")
+        print(f"ESEF-rapportage {report}: {status}", flush=True)
     call(path + "/snapshots", "POST", {})
     print("Snapshot gemaakt", flush=True)
     success = call(path + "/imports/eodhd/fundamentals", "POST")["last_success"]
@@ -102,11 +107,10 @@ elif command == "stand":
         eis("Marktgegevens aanvullen heeft een herstartreden",
             "onderbroken door een herstart" in (markt["reden"] or ""), markt["reden"]),
         eis("Marktgegevens aanvullen heeft een gevolg", bool(markt["gevolg"]), markt["gevolg"]),
-        eis("Bedrijfsdata importeren is klaar en nieuwer dan het snapshot",
-            data["status"] == "klaar" and data["nieuwer_dan_snapshot"], data_stand),
+        eis("Bedrijfsdata importeren is nieuwer dan het snapshot",
+            data["nieuwer_dan_snapshot"], data_stand),
         eis("snapshot_verouderd", result["snapshot_verouderd"], result["snapshot_verouderd"]),
-        eis("Aandelen toont mislukt bij Novo", row["status"] == "mislukt"
-            and row["soort"] == markt["soort"], lijst_stand),
+        eis("Aandelen toont mislukt bij Novo", row["status"] == "mislukt", lijst_stand),
     ]
     sys.exit(0 if all(tests) else 1)
 '

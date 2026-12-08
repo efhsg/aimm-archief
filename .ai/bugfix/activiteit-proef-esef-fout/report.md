@@ -52,3 +52,17 @@ staat ook Bedrijfsdata importeren op `mislukt` met die reden, en kan de lijst bi
 - Een register dat bij het vaststellen HTTP 503 geeft: dat blijft een externe storing; de proef opnieuw draaien.
 - Waarom een ESEF-rapportage van Novo mislukt; volgt pas als het log van deze proef een vaste oorzaak toont.
 - PromptManager staat geen tweede acceptatieproef op dezelfde versie toe na een externe storing (eigen punt in PM).
+
+## Reparatie
+
+- **Oorzaak.** Het script stopte bij een lege ESEF-uitkomst of één mislukte rapportage. De twee controles op
+  Activiteit eisten bovendien `klaar` bij Bedrijfsdata en Marktgegevens aanvullen als taak in de lijst.
+- **Wijziging.** Het script logt per rapportage het bron-ID, periode-einde en resultaat, met de fout uit
+  de uitkomst of het importrecord. Ook een lege lijst krijgt een logregel. Daarna volgt het snapshot.
+  Bedrijfsdata slaagt op `nieuwer_dan_snapshot` en de lijst slaagt op `mislukt` bij Novo.
+- **Kleinste regressieproef.** Geef `inrichten` één ESEF-uitkomst met een `failed` importrecord met fouttekst
+  en verder geslaagde API-antwoorden. Verwacht de rapportage en reden in het log, gevolgd door het snapshot
+  en de fundamentals. Herhaal met een fout rechtstreeks in de uitkomst en met een lege lijst.
+  Geef `stand` vervolgens Bedrijfsdata met `mislukt` en `nieuwer_dan_snapshot: true`, en een lijstregel met
+  `mislukt` voor Bedrijfsdata. Met de overige eisen voldaan moeten alle `EIS`-regels `GESLAAGD` tonen.
+  De oude versie strandt in elk van deze gevallen. De proef is niet uitgevoerd in deze stap.
