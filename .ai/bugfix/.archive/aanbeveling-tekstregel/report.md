@@ -4,7 +4,7 @@
 **Doel:** elk aandeel krijgt een advies met Kwaliteit, Kans en Risico, ongeacht provider of model. Nu mislukt de
 aanbevelingsopdracht op één tekstveld, zonder te zeggen welk veld of welke regel: Ahold Delhaize (run `0cc1c376`,
 8 december 2026, codex gpt-6.1-sol) heeft daardoor geen kwaliteitsoordeel. Apple slaagde met dezelfde code.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); KISS en YAGNI; permanent, generiek (elk aandeel,
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); KISS en YAGNI; permanent, generiek (elk aandeel,
 elke provider) en robuust. Bestaande mechanismen: `SCHEMA` (`application/aanbeveling_prompt.py`), `lees_aanbeveling`
 (`application/aanbeveling_invoer.py`), `recommend` en `_onderbouwingstekst` (`equity_intelligence/api.py`). Geen
 nieuwe herstelbeurt, geen nieuwe status, geen nieuw scherm.
@@ -96,3 +96,53 @@ Erwin opent na de proef het gemelde Ahold-dossier, tab Analyse: Kwaliteit, Kans 
 - `test_modelwitruimte_wordt_genormaliseerd_vastgelegd` geeft één spatie als modelauteur mee en controleert dat
   de door AIMM ingevulde auteur bij het advies wordt opgeslagen. Ruff en mypy zijn geslaagd voor de gewijzigde
   Python-bestanden. Er zijn lokaal geen tests gedraaid.
+
+<!-- promptmanager-loop-run-trace run=377 -->
+### Runspoor looprun #377
+
+Dit runspoor vat het opgeslagen bewijs van looprun #377 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 377
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-377-aanbeveling-tekstregel` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: ‘Koppeling niet aantoonbaar’
+
+#### Release
+
+- Releasecommit: `dcf8f6db167f`
+- Mergecommit: `99aac890e1a3`
+- Gedeployde commit: `99aac890e1a3`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Controles bij de geaccepteerde release: ‘Koppeling niet aantoonbaar’
+- Vastgelegde controlerondes in deze run: 3
+
+#### Hoofdbranch
+
+- Hoofdbranch `429801564fbe` samengevoegd vóór de review: merge `cb4054847391`
+- Controles op het samengevoegde resultaat (item #7065): uitkomst green
+- Hoofdbranch `5635082f5c59` samengevoegd na de acceptatie: merge `dcf8f6db167f`
+- Controles op het samengevoegde resultaat (item #7072): overgenomen van item #7065, de hoofdbranch bracht alleen Markdown
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `1707fdf05f60`, spec `73cb12cfc5e0`, bevindingen: 1
+  - hoog: Een verder geldig provideradvies met één spatie als schema-geldige auteurswaarde hoort met de door AIMM ingevulde auteur te worden opgeslagen, maar in de nagebootste opdracht bereikt de startparser de opslag met Kwaliteit, Kans en Risico en stopt de reparatie vóór opslag met 'auteur: tekst is leeg'.
+  - Tegelijk met de controles (item #7057): controles green in 154 s, review in 194 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `14ff1ba31af2`, spec `73cb12cfc5e0`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #7065): controles green in 69 s, review in 54 s
+
+#### Acceptatieproeven
+
+- Versie `cb4054847391`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-08 22:53:20: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
