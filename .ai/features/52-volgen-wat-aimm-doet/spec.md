@@ -69,8 +69,9 @@ design.md, met de in resultaat 1 beschreven tekst voor een mislukte leesactie.
 - Geen nieuwe tabel of migratie; geen leveranciers- of modelrequest in de leesroutes.
 - Herstelredenen, meldingen en bestaande startroutes blijven gelijk, met één uitzondering op de startvoorwaarde.
   De bestaande startroute voor de eerste analyse laat een herpoging toe als een herstart de opdracht onderbrak en
-  er alleen tussenruns van die opdracht zijn opgeslagen. Een afgeronde eerste analyse blijft beschermd tegen
-  opnieuw starten.
+  er alleen tussenruns van die opdracht zijn opgeslagen. Voor runs van vóór deze release mag de startroute een
+  herpoging weigeren als de opgeslagen gegevens onvoldoende bewijs bevatten dat die runs tussenruns van de
+  onderbroken opdracht zijn. Een afgeronde eerste analyse blijft beschermd tegen opnieuw starten.
 
 ## Buiten deze opdracht
 
