@@ -70,3 +70,24 @@ interval" bij zoekinterval −3,0% tot 6,0%.
 
 - Het kwaliteitsoordeel tegen de vrije kasstroom (eigen bugfix `kwaliteit-tegen-gerealiseerde-fcf`).
 - Afgekapte toelichtingen op p. 5 en bedragen tot op de cent: todo-item.
+
+## Reparatie
+
+De curve las de verkoopmaatstaf en de netto brug uit `waarderingsbasis`. Zonder dat veld
+brak de berekening af, ook als de run de benodigde horizonbrug en verkoopaanname al had.
+De omgekeerde toets liet de richting weg wanneer het rooster geen oplossing opleverde.
+
+Rekenversie 16 leidt met `multiplebasis` de verkoopmaatstaf van Basis en de netto brug
+per gewogen scenario af. De curve gebruikt de EV/EBITDA bij P0 en de historische band
+uit de run, of de huidige multiple uit de P/FCFE-toets. Bij een vaste verkoopprijs blijft
+de bestaande reden gelden. `schema8` gebruikt de curvepunten bij een gelijke verkoopsoort
+voor alle gewogen scenario's en vergelijkt de opgeslagen grondslag alleen als het oude
+invoerveld aanwezig is. Bestaande invoer met dat veld blijft geldig. De omgekeerde toets
+gebruikt de twee al berekende grenswaarden van V0 en vermeldt bij stijgende V0 of de
+ingeprijsde groei boven of onder het zoekinterval ligt. De groeiwaarde blijft leeg.
+
+`test_waarderingscurve_bewaart_irr_of_reden_per_punt` controleert de EV/EBITDA-punten,
+de huidige multiple en de historische band zonder `waarderingsbasis`, plus de reden bij
+een vaste verkoopprijs. `test_rapport_toont_curve_uit_de_run` controleert de curve op p. 1
+en p. 3 voor EV/EBITDA en P/FCFE. `test_omgekeerde_toets_varieert_omzet_en_herinvestering`
+controleert beide richtingen bij stijgende V0 en de algemene reden bij dalende V0.

@@ -80,6 +80,21 @@ def test_rapport_behoudt_verkoop_zonder_multiple(economisch: bool) -> None:
     assert pdf.startswith(b"%PDF-") and pdf == render(schema8(invoer))
 
 
+@pytest.mark.parametrize(
+    ("verkoopmaatstaf", "naam", "model"),
+    [("ev_ebitda", "EV/EBITDA", 6), ("p_fcfe", "koers/FCFE", 10)],
+)
+def test_rapport_toont_curve_uit_de_run(
+    verkoopmaatstaf: Literal["ev_ebitda", "p_fcfe"], naam: str, model: int
+) -> None:
+    data = schema8(rapportinvoer(run_document(verkoopmaatstaf=verkoopmaatstaf)))
+    omslag = data["cover"]["omslag"]
+    curve = data["confidence_page"]["valuation_view"]["curve"]
+    assert curve["points"]
+    assert omslag["metric"] == curve["metric_label"] == naam
+    assert omslag["model"] == curve["multiple"]["model"] == model
+
+
 @pytest.mark.parametrize("buffer", ["0", "1000"])
 def test_rapport_komt_met_lange_lacunes_en_toont_blokkadestatus(buffer: str) -> None:
     reden = "Schuldverval is onzeker; de analist gebruikt een expliciete aanname. " * 20
@@ -327,7 +342,7 @@ def _basislijnrun() -> tuple[Any, Any]:
 
 def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path: Path) -> None:
     env, run = _basislijnrun()
-    assert run.calculation_version == 15
+    assert run.calculation_version == 16
     toets = cast(dict[str, Any], run.uitvoer["kasbrugtoets"])
     assert toets["basis_j1"] == pytest.approx(Decimal(1987000000), rel=Decimal(".005"))
     assert toets["gerealiseerd"]["waarde"] == 2220000000

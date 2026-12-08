@@ -135,12 +135,6 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
         "aanvullend": {
             "historie": historie or [],
             "gevoeligheden": [gevoeligheid, blokkade],
-            "waarderingsbasis": {
-                "maatstaf_op_h": D(10),
-                "netto_brug_op_h": {
-                    rol: D(0) for rol in ("negatief", "bescheiden tegenvaller", "basis", "positief")
-                },
-            },
             "uitkeringen": {
                 "dividend": _bron(3),
                 "inkoop": _bron(500),

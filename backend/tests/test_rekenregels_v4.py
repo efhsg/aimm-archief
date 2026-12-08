@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import cast
 
 import pytest
-from test_analytics import _invoer, _met_verkoop, _verkoop
+from test_analytics import _ev_invoer, _invoer, _met_verkoop, _verkoop
 
 from aimm.analytics._run_input import document_van
 from aimm.analytics.api import bereken
@@ -107,34 +107,57 @@ def test_alternatieven_volgen_koersdatum_en_aantoonbare_looptijd() -> None:
 
 
 def test_waarderingscurve_bewaart_irr_of_reden_per_punt() -> None:
-    invoer = replace(_met_verkoop(_invoer(), _verkoop("100")), p0=D(100))
-    grondslag: Document = {
-        "maatstaf_op_h": 10,
-        "netto_brug_op_h": {s.rol: -100 for s in invoer.scenarios},
-        "maatstaf_nu": 100,
-        "netto_brug_nu": 0,
+    invoer = _ev_invoer()
+    jaar: Document = {
+        "jaar": "2025",
+        "begin": "2025-01-01",
+        "einde": "2025-12-31",
+        "koers": {"slotkoers": 10},
+        "waarden": {
+            "aandelen_uitstaand": 10,
+            "bruto_schuld_totaal": 0,
+            "liquide_middelen": 0,
+            "kortlopende_beleggingen": 0,
+            "minderheidsbelangen": 0,
+            "bedrijfsresultaat_ifrs": 100,
+            "afschrijvingen_amortisatie": 0,
+        },
     }
     opgelost: Document = {
-        "waarden": {**document_van(invoer), "houdgrens": D(".05")},
+        "waarden": {**document_van(invoer), "houdgrens": None},
         "snapshot_peildatum": _DAY.isoformat(),
         "herkomst": {"p0": {}},
-        "aanvullend": {"historie": [], "waarderingsbasis": grondslag},
+        "aanvullend": {"historie": [jaar]},
     }
-    uitvoer = cast(Document, bereken_run(invoer, opgelost)["waardering"])
-    curve = cast(Document, uitvoer["curve"])
+    uitvoer = bereken_run(invoer, opgelost)
+    curve = cast(Document, cast(Document, uitvoer["waardering"])["curve"])
+    ankers = cast(Document, curve["ankers"])
+    assert cast(Document, ankers["model"])["waarde"] == 6
+    assert cast(Document, ankers["nu"])["waarde"] == 4
+    band = cast(Document, curve["historische_band"])
+    assert band["laag"] == band["hoog"] == 1
     punten = cast(list[Document], curve["punten"])
     irr = {punt["multiple"]: cast(Document, punt["irr"]) for punt in punten}
-    assert irr[20] == {"waarde": 0, "status": "bruikbaar", "redenen": []}
-    assert irr[15] == {"waarde": D("-.5"), "status": "bruikbaar", "redenen": []}
+    assert irr[D("6.6")] == {"waarde": 0, "status": "bruikbaar", "redenen": []}
+    assert irr[D("4.5")] == {
+        "waarde": pytest.approx(D("-.525")),
+        "status": "bruikbaar",
+        "redenen": [],
+    }
     assert irr[1] == {
         "waarde": None,
         "status": "onbeschikbaar",
         "redenen": ["De geschaalde verkoopprijs is negatief."],
     }
-    grondslag.pop("netto_brug_op_h")
-    uitvoer = cast(Document, bereken_run(invoer, opgelost)["waardering"])
-    curve = cast(Document, uitvoer["curve"])
-    assert curve["punten"] == [] and curve["status"] == "niet van toepassing" and curve["redenen"]
+    vast = _met_verkoop(invoer, _verkoop("100"))
+    opgelost["waarden"] = {**document_van(vast), "houdgrens": None}
+    waardering = cast(Document, bereken_run(vast, opgelost)["waardering"])
+    assert waardering["curve"] == {
+        "waarde": None,
+        "status": "niet van toepassing",
+        "redenen": ["Een positieve verkoopmaatstaf en netto brug per scenario zijn vereist."],
+        "punten": [],
+    }
 
 
 def test_historie_met_nul_en_totaalverlies() -> None:

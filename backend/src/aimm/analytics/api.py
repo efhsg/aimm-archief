@@ -87,7 +87,7 @@ __all__ = (
     "weeg_licht",
 )
 
-CALCULATION_VERSION = 15
+CALCULATION_VERSION = 16
 CONTRACTVERSIE = "3.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
@@ -645,14 +645,14 @@ def _omgekeerde_toets(invoer: Invoer, basis: Scenario, k_e: Decimal) -> Omgekeer
         terugrekening = controle("V0 bij opgeloste groei", invoer.p0, v0, "bedrag per aandeel")
         return _Punt(groei, v0 - invoer.p0, pad, terugrekening)
 
-    oplossingen = _roosteroplossingen(interval, punt)
+    oplossingen, laag, hoog = _roosteroplossingen(interval, punt)
 
     if not oplossingen:
         return OmgekeerdeToets(
             interval=interval,
             vaste_invoer=_zonder_voorbehouden(invoer),
             aantal_oplossingen=0,
-            omzetgroei=Maat(None, "onbeschikbaar", ("geen oplossing in het interval",)),
+            omzetgroei=_groei_buiten_interval(laag, hoog, invoer.p0),
             terugrekening=None,
         )
     gevonden = sorted(oplossingen)
@@ -687,6 +687,22 @@ class _Punt:
         return self.terugrekening is not None and self.terugrekening.status == "geslaagd"
 
 
+def _groei_buiten_interval(laag: _Punt, hoog: _Punt, p0: Decimal) -> Maat:
+    v0_laag = laag.terugrekening.berekend if laag.terugrekening is not None else None
+    v0_hoog = hoog.terugrekening.berekend if hoog.terugrekening is not None else None
+    if v0_laag is None or v0_hoog is None or v0_laag >= v0_hoog:
+        return GEEN_OPLOSSING
+    if v0_hoog < p0:
+        grens, richting = hoog.groei, "boven"
+    elif v0_laag > p0:
+        grens, richting = laag.groei, "onder"
+    else:
+        return GEEN_OPLOSSING
+    percentage = f"{grens:.1%}".replace(".", ",").replace("-", "\N{MINUS SIGN}")
+    reden = f"ingeprijsde groei {richting} {percentage} p.j. ({richting}grens zoekinterval)"
+    return Maat(None, "onbeschikbaar", (reden,))
+
+
 def _tekenwissel(laag: _Punt, hoog: _Punt) -> bool:
     """A.11: beide eindfasen geldig en V0 - P0 wisselt strikt van teken."""
     if not laag.verschil or not hoog.verschil:
@@ -717,7 +733,7 @@ def _halveer(laag: _Punt, hoog: _Punt, punt: Callable[[Decimal], _Punt]) -> _Pun
 
 def _roosteroplossingen(
     interval: GroeiInterval, punt: Callable[[Decimal], _Punt], *, open_grens: _Punt | None = None
-) -> dict[Decimal, _Punt]:
+) -> tuple[dict[Decimal, _Punt], _Punt, _Punt]:
     rooster = [open_grens] if open_grens is not None else []
     waarde = interval.ondergrens
     while waarde < interval.bovengrens:
@@ -733,7 +749,7 @@ def _roosteroplossingen(
             kandidaat = _halveer(laag, hoog, punt)
             if kandidaat is not None and kandidaat.bevestigd:
                 oplossingen[kandidaat.groei] = kandidaat
-    return oplossingen
+    return oplossingen, rooster[0], rooster[-1]
 
 
 def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
@@ -775,7 +791,7 @@ def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
     # Bij een geldige eindfase gaat K(q) naar +oneindig wanneer k_e van boven naar g gaat.
     # Gebruik alleen dat teken voor de halvering: op g zelf bestaat geen waardering.
     open_grens = _Punt(groei, EEN, (), None) if interval.ondergrens <= groei else None
-    oplossingen = _roosteroplossingen(interval, punt, open_grens=open_grens)
+    oplossingen, _, _ = _roosteroplossingen(interval, punt, open_grens=open_grens)
     if not oplossingen:
         return GEEN_OPLOSSING
     beste = min(oplossingen.values(), key=lambda p: abs(p.verschil or NUL))
