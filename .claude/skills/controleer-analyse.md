@@ -47,13 +47,18 @@ van het rapport; toets aan primaire bronnen en aan je eigen narekening.
   - alle aandelen: `get_fundamentals_data` (jaarrekening, `outstandingShares`, `General.CIK`),
     `get_historical_stock_prices`; controleer bij bruto schuld of `shortLongTermDebtTotal` de leases bevat;
   - rf op de peildatum: de 10-jaars staatsrente in de rekenvaluta. USD: `get_ust_yield_rates` (de laatste dag
-    staat aan het eind: `offset = total − 14`); EUR: de ECB-rendementscurve (AAA, 10 jaar); andere valuta: de
+    staat aan het eind: `offset = total − 14`); EUR: de ECB-rendementscurve (AAA, 10 jaar;
+    `data-api.ecb.europa.eu`, reeks `YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y`, csvdata); andere valuta: de
     centrale bank of het statistiekbureau van het land, via WebFetch;
   - wisselkoers bij een rekenvaluta die afwijkt van de koersvaluta: `get_historical_stock_prices` op het valutapaar
     (bijvoorbeeld `DKKUSD.FOREX`) op de koersdatum;
-  - ERP en bèta: de bron die de run noemt (`aannameredenen`, snapshotherkomst); buiten EUR Damodarans landentabel
-    (`ctryprem.html`) en `Betas.html`, voor EUR de ValueTrust European Capital Market Study; toets editie en datum;
-  - EU/EER: het ESEF-jaarverslag (filings.xbrl.org) of het jaarverslag op de IR-site, via WebFetch.
+  - rf, ERP en bèta: toets aan de bron die de run noemt (`aannameredenen`, snapshotherkomst), met editie en datum.
+    Noemt de run geen bron, of komen ze uit verschillende studies, dan is de maatstaf: buiten EUR Damodarans
+    landentabel (`ctryprem.html`) en `Betas.html`; voor EUR de ValueTrust European Capital Market Study
+    (`value-trust.com/images/valuetrust/<yyyymmdd>_European_Capital_Market_Study_Website.pdf`; downloaden en
+    `pdftotext`, WebFetch leest het niet);
+  - EU/EER: het ESEF-jaarverslag (filings.xbrl.org) of het jaarverslag op de IR-site. Alleen de hoofdstaten zijn
+    getagd; schuld, aandelenstand en afschrijvingen zoek je op hun tekst in de xhtml.
   Bewaar grote antwoorden (`get_fundamentals_data` circa 1 MB, nieuws) in een bestand en lees ze met een script.
   Rechtstreeks SEC EDGAR vraagt een contactadres in de User-Agent; gebruik dan de EODHD-route.
 - **Bekende punten:** zoek met `grep -i` op ticker, naam, regio, bron (ESEF, SEC, EODHD) en de geraakte begrippen
@@ -88,7 +93,8 @@ van het rapport; toets aan primaire bronnen en aan je eigen narekening.
      (EBIT + afschrijvingen van het laatste boekjaar); vergelijk met `multiples.bij_p0`;
    - kₑ uit rf + bèta × ERP; vergelijk met `eigenvermogenskosten`;
    - koopgrens = Σ gewicht × koopgrens per scenario; de gewogen IRR is de IRR van de gewogen kasstromen, dus niet
-     het gewogen gemiddelde van de scenario-IRR's;
+     het gewogen gemiddelde van de scenario-IRR's; geeft de run geen jaarlijkse uitkeringen per scenario, benader
+     dan met een vlakke uitkering en zeg dat;
    - samenhang: koopgrens < P0 precies als de gewogen IRR < q; houdprijs tussen koopgrens en P0 precies bij
      VERKOPEN.
    Verschilt een getal meer dan 1%, zoek de oorzaak.
