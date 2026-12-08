@@ -57,3 +57,18 @@ bedrijf.
   oude runs en rapporten gelijk blijven.
 - De waarderingscurve en de impliciete groei (eigen bugfix `waarderingscurve-uit-de-run`).
 - Afgekapte toelichtingen op p. 5 en bedragen tot op de cent: todo-item.
+
+## Reparatie
+
+De adviesprompt vroeg om het eigen bedrijfscijfer in F en verbood de al opgenomen realisatie uit de kasbrug
+als noemer. Daardoor meldde de schrijver bij Apple een ontbrekende kasstroom.
+
+De prompt gebruikt voor Kwaliteit, Kans en Risico de opgeslagen `M.kasbrugtoets.gerealiseerd` als enige noemer,
+met boekjaar, valuta en definitie. Een eigen bedrijfscijfer dient alleen ter vergelijking. Als de realisatie
+onbruikbaar is of de kasbrugtoets ontbreekt, laat de prompt de beperking benoemen met de opgeslagen reden
+indien beschikbaar. De samenstelling van de promptgegevens is gelijk gebleven.
+
+De bestaande test van de adviesbeurt controleert nu ook een run zonder eigen bedrijfscijfer. Zij vereist de
+opgeslagen realisatie als enige noemer, één vermelding van het bedrag en afwezigheid van het oude verbod.
+De test voor ontbrekende beoordelingsinvoer controleert de opgeslagen reden en een lege waarde bij een
+onbruikbare realisatie, plus de invoer voor een run zonder kasbrugtoets.
