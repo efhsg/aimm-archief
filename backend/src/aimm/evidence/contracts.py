@@ -1305,6 +1305,12 @@ class FiscalPeriod:
 # Onafhankelijke bronsoorten (besluit 9); twee ESEF-filings zijn één bronsoort, net als
 # waarden uit verschillende documenten.
 SourceKind = Literal["esef", "sec", "eodhd", "document"]
+SOURCE_NAMES: Mapping[SourceKind, str] = {
+    "esef": "ESEF",
+    "sec": "SEC",
+    "eodhd": "EODHD",
+    "document": "document",
+}
 # De bronsoorten waarvan een handmatige waarneming een waarde kan betwisten.
 DisputableSource = Literal["esef", "eodhd"]
 # `leidend` (bronregel esef-leidend-3): één bronsoort telt automatisch, zonder keuze: een

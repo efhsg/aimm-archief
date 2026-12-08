@@ -22,7 +22,7 @@ POSTEN = (
 )
 STAP = Decimal("0.0001")  # 0,01 procentpunt
 STAPPEN = 5000  # tot ±50%
-_BRONNAAM = {"esef": "ESEF", "eodhd": "EODHD", "document": "document"}
+_BRONNAAM = {"esef": "ESEF", "sec": "SEC", "eodhd": "EODHD", "document": "document"}
 
 
 def _waarde(invoer: Invoer, pad: str) -> Decimal | None:

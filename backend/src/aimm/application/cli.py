@@ -42,6 +42,7 @@ from aimm.equity_intelligence.contracts import AanbevelingInput, InvalidNoteErro
 from aimm.evidence.api import EodhdPort, ReportingSource, concepts, find_reporting_identity
 from aimm.evidence.contracts import (
     DATASETS,
+    SOURCE_NAMES,
     SOURCE_RULE,
     Choice,
     ChoiceInput,
@@ -227,7 +228,7 @@ def _choice_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]
         metavar="label",
         help="label uit de kalender; bij een stand de periode waarvan het einde de datum is",
     )
-    record.add_argument("--bron", required=True, type=_source, metavar="esef|eodhd|document")
+    record.add_argument("--bron", required=True, type=_source, metavar="|".join(SOURCE_NAMES))
     record.add_argument(
         "--oorsprong",
         metavar="id",
@@ -274,10 +275,12 @@ def _snapshot_parser(commands: argparse._SubParsersAction[argparse.ArgumentParse
 
 
 def _source(value: str) -> SourceKind:
-    for source in ("esef", "eodhd", "document"):
+    for source in SOURCE_NAMES:
         if source == value:
             return source
-    raise argparse.ArgumentTypeError(f"onbekende bron {value!r}; verwacht esef, eodhd of document")
+    raise argparse.ArgumentTypeError(
+        f"onbekende bron {value!r}; verwacht {', '.join(SOURCE_NAMES)}"
+    )
 
 
 def _disputable(value: str) -> DisputableSource:
@@ -628,8 +631,12 @@ def _missing(sources: tuple[str, ...]) -> list[str]:
     ]
 
 
-_ORIGIN = {"esef": "filing", "eodhd": "levering", "document": "waarneming"}
-_SOURCE_NAME = {"esef": "ESEF", "eodhd": "EODHD", "document": "document"}
+_ORIGIN: dict[SourceKind, str] = {
+    "esef": "filing",
+    "sec": "10-K",
+    "eodhd": "levering",
+    "document": "waarneming",
+}
 
 
 def _source_line(value: SourceValue) -> str:
@@ -667,7 +674,7 @@ def _confirmation_line(item: Confirmation, row: OverviewRow | None) -> str:
     if item.status == "afgeleid":
         return f"{line} — 0, niet gemeld: volgt uit het jaar en de andere kwartalen"
     if row is not None and row.automatic:
-        return f"{line} — {_SOURCE_NAME[item.values[0].source]} telt automatisch, zonder keuze"
+        return f"{line} — {SOURCE_NAMES[item.values[0].source]} telt automatisch, zonder keuze"
     return line
 
 
