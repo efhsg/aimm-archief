@@ -464,7 +464,9 @@ async function listingChoice(page) {
         await releaseAsml.promise;
         asmlImporting = false;
       }
-      if (part === "sec") return route.fulfill({ json: { status: null, message: "geen CIK" } });
+      if (part === "sec") return route.fulfill({ json: id === asmlId
+        ? { status: status(part, id), message: "geen 10-K" }
+        : { status: null, message: "geen CIK" } });
       if (part === "esef") return route.fulfill({ json: { message: null, outcomes: [{
         report: { source_id: "1", period_end: today, registered_at: now, location: "https://example.test/1",
           data_location: null, error_count: null },
@@ -677,6 +679,15 @@ async function listingChoice(page) {
     await expect.poll(() => microsoftImports, timeout).toEqual([...datasets, "sec", "markt"]);
     await expect(microsoftSetup.locator("#setup-step-3")).toContainText("nu", timeout);
     await expect.poll(() => asmlImports, timeout).toEqual([...datasets, "sec", "esef", "markt"]);
+    await page.getByRole("navigation", { name: "Onderdelen van het dossier" })
+      .getByRole("link", { name: /^Bedrijfsdata/ }).click();
+    const companyData = page.getByRole("region", { name: "Bedrijfsdata", exact: true });
+    const requested = [...datasets, "sec", "esef", "markt"];
+    await companyData.getByRole("button", { name: "Alle bedrijfsdata importeren" }).click();
+    await expect.poll(() => asmlImports, timeout).toEqual([...requested, ...requested]);
+    await expect(companyData.getByText("Afgehandeld: 7 van 7", { exact: true })).toBeVisible(timeout);
+    await expect(companyData.getByText("overgeslagen · geen 10-K", { exact: true })).toBeVisible(timeout);
+    await expect(companyData.getByText("De afgesproken import is afgerond.", { exact: true })).toBeVisible(timeout);
     console.log("GESLAAGD ASML en Microsoft: Microsoft wacht tijdens ASML ESEF en importeert daarna automatisch zonder ESEF");
   } finally {
     releaseAsml.resolve();

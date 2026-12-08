@@ -242,7 +242,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const [marketError, setMarketError] = useState<string | null>(null);
   const [results, setResults] = useState<Partial<Record<Part, Result>>>({});
   const [busy, setBusy] = useState(false);
-  const [handled, setHandled] = useState<number | null>(null);
+  const [progress, setProgress] = useState<{ parts: readonly Part[]; handled: number } | null>(null);
   // Het laatst gestarte verzoek van buiten; een nieuwer verzoek wacht tot het kan starten.
   const [started, setStarted] = useState(0);
   const waiting = start !== null && start.seq !== started;
@@ -394,7 +394,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     if (request) setStarted(request.seq);
     const wait = request?.retryOnBusy ? new AbortController() : null;
     importWait.current = wait;
-    setBusy(true); setError(null); setHandled(0);
+    setBusy(true); setError(null); setProgress({ parts, handled: 0 });
     const initial = Object.fromEntries(PARTS.map((p) => [p, parts.includes(p)
       ? { outcome: "niet uitgevoerd" as const } : results[p]]));
     setResults(initial);
@@ -405,7 +405,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
         const reason = blocked(part, parts.length === 1);
         if (reason) {
           setResults((old) => ({ ...old, [part]: { outcome: "geblokkeerd", reason } }));
-          setHandled(++count); continue;
+          setProgress({ parts, handled: ++count }); continue;
         }
         const showWaiting = () => setResults((old) => old[part]?.outcome === "Wacht op importslot"
           ? old : { ...old, [part]: { outcome: "Wacht op importslot" } });
@@ -454,7 +454,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
                 ? "actueel" : "geslaagd", reason: failed ? status.last_failure?.error ?? undefined : undefined };
           }
           setResults((old) => ({ ...old, [part]: result }));
-          setHandled(++count);
+          setProgress({ parts, handled: ++count });
           // De import staat vast; andere kaarten lezen opnieuw, ook als de statuslezing hierna faalt.
           callbacks.current.onChanged?.();
         } catch (failure) {
@@ -467,7 +467,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           const failed: Result = { outcome: uncertain ? "Uitkomst onbekend" : "mislukt",
             reason: errorMessage(failure), needsRead: uncertain || (failure instanceof ApiError && failure.status === 409) };
           setResults((old) => ({ ...old, [part]: failed }));
-          setHandled(++count);
+          setProgress({ parts, handled: ++count });
           if (uncertain) { await reread(part); break; }
           if (failure instanceof ApiError && [404, 409].includes(failure.status ?? 0)) break;
           // Onafhankelijke leveranciersfouten houden andere onderdelen niet tegen.
@@ -491,7 +491,8 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const retry = PARTS.filter((p) => results[p] &&
     ["mislukt", "deels mislukt", "geblokkeerd"].includes(results[p]!.outcome) &&
     !results[p]?.needsRead && !blocked(p));
-  const complete = PARTS.every((p) => ["geslaagd", "actueel"].includes(results[p]?.outcome ?? ""));
+  const complete = progress?.parts.every((p) =>
+    ["geslaagd", "actueel", "overgeslagen"].includes(results[p]?.outcome ?? ""));
   const allBlocked = PARTS.every((p) => !!blocked(p));
   // De laadregel: tijdens een (her)lezing en na een leesfout toont de tabel geen opgeslagen stand,
   // alleen de datasets met hun handelingen en de uitkomsten van deze sessie.
@@ -509,12 +510,11 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
       {!local && !error && <Loading>Bedrijfsdata laden…</Loading>}
       {error && <p role="alert">{error}</p>}
       {local && allBlocked && <p>Bevestig eerst een bronidentifier; voor EODHD is ook de API-sleutel nodig.</p>}
-      {/* Alleen na een import in deze sessie: de samenvatting, letterlijk zoals voorheen. */}
-      {handled !== null && <p role="status">Afgehandeld: {handled} van 6</p>}
-      {!busy && handled !== null && <p>{complete ? "De afgesproken import is afgerond." :
+      {progress && <p role="status">Afgehandeld: {progress.handled} van {progress.parts.length}</p>}
+      {!busy && progress && <p>{complete ? "De afgesproken import is afgerond." :
         "De import is niet volledig afgerond; bekijk de uitkomsten per onderdeel."}</p>}
-      {!busy && handled !== null && <p aria-label="Samenvatting import">
-        {PARTS.map((part) => `${part === "esef" ? "ESEF" : part}: ${results[part]?.outcome ?? "niet uitgevoerd"}`).join(" · ")}
+      {!busy && progress && <p aria-label="Samenvatting import">
+        {progress.parts.map((part) => `${part === "esef" ? "ESEF" : part}: ${results[part]?.outcome ?? "niet uitgevoerd"}`).join(" · ")}
       </p>}
       {retry.length > 0 && <button disabled={busy} onClick={() => void run(retry)}>
         Mislukte onderdelen opnieuw proberen: {retry.join(", ")}</button>}

@@ -13,7 +13,15 @@ from test_bevestiging_http_integration import _choice, _value
 from test_evidence_integration import FakeEodhd, _security
 from test_evidence_normalization import fundamentals_payload
 from test_import_http_integration import _SECRET, client
-from test_sec_feiten import ACCESSION, PRETAX, companyfacts, fact
+from test_sec_feiten import (
+    ACCESSION,
+    LEASE_SCHEDULE,
+    PRETAX,
+    PREVIOUS_ACCESSION,
+    companyfacts,
+    fact,
+    previous_fact,
+)
 
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
@@ -65,9 +73,11 @@ def _rows(body: dict[str, Any]) -> dict[str, Any]:
     return {row["concept"]: row for row in body["rows"] if row["period_label"] == "2025"}
 
 
+@pytest.mark.parametrize("use_schedule", [False, True], ids=["jaaraflossing", "vorige-10k"])
 def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — één dossier door de hele keten
     dossier: tuple[Runtime, FakeEodhd],
     monkeypatch: pytest.MonkeyPatch,
+    use_schedule: bool,
 ) -> None:
     runtime, eodhd = dossier
     http = client(runtime)
@@ -118,12 +128,16 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
     } == _EXPECTED.keys()
 
     calls = []
+    lease_facts = {LEASE_SCHEDULE: [previous_fact(345_000_000)]}
+    if use_schedule:
+        lease_facts["FinanceLeaseLiability"] = [fact(800_000_000)]
+    else:
+        lease_facts["FinanceLeasePrincipalPayments"] = [fact(345_000_000, start="2025-01-01")]
     payload = companyfacts(**{
         PRETAX: [fact(4_264_000_000, start="2025-01-01")],
         "MinorityInterest": [fact(17_000_000)],
-        "FinanceLeasePrincipalPayments": [fact(345_000_000, start="2025-01-01")],
         "InventoryNet": [fact(360, end="2024-12-31")],
-    })  # fmt: skip
+    }, **lease_facts)  # fmt: skip
     active = 0
     original = runtime.evidence
 
@@ -161,7 +175,10 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
             Decimal(amount),
             "USD",
         )
-        assert f"10-K {ACCESSION}" in value["source_path"]
+        report_id = (
+            PREVIOUS_ACCESSION if use_schedule and concept == "leasebetalingen" else ACCESSION
+        )
+        assert f"10-K {report_id}" in value["source_path"]
     row_2024 = next(
         row
         for row in confirmed["rows"]
@@ -174,6 +191,17 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
     assert all(
         row["status"] == "beschikbaar" for row in after["completeness"] if row["obligation"] == "V"
     )
+    for concept in ("leasebetalingen", "leaseaflossingen"):
+        (lease,) = [
+            row
+            for row in after["values"]
+            if row["concept"] == concept and (row["period"] or {}).get("label") == "2025"
+        ]
+        (source,) = lease["sources"]
+        assert (Decimal(lease["value"]), source["source"]) == (Decimal(345_000_000), "sec")
+        if use_schedule:
+            assert f"10-K {PREVIOUS_ACCESSION} · us-gaap:{LEASE_SCHEDULE}" in source["source_path"]
+            assert "toen geplande betalingen" in source["source_path"]
     assert after["calculation_currency"] == before["calculation_currency"]
     assert after == http.get(f"{base}/snapshots/{after['id']}").json()
     assert before == http.get(f"{base}/snapshots/{before['id']}").json()

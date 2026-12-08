@@ -530,6 +530,14 @@ class TaxonomyMapping:
     combination: Combination = "een"
 
 
+_SEC_LEASES = ("leasebetalingen", "leaseaflossingen")
+_SEC_LEASE_PRINCIPAL = TaxonomyMapping(
+    "leasebetalingen", ("FinanceLeasePrincipalPayments",), "stroom"
+)
+_SEC_LEASE_SCHEDULE = TaxonomyMapping(
+    "leasebetalingen", ("FinanceLeaseLiabilityPaymentsDueNextTwelveMonths",), "stand"
+)
+
 # SEC Company Facts bevat standaardtaxonomie-feiten op ondernemingsniveau. Voor de
 # afwezigheidsproef tellen ook ongemapte tags van de geselecteerde 10-K.
 _SEC_MAPPINGS = (
@@ -542,8 +550,8 @@ _SEC_MAPPINGS = (
         "stroom",
     ),
     TaxonomyMapping("minderheidsbelangen", ("MinorityInterest",), "stand"),
-    TaxonomyMapping("leasebetalingen", ("FinanceLeasePrincipalPayments",), "stroom"),
-    TaxonomyMapping("leaseaflossingen", ("FinanceLeasePrincipalPayments",), "stroom"),
+    _SEC_LEASE_PRINCIPAL,
+    replace(_SEC_LEASE_PRINCIPAL, concept="leaseaflossingen"),
     TaxonomyMapping("voorraden", ("InventoryNet",), "stand"),
     TaxonomyMapping(
         "kortlopende_beleggingen", ("ShortTermInvestments", "MarketableSecuritiesCurrent"), "stand"
@@ -615,6 +623,53 @@ def sec_filings(payload_text: str) -> dict[tuple[date, str], list[_SecFact]]:
     return filings
 
 
+def _sec_filing(
+    filings: dict[tuple[date, str], list[_SecFact]],
+    end: date,
+    *,
+    filed_before: date | None = None,
+) -> tuple[str, list[_SecFact], list[_SecFact]] | None:
+    for (filed, accession), facts in sorted(filings.items(), reverse=True):
+        if filed_before is not None and filed >= filed_before:
+            continue
+        annual = [
+            fact for fact in facts if fact.annual and abs((fact.end - end).days) <= _SEC_END_DAYS
+        ]
+        if annual:
+            return accession, facts, annual
+    return None
+
+
+def _sec_lease_schedule(
+    filings: dict[tuple[date, str], list[_SecFact]],
+    year: FiscalPeriod,
+    eodhd_end: date,
+    currency: str | None,
+) -> tuple[str, tuple[_SecFact, Decimal]] | None:
+    # Het begin van het doeljaar volgt op de vorige balansdatum. De jaarduur sluit
+    # een overgeslagen boekjaar in de EODHD-kalender uit.
+    if year.start == date.min or (year.end - year.start).days + 1 not in _SEC_YEAR_DAYS:
+        return None
+    previous_end = year.start - timedelta(days=1)
+    # De vorige 10-K was beschikbaar vóór het doeleinde, ook bij een 52/53-wekenjaar.
+    # Zo kan een vergelijkend feit uit de 10-K van het doeljaar haar niet vervangen.
+    previous = _sec_filing(
+        filings, previous_end, filed_before=eodhd_end - timedelta(days=_SEC_END_DAYS)
+    )
+    if previous is None:
+        return None
+    accession, _, annual = previous
+    tag = _SEC_LEASE_SCHEDULE.sources[0]
+    match = _sec_amount(
+        _SEC_LEASE_SCHEDULE,
+        {tag: [fact for fact in annual if fact.tag == tag]},
+        previous_end,
+        currency,
+        lease=True,
+    )
+    return None if match is None else (accession, match)
+
+
 def sec_financials(
     filings: dict[tuple[date, str], list[_SecFact]],
     year: FiscalPeriod,
@@ -622,32 +677,39 @@ def sec_financials(
     currency: str | None,
 ) -> tuple[FinancialObservation, ...]:
     """Waarnemingen uit de nieuwste 10-K met jaarfeiten rond de EODHD-jaardatum."""
-    for (_, filing_id), facts in sorted(filings.items(), reverse=True):
-        annual = [
-            fact
-            for fact in facts
-            if fact.annual and abs((fact.end - eodhd_end).days) <= _SEC_END_DAYS
-        ]
-        if annual:
-            accession = filing_id
-            break
-    else:
+    filing = _sec_filing(filings, eodhd_end)
+    if filing is None:
         return ()
-
+    accession, facts, annual = filing
     by_tag: dict[str, list[_SecFact]] = {}
     for fact in annual:
         by_tag.setdefault(fact.tag, []).append(fact)
     stocks = {fact.tag for fact in annual if fact.start is None}
     tags = {fact.tag for fact in facts}
+    principal = _sec_amount(_SEC_LEASE_PRINCIPAL, by_tag, eodhd_end, currency, lease=True)
+    has_finance_leases = any(map(_SEC_ZEROS["leasebetalingen"][0], tags))
+    schedule = (
+        _sec_lease_schedule(filings, year, eodhd_end, currency)
+        if principal is None and has_finance_leases
+        else None
+    )
     found = []
     for mapping in _SEC_MAPPINGS:
         stock = mapping.kind == "stand"
-        match = _sec_amount(mapping, by_tag, eodhd_end, currency)
+        report_id = accession
+        note = ""
+        if mapping.concept in _SEC_LEASES:
+            match = principal
+            if schedule is not None:
+                report_id, match = schedule
+                note = " · toen geplande betalingen"
+        else:
+            match = _sec_amount(mapping, by_tag, eodhd_end, currency)
         unit: str | None
         if match is not None:
             fact, amount = match
             start = "" if fact.start is None else f"{fact.start}/"
-            path = f"10-K {accession} · us-gaap:{fact.tag} · {start}{fact.end}"
+            path = f"10-K {report_id} · us-gaap:{fact.tag} · {start}{fact.end}{note}"
             unit = fact.unit
         elif mapping.concept in _SEC_ZEROS:
             present, reason = _SEC_ZEROS[mapping.concept]
@@ -667,14 +729,19 @@ def sec_financials(
                 unit,
                 path,
                 None if stock else year.start,
-                accession,
+                report_id,
             )
         )
     return tuple(found)
 
 
 def _sec_amount(
-    mapping: TaxonomyMapping, by_tag: Mapping[str, list[_SecFact]], end: date, currency: str | None
+    mapping: TaxonomyMapping,
+    by_tag: Mapping[str, list[_SecFact]],
+    end: date,
+    currency: str | None,
+    *,
+    lease: bool = False,
 ) -> tuple[_SecFact, Decimal] | None:
     for tag in mapping.sources:
         facts = sorted(
@@ -687,7 +754,9 @@ def _sec_amount(
             key=lambda fact: (abs((fact.end - end).days), fact.unit != currency),
         )
         for fact in facts:
-            if fact.value is not None:
+            if fact.value is not None and (
+                not lease or (fact.value >= 0 and currency in (None, fact.unit))
+            ):
                 return fact, fact.value
     return None
 
