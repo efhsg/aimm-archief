@@ -1,7 +1,7 @@
 # Design SEC-documenten en afwezige posten
 
 Het [rapport](report.md) wint van dit bestand; [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten
-en tekst. Geen nieuw element.
+en tekst. Geen nieuw element, één tekst.
 
 ## Documenten
 
@@ -18,5 +18,4 @@ zoekrun, zoals nu de reden van een mislukte zoekrun.
 
 ## Bevestiging
 
-Een afwezige post (rapport, punt 3), ook betaalde rente buiten CFO onder US GAAP, is een gewone documentwaarde 0 met
-vindplaats, en toont zoals elke documentwaarde. De bestaande afgeleide nul van een kwartaal blijft.
+Geen wijziging: de SEC-documentwaarden tonen zoals elke documentwaarde.
