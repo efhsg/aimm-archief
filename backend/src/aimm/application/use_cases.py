@@ -1042,7 +1042,7 @@ def start_outdated_figure_run(
 
 
 class FigureRunRecovery:
-    """Sluit runs uit het vorige API-proces en afgebroken runs uit dit proces af.
+    """Sluit afgebroken cijferruns uit dit proces af.
 
     Alleen de worker meldt een afgebroken run, nadat ook het vastleggen van de fout
     mislukte. Wachtende en lopende runs staan dus nooit op de lijst. Afsluiten verandert
@@ -1050,13 +1050,8 @@ class FigureRunRecovery:
     """
 
     def __init__(self) -> None:
-        self._started_before: datetime | None = None
         self._abandoned: set[UUID] = set()
         self._lock = threading.Lock()
-
-    def start(self, now: datetime) -> None:
-        with self._lock:
-            self._started_before = now
 
     def abandon(self, run_id: UUID) -> None:
         with self._lock:
@@ -1064,18 +1059,12 @@ class FigureRunRecovery:
 
     def recover(self, open_evidence: OpenEvidence, now: datetime) -> int:
         with self._lock:
-            if self._started_before is None and not self._abandoned:
+            if not self._abandoned:
                 return 0
             with open_evidence() as evidence:
-                interrupted = (
-                    0
-                    if self._started_before is None
-                    else evidence.interrupt_figure_runs(self._started_before, now)
-                )
                 abandoned = evidence.fail_abandoned_figure_runs(self._abandoned, now)
-            self._started_before = None
             self._abandoned.clear()
-            return interrupted + abandoned
+            return abandoned
 
 
 # Eén modelbeurt tegelijk in het API-proces. Controleer pas na het wachten of de run
@@ -1902,13 +1891,14 @@ def _analysewaarde(waarde: SnapshotValue) -> SnapshotGetal:
     )
 
 
-def analyse_run(
+def analyse_run(  # noqa: PLR0913 — effect, snapshot en herkomst blijven expliciet
     open_dossier: OpenDossier,
     aannames: AnalyseDocument,
     *,
     effect_id: UUID | None = None,
     snapshot_id: UUID | None = None,
     ouder_id: UUID | None = None,
+    eerste_analyse_id: UUID | None = None,
 ) -> RunMade:
     """Lees identiteit en snapshot en bewaar de run in één transactie."""
     with open_dossier() as dossier:
@@ -1921,7 +1911,9 @@ def analyse_run(
         security = dossier.securities.get_security(effect_id)
         bron = dossier.evidence.snapshot(security.company_id, snapshot_id)
         invoer = snapshot_invoer(dossier, bron)
-        return dossier.analytics.maak(security.id, invoer, aannames, ouder)
+        return dossier.analytics.maak(
+            security.id, invoer, aannames, ouder, eerste_analyse_id=eerste_analyse_id
+        )
 
 
 WISSELKOERS_ONTBREEKT = "Wisselkoers ontbreekt. Importeer Marktgegevens en maak een nieuw snapshot."

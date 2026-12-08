@@ -82,7 +82,7 @@ def uitvoer(
             if dossier.opdrachten is None:
                 raise ValueError("Opdrachtopslag ontbreekt")
             laatste = dossier.opdrachten.laatste(run.id, lock=True)
-            if laatste is None or laatste.id != opdracht.id:
+            if laatste is None or laatste.id != opdracht.id or laatste.status != "bezig":
                 return
             dossier.opdrachten.bewaar(replace(laatste, cli_versie=versie, model=model))
         aanbeveling_vastleggen(
@@ -99,7 +99,7 @@ def uitvoer(
             if dossier.opdrachten is None:
                 raise
             laatste = dossier.opdrachten.laatste(opdracht.run_id, lock=True)
-            if laatste is not None and laatste.id == opdracht.id:
+            if laatste is not None and laatste.id == opdracht.id and laatste.status == "bezig":
                 dossier.opdrachten.bewaar(
                     replace(laatste, status="mislukt", reden=reden, cli_versie=versie, model=model)
                 )
@@ -145,7 +145,7 @@ def _wacht_op_passages(
             if dossier.opdrachten is None:
                 raise ValueError("Opdrachtopslag ontbreekt")
             laatste = dossier.opdrachten.laatste(opdracht.run_id)
-            if laatste is None or laatste.id != opdracht.id:
+            if laatste is None or laatste.id != opdracht.id or laatste.status != "bezig":
                 return None
             actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
             passages = dossier.evidence.aanbevelingspassages(run.effect_id, peildatum)

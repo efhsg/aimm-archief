@@ -187,6 +187,7 @@ from aimm.evidence.contracts import (
     IdentityCandidate,
     IdentitySearch,
     ImportOutcome,
+    ImportPoging,
     ImportRecord,
     ImportTarget,
     InstrumentMatch,
@@ -379,6 +380,14 @@ class _EvidenceStore(Protocol):
     ) -> tuple[date | None, date | None]:
         """Eerste en laatste werkelijk opgeslagen waarnemingsdatum van de levering."""
         ...
+
+    def import_pogingen(self, listing_ids: tuple[UUID, ...]) -> tuple[ImportPoging, ...]: ...
+
+    def latest_snapshot_time(self, company_id: UUID) -> datetime | None: ...
+
+    def document_has_active_observations(self, document_id: UUID) -> bool: ...
+
+    def latest_figure_time(self, security_id: UUID) -> datetime | None: ...
 
     def last_import(
         self,
@@ -682,6 +691,10 @@ class _EvidenceStore(Protocol):
         """Zet elke run op `bezig` die vóór `started_before` startte op `mislukt` met reden
         "onderbroken door een herstart"; geeft het aantal."""
         ...
+
+    def interrupt_extractions(self, started_before: datetime, now: datetime) -> int: ...
+
+    def interrupt_report_searches(self, started_before: datetime, now: datetime) -> int: ...
 
     def fail_abandoned_figure_runs(self, run_ids: set[UUID], now: datetime) -> int:
         """Sluit alleen de aangeduide runs af die nog op `bezig` staan."""
@@ -2484,9 +2497,7 @@ class Evidence:
         self, company_id: UUID, listings: SourceListings, day: date
     ) -> tuple[Concept, ...]:
         """Ontbrekende marktbegrippen volgens precies de snapshotselectie op P."""
-        _, missing = self._market_values(company_id, self._market_currency(listings, day), day)
-        keys = {item.concept for item in missing}
-        return tuple(concept for concept in MARKET_CONCEPTS if concept.key in keys)
+        return self.market_values(company_id, listings, day)[1]
 
     def missing_snapshot_market_concepts(self, snapshot: Snapshot) -> tuple[Concept, ...]:
         """Lees uitsluitend de onveranderlijke marktselectie van dit snapshot."""
@@ -3513,6 +3524,13 @@ class Evidence:
         veilig. Geeft het aantal."""
         return self._store.interrupt_figure_runs(started_before, now)
 
+    def interrupt_document_tasks(self, started_before: datetime, now: datetime) -> int:
+        return (
+            self.interrupt_figure_runs(started_before, now)
+            + self._store.interrupt_extractions(started_before, now)
+            + self._store.interrupt_report_searches(started_before, now)
+        )
+
     def fail_abandoned_figure_runs(self, run_ids: set[UUID], now: datetime) -> int:
         """Registreer alleen de status van afgebroken runs, zonder hun waarnemingen te wijzigen."""
         return self._store.fail_abandoned_figure_runs(run_ids, now) if run_ids else 0
@@ -3994,6 +4012,32 @@ class Evidence:
         return self._store.search_passages(
             security_id, passage_term(raw_term), PASSAGE_HIT_LIMIT, document_ids
         )
+
+    def import_pogingen(self, listing_ids: tuple[UUID, ...]) -> tuple[ImportPoging, ...]:
+        """Laatste poging per uitkomst, dataset en ESEF-rapportage.
+
+        Ook buiten de actuele ESEF-selectie blijft een poging beschikbaar voor
+        vergelijking met het snapshot.
+        """
+        return self._store.import_pogingen(listing_ids) if listing_ids else ()
+
+    def latest_snapshot_time(self, company_id: UUID) -> datetime | None:
+        return self._store.latest_snapshot_time(company_id)
+
+    def document_has_active_observations(self, document_id: UUID) -> bool:
+        """Actieve cijfers uit een document, ook als een herlezing faalde."""
+        return self._store.document_has_active_observations(document_id)
+
+    def latest_figure_time(self, security_id: UUID) -> datetime | None:
+        """Laatste gereedmelding die documentcijfers opleverde."""
+        return self._store.latest_figure_time(security_id)
+
+    def market_values(
+        self, company_id: UUID, listings: SourceListings, day: date
+    ) -> tuple[tuple[SnapshotValue, ...], tuple[Concept, ...]]:
+        values, missing = self._market_values(company_id, self._market_currency(listings, day), day)
+        keys = {item.concept for item in missing}
+        return values, tuple(concept for concept in MARKET_CONCEPTS if concept.key in keys)
 
     def status(
         self,

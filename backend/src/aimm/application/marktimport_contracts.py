@@ -5,6 +5,8 @@ from datetime import date, datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
+MarktImportStatus = Literal["bezig", "actueel", "geslaagd", "deels mislukt", "mislukt"]
+
 
 @dataclass(frozen=True, slots=True)
 class MarktImportTaak:
@@ -12,7 +14,7 @@ class MarktImportTaak:
     id: UUID
     gestart: datetime
     peildatum: date
-    status: Literal["bezig", "actueel", "geslaagd", "deels mislukt", "mislukt"]
+    status: MarktImportStatus
     reden: str | None = None
 
 
@@ -27,6 +29,8 @@ class MarktImportTaken(Protocol):
     def start(self, taak: MarktImportTaak) -> bool: ...
 
     def laatste(self, effect_id: UUID) -> MarktImportTaak | None: ...
+
+    def laatste_aanvulling(self, effect_id: UUID) -> datetime | None: ...
 
     def lees(self, effect_id: UUID, taak_id: UUID) -> MarktImportTaak | None: ...
 

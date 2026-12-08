@@ -65,6 +65,7 @@ from aimm.evidence.contracts import (
     FinancialPeriodKind,
     FragmentPart,
     ImportOutcome,
+    ImportPoging,
     ImportRecord,
     ImportTarget,
     InvalidChoiceError,
@@ -948,6 +949,70 @@ class PostgresEvidenceStore:
     def __init__(self, session: Session) -> None:
         self._session = session
 
+    def import_pogingen(self, listing_ids: tuple[UUID, ...]) -> tuple[ImportPoging, ...]:
+        rows = self._session.execute(
+            text("""
+                WITH esef_selectie AS (
+                    SELECT DISTINCT ON (listing_id) listing_id, period_from, period_to
+                    FROM evidence.imports
+                    WHERE listing_id = ANY(:ids) AND dataset = 'esef'
+                    ORDER BY listing_id, fetched_at DESC, recorded_at DESC, id DESC
+                )
+                SELECT DISTINCT ON (
+                    i.listing_id, i.dataset, i.parameters ->> 'source_id', i.outcome
+                ) i.listing_id, i.dataset, i.parameters ->> 'source_id', i.provider,
+                    i.fetched_at, i.recorded_at,
+                    coalesce((i.parameters ->> 'period_end')::date, i.period_to),
+                    i.outcome, i.error, (i.parameters ->> 'registered_at')::timestamptz,
+                    s.listing_id IS NULL OR coalesce(
+                        (i.parameters ->> 'period_end')::date, i.period_to
+                    ) BETWEEN s.period_from AND s.period_to
+                FROM evidence.imports i
+                LEFT JOIN esef_selectie s ON s.listing_id = i.listing_id AND i.dataset = 'esef'
+                WHERE i.listing_id = ANY(:ids)
+                ORDER BY i.listing_id, i.dataset, i.parameters ->> 'source_id', i.outcome,
+                    i.recorded_at DESC, i.id DESC
+            """),
+            {"ids": list(listing_ids)},
+        )
+        return tuple(ImportPoging(*row) for row in rows)
+
+    def latest_snapshot_time(self, company_id: UUID) -> datetime | None:
+        found: datetime | None = self._session.execute(
+            text("SELECT max(recorded_at) FROM evidence.snapshots WHERE company_id = :id"),
+            {"id": company_id},
+        ).scalar_one()
+        return found
+
+    def latest_figure_time(self, security_id: UUID) -> datetime | None:
+        found: datetime | None = self._session.execute(
+            text("""
+                SELECT max(r.finished_at)
+                FROM evidence.figure_runs r JOIN evidence.documents d ON d.id = r.document_id
+                LEFT JOIN evidence.document_withdrawals w ON w.document_id = d.id
+                WHERE d.security_id = :id AND w.document_id IS NULL AND r.status = 'gereed'
+                    AND EXISTS (
+                        SELECT 1 FROM evidence.manual_observations o WHERE o.figure_run_id = r.id
+                    )
+            """),
+            {"id": security_id},
+        ).scalar_one()
+        return found
+
+    def document_has_active_observations(self, document_id: UUID) -> bool:
+        return bool(
+            self._session.execute(
+                text("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM evidence.manual_observations o
+                        LEFT JOIN evidence.observation_withdrawals w ON w.observation_id = o.id
+                        WHERE o.document_id = :id AND w.observation_id IS NULL
+                    )
+                """),
+                {"id": document_id},
+            ).scalar_one()
+        )
+
     def last_import(
         self,
         listing_id: UUID,
@@ -1798,7 +1863,7 @@ class PostgresEvidenceStore:
         current = self._session.execute(
             text(
                 "SELECT run_id FROM evidence.document_extractions "
-                "WHERE document_id = :id FOR UPDATE"
+                "WHERE document_id = :id AND status = 'bezig' FOR UPDATE"
             ),
             {"id": document_id},
         ).scalar_one_or_none()
@@ -1988,6 +2053,39 @@ class PostgresEvidenceStore:
             {"now": now, "before": started_before},
         ).all()
         return len(rows)
+
+    def interrupt_extractions(self, started_before: datetime, now: datetime) -> int:
+        return len(
+            self._session.execute(
+                text("""
+                    UPDATE evidence.document_extractions SET status = 'mislukt',
+                        finished_at = :now, reason = 'onderbroken door een herstart'
+                    WHERE status = 'bezig' AND started_at < :before RETURNING document_id
+                """),
+                {"now": now, "before": started_before},
+            ).all()
+        )
+
+    def interrupt_report_searches(self, started_before: datetime, now: datetime) -> int:
+        return len(
+            self._session.execute(
+                text("""
+                    UPDATE evidence.report_searches SET status = 'mislukt',
+                        finished_at = :now, reason = 'onderbroken door een herstart',
+                        candidates = (
+                            SELECT coalesce(jsonb_agg(
+                                CASE WHEN c ->> 'outcome' = 'wacht' THEN c || jsonb_build_object(
+                                    'outcome', 'overgeslagen',
+                                'reason', 'onderbroken door een herstart'
+                                ) ELSE c END ORDER BY n
+                            ), '[]'::jsonb)
+                            FROM jsonb_array_elements(candidates) WITH ORDINALITY AS t(c, n)
+                        )
+                    WHERE status = 'bezig' AND started_at < :before RETURNING id
+                """),
+                {"now": now, "before": started_before},
+            ).all()
+        )
 
     def fail_abandoned_figure_runs(self, run_ids: set[UUID], now: datetime) -> int:
         rows = self._session.execute(

@@ -1,7 +1,6 @@
 """De eerste analyse: snapshot lezen, buiten de transactie schrijven en via analyse_run toetsen."""
 
 import json
-import threading
 from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, replace
@@ -18,6 +17,7 @@ from aimm.application import eerste_analyse_herstel, use_cases
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, AdviesSchrijver
 from aimm.application.aanbevelingsopdracht import start_in_dossier
 from aimm.application.eerste_analyse_contracts import (
+    HERSTARTREDEN,
     EersteAnalyseOpdracht,
     EersteAnalyseStand,
     Horizon,
@@ -39,33 +39,6 @@ from aimm.evidence.contracts import Snapshot
 
 class _VervangenError(Exception):
     """Een nieuwere opdracht verving deze tijdens haar beurt."""
-
-
-class EersteAnalyseHerstel:
-    """Sluit opdrachten uit het vorige API-proces af, zoals FigureRunRecovery.
-
-    De grens vervalt pas na de commit; een lees- of startrequest kan een mislukte
-    opstartcontrole opnieuw proberen zonder opdrachten uit dit proces af te sluiten.
-    """
-
-    def __init__(self) -> None:
-        self._gestart_voor: datetime | None = None
-        self._lock = threading.Lock()
-
-    def start(self, now: datetime) -> None:
-        with self._lock:
-            self._gestart_voor = now
-
-    def recover(self, open_dossier: OpenDossier) -> int:
-        with self._lock:
-            if self._gestart_voor is None:
-                return 0
-            with open_dossier() as dossier:
-                if dossier.eerste_analyses is None:
-                    raise ValueError("Opdrachtopslag ontbreekt")
-                aantal = dossier.eerste_analyses.onderbreek(self._gestart_voor)
-            self._gestart_voor = None
-            return aantal
 
 
 def stand(open_dossier: OpenDossier, effect_id: UUID) -> EersteAnalyseStand:
@@ -101,6 +74,16 @@ def start(
     return start_met_peildatum(open_dossier, effect_id, provider, horizon)[0]
 
 
+def _alleen_tussenruns(runs: tuple[Run, ...], run_id: UUID | None) -> bool:
+    tussenrun = next((run for run in runs if run.id == run_id), None)
+    if tussenrun is None:
+        return False
+    # Een oude opdracht koppelde alleen haar laatste tussenrun. Die rij zelf bewijst
+    # ook zonder herkomstmarkering dat de opdracht haar vóór de herstart gebruikte.
+    herkomst = tussenrun.eerste_analyse_id or tussenrun.id
+    return all(herkomst in (run.id, run.eerste_analyse_id) for run in runs)
+
+
 def start_met_peildatum(
     open_dossier: OpenDossier, effect_id: UUID, provider: str, horizon: Horizon = 5
 ) -> tuple[EersteAnalyseOpdracht, date]:
@@ -112,6 +95,15 @@ def start_met_peildatum(
         if not snapshots:
             raise ValueError("Maak eerst een snapshot")
         nieuwste = max(snapshots, key=lambda s: s.recorded_at)
+        opslag = dossier.eerste_analyses
+        if opslag is None:
+            raise ValueError("Opdrachtopslag ontbreekt")
+        vorige = opslag.laatste(effect_id, lock=True)
+        tussenrun_id = (
+            vorige.run_id
+            if vorige and vorige.status == "mislukt" and vorige.reden == HERSTARTREDEN
+            else None
+        )
         opdracht = EersteAnalyseOpdracht(
             effect_id,
             nieuwste.id,
@@ -120,14 +112,14 @@ def start_met_peildatum(
             "bezig",
             None,
             provider,
+            run_id=tussenrun_id,
             horizon=horizon,
         )
-        if dossier.eerste_analyses is None:
-            raise ValueError("Opdrachtopslag ontbreekt")
-        dossier.eerste_analyses.start(opdracht)
+        opslag.start(opdracht)
         # De upsert houdt hetzelfde rijslot als de afronding. Controleer pas daarna,
         # zodat een overlappende start geen inmiddels afgeronde analyse kan vervangen.
-        if dossier.analytics.voor_effect(effect_id):
+        runs = dossier.analytics.voor_effect(effect_id)
+        if runs and not _alleen_tussenruns(runs, tussenrun_id):
             raise ValueError("Dit aandeel heeft al een analyse")
         return opdracht, nieuwste.reference_date
 
@@ -249,16 +241,20 @@ def _dividendschaal(
     return invoer, opgelost
 
 
-def _afronden(dossier: Dossier, opdracht: EersteAnalyseOpdracht) -> Aanbevelingsopdracht | None:
+def _afronden(
+    dossier: Dossier, opdracht: EersteAnalyseOpdracht, run_id: UUID | None
+) -> Aanbevelingsopdracht | None:
     if dossier.eerste_analyses is None:
         raise ValueError("Opdrachtopslag ontbreekt")
     actief = dossier.eerste_analyses.laatste(opdracht.effect_id, lock=True)
     if actief is None or actief.id != opdracht.id or actief.status != "bezig":
         return None
-    runs = dossier.analytics.voor_effect(opdracht.effect_id)
-    run_id = runs[0].id if runs else None
     dossier.eerste_analyses.bewaar(
-        replace(opdracht, status="gereed" if run_id is not None else "mislukt", run_id=run_id)
+        replace(
+            opdracht,
+            status="gereed" if run_id is not None else "mislukt",
+            run_id=run_id if run_id is not None else actief.run_id,
+        )
     )
     return start_in_dossier(dossier, run_id, opdracht.provider) if run_id is not None else None
 
@@ -362,7 +358,7 @@ def _herstelreden(run: Run) -> str | None:
 
 def _invoer(
     open_dossier: OpenDossier, opdracht: EersteAnalyseOpdracht
-) -> tuple[Snapshot, Beslisprofiel, SnapshotInvoer, str]:
+) -> tuple[Snapshot, Beslisprofiel, SnapshotInvoer, str, UUID]:
     """Lees snapshot, profiel en passages in één transactie en stel de eerste vraag op."""
     with open_dossier() as dossier:
         security = dossier.securities.get_security(opdracht.effect_id)
@@ -381,13 +377,38 @@ def _invoer(
                 + ". Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
             )
         profiel = dossier.analytics.profiel()
+        herkomst = opdracht.id
+        if opdracht.run_id is not None:
+            tussenrun = dossier.analytics.toon(opdracht.run_id)
+            herkomst = tussenrun.eerste_analyse_id or tussenrun.id
         snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot)
         passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)
         documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
     prompt = vraag(
         snapshot, profiel, passages, documenten, snapshotwaarden, horizon=opdracht.horizon
     )
-    return snapshot, profiel, snapshotwaarden, prompt
+    return snapshot, profiel, snapshotwaarden, prompt, herkomst
+
+
+def _bewaar_run(
+    dossier: Dossier, opdracht: EersteAnalyseOpdracht, aannames: Document, herkomst: UUID
+) -> Run:
+    opslag = dossier.eerste_analyses
+    if opslag is None:
+        raise ValueError("Opdrachtopslag ontbreekt")
+    actief = opslag.laatste(opdracht.effect_id, lock=True)
+    if actief is None or actief.id != opdracht.id or actief.status != "bezig":
+        raise _VervangenError
+    made = use_cases.analyse_run(
+        lambda: nullcontext(dossier),
+        aannames,
+        effect_id=opdracht.effect_id,
+        snapshot_id=opdracht.snapshot_id,
+        eerste_analyse_id=herkomst,
+    )
+    if herkomst not in (made.run.eerste_analyse_id, made.run.id):
+        raise ValueError("Dit aandeel heeft al een analyse")
+    return made.run
 
 
 def uitvoer(
@@ -397,10 +418,11 @@ def uitvoer(
 ) -> Aanbevelingsopdracht | None:
     """Bewaar bij gereed ook de aanbevelingsopdracht; de aanroeper voert haar daarna uit."""
     versie, model = None, None
+    laatste_tussenrun: Run | None = None
     stappen = Stappen(open_dossier, opdracht)
     stappen.begin("snapshot", 1, opdracht.gestart)
     try:
-        snapshot, profiel, snapshotwaarden, prompt = _invoer(open_dossier, opdracht)
+        snapshot, profiel, snapshotwaarden, prompt, herkomst = _invoer(open_dossier, opdracht)
         stappen.volgende("klaar", "aannames", 1)
         basis: Document | None = None
         kasbrug = _KasbrugContext()
@@ -424,26 +446,24 @@ def uitvoer(
                 with open_dossier() as dossier:
                     if dossier.eerste_analyses is None:
                         raise ValueError("Opdrachtopslag ontbreekt")
-                    actief = dossier.eerste_analyses.laatste(opdracht.effect_id, lock=True)
-                    if actief is None or actief.id != opdracht.id or actief.status != "bezig":
-                        # Een nieuwere opdracht verving deze: de buitenste afhandeling sluit de
-                        # lopende stap af en laat de nieuwe opdracht ongemoeid.
-                        raise _VervangenError
-                    made = use_cases.analyse_run(
-                        lambda: nullcontext(dossier),
-                        aannames,
-                        effect_id=opdracht.effect_id,
-                        snapshot_id=opdracht.snapshot_id,
-                    )
-                    herstel = kasbrug.beoordeel(made.run)
-                    stapreden = kasbrugreden(made.run) if herstel else None
+                    run = _bewaar_run(dossier, opdracht, aannames, herkomst)
+                    herstel = kasbrug.beoordeel(run)
+                    stapreden = kasbrugreden(run) if herstel else None
                     bijgewerkt = replace(opdracht, cli_versie=versie, model=model)
+                    # Bij identieke invoer kan Analytics een eerder opgeslagen run teruggeven.
+                    # Bewaar dan de nieuwste run die deze uitvoering heeft opgeleverd.
+                    laatste_run = run
+                    if laatste_tussenrun is not None:
+                        laatste_run = max(
+                            (laatste_run, laatste_tussenrun), key=lambda r: (r.tijdstip, r.id)
+                        )
                     if herstel and poging < 2:
-                        dossier.eerste_analyses.bewaar(replace(bijgewerkt, run_id=made.run.id))
+                        dossier.eerste_analyses.bewaar(replace(bijgewerkt, run_id=laatste_run.id))
                         aanbeveling = None
                     else:
-                        aanbeveling = _afronden(dossier, bijgewerkt)
+                        aanbeveling = _afronden(dossier, bijgewerkt, laatste_run.id)
                 if herstel and poging < 2:
+                    laatste_tussenrun = laatste_run
                     raise ValueError(
                         herstel + ". Werk naar een bruikbare uitkomst met onderbouwde aannames."
                     )
@@ -486,5 +506,6 @@ def uitvoer(
                     cli_versie=versie,
                     model=model,
                 ),
+                laatste_tussenrun.id if laatste_tussenrun is not None else None,
             )
     return None

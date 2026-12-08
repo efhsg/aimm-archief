@@ -322,6 +322,99 @@
         }
       }
     },
+    "/api/v1/securities/activiteit": {
+      "get": {
+        "summary": "List Activiteit",
+        "operationId": "list_activiteit_api_v1_securities_activiteit_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AandeelActiviteit"
+                  },
+                  "type": "array",
+                  "title": "Response List Activiteit Api V1 Securities Activiteit Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/securities/{security_id}/activiteit": {
+      "get": {
+        "summary": "Get Activiteit",
+        "operationId": "get_activiteit_api_v1_securities__security_id__activiteit_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activiteit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}": {
       "get": {
         "summary": "Get Security",
@@ -4563,6 +4656,60 @@
         ],
         "title": "Aanbevelingsopdracht"
       },
+      "AandeelActiviteit": {
+        "properties": {
+          "security_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Security Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "mislukt",
+                  "bezig",
+                  "verouderd"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "soort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Bedrijfsdata importeren",
+                  "Marktgegevens aanvullen",
+                  "Documenten zoeken",
+                  "Documenten lezen",
+                  "Eerste analyse opstellen",
+                  "Aanbeveling opstellen"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soort"
+          },
+          "bezig": {
+            "type": "boolean",
+            "title": "Bezig",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "security_id"
+        ],
+        "title": "AandeelActiviteit"
+      },
       "AannameReden": {
         "properties": {
           "aannamepad": {
@@ -4616,6 +4763,220 @@
           "jaar"
         ],
         "title": "Aannamepad"
+      },
+      "Activiteit": {
+        "properties": {
+          "taken": {
+            "items": {
+              "$ref": "#/components/schemas/ActiviteitTaak"
+            },
+            "type": "array",
+            "title": "Taken"
+          },
+          "snapshot_tijdstip": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Tijdstip"
+          },
+          "snapshot_verouderd": {
+            "type": "boolean",
+            "title": "Snapshot Verouderd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "taken",
+          "snapshot_tijdstip",
+          "snapshot_verouderd"
+        ],
+        "title": "Activiteit"
+      },
+      "ActiviteitTaak": {
+        "properties": {
+          "soort": {
+            "type": "string",
+            "enum": [
+              "Bedrijfsdata importeren",
+              "Marktgegevens aanvullen",
+              "Documenten zoeken",
+              "Documenten lezen",
+              "Eerste analyse opstellen",
+              "Aanbeveling opstellen"
+            ],
+            "title": "Soort"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "bezig",
+              "klaar",
+              "onvolledig",
+              "mislukt",
+              "nog niet gestart"
+            ],
+            "title": "Status",
+            "default": "nog niet gestart"
+          },
+          "gestart": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gestart"
+          },
+          "geeindigd": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geeindigd"
+          },
+          "uitkomst": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uitkomst"
+          },
+          "reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reden"
+          },
+          "gevolg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gevolg"
+          },
+          "nieuwer_dan_snapshot": {
+            "type": "boolean",
+            "title": "Nieuwer Dan Snapshot",
+            "default": false
+          },
+          "resultaat_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultaat Id"
+          },
+          "resultaat_naam": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultaat Naam"
+          },
+          "extractie": {
+            "type": "boolean",
+            "title": "Extractie",
+            "default": false
+          },
+          "datasets": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eod",
+                    "div",
+                    "splits",
+                    "fundamentals"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "wisselkoers"
+                },
+                {
+                  "type": "string",
+                  "const": "sec"
+                },
+                {
+                  "type": "string",
+                  "const": "esef"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Datasets",
+            "default": []
+          },
+          "horizon": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2,
+                  3,
+                  5
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Horizon"
+          },
+          "marktwaarde": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Marktwaarde"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "soort"
+        ],
+        "title": "ActiviteitTaak"
       },
       "Analyse": {
         "properties": {
@@ -9263,6 +9624,47 @@
           "status"
         ],
         "title": "MarktImportTaak"
+      },
+      "Marktwaarde": {
+        "properties": {
+          "begrip": {
+            "type": "string",
+            "title": "Begrip"
+          },
+          "waarde": {
+            "type": "string",
+            "title": "Waarde"
+          },
+          "eenheid": {
+            "type": "string",
+            "title": "Eenheid"
+          },
+          "bron": {
+            "type": "string",
+            "title": "Bron"
+          },
+          "peildatum": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peildatum"
+          }
+        },
+        "type": "object",
+        "required": [
+          "begrip",
+          "waarde",
+          "eenheid",
+          "bron",
+          "peildatum"
+        ],
+        "title": "Marktwaarde"
       },
       "NewAnalysisRequest": {
         "properties": {

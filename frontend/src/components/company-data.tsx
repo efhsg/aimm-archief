@@ -25,6 +25,7 @@ const EXPLAIN = "Koersen: eod, 5 jaar tot de importdatum. Dividenden: vanaf 2016
   "ESEF: de laatste vijf beschikbare afgesloten boekjaren, als xBRL-JSON.";
 type Outcome = "geslaagd" | "actueel" | "deels mislukt" | "mislukt" | "geblokkeerd" |
   "overgeslagen" | "niet uitgevoerd" | "Importeren…" | "Wacht op importslot" | "Uitkomst onbekend";
+type ImportProgress = { parts: readonly Part[]; handled: number; startedAt: string };
 type Result = { outcome: Outcome; reason?: string; needsRead?: boolean };
 type Local = { datasets: DatasetStatus[]; available: boolean; reports: ReportsStatus | null; market: MarketImportState | null };
 
@@ -217,7 +218,7 @@ function storedPart(local: Local, part: typeof COUNTED[number], sourceListing: s
 // heeft en er geen import van die onderdelen loopt. Alleen de notering met de
 // EODHD-identifier telt; de import vult geen andere notering.
 function facts(local: Local, skipEsef: boolean, sourceListing: string | null,
-  results: Partial<Record<Part, Result>>, busy: boolean, waiting: boolean): CompanyFacts {
+  results: Partial<Record<Part, Result>>, busy: boolean, waiting: boolean, progress: ImportProgress | null): CompanyFacts {
   const esefImports = (local.reports?.imports ?? []).filter((r) => r.outcome !== "failed");
   const datasets = local.datasets.filter((d) => d.listing_id === sourceListing);
   const times = [...datasets.flatMap((d) => d.last_success ? [d.last_success.fetched_at] : []),
@@ -235,11 +236,10 @@ function facts(local: Local, skipEsef: boolean, sourceListing: string | null,
     return { ...own, ...outcomeState(result.outcome, result.reason) };
   });
   const waitingForImport = busy && counted.some((part) => results[part]?.outcome === "Wacht op importslot");
-  const running = waiting || waitingForImport || (busy && counted.some((part) =>
-    ["niet uitgevoerd", "Importeren…"].includes(results[part]?.outcome ?? "")));
+  const running = waiting || (busy && counted.some((part) => progress?.parts.includes(part)));
   return {
     keyMissing: !local.available, lastImport: times.at(-1) ?? null, parts, running,
-    waitingForImport,
+    waitingForImport, startedAt: running ? progress?.startedAt ?? null : null,
     imported: !running && parts.every((part) =>
       part.state === "klaar" || part.state === "mislukt" || part.state === "overgeslagen"),
   };
@@ -254,7 +254,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const [marketError, setMarketError] = useState<string | null>(null);
   const [results, setResults] = useState<Partial<Record<Part, Result>>>({});
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<{ parts: readonly Part[]; handled: number } | null>(null);
+  const [progress, setProgress] = useState<ImportProgress | null>(null);
   // Het laatst gestarte verzoek van buiten; een nieuwer verzoek wacht tot het kan starten.
   const [started, setStarted] = useState(0);
   const waiting = start !== null && start.seq !== started;
@@ -319,6 +319,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [security.id, esef, eodhd]);
 
+  const waitingForData = waiting && start?.parts.some((part) => part !== "markt") === true;
   const marketBusy = local?.market?.taak?.status === "bezig";
   const marketUnknown = local?.market === null;
   useEffect(() => {
@@ -345,16 +346,16 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
       // het herlezen van de stand daarna mislukt.
       const known = COUNTED.some((part) => results[part] && results[part]?.outcome !== "niet uitgevoerd");
       callbacks.current.onReport?.({ points: [], failed: true,
-        data: local && known ? facts(local, skipEsef, eodhdListing, results, busy, waiting) : undefined });
+        data: local && known ? facts(local, skipEsef, eodhdListing, results, busy, waitingForData, progress) : undefined });
     } else if (local) {
       // Te doen wacht tijdens een (her)lezing op de actuele stand; Inrichten toont tijdens een
       // import de uitkomsten van deze sessie (zie DossierSetup).
       callbacks.current.onReport?.({ points: points(local, security, eodhd, eodhdListing),
-        data: facts(local, skipEsef, eodhdListing, results, busy, waiting), loading: reading === "reading" });
+        data: facts(local, skipEsef, eodhdListing, results, busy, waitingForData, progress), loading: reading === "reading" });
     }
     // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
     else callbacks.current.onReport?.({ points: [], loading: true });
-  }, [local, reading, security, eodhd, skipEsef, eodhdListing, results, busy, waiting]);
+  }, [local, reading, security, eodhd, skipEsef, eodhdListing, results, busy, waitingForData, progress]);
 
   // Een verzoek van buiten start dezelfde import als de knoppen hier, zodra de stand van de
   // huidige identiteit gelezen is en er geen import loopt.
@@ -406,7 +407,8 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
     if (request) setStarted(request.seq);
     const wait = request?.retryOnBusy ? new AbortController() : null;
     importWait.current = wait;
-    setBusy(true); setError(null); setProgress({ parts, handled: 0 });
+    const startedAt = new Date().toISOString();
+    setBusy(true); setError(null); setProgress({ parts, handled: 0, startedAt });
     const initial = Object.fromEntries(PARTS.map((p) => [p, parts.includes(p)
       ? { outcome: "niet uitgevoerd" as const } : results[p]]));
     setResults(initial);
@@ -417,7 +419,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
         const reason = blocked(part, parts.length === 1);
         if (reason) {
           setResults((old) => ({ ...old, [part]: { outcome: "geblokkeerd", reason } }));
-          setProgress({ parts, handled: ++count }); continue;
+          setProgress({ parts, handled: ++count, startedAt }); continue;
         }
         const showWaiting = () => setResults((old) => old[part]?.outcome === "Wacht op importslot"
           ? old : { ...old, [part]: { outcome: "Wacht op importslot" } });
@@ -466,7 +468,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
                 ? "actueel" : "geslaagd", reason: failed ? status.last_failure?.error ?? undefined : undefined };
           }
           setResults((old) => ({ ...old, [part]: result }));
-          setProgress({ parts, handled: ++count });
+          setProgress({ parts, handled: ++count, startedAt });
           // De import staat vast; andere kaarten lezen opnieuw, ook als de statuslezing hierna faalt.
           callbacks.current.onChanged?.();
         } catch (failure) {
@@ -479,7 +481,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           const failed: Result = { outcome: uncertain ? "Uitkomst onbekend" : "mislukt",
             reason: errorMessage(failure), needsRead: uncertain || (failure instanceof ApiError && failure.status === 409) };
           setResults((old) => ({ ...old, [part]: failed }));
-          setProgress({ parts, handled: ++count });
+          setProgress({ parts, handled: ++count, startedAt });
           if (uncertain) { await reread(part); break; }
           if (failure instanceof ApiError && [404, 409].includes(failure.status ?? 0)) break;
           // Onafhankelijke leveranciersfouten houden andere onderdelen niet tegen.

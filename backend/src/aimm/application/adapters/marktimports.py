@@ -46,6 +46,16 @@ class PostgresMarktImports:
         ).first()
         return None if row is None else MarktImportTaak(*row)
 
+    def laatste_aanvulling(self, effect_id: UUID) -> datetime | None:
+        found: datetime | None = self._session.execute(
+            text("""
+                SELECT max(gestart) FROM application.marktimports
+                WHERE effect_id = :id AND status IN ('geslaagd', 'deels mislukt')
+            """),
+            {"id": effect_id},
+        ).scalar_one()
+        return found
+
     def lees(self, effect_id: UUID, taak_id: UUID) -> MarktImportTaak | None:
         row = self._session.execute(
             text("""SELECT effect_id, id, gestart, peildatum, status, reden

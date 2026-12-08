@@ -58,6 +58,7 @@ class RunStore(Protocol):
     def bewaar_profiel(self, profiel: Beslisprofiel) -> Beslisprofiel: ...
     def get(self, run_id: UUID) -> Run | None: ...
     def voor_effect(self, effect_id: UUID) -> tuple[Run, ...]: ...
+    def laatste_id(self, effect_id: UUID) -> UUID | None: ...
     def add(self, run: Run) -> RunMade: ...
     def delete_dossier(self, effect_id: UUID) -> None: ...
     def delete_runs(self, effect_id: UUID, run_ids: tuple[UUID, ...]) -> None: ...
@@ -261,7 +262,13 @@ class Runs:
         return self._store.bewaar_profiel(profiel)
 
     def maak(
-        self, effect_id: UUID, snapshot: SnapshotInvoer, aannames: Document, ouder: Run | None
+        self,
+        effect_id: UUID,
+        snapshot: SnapshotInvoer,
+        aannames: Document,
+        ouder: Run | None,
+        *,
+        eerste_analyse_id: UUID | None = None,
     ) -> RunMade:
         if ouder is not None and ouder.effect_id != effect_id:
             raise ValueError("Een variant hoort bij het effect van de ouderrun")
@@ -286,6 +293,7 @@ class Runs:
                     json_tekst({"aannames": aannames, "normen": normen}).encode()
                 ).hexdigest(),
                 tijdstip=datetime.now(UTC),
+                eerste_analyse_id=eerste_analyse_id,
             )
         )
 
@@ -316,6 +324,9 @@ class Runs:
 
     def voor_effect(self, effect_id: UUID) -> tuple[Run, ...]:
         return self._store.voor_effect(effect_id)
+
+    def laatste_id(self, effect_id: UUID) -> UUID | None:
+        return self._store.laatste_id(effect_id)
 
     def herhaal(self, run_id: UUID) -> tuple[Verschil, ...]:
         run = self.toon(run_id)

@@ -122,6 +122,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/activiteit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Activiteit */
+        get: operations["list_activiteit_api_v1_securities_activiteit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/securities/{security_id}/activiteit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Activiteit */
+        get: operations["get_activiteit_api_v1_securities__security_id__activiteit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}": {
         parameters: {
             query?: never;
@@ -1157,6 +1191,23 @@ export interface components {
             /** Aanbeveling Id */
             aanbeveling_id?: string | null;
         };
+        /** AandeelActiviteit */
+        AandeelActiviteit: {
+            /**
+             * Security Id
+             * Format: uuid
+             */
+            security_id: string;
+            /** Status */
+            status?: ("mislukt" | "bezig" | "verouderd") | null;
+            /** Soort */
+            soort?: ("Bedrijfsdata importeren" | "Marktgegevens aanvullen" | "Documenten zoeken" | "Documenten lezen" | "Eerste analyse opstellen" | "Aanbeveling opstellen") | null;
+            /**
+             * Bezig
+             * @default false
+             */
+            bezig: boolean;
+        };
         /** AannameReden */
         AannameReden: {
             aannamepad: components["schemas"]["Aannamepad"];
@@ -1171,6 +1222,61 @@ export interface components {
             aanname: string;
             /** Jaar */
             jaar: number | null;
+        };
+        /** Activiteit */
+        Activiteit: {
+            /** Taken */
+            taken: components["schemas"]["ActiviteitTaak"][];
+            /** Snapshot Tijdstip */
+            snapshot_tijdstip: string | null;
+            /** Snapshot Verouderd */
+            snapshot_verouderd: boolean;
+        };
+        /** ActiviteitTaak */
+        ActiviteitTaak: {
+            /**
+             * Soort
+             * @enum {string}
+             */
+            soort: "Bedrijfsdata importeren" | "Marktgegevens aanvullen" | "Documenten zoeken" | "Documenten lezen" | "Eerste analyse opstellen" | "Aanbeveling opstellen";
+            /**
+             * Status
+             * @default nog niet gestart
+             * @enum {string}
+             */
+            status: "bezig" | "klaar" | "onvolledig" | "mislukt" | "nog niet gestart";
+            /** Gestart */
+            gestart?: string | null;
+            /** Geeindigd */
+            geeindigd?: string | null;
+            /** Uitkomst */
+            uitkomst?: string | null;
+            /** Reden */
+            reden?: string | null;
+            /** Gevolg */
+            gevolg?: string | null;
+            /**
+             * Nieuwer Dan Snapshot
+             * @default false
+             */
+            nieuwer_dan_snapshot: boolean;
+            /** Resultaat Id */
+            resultaat_id?: string | null;
+            /** Resultaat Naam */
+            resultaat_naam?: string | null;
+            /**
+             * Extractie
+             * @default false
+             */
+            extractie: boolean;
+            /**
+             * Datasets
+             * @default []
+             */
+            datasets: (("eod" | "div" | "splits" | "fundamentals") | "wisselkoers" | "sec" | "esef")[];
+            /** Horizon */
+            horizon?: (1 | 2 | 3 | 5) | null;
+            marktwaarde?: components["schemas"]["Marktwaarde"] | null;
         };
         /** Analyse */
         Analyse: {
@@ -2824,6 +2930,19 @@ export interface components {
             /** Reden */
             reden?: string | null;
         };
+        /** Marktwaarde */
+        Marktwaarde: {
+            /** Begrip */
+            begrip: string;
+            /** Waarde */
+            waarde: string;
+            /** Eenheid */
+            eenheid: string;
+            /** Bron */
+            bron: string;
+            /** Peildatum */
+            peildatum: string | null;
+        };
         /** NewAnalysisRequest */
         NewAnalysisRequest: {
             /**
@@ -4404,6 +4523,92 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_activiteit_api_v1_securities_activiteit_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AandeelActiviteit"][];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_activiteit_api_v1_securities__security_id__activiteit_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activiteit"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

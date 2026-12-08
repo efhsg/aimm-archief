@@ -367,6 +367,13 @@ def test_api_toegang_opslag_en_herstel(app_runtime: Runtime, test_database_url: 
         },
         "reden": DRAGENDE_REDEN,
     } in detail.json()["aannameredenen"]
+    # Het eerste advies mislukt, terwijl deze analyse al is opgeslagen.
+    taken = client.get(f"/api/v1/securities/{effect}/activiteit", headers=_HEADERS).json()["taken"]
+    advies = next(taak for taak in taken if taak["soort"] == "Aanbeveling opstellen")
+    assert advies["status"] == "mislukt" and advies["resultaat_id"] == str(run.id)
+    assert advies["uitkomst"] is None
+    assert advies["gevolg"] == "Er is geen nieuwe analyse; de vorige blijft gelden."
+
     assert client.post(path, headers=_HEADERS).status_code == 422
     with app_runtime.dossier() as dossier:
         assert dossier.analytics.herhaal(run.id) == ()
@@ -436,3 +443,56 @@ def test_onderbroken_opdracht_na_herstart_opnieuw_een_run(
     with _client(nieuw) as nogmaals:
         assert nogmaals.get(path, headers=_HEADERS).json()["opdracht"] == klaar
         assert len(schrijver.vragen) == 1
+
+
+def test_herstart_na_twee_eigen_tussenruns_laat_herpoging_toe(
+    app_runtime: Runtime, test_database_url: str, tmp_path: Path
+) -> None:
+    effect, snapshot = voorbereid(app_runtime, test_database_url)
+    basis = f"/api/v1/securities/{effect}"
+    pad = basis + "/eerste-analyse"
+    invoer_met_buffer = invoer()
+    scenario = cast(Document, cast(list[Document], invoer_met_buffer["scenarios"])[0]["waarde"])
+    scenario["bufferpad"] = [1000] * 6
+
+    class ProcesGestopt(BaseException):
+        """Een processtop bereikt de normale afhandeling van een providerfout niet."""
+
+    class Onderbreking(Schrijver):
+        def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
+            if len(self.vragen) == 2:
+                raise ProcesGestopt
+            return super().read_json(schema, text)
+
+    oud = eerste_analyse.start(app_runtime.dossier, effect, "codex")
+    lezer = Onderbreking(
+        [invoer_met_buffer, wijzigingen(("scenarios[negatief].bufferpad", [2000] * 6))]
+    )
+    with pytest.raises(ProcesGestopt):
+        eerste_analyse.uitvoer(app_runtime.dossier, oud, lezer)
+
+    with app_runtime.dossier() as dossier:
+        runs = dossier.analytics.voor_effect(effect)
+        assert len(runs) == 2
+        assert dossier.eerste_analyses is not None
+        onderbroken = dossier.eerste_analyses.laatste(effect)
+        assert onderbroken is not None and onderbroken.status == "bezig"
+        assert onderbroken.run_id == runs[0].id
+
+    nieuw = Runtime(Settings(database_url=_app_url(test_database_url), documents_dir=tmp_path))
+    nieuw.adviesschrijver = Schrijver()
+    with _client(nieuw) as client:
+        stand = client.get(pad, headers=_HEADERS).json()["opdracht"]
+        assert stand["status"] == "mislukt" and "onderbroken door een herstart" in stand["reden"]
+        herpoging = client.post(pad, headers=_HEADERS)
+        assert herpoging.status_code == 202, herpoging.text
+        assert herpoging.json()["id"] != str(oud.id)
+        afgerond = client.get(pad, headers=_HEADERS).json()["opdracht"]
+        assert afgerond["status"] == "gereed" and afgerond["snapshot_id"] == str(snapshot.id)
+        assert client.post(pad, headers=_HEADERS).status_code == 422
+
+    with nieuw.dossier() as dossier:
+        bewaard = dossier.analytics.voor_effect(effect)
+        assert {run.id for run in runs} <= {run.id for run in bewaard}
+        assert dossier.analytics.herhaal(UUID(afgerond["run_id"])) == ()
+    nieuw.dispose()

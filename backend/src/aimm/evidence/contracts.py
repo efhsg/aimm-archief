@@ -121,6 +121,21 @@ class ImportRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class ImportPoging:
+    listing_id: UUID
+    dataset: StoredDataset | ReportDataset
+    rapport: str | None
+    provider: str
+    fetched_at: datetime
+    recorded_at: datetime
+    period_to: date | None
+    outcome: ImportOutcome
+    error: str | None
+    rapport_geregistreerd: datetime | None = None
+    in_selectie: bool = True
+
+
+@dataclass(frozen=True, slots=True)
 class DatasetStatus:
     """Actualiteit van één dataset van één notering.
 
