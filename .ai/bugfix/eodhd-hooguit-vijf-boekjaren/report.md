@@ -1,0 +1,53 @@
+# EODHD vult hooguit vijf boekjaren aan
+
+**Status:** open
+**Doel:** een aandeel zonder ESEF krijgt evenveel boekjaren als het ESEF-venster (`_REPORT_YEARS`, vijf), zodat de eerste analyse
+een vraag aan het model stelt die past. Nu blokkeert de lange EODHD-historie de eerste analyse van elk aandeel zonder
+ESEF, zoals Apple; zonder analyse is er geen prijsoordeel.
+**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes). Hergebruik de bestaande grens van ESEF
+(`_REPORT_YEARS` in `backend/src/aimm/evidence/api.py`); geen nieuwe instelling. `derive_fiscal_years` en de teksten
+die de regel beschrijven veranderen (canonical-validatie: rij Boekjaren en §Boekjaren en verslagperioden;
+`ARCHITECTURE.md`; de docstring); de live-proef van spec 50 krijgt één controle erbij. Specreview 293 review_1
+verwerkt.
+**Vastgelegd:** 8 december 2026, uit de [tweede breedteproef](../../../project/evaluaties/breedteproef-2.md),
+bevinding 2 (besluit Erwin: "Stap 1 als bugfix").
+
+## Symptoom
+
+De eerste analyse van Apple mislukte: "Input exceeds the maximum length of 1048576 characters". Apple kreeg 42
+boekjaren uit EODHD (1985–2026) en een snapshot van 784 waarden (479 kB JSON; Diageo 207 kB, Novo 113 kB). Nestlé
+kreeg in de proef van spec 50 de boekjaren 1998–2025.
+
+## Oorzaak
+
+Spec 50 laat EODHD zonder ESEF élk jaareinde als boekjaar aanvullen (`derive_fiscal_years`, de lus over
+`eodhd_year_ends`). Met ESEF komen er hooguit zes: de nieuwste vijf filings (`_REPORT_YEARS`) met hun vergelijkende
+cijfers. Het snapshot neemt elke EODHD-waarde van elk boekjaar op, en de aannamestap stuurt snapshot en
+boekjaarhistorie onbegrensd mee.
+
+## Gewenst gedrag
+
+1. Zonder ESEF-boekjaar telt `derive_fiscal_years` alleen de nieuwste `_REPORT_YEARS` EODHD-jaareinden. Met ESEF
+   blijft de regel van nu: alleen EODHD-jaareinden na het nieuwste ESEF-boekjaar.
+2. **Wat Erwin daarna ziet:** bij Nestlé noemt Bevestiging "Boekjaren 2021–2025 uit EODHD".
+
+## Acceptatie
+
+- Eén rekenkerntest: zes EODHD-jaareinden zonder ESEF geven de nieuwste vijf boekjaren; met ESEF blijven de
+  EODHD-jaren na het nieuwste ESEF-boekjaar gelijk.
+- `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
+- `sh scripts/verify-boekjaren-uit-eodhd-live.sh --acceptatie` toetst ook dat Nestlé precies de boekjaren 2021–2025
+  heeft (labels uit Bevestiging). Erwin opent in de acceptatieomgeving **Nestlé → Bevestiging** en ziet
+  "Boekjaren 2021–2025 uit EODHD".
+
+## Beschermde invarianten
+
+- Een aandeel met ESEF houdt dezelfde boekjaren, rekenvaluta en snapshotwaarden.
+- De rekenvaluta komt nog steeds uit het nieuwste boekjaar.
+
+## Buiten deze opdracht
+
+- Begrenzing van snapshot of vraag zelf; met vijf boekjaren past de vraag (Diageo, zeven boekjaren, slaagde).
+- De andere bevindingen uit de tweede breedteproef.
+- Of de eerste analyse van Apple daarna slaagt: de verwachting is ja (vijf in plaats van 42 boekjaren; Diageo slaagde
+  met zeven); dat toont de volgende proef van Apple.
