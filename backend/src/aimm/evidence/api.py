@@ -1398,7 +1398,12 @@ def _disputed(
     )
 
 
-_SOURCE_NAMES: dict[SourceKind, str] = {"esef": "ESEF", "eodhd": "EODHD", "document": "document"}
+_SOURCE_NAMES: dict[SourceKind, str] = {
+    "esef": "ESEF",
+    "sec": "SEC",
+    "eodhd": "EODHD",
+    "document": "document",
+}
 
 
 def _chosen(

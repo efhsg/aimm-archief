@@ -9,11 +9,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from test_bevestiging_http_integration import _choice, _value
 from test_evidence_integration import FakeEodhd, _security
 from test_evidence_normalization import fundamentals_payload
 from test_import_http_integration import _SECRET, client
 from test_sec_feiten import ACCESSION, PRETAX, companyfacts, fact
-from test_waarneming_integration import _upload
 
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
@@ -51,7 +51,10 @@ def _fundamentals(*, cik: str | None, inventory: int | None, currency: str = "EU
         ["2021-12-31", "2022-12-31", "2023-12-31", "2024-12-31", "2025-12-31"],
         ["2025-12-31"],
     )
-    eodhd_year = payload["Financials"]["Balance_Sheet"]["yearly"]["2025-12-31"]
+    balances = payload["Financials"]["Balance_Sheet"]["yearly"]
+    for row in balances.values():
+        row["totalAssets"] = "100000.00"
+    eodhd_year = balances["2025-12-31"]
     eodhd_year["inventory"] = inventory
     eodhd_year["shortTermInvestments"] = None
     payload["General"]["CIK"] = cik
@@ -102,6 +105,12 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
         return dict(response.json())
 
     before = snapshot()
+    calculation = before["calculation_currency"]
+    assert (calculation["currency"], calculation["year"], calculation["source"]) == (
+        "USD",
+        "2025",
+        "EODHD",
+    )
     assert {
         row["concept"]
         for row in before["completeness"]
@@ -181,8 +190,19 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
     assert (inventory["source"], Decimal(inventory["value"])) == ("eodhd", Decimal(50))
     assert after == http.get(f"{base}/snapshots/{after['id']}").json()
 
+    automatic = http.post(
+        f"{base}/choices", json=_choice(_value(rows["leasebetalingen"], "sec"), "leasebetalingen")
+    )
+    assert automatic.status_code == 422 and "de SEC-waarde telt automatisch" in automatic.text
+
     for amount, expected in ((345_000_000, "bevestigd"), (344_000_000, "conflict")):
-        document = _upload(http, security_id, f"Leasebetalingen {amount}".encode())
+        document = http.post(
+            f"{base}/documents",
+            params={"filename": "bron.txt", "source_type": "jaarverslag"},
+            content=f"Leasebetalingen {amount}".encode(),
+            headers={"Content-Type": "text/plain"},
+        )
+        assert document.status_code == 201, document.text
         response = http.post(
             f"{base}/observations",
             json={
@@ -190,7 +210,7 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
                 "period": "2025",
                 "value": str(amount),
                 "currency": "USD",
-                "document_id": document,
+                "document_id": document.json()["id"],
                 "position": 1,
                 "reason": "10-K",
             },
@@ -198,6 +218,26 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
         assert response.status_code == 201, response.text
         lease = _rows(http.get(f"{base}/confirmation").json())["leasebetalingen"]
         assert lease["status"] == expected
+        if expected == "bevestigd":
+            withdrawn = http.post(
+                f"{base}/observations/{response.json()['id']}/withdrawal",
+                json={"reason": "Vergelijk met de afwijkende documentwaarde"},
+            )
+            assert withdrawn.status_code == 200, withdrawn.text
+
+    sec = _value(lease, "sec")
+    assert sec["choosable"] and Decimal(sec["value"]) == Decimal(345_000_000)
+    assert Decimal(_value(lease, "document")["value"]) == Decimal(344_000_000)
+    choices = f"{base}/choices"
+    choice = _choice(sec, "leasebetalingen")
+    stale = http.post(choices, json=choice | {"value": "344000000"})
+    assert stale.status_code == 422 and "De SEC-waarde" in stale.text
+    chosen = http.post(choices, json=choice)
+    assert chosen.status_code == 201, chosen.text
+    stored = _rows(http.get(f"{base}/confirmation").json())["leasebetalingen"]
+    assert stored["current_choice"] == chosen.json()
+    assert stored["current_choice"]["source_path"] == sec["source_path"]
+    assert not stored["usable"]
 
 
 @pytest.mark.parametrize(("cik", "reason"), [(None, "geen CIK"), ("937966", "geen 10-K")])
