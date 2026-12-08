@@ -56,3 +56,9 @@ gebruikt `withoutEsef` en `EEA`; het Te doen-punt valt al weg via `hideMissingEs
 ## Buiten deze opdracht
 
 - De knop "Toch zoeken in Gegevens" in Inrichten blijft; daarmee kan Erwin ESEF alsnog koppelen.
+
+## Reparatie
+
+- Bedrijfsdata nam ESEF altijd mee in de statusregel en bulkimport. Bevestiging toonde de melding rechtstreeks uit `missing_sources`.
+- `esefNotApplicable` gebruikt `withoutEsef` en `EEA`. Voor een aandeel buiten de EER met het besluit ‘Zonder ESEF’ toont Bedrijfsdata de neutrale badge en het bereik zonder handeling. De statusregel en de gedeelde importroute slaan ESEF over. Bevestiging krijgt het aandeel mee en laat de ESEF-melding in dit geval weg.
+- De bestaande browserproef importeert Microsoft na de automatische import opnieuw via ‘Alle bedrijfsdata importeren’. Ze verwacht zes afgehandelde onderdelen en een afgeronde import. Vóór de wijziging telde de bulkimport ESEF als zevende, geblokkeerd onderdeel. De live-proef zet Apple (AAPL.US) zonder ESEF klaar en toont de links naar Bedrijfsdata en Bevestiging.

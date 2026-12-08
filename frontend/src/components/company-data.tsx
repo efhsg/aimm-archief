@@ -77,6 +77,10 @@ export function withoutEsef(security: Security): boolean {
 
 export const EEA = new Set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO".split(" "));
 
+export function esefNotApplicable(security: Security): boolean {
+  return withoutEsef(security) && !EEA.has(security.isin?.slice(0, 2) ?? "");
+}
+
 const NAME: Record<Part, string> = {
   eod: "Koersen", div: "Dividenden", splits: "Splitsingen", fundamentals: "Fundamentals",
   sec: "SEC-feiten", esef: "ESEF", markt: "Marktgegevens",
@@ -132,14 +136,14 @@ function esefRow(reports: ReportsStatus | null): Row {
   };
 }
 
-function rowsOf(local: Local, sourceListing: string | null): Record<Part, Row | null> {
+function rowsOf(local: Local, sourceListing: string | null, esefExcluded: boolean): Record<Part, Row | null> {
   const find = (dataset: DatasetStatus["dataset"]) =>
     local.datasets.find((d) => d.dataset === dataset && d.listing_id === sourceListing);
   const sec = find("sec");
   return { eod: datasetRow(find("eod")), div: datasetRow(find("div")), splits: datasetRow(find("splits")),
     fundamentals: datasetRow(find("fundamentals")),
     sec: sec ? { ...datasetRow(sec), range: sec.last_success ? (sec.last_success.fact_count ? "10-K-feiten" : "geen 10-K") : "Nog niet geïmporteerd" } : null,
-    esef: esefRow(local.reports), markt: local.market && {
+    esef: esefExcluded ? null : esefRow(local.reports), markt: local.market && {
       freshness: local.market.begrippen === MARKET_CONCEPT_COUNT ? "current" : "missing",
       range: `${local.market.begrippen} van ${MARKET_CONCEPT_COUNT} begrippen`, facts: local.market.feiten,
       last: local.market.taak?.gestart ?? null, until: null, failure: null,
@@ -168,7 +172,7 @@ function points(local: Local, security: Security, eodhd: string | null, sourceLi
   }
   const todo: TodoPoint[] = [];
   const skipEsef = withoutEsef(security);
-  if (reportingIdentity(security) === null && (!skipEsef || EEA.has(security.isin?.slice(0, 2) ?? ""))) {
+  if (reportingIdentity(security) === null && !esefNotApplicable(security)) {
     todo.push({ key: "gegevens|identiteit", part: "gegevens", mono: false, what: "Rapportage-identiteit",
       status: skipEsef ? "onvolledig" : "keuze nodig",
       reason: skipEsef ? "Zonder ESEF: ongebruikelijk voor een ISIN uit de EU. Zoek in Gegevens."
@@ -271,6 +275,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const listingLabel = listing ? `${listing.symbol} ${listing.exchange}` : security.name;
   const esef = source(security, "esef")?.code ?? null;
   const skipEsef = withoutEsef(security);
+  const esefExcluded = esefNotApplicable(security);
   const eodhdSource = source(security, "eodhd");
   const eodhd = eodhdSource?.code ?? null;
   const eodhdListing = eodhdSource?.listingId ?? null;
@@ -401,8 +406,9 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   }
 
   // `request`: het verzoek van buiten dat deze import start.
-  async function run(parts: readonly Part[], request?: ImportRequest) {
+  async function run(requestedParts: readonly Part[], request?: ImportRequest) {
     if (pending.current || !local) return;
+    const parts = esefExcluded ? requestedParts.filter((part) => part !== "esef") : requestedParts;
     pending.current = true;
     if (request) setStarted(request.seq);
     const wait = request?.retryOnBusy ? new AbortController() : null;
@@ -510,7 +516,7 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
   const allBlocked = PARTS.every((p) => !!blocked(p));
   // De laadregel: tijdens een (her)lezing en na een leesfout toont de tabel geen opgeslagen stand,
   // alleen de datasets met hun handelingen en de uitkomsten van deze sessie.
-  const rows = local && reading === "read" ? rowsOf(local, eodhdListing) : null;
+  const rows = local && reading === "read" ? rowsOf(local, eodhdListing, esefExcluded) : null;
   return <section aria-label="Bedrijfsdata" className="card">
     <div className="card-h"><h3>Bedrijfsdata</h3>
       {local && <button disabled={busy || marketBusy || allBlocked || PARTS.some((p) => results[p]?.needsRead)}
@@ -539,32 +545,33 @@ export function CompanyData({ security, onLocked, onReport, onChanged, onIdentit
           <th scope="col">Laatste import</th><th scope="col" className="num">Feiten</th>
           <th scope="col">Actueel tot</th><th scope="col"><span className="visually-hidden">Handeling</span></th></tr></thead>
         <tbody>{PARTS.map((part) => {
+          const notApplicable = part === "esef" && esefExcluded;
           const row = rows?.[part];
-          const cause = blocked(part);
+          const cause = notApplicable ? undefined : blocked(part);
           // De ontbrekende sleutel komt uit de lezing en geldt alleen bij een geldige stand.
           const shownCause = rows || part === "esef" || part === "markt" || !eodhd ? cause : undefined;
           const task = part === "markt" ? local.market?.taak : null;
-          const result = task ? { outcome: task.status, reason: task.reden ?? undefined } : results[part];
+          const result = notApplicable ? undefined : task ? { outcome: task.status, reason: task.reden ?? undefined } : results[part];
           return <tr key={part}>
             <td><strong>{NAME[part]}</strong>
-              {shownCause ? <Badge>geblokkeerd</Badge> : row && row.freshness !== "current" &&
-                <Badge>{row.freshness === "missing" ? "ontbreekt" : "verouderd"}</Badge>}
+              {notApplicable ? <Badge>niet van toepassing</Badge> : shownCause ? <Badge>geblokkeerd</Badge>
+                : row && row.freshness !== "current" && <Badge>{row.freshness === "missing" ? "ontbreekt" : "verouderd"}</Badge>}
               {shownCause && <span className="cell-sub">{shownCause}</span>}
               {part === "markt" && marketError && <span role="alert" className="cell-sub">Status Marktgegevens onbekend: {marketError}</span>}
               {row?.failure && <span className="cell-sub">{row.failure}</span>}
               {result && <span role="status" className="cell-sub">{result.outcome}
                 {result.reason && <> · {result.reason}</>}</span>}
             </td>
-            <td>{row?.range ?? ""}</td>
+            <td>{notApplicable ? "Alleen voor noteringen in de EU en de EER" : row?.range ?? ""}</td>
             <td>{row?.last ? formatDateTime(row.last) : ""}</td>
             <td className="num" data-label="Feiten">{row?.facts == null ? "" : groupDigits(String(row.facts))}</td>
             <td>{row?.until ? formatDate(row.until) : ""}</td>
             <td className="stack-action">
-              {part === "esef" && !esef
+              {!notApplicable && (part === "esef" && !esef
                 ? <a href="#gegevens" onClick={onIdentity}>Rapportage-identiteit zoeken</a>
                 : <button className="btn-sm" disabled={busy || (part === "markt" && marketBusy) || !!cause || results[part]?.needsRead}
-                  onClick={() => void run([part])}>{result ? "Opnieuw proberen" : "Importeren"}</button>}
-              {results[part]?.needsRead && <button className="btn-sm" disabled={busy}
+                  onClick={() => void run([part])}>{result ? "Opnieuw proberen" : "Importeren"}</button>)}
+              {!notApplicable && results[part]?.needsRead && <button className="btn-sm" disabled={busy}
                 onClick={() => void reread(part)}>Status opnieuw lezen</button>}
             </td></tr>;
         })}</tbody>
