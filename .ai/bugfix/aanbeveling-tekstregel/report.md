@@ -59,6 +59,8 @@ stuurtekens". Het rapport toont Kwaliteit, Kans en Risico als "het advies is mis
   afhankelijkheden als `aanbeveling`) stelt hetzelfde advies op met Codex, via het login-volume `aimm-codex` zoals
   `scripts/verify-rapporten-zoeken-nazorg-live.sh`, en eist hetzelfde. Ontbreekt het volume, dan faalt de stap met
   die reden.
+- Review: elk tekstveld in `SCHEMA` heeft `minLength` en `maxLength` uit dezelfde constante als de controle;
+  `_TEXT` zonder grens bestaat niet meer.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 
 Erwin opent na de proef het gemelde Ahold-dossier, tab Analyse: Kwaliteit, Kans en Risico hebben tekst met bronnen.
