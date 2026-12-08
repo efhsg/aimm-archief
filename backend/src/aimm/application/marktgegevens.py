@@ -6,6 +6,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import cast
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -29,6 +30,7 @@ from aimm.evidence.contracts import (
     MissingProviderIdentifierError,
     ObservationInput,
     SourceListings,
+    WebSourceUnavailableError,
 )
 from aimm.securities.contracts import Security
 
@@ -261,7 +263,19 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
             datetime.now(UTC),
         )
     except Exception as error:
-        raise ValueError(f"Bronfout bij ophalen ({type(error).__name__})") from None
+        fouttype = type(error).__name__
+        try:
+            url = urlsplit(voorstel.bron_url)
+        except ValueError:
+            raise ValueError(f"Bronfout bij ophalen ({fouttype})") from None
+        host = url.hostname
+        if not url.scheme or not host:
+            raise ValueError(f"Bronfout bij ophalen ({fouttype})") from None
+        if ":" in host:
+            host = f"[{host}]"
+        bron_url = f"{url.scheme}://{host}{url.path}"
+        melding = str(error) if isinstance(error, WebSourceUnavailableError) else fouttype
+        raise ValueError(f"Bronfout bij ophalen van {bron_url[:200]}: {melding[:200]}") from None
     document = added.document
     extraction = document.extraction
     if extraction is None or extraction.status != "gereed":

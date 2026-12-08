@@ -30,6 +30,7 @@ from aimm.evidence.contracts import (
     InvalidObservationError,
     MarketProof,
     SnapshotMade,
+    WebSourceUnavailableError,
 )
 from aimm.evidence.market import select_market
 from aimm.securities.contracts import Listing, ProviderIdentifier
@@ -157,7 +158,9 @@ class MarktOmgeving(Omgeving):
                         "publicatiedag": (
                             P + timedelta(days=1) if self.fout == "datum" else P
                         ).isoformat(),
-                        "bron_url": "https://bron.example/" + c["begrip"],
+                        "bron_url": "https://bron.example/"
+                        + c["begrip"]
+                        + ("?token=proeftoken#fragment" if self.fout == "bron" else ""),
                         "broncontext": "Tarief 19%; sectorbeta 19%"
                         if self.fout == "waarde"
                         else "Tarief 25,8%; sectorbeta 0.7",
@@ -182,7 +185,7 @@ class MarktOmgeving(Omgeving):
     def document(self, *args: Any) -> DocumentAdded:
         assert not self.actief
         if self.fout == "bron":
-            raise OSError("bron onbereikbaar")
+            raise WebSourceUnavailableError("tijdlimiet van 30 seconden overschreden")
         url = args[6]
         concept = url.rsplit("/", 1)[1]
         scope = (
@@ -330,6 +333,14 @@ def test_weigering_per_begrip_geen_waarneming_of_analyse(
     assert env.vragen == [] and env.runs == []
     env.snapshot_maker.assert_not_called()
     assert all(reden in c["laatste_weigering"] for c in env.zoekvragen[-1]["begrippen"])
+    if fout == "bron":
+        for begrip in env.zoekvragen[-1]["begrippen"]:
+            weigering = (
+                f"Bronfout bij ophalen van https://bron.example/{begrip['begrip']}: "
+                "tijdlimiet van 30 seconden overschreden"
+            )
+            assert begrip["laatste_weigering"] == weigering
+            assert weigering in env.taak.reden
 
 
 def test_zoek_json_gebruikt_alleen_providerzoektool(

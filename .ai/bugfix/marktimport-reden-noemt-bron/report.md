@@ -54,3 +54,14 @@ voorstellen bestaan alleen in het geheugen van de importtaak.
 - Een bronvoorbeeld voor andere valuta dan EUR.
 - De URL bij een bron die wel is opgehaald maar daarna geweigerd (extractie, passage of waarde); het model ziet die URL
   al via het vorige voorstel.
+
+## Reparatie
+
+`_vastleggen` bewaarde bij een ophaalfout alleen het fouttype. De weigering vermeldt nu het schema, de host en
+het pad van de voorgestelde bron. Alleen bij `WebSourceUnavailableError` staat de bestaande foutmelding erbij.
+Bij andere fouten staat het fouttype erbij. Als het voorstel geen schema en host oplevert, blijft het bij het
+fouttype. De getoonde URL en foutmelding zijn elk begrensd tot 200 tekens.
+
+Het bestaande testgeval `bron` geeft de bron-URL een query en fragment en laat het ophalen mislukken met
+`WebSourceUnavailableError`. Per begrip controleert het testgeval de opgeschoonde URL en de tijdlimietmelding
+in de taakreden en de weigering in het volgende modelverzoek.
