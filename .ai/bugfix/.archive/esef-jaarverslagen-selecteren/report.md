@@ -3,7 +3,7 @@
 **Status:** open
 **Doel:** de kwaliteitsanalyse krijgt vijf boekjaren uit ESEF, ook bij een onderneming die tussentijdse rapportages in
 ESEF deponeert. Nu krijgt zo'n onderneming maar één jaarverslag en drie boekjaren, en blijft het snapshot onvolledig.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); KISS. Eén regel in de bestaande selectie
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); KISS. Eén regel in de bestaande selectie
 (`select_reports` in `backend/src/aimm/evidence/api.py`); geen nieuwe bron, geen nieuwe opslag. Elk aandeel;
 Novo Nordisk B (`DK0062498333`, LEI `549300DAQ1CVT6CXN342`) is proefgeval.
 **Vastgelegd:** 8 december 2026, na de live-test van Novo op aimm-dev (besluit Erwin: "Bugfixrapport schrijven voor de
@@ -82,3 +82,45 @@ eis de uitkomst. Erwin opent in de acceptatieomgeving **Novo Nordisk B → Beves
   jaareinde uit zowel EODHD als eerder ingelezen ESEF.
 - `scripts/verify-esef-jaarverslagen-live.sh` maakt Novo Nordisk B en controleert via de API de
   geselecteerde ESEF-jaareinden en de afgesloten boekjaren in Bevestiging.
+
+<!-- promptmanager-loop-run-trace run=366 -->
+### Runspoor looprun #366
+
+Dit runspoor vat het opgeslagen bewijs van looprun #366 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 366
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-366-esef-jaarverslagen-selecteren` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `095948754869`, spec `227557bbf779`
+
+#### Release
+
+- Releasecommit: `ae7d2ae5d58f`
+- Mergecommit: `e127807a1f5b`
+- Gedeployde commit: `e127807a1f5b`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_bevestiging_http_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_herstel.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh 3409aa0508511fb24e9a8a3bef508b34a3a00092`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `095948754869`, spec `227557bbf779`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_bevestiging_http_integration.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `095948754869`, spec `227557bbf779`
+- Eerdere controlerondes: 0
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `095948754869`, spec `227557bbf779`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #6854): controles green in 93 s, review in 276 s
+
+#### Acceptatieproeven
+
+- Versie `ae7d2ae5d58f`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-08 16:15:04: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
