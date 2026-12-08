@@ -956,7 +956,7 @@ class PostgresEvidenceStore:
                     listing_id, dataset, parameters ->> 'source_id', provider,
                     fetched_at, recorded_at,
                     coalesce((parameters ->> 'period_end')::date, period_to),
-                    outcome, error
+                    outcome, error, (parameters ->> 'registered_at')::timestamptz
                 FROM evidence.imports WHERE listing_id = ANY(:ids)
                 ORDER BY listing_id, dataset, parameters ->> 'source_id', outcome,
                     recorded_at DESC, id DESC
@@ -979,10 +979,27 @@ class PostgresEvidenceStore:
                 FROM evidence.figure_runs r JOIN evidence.documents d ON d.id = r.document_id
                 LEFT JOIN evidence.document_withdrawals w ON w.document_id = d.id
                 WHERE d.security_id = :id AND w.document_id IS NULL AND r.status = 'gereed'
+                    AND EXISTS (
+                        SELECT 1 FROM evidence.manual_observations o WHERE o.figure_run_id = r.id
+                    )
             """),
             {"id": security_id},
         ).scalar_one()
         return found
+
+    def document_has_active_observations(self, document_id: UUID) -> bool:
+        return bool(
+            self._session.execute(
+                text("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM evidence.manual_observations o
+                        LEFT JOIN evidence.observation_withdrawals w ON w.observation_id = o.id
+                        WHERE o.document_id = :id AND w.observation_id IS NULL
+                    )
+                """),
+                {"id": document_id},
+            ).scalar_one()
+        )
 
     def last_import(
         self,

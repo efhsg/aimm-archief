@@ -323,6 +323,43 @@ def test_ma6_een_mislukte_beurt_wordt_mislukt_met_reden_zonder_waarneming_erbij_
     assert _automatic(runtime, security_id) == before
 
 
+def test_activiteit_veroudert_alleen_na_nieuwe_documentcijfers(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader
+) -> None:
+    effect = _security(runtime)
+    _calendar(runtime, effect)
+    reader.script.append(_values(_sales()))
+    document = _upload(client, effect, _TEXT)
+    basis = f"/api/v1/securities/{effect}"
+    snapshot = client.post(basis + "/snapshots", json={}, headers=_HEADERS)
+    assert snapshot.status_code == 201, snapshot.text
+
+    for voorstellen, aanvaard, hergeleverd, verwacht in [
+        (_values(), 0, False, False),
+        (_values(_sales()), 1, True, False),
+        (_values(_sales("Net sales restated", "1,235")), 1, False, True),
+    ]:
+        reader.script.append(voorstellen)
+        _reread(client, effect, document)
+        run = _figures(client, effect, document)
+        assert run["status"] == "gereed" and run["accepted"] == aanvaard
+        assert bool(run["redelivered_observation_ids"]) is hergeleverd
+        activiteit = client.get(basis + "/activiteit", headers=_HEADERS).json()
+        taak = next(taak for taak in activiteit["taken"] if taak["soort"] == "Documenten lezen")
+        assert taak["nieuwer_dan_snapshot"] is verwacht
+        assert activiteit["snapshot_verouderd"] is verwacht
+
+    reader.script.append(RuntimeError("model viel uit"))
+    _reread(client, effect, document)
+    taken = client.get(basis + "/activiteit", headers=_HEADERS).json()["taken"]
+    lezen = next(taak for taak in taken if taak["soort"] == "Documenten lezen")
+    assert lezen["status"] == "mislukt"
+    assert lezen["gevolg"] == (
+        "Deze leesactie leverde geen nieuwe cijfers op. "
+        "Eerder vastgelegde cijfers uit dit document blijven beschikbaar."
+    )
+
+
 def test_naamcontrole_een_rapport_van_een_andere_onderneming_levert_geen_waarneming(
     runtime: Runtime, client: TestClient, reader: ScriptedReader
 ) -> None:

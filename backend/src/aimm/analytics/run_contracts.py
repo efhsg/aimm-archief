@@ -190,6 +190,7 @@ class Run:
     contractversie: str
     invoerhash: str
     tijdstip: datetime
+    eerste_analyse_id: UUID | None = None
 
 
 class RunBronOntbreektError(ValueError):

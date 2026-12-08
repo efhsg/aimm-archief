@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -104,15 +104,24 @@ def _imports(pogingen: tuple[ImportPoging, ...], snapshot: datetime | None) -> A
     soort: Soort = "Bedrijfsdata importeren"
     if not pogingen:
         return ActiviteitTaak(soort)
-    per_bron: dict[tuple[UUID, Dataset, str | None], list[ImportPoging]] = defaultdict(list)
+    per_dataset: dict[tuple[UUID, Dataset, date | None], list[ImportPoging]] = defaultdict(list)
     for poging in pogingen:
-        per_bron[poging.listing_id, poging.dataset, poging.rapport].append(poging)
-    laatste = pogingen[0]
+        boekjaar = poging.period_to if poging.dataset == "esef" else None
+        per_dataset[poging.listing_id, poging.dataset, boekjaar].append(poging)
+    laatste_pogingen = []
     redenen, gevolgen, datasets = [], [], []
-    for groep in per_bron.values():
-        poging = max(groep, key=lambda p: p.recorded_at)
-        if poging.recorded_at >= laatste.recorded_at:
-            laatste = poging
+    for groep in per_dataset.values():
+        # Dezelfde deponeringsvolgorde als Evidence.reports. Een latere download van
+        # een oude deponering verandert de stand van het boekjaar niet.
+        poging = max(
+            groep,
+            key=lambda p: (
+                p.rapport_geregistreerd or datetime.min.replace(tzinfo=UTC),
+                p.rapport or "",
+                p.recorded_at,
+            ),
+        )
+        laatste_pogingen.append(poging)
         if poging.outcome != "failed":
             continue
         naam = _DATASETS[poging.dataset]
@@ -124,6 +133,7 @@ def _imports(pogingen: tuple[ImportPoging, ...], snapshot: datetime | None) -> A
             else f"{naam} niet bijgewerkt; de analyse heeft hiervoor geen eerdere levering."
         )
         datasets.append(poging.dataset)
+    laatste = max(laatste_pogingen, key=lambda p: p.recorded_at)
     bron = laatste.provider.upper()
     if laatste.period_to:
         bron += f", {laatste.period_to:%d-%m-%Y}"
@@ -232,7 +242,12 @@ def _lezen(
     ]
     if not runs:
         return ActiviteitTaak(soort)
-    doc, run = max(runs, key=lambda item: item[1].started_at)
+    doc, run = max(runs, key=lambda item: (item[1].status == "bezig", item[1].started_at))
+    gevolg = None
+    if run.status in ("mislukt", "geen_tekst"):
+        gevolg = "Deze leesactie leverde geen nieuwe cijfers op."
+        if dossier.evidence.document_has_active_observations(doc.id):
+            gevolg += " Eerder vastgelegde cijfers uit dit document blijven beschikbaar."
     uitkomst = doc.filename
     if isinstance(run, FigureRun) and run.accepted is not None:
         uitkomst = f"{run.accepted} cijfers vastgelegd ({doc.filename})"
@@ -249,9 +264,7 @@ def _lezen(
         reden=run.reason,
         resultaat_id=doc.id,
         resultaat_naam=doc.filename,
-        gevolg=f"De cijfers uit {doc.filename} tellen niet mee."
-        if run.status in ("mislukt", "geen_tekst")
-        else None,
+        gevolg=gevolg,
         extractie=isinstance(run, DocumentExtraction),
         nieuwer_dan_snapshot=_nieuwer(dossier.evidence.latest_figure_time(effect), snapshot)
         if snapshot
@@ -305,11 +318,7 @@ def _analyses(
                 dossier.opdrachten.eindtijd(run_id, advies.id) if advies else None,
                 uitkomst="Aanbeveling opgeslagen" if heeft_advies else None,
                 reden=advies.reden if advies else None,
-                gevolg=(
-                    "Er is geen nieuwe analyse; de vorige blijft gelden."
-                    if heeft_advies
-                    else "Nog geen analyse."
-                )
+                gevolg="Er is geen nieuwe analyse; de vorige blijft gelden."
                 if advies and advies.status == "mislukt"
                 else None,
                 resultaat_id=run_id,

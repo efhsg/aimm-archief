@@ -385,6 +385,8 @@ class _EvidenceStore(Protocol):
 
     def latest_snapshot_time(self, company_id: UUID) -> datetime | None: ...
 
+    def document_has_active_observations(self, document_id: UUID) -> bool: ...
+
     def latest_figure_time(self, security_id: UUID) -> datetime | None: ...
 
     def last_import(
@@ -4017,6 +4019,10 @@ class Evidence:
 
     def latest_snapshot_time(self, company_id: UUID) -> datetime | None:
         return self._store.latest_snapshot_time(company_id)
+
+    def document_has_active_observations(self, document_id: UUID) -> bool:
+        """Actieve cijfers uit een document, ook als een herlezing faalde."""
+        return self._store.document_has_active_observations(document_id)
 
     def latest_figure_time(self, security_id: UUID) -> datetime | None:
         """Laatste gereedmelding die documentcijfers opleverde."""

@@ -16,6 +16,9 @@ from aimm.analytics.run_contracts import (
 )
 from aimm.analytics.runs import json_tekst, lees_document
 
+# Bewaar de herkomst naast de opgeloste invoer, buiten het reken- en rapportcontract.
+_EERSTE_ANALYSE = "_eerste_analyse_id"
+
 _KOLOMMEN = """
     id, security_id, snapshot_id, parent_id, assumptions::text, resolved_input::text,
     output::text, calculation_version, contract_version, input_hash, recorded_at
@@ -47,18 +50,21 @@ _VOEG_TOE = text("""
 
 
 def _run(rij: RowMapping) -> Run:
+    opgelost = lees_document(rij["resolved_input"])
+    eerste_analyse = opgelost.pop(_EERSTE_ANALYSE, None)
     return Run(
         id=rij["id"],
         effect_id=rij["security_id"],
         snapshot_id=rij["snapshot_id"],
         ouder_id=rij["parent_id"],
         aannames=lees_document(rij["assumptions"]),
-        opgeloste_invoer=lees_document(rij["resolved_input"]),
+        opgeloste_invoer=opgelost,
         uitvoer=lees_document(rij["output"]),
         calculation_version=rij["calculation_version"],
         contractversie=rij["contract_version"],
         invoerhash=rij["input_hash"],
         tijdstip=rij["recorded_at"],
+        eerste_analyse_id=UUID(eerste_analyse) if isinstance(eerste_analyse, str) else None,
     )
 
 
@@ -112,6 +118,9 @@ class PostgresRunStore:
         ).scalar_one_or_none()
 
     def add(self, run: Run) -> RunMade:
+        invoer = run.opgeloste_invoer
+        if run.eerste_analyse_id is not None:
+            invoer = {**invoer, _EERSTE_ANALYSE: str(run.eerste_analyse_id)}
         identiteit: dict[str, Any] = {
             "effect": run.effect_id,
             "snapshot": run.snapshot_id,
@@ -128,7 +137,7 @@ class PostgresRunStore:
                         **identiteit,
                         "id": run.id,
                         "aannames": json_tekst(run.aannames),
-                        "invoer": json_tekst(run.opgeloste_invoer, behoud_schaal=True),
+                        "invoer": json_tekst(invoer, behoud_schaal=True),
                         "uitvoer": json_tekst(run.uitvoer),
                         "tijdstip": run.tijdstip,
                     },

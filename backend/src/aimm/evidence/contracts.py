@@ -131,6 +131,7 @@ class ImportPoging:
     period_to: date | None
     outcome: ImportOutcome
     error: str | None
+    rapport_geregistreerd: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

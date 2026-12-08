@@ -1891,13 +1891,14 @@ def _analysewaarde(waarde: SnapshotValue) -> SnapshotGetal:
     )
 
 
-def analyse_run(
+def analyse_run(  # noqa: PLR0913 — effect, snapshot en herkomst blijven expliciet
     open_dossier: OpenDossier,
     aannames: AnalyseDocument,
     *,
     effect_id: UUID | None = None,
     snapshot_id: UUID | None = None,
     ouder_id: UUID | None = None,
+    eerste_analyse_id: UUID | None = None,
 ) -> RunMade:
     """Lees identiteit en snapshot en bewaar de run in één transactie."""
     with open_dossier() as dossier:
@@ -1910,7 +1911,9 @@ def analyse_run(
         security = dossier.securities.get_security(effect_id)
         bron = dossier.evidence.snapshot(security.company_id, snapshot_id)
         invoer = snapshot_invoer(dossier, bron)
-        return dossier.analytics.maak(security.id, invoer, aannames, ouder)
+        return dossier.analytics.maak(
+            security.id, invoer, aannames, ouder, eerste_analyse_id=eerste_analyse_id
+        )
 
 
 WISSELKOERS_ONTBREEKT = "Wisselkoers ontbreekt. Importeer Marktgegevens en maak een nieuw snapshot."

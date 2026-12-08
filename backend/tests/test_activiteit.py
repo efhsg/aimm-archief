@@ -3,13 +3,17 @@
 import json
 from datetime import UTC, datetime
 from unittest.mock import patch
+from uuid import UUID
 
 import pytest
 from test_bevestiging_http_integration import _block_network
+from test_esef_import_integration import FakeRegister, register_filing, revenue
+from test_esef_import_integration import _import as _import_esef
+from test_esef_import_integration import _security as _esef_security
 from test_market_integration import NOW, P, base, runtime, security
 from test_marktgegevens_integration import importeer
 from test_security_identity import AHOLD
-from test_waarneming_integration import _HEADERS, _client
+from test_waarneming_integration import _HEADERS, _client, _upload
 
 from aimm.application import marktgegevens, use_cases
 from aimm.application.bootstrap import Runtime
@@ -89,3 +93,56 @@ def test_ongewijzigde_import_maakt_snapshot_niet_verouderd(runtime: Runtime) -> 
         assert activiteit["snapshot_verouderd"] is False
         assert activiteit["taken"][0]["nieuwer_dan_snapshot"] is False
         assert "ongewijzigd" in activiteit["taken"][0]["uitkomst"]
+
+
+def test_lopende_cijferrun_blijft_zichtbaar_na_nieuwere_afgeronde_extractie(
+    runtime: Runtime,
+) -> None:
+    effect = security(runtime, AHOLD, "LEZEN", "EUR")
+    path = base(effect)
+    with _client(runtime) as client, patch.object(use_cases, "read_figures_after_extraction"):
+        snapshot = client.post(path + "/snapshots", json={}, headers=_HEADERS)
+        assert snapshot.status_code == 201
+        eerste = _upload(client, effect)
+        actief = use_cases.start_figure_run(
+            runtime.evidence, effect, UUID(eerste), "codex", datetime.now(UTC)
+        )
+        tweede = _upload(client, effect, b"Een later document zonder cijfers.")
+        with runtime.evidence() as evidence:
+            extractie = next(
+                doc.extraction for doc in evidence.documents(effect) if doc.id == UUID(tweede)
+            )
+        assert extractie is not None and extractie.status == "gereed"
+        assert extractie.started_at > actief.started_at
+
+        detail = client.get(path + "/activiteit", headers=_HEADERS).json()
+        lezen = next(taak for taak in detail["taken"] if taak["soort"] == "Documenten lezen")
+        assert lezen["status"] == "bezig" and lezen["resultaat_id"] == eerste
+        rij = next(
+            item
+            for item in client.get(_LIST, headers=_HEADERS).json()
+            if item["security_id"] == str(effect)
+        )
+        assert (rij["status"], rij["soort"], rij["bezig"]) == ("bezig", "Documenten lezen", True)
+
+
+def test_nieuwere_esef_deponering_wist_oude_fout_uit_activiteit(runtime: Runtime) -> None:
+    effect, _ = _esef_security(runtime)
+    einde = "2024-12-29"
+    register = FakeRegister()
+    register.add(register_filing("A", einde, "2025-03-01 10:00:00"), b"storing", status=500)
+    with _client(runtime) as client:
+        assert _import_esef(runtime, register, effect)[0].failed
+        path = base(effect) + "/activiteit"
+        assert client.get(path, headers=_HEADERS).json()["taken"][0]["status"] == "mislukt"
+
+        register.add(register_filing("B", einde, "2025-06-01 10:00:00"), revenue("101", einde))
+        assert not _import_esef(runtime, register, effect)[0].failed
+        taak = client.get(path, headers=_HEADERS).json()["taken"][0]
+        assert taak["status"] == "klaar" and taak["reden"] is None
+        rij = next(
+            item
+            for item in client.get(_LIST, headers=_HEADERS).json()
+            if item["security_id"] == str(effect)
+        )
+        assert rij["status"] is None

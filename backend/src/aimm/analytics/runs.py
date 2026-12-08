@@ -262,7 +262,13 @@ class Runs:
         return self._store.bewaar_profiel(profiel)
 
     def maak(
-        self, effect_id: UUID, snapshot: SnapshotInvoer, aannames: Document, ouder: Run | None
+        self,
+        effect_id: UUID,
+        snapshot: SnapshotInvoer,
+        aannames: Document,
+        ouder: Run | None,
+        *,
+        eerste_analyse_id: UUID | None = None,
     ) -> RunMade:
         if ouder is not None and ouder.effect_id != effect_id:
             raise ValueError("Een variant hoort bij het effect van de ouderrun")
@@ -287,6 +293,7 @@ class Runs:
                     json_tekst({"aannames": aannames, "normen": normen}).encode()
                 ).hexdigest(),
                 tijdstip=datetime.now(UTC),
+                eerste_analyse_id=eerste_analyse_id,
             )
         )
 

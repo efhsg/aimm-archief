@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from aimm.application.eerste_analyse_contracts import (
+    HERSTARTREDEN,
     Duursoort,
     EersteAnalyseOpdracht,
     EersteAnalyseStap,
@@ -44,12 +45,11 @@ class PostgresEersteAnalyses:
                 text("""
                     UPDATE application.eerste_analyses
                     SET status = 'mislukt',
-                        reden = 'Eerste analyse onderbroken door een herstart van de API. '
-                                'Kies Opnieuw opstellen.'
+                        reden = :reden
                     WHERE status = 'bezig' AND gestart < :gestart_voor
                     RETURNING id
                 """),
-                {"gestart_voor": gestart_voor},
+                {"gestart_voor": gestart_voor, "reden": HERSTARTREDEN},
             ).all()
         )
 
@@ -57,14 +57,14 @@ class PostgresEersteAnalyses:
         self._session.execute(
             text("""
                 INSERT INTO application.eerste_analyses
-                    (effect_id, snapshot_id, id, gestart, status, reden, provider, horizon)
+                    (effect_id, snapshot_id, id, gestart, status, reden, provider, horizon, run_id)
                 VALUES (:effect_id, :snapshot_id, :id, :gestart, :status, :reden, :provider,
-                    :horizon)
+                    :horizon, :run_id)
                 ON CONFLICT (effect_id) DO UPDATE SET
                     snapshot_id = EXCLUDED.snapshot_id, id = EXCLUDED.id,
                     gestart = EXCLUDED.gestart, status = EXCLUDED.status, reden = NULL,
-                    provider = EXCLUDED.provider, cli_versie = NULL, model = NULL, run_id = NULL,
-                    horizon = EXCLUDED.horizon
+                    provider = EXCLUDED.provider, cli_versie = NULL, model = NULL,
+                    horizon = EXCLUDED.horizon, run_id = EXCLUDED.run_id
             """),
             asdict(opdracht),
         )
