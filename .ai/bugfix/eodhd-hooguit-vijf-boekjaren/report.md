@@ -51,3 +51,37 @@ boekjaarhistorie onbegrensd mee.
 - De andere bevindingen uit de tweede breedteproef.
 - Of de eerste analyse van Apple daarna slaagt: de verwachting is ja (vijf in plaats van 42 boekjaren; Diageo slaagde
   met zeven); dat toont de volgende proef van Apple.
+
+## Reparatie
+
+Zonder ESEF-boekjaar gebruikte `derive_fiscal_years` alle EODHD-jaareinden. De rekenkern selecteert
+in dat geval nu de nieuwste `_REPORT_YEARS` unieke jaareinden vóór het afleiden van de perioden.
+Met ESEF blijft de bestaande marge van zeven dagen na het nieuwste ESEF-boekjaar gelden. De
+docstrings, architectuurbeschrijving en canonical-validatie beschrijven dezelfde bronregel.
+
+De rekenkerntest `test_eodhd_beperkt_de_boekjaren_alleen_zonder_esef` voert zes jaareinden in
+omgekeerde volgorde in. Zonder ESEF verwacht hij de nieuwste vijf, waar de oude code alle zes
+teruggaf. Met een ouder ESEF-boekjaar verwacht hij dat alle zes EODHD-jaareinden meetellen.
+De live-proef controleert voor Nestlé de volledige lijst boekjaarlabels 2021–2025 uit Bevestiging
+en verwijst rechtstreeks naar dat tabblad.
+
+De begrensde kalender kon op een oudere peildatum alle afgesloten EODHD-boekjaren missen.
+Als die kalender alleen EODHD bevat en er op de peildatum nog geen boekjaar uit meetelt,
+leidt de valutabepaling het label en de bron af uit de opgeslagen EODHD-jaareinden tot en
+met de peildatum. Ze gebruikt daarvoor dezelfde boekjaarafleiding als de actuele kalender.
+
+De bestaande test `test_rekenvaluta_uit_beide_eodhd_jaarrijen_op_peildatum` gebruikt nu zes
+jaareinden. Op 1 december 2021 verwacht hij de valuta en het label van boekjaar 2020, waar
+de begrensde kalender een onbekend boekjaar gaf. De test controleert ook een peildatum
+binnen het venster, een peildatum precies op een jaareinde met verschillende rijvaluta's
+en een peildatum vóór het eerste jaareinde.
+
+De selectie vóór de periodeafleiding verschoof de begindatum van het eerste behouden
+boekjaar als het voorafgaande jaareinde afweek. `current_choices` liet een opgeslagen keuze
+voor een stroom daardoor vervallen. `derive_fiscal_years` past de vijfjaarsgrens nu toe na
+het afleiden van de perioden en labels, zodat het venster alleen bepaalt welke jaren meetellen.
+De docstring, architectuurbeschrijving en canonical-validatie vermelden die volgorde.
+
+De bestaande test `test_eodhd_beperkt_de_boekjaren_alleen_zonder_esef` gebruikt nu 30 december
+2020 als oudste jaareinde. Hij controleert dat de vijf nieuwste jaren meetellen en dat
+boekjaar 2021 op 31 december 2020 begint, de begindatum waarop de opgeslagen keuze berust.

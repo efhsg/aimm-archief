@@ -91,6 +91,8 @@ calendar = call(base + "/confirmation")["calendar"]
 assert {p["source"].split(":")[0] for p in calendar} == set(expected_sources.split(",")), calendar
 if "ESEF" in expected_sources:
     assert max(p["label"] for p in calendar if p["source"].startswith("ESEF:")) == "2024", calendar
+else:
+    assert sorted(p["label"] for p in calendar) == ["2021", "2022", "2023", "2024", "2025"], calendar
 print(f"OK snapshot {snapshot["id"]}: {currency} · boekjaar 2025 · EODHD, netto-omzet {revenue["value"]}")
 '
 api() { must dc exec -T api python -c "$api_code" "$@"; }
@@ -122,7 +124,7 @@ api snapshot "$nestle_id" CHF 89885000000 EODHD
 
 if [ -n "$acceptatie" ]; then
     must dc up -d --wait web
-    say "Nestlé: $origin/aandelen/$nestle_id#snapshots"
+    say "Nestlé: $origin/aandelen/$nestle_id#bevestiging"
     keep_project
 fi
 source_commit end

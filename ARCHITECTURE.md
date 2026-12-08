@@ -291,10 +291,13 @@ wijzigt, verhoogt dat getal, zoals `CATALOG_VERSION` bij de catalogus. Elke run 
 
 Boekjaren en bevestiging (F2.9, kalender-weg): er is geen opgeslagen kalender.
 `derive_fiscal_years` (puur) gebruikt de periodes van de actuele ESEF-filings. Bij afwijkingen
-telt de nieuwste filing, met een melding in de bron. Een EODHD-jaarsleutel met balanstotaal,
-jaarresultaat en valuta in beide rijen telt zonder ESEF of meer dan 7 dagen na het nieuwste
-ESEF-jaareinde. De periode begint de dag na het vorige einde, voor de oudste de dag na
-dezelfde datum een jaar eerder. Een dubbel EODHD-label wordt het vorige label plus één.
+telt de nieuwste filing, met een melding in de bron. EODHD vult aan met jaarsleutels met
+balanstotaal, jaarresultaat en valuta in beide rijen, meer dan 7 dagen na het nieuwste
+ESEF-jaareinde. Zonder ESEF-boekjaar tellen de nieuwste vijf EODHD-jaareinden, met dezelfde
+grens (`_REPORT_YEARS`) als bij ESEF-filings. De grens geldt na het afleiden van de perioden
+en labels. De periode begint de dag na het vorige einde. Zonder vorig jaareinde begint
+de periode de dag na dezelfde datum een jaar eerder. Een dubbel EODHD-label wordt het vorige
+label plus één.
 `Evidence.fiscal_years` leest de opgeslagen leveringen van de bronnoteringen die Application
 aanlevert. De bron van het nieuwste boekjaar tot en met de peildatum levert de twee bedragen
 waarvan de valuta gelijk moet zijn voor een bekende rekenvaluta. Kwartalen berekent

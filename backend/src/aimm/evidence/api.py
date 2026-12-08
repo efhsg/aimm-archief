@@ -21,8 +21,8 @@ buiten een open transactie aan, tussen `start_extraction` en `record_extraction`
 0016), zonder netwerk en zonder iets te wijzigen.
 
 Boekjaren: `derive_fiscal_years` gebruikt de actuele ESEF-filings en vult uit de opgeslagen
-EODHD-jaarrijen aan na het laatste ESEF-boekjaar of als ESEF ontbreekt. Kwartalen berekent
-`actualiteit` ter plekke.
+EODHD-jaarrijen aan na het laatste ESEF-boekjaar. Zonder ESEF-boekjaar tellen de nieuwste
+vijf EODHD-jaareinden. Kwartalen berekent `actualiteit` ter plekke.
 
 Verwijderen (document-volledig-verwijderen): `Evidence.document_use` vergrendelt het document
 en zegt wat verwijderen meeneemt en wat het tegenhoudt; `Evidence.delete_document` wist het met
@@ -1104,7 +1104,9 @@ def derive_fiscal_years(
     Bij overlap of gelijk label gaat de nieuwste filing voor en noemt de bron de afwijking.
     EODHD vult aan met jaarsleutels met bewijs in beide jaarstaten. Binnen 7 dagen kan een
     kalenderdatum van EODHD hetzelfde boekjaar van 52 of 53 weken aanduiden. Daarom tellen
-    alleen jaarsleutels meer dan 7 dagen na het nieuwste ESEF-einde, of alle zonder ESEF."""
+    alleen jaarsleutels meer dan 7 dagen na het nieuwste ESEF-einde. Zonder ESEF-boekjaar
+    blijven de nieuwste `_REPORT_YEARS` perioden over nadat begin, einde en label uit alle
+    EODHD-jaareinden zijn afgeleid."""
     found: dict[tuple[date, date], set[str]] = {}
     for financial in financials:
         start, end = financial.period_start, financial.provider_key
@@ -1141,10 +1143,17 @@ def derive_fiscal_years(
         for start, end in sorted(kept)
     ]
     latest_esef = years[-1].end if years else None
+    year_ends = sorted(set(eodhd_year_ends))
+    if latest_esef is not None:
+        year_ends = [end for end in year_ends if (end - latest_esef).days > EODHD_KEY_DAYS]
+    _append_eodhd_years(years, year_ends)
+    return tuple(years[-_REPORT_YEARS:] if latest_esef is None else years)
+
+
+def _append_eodhd_years(years: list[FiscalPeriod], year_ends: Iterable[date]) -> None:
+    """Leid de perioden en labels af uit de geselecteerde jaareinden, oudste eerst."""
     labels = {year.label for year in years}
-    for end in sorted(set(eodhd_year_ends)):
-        if latest_esef is not None and (end - latest_esef).days <= EODHD_KEY_DAYS:
-            continue
+    for end in year_ends:
         previous = years[-1] if years else None
         if previous is not None:
             start = previous.end + timedelta(days=1)
@@ -1155,7 +1164,6 @@ def derive_fiscal_years(
             label = str(int(previous.label) + 1)
         years.append(FiscalPeriod("boekjaar", label, start, end, f"EODHD: {end}"))
         labels.add(label)
-    return tuple(years)
 
 
 SHARES_MARGIN_DAYS = 120
@@ -2838,6 +2846,11 @@ class Evidence:
         tot en met `day`. Bij ESEF telt zoals voorheen de laatste filing over een boekjaar.
         Bij ongelijke valuta of ontbrekend bewijs blijft de rekenvaluta onbekend."""
         newest = next((p for p in reversed(calendar) if p.end <= day), None)
+        if newest is None and calendar and calendar[0].source.startswith("EODHD:"):
+            # De vijf jaareinden in de actuele kalender kunnen na de peildatum liggen.
+            history: list[FiscalPeriod] = []
+            _append_eodhd_years(history, sorted(end for end in eodhd_years if end <= day))
+            newest = history[-1] if history else None
         if newest is not None and newest.source.startswith("EODHD:"):
             return CalculationCurrency(eodhd_years[newest.end], newest.label, "EODHD")
         years = {p.end: p.label for p in calendar if p.source.startswith("ESEF:")}
