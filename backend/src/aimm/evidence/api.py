@@ -1145,10 +1145,16 @@ def derive_fiscal_years(
     year_ends = sorted(set(eodhd_year_ends))
     if latest_esef is None:
         year_ends = year_ends[-_REPORT_YEARS:]
+    else:
+        year_ends = [end for end in year_ends if (end - latest_esef).days > EODHD_KEY_DAYS]
+    _append_eodhd_years(years, year_ends)
+    return tuple(years)
+
+
+def _append_eodhd_years(years: list[FiscalPeriod], year_ends: Iterable[date]) -> None:
+    """Leid de perioden en labels af uit de geselecteerde jaareinden, oudste eerst."""
     labels = {year.label for year in years}
     for end in year_ends:
-        if latest_esef is not None and (end - latest_esef).days <= EODHD_KEY_DAYS:
-            continue
         previous = years[-1] if years else None
         if previous is not None:
             start = previous.end + timedelta(days=1)
@@ -1159,7 +1165,6 @@ def derive_fiscal_years(
             label = str(int(previous.label) + 1)
         years.append(FiscalPeriod("boekjaar", label, start, end, f"EODHD: {end}"))
         labels.add(label)
-    return tuple(years)
 
 
 SHARES_MARGIN_DAYS = 120
@@ -2842,6 +2847,11 @@ class Evidence:
         tot en met `day`. Bij ESEF telt zoals voorheen de laatste filing over een boekjaar.
         Bij ongelijke valuta of ontbrekend bewijs blijft de rekenvaluta onbekend."""
         newest = next((p for p in reversed(calendar) if p.end <= day), None)
+        if newest is None and calendar and calendar[0].source.startswith("EODHD:"):
+            # De vijf jaareinden in de actuele kalender kunnen na de peildatum liggen.
+            history: list[FiscalPeriod] = []
+            _append_eodhd_years(history, sorted(end for end in eodhd_years if end <= day))
+            newest = history[-1] if history else None
         if newest is not None and newest.source.startswith("EODHD:"):
             return CalculationCurrency(eodhd_years[newest.end], newest.label, "EODHD")
         years = {p.end: p.label for p in calendar if p.source.startswith("ESEF:")}

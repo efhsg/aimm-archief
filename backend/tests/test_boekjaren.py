@@ -109,17 +109,25 @@ def test_eodhd_vult_pas_aan_na_de_marge_en_voorkomt_opeenvolgende_dubbele_labels
     ]
 
 
-@pytest.mark.parametrize(("income_currency", "expected"), [("GBP", "GBP"), ("USD", None)])
+@pytest.mark.parametrize(
+    ("day", "income_currency", "expected"),
+    [
+        (date(2025, 12, 1), "GBP", CalculationCurrency("GBP", "2024", "EODHD")),
+        (date(2021, 12, 1), "GBP", CalculationCurrency("GBP", "2020", "EODHD")),
+        (date(2020, 12, 31), "USD", CalculationCurrency(None, "2020", "EODHD")),
+        (date(2020, 12, 30), "GBP", CalculationCurrency(None, None)),
+    ],
+)
 def test_rekenvaluta_uit_beide_eodhd_jaarrijen_op_peildatum(
-    income_currency: str, expected: str | None
+    day: date, income_currency: str, expected: CalculationCurrency
 ) -> None:
     store = Mock()
     store.last_import.return_value = Mock(delivery_id=uuid4())
     store.delivery_payload.return_value = _fundamentals(
-        "2025-12-31", "2026-12-31", income_currency=income_currency
+        *(f"{year}-12-31" for year in range(2020, 2026)), income_currency=income_currency
     )
     evidence = Evidence(store, Mock())
 
-    result = evidence.calculation_currency(SourceListings(None, uuid4()), date(2026, 12, 1))
+    result = evidence.calculation_currency(SourceListings(None, uuid4()), day)
 
-    assert result == CalculationCurrency(expected, "2025", "EODHD")
+    assert result == expected

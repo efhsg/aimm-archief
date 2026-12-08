@@ -64,3 +64,14 @@ omgekeerde volgorde in. Zonder ESEF verwacht hij de nieuwste vijf, waar de oude 
 teruggaf. Met een ouder ESEF-boekjaar verwacht hij dat alle zes EODHD-jaareinden meetellen.
 De live-proef controleert voor Nestlé de volledige lijst boekjaarlabels 2021–2025 uit Bevestiging
 en verwijst rechtstreeks naar dat tabblad.
+
+De begrensde kalender kon op een oudere peildatum alle afgesloten EODHD-boekjaren missen.
+Als die kalender alleen EODHD bevat en er op de peildatum nog geen boekjaar uit meetelt,
+leidt de valutabepaling het label en de bron af uit de opgeslagen EODHD-jaareinden tot en
+met de peildatum. Ze gebruikt daarvoor dezelfde boekjaarafleiding als de actuele kalender.
+
+De bestaande test `test_rekenvaluta_uit_beide_eodhd_jaarrijen_op_peildatum` gebruikt nu zes
+jaareinden. Op 1 december 2021 verwacht hij de valuta en het label van boekjaar 2020, waar
+de begrensde kalender een onbekend boekjaar gaf. De test controleert ook een peildatum
+binnen het venster, een peildatum precies op een jaareinde met verschillende rijvaluta's
+en een peildatum vóór het eerste jaareinde.
