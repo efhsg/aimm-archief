@@ -1,7 +1,7 @@
 # Volgen wat AIMM doet
 
 **Doel** — De belegger ziet op het overzicht van een dossier wat AIMM op de achtergrond doet, wat misging met de
-oorzaak en het gevolg voor de analyse, en of het laatste snapshot ouder is dan nieuwe gegevens. In de lijst Aandelen en
+ oorzaak en het gevolg voor de analyse, en of het laatste snapshot ouder is dan nieuwe gegevens. In de lijst Aandelen en
 op elk ander tabblad ziet hij dat er iets loopt of misging, zonder elk tabblad te openen.
 
 **Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en `coding-standards.md`: de route leest alleen
@@ -22,9 +22,13 @@ na het inrichten zei het overzicht niet wat er liep. **Besluit Erwin, 8 december
    `soort`, `status` (`bezig`, `klaar`, `onvolledig`, `mislukt`, `nog niet gestart`), `gestart`, `geeindigd` (null als
    de bron hem niet heeft), `uitkomst`, `reden` en `gevolg` uit de opgeslagen velden volgens de tabel in design.md,
    en `nieuwer_dan_snapshot`. Een soort die voor dit aandeel niet geldt, ontbreekt.
+   Documenten lezen toont de laatst gestarte lopende leesactie zolang er een extractie of cijferrun bezig is, en
+   anders de laatst gestarte leesactie. Bij een mislukte leesactie geldt in plaats van de tekst in de tabel:
+   "Deze leesactie leverde geen nieuwe cijfers op." Als er nog actieve cijfers van dit document zijn, volgt:
+   "Eerder vastgelegde cijfers uit dit document blijven beschikbaar."
 2. **Verouderd.** `nieuwer_dan_snapshot` is waar als de taak na het `recorded_at` van het laatste snapshot nieuwe
-   waarden opleverde: een import met uitkomst `published`, een cijferrun `gereed` of een marktimport `geslaagd` of
-   `deels mislukt` (vergeleken op `gestart`, want de marktimport heeft geen eindtijd). De
+   waarden opleverde: een import met uitkomst `published`, een cijferrun `gereed` die nieuwe waarden heeft vastgelegd,
+   of een marktimport `geslaagd` of `deels mislukt` (vergeleken op `gestart`, want de marktimport heeft geen eindtijd). De
    route geeft ook `snapshot_verouderd` (een van de taken is nieuwer) met het tijdstip van het laatste snapshot.
 3. **Lijst.** `GET /api/v1/securities/activiteit` geeft per aandeel de dringendste stand (`mislukt`, `bezig`,
    `verouderd` of niets) met de naam van de taak, uit dezelfde functie als resultaat 1.
@@ -58,7 +62,7 @@ na het inrichten zei het overzicht niet wat er liep. **Besluit Erwin, 8 december
 ## Beoordeelbare acceptatie
 
 Op 375 en 1280 px, licht en donker: Activiteit, de statusregel, de punten in Te doen en de kolom AIMM volgen
-design.md.
+design.md, met de in resultaat 1 beschreven tekst voor een mislukte leesactie.
 
 ## Beschermde invarianten
 
