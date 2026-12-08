@@ -48,6 +48,7 @@ from aimm.evidence.actualiteit import document_periods, open_periods
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, LISTING_PRICES, MARKET_KEYS
 from aimm.evidence.contracts import (
     CHECKED_CONCEPTS,
+    SOURCE_NAMES,
     CalendarGap,
     Choice,
     CombinationKey,
@@ -510,7 +511,8 @@ _CATALOG_ORDER = {c.key: index for index, c in enumerate(CATALOG)}
 
 
 def _source_name(source: SourceKind) -> str:
-    return "SEC" if source == "sec" else source
+    name = SOURCE_NAMES[source]
+    return name if source == "sec" else name.lower()
 
 
 def document_value(observation: ManualObservation) -> SourceValue:

@@ -29,12 +29,14 @@ from aimm.application.use_cases import snapshot_boekjaren
 from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
 from aimm.evidence.actualiteit import due_in_window, periods_until
 from aimm.evidence.contracts import (
+    SOURCE_NAMES,
     Citation,
     CloseRange,
     FiscalPeriod,
     Snapshot,
     SnapshotSource,
     SnapshotValue,
+    SourceKind,
 )
 from aimm.evidence.contracts import Document as EvidenceDocument
 from aimm.lokale_tijd import LOKALE_ZONE
@@ -228,9 +230,9 @@ class Bronnen:
         """
         return sorted({self._herkomst(bron, waarde) for bron in waarde.sources})
 
-    def _oorsprong(self, bron: str, oorsprong: str, *dagen: date) -> int:
+    def _oorsprong(self, bron: SourceKind, oorsprong: str, *dagen: date) -> int:
         """Eén nummer per bronsoort en oorsprong; de bronregel noemt het datumbereik."""
-        soort = {"esef": "ESEF", "eodhd": "EODHD", "document": "Document"}[bron]
+        soort = SOURCE_NAMES[bron]
         label = oorsprong if bron == "esef" else oorsprong[:8]
         nummer = self.nummer(
             ("snapshot", bron, oorsprong),

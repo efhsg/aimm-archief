@@ -53,3 +53,16 @@ opgeslagen run".
 ## Buiten deze opdracht
 
 - De algemene melding "veld … ontbreekt in de opgeslagen run" voor echte gaten in een run blijft.
+
+## Reparatie
+
+De lokale namenlijst in `Bronnen._oorsprong` kende `sec` niet. Daardoor ging de bronregistratie
+mis met een `KeyError`, die `rapport_pdf` als een ontbrekend veld in de run meldde.
+
+`SOURCE_NAMES` staat nu naast `SourceKind` en levert de bronnamen aan Evidence, het rapport en de
+CLI. Het rapport toont `SEC` voor SEC-waarden en `document` voor documentwaarden. De CLI accepteert
+`--bron sec` en gebruikt `10-K` als oorsprongswoord. De rekenkern toont `SEC` via `_BRONNAAM`.
+
+`test_rapport_met_sec_en_volledige_bronnamen` geeft één snapshotwaarde uit de rapportfixture een
+SEC-bron en controleert de bronnenlijst en de PDF. Dezelfde test controleert of elke `SourceKind`
+een bronnaam en een oorsprongswoord heeft. Ruff, mypy en de importcontrole slaagden.

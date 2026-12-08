@@ -11,7 +11,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal, cast, get_args
 from uuid import uuid4
 
 import pytest
@@ -28,7 +28,9 @@ from aimm.analytics.run_contracts import Document, Json
 from aimm.analytics.run_output import bereken_run
 from aimm.application import rapport, rapport_schema
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
+from aimm.application.cli import _ORIGIN
 from aimm.application.rapport_schema import schema8
+from aimm.evidence.contracts import SOURCE_NAMES, SourceKind
 from aimm.report import render
 from aimm.report.canvas import Drawing
 
@@ -39,6 +41,20 @@ def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
     eerste, tweede = render(schema8(invoer)), render(schema8(invoer))
     assert eerste == tweede
     assert eerste.count(b"/Type /Page\n") + eerste.count(b"/Type /Page ") == 5
+
+
+def test_rapport_met_sec_en_volledige_bronnamen() -> None:
+    invoer = rapportinvoer()
+    (waarde,) = invoer.snapshot.values
+    sec = replace(waarde.sources[0], source="sec", source_path="us-gaap:Revenues")
+    snapshot = replace(invoer.snapshot, values=(replace(waarde, sources=(sec,)),))
+
+    data = schema8(replace(invoer, snapshot=snapshot))
+    assert any(bron["title"].startswith("SEC · ") for bron in data["sources7"])
+    assert render(data).startswith(b"%PDF-")
+    for bron in get_args(SourceKind):
+        assert SOURCE_NAMES.get(bron), bron
+        assert _ORIGIN.get(bron), bron
 
 
 @pytest.mark.parametrize("economisch", [False, True])

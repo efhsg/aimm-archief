@@ -133,6 +133,7 @@ from aimm.evidence.contracts import (
     SEARCH_QUERY_MAX_LENGTH,
     SEARCH_QUERY_MIN_LENGTH,
     SEC_NORMALIZATION_VERSION,
+    SOURCE_NAMES,
     SOURCE_RULE,
     CalculationCurrency,
     CapitalAction,
@@ -1465,14 +1466,6 @@ def _disputed(
     )
 
 
-_SOURCE_NAMES: dict[SourceKind, str] = {
-    "esef": "ESEF",
-    "sec": "SEC",
-    "eodhd": "EODHD",
-    "document": "document",
-}
-
-
 def _chosen(
     confirmations: Iterable[Confirmation], choice: ChoiceInput, period: FiscalPeriod
 ) -> SourceValue:
@@ -1484,7 +1477,7 @@ def _chosen(
     """
     target = period.end if is_stock(choice.concept) else period.period
     where = f"{choice.concept} {period.kind} {period.label}"
-    name = _SOURCE_NAMES[choice.source]
+    name = SOURCE_NAMES[choice.source]
     confirmation = next(
         (
             item
@@ -1534,12 +1527,12 @@ def _refusal(confirmation: Confirmation, source: SourceKind, where: str) -> str:
     if confirmation.status == "bevestigd":
         return f"{where} is bevestigd; geen keuze nodig"
     if confirmation.status == "leidend":
-        name = _SOURCE_NAMES[confirmation.values[0].source]
+        name = SOURCE_NAMES[confirmation.values[0].source]
         return f"{where} is leidend: de {name}-waarde telt automatisch; geen keuze nodig"
     if confirmation.esef_precedes_eodhd and source == "eodhd":
         return f"ESEF heeft voorrang voor {where}; kies tussen ESEF en het document"
     return (
-        f"Een waarde van alleen {_SOURCE_NAMES[source]} is niet te kiezen ({where}: één bron); "
+        f"Een waarde van alleen {SOURCE_NAMES[source]} is niet te kiezen ({where}: één bron); "
         "leg eerst een waarneming met documentvindplaats vast"
     )
 
