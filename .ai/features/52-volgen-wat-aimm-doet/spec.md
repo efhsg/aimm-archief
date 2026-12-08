@@ -63,7 +63,10 @@ design.md.
 ## Beschermde invarianten
 
 - Geen nieuwe tabel of migratie; geen leveranciers- of modelrequest in de leesroutes.
-- Bestaande startroutes, herstelredenen en meldingen blijven gelijk.
+- Herstelredenen, meldingen en bestaande startroutes blijven gelijk, met één uitzondering op de startvoorwaarde.
+  De bestaande startroute voor de eerste analyse laat een herpoging toe als een herstart de opdracht onderbrak en
+  er alleen tussenruns van die opdracht zijn opgeslagen. Een afgeronde eerste analyse blijft beschermd tegen
+  opnieuw starten.
 
 ## Buiten deze opdracht
 
