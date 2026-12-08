@@ -62,3 +62,14 @@ Niets laat een nieuwere publicatie voorgaan op een oudere, of het bronvoorbeeld 
   laat zien.
 - De indexvergelijking (eigen bugfix `indexvergelijking-peildatum`).
 - De Novo-marktimport na de release: die draait Claude Code daarna los, als waarneming.
+
+## Reparatie
+
+- **Oorzaak.** `vraag` moedigde het zoeken naar eerdere publicaties en lokale indexstudies aan. Daardoor kreeg
+  de nieuwste bruikbare editie van het bronvoorbeeld geen voorrang.
+- **Wijziging.** De prompt vraagt per begrip eerst om de nieuwste editie van het bronvoorbeeld die uiterlijk op P
+  verscheen, met een reden bij uitwijken. De valuta-instructie volgt bron en land. Voor EUR vraagt de prompt
+  expliciet om rente en premie uit dezelfde editie.
+- **Verificatie.** De diff toont dat alleen de vaste prompttekst verandert. Ruff, de opmaakcontrole en mypy
+  slaagden voor `marktgegevens.py`. De bestaande integratietest `test_import_bewijs_snapshot_en_eerste_analyse`
+  dekt de importketen met een gesimuleerde zoeker. De keuze van de nieuwste editie zelf is een live-waarneming.
