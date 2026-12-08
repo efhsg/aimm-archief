@@ -69,3 +69,17 @@ Codex niets.
 - Een aparte bron voor het impliciete indexrendement.
 - De marktimport van Novo Nordisk na de release: die draait Claude Code daarna los, als waarneming; een bron die Codex
   kiest, kan alsnog weigeren.
+
+## Reparatie
+
+- De gedeelde marktbegrippenlijst maakte het impliciete indexrendement een aparte zoekopdracht en een
+  vereiste snapshotwaarde. Buiten EUR miste de zoekvraag bronvoorbeelden voor rente en premie en
+  aanwijzingen over geblokkeerde hosts en de vereiste valuta van markt en index.
+- Marktimport en nieuwe snapshots gebruiken vier marktbegrippen. Bij de analyse blijft een opgeslagen
+  indexrendement gelden. Anders telt de marktinvoer rente en impliciete premie uit hetzelfde snapshot
+  op, met de afleidingsreden, beide bronnen en de laatste peildatum. De zoekvraag gebruikt ValueTrust
+  voor EUR en de landentabel en 10-jaars staatsobligatie als voorbeelden voor andere valuta. Ze vraagt
+  om een impliciete premie op dezelfde basis als de rente en om een andere host na HTTP 403 of 401.
+- De toegevoegde rekenkerntest controleert de som, reden, beide bronnen en peildatum. De bestaande
+  rekenkerntest controleert de opgeslagen waarde. De aangepaste importtests controleren vier
+  marktbegrippen en de weigering zonder ontbrekend indexrendement.

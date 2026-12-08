@@ -225,7 +225,6 @@ def test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering(  # noq
         "erp": "2026-11-01",
         "ongeleverde_sectorbeta": "2026-01-09",
         "wettelijk_belastingtarief": "2025-12-17",
-        "impliciet_indexrendement": "2026-03-10",
     }
     for source in sources:
         expected = next(v for v in old_snapshot["values"] if v["concept"] == source["concept"])
@@ -236,7 +235,7 @@ def test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering(  # noq
         v["concept"]
         for v in shared_snapshot["values"]
         if v["concept"] in {s["concept"] for s in sources}
-    } == {"risicovrije_rente", "erp", "impliciet_indexrendement"}
+    } == {"risicovrije_rente", "erp"}
     value = next(v for v in shared_snapshot["values"] if v["concept"] == "risicovrije_rente")
     assert value == next(v for v in old_snapshot["values"] if v["concept"] == value["concept"])
     assert value["on_date"] == "2026-11-19" and value["sources"][0]["document_id"] == doc
@@ -344,7 +343,7 @@ def test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering(  # noq
             test_database_url,
             "SELECT count(*) FROM evidence.documents WHERE validity_currency = 'EUR'",
         )
-        == 4
+        == 3
     )
     assert snapshot(client, second)["values"] == shared_snapshot["values"]
     assert (
@@ -374,7 +373,7 @@ _WISSELKOERSEN = {"2025-12-24": "1.04", "2026-11-02": "1.10", "2026-11-20": "1.2
 
 
 def _marktwaarden(runtime: Runtime, effect: UUID, dag: date) -> None:
-    """De vijf marktbegrippen uit de bronnotities, gepubliceerd uiterlijk op `dag`."""
+    """De vier marktbegrippen uit de bronnotities, gepubliceerd uiterlijk op `dag`."""
     client = _client(runtime)
     sources = json.loads((Path(__file__).parent / "fixtures/market-observations.json").read_text())
     for source in sources:

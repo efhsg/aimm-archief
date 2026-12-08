@@ -228,10 +228,6 @@
     "name": "Aandelenrisicopremie"
   },
   {
-    "key": "impliciet_indexrendement",
-    "name": "Impliciet indexrendement"
-  },
-  {
     "key": "wettelijk_belastingtarief",
     "name": "Wettelijk belastingtarief"
   },

@@ -30,13 +30,5 @@
     "source_url": "https://open.overheid.nl/documenten/c3d48c04-1009-4ffe-a54b-cebf13427ab5/file#page=22",
     "text": "Aangeleverde bronnotitie: Ministerie van Financiën, Belangrijkste wijzigingen belastingen 2026, gepubliceerd op 17 december 2025 (https://www.rijksoverheid.nl/documenten/2025/12/17/belangrijkste-wijzigingen-belastingen-2026). PDF-pagina 22, tabel 26, tweede schijf vennootschapsbelasting voor 2026: 25,8%.",
     "reason": "Ministerie van Financiën, publicatie 17 december 2025, PDF-pagina 22, tabel 26, tweede schijf voor 2026: wettelijk tarief 25,8%."
-  },
-  {
-    "concept": "impliciet_indexrendement",
-    "period": "2026-03-10",
-    "value": "0.078",
-    "source_url": "https://value-trust.com/images/valuetrust/20251231_European_Capital_Market_Study_Website.pdf#page=13",
-    "text": "Aangeleverde bronnotitie: ValueTrust European Capital Market Study, publicatie 10 maart 2026, PDF-pagina 13. Impliciet rendement STOXX Europe 600: 7,8%.",
-    "reason": "ValueTrust, publicatie 10 maart 2026, p. 13: brede index STOXX Europe 600, impliciet rendement 7,8%."
   }
 ]

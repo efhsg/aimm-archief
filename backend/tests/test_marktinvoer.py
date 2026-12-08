@@ -96,6 +96,25 @@ def test_vier_bronwaarden_en_vijf_traceerbare_beta_invoeren() -> None:
         assert veld.peildatum.dag == dag
 
 
+def test_indexrendement_afgeleid_zonder_opgeslagen_waarde() -> None:
+    bron = snapshot()
+    zonder_index = replace(
+        bron, waarden=tuple(v for v in bron.waarden if v.begrip != "impliciet_indexrendement")
+    )
+    markt, herkomst = markt_uit_snapshot(zonder_index)
+    reden = "verwacht marktrendement = risicovrije rente + impliciete aandelenrisicopremie"
+    assert markt.indexrendement.waarde == D(".0813")
+    assert markt.indexrendement.peildatum == markt.rf.peildatum
+    assert markt.indexrendement.bron == f"{reden}; {markt.rf.bron}; {markt.erp.bron}"
+    rentebronnen = bron.waarden[0].herkomst["bronnen"]
+    premiebronnen = bron.waarden[2].herkomst["bronnen"]
+    assert isinstance(rentebronnen, list) and isinstance(premiebronnen, list)
+    assert herkomst["markt.indexrendement"] == {
+        "reden": reden,
+        "bronnen": rentebronnen + premiebronnen,
+    }
+
+
 @pytest.mark.parametrize("snapshotverwijzingen", [True])
 @pytest.mark.parametrize(
     "begrip",

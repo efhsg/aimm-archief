@@ -574,15 +574,6 @@ MARKET_CONCEPTS = (
         validity="valuta",
     ),
     Concept(
-        "impliciet_indexrendement",
-        "Impliciet indexrendement",
-        "Impliciet rendement van een brede index; noem de index in de reden",
-        "fractie",
-        PeriodRequirement("publicatiedag", reference_date=True),
-        "D/H",
-        validity="valuta",
-    ),
-    Concept(
         "wettelijk_belastingtarief",
         "Wettelijk belastingtarief",
         "Wettelijk belastingtarief",

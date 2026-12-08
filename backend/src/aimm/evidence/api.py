@@ -3029,7 +3029,7 @@ class Evidence:
         eerst verouderde fundamentals uit de opgeslagen levering. Dezelfde inhoud geeft
         het bestaande snapshot. Een peildatum na vandaag geeft InvalidSnapshotError.
 
-        `market_listings` bepaalt alleen de vijf marktbegrippen. De bestaande bronselectie
+        `market_listings` bepaalt alleen de vier marktbegrippen. De bestaande bronselectie
         voor bedrijfsdata blijft `listings`. Het snapshot bewaart de rekenvaluta op de
         peildatum (jaar, valuta en bron), valuta en koerseenheid van de slotkoersnotering en
         bij een valutaverschil de dagelijkse wisselkoers uit de laatste geïmporteerde levering
