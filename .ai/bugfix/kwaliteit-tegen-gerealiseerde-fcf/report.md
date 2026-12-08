@@ -1,0 +1,59 @@
+# Kwaliteit tegen de gerealiseerde vrije kasstroom
+
+**Status:** open
+**Doel:** het kwaliteitsoordeel weegt gebeurtenissen af tegen de kasstroom die het bedrijf echt genereert, voor elk
+bedrijf op dezelfde manier. Nu zegt het Apple-advies "F-vrije kasstroom 2026 ontbreekt; de margeverbetering bewijst
+daardoor geen structurele kasweerbaarheid", terwijl het rapport een gerealiseerde vrije kasstroom van 135,5 mrd
+toont. Kans en Risico herhalen dat argument.
+**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); KISS, YAGNI en DRY. Alleen de adviesprompt
+(`backend/src/aimm/application/aanbeveling_prompt.py`); de waarde staat al in de run. Geen herberekening, geen nieuw
+begrip, geen nieuw scherm.
+**Vastgelegd:** 8 december 2026, na het eerste Apple-rapport (besluit Erwin: "Ja, schrijven").
+
+## Symptoom
+
+Apple-rapport, run 6660cf02, p. 1 en p. 4: "Kwaliteit (O): Tariefteruggaven zijn onbecijferd en F-vrije kasstroom
+2026 ontbreekt …"; p. 4 kasbrug: "Vrije kasstroom 135,5 … Gerealiseerd $135.493.000.000".
+
+## Oorzaak
+
+De gerealiseerde vrije kasstroom staat al in de prompt als `M.kasbrugtoets.gerealiseerd`, met waarde of reden,
+valuta, boekjaar en definitie (`aanbeveling_prompt.py` r.118–146). De instructie (r.186–191) laat eenmalige
+gebeurtenissen echter afwegen tegen `F.vrije_kasstroom_onderneming` (de eigen definitie van de onderneming) en
+verbiedt de gerealiseerde waarde uit de kasbrug als noemer. Apple publiceert geen eigen cijfer; de schrijver vindt
+dan geen noemer en leest dat als ontbrekende kasstroom. Waar een eigen cijfer er wel is, verschilt de definitie per
+bedrijf.
+
+## Gewenst gedrag
+
+1. **Eén noemer.** De instructie laat eenmalige gebeurtenissen afwegen tegen de opgeslagen
+   `M.kasbrugtoets.gerealiseerd`, met boekjaar, valuta en definitie. Het verbod op die waarde als noemer vervalt. De
+   waarde staat één keer in de prompt; `_feiten` rekent niets opnieuw uit.
+2. **Eigen cijfer alleen ter vergelijking.** `F.vrije_kasstroom_onderneming` (of de oude Ahold-naam) blijft in F
+   zoals nu, als vergelijking met haar vindplaats; zij is geen noemer.
+3. **Zonder gerealiseerde waarde** (status niet bruikbaar, of een run zonder kasbrugtoets) benoemt de schrijver die
+   beperking met de opgeslagen reden, zonder een getal te verzinnen, zoals nu.
+4. **Wat Erwin daarna ziet:** in een nieuw Apple-advies weegt Kwaliteit gebeurtenissen af tegen de gerealiseerde
+   vrije kasstroom over 2026 (ongeveer 135,5 mrd), en noemt het advies die kasstroom niet meer ontbrekend.
+
+## Acceptatie
+
+- `backend/tests/test_aanbevelingsopdracht.py`, bij `test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten`:
+  - normaal geval: de prompt van een run zonder `vrije_kasstroom_onderneming` en met een bruikbare opgeslagen
+    `kasbrugtoets.gerealiseerd` noemt die als noemer en bevat het oude verbod niet meer;
+  - faalgeval: bij een onbruikbare `gerealiseerd` noemt de prompt de opgeslagen reden en geen getal.
+- `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
+- Geen live-proef: de prompt is met de test gedekt; een proefadvies kost een AI-run zonder extra bewijs. Na de
+  release start Erwin (of Claude Code op zijn verzoek) een nieuw Apple-advies en leest het kwaliteitsoordeel.
+
+## Beschermde invarianten
+
+- Het advies blijft oordeel (O); de modeluitkomst (M) verandert niet.
+- Opgeslagen aanbevelingen blijven ongewijzigd.
+
+## Buiten deze opdracht
+
+- De takken voor `vrije_kasstroom_ahold` in `kasbrug.py`, `rapport_schema.py` en `use_cases.py`: blijven, zodat
+  oude runs en rapporten gelijk blijven.
+- De waarderingscurve en de impliciete groei (eigen bugfix `waarderingscurve-uit-de-run`).
+- Afgekapte toelichtingen op p. 5 en bedragen tot op de cent: todo-item.
