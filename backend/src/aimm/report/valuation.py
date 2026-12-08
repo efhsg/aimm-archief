@@ -29,6 +29,10 @@ GLYPHS = "−→←≈≥≤×½"
 TILES = 32
 
 
+class _CurveLabelError(Exception):
+    """De labels hebben een legenda onder de curve nodig."""
+
+
 def _horizon(years: float) -> str:
     return number(years, 0 if float(years).is_integer() else 1)
 
@@ -230,6 +234,9 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
     paths = _path_summary(data)
     bottom, top, left, right = 474.0, 302 + TILES, 85, 537
     notes = list(v["notes"])
+    legend = v.get("curve_legend")
+    if legend:
+        notes.insert(0, legend + ".")
     # De verkoopmaatstaf van Basis staat bij nu, historie, model en de omslagankers.
     metric = (data.get("metric_label") or "") + " "
     limitations = " ".join(notes + data["limitations"]) if points else ""
@@ -405,12 +412,16 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
             "required": "modelzone KOPEN ≥ " + metric + number(value) + "×",
         }[key]
         markers.append(dict(x=x, y=y, label=label, color=color, key=key))
-    for marker in markers:
-        x, y, w = place_curve_label(
-            marker, coords, vertical, occupied, left, right, top, bottom, [yy(0)]
-        )
-        t(marker["label"], x, y, w, 8.5, True, marker["color"], maxh=11)
-        occupied.append((x, y, w, 11))
+    if not legend:
+        for marker in markers:
+            plek = place_curve_label(
+                marker, coords, vertical, occupied, left, right, top, bottom, [yy(0)]
+            )
+            if plek is None:
+                raise _CurveLabelError(" · ".join(item["label"] for item in markers))
+            x, y, w = plek
+            t(marker["label"], x, y, w, 8.5, True, marker["color"], maxh=11)
+            occupied.append((x, y, w, 11))
     _, _, xticks = axis_ticks([low, high])
     # De uiteinden hebben voorrang boven ronde tussenlabels die te dichtbij vallen.
     label_bounds: list[tuple[float, float]] = []
@@ -458,7 +469,7 @@ def place_curve_label(
     top: float,
     bottom: float,
     horizontal: list[float],
-) -> tuple[float, float, float]:
+) -> tuple[float, float, float] | None:
     """Geometry only: keep text clear of all reference lines and curve segments."""
     w = label_width(marker["label"], 8.5)
     x0, y0 = marker["x"], marker["y"]
@@ -492,7 +503,7 @@ def place_curve_label(
             if not crosses:
                 choices.append((abs(x + w / 2 - x0) + abs(y - y0), x, y, w))
     if not choices:
-        raise ValueError("Pagina 3: tekst te lang; curvelabel past niet vrij van lijnen.")
+        return None
     _, x, y, w = min(choices)
     return x, y, w
 
@@ -504,7 +515,11 @@ def draw(c: Any, pdf: Data, source_page: int) -> None:
     v["omitted"] = []
     for attempt in range(4):
         try:
-            _draw(scratch_canvas(), data, source_page)
+            try:
+                _draw(scratch_canvas(), data, source_page)
+            except _CurveLabelError as exc:
+                v["curve_legend"] = str(exc)
+                _draw(scratch_canvas(), data, source_page)
             _draw(c, data, source_page)
         except ValueError as exc:
             if "tekst te lang" not in str(exc) or attempt == 3:

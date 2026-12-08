@@ -91,3 +91,11 @@ de huidige multiple en de historische band zonder `waarderingsbasis`, plus de re
 een vaste verkoopprijs. `test_rapport_toont_curve_uit_de_run` controleert de curve op p. 1
 en p. 3 voor EV/EBITDA en P/FCFE. `test_omgekeerde_toets_varieert_omzet_en_herinvestering`
 controleert beide richtingen bij stijgende V0 en de algemene reden bij dalende V0.
+
+De renderer brak de PDF af zodra op p. 3 een curvelabel geen vrije plek tussen de lijnen
+had. Op het kladcanvas kiest de renderer in dat geval een legenda onder de grafiek. Daar
+staan de volledige labels van het modelpunt en de beschikbare omslagpunten. De curve en
+de stippen blijven in de grafiek. Bij voldoende ruimte blijven de labels bij de stippen.
+
+`test_eerste_analyse_levert_rapportinvoer_tot_in_het_rapport` vereist voor beide varianten
+curvepunten met de EV/EBITDA-modelmultiple 6,2 op p. 3 én een renderbare PDF.
