@@ -3426,6 +3426,7 @@ button.link-quiet:hover {
 }
 
 .norm-old,
+.norm-q,
 .norm-mark {
   position: absolute;
   top: 0;
@@ -3435,6 +3436,10 @@ button.link-quiet:hover {
 
 .norm-old {
   border-left: 2px dashed var(--text-2);
+}
+
+.norm-q {
+  border-left: 2px solid var(--border-strong);
 }
 
 .norm-mark {

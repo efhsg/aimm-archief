@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlsplit
@@ -35,8 +36,8 @@ from test_waarneming_integration import (
     _security,
 )
 
-from aimm.analytics.run_contracts import Document
-from aimm.analytics.runs import json_tekst, lees_document
+from aimm.analytics.run_contracts import Document, Run
+from aimm.analytics.runs import NORMEN, json_tekst, lees_document
 from aimm.application import http as http_routes
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
@@ -167,6 +168,12 @@ def _rij(url: str, run: str) -> object:
 
 def _runs(url: str) -> int:
     return cast(int, _scalar(url, "SELECT count(*) FROM analytics.runs"))
+
+
+def _oude_invoerhash(run: Run) -> str:
+    waarden = cast(Document, run.opgeloste_invoer["waarden"])
+    invoer: Document = {"aannames": run.aannames, "normen": {pad: waarden[pad] for pad in NORMEN}}
+    return sha256(json_tekst(invoer).encode()).hexdigest()
 
 
 def _binnen(a: Decimal, b: Decimal) -> bool:
@@ -311,6 +318,24 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     with runtime.dossier() as dossier:
         run = dossier.analytics.toon(UUID(variant))
         assert dossier.analytics.herhaal(run.id) == ()
+
+    # Dezelfde aanvraag herkent ook een variant die vóór spec 53 is vastgelegd. De inhoud
+    # van deze variant komt overeen met de destijds ongewijzigde standaardnormen.
+    _execute(
+        url,
+        "UPDATE analytics.runs SET input_hash = :hash WHERE id = :id",
+        hash=_oude_invoerhash(run),
+        id=run.id,
+    )
+    oud_bewaard = _rij(url, variant)
+    assert client.put("/api/v1/beslisprofiel", headers=_HEADERS, json=profiel).status_code == 200
+    herhaald = post(ouder, factor_twee)
+    assert herhaald.status_code == 200 and herhaald.json()["id"] == variant
+    assert (
+        client.get(f"{pad}/{variant}", headers=_HEADERS).json()["aanbevelingsopdracht"] == opdracht
+    )
+    assert _runs(url) == aantal + 1 and _rij(url, variant) == oud_bewaard
+
     assert (str(run.ouder_id), run.snapshot_id) == (ouder, factor_twee)
     waarden = cast(dict[str, Any], run.opgeloste_invoer["waarden"])
     herkomst = cast(dict[str, Any], run.opgeloste_invoer["herkomst"])
@@ -523,10 +548,31 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     normvelden = ("q", "houdgrens", "verliesbudget", "concentratiegrens")
     cli_aannames = {pad: waarde for pad, waarde in run.aannames.items() if pad not in normvelden}
     cli_aannames["h"] = {"waarde": 2, "reden": "Kortere horizon."}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json_tekst(cli_aannames)))
-    status, uitvoer, fout = _cli(runtime, capsys, "analyse", "variant", str(run.id))
-    assert status == 0, fout
-    cli_detail = client.get(f"{pad}/{uitvoer.split()[1]}", headers=_HEADERS).json()
+
+    def cli_variant() -> UUID:
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json_tekst(cli_aannames)))
+        status, uitvoer, fout = _cli(runtime, capsys, "analyse", "variant", str(run.id))
+        assert status == 0, fout
+        return UUID(uitvoer.split()[1])
+
+    oud_cli = cli_variant()
+    with runtime.dossier() as dossier:
+        bewaard = dossier.analytics.toon(oud_cli)
+    # De vorige resolver kon dezelfde waarden via Beheer hebben gekregen. Met die herkomst
+    # hoort de oude variant niet bij de huidige aanvraag, die de eigen oudernormen erft.
+    _execute(
+        url,
+        """UPDATE analytics.runs SET input_hash = :hash,
+            resolved_input = jsonb_set(resolved_input, '{herkomst}',
+                (resolved_input->'herkomst') || CAST(:bronnen AS jsonb))
+            WHERE id = :id""",
+        hash=_oude_invoerhash(bewaard),
+        bronnen=json.dumps({norm: {"bron": "beslisprofiel"} for norm in normvelden}),
+        id=oud_cli,
+    )
+    nieuw_cli = cli_variant()
+    assert nieuw_cli != oud_cli
+    cli_detail = client.get(f"{pad}/{nieuw_cli}", headers=_HEADERS).json()
     assert cli_detail["samenvatting"]["houdgrens"] is None
     assert Decimal(cli_detail["samenvatting"]["q"]) == Decimal("0.11")
     assert cli_detail["normherkomst"] == {norm: herkomst[norm] for norm in normvelden}
@@ -550,6 +596,7 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     assert not any(pad.endswith(".gewicht") for pad in herkomst)
     assert run.aannames["scenarios"] == ouderrun.aannames["scenarios"]
     assert herkomst["q"] == {"bron": "eigenaar", "reden": "Alleen de koopnorm."}
+
     # R3-F1: een ouder waarvan het negatieve scenario geen verkoopwaarde heeft (terminale groei
     # onder nul): zolang die kans positief is, ontbreekt het verwachte rendement, ook bij
     # 1/1/1/1e-13. De overgang naar exact nul is een wijziging: de negatieve kans wordt 0 met
@@ -605,4 +652,30 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     assert {v["pad"] for v in detail["invoerverschillen"] if v["pad"].endswith(".gewicht")} == {
         "scenarios[negatief].gewicht"
     }
+
+    # Standaard overnemen van q 12% en houdgrens uit levert bij een bruikbaar rendement
+    # nog steeds een q-toets voor de uitkomstzin, zonder modelzone.
+    standaard = {
+        "q": "0.12",
+        "houdgrens": None,
+        "verliesbudget": "0.04",
+        "concentratiegrens": "0.10",
+    }
+    assert client.put("/api/v1/beslisprofiel", headers=_HEADERS, json=standaard).status_code == 200
+    reden = "De nieuwe standaard geldt ook voor deze analyse."
+    respons = post(
+        body | {"kansen": None, "normen": {"q": "0.12", "houdgrens": None}, "reden": reden}
+    )
+    assert respons.status_code == 201, respons.text
+    overgenomen = client.get(f"{pad}/{respons.json()['id']}", headers=_HEADERS).json()
+    samenvatting = overgenomen["samenvatting"]
+    assert Decimal(samenvatting["q"]) == Decimal("0.12") and samenvatting["houdgrens"] is None
+    assert samenvatting["irr"]["status"] == "bruikbaar"
+    assert samenvatting["q_bij_p0"] in {"q gehaald", "q niet gehaald"}
+    assert (overgenomen["modelzone"]["waarde"], overgenomen["modelzone"]["status"]) == (
+        None,
+        "niet van toepassing",
+    )
+    assert overgenomen["normherkomst"]["q"] == {"bron": "eigenaar", "reden": reden}
+
     assert _rij(url, ouder) == ouder_voor

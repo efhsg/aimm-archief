@@ -411,9 +411,11 @@ function Outcome({ run, onNew }: { run: Analysis; onNew: () => void }) {
   };
   const buy = norm("q", "koopnorm", head.q);
   const holding = hold === null ? null : norm("houdgrens", "houdgrens", hold);
+  const buyTest = head.q_bij_p0 === "q gehaald" ? `voldoet aan ${buy}` :
+    head.q_bij_p0 === "q niet gehaald" ? `blijft onder ${buy}` : `bij ${buy}`;
   const norms = zone === "KOPEN" ? `boven ${buy}` :
     zone === "HOUDEN" ? `onder ${buy}${holding ? `, boven ${holding}` : ""}` :
-      zone === "VERKOPEN" ? `onder ${holding ?? buy}` : null;
+      zone === "VERKOPEN" ? `onder ${holding ?? buy}` : buyTest;
   if (blocked) return <div className="analysis-outcome">
     <p className="analysis-zone"><span className="muted">Modelzone</span>
       <Badge>{String(doc(run.modelzone).status)}</Badge></p>
@@ -426,8 +428,7 @@ function Outcome({ run, onNew }: { run: Analysis; onNew: () => void }) {
       {["q gehaald", "q niet gehaald"].includes(head.q_bij_p0) && <Badge>{head.q_bij_p0}</Badge>}</p>
     <p className="analysis-sentence">
       {irr === null ? <>{price} is het gewogen rendement niet vastgesteld: {statusText(head.irr)}.</> :
-        <>{price} levert het aandeel gewogen <span className="mono">{formatPercent(irr)}</span> per jaar over {run.h} jaar op
-          {norms ? `: ${norms}.` : "."}</>}
+        <>{price} levert het aandeel gewogen <span className="mono">{formatPercent(irr)}</span> per jaar over {run.h} jaar op: {norms}.</>}
     </p>
   </div>;
 }
@@ -966,17 +967,20 @@ function NormScale({ parent, number, q, hold }: { parent: Analysis; number: numb
       <h4>Verwacht rendement nr. {number} tegen je normen{other ? ` in ${head.valuta}` : ""}</h4>
       <p className="muted">Koopgrens {grens === null ? statusText(parent.opgeslagen_koopgrens ?? head.koopgrens) : `${amount(grensValuta)(grens)}${grensStatus}`}
         {" · "}positielimiet {numberText(limit) === null ? "niet vastgesteld" : formatPercent(String(numberText(limit)))}
-        {" · "}modelzone {zoneName(head.modelzone)}</p>
+        {" · "}modelzone nr. {number} {zoneName(head.modelzone)}</p>
     </div>
     <div className="norm-scale-bar" role="img" aria-label={label}>
-      {hold !== null && <span className="norm-zone norm-zone-low" style={{ left: 0, width: at(hold) }}>VERKOPEN</span>}
-      <span className="norm-zone norm-zone-mid" style={{ left: hold === null ? 0 : at(hold), width: `calc(${at(q)} - ${hold === null ? "0%" : at(hold)})` }}>HOUDEN</span>
-      <span className="norm-zone norm-zone-high" style={{ left: at(q), right: 0 }}>KOPEN</span>
+      {hold === null ? <span className="norm-q" style={{ left: at(q) }} /> : <>
+        <span className="norm-zone norm-zone-low" style={{ left: 0, width: at(hold) }}>VERKOPEN</span>
+        <span className="norm-zone norm-zone-mid" style={{ left: at(hold), width: `calc(${at(q)} - ${at(hold)})` }}>HOUDEN</span>
+        <span className="norm-zone norm-zone-high" style={{ left: at(q), right: 0 }}>KOPEN</span>
+      </>}
       {parentQ !== q && <span className="norm-old" style={{ left: at(parentQ) }} />}
       {irr !== null && <span className="norm-mark" style={{ left: at(irr) }} />}
     </div>
     <figcaption className="muted">
       {irr !== null && <span>▲ verwacht rendement nr. {number} {formatPercent(irr)}</span>}
+      {hold === null && <span>│ koopnorm {formatPercent(q)} · houdgrens uit</span>}
       {parentQ !== q && <span>┆ koopnorm nr. {number} {formatPercent(parentQ)}</span>}
     </figcaption>
   </figure>;

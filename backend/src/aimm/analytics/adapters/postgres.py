@@ -14,7 +14,7 @@ from aimm.analytics.run_contracts import (
     RunInGebruikError,
     RunMade,
 )
-from aimm.analytics.runs import json_tekst, lees_document
+from aimm.analytics.runs import NORMEN, json_tekst, lees_document, variant_invoer
 
 # Bewaar de herkomst naast de opgeloste invoer, buiten het reken- en rapportcontract.
 _EERSTE_ANALYSE = "_eerste_analyse_id"
@@ -34,6 +34,13 @@ _ZOEK = text(f"""
         AND parent_id IS NOT DISTINCT FROM :ouder
         AND calculation_version = :rekenversie AND contract_version = :contractversie
         AND input_hash = :hash
+""")  # noqa: S608
+_ZOEK_VARIANT = text(f"""
+    SELECT {_KOLOMMEN} FROM analytics.runs
+    WHERE security_id = :effect AND snapshot_id = :snapshot AND parent_id = :ouder
+        AND calculation_version = :rekenversie AND contract_version = :contractversie
+        AND assumptions - CAST(:normvelden AS text[]) = CAST(:aannames AS jsonb)
+    ORDER BY recorded_at, id
 """)  # noqa: S608
 _VOEG_TOE = text("""
     INSERT INTO analytics.runs (
@@ -129,6 +136,21 @@ class PostgresRunStore:
             "contractversie": run.contractversie,
             "hash": run.invoerhash,
         }
+        if run.ouder_id is not None:
+            # Ook een variant onder een vroegere hash kan dezelfde vastgelegde invoer hebben.
+            vergelijk = variant_invoer(run.aannames, run.opgeloste_invoer)
+            kandidaten = self._session.execute(
+                _ZOEK_VARIANT,
+                {
+                    **identiteit,
+                    "normvelden": list(NORMEN),
+                    "aannames": json_tekst(vergelijk["aannames"]),
+                },
+            ).mappings()
+            for rij in kandidaten:
+                kandidaat = _run(rij)
+                if variant_invoer(kandidaat.aannames, kandidaat.opgeloste_invoer) == vergelijk:
+                    return RunMade(kandidaat, created=False)
         while True:
             try:
                 toegevoegd = self._session.execute(

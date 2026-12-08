@@ -48,6 +48,7 @@ __all__ = (
     "lees_document",
     "lijstpad",
     "los_op",
+    "variant_invoer",
     "veldpad",
 )
 
@@ -97,15 +98,24 @@ def _veldherkomst[T](herkomst: dict[str, T]) -> dict[str, T]:
     return {pad: info for pad, info in herkomst.items() if pad != "methode"}
 
 
+def _overige_aannames(aannames: Document) -> Document:
+    return {pad: waarde for pad, waarde in aannames.items() if pad not in NORMEN}
+
+
+def variant_invoer(aannames: Document, opgelost: Document) -> Document:
+    """Identiteit van een variant: overige aannames en de vastgelegde normen met hun herkomst."""
+    return {
+        "aannames": _overige_aannames(aannames),
+        "normen": alle_normen(_waarden(opgelost)),
+        "normherkomst": alle_normen(cast(Document, opgelost["herkomst"])),
+    }
+
+
 def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document, normen: Document) -> None:
-    oude_waarden = _waarden(ouder.opgeloste_invoer)
-    zelfde_normen = alle_normen(oude_waarden) == normen
-    overige_aannames = {pad: waarde for pad, waarde in aannames.items() if pad not in NORMEN}
-    overige_oude = {pad: waarde for pad, waarde in ouder.aannames.items() if pad not in NORMEN}
     if (
         snapshot_id == ouder.snapshot_id
-        and json_tekst(overige_aannames) == json_tekst(overige_oude)
-        and zelfde_normen
+        and json_tekst(_overige_aannames(aannames)) == json_tekst(_overige_aannames(ouder.aannames))
+        and alle_normen(_waarden(ouder.opgeloste_invoer)) == normen
         and (ouder.calculation_version, ouder.contractversie)
         == (CALCULATION_VERSION, CONTRACTVERSIE)
     ):
@@ -281,8 +291,7 @@ class Runs:
         if ouder is not None:
             _valideer_variant(ouder, snapshot.id, aannames, normen)
             opgelost["oudernormen"] = alle_normen(_waarden(ouder.opgeloste_invoer))
-            herkomst = cast(Document, opgelost["herkomst"])
-            identiteit["normherkomst"] = alle_normen(herkomst)
+            identiteit = variant_invoer(aannames, opgelost)
         uitvoer = bereken_run(invoer, opgelost)
         return self._store.add(
             Run(
