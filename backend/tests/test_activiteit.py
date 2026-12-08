@@ -146,3 +146,50 @@ def test_nieuwere_esef_deponering_wist_oude_fout_uit_activiteit(runtime: Runtime
             if item["security_id"] == str(effect)
         )
         assert rij["status"] is None
+
+
+def test_esef_fout_geldt_zolang_boekjaar_in_de_vijfjaarsselectie_zit(runtime: Runtime) -> None:
+    effect, listing = _esef_security(runtime)
+    path = base(effect)
+    register = FakeRegister()
+    for jaar in range(2020, 2025):
+        einde = f"{jaar}-12-31"
+        register.add(register_filing(str(jaar), einde), revenue("100", einde))
+    register.add(register_filing("2020", "2020-12-31"), b"storing", status=500)
+
+    with _client(runtime) as client:
+        pogingen = _import_esef(runtime, register, effect)
+        assert [p.report.source_id for p in pogingen if p.failed] == ["2020"]
+        snapshot = client.post(path + "/snapshots", json={}, headers=_HEADERS)
+        assert snapshot.status_code == 201, snapshot.text
+
+        activiteit = client.get(path + "/activiteit", headers=_HEADERS).json()
+        taak = activiteit["taken"][0]
+        assert taak["status"] == "mislukt" and "500" in taak["reden"]
+        rij = next(
+            item
+            for item in client.get(_LIST, headers=_HEADERS).json()
+            if item["security_id"] == str(effect)
+        )
+        assert (rij["status"], rij["soort"]) == ("mislukt", taak["soort"])
+
+        register.add(register_filing("2025", "2025-12-31"), revenue("101", "2025-12-31"))
+        herimport = _import_esef(runtime, register, effect, force=True)
+        assert [p.report.source_id for p in herimport] == ["2021", "2022", "2023", "2024", "2025"]
+        assert not any(p.failed for p in herimport)
+        with runtime.evidence() as evidence:
+            assert any(
+                r.report.source_id == "2020" and r.outcome == "failed"
+                for r in evidence.report_attempts(listing)
+            )
+
+        activiteit = client.get(path + "/activiteit", headers=_HEADERS).json()
+        taak = activiteit["taken"][0]
+        assert taak["status"] == "klaar" and taak["reden"] is None
+        assert taak["nieuwer_dan_snapshot"] and activiteit["snapshot_verouderd"]
+        rij = next(
+            item
+            for item in client.get(_LIST, headers=_HEADERS).json()
+            if item["security_id"] == str(effect)
+        )
+        assert (rij["status"], rij["soort"]) == ("verouderd", taak["soort"])

@@ -4014,7 +4014,11 @@ class Evidence:
         )
 
     def import_pogingen(self, listing_ids: tuple[UUID, ...]) -> tuple[ImportPoging, ...]:
-        """Laatste poging per uitkomst, dataset en ESEF-rapportage."""
+        """Laatste poging per uitkomst, dataset en ESEF-rapportage.
+
+        Ook buiten de actuele ESEF-selectie blijft een poging beschikbaar voor
+        vergelijking met het snapshot.
+        """
         return self._store.import_pogingen(listing_ids) if listing_ids else ()
 
     def latest_snapshot_time(self, company_id: UUID) -> datetime | None:

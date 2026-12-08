@@ -952,14 +952,26 @@ class PostgresEvidenceStore:
     def import_pogingen(self, listing_ids: tuple[UUID, ...]) -> tuple[ImportPoging, ...]:
         rows = self._session.execute(
             text("""
-                SELECT DISTINCT ON (listing_id, dataset, parameters ->> 'source_id', outcome)
-                    listing_id, dataset, parameters ->> 'source_id', provider,
-                    fetched_at, recorded_at,
-                    coalesce((parameters ->> 'period_end')::date, period_to),
-                    outcome, error, (parameters ->> 'registered_at')::timestamptz
-                FROM evidence.imports WHERE listing_id = ANY(:ids)
-                ORDER BY listing_id, dataset, parameters ->> 'source_id', outcome,
-                    recorded_at DESC, id DESC
+                WITH esef_selectie AS (
+                    SELECT DISTINCT ON (listing_id) listing_id, period_from, period_to
+                    FROM evidence.imports
+                    WHERE listing_id = ANY(:ids) AND dataset = 'esef'
+                    ORDER BY listing_id, fetched_at DESC, recorded_at DESC, id DESC
+                )
+                SELECT DISTINCT ON (
+                    i.listing_id, i.dataset, i.parameters ->> 'source_id', i.outcome
+                ) i.listing_id, i.dataset, i.parameters ->> 'source_id', i.provider,
+                    i.fetched_at, i.recorded_at,
+                    coalesce((i.parameters ->> 'period_end')::date, i.period_to),
+                    i.outcome, i.error, (i.parameters ->> 'registered_at')::timestamptz,
+                    s.listing_id IS NULL OR coalesce(
+                        (i.parameters ->> 'period_end')::date, i.period_to
+                    ) BETWEEN s.period_from AND s.period_to
+                FROM evidence.imports i
+                LEFT JOIN esef_selectie s ON s.listing_id = i.listing_id AND i.dataset = 'esef'
+                WHERE i.listing_id = ANY(:ids)
+                ORDER BY i.listing_id, i.dataset, i.parameters ->> 'source_id', i.outcome,
+                    i.recorded_at DESC, i.id DESC
             """),
             {"ids": list(listing_ids)},
         )

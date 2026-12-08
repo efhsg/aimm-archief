@@ -132,6 +132,7 @@ class ImportPoging:
     outcome: ImportOutcome
     error: str | None
     rapport_geregistreerd: datetime | None = None
+    in_selectie: bool = True
 
 
 @dataclass(frozen=True, slots=True)

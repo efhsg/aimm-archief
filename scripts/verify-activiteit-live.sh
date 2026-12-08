@@ -47,7 +47,7 @@ def eis(naam, toestand, waargenomen):
 
 if command == "inrichten":
     share = call("", "POST", {"company_name": "Novo Nordisk A/S", "name": "Novo Nordisk B",
-        "isin": "DK0062498333", "share_class": "B", "listings": [{"exchange": "XCSE",
+        "isin": "DK0062498333", "share_class": "Klasse B", "listings": [{"exchange": "XCSE",
         "symbol": "NOVO-B", "currency": "DKK", "quote_unit": "1", "provider_identifiers": [
             {"provider": "eodhd", "code": "NOVO-B.CO", "valid_from": date.today().isoformat()}
         ]}]})

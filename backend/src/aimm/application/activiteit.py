@@ -102,10 +102,11 @@ def _datum(tijd: datetime) -> str:
 
 def _imports(pogingen: tuple[ImportPoging, ...], snapshot: datetime | None) -> ActiviteitTaak:
     soort: Soort = "Bedrijfsdata importeren"
-    if not pogingen:
+    actuele_pogingen = [poging for poging in pogingen if poging.in_selectie]
+    if not actuele_pogingen:
         return ActiviteitTaak(soort)
     per_dataset: dict[tuple[UUID, Dataset, date | None], list[ImportPoging]] = defaultdict(list)
-    for poging in pogingen:
+    for poging in actuele_pogingen:
         boekjaar = poging.period_to if poging.dataset == "esef" else None
         per_dataset[poging.listing_id, poging.dataset, boekjaar].append(poging)
     laatste_pogingen = []
