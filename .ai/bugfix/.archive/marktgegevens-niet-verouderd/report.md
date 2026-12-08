@@ -4,7 +4,7 @@
 **Doel:** kₑ en daarmee de koopgrens rusten op marktgegevens die passen bij de peildatum. Nu verloopt een marktwaarde nooit:
 de Apple-analyse van 8 december 2026 rekent met een risicovrije rente van 3,95% van 1 februari 2026, terwijl de
 10-jaars Amerikaanse staatsrente op 7 december 5,01% was (kₑ circa 10,9% in plaats van 9,9%).
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); KISS en YAGNI; beste data die de bronnen
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); KISS en YAGNI; beste data die de bronnen
 toelaten, goed genoeg voor het prijsoordeel. Bestaande mechanismen: de catalogus (`evidence/catalog.py`,
 `MARKET_CONCEPTS`), `select_market` (`evidence/market.py`), `missing_market_concepts` (`evidence/api.py`) en de
 marktimport (`application/marktgegevens.py`, `_bronvoorbeeld`). Geen nieuw begrip, geen nieuw scherm. Geen poort: een
@@ -124,3 +124,60 @@ juiste datumkolom staan.
 
 De bestaande USD-importtests gebruiken de FRED-notatie voor een geldige regel en voor twee
 regels waarbij het getal uit de oudere rij niet bij de recentere datum hoort.
+
+<!-- promptmanager-loop-run-trace run=376 -->
+### Runspoor looprun #376
+
+Dit runspoor vat het opgeslagen bewijs van looprun #376 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 376
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-376-marktgegevens-niet-verouderd` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `a7924830dcd1`, spec `2f1665be953f`
+
+#### Release
+
+- Releasecommit: `99d50ebc4c83`
+- Mergecommit: `89d1e821cbb8`
+- Gedeployde commit: `89d1e821cbb8`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #7035 (basis `5a1460421dd5`): `tests/test_bevestiging_http_integration.py`, `tests/test_herstel.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`, `sh scripts/verify-invoerbehoud.sh`
+- Opdracht `sh scripts/check.sh 5a1460421dd53acbe934a09c9771f1290f05b4f7`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `a7924830dcd1`, spec `2f1665be953f`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `a7924830dcd1`, spec `2f1665be953f`
+- Eerdere controlerondes: 2
+
+#### Hoofdbranch
+
+- Hoofdbranch `9aabb6ef1b92` samengevoegd vóór de review: merge `5a1460421dd5`
+- Controles op het samengevoegde resultaat (item #7035): uitkomst green
+- Hoofdbranch `a307a3224492` samengevoegd na de acceptatie: merge `99d50ebc4c83`
+- Controles op het samengevoegde resultaat (item #7049): overgenomen van item #7042, de hoofdbranch bracht alleen Markdown
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `515f5cf1203a`, spec `2f1665be953f`, bevindingen: 2
+  - hoog: De reparatie kan de oude Apple-rente als nieuw opslaan en de live-proef laten slagen als het zoekmodel bij dezelfde bronpassage een recentere datum opgeeft, omdat de import het getal in de passage controleert en de proef de opgeslagen modeldatum en een gevulde vindplaats controleert, terwijl de bro…
+  - middel: Als bij vier aanwezige marktbegrippen alleen de USD-rente van 50 dagen oud verouderd is en de herimport geen nieuwe editie vindt, behandelt Bedrijfsdata de rij Marktgegevens als actueel en kan de kaart zelfs ‘Alle datasets actueel’ tonen, omdat de status alleen het aantal begrippen gebruikt terwijl…
+  - Tegelijk met de controles (item #7027): controles green in 142 s, review in 227 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `e5afde4d5260`, spec `2f1665be953f`, bevindingen: 1
+  - hoog: De reparatie blokkeert de FRED-bron waarmee de eerdere Apple-proef de USD-rente vernieuwde, want 'market\_source\_passage' geeft op het opgeslagen brondocument ‘Geen bronrij met het brongetal op de publicatiedag’, terwijl de letterlijke regel '#2026-12-04| 5.01' datum en rente samen staaft en de impo…
+  - Tegelijk met de controles (item #7035): controles green in 124 s, review in 150 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `a7924830dcd1`, spec `2f1665be953f`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #7042): controles green in 119 s, review in 80 s
+
+#### Acceptatieproeven
+
+- Versie `499381559416`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-08 20:50:01: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
