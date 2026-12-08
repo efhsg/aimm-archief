@@ -1048,23 +1048,43 @@ def report_window(today: date) -> tuple[date, date]:
     return _years_back(today, _REPORT_YEARS + 1), today - timedelta(days=1)
 
 
-def select_reports(reports: Iterable[ReportReference], today: date) -> list[ReportReference]:
+def select_reports(
+    reports: Iterable[ReportReference], today: date, fiscal_year_end: date | None = None
+) -> list[ReportReference]:
     """De rapportages van de laatste vijf afgesloten boekjaren vóór `today`, oudste eerst.
 
-    Een boekjaar is een periode-einde; per boekjaar de rapportage met het laatste
-    registratiemoment in het register (een vervangen versie valt af).
+    Per boekjaar telt de laatste deponering. Zonder bekend jaareinde telt per periode-einde.
     """
+    closed = (report for report in reports if report.period_end < today)
+    return _latest_reports(closed, fiscal_year_end)[-_REPORT_YEARS:]
+
+
+def _report_year(end: date, fiscal_year_end: date | None) -> date | None:
+    """Het bijbehorende boekjaareinde, ook voor een periode-einde over de jaargrens."""
+    if fiscal_year_end is None:
+        return end
+    for year in range(max(date.min.year, end.year - 1), min(date.max.year, end.year + 1) + 1):
+        anchor = _years_back(fiscal_year_end, fiscal_year_end.year - year)
+        if abs((end - anchor).days) <= EODHD_KEY_DAYS:
+            return anchor
+    return None
+
+
+def _latest_reports(
+    reports: Iterable[ReportReference], fiscal_year_end: date | None
+) -> list[ReportReference]:
     latest: dict[date, ReportReference] = {}
     for report in reports:
-        if report.period_end >= today:
+        year = _report_year(report.period_end, fiscal_year_end)
+        if year is None:
             continue
-        known = latest.get(report.period_end)
+        known = latest.get(year)
         if known is None or (report.registered_at, report.source_id) > (
             known.registered_at,
             known.source_id,
         ):
-            latest[report.period_end] = report
-    return [latest[end] for end in sorted(latest)[-_REPORT_YEARS:]]
+            latest[year] = report
+    return [latest[year] for year in sorted(latest)]
 
 
 def skipped_urls(searches: Iterable[ReportSearch], run_id: UUID) -> tuple[str, ...]:
@@ -2842,12 +2862,12 @@ class Evidence:
         ReportsContent | None, ImportRecord | None, dict[date, str | None], tuple[FiscalPeriod, ...]
     ]:
         """Eén lokale bronselectie voor boekjaren, bronwaarden en rekenvaluta."""
-        esef = None if listings.esef is None else self.reports(listings.esef, "esef")
         fundamentals = self._fundamentals_import(listings)
-        eodhd_years = (
-            {}
-            if fundamentals is None or fundamentals.delivery_id is None
-            else eodhd_year_currencies(self._store.delivery_payload(fundamentals.delivery_id))
+        eodhd_years = self._eodhd_years(fundamentals)
+        esef = (
+            None
+            if listings.esef is None
+            else self._reports(listings.esef, "esef", max(eodhd_years, default=None))
         )
         calendar = derive_fiscal_years(
             () if esef is None else esef.financials,
@@ -2860,6 +2880,11 @@ class Evidence:
         if listings.eodhd is None:
             return None
         return self._store.last_import(listings.eodhd, "fundamentals", successful=True)
+
+    def _eodhd_years(self, fundamentals: ImportRecord | None) -> dict[date, str | None]:
+        if fundamentals is None or fundamentals.delivery_id is None:
+            return {}
+        return eodhd_year_currencies(self._store.delivery_payload(fundamentals.delivery_id))
 
     def _calculation(
         self,
@@ -4013,13 +4038,36 @@ class Evidence:
             security_id, passage_term(raw_term), PASSAGE_HIT_LIMIT, document_ids
         )
 
-    def import_pogingen(self, listing_ids: tuple[UUID, ...]) -> tuple[ImportPoging, ...]:
+    def import_pogingen(
+        self, listing_ids: tuple[UUID, ...], *, eodhd_listing_id: UUID | None = None
+    ) -> tuple[ImportPoging, ...]:
         """Laatste poging per uitkomst, dataset en ESEF-rapportage.
 
-        Ook buiten de actuele ESEF-selectie blijft een poging beschikbaar voor
-        vergelijking met het snapshot.
+        Ook een jaarverslag buiten het actuele importbereik telt voor vergelijking met het
+        snapshot.
         """
-        return self._store.import_pogingen(listing_ids) if listing_ids else ()
+        attempts = self._store.import_pogingen(listing_ids) if listing_ids else ()
+        esef_listings = {attempt.listing_id for attempt in attempts if attempt.dataset == "esef"}
+        if not esef_listings:
+            return attempts
+        eodhd_end = self._eodhd_year_end(eodhd_listing_id)
+        year_ends = {
+            listing_id: eodhd_end
+            or self._esef_year_end(
+                _successful_reports(self._store.report_imports(listing_id, "esef")).values()
+            )
+            for listing_id in esef_listings
+        }
+        selected: list[ImportPoging] = []
+        for attempt in attempts:
+            year_end = year_ends.get(attempt.listing_id) if attempt.dataset == "esef" else None
+            if year_end is None:
+                selected.append(attempt)
+            elif attempt.period_to is not None:
+                year = _report_year(attempt.period_to, year_end)
+                if year is not None:
+                    selected.append(replace(attempt, boekjaareinde=year))
+        return tuple(selected)
 
     def latest_snapshot_time(self, company_id: UUID) -> datetime | None:
         return self._store.latest_snapshot_time(company_id)
@@ -4227,15 +4275,52 @@ class Evidence:
 
     # --- Gedeponeerde rapportages ---------------------------------------------------------
 
+    def report_year_end(self, listings: SourceListings) -> date | None:
+        """Het nieuwste jaareinde uit de fundamentals of uit eerder gelezen ESEF-jaarstromen."""
+        end = self._eodhd_year_end(listings.eodhd)
+        if end is not None or listings.esef is None:
+            return end
+        records = self._store.report_imports(listings.esef, "esef")
+        return self._esef_year_end(_successful_reports(records).values())
+
+    def _eodhd_year_end(self, listing_id: UUID | None) -> date | None:
+        return max(
+            self._eodhd_years(self._fundamentals_import(SourceListings(None, listing_id))),
+            default=None,
+        )
+
+    def _esef_year_end(self, imports: Iterable[ReportImport]) -> date | None:
+        reports = tuple(imports)
+        years = derive_fiscal_years(
+            self._report_financials(reports),
+            {r.report.source_id: r.report.period_end for r in reports},
+        )
+        return years[-1].end if years else None
+
     def report_current(
-        self, listing_id: UUID, dataset: ReportDataset, source_id: str, now: datetime
+        self,
+        listing_id: UUID,
+        dataset: ReportDataset,
+        source_id: str,
+        now: datetime,
+        *,
+        within_selection: bool = False,
     ) -> bool:
-        """De laatste geslaagde import is recent en gebruikt de huidige normalisatie."""
-        last = _last_success(self._store.report_imports(listing_id, dataset), source_id)
+        """De laatste geslaagde import is recent en gebruikt de huidige normalisatie.
+
+        Bij een bekend jaareinde telt ook het importbereik, zodat een jaarverslag dat buiten
+        het oude bereik viel weer in de selectie kan komen.
+        """
+        records = self._store.report_imports(listing_id, dataset)
+        last = _last_success(records, source_id)
         return (
             last is not None
             and (last.normalization_version or 0) >= REPORT_NORMALIZATION_VERSION
             and now < last.fetched_at + REPORT_MAX_AGE
+            and (
+                not within_selection
+                or records[-1].period_from <= last.report.period_end <= records[-1].period_to
+            )
         )
 
     def record_report(  # noqa: PLR0913 — de herkomstvelden blijven expliciet
@@ -4352,30 +4437,37 @@ class Evidence:
         records = self._store.report_imports(listing_id, "esef")
         return tuple({r.report.source_id: r for r in records}.values())
 
-    def reports(self, listing_id: UUID, dataset: ReportDataset) -> ReportsContent:
-        """De actuele selectie, alleen lokaal: per periode-einde binnen het bereik van de
-        laatste import de nieuwste rapportage met een geslaagde import, met de waarnemingen
-        van haar actuele levering. Oudere en vervangen rapportages blijven als historie."""
+    def reports(
+        self, listing_id: UUID, dataset: ReportDataset, *, eodhd_listing_id: UUID | None = None
+    ) -> ReportsContent:
+        """De actuele selectie binnen het laatste importbereik, met de bewaarde waarnemingen."""
+        return self._reports(listing_id, dataset, self._eodhd_year_end(eodhd_listing_id))
+
+    def _reports(
+        self, listing_id: UUID, dataset: ReportDataset, eodhd_year_end: date | None
+    ) -> ReportsContent:
         records = self._store.report_imports(listing_id, dataset)
         if not records:
             return ReportsContent((), ())
         latest = records[-1]
-        current: dict[str, ReportImport] = {}
-        for record in records:
-            if record.outcome != "failed":
-                current[record.report.source_id] = record
-        chosen: dict[date, ReportImport] = {}
-        for record in current.values():
-            report = record.report
-            if not latest.period_from <= report.period_end <= latest.period_to:
-                continue
-            known = chosen.get(report.period_end)
-            if known is None or (report.registered_at, report.source_id) > (
-                known.report.registered_at,
-                known.report.source_id,
-            ):
-                chosen[report.period_end] = record
-        imports = tuple(chosen[end] for end in sorted(chosen))
+        current = _successful_reports(records)
+        year_end = eodhd_year_end or self._esef_year_end(current.values())
+        chosen = _latest_reports(
+            (
+                r.report
+                for r in current.values()
+                if latest.period_from <= r.report.period_end <= latest.period_to
+            ),
+            year_end,
+        )
+        if year_end is not None:
+            chosen = chosen[-_REPORT_YEARS:]
+        imports = tuple(current[report.source_id] for report in chosen)
+        return ReportsContent(imports, self._report_financials(imports))
+
+    def _report_financials(
+        self, imports: Iterable[ReportImport]
+    ) -> tuple[FinancialObservation, ...]:
         financials: list[FinancialObservation] = []
         seen: set[UUID] = set()
         for record in imports:
@@ -4384,7 +4476,11 @@ class Evidence:
             seen.add(record.delivery_id)
             version = record.normalization_version or REPORT_NORMALIZATION_VERSION
             financials.extend(self._store.facts(record.delivery_id, version).financials)
-        return ReportsContent(imports, tuple(financials))
+        return tuple(financials)
+
+
+def _successful_reports(records: Iterable[ReportImport]) -> dict[str, ReportImport]:
+    return {record.report.source_id: record for record in records if record.outcome != "failed"}
 
 
 def _last_success(records: Iterable[ReportImport], source_id: str) -> ReportImport | None:

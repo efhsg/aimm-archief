@@ -66,3 +66,19 @@ eis de uitkomst. Erwin opent in de acceptatieomgeving **Novo Nordisk B → Beves
 - Waarom de ESEF-rapportage van Novo van 30-09-2026 faalt.
 - De vier echte gaten van Novo in 2025 (afschrijvingen, aandelengebaseerde beloning, leasebetalingen, bruto schuld);
   die volgen pas als de jaarverslagen goed zijn ingelezen.
+
+## Reparatie
+
+- De vijf nieuwste periode-eindes konden vooral kwartaalberichten zijn. Het leespad liet ieder eerder
+  geïmporteerd periode-einde binnen het importbereik meetellen, ook in Activiteit.
+- Evidence gebruikt het nieuwste EODHD-jaareinde of, als dat ontbreekt, een jaareinde uit al ingelezen
+  ESEF-jaarstromen. De import en de actuele selectie gebruiken dezelfde marge van zeven dagen over de
+  jaargrens en kiezen de nieuwste deponering per boekjaar. Activiteit gebruikt diezelfde boekjaargrens.
+  Zonder bekend jaareinde blijft selectie per periode-einde gelden. Een jaarverslag dat buiten het
+  vorige importbereik viel, kan bij de volgende import weer meetellen.
+- `backend/tests/test_boekjaren.py` bevat een selectieproef met vijf jaarverslagen, een jaarverslag
+  op 1 januari en kwartaalberichten. Een tweede proef controleert dat een eerder geïmporteerd
+  kwartaalbericht binnen het importbereik uit de actuele selectie en Activiteit valt, met het
+  jaareinde uit zowel EODHD als eerder ingelezen ESEF.
+- `scripts/verify-esef-jaarverslagen-live.sh` maakt Novo Nordisk B en controleert via de API de
+  geselecteerde ESEF-jaareinden en de afgesloten boekjaren in Bevestiging.
