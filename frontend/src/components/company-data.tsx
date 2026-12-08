@@ -17,6 +17,7 @@ export type Part = typeof PARTS[number];
 export type ImportRequest = { seq: number; parts: readonly Part[]; retryOnBusy: boolean };
 // De onderdelen die in Inrichten tellen; Marktgegevens loopt mee maar telt niet.
 const COUNTED = ["eod", "div", "splits", "fundamentals", "sec", "esef"] as const;
+const MARKET_CONCEPT_COUNT = 4;
 // De korte uitleg per dataset, in de voetregel.
 const EXPLAIN = "Koersen: eod, 5 jaar tot de importdatum. Dividenden: vanaf 2016. Splitsingen: de " +
   "geleverde historie, zonder periodefilter. Fundamentals: financiële waarnemingen en aandelenstanden, in de " +
@@ -136,8 +137,8 @@ function rowsOf(local: Local, sourceListing: string | null): Record<Part, Row | 
     fundamentals: datasetRow(find("fundamentals")),
     sec: sec ? { ...datasetRow(sec), range: sec.last_success ? (sec.last_success.fact_count ? "10-K-feiten" : "geen 10-K") : "Nog niet geïmporteerd" } : null,
     esef: esefRow(local.reports), markt: local.market && {
-      freshness: local.market.begrippen === 5 ? "current" : "missing",
-      range: `${local.market.begrippen} van 5 begrippen`, facts: local.market.feiten,
+      freshness: local.market.begrippen === MARKET_CONCEPT_COUNT ? "current" : "missing",
+      range: `${local.market.begrippen} van ${MARKET_CONCEPT_COUNT} begrippen`, facts: local.market.feiten,
       last: local.market.taak?.gestart ?? null, until: null, failure: null,
     } };
 }

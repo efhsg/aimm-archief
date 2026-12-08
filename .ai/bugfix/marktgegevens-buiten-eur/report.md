@@ -83,3 +83,12 @@ Codex niets.
 - De toegevoegde rekenkerntest controleert de som, reden, beide bronnen en peildatum. De bestaande
   rekenkerntest controleert de opgeslagen waarde. De aangepaste importtests controleren vier
   marktbegrippen en de weigering zonder ontbrekend indexrendement.
+
+- Bedrijfsdata vergeleek het aantal beschikbare marktbegrippen nog met vijf. De status en de
+  teller gebruiken nu beide vier als totaal. De bestaande browserproef voor Bedrijfsdata
+  controleert na de import dat de rij vier van vier begrippen toont en het label ‘ontbreekt’
+  weglaat.
+- De Ahold-ketenproef verwachtte naast de juiste set sleutels nog vijf waarnemingen. De
+  bestaande assert gebruikt nu de grootte van `MARKET_KEYS` en vergelijkt de sleutels met
+  die set. Zo geldt precies één waarneming per marktbegrip. De stapteksten noemen vier
+  marktbegrippen.

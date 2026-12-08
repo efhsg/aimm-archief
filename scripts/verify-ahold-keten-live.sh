@@ -485,14 +485,14 @@ run_url() { run_urls="$run_urls$1: $origin/aandelen/$2#analyse/$3
 "; }
 
 stap_marktbegrippen() {
-    begin "Vijf marktbegrippen uit aangeleverde bronnotities op 28 november 2026"
+    begin "Vier marktbegrippen uit aangeleverde bronnotities op 28 november 2026"
     must dc exec -T api python -c "$(cat "$root/scripts/marktbegrippen-proef.py")" \
         "$security_id" "$(cat "$root/backend/tests/fixtures/market-observations.json")"
     expect "MARKTBEGRIPPEN GETOETST"
 }
 
 stap_marktaanvulling() {
-    begin "Marktimport, snapshot op vandaag en Eerste analyse met vijf opgehaalde marktbronnen"
+    begin "Marktimport, snapshot op vandaag en Eerste analyse met vier marktbegrippen"
     CLAUDE_CODE_OAUTH_TOKEN=$claude_token
     AIMM_AI_PROVIDER=claude
     export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
