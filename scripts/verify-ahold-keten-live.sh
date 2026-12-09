@@ -86,6 +86,7 @@ kasblokken      nee rapport-kasblokken                                          
 tekstruimte nee 27-rapport-zonder-placeholders,rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina,aanbeveling-opdracht r2advies,kasblokken
 voorpagina nee rapport-voorpagina,voorpagina-opmaak,aanbeveling-opdracht,volgmoment-model,56-eindfase-naast-verkoop r2rapport
 advies ja 19-beslissen,aanbeveling-opdracht ouderrun,marge
+googl           nee ttm-zonder-documentbewijs                                             -
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave,06-modelzone-geblokkeerd  -
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
 web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
@@ -105,6 +106,8 @@ selectie=$(printf '%s\n' "$stappen" |
             s = id[i]
             # Deze alternatieve eerste analyse begint uitsluitend op de kale basis.
             if (s == "marktaanvulling" && modus != "acceptatie") continue
+            # GOOGL vraagt het SEC-contactadres van de acceptatieomgeving.
+            if (s == "googl" && modus != "acceptatie") continue
             if (modus == "run" || (modus == "keep" && keep[s] == "ja") ||
                 (modus == "acceptatie" && index(mappen[s], "," taak ","))) { kies[s] = 1; k++ }
         }
@@ -3924,6 +3927,82 @@ must proefadvies "$run_id" "Aanhouden op basis van het margepad." "EBIT-marge 3,
     "De Basis-marge loopt op naar 4,0%; een structurele marge onder 3,4% ontkracht de these."
 must proefadvies "$variant_id" "Aanhouden ondanks een lager margepad." "EBIT-marge 3,4% in elk Basisjaar" \
     "De variant houdt rekening met vier jaar prijsinvesteringen; een blijvend lagere marge ontkracht de these."
+}
+
+# GOOGL zoals Erwin het dossier opbouwt: EODHD (koersen, dividend, splitsingen, fundamentals),
+# SEC Company Facts en een snapshot van vandaag, zonder documenten of waarnemingen. De run
+# toont waar de TTM-grondslag uitkomt; de eigenaar opent haar in Analyse.
+googl_api='
+import json, os, sys, urllib.request
+from datetime import UTC, datetime
+base = "http://127.0.0.1:8000/api/v1/securities"
+def post(path, data=None):
+    req = urllib.request.Request(base + path, method="POST", data=json.dumps(data or {}).encode(),
+        headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"],
+                 "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=180) as answer:
+        return json.load(answer)
+if sys.argv[1] == "effect":
+    effect = post("", {
+        "company_name": "Alphabet Inc.", "name": "GOOGL", "isin": "US02079K3059",
+        "share_class": "Gewoon", "listings": [{
+            "exchange": "XNAS", "symbol": "GOOGL", "currency": "USD", "quote_unit": "1",
+            "provider_identifiers": [
+                {"provider": "eodhd", "code": "GOOGL.US", "valid_from": "2020-01-01"}],
+        }],
+    })["id"]
+    post(f"/{effect}/reporting-identity/without-esef")
+    print(effect)
+else:
+    effect = sys.argv[2]
+    sec = post(f"/{effect}/imports/sec")
+    assert sec["message"] is None and (sec["status"] or {}).get("last_success"), sec
+    snapshot = post(f"/{effect}/snapshots", {"reference_date": str(datetime.now(UTC).date())})
+    print(snapshot["reference_date"], snapshot["id"])
+'
+stap_googl() {
+    begin "GOOGL: snapshot van vandaag en een run zonder handmatige waarnemingen"
+    must dc exec -T api python -c "$googl_api" effect
+    googl=$(tail -n 1 "$out")
+    EODHD_API_KEY=$eodhd_key
+    export EODHD_API_KEY
+    for dataset in eod div splits fundamentals; do
+        must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$googl" --dataset "$dataset"
+    done
+    unset EODHD_API_KEY
+    must dc exec -T api python -c "$googl_api" snapshot "$googl"
+    googl_dag=$(tail -n 1 "$out" | cut -d' ' -f1)
+    googl_snapshot=$(tail -n 1 "$out" | cut -d' ' -f2)
+    must python_stdin "$root/backend/tests/fixtures/analytics-aannamebestand.json" '
+import json, sys
+data = json.load(sys.stdin)
+data["opening"].pop("omzet")
+data["opening"]["aandelen"] = {"snapshot": "aandelen_uitstaand", "datum": sys.argv[1]}
+data["p0"] = {"snapshot": "slotkoers", "datum": sys.argv[1]}
+json.dump(data, sys.stdout)
+' "$googl_dag"
+    cp "$out" "$scratch/googl-aannames.json"
+    must analyse_stdin "$scratch/googl-aannames.json" run --effect "$googl" --snapshot "$googl_snapshot"
+    googl_run=$(awk '/^Run / {print $2}' "$out")
+    must call_api "$googl" analyse "$googl_run"
+    cp "$out" "$scratch/api-googl.json"
+    must python_stdin "$scratch/api-googl.json" '
+import json, sys
+from decimal import Decimal
+analyse = json.load(sys.stdin)
+omzet = analyse["openingsherkomst"]["omzet"]
+ev = analyse["multiples"]["bij_p0"]["ev_ebitda"]
+print("GOOGL OMZET", omzet["periode"], analyse["opening"]["omzet"], omzet.get("voorbehoud", ""))
+print("GOOGL EV/EBITDA bij P0", ev["periode"], ev.get("waarde"))
+# Verwacht: EODHD-kwartaalsom 31-12-2025 t/m 30-09-2026 op aimm-dev, 471.098 mln USD (±0,5%).
+assert omzet["periode"] == {"kind": "ttm", "end": "2026-09-30"}, omzet
+assert ev["periode"] == {"kind": "ttm", "end": "2026-09-30"}, ev
+verwacht = Decimal(471098000000)
+assert abs(Decimal(analyse["opening"]["omzet"]) - verwacht) <= Decimal(".005") * verwacht
+print("GOOGL TTM ZONDER WAARNEMINGEN GETOETST")
+'
+    run_url "GOOGL-proefrun zonder waarnemingen" "$googl" "$googl_run"
+    say "GOOGL-PROEFRUN: $origin/aandelen/$googl#analyse/$googl_run"
 }
 
 stap_usd() {
