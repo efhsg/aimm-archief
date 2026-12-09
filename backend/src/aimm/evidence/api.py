@@ -109,6 +109,7 @@ from aimm.evidence.completeness import (
     with_choices,
     with_esef_debt_total,
     with_gross_debt,
+    with_notices,
 )
 from aimm.evidence.contracts import (
     CONTRACT_NOTICE,
@@ -135,6 +136,7 @@ from aimm.evidence.contracts import (
     SEARCH_QUERY_MAX_LENGTH,
     SEARCH_QUERY_MIN_LENGTH,
     SEC_NORMALIZATION_VERSION,
+    SEC_PRECEDES_EODHD,
     SOURCE_NAMES,
     SOURCE_RULE,
     CalculationCurrency,
@@ -292,6 +294,7 @@ from aimm.evidence.normalization import (
     quarter_balance_keys,
     quote_subunit,
     sec_contract_signal,
+    sec_debt_notice,
     sec_filings,
     sec_financials,
 )
@@ -3068,6 +3071,9 @@ class Evidence:
             currency=calculation.currency,
             calculation_source=calculation.source,
         )
+        confirmation = with_notices(
+            confirmation, self._sec_debt_notices(listings, calendar, eodhd_years)
+        )
         current = current_choices(
             choices,
             manual,
@@ -3323,6 +3329,25 @@ class Evidence:
             if period.end in state.esef_contracts or sec_contract_signal(filings, period.end)
         )
 
+    def _sec_debt_notices(
+        self,
+        listings: SourceListings,
+        calendar: tuple[FiscalPeriod, ...],
+        eodhd_years: Mapping[date, str | None],
+    ) -> dict[CombinationKey, str]:
+        """Per jaareinde waarom de 10-K geen bruto schuld inclusief leases geeft."""
+        delivery_id = self._sec_delivery(self._fundamentals_import(listings))
+        if delivery_id is None:
+            return {}
+        filings = sec_filings(self._store.delivery_payload(delivery_id))
+        links = eodhd_period_links(calendar, {("boekjaar", end) for end in eodhd_years})
+        notices: dict[CombinationKey, str] = {}
+        for link in links:
+            notice = sec_debt_notice(filings, link.provider_key, eodhd_years[link.provider_key])
+            if notice is not None:
+                notices["bruto_schuld_totaal", link.period.end] = notice
+        return notices
+
     def _sec_delivery(self, fundamentals: ImportRecord | None) -> UUID | None:
         if fundamentals is None:
             return None
@@ -3374,7 +3399,7 @@ class Evidence:
             facts = [
                 fact
                 for fact in sec_financials(filings, year, end, currency)
-                if (end, fact.concept) not in eodhd
+                if ((end, fact.concept) not in eodhd or fact.concept in SEC_PRECEDES_EODHD)
                 and (fact.concept != "aandelen_uitstaand" or year.period not in years_with_shares)
                 and (fact.period_start, fact.provider_key, fact.concept) not in esef
             ]

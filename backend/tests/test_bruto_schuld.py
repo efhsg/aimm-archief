@@ -7,6 +7,7 @@ jaareinden mengt of negatief is, en een snapshot dat de afgeleide waarde als nul
 haar bronwaarden bewaart.
 """
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -25,6 +26,7 @@ from aimm.evidence.completeness import (
     snapshot_rulings,
     snapshot_values,
     with_gross_debt,
+    with_notices,
 )
 from aimm.evidence.contracts import (
     Choice,
@@ -36,6 +38,7 @@ from aimm.evidence.contracts import (
     SnapshotValue,
     SourceValue,
 )
+from aimm.evidence.normalization import sec_debt_notice, sec_filings, sec_financials
 
 _COMPANY = uuid4()
 _NOW = datetime(2026, 11, 15, tzinfo=UTC)
@@ -193,3 +196,84 @@ def test_geen_afleiding_als_het_totaal_de_leases_niet_bevat() -> None:
     ):
         assert part in row.notice
     assert rows[_TOTAL, Y2025.end].usable
+
+
+# AAPL 2026 (10-K 0000320193-26-000026, in mln USD): leningen 78.114 (= 9.906 + 68.208),
+# commercial paper 1.997, operationele leases 12.912 (= 1.554 + 11.358), financiële 1.456.
+_APPLE = {
+    "LongTermDebt": 78_114, "LongTermDebtCurrent": 9_906, "LongTermDebtNoncurrent": 68_208,
+    "CommercialPaper": 1_997, "OperatingLeaseLiability": 12_912,
+    "OperatingLeaseLiabilityCurrent": 1_554, "OperatingLeaseLiabilityNoncurrent": 11_358,
+    "FinanceLeaseLiability": 1_456,
+}  # fmt: skip
+_US = FiscalPeriod("boekjaar", "2026", date(2025, 9, 28), date(2026, 9, 26), "EODHD: 2026-09-26")
+
+
+@pytest.mark.parametrize(
+    ("tags", "expected"),
+    [
+        (_APPLE, 94_479),  # overlappende tags: elk subtotaal één keer
+        ({k: v for k, v in _APPLE.items() if k != "FinanceLeaseLiability"}, 93_023),
+        ({k: v for k, v in _APPLE.items() if k != "FinanceLeaseLiability"}
+         | {"FinanceLeaseLiabilityCurrent": 700}, None),
+        # Tesla 2025: `LongTermDebt` 6.584 is alleen langlopend, `DebtCurrent` 1.569 apart.
+        ({"LongTermDebt": 6_584, "DebtCurrent": 1_569, "OperatingLeaseLiability": 6_343,
+          "FinanceLeaseLiability": 223}, None),
+        # Centrus 2025: `DebtCurrent` 0 naast `LongTermDebt` 1.174,8; geen financiële leases.
+        ({"LongTermDebt": Decimal("1174.8"), "DebtCurrent": 0,
+          "OperatingLeaseLiability": Decimal("2.5")}, Decimal("1177.3")),
+    ],
+    ids=["overlap", "lease-afwezig", "lease-onvolledig", "kortlopend-ongedekt", "kortlopend-nul"],
+)  # fmt: skip
+def test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd(
+    tags: dict[str, int | Decimal], expected: int | Decimal | None
+) -> None:
+    """AF-14: EODHD 80.111 zonder leases; de 10-K-som telt, anders EODHD met melding."""
+    row = {"end": "2026-09-26", "accn": "A26", "form": "10-K", "filed": "2026-10-30"}
+    payload = {"facts": {"us-gaap": {
+        tag: {"units": {"USD": [row | {"val": int(millions * _MLN)}]}}
+        for tag, millions in tags.items()
+    }}}  # fmt: skip
+    filings = sec_filings(json.dumps(payload))
+    sec = [
+        SourceValue("sec", "S1", value)
+        for value in sec_financials(filings, _US, _US.end, "USD")
+        if value.concept == _TOTAL
+    ]
+    eodhd = SourceValue(
+        "eodhd",
+        "L1",
+        FinancialObservation(
+            _TOTAL, "boekjaar", _US.end, 80_111 * _MLN, "bedrag", "USD", "L1 shortLongTermDebtTotal"
+        ),
+    )
+    notice = sec_debt_notice(filings, _US.end, "USD")
+    result = with_notices(
+        confirm((_US,), [*sec, eodhd], currency="USD", calculation_source="EODHD"),
+        {} if notice is None else {(_TOTAL, _US.end): notice},
+    )
+
+    (found,) = [c for c in result.confirmations if c.concept == _TOTAL]
+    assert found.status == "leidend"
+    if expected is None:
+        assert not sec and found.values == (eodhd,)
+        reason = (
+            "leningen niet aantoonbaar inclusief kortlopend deel"
+            if "DebtCurrent" in tags
+            else "us-gaap:FinanceLeaseLiability of FinanceLeaseLiabilityCurrent + "
+            "FinanceLeaseLiabilityNoncurrent ontbreekt"
+        )
+        assert found.notice == (
+            f"10-K A26 geeft geen bruto schuld inclusief leases: {reason} op 2026-09-26; EODHD telt"
+        )
+        return
+    amount = Decimal(int(expected * _MLN))
+    lead = found.values[0].observation
+    assert (found.values[0].source, lead.value) == ("sec", amount)
+    assert lead.source_path.count("LongTermDebt") == 1
+    assert ("geen tag voor FinanceLease" in lead.source_path) is (
+        "FinanceLeaseLiability" not in tags
+    )
+    assert found.notice == (
+        f"EODHD wijkt af, informatief: boekjaar {80_111 * _MLN} USD; SEC {amount} USD telt"
+    )

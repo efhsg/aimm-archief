@@ -49,6 +49,7 @@ from aimm.evidence.actualiteit import document_periods, open_periods
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, LISTING_PRICES, MARKET_KEYS
 from aimm.evidence.contracts import (
     CHECKED_CONCEPTS,
+    SEC_PRECEDES_EODHD,
     SOURCE_NAMES,
     CalendarGap,
     Choice,
@@ -776,6 +777,23 @@ def _confirmation(
     period = target if isinstance(target, ReportingPeriod) else None
     on_date = None if isinstance(target, ReportingPeriod) else target
     if not any(v.source == "esef" for v in values):  # zonder ESEF: de regels van F2.9
+        sec = next((v for v in values if v.source == "sec"), None)
+        others = [] if sec is None else [v for v in values if _key(v) != _key(sec)]
+        if (
+            sec is not None
+            and concept in SEC_PRECEDES_EODHD
+            and others
+            and all(v.source == "eodhd" for v in others)
+        ):  # De 10-K telt; een afwijkende EODHD-waarde is informatief, zoals bij ESEF.
+            second = any(v.source != "sec" and _key(v) == _key(sec) for v in values)
+            return Confirmation(
+                concept,
+                period,
+                on_date,
+                "bevestigd" if second else "leidend",
+                tuple(values),
+                notice=_informative(others, "SEC", sec),
+            )
         if len({_key(v) for v in values}) > 1:
             return Confirmation(
                 concept, period, on_date, "conflict", tuple(values), _conflict_reason(values)
@@ -810,13 +828,7 @@ def _confirmation(
             counted=tuple(sorted(origins)) if counted is not None else (),
         )
     others = [v for v in values if v.source == "eodhd" and _key(v) != _key(lead)]
-    informative = (
-        "EODHD wijkt af, informatief: "
-        + ", ".join(f"{v.observation.period_kind} {_show(v)}" for v in others)
-        + f"; ESEF {_show(lead)} telt"
-        if others
-        else None
-    )
+    informative = _informative(others, "ESEF", lead) if others else None
     notice = "; ".join(n for n in (restated, informative) if n is not None) or None
     second = any(v.source != "esef" and _key(v) == _key(lead) for v in values)
     return Confirmation(
@@ -830,6 +842,11 @@ def _confirmation(
         blocked=blocked,
         counted=tuple(sorted(origins)),
     )
+
+
+def _informative(others: list[SourceValue], name: str, lead: SourceValue) -> str:
+    shown = ", ".join(f"{v.observation.period_kind} {_show(v)}" for v in others)
+    return f"EODHD wijkt af, informatief: {shown}; {name} {_show(lead)} telt"
 
 
 def _counted(esef: list[SourceValue], filing_ends: Mapping[str, date]) -> list[SourceValue] | None:
@@ -1178,6 +1195,21 @@ def _compared_debt_total(
 
 def _joined_notice(confirmation: Confirmation, notice: str) -> str:
     return "; ".join(n for n in (confirmation.notice, notice) if n)
+
+
+def with_notices(
+    result: ConfirmationResult, notices: Mapping[CombinationKey, str]
+) -> ConfirmationResult:
+    """Voeg per combinatie de melding toe aan haar bevestiging."""
+    return replace(
+        result,
+        confirmations=tuple(
+            replace(c, notice=_joined_notice(c, notices[key]))
+            if (key := (c.concept, _target(c))) in notices
+            else c
+            for c in result.confirmations
+        ),
+    )
 
 
 def with_gross_debt(  # noqa: PLR0913 — de invoer blijft expliciet

@@ -47,7 +47,11 @@ MAX_AGE: Mapping[StoredDataset, timedelta] = {
 # Versie 6 (spec 50): valuta uit de eigen EODHD-rij per financieel bedrag.
 NORMALIZATION_VERSION = 7
 # Versie 2 (bugfix werkkapitaal-contractverplichtingen): kortlopende contractverplichtingen.
-SEC_NORMALIZATION_VERSION = 2
+# Versie 3 (bugfix eodhd-sec-schuld-en-rentebaten): rentebaten en bruto schuld met leases.
+SEC_NORMALIZATION_VERSION = 3
+# Voor deze begrippen telt de 10-K-jaarwaarde ook naast een afwijkende EODHD-jaarwaarde
+# (bugfix eodhd-sec-schuld-en-rentebaten).
+SEC_PRECEDES_EODHD = frozenset({"rentebaten", "bruto_schuld_totaal"})
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
 # Versie 8 (spec 41): betaalde rente buiten CFO uit ESEF.
 # Versie 9 (bugfix valuta-als-woord-en-omzet-zonder-accijns): netto-omzet zonder accijns.

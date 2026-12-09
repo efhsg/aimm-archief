@@ -43,3 +43,107 @@
 
 - Overige SEC-tags (omzet, EBIT, capex); volledige SEC-XBRL-migratie (opdracht 13).
 - Kwartaalschuld uit de 10-Q: de opening op een kwartaal blijft EODHD. Kosten boven baten: de leases zijn bij AAPL en GOOGL minder dan 0,5% van de EV, en `sec_filings` leest nu alleen 10-K's.
+
+## Reparatie
+
+**Oorzaak.** `_SEC_MAPPINGS` kende `rentebaten` en `bruto_schuld_totaal` niet, `_sec_values`
+liet een SEC-waarde vallen zodra EODHD voor hetzelfde begrip een jaarwaarde had, en
+`_confirmation` maakte van elk bronverschil zonder ESEF een conflict. EODHD bleef zo de enige
+bron, ook met `interestIncome` inclusief herwaardering (GOOGL) en een schuldtotaal zonder leases
+(AAPL 2026).
+
+**Wijziging.**
+- `evidence/normalization.py`: `rentebaten` (`stroom`) uit `InterestIncomeOther`, anders
+  `InvestmentIncomeInterest`. `bruto_schuld_totaal` uit de 10-K-balans (`_sec_debt_total`): op
+  één balansdatum en in de rekenvaluta `LongTermDebt` (anders `LongTermDebtCurrent` +
+  `LongTermDebtNoncurrent`), `CommercialPaper`/`ShortTermBorrowings` (beide getagd: alleen bij
+  gelijke waarde één keer, anders niet aantoonbaar afzonderlijk) en per leasesoort het subtotaal
+  of beide onderdelen. Een leasesoort zonder enige tag met dat voorvoegsel in de 10-K telt als
+  nul, met die reden in de vindplaats. Ontbreken leningen of een deel van een getagde leasesoort,
+  dan geen SEC-waarde; `sec_debt_notice` geeft dan de reden.
+- `evidence/contracts.py`: `SEC_PRECEDES_EODHD` voor beide begrippen; `SEC_NORMALIZATION_VERSION` 3.
+- `evidence/api.py`: `_sec_values` houdt de SEC-waarde voor deze begrippen naast EODHD; `_inputs`
+  zet de reden van een ontbrekende 10-K-som als melding op de bevestiging (`with_notices`), met
+  "…; EODHD telt".
+- `evidence/completeness.py`: zonder ESEF telt voor deze begrippen de SEC-waarde als alleen
+  EODHD afwijkt: `leidend` (of `bevestigd` bij een gelijke tweede bron) met
+  `"EODHD wijkt af, informatief: …; SEC … telt"` (gedeeld met ESEF via `_informative`). Een
+  afwijkende documentwaarde blijft een conflict. ESEF-paden en `with_esef_debt_total` zijn
+  ongewijzigd.
+- `scripts/verify-sec-feiten-live.sh --acceptatie`: controleert in Bevestiging GOOGL `rentebaten`
+  2025 (4,337 mrd) en AAPL `bruto_schuld_totaal` 2026 (94,479 mrd), tolerantie 0,5%, en logt
+  10-K-vindplaats, tags en melding; de links wijzen naar `#bevestiging`.
+
+**Bewijs.**
+- `tests/test_sec_feiten.py::test_rentebaten_uit_de_10k_tellen_naast_afwijkend_eodhd`:
+  `InterestIncomeOther` 4,337 mrd leidend naast EODHD 28,12 mrd met melding; zonder passende tag
+  telt EODHD.
+- `tests/test_bruto_schuld.py::test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd`: AAPL-tags
+  met overlappende subtotalen geven 94,479 mrd (elke post één keer); zonder financiële-leasetag
+  nul met reden; met alleen `FinanceLeaseLiabilityCurrent` geen SEC-som en EODHD met melding.
+- Waargenomen: `sh scripts/check.sh` exit 0 (`LAAG 1 GESLAAGD`); integratietests
+  `test_sec_feiten_integration`, `test_bevestiging_http_integration`,
+  `test_esef_leidend_integration` en `test_evidence_integration` 15 geslaagd. De overige door
+  `verify-select.sh main` genoemde integratietests en de live-proef heb ik niet gedraaid.
+
+**Bevindingen.**
+- SEC companyfacts (opgehaald 9 december 2026) bevestigen de AAPL-som: 78.114 + 1.997 + 12.912 +
+  1.456 = 94.479 mln USD, en GOOGL `InterestIncomeOther` 2025 = 4.337 mln USD.
+- GOOGL 2025 tagt `LongTermDebt` 49.085 mln, terwijl `LongTermDebtCurrent` + `Noncurrent`
+  48.543 mln is (1,1% verschil, vermoedelijk nominaal tegenover boekwaarde). Volgens de
+  rapportregel telt het subtotaal `LongTermDebt`.
+- Telt het 10-K-totaal en wijkt EODHD af, dan leidt `with_gross_debt` geen
+  `bruto_schuld_zonder_leases` meer af (die afleiding vraagt een EODHD-totaal); dat begrip leest
+  de analyse niet.
+
+### Herstel R1-F1
+
+**Geschonden regel.** "De som vereist getagde leningen … Bij onvoldoende bewijs voor dekking
+… blijft EODHD tellen met melding." `_sec_debt_total` nam `LongTermDebt` altijd als volledig
+leningentotaal. Tesla 2025 tagt daar alleen het langlopende deel (6.584 mln) en het
+kortlopende deel apart als `DebtCurrent` (1.569 mln), zonder `LongTermDebtCurrent`/`Noncurrent`;
+de som werd 13.150 in plaats van 14.719 mln (SEC companyfacts, opgehaald 9 december 2026).
+
+**Wijziging.** `evidence/normalization.py`: de leningen staan in `_sec_loans`. `LongTermDebt`
+telt als subtotaal alleen als `LongTermDebtCurrent` + `LongTermDebtNoncurrent` het precies
+optellen, of als op die balansdatum geen kortlopend deel (`LongTermDebtCurrent` of
+`DebtCurrent`) getagd is. Anders tellen beide onderdelen; ontbreken die, dan geen SEC-som en
+de melding "leningen niet aantoonbaar inclusief kortlopend deel". Een getagde `DebtCurrent`
+moet gelijk zijn aan het getelde kortlopende deel (`LongTermDebtCurrent` plus commercial paper
+of kortlopende leningen), anders ook geen SEC-som. AAPL 2026 blijft 94.479 mln
+(78.114 = 9.906 + 68.208; geen `DebtCurrent`). Gevolg voor de eerdere bevinding over GOOGL
+2025: `LongTermDebt` 49.085 wijkt af van de onderdelen 48.543, dus tellen nu de onderdelen
+van de balans.
+
+**Bewijs.** `tests/test_bruto_schuld.py::test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd`
+kreeg het geval `kortlopend-ongedekt` (Tesla-tags): geen SEC-waarde, EODHD `leidend` met de
+reden in de melding. Zonder de wijziging gaf de normalisatie 13.150 mln als SEC-som.
+Waargenomen: `pytest tests/test_bruto_schuld.py tests/test_sec_feiten.py` 33 geslaagd.
+
+**Niet in deze stap.** R1-F2 (Meta 2023/2024: de som komt uit de volgende 10-K in plaats van
+de eigen 10-K) is niet blokkerend en niet aangepakt.
+
+### Herstel R2-F1
+
+**Geschonden regel.** "Elke verplichting telt één keer via een gepubliceerd subtotaal" met
+"de som vereist getagde leningen". `_sec_loans` wees `LongTermDebt` als subtotaal af zodra
+`DebtCurrent` getagd was, ook met waarde nul. Centrus 2025 tagt `LongTermDebt` 1.174,8 mln en
+`DebtCurrent` 0, zonder `LongTermDebtCurrent`; er is dus geen kortlopend deel buiten het
+subtotaal, en de 10-K onderbouwt 1.174,8 + operationele leases 2,5 = 1.177,3 mln (geen
+financiële-leasetag). EODHD bleef ten onrechte tellen (SEC companyfacts, opgehaald 9 december
+2026).
+
+**Wijziging.** `evidence/normalization.py`, `_sec_loans`: `LongTermDebt` telt ook als subtotaal
+als `LongTermDebtCurrent` en `DebtCurrent` ontbreken of nul zijn (`not (current or
+DebtCurrent)`). Een kortlopend deel boven nul zonder sluitende onderdelen blijft onvoldoende
+bewijs (Tesla), en de aansluiting van `DebtCurrent` op het getelde kortlopende deel blijft
+gelden: `DebtCurrent` 0 naast commercial paper boven nul geeft geen SEC-som.
+
+**Bewijs.** `tests/test_bruto_schuld.py::test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd`
+kreeg het geval `kortlopend-nul` (Centrus-tags): de 10-K-som van 1.177,3 mln is `leidend` met
+nul voor financiële leases en reden. Zonder de wijziging gaf dit geval geen SEC-waarde. De test
+accepteert nu ook bedragen met decimalen in miljoenen. Waargenomen: `pytest
+tests/test_bruto_schuld.py tests/test_sec_feiten.py` 34 geslaagd.
+
+**Niet in deze stap.** R2-F2 (Ranpak: langlopende leningtags bevatten al financiële leases) en
+R2-F3 (Meta 2023/2024: som uit de volgende 10-K) zijn niet blokkerend en niet aangepakt.
