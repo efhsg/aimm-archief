@@ -357,6 +357,7 @@ async function listingChoice(page) {
   const releaseFundamentals = Promise.withResolvers();
   const releaseMarketRetry = Promise.withResolvers();
   const releaseEsef = Promise.withResolvers();
+  const releaseCoverageRead = Promise.withResolvers();
   const releaseManualPrice = Promise.withResolvers();
   const published = new Set();
   const period = { kind: "boekjaar", label: "2025", start: "2025-01-01", end: "2025-12-31" };
@@ -509,13 +510,18 @@ async function listingChoice(page) {
       const esef = current.listings[0].provider_identifiers.some((item) => item.provider === "esef");
       if (firstImport && esef) await releaseFirstImport.promise;
       const fundamentals = firstImport && published.has("fundamentals");
-      const rows = fundamentals ? ["netto_omzet", "bedrijfsresultaat_ifrs"].map((concept, index) => ({
+      const esefImported = firstImport && published.has("esef");
+      if (esefImported) await releaseCoverageRead.promise;
+      const concepts = esefImported ? ["netto_omzet", "bedrijfsresultaat_ifrs", "resultaat_voor_belasting"]
+        : ["netto_omzet", "bedrijfsresultaat_ifrs"];
+      const rows = fundamentals ? concepts.map((concept, index) => ({
         concept, required: true, unit: "bedrag", period, on_date: null, period_label: period.label,
-        status: index === 0 ? "één bron" : "ontbrekend", reason: null, choice_needed: false,
-        values: index === 0 ? [{ source: "eodhd", value: "12500000", unit: "bedrag", currency: "USD",
-          origin: "fundamentals", source_path: "Omzet", disputed: null, observation: null, choosable: true }] : [],
+        status: index === 1 ? "ontbrekend" : "één bron", reason: null, choice_needed: false,
+        values: index === 1 ? [] : [{ source: index === 0 ? "eodhd" : "esef", value: index === 0 ? "12500000" : "5200000",
+          unit: "bedrag", currency: "USD", origin: index === 0 ? "fundamentals" : "1", source_path: concept,
+          disputed: null, observation: null, choosable: true }],
         withdrawn: [], current_choice: null, history: [], notice: null, checks: [], blocked: null, block_lifted: null,
-        automatic: index === 0, usable: index === 0, attention: index === 0 ? null : "Leg een waarneming vast.",
+        automatic: index !== 1, usable: index !== 1, attention: index === 1 ? "Leg een waarneming vast." : null,
         derived_value: null, derived_currency: null,
       })) : [];
       return route.fulfill({ json: { calendar: fundamentals ? [{ ...period, source: "eodhd" }] : [],
@@ -770,6 +776,15 @@ async function listingChoice(page) {
     await expect(priceError).toHaveCount(0);
     await expect(dividendError).toHaveCount(0);
     await noHorizontalScroll();
+
+    await expect(coverage.getByText("1 van 5 bruikbaar")).toBeVisible();
+    releaseEsef.resolve();
+    // Nadat de import klaar is, wacht Inrichten op het antwoord van Bevestiging.
+    await expect(setup.getByText("Inrichten laden…", { exact: true })).toBeVisible(timeout);
+    await expect(coverage.getByRole("table")).toBeVisible();
+    await expect(coverage.getByText("1 van 5 bruikbaar")).toBeVisible();
+    releaseCoverageRead.resolve();
+    await expect(coverage.getByText("2 van 5 bruikbaar")).toBeVisible(timeout);
   } finally {
     releaseIdentity.resolve();
     releaseFirstImport.resolve();
@@ -778,6 +793,7 @@ async function listingChoice(page) {
     releaseFundamentals.resolve();
     releaseMarketRetry.resolve();
     releaseEsef.resolve();
+    releaseCoverageRead.resolve();
   }
   await expect(step(3)).toContainText("nu", timeout);
   await expect(setup.getByRole("link", { name: "Naar Bevestiging" })).toBeVisible();

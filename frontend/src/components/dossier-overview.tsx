@@ -495,14 +495,18 @@ function markFor(facts: CoverageFacts, concept: string, year: CoverageYear): Mar
   return cell?.choiceNeeded ? "choice" : "none";
 }
 
-function Coverage({ report, setup }: { report: PartReport | undefined; setup: boolean }) {
-  const state = sourceState(report);
+function Coverage({ report, hideEmpty, retainDuringRead }: {
+  report: PartReport | undefined; hideEmpty: boolean; retainDuringRead: boolean;
+}) {
+  const readState = sourceState(report);
+  // Bevestiging geeft tijdens een herlezing de laatst geladen dekking mee.
+  const state = retainDuringRead && readState === "loading" && report?.coverage ? "ready" : readState;
   const facts = state === "ready" ? report?.coverage ?? null : null;
   const years = facts ? [...facts.years].sort((a, b) => a.end.localeCompare(b.end)).slice(-5) : [];
   const grid = facts ? FIGURES.map((concept) => ({ concept, marks: years.map((year) => markFor(facts, concept, year)) })) : [];
   const total = grid.length * years.length;
   const usable = grid.reduce((count, row) => count + row.marks.filter((mark) => mark === "ok").length, 0);
-  if (setup && !grid.some((row) => row.marks.some((mark) => mark !== "none"))) return null;
+  if (hideEmpty && !grid.some((row) => row.marks.some((mark) => mark !== "none"))) return null;
   return (
     <section aria-labelledby="coverage-heading" className="card">
       <div className="card-h"><h3 id="coverage-heading">Dekking van de gegevens</h3>
@@ -545,7 +549,7 @@ export function DossierOverview({ snapshot, onRetry, reports, setup: setupCard, 
   const cards = [
     <Todo key="todo" reports={reports} setup={setup} stalePoint={stalePoint} setupParts={setupParts} />,
     <LatestNoteCard key="note" report={reports.notities} onOpen={onOpenNote} />,
-    <Coverage key="coverage" report={reports.bevestiging} setup={awaitingFirstSnapshot} />,
+    <Coverage key="coverage" report={reports.bevestiging} hideEmpty={awaitingFirstSnapshot} retainDuringRead={setup} />,
   ];
   const side = <div key="side" className="overview-side">
     {activityFirst ? [activity, ...cards] : [...cards, activity]}
