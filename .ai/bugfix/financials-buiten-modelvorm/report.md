@@ -36,8 +36,9 @@ daar niet bestaan worden open punten en het model rekent zonder beperking door.
    notering. Is die `Banks` of `Insurance`, dan valt het aandeel buiten de modelvorm, met reden
    "{Bank|Verzekeraar} (GICS {GicGroup}): het rekenmodel is gemaakt voor niet-financiële ondernemingen." Zonder
    import of zonder `GicGroup` blijft het aandeel binnen de modelvorm, zoals nu.
-2. **Bevestiging en Inrichten.** Buiten de modelvorm is geen begrip verplicht: de regels staan onder Aanvullend,
-   niets vraagt aandacht omdat het ontbreekt, en stap 3 is klaar zodra een waarde telt. Bevestiging en stap 3 van
+2. **Bevestiging, Inrichten en snapshot.** Buiten de modelvorm is geen begrip verplicht, ook niet in de
+   volledigheidscontrole van het snapshot (dezelfde `obligations`, `evidence/api.py` r. 3025 en 3591): de regels
+   staan onder Aanvullend, niets vraagt aandacht omdat het ontbreekt, en stap 3 is klaar zodra een waarde telt. Bevestiging en stap 3 van
    Inrichten tonen de reden ([design.md](design.md)). Waarden worden gewoon geïmporteerd, gekozen en geteld.
 3. **Snapshot en analyse.** Het snapshot legt de reden vast bij het maken (zoals `p0_shares_reason`). Analyse toont
    haar boven het advies; de aanbevelingsprompt krijgt haar als feit en benoemt de beperking in het oordeel.
@@ -55,7 +56,7 @@ daar niet bestaan worden open punten en het model rekent zonder beperking door.
 
 `sh scripts/verify-financials-buiten-modelvorm-live.sh --acceptatie` maakt NN Group aan (NN.AS, NL0010773842,
 XAMS, EUR), stelt de rapportage-identiteit vast en importeert EODHD en ESEF. Het toetst of de Bevestiging-API de
-reden met "Insurance" geeft zonder `attention` voor ontbrekende waarden en of een nieuw snapshot de reden bevat.
+reden met "Insurance" geeft zonder `attention` voor ontbrekende waarden en of een nieuw snapshot de reden bevat en geen ontbrekende waarde als verplicht tekort noemt.
 Erwin controleert punt 4. Na analyse van dat snapshot ziet hij de beperking boven het advies in **Analyse**.
 
 ## Beschermde invarianten
