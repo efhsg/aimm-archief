@@ -3,8 +3,8 @@
 **Status:** open
 **Methode met bron:** Teller, noemer en toepassing van een waarderingsmultiple volgen dezelfde genormaliseerde kasstroomdefinitie (Aswath Damodaran, *Investment Valuation*, H. 14 en 17, *Consistency Principle in Multiples*; CFA Institute, *Equity Asset Valuation*, *Free Cash Flow & Market-Based Valuation*).
 **Doel:** `p_fcfe_toets` en `FcfeVerkoop` vergelijken en schalen op dezelfde terugkerende FCFE, zodat SBC-terugtelling of aflossing op H het prijsoordeel niet vertekent. Apple (`AAPL`) is proefgeval.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) en [codestandaard](../../../.claude/rules/coding-standards.md); bestaande functies hergebruiken (`huidige_fcfe_multiple`, `multiplebasis`, `fcfe_toets` in `analytics/returns.py`, `horizonbrug` in `analytics/valuation.py`); `CALCULATION_VERSION` één stap omhoog; geen nieuw begrip, geen nieuw scherm.
-**Vastgelegd:** 9 december 2026, uit [Audit fundament (AF-06)](../../../artifacts/audit-fundament/2026-12-09/verslag.md) en [Controle Apple ronde 1 (M2)](../../../artifacts/controle/AAPL-2026-12-08/verslag-ronde1.md).
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) en [codestandaard](../../../../.claude/rules/coding-standards.md); bestaande functies hergebruiken (`huidige_fcfe_multiple`, `multiplebasis`, `fcfe_toets` in `analytics/returns.py`, `horizonbrug` in `analytics/valuation.py`); `CALCULATION_VERSION` één stap omhoog; geen nieuw begrip, geen nieuw scherm.
+**Vastgelegd:** 9 december 2026, uit [Audit fundament (AF-06)](../../../../artifacts/audit-fundament/2026-12-09/verslag.md) en [Controle Apple ronde 1 (M2)](../../../../artifacts/controle/AAPL-2026-12-08/verslag-ronde1.md).
 
 ## Symptoom
 
@@ -18,7 +18,7 @@ In de Apple-controle (`AAPL`, run `6660cf02`) leidt `p_fcfe_toets` `37,69×` af 
 ## Gewenst gedrag
 
 1. **Terugkerende FCFE.** De referentie en FCFE op H zijn na schuldrente, belasting en economische SBC, zonder kasrente of incidentele schuldmutaties. `horizonbrug` (`valuation.py:183`) baseert `fcfe` op `cash_fcf` zonder `sbc_addback` (`projection.py:60-64`) en met schuldrente op eindschuld tegen de rentevoet op H. Herbereken belasting over EBIT min die schuldrente. Schuldmutaties werken via eindschuld en eindkas. De verkoopprijs telt overtollige eindkas eenmaal mee.
-2. **Eén basis per scenario.** Een aangeleverde of overgenomen `core_fcfe_referentie` volgt die basis en [MVP A.9](../../../project/aimm_mvp.md#a9-rendement-herwaardering-en-veiligheidsmarge). **Nieuwe analyse** neemt de referentie alleen over van een ouder met de rekenversie van deze bugfix of hoger. Met een ouder van vóór de bugfix zijn toets en P/FCFE-verkoop `onbeschikbaar` met de reden “Referentie van vóór deze rekenversie kan SBC terugtellen.” Oude referenties blijven ongecorrigeerd. `huidige_fcfe_multiple` behoudt zijn formule. Toets, `FcfeVerkoop` en P/FCFE-omslagmultiples gebruiken dezelfde `brug.fcfe` per scenario (`returns.py:511-532`, `api.py:521-529`).
+2. **Eén basis per scenario.** Een aangeleverde of overgenomen `core_fcfe_referentie` volgt die basis en [MVP A.9](../../../../project/aimm_mvp.md#a9-rendement-herwaardering-en-veiligheidsmarge). **Nieuwe analyse** neemt de referentie alleen over van een ouder met de rekenversie van deze bugfix of hoger. Met een ouder van vóór de bugfix zijn toets en P/FCFE-verkoop `onbeschikbaar` met de reden “Referentie van vóór deze rekenversie kan SBC terugtellen.” Oude referenties blijven ongecorrigeerd. `huidige_fcfe_multiple` behoudt zijn formule. Toets, `FcfeVerkoop` en P/FCFE-omslagmultiples gebruiken dezelfde `brug.fcfe` per scenario (`returns.py:511-532`, `api.py:521-529`).
 3. **Rekenversie.** Verhoog `CALCULATION_VERSION` één stap.
 4. **Wat Erwin daarna ziet.** Op **Analyse** toont de P/FCFE-toets de gebruikte `fcfe_h` van Basis en de bijbehorende toets-IRR.
 
@@ -85,7 +85,7 @@ referentie nu als terugkerende FCFE van het laatste boekjaar na schuldrente, bel
 kosten, zonder SBC-terugtelling, kasrente, nieuwe schuld of aflossing. Ook verbiedt zij een
 gerapporteerde vrije kasstroom ongewijzigd over te nemen en vraagt zij elke normalisatiestap met
 vindplaats in de reden (`eerste_analyse_prompt.py`). Een tekstregel; geen test volgens
-[testing.md](../../../.claude/rules/testing.md).
+[testing.md](../../../../.claude/rules/testing.md).
 
 **R1-F2, geschonden regel:** Gewenst gedrag 2, een lege referentie hoort alleen bij Nieuwe analyse
 op een ouder van vóór deze rekenversie. `los_op` (`_run_input.py`) weigert nu een lege
@@ -102,3 +102,52 @@ dat de gekozen P/FCFE-verkoop van Basis `onbeschikbaar` is met reden "De core-FC
 niet positief."
 
 `sh scripts/check.sh`: exit 0 (ruff, mypy, 295 tests). Integratietests niet gedraaid.
+
+<!-- promptmanager-loop-run-trace run=416 -->
+### Runspoor looprun #416
+
+Dit runspoor vat het opgeslagen bewijs van looprun #416 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 416
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-416-p-fcfe-toets-gelijke-kasdefinitie` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `aa1286ba9505`, spec `3413d3c76f6d`
+
+#### Release
+
+- Releasecommit: `85d6906b29cd`
+- Mergecommit: `a2db1940f8b5`
+- Gedeployde commit: `a2db1940f8b5`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #7653 (basis `76ceaf0707fb`): geen
+- Opdracht `sh scripts/check.sh 76ceaf0707fbd31b2a1a304b3443f3d9c4b4be94`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `aa1286ba9505`, spec `3413d3c76f6d`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `aa1286ba9505`, spec `3413d3c76f6d`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `ec7ff27de381`, spec `3413d3c76f6d`, bevindingen: 3
+  - hoog: Eerste analyse vraagt alleen om een waarde en reden voor de FCFE-referentie, waardoor de praktijkreplay van Ahold de gerapporteerde vrije kasstroom van € 2,6 mld zonder normalisatie als referentie opslaat in versie 21 en een bruikbare toets van 12,18× en 15,96% IRR toont terwijl de referentie dezel…
+  - hoog: De reparatie laat ook bij Eerste analyse zonder ouder een lege FCFE-referentie door de invoervalidatie, waardoor de Ahold-replay met een ontbrekende referentie als gereed eindigt en ten onrechte meldt dat de referentie van vóór deze rekenversie komt, terwijl de lege waarde alleen nodig is voor Nieu…
+  - laag: Het acceptatiegeval met een referentie van nul controleert alleen lege waarden in de losse toets, waardoor de vereiste status en reden van de gekozen P/FCFE-verkoop bij een niet-positieve referentie buiten de test blijven.
+  - Tegelijk met de controles (item #7653): controles green in 94 s, review in 172 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `aa1286ba9505`, spec `3413d3c76f6d`, bevindingen: 1
+  - hoog: De reparatie vraagt normalisatie alleen in de prompt, waardoor Eerste analyse bij de replay van Ahold #4635 de gerapporteerde vrije kasstroom van € 2,6 mld ongewijzigd opslaat in versie 21 en een bruikbare toets van 12,18× en 15,96% IRR toont met een referentie die de vereiste grondslag van FCFE op…
+  - Tegelijk met de controles (item #7660): controles green in 102 s, review in 110 s
+
+#### Acceptatieproeven
+
+- Versie `85d6906b29cd`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-09 20:32:22: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
