@@ -58,7 +58,7 @@ open_toegang
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,overige-nietkas-zonder-documentbewijs marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,overige-nietkas-zonder-documentbewijs marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop                             actualiteit
@@ -72,7 +72,7 @@ raster          nee gevoeligheidsraster,49-rekenpunten-alleen-wat-ze-lezen      
 broncontrole    nee data-eisen-naar-gevoeligheid,49-rekenpunten-alleen-wat-ze-lezen          verkoop
 terugvullen     ja  09-verkoop-omslag                                                      verkoop
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
-apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden ouderrun,marge,verkoop
+apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart ouderrun,marge,verkoop
 nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie,gevoeligheidsraster,begrippen-voor-het-oordeel,53-normen-per-analyse apitoon
 verwijderen     ja  snapshot-analyse-verwijderen                                           nieuweanalyse
 profiel         nee r1-rekenregels-skill                                                   -
@@ -642,8 +642,8 @@ print("AI-LOGIN VOOR EERSTE ANALYSE BESCHIKBAAR; EODHD AFGESLOTEN")
     fi
     must call_api "$security_id" eersteanalyse
     expect "EERSTE ANALYSE KLAARGEZET"
-    if [ "$taak" = 57-laatste-twaalf-maanden ]; then
-        begin "Ahold: vijf TTM-voorbehouden en kwartaalbeleggingen in het snapshot"
+    if [ "$taak" = 57-laatste-twaalf-maanden ] || [ "$taak" = ttm-zonder-periodestart ]; then
+        begin "Ahold: TTM-grondslag en kwartaalbeleggingen in het snapshot"
         must dc exec -T api python -c '
 import sys
 from decimal import Decimal
@@ -653,8 +653,10 @@ from aimm.analytics.runs import basislijn
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
 from aimm.application.use_cases import snapshot_invoer
+from aimm.evidence.normalization import TTM_CONCEPTS
 
-effect, snapshot_id = map(UUID, sys.argv[1:])
+effect, snapshot_id = map(UUID, sys.argv[1:3])
+taak = sys.argv[3]
 runtime = Runtime(load_settings())
 try:
     with runtime.dossier() as dossier:
@@ -662,12 +664,17 @@ try:
         snapshot = dossier.evidence.snapshot(security.company_id, snapshot_id)
         invoer = snapshot_invoer(dossier, snapshot)
         overige = basislijn(invoer)["overige_nietkas"]
-    assert set(invoer.ttm_redenen) == {
-        "netto_omzet", "bedrijfsresultaat_ifrs", "afschrijvingen_amortisatie",
-        "capex_totaal", "aandelengebaseerde_beloning",
-    }, invoer.ttm_redenen
-    for begrip, reden in invoer.ttm_redenen.items():
-        print("BOEKJAAR 2025", begrip, reden)
+    if taak == "57-laatste-twaalf-maanden":
+        assert set(invoer.ttm_redenen) == set(TTM_CONCEPTS), invoer.ttm_redenen
+    for begrip in TTM_CONCEPTS:
+        reden = invoer.ttm_redenen.get(begrip)
+        if reden is not None:
+            assert "niet bewezen aansluitend" not in reden, reden
+            print("BOEKJAAR 2025", begrip, reden)
+        else:
+            (waarde,) = [v for v in snapshot.values if v.concept == begrip and
+                         v.on_date == snapshot.reference_date]
+            print("TTM", waarde.sources[0].on_date, begrip, waarde.value)
     for begrip, bedrag in (("netto_omzet", 92352000000), ("bedrijfsresultaat_ifrs", 3542000000)):
         (waarde,) = [v for v in snapshot.values if v.concept == begrip and
                      v.period and v.period.label == "2025"]
@@ -687,7 +694,7 @@ try:
         print("overige_nietkas open", overige["reden"])
 finally:
     runtime.dispose()
-' "$security_id" "$snapshot_id"
+' "$security_id" "$snapshot_id" "$taak"
         dc exec -T api python -c '
 import sys
 from aimm.analytics.runs import json_tekst, lees_document
@@ -1911,6 +1918,16 @@ print("ANALYSE BOEKJAAR 2025", analyse["opening"]["omzet"], "EV/EBITDA bij P0", 
     dc exec -T api pdftotext -f 4 -l 4 -layout - - <"$scratch/ttm-rapport.pdf" >"$scratch/ttm-p4.txt"
     grep -F 'Basis: boekjaar 2025.' "$scratch/ttm-p4.txt" || fail "Omzetbasis ontbreekt op p. 4"
     say "RAPPORT P. 4 GETOETST: Basis: boekjaar 2025."
+elif [ "$taak" = ttm-zonder-periodestart ]; then
+    must python_stdin "$scratch/api-$ev_id.json" '
+import json, sys
+analyse = json.load(sys.stdin)
+omzet = analyse["openingsherkomst"]["omzet"]
+ev = analyse["multiples"]["bij_p0"]["ev_ebitda"]
+assert omzet["periode"]["kind"] == "ttm" or omzet.get("voorbehoud"), omzet
+print("ANALYSE OMZET", omzet["periode"], analyse["opening"]["omzet"], omzet.get("voorbehoud", ""))
+print("ANALYSE EV/EBITDA bij P0", ev["periode"], ev["waarde"])
+'
 fi
 }
 
