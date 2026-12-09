@@ -111,6 +111,7 @@ from aimm.evidence.completeness import (
     with_gross_debt,
 )
 from aimm.evidence.contracts import (
+    CONTRACT_NOTICE,
     DATASETS,
     DOCUMENT_FILENAME_MAX_LENGTH,
     DOCUMENT_MAX_BYTES,
@@ -283,12 +284,14 @@ from aimm.evidence.normalization import (
     debt_parts,
     eodhd_amount_currency,
     eodhd_year_currencies,
+    esef_contract_signals,
     esef_debt_parts,
     gross_profit_checks,
     normalize,
     parse_payload,
     quarter_balance_keys,
     quote_subunit,
+    sec_contract_signal,
     sec_filings,
     sec_financials,
 )
@@ -2104,6 +2107,8 @@ class _Inputs:
     calculation: CalculationCurrency
     debt: dict[tuple[str, date], tuple[Decimal | None, ...]]
     esef_debt: dict[date, dict[str, EsefDebt]]
+    # Balansdata waarop een ESEF-levering contractverplichtingen tagt.
+    esef_contracts: frozenset[date] = frozenset()
 
     def sources(self) -> ConfirmationResult:
         """De bevestiging uit de bronnen, met de toets van het schuldtotaal en de afleiding
@@ -3053,7 +3058,7 @@ class Evidence:
         choices = _with_current_fiscal_dates(self._store.choices(company_id), calendar)
         filing_ends = {} if esef is None else _filing_ends(esef)
         calculation = self._calculation(esef, calendar, eodhd_years, day)
-        checks, esef_debt = self._filing_evidence(esef)
+        checks, esef_debt, esef_contracts = self._filing_evidence(esef)
         confirmation = confirm(
             calendar,
             values,
@@ -3084,6 +3089,7 @@ class Evidence:
             calculation,
             self._debt_parts(values),
             esef_debt,
+            esef_contracts,
         )
 
     def _expire_wrong_eodhd_currencies(self, current: dict[CombinationKey, CurrentChoice]) -> None:
@@ -3254,12 +3260,14 @@ class Evidence:
 
     def _filing_evidence(
         self, esef: ReportsContent | None
-    ) -> tuple[tuple[FilingCheck, ...], dict[date, dict[str, EsefDebt]]]:
-        """Rekencontroles en bruto schuld uit de opgeslagen leveringen. De selectie van
-        `reports` staat op verslagperiode-einde. Per balansdatum vervangt de nieuwere filing
-        de schuldwaarden van de oudere, ook met een lege verzameling."""
+    ) -> tuple[tuple[FilingCheck, ...], dict[date, dict[str, EsefDebt]], frozenset[date]]:
+        """Rekencontroles, bruto schuld en de balansdata met getagde contractverplichtingen uit
+        de opgeslagen leveringen. De selectie van `reports` staat op verslagperiode-einde. Per
+        balansdatum vervangt de nieuwere filing de schuldwaarden van de oudere, ook met een
+        lege verzameling."""
         checks: list[FilingCheck] = []
         debt: dict[date, dict[str, EsefDebt]] = {}
+        contracts: set[date] = set()
         seen: set[UUID] = set()
         for record in () if esef is None else esef.imports:
             if record.delivery_id is None or record.delivery_id in seen:
@@ -3271,7 +3279,8 @@ class Evidence:
                 payload, record.report.source_id, net=version >= NET_REVENUE_VERSION
             )
             debt.update(esef_debt_parts(payload, record.report.source_id))
-        return tuple(checks), debt
+            contracts |= esef_contract_signals(payload)
+        return tuple(checks), debt, frozenset(contracts)
 
     def _source_values(
         self, esef: ReportsContent | None, fundamentals: ImportRecord | None
@@ -3298,6 +3307,21 @@ class Evidence:
                 for financial in facts.financials
             ]
         return values
+
+    def _contract_rulings(
+        self, state: _Inputs, fundamentals: ImportRecord | None
+    ) -> tuple[Ruling, ...]:
+        """Een melding op elk jaareinde waarop ESEF of de SEC-10-K contractverplichtingen tagt;
+        de volledigheidscontrole toont haar alleen zonder getelde waarde."""
+        delivery_id = self._sec_delivery(fundamentals)
+        filings = (
+            {} if delivery_id is None else sec_filings(self._store.delivery_payload(delivery_id))
+        )
+        return tuple(
+            Ruling("contractverplichtingen", period.end, "ontbrekend", CONTRACT_NOTICE)
+            for period in state.calendar
+            if period.end in state.esef_contracts or sec_contract_signal(filings, period.end)
+        )
 
     def _sec_delivery(self, fundamentals: ImportRecord | None) -> UUID | None:
         if fundamentals is None:
@@ -3454,6 +3478,8 @@ class Evidence:
             renewed = self.renormalize(target, "fundamentals")
             if renewed is not None and renewed.outcome == "failed":
                 raise InvalidSnapshotError(f"EODHD-fundamentals: {renewed.error}")
+        if listings.esef is not None:
+            self._renormalize_reports(listings.esef, "esef")
         split_record = self._split_import(listings.eodhd)
         splits = self._import_facts(split_record).capital_actions
         snapshot_splits = _SnapshotSplits(splits, reference_date)
@@ -3515,6 +3541,7 @@ class Evidence:
             for end, split in snapshot_splits.blocked.items()
             if end < reference_date
         )
+        missing += self._contract_rulings(state, fundamentals)
         completeness = check_completeness(
             CompletenessInput(
                 company_id,
@@ -4868,6 +4895,8 @@ class Evidence:
         facts = NormalizedFacts(
             financials=tuple(_in_report(f, reference.source_id) for f in facts.financials)
         )
+        # Import en snapshot publiceren dezelfde levering één keer, na elkaar.
+        self._store.lock_delivery_publication(delivery_id)
         if not self._store.delivery_published(delivery_id, REPORT_NORMALIZATION_VERSION):
             self._store.add_facts(
                 delivery_id, target.listing_id, REPORT_NORMALIZATION_VERSION, facts
@@ -4910,6 +4939,40 @@ class Evidence:
             chosen = chosen[-_REPORT_YEARS:]
         imports = tuple(current[report.source_id] for report in chosen)
         return ReportsContent(imports, self._report_financials(imports))
+
+    def _renormalize_reports(self, listing_id: UUID, dataset: ReportDataset) -> None:
+        """Normaliseer de actuele levering van elke rapportage onder een oudere
+        `REPORT_NORMALIZATION_VERSION` opnieuw uit de opgeslagen payload, zonder request:
+        een importregel met dezelfde levering, ophaaltijd en hetzelfde bereik, zodat de
+        selectie niet verschuift. Een ongeldige levering blijft staan. In de transactie van
+        de aanroeper."""
+        records = self._store.report_imports(listing_id, dataset)
+        for record in _successful_reports(records).values():
+            if (
+                record.delivery_id is None
+                or (record.normalization_version or 0) >= REPORT_NORMALIZATION_VERSION
+            ):
+                continue
+            # Een gelijktijdig snapshot kan de levering intussen hebben gepubliceerd.
+            self._store.lock_delivery_publication(record.delivery_id)
+            if self._store.delivery_published(record.delivery_id, REPORT_NORMALIZATION_VERSION):
+                continue
+            target = ImportTarget(listing_id, record.provider_code, "")
+            outcome, _, fact_count = self._publish_report(
+                target, record.report, dataset, record.delivery_id, None
+            )
+            if outcome == "failed":
+                continue
+            self._store.add_report_import(
+                replace(
+                    record,
+                    id=uuid4(),
+                    request_count=0,
+                    outcome=outcome,
+                    fact_count=fact_count,
+                    normalization_version=REPORT_NORMALIZATION_VERSION,
+                )
+            )
 
     def _report_financials(
         self, imports: Iterable[ReportImport]

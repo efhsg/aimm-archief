@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from aimm.evidence.contracts import InvalidDeliveryError
-from aimm.evidence.normalization import normalize
+from aimm.evidence.normalization import esef_contract_signals, normalize
 
 IFRS = "https://xbrl.ifrs.org/taxonomy/2024-03-27/ifrs-full"
 NAMESPACES = {
@@ -286,3 +286,23 @@ def test_betaalde_rente_buiten_cfo_uit_financiering_en_nul_bij_alleen_operatione
     _, end, value, currency, path = found["betaalde_rente_buiten_cfo"]
     assert (end, value, currency) == (date(2025, 12, 28), expected, "EUR")
     assert path.startswith(f"ifrs-full:{tags[0]} {YEAR}")
+
+
+def test_contractverplichtingen_tellen_alleen_kortlopend_en_anders_signaleert_de_bron() -> None:
+    # ASML 2025 (filing 23718): kortlopend 16.006,3 en langlopend 3.366,3 mln.
+    current = fact("CurrentContractLiabilities", "16006300000.0", END)
+    total = fact("ContractLiabilities", "19372600000.0", END)
+    noncurrent = fact("NoncurrentContractLiabilities", "3366300000.0", END)
+    extension = fact("vrzn:ContractLiabilitiesCurrent", "16006300000.0", END)
+    dimension = fact("ContractLiabilities", "1", END, **{"vrzn:Axis": "vrzn:Member"})
+
+    assert esef(current, total)["contractverplichtingen"][2:] == (
+        Decimal(16006300000),
+        "EUR",
+        f"ifrs-full:CurrentContractLiabilities {END}",
+    )
+    assert esef(total, noncurrent)["contractverplichtingen"][2] == Decimal(16006300000)
+    for signal in ([total], [extension], [dimension]):
+        assert "contractverplichtingen" not in esef(*signal)
+        assert esef_contract_signals(xbrl(*signal)) == {date(2025, 12, 28)}
+    assert esef_contract_signals(xbrl(fact("Inventories", "1", END))) == frozenset()

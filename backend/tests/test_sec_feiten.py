@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from aimm.evidence.contracts import FiscalPeriod
-from aimm.evidence.normalization import sec_filings, sec_financials
+from aimm.evidence.normalization import sec_contract_signal, sec_filings, sec_financials
 
 PRETAX = (
     "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterest"
@@ -244,3 +244,23 @@ def test_leaseafleiding_gebruikt_alleen_het_plan_uit_de_vorige_10k(schedule: int
             f"10-K {PREVIOUS_ACCESSION} · us-gaap:{LEASE_SCHEDULE} · "
             "2024-12-31 · toen geplande betalingen"
         )
+
+
+@pytest.mark.parametrize(
+    ("tags", "expected", "signal"),
+    [
+        ({"ContractWithCustomerLiabilityCurrent": [fact(40)],
+          "DeferredRevenueCurrent": [fact(30)]}, 40, True),
+        ({"DeferredRevenueCurrent": [fact(30)]}, 30, True),
+        ({"ContractWithCustomerLiability": [fact(70)]}, None, True),
+        ({}, None, False),
+    ],
+)  # fmt: skip
+def test_contractverplichtingen_eerst_contracttag_en_anders_alleen_een_bronsignaal(
+    tags: dict[str, list[dict[str, object]]], expected: int | None, signal: bool
+) -> None:
+    filings = sec_filings(companyfacts(Assets=[fact(100)], **tags))
+    rows = {row.concept: row.value for row in sec_financials(filings, YEAR, YEAR.end, "USD")}
+
+    assert rows.get("contractverplichtingen") == expected
+    assert sec_contract_signal(filings, YEAR.end) is signal

@@ -67,6 +67,7 @@ LEESBEHOEFTE: tuple[Leesregel, ...] = (
         "minderheidsbelangen",
         "kortlopende_beleggingen",
     ),
+    *_regels("laatste_jaareinde", False, "contractverplichtingen"),
     # Op de peildatum: de beurswaarde, en de tussentijdse opening als die er is.
     *_regels("peildatum", True, "aandelen_uitstaand", "slotkoers"),
     *_regels(

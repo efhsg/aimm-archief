@@ -48,3 +48,117 @@ De basislijn van ASML-run `667bf5e0` geeft `voorraden 11.429,3 + debiteuren 4.16
 
 - Contractactiva (geen geval dat erom vraagt); langlopende contractverplichtingen en overige overlopende passiva (`accrued expenses`); kwartaal-contractverplichtingen uit 10-Q.
 - Open punten: dekking volledige 10-K en aanvullend bronbewijs voor overlap.
+
+## Reparatie
+
+**Oorzaak.** Catalogus, ESEF-tabel en `_SEC_MAPPINGS` kenden geen `contractverplichtingen`. Daardoor
+telde `WERKKAPITAALREGEL` alleen voorraden, handelsvorderingen en schulden aan leveranciers.
+De opgeslagen ASML-levering van filing 23718 tagt de post als
+`ifrs-full:CurrentContractLiabilities` = 16.006.300.000 EUR (alleen-lezen bekeken, omdat
+filings.xbrl.org niet bereikbaar was).
+
+**Wijziging.**
+- `evidence/catalog.py`: niet-verplicht balansbegrip `contractverplichtingen` (`_B`,
+  niet-negatief, bron E: geen EODHD en geen documentzoektocht), `CATALOG_VERSION` 25.
+- `evidence/normalization.py`: ESEF eerst `CurrentContractLiabilities`, anders
+  `ContractLiabilities − NoncurrentContractLiabilities` (bestaande combinatie `verschil`). Het
+  langlopende deel wijst het kortlopende bedrag eenduidig aan. Een totaal zonder looptijd telt
+  niet. SEC: `ContractWithCustomerLiabilityCurrent` vóór `DeferredRevenueCurrent`.
+  `esef_contract_signals` en `sec_contract_signal` zoeken het bronsignaal. ESEF kijkt naar
+  numerieke feiten met `ContractLiabilit`/`DeferredIncome`, ook extensies en dimensies. SEC
+  kijkt naar `ContractWithCustomerLiability`/`DeferredRevenue` in de 10-K met de balans.
+  `REPORT_NORMALIZATION_VERSION` 11 en `SEC_NORMALIZATION_VERSION` 2.
+- `evidence/api.py`: bij een signaal krijgt elk jaareinde een uitspraak met
+  `CONTRACT_NOTICE` ("contractverplichtingen getagd, maar niet als kortlopend totaal").
+  De volledigheidscontrole toont die alleen zonder getelde waarde. Het begrip is optioneel,
+  dus de uitkomst volledig/onvolledig verandert niet.
+- `application/use_cases.py` en `run_contracts.py`: `SnapshotInvoer.contract_melding` neemt
+  de melding van het laatste boekjaareinde over.
+- `analytics/leesbehoefte.py`: `contractverplichtingen` voor `laatste_jaareinde`, niet
+  verplicht.
+- `analytics/basislijn.py`: `extra_aftrek` geeft `max(0, contract − leveranciers)` op het
+  laatste boekjaareinde. Met een contractpost wordt de ratioregel `CONTRACTREGEL`, met
+  voorbehoud `OVERLAP`. Zonder contractpost en met melding is het voorbehoud de melding. Bij
+  extra aftrek wordt `opening.werkkapitaal` op boekjaareinde de opening min de extra aftrek.
+  Bij een kwartaalopening wordt het `werkkapitaalratio × opening.omzet`, met voorbehoud
+  "contractverplichtingen alleen per boekjaar". Zonder extra aftrek blijven regel en
+  rekenwijze ongewijzigd. Dat geldt ook voor de sleutelvolgorde en het Decimal-resultaat.
+- `analytics/_run_input.py`: bij extra aftrek vult de basislijn het werkkapitaal van de
+  automatische opening, niet de som van de drie posten. Dat geldt niet bij operationele leases.
+  Een eigen waarde van de agent wint. `voorbehoud` komt mee in de herkomst.
+- `CALCULATION_VERSION` 19. `frontend/src/generated/begrippen.json` is opnieuw gegenereerd met
+  `sh scripts/api-types.sh` (alleen de begripsnaam).
+- `scripts/verify-een-stelsel-uit-esef-live.sh` toetst ASML 2025 `contractverplichtingen`
+  uit filing 23718: €16.006,3 mln, tolerantie 0,5%, automatisch en bruikbaar.
+
+**Bewijzende tests.**
+- `test_esef_normalization.py::test_contractverplichtingen_tellen_alleen_kortlopend_en_anders_signaleert_de_bron`
+- `test_sec_feiten.py::test_contractverplichtingen_eerst_contracttag_en_anders_alleen_een_bronsignaal`
+- In `test_basislijn.py`:
+  - de ASML-runinvoer geeft −411,0 mln en −1,26%;
+  - de overlapgevallen 40, 100 en 140 tegen leveranciers 100, en exacte gelijkheid zonder
+    contractpost;
+  - de melding als voorbehoud;
+  - de kwartaalopening;
+  - Basis J1 met minder uitstroom bij groei en nulmutatie bij vlakke omzet, op boekjaareinde
+    én kwartaalopening.
+
+Zonder de wijziging falen deze tests: begrip, signaalfuncties en regels ontbreken dan.
+`sh scripts/check.sh` slaagde (laag 1, 514 backendtests). De integratietests die
+`sh scripts/verify-select.sh main` noemt, slaagden ook (111, exit 0). De live-proef is niet gedraaid.
+
+**Voor de eigenaar.** Geen bron in deze opdracht bewijst of de contractpost in de schulden aan
+leveranciers zit. "Aanvullend bronbewijs voor overlap" staat buiten deze opdracht. Daarom geldt
+overlap altijd als onbeslist. Het geval "40 aantoonbaar inbegrepen" bij leveranciers 100 geeft
+dus aftrek 100, maar ook het voorbehoud "overlap onbekend". Een besliste overlap zonder
+voorbehoud vraagt eerst een bronsignaal voor die overlap.
+
+### Herstel R1-F1 en R1-F2
+
+**R1-F1 — oorzaak.** De regel is "na nieuw snapshot telt de kortlopende post" (Gewenst gedrag 5).
+Het leespad `_report_financials` las de waarnemingen onder de versie van de import. Voor een
+eerder geïmporteerde filing, zoals ASML 23718, was dat versie 10, zonder
+`contractverplichtingen`. Alleen een nieuwe import normaliseerde opnieuw.
+**Wijziging.** `make_snapshot` roept nu `_renormalize_reports` aan, net als `renormalize` bij
+fundamentals. Elke actuele ESEF-levering onder een oudere `REPORT_NORMALIZATION_VERSION` wordt
+opnieuw genormaliseerd uit de opgeslagen payload, zonder request. Dat geeft een importregel
+met dezelfde levering, ophaaltijd en hetzelfde bereik, zodat de selectie niet verschuift.
+Een ongeldige levering blijft staan. Bestaande snapshots blijven ongewijzigd.
+**Test.** `test_esef_import_integration.py::test_snapshot_normaliseert_een_oudere_levering_opnieuw_zonder_request`
+importeert onder versie 10 en maakt daarna een snapshot. Dat snapshot bevat €16.006,3 mln,
+zonder tweede download. Met de aanroep uitgeschakeld faalt de test (1 failed).
+
+**R1-F2 — oorzaak.** Een automatische opening behoudt datum en vindplaatsen (spec 33). Bij
+extra aftrek liet `_vul_opening_in` het werkkapitaal leeg voor de basislijn. Daardoor ontbraken
+`opening.werkkapitaal` in `openingsdatum.posten`, de verwijzing met datum en de bronnen.
+**Wijziging.** Op boekjaareinde vult `_vul_opening_in` nu zelf `start.werkkapitaal() − extra`.
+De verwijzing is `{regel: CONTRACTREGEL, datum}` en de bronnen zijn de drie posten plus de
+contractpost (`basislijn.contractpost`). Alleen bij een kwartaalopening met extra aftrek volgt
+het werkkapitaal de basislijn (`werkkapitaalratio × opening.omzet`). Dan neemt de herkomst ook
+`openingsdatum` over. Operationele leases en een eigen waarde van de agent blijven
+ongewijzigd.
+**Test.** `test_basislijn.py::test_automatische_boekjaaropening_houdt_datum_en_vindplaatsen_met_contractpost`.
+
+**Uitvoering.** `sh scripts/check.sh` slaagde (515 tests). De integratietests uit
+`sh scripts/verify-select.sh main` slaagden (112, exit 0). R1-F3 (niet blokkerend: het
+SEC-signaal zoekt alleen standen) is in deze stap niet aangepast.
+
+### Herstel R2-F1
+
+**Oorzaak.** De regel is "een levering wordt één keer per normalisatieversie gepubliceerd en een
+snapshot slaagt". `_publish_report` controleerde `delivery_published` zonder vergrendeling.
+Twee gelijktijdige snapshots op dezelfde levering onder versie 10 passeerden die controle
+allebei. De tweede schreef daarna dezelfde waarnemingen en liep vast op
+`uq_financial_observations_position`. Dat gaf HTTP 500.
+**Wijziging.** `_publish_report` neemt nu de bestaande transactievergrendeling per levering
+(`lock_delivery_publication`, al gebruikt voor fundamentals) vóór de publicatiecontrole. Zo
+lopen import en snapshot op dezelfde levering na elkaar. `_renormalize_reports` neemt dezelfde
+vergrendeling en slaat een levering over die intussen onder de huidige versie is gepubliceerd.
+Zo komt er ook geen tweede importregel.
+**Test.** `test_esef_import_integration.py::test_gelijktijdige_snapshots_publiceren_de_nieuwe_versie_een_keer`
+laat twee snapshots tegelijk normaliseren (barrière). Beide slagen en er is één snapshot.
+Zonder de vergrendeling faalt de test met dezelfde `UniqueViolation`.
+
+**Uitvoering.** `sh scripts/check.sh` slaagde (515 tests). De integratietests uit
+`sh scripts/verify-select.sh main` slaagden (113, exit 0). R2-F2 (niet blokkerend, gelijk aan
+R1-F3: het SEC-signaal zoekt alleen standen) is in deze stap niet aangepast.

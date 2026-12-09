@@ -96,6 +96,11 @@ Canonical-validatie §2 documenteert de bronbevindingen per begrip:
   leases, die `leasebetalingen` én `leaseaflossingen` is, zodat de kasbrug geen leaserente
   afrekent. Die zinnen veranderen niets voor een IFRS-jaarverslag.
 
+- Contractverplichtingen (sinds versie 25, bugfix werkkapitaal-contractverplichtingen): het
+  kortlopende geconsolideerde totaal uit ESEF of de 10-K, met bron E: EODHD
+  `currentDeferredRevenue` telt niet (bij Ahold leeg na 2023) en een document wordt er niet
+  voor gezocht. Langlopende contractverplichtingen en contractactiva vallen erbuiten.
+
 Verhoog `CATALOG_VERSION` bij een wijziging van begrip, `periods`, bron of definitie.
 Een naamswijziging laat de versie gelijk. Documenten en modelvragen gebruiken de naam niet.
 """
@@ -111,7 +116,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 24
+CATALOG_VERSION = 25
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -400,6 +405,15 @@ CATALOG: tuple[Concept, ...] = (
         "Schulden aan leveranciers",
         _B_OPENING,
         "E→D",
+        sign=_NN,
+    ),
+    _amount(
+        "contractverplichtingen",
+        "Contractverplichtingen",
+        "Kortlopende contractverplichtingen (vooruitontvangen bedragen van klanten), het "
+        "geconsolideerde totaal",
+        _B,
+        "E",
         sign=_NN,
     ),
     _amount("eigen_vermogen", "Eigen vermogen", "Eigen vermogen", _B, "E→D"),

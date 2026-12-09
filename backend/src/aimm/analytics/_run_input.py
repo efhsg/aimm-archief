@@ -9,10 +9,14 @@ from types import UnionType
 from typing import Literal, TypeAliasType, cast, get_args, get_origin
 
 from aimm.analytics.basislijn import (
+    CONTRACTREGEL,
     JAARVELDEN,
+    OPENINGSPOSTEN,
     WERKKAPITAALREGEL,
     Openingsdatum,
     basislijn,
+    contractpost,
+    extra_aftrek,
     jaaromzet,
     op_kwartaalopening,
     openingsdatum,
@@ -432,14 +436,22 @@ def _ev_bij_p0(snapshot: SnapshotInvoer, start: Openingsdatum) -> Document:
 
 
 def _vul_opening_in(
-    waarden: Document, opening: Document, start: Openingsdatum, herkomst: Document
+    waarden: Document,
+    opening: Document,
+    start: Openingsdatum,
+    herkomst: Document,
+    snapshot: SnapshotInvoer,
 ) -> Document:
     """Spec 33: vul weggelaten kas, bruto schuld en werkkapitaal (of een
     `OPENINGSVERWIJZING`) uit de openingsdatum; een eigen waarde van de agent wint, en bij
     operationele leases blijft de schuld open. Geeft het openingsveld van de run (datum,
-    soort en de posten die AIMM vulde)."""
+    soort en de posten die AIMM vulde). Met extra aftrek voor de contractpost op het
+    boekjaareinde telt die post mee; bij een kwartaalopening volgt het werkkapitaal dan de
+    basislijn."""
     dag = None if start.datum is None else start.datum.isoformat()
     gevuld: list[Json] = []
+    contract = contractpost(snapshot)
+    extra = Decimal(0) if _operationeel(waarden) else extra_aftrek(snapshot)
 
     def leeg(veld: str) -> bool:
         return veld not in opening or opening[veld] == OPENINGSVERWIJZING
@@ -457,15 +469,21 @@ def _vul_opening_in(
         verwijzing: Document = {"snapshot": begrip, "datum": str(item.datum)}
         bewaar(veld, item.waarde, {"verwijzing": verwijzing, **item.herkomst})
     werkkapitaal = start.werkkapitaal()
+    posten = [start.posten.get(b) for b in OPENINGSPOSTEN[2:]]
+    regel = WERKKAPITAALREGEL
+    if extra and werkkapitaal is not None:
+        werkkapitaal = werkkapitaal - extra if start.soort == "boekjaareinde" else None
+        posten.append(contract)
+        regel = CONTRACTREGEL
     if leeg("werkkapitaal") and werkkapitaal is not None:
-        # Eén afgeleide waarde; per bron (soort en levering of filing) de drie vindplaatsen.
+        # Eén afgeleide waarde; per bron (soort en levering of filing) de vindplaatsen.
         bronnen: dict[tuple[Json, Json], list[str]] = {}
-        for begrip in ("voorraden", "handelsvorderingen", "schulden_aan_leveranciers"):
-            for bron in cast(list[Document], start.posten[begrip].herkomst.get("bronnen") or []):
+        for post in posten:
+            for bron in cast(list[Document], post.herkomst.get("bronnen") or [] if post else []):
                 plek = bronnen.setdefault((bron.get("bron"), bron.get("oorsprong")), [])
                 plek.append(str(bron.get("vindplaats")))
         afgeleid: Document = {
-            "verwijzing": {"regel": WERKKAPITAALREGEL, "datum": dag},
+            "verwijzing": {"regel": regel, "datum": dag},
             "eenheid": "bedrag",
             "valuta": start.posten["voorraden"].herkomst.get("valuta"),
             "oorsprong": "afgeleid",
@@ -535,7 +553,7 @@ def _vul_in(
     fouten: list[str] = []
     herkomst: Document = {pad: {"reden": reden} for pad, reden in redenen.items()}
     start = openingsdatum(snapshot)
-    openingsveld = _vul_opening_in(waarden, opening, start, herkomst)
+    openingsveld = _vul_opening_in(waarden, opening, start, herkomst, snapshot)
     gevuld = cast(list[Json], openingsveld["posten"])
     klaar = [*gevuld, *_vul_omzet_in(opening, snapshot, start, herkomst)]
     for pad in [p for p in _EENHEDEN if p not in klaar]:
@@ -590,7 +608,18 @@ def _vul_basislijn_in(waarden: Document, snapshot: SnapshotInvoer, herkomst: Doc
                 "bron": "basislijn",
                 "boekjaar": item["boekjaar"],
                 "regel": item["regel"],
-                **{k: item[k] for k in ("periode", "mediaan", "bronjaren", "reden") if k in item},
+                **{
+                    k: item[k]
+                    for k in (
+                        "periode",
+                        "mediaan",
+                        "bronjaren",
+                        "reden",
+                        "voorbehoud",
+                        "openingsdatum",
+                    )
+                    if k in item
+                },
             }
             if veld == "overige_nietkas" and "reden" in item:
                 _voeg_voorbehoud_toe(

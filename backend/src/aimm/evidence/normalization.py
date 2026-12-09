@@ -584,6 +584,11 @@ _SEC_MAPPINGS = (
     TaxonomyMapping(
         "kortlopende_beleggingen", ("ShortTermInvestments", "MarketableSecuritiesCurrent"), "stand"
     ),
+    TaxonomyMapping(
+        "contractverplichtingen",
+        ("ContractWithCustomerLiabilityCurrent", "DeferredRevenueCurrent"),
+        "stand",
+    ),
     TaxonomyMapping("betaalde_rente_buiten_cfo", (), "stroom"),
 )
 
@@ -606,6 +611,46 @@ _SEC_ZEROS: dict[str, tuple[Callable[[str], bool], str]] = {
 }
 _SEC_END_DAYS = 7
 _SEC_YEAR_DAYS = range(350, 381)
+
+# Zonder kortlopend bedrag blijft `contractverplichtingen` afwezig; tagt de opgeslagen bron de
+# post wel, dan noemt het snapshot dat met `CONTRACT_NOTICE`.
+_SEC_CONTRACT_TAGS = ("ContractWithCustomerLiability", "DeferredRevenue")
+_ESEF_CONTRACT_TAGS = ("ContractLiabilit", "DeferredIncome")
+
+
+def sec_contract_signal(filings: dict[tuple[date, str], list[_SecFact]], end: date) -> bool:
+    """De 10-K met de balans rond `end` tagt contractverplichtingen op die balansdatum."""
+    filing = _sec_filing(filings, end, balance="vergelijkend")
+    return filing is not None and any(
+        tag in fact.tag for fact in filing[2] for tag in _SEC_CONTRACT_TAGS
+    )
+
+
+def esef_contract_signals(payload_text: str) -> frozenset[date]:
+    """De balansdata met een numeriek feit met `ContractLiabilit` of `DeferredIncome` in de
+    naam, ook een extensie of een feit met dimensies. Een onleesbare levering geeft niets."""
+    try:
+        payload = parse_payload(payload_text)
+        facts = _object(payload, "facts", "facts") if isinstance(payload, dict) else {}
+    except InvalidDeliveryError:
+        return frozenset()
+    found: set[date] = set()
+    for fact_id, raw in facts.items():
+        dimensions = raw.get("dimensions") if isinstance(raw, dict) else None
+        if not isinstance(dimensions, dict) or "unit" not in dimensions:
+            continue
+        concept, period = dimensions.get("concept"), dimensions.get("period")
+        if not isinstance(concept, str) or not isinstance(period, str):
+            continue
+        if not any(tag in concept.partition(":")[2] for tag in _ESEF_CONTRACT_TAGS):
+            continue
+        try:
+            start, end = _xbrl_period(period, fact_id)
+        except InvalidDeliveryError:
+            continue
+        if start is None:
+            found.add(end)
+    return frozenset(found)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1142,6 +1187,15 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
     TaxonomyMapping("handelsvorderingen", ("ifrs-full:TradeAndOtherCurrentReceivables",), "stand"),
     TaxonomyMapping(
         "schulden_aan_leveranciers", ("ifrs-full:TradeAndOtherCurrentPayables",), "stand"
+    ),
+    # Het kortlopende deel; anders het totaal min het langlopende deel, dat het kortlopende
+    # bedrag eenduidig aanwijst. Een totaal zonder looptijd telt niet (`CONTRACT_NOTICE`).
+    TaxonomyMapping("contractverplichtingen", ("ifrs-full:CurrentContractLiabilities",), "stand"),
+    TaxonomyMapping(
+        "contractverplichtingen",
+        ("ifrs-full:ContractLiabilities", "ifrs-full:NoncurrentContractLiabilities"),
+        "stand",
+        "verschil",
     ),
     TaxonomyMapping("eigen_vermogen", ("ifrs-full:EquityAttributableToOwnersOfParent",), "stand"),
     # Getagd, anders het restant van de balans: passiva min vreemd vermogen min het eigen

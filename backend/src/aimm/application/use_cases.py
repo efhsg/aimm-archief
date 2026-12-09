@@ -81,6 +81,7 @@ from aimm.evidence.api import (
     skipped_in,
 )
 from aimm.evidence.contracts import (
+    CONTRACT_NOTICE,
     FIGURE_SOURCE_TYPES,
     FX_DATASET,
     PROVIDER,
@@ -2096,6 +2097,19 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
             for reason in row.reasons
             if reason.startswith("TTM ontbreekt:")
         },
+        contract_melding=next(
+            (
+                reason
+                for row in bron.completeness.combinations
+                if row.concept == "contractverplichtingen"
+                and boekjaren
+                and row.on_date == boekjaren[-1].end
+                and row.status != "beschikbaar"
+                for reason in row.reasons
+                if reason == CONTRACT_NOTICE
+            ),
+            None,
+        ),
     )
 
 
