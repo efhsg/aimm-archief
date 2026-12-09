@@ -826,6 +826,8 @@ async function listingChoice(page) {
   await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "esef", "markt", "splits"]);
   await expect(step(2)).toContainText("klaar", timeout);
   await expect(activityButton).toHaveAttribute("aria-expanded", "false");
+  await expect(todo.getByRole("link", { name: "Naar Documenten" })).toBeVisible(timeout);
+  expect(await top(todo)).toBeLessThan(await top(coverage));
   expect(await top(coverage)).toBeLessThan(await top(activityCard));
   const europeanDossier = structuredClone(dossier);
   expect(establishments).toEqual(["NL0000000016"]);

@@ -91,3 +91,8 @@ zin "niets".
   EODHD-identifier. Het Apple-script gebruikt nu `establish` en controleert `without_esef`.
 - **Controles.** Ruff, mypy, ESLint, TypeScript, de importgrenzen, de OpenAPI-driftcontrole en de scriptsyntaxis
   zijn gecontroleerd. De gedragstests zijn in deze stap niet uitgevoerd.
+
+- **Herstel R1-F1.** Bij het verbergen van de lege kaart Te doen was ook de volgordecontrole voor een gevulde kaart
+  geschrapt. De importherpoging laat de open documentperiode in de fixture staan. De bestaande browserproef
+  controleert opnieuw dat op 375 px na de geslaagde herpoging het documentpunt zichtbaar is en Te doen boven
+  Dekking staat. De proef zonder open punten controleert al dat de kaart verdwijnt.
