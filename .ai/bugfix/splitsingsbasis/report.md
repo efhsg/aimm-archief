@@ -1,7 +1,8 @@
 # Splitsingsbasis
 
 **Status:** open
-**Review:** specreview 293 ronde 1 (1 Hoog, 3 Midden) verwerkt; lusreview run 385 (R1-F1, documentdatum) verwerkt.
+**Review:** specreview 293 ronde 1 (1 Hoog, 3 Midden) verwerkt; lusreview run 385 en 389 (documentdatum,
+multiples bij P0) verwerkt; de documentregel is vereenvoudigd tot de bestaande blokkade.
 **Doel:** een aandelensplitsing of bonusuitgifte breekt voor geen enkel aandeel meer een koerslijn, dividendreeks of
 jaarmultiple. Koers en aandelenaantal gelden altijd op dezelfde aandelenbasis, ook bij een aandeel dat later wordt
 toegevoegd.
@@ -38,14 +39,14 @@ op 13 september 2023): slotkoers 30 december 2022 is 938 in plaats van circa 469
    blijft gelijk.
 2. **Jaarmultiples zonder omrekening.** Een jaarstand `aandelen_uitstaand` telt bij het vastleggen van een snapshot
    alleen als er geen splitsing ligt na de standdatum tot en met de publicatie: de ophaaldag bij EODHD, `filed` bij SEC,
-   de publicatiedatum bij ESEF of document (`blocking_split`). Kent AIMM van een document geen publicatiedatum (zoals
-   bij een PDF-upload), dan geldt het laatste periode-einde dat uit dat document is gelezen, nooit de toevoegdatum:
-   een jaarverslag over 2021 dat na de splitsing is geüpload telt dan, een later verslag met een herrekende stand
-   van 2021 niet. Dan horen ruwe jaarslotkoers en stand bij dezelfde dag
-   en dus dezelfde basis. Een geblokkeerde EODHD-stand telt als ontbrekend, zodat de bestaande aanvulling uit SEC,
-   ESEF of document geldt; ontbreekt die ook, dan is de multiple van dat jaar onbeschikbaar met de splitsing als
-   reden. Het snapshot bewaart de gekozen stand; `snapshot_year_end_closes` blijft de ruwe slotkoers uit de
-   P0-levering lezen. Zo geeft hetzelfde snapshot na een herimport dezelfde multiples.
+   de publicatiedatum bij ESEF (`blocking_split`). Een documentstand zonder publicatiedatum (zoals een PDF-upload)
+   telt alleen als er geen splitsing ligt na de standdatum tot en met de peildatum, zoals de bestaande blokkade.
+   Dan horen ruwe jaarslotkoers en stand bij dezelfde dag en dus dezelfde basis. Een geblokkeerde EODHD-stand telt
+   als ontbrekend, zodat de bestaande aanvulling uit SEC, ESEF of document geldt; ontbreekt die ook, dan is de
+   multiple van dat jaar onbeschikbaar met de splitsing als reden. Dezelfde regel geldt voor de multiples bij P0:
+   de slotkoers op de peildatum gaat alleen samen met een stand zonder splitsing tussen standdatum en peildatum.
+   Het snapshot bewaart de gekozen stand; `snapshot_year_end_closes` blijft de ruwe slotkoers uit de P0-levering
+   lezen. Zo geeft hetzelfde snapshot na een herimport dezelfde multiples.
 3. **Koersbereik in het rapport.** Ligt er een splitsing in het venster van `close_range`, dan is het bereik
    onbeschikbaar met de splitsing als reden, net als bij een ontbrekende wisselkoers.
 4. **Ontbrekende splitsing melden.** Verandert de verhouding `close` / `adjusted_close` tussen twee opeenvolgende
@@ -64,8 +65,8 @@ op 13 september 2023): slotkoers 30 december 2022 is 938 in plaats van circa 469
   `close` / `adjusted_close` op één dag met factor 20 verandert zonder splitsing geeft de melding met die datum.
 - Eenheidstest jaarstand met GOOGL eind 2021: de EODHD-stand (opgehaald na de splitsing) telt niet; de SEC-stand
   662.121.000 (`filed` 2 februari 2022, vóór de splitsing) telt, met jaarslotkoers 2.897,04. Faalgeval: zonder
-  SEC-stand is de multiple 2021 onbeschikbaar met de splitsing van 18 juli 2022 als reden. Een documentstand
-  662.121.000 zonder publicatiedatum, met laatste periode-einde 31 december 2021 en toegevoegd na 18 juli 2022, telt.
+  SEC-stand is de multiple 2021 onbeschikbaar met de splitsing van 18 juli 2022 als reden; een documentstand zonder
+  publicatiedatum verandert dat niet.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 - Live: `sh scripts/verify-splitsingsbasis-live.sh --acceptatie`. Het script maakt GOOGL (XNAS, US02079K3059) aan,
   importeert de marktgegevens en toetst dat de koerslijn op 13 juli 2022 111,35 ± 0,01 geeft. Erwin opent
@@ -82,3 +83,6 @@ op 13 september 2023): slotkoers 30 december 2022 is 938 in plaats van circa 469
 - De jaarregel `aandelen_uitstaand` voor boekjaar 2026 die EODHD levert terwijl dat boekjaar nog loopt.
 - De K/W-route via `wpa_verwaterd_underlying` voor runs zonder opgeslagen historie (rekenversie 12 en eerder).
 - Splitsingen aanvullen wanneer de melding afgaat: eerst zien of een gat in de splitsingsdata voorkomt.
+- Een publicatiedatum voor geüploade documenten, de splitsingstoets in de documentvraag (`figure_request`) en
+  jaarstanden uit ESEF-normalisatie: zonder publicatiedatum blokkeert een documentstand vóór een splitsing.
+- Historische snapshots met een peildatum precies op een boekjaareinde.
