@@ -1,0 +1,93 @@
+# Aanbeveling op doel
+
+**Status:** open
+**Review:** specreview 293 ronde 1 (0 Hoog, 1 Midden, 4 Laag) verwerkt.
+**Doel:** de aanbeveling beantwoordt twee vragen voor elk aandeel: is dit een goed bedrijf, en is de prijs goed. Zij
+krijgt daarvoor de kwaliteitsmaatstaven uit het snapshot en een doel, in plaats van regels die het oordeel tot één
+kasstroomvergelijking versmallen.
+**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes): kwaliteit komt uit het doel van de agent, niet
+uit nog een regel; eerst wat weg kan. Bestaande mechanismen: de leesdeclaratie (`analytics/leesbehoefte.py`), de
+run-uitvoer, de prompt in `application/aanbeveling_prompt.py` en haar validatie. Geen nieuw scherm, geen nieuwe
+poort; het advies blijft oordeel (O).
+**Vastgelegd:** 9 december 2026, na de controle van ASML (besluit Erwin: "Bugfixrapport eerst").
+
+## Symptoom
+
+ASML, run `667bf5e0`, rapport p. 1 en 3: Kwaliteit, Kans en Risico citeren alle drie "EUR 7,009 mrd
+Q3-balansbijdrage / EUR 12,0497 mrd gerealiseerde FCF 2025 = 58,2%", één keer als argument voor en één keer tegen;
+"Nog geen deeloordelen". Rendement op kapitaal (circa 93%), EBIT-marge (36,9%), kasconversie en vrije kasstroom per
+aandeel komen niet voor. Bij Apple en Ahold had het kwaliteitsoordeel dezelfde vorm.
+[Controle ASML, M4 en §8](../../../artifacts/controle/ASML-2026-12-08/verslag.md) (lokaal).
+
+## Oorzaak
+
+1. **De prompt krijgt de maatstaven niet.** De run rekent per boekjaar al omzetgroei, EBIT-marge, underlying marge,
+   nettoschuld/EBITDA en vrije kasstroom uit (`historie.boekjaren[].maatstaven`, met `cash_fcf` via
+   `kasbrug.gerealiseerd`; `analytics/run_output.py`), en het rapport leest ze. `vraag` en `_feiten` (r. 105) geven
+   daaruit niets door: alleen vrije kasstroom, dividend en inkoop van het laatste jaar. Kasconversie, vrije kasstroom
+   per aandeel, rendement op kapitaal en de cyclus ontbreken in de run.
+2. **Regels versmallen het oordeel.** De prompt laat een gebeurtenis afwegen tegen de gerealiseerde vrije kasstroom
+   "als enige noemer" en schrijft voor dat "elk van deze drie velden … dezelfde gerealiseerde kasstroom" gebruikt, met
+   per veld een voorschrift. Die vorm komt uit Ahold (één gebeurtenis, de cyberaanval) en is na Apple vastgezet
+   (bugfix `kwaliteit-tegen-gerealiseerde-fcf`, run 375). De prompt telt ruim veertig instructies; geen ervan zegt wat
+   een goed bedrijf is.
+
+## Gewenst gedrag
+
+1. **Ontbrekende maatstaven in de bestaande historie.** `_jaarmaatstaven` krijgt per boekjaar kasconversie
+   (`cash_fcf` / nettowinst) en vrije kasstroom per aandeel (`cash_fcf` / aandelen op jaareinde); geen tweede
+   berekening van de vrije kasstroom. Naast `kw_band` en `ev_band` komen twee samenvattingen:
+   - **rendement op geïnvesteerd kapitaal**, laatste boekjaar: EBIT × (1 − belastinglast / resultaat vóór belasting)
+     / (eigen vermogen + minderheidsbelangen + bruto schuld − liquide middelen − kortlopende beleggingen);
+   - **cyclus**, over alle boekjaren in het snapshot: het aantal boekjaren, de laagste, gemiddelde (rekenkundig) en
+     hoogste EBIT-marge, het aantal jaren met omzetdaling en de grootste omzetdaling van een eerdere top tot een
+     later jaar. Zo tonen de cijfers zelf of een bedrijf stabiel of cyclisch is, zonder typelabel.
+   Een ontbrekende invoer, een noemer ≤ 0 of minder dan drie boekjaren geeft een maat met reden. `eigen_vermogen`
+   komt als niet-verplichte regel (`laatste_jaareinde`) in de leesdeclaratie; de andere begrippen staan er al. Geen
+   begrip wordt verplicht.
+2. **Prompt.** `M.kwaliteit` is een selectie uit `run.uitvoer.historie`: de jaarmaatstaven, het rendement op kapitaal
+   en de cyclus. Vervallen: de passage "Zet bij een eenmalige gebeurtenis … als die er is." en de passage "Elk van
+   deze drie velden … beweer geen ongedragen herstel.". In de plaats: "Kwaliteitsoordeel: is dit een goed bedrijf?
+   Onderbouw met M.kwaliteit en de ontwikkeling over de jaren; schommelen marge of omzet, beoordeel kwaliteit en prijs
+   door de cyclus heen en niet op het laatste jaar, en noem hoeveel jaren de reeks dekt. Kans en Risico: wat kan het
+   rendement verbeteren of schaden, met de passages; geef elk veld een eigen argument. Weeg een gebeurtenis zo nodig
+   af tegen M.kasbrugtoets.gerealiseerd." Blijven: de zin over de maatstaf van het passagebedrag ("Noem de maatstaf
+   … een jaarlijkse last."), vorm, bronnen, eenheden, "Verzin geen getal.", afwijking met bron en "KOPEN alleen bij
+   q gehaald".
+3. **Wat Erwin ziet.** Na een nieuw advies noemt Kwaliteit in Analyse en rapport een kwaliteitsmaatstaf met haar getal
+   en ontwikkeling (bij ASML bijvoorbeeld het rendement op kapitaal of de marge), en geven Kans en Risico elk een
+   eigen argument.
+
+## Acceptatie
+
+- `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
+- Eenheidstest maatstaven met de snapshotwaarden van ASML 2025 (EBIT 12.054,0; resultaat vóór belasting 12.158,7;
+  belasting 2.162,4; nettowinst 9.609,4; OCF 13.826,5; capex 1.573,6; rente buiten CFO 114,5; leasebetalingen 88,7,
+  kasbasis "leases buiten CFO: ja"; eigen vermogen 19.612,2; minderheidsbelangen 0; schuld 4.390,9; kas 12.916,0;
+  kortlopende beleggingen 405,9; aandelen 387,0 mln): rendement op kapitaal 92,78%, kasconversie 125,39%, vrije
+  kasstroom per aandeel €31,14; tolerantie 0,01 procentpunt en €0,01. Faalgeval: een noemer ≤ 0 geeft een maat met
+  reden, geen getal.
+- Eenheidstest cyclus met omzet en EBIT van ASML 2019–2025 uit het snapshot (omzet 11.820,0; 13.978,5; 18.611,0;
+  21.173,4; 27.558,5; 28.262,9; 32.667,3; EBIT 2.716,7; 4.243,8; 7.043,9; 7.321,0; 9.511,9; 9.937,1; 12.054,0 mln):
+  7 boekjaren, EBIT-marge laagste 22,98% (2019), gemiddeld 33,19%, hoogste 37,85% (2021), 0 jaren met daling,
+  grootste daling 0%. Een reeks met omzet 100, 120, 90, 110 geeft 1 jaar met daling en grootste daling −25%;
+  twee boekjaren geven een maat met reden.
+- `test_aanbevelingsopdracht.py`: de prompt bevat `M.kwaliteit` en niet meer "als enige noemer" of "dezelfde
+  gerealiseerde kasstroom"; zonder maatstaven noemt zij de reden.
+- Live: `sh scripts/verify-ahold-keten-live.sh --acceptatie`. De bouw zet `aanbeveling-op-doel` bij de stappen
+  `eersteanalyse` en `aanbeveling` in de stappentabel. De proef toetst in de run van `eersteanalyse` (met kasbasis)
+  dat de historie kasconversie, rendement op kapitaal en cyclus bevat, en dat het advies `gereed` is. Erwin opent
+  **Ahold → Analyse** en leest of Kwaliteit een kwaliteitsmaatstaf met getal noemt en Kans en Risico elk een eigen
+  argument geven.
+
+## Beschermde invarianten
+
+- Modeluitkomsten (koopgrens, IRR, modelzone) veranderen niet; opgeslagen runs en aanbevelingen blijven gelijk. Een
+  aandeel zonder eigen vermogen komt even ver als nu.
+
+## Buiten deze opdracht
+
+- Basislijn en verkoopwaardering op cijfers gemiddeld over de cyclus en een langere historie (todo, aanleiding
+  Micron); een typelabel per aandeel.
+- Klantvooruitbetalingen en omzet naar regio of klant als begrip (eigen opdracht na M3 van de controle); de
+  eindmultiple per scenario (spec 56); capex en stelsel (spec 55); de maatstaven op het scherm tonen.
