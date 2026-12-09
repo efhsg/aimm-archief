@@ -2544,19 +2544,29 @@ stap_r2rapport() {
     must call_api "$security_id" analyse "$r2_run"
     cp "$out" "$scratch/r2-run.json"
     cat >"$scratch/modeldrempels.py" <<'PY'
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Context, Decimal, localcontext
 
 def modeldrempels(zone, p0, koopgrens, houdprijs):
     koop, houd, p0 = Decimal(koopgrens), Decimal(houdprijs), Decimal(p0)
     assert zone in {"KOPEN", "HOUDEN", "VERKOPEN"}, zone
     if zone == "KOPEN":
-        assert p0 <= koop, (zone, p0, koop)
-        return [("K(q)", "boven", koop, "VERKOPEN" if koop == houd else "HOUDEN")]
-    if zone == "VERKOPEN":
-        assert p0 > houd, (zone, p0, houd)
-        return [("K(houdgrens)", "op of onder", houd, "KOPEN" if koop == houd else "HOUDEN")]
-    assert koop < p0 <= houd, (zone, p0, koop, houd)
-    return [("K(q)", "op of onder", koop, "KOPEN"), ("K(houdgrens)", "boven", houd, "VERKOPEN")]
+        uitgangen = [("K(q)", "boven", koop, "VERKOPEN" if koop == houd else "HOUDEN")]
+    elif zone == "VERKOPEN":
+        uitgangen = [("K(houdgrens)", "op of onder", houd, "KOPEN" if koop == houd else "HOUDEN")]
+    else:
+        uitgangen = [("K(q)", "op of onder", koop, "KOPEN"), ("K(houdgrens)", "boven", houd, "VERKOPEN")]
+    resultaat = []
+    with localcontext(Context(prec=34)):
+        for naam, richting, grens, gevolg in uitgangen:
+            cent = Decimal("0.01")
+            koers = grens.quantize(cent, ROUND_FLOOR)
+            while richting == "boven" and koers < p0 <= grens:
+                cent /= 10
+                koers = grens.quantize(cent, ROUND_FLOOR)
+            assert (p0 <= koers if richting == "boven" else p0 > koers), (zone, p0, koers)
+            tekst = format(koers, ",f").replace(",", " ").replace(".", ",").replace(" ", ".")
+            resultaat.append((naam, richting, "€" + tekst, gevolg))
+    return resultaat
 PY
     cat >"$scratch/r2-controle.py" <<'PY'
 import json, re, sys
@@ -2624,7 +2634,7 @@ for marker, soort, bestand, positie, datum in (
 volgtabel = p2.split("3 · Wat moet je volgen?", 1)[1]
 drempels = modeldrempels(analyse["modelzone"]["waarde"], s["p0"], s["koopgrens"]["waarde"],
                         analyse["houdprijs"]["waarde"])
-verwacht = [f"elke slotkoers slotkoers tegen {naam} (M) {richting} {euro(grens)} {gevolg} (M)"
+verwacht = [f"elke slotkoers slotkoers tegen {naam} (M) {richting} {grens} {gevolg} (M)"
             for naam, richting, grens, gevolg in drempels]
 assert re.findall(r"elke slotkoers .*? \(M\).*? \(M\)", volgtabel) == verwacht, volgtabel
 print("VOLGTABEL GETOETST", verwacht)
@@ -3360,7 +3370,7 @@ maanden = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt",
 kop = f"{periode}-bericht · uiterlijk {dag.day} {maanden[dag.month - 1]} {dag.year}"
 staat("VOLGMOMENT · M " + kop)
 staat("Volgmoment M " + kop, paginas[4], "p. 5")
-verwachte_drempels = [f"slotkoers {richting} {euro(grens)} ({naam}) → {gevolg} (M)"
+verwachte_drempels = [f"slotkoers {richting} {grens} ({naam}) → {gevolg} (M)"
                       for naam, richting, grens, gevolg in modeldrempels(
                           zone, run["p0"], run["koopgrens"]["waarde"], run["houdprijs"]["waarde"])]
 # De koersladder blijft beide grenzen tonen.

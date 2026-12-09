@@ -433,7 +433,12 @@ def _curvegrondslag(uitvoer: Uitvoer) -> tuple[Decimal, dict[Scenariorol, Decima
 
 
 def _waarderingscurve(
-    uitvoer: Uitvoer, invoer: Invoer, houdgrens: Decimal | None, historie: Document
+    uitvoer: Uitvoer,
+    invoer: Invoer,
+    houdgrens: Decimal | None,
+    historie: Document,
+    *,
+    met_eindmultiple: bool,
 ) -> Document:
     """Schaal volgens belief_results.derive_curve, op de gewogen AIMM-kasstromen."""
     grondslag = _curvegrondslag(uitvoer)
@@ -473,6 +478,10 @@ def _waarderingscurve(
     houd = omslag(houdgrens) if houdgrens is not None else None
     basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
     fundamenteel = basis.eindmultiple.waarde
+    if not met_eindmultiple:
+        # Herhaal het v16-anker met de oorspronkelijke brug per aandeel en statusgrondslag.
+        prijs = basis.waardering.p_h.waarde
+        fundamenteel = None if prijs is None else (prijs - bruggen["basis"]) / noemer
     ev_verkoop = isinstance(basis.verkoopaanname, EvEbitdaVerkoop)
     nu = (
         multiplewaarde(historie, "bij_p0", "ev_ebitda", "waarde")
@@ -604,7 +613,11 @@ def _waardering(
 
 
 def bereken_run(
-    invoer: Invoer, opgelost: Document, *, rekenversie: int = CALCULATION_VERSION
+    invoer: Invoer,
+    opgelost: Document,
+    *,
+    rekenversie: int = CALCULATION_VERSION,
+    met_eindmultiple: bool = True,
 ) -> Document:
     with localcontext(Context(prec=34)):
         basis = bereken(invoer, rekenversie=rekenversie)
@@ -621,6 +634,9 @@ def bereken_run(
         modelzone = document_van(zone)
         vergelijking = _zonevergelijking(basis, normen, opgelost.get("oudernormen"), modelzone)
         uitvoer = document_van(basis)
+        if not met_eindmultiple:
+            for scenario in cast(list[Document], uitvoer["scenarios"]):
+                scenario.pop("eindmultiple")
         verdeling = stock_distribution(basis.scenarios, gewogen.irr)
         historie = _historie(
             extra["historie"], invoerwaarden, uitvoer, extra.get("historische_kasbasis")
@@ -673,6 +689,8 @@ def bereken_run(
             "kasrendement_j1": document_van(kasrendement_j1(basis, invoer)),
             "waardering": {
                 **_waardering(basis, invoer, houdgrens, houdprijs),
-                "curve": _waarderingscurve(basis, invoer, houdgrens, historie),
+                "curve": _waarderingscurve(
+                    basis, invoer, houdgrens, historie, met_eindmultiple=met_eindmultiple
+                ),
             },
         }

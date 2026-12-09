@@ -235,9 +235,6 @@ def _uitvoerverschillen(oud: Json, nieuw: Json, pad: str = "") -> Iterator[Versc
     if isinstance(oud, dict) and isinstance(nieuw, dict):
         for veld in sorted(oud.keys() | nieuw.keys()):
             sleutel = veldpad(pad, veld)
-            if veld == "eindmultiple" and pad.startswith("scenarios[") and veld not in oud:
-                # Dezelfde rekenversie kan opgeslagen zijn vóór toevoeging van deze maat.
-                continue
             if veld not in oud or veld not in nieuw:
                 yield Verschil(sleutel, oud.get(veld), nieuw.get(veld))
             else:
@@ -354,7 +351,18 @@ class Runs:
             )
         waarden = _waarden(run.opgeloste_invoer)
         invoer = rekeninvoer({pad: waarde for pad, waarde in waarden.items() if pad != "houdgrens"})
-        uitvoer = bereken_run(invoer, run.opgeloste_invoer, rekenversie=run.calculation_version)
+        scenarios = run.uitvoer.get("scenarios")
+        oude_uitvoer = (
+            isinstance(scenarios, list)
+            and bool(scenarios)
+            and all(isinstance(s, dict) and "eindmultiple" not in s for s in scenarios)
+        )
+        uitvoer = bereken_run(
+            invoer,
+            run.opgeloste_invoer,
+            rekenversie=run.calculation_version,
+            met_eindmultiple=not oude_uitvoer,
+        )
         return tuple(_uitvoerverschillen(run.uitvoer, uitvoer))
 
     def delete_dossier(self, effect_id: UUID) -> None:

@@ -13,7 +13,7 @@ import re
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Context, Decimal, InvalidOperation, localcontext
 from typing import Any
 from uuid import UUID
 
@@ -354,9 +354,10 @@ class _Context:
     def scenarios(self) -> list[Document]:
         return [_object(s, "scenarios[]") for s in _lijst(self.uitvoer["scenarios"], "scenarios")]
 
-    def geld(self, waarde: float, decimalen: int = 2) -> str:
+    def geld(self, waarde: float | Decimal, decimalen: int = 2) -> str:
         teken = {"EUR": "€", "USD": "$", "GBP": "£"}.get(self.valuta, self.valuta + " ")
-        tekst = f"{abs(waarde):,.{decimalen}f}".replace(",", " ").replace(".", ",")
+        bedrag = waarde.copy_abs() if isinstance(waarde, Decimal) else abs(waarde)
+        tekst = f"{bedrag:,.{decimalen}f}".replace(",", " ").replace(".", ",")
         tekst = tekst.replace(" ", ".")
         return ("\N{MINUS SIGN}" if waarde < 0 else "") + teken + tekst
 
@@ -1460,15 +1461,36 @@ def _verkoopwaardering(
     }
 
 
+def _volggrenswaarde(ctx: _Context, veld: str) -> Decimal | None:
+    gegevens = (
+        _object(ctx.uitvoer.get("gewogen"), "gewogen") if veld == "koopgrens" else ctx.uitvoer
+    )
+    return _decimaal(_object(gegevens.get(veld), veld).get("waarde"))
+
+
+def _volgdrempel(ctx: _Context, veld: str) -> str:
+    grens = _volggrenswaarde(ctx, veld)
+    p0 = _decimaal(ctx.waarden.get("p0"))
+    if grens is None or p0 is None:
+        raise ValueError(f"{veld} of P0 ontbreekt in de run")
+    # Voor zowel 'op of onder' als 'boven' ligt de grens op de laatste toegelaten cent.
+    # Bij een koers met fracties van centen kunnen meer decimalen nodig zijn.
+    with localcontext(Context(prec=34)):
+        decimalen = 2
+        bedrag = grens.quantize(Decimal("0.01"), ROUND_FLOOR)
+        while bedrag < p0 <= grens:
+            decimalen += 1
+            bedrag = grens.quantize(Decimal(1).scaleb(-decimalen), ROUND_FLOOR)
+    return ctx.geld(bedrag, decimalen)
+
+
 def _volggrenzen(ctx: _Context, zone: str | None) -> list[tuple[str, str, Maat, str, str]]:
     koop = ("koopgrens", "K(q)", ctx.koopgrens, "op of onder", "KOPEN")
     houd = ("houdprijs", "K(houdgrens)", ctx.houdprijs, "boven", "VERKOPEN")
     if zone not in {"KOPEN", "VERKOPEN"}:
         return [koop, houd]
-    gewogen = _object(ctx.uitvoer.get("gewogen"), "gewogen")
-    koopprijs = _object(gewogen.get("koopgrens"), "koopgrens").get("waarde")
-    houdprijs = _object(ctx.uitvoer.get("houdprijs"), "houdprijs").get("waarde")
-    gelijk = koopprijs is not None and _decimaal(koopprijs) == _decimaal(houdprijs)
+    koopprijs = _volggrenswaarde(ctx, "koopgrens")
+    gelijk = koopprijs is not None and koopprijs == _volggrenswaarde(ctx, "houdprijs")
     if zone == "VERKOPEN":
         return [
             (
@@ -1500,10 +1522,10 @@ def _volgmoment(ctx: _Context, *, kort: bool = False) -> str:
     grenzen = _volggrenzen(ctx, zone)
     if zone is not None:
         tekst = "; ".join(
-            f"slotkoers {richting} {ctx.geld(grens.waarde)} ({naam}) → {gevolg} (M)"
-            if grens.bruikbaar and grens.waarde is not None
+            f"slotkoers {richting} {_volgdrempel(ctx, veld)} ({naam}) → {gevolg} (M)"
+            if grens.bruikbaar
             else f"{naam} {grens.kort() if kort else grens.reden()}"
-            for _, naam, grens, richting, gevolg in grenzen
+            for veld, naam, grens, richting, gevolg in grenzen
         )
         return kop + "\n" + tekst
     afstanden = ctx.uitvoer.get("grensafstanden")
@@ -1547,7 +1569,7 @@ def _controlepunten(ctx: _Context) -> Data:
     zone = _zonelabel(ctx.uitvoer.get("modelzone"))
     rijen: list[Data] = []
     punten = 0
-    for _, naam, grens, drempel, gevolg in _volggrenzen(ctx, zone):
+    for veld, naam, grens, drempel, gevolg in _volggrenzen(ctx, zone):
         rij: Data = {"when": "elke slotkoers", "measure": f"slotkoers tegen {naam} (M)"}
         if not grens.bruikbaar or grens.waarde is None:
             rij |= {"threshold": f"{naam} {grens.reden()}", "effect": "geen modeldrempel"}
@@ -1558,7 +1580,7 @@ def _controlepunten(ctx: _Context) -> Data:
             }
         else:
             rij |= {
-                "threshold": f"{drempel} {ctx.geld(grens.waarde)}",
+                "threshold": f"{drempel} {_volgdrempel(ctx, veld)}",
                 "chip": gevolg,
                 "effect": "(M)",
             }

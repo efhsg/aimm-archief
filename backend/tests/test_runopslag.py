@@ -2,13 +2,19 @@
 
 from copy import deepcopy
 from dataclasses import replace
+from decimal import Decimal
+from typing import cast
 from unittest.mock import Mock
 
 import pytest
 from legacy_run_fixture import versie9
 from rapport_fixture import rapportinvoer
+from test_analytics import JAAR, _invoer
 
-from aimm.analytics.contracts import Voorbehoud
+from aimm.analytics._run_input import document_van
+from aimm.analytics.contracts import EvEbitdaVerkoop, EvPosten, Voorbehoud
+from aimm.analytics.run_contracts import Document, Json
+from aimm.analytics.run_output import bereken_run
 from aimm.analytics.runs import Runs, RunStore
 from aimm.application.analysis_read import voorbehouden, zonder_oude_voorbehouden
 from aimm.application.rapport_schema import schema8
@@ -51,3 +57,67 @@ def test_oude_run_toont_voorbehoud_alleen_onder_voorbehouden() -> None:
     assert data["cover"]["price_tile"]["end_multiple"][0].endswith("Basis —")
     assert str(data).count(tekst) == 1
     assert data["audit_page"]["prepared"]["reservations"] == [f"1. {tekst}"]
+
+
+def test_herhaal_oude_ev_curve_met_financieringstekort_in_basis() -> None:
+    d = Decimal
+    jaar = replace(JAAR, ebitmarge=d(".02"), capexratio=d(".02"))
+    model = _invoer(jaren=(jaar,))
+    invoer = replace(
+        model,
+        p0=d(25),
+        ev_posten=EvPosten(kortlopende_beleggingen=d("1.5"), minderheidsbelangen=d(0)),
+        scenarios=tuple(
+            replace(
+                s,
+                jaren=(replace(jaar, capexratio=d(".07")),) if s.rol == "basis" else (jaar,),
+                verkoopaanname=EvEbitdaVerkoop(naam="EV/EBITDA", ev_ebitda=d(15)),
+            )
+            for s in model.scenarios
+        ),
+    )
+    opgelost: Document = {
+        "waarden": {**document_van(invoer), "houdgrens": d(".05")},
+        "herkomst": {"p0": {}},
+        "aanvullend": {"historie": []},
+    }
+    uitvoer = bereken_run(invoer, opgelost)
+    scenarios = cast(list[Document], uitvoer["scenarios"])
+    basis = next(s for s in scenarios if s["rol"] == "basis")
+    assert cast(Document, basis["horizonbrug"])["cash"] == -5
+    p_h = cast(Document, cast(Document, basis["waardering"])["p_h"])
+    assert p_h["waarde"] == 20 and p_h["status"] == "niet financierbaar"
+    assert basis["eindmultiple"] == {**p_h, "waarde": None}
+
+    # V16 vóór de eindmultiple nam ook een niet-financierbare P[H] op in de curve.
+    # EV = 20 + 5 - 1,5, EBITDA = 2. Het modelanker op 15 bepaalt hier het curvebereik.
+    waardering = cast(Document, uitvoer["waardering"])
+    curve = cast(Document, waardering["curve"])
+    ankers = cast(Document, curve["ankers"])
+    assert cast(Document, ankers["fundamenteel"])["waarde"] is None
+    oud_anker: Document = {
+        "waarde": d("11.75"),
+        "status": "niet financierbaar",
+        "redenen": curve["redenen"],
+    }
+    oude_scenarios: list[Json] = [
+        {veld: waarde for veld, waarde in scenario.items() if veld != "eindmultiple"}
+        for scenario in scenarios
+    ]
+    oude_curve = {**curve, "ankers": {**ankers, "fundamenteel": oud_anker}}
+    oude_uitvoer: Document = {
+        **uitvoer,
+        "scenarios": oude_scenarios,
+        "waardering": {**waardering, "curve": oude_curve},
+    }
+    run = replace(rapportinvoer(oude_uitvoer | {"_opgelost": opgelost}).run, calculation_version=16)
+    opgeslagen = deepcopy(run)
+    store = Mock(spec=RunStore)
+    store.get.return_value = run
+    runs = Runs(store)
+    assert runs.herhaal(run.id) == ()
+    assert run == opgeslagen
+    store.add.assert_not_called()
+
+    oud_anker["waarde"] = d(12)
+    assert [v.pad for v in runs.herhaal(run.id)] == ["waardering.curve.ankers.fundamenteel.waarde"]

@@ -81,12 +81,14 @@ def test_rapport_behoudt_verkoop_zonder_multiple(economisch: bool) -> None:
 
 
 @pytest.mark.parametrize(
-    ("verkoop", "houdgrens", "zone", "uitgangen"),
+    ("verkoop", "p0", "houdgrens", "zone", "uitgangen"),
     [
-        ("111", ".05", "KOPEN", [("K(q)", "boven", "€100,91", "HOUDEN")]),
-        ("111", ".10", "KOPEN", [("K(q)", "boven", "€100,91", "VERKOPEN")]),
+        ("111", "100", ".05", "KOPEN", [("K(q)", "boven", "€100,90", "HOUDEN")]),
+        ("111", "100", ".10", "KOPEN", [("K(q)", "boven", "€100,90", "VERKOPEN")]),
+        ("110.004", "100.003", ".05", "KOPEN", [("K(q)", "boven", "€100,003", "HOUDEN")]),
         (
             "105",
+            "100",
             ".05",
             "HOUDEN",
             [
@@ -94,14 +96,28 @@ def test_rapport_behoudt_verkoop_zonder_multiple(economisch: bool) -> None:
                 ("K(houdgrens)", "boven", "€100,00", "VERKOPEN"),
             ],
         ),
-        ("99", ".05", "VERKOPEN", [("K(houdgrens)", "op of onder", "€94,29", "HOUDEN")]),
-        ("99", ".10", "VERKOPEN", [("K(houdgrens)", "op of onder", "€90,00", "KOPEN")]),
+        (
+            ("109.99", "110.00", "110.00", "110.00"),
+            "100.00",
+            ".05",
+            "HOUDEN",
+            [
+                ("K(q)", "op of onder", "€99,99", "KOPEN"),
+                ("K(houdgrens)", "boven", "€104,75", "VERKOPEN"),
+            ],
+        ),
+        ("99", "100", ".05", "VERKOPEN", [("K(houdgrens)", "op of onder", "€94,28", "HOUDEN")]),
+        ("99", "100", ".10", "VERKOPEN", [("K(houdgrens)", "op of onder", "€90,00", "KOPEN")]),
     ],
 )
 def test_rapport_volgt_alleen_uitgangen_uit_modelzone(
-    verkoop: str, houdgrens: str, zone: str, uitgangen: list[tuple[str, str, str, str]]
+    verkoop: str | tuple[str, ...],
+    p0: str,
+    houdgrens: str,
+    zone: str,
+    uitgangen: list[tuple[str, str, str, str]],
 ) -> None:
-    invoer = rapportinvoer(run_document(verkoop=verkoop, houdgrens=houdgrens))
+    invoer = rapportinvoer(run_document(verkoop=verkoop, p0=p0, houdgrens=houdgrens))
     assert cast(Document, invoer.run.uitvoer["modelzone"])["waarde"] == zone
     data = schema8(invoer)
     drempels = "; ".join(
