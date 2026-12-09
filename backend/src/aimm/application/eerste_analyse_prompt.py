@@ -166,9 +166,8 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
         "kasbrug en aandeelhoudersrendement toont. Kies per scenario een verkoopmaatstaf "
         "met multiple als het snapshot een historie draagt; onderbouw de multiple met "
         "die historische band en verklaar een keuze erbuiten. Voor EV/EBITDA lever je "
-        "verkoopaanname met naam en ev_ebitda, omhuld met waarde en bronreden, en "
-        "ev_posten met beide snapshotverwijzingen naar kortlopende_beleggingen en "
-        "minderheidsbelangen uit het laatste afgesloten boekjaar. "
+        "verkoopaanname met naam en ev_ebitda, omhuld met waarde en bronreden; AIMM vult "
+        "kortlopende_beleggingen en minderheidsbelangen zelf uit het snapshot. "
         "Gebruik boekjaarhistorie: de bestaande snapshotwaarden met jaarultimo-slotkoersen "
         "en hun herkomst. Leid daarmee de historische multipleband af op dezelfde definitie. "
         "Historische_waardering geeft de al berekende EV/EBITDA-band en de broncijfers. "
@@ -234,7 +233,7 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
                         "opening.omzet/cash/bruto_schuld/werkkapitaal; bufferpad; "
                         "jaren.overige_nietkas/cashcorrectie/nieuwe_schuld/aflossing; "
                         "emissie.bedrag; vrijwillige_inkoop.bedrag; sbc.afwikkelingswaarde; "
-                        "core_fcfe_referentie; ev_posten"
+                        "core_fcfe_referentie"
                     ),
                     "aantal": "opening.aandelen",
                     "bedrag_per_aandeel": (
