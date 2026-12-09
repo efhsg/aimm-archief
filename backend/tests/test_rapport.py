@@ -23,6 +23,7 @@ from test_eerste_analyse import (
 )
 
 from aimm.analytics._run_input import rekeninvoer
+from aimm.analytics.api import CALCULATION_VERSION
 from aimm.analytics.contracts import Maat, Voorbehoud
 from aimm.analytics.decision import meets_return
 from aimm.analytics.returns import horizonrendement
@@ -438,7 +439,7 @@ def _basislijnrun() -> tuple[Any, Any]:
         "reden": (
             "Proefjaarverslag 2025, p. 10: basis-J1 normaliseert € 163 mln "
             "werkkapitaalinstroom en behandelt € 70 mln SBC als cashbeloning. "
-            "Zonder nieuwe nettoschuld is € 1,987 mrd tegenover € 2,220 mrd verklaard."
+            "Zonder nieuwe nettoschuld is € 1,980 mrd tegenover € 2,220 mrd verklaard."
         ),
     }
     env.uitvoer = rapportantwoorden(data)
@@ -449,9 +450,9 @@ def _basislijnrun() -> tuple[Any, Any]:
 
 def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path: Path) -> None:
     env, run = _basislijnrun()
-    assert run.calculation_version == 16
+    assert run.calculation_version == CALCULATION_VERSION
     toets = cast(dict[str, Any], run.uitvoer["kasbrugtoets"])
-    assert toets["basis_j1"] == pytest.approx(Decimal(1987000000), rel=Decimal(".005"))
+    assert toets["basis_j1"] == pytest.approx(Decimal(1980000000), rel=Decimal(".005"))
     assert toets["gerealiseerd"]["waarde"] == 2220000000
     assert toets["duiding"] == "verklaard"
     assert len(toets["rijen"]) == 6 and toets["rijen"][-1]["naam"] == "Leaseaflossing"
@@ -471,7 +472,7 @@ def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path:
         Decimal(".016"), rel=Decimal(".005")
     )
     assert basis["overige_nietkas"]["waarde"] == pytest.approx(
-        Decimal(205000000), rel=Decimal(".005")
+        Decimal(198000000), rel=Decimal(".005")
     )
     rapportdata = schema8(
         replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None)

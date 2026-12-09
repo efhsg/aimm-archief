@@ -12,6 +12,7 @@ from rapport_fixture import rapportinvoer
 from test_analytics import JAAR, _invoer
 
 from aimm.analytics._run_input import document_van
+from aimm.analytics.api import CALCULATION_VERSION
 from aimm.analytics.contracts import EvEbitdaVerkoop, EvPosten, Voorbehoud
 from aimm.analytics.run_contracts import Document, Json
 from aimm.analytics.run_output import bereken_run
@@ -89,7 +90,7 @@ def test_herhaal_oude_ev_curve_met_financieringstekort_in_basis() -> None:
     assert p_h["waarde"] == 20 and p_h["status"] == "niet financierbaar"
     assert basis["eindmultiple"] == {**p_h, "waarde": None}
 
-    # V16 vóór de eindmultiple nam ook een niet-financierbare P[H] op in de curve.
+    # De uitvoervorm zonder eindmultiple nam ook een niet-financierbare P[H] op in de curve.
     # EV = 20 + 5 - 1,5, EBITDA = 2. Het modelanker op 15 bepaalt hier het curvebereik.
     waardering = cast(Document, uitvoer["waardering"])
     curve = cast(Document, waardering["curve"])
@@ -110,7 +111,10 @@ def test_herhaal_oude_ev_curve_met_financieringstekort_in_basis() -> None:
         "scenarios": oude_scenarios,
         "waardering": {**waardering, "curve": oude_curve},
     }
-    run = replace(rapportinvoer(oude_uitvoer | {"_opgelost": opgelost}).run, calculation_version=16)
+    run = replace(
+        rapportinvoer(oude_uitvoer | {"_opgelost": opgelost}).run,
+        calculation_version=CALCULATION_VERSION,
+    )
     opgeslagen = deepcopy(run)
     store = Mock(spec=RunStore)
     store.get.return_value = run

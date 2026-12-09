@@ -6,13 +6,16 @@ uit ESEF, een ingetrokken waarneming die toch meetelt, en een stille nul.
 Naast ESEF is EODHD informatief (esef-leidend-2): geen conflict, wel een melding.
 """
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
+from test_esef_leidend import choice
 
-from aimm.evidence.completeness import confirm, overview
+from aimm.application.http import ConfirmationRowResponse
+from aimm.evidence.completeness import confirm, current_choices, overview, snapshot_values
 from aimm.evidence.contracts import (
     FinancialObservation,
     FinancialPeriodKind,
@@ -178,3 +181,68 @@ def test_een_ingetrokken_waarneming_telt_niet_mee() -> None:
 
     assert [(c.status, len(c.values)) for c in result.confirmations] == [("leidend", 1)]
     assert result.uncoupled == ()
+
+
+@pytest.mark.parametrize("concept", ["ontvangen_rente_in_cfo", "belastinggrondslag_cfo_bevestigd"])
+@pytest.mark.parametrize("withdrawn", [False, True])
+def test_waarneming_van_vervallen_begrip_blijft_zichtbaar(concept: str, withdrawn: bool) -> None:
+    observation = document(concept, "1", withdrawn=withdrawn)
+    if concept == "belastinggrondslag_cfo_bevestigd":
+        observation = replace(observation, unit="aantal", currency=None)
+    result = confirm(CALENDAR, (), (observation,))
+    assert result.confirmations == ()
+
+    view = overview(
+        CALENDAR, result, (observation,), (), {}, reference_date=_NOW.date(), obligations={}
+    )
+
+    (row,) = (r for r in view.rows if r.concept == concept)
+    assert row.period == YEAR.period and row.unit == observation.unit
+    assert not (row.required or row.usable or row.choice_needed) and row.attention is None
+    assert row.calendar_label is None
+    if withdrawn:
+        assert row.withdrawn == (observation,) and row.values == ()
+    else:
+        (value,) = row.values
+        assert value.observation == observation and not value.choosable
+
+
+@pytest.mark.parametrize("concept", ["ontvangen_rente_in_cfo", "belastinggrondslag_cfo_bevestigd"])
+@pytest.mark.parametrize("has_observation", [True, False])
+def test_keuzes_van_vervallen_begrip_blijven_intrekbaar(
+    concept: str, has_observation: bool
+) -> None:
+    observation = document(concept, "1")
+    if concept == "belastinggrondslag_cfo_bevestigd":
+        observation = replace(observation, unit="aantal", currency=None)
+    selected = replace(
+        choice(concept, "document", "1", str(observation.id), period=YEAR),
+        company_id=observation.company_id,
+        unit=observation.unit,
+        currency=observation.currency,
+        source_path=observation.location,
+    )
+    earlier = replace(selected, id=uuid4())
+    withdrawn = replace(selected, id=uuid4(), withdrawn_at=_NOW, withdrawal_reason="Dubbel")
+    choices = (earlier, selected, withdrawn)
+    manual = (observation,) if has_observation else ()
+    result = confirm(CALENDAR, (), manual)
+    current = current_choices(choices, manual, CALENDAR)
+
+    view = overview(
+        CALENDAR, result, manual, choices, current, reference_date=_NOW.date(), obligations={}
+    )
+
+    (row,) = (r for r in view.rows if r.concept == concept)
+    response = ConfirmationRowResponse.from_contract(row, None)
+    assert response.period == YEAR.period and response.unit == selected.unit
+    assert response.current_choice is not None and response.current_choice.expired
+    assert (
+        response.current_choice.id == selected.id and response.current_choice.withdrawn_at is None
+    )
+    assert [(item.id, item.withdrawn_at) for item in response.history] == [
+        (withdrawn.id, _NOW),
+        (earlier.id, None),
+    ]
+    assert not (response.usable or response.choice_needed) and response.attention is None
+    assert snapshot_values(result.confirmations, current) == ()

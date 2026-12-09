@@ -67,3 +67,59 @@ zonder die documentposten.
   rentebaten). Een tegenhanger van `betaalde_rente_buiten_cfo` pas bij een concreet geval.
 - Het basislijnvoorstel `cashrentevoet` = rentebaten / kas bij een afwijkend EODHD-`rentebaten` (GOOGL 2025: 28,1 mrd
   tegen 4,3 mrd in de 10-K); de agent corrigeert het.
+
+## Reparatie
+
+`_overige_ratio` sloeg boekjaren over zodra het documentbewijs voor rente of belasting ontbrak.
+Daardoor had `_vul_basislijn_in` geen bedrag om in te vullen en strandde de invoervalidatie op
+`overige_nietkas`.
+
+Het residu gebruikt het gerapporteerde resultaat vóór belasting minus de belastinglast. De
+documentposten zijn uit de leesbehoefte en catalogus gehaald. De rekenversie is 17 en de
+catalogusversie 24. Bij onvoldoende historie of openingsomzet levert de basislijn nul met reden.
+Wanneer die nul een ontbrekende aanname invult, bewaart de run de reden bij het veld en krijgt
+de lijst met beslissende lacunes één voorbehoud vooraan.
+
+De regressieproef in `test_basislijn.py` liep vóór de wijziging vast op de ontbrekende mediaan
+en het ontbrekende scenariojaarveld. Na de wijziging geeft de proef mediaan 0,002 over
+2021–2025 en bedrag 4 bij openingsomzet 2.000. Zonder resultaat vóór belasting controleert
+de proef nul met reden en voorbehoud, en behoud van expliciete aannames. De Ahold-ketenstap
+maakt een proefrun vanuit aannames zonder dit veld, toetst de opgeslagen basislijn en logt de
+link naar die run.
+
+Bevestiging gebruikte de actuele catalogus ook om opgeslagen waarnemingen te tonen. Daardoor
+verdwenen actieve en ingetrokken waarnemingen zodra hun begrip uit de catalogus ging. Het
+overzicht bouwt voor zulke waarnemingen een rij uit hun opgeslagen periode, eenheid en
+vindplaats. Ze blijven buiten de bronkeuze en nieuwe snapshots.
+
+De regressieproef in `test_bevestiging.py` vond eerst geen rij en leest nu voor beide
+vervallen begrippen zowel de actieve als de ingetrokken waarneming terug. De herhaalproef in
+`test_runopslag.py` gebruikte een vaste rekenversie 16 bij een test van de uitvoervorm. De proef
+gebruikt de actuele rekenversie en controleert nog steeds de curve zonder eindmultiple en de
+detectie van een afwijkend ankerbedrag. Beide testbestanden slagen samen met 12 tests.
+
+De rij voor een vervallen begrip liet opgeslagen bronkeuzes weg. Daardoor kon
+Documenten een keuze als tegenhouder tonen terwijl Bevestiging het intrekblok voor die
+keuze niet kon openen. Het overzicht groepeert opgeslagen keuzes bij hun begrip en
+periode, ook als daar geen waarneming meer bij staat. De laatste niet-ingetrokken keuze
+wordt als vervallen getoond en eerdere keuzes staan in Geschiedenis. Documenten kan zo
+elke niet-ingetrokken keuze terugvinden op haar ID. Nieuwe snapshots blijven deze keuzes
+overslaan.
+
+De regressieproef in `test_bevestiging.py` liep voor beide begrippen vast op de ontbrekende
+keuze of rij. De proef controleert nu de keuze-ID's en intrekstatus in de bevestigingsrespons,
+met en zonder opgeslagen waarneming, en verifieert dat geen van de keuzes in een nieuw
+snapshot komt. De 31 gerichte tests voor Bevestiging, bronselectie en snapshots slaagden.
+
+De Ahold-proef maakte haar snapshot na automatische documentlezing. Dezelfde
+bronbestanden leverden daardoor bij twee koude uitvoeringen een mediaan van 0,3193%
+of 0,2868% op. De proef voor overige niet-kasposten maakt haar snapshot nu direct
+uit EODHD en ESEF. Ook bij hergebruik komt de basis uit die bronroute, met een eigen
+momentopnamesleutel. De ketenstap controleert de herkomst van het snapshot van de
+opgeslagen proefrun.
+
+Een gerichte proef met nagebootste aanroepen liet op de oude versie vijf Q4-aanroepen
+en de stap voor marktbegrippen zien. De nieuwe versie maakt alleen het gestructureerde
+snapshot en kiest `eersteanalyse`. De aanroepen voor de gewone keten bleven gelijk.
+Een herberekening met de opgeslagen Ahold-leveringen uit EODHD en ESEF gaf mediaan
+0,286817% over 2020–2025 en bedrag 263.926.272,28 bij openingsomzet 92.019.000.000.

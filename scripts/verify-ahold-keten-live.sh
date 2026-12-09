@@ -16,19 +16,40 @@ case "${1:-}" in
     *) exit 2 ;;
 esac
 [ "$#" -eq 0 ] || exit 2
+taak=
+if [ -n "$acceptatie" ]; then
+    taak=$(basename "${PROMPTMANAGER_TASK_PATH:-geen}")
+fi
+basis_documenten=ja
+if [ "$taak" = overige-nietkas-zonder-documentbewijs ]; then
+    basis_documenten=nee
+fi
 worktree_env=$(dirname "$0")/../.env
 eodhd_key=$(sed -n 's/^EODHD_API_KEY=//p' "$worktree_env" | tail -n 1)
-claude_token=$(sed -n 's/^CLAUDE_CODE_OAUTH_TOKEN=//p' "$worktree_env" | tail -n 1)
-[ -n "$eodhd_key" ] && [ -n "$claude_token" ] || {
-    echo "EODHD_API_KEY of CLAUDE_CODE_OAUTH_TOKEN ontbreekt in de worktree-.env." >&2
+[ -n "$eodhd_key" ] || {
+    echo "EODHD_API_KEY ontbreekt in de worktree-.env." >&2
     exit 2
 }
+claude_token=
+if [ "$basis_documenten" = ja ]; then
+    claude_token=$(sed -n 's/^CLAUDE_CODE_OAUTH_TOKEN=//p' "$worktree_env" | tail -n 1)
+    [ -n "$claude_token" ] || {
+        echo "CLAUDE_CODE_OAUTH_TOKEN ontbreekt in de worktree-.env." >&2
+        exit 2
+    }
+fi
 verify_name=verify-ahold-keten-live
 . "$(dirname "$0")/verify-live-lib.sh"
-EODHD_API_KEY=$eodhd_key
-CLAUDE_CODE_OAUTH_TOKEN=$claude_token
-AIMM_AI_PROVIDER=claude
-export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+open_toegang() {
+    EODHD_API_KEY=$eodhd_key
+    CLAUDE_CODE_OAUTH_TOKEN=$claude_token
+    AIMM_AI_PROVIDER=
+    if [ "$basis_documenten" = ja ]; then
+        AIMM_AI_PROVIDER=claude
+    fi
+    export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+}
+open_toegang
 
 # Stappen na de basis, in uitvoervolgorde: id, keep (ja: ook bij --keep), de opdrachtmappen
 # die de stap toetst en de stappen waarvan hij gegevens gebruikt (- voor geen). Met
@@ -37,7 +58,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,overige-nietkas-zonder-documentbewijs marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop                             actualiteit
@@ -73,12 +94,11 @@ documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten,37-bev
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
-    taak=$(basename "${PROMPTMANAGER_TASK_PATH:-geen}")
 else
     selectie_modus=$mode
-    taak=
 fi
-selectie=$(printf '%s\n' "$stappen" | awk -v modus="$selectie_modus" -v taak="$taak" '
+selectie=$(printf '%s\n' "$stappen" |
+    awk -v modus="$selectie_modus" -v taak="$taak" -v documenten="$basis_documenten" '
     NF == 4 { n++; id[n] = $1; keep[$1] = $2; mappen[$1] = "," $3 ","; deps[$1] = $4 }
     END {
         for (i = 1; i <= n; i++) {
@@ -92,7 +112,7 @@ selectie=$(printf '%s\n' "$stappen" | awk -v modus="$selectie_modus" -v taak="$t
         do {
             nieuw = 0
             for (i = 1; i <= n; i++) {
-                if (!(id[i] in kies)) continue
+            if (!(id[i] in kies) || (id[i] == "eersteanalyse" && documenten == "nee")) continue
                 m = split(deps[id[i]], d, ",")
                 for (j = 1; j <= m; j++) if (d[j] != "-" && !(d[j] in kies)) { kies[d[j]] = 1; nieuw = 1 }
             }
@@ -215,24 +235,25 @@ elif command == "normenvariant":
     print("NORMENVARIANT", variant["id"], "q", variant["q"], "houdgrens", variant["houdgrens"],
           "herkomst", detail["normherkomst"])
 elif command == "snapshot":
-    rows = request("/confirmation")["rows"]
-    pension = next((r for r in rows if r["concept"] == "pensioenverplichtingen"
-                   and r["on_date"] == "2025-12-28"), None)
-    if pension and pension["status"] == "ontbrekend":
-        # Q4 2025 p. 15 en jaarverslag 2025 Note 24.
-        digest = "175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd"
-        report = next(d for d in request("/documents") if d["sha256"] == digest)
-        request("/observations", {
-            "concept": "pensioenverplichtingen", "period": "2025", "value": "504000000",
-            "currency": "EUR", "document_id": report["id"], "position": 15,
-            "reason": "Balanspost pensioenverplichtingen Q4 2025 p. 15 en jaarverslag Note 24.",
-        })
+    if sys.argv[3:] != ["zonder-documenten"]:
+        rows = request("/confirmation")["rows"]
+        pension = next((r for r in rows if r["concept"] == "pensioenverplichtingen"
+                       and r["on_date"] == "2025-12-28"), None)
+        if pension and pension["status"] == "ontbrekend":
+            # Q4 2025 p. 15 en jaarverslag 2025 Note 24.
+            digest = "175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd"
+            report = next(d for d in request("/documents") if d["sha256"] == digest)
+            request("/observations", {
+                "concept": "pensioenverplichtingen", "period": "2025", "value": "504000000",
+                "currency": "EUR", "document_id": report["id"], "position": 15,
+                "reason": "Balanspost pensioenverplichtingen Q4 2025 p. 15 en jaarverslag Note 24.",
+            })
     snapshot = request("/snapshots", {"reference_date": "2026-11-20"})
     print(snapshot["id"])
 '
 call_api() { dc exec -T api python -c "$api" "$@"; }
-# De basisimport, live: lege database met migraties, Ahold, EODHD, ESEF (de boekjaren), Q4-berichten
-# en het snapshot. Zet security_id en snapshot_id, de toetsinvoer van de latere stappen.
+# De basisimport, live: lege database met migraties, Ahold, EODHD, ESEF (de boekjaren)
+# en het snapshot. Q4-berichten dienen de proeven die documentcijfers nodig hebben.
 basis() {
     must dc run --rm -T migrate
     must dc up -d --wait api
@@ -244,6 +265,13 @@ basis() {
         must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset "$dataset"
     done
     must dc run --rm -T api aimm import esef "$security_id"
+
+    if [ "$basis_documenten" = nee ]; then
+        begin "Snapshot op 20 november 2026 uit EODHD en ESEF"
+        must call_api "$security_id" snapshot zonder-documenten
+        snapshot_id=$(cat "$out")
+        return
+    fi
 
     begin "Q4-berichten toevoegen en per document laten lezen"
     while read -r url; do
@@ -283,14 +311,17 @@ WERKBOMEN
 # `latest` of een buildrefresh, die niet in de configuratie staat.
 basis_instellingen() {
     dc run --rm --no-deps -T api python -c '
-import hashlib, shutil
+import hashlib, shutil, sys
 from aimm.application.config import load_ai_settings, load_eodhd_settings
-ai, eodhd = load_ai_settings(), load_eodhd_settings()
-cli = shutil.which(ai.provider)
-with open(cli, "rb") as binary:
-    digest = hashlib.file_digest(binary, "sha256").hexdigest()
-print(f"AIMM_AI_PROVIDER={ai.provider}\nAIMM_CLAUDE_MODEL={ai.claude_model}\nEODHD_BASE_URL={eodhd.base_url}")
-print(f"AI_CLI={cli} sha256={digest}")' 2>>"$log"
+print(f"EODHD_BASE_URL={load_eodhd_settings().base_url}")
+if sys.argv[1] == "ja":
+    ai = load_ai_settings()
+    cli = shutil.which(ai.provider)
+    with open(cli, "rb") as binary:
+        digest = hashlib.file_digest(binary, "sha256").hexdigest()
+    print(f"AIMM_AI_PROVIDER={ai.provider}\nAIMM_CLAUDE_MODEL={ai.claude_model}")
+    print(f"AI_CLI={cli} sha256={digest}")
+' "$basis_documenten" 2>>"$log"
 }
 # De sleutel: de gecommitte migraties, basiscode en de Compose-configuratie die de bronnen
 # kiest (source_commit start eist een schone werkboom), de effectieve instellingen ($1) en
@@ -303,7 +334,7 @@ basis_sleutel() {
             backend/src/aimm/application/http.py backend/src/aimm/application/config.py \
             backend/pyproject.toml backend/uv.lock docker/backend.Dockerfile docker/db.Dockerfile \
             docker/db-init.sh docker/eodhd-search.env compose.yaml
-        printf '%s\n' "$1"
+        printf 'basis_documenten=%s\n%s\n' "$basis_documenten" "$1"
         sed -n '/^# basis:begin/,/^# basis:einde/p' "$root/scripts/verify-ahold-keten-live.sh"
     } | sha256sum | cut -c1-16
 }
@@ -378,10 +409,7 @@ if [ "$basis_bron" = warm ]; then
         say "Basisimport koud: teruggezette database, bronbestanden of toetsinvoer wijken af van de koude opbouw"
         must dc down --volumes --remove-orphans
         must dc up -d --wait db
-        EODHD_API_KEY=$eodhd_key
-        CLAUDE_CODE_OAUTH_TOKEN=$claude_token
-        AIMM_AI_PROVIDER=claude
-        export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+        open_toegang
     fi
     rm -f "$scratch/database.sql"
 fi
@@ -461,7 +489,7 @@ counts='SELECT (SELECT count(*) FROM evidence.imports), (SELECT count(*) FROM ev
 db_sql "$counts"
 before=$(cat "$out")
 
-if [ "$basis_bron" = warm ]; then
+if [ "$basis_bron" = warm ] && [ "$basis_documenten" = ja ]; then
     begin "Teruggezet brondocument openen"
     must dc exec -T api python -c '
 import hashlib, json, os, sys, urllib.request
@@ -550,6 +578,51 @@ print("AI-LOGIN VOOR MARKTAANVULLING BESCHIKBAAR; EODHD AFGESLOTEN")
 }
 
 stap_eersteanalyse() {
+    if [ "$taak" = overige-nietkas-zonder-documentbewijs ]; then
+        begin "Ahold: analyse met overige niet-kasposten uit het snapshot"
+        must python_stdin "$aannames" '
+import sys
+from decimal import Context, Decimal, localcontext
+from uuid import UUID
+
+from aimm.analytics.runs import lees_document
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+
+effect, snapshot_id = map(UUID, sys.argv[1:])
+aannames = lees_document(sys.stdin.read())
+for scenario in aannames["scenarios"]:
+    for jaar in scenario["jaren"]:
+        jaar.pop("overige_nietkas")
+runtime = Runtime(load_settings())
+try:
+    run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
+                               snapshot_id=snapshot_id).run
+    with runtime.dossier() as dossier:
+        opgelost = dossier.analytics.toon(run.id).opgeloste_invoer
+        company = dossier.securities.get_security(effect).company_id
+        bron = dossier.evidence.snapshot(company, run.snapshot_id)
+    assert all(b.source != "document" for v in bron.values for b in v.sources), bron.id
+    overige = opgelost["basislijn"]["overige_nietkas"]
+    waarden = opgelost["waarden"]
+    assert abs(overige["mediaan"] - Decimal(".00287")) <= Decimal(".0001"), overige
+    assert overige["bronjaren"] == [str(jaar) for jaar in range(2020, 2026)], overige
+    omzet = waarden["opening"]["omzet"]
+    with localcontext(Context(prec=34)):
+        assert overige["waarde"] == overige["mediaan"] * omzet, overige
+    assert all("Overige niet-kasposten" not in v["tekst"]
+               for v in waarden["beslissende_lacunes"]), waarden["beslissende_lacunes"]
+    print("AHOLD-RUN", run.id)
+    print("overige_nietkas", overige["waarde"], "mediaan", overige["mediaan"] * 100,
+          "%", "bronjaren", overige["bronjaren"], "opening.omzet", omzet)
+finally:
+    runtime.dispose()
+' "$security_id" "$snapshot_id"
+        run_url "Ahold met overige niet-kasposten uit de basislijn" \
+            "$security_id" "$(awk '/^AHOLD-RUN / {print $2}' "$out")"
+        return
+    fi
     begin "Ahold met nieuwste snapshot en zonder analyse voor de eerste analyse"
     # Na de controles met afgesloten toegang krijgt alleen deze acceptatie-API de
     # bestaande Claude-configuratie terug. De eigenaar start de analyse via de browser.
@@ -607,7 +680,7 @@ try:
     assert abs(beleggingen.value - 407000000) <= Decimal(".005") * 407000000
     assert "Balance_Sheet.quarterly.2026-09-30" in beleggingen.sources[0].source_path
     print("KWARTAALBELEGGINGEN", beleggingen.value, beleggingen.sources[0].source_path)
-    if "waarde" in overige:
+    if "mediaan" in overige:
         print("overige_nietkas", overige["waarde"], "mediaan", overige["mediaan"],
               "bronjaren", overige["bronjaren"])
     else:
@@ -734,6 +807,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
+from aimm.analytics.api import CALCULATION_VERSION
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
@@ -800,7 +874,7 @@ assert len(verklaring) == 163
 aannames["kasbrugafwijking"] = {"waarde": True, "reden": verklaring}
 run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
                            snapshot_id=snapshot.id).run
-assert run.calculation_version == 16
+assert run.calculation_version == CALCULATION_VERSION
 toets = run.uitvoer["kasbrugtoets"]
 assert toets["gerealiseerd"]["status"] == "bruikbaar", toets
 assert toets["gerealiseerd"]["waarde"] == 2220000000, toets
@@ -1478,7 +1552,7 @@ from aimm.application.rapport_schema import maat, statusmaat
 api = json.loads(sys.stdin.readline(), parse_float=Decimal)
 samenvatting = api["samenvatting"]
 assert samenvatting["id"] == sys.argv[1], samenvatting["id"]
-assert api["rekenversie"] == 16, api["rekenversie"]
+assert api["rekenversie"] == 17, api["rekenversie"]
 raster = api.get("gevoeligheidsraster")
 assert isinstance(raster, dict), "Gevoeligheidsraster ontbreekt in het HTTP-analysedetail."
 cellen = raster.get("cellen")
@@ -1596,7 +1670,7 @@ from aimm.application.rapport_schema import statusmaat
 
 api = json.loads(sys.stdin.readline(), parse_float=Decimal)
 paginas = [" ".join(p.split()) for p in sys.stdin.read().split("\f")[:-1]]
-assert api["rekenversie"] == 16, api["rekenversie"]
+assert api["rekenversie"] == 17, api["rekenversie"]
 controle = api["broncontrole"]
 posten = controle["posten"]
 slot = paginas[-1]
@@ -2213,7 +2287,7 @@ assert {veld: Decimal(waarde) for veld, waarde in profiel.items()} == {
 }, profiel
 with open(sys.argv[2]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 16, analyse["rekenversie"]
+assert analyse["rekenversie"] == 17, analyse["rekenversie"]
 assert Decimal(analyse["samenvatting"]["q"]) == Decimal(profiel["q"])
 assert Decimal(analyse["houdgrens"]["waarde"]) == Decimal(profiel["houdgrens"])
 for veld in ("houdgrens", "houdprijs", "modelzone"):
@@ -2330,7 +2404,7 @@ import json, sys
 from decimal import ROUND_HALF_UP, Decimal
 with open(sys.argv[1]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 16, analyse["rekenversie"]
+assert analyse["rekenversie"] == 17, analyse["rekenversie"]
 assert analyse["modelzone"]["waarde"] == "KOPEN", analyse["modelzone"]
 p0 = Decimal(analyse["samenvatting"]["p0"])
 uitkering = analyse["uitkeringsrendement"]
@@ -3539,7 +3613,7 @@ def staat(tekst, waar=p1, wat="p. 1"):
     assert tekst in waar, (wat, tekst, waar[:3000])
     print("P1 GETOETST" if waar is p1 else "GETOETST", tekst)
 
-assert run["versie"] == 16, ("rekenversie", run["versie"])
+assert run["versie"] == 17, ("rekenversie", run["versie"])
 # Spec 1 en Ahold: de opgeslagen underlying marge 2025 is 4,0% ± 0,1 pp (Q4 2025 Summary Report, p. 3).
 jaren = {j["jaar"]: j["m"] for j in run["jaren"]}
 marge = jaren["2025"]["underlying_marge"]
@@ -3736,8 +3810,8 @@ else:
     print("OMSLAG GETOETST", model[1], kopen and kopen[1], houden and houden[1])
 staat("F feit · M model · O oordeel · verdieping en bronnen p. 2–5")
 # Voetnoten p. 2 en p. 3: de rekenversie van de run.
-staat("M = run (rekenversie 16)", p2, "p. 2")
-staat("uit de run (rekenversie 16)", p3, "p. 3")
+staat(f"M = run (rekenversie {run['versie']})", p2, "p. 2")
+staat(f"uit de run (rekenversie {run['versie']})", p3, "p. 3")
 
 # Spec 5 en palet: lettergrootte van p. 1 en de Negatief-kleur, uit de paginastromen.
 pdf = open(pdfpad, "rb").read()
