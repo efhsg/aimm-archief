@@ -297,3 +297,34 @@ def test_rentebaten_uit_de_10k_tellen_naast_afwijkend_eodhd(tag: str) -> None:
     assert found.notice == (
         "EODHD wijkt af, informatief: boekjaar 28120000000 USD; SEC 4337000000 USD telt"
     )
+
+
+@pytest.mark.parametrize("eodhd_bedrag", [15_234_000_000, 15_000_000_000])
+def test_betaald_dividend_uit_de_10k_staaft_of_telt_naast_eodhd(eodhd_bedrag: int) -> None:
+    """AF-11: de 10-K levert betaald dividend met haar indieningsdatum; een gelijke
+    EODHD-waarde bevestigt, een afwijkende is informatief."""
+    filings = sec_filings(
+        companyfacts(PaymentsOfDividends=[fact(15_234_000_000, start="2025-01-01")])
+    )
+    sec = [
+        SourceValue("sec", "S1", row)
+        for row in sec_financials(filings, YEAR, YEAR.end, "USD")
+        if row.concept == "betaald_dividend"
+    ]
+    eodhd = SourceValue(
+        "eodhd",
+        "L1",
+        FinancialObservation(
+            "betaald_dividend", "boekjaar", YEAR.end, Decimal(eodhd_bedrag), "bedrag", "USD",
+            "L1 dividendsPaid", YEAR.start,
+        ),
+    )  # fmt: skip
+
+    result = confirm((YEAR,), [*sec, eodhd], currency="USD", calculation_source="EODHD")
+
+    (found,) = [c for c in result.confirmations if c.concept == "betaald_dividend"]
+    assert found.values[0].source == "sec" and found.values[0].observation.report_id == ACCESSION
+    assert found.values[0].observation.value == Decimal(15_234_000_000)
+    gelijk = eodhd_bedrag == 15_234_000_000
+    assert found.status == ("bevestigd" if gelijk else "leidend")
+    assert (found.notice is None) is gelijk

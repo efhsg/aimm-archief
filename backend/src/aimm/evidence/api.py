@@ -273,6 +273,7 @@ from aimm.evidence.html_text import (
 )
 from aimm.evidence.market import (
     dated_market_table_positions,
+    market_day,
     market_source_value,
     market_warnings,
     select_market,
@@ -2715,9 +2716,14 @@ class Evidence:
         )
 
     def _market_values(
-        self, company_id: UUID, currency: str | None, day: date
+        self, company_id: UUID, currency: str | None, day: date, until: date | None = None
     ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
-        values = select_market(self._market_observations(company_id, currency), day)
+        """De marktselectie op `day`: per begrip de waarneming tot en met `until` (de koersdatum
+        van P0), anders die tot en met `day`."""
+        observations = self._market_observations(company_id, currency)
+        found = {v.concept: v for v in select_market(observations, day)}
+        found |= {v.concept: v for v in select_market(observations, until or day)}
+        values = tuple(found.values())
         present = {v.concept for v in values}
         missing = tuple(
             Ruling(
@@ -3525,14 +3531,20 @@ class Evidence:
                 and (chosen is None or chosen.expired)
             )
         )
-        values = tuple(self._dated_choice(v) for v in snapshot_values(confirmations, state.current))
+        values = self._with_availability(
+            tuple(self._dated_choice(v) for v in snapshot_values(confirmations, state.current)),
+            listings,
+        )
         occupied = {item.concept for item in confirmations if item.on_date == reference_date}
         occupied.update(item.concept for item in values if item.on_date == reference_date)
         market, missing = self._snapshot_market(
             listings.eodhd, reference_date, now, occupied, split_record, splits
         )
         selected, market_missing = self._market_values(
-            company_id, calculation.currency, reference_date
+            company_id,
+            calculation.currency,
+            reference_date,
+            market_day(values + market, reference_date),
         )
         currency = self._snapshot_currency(listings, calculation, reference_date)
         values += market + selected + _exchange_value(currency, market)
@@ -3647,6 +3659,36 @@ class Evidence:
                 continue
             keys += quarter_balance_keys(self._store.delivery_payload(delivery_id))
         return tuple(keys)
+
+    def _with_availability(
+        self, values: tuple[SnapshotValue, ...], listings: SourceListings
+    ) -> tuple[SnapshotValue, ...]:
+        """Elke ESEF- en SEC-bron krijgt haar bewezen dag van openbaarmaking: de lokale
+        registratiedag van het ESEF-rapport of de indieningsdag van de 10-K. EODHD en
+        documenten blijven zonder. Alleen lokaal."""
+        esef = {
+            r.report.source_id: r.report.registered_at.astimezone(LOKALE_ZONE).date()
+            for r in (
+                () if listings.esef is None else self._store.report_imports(listings.esef, "esef")
+            )
+        }
+        filed: dict[str, dict[str, date]] = {}
+
+        def day(source: SnapshotSource) -> date | None:
+            if source.source == "esef":
+                return esef.get(source.origin)
+            if source.source != "sec":
+                return None
+            if source.origin not in filed:
+                payload = self._store.delivery_payload(UUID(source.origin))
+                filed[source.origin] = {acc: d for d, acc in sec_filings(payload)}
+            accession = source.source_path.split(" · ", 1)[0].removeprefix("10-K ")
+            return filed[source.origin].get(accession)
+
+        return tuple(
+            replace(v, sources=tuple(replace(s, available_on=day(s)) for s in v.sources))
+            for v in values
+        )
 
     def _dated_choice(self, value: SnapshotValue) -> SnapshotValue:
         """Een gekozen EODHD-aandelenstand zonder kwartaaldatum (de nieuwste levering laat haar

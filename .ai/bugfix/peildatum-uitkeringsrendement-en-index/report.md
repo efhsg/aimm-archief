@@ -42,3 +42,130 @@
 
 - Volledig verplaatsen van `uitkeringen`-samenstelling uit de prompt naar de rekenkern (open spec `34-prompts-snoeien`).
 - Een verplicht bruikbaar totaal voor Apple en Ahold.
+
+## Reparatie
+
+**Oorzaak.** Drie datums kwamen niet uit de run. (1) `_beurswaarde` toetste een agentbedrag
+met een agentdatum (de snapshotdatum T) tegen de koersdatum van P0 (T−1). (2) `_brongebonden`
+las de `peildatum` van een jaaruitkering van de agent; het snapshot droeg geen bewezen
+beschikbaarheid. (3) `marktgegevens.start` zette de marktpeildatum op `now.date()`, en
+`make_snapshot` selecteerde marktwaarnemingen tot en met de snapshotdatum, dus een `rf` van
+dag T kwam na P0.
+
+**Wijziging.**
+- Rekenkern: `uitkeringsrendement` rekent de beurswaarde als P0 maal de aandelen bij P0
+  (`ev_bij_p0.aandelen` uit het snapshot), op de koersdatum. Een agentbeurswaarde telt niet
+  meer. `snapshotvariant` zet geen beurswaarde met factor f meer.
+- Evidence: `SnapshotSource.available_on` is de bewezen openbaarmaking. ESEF gebruikt de
+  lokale `registered_at`, SEC de `filed` van de 10-K. EODHD en documenten blijven leeg.
+  `make_snapshot` vult dit veld. De JSON krijgt het veld alleen als het gevuld is, dus oude
+  snapshots en hun vingerafdruk blijven gelijk. `_analysewaarde` geeft het door als
+  `bronnen[].beschikbaar`.
+- `_run_input.los_op` verwijdert de agentdatum bij `uitkeringen.dividend`, `.inkoop` en
+  `.uitgifte`. Ze krijgen de latere van de vroegst bewezen beschikbaarheid van hun
+  snapshotposten over het opgegeven boekjaar (`jjjj`/`FYjjjj`). Voor dividend zijn dat
+  `betaald_dividend` en `aandelen_uitstaand` op dat jaareinde. Voor inkoop en uitgifte is dat
+  `inkoop_eigen_aandelen`, de netto post uit hetzelfde kasstroomoverzicht; een eigen
+  snapshotbegrip voor uitgifte bestaat niet. Zonder boekjaar of bewijs blijft de datum leeg en
+  meldt `_brongebonden` per component "niet van toepassing" met reden.
+- Markt: `marktgegevens.start` gebruikt de laatste lokale slotkoersdatum (`snapshot_close`),
+  anders `now.date()`. `make_snapshot` begrenst de marktselectie op de handelsdag van P0
+  (`market_day`). Ik begrens de hele selectie, niet alleen rf en erp. Zo gelden alle
+  marktbegrippen op dezelfde dag als P0.
+- Prompt en contract vragen geen `peildatum` per uitkering en geen `beurswaarde` meer.
+  `CALCULATION_VERSION` gaat van 21 naar 22. De frontendtypen zijn opnieuw gegenereerd
+  (`available_on`).
+- Ketenproef: de map staat bij `eersteanalyse` en `uitkering`. De uitkeringsstap gebruikt
+  proefbedragen over 2025, zonder agentdatum of beurswaarde. Ze controleert rekenversie 22,
+  P0 maal de aandelen bij P0, componentdatums uiterlijk op de koersdatum en het
+  dividendrendement 1,17/P0. Het log krijgt de regels `REKENVERSIE …` en
+  `DIVIDENDRENDEMENT …`. Bij `nieuweanalyse` vervalt de controle op factor f; de stap
+  controleert nu P0 maal de aandelen.
+
+**Bewijs.**
+- `test_opening_peildatum.py::test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot`
+  loopt via `_analysewaarde`, `los_op` en `bereken_run`. Bij een snapshot op T en P0 op T−1
+  vervangt bewijs op T−1 de agentdatum T: het dividend is bruikbaar. Bij bewijs op T, zonder
+  bewijs of zonder boekjaar blijft het "niet van toepassing" met reden. De beurswaarde is
+  10 × 10 en niet de jaarultimostand 9.
+- `test_rekenregels_v5.py`: met aandelen bij P0 rekent alles door. Zonder aandelen is de
+  beurswaarde niet van toepassing, ook als de agent een beurswaarde opgeeft.
+- `test_marktgegevens.py::test_marktimport_geldt_op_de_laatste_koersdatum` en
+  `::test_index_op_de_koersdatum_van_p0` gebruiken rf op T en op T−1 en erp vóór T−1.
+  `vergelijk_index` krijgt rf(T−1) + erp met peildatum T−1. Zonder handelsdag blijft de
+  weigering van een index van na P0 staan.
+- Aangepaste bestaande tests: de prompt- en rapportproef in `test_eerste_analyse.py`, de
+  snapshotvariant zonder f in `test_nieuwe_analyse.py` en
+  `test_nieuwe_analyse_integration.py`, en `rapport_fixture.py`. Twee variantentests in
+  `test_opening_peildatum.py` faalden al vóór deze wijziging op `core_fcfe_referentie`. Ze
+  geven nu de ouder door aan `los_op`. `test_analytics.py` gebruikt `REFERENTIEVERSIE − 1`
+  in plaats van `CALCULATION_VERSION − 1`.
+- Lokaal: ruff, mypy, lint-imports, `api-types.sh --check`, `verify-select.sh --check` en
+  de 529 geselecteerde unit-tests slagen. De integratietests heb ik hier niet gedraaid,
+  want er is geen testdatabase.
+
+### Herstelronde 1 (R1-F1, R1-F2, R1-F3 en de rode integratietest)
+
+**Rode integratietest** (`test_market_integration.py::test_wisselkoers_draagt_p0_…`).
+- *Oorzaak:* de begrenzing op de koersdatum van P0 liet een begrip zonder waarneming tot
+  en met P0 helemaal wegvallen. Een `rf` die alleen op dag T is gepubliceerd ontbrak dan in
+  het snapshot, en de eerste analyse weigerde.
+- *Wijziging:* `Evidence._market_values` kiest per begrip de waarneming tot en met de
+  koersdatum van P0. Ontbreekt die, dan neemt het de waarneming tot en met de peildatum,
+  zoals vóór deze fix. De analyse houdt zo haar rente, en `vergelijk_index` weigert de index
+  van na P0 zoals voorheen.
+- *Bewijs:* `test_marktgegevens.py::test_index_op_de_koersdatum_van_p0` gaat nu via
+  `_market_values` en heeft een derde geval met alleen rf(T): rf(T) wordt gekozen en de index
+  blijft "niet vergelijkbaar".
+
+**R1-F1** (regel: de tijdig ingediende 10-K staaft het dividend).
+- *Oorzaak:* de SEC-mapping kende geen `betaald_dividend`, dus Apples dividend kwam alleen
+  van EODHD en kreeg geen datum.
+- *Wijziging:* `_SEC_MAPPINGS` mapt `PaymentsOfDividends` (anders
+  `PaymentsOfDividendsCommonStock`) op `betaald_dividend`. `SEC_PRECEDES_EODHD` bevat het
+  begrip, net als `rentebaten`: de 10-K-waarde telt en draagt via `_with_availability` haar
+  indieningsdatum. Een gelijke EODHD-waarde bevestigt, een afwijkende is informatief.
+  `SEC_NORMALIZATION_VERSION` gaat naar 4.
+- *Bewijs:* `test_sec_feiten.py::test_betaald_dividend_uit_de_10k_staaft_of_telt_naast_eodhd`
+  (gelijk: bevestigd; afwijkend: SEC leidend met melding).
+
+**R1-F2** (regel: een component krijgt de datum van haar eigen bronpost).
+- *Oorzaak:* `_uitkeringsdag` eiste naast `betaald_dividend` ook een gedateerde
+  jaarultimoaandelenstand. Die komt bij Ahold van EODHD of uit een document en heeft geen
+  bewezen datum, dus het dividend bleef ongedateerd.
+- *Wijziging:* het dividend krijgt de vroegste bewezen beschikbaarheid van `betaald_dividend`
+  over het opgegeven boekjaar. De aandelenstand is geen invoer van de component: de agent
+  levert het bedrag per aandeel, en de kern rekent de beurswaarde met de aandelen bij P0.
+- *Bewijs:* de bestaande parametrisatie in `test_opening_peildatum.py` heeft nu een
+  ongedateerde jaarultimostand naast het bewezen dividend. Het normale geval is bruikbaar
+  op T−1; op T, zonder bewijs of zonder boekjaar blijft het "niet van toepassing".
+
+**R1-F3** (regel: elk bedrag moet afzonderlijk bewezen zijn).
+- *Oorzaak:* inkoop en uitgifte kregen de datum van de netto post `inkoop_eigen_aandelen`.
+- *Wijziging:* alleen het dividend heeft een staving (`_UITKERINGSPOSTEN`). Bij bruto inkoop
+  en uitgifte vervalt de agentdatum en komt er geen datum terug, dus `_brongebonden` meldt
+  ze als "niet van toepassing". De reden luidt nu: "het snapshot bewijst geen
+  beschikbaarheid uiterlijk op de koersdatum van P0".
+- *Bewijs:* dezelfde test in `test_opening_peildatum.py` geeft bruto inkoop een netto post
+  met bewijs op 1 maart. Inkoop blijft in elk geval ongedateerd en "niet van toepassing".
+  `test_eerste_analyse.py` verwacht nu een gedateerd dividend, ongedateerde inkoop en
+  uitgifte, en een totaal "niet van toepassing".
+
+**Conflict voor de eigenaar.** Onder R1-F3 kan geen run een bruikbaar totaal halen zolang
+het snapshot alleen netto-inkoop draagt. Bruto inkoop en uitgifte als snapshotbegrip valt
+volgens spec 34 buiten deze opdracht. Daardoor kan de eis "behoud de R1/R2-controles met
+volledige proefinvoer" niet voor een bruikbaar totaal gelden.
+- De uitkeringsstap van de ketenproef controleert nu rekenversie 22, P0 maal de aandelen bij
+  P0, het gedateerde dividend 1,17/P0, inkoop en uitgifte "niet van toepassing" met reden, en
+  een totaal "niet van toepassing".
+- De voorpaginacontrole toont het totaal alleen als het bruikbaar is.
+- De formule van het totaal blijft gedekt in `test_rekenregels_v5.py`.
+
+De eenvoudigste regel die het doel dient: houd het totaal "niet van toepassing" tot bruto
+inkoop en uitgifte een eigen snapshotpost met beschikbaarheid hebben. Dat past bij "Buiten
+deze opdracht: een verplicht bruikbaar totaal". Het alternatief is bruto bedragen dateren
+met de publicatie van dezelfde jaarrapportage; dat wees R1-F3 af.
+
+**Uitgevoerd in deze ronde:** ruff, mypy, lint-imports, `api-types.sh --check`,
+`verify-select.sh --check` en 532 geselecteerde unit-tests slagen. De integratietests heb
+ik hier niet gedraaid, want er is geen testdatabase.

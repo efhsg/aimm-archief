@@ -565,6 +565,9 @@ def _value_json(value: SnapshotValue) -> dict[str, object]:
                 "value": str(source.value),
                 **({"on_date": source.on_date.isoformat()} if source.on_date else {}),
                 **(
+                    {"available_on": source.available_on.isoformat()} if source.available_on else {}
+                ),
+                **(
                     {
                         "document_id": str(source.document_id),
                         "position": source.position,
@@ -739,6 +742,7 @@ def _snapshot_value_from(value: Any) -> SnapshotValue:
                 None if source.get("document_id") is None else UUID(source["document_id"]),
                 source.get("position"),
                 source.get("reason"),
+                _date_or_none(source.get("available_on")),
             )
             for source in value["sources"]
         ),

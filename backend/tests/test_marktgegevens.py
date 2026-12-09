@@ -12,10 +12,14 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
+import test_marktinvoer as marktinvoer
 from test_eerste_analyse import Omgeving, P
 from test_market import NOW, market
 from test_rapporten_zoeken import _codex
 
+from aimm.analytics._run_input import los_op
+from aimm.analytics.contracts import Datum, Maat
+from aimm.analytics.returns import vergelijk_index
 from aimm.application import eerste_analyse, marktgegevens, use_cases
 from aimm.evidence.adapters.claude import ClaudeReportFinder, ClaudeSearchJsonReader
 from aimm.evidence.adapters.codex import CodexSearchJsonReader
@@ -30,9 +34,11 @@ from aimm.evidence.contracts import (
     InvalidObservationError,
     MarketProof,
     SnapshotMade,
+    SnapshotSource,
+    SnapshotValue,
     WebSourceUnavailableError,
 )
-from aimm.evidence.market import select_market
+from aimm.evidence.market import market_day, select_market
 from aimm.securities.contracts import Listing, ProviderIdentifier
 
 
@@ -85,6 +91,7 @@ class MarktOmgeving(Omgeving):
             self.evidence.market_concepts_to_refresh
         )
         self.dossier.evidence.snapshot_close_listings.return_value = (self.listing,)
+        self.dossier.evidence.snapshot_close.return_value = None
         self.dossier.evidence.market_company_context.return_value = {
             "land_van_vestiging": "Netherlands",
             "sector": "Consumer Defensive",
@@ -557,3 +564,62 @@ def test_passage_kiest_context_bij_herhaald_getal(monkeypatch: pytest.MonkeyPatc
         ).position
         == 1
     )
+
+
+@pytest.mark.parametrize("koersdag", [P - timedelta(days=1), None])
+def test_marktimport_geldt_op_de_laatste_koersdatum(
+    monkeypatch: pytest.MonkeyPatch, koersdag: date | None
+) -> None:
+    """AF-11: de laatste slotkoers bepaalt de marktpeildatum, anders vandaag."""
+    env = MarktOmgeving(monkeypatch)
+    koers = None if koersdag is None else (uuid4(), MagicMock(trade_date=koersdag))
+    env.dossier.evidence.snapshot_close.return_value = koers
+    taak, _ = marktgegevens.start(env.open, env.effect)
+    assert taak.peildatum == (koersdag or P)
+
+
+@pytest.mark.parametrize(
+    ("handelsdag", "rf_vooraf", "rf"),
+    [
+        (P - timedelta(days=1), True, ".035"),
+        (None, True, ".04"),
+        # Geen rf tot en met P0: de selectie valt terug op de peildatum. De analyse houdt
+        # haar rente, de index van na P0 blijft geweigerd.
+        (P - timedelta(days=1), False, ".04"),
+    ],
+)
+def test_index_op_de_koersdatum_van_p0(
+    monkeypatch: pytest.MonkeyPatch, handelsdag: date | None, rf_vooraf: bool, rf: str
+) -> None:
+    """Snapshot op T, P0 op T-1: rf(T-1) + erp met peildatum T-1. Zonder handelsdag of rf tot
+    en met T-1 geldt T en blijft een index van na P0 geweigerd."""
+    t = marktinvoer.P
+    slotkoers = SnapshotValue(
+        "slotkoers", None, t, Decimal(10), "bedrag_per_aandeel", "EUR", "bevestigd",
+        (SnapshotSource("eodhd", "L", "close", Decimal(10), handelsdag),), False,
+    )  # fmt: skip
+    env = MarktOmgeving(monkeypatch)
+    env.observations = [
+        market(period_end=t, value=Decimal(".04")),
+        market(concept="erp", period_end=t - timedelta(days=2), value=Decimal(".0463")),
+    ]
+    if rf_vooraf:
+        env.observations.append(market(period_end=t - timedelta(days=1), value=Decimal(".035")))
+    selectie, _ = env.evidence._market_values(uuid4(), "EUR", t, market_day((slotkoers,), t))
+    gekozen = {v.concept: use_cases._analysewaarde(v) for v in selectie}
+    bron = marktinvoer.snapshot()
+    waarden = tuple(
+        gekozen.get(v.begrip, v) for v in bron.waarden if v.begrip != "impliciet_indexrendement"
+    )
+    aannames = marktinvoer.aannames()
+    aannames.pop("markt")
+    aannames["p0"] = {"snapshot": "slotkoers", "datum": t.isoformat()}
+    invoer, _ = los_op(aannames, replace(bron, waarden=waarden), marktinvoer.PROFIEL)
+    index = invoer.markt.indexrendement
+    dag = t if rf == ".04" else P - timedelta(days=1)
+    assert (index.waarde, index.peildatum) == (
+        Decimal(rf) + Decimal(".0463"),
+        Datum(jaar=dag.year, maand=dag.month, dag=dag.day),
+    )
+    vergelijking = vergelijk_index(Maat(Decimal(".1"), "bruikbaar", ()), invoer)
+    assert (vergelijking.status == "niet vergelijkbaar") is (rf == ".04")

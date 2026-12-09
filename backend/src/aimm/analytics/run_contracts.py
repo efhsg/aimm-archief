@@ -25,8 +25,8 @@ class Uitgiftetransactie(TypedDict):
 class Uitkeringsbron(TypedDict):
     """Dividend per aandeel; inkoop en uitgifte als totaal in hele valuta-eenheden.
 
-    Periode is jjjj of FYjjjj; peildatum is de bronbeschikbaarheid, uiterlijk P0.
-    Alleen uitgifte mag transacties gebruiken in plaats van bedrag.
+    Periode is jjjj of FYjjjj; AIMM dateert de component met de bewezen beschikbaarheid van
+    haar snapshotposten. Alleen uitgifte mag transacties gebruiken in plaats van bedrag.
     """
 
     bedrag: NotRequired[RapportGetal]
@@ -35,29 +35,19 @@ class Uitkeringsbron(TypedDict):
     periode: str
     grondslag: Literal["gerealiseerd", "aangekondigd"]
     bron: str | list[str | int]
-    peildatum: date
-
-
-class Beurswaardebron(TypedDict):
-    """Positief totaalbedrag in de koersvaluta, op de koersdatum van P0."""
-
-    bedrag: RapportGetal
-    valuta: str
-    bron: str | list[str | int]
-    peildatum: date
 
 
 class Uitkeringsinvoer(TypedDict, total=False):
     """Brongebonden jaarcomponenten, met dezelfde periode en grondslag.
 
     Inkoop is bruto, nooit de netto-inkoop uit een snapshot als bruto heretiketteren.
-    Ontbrekende componenten blijven weg; hun reden hoort bij de beslissende lacunes.
+    Ontbrekende componenten blijven weg; hun reden hoort bij de beslissende lacunes. De
+    beurswaarde rekent AIMM zelf: P0 maal de aandelen bij P0 uit het snapshot.
     """
 
     dividend: Uitkeringsbron
     inkoop: Uitkeringsbron
     uitgifte: Uitkeringsbron
-    beurswaarde: Beurswaardebron
 
 
 class Alternatiefvergelijking(TypedDict):

@@ -22,6 +22,7 @@ from test_eerste_analyse import bron as proefsnapshot
 from test_evidence_integration import FakeEodhd, _import
 from test_evidence_normalization import fundamentals_payload
 from test_marktinvoer import EINDE, PROFIEL, P, aannames
+from test_marktinvoer import snapshot as markt_snapshot
 from test_security_identity import AHOLD
 from test_waarneming_integration import (
     _client,
@@ -32,6 +33,7 @@ from test_waarneming_integration import (
 )
 
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
+from aimm.analytics.run_output import bereken_run
 from aimm.analytics.runs import lees_document, los_op
 from aimm.analytics.snapshotvariant import snapshotvariant
 from aimm.application import use_cases
@@ -48,6 +50,7 @@ from aimm.evidence.contracts import (
     CompletenessInput,
     FinancialObservation,
     FiscalPeriod,
+    ReportingPeriod,
     SnapshotSource,
     SnapshotValue,
     SourceValue,
@@ -372,7 +375,7 @@ def test_nieuwe_analyse_verwijst_naar_de_nieuwe_openingsdatum(leases: str) -> No
     naar_opening = {"waarde": {"snapshot": "openingsdatum"}, "reden": reden}
     opening = cast(Document, variant["opening"])
     assert opening["cash"] == opening["werkkapitaal"] == naar_opening
-    invoer, opgelost = los_op(variant, nieuw, PROFIEL)
+    invoer, opgelost = los_op(variant, nieuw, ouder)
     assert (invoer.opening.cash, invoer.opening.werkkapitaal) == (D(3559000000), D(-1049000000))
     posten = ["opening.cash", "opening.bruto_schuld", "opening.werkkapitaal"]
     if leases == "operationeel":  # de schuld blijft de verwijzing van de ouder
@@ -412,7 +415,7 @@ def test_nieuwe_analyse_bij_terugval_behoudt_geldige_werkkapitaalverwijzing(leas
     opening = cast(Document, variant["opening"])
     voorraad = {"snapshot": "voorraden", "datum": EINDE.isoformat()}
     assert opening["werkkapitaal"] == voorraad
-    invoer, opgelost = los_op(variant, jaar, PROFIEL)
+    invoer, opgelost = los_op(variant, jaar, ouder)
     assert invoer.opening.werkkapitaal == D(4794000000)
     herkomst_wk = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
     assert herkomst_wk["verwijzing"] == voorraad
@@ -853,3 +856,75 @@ def test_ev_ebitda_verkoop_zonder_ev_post_noemt_de_ontbrekende_post() -> None:
         scenario["verkoopaanname"] = {"naam": "EV/EBITDA", "ev_ebitda": D(6)}
     with pytest.raises(ValueError, match=r"het snapshot mist minderheidsbelangen$"):
         los_op(data, snapshot, PROFIEL)
+
+
+_DIVIDENDJAAR = ReportingPeriod("boekjaar", "2025", date(2024, 12, 30), EINDE)
+
+
+@pytest.mark.parametrize(
+    ("beschikbaar", "periode", "reden"),
+    [
+        (date(2026, 11, 27), "FY2025", None),
+        (P, "FY2025", "uiterlijk op de koersdatum"),
+        (None, "FY2025", "uiterlijk op de koersdatum"),
+        (date(2026, 3, 1), "TTM", "jaarperiode"),
+    ],
+)
+def test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot(
+    beschikbaar: date | None, periode: str, reden: str | None
+) -> None:
+    """AF-11: snapshot op T, P0 op T-1. De bewezen beschikbaarheid van betaald dividend
+    vervangt agentdatum T, ook naast een ongedateerde jaarultimostand. Bruto inkoop krijgt
+    nooit de datum van de netto inkooppost. De beurswaarde is P0 maal de aandelen bij P0
+    (10 x 10), niet de jaarultimostand (9)."""
+
+    def jaarwaarde(begrip: str, bedrag: str, dag: date | None, **plaats: object) -> SnapshotGetal:
+        return use_cases._analysewaarde(
+            SnapshotValue(
+                begrip,
+                cast(ReportingPeriod | None, plaats.get("periode")),
+                cast(date | None, plaats.get("einde")),
+                D(bedrag),
+                "aantal" if begrip == "aandelen_uitstaand" else "bedrag",
+                None if begrip == "aandelen_uitstaand" else "EUR",
+                "bevestigd",
+                (SnapshotSource("esef", "R1", begrip, D(bedrag), available_on=dag),),
+                False,
+            )
+        )
+
+    bron = markt_snapshot()
+    bron = replace(
+        bron,
+        waarden=(
+            *bron.waarden,
+            jaarwaarde("betaald_dividend", "900", beschikbaar, periode=_DIVIDENDJAAR),
+            jaarwaarde("aandelen_uitstaand", "9", None, einde=EINDE),
+            jaarwaarde("inkoop_eigen_aandelen", "50", date(2026, 3, 1), periode=_DIVIDENDJAAR),
+        ),
+    )
+    invoer = aannames()
+    invoer.pop("markt")
+    invoer["p0"] = {"snapshot": "slotkoers", "datum": P.isoformat()}
+    dividend: Document = {
+        "bedrag": 100,
+        "valuta": "EUR",
+        "periode": periode,
+        "grondslag": "gerealiseerd",
+        "bron": "Jaarverslag 2025, p. 10",
+        "peildatum": P.isoformat(),
+    }
+    inkoop = {**dividend, "periode": "FY2025", "bedrag": 60}
+    invoer["uitkeringen"] = {"waarde": {"dividend": dividend, "inkoop": inkoop}, "reden": "Proef"}
+    rekeninvoer, opgelost = los_op(invoer, bron, PROFIEL)
+    uitkering = cast(Document, bereken_run(rekeninvoer, opgelost)["uitkeringsrendement"])
+    uitkomst = cast(Document, uitkering["dividend"])
+    assert cast(Document, uitkering["beurswaarde"])["waarde"] == D(100)
+    bruto = cast(Document, uitkering["inkoop"])
+    assert bruto["status"] == "niet van toepassing" and "peildatum" not in bruto
+    if reden is None:
+        assert uitkomst["status"] == "bruikbaar" and uitkomst["waarde"] == D(10)
+        assert uitkomst["peildatum"] == "2026-11-27"
+    else:
+        assert uitkomst["status"] == "niet van toepassing"
+        assert reden in str(uitkomst["redenen"])

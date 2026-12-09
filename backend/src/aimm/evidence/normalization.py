@@ -590,6 +590,10 @@ _SEC_MAPPINGS = (
         "stand",
     ),
     TaxonomyMapping("betaalde_rente_buiten_cfo", (), "stroom"),
+    # AF-11: de 10-K staaft het betaalde dividend met haar indieningsdatum.
+    TaxonomyMapping(
+        "betaald_dividend", ("PaymentsOfDividends", "PaymentsOfDividendsCommonStock"), "stroom"
+    ),
     # Rentebaten zonder herwaardering of overig resultaat (AF-13).
     TaxonomyMapping("rentebaten", ("InterestIncomeOther", "InvestmentIncomeInterest"), "stroom"),
 )

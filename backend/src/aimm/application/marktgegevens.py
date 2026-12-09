@@ -386,14 +386,17 @@ def start(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> tuple[MarktIm
         listings = use_cases._source_listings(security, now, strict=False)
         if listings.eodhd is None:
             raise ValueError("Geen geldige EODHD-identifier")
+        # De markt geldt op de koersdatum van P0: de laatste lokale slotkoers (AF-11).
+        koers = dossier.evidence.snapshot_close(listings.eodhd, now.date())
+        peildatum = now.date() if koers is None else koers[1].trade_date
         gevraagd = dossier.evidence.market_concepts_to_refresh(
-            security.company_id, listings, now.date()
+            security.company_id, listings, peildatum
         )
         # Bij een valutaverschil haalt elke import de wisselkoers opnieuw op.
-        rekenvaluta = dossier.evidence.calculation_currency(listings, now.date()).currency
+        rekenvaluta = dossier.evidence.calculation_currency(listings, peildatum).currency
         verschil = rekenvaluta not in (None, listings.currency)
         taak = MarktImportTaak(
-            effect_id, uuid4(), now, now.date(), "bezig" if gevraagd or verschil else "actueel"
+            effect_id, uuid4(), now, peildatum, "bezig" if gevraagd or verschil else "actueel"
         )
         if dossier.marktimports is None:
             raise ValueError("Importtaakopslag ontbreekt")

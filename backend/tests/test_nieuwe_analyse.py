@@ -1,15 +1,15 @@
 """Nieuwe analyse (Resultaat 1): aannames van de ouder op een ander snapshot, zonder database.
 
 Risico's: een P0 of aandelenstand die niet uit het gekozen snapshot komt, een stille
-snapshotwijziging zonder reden, een beurswaarde met een verzonnen schaal en een variant op
-een koers of aandelenstand die niet bij de ouder past.
+snapshotwijziging zonder reden en een variant op een koers of aandelenstand die niet bij de
+ouder past.
 """
 
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any, cast
+from typing import cast
 from uuid import uuid4
 
 import pytest
@@ -20,7 +20,6 @@ from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
 from aimm.analytics.run_contracts import (
     Beslisprofiel,
     Document,
-    Json,
     Run,
     RunMade,
     SnapshotGetal,
@@ -43,20 +42,7 @@ def _herkomst(waarde: str, valuta: str | None = "EUR", bron: str = "levering-2")
     }
 
 
-def _ouder(
-    beurswaarde: object = "12340000",
-    aandelen: str = "1",
-    bron: Json = "Proef",
-    peildatum: str = "2026-11-02",
-) -> Run:
-    uitkeringen: Document = {}
-    if beurswaarde is not None:
-        uitkeringen["beurswaarde"] = {
-            "bedrag": D(str(beurswaarde)),
-            "valuta": "EUR",
-            "peildatum": peildatum,
-            "bron": bron,
-        }
+def _ouder() -> Run:
     omzet: Document = {"snapshot": "netto_omzet", "periode": "2025"}
     cash: Document = {"snapshot": "liquide_middelen", "periode": "2025"}
     return Run(
@@ -78,14 +64,14 @@ def _ouder(
             "waarden": {
                 "p0": D("12.34"),
                 "peildatum": {"jaar": 2026, "maand": 11, "dag": 2},
-                "opening": {"aandelen": D(aandelen), "omzet": D(100), "cash": D(7)},
+                "opening": {"aandelen": D(1), "omzet": D(100), "cash": D(7)},
             },
             "herkomst": {
                 "p0": {"verwijzing": {}, **_herkomst("12.34", bron="levering-1")},
                 "opening.omzet": {"verwijzing": omzet, "reden": "Eigen reden", **_herkomst("100")},
                 "opening.cash": {"verwijzing": cash, **_herkomst("7")},
             },
-            "aanvullend": {"uitkeringen": {"dividend": {"bedrag": 1}, **uitkeringen}},
+            "aanvullend": {"uitkeringen": {"dividend": {"bedrag": 1}}},
         },
         {},
         4,
@@ -116,11 +102,6 @@ def _snapshot(
     )  # fmt: skip
 
 
-def _beurswaarde(aannames: Document) -> Any:
-    uitkeringen = cast(Document, cast(Document, aannames["uitkeringen"])["waarde"])
-    return uitkeringen["beurswaarde"]
-
-
 def test_p0_en_aandelen_verwijzen_naar_het_snapshot_met_reden() -> None:
     reden = "Nieuwe analyse op snapshot 2026-11-21"
     aannames = snapshotvariant(_ouder(), _snapshot(omzet="120"))
@@ -142,29 +123,6 @@ def test_p0_en_aandelen_verwijzen_naar_het_snapshot_met_reden() -> None:
     assert opening["cash"] == {"waarde": {"snapshot": "openingsdatum"}, "reden": reden}
     assert opening["werkkapitaal"] == {"waarde": "5", "reden": "Handmatig"}
     assert cast(Document, aannames["uitkeringen"])["reden"] == "Proef"
-
-
-def test_beurswaarde_volgt_f_maal_p0_maal_aandelen_of_is_niet_van_toepassing() -> None:
-    beurswaarde = _beurswaarde(snapshotvariant(_ouder(), _snapshot()))
-    assert beurswaarde["reden"] == "Nieuwe analyse op snapshot 2026-11-21"
-    waarde = beurswaarde["waarde"]
-    assert (waarde["bedrag"], waarde["factor"]) == (D(26000000), D(1000000))
-    assert (waarde["peildatum"], waarde["valuta"]) == ("2026-11-20", "EUR")
-    assert set(waarde["herkomst"]) == {"p0", "opening.aandelen"}
-
-    # Bronregel van de rekenkern: ook een compacte ISO-datum geldt als handelsdatum.
-    compact = _beurswaarde(snapshotvariant(_ouder(peildatum="20261102"), _snapshot()))
-    assert compact["waarde"]["bedrag"] == D(26000000)
-
-    for ouder in (
-        _ouder(beurswaarde="12345678"),
-        _ouder(beurswaarde=None),
-        _ouder(bron=["  "]),
-        _ouder(bron="  "),
-    ):
-        waarde = _beurswaarde(snapshotvariant(ouder, _snapshot()))["waarde"]
-        assert waarde["status"] == "niet van toepassing"
-        assert waarde["oorzaak"].startswith("Beurswaarde"), waarde
 
 
 @pytest.mark.parametrize(

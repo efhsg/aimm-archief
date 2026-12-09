@@ -720,6 +720,7 @@ def bereken_run(
                 valuta,
                 koersdatum,
                 _object(herkomst["p0"]).get("omrekening"),
+                getal(_object(extra.get("ev_bij_p0") or {}), "aandelen"),
             ),
             "alternatieven": alternatieven(
                 extra.get("alternatieven"), invoer.h, koersdatum, gewogen, valuta

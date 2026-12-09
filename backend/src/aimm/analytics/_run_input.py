@@ -714,6 +714,46 @@ def _los_ev_posten_op(
     return ontbreekt
 
 
+# De snapshotpost die een jaaruitkering staaft. Bruto inkoop en uitgifte hebben er geen: het
+# snapshot draagt alleen netto-inkoop, dus die componenten blijven zonder bewezen datum.
+_UITKERINGSPOSTEN = {"dividend": "betaald_dividend"}
+
+
+def _uitkeringsdag(snapshot: SnapshotInvoer, begrip: str, periode: Json) -> date | None:
+    """De vroegste bewezen openbaarmaking van de post over het opgegeven boekjaar, of None."""
+    if not isinstance(periode, str) or not re.fullmatch(r"(FY)?\d{4}", periode.strip()):
+        return None
+    leest(begrip, "alle_boekjaren")
+    jaar = snapshot.zoek(begrip, periode=periode.strip().removeprefix("FY"))
+    bronnen = jaar[0].herkomst.get("bronnen") if len(jaar) == 1 else None
+    return min(
+        (
+            date.fromisoformat(dag)
+            for bron in (bronnen if isinstance(bronnen, list) else [])
+            if isinstance(bron, dict) and isinstance(dag := bron.get("beschikbaar"), str)
+        ),
+        default=None,
+    )
+
+
+def _dateer_uitkeringen(uitkeringen: Json, snapshot: SnapshotInvoer) -> Json:
+    """De peildatum van een jaaruitkering is de bewezen beschikbaarheid van haar snapshotpost,
+    nooit een datum van de agent; zonder bewijs vervalt ze. De beurswaarde rekent de kern zelf."""
+    if not isinstance(uitkeringen, dict):
+        return uitkeringen
+    gedateerd: Document = {}
+    for naam, invoer in uitkeringen.items():
+        if naam == "beurswaarde":
+            continue
+        gedateerd[naam] = invoer
+        if isinstance(invoer, dict):
+            rij = {veld: waarde for veld, waarde in invoer.items() if veld != "peildatum"}
+            begrip = _UITKERINGSPOSTEN.get(naam)
+            dag = None if begrip is None else _uitkeringsdag(snapshot, begrip, rij.get("periode"))
+            gedateerd[naam] = rij if dag is None else {**rij, "peildatum": dag.isoformat()}
+    return gedateerd
+
+
 def _verwijder_kasbasis(waarden: Document) -> Document:
     herkomst: Document = {}
     scenarios = waarden.get("scenarios")
@@ -865,6 +905,8 @@ def los_op(
     }
     if "kasbrugafwijking" in aanvullend and "kasbrugafwijking" not in redenen:
         raise ValueError("kasbrugafwijking vereist een waarde met een reden")
+    if "uitkeringen" in aanvullend:
+        aanvullend["uitkeringen"] = _dateer_uitkeringen(aanvullend["uitkeringen"], snapshot)
     aanvullend["historie"] = list(snapshot.historie)
     aanvullend["ev_bij_p0"] = _ev_bij_p0(snapshot, start)
     invoer = rekeninvoer(waarden)

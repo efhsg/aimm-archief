@@ -106,6 +106,21 @@ def dated_market_table_positions(
     return positions
 
 
+def market_day(values: Iterable[SnapshotValue], reference_date: date) -> date:
+    """De koersdatum van P0: de handelsdag van de slotkoers op de peildatum, anders de
+    peildatum. De markt van een snapshot geldt op die dag (AF-11)."""
+    return next(
+        (
+            source.on_date
+            for value in values
+            if value.concept == "slotkoers" and value.on_date == reference_date
+            for source in value.sources
+            if source.on_date is not None
+        ),
+        reference_date,
+    )
+
+
 def select_market(
     observations: Iterable[ManualObservation], reference_date: date
 ) -> tuple[SnapshotValue, ...]:

@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001, RUF002, RUF003 — maalteken in de formule f × P0 × aandelen
 """Aannames voor een nieuwe analyse: de ouderrun op een ander snapshot (nieuwe-analyse).
 
 P0 en openingsaandelen verwijzen naar het gekozen snapshot. Een verwijzing van kas, bruto schuld
@@ -6,8 +5,7 @@ of werkkapitaal wordt `OPENINGSVERWIJZING` (spec 33): `los_op` vult die post uit
 openingsdatum van het gekozen snapshot, net als een weggelaten post; zie `_herlaad_opening` voor
 onberekenbaar werkkapitaal en de schuld bij operationele leases. Andere verwijzingen blijven
 staan en lossen opnieuw op voor dezelfde datum of periode. Een gewijzigde snapshotwaarde krijgt
-de reden `Nieuwe analyse op snapshot <peildatum>`. De beurswaarde volgt f × P0 ×
-openingsaandelen met de macht van tien f die bij de ouder aansluit. Ongewijzigde normen,
+de reden `Nieuwe analyse op snapshot <peildatum>`. Ongewijzigde normen,
 ook een uitgeschakelde houdgrens, komen met hun herkomst uit de opgeloste invoer van de
 ouder. Het actuele beslisprofiel speelt bij een variant geen rol.
 Een weigering is een ValueError met begrip en reden.
@@ -15,9 +13,7 @@ Een weigering is een ValueError met begrip en reden.
 
 import copy
 from collections.abc import Mapping
-from datetime import date
 from decimal import Context, Decimal, localcontext
-from typing import cast
 
 from aimm.analytics._run_input import (
     EIGENAAR,
@@ -27,15 +23,11 @@ from aimm.analytics._run_input import (
     is_verwijzing,
 )
 from aimm.analytics.basislijn import openingsdatum
-from aimm.analytics.decision import _beurswaarde as beurswaardetoets
 from aimm.analytics.leesbehoefte import leest
-from aimm.analytics.projection import controle
 from aimm.analytics.returns import OUDE_REFERENTIE_REDEN
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 
 _HERLADEN = ("opening.cash", "opening.bruto_schuld", "opening.werkkapitaal")
-# Machten van tien voor f: van stuks tegen biljoenen tot het omgekeerde.
-_MACHTEN = range(-15, 16)
 
 
 def _object(waarde: Json) -> Document:
@@ -117,60 +109,6 @@ def _weiger(begrip: str, reden: str) -> ValueError:
     return ValueError(f"{begrip}: {reden}")
 
 
-def _koersdatum(ouder: Run) -> date | None:
-    dag = _object(_ouderwaarde(ouder, "peildatum"))
-    delen = [_getal(dag.get(veld)) for veld in ("jaar", "maand", "dag")]
-    if any(deel is None for deel in delen):
-        return None
-    jaar, maand, dagnummer = (int(deel) for deel in delen if deel is not None)
-    try:
-        return date(jaar, maand, dagnummer)
-    except ValueError:
-        return None
-
-
-def _factor(ouder: Run) -> Decimal | str:
-    """De macht van tien f met f × P0 × openingsaandelen gelijk aan de beurswaarde van de
-    ouder binnen A.13, of de oorzaak waarom die er niet is."""
-    uitkeringen = _object(_object(ouder.opgeloste_invoer.get("aanvullend")).get("uitkeringen"))
-    koersdatum = _koersdatum(ouder)
-    if koersdatum is None:
-        return "Beurswaarde: de handelsdatum van ouder-P0 ontbreekt."
-    # De bronregel van de rekenkern: positief bedrag, bron, handelsdatum en valuta van P0.
-    grondslag = beurswaardetoets(
-        uitkeringen.get("beurswaarde"), _ouderherkomst(ouder, "p0").get("valuta"), koersdatum
-    )
-    if grondslag["status"] != "bruikbaar":
-        return str(cast(list[Json], grondslag["redenen"])[0])
-    bedrag = cast(Decimal, grondslag["waarde"])
-    p0 = _getal(_ouderwaarde(ouder, "p0"))
-    aandelen = _getal(_ouderwaarde(ouder, "opening.aandelen"))
-    if p0 is None or aandelen is None:
-        return "Beurswaarde: P0 of openingsaandelen van de ouder ontbreekt."
-    for macht in _MACHTEN:
-        factor = Decimal(10) ** macht
-        if controle("beurswaarde", bedrag, factor * p0 * aandelen, "bedrag").status == "geslaagd":
-            return factor
-    return (
-        "Beurswaarde: geen macht van tien f waarbij f × P0 × openingsaandelen van de ouder "
-        "aansluit op diens beurswaarde."
-    )
-
-
-def _beurswaarde(ouder: Run, koers: SnapshotGetal, aandelen: SnapshotGetal) -> Document:
-    factor = _factor(ouder)
-    if isinstance(factor, str):
-        return {"status": "niet van toepassing", "oorzaak": factor}
-    return {
-        "bedrag": factor * koers.waarde * aandelen.waarde,
-        "valuta": koers.herkomst.get("valuta"),
-        "peildatum": None if koers.handelsdatum is None else koers.handelsdatum.isoformat(),
-        "bron": ["f × P0 × openingsaandelen uit het snapshot"],
-        "factor": factor,
-        "herkomst": {"p0": koers.herkomst, "opening.aandelen": aandelen.herkomst},
-    }
-
-
 def _toets(
     ouder: Run, koers: SnapshotGetal | None, aandelen: SnapshotGetal | None
 ) -> tuple[SnapshotGetal, SnapshotGetal]:
@@ -250,7 +188,7 @@ def _behoud_omzet(ouder: Run, opening: Document) -> None:
 
 def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
     """Het aannamebestand van de nieuwe analyse; ValueError met begrip en reden bij weigering."""
-    koers, aandelen = _toets(
+    _toets(
         ouder,
         _op_peildatum(snapshot, "slotkoers"),
         _op_peildatum(snapshot, "aandelen_uitstaand"),
@@ -284,12 +222,6 @@ def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
         # Een onvindbare verwijzing weigert `los_op` met begrip en reden.
         if item is not None and not _zelfde_bron(ouder, pad, item):
             object_[veld] = {"waarde": verwijzing, "reden": reden}
-    uitkeringen = aannames.get("uitkeringen")
-    inhoud = _kern(uitkeringen)
-    if not isinstance(inhoud, dict):
-        inhoud = {}
-        aannames["uitkeringen"] = inhoud
-    inhoud["beurswaarde"] = {"waarde": _beurswaarde(ouder, koers, aandelen), "reden": reden}
     if ouder.calculation_version < REFERENTIEVERSIE:
         aannames["core_fcfe_referentie"] = {"waarde": None, "reden": OUDE_REFERENTIE_REDEN}
     return aannames

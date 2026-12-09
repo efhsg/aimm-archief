@@ -58,7 +58,7 @@ open_toegang
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,ttm-zonder-documentbewijs,overige-nietkas-zonder-documentbewijs,ev-brug-en-multiples-op-opening,rentevoeten-en-nettoschuld marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,ttm-zonder-documentbewijs,overige-nietkas-zonder-documentbewijs,ev-brug-en-multiples-op-opening,rentevoeten-en-nettoschuld,peildatum-uitkeringsrendement-en-index marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop                             actualiteit
@@ -76,7 +76,7 @@ apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave,56-eindfase-naa
 nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie,gevoeligheidsraster,begrippen-voor-het-oordeel,53-normen-per-analyse apitoon
 verwijderen     ja  snapshot-analyse-verwijderen                                           nieuweanalyse
 profiel         nee r1-rekenregels-skill                                                   -
-uitkering       nee r1-herstel                                                             apitoon
+uitkering       nee r1-herstel,peildatum-uitkeringsrendement-en-index                                                             apitoon
 r2run           nee r2-rapport,rapport-gevoeligheden-argumenten                            uitkering,verkoop
 r2documenten    nee r2-rapport                                                             -
 r2advies nee r2-rapport,aanbeveling-opdracht r2run,r2documenten
@@ -2005,8 +2005,8 @@ fi
 
 stap_nieuweanalyse() {
 begin "Nieuwe analyse via HTTP op een later snapshot"
-# Proefinvoer: een ouder onder rekenversie 4 met een omzetverwijzing, handmatige overige
-# openingswaarden en een beurswaarde gelijk aan P0 maal openingsaandelen (f = 1). Het latere
+# Proefinvoer: een ouder onder rekenversie 4 met een omzetverwijzing en handmatige overige
+# openingswaarden; de beurswaarde rekent AIMM zelf (P0 maal aandelen bij P0). Het latere
 # snapshot krijgt een andere koers (peildatum vandaag) en in een proefkopie een andere
 # aandelenstand en netto-omzet 2025.
 na_dag=$(date -u +%F)
@@ -2023,12 +2023,7 @@ aannames["opening"]["omzet"] = {
     "waarde": {"snapshot": "netto_omzet", "periode": "2025"},
     "reden": "Proefinvoer nieuwe analyse: netto-omzet boekjaar 2025 uit het snapshot.",
 }
-aannames["uitkeringen"] = {"waarde": {"beurswaarde": {
-    "bedrag": "__BEURSWAARDE__", "valuta": "EUR", "peildatum": dag,
-    "bron": ["Proefinvoer nieuwe analyse: P0 maal openingsaandelen"],
-}}, "reden": "Proefinvoer nieuwe analyse."}
-# Een JSON-getal zonder floatafronding; lees_document leest het als Decimal.
-print(json.dumps(aannames).replace('"__BEURSWAARDE__"', str(p0 * aandelen)))
+print(json.dumps(aannames))
 PY
 must analyse_stdin "$scratch/na-ouder.json" run --effect "$security_id" --snapshot "$snapshot_id"
 na_ouder=$(awk '/^Run / {print $2}' "$out")
@@ -2170,18 +2165,12 @@ for veld in ("cash", "bruto_schuld", "werkkapitaal"):
     assert Decimal(detail["opening"][veld]) == Decimal(oud["opening"][veld]), veld
     assert detail["openingsherkomst"][veld] == oud["openingsherkomst"][veld], veld
 markt = detail["uitkeringsrendement"]["beurswaarde"]
-# Verwacht uit proefkoers, proefaandelenstand en proeffactor (de proefouder heeft f = 1), niet
-# uit de opgeslagen P0 en aandelen: zo telt een afwijking in elk van beide mee in de beurswaarde.
-proeffactor = Decimal(1)
-verwacht = proeffactor * verwachte_p0 * Decimal(str(aandelen["value"]))
+# AF-11: P0 maal de aandelen bij P0 van het snapshot, uit proefkoers en proefaandelenstand en
+# niet uit de opgeslagen P0 en aandelen: zo telt een afwijking in elk van beide mee.
+verwacht = verwachte_p0 * Decimal(str(aandelen["value"]))
 assert markt["status"] == "bruikbaar" and binnen(markt["bedrag"], verwacht), (markt, verwacht)
-assert (markt["peildatum"], markt["valuta"], Decimal(markt["factor"])) == (
-    handelsdatum, koers["currency"], proeffactor), markt
-assert markt["bron"] == ["f × P0 × openingsaandelen uit het snapshot"], markt
-marktbron = markt["herkomst"]
-assert marktbron.keys() == {"p0", "opening.aandelen"}, marktbron
-toets_koersherkomst(marktbron["p0"])
-assert opgeslagen(marktbron["opening.aandelen"]) == herkomst(aandelen), marktbron
+assert (markt["peildatum"], markt["valuta"]) == (handelsdatum, koers["currency"]), markt
+assert markt["bron"] == ["P0 maal aandelen_uitstaand bij P0 uit het snapshot"], markt
 print("KOERSHERKOMST GETOETST voor P0 en beurswaarde", handelsdatum, verwachte_omrekening["valutapaar"],
       "koerseenheid", koerseenheid, "wisselkoers", verwachte_omrekening["wisselkoers"])
 pdf = request("/analyses/" + run + "/rapport.pdf")
@@ -2443,24 +2432,23 @@ print(json.dumps(aannames))
 PY
     rapportproef_model "$scratch/rapportproef-aannames.json" "$scratch/rapportproef-economisch.json"
     # Proefinvoer: q en houdgrens rond de centrale IRR, zodat de centrale zone KOPEN is
-    # en een hogere koopnorm HOUDEN geeft. De uitkeringen zijn proefbedragen.
+    # en een hogere koopnorm HOUDEN geeft. De uitkeringen zijn proefbedragen over het
+    # afgesloten boekjaar 2025, zonder agentdatum en beurswaarde: AIMM dateert het dividend
+    # met de bewezen beschikbaarheid uit het snapshot en rekent P0 maal de aandelen bij P0.
     python3 - "$scratch/rapportproef-aannames.json" "$scratch/rapportproef-economisch.json" \
-        "$scratch/api-$run_id.json" <<'PY' >"$scratch/ahold-uitkeringen.json"
+        <<'PY' >"$scratch/ahold-uitkeringen.json"
 import json, sys
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 with open(sys.argv[1]) as bestand:
     aannames = json.load(bestand)
 with open(sys.argv[2]) as bestand:
     irr = json.load(bestand, parse_float=Decimal)["irr"]
-with open(sys.argv[3]) as bestand:
-    centraal = json.load(bestand)["samenvatting"]
 q = irr.quantize(Decimal(".001"), ROUND_FLOOR) - Decimal(".001")
 hoog = irr.quantize(Decimal(".001"), ROUND_CEILING) + Decimal(".01")
 assert Decimal(0) < q and hoog <= 1, irr
-p0, dag = Decimal(centraal["p0"]), centraal["koersdatum"]
 reden = "Proefinvoer acceptatie R1-herstel."
-bron = {"periode": "2026", "bron": ["Proefinvoer acceptatie R1-herstel"],
-        "grondslag": "aangekondigd", "valuta": "EUR", "peildatum": dag}
+bron = {"periode": "2025", "bron": ["Proefinvoer acceptatie R1-herstel"],
+        "grondslag": "gerealiseerd", "valuta": "EUR"}
 aannames |= {
     "q": {"waarde": str(q), "reden": reden + " Koopnorm net onder de centrale IRR."},
     "houdgrens": {"waarde": str(q / 2), "reden": reden},
@@ -2471,8 +2459,6 @@ aannames |= {
         "uitgifte": bron | {"transacties": [
             {"soort": "aandelenbeloning", "aantal": 2.5, "prijs": 30},
             {"soort": "kasbeloning"}]},
-        "beurswaarde": {"bedrag": float(p0 * 900), "valuta": "EUR", "peildatum": dag,
-                        "bron": ["Proefinvoer: P0 maal 900 mln aandelen"]},
     }, "reden": reden},
     "gevoeligheden": [
         {"waarde": {"naam": "Hogere koopnorm", "wijzigingen": {"q": str(hoog)}},
@@ -2493,21 +2479,35 @@ import json, sys
 from decimal import ROUND_HALF_UP, Decimal
 with open(sys.argv[1]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 18, analyse["rekenversie"]
+assert analyse["rekenversie"] == 22, analyse["rekenversie"]
 assert analyse["modelzone"]["waarde"] == "KOPEN", analyse["modelzone"]
 p0 = Decimal(analyse["samenvatting"]["p0"])
+koersdatum = analyse["samenvatting"]["koersdatum"]
+aandelen = Decimal(analyse["opening"]["aandelen"])
 uitkering = analyse["uitkeringsrendement"]
-beurswaarde = Decimal(uitkering["beurswaarde"]["bedrag"])
+markt = uitkering["beurswaarde"]
+beurswaarde = Decimal(markt["bedrag"])
 def binnen(a, b):
     return abs(a - b) <= max(Decimal("1e-9"), Decimal("1e-8") * max(abs(a), abs(b)))
-assert binnen(beurswaarde, p0 * 900), (beurswaarde, p0)
-assert Decimal(uitkering["uitgifte"]["bedrag"]) == 75, uitkering["uitgifte"]
-verwacht = Decimal("1.17") / p0 + (Decimal(1000) - Decimal("2.5") * 30) / beurswaarde
+# AF-11: P0 maal de aandelen bij P0 uit het snapshot, op de koersdatum van P0.
+assert binnen(beurswaarde, p0 * aandelen), (beurswaarde, p0, aandelen)
+assert (markt["status"], markt["peildatum"]) == ("bruikbaar", koersdatum), markt
+# Het dividend draagt de bewezen beschikbaarheid van betaald dividend uit het snapshot,
+# uiterlijk op de koersdatum. Bruto inkoop en uitgifte hebben geen eigen snapshotpost: zonder
+# bewezen datum blijven zij en het totaal niet van toepassing met reden.
+dividend = uitkering["dividend"]
+assert dividend["status"] == "bruikbaar" and dividend["peildatum"] <= koersdatum, dividend
+assert binnen(Decimal(dividend["waarde"]), Decimal("1.17") / p0), dividend
+for naam in ("inkoop", "uitgifte"):
+    rij = uitkering[naam]
+    assert rij["status"] == "niet van toepassing" and "peildatum" not in rij, (naam, rij)
+    assert "uiterlijk op de koersdatum" in rij["redenen"][0], (naam, rij)
 totaal = uitkering["totaal"]
-assert totaal["status"] == "bruikbaar", totaal
-waarde = Decimal(totaal["waarde"])
-assert binnen(waarde, verwacht), (totaal, verwacht)
-assert (totaal["periode"], totaal["grondslag"]) == ("2026", "aangekondigd"), totaal
+assert totaal["status"] == "niet van toepassing" and totaal["redenen"], totaal
+print("REKENVERSIE", analyse["rekenversie"], "BEURSWAARDE P0 x aandelen bij P0", p0, "x", aandelen,
+      "=", beurswaarde, "op", koersdatum)
+print("DIVIDENDRENDEMENT boekjaar 2025", dividend["waarde"], "bron beschikbaar op",
+      dividend["peildatum"], "uiterlijk koersdatum", koersdatum)
 houden, voorbehoud = analyse["gevoeligheden"]
 verwacht_zone = {
     "Hogere koopnorm": {"waarde": "HOUDEN", "status": "bruikbaar", "redenen": []},
@@ -2526,8 +2526,9 @@ assert voorbehoud["wijzigingen"] == {
 assert voorbehoud["irr"] == analyse["samenvatting"]["irr"], voorbehoud
 for rij in (houden, voorbehoud):
     print(rij["naam"], "IRR", rij["irr"], "modelzone", rij["modelzone"])
-scherm = (waarde * 100).quantize(Decimal(".01"), ROUND_HALF_UP)
-print("Netto uitkeringsrendement", waarde, "op het scherm", str(scherm).replace(".", ",") + "%")
+scherm = (Decimal(dividend["waarde"]) * 100).quantize(Decimal(".01"), ROUND_HALF_UP)
+print("Netto uitkeringsrendement niet van toepassing:", totaal["redenen"][0],
+      "· dividendrendement op het scherm", str(scherm).replace(".", ",") + "%")
 PY
     must python3 "$scratch/uitkering-controle.py" "$scratch/uitkering-run.json"
     expect "Netto uitkeringsrendement"
@@ -2988,7 +2989,8 @@ for tekst in ("feit", "model", "oordeel", "ADVIES · O Houden",
               "Modelzone KOPEN (M) · these (O): Proef: houden; de publicatie van 24 november "
               "meldt aanhoudende prijsdruk.",
               euro(s["p0"]), euro(s["koopgrens"]["waarde"]), pct(s["irr"]["waarde"]),
-              "Terug aan aandeelhouders", pct(analyse["uitkeringsrendement"]["totaal"]["waarde"])):
+              "Terug aan aandeelhouders",
+              *(pct(w) for w in (analyse["uitkeringsrendement"]["totaal"]["waarde"],) if w)):
     assert tekst in p1, ("p. 1", tekst)
 assert dag(oud_advies) not in p1, ("p. 1 toont het oudere advies", dag(oud_advies))
 # P. 3: een werkelijk omslagpunt dat alleen de modelzone benoemt.
