@@ -2,8 +2,8 @@
 
 **Status:** open
 **Doel:** elk aandeel komt weer zonder document en zonder handwerk tot een nieuwe analyse. GOOGL en Ahold zijn proefgevallen.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); permanent, generiek (EU en VS) en robuust, en
-[automatisch tot analyse](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron). Alleen gestructureerde
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); permanent, generiek (EU en VS) en robuust, en
+[automatisch tot analyse](../../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron). Alleen gestructureerde
 posten die elke bron levert; geen nieuwe bron, geen opschoonregel, geen UI-wijziging. Bestaand mechanisme:
 `_overige_nietkas` en `_overige_ratio` in `analytics/basislijn.py`, met de mediaan over boekjaren uit spec 57.
 **Vastgelegd:** 9 december 2026, besluit Erwin na de GOOGL-melding: het residu rekent met het gerapporteerde resultaat
@@ -123,3 +123,63 @@ en de stap voor marktbegrippen zien. De nieuwe versie maakt alleen het gestructu
 snapshot en kiest `eersteanalyse`. De aanroepen voor de gewone keten bleven gelijk.
 Een herberekening met de opgeslagen Ahold-leveringen uit EODHD en ESEF gaf mediaan
 0,286817% over 2020–2025 en bedrag 263.926.272,28 bij openingsomzet 92.019.000.000.
+
+<!-- promptmanager-loop-run-trace run=399 -->
+### Runspoor looprun #399
+
+Dit runspoor vat het opgeslagen bewijs van looprun #399 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 399
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-399-overige-nietkas-zonder-documentbewijs` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `bf237477b54a`, spec `cbf275c80bba`
+
+#### Release
+
+- Releasecommit: `972df15f811b`
+- Mergecommit: `24960e9a5d9c`
+- Gedeployde commit: `24960e9a5d9c`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`
+- Testdienst hergebruikt van item #7418 (basis `61ffee4c267a`): `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh 61ffee4c267a166fd0b0e8ab954df07195346070`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `bf237477b54a`, spec `cbf275c80bba`
+- Eerdere controlerondes: 3
+
+#### Hoofdbranch
+
+- Hoofdbranch `854a39577bc2` samengevoegd vóór de review: merge `49f0618b6ad0`
+- Controles op het samengevoegde resultaat (item #7403): uitkomst red
+- Hoofdbranch `ce50af3a4907` samengevoegd vóór de review: merge `c711330de23b`
+- Controles op het samengevoegde resultaat (item #7411): uitkomst green
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `2f02e0d3326d`, spec `cbf275c80bba`, bevindingen: 3
+  - hoog: De reparatie maakt opgeslagen waarnemingen van 'ontvangen\_rente\_in\_cfo' onleesbaar in Bevestiging, waar dezelfde actieve én ingetrokken jaarwaarneming vóór de cataloguswijziging een rij oplevert en erna wordt weggefilterd, in strijd met de beschermde leesbaarheid.
+  - middel: Punt 3 vraagt om een opgeslagen analyse zonder positieve openingsomzet, wat buiten de toegestane terugval voor 'overige\_nietkas' valt omdat 'los\_op' een ontbrekende omzet weigert, nul afwijst met 'opening.omzet moet positief zijn' en ook de rekenkern een positieve omzet vereist.
+  - laag: De gevraagde GOOGL-analyse met mediaan −1,29% over 2023–2025 is in deze acceptatieomgeving niet toetsbaar omdat de geselecteerde proef alleen Ahold inricht en het opgeslagen GOOGL-snapshot van 9 december 2026 met de bijbehorende ouderanalyse ontbreekt.
+  - Tegelijk met de controles (item #7403): controles red in 61 s, review in 233 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `2d595913b042`, spec `cbf275c80bba`, bevindingen: 1
+  - hoog: Een opgeslagen bronkeuze bij 'ontvangen\_rente\_in\_cfo' of 'belastinggrondslag\_cfo\_bevestigd' moet via Documenten intrekbaar blijven, maar de reparatie laat de keuze weg uit de bevestigingsrespons, waardoor de proef met die respons voor beide begrippen alleen op de startversie het intrekblok opent te…
+  - Tegelijk met de controles (item #7411): controles green in 83 s, review in 149 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `8f21e02eded6`, spec `cbf275c80bba`, bevindingen: 1
+  - hoog: De Ahold-proef neemt haar snapshot na automatische documentlezing, waardoor twee koude uitvoeringen met dezelfde bronbestanden en rekenregel bij drie respectievelijk twee geaccepteerde cijfers uit het Q4-rapport van 2024 uitkwamen op 0,3193% en 0,2868%, met in de eerste uitvoering een afgebroken pr…
+  - Tegelijk met de controles (item #7418): controles green in 75 s, review in 366 s
+- Reviewronde 4: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `bf237477b54a`, spec `cbf275c80bba`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #7425): controles green in 8 s, review in 102 s
+
+#### Acceptatieproeven
+
+- Versie `972df15f811b`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-09 14:29:05: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
