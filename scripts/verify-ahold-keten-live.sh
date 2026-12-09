@@ -16,19 +16,40 @@ case "${1:-}" in
     *) exit 2 ;;
 esac
 [ "$#" -eq 0 ] || exit 2
+taak=
+if [ -n "$acceptatie" ]; then
+    taak=$(basename "${PROMPTMANAGER_TASK_PATH:-geen}")
+fi
+basis_documenten=ja
+if [ "$taak" = overige-nietkas-zonder-documentbewijs ]; then
+    basis_documenten=nee
+fi
 worktree_env=$(dirname "$0")/../.env
 eodhd_key=$(sed -n 's/^EODHD_API_KEY=//p' "$worktree_env" | tail -n 1)
-claude_token=$(sed -n 's/^CLAUDE_CODE_OAUTH_TOKEN=//p' "$worktree_env" | tail -n 1)
-[ -n "$eodhd_key" ] && [ -n "$claude_token" ] || {
-    echo "EODHD_API_KEY of CLAUDE_CODE_OAUTH_TOKEN ontbreekt in de worktree-.env." >&2
+[ -n "$eodhd_key" ] || {
+    echo "EODHD_API_KEY ontbreekt in de worktree-.env." >&2
     exit 2
 }
+claude_token=
+if [ "$basis_documenten" = ja ]; then
+    claude_token=$(sed -n 's/^CLAUDE_CODE_OAUTH_TOKEN=//p' "$worktree_env" | tail -n 1)
+    [ -n "$claude_token" ] || {
+        echo "CLAUDE_CODE_OAUTH_TOKEN ontbreekt in de worktree-.env." >&2
+        exit 2
+    }
+fi
 verify_name=verify-ahold-keten-live
 . "$(dirname "$0")/verify-live-lib.sh"
-EODHD_API_KEY=$eodhd_key
-CLAUDE_CODE_OAUTH_TOKEN=$claude_token
-AIMM_AI_PROVIDER=claude
-export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+open_toegang() {
+    EODHD_API_KEY=$eodhd_key
+    CLAUDE_CODE_OAUTH_TOKEN=$claude_token
+    AIMM_AI_PROVIDER=
+    if [ "$basis_documenten" = ja ]; then
+        AIMM_AI_PROVIDER=claude
+    fi
+    export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+}
+open_toegang
 
 # Stappen na de basis, in uitvoervolgorde: id, keep (ja: ook bij --keep), de opdrachtmappen
 # die de stap toetst en de stappen waarvan hij gegevens gebruikt (- voor geen). Met
@@ -73,12 +94,11 @@ documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten,37-bev
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
-    taak=$(basename "${PROMPTMANAGER_TASK_PATH:-geen}")
 else
     selectie_modus=$mode
-    taak=
 fi
-selectie=$(printf '%s\n' "$stappen" | awk -v modus="$selectie_modus" -v taak="$taak" '
+selectie=$(printf '%s\n' "$stappen" |
+    awk -v modus="$selectie_modus" -v taak="$taak" -v documenten="$basis_documenten" '
     NF == 4 { n++; id[n] = $1; keep[$1] = $2; mappen[$1] = "," $3 ","; deps[$1] = $4 }
     END {
         for (i = 1; i <= n; i++) {
@@ -92,7 +112,7 @@ selectie=$(printf '%s\n' "$stappen" | awk -v modus="$selectie_modus" -v taak="$t
         do {
             nieuw = 0
             for (i = 1; i <= n; i++) {
-                if (!(id[i] in kies)) continue
+            if (!(id[i] in kies) || (id[i] == "eersteanalyse" && documenten == "nee")) continue
                 m = split(deps[id[i]], d, ",")
                 for (j = 1; j <= m; j++) if (d[j] != "-" && !(d[j] in kies)) { kies[d[j]] = 1; nieuw = 1 }
             }
@@ -215,24 +235,25 @@ elif command == "normenvariant":
     print("NORMENVARIANT", variant["id"], "q", variant["q"], "houdgrens", variant["houdgrens"],
           "herkomst", detail["normherkomst"])
 elif command == "snapshot":
-    rows = request("/confirmation")["rows"]
-    pension = next((r for r in rows if r["concept"] == "pensioenverplichtingen"
-                   and r["on_date"] == "2025-12-28"), None)
-    if pension and pension["status"] == "ontbrekend":
-        # Q4 2025 p. 15 en jaarverslag 2025 Note 24.
-        digest = "175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd"
-        report = next(d for d in request("/documents") if d["sha256"] == digest)
-        request("/observations", {
-            "concept": "pensioenverplichtingen", "period": "2025", "value": "504000000",
-            "currency": "EUR", "document_id": report["id"], "position": 15,
-            "reason": "Balanspost pensioenverplichtingen Q4 2025 p. 15 en jaarverslag Note 24.",
-        })
+    if sys.argv[3:] != ["zonder-documenten"]:
+        rows = request("/confirmation")["rows"]
+        pension = next((r for r in rows if r["concept"] == "pensioenverplichtingen"
+                       and r["on_date"] == "2025-12-28"), None)
+        if pension and pension["status"] == "ontbrekend":
+            # Q4 2025 p. 15 en jaarverslag 2025 Note 24.
+            digest = "175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd"
+            report = next(d for d in request("/documents") if d["sha256"] == digest)
+            request("/observations", {
+                "concept": "pensioenverplichtingen", "period": "2025", "value": "504000000",
+                "currency": "EUR", "document_id": report["id"], "position": 15,
+                "reason": "Balanspost pensioenverplichtingen Q4 2025 p. 15 en jaarverslag Note 24.",
+            })
     snapshot = request("/snapshots", {"reference_date": "2026-11-20"})
     print(snapshot["id"])
 '
 call_api() { dc exec -T api python -c "$api" "$@"; }
-# De basisimport, live: lege database met migraties, Ahold, EODHD, ESEF (de boekjaren), Q4-berichten
-# en het snapshot. Zet security_id en snapshot_id, de toetsinvoer van de latere stappen.
+# De basisimport, live: lege database met migraties, Ahold, EODHD, ESEF (de boekjaren)
+# en het snapshot. Q4-berichten dienen de proeven die documentcijfers nodig hebben.
 basis() {
     must dc run --rm -T migrate
     must dc up -d --wait api
@@ -244,6 +265,13 @@ basis() {
         must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset "$dataset"
     done
     must dc run --rm -T api aimm import esef "$security_id"
+
+    if [ "$basis_documenten" = nee ]; then
+        begin "Snapshot op 20 november 2026 uit EODHD en ESEF"
+        must call_api "$security_id" snapshot zonder-documenten
+        snapshot_id=$(cat "$out")
+        return
+    fi
 
     begin "Q4-berichten toevoegen en per document laten lezen"
     while read -r url; do
@@ -283,14 +311,17 @@ WERKBOMEN
 # `latest` of een buildrefresh, die niet in de configuratie staat.
 basis_instellingen() {
     dc run --rm --no-deps -T api python -c '
-import hashlib, shutil
+import hashlib, shutil, sys
 from aimm.application.config import load_ai_settings, load_eodhd_settings
-ai, eodhd = load_ai_settings(), load_eodhd_settings()
-cli = shutil.which(ai.provider)
-with open(cli, "rb") as binary:
-    digest = hashlib.file_digest(binary, "sha256").hexdigest()
-print(f"AIMM_AI_PROVIDER={ai.provider}\nAIMM_CLAUDE_MODEL={ai.claude_model}\nEODHD_BASE_URL={eodhd.base_url}")
-print(f"AI_CLI={cli} sha256={digest}")' 2>>"$log"
+print(f"EODHD_BASE_URL={load_eodhd_settings().base_url}")
+if sys.argv[1] == "ja":
+    ai = load_ai_settings()
+    cli = shutil.which(ai.provider)
+    with open(cli, "rb") as binary:
+        digest = hashlib.file_digest(binary, "sha256").hexdigest()
+    print(f"AIMM_AI_PROVIDER={ai.provider}\nAIMM_CLAUDE_MODEL={ai.claude_model}")
+    print(f"AI_CLI={cli} sha256={digest}")
+' "$basis_documenten" 2>>"$log"
 }
 # De sleutel: de gecommitte migraties, basiscode en de Compose-configuratie die de bronnen
 # kiest (source_commit start eist een schone werkboom), de effectieve instellingen ($1) en
@@ -303,7 +334,7 @@ basis_sleutel() {
             backend/src/aimm/application/http.py backend/src/aimm/application/config.py \
             backend/pyproject.toml backend/uv.lock docker/backend.Dockerfile docker/db.Dockerfile \
             docker/db-init.sh docker/eodhd-search.env compose.yaml
-        printf '%s\n' "$1"
+        printf 'basis_documenten=%s\n%s\n' "$basis_documenten" "$1"
         sed -n '/^# basis:begin/,/^# basis:einde/p' "$root/scripts/verify-ahold-keten-live.sh"
     } | sha256sum | cut -c1-16
 }
@@ -378,10 +409,7 @@ if [ "$basis_bron" = warm ]; then
         say "Basisimport koud: teruggezette database, bronbestanden of toetsinvoer wijken af van de koude opbouw"
         must dc down --volumes --remove-orphans
         must dc up -d --wait db
-        EODHD_API_KEY=$eodhd_key
-        CLAUDE_CODE_OAUTH_TOKEN=$claude_token
-        AIMM_AI_PROVIDER=claude
-        export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+        open_toegang
     fi
     rm -f "$scratch/database.sql"
 fi
@@ -461,7 +489,7 @@ counts='SELECT (SELECT count(*) FROM evidence.imports), (SELECT count(*) FROM ev
 db_sql "$counts"
 before=$(cat "$out")
 
-if [ "$basis_bron" = warm ]; then
+if [ "$basis_bron" = warm ] && [ "$basis_documenten" = ja ]; then
     begin "Teruggezet brondocument openen"
     must dc exec -T api python -c '
 import hashlib, json, os, sys, urllib.request
@@ -573,6 +601,9 @@ try:
                                snapshot_id=snapshot_id).run
     with runtime.dossier() as dossier:
         opgelost = dossier.analytics.toon(run.id).opgeloste_invoer
+        company = dossier.securities.get_security(effect).company_id
+        bron = dossier.evidence.snapshot(company, run.snapshot_id)
+    assert all(b.source != "document" for v in bron.values for b in v.sources), bron.id
     overige = opgelost["basislijn"]["overige_nietkas"]
     waarden = opgelost["waarden"]
     assert abs(overige["mediaan"] - Decimal(".00287")) <= Decimal(".0001"), overige

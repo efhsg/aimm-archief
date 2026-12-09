@@ -110,3 +110,16 @@ De regressieproef in `test_bevestiging.py` liep voor beide begrippen vast op de 
 keuze of rij. De proef controleert nu de keuze-ID's en intrekstatus in de bevestigingsrespons,
 met en zonder opgeslagen waarneming, en verifieert dat geen van de keuzes in een nieuw
 snapshot komt. De 31 gerichte tests voor Bevestiging, bronselectie en snapshots slaagden.
+
+De Ahold-proef maakte haar snapshot na automatische documentlezing. Dezelfde
+bronbestanden leverden daardoor bij twee koude uitvoeringen een mediaan van 0,3193%
+of 0,2868% op. De proef voor overige niet-kasposten maakt haar snapshot nu direct
+uit EODHD en ESEF. Ook bij hergebruik komt de basis uit die bronroute, met een eigen
+momentopnamesleutel. De ketenstap controleert de herkomst van het snapshot van de
+opgeslagen proefrun.
+
+Een gerichte proef met nagebootste aanroepen liet op de oude versie vijf Q4-aanroepen
+en de stap voor marktbegrippen zien. De nieuwe versie maakt alleen het gestructureerde
+snapshot en kiest `eersteanalyse`. De aanroepen voor de gewone keten bleven gelijk.
+Een herberekening met de opgeslagen Ahold-leveringen uit EODHD en ESEF gaf mediaan
+0,286817% over 2020–2025 en bedrag 263.926.272,28 bij openingsomzet 92.019.000.000.
