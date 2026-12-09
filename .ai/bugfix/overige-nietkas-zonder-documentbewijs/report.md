@@ -1,8 +1,7 @@
 # Overige niet-kasposten zonder documentbewijs
 
 **Status:** open
-**Doel:** elk aandeel komt weer zonder document en zonder handwerk tot een nieuwe analyse, met een `overige_nietkas`
-die ontvangen rente niet dubbel telt naast de cashrente. GOOGL en Ahold zijn proefgevallen.
+**Doel:** elk aandeel komt weer zonder document en zonder handwerk tot een nieuwe analyse. GOOGL en Ahold zijn proefgevallen.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); permanent, generiek (EU en VS) en robuust, en
 [automatisch tot analyse](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron). Alleen gestructureerde
 posten die elke bron levert; geen nieuwe bron, geen opschoonregel, geen UI-wijziging. Bestaand mechanisme:
@@ -27,8 +26,8 @@ zonder die documentposten.
 
 1. **Residu op gerapporteerde winst.** r = (operationele_kasstroom − mutatie_werkkapitaal − aandelengebaseerde_beloning
    − afschrijvingen_amortisatie − betaalde_rente_buiten_cfo − leaserente in leasebetalingen − NI) / netto_omzet, met
-   NI = resultaat_voor_belasting − belastinglast. Ontvangen rente zit in CFO en in NI en valt weg voor zover ontvangen en
-   toegerekende rente gelijk zijn; de projectie telt haar via `cashrentevoet` (besluit Erwin bij specreview 398). Een boekjaar telt met alle posten, positieve omzet en
+   NI = resultaat_voor_belasting − belastinglast. Bij gelijke rentebedragen in CFO en NI telt rente alleen via
+   `cashrentevoet`. Een boekjaar telt met alle posten, positieve omzet en
    0 ≤ belastinglast ≤ resultaat_voor_belasting. `bedrijfsresultaat_ifrs` en `rentelasten_totaal` vallen uit de
    residuposten. Basislijn = mediaan(r) × `opening.omzet`, zoals nu. De `regel`-tekst volgt.
 2. **Geen documentpoort.** `ontvangen_rente_in_cfo` en `belastinggrondslag_cfo_bevestigd` verdwijnen uit
@@ -58,8 +57,7 @@ zonder die documentposten.
 
 ## Buiten deze opdracht
 
-- Verschil tussen ontvangen rente in CFO en toegerekende rente in de winst: het blijft in het residu en werkt via de
-  mediaan door naast de cashrente. Meestal een klein timingverschil; geen aansluitingseis per boekjaar.
+- Verschillen tussen ontvangen rente in CFO en rentebaten in de winst blijven een open punt.
 - Niet-operationele boekwinsten (GOOGL 2025: koerswinsten op deelnemingen) komen in het residu van hun jaar; de
   mediaan dempt één uitschieter.
 - IFRS-bedrijven die ontvangen rente onder investeringen boeken: het residu mist die rente (begrensd tot de
