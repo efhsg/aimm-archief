@@ -786,7 +786,7 @@ def basislijnproef() -> tuple[Omgeving, Document]:
     ("openingsveld", "renteveld"),
     [("cash", "cashrentevoet"), ("bruto_schuld", "schuldrentevoet")],
 )
-def test_nulopening_houdt_rentevoet_analistinvoer_in_eerste_beurt(
+def test_nulopening_laat_rentevoet_op_boekjaar_en_eigen_waarde_staan(
     openingsveld: str, renteveld: str
 ) -> None:
     env, data = basislijnproef()
@@ -806,16 +806,14 @@ def test_nulopening_houdt_rentevoet_analistinvoer_in_eerste_beurt(
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     assert len(env.vragen) == len(env.runs) == 1
     prompt = env.vragen[0]
-    assert "voorbeelden op basis van de snapshotopening" in prompt
-    assert "Beoordeel in dezezelfde beurt per rentevoet" in prompt
-    assert f"Bij opening.{openingsveld} = 0" in prompt
-    assert f"niet gedefinieerd: {renteveld} blijft analistinvoer" in prompt
+    assert "los van je runopening" in prompt
     context = lees_document(prompt.split("\n", 1)[1])
     voorbeeld = cast(Document, cast(Document, context["basislijn"])[renteveld])
-    assert Decimal(str(voorbeeld["waarde"])) > 0  # Snapshotopening is wel positief.
+    assert Decimal(str(voorbeeld["waarde"])) > 0
     run = env.runs[0]
+    # De nulopening raakt de boekjaarnoemer niet (AF-08); de eigen waarde gaat vóór.
     werkelijk = cast(Document, cast(Document, run.opgeloste_invoer["basislijn"])[renteveld])
-    assert "waarde" not in werkelijk and werkelijk["reden"] == "De noemer is niet positief."
+    assert werkelijk["waarde"] == Decimal(str(voorbeeld["waarde"]))
     for scenario in cast(
         list[Document], cast(Document, run.opgeloste_invoer["waarden"])["scenarios"]
     ):
@@ -906,7 +904,7 @@ def test_basislijn_van_eerste_analyse_naar_nieuwer_snapshot() -> None:
     basis = cast(Document, context["basislijn"])
     assert (
         cast(Document, basis["schuldrentevoet"])["regel"]
-        == "rentelasten_totaal / opening.bruto_schuld"
+        == "rentelasten_totaal / bruto_schuld_totaal"
     )
     assert cast(Document, basis["schuldrentevoet"])["boekjaar"] == "2025"
     oud = env.runs[0]

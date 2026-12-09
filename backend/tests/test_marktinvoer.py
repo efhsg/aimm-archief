@@ -96,6 +96,33 @@ def test_vier_bronwaarden_en_vijf_traceerbare_beta_invoeren() -> None:
         assert veld.peildatum.dag == dag
 
 
+@pytest.mark.parametrize("kwartaal", [True, False])
+def test_beta_gebruikt_schuld_van_de_openingsbalans(kwartaal: bool) -> None:
+    """AF-08: de kwartaalschuld bij een kwartaalopening, anders het boekjaareinde."""
+    bron = snapshot()
+    dag = date(2026, 9, 30)
+    if kwartaal:
+        posten = (
+            ("liquide_middelen", "5"),
+            ("bruto_schuld_totaal", "130"),
+            ("voorraden", "1"),
+            ("handelsvorderingen", "1"),
+            ("schulden_aan_leveranciers", "1"),
+        )
+        bron = replace(
+            bron,
+            waarden=bron.waarden
+            + tuple(
+                replace(getal(b, w, P, "EUR"), eenheid="bedrag", handelsdatum=dag)
+                for b, w in posten
+            ),
+        )
+    markt, _ = markt_uit_snapshot(bron)
+    schuld, balansdatum = (D(130), dag) if kwartaal else (D(65), EINDE)
+    assert markt.beta.waarde == herlever_beta(D(".70"), D(".258"), schuld, D(10), D(10))
+    assert f"op de balansdatum {balansdatum}" in markt.beta.bron
+
+
 def test_indexrendement_afgeleid_zonder_opgeslagen_waarde() -> None:
     bron = snapshot()
     zonder_index = replace(

@@ -215,7 +215,13 @@ def _jaarmaatstaven(waarden: dict[str, Decimal], vorige: dict[str, Decimal] | No
     ebitda = ebit + afschrijving if ebit is not None and afschrijving is not None else None
     schuld = waarden.get("bruto_schuld_totaal")
     cash = waarden.get("liquide_middelen")
-    nettoschuld = schuld - cash if schuld is not None and cash is not None else None
+    beleggingen = waarden.get("kortlopende_beleggingen")
+    # AF-10: dezelfde nettoschuld als ev_correctie, zonder minderheidsbelangen.
+    nettoschuld = (
+        schuld - cash - beleggingen
+        if schuld is not None and cash is not None and beleggingen is not None
+        else None
+    )
     if vorige is None:
         omzetgroei = niet_van_toepassing("Geen direct voorafgaand boekjaar.")
     else:
@@ -254,7 +260,8 @@ def _jaarmaatstaven(waarden: dict[str, Decimal], vorige: dict[str, Decimal] | No
             _quotient(
                 nettoschuld,
                 ebitda,
-                "Bruto schuld totaal, liquide middelen of EBITDA ontbreekt.",
+                "Bruto schuld totaal, liquide middelen, kortlopende beleggingen of EBITDA "
+                "ontbreekt.",
                 "EBITDA is niet positief.",
             )
         ),

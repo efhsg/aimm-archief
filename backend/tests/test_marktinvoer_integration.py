@@ -34,9 +34,10 @@ def test_cli_bewaart_markt_herhaalt_en_herlaadt_voor_opvolger(  # noqa: PLR0915 
     effect = security(runtime, AHOLD, "MARKT", "EUR")
     _calendar(runtime, effect)
     gegevens = fundamentals_payload(["2025-12-31"], ["2026-09-30"])
-    gegevens["Financials"]["Balance_Sheet"]["yearly"]["2025-12-31"]["shortLongTermDebtTotal"] = (
-        "8021000"
-    )
+    # AF-08: bij een kwartaalopening herlevert de bèta met de kwartaalschuld.
+    balans = gegevens["Financials"]["Balance_Sheet"]
+    for soort, dag in (("yearly", "2025-12-31"), ("quarterly", "2026-09-30")):
+        balans[soort][dag]["shortLongTermDebtTotal"] = "8021000"
     for reeks in gegevens["outstandingShares"].values():
         for rij in reeks.values():
             rij["shares"] = 1000000

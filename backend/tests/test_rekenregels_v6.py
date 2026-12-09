@@ -70,17 +70,18 @@ def test_nettoschuld_ebitda_op_balansdatum() -> None:
     posten = {
         "bruto_schuld_totaal": 500,
         "liquide_middelen": 100,
+        "kortlopende_beleggingen": 40,
         "afschrijvingen_amortisatie": 50,
     }
+    reden = "Bruto schuld totaal, liquide middelen, kortlopende beleggingen of EBITDA ontbreekt."
     (goed,) = _maatstaven(_jaar(2025, bedrijfsresultaat_ifrs=150, **posten))
-    _waarde(goed["nettoschuld_ebitda"], "2")  # (500 - 100) / (150 + 50)
+    _waarde(goed["nettoschuld_ebitda"], "1.8")  # AF-10: (500 - 100 - 40) / (150 + 50)
     (negatief,) = _maatstaven(_jaar(2025, bedrijfsresultaat_ifrs=-60, **posten))
     _status(negatief["nettoschuld_ebitda"], "EBITDA is niet positief.")
-    del posten["bruto_schuld_totaal"]
-    (zonder,) = _maatstaven(_jaar(2025, bedrijfsresultaat_ifrs=150, **posten))
-    _status(
-        zonder["nettoschuld_ebitda"], "Bruto schuld totaal, liquide middelen of EBITDA ontbreekt."
-    )
+    for post in ("bruto_schuld_totaal", "kortlopende_beleggingen"):
+        deel = {k: v for k, v in posten.items() if k != post}
+        (zonder,) = _maatstaven(_jaar(2025, bedrijfsresultaat_ifrs=150, **deel))
+        _status(zonder["nettoschuld_ebitda"], reden)
 
 
 def test_kasrendement_j1_is_fcfe_van_basis_op_beurswaarde() -> None:
