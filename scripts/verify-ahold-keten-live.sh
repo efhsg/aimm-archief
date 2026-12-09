@@ -2414,20 +2414,23 @@ finally:
 
 stap_uitkering() {
     begin "Ahold-run met uitgifte, centrale zone KOPEN en twee gevoeligheden"
-    # Alleen voor de rapportproef: stel een deel van de investeringen in Negatief uit.
-    # Zo blijft in dit scenario ruimte boven de bestaande kasbuffer en is FCFE op H positief.
+    # Alleen voor de rapportproef: stel in Negatief, Bescheiden tegenvaller en Basis een deel
+    # van de investeringen uit. Zo blijft elk jaar ruimte boven de bestaande kasbuffer, is de
+    # koopgrens niet geblokkeerd en is FCFE op H positief.
     python3 - "$aannames" <<'PY' >"$scratch/rapportproef-aannames.json"
 import json, sys
 
 with open(sys.argv[1]) as bestand:
     aannames = json.load(bestand)
-negatief = next(s for s in aannames["scenarios"] if s["rol"] == "negatief")
-for jaar in negatief["jaren"][1:]:
-    jaar["capexratio"] = {
-        "waarde": ".035",
-        "reden": "Proefinvoer Ahold-rapport: vanaf jaar 2 wordt in Negatief één procentpunt "
-                 "van de omzet aan investeringen uitgesteld, met behoud van de kasbuffer.",
-    }
+for scenario in aannames["scenarios"]:
+    if scenario["rol"] not in ("negatief", "bescheiden tegenvaller", "basis"):
+        continue
+    for jaar in scenario["jaren"]:
+        jaar["capexratio"] = {
+            "waarde": ".03",
+            "reden": "Proefinvoer Ahold-rapport: elk jaar gaat een deel van de investeringen "
+                     "uit, zodat de kasbuffer in elk jaar blijft staan.",
+        }
 print(json.dumps(aannames))
 PY
     rapportproef_model "$scratch/rapportproef-aannames.json" "$scratch/rapportproef-economisch.json"
@@ -2492,21 +2495,21 @@ def binnen(a, b):
 # AF-11: P0 maal de aandelen bij P0 uit het snapshot, op de koersdatum van P0.
 assert binnen(beurswaarde, p0 * aandelen), (beurswaarde, p0, aandelen)
 assert (markt["status"], markt["peildatum"]) == ("bruikbaar", koersdatum), markt
-# Elke component draagt de bewezen beschikbaarheid uit het snapshot, uiterlijk op de
-# koersdatum: het dividend die van betaald dividend, bruto inkoop en uitgifte die van de
-# ESEF-rapportage die de bruto aankoop eigen aandelen afzonderlijk tagt.
-for naam in ("dividend", "inkoop", "uitgifte"):
+# Dividend en bruto inkoop dragen de bewezen beschikbaarheid uit het snapshot, uiterlijk op
+# de koersdatum: betaald dividend en de ESEF-rapportage die de bruto aankoop eigen aandelen
+# afzonderlijk tagt. Uitgifte heeft geen snapshotpost met de geleverde aandelen en hun koers
+# (A.13): zij blijft ongedateerd, en daarmee het totaal niet van toepassing.
+for naam in ("dividend", "inkoop"):
     rij = uitkering[naam]
     assert rij["status"] == "bruikbaar" and rij["peildatum"] <= koersdatum, (naam, rij, koersdatum)
+uitgifte = uitkering["uitgifte"]
+assert uitgifte["status"] == "niet van toepassing" and "peildatum" not in uitgifte, uitgifte
 dividend = uitkering["dividend"]
 assert binnen(Decimal(dividend["waarde"]), Decimal("1.17") / p0), dividend
-assert Decimal(uitkering["uitgifte"]["bedrag"]) == 75, uitkering["uitgifte"]
-verwacht = Decimal("1.17") / p0 + (Decimal(1000) - Decimal("2.5") * 30) / beurswaarde
+inkoop = uitkering["inkoop"]
+assert binnen(Decimal(inkoop["waarde"]), Decimal(1000) / beurswaarde), inkoop
 totaal = uitkering["totaal"]
-assert totaal["status"] == "bruikbaar", totaal
-waarde = Decimal(totaal["waarde"])
-assert binnen(waarde, verwacht), (totaal, verwacht)
-assert (totaal["periode"], totaal["grondslag"]) == ("2025", "gerealiseerd"), totaal
+assert totaal["status"] == "niet van toepassing" and totaal["waarde"] is None, totaal
 print("REKENVERSIE", analyse["rekenversie"], "BEURSWAARDE P0 x aandelen bij P0", p0, "x", aandelen,
       "=", beurswaarde, "op", koersdatum)
 print("DIVIDENDRENDEMENT boekjaar 2025", dividend["waarde"], "bron beschikbaar op",
@@ -2529,8 +2532,9 @@ assert voorbehoud["wijzigingen"] == {
 assert voorbehoud["irr"] == analyse["samenvatting"]["irr"], voorbehoud
 for rij in (houden, voorbehoud):
     print(rij["naam"], "IRR", rij["irr"], "modelzone", rij["modelzone"])
-scherm = (waarde * 100).quantize(Decimal(".01"), ROUND_HALF_UP)
-print("Netto uitkeringsrendement", waarde, "op het scherm", str(scherm).replace(".", ",") + "%")
+scherm = (Decimal(dividend["waarde"]) * 100).quantize(Decimal(".01"), ROUND_HALF_UP)
+print("Netto uitkeringsrendement niet van toepassing:", totaal["redenen"],
+      "dividendrendement op het scherm", str(scherm).replace(".", ",") + "%")
 PY
     must python3 "$scratch/uitkering-controle.py" "$scratch/uitkering-run.json"
     expect "Netto uitkeringsrendement"
@@ -2991,7 +2995,8 @@ for tekst in ("feit", "model", "oordeel", "ADVIES · O Houden",
               "Modelzone KOPEN (M) · these (O): Proef: houden; de publicatie van 24 november "
               "meldt aanhoudende prijsdruk.",
               euro(s["p0"]), euro(s["koopgrens"]["waarde"]), pct(s["irr"]["waarde"]),
-              "Terug aan aandeelhouders", pct(analyse["uitkeringsrendement"]["totaal"]["waarde"])):
+              "Terug aan aandeelhouders",
+              *([pct(t)] if (t := analyse["uitkeringsrendement"]["totaal"]["waarde"]) else [])):
     assert tekst in p1, ("p. 1", tekst)
 assert dag(oud_advies) not in p1, ("p. 1 toont het oudere advies", dag(oud_advies))
 # P. 3: een werkelijk omslagpunt dat alleen de modelzone benoemt.

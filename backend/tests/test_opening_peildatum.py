@@ -884,8 +884,8 @@ def test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot(
     """AF-11: snapshot op T, P0 op T-1. De bewezen beschikbaarheid van betaald dividend
     vervangt agentdatum T, ook naast een ongedateerde jaarultimostand. Bruto inkoop krijgt
     die datum alleen van een bron die de bruto aankoop afzonderlijk tagt, nooit van een
-    netto post. De beurswaarde is P0 maal de aandelen bij P0 (10 x 10), niet de
-    jaarultimostand (9)."""
+    netto post; uitgifte nooit van die bron. De beurswaarde is P0 maal de aandelen bij P0
+    (10 x 10), niet de jaarultimostand (9)."""
 
     def jaarwaarde(
         begrip: str, bedrag: str, dag: date | None, pad: str = "", **plaats: object
@@ -928,11 +928,18 @@ def test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot(
         "peildatum": P.isoformat(),
     }
     inkoop = {**dividend, "bedrag": 60}
-    invoer["uitkeringen"] = {"waarde": {"dividend": dividend, "inkoop": inkoop}, "reden": "Proef"}
+    uitgifte = {**dividend, "bedrag": 10}
+    invoer["uitkeringen"] = {
+        "waarde": {"dividend": dividend, "inkoop": inkoop, "uitgifte": uitgifte},
+        "reden": "Proef",
+    }
     rekeninvoer, opgelost = los_op(invoer, bron, PROFIEL)
     uitkering = cast(Document, bereken_run(rekeninvoer, opgelost)["uitkeringsrendement"])
     uitkomst = cast(Document, uitkering["dividend"])
     assert cast(Document, uitkering["beurswaarde"])["waarde"] == D(100)
+    # Uitgifte krijgt nooit de datum van de bruto-inkoopbron.
+    geleverd = cast(Document, uitkering["uitgifte"])
+    assert geleverd["status"] == "niet van toepassing" and "peildatum" not in geleverd
     bruto = cast(Document, uitkering["inkoop"])
     if reden is None and inkooppad == _BRUTO:
         assert (bruto["status"], bruto["peildatum"]) == ("bruikbaar", "2026-11-27")

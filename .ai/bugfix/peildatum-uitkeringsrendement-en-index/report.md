@@ -208,3 +208,47 @@ te staven, dus het totaal kan bruikbaar worden.
 **Uitgevoerd in deze ronde:** ruff, mypy, lint-imports, `verify-select.sh --check` en 532
 geselecteerde unit-tests slagen. De integratietests en de ketenproef heb ik hier niet
 gedraaid, want er is geen testdatabase.
+
+### Herstelronde 3 (R3-F1, R3-F2)
+
+**R3-F1** (regel: de ketenproef bewijst de uitkeringsrun en mag niet eerder breken op haar
+eigen proefinvoer).
+- *Oorzaak:* stap 13 rekende met de proefinvoer die alleen in Negatief vanaf jaar 2
+  investeringen uitstelde. Bescheiden tegenvaller, Basis en jaar 1 van Negatief bleven onder
+  de kasbuffer van € 2,5 mrd. De koopgrens was daardoor geblokkeerd (buffertekort van
+  € 242.756.138 in jaar 1) nog vóór de uitkeringsrun.
+- *Wijziging:* `stap_uitkering` in `scripts/verify-ahold-keten-live.sh` zet in Negatief,
+  Bescheiden tegenvaller en Basis in elk jaar een capexratio van 3% (proefinvoer met reden).
+- *Bewijs:* een lokale herrekening met de opgeloste invoer uit het opgeslagen log
+  (`artifacts/verify-ahold-keten-live-20261209T204754Z.log`) gaf:
+  - bij 3,5%: koopgrens geblokkeerd en IRR conditioneel (buffertekorten);
+  - bij 3%, 2,5% en 2%: koopgrens en IRR bruikbaar, zonder redenen.
+  De ketenproef zelf heb ik niet gedraaid.
+
+**R3-F2** (regel A.13: uitgifte is pas bruikbaar met tijdig bewijs van de geleverde
+aandelen en hun koers op de leveringsdatum).
+- *Oorzaak:* `_UITKERINGSPOSTEN` dateerde uitgifte met dezelfde bruto aankooptag als
+  inkoop. Die bron bewijst het bedrag van de inkoop, niet de geleverde aandelen en hun koers.
+- *Wijziging:* uitgifte staat niet meer in `_UITKERINGSPOSTEN`. Er is geen snapshotpost die
+  A.13 bewijst, dus uitgifte blijft ongedateerd en "niet van toepassing". Daarmee is ook het
+  totaal "niet van toepassing". Dividend en bruto inkoop blijven gedateerd zoals in ronde 2.
+  De ketenproef verwacht nu:
+  - dividend en inkoop bruikbaar, met een datum uiterlijk op de koersdatum;
+  - uitgifte zonder datum en "niet van toepassing";
+  - het totaal "niet van toepassing".
+  De voorpaginacontrole eist het totaalpercentage alleen als er een totaal is.
+- *Bewijs:* `test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot` geeft
+  elk geval een uitgifte. Ook op het ESEF-pad met de bruto aankooptag op T−1 blijft die
+  uitgifte zonder datum en "niet van toepassing". Vóór deze wijziging kreeg zij daar T−1.
+
+**Conflict voor de eigenaar.** R2-F1 vraagt een bruikbaar totaal met € 75 uitgifte in de
+ketenproef. R3-F2 verbiedt een uitgiftedatum zonder A.13-bewijs. Het snapshot heeft geen
+post met de geleverde aandelen en hun koers. Beide regels kunnen dus niet tegelijk gelden.
+- *Eenvoudigste regel (nu gebouwd):* het totaal blijft "niet van toepassing" tot uitgifte
+  een eigen bewezen snapshotpost heeft; dividend en inkoop tonen wel hun rendement.
+- *Alternatief:* uitgifte dateren met de jaarrapportage die de bruto aankoop tagt. Dat
+  maakt het totaal weer bruikbaar, maar dan geldt R3-F2 niet.
+
+**Uitgevoerd in deze ronde:** ruff, mypy, lint-imports, `bash -n` op de ketenproef,
+`verify-select.sh --check` en 532 geselecteerde unit-tests slagen. De integratietests en
+de ketenproef heb ik hier niet gedraaid.

@@ -715,14 +715,13 @@ def _los_ev_posten_op(
 
 
 # De snapshotpost die een jaaruitkering staaft, met het deel van de vindplaats dat een bron
-# moet noemen. Bruto inkoop en uitgifte staaft alleen een rapportage die de bruto aankoop
-# eigen aandelen afzonderlijk tagt (ESEF: aankoop min de getagde uitgifte; een niet-getagde
-# uitgifte is daar bewezen nul). Een netto post zonder die tag (EODHD) staaft ze niet.
+# moet noemen. Bruto inkoop staaft alleen een rapportage die de bruto aankoop eigen aandelen
+# afzonderlijk tagt; een netto post zonder die tag (EODHD) staaft haar niet. Uitgifte heeft
+# geen snapshotpost met de geleverde aandelen en hun koers (A.13) en blijft ongedateerd.
 _BRUTO_INKOOP = "PaymentsToAcquireOrRedeemEntitysShares"
 _UITKERINGSPOSTEN = {
     "dividend": ("betaald_dividend", ""),
     "inkoop": ("inkoop_eigen_aandelen", _BRUTO_INKOOP),
-    "uitgifte": ("inkoop_eigen_aandelen", _BRUTO_INKOOP),
 }
 
 
