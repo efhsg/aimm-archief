@@ -1,7 +1,13 @@
 # Aanbeveling op doel
 
 **Status:** open
-**Review:** specreview 293 ronde 1 (0 Hoog, 1 Midden, 4 Laag) verwerkt.
+**Review:** specreview 293 ronde 1 (0 Hoog, 1 Midden, 4 Laag) verwerkt; methodebron toegevoegd na audit fundament (AF-02, AF-07).
+**Methode met bron:** bedrijfskwaliteit blijkt uit rendement op geïnvesteerd kapitaal (NOPAT / geïnvesteerd
+kapitaal), marges, kasconversie en vrije kasstroom per aandeel, beoordeeld over de cyclus (McKinsey & Company,
+Koller e.a., *Valuation*, de hoofdstukken over waardecreatie en ROIC; Aswath Damodaran, *Return on Capital (ROC),
+Return on Invested Capital (ROIC) and Return on Equity (ROE): Measurement and Determinants*, 2007). Het geïnvesteerd
+kapitaal volgt de financieringsbenadering: eigen vermogen plus minderheidsbelangen plus nettoschuld inclusief
+leases, consistent met EBIT na leaseafschrijving.
 **Doel:** de aanbeveling beantwoordt twee vragen voor elk aandeel: is dit een goed bedrijf, en is de prijs goed. Zij
 krijgt daarvoor de kwaliteitsmaatstaven uit het snapshot en een doel, in plaats van regels die het oordeel tot één
 kasstroomvergelijking versmallen.
@@ -43,20 +49,19 @@ aandeel komen niet voor. Bij Apple en Ahold had het kwaliteitsoordeel dezelfde v
      hoogste EBIT-marge, het aantal jaren met omzetdaling en de grootste omzetdaling van een eerdere top tot een
      later jaar. Zo tonen de cijfers zelf of een bedrijf stabiel of cyclisch is, zonder typelabel.
    Een ontbrekende invoer, een noemer ≤ 0 of minder dan drie boekjaren geeft een maat met reden. `eigen_vermogen`
-   komt als niet-verplichte regel (`laatste_jaareinde`) in de leesdeclaratie; de andere begrippen staan er al. Geen
+   komt als niet-verplichte regel (`alle_jaareinden`) in de leesdeclaratie; de andere begrippen staan er al. Geen
    begrip wordt verplicht.
 2. **Prompt.** `M.kwaliteit` is een selectie uit `run.uitvoer.historie`: de jaarmaatstaven, het rendement op kapitaal
    en de cyclus. Vervallen: de passage "Zet bij een eenmalige gebeurtenis … als die er is." en de passage "Elk van
-   deze drie velden … beweer geen ongedragen herstel.". In de plaats: "Kwaliteitsoordeel: is dit een goed bedrijf?
-   Onderbouw met M.kwaliteit en de ontwikkeling over de jaren; schommelen marge of omzet, beoordeel kwaliteit en prijs
+   deze drie velden … en ga door.". In de plaats: "Kwaliteitsoordeel: is dit een goed bedrijf?
+   Onderbouw met M.kwaliteit en vergelijkbare jaarcijfers; schommelen marge of omzet, beoordeel kwaliteit en prijs
    door de cyclus heen en niet op het laatste jaar, en noem hoeveel jaren de reeks dekt. Kans en Risico: wat kan het
    rendement verbeteren of schaden, met de passages; geef elk veld een eigen argument. Weeg een gebeurtenis zo nodig
    af tegen M.kasbrugtoets.gerealiseerd." Blijven: de zin over de maatstaf van het passagebedrag ("Noem de maatstaf
    … een jaarlijkse last."), vorm, bronnen, eenheden, "Verzin geen getal.", afwijking met bron en "KOPEN alleen bij
    q gehaald".
 3. **Wat Erwin ziet.** Na een nieuw advies noemt Kwaliteit in Analyse en rapport een kwaliteitsmaatstaf met haar getal
-   en ontwikkeling (bij ASML bijvoorbeeld het rendement op kapitaal of de marge), en geven Kans en Risico elk een
-   eigen argument.
+   en ontwikkeling (bij ASML de marge), en geven Kans en Risico elk een eigen argument.
 
 ## Acceptatie
 
@@ -91,3 +96,4 @@ aandeel komen niet voor. Bij Apple en Ahold had het kwaliteitsoordeel dezelfde v
   Micron); een typelabel per aandeel.
 - Klantvooruitbetalingen en omzet naar regio of klant als begrip (eigen opdracht na M3 van de controle); de
   eindmultiple per scenario (spec 56); capex en stelsel (spec 55); de maatstaven op het scherm tonen.
+- Vrije kasstroom per aandeel vergelijken over een splitsing heen.
