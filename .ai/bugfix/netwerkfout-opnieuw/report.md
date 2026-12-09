@@ -31,8 +31,9 @@ PromptManager had die nacht een tijdelijke DNS-fout ("Temporary failure in name 
 
 1. **Eén herhaling op de transportgrens.** `urllib_transport` en `_sec_json` herhalen na 2 s bij een transportfout
    vóór het antwoord of bij aantoonbare afbreking na een successtatus. HTTP-foutstatus, overschreden groottelimiet
-   en volledig ontvangen ongeldige inhoud sluiten herhaling uit. De einduitkomst past binnen de bestaande
-   wachttijd. `request_count` telt elke poging.
+   en volledig ontvangen ongeldige inhoud sluiten herhaling uit. Bij twee EODHD-time-outs toont Inrichten binnen
+   120 s de foutmelding. SEC en ESEF houden hun time-outs. Geen achtergrondthreads of deadlines binnen een
+   poging. `request_count` telt elke poging.
 2. **Melding met de soort oorzaak.** Bij definitief falen noemt de bestaande melding de foutsoort (zoals
    `URLError: gaierror`, `TimeoutError`, `ConnectionResetError`) zonder ruwe fouttekst. Ook de bestaande 503-route
    voor het ESEF-register geeft die door aan Inrichten.
