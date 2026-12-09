@@ -95,3 +95,30 @@ bron, ook met `interestIncome` inclusief herwaardering (GOOGL) en een schuldtota
 - Telt het 10-K-totaal en wijkt EODHD af, dan leidt `with_gross_debt` geen
   `bruto_schuld_zonder_leases` meer af (die afleiding vraagt een EODHD-totaal); dat begrip leest
   de analyse niet.
+
+### Herstel R1-F1
+
+**Geschonden regel.** "De som vereist getagde leningen … Bij onvoldoende bewijs voor dekking
+… blijft EODHD tellen met melding." `_sec_debt_total` nam `LongTermDebt` altijd als volledig
+leningentotaal. Tesla 2025 tagt daar alleen het langlopende deel (6.584 mln) en het
+kortlopende deel apart als `DebtCurrent` (1.569 mln), zonder `LongTermDebtCurrent`/`Noncurrent`;
+de som werd 13.150 in plaats van 14.719 mln (SEC companyfacts, opgehaald 9 december 2026).
+
+**Wijziging.** `evidence/normalization.py`: de leningen staan in `_sec_loans`. `LongTermDebt`
+telt als subtotaal alleen als `LongTermDebtCurrent` + `LongTermDebtNoncurrent` het precies
+optellen, of als op die balansdatum geen kortlopend deel (`LongTermDebtCurrent` of
+`DebtCurrent`) getagd is. Anders tellen beide onderdelen; ontbreken die, dan geen SEC-som en
+de melding "leningen niet aantoonbaar inclusief kortlopend deel". Een getagde `DebtCurrent`
+moet gelijk zijn aan het getelde kortlopende deel (`LongTermDebtCurrent` plus commercial paper
+of kortlopende leningen), anders ook geen SEC-som. AAPL 2026 blijft 94.479 mln
+(78.114 = 9.906 + 68.208; geen `DebtCurrent`). Gevolg voor de eerdere bevinding over GOOGL
+2025: `LongTermDebt` 49.085 wijkt af van de onderdelen 48.543, dus tellen nu de onderdelen
+van de balans.
+
+**Bewijs.** `tests/test_bruto_schuld.py::test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd`
+kreeg het geval `kortlopend-ongedekt` (Tesla-tags): geen SEC-waarde, EODHD `leidend` met de
+reden in de melding. Zonder de wijziging gaf de normalisatie 13.150 mln als SEC-som.
+Waargenomen: `pytest tests/test_bruto_schuld.py tests/test_sec_feiten.py` 33 geslaagd.
+
+**Niet in deze stap.** R1-F2 (Meta 2023/2024: de som komt uit de volgende 10-K in plaats van
+de eigen 10-K) is niet blokkerend en niet aangepakt.

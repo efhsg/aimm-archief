@@ -594,10 +594,10 @@ _SEC_MAPPINGS = (
     TaxonomyMapping("rentebaten", ("InterestIncomeOther", "InvestmentIncomeInterest"), "stroom"),
 )
 
-# Bruto schuld inclusief leases op de 10-K-balans (AF-14): per post het subtotaal, anders beide
-# onderdelen. Een leasepost telt als nul als de 10-K geen tag met dat voorvoegsel heeft.
+# Bruto schuld inclusief leases op de 10-K-balans (AF-14): per leasepost het subtotaal, anders
+# beide onderdelen. Een leasepost telt als nul als de 10-K geen tag met dat voorvoegsel heeft.
+# De leningen volgen `_sec_loans`.
 _SEC_DEBT_PARTS = (
-    ("LongTermDebt", ("LongTermDebtCurrent", "LongTermDebtNoncurrent"), None),
     (
         "OperatingLeaseLiability",
         ("OperatingLeaseLiabilityCurrent", "OperatingLeaseLiabilityNoncurrent"),
@@ -925,22 +925,56 @@ def _sec_debt_total(
     day = max(f.end for f in rows)
     amounts = {f.tag: f.value for f in rows if f.end == day and f.value is not None}
     tags = {f.tag for f in facts}
-    parts: list[tuple[str, Decimal]] = []
+    loans = _sec_loans(amounts, day)
+    if isinstance(loans, str):
+        return loans
+    parts = loans
     for total, pieces, lease in _SEC_DEBT_PARTS:
         if total in amounts:
             parts.append((f"us-gaap:{total}", amounts[total]))
         elif all(piece in amounts for piece in pieces):
             parts.extend((f"us-gaap:{piece}", amounts[piece]) for piece in pieces)
-        elif lease is not None and not any(tag.startswith(lease) for tag in tags):
+        elif not any(tag.startswith(lease) for tag in tags):
             parts.append((f"geen tag voor {lease} in de 10-K", Decimal(0)))
         else:
             return f"us-gaap:{total} of {' + '.join(pieces)} ontbreekt op {day}"
+    shown = " + ".join(f"{name} {amount}" for name, amount in parts)
+    return sum((amount for _, amount in parts), Decimal(0)), f"10-K {accession} · {shown} · {day}"
+
+
+def _sec_loans(amounts: Mapping[str, Decimal], day: date) -> list[tuple[str, Decimal]] | str:
+    """Lang- en kortlopende leningen, elk één keer; anders de reden. `LongTermDebt` telt als
+    subtotaal als de onderdelen het precies optellen of als geen kortlopend deel getagd is;
+    anders tellen beide onderdelen. Een getagde `DebtCurrent` moet aansluiten op het getelde
+    kortlopende deel."""
+    total = amounts.get("LongTermDebt")
+    current = amounts.get("LongTermDebtCurrent")
+    noncurrent = amounts.get("LongTermDebtNoncurrent")
+    pieces = None if current is None or noncurrent is None else current + noncurrent
+    loans: list[tuple[str, Decimal]]
+    if total is not None and (
+        total == pieces or (current is None and "DebtCurrent" not in amounts)
+    ):
+        loans = [("us-gaap:LongTermDebt", total)]
+    elif current is not None and noncurrent is not None:
+        loans = [
+            ("us-gaap:LongTermDebtCurrent", current),
+            ("us-gaap:LongTermDebtNoncurrent", noncurrent),
+        ]
+    else:
+        return f"leningen niet aantoonbaar inclusief kortlopend deel op {day}"
     short = [(tag, amounts[tag]) for tag in _SEC_SHORT_DEBT if tag in amounts]
     if len(short) == len(_SEC_SHORT_DEBT) and short[0][1] != short[1][1]:
         return f"{' en '.join(_SEC_SHORT_DEBT)} zijn niet aantoonbaar afzonderlijk"
-    parts.extend((f"us-gaap:{tag}", amount) for tag, amount in short[:1])
-    shown = " + ".join(f"{name} {amount}" for name, amount in parts)
-    return sum((amount for _, amount in parts), Decimal(0)), f"10-K {accession} · {shown} · {day}"
+    loans.extend((f"us-gaap:{tag}", amount) for tag, amount in short[:1])
+    counted = (current or Decimal(0)) + sum((amount for _, amount in short[:1]), Decimal(0))
+    debt_current = amounts.get("DebtCurrent")
+    if debt_current is not None and debt_current != counted:
+        return (
+            f"us-gaap:DebtCurrent {debt_current} sluit niet aan op het getelde kortlopende "
+            f"deel {counted} op {day}"
+        )
+    return loans
 
 
 def _sec_balance_closes(fact: _SecFact, stocks: Mapping[str, list[_SecFact]]) -> bool:

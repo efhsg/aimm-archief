@@ -216,8 +216,11 @@ _US = FiscalPeriod("boekjaar", "2026", date(2025, 9, 28), date(2026, 9, 26), "EO
         ({k: v for k, v in _APPLE.items() if k != "FinanceLeaseLiability"}, 93_023),
         ({k: v for k, v in _APPLE.items() if k != "FinanceLeaseLiability"}
          | {"FinanceLeaseLiabilityCurrent": 700}, None),
+        # Tesla 2025: `LongTermDebt` 6.584 is alleen langlopend, `DebtCurrent` 1.569 apart.
+        ({"LongTermDebt": 6_584, "DebtCurrent": 1_569, "OperatingLeaseLiability": 6_343,
+          "FinanceLeaseLiability": 223}, None),
     ],
-    ids=["overlap", "lease-afwezig", "lease-onvolledig"],
+    ids=["overlap", "lease-afwezig", "lease-onvolledig", "kortlopend-ongedekt"],
 )  # fmt: skip
 def test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd(
     tags: dict[str, int], expected: int | None
@@ -251,10 +254,14 @@ def test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd(
     assert found.status == "leidend"
     if expected is None:
         assert not sec and found.values == (eodhd,)
+        reason = (
+            "leningen niet aantoonbaar inclusief kortlopend deel"
+            if "DebtCurrent" in tags
+            else "us-gaap:FinanceLeaseLiability of FinanceLeaseLiabilityCurrent + "
+            "FinanceLeaseLiabilityNoncurrent ontbreekt"
+        )
         assert found.notice == (
-            "10-K A26 geeft geen bruto schuld inclusief leases: us-gaap:FinanceLeaseLiability "
-            "of FinanceLeaseLiabilityCurrent + FinanceLeaseLiabilityNoncurrent ontbreekt op "
-            "2026-09-26; EODHD telt"
+            f"10-K A26 geeft geen bruto schuld inclusief leases: {reason} op 2026-09-26; EODHD telt"
         )
         return
     lead = found.values[0].observation
