@@ -1,7 +1,7 @@
 # Design Historische multiples · rij Bij P0
 
 Eén rij in de bestaande tabel **Historische multiples** van **Analyse**. Er komt geen nieuw scherm bij.
-[ui.md](../../../.claude/rules/ui.md) geldt voor tokens, datums en periodes.
+[ui.md](../../../../.claude/rules/ui.md) geldt voor tokens, datums en periodes.
 
 | Element | Inhoud en bron | Opmaak |
 |---|---|---|

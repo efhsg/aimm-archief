@@ -3,8 +3,8 @@
 **Status:** open
 **Methode met bron:** Kortlopende beleggingen volgen de automatische kwartaalopening (McKinsey *Valuation*, Koller e.a., H. 16; Damodaran, *Investment Valuation*, H. 17 en 18). Beleggingen bij terugval en minderheidsbelangen volgen het boekjaareinde.
 **Doel:** Bij bruikbare kwartaalwaarde sluiten kortlopende beleggingen aan op automatische kas en schuld. Toon de grondslag per multiple bij P0. GOOGL en Ahold zijn proefgevallen.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) en [codestandaard](../../../.claude/rules/coding-standards.md); bestaande mechanismen hergebruiken (`openingsdatum`, `op_kwartaalopening`, `_los_ev_posten_op`, `SnapshotInvoer.zoek`, `_historie`); `CALCULATION_VERSION` één stap omhoog; geen nieuw begrip, geen nieuw scherm.
-**Vastgelegd:** 9 december 2026, uit [Audit fundament (AF-04, AF-12)](../../../artifacts/audit-fundament/2026-12-09/verslag.md) en [Controle GOOGL](../../../artifacts/controle/GOOGL-2026-12-09/verslag.md). Bouw na `ttm-zonder-periodestart` (beide raken `bij_p0.ev_ebitda`).
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) en [codestandaard](../../../../.claude/rules/coding-standards.md); bestaande mechanismen hergebruiken (`openingsdatum`, `op_kwartaalopening`, `_los_ev_posten_op`, `SnapshotInvoer.zoek`, `_historie`); `CALCULATION_VERSION` één stap omhoog; geen nieuw begrip, geen nieuw scherm.
+**Vastgelegd:** 9 december 2026, uit [Audit fundament (AF-04, AF-12)](../../../../artifacts/audit-fundament/2026-12-09/verslag.md) en [Controle GOOGL](../../../../artifacts/controle/GOOGL-2026-12-09/verslag.md). Bouw na `ttm-zonder-periodestart` (beide raken `bij_p0.ev_ebitda`).
 
 ## Symptoom
 
@@ -101,3 +101,59 @@ Spec 33 en spec 57 verplaatsten de opening en `ev_bij_p0` naar de kwartaalbalans
   - Een weggelaten post geeft de gereproduceerde weigering.
   - `sh scripts/check.sh` eindigde met „LAAG 1 GESLAAGD” (exit 0).
   - De live-acceptatie heeft deze stap niet gedraaid.
+
+<!-- promptmanager-loop-run-trace run=408 -->
+### Runspoor looprun #408
+
+Dit runspoor vat het opgeslagen bewijs van looprun #408 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 408
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-408-ev-brug-en-multiples-op-opening` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `7add9b4452e4`, spec `50cde3eeb8c7`
+
+#### Release
+
+- Releasecommit: `aa8997fdb246`
+- Mergecommit: `7497e02e066f`
+- Gedeployde commit: `7497e02e066f`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`
+- Testdienst hergebruikt van item #7508 (basis `063203e8a409`): `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_onderbouwing_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`, `sh scripts/verify-f2.6.sh`
+- Opdracht `sh scripts/check.sh 063203e8a409eba33b5d66f020e225a0c3788dd1`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `7add9b4452e4`, spec `50cde3eeb8c7`
+- Eerdere controlerondes: 2
+
+#### Hoofdbranch
+
+- Hoofdbranch `a004e1c4710f` samengevoegd vóór de review: merge `aa8997fdb246`
+- Controles op het samengevoegde resultaat (item #7516): uitkomst green
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `6be59360de00`, spec `50cde3eeb8c7`, bevindingen: 3
+  - hoog: De Ahold-EV-variant behoudt de handmatige kas en schuld uit 'ahold-aannames.json:19-25', waardoor hun herkomst alleen een reden bevat en de nieuwe datumcontrole bij 'opening.cash' stopt met de gereproduceerde 'KeyError('verwijzing')' voordat zij de drie gelijke automatische brondatums en de grondsl…
+  - hoog: In het gereproduceerde GOOGL-proefgeval gebruikt de K/W na reparatie 12,368 miljard peildatumaandelen en boekjaarwinst, terwijl Analyse alleen ‘boekjaar 2025’ toont en bij TTM-terugval zelfs de hele P0-rij zo labelt, waardoor Erwin de werkelijke aandelenbasis per multiple niet kan zien.
+  - laag: De gevraagde normale regressietest zonder 'ev\_posten' ontbreekt, want de test die de opgeslagen exitposten controleert geeft altijd oude agentverwijzingen mee en de integratietest zonder die verwijzingen toetst alleen EV/EBITDA bij P0, terwijl het GOOGL-proefgeval bij een aparte uitvoering zonder v…
+  - Tegelijk met de controles (item #7499): controles green in 105 s, review in 201 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `a3631ef4f167`, spec `50cde3eeb8c7`, bevindingen: 2
+  - hoog: Het herstel verwijdert Aholds handmatige kas en schuld zonder wijzigingsreden, waardoor de bestaande variantvalidatie de EV-variant weigert voordat de proef de drie gelijke automatische brondatums en de P0-grondslagen kan loggen, zoals 'artifacts/verify-ahold-keten-live-20261209T154747Z.log:719-724…
+  - hoog: Het herstel gebruikt de snapshotpeildatum als datum van de aandelenstand, waardoor Analyse bij Aholds K/W aantoonbaar ‘aandelen per 20 nov 2026’ rendert terwijl de gebruikte 881 miljoen aandelen de EODHD-kwartaalstand van 30 sep 2026 zijn die als peildatumbasis dient, zoals 'artifacts/verify-ahold-…
+  - Tegelijk met de controles (item #7508): controles green in 94 s, review in 251 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `7add9b4452e4`, spec `50cde3eeb8c7`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #7516): controles green in 7 s, review in 135 s
+
+#### Acceptatieproeven
+
+- Versie `aa8997fdb246`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-09 16:58:54: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
