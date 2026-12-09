@@ -1472,6 +1472,11 @@ if modus in ("ev", "stress", "rente", "terug-multiple"):
     }
     aannames["k_e_zoekinterval"] = aanname(
         {"ondergrens": ".01", "bovengrens": ".12"}, "Omslag bij economische verkoop zoeken.")
+    if modus == "ev":
+        # AF-04: de EV-variant opent op automatische kas en schuld, zodat de brug één
+        # balansdatum toont.
+        for post in ("cash", "bruto_schuld"):
+            aannames["opening"].pop(post)
     if modus == "terug-multiple":
         multiple = lees_document(sys.stdin.readline())["uitvoer"]["gewogen_omslagmultiple"]["waarde"]
         assert multiple is not None
@@ -1946,8 +1951,9 @@ assert len(set(datums.values())) == 1, datums
 belangen = herkomst["ev_posten.minderheidsbelangen"]
 print("EV-BRUG minderheidsbelangen", belangen["verwijzing"])
 for multiple, maat in analyse["multiples"]["bij_p0"].items():
-    print("GRONDSLAG BIJ P0", multiple, maat.get("periode", "boekjaar"), maat["waarde"],
-          maat["status"], "; ".join(maat["redenen"]))
+    assert maat.get("aandelen_datum"), (multiple, maat)
+    print("GRONDSLAG BIJ P0", multiple, maat["periode"], "aandelen per", maat["aandelen_datum"],
+          maat["waarde"], maat["status"], "; ".join(maat["redenen"]))
 PY
     must python3 "$scratch/ev-brug-controle.py" "$scratch/ev-herkomst.json" "$scratch/api-$ev_id.json"
 fi

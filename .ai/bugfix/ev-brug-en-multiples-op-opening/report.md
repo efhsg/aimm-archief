@@ -66,3 +66,26 @@ Spec 33 en spec 57 verplaatsten de opening en `ev_bij_p0` naar de kwartaalbalans
 - Zonder de fix falen alle drie (11 gevallen, waargenomen met de bronwijziging tijdelijk teruggedraaid). `sh scripts/check.sh` eindigde met „LAAG 1 GESLAAGD” (exit 0). De integratietests die `sh scripts/verify-select.sh main` noemt, gaven 108 passed. `sh scripts/verify-f2.6.sh` (geselecteerd door de tekstregel in `cli.py`) en de live-acceptatie heeft deze stap niet gedraaid.
 
 **Niet gewijzigd.** De UI toont de kortlopende beleggingen in de horizonbrug als bedrag, zonder datum. De waarde is nu die van de kwartaalopening. Er is geen schermwijziging gedaan, zoals de opdracht vraagt.
+
+### Herstel R1-F1, R1-F2 en R1-F3
+
+- **R1-F1** (regel: Acceptatie, gelijke brondatums bij Aholds EV-variant).
+  - Oorzaak: de EV-variant nam kas en schuld over als handmatige waarden uit `ahold-aannames.json`. Hun herkomst had daardoor geen `verwijzing`.
+  - Wijziging: `maak_verkoopvariant` haalt in modus `ev` `opening.cash` en `opening.bruto_schuld` weg. AIMM vult ze dan automatisch uit de openingsdatum. De andere varianten blijven ongewijzigd.
+  - De logregel per multiple noemt nu ook de aandelendatum en eist dat die er is.
+- **R1-F2** (regel: Gewenst gedrag 2 en 4, de grondslag per multiple bij P0 zichtbaar in Analyse).
+  - Oorzaak: de API gaf geen aandelenbasis per multiple. Het scherm leidde het label ‘boekjaar {jaar}’ af uit de EV-periode.
+  - Wijziging in `_ev_bij_p0`: geeft ook `peildatum` en `jaareinde` door.
+  - Wijziging in `run_output._bij_p0`: zet op `kw` en `ev_ebitda` de velden `periode` en `aandelen_datum`. Dat is de peildatum als de peildatumaandelen tellen, anders het boekjaareinde.
+  - Wijziging in `security-analyses.tsx`: het scherm toont onder elke multiple ‘{periode} · aandelen per {datum}’ en het rijlabel ‘Bij P0’. Runs zonder `aandelen_datum` houden de oude weergave.
+  - Ontwerp: `design.md` in deze map.
+- **R1-F3** (regel: Acceptatie, normaal geval zonder `ev_posten` van de agent).
+  - Wijziging: `test_ttm_van_levering_tot_opgeslagen_analyse` geeft in geval `ttm` geen `ev_posten` mee. De overige acht gevallen houden de agentverwijzing naar 2025-12-31. Beide paden toetsen dezelfde EV-posten via `_toets_ev_posten`.
+  - Dezelfde test toetst nu ook de grondslag bij P0:
+    - `kw.periode` = boekjaar 2025 en `kw.aandelen_datum` = peildatum;
+    - `ev_ebitda.aandelen_datum` = peildatum bij TTM, en 2025-12-31 bij TTM-terugval.
+- **Controles van deze stap:**
+  - `sh scripts/check.sh` eindigde met „LAAG 1 GESLAAGD” (exit 0).
+  - De integratietests die `sh scripts/verify-select.sh main` noemt: 108 passed.
+  - `tsc --noEmit` en `eslint` op het scherm gaven exit 0.
+  - Niet gedraaid: `sh scripts/verify-f2.6.sh` en de live-acceptatie.

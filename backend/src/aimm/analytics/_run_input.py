@@ -398,6 +398,10 @@ def _ev_bij_p0(snapshot: SnapshotInvoer, start: Openingsdatum) -> Document:
     uitkomst: Document = {
         "aandelen": aandelen[0].waarde if len(aandelen) == 1 else None,
         "aandelen_reden": snapshot.peildatum_aandelen_reden,
+        "peildatum": str(snapshot.peildatum),
+        "jaareinde": None
+        if snapshot.laatste_boekjaareinde is None
+        else str(snapshot.laatste_boekjaareinde),
     }
     if start.soort != "kwartaal":
         return uitkomst

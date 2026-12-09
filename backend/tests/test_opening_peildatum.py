@@ -680,11 +680,16 @@ def _toets_ev_posten(env: Omgeving, run: Run, *, beleggingen_op_kwartaal: bool) 
 def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:
     env = Omgeving()
     bron = _ttm_snapshot(env, geval)
-    # AF-04: een agentverwijzing naar het boekjaareinde verandert de EV-posten niet.
-    data = {**aannames(), "p0": {"snapshot": "slotkoers", "datum": str(P)}, "ev_posten": {
-        begrip: {"snapshot": begrip, "datum": "2025-12-31"}
-        for begrip in ("kortlopende_beleggingen", "minderheidsbelangen")
-    }}  # fmt: skip
+    # AF-04: zonder ev_posten (geval ttm) of met een agentverwijzing naar het boekjaareinde
+    # vult AIMM dezelfde EV-posten.
+    data = {
+        **aannames(),
+        "p0": {"snapshot": "slotkoers", "datum": str(P)},
+        **({} if geval == "ttm" else {"ev_posten": {
+            begrip: {"snapshot": begrip, "datum": "2025-12-31"}
+            for begrip in ("kortlopende_beleggingen", "minderheidsbelangen")
+        }}),
+    }  # fmt: skip
     opening = cast(Document, data["opening"])
     opening.pop("omzet")
     opening["aandelen"] = {"snapshot": "aandelen_uitstaand", "datum": str(P)}
@@ -695,8 +700,11 @@ def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:
     basis = cast(Document, run.opgeloste_invoer["basislijn"])
     multiples = cast(Document, cast(Document, run.uitvoer["historie"])["bij_p0"])
     ev = cast(Document, multiples["ev_ebitda"])
-    # AF-12: K/W op boekjaarwinst met peildatumaandelen.
-    assert cast(Document, multiples["kw"])["waarde"] == D("284.55") * D("12.368") / D(80)
+    # AF-12: K/W op boekjaarwinst met peildatumaandelen, en dat noemt de grondslag.
+    kw = cast(Document, multiples["kw"])
+    assert (kw["waarde"], kw["periode"], kw["aandelen_datum"]) == (
+        D("284.55") * D("12.368") / D(80), {"kind": "boekjaar", "label": "2025"}, str(P)
+    )  # fmt: skip
     assert cast(Document, run.opgeloste_invoer["openingsdatum"])["datum"] == str(KWARTAAL)
 
     ttm_omzet = geval in ("ttm", "52-weken", "afschrijvingen", "beleggingen")
@@ -730,10 +738,15 @@ def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:
         assert beleggingen[0].handelsdatum == KWARTAAL
     if geval in ("ttm", "52-weken", "ytd", "afwijking"):
         assert ev["waarde"] == pytest.approx(D("18.379"), abs=D(".001"))
-        assert ev["periode"] == {"kind": "ttm", "end": str(KWARTAAL)}
+        assert (ev["periode"], ev["aandelen_datum"]) == (
+            {"kind": "ttm", "end": str(KWARTAAL)},
+            str(P),
+        )
     else:
         # TTM-terugval: boekjaaraandelen, boekjaarbalans en boekjaar-EBITDA.
-        assert ev["periode"] == {"kind": "boekjaar", "label": "2025"}
+        assert (ev["periode"], ev["aandelen_datum"]) == (
+            {"kind": "boekjaar", "label": "2025"}, "2025-12-31"
+        )  # fmt: skip
         assert ev["waarde"] == pytest.approx(
             (D("284.55") * D(12) + 100 - 80 - 170 + D("3.4")) / (D("184.971") * D(".8"))
         )
