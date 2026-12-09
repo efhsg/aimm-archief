@@ -7,13 +7,21 @@ from decimal import Decimal, localcontext
 from typing import cast
 
 import pytest
-from test_marktinvoer import EINDE, PROFIEL, aannames, snapshot
+from test_marktinvoer import EINDE, PROFIEL, P, aannames, snapshot
 
 from aimm.analytics.api import bereken
-from aimm.analytics.basislijn import JAARVELDEN, basislijn
+from aimm.analytics.basislijn import (
+    ALLEEN_PER_BOEKJAAR,
+    CONTRACTREGEL,
+    JAARVELDEN,
+    OVERLAP,
+    WERKKAPITAALREGEL,
+    basislijn,
+)
 from aimm.analytics.broncontrole import zekerheid
 from aimm.analytics.run_contracts import Document, SnapshotGetal, SnapshotInvoer
 from aimm.analytics.runs import los_op
+from aimm.evidence.contracts import CONTRACT_NOTICE
 
 D = Decimal
 BELASTINGBEWIJS = "belastinggrondslag_cfo_bevestigd"
@@ -408,3 +416,129 @@ def test_oude_jaar_kasbasis_vervalt_zonder_subvelden_te_valideren() -> None:
     )
     with pytest.raises(ValueError, match="leaseaflossingsratio ontbreekt"):
         los_op(data, zonder, PROFIEL)
+
+
+# ASML-run 667bf5e0: werkkapitaalposten en omzet over 2025 (Controle ASML, M3).
+ASML = {
+    "voorraden": 11429300000,
+    "handelsvorderingen": 4166000000,
+    "schulden_aan_leveranciers": 3521800000,
+    "netto_omzet": 32667300000,
+}
+KWARTAAL = date(2026, 9, 30)
+
+
+def _jaar(
+    posten: dict[str, int], contract: int | None = None, *, kwartaal: bool = False
+) -> SnapshotInvoer:
+    """Het boekjaar met andere posten, kortlopende contractverplichtingen op het jaareinde en
+    desgewenst de kwartaalbalans en TTM-omzet (+10%) die Evidence op de peildatum zet."""
+    bron = boekjaar()
+    waarden = tuple(
+        replace(v, waarde=D(posten[v.begrip])) if v.begrip in posten else v for v in bron.waarden
+    )
+    if contract is not None:
+        waarden += (
+            SnapshotGetal("contractverplichtingen", None, EINDE, D(contract), "bedrag", {}),
+        )
+    if kwartaal:
+        jaar = {v.begrip: v.waarde for v in waarden if v.datum == EINDE or v.periode}
+        waarden += tuple(
+            SnapshotGetal(begrip, None, P, jaar[begrip] * factor, "bedrag", {}, KWARTAAL)
+            for begrip, factor in (
+                *((b, D(1)) for b in sorted(BALANS)),
+                ("netto_omzet", D("1.1")),
+            )
+        )
+    return replace(bron, waarden=waarden)
+
+
+def test_asml_trekt_kortlopende_contractverplichtingen_af_met_voorbehoud() -> None:
+    basis = basislijn(_jaar(ASML, 16006300000))
+    ratio = cast(Document, basis["werkkapitaalratio"])
+    opening = cast(Document, basis["opening.werkkapitaal"])
+
+    # 11.429,3 + 4.166,0 - max(3.521,8; 16.006,3) = -411,0 mln, -1,26% van 32.667,3 mln.
+    assert (opening["waarde"], opening["regel"]) == (D(-411000000), CONTRACTREGEL)
+    with localcontext() as context:
+        context.prec = 34
+        assert ratio["waarde"] == D(-411000000) / D(32667300000)
+    assert round(cast(Decimal, ratio["waarde"]) * 100, 2) == D("-1.26")
+    assert ratio["regel"] == f"({CONTRACTREGEL}) / netto_omzet"
+    assert ratio["voorbehoud"] == OVERLAP
+
+
+@pytest.mark.parametrize(
+    ("contract", "werkkapitaal", "opening_regel"),
+    [
+        (None, 400, WERKKAPITAALREGEL),
+        (40, 400, WERKKAPITAALREGEL),  # zit aantoonbaar in schulden aan leveranciers 100
+        (100, 400, WERKKAPITAALREGEL),  # aftrek 100: de bestaande opening
+        (140, 360, CONTRACTREGEL),  # aftrek 140
+    ],
+)
+def test_aftrek_is_het_grootste_van_leveranciers_en_contractverplichtingen(
+    contract: int | None, werkkapitaal: int, opening_regel: str
+) -> None:
+    posten = {
+        "voorraden": 300,
+        "handelsvorderingen": 200,
+        "schulden_aan_leveranciers": 100,
+        "netto_omzet": 1000,
+    }
+    basis = basislijn(_jaar(posten, contract))
+    ratio = cast(Document, basis["werkkapitaalratio"])
+    opening = cast(Document, basis["opening.werkkapitaal"])
+
+    assert (opening["waarde"], opening["regel"]) == (D(werkkapitaal), opening_regel)
+    assert ratio["waarde"] == D(werkkapitaal) / D(1000)
+    if contract is None:
+        # Zonder contractpost exact de oude regel, zonder voorbehoud.
+        assert ratio == {
+            "boekjaar": "2025",
+            "regel": f"({WERKKAPITAALREGEL}) / netto_omzet",
+            "waarde": D("0.4"),
+        }
+    else:
+        assert ratio["regel"] == f"({CONTRACTREGEL}) / netto_omzet"
+        assert ratio["voorbehoud"] == OVERLAP
+
+
+def test_melding_zonder_kortlopend_bedrag_wordt_voorbehoud_bij_de_ratio() -> None:
+    zonder = basislijn(_jaar(ASML))
+    met = basislijn(replace(_jaar(ASML), contract_melding=CONTRACT_NOTICE))
+
+    assert "voorbehoud" not in cast(Document, zonder["werkkapitaalratio"])
+    assert cast(Document, met["werkkapitaalratio"])["voorbehoud"] == CONTRACT_NOTICE
+    assert met["opening.werkkapitaal"] == zonder["opening.werkkapitaal"]
+
+
+def test_kwartaalopening_volgt_de_jaarverhouding_op_de_openingsomzet() -> None:
+    basis = basislijn(_jaar(ASML, 16006300000, kwartaal=True))
+    opening = cast(Document, basis["opening.werkkapitaal"])
+    ratio = cast(Document, basis["werkkapitaalratio"])["waarde"]
+
+    assert opening["regel"] == "werkkapitaalratio * opening.omzet"
+    assert opening["voorbehoud"] == ALLEEN_PER_BOEKJAAR
+    with localcontext() as context:
+        context.prec = 34
+        assert opening["waarde"] == cast(Decimal, ratio) * (D(32667300000) * D("1.1"))
+
+
+@pytest.mark.parametrize("kwartaal", [False, True])
+def test_basis_j1_vraagt_minder_werkkapitaal_en_niets_bij_vlakke_omzet(kwartaal: bool) -> None:
+    def j1(contract: int | None, groei: str) -> Decimal:
+        data = aannames()
+        opening = cast(Document, data["opening"])
+        opening.pop("werkkapitaal")
+        opening.pop("omzet")
+        for scenario in cast(list[Document], data["scenarios"]):
+            for jaar in cast(list[Document], scenario["jaren"]):
+                jaar.pop("werkkapitaalratio")
+                jaar["omzetgroei"] = groei
+        invoer, _ = los_op(data, _jaar(ASML, contract, kwartaal=kwartaal), PROFIEL)
+        return bereken(invoer).scenarios[0].jaren[0].delta_werkkapitaal
+
+    # Basis J1 bij 10% groei: -41,1 mln met en +1.207,35 mln zonder contractverplichtingen.
+    assert j1(16006300000, "0.1") < 0 < j1(None, "0.1")
+    assert j1(16006300000, "0") == pytest.approx(0, abs=D("1e-6"))

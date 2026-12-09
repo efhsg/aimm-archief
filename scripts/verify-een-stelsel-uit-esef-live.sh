@@ -1,5 +1,6 @@
 #!/bin/sh
-# Controleer de getelde IFRS-waarden in Bevestiging met filings 23718 en 23719.
+# Controleer de getelde IFRS-waarden in Bevestiging met filings 23718 en 23719, waaronder de
+# kortlopende contractverplichtingen van ASML.
 # Gebruik: sh scripts/verify-een-stelsel-uit-esef-live.sh [--acceptatie]
 set -u
 acceptatie=
@@ -50,6 +51,15 @@ for year, values in expected.items():
             "esef", filing, "EUR", amount
         ), (name, year, concept, amount, value)
         print(f"OK {name} {year} {concept}: {amount} EUR telt uit {value["source_path"]}", flush=True)
+
+if name == "ASML":
+    # Kortlopende contractverplichtingen 2025: EUR 16.006,3 mln uit filing 23718, tolerantie 0,5%.
+    row = rows.get(("2025", "contractverplichtingen"))
+    assert row and row["usable"] and row["automatic"] and row["values"], row
+    value = row["values"][0]
+    assert (value["source"], value["origin"], value["currency"]) == ("esef", filing, "EUR"), value
+    assert abs(Decimal(value["value"]) / Decimal(16006300000) - 1) <= Decimal("0.005"), value
+    print(f"OK ASML 2025 contractverplichtingen: {value["value"]} EUR telt uit {value["source_path"]}", flush=True)
 
 if name == "Ahold":
     row = rows.get(("2025", "afschrijvingen_amortisatie"))

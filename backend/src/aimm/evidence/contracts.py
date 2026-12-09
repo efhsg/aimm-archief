@@ -46,15 +46,20 @@ MAX_AGE: Mapping[StoredDataset, timedelta] = {
 # kunnen dan opnieuw genormaliseerd worden zonder nieuwe leveranciersrequest.
 # Versie 6 (spec 50): valuta uit de eigen EODHD-rij per financieel bedrag.
 NORMALIZATION_VERSION = 7
-SEC_NORMALIZATION_VERSION = 1
+# Versie 2 (bugfix werkkapitaal-contractverplichtingen): kortlopende contractverplichtingen.
+SEC_NORMALIZATION_VERSION = 2
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
 # Versie 8 (spec 41): betaalde rente buiten CFO uit ESEF.
 # Versie 9 (bugfix valuta-als-woord-en-omzet-zonder-accijns): netto-omzet zonder accijns.
 # Versie 10 (spec 55): totale capex en nettowinst uit ESEF.
-REPORT_NORMALIZATION_VERSION = 10
+# Versie 11 (bugfix werkkapitaal-contractverplichtingen): kortlopende contractverplichtingen.
+REPORT_NORMALIZATION_VERSION = 11
 # Vanaf deze versie is de opgeslagen ESEF-omzet zonder accijns; de brutomargecontrole van een
 # oudere levering rekent met de omzet die toen is opgeslagen.
 NET_REVENUE_VERSION = 9
+# De melding van het snapshot als ESEF of de 10-K contractverplichtingen tagt zonder
+# kortlopend totaal (bugfix werkkapitaal-contractverplichtingen).
+CONTRACT_NOTICE = "contractverplichtingen getagd, maar niet als kortlopend totaal"
 # Actualiteitsregel per rapportage, zoals `fundamentals`; `--force` haalt opnieuw op.
 REPORT_MAX_AGE = timedelta(days=30)
 

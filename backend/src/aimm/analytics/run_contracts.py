@@ -159,6 +159,9 @@ class SnapshotInvoer:
     opening_reden: str | None = None
     peildatum_aandelen_reden: str | None = None
     ttm_redenen: dict[str, str] = field(default_factory=dict)
+    # De melding van Evidence bij contractverplichtingen zonder kortlopend bedrag op het
+    # laatste boekjaareinde; None zonder bronsignaal.
+    contract_melding: str | None = None
 
     def zoek(
         self, begrip: str, *, periode: Json = None, datum: str | None = None

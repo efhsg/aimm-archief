@@ -13,6 +13,7 @@ from aimm.analytics.basislijn import (
     WERKKAPITAALREGEL,
     Openingsdatum,
     basislijn,
+    extra_aftrek,
     jaaromzet,
     op_kwartaalopening,
     openingsdatum,
@@ -432,7 +433,12 @@ def _ev_bij_p0(snapshot: SnapshotInvoer, start: Openingsdatum) -> Document:
 
 
 def _vul_opening_in(
-    waarden: Document, opening: Document, start: Openingsdatum, herkomst: Document
+    waarden: Document,
+    opening: Document,
+    start: Openingsdatum,
+    herkomst: Document,
+    *,
+    werkkapitaal_uit_basislijn: bool = False,
 ) -> Document:
     """Spec 33: vul weggelaten kas, bruto schuld en werkkapitaal (of een
     `OPENINGSVERWIJZING`) uit de openingsdatum; een eigen waarde van de agent wint, en bij
@@ -456,7 +462,8 @@ def _vul_opening_in(
             continue
         verwijzing: Document = {"snapshot": begrip, "datum": str(item.datum)}
         bewaar(veld, item.waarde, {"verwijzing": verwijzing, **item.herkomst})
-    werkkapitaal = start.werkkapitaal()
+    # Met extra aftrek voor contractverplichtingen volgt het werkkapitaal de basislijn.
+    werkkapitaal = None if werkkapitaal_uit_basislijn else start.werkkapitaal()
     if leeg("werkkapitaal") and werkkapitaal is not None:
         # Eén afgeleide waarde; per bron (soort en levering of filing) de drie vindplaatsen.
         bronnen: dict[tuple[Json, Json], list[str]] = {}
@@ -535,7 +542,13 @@ def _vul_in(
     fouten: list[str] = []
     herkomst: Document = {pad: {"reden": reden} for pad, reden in redenen.items()}
     start = openingsdatum(snapshot)
-    openingsveld = _vul_opening_in(waarden, opening, start, herkomst)
+    openingsveld = _vul_opening_in(
+        waarden,
+        opening,
+        start,
+        herkomst,
+        werkkapitaal_uit_basislijn=not _operationeel(waarden) and bool(extra_aftrek(snapshot)),
+    )
     gevuld = cast(list[Json], openingsveld["posten"])
     klaar = [*gevuld, *_vul_omzet_in(opening, snapshot, start, herkomst)]
     for pad in [p for p in _EENHEDEN if p not in klaar]:
@@ -590,7 +603,11 @@ def _vul_basislijn_in(waarden: Document, snapshot: SnapshotInvoer, herkomst: Doc
                 "bron": "basislijn",
                 "boekjaar": item["boekjaar"],
                 "regel": item["regel"],
-                **{k: item[k] for k in ("periode", "mediaan", "bronjaren", "reden") if k in item},
+                **{
+                    k: item[k]
+                    for k in ("periode", "mediaan", "bronjaren", "reden", "voorbehoud")
+                    if k in item
+                },
             }
             if veld == "overige_nietkas" and "reden" in item:
                 _voeg_voorbehoud_toe(

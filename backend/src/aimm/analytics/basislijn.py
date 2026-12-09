@@ -30,6 +30,14 @@ OPENINGSPOSTEN = (
     "schulden_aan_leveranciers",
 )
 WERKKAPITAALREGEL = "voorraden + handelsvorderingen - schulden_aan_leveranciers"
+# Operationeel werkkapitaal omvat kortlopende contractverplichtingen (McKinsey, Valuation, H. 9;
+# Damodaran, Investment Valuation, H. 10). Of ze in de schulden aan leveranciers zitten, is
+# onbeslist: de aftrek is dan het grootste van beide, een ondergrens van de correctie.
+CONTRACTREGEL = (
+    "voorraden + handelsvorderingen - max(schulden_aan_leveranciers, contractverplichtingen)"
+)
+OVERLAP = "overlap onbekend, correctie is een ondergrens"
+ALLEEN_PER_BOEKJAAR = "contractverplichtingen alleen per boekjaar"
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +102,27 @@ def openingsdatum(snapshot: SnapshotInvoer) -> Openingsdatum:
 def _zoek(snapshot: SnapshotInvoer, begrip: str, periode: Periode) -> list[SnapshotGetal]:
     leest(begrip, periode)
     return snapshot.zoek(begrip)
+
+
+def _jaareinde(snapshot: SnapshotInvoer, begrip: str) -> Decimal | None:
+    einde = snapshot.laatste_boekjaareinde
+    items = [
+        v
+        for v in _zoek(snapshot, begrip, "laatste_jaareinde")
+        if einde is not None and v.eenheid == "bedrag" and v.periode is None and v.datum == einde
+    ]
+    return items[0].waarde if len(items) == 1 else None
+
+
+def extra_aftrek(snapshot: SnapshotInvoer) -> Decimal:
+    """Het deel van de contractverplichtingen boven de schulden aan leveranciers op het laatste
+    boekjaareinde: wat bij onbesliste overlap aantoonbaar afzonderlijk is; anders nul."""
+    contract = _jaareinde(snapshot, "contractverplichtingen")
+    leveranciers = _jaareinde(snapshot, "schulden_aan_leveranciers")
+    if contract is None or leveranciers is None or contract <= leveranciers:
+        return Decimal(0)
+    with localcontext(Context(prec=34)):
+        return contract - leveranciers
 
 
 def _getal(waarde: Json) -> Decimal | None:
@@ -329,17 +358,46 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
             return
         item["waarde"] = waarde
 
+    contract = vind("contractverplichtingen", balans=True)
+    extra = extra_aftrek(snapshot)
     with localcontext(Context(prec=34)):
         werkkapitaal = (
             voorraad + vorderingen - leveranciers
             if voorraad is not None and vorderingen is not None and leveranciers is not None
             else None
         )
-        regel = WERKKAPITAALREGEL
+        if werkkapitaal is not None and extra:
+            werkkapitaal -= extra
+        regel = WERKKAPITAALREGEL if contract is None else CONTRACTREGEL
         for veld, begrip in (("cash", "liquide_middelen"), ("bruto_schuld", "bruto_schuld_totaal")):
             voeg_toe(f"opening.{veld}", begrip, bij_opening.get(begrip))
-        voeg_toe("opening.werkkapitaal", regel, start.werkkapitaal())
+        opening_werkkapitaal = start.werkkapitaal()
+        if not extra:
+            voeg_toe("opening.werkkapitaal", WERKKAPITAALREGEL, opening_werkkapitaal)
+        elif start.soort == "boekjaareinde":
+            voeg_toe(
+                "opening.werkkapitaal",
+                CONTRACTREGEL,
+                None if opening_werkkapitaal is None else opening_werkkapitaal - extra,
+            )
+        else:
+            # Kwartaalopening: de jaarverhouding op de openingsomzet (resultaat 3).
+            omzet_bij_opening = openingsomzet if opening is None else _getal(opening.get("omzet"))
+            voeg_toe(
+                "opening.werkkapitaal",
+                "werkkapitaalratio * opening.omzet",
+                werkkapitaal / omzet * omzet_bij_opening
+                if werkkapitaal is not None
+                and omzet_bij_opening is not None
+                and omzet is not None
+                and omzet > 0
+                else None,
+            )
+            cast(Document, resultaat["opening.werkkapitaal"])["voorbehoud"] = ALLEEN_PER_BOEKJAAR
         voeg_toe("werkkapitaalratio", f"({regel}) / netto_omzet", werkkapitaal, omzet)
+        voorbehoud = OVERLAP if contract is not None else snapshot.contract_melding
+        if voorbehoud is not None:
+            cast(Document, resultaat["werkkapitaalratio"])["voorbehoud"] = voorbehoud
         voeg_toe("opening.omzet", "netto_omzet", openingsomzet)
         resultaat["opening.omzet"] = {
             **cast(Document, resultaat["opening.omzet"]),

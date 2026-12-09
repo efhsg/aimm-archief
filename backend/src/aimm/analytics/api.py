@@ -88,7 +88,7 @@ __all__ = (
     "weeg_licht",
 )
 
-CALCULATION_VERSION = 18
+CALCULATION_VERSION = 19
 CONTRACTVERSIE = "3.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
