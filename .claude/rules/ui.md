@@ -10,7 +10,7 @@ hiernaar; een regel voor alle schermen komt hier. De techniek (gewone CSS, token
 staat in de [README → Huisstijl](../../README.md#huisstijl).
 
 - **Tokens en klassen** uit `frontend/src/app/globals.css`; een nieuwe alleen als geen bestaande
-  past. Geen inline `style`, behalve voor dynamische waarden. Kleuren alleen in de tokenblokken.
+  past. Geen inline `style`, behalve voor dynamische waarden.
 - **Lettergrootte** alleen via `--fs-1` … `--fs-6`.
 - **Componenten** uit `frontend/src/components/ui.tsx`; een element dat een regel uit dit bestand
   uitvoert (status, bedrag, datum, foutmelding, bevestiging) staat daar vanaf het eerste gebruik.
@@ -27,7 +27,7 @@ staat in de [README → Huisstijl](../../README.md#huisstijl).
 - **Grafiek**: staven beginnen bij nul; een toegankelijke naam met de waarden; kleur draagt geen
   betekenis zonder tekst. Het scherm tekent alleen waarden die de API levert.
 - **Geen ruwe API-waarden**: geen ISO-tijdstempels, Engelse statuswaarden of UUID's in de gewone
-  weergave; een technisch ID hoort alleen bij Gegevens.
+  weergave; een technisch ID hoort alleen in het onderdeel Gegevens van het dossier.
 - **Begripsnamen** uit `frontend/src/generated/begrippen.json`, anders via `conceptName`; een
   onbekende sleutel blijft zichtbaar als sleutel.
 - **Eén Nederlands woord per begrip**; menunaam en paginatitel gelijk. Bestaande meldingen blijven
@@ -38,18 +38,15 @@ staat in de [README → Huisstijl](../../README.md#huisstijl).
   | aandeel | het effect dat Erwin volgt | effect |
   | notering | aandeel op één beurs, met ticker en valuta | listing |
   | dossier | alles over één aandeel, in tabbladen | aandeelpagina |
-  | inrichten | een dossier brengen tot het eerste snapshot | — |
   | rapportage-identiteit | de ESEF-identifier (LEI) van de onderneming | ESEF-identiteit |
   | bevestigen | vaststellen welke waarde telt | goedkeuren, accepteren |
   | waarneming | een handmatig vastgelegde waarde met vindplaats | invoer, observatie |
   | keuze | de gekozen bron voor één combinatie | selectie |
   | snapshot | een onveranderlijke vastlegging van gekozen waarden | momentopname, versie |
-  | analyse | een opgeslagen run | — |
-  | variant | een analyse afgeleid van een andere, met gewijzigde invoer en reden | — |
   | verloop | de waarden van één begrip over de boekjaren | trend, historie |
   | dekking | per begrip en boekjaar of de waarde bruikbaar is | volledigheid |
   | peildatum | de datum waarop een snapshot betrekking heeft | referentiedatum |
-  | bedrijfsdata | geïmporteerde koersen, dividenden, splitsingen, fundamentals en filings | marktdata, brondata |
+  | bedrijfsdata | geïmporteerde koersen, dividenden, splitsingen, fundamentals en jaarverslagen | marktdata, brondata |
   | importeren | bedrijfsdata bij een leverancier ophalen en opslaan | synchroniseren, verversen |
   | intrekken | buiten werking zetten; blijft zichtbaar | verwijderen |
   | verwijderen | definitief weghalen, na bevestiging | wissen |
