@@ -9,8 +9,8 @@ Draai aanvullende gedragstests alleen voor gewijzigd productgedrag dat nog bewij
 
 `sh scripts/verify-select.sh [<base>]` noemt de kleinste set. Herkent de selector alleen
 commentaar of lege regels in een bestaand bestand, dan selecteert dat pad geen extra controle.
-Draai ontbrekende controles na de commit tegelijk. In de lus draaien alleen de servercontroles tests:
-laag 1, de integratiesuite en de geselecteerde verify-scripts, met hergebruik van groen bewijs; de hook
+Draai ontbrekende controles na de commit tegelijk. In de lus draaien de servercontroles laag 1, de
+integratiesuite en de geselecteerde verify-scripts, met hergebruik van groen bewijs; de hook
 draait de live-proef. Live-proeven
 gebruiken echte bronnen (EODHD op abonnement) en draaien op aanvraag of bij de afgesproken acceptatie.
 
