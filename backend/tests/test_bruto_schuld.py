@@ -219,16 +219,19 @@ _US = FiscalPeriod("boekjaar", "2026", date(2025, 9, 28), date(2026, 9, 26), "EO
         # Tesla 2025: `LongTermDebt` 6.584 is alleen langlopend, `DebtCurrent` 1.569 apart.
         ({"LongTermDebt": 6_584, "DebtCurrent": 1_569, "OperatingLeaseLiability": 6_343,
           "FinanceLeaseLiability": 223}, None),
+        # Centrus 2025: `DebtCurrent` 0 naast `LongTermDebt` 1.174,8; geen financiële leases.
+        ({"LongTermDebt": Decimal("1174.8"), "DebtCurrent": 0,
+          "OperatingLeaseLiability": Decimal("2.5")}, Decimal("1177.3")),
     ],
-    ids=["overlap", "lease-afwezig", "lease-onvolledig", "kortlopend-ongedekt"],
+    ids=["overlap", "lease-afwezig", "lease-onvolledig", "kortlopend-ongedekt", "kortlopend-nul"],
 )  # fmt: skip
 def test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd(
-    tags: dict[str, int], expected: int | None
+    tags: dict[str, int | Decimal], expected: int | Decimal | None
 ) -> None:
     """AF-14: EODHD 80.111 zonder leases; de 10-K-som telt, anders EODHD met melding."""
     row = {"end": "2026-09-26", "accn": "A26", "form": "10-K", "filed": "2026-10-30"}
     payload = {"facts": {"us-gaap": {
-        tag: {"units": {"USD": [row | {"val": millions * 1_000_000}]}}
+        tag: {"units": {"USD": [row | {"val": int(millions * _MLN)}]}}
         for tag, millions in tags.items()
     }}}  # fmt: skip
     filings = sec_filings(json.dumps(payload))
@@ -264,10 +267,13 @@ def test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd(
             f"10-K A26 geeft geen bruto schuld inclusief leases: {reason} op 2026-09-26; EODHD telt"
         )
         return
+    amount = Decimal(int(expected * _MLN))
     lead = found.values[0].observation
-    assert (found.values[0].source, lead.value) == ("sec", expected * _MLN)
+    assert (found.values[0].source, lead.value) == ("sec", amount)
     assert lead.source_path.count("LongTermDebt") == 1
-    assert ("geen tag voor FinanceLease" in lead.source_path) is (expected == 93_023)
+    assert ("geen tag voor FinanceLease" in lead.source_path) is (
+        "FinanceLeaseLiability" not in tags
+    )
     assert found.notice == (
-        f"EODHD wijkt af, informatief: boekjaar {80_111 * _MLN} USD; SEC {expected * _MLN} USD telt"
+        f"EODHD wijkt af, informatief: boekjaar {80_111 * _MLN} USD; SEC {amount} USD telt"
     )

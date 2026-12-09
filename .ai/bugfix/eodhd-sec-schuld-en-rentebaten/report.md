@@ -122,3 +122,28 @@ Waargenomen: `pytest tests/test_bruto_schuld.py tests/test_sec_feiten.py` 33 ges
 
 **Niet in deze stap.** R1-F2 (Meta 2023/2024: de som komt uit de volgende 10-K in plaats van
 de eigen 10-K) is niet blokkerend en niet aangepakt.
+
+### Herstel R2-F1
+
+**Geschonden regel.** "Elke verplichting telt één keer via een gepubliceerd subtotaal" met
+"de som vereist getagde leningen". `_sec_loans` wees `LongTermDebt` als subtotaal af zodra
+`DebtCurrent` getagd was, ook met waarde nul. Centrus 2025 tagt `LongTermDebt` 1.174,8 mln en
+`DebtCurrent` 0, zonder `LongTermDebtCurrent`; er is dus geen kortlopend deel buiten het
+subtotaal, en de 10-K onderbouwt 1.174,8 + operationele leases 2,5 = 1.177,3 mln (geen
+financiële-leasetag). EODHD bleef ten onrechte tellen (SEC companyfacts, opgehaald 9 december
+2026).
+
+**Wijziging.** `evidence/normalization.py`, `_sec_loans`: `LongTermDebt` telt ook als subtotaal
+als `LongTermDebtCurrent` en `DebtCurrent` ontbreken of nul zijn (`not (current or
+DebtCurrent)`). Een kortlopend deel boven nul zonder sluitende onderdelen blijft onvoldoende
+bewijs (Tesla), en de aansluiting van `DebtCurrent` op het getelde kortlopende deel blijft
+gelden: `DebtCurrent` 0 naast commercial paper boven nul geeft geen SEC-som.
+
+**Bewijs.** `tests/test_bruto_schuld.py::test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd`
+kreeg het geval `kortlopend-nul` (Centrus-tags): de 10-K-som van 1.177,3 mln is `leidend` met
+nul voor financiële leases en reden. Zonder de wijziging gaf dit geval geen SEC-waarde. De test
+accepteert nu ook bedragen met decimalen in miljoenen. Waargenomen: `pytest
+tests/test_bruto_schuld.py tests/test_sec_feiten.py` 34 geslaagd.
+
+**Niet in deze stap.** R2-F2 (Ranpak: langlopende leningtags bevatten al financiële leases) en
+R2-F3 (Meta 2023/2024: som uit de volgende 10-K) zijn niet blokkerend en niet aangepakt.

@@ -944,17 +944,15 @@ def _sec_debt_total(
 
 def _sec_loans(amounts: Mapping[str, Decimal], day: date) -> list[tuple[str, Decimal]] | str:
     """Lang- en kortlopende leningen, elk één keer; anders de reden. `LongTermDebt` telt als
-    subtotaal als de onderdelen het precies optellen of als geen kortlopend deel getagd is;
-    anders tellen beide onderdelen. Een getagde `DebtCurrent` moet aansluiten op het getelde
-    kortlopende deel."""
+    subtotaal als de onderdelen het precies optellen of als geen kortlopend deel boven nul
+    getagd is; anders tellen beide onderdelen. Een getagde `DebtCurrent` moet aansluiten op
+    het getelde kortlopende deel."""
     total = amounts.get("LongTermDebt")
     current = amounts.get("LongTermDebtCurrent")
     noncurrent = amounts.get("LongTermDebtNoncurrent")
     pieces = None if current is None or noncurrent is None else current + noncurrent
     loans: list[tuple[str, Decimal]]
-    if total is not None and (
-        total == pieces or (current is None and "DebtCurrent" not in amounts)
-    ):
+    if total is not None and (total == pieces or not (current or amounts.get("DebtCurrent"))):
         loans = [("us-gaap:LongTermDebt", total)]
     elif current is not None and noncurrent is not None:
         loans = [
