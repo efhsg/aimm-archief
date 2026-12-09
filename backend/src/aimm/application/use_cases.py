@@ -680,6 +680,7 @@ def import_reports(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
                 try:
                     delivery = source.fetch_report(reference)
                 except (ReportingSourceUnavailableError, InvalidDeliveryError) as failure:
+                    requests = failure.request_count or requests
                     error = str(failure)
             try:
                 with open_evidence() as evidence:

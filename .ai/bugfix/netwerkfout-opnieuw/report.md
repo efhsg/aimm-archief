@@ -60,3 +60,33 @@ PromptManager had die nacht een tijdelijke DNS-fout ("Temporary failure in name 
   de volgende bron.
 - Herhalen bij een HTTP-foutstatus (429, 5xx) van een bron.
 - Het dossier `94386eb1` herstellen: na de release volstaat **SEC-feiten opnieuw proberen**.
+
+## Reparatie
+
+**Oorzaak.** Bevestigd: `EodhdClient._get`, `EsefSource._download` en `_get` en `SecCompanyFacts.fetch` en
+`SecReportFinder._get` doen één poging en zetten elke transportfout direct om in een mislukte levering; de melding
+noemt alleen de klasse.
+
+**Wijziging.**
+- `evidence/adapters/eodhd.py`: `Attempts` naast `urllib_transport` voert één request uit met hooguit één herhaling
+  na 2 s, alleen bij `OSError` of `HTTPException` (vóór het antwoord of tijdens het lezen); `HTTPError`,
+  `ResponseTooLargeError` en ongeldige inhoud (`ValueError`) gaan niet opnieuw. `count` telt elke poging.
+  `error_kind` geeft de foutsoort zonder tekst (`URLError: gaierror`). EODHD-time-out 60 → 55 s
+  (2 × 55 + 2 < 120 s); ESEF geeft zijn 60 s nu expliciet door via `timeout`, SEC houdt `TIMEOUT_SECONDS`.
+- De herhaling staat rond de transportaanroep in de adapter (`attempts(lambda: self._transport(url))`,
+  `attempts(lambda: _sec_json(...))`) en niet ín `urllib_transport`/`_sec_json`: alleen zo komt het aantal pogingen
+  bij `request_count` zonder het `Transport`-type `(url) -> (status, inhoud)` en alle nep-transports te wijzigen.
+  Met vervangen `urlopen`/`opener.open` loopt elke aanroep er gewoon doorheen.
+- ESEF-download: `fetch_report` zet het aantal pogingen in `ReportDelivery.request_count` en bij een fout op de
+  nieuwe optionele `request_count` van `ReportingSourceUnavailableError` en `InvalidDeliveryError`
+  (`evidence/contracts.py`); `import_reports` (`application/use_cases.py`) neemt die over in de importregel.
+- Meldingen van EODHD, SEC en ESEF gebruiken `error_kind`; de 503-route van de rapportage-import
+  (`application/http.py`) geeft de registermelding door: `Leveranciersfout: het register niet bereikbaar (…)`.
+- `scripts/verify-sec-feiten-live.sh` accepteert `request_count` 1 of 2 bij een geslaagde SEC-import.
+- `tests/test_security_search.py`: een `URLError` bij zoeken telt nu 2 requests.
+
+**Bewijs.** `backend/tests/test_netwerkfout_opnieuw.py` vervangt `urlopen` en `opener.open` voor EODHD, SEC en
+ESEF: HTTP 200 → 1, HTTP 503 → 1, `URLError(gaierror)` + 200 → 2; tweemaal `TimeoutError` of `gaierror` →
+mislukt met 2 en melding `(TimeoutError)` / `(URLError: gaierror)` zonder URL of sleutel. Zonder de wijziging
+falen alle 15 gevallen; met de wijziging slagen ze. Ruff, mypy, lint-imports en de 475 unit-tests die
+`scripts/relevante-tests.py unit main` kiest slagen; de integratietests heb ik niet gedraaid.

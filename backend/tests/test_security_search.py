@@ -92,7 +92,7 @@ def test_provider_failure_gives_a_clear_message_without_key_or_stacktrace(
 
     assert response.status_code == 502
     assert response.json()["detail"]
-    assert len(fake.urls) == 1
+    assert len(fake.urls) == 2  # een transportfout gaat één keer opnieuw
     for text in (response.text, caplog.text):
         assert _LEVERANCIERSSLEUTEL not in text
         assert "Traceback" not in text

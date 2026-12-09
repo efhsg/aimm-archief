@@ -336,6 +336,9 @@ class ImportResult:
 class InvalidDeliveryError(ValueError):
     """De levering past niet bij de verwachte vorm; de melding noemt de plek."""
 
+    # Het aantal requests van een rapportagedownload, als de bron het meldt.
+    request_count: int | None = None
+
 
 class ImportBusyError(Exception):
     """Er loopt al een import; er loopt er hoogstens één tegelijk."""
@@ -1207,6 +1210,9 @@ class ReportReference:
 
 class ReportingSourceUnavailableError(Exception):
     """Het register gaf geen bruikbaar antwoord; nooit een leeg resultaat of een markering."""
+
+    # Het aantal requests van een rapportagedownload, als de bron het meldt.
+    request_count: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
