@@ -273,6 +273,7 @@ def test_stromen_en_een_stand_worden_vastgelegd_en_teruggelezen(
     assert {key: c.status for key, c in found.items()} == {
         ("netto_omzet", "2025"): "leidend",
         ("rentebaten", "2025"): "leidend",
+        ("nettowinst_gewone_aandeelhouders", "2025"): "leidend",
         ("liquide_middelen", stand_date): "leidend",
         ("aandelen_uitstaand", stand_date): "leidend",
     }
