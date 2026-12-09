@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { esefNotApplicable } from "@/components/company-data";
 import {
@@ -251,14 +251,23 @@ export function SecurityConfirmation({ security, identity = "", visit = 0, withd
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
+  // Opnieuw proberen laat een getoonde bevestiging staan tot de nieuwe lezing er is.
+  const retryRead = useCallback(() => {
+    setFailure(null);
+    setReload((value) => value + 1);
+  }, []);
   const request = `${securityId}|${identity}|${reload}|${visit}`;
   const stale = loaded !== null && loaded.request !== request;
   useEffect(() => {
-    if (failure !== null) reported.current?.({ points: [], failed: true });
-    else if (loaded !== null) reported.current?.({ ...report(loaded.confirmation), loading: stale });
+    const previous = loaded ? report(loaded.confirmation) : null;
+    if (failure !== null) reported.current?.({
+      points: [], failed: true, coverage: previous?.coverage,
+      coverageError: { message: failure, onRetry: retryRead },
+    });
+    else if (previous !== null) reported.current?.({ ...previous, loading: stale });
     // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
     else reported.current?.({ points: [], loading: true });
-  }, [loaded, failure, stale]);
+  }, [loaded, failure, stale, retryRead]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -363,10 +372,8 @@ export function SecurityConfirmation({ security, identity = "", visit = 0, withd
     );
   };
 
-  // Opnieuw proberen laat een getoonde bevestiging staan tot de nieuwe lezing er is.
   const failed = failure !== null && <div role="alert"><p>{failure}</p>
-    <button type="button" onClick={() => { setFailure(null); setReload((value) => value + 1); }}>
-      Opnieuw proberen</button></div>;
+    <button type="button" onClick={retryRead}>Opnieuw proberen</button></div>;
   if (loaded === null) {
     return <section aria-label="Bevestiging" className="card">
       <div className="card-h"><h3>Bevestiging</h3></div><div className="card-b">

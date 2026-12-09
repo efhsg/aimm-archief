@@ -358,12 +358,14 @@ async function listingChoice(page) {
   const releaseMarketRetry = Promise.withResolvers();
   const releaseEsef = Promise.withResolvers();
   const releaseCoverageRead = Promise.withResolvers();
+  const releaseCoverageRetry = Promise.withResolvers();
   const releaseManualPrice = Promise.withResolvers();
   const published = new Set();
   const period = { kind: "boekjaar", label: "2025", start: "2025-01-01", end: "2025-12-31" };
   const splitError = "Splitsingen tijdelijk niet beschikbaar.";
   let splitFailed = false;
   let retryMarketSummary = false;
+  let coverageUnavailable = true;
   let microsoftDividendExpired = false;
   let microsoftSplitFailed = false;
   let microsoftSnapshot = null;
@@ -511,7 +513,13 @@ async function listingChoice(page) {
       if (firstImport && esef) await releaseFirstImport.promise;
       const fundamentals = firstImport && published.has("fundamentals");
       const esefImported = firstImport && published.has("esef");
-      if (esefImported) await releaseCoverageRead.promise;
+      if (esefImported) {
+        await releaseCoverageRead.promise;
+        if (coverageUnavailable) {
+          return route.fulfill({ status: 503, headers: { "X-Request-ID": "fixture" }, json: { detail: "Bevestiging tijdelijk niet beschikbaar." } });
+        }
+        await releaseCoverageRetry.promise;
+      }
       const concepts = esefImported ? ["netto_omzet", "bedrijfsresultaat_ifrs", "resultaat_voor_belasting"]
         : ["netto_omzet", "bedrijfsresultaat_ifrs"];
       const rows = fundamentals ? concepts.map((concept, index) => ({
@@ -784,7 +792,17 @@ async function listingChoice(page) {
     await expect(coverage.getByRole("table")).toBeVisible();
     await expect(coverage.getByText("1 van 5 bruikbaar")).toBeVisible();
     releaseCoverageRead.resolve();
+    const coverageError = coverage.getByRole("alert");
+    await expect(coverageError).toContainText("De database is tijdelijk niet beschikbaar.", timeout);
+    await expect(coverage.getByRole("table")).toBeVisible();
+    await expect(coverage.getByText("1 van 5 bruikbaar")).toBeVisible();
+    coverageUnavailable = false;
+    await coverageError.getByRole("button", { name: "Opnieuw proberen" }).click();
+    await expect(setup.getByText("Inrichten laden…", { exact: true })).toBeVisible(timeout);
+    await expect(coverage.getByText("1 van 5 bruikbaar")).toBeVisible();
+    releaseCoverageRetry.resolve();
     await expect(coverage.getByText("2 van 5 bruikbaar")).toBeVisible(timeout);
+    await expect(coverageError).toHaveCount(0);
   } finally {
     releaseIdentity.resolve();
     releaseFirstImport.resolve();
@@ -794,6 +812,7 @@ async function listingChoice(page) {
     releaseMarketRetry.resolve();
     releaseEsef.resolve();
     releaseCoverageRead.resolve();
+    releaseCoverageRetry.resolve();
   }
   await expect(step(3)).toContainText("nu", timeout);
   await expect(setup.getByRole("link", { name: "Naar Bevestiging" })).toBeVisible();

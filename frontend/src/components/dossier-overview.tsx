@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 
 import type { CompanyFacts } from "@/components/dossier-setup";
-import { Badge, MARKS, MarkSign, SourceGate, formatDate, formatDateTime, formatPercent, formatMultiple, groupDigits, type Source } from "@/components/ui";
+import { Badge, LoadError, MARKS, MarkSign, SourceGate, formatDate, formatDateTime, formatPercent, formatMultiple, groupDigits, type Source } from "@/components/ui";
 import begrippen from "@/generated/begrippen.json";
 import {
   errorMessage,
@@ -54,6 +54,7 @@ export type PartReport = {
   points: TodoPoint[]; failed?: boolean; loading?: boolean;
   usable?: { count: number; total: number; attention: number; note: string | null };
   data?: CompanyFacts; coverage?: CoverageFacts;
+  coverageError?: { message: string; onRetry: () => void };
   refreshPoint?: TodoPoint;
   latest?: { id: string; title: string; updated_at: string } | null;
 };
@@ -498,9 +499,9 @@ function markFor(facts: CoverageFacts, concept: string, year: CoverageYear): Mar
 function Coverage({ report, hideEmpty, retainDuringRead }: {
   report: PartReport | undefined; hideEmpty: boolean; retainDuringRead: boolean;
 }) {
-  const readState = sourceState(report);
-  // Bevestiging geeft tijdens een herlezing de laatst geladen dekking mee.
-  const state = retainDuringRead && readState === "loading" && report?.coverage ? "ready" : readState;
+  // Bevestiging geeft ook bij een lopende of mislukte herlezing de laatst geladen dekking mee.
+  const state = retainDuringRead && report?.coverage ? "ready" : sourceState(report);
+  const failure = retainDuringRead ? report?.coverageError : undefined;
   const facts = state === "ready" ? report?.coverage ?? null : null;
   const years = facts ? [...facts.years].sort((a, b) => a.end.localeCompare(b.end)).slice(-5) : [];
   const grid = facts ? FIGURES.map((concept) => ({ concept, marks: years.map((year) => markFor(facts, concept, year)) })) : [];
@@ -511,6 +512,7 @@ function Coverage({ report, hideEmpty, retainDuringRead }: {
     <section aria-labelledby="coverage-heading" className="card">
       <div className="card-h"><h3 id="coverage-heading">Dekking van de gegevens</h3>
         {total > 0 && <span className="muted">{usable} van {total} bruikbaar</span>}</div>
+      {failure && <LoadError onRetry={failure.onRetry}>Bevestiging opnieuw lezen mislukt. {failure.message}</LoadError>}
       <SourceGate card="Dekking" sources={[{ name: "Bevestiging", see: "Bevestiging", state }]} loading="Dekking laden…">
         {() => total === 0 ? <div className="card-b"><p className="muted">Importeer ESEF-rapportages of EODHD-fundamentals via <a href="#bedrijfsdata">Bedrijfsdata</a> om boekjaren te laden.</p></div> : <>
           <div className="table-box">
