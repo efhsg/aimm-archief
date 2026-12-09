@@ -1878,6 +1878,7 @@ def _analysewaarde(waarde: SnapshotValue) -> SnapshotGetal:
             "vindplaats": bron.source_path,
             "waarde": bron.value,
             "datum": None if bron.on_date is None else bron.on_date.isoformat(),
+            **({"beschikbaar": bron.available_on.isoformat()} if bron.available_on else {}),
         }
         for bron in waarde.sources
     ]

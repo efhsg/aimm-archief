@@ -993,7 +993,12 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
                 "bevestigd",
                 (
                     SnapshotSource(
-                        "document", "proef", "Proefjaarverslag p. 10", bedrag, date(2026, 3, 1)
+                        "document",
+                        "proef",
+                        "Proefjaarverslag p. 10",
+                        bedrag,
+                        date(2026, 3, 1),
+                        available_on=date(2026, 3, 1),
                     ),
                 ),
                 True,
@@ -1042,18 +1047,11 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
         "periode": "2025",
         "grondslag": "gerealiseerd",
         "bron": "Proefjaarverslag p. 10, boekjaar tot 28 december 2025",
-        "peildatum": "2026-03-01",
     }
     uitkeringen: Document = {
         "dividend": {
             **component,
             "bedrag": posten["betaald_dividend"] / Decimal(881000000),
-        },
-        "beurswaarde": {
-            "bedrag": 8810000000,
-            "valuta": "EUR",
-            "peildatum": "2026-11-27",
-            "bron": "Snapshot slotkoers € 10 en 881 mln aandelen op P0",
         },
     }
     if alleen_netto:
@@ -1109,7 +1107,10 @@ def ahold_rapportproef() -> tuple[Omgeving, Document]:
         replace(
             v,
             value=Decimal(1070000000),
-            sources=tuple(replace(bron, value=Decimal(1070000000)) for bron in v.sources),
+            sources=tuple(
+                replace(bron, value=Decimal(1070000000), available_on=date(2026, 12, 1))
+                for bron in v.sources
+            ),
         )
         if v.concept == "betaald_dividend"
         else v
@@ -1136,7 +1137,6 @@ def ahold_rapportproef() -> tuple[Omgeving, Document]:
     }
     dividend = cast(Document, cast(Document, data["uitkeringen"])["dividend"])
     dividend["bedrag"] = Decimal(1070000000) / Decimal(881000000)
-    dividend["peildatum"] = "2026-12-01"
     cast(Document, data["kasbrugafwijking"])["reden"] = KASBRUGVERKLARING
     alternatieven = cast(list[Document], cast(Document, data["alternatieven"])["rijen"])
     alternatieven[0]["source_refs"] = [ALTERNATIEFBRON]
@@ -1192,12 +1192,11 @@ def _controleer_rapportopdracht(vraag: str) -> None:
         "historische_kasbasis",
         "kasbrugafwijking",
     } & set(cast(list[str], vorm["required"]))
-    assert {"dividend", "inkoop", "uitgifte", "beurswaarde"} <= eigenschappen(
-        "Uitkeringsinvoer"
-    ).keys()
-    assert {"bedrag", "valuta", "periode", "grondslag", "bron", "peildatum"} <= eigenschappen(
+    assert eigenschappen("Uitkeringsinvoer").keys() == {"dividend", "inkoop", "uitgifte"}
+    assert {"bedrag", "valuta", "periode", "grondslag", "bron"} <= eigenschappen(
         "Uitkeringsbron"
     ).keys()
+    assert "peildatum" not in eigenschappen("Uitkeringsbron")
     assert {"beleggersvaluta", "rijen"} <= eigenschappen("Alternatieveninvoer").keys()
     assert {
         "annual_return",
@@ -1236,8 +1235,14 @@ def test_eerste_analyse_levert_rapportinvoer_tot_in_het_rapport(alleen_netto: bo
     assert len(env.vragen) == len(env.runs) == (2 if alleen_netto else 1)
     run = env.runs[-1]
     aanvullend = cast(Document, run.opgeloste_invoer["aanvullend"])
-    for veld in ("uitkeringen", "alternatieven", "historische_kasbasis"):
+    for veld in ("alternatieven", "historische_kasbasis"):
         assert aanvullend[veld] == data[veld]
+    # AIMM dateert het dividend met de bewezen beschikbaarheid uit het snapshot; bruto inkoop
+    # en uitgifte hebben geen eigen snapshotpost en blijven ongedateerd.
+    assert aanvullend["uitkeringen"] == {
+        naam: {**cast(Document, rij), "peildatum": "2026-03-01"} if naam == "dividend" else rij
+        for naam, rij in cast(Document, data["uitkeringen"]).items()
+    }
     waarden = cast(Document, run.opgeloste_invoer["waarden"])
     for scenario in cast(list[Document], waarden["scenarios"]):
         assert scenario["verkoopaanname"] == {"naam": "EV/EBITDA", "ev_ebitda": Decimal("6.2")}
@@ -1254,9 +1259,7 @@ def test_eerste_analyse_levert_rapportinvoer_tot_in_het_rapport(alleen_netto: bo
     betaald = next(v.value for v in env.snapshot.values if v.concept == "betaald_dividend")
     terug = cast(Decimal, dividend["waarde"]) * Decimal(10) * Decimal(881000000)
     assert abs(terug / betaald - 1) <= Decimal(".005")
-    assert cast(Document, rendement["totaal"])["status"] == (
-        "niet van toepassing" if alleen_netto else "bruikbaar"
-    )
+    assert cast(Document, rendement["totaal"])["status"] == "niet van toepassing"
     assert cast(Document, run.uitvoer["alternatieven"])["status"] == "bruikbaar"
     assert env.dossier.analytics.herhaal(run.id) == ()
     rapport = schema8(replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None))

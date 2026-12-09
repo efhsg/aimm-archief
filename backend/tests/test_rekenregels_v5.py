@@ -32,12 +32,6 @@ def _uitkeringen(uitgifte: Document | None, **vervanging: Document) -> Document:
     gegevens: Document = {
         "dividend": _bron(3),
         "inkoop": _bron(500),
-        "beurswaarde": {
-            "bedrag": 10000,
-            "valuta": "EUR",
-            "bron": [2],
-            "peildatum": _P0_DAG.isoformat(),
-        },
     }
     if uitgifte is not None:
         gegevens["uitgifte"] = uitgifte
@@ -48,8 +42,9 @@ def _statussen(uitkomst: Document) -> dict[str, object]:
     return {naam: cast(Document, uitkomst[naam])["status"] for naam in _UITKOMSTEN}
 
 
-def _bereken(invoer: Document) -> Document:
-    return uitkeringsrendement(invoer, D(100), "EUR", _P0_DAG)
+def _bereken(invoer: Document, aandelen: Decimal | None = Decimal(100)) -> Document:
+    """P0 100 maal 100 aandelen bij P0: beurswaarde 10000."""
+    return uitkeringsrendement(invoer, D(100), "EUR", _P0_DAG, aandelen=aandelen)
 
 
 _GELEVERD: Document = {"id": "L1", "soort": "aandelenbeloning", "aantal": 2, "prijs": 50}
@@ -80,20 +75,24 @@ def test_netto_uitkeringsrendement(
 
 
 _LEVERING = _bron(transacties=[{"soort": "aandelenbeloning", "aantal": 2, "prijs": 50}])
-_ZONDER_BRON: Document = {"bedrag": 10000, "valuta": "EUR", "peildatum": _P0_DAG.isoformat()}
 
 
 @pytest.mark.parametrize(
-    ("invoer", "bruikbaar"),
+    ("invoer", "aandelen", "bruikbaar"),
     [
-        (_uitkeringen(None), {"dividend", "inkoop"}),
-        (_uitkeringen(_LEVERING, beurswaarde=_ZONDER_BRON), {"dividend", "netto_inkoop"}),
+        (_uitkeringen(None), D(100), {"dividend", "inkoop"}),
+        # Zonder aandelen bij P0 geen beurswaarde; een agentbeurswaarde telt niet.
+        (
+            _uitkeringen(_LEVERING, beurswaarde={"bedrag": 10000, "valuta": "EUR", "bron": [2]}),
+            None,
+            {"dividend", "netto_inkoop"},
+        ),
     ],
 )
 def test_onbruikbare_uitkering_behoudt_deeluitkomsten(
-    invoer: Document, bruikbaar: set[str]
+    invoer: Document, aandelen: Decimal | None, bruikbaar: set[str]
 ) -> None:
-    uitkomst = _bereken(invoer)
+    uitkomst = _bereken(invoer, aandelen)
     statussen = _statussen(uitkomst)
     assert {naam for naam, status in statussen.items() if status == "bruikbaar"} == bruikbaar
     for naam in set(_UITKOMSTEN) - bruikbaar:

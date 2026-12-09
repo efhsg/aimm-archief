@@ -152,12 +152,6 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
                 "dividend": _bron(3),
                 "inkoop": _bron(500),
                 "uitgifte": uitgiftebron,
-                "beurswaarde": {
-                    "bedrag": 10000,
-                    "valuta": "EUR",
-                    "bron": ["Proefbron beurswaarde"],
-                    "peildatum": KOERSDATUM.isoformat(),
-                },
             },
         },
     }

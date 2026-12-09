@@ -125,35 +125,19 @@ def _kopie(url: str, snapshot: UUID, begrip: str, wijziging: Document) -> UUID:
     return nieuw
 
 
-def _aannames(beurswaarde: str, dag: str) -> Document:
+def _aannames(dag: str) -> Document:
     aannames = lees_document(_AANNAMES.read_text())
     del aannames["peildatum"]
     aannames["p0"] = {"snapshot": "slotkoers", "datum": dag}
     opening = cast(Document, aannames["opening"])
     opening["aandelen"] = {"snapshot": "aandelen_uitstaand", "datum": dag}
-    aannames["uitkeringen"] = {
-        "waarde": {
-            "beurswaarde": {
-                "bedrag": Decimal(beurswaarde),
-                "valuta": "EUR",
-                "peildatum": "2026-11-02",
-                "bron": ["Proefbron beurswaarde"],
-            }
-        },
-        "reden": "Proefinvoer nieuwe analyse",
-    }
     return aannames
 
 
-def _ouder(  # noqa: PLR0913, PLR0917 — proefknoppen van één ouder
-    runtime: Runtime,
-    url: str,
-    effect: UUID,
-    snapshot: UUID,
-    beurswaarde: str,
-    dag: str = "2026-11-03",
+def _ouder(
+    runtime: Runtime, url: str, effect: UUID, snapshot: UUID, dag: str = "2026-11-03"
 ) -> str:
-    aannames = _aannames(beurswaarde, dag)
+    aannames = _aannames(dag)
     del aannames["q"]
     made = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect, snapshot_id=snapshot)
     # Een ouder onder rekenversie 5.
@@ -193,8 +177,7 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     _importeer(runtime, effect)
     eerste = _snapshot(runtime, effect, date(2026, 11, 3), 1)
     later = _snapshot(runtime, effect, date(2026, 11, 21), 2)
-    ouder = _ouder(runtime, url, effect, eerste, "12340000")
-    zonder_f = _ouder(runtime, url, effect, eerste, "12345678")
+    ouder = _ouder(runtime, url, effect, eerste)
 
     # Een ander effect van dezelfde onderneming met een eigen koers; en een andere onderneming.
     zuster = _security(runtime, ASML, ("eodhd", "ASML.AS"))
@@ -206,7 +189,7 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     _calendar(runtime, vreemd, "724500NIEUW000000003")
     _importeer(runtime, vreemd)
     vreemd_snapshot = _snapshot(runtime, vreemd, date(2026, 11, 21), 4)
-    vreemde_ouder = _ouder(runtime, url, vreemd, vreemd_snapshot, "13", "2026-11-21")
+    vreemde_ouder = _ouder(runtime, url, vreemd, vreemd_snapshot, "2026-11-21")
 
     factor_twee = _kopie(url, later, "aandelen_uitstaand", {"value": "2"})
     onherleidbaar = _kopie(
@@ -362,27 +345,10 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
         if rij["id"] in (ouder, variant)
     }
     assert lijst == dict.fromkeys((ouder, variant), (Decimal("0.10"), Decimal("0.05")))
+    # De beurswaarde is P0 maal de aandelen bij P0 van het nieuwe snapshot (13 x 2).
     markt = cast(dict[str, Any], run.uitvoer["uitkeringsrendement"])["beurswaarde"]
-    assert markt["status"] == "bruikbaar" and _binnen(Decimal(markt["bedrag"]), Decimal(26000000))
-    assert (markt["peildatum"], markt["valuta"], markt["factor"]) == (
-        "2026-11-20",
-        "EUR",
-        Decimal(1000000),
-    )
-    bron_p0 = {
-        k: v for k, v in herkomst["p0"].items() if k not in ("verwijzing", "reden", "handelsdatum")
-    }
-    assert markt["herkomst"]["p0"] == bron_p0
-    assert herkomst["uitkeringen.beurswaarde"] == {"reden": _REDEN}
-
-    # Zonder passende f: niet van toepassing met oorzaak.
-    respons = post(zonder_f, later)
-    assert respons.status_code == 201, respons.text
-    with runtime.dossier() as dossier:
-        run = dossier.analytics.toon(UUID(respons.json()["id"]))
-    markt = cast(dict[str, Any], run.uitvoer["uitkeringsrendement"])["beurswaarde"]
-    assert markt["status"] == "niet van toepassing"
-    assert markt["oorzaak"].startswith("Beurswaarde: geen macht van tien f"), markt
+    assert markt["status"] == "bruikbaar" and _binnen(Decimal(markt["waarde"]), Decimal(26))
+    assert (markt["peildatum"], markt["valuta"]) == ("2026-11-20", "EUR")
 
     assert _rij(url, ouder) == ouder_voor
     assert (
@@ -407,7 +373,7 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     _importeer(runtime, effect)
     eerste = _snapshot(runtime, effect, date(2026, 11, 3), 1)
     later = _snapshot(runtime, effect, date(2026, 11, 21), 2)
-    ouder = _ouder(runtime, url, effect, eerste, "12340000")
+    ouder = _ouder(runtime, url, effect, eerste)
     ouder_voor = _rij(url, ouder)
     client = _client(app_runtime)
     pad = f"/api/v1/securities/{effect}/analyses"
@@ -604,7 +570,7 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     # 1/1/1/1e-13. De overgang naar exact nul is een wijziging: de negatieve kans wordt 0 met
     # de reden van de eigenaar, de kern rekent met de gevraagde verdeling en het verwachte
     # rendement komt beschikbaar.
-    zonder_verkoop = _aannames("12340000", "2026-11-03")
+    zonder_verkoop = _aannames("2026-11-03")
     for scenario in cast(list[dict[str, Any]], zonder_verkoop["scenarios"]):
         if scenario["rol"] == "negatief":
             scenario["terminaal"]["groei"] = Decimal("-0.01")

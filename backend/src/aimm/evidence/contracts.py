@@ -48,10 +48,11 @@ MAX_AGE: Mapping[StoredDataset, timedelta] = {
 NORMALIZATION_VERSION = 7
 # Versie 2 (bugfix werkkapitaal-contractverplichtingen): kortlopende contractverplichtingen.
 # Versie 3 (bugfix eodhd-sec-schuld-en-rentebaten): rentebaten en bruto schuld met leases.
-SEC_NORMALIZATION_VERSION = 3
+# Versie 4 (bugfix peildatum-uitkeringsrendement-en-index): betaald dividend uit de 10-K.
+SEC_NORMALIZATION_VERSION = 4
 # Voor deze begrippen telt de 10-K-jaarwaarde ook naast een afwijkende EODHD-jaarwaarde
 # (bugfix eodhd-sec-schuld-en-rentebaten).
-SEC_PRECEDES_EODHD = frozenset({"rentebaten", "bruto_schuld_totaal"})
+SEC_PRECEDES_EODHD = frozenset({"rentebaten", "bruto_schuld_totaal", "betaald_dividend"})
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
 # Versie 8 (spec 41): betaalde rente buiten CFO uit ESEF.
 # Versie 9 (bugfix valuta-als-woord-en-omzet-zonder-accijns): netto-omzet zonder accijns.
@@ -1796,7 +1797,8 @@ SnapshotOrigin = Literal["bevestigd", "keuze", "afgeleid"]
 @dataclass(frozen=True, slots=True)
 class SnapshotSource:
     """Eén bronwaarde in een snapshot, met haar vindplaats zoals bij het vastleggen.
-    `on_date` is de werkelijke bronpeildatum van lokale EODHD-marktdata."""
+    `on_date` is de werkelijke bronpeildatum van lokale EODHD-marktdata; `available_on` de
+    bewezen dag van openbaarmaking (ESEF-registratie of SEC-indiening), anders None."""
 
     source: SourceKind
     origin: str
@@ -1806,6 +1808,7 @@ class SnapshotSource:
     document_id: UUID | None = None
     position: int | None = None
     reason: str | None = None
+    available_on: date | None = None
 
 
 @dataclass(frozen=True, slots=True)

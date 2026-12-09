@@ -714,6 +714,57 @@ def _los_ev_posten_op(
     return ontbreekt
 
 
+# De snapshotpost die een jaaruitkering staaft, met het deel van de vindplaats dat een bron
+# moet noemen. Bruto inkoop staaft alleen een rapportage die de bruto aankoop eigen aandelen
+# afzonderlijk tagt; een netto post zonder die tag (EODHD) staaft haar niet. Uitgifte heeft
+# geen snapshotpost met de geleverde aandelen en hun koers (A.13) en blijft ongedateerd.
+_BRUTO_INKOOP = "PaymentsToAcquireOrRedeemEntitysShares"
+_UITKERINGSPOSTEN = {
+    "dividend": ("betaald_dividend", ""),
+    "inkoop": ("inkoop_eigen_aandelen", _BRUTO_INKOOP),
+}
+
+
+def _uitkeringsdag(
+    snapshot: SnapshotInvoer, begrip: str, vindplaats: str, periode: Json
+) -> date | None:
+    """De vroegste bewezen openbaarmaking van de post over het opgegeven boekjaar, uit een
+    bron waarvan de vindplaats `vindplaats` noemt, of None."""
+    if not isinstance(periode, str) or not re.fullmatch(r"(FY)?\d{4}", periode.strip()):
+        return None
+    leest(begrip, "alle_boekjaren")
+    jaar = snapshot.zoek(begrip, periode=periode.strip().removeprefix("FY"))
+    bronnen = jaar[0].herkomst.get("bronnen") if len(jaar) == 1 else None
+    return min(
+        (
+            date.fromisoformat(dag)
+            for bron in (bronnen if isinstance(bronnen, list) else [])
+            if isinstance(bron, dict)
+            and isinstance(dag := bron.get("beschikbaar"), str)
+            and vindplaats in str(bron.get("vindplaats"))
+        ),
+        default=None,
+    )
+
+
+def _dateer_uitkeringen(uitkeringen: Json, snapshot: SnapshotInvoer) -> Json:
+    """De peildatum van een jaaruitkering is de bewezen beschikbaarheid van haar snapshotpost,
+    nooit een datum van de agent; zonder bewijs vervalt ze. De beurswaarde rekent de kern zelf."""
+    if not isinstance(uitkeringen, dict):
+        return uitkeringen
+    gedateerd: Document = {}
+    for naam, invoer in uitkeringen.items():
+        if naam == "beurswaarde":
+            continue
+        gedateerd[naam] = invoer
+        if isinstance(invoer, dict):
+            rij = {veld: waarde for veld, waarde in invoer.items() if veld != "peildatum"}
+            post = _UITKERINGSPOSTEN.get(naam)
+            dag = None if post is None else _uitkeringsdag(snapshot, *post, rij.get("periode"))
+            gedateerd[naam] = rij if dag is None else {**rij, "peildatum": dag.isoformat()}
+    return gedateerd
+
+
 def _verwijder_kasbasis(waarden: Document) -> Document:
     herkomst: Document = {}
     scenarios = waarden.get("scenarios")
@@ -865,6 +916,8 @@ def los_op(
     }
     if "kasbrugafwijking" in aanvullend and "kasbrugafwijking" not in redenen:
         raise ValueError("kasbrugafwijking vereist een waarde met een reden")
+    if "uitkeringen" in aanvullend:
+        aanvullend["uitkeringen"] = _dateer_uitkeringen(aanvullend["uitkeringen"], snapshot)
     aanvullend["historie"] = list(snapshot.historie)
     aanvullend["ev_bij_p0"] = _ev_bij_p0(snapshot, start)
     invoer = rekeninvoer(waarden)

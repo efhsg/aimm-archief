@@ -10,7 +10,7 @@ from test_basislijn import JAARWAARDEN, boekjaar
 from test_marktinvoer import aannames
 from test_nieuwe_analyse import _Opslag
 
-from aimm.analytics._run_input import document_van, rekeninvoer
+from aimm.analytics._run_input import REFERENTIEVERSIE, document_van, rekeninvoer
 from aimm.analytics.api import CALCULATION_VERSION, bereken, historische_multiples
 from aimm.analytics.contracts import (
     Aandelentransactie,
@@ -855,7 +855,7 @@ def test_nieuwe_analyse_neemt_alleen_een_referentie_van_deze_rekenversie_over() 
     ouder = analyses.maak(uuid4(), snapshot, data, None).run
     assert ouder.calculation_version == CALCULATION_VERSION
 
-    oud = replace(ouder, calculation_version=CALCULATION_VERSION - 1)
+    oud = replace(ouder, calculation_version=REFERENTIEVERSIE - 1)
     uitvoer = analyses.nieuwe_analyse(ouder.effect_id, snapshot, oud).run.uitvoer
     toets = cast(Document, uitvoer["p_fcfe_toets"])
     assert toets["referentie"] is None

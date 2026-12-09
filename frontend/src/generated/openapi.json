@@ -12284,6 +12284,18 @@
               }
             ],
             "title": "Reason"
+          },
+          "available_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available On"
           }
         },
         "type": "object",
@@ -12294,7 +12306,7 @@
           "value"
         ],
         "title": "SnapshotSource",
-        "description": "Eén bronwaarde in een snapshot, met haar vindplaats zoals bij het vastleggen.\n`on_date` is de werkelijke bronpeildatum van lokale EODHD-marktdata."
+        "description": "Eén bronwaarde in een snapshot, met haar vindplaats zoals bij het vastleggen.\n`on_date` is de werkelijke bronpeildatum van lokale EODHD-marktdata; `available_on` de\nbewezen dag van openbaarmaking (ESEF-registratie of SEC-indiening), anders None."
       },
       "SnapshotSummaryResponse": {
         "properties": {

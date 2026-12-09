@@ -192,7 +192,6 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
         "snapshot die draagt. Is alleen netto-inkoop bekend, laat bruto-inkoop open en "
         "meld in beslissende_lacunes waarom, met netto-bedrag, periode en bron; neem geen "
         "uitgifte van nul aan om netto als bruto voor te stellen. "
-        "Onderbouw beurswaarde op de koersdatum van P0 met snapshotkoers en aandelen. "
         "Vul alternatieven met de brongebonden rente of rendementen uit het snapshot, "
         "inclusief valuta, peildatum en vergelijkingsbasis; verzin geen looptijd, "
         "vervaldatum of historische rendementen. "

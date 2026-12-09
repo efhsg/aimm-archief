@@ -227,7 +227,9 @@ def _brongebonden(  # noqa: PLR0911 — elke onbruikbare component krijgt een ei
         return _status(f"{naam}: de periode moet een jaarperiode (jjjj of FYjjjj) zijn.")
     dag = _dag(invoer.get("peildatum"))
     if dag is None or dag > koersdatum:
-        return _status(f"{naam}: de bron moet uiterlijk op de koersdatum van P0 beschikbaar zijn.")
+        return _status(
+            f"{naam}: het snapshot bewijst geen beschikbaarheid uiterlijk op de koersdatum van P0."
+        )
     bedrag = _getal(invoer.get("bedrag"))
     if naam == _UITKERINGEN["uitgifte"] and "transacties" in invoer:
         afgeleid = _uitgiftebedrag(invoer)
@@ -241,21 +243,19 @@ def _brongebonden(  # noqa: PLR0911 — elke onbruikbare component krijgt een ei
     return {"waarde": bedrag, "status": "bruikbaar", "redenen": []}
 
 
-def _beurswaarde(invoer: Json, valuta: Json, koersdatum: date) -> Document:
-    if not isinstance(invoer, dict):
-        return _status("Beurswaarde ontbreekt.")
-    bedrag = _getal(invoer.get("bedrag"))
-    if bedrag is None or bedrag <= NUL:
-        reden = "Beurswaarde: een positief bedrag is vereist."
-    elif not _bron(invoer.get("bron")):
-        reden = "Beurswaarde: bron ontbreekt."
-    elif _dag(invoer.get("peildatum")) != koersdatum:
-        reden = "Beurswaarde: moet gelden op de koersdatum van P0."
-    elif not _tekst(valuta) or invoer.get("valuta") != valuta:
-        reden = "Beurswaarde: valuta komt niet overeen met de koers."
-    else:
-        return {**invoer, "waarde": bedrag, "status": "bruikbaar", "redenen": []}
-    return {**invoer, **_status(reden)}
+def _beurswaarde(
+    koers: Decimal, aandelen: Decimal | None, valuta: Json, koersdatum: date
+) -> Document:
+    """P0 maal de aandelen bij P0 uit het snapshot, op de koersdatum van P0."""
+    gegevens: Document = {
+        "valuta": valuta,
+        "peildatum": koersdatum.isoformat(),
+        "bron": ["P0 maal aandelen_uitstaand bij P0 uit het snapshot"],
+    }
+    if aandelen is None or koers * aandelen <= NUL:
+        return {**gegevens, **_status("Beurswaarde: aandelen_uitstaand bij P0 ontbreekt.")}
+    bedrag = koers * aandelen
+    return {**gegevens, "bedrag": bedrag, "waarde": bedrag, "status": "bruikbaar", "redenen": []}
 
 
 def _uitkomst(
@@ -297,21 +297,24 @@ def _vergelijkbaar(invoer: dict[str, Document], namen: tuple[str, ...]) -> str |
     return None
 
 
-def uitkeringsrendement(
+def uitkeringsrendement(  # noqa: PLR0913, PLR0917 — P0, valuta, datum en aandelen uit de run
     invoer: Json,
     koers: Decimal,
     valuta: Json,
     koersdatum: date,
     omrekening: Json = None,
+    aandelen: Decimal | None = None,
 ) -> Document:
     """Netto uitkeringsrendement: dividend / P0 + (bruto inkoop - uitgifte) / beurswaarde.
+
+    De beurswaarde is P0 maal `aandelen`, de aandelen bij P0 uit het snapshot.
 
     `omrekening` is de herkomst van een omgerekende P0 (koersvaluta en wisselkoers). Een
     dividend in de koersvaluta gaat met exact die wisselkoers naar de rekenvaluta `valuta`
     (besluit valuta, punt 3)."""
     gegevens = invoer if isinstance(invoer, dict) else {}
     gegevens = {**gegevens, "dividend": _dividend_in(gegevens.get("dividend"), valuta, omrekening)}
-    markt = _beurswaarde(gegevens.get("beurswaarde"), valuta, koersdatum)
+    markt = _beurswaarde(koers, aandelen, valuta, koersdatum)
     bron = {
         naam: rij if isinstance(rij := gegevens.get(naam), dict) else {} for naam in _UITKERINGEN
     }

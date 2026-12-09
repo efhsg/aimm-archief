@@ -3952,7 +3952,8 @@ export interface components {
         /**
          * SnapshotSource
          * @description Eén bronwaarde in een snapshot, met haar vindplaats zoals bij het vastleggen.
-         *     `on_date` is de werkelijke bronpeildatum van lokale EODHD-marktdata.
+         *     `on_date` is de werkelijke bronpeildatum van lokale EODHD-marktdata; `available_on` de
+         *     bewezen dag van openbaarmaking (ESEF-registratie of SEC-indiening), anders None.
          */
         SnapshotSource: {
             /**
@@ -3974,6 +3975,8 @@ export interface components {
             position?: number | null;
             /** Reason */
             reason?: string | null;
+            /** Available On */
+            available_on?: string | null;
         };
         /**
          * SnapshotSummaryResponse
