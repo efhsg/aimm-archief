@@ -280,7 +280,11 @@ def kasrendement_j1(uitvoer: Uitvoer, invoer: Invoer) -> Maat:
 
 
 def _historie(
-    rijen: Json, invoerwaarden: Document, uitvoer: Document, kasbasis: Json = None
+    rijen: Json,
+    invoerwaarden: Document,
+    uitvoer: Document,
+    kasbasis: Json = None,
+    ev_bij_p0: Json = None,
 ) -> Document:
     boekjaren: list[Json] = []
     kw_reeks: list[tuple[str, Decimal]] = []
@@ -327,6 +331,27 @@ def _historie(
                 "multiples": document_van(multiples),
             }
         )
+    p0 = multiplewaarde(invoerwaarden, "p0")
+    bij_p0 = document_van(historische_multiples(p0, waarden, aandelen_reden=p0_aandelen_reden))
+    if isinstance(ev_bij_p0, dict):
+        periode: Json = {"kind": "boekjaar", "label": laatste_jaar} if laatste_jaar else None
+        maat = _object(bij_p0["ev_ebitda"])
+        if ev_bij_p0:
+            grondslag = dict(waarden)
+            kwartaalwaarden = ev_bij_p0.get("waarden")
+            if isinstance(kwartaalwaarden, dict):
+                grondslag.update({k: _decimaal(v, k) for k, v in kwartaalwaarden.items()})
+                periode = ev_bij_p0.get("periode")
+            aandelen = getal(ev_bij_p0, "aandelen")
+            if aandelen is not None:
+                grondslag["aandelen_uitstaand"] = aandelen
+            else:
+                grondslag.pop("aandelen_uitstaand", None)
+            reden = cast(str | None, ev_bij_p0.get("aandelen_reden"))
+            maat = document_van(
+                historische_multiples(p0, grondslag, aandelen_reden=reden).ev_ebitda
+            )
+        bij_p0["ev_ebitda"] = {**maat, "periode": periode}
     return {
         "status": "bruikbaar" if boekjaren else "niet van toepassing",
         "redenen": [] if boekjaren else ["Geen afgesloten boekjaar in het snapshot."],
@@ -334,13 +359,7 @@ def _historie(
         "laatste_jaar": laatste_jaar,
         "kw_band": multipleband(kw_reeks),
         "ev_band": multipleband(ev_reeks),
-        "bij_p0": document_van(
-            historische_multiples(
-                multiplewaarde(invoerwaarden, "p0"),
-                waarden,
-                aandelen_reden=p0_aandelen_reden,
-            )
-        ),
+        "bij_p0": bij_p0,
         "op_h": document_van(multiples_op_h(uitvoer, invoerwaarden, waarden)),
     }
 
@@ -639,7 +658,11 @@ def bereken_run(
                 scenario.pop("eindmultiple")
         verdeling = stock_distribution(basis.scenarios, gewogen.irr)
         historie = _historie(
-            extra["historie"], invoerwaarden, uitvoer, extra.get("historische_kasbasis")
+            extra["historie"],
+            invoerwaarden,
+            uitvoer,
+            extra.get("historische_kasbasis"),
+            extra.get("ev_bij_p0"),
         )
         return {
             **uitvoer,

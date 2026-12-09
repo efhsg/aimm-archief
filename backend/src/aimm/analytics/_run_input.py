@@ -1,6 +1,7 @@
 """Vertaal het aannamebestand naar het getypeerde rekencontract."""
 
 import json
+import re
 from dataclasses import MISSING, asdict, fields, is_dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation, localcontext
@@ -12,7 +13,10 @@ from aimm.analytics.basislijn import (
     WERKKAPITAALREGEL,
     Openingsdatum,
     basislijn,
+    jaaromzet,
+    op_kwartaalopening,
     openingsdatum,
+    ttm_periode,
 )
 from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
 from aimm.analytics.leesbehoefte import leest
@@ -233,8 +237,12 @@ EIGENAAR = "eigenaar"
 def _aanname(waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str]) -> Json:
     if isinstance(waarde, dict) and ("reden" in waarde or set(waarde) == {"waarde"}):
         reden = waarde.get("reden")
-        vorm = set(waarde) == {"waarde", "reden"} or (
-            set(waarde) == {"waarde", "reden", "bron"} and waarde["bron"] == EIGENAAR
+        velden = set(waarde)
+        if pad == "opening.omzet" and "periode" in velden:
+            _omzetperiode(waarde["periode"])
+            velden.remove("periode")
+        vorm = velden == {"waarde", "reden"} or (
+            velden == {"waarde", "reden", "bron"} and waarde["bron"] == EIGENAAR
         )
         if not vorm or not isinstance(reden, str) or not reden.strip():
             raise ValueError(f"{pad or 'aannamebestand'} vereist een waarde met een reden")
@@ -328,35 +336,95 @@ _POSTNAMEN = {
 }
 
 
-def _jaaromzet(snapshot: SnapshotInvoer) -> SnapshotGetal | None:
-    """`netto_omzet` van het laatste afgesloten boekjaar, als het snapshot die eenduidig heeft
-    (spec 33: de opening rekent met die omzet)."""
-    leest("netto_omzet", "laatste_boekjaar")
-    einde = snapshot.laatste_boekjaareinde
-    jaar = [
-        v
-        for v in snapshot.zoek("netto_omzet")
-        if einde is not None
-        and v.eenheid == "bedrag"
-        and v.periode is not None
-        and v.periode.get("kind") == "boekjaar"
-        and v.periode.get("end") == einde.isoformat()
-    ]
-    return jaar[0] if len(jaar) == 1 else None
+def _omzetperiode(periode: Json) -> Document:
+    if isinstance(periode, dict):
+        soort = periode.get("kind")
+        if soort == "boekjaar" and isinstance(periode.get("label"), str) and periode["label"]:
+            return periode
+        if soort in ("ttm", "kwartaal", "reeks"):
+            try:
+                einde = date.fromisoformat(str(periode["end"]))
+                if soort == "ttm" or date.fromisoformat(str(periode["start"])) <= einde:
+                    return periode
+            except KeyError, ValueError:
+                pass
+    raise ValueError("opening.omzet.periode vereist een boekjaarlabel of geldige datums")
 
 
-def _vul_omzet_in(opening: Document, snapshot: SnapshotInvoer, herkomst: Document) -> list[str]:
-    """Een weggelaten omzet is `netto_omzet` van het laatste boekjaar met haar herkomst; een
-    agentwaarde blijft staan en lost op zoals elke andere openingspost."""
-    item = _jaaromzet(snapshot)
-    if "omzet" in opening or item is None:
+def _periode_van_omzet(item: SnapshotGetal, start: Openingsdatum) -> Document | None:
+    if item.periode is not None:
+        return item.periode
+    if (
+        item.begrip == "netto_omzet"
+        and item.handelsdatum == start.datum
+        and start.soort == "kwartaal"
+    ):
+        return ttm_periode(start)
+    return None
+
+
+def _vul_omzet_in(
+    opening: Document, snapshot: SnapshotInvoer, start: Openingsdatum, herkomst: Document
+) -> list[str]:
+    """Een weggelaten omzet volgt de TTM-snapshotwaarde of het laatste boekjaar."""
+    if "omzet" in opening:
+        return []
+    ttm = op_kwartaalopening(snapshot, start, "netto_omzet")
+    item = ttm or jaaromzet(snapshot)
+    if item is None:
         return []
     opening["omzet"] = item.waarde
-    herkomst["opening.omzet"] = {
-        "verwijzing": {"snapshot": "netto_omzet", "periode": item.periode},
+    verwijzing: Document = {"snapshot": "netto_omzet"}
+    verwijzing.update({"datum": str(item.datum)} if ttm else {"periode": item.periode})
+    gegevens: Document = {
+        "verwijzing": verwijzing,
         **item.herkomst,
+        "periode": _periode_van_omzet(item, start),
     }
+    if not ttm and (reden := snapshot.ttm_redenen.get("netto_omzet")):
+        gegevens["voorbehoud"] = reden
+    herkomst["opening.omzet"] = gegevens
     return ["opening.omzet"]
+
+
+def _ev_bij_p0(snapshot: SnapshotInvoer, start: Openingsdatum) -> Document:
+    """Leg de kwartaalgrondslag voor de multiple vast als één geheel."""
+    if start.soort != "kwartaal":
+        return {}
+    leest("aandelen_uitstaand", "peildatum")
+    aandelen = [
+        v
+        for v in snapshot.zoek("aandelen_uitstaand", datum=str(snapshot.peildatum))
+        if v.periode is None and v.eenheid == "aantal" and v.waarde > 0
+    ]
+    uitkomst: Document = {
+        "aandelen": aandelen[0].waarde if len(aandelen) == 1 else None,
+        "aandelen_reden": snapshot.peildatum_aandelen_reden,
+    }
+    kwartaal = {
+        begrip: op_kwartaalopening(snapshot, start, begrip)
+        for begrip in (
+            "kortlopende_beleggingen",
+            "bedrijfsresultaat_ifrs",
+            "afschrijvingen_amortisatie",
+        )
+    }
+    if all(v is not None for v in kwartaal.values()):
+        uitkomst["periode"] = ttm_periode(start)
+        uitkomst["waarden"] = {
+            begrip: item.waarde
+            for begrip, item in (*kwartaal.items(), *start.posten.items())
+            if item is not None
+            and begrip
+            in (
+                "kortlopende_beleggingen",
+                "bedrijfsresultaat_ifrs",
+                "afschrijvingen_amortisatie",
+                "bruto_schuld_totaal",
+                "liquide_middelen",
+            )
+        }
+    return uitkomst
 
 
 def _vul_opening_in(
@@ -459,7 +527,7 @@ def _vul_in(
     start = openingsdatum(snapshot)
     openingsveld = _vul_opening_in(waarden, opening, start, herkomst)
     gevuld = cast(list[Json], openingsveld["posten"])
-    klaar = [*gevuld, *_vul_omzet_in(opening, snapshot, herkomst)]
+    klaar = [*gevuld, *_vul_omzet_in(opening, snapshot, start, herkomst)]
     for pad in [p for p in _EENHEDEN if p not in klaar]:
         object_, veld = (waarden, pad) if pad == "p0" else (opening, pad.removeprefix("opening."))
         waarde = object_.get(veld)
@@ -481,6 +549,8 @@ def _vul_in(
         gegevens: Document = {"verwijzing": waarde, **item.herkomst}
         if reden is not None:
             gegevens["reden"] = reden
+        periode = _periode_van_omzet(item, start) if pad == "opening.omzet" else None
+        gegevens.update({"periode": periode} if periode is not None else {})
         if pad == "p0":
             if item.handelsdatum is None:
                 fouten.append("p0: handelsdatum ontbreekt in de snapshotbron")
@@ -510,6 +580,7 @@ def _vul_basislijn_in(waarden: Document, snapshot: SnapshotInvoer, herkomst: Doc
                 "bron": "basislijn",
                 "boekjaar": item["boekjaar"],
                 "regel": item["regel"],
+                **{k: item[k] for k in ("periode", "mediaan", "bronjaren") if k in item},
             }
 
     vul(opening, "werkkapitaal", "opening.werkkapitaal", "opening.werkkapitaal")
@@ -617,6 +688,58 @@ def _los_normen_op(
             herkomst[pad] = {"bron": EIGENAAR, "reden": redenen[pad]}
 
 
+_BOEKJAAR_IN_REDEN = re.compile(
+    r"\bboekjaar\s+(\d{4})\b(?!\s*(?:[/\u2013-]|,|en\b|of\b|tot\b|t/m)\s*\d)",
+    re.IGNORECASE,
+)
+_TTM_IN_REDEN = re.compile(
+    r"\b(?:ttm|ltm|twaalf maanden)\s+(?:tot(?: en met)?|t/m)\s+", re.IGNORECASE
+)
+_ISO_IN_REDEN = re.compile(r"\d{4}-\d{2}-\d{2}\b")
+
+
+def _omzetperiode_uit_reden(reden: str) -> Document | None:
+    """Lees een expliciet benoemde periode uit de bestaande aannamevorm."""
+    boekjaren = set(_BOEKJAAR_IN_REDEN.findall(reden))
+    ttm = list(_TTM_IN_REDEN.finditer(reden))
+    if not ttm:
+        return {"kind": "boekjaar", "label": boekjaren.pop()} if len(boekjaren) == 1 else None
+    if boekjaren or len(ttm) != 1:
+        return None
+    gevonden = _ISO_IN_REDEN.match(reden, ttm[0].end())
+    if gevonden is None:
+        return None
+    try:
+        einde = date.fromisoformat(gevonden[0])
+    except ValueError:
+        return None
+    return {"kind": "ttm", "end": einde.isoformat()}
+
+
+def _bewaar_omzetperiode(aannames: Document, herkomst: Document) -> None:
+    originele_opening = aannames.get("opening")
+    if isinstance(originele_opening, dict) and "reden" in originele_opening:
+        originele_opening = originele_opening.get("waarde")
+    aanname = originele_opening.get("omzet") if isinstance(originele_opening, dict) else None
+    omzetbron = herkomst.get("opening.omzet")
+    if (
+        not isinstance(aanname, dict)
+        or not isinstance(omzetbron, dict)
+        or "verwijzing" in omzetbron
+    ):
+        return
+    reden = aanname.get("reden")
+    if not isinstance(reden, str):
+        return
+    periode = (
+        _omzetperiode(aanname["periode"])
+        if "periode" in aanname
+        else _omzetperiode_uit_reden(reden)
+    )
+    if periode is not None:
+        omzetbron["periode"] = periode
+
+
 def los_op(
     aannames: Document, snapshot: SnapshotInvoer, profiel: Beslisprofiel | Run
 ) -> tuple[Invoer, Document]:
@@ -627,6 +750,7 @@ def los_op(
         markt, marktbron = markt_uit_snapshot(snapshot)
         waarden["markt"] = document_van(markt)
     herkomst, openingsveld = _vul_in(waarden, snapshot, redenen)
+    _bewaar_omzetperiode(aannames, herkomst)
     herkomst.update(_verwijder_kasbasis(waarden))
     basis = _vul_basislijn_in(waarden, snapshot, herkomst)
     herkomst.update(marktbron)
@@ -637,7 +761,12 @@ def los_op(
         if pad in waarden and pad not in redenen:
             raise ValueError(f"{pad} vereist een waarde met een reden")
     for pad in eigenaar:
-        herkomst[pad] = {"bron": EIGENAAR, "reden": redenen[pad]}
+        bron: Document = {"bron": EIGENAAR, "reden": redenen[pad]}
+        if pad == "opening.omzet":
+            bron.update(
+                {k: v for k, v in cast(Document, herkomst.get(pad, {})).items() if k == "periode"}
+            )
+        herkomst[pad] = bron
     _los_normen_op(waarden, herkomst, redenen, profiel)
     grens = waarden.pop("houdgrens")
     houdgrens = None if grens is None else _decimaal(grens, "houdgrens")
@@ -656,6 +785,7 @@ def los_op(
     if "kasbrugafwijking" in aanvullend and "kasbrugafwijking" not in redenen:
         raise ValueError("kasbrugafwijking vereist een waarde met een reden")
     aanvullend["historie"] = list(snapshot.historie)
+    aanvullend["ev_bij_p0"] = _ev_bij_p0(snapshot, openingsdatum(snapshot))
     invoer = rekeninvoer(waarden)
     if invoer.opening.omzet <= 0:
         raise ValueError("opening.omzet moet positief zijn")

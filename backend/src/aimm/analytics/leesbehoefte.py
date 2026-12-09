@@ -77,6 +77,12 @@ LEESBEHOEFTE: tuple[Leesregel, ...] = (
         "voorraden",
         "handelsvorderingen",
         "schulden_aan_leveranciers",
+        "kortlopende_beleggingen",
+        "netto_omzet",
+        "bedrijfsresultaat_ifrs",
+        "afschrijvingen_amortisatie",
+        "capex_totaal",
+        "aandelengebaseerde_beloning",
     ),
     # De historie: maatstaven, kasbrug en multiples per afgesloten boekjaar, en wat het rapport
     # en de eerste analyse per boekjaar lezen (nieuwe schuld en aflossing).
@@ -96,6 +102,15 @@ LEESBEHOEFTE: tuple[Leesregel, ...] = (
         "inkoop_eigen_aandelen",
         "opname_schuld",
         "aflossing_schuld",
+        "mutatie_werkkapitaal",
+        "aandelengebaseerde_beloning",
+        "leaseaflossingen",
+        "leaserente",
+        "rentelasten_totaal",
+        "ontvangen_rente_in_cfo",
+        "belastinggrondslag_cfo_bevestigd",
+        "resultaat_voor_belasting",
+        "belastinglast",
     ),
     *_regels(
         "alle_jaareinden",

@@ -9,7 +9,7 @@ from pydantic import TypeAdapter
 from aimm.analytics.contracts import Invoer
 from aimm.analytics.run_contracts import Beslisprofiel, RapportAanvullingen, SnapshotInvoer
 from aimm.analytics.run_output import historische_waardering
-from aimm.analytics.runs import JAARVELDEN, basislijn
+from aimm.analytics.runs import JAARVELDEN, basislijn, ttm_kolom
 from aimm.evidence.contracts import DocumentPassage, Snapshot
 
 SCHEMA: dict[str, object] = {
@@ -122,8 +122,14 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
         "De basislijn hieronder geeft per veld de waarde, rekenregel en het boekjaar. "
         "Laat afschrijvingsratio, werkkapitaalratio, belastingtarief, leaseaflossingsratio, "
         "overige_nietkas en opening.werkkapitaal "
-        "weg als je die basis volgt. Laat opening.omzet weg als je netto_omzet van het "
-        "laatste boekjaar volgt. Laat ook opening.cash en opening.bruto_schuld weg: AIMM "
+        "weg als je die basis volgt. Laat opening.omzet weg voor de automatische basis: "
+        "twaalf maanden tot de kwartaalopening, met terugval op het laatste boekjaar. "
+        "Geef bij een eigen omzetbedrag de werkelijke periode mee, bijvoorbeeld "
+        '{"kind":"boekjaar","label":"2025"} onder periode bij waarde en reden. '
+        "De kolom twaalf maanden t/m de openingsdatum toont de bewezen kwartaalstromen. "
+        "Anker capexratio en sbc_ratio aan de TTM-verhoudingen uit de basislijn wanneer "
+        "teller en omzet beide TTM zijn. Gebruik anders de boekjaarverhouding uit de basislijn. "
+        "Laat ook opening.cash en opening.bruto_schuld weg: AIMM "
         "vult kas, bruto schuld inclusief leases en werkkapitaal uit de openingsdatum van het "
         "snapshot (basislijn, veld openingsdatum); bij methode.leases = operationeel lever je "
         "opening.bruto_schuld zelf. De getoonde rentevoeten zijn voorbeelden op basis van "
@@ -218,6 +224,7 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
             {
                 "snapshot": asdict(snapshot),
                 "boekjaarhistorie": snapshotinvoer.historie,
+                **ttm_kolom(snapshotinvoer),
                 "historische_waardering": historische_waardering(snapshotinvoer.historie),
                 "basislijn": basislijn(snapshotinvoer),
                 "beslisprofiel": asdict(profiel),

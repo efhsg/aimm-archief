@@ -15,7 +15,7 @@ from uuid import uuid4
 import pytest
 from pydantic import TypeAdapter
 from rapport_fixture import rapportinvoer
-from test_basislijn import BALANS, JAARWAARDEN
+from test_basislijn import BALANS, BELASTINGBEWIJS, JAARWAARDEN
 from test_marktinvoer import PROFIEL, aannames
 from test_marktinvoer import snapshot as markt_snapshot
 
@@ -748,10 +748,19 @@ def basislijnproef() -> tuple[Omgeving, Document]:
                 None if k in BALANS else periode,
                 periode.end if k in BALANS else None,
                 Decimal(v),
-                "bedrag",
-                "EUR",
+                "aantal" if k == BELASTINGBEWIJS else "bedrag",
+                None if k == BELASTINGBEWIJS else "EUR",
                 "bevestigd",
-                (SnapshotSource("document", "proef", "Proefjaarverslag 2025, p. 10", Decimal(v)),),
+                (
+                    SnapshotSource(
+                        "document",
+                        "proef",
+                        "Belastingtoelichting p. 20"
+                        if k == BELASTINGBEWIJS
+                        else "Proefjaarverslag 2025, p. 10",
+                        Decimal(v),
+                    ),
+                ),
                 True,
             )
             for k, v in JAARWAARDEN.items()

@@ -104,6 +104,7 @@ from aimm.evidence.completeness import (
     snapshot_observations,
     snapshot_rulings,
     snapshot_values,
+    ttm_values,
     unconfirmed_supplier_zero,
     with_choices,
     with_esef_debt_total,
@@ -3473,6 +3474,7 @@ class Evidence:
         values += market + selected + _exchange_value(currency, market)
         missing += market_missing
         # De openingsdatum (spec 33) vult de vijf balansposten alleen samen op de peildatum.
+        extra_on_date: set[str] = set()
         if not occupied.intersection(OPENING_CONCEPTS):
             opening, opening_missing = opening_values(
                 state.calendar,
@@ -3481,8 +3483,15 @@ class Evidence:
                 self._balance_keys(state.values),
                 calculation.currency,
             )
-            values += opening
-            missing += opening_missing
+            ttm, ttm_missing = ttm_values(
+                state.calendar, state.values, reference_date, opening, calculation.currency
+            )
+            if opening:
+                extra_on_date.add("kortlopende_beleggingen")
+            extra_on_date.update(value.concept for value in ttm)
+            extra_on_date.update(ruling.concept for ruling in ttm_missing)
+            values += opening + ttm
+            missing += opening_missing + ttm_missing
         observations = snapshot_observations(values, state.current, state.checks)
         split_rulings = tuple(
             Ruling("aandelen_uitstaand", end, "ontbrekend", _shares_split_reason(split))
@@ -3499,6 +3508,7 @@ class Evidence:
                 calculation.currency,
             ),
             self._obligations,
+            extra_on_date=extra_on_date,
         )
         warnings = market_warnings(selected, calculation.currency, reference_date)
         if warnings:

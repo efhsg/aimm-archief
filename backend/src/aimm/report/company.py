@@ -206,7 +206,9 @@ def draw(c: Any, data: Data) -> Data | None:
             if last
             else "Nog geen historie: het gekoppelde snapshot bevat geen kerncijfers"
         )
-        + ". Model vanaf "
+        + ". "
+        + (f"Basis: {cp['revenue_period']}. " if cp.get("revenue_period") else "")
+        + "Model vanaf "
         + display_date(data["as_of"])
         + ". "
         + data.get("cover", {}).get("cashflow_definition", "")

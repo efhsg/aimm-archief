@@ -64,6 +64,14 @@
     "name": "Winst per aandeel (IFRS)"
   },
   {
+    "key": "ontvangen_rente_in_cfo",
+    "name": "Ontvangen rente in CFO"
+  },
+  {
+    "key": "belastinggrondslag_cfo_bevestigd",
+    "name": "Aansluiting belastinggrondslag CFO"
+  },
+  {
     "key": "betaalde_rente_buiten_cfo",
     "name": "Betaalde rente buiten CFO"
   },

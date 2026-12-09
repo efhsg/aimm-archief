@@ -2089,6 +2089,13 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
         tuple(historie),
         opening_reden,
         peildatum_aandelen_reden=aandelen_redenen.get(bron.reference_date),
+        ttm_redenen={
+            row.concept: reason
+            for row in bron.completeness.combinations
+            if row.on_date == bron.reference_date
+            for reason in row.reasons
+            if reason.startswith("TTM ontbreekt:")
+        },
     )
 
 

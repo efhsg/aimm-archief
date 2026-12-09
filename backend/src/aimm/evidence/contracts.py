@@ -45,7 +45,7 @@ MAX_AGE: Mapping[StoredDataset, timedelta] = {
 # Verhoog bij een inhoudelijke wijziging van de normalisatie: bestaande ruwe leveringen
 # kunnen dan opnieuw genormaliseerd worden zonder nieuwe leveranciersrequest.
 # Versie 6 (spec 50): valuta uit de eigen EODHD-rij per financieel bedrag.
-NORMALIZATION_VERSION = 6
+NORMALIZATION_VERSION = 7
 SEC_NORMALIZATION_VERSION = 1
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
 # Versie 8 (spec 41): betaalde rente buiten CFO uit ESEF.
@@ -201,7 +201,8 @@ class FinancialObservation:
 
     Uit een gedeponeerde rapportage: `provider_key` is de inclusieve einddatum,
     `period_start` de inclusieve begindatum van een stroom (None bij een stand) en
-    `report_id` het bron-ID van de rapportage. Bij EODHD zijn beide None.
+    `report_id` het bron-ID van de rapportage. Bij EODHD staat `period_start` alleen bij
+    bewezen kwartaalstromen.
     """
 
     concept: str

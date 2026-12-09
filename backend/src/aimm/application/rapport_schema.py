@@ -202,6 +202,23 @@ def datum_kort(dag: date, jaar: bool = True) -> str:
     return f"{dag.day} {_MAANDEN[dag.month - 1]}" + (f" {dag.year}" if jaar else "")
 
 
+def _periodetekst(periode: Json) -> str:
+    if not isinstance(periode, dict):
+        return ""
+    if periode.get("kind") == "boekjaar" and isinstance(periode.get("label"), str):
+        return f"boekjaar {periode['label']}"
+    einde = periode.get("end")
+    if not isinstance(einde, str):
+        return ""
+    eindtekst = datum_kort(date.fromisoformat(einde))
+    if periode.get("kind") == "ttm":
+        return f"twaalf maanden t/m {eindtekst}"
+    begin = periode.get("start")
+    return (
+        f"{datum_kort(date.fromisoformat(begin))} – {eindtekst}" if isinstance(begin, str) else ""
+    )
+
+
 def procent(waarde: float, decimalen: int = 1) -> str:
     tekst = f"{waarde * 100:.{decimalen}f}".replace(".", ",").replace("-", "\N{MINUS SIGN}")
     return tekst + "%"
@@ -991,6 +1008,7 @@ def _historiemaatstaf(ctx: _Context, ladder: Data) -> Data:
         "label": naam,
         "years": f"{jaren[0]}–{jaren[-1]}" if jaren else None,
         "now": ladder.get("current"),
+        "now_period": ladder.get("current_period", ""),
         "band": ladder.get("history") or [],
         "points": punten,
         "reason": " ".join([_verkoopkeuzes(ctx), *ladder.get("limitations", [])]) or None,
@@ -1032,6 +1050,7 @@ def _omslag(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data:
         "hold": waarden["houdgrens"],
         "required": waarden["q"],
         "now": curve["multiple"]["now"],
+        "now_period": ladder.get("current_period", ""),
         "band": ladder.get("history") or [],
         "negative": negatief,
         "anchor_status": statussen,
@@ -1383,6 +1402,12 @@ def _multiple(document: Document, sleutel: str) -> float | None:
     return m.waarde if m.bruikbaar else None
 
 
+def _ev_periode(historie: Document) -> str:
+    bij_p0 = historie.get("bij_p0")
+    ev = bij_p0.get("ev_ebitda") if isinstance(bij_p0, dict) else None
+    return _periodetekst(ev.get("periode")) if isinstance(ev, dict) else ""
+
+
 def _ev_bij_p0(historie: Document) -> Maat:
     bij_p0 = historie.get("bij_p0")
     ev = bij_p0.get("ev_ebitda") if isinstance(bij_p0, dict) else None
@@ -1467,6 +1492,7 @@ def _verkoopwaardering(
     return {
         "metric_label": naam,
         "current": nu,
+        "current_period": _ev_periode(historie) if soort == "EV/EBITDA" else "",
         "norm": norm,
         "scenarios": [p for p in paths if p["value"] is not None],
         "paths": paths,
@@ -1748,7 +1774,8 @@ def _rapportcurve(ctx: _Context, curve: Document, ladder: Data, passend: bool) -
         },
         "fundamental": fundamenteel,
         "ke": getal(ctx.uitvoer.get("eigenvermogenskosten")),
-        "now_label": "bij P0",
+        "now_label": " · ".join(filter(None, ("bij P0", ladder.get("current_period")))),
+        "now_period": ladder.get("current_period", ""),
         "metric_label": naam,
         "paths": ladder.get("paths", []),
         "choice_note": _verkoopkeuzes(ctx),
@@ -1835,7 +1862,11 @@ def _tegels(ctx: _Context, waardering: Document) -> list[Data]:
         tegel("Ingeprijsde groei", "M", groei, *groei_reden, zoekinterval),
         tegel("Omslag-k_e", "M", omslag, *omslag_reden, "tegenover " + ke_tekst),
         tegel(
-            "Tegenover historie", "F/M", ev, ": ".join(["EV/EBITDA bij P0", *ev_reden]), bandtekst
+            "Tegenover historie",
+            "F/M",
+            ev,
+            ": ".join(["EV/EBITDA bij P0", *ev_reden]),
+            *filter(None, (_ev_periode(historie), bandtekst)),
         ),
     ]
 
@@ -2050,6 +2081,9 @@ def _pagina4(ctx: _Context) -> Data:
             (deler, eenheid),
         ),
         **_kasblokken(ctx, basis),
+        "revenue_period": _periodetekst(
+            _object(ctx.herkomst.get("opening.omzet", {}), "opening.omzet").get("periode")
+        ),
         "cash_note": (
             "Kasbrug: gerealiseerd uit het snapshot (F), Basis J1 uit de run (M); "
             "kasbuffer: Basispad van de run (M); grondslag dividend: "

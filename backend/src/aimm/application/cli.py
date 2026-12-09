@@ -1044,6 +1044,13 @@ def _analyse_regels(run: analysis_read.Analyse) -> list[str]:
 
 def _multipleregels(vergelijking: analysis_read.AnalyseMultiples) -> list[str]:
     jaar = vergelijking.laatste_jaar or "onbekend"
+    ev = vergelijking.bij_p0.get("ev_ebitda")
+    periode = ev.get("periode") if isinstance(ev, dict) else None
+    bij_p0 = (
+        f"Multiples bij P0 (K/W op boekjaar {jaar}, EV/EBITDA twaalf maanden t/m {periode['end']}) "
+        if isinstance(periode, dict) and periode.get("kind") == "ttm"
+        else f"Multiples bij P0 op boekjaar {jaar} "
+    )
     return [
         *(
             f"Multiples boekjaar {item.jaar} "
@@ -1052,7 +1059,7 @@ def _multipleregels(vergelijking: analysis_read.AnalyseMultiples) -> list[str]:
         ),
         "Bandbreedte K/W " + json_tekst(vergelijking.kw_band),
         "Bandbreedte EV/EBITDA " + json_tekst(vergelijking.ev_band),
-        f"Multiples bij P0 op boekjaar {jaar} " + json_tekst(vergelijking.bij_p0),
+        bij_p0 + json_tekst(vergelijking.bij_p0),
         "Multiples van P[H] in de basis (kortlopende beleggingen en minderheidsbelangen "
         f"op snapshotwaarde van boekjaar {jaar}, modelnettowinst per aandeel als underlying) "
         + json_tekst(vergelijking.op_h),

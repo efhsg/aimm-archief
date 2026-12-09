@@ -133,10 +133,10 @@ def test_p0_en_aandelen_verwijzen_naar_het_snapshot_met_reden() -> None:
         "waarde": {"snapshot": "aandelen_uitstaand", "datum": "2026-11-21"},
         "reden": reden,
     }
-    # Opnieuw opgeloste verwijzing: een andere waarde krijgt de reden, een gelijke niet.
     assert opening["omzet"] == {
-        "waarde": {"snapshot": "netto_omzet", "periode": "2025"},
-        "reden": reden,
+        "waarde": D(100),
+        "periode": {"kind": "boekjaar", "label": "2025"},
+        "reden": "Eigen reden",
     }
     # Spec 33 (R2-F3): kas die naar het oude snapshot verwees, lost op uit de nieuwe opening.
     assert opening["cash"] == {"waarde": {"snapshot": "openingsdatum"}, "reden": reden}

@@ -8741,7 +8741,7 @@
           "source_path"
         ],
         "title": "FinancialObservation",
-        "description": "Eén leverancierswaarde voor een begrip uit de catalogus, per leveranciersperiode.\n\n`provider_key` is de datum waaronder de leverancier de rij levert (canonical-validatie\n§3: een kalenderlabel); pas een expliciete periodekoppeling maakt er een verslagperiode\nvan. `currency` is None alleen bij de eenheid `aantal`. `source_path` wijst de waarde aan\nin de ruwe levering.\n\nUit een gedeponeerde rapportage: `provider_key` is de inclusieve einddatum,\n`period_start` de inclusieve begindatum van een stroom (None bij een stand) en\n`report_id` het bron-ID van de rapportage. Bij EODHD zijn beide None."
+        "description": "Eén leverancierswaarde voor een begrip uit de catalogus, per leveranciersperiode.\n\n`provider_key` is de datum waaronder de leverancier de rij levert (canonical-validatie\n§3: een kalenderlabel); pas een expliciete periodekoppeling maakt er een verslagperiode\nvan. `currency` is None alleen bij de eenheid `aantal`. `source_path` wijst de waarde aan\nin de ruwe levering.\n\nUit een gedeponeerde rapportage: `provider_key` is de inclusieve einddatum,\n`period_start` de inclusieve begindatum van een stroom (None bij een stand) en\n`report_id` het bron-ID van de rapportage. Bij EODHD staat `period_start` alleen bij\nbewezen kwartaalstromen."
       },
       "FirstAnalysisRequest": {
         "properties": {

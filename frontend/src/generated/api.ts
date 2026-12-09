@@ -2559,7 +2559,8 @@ export interface components {
          *
          *     Uit een gedeponeerde rapportage: `provider_key` is de inclusieve einddatum,
          *     `period_start` de inclusieve begindatum van een stroom (None bij een stand) en
-         *     `report_id` het bron-ID van de rapportage. Bij EODHD zijn beide None.
+         *     `report_id` het bron-ID van de rapportage. Bij EODHD staat `period_start` alleen bij
+         *     bewezen kwartaalstromen.
          */
         FinancialObservation: {
             /** Concept */

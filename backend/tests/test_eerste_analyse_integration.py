@@ -51,6 +51,14 @@ def test_gekozen_horizon_via_api_en_opslag(app_runtime: Runtime, test_database_u
     env, data = basislijnproef()
     with patch(__name__ + ".bron", return_value=env.snapshot):
         effect, _ = voorbereid(app_runtime, test_database_url)
+    # Deze HTTP-proef bewaart leveranciersbronnen. De analist vult het open kasverschil in.
+    for scenario in cast(list[Document], data["scenarios"]):
+        inhoud = cast(Document, scenario["waarde"])
+        for jaar in cast(list[Document], inhoud["jaren"]):
+            jaar["overige_nietkas"] = {
+                "waarde": 205000000,
+                "reden": "Eigen kasaanname zonder CFO-bewijs",
+            }
     schrijver = Schrijver(leveringen=[data])
     app_runtime.adviesschrijver = schrijver
     client = _client(app_runtime)
@@ -64,6 +72,13 @@ def test_gekozen_horizon_via_api_en_opslag(app_runtime: Runtime, test_database_u
     assert "H is 3 jaar" in schrijver.vragen[0]
     with app_runtime.dossier() as dossier:
         (run,) = dossier.analytics.voor_effect(effect)
+    basis = cast(Document, run.opgeloste_invoer["basislijn"])
+    overige = cast(Document, basis["overige_nietkas"])
+    assert "waarde" not in overige and overige["reden"]
+    herkomst = cast(Document, run.opgeloste_invoer["herkomst"])
+    assert herkomst["scenarios[negatief].jaren[1].overige_nietkas"] == {
+        "reden": "Eigen kasaanname zonder CFO-bewijs"
+    }
     assert cast(Document, run.opgeloste_invoer["waarden"])["h"] == 3
     assert (
         client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS).json()["h"]
