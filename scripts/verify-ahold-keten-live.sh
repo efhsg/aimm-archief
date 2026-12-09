@@ -840,15 +840,16 @@ now = lambda: datetime.now(UTC)
 
 class VasteVoorgangers:
     source = "claude"
+    urls = {
+        "2025-Q1": "https://media.aholddelhaize.com/media/32fj3pya/interim-report-q1-2025.pdf",
+        "2025-Q2": "https://media.aholddelhaize.com/media/lkjlmu5v/interim-report-q2-2025.pdf",
+        "2025-Q3": "https://media.aholddelhaize.com/media/szrclaso/interim-report-q3-2025.pdf",
+    }
+
     def find(self, request):
-        urls = {
-            "2025-Q1": "https://media.aholddelhaize.com/media/32fj3pya/interim-report-q1-2025.pdf",
-            "2025-Q2": "https://media.aholddelhaize.com/media/lkjlmu5v/interim-report-q2-2025.pdf",
-            "2025-Q3": "https://media.aholddelhaize.com/media/szrclaso/interim-report-q3-2025.pdf",
-        }
-        assert set(urls) <= {period.label for period in request.periods}
+        assert self.urls.keys() <= {period.label for period in request.periods}
         return ReportFinding(None, None, tuple(
-            ReportCandidate(url, label, "kwartaalbericht", label) for label, url in urls.items()))
+            ReportCandidate(url, label, "kwartaalbericht", label) for label, url in self.urls.items()))
 
 runtime = Runtime(load_settings(), finder=VasteVoorgangers())
 with runtime.securities() as securities:
@@ -859,13 +860,19 @@ with runtime.evidence() as evidence:
     assert before.status == "onbekend", before
 
 start = use_cases.start_report_search(runtime.securities, runtime.evidence, security_id,
-                                     "claude", now())
+                                     "claude", now(), reference_date=p)
+print("VOORGANGERS GEVRAAGD", p, [period.label for period in start.periods], flush=True)
 seed = use_cases.run_report_search(runtime.securities, runtime.evidence,
     runtime.document_storage, runtime.document_file_lock, runtime.web_source,
     (VasteVoorgangers(),), security_id, start.id, now)
 assert seed.search is not None and seed.search.status == "gereed", seed
 assert all(c.document_id for c in seed.search.candidates), seed.search
+assert {(c.period, c.url) for c in seed.search.candidates} == VasteVoorgangers.urls.items(), seed.search
 with runtime.evidence() as evidence:
+    perioden = evidence.document_periods(security_id)
+    for kandidaat in seed.search.candidates:
+        assert kandidaat.period in {period.label for period in perioden[kandidaat.document_id]}, kandidaat
+        print("VOORGANGER GEKOPPELD", kandidaat.period, kandidaat.document_id, flush=True)
     stale = evidence.document_actualiteit(security_id, p)
 print("VOOR ZOEKEN", stale, flush=True)
 required = {"2026-Q1", "2026-Q2", "2026-Q3"}
