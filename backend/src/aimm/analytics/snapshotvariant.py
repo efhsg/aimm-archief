@@ -19,11 +19,18 @@ from datetime import date
 from decimal import Context, Decimal, localcontext
 from typing import cast
 
-from aimm.analytics._run_input import EIGENAAR, NORMEN, OPENINGSVERWIJZING, is_verwijzing
+from aimm.analytics._run_input import (
+    EIGENAAR,
+    NORMEN,
+    OPENINGSVERWIJZING,
+    REFERENTIEVERSIE,
+    is_verwijzing,
+)
 from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.decision import _beurswaarde as beurswaardetoets
 from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.projection import controle
+from aimm.analytics.returns import OUDE_REFERENTIE_REDEN
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 
 _HERLADEN = ("opening.cash", "opening.bruto_schuld", "opening.werkkapitaal")
@@ -283,6 +290,8 @@ def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
         inhoud = {}
         aannames["uitkeringen"] = inhoud
     inhoud["beurswaarde"] = {"waarde": _beurswaarde(ouder, koers, aandelen), "reden": reden}
+    if ouder.calculation_version < REFERENTIEVERSIE:
+        aannames["core_fcfe_referentie"] = {"waarde": None, "reden": OUDE_REFERENTIE_REDEN}
     return aannames
 
 

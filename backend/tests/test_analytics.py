@@ -3,8 +3,12 @@
 from dataclasses import replace
 from decimal import Decimal, localcontext
 from typing import Literal, cast
+from uuid import uuid4
 
 import pytest
+from test_basislijn import JAARWAARDEN, boekjaar
+from test_marktinvoer import aannames
+from test_nieuwe_analyse import _Opslag
 
 from aimm.analytics._run_input import document_van, rekeninvoer
 from aimm.analytics.api import CALCULATION_VERSION, bereken, historische_multiples
@@ -40,9 +44,10 @@ from aimm.analytics.contracts import (
     Voorbehoud,
 )
 from aimm.analytics.decision import beslis
-from aimm.analytics.returns import eindmultiple, multipleprijs
+from aimm.analytics.returns import OUDE_REFERENTIE_REDEN, eindmultiple, multipleprijs
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.run_output import _historie
+from aimm.analytics.runs import Runs, RunStore
 
 D = Decimal
 NUL = D(0)
@@ -733,14 +738,14 @@ def test_historische_multiples() -> None:
 
 
 def test_vaste_p_fcfe() -> None:
-    jaar = replace(JAAR, ebitmarge=D(".4"), capexratio=NUL)
+    jaar = replace(JAAR, ebitmarge=D(".4"), capexratio=NUL, dividendvloer=EEN)
     invoer = _invoer(jaren=(jaar,))
     invoer = replace(
         invoer,
         p0=D(20),
         opening=replace(OPENING, cash=D(20), aandelen=D(10)),
-        # Bij gelijkblijvend cashbeleid houdt de basis 60 kas aan, waarvan 50 buffer.
-        scenarios=tuple(replace(s, bufferpad=(NUL, D(50))) for s in invoer.scenarios),
+        # Na dividend 1 per aandeel houdt de basis 50 kas aan, waarvan 40 buffer.
+        scenarios=tuple(replace(s, bufferpad=(NUL, D(40))) for s in invoer.scenarios),
         core_fcfe_referentie=D(30),
     )
     toets = bereken(invoer).p_fcfe_toets
@@ -749,7 +754,8 @@ def test_vaste_p_fcfe() -> None:
     assert toets.fcfe_h == 40
     assert toets.multiple == 6
     assert toets.verkoopprijs.waarde == 25
-    _bijna(".25", toets.irr.waarde)
+    # A.9: (dividend 1 + verkoop 25) / koers 20 - 1.
+    _bijna(".30", toets.irr.waarde)
     onbruikbaar = bereken(replace(invoer, core_fcfe_referentie=NUL)).p_fcfe_toets
     assert onbruikbaar.multiple is onbruikbaar.verkoopprijs.waarde is onbruikbaar.irr.waarde is None
 
@@ -775,6 +781,93 @@ def test_stresspad_met_nulgewicht() -> None:
     assert stress.positielimiet == D(".05")
     assert stress.concentratiegrens_bindt is False
     assert bereken(replace(invoer, verliesbudget=None)).stress.positielimiet is None
+
+
+def test_fcfe_op_h_zonder_kasrente_en_aflossing() -> None:
+    """EBIT 100, schuld 100 naar 50 tegen 10%, kasrente 8 en 20% belasting: FCFE 76 (A.4)."""
+    jaar = replace(
+        JAAR,
+        ebitmarge=EEN,
+        capexratio=NUL,
+        schuldrentevoet=D(".1"),
+        cashrentevoet=D(".08"),
+        belastingtarief=D(".2"),
+        aflossing=D(50),
+    )
+    invoer = _met_verkoop(
+        _invoer(jaren=(jaar,)), FcfeVerkoop(naam="P/FCFE", p_fcfe="zonder herwaardering")
+    )
+    invoer = replace(
+        invoer,
+        opening=replace(OPENING, cash=D(100), bruto_schuld=D(100), aandelen=D(10)),
+        core_fcfe_referentie=D(50),
+    )
+    uitvoer = bereken(invoer)
+    basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
+    brug = basis.horizonbrug
+    _bijna("76", brug.fcfe)
+    # De fysieke kasstroom draagt kasrente en de aflossing: 78,4 - 50.
+    _bijna("28.4", basis.jaren[0].cash_fcfe)
+    # Eindkas 128,4 telt eenmaal mee; de multiple werkt alleen op de terugkerende FCFE.
+    _bijna("128.4", brug.overtollige_cash)
+    multiple = uitvoer.p_fcfe_toets.multiple
+    assert multiple is not None
+    _bijna((multiple * 76 + D("128.4")) / 10, basis.gekozen_verkoop.waarde)
+    assert basis.gekozen_verkoop == uitvoer.p_fcfe_toets.verkoopprijs
+
+
+def test_fcfe_op_h_zonder_sbc_terugtelling() -> None:
+    jaar = replace(JAAR, ebitmarge=D(".4"), capexratio=NUL, sbc_ratio=D(".05"))
+    invoer = _met_verkoop(
+        _invoer(jaren=(jaar,)), FcfeVerkoop(naam="P/FCFE", p_fcfe="zonder herwaardering")
+    )
+    invoer = replace(invoer, opening=replace(OPENING, aandelen=D(10)), core_fcfe_referentie=D(30))
+    for sbc in (Cashbeloning(), Verwateringspad(fractie_openingsaandelen=D(".01"))):
+        invoer = replace(
+            invoer,
+            scenarios=tuple(
+                replace(s, jaren=(replace(s.jaren[0], sbc=sbc),)) for s in invoer.scenarios
+            ),
+        )
+        uitvoer = bereken(invoer)
+        basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
+        jaar_h = basis.jaren[0]
+        assert basis.horizonbrug.fcfe == jaar_h.cash_fcf - jaar_h.sbc_addback == 40
+        assert basis.gekozen_verkoop == uitvoer.p_fcfe_toets.verkoopprijs
+    # Bij volledige terugtelling ligt de fysieke kasstroom 5 SBC boven de FCFE op H.
+    assert jaar_h.cash_fcf == 45
+
+
+def test_nieuwe_analyse_neemt_alleen_een_referentie_van_deze_rekenversie_over() -> None:
+    analyses = Runs(cast(RunStore, _Opslag()))
+    snapshot = boekjaar()
+    snapshot = replace(
+        snapshot,
+        historie=tuple(
+            {**jaar, "waarden": {k: D(v) for k, v in JAARWAARDEN.items()}, "koers": None}
+            for jaar in snapshot.historie
+        ),
+    )
+    data = aannames()
+    dag = snapshot.peildatum.isoformat()
+    data["p0"] = {"snapshot": "slotkoers", "datum": dag}
+    cast(Document, data["opening"])["aandelen"] = {"snapshot": "aandelen_uitstaand", "datum": dag}
+    ouder = analyses.maak(uuid4(), snapshot, data, None).run
+    assert ouder.calculation_version == CALCULATION_VERSION
+
+    oud = replace(ouder, calculation_version=CALCULATION_VERSION - 1)
+    uitvoer = analyses.nieuwe_analyse(ouder.effect_id, snapshot, oud).run.uitvoer
+    toets = cast(Document, uitvoer["p_fcfe_toets"])
+    assert toets["referentie"] is None
+    assert cast(Document, toets["irr"])["redenen"] == [OUDE_REFERENTIE_REDEN]
+
+    nieuw = analyses.nieuwe_analyse(ouder.effect_id, snapshot, ouder).run.uitvoer
+    assert cast(Document, nieuw["p_fcfe_toets"])["referentie"] == 10
+
+    # Zonder oude ouder blijft een lege referentie een ontbrekende waarde.
+    data["core_fcfe_referentie"] = {"waarde": None, "reden": OUDE_REFERENTIE_REDEN}
+    with pytest.raises(ValueError, match="core_fcfe_referentie vereist een waarde"):
+        analyses.maak(uuid4(), snapshot, data, None)
 
 
 def _met_verkoop(invoer: Invoer, aanname: Verkoopaanname) -> Invoer:
@@ -907,6 +1000,14 @@ def test_fcfe_verkoop_gebruikt_dezelfde_multiple_en_toets(ebit: Decimal) -> None
     assert basis.gekozen_verkoop == uitvoer.p_fcfe_toets.verkoopprijs
     assert basis.gekozen_verkoop.waarde == 25
     assert basis.omslagmultiple.waarde == D("4.75")
+
+
+def test_fcfe_verkoop_blokkeert_niet_positieve_referentie() -> None:
+    uitvoer = bereken(replace(_fcfe_invoer(D(40), D(40)), core_fcfe_referentie=NUL))
+    basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
+    assert basis.gekozen_verkoop.waarde is None
+    assert basis.gekozen_verkoop.status == "onbeschikbaar"
+    assert basis.gekozen_verkoop.redenen[0] == "De core-FCFE-referentie is niet positief."
 
 
 @pytest.mark.parametrize("fcfe", (D(0),))
