@@ -212,6 +212,24 @@ def test_twee_filings_herhaling_force_en_nieuwe_filing(
     ]
 
 
+def test_herimport_publiceert_dezelfde_levering_met_de_nieuwe_normalisatieversie(
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeRegister()
+    fake.add(register_filing("25", "2025-12-28"), revenue("92352", "2025-12-28"))
+    ids = _security(runtime)
+
+    with monkeypatch.context() as old:
+        old.setattr("aimm.evidence.api.REPORT_NORMALIZATION_VERSION", 9)
+        _import(runtime, fake, ids[0])
+    reimported = _import(runtime, fake, ids[0])
+
+    assert _outcomes(reimported) == [("25", "unchanged")]
+    assert fake.downloaded == 2
+    assert _rows(test_database_url) == (2, 1, 2)
+    assert _read(runtime, ids) == [("25", "2025-12-28", Decimal(92352))]
+
+
 def test_vervanging_mislukte_vervanging_en_verschuivend_bereik(
     runtime: Runtime, test_database_url: str
 ) -> None:
