@@ -38,6 +38,39 @@ from aimm.securities.contracts import (
     SecurityNotFoundError,
 )
 
+_EEA = {
+    "AT",
+    "BE",
+    "BG",
+    "HR",
+    "CY",
+    "CZ",
+    "DK",
+    "EE",
+    "FI",
+    "FR",
+    "DE",
+    "GR",
+    "HU",
+    "IE",
+    "IT",
+    "LV",
+    "LT",
+    "LU",
+    "MT",
+    "NL",
+    "PL",
+    "PT",
+    "RO",
+    "SK",
+    "SI",
+    "ES",
+    "SE",
+    "IS",
+    "LI",
+    "NO",
+}
+
 
 class _SecuritiesStore(Protocol):
     def list_securities(self) -> list[Security]: ...
@@ -104,6 +137,10 @@ class Securities:
         if security is None:
             raise SecurityNotFoundError(security_id)
         return security
+
+    @staticmethod
+    def esef_applicable(isin: str | None) -> bool:
+        return isin is None or isin[:2] in _EEA
 
     @staticmethod
     def require_no_reporting_identity(security: Security, provider: str) -> None:

@@ -30,16 +30,12 @@ type Step = {
   blocked?: string | null; incomplete?: boolean;
 };
 
-function identityDone(security: Security): boolean {
-  return source(security, "eodhd") !== null && (reportingIdentity(security) !== null || withoutEsef(security));
-}
-
 function identityText(security: Security, onSearchInDetails: () => void): ReactNode {
   if (withoutEsef(security)) {
     const link = <a href="#gegevens" onClick={onSearchInDetails}>Toch zoeken in Gegevens</a>;
     return <>
-      {esefNotApplicable(security) ? <>Zonder ESEF: AIMM gebruikt geen jaarverslagen uit het ESEF-register; ESEF geldt
-        alleen voor noteringen in de EU en de EER. De jaarcijfers komen uit de fundamentals van EODHD,
+      {esefNotApplicable(security) ? <>Zonder ESEF: ESEF geldt alleen voor de EU en de EER.
+        De jaarcijfers komen uit de fundamentals van EODHD,
         waar mogelijk aangevuld met SEC-feiten.</> : <>Zonder ESEF: ongebruikelijk voor een ISIN uit de EU. De jaarcijfers
         komen uit de fundamentals van EODHD, waar mogelijk aangevuld met SEC-feiten.</>}
       {" "}{link}
@@ -54,16 +50,22 @@ export function setupSteps(security: Security, reports: Reports, onSearchInDetai
   const data = reports.bedrijfsdata?.data;
   const usable = reports.bevestiging?.usable ?? { count: 0, total: 0, attention: 0 };
   const n = usable.attention;
+  const identity = reportingIdentity(security);
+  const savedWithoutEsef = withoutEsef(security);
+  const skipSearch = !security.esef_applicable && identity === null;
+  const eodhdBlock = source(security, "eodhd") === null
+    ? "De EODHD-identifier ontbreekt. Die is alleen bij het aanmaken van een aandeel vast te leggen." : null;
   return [
     {
-      title: "Rapportage-identiteit bevestigen", shortTitle: "Rapportage-identiteit", done: identityDone(security),
+      title: "Rapportage-identiteit bevestigen", shortTitle: "Rapportage-identiteit",
+      done: (skipSearch || eodhdBlock === null) && (identity !== null || savedWithoutEsef),
       target: "gegevens", doneText: identityText(security, onSearchInDetails), nowText: "",
-      incomplete: withoutEsef(security),
-      blocked: source(security, "eodhd") === null
-        ? "De EODHD-identifier ontbreekt. Die is alleen bij het aanmaken van een aandeel vast te leggen." : null,
+      incomplete: savedWithoutEsef && security.esef_applicable,
+      blocked: skipSearch ? null : eodhdBlock,
     },
     {
       title: "Bedrijfsdata importeren", shortTitle: "Bedrijfsdata", done: data?.imported ?? false, target: "bedrijfsdata",
+      blocked: skipSearch ? eodhdBlock : null,
       doneText: <>Laatste import {data?.lastImport ? formatDateTime(data.lastImport) : "onbekend"} · <a href="#bedrijfsdata">Naar Bedrijfsdata</a></>,
       // Zonder EODHD-sleutel blijft de import te starten: ESEF loopt, de datasets tellen als mislukt.
       nowText: "",
@@ -163,12 +165,13 @@ function SetupSteps({ all, current, facts, security, identity, onImport }: {
 }) {
   const incomplete = facts?.parts.some((part) => part.state === "mislukt");
   const listing = security.listings.find((item) => item.id === source(security, "eodhd")?.listingId);
+  const importEsef = !withoutEsef(security) && (security.esef_applicable || reportingIdentity(security) !== null);
   const importAfterIdentity = <>Start vanzelf na stap 1 · EODHD{listing && <> voor <span className="mono">{listing.symbol}</span> {listing.exchange}</>}
-    {!withoutEsef(security) && " en het ESEF-register"}.</>;
+    {importEsef && " en het ESEF-register"}.</>;
   const importSources = <>
     {listing && <p className="muted">Koersen, dividenden, splitsingen en fundamentals komen van EODHD, voor de
       notering <span className="mono">{listing.symbol}</span> {listing.exchange}.</p>}
-    {!withoutEsef(security) && <p className="muted">Jaarverslagen komen uit het ESEF-register, voor de onderneming
+    {importEsef && <p className="muted">Jaarverslagen komen uit het ESEF-register, voor de onderneming
       uit stap 1.</p>}
   </>;
   return (

@@ -140,7 +140,6 @@ export function SetupTask({ title, busy = false, startedAt, children }: {
       {busy && <span className="setup-spinner" aria-hidden="true" />}
       <div>
         <p className="setup-task-title">{title}</p>
-        {busy && <p className="muted">Jij hoeft nu niets te doen.</p>}
       </div>
       {startedAt && <time className="muted" dateTime={startedAt}>gestart {formatTime(startedAt)}</time>}
     </div>

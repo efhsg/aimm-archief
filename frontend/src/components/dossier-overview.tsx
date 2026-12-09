@@ -25,7 +25,6 @@ export const PARTS = [
   { id: "gegevens", label: "Gegevens" },
 ] as const;
 export type Part = (typeof PARTS)[number]["id"];
-export const SETUP_HREF = "#overzicht/inrichten";
 
 // Het onderdeel bij een hash als `#bevestiging`, of null bij een lege of onbekende hash.
 export function partOf(hash: string): Part | null {
@@ -52,7 +51,7 @@ export type CoverageFacts = {
 // (Notities) Laatste notitie.
 export type PartReport = {
   points: TodoPoint[]; failed?: boolean; loading?: boolean;
-  usable?: { count: number; total: number; attention: number; note: string | null };
+  usable?: { count: number; total: number; attention: number };
   data?: CompanyFacts; coverage?: CoverageFacts;
   coverageError?: { message: string; onRetry: () => void };
   refreshPoint?: TodoPoint;
@@ -432,7 +431,7 @@ function Todo({ reports, setup, stalePoint, setupParts }: {
   const availablePoints = [stalePoint, refreshPoint].filter((point) => point != null);
   if (stalePoint) points.unshift(stalePoint);
   if (refreshPoint) points.push(refreshPoint);
-  const note = setupParts.includes("bevestiging") ? null : reports.bevestiging?.usable?.note;
+  if (ready && points.length === 0) return null;
   const displayPoints = (items: TodoPoint[]) => <ul className="rows" aria-label="Punten">
     {items.map((point, index) => {
       const { text, mono } = pointText(point);
@@ -449,10 +448,9 @@ function Todo({ reports, setup, stalePoint, setupParts }: {
     <section aria-labelledby="todo-heading" className={all ? "card todo all" : "card todo"}>
       <div className="card-h"><h3 id="todo-heading">Te doen</h3>
         {(ready || stalePoint) && points.length > 0 && <span className="nav-count">{points.length}<span className="visually-hidden"> punten</span></span>}</div>
-      {setup && <div className="card-b"><p>Voor het inrichten van dit aandeel ga je naar <a href={SETUP_HREF}>Inrichten</a>.</p></div>}
       {!ready && availablePoints.length > 0 && displayPoints(availablePoints)}
       <SourceGate card="Te doen" sources={sources} loading="Te doen laden…">
-        {() => points.length === 0 ? (!setup && <div className="card-b"><p>Niets vraagt nu een handeling.{note && <> {note}</>}</p></div>) : <>
+        {() => <>
           {displayPoints(points)}
           {points.length > PHONE_LIMIT && (
             <button type="button" className="btn-sm more" aria-expanded={all} onClick={() => setAll((value) => !value)}>
