@@ -1782,24 +1782,44 @@ from decimal import Context, Decimal, localcontext
 uitvoer = json.load(open(sys.argv[1]), parse_float=Decimal)["uitvoer"]
 api = json.load(open(sys.argv[2]))
 per_rol = {s["rol"]: s for s in api["scenarios"]}
+bruikbaar = {"bruikbaar", "conditioneel"}
 with localcontext(Context(prec=34)):
     for scenario in uitvoer["scenarios"]:
+        rol = scenario["rol"]
         brug = scenario["horizonbrug"]
         posten = brug["ev_posten"]
-        ph = scenario["waardering"]["p_h"]["waarde"]
-        ev = (ph * brug["aandelen"] + brug["bruto_schuld"] - brug["cash"]
-              - posten["kortlopende_beleggingen"] + posten["minderheidsbelangen"])
-        verwacht = ev / (brug["ebit"] + brug["afschrijvingen"])
+        p_h = scenario["waardering"]["p_h"]
+        prijs = p_h["waarde"]
+        status = p_h["status"]
+        ebitda = brug["ebit"] + brug["afschrijvingen"]
         eind = scenario["eindmultiple"]
-        getoond = per_rol[scenario["rol"]]
+        getoond = per_rol[rol]
         assert "ev_ebitda" in scenario["verkoopaanname"] and getoond["multiplemaat"] == "EV/EBITDA"
-        assert eind["status"] in {"bruikbaar", "conditioneel"}, (scenario["rol"], eind)
-        assert abs(eind["waarde"] - verwacht) <= Decimal("1e-9"), (scenario["rol"], eind, verwacht)
-        assert Decimal(getoond["eindmultiple"]["waarde"]) == eind["waarde"], getoond
-        assert getoond["eindmultiple"]["status"] == eind["status"], getoond
-        if scenario["rol"] == "basis":
+        if status not in bruikbaar or prijs is None:
+            verwacht_status = status if status not in bruikbaar else "onbeschikbaar"
+            assert eind["redenen"] == (p_h["redenen"] or ["Economische waarde op H ontbreekt."]), (rol, eind, p_h)
+        elif (not Decimal(prijs).is_finite() or prijs < 0 or brug["aandelen"] <= 0
+              or posten is None or ebitda <= 0 or brug["operationele_leases"]):
+            verwacht_status = "onbeschikbaar"
+        else:
+            verwacht_status = status
+            ev = (prijs * brug["aandelen"] + brug["bruto_schuld"] - brug["cash"]
+                  - posten["kortlopende_beleggingen"] + posten["minderheidsbelangen"])
+            verwacht = ev / ebitda
+            assert eind["waarde"] is not None, (rol, eind)
+            assert abs(eind["waarde"] - verwacht) <= Decimal("1e-9"), (rol, eind, verwacht)
+        assert eind["status"] == verwacht_status, (rol, eind, verwacht_status)
+        if verwacht_status not in bruikbaar:
+            assert eind["waarde"] is None, (rol, eind)
+
+        getoonde_maat = getoond["eindmultiple"]
+        getoonde_waarde = getoonde_maat["waarde"]
+        assert (None if getoonde_waarde is None else Decimal(getoonde_waarde)) == eind["waarde"], getoond
+        assert getoonde_maat["status"] == eind["status"], getoond
+        assert getoonde_maat["redenen"] == eind["redenen"], getoond
+        if rol == "basis" and "ankers" in uitvoer["waardering"]["curve"]:
             assert eind["waarde"] == uitvoer["waardering"]["curve"]["ankers"]["fundamenteel"]["waarde"]
-        print("EINDMULTIPLE GETOETST", scenario["rol"], eind["waarde"], getoond["multiplemaat"])
+        print("EINDMULTIPLE GETOETST", rol, eind["status"], eind["waarde"], getoond["multiplemaat"])
 PY
 must python3 "$scratch/eindmultiple-controle.py" "$scratch/ev.json" "$scratch/api-$ev_id.json"
 if [ "$taak" = 57-laatste-twaalf-maanden ]; then
