@@ -2575,10 +2575,10 @@ verwacht = {
     "HOUDEN": [("K(q)", "op of onder"), ("K(houdgrens)", "boven")],
     "VERKOPEN": [("K(houdgrens)", "op of onder")],
 }[zone]
-naam = r"K\((?:q|houdgrens)\)"
-richting = r"op of onder|boven"
-bedrag = r"€([\d.]+,\d+)"
-gevolg = r"(KOPEN|HOUDEN|VERKOPEN) \(M\)"
+naampatroon = r"K\((?:q|houdgrens)\)"
+richtingpatroon = r"op of onder|boven"
+bedragpatroon = r"€([\d.]+,\d+)"
+gevolgpatroon = r"(KOPEN|HOUDEN|VERKOPEN) \(M\)"
 
 def rendement(koers):
     return horizonrendement(koers, q, dividenden, verkoop)[0].irr.waarde
@@ -2587,14 +2587,20 @@ def drempels(nr):
     pagina = paginas[nr - 1]
     if nr == 2:
         blok = pagina.split("3 · Wat moet je volgen?", 1)[1]
-        gevonden = re.findall(rf"elke slotkoers slotkoers tegen ({naam}) \(M\) ({richting}) {bedrag} {gevolg}", blok)
+        gevonden = re.findall(
+            rf"elke slotkoers slotkoers tegen ({naampatroon}) \(M\) ({richtingpatroon}) {bedragpatroon} {gevolgpatroon}",
+            blok,
+        )
         assert blok.count("elke slotkoers") == len(gevonden), (nr, blok)
         return gevonden
-    begin, einde = ("VOLGMOMENT · M ", "F feit · M model · O oordeel") if nr == 1 else ("Volgmoment M ", "Kwaliteit ")
+    # pdftotext -raw leest p. 5 per getekende kolom: Risico en Kwaliteit, dan Volgmoment en Kans.
+    begin, einde = ("VOLGMOMENT · M ", "F feit · M model · O oordeel") if nr == 1 else ("Volgmoment M ", "Kans ")
     _, aanwezig, rest = pagina.partition(begin)
     blok, afgesloten, _ = rest.partition(einde)
     assert aanwezig and afgesloten, ("Volgmoment-blok ontbreekt", nr)
-    gevonden = re.findall(rf"slotkoers ({richting}) {bedrag} \(({naam})\) → {gevolg}", blok)
+    gevonden = re.findall(
+        rf"slotkoers ({richtingpatroon}) {bedragpatroon} \(({naampatroon})\) → {gevolgpatroon}", blok
+    )
     assert blok.count("slotkoers ") == len(gevonden), (nr, blok)
     return [(naam, richting, bedrag, gevolg) for richting, bedrag, naam, gevolg in gevonden]
 
