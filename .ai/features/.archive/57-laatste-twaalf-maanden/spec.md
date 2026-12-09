@@ -4,11 +4,11 @@
 laatste twaalf maanden (TTM) tot die kwartaalbalans, anders het boekjaar. `overige_nietkas` draagt geen
 niet-operationeel resultaat van één boekjaar door, en de EV-posten komen van dezelfde balans als kas en schuld.
 Alphabet (`658d1b15`) mengde boekjaaromzet en -beleggingen met kwartaalschuld en trok jaarlijks $29,1 mrd
-herwaarderingswinst af. Erwins TTM-besluit vervangt de boekjaaromzet uit [spec 33](../.archive/33-opening-op-de-peildatum/spec.md).
-[Controle GOOGL, H1, H2, M1, M2](../../../artifacts/controle/GOOGL-2026-12-09/verslag.md) (lokaal).
+herwaarderingswinst af. Erwins TTM-besluit vervangt de boekjaaromzet uit [spec 33](../33-opening-op-de-peildatum/spec.md).
+[Controle GOOGL, H1, H2, M1, M2](../../../../artifacts/controle/GOOGL-2026-12-09/verslag.md) (lokaal).
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en de
-[codestandaard](../../../.claude/rules/coding-standards.md). Bestaande mechanismen: de kwartaalopening van spec 33
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en de
+[codestandaard](../../../../.claude/rules/coding-standards.md). Bestaande mechanismen: de kwartaalopening van spec 33
 (`opening_values`, `openingsdatum`, *één bron*, terugval met voorbehoud), de genormaliseerde EODHD-kwartaalrijen
 (`_FINANCIAL_PERIODS`), `basislijn`, `historische_multiples`. Geen nieuwe kalenderperiode, geen wijziging van
 `projection.py` of de rekenregels.
@@ -43,7 +43,7 @@ herwaarderingswinst af. Erwins TTM-besluit vervangt de boekjaaromzet uit [spec 3
 ## Meetbare acceptatie
 
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
-- Per regel één normaal en één faalgeval. [Fictieve EODHD-proef](../../../backend/tests/test_opening_peildatum.py)
+- Per regel één normaal en één faalgeval. [Fictieve EODHD-proef](../../../../backend/tests/test_opening_peildatum.py)
   met begin en einde per kalenderkwartaal en stroom. Per kwartaal 20% van TTM (2025 Q1 t/m 2026 Q2), 40% in 2026 Q3
   en 80% in boekjaar 2025.
   - TTM-omzet exact $471,098 mrd. Boekjaar met voorbehoud bij onbewezen periode, ontbrekende rij of >0,5% jaarafwijking.
@@ -52,7 +52,7 @@ herwaarderingswinst af. Erwins TTM-besluit vervangt de boekjaaromzet uit [spec 3
     (tolerantie 0,001). Zonder TTM-afschrijvingen volgt de boekjaarmaat.
   - Kortlopende beleggingen: een kwartaalwaarde telt op de peildatum. Zonder geldige kwartaalwaarde volgt ook bij
     geldige TTM-stromen de boekjaarmaat voor EV/EBITDA, met behoud van de kwartaalopening.
-- `overige_nietkas` in [de basislijntest](../../../backend/tests/test_basislijn.py). Vijf fictieve boekjaren ($ mln)
+- `overige_nietkas` in [de basislijntest](../../../../backend/tests/test_basislijn.py). Vijf fictieve boekjaren ($ mln)
   met omzet 1.000, EBIT 30/30/0/30/30 en CFO 27/29/9/33/35 met bruto rente 4 en belasting volgens 3. Werkkapitaalmutatie 2,
   SBC 3, afschrijvingen 5, betaalde rente buiten CFO 1, leasebetalingen 2, leaserente 1, rentelasten 10, gerapporteerd
   EBT 20 en belastinglast 5. Bij openingsomzet 2.000 is de mediaan 0,3% en de basislijn exact 6, ook met 29.800 overig
