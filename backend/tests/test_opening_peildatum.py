@@ -23,7 +23,15 @@ from test_evidence_integration import FakeEodhd, _import
 from test_evidence_normalization import fundamentals_payload
 from test_marktinvoer import EINDE, PROFIEL, P, aannames
 from test_security_identity import AHOLD
-from test_waarneming_integration import _client, _record, _security, _upload, runtime
+from test_waarneming_integration import (
+    _HEADERS,
+    _client,
+    _documents,
+    _record,
+    _security,
+    _upload,
+    runtime,
+)
 
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 from aimm.analytics.runs import lees_document, los_op
@@ -682,7 +690,10 @@ def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:
     if ttm_omzet:
         assert periode == {"kind": "ttm", "end": str(KWARTAAL)}
         bronnen = cast(list[Document], herkomst["bronnen"])
-        assert len(bronnen) == 1 and len(str(bronnen[0]["vindplaats"]).split("; ")) == 4
+        assert (len(str(bronnen[0]["vindplaats"]).split("; ")), [b["bron"] for b in bronnen]) == (
+            4,
+            ["eodhd"] + ["document"] * (7 if geval in ("ttm", "52-weken") else 0),
+        )
     else:
         assert periode["label"] == "2025"
         reden = {
@@ -793,7 +804,8 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
     fake.answers["eod"] = (200, b'[{"date":"2026-11-02","close":"284.55"}]')
     _import(runtime, fake, effect, "fundamentals")
     _import(runtime, fake, effect, "eod")
-    doc = _upload(_client(runtime), effect, b"Balans 2025: minderheidsbelangen USD 3400000000.")
+    client = _client(runtime)
+    doc = _upload(client, effect, b"Balans 2025: minderheidsbelangen USD 3400000000.")
     exitstatus, _, fout = _record(
         runtime,
         capsys,
@@ -808,7 +820,7 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
     assert exitstatus == 0, fout
     bewijs = _ttm_bewijs(boekjaar, "ttm")
     kwartaalbericht = "\n".join(f"{w.period_label} {w.concept} USD {w.value}" for w in bewijs)
-    kwartaal = _upload(_client(runtime), effect, kwartaalbericht.encode())
+    kwartaal = _upload(client, effect, kwartaalbericht.encode())
     for w in bewijs:
         exitstatus, _, fout = _record(
             runtime, capsys, effect, kwartaal, "--valuta", "USD",
@@ -818,6 +830,20 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
     peil = date(2026, 11, 2)
     nu = datetime(2026, 11, 3, 12, tzinfo=UTC)
     bron = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, peil, nu).snapshot
+    ingetrokken = client.delete(
+        _documents(effect, kwartaal),
+        params={"uitkomst": "verwijderen", "waarnemingen": len(bewijs)},
+        headers=_HEADERS,
+    )
+    assert ingetrokken.status_code == 200, ingetrokken.text
+    assert ingetrokken.json()["withdrawn_at"] is not None
+    (tegenhouder,) = ingetrokken.json()["tegenhouders"]
+    assert (tegenhouder["soort"], tegenhouder["id"]) == ("snapshot", str(bron.id))
+    bewijsbestand = client.get(
+        _documents(effect, kwartaal), params={"snapshot_id": str(bron.id)}, headers=_HEADERS
+    )
+    assert bewijsbestand.status_code == 200, bewijsbestand.text
+    assert bewijsbestand.content == kwartaalbericht.encode()
     data = aannames()
     data["p0"] = {"snapshot": "slotkoers", "datum": str(peil)}
     opening = cast(Document, data["opening"])

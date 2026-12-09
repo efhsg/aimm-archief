@@ -1400,9 +1400,12 @@ def _deciding_sources(
     value: SnapshotValue, current: Mapping[CombinationKey, CurrentChoice]
 ) -> set[SourceKind]:
     """De bronsoorten waarlangs de waarde telt: bij een keuze alleen de gekozen bron,
-    anders alle dragende bronnen."""
+    anders alle dragende bronnen. Bij TTM staven de documenten de onderliggende kwartalen."""
     if value.origin != "keuze":
-        return {s.source for s in value.sources}
+        kinds = {s.source for s in value.sources}
+        if kinds == {"eodhd", "document"} and not value.document_confirmed:
+            kinds.discard("document")
+        return kinds
     found = current.get((value.concept, _target(value)))
     if found is None or found.choice.id != value.choice_id:
         raise ValueError(f"{value.concept}: keuze {value.choice_id} staat niet bij de keuzes")
@@ -1560,21 +1563,39 @@ def _quarter_chain(
     return quarters
 
 
-def _unproven_quarter(
-    quarters: list[FinancialObservation], begin: date, primary: list[FinancialObservation]
-) -> FinancialObservation | None:
+def _quarter_document_sources(
+    quarters: list[FinancialObservation], begin: date, primary: list[ManualObservation]
+) -> list[SnapshotSource] | str:
+    documents: list[SnapshotSource] = []
     for row in quarters:
-        if row.period_start is None and not any(
-            p.period_start is not None
-            and abs((p.period_start - begin).days) <= EODHD_KEY_DAYS
-            and abs((p.provider_key - row.provider_key).days) <= EODHD_KEY_DAYS
-            and (p.unit, p.currency) == (row.unit, row.currency)
-            and abs(p.value - row.value) <= abs(p.value) * Decimal("0.005")
-            for p in primary
-        ):
-            return row
+        if row.period_start is None:
+            proof = next(
+                (
+                    p
+                    for p in primary
+                    if p.period_start is not None
+                    and abs((p.period_start - begin).days) <= EODHD_KEY_DAYS
+                    and abs((p.period_end - row.provider_key).days) <= EODHD_KEY_DAYS
+                    and (p.unit, p.currency) == (row.unit, row.currency)
+                    and abs(p.value - row.value) <= abs(p.value) * Decimal("0.005")
+                ),
+                None,
+            )
+            if proof is None:
+                return f"kwartaalgrondslag voor {row.provider_key} is niet bewezen"
+            documents.append(
+                SnapshotSource(
+                    "document",
+                    str(proof.id),
+                    proof.location,
+                    proof.value,
+                    document_id=proof.document_id,
+                    position=proof.position,
+                    reason=proof.reason,
+                )
+            )
         begin = row.provider_key + timedelta(days=1)
-    return None
+    return documents
 
 
 def _ttm_quarters(
@@ -1582,8 +1603,8 @@ def _ttm_quarters(
     year: FiscalPeriod,
     key: date,
     currency: str | None,
-    primary: list[FinancialObservation],
-) -> list[FinancialObservation] | str:
+    primary: list[ManualObservation],
+) -> tuple[list[FinancialObservation], tuple[SnapshotSource, ...]] | str:
     quarters = sorted(
         (r for r in rows if r.period_kind == "kwartaal" and r.provider_key <= key),
         key=lambda r: r.provider_key,
@@ -1603,12 +1624,15 @@ def _ttm_quarters(
     fiscal = _ttm_year_check(rows, quarters, ttm, year, currency)
     if isinstance(fiscal, str):
         return fiscal
-    unproven = _unproven_quarter(ttm, begin, primary) or _unproven_quarter(
-        fiscal, year.start, primary
+    ttm_proof = _quarter_document_sources(ttm, begin, primary)
+    if isinstance(ttm_proof, str):
+        return ttm_proof
+    fiscal_proof = _quarter_document_sources(fiscal, year.start, primary)
+    return (
+        fiscal_proof
+        if isinstance(fiscal_proof, str)
+        else (ttm, tuple(dict.fromkeys((*ttm_proof, *fiscal_proof))))
     )
-    if unproven is not None:
-        return f"kwartaalgrondslag voor {unproven.provider_key} is niet bewezen"
-    return ttm
 
 
 def _ttm_year_check(
@@ -1649,7 +1673,7 @@ def ttm_values(  # noqa: PLR0913 — periode, bronwaarden en documentbewijs
     *,
     manual: Iterable[ManualObservation] = (),
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
-    """Vier bewezen kwartalen per stroom, als één EODHD-bron op de peildatum."""
+    """Vier bewezen EODHD-kwartalen per stroom op de peildatum, met gebruikt documentbewijs."""
     if not opening:
         return (), ()
     balance = opening[0].sources[0]
@@ -1661,27 +1685,24 @@ def ttm_values(  # noqa: PLR0913 — periode, bronwaarden en documentbewijs
         key=lambda p: p.end,
     )
     rows = [v.observation for v in values if v.source == "eodhd" and v.origin == balance.origin]
-    primary = [
-        document_value(o).observation
-        for o in manual
-        if o.period_kind == "kwartaal" and o.withdrawn_at is None
-    ]
+    primary = [o for o in manual if o.period_kind == "kwartaal" and o.withdrawn_at is None]
     found: list[SnapshotValue] = []
     missing: list[Ruling] = []
     with localcontext(Context(prec=34)):
         for concept in TTM_CONCEPTS:
-            quarters = _ttm_quarters(
+            result = _ttm_quarters(
                 [r for r in rows if r.concept == concept],
                 year,
                 key,
                 currency,
                 [r for r in primary if r.concept == concept],
             )
-            if isinstance(quarters, str):
+            if isinstance(result, str):
                 missing.append(
-                    Ruling(concept, reference_date, "ontbrekend", f"TTM ontbreekt: {quarters}.")
+                    Ruling(concept, reference_date, "ontbrekend", f"TTM ontbreekt: {result}.")
                 )
                 continue
+            quarters, documents = result
             total = sum((r.value for r in quarters), Decimal(0))
             if not total:
                 missing.append(
@@ -1705,7 +1726,7 @@ def ttm_values(  # noqa: PLR0913 — periode, bronwaarden en documentbewijs
                     "bedrag",
                     currency,
                     "bevestigd",
-                    (source,),
+                    (source, *documents),
                     document_confirmed=False,
                 )
             )
