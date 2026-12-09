@@ -1110,7 +1110,7 @@ class PostgresEvidenceStore:
         return fetched_at
 
     def lock_delivery_publication(self, delivery_id: UUID) -> None:
-        """Serialiseer publicatie van fundamentals door import en snapshot."""
+        """Serialiseer publicatie van fundamentals en rapportages door import en snapshot."""
         self._session.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:delivery, 0))"),
             {"delivery": str(delivery_id)},

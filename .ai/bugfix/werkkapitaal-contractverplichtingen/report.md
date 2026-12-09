@@ -142,3 +142,23 @@ ongewijzigd.
 **Uitvoering.** `sh scripts/check.sh` slaagde (515 tests). De integratietests uit
 `sh scripts/verify-select.sh main` slaagden (112, exit 0). R1-F3 (niet blokkerend: het
 SEC-signaal zoekt alleen standen) is in deze stap niet aangepast.
+
+### Herstel R2-F1
+
+**Oorzaak.** De regel is "een levering wordt één keer per normalisatieversie gepubliceerd en een
+snapshot slaagt". `_publish_report` controleerde `delivery_published` zonder vergrendeling.
+Twee gelijktijdige snapshots op dezelfde levering onder versie 10 passeerden die controle
+allebei. De tweede schreef daarna dezelfde waarnemingen en liep vast op
+`uq_financial_observations_position`. Dat gaf HTTP 500.
+**Wijziging.** `_publish_report` neemt nu de bestaande transactievergrendeling per levering
+(`lock_delivery_publication`, al gebruikt voor fundamentals) vóór de publicatiecontrole. Zo
+lopen import en snapshot op dezelfde levering na elkaar. `_renormalize_reports` neemt dezelfde
+vergrendeling en slaat een levering over die intussen onder de huidige versie is gepubliceerd.
+Zo komt er ook geen tweede importregel.
+**Test.** `test_esef_import_integration.py::test_gelijktijdige_snapshots_publiceren_de_nieuwe_versie_een_keer`
+laat twee snapshots tegelijk normaliseren (barrière). Beide slagen en er is één snapshot.
+Zonder de vergrendeling faalt de test met dezelfde `UniqueViolation`.
+
+**Uitvoering.** `sh scripts/check.sh` slaagde (515 tests). De integratietests uit
+`sh scripts/verify-select.sh main` slaagden (113, exit 0). R2-F2 (niet blokkerend, gelijk aan
+R1-F3: het SEC-signaal zoekt alleen standen) is in deze stap niet aangepast.

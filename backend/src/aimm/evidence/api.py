@@ -4895,6 +4895,8 @@ class Evidence:
         facts = NormalizedFacts(
             financials=tuple(_in_report(f, reference.source_id) for f in facts.financials)
         )
+        # Import en snapshot publiceren dezelfde levering één keer, na elkaar.
+        self._store.lock_delivery_publication(delivery_id)
         if not self._store.delivery_published(delivery_id, REPORT_NORMALIZATION_VERSION):
             self._store.add_facts(
                 delivery_id, target.listing_id, REPORT_NORMALIZATION_VERSION, facts
@@ -4950,6 +4952,10 @@ class Evidence:
                 record.delivery_id is None
                 or (record.normalization_version or 0) >= REPORT_NORMALIZATION_VERSION
             ):
+                continue
+            # Een gelijktijdig snapshot kan de levering intussen hebben gepubliceerd.
+            self._store.lock_delivery_publication(record.delivery_id)
+            if self._store.delivery_published(record.delivery_id, REPORT_NORMALIZATION_VERSION):
                 continue
             target = ImportTarget(listing_id, record.provider_code, "")
             outcome, _, fact_count = self._publish_report(

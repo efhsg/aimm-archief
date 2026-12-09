@@ -10,9 +10,12 @@ rapportages in één levering blijven na opslaan en teruglezen afzonderlijk herl
 import hashlib
 import json
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from threading import Barrier, BrokenBarrierError
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -30,6 +33,7 @@ from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.contracts import (
     ReportOutcome,
 )
+from aimm.evidence.normalization import normalize
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
 
 pytestmark = pytest.mark.integration
@@ -230,10 +234,10 @@ def test_herimport_publiceert_dezelfde_levering_met_de_nieuwe_normalisatieversie
     assert _read(runtime, ids) == [("25", "2025-12-28", Decimal(92352))]
 
 
-def test_snapshot_normaliseert_een_oudere_levering_opnieuw_zonder_request(
-    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # ASML 2025 (filing 23718): kortlopende contractverplichtingen, opgeslagen onder versie 10.
+def _oudere_asml_levering(
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> tuple[FakeRegister, tuple[UUID, UUID]]:
+    """ASML 2025 (filing 23718) met kortlopende contractverplichtingen, onder versie 10."""
     body = json.loads(revenue("32667300000", "2025-12-28"))
     body["facts"]["contract"] = fact(
         "CurrentContractLiabilities", "16006300000", "2025-12-29T00:00:00"
@@ -245,6 +249,13 @@ def test_snapshot_normaliseert_een_oudere_levering_opnieuw_zonder_request(
     with monkeypatch.context() as old:
         old.setattr("aimm.evidence.api.REPORT_NORMALIZATION_VERSION", 10)
         _import(runtime, fake, ids[0])
+    return fake, ids
+
+
+def test_snapshot_normaliseert_een_oudere_levering_opnieuw_zonder_request(
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake, ids = _oudere_asml_levering(runtime, monkeypatch)
 
     made = use_cases.make_snapshot(
         runtime.securities, runtime.evidence, ids[0], date(2026, 3, 31), _NOW
@@ -255,6 +266,39 @@ def test_snapshot_normaliseert_een_oudere_levering_opnieuw_zonder_request(
     ]
     assert fake.downloaded == 1
     assert _rows(test_database_url)[:2] == (2, 1)
+
+
+def test_gelijktijdige_snapshots_publiceren_de_nieuwe_versie_een_keer(
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, ids = _oudere_asml_levering(runtime, monkeypatch)
+    # Beide aanvragen normaliseren tegelijk; zonder vergrendeling publiceren ze allebei.
+    samen = Barrier(2)
+
+    def tegelijk(*args: Any, **kwargs: Any) -> Any:
+        with suppress(BrokenBarrierError):
+            samen.wait(timeout=2)
+        return normalize(*args, **kwargs)
+
+    monkeypatch.setattr("aimm.evidence.api.normalize", tegelijk)
+
+    def maak() -> UUID:
+        return use_cases.make_snapshot(
+            runtime.securities, runtime.evidence, ids[0], date(2026, 3, 31), _NOW
+        ).snapshot.id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        gemaakt = [pool.submit(maak) for _ in range(2)]
+        snapshots = {future.result() for future in gemaakt}
+
+    assert len(snapshots) == 1
+    assert (
+        _count(
+            test_database_url,
+            "SELECT count(DISTINCT normalization_version) FROM evidence.financial_observations",
+        )
+        == 2
+    )
 
 
 def test_vervanging_mislukte_vervanging_en_verschuivend_bereik(
