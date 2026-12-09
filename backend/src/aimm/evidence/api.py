@@ -152,6 +152,7 @@ from aimm.evidence.contracts import (
     CompletenessInput,
     Concept,
     Confirmation,
+    ConfirmationOverview,
     ConfirmationResult,
     ConfirmationState,
     CurrentChoice,
@@ -2276,15 +2277,18 @@ class Evidence:
     def row_waits(
         self,
         security_id: UUID,
-        rows: Iterable[OverviewRow],
+        found: ConfirmationOverview,
         calendar: Iterable[FiscalPeriod],
         reference_date: date,
     ) -> dict[tuple[str, str], RowWait]:
         """Per (begrip, `calendar_label`) waarop een open vereiste regel zonder documentwaarde
-        wacht (`completeness.row_waits`); alleen lokaal lezen, zonder netwerk."""
+        wacht (`completeness.row_waits`); alleen lokaal lezen, zonder netwerk. Buiten de
+        modelvorm wacht geen regel: een ontbrekende waarde vraagt daar geen aandacht."""
+        if found.model_scope_reason is not None:
+            return {}
         return row_waits(
             calendar,
-            rows,
+            found.rows,
             reference_date,
             self._store.report_searches(security_id),
             self.documents(security_id),

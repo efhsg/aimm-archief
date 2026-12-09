@@ -102,3 +102,30 @@ de modelvorm None. In dat geval draagt het snapshot de reden en heeft het geen v
 prompt de reden uit het snapshot bevat, en zonder reden geen `B`. `sh scripts/check.sh main` slaagde
 (exit 0, 492 unit-tests). De integratietests die `sh scripts/verify-select.sh main` noemt,
 slaagden (112 passed). `verify-invoerbehoud.sh` en het live-script zijn niet gedraaid.
+
+### Herstel R1-F1, R1-F3, R1-F4 en R1-F5
+
+- **R1-F1 (regel: buiten de modelvorm vraagt niets aandacht omdat het ontbreekt).** `row_waits` leidt
+  wachtmeldingen af uit `open_requirements`, dus uit de catalogus en niet uit de verplichting. Daardoor bleef
+  een ontbrekende waarde buiten de modelvorm een wachtmelding houden (`niet_gezocht`, `geen_waarde`), en de
+  frontend toont zulke regels onder Aandacht nodig. `Evidence.row_waits` krijgt nu het overzicht en geeft
+  buiten de modelvorm geen wachtmelding (`evidence/api.py`; de aanroep in `use_cases.confirmation` geeft
+  `state.overview` door). Binnen de modelvorm blijft het gedrag gelijk. Dit geldt voor alle soorten
+  wachtmelding. Het zoeken en lezen van documenten verandert niet. Bewijs: de bestaande test in
+  `test_modelvorm.py` toetst nu ook dat de ontbrekende `voorraden` 2025 binnen de modelvorm een
+  wachtmelding heeft en erbuiten niet. Met de nieuwe voorwaarde uitgeschakeld faalt het geval Insurance.
+- **R1-F5 (regel: de proef importeert ESEF).** Het live-script eist nu minstens één ESEF-jaarverslag zonder
+  fout met een niet-mislukte importregel. Het eist ook een ESEF-waarde in Bevestiging, in plaats van alleen
+  een leeg `message`.
+- **R1-F4 (regel: Erwin analyseert het snapshot en ziet de beperking).** Het live-script draait de stap
+  Marktgegevens (`/marktimports`, met Claude, zoals `verify-valuta-live.sh`). Het eist dat het
+  proefsnapshot alle marktbegrippen uit `MARKET_CONCEPTS` bevat. Met `--acceptatie` blijft Claude in de API
+  aan voor de analyse van de eigenaar; alleen de EODHD-sleutel gaat dicht.
+- **R1-F3 (regel: Erwin ziet Inrichten op stap 4).** Het live-script verwijdert het proefsnapshot na de
+  toets en controleert dat er geen snapshot over is. Inrichten staat dan op stap 4. Erwin maakt daar zelf het
+  snapshot dat hij analyseert; de marktwaarden blijven als waarnemingen staan. De aanwijzingen van het script
+  noemen die volgorde. Het script toetst ook dat Bevestiging geen wachtmelding meer heeft.
+
+Het live-script is niet gedraaid; de Python-code erin compileert en `sh -n` slaagt. `sh scripts/check.sh main`
+slaagde (exit 0, 492 unit-tests), net als `test_bevestiging_http_integration.py` en
+`test_keuze_snapshot_integration.py` (3 passed).

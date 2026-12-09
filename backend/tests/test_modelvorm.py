@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 from test_evidence_normalization import fundamentals_payload
 
-from aimm.application.bootstrap import VERPLICHTING
+from aimm.application.bootstrap import GELEZEN, VERPLICHTING
 from aimm.evidence.api import Evidence, model_scope_reason
 from aimm.evidence.contracts import SnapshotMade, SourceListings
 from aimm.evidence.normalization import normalize
@@ -67,7 +67,9 @@ def _evidence(group: str | None) -> Evidence:
     store.latest_close.return_value = None
     store.recent_quarter_shares.return_value = ()
     store.add_snapshot.side_effect = lambda snapshot: SnapshotMade(snapshot, True)
-    return Evidence(store, MagicMock(), obligations=VERPLICHTING)
+    store.report_searches.return_value = []
+    store.documents.return_value = []
+    return Evidence(store, MagicMock(), obligations=VERPLICHTING, read=GELEZEN)
 
 
 @pytest.mark.parametrize(
@@ -85,6 +87,9 @@ def test_buiten_de_modelvorm_is_een_ontbrekende_waarde_geen_open_punt(
     (row,) = [r for r in state.overview.rows if (r.concept, r.on_date) == ("voorraden", _END)]
     assert row.attention == attention
     assert (state.overview.model_scope_reason is None) is (group is None)
+    # Ook geen wachtmelding: die zet de regel in het filter Aandacht nodig.
+    waits = evidence.row_waits(uuid4(), state.overview, state.calendar, _NOW.date())
+    assert (("voorraden", "2025") in waits) is (group is None)
 
     snapshot = evidence.make_snapshot(uuid4(), _NOW.date(), _NOW, listings).snapshot
     assert snapshot.model_scope_reason == state.overview.model_scope_reason
