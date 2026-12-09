@@ -264,7 +264,14 @@ _FINANCIALS: tuple[tuple[str, str, str, int], ...] = (
 # Een onleesbare kwartaalwaarde ervan (zoals "N/A") of een zonder bruikbare rijvaluta
 # ontbreekt: de levering bleef daarvoor geldig, en de opening valt dan terug op het
 # boekjaareinde (`quarter_balance_keys` houdt de sleutel wel).
-_QUARTER_OPTIONAL = frozenset({"bruto_schuld_totaal"})
+TTM_CONCEPTS = (
+    "netto_omzet",
+    "bedrijfsresultaat_ifrs",
+    "afschrijvingen_amortisatie",
+    "capex_totaal",
+    "aandelengebaseerde_beloning",
+)
+_QUARTER_OPTIONAL = frozenset({"bruto_schuld_totaal", "kortlopende_beleggingen", *TTM_CONCEPTS})
 _FINANCIAL_PERIODS: tuple[tuple[str, FinancialPeriodKind], ...] = (
     ("yearly", "boekjaar"),
     ("quarterly", "kwartaal"),
@@ -327,6 +334,23 @@ def _fundamentals(payload: object, _: str) -> NormalizedFacts:
     return NormalizedFacts(financials=tuple(found))
 
 
+def _quarter_start(row: Mapping[str, object], key: date) -> date | None:
+    # De kwartaalsleutel alleen bewijst geen begin en onderscheidt een kwartaal niet van YTD.
+    for first, last in (
+        ("periodStart", "periodEnd"),
+        ("period_start", "period_end"),
+        ("startDate", "endDate"),
+    ):
+        begin, end = row.get(first), row.get(last)
+        if isinstance(begin, str) and end == key.isoformat():
+            try:
+                start = date.fromisoformat(begin)
+            except ValueError:
+                return None
+            return start if start < key else None
+    return None
+
+
 def _amount(
     mapping: tuple[str, str, str, int],
     row: Mapping[str, object],
@@ -358,6 +382,9 @@ def _amount(
             unit="bedrag",
             currency=currency,
             source_path=f"{row_where}.{field}",
+            period_start=_quarter_start(row, provider_key)
+            if kind == "kwartaal" and concept in TTM_CONCEPTS
+            else None,
         )
     ]
 

@@ -41,7 +41,7 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from uuid import UUID
 
 from aimm.evidence.actualiteit import document_periods, open_periods
@@ -90,14 +90,17 @@ from aimm.evidence.contracts import (
     SourceKind,
     SourceValue,
 )
-from aimm.evidence.normalization import DEBT_PARTS, EsefDebt
+from aimm.evidence.normalization import DEBT_PARTS, TTM_CONCEPTS, EsefDebt
 
 # Eén vereiste combinatie: een verslagperiode (ook een reeks) óf een datum.
 type Requirement = ReportingPeriod | date
 
 
 def check_completeness(
-    snapshot: CompletenessInput, obligations: Mapping[str, PeriodRequirement]
+    snapshot: CompletenessInput,
+    obligations: Mapping[str, PeriodRequirement],
+    *,
+    extra_on_date: Collection[str] = (),
 ) -> CompletenessResult:
     """`obligations`: de verplichting per begrip, uit de leesbehoefte van de rekenkern."""
     combinations: list[CombinationResult] = []
@@ -105,6 +108,8 @@ def check_completeness(
     for concept in CATALOG:
         observations = [o for o in snapshot.observations if o.concept == concept.key]
         requirements, gaps = _expand(concept.periods, snapshot.calendar, snapshot.reference_date)
+        if concept.key in extra_on_date and snapshot.reference_date not in requirements:
+            requirements += (snapshot.reference_date,)
         if concept.key in MARKET_KEYS:
             requirements = (
                 next(
@@ -1485,22 +1490,25 @@ def opening_values(
     at = {
         v.observation.concept: v
         for v in rows
-        if v.observation.provider_key == key and v.observation.concept in OPENING_CONCEPTS
+        if v.observation.provider_key == key
+        and v.observation.concept in (*OPENING_CONCEPTS, "kortlopende_beleggingen")
     }
     found: list[SnapshotValue] = []
     invalid: list[str] = []
-    for concept in OPENING_CONCEPTS:
+    for concept in (*OPENING_CONCEPTS, "kortlopende_beleggingen"):
         value = at.get(concept)
+        optional = concept == "kortlopende_beleggingen"
+        if optional and len({v.origin for v in at.values()}) != 1:
+            continue
         if value is None:
-            invalid.append(f"{concept} ontbreekt")
+            if not optional:
+                invalid.append(f"{concept} ontbreekt")
             continue
         row = value.observation
-        observation = Observation(
-            concept, row.value, row.unit, row.currency, "leverancier", True, on_date=reference_date
-        )
-        problems = _problems(_CONCEPTS[concept], reference_date, observation, currency)
-        if problems:
-            invalid.append(f"{concept}: {problems[0]}")
+        problem = _opening_value_problem(row, reference_date, currency)
+        if problem is not None:
+            if not optional:
+                invalid.append(f"{concept}: {problem}")
             continue
         found.append(
             SnapshotValue(
@@ -1519,6 +1527,138 @@ def opening_values(
         return tuple(found), ()
     reason = f"de EODHD-kwartaalbalans van {key} is niet bruikbaar ({'; '.join(invalid)})"
     return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in OPENING_CONCEPTS)
+
+
+def _opening_value_problem(
+    row: FinancialObservation, reference_date: date, currency: str | None
+) -> str | None:
+    observation = Observation(
+        row.concept, row.value, row.unit, row.currency, "leverancier", True, on_date=reference_date
+    )
+    return next(
+        iter(_problems(_CONCEPTS[row.concept], reference_date, observation, currency)), None
+    )
+
+
+def _quarter_chain(
+    rows: list[FinancialObservation], begin: date, end: date
+) -> list[FinancialObservation] | str:
+    quarters = [r for r in rows if begin <= r.provider_key <= end]
+    if len(quarters) != 4 or quarters[-1].provider_key != end:
+        return f"vier kwartaalwaarden van {begin} t/m {end} ontbreken"
+    expected = [begin, *(r.provider_key + timedelta(days=1) for r in quarters[:-1])]
+    if [r.period_start for r in quarters] != expected:
+        return f"kwartaalperioden van {begin} t/m {end} zijn niet bewezen aansluitend"
+    return quarters
+
+
+def _ttm_quarters(
+    rows: list[FinancialObservation], year: FiscalPeriod, key: date, currency: str | None
+) -> list[FinancialObservation] | str:
+    quarters = sorted(
+        (r for r in rows if r.period_kind == "kwartaal" and r.provider_key <= key),
+        key=lambda r: r.provider_key,
+    )
+    if len(quarters) < 5:
+        return "vier kwartaalwaarden met een voorafgaande kwartaalrij ontbreken"
+    prior = quarters[-5].provider_key
+    if not 350 <= (key - prior).days <= 380:
+        return (
+            "aansluitende kwartaalrijen ontbreken of de voorafgaande rij ligt "
+            "niet 350 tot 380 dagen vóór de openingsdatum"
+        )
+    ttm = _quarter_chain(quarters, prior + timedelta(days=1), key)
+    if isinstance(ttm, str):
+        return ttm
+    problem = _ttm_year_check(rows, quarters, ttm, year, currency)
+    return ttm if problem is None else problem
+
+
+def _ttm_year_check(
+    rows: list[FinancialObservation],
+    quarters: list[FinancialObservation],
+    ttm: list[FinancialObservation],
+    year: FiscalPeriod,
+    currency: str | None,
+) -> str | None:
+    yearly = [r for r in rows if r.period_kind == "boekjaar"]
+    links = eodhd_period_links((year,), {("boekjaar", r.provider_key) for r in yearly})
+    if not links:
+        return "jaarwaarde voor de kwartaalvergelijking ontbreekt in dezelfde levering"
+    annual = [r for r in yearly if r.provider_key == links[0].provider_key]
+    if len(annual) != 1:
+        return "jaarwaarde voor de kwartaalvergelijking is niet eenduidig"
+    fiscal = _quarter_chain(quarters, year.start, year.end)
+    if isinstance(fiscal, str):
+        return fiscal
+    for row in (*ttm, *fiscal, *annual):
+        problem = _opening_value_problem(row, row.provider_key, currency)
+        if problem is not None:
+            return f"{row.source_path}: {problem}"
+    total = sum((r.value for r in fiscal), Decimal(0))
+    reference = annual[0].value
+    if abs(total - reference) > abs(reference) * Decimal("0.005"):
+        return f"kwartaalsom wijkt meer dan 0,5% af van boekjaar {year.label} in dezelfde levering"
+    return None
+
+
+def ttm_values(
+    calendar: Iterable[FiscalPeriod],
+    values: Iterable[SourceValue],
+    reference_date: date,
+    opening: tuple[SnapshotValue, ...],
+    currency: str | None,
+) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
+    """Vier bewezen kwartalen per stroom, als één EODHD-bron op de peildatum."""
+    if not opening:
+        return (), ()
+    balance = opening[0].sources[0]
+    key = balance.on_date
+    if key is None:
+        return (), ()
+    year = max(
+        (p for p in calendar if p.kind == "boekjaar" and p.end < key),
+        key=lambda p: p.end,
+    )
+    rows = [v.observation for v in values if v.source == "eodhd" and v.origin == balance.origin]
+    found: list[SnapshotValue] = []
+    missing: list[Ruling] = []
+    with localcontext(Context(prec=34)):
+        for concept in TTM_CONCEPTS:
+            quarters = _ttm_quarters([r for r in rows if r.concept == concept], year, key, currency)
+            if isinstance(quarters, str):
+                missing.append(
+                    Ruling(concept, reference_date, "ontbrekend", f"TTM ontbreekt: {quarters}.")
+                )
+                continue
+            total = sum((r.value for r in quarters), Decimal(0))
+            if not total:
+                missing.append(
+                    Ruling(
+                        concept,
+                        reference_date,
+                        "ontbrekend",
+                        "TTM ontbreekt: leveranciersnul zonder bevestiging.",
+                    )
+                )
+                continue
+            source = SnapshotSource(
+                "eodhd", balance.origin, "; ".join(r.source_path for r in quarters), total, key
+            )
+            found.append(
+                SnapshotValue(
+                    concept,
+                    None,
+                    reference_date,
+                    total,
+                    "bedrag",
+                    currency,
+                    "bevestigd",
+                    (source,),
+                    document_confirmed=False,
+                )
+            )
+    return tuple(found), tuple(missing)
 
 
 def _on_date(item: Confirmation | SnapshotValue) -> date:

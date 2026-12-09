@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { conceptName } from "@/components/dossier-overview";
-import { Badge, Fold, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMultiple, formatPercent, formatTime } from "@/components/ui";
+import { Badge, Fold, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMeasurementPeriod, formatMultiple, formatPercent, formatTime } from "@/components/ui";
 import type { components } from "@/generated/api";
 import { HistoryDelete, numbers } from "@/components/history-delete";
 import { FirstAnalysisNorms, fraction, holdAboveQ, invalidNorm, normDiffers, normsLine, normValue, normVelden, percentText, shiftDecimal, useDecisionProfile, type Norm } from "@/components/decision-profile";
@@ -864,6 +864,9 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
   const terugrekening = doc(test.terugrekening);
   const history = run.multiples;
   const p0 = history.bij_p0;
+  const evBasis = doc(doc(p0.ev_ebitda).periode);
+  const evPeriod = formatMeasurementPeriod(evBasis);
+  const hasTtm = evBasis.kind === "ttm";
   return <>
     {run.ouder_id && <Variant run={run} parentId={run.ouder_id} money={money} oldMoney={amount(parent?.valuta ?? null)} />}
     <section className="analysis-section"><h3>Gevoeligheden</h3><Sensitivities run={run} /></section>
@@ -881,8 +884,11 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
         }),
         { key: "band", cells: ["Bandbreedte (bruikbare jaren)", "",
           <Band key="kw" value={history.kw_band} />, <Band key="ev" value={history.ev_band} />, ""] },
-        { key: "p0", cells: [`Bij P0 · boekjaar ${history.laatste_jaar ?? "onbekend"}`, money(head.p0),
-          <Measure key="kw" value={p0.kw} format={formatMultiple} />, <Measure key="ev" value={p0.ev_ebitda} format={formatMultiple} />, ""] },
+        { key: "p0", cells: [hasTtm ? "Bij P0" : `Bij P0 · boekjaar ${history.laatste_jaar ?? "onbekend"}`, money(head.p0),
+          <Fragment key="kw"><Measure value={p0.kw} format={formatMultiple} />
+            {hasTtm && history.laatste_jaar && <small className="analysis-post-date muted">boekjaar {history.laatste_jaar}</small>}</Fragment>,
+          <Fragment key="ev"><Measure value={p0.ev_ebitda} format={formatMultiple} />
+            {evPeriod && <small className="analysis-post-date muted">{evPeriod}</small>}</Fragment>, ""] },
       ]} />
     </section>
     {fixed.markt != null && <MarketInputs value={fixed.markt} money={money} />}
@@ -926,11 +932,16 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
         {" – "}{numeric(run.k_e_zoekinterval.bovengrens, formatPercent)}</p>}
       {run.k_e_zoekinterval_bron && <Provenance value={run.k_e_zoekinterval_bron} money={money} />}
       <h4>Openingswaarden</h4>
-      <dl className="analysis-fields">{Object.entries(run.opening).map(([key, value]) => <div key={key}>
-        <dt>{nameOf(key)}{openingDate(run, `opening.${key}`) && <small className="analysis-post-date muted">
-          per {openingDate(run, `opening.${key}`)}{doc(run.openingsdatum).soort === "boekjaareinde" ? ", laatste boekjaareinde" : ""}</small>}</dt><dd><Facts value={value} field={key} money={money} />
-          <Provenance value={doc(run.openingsherkomst[key])} money={money} /></dd>
-      </div>)}</dl>
+      <dl className="analysis-fields">{Object.entries(run.opening).map(([key, value]) => {
+        const source = doc(run.openingsherkomst[key]);
+        const date = openingDate(run, `opening.${key}`);
+        const period = key === "omzet" ? formatMeasurementPeriod(doc(source.periode)) :
+          date && `per ${date}${doc(run.openingsdatum).soort === "boekjaareinde" ? ", laatste boekjaareinde" : ""}`;
+        return <div key={key}>
+          <dt>{nameOf(key)}{period && <small className="analysis-post-date muted">{period}</small>}</dt>
+          <dd><Facts value={value} field={key} money={money} /><Provenance value={source} money={money} /></dd>
+        </div>;
+      })}</dl>
       <h4>Multiples van P[H] in Basis</h4>
       <p>K/W <Measure value={history.op_h.kw} format={formatMultiple} /> · EV/EBITDA <Measure value={history.op_h.ev_ebitda} format={formatMultiple} /></p>
       {run.scenarios.map((s) => <section key={s.rol}>

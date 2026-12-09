@@ -217,7 +217,9 @@ def _curve_summary(v: Data) -> str:
     if metric := data.get("metric_label"):
         summary.append(metric)
         if (now := data["multiple"].get("now")) is not None:
-            summary.append("Nu bij P0 " + number(now) + "×")
+            summary.append(
+                " · ".join(filter(None, ("Nu bij P0 " + number(now) + "×", data.get("now_period"))))
+            )
         if history := data["history"]:
             summary.append(
                 "Historie " + number(history["low"]) + "–" + number(history["high"]) + "×"

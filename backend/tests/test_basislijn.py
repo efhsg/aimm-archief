@@ -16,6 +16,7 @@ from aimm.analytics.run_contracts import Document, SnapshotGetal, SnapshotInvoer
 from aimm.analytics.runs import los_op
 
 D = Decimal
+BELASTINGBEWIJS = "belastinggrondslag_cfo_bevestigd"
 JAARWAARDEN = {
     "netto_omzet": 92352000000,
     "bedrijfsresultaat_ifrs": 3542000000,
@@ -35,6 +36,8 @@ JAARWAARDEN = {
     "resultaat_voor_belasting": 2895000000,
     "rentelasten_totaal": 815000000,
     "rentebaten": 159000000,
+    "ontvangen_rente_in_cfo": 159000000,
+    BELASTINGBEWIJS: 1,
     "liquide_middelen": 3547000000,
     "bruto_schuld_totaal": 18403000000,
 }
@@ -61,8 +64,18 @@ def boekjaar() -> SnapshotInvoer:
             None if k in BALANS else periode,
             EINDE if k in BALANS else None,
             D(v),
-            "bedrag",
-            {"valuta": "EUR"},
+            "aantal" if k == BELASTINGBEWIJS else "bedrag",
+            {
+                "valuta": None if k == BELASTINGBEWIJS else "EUR",
+                "bronnen": [
+                    {
+                        "bron": "document",
+                        "vindplaats": "Belastingtoelichting p. 20"
+                        if k == BELASTINGBEWIJS
+                        else "Kasstroomoverzicht p. 10",
+                    }
+                ],
+            },
         )
         for k, v in JAARWAARDEN.items()
     )
@@ -94,6 +107,10 @@ def test_volledig_boekjaar_en_opgeloste_opening() -> None:
             "belastingtarief": D(649) / D(2895),
             "schuldrentevoet": D(815) / D(18403),
             "cashrentevoet": D(159) / D(3547),
+            "opening.omzet": D(92352000000),
+            "ebitmarge": D(3542) / D(92352),
+            "capexratio": D(2564) / D(92352),
+            "sbc_ratio": D(70) / D(92352),
             "opening.cash": D(3547000000),
             "opening.bruto_schuld": D(18403000000),
             "opening.werkkapitaal": D(-1457000000),
@@ -108,23 +125,83 @@ def test_volledig_boekjaar_en_opgeloste_opening() -> None:
     assert cast(Document, eigen["schuldrentevoet"])["waarde"] == D("0.1")
 
 
-@pytest.mark.parametrize("met_resultaat", [True, False])
-def test_overige_nietkas_gebruikt_resultaat_voor_belasting_zonder_rente(
-    met_resultaat: bool,
+def _cfo_snapshot(ontbreekt: str | None, kasstromen: tuple[int, ...]) -> SnapshotInvoer:
+    waarden = []
+    for jaar, ebit, cfo in zip(range(2021, 2026), (30, 30, 0, 30, 30), kasstromen, strict=True):
+        periode: Document = {
+            "kind": "boekjaar",
+            "label": str(jaar),
+            "start": f"{jaar}-01-01",
+            "end": f"{jaar}-12-31",
+        }
+        posten = {
+            "netto_omzet": 1000,
+            "bedrijfsresultaat_ifrs": ebit,
+            "operationele_kasstroom": cfo,
+            "rentebaten": 29800,
+            "mutatie_werkkapitaal": 2,
+            "aandelengebaseerde_beloning": 3,
+            "afschrijvingen_amortisatie": 5,
+            "betaalde_rente_buiten_cfo": 1,
+            "leasebetalingen": 2,
+            "leaserente": 1,
+            "rentelasten_totaal": 10,
+            "resultaat_voor_belasting": 20,
+            "belastinglast": 5,
+        }
+        if ontbreekt != "rente":
+            posten["ontvangen_rente_in_cfo"] = 4
+        if ontbreekt != "belasting":
+            posten[BELASTINGBEWIJS] = 1
+        for begrip, bedrag in posten.items():
+            document = begrip in ("ontvangen_rente_in_cfo", BELASTINGBEWIJS)
+            waarden.append(
+                SnapshotGetal(
+                    begrip,
+                    periode,
+                    None,
+                    D(bedrag),
+                    "aantal" if begrip == BELASTINGBEWIJS else "bedrag",
+                    {
+                        "bronnen": [
+                            {
+                                "bron": "document" if document else "eodhd",
+                                "vindplaats": "Belastingtoelichting p. 20"
+                                if begrip == BELASTINGBEWIJS
+                                else "Kasstroomoverzicht p. 10",
+                            }
+                        ],
+                    },
+                )
+            )
+    return replace(snapshot(), waarden=tuple(waarden), laatste_boekjaareinde=date(2025, 12, 31))
+
+
+@pytest.mark.parametrize("ontbreekt", [None, "rente", "belasting"])
+def test_overige_nietkas_gebruikt_mediaan_op_bewezen_cfo_grondslag(
+    ontbreekt: str | None,
 ) -> None:
-    bron = boekjaar()
-    ontbreekt = {"rentelasten_totaal", "rentebaten"}
-    if not met_resultaat:
-        ontbreekt.add("resultaat_voor_belasting")
-    bron = replace(bron, waarden=tuple(v for v in bron.waarden if v.begrip not in ontbreekt))
+    bron = _cfo_snapshot(ontbreekt, (27, 29, 9, 33, 35))
+    item = cast(Document, basislijn(bron, {"omzet": D(2000)})["overige_nietkas"])
 
-    item = cast(Document, basislijn(bron)["overige_nietkas"])
-
-    if met_resultaat:
-        assert item["waarde"] == pytest.approx(D(198000000))
-        assert str(item["regel"]).endswith("ebt = resultaat_voor_belasting")
+    if ontbreekt is None:
+        assert item["mediaan"] == D(".003")
+        assert item["waarde"] == D(6)
+        assert item["bronjaren"] == list(map(str, range(2021, 2026)))
     else:
-        assert "waarde" not in item and item["reden"]
+        assert "waarde" not in item and "grondslag in CFO en modelwinst" in str(item["reden"])
+
+
+def test_overige_nietkas_houdt_leaserente_bij_apart_gerapporteerde_hoofdsom() -> None:
+    bron = _cfo_snapshot(None, (25, 27, 7, 31, 33))
+    hoofdsommen = tuple(
+        replace(post, begrip="leaseaflossingen", waarde=D(1))
+        for post in bron.waarden
+        if post.begrip == "leasebetalingen"
+    )
+    for snapshot_ in (bron, replace(bron, waarden=(*bron.waarden, *hoofdsommen))):
+        item = cast(Document, basislijn(snapshot_, {"omzet": D(2000)})["overige_nietkas"])
+        assert item["waarde"] == D(2)
 
 
 @pytest.mark.parametrize("resultaat", [0, -1000000000])
@@ -204,11 +281,13 @@ def test_alle_scenariojaren_en_eigen_waarden_zonder_reden() -> None:
                     continue
                 item = cast(Document, basis[veld])
                 assert getattr(jaar_invoer, veld) == item["waarde"]
-                assert herkomst[pad] == {
+                verwacht: Document = {
                     "bron": "basislijn",
                     "boekjaar": "2025",
                     "regel": item["regel"],
                 }
+                verwacht.update({k: item[k] for k in ("mediaan", "bronjaren") if k in item})
+                assert herkomst[pad] == verwacht
     opening["werkkapitaal"] = -123
     assert los_op(data, boekjaar(), PROFIEL)[0].opening.werkkapitaal == -123
     cast(Document, data["methode"])["leases"] = "operationeel"
@@ -217,16 +296,29 @@ def test_alle_scenariojaren_en_eigen_waarden_zonder_reden() -> None:
 
 
 @pytest.mark.parametrize(
-    "hoofdsom,rente,teller", [(1479000000, 465000000, 1479000000), (None, None, 1944000000)]
+    "hoofdsom,rente,teller,rentedeel",
+    [
+        (None, 465000000, 1479000000, 465000000),
+        (1479000000, 465000000, 1479000000, 465000000),
+        (1944000000, 465000000, 1944000000, 0),
+        (None, None, 1944000000, 0),
+        (2000000000, 465000000, 2000000000, None),
+    ],
 )
 def test_leasebasis_volgt_hoofdsom_en_anders_betalingen(
-    hoofdsom: int | None, rente: int | None, teller: int
+    hoofdsom: int | None, rente: int | None, teller: int, rentedeel: int | None
 ) -> None:
     bron = boekjaar()
     bron = replace(
         bron,
         waarden=tuple(v for v in bron.waarden if rente is not None or v.begrip != "leaserente"),
     )
+    # Bij afwezigheid van leaserente bewaart de bron een bewezen nul.
+    if rente is None:
+        betaling = next(v for v in bron.waarden if v.begrip == "leasebetalingen")
+        bron = replace(
+            bron, waarden=(*bron.waarden, replace(betaling, begrip="leaserente", waarde=D(0)))
+        )
     if hoofdsom is not None:
         betaling = next(v for v in bron.waarden if v.begrip == "leasebetalingen")
         bron = replace(
@@ -240,9 +332,12 @@ def test_leasebasis_volgt_hoofdsom_en_anders_betalingen(
     assert cast(Document, basis["leaseaflossingsratio"])["waarde"] == pytest.approx(
         D(teller) / D(92352000000)
     )
-    # Bij een afzonderlijke hoofdsom of zonder leaserente is het rentedeel nul.
-    verwacht = D(2909000000) - D(2886000000) * (1 - D(649) / D(2895))
-    assert cast(Document, basis["overige_nietkas"])["waarde"] == pytest.approx(verwacht)
+    overige = cast(Document, basis["overige_nietkas"])
+    if rentedeel is None:
+        assert "waarde" not in overige and overige["reden"]
+    else:
+        verwacht = D(2909000000 - rentedeel) - D(2886000000) * (1 - D(649) / D(2895))
+        assert overige["waarde"] == pytest.approx(verwacht)
 
 
 def test_oude_jaar_kasbasis_vervalt_zonder_subvelden_te_valideren() -> None:

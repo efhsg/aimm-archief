@@ -160,6 +160,13 @@ export function formatPeriod(start: string, end: string): string {
   return `${formatDate(start)} – ${formatDate(end)}`;
 }
 
+export function formatMeasurementPeriod(period: { kind?: unknown; label?: unknown; start?: unknown; end?: unknown }): string | null {
+  if (period.kind === "boekjaar" && typeof period.label === "string") return `boekjaar ${period.label}`;
+  if (typeof period.end !== "string") return null;
+  if (period.kind === "ttm") return `twaalf maanden t/m ${formatDate(period.end)}`;
+  return typeof period.start === "string" ? formatPeriod(period.start, period.end) : null;
+}
+
 function displayMinus(value: string): string {
   return value.replace(/^-/, "−");
 }

@@ -37,7 +37,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop                             actualiteit
@@ -51,7 +51,7 @@ raster          nee gevoeligheidsraster,49-rekenpunten-alleen-wat-ze-lezen      
 broncontrole    nee data-eisen-naar-gevoeligheid,49-rekenpunten-alleen-wat-ze-lezen          verkoop
 terugvullen     ja  09-verkoop-omslag                                                      verkoop
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
-apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave,56-eindfase-naast-verkoop                           ouderrun,marge,verkoop
+apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden ouderrun,marge,verkoop
 nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie,gevoeligheidsraster,begrippen-voor-het-oordeel,53-normen-per-analyse apitoon
 verwijderen     ja  snapshot-analyse-verwijderen                                           nieuweanalyse
 profiel         nee r1-rekenregels-skill                                                   -
@@ -569,6 +569,61 @@ print("AI-LOGIN VOOR EERSTE ANALYSE BESCHIKBAAR; EODHD AFGESLOTEN")
     fi
     must call_api "$security_id" eersteanalyse
     expect "EERSTE ANALYSE KLAARGEZET"
+    if [ "$taak" = 57-laatste-twaalf-maanden ]; then
+        begin "Ahold: vijf TTM-voorbehouden en kwartaalbeleggingen in het snapshot"
+        must dc exec -T api python -c '
+import sys
+from decimal import Decimal
+from uuid import UUID
+
+from aimm.analytics.runs import basislijn
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.use_cases import snapshot_invoer
+
+effect, snapshot_id = map(UUID, sys.argv[1:])
+runtime = Runtime(load_settings())
+try:
+    with runtime.dossier() as dossier:
+        security = dossier.securities.get_security(effect)
+        snapshot = dossier.evidence.snapshot(security.company_id, snapshot_id)
+        invoer = snapshot_invoer(dossier, snapshot)
+        overige = basislijn(invoer)["overige_nietkas"]
+    assert set(invoer.ttm_redenen) == {
+        "netto_omzet", "bedrijfsresultaat_ifrs", "afschrijvingen_amortisatie",
+        "capex_totaal", "aandelengebaseerde_beloning",
+    }, invoer.ttm_redenen
+    for begrip, reden in invoer.ttm_redenen.items():
+        print("BOEKJAAR 2025", begrip, reden)
+    for begrip, bedrag in (("netto_omzet", 92352000000), ("bedrijfsresultaat_ifrs", 3542000000)):
+        (waarde,) = [v for v in snapshot.values if v.concept == begrip and
+                     v.period and v.period.label == "2025"]
+        assert waarde.currency == "EUR" and abs(waarde.value - bedrag) <= Decimal(".005") * bedrag
+        assert any(b.source == "esef" for b in waarde.sources), waarde
+        print("ESEF 2025", begrip, waarde.value)
+    (beleggingen,) = [v for v in snapshot.values if v.concept == "kortlopende_beleggingen"
+                      and v.on_date == snapshot.reference_date]
+    assert beleggingen.currency == "EUR"
+    assert abs(beleggingen.value - 407000000) <= Decimal(".005") * 407000000
+    assert "Balance_Sheet.quarterly.2026-09-30" in beleggingen.sources[0].source_path
+    print("KWARTAALBELEGGINGEN", beleggingen.value, beleggingen.sources[0].source_path)
+    if "waarde" in overige:
+        print("overige_nietkas", overige["waarde"], "mediaan", overige["mediaan"],
+              "bronjaren", overige["bronjaren"])
+    else:
+        print("overige_nietkas open", overige["reden"])
+finally:
+    runtime.dispose()
+' "$security_id" "$snapshot_id"
+        dc exec -T api python -c '
+import sys
+from aimm.analytics.runs import json_tekst, lees_document
+data = lees_document(sys.stdin.read())
+data["opening"].pop("omzet")
+print(json_tekst(data))
+' <"$aannames" >"$scratch/ttm-aannames.json"
+        aannames="$scratch/ttm-aannames.json"
+    fi
     if [ -n "$acceptatie" ]; then
         # Bekende afgeronde duren van een ander aandeel, drie per soort, voor de schatting
         # 'Analyse ~uu:mm · advies ~uu:mm'. Het demo-aandeel krijgt een echte run op een kopie
@@ -1727,26 +1782,62 @@ from decimal import Context, Decimal, localcontext
 uitvoer = json.load(open(sys.argv[1]), parse_float=Decimal)["uitvoer"]
 api = json.load(open(sys.argv[2]))
 per_rol = {s["rol"]: s for s in api["scenarios"]}
+bruikbaar = {"bruikbaar", "conditioneel"}
 with localcontext(Context(prec=34)):
     for scenario in uitvoer["scenarios"]:
+        rol = scenario["rol"]
         brug = scenario["horizonbrug"]
         posten = brug["ev_posten"]
-        ph = scenario["waardering"]["p_h"]["waarde"]
-        ev = (ph * brug["aandelen"] + brug["bruto_schuld"] - brug["cash"]
-              - posten["kortlopende_beleggingen"] + posten["minderheidsbelangen"])
-        verwacht = ev / (brug["ebit"] + brug["afschrijvingen"])
+        p_h = scenario["waardering"]["p_h"]
+        prijs = p_h["waarde"]
+        status = p_h["status"]
+        ebitda = brug["ebit"] + brug["afschrijvingen"]
         eind = scenario["eindmultiple"]
-        getoond = per_rol[scenario["rol"]]
+        getoond = per_rol[rol]
         assert "ev_ebitda" in scenario["verkoopaanname"] and getoond["multiplemaat"] == "EV/EBITDA"
-        assert eind["status"] in {"bruikbaar", "conditioneel"}, (scenario["rol"], eind)
-        assert abs(eind["waarde"] - verwacht) <= Decimal("1e-9"), (scenario["rol"], eind, verwacht)
-        assert Decimal(getoond["eindmultiple"]["waarde"]) == eind["waarde"], getoond
-        assert getoond["eindmultiple"]["status"] == eind["status"], getoond
-        if scenario["rol"] == "basis":
+        if status not in bruikbaar or prijs is None:
+            verwacht_status = status if status not in bruikbaar else "onbeschikbaar"
+            assert eind["redenen"] == (p_h["redenen"] or ["Economische waarde op H ontbreekt."]), (rol, eind, p_h)
+        elif (not Decimal(prijs).is_finite() or prijs < 0 or brug["aandelen"] <= 0
+              or posten is None or ebitda <= 0 or brug["operationele_leases"]):
+            verwacht_status = "onbeschikbaar"
+        else:
+            verwacht_status = status
+            ev = (prijs * brug["aandelen"] + brug["bruto_schuld"] - brug["cash"]
+                  - posten["kortlopende_beleggingen"] + posten["minderheidsbelangen"])
+            verwacht = ev / ebitda
+            assert eind["waarde"] is not None, (rol, eind)
+            assert abs(eind["waarde"] - verwacht) <= Decimal("1e-9"), (rol, eind, verwacht)
+        assert eind["status"] == verwacht_status, (rol, eind, verwacht_status)
+        if verwacht_status not in bruikbaar:
+            assert eind["waarde"] is None, (rol, eind)
+
+        getoonde_maat = getoond["eindmultiple"]
+        getoonde_waarde = getoonde_maat["waarde"]
+        assert (None if getoonde_waarde is None else Decimal(getoonde_waarde)) == eind["waarde"], getoond
+        assert getoonde_maat["status"] == eind["status"], getoond
+        assert getoonde_maat["redenen"] == eind["redenen"], getoond
+        if rol == "basis" and "ankers" in uitvoer["waardering"]["curve"]:
             assert eind["waarde"] == uitvoer["waardering"]["curve"]["ankers"]["fundamenteel"]["waarde"]
-        print("EINDMULTIPLE GETOETST", scenario["rol"], eind["waarde"], getoond["multiplemaat"])
+        print("EINDMULTIPLE GETOETST", rol, eind["status"], eind["waarde"], getoond["multiplemaat"])
 PY
 must python3 "$scratch/eindmultiple-controle.py" "$scratch/ev.json" "$scratch/api-$ev_id.json"
+if [ "$taak" = 57-laatste-twaalf-maanden ]; then
+    must python_stdin "$scratch/api-$ev_id.json" '
+import json, sys
+from decimal import Decimal
+analyse = json.load(sys.stdin)
+assert abs(Decimal(analyse["opening"]["omzet"]) - 92352000000) <= Decimal(".005") * 92352000000
+assert analyse["openingsherkomst"]["omzet"]["periode"]["label"] == "2025"
+ev = analyse["multiples"]["bij_p0"]["ev_ebitda"]
+assert ev["status"] == "bruikbaar" and ev["periode"] == {"kind": "boekjaar", "label": "2025"}, ev
+print("ANALYSE BOEKJAAR 2025", analyse["opening"]["omzet"], "EV/EBITDA bij P0", ev["waarde"])
+'
+    rapport_pdf "$security_id" "$ev_id" "$scratch/ttm-rapport.pdf" || fail "TTM-rapport niet gedownload"
+    dc exec -T api pdftotext -f 4 -l 4 -layout - - <"$scratch/ttm-rapport.pdf" >"$scratch/ttm-p4.txt"
+    grep -F 'Basis: boekjaar 2025.' "$scratch/ttm-p4.txt" || fail "Omzetbasis ontbreekt op p. 4"
+    say "RAPPORT P. 4 GETOETST: Basis: boekjaar 2025."
+fi
 }
 
 stap_nieuweanalyse() {
@@ -1905,12 +1996,12 @@ assert stand["reden"] == reden, stand
 assert opgeslagen(stand) == herkomst(aandelen), (stand, aandelen)
 assert binnen(detail["opening"]["aandelen"], aandelen["value"]), (detail["opening"], aandelen)
 assert Decimal(detail["opening"]["aandelen"]) != Decimal(oud["opening"]["aandelen"]), "aandelen gelijk"
-# Opnieuw opgeloste verwijzing: andere waarde, met de reden van de nieuwe analyse.
+# De expliciet gekozen boekjaaromzet behoudt haar oude waarde en werkelijke periode.
 omzetbron = detail["openingsherkomst"]["omzet"]
-assert omzetbron["verwijzing"] == {"snapshot": "netto_omzet", "periode": "2025"}, omzetbron
-assert omzetbron["reden"] == reden, omzetbron
-assert binnen(detail["opening"]["omzet"], omzet["value"]), (detail["opening"], omzet)
-assert Decimal(detail["opening"]["omzet"]) != Decimal(oud["opening"]["omzet"]), "omzet gelijk"
+assert omzetbron["periode"]["label"] == "2025", omzetbron
+assert omzetbron["reden"] == oud["openingsherkomst"]["omzet"]["reden"], omzetbron
+assert Decimal(detail["opening"]["omzet"]) == Decimal(oud["opening"]["omzet"]), "omzet gewijzigd"
+assert not binnen(detail["opening"]["omzet"], omzet["value"]), (detail["opening"], omzet)
 # Behouden handmatige waarde.
 for veld in ("cash", "bruto_schuld", "werkkapitaal"):
     assert Decimal(detail["opening"][veld]) == Decimal(oud["opening"][veld]), veld

@@ -22,7 +22,7 @@ from aimm.analytics._run_input import (
     veldpad,
 )
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
-from aimm.analytics.basislijn import JAARVELDEN, basislijn
+from aimm.analytics.basislijn import JAARVELDEN, basislijn, ttm_kolom
 from aimm.analytics.projection import controle
 from aimm.analytics.run_contracts import (
     Beslisprofiel,
@@ -48,6 +48,7 @@ __all__ = (
     "lees_document",
     "lijstpad",
     "los_op",
+    "ttm_kolom",
     "variant_invoer",
     "veldpad",
 )

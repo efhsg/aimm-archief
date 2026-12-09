@@ -27,7 +27,6 @@ from aimm.analytics.projection import controle
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 
 _HERLADEN = (
-    "opening.omzet",
     "opening.cash",
     "opening.bruto_schuld",
     "opening.werkkapitaal",
@@ -226,6 +225,28 @@ def _herlaad_opening(
             opening[veld] = {"waarde": dict(OPENINGSVERWIJZING), "reden": reden}
 
 
+def _behoud_omzet(ouder: Run, opening: Document) -> None:
+    """Een expliciet gekozen snapshotcijfer behoudt de oorspronkelijke waarde en periode."""
+    aanname = opening.get("omzet")
+    waarde = aanname.get("waarde", aanname) if isinstance(aanname, dict) else aanname
+    if not is_verwijzing(waarde):
+        return
+    herkomst = _ouderherkomst(ouder, "opening.omzet")
+    verwijzing = _object(herkomst.get("verwijzing"))
+    periode = herkomst.get("periode") or verwijzing.get("periode")
+    if isinstance(periode, str):
+        periode = {"kind": "boekjaar", "label": periode}
+    vast: Document = {
+        "waarde": _ouderwaarde(ouder, "opening.omzet"),
+        "reden": herkomst.get("reden") or "Expliciet gekozen omzet uit het oudersnapshot",
+    }
+    if isinstance(periode, dict):
+        vast["periode"] = periode
+    if herkomst.get("bron") == EIGENAAR:
+        vast["bron"] = EIGENAAR
+    opening["omzet"] = vast
+
+
 def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
     """Het aannamebestand van de nieuwe analyse; ValueError met begrip en reden bij weigering."""
     koers, aandelen = _toets(
@@ -248,6 +269,8 @@ def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
     }
     operationeel = _kern(_object(_kern(aannames.get("methode"))).get("leases")) == "operationeel"
     _herlaad_opening(opening, snapshot, operationeel=operationeel, reden=reden)
+    if snapshot.id != ouder.snapshot_id:
+        _behoud_omzet(ouder, opening)
     for pad in _HERLADEN:
         gevonden = _houder(aannames, pad)
         if gevonden is None:

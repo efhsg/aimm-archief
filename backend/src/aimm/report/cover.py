@@ -685,6 +685,8 @@ def _valuation(v: Data, p: Pen) -> None:
         return
     line = v["label"] + " · " + ("historie " + v["years"] if v["years"] else "eigen historie")
     p.text(line, left, 488, 260, 12, "semi", TEXT2, maxh=16)
+    if v["now"] is not None and (period := v.get("now_period")):
+        p.text(period, left, 505, 260, MIN_SIZE, color=TEXT2, maxh=14)
     p.text(
         multiple(v["now"]) if v["now"] is not None else "—",
         316,
@@ -1203,7 +1205,7 @@ def _switch_card(d: Data, p: Pen) -> float:
     if o["now"] is not None:
         x = xx(o["now"])
         p.line(x, 870, x, 892, TEXT, 1.5)
-        label = "nu " + multiple(o["now"])
+        label = " · ".join(filter(None, ("nu " + multiple(o["now"]), o.get("now_period"))))
         lw = width(label, MIN_SIZE)
         p.text(label, max(left, min(x - lw / 2, right - lw)), 894, lw, MIN_SIZE, maxh=16)
     p.text(caption, left, 914, 370, MIN_SIZE, color=TEXT2, maxh=90)

@@ -1,6 +1,6 @@
 """Waarden die Application aan de runopslag doorgeeft of ervan terugkrijgt."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal, NotRequired, TypedDict
@@ -158,6 +158,7 @@ class SnapshotInvoer:
     # Waarom het snapshot geen kwartaalopening heeft (spec 33); None als het die niet noemt.
     opening_reden: str | None = None
     peildatum_aandelen_reden: str | None = None
+    ttm_redenen: dict[str, str] = field(default_factory=dict)
 
     def zoek(
         self, begrip: str, *, periode: Json = None, datum: str | None = None
