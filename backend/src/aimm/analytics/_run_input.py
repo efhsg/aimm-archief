@@ -388,9 +388,7 @@ def _vul_omzet_in(
 
 
 def _ev_bij_p0(snapshot: SnapshotInvoer, start: Openingsdatum) -> Document:
-    """Leg de kwartaalgrondslag voor de multiple vast als één geheel."""
-    if start.soort != "kwartaal":
-        return {}
+    """Leg de peildatumaandelen en de kwartaalgrondslag voor de multiples bij P0 vast."""
     leest("aandelen_uitstaand", "peildatum")
     aandelen = [
         v
@@ -400,7 +398,13 @@ def _ev_bij_p0(snapshot: SnapshotInvoer, start: Openingsdatum) -> Document:
     uitkomst: Document = {
         "aandelen": aandelen[0].waarde if len(aandelen) == 1 else None,
         "aandelen_reden": snapshot.peildatum_aandelen_reden,
+        "peildatum": str(snapshot.peildatum),
+        "jaareinde": None
+        if snapshot.laatste_boekjaareinde is None
+        else str(snapshot.laatste_boekjaareinde),
     }
+    if start.soort != "kwartaal":
+        return uitkomst
     kwartaal = {
         begrip: op_kwartaalopening(snapshot, start, begrip)
         for begrip in (
@@ -612,44 +616,62 @@ def _vul_basislijn_in(waarden: Document, snapshot: SnapshotInvoer, herkomst: Doc
     return basis
 
 
-def _los_ev_posten_op(waarden: Document, snapshot: SnapshotInvoer, herkomst: Document) -> None:
-    posten = waarden.get("ev_posten")
-    if posten is None:
-        return
-    if not isinstance(posten, dict):
-        raise ValueError("ev_posten vereist twee snapshotverwijzingen")
-    fouten: list[str] = []
+def _los_ev_posten_op(
+    waarden: Document, snapshot: SnapshotInvoer, start: Openingsdatum, herkomst: Document
+) -> list[str]:
+    """AF-04: AIMM vult de EV-posten zelf; een verwijzing van de agent telt niet. Kortlopende
+    beleggingen volgen de openingsdatum van kas en schuld, bij een ontbrekende kwartaalwaarde
+    het laatste boekjaareinde met voorbehoud; minderheidsbelangen het boekjaareinde.
+    Geeft de posten die het snapshot niet draagt."""
+    waarden.pop("ev_posten", None)
+    einde = snapshot.laatste_boekjaareinde
+    posten: Document = {}
+    ontbreekt: list[str] = []
     for begrip in _EV_POSTEN:
-        leest(begrip, "laatste_jaareinde")
         pad = f"ev_posten.{begrip}"
-        verwijzing = posten.get(begrip)
-        if not isinstance(verwijzing, dict) or verwijzing.get("snapshot") != begrip:
-            fouten.append(f"{pad} vereist een snapshotverwijzing naar {begrip}")
-            continue
-        item = _vind(verwijzing, snapshot, pad, fouten)
-        if item is None:
-            continue
-        einde = snapshot.laatste_boekjaareinde
-        geldig = einde is not None and (
-            item.datum == einde
-            if item.periode is None
-            else item.periode.get("kind") == "boekjaar"
-            and item.periode.get("end") == einde.isoformat()
+        herkomst.pop(pad, None)
+        item = (
+            op_kwartaalopening(snapshot, start, begrip)
+            if begrip == "kortlopende_beleggingen"
+            else None
         )
-        if not geldig:
-            fouten.append(
-                f"{pad}: {json_tekst(verwijzing)} vereist het laatste afgesloten boekjaar"
-            )
-            continue
+        gegevens: Document = {}
+        if item is None:
+            leest(begrip, "laatste_jaareinde")
+            items = [
+                v
+                for v in snapshot.zoek(begrip)
+                if einde is not None
+                and v.eenheid == "bedrag"
+                and (
+                    v.datum == einde
+                    if v.periode is None
+                    else v.periode.get("kind") == "boekjaar"
+                    and v.periode.get("end") == einde.isoformat()
+                )
+            ]
+            if len(items) != 1:
+                ontbreekt.append(begrip)
+                continue
+            item = items[0]
+            if start.soort == "kwartaal" and begrip == "kortlopende_beleggingen":
+                voorbehoud = (
+                    f"Kortlopende beleggingen per boekjaareinde {einde}: geen kwartaalwaarde "
+                    f"op de openingsdatum {start.datum}."
+                )
+                gegevens["voorbehoud"] = voorbehoud
+                _voeg_voorbehoud_toe(
+                    waarden, {"tekst": voorbehoud, "bron": "Snapshot, laatste boekjaareinde"}
+                )
         posten[begrip] = item.waarde
-        info = herkomst.get(pad)
-        herkomst[pad] = {
-            **(info if isinstance(info, dict) else {}),
-            "verwijzing": verwijzing,
-            **item.herkomst,
-        }
-    if fouten:
-        raise ValueError("\n".join(fouten))
+        verwijzing: Document = {"snapshot": begrip}
+        verwijzing.update(
+            {"datum": str(item.datum)} if item.periode is None else {"periode": item.periode}
+        )
+        herkomst[pad] = {"verwijzing": verwijzing, **item.herkomst, **gegevens}
+    if not ontbreekt:
+        waarden["ev_posten"] = posten
+    return ontbreekt
 
 
 def _verwijder_kasbasis(waarden: Document) -> Document:
@@ -768,7 +790,9 @@ def los_op(
     herkomst.update(_verwijder_kasbasis(waarden))
     basis = _vul_basislijn_in(waarden, snapshot, herkomst)
     herkomst.update(marktbron)
-    _los_ev_posten_op(waarden, snapshot, herkomst)
+    start = openingsdatum(snapshot)
+    ev_ontbreekt = _los_ev_posten_op(waarden, snapshot, start, herkomst)
+    eigenaar = {pad for pad in eigenaar if not pad.startswith("ev_posten")}
     if waarden.get("k_e_zoekinterval") is not None and "k_e_zoekinterval" not in redenen:
         raise ValueError("k_e_zoekinterval vereist een waarde met een reden")
     for pad in ("stresspad", "core_fcfe_referentie"):
@@ -799,7 +823,7 @@ def los_op(
     if "kasbrugafwijking" in aanvullend and "kasbrugafwijking" not in redenen:
         raise ValueError("kasbrugafwijking vereist een waarde met een reden")
     aanvullend["historie"] = list(snapshot.historie)
-    aanvullend["ev_bij_p0"] = _ev_bij_p0(snapshot, openingsdatum(snapshot))
+    aanvullend["ev_bij_p0"] = _ev_bij_p0(snapshot, start)
     invoer = rekeninvoer(waarden)
     if invoer.opening.omzet <= 0:
         raise ValueError("opening.omzet moet positief zijn")
@@ -808,7 +832,9 @@ def los_op(
     if invoer.ev_posten is None and any(
         isinstance(s.verkoopaanname, EvEbitdaVerkoop) for s in invoer.scenarios
     ):
-        raise ValueError("EV/EBITDA-verkoop vereist beide snapshotverwijzingen in ev_posten")
+        raise ValueError(
+            "EV/EBITDA-verkoop vereist ev_posten; het snapshot mist " + ", ".join(ev_ontbreekt)
+        )
     return invoer, {
         "basislijn": basis,
         "waarden": {**document_van(invoer), "houdgrens": houdgrens},

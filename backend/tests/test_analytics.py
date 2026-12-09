@@ -41,6 +41,8 @@ from aimm.analytics.contracts import (
 )
 from aimm.analytics.decision import beslis
 from aimm.analytics.returns import eindmultiple, multipleprijs
+from aimm.analytics.run_contracts import Document
+from aimm.analytics.run_output import _historie
 
 D = Decimal
 NUL = D(0)
@@ -1005,3 +1007,23 @@ def test_kasstroom_uit_modeltoestand_en_leaseaflossing_met_omzet() -> None:
     negatief = replace(jaar, leaseaflossingsratio=D("-.01"))
     with pytest.raises(ValueError, match="leaseaflossingsratio moet niet-negatief"):
         bereken(_invoer(jaren=(negatief,)))
+
+
+def test_kw_bij_p0_zonder_peildatumaandelen_valt_terug_op_boekjaaraandelen_met_reden() -> None:
+    # AF-12: zonder peildatumaandelen rekent de K/W met boekjaaraandelen en noemt dat.
+    jaar: Document = {
+        "jaar": "2025",
+        "begin": "2025-01-01",
+        "einde": "2025-12-31",
+        "koers": None,
+        "waarden": {"nettowinst_gewone_aandeelhouders": D(20), "aandelen_uitstaand": D(10)},
+    }
+    uitvoer: Document = {
+        "scenarios": [
+            {"rol": "basis", "horizonbrug": {"operationele_leases": True, "ev_posten": None}}
+        ]
+    }
+    historie = _historie([jaar], {"p0": D(20)}, uitvoer, None, {"aandelen": None})
+    kw = cast(Document, cast(Document, historie["bij_p0"])["kw"])
+    assert (kw["waarde"], kw["status"]) == (D(10), "bruikbaar")
+    assert kw["redenen"] == ["aandelen per boekjaareinde 2025: geen aandelenstand op de peildatum"]

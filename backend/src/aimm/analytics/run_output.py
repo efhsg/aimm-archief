@@ -279,6 +279,50 @@ def kasrendement_j1(uitvoer: Uitvoer, invoer: Invoer) -> Maat:
     )
 
 
+def _bij_p0(
+    p0: Decimal | None,
+    waarden: dict[str, Decimal],
+    laatste_jaar: str | None,
+    p0_aandelen_reden: str | None,
+    ev_bij_p0: Json,
+) -> Document:
+    """AF-12: K/W op boekjaarwinst met peildatumaandelen; EV/EBITDA op TTM, kwartaalbalans
+    en peildatumaandelen, of volledig op het laatste boekjaar. Elke multiple noemt haar
+    periode en de datum van haar aandelenstand."""
+    bij_p0 = document_van(historische_multiples(p0, waarden, aandelen_reden=p0_aandelen_reden))
+    if not isinstance(ev_bij_p0, dict):
+        return bij_p0
+    aandelen = getal(ev_bij_p0, "aandelen")
+    peildatum = ev_bij_p0.get("peildatum") if aandelen is not None else None
+    einde = ev_bij_p0.get("jaareinde")
+    periode: Json = {"kind": "boekjaar", "label": laatste_jaar} if laatste_jaar else None
+    kw = _object(bij_p0["kw"])
+    if aandelen is not None:
+        peil = historische_multiples(p0, {**waarden, "aandelen_uitstaand": aandelen})
+        kw = document_van(peil.kw)
+    elif kw["status"] == "bruikbaar":
+        terugval = ev_bij_p0.get("aandelen_reden") or "geen aandelenstand op de peildatum"
+        redenen = cast(list[Json], kw["redenen"])
+        kw["redenen"] = [*redenen, f"aandelen per boekjaareinde {laatste_jaar}: {terugval}"]
+    bij_p0["kw"] = {**kw, "periode": periode, "aandelen_datum": peildatum or einde}
+    maat = _object(bij_p0["ev_ebitda"])
+    aandelen_datum = einde
+    kwartaalwaarden = ev_bij_p0.get("waarden")
+    if isinstance(kwartaalwaarden, dict):
+        grondslag = dict(waarden)
+        grondslag.update({k: _decimaal(v, k) for k, v in kwartaalwaarden.items()})
+        periode = ev_bij_p0.get("periode")
+        aandelen_datum = peildatum
+        if aandelen is not None:
+            grondslag["aandelen_uitstaand"] = aandelen
+        else:
+            grondslag.pop("aandelen_uitstaand", None)
+        reden = cast(str | None, ev_bij_p0.get("aandelen_reden"))
+        maat = document_van(historische_multiples(p0, grondslag, aandelen_reden=reden).ev_ebitda)
+    bij_p0["ev_ebitda"] = {**maat, "periode": periode, "aandelen_datum": aandelen_datum}
+    return bij_p0
+
+
 def _historie(
     rijen: Json,
     invoerwaarden: Document,
@@ -332,26 +376,7 @@ def _historie(
             }
         )
     p0 = multiplewaarde(invoerwaarden, "p0")
-    bij_p0 = document_van(historische_multiples(p0, waarden, aandelen_reden=p0_aandelen_reden))
-    if isinstance(ev_bij_p0, dict):
-        periode: Json = {"kind": "boekjaar", "label": laatste_jaar} if laatste_jaar else None
-        maat = _object(bij_p0["ev_ebitda"])
-        if ev_bij_p0:
-            grondslag = dict(waarden)
-            kwartaalwaarden = ev_bij_p0.get("waarden")
-            if isinstance(kwartaalwaarden, dict):
-                grondslag.update({k: _decimaal(v, k) for k, v in kwartaalwaarden.items()})
-                periode = ev_bij_p0.get("periode")
-            aandelen = getal(ev_bij_p0, "aandelen")
-            if aandelen is not None:
-                grondslag["aandelen_uitstaand"] = aandelen
-            else:
-                grondslag.pop("aandelen_uitstaand", None)
-            reden = cast(str | None, ev_bij_p0.get("aandelen_reden"))
-            maat = document_van(
-                historische_multiples(p0, grondslag, aandelen_reden=reden).ev_ebitda
-            )
-        bij_p0["ev_ebitda"] = {**maat, "periode": periode}
+    bij_p0 = _bij_p0(p0, waarden, laatste_jaar, p0_aandelen_reden, ev_bij_p0)
     return {
         "status": "bruikbaar" if boekjaren else "niet van toepassing",
         "redenen": [] if boekjaren else ["Geen afgesloten boekjaar in het snapshot."],
