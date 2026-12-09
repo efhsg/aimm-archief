@@ -23,6 +23,8 @@ from aimm.analytics.contracts import (
     ScenarioVoorWeging,
     Status,
     Stresstoets,
+    Verkoopaanname,
+    Verkoopbedrag,
     Waardering,
 )
 from aimm.analytics.projection import EEN, NUL, controle, kwalificeer
@@ -430,6 +432,28 @@ def omslagmultiple(
     return Maat(
         (vereiste_prijs * brug.aandelen - correctie) / kasstroom, grens.status, grens.redenen
     )
+
+
+def eindmultiple(brug: Horizonbrug, aanname: Verkoopaanname, p_h: Maat) -> Maat:
+    """Druk P[H] uit in de maat van de gekozen verkoopbrug."""
+    if not isinstance(aanname, EvEbitdaVerkoop | FcfeVerkoop):
+        reden = (
+            "De verkoopaanname is een vast bedrag per aandeel."
+            if isinstance(aanname, Verkoopbedrag)
+            else "De verkoopaanname is de economische waarde op H."
+        )
+        return niet_van_toepassing(reden)
+    prijs = p_h.waarde
+    if prijs is None or p_h.status not in {"bruikbaar", "conditioneel"}:
+        status = p_h.status if p_h.status not in {"bruikbaar", "conditioneel"} else "onbeschikbaar"
+        return Maat(None, status, p_h.redenen or ("Economische waarde op H ontbreekt.",))
+    if not prijs.is_finite() or prijs < NUL:
+        return Maat(None, "onbeschikbaar", ("Economische waarde op H is geen geldige prijs.",))
+    if brug.aandelen <= NUL:
+        return Maat(None, "onbeschikbaar", ("Het aantal aandelen op H is niet positief.",))
+    if isinstance(aanname, EvEbitdaVerkoop) and brug.ev_posten is None:
+        return Maat(None, "onbeschikbaar", ("EV-posten voor de verkoopbrug op H ontbreken.",))
+    return omslagmultiple(brug, aanname, p_h, prijs)
 
 
 def gewogen_omslagmultiple(

@@ -6,6 +6,7 @@ from uuid import UUID
 
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.application.aanbeveling_validatie import koersdatum
+from aimm.application.analysis_read import historische_verkoopband, verkoopsoort
 from aimm.equity_intelligence.contracts import (
     AANBEVELING_MAX_LENGTH,
     ONDERBOUWING_MAX_LENGTH,
@@ -112,6 +113,22 @@ def _feiten(run: Run) -> Document:
     return feiten
 
 
+def _verkoopvergelijking(scenario: Document, uitvoer: Document) -> Document:
+    soort = verkoopsoort(scenario)
+    if soort == "EV/EBITDA":
+        verkoop = _gegevens(scenario.get("verkoopaanname")).get("ev_ebitda")
+    elif soort == "P/FCFE":
+        verkoop = _gegevens(uitvoer.get("p_fcfe_toets")).get("multiple")
+    else:
+        verkoop = {"waarde": None, "status": "niet van toepassing" if soort else "ontbrekend"}
+    eenheid = soort if soort in {"EV/EBITDA", "P/FCFE"} else "multiple"
+    return {
+        "verkoopmultiple": _maat(verkoop, eenheid),
+        "eindmultiple": _maat(scenario.get("eindmultiple"), eenheid),
+        "historische_band": _maat(historische_verkoopband(uitvoer.get("historie"), soort), eenheid),
+    }
+
+
 def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
     waarden = run.opgeloste_invoer["waarden"]
     uitvoer = run.uitvoer
@@ -167,6 +184,7 @@ def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
                     "reden", "ontbrekend"
                 ),
                 "irr": s.get("horizonrendement"),
+                **_verkoopvergelijking(s, uitvoer),
             }
             for s in scenarios
             if isinstance(s, dict)
@@ -177,7 +195,10 @@ def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
         "beleggingsaanbeveling in het Nederlands op. Alleen JSON. Scheid analysekwaliteit van "
         "beleggingskwaliteit: een zwakke analyse bewijst geen slecht aandeel. Zoek de aanname "
         "die de uitkomst draagt. Onderscheid de persoonlijke rendementseis q van economische "
-        "overwaardering; vergelijk omslag_k_e met eigenvermogenskosten. "
+        "overwaardering; vergelijk omslag_k_e met eigenvermogenskosten en weeg per scenario "
+        "de impliciete economische multiple op H (eindmultiple) af tegen de verkoopmultiple "
+        "en de beschikbare historische_band in dezelfde maat. Benoem ontbrekende gegevens "
+        "met hun status. "
         "Toets kasrendement_j1, uitkeringsrendement en kasbrugtoets aan de jaarlijkse "
         "kasstroom en uitkeringen in F; respecteer verschillen in kasdefinitie, boekjaar "
         "en valuta. "

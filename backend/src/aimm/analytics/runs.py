@@ -351,7 +351,18 @@ class Runs:
             )
         waarden = _waarden(run.opgeloste_invoer)
         invoer = rekeninvoer({pad: waarde for pad, waarde in waarden.items() if pad != "houdgrens"})
-        uitvoer = bereken_run(invoer, run.opgeloste_invoer, rekenversie=run.calculation_version)
+        scenarios = run.uitvoer.get("scenarios")
+        oude_uitvoer = (
+            isinstance(scenarios, list)
+            and bool(scenarios)
+            and all(isinstance(s, dict) and "eindmultiple" not in s for s in scenarios)
+        )
+        uitvoer = bereken_run(
+            invoer,
+            run.opgeloste_invoer,
+            rekenversie=run.calculation_version,
+            met_eindmultiple=not oude_uitvoer,
+        )
         return tuple(_uitvoerverschillen(run.uitvoer, uitvoer))
 
     def delete_dossier(self, effect_id: UUID) -> None:

@@ -37,10 +37,10 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
-aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel                             actualiteit
+aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop                             actualiteit
 codexadvies     nee aanbeveling-tekstregel                                                 actualiteit
 ouderrun        ja  08-ahold-keten                                                         -
 marge           ja  08-ahold-keten                                                         ouderrun
@@ -51,7 +51,7 @@ raster          nee gevoeligheidsraster,49-rekenpunten-alleen-wat-ze-lezen      
 broncontrole    nee data-eisen-naar-gevoeligheid,49-rekenpunten-alleen-wat-ze-lezen          verkoop
 terugvullen     ja  09-verkoop-omslag                                                      verkoop
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
-apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave                           ouderrun,marge
+apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave,56-eindfase-naast-verkoop                           ouderrun,marge,verkoop
 nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie,gevoeligheidsraster,begrippen-voor-het-oordeel,53-normen-per-analyse apitoon
 verwijderen     ja  snapshot-analyse-verwijderen                                           nieuweanalyse
 profiel         nee r1-rekenregels-skill                                                   -
@@ -63,7 +63,7 @@ r2rapport       nee r2-rapport,rapport-maatstaf-en-periode,rapport-gevoeligheden
 koersbereik     nee rapport-lacunes,rapport-voorpagina                                     r2rapport
 kasblokken      nee rapport-kasblokken                                                     r2rapport
 tekstruimte nee 27-rapport-zonder-placeholders,rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina,aanbeveling-opdracht r2advies,kasblokken
-voorpagina nee rapport-voorpagina,voorpagina-opmaak,aanbeveling-opdracht,volgmoment-model r2rapport
+voorpagina nee rapport-voorpagina,voorpagina-opmaak,aanbeveling-opdracht,volgmoment-model,56-eindfase-naast-verkoop r2rapport
 advies ja 19-beslissen,aanbeveling-opdracht ouderrun,marge
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave,06-modelzone-geblokkeerd  -
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
@@ -817,6 +817,12 @@ print("PDF KASBRUG p. 2 en p. 4: definitie, bedragen en status bewezen")'
 
 stap_actualiteit() {
     begin "Documentactualiteit: vaste voorgangers en zoeken op 28 november 2026"
+    # Eerste analyse kan de API voor de browser met Claude laten draaien. Sluit de toegang
+    # daarom af in de processen van de proef die zonder leveranciers werken.
+    actualiteit_zonder_toegang() {
+        dc exec -T api env -u CLAUDE_CODE_OAUTH_TOKEN -u AIMM_AI_PROVIDER -u EODHD_API_KEY \
+            python - "$security_id" <"$scratch/$1"
+    }
     cat >"$scratch/actualiteit-voorgangers.py" <<'PYTHON'
 import os, sys
 from datetime import UTC, date, datetime
@@ -834,15 +840,16 @@ now = lambda: datetime.now(UTC)
 
 class VasteVoorgangers:
     source = "claude"
+    urls = {
+        "2025-Q1": "https://media.aholddelhaize.com/media/32fj3pya/interim-report-q1-2025.pdf",
+        "2025-Q2": "https://media.aholddelhaize.com/media/lkjlmu5v/interim-report-q2-2025.pdf",
+        "2025-Q3": "https://media.aholddelhaize.com/media/szrclaso/interim-report-q3-2025.pdf",
+    }
+
     def find(self, request):
-        urls = {
-            "2025-Q1": "https://media.aholddelhaize.com/media/32fj3pya/interim-report-q1-2025.pdf",
-            "2025-Q2": "https://media.aholddelhaize.com/media/lkjlmu5v/interim-report-q2-2025.pdf",
-            "2025-Q3": "https://media.aholddelhaize.com/media/szrclaso/interim-report-q3-2025.pdf",
-        }
-        assert set(urls) <= {period.label for period in request.periods}
+        assert self.urls.keys() <= {period.label for period in request.periods}
         return ReportFinding(None, None, tuple(
-            ReportCandidate(url, label, "kwartaalbericht", label) for label, url in urls.items()))
+            ReportCandidate(url, label, "kwartaalbericht", label) for label, url in self.urls.items()))
 
 runtime = Runtime(load_settings(), finder=VasteVoorgangers())
 with runtime.securities() as securities:
@@ -853,23 +860,26 @@ with runtime.evidence() as evidence:
     assert before.status == "onbekend", before
 
 start = use_cases.start_report_search(runtime.securities, runtime.evidence, security_id,
-                                     "claude", now())
+                                     "claude", now(), reference_date=p)
+print("VOORGANGERS GEVRAAGD", p, [period.label for period in start.periods], flush=True)
 seed = use_cases.run_report_search(runtime.securities, runtime.evidence,
     runtime.document_storage, runtime.document_file_lock, runtime.web_source,
     (VasteVoorgangers(),), security_id, start.id, now)
 assert seed.search is not None and seed.search.status == "gereed", seed
 assert all(c.document_id for c in seed.search.candidates), seed.search
+assert {(c.period, c.url) for c in seed.search.candidates} == VasteVoorgangers.urls.items(), seed.search
 with runtime.evidence() as evidence:
+    perioden = evidence.document_periods(security_id)
+    for kandidaat in seed.search.candidates:
+        assert kandidaat.period in {period.label for period in perioden[kandidaat.document_id]}, kandidaat
+        print("VOORGANGER GEKOPPELD", kandidaat.period, kandidaat.document_id, flush=True)
     stale = evidence.document_actualiteit(security_id, p)
 print("VOOR ZOEKEN", stale, flush=True)
 required = {"2026-Q1", "2026-Q2", "2026-Q3"}
 assert stale.status == "verouderd" and required <= set(stale.missing), stale
 runtime.dispose()
 PYTHON
-    actualiteit_voorgangers() {
-        dc exec -T api python - "$security_id" <"$scratch/actualiteit-voorgangers.py"
-    }
-    must actualiteit_voorgangers
+    must actualiteit_zonder_toegang actualiteit-voorgangers.py
 
     cat >"$scratch/actualiteit-zoeken.py" <<'PYTHON'
 import os, sys
@@ -902,13 +912,13 @@ for label in stale.missing:
     assert any(c.outcome == "toegevoegd" and c.document_id for c in candidates), (label, candidates)
 runtime.dispose()
 PYTHON
-    # Alleen het zoekproces krijgt het token. Een subshell voorkomt dat een fout de
-    # toegang voor volgende processen open laat staan.
+    # Alleen deze live zoekbeurt gebruikt Claude. De subshell beperkt de export tot die beurt.
     (
         CLAUDE_CODE_OAUTH_TOKEN=$claude_token
         export CLAUDE_CODE_OAUTH_TOKEN
         actualiteit_zoeken() {
-            dc exec -T -e CLAUDE_CODE_OAUTH_TOKEN api python - "$security_id" <"$scratch/actualiteit-zoeken.py"
+            dc exec -T -e CLAUDE_CODE_OAUTH_TOKEN api env -u EODHD_API_KEY \
+                python - "$security_id" <"$scratch/actualiteit-zoeken.py"
         }
         must actualiteit_zoeken
     ) || return "$?"
@@ -959,10 +969,7 @@ with runtime.evidence() as evidence:
 print("NA ZOEKEN", current, flush=True)
 runtime.dispose()
 PYTHON
-    actualiteit_controle() {
-        dc exec -T api python - "$security_id" <"$scratch/actualiteit-controle.py"
-    }
-    must actualiteit_controle
+    must actualiteit_zonder_toegang actualiteit-controle.py
 }
 
 aanbeveling_live() {
@@ -1711,6 +1718,35 @@ for id in "$run_id" "$variant_id"; do
     cp "$out" "$scratch/api-$id.json"
     must compare_analysis "$id"
 done
+must call_api "$security_id" analyse "$ev_id"
+cp "$out" "$scratch/api-$ev_id.json"
+cat >"$scratch/eindmultiple-controle.py" <<'PY'
+import json, sys
+from decimal import Context, Decimal, localcontext
+
+uitvoer = json.load(open(sys.argv[1]), parse_float=Decimal)["uitvoer"]
+api = json.load(open(sys.argv[2]))
+per_rol = {s["rol"]: s for s in api["scenarios"]}
+with localcontext(Context(prec=34)):
+    for scenario in uitvoer["scenarios"]:
+        brug = scenario["horizonbrug"]
+        posten = brug["ev_posten"]
+        ph = scenario["waardering"]["p_h"]["waarde"]
+        ev = (ph * brug["aandelen"] + brug["bruto_schuld"] - brug["cash"]
+              - posten["kortlopende_beleggingen"] + posten["minderheidsbelangen"])
+        verwacht = ev / (brug["ebit"] + brug["afschrijvingen"])
+        eind = scenario["eindmultiple"]
+        getoond = per_rol[scenario["rol"]]
+        assert "ev_ebitda" in scenario["verkoopaanname"] and getoond["multiplemaat"] == "EV/EBITDA"
+        assert eind["status"] in {"bruikbaar", "conditioneel"}, (scenario["rol"], eind)
+        assert abs(eind["waarde"] - verwacht) <= Decimal("1e-9"), (scenario["rol"], eind, verwacht)
+        assert Decimal(getoond["eindmultiple"]["waarde"]) == eind["waarde"], getoond
+        assert getoond["eindmultiple"]["status"] == eind["status"], getoond
+        if scenario["rol"] == "basis":
+            assert eind["waarde"] == uitvoer["waardering"]["curve"]["ankers"]["fundamenteel"]["waarde"]
+        print("EINDMULTIPLE GETOETST", scenario["rol"], eind["waarde"], getoond["multiplemaat"])
+PY
+must python3 "$scratch/eindmultiple-controle.py" "$scratch/ev.json" "$scratch/api-$ev_id.json"
 }
 
 stap_nieuweanalyse() {
@@ -2100,18 +2136,70 @@ PY
     run_url "Ahold met persoonlijke normen" "$security_id" "$profiel_run"
 }
 
+rapportproef_model() {
+    must python_stdin "$1" '
+import sys
+from uuid import UUID
+from aimm.analytics.api import bereken
+from aimm.analytics.runs import json_tekst, json_waarde, lees_document, los_op
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.use_cases import snapshot_invoer
+
+effect, snapshot_id = map(UUID, sys.argv[1:])
+aannames = lees_document(sys.stdin.read())
+runtime = Runtime(load_settings())
+try:
+    with runtime.dossier() as dossier:
+        security = dossier.securities.get_security(effect)
+        snapshot = dossier.evidence.snapshot(security.company_id, snapshot_id)
+        invoer, _ = los_op(aannames, snapshot_invoer(dossier, snapshot), dossier.analytics.profiel())
+    proef = bereken(invoer)
+    assert proef.gewogen.koopgrens.status == "bruikbaar", proef.gewogen.koopgrens
+    assert proef.gewogen.irr.status == "bruikbaar", proef.gewogen.irr
+    print(json_tekst(json_waarde({
+        "p0": invoer.p0,
+        "irr": proef.gewogen.irr.waarde,
+        "scenarios": invoer.scenarios,
+        "bruggen": {s.rol: s.horizonbrug for s in proef.scenarios},
+    })))
+finally:
+    runtime.dispose()
+' "$security_id" "$snapshot_id"
+    cp "$out" "$2"
+}
+
 stap_uitkering() {
     begin "Ahold-run met uitgifte, centrale zone KOPEN en twee gevoeligheden"
+    # Alleen voor de rapportproef: stel een deel van de investeringen in Negatief uit.
+    # Zo blijft in dit scenario ruimte boven de bestaande kasbuffer en is FCFE op H positief.
+    python3 - "$aannames" <<'PY' >"$scratch/rapportproef-aannames.json"
+import json, sys
+
+with open(sys.argv[1]) as bestand:
+    aannames = json.load(bestand)
+negatief = next(s for s in aannames["scenarios"] if s["rol"] == "negatief")
+for jaar in negatief["jaren"][1:]:
+    jaar["capexratio"] = {
+        "waarde": ".035",
+        "reden": "Proefinvoer Ahold-rapport: vanaf jaar 2 wordt in Negatief één procentpunt "
+                 "van de omzet aan investeringen uitgesteld, met behoud van de kasbuffer.",
+    }
+print(json.dumps(aannames))
+PY
+    rapportproef_model "$scratch/rapportproef-aannames.json" "$scratch/rapportproef-economisch.json"
     # Proefinvoer: q en houdgrens rond de centrale IRR, zodat de centrale zone KOPEN is
     # en een hogere koopnorm HOUDEN geeft. De uitkeringen zijn proefbedragen.
-    python3 - "$aannames" "$scratch/api-$run_id.json" <<'PY' >"$scratch/ahold-uitkeringen.json"
+    python3 - "$scratch/rapportproef-aannames.json" "$scratch/rapportproef-economisch.json" \
+        "$scratch/api-$run_id.json" <<'PY' >"$scratch/ahold-uitkeringen.json"
 import json, sys
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 with open(sys.argv[1]) as bestand:
     aannames = json.load(bestand)
 with open(sys.argv[2]) as bestand:
+    irr = json.load(bestand, parse_float=Decimal)["irr"]
+with open(sys.argv[3]) as bestand:
     centraal = json.load(bestand)["samenvatting"]
-irr = Decimal(centraal["irr"]["waarde"])
 q = irr.quantize(Decimal(".001"), ROUND_FLOOR) - Decimal(".001")
 hoog = irr.quantize(Decimal(".001"), ROUND_CEILING) + Decimal(".01")
 assert Decimal(0) < q and hoog <= 1, irr
@@ -2169,8 +2257,7 @@ assert (totaal["periode"], totaal["grondslag"]) == ("2026", "aangekondigd"), tot
 houden, voorbehoud = analyse["gevoeligheden"]
 verwacht_zone = {
     "Hogere koopnorm": {"waarde": "HOUDEN", "status": "bruikbaar", "redenen": []},
-    "Financiering Tesco-overname": {"waarde": "KOPEN", "status": "bruikbaar",
-        "redenen": ["Financiering van de Tesco-overname niet vastgesteld."]},
+    "Financiering Tesco-overname": analyse["modelzone"],
 }
 assert [houden["naam"], voorbehoud["naam"]] == list(verwacht_zone), (houden, voorbehoud)
 for rij in (houden, voorbehoud):
@@ -2178,7 +2265,10 @@ for rij in (houden, voorbehoud):
     assert irr["waarde"] is not None and irr["status"] == "bruikbaar" and irr["redenen"] == [], rij
     Decimal(irr["waarde"])
     assert rij["modelzone"] == verwacht_zone[rij["naam"]], rij
-# V10: alleen een toelichting toevoegen verandert de berekening of de zone niet.
+# Het voorbehoud staat bij de proefinvoer en laat de berekening en zone intact.
+assert voorbehoud["wijzigingen"] == {
+    "beslissende_lacunes": ["Financiering van de Tesco-overname niet vastgesteld."]
+}, voorbehoud
 assert voorbehoud["irr"] == analyse["samenvatting"]["irr"], voorbehoud
 for rij in (houden, voorbehoud):
     print(rij["naam"], "IRR", rij["irr"], "modelzone", rij["modelzone"])
@@ -2194,7 +2284,25 @@ PY
 stap_r2run() {
     begin "R2: run met lagere verkoopwaardering als derde gevoeligheid en een waarderingsbasis"
     python3 - "$scratch/ahold-uitkeringen.json" "$scratch/fcfe-aannames.json" \
-        "$scratch/fcfe.json" "$scratch/r2-gevoeligheidteksten.json" <<'PY' >"$scratch/ahold-r2.json"
+        <<'PY' >"$scratch/rapportproef-fcfe-aannames.json"
+import json, sys
+
+with open(sys.argv[1]) as bestand:
+    aannames = json.load(bestand)
+with open(sys.argv[2]) as bestand:
+    verkoop = {s["rol"]: s["verkoopaanname"] for s in json.load(bestand)["scenarios"]}
+for scenario in aannames["scenarios"]:
+    scenario["verkoopaanname"] = verkoop[scenario["rol"]]
+aannames["core_fcfe_referentie"] = {
+    "waarde": "350000000",
+    "reden": "Proefinvoer Ahold R2: FCFE-referentie voor een positieve centrale IRR "
+             "bij verkoop zonder herwaardering in deze kasstroomvariant.",
+}
+print(json.dumps(aannames))
+PY
+    rapportproef_model "$scratch/rapportproef-fcfe-aannames.json" "$scratch/rapportproef-fcfe.json"
+    python3 - "$scratch/rapportproef-fcfe-aannames.json" "$scratch/rapportproef-fcfe.json" \
+        "$scratch/r2-gevoeligheidteksten.json" <<'PY' >"$scratch/ahold-r2.json"
 import copy, json, re, sys
 from decimal import Context, Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 # Decimalen exact: een float zou een opgeslagen aanname (zoals de eigenvermogenskosten)
@@ -2202,12 +2310,10 @@ from decimal import Context, Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 with open(sys.argv[1]) as bestand:
     aannames = json.load(bestand, parse_float=Decimal)
 with open(sys.argv[2]) as bestand:
-    aannames["scenarios"] = json.load(bestand, parse_float=Decimal)["scenarios"]
-with open(sys.argv[3]) as bestand:
     fcfe = json.load(bestand, parse_float=Decimal)
-scenarios = fcfe["invoer"]["scenarios"]
-p0 = Decimal(fcfe["invoer"]["p0"])
-irr = Decimal(fcfe["uitvoer"]["gewogen"]["irr"]["waarde"])
+scenarios = fcfe["scenarios"]
+p0 = Decimal(fcfe["p0"])
+irr = Decimal(fcfe["irr"])
 q = irr.quantize(Decimal(".001"), ROUND_FLOOR) - Decimal(".001")
 hoog = irr.quantize(Decimal(".001"), ROUND_CEILING) + Decimal(".01")
 assert Decimal(0) < q and hoog <= 1, irr
@@ -2230,7 +2336,7 @@ for scenario in gewichten:
         scenario["gewicht"] = nieuw[scenario["rol"]]
 overig = ", ".join(ROLLEN[r] for r in ROLLEN
                    if r != "negatief" and r in {s["rol"] for s in scenarios})
-with open(sys.argv[4], "w") as bestand:
+with open(sys.argv[3], "w") as bestand:
     json.dump({"EV/EBITDA per scenario": f"EV/EBITDA Negatief 5,54×; {overig} 6,36×, bij P0 ",
                "Ander scenariogewicht": "gewicht Negatief 0,35; Basis 0,15"}, bestand)
 aannames["ev_posten"] = {
@@ -2249,8 +2355,8 @@ aannames["gevoeligheden"].append({
 aannames["gevoeligheden"].append({
     "waarde": {"naam": "Ander scenariogewicht", "wijzigingen": {"scenarios": gewichten}},
     "reden": "Proefinvoer acceptatie: een ander invoergewicht voor Negatief en Basis."})
-# Gebruik de FCFE en overtollige kas per aandeel op H uit de bestaande FCFE-proefrun.
-bruggen = {s["rol"]: s["horizonbrug"] for s in fcfe["uitvoer"]["scenarios"]}
+# Gebruik de FCFE en overtollige kas per aandeel op H uit deze proefvariant.
+bruggen = fcfe["bruggen"]
 basis = bruggen["basis"]
 with localcontext(Context(prec=34)):
     aannames["waarderingsbasis"] = {
@@ -2506,6 +2612,15 @@ PY
     [ "$oud_advies" != "$nieuw_advies" ] || fail "beide adviezen hebben datum $oud_advies"
 }
 
+controleer_rapportdrempels() {
+    pdftekst=$1
+    shift
+    {
+        cat "$scratch/volg-run.json"
+        cat "$pdftekst"
+    } | dc exec -T api python -c "$(cat "$scratch/volg-controle.py")" "$@"
+}
+
 stap_r2rapport() {
     begin "R2: rapport downloaden en per pagina toetsen"
     rapport_pdf "$security_id" "$r2_run" "$scratch/r2-rapport.pdf" || fail "rapport niet gedownload"
@@ -2514,6 +2629,78 @@ stap_r2rapport() {
         || fail "pdftotext faalde"
     must call_api "$security_id" analyse "$r2_run"
     cp "$out" "$scratch/r2-run.json"
+    cat >"$scratch/volg-controle.py" <<'PY'
+import json, re, sys
+from decimal import Context, Decimal, localcontext
+
+from aimm.analytics.contracts import Maat
+from aimm.analytics.decision import meets_return
+from aimm.analytics.returns import horizonrendement
+
+run = json.loads(sys.stdin.readline(), parse_float=Decimal, parse_int=Decimal)
+invoer, uitvoer = run["invoer"], run["uitvoer"]
+p0, q, houd = (Decimal(invoer[veld]) for veld in ("p0", "q", "houdgrens"))
+precisie = max(2, len(format(p0, "f").partition(".")[2].rstrip("0")))
+zone = uitvoer["modelzone"]["waarde"]
+gewogen = uitvoer["gewogen"]
+dividenden = tuple(map(Decimal, gewogen["dividenden"]))
+verkoop = Maat(Decimal(gewogen["verkoop"]["waarde"]), "bruikbaar", ())
+paginas = [" ".join(p.split()) for p in sys.stdin.read().split("\f")[:-1]]
+paginas = [p for p in paginas if "Waar rust het advies op?" not in p and "Welke bron eerst?" not in p]
+verwacht = {
+    "KOPEN": [("K(q)", "boven")],
+    "HOUDEN": [("K(q)", "op of onder"), ("K(houdgrens)", "boven")],
+    "VERKOPEN": [("K(houdgrens)", "op of onder")],
+}[zone]
+naampatroon = r"K\((?:q|houdgrens)\)"
+richtingpatroon = r"op of onder|boven"
+bedragpatroon = r"€([\d.]+,\d+)"
+gevolgpatroon = r"(KOPEN|HOUDEN|VERKOPEN) \(M\)"
+
+def rendement(koers):
+    return horizonrendement(koers, q, dividenden, verkoop)[0].irr.waarde
+
+def drempels(nr):
+    pagina = paginas[nr - 1]
+    if nr == 2:
+        blok = pagina.split("3 · Wat moet je volgen?", 1)[1]
+        gevonden = re.findall(
+            rf"elke slotkoers slotkoers tegen ({naampatroon}) \(M\) ({richtingpatroon}) {bedragpatroon} {gevolgpatroon}",
+            blok,
+        )
+        assert blok.count("elke slotkoers") == len(gevonden), (nr, blok)
+        return gevonden
+    # pdftotext -raw leest p. 5 per getekende kolom: Risico en Kwaliteit, dan Volgmoment en Kans.
+    begin, einde = ("VOLGMOMENT · M ", "F feit · M model · O oordeel") if nr == 1 else ("Volgmoment M ", "Kans ")
+    _, aanwezig, rest = pagina.partition(begin)
+    blok, afgesloten, _ = rest.partition(einde)
+    assert aanwezig and afgesloten, ("Volgmoment-blok ontbreekt", nr)
+    gevonden = re.findall(
+        rf"slotkoers ({richtingpatroon}) {bedragpatroon} \(({naampatroon})\) → {gevolgpatroon}", blok
+    )
+    assert blok.count("slotkoers ") == len(gevonden), (nr, blok)
+    return [(naam, richting, bedrag, gevolg) for richting, bedrag, naam, gevolg in gevonden]
+
+eerste = None
+with localcontext(Context(prec=34)):
+    for nr in map(int, sys.argv[1:]):
+        rijen = drempels(nr)
+        assert [(naam, richting) for naam, richting, _, _ in rijen] == verwacht, (nr, rijen)
+        for naam, richting, bedrag, gevolg in rijen:
+            assert len(bedrag.partition(",")[2]) == precisie, (nr, bedrag, precisie)
+            koers = Decimal(bedrag.replace(".", "").replace(",", "."))
+            stap = Decimal(1).scaleb(-precisie)
+            op_grens, erboven = rendement(koers), rendement(koers + stap)
+            norm = q if naam == "K(q)" else houd
+            assert meets_return(op_grens, norm) and not meets_return(erboven, norm), (nr, koers, norm)
+            assert (p0 <= koers if richting == "boven" else p0 > koers), (nr, p0, koers)
+            irr_dan = erboven if richting == "boven" else op_grens
+            zone_dan = "KOPEN" if meets_return(irr_dan, q) else "HOUDEN" if meets_return(irr_dan, houd) else "VERKOPEN"
+            assert gevolg == zone_dan, (nr, gevolg, zone_dan)
+        assert eerste is None or eerste == rijen, (nr, eerste, rijen)
+        eerste = rijen
+        print("MODELDREMPELS GETOETST", nr, rijen)
+PY
     cat >"$scratch/r2-controle.py" <<'PY'
 import json, re, sys
 from datetime import date
@@ -2577,8 +2764,6 @@ for marker, soort, bestand, positie, datum in (
 # van p. 1 naam, aannametekst en zone bij een nieuwe analyse; het Tesco-voorbehoud houdt
 # onder v10 dezelfde zone en staat dus niet als zoneomslag in de volgtabel.
 volgtabel = p2.split("3 · Wat moet je volgen?", 1)[1]
-assert f"elke slotkoers slotkoers tegen K(q) (M) op of onder {euro(s['koopgrens']['waarde'])} KOPEN (M)" in volgtabel, volgtabel
-assert re.search(r"elke slotkoers slotkoers tegen K\(houdgrens\) \(M\) boven €[\d.]+,\d\d VERKOPEN \(M\)", volgtabel), volgtabel
 assert "Nog geen controlepunten: er is geen meetbare adviesdrempel vastgelegd." not in volgtabel, volgtabel
 # De zoneomslagen volgen uit de opgeslagen gevoeligheden (p. 1 toont ze niet meer); de
 # aannametekst is die van de bugfix rapport-gevoeligheden-argumenten.
@@ -2613,6 +2798,8 @@ PY
         "$scratch/r2-gevoeligheidteksten.json"
     expect "RAPPORT GETOETST"
     say "$(grep '^Later snapshot' "$out")"
+    run_document "$r2_run" "$scratch/volg-run.json"
+    must controleer_rapportdrempels "$scratch/r2-rapport.txt" 2
 }
 
 stap_koersbereik() {
@@ -3287,7 +3474,7 @@ for tekst in ("op de grens met Kopen", "op de grens met Verkopen", "Op beide mod
 staat("Kwaliteit O Stabiele winkelmarge")
 for kop in ("KANS · O Omzetgroei Verenigde Staten", "RISICO · O Margedruk"):
     staat(kop)
-# Volgmoment: de boekjaren uit ESEF bepalen de periode; de opgeslagen afstanden kiezen de grens.
+# Volgmoment: de boekjaren uit ESEF bepalen de periode; de modelzone kiest de uitgangen.
 from datetime import date, timedelta
 kalender = json.load(open(kalenderpad))
 jaar = max((p for p in kalender if p["kind"] == "boekjaar"), key=lambda p: p["end"])
@@ -3310,27 +3497,6 @@ maanden = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt",
 kop = f"{periode}-bericht · uiterlijk {dag.day} {maanden[dag.month - 1]} {dag.year}"
 staat("VOLGMOMENT · M " + kop)
 staat("Volgmoment M " + kop, paginas[4], "p. 5")
-afstanden = run["afstanden"]
-bruikbare = [(abs(D(m["waarde"])), veld) for veld, m in afstanden.items() if bruikbaar(m)]
-kleinste = min(a for a, _ in bruikbare)
-verwachte_drempels = []
-for afstand, veld in bruikbare:
-    if afstand != kleinste:
-        continue
-    naam, richting, gevolg = (("K(q)", "op of onder", "KOPEN") if veld == "koopgrens"
-                              else ("K(houdgrens)", "boven", "VERKOPEN"))
-    drempel = f"slotkoers {richting} {euro(run[veld]['waarde'])} ({naam}) → {gevolg} (M)"
-    verwachte_drempels.append(drempel)
-# Alleen de tegel/rij Volgmoment: koersladder en controlepunten mogen beide grenzen tonen.
-for nr, begin, einde in ((1, "VOLGMOMENT · M ", "F feit · M model · O oordeel"),
-                          (5, "Volgmoment M ", "Kwaliteit ")):
-    _, gevonden, rest = paginas[nr - 1].partition(begin)
-    volgmoment, afgesloten, _ = rest.partition(einde)
-    assert gevonden and afgesloten, ("Volgmoment-blok ontbreekt", nr)
-    getoonde_drempels = re.findall(r"slotkoers .*? \(M\)", volgmoment)
-    assert sorted(getoonde_drempels) == sorted(verwachte_drempels), (
-        "Volgmoment-drempelset", nr, verwachte_drempels, getoonde_drempels)
-    print("VOLGMOMENT GETOETST", nr, getoonde_drempels)
 # Rendement, prijs en koersladder (#7–#15).
 if bruikbaar(run["irr"]):
     staat(pct(run["irr"]["waarde"]) + " p.j.")
@@ -3542,6 +3708,30 @@ PY
         "$scratch/voorpagina-run.json" "$naam" "$scratch/voorpagina-bbox.html" \
         "$scratch/volgmoment-kalender.json"
     expect "VOORPAGINA GETOETST"
+    run_document "$r2_run" "$scratch/volg-run.json"
+    must controleer_rapportdrempels "$scratch/voorpagina.txt" 1 2 5
+    rapport_pdf "$security_id" "$ev_id" "$scratch/eindmultiple.pdf" || fail "EV/EBITDA-rapport niet gedownload"
+    dc exec -T api pdftotext -f 1 -l 1 -raw - - <"$scratch/eindmultiple.pdf" >"$scratch/eindmultiple-p1.txt" \
+        || fail "pdftotext eindmultiple faalde"
+    cat >"$scratch/eindmultiple-p1-controle.py" <<'PY'
+import json, sys
+from decimal import Decimal
+
+def decimaal(waarde):
+    return f"{Decimal(waarde):.1f}".replace(".", ",")
+
+analyse = json.load(open(sys.argv[1]))
+basis = next(s for s in analyse["scenarios"] if s["rol"] == "basis")
+band = analyse["multiples"]["ev_band"]
+eind = basis["eindmultiple"]
+status = "" if eind["status"] == "bruikbaar" else f" ({eind['status']})"
+tekst = (f"Impliciete economische multiple op H · Basis {decimaal(eind['waarde'])}×{status}"
+         f" · historie {decimaal(band['laag'])}–{decimaal(band['hoog'])}×")
+p1 = " ".join(open(sys.argv[2]).read().split())
+assert tekst in p1, (tekst, p1)
+print("EINDMULTIPLE EN BAND OP P. 1 GETOETST", tekst)
+PY
+    must python3 "$scratch/eindmultiple-p1-controle.py" "$scratch/api-$ev_id.json" "$scratch/eindmultiple-p1.txt"
     say "Advies met vier koppen vastgelegd op $voorpagina_advies"
     run_url "Rapport-voorpagina (klik Rapport maken)" "$security_id" "$r2_run"
 }

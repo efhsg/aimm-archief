@@ -21,6 +21,7 @@ from aimm.analytics.contracts import (
     EvPosten,
     FcfeVerkoop,
     GroeiInterval,
+    Horizonbrug,
     Invoer,
     Jaarinvoer,
     Maat,
@@ -39,6 +40,7 @@ from aimm.analytics.contracts import (
     Voorbehoud,
 )
 from aimm.analytics.decision import beslis
+from aimm.analytics.returns import eindmultiple, multipleprijs
 
 D = Decimal
 NUL = D(0)
@@ -806,6 +808,48 @@ def test_ev_verkoop_en_omslag() -> None:
     terug = bereken(replace(invoer, scenarios=scenarios))
     assert terug.gewogen.koopgrens.waarde == invoer.p0
     assert terug.stress.verlies_p0 == uitkomst.stress.verlies_p0
+
+
+def test_eindmultiple_asml_basis() -> None:
+    mln = D(1_000_000)
+    brug = Horizonbrug(
+        aandelen=D("385421338.84"),
+        bruto_schuld=D("4390.9") * mln,
+        cash=6000 * mln,
+        ebit=D("27982.17") * mln,
+        afschrijvingen=D("2196.91") * mln,
+        nettowinst=NUL,
+        fcfe=NUL,
+        overtollige_cash=NUL,
+        ev_posten=EvPosten(kortlopende_beleggingen=D("405.9") * mln, minderheidsbelangen=NUL),
+        operationele_leases=False,
+    )
+    aanname = EvEbitdaVerkoop(naam="EV/EBITDA", ev_ebitda=D(27))
+    prijs = Maat(D("761.5381"), "bruikbaar", ())
+    einde = eindmultiple(brug, aanname, prijs)
+    assert einde.status == "bruikbaar"
+    assert einde.waarde == pytest.approx(D("9.659"), abs=D(".001"))
+
+    onbruikbaar = eindmultiple(replace(brug, ebit=NUL, afschrijvingen=NUL), aanname, prijs)
+    assert onbruikbaar.waarde is None and onbruikbaar.status == "onbeschikbaar"
+    assert onbruikbaar.redenen
+    ontbrekend = Maat(None, "onbeschikbaar", ("Perpetuïteit levert geen prijs.",))
+    assert eindmultiple(brug, aanname, ontbrekend) == ontbrekend
+
+
+def test_eindmultiple_fcfe_keert_de_verkoopbrug_met_overtollige_kas_om() -> None:
+    uitvoer = bereken(_fcfe_invoer(D(40), D(40)))
+    basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
+    brug = basis.horizonbrug
+    verkoop = basis.verkoopaanname
+    assert isinstance(verkoop, FcfeVerkoop) and brug.overtollige_cash > 0
+    prijs = Maat(D(25), "bruikbaar", ())
+    einde = eindmultiple(brug, verkoop, prijs)
+    assert einde.waarde == D(6)
+    assert multipleprijs(brug, verkoop, einde) == prijs
+    for aanname in (_verkoop("25"), EconomischeVerkoop(naam="Economisch")):
+        einde = eindmultiple(brug, aanname, prijs)
+        assert einde.waarde is None and einde.status == "niet van toepassing" and einde.redenen
 
 
 @pytest.mark.parametrize(

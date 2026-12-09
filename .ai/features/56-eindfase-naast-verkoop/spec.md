@@ -18,9 +18,12 @@ perpetuïteit blijft, de eindmultiple wordt zichtbaar. [Controle ASML, H1](../..
 2. **Aanbeveling.** Geef per scenario `verkoopmultiple`, `eindmultiple` en een beschikbare historische band van
    dezelfde maat of een status bij afwezigheid. Breid ‘vergelijk omslag_k_e met eigenvermogenskosten’ uit met de
    afweging van de impliciete economische multiple op H tegen de verkoopmultiple en de beschikbare band per scenario.
-3. **Volgmoment.** Volgmoment en volgtabel tonen vanaf KOPEN alleen ‘boven K(q)’, vanaf VERKOPEN alleen ‘op of onder
-   K(houdgrens)’ en vanaf HOUDEN ‘op of onder K(q)’ en ‘boven K(houdgrens)’. Noem de eerstvolgende bestaande modelzone
-   volgens MVP A.10. Zonder modelzone blijft de huidige tekst.
+3. **Volgmoment.** Volgmoment en volgtabel tonen vanaf KOPEN alleen ‘boven’ de koersdrempel voor q, vanaf
+   VERKOPEN alleen ‘op of onder’ de koersdrempel voor de houdgrens en vanaf HOUDEN beide uitgangen. Bij gelijkblijvende
+   kasstromen is de getoonde drempel op de gebruikte koersprecisie de hoogste slotkoers die de bijbehorende norm
+   haalt volgens dezelfde modelzonetoets als de run, inclusief de rekentolerantie van MVP A.10 waar die geldt.
+   Noem de eerstvolgende modelzone die op die koersprecisie bereikbaar is. P0 haalt geen van de getoonde uitgangen.
+   Zonder modelzone blijft de huidige tekst.
 4. **Wat Erwin ziet** ([design](design.md)). In **Analyse → Scenario's** staat de impliciete economische multiple op H
    per scenario. De tegel Omslag-kₑ en het rapportvak ‘Boven/Onder waarde’ op p. 1 tonen die voor Basis en voegen de
    bijbehorende band toe als die beschikbaar is. Het rapport toont het Volgmoment volgens resultaat 3.
@@ -32,8 +35,8 @@ perpetuïteit blijft, de eindmultiple wordt zichtbaar. [Controle ASML, H1](../..
   4.390,9 mln; cash 6.000 mln; kortlopende beleggingen 405,9 mln; EBIT 27.982,17 mln; afschrijvingen 2.196,91 mln):
   9,659× met tolerantie 0,001. De afgeleide P/FCFE bij overtollige kas levert via de verkoopbrug weer P[H] op.
   Bij een vast verkoopbedrag en economische verkoop is de maat ‘niet van toepassing’.
-- Volgmoment bij KOPEN onder K(q) toont alleen ‘boven K(q) → HOUDEN’ (‘→ VERKOPEN’ bij gelijke grenzen).
-  Bij HOUDEN verschijnen beide uitgangen.
+- Volgmoment bij KOPEN toont alleen ‘boven’ de koersdrempel voor q, met HOUDEN als eerstvolgende zone of
+  VERKOPEN als de twee koersdrempels samenvallen. Bij HOUDEN verschijnen beide uitgangen volgens resultaat 3.
 - `test_aanbevelingsopdracht.py` vergelijkt per scenariorol de ontvangen verkoopmultiple, eindmultiple en band of bandstatus.
 
 ## Beoordeelbare acceptatie

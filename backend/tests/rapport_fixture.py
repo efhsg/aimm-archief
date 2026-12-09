@@ -70,10 +70,12 @@ def _bron(bedrag: object) -> Document:
 
 def run_document(  # noqa: PLR0913 — proefknoppen van één run
     *,
-    verkoop: str = "110",
+    verkoop: str | tuple[str, ...] = "110",
     houdgrens: str = ".05",
     uitgifte: int = 0,
     q: str = ".10",
+    p0: str = "100",
+    gewichten: tuple[int, ...] = (1, 1, 1, 1),
     lacunes: tuple[Voorbehoud, ...] = (),
     ebitda_nul: bool = False,
     verkoopmaatstaf: Literal["p_fcfe", "ev_ebitda"] | None = None,
@@ -105,16 +107,27 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
         )
     else:
         jaar = replace(JAAR, **(jaar1 or {}))
-        basis = _met_verkoop(_invoer(jaren=(jaar,) * n, basis=uitkeringsbasis), _verkoop(verkoop))
+        basis = _invoer(jaren=(jaar,) * n, basis=uitkeringsbasis)
+        bedragen = (verkoop,) * len(basis.scenarios) if isinstance(verkoop, str) else verkoop
         basis = replace(
             basis,
             h=1,
             opening=replace(basis.opening, **(opening or {})),
             scenarios=tuple(
-                replace(s, bufferpad=(D(0), *(D(buffer),) * n)) for s in basis.scenarios
+                replace(s, verkoopaanname=_verkoop(bedrag), bufferpad=(D(0), *(D(buffer),) * n))
+                for s, bedrag in zip(basis.scenarios, bedragen, strict=True)
             ),
         )
-    invoer = replace(basis, p0=D(100), q=D(q), beslissende_lacunes=lacunes)
+    invoer = replace(
+        basis,
+        p0=D(p0),
+        q=D(q),
+        beslissende_lacunes=lacunes,
+        scenarios=tuple(
+            replace(s, gewicht=D(gewicht))
+            for s, gewicht in zip(basis.scenarios, gewichten, strict=True)
+        ),
+    )
     uitgiftebron = _bron(uitgifte)
     gevoeligheid: Document = {
         "naam": "Hogere koopnorm",

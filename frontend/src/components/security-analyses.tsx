@@ -14,6 +14,8 @@ type State<T> = { data: T } | { failure: unknown } | null;
 type Formatter = (value: string) => string;
 
 const missing = "niet in deze versie";
+const endMultipleLabel = "Impliciete economische multiple op H";
+const formatEndMultiple: Formatter = (value) => formatMultiple(value, 1);
 const roleNames: Record<string, string> = {
   negatief: "Negatief", "bescheiden tegenvaller": "Bescheiden tegenvaller", basis: "Basis", positief: "Positief",
 };
@@ -292,7 +294,8 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
   const summary = JSON.stringify(firstMultiple);
   const economic = firstMultiple != null && run.scenarios.every((s) => s.verkoopsoort === "economisch" &&
     JSON.stringify(s.omslagmultiple) === summary);
-  const columns = ["Scenario", "Gewicht", "V0", "P[H]", "Verkoop op H", "M(q)", "IRR", "K_s"];
+  const columns = ["Scenario", "Gewicht", "V0", "P[H]", "Verkoop op H",
+    { label: endMultipleLabel, numeric: true }, "M(q)", "IRR", "K_s"];
   if (!economic) columns.push("Omslagmultiple");
   return <section className="analysis-section">
     <div className="card-h"><h3>Scenario&apos;s</h3></div>
@@ -306,6 +309,8 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
             sale.bedrag_per_aandeel != null ? `${numeric(sale.bedrag_per_aandeel, money)} vast` :
             sale.p_fcfe != null ? `P/FCFE ${String(sale.p_fcfe)}` : s.verkoopsoort}</small>}
         </div>,
+        s.eindmultiple == null ? "—" :
+          <Measure key="eindmultiple" value={s.eindmultiple} format={formatEndMultiple} suffix={s.multiplemaat} />,
         <Measure key="modelprijs" value={s.modelprijs} format={money} />,
         <Measure key="irr" value={s.irr} format={formatPercent} />,
         <Measure key="koopgrens" value={s.koopgrens} format={money} />,
@@ -739,14 +744,17 @@ function ReturnBar({ run }: { run: Analysis }) {
   </figure>;
 }
 
-function Tile({ title, value, line, measure }: { title: string; value: ReactNode; line: string; measure?: Value | null }) {
+function Tile({ title, value, line, measure, detail }: {
+  title: string; value: ReactNode; line: string; measure?: Value | null; detail?: string;
+}) {
   // Een waarde met een andere status dan bruikbaar toont status en reden; de reden gaat vóór de vaste regel.
   const status = doc(measure).status;
   const reason = typeof status === "string" && status !== "bruikbaar" && stored(measure) !== null ? firstReason(measure) : null;
   const shown = reason ? `${reason} · ${line}` : line;
   return <div className="analysis-tile"><h4>{title}</h4>
     <p className="analysis-tile-value">{value}{reason !== null && typeof status === "string" && <> <Badge>{status}</Badge></>}</p>
-    <p className="analysis-tile-line" title={shown}>{shown}</p></div>;
+    <p className="analysis-tile-line" title={shown}>{shown}</p>
+    {detail && <p className="analysis-tile-detail">{detail}</p>}</div>;
 }
 
 function tileValue(value: Value | null | undefined, format: Formatter, suffix?: string | null): ReactNode {
@@ -754,6 +762,22 @@ function tileValue(value: Value | null | undefined, format: Formatter, suffix?: 
   const shown = stored(value);
   return shown === null ? <span className="muted">{statusText(value)}</span> :
     <span className="mono">{format(shown)}{suffix ? ` ${suffix}` : ""}</span>;
+}
+
+function endMultipleLine(run: Analysis): string {
+  const basis = run.scenarios.find((scenario) => scenario.rol === "basis");
+  const end = basis?.eindmultiple;
+  const prefix = `${endMultipleLabel} · Basis `;
+  if (end == null) return `${prefix}—`;
+  const value = stored(end);
+  const status = doc(end).status;
+  const text = value === null ? (typeof status === "string" ? status : missing) : formatEndMultiple(value) +
+    (typeof status === "string" && status !== "bruikbaar" ? ` (${status})` : "");
+  const band = doc(run.multiples.ev_band);
+  const low = numberText(band.laag), high = numberText(band.hoog);
+  const history = basis?.multiplemaat === "EV/EBITDA" && low !== null && high !== null ?
+    ` · historie ${formatAmount(low, 1)}–${formatEndMultiple(high)}` : "";
+  return prefix + text + history;
 }
 
 function Why({ run, money }: { run: Analysis; money: Formatter }) {
@@ -767,7 +791,7 @@ function Why({ run, money }: { run: Analysis; money: Formatter }) {
         value={tileValue(run.gewogen_omslagmultiple, formatMultiple, run.gewogen_multiplemaat)} line={observed(run, run.gewogen_multiplemaat)}
         measure={run.gewogen_omslagmultiple} />
       <Tile title="Omslag-kₑ" value={tileValue(run.omslag_k_e, formatPercent)} line={`tegen kₑ ${formatPercent(run.eigenvermogenskosten)}`}
-        measure={run.omslag_k_e} />
+        measure={run.omslag_k_e} detail={endMultipleLine(run)} />
       <Tile title="Omzetgroei tot de koers" value={tileValue(run.omgekeerde_toets.omzetgroei, formatPercent)}
         line="per jaar in Basis, bij vaste marges" measure={run.omgekeerde_toets.omzetgroei} />
       <Tile title="Omslaggewicht" value={run.omslaggewicht == null ? <span className="muted">{missing}</span> :

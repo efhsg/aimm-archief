@@ -150,6 +150,62 @@ def test_geslaagde_provider_auteur_citaten_en_status() -> None:
     env.schrijver.read_json.assert_called_once()
 
 
+def test_schrijver_ontvangt_verkoop_en_eindmultiple_met_vergelijkbare_band_per_rol() -> None:
+    env = Omgeving()
+    uitvoer: Any = copy.deepcopy(env.run.uitvoer)
+    band = {"laag": Decimal("23.9"), "hoog": Decimal("37.8"), "jaren": ["2024", "2025"]}
+    uitvoer["historie"]["ev_band"] = band
+    uitvoer["p_fcfe_toets"]["multiple"] = Decimal("16.5")
+    aannames: dict[str, tuple[dict[str, Decimal | str], Decimal | None]] = {
+        "negatief": ({"ev_ebitda": Decimal(23)}, Decimal("8.3")),
+        "bescheiden tegenvaller": ({"p_fcfe": "zonder herwaardering"}, Decimal("12.1")),
+        "basis": ({"ev_ebitda": Decimal(27)}, Decimal("9.659")),
+        "positief": ({"bedrag_per_aandeel": Decimal(140)}, None),
+    }
+    for scenario in uitvoer["scenarios"]:
+        aanname, einde = aannames[scenario["rol"]]
+        scenario["verkoopaanname"] = {"naam": "Proef", **aanname}
+        if einde is not None:
+            scenario["eindmultiple"] = {"waarde": einde, "status": "bruikbaar", "redenen": []}
+    env.run = replace(env.run, uitvoer=uitvoer)
+    env.dossier.analytics.toon.return_value = env.run
+
+    env.uitvoer()
+
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    instructie, gegevens = env.schrijver.read_json.call_args.args[1].split("\n", 1)
+    assert "vergelijk omslag_k_e met eigenvermogenskosten en weeg per scenario" in instructie
+    ontvangen = {s["rol"]: s for s in json.loads(gegevens)["M"]["scenarios"]}
+    assert ontvangen.keys() == aannames.keys()
+    waarden = {
+        "negatief": ("23", "8.3", "EV/EBITDA", "bruikbaar"),
+        "bescheiden tegenvaller": ("16.5", "12.1", "P/FCFE", "onbeschikbaar"),
+        "basis": ("27", "9.659", "EV/EBITDA", "bruikbaar"),
+        "positief": (None, None, "multiple", "niet van toepassing"),
+    }
+    for rol, (verkoop, verwacht_einde, eenheid, bandstatus) in waarden.items():
+        scenario = ontvangen[rol]
+        assert scenario["verkoopmultiple"]["waarde"] == verkoop
+        assert scenario["verkoopmultiple"]["eenheid"] == eenheid
+        assert scenario["eindmultiple"]["waarde"] == verwacht_einde
+        assert scenario["eindmultiple"]["eenheid"] == eenheid
+        assert scenario["historische_band"]["status"] == bandstatus
+        if bandstatus == "bruikbaar":
+            assert scenario["historische_band"] == {
+                "laag": "23.9",
+                "hoog": "37.8",
+                "jaren": ["2024", "2025"],
+                "status": "bruikbaar",
+                "eenheid": eenheid,
+            }
+        else:
+            assert (
+                "laag" not in scenario["historische_band"]
+                and scenario["historische_band"]["redenen"]
+            )
+    assert ontvangen["positief"]["eindmultiple"]["status"] == "niet van toepassing"
+
+
 def test_modelwitruimte_wordt_genormaliseerd_vastgelegd() -> None:
     env = Omgeving()
     opslag = MagicMock()

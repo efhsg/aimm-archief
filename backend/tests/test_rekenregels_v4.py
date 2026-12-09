@@ -134,6 +134,9 @@ def test_waarderingscurve_bewaart_irr_of_reden_per_punt() -> None:
     ankers = cast(Document, curve["ankers"])
     assert cast(Document, ankers["model"])["waarde"] == 6
     assert cast(Document, ankers["nu"])["waarde"] == 4
+    basis = next(s for s in cast(list[Document], uitvoer["scenarios"]) if s["rol"] == "basis")
+    eind = cast(Document, basis["eindmultiple"])["waarde"]
+    assert eind is not None and cast(Document, ankers["fundamenteel"])["waarde"] == eind
     band = cast(Document, curve["historische_band"])
     assert band["laag"] == band["hoog"] == 1
     punten = cast(list[Document], curve["punten"])

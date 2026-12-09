@@ -330,6 +330,7 @@ class Scenariouitvoer:
     gekozen_verkoop: Maat
     horizonbrug: Horizonbrug
     omslagmultiple: Maat
+    eindmultiple: Maat
     horizonrendement: Horizonrendement
     koopgrens: Maat
     langetermijnrendement: Maat
