@@ -20,7 +20,7 @@ from aimm.application.use_cases import (
     OpenDossier,
     koers_omgerekend,
 )
-from aimm.evidence.contracts import CloseRange, PriceObservation, Snapshot
+from aimm.evidence.contracts import CloseRange, CloseRangeSplitError, PriceObservation, Snapshot
 from aimm.report import ReportError, render
 from aimm.securities.contracts import Security
 
@@ -74,7 +74,7 @@ def _koersbereik(
 ) -> tuple[CloseRange | None, str | None]:
     """Het koersbereik uit de levering en bronrevisie van de vastgelegde P0, alleen als die
     eenduidig herleidbaar zijn tot een notering van dit aandeel; anders None (een lacune).
-    Daarnaast de omrekenreden als een dag in het venster niet om te rekenen is."""
+    Daarnaast de reden bij een splitsing of een ontbrekende omrekening in het venster."""
     try:
         waarde = p0_waarde(run, snapshot)
         begin, eind = koersvenster(run)
@@ -95,7 +95,10 @@ def _koersbereik(
             redenen.append(gevonden[0].reden or WISSELKOERS_ONTBREEKT)
         return gevonden[0].waarde
 
-    bereik = dossier.evidence.close_range(waarde, begin, eind, omgerekend)
+    try:
+        bereik = dossier.evidence.close_range(waarde, begin, eind, omgerekend)
+    except CloseRangeSplitError as error:
+        return None, str(error)
     if redenen:
         return None, redenen[0]
     if bereik is None or bereik.listing_id not in {n.id for n in security.listings}:

@@ -2029,6 +2029,13 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
         None,
     )
     koersvaluta = None if p0 is None else p0.currency
+    aandelen_redenen = {
+        rij.on_date: reden
+        for rij in bron.completeness.combinations
+        if rij.concept == "aandelen_uitstaand" and rij.status == "ontbrekend"
+        for reden in rij.reasons
+        if "splitsing" in reden
+    }
     historie: list[AnalyseDocument] = [
         {
             "jaar": periode.label,
@@ -2044,9 +2051,16 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
                 for waarde in bron.values
                 if waarde.period == periode
             },
+            **(
+                {"aandelen_reden": aandelen_redenen[periode.end]}
+                if periode.end in aandelen_redenen
+                else {}
+            ),
         }
         for periode in boekjaren
     ]
+    if historie and bron.p0_shares_reason is not None:
+        historie[-1]["p0_aandelen_reden"] = bron.p0_shares_reason
     # De oorzaak die Evidence bij een ontbrekende kwartaalopening noemde (spec 33).
     opening_reden = next(
         (
@@ -2074,6 +2088,7 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
         boekjaren[-1].end if boekjaren else None,
         tuple(historie),
         opening_reden,
+        peildatum_aandelen_reden=aandelen_redenen.get(bron.reference_date),
     )
 
 

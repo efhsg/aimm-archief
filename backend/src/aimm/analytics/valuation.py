@@ -214,14 +214,18 @@ def ev_correctie(schuld: Decimal, cash: Decimal, posten: EvPosten) -> Decimal:
 
 
 def historische_multiples(
-    koers: Decimal | None, waarden: dict[str, Decimal], *, wpa: bool = False
+    koers: Decimal | None,
+    waarden: dict[str, Decimal],
+    *,
+    wpa: bool = False,
+    aandelen_reden: str | None = None,
 ) -> Multiples:
     """A.7: prijswinst en EV inclusief leases per afgesloten boekjaar. De K/W is de beurswaarde
     (koers maal aandelen) gedeeld door de nettowinst, zoals op de horizon. `wpa`: de K/W van
     rekenversie 12 en eerder, koers gedeeld door `wpa_verwaterd_underlying`; alleen voor een
     run zonder opgeslagen historie, zodat haar weergave gelijk blijft."""
-    if koers is None:
-        ontbreekt = Maat(None, "onbeschikbaar", ("slotkoers ontbreekt",))
+    if aandelen_reden is not None or koers is None:
+        ontbreekt = Maat(None, "onbeschikbaar", (aandelen_reden or "slotkoers ontbreekt",))
         return Multiples(ontbreekt, ontbreekt)
 
     with localcontext(Context(prec=34)):

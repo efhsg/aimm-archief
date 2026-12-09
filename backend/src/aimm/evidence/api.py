@@ -64,7 +64,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from itertools import pairwise
@@ -141,6 +141,7 @@ from aimm.evidence.contracts import (
     ChoiceInput,
     Citation,
     CloseRange,
+    CloseRangeSplitError,
     ClosingPrice,
     CombinationKey,
     CompanyDataset,
@@ -500,6 +501,10 @@ class _EvidenceStore(Protocol):
 
     def delivery_listing(self, delivery_id: UUID) -> UUID | None:
         """De notering van deze levering; None als de levering niet bestaat."""
+        ...
+
+    def delivery_fetched_at(self, delivery_id: UUID) -> datetime | None:
+        """Het ophaalmoment van deze opgeslagen levering."""
         ...
 
     def find_document(self, security_id: UUID, sha256: str) -> Document | None: ...
@@ -1264,13 +1269,67 @@ def shares_max_age(dates: tuple[date, ...]) -> int:
 def blocking_split(
     stand: date, reference_date: date, splits: Iterable[CapitalAction]
 ) -> CapitalAction | None:
-    """De nieuwste splitsing na de standdatum (exclusief) tot en met de peildatum: daarmee
-    passen aantal en koers niet meer bij elkaar. None als er geen is."""
+    """De nieuwste splitsing na de standdatum tot en met de toetsdatum, of None."""
     return max(
         (s for s in splits if s.kind == "split" and stand < s.ex_date <= reference_date),
         key=lambda s: s.ex_date,
         default=None,
     )
+
+
+def _shares_split_reason(split: CapitalAction) -> str:
+    return f"Aandelenstand onbruikbaar door de splitsing van {split.ex_date}."
+
+
+@dataclass(slots=True)
+class _SnapshotSplits:
+    actions: tuple[CapitalAction, ...]
+    reference_date: date
+    blocked: dict[date, CapitalAction] = field(default_factory=dict)
+
+    def blocks(self, stand: date, published: date, year_end: date | None) -> bool:
+        split = blocking_split(stand, published, self.actions)
+        if split is None:
+            return False
+        if year_end is not None:
+            previous = self.blocked.get(year_end)
+            if previous is None or previous.ex_date < split.ex_date:
+                self.blocked[year_end] = split
+        return True
+
+
+def _shares_before_split(
+    values: list[SourceValue],
+    calendar: tuple[FiscalPeriod, ...],
+    fundamentals: ImportRecord | None,
+    esef: ReportsContent | None,
+    splits: _SnapshotSplits,
+) -> list[SourceValue]:
+    _, share_links = eodhd_value_links(calendar, values)
+    fetched = (
+        None if fundamentals is None else fundamentals.fetched_at.astimezone(LOKALE_ZONE).date()
+    )
+    published = {
+        r.report.source_id: r.report.registered_at.date()
+        for r in (() if esef is None else esef.imports)
+    }
+    found = []
+    for value in values:
+        row = value.observation
+        if row.concept == "aandelen_uitstaand":
+            period = share_links.get((row.period_kind, row.provider_key))
+            if value.source == "eodhd" and fetched is not None:
+                end = None if period is None else period.end
+                if splits.blocks(row.provider_key, fetched, end):
+                    continue
+            if (
+                value.source == "esef"
+                and (day := published.get(value.origin)) is not None
+                and splits.blocks(row.provider_key, day, row.provider_key)
+            ):
+                continue
+        found.append(value)
+    return found
 
 
 def fx_code(pair: str) -> str:
@@ -1636,10 +1695,49 @@ def _iso_currency(raw: str) -> str | None:
     return raw
 
 
-def price_summary(status: DatasetStatus, prices: Iterable[PriceObservation]) -> PriceSummary:
+def _split_adjusted(
+    amount: Decimal, day: date, last_day: date, splits: Iterable[CapitalAction]
+) -> Decimal:
+    numerator = denominator = Decimal(1)
+    for split in splits:
+        if (
+            split.kind == "split"
+            and day < split.ex_date <= last_day
+            and split.numerator is not None
+            and split.denominator is not None
+        ):
+            numerator *= split.numerator
+            denominator *= split.denominator
+    return amount if numerator == denominator else amount * denominator / numerator
+
+
+def _missing_split_warning(
+    prices: Iterable[PriceObservation], splits: Iterable[CapitalAction], day: date
+) -> str:
+    split_days = {split.ex_date for split in splits}
+    ordered = sorted((p for p in prices if p.trade_date <= day), key=lambda p: p.trade_date)
+    warnings = []
+    for previous, current in pairwise(ordered):
+        if current.trade_date in split_days:
+            continue
+        before, after = previous.close, current.close
+        adjusted_before, adjusted_after = previous.adjusted_close, current.adjusted_close
+        if not (before and after and adjusted_before and adjusted_after):
+            continue
+        first, second = before * adjusted_after, after * adjusted_before
+        if 0 < min(first, second) * Decimal("1.2") <= max(first, second):
+            warnings.append(f"mogelijke splitsing zonder splitsingsregel op {current.trade_date}")
+    return ". ".join(warnings)
+
+
+def price_summary(
+    status: DatasetStatus,
+    prices: Iterable[PriceObservation],
+    splits: tuple[CapitalAction, ...] = (),
+) -> PriceSummary:
     """De laatste slotkoers en de slotkoersen van de vijf jaar tot en met die dag, oplopend.
 
-    Alleen koersen met een slotkoers (`close`, zoals verhandeld) tellen.
+    De slotkoersen staan op de aandelenbasis van de laatste handelsdag met een slotkoers.
     """
     closes = sorted(
         (price.trade_date, price.close, price.currency)
@@ -1653,7 +1751,11 @@ def price_summary(status: DatasetStatus, prices: Iterable[PriceObservation]) -> 
     return PriceSummary(
         status,
         LastClose(last_date, last_close, currency),
-        tuple(ClosingPrice(day, close) for day, close, _ in closes if day >= start),
+        tuple(
+            ClosingPrice(day, _split_adjusted(close, day, last_date, splits))
+            for day, close, _ in closes
+            if day >= start
+        ),
     )
 
 
@@ -1679,7 +1781,12 @@ def close_extremes(
     return min(window, key=lambda c: c.close), max(window, key=lambda c: c.close)
 
 
-def dividend_years(actions: Iterable[CapitalAction], today: date) -> tuple[DividendYear, ...]:
+def dividend_years(
+    actions: Iterable[CapitalAction],
+    today: date,
+    splits: tuple[CapitalAction, ...] = (),
+    last_day: date | None = None,
+) -> tuple[DividendYear, ...]:
     """Per kalenderjaar van de ex-datum en per valuta de som van de dividenden per aandeel.
 
     Alleen de vijf volledige kalenderjaren vóór `today`; splitsingen tellen niet en een jaar
@@ -1695,7 +1802,10 @@ def dividend_years(actions: Iterable[CapitalAction], today: date) -> tuple[Divid
             continue
         key = (year, action.currency)
         total = sums.get(key, Decimal(0))
-        sums[key] = None if total is None or action.amount is None else total + action.amount
+        amount = action.amount
+        if amount is not None and last_day is not None:
+            amount = _split_adjusted(amount, action.ex_date, last_day, splits)
+        sums[key] = None if total is None or amount is None else total + amount
     ordered = sorted(sums.items(), key=lambda item: (item[0][0], item[0][1] or ""))
     return tuple(DividendYear(year, currency, amount) for (year, currency), amount in ordered)
 
@@ -2017,6 +2127,38 @@ class _Inputs:
     def confirmed(self) -> ConfirmationResult:
         """De bevestiging naast de actuele keuzes."""
         return with_choices(self.sources(), self.current)
+
+
+def _p0_shares_reason(
+    state: _Inputs,
+    values: tuple[SnapshotValue, ...],
+    reference_date: date,
+    splits: tuple[CapitalAction, ...],
+) -> str | None:
+    """Bij P0 gebruikt de vergelijking de jaarstand uit het laatste afgesloten boekjaar."""
+    if not splits:
+        return None
+    year = next((p for p in reversed(state.calendar) if p.end < reference_date), None)
+    if year is None:
+        return None
+    key = ("aandelen_uitstaand", year.end)
+    value = next((v for v in values if (v.concept, v.on_date) == key), None)
+    if value is None:
+        return None
+    choice = state.current.get(key)
+    source = (
+        value.sources[0]
+        if choice is None or choice.expired
+        else next(
+            s
+            for s in value.sources
+            if s.source == choice.choice.source
+            and s.origin == choice.choice.origin
+            and s.source_path == choice.choice.source_path
+        )
+    )
+    split = blocking_split(source.on_date or year.end, reference_date, splits)
+    return None if split is None else _shares_split_reason(split)
 
 
 def report_periods(
@@ -2864,23 +3006,39 @@ class Evidence:
         listings: SourceListings,
         now: datetime,
         manual: tuple[ManualObservation, ...] | None = None,
-        day: date | None = None,
+        *,
+        snapshot_splits: _SnapshotSplits | None = None,
     ) -> _Inputs:
-        """Kalender, bronwaarden, handmatige waarnemingen, keuzes en de rekenvaluta op `day`
-        (zonder dag: die van `now`): de ene gelezen invoer van bevestiging, keuze en
+        """Kalender, bronwaarden, handmatige waarnemingen, keuzes en de rekenvaluta op de
+        peildatum (anders vandaag): de ene gelezen invoer van bevestiging, keuze en
         snapshot. Een figure-run biedt zelf de waarnemingen aan zonder de actieve
         automatische waarden van het eigen document."""
+        day = now.date() if snapshot_splits is None else snapshot_splits.reference_date
+        if snapshot_splits is not None and not snapshot_splits.actions:
+            snapshot_splits = None
         if manual is None:
             manual = tuple(
                 o
                 for o in self._store.manual_observations(company_id)
                 if o.concept not in MARKET_KEYS
             )
-        esef, eodhd_years, calendar, values = self._fiscal_inputs(listings, with_values=True)
+        esef, eodhd_years, calendar, values = self._fiscal_inputs(
+            listings, with_values=True, snapshot_splits=snapshot_splits
+        )
         manual = _with_current_fiscal_dates(manual, calendar)
+        if snapshot_splits is not None:
+            manual = tuple(
+                o
+                for o in manual
+                if o.concept != "aandelen_uitstaand"
+                or o.withdrawn_at is not None
+                or not snapshot_splits.blocks(
+                    o.period_end, snapshot_splits.reference_date, o.period_end
+                )
+            )
         choices = _with_current_fiscal_dates(self._store.choices(company_id), calendar)
         filing_ends = {} if esef is None else _filing_ends(esef)
-        calculation = self._calculation(esef, calendar, eodhd_years, day or now.date())
+        calculation = self._calculation(esef, calendar, eodhd_years, day)
         checks, esef_debt = self._filing_evidence(esef)
         confirmation = confirm(
             calendar,
@@ -2899,6 +3057,8 @@ class Evidence:
             confirmations=confirmation.confirmations,
         )
         self._expire_wrong_eodhd_currencies(current)
+        if snapshot_splits is not None:
+            self._expire_split_shares(current, listings, snapshot_splits)
         return _Inputs(
             calendar,
             values,
@@ -2928,6 +3088,49 @@ class Evidence:
             if currency is None or currency != choice.currency:
                 current[key] = replace(item, expired=True)
 
+    def _expire_split_shares(
+        self,
+        current: dict[CombinationKey, CurrentChoice],
+        listings: SourceListings,
+        splits: _SnapshotSplits,
+    ) -> None:
+        """Toets ook vastgelegde keuzes tegen de publicatiedag van hun eigen bron."""
+        for key, item in current.items():
+            choice = item.choice
+            if item.expired or choice.concept != "aandelen_uitstaand":
+                continue
+            stand = choice.period_end
+            published = splits.reference_date
+            if choice.source == "eodhd":
+                delivery_id = UUID(choice.origin)
+                row = self._store.delivered_shares(delivery_id, choice.source_path)
+                if row is not None:
+                    stand = row.provider_key
+                record = self._fundamentals_import(listings)
+                fetched = (
+                    record.fetched_at
+                    if record is not None and record.delivery_id == delivery_id
+                    else self._store.delivery_fetched_at(delivery_id)
+                )
+                if fetched is not None:
+                    published = fetched.astimezone(LOKALE_ZONE).date()
+            elif choice.source == "sec":
+                accession = choice.source_path.split(" · ", 1)[0].removeprefix("10-K ")
+                filings = sec_filings(self._store.delivery_payload(UUID(choice.origin)))
+                published = next((day for day, acc in filings if acc == accession), published)
+            elif choice.source == "esef" and listings.esef is not None:
+                reports = self._store.report_imports(listings.esef, "esef")
+                published = next(
+                    (
+                        r.report.registered_at.date()
+                        for r in reports
+                        if r.report.source_id == choice.origin
+                    ),
+                    published,
+                )
+            if splits.blocks(stand, published, choice.period_end):
+                current[key] = replace(item, expired=True)
+
     def calculation_currency(self, listings: SourceListings, day: date) -> CalculationCurrency:
         """De rekenvaluta van het dossier op `day` (besluit valuta), uit de bewaarde
         levering van de bron van het nieuwste boekjaar."""
@@ -2935,7 +3138,11 @@ class Evidence:
         return self._calculation(esef, calendar, eodhd_years, day)
 
     def _fiscal_inputs(
-        self, listings: SourceListings, *, with_values: bool = False
+        self,
+        listings: SourceListings,
+        *,
+        with_values: bool = False,
+        snapshot_splits: _SnapshotSplits | None = None,
     ) -> tuple[
         ReportsContent | None,
         dict[date, str | None],
@@ -2961,9 +3168,15 @@ class Evidence:
             if with_values or delivery_id is not None
             else []
         )
+        if snapshot_splits is not None:
+            available = _shares_before_split(
+                available, calendar, fundamentals, esef, snapshot_splits
+            )
         if delivery_id is None:
             return esef, eodhd_years, calendar, tuple(available)
-        calendar, sec = self._sec_values(delivery_id, eodhd_years, calendar, available)
+        calendar, sec = self._sec_values(
+            delivery_id, eodhd_years, calendar, available, snapshot_splits=snapshot_splits
+        )
         return esef, eodhd_years, calendar, (*available, *sec)
 
     def _fundamentals_import(self, listings: SourceListings) -> ImportRecord | None:
@@ -3091,8 +3304,11 @@ class Evidence:
         eodhd_years: Mapping[date, str | None],
         calendar: tuple[FiscalPeriod, ...],
         available: list[SourceValue],
+        *,
+        snapshot_splits: _SnapshotSplits | None = None,
     ) -> tuple[tuple[FiscalPeriod, ...], list[SourceValue]]:
         filings = sec_filings(self._store.delivery_payload(delivery_id))
+        filed = {accession: day for day, accession in filings}
         links = {
             link.period: link.provider_key
             for link in eodhd_period_links(calendar, {("boekjaar", end) for end in eodhd_years})
@@ -3128,6 +3344,16 @@ class Evidence:
                 (fact.provider_key for fact in facts if fact.concept == "aandelen_uitstaand"),
                 year.end,
             )
+            if snapshot_splits is not None:
+                facts = [
+                    fact
+                    for fact in facts
+                    if fact.concept != "aandelen_uitstaand"
+                    or fact.report_id is None
+                    or not snapshot_splits.blocks(
+                        fact.provider_key, filed[fact.report_id], balance_date
+                    )
+                ]
             period = year
             if year.source.startswith("EODHD:"):
                 start = periods[-1].end + timedelta(days=1) if periods else year.start
@@ -3214,7 +3440,10 @@ class Evidence:
             renewed = self.renormalize(target, "fundamentals")
             if renewed is not None and renewed.outcome == "failed":
                 raise InvalidSnapshotError(f"EODHD-fundamentals: {renewed.error}")
-        state = self._read(company_id, listings, now, day=reference_date)
+        split_record = self._split_import(listings.eodhd)
+        splits = self._import_facts(split_record).capital_actions
+        snapshot_splits = _SnapshotSplits(splits, reference_date)
+        state = self._read(company_id, listings, now, snapshot_splits=snapshot_splits)
         calculation = state.calculation
         # Op de peildatum geldt voor de automatische aandelenstand `_snapshot_market`,
         # ook als de peildatum samenvalt met een boekjaareinde met een EODHD- of SEC-stand.
@@ -3234,7 +3463,9 @@ class Evidence:
         values = tuple(self._dated_choice(v) for v in snapshot_values(confirmations, state.current))
         occupied = {item.concept for item in confirmations if item.on_date == reference_date}
         occupied.update(item.concept for item in values if item.on_date == reference_date)
-        market, missing = self._snapshot_market(listings.eodhd, reference_date, now, occupied)
+        market, missing = self._snapshot_market(
+            listings.eodhd, reference_date, now, occupied, split_record, splits
+        )
         selected, market_missing = self._market_values(
             company_id, calculation.currency, reference_date
         )
@@ -3253,13 +3484,18 @@ class Evidence:
             values += opening
             missing += opening_missing
         observations = snapshot_observations(values, state.current, state.checks)
+        split_rulings = tuple(
+            Ruling("aandelen_uitstaand", end, "ontbrekend", _shares_split_reason(split))
+            for end, split in snapshot_splits.blocked.items()
+            if end < reference_date
+        )
         completeness = check_completeness(
             CompletenessInput(
                 company_id,
                 reference_date,
                 tuple(p.period for p in state.calendar),
                 observations,
-                snapshot_rulings(confirmations, state.current) + missing,
+                snapshot_rulings(confirmations, state.current) + missing + split_rulings,
                 calculation.currency,
             ),
             self._obligations,
@@ -3290,6 +3526,7 @@ class Evidence:
                 completeness=completeness,
                 rule=SourceRule(SOURCE_RULE, state.checks),
                 currency=currency,
+                p0_shares_reason=_p0_shares_reason(state, values, reference_date, splits),
             )
         )
 
@@ -3355,12 +3592,14 @@ class Evidence:
             sources.append(dated)
         return replace(value, sources=tuple(sources))
 
-    def _snapshot_market(
+    def _snapshot_market(  # noqa: PLR0913, PLR0917 — gebruik dezelfde splitsingen als de jaarstanden
         self,
         listing_id: UUID | None,
         reference_date: date,
         now: datetime,
         occupied: set[str],
+        split_record: ImportRecord | None,
+        splits: tuple[CapitalAction, ...],
     ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
         """Vul alleen vrije combinaties op de peildatum aan uit lokale EODHD-leveringen."""
         values: list[SnapshotValue] = []
@@ -3410,7 +3649,7 @@ class Evidence:
                     "peildatum; importeer fundamentals.",
                 )
                 if listing_id is None
-                else self._snapshot_shares(listing_id, reference_date, now)
+                else self._snapshot_shares(listing_id, reference_date, now, split_record, splits)
             )
             if stand is not None:
                 delivery_id, row = stand
@@ -3440,7 +3679,12 @@ class Evidence:
         return tuple(values), tuple(missing)
 
     def _snapshot_shares(
-        self, listing_id: UUID, reference_date: date, now: datetime
+        self,
+        listing_id: UUID,
+        reference_date: date,
+        now: datetime,
+        record: ImportRecord | None,
+        splits: tuple[CapitalAction, ...],
     ) -> tuple[tuple[UUID, FinancialObservation] | None, str]:
         """De nieuwste EODHD-kwartaalstand op of vóór de peildatum, binnen de ouderdom van
         `shares_max_age` en zonder splitsing tussen standdatum en peildatum; anders None en
@@ -3449,11 +3693,6 @@ class Evidence:
         splitsingenimport die op of na de peildatum is opgehaald of nog actueel is, geldt
         120 dagen. Alleen lokaal."""
         standen = self._store.recent_quarter_shares(listing_id, reference_date)
-        record = self._store.last_import(listing_id, "splits", successful=True)
-        splits: tuple[CapitalAction, ...] = ()
-        if record is not None and record.delivery_id is not None:
-            version = record.normalization_version or NORMALIZATION_VERSION
-            splits = self._store.facts(record.delivery_id, version).capital_actions
         known = record is not None and (
             record.fetched_at.astimezone(LOKALE_ZONE).date() >= reference_date
             or now < record.fetched_at + MAX_AGE["splits"]
@@ -3580,7 +3819,8 @@ class Evidence:
         koersen heeft, een dag niet om te rekenen is of meer dan één verschillende
         bronrevisie van de levering deze koers bevat (de gebruikte revisie is dan niet
         eenduidig, ook niet bij gelijke uitersten). Gelijke revisies, zoals na een nieuwe
-        normalisatieversie die de koersen niet raakt, tellen als één."""
+        normalisatieversie die de koersen niet raakt, tellen als één. Een splitsing in het
+        venster geeft CloseRangeSplitError met de datum."""
         if len(value.sources) != 1:
             return None
         (anchor,) = value.sources
@@ -3593,11 +3833,15 @@ class Evidence:
         revisions = tuple(dict.fromkeys(self._store.revisions_with_close(delivery_id, anchor)))
         if len(revisions) != 1:
             return None
+        listing_id = self._store.delivery_listing(delivery_id)
+        splits = self._import_facts(self._split_import(listing_id)).capital_actions
+        if (split := blocking_split(start, end, splits)) is not None:
+            raise CloseRangeSplitError(f"Splitsing van {split.ex_date} in het koersvenster.")
         extremes = close_extremes(revisions[0], start, end, convert)
         if extremes is None:
             return None
         low, high = extremes
-        return CloseRange(delivery_id, self._store.delivery_listing(delivery_id), low, high)
+        return CloseRange(delivery_id, listing_id, low, high)
 
     def open_document(self, security_id: UUID, document_id: UUID) -> DocumentDownload:
         """Het document van dit aandeel met zijn bytes; een ander aandeel geeft niet-gevonden."""
@@ -4234,10 +4478,18 @@ class Evidence:
         currency = self._market_currency(listings, day)
         values, missing = self._market_values(company_id, currency, day)
         keys = {item.concept for item in missing}
+        warnings = market_warnings(values, currency, day)
+        if listings.eodhd is not None:
+            record = self._store.last_import(listings.eodhd, "eod", successful=True)
+            prices = self._import_facts(record).prices
+            if prices:
+                splits = self._import_facts(self._split_import(listings.eodhd)).capital_actions
+                if warning := _missing_split_warning(prices, splits, day):
+                    warnings["slotkoers"] = warning
         return (
             values,
             tuple(concept for concept in MARKET_CONCEPTS if concept.key in keys),
-            market_warnings(values, currency, day),
+            warnings,
         )
 
     def status(
@@ -4277,22 +4529,36 @@ class Evidence:
 
     def dataset(self, listing_id: UUID, dataset: Dataset, now: datetime) -> DatasetContent:
         status = self.status(listing_id, dataset, now)
-        success = status.last_success
-        if success is None or success.delivery_id is None:
-            return DatasetContent(status, NormalizedFacts())
-        version = success.normalization_version or NORMALIZATION_VERSION
-        return DatasetContent(status, self._store.facts(success.delivery_id, version))
+        return DatasetContent(status, self._import_facts(status.last_success))
+
+    def _import_facts(self, record: ImportRecord | None) -> NormalizedFacts:
+        if record is None or record.delivery_id is None:
+            return NormalizedFacts()
+        version = record.normalization_version or NORMALIZATION_VERSION
+        return self._store.facts(record.delivery_id, version)
+
+    def _split_import(self, listing_id: UUID | None) -> ImportRecord | None:
+        return (
+            None
+            if listing_id is None
+            else self._store.last_import(listing_id, "splits", successful=True)
+        )
 
     def market_summary(self, listing_id: UUID, now: datetime) -> MarketSummary:
         """Koers en dividend van één notering voor het overzicht; alleen lokale gegevens."""
         prices = self.dataset(listing_id, "eod", now)
         dividends = self.dataset(listing_id, "div", now)
         actions = dividends.facts.capital_actions
+        splits = self._import_facts(self._split_import(listing_id)).capital_actions
+        summary = price_summary(prices.status, prices.facts.prices, splits)
+        last_day = None if summary.last is None else summary.last.trade_date
         today = now.astimezone(LOKALE_ZONE).date()
         return MarketSummary(
-            price_summary(prices.status, prices.facts.prices),
+            summary,
             DividendSummary(
-                dividends.status, dividend_years(actions, today), latest_dividend(actions)
+                dividends.status,
+                dividend_years(actions, today, splits, last_day),
+                latest_dividend(actions),
             ),
         )
 

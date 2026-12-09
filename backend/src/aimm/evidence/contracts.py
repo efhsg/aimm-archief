@@ -235,7 +235,7 @@ class DatasetContent:
 
 @dataclass(frozen=True, slots=True)
 class ClosingPrice:
-    """Slotkoers zoals verhandeld (`close`) op één handelsdag."""
+    """Slotkoers op één handelsdag."""
 
     trade_date: date
     close: Decimal
@@ -251,6 +251,10 @@ class CloseRange:
     listing_id: UUID | None
     low: ClosingPrice
     high: ClosingPrice
+
+
+class CloseRangeSplitError(ValueError):
+    """Het koersvenster bevat een splitsing waardoor de uitersten niet vergelijkbaar zijn."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1877,6 +1881,7 @@ class Snapshot:
     completeness: CompletenessResult
     rule: SourceRule | None = None
     currency: SnapshotCurrency | None = None
+    p0_shares_reason: str | None = None
 
     @property
     def outcome(self) -> CompletenessOutcome:
