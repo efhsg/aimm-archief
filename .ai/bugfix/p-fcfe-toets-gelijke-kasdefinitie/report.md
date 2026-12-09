@@ -76,3 +76,29 @@ Nieuwe analyse (`snapshotvariant`) een referentie van elke ouder over, ook als d
   20 met referentie 10 geeft referentie leeg en de reden; ouder op versie 21 geeft referentie 10.
 - Zonder de wijziging in `horizonbrug` en `snapshotvariant` falen de drie nieuwe tests.
   `sh scripts/check.sh`: exit 0 (ruff, mypy, 294 tests). Integratietests en Apple niet gedraaid.
+
+### Herstel R1-F1, R1-F2 en R1-F3
+
+**R1-F1, geschonden regel:** Gewenst gedrag 2, een aangeleverde referentie volgt de basis van de
+FCFE op H. De prompt van Eerste analyse vroeg alleen om waarde en reden. Zij definieert de
+referentie nu als terugkerende FCFE van het laatste boekjaar na schuldrente, belasting en SBC als
+kosten, zonder SBC-terugtelling, kasrente, nieuwe schuld of aflossing. Ook verbiedt zij een
+gerapporteerde vrije kasstroom ongewijzigd over te nemen en vraagt zij elke normalisatiestap met
+vindplaats in de reden (`eerste_analyse_prompt.py`). Een tekstregel; geen test volgens
+[testing.md](../../../.claude/rules/testing.md).
+
+**R1-F2, geschonden regel:** Gewenst gedrag 2, een lege referentie hoort alleen bij Nieuwe analyse
+op een ouder van vóór deze rekenversie. `los_op` (`_run_input.py`) weigert nu een lege
+`core_fcfe_referentie` met "core_fcfe_referentie vereist een waarde met een reden", tenzij de
+invoer een variant is van een ouder onder rekenversie 21 of van een ouder die haar referentie al
+leeg droeg. Eerste analyse (zonder ouder) en het gegenereerde-analysepad via `los_op` weigeren
+dus. `REFERENTIEVERSIE` staat nu in `_run_input.py`; `snapshotvariant` leest haar daar.
+Bewijs: `test_nieuwe_analyse_neemt_alleen_een_referentie_van_deze_rekenversie_over` maakt
+zonder ouder een run met lege referentie en verwacht die weigering; zonder de controle faalt
+de test.
+
+**R1-F3:** `test_fcfe_verkoop_blokkeert_niet_positieve_referentie` controleert bij referentie 0
+dat de gekozen P/FCFE-verkoop van Basis `onbeschikbaar` is met reden "De core-FCFE-referentie is
+niet positief."
+
+`sh scripts/check.sh`: exit 0 (ruff, mypy, 295 tests). Integratietests niet gedraaid.

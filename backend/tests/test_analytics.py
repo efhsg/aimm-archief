@@ -864,6 +864,11 @@ def test_nieuwe_analyse_neemt_alleen_een_referentie_van_deze_rekenversie_over() 
     nieuw = analyses.nieuwe_analyse(ouder.effect_id, snapshot, ouder).run.uitvoer
     assert cast(Document, nieuw["p_fcfe_toets"])["referentie"] == 10
 
+    # Zonder oude ouder blijft een lege referentie een ontbrekende waarde.
+    data["core_fcfe_referentie"] = {"waarde": None, "reden": OUDE_REFERENTIE_REDEN}
+    with pytest.raises(ValueError, match="core_fcfe_referentie vereist een waarde"):
+        analyses.maak(uuid4(), snapshot, data, None)
+
 
 def _met_verkoop(invoer: Invoer, aanname: Verkoopaanname) -> Invoer:
     return replace(
@@ -995,6 +1000,14 @@ def test_fcfe_verkoop_gebruikt_dezelfde_multiple_en_toets(ebit: Decimal) -> None
     assert basis.gekozen_verkoop == uitvoer.p_fcfe_toets.verkoopprijs
     assert basis.gekozen_verkoop.waarde == 25
     assert basis.omslagmultiple.waarde == D("4.75")
+
+
+def test_fcfe_verkoop_blokkeert_niet_positieve_referentie() -> None:
+    uitvoer = bereken(replace(_fcfe_invoer(D(40), D(40)), core_fcfe_referentie=NUL))
+    basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
+    assert basis.gekozen_verkoop.waarde is None
+    assert basis.gekozen_verkoop.status == "onbeschikbaar"
+    assert basis.gekozen_verkoop.redenen[0] == "De core-FCFE-referentie is niet positief."
 
 
 @pytest.mark.parametrize("fcfe", (D(0),))

@@ -236,6 +236,17 @@ def is_verwijzing(waarde: Json) -> bool:
 
 # Spec 36: een waarde die de belegger zelf gaf, draagt naast haar reden `"bron": "eigenaar"`.
 EIGENAAR = "eigenaar"
+# Vanaf deze rekenversie volgt de FCFE-referentie de terugkerende FCFE zonder SBC-terugtelling.
+REFERENTIEVERSIE = 21
+
+
+def _oude_referentie(bron: Beslisprofiel | Run) -> bool:
+    """Alleen een variant van een ouder van vóór REFERENTIEVERSIE, of van een ouder die haar
+    referentie daardoor al leeg droeg, mag zonder FCFE-referentie rekenen."""
+    return isinstance(bron, Run) and (
+        bron.calculation_version < REFERENTIEVERSIE
+        or cast(Document, bron.opgeloste_invoer["waarden"]).get("core_fcfe_referentie") is None
+    )
 
 
 def _aanname(waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str]) -> Json:
@@ -827,6 +838,9 @@ def los_op(
     for pad in ("stresspad", "core_fcfe_referentie"):
         if pad in waarden and pad not in redenen:
             raise ValueError(f"{pad} vereist een waarde met een reden")
+    leeg = "core_fcfe_referentie" in waarden and waarden["core_fcfe_referentie"] is None
+    if leeg and not _oude_referentie(profiel):
+        raise ValueError("core_fcfe_referentie vereist een waarde met een reden")
     for pad in eigenaar:
         bron: Document = {"bron": EIGENAAR, "reden": redenen[pad]}
         if pad == "opening.omzet":

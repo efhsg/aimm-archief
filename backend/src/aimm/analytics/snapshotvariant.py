@@ -19,7 +19,13 @@ from datetime import date
 from decimal import Context, Decimal, localcontext
 from typing import cast
 
-from aimm.analytics._run_input import EIGENAAR, NORMEN, OPENINGSVERWIJZING, is_verwijzing
+from aimm.analytics._run_input import (
+    EIGENAAR,
+    NORMEN,
+    OPENINGSVERWIJZING,
+    REFERENTIEVERSIE,
+    is_verwijzing,
+)
 from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.decision import _beurswaarde as beurswaardetoets
 from aimm.analytics.leesbehoefte import leest
@@ -27,8 +33,6 @@ from aimm.analytics.projection import controle
 from aimm.analytics.returns import OUDE_REFERENTIE_REDEN
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 
-# Vanaf deze rekenversie volgt de FCFE-referentie de terugkerende FCFE zonder SBC-terugtelling.
-REFERENTIEVERSIE = 21
 _HERLADEN = ("opening.cash", "opening.bruto_schuld", "opening.werkkapitaal")
 # Machten van tien voor f: van stuks tegen biljoenen tot het omgekeerde.
 _MACHTEN = range(-15, 16)
