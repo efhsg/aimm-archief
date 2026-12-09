@@ -47,3 +47,29 @@ zelf toevoegde.
 
 - Cumulatieve kwartaalrijen na het laatste boekjaar en cumulatieve rijen die binnen dat jaar toevallig optellen tot
   het jaarcijfer. Pas aanpakken bij een concreet geval.
+
+## Reparatie
+
+- **Oorzaak:** `_ttm_quarters` liet elke kwartaalrij zonder begindatum via `_quarter_document_sources` alleen tellen
+  met een handmatige documentwaarneming. EODHD levert geen begindatum, dus zonder handwerk viel TTM altijd terug.
+- **Wijziging:** `_quarter_document_sources` vervalt, net als de parameter `manual` van `ttm_values` en de doorgifte
+  `manual=state.manual` in `evidence/api.py`. TTM-waarden dragen alleen de EODHD-bron. Keten, 350–380 dagen, overlap
+  via een opgeslagen begindatum en de jaarsomtoets (0,5%) zijn ongewijzigd. `verify-ahold-keten-live.sh` zet deze
+  map bij `eersteanalyse` en `apitoon` en drukt per maat TTM of de terugvalreden af, zoals bij run 407.
+- **Bewijs:** `test_ttm_van_levering_tot_opgeslagen_analyse` in `backend/tests/test_opening_peildatum.py` draait
+  zonder handmatige waarnemingen. Geval `ttm` (kwartaalrijen zonder periodevelden) geeft TTM-omzet 471.098 mln met
+  alleen bron `eodhd`; geval `afwijking` (nu ook zonder periodevelden) valt terug op boekjaar 2025 met voorbehoud
+  "0,5%". De gevallen `onbewezen` en `ytd` vervallen: die toetsten het documentbewijs, en een cumulatieve rij na het
+  laatste boekjaar valt buiten deze opdracht. Zonder de fix falen `ttm`, `52-weken` en `afwijking` (3 failed). De
+  integratietest `test_ttm_van_eodhd_tot_bewaard_snapshot_en_run` legt geen kwartaalwaarnemingen meer vast en geeft
+  TTM-omzet en EV/EBITDA op TTM: 1 passed. Ruff en mypy op `src` slagen.
+
+- **R1-F1 (GOOGL-proefrun):** de acceptatiehook draaide alleen Ahold-stappen, dus er stond geen GOOGL-run klaar.
+  `verify-ahold-keten-live.sh` heeft nu de stap `googl` voor deze map, alleen met `--acceptatie` (de SEC-import vraagt
+  het contactadres van de acceptatieomgeving). De stap maakt GOOGL aan zoals het dossier op aimm-dev (EODHD `GOOGL.US`,
+  zonder ESEF) en importeert EODHD (eod, div, splits, fundamentals) en SEC Company Facts. Daarna maakt hij een snapshot
+  van vandaag en een run met de bestaande proefaannames, zonder omzet, met P0 en aandelen uit het snapshot. Er worden
+  geen documenten of waarnemingen toegevoegd. Het log toont omzet en EV/EBITDA bij P0 met periode. De stap faalt als
+  een van beide geen `twaalf maanden t/m 2026-09-30` heeft of als de omzet meer dan 0,5% van 471.098 mln USD afwijkt.
+  Daarna geeft hij de run-URL. Gecontroleerd: `sh -n`, de Python-code parseert en de stappenselectie kiest `googl`
+  alleen bij `--acceptatie` voor deze map. De live-uitvoer is niet in deze stap gedraaid.
