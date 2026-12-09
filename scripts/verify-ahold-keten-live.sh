@@ -2136,18 +2136,70 @@ PY
     run_url "Ahold met persoonlijke normen" "$security_id" "$profiel_run"
 }
 
+rapportproef_model() {
+    must python_stdin "$1" '
+import sys
+from uuid import UUID
+from aimm.analytics.api import bereken
+from aimm.analytics.runs import json_tekst, json_waarde, lees_document, los_op
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.use_cases import snapshot_invoer
+
+effect, snapshot_id = map(UUID, sys.argv[1:])
+aannames = lees_document(sys.stdin.read())
+runtime = Runtime(load_settings())
+try:
+    with runtime.dossier() as dossier:
+        security = dossier.securities.get_security(effect)
+        snapshot = dossier.evidence.snapshot(security.company_id, snapshot_id)
+        invoer, _ = los_op(aannames, snapshot_invoer(dossier, snapshot), dossier.analytics.profiel())
+    proef = bereken(invoer)
+    assert proef.gewogen.koopgrens.status == "bruikbaar", proef.gewogen.koopgrens
+    assert proef.gewogen.irr.status == "bruikbaar", proef.gewogen.irr
+    print(json_tekst(json_waarde({
+        "p0": invoer.p0,
+        "irr": proef.gewogen.irr.waarde,
+        "scenarios": invoer.scenarios,
+        "bruggen": {s.rol: s.horizonbrug for s in proef.scenarios},
+    })))
+finally:
+    runtime.dispose()
+' "$security_id" "$snapshot_id"
+    cp "$out" "$2"
+}
+
 stap_uitkering() {
     begin "Ahold-run met uitgifte, centrale zone KOPEN en twee gevoeligheden"
+    # Alleen voor de rapportproef: stel een deel van de investeringen in Negatief uit.
+    # Zo blijft in dit scenario ruimte boven de bestaande kasbuffer en is FCFE op H positief.
+    python3 - "$aannames" <<'PY' >"$scratch/rapportproef-aannames.json"
+import json, sys
+
+with open(sys.argv[1]) as bestand:
+    aannames = json.load(bestand)
+negatief = next(s for s in aannames["scenarios"] if s["rol"] == "negatief")
+for jaar in negatief["jaren"][1:]:
+    jaar["capexratio"] = {
+        "waarde": ".035",
+        "reden": "Proefinvoer Ahold-rapport: vanaf jaar 2 wordt in Negatief één procentpunt "
+                 "van de omzet aan investeringen uitgesteld, met behoud van de kasbuffer.",
+    }
+print(json.dumps(aannames))
+PY
+    rapportproef_model "$scratch/rapportproef-aannames.json" "$scratch/rapportproef-economisch.json"
     # Proefinvoer: q en houdgrens rond de centrale IRR, zodat de centrale zone KOPEN is
     # en een hogere koopnorm HOUDEN geeft. De uitkeringen zijn proefbedragen.
-    python3 - "$aannames" "$scratch/api-$run_id.json" <<'PY' >"$scratch/ahold-uitkeringen.json"
+    python3 - "$scratch/rapportproef-aannames.json" "$scratch/rapportproef-economisch.json" \
+        "$scratch/api-$run_id.json" <<'PY' >"$scratch/ahold-uitkeringen.json"
 import json, sys
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 with open(sys.argv[1]) as bestand:
     aannames = json.load(bestand)
 with open(sys.argv[2]) as bestand:
+    irr = json.load(bestand, parse_float=Decimal)["irr"]
+with open(sys.argv[3]) as bestand:
     centraal = json.load(bestand)["samenvatting"]
-irr = Decimal(centraal["irr"]["waarde"])
 q = irr.quantize(Decimal(".001"), ROUND_FLOOR) - Decimal(".001")
 hoog = irr.quantize(Decimal(".001"), ROUND_CEILING) + Decimal(".01")
 assert Decimal(0) < q and hoog <= 1, irr
@@ -2205,8 +2257,7 @@ assert (totaal["periode"], totaal["grondslag"]) == ("2026", "aangekondigd"), tot
 houden, voorbehoud = analyse["gevoeligheden"]
 verwacht_zone = {
     "Hogere koopnorm": {"waarde": "HOUDEN", "status": "bruikbaar", "redenen": []},
-    "Financiering Tesco-overname": {"waarde": "KOPEN", "status": "bruikbaar",
-        "redenen": ["Financiering van de Tesco-overname niet vastgesteld."]},
+    "Financiering Tesco-overname": analyse["modelzone"],
 }
 assert [houden["naam"], voorbehoud["naam"]] == list(verwacht_zone), (houden, voorbehoud)
 for rij in (houden, voorbehoud):
@@ -2214,7 +2265,10 @@ for rij in (houden, voorbehoud):
     assert irr["waarde"] is not None and irr["status"] == "bruikbaar" and irr["redenen"] == [], rij
     Decimal(irr["waarde"])
     assert rij["modelzone"] == verwacht_zone[rij["naam"]], rij
-# V10: alleen een toelichting toevoegen verandert de berekening of de zone niet.
+# Het voorbehoud staat bij de proefinvoer en laat de berekening en zone intact.
+assert voorbehoud["wijzigingen"] == {
+    "beslissende_lacunes": ["Financiering van de Tesco-overname niet vastgesteld."]
+}, voorbehoud
 assert voorbehoud["irr"] == analyse["samenvatting"]["irr"], voorbehoud
 for rij in (houden, voorbehoud):
     print(rij["naam"], "IRR", rij["irr"], "modelzone", rij["modelzone"])
@@ -2230,7 +2284,25 @@ PY
 stap_r2run() {
     begin "R2: run met lagere verkoopwaardering als derde gevoeligheid en een waarderingsbasis"
     python3 - "$scratch/ahold-uitkeringen.json" "$scratch/fcfe-aannames.json" \
-        "$scratch/fcfe.json" "$scratch/r2-gevoeligheidteksten.json" <<'PY' >"$scratch/ahold-r2.json"
+        <<'PY' >"$scratch/rapportproef-fcfe-aannames.json"
+import json, sys
+
+with open(sys.argv[1]) as bestand:
+    aannames = json.load(bestand)
+with open(sys.argv[2]) as bestand:
+    verkoop = {s["rol"]: s["verkoopaanname"] for s in json.load(bestand)["scenarios"]}
+for scenario in aannames["scenarios"]:
+    scenario["verkoopaanname"] = verkoop[scenario["rol"]]
+aannames["core_fcfe_referentie"] = {
+    "waarde": "350000000",
+    "reden": "Proefinvoer Ahold R2: FCFE-referentie voor een positieve centrale IRR "
+             "bij verkoop zonder herwaardering in deze kasstroomvariant.",
+}
+print(json.dumps(aannames))
+PY
+    rapportproef_model "$scratch/rapportproef-fcfe-aannames.json" "$scratch/rapportproef-fcfe.json"
+    python3 - "$scratch/rapportproef-fcfe-aannames.json" "$scratch/rapportproef-fcfe.json" \
+        "$scratch/r2-gevoeligheidteksten.json" <<'PY' >"$scratch/ahold-r2.json"
 import copy, json, re, sys
 from decimal import Context, Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 # Decimalen exact: een float zou een opgeslagen aanname (zoals de eigenvermogenskosten)
@@ -2238,12 +2310,10 @@ from decimal import Context, Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 with open(sys.argv[1]) as bestand:
     aannames = json.load(bestand, parse_float=Decimal)
 with open(sys.argv[2]) as bestand:
-    aannames["scenarios"] = json.load(bestand, parse_float=Decimal)["scenarios"]
-with open(sys.argv[3]) as bestand:
     fcfe = json.load(bestand, parse_float=Decimal)
-scenarios = fcfe["invoer"]["scenarios"]
-p0 = Decimal(fcfe["invoer"]["p0"])
-irr = Decimal(fcfe["uitvoer"]["gewogen"]["irr"]["waarde"])
+scenarios = fcfe["scenarios"]
+p0 = Decimal(fcfe["p0"])
+irr = Decimal(fcfe["irr"])
 q = irr.quantize(Decimal(".001"), ROUND_FLOOR) - Decimal(".001")
 hoog = irr.quantize(Decimal(".001"), ROUND_CEILING) + Decimal(".01")
 assert Decimal(0) < q and hoog <= 1, irr
@@ -2266,7 +2336,7 @@ for scenario in gewichten:
         scenario["gewicht"] = nieuw[scenario["rol"]]
 overig = ", ".join(ROLLEN[r] for r in ROLLEN
                    if r != "negatief" and r in {s["rol"] for s in scenarios})
-with open(sys.argv[4], "w") as bestand:
+with open(sys.argv[3], "w") as bestand:
     json.dump({"EV/EBITDA per scenario": f"EV/EBITDA Negatief 5,54×; {overig} 6,36×, bij P0 ",
                "Ander scenariogewicht": "gewicht Negatief 0,35; Basis 0,15"}, bestand)
 aannames["ev_posten"] = {
@@ -2285,8 +2355,8 @@ aannames["gevoeligheden"].append({
 aannames["gevoeligheden"].append({
     "waarde": {"naam": "Ander scenariogewicht", "wijzigingen": {"scenarios": gewichten}},
     "reden": "Proefinvoer acceptatie: een ander invoergewicht voor Negatief en Basis."})
-# Gebruik de FCFE en overtollige kas per aandeel op H uit de bestaande FCFE-proefrun.
-bruggen = {s["rol"]: s["horizonbrug"] for s in fcfe["uitvoer"]["scenarios"]}
+# Gebruik de FCFE en overtollige kas per aandeel op H uit deze proefvariant.
+bruggen = fcfe["bruggen"]
 basis = bruggen["basis"]
 with localcontext(Context(prec=34)):
     aannames["waarderingsbasis"] = {
