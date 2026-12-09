@@ -854,6 +854,13 @@ function Payout({ run }: { run: Analysis }) {
   </section>;
 }
 
+// De grondslag van één multiple bij P0: periode en datum van de aandelenstand.
+function p0Basis(value: Value | undefined): string | null {
+  const maat = doc(value);
+  const date = typeof maat.aandelen_datum === "string" ? `aandelen per ${formatDate(maat.aandelen_datum)}` : null;
+  return [formatMeasurementPeriod(doc(maat.periode)), date].filter(Boolean).join(" · ") || null;
+}
+
 function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSummary; money: Formatter }) {
   const head = run.samenvatting;
   const stress = doc(run.stress);
@@ -866,7 +873,11 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
   const p0 = history.bij_p0;
   const evBasis = doc(doc(p0.ev_ebitda).periode);
   const evPeriod = formatMeasurementPeriod(evBasis);
-  const hasTtm = evBasis.kind === "ttm";
+  // Rekenversie 18 en later: elke multiple bij P0 noemt periode en aandelendatum (AF-12).
+  const perMultiple = "aandelen_datum" in doc(p0.kw);
+  const basisPerCell = perMultiple || evBasis.kind === "ttm";
+  const kwBasis = perMultiple ? p0Basis(p0.kw) : history.laatste_jaar && `boekjaar ${history.laatste_jaar}`;
+  const evText = perMultiple ? p0Basis(p0.ev_ebitda) : evPeriod;
   return <>
     {run.ouder_id && <Variant run={run} parentId={run.ouder_id} money={money} oldMoney={amount(parent?.valuta ?? null)} />}
     <section className="analysis-section"><h3>Gevoeligheden</h3><Sensitivities run={run} /></section>
@@ -884,11 +895,11 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
         }),
         { key: "band", cells: ["Bandbreedte (bruikbare jaren)", "",
           <Band key="kw" value={history.kw_band} />, <Band key="ev" value={history.ev_band} />, ""] },
-        { key: "p0", cells: [hasTtm ? "Bij P0" : `Bij P0 · boekjaar ${history.laatste_jaar ?? "onbekend"}`, money(head.p0),
+        { key: "p0", cells: [basisPerCell ? "Bij P0" : `Bij P0 · boekjaar ${history.laatste_jaar ?? "onbekend"}`, money(head.p0),
           <Fragment key="kw"><Measure value={p0.kw} format={formatMultiple} />
-            {hasTtm && history.laatste_jaar && <small className="analysis-post-date muted">boekjaar {history.laatste_jaar}</small>}</Fragment>,
+            {basisPerCell && kwBasis && <small className="analysis-post-date muted">{kwBasis}</small>}</Fragment>,
           <Fragment key="ev"><Measure value={p0.ev_ebitda} format={formatMultiple} />
-            {evPeriod && <small className="analysis-post-date muted">{evPeriod}</small>}</Fragment>, ""] },
+            {evText && <small className="analysis-post-date muted">{evText}</small>}</Fragment>, ""] },
       ]} />
     </section>
     {fixed.markt != null && <MarketInputs value={fixed.markt} money={money} />}

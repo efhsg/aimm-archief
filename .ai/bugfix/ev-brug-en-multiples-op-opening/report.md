@@ -37,3 +37,67 @@ Spec 33 en spec 57 verplaatsten de opening en `ev_bij_p0` naar de kwartaalbalans
 ## Buiten deze opdracht
 
 - Rentevoeten, bèta-herlevering en nettoschuld/EBITDA (`rentevoeten-en-nettoschuld`); langlopende verhandelbare beleggingen in de EV-brug (apart todo-item); de TTM-kwartaalketen (`ttm-zonder-periodestart`).
+
+## Reparatie
+
+**Oorzaak.** `_los_ev_posten_op` accepteerde alleen agentverwijzingen naar het laatste boekjaareinde, terwijl kas en schuld op de kwartaalopening openen. `_ev_bij_p0` gaf zonder kwartaalopening niets door, en `_historie` rekende `bij_p0.kw` met boekjaaraandelen. Bij TTM-terugval behield `_historie` de peildatumaandelen naast boekjaarbalans en boekjaar-EBITDA.
+
+**Wijziging.**
+- `_run_input._los_ev_posten_op` negeert `ev_posten` van de agent en vult beide posten uit het snapshot. `kortlopende_beleggingen` komt via `op_kwartaalopening` op `openingsdatum(snapshot)`. Ontbreekt de kwartaalwaarde, dan geldt het laatste boekjaareinde, met `voorbehoud` in de herkomst en in `beslissende_lacunes`. `minderheidsbelangen` komt van het boekjaareinde. Mist het snapshot een post, dan blijft `ev_posten` leeg. Een EV/EBITDA-verkoop wordt dan geweigerd met „EV/EBITDA-verkoop vereist ev_posten; het snapshot mist <post>”. Opgeslagen aannames met verwijzingen blijven leesbaar. Een eigenaarmarkering op `ev_posten` vervalt.
+- `_ev_bij_p0` legt de peildatumaandelen altijd vast. De TTM-grondslag komt er alleen bij een kwartaalopening bij.
+- `run_output._bij_p0` is uit `_historie` gehaald:
+  - Bij beschikbare peildatumaandelen rekent `kw` met boekjaarwinst en die aandelen.
+  - Zonder peildatumaandelen rekent `kw` met boekjaaraandelen en geeft de reden „aandelen per boekjaareinde <jaar>: …”.
+  - `ev_ebitda` rekent met TTM, kwartaalbalans en peildatumaandelen. Zonder volledige TTM-waarden rekent het volledig met boekjaarwaarden en boekjaaraandelen.
+- Prompt (`eerste_analyse_prompt.py`): de vraag naar `ev_posten` is weg. `snapshotvariant._HERLADEN` laadt geen `ev_posten` meer. De CLI-regel bij de multiples op H zegt niet meer „boekjaar”. `CALCULATION_VERSION` gaat van 17 naar 18.
+- `scripts/verify-ahold-keten-live.sh` noemt deze map bij `eersteanalyse` en `apitoon` en zet de verwachte rekenversie op 18. Bij Aholds EV-variant (agentverwijzing naar 2025-12-28) logt de stap:
+  - de brondatum van kas, schuld en kortlopende beleggingen, die gelijk moeten zijn;
+  - de verwijzing van minderheidsbelangen;
+  - per multiple bij P0 de periode, de waarde en de redenen.
+
+**Bewijs.**
+- `test_opening_peildatum.py::test_ttm_van_levering_tot_opgeslagen_analyse` (negen gevallen) geeft een agentverwijzing naar 2025-12-31 mee. Getoetst wordt:
+  - `kortlopende_beleggingen` = $208,764 mrd op de kwartaalopening, en in het geval `beleggingen` de terugval naar $170 mrd met voorbehoud;
+  - `minderheidsbelangen` = $3,4 mrd;
+  - `bij_p0.kw` = 284,55 × 12,368 / 80;
+  - bij TTM-terugval `bij_p0.ev_ebitda` met 12 mrd boekjaaraandelen.
+- `test_opening_peildatum.py::test_ev_ebitda_verkoop_zonder_ev_post_noemt_de_ontbrekende_post` is het faalgeval van de EV-posten.
+- `test_analytics.py::test_kw_bij_p0_zonder_peildatumaandelen_valt_terug_op_boekjaaraandelen_met_reden` is het faalgeval van de K/W.
+- Zonder de fix falen alle drie (11 gevallen, waargenomen met de bronwijziging tijdelijk teruggedraaid). `sh scripts/check.sh` eindigde met „LAAG 1 GESLAAGD” (exit 0). De integratietests die `sh scripts/verify-select.sh main` noemt, gaven 108 passed. `sh scripts/verify-f2.6.sh` (geselecteerd door de tekstregel in `cli.py`) en de live-acceptatie heeft deze stap niet gedraaid.
+
+**Niet gewijzigd.** De UI toont de kortlopende beleggingen in de horizonbrug als bedrag, zonder datum. De waarde is nu die van de kwartaalopening. Er is geen schermwijziging gedaan, zoals de opdracht vraagt.
+
+### Herstel R1-F1, R1-F2 en R1-F3
+
+- **R1-F1** (regel: Acceptatie, gelijke brondatums bij Aholds EV-variant).
+  - Oorzaak: de EV-variant nam kas en schuld over als handmatige waarden uit `ahold-aannames.json`. Hun herkomst had daardoor geen `verwijzing`.
+  - Wijziging: `maak_verkoopvariant` haalt in modus `ev` `opening.cash` en `opening.bruto_schuld` weg. AIMM vult ze dan automatisch uit de openingsdatum. De andere varianten blijven ongewijzigd.
+  - De logregel per multiple noemt nu ook de aandelendatum en eist dat die er is.
+- **R1-F2** (regel: Gewenst gedrag 2 en 4, de grondslag per multiple bij P0 zichtbaar in Analyse).
+  - Oorzaak: de API gaf geen aandelenbasis per multiple. Het scherm leidde het label ‘boekjaar {jaar}’ af uit de EV-periode.
+  - Wijziging in `_ev_bij_p0`: geeft ook `peildatum` en `jaareinde` door.
+  - Wijziging in `run_output._bij_p0`: zet op `kw` en `ev_ebitda` de velden `periode` en `aandelen_datum`. Dat is de peildatum als de peildatumaandelen tellen, anders het boekjaareinde.
+  - Wijziging in `security-analyses.tsx`: het scherm toont onder elke multiple ‘{periode} · aandelen per {datum}’ en het rijlabel ‘Bij P0’. Runs zonder `aandelen_datum` houden de oude weergave.
+  - Ontwerp: `design.md` in deze map.
+- **R1-F3** (regel: Acceptatie, normaal geval zonder `ev_posten` van de agent).
+  - Wijziging: `test_ttm_van_levering_tot_opgeslagen_analyse` geeft in geval `ttm` geen `ev_posten` mee. De overige acht gevallen houden de agentverwijzing naar 2025-12-31. Beide paden toetsen dezelfde EV-posten via `_toets_ev_posten`.
+  - Dezelfde test toetst nu ook de grondslag bij P0:
+    - `kw.periode` = boekjaar 2025 en `kw.aandelen_datum` = peildatum;
+    - `ev_ebitda.aandelen_datum` = peildatum bij TTM, en 2025-12-31 bij TTM-terugval.
+- **Controles van deze stap:**
+  - `sh scripts/check.sh` eindigde met „LAAG 1 GESLAAGD” (exit 0).
+  - De integratietests die `sh scripts/verify-select.sh main` noemt: 108 passed.
+  - `tsc --noEmit` en `eslint` op het scherm gaven exit 0.
+  - Niet gedraaid: `sh scripts/verify-f2.6.sh` en de live-acceptatie.
+
+### Herstel R2-F1
+
+- **Regel:** Acceptatie, de log bij Aholds EV-variant moet gelijke brondatums tonen voor kortlopende beleggingen, automatische kas en schuld.
+- **Oorzaak:** het vorige herstel liet `opening.cash` en `opening.bruto_schuld` weg uit de EV-variant. `runs._valideer_variant` eist een reden voor elk veld dat ten opzichte van de ouder verandert. Daardoor weigerde de variant met „Gewijzigde variantvelden vereisen een reden: opening.bruto_schuld, opening.cash”.
+- **Wijziging:** in `scripts/verify-ahold-keten-live.sh` (modus `ev`) krijgen beide posten nu `{"waarde": OPENINGSVERWIJZING, "reden": …}`. Dat is hetzelfde mechanisme waarmee `snapshotvariant` een post naar de openingsdatum laat wijzen. `los_op` vult zo'n post automatisch uit de openingsdatum, met verwijzing en bronnen in de herkomst. De variant draagt daarbij een reden. Productcode is niet gewijzigd.
+- **Bewijs:**
+  - Een directe aanroep van `_valideer_variant` met de Ahold-aannames accepteert de EV-variant met `OPENINGSVERWIJZING` en reden.
+  - Dezelfde aanroep accepteert ook de stressvariant met handmatige kas op die EV-ouder.
+  - Een weggelaten post geeft de gereproduceerde weigering.
+  - `sh scripts/check.sh` eindigde met „LAAG 1 GESLAAGD” (exit 0).
+  - De live-acceptatie heeft deze stap niet gedraaid.

@@ -26,13 +26,7 @@ from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.projection import controle
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 
-_HERLADEN = (
-    "opening.cash",
-    "opening.bruto_schuld",
-    "opening.werkkapitaal",
-    "ev_posten.kortlopende_beleggingen",
-    "ev_posten.minderheidsbelangen",
-)
+_HERLADEN = ("opening.cash", "opening.bruto_schuld", "opening.werkkapitaal")
 # Machten van tien voor f: van stuks tegen biljoenen tot het omgekeerde.
 _MACHTEN = range(-15, 16)
 

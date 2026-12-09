@@ -58,7 +58,7 @@ open_toegang
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,overige-nietkas-zonder-documentbewijs marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,overige-nietkas-zonder-documentbewijs,ev-brug-en-multiples-op-opening marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop                             actualiteit
@@ -72,7 +72,7 @@ raster          nee gevoeligheidsraster,49-rekenpunten-alleen-wat-ze-lezen      
 broncontrole    nee data-eisen-naar-gevoeligheid,49-rekenpunten-alleen-wat-ze-lezen          verkoop
 terugvullen     ja  09-verkoop-omslag                                                      verkoop
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
-apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart ouderrun,marge,verkoop
+apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,ev-brug-en-multiples-op-opening ouderrun,marge,verkoop
 nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie,gevoeligheidsraster,begrippen-voor-het-oordeel,53-normen-per-analyse apitoon
 verwijderen     ja  snapshot-analyse-verwijderen                                           nieuweanalyse
 profiel         nee r1-rekenregels-skill                                                   -
@@ -1457,6 +1457,7 @@ maak_verkoopvariant() {
     dc exec -T api python -c '
 import sys
 from decimal import Decimal
+from aimm.analytics._run_input import OPENINGSVERWIJZING
 from aimm.analytics.runs import json_tekst, lees_document
 
 modus = sys.argv[1]
@@ -1472,6 +1473,13 @@ if modus in ("ev", "stress", "rente", "terug-multiple"):
     }
     aannames["k_e_zoekinterval"] = aanname(
         {"ondergrens": ".01", "bovengrens": ".12"}, "Omslag bij economische verkoop zoeken.")
+    if modus == "ev":
+        # AF-04: de EV-variant opent op automatische kas en schuld, zodat de brug één
+        # balansdatum toont.
+        for post in ("cash", "bruto_schuld"):
+            aannames["opening"][post] = aanname(
+                dict(OPENINGSVERWIJZING),
+                "Proefinvoer AF-04: AIMM vult kas en schuld uit de openingsdatum van het snapshot.")
     if modus == "terug-multiple":
         multiple = lees_document(sys.stdin.readline())["uitvoer"]["gewogen_omslagmultiple"]["waarde"]
         assert multiple is not None
@@ -1559,7 +1567,7 @@ from aimm.application.rapport_schema import maat, statusmaat
 api = json.loads(sys.stdin.readline(), parse_float=Decimal)
 samenvatting = api["samenvatting"]
 assert samenvatting["id"] == sys.argv[1], samenvatting["id"]
-assert api["rekenversie"] == 17, api["rekenversie"]
+assert api["rekenversie"] == 18, api["rekenversie"]
 raster = api.get("gevoeligheidsraster")
 assert isinstance(raster, dict), "Gevoeligheidsraster ontbreekt in het HTTP-analysedetail."
 cellen = raster.get("cellen")
@@ -1677,7 +1685,7 @@ from aimm.application.rapport_schema import statusmaat
 
 api = json.loads(sys.stdin.readline(), parse_float=Decimal)
 paginas = [" ".join(p.split()) for p in sys.stdin.read().split("\f")[:-1]]
-assert api["rekenversie"] == 17, api["rekenversie"]
+assert api["rekenversie"] == 18, api["rekenversie"]
 controle = api["broncontrole"]
 posten = controle["posten"]
 slot = paginas[-1]
@@ -1928,6 +1936,29 @@ assert omzet["periode"]["kind"] == "ttm" or omzet.get("voorbehoud"), omzet
 print("ANALYSE OMZET", omzet["periode"], analyse["opening"]["omzet"], omzet.get("voorbehoud", ""))
 print("ANALYSE EV/EBITDA bij P0", ev["periode"], ev["waarde"])
 '
+elif [ "$taak" = ev-brug-en-multiples-op-opening ]; then
+    # De EV-variant draagt een agentverwijzing naar 2025-12-28; AIMM negeert die (AF-04).
+    db_sql "SELECT resolved_input->'herkomst' FROM analytics.runs WHERE id = '$ev_id'"
+    cp "$out" "$scratch/ev-herkomst.json"
+    cat >"$scratch/ev-brug-controle.py" <<'PY'
+import json, sys
+herkomst = json.load(open(sys.argv[1]))
+analyse = json.load(open(sys.argv[2]))
+datums = {}
+for pad in ("opening.cash", "opening.bruto_schuld", "ev_posten.kortlopende_beleggingen"):
+    bron = herkomst[pad]
+    datums[pad] = next((b["datum"] for b in bron.get("bronnen", []) if b.get("datum")),
+                       bron["verwijzing"].get("datum"))
+    print("EV-BRUG BRONDATUM", pad, datums[pad], bron.get("voorbehoud", ""))
+assert len(set(datums.values())) == 1, datums
+belangen = herkomst["ev_posten.minderheidsbelangen"]
+print("EV-BRUG minderheidsbelangen", belangen["verwijzing"])
+for multiple, maat in analyse["multiples"]["bij_p0"].items():
+    assert maat.get("aandelen_datum"), (multiple, maat)
+    print("GRONDSLAG BIJ P0", multiple, maat["periode"], "aandelen per", maat["aandelen_datum"],
+          maat["waarde"], maat["status"], "; ".join(maat["redenen"]))
+PY
+    must python3 "$scratch/ev-brug-controle.py" "$scratch/ev-herkomst.json" "$scratch/api-$ev_id.json"
 fi
 }
 
@@ -2304,7 +2335,7 @@ assert {veld: Decimal(waarde) for veld, waarde in profiel.items()} == {
 }, profiel
 with open(sys.argv[2]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 17, analyse["rekenversie"]
+assert analyse["rekenversie"] == 18, analyse["rekenversie"]
 assert Decimal(analyse["samenvatting"]["q"]) == Decimal(profiel["q"])
 assert Decimal(analyse["houdgrens"]["waarde"]) == Decimal(profiel["houdgrens"])
 for veld in ("houdgrens", "houdprijs", "modelzone"):
@@ -2421,7 +2452,7 @@ import json, sys
 from decimal import ROUND_HALF_UP, Decimal
 with open(sys.argv[1]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 17, analyse["rekenversie"]
+assert analyse["rekenversie"] == 18, analyse["rekenversie"]
 assert analyse["modelzone"]["waarde"] == "KOPEN", analyse["modelzone"]
 p0 = Decimal(analyse["samenvatting"]["p0"])
 uitkering = analyse["uitkeringsrendement"]
@@ -3630,7 +3661,7 @@ def staat(tekst, waar=p1, wat="p. 1"):
     assert tekst in waar, (wat, tekst, waar[:3000])
     print("P1 GETOETST" if waar is p1 else "GETOETST", tekst)
 
-assert run["versie"] == 17, ("rekenversie", run["versie"])
+assert run["versie"] == 18, ("rekenversie", run["versie"])
 # Spec 1 en Ahold: de opgeslagen underlying marge 2025 is 4,0% ± 0,1 pp (Q4 2025 Summary Report, p. 3).
 jaren = {j["jaar"]: j["m"] for j in run["jaren"]}
 marge = jaren["2025"]["underlying_marge"]

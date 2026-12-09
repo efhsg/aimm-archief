@@ -1061,7 +1061,7 @@ def _multipleregels(vergelijking: analysis_read.AnalyseMultiples) -> list[str]:
         "Bandbreedte EV/EBITDA " + json_tekst(vergelijking.ev_band),
         bij_p0 + json_tekst(vergelijking.bij_p0),
         "Multiples van P[H] in de basis (kortlopende beleggingen en minderheidsbelangen "
-        f"op snapshotwaarde van boekjaar {jaar}, modelnettowinst per aandeel als underlying) "
+        "uit de EV-brug van de analyse, modelnettowinst per aandeel als underlying) "
         + json_tekst(vergelijking.op_h),
     ]
 
