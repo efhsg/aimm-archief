@@ -1,0 +1,96 @@
+"""Banken en verzekeraars buiten de modelvorm (MVP, Eén financieel contract; GICS 2023).
+
+Risico: een verplichting die geen document kan vullen, of een bank zonder beperking.
+"""
+
+import json
+from datetime import UTC, date, datetime
+from typing import Any
+from unittest.mock import MagicMock
+from uuid import uuid4
+
+import pytest
+from test_evidence_normalization import fundamentals_payload
+
+from aimm.application.bootstrap import VERPLICHTING
+from aimm.evidence.api import Evidence, model_scope_reason
+from aimm.evidence.contracts import SnapshotMade, SourceListings
+from aimm.evidence.normalization import normalize
+
+_NOW = datetime(2026, 3, 31, tzinfo=UTC)
+_END = date(2025, 12, 31)
+_YEARS = [f"{year}-12-31" for year in range(2021, 2026)]
+
+
+@pytest.mark.parametrize(
+    ("fundamentals", "reason"),
+    [
+        (
+            {"General": {"GicGroup": "Insurance"}},
+            "Verzekeraar (GICS Insurance): het rekenmodel is gemaakt voor niet-financiële "
+            "ondernemingen.",
+        ),
+        (
+            {"General": {"GicGroup": "Banks"}},
+            "Bank (GICS Banks): het rekenmodel is gemaakt voor niet-financiële ondernemingen.",
+        ),
+        ({"General": {"GicGroup": "Financial Services"}}, None),
+        ({}, None),
+    ],
+)
+def test_herkenning_volgt_de_gics_industriegroep(
+    fundamentals: dict[str, Any], reason: str | None
+) -> None:
+    assert model_scope_reason(fundamentals) == reason
+
+
+def _evidence(group: str | None) -> Evidence:
+    """Alleen EODHD-fundamentals; `voorraden` ontbreekt op het laatste jaareinde."""
+    payload = fundamentals_payload(_YEARS, [])
+    if group is not None:
+        payload["General"]["GicGroup"] = group
+    financials = payload["Financials"]
+    for key in _YEARS:
+        financials["Balance_Sheet"]["yearly"][key]["totalAssets"] = "1000.00"
+        financials["Income_Statement"]["yearly"][key]["netIncome"] = "1000.00"
+    del financials["Balance_Sheet"]["yearly"][_END.isoformat()]["inventory"]
+    delivery = uuid4()
+    store = MagicMock()
+    store.delivery_payload.return_value = json.dumps(payload)
+    store.last_import.return_value = MagicMock(
+        fetched_at=_NOW, outcome="published", delivery_id=delivery, normalization_version=None
+    )
+    store.facts.return_value = normalize("fundamentals", json.dumps(payload), "EUR")
+    store.manual_observations.return_value = []
+    store.choices.return_value = []
+    store.currency_observations.return_value = []
+    store.latest_close.return_value = None
+    store.recent_quarter_shares.return_value = ()
+    store.add_snapshot.side_effect = lambda snapshot: SnapshotMade(snapshot, True)
+    return Evidence(store, MagicMock(), obligations=VERPLICHTING)
+
+
+@pytest.mark.parametrize(
+    ("group", "attention"), [(None, "geen bruikbare waarde"), ("Insurance", None)]
+)
+def test_buiten_de_modelvorm_is_een_ontbrekende_waarde_geen_open_punt(
+    group: str | None, attention: str | None
+) -> None:
+    listing = uuid4()
+    listings = SourceListings(None, listing, "EUR")
+    evidence = _evidence(group)
+
+    state = evidence.confirmation(uuid4(), listings, _NOW)
+
+    (row,) = [r for r in state.overview.rows if (r.concept, r.on_date) == ("voorraden", _END)]
+    assert row.attention == attention
+    assert (state.overview.model_scope_reason is None) is (group is None)
+
+    snapshot = evidence.make_snapshot(uuid4(), _NOW.date(), _NOW, listings).snapshot
+    assert snapshot.model_scope_reason == state.overview.model_scope_reason
+    tekort = {
+        c.concept
+        for c in snapshot.completeness.combinations
+        if c.obligation == "V" and c.status != "beschikbaar"
+    }
+    assert ("voorraden" in tekort) is (group is None)

@@ -1743,11 +1743,13 @@ class RowWait:
 
 @dataclass(frozen=True, slots=True)
 class ConfirmationOverview:
-    """`checks` zijn alle controles van de geselecteerde ESEF-filings."""
+    """`checks` zijn alle controles van de geselecteerde ESEF-filings;
+    `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt."""
 
     rows: tuple[OverviewRow, ...]
     gaps: tuple[CalendarGap, ...]
     checks: tuple[FilingCheck, ...] = ()
+    model_scope_reason: str | None = None
 
 
 MarketConversion = Literal[
@@ -1902,6 +1904,8 @@ class Snapshot:
     rule: SourceRule | None = None
     currency: SnapshotCurrency | None = None
     p0_shares_reason: str | None = None
+    # Waarom het aandeel bij het maken buiten de modelvorm viel; None daarbinnen.
+    model_scope_reason: str | None = None
 
     @property
     def outcome(self) -> CompletenessOutcome:

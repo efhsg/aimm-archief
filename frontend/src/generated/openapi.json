@@ -5295,6 +5295,17 @@
                 "type": "null"
               }
             ]
+          },
+          "modelvorm_reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelvorm Reden"
           }
         },
         "type": "object",
@@ -6610,6 +6621,17 @@
             },
             "type": "array",
             "title": "Checks"
+          },
+          "model_scope_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Scope Reason"
           }
         },
         "type": "object",
@@ -6622,7 +6644,7 @@
           "checks"
         ],
         "title": "ConfirmationResponse",
-        "description": "De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de\nbronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist;\n`source_rule` de toegepaste bronregel en `checks` alle controles van de geselecteerde\nESEF-filings."
+        "description": "De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de\nbronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist;\n`source_rule` de toegepaste bronregel en `checks` alle controles van de geselecteerde\nESEF-filings. `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt."
       },
       "ConfirmationRowResponse": {
         "properties": {
@@ -12197,6 +12219,17 @@
             },
             "type": "array",
             "title": "Completeness"
+          },
+          "model_scope_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Scope Reason"
           }
         },
         "type": "object",
@@ -12213,7 +12246,7 @@
           "completeness"
         ],
         "title": "SnapshotResponse",
-        "description": "Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None\nbij een snapshot van vóór esef-leidend-1), de valuta (None bij een snapshot van vóór\nspec 11) en de volledigheidscontrole per vereiste combinatie."
+        "description": "Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None\nbij een snapshot van vóór esef-leidend-1), de valuta (None bij een snapshot van vóór\nspec 11), de volledigheidscontrole per vereiste combinatie en waarom het aandeel buiten de\nmodelvorm viel (`model_scope_reason`)."
       },
       "SnapshotSource": {
         "properties": {

@@ -1406,6 +1406,7 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
         : `Geen nieuwe analyse: nr. ${created.nummer} heeft dezelfde invoer en rekenversie (gemaakt ${formatDateTime(created.tijdstip)})`}</StatusLine>}
       {report.made && <StatusLine>Rapport van nr. {head.nummer} gemaakt · {formatDateTime(report.made)}</StatusLine>}
       {report.failure && <p role="alert">Geen rapport: {report.failure}</p>}
+      {run.modelvorm_reden && <p role="note">Beperking: {run.modelvorm_reden}</p>}
       <div className="analysis-answer">
         <div className="analysis-answer-main">
           <Outcome run={run} onNew={() => show(true)} />

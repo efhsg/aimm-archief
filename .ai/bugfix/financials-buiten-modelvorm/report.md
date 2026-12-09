@@ -68,3 +68,37 @@ Erwin controleert punt 4. Na analyse van dat snapshot ziet hij de beperking bove
 
 - Een analysemodel voor banken of verzekeraars (solvabiliteit, kapitaalgeneratie, dividendcapaciteit).
 - Ontbrekende Q1- en Q3-documenten van NN Group (NN publiceert daar alleen korte trading updates).
+
+## Reparatie
+
+**Oorzaak.** Evidence gaf elk aandeel dezelfde `obligations` uit de leesbehoefte, zowel in het overzicht
+van Bevestiging (`Evidence._state`) als in de volledigheidscontrole van het snapshot (`make_snapshot`).
+Niets las de GICS-industriegroep, dus een bank of verzekeraar kreeg verplichte regels die geen document
+kan vullen.
+
+**Wijziging.**
+- `evidence/api.py`: `model_scope_reason(fundamentals)` leest `General.GicGroup`; `Banks` en
+  `Insurance` geven de reden uit het rapport, al het andere None. `_read` leest haar uit de laatst
+  geslaagde fundamentalsimport (`_Inputs.out_of_scope`). `_obligations_for` geeft buiten de modelvorm
+  een lege verplichting, in Bevestiging en in het snapshot; binnen de modelvorm blijft alles gelijk.
+- De reden staat op `ConfirmationOverview.model_scope_reason` en in de Bevestiging-API, op
+  `Snapshot.model_scope_reason`, alleen bij een reden opgeslagen in `completeness` (zoals
+  `p0_shares_reason`). Daardoor blijven vingerafdruk en opslag van snapshots binnen de modelvorm gelijk.
+  De snapshot-API en `Analyse.modelvorm_reden` lezen haar uit het snapshot.
+- De aanbevelingsopdracht leest de reden uit het snapshot van de run en geeft haar als feit `B` aan de
+  prompt, met de opdracht de beperking in these en tegenbewijs te benoemen. Runs veranderen niet.
+- Frontend volgens [design.md](design.md): de notitie in Bevestiging, de sectie "Nodig" verdwijnt zonder
+  verplichte regel, stap 3 van Inrichten zegt "· buiten de modelvorm" met de reden, en Analyse toont
+  "Beperking: …" boven het advies. OpenAPI-typen zijn opnieuw gegenereerd.
+- `scripts/verify-financials-buiten-modelvorm-live.sh` maakt NN Group aan en toetst Bevestiging en een
+  nieuw snapshot.
+
+**Bewijs.** `backend/tests/test_modelvorm.py` toetst de herkenning (Insurance en Banks buiten, Financial
+Services en een ontbrekende `General` binnen). Het toetst ook dat Evidence op dezelfde EODHD-levering
+zonder `voorraden` op 2025-12-31 binnen de modelvorm `attention` "geen bruikbare waarde" geeft, en buiten
+de modelvorm None. In dat geval draagt het snapshot de reden en heeft het geen verplicht tekort voor
+`voorraden`. Met `_obligations_for` teruggezet op de oude verplichting faalt het geval Insurance.
+`test_aanbevelingsopdracht.py::test_adviesbeurt_krijgt_de_beperking_uit_het_snapshot` toetst dat de
+prompt de reden uit het snapshot bevat, en zonder reden geen `B`. `sh scripts/check.sh main` slaagde
+(exit 0, 492 unit-tests). De integratietests die `sh scripts/verify-select.sh main` noemt,
+slaagden (112 passed). `verify-invoerbehoud.sh` en het live-script zijn niet gedraaid.

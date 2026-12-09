@@ -2113,6 +2113,8 @@ class _Inputs:
     esef_debt: dict[date, dict[str, EsefDebt]]
     # Balansdata waarop een ESEF-levering contractverplichtingen tagt.
     esef_contracts: frozenset[date] = frozenset()
+    # Waarom het aandeel buiten de modelvorm valt (`model_scope_reason`); None daarbinnen.
+    out_of_scope: str | None = None
 
     def sources(self) -> ConfirmationResult:
         """De bevestiging uit de bronnen, met de toets van het schuldtotaal en de afleiding
@@ -2138,6 +2140,21 @@ class _Inputs:
     def confirmed(self) -> ConfirmationResult:
         """De bevestiging naast de actuele keuzes."""
         return with_choices(self.sources(), self.current)
+
+
+_OUT_OF_SCOPE = {"Banks": "Bank", "Insurance": "Verzekeraar"}
+
+
+def model_scope_reason(fundamentals: object) -> str | None:
+    """Waarom het aandeel buiten de modelvorm valt (MVP, Eén financieel contract): een bank
+    of verzekeraar volgens GICS-industriegroep `General.GicGroup` (Banks 4010, Insurance
+    4030). None binnen de modelvorm, ook zonder `General` of `GicGroup`."""
+    general = fundamentals.get("General") if isinstance(fundamentals, dict) else None
+    group = general.get("GicGroup") if isinstance(general, dict) else None
+    soort = _OUT_OF_SCOPE.get(group) if isinstance(group, str) else None
+    if soort is None:
+        return None
+    return f"{soort} (GICS {group}): het rekenmodel is gemaakt voor niet-financiële ondernemingen."
 
 
 def _p0_shares_reason(
@@ -3011,21 +3028,22 @@ class Evidence:
 
     def _state(self, state: _Inputs, now: datetime) -> ConfirmationState:
         result = state.confirmed()
+        found = overview(
+            state.calendar,
+            result,
+            state.manual,
+            state.choices,
+            state.current,
+            reference_date=now.date(),
+            obligations=self._obligations_for(state),
+            checks=state.checks,
+            currency=state.calculation.currency,
+        )
         return ConfirmationState(
             state.calendar,
             result,
             state.current,
-            overview(
-                state.calendar,
-                result,
-                state.manual,
-                state.choices,
-                state.current,
-                reference_date=now.date(),
-                obligations=self._obligations,
-                checks=state.checks,
-                currency=state.calculation.currency,
-            ),
+            replace(found, model_scope_reason=state.out_of_scope),
         )
 
     def _read(
@@ -3102,7 +3120,19 @@ class Evidence:
             self._debt_parts(values),
             esef_debt,
             esef_contracts,
+            self._model_scope_reason(listings),
         )
+
+    def _model_scope_reason(self, listings: SourceListings) -> str | None:
+        """`model_scope_reason` uit de laatst geslaagde fundamentalsimport; alleen lokaal."""
+        record = self._fundamentals_import(listings)
+        if record is None or record.delivery_id is None:
+            return None
+        return model_scope_reason(json.loads(self._store.delivery_payload(record.delivery_id)))
+
+    def _obligations_for(self, state: _Inputs) -> Mapping[str, PeriodRequirement]:
+        """Buiten de modelvorm is geen begrip verplicht."""
+        return {} if state.out_of_scope else self._obligations
 
     def _expire_wrong_eodhd_currencies(self, current: dict[CombinationKey, CurrentChoice]) -> None:
         """Een eerder gekozen EODHD-bedrag met de verkeerde rijvaluta telt niet meer.
@@ -3588,7 +3618,7 @@ class Evidence:
                 snapshot_rulings(confirmations, state.current) + missing + split_rulings,
                 calculation.currency,
             ),
-            self._obligations,
+            self._obligations_for(state),
             extra_on_date=extra_on_date,
         )
         warnings = market_warnings(selected, calculation.currency, reference_date)
@@ -3618,6 +3648,7 @@ class Evidence:
                 rule=SourceRule(SOURCE_RULE, state.checks),
                 currency=currency,
                 p0_shares_reason=_p0_shares_reason(state, values, reference_date, splits),
+                model_scope_reason=state.out_of_scope,
             )
         )
 
