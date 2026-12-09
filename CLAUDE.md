@@ -8,6 +8,8 @@ AIMM doet vijf onafhankelijke stappen, elk los uit te voeren op wat de vorige op
 gegevens uit publieke bronnen **halen**, **normaliseren**, lokaal **opslaan**, **analyseren** en
 **rapporteren**.
 
+- **Bewezen methoden.** Elke berekening volgt een bewezen methode met bron, op genormaliseerde en
+  herleidbare data; een eigen constructie alleen met reden.
 - **Modules volgen de stappen.** Elke module heeft één taak en één publieke API. Afhankelijkheden
   lopen via interfaces, zodat een module te vervangen is zonder de rest te raken.
 - **KISS, YAGNI en DRY** toetsen elke wijziging. Eerst: wat kan weg? Dan pas: wat moet erbij?

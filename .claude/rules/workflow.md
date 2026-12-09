@@ -20,7 +20,7 @@ marker alleen op zijn letterlijke verzoek. Push alleen `main`.
 Bouwen in een worktree, review door een andere sessie (`/review-changes`), herstel, en
 `/merge-deploy` na Erwins akkoord. De opdracht staat gecommit op `main` vóór de bouw. Een
 review zonder bevindingen gaat direct naar `/finalize-changes`; na herstel volgt geen tweede
-review. Een spec past op één pagina, met doel en vereiste kwaliteit bovenaan en de koppen
+review. Een spec past op één pagina, met doel, vereiste kwaliteit en bij rekenwerk de methode met bron bovenaan en de koppen
 Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde invarianten en
 Acceptatietest eigenaar. De servercontroles draaien de verify-scripts uit Meetbare acceptatie, de proef
 alleen de Acceptatietest eigenaar: het script maakt de proefdata, de eigenaar opent en kijkt. Elk resultaat zegt
@@ -47,5 +47,5 @@ Kies de eenvoudigste passende bron. Gestructureerde data gaat vóór documenten.
 ## Lus van PromptManager
 
 De lus bouwt `.ai/features/<naam>/spec.md` of `.ai/bugfix/<naam>/report.md` op
-`delivery/run-<n>-<naam>`: bouw, servercontroles, review, acceptatie door Erwin, `scripts/release.sh`.
+`delivery/run-<n>-<naam>` tot en met `scripts/release.sh`.
 Een fout in PromptManager zelf wordt een bugfixrapport in de PromptManager-repository.
