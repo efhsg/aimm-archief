@@ -139,7 +139,7 @@ export function IdentitySearch({ security, setup, open = false, label = "", onSa
     setup?.autoStart?.();
     void establish();
   });
-  const shouldStart = Boolean(setup?.autoStart);
+  const shouldStart = Boolean(setup && (setup.autoStart || !security.esef_applicable));
   useEffect(() => {
     if (!shouldStart) return;
     const timer = window.setTimeout(() => autoStart(), 0);
@@ -198,6 +198,12 @@ export function IdentitySearch({ security, setup, open = false, label = "", onSa
       {form}{status}{results}
     </details>;
   }
+  if (!security.esef_applicable) return <>
+    {setup.heading(search.status === "error" ? "mislukt" : "bezig")}
+    {status}
+    {search.status === "error" && <button type="button" className="btn-primary"
+      onClick={() => void establish()}>Opnieuw proberen</button>}
+  </>;
   if (search.status === "establishing") return <>
     {setup.heading("bezig")}
     <SetupTask title="AIMM zoekt in het ESEF-register" busy>

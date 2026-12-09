@@ -12004,6 +12004,10 @@
               }
             ],
             "title": "Without Esef On"
+          },
+          "esef_applicable": {
+            "type": "boolean",
+            "title": "Esef Applicable"
           }
         },
         "type": "object",
@@ -12019,7 +12023,8 @@
           "isin",
           "share_class",
           "listings",
-          "without_esef_on"
+          "without_esef_on",
+          "esef_applicable"
         ],
         "title": "SecurityResponse"
       },

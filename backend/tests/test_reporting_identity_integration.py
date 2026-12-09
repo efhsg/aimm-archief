@@ -177,6 +177,7 @@ def test_establish_confirms_the_preselected_identity_and_listing(test_database_u
             amsterdam,
             replace(
                 brussels,
+                exchange="XLON",
                 provider_identifiers=(ProviderIdentifierInput("eodhd", "AD.BR", date(2026, 1, 1)),),
             ),
         ),
@@ -187,6 +188,7 @@ def test_establish_confirms_the_preselected_identity_and_listing(test_database_u
 
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "confirmed"
+    assert response.json()["security"]["esef_applicable"] is True
     assert len(fake.urls) == 3
     saved = use_cases.get_security(runtime.securities, security.id)
     identities = [
@@ -195,7 +197,7 @@ def test_establish_confirms_the_preselected_identity_and_listing(test_database_u
         for identifier in listing.provider_identifiers
         if identifier.provider == "esef"
     ]
-    assert identities == [("XBRU", AHOLD_LEI, _LEGAL_NAME)]
+    assert identities == [("XLON", AHOLD_LEI, _LEGAL_NAME)]
     assert saved.without_esef_on is None
     runtime.dispose()
 
@@ -253,16 +255,26 @@ def test_existing_identity_blocks_decision_without_register_request(
     runtime.dispose()
 
 
-def test_without_esef_records_date_without_register_request(test_database_url: str) -> None:
+@pytest.mark.parametrize(
+    ("route", "isin"), [("without-esef", AHOLD.isin), ("establish", "US0378331005")]
+)
+def test_without_esef_records_date_without_register_request(
+    test_database_url: str, route: str, isin: str
+) -> None:
     fake = FakeServices()
     runtime, client = _setup(test_database_url, fake)
-    security = use_cases.create_security(runtime.securities, AHOLD)
+    security = use_cases.create_security(runtime.securities, replace(AHOLD, isin=isin))
 
-    response = client.post(f"{_reporting_path(security)}/without-esef", headers=_HEADERS)
+    response = client.post(f"{_reporting_path(security)}/{route}", headers=_HEADERS)
 
     assert response.status_code == 200, response.text
+    body = response.json()
+    if route == "establish":
+        assert body["status"] == "without_esef"
+        body = body["security"]
+        assert body["esef_applicable"] is False
     today = datetime.now(UTC).date()
-    assert response.json()["without_esef_on"] == today.isoformat()
+    assert body["without_esef_on"] == today.isoformat()
     assert not fake.urls
     saved = use_cases.get_security(runtime.securities, security.id)
     assert saved.without_esef_on == today

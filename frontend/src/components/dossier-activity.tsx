@@ -212,11 +212,14 @@ export function ActivityCard({ data, failure, refresh, company, setup, securityI
   }, [running]);
   const first = taken[0];
   const attention = first?.status === "mislukt" || first?.status === "bezig" ? first.status : null;
-  const newest = taken.map((taak) => ({ taak, tijd: taak.geeindigd ?? taak.gestart }))
+  // Inrichten toont de import zelf. Na afloop telt die wel mee voor het laatste tijdstip.
+  const completedImport = setup && !company?.running
+    ? data?.taken.find((taak) => taak.soort === IMPORT && taak.status === "klaar") : undefined;
+  const newest = (completedImport ? [...taken, completedImport] : taken)
+    .map((taak) => ({ taak, tijd: taak.geeindigd ?? taak.gestart }))
     .filter((entry) => entry.tijd != null).sort((a, b) => Date.parse(b.tijd!) - Date.parse(a.tijd!))[0];
   const incomplete = taken.filter((taak) => taak.status === "onvolledig");
   const summary = attention && first ? first.soort : [
-    "Niets bezig, niets mislukt",
     ...incomplete.map((taak) => `${taak.soort} onvolledig`),
     data?.snapshot_verouderd ? "nieuwe gegevens na het laatste snapshot"
       : incomplete.length === 0 && newest?.tijd ? `laatste: ${newest.taak.soort}, ${formatTime(newest.tijd)}` : null,

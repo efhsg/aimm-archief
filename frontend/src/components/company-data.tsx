@@ -75,10 +75,8 @@ export function withoutEsef(security: Security): boolean {
   return security.without_esef_on !== null && reportingIdentity(security) === null;
 }
 
-export const EEA = new Set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO".split(" "));
-
 export function esefNotApplicable(security: Security): boolean {
-  return withoutEsef(security) && !EEA.has(security.isin?.slice(0, 2) ?? "");
+  return withoutEsef(security) && !security.esef_applicable;
 }
 
 const NAME: Record<Part, string> = {

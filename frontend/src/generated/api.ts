@@ -3872,6 +3872,8 @@ export interface components {
             listings: components["schemas"]["Listing"][];
             /** Without Esef On */
             without_esef_on: string | null;
+            /** Esef Applicable */
+            esef_applicable: boolean;
         };
         /**
          * SecuritySearchResponse

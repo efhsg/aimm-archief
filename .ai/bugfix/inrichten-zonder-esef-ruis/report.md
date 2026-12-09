@@ -74,3 +74,20 @@ zin "niets".
 
 - Bestaande dossiers met "zonder ESEF" krijgen geen nieuwe datum; alleen de weergave volgt de API.
 - Een niet-EER-onderneming met een notering op een EU-beurs (zeldzaam): ESEF via "Toch zoeken in Gegevens".
+
+## Reparatie
+
+- **Oorzaak.** `establish_reporting_identity` zocht vóór de landregel in beeld kwam. Inrichten behandelde elke
+  uitkomst `without_esef` als onvolledig. De rustige teksten stonden vast in de schermonderdelen.
+- **Wijziging.** Securities bepaalt `esef_applicable` op basis van het ISIN en geeft het resultaat via de
+  securityrespons door. `establish` gebruikt buiten de EER direct de bestaande opslagroute voor `without_esef`.
+  Inrichten slaat dan de zoekweergave over, toont de opgeslagen uitkomst als `klaar` en houdt de link naar Gegevens.
+  Bij een ontbrekende EODHD-identifier blokkeert de melding de importstap zodra deze aan de beurt is.
+  Te doen blijft zichtbaar bij punten, laden of leesfouten. Activiteit telt een afgeronde import mee voor het laatste
+  tijdstip tijdens Inrichten, waar de importrij zelf staat.
+- **Proef.** De bestaande integratiegevallen eisen `without_esef` met opgeslagen datum en nul bronrequests voor het
+  Apple-ISIN en bevestiging via het register voor een Nederlands ISIN met een doelnotering op XLON. De browserproef
+  houdt het antwoord voor de ADR vast en controleert de weergave tijdens en na het vaststellen, ook zonder
+  EODHD-identifier. Het Apple-script gebruikt nu `establish` en controleert `without_esef`.
+- **Controles.** Ruff, mypy, ESLint, TypeScript, de importgrenzen, de OpenAPI-driftcontrole en de scriptsyntaxis
+  zijn gecontroleerd. De gedragstests zijn in deze stap niet uitgevoerd.

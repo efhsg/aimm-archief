@@ -168,11 +168,6 @@ function WaitNote({ wait, securityId }: { wait: RowWait; securityId: string }) {
       : <a href="#documenten">Naar Documenten</a>}</p>;
 }
 
-// De bestaande zin over volledigheid; ook Te doen in het overzicht gebruikt hem.
-function completenessNote(unusable: number, total: number): string {
-  return `Dat zegt niets over volledigheid: ${unusable} van ${total} combinaties hebben nog geen bruikbare waarde.`;
-}
-
 // Wat dit onderdeel aan Te doen doorgeeft: combinaties waarvoor Evidence `attention` zet, en
 // een ontbrekende ESEF-identifier (de rapportage-identiteit) volgens de API. `coverage` zijn
 // de combinaties van boekjaren voor Dekking.
@@ -189,7 +184,7 @@ function report(confirmation: Confirmation): PartReport {
       status: "ontbreekt", reason: "Geen ESEF-identifier: deze bron ontbreekt in de bevestiging." });
   }
   const total = confirmation.rows.length;
-  const unusable = confirmation.rows.filter((row) => !row.usable).length;
+  const count = confirmation.rows.filter((row) => row.usable).length;
   const attention = confirmation.rows.filter((row) => row.attention !== null).length;
   const coverage: CoverageFacts = {
     years: confirmation.calendar.filter((period) => period.kind === "boekjaar")
@@ -199,8 +194,7 @@ function report(confirmation: Confirmation): PartReport {
       usable: row.usable, choiceNeeded: row.choice_needed,
     }] : []),
   };
-  return { points, coverage, usable: { count: total - unusable, total, attention,
-    note: total > 0 ? completenessNote(unusable, total) : null } };
+  return { points, coverage, usable: { count, total, attention } };
 }
 
 function checkLine(check: FilingCheck): string {

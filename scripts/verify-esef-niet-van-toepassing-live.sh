@@ -48,8 +48,8 @@ security = call("POST", body={
                                             "valid_from": "2020-01-01"}]}],
 })
 base = "/" + security["id"]
-saved = call("POST", base + "/reporting-identity/without-esef")
-assert saved["without_esef_on"], saved
+outcome = call("POST", base + "/reporting-identity/establish")
+assert outcome["status"] == "without_esef" and outcome["security"]["without_esef_on"], outcome
 for dataset in ("eod", "div", "splits", "fundamentals"):
     status = call("POST", base + "/imports/eodhd/" + dataset)
     assert status["last_success"] and not status["last_failure"], (dataset, status)
@@ -73,6 +73,8 @@ apple=$(sed -n 's/^Apple \([0-9a-f-]*\)$/\1/p' "$out")
 [ -n "$apple" ] || fail "Apple-ID ontbreekt"
 if [ -n "$acceptatie" ]; then
     must dc up -d --wait web
+    say "Open Apple in Overzicht: $origin/aandelen/$apple"
+    say "Rapportage-identiteit staat op ‘klaar’. Zonder punten is er geen kaart Te doen. Activiteit toont de laatste taak met tijdstip."
     say "Open Apple in Bedrijfsdata: $origin/aandelen/$apple#bedrijfsdata"
     say "ESEF staat op ‘niet van toepassing’ zonder knop. De statusregel noemt ESEF niet."
     say "Open Bevestiging: $origin/aandelen/$apple#bevestiging"

@@ -398,15 +398,18 @@ def establish_reporting_identity(
 ) -> tuple[Literal["confirmed", "without_esef"], Security] | ReportingIdentitySearch:
     security = get_security(open_securities, security_id)
     Securities.require_no_reporting_identity(security, source.provider)
-    result = _search_reporting_identity(security, source, security.company_name, now)
-    preselected, listing_id = result.search.preselected, result.preselected_listing_id
     today = now.date()
+    if not Securities.esef_applicable(security.isin):
+        return "without_esef", mark_without_esef(open_securities, source, security_id, today=today)
+
+    result = _search_reporting_identity(security, source, security.company_name, now)
+    if not any(
+        candidate.isin_linked and candidate.has_reports for candidate in result.search.candidates
+    ):
+        return "without_esef", mark_without_esef(open_securities, source, security_id, today=today)
+
+    preselected, listing_id = result.search.preselected, result.preselected_listing_id
     with open_securities() as securities:
-        if not any(
-            candidate.isin_linked and candidate.has_reports
-            for candidate in result.search.candidates
-        ):
-            return "without_esef", securities.mark_without_esef(security_id, source.provider, today)
         # Bevestigen kan intussen in een andere transactie zijn uitgevoerd.
         securities.lock_without_reporting_identity(security_id, source.provider)
         if preselected is not None and listing_id is not None:

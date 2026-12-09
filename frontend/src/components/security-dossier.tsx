@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { CompanyData, IMPORT_PARTS, source, withoutEsef, type ImportRequest } from "@/components/company-data";
 import {
-  DossierOverview, DossierTabs, SETUP_HREF, partOf, useLatestSnapshot,
+  DossierOverview, DossierTabs, partOf, useLatestSnapshot,
   type LatestSnapshot, type Part, type PartReport, type Reports,
 } from "@/components/dossier-overview";
 import { ACTIVITY_HREF, ActivityCard, ActivityStatus, activityBusy, activityOverview, formatMarketValue, useActivityRead } from "@/components/dossier-activity";
@@ -115,7 +115,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     if (active === "bevestiging") setConfirmationVisit((value) => value + 1);
   }
   // Na een wissel via een link in een onderdeel: focus op dat onderdeel, tabbladrij in beeld.
-  const [focus, setFocus] = useState<{ target: Part | "activiteit" | "setup-heading" } | null>(null);
+  const [focus, setFocus] = useState<{ target: Part | "activiteit" } | null>(null);
   const [activityVisit, setActivityVisit] = useState(0);
   const tabs = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -137,7 +137,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
   useEffect(() => {
     if (!focus) return;
     const target = document.getElementById(focus.target);
-    if (focus.target === "activiteit" || focus.target === "setup-heading") target?.scrollIntoView({ block: "start" });
+    if (focus.target === "activiteit") target?.scrollIntoView({ block: "start" });
     else tabs.current?.scrollIntoView({ block: "start" });
     target?.focus({ preventScroll: true });
   }, [focus]);
@@ -219,8 +219,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     if (href === ACTIVITY_HREF) {
       setActivityVisit((value) => value + 1);
       setFocus({ target: "activiteit" });
-    } else if (href === SETUP_HREF) setFocus({ target: "setup-heading" });
-    else if (inPart && part !== active) setFocus({ target: part });
+    } else if (inPart && part !== active) setFocus({ target: part });
   }
   function retry() {
     setState((current) => current.status === "ready"
@@ -301,7 +300,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
           onIdentity={(saved) => {
             setSetupStart(false);
             setState({ status: "ready", security: saved });
-            startImport(IMPORT_PARTS, withoutEsef(saved), true);
+            if (source(saved, "eodhd") !== null) startImport(IMPORT_PARTS, withoutEsef(saved), true);
           }}
           onImport={startImport} />}
         market={<MarketCards key={`market-${security.id}`} security={security} revision={dataRevision} onLocked={lock}

@@ -171,6 +171,7 @@ from aimm.evidence.contracts import (
     WebSourceRefusedError,
     WebSourceUnavailableError,
 )
+from aimm.securities.api import Securities
 from aimm.securities.contracts import (
     SECURITY_NAME_MAX_LENGTH,
     CompanyHasOtherSecurityError,
@@ -223,10 +224,13 @@ class SecurityResponse(BaseModel):
     share_class: str | None
     listings: tuple[Listing, ...]
     without_esef_on: date | None
+    esef_applicable: bool
 
     @classmethod
     def from_contract(cls, security: Security) -> SecurityResponse:
-        return cls.model_validate(asdict(security))
+        return cls.model_validate(
+            {**asdict(security), "esef_applicable": Securities.esef_applicable(security.isin)}
+        )
 
 
 class ProviderIdentifierRequest(BaseModel):

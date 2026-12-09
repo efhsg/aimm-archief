@@ -221,6 +221,7 @@ function parseSecurity(value: unknown): Security {
     typeof value.is_fictitious === "boolean" &&
     typeof value.company_id === "string" &&
     typeof value.company_name === "string" &&
+    typeof value.esef_applicable === "boolean" &&
     isNullableString(value.isin) &&
     isNullableString(value.share_class) &&
     Array.isArray(value.listings) && value.listings.length > 0
@@ -229,7 +230,7 @@ function parseSecurity(value: unknown): Security {
     return { id, name, symbol, exchange, currency, is_fictitious,
       company_id: value.company_id, company_name: value.company_name,
       isin: value.isin, share_class: value.share_class, without_esef_on: nullableText(value.without_esef_on ?? null),
-      listings: value.listings.map(parseListing),
+      esef_applicable: value.esef_applicable, listings: value.listings.map(parseListing),
     };
   }
   throw new ApiError("invalid-response", "De API gaf een onverwacht antwoord.");
