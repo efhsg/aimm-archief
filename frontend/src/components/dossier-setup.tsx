@@ -163,6 +163,8 @@ function SetupSteps({ all, current, facts, security, identity, onImport }: {
 }) {
   const incomplete = facts?.parts.some((part) => part.state === "mislukt");
   const listing = security.listings.find((item) => item.id === source(security, "eodhd")?.listingId);
+  const importAfterIdentity = <>Start vanzelf na stap 1 · EODHD{listing && <> voor <span className="mono">{listing.symbol}</span> {listing.exchange}</>}
+    {!withoutEsef(security) && " en het ESEF-register"}.</>;
   const importSources = <>
     {listing && <p className="muted">Koersen, dividenden, splitsingen en fundamentals komen van EODHD, voor de
       notering <span className="mono">{listing.symbol}</span> {listing.exchange}.</p>}
@@ -183,7 +185,13 @@ function SetupSteps({ all, current, facts, security, identity, onImport }: {
         const heading = (status: string | null) => <p className="setup-title" id={`setup-step-${index + 1}`} tabIndex={-1}>
           <strong>{step.title}</strong>{status && <Badge>{status}</Badge>}
         </p>;
-        if (index < current) {
+        // Bedrijfsdata kan al importeren terwijl de rapportage-identiteit nog openstaat.
+        if (step.target === "bedrijfsdata" && facts?.running) {
+          text = now ? null : importAfterIdentity;
+          badge = "bezig";
+          body = <SetupTask title={`AIMM importeert ${facts.parts.filter((part) => part.state === "klaar").length} van ${facts.parts.length} onderdelen`}
+            busy startedAt={facts.startedAt}><ImportProgress facts={facts} /></SetupTask>;
+        } else if (index < current) {
           text = step.doneText;
           badge = step.incomplete || (index === 1 && incomplete) ? "onvolledig" : "klaar";
           if (index === 1 && facts) {
@@ -199,14 +207,11 @@ function SetupSteps({ all, current, facts, security, identity, onImport }: {
           body = identity(heading);
         } else if (now && index === 1 && facts) {
           text = null;
-          body = facts.running
-            ? <SetupTask title={`AIMM importeert ${facts.parts.filter((part) => part.state === "klaar").length} van ${facts.parts.length} onderdelen`}
-              busy startedAt={facts.startedAt}><ImportProgress facts={facts} /></SetupTask>
-            : <>{importSources}
-              {facts.keyMissing && <p className="muted">De EODHD-sleutel ontbreekt in de API.</p>}
-              <button type="button" className="btn-primary" onClick={() => onImport()}>Bedrijfsdata importeren</button>
-            </>;
-          badge = facts.running ? "bezig" : "nu";
+          body = <>{importSources}
+            {facts.keyMissing && <p className="muted">De EODHD-sleutel ontbreekt in de API.</p>}
+            <button type="button" className="btn-primary" onClick={() => onImport()}>Bedrijfsdata importeren</button>
+          </>;
+          badge = "nu";
         } else if (now) {
           text = step.nowText;
           badge = "nu";
@@ -216,8 +221,7 @@ function SetupSteps({ all, current, facts, security, identity, onImport }: {
           text = "Kan al: een snapshot mag onvolledig zijn.";
           link = <a href={`#${step.target}`}>Naar {NAMES[step.target]}</a>;
         } else if (index === 1 && current === 0) {
-          text = <>Start vanzelf na stap 1 · EODHD{listing && <> voor <span className="mono">{listing.symbol}</span> {listing.exchange}</>}
-            {!withoutEsef(security) && " en het ESEF-register"}.</>;
+          text = importAfterIdentity;
         } else text = `Wacht op stap ${index}.`;
         const state = index < current ? "done" : now ? "now" : "later";
         return (

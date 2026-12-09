@@ -54,6 +54,7 @@ export type PartReport = {
   points: TodoPoint[]; failed?: boolean; loading?: boolean;
   usable?: { count: number; total: number; attention: number; note: string | null };
   data?: CompanyFacts; coverage?: CoverageFacts;
+  refreshPoint?: TodoPoint;
   latest?: { id: string; title: string; updated_at: string } | null;
 };
 export type Reports = Partial<Record<Part, PartReport>>;
@@ -425,7 +426,11 @@ function Todo({ reports, setup, stalePoint, setupParts }: {
     .map((part) => ({ name: label(part), see: label(part), state: sourceState(reports[part]) }));
   const ready = sources.every((source) => source.state === "ready");
   const points = allPoints(reports).filter((point) => !setupParts.includes(point.part));
+  const company = reports.bedrijfsdata;
+  const refreshPoint = setup && sourceState(company) === "ready" ? company?.refreshPoint : undefined;
+  const availablePoints = [stalePoint, refreshPoint].filter((point) => point != null);
   if (stalePoint) points.unshift(stalePoint);
+  if (refreshPoint) points.push(refreshPoint);
   const note = setupParts.includes("bevestiging") ? null : reports.bevestiging?.usable?.note;
   const displayPoints = (items: TodoPoint[]) => <ul className="rows" aria-label="Punten">
     {items.map((point, index) => {
@@ -444,7 +449,7 @@ function Todo({ reports, setup, stalePoint, setupParts }: {
       <div className="card-h"><h3 id="todo-heading">Te doen</h3>
         {(ready || stalePoint) && points.length > 0 && <span className="nav-count">{points.length}<span className="visually-hidden"> punten</span></span>}</div>
       {setup && <div className="card-b"><p>Voor het inrichten van dit aandeel ga je naar <a href={SETUP_HREF}>Inrichten</a>.</p></div>}
-      {!ready && stalePoint && displayPoints([stalePoint])}
+      {!ready && availablePoints.length > 0 && displayPoints(availablePoints)}
       <SourceGate card="Te doen" sources={sources} loading="Te doen laden…">
         {() => points.length === 0 ? (!setup && <div className="card-b"><p>Niets vraagt nu een handeling.{note && <> {note}</>}</p></div>) : <>
           {displayPoints(points)}

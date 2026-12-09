@@ -355,18 +355,34 @@ async function listingChoice(page) {
   const releaseDividend = Promise.withResolvers();
   const releaseFundamentals = Promise.withResolvers();
   const releaseEsef = Promise.withResolvers();
+  const releaseManualPrice = Promise.withResolvers();
   const published = new Set();
   const period = { kind: "boekjaar", label: "2025", start: "2025-01-01", end: "2025-12-31" };
   const splitError = "Splitsingen tijdelijk niet beschikbaar.";
   let splitFailed = false;
+  let microsoftDividendExpired = false;
+  let microsoftSplitFailed = false;
   let microsoftSnapshot = null;
   let dossier = security(securityId, company);
   let choiceRound = 0;
   const notice = "Meer dan één kandidaat heeft beide controles; kies zelf.";
-  const status = (dataset, id) => ({
-    listing_id: id, dataset, freshness: "missing", current_until: null,
-    last_success: null, last_failure: null, stored_from: null, stored_until: null,
-  });
+  const status = (dataset, id) => {
+    const stored = id === microsoftId && microsoftDividendExpired;
+    const failed = stored && dataset === "splits" && microsoftSplitFailed;
+    const expired = stored && dataset === "div";
+    const record = stored ? {
+      id: `${id}-${dataset}`, provider: "eodhd", listing_id: id, provider_code: "MSFT.US",
+      dataset, endpoint: dataset, endpoint_version: null, parameters: {}, period_from: null, period_to: null,
+      fetched_at: now, http_status: failed ? 503 : 200, request_count: 1, outcome: failed ? "failed" : "published",
+      error: failed ? splitError : null, delivery_id: null, content_hash: null, fact_count: 0,
+      normalization_version: 1,
+    } : null;
+    return {
+      listing_id: id, dataset, freshness: !record || failed ? "missing" : expired ? "stale" : "current",
+      current_until: !record || failed ? null : expired ? now : today,
+      last_success: failed ? null : record, last_failure: failed ? record : null, stored_from: null, stored_until: null,
+    };
+  };
   await page.context().route("**/api/v1/**", async (route) => {
     const request = route.request();
     const { pathname: path, searchParams } = new URL(request.url());
@@ -505,6 +521,7 @@ async function listingChoice(page) {
         return route.fulfill({ status: 409, json: { detail: "Er loopt al een import" } });
       }
       ownImports.push(part);
+      if (id === securityId && choiceRound === 1 && part === "eod") await releaseManualPrice.promise;
       if (firstImport && part === "eod") await releaseFirstImport.promise;
       if (firstImport && part === "div") await releaseDividend.promise;
       if (firstImport && part === "fundamentals") await releaseFundamentals.promise;
@@ -542,6 +559,9 @@ async function listingChoice(page) {
       return route.fulfill({ json: [{ ...period, candidate: null }] });
     }
     if (path === `${path0}/report-searches/latest`) return route.fulfill({ json: null });
+    if (path === `${path0}/documents` && id === microsoftId && microsoftSplitFailed) {
+      return route.fulfill({ status: 503, headers: { "X-Request-ID": "fixture" }, json: { detail: "Documenten tijdelijk niet beschikbaar." } });
+    }
     if (path === `${path0}/snapshots` && id === microsoftId && microsoftSnapshot) {
       return route.fulfill({ json: [microsoftSnapshot] });
     }
@@ -772,6 +792,28 @@ async function listingChoice(page) {
   await expect(identityPoint).toHaveCount(0);
   expect(establishments).toHaveLength(2);
   expect(imports).toEqual([]);
+  const tabs = main.getByRole("navigation", { name: "Onderdelen van het dossier" });
+  await tabs.getByRole("link", { name: /^Bedrijfsdata/ }).click();
+  const manualData = main.getByRole("region", { name: "Bedrijfsdata", exact: true });
+  try {
+    await manualData.getByRole("row", { name: /^Koersen/ }).getByRole("button", { name: "Importeren", exact: true }).click();
+    await expect.poll(() => imports, timeout).toEqual(["eod"]);
+    await tabs.getByRole("link", { name: "Overzicht" }).click();
+    await expect(setup.locator('[aria-current="step"]')).toContainText("Rapportage-identiteit bevestigen");
+    const importStep = step(2).locator("..");
+    await expect(step(2)).toContainText("bezig");
+    const progress = importStep.getByRole("list", { name: "Voortgang van de import" });
+    await expect(progress.getByRole("listitem").filter({ hasText: "Koersen" })).toContainText("bezig");
+    await expect(importStep.getByRole("status").locator("time[datetime]")).toContainText(/^gestart /);
+    await activityButton.click();
+    await expect(activityCard.getByText("Bedrijfsdata importeren", { exact: true })).toHaveCount(0);
+    await expect(main.getByRole("list", { name: "Voortgang van de import" })).toHaveCount(1);
+    await expect(start).toBeVisible();
+  } finally {
+    releaseManualPrice.resolve();
+  }
+  await expect(step(2)).not.toContainText("bezig", timeout);
+  imports.length = 0;
   await start.click();
   await expect(setup.getByRole("alert")).toHaveText("De rapportagebron is niet bereikbaar; probeer het later opnieuw.", timeout);
   await expect(step(1)).toContainText("mislukt");
@@ -852,12 +894,29 @@ async function listingChoice(page) {
     await expect(market.getByText("ontbreekt", { exact: true })).toHaveCount(0);
     console.log("GESLAAGD ASML en Microsoft: Microsoft wacht tijdens ASML ESEF en importeert daarna automatisch zonder ESEF");
 
+    microsoftDividendExpired = true;
+    const microsoftTodo = secondPage.getByRole("region", { name: "Te doen" });
+    const refresh = microsoftTodo.getByRole("listitem").filter({ hasText: "Verouderd: Dividenden." });
+    await secondPage.goto(`${base}/aandelen/${microsoftId}`);
+    await expect(microsoftSetup.locator("#setup-step-2")).toContainText("klaar", timeout);
+    await expect(refresh.getByRole("link", { name: "Naar Bedrijfsdata" })).toBeVisible(timeout);
+    await expect(microsoftTodo.getByRole("link", { name: "Inrichten", exact: true })).toBeVisible();
+    microsoftSplitFailed = true;
+    await secondPage.reload();
+    await expect(microsoftSetup.locator("#setup-step-2")).toContainText("onvolledig", timeout);
+    await expect(microsoftSetup.getByRole("button", { name: "Splitsingen opnieuw proberen" })).toBeVisible();
+    await expect(microsoftTodo.getByText("Te doen is onbekend: Documenten is niet geladen; zie Documenten.")).toBeVisible(timeout);
+    await expect(refresh).toBeVisible(timeout);
+    await expect(microsoftTodo.getByText(/Ontbreekt: Splitsingen/)).toHaveCount(0);
+
+    microsoftSplitFailed = false;
     microsoftSnapshot = { id: microsoftId, reference_date: today, catalog_version: 1, outcome: "onvolledig",
       deviations: 0, recorded_at: now, values: [], source_rule: null, calculation_currency: null, completeness: [] };
     await secondPage.goto(`${base}/aandelen/${microsoftId}`);
     await expect(secondPage.getByRole("table", { name: "Kerncijfers" })).toBeVisible(timeout);
     await expect(microsoftSetup).toHaveCount(0);
     await expect(secondPage.getByText("Nog geen dividenden geïmporteerd.")).toBeVisible(timeout);
+    await expect(refresh).toBeVisible(timeout);
     await expect(secondPage.getByRole("region", { name: "Dekking van de gegevens" })).toBeVisible();
     const microsoftActivity = secondPage.getByRole("region", { name: "Activiteit", exact: true });
     await microsoftActivity.getByRole("button", { name: /^Activiteit/ }).click();

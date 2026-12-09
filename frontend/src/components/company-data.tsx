@@ -163,12 +163,11 @@ function statusText(rows: Record<Part, Row | null>): string {
   return [missing && `Ontbreekt: ${missing}.`, stale && `Verouderd: ${stale}.`].filter(Boolean).join(" ");
 }
 
-// Zonder EODHD-identifier alleen dat punt. Anders eerst de rapportage-identiteit,
-// daarna één punt voor alle datasets die niet actueel zijn.
-function points(local: Local, security: Security, eodhd: string | null, sourceListing: string | null): TodoPoint[] {
+// Zonder EODHD-identifier alleen dat punt. Anders ook de rapportage-identiteit en de datasets.
+function tasks(local: Local, security: Security, eodhd: string | null, sourceListing: string | null): Pick<PartReport, "points" | "refreshPoint"> {
   if (eodhd === null) {
-    return [{ key: "gegevens|eodhd", part: "gegevens", mono: false, what: "EODHD-identifier",
-      status: "ontbreekt", reason: "Alleen vast te leggen bij het aanmaken van een aandeel.", link: false }];
+    return { points: [{ key: "gegevens|eodhd", part: "gegevens", mono: false, what: "EODHD-identifier",
+      status: "ontbreekt", reason: "Alleen vast te leggen bij het aanmaken van een aandeel.", link: false }] };
   }
   const todo: TodoPoint[] = [];
   const skipEsef = withoutEsef(security);
@@ -179,21 +178,27 @@ function points(local: Local, security: Security, eodhd: string | null, sourceLi
         : "Kies in Inrichten de onderneming of ga verder zonder ESEF." });
   }
   const open = local.datasets.filter((d) => d.dataset !== "sec" && d.listing_id === sourceListing && d.freshness !== "current");
-  if (open.length === 0) return todo;
+  const allDatasets = datasetPoint(open, local.available);
+  if (allDatasets) todo.push(allDatasets);
+  // Een verlopen dataset heeft al een geslaagde import en blijft ook tijdens Inrichten een taak.
+  return { points: todo, refreshPoint: datasetPoint(open.filter((d) => d.freshness === "stale"), local.available) };
+}
+
+function datasetPoint(open: DatasetStatus[], available: boolean): TodoPoint | undefined {
+  if (open.length === 0) return;
   const names = (freshness: DatasetStatus["freshness"]) =>
     [...new Set(open.filter((d) => d.freshness === freshness).map((d) => NAME[d.dataset]))];
   const missing = names("missing");
   const stale = names("stale");
   const failure = open.flatMap((d) => d.last_failure ? [d.last_failure] : [])
     .sort((a, b) => b.fetched_at.localeCompare(a.fetched_at))[0];
-  const reason = !local.available ? "De EODHD-sleutel ontbreekt in de API." : [
+  const reason = !available ? "De EODHD-sleutel ontbreekt in de API." : [
     missing.length > 0 ? `Ontbreekt: ${missing.join(", ")}.` : "",
     stale.length > 0 ? `Verouderd: ${stale.join(", ")}.` : "",
     failure?.error ? `Laatste fout: ${failure.error}` : "",
   ].filter(Boolean).join(" ");
-  todo.push({ key: "bedrijfsdata|datasets", part: "bedrijfsdata", mono: false, what: "Bedrijfsdata",
-    status: missing.length > 0 ? "ontbreekt" : "verouderd", reason });
-  return todo;
+  return { key: "bedrijfsdata|datasets", part: "bedrijfsdata", mono: false, what: "Bedrijfsdata",
+    status: missing.length > 0 ? "ontbreekt" : "verouderd", reason };
 }
 
 // De opgeslagen stand van één onderdeel: klaar na een geslaagde poging, mislukt als de laatste
@@ -355,7 +360,7 @@ export function CompanyData({ security, rente, onLocked, onReport, onChanged, on
     } else if (local) {
       // Te doen wacht tijdens een (her)lezing op de actuele stand; Inrichten toont tijdens een
       // import de uitkomsten van deze sessie (zie DossierSetup).
-      callbacks.current.onReport?.({ points: points(local, security, eodhd, eodhdListing),
+      callbacks.current.onReport?.({ ...tasks(local, security, eodhd, eodhdListing),
         data: facts(local, skipEsef, eodhdListing, results, busy, waitingForData, progress), loading: reading === "reading" });
     }
     // Nog niets gelezen (ook na opnieuw monteren): een eerder doorgegeven stand geldt niet.
