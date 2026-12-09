@@ -97,3 +97,16 @@ vervallen begrippen zowel de actieve als de ingetrokken waarneming terug. De her
 `test_runopslag.py` gebruikte een vaste rekenversie 16 bij een test van de uitvoervorm. De proef
 gebruikt de actuele rekenversie en controleert nog steeds de curve zonder eindmultiple en de
 detectie van een afwijkend ankerbedrag. Beide testbestanden slagen samen met 12 tests.
+
+De rij voor een vervallen begrip liet opgeslagen bronkeuzes weg. Daardoor kon
+Documenten een keuze als tegenhouder tonen terwijl Bevestiging het intrekblok voor die
+keuze niet kon openen. Het overzicht groepeert opgeslagen keuzes bij hun begrip en
+periode, ook als daar geen waarneming meer bij staat. De laatste niet-ingetrokken keuze
+wordt als vervallen getoond en eerdere keuzes staan in Geschiedenis. Documenten kan zo
+elke niet-ingetrokken keuze terugvinden op haar ID. Nieuwe snapshots blijven deze keuzes
+overslaan.
+
+De regressieproef in `test_bevestiging.py` liep voor beide begrippen vast op de ontbrekende
+keuze of rij. De proef controleert nu de keuze-ID's en intrekstatus in de bevestigingsrespons,
+met en zonder opgeslagen waarneming, en verifieert dat geen van de keuzes in een nieuw
+snapshot komt. De 31 gerichte tests voor Bevestiging, bronselectie en snapshots slaagden.
