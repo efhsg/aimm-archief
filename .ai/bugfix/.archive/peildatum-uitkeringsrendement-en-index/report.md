@@ -3,8 +3,8 @@
 **Status:** open
 **Methode met bron:** Aandeelhoudersrendement (`dividend/P0 + (inkoop − uitgifte)/beurswaarde`) en impliciete marktvergelijking gebruiken de laatst gepubliceerde jaaruitkeringen en actuele marktrente op of vóór de koersdatum, zonder kunstmatige blokkade door een tijdsverschil van één dag tussen snapshotdatum en laatste slotkoers (CFA Institute, *Equity Asset Valuation*, *Shareholder Yield*; `CLAUDE.md:16-17`).
 **Doel:** Verhelp de onterechte datumblokkade voor bewezen uitkeringscomponenten en indexvergelijking. Apple (`AAPL`) en Ahold (`AD`) zijn proefgevallen.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) en [codestandaard](../../../.claude/rules/coding-standards.md); bestaande mechanismen hergebruiken (`SnapshotInvoer.zoek` in `analytics/_run_input.py`, `start` in `application/marktgegevens.py`, `_brongebonden`/`_beurswaarde` in `analytics/decision.py`, `vergelijk_index` in `analytics/returns.py`); geen nieuwe poort, geen nieuwe brondatum; geen UI-wijziging.
-**Vastgelegd:** 9 december 2026, uit [Audit fundament (AF-11)](../../../artifacts/audit-fundament/2026-12-09/verslag.md), [Controle Apple ronde 3 (M1)](../../../artifacts/controle/AAPL-2026-12-08/verslag-ronde3.md) en [Specreview indexvergelijking-peildatum (R1)](../../../artifacts/spec-review/indexvergelijking-peildatum/review_1/review.md).
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) en [codestandaard](../../../../.claude/rules/coding-standards.md); bestaande mechanismen hergebruiken (`SnapshotInvoer.zoek` in `analytics/_run_input.py`, `start` in `application/marktgegevens.py`, `_brongebonden`/`_beurswaarde` in `analytics/decision.py`, `vergelijk_index` in `analytics/returns.py`); geen nieuwe poort, geen nieuwe brondatum; geen UI-wijziging.
+**Vastgelegd:** 9 december 2026, uit [Audit fundament (AF-11)](../../../../artifacts/audit-fundament/2026-12-09/verslag.md), [Controle Apple ronde 3 (M1)](../../../../artifacts/controle/AAPL-2026-12-08/verslag-ronde3.md) en [Specreview indexvergelijking-peildatum (R1)](../../../../artifacts/spec-review/indexvergelijking-peildatum/review_1/review.md).
 
 ## Symptoom
 
@@ -252,3 +252,63 @@ post met de geleverde aandelen en hun koers. Beide regels kunnen dus niet tegeli
 **Uitgevoerd in deze ronde:** ruff, mypy, lint-imports, `bash -n` op de ketenproef,
 `verify-select.sh --check` en 532 geselecteerde unit-tests slagen. De integratietests en
 de ketenproef heb ik hier niet gedraaid.
+
+<!-- promptmanager-loop-run-trace run=417 -->
+### Runspoor looprun #417
+
+Dit runspoor vat het opgeslagen bewijs van looprun #417 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 417
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-417-peildatum-uitkeringsrendement-en-index` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `6d1ebf65bd74`, spec `a918cddf80f5`
+
+#### Release
+
+- Releasecommit: `7c27e66b218d`
+- Mergecommit: `8ea9dfa4f68a`
+- Gedeployde commit: `8ea9dfa4f68a`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #7686 (basis `67515c340026`): `tests/test_bevestiging_http_integration.py`, `tests/test_herstel.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`
+- Opdracht `sh scripts/check.sh 67515c3400260e6b25684aac6c002c7cebc924cd`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6d1ebf65bd74`, spec `a918cddf80f5`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `6d1ebf65bd74`, spec `a918cddf80f5`
+- Eerdere controlerondes: 3
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 4, gecontroleerde versie inhoud `3a6a542fe799`, spec `a918cddf80f5`, bevindingen: 4
+  - hoog: Na Nieuwe analyse blijft Apples dividend bij P0 op 7 december 2026 onbruikbaar, doordat de SEC-normalisatie geen 'betaald\_dividend' uit de 10-K van 3 november doorgeeft en '\_with\_availability' de EODHD-dividendpost ongedateerd laat, terwijl de tijdig gepubliceerde 10-K het dividend moet kunnen stav…
+  - hoog: De Ahold-ketenproef haalt de dividendtoets voor 2025 niet, doordat ESEF geen 'aandelen\_uitstaand' mapt en '\_with\_availability' zowel EODHD-standen als documentbevestigingen ongedateerd laat, waardoor '\_uitkeringsdag' bij een tijdig bewezen jaarultimoaandelenstand alsnog geen datum aan het dividend …
+  - hoog: De reparatie verzwakt de datumtoets voor bruto inkoop en uitgifte doordat zij beide de publicatiedatum van de netto-inkooppost geeft, waardoor invoer over Aholds boekjaar 2025 bruikbaar kan worden op basis van de gedocumenteerde netto-inkoop van € 1.008 mln terwijl het snapshot de tijdige beschikba…
+  - middel: De liveacceptatie controleert het ingestopte proefdividend van € 1,17 gedeeld door P0 en kan daardoor geen bruikbaar dividendrendement op basis van Aholds afgesloten boekjaar aantonen, waarvoor de toets het dividendbedrag en de bijbehorende aandelenstand uit het echte runsnapshot moet gebruiken.
+  - Tegelijk met de controles (item #7672): controles red in 142 s, review in 262 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `dccbc3aec783`, spec `a918cddf80f5`, bevindingen: 4
+  - hoog: De reparatie verzwakt de verplichte R1/R2-ketenproef met volledige proefinvoer doordat zij de controle op € 75 uitgifte, het berekende totaal en de weergave van dat totaal in het PDF-rapport vervangt door de verwachting dat het totaal onbruikbaar is of de controle mag vervallen.
+  - hoog: De reparatie laat bruto-inkoop altijd ongedateerd, ook voor Aholds boekjaar 2025, waarvoor het Q4-bericht op p. 6 € 1 miljard aan aankopen afzonderlijk vermeldt en het bewaarde snapshot de ESEF-vindplaats van de bruto aankooptag bevat, terwijl de opdracht tijdig en afzonderlijk bewezen componenten …
+  - hoog: De reparatie verklaart Aholds gerealiseerde dividend per aandeel over 2025 tijdig op basis van de ESEF-datum van het totale dividend van € 1,070 miljard, hoewel de gewone aannameprompt daarvoor deelt door 893 miljoen aandelen en het opgeslagen bronvoorbeeld voor die jaarultimostand alleen ongedatee…
+  - laag: Opnieuw rekenen op Apples bestaande snapshot van 8 december blijft het dividend weigeren doordat Nieuwe analyse het opgeslagen snapshot hergebruikt en alleen nieuw gemaakte snapshots de SEC-indieningsdatum krijgen, dus voeg onder Buiten deze opdracht toe dat nieuwe analyses op snapshots van vóór de…
+  - Tegelijk met de controles (item #7679): controles green in 98 s, review in 262 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `9907bc704ce0`, spec `a918cddf80f5`, bevindingen: 2
+  - hoog: De reparatie zet de R1/R2-controles terug, maar stap 13 van het bewaarde Ahold-acceptatielog breekt vóór de uitkeringsrun af op een geblokkeerde koopgrens, en een herberekening met de huidige code bevestigt het buffertekort van €242.756.138 in jaar 1 dat de proefinvoer ongemoeid laat, waardoor de v…
+  - hoog: De reparatie geeft Aholds uitgifte over 2025 de datum van de bruto-inkoop, waardoor een herberekening met de werkelijke snapshotherkomst de €75 miljoen aan geboekte aandelenbeloning inclusief belastingeffecten als bruikbare uitgifte accepteert en €933 miljoen netto-inkoop toont, terwijl uitgifte pa…
+  - Tegelijk met de controles (item #7686): controles green in 96 s, review in 254 s
+- Reviewronde 4: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `6d1ebf65bd74`, spec `a918cddf80f5`, bevindingen: 1
+  - hoog: De reparatie laat de volledige Ahold-proefinvoer van € 75 aan uitgifte altijd ongedateerd en laat de ketenproef vervolgens slagen met een ontbrekend totaal en zonder controle van het totaalpercentage op de PDF-voorpagina, terwijl de acceptatie deze R1/R2-controles behoudt en de proefuitgifte met af…
+  - Tegelijk met de controles (item #7693): controles green in 85 s, review in 141 s
+
+#### Acceptatieproeven
+
+- Versie `7c27e66b218d`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-09 22:22:19: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
