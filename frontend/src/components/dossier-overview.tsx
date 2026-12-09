@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 
 import type { CompanyFacts } from "@/components/dossier-setup";
-import { Badge, MARKS, MarkSign, SourceGate, formatDate, formatDateTime, formatPercent, formatMultiple, groupDigits, type Source } from "@/components/ui";
+import { Badge, LoadError, MARKS, MarkSign, SourceGate, formatDate, formatDateTime, formatPercent, formatMultiple, groupDigits, type Source } from "@/components/ui";
 import begrippen from "@/generated/begrippen.json";
 import {
   errorMessage,
@@ -25,6 +25,7 @@ export const PARTS = [
   { id: "gegevens", label: "Gegevens" },
 ] as const;
 export type Part = (typeof PARTS)[number]["id"];
+export const SETUP_HREF = "#overzicht/inrichten";
 
 // Het onderdeel bij een hash als `#bevestiging`, of null bij een lege of onbekende hash.
 export function partOf(hash: string): Part | null {
@@ -53,6 +54,8 @@ export type PartReport = {
   points: TodoPoint[]; failed?: boolean; loading?: boolean;
   usable?: { count: number; total: number; attention: number; note: string | null };
   data?: CompanyFacts; coverage?: CoverageFacts;
+  coverageError?: { message: string; onRetry: () => void };
+  refreshPoint?: TodoPoint;
   latest?: { id: string; title: string; updated_at: string } | null;
 };
 export type Reports = Partial<Record<Part, PartReport>>;
@@ -415,10 +418,8 @@ function sourceState(report: PartReport | undefined): Source["state"] {
 
 const PHONE_LIMIT = 3;
 
-// `primary`: het eerste punt krijgt de primaire knop; niet zolang Inrichten er staat, dat
-// heeft zelf de primaire knop.
-function Todo({ reports, primary, stalePoint, setupParts }: {
-  reports: Reports; primary: boolean; stalePoint: TodoPoint | null; setupParts: Part[];
+function Todo({ reports, setup, stalePoint, setupParts }: {
+  reports: Reports; setup: boolean; stalePoint: TodoPoint | null; setupParts: Part[];
 }) {
   const [all, setAll] = useState(false);
   const sources: Source[] = (["documenten", "bevestiging", "bedrijfsdata"] as const)
@@ -426,7 +427,11 @@ function Todo({ reports, primary, stalePoint, setupParts }: {
     .map((part) => ({ name: label(part), see: label(part), state: sourceState(reports[part]) }));
   const ready = sources.every((source) => source.state === "ready");
   const points = allPoints(reports).filter((point) => !setupParts.includes(point.part));
+  const company = reports.bedrijfsdata;
+  const refreshPoint = setup && sourceState(company) === "ready" ? company?.refreshPoint : undefined;
+  const availablePoints = [stalePoint, refreshPoint].filter((point) => point != null);
   if (stalePoint) points.unshift(stalePoint);
+  if (refreshPoint) points.push(refreshPoint);
   const note = setupParts.includes("bevestiging") ? null : reports.bevestiging?.usable?.note;
   const displayPoints = (items: TodoPoint[]) => <ul className="rows" aria-label="Punten">
     {items.map((point, index) => {
@@ -436,7 +441,7 @@ function Todo({ reports, primary, stalePoint, setupParts }: {
         <p><strong className={mono ? "mono" : undefined}>{text}</strong><Badge>{point.status}</Badge></p>
         <p className="muted">{point.reason}</p>
         {point.link !== false && <a href={point.href ?? `#${point.part}`}
-          className={primary && index === 0 ? "btn btn-primary" : "btn"}>{point.action ?? `Naar ${label(point.part)}`}</a>}
+          className={!setup && index === 0 ? "btn btn-primary" : "btn"}>{point.action ?? `Naar ${label(point.part)}`}</a>}
       </li>;
     })}
   </ul>;
@@ -444,9 +449,10 @@ function Todo({ reports, primary, stalePoint, setupParts }: {
     <section aria-labelledby="todo-heading" className={all ? "card todo all" : "card todo"}>
       <div className="card-h"><h3 id="todo-heading">Te doen</h3>
         {(ready || stalePoint) && points.length > 0 && <span className="nav-count">{points.length}<span className="visually-hidden"> punten</span></span>}</div>
-      {!ready && stalePoint && displayPoints([stalePoint])}
+      {setup && <div className="card-b"><p>Voor het inrichten van dit aandeel ga je naar <a href={SETUP_HREF}>Inrichten</a>.</p></div>}
+      {!ready && availablePoints.length > 0 && displayPoints(availablePoints)}
       <SourceGate card="Te doen" sources={sources} loading="Te doen laden…">
-        {() => points.length === 0 ? <div className="card-b"><p>Niets vraagt nu een handeling.{note && <> {note}</>}</p></div> : <>
+        {() => points.length === 0 ? (!setup && <div className="card-b"><p>Niets vraagt nu een handeling.{note && <> {note}</>}</p></div>) : <>
           {displayPoints(points)}
           {points.length > PHONE_LIMIT && (
             <button type="button" className="btn-sm more" aria-expanded={all} onClick={() => setAll((value) => !value)}>
@@ -490,17 +496,23 @@ function markFor(facts: CoverageFacts, concept: string, year: CoverageYear): Mar
   return cell?.choiceNeeded ? "choice" : "none";
 }
 
-function Coverage({ report }: { report: PartReport | undefined }) {
-  const state = sourceState(report);
+function Coverage({ report, hideEmpty, retainDuringRead }: {
+  report: PartReport | undefined; hideEmpty: boolean; retainDuringRead: boolean;
+}) {
+  // Bevestiging geeft ook bij een lopende of mislukte herlezing de laatst geladen dekking mee.
+  const state = retainDuringRead && report?.coverage ? "ready" : sourceState(report);
+  const failure = retainDuringRead ? report?.coverageError : undefined;
   const facts = state === "ready" ? report?.coverage ?? null : null;
   const years = facts ? [...facts.years].sort((a, b) => a.end.localeCompare(b.end)).slice(-5) : [];
   const grid = facts ? FIGURES.map((concept) => ({ concept, marks: years.map((year) => markFor(facts, concept, year)) })) : [];
   const total = grid.length * years.length;
   const usable = grid.reduce((count, row) => count + row.marks.filter((mark) => mark === "ok").length, 0);
+  if (hideEmpty && !grid.some((row) => row.marks.some((mark) => mark !== "none"))) return null;
   return (
     <section aria-labelledby="coverage-heading" className="card">
       <div className="card-h"><h3 id="coverage-heading">Dekking van de gegevens</h3>
         {total > 0 && <span className="muted">{usable} van {total} bruikbaar</span>}</div>
+      {failure && <LoadError onRetry={failure.onRetry}>Bevestiging opnieuw lezen mislukt. {failure.message}</LoadError>}
       <SourceGate card="Dekking" sources={[{ name: "Bevestiging", see: "Bevestiging", state }]} loading="Dekking laden…">
         {() => total === 0 ? <div className="card-b"><p className="muted">Importeer ESEF-rapportages of EODHD-fundamentals via <a href="#bedrijfsdata">Bedrijfsdata</a> om boekjaren te laden.</p></div> : <>
           <div className="table-box">
@@ -528,32 +540,29 @@ function Coverage({ report }: { report: PartReport | undefined }) {
   );
 }
 
-// Het overzicht voor de belegger: links het hoofdblok (Inrichten zolang er geen snapshot is,
-// anders Kerncijfers) met daaronder Koers en Dividend (`market`, ook zonder snapshot), rechts
-// Op een telefoon staat de rechterkolom vóór de hoofdkaarten.
+// Inrichten staat vooraan op een telefoon. Met een snapshot komt de rechterkolom eerst.
 export function DossierOverview({ snapshot, onRetry, reports, setup: setupCard, market, onOpenNote, activity, activityFirst, stalePoint, setupParts }: {
   snapshot: SnapshotState; onRetry: () => void; reports: Reports; setup: ReactNode;
   activity: ReactNode; activityFirst: boolean; stalePoint: TodoPoint | null; setupParts: Part[];
   market: ReactNode; onOpenNote: (id: string) => void;
 }) {
   const setup = snapshot.status === "none";
+  const awaitingFirstSnapshot = setup || snapshot.status === "loading";
   const cards = [
-    <Todo key="todo" reports={reports} primary={!setup} stalePoint={stalePoint} setupParts={setupParts} />,
+    <Todo key="todo" reports={reports} setup={setup} stalePoint={stalePoint} setupParts={setupParts} />,
     <LatestNoteCard key="note" report={reports.notities} onOpen={onOpenNote} />,
-    <Coverage key="coverage" report={reports.bevestiging} />,
+    <Coverage key="coverage" report={reports.bevestiging} hideEmpty={awaitingFirstSnapshot} retainDuringRead={setup} />,
   ];
-  return (
-    <section aria-label="Overzicht" className="overview">
-      <div className="overview-side">
-        {activityFirst ? [activity, ...cards] : [...cards, activity]}
-      </div>
-      <div className="overview-main">
-        {setup ? setupCard
-          : <KeyFigures state={snapshot} onRetry={onRetry} />}
-        {market}
-      </div>
-    </section>
-  );
+  const side = <div key="side" className="overview-side">
+    {activityFirst ? [activity, ...cards] : [...cards, activity]}
+  </div>;
+  const main = <div key="main" className="overview-main">
+    {setup ? setupCard : <KeyFigures state={snapshot} onRetry={onRetry} />}
+    {market}
+  </div>;
+  return <section aria-label="Overzicht" className={setup ? "overview overview-setup" : "overview"}>
+    {setup ? [main, side] : [side, main]}
+  </section>;
 }
 
 // De tabbladen van het dossier: links met de hash als adres; het actieve tabblad volgt

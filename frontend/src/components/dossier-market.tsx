@@ -13,52 +13,56 @@ import { errorMessage, getMarketSummary, isUnauthorized, type MarketSummary, typ
 type Listing = Security["listings"][number];
 type Prices = MarketSummary["prices"];
 type Dividends = MarketSummary["dividends"];
+type ReadResult = { status: "ready"; summary: MarketSummary } |
+  { status: "error"; message: string; summary: MarketSummary | null };
 // `none`: geen notering met een EODHD-identifier, dus niets te lezen.
-type Read = { status: "none" } | { status: "loading" } | { status: "error"; message: string } |
-  { status: "ready"; summary: MarketSummary };
+type Read = { status: "none" } | { status: "loading" } | ReadResult;
 
-// De laadregel: een stand geldt alleen voor de lezing (sleutel) waaruit ze komt. Een nieuwe
-// `revision` (een import in Bedrijfsdata) of Opnieuw proberen start een nieuwe lezing.
+// De actuele lezing volgt de revisie en herpoging. Voor Inrichten blijft ook de laatste
+// geslaagde lezing van dit aandeel en deze notering beschikbaar.
 function useMarketSummary(securityId: string, listingId: string | null, revision: number, onLocked: () => void) {
-  const [fetched, setFetched] = useState<{ key: string; state: Read } | null>(null);
+  const [fetched, setFetched] = useState<({ key: string; listingKey: string } & ReadResult) | null>(null);
   const [attempt, setAttempt] = useState(0);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
-  const key = `${securityId}|${listingId ?? ""}|${revision}|${attempt}`;
+  const listingKey = `${securityId}|${listingId ?? ""}`;
+  const key = `${listingKey}|${revision}|${attempt}`;
   useEffect(() => {
     if (listingId === null) return;
     const controller = new AbortController();
     getMarketSummary(securityId, listingId, controller.signal).then(
-      (summary) => { if (!controller.signal.aborted) setFetched({ key, state: { status: "ready", summary } }); },
+      (summary) => { if (!controller.signal.aborted) setFetched({ key, listingKey, status: "ready", summary }); },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(failure)) locked.current();
-        else setFetched({ key, state: { status: "error", message: errorMessage(failure) } });
+        else setFetched((previous) => ({
+          key, listingKey, status: "error", message: errorMessage(failure),
+          summary: previous?.listingKey === listingKey ? previous.summary : null,
+        }));
       },
     );
     return () => controller.abort();
-  }, [securityId, listingId, key]);
+  }, [securityId, listingId, listingKey, key]);
   let state: Read = { status: "loading" };
   if (listingId === null) state = { status: "none" };
-  else if (fetched?.key === key) state = fetched.state;
-  return { state, retry: () => setAttempt((value) => value + 1) };
+  else if (fetched?.key === key) state = fetched;
+  const lastSummary = fetched?.listingKey === listingKey ? fetched.summary : null;
+  return { state, lastSummary, retry: () => setAttempt((value) => value + 1) };
 }
 
 function NoData({ children }: { children: string }) {
   return <div className="card-b"><p>{children} <a href="#bedrijfsdata">Naar Bedrijfsdata</a></p></div>;
 }
 
-// Laden, onbekend en het foutblok, zoals Kerncijfers; daarna de inhoud van de kaart.
+// Bij bekende waarden blijft de inhoud staan en komt een leesfout erbij.
 function Gate({ card, name, state, onRetry, empty, children }: {
-  card: string; name: string; state: Read; onRetry: () => void; empty: string; children: (summary: MarketSummary) => ReactNode;
+  card: string; name: string; state: Read; onRetry: () => void; empty: string; children: ReactNode;
 }) {
   if (state.status === "none") return <NoData>{empty}</NoData>;
   const gate: Source = { name, see: "Bedrijfsdata",
     state: state.status === "error" ? "failed" : state.status === "loading" ? "loading" : "ready" };
   return <>
-    <SourceGate card={card} sources={[gate]} loading={`${card} laden…`}>
-      {() => state.status === "ready" ? children(state.summary) : null}
-    </SourceGate>
+    {children ?? <SourceGate card={card} sources={[gate]} loading={`${card} laden…`}>{() => null}</SourceGate>}
     {state.status === "error" && <div className="card-b"><div role="alert"><p>{state.message}</p>
       <button type="button" onClick={onRetry}>Opnieuw proberen</button></div></div>}
   </>;
@@ -199,33 +203,37 @@ function DividendContent({ dividends, oneCurrency }: { dividends: Dividends; one
 
 // Koers en Dividend naast elkaar (smal onder elkaar). `revision` wijzigt na een import in
 // Bedrijfsdata; de kaarten lezen dan opnieuw.
-export function MarketCards({ security, revision, onLocked }: {
-  security: Security; revision: number; onLocked: () => void;
+export function MarketCards({ security, revision, onLocked, setup, retainDuringRead }: {
+  security: Security; revision: number; onLocked: () => void; setup: boolean; retainDuringRead: boolean;
 }) {
   const eodhd = source(security, "eodhd");
   const listing: Listing | null = security.listings.find((item) => item.id === eodhd?.listingId) ?? null;
-  const { state, retry } = useMarketSummary(security.id, listing?.id ?? null, revision, onLocked);
-  const years = state.status === "ready" ? state.summary.dividends.years : [];
+  const { state, lastSummary, retry } = useMarketSummary(security.id, listing?.id ?? null, revision, onLocked);
+  const summary = state.status === "ready" ? state.summary : retainDuringRead ? lastSummary : null;
+  const years = summary?.dividends.years ?? [];
   const currencies = new Set(years.map((row) => row.currency));
   const currency = currencies.size === 1 ? [...currencies][0] ?? null : null;
+  const showPrice = !setup || Boolean(summary?.prices.last);
+  const showDividend = !setup || Boolean(summary?.dividends.latest) || years.length > 0;
+  if (!showPrice && !showDividend) return null;
   return (
     <div className="market">
-      <section aria-labelledby="price-heading" className="card">
+      {showPrice && <section aria-labelledby="price-heading" className="card">
         <div className="card-h"><h3 id="price-heading">Koers</h3>
           {listing && <span className="muted"><span className="mono">{listing.symbol}</span> {listing.exchange} ·{" "}
             {listing.currency}</span>}</div>
         <Gate card="Koers" name="de lokale koers" state={state} onRetry={retry} empty="Nog geen koersen geïmporteerd.">
-          {(summary) => <PriceContent prices={summary.prices} />}
+          {summary && <PriceContent prices={summary.prices} />}
         </Gate>
-      </section>
-      <section aria-labelledby="dividend-heading" className="card">
+      </section>}
+      {showDividend && <section aria-labelledby="dividend-heading" className="card">
         <div className="card-h"><h3 id="dividend-heading">Dividend</h3>
           {currency && <span className="muted">{currency} per aandeel</span>}</div>
         <Gate card="Dividend" name="het lokale dividend" state={state} onRetry={retry}
           empty="Nog geen dividenden geïmporteerd.">
-          {(summary) => <DividendContent dividends={summary.dividends} oneCurrency={currency !== null} />}
+          {summary && <DividendContent dividends={summary.dividends} oneCurrency={currency !== null} />}
         </Gate>
-      </section>
+      </section>}
     </div>
   );
 }
