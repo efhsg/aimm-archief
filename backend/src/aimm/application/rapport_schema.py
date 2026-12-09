@@ -1,9 +1,8 @@
 # ruff: noqa: RUF001 — Nederlandse typografie (maalteken, kastlijn) in rapportteksten
 """Vertaal de publieke contracten naar schema 8 van de rapportmodule (R2, Resultaat 3).
 
-Eén pad: `schema8`. Elke financiële waarde komt uit de opgeslagen run (rekenversie 5 of hoger) of
-uit het snapshot van de run; hier wordt niets nagerekend. Wel: weergaveafronding, teksten,
-toelichtingen bij ontbrekende inhoud, opgeslagen statussen met hun redenen en de bronregistratie.
+Eén pad: `schema8`. Financiële waarden komen uit de opgeslagen run (rekenversie 5 of hoger) of
+het snapshot. Analytics bepaalt de koersdrempels op weergaveprecisie uit de opgeslagen kasstromen.
 Een ontbrekend of ongeldig verplicht veld geeft ValueError met de oorzaak.
 """
 
@@ -13,10 +12,11 @@ import re
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import ROUND_FLOOR, ROUND_HALF_UP, Context, Decimal, InvalidOperation, localcontext
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
+from aimm.analytics.decision import koersdrempel
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
@@ -348,6 +348,7 @@ class _Context:
     irr: Maat
     koopgrens: Maat
     houdprijs: Maat
+    volgprijzen: dict[str, Decimal]
     positielimiet: Maat
     oordelen: dict[str, Data]
 
@@ -376,6 +377,24 @@ def _koersdatum(waarden: Document) -> date:
         return date(*(int(g) for g in getallen if g is not None))
     except ValueError:
         raise ValueError(f"peildatum in de run is geen geldige datum: {dag}") from None
+
+
+def _volgprijzen(gewogen: Document, waarden: Document, houdmaat: Json) -> dict[str, Decimal]:
+    p0 = _decimaal(waarden.get("p0"))
+    q = _decimaal(waarden.get("q"))
+    houdgrens = _decimaal(_object(houdmaat, "houdgrens").get("waarde"))
+    verkoop = _decimaal(_object(gewogen.get("verkoop"), "gewogen.verkoop").get("waarde"))
+    dividenden = tuple(
+        _decimaal(d) for d in _lijst(gewogen.get("dividenden"), "gewogen.dividenden")
+    )
+    if p0 is None or q is None or houdgrens is None or verkoop is None or None in dividenden:
+        raise ValueError("De koers, normen of gewogen kasstromen voor de volgdrempels ontbreken")
+    decimalen = max(2, len(format(p0, "f").partition(".")[2].rstrip("0")))
+    kasstromen = tuple(d for d in dividenden if d is not None)
+    return {
+        "koopgrens": koersdrempel(kasstromen, verkoop, q, decimalen),
+        "houdprijs": koersdrempel(kasstromen, verkoop, houdgrens, decimalen),
+    }
 
 
 def _context(invoer: Rapportinvoer) -> _Context:
@@ -427,6 +446,9 @@ def _context(invoer: Rapportinvoer) -> _Context:
         irr=maat(gewogen.get("irr"), "gewogen.irr"),
         koopgrens=maat(gewogen.get("koopgrens"), "gewogen.koopgrens"),
         houdprijs=maat(uitvoer.get("houdprijs"), "houdprijs"),
+        volgprijzen=_volgprijzen(gewogen, waarden, uitvoer.get("houdgrens"))
+        if zone is not None
+        else {},
         positielimiet=maat(uitvoer.get("positielimiet"), "positielimiet"),
         oordelen=oordelen,
     )
@@ -1461,37 +1483,23 @@ def _verkoopwaardering(
     }
 
 
-def _volggrenswaarde(ctx: _Context, veld: str) -> Decimal | None:
-    gegevens = (
-        _object(ctx.uitvoer.get("gewogen"), "gewogen") if veld == "koopgrens" else ctx.uitvoer
-    )
-    return _decimaal(_object(gegevens.get(veld), veld).get("waarde"))
-
-
 def _volgdrempel(ctx: _Context, veld: str) -> str:
-    grens = _volggrenswaarde(ctx, veld)
-    p0 = _decimaal(ctx.waarden.get("p0"))
-    if grens is None or p0 is None:
-        raise ValueError(f"{veld} of P0 ontbreekt in de run")
-    # Voor zowel 'op of onder' als 'boven' ligt de grens op de laatste toegelaten cent.
-    # Bij een koers met fracties van centen kunnen meer decimalen nodig zijn.
-    with localcontext(Context(prec=34)):
-        decimalen = 2
-        bedrag = grens.quantize(Decimal("0.01"), ROUND_FLOOR)
-        while bedrag < p0 <= grens:
-            decimalen += 1
-            bedrag = grens.quantize(Decimal(1).scaleb(-decimalen), ROUND_FLOOR)
-    return ctx.geld(bedrag, decimalen)
+    bedrag = ctx.volgprijzen[veld]
+    return ctx.geld(bedrag, len(format(bedrag, "f").partition(".")[2]))
 
 
 def _volggrenzen(ctx: _Context, zone: str | None) -> list[tuple[str, str, Maat, str, str]]:
     koop = ("koopgrens", "K(q)", ctx.koopgrens, "op of onder", "KOPEN")
     houd = ("houdprijs", "K(houdgrens)", ctx.houdprijs, "boven", "VERKOPEN")
-    if zone not in {"KOPEN", "VERKOPEN"}:
+    if zone is None:
         return [koop, houd]
-    koopprijs = _volggrenswaarde(ctx, "koopgrens")
-    gelijk = koopprijs is not None and koopprijs == _volggrenswaarde(ctx, "houdprijs")
+    koopprijs, houdprijs = ctx.volgprijzen["koopgrens"], ctx.volgprijzen["houdprijs"]
+    gelijk = koopprijs == houdprijs
+    if zone == "HOUDEN":
+        return [koop, houd] if koopprijs > 0 else [houd]
     if zone == "VERKOPEN":
+        if houdprijs == 0:
+            return []
         return [
             (
                 "houdprijs",
@@ -1521,6 +1529,8 @@ def _volgmoment(ctx: _Context, *, kort: bool = False) -> str:
     zone = _zonelabel(ctx.uitvoer.get("modelzone"))
     grenzen = _volggrenzen(ctx, zone)
     if zone is not None:
+        if not grenzen:
+            return kop + "\nGeen bereikbare koersdrempel op deze precisie."
         tekst = "; ".join(
             f"slotkoers {richting} {_volgdrempel(ctx, veld)} ({naam}) → {gevolg} (M)"
             if grens.bruikbaar

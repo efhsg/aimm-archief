@@ -5,12 +5,13 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from math import prod
 from typing import Literal, cast
 
 from aimm.analytics.contracts import GewogenUitvoer, Maat, Scenariouitvoer
 from aimm.analytics.projection import EEN, NUL, controle
+from aimm.analytics.returns import _irr
 from aimm.analytics.run_contracts import Document, Json
 from aimm.analytics.valuation import economische_pv
 
@@ -33,6 +34,36 @@ def meets_return(waarde: Decimal, norm: Decimal) -> bool:
     return (
         waarde >= norm or controle("rendementsnorm", norm, waarde, "fractie").status == "geslaagd"
     )
+
+
+def koersdrempel(
+    dividenden: tuple[Decimal, ...], verkoop: Decimal, norm: Decimal, decimalen: int
+) -> Decimal:
+    """Hoogste positieve koers op het koersraster die de A.10-norm haalt, of nul."""
+    if verkoop == NUL and not any(dividenden):
+        return NUL
+
+    def koers(stappen: int) -> Decimal:
+        return Decimal(f"{stappen}e-{decimalen}")
+
+    def haalt(stappen: int) -> bool:
+        return meets_return(_irr(koers(stappen), dividenden, verkoop), norm)
+
+    with localcontext(Context(prec=34)):
+        # De contante waarde is een zoekstart. De bestaande IRR-toets bepaalt de grens.
+        laag = int(economische_pv(dividenden, verkoop, norm).scaleb(decimalen))
+        hoog = laag + 1
+        if laag and not haalt(laag):
+            laag, hoog = 0, laag
+        while haalt(hoog):
+            laag, hoog = hoog, 2 * hoog
+        while hoog - laag > 1:
+            midden = (laag + hoog) // 2
+            if haalt(midden):
+                laag = midden
+            else:
+                hoog = midden
+    return koers(laag)
 
 
 def beslis(

@@ -2535,6 +2535,15 @@ PY
     [ "$oud_advies" != "$nieuw_advies" ] || fail "beide adviezen hebben datum $oud_advies"
 }
 
+controleer_rapportdrempels() {
+    pdftekst=$1
+    shift
+    {
+        cat "$scratch/volg-run.json"
+        cat "$pdftekst"
+    } | dc exec -T api python -c "$(cat "$scratch/volg-controle.py")" "$@"
+}
+
 stap_r2rapport() {
     begin "R2: rapport downloaden en per pagina toetsen"
     rapport_pdf "$security_id" "$r2_run" "$scratch/r2-rapport.pdf" || fail "rapport niet gedownload"
@@ -2543,36 +2552,76 @@ stap_r2rapport() {
         || fail "pdftotext faalde"
     must call_api "$security_id" analyse "$r2_run"
     cp "$out" "$scratch/r2-run.json"
-    cat >"$scratch/modeldrempels.py" <<'PY'
-from decimal import ROUND_FLOOR, Context, Decimal, localcontext
+    cat >"$scratch/volg-controle.py" <<'PY'
+import json, re, sys
+from decimal import Context, Decimal, localcontext
 
-def modeldrempels(zone, p0, koopgrens, houdprijs):
-    koop, houd, p0 = Decimal(koopgrens), Decimal(houdprijs), Decimal(p0)
-    assert zone in {"KOPEN", "HOUDEN", "VERKOPEN"}, zone
-    if zone == "KOPEN":
-        uitgangen = [("K(q)", "boven", koop, "VERKOPEN" if koop == houd else "HOUDEN")]
-    elif zone == "VERKOPEN":
-        uitgangen = [("K(houdgrens)", "op of onder", houd, "KOPEN" if koop == houd else "HOUDEN")]
-    else:
-        uitgangen = [("K(q)", "op of onder", koop, "KOPEN"), ("K(houdgrens)", "boven", houd, "VERKOPEN")]
-    resultaat = []
-    with localcontext(Context(prec=34)):
-        for naam, richting, grens, gevolg in uitgangen:
-            cent = Decimal("0.01")
-            koers = grens.quantize(cent, ROUND_FLOOR)
-            while richting == "boven" and koers < p0 <= grens:
-                cent /= 10
-                koers = grens.quantize(cent, ROUND_FLOOR)
-            assert (p0 <= koers if richting == "boven" else p0 > koers), (zone, p0, koers)
-            tekst = format(koers, ",f").replace(",", " ").replace(".", ",").replace(" ", ".")
-            resultaat.append((naam, richting, "€" + tekst, gevolg))
-    return resultaat
+from aimm.analytics.contracts import Maat
+from aimm.analytics.decision import meets_return
+from aimm.analytics.returns import horizonrendement
+
+run = json.loads(sys.stdin.readline(), parse_float=Decimal, parse_int=Decimal)
+invoer, uitvoer = run["invoer"], run["uitvoer"]
+p0, q, houd = (Decimal(invoer[veld]) for veld in ("p0", "q", "houdgrens"))
+precisie = max(2, len(format(p0, "f").partition(".")[2].rstrip("0")))
+zone = uitvoer["modelzone"]["waarde"]
+gewogen = uitvoer["gewogen"]
+dividenden = tuple(map(Decimal, gewogen["dividenden"]))
+verkoop = Maat(Decimal(gewogen["verkoop"]["waarde"]), "bruikbaar", ())
+paginas = [" ".join(p.split()) for p in sys.stdin.read().split("\f")[:-1]]
+paginas = [p for p in paginas if "Waar rust het advies op?" not in p and "Welke bron eerst?" not in p]
+verwacht = {
+    "KOPEN": [("K(q)", "boven")],
+    "HOUDEN": [("K(q)", "op of onder"), ("K(houdgrens)", "boven")],
+    "VERKOPEN": [("K(houdgrens)", "op of onder")],
+}[zone]
+naam = r"K\((?:q|houdgrens)\)"
+richting = r"op of onder|boven"
+bedrag = r"€([\d.]+,\d+)"
+gevolg = r"(KOPEN|HOUDEN|VERKOPEN) \(M\)"
+
+def rendement(koers):
+    return horizonrendement(koers, q, dividenden, verkoop)[0].irr.waarde
+
+def drempels(nr):
+    pagina = paginas[nr - 1]
+    if nr == 2:
+        blok = pagina.split("3 · Wat moet je volgen?", 1)[1]
+        gevonden = re.findall(rf"elke slotkoers slotkoers tegen ({naam}) \(M\) ({richting}) {bedrag} {gevolg}", blok)
+        assert blok.count("elke slotkoers") == len(gevonden), (nr, blok)
+        return gevonden
+    begin, einde = ("VOLGMOMENT · M ", "F feit · M model · O oordeel") if nr == 1 else ("Volgmoment M ", "Kwaliteit ")
+    _, aanwezig, rest = pagina.partition(begin)
+    blok, afgesloten, _ = rest.partition(einde)
+    assert aanwezig and afgesloten, ("Volgmoment-blok ontbreekt", nr)
+    gevonden = re.findall(rf"slotkoers ({richting}) {bedrag} \(({naam})\) → {gevolg}", blok)
+    assert blok.count("slotkoers ") == len(gevonden), (nr, blok)
+    return [(naam, richting, bedrag, gevolg) for richting, bedrag, naam, gevolg in gevonden]
+
+eerste = None
+with localcontext(Context(prec=34)):
+    for nr in map(int, sys.argv[1:]):
+        rijen = drempels(nr)
+        assert [(naam, richting) for naam, richting, _, _ in rijen] == verwacht, (nr, rijen)
+        for naam, richting, bedrag, gevolg in rijen:
+            assert len(bedrag.partition(",")[2]) == precisie, (nr, bedrag, precisie)
+            koers = Decimal(bedrag.replace(".", "").replace(",", "."))
+            stap = Decimal(1).scaleb(-precisie)
+            op_grens, erboven = rendement(koers), rendement(koers + stap)
+            norm = q if naam == "K(q)" else houd
+            assert meets_return(op_grens, norm) and not meets_return(erboven, norm), (nr, koers, norm)
+            assert (p0 <= koers if richting == "boven" else p0 > koers), (nr, p0, koers)
+            irr_dan = erboven if richting == "boven" else op_grens
+            zone_dan = "KOPEN" if meets_return(irr_dan, q) else "HOUDEN" if meets_return(irr_dan, houd) else "VERKOPEN"
+            assert gevolg == zone_dan, (nr, gevolg, zone_dan)
+        assert eerste is None or eerste == rijen, (nr, eerste, rijen)
+        eerste = rijen
+        print("MODELDREMPELS GETOETST", nr, rijen)
 PY
     cat >"$scratch/r2-controle.py" <<'PY'
 import json, re, sys
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
-from modeldrempels import modeldrempels
 paginas = open(sys.argv[1]).read().split("\f")[:-1]
 analyse = json.load(open(sys.argv[2]))
 snapshots = json.load(open(sys.argv[3]))
@@ -2632,12 +2681,6 @@ for marker, soort, bestand, positie, datum in (
 # van p. 1 naam, aannametekst en zone bij een nieuwe analyse; het Tesco-voorbehoud houdt
 # onder v10 dezelfde zone en staat dus niet als zoneomslag in de volgtabel.
 volgtabel = p2.split("3 · Wat moet je volgen?", 1)[1]
-drempels = modeldrempels(analyse["modelzone"]["waarde"], s["p0"], s["koopgrens"]["waarde"],
-                        analyse["houdprijs"]["waarde"])
-verwacht = [f"elke slotkoers slotkoers tegen {naam} (M) {richting} {grens} {gevolg} (M)"
-            for naam, richting, grens, gevolg in drempels]
-assert re.findall(r"elke slotkoers .*? \(M\).*? \(M\)", volgtabel) == verwacht, volgtabel
-print("VOLGTABEL GETOETST", verwacht)
 assert "Nog geen controlepunten: er is geen meetbare adviesdrempel vastgelegd." not in volgtabel, volgtabel
 # De zoneomslagen volgen uit de opgeslagen gevoeligheden (p. 1 toont ze niet meer); de
 # aannametekst is die van de bugfix rapport-gevoeligheden-argumenten.
@@ -2672,6 +2715,8 @@ PY
         "$scratch/r2-gevoeligheidteksten.json"
     expect "RAPPORT GETOETST"
     say "$(grep '^Later snapshot' "$out")"
+    run_document "$r2_run" "$scratch/volg-run.json"
+    must controleer_rapportdrempels "$scratch/r2-rapport.txt" 2
 }
 
 stap_koersbereik() {
@@ -3297,7 +3342,6 @@ PYKALENDER
     cat >"$scratch/voorpagina-controle.py" <<'PY'
 import base64, html, json, re, sys, zlib
 from decimal import ROUND_HALF_UP, Decimal
-from modeldrempels import modeldrempels
 pdfpad, pdftekst, runpad, naam, bboxpad, kalenderpad = sys.argv[1:]
 bbox = open(bboxpad).read()
 run = json.loads(open(runpad).read().strip(), parse_float=Decimal)
@@ -3370,19 +3414,6 @@ maanden = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt",
 kop = f"{periode}-bericht · uiterlijk {dag.day} {maanden[dag.month - 1]} {dag.year}"
 staat("VOLGMOMENT · M " + kop)
 staat("Volgmoment M " + kop, paginas[4], "p. 5")
-verwachte_drempels = [f"slotkoers {richting} {grens} ({naam}) → {gevolg} (M)"
-                      for naam, richting, grens, gevolg in modeldrempels(
-                          zone, run["p0"], run["koopgrens"]["waarde"], run["houdprijs"]["waarde"])]
-# De koersladder blijft beide grenzen tonen.
-for nr, begin, einde in ((1, "VOLGMOMENT · M ", "F feit · M model · O oordeel"),
-                          (5, "Volgmoment M ", "Kwaliteit ")):
-    _, gevonden, rest = paginas[nr - 1].partition(begin)
-    volgmoment, afgesloten, _ = rest.partition(einde)
-    assert gevonden and afgesloten, ("Volgmoment-blok ontbreekt", nr)
-    getoonde_drempels = re.findall(r"slotkoers .*? \(M\)", volgmoment)
-    assert sorted(getoonde_drempels) == sorted(verwachte_drempels), (
-        "Volgmoment-drempelset", nr, verwachte_drempels, getoonde_drempels)
-    print("VOLGMOMENT GETOETST", nr, getoonde_drempels)
 # Rendement, prijs en koersladder (#7–#15).
 if bruikbaar(run["irr"]):
     staat(pct(run["irr"]["waarde"]) + " p.j.")
@@ -3594,6 +3625,8 @@ PY
         "$scratch/voorpagina-run.json" "$naam" "$scratch/voorpagina-bbox.html" \
         "$scratch/volgmoment-kalender.json"
     expect "VOORPAGINA GETOETST"
+    run_document "$r2_run" "$scratch/volg-run.json"
+    must controleer_rapportdrempels "$scratch/voorpagina.txt" 1 2 5
     rapport_pdf "$security_id" "$ev_id" "$scratch/eindmultiple.pdf" || fail "EV/EBITDA-rapport niet gedownload"
     dc exec -T api pdftotext -f 1 -l 1 -raw - - <"$scratch/eindmultiple.pdf" >"$scratch/eindmultiple-p1.txt" \
         || fail "pdftotext eindmultiple faalde"

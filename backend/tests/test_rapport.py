@@ -9,7 +9,7 @@ import copy
 import re
 from dataclasses import replace
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from pathlib import Path
 from typing import Any, Literal, cast, get_args
 from uuid import uuid4
@@ -23,7 +23,9 @@ from test_eerste_analyse import (
 )
 
 from aimm.analytics._run_input import rekeninvoer
-from aimm.analytics.contracts import Voorbehoud
+from aimm.analytics.contracts import Maat, Voorbehoud
+from aimm.analytics.decision import meets_return
+from aimm.analytics.returns import horizonrendement
 from aimm.analytics.run_contracts import Document, Json
 from aimm.analytics.run_output import bereken_run
 from aimm.application import rapport, rapport_schema
@@ -81,48 +83,77 @@ def test_rapport_behoudt_verkoop_zonder_multiple(economisch: bool) -> None:
 
 
 @pytest.mark.parametrize(
-    ("verkoop", "p0", "houdgrens", "zone", "uitgangen"),
+    ("aannames", "zone", "uitgangen"),
     [
-        ("111", "100", ".05", "KOPEN", [("K(q)", "boven", "€100,90", "HOUDEN")]),
-        ("111", "100", ".10", "KOPEN", [("K(q)", "boven", "€100,90", "VERKOPEN")]),
-        ("110.004", "100.003", ".05", "KOPEN", [("K(q)", "boven", "€100,003", "HOUDEN")]),
+        ({"verkoop": "111"}, "KOPEN", [("K(q)", "boven", "€100,90", "HOUDEN")]),
         (
-            "105",
-            "100",
-            ".05",
+            {"verkoop": "111", "houdgrens": ".10"},
+            "KOPEN",
+            [("K(q)", "boven", "€100,90", "VERKOPEN")],
+        ),
+        pytest.param(
+            {"verkoop": "111", "q": ".10001", "houdgrens": ".10"},
+            "KOPEN",
+            [("K(q)", "boven", "€100,90", "VERKOPEN")],
+            id="afzonderlijke-normen-met-dezelfde-koersdrempel",
+        ),
+        (
+            {"verkoop": "110.004", "p0": "100.003"},
+            "KOPEN",
+            [("K(q)", "boven", "€100,003", "HOUDEN")],
+        ),
+        (
+            {"verkoop": "105"},
             "HOUDEN",
             [
                 ("K(q)", "op of onder", "€95,45", "KOPEN"),
                 ("K(houdgrens)", "boven", "€100,00", "VERKOPEN"),
             ],
         ),
-        (
-            ("109.99", "110.00", "110.00", "110.00"),
-            "100.00",
-            ".05",
+        pytest.param(
+            {"verkoop": ("109.99", "110.00", "110.00", "110.00"), "p0": "100.00"},
             "HOUDEN",
             [
                 ("K(q)", "op of onder", "€99,99", "KOPEN"),
                 ("K(houdgrens)", "boven", "€104,75", "VERKOPEN"),
             ],
+            id="7302-koopdrempel-vlak-onder-p0",
         ),
-        ("99", "100", ".05", "VERKOPEN", [("K(houdgrens)", "op of onder", "€94,28", "HOUDEN")]),
-        ("99", "100", ".10", "VERKOPEN", [("K(houdgrens)", "op of onder", "€90,00", "KOPEN")]),
+        pytest.param(
+            {"verkoop": "110.00", "p0": "100.00", "gewichten": (1, 1, 1, 10)},
+            "KOPEN",
+            [("K(q)", "boven", "€100,00", "HOUDEN")],
+            id="7317-irr-exact-op-q",
+        ),
+        pytest.param(
+            {"verkoop": "109.99999995", "p0": "100.00"},
+            "KOPEN",
+            [("K(q)", "boven", "€100,00", "HOUDEN")],
+            id="irr-net-onder-q-binnen-rekentolerantie",
+        ),
+        ({"verkoop": "99"}, "VERKOPEN", [("K(houdgrens)", "op of onder", "€94,28", "HOUDEN")]),
+        (
+            {"verkoop": "99.01", "q": ".10001", "houdgrens": ".10"},
+            "VERKOPEN",
+            [("K(houdgrens)", "op of onder", "€90,00", "KOPEN")],
+        ),
+        ({"verkoop": "0"}, "VERKOPEN", []),
     ],
 )
 def test_rapport_volgt_alleen_uitgangen_uit_modelzone(
-    verkoop: str | tuple[str, ...],
-    p0: str,
-    houdgrens: str,
+    aannames: dict[str, Any],
     zone: str,
     uitgangen: list[tuple[str, str, str, str]],
 ) -> None:
-    invoer = rapportinvoer(run_document(verkoop=verkoop, p0=p0, houdgrens=houdgrens))
+    invoer = rapportinvoer(run_document(**aannames))
     assert cast(Document, invoer.run.uitvoer["modelzone"])["waarde"] == zone
     data = schema8(invoer)
-    drempels = "; ".join(
-        f"slotkoers {richting} {grens} ({naam}) → {gevolg} (M)"
-        for naam, richting, grens, gevolg in uitgangen
+    drempels = (
+        "; ".join(
+            f"slotkoers {richting} {grens} ({naam}) → {gevolg} (M)"
+            for naam, richting, grens, gevolg in uitgangen
+        )
+        or "Geen bereikbare koersdrempel op deze precisie."
     )
     volgmoment = next(
         j["text"] for j in data["cover"]["judgments"] if j["label"] == "VOLGMOMENT · M"
@@ -139,6 +170,20 @@ def test_rapport_volgt_alleen_uitgangen_uit_modelzone(
         (f"slotkoers tegen {naam} (M)", f"{richting} {grens}", gevolg)
         for naam, richting, grens, gevolg in uitgangen
     ]
+    waarden = cast(dict[str, Decimal], invoer.run.opgeloste_invoer["waarden"])
+    gewogen = cast(Document, invoer.run.uitvoer["gewogen"])
+    dividenden = tuple(cast(list[Decimal], gewogen["dividenden"]))
+    verkoop = Maat(cast(Decimal, cast(Document, gewogen["verkoop"])["waarde"]), "bruikbaar", ())
+    with localcontext(Context(prec=34)):
+        for naam, richting, grens, _ in uitgangen:
+            koers = Decimal(grens.removeprefix("€").replace(".", "").replace(",", "."))
+            stap = Decimal(1).scaleb(-len(grens.partition(",")[2]))
+            assert waarden["p0"] > koers if richting == "op of onder" else waarden["p0"] <= koers
+            norm = waarden["q" if naam == "K(q)" else "houdgrens"]
+            op_grens = horizonrendement(koers, norm, dividenden, verkoop)[0].irr.waarde
+            boven_grens = horizonrendement(koers + stap, norm, dividenden, verkoop)[0].irr.waarde
+            assert op_grens is not None and meets_return(op_grens, norm)
+            assert boven_grens is not None and not meets_return(boven_grens, norm)
     assert render(data).startswith(b"%PDF-")
 
 

@@ -75,6 +75,7 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
     uitgifte: int = 0,
     q: str = ".10",
     p0: str = "100",
+    gewichten: tuple[int, ...] = (1, 1, 1, 1),
     lacunes: tuple[Voorbehoud, ...] = (),
     ebitda_nul: bool = False,
     verkoopmaatstaf: Literal["p_fcfe", "ev_ebitda"] | None = None,
@@ -117,7 +118,16 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
                 for s, bedrag in zip(basis.scenarios, bedragen, strict=True)
             ),
         )
-    invoer = replace(basis, p0=D(p0), q=D(q), beslissende_lacunes=lacunes)
+    invoer = replace(
+        basis,
+        p0=D(p0),
+        q=D(q),
+        beslissende_lacunes=lacunes,
+        scenarios=tuple(
+            replace(s, gewicht=D(gewicht))
+            for s, gewicht in zip(basis.scenarios, gewichten, strict=True)
+        ),
+    )
     uitgiftebron = _bron(uitgifte)
     gevoeligheid: Document = {
         "naam": "Hogere koopnorm",
