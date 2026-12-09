@@ -5,12 +5,12 @@
 1.136,8 mln): de gerealiseerde FCF is €12,05 in plaats van €10,91 mrd. ASML gebruikt de gemapte nettowinsttag niet,
 waardoor €9.609,4 mln uit EODHD (US GAAP) telt. IFRS geeft €10.213,0 mln. Een analyse op een nieuw snapshot gebruikt
 de getelde IFRS-waarden voor de kasbrug en de nettowinst ook voor de historische K/W.
-[Controle ASML, H2 en M1](../../../artifacts/controle/ASML-2026-12-08/verslag.md) (lokaal).
+[Controle ASML, H2 en M1](../../../../artifacts/controle/ASML-2026-12-08/verslag.md) (lokaal).
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en de
-[codestandaard](../../../.claude/rules/coding-standards.md). De codewijziging blijft bij de mappingtabel `IFRS_ESEF` in
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en de
+[codestandaard](../../../../.claude/rules/coding-standards.md). De codewijziging blijft bij de mappingtabel `IFRS_ESEF` in
 `evidence/normalization.py` en de normalisatieversie. Gebruik de bestaande combinaties (`som`, `aftrek`, eerste regel die
-een waarneming geeft). De bestaande [ESEF-bronregel](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+een waarneming geeft). De bestaande [ESEF-bronregel](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
 blijft gelden. Geen nieuwe bronregel, poort of begrip.
 
 ## Resultaat
