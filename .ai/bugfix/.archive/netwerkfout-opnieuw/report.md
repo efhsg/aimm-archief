@@ -2,9 +2,9 @@
 
 **Status:** open
 **Doel:** één netwerkhapering laat een import van EODHD, SEC of ESEF niet meer mislukken. Elk aandeel komt zonder
-handwerk tot de analyse ([automatisch tot analyse](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron));
+handwerk tot de analyse ([automatisch tot analyse](../../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron));
 de knop "opnieuw proberen" is alleen nog nodig bij een echte storing. GOOGL is proefgeval.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); permanent, generiek (elke bron) en robuust, licht:
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); permanent, generiek (elke bron) en robuust, licht:
 geen extra aanroep zolang de eerste slaagt. Bestaande mechanismen: de transportgrens van de adapters,
 `urllib_transport` (`evidence/adapters/eodhd.py`, ook gebruikt door ESEF) en `_sec_json` (`evidence/adapters/sec.py`,
 Company Facts en de rapportzoeker), en hun bestaande foutmeldingen. Geen nieuwe status, geen UI-wijziging.
@@ -110,3 +110,54 @@ vaste bytes. Nieuw: afgebroken 200 gevolgd door 200 → 2 (EODHD, SEC, ESEF); 50
 door 200 → 1 (alle drie); twee DNS-fouten bij de SEC-rapportzoeker → "SEC-index niet gelezen (URLError: gaierror)".
 Zonder deze herstelronde falen precies die zes gevallen (de 503-zaak bij SEC slaagde al); met de wijziging slagen
 alle 22. Ruff, mypy, lint-imports en de 482 geraakte unit-tests slagen; integratietests niet gedraaid.
+
+<!-- promptmanager-loop-run-trace run=420 -->
+### Runspoor looprun #420
+
+Dit runspoor vat het opgeslagen bewijs van looprun #420 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 420
+- Keten: `Bugfix`
+- Branch: `delivery/run-420-netwerkfout-opnieuw` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `cde6f9501327`, spec `58c0aae032b2`
+
+#### Release
+
+- Releasecommit: `658c5f5e7d93`
+- Mergecommit: `b0a6dcc74b76`
+- Gedeployde commit: `b0a6dcc74b76`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`, `sh scripts/verify-f2.6.sh`
+- Testdienst hergebruikt van item #7741 (basis `28136494f80a`): `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_bevestiging_http_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_herstel.py`, `tests/test_identity_integration.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_runopslag_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`
+- Opdracht `sh scripts/check.sh 28136494f80ae33b6be4fb389b39bafa97e608a1`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `cde6f9501327`, spec `58c0aae032b2`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_esef_import_integration.py tests/test_esef_leidend_integration.py tests/test_evidence_integration.py tests/test_import_http_integration.py t…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `cde6f9501327`, spec `58c0aae032b2`
+- Opdracht `sh scripts/verify-f2.6.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `cde6f9501327`, spec `58c0aae032b2`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `d39dab1e4552`, spec `58c0aae032b2`, bevindingen: 4
+  - hoog: Bij een HTTP 200 waarvan de verbinding vóór de opgegeven Content-Length sluit, gaf de echte HTTP-lezer de afgebroken JSON na één aanvraag door bij EODHD, SEC en ESEF, waardoor de import mislukt terwijl de vereiste tweede aanvraag een volledig antwoord kan opleveren.
+  - hoog: Een time-out tijdens het lezen van de foutbody van een al ontvangen HTTP 503 leidde in de proef tot een tweede aanvraag en registreerde het daaropvolgende antwoord als HTTP 200 met twee pogingen, terwijl EODHD en ESEF bij de eerste foutstatus moeten stoppen.
+  - middel: De 55 seconden gelden per socketbewerking, zodat bij twee EODHD-antwoorden die na 15 seconden headers sturen en daarna elk 55 seconden op de body vastlopen rond 142 seconden nodig zijn, zoals de geschaalde proef bevestigde, terwijl Inrichten na 120 seconden afbreekt zonder de leveranciersoorzaak te…
+  - middel: Na twee DNS-fouten gaf de SEC-rapportzoeker in de proef de ruwe tekst van de URLError door aan de zoekrun, terwijl de melding uitsluitend de foutsoort 'URLError: gaierror' moet bevatten.
+  - Tegelijk met de controles (item #7741): controles green in 105 s, review in 150 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `cde6f9501327`, spec `58c0aae032b2`, bevindingen: 1
+  - hoog: Bij twee EODHD-antwoorden die elk na 15 seconden HTTP 200-headers sturen en daarna vastlopen op de body, leverde de herhaling in de socketproef pas na 142,14 seconden de leveranciersoorzaak TimeoutError op, waardoor Inrichten na 120 seconden zonder die melding afbreekt, een regressie die de triageb…
+  - Tegelijk met de controles (item #7748): controles green in 90 s, review in 206 s
+
+#### Acceptatieproeven
+
+- Versie `658c5f5e7d93`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-09 23:23:50: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
