@@ -230,6 +230,33 @@ def test_herimport_publiceert_dezelfde_levering_met_de_nieuwe_normalisatieversie
     assert _read(runtime, ids) == [("25", "2025-12-28", Decimal(92352))]
 
 
+def test_snapshot_normaliseert_een_oudere_levering_opnieuw_zonder_request(
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # ASML 2025 (filing 23718): kortlopende contractverplichtingen, opgeslagen onder versie 10.
+    body = json.loads(revenue("32667300000", "2025-12-28"))
+    body["facts"]["contract"] = fact(
+        "CurrentContractLiabilities", "16006300000", "2025-12-29T00:00:00"
+    )
+    body["facts"]["contract"]["dimensions"]["entity"] = f"scheme:{LEI}"
+    fake = FakeRegister()
+    fake.add(register_filing("25", "2025-12-28"), json.dumps(body).encode())
+    ids = _security(runtime)
+    with monkeypatch.context() as old:
+        old.setattr("aimm.evidence.api.REPORT_NORMALIZATION_VERSION", 10)
+        _import(runtime, fake, ids[0])
+
+    made = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, ids[0], date(2026, 3, 31), _NOW
+    ).snapshot
+
+    assert [v.value for v in made.values if v.concept == "contractverplichtingen"] == [
+        Decimal(16006300000)
+    ]
+    assert fake.downloaded == 1
+    assert _rows(test_database_url)[:2] == (2, 1)
+
+
 def test_vervanging_mislukte_vervanging_en_verschuivend_bereik(
     runtime: Runtime, test_database_url: str
 ) -> None:

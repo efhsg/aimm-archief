@@ -426,6 +426,7 @@ ASML = {
     "netto_omzet": 32667300000,
 }
 KWARTAAL = date(2026, 9, 30)
+CONTRACTTAG = "ifrs-full:CurrentContractLiabilities"
 
 
 def _jaar(
@@ -439,7 +440,14 @@ def _jaar(
     )
     if contract is not None:
         waarden += (
-            SnapshotGetal("contractverplichtingen", None, EINDE, D(contract), "bedrag", {}),
+            SnapshotGetal(
+                "contractverplichtingen",
+                None,
+                EINDE,
+                D(contract),
+                "bedrag",
+                {"bronnen": [{"bron": "esef", "oorsprong": "23718", "vindplaats": CONTRACTTAG}]},
+            ),
         )
     if kwartaal:
         jaar = {v.begrip: v.waarde for v in waarden if v.datum == EINDE or v.periode}
@@ -542,3 +550,21 @@ def test_basis_j1_vraagt_minder_werkkapitaal_en_niets_bij_vlakke_omzet(kwartaal:
     # Basis J1 bij 10% groei: -41,1 mln met en +1.207,35 mln zonder contractverplichtingen.
     assert j1(16006300000, "0.1") < 0 < j1(None, "0.1")
     assert j1(16006300000, "0") == pytest.approx(0, abs=D("1e-6"))
+
+
+def test_automatische_boekjaaropening_houdt_datum_en_vindplaatsen_met_contractpost() -> None:
+    data = aannames()
+    cast(Document, data["opening"]).pop("werkkapitaal")
+
+    invoer, opgelost = los_op(data, _jaar(ASML, 16006300000), PROFIEL)
+
+    assert invoer.opening.werkkapitaal == D(-411000000)
+    posten = cast(list[str], cast(Document, opgelost["openingsdatum"])["posten"])
+    assert "opening.werkkapitaal" in posten
+    herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
+    assert herkomst["verwijzing"] == {"regel": CONTRACTREGEL, "datum": EINDE.isoformat()}
+    bronnen = cast(list[Document], herkomst["bronnen"])
+    assert {(b["bron"], b["vindplaats"]) for b in bronnen} == {
+        ("document", "; ".join(["Kasstroomoverzicht p. 10"] * 3)),
+        ("esef", CONTRACTTAG),
+    }

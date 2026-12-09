@@ -112,3 +112,33 @@ leveranciers zit. "Aanvullend bronbewijs voor overlap" staat buiten deze opdrach
 overlap altijd als onbeslist. Het geval "40 aantoonbaar inbegrepen" bij leveranciers 100 geeft
 dus aftrek 100, maar ook het voorbehoud "overlap onbekend". Een besliste overlap zonder
 voorbehoud vraagt eerst een bronsignaal voor die overlap.
+
+### Herstel R1-F1 en R1-F2
+
+**R1-F1 — oorzaak.** De regel is "na nieuw snapshot telt de kortlopende post" (Gewenst gedrag 5).
+Het leespad `_report_financials` las de waarnemingen onder de versie van de import. Voor een
+eerder geïmporteerde filing, zoals ASML 23718, was dat versie 10, zonder
+`contractverplichtingen`. Alleen een nieuwe import normaliseerde opnieuw.
+**Wijziging.** `make_snapshot` roept nu `_renormalize_reports` aan, net als `renormalize` bij
+fundamentals. Elke actuele ESEF-levering onder een oudere `REPORT_NORMALIZATION_VERSION` wordt
+opnieuw genormaliseerd uit de opgeslagen payload, zonder request. Dat geeft een importregel
+met dezelfde levering, ophaaltijd en hetzelfde bereik, zodat de selectie niet verschuift.
+Een ongeldige levering blijft staan. Bestaande snapshots blijven ongewijzigd.
+**Test.** `test_esef_import_integration.py::test_snapshot_normaliseert_een_oudere_levering_opnieuw_zonder_request`
+importeert onder versie 10 en maakt daarna een snapshot. Dat snapshot bevat €16.006,3 mln,
+zonder tweede download. Met de aanroep uitgeschakeld faalt de test (1 failed).
+
+**R1-F2 — oorzaak.** Een automatische opening behoudt datum en vindplaatsen (spec 33). Bij
+extra aftrek liet `_vul_opening_in` het werkkapitaal leeg voor de basislijn. Daardoor ontbraken
+`opening.werkkapitaal` in `openingsdatum.posten`, de verwijzing met datum en de bronnen.
+**Wijziging.** Op boekjaareinde vult `_vul_opening_in` nu zelf `start.werkkapitaal() − extra`.
+De verwijzing is `{regel: CONTRACTREGEL, datum}` en de bronnen zijn de drie posten plus de
+contractpost (`basislijn.contractpost`). Alleen bij een kwartaalopening met extra aftrek volgt
+het werkkapitaal de basislijn (`werkkapitaalratio × opening.omzet`). Dan neemt de herkomst ook
+`openingsdatum` over. Operationele leases en een eigen waarde van de agent blijven
+ongewijzigd.
+**Test.** `test_basislijn.py::test_automatische_boekjaaropening_houdt_datum_en_vindplaatsen_met_contractpost`.
+
+**Uitvoering.** `sh scripts/check.sh` slaagde (515 tests). De integratietests uit
+`sh scripts/verify-select.sh main` slaagden (112, exit 0). R1-F3 (niet blokkerend: het
+SEC-signaal zoekt alleen standen) is in deze stap niet aangepast.

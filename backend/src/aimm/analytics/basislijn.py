@@ -114,15 +114,27 @@ def _jaareinde(snapshot: SnapshotInvoer, begrip: str) -> Decimal | None:
     return items[0].waarde if len(items) == 1 else None
 
 
+def contractpost(snapshot: SnapshotInvoer) -> SnapshotGetal | None:
+    """De kortlopende contractverplichtingen op het laatste boekjaareinde, als die eenduidig
+    zijn."""
+    einde = snapshot.laatste_boekjaareinde
+    items = [
+        v
+        for v in _zoek(snapshot, "contractverplichtingen", "laatste_jaareinde")
+        if einde is not None and v.eenheid == "bedrag" and v.periode is None and v.datum == einde
+    ]
+    return items[0] if len(items) == 1 else None
+
+
 def extra_aftrek(snapshot: SnapshotInvoer) -> Decimal:
     """Het deel van de contractverplichtingen boven de schulden aan leveranciers op het laatste
     boekjaareinde: wat bij onbesliste overlap aantoonbaar afzonderlijk is; anders nul."""
-    contract = _jaareinde(snapshot, "contractverplichtingen")
+    contract = contractpost(snapshot)
     leveranciers = _jaareinde(snapshot, "schulden_aan_leveranciers")
-    if contract is None or leveranciers is None or contract <= leveranciers:
+    if contract is None or leveranciers is None or contract.waarde <= leveranciers:
         return Decimal(0)
     with localcontext(Context(prec=34)):
-        return contract - leveranciers
+        return contract.waarde - leveranciers
 
 
 def _getal(waarde: Json) -> Decimal | None:

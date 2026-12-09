@@ -3478,6 +3478,8 @@ class Evidence:
             renewed = self.renormalize(target, "fundamentals")
             if renewed is not None and renewed.outcome == "failed":
                 raise InvalidSnapshotError(f"EODHD-fundamentals: {renewed.error}")
+        if listings.esef is not None:
+            self._renormalize_reports(listings.esef, "esef")
         split_record = self._split_import(listings.eodhd)
         splits = self._import_facts(split_record).capital_actions
         snapshot_splits = _SnapshotSplits(splits, reference_date)
@@ -4935,6 +4937,36 @@ class Evidence:
             chosen = chosen[-_REPORT_YEARS:]
         imports = tuple(current[report.source_id] for report in chosen)
         return ReportsContent(imports, self._report_financials(imports))
+
+    def _renormalize_reports(self, listing_id: UUID, dataset: ReportDataset) -> None:
+        """Normaliseer de actuele levering van elke rapportage onder een oudere
+        `REPORT_NORMALIZATION_VERSION` opnieuw uit de opgeslagen payload, zonder request:
+        een importregel met dezelfde levering, ophaaltijd en hetzelfde bereik, zodat de
+        selectie niet verschuift. Een ongeldige levering blijft staan. In de transactie van
+        de aanroeper."""
+        records = self._store.report_imports(listing_id, dataset)
+        for record in _successful_reports(records).values():
+            if (
+                record.delivery_id is None
+                or (record.normalization_version or 0) >= REPORT_NORMALIZATION_VERSION
+            ):
+                continue
+            target = ImportTarget(listing_id, record.provider_code, "")
+            outcome, _, fact_count = self._publish_report(
+                target, record.report, dataset, record.delivery_id, None
+            )
+            if outcome == "failed":
+                continue
+            self._store.add_report_import(
+                replace(
+                    record,
+                    id=uuid4(),
+                    request_count=0,
+                    outcome=outcome,
+                    fact_count=fact_count,
+                    normalization_version=REPORT_NORMALIZATION_VERSION,
+                )
+            )
 
     def _report_financials(
         self, imports: Iterable[ReportImport]
