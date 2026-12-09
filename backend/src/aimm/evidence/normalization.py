@@ -590,7 +590,26 @@ _SEC_MAPPINGS = (
         "stand",
     ),
     TaxonomyMapping("betaalde_rente_buiten_cfo", (), "stroom"),
+    # Rentebaten zonder herwaardering of overig resultaat (AF-13).
+    TaxonomyMapping("rentebaten", ("InterestIncomeOther", "InvestmentIncomeInterest"), "stroom"),
 )
+
+# Bruto schuld inclusief leases op de 10-K-balans (AF-14): per post het subtotaal, anders beide
+# onderdelen. Een leasepost telt als nul als de 10-K geen tag met dat voorvoegsel heeft.
+_SEC_DEBT_PARTS = (
+    ("LongTermDebt", ("LongTermDebtCurrent", "LongTermDebtNoncurrent"), None),
+    (
+        "OperatingLeaseLiability",
+        ("OperatingLeaseLiabilityCurrent", "OperatingLeaseLiabilityNoncurrent"),
+        "OperatingLease",
+    ),
+    (
+        "FinanceLeaseLiability",
+        ("FinanceLeaseLiabilityCurrent", "FinanceLeaseLiabilityNoncurrent"),
+        "FinanceLease",
+    ),
+)
+_SEC_SHORT_DEBT = ("CommercialPaper", "ShortTermBorrowings")
 
 # Per begrip: welke tag bewijst aanwezigheid en waarom mag anders een nul worden opgenomen?
 _SEC_ZEROS: dict[str, tuple[Callable[[str], bool], str]] = {
@@ -798,11 +817,8 @@ def sec_financials(
     if eodhd_end is None or (filing := _sec_filing(filings, eodhd_end)) is None:
         return tuple(found)
     accession, facts, annual = filing
-    balance_accession, _, balance = _sec_filing(filings, eodhd_end, balance="vergelijkend") or (
-        None,
-        [],
-        [],
-    )
+    balance_filing = _sec_filing(filings, eodhd_end, balance="vergelijkend")
+    balance_accession, _, balance = balance_filing or (None, [], [])
     by_tag: dict[str, list[_SecFact]] = {}
     for fact in annual:
         by_tag.setdefault(fact.tag, []).append(fact)
@@ -859,7 +875,72 @@ def sec_financials(
                 report_id,
             )
         )
+    found.extend(_sec_debt_observation(balance_filing, year, currency))
     return tuple(found)
+
+
+def _sec_debt_observation(
+    filing: tuple[str, list[_SecFact], list[_SecFact]] | None,
+    year: FiscalPeriod,
+    currency: str | None,
+) -> tuple[FinancialObservation, ...]:
+    debt = None if filing is None else _sec_debt_total(filing, currency)
+    if filing is None or isinstance(debt, str) or debt is None:
+        return ()
+    amount, path = debt
+    return (
+        FinancialObservation(
+            "bruto_schuld_totaal",
+            "boekjaar",
+            year.end,
+            amount,
+            "bedrag",
+            currency,
+            path,
+            report_id=filing[0],
+        ),
+    )
+
+
+def sec_debt_notice(
+    filings: dict[tuple[date, str], list[_SecFact]], end: date, currency: str | None
+) -> str | None:
+    """Waarom de 10-K met de balans rond `end` geen bruto schuld inclusief leases geeft."""
+    filing = _sec_filing(filings, end, balance="vergelijkend")
+    debt = None if filing is None else _sec_debt_total(filing, currency)
+    if filing is None or not isinstance(debt, str):
+        return None
+    return f"10-K {filing[0]} geeft geen bruto schuld inclusief leases: {debt}; EODHD telt"
+
+
+def _sec_debt_total(
+    filing: tuple[str, list[_SecFact], list[_SecFact]], currency: str | None
+) -> tuple[Decimal, str] | str:
+    """Leningen plus leases op één balansdatum en in `currency`, met vindplaats; anders de
+    reden. Elke post telt één keer: het subtotaal, anders beide onderdelen."""
+    accession, facts, balance = filing
+    rows = [f for f in balance if f.unit == currency and f.value is not None]
+    if not rows:
+        return f"geen balansfeiten in {currency or 'onbekende valuta'}"
+    day = max(f.end for f in rows)
+    amounts = {f.tag: f.value for f in rows if f.end == day and f.value is not None}
+    tags = {f.tag for f in facts}
+    parts: list[tuple[str, Decimal]] = []
+    for total, pieces, lease in _SEC_DEBT_PARTS:
+        if total in amounts:
+            parts.append((f"us-gaap:{total}", amounts[total]))
+        elif all(piece in amounts for piece in pieces):
+            parts.extend((f"us-gaap:{piece}", amounts[piece]) for piece in pieces)
+        elif lease is not None and not any(tag.startswith(lease) for tag in tags):
+            parts.append((f"geen tag voor {lease} in de 10-K", Decimal(0)))
+        else:
+            return f"us-gaap:{total} of {' + '.join(pieces)} ontbreekt op {day}"
+    short = [(tag, amounts[tag]) for tag in _SEC_SHORT_DEBT if tag in amounts]
+    if len(short) == len(_SEC_SHORT_DEBT) and short[0][1] != short[1][1]:
+        return f"{' en '.join(_SEC_SHORT_DEBT)} zijn niet aantoonbaar afzonderlijk"
+    parts.extend((f"us-gaap:{tag}", amount) for tag, amount in short[:1])
+    shown = " + ".join(f"{name} {amount}" for name, amount in parts)
+    return sum((amount for _, amount in parts), Decimal(0)), f"10-K {accession} · {shown} · {day}"
 
 
 def _sec_balance_closes(fact: _SecFact, stocks: Mapping[str, list[_SecFact]]) -> bool:

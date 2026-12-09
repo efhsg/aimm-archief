@@ -6,7 +6,8 @@ from decimal import Decimal
 
 import pytest
 
-from aimm.evidence.contracts import FiscalPeriod
+from aimm.evidence.completeness import confirm
+from aimm.evidence.contracts import FinancialObservation, FiscalPeriod, SourceValue
 from aimm.evidence.normalization import sec_contract_signal, sec_filings, sec_financials
 
 PRETAX = (
@@ -264,3 +265,35 @@ def test_contractverplichtingen_eerst_contracttag_en_anders_alleen_een_bronsigna
 
     assert rows.get("contractverplichtingen") == expected
     assert sec_contract_signal(filings, YEAR.end) is signal
+
+
+@pytest.mark.parametrize("tag", ["InterestIncomeOther", "InterestIncomeOperating"])
+def test_rentebaten_uit_de_10k_tellen_naast_afwijkend_eodhd(tag: str) -> None:
+    """GOOGL 2025: 10-K-rentebaten 4,337 mrd, EODHD `interestIncome` 28,12 mrd (AF-13)."""
+    filings = sec_filings(companyfacts(**{tag: [fact(4_337_000_000, start="2025-01-01")]}))
+    sec = [
+        SourceValue("sec", "S1", row)
+        for row in sec_financials(filings, YEAR, YEAR.end, "USD")
+        if row.concept == "rentebaten"
+    ]
+    eodhd = SourceValue(
+        "eodhd",
+        "L1",
+        FinancialObservation(
+            "rentebaten", "boekjaar", YEAR.end, Decimal(28_120_000_000), "bedrag", "USD",
+            "L1 interestIncome", YEAR.start,
+        ),
+    )  # fmt: skip
+
+    result = confirm((YEAR,), [*sec, eodhd], currency="USD", calculation_source="EODHD")
+
+    (found,) = [c for c in result.confirmations if c.concept == "rentebaten"]
+    assert found.status == "leidend"
+    if tag == "InterestIncomeOperating":  # geen passende tag: EODHD telt
+        assert not sec and found.values == (eodhd,) and found.notice is None
+        return
+    assert found.values[0].source == "sec"
+    assert f"us-gaap:{tag}" in found.values[0].observation.source_path
+    assert found.notice == (
+        "EODHD wijkt af, informatief: boekjaar 28120000000 USD; SEC 4337000000 USD telt"
+    )

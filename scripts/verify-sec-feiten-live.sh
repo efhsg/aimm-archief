@@ -131,6 +131,28 @@ if "--acceptatie" in sys.argv:
     assert not attention, attention
     assert call("GET", googl + "/snapshots") == []
     print("GOOGL 2025-12-31 minderheidsbelangen", sec["value"], sec["source_path"], flush=True)
+
+    def check_sec_leads(name, base, concept, label, accession, expected):
+        """Bugfix eodhd-sec-schuld-en-rentebaten: naast EODHD telt de 10-K, tolerantie 0,5%."""
+        rows = call("GET", base + "/confirmation")["rows"]
+        (row,) = [r for r in rows if r["concept"] == concept and r["period_label"] == label]
+        sec = [v for v in row["values"] if v["source"] == "sec"]
+        eodhd = [v for v in row["values"] if v["source"] == "eodhd"]
+        assert sec and eodhd and row["usable"], row
+        assert row["status"] in ("leidend", "bevestigd") and row["values"][0] == sec[0], row
+        value = Decimal(sec[0]["value"])
+        assert sec[0]["currency"] == "USD", sec
+        assert abs(value - expected) <= Decimal("0.005") * expected, (value, expected)
+        assert sec[0]["source_path"].startswith("10-K " + accession), sec
+        if any(Decimal(v["value"]) != value for v in eodhd):
+            assert "; SEC " in (row["notice"] or ""), row
+        print(name, label, concept, value, sec[0]["source_path"], "|", row["notice"], flush=True)
+
+    check_sec_leads("GOOGL", googl, "rentebaten", "2025", "0001652044-26-000018", 4_337_000_000)
+    aapl = import_company("AAPL", "Apple Inc.", "US0378331005", "AAPL", without_esef=True)
+    check_sec_leads(
+        "AAPL", aapl, "bruto_schuld_totaal", "2026", "0000320193-26-000026", 94_479_000_000
+    )
 '
 
 source_commit start
@@ -151,9 +173,12 @@ fiserv=$(sed -n 's/^Fiserv \([0-9a-f-]*\)$/\1/p' "$out")
 if [ -n "$acceptatie" ]; then
     googl=$(sed -n 's/^GOOGL \([0-9a-f-]*\)$/\1/p' "$out")
     [ -n "$googl" ] || fail "GOOGL-ID ontbreekt"
+    aapl=$(sed -n 's/^AAPL \([0-9a-f-]*\)$/\1/p' "$out")
+    [ -n "$aapl" ] || fail "AAPL-ID ontbreekt"
     must dc up -d --wait web
     say "Fiserv: $origin/aandelen/$fiserv#bevestiging"
-    say "GOOGL: $origin/aandelen/$googl#overzicht"
+    say "GOOGL: $origin/aandelen/$googl#bevestiging"
+    say "AAPL: $origin/aandelen/$aapl#bevestiging"
     keep_project
 fi
 source_commit end

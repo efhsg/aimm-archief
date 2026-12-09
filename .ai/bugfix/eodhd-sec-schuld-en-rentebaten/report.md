@@ -43,3 +43,55 @@
 
 - Overige SEC-tags (omzet, EBIT, capex); volledige SEC-XBRL-migratie (opdracht 13).
 - Kwartaalschuld uit de 10-Q: de opening op een kwartaal blijft EODHD. Kosten boven baten: de leases zijn bij AAPL en GOOGL minder dan 0,5% van de EV, en `sec_filings` leest nu alleen 10-K's.
+
+## Reparatie
+
+**Oorzaak.** `_SEC_MAPPINGS` kende `rentebaten` en `bruto_schuld_totaal` niet, `_sec_values`
+liet een SEC-waarde vallen zodra EODHD voor hetzelfde begrip een jaarwaarde had, en
+`_confirmation` maakte van elk bronverschil zonder ESEF een conflict. EODHD bleef zo de enige
+bron, ook met `interestIncome` inclusief herwaardering (GOOGL) en een schuldtotaal zonder leases
+(AAPL 2026).
+
+**Wijziging.**
+- `evidence/normalization.py`: `rentebaten` (`stroom`) uit `InterestIncomeOther`, anders
+  `InvestmentIncomeInterest`. `bruto_schuld_totaal` uit de 10-K-balans (`_sec_debt_total`): op
+  één balansdatum en in de rekenvaluta `LongTermDebt` (anders `LongTermDebtCurrent` +
+  `LongTermDebtNoncurrent`), `CommercialPaper`/`ShortTermBorrowings` (beide getagd: alleen bij
+  gelijke waarde één keer, anders niet aantoonbaar afzonderlijk) en per leasesoort het subtotaal
+  of beide onderdelen. Een leasesoort zonder enige tag met dat voorvoegsel in de 10-K telt als
+  nul, met die reden in de vindplaats. Ontbreken leningen of een deel van een getagde leasesoort,
+  dan geen SEC-waarde; `sec_debt_notice` geeft dan de reden.
+- `evidence/contracts.py`: `SEC_PRECEDES_EODHD` voor beide begrippen; `SEC_NORMALIZATION_VERSION` 3.
+- `evidence/api.py`: `_sec_values` houdt de SEC-waarde voor deze begrippen naast EODHD; `_inputs`
+  zet de reden van een ontbrekende 10-K-som als melding op de bevestiging (`with_notices`), met
+  "…; EODHD telt".
+- `evidence/completeness.py`: zonder ESEF telt voor deze begrippen de SEC-waarde als alleen
+  EODHD afwijkt: `leidend` (of `bevestigd` bij een gelijke tweede bron) met
+  `"EODHD wijkt af, informatief: …; SEC … telt"` (gedeeld met ESEF via `_informative`). Een
+  afwijkende documentwaarde blijft een conflict. ESEF-paden en `with_esef_debt_total` zijn
+  ongewijzigd.
+- `scripts/verify-sec-feiten-live.sh --acceptatie`: controleert in Bevestiging GOOGL `rentebaten`
+  2025 (4,337 mrd) en AAPL `bruto_schuld_totaal` 2026 (94,479 mrd), tolerantie 0,5%, en logt
+  10-K-vindplaats, tags en melding; de links wijzen naar `#bevestiging`.
+
+**Bewijs.**
+- `tests/test_sec_feiten.py::test_rentebaten_uit_de_10k_tellen_naast_afwijkend_eodhd`:
+  `InterestIncomeOther` 4,337 mrd leidend naast EODHD 28,12 mrd met melding; zonder passende tag
+  telt EODHD.
+- `tests/test_bruto_schuld.py::test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd`: AAPL-tags
+  met overlappende subtotalen geven 94,479 mrd (elke post één keer); zonder financiële-leasetag
+  nul met reden; met alleen `FinanceLeaseLiabilityCurrent` geen SEC-som en EODHD met melding.
+- Waargenomen: `sh scripts/check.sh` exit 0 (`LAAG 1 GESLAAGD`); integratietests
+  `test_sec_feiten_integration`, `test_bevestiging_http_integration`,
+  `test_esef_leidend_integration` en `test_evidence_integration` 15 geslaagd. De overige door
+  `verify-select.sh main` genoemde integratietests en de live-proef heb ik niet gedraaid.
+
+**Bevindingen.**
+- SEC companyfacts (opgehaald 9 december 2026) bevestigen de AAPL-som: 78.114 + 1.997 + 12.912 +
+  1.456 = 94.479 mln USD, en GOOGL `InterestIncomeOther` 2025 = 4.337 mln USD.
+- GOOGL 2025 tagt `LongTermDebt` 49.085 mln, terwijl `LongTermDebtCurrent` + `Noncurrent`
+  48.543 mln is (1,1% verschil, vermoedelijk nominaal tegenover boekwaarde). Volgens de
+  rapportregel telt het subtotaal `LongTermDebt`.
+- Telt het 10-K-totaal en wijkt EODHD af, dan leidt `with_gross_debt` geen
+  `bruto_schuld_zonder_leases` meer af (die afleiding vraagt een EODHD-totaal); dat begrip leest
+  de analyse niet.
