@@ -817,6 +817,12 @@ print("PDF KASBRUG p. 2 en p. 4: definitie, bedragen en status bewezen")'
 
 stap_actualiteit() {
     begin "Documentactualiteit: vaste voorgangers en zoeken op 28 november 2026"
+    # Eerste analyse kan de API voor de browser met Claude laten draaien. Sluit de toegang
+    # daarom af in de processen van de proef die zonder leveranciers werken.
+    actualiteit_zonder_toegang() {
+        dc exec -T api env -u CLAUDE_CODE_OAUTH_TOKEN -u AIMM_AI_PROVIDER -u EODHD_API_KEY \
+            python - "$security_id" <"$scratch/$1"
+    }
     cat >"$scratch/actualiteit-voorgangers.py" <<'PYTHON'
 import os, sys
 from datetime import UTC, date, datetime
@@ -866,10 +872,7 @@ required = {"2026-Q1", "2026-Q2", "2026-Q3"}
 assert stale.status == "verouderd" and required <= set(stale.missing), stale
 runtime.dispose()
 PYTHON
-    actualiteit_voorgangers() {
-        dc exec -T api python - "$security_id" <"$scratch/actualiteit-voorgangers.py"
-    }
-    must actualiteit_voorgangers
+    must actualiteit_zonder_toegang actualiteit-voorgangers.py
 
     cat >"$scratch/actualiteit-zoeken.py" <<'PYTHON'
 import os, sys
@@ -902,13 +905,13 @@ for label in stale.missing:
     assert any(c.outcome == "toegevoegd" and c.document_id for c in candidates), (label, candidates)
 runtime.dispose()
 PYTHON
-    # Alleen het zoekproces krijgt het token. Een subshell voorkomt dat een fout de
-    # toegang voor volgende processen open laat staan.
+    # Alleen deze live zoekbeurt gebruikt Claude. De subshell beperkt de export tot die beurt.
     (
         CLAUDE_CODE_OAUTH_TOKEN=$claude_token
         export CLAUDE_CODE_OAUTH_TOKEN
         actualiteit_zoeken() {
-            dc exec -T -e CLAUDE_CODE_OAUTH_TOKEN api python - "$security_id" <"$scratch/actualiteit-zoeken.py"
+            dc exec -T -e CLAUDE_CODE_OAUTH_TOKEN api env -u EODHD_API_KEY \
+                python - "$security_id" <"$scratch/actualiteit-zoeken.py"
         }
         must actualiteit_zoeken
     ) || return "$?"
@@ -959,10 +962,7 @@ with runtime.evidence() as evidence:
 print("NA ZOEKEN", current, flush=True)
 runtime.dispose()
 PYTHON
-    actualiteit_controle() {
-        dc exec -T api python - "$security_id" <"$scratch/actualiteit-controle.py"
-    }
-    must actualiteit_controle
+    must actualiteit_zonder_toegang actualiteit-controle.py
 }
 
 aanbeveling_live() {
