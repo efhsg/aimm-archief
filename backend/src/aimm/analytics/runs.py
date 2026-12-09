@@ -358,11 +358,13 @@ class Runs:
             and bool(scenarios)
             and all(isinstance(s, dict) and "eindmultiple" not in s for s in scenarios)
         )
+        historie = run.uitvoer.get("historie")
         uitvoer = bereken_run(
             invoer,
             run.opgeloste_invoer,
             rekenversie=run.calculation_version,
             met_eindmultiple=not oude_uitvoer,
+            met_kwaliteit=not isinstance(historie, dict) or "cyclus" in historie,
         )
         return tuple(_uitvoerverschillen(run.uitvoer, uitvoer))
 

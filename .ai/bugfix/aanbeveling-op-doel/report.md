@@ -97,3 +97,73 @@ aandeel komen niet voor. Bij Apple en Ahold had het kwaliteitsoordeel dezelfde v
 - Klantvooruitbetalingen en omzet naar regio of klant als begrip (eigen opdracht na M3 van de controle); de
   eindmultiple per scenario (spec 56); capex en stelsel (spec 55); de maatstaven op het scherm tonen.
 - Vrije kasstroom per aandeel vergelijken over een splitsing heen.
+
+## Reparatie
+
+**Oorzaak.** De run rekende per boekjaar al maatstaven uit, maar `vraag` gaf ze niet aan de
+aanbeveling door, en kasconversie, vrije kasstroom per aandeel, rendement op kapitaal en cyclus
+bestonden niet. De prompt dwong elk oordeelsveld tot één vergelijking met de gerealiseerde vrije
+kasstroom.
+
+**Wijziging.**
+- `analytics/run_output.py`: `_jaarmaatstaven` krijgt de kasbasis en zet naast `cash_fcf`
+  (dezelfde `kasbrug.gerealiseerd`) `kasconversie` (`cash_fcf` / nettowinst) en
+  `fcf_per_aandeel` (`cash_fcf` / aandelen op jaareinde). De historie krijgt
+  `rendement_op_kapitaal` (laatste boekjaar, financieringsbenadering) en `cyclus` (aantal
+  boekjaren, laagste/gemiddelde/hoogste EBIT-marge met jaar, jaren met omzetdaling, grootste
+  daling vanaf een eerdere top). Ontbrekende invoer, een noemer ≤ 0 of minder dan drie boekjaren
+  geeft status `niet van toepassing` met reden. Modeluitkomsten blijven ongemoeid.
+- `analytics/leesbehoefte.py`: `eigen_vermogen` als niet-verplichte regel voor `alle_jaareinden`.
+- `application/aanbeveling_prompt.py`: `M.kwaliteit` is de selectie uit `run.uitvoer.historie`
+  (jaarmaatstaven per boekjaar, rendement op kapitaal, cyclus); zonder boekjaren de opgeslagen
+  status en reden. De twee passages over de enige noemer en dezelfde gerealiseerde kasstroom zijn
+  vervangen door de tekst uit Gewenst gedrag 2, met één zin dat een ontbrekende maatstaf haar
+  opgeslagen reden noemt.
+- `scripts/verify-ahold-keten-live.sh`: `aanbeveling-op-doel` staat bij `eersteanalyse` en
+  `aanbeveling`; in `eersteanalyse` maakt de proef een Ahold-run met historische kasbasis
+  2024–2025 en toetst dat elk boekjaar kasconversie en vrije kasstroom per aandeel draagt, dat
+  rendement op kapitaal een status heeft en dat de cyclus bruikbaar is (≥ 3 boekjaren). De stap
+  `aanbeveling` toetst al dat het advies `gereed` is.
+
+**Bewijs.**
+- `test_analytics.py::test_kwaliteitsmaatstaven_asml_2025_en_noemer_nul`: ASML 2025 via
+  `_historie` geeft rendement op kapitaal 92,78%, kasconversie 125,39%, €31,14 per aandeel;
+  liquide middelen 30.000 geeft "Geïnvesteerd kapitaal is niet positief.".
+- `test_analytics.py::test_cyclus_asml_2019_2025_daling_en_te_korte_reeks`: 7 boekjaren, marge
+  22,98% (2019) / 33,19% / 37,85% (2021), 0 dalingen; 100-120-90-110 geeft 1 daling en −25%;
+  twee boekjaren geven een reden.
+- `test_aanbevelingsopdracht.py`: de prompt bevat `M.kwaliteit` en niet "als enige noemer" of
+  "dezelfde gerealiseerde kasstroom"; `M.kwaliteit` draagt de jaarmaatstaven, het rendement en
+  de cyclus; zonder historie de reden "Geen afgesloten boekjaar in het snapshot.".
+- `sh scripts/check.sh`: exit 0, "LAAG 1 GESLAAGD" (299 passed). Integratietests
+  `test_runopslag_integration.py`, `test_aanbevelingsopdracht_integration.py`,
+  `test_nieuwe_analyse_integration.py`, `test_eerste_analyse_integration.py`: 17 passed. De
+  live-ketenproef is niet door deze stap gedraaid.
+
+### Herstel R1-F1 en R1-F2
+
+**R1-F1, oorzaak.** De controle van de kwaliteitsmaatstaven stond in `stap_eersteanalyse` en sloeg
+daar een Ahold-run op. Daarna vereist dezelfde stap in de acceptatie dat Ahold nog geen analyse
+heeft, zodat de eigenaar de eerste analyse in de browser start; de proef brak daar af.
+**Wijziging.** Het blok is weg uit `stap_eersteanalyse`. In `stap_aanbeveling` krijgen de
+Ahold-aannames voor deze opdracht de historische kasbasis 2024–2025 (in een kopie onder
+`$scratch`), en na `controleer_aanbeveling` toetst de proef op de run van het advies: opdracht
+`gereed`, historische kasbasis in de opgeloste invoer, kasconversie en vrije kasstroom per aandeel
+per boekjaar, een status voor rendement op kapitaal en een bruikbare cyclus (≥ 3 boekjaren). Zo
+gelden kwaliteitsmaatstaven en gereed advies voor dezelfde run, en heeft Ahold vóór de stap
+`aanbeveling` geen analyse.
+
+**R1-F2, oorzaak.** `Runs.herhaal` rekent een opgeslagen run opnieuw met de huidige code. Een run
+van vóór deze reparatie (rekenversie 22, contract 3.0) mist de vier nieuwe velden, dus de
+herhaling meldde verschillen terwijl de modeluitkomsten gelijk zijn.
+**Wijziging.** Zoals `met_eindmultiple` krijgt `bereken_run` de vlag `met_kwaliteit`; zonder vlag
+laat zij `rendement_op_kapitaal`, `cyclus`, `kasconversie` en `fcf_per_aandeel` weg
+(`KWALITEIT_HISTORIE`, `KWALITEIT_JAAR`). `herhaal` zet de vlag uit als de opgeslagen historie geen
+`cyclus` heeft.
+**Bewijs.** `test_runopslag.py::test_herhaal_run_van_voor_de_kwaliteitsmaatstaven_geeft_geen_verschillen`:
+een run met één boekjaar, met en zonder de nieuwe velden, herhaalt met nul verschillen. Met de vlag
+vast op aan faalt de test met vier verschillen, waaronder
+`historie.boekjaren[0].maatstaven.fcf_per_aandeel`. `sh scripts/check.sh`: exit 0, "LAAG 1
+GESLAAGD" (300 passed); `test_runopslag_integration.py` en `test_nieuwe_analyse_integration.py`:
+7 passed; `sh -n scripts/verify-ahold-keten-live.sh`: geldig. De live-ketenproef is niet door deze
+stap gedraaid.

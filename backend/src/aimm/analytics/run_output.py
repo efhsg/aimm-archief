@@ -3,6 +3,7 @@
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Context, Decimal, localcontext
+from itertools import pairwise
 from math import ceil, floor
 from typing import cast
 
@@ -206,9 +207,11 @@ def _quotient(teller: Decimal | None, noemer: Decimal | None, ontbreekt: str, nu
     return Maat(teller / noemer, "bruikbaar", ())
 
 
-def _jaarmaatstaven(waarden: dict[str, Decimal], vorige: dict[str, Decimal] | None) -> Document:
+def _jaarmaatstaven(
+    waarden: dict[str, Decimal], vorige: dict[str, Decimal] | None, kasbasis: Json = None
+) -> Document:
     """Maatstaven van één boekjaar; `vorige` zijn de waarden van het direct voorafgaande
-    boekjaar, of None als dat er niet is."""
+    boekjaar, of None als dat er niet is; `kasbasis` is de kasbasis van dit boekjaar."""
     ebit = waarden.get("bedrijfsresultaat_ifrs")
     afschrijving = waarden.get("afschrijvingen_amortisatie")
     omzet = waarden.get("netto_omzet")
@@ -236,6 +239,11 @@ def _jaarmaatstaven(waarden: dict[str, Decimal], vorige: dict[str, Decimal] | No
             if verhouding.waarde is None
             else Maat(verhouding.waarde - EEN, "bruikbaar", ())
         )
+    cash_fcf = gerealiseerd(dict(waarden), kasbasis, _boekjaarpost)
+    fcf = cast(Decimal | None, cash_fcf["waarde"])
+    fcf_ontbreekt = "Gerealiseerde vrije kasstroom ontbreekt: " + "; ".join(
+        cast(list[str], cash_fcf["redenen"])
+    )
     return {
         "ebitda": document_van(
             Maat(ebitda, "bruikbaar", ())
@@ -265,6 +273,106 @@ def _jaarmaatstaven(waarden: dict[str, Decimal], vorige: dict[str, Decimal] | No
                 "EBITDA is niet positief.",
             )
         ),
+        "cash_fcf": cash_fcf,
+        # Koller e.a., Valuation: kasconversie = vrije kasstroom / nettowinst.
+        "kasconversie": document_van(
+            _quotient(
+                fcf,
+                waarden.get("nettowinst_gewone_aandeelhouders"),
+                fcf_ontbreekt if fcf is None else "Nettowinst ontbreekt.",
+                "Nettowinst is niet positief.",
+            )
+        ),
+        "fcf_per_aandeel": document_van(
+            _quotient(
+                fcf,
+                waarden.get("aandelen_uitstaand"),
+                fcf_ontbreekt if fcf is None else "Aandelen op jaareinde ontbreken.",
+                "Aandelen op jaareinde zijn niet positief.",
+            )
+        ),
+    }
+
+
+def rendement_op_kapitaal(waarden: dict[str, Decimal]) -> Document:
+    """ROIC van één boekjaar (Koller e.a., Valuation; Damodaran 2007): EBIT x (1 - belasting /
+    resultaat vóór belasting) / (eigen vermogen + minderheidsbelangen + nettoschuld incl.
+    leases), het geïnvesteerd kapitaal volgens de financieringsbenadering."""
+    posten = {
+        begrip: waarden.get(begrip)
+        for begrip in (
+            "bedrijfsresultaat_ifrs",
+            "belastinglast",
+            "resultaat_voor_belasting",
+            "eigen_vermogen",
+            "minderheidsbelangen",
+            "bruto_schuld_totaal",
+            "liquide_middelen",
+            "kortlopende_beleggingen",
+        )
+    }
+    ontbreekt = [begrip for begrip, waarde in posten.items() if waarde is None]
+    if ontbreekt:
+        return document_van(niet_van_toepassing(", ".join(ontbreekt) + " ontbreekt."))
+    w = cast(dict[str, Decimal], posten)
+    if w["resultaat_voor_belasting"] <= NUL:
+        return document_van(niet_van_toepassing("Resultaat vóór belasting is niet positief."))
+    nopat = w["bedrijfsresultaat_ifrs"] * (EEN - w["belastinglast"] / w["resultaat_voor_belasting"])
+    kapitaal = (
+        w["eigen_vermogen"]
+        + w["minderheidsbelangen"]
+        + w["bruto_schuld_totaal"]
+        - w["liquide_middelen"]
+        - w["kortlopende_beleggingen"]
+    )
+    if kapitaal <= NUL:
+        return document_van(niet_van_toepassing("Geïnvesteerd kapitaal is niet positief."))
+    return document_van(Maat(nopat / kapitaal, "bruikbaar", ()))
+
+
+def cyclus(reeks: list[tuple[str, Decimal | None, Decimal | None]]) -> Document:
+    """EBIT-marge en omzetdalingen over alle boekjaren (jaar, omzet, EBIT); de cijfers tonen
+    zelf of een bedrijf stabiel of cyclisch is."""
+    jaren: list[Json] = [jaar for jaar, _, _ in reeks]
+    ontbreekt = [jaar for jaar, omzet, ebit in reeks if omzet is None or ebit is None]
+    if len(reeks) < 3:
+        reden = "Minder dan drie boekjaren in het snapshot."
+    elif ontbreekt:
+        reden = "Netto-omzet of EBIT ontbreekt in " + ", ".join(ontbreekt) + "."
+    elif min(cast(Decimal, omzet) for _, omzet, _ in reeks) <= NUL:
+        reden = "Netto-omzet is niet positief."
+    else:
+        reden = ""
+    if reden:
+        return {
+            "status": "niet van toepassing",
+            "redenen": [reden],
+            "boekjaren": len(reeks),
+            "jaren": jaren,
+        }
+    omzetten = [cast(Decimal, omzet) for _, omzet, _ in reeks]
+    marges = [(jaar, cast(Decimal, ebit) / cast(Decimal, omzet)) for jaar, omzet, ebit in reeks]
+    laag = min(marges, key=lambda m: m[1])
+    hoog = max(marges, key=lambda m: m[1])
+    top = omzetten[0]
+    grootste_daling = NUL
+    for omzet in omzetten:
+        top = max(top, omzet)
+        grootste_daling = min(grootste_daling, omzet / top - EEN)
+    return {
+        "status": "bruikbaar",
+        "redenen": [],
+        "boekjaren": len(reeks),
+        "jaren": jaren,
+        "ebitmarge": {
+            "laag": laag[1],
+            "laag_jaar": laag[0],
+            "gemiddeld": sum((m for _, m in marges), NUL) / len(marges),
+            "hoog": hoog[1],
+            "hoog_jaar": hoog[0],
+        },
+        "jaren_omzetdaling": sum(1 for vorige, omzet in pairwise(omzetten) if omzet < vorige),
+        "grootste_omzetdaling": grootste_daling,
     }
 
 
@@ -340,6 +448,7 @@ def _historie(
     boekjaren: list[Json] = []
     kw_reeks: list[tuple[str, Decimal]] = []
     ev_reeks: list[tuple[str, Decimal]] = []
+    omzet_ebit: list[tuple[str, Decimal | None, Decimal | None]] = []
     waarden: dict[str, Decimal] = Jaarwaarden()
     laatste_jaar = None
     p0_aandelen_reden = None
@@ -366,11 +475,13 @@ def _historie(
             kw_reeks.append((laatste_jaar, multiples.kw.waarde))
         if multiples.ev_ebitda.waarde is not None and multiples.ev_ebitda.status == "bruikbaar":
             ev_reeks.append((laatste_jaar, multiples.ev_ebitda.waarde))
-        maatstaven = _jaarmaatstaven(waarden, vorige if direct else None)
-        maatstaven["cash_fcf"] = gerealiseerd(
-            dict(waarden),
+        maatstaven = _jaarmaatstaven(
+            waarden,
+            vorige if direct else None,
             kasbasis.get(laatste_jaar) if isinstance(kasbasis, dict) else None,
-            _boekjaarpost,
+        )
+        omzet_ebit.append(
+            (laatste_jaar, waarden.get("netto_omzet"), waarden.get("bedrijfsresultaat_ifrs"))
         )
         boekjaren.append(
             {
@@ -391,6 +502,8 @@ def _historie(
         "laatste_jaar": laatste_jaar,
         "kw_band": multipleband(kw_reeks),
         "ev_band": multipleband(ev_reeks),
+        "rendement_op_kapitaal": rendement_op_kapitaal(waarden),
+        "cyclus": cyclus(omzet_ebit),
         "bij_p0": bij_p0,
         "op_h": document_van(multiples_op_h(uitvoer, invoerwaarden, waarden)),
     }
@@ -663,12 +776,17 @@ def _waardering(
     }
 
 
+KWALITEIT_HISTORIE = ("rendement_op_kapitaal", "cyclus")
+KWALITEIT_JAAR = ("kasconversie", "fcf_per_aandeel")
+
+
 def bereken_run(
     invoer: Invoer,
     opgelost: Document,
     *,
     rekenversie: int = CALCULATION_VERSION,
     met_eindmultiple: bool = True,
+    met_kwaliteit: bool = True,
 ) -> Document:
     with localcontext(Context(prec=34)):
         basis = bereken(invoer, rekenversie=rekenversie)
@@ -696,6 +814,13 @@ def bereken_run(
             extra.get("historische_kasbasis"),
             extra.get("ev_bij_p0"),
         )
+        if not met_kwaliteit:
+            # Herhaal de uitvoervorm van vóór de kwaliteitsmaatstaven.
+            for veld in KWALITEIT_HISTORIE:
+                historie.pop(veld)
+            for jaar in cast(list[Document], historie["boekjaren"]):
+                for veld in KWALITEIT_JAAR:
+                    cast(Document, jaar["maatstaven"]).pop(veld)
         return {
             **uitvoer,
             "gevoeligheidsraster": raster(invoer, houdgrens),

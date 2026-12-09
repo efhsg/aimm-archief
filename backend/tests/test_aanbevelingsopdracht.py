@@ -353,7 +353,9 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
     env.schrijver.read_json.assert_called_once()
     vraag = env.schrijver.read_json.call_args.args[1]
     instructie, gegevens = vraag.split("\n", 1)
-    assert "M.kasbrugtoets.gerealiseerd als enige noemer" in instructie
+    assert "Kwaliteitsoordeel: is dit een goed bedrijf? Onderbouw met M.kwaliteit" in instructie
+    assert "als enige noemer" not in instructie
+    assert "dezelfde gerealiseerde kasstroom" not in instructie
     assert "af tegen F.vrije_kasstroom_onderneming" not in instructie
     assert "gerealiseerd bedrag uit de kasbrug als noemer" not in instructie
     assert vraag.count("2220000000") == 1
@@ -424,6 +426,28 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
     assert env.run == voor
 
 
+def test_adviesbeurt_krijgt_de_kwaliteitsmaatstaven_uit_de_historie() -> None:
+    env = Omgeving()
+    uitvoer: Any = copy.deepcopy(env.run.uitvoer)
+    marge = {"waarde": Decimal("0.369"), "status": "bruikbaar", "redenen": []}
+    uitvoer["historie"].update(
+        boekjaren=[{"jaar": "2025", "maatstaven": {"ebitmarge": marge}}],
+        rendement_op_kapitaal={"waarde": Decimal("0.93"), "status": "bruikbaar", "redenen": []},
+        cyclus={"status": "niet van toepassing", "redenen": ["Minder dan drie boekjaren."]},
+    )
+    env.run = replace(env.run, uitvoer=uitvoer)
+    env.dossier.analytics.toon.return_value = env.run
+    env.uitvoer()
+    kwaliteit = json.loads(env.schrijver.read_json.call_args.args[1].split("\n", 1)[1])["M"][
+        "kwaliteit"
+    ]
+    assert kwaliteit["jaarmaatstaven"] == [
+        {"jaar": "2025", "ebitmarge": {"waarde": "0.369", "status": "bruikbaar", "redenen": []}}
+    ]
+    assert kwaliteit["rendement_op_kapitaal"]["waarde"] == "0.93"
+    assert kwaliteit["cyclus"]["redenen"] == ["Minder dan drie boekjaren."]
+
+
 @pytest.mark.parametrize("kasbrug_aanwezig", [True, False])
 def test_adviesbeurt_gaat_door_met_ontbrekende_beoordelingsinvoer(kasbrug_aanwezig: bool) -> None:
     env = Omgeving()
@@ -457,11 +481,7 @@ def test_adviesbeurt_gaat_door_met_ontbrekende_beoordelingsinvoer(kasbrug_aanwez
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     env.schrijver.read_json.assert_called_once()
     instructie, gegevens = env.schrijver.read_json.call_args.args[1].split("\n", 1)
-    assert (
-        "Is M.kasbrugtoets.gerealiseerd niet bruikbaar of ontbreekt de kasbrugtoets, "
-        "benoem die beperking met de opgeslagen reden als die er is. Verzin geen getal."
-        in instructie
-    )
+    assert "Ontbreekt M.kwaliteit of een maatstaf, noem de opgeslagen reden" in instructie
     invoer = json.loads(gegevens)
     model = invoer["M"]
     assert model["kasbrugtoets"]["status"] == (
@@ -477,6 +497,10 @@ def test_adviesbeurt_gaat_door_met_ontbrekende_beoordelingsinvoer(kasbrug_aanwez
     }
     assert model["kasbrugtoets"]["basis_j1"]["eenheid"] == "ontbrekend"
     assert model["beslissende_lacunes"] == "ontbrekend"
+    assert model["kwaliteit"] == {
+        "status": "niet van toepassing",
+        "redenen": ["Geen afgesloten boekjaar in het snapshot."],
+    }
     for veld in (
         "kasrendement_j1",
         "uitkeringsrendement",

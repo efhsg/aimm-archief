@@ -8,14 +8,14 @@ from unittest.mock import Mock
 
 import pytest
 from legacy_run_fixture import versie9
-from rapport_fixture import rapportinvoer
+from rapport_fixture import rapportinvoer, run_document
 from test_analytics import JAAR, _invoer
 
 from aimm.analytics._run_input import document_van
 from aimm.analytics.api import CALCULATION_VERSION
 from aimm.analytics.contracts import EvEbitdaVerkoop, EvPosten, Voorbehoud
 from aimm.analytics.run_contracts import Document, Json
-from aimm.analytics.run_output import bereken_run
+from aimm.analytics.run_output import KWALITEIT_HISTORIE, KWALITEIT_JAAR, bereken_run
 from aimm.analytics.runs import Runs, RunStore
 from aimm.application.analysis_read import voorbehouden, zonder_oude_voorbehouden
 from aimm.application.rapport_schema import schema8
@@ -125,3 +125,29 @@ def test_herhaal_oude_ev_curve_met_financieringstekort_in_basis() -> None:
 
     oud_anker["waarde"] = d(12)
     assert [v.pad for v in runs.herhaal(run.id)] == ["waardering.curve.ankers.fundamenteel.waarde"]
+
+
+def test_herhaal_run_van_voor_de_kwaliteitsmaatstaven_geeft_geen_verschillen() -> None:
+    # Aanbeveling op doel: een opgeslagen run zonder kwaliteitsvelden herhaalt zonder verschil.
+    jaar = {
+        "jaar": "2025",
+        "begin": "2025-01-01",
+        "einde": "2025-12-31",
+        "koers": None,
+        "waarden": {"netto_omzet": Decimal(100), "bedrijfsresultaat_ifrs": Decimal(10)},
+    }
+    nieuw = run_document(historie=[jaar])
+    oud = deepcopy(nieuw)
+    historie = cast(Document, oud["historie"])
+    for veld in KWALITEIT_HISTORIE:
+        historie.pop(veld)
+    for rij in cast(list[Document], historie["boekjaren"]):
+        for veld in KWALITEIT_JAAR:
+            cast(Document, rij["maatstaven"]).pop(veld)
+    store = Mock(spec=RunStore)
+    runs = Runs(store)
+    for uitvoer in (oud, nieuw):
+        store.get.return_value = replace(
+            rapportinvoer(uitvoer).run, calculation_version=CALCULATION_VERSION
+        )
+        assert runs.herhaal(store.get.return_value.id) == ()

@@ -120,6 +120,7 @@ LEESBEHOEFTE: tuple[Leesregel, ...] = (
         "liquide_middelen",
         "kortlopende_beleggingen",
         "minderheidsbelangen",
+        "eigen_vermogen",
     ),
 )
 
