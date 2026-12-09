@@ -376,7 +376,12 @@ def niet_van_toepassing(reden: str) -> Maat:
     return Maat(None, "niet van toepassing", (reden,))
 
 
+OUDE_REFERENTIE_REDEN = "Referentie van vóór deze rekenversie kan SBC terugtellen."
+
+
 def huidige_fcfe_multiple(invoer: Invoer, cash_p0: Decimal) -> Maat:
+    if invoer.core_fcfe_referentie is None:
+        return Maat(None, "onbeschikbaar", (OUDE_REFERENTIE_REDEN,))
     if invoer.core_fcfe_referentie <= NUL:
         return Maat(None, "onbeschikbaar", ("De core-FCFE-referentie is niet positief.",))
     return Maat(

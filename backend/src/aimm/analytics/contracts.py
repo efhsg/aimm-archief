@@ -205,7 +205,7 @@ class Invoer:
     beslissende_lacunes: tuple[Voorbehoud, ...] = ()
     methode: Methode
     stresspad: Scenariorol
-    core_fcfe_referentie: Decimal
+    core_fcfe_referentie: Decimal | None
     verliesbudget: Decimal | None = None
     concentratiegrens: Decimal | None = None
     ev_posten: EvPosten | None = None
@@ -388,7 +388,7 @@ class Stresstoets:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FcfeToets:
-    referentie: Decimal
+    referentie: Decimal | None
     overtollige_cash_p0: Decimal
     overtollige_cash_h: Decimal
     fcfe_h: Decimal

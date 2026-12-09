@@ -43,3 +43,36 @@ In de Apple-controle (`AAPL`, run `6660cf02`) leidt `p_fcfe_toets` `37,69×` af 
 - Capex-normalisatieverschil tussen historisch jaar en model-J1 (aanname van de analist, geen definitiefout); schrappen van `p_fcfe_toets` als geheel (besluit Erwin indien gewenst).
 - Damodarans stabiele nettofinanciering (netto lenen = schuldgraad × herinvestering).
 - Een nieuwe FCFE-referentie aanleveren voor een bestaand dossier.
+
+## Reparatie
+
+**Oorzaak.** `horizonbrug` (`valuation.py`) nam `jaar.cash_fcfe` over: de fysieke kasstroom met
+SBC-terugtelling, kasrente, schuldrente op openingsschuld en `nieuwe_schuld - aflossing`. Daardoor
+schaalden toets, `FcfeVerkoop` en P/FCFE-omslagmultiples een incidentele kasstroom. Daarnaast nam
+Nieuwe analyse (`snapshotvariant`) een referentie van elke ouder over, ook als die SBC terugtelde.
+
+**Wijziging.**
+- `valuation.terugkerende_fcfe`: `cash_fcf − sbc_addback`, met nettowinst herberekend op
+  EBIT min schuldrente op eindschuld tegen de rentevoet op H, zonder kasrente; belasting over die
+  EBT, zoals `fcfe_perpetuiteit`. `horizonbrug.fcfe` gebruikt haar; schuldmutaties werken via
+  eindschuld en eindkas, de overtollige eindkas telt eenmaal mee via `multiplebasis`. Toets,
+  `FcfeVerkoop` en omslagmultiples lezen dezelfde `brug.fcfe`.
+- `Invoer.core_fcfe_referentie` en `FcfeToets.referentie` mogen leeg zijn. `snapshotvariant` zet
+  de referentie leeg met reden als de ouder een rekenversie onder 21 (`REFERENTIEVERSIE`) heeft;
+  `huidige_fcfe_multiple` geeft dan `onbeschikbaar` met “Referentie van vóór deze rekenversie kan
+  SBC terugtellen.” Haar formule bleef gelijk.
+- `CALCULATION_VERSION` 20 → 21.
+
+**Bewijs** (`backend/tests/test_analytics.py`):
+- `test_fcfe_op_h_zonder_kasrente_en_aflossing`: EBIT 100, schuld 100 → 50 tegen 10%, kasrente 8,
+  belasting 20% geeft FCFE op H 76, tegen fysiek 28,4; verkoopprijs = (multiple × 76 + eindkas
+  128,4) / aandelen en gelijk aan de toetsprijs.
+- `test_fcfe_op_h_zonder_sbc_terugtelling`: FCFE op H 40 bij `Cashbeloning` en bij volledige
+  terugtelling (fysiek 45); toets- en gekozen verkoopprijs gelijk.
+- `test_vaste_p_fcfe`: H=1, koers 20, dividend 1 en verkoop 25 per aandeel geeft IRR 30%;
+  referentie 0 maakt de toets onbeschikbaar. `test_fcfe_verkoop_blokkeert_niet_positieve_fcfe`
+  dekt FCFE op H ≤ 0.
+- `test_nieuwe_analyse_neemt_alleen_een_referentie_van_deze_rekenversie_over`: ouder op versie
+  20 met referentie 10 geeft referentie leeg en de reden; ouder op versie 21 geeft referentie 10.
+- Zonder de wijziging in `horizonbrug` en `snapshotvariant` falen de drie nieuwe tests.
+  `sh scripts/check.sh`: exit 0 (ruff, mypy, 294 tests). Integratietests en Apple niet gedraaid.

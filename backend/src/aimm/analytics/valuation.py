@@ -172,6 +172,14 @@ EBITDA_REDEN = "EBITDA niet positief"
 LEASE_REDEN = "Beperkt vergelijkbaar: historie met leaseschuld, model na leasekosten."
 
 
+def terugkerende_fcfe(jaar: Jaarbrug) -> Decimal:
+    """FCFE op H na schuldrente op eindschuld, belasting en economische SBC, zonder kasrente
+    of schuldmutaties (Damodaran, consistentie van multiples)."""
+    ebt = jaar.ebit - jaar.eind.bruto_schuld * jaar.schuldrentevoet
+    nettowinst = ebt - max(ebt, NUL) * jaar.belastingtarief
+    return jaar.cash_fcf - jaar.sbc_addback - jaar.nettowinst + nettowinst
+
+
 def horizonbrug(jaar: Jaarbrug, methode: Methode, ev_posten: EvPosten | None) -> Horizonbrug:
     return Horizonbrug(
         aandelen=jaar.eind.aandelen,
@@ -180,7 +188,7 @@ def horizonbrug(jaar: Jaarbrug, methode: Methode, ev_posten: EvPosten | None) ->
         ebit=jaar.ebit,
         afschrijvingen=jaar.afschrijvingen,
         nettowinst=jaar.nettowinst,
-        fcfe=jaar.cash_fcfe,
+        fcfe=terugkerende_fcfe(jaar),
         overtollige_cash=max(jaar.eind.cash - jaar.buffer, NUL),
         ev_posten=ev_posten,
         operationele_leases=methode.leases == "operationeel",
