@@ -537,6 +537,7 @@ _SEC_LEASE_PRINCIPAL = TaxonomyMapping(
 _SEC_LEASE_SCHEDULE = TaxonomyMapping(
     "leasebetalingen", ("FinanceLeaseLiabilityPaymentsDueNextTwelveMonths",), "stand"
 )
+_SEC_VIE_MINORITY = "NoncontrollingInterestInVariableInterestEntity"
 
 # SEC Company Facts bevat standaardtaxonomie-feiten op ondernemingsniveau. Voor de
 # afwezigheidsproef tellen ook ongemapte tags van de geselecteerde 10-K.
@@ -549,7 +550,7 @@ _SEC_MAPPINGS = (
         ),
         "stroom",
     ),
-    TaxonomyMapping("minderheidsbelangen", ("MinorityInterest",), "stand"),
+    TaxonomyMapping("minderheidsbelangen", ("MinorityInterest", _SEC_VIE_MINORITY), "stand"),
     _SEC_LEASE_PRINCIPAL,
     replace(_SEC_LEASE_PRINCIPAL, concept="leaseaflossingen"),
     TaxonomyMapping("voorraden", ("InventoryNet",), "stand"),
@@ -758,7 +759,9 @@ def sec_financials(
         else:
             match = _sec_amount(mapping, stocks if stock else by_tag, eodhd_end, currency)
         unit: str | None
-        if match is not None:
+        if match is not None and (
+            match[0].tag != _SEC_VIE_MINORITY or _sec_balance_closes(match[0], stocks)
+        ):
             fact, amount = match
             start = "" if fact.start is None else f"{fact.start}/"
             path = f"10-K {report_id} · us-gaap:{fact.tag} · {start}{fact.end}{note}"
@@ -785,6 +788,22 @@ def sec_financials(
             )
         )
     return tuple(found)
+
+
+def _sec_balance_closes(fact: _SecFact, stocks: Mapping[str, list[_SecFact]]) -> bool:
+    """Toets de balanstotalen voor de datum en valuta van het feit uit deze 10-K."""
+    total, liabilities, equity = (
+        next(
+            (
+                row.value
+                for row in stocks.get(tag, ())
+                if row.end == fact.end and row.unit == fact.unit and row.value is not None
+            ),
+            None,
+        )
+        for tag in ("LiabilitiesAndStockholdersEquity", "Liabilities", "StockholdersEquity")
+    )
+    return liabilities is not None and equity is not None and total == liabilities + equity
 
 
 def _sec_amount(

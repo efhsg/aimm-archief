@@ -19,6 +19,7 @@ PRETAX_ALT = (
 ACCESSION = "0000798354-26-000009"
 PREVIOUS_ACCESSION = "0000798354-25-000010"
 LEASE_SCHEDULE = "FinanceLeaseLiabilityPaymentsDueNextTwelveMonths"
+VIE_MINORITY = "NoncontrollingInterestInVariableInterestEntity"
 YEAR = FiscalPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31), "EODHD: 2025-12-31")
 
 
@@ -67,11 +68,22 @@ def test_nieuwste_10k_en_eerste_passende_tag_tellen() -> None:
     assert values["betaalde_rente_buiten_cfo"].value == 0
 
 
+_SEC_ZEROS = {
+    "voorraden": 0,
+    "kortlopende_beleggingen": 0,
+    "leasebetalingen": 0,
+}
+_CLOSED_BALANCE = {
+    "LiabilitiesAndStockholdersEquity": [fact(100)],
+    "Liabilities": [fact(40)],
+    "StockholdersEquity": [fact(60)],
+}
+
+
 @pytest.mark.parametrize(
     ("tags", "expected"),
     [
-        ({}, {"voorraden": 0, "kortlopende_beleggingen": 0, "minderheidsbelangen": 0,
-              "leasebetalingen": 0}),
+        ({}, _SEC_ZEROS | {"minderheidsbelangen": 0}),
         ({"InventoryNet": [fact(15)], "MarketableSecuritiesCurrent": [fact(7)],
           "MinorityInterest": [fact(17)],
           "FinanceLeasePrincipalPayments": [fact(5, start="2025-01-01")]},
@@ -80,6 +92,14 @@ def test_nieuwste_10k_en_eerste_passende_tag_tellen() -> None:
         ({"InventoryFinishedGoods": [fact(15)], "OtherSecuritiesCurrent": [fact(7)],
           "NoncontrollingInterestInEquity": [fact(17)], "FinanceLeaseLiability": [fact(5)]},
          {}),
+        (_CLOSED_BALANCE | {VIE_MINORITY: [fact(34)]}, _SEC_ZEROS | {"minderheidsbelangen": 34}),
+        (_CLOSED_BALANCE | {VIE_MINORITY: [fact(34)],
+          "Liabilities": [fact(40, end="2025-12-30"),
+                          fact(40, accn="andere-10-K", filed="2026-02-16")]},
+         _SEC_ZEROS),
+        (_CLOSED_BALANCE | {VIE_MINORITY: [fact(34)], "Liabilities": [fact(39)]}, _SEC_ZEROS),
+        (_CLOSED_BALANCE | {VIE_MINORITY: [fact(34)], "MinorityInterest": [fact(17)]},
+         _SEC_ZEROS | {"minderheidsbelangen": 17}),
     ],
 )  # fmt: skip
 def test_ongemapt_bewijs_van_aanwezigheid_blokkeert_een_nul(
@@ -91,6 +111,10 @@ def test_ongemapt_bewijs_van_aanwezigheid_blokkeert_een_nul(
 
     assert {row.concept: row.value for row in rows} == expected | {"betaalde_rente_buiten_cfo": 0}
     assert all(f"10-K {ACCESSION}" in row.source_path for row in rows)
+    for row in rows:
+        if row.concept == "minderheidsbelangen" and row.value:
+            tag = "MinorityInterest" if "MinorityInterest" in tags else VIE_MINORITY
+            assert row.source_path == f"10-K {ACCESSION} · us-gaap:{tag} · {YEAR.end}"
 
 
 def test_standen_komen_uit_een_10k_met_de_balans() -> None:

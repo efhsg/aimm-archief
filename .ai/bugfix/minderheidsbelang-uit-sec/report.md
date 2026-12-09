@@ -61,3 +61,20 @@ geen nul; maar de koppeling neemt het bedrag niet over. Het begrip blijft open e
 - Dat Alphabets eigen vermogen (415.265 mln) het minderheidsbelang in het agio al bevat; in de rendementsnoemer telt
   het dan twee keer (0,8%).
 - Documenten ophalen automatisch starten bij Inrichten.
+
+## Reparatie
+
+De nulregel herkende de VIE-tag als bewijs van aanwezigheid, terwijl de SEC-koppeling het bedrag
+alleen uit `MinorityInterest` kon halen. De koppeling probeert nu daarna
+`NoncontrollingInterestInVariableInterestEntity`. De gevonden waarde telt als de drie balanstotalen
+op dezelfde datum en in dezelfde valuta binnen de geselecteerde 10-K exact sluiten. Anders houdt de
+VIE-tag de post open via de bestaande nulregel.
+
+De uitgebreide regressietest `test_ongemapt_bewijs_van_aanwezigheid_blokkeert_een_nul` toetst 34 met
+de VIE-vindplaats, een open post bij ontbrekende of afwijkende totalen en voorrang voor 17 uit
+`MinorityInterest`. Vóór de wijziging ontbrak 34. Met de wijziging slaagden alle 18 tests in
+`test_sec_feiten.py`.
+
+De live-proef kan nu GOOGL importeren en via Bevestiging het exacte SEC-bedrag, de vindplaats en de
+bruikbaarheid van alle nodige begrippen van 2025 toetsen. Het script laat GOOGL zonder snapshot
+staan en geeft een link naar het dossier.

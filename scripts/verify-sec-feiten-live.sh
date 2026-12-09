@@ -31,6 +31,7 @@ export EODHD_API_KEY
 api_code='
 import json
 import os
+import sys
 import urllib.request
 from decimal import Decimal
 
@@ -44,7 +45,7 @@ def call(method, path="", body=None):
     with urllib.request.urlopen(request, timeout=180) as response:
         return json.load(response)
 
-def import_and_snapshot(name, company, isin, ticker):
+def import_company(name, company, isin, ticker, *, without_esef=False):
     security = call("POST", body={
         "company_name": company, "name": name, "isin": isin, "share_class": "Gewoon",
         "listings": [{"exchange": "XNAS", "symbol": ticker, "currency": "USD", "quote_unit": "1",
@@ -53,14 +54,19 @@ def import_and_snapshot(name, company, isin, ticker):
     })
     base = "/" + security["id"]
     print(name, security["id"], flush=True)
+    if without_esef:
+        call("POST", base + "/reporting-identity/without-esef")
     for dataset in ("eod", "div", "splits", "fundamentals"):
         status = call("POST", base + "/imports/eodhd/" + dataset)
         assert status["last_success"] and not status["last_failure"], (name, dataset, status)
     imported = call("POST", base + "/imports/sec")
     record = (imported["status"] or {}).get("last_success")
     assert imported["message"] is None and record and record["request_count"] == 1, (name, imported)
-    snapshot = call("POST", base + "/snapshots", {"reference_date": reference})
-    return base, snapshot
+    return base
+
+def import_and_snapshot(name, company, isin, ticker):
+    base = import_company(name, company, isin, ticker)
+    return base, call("POST", base + "/snapshots", {"reference_date": reference})
 
 def check_values(snapshot, end, accession, expected):
     selected = {}
@@ -108,6 +114,23 @@ _, snapshot = import_and_snapshot("Microsoft", "Microsoft Corporation", "US59491
 microsoft = check_values(snapshot, "2026-06-30", "0001193125-26-323660",
                          {"resultaat_voor_belasting": 165934000000, "leasebetalingen": 3101000000})
 assert microsoft.get("voorraden") != 0, microsoft
+
+if "--acceptatie" in sys.argv:
+    googl = import_company("GOOGL", "Alphabet Inc.", "US02079K3059", "GOOGL", without_esef=True)
+    rows = call("GET", googl + "/confirmation")["rows"]
+    required = [row for row in rows if row["required"] and row["period_label"] == "2025"]
+    (minority,) = [row for row in required if row["concept"] == "minderheidsbelangen"]
+    (sec,) = [value for value in minority["values"] if value["source"] == "sec"]
+    assert minority["on_date"] == "2025-12-31", minority
+    assert (Decimal(sec["value"]), sec["currency"]) == (3_400_000_000, "USD"), sec
+    assert sec["source_path"] == (
+        "10-K 0001652044-26-000018 · us-gaap:NoncontrollingInterestInVariableInterestEntity · 2025-12-31"
+    ), sec
+    assert all(row["usable"] for row in required), [row for row in required if not row["usable"]]
+    attention = [row for row in rows if row["attention"] is not None]
+    assert not attention, attention
+    assert call("GET", googl + "/snapshots") == []
+    print("GOOGL 2025-12-31 minderheidsbelangen", sec["value"], sec["source_path"], flush=True)
 '
 
 source_commit start
@@ -121,13 +144,16 @@ must dc up -d --wait api
 if ! dc exec -T api sh -c 'test -n "${AIMM_CONTACT:-}"' >/dev/null 2>&1; then
     fail "AIMM_CONTACT ontbreekt in de API."
 fi
-begin "Fiserv en Microsoft importeren en snapshots op 1 december 2026 maken"
-must dc exec -T api python -c "$api_code"
+begin "SEC-feiten importeren en controleren"
+must dc exec -T api python -c "$api_code" "$@"
 fiserv=$(sed -n 's/^Fiserv \([0-9a-f-]*\)$/\1/p' "$out")
 [ -n "$fiserv" ] || fail "Fiserv-ID ontbreekt"
 if [ -n "$acceptatie" ]; then
+    googl=$(sed -n 's/^GOOGL \([0-9a-f-]*\)$/\1/p' "$out")
+    [ -n "$googl" ] || fail "GOOGL-ID ontbreekt"
     must dc up -d --wait web
     say "Fiserv: $origin/aandelen/$fiserv#bevestiging"
+    say "GOOGL: $origin/aandelen/$googl#overzicht"
     keep_project
 fi
 source_commit end
