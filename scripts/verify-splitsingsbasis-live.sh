@@ -8,12 +8,13 @@ case $#:${1:-} in
     *) echo 'Gebruik: sh scripts/verify-splitsingsbasis-live.sh [--acceptatie]' >&2; exit 2 ;;
 esac
 worktree_env=$(dirname "$0")/../.env
-EODHD_API_KEY=${EODHD_API_KEY:-$(sed -n 's/^EODHD_API_KEY=//p' "$worktree_env" | tail -n 1)}
-[ -n "$EODHD_API_KEY" ] || { echo 'EODHD_API_KEY ontbreekt.' >&2; exit 2; }
-export EODHD_API_KEY
+eodhd_key=${EODHD_API_KEY:-$(sed -n 's/^EODHD_API_KEY=//p' "$worktree_env" | tail -n 1)}
+[ -n "$eodhd_key" ] || { echo 'EODHD_API_KEY ontbreekt.' >&2; exit 2; }
 
 verify_name=verify-splitsingsbasis-live
 . "$(dirname "$0")/verify-live-lib.sh"
+EODHD_API_KEY=$eodhd_key
+export EODHD_API_KEY
 
 api_code='
 import json

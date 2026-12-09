@@ -124,3 +124,9 @@ De OpenAPI-export nam de aangepaste beschrijving van `ClosingPrice` over, terwij
 gegenereerde bestanden nog alleen ruwe slotkoersen beschreven. De OpenAPI-export en de
 TypeScript-typen zijn opnieuw gegenereerd. `sh scripts/api-types.sh --check` vergelijkt
 de opgeslagen bestanden met een verse export.
+
+De gedeelde verify-bibliotheek verwijderde de EODHD-sleutel uit de omgeving voordat
+Compose de API startte. De GOOGL-proef bewaart de sleutel nu vóór het laden van de
+bibliotheek en exporteert hem daarna, volgens het bestaande patroon van de live-proeven.
+De bestaande proef vereist twee geslaagde EODHD-imports vóór de koerscontrole van
+111,35 USD op 13 juli 2022.
