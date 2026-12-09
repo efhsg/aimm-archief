@@ -1962,10 +1962,8 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:  # noq
             raise HTTPException(status_code=422, detail=str(error)) from None
         except ImportBusyError:
             raise HTTPException(status_code=409, detail="Er loopt al een import") from None
-        except ReportingSourceUnavailableError:
-            raise HTTPException(
-                status_code=503, detail="Leveranciersfout: rapportageregister niet bereikbaar"
-            ) from None
+        except ReportingSourceUnavailableError as error:
+            raise HTTPException(status_code=503, detail=f"Leveranciersfout: {error}") from None
         return ReportsImportResponse(
             outcomes=list(outcomes),
             message=None if outcomes else "Het register gaf geen rapportages",

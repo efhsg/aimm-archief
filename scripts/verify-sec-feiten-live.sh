@@ -61,7 +61,7 @@ def import_company(name, company, isin, ticker, *, without_esef=False):
         assert status["last_success"] and not status["last_failure"], (name, dataset, status)
     imported = call("POST", base + "/imports/sec")
     record = (imported["status"] or {}).get("last_success")
-    assert imported["message"] is None and record and record["request_count"] == 1, (name, imported)
+    assert imported["message"] is None and record and record["request_count"] in {1, 2}, (name, imported)
     return base
 
 def import_and_snapshot(name, company, isin, ticker):

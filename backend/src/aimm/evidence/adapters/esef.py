@@ -22,7 +22,13 @@ from typing import Any
 from urllib.error import URLError
 from urllib.parse import quote, urlencode
 
-from aimm.evidence.adapters.eodhd import ResponseTooLargeError, Transport, urllib_transport
+from aimm.evidence.adapters.eodhd import (
+    Attempts,
+    ResponseTooLargeError,
+    Transport,
+    error_kind,
+    urllib_transport,
+)
 from aimm.evidence.contracts import (
     IdentityCandidate,
     InvalidDeliveryError,
@@ -44,7 +50,7 @@ _MAX_PAGES = 20
 _HTTP_OK = 200
 # Een volledig xBRL-JSON-bestand met tekstblokken is groot (Ahold 2025: 16 MB).
 _MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024
-_esef_transport: Transport = partial(urllib_transport, max_bytes=_MAX_DOWNLOAD_BYTES)
+_esef_transport: Transport = partial(urllib_transport, max_bytes=_MAX_DOWNLOAD_BYTES, timeout=60)
 
 
 class EsefSource:
@@ -112,11 +118,21 @@ class EsefSource:
 
     def fetch_report(self, reference: ReportReference) -> ReportDelivery:
         """De numerieke feiten van één filing; een fout geeft ReportingSourceUnavailableError
-        (download) of InvalidDeliveryError (geen xBRL-JSON)."""
+        (download) of InvalidDeliveryError (geen xBRL-JSON), elk met `request_count`."""
         if reference.data_location is None:
             raise ReportingSourceUnavailableError("het register noemt geen xBRL-JSON-bestand")
+        attempts = Attempts()
+        try:
+            return self._report(reference, reference.data_location, attempts)
+        except (ReportingSourceUnavailableError, InvalidDeliveryError) as error:
+            error.request_count = attempts.count
+            raise
+
+    def _report(
+        self, reference: ReportReference, location: str, attempts: Attempts
+    ) -> ReportDelivery:
         fetched_at = datetime.now(UTC)
-        body = self._download(reference.data_location)
+        body = self._download(location, attempts)
         try:
             document = json.loads(body)
         except ValueError:
@@ -152,18 +168,18 @@ class EsefSource:
             payload=json.dumps(payload, ensure_ascii=False),
             download_hash=hashlib.sha256(body).hexdigest(),
             fetched_at=fetched_at,
-            request_count=1,
+            request_count=attempts.count,
             entities=tuple(entities),
         )
 
-    def _download(self, url: str) -> bytes:
+    def _download(self, url: str, attempts: Attempts) -> bytes:
         try:
-            status, body = self._transport(url)
+            status, body = attempts(lambda: self._transport(url))
         except ResponseTooLargeError:
             raise ReportingSourceUnavailableError("download te groot") from None
         except (URLError, OSError, HTTPException) as error:
             raise ReportingSourceUnavailableError(
-                f"download mislukt ({type(error).__name__})"
+                f"download mislukt ({error_kind(error)})"
             ) from None
         if status != _HTTP_OK:
             raise ReportingSourceUnavailableError(f"download gaf HTTP {status}")
@@ -204,12 +220,14 @@ class EsefSource:
 
     def _get(self, service: str, url: str, parameters: dict[str, str]) -> dict[str, Any]:
         try:
-            status, body = self._transport(f"{url}?{urlencode(parameters, quote_via=quote)}")
+            status, body = Attempts()(
+                lambda: self._transport(f"{url}?{urlencode(parameters, quote_via=quote)}")
+            )
         except ResponseTooLargeError:
             raise ReportingSourceUnavailableError(f"{service}: antwoord te groot") from None
         except (URLError, OSError, HTTPException) as error:
             raise ReportingSourceUnavailableError(
-                f"{service} niet bereikbaar ({type(error).__name__})"
+                f"{service} niet bereikbaar ({error_kind(error)})"
             ) from None
         if status != _HTTP_OK:
             raise ReportingSourceUnavailableError(f"{service} gaf HTTP {status}")

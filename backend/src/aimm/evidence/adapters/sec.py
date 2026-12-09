@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime, timedelta
 from http.client import HTTPException
 from typing import Any
 
+from aimm.evidence.adapters.eodhd import Attempts, error_kind, raise_if_cut_off
 from aimm.evidence.adapters.web import TIMEOUT_SECONDS, _user_agent
 from aimm.evidence.contracts import (
     DOCUMENT_MAX_BYTES,
@@ -50,16 +51,20 @@ class SecReportFinder:
             return ReportFinding(None, None)
         try:
             found = sec_candidates(self._fetch(_INDEX.format(cik=request.cik)), request)
-        except (OSError, ValueError) as error:
+        except (OSError, HTTPException) as error:
+            reason = f"SEC-index niet gelezen ({error_kind(error)})"
+            return ReportFinding(None, None, reason=reason)
+        except ValueError as error:
             return ReportFinding(None, None, reason=f"SEC-index niet gelezen ({error})"[:200])
         return ReportFinding(None, None, found)
 
     def _get(self, url: str) -> object:
-        return json.loads(_sec_json(url, self._user_agent))
+        return json.loads(Attempts()(lambda: _sec_json(url, self._user_agent)))
 
 
 class SecCompanyFacts:
-    """Eén Company Facts-request met dezelfde User-Agent als de webbron."""
+    """Eén Company Facts-request, met hooguit één herhaling, en dezelfde User-Agent als de
+    webbron."""
 
     def __init__(self, contact: str) -> None:
         self._user_agent = _user_agent(contact)
@@ -68,16 +73,18 @@ class SecCompanyFacts:
         now = datetime.now(UTC)
         if not re.fullmatch(r"[0-9]{10}", request.code):
             raise ValueError("SEC verwacht een CIK met tien cijfers")
+        url = SEC_COMPANYFACTS_URL.format(cik=request.code)
+        attempts = Attempts()
         try:
-            body = _sec_json(SEC_COMPANYFACTS_URL.format(cik=request.code), self._user_agent)
+            body = attempts(lambda: _sec_json(url, self._user_agent))
         except urllib.error.HTTPError as error:
             error.close()
-            return ProviderResponse(now, error.code, None, 1, f"SEC HTTP {error.code}")
+            return ProviderResponse(now, error.code, None, attempts.count, f"SEC HTTP {error.code}")
         except (OSError, HTTPException, ValueError) as error:
             return ProviderResponse(
-                now, None, None, 1, f"SEC niet bereikbaar ({type(error).__name__})"
+                now, None, None, attempts.count, f"SEC niet bereikbaar ({error_kind(error)})"
             )
-        return ProviderResponse(now, 200, body, 1)
+        return ProviderResponse(now, 200, body, attempts.count)
 
 
 def _sec_json(url: str, user_agent: str) -> bytes:
@@ -86,6 +93,8 @@ def _sec_json(url: str, user_agent: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": user_agent})  # noqa: S310 — vaste https-host
     with opener.open(request, timeout=TIMEOUT_SECONDS) as answer:
         body: bytes = answer.read(DOCUMENT_MAX_BYTES + 1)
+        if len(body) <= DOCUMENT_MAX_BYTES:
+            raise_if_cut_off(answer, body)
     if len(body) > DOCUMENT_MAX_BYTES:
         raise ValueError("SEC-antwoord is te groot")
     return body
