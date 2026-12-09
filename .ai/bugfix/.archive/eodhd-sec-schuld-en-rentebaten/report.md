@@ -3,8 +3,8 @@
 **Status:** open
 **Methode met bron:** Financiële begrippen moeten exact aansluiten op de gerapporteerde definitie: niet-operationele herwaarderingen horen niet in rentebaten, en bruto financiële schuld inclusief leases omvat altijd zowel leningen als leaseverplichtingen (`.claude/rules/workflow.md:41-42`; McKinsey *Valuation*, H. 9 en 16; Aswath Damodaran, *Investment Valuation*, H. 10).
 **Doel:** Amerikaanse aandelen krijgen voor `rentebaten` de echte rentebaten uit de SEC 10-K in plaats van EODHD's met overig resultaat vervuilde `interestIncome`, en `bruto_schuld_totaal` komt per SEC-boekjaar uit de 10-K zelf zodra die de volledige schuld onderbouwt (leningen plus leases), zodat een definitiewijziging bij EODHD die waarden niet meer kan verschuiven. Alphabet (`GOOGL`) en Apple (`AAPL`) zijn proefgevallen.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) en [codestandaard](../../../.claude/rules/coding-standards.md); bestaande mechanismen hergebruiken (`_SEC_MAPPINGS` en `sec_financials` in `evidence/normalization.py`; `_confirmation` en het patroon van `with_esef_debt_total` in `evidence/completeness.py`); geen nieuwe bron of API-aanroep (SEC companyfacts worden al opgehaald); geen UI-wijziging.
-**Vastgelegd:** 9 december 2026, uit [Audit fundament (AF-13, AF-14)](../../../artifacts/audit-fundament/2026-12-09/verslag.md), [Controle Apple ronde 2](../../../artifacts/controle/AAPL-2026-12-08/verslag.md) en [Controle GOOGL (M4)](../../../artifacts/controle/GOOGL-2026-12-09/verslag.md).
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) en [codestandaard](../../../../.claude/rules/coding-standards.md); bestaande mechanismen hergebruiken (`_SEC_MAPPINGS` en `sec_financials` in `evidence/normalization.py`; `_confirmation` en het patroon van `with_esef_debt_total` in `evidence/completeness.py`); geen nieuwe bron of API-aanroep (SEC companyfacts worden al opgehaald); geen UI-wijziging.
+**Vastgelegd:** 9 december 2026, uit [Audit fundament (AF-13, AF-14)](../../../../artifacts/audit-fundament/2026-12-09/verslag.md), [Controle Apple ronde 2](../../../../artifacts/controle/AAPL-2026-12-08/verslag.md) en [Controle GOOGL (M4)](../../../../artifacts/controle/GOOGL-2026-12-09/verslag.md).
 
 ## Symptoom
 
@@ -147,3 +147,57 @@ tests/test_bruto_schuld.py tests/test_sec_feiten.py` 34 geslaagd.
 
 **Niet in deze stap.** R2-F2 (Ranpak: langlopende leningtags bevatten al financiële leases) en
 R2-F3 (Meta 2023/2024: som uit de volgende 10-K) zijn niet blokkerend en niet aangepakt.
+
+<!-- promptmanager-loop-run-trace run=412 -->
+### Runspoor looprun #412
+
+Dit runspoor vat het opgeslagen bewijs van looprun #412 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 412
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-412-eodhd-sec-schuld-en-rentebaten` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `86c9b35d448a`, spec `c1f95fac103a`
+
+#### Release
+
+- Releasecommit: `7b556098a227`
+- Mergecommit: `557923848d07`
+- Gedeployde commit: `557923848d07`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #7576 (basis `127b06621b54`): `tests/test_bevestiging_http_integration.py`, `tests/test_herstel.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`
+- Opdracht `sh scripts/check.sh 127b06621b54f55674affe34c612efad02c527a4`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `86c9b35d448a`, spec `c1f95fac103a`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `86c9b35d448a`, spec `c1f95fac103a`
+- Eerdere controlerondes: 2
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `ee4d89ea7409`, spec `c1f95fac103a`, bevindingen: 2
+  - hoog: Bij Tesla FY2025 neemt de normalisatie 'LongTermDebt' van $6,584 mrd als volledig leningentotaal en geeft daardoor $13,150 mrd door als 'bruto\_schuld\_totaal', terwijl Note 10 ook $1,569 mrd kortlopende schuld toont en het totaal inclusief beide leasesoorten $14,719 mrd bedraagt, zodat bij onvoldoen…
+  - middel: Bij Meta FY2023 en FY2024 kiest de normalisatie telkens de volgende 10-K, die voor die balansdatum geen volledige financiële-leaseschuld tagt, waardoor EODHD blijft tellen hoewel de eigen 10-K in dezelfde SEC-levering beide boekjaren de volledige som onderbouwt, respectievelijk $37,924 mrd en $49,7…
+  - Tegelijk met de controles (item #7569): controles green in 95 s, review in 336 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `77a9727c44d9`, spec `c1f95fac103a`, bevindingen: 3
+  - hoog: Het herstel behandelt bij Centrus Energy FY2025 'DebtCurrent=0' als bewijs voor een ontbrekend kortlopend deel, waardoor de normalisatie bij herhaling met SEC Company Facts terugvalt op EODHD terwijl de 10-K de volledige schuld inclusief leases van USD 1.177,3 mln onderbouwt. \[Centrus 10-K, balans …
+  - middel: Bij Ranpak FY2025 en FY2024 bevatten de door het herstel gekozen langlopende balansposten al de langlopende financiële leases, maar de normalisatie voegt die via het leasetotaal opnieuw toe en levert met SEC Company Facts respectievelijk USD 431,8 en 433,9 mln op waar elke verplichting eenmaal meet…
+  - middel: De reparatie kiest voor Meta FY2023 en FY2024 uitsluitend de volgende 10-K, waardoor bij herhaling met SEC Company Facts EODHD blijft tellen wegens ontbrekende financiële leases, terwijl de eigen 10-K’s in dezelfde levering de vereiste volledige bedragen van USD 37,924 en 49,769 mrd onderbouwen. \[S…
+  - Tegelijk met de controles (item #7576): controles green in 103 s, review in 263 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `86c9b35d448a`, spec `c1f95fac103a`, bevindingen: 2
+  - middel: Met de SEC-taggegevens geeft de reparatie voor Ranpak FY2025 en FY2024 respectievelijk USD 431,8 en 433,9 mln door als leidende brutoschuld doordat zij de langlopende financiële leases opnieuw bij de leningpost telt, terwijl Notes 7 en 12 onderbouwen dat elke verplichting eenmaal meetelt bij USD 43…
+  - middel: Met de SEC-taggegevens valt Meta voor FY2023 en FY2024 terug op EODHD doordat de reparatie alleen de volgende 10-K controleert en daarin de financiële leases voor de doelbalansdatum ontbreken, terwijl de eigen 10-K’s in dezelfde levering bij normalisatie volledige schuldsommen van respectievelijk U…
+  - Tegelijk met de controles (item #7583): controles green in 102 s, review in 140 s
+
+#### Acceptatieproeven
+
+- Versie `7b556098a227`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-09 18:37:16: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
