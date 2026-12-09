@@ -81,6 +81,52 @@ def test_rapport_behoudt_verkoop_zonder_multiple(economisch: bool) -> None:
 
 
 @pytest.mark.parametrize(
+    ("verkoop", "houdgrens", "zone", "uitgangen"),
+    [
+        ("111", ".05", "KOPEN", [("K(q)", "boven", "€100,91", "HOUDEN")]),
+        ("111", ".10", "KOPEN", [("K(q)", "boven", "€100,91", "VERKOPEN")]),
+        (
+            "105",
+            ".05",
+            "HOUDEN",
+            [
+                ("K(q)", "op of onder", "€95,45", "KOPEN"),
+                ("K(houdgrens)", "boven", "€100,00", "VERKOPEN"),
+            ],
+        ),
+        ("99", ".05", "VERKOPEN", [("K(houdgrens)", "op of onder", "€94,29", "HOUDEN")]),
+        ("99", ".10", "VERKOPEN", [("K(houdgrens)", "op of onder", "€90,00", "KOPEN")]),
+    ],
+)
+def test_rapport_volgt_alleen_uitgangen_uit_modelzone(
+    verkoop: str, houdgrens: str, zone: str, uitgangen: list[tuple[str, str, str, str]]
+) -> None:
+    invoer = rapportinvoer(run_document(verkoop=verkoop, houdgrens=houdgrens))
+    assert cast(Document, invoer.run.uitvoer["modelzone"])["waarde"] == zone
+    data = schema8(invoer)
+    drempels = "; ".join(
+        f"slotkoers {richting} {grens} ({naam}) → {gevolg} (M)"
+        for naam, richting, grens, gevolg in uitgangen
+    )
+    volgmoment = next(
+        j["text"] for j in data["cover"]["judgments"] if j["label"] == "VOLGMOMENT · M"
+    )
+    assert volgmoment.split("\n")[1] == drempels
+    audit = next(
+        j["detail"] for j in data["audit_page"]["prepared"]["risks"] if j["name"] == "Volgmoment"
+    )
+    assert audit.split("\n")[1] == drempels
+    rijen = data["business_page"]["price_quality_data"]["watch"]
+    assert [
+        (r["measure"], r["threshold"], r["chip"]) for r in rijen if r["when"] == "elke slotkoers"
+    ] == [
+        (f"slotkoers tegen {naam} (M)", f"{richting} {grens}", gevolg)
+        for naam, richting, grens, gevolg in uitgangen
+    ]
+    assert render(data).startswith(b"%PDF-")
+
+
+@pytest.mark.parametrize(
     ("verkoopmaatstaf", "naam", "model"),
     [("ev_ebitda", "EV/EBITDA", 6), ("p_fcfe", "koers/FCFE", 10)],
 )

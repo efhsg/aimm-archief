@@ -37,10 +37,10 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
-aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel                             actualiteit
+aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop                             actualiteit
 codexadvies     nee aanbeveling-tekstregel                                                 actualiteit
 ouderrun        ja  08-ahold-keten                                                         -
 marge           ja  08-ahold-keten                                                         ouderrun
@@ -51,7 +51,7 @@ raster          nee gevoeligheidsraster,49-rekenpunten-alleen-wat-ze-lezen      
 broncontrole    nee data-eisen-naar-gevoeligheid,49-rekenpunten-alleen-wat-ze-lezen          verkoop
 terugvullen     ja  09-verkoop-omslag                                                      verkoop
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
-apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave                           ouderrun,marge
+apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave,56-eindfase-naast-verkoop                           ouderrun,marge,verkoop
 nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie,gevoeligheidsraster,begrippen-voor-het-oordeel,53-normen-per-analyse apitoon
 verwijderen     ja  snapshot-analyse-verwijderen                                           nieuweanalyse
 profiel         nee r1-rekenregels-skill                                                   -
@@ -63,7 +63,7 @@ r2rapport       nee r2-rapport,rapport-maatstaf-en-periode,rapport-gevoeligheden
 koersbereik     nee rapport-lacunes,rapport-voorpagina                                     r2rapport
 kasblokken      nee rapport-kasblokken                                                     r2rapport
 tekstruimte nee 27-rapport-zonder-placeholders,rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina,aanbeveling-opdracht r2advies,kasblokken
-voorpagina nee rapport-voorpagina,voorpagina-opmaak,aanbeveling-opdracht,volgmoment-model r2rapport
+voorpagina nee rapport-voorpagina,voorpagina-opmaak,aanbeveling-opdracht,volgmoment-model,56-eindfase-naast-verkoop r2rapport
 advies ja 19-beslissen,aanbeveling-opdracht ouderrun,marge
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave,06-modelzone-geblokkeerd  -
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
@@ -1711,6 +1711,35 @@ for id in "$run_id" "$variant_id"; do
     cp "$out" "$scratch/api-$id.json"
     must compare_analysis "$id"
 done
+must call_api "$security_id" analyse "$ev_id"
+cp "$out" "$scratch/api-$ev_id.json"
+cat >"$scratch/eindmultiple-controle.py" <<'PY'
+import json, sys
+from decimal import Context, Decimal, localcontext
+
+uitvoer = json.load(open(sys.argv[1]), parse_float=Decimal)["uitvoer"]
+api = json.load(open(sys.argv[2]))
+per_rol = {s["rol"]: s for s in api["scenarios"]}
+with localcontext(Context(prec=34)):
+    for scenario in uitvoer["scenarios"]:
+        brug = scenario["horizonbrug"]
+        posten = brug["ev_posten"]
+        ph = scenario["waardering"]["p_h"]["waarde"]
+        ev = (ph * brug["aandelen"] + brug["bruto_schuld"] - brug["cash"]
+              - posten["kortlopende_beleggingen"] + posten["minderheidsbelangen"])
+        verwacht = ev / (brug["ebit"] + brug["afschrijvingen"])
+        eind = scenario["eindmultiple"]
+        getoond = per_rol[scenario["rol"]]
+        assert "ev_ebitda" in scenario["verkoopaanname"] and getoond["multiplemaat"] == "EV/EBITDA"
+        assert eind["status"] in {"bruikbaar", "conditioneel"}, (scenario["rol"], eind)
+        assert abs(eind["waarde"] - verwacht) <= Decimal("1e-9"), (scenario["rol"], eind, verwacht)
+        assert Decimal(getoond["eindmultiple"]["waarde"]) == eind["waarde"], getoond
+        assert getoond["eindmultiple"]["status"] == eind["status"], getoond
+        if scenario["rol"] == "basis":
+            assert eind["waarde"] == uitvoer["waardering"]["curve"]["ankers"]["fundamenteel"]["waarde"]
+        print("EINDMULTIPLE GETOETST", scenario["rol"], eind["waarde"], getoond["multiplemaat"])
+PY
+must python3 "$scratch/eindmultiple-controle.py" "$scratch/ev.json" "$scratch/api-$ev_id.json"
 }
 
 stap_nieuweanalyse() {
@@ -2514,10 +2543,26 @@ stap_r2rapport() {
         || fail "pdftotext faalde"
     must call_api "$security_id" analyse "$r2_run"
     cp "$out" "$scratch/r2-run.json"
+    cat >"$scratch/modeldrempels.py" <<'PY'
+from decimal import Decimal
+
+def modeldrempels(zone, p0, koopgrens, houdprijs):
+    koop, houd, p0 = Decimal(koopgrens), Decimal(houdprijs), Decimal(p0)
+    assert zone in {"KOPEN", "HOUDEN", "VERKOPEN"}, zone
+    if zone == "KOPEN":
+        assert p0 <= koop, (zone, p0, koop)
+        return [("K(q)", "boven", koop, "VERKOPEN" if koop == houd else "HOUDEN")]
+    if zone == "VERKOPEN":
+        assert p0 > houd, (zone, p0, houd)
+        return [("K(houdgrens)", "op of onder", houd, "KOPEN" if koop == houd else "HOUDEN")]
+    assert koop < p0 <= houd, (zone, p0, koop, houd)
+    return [("K(q)", "op of onder", koop, "KOPEN"), ("K(houdgrens)", "boven", houd, "VERKOPEN")]
+PY
     cat >"$scratch/r2-controle.py" <<'PY'
 import json, re, sys
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from modeldrempels import modeldrempels
 paginas = open(sys.argv[1]).read().split("\f")[:-1]
 analyse = json.load(open(sys.argv[2]))
 snapshots = json.load(open(sys.argv[3]))
@@ -2577,8 +2622,12 @@ for marker, soort, bestand, positie, datum in (
 # van p. 1 naam, aannametekst en zone bij een nieuwe analyse; het Tesco-voorbehoud houdt
 # onder v10 dezelfde zone en staat dus niet als zoneomslag in de volgtabel.
 volgtabel = p2.split("3 · Wat moet je volgen?", 1)[1]
-assert f"elke slotkoers slotkoers tegen K(q) (M) op of onder {euro(s['koopgrens']['waarde'])} KOPEN (M)" in volgtabel, volgtabel
-assert re.search(r"elke slotkoers slotkoers tegen K\(houdgrens\) \(M\) boven €[\d.]+,\d\d VERKOPEN \(M\)", volgtabel), volgtabel
+drempels = modeldrempels(analyse["modelzone"]["waarde"], s["p0"], s["koopgrens"]["waarde"],
+                        analyse["houdprijs"]["waarde"])
+verwacht = [f"elke slotkoers slotkoers tegen {naam} (M) {richting} {euro(grens)} {gevolg} (M)"
+            for naam, richting, grens, gevolg in drempels]
+assert re.findall(r"elke slotkoers .*? \(M\).*? \(M\)", volgtabel) == verwacht, volgtabel
+print("VOLGTABEL GETOETST", verwacht)
 assert "Nog geen controlepunten: er is geen meetbare adviesdrempel vastgelegd." not in volgtabel, volgtabel
 # De zoneomslagen volgen uit de opgeslagen gevoeligheden (p. 1 toont ze niet meer); de
 # aannametekst is die van de bugfix rapport-gevoeligheden-argumenten.
@@ -3238,6 +3287,7 @@ PYKALENDER
     cat >"$scratch/voorpagina-controle.py" <<'PY'
 import base64, html, json, re, sys, zlib
 from decimal import ROUND_HALF_UP, Decimal
+from modeldrempels import modeldrempels
 pdfpad, pdftekst, runpad, naam, bboxpad, kalenderpad = sys.argv[1:]
 bbox = open(bboxpad).read()
 run = json.loads(open(runpad).read().strip(), parse_float=Decimal)
@@ -3287,7 +3337,7 @@ for tekst in ("op de grens met Kopen", "op de grens met Verkopen", "Op beide mod
 staat("Kwaliteit O Stabiele winkelmarge")
 for kop in ("KANS · O Omzetgroei Verenigde Staten", "RISICO · O Margedruk"):
     staat(kop)
-# Volgmoment: de boekjaren uit ESEF bepalen de periode; de opgeslagen afstanden kiezen de grens.
+# Volgmoment: de boekjaren uit ESEF bepalen de periode; de modelzone kiest de uitgangen.
 from datetime import date, timedelta
 kalender = json.load(open(kalenderpad))
 jaar = max((p for p in kalender if p["kind"] == "boekjaar"), key=lambda p: p["end"])
@@ -3310,18 +3360,10 @@ maanden = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt",
 kop = f"{periode}-bericht · uiterlijk {dag.day} {maanden[dag.month - 1]} {dag.year}"
 staat("VOLGMOMENT · M " + kop)
 staat("Volgmoment M " + kop, paginas[4], "p. 5")
-afstanden = run["afstanden"]
-bruikbare = [(abs(D(m["waarde"])), veld) for veld, m in afstanden.items() if bruikbaar(m)]
-kleinste = min(a for a, _ in bruikbare)
-verwachte_drempels = []
-for afstand, veld in bruikbare:
-    if afstand != kleinste:
-        continue
-    naam, richting, gevolg = (("K(q)", "op of onder", "KOPEN") if veld == "koopgrens"
-                              else ("K(houdgrens)", "boven", "VERKOPEN"))
-    drempel = f"slotkoers {richting} {euro(run[veld]['waarde'])} ({naam}) → {gevolg} (M)"
-    verwachte_drempels.append(drempel)
-# Alleen de tegel/rij Volgmoment: koersladder en controlepunten mogen beide grenzen tonen.
+verwachte_drempels = [f"slotkoers {richting} {euro(grens)} ({naam}) → {gevolg} (M)"
+                      for naam, richting, grens, gevolg in modeldrempels(
+                          zone, run["p0"], run["koopgrens"]["waarde"], run["houdprijs"]["waarde"])]
+# De koersladder blijft beide grenzen tonen.
 for nr, begin, einde in ((1, "VOLGMOMENT · M ", "F feit · M model · O oordeel"),
                           (5, "Volgmoment M ", "Kwaliteit ")):
     _, gevonden, rest = paginas[nr - 1].partition(begin)
@@ -3542,6 +3584,28 @@ PY
         "$scratch/voorpagina-run.json" "$naam" "$scratch/voorpagina-bbox.html" \
         "$scratch/volgmoment-kalender.json"
     expect "VOORPAGINA GETOETST"
+    rapport_pdf "$security_id" "$ev_id" "$scratch/eindmultiple.pdf" || fail "EV/EBITDA-rapport niet gedownload"
+    dc exec -T api pdftotext -f 1 -l 1 -raw - - <"$scratch/eindmultiple.pdf" >"$scratch/eindmultiple-p1.txt" \
+        || fail "pdftotext eindmultiple faalde"
+    cat >"$scratch/eindmultiple-p1-controle.py" <<'PY'
+import json, sys
+from decimal import Decimal
+
+def decimaal(waarde):
+    return f"{Decimal(waarde):.1f}".replace(".", ",")
+
+analyse = json.load(open(sys.argv[1]))
+basis = next(s for s in analyse["scenarios"] if s["rol"] == "basis")
+band = analyse["multiples"]["ev_band"]
+eind = basis["eindmultiple"]
+status = "" if eind["status"] == "bruikbaar" else f" ({eind['status']})"
+tekst = (f"Impliciete economische multiple op H · Basis {decimaal(eind['waarde'])}×{status}"
+         f" · historie {decimaal(band['laag'])}–{decimaal(band['hoog'])}×")
+p1 = " ".join(open(sys.argv[2]).read().split())
+assert tekst in p1, (tekst, p1)
+print("EINDMULTIPLE EN BAND OP P. 1 GETOETST", tekst)
+PY
+    must python3 "$scratch/eindmultiple-p1-controle.py" "$scratch/api-$ev_id.json" "$scratch/eindmultiple-p1.txt"
     say "Advies met vier koppen vastgelegd op $voorpagina_advies"
     run_url "Rapport-voorpagina (klik Rapport maken)" "$security_id" "$r2_run"
 }

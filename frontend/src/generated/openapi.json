@@ -5644,6 +5644,16 @@
             ],
             "title": "Multiplemaat"
           },
+          "eindmultiple": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "horizonbrug": {
             "anyOf": [
               {
@@ -5678,6 +5688,7 @@
           "verkoopsoort",
           "omslagmultiple",
           "multiplemaat",
+          "eindmultiple",
           "horizonbrug",
           "liquiditeit"
         ],

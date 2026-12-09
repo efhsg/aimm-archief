@@ -15,7 +15,7 @@ from rapport_fixture import rapportinvoer, run_document
 from aimm.analytics import kasbrug
 from aimm.analytics._run_input import rekeninvoer
 from aimm.analytics.kasbrug import gerealiseerd
-from aimm.analytics.run_contracts import Beslisprofiel, Document, Run, RunMade, SnapshotInvoer
+from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, RunMade, SnapshotInvoer
 from aimm.analytics.run_output import bereken_run
 from aimm.analytics.runs import Runs, RunStore, lees_document
 from aimm.application.use_cases import Dossier, snapshot_invoer
@@ -181,6 +181,12 @@ def test_oude_kasbasis_wordt_genegeerd_en_versie10_blijft_leesbaar() -> None:
     nieuw = runs.maak(uuid4(), snapshot, aannames, None).run
     assert cast(dict[str, Any], nieuw.uitvoer)["kasbrugtoets"]["duiding"] == "onverklaard"
     assert nieuw.calculation_version == 16 and runs.herhaal(nieuw.id) == ()
+    oude_scenarios: list[Json] = [
+        {veld: waarde for veld, waarde in scenario.items() if veld != "eindmultiple"}
+        for scenario in cast(list[Document], nieuw.uitvoer["scenarios"])
+    ]
+    opslag.run = replace(nieuw, uitvoer={**nieuw.uitvoer, "scenarios": oude_scenarios})
+    assert runs.herhaal(nieuw.id) == ()
     opslag.run = replace(nieuw, calculation_version=10)
     assert runs.toon(nieuw.id) == opslag.run
     with pytest.raises(ValueError, match="Opgeslagen rekenversie 10"):

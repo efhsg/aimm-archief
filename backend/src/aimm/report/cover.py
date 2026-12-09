@@ -366,7 +366,7 @@ def _advice(d: Data, p: Pen) -> None:
     if d.get("interpretation"):
         duiding.append(d["interpretation"])
     if duiding:
-        p.text(" · ".join(duiding), 40, 244, 820, MIN_SIZE, maxh=44)
+        p.text(" · ".join(duiding), 40, 253, 820, MIN_SIZE, maxh=42)
 
 
 def _return_tile(d: Data, p: Pen) -> None:
@@ -436,11 +436,11 @@ def _axis(d: Data) -> tuple[float, float]:
 def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
     t = d["price_tile"]
     x, w = 672.0, 188.0
-    card(p, x, 112, w, 124)
+    card(p, x, 112, w, 138)
     chip(p, "M", x + w - 36, 124)
-    p.text(t["title"], x + 16, 126, w - 60, 16, True, maxh=40)
+    p.text(t["title"], x + 16, 119, w - 60, 16, True, maxh=40)
     if t["v0"] is None:
-        p.text(t["status"], x + 16, 172, w - 32, MIN_SIZE, color=TEXT2, maxh=46)
+        p.text(t["status"], x + 16, 159, w - 32, MIN_SIZE, color=TEXT2, maxh=28)
     else:
         lo, hi = scale
         left, span = x + 16, w - 32
@@ -453,7 +453,7 @@ def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
         def xx(v: float) -> float:
             return a0 + (a1 - a0) * (v - lo) / (hi - lo)
 
-        track(p, left, 192, span)
+        track(p, left, 159, span)
         color = SELL_TEXT if d["price"] > v0 else BUY_TEXT
         sym = str(d["currency_symbol"])
         v0x = left if out < 0 else left + span if out > 0 else xx(v0)
@@ -492,19 +492,21 @@ def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
         if not widths:
             widths = [width(label, MIN_SIZE) for _, label, _ in points]
         for px, _, c in points:
-            p.dot(px, 197, 6, c)
+            p.dot(px, 164, 6, c)
         if out:  # pijl naar buiten, tussen de stip en de kaartrand
-            p.arrow(v0x + out * 8, 197, out, BRAND)
+            p.arrow(v0x + out * 8, 164, out, BRAND)
         for (_, label, c), lx, label_width in zip(points, lefts, widths, strict=True):
-            p.text(label, lx, 206, label_width, MIN_SIZE, color=c, maxh=16)
-    _notes(p, [t["switch"]], x + 16, 221, w - 32, 15, "omslag-kₑ")
+            p.text(label, lx, 173, label_width, MIN_SIZE, color=c, maxh=16)
+    _notes(p, [t["switch"]], x + 16, 188, w - 32, 15, "omslag-kₑ")
+    if eindmultiple := t.get("end_multiple"):
+        _notes(p, [eindmultiple], x + 16, 203, w - 32, 42, "eindmultiple")
 
 
 # ------------------------------------------------------------------------ koersladder (#10–#15)
 
 
 def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
-    heading(p, "Waar staat de koers?", 40, 292, 300, "M")
+    heading(p, "Waar staat de koers?", 40, 296, 300, "M")
     lo, hi = scale
 
     def xx(v: float) -> float:

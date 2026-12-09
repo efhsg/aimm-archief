@@ -190,8 +190,8 @@ export function formatPercent(value: string, min = 2, max = min, unit = "%"): st
   ).join("");
 }
 
-export function formatMultiple(value: string): string {
-  return `${formatAmount(value)}×`;
+export function formatMultiple(value: string, decimals = 2): string {
+  return `${formatAmount(value, decimals)}×`;
 }
 
 // De uitkomst van een handeling: één regel, met het tijdstip in de tekst.

@@ -21,6 +21,7 @@ from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.analysis_read import (
+    historische_verkoopband,
     verkoopsoort,
     voorbehouden,
     zonder_oude_voorbehouden,
@@ -1057,6 +1058,23 @@ def _stresspad(ctx: _Context) -> Data:
     }
 
 
+def _eindmultiple_basis(ctx: _Context) -> list[str]:
+    basis = next((s for s in ctx.scenarios() if s["rol"] == "basis"), {})
+    eind = basis.get("eindmultiple")
+    tekst = "Impliciete economische multiple op H · Basis "
+    if eind is None:
+        return [tekst + "—"] * 2
+    m = maat(eind, "eindmultiple")
+    kort = tekst + (f"{m.waarde:.1f}×".replace(".", ",") if m.waarde is not None else m.status)
+    if m.waarde is not None and not m.bruikbaar:
+        kort += f" ({m.status})"
+    band = historische_verkoopband(ctx.uitvoer.get("historie"), verkoopsoort(basis))
+    laag, hoog = getal(band.get("laag")), getal(band.get("hoog"))
+    if laag is not None and hoog is not None:
+        return [kort + f" · historie {laag:.1f}–{hoog:.1f}×".replace(".", ","), kort]
+    return [kort, kort]
+
+
 def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data:
     run = ctx.uitvoer
     methode = _object(run.get("methode"), "methode")
@@ -1113,6 +1131,7 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
             else [omslag_ke.kort(), omslag_ke.status]
         )
     ]
+    prijs["end_multiple"] = _eindmultiple_basis(ctx)
     historie = _object(run.get("historie"), "historie")
     boekjaren = [_object(j, "boekjaren[]") for j in _lijst(historie.get("boekjaren", []), "jaren")]
     scenarios = []
@@ -1441,6 +1460,28 @@ def _verkoopwaardering(
     }
 
 
+def _volggrenzen(ctx: _Context, zone: str | None) -> list[tuple[str, str, Maat, str, str]]:
+    koop = ("koopgrens", "K(q)", ctx.koopgrens, "op of onder", "KOPEN")
+    houd = ("houdprijs", "K(houdgrens)", ctx.houdprijs, "boven", "VERKOPEN")
+    if zone not in {"KOPEN", "VERKOPEN"}:
+        return [koop, houd]
+    gewogen = _object(ctx.uitvoer.get("gewogen"), "gewogen")
+    koopprijs = _object(gewogen.get("koopgrens"), "koopgrens").get("waarde")
+    houdprijs = _object(ctx.uitvoer.get("houdprijs"), "houdprijs").get("waarde")
+    gelijk = koopprijs is not None and _decimaal(koopprijs) == _decimaal(houdprijs)
+    if zone == "VERKOPEN":
+        return [
+            (
+                "houdprijs",
+                "K(houdgrens)",
+                ctx.houdprijs,
+                "op of onder",
+                "KOPEN" if gelijk else "HOUDEN",
+            )
+        ]
+    return [("koopgrens", "K(q)", ctx.koopgrens, "boven", "VERKOPEN" if gelijk else "HOUDEN")]
+
+
 def _volgmoment(ctx: _Context, *, kort: bool = False) -> str:
     kalender = ctx.invoer.kalender
     kop = "geen boekjaren uit ESEF of EODHD"
@@ -1455,20 +1496,26 @@ def _volgmoment(ctx: _Context, *, kort: bool = False) -> str:
         if kandidaten:
             dag, _, label = min(kandidaten)
             kop = f"{label}-bericht · uiterlijk {datum_kort(dag)}"
+    zone = _zonelabel(ctx.uitvoer.get("modelzone"))
+    grenzen = _volggrenzen(ctx, zone)
+    if zone is not None:
+        tekst = "; ".join(
+            f"slotkoers {richting} {ctx.geld(grens.waarde)} ({naam}) → {gevolg} (M)"
+            if grens.bruikbaar and grens.waarde is not None
+            else f"{naam} {grens.kort() if kort else grens.reden()}"
+            for _, naam, grens, richting, gevolg in grenzen
+        )
+        return kop + "\n" + tekst
     afstanden = ctx.uitvoer.get("grensafstanden")
     if not isinstance(afstanden, dict):
         return kop + "\nDrempel: niet in deze versie"
-    grenzen = [
-        ("koopgrens", "K(q)", ctx.koopgrens, "op of onder", "KOPEN"),
-        ("houdprijs", "K(houdgrens)", ctx.houdprijs, "boven", "VERKOPEN"),
-    ]
     bruikbaar = []
-    for veld, naam, grens, richting, gevolg in grenzen:
+    for veld, naam, grens, richting, _ in grenzen:
         afstand = maat(afstanden.get(veld), veld)
         if afstand.bruikbaar and grens.bruikbaar:
             waarde = _decimaal(_object(afstanden[veld], veld).get("waarde"))
             if waarde is not None:
-                bruikbaar.append((waarde.copy_abs(), naam, grens, richting, gevolg))
+                bruikbaar.append((waarde.copy_abs(), naam, grens, richting))
     if not bruikbaar:
         tekst = "; ".join(
             naam
@@ -1484,12 +1531,9 @@ def _volgmoment(ctx: _Context, *, kort: bool = False) -> str:
         kleinste = min(r[0] for r in bruikbaar)
         tekst = "; ".join(
             f"slotkoers {richting} {ctx.geld(grens.waarde)} ({naam}) → "
-            + (
-                gevolg + " (M)"
-                if _zonelabel(ctx.uitvoer.get("modelzone"))
-                else "modelzone " + ctx.modelzone.reden()
-            )
-            for afstand, naam, grens, richting, gevolg in bruikbaar
+            + "modelzone "
+            + ctx.modelzone.reden()
+            for afstand, naam, grens, richting in bruikbaar
             if afstand == kleinste and grens.waarde is not None
         )
     return kop + "\n" + tekst
@@ -1503,10 +1547,7 @@ def _controlepunten(ctx: _Context) -> Data:
     zone = _zonelabel(ctx.uitvoer.get("modelzone"))
     rijen: list[Data] = []
     punten = 0
-    for grens, naam, drempel, gevolg in (
-        (ctx.koopgrens, "K(q)", "op of onder", "KOPEN"),
-        (ctx.houdprijs, "K(houdgrens)", "boven", "VERKOPEN"),
-    ):
+    for _, naam, grens, drempel, gevolg in _volggrenzen(ctx, zone):
         rij: Data = {"when": "elke slotkoers", "measure": f"slotkoers tegen {naam} (M)"}
         if not grens.bruikbaar or grens.waarde is None:
             rij |= {"threshold": f"{naam} {grens.reden()}", "effect": "geen modeldrempel"}

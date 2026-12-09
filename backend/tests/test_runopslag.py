@@ -48,5 +48,6 @@ def test_oude_run_toont_voorbehoud_alleen_onder_voorbehouden() -> None:
     }
     assert run == origineel
     data = schema8(replace(rapportinvoer(), run=run, aanbeveling=None))
+    assert data["cover"]["price_tile"]["end_multiple"][0].endswith("Basis —")
     assert str(data).count(tekst) == 1
     assert data["audit_page"]["prepared"]["reservations"] == [f"1. {tekst}"]

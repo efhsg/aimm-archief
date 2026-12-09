@@ -1440,6 +1440,7 @@ export interface components {
             omslagmultiple: components["schemas"]["AnalyseDocument"] | null;
             /** Multiplemaat */
             multiplemaat: string | null;
+            eindmultiple: components["schemas"]["AnalyseDocument"] | null;
             horizonbrug: components["schemas"]["AnalyseDocument"] | null;
             /** Liquiditeit */
             liquiditeit: components["schemas"]["AnalyseDocument"][];

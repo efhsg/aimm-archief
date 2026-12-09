@@ -2975,10 +2975,14 @@ button.link-quiet:hover {
   font-size: var(--fs-5);
 }
 
-.analysis-tile-line {
-  overflow: hidden;
+.analysis-tile-line,
+.analysis-tile-detail {
   color: var(--text-2);
   font-size: var(--fs-2);
+}
+
+.analysis-tile-line {
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -3365,7 +3369,7 @@ button.link-quiet:hover {
   }
 
   .analysis .analysis-lijst-table td:nth-child(7),
-  .analysis .analysis-scenario-table td:nth-child(8) {
+  .analysis .analysis-scenario-table td:nth-child(9) {
     grid-row: 1;
     grid-column: 2;
     align-self: center;
@@ -3373,12 +3377,12 @@ button.link-quiet:hover {
   }
 
   .analysis-lijst-table td:last-child,
-  .analysis-scenario-table td:nth-child(5) {
+  .analysis-scenario-table td:is(:nth-child(5), :nth-child(6)) {
     grid-column: 1 / -1;
   }
 
   .analysis-lijst-table td:nth-child(9),
-  .analysis-scenario-table td:nth-child(9) {
+  .analysis-scenario-table td:nth-child(10) {
     grid-column: 1 / -1;
   }
 

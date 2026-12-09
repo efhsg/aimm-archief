@@ -130,6 +130,7 @@ class AnalyseScenario:
     verkoopsoort: str | None
     omslagmultiple: AnalyseDocument | None
     multiplemaat: str | None
+    eindmultiple: AnalyseDocument | None
     horizonbrug: AnalyseDocument | None
     liquiditeit: tuple[AnalyseDocument, ...]
 
@@ -374,6 +375,22 @@ def verkoopsoort(scenario: Document) -> str | None:
     return "economisch"
 
 
+def historische_verkoopband(historie: Json, soort: str | None) -> Document:
+    # De opgeslagen historie bevat EV/EBITDA en K/W. Alleen EV/EBITDA is een verkoopmaat.
+    band = (
+        _optioneel(historie.get("ev_band"))
+        if soort == "EV/EBITDA" and isinstance(historie, dict)
+        else None
+    )
+    if band is not None and band.get("laag") is not None and band.get("hoog") is not None:
+        return {**band, "status": "bruikbaar"}
+    reden = band.get("reden") if band is not None else None
+    return {
+        "status": "onbeschikbaar" if soort in {"EV/EBITDA", "P/FCFE"} else "niet van toepassing",
+        "redenen": [reden or "Geen historische band in de maat van de verkoopaanname."],
+    }
+
+
 def _valuta(run: Run) -> str | None:
     bron = _object(_object(run.opgeloste_invoer["herkomst"])["p0"])
     valuta = bron.get("valuta")
@@ -510,6 +527,7 @@ def _scenario(scenario: Document) -> AnalyseScenario:
         verkoopsoort=soort,
         omslagmultiple=_optioneel(scenario.get("omslagmultiple")),
         multiplemaat=soort if soort in {"EV/EBITDA", "P/FCFE"} else None,
+        eindmultiple=_optioneel(scenario.get("eindmultiple")),
         horizonbrug=_optioneel(scenario.get("horizonbrug")),
         liquiditeit=_objecten(scenario.get("liquiditeit", [])),
     )

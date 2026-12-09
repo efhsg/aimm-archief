@@ -448,7 +448,6 @@ def _waarderingscurve(
         return {**document_van(gewogen.verkoop), "punten": []}
     operationeel = vast = NUL
     modelmultiple = NUL
-    fundamenteel = None
     for scenario in uitvoer.scenarios:
         if scenario.rol not in bruggen:
             continue
@@ -462,8 +461,6 @@ def _waarderingscurve(
         vast += scenario.gewicht * netto
         if scenario.rol == "basis":
             modelmultiple = (verkoop - netto) / noemer
-            if (prijs := scenario.waardering.p_h.waarde) is not None:
-                fundamenteel = (prijs - netto) / noemer
     if modelmultiple <= NUL or operationeel <= NUL:
         return _curve_status("Een positieve operationele verkoopwaarde is vereist.")
 
@@ -475,6 +472,7 @@ def _waarderingscurve(
     koop = omslag(invoer.q)
     houd = omslag(houdgrens) if houdgrens is not None else None
     basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
+    fundamenteel = basis.eindmultiple.waarde
     ev_verkoop = isinstance(basis.verkoopaanname, EvEbitdaVerkoop)
     nu = (
         multiplewaarde(historie, "bij_p0", "ev_ebitda", "waarde")

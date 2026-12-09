@@ -235,6 +235,9 @@ def _uitvoerverschillen(oud: Json, nieuw: Json, pad: str = "") -> Iterator[Versc
     if isinstance(oud, dict) and isinstance(nieuw, dict):
         for veld in sorted(oud.keys() | nieuw.keys()):
             sleutel = veldpad(pad, veld)
+            if veld == "eindmultiple" and pad.startswith("scenarios[") and veld not in oud:
+                # Dezelfde rekenversie kan opgeslagen zijn vóór toevoeging van deze maat.
+                continue
             if veld not in oud or veld not in nieuw:
                 yield Verschil(sleutel, oud.get(veld), nieuw.get(veld))
             else:
