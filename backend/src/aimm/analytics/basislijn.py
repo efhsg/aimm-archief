@@ -335,12 +335,6 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
     )
     start = openingsdatum(snapshot)
     bij_opening = {begrip: item.waarde for begrip, item in start.posten.items()}
-    schuld = (
-        bij_opening.get("bruto_schuld_totaal")
-        if opening is None
-        else _getal(opening.get("bruto_schuld"))
-    )
-    cash = bij_opening.get("liquide_middelen") if opening is None else _getal(opening.get("cash"))
     resultaat: Document = {}
     ttm_omzet = op_kwartaalopening(snapshot, start, "netto_omzet")
     openingsomzet = ttm_omzet.waarde if ttm_omzet else omzet
@@ -442,13 +436,19 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
             vind("belastinglast"),
             vind("resultaat_voor_belasting"),
         )
+        # AF-08: jaarstroom en balansstand van hetzelfde boekjaar(einde).
         voeg_toe(
             "schuldrentevoet",
-            "rentelasten_totaal / opening.bruto_schuld",
+            "rentelasten_totaal / bruto_schuld_totaal",
             vind("rentelasten_totaal"),
-            schuld,
+            vind("bruto_schuld_totaal", balans=True),
         )
-        voeg_toe("cashrentevoet", "rentebaten / opening.cash", vind("rentebaten"), cash)
+        voeg_toe(
+            "cashrentevoet",
+            "rentebaten / liquide_middelen",
+            vind("rentebaten"),
+            vind("liquide_middelen", balans=True),
+        )
         betalingen = vind("leasebetalingen")
         aflossingen = vind("leaseaflossingen")
         rentedeel = leaserente_in_leasebetalingen(aflossingen, betalingen, vind("leaserente"))

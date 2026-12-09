@@ -40,3 +40,29 @@ Spec 33 en spec 57 verplaatsten de opening naar de kwartaalbalans, maar `basisli
 ## Buiten deze opdracht
 
 - EV-brug en multiples bij P0 (`ev-brug-en-multiples-op-opening`); gemiddelde schuld over begin en eind van het jaar; TTM voor rente.
+
+## Reparatie
+
+**Oorzaak.** Drie rekenpunten bleven op een oude grondslag: `basislijn` deelde de boekjaarrente door de openingsschuld en -kas (kwartaal of runopening); `markt_uit_snapshot` koos voor de bèta altijd de boekjaareindeschuld, ook bij een kwartaalopening; `_jaarmaatstaven` rekende nettoschuld als `schuld - cash`.
+
+**Wijziging.**
+- `basislijn.py`: `schuldrentevoet = rentelasten_totaal / bruto_schuld_totaal` en `cashrentevoet = rentebaten / liquide_middelen`, beide noemers via het bestaande `vind(..., balans=True)` op het laatste boekjaareinde; de regeltekst volgt. De runopening telt niet meer mee.
+- `marktinvoer.py`: bij `openingsdatum(snapshot).soort == "kwartaal"` de `bruto_schuld_totaal` uit die openingsposten, anders de bestaande boekjaareindeselectie; de bèta-reden noemt `Bruto schuld totaal op de balansdatum <datum>`.
+- `run_output.py`: `nettoschuld = schuld - cash - kortlopende_beleggingen`; ontbreekt een post, dan `niet van toepassing` met reden.
+- `api.py`: `CALCULATION_VERSION` 19 → 20. Opgeslagen runs worden niet herrekend.
+- `eerste_analyse_prompt.py`: de rentevoettekst noemt de boekjaargrondslag in plaats van de oude voorwaarden op de runopening.
+- `scripts/verify-ahold-keten-live.sh`: deze map staat bij `eersteanalyse` en `apitoon`. Ze logt voor Ahold `schuldrentevoet` en `cashrentevoet` met hun boekjaarregel (`AHOLD …`) en `nettoschuld_ebitda` per boekjaar (`AHOLD nettoschuld_ebitda …`).
+
+**Bewijs** (elk faalt zonder de fix):
+- `test_basislijn.py::test_volledig_boekjaar_en_opgeloste_opening`: een andere opening laat de rentevoeten op 815/18403 en 159/3547 staan. Het faalgeval is `test_geen_ongeldige_basis_of_terugval` met een schuld of kas van 0: de reden blijft. `test_opening_peildatum.py::test_opening_vult_weggelaten_posten_en_agentwaarde_wint` toont bij een kwartaalopening 815/18403 in plaats van 815/19747.
+- `test_marktinvoer.py::test_beta_gebruikt_schuld_van_de_openingsbalans[True|False]`: de kwartaalschuld 130 op 2026-09-30, met terugval op 65 op het boekjaareinde, en de balansdatum in de reden.
+- `test_rekenregels_v6.py::test_nettoschuld_ebitda_op_balansdatum`: (500 − 100 − 40) / 200 = 1,8; zonder `kortlopende_beleggingen` `niet van toepassing`. Dit is de bestaande test van de regel, dus geen nieuwe in `test_analytics.py`.
+- `test_eerste_analyse.py`: de regeltekst in de prompt en de nulopening laten de rentevoet op het boekjaar staan; de eigen waarde van de agent blijft gelden.
+
+Waargenomen: `uv run pytest` op de geraakte unitbestanden gaf 139 geslaagd; `sh scripts/check.sh` gaf exit 0 (`LAAG 1 GESLAAGD`). De integratietests en de live-proef zijn niet gedraaid.
+
+### Herstelronde 1
+
+- **Rode integratietest** `test_marktinvoer_integration.py::test_cli_bewaart_markt_herhaalt_en_herlaadt_voor_opvolger`. Oorzaak: de fixture zette alleen de jaarschuld op 8.021.000. Het synthetische snapshot heeft een kwartaalopening (2026-09-30), dus de bèta gebruikt nu terecht de kwartaalschuld uit de payload (bèta 0,70004 in plaats van 1,03761). Wijziging: de fixture zet `shortLongTermDebtTotal` ook op de kwartaalbalans 2026-09-30, zodat de verwachte bèta 1,03761 op de kwartaalschuld rust. Waargenomen: `docker compose run --build --rm test pytest -m integration tests/test_marktinvoer_integration.py` gaf 1 passed.
+- **R1-F2** (regel: het acceptatielog moet `nettoschuld_ebitda` voor Ahold tonen). Oorzaak: `python_stdin "$out"` liet `must` → `tee` het bestand legen dat het las. Wijziging: in `verify-ahold-keten-live.sh` eerst `cp "$out" "$scratch/historie.json"`, dan dat bestand lezen, zoals de EV-brugcontrole al doet. Het rentevoetblok bij `eersteanalyse` leest geen `$out` en bleef ongewijzigd.
+- **R1-F3** (regel: ontbreekt een post van de nettoschuld, dan `niet van toepassing`). Wijziging: `test_nettoschuld_ebitda_op_balansdatum` toetst nu zowel ontbrekende `bruto_schuld_totaal` als ontbrekende `kortlopende_beleggingen`. Beide moeten waarde `None`, status `niet van toepassing` en de reden geven. Een nul-terugval voor de schuld laat deze test falen.

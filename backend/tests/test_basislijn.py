@@ -128,9 +128,13 @@ def test_volledig_boekjaar_en_opgeloste_opening() -> None:
     assert {k: cast(Document, v)["waarde"] for k, v in basis.items()} == verwacht
     assert all(cast(Document, v)["boekjaar"] == "2025" for v in basis.values())
     assert all("reden" not in cast(Document, v) for v in basis.values())
+    # AF-08: een andere openingsbalans verandert de rentevoeten op het boekjaar niet.
     eigen = basislijn(boekjaar(), {"cash": D(1590000000), "bruto_schuld": D(8150000000)})
-    assert cast(Document, eigen["cashrentevoet"])["waarde"] == D("0.1")
-    assert cast(Document, eigen["schuldrentevoet"])["waarde"] == D("0.1")
+    assert cast(Document, eigen["cashrentevoet"])["waarde"] == verwacht["cashrentevoet"]
+    assert cast(Document, eigen["schuldrentevoet"])["waarde"] == verwacht["schuldrentevoet"]
+    assert cast(Document, eigen["schuldrentevoet"])["regel"] == (
+        "rentelasten_totaal / bruto_schuld_totaal"
+    )
 
 
 def _cfo_snapshot(kasstromen: tuple[int, ...]) -> SnapshotInvoer:

@@ -284,9 +284,9 @@ def test_opening_vult_weggelaten_posten_en_agentwaarde_wint() -> None:
     }
     assert not any("kwartaalopening" in v.tekst for v in invoer.beslissende_lacunes)
     basis = cast(Document, opgelost["basislijn"])
-    # Rentevoeten tegen de opening; de werkkapitaalratio blijft op het boekjaar.
+    # AF-08: rentevoeten en werkkapitaalratio blijven op het boekjaar, niet op de kwartaalschuld.
     with localcontext(Context(prec=34)):
-        assert cast(Document, basis["schuldrentevoet"])["waarde"] == D(815) / D(19747)
+        assert cast(Document, basis["schuldrentevoet"])["waarde"] == D(815) / D(18403)
         assert cast(Document, basis["werkkapitaalratio"])["waarde"] == D(-1457) / D(92352)
 
     eigen = _zonder_opening(aannames())

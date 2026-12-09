@@ -4,6 +4,7 @@
 from datetime import date
 
 from aimm.analytics.api import herlever_beta
+from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.contracts import Bronwaarde, Datum, Markt
 from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.run_contracts import Document, SnapshotGetal, SnapshotInvoer
@@ -55,7 +56,13 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
             gevonden = snapshot.zoek(begrip, datum=snapshot.peildatum.isoformat())
         else:
             gevonden = snapshot.zoek(begrip)
-        if begrip == "bruto_schuld_totaal":
+        if (
+            begrip == "bruto_schuld_totaal"
+            and (start := openingsdatum(snapshot)).soort == "kwartaal"
+        ):
+            # AF-08: de schuld van de kwartaalbalans naast de beurswaarde op de peildatum.
+            gevonden = [start.posten[begrip]]
+        elif begrip == "bruto_schuld_totaal":
             leest(begrip, "laatste_jaareinde")
             gevonden = [
                 v
@@ -129,7 +136,7 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
     namen = (
         "Ongeleverde sectorbèta",
         "Wettelijk belastingtarief",
-        "Bruto schuld totaal",
+        f"Bruto schuld totaal op de balansdatum {_datum(schuld)}",
         "Slotkoers",
         "Uitstaande aandelen",
     )
