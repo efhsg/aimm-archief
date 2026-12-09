@@ -5,10 +5,10 @@ historische band. Zo is bij het oordeel "boven waarde" zichtbaar welke waarderin
 (run `667bf5e0`) stond advies HOUDEN naast modelzone KOPEN en V0 €543,69. De impliciete multiple op H was voor
 Basis 9,7× EBITDA bij verkoop tegen 27× en een band van 23,9–37,8×. Het Volgmoment noemde "op of onder €1.308,78 →
 KOPEN" bij een koers van €1.223. Besluit Erwin, 9 december 2026: de
-perpetuïteit blijft, de eindmultiple wordt zichtbaar. [Controle ASML, H1](../../../artifacts/controle/ASML-2026-12-08/verslag.md) (lokaal).
+perpetuïteit blijft, de eindmultiple wordt zichtbaar. [Controle ASML, H1](../../../../artifacts/controle/ASML-2026-12-08/verslag.md) (lokaal).
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en de
-[codestandaard](../../../.claude/rules/coding-standards.md). De aanbeveling krijgt de gegevens en maakt zelf de afweging.
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en de
+[codestandaard](../../../../.claude/rules/coding-standards.md). De aanbeveling krijgt de gegevens en maakt zelf de afweging.
 
 ## Resultaat
 
