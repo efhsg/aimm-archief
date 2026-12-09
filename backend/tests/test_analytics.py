@@ -45,8 +45,8 @@ from aimm.analytics.contracts import (
 )
 from aimm.analytics.decision import beslis
 from aimm.analytics.returns import OUDE_REFERENTIE_REDEN, eindmultiple, multipleprijs
-from aimm.analytics.run_contracts import Document
-from aimm.analytics.run_output import _historie
+from aimm.analytics.run_contracts import Document, Json
+from aimm.analytics.run_output import _historie, cyclus
 from aimm.analytics.runs import Runs, RunStore
 
 D = Decimal
@@ -1128,3 +1128,79 @@ def test_kw_bij_p0_zonder_peildatumaandelen_valt_terug_op_boekjaaraandelen_met_r
     kw = cast(Document, cast(Document, historie["bij_p0"])["kw"])
     assert (kw["waarde"], kw["status"]) == (D(10), "bruikbaar")
     assert kw["redenen"] == ["aandelen per boekjaareinde 2025: geen aandelenstand op de peildatum"]
+
+
+def test_kwaliteitsmaatstaven_asml_2025_en_noemer_nul() -> None:
+    # Aanbeveling op doel: ROIC (Koller e.a.), kasconversie en FCF per aandeel uit het snapshot.
+    waarden: dict[str, Json] = {
+        "bedrijfsresultaat_ifrs": D("12054.0"),
+        "resultaat_voor_belasting": D("12158.7"),
+        "belastinglast": D("2162.4"),
+        "nettowinst_gewone_aandeelhouders": D("9609.4"),
+        "operationele_kasstroom": D("13826.5"),
+        "capex_totaal": D("1573.6"),
+        "betaalde_rente_buiten_cfo": D("114.5"),
+        "leasebetalingen": D("88.7"),
+        "eigen_vermogen": D("19612.2"),
+        "minderheidsbelangen": D(0),
+        "bruto_schuld_totaal": D("4390.9"),
+        "liquide_middelen": D("12916.0"),
+        "kortlopende_beleggingen": D("405.9"),
+        "aandelen_uitstaand": D("387.0"),
+    }
+    jaar: Document = {
+        "jaar": "2025",
+        "begin": "2025-01-01",
+        "einde": "2025-12-31",
+        "koers": None,
+        "waarden": waarden,
+    }
+    uitvoer: Document = {
+        "scenarios": [
+            {"rol": "basis", "horizonbrug": {"operationele_leases": True, "ev_posten": None}}
+        ]
+    }
+    kasbasis: Json = {
+        "2025": {"vindplaats": "Jaarverslag 2025", "leasebetalingen_buiten_cfo": True}
+    }
+
+    def historie(**wijziging: Decimal) -> Document:
+        rij: Json = {**jaar, "waarden": {**waarden, **wijziging}}
+        return _historie([rij], {"p0": D(600)}, uitvoer, kasbasis, None)
+
+    goed = historie()
+    maatstaven = cast(Document, cast(list[Document], goed["boekjaren"])[0]["maatstaven"])
+    roic = cast(Decimal, cast(Document, goed["rendement_op_kapitaal"])["waarde"])
+    conversie = cast(Decimal, cast(Document, maatstaven["kasconversie"])["waarde"])
+    per_aandeel = cast(Decimal, cast(Document, maatstaven["fcf_per_aandeel"])["waarde"])
+    assert abs(roic - D("0.9278")) <= D("0.0001")
+    assert abs(conversie - D("1.2539")) <= D("0.0001")
+    assert abs(per_aandeel - D("31.14")) <= D("0.01")
+
+    fout = historie(liquide_middelen=D(30000))
+    assert fout["rendement_op_kapitaal"] == {
+        "waarde": None,
+        "status": "niet van toepassing",
+        "redenen": ["Geïnvesteerd kapitaal is niet positief."],
+    }
+
+
+def test_cyclus_asml_2019_2025_daling_en_te_korte_reeks() -> None:
+    omzet = ["11820.0", "13978.5", "18611.0", "21173.4", "27558.5", "28262.9", "32667.3"]
+    ebit = ["2716.7", "4243.8", "7043.9", "7321.0", "9511.9", "9937.1", "12054.0"]
+    jaren = [str(j) for j in range(2019, 2026)]
+    asml = cyclus([(j, D(o), D(e)) for j, o, e in zip(jaren, omzet, ebit, strict=True)])
+    marge = cast(Document, asml["ebitmarge"])
+    assert asml["boekjaren"] == 7
+    assert (marge["laag_jaar"], marge["hoog_jaar"]) == ("2019", "2021")
+    for veld, verwacht in (("laag", "0.2298"), ("gemiddeld", "0.3319"), ("hoog", "0.3785")):
+        assert abs(cast(Decimal, marge[veld]) - D(verwacht)) <= D("0.0001")
+    assert (asml["jaren_omzetdaling"], asml["grootste_omzetdaling"]) == (0, 0)
+
+    reeks = cyclus([(str(j), D(o), D(10)) for j, o in enumerate((100, 120, 90, 110))])
+    assert (reeks["jaren_omzetdaling"], reeks["grootste_omzetdaling"]) == (1, D("-0.25"))
+    kort = cyclus([("2024", D(100), D(10)), ("2025", D(110), D(11))])
+    assert (kort["status"], kort["redenen"]) == (
+        "niet van toepassing",
+        ["Minder dan drie boekjaren in het snapshot."],
+    )

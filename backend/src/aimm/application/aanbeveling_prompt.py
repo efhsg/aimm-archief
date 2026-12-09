@@ -113,6 +113,28 @@ def _feiten(run: Run) -> Document:
     return feiten
 
 
+def _kwaliteit(historie: Json) -> Document:
+    """De kwaliteitsmaatstaven uit de historie van de run: per boekjaar de jaarmaatstaven, het
+    rendement op kapitaal en de cyclus."""
+    bewaard = _gegevens(historie)
+    rijen = bewaard.get("boekjaren")
+    boekjaren = [_gegevens(j) for j in rijen] if isinstance(rijen, list) else []
+    if not boekjaren:
+        return {
+            "status": bewaard.get("status", "ontbrekend"),
+            "redenen": bewaard.get("redenen") or ["De run bevat geen boekjaarhistorie."],
+        }
+    return {
+        "jaarmaatstaven": [
+            {"jaar": j.get("jaar"), **_gegevens(j.get("maatstaven"))} for j in boekjaren
+        ],
+        "rendement_op_kapitaal": _maat(bewaard.get("rendement_op_kapitaal"), "fractie"),
+        "cyclus": bewaard.get("cyclus", {"status": "ontbrekend"}),
+        "eenheden": "marges, groei, kasconversie en rendement als fractie; bedragen en vrije "
+        "kasstroom per aandeel in de rekenvaluta van het snapshot",
+    }
+
+
 def _verkoopvergelijking(scenario: Document, uitvoer: Document) -> Document:
     soort = verkoopsoort(scenario)
     if soort == "EV/EBITDA":
@@ -171,6 +193,7 @@ def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
             "gerealiseerd": _maat(kasbrug.get("gerealiseerd"), gerealiseerde_valuta),
             "basis_j1": _maat(kasbrug.get("basis_j1"), modelvaluta),
         },
+        "kwaliteit": _kwaliteit(uitvoer.get("historie")),
         "omslaggewicht": _maat(uitvoer.get("omslaggewicht"), "procentpunten"),
         "omslag_k_e": _maat(uitvoer.get("omslag_k_e"), "fractie"),
         "eigenvermogenskosten": _maat(uitvoer.get("eigenvermogenskosten"), "fractie"),
@@ -213,13 +236,6 @@ def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
         "geen omslag en blijf de gewichtsredenen kritisch beoordelen. "
         "Weeg actuele gebeurtenissen naar omvang en onderscheid eenmalige van structurele "
         "effecten. "
-        "Zet bij een eenmalige gebeurtenis het bedrag uit de meegeleverde passage expliciet "
-        "af tegen de gerealiseerde vrije kasstroom in M.kasbrugtoets.gerealiseerd als enige "
-        "noemer, met het opgeslagen boekjaar, de valuta en de definitie. Geef waar mogelijk de "
-        "verhouding. Gebruik F.vrije_kasstroom_onderneming of F.vrije_kasstroom_ahold alleen "
-        "ter vergelijking, met de vindplaats indien meegeleverd. Ontbreekt het passagebedrag, "
-        "benoem die beperking. Is M.kasbrugtoets.gerealiseerd niet bruikbaar of ontbreekt "
-        "de kasbrugtoets, benoem die beperking met de opgeslagen reden als die er is. "
         "Verzin geen getal. "
         "Noem de maatstaf van het passagebedrag precies: een impact op bedrijfsresultaat "
         "is geen vrije-kasstroomverlies of kasuitstroom. Een vergelijking van zo'n impact "
@@ -242,22 +258,13 @@ def vraag(run: Run, passages: tuple[tuple[DocumentPassage, UUID], ...]) -> str:
         "een passende meegeleverde bron; streef per tekst inclusief kop naar hooguit 180 tekens. "
         "Zet direct na de kop de kernvergelijking met de cijfers vooraan, gevolgd door het "
         "economische oordeel, zodat elk van deze drie teksten zelfstandig leesbaar blijft. "
-        "Elk van deze drie velden weegt zelf een relevante gebeurtenis uit de passages af "
-        "tegen dezelfde gerealiseerde kasstroom, met boekjaar en valuta. "
-        "Gebruik het gebeurtenisbedrag en een passende bron waar beschikbaar. "
-        "Kwaliteitsoordeel: laat de vergelijking direct uitmonden in een onderbouwd "
-        "oordeel over de weerbaarheid van de structurele kasgeneratie, of benoem expliciet "
-        "wat de bronnen daarover openlaten. Alleen een kleine verhouding of een eenmalige "
-        "resultaatimpact bewijst nog geen weerbare kasgeneratie. Plaats de diagnose van "
-        "de kasbrug en haar analysezwakte bij het tegenbewijs, niet in het kwaliteitsoordeel. "
-        "Kans: duid de ruimte voor herstel, verbetering of uitkeringen door de gebeurtenis "
-        "op die kasstroomschaal; vervang deze afweging niet door alleen rendementen of q. "
-        "Risico: duid hoe zwaar de gebeurtenis op die kasstroomschaal weegt en of de "
-        "blootstelling tijdelijk of structureel is, zonder resultaatimpact als kasverlies "
-        "voor te stellen. Dezelfde gebeurtenis mag meerdere velden dragen, maar geef elk "
-        "veld zijn eigen economische betekenis en beweer geen ongedragen herstel. "
-        "Ontbreekt een relevante gebeurtenis, bedrag of bruikbare gerealiseerde kasstroom, "
-        "benoem die beperking in het betreffende veld en ga door. "
+        "Kwaliteitsoordeel: is dit een goed bedrijf? Onderbouw met M.kwaliteit en "
+        "vergelijkbare jaarcijfers; schommelen marge of omzet, beoordeel kwaliteit en prijs "
+        "door de cyclus heen en niet op het laatste jaar, en noem hoeveel jaren de reeks "
+        "dekt. Ontbreekt M.kwaliteit of een maatstaf, noem de opgeslagen reden en ga door. "
+        "Kans en Risico: wat kan het rendement verbeteren of schaden, met de passages; geef "
+        "elk veld een eigen argument. Weeg een gebeurtenis zo nodig af tegen "
+        "M.kasbrugtoets.gerealiseerd. "
         "Draagt de analyse de modelzone niet, wijk dan af: "
         "noem in de afwijkingstekst het beslissende rungegeven en citeer een meegeleverde "
         "passage die het economische punt draagt. Zonder passende passage volg je de "

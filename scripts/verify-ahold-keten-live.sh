@@ -58,10 +58,10 @@ open_toegang
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,ttm-zonder-documentbewijs,overige-nietkas-zonder-documentbewijs,ev-brug-en-multiples-op-opening,rentevoeten-en-nettoschuld,peildatum-uitkeringsrendement-en-index marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,ttm-zonder-documentbewijs,overige-nietkas-zonder-documentbewijs,ev-brug-en-multiples-op-opening,rentevoeten-en-nettoschuld,peildatum-uitkeringsrendement-en-index,aanbeveling-op-doel marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
-aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop                             actualiteit
+aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop,aanbeveling-op-doel                             actualiteit
 codexadvies     nee aanbeveling-tekstregel                                                 actualiteit
 ouderrun        ja  08-ahold-keten                                                         -
 marge           ja  08-ahold-keten                                                         ouderrun
@@ -645,6 +645,48 @@ print("AI-LOGIN VOOR EERSTE ANALYSE BESCHIKBAAR; EODHD AFGESLOTEN")
     fi
     must call_api "$security_id" eersteanalyse
     expect "EERSTE ANALYSE KLAARGEZET"
+    if [ "$taak" = aanbeveling-op-doel ]; then
+        begin "Ahold: kwaliteitsmaatstaven in de historie van een run met kasbasis"
+        must python_stdin "$aannames" '
+import sys
+from uuid import UUID
+
+from aimm.analytics.runs import lees_document
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+
+effect, snapshot_id = map(UUID, sys.argv[1:])
+aannames = lees_document(sys.stdin.read())
+bron = "Ahold Q4 2025 p. 17; jaarverslag 2025 Note 28: leasebetalingen buiten CFO."
+aannames["historische_kasbasis"] = {"waarde": {
+    jaar: {"leasebetalingen_buiten_cfo": True, "vindplaats": bron} for jaar in ("2024", "2025")
+}, "reden": bron}
+runtime = Runtime(load_settings())
+try:
+    run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
+                               snapshot_id=snapshot_id).run
+finally:
+    runtime.dispose()
+historie = run.uitvoer["historie"]
+for jaar in historie["boekjaren"]:
+    m = jaar["maatstaven"]
+    for veld in ("kasconversie", "fcf_per_aandeel"):
+        assert m[veld]["status"] in ("bruikbaar", "niet van toepassing"), (jaar["jaar"], m[veld])
+    print("JAAR", jaar["jaar"], "kasconversie", m["kasconversie"].get("waarde"),
+          m["kasconversie"]["redenen"], "FCF/aandeel", m["fcf_per_aandeel"].get("waarde"))
+roic, cyclus = historie["rendement_op_kapitaal"], historie["cyclus"]
+assert roic["status"] in ("bruikbaar", "niet van toepassing"), roic
+assert cyclus["status"] == "bruikbaar" and cyclus["boekjaren"] >= 3, cyclus
+print("ROIC", roic.get("waarde"), roic["redenen"])
+print("CYCLUS", cyclus["boekjaren"], cyclus["ebitmarge"], cyclus["jaren_omzetdaling"],
+      cyclus["grootste_omzetdaling"])
+print("KWALITEITSRUN", run.id)
+' "$security_id" "$snapshot_id"
+        expect "KWALITEITSRUN"
+        run_url "Ahold met kwaliteitsmaatstaven in de historie" \
+            "$security_id" "$(awk '/^KWALITEITSRUN / {print $2}' "$out")"
+    fi
     if [ "$taak" = rentevoeten-en-nettoschuld ]; then
         begin "Ahold: rentevoeten op het laatste boekjaar (AF-08)"
         must dc exec -T api python -c '
