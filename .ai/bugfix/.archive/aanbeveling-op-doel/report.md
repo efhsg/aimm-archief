@@ -11,7 +11,7 @@ leases, consistent met EBIT na leaseafschrijving.
 **Doel:** de aanbeveling beantwoordt twee vragen voor elk aandeel: is dit een goed bedrijf, en is de prijs goed. Zij
 krijgt daarvoor de kwaliteitsmaatstaven uit het snapshot en een doel, in plaats van regels die het oordeel tot één
 kasstroomvergelijking versmallen.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes): kwaliteit komt uit het doel van de agent, niet
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes): kwaliteit komt uit het doel van de agent, niet
 uit nog een regel; eerst wat weg kan. Bestaande mechanismen: de leesdeclaratie (`analytics/leesbehoefte.py`), de
 run-uitvoer, de prompt in `application/aanbeveling_prompt.py` en haar validatie. Geen nieuw scherm, geen nieuwe
 poort; het advies blijft oordeel (O).
@@ -23,7 +23,7 @@ ASML, run `667bf5e0`, rapport p. 1 en 3: Kwaliteit, Kans en Risico citeren alle 
 Q3-balansbijdrage / EUR 12,0497 mrd gerealiseerde FCF 2025 = 58,2%", één keer als argument voor en één keer tegen;
 "Nog geen deeloordelen". Rendement op kapitaal (circa 93%), EBIT-marge (36,9%), kasconversie en vrije kasstroom per
 aandeel komen niet voor. Bij Apple en Ahold had het kwaliteitsoordeel dezelfde vorm.
-[Controle ASML, M4 en §8](../../../artifacts/controle/ASML-2026-12-08/verslag.md) (lokaal).
+[Controle ASML, M4 en §8](../../../../artifacts/controle/ASML-2026-12-08/verslag.md) (lokaal).
 
 ## Oorzaak
 
@@ -167,3 +167,56 @@ vast op aan faalt de test met vier verschillen, waaronder
 GESLAAGD" (300 passed); `test_runopslag_integration.py` en `test_nieuwe_analyse_integration.py`:
 7 passed; `sh -n scripts/verify-ahold-keten-live.sh`: geldig. De live-ketenproef is niet door deze
 stap gedraaid.
+
+<!-- promptmanager-loop-run-trace run=422 -->
+### Runspoor looprun #422
+
+Dit runspoor vat het opgeslagen bewijs van looprun #422 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 422
+- Keten: `Bugfix`
+- Branch: `delivery/run-422-aanbeveling-op-doel` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `fe74405b4c06`, spec `b021b255ecf6`
+
+#### Release
+
+- Releasecommit: `41651c9f7446`
+- Mergecommit: `ba339f533d21`
+- Gedeployde commit: `ba339f533d21`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #7765 (basis `b506e227d6c5`): `tests/test_onderbouwing_integration.py`
+- Opdracht `sh scripts/check.sh b506e227d6c5023eb6f3996806528e9ee5be93ee`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `fe74405b4c06`, spec `b021b255ecf6`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `fe74405b4c06`, spec `b021b255ecf6`
+- Eerdere controlerondes: 1
+
+#### Hoofdbranch
+
+- Hoofdbranch `0da3e37f49a6` samengevoegd vóór de review: merge `b506e227d6c5`
+- Controles op het samengevoegde resultaat (item #7765): uitkomst green
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `d19855b0bcc3`, spec `b021b255ecf6`, bevindingen: 2
+  - hoog: De Ahold-proef slaat de meetrun op voordat regel 808 vereist dat Ahold nog geen analyse heeft, waardoor de proef afbreekt voordat zij de kwaliteitsmaatstaven en een gereed advies op dezelfde eerste analyse kan verifiëren.
+  - hoog: Bij herhaling van een opgeslagen run met rekenversie 22 en contractversie 3.0 leverde de startversie nul verschillen op, terwijl de reparatie bij dezelfde invoer vier verschillen op de nieuwe kwaliteitsvelden meldt en de CLI daardoor exitcode 1 geeft.
+  - Tegelijk met de controles (item #7765): controles green in 84 s, review in 152 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `fe74405b4c06`, spec `b021b255ecf6`, bevindingen: 1
+  - hoog: De reparatie omzeilt de eerdere afbreking door de Ahold-controle naar een variant te verplaatsen, maar de proef moet de kwaliteitsmaatstaven en het gerede advies op dezelfde run uit Eerste analyse met kasbasis toetsen: die stap doet alleen een GET, waarna het adviesscript een ouderrun en een varian…
+  - Tegelijk met de controles (item #7772): controles green in 88 s, review in 89 s
+
+#### Acceptatieproeven
+
+- Versie `41651c9f7446`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-10 00:01:31: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
