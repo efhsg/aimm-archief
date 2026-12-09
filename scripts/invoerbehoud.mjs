@@ -353,13 +353,16 @@ async function listingChoice(page) {
   const releaseIdentity = Promise.withResolvers();
   const releaseFirstImport = Promise.withResolvers();
   const releaseDividend = Promise.withResolvers();
+  const releaseDividendSummary = Promise.withResolvers();
   const releaseFundamentals = Promise.withResolvers();
+  const releaseMarketRetry = Promise.withResolvers();
   const releaseEsef = Promise.withResolvers();
   const releaseManualPrice = Promise.withResolvers();
   const published = new Set();
   const period = { kind: "boekjaar", label: "2025", start: "2025-01-01", end: "2025-12-31" };
   const splitError = "Splitsingen tijdelijk niet beschikbaar.";
   let splitFailed = false;
+  let retryMarketSummary = false;
   let microsoftDividendExpired = false;
   let microsoftSplitFailed = false;
   let microsoftSnapshot = null;
@@ -486,11 +489,18 @@ async function listingChoice(page) {
       return route.fulfill({ json: { datasets: datasets.map((part) => status(part, id)), import_available: true } });
     }
     if (path === `${path0}/listings/${id}/market-summary`) {
+      if (firstImport && published.has("div") && !published.has("fundamentals")) await releaseDividendSummary.promise;
+      if (firstImport && published.has("fundamentals") && !published.has("esef")) {
+        if (!retryMarketSummary) {
+          return route.fulfill({ status: 503, headers: { "X-Request-ID": "fixture" }, json: { detail: "Koers en dividend tijdelijk niet beschikbaar." } });
+        }
+        await releaseMarketRetry.promise;
+      }
       const price = firstImport && published.has("eod") ? { trade_date: today, close: "1205.4", currency: "USD" } : null;
       const dividend = firstImport && published.has("div");
       return route.fulfill({ json: {
         prices: { last: price, closes: price ? [price] : [], status: status("eod", id) },
-        dividends: { latest: dividend ? { ex_date: today, amount: "2.50", currency: "USD" } : null,
+        dividends: { latest: dividend ? { ex_date: today, amount: retryMarketSummary ? "2.75" : "2.50", currency: "USD" } : null,
           years: [], status: status("div", id) },
       } });
     }
@@ -688,6 +698,8 @@ async function listingChoice(page) {
   const coverage = main.getByRole("region", { name: "Dekking van de gegevens" });
   const activityCard = main.getByRole("region", { name: "Activiteit", exact: true });
   const activityButton = activityCard.getByRole("button", { name: /^Activiteit/ });
+  const waitForMarketRead = () => page.waitForRequest((request) =>
+    new URL(request.url()).pathname === `/api/v1/securities/${securityId}/listings/${securityId}/market-summary`, timeout);
   const top = (card) => card.evaluate((element) => element.getBoundingClientRect().top);
   const noHorizontalScroll = () => expect.poll(() =>
     page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), timeout).toBe(true);
@@ -727,19 +739,44 @@ async function listingChoice(page) {
     await expect(progress.getByRole("listitem").filter({ hasText: "Koersen" })).toContainText("klaar");
     await expect(dividend).toHaveCount(0);
     await expect(coverage).toHaveCount(0);
+    const dividendRead = waitForMarketRead();
     releaseDividend.resolve();
-    await expect(dividend.getByText(/^Laatste dividend:/)).toBeVisible(timeout);
+    await dividendRead;
+    await expect(price.getByRole("img", { name: /^Koerslijn/ })).toBeVisible(timeout);
+    await expect(dividend).toHaveCount(0);
+    releaseDividendSummary.resolve();
+    const lastDividend = dividend.getByText(/^Laatste dividend:/);
+    await expect(lastDividend).toContainText("2,50", timeout);
     await expect(progress.getByRole("listitem").filter({ hasText: "Splitsingen" })).toContainText("mislukt", timeout);
     await expect(coverage).toHaveCount(0);
     releaseFundamentals.resolve();
     await expect(coverage.getByRole("table")).toBeVisible(timeout);
     await expect(progress.getByRole("listitem").filter({ hasText: "ESEF" })).toContainText("bezig", timeout);
+    const priceError = price.getByRole("alert");
+    const dividendError = dividend.getByRole("alert");
+    await expect(priceError.getByRole("button", { name: "Opnieuw proberen" })).toBeVisible(timeout);
+    const retry = dividendError.getByRole("button", { name: "Opnieuw proberen" });
+    await expect(retry).toBeVisible(timeout);
+    await expect(price.getByRole("img", { name: /^Koerslijn/ })).toBeVisible();
+    await expect(lastDividend).toContainText("2,50");
+    retryMarketSummary = true;
+    const retryRead = waitForMarketRead();
+    await retry.click();
+    await retryRead;
+    await expect(price.getByRole("img", { name: /^Koerslijn/ })).toBeVisible();
+    await expect(lastDividend).toContainText("2,50");
+    releaseMarketRetry.resolve();
+    await expect(lastDividend).toContainText("2,75", timeout);
+    await expect(priceError).toHaveCount(0);
+    await expect(dividendError).toHaveCount(0);
     await noHorizontalScroll();
   } finally {
     releaseIdentity.resolve();
     releaseFirstImport.resolve();
     releaseDividend.resolve();
+    releaseDividendSummary.resolve();
     releaseFundamentals.resolve();
+    releaseMarketRetry.resolve();
     releaseEsef.resolve();
   }
   await expect(step(3)).toContainText("nu", timeout);

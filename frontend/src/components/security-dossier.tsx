@@ -304,7 +304,8 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
             startImport(IMPORT_PARTS, withoutEsef(saved), true);
           }}
           onImport={startImport} />}
-        market={<MarketCards key={`market-${security.id}`} security={security} revision={dataRevision} onLocked={lock} setup={setupOpen} />}
+        market={<MarketCards key={`market-${security.id}`} security={security} revision={dataRevision} onLocked={lock}
+          setup={setupOpen} retainDuringRead={snapshot.state.status === "none"} />}
         onOpenNote={(noteId) => setNoteRequest((current) => ({ id: noteId, seq: (current?.seq ?? 0) + 1 }))} />)}
       {part("documenten", <SecurityDocuments key={`documents-${security.id}-${openKey}`}
         securityId={security.id} open={documentOpen} visit={documentsVisit} activityRevision={documentsActivity} onLocked={lock} onReport={report.documenten} />)}
