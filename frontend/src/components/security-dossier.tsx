@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { CompanyData, IMPORT_PARTS, source, withoutEsef, type ImportRequest } from "@/components/company-data";
 import {
-  DossierOverview, DossierTabs, partOf, useLatestSnapshot,
+  DossierOverview, DossierTabs, SETUP_HREF, partOf, useLatestSnapshot,
   type LatestSnapshot, type Part, type PartReport, type Reports,
 } from "@/components/dossier-overview";
 import { ACTIVITY_HREF, ActivityCard, ActivityStatus, activityBusy, activityOverview, formatMarketValue, useActivityRead } from "@/components/dossier-activity";
@@ -115,7 +115,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     if (active === "bevestiging") setConfirmationVisit((value) => value + 1);
   }
   // Na een wissel via een link in een onderdeel: focus op dat onderdeel, tabbladrij in beeld.
-  const [focus, setFocus] = useState<{ target: Part | "activiteit" } | null>(null);
+  const [focus, setFocus] = useState<{ target: Part | "activiteit" | "setup-heading" } | null>(null);
   const [activityVisit, setActivityVisit] = useState(0);
   const tabs = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -137,7 +137,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
   useEffect(() => {
     if (!focus) return;
     const target = document.getElementById(focus.target);
-    if (focus.target === "activiteit") target?.scrollIntoView({ block: "start" });
+    if (focus.target === "activiteit" || focus.target === "setup-heading") target?.scrollIntoView({ block: "start" });
     else tabs.current?.scrollIntoView({ block: "start" });
     target?.focus({ preventScroll: true });
   }, [focus]);
@@ -194,7 +194,8 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
   const documentsActivity = activity.data?.taken.filter((task) =>
     task.soort === "Documenten lezen" || task.soort === "Documenten zoeken")
     .map((task) => `${task.gestart}|${task.status}`).join(";") ?? "";
-  const { failedParts, stalePoint, attention } = activityOverview(activity.data, localCompany);
+  const setupOpen = latest.status === "loading" || snapshot.state.status === "none";
+  const { failedParts, stalePoint, attention } = activityOverview(activity.data, localCompany, setupOpen);
   const documentId = hash.startsWith("#documenten/") ? hash.split("/")[1] : null;
   const documentOpen = documentId ? { documentId, position: 1 } : open;
   // Een link `#<onderdeel>` wisselt van tabblad in plaats van naar een anker te springen.
@@ -218,7 +219,8 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     if (href === ACTIVITY_HREF) {
       setActivityVisit((value) => value + 1);
       setFocus({ target: "activiteit" });
-    } else if (inPart && part !== active) setFocus({ target: part });
+    } else if (href === SETUP_HREF) setFocus({ target: "setup-heading" });
+    else if (inPart && part !== active) setFocus({ target: part });
   }
   function retry() {
     setState((current) => current.status === "ready"
@@ -232,12 +234,13 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
   }
   const { security } = state;
   const skipEsef = withoutEsef(security);
-  const setupOpen = latest.status === "loading" || snapshot.state.status === "none";
   // Bevestiging kan bij het starten van de eerste import nog de vorige identiteit melden.
   const hideMissingEsef = skipEsef || (setupOpen && source(security, "esef") !== null);
   const steps = setupSteps(security, reports, () => setIdentityOpen(true));
   const currentStep = steps.findIndex((step) => !step.done);
-  const setupParts = setupOpen ? steps.slice(currentStep).map((step) => step.target) : [];
+  // De uitkomst van identiteit en import blijft bij Inrichten, ook als een stap onvolledig afrondt.
+  const setupParts = setupOpen ? steps.filter((step, index) =>
+    index >= currentStep || step.target === "gegevens" || step.target === "bedrijfsdata").map((step) => step.target) : [];
   const documentFailures = new Set(activity.data?.taken.flatMap((task) => {
     if (task.status !== "mislukt") return [];
     if (task.soort === "Documenten zoeken") return ["documenten|zoekrun"];
@@ -283,13 +286,13 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
       <p>Dossier opnieuw lezen mislukt: {state.refreshError}</p><button onClick={retry}>Opnieuw proberen</button>
     </div>}
     {active !== "overzicht" && <div onClick={(event) => follow(event, true)}>
-      <ActivityStatus data={activity.data} company={localCompany} />
+      <ActivityStatus data={activity.data} company={localCompany} setup={setupOpen} />
     </div>}
     <DossierTabs ref={tabs} reports={visibleReports} failedParts={failedParts} stalePoint={stalePoint} active={active} onClick={(event) => follow(event, false)} />
     <div key="parts" className="dossier-parts" onClick={(event) => follow(event, true)}>
       {part("overzicht", <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={visibleReports}
         setupParts={setupParts} stalePoint={stalePoint} activityFirst={attention}
-        activity={<ActivityCard key={`${active}|${activityVisit}`} {...activity} company={localCompany}
+        activity={<ActivityCard key={`${active}|${activityVisit}`} {...activity} company={localCompany} setup={setupOpen}
           securityId={id} onLocked={lock} requested={hash === ACTIVITY_HREF}
           onImport={(parts) => startImport(parts.map((part) => part === "wisselkoers" ? "markt" : part))} />}
         setup={<DossierSetup reports={reports} security={security} all={steps} current={currentStep} onLocked={lock}
@@ -301,7 +304,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
             startImport(IMPORT_PARTS, withoutEsef(saved), true);
           }}
           onImport={startImport} />}
-        market={<MarketCards key={`market-${security.id}`} security={security} revision={dataRevision} onLocked={lock} />}
+        market={<MarketCards key={`market-${security.id}`} security={security} revision={dataRevision} onLocked={lock} setup={setupOpen} />}
         onOpenNote={(noteId) => setNoteRequest((current) => ({ id: noteId, seq: (current?.seq ?? 0) + 1 }))} />)}
       {part("documenten", <SecurityDocuments key={`documents-${security.id}-${openKey}`}
         securityId={security.id} open={documentOpen} visit={documentsVisit} activityRevision={documentsActivity} onLocked={lock} onReport={report.documenten} />)}

@@ -25,6 +25,7 @@ export const PARTS = [
   { id: "gegevens", label: "Gegevens" },
 ] as const;
 export type Part = (typeof PARTS)[number]["id"];
+export const SETUP_HREF = "#overzicht/inrichten";
 
 // Het onderdeel bij een hash als `#bevestiging`, of null bij een lege of onbekende hash.
 export function partOf(hash: string): Part | null {
@@ -415,10 +416,8 @@ function sourceState(report: PartReport | undefined): Source["state"] {
 
 const PHONE_LIMIT = 3;
 
-// `primary`: het eerste punt krijgt de primaire knop; niet zolang Inrichten er staat, dat
-// heeft zelf de primaire knop.
-function Todo({ reports, primary, stalePoint, setupParts }: {
-  reports: Reports; primary: boolean; stalePoint: TodoPoint | null; setupParts: Part[];
+function Todo({ reports, setup, stalePoint, setupParts }: {
+  reports: Reports; setup: boolean; stalePoint: TodoPoint | null; setupParts: Part[];
 }) {
   const [all, setAll] = useState(false);
   const sources: Source[] = (["documenten", "bevestiging", "bedrijfsdata"] as const)
@@ -436,7 +435,7 @@ function Todo({ reports, primary, stalePoint, setupParts }: {
         <p><strong className={mono ? "mono" : undefined}>{text}</strong><Badge>{point.status}</Badge></p>
         <p className="muted">{point.reason}</p>
         {point.link !== false && <a href={point.href ?? `#${point.part}`}
-          className={primary && index === 0 ? "btn btn-primary" : "btn"}>{point.action ?? `Naar ${label(point.part)}`}</a>}
+          className={!setup && index === 0 ? "btn btn-primary" : "btn"}>{point.action ?? `Naar ${label(point.part)}`}</a>}
       </li>;
     })}
   </ul>;
@@ -444,9 +443,10 @@ function Todo({ reports, primary, stalePoint, setupParts }: {
     <section aria-labelledby="todo-heading" className={all ? "card todo all" : "card todo"}>
       <div className="card-h"><h3 id="todo-heading">Te doen</h3>
         {(ready || stalePoint) && points.length > 0 && <span className="nav-count">{points.length}<span className="visually-hidden"> punten</span></span>}</div>
+      {setup && <div className="card-b"><p>Voor het inrichten van dit aandeel ga je naar <a href={SETUP_HREF}>Inrichten</a>.</p></div>}
       {!ready && stalePoint && displayPoints([stalePoint])}
       <SourceGate card="Te doen" sources={sources} loading="Te doen laden…">
-        {() => points.length === 0 ? <div className="card-b"><p>Niets vraagt nu een handeling.{note && <> {note}</>}</p></div> : <>
+        {() => points.length === 0 ? (!setup && <div className="card-b"><p>Niets vraagt nu een handeling.{note && <> {note}</>}</p></div>) : <>
           {displayPoints(points)}
           {points.length > PHONE_LIMIT && (
             <button type="button" className="btn-sm more" aria-expanded={all} onClick={() => setAll((value) => !value)}>
@@ -490,13 +490,14 @@ function markFor(facts: CoverageFacts, concept: string, year: CoverageYear): Mar
   return cell?.choiceNeeded ? "choice" : "none";
 }
 
-function Coverage({ report }: { report: PartReport | undefined }) {
+function Coverage({ report, setup }: { report: PartReport | undefined; setup: boolean }) {
   const state = sourceState(report);
   const facts = state === "ready" ? report?.coverage ?? null : null;
   const years = facts ? [...facts.years].sort((a, b) => a.end.localeCompare(b.end)).slice(-5) : [];
   const grid = facts ? FIGURES.map((concept) => ({ concept, marks: years.map((year) => markFor(facts, concept, year)) })) : [];
   const total = grid.length * years.length;
   const usable = grid.reduce((count, row) => count + row.marks.filter((mark) => mark === "ok").length, 0);
+  if (setup && !grid.some((row) => row.marks.some((mark) => mark !== "none"))) return null;
   return (
     <section aria-labelledby="coverage-heading" className="card">
       <div className="card-h"><h3 id="coverage-heading">Dekking van de gegevens</h3>
@@ -528,32 +529,29 @@ function Coverage({ report }: { report: PartReport | undefined }) {
   );
 }
 
-// Het overzicht voor de belegger: links het hoofdblok (Inrichten zolang er geen snapshot is,
-// anders Kerncijfers) met daaronder Koers en Dividend (`market`, ook zonder snapshot), rechts
-// Op een telefoon staat de rechterkolom vóór de hoofdkaarten.
+// Inrichten staat vooraan op een telefoon. Met een snapshot komt de rechterkolom eerst.
 export function DossierOverview({ snapshot, onRetry, reports, setup: setupCard, market, onOpenNote, activity, activityFirst, stalePoint, setupParts }: {
   snapshot: SnapshotState; onRetry: () => void; reports: Reports; setup: ReactNode;
   activity: ReactNode; activityFirst: boolean; stalePoint: TodoPoint | null; setupParts: Part[];
   market: ReactNode; onOpenNote: (id: string) => void;
 }) {
   const setup = snapshot.status === "none";
+  const awaitingFirstSnapshot = setup || snapshot.status === "loading";
   const cards = [
-    <Todo key="todo" reports={reports} primary={!setup} stalePoint={stalePoint} setupParts={setupParts} />,
+    <Todo key="todo" reports={reports} setup={setup} stalePoint={stalePoint} setupParts={setupParts} />,
     <LatestNoteCard key="note" report={reports.notities} onOpen={onOpenNote} />,
-    <Coverage key="coverage" report={reports.bevestiging} />,
+    <Coverage key="coverage" report={reports.bevestiging} setup={awaitingFirstSnapshot} />,
   ];
-  return (
-    <section aria-label="Overzicht" className="overview">
-      <div className="overview-side">
-        {activityFirst ? [activity, ...cards] : [...cards, activity]}
-      </div>
-      <div className="overview-main">
-        {setup ? setupCard
-          : <KeyFigures state={snapshot} onRetry={onRetry} />}
-        {market}
-      </div>
-    </section>
-  );
+  const side = <div key="side" className="overview-side">
+    {activityFirst ? [activity, ...cards] : [...cards, activity]}
+  </div>;
+  const main = <div key="main" className="overview-main">
+    {setup ? setupCard : <KeyFigures state={snapshot} onRetry={onRetry} />}
+    {market}
+  </div>;
+  return <section aria-label="Overzicht" className={setup ? "overview overview-setup" : "overview"}>
+    {setup ? [main, side] : [side, main]}
+  </section>;
 }
 
 // De tabbladen van het dossier: links met de hash als adres; het actieve tabblad volgt

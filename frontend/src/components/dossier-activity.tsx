@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { conceptName, PARTS, type Part, type TodoPoint } from "@/components/dossier-overview";
-import type { CompanyFacts } from "@/components/dossier-setup";
+import { ImportProgress, type CompanyFacts } from "@/components/dossier-setup";
 import {
   Badge, Fold, LoadError, Loading, Question, formatDate, formatDateTime, formatMultiple, formatPercent, formatTime,
 } from "@/components/ui";
@@ -76,8 +76,9 @@ function tabName(taak: ActivityTask) {
 export const ACTIVITY_HREF = "#overzicht/activiteit";
 const IMPORT = "Bedrijfsdata importeren";
 
-function localTasks(data: Activity | null, company: CompanyFacts | undefined): ActivityTask[] {
+function localTasks(data: Activity | null, company: CompanyFacts | undefined, setup: boolean): ActivityTask[] {
   const taken = data?.taken ?? [];
+  if (setup) return taken.filter((taak) => taak.soort !== IMPORT);
   if (!company?.running) return taken;
   const previous = taken.find((taak) => taak.soort === IMPORT);
   const local: ActivityTask = {
@@ -88,8 +89,8 @@ function localTasks(data: Activity | null, company: CompanyFacts | undefined): A
   return [local, ...taken.filter((taak) => taak.soort !== IMPORT)];
 }
 
-export function activityOverview(data: Activity | null, company: CompanyFacts | undefined) {
-  const taken = localTasks(data, company);
+export function activityOverview(data: Activity | null, company: CompanyFacts | undefined, setup: boolean) {
+  const taken = localTasks(data, company, setup);
   const failedParts = taken.filter((taak) => taak.status === "mislukt").map((taak) => TAB[taak.soort]);
   const stalePoint: TodoPoint | null = data?.snapshot_verouderd && data.snapshot_tijdstip ? {
     key: "activiteit|snapshot", part: "snapshots", what: "Snapshot", mono: false,
@@ -98,8 +99,8 @@ export function activityOverview(data: Activity | null, company: CompanyFacts | 
   return { failedParts, stalePoint, attention: failedParts.length > 0 || taken.some((taak) => taak.status === "bezig") };
 }
 
-export function ActivityStatus({ data, company }: { data: Activity | null; company?: CompanyFacts }) {
-  const taken = localTasks(data, company);
+export function ActivityStatus({ data, company, setup }: { data: Activity | null; company?: CompanyFacts; setup: boolean }) {
+  const taken = localTasks(data, company, setup);
   const bezig = taken.filter((taak) => taak.status === "bezig").length;
   const failed = taken.filter((taak) => taak.status === "mislukt");
   if (bezig === 0 && failed.length === 0) return null;
@@ -197,18 +198,18 @@ function Retry({ taak, securityId, onLocked, onImport }: {
 
 const PRIORITY = { mislukt: 0, bezig: 1, klaar: 2, onvolledig: 2, "nog niet gestart": 2 };
 
-export function ActivityCard({ data, failure, refresh, company, securityId, onLocked, onImport, requested }: {
-  data: Activity | null; failure: string | null; refresh: () => void; company?: CompanyFacts;
+export function ActivityCard({ data, failure, refresh, company, setup, securityId, onLocked, onImport, requested }: {
+  data: Activity | null; failure: string | null; refresh: () => void; company?: CompanyFacts; setup: boolean;
   securityId: string; onLocked: () => void; onImport: ImportRetry; requested: boolean;
 }) {
   const [clock, setClock] = useState(() => Date.now());
-  const running = company?.running || (data !== null && activityBusy(data));
+  const taken = localTasks(data, company, setup).toSorted((a, b) => PRIORITY[a.status] - PRIORITY[b.status]);
+  const running = taken.some((taak) => taak.status === "bezig");
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => setClock(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [running]);
-  const taken = localTasks(data, company).toSorted((a, b) => PRIORITY[a.status] - PRIORITY[b.status]);
   const first = taken[0];
   const attention = first?.status === "mislukt" || first?.status === "bezig" ? first.status : null;
   const newest = taken.map((taak) => ({ taak, tijd: taak.geeindigd ?? taak.gestart }))
@@ -243,15 +244,7 @@ export function ActivityCard({ data, failure, refresh, company, securityId, onLo
             {taak.status === "mislukt" && <p className="activity-reason">{taak.reden ?? "Geen reden opgeslagen."}</p>}
             {taak.status === "onvolledig" && taak.reden && <p>{taak.reden}</p>}
             {taak.gevolg && <p><strong>Gevolg:</strong> {taak.gevolg}</p>}
-            {taak.soort === IMPORT && company?.running && <>
-              {company.waitingForImport && <p>Er loopt al een import. AIMM gaat verder zodra het importslot vrijkomt.</p>}
-              <ul className="setup-progress" aria-label="Voortgang van de import">
-                {company.parts.map((part) => <li key={part.key}><span>{part.name}</span>
-                  {part.state === "overgeslagen" || part.state === "wacht"
-                    ? <span className="muted">{part.state}{part.error && ` · ${part.error}`}</span>
-                    : <Badge>{part.state}</Badge>}</li>)}
-              </ul>
-            </>}
+            {taak.soort === IMPORT && company?.running && <ImportProgress facts={company} />}
             {(taak.status === "mislukt" || taak.status === "onvolledig") &&
               <Retry taak={taak} securityId={securityId} onLocked={onLocked} onImport={onImport} />}
             {resultLink(taak)}

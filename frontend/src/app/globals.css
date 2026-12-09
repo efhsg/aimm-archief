@@ -1156,8 +1156,7 @@ dd {
   font-weight: 600;
 }
 
-/* Het overzicht: links het hoofdblok, rechts Te doen, Laatste notitie en Dekking onder elkaar.
-   Smaller: één kolom met Te doen bovenaan. */
+/* Het overzicht: links het hoofdblok, rechts Te doen, Laatste notitie en Dekking onder elkaar. */
 .overview {
   display: grid;
   gap: var(--s5);
@@ -1472,49 +1471,66 @@ dd {
   list-style: none;
 }
 
-/* Nummer, tekst en rechts de primaire knop; die valt onder de tekst als de regel te smal is. */
+/* Rail, tekst en op brede schermen de primaire knop naast de tekst. */
 .setup-steps > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
   gap: var(--s2) var(--s3);
   padding: var(--s3) var(--s5);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.setup-steps > li:last-child {
-  border-bottom: none;
 }
 
 .setup-steps > li[aria-current="step"] {
   background: var(--elevated);
 }
 
-.setup-text {
-  flex: 1 1 16rem;
-  min-width: 0;
+.setup-steps > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: calc(var(--s5) + 13px);
+  top: calc(var(--s3) + 14px);
+  bottom: calc(-1 * (var(--s3) + 14px));
+  width: 2px;
+  background: var(--border);
+  pointer-events: none;
+}
+
+.setup-steps > .setup-done:not(:last-child)::before {
+  background: var(--ok);
 }
 
 .setup-steps > li > .btn {
-  flex: none;
-  margin-left: auto;
+  grid-column: 2;
+  align-self: center;
 }
 
-/* Telefoon: de knop vult de tekstkolom, onder de tekst (nummer 28 px + tussenruimte). */
-@media (max-width: 480px) {
-  .setup-text {
-    flex-basis: 0;
+@media (min-width: 640px) {
+  .setup-steps > li:has(> .btn) {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
   }
-
   .setup-steps > li > .btn {
-    flex: 1 1 100%;
-    margin-left: calc(28px + var(--s3));
+    grid-column: 3;
   }
 }
 
 .setup-steps .step {
-  flex: none;
+  position: relative;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
   margin: 0;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.setup-done .step {
+  background: var(--ok);
+}
+
+.setup-text {
+  overflow-wrap: anywhere;
 }
 
 .setup-steps p {
@@ -1525,7 +1541,6 @@ dd {
   margin-right: var(--s1);
 }
 
-.setup-done .step,
 .setup-later .step {
   border: 1px solid var(--border);
   background: var(--surface);
@@ -1542,6 +1557,60 @@ dd {
 
 .setup-steps [role="alert"] {
   margin-top: var(--s2);
+}
+
+.setup-task {
+  margin-top: var(--s2);
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.setup-task-status {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+}
+
+.setup-task-status > div {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.setup-task-status > time {
+  margin-left: auto;
+  font-size: var(--fs-2);
+}
+
+.setup-task-title {
+  font-weight: 500;
+}
+
+.setup-spinner {
+  align-self: flex-start;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: var(--s1);
+  border: 2px solid var(--border);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .setup-spinner {
+    animation: setup-spin 1s linear infinite;
+  }
+}
+
+@keyframes setup-spin {
+  to { transform: rotate(1turn); }
+}
+
+.setup-details {
+  margin: var(--s2) 0 0;
 }
 
 /* Stap 1 in Inrichten: het voorstel als omlijst blok; het formulier zelf heeft geen rand. */
@@ -1574,6 +1643,15 @@ fieldset.plain {
   gap: var(--s2);
 }
 
+.setup-task .setup-progress {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  margin-bottom: 0;
+}
+
+.overview-setup .market > :only-child {
+  grid-column: 1 / -1;
+}
+
 /* Kandidaten in drie kolommen: lange namen en de LEI breken, zodat de tabel op 375 px past. */
 .identity-candidates :is(th, td) {
   overflow-wrap: anywhere;
@@ -1581,7 +1659,8 @@ fieldset.plain {
 
 /* Telefoon: term boven waarde; primaire knoppen in de stap vullen de tekstkolom. */
 @media (max-width: 480px) {
-  .detail.proposal {
+  .detail.proposal,
+  .setup-details {
     grid-template-columns: minmax(0, 1fr);
   }
 

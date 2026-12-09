@@ -199,8 +199,8 @@ function DividendContent({ dividends, oneCurrency }: { dividends: Dividends; one
 
 // Koers en Dividend naast elkaar (smal onder elkaar). `revision` wijzigt na een import in
 // Bedrijfsdata; de kaarten lezen dan opnieuw.
-export function MarketCards({ security, revision, onLocked }: {
-  security: Security; revision: number; onLocked: () => void;
+export function MarketCards({ security, revision, onLocked, setup }: {
+  security: Security; revision: number; onLocked: () => void; setup: boolean;
 }) {
   const eodhd = source(security, "eodhd");
   const listing: Listing | null = security.listings.find((item) => item.id === eodhd?.listingId) ?? null;
@@ -208,24 +208,27 @@ export function MarketCards({ security, revision, onLocked }: {
   const years = state.status === "ready" ? state.summary.dividends.years : [];
   const currencies = new Set(years.map((row) => row.currency));
   const currency = currencies.size === 1 ? [...currencies][0] ?? null : null;
+  const showPrice = !setup || (state.status === "ready" && state.summary.prices.last !== null);
+  const showDividend = !setup || (state.status === "ready" && (state.summary.dividends.latest !== null || years.length > 0));
+  if (!showPrice && !showDividend) return null;
   return (
     <div className="market">
-      <section aria-labelledby="price-heading" className="card">
+      {showPrice && <section aria-labelledby="price-heading" className="card">
         <div className="card-h"><h3 id="price-heading">Koers</h3>
           {listing && <span className="muted"><span className="mono">{listing.symbol}</span> {listing.exchange} ·{" "}
             {listing.currency}</span>}</div>
         <Gate card="Koers" name="de lokale koers" state={state} onRetry={retry} empty="Nog geen koersen geïmporteerd.">
           {(summary) => <PriceContent prices={summary.prices} />}
         </Gate>
-      </section>
-      <section aria-labelledby="dividend-heading" className="card">
+      </section>}
+      {showDividend && <section aria-labelledby="dividend-heading" className="card">
         <div className="card-h"><h3 id="dividend-heading">Dividend</h3>
           {currency && <span className="muted">{currency} per aandeel</span>}</div>
         <Gate card="Dividend" name="het lokale dividend" state={state} onRetry={retry}
           empty="Nog geen dividenden geïmporteerd.">
           {(summary) => <DividendContent dividends={summary.dividends} oneCurrency={currency !== null} />}
         </Gate>
-      </section>
+      </section>}
     </div>
   );
 }

@@ -352,6 +352,14 @@ async function listingChoice(page) {
   const firstEstablishment = Promise.withResolvers();
   const releaseIdentity = Promise.withResolvers();
   const releaseFirstImport = Promise.withResolvers();
+  const releaseDividend = Promise.withResolvers();
+  const releaseFundamentals = Promise.withResolvers();
+  const releaseEsef = Promise.withResolvers();
+  const published = new Set();
+  const period = { kind: "boekjaar", label: "2025", start: "2025-01-01", end: "2025-12-31" };
+  const splitError = "Splitsingen tijdelijk niet beschikbaar.";
+  let splitFailed = false;
+  let microsoftSnapshot = null;
   let dossier = security(securityId, company);
   let choiceRound = 0;
   const notice = "Meer dan één kandidaat heeft beide controles; kies zelf.";
@@ -419,7 +427,13 @@ async function listingChoice(page) {
     if (!current) return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
     const ownImports = id === asmlId ? asmlImports : id === microsoftId ? microsoftImports : imports;
     const firstImport = id === securityId && current.isin === matches[0].isin && choiceRound === 0;
-    if (path === `${path0}/activiteit`) return route.fulfill({ json: idleActivity });
+    if (path === `${path0}/activiteit`) {
+      const failed = firstImport && splitFailed && !published.has("splits");
+      return route.fulfill({ json: { ...idleActivity, taken: [{
+        soort: "Bedrijfsdata importeren", status: failed ? "mislukt" : ownImports.length > 0 ? "klaar" : "nog niet gestart",
+        gestart: ownImports.length > 0 ? now : null, geeindigd: null, reden: failed ? splitError : null, datasets: [],
+      }] } });
+    }
     if (path === path0) return route.fulfill({ json: current });
     if (path === `${path0}/reporting-identity/establish` && method === "POST") {
       establishments.push(current.isin);
@@ -455,12 +469,31 @@ async function listingChoice(page) {
     if (path === `${path0}/company-data`) {
       return route.fulfill({ json: { datasets: datasets.map((part) => status(part, id)), import_available: true } });
     }
+    if (path === `${path0}/listings/${id}/market-summary`) {
+      const price = firstImport && published.has("eod") ? { trade_date: today, close: "1205.4", currency: "USD" } : null;
+      const dividend = firstImport && published.has("div");
+      return route.fulfill({ json: {
+        prices: { last: price, closes: price ? [price] : [], status: status("eod", id) },
+        dividends: { latest: dividend ? { ex_date: today, amount: "2.50", currency: "USD" } : null,
+          years: [], status: status("div", id) },
+      } });
+    }
     if (path === `${path0}/confirmation`) {
       await firstEstablishment.promise;
       const esef = current.listings[0].provider_identifiers.some((item) => item.provider === "esef");
       if (firstImport && esef) await releaseFirstImport.promise;
-      return route.fulfill({ json: { calendar: [], missing_sources: esef ? [] : ["esef"], gaps: [],
-        source_rule: "esef-leidend-1", checks: [], rows: [] } });
+      const fundamentals = firstImport && published.has("fundamentals");
+      const rows = fundamentals ? ["netto_omzet", "bedrijfsresultaat_ifrs"].map((concept, index) => ({
+        concept, required: true, unit: "bedrag", period, on_date: null, period_label: period.label,
+        status: index === 0 ? "één bron" : "ontbrekend", reason: null, choice_needed: false,
+        values: index === 0 ? [{ source: "eodhd", value: "12500000", unit: "bedrag", currency: "USD",
+          origin: "fundamentals", source_path: "Omzet", disputed: null, observation: null, choosable: true }] : [],
+        withdrawn: [], current_choice: null, history: [], notice: null, checks: [], blocked: null, block_lifted: null,
+        automatic: index === 0, usable: index === 0, attention: index === 0 ? null : "Leg een waarneming vast.",
+        derived_value: null, derived_currency: null,
+      })) : [];
+      return route.fulfill({ json: { calendar: fundamentals ? [{ ...period, source: "eodhd" }] : [],
+        missing_sources: esef ? [] : ["esef"], gaps: [], source_rule: "esef-leidend-1", checks: [], rows } });
     }
     if (path === `${path0}/reports`) {
       return route.fulfill({ json: { imports: [], attempts: [], financials: [], current_until: {} } });
@@ -473,6 +506,14 @@ async function listingChoice(page) {
       }
       ownImports.push(part);
       if (firstImport && part === "eod") await releaseFirstImport.promise;
+      if (firstImport && part === "div") await releaseDividend.promise;
+      if (firstImport && part === "fundamentals") await releaseFundamentals.promise;
+      if (firstImport && part === "esef") await releaseEsef.promise;
+      if (firstImport && part === "splits" && !splitFailed) {
+        splitFailed = true;
+        return route.fulfill({ status: 503, headers: { "X-Request-ID": "fixture" }, json: { detail: splitError } });
+      }
+      if (firstImport) published.add(part);
       if (id === asmlId && part === "esef") {
         asmlImporting = true;
         await releaseAsml.promise;
@@ -496,6 +537,16 @@ async function listingChoice(page) {
       }
       const count = ownImports.includes("markt") ? 4 : 0;
       return route.fulfill({ json: { begrippen: count, feiten: count, taak: null } });
+    }
+    if (path === `${path0}/report-searches/open-periods` && firstImport) {
+      return route.fulfill({ json: [{ ...period, candidate: null }] });
+    }
+    if (path === `${path0}/report-searches/latest`) return route.fulfill({ json: null });
+    if (path === `${path0}/snapshots` && id === microsoftId && microsoftSnapshot) {
+      return route.fulfill({ json: [microsoftSnapshot] });
+    }
+    if (path === `${path0}/snapshots/${microsoftSnapshot?.id}` && id === microsoftId) {
+      return route.fulfill({ json: microsoftSnapshot });
     }
     if (["notes", "documents", "report-searches/open-periods", "snapshots"].some((part) => path === `${path0}/${part}`)) {
       return route.fulfill({ json: [] });
@@ -610,28 +661,78 @@ async function listingChoice(page) {
   const setup = main.getByRole("region", { name: "Inrichten" });
   const step = (number) => setup.locator(`#setup-step-${number}`);
   const todo = main.getByRole("region", { name: "Te doen" });
+  const setupLink = todo.getByRole("link", { name: "Inrichten", exact: true });
   const identityPoint = todo.getByRole("listitem").filter({ hasText: "Rapportage-identiteit" });
+  const price = main.getByRole("region", { name: "Koers", exact: true });
+  const dividend = main.getByRole("region", { name: "Dividend", exact: true });
   const coverage = main.getByRole("region", { name: "Dekking van de gegevens" });
   const activityCard = main.getByRole("region", { name: "Activiteit", exact: true });
   const activityButton = activityCard.getByRole("button", { name: /^Activiteit/ });
   const top = (card) => card.evaluate((element) => element.getBoundingClientRect().top);
+  const noHorizontalScroll = () => expect.poll(() =>
+    page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), timeout).toBe(true);
   try {
     await page.setViewportSize({ width: 375, height: 900 });
-    await expect(coverage.getByText(/^Importeer ESEF-rapportages/)).toBeVisible(timeout);
+    await expect(step(1)).toContainText("bezig", timeout);
+    const searchStatus = setup.getByRole("status").filter({ hasText: "AIMM zoekt in het ESEF-register" });
+    await expect(searchStatus).toContainText("Jij hoeft nu niets te doen.");
+    await expect(setup.getByText(company, { exact: true })).toBeVisible();
+    await expect(setup.getByText(matches[0].isin, { exact: true })).toBeVisible();
+    await expect(setup.getByText("AIMM legt de LEI vast, jij kiest of AIMM gaat verder zonder ESEF.")).toBeVisible();
+    await expect(setup.getByText("Start vanzelf na stap 1 · EODHD voor VBF XFRA en het ESEF-register.")).toBeVisible();
+    const overview = main.getByRole("region", { name: "Overzicht", exact: true });
+    await expect(overview.getByRole("region").and(overview.locator("section.card"))).toHaveCount(4);
+    await expect(overview.getByRole("region", { name: "Laatste notitie" })).toBeVisible();
+    await expect(todo.getByRole("link", { name: "Naar Documenten" })).toBeVisible(timeout);
+    await setupLink.click();
+    await expect(setup.getByRole("heading", { name: "Inrichten" })).toBeFocused();
+    expect(await top(setup)).toBeLessThan(await top(todo));
+    await noHorizontalScroll();
+
     releaseIdentity.resolve();
     await expect(step(2)).toContainText("bezig", timeout);
-    await expect(coverage.getByText("Dekking laden…")).toBeVisible(timeout);
-    await expect(todo.getByText("Niets vraagt nu een handeling.")).toBeVisible(timeout);
-    await expect(activityButton).toHaveAttribute("aria-expanded", "true");
-    expect(await top(activityCard)).toBeLessThan(await top(todo));
+    const progress = setup.getByRole("list", { name: "Voortgang van de import" });
+    await expect(progress.getByRole("listitem").filter({ hasText: "Koersen" })).toContainText("bezig", timeout);
+    const importStatus = setup.getByRole("status").filter({ hasText: "AIMM importeert" });
+    await expect(importStatus).toContainText("AIMM importeert 0 van 6 onderdelen");
+    await expect(importStatus.locator("time")).toContainText(/^gestart /);
+    await expect(activityButton).toHaveAttribute("aria-expanded", "false");
+    await activityButton.click();
+    await expect(activityCard.getByText("Bedrijfsdata importeren", { exact: true })).toHaveCount(0);
+    await expect(main.getByRole("list", { name: "Voortgang van de import" })).toHaveCount(1);
+    await activityButton.click();
+
+    releaseFirstImport.resolve();
+    await expect(price.getByRole("img", { name: /^Koerslijn/ })).toBeVisible(timeout);
+    await expect(progress.getByRole("listitem").filter({ hasText: "Koersen" })).toContainText("klaar");
+    await expect(dividend).toHaveCount(0);
+    await expect(coverage).toHaveCount(0);
+    releaseDividend.resolve();
+    await expect(dividend.getByText(/^Laatste dividend:/)).toBeVisible(timeout);
+    await expect(progress.getByRole("listitem").filter({ hasText: "Splitsingen" })).toContainText("mislukt", timeout);
+    await expect(coverage).toHaveCount(0);
+    releaseFundamentals.resolve();
+    await expect(coverage.getByRole("table")).toBeVisible(timeout);
+    await expect(progress.getByRole("listitem").filter({ hasText: "ESEF" })).toContainText("bezig", timeout);
+    await noHorizontalScroll();
   } finally {
     releaseIdentity.resolve();
     releaseFirstImport.resolve();
+    releaseDividend.resolve();
+    releaseFundamentals.resolve();
+    releaseEsef.resolve();
   }
   await expect(step(3)).toContainText("nu", timeout);
-  await expect(setup.getByText(`${company} · LEI ${lei} · op VBF XFRA`)).toBeVisible(timeout);
+  await expect(setup.getByRole("link", { name: "Naar Bevestiging" })).toBeVisible();
+  await expect(setup.getByText(`${company} · LEI ${lei}`)).toBeVisible(timeout);
   await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "esef", "markt"]);
   await expect(setup.getByText("SEC-feiten overgeslagen · geen CIK")).toBeVisible(timeout);
+  await expect(step(2)).toContainText("onvolledig");
+  await expect(setup.getByRole("alert")).toContainText("Splitsingen mislukt:");
+  await expect(todo.getByRole("link", { name: "Naar Bedrijfsdata" })).toHaveCount(0);
+  await setup.getByRole("button", { name: "Splitsingen opnieuw proberen", exact: true }).click();
+  await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "esef", "markt", "splits"]);
+  await expect(step(2)).toContainText("klaar", timeout);
   await expect(activityButton).toHaveAttribute("aria-expanded", "false");
   expect(await top(todo)).toBeLessThan(await top(coverage));
   expect(await top(coverage)).toBeLessThan(await top(activityCard));
@@ -653,7 +754,7 @@ async function listingChoice(page) {
   await main.getByRole("button", { name: "Aandeel aanmaken" }).click();
   await page.waitForURL(`**/aandelen/${securityId}`);
   await expect(step(3)).toContainText("nu", timeout);
-  await expect(step(1)).toContainText("klaar", timeout);
+  await expect(step(1)).toContainText("onvolledig", timeout);
   await expect(setup.getByText(/^Zonder ESEF: AIMM gebruikt/)).toBeVisible(timeout);
   await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "markt"]);
   expect(establishments).toEqual(["NL0000000016", "US0000000002"]);
@@ -667,24 +768,27 @@ async function listingChoice(page) {
   await page.reload();
   const start = setup.getByRole("button", { name: "Zoeken bij het register" });
   await expect(start).toBeVisible(timeout);
-  await expect(todo.getByText("Niets vraagt nu een handeling.")).toBeVisible(timeout);
+  await expect(setupLink).toBeVisible(timeout);
   await expect(identityPoint).toHaveCount(0);
   expect(establishments).toHaveLength(2);
   expect(imports).toEqual([]);
   await start.click();
   await expect(setup.getByRole("alert")).toHaveText("De rapportagebron is niet bereikbaar; probeer het later opnieuw.", timeout);
-  await setup.getByRole("button", { name: "Zoeken op naam" }).click();
+  await expect(step(1)).toContainText("mislukt");
   await expect(setup.getByLabel("Naam van de onderneming")).toBeVisible();
   await setup.getByRole("button", { name: "Opnieuw proberen" }).click();
   await expect(step(1)).toContainText("keuze nodig", timeout);
+  await expect(setup.getByRole("status").filter({ hasText: "Jij kiest" })).toBeVisible();
   await expect(setup.getByText(notice, { exact: true })).toBeVisible();
+  await noHorizontalScroll();
   await expect(setup.getByRole("alert")).toHaveCount(0);
   expect(imports).toEqual([]);
   await setup.getByRole("button", { name: "Geen van deze: verder zonder ESEF" }).click();
   await expect(step(1)).toContainText("onvolledig", timeout);
   await expect(step(3)).toContainText("nu", timeout);
   await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "markt"]);
-  await expect(identityPoint.getByText("onvolledig", { exact: true })).toBeVisible(timeout);
+  await expect(identityPoint).toHaveCount(0, timeout);
+  await expect(setupLink).toBeVisible();
   await expect(todo.getByText("Geen ESEF-identifier:", { exact: false })).toHaveCount(0, timeout);
 
   dossier.without_esef_on = null;
@@ -696,7 +800,7 @@ async function listingChoice(page) {
     "De EODHD-identifier ontbreekt. Die is alleen bij het aanmaken van een aandeel vast te leggen.",
     { exact: true },
   )).toBeVisible(timeout);
-  await expect(todo.getByText("Niets vraagt nu een handeling.")).toBeVisible(timeout);
+  await expect(setupLink).toBeVisible(timeout);
   await expect(todo.getByRole("listitem")).toHaveCount(0);
   expect(establishments).toHaveLength(4);
 
@@ -714,11 +818,9 @@ async function listingChoice(page) {
     await create(secondPage, "Microsoft", "MSFT");
     const microsoftSetup = secondPage.getByRole("region", { name: "Inrichten" });
     await expect(microsoftSetup.getByText(/^Zonder ESEF: AIMM gebruikt/)).toBeVisible(timeout);
-    const activity = secondPage.getByRole("region", { name: "Activiteit", exact: true });
-    await expect(microsoftSetup.getByRole("status")).toContainText("AIMM haalt de bedrijfsdata op.", timeout);
-    await microsoftSetup.getByRole("link", { name: "Activiteit" }).click();
-    await expect(activity.getByText(/^Er loopt al een import\./)).toBeVisible(timeout);
-    const progress = activity.getByRole("list", { name: "Voortgang van de import" });
+    await expect(microsoftSetup.getByText(/^Er loopt al een import\./)).toBeVisible(timeout);
+    await expect(microsoftSetup.getByRole("status")).toContainText("AIMM importeert", timeout);
+    const progress = microsoftSetup.getByRole("list", { name: "Voortgang van de import" });
     await expect(progress).toBeVisible(timeout);
     await expect(progress).not.toContainText("ESEF");
     await expect.poll(() => microsoftConflicts.length, timeout).toBeGreaterThanOrEqual(2);
@@ -749,6 +851,17 @@ async function listingChoice(page) {
     await expect(market.getByText("4 van 4 begrippen", { exact: true })).toBeVisible(timeout);
     await expect(market.getByText("ontbreekt", { exact: true })).toHaveCount(0);
     console.log("GESLAAGD ASML en Microsoft: Microsoft wacht tijdens ASML ESEF en importeert daarna automatisch zonder ESEF");
+
+    microsoftSnapshot = { id: microsoftId, reference_date: today, catalog_version: 1, outcome: "onvolledig",
+      deviations: 0, recorded_at: now, values: [], source_rule: null, calculation_currency: null, completeness: [] };
+    await secondPage.goto(`${base}/aandelen/${microsoftId}`);
+    await expect(secondPage.getByRole("table", { name: "Kerncijfers" })).toBeVisible(timeout);
+    await expect(microsoftSetup).toHaveCount(0);
+    await expect(secondPage.getByText("Nog geen dividenden geïmporteerd.")).toBeVisible(timeout);
+    await expect(secondPage.getByRole("region", { name: "Dekking van de gegevens" })).toBeVisible();
+    const microsoftActivity = secondPage.getByRole("region", { name: "Activiteit", exact: true });
+    await microsoftActivity.getByRole("button", { name: /^Activiteit/ }).click();
+    await expect(microsoftActivity.getByText("Bedrijfsdata importeren", { exact: true })).toBeVisible();
   } finally {
     releaseAsml.resolve();
     await secondPage.close();

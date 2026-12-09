@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 
-import { Badge, formatDate } from "@/components/ui";
+import { Badge, SetupTask, formatDate } from "@/components/ui";
 import {
   ApiError, confirmReportingIdentity, errorMessage, establishReportingIdentity, isUnauthorized,
   markWithoutEsef, searchReportingIdentity,
@@ -16,8 +16,7 @@ type Search = { status: "idle" | "searching" | "establishing" } |
 type Saved = (security: Security, message: string) => void;
 type SetupSearch = {
   autoStart: (() => void) | null;
-  choice: boolean;
-  onChoice: () => void;
+  heading: (badge: string) => ReactNode;
 };
 
 const regions = new Intl.DisplayNames("nl", { type: "region" });
@@ -75,6 +74,7 @@ export function IdentitySearch({ security, setup, open = false, label = "", onSa
 }) {
   const [search, setSearch] = useState<Search>({ status: "idle" });
   const [showForm, setShowForm] = useState(false);
+  const [choice, setChoice] = useState(false);
   const [savingWithoutEsef, setSavingWithoutEsef] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const pending = useRef<AbortController | null>(null);
@@ -116,7 +116,7 @@ export function IdentitySearch({ security, setup, open = false, label = "", onSa
       const outcome = await establishReportingIdentity(security.id, controller.signal);
       if (controller.signal.aborted) return;
       if (outcome.status === "choice") {
-        setup?.onChoice();
+        setChoice(true);
         setShowForm(true);
         setSearch({ status: "results", result: outcome.search, round: Date.now() });
       } else onSaved(outcome.security, "");
@@ -166,21 +166,23 @@ export function IdentitySearch({ security, setup, open = false, label = "", onSa
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (setup) setShowForm(true);
     void find(String(new FormData(event.currentTarget).get("q") ?? ""));
   }
 
-  if (security.isin === null) return <p>Dit effect heeft geen ISIN; de rapportage-identiteit is niet te zoeken.</p>;
+  if (security.isin === null) return <>
+    {setup?.heading("nu")}
+    <p>Dit effect heeft geen ISIN; de rapportage-identiteit is niet te zoeken.</p>
+  </>;
   const name = security.company_name.trim();
   const form = <form role="search" onSubmit={submit} className="form-row">
     <label className="stack">Naam van de onderneming
       <input name="q" type="search" maxLength={100} defaultValue={name.slice(0, 100)} /></label>
     <button type="submit" disabled={search.status === "searching" || savingWithoutEsef}>Zoeken</button>
   </form>;
-  const alternative = setup?.choice && <button type="button" className="link" disabled={savingWithoutEsef}
+  const alternative = setup && choice && <button type="button" className="link" disabled={savingWithoutEsef}
     onClick={() => void withoutEsef()}>Geen van deze: verder zonder ESEF</button>;
   const status = <>
-    {search.status === "establishing" && <p role="status">AIMM zoekt met naam en ISIN welke onderneming de
-      jaarverslagen publiceert…</p>}
     {search.status === "searching" && <p role="status">Zoeken bij de rapportagebron…</p>}
     {search.status === "error" && <p role="alert">{search.message}</p>}
     {savingWithoutEsef && <p role="status">Opslaan…</p>}
@@ -196,20 +198,31 @@ export function IdentitySearch({ security, setup, open = false, label = "", onSa
       {form}{status}{results}
     </details>;
   }
+  if (search.status === "establishing") return <>
+    {setup.heading("bezig")}
+    <SetupTask title="AIMM zoekt in het ESEF-register" busy>
+      <dl className="setup-details">
+        <dt>Onderneming</dt><dd>{security.company_name}</dd>
+        <dt>ISIN</dt><dd className="mono">{security.isin}</dd>
+        <dt>Mogelijke uitkomsten</dt><dd>AIMM legt de LEI vast, jij kiest of AIMM gaat verder zonder ESEF.</dd>
+      </dl>
+    </SetupTask>
+  </>;
+  if (results) return <>
+    {setup.heading("keuze nodig")}
+    <SetupTask title="Jij kiest">{status}{results}</SetupTask>
+  </>;
   const unavailable = search.status === "error" && search.registerUnavailable;
   return <>
-    <p className="muted">AIMM legt dit zelf vast als naam en ISIN het antwoord geven; anders kies jij.</p>
+    {setup.heading(search.status === "error" ? "mislukt" : search.status === "searching" ? "bezig" : "nu")}
+    {search.status === "idle" && <p className="muted">AIMM legt dit zelf vast als naam en ISIN het antwoord geven; anders kies jij.</p>}
     {status}
     {unavailable && <p className="muted">Stap 2 wacht tot de rapportage-identiteit bevestigd is.</p>}
-    {unavailable && <div className="form-row primary-actions">
-      <button type="button" className="btn-primary" onClick={() => void establish()}>Opnieuw proberen</button>
-      <button type="button" className="link" onClick={() => setShowForm(true)}>Zoeken op naam</button>
-    </div>}
+    {unavailable && <button type="button" className="btn-primary" onClick={() => void establish()}>Opnieuw proberen</button>}
     {(search.status === "idle" || (search.status === "error" && !unavailable && !showForm)) &&
       <button type="button" className="btn-primary" onClick={() => void establish()}>Zoeken bij het register</button>}
-    {showForm && search.status !== "results" && form}
+    {(showForm || search.status === "error") && form}
     {search.status === "error" && !unavailable && alternative}
-    {results}
   </>;
 }
 

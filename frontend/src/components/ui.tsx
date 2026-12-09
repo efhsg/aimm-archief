@@ -132,6 +132,22 @@ export function formatTime(value: string): string {
   return date.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
 }
 
+export function SetupTask({ title, busy = false, startedAt, children }: {
+  title: string; busy?: boolean; startedAt?: string | null; children: ReactNode;
+}) {
+  return <div className="setup-task">
+    <div className="setup-task-status" role="status">
+      {busy && <span className="setup-spinner" aria-hidden="true" />}
+      <div>
+        <p className="setup-task-title">{title}</p>
+        {busy && <p className="muted">Jij hoeft nu niets te doen.</p>}
+      </div>
+      {startedAt && <time className="muted" dateTime={startedAt}>gestart {formatTime(startedAt)}</time>}
+    </div>
+    {children}
+  </div>;
+}
+
 // Een losse datum, "13 nov 2026". Een kale datum (`2026-11-13`) telt als lokale dag, zodat
 // hij niet door de tijdzone een dag verschuift.
 export function formatDate(value: string): string {
