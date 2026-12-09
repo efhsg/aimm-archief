@@ -1,0 +1,43 @@
+# P/FCFE-toets op gelijke en terugkerende kasdefinitie
+
+**Status:** open
+**Methode met bron:** Een waarderingsmultiple moet in teller, noemer en toepassing op exact dezelfde genormaliseerde kasstroomdefinitie rusten, zonder incidentele schuldopname of -aflossing in het eindjaar (Aswath Damodaran, *Investment Valuation*, H. 14 en 17, *Consistency Principle in Multiples*; CFA Institute, *Equity Asset Valuation*, *Free Cash Flow & Market-Based Valuation*).
+**Doel:** `p_fcfe_toets` en `FcfeVerkoop` vergelijken en schalen uitsluitend op dezelfde kasdefinitie zonder eenmalige schuldmutaties op jaar H, zodat de robuustheidstoets bij aandelen met SBC als kas of met schuldaflossing in jaar H geen scheef prijsoordeel geeft. Apple (`AAPL`) is proefgeval.
+**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) en [codestandaard](../../../.claude/rules/coding-standards.md); bestaande functies hergebruiken (`huidige_fcfe_multiple`, `multiplebasis`, `fcfe_toets` in `analytics/returns.py`, `horizonbrug` in `analytics/valuation.py`); `CALCULATION_VERSION` één stap omhoog; geen nieuw begrip, geen nieuw scherm.
+**Vastgelegd:** 9 december 2026, uit [Audit fundament (AF-06)](../../../artifacts/audit-fundament/2026-12-09/verslag.md) en [Controle Apple ronde 1 (M2)](../../../artifacts/controle/AAPL-2026-12-08/verslag-ronde1.md).
+
+## Symptoom
+
+In de Apple-controle (`AAPL`, run `6660cf02`) leidt `p_fcfe_toets` `37,69×` af uit een referentie met SBC-terugtelling en past die multiple toe op Basis-FCFE na SBC-kosten. De gerapporteerde toets-IRR is `4,16%`. Daarnaast gebruikt `horizonbrug` (`valuation.py:183`) `jaar.cash_fcfe = cash_fcf + nieuwe_schuld - aflossing`, waardoor een eenmalige obligatie-aflossing of herfinanciering in jaar H de eindwaarde met `multiple × aflossing` vertekent.
+
+## Oorzaak
+
+1. **Incidentele financieringsstromen op H.** `valuation.py:183` neemt `nieuwe_schuld - aflossing` rechtstreeks op in `Horizonbrug.fcfe`. Ook bevat `cash_fcf` schuldrente op openingsschuld en kasrente (`projection.py:51-72`).
+2. **Ongelijke SBC-definitie.** `huidige_fcfe_multiple` (`returns.py:379-386`) deelt door `invoer.core_fcfe_referentie`. In de Apple-run telt die SBC terug, terwijl `Cashbeloning` SBC op H als kosten laat staan.
+
+## Gewenst gedrag
+
+1. **Terugkerende FCFE op H.** `horizonbrug` (`valuation.py:183`) baseert `fcfe` op `cash_fcf` zonder `sbc_addback` (`projection.py:60-64`), zonder kasrente en met schuldrente op eindschuld tegen de rentevoet op H. Herbereken de belasting op die basis. Schuldmutaties werken in de verkoopformule via eindschuld en eindkas. Overtollige eindkas telt eenmaal mee in de verkoopprijs.
+2. **Eén basis per scenario.** Elke nieuwe run gebruikt een volgens [MVP A.9](../../../project/aimm_mvp.md#a9-rendement-herwaardering-en-veiligheidsmarge) aangeleverde of overgenomen `core_fcfe_referentie`, na economische SBC en zonder kasrente, net als FCFE op H. Corrigeer de Apple-referentie bij SBC-terugtelling. `huidige_fcfe_multiple` behoudt zijn formule. Toets, `FcfeVerkoop` en P/FCFE-omslagmultiples gebruiken dezelfde `brug.fcfe` per scenario (`returns.py:511-532`, `api.py:521-529`).
+3. **Rekenversie.** Verhoog `CALCULATION_VERSION` één stap.
+4. **Wat Erwin daarna ziet.** Op **Analyse** toont de P/FCFE-toets de gebruikte `fcfe_h` van Basis en de bijbehorende toets-IRR.
+
+## Acceptatie
+
+- In `backend/tests/test_analytics.py`, per regel één normaal en één faalgeval:
+  - Bij aflossing op H verandert `Horizonbrug.fcfe` alleen via schuldrente op eindschuld. De verkoopprijs telt overtollige eindkas eenmaal mee, zonder kasrente te kapitaliseren.
+  - Bij materiële SBC, zonder kasrente of schuldmutaties, is FCFE op H gelijk aan `cash_fcf` bij `Cashbeloning` en `cash_fcf − sbc_addback` bij volledige SBC-terugtelling in de fysieke kasstroom. Als Basis tegen P/FCFE verkoopt, zijn toetsprijs en gekozen verkoopprijs gelijk.
+  - Bij vaste invoer met H=1, koers 20, dividend 1 per aandeel en verwachte verkoopprijs 25 per aandeel is de toets-IRR volgens A.9 30% (tolerantie `_bijna`).
+  - FCFE op H of `core_fcfe_referentie` ≤ 0 maakt de P/FCFE-verkoop `onbeschikbaar` met reden.
+- Werk Apple uit zodra vaste invoer, verwachte uitkomst en tolerantie beschikbaar zijn.
+- `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
+- Geen live-proef. Alleen bestaande snapshotdata.
+
+## Beschermde invarianten
+
+- Opgeslagen runs blijven ongewijzigd en leesbaar (`herhaal()` blijft gelijk voor oude versies buiten de huidige rekenversie). `EV/EBITDA`-verkoop, `fcfe_perpetuiteit`, koopgrens en gewogen IRR bij EV/EBITDA veranderen niet.
+
+## Buiten deze opdracht
+
+- Capex-normalisatieverschil tussen historisch jaar en model-J1 (aanname van de analist, geen definitiefout); schrappen van `p_fcfe_toets` als geheel (besluit Erwin indien gewenst).
+- Damodarans stabiele nettofinanciering (netto lenen = schuldgraad × herinvestering).
