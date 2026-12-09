@@ -1,7 +1,7 @@
 # Ontwerp — Inrichten zonder ESEF-ruis
 
-Uitgangspunt: het [ontwerp van de vorige bugfix](../.archive/activiteit-rust-en-ernst/design.md). Bij verschil gelden
-deze tekst en [ui.md](../../../.claude/rules/ui.md).
+Uitgangspunt: het [ontwerp van de vorige bugfix](../activiteit-rust-en-ernst/design.md). Bij verschil gelden
+deze tekst en [ui.md](../../../../.claude/rules/ui.md).
 
 ## Inrichten, ISIN buiten de EER
 
