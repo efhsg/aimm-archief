@@ -1,6 +1,6 @@
 # Design inrichten duidelijk
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en
 tekst. Canvas: artboards
 [Inrichten](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr#artboard-Inrichten-duidelijk),
 [toestanden](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr#artboard-Inrichten-duidelijk-toestanden) en

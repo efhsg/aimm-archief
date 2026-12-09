@@ -4,10 +4,10 @@
 stappen klaar zijn, wat er nu gebeurt en of hij iets moet doen. Het overzicht herhaalt die status niet en toont geen
 lege kaarten voor gegevens die pas na de import bestaan.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes): alleen frontend; de backend, de API en de stappen
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes): alleen frontend; de backend, de API en de stappen
 zelf veranderen niet. Het scherm toont alleen waarden die de API of de onderdelen al doorgeven (`setupSteps`,
 `CompanyFacts`, Bevestiging) en rekent niets nieuws uit. Bestaande blokken (rapportage-identiteit, import) blijven de
-enige route. Het scherm volgt [ui.md](../../../.claude/rules/ui.md). Ontwerp: [design.md](design.md).
+enige route. Het scherm volgt [ui.md](../../../../.claude/rules/ui.md). Ontwerp: [design.md](design.md).
 
 **Aanleiding** (Erwin, 8 december 2026). Bij ASML op stap 1 staat alleen de badge "nu" met een zin; de stappen lijken op
 elkaar. Stap 2 toont al bronuitleg terwijl hij wacht. Te doen zegt "Niets vraagt nu een handeling" naast een lopende
