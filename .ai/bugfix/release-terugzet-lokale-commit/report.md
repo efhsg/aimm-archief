@@ -67,3 +67,18 @@ weer op de lokale commit.
 - Opnieuw fetchen en rebasen na een geweigerde push. Een tweede release na een pull werkt al; automatisch
   bijwerken van `main` tijdens een release voegt een route toe zonder bewezen behoefte.
 - Wie `5635082f` tijdens de release pushte, is onbekend; het script moet daar tegen kunnen, niet het voorkomen.
+
+## Reparatie
+
+**Oorzaak:** `undo` in `scripts/release.sh` deed `git reset --keep "$remote"`. Stap 1 laat een `main` toe die
+vóór `origin/main` loopt; dan lag `$remote` vóór die lokale commits en viel de reset ze van `main` af.
+
+**Wijziging:** `release.sh` bewaart `before=$(git rev-parse HEAD)` na de voorwaarden van stap 1, vlak vóór
+de merge. `undo` zet `main` met `git reset --keep "$before"` terug en meldt "main staat weer op de stand van
+vóór de release (<sha>)". De kop zegt nu ook "terug naar de stand van vóór de release". Exitcodes, weigeringen
+en het herhaalbare pad zijn ongewijzigd; `$remote` dient alleen nog stap 1 en de push-voorwaarde.
+
+**Bewijs:** in `scripts/verify-release.sh` krijgt het geval "Andere code op main zonder conflict" na
+`main_commit` een lokale, niet-gepushte commit `lokaal.md` op `main`, vóór `before=$(state)`. `state`
+vergelijkt `HEAD` en `origin/main`; met de oude `undo` stond `HEAD` na exit 1 op `origin/main` en faalde die
+vergelijking, nu staat `main` weer op de lokale commit.
