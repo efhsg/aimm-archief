@@ -6,9 +6,9 @@ multiples bij P0) verwerkt; de documentregel is vereenvoudigd tot de bestaande b
 **Doel:** een aandelensplitsing of bonusuitgifte breekt voor geen enkel aandeel meer een koerslijn, dividendreeks of
 jaarmultiple. Koers en aandelenaantal gelden altijd op dezelfde aandelenbasis, ook bij een aandeel dat later wordt
 toegevoegd.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); permanent, generiek (EU en VS, elke bron) en
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); permanent, generiek (EU en VS, elke bron) en
 robuust. Aandelenaantallen worden niet omgerekend: een stand met een splitsing tussen standdatum en publicatie telt
-niet, zoals bij de peildatumstand ([aandelenstand-halfjaarrapporteerders](../.archive/aandelenstand-halfjaarrapporteerders/report.md),
+niet, zoals bij de peildatumstand ([aandelenstand-halfjaarrapporteerders](../aandelenstand-halfjaarrapporteerders/report.md),
 Gewenst gedrag 2). Bestaande mechanismen: de splitsingen in `evidence.capital_actions`, `blocking_split`,
 `price_summary`, `close_extremes`, `dividend_years`, `_sec_values` en `_snapshot_shares` (`evidence/api.py`). Geen
 nieuwe bron, geen extra API-aanroep. Geen UI-wijziging: de schermen tonen dezelfde velden.
@@ -130,3 +130,58 @@ Compose de API startte. De GOOGL-proef bewaart de sleutel nu vóór het laden va
 bibliotheek en exporteert hem daarna, volgens het bestaande patroon van de live-proeven.
 De bestaande proef vereist twee geslaagde EODHD-imports vóór de koerscontrole van
 111,35 USD op 13 juli 2022.
+
+<!-- promptmanager-loop-run-trace run=390 -->
+### Runspoor looprun #390
+
+Dit runspoor vat het opgeslagen bewijs van looprun #390 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 390
+- Keten: `Bugfixlus`
+- Branch: `delivery/run-390-splitsingsbasis` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `241f307adb52`, spec `849923096ac5`
+
+#### Release
+
+- Releasecommit: `2dfc9753f19d`
+- Mergecommit: `652ff79626b0`
+- Gedeployde commit: `652ff79626b0`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`
+- Testdienst hergebruikt van item #7243 (basis `1827f6eb1cf7`): `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_bevestiging_http_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_herstel.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh 1827f6eb1cf79bdc8faa67a4a5cceae30057b5f1`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `241f307adb52`, spec `849923096ac5`
+- Eerdere controlerondes: 3
+
+#### Hoofdbranch
+
+- Hoofdbranch `d98840887c88` samengevoegd vóór de review: merge `2dfc9753f19d`
+- Controles op het samengevoegde resultaat (item #7251): uitkomst green
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `8534037b2b01`, spec `849923096ac5`, bevindingen: 1
+  - middel: Tussen een splitsing en de eerstvolgende bruikbare aandelenstand moet de eerste analyse bij weigering de splitsingsdatum noemen, maar bij Air Liquide op 15 juni 2026 bereikt de vastgelegde reden over de bonusuitgifte van 8 juni de gebruiker alleen in het snapshot, omdat '\_run\_input.py:627' de analy…
+  - Tegelijk met de controles (item #7229): controles red in 87 s, review in 262 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `4dc009712492`, spec `849923096ac5`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #7236): controles red in 86 s, review in 74 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `67e60b90dcd5`, spec `849923096ac5`, bevindingen: 1
+  - hoog: De verplichte GOOGL-liveproef met '--acceptatie' stopt bij de eerste EODHD-import met HTTP 422 vóór de toets op 111,35 USD voor 13 juli 2022, doordat 'scripts/verify-lib.sh:36' de geëxporteerde leverancierssleutel verwijdert en 'scripts/verify-live-lib.sh:28' die sleutel ook uit het Compose-env-bes…
+  - Tegelijk met de controles (item #7243): controles green in 70 s, review in 175 s
+- Reviewronde 4: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 10, gecontroleerde versie inhoud `241f307adb52`, spec `849923096ac5`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #7251): controles green in 7 s, review in 78 s
+
+#### Acceptatieproeven
+
+- Versie `2dfc9753f19d`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-09 03:42:27: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
