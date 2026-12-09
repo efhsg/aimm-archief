@@ -1457,6 +1457,7 @@ maak_verkoopvariant() {
     dc exec -T api python -c '
 import sys
 from decimal import Decimal
+from aimm.analytics._run_input import OPENINGSVERWIJZING
 from aimm.analytics.runs import json_tekst, lees_document
 
 modus = sys.argv[1]
@@ -1476,7 +1477,9 @@ if modus in ("ev", "stress", "rente", "terug-multiple"):
         # AF-04: de EV-variant opent op automatische kas en schuld, zodat de brug één
         # balansdatum toont.
         for post in ("cash", "bruto_schuld"):
-            aannames["opening"].pop(post)
+            aannames["opening"][post] = aanname(
+                dict(OPENINGSVERWIJZING),
+                "Proefinvoer AF-04: AIMM vult kas en schuld uit de openingsdatum van het snapshot.")
     if modus == "terug-multiple":
         multiple = lees_document(sys.stdin.readline())["uitvoer"]["gewogen_omslagmultiple"]["waarde"]
         assert multiple is not None

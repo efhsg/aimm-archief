@@ -89,3 +89,15 @@ Spec 33 en spec 57 verplaatsten de opening en `ev_bij_p0` naar de kwartaalbalans
   - De integratietests die `sh scripts/verify-select.sh main` noemt: 108 passed.
   - `tsc --noEmit` en `eslint` op het scherm gaven exit 0.
   - Niet gedraaid: `sh scripts/verify-f2.6.sh` en de live-acceptatie.
+
+### Herstel R2-F1
+
+- **Regel:** Acceptatie, de log bij Aholds EV-variant moet gelijke brondatums tonen voor kortlopende beleggingen, automatische kas en schuld.
+- **Oorzaak:** het vorige herstel liet `opening.cash` en `opening.bruto_schuld` weg uit de EV-variant. `runs._valideer_variant` eist een reden voor elk veld dat ten opzichte van de ouder verandert. Daardoor weigerde de variant met „Gewijzigde variantvelden vereisen een reden: opening.bruto_schuld, opening.cash”.
+- **Wijziging:** in `scripts/verify-ahold-keten-live.sh` (modus `ev`) krijgen beide posten nu `{"waarde": OPENINGSVERWIJZING, "reden": …}`. Dat is hetzelfde mechanisme waarmee `snapshotvariant` een post naar de openingsdatum laat wijzen. `los_op` vult zo'n post automatisch uit de openingsdatum, met verwijzing en bronnen in de herkomst. De variant draagt daarbij een reden. Productcode is niet gewijzigd.
+- **Bewijs:**
+  - Een directe aanroep van `_valideer_variant` met de Ahold-aannames accepteert de EV-variant met `OPENINGSVERWIJZING` en reden.
+  - Dezelfde aanroep accepteert ook de stressvariant met handmatige kas op die EV-ouder.
+  - Een weggelaten post geeft de gereproduceerde weigering.
+  - `sh scripts/check.sh` eindigde met „LAAG 1 GESLAAGD” (exit 0).
+  - De live-acceptatie heeft deze stap niet gedraaid.
