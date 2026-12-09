@@ -86,3 +86,14 @@ en het ontbrekende scenariojaarveld. Na de wijziging geeft de proef mediaan 0,00
 de proef nul met reden en voorbehoud, en behoud van expliciete aannames. De Ahold-ketenstap
 maakt een proefrun vanuit aannames zonder dit veld, toetst de opgeslagen basislijn en logt de
 link naar die run.
+
+Bevestiging gebruikte de actuele catalogus ook om opgeslagen waarnemingen te tonen. Daardoor
+verdwenen actieve en ingetrokken waarnemingen zodra hun begrip uit de catalogus ging. Het
+overzicht bouwt voor zulke waarnemingen een rij uit hun opgeslagen periode, eenheid en
+vindplaats. Ze blijven buiten de bronkeuze en nieuwe snapshots.
+
+De regressieproef in `test_bevestiging.py` vond eerst geen rij en leest nu voor beide
+vervallen begrippen zowel de actieve als de ingetrokken waarneming terug. De herhaalproef in
+`test_runopslag.py` gebruikte een vaste rekenversie 16 bij een test van de uitvoervorm. De proef
+gebruikt de actuele rekenversie en controleert nog steeds de curve zonder eindmultiple en de
+detectie van een afwijkend ankerbedrag. Beide testbestanden slagen samen met 12 tests.

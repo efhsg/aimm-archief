@@ -1777,8 +1777,9 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
     per begrip, zoals bij `check_completeness`. Een vereiste periode die de
     kalender mist, is geen combinatie maar een tekort, met reden. Een combinatie met een
     ingetrokken waarneming of een keuze blijft staan, ook zonder actieve bronwaarde
-    (`ontbrekend`). `choices` staat oudste eerst. `checks` zijn de controles van de
-    geselecteerde filings; Evidence deelt de regels zelf in (`usable`, `attention`).
+    (`ontbrekend`). Opgeslagen waarnemingen van vervallen begrippen blijven leesbaar.
+    `choices` staat oudste eerst. `checks` zijn de controles van de geselecteerde filings;
+    Evidence deelt de regels zelf in (`usable`, `attention`).
     """
     calendar = tuple(calendar)
     manual, choices = tuple(manual), tuple(choices)
@@ -1801,9 +1802,13 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
         required.update((concept.key, requirement) for requirement in needed)
         for gap in missing:
             gaps.setdefault(gap, []).append(concept.key)
+    retired: dict[CombinationKey, list[ManualObservation]] = {}
     for observation in manual:
-        if observation.withdrawn_at is not None:
-            keys.setdefault((observation.concept, _observation_target(observation)))
+        key = (observation.concept, _observation_target(observation))
+        if observation.concept not in _CONCEPTS:
+            retired.setdefault(key, []).append(observation)
+        elif observation.withdrawn_at is not None:
+            keys.setdefault(key)
     for choice in choices:
         keys.setdefault((choice.concept, choice.target))
     notices = dict(result.notices)
@@ -1834,10 +1839,36 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
             key=_combination_order,
         )
     ]
+    rows.extend(_retired_row(key, stored) for key, stored in retired.items())
     return ConfirmationOverview(
         tuple(rows),
         tuple(CalendarGap(reason, tuple(keys)) for reason, keys in gaps.items()),
         checks,
+    )
+
+
+def _retired_row(key: CombinationKey, stored: list[ManualObservation]) -> OverviewRow:
+    """Toon de vastgelegde waarden en periode. Het kalenderlabel dient voor nieuwe invoer."""
+    concept, target = key
+    active = tuple(
+        OverviewValue(document_value(o), o, choosable=False)
+        for o in stored
+        if o.withdrawn_at is None
+    )
+    return OverviewRow(
+        concept=concept,
+        required=False,
+        unit=stored[0].unit,
+        period=target if isinstance(target, ReportingPeriod) else None,
+        on_date=None if isinstance(target, ReportingPeriod) else target,
+        calendar_label=None,
+        status="één bron" if active else "ontbrekend",
+        reason="Dit begrip is uit de catalogus gehaald.",
+        values=active,
+        withdrawn=tuple(o for o in stored if o.withdrawn_at is not None),
+        current=None,
+        history=(),
+        choice_needed=False,
     )
 
 

@@ -6,6 +6,7 @@ uit ESEF, een ingetrokken waarneming die toch meetelt, en een stille nul.
 Naast ESEF is EODHD informatief (esef-leidend-2): geen conflict, wel een melding.
 """
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -178,3 +179,27 @@ def test_een_ingetrokken_waarneming_telt_niet_mee() -> None:
 
     assert [(c.status, len(c.values)) for c in result.confirmations] == [("leidend", 1)]
     assert result.uncoupled == ()
+
+
+@pytest.mark.parametrize("concept", ["ontvangen_rente_in_cfo", "belastinggrondslag_cfo_bevestigd"])
+@pytest.mark.parametrize("withdrawn", [False, True])
+def test_waarneming_van_vervallen_begrip_blijft_zichtbaar(concept: str, withdrawn: bool) -> None:
+    observation = document(concept, "1", withdrawn=withdrawn)
+    if concept == "belastinggrondslag_cfo_bevestigd":
+        observation = replace(observation, unit="aantal", currency=None)
+    result = confirm(CALENDAR, (), (observation,))
+    assert result.confirmations == ()
+
+    view = overview(
+        CALENDAR, result, (observation,), (), {}, reference_date=_NOW.date(), obligations={}
+    )
+
+    (row,) = (r for r in view.rows if r.concept == concept)
+    assert row.period == YEAR.period and row.unit == observation.unit
+    assert not (row.required or row.usable or row.choice_needed) and row.attention is None
+    assert row.calendar_label is None
+    if withdrawn:
+        assert row.withdrawn == (observation,) and row.values == ()
+    else:
+        (value,) = row.values
+        assert value.observation == observation and not value.choosable
