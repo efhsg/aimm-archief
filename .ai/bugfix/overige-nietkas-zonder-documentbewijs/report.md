@@ -27,13 +27,16 @@ zonder die documentposten.
 1. **Residu op gerapporteerde winst.** r = (operationele_kasstroom − mutatie_werkkapitaal − aandelengebaseerde_beloning
    − afschrijvingen_amortisatie − betaalde_rente_buiten_cfo − leaserente in leasebetalingen − NI) / netto_omzet, met
    NI = resultaat_voor_belasting − belastinglast. Bij gelijke rentebedragen in CFO en NI telt rente alleen via
-   `cashrentevoet`. Een boekjaar telt met alle posten, positieve omzet en
-   0 ≤ belastinglast ≤ resultaat_voor_belasting. `bedrijfsresultaat_ifrs` en `rentelasten_totaal` vallen uit de
-   residuposten. Basislijn = mediaan(r) × `opening.omzet`, zoals nu. De `regel`-tekst volgt.
+   `cashrentevoet`. Een boekjaar telt met alle posten en positieve omzet; zonder deling door de EBT vervalt het
+   belastingfilter, ook voor verlies- en belastingbatejaren. `bedrijfsresultaat_ifrs` en `rentelasten_totaal` vallen
+   uit de residuposten. Basislijn = mediaan(r) × `opening.omzet`, zoals nu. De `regel`-tekst volgt.
+   `CALCULATION_VERSION` gaat omhoog: dezelfde invoer geeft een andere basislijn.
 2. **Geen documentpoort.** `ontvangen_rente_in_cfo` en `belastinggrondslag_cfo_bevestigd` verdwijnen uit
    `_overige_ratio`, `leesbehoefte.py` en de catalogus (`CATALOG_VERSION` omhoog).
-3. **Geen blokkade.** Zonder bruikbaar boekjaar wordt `overige_nietkas` 0 met de reden in de herkomst en één
-   voorbehoud vooraan `beslissende_lacunes`, zoals de terugval van de kwartaalopening. De analyse gaat door.
+3. **Geen blokkade.** Zonder bruikbaar boekjaar of positieve `opening.omzet` wordt de basislijn van `overige_nietkas`
+   0 met de reden. Vult die 0 het veld (de agent gaf geen eigen waarde), dan staat de reden in de herkomst en één
+   voorbehoud vooraan `beslissende_lacunes`, zoals bij de terugval van de kwartaalopening; anders geen voorbehoud. De
+   analyse gaat door. De docstring van `basislijn()` noemt deze uitzondering op "geen nul".
 4. **Wat Erwin daarna ziet:** **Nieuwe analyse** bij GOOGL maakt een analyse; `overige_nietkas` draagt mediaan
    −1,29% van de omzet met bronjaren 2023–2025 (snapshot 9 december 2026, ±0,01 procentpunt).
 
