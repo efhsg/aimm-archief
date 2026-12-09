@@ -991,6 +991,14 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
         ("ifrs-full:ProfitLossAttributableToOwnersOfParent",),
         "stroom",
     ),
+    # Zonder toerekening aan aandeelhouders telt de IFRS-winst min het minderheidsaandeel.
+    # ESEF tagt elk getal van de primaire overzichten; zonder minderheidstag is dat aandeel nul.
+    TaxonomyMapping(
+        "nettowinst_gewone_aandeelhouders",
+        ("ifrs-full:ProfitLoss", "ifrs-full:ProfitLossAttributableToNoncontrollingInterests"),
+        "stroom",
+        "aftrek",
+    ),
     TaxonomyMapping(
         "resultaat_beeindigde_activiteiten",
         ("ifrs-full:ProfitLossFromDiscontinuedOperations",),
@@ -1007,6 +1015,16 @@ IFRS_ESEF: tuple[TaxonomyMapping, ...] = (
         ),
         "stroom",
         "verschil",
+    ),
+    # Onder IFRS geactiveerde ontwikkeling telt mee als immateriële investering.
+    TaxonomyMapping(
+        "capex_totaal",
+        (
+            "ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+            "ifrs-full:PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
+        ),
+        "stroom",
+        "som",
     ),
     # Bij Ahold dekt deze tag ook immateriële activa: de onderneming gebruikt hem ruimer
     # dan de naam. De mapping blijft; F2.9 bevestigt de waarde tegen een tweede bron.

@@ -150,6 +150,36 @@ def test_dimensie_niet_gemapt_concept_en_nil_geven_geen_waarneming() -> None:
     assert found == {}
 
 
+def test_capex_telt_immateriele_investeringen_mee_als_ze_apart_zijn_getagd() -> None:
+    ppe = "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"
+    intangible = "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities"
+    asml = esef(fact(ppe, "1573600000"), fact(intangible, "1136800000"))
+    ahold = esef(fact(ppe, "2564000000"))
+
+    assert asml["capex_totaal"][2:] == (
+        Decimal(2710400000),
+        "EUR",
+        f"ifrs-full:{ppe} {YEAR} + ifrs-full:{intangible} {YEAR}",
+    )
+    assert ahold["capex_totaal"][2:] == (Decimal(2564000000), "EUR", f"ifrs-full:{ppe} {YEAR}")
+
+
+def test_nettowinst_valt_zonder_toerekening_terug_op_winst_min_minderheidsaandeel() -> None:
+    profit = fact("ProfitLoss", "10213000000")
+    minority = fact("ProfitLossAttributableToNoncontrollingInterests", "13000000")
+    attributed = fact("ProfitLossAttributableToOwnersOfParent", "10201000000")
+    concept = "nettowinst_gewone_aandeelhouders"
+
+    assert esef(profit, minority)[concept][2:] == (
+        Decimal(10200000000),
+        "EUR",
+        f"ifrs-full:ProfitLoss {YEAR} - "
+        f"ifrs-full:ProfitLossAttributableToNoncontrollingInterests {YEAR}",
+    )
+    assert esef(profit)[concept][2] == Decimal(10213000000)
+    assert esef(profit, minority, attributed)[concept][2] == Decimal(10201000000)
+
+
 P2024 = "2024-01-01T00:00:00/2024-12-30T00:00:00"
 _OPERATIONS = "CashFlowsFromUsedInOperations"
 _BEFORE_WC = "CashFlowsFromUsedInOperationsBeforeChangesInWorkingCapital"
