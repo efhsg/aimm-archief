@@ -861,24 +861,35 @@ def test_ev_ebitda_verkoop_zonder_ev_post_noemt_de_ontbrekende_post() -> None:
 _DIVIDENDJAAR = ReportingPeriod("boekjaar", "2025", date(2024, 12, 30), EINDE)
 
 
+_BRUTO = (
+    "R1 ifrs-full:PaymentsToAcquireOrRedeemEntitysShares 2025"
+    " - ifrs-full:ProceedsFromIssuingShares 2025"
+)
+_NETTO = "Financials.Cash_Flow.yearly.2025-12-28.salePurchaseOfStock"
+
+
 @pytest.mark.parametrize(
-    ("beschikbaar", "periode", "reden"),
+    ("beschikbaar", "periode", "inkooppad", "reden"),
     [
-        (date(2026, 11, 27), "FY2025", None),
-        (P, "FY2025", "uiterlijk op de koersdatum"),
-        (None, "FY2025", "uiterlijk op de koersdatum"),
-        (date(2026, 3, 1), "TTM", "jaarperiode"),
+        (date(2026, 11, 27), "FY2025", _BRUTO, None),
+        (date(2026, 11, 27), "FY2025", _NETTO, None),
+        (P, "FY2025", _BRUTO, "uiterlijk op de koersdatum"),
+        (None, "FY2025", _BRUTO, "uiterlijk op de koersdatum"),
+        (date(2026, 3, 1), "TTM", _BRUTO, "jaarperiode"),
     ],
 )
 def test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot(
-    beschikbaar: date | None, periode: str, reden: str | None
+    beschikbaar: date | None, periode: str, inkooppad: str, reden: str | None
 ) -> None:
     """AF-11: snapshot op T, P0 op T-1. De bewezen beschikbaarheid van betaald dividend
     vervangt agentdatum T, ook naast een ongedateerde jaarultimostand. Bruto inkoop krijgt
-    nooit de datum van de netto inkooppost. De beurswaarde is P0 maal de aandelen bij P0
-    (10 x 10), niet de jaarultimostand (9)."""
+    die datum alleen van een bron die de bruto aankoop afzonderlijk tagt, nooit van een
+    netto post. De beurswaarde is P0 maal de aandelen bij P0 (10 x 10), niet de
+    jaarultimostand (9)."""
 
-    def jaarwaarde(begrip: str, bedrag: str, dag: date | None, **plaats: object) -> SnapshotGetal:
+    def jaarwaarde(
+        begrip: str, bedrag: str, dag: date | None, pad: str = "", **plaats: object
+    ) -> SnapshotGetal:
         return use_cases._analysewaarde(
             SnapshotValue(
                 begrip,
@@ -888,7 +899,7 @@ def test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot(
                 "aantal" if begrip == "aandelen_uitstaand" else "bedrag",
                 None if begrip == "aandelen_uitstaand" else "EUR",
                 "bevestigd",
-                (SnapshotSource("esef", "R1", begrip, D(bedrag), available_on=dag),),
+                (SnapshotSource("esef", "R1", pad or begrip, D(bedrag), available_on=dag),),
                 False,
             )
         )
@@ -900,7 +911,9 @@ def test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot(
             *bron.waarden,
             jaarwaarde("betaald_dividend", "900", beschikbaar, periode=_DIVIDENDJAAR),
             jaarwaarde("aandelen_uitstaand", "9", None, einde=EINDE),
-            jaarwaarde("inkoop_eigen_aandelen", "50", date(2026, 3, 1), periode=_DIVIDENDJAAR),
+            jaarwaarde(
+                "inkoop_eigen_aandelen", "50", beschikbaar, inkooppad, periode=_DIVIDENDJAAR
+            ),
         ),
     )
     invoer = aannames()
@@ -914,14 +927,18 @@ def test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot(
         "bron": "Jaarverslag 2025, p. 10",
         "peildatum": P.isoformat(),
     }
-    inkoop = {**dividend, "periode": "FY2025", "bedrag": 60}
+    inkoop = {**dividend, "bedrag": 60}
     invoer["uitkeringen"] = {"waarde": {"dividend": dividend, "inkoop": inkoop}, "reden": "Proef"}
     rekeninvoer, opgelost = los_op(invoer, bron, PROFIEL)
     uitkering = cast(Document, bereken_run(rekeninvoer, opgelost)["uitkeringsrendement"])
     uitkomst = cast(Document, uitkering["dividend"])
     assert cast(Document, uitkering["beurswaarde"])["waarde"] == D(100)
     bruto = cast(Document, uitkering["inkoop"])
-    assert bruto["status"] == "niet van toepassing" and "peildatum" not in bruto
+    if reden is None and inkooppad == _BRUTO:
+        assert (bruto["status"], bruto["peildatum"]) == ("bruikbaar", "2026-11-27")
+    else:
+        assert bruto["status"] == "niet van toepassing"
+        assert ("peildatum" in bruto) is (inkooppad == _BRUTO and beschikbaar == P)
     if reden is None:
         assert uitkomst["status"] == "bruikbaar" and uitkomst["waarde"] == D(10)
         assert uitkomst["peildatum"] == "2026-11-27"

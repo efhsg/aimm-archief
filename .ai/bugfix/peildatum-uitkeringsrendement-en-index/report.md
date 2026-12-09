@@ -169,3 +169,42 @@ met de publicatie van dezelfde jaarrapportage; dat wees R1-F3 af.
 **Uitgevoerd in deze ronde:** ruff, mypy, lint-imports, `api-types.sh --check`,
 `verify-select.sh --check` en 532 geselecteerde unit-tests slagen. De integratietests heb
 ik hier niet gedraaid, want er is geen testdatabase.
+
+### Herstelronde 2 (R2-F1, R2-F2)
+
+Dit vervangt het conflict uit herstelronde 1: bruto inkoop en uitgifte zijn wel afzonderlijk
+te staven, dus het totaal kan bruikbaar worden.
+
+**R2-F2** (regel: een component telt als haar bedrag afzonderlijk en tijdig bewezen is).
+- *Oorzaak:* herstelronde 1 liet bruto inkoop en uitgifte altijd ongedateerd. Maar de
+  ESEF-waarde van `inkoop_eigen_aandelen` is de afzonderlijk getagde bruto aankoop
+  (`ifrs-full:PaymentsToAcquireOrRedeemEntitysShares`) min de getagde uitgifte. ESEF tagt
+  elk getal van de primaire overzichten, dus een niet-getagde uitgifte is bewezen nul
+  (mappingcommentaar in `normalization.py`). Die rapportage bewijst dus beide bruto
+  bedragen.
+- *Wijziging:* `_UITKERINGSPOSTEN` noemt per component naast de post ook het deel van de
+  vindplaats dat een bron moet dragen. Voor inkoop en uitgifte is dat de bruto aankooptag.
+  `_uitkeringsdag` neemt alleen bronnen met dat deel mee. Een netto post zonder die tag
+  (EODHD `salePurchaseOfStock`, een document) dateert inkoop en uitgifte dus niet; het
+  dividend blijft gedateerd door `betaald_dividend`.
+- *Bewijs:* de bestaande parametrisatie in `test_opening_peildatum.py` kreeg de vindplaats
+  als parameter.
+  - Een ESEF-bron met de bruto aankooptag, beschikbaar op T−1, maakt inkoop bruikbaar op
+    T−1.
+  - Dezelfde datum op een EODHD-netto pad laat inkoop ongedateerd en "niet van toepassing".
+  - Op T is inkoop gedateerd maar te laat. Zonder bewijs of zonder boekjaar blijft inkoop
+    "niet van toepassing".
+
+**R2-F1** (regel: behoud de R1/R2-controles met volledige proefinvoer).
+- *Oorzaak:* de uitkeringsstap en de voorpaginacontrole waren afgezwakt naar een
+  onbruikbaar totaal.
+- *Wijziging:* de controles staan weer zoals op `main`: € 75 uitgifte, een bruikbaar totaal
+  met het berekende rendement en het totaal op p. 1 van het rapport. Wat blijft verschillen:
+  - de periode is 2025 met grondslag gerealiseerd;
+  - elke component moet bruikbaar zijn, met een datum uit het snapshot uiterlijk op de
+    koersdatum;
+  - de beurswaarde is P0 maal de aandelen bij P0, op de koersdatum, met rekenversie 22.
+
+**Uitgevoerd in deze ronde:** ruff, mypy, lint-imports, `verify-select.sh --check` en 532
+geselecteerde unit-tests slagen. De integratietests en de ketenproef heb ik hier niet
+gedraaid, want er is geen testdatabase.

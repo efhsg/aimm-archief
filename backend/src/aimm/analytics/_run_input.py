@@ -714,13 +714,23 @@ def _los_ev_posten_op(
     return ontbreekt
 
 
-# De snapshotpost die een jaaruitkering staaft. Bruto inkoop en uitgifte hebben er geen: het
-# snapshot draagt alleen netto-inkoop, dus die componenten blijven zonder bewezen datum.
-_UITKERINGSPOSTEN = {"dividend": "betaald_dividend"}
+# De snapshotpost die een jaaruitkering staaft, met het deel van de vindplaats dat een bron
+# moet noemen. Bruto inkoop en uitgifte staaft alleen een rapportage die de bruto aankoop
+# eigen aandelen afzonderlijk tagt (ESEF: aankoop min de getagde uitgifte; een niet-getagde
+# uitgifte is daar bewezen nul). Een netto post zonder die tag (EODHD) staaft ze niet.
+_BRUTO_INKOOP = "PaymentsToAcquireOrRedeemEntitysShares"
+_UITKERINGSPOSTEN = {
+    "dividend": ("betaald_dividend", ""),
+    "inkoop": ("inkoop_eigen_aandelen", _BRUTO_INKOOP),
+    "uitgifte": ("inkoop_eigen_aandelen", _BRUTO_INKOOP),
+}
 
 
-def _uitkeringsdag(snapshot: SnapshotInvoer, begrip: str, periode: Json) -> date | None:
-    """De vroegste bewezen openbaarmaking van de post over het opgegeven boekjaar, of None."""
+def _uitkeringsdag(
+    snapshot: SnapshotInvoer, begrip: str, vindplaats: str, periode: Json
+) -> date | None:
+    """De vroegste bewezen openbaarmaking van de post over het opgegeven boekjaar, uit een
+    bron waarvan de vindplaats `vindplaats` noemt, of None."""
     if not isinstance(periode, str) or not re.fullmatch(r"(FY)?\d{4}", periode.strip()):
         return None
     leest(begrip, "alle_boekjaren")
@@ -730,7 +740,9 @@ def _uitkeringsdag(snapshot: SnapshotInvoer, begrip: str, periode: Json) -> date
         (
             date.fromisoformat(dag)
             for bron in (bronnen if isinstance(bronnen, list) else [])
-            if isinstance(bron, dict) and isinstance(dag := bron.get("beschikbaar"), str)
+            if isinstance(bron, dict)
+            and isinstance(dag := bron.get("beschikbaar"), str)
+            and vindplaats in str(bron.get("vindplaats"))
         ),
         default=None,
     )
@@ -748,8 +760,8 @@ def _dateer_uitkeringen(uitkeringen: Json, snapshot: SnapshotInvoer) -> Json:
         gedateerd[naam] = invoer
         if isinstance(invoer, dict):
             rij = {veld: waarde for veld, waarde in invoer.items() if veld != "peildatum"}
-            begrip = _UITKERINGSPOSTEN.get(naam)
-            dag = None if begrip is None else _uitkeringsdag(snapshot, begrip, rij.get("periode"))
+            post = _UITKERINGSPOSTEN.get(naam)
+            dag = None if post is None else _uitkeringsdag(snapshot, *post, rij.get("periode"))
             gedateerd[naam] = rij if dag is None else {**rij, "peildatum": dag.isoformat()}
     return gedateerd
 
