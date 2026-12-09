@@ -17,7 +17,7 @@ from datetime import UTC, date, datetime, timedelta
 from http.client import HTTPException
 from typing import Any
 
-from aimm.evidence.adapters.eodhd import Attempts, error_kind
+from aimm.evidence.adapters.eodhd import Attempts, error_kind, raise_if_cut_off
 from aimm.evidence.adapters.web import TIMEOUT_SECONDS, _user_agent
 from aimm.evidence.contracts import (
     DOCUMENT_MAX_BYTES,
@@ -51,7 +51,10 @@ class SecReportFinder:
             return ReportFinding(None, None)
         try:
             found = sec_candidates(self._fetch(_INDEX.format(cik=request.cik)), request)
-        except (OSError, ValueError) as error:
+        except (OSError, HTTPException) as error:
+            reason = f"SEC-index niet gelezen ({error_kind(error)})"
+            return ReportFinding(None, None, reason=reason)
+        except ValueError as error:
             return ReportFinding(None, None, reason=f"SEC-index niet gelezen ({error})"[:200])
         return ReportFinding(None, None, found)
 
@@ -90,6 +93,8 @@ def _sec_json(url: str, user_agent: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": user_agent})  # noqa: S310 — vaste https-host
     with opener.open(request, timeout=TIMEOUT_SECONDS) as answer:
         body: bytes = answer.read(DOCUMENT_MAX_BYTES + 1)
+        if len(body) <= DOCUMENT_MAX_BYTES:
+            raise_if_cut_off(answer, body)
     if len(body) > DOCUMENT_MAX_BYTES:
         raise ValueError("SEC-antwoord is te groot")
     return body

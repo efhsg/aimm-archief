@@ -90,3 +90,23 @@ ESEF: HTTP 200 → 1, HTTP 503 → 1, `URLError(gaierror)` + 200 → 2; tweemaal
 mislukt met 2 en melding `(TimeoutError)` / `(URLError: gaierror)` zonder URL of sleutel. Zonder de wijziging
 falen alle 15 gevallen; met de wijziging slagen ze. Ruff, mypy, lint-imports en de 475 unit-tests die
 `scripts/relevante-tests.py unit main` kiest slagen; de integratietests heb ik niet gedraaid.
+
+### Herstel R1-F1, R1-F2 (en R1-F4)
+
+- **R1-F1** (regel: herhalen bij aantoonbare afbreking na een successtatus). Oorzaak: `HTTPResponse.read(n)` van
+  http.client geeft bij een verbinding die vóór de Content-Length sluit stil een kort antwoord terug, zonder
+  `IncompleteRead`; alleen `length` (de nog verwachte bytes) blijft groter dan 0. Wijziging: `raise_if_cut_off` in
+  `eodhd.py` geeft dan `IncompleteRead` (een `HTTPException`, dus één herhaling via `Attempts`); `urllib_transport`
+  (EODHD, ESEF) en `_sec_json` (SEC) roepen het aan na het lezen van een succesantwoord binnen de groottelimiet.
+- **R1-F2** (regel: een HTTP-foutstatus sluit herhaling uit). Oorzaak: een fout tijdens het lezen van de foutinhoud
+  van een `HTTPError` ging als transportfout naar `Attempts`. Wijziging: `urllib_transport` geeft dan de foutstatus
+  met lege inhoud terug; een te grote foutinhoud blijft `ResponseTooLargeError`. SEC leest geen foutinhoud.
+- **R1-F4** (regel: melding zonder ruwe fouttekst). `SecReportFinder.find` noemt bij `OSError` of `HTTPException`
+  alleen `error_kind`; ongeldige inhoud (`ValueError`) houdt haar melding. `HTTPException` (nu ook `IncompleteRead`)
+  wordt daar nu gevangen in plaats van door te lopen.
+
+**Bewijs.** `backend/tests/test_netwerkfout_opnieuw.py` levert 200-antwoorden nu via de echte `HTTPResponse` over
+vaste bytes. Nieuw: afgebroken 200 gevolgd door 200 → 2 (EODHD, SEC, ESEF); 503 met vastlopende foutinhoud gevolgd
+door 200 → 1 (alle drie); twee DNS-fouten bij de SEC-rapportzoeker → "SEC-index niet gelezen (URLError: gaierror)".
+Zonder deze herstelronde falen precies die zes gevallen (de 503-zaak bij SEC slaagde al); met de wijziging slagen
+alle 22. Ruff, mypy, lint-imports en de 482 geraakte unit-tests slagen; integratietests niet gedraaid.

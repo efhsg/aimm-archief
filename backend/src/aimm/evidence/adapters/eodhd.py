@@ -8,7 +8,7 @@ inhoud verwijderd voordat iemand anders die ziet.
 
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
-from http.client import HTTPException
+from http.client import HTTPException, IncompleteRead
 from time import sleep
 from typing import Protocol
 from urllib.error import HTTPError, URLError
@@ -45,16 +45,31 @@ def _read_limited(stream: _Readable, max_bytes: int) -> bytes:
     return body
 
 
+def raise_if_cut_off(response: object, body: bytes) -> None:
+    """Een antwoord dat vóór de aangekondigde Content-Length eindigt: `read(n)` van
+    http.client geeft dan stil een kort antwoord, maar houdt de nog verwachte bytes bij."""
+    if remaining := getattr(response, "length", None):
+        raise IncompleteRead(body, remaining)
+
+
 def urllib_transport(
     url: str, max_bytes: int = MAX_BODY_BYTES, timeout: float = _TIMEOUT_SECONDS
 ) -> tuple[int, bytes]:
     request = Request(url, headers={"Accept": "application/json", "User-Agent": "aimm"})  # noqa: S310 — schema gecontroleerd in de configuratie
     try:
         with urlopen(request, timeout=timeout) as response:  # noqa: S310 — idem
-            return int(response.status), _read_limited(response, max_bytes)
+            body = _read_limited(response, max_bytes)
+            raise_if_cut_off(response, body)
+            return int(response.status), body
     except HTTPError as error:
         with error:
-            return error.code, _read_limited(error, max_bytes)
+            try:
+                return error.code, _read_limited(error, max_bytes)
+            except ResponseTooLargeError:
+                raise
+            except OSError, HTTPException:
+                # De foutstatus staat vast en gaat niet opnieuw, ook als de inhoud onleesbaar is.
+                return error.code, b""
 
 
 class Attempts:
