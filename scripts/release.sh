@@ -11,7 +11,7 @@
 #   4. git push origin main;
 #   5. sh scripts/deploy.sh --require-backup uit het gepushte resultaat; daarna start
 #      `aimm cijfers bijwerken` op de achtergrond in de api-container, alleen op aimm-dev.
-# Faalt stap 3 of 4, dan gaat main terug naar origin/main. Nooit force-push.
+# Faalt stap 3 of 4, dan gaat main terug naar de stand van vóór de release. Nooit force-push.
 # Herhaalbaar: zit de branch al in main, dan volgt geen nieuwe merge; een niet-gepushte
 # main wordt gepusht, en de deploy volgt als het nieuwste deploylog de branch nog niet
 # bevat.
@@ -90,8 +90,8 @@ latest_deploy() {
 }
 
 undo() {
-    git reset --quiet --keep "$remote" 2>&1 | stamp
-    fail "$* main staat weer op origin/main ($(short HEAD))."
+    git reset --quiet --keep "$before" 2>&1 | stamp
+    fail "$* main staat weer op de stand van vóór de release ($(short HEAD))."
 }
 
 say "AIMM release van $branch; log: $log"
@@ -107,6 +107,7 @@ git merge-base --is-ancestor "$remote" HEAD || refuse "main loopt achter op orig
 latest_deploy || refuse "het nieuwste deploylog ($deploy_log) is niet geslaagd; controleer de instantie eerst"
 run committed_deploy --check --require-backup ||
     refuse "de deploy zou weigeren: $(sed -n 's/^Geweigerd: //p' "$out" | head -n 1)"
+before=$(git rev-parse HEAD)
 
 # --- 2. Merge, tenzij de branch al in main zit.
 if git merge-base --is-ancestor "$target" HEAD; then

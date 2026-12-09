@@ -271,6 +271,10 @@ begin "Andere code op main zonder conflict: check.sh draait; rood zet main terug
 branch_commit feature/na-code backend/src/aimm/securities/__init__.py "# verify-release: na andere code"
 # De gecommitte check.sh van main faalt; een lokale met exit 0 telt niet.
 main_commit scripts/check.sh "exit 1" vervang
+# Een lokale, niet-gepushte commit op main: de terugzet houdt hem op main.
+printf '# verify-release: lokaal\n' >"$repo/lokaal.md"
+must g add lokaal.md
+must g commit --quiet -m "verify-release: lokale commit"
 printf 'exit 0\n' >"$repo/scripts/check.sh"
 before=$(state)
 release feature/na-code
