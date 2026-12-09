@@ -1,75 +1,80 @@
 # Splitsingsbasis
 
 **Status:** open
-**Doel:** koersen, dividenden per aandeel en aandelenaantallen staan voor elk aandeel op één aandelenbasis: die van
-de peildatum. Een aandelensplitsing breekt dan geen koerslijn, dividendreeks of jaarmultiple meer, ook niet bij een
-aandeel dat later wordt toegevoegd.
+**Review:** specreview 293 ronde 1 (1 Hoog, 3 Midden) verwerkt.
+**Doel:** een aandelensplitsing of bonusuitgifte breekt voor geen enkel aandeel meer een koerslijn, dividendreeks of
+jaarmultiple. Koers en aandelenaantal gelden altijd op dezelfde aandelenbasis, ook bij een aandeel dat later wordt
+toegevoegd.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); permanent, generiek (EU en VS, elke bron) en
-robuust. Eén omrekening op één plek in de evidence-module; geen omrekening per afnemer. Bestaande mechanismen: de
-splitsingen in `evidence.capital_actions`, `price_summary`, `close_extremes`, `dividend_years`,
-`snapshot_year_end_closes` en `_snapshot_shares` (`evidence/api.py`), het waarschuwingspad van `market_values`. Geen
-nieuwe bron, geen extra API-aanroep, geen poort. Geen UI-wijziging: de schermen tonen dezelfde velden.
+robuust. Aandelenaantallen worden niet omgerekend: een stand met een splitsing tussen standdatum en publicatie telt
+niet, zoals bij de peildatumstand ([aandelenstand-halfjaarrapporteerders](../.archive/aandelenstand-halfjaarrapporteerders/report.md),
+Gewenst gedrag 2). Bestaande mechanismen: de splitsingen in `evidence.capital_actions`, `blocking_split`,
+`price_summary`, `close_extremes`, `dividend_years`, `_sec_values` en `_snapshot_shares` (`evidence/api.py`). Geen
+nieuwe bron, geen extra API-aanroep. Geen UI-wijziging: de schermen tonen dezelfde velden.
 **Vastgelegd:** 9 december 2026, na de beoordeling van de GOOGL-import (besluit Erwin: "Rapport splitsingsbasis").
 
 ## Symptoom
 
 GOOGL, Overzicht → koerslijn: tot 18 juli 2022 rond 2.200–2.900, daarna rond 110. Yahoo geeft op 13 juli 2022
 slotkoers 111,35, AIMM 2.227,07 (20 × te hoog; splitsing 20:1 op 18 juli 2022). Novo Nordisk (0QIU, splitsing 2:1
-op 13 september 2023) heeft hetzelfde: slotkoers 30 december 2022 is 938 in plaats van circa 469, en in de
-dividendreeks van 2023 staat 8,15 DKK van vóór de splitsing naast 6 DKK van erna.
+op 13 september 2023): slotkoers 30 december 2022 is 938 in plaats van circa 469, en dividendjaar 2023 telt 8,15 en
+6 DKK (beide vóór de splitsing betaald) als 14,15, naast latere jaren op de nieuwe basis.
 
 ## Oorzaak
 
 1. **Ruwe koers zonder splitsing.** AIMM slaat de ruwe slotkoers (`close`, zoals verhandeld) en de splitsingen
-   correct op, maar `price_summary`, `close_extremes` en `snapshot_year_end_closes` gebruiken `close` zonder de
-   splitsingen. `dividend_years` telt dividendbedragen zoals verhandeld ("splitsingen tellen niet").
-2. **Aantallen op wisselende basis.** Een aandelenaantal heeft de basis van het moment dat de bron het publiceerde.
-   SEC geeft GOOGL eind 2021 als 662.121.000 (10-K ingediend 2 februari 2022) en als 13.242.000.000 (10-K van
-   3 februari 2023). EODHD-fundamentals staan op de basis van de ophaaldag (GOOGL 2021: 13.449.853.900). Koers ×
-   aandelen klopt nu alleen als beide toevallig dezelfde basis hebben.
-3. **Een ontbrekende splitsing valt niet op.** Ontbreekt een splitsing in de EODHD-data, dan meldt geen stap dat.
+   correct op. `price_summary`, `close_extremes` en `dividend_years` gebruiken de ruwe bedragen zonder de splitsingen.
+2. **Jaarkoers en jaarstand op verschillende basis.** De jaarmultiple is ruwe jaarslotkoers × aandelen op het
+   jaareinde. EODHD levert de jaarstand op de basis van de ophaaldag (GOOGL 2021: 13.449.853.900, na de splitsing);
+   de ruwe slotkoers van 31 december 2021 (2.897,04) is van vóór de splitsing. Voor de peildatumstand blokkeert
+   `blocking_split` zo'n stand al; voor de jaarstanden niet.
 
 ## Gewenst gedrag
 
-1. **Eén omrekening.** De evidence-module krijgt één functie die een waarde met een basisdatum naar de basis van de
-   peildatum brengt met de splitsingen van de notering tussen basisdatum (exclusief) en peildatum (inclusief), met
-   factor teller/noemer. Een koers of een bedrag per aandeel deelt door de factor, een aandelenaantal vermenigvuldigt
-   ermee. De basisdatum is: de handelsdag (koers), de ex-datum (dividend), de indieningsdatum (SEC `filed`), de
-   publicatiedatum (ESEF of document) en de ophaaldag (EODHD-fundamentals). Ontbreekt een publicatiedatum, dan geldt
-   het einde van de periode en noemt de herkomst dat.
-2. **Alle afnemers via die functie.** De koerslijn en laatste slotkoers (`price_summary`), het koersbereik
-   (`close_extremes`), de dividendjaren (`dividend_years`), de jaarslotkoersen (`snapshot_year_end_closes`) en de
-   aandelenaantallen (`_snapshot_shares` en de begrippen met eenheid aantal of per aandeel bij het vastleggen van een
-   snapshot). De herkomst van een omgerekende waarde noemt de ruwe waarde, de factor en de splitsing.
-3. **Ontbrekende splitsing melden.** Verandert de verhouding `close` / `adjusted_close` tussen twee opeenvolgende
-   handelsdagen met een factor ≥ 1,2 of ≤ 1/1,2 zonder geregistreerde splitsing op die dag, dan meldt
-   `market_values` "mogelijke splitsing zonder splitsingsregel op <datum>". De koersen blijven bruikbaar.
-4. **Wat Erwin daarna ziet:** bij GOOGL loopt de koerslijn zonder val in juli 2022 en begint zij eind 2021 rond 145.
-   Bij Novo Nordisk staan de dividendjaren 2022 en 2023 op de huidige basis. Een nieuw snapshot en een nieuwe analyse
-   rekenen jaarmultiples met koers en aandelen op dezelfde basis.
+1. **Koersreeksen op de basis van de laatste koersdag.** Eén functie in de evidence-module deelt een koers of een
+   dividend per aandeel door het product van de splitsingsverhoudingen (teller/noemer) na de handelsdag of ex-datum
+   tot en met de laatste koersdag, uit de nieuwste geslaagde `splits`-import. EODHD-verhoudingen zijn koersfactoren,
+   dus passend voor koersen en dividenden. `price_summary` en `dividend_years` gebruiken haar; de laatste slotkoers
+   blijft gelijk.
+2. **Jaarmultiples zonder omrekening.** Een jaarstand `aandelen_uitstaand` telt bij het vastleggen van een snapshot
+   alleen als er geen splitsing ligt na de standdatum tot en met de publicatie: de ophaaldag bij EODHD, `filed` bij SEC,
+   de publicatiedatum bij ESEF of document (`blocking_split`). Dan horen ruwe jaarslotkoers en stand bij dezelfde dag
+   en dus dezelfde basis. Een geblokkeerde EODHD-stand telt als ontbrekend, zodat de bestaande aanvulling uit SEC,
+   ESEF of document geldt; ontbreekt die ook, dan is de multiple van dat jaar onbeschikbaar met de splitsing als
+   reden. Het snapshot bewaart de gekozen stand; `snapshot_year_end_closes` blijft de ruwe slotkoers uit de
+   P0-levering lezen. Zo geeft hetzelfde snapshot na een herimport dezelfde multiples.
+3. **Koersbereik in het rapport.** Ligt er een splitsing in het venster van `close_range`, dan is het bereik
+   onbeschikbaar met de splitsing als reden, net als bij een ontbrekende wisselkoers.
+4. **Ontbrekende splitsing melden.** Verandert de verhouding `close` / `adjusted_close` tussen twee opeenvolgende
+   handelsdagen met een factor ≥ 1,2 of ≤ 1/1,2 zonder splitsing op die dag, dan meldt `market_values` "mogelijke
+   splitsing zonder splitsingsregel op <datum>". De koersen blijven bruikbaar.
+5. **Wat Erwin daarna ziet:** bij GOOGL loopt de koerslijn zonder val in juli 2022. Bij Novo Nordisk staan de
+   dividendjaren op de huidige basis. Een nieuw snapshot en een nieuwe analyse rekenen jaarmultiples met koers en
+   aantal van dezelfde basis, of noemen de splitsing als reden.
 
 ## Acceptatie
 
-- Eenheidstest omrekening, vindplaats `evidence.price_observations` en `evidence.capital_actions` van GOOGL.US:
-  slotkoers 13 juli 2022 2.227,07 met splitsing 20:1 op 18 juli 2022 geeft 111,35 (tolerantie 0,01; Yahoo:
-  111,35); SEC-aantal 662.121.000 (ingediend 2 februari 2022) geeft 13.242.420.000, binnen 0,5% van
-  13.242.000.000 uit de 10-K van 3 februari 2023. Faalgeval: een reeks waarin `close` / `adjusted_close` op één dag
-  met factor 20 verandert zonder splitsing geeft de melding met die datum.
+- Eenheidstest koersreeks, vindplaats `evidence.price_observations` en `evidence.capital_actions` van GOOGL.US:
+  slotkoers 13 juli 2022 2.227,07 met splitsing 20:1 op 18 juli 2022 geeft 111,35 (tolerantie 0,01; Yahoo: 111,35).
+  Eenheidstest `dividend_years` met de Novo-uitkeringen van 2023 (8,15 en 6 DKK, ex-datum 24 maart en 18 augustus)
+  en splitsing 2:1 op 13 september 2023: jaar 2023 is 7,08 DKK (tolerantie 0,01). Faalgeval: een reeks waarin
+  `close` / `adjusted_close` op één dag met factor 20 verandert zonder splitsing geeft de melding met die datum.
+- Eenheidstest jaarstand met GOOGL eind 2021: de EODHD-stand (opgehaald na de splitsing) telt niet; de SEC-stand
+  662.121.000 (`filed` 2 februari 2022, vóór de splitsing) telt, met jaarslotkoers 2.897,04. Faalgeval: zonder
+  SEC-stand is de multiple 2021 onbeschikbaar met de splitsing van 18 juli 2022 als reden.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 - Live: `sh scripts/verify-splitsingsbasis-live.sh --acceptatie`. Het script maakt GOOGL (XNAS, US02079K3059) aan,
-  importeert de marktgegevens, fundamentals en SEC-feiten en legt een snapshot vast. Het toetst: koerslijn op
-  13 juli 2022 111,35 ± 0,01; jaarslotkoers 2021 144,85 ± 0,01 met factor 20 in de herkomst; aandelen eind 2021
-  binnen 0,5% van 13.242.000.000; geen splitsingsmelding. Erwin opent **GOOGL → Overzicht** en ziet een koerslijn
-  zonder val in juli 2022.
+  importeert de marktgegevens en toetst dat de koerslijn op 13 juli 2022 111,35 ± 0,01 geeft. Erwin opent
+  **GOOGL → Overzicht** en ziet een koerslijn zonder val in juli 2022.
 
 ## Beschermde invarianten
 
-- Opgeslagen leveringen, ruwe koersen, snapshots, runs en rapporten veranderen niet.
-- Een aandeel zonder splitsing in zijn data (Apple, ASML, Ahold) geeft exact dezelfde koersen, dividenden en
-  aantallen als nu.
+- Opgeslagen leveringen, ruwe koersen, snapshots en runs veranderen niet; aandelenaantallen worden nooit omgerekend.
+- Een aandeel zonder splitsing in zijn data (Apple, ASML, Ahold) geeft exact dezelfde koersen, dividenden, standen
+  en rapporten als nu.
 
 ## Buiten deze opdracht
 
 - De jaarregel `aandelen_uitstaand` voor boekjaar 2026 die EODHD levert terwijl dat boekjaar nog loopt.
 - De K/W-route via `wpa_verwaterd_underlying` voor runs zonder opgeslagen historie (rekenversie 12 en eerder).
-- Splitsingen corrigeren of aanvullen wanneer de melding afgaat: eerst zien of zij voorkomt.
+- Splitsingen aanvullen wanneer de melding afgaat: eerst zien of een gat in de splitsingsdata voorkomt.
