@@ -1,0 +1,68 @@
+# Overige niet-kasposten zonder documentbewijs
+
+**Status:** open
+**Doel:** elk aandeel komt weer zonder document en zonder handwerk tot een nieuwe analyse, met een `overige_nietkas`
+die ontvangen rente niet dubbel telt naast de cashrente. GOOGL en Ahold zijn proefgevallen.
+**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); permanent, generiek (EU en VS) en robuust, en
+[automatisch tot analyse](../../../project/aimm_mvp.md#lokale-bedrijfsdata-als-analysebron). Alleen gestructureerde
+posten die elke bron levert; geen nieuwe bron, geen opschoonregel, geen UI-wijziging. Bestaand mechanisme:
+`_overige_nietkas` en `_overige_ratio` in `analytics/basislijn.py`, met de mediaan over boekjaren uit spec 57.
+**Vastgelegd:** 9 december 2026, besluit Erwin na de GOOGL-melding: het residu rekent met het gerapporteerde resultaat
+vóór belasting; de aparte cashrente blijft.
+
+## Symptoom
+
+GOOGL, **Nieuwe analyse**: "Geen nieuwe analyse: scenarios[negatief].jaren[1].overige_nietkas ontbreekt". Het
+GOOGL-snapshot van 9 december 2026 bevat in geen enkel boekjaar `ontvangen_rente_in_cfo` of
+`belastinggrondslag_cfo_bevestigd`.
+
+## Oorzaak
+
+Spec 57 (resultaat 3) laat `_overige_ratio` een boekjaar alleen gebruiken met documentbewijs voor die twee posten.
+EODHD en SEC leveren ze niet; ze bestaan alleen als analistinvoer. Zonder bruikbaar boekjaar houdt de basislijn alleen
+een reden over, `_vul_basislijn_in` vult het veld niet en de validatie weigert de run. Dat geldt voor elk aandeel
+zonder die documentposten.
+
+## Gewenst gedrag
+
+1. **Residu op gerapporteerde winst.** r = (operationele_kasstroom − mutatie_werkkapitaal − aandelengebaseerde_beloning
+   − afschrijvingen_amortisatie − betaalde_rente_buiten_cfo − leaserente in leasebetalingen − NI) / netto_omzet, met
+   NI = resultaat_voor_belasting − belastinglast. Ontvangen rente zit in CFO en in NI en valt weg voor zover ontvangen en
+   toegerekende rente gelijk zijn; de projectie telt haar via `cashrentevoet` (besluit Erwin bij specreview 398). Een boekjaar telt met alle posten, positieve omzet en
+   0 ≤ belastinglast ≤ resultaat_voor_belasting. `bedrijfsresultaat_ifrs` en `rentelasten_totaal` vallen uit de
+   residuposten. Basislijn = mediaan(r) × `opening.omzet`, zoals nu. De `regel`-tekst volgt.
+2. **Geen documentpoort.** `ontvangen_rente_in_cfo` en `belastinggrondslag_cfo_bevestigd` verdwijnen uit
+   `_overige_ratio`, `leesbehoefte.py` en de catalogus (`CATALOG_VERSION` omhoog).
+3. **Geen blokkade.** Zonder bruikbaar boekjaar wordt `overige_nietkas` 0 met de reden in de herkomst en één
+   voorbehoud vooraan `beslissende_lacunes`, zoals de terugval van de kwartaalopening. De analyse gaat door.
+4. **Wat Erwin daarna ziet:** **Nieuwe analyse** bij GOOGL maakt een analyse; `overige_nietkas` draagt mediaan
+   −1,29% van de omzet met bronjaren 2023–2025 (snapshot 9 december 2026, ±0,01 procentpunt).
+
+## Acceptatie
+
+- In `backend/tests/test_basislijn.py` geeft `_cfo_snapshot` zonder de twee documentposten (CFO 27/29/9/33/35,
+  NI = 20 − 5) mediaan 0,002 en bij `opening.omzet` 2000 waarde 4 over 2021–2025; zonder `resultaat_voor_belasting`
+  wordt de waarde 0 met reden en voorbehoud. Bestaande verwachtingen voor `overige_nietkas` volgen de nieuwe NI.
+- `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
+- `sh scripts/verify-ahold-keten-live.sh --acceptatie`. De stappentabel zet deze map bij `eersteanalyse`, die een
+  Ahold-proefrun opslaat zonder `overige_nietkas` in de aannames. Het log linkt naar de run en toont daaruit
+  `overige_nietkas` met mediaan 0,287% (±0,01 procentpunt), bronjaren 2020–2025 en bedrag = mediaan × `opening.omzet`.
+  Erwin opent de run in **Analyse** en ziet geen voorbehoud over overige niet-kasposten.
+
+## Beschermde invarianten
+
+- Opgeslagen leveringen, handmatige waarnemingen (ook `ontvangen_rente_in_cfo`), snapshots en runs blijven en blijven
+  leesbaar.
+- `cashrentevoet`, `schuldrentevoet` en de projectieformule veranderen niet. Een eigen waarde van de agent gaat vóór
+  de basislijn.
+
+## Buiten deze opdracht
+
+- Verschil tussen ontvangen rente in CFO en toegerekende rente in de winst: het blijft in het residu en werkt via de
+  mediaan door naast de cashrente. Meestal een klein timingverschil; geen aansluitingseis per boekjaar.
+- Niet-operationele boekwinsten (GOOGL 2025: koerswinsten op deelnemingen) komen in het residu van hun jaar; de
+  mediaan dempt één uitschieter.
+- IFRS-bedrijven die ontvangen rente onder investeringen boeken: het residu mist die rente (begrensd tot de
+  rentebaten). Een tegenhanger van `betaalde_rente_buiten_cfo` pas bij een concreet geval.
+- Het basislijnvoorstel `cashrentevoet` = rentebaten / kas bij een afwijkend EODHD-`rentebaten` (GOOGL 2025: 28,1 mrd
+  tegen 4,3 mrd in de 10-K); de agent corrigeert het.
