@@ -42,6 +42,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Context, Decimal, localcontext
+from itertools import pairwise
 from uuid import UUID
 
 from aimm.evidence.actualiteit import document_periods, open_periods
@@ -1541,19 +1542,47 @@ def _opening_value_problem(
 
 
 def _quarter_chain(
-    rows: list[FinancialObservation], begin: date, end: date
+    rows: list[FinancialObservation], begin: date, end: date, *, prior: date | None = None
 ) -> list[FinancialObservation] | str:
     quarters = [r for r in rows if begin <= r.provider_key <= end]
     if len(quarters) != 4 or quarters[-1].provider_key != end:
         return f"vier kwartaalwaarden van {begin} t/m {end} ontbreken"
+    keys = [r.provider_key for r in quarters]
+    if prior is not None:
+        keys.insert(0, prior)
+    if any(not 75 <= (later - earlier).days <= 110 for earlier, later in pairwise(keys)):
+        return f"aansluitende kwartaalrijen van {begin} t/m {end} ontbreken"
     expected = [begin, *(r.provider_key + timedelta(days=1) for r in quarters[:-1])]
-    if [r.period_start for r in quarters] != expected:
-        return f"kwartaalperioden van {begin} t/m {end} zijn niet bewezen aansluitend"
+    if any(
+        r.period_start not in (None, start) for r, start in zip(quarters, expected, strict=True)
+    ):
+        return f"kwartaalperioden van {begin} t/m {end} sluiten volgens de begindatums niet aan"
     return quarters
 
 
+def _unproven_quarter(
+    quarters: list[FinancialObservation], begin: date, primary: list[FinancialObservation]
+) -> FinancialObservation | None:
+    for row in quarters:
+        if row.period_start is None and not any(
+            p.period_start is not None
+            and abs((p.period_start - begin).days) <= EODHD_KEY_DAYS
+            and abs((p.provider_key - row.provider_key).days) <= EODHD_KEY_DAYS
+            and (p.unit, p.currency) == (row.unit, row.currency)
+            and abs(p.value - row.value) <= abs(p.value) * Decimal("0.005")
+            for p in primary
+        ):
+            return row
+        begin = row.provider_key + timedelta(days=1)
+    return None
+
+
 def _ttm_quarters(
-    rows: list[FinancialObservation], year: FiscalPeriod, key: date, currency: str | None
+    rows: list[FinancialObservation],
+    year: FiscalPeriod,
+    key: date,
+    currency: str | None,
+    primary: list[FinancialObservation],
 ) -> list[FinancialObservation] | str:
     quarters = sorted(
         (r for r in rows if r.period_kind == "kwartaal" and r.provider_key <= key),
@@ -1567,11 +1596,19 @@ def _ttm_quarters(
             "aansluitende kwartaalrijen ontbreken of de voorafgaande rij ligt "
             "niet 350 tot 380 dagen vóór de openingsdatum"
         )
-    ttm = _quarter_chain(quarters, prior + timedelta(days=1), key)
+    begin = prior + timedelta(days=1)
+    ttm = _quarter_chain(quarters, begin, key, prior=prior)
     if isinstance(ttm, str):
         return ttm
-    problem = _ttm_year_check(rows, quarters, ttm, year, currency)
-    return ttm if problem is None else problem
+    fiscal = _ttm_year_check(rows, quarters, ttm, year, currency)
+    if isinstance(fiscal, str):
+        return fiscal
+    unproven = _unproven_quarter(ttm, begin, primary) or _unproven_quarter(
+        fiscal, year.start, primary
+    )
+    if unproven is not None:
+        return f"kwartaalgrondslag voor {unproven.provider_key} is niet bewezen"
+    return ttm
 
 
 def _ttm_year_check(
@@ -1580,7 +1617,7 @@ def _ttm_year_check(
     ttm: list[FinancialObservation],
     year: FiscalPeriod,
     currency: str | None,
-) -> str | None:
+) -> list[FinancialObservation] | str:
     yearly = [r for r in rows if r.period_kind == "boekjaar"]
     links = eodhd_period_links((year,), {("boekjaar", r.provider_key) for r in yearly})
     if not links:
@@ -1588,7 +1625,8 @@ def _ttm_year_check(
     annual = [r for r in yearly if r.provider_key == links[0].provider_key]
     if len(annual) != 1:
         return "jaarwaarde voor de kwartaalvergelijking is niet eenduidig"
-    fiscal = _quarter_chain(quarters, year.start, year.end)
+    end = links[0].provider_key
+    fiscal = _quarter_chain([r for r in quarters if r.provider_key <= end][-4:], year.start, end)
     if isinstance(fiscal, str):
         return fiscal
     for row in (*ttm, *fiscal, *annual):
@@ -1599,15 +1637,17 @@ def _ttm_year_check(
     reference = annual[0].value
     if abs(total - reference) > abs(reference) * Decimal("0.005"):
         return f"kwartaalsom wijkt meer dan 0,5% af van boekjaar {year.label} in dezelfde levering"
-    return None
+    return fiscal
 
 
-def ttm_values(
+def ttm_values(  # noqa: PLR0913 — periode, bronwaarden en documentbewijs
     calendar: Iterable[FiscalPeriod],
     values: Iterable[SourceValue],
     reference_date: date,
     opening: tuple[SnapshotValue, ...],
     currency: str | None,
+    *,
+    manual: Iterable[ManualObservation] = (),
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """Vier bewezen kwartalen per stroom, als één EODHD-bron op de peildatum."""
     if not opening:
@@ -1621,11 +1661,22 @@ def ttm_values(
         key=lambda p: p.end,
     )
     rows = [v.observation for v in values if v.source == "eodhd" and v.origin == balance.origin]
+    primary = [
+        document_value(o).observation
+        for o in manual
+        if o.period_kind == "kwartaal" and o.withdrawn_at is None
+    ]
     found: list[SnapshotValue] = []
     missing: list[Ruling] = []
     with localcontext(Context(prec=34)):
         for concept in TTM_CONCEPTS:
-            quarters = _ttm_quarters([r for r in rows if r.concept == concept], year, key, currency)
+            quarters = _ttm_quarters(
+                [r for r in rows if r.concept == concept],
+                year,
+                key,
+                currency,
+                [r for r in primary if r.concept == concept],
+            )
             if isinstance(quarters, str):
                 missing.append(
                     Ruling(concept, reference_date, "ontbrekend", f"TTM ontbreekt: {quarters}.")

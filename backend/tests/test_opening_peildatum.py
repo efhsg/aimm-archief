@@ -32,6 +32,7 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import VERPLICHTING, Runtime
 from aimm.application.eerste_analyse_prompt import vraag as analyse_prompt
 from aimm.application.use_cases import snapshot_invoer
+from aimm.evidence.actualiteit import periods_until
 from aimm.evidence.completeness import (
     check_completeness,
     opening_values,
@@ -42,6 +43,7 @@ from aimm.evidence.contracts import (
     CompletenessInput,
     FinancialObservation,
     FiscalPeriod,
+    ManualObservation,
     SnapshotSource,
     SnapshotValue,
     SourceValue,
@@ -497,6 +499,10 @@ def _ttm_levering(geval: str) -> tuple[str, FiscalPeriod]:
         "2026-09-30",
     ]
     boekjaar = FiscalPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31), "EODHD:proef")
+    if geval == "52-weken":
+        dagen.insert(0, "2024-12-31")
+        boekjaar = FiscalPeriod("boekjaar", "2025", date(2024, 12, 30), date(2025, 12, 28), "ESEF")
+    jaarsleutel = "2025-12-31"
     balans = {
         "cash": 56334000000,
         "shortLongTermDebtTotal": 141917000000,
@@ -505,7 +511,7 @@ def _ttm_levering(geval: str) -> tuple[str, FiscalPeriod]:
         "accountsPayable": 30,
         "shortTermInvestments": "N/A" if geval == "beleggingen" else 208764000000,
     }
-    payload = fundamentals_payload([str(boekjaar.end)], dagen)
+    payload = fundamentals_payload([jaarsleutel], dagen)
     financials = payload["Financials"]
     for velden in financials.values():
         for soort in ["quarterly", "yearly"]:
@@ -514,36 +520,61 @@ def _ttm_levering(geval: str) -> tuple[str, FiscalPeriod]:
     financials["Balance_Sheet"]["quarterly"][str(KWARTAAL)].update(balans)
     begin = date(2025, 1, 1)
     for dag in dagen:
+        periode = (
+            {}
+            if geval in ("ttm", "onbewezen", "ytd", "52-weken")
+            else {"periodStart": str(begin), "periodEnd": dag}
+        )
         for sectie, veld, ttm in _STROMEN.values():
             rij = financials[sectie]["quarterly"][dag]
-            rij.update(periodStart=str(begin), periodEnd=dag)
+            rij.update(periode)
             rij[veld] = str(ttm * (D(".4") if dag == str(KWARTAAL) else D(".2")))
         begin = date.fromisoformat(dag) + timedelta(days=1)
     for sectie, veld, ttm in _STROMEN.values():
-        financials[sectie]["yearly"][str(boekjaar.end)][veld] = str(ttm * D(".8"))
+        financials[sectie]["yearly"][jaarsleutel][veld] = str(ttm * D(".8"))
     inkomen = financials["Income_Statement"]
-    if geval == "onbewezen":
-        inkomen["quarterly"]["2026-09-30"].pop("periodStart")
+    if geval == "ytd":
+        # Het afgesloten boekjaar sluit exact aan. De omzet van de nieuwe Q2 is cumulatief.
+        inkomen["quarterly"]["2026-06-30"]["totalRevenue"] = str(
+            _STROMEN["netto_omzet"][2] * D(".4")
+        )
     elif geval == "overlap":
         inkomen["quarterly"]["2026-09-30"]["periodStart"] = "2026-01-01"
     elif geval == "rij":
-        inkomen["quarterly"].pop("2026-06-30")
+        inkomen["quarterly"]["2026-07-26"] = inkomen["quarterly"].pop("2026-06-30")
     elif geval == "afwijking":
-        inkomen["yearly"][str(boekjaar.end)]["totalRevenue"] = "400000000000"
+        inkomen["yearly"][jaarsleutel]["totalRevenue"] = "400000000000"
     elif geval == "afschrijvingen":
         inkomen["quarterly"]["2026-09-30"].pop("depreciationAndAmortization")
 
-    jaarbalans = financials["Balance_Sheet"]["yearly"][str(boekjaar.end)]
+    jaarbalans = financials["Balance_Sheet"]["yearly"][jaarsleutel]
     jaarbalans.update(
         totalAssets="1200000000000",
         cash="80000000000",
         shortLongTermDebtTotal="100000000000",
         shortTermInvestments="170000000000",
     )
-    inkomen["yearly"][str(boekjaar.end)]["netIncome"] = "80000000000"
+    inkomen["yearly"][jaarsleutel]["netIncome"] = "80000000000"
     payload["outstandingShares"]["annual"]["0"]["shares"] = 12000000000
     payload["outstandingShares"]["quarterly"][str(len(dagen) - 1)]["shares"] = 12368000000
     return json.dumps(payload), boekjaar
+
+
+def _ttm_bewijs(boekjaar: FiscalPeriod, geval: str) -> tuple[ManualObservation, ...]:
+    return tuple(
+        ManualObservation(
+            uuid4(), uuid4(), begrip, "kwartaal", periode.label, periode.start, periode.end,
+            bedrag * (D(".4") if periode.label == "2026-Q3" else D(".2")), "bedrag", "USD",
+            uuid4(), uuid4(), "Kwartaalbericht", "text/plain", 1, "Los kwartaal",
+            datetime(2026, 11, 3, 12, tzinfo=UTC),
+        )
+        for periode in periods_until((boekjaar,), P)
+        if periode.kind == "kwartaal" and periode.label != "2026-Q4"
+        for begrip, (sectie, _, bedrag) in _STROMEN.items()
+        if not (
+            geval == "onbewezen" and periode.label == "2026-Q3" and sectie == "Income_Statement"
+        )
+    )  # fmt: skip
 
 
 def _ttm_snapshot(env: Omgeving, geval: str) -> SnapshotInvoer:
@@ -551,7 +582,9 @@ def _ttm_snapshot(env: Omgeving, geval: str) -> SnapshotInvoer:
     feiten = normalize("fundamentals", levering, "USD").financials
     bronnen = tuple(SourceValue("eodhd", "L1", f) for f in feiten)
     opening, _ = opening_values((boekjaar,), bronnen, P, quarter_balance_keys(levering), "USD")
-    ttm, missing = ttm_values((boekjaar,), bronnen, P, opening, "USD")
+    ttm, missing = ttm_values(
+        (boekjaar,), bronnen, P, opening, "USD", manual=_ttm_bewijs(boekjaar, geval)
+    )
 
     jaarstanden = {
         "bruto_schuld_totaal": 100000000000,
@@ -610,7 +643,18 @@ def _ttm_snapshot(env: Omgeving, geval: str) -> SnapshotInvoer:
 
 
 @pytest.mark.parametrize(
-    "geval", ["ttm", "onbewezen", "overlap", "rij", "afwijking", "afschrijvingen", "beleggingen"]
+    "geval",
+    [
+        "ttm",
+        "52-weken",
+        "onbewezen",
+        "ytd",
+        "overlap",
+        "rij",
+        "afwijking",
+        "afschrijvingen",
+        "beleggingen",
+    ],
 )
 def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:
     env = Omgeving()
@@ -630,7 +674,7 @@ def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:
     assert cast(Document, multiples["kw"])["waarde"] == D("284.55") * D(12) / D(80)
     assert cast(Document, run.opgeloste_invoer["openingsdatum"])["datum"] == str(KWARTAAL)
 
-    ttm_omzet = geval in ("ttm", "afschrijvingen", "beleggingen")
+    ttm_omzet = geval in ("ttm", "52-weken", "afschrijvingen", "beleggingen")
     assert cast(Document, opgelost["opening"])["omzet"] == (
         D(471098000000) if ttm_omzet else D(376878400000)
     )
@@ -643,7 +687,8 @@ def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:
         assert periode["label"] == "2025"
         reden = {
             "onbewezen": "niet bewezen",
-            "overlap": "niet bewezen",
+            "ytd": "kwartaalgrondslag voor 2026-06-30 is niet bewezen",
+            "overlap": "begindatums",
             "rij": "ontbreken",
             "afwijking": "0,5%",
         }[geval]
@@ -655,7 +700,7 @@ def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:
     else:
         assert len(beleggingen) == 1 and beleggingen[0].waarde == D(208764000000)
         assert beleggingen[0].handelsdatum == KWARTAAL
-    if geval in ("ttm", "afwijking"):
+    if geval in ("ttm", "52-weken", "ytd", "afwijking"):
         assert ev["waarde"] == pytest.approx(D("18.379"), abs=D(".001"))
         assert ev["periode"] == {"kind": "ttm", "end": str(KWARTAAL)}
     else:
@@ -668,14 +713,14 @@ def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:
         vraag = analyse_prompt(env.snapshot, PROFIEL, (), {}, bron)
         context = lees_document(vraag.split("\n", 1)[1])
         kolom = cast(Document, context[f"twaalf maanden t/m {KWARTAAL}"])
-        assert cast(Document, kolom["netto_omzet"])["waarde"] == D(471098000000)
+        assert D(str(cast(Document, kolom["netto_omzet"])["waarde"])) == D(471098000000)
         assert (
-            cast(Document, kolom["capex_totaal"])["omzetratio"]
-            == cast(Document, basis["capexratio"])["waarde"]
+            D(str(cast(Document, kolom["capex_totaal"])["omzetratio"]))
+            == (cast(Document, basis["capexratio"])["waarde"])
         )
         assert (
-            cast(Document, kolom["aandelengebaseerde_beloning"])["omzetratio"]
-            == cast(Document, basis["sbc_ratio"])["waarde"]
+            D(str(cast(Document, kolom["aandelengebaseerde_beloning"])["omzetratio"]))
+            == (cast(Document, basis["sbc_ratio"])["waarde"])
         )
         assert len(cast(list[Json], context["boekjaarhistorie"])) == 1
     elif geval == "afschrijvingen":
@@ -742,7 +787,7 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
 ) -> None:
     aandeel = replace(AHOLD, listings=(replace(AHOLD.listings[0], currency="USD"),))
     effect = _security(runtime, aandeel, ("eodhd", "VRZN.AS"))
-    levering, _ = _ttm_levering("ttm")
+    levering, boekjaar = _ttm_levering("ttm")
     fake = FakeEodhd()
     fake.answers["fundamentals"] = (200, levering.encode())
     fake.answers["eod"] = (200, b'[{"date":"2026-11-02","close":"284.55"}]')
@@ -761,6 +806,15 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
         value="3400000000",
     )
     assert exitstatus == 0, fout
+    bewijs = _ttm_bewijs(boekjaar, "ttm")
+    kwartaalbericht = "\n".join(f"{w.period_label} {w.concept} USD {w.value}" for w in bewijs)
+    kwartaal = _upload(_client(runtime), effect, kwartaalbericht.encode())
+    for w in bewijs:
+        exitstatus, _, fout = _record(
+            runtime, capsys, effect, kwartaal, "--valuta", "USD",
+            concept=w.concept, period=w.period_label, value=str(w.value),
+        )  # fmt: skip
+        assert exitstatus == 0, fout
     peil = date(2026, 11, 2)
     nu = datetime(2026, 11, 3, 12, tzinfo=UTC)
     bron = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, peil, nu).snapshot

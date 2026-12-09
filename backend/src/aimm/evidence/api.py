@@ -277,6 +277,7 @@ from aimm.evidence.market import (
     supports_market_number,
 )
 from aimm.evidence.normalization import (
+    TTM_CONCEPTS,
     EsefDebt,
     calculation_currencies,
     debt_parts,
@@ -2480,7 +2481,8 @@ class Evidence:
     ) -> ManualObservation:
         """Leg een handmatige waarneming vast in de transactie van de aanroeper.
 
-        Het label moet in de actuele kalender van de onderneming staan; de waarneming krijgt
+        Het label moet in de actuele kalender van de onderneming staan. Voor het staven van
+        een TTM-stroom is ook een afgesloten kwartaal toegestaan. De waarneming krijgt
         soort, begin (alleen bij een stroom) en einde van die periode. Het document hoort
         bij het effect en is niet ingetrokken; het blijft gedeeld vergrendeld tot de commit,
         zodat een gelijktijdige verwijdering de verwijzing ziet. Bij een correctie komt de
@@ -2499,6 +2501,17 @@ class Evidence:
             with_values=observation.corrects is not None,
         )
         period = next((p for p in calendar if p.label == observation.period), None)
+        if period is None and checked.concept in TTM_CONCEPTS and observation.corrects is None:
+            period = next(
+                (
+                    FiscalPeriod("kwartaal", p.label, p.start, p.end, "document")
+                    for p in periods_until(calendar, now.date())
+                    if p.kind == "kwartaal"
+                    and p.label == observation.period
+                    and p.end <= now.date()
+                ),
+                None,
+            )
         if period is None:
             raise InvalidObservationError(
                 f"Periode {observation.period!r} is geen boekjaar uit ESEF of EODHD"
@@ -3484,7 +3497,12 @@ class Evidence:
                 calculation.currency,
             )
             ttm, ttm_missing = ttm_values(
-                state.calendar, state.values, reference_date, opening, calculation.currency
+                state.calendar,
+                state.values,
+                reference_date,
+                opening,
+                calculation.currency,
+                manual=state.manual,
             )
             if opening:
                 extra_on_date.add("kortlopende_beleggingen")
