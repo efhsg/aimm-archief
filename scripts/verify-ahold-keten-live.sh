@@ -645,48 +645,6 @@ print("AI-LOGIN VOOR EERSTE ANALYSE BESCHIKBAAR; EODHD AFGESLOTEN")
     fi
     must call_api "$security_id" eersteanalyse
     expect "EERSTE ANALYSE KLAARGEZET"
-    if [ "$taak" = aanbeveling-op-doel ]; then
-        begin "Ahold: kwaliteitsmaatstaven in de historie van een run met kasbasis"
-        must python_stdin "$aannames" '
-import sys
-from uuid import UUID
-
-from aimm.analytics.runs import lees_document
-from aimm.application import use_cases
-from aimm.application.bootstrap import Runtime
-from aimm.application.config import load_settings
-
-effect, snapshot_id = map(UUID, sys.argv[1:])
-aannames = lees_document(sys.stdin.read())
-bron = "Ahold Q4 2025 p. 17; jaarverslag 2025 Note 28: leasebetalingen buiten CFO."
-aannames["historische_kasbasis"] = {"waarde": {
-    jaar: {"leasebetalingen_buiten_cfo": True, "vindplaats": bron} for jaar in ("2024", "2025")
-}, "reden": bron}
-runtime = Runtime(load_settings())
-try:
-    run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
-                               snapshot_id=snapshot_id).run
-finally:
-    runtime.dispose()
-historie = run.uitvoer["historie"]
-for jaar in historie["boekjaren"]:
-    m = jaar["maatstaven"]
-    for veld in ("kasconversie", "fcf_per_aandeel"):
-        assert m[veld]["status"] in ("bruikbaar", "niet van toepassing"), (jaar["jaar"], m[veld])
-    print("JAAR", jaar["jaar"], "kasconversie", m["kasconversie"].get("waarde"),
-          m["kasconversie"]["redenen"], "FCF/aandeel", m["fcf_per_aandeel"].get("waarde"))
-roic, cyclus = historie["rendement_op_kapitaal"], historie["cyclus"]
-assert roic["status"] in ("bruikbaar", "niet van toepassing"), roic
-assert cyclus["status"] == "bruikbaar" and cyclus["boekjaren"] >= 3, cyclus
-print("ROIC", roic.get("waarde"), roic["redenen"])
-print("CYCLUS", cyclus["boekjaren"], cyclus["ebitmarge"], cyclus["jaren_omzetdaling"],
-      cyclus["grootste_omzetdaling"])
-print("KWALITEITSRUN", run.id)
-' "$security_id" "$snapshot_id"
-        expect "KWALITEITSRUN"
-        run_url "Ahold met kwaliteitsmaatstaven in de historie" \
-            "$security_id" "$(awk '/^KWALITEITSRUN / {print $2}' "$out")"
-    fi
     if [ "$taak" = rentevoeten-en-nettoschuld ]; then
         begin "Ahold: rentevoeten op het laatste boekjaar (AF-08)"
         must dc exec -T api python -c '
@@ -1221,6 +1179,20 @@ PYADVIES
 
 stap_aanbeveling() {
     begin "Aanbevelingsopdracht met Claude: actuele Ahold-run op 28 november 2026"
+    if [ "$taak" = aanbeveling-op-doel ]; then
+        # De adviesrun krijgt de historische kasbasis, zodat de kasconversie rekent.
+        dc exec -T api python -c '
+from aimm.analytics.runs import json_tekst, lees_document
+import sys
+aannames = lees_document(sys.stdin.read())
+bron = "Ahold Q4 2025 p. 17; jaarverslag 2025 Note 28: leasebetalingen buiten CFO."
+aannames["historische_kasbasis"] = {"waarde": {
+    jaar: {"leasebetalingen_buiten_cfo": True, "vindplaats": bron} for jaar in ("2024", "2025")
+}, "reden": bron}
+print(json_tekst(aannames))
+' <"$aannames" >"$scratch/kwaliteit-aannames.json" || fail "aannames met kasbasis faalden"
+        aannames="$scratch/kwaliteit-aannames.json"
+    fi
     # Alleen de worker krijgt het token; geen EODHD-toegang.
     (
         CLAUDE_CODE_OAUTH_TOKEN=$claude_token
@@ -1228,6 +1200,41 @@ stap_aanbeveling() {
         must aanbeveling_live dc exec -T -e CLAUDE_CODE_OAUTH_TOKEN -e AIMM_AI_PROVIDER=claude
     ) || return "$?"
     controleer_aanbeveling
+    if [ "$taak" = aanbeveling-op-doel ]; then
+        begin "Ahold: kwaliteitsmaatstaven in de historie van de run met het gerede advies"
+        must dc exec -T api python -c '
+import sys
+from uuid import UUID
+
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+
+runtime = Runtime(load_settings())
+try:
+    with runtime.dossier() as dossier:
+        run = dossier.analytics.toon(UUID(sys.argv[1]))
+        status = dossier.opdrachten.laatste(run.id)
+finally:
+    runtime.dispose()
+assert status is not None and status.status == "gereed", status
+assert "historische_kasbasis" in run.opgeloste_invoer["aanvullend"], run.id
+historie = run.uitvoer["historie"]
+for jaar in historie["boekjaren"]:
+    m = jaar["maatstaven"]
+    for veld in ("kasconversie", "fcf_per_aandeel"):
+        assert m[veld]["status"] in ("bruikbaar", "niet van toepassing"), (jaar["jaar"], m[veld])
+    print("JAAR", jaar["jaar"], "kasconversie", m["kasconversie"]["waarde"],
+          m["kasconversie"]["redenen"], "FCF/aandeel", m["fcf_per_aandeel"]["waarde"])
+roic, cyclus = historie["rendement_op_kapitaal"], historie["cyclus"]
+assert roic["status"] in ("bruikbaar", "niet van toepassing"), roic
+assert cyclus["status"] == "bruikbaar" and cyclus["boekjaren"] >= 3, cyclus
+print("ROIC", roic["waarde"], roic["redenen"])
+print("CYCLUS", cyclus["boekjaren"], cyclus["ebitmarge"], cyclus["jaren_omzetdaling"],
+      cyclus["grootste_omzetdaling"])
+print("KWALITEIT EN ADVIES GEREED OP RUN", run.id)
+' "$aanbeveling_run"
+        expect "KWALITEIT EN ADVIES GEREED OP RUN"
+    fi
     # De API blijft zonder AI-login: een handmatige herpoging bereidt de faalproef.
     run_url "Aanbevelingsopdracht (Rapport; Opnieuw opstellen voor de faalproef)" "$security_id" "$aanbeveling_run"
 }

@@ -139,3 +139,31 @@ kasstroom.
   `test_runopslag_integration.py`, `test_aanbevelingsopdracht_integration.py`,
   `test_nieuwe_analyse_integration.py`, `test_eerste_analyse_integration.py`: 17 passed. De
   live-ketenproef is niet door deze stap gedraaid.
+
+### Herstel R1-F1 en R1-F2
+
+**R1-F1, oorzaak.** De controle van de kwaliteitsmaatstaven stond in `stap_eersteanalyse` en sloeg
+daar een Ahold-run op. Daarna vereist dezelfde stap in de acceptatie dat Ahold nog geen analyse
+heeft, zodat de eigenaar de eerste analyse in de browser start; de proef brak daar af.
+**Wijziging.** Het blok is weg uit `stap_eersteanalyse`. In `stap_aanbeveling` krijgen de
+Ahold-aannames voor deze opdracht de historische kasbasis 2024–2025 (in een kopie onder
+`$scratch`), en na `controleer_aanbeveling` toetst de proef op de run van het advies: opdracht
+`gereed`, historische kasbasis in de opgeloste invoer, kasconversie en vrije kasstroom per aandeel
+per boekjaar, een status voor rendement op kapitaal en een bruikbare cyclus (≥ 3 boekjaren). Zo
+gelden kwaliteitsmaatstaven en gereed advies voor dezelfde run, en heeft Ahold vóór de stap
+`aanbeveling` geen analyse.
+
+**R1-F2, oorzaak.** `Runs.herhaal` rekent een opgeslagen run opnieuw met de huidige code. Een run
+van vóór deze reparatie (rekenversie 22, contract 3.0) mist de vier nieuwe velden, dus de
+herhaling meldde verschillen terwijl de modeluitkomsten gelijk zijn.
+**Wijziging.** Zoals `met_eindmultiple` krijgt `bereken_run` de vlag `met_kwaliteit`; zonder vlag
+laat zij `rendement_op_kapitaal`, `cyclus`, `kasconversie` en `fcf_per_aandeel` weg
+(`KWALITEIT_HISTORIE`, `KWALITEIT_JAAR`). `herhaal` zet de vlag uit als de opgeslagen historie geen
+`cyclus` heeft.
+**Bewijs.** `test_runopslag.py::test_herhaal_run_van_voor_de_kwaliteitsmaatstaven_geeft_geen_verschillen`:
+een run met één boekjaar, met en zonder de nieuwe velden, herhaalt met nul verschillen. Met de vlag
+vast op aan faalt de test met vier verschillen, waaronder
+`historie.boekjaren[0].maatstaven.fcf_per_aandeel`. `sh scripts/check.sh`: exit 0, "LAAG 1
+GESLAAGD" (300 passed); `test_runopslag_integration.py` en `test_nieuwe_analyse_integration.py`:
+7 passed; `sh -n scripts/verify-ahold-keten-live.sh`: geldig. De live-ketenproef is niet door deze
+stap gedraaid.

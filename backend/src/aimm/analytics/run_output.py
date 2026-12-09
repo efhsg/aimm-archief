@@ -776,12 +776,17 @@ def _waardering(
     }
 
 
+KWALITEIT_HISTORIE = ("rendement_op_kapitaal", "cyclus")
+KWALITEIT_JAAR = ("kasconversie", "fcf_per_aandeel")
+
+
 def bereken_run(
     invoer: Invoer,
     opgelost: Document,
     *,
     rekenversie: int = CALCULATION_VERSION,
     met_eindmultiple: bool = True,
+    met_kwaliteit: bool = True,
 ) -> Document:
     with localcontext(Context(prec=34)):
         basis = bereken(invoer, rekenversie=rekenversie)
@@ -809,6 +814,13 @@ def bereken_run(
             extra.get("historische_kasbasis"),
             extra.get("ev_bij_p0"),
         )
+        if not met_kwaliteit:
+            # Herhaal de uitvoervorm van vóór de kwaliteitsmaatstaven.
+            for veld in KWALITEIT_HISTORIE:
+                historie.pop(veld)
+            for jaar in cast(list[Document], historie["boekjaren"]):
+                for veld in KWALITEIT_JAAR:
+                    cast(Document, jaar["maatstaven"]).pop(veld)
         return {
             **uitvoer,
             "gevoeligheidsraster": raster(invoer, houdgrens),
