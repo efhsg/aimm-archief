@@ -34,6 +34,7 @@ from aimm.application.rapport_schema import schema8
 from aimm.application.use_cases import Dossier, snapshot_invoer
 from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
+    CombinationResult,
     CompletenessResult,
     DocumentPassage,
     HeadlessReading,
@@ -590,6 +591,44 @@ def test_nieuwste_snapshot_en_geen_actualiteitspoort() -> None:
     env.dossier.evidence.document_actualiteit.assert_not_called()
     with pytest.raises(ValueError, match="al een analyse"):
         eerste_analyse.start(env.open, env.effect, "codex")
+
+
+def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand() -> None:
+    env = Omgeving()
+    peildatum = date(2026, 6, 15)
+    reden = (
+        "De kwartaalstand van 2025-12-31 ligt vóór de splitsing 11/10 van 2026-06-08; "
+        "de volgende EODHD-stand is nodig. importeer fundamentals."
+    )
+    env.snapshot = replace(
+        env.snapshot,
+        reference_date=peildatum,
+        values=tuple(
+            replace(v, on_date=peildatum) if v.concept == "slotkoers" else v
+            for v in env.snapshot.values
+            if v.concept != "aandelen_uitstaand"
+        ),
+        completeness=replace(
+            env.snapshot.completeness,
+            reference_date=peildatum,
+            outcome="onvolledig",
+            combinations=(
+                CombinationResult(
+                    "aandelen_uitstaand", "V", "ontbrekend", None, peildatum, None, (reden,)
+                ),
+            ),
+        ),
+    )
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    data = invoer()
+    cast(Document, data["p0"])["datum"] = peildatum.isoformat()
+    cast(Document, cast(Document, data["opening"])["aandelen"])["datum"] = peildatum.isoformat()
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "mislukt"
+    assert env.opdracht.reden == f"Marktinvoer boekjaar 2025: {reden}"
+    assert not env.runs
 
 
 def test_zonder_passages_en_opnieuw_na_mislukking() -> None:

@@ -1711,7 +1711,7 @@ export interface components {
         };
         /**
          * ClosingPrice
-         * @description Slotkoers zoals verhandeld (`close`) op één handelsdag.
+         * @description Slotkoers op één handelsdag.
          */
         ClosingPrice: {
             /**

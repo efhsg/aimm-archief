@@ -119,7 +119,11 @@ def historische_waardering(rijen: tuple[Document, ...]) -> Document:
             {pad: _decimaal(getal, pad) for pad, getal in _object(jaar["waarden"]).items()}
         )
         leest("slotkoers", "alle_jaareinden")
-        multiple = historische_multiples(multiplewaarde(koers, "slotkoers"), waarden).ev_ebitda
+        multiple = historische_multiples(
+            multiplewaarde(koers, "slotkoers"),
+            waarden,
+            aandelen_reden=cast(str | None, jaar.get("aandelen_reden")),
+        ).ev_ebitda
         if multiple.status == "bruikbaar" and multiple.waarde is not None:
             reeks.append((str(jaar["jaar"]), multiple.waarde))
         jaren.append({**jaar, "ev_ebitda": document_van(multiple)})
@@ -283,6 +287,7 @@ def _historie(
     ev_reeks: list[tuple[str, Decimal]] = []
     waarden: dict[str, Decimal] = Jaarwaarden()
     laatste_jaar = None
+    p0_aandelen_reden = None
     vorig_einde: date | None = None
     for item in cast(list[Json], rijen):
         jaar = _object(item)
@@ -299,7 +304,9 @@ def _historie(
         slotkoers = (
             _meetwaarde(_object(koers)["slotkoers"], "slotkoers") if koers is not None else None
         )
-        multiples = historische_multiples(slotkoers, waarden)
+        aandelen_reden = cast(str | None, jaar.get("aandelen_reden"))
+        p0_aandelen_reden = cast(str | None, jaar.get("p0_aandelen_reden")) or aandelen_reden
+        multiples = historische_multiples(slotkoers, waarden, aandelen_reden=aandelen_reden)
         if multiples.kw.waarde is not None:
             kw_reeks.append((laatste_jaar, multiples.kw.waarde))
         if multiples.ev_ebitda.waarde is not None and multiples.ev_ebitda.status == "bruikbaar":
@@ -331,6 +338,7 @@ def _historie(
             historische_multiples(
                 multiplewaarde(invoerwaarden, "p0"),
                 waarden,
+                aandelen_reden=p0_aandelen_reden,
             )
         ),
         "op_h": document_van(multiples_op_h(uitvoer, invoerwaarden, waarden)),

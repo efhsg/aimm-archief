@@ -816,6 +816,7 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
         completeness=result,
         rule=_rule_from(completeness.get(_RULE_KEY)),
         currency=_currency_from(completeness.get(_CURRENCY_KEY)),
+        p0_shares_reason=completeness.get("p0_shares_reason"),
     )
 
 
@@ -1101,6 +1102,12 @@ class PostgresEvidenceStore:
             {"id": delivery_id},
         ).scalar_one()
         return payload
+
+    def delivery_fetched_at(self, delivery_id: UUID) -> datetime | None:
+        fetched_at: datetime | None = self._session.execute(
+            text("SELECT fetched_at FROM evidence.deliveries WHERE id = :id"), {"id": delivery_id}
+        ).scalar_one_or_none()
+        return fetched_at
 
     def lock_delivery_publication(self, delivery_id: UUID) -> None:
         """Serialiseer publicatie van fundamentals door import en snapshot."""
@@ -2477,6 +2484,8 @@ class PostgresEvidenceStore:
     def add_snapshot(self, snapshot: Snapshot) -> SnapshotMade:
         values = [_value_json(value) for value in snapshot.values]
         completeness = _completeness_json(snapshot.completeness, snapshot.rule, snapshot.currency)
+        if snapshot.p0_shares_reason is not None:
+            completeness["p0_shares_reason"] = snapshot.p0_shares_reason
         fingerprint = _fingerprint(snapshot, values, completeness)
         # De unieke sleutel op (onderneming, vingerafdruk) maakt ook gelijktijdig één snapshot.
         with _document_source(InvalidSnapshotError):

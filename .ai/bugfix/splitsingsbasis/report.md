@@ -86,3 +86,47 @@ op 13 september 2023): slotkoers 30 december 2022 is 938 in plaats van circa 469
 - Een publicatiedatum voor geüploade documenten, de splitsingstoets in de documentvraag (`figure_request`) en
   jaarstanden uit ESEF-normalisatie: zonder publicatiedatum blokkeert een documentstand vóór een splitsing.
 - Historische snapshots met een peildatum precies op een boekjaareinde.
+
+## Reparatie
+
+De koerslijn en dividendjaren gebruikten ruwe bedragen. Een na een splitsing opgehaalde
+EODHD-jaarstand telde mee met de ruwe jaarslotkoers en hield de SEC-aanvulling tegen.
+Ook de vergelijking bij P0 kon een koers en jaarstand van verschillende aandelenbases gebruiken.
+
+De koerslijn en dividendjaren gebruiken dezelfde splitsingsfactor uit de laatste geslaagde
+splitsingenimport, tot en met de laatste dag met een slotkoers. Bij een sprong in de verhouding
+tussen ruwe en aangepaste slotkoers meldt `market_values` een mogelijke splitsing zonder splitsingsregel.
+Het rapport noemt de splitsing als het koersvenster haar bevat. Voor een nieuw snapshot toetst
+`blocking_split` de jaarstanden vóór de bronselectie. Een geblokkeerde stand maakt plaats voor
+de bestaande aanvulling. Ontbreekt een bruikbare stand, dan gaat de splitsingsreden mee naar
+de jaarmultiple. Het snapshot bewaart ook een blokkade van de gekozen jaarstand bij P0.
+De analyse leest de ruwe jaarslotkoersen uit de vastgelegde P0-levering.
+
+`backend/tests/test_splitsingsbasis.py` legt vast dat 2.227,07 USD op 13 juli 2022 binnen
+0,01 USD van 111,35 uitkomt en dat het Novo-dividendjaar 2023 binnen 0,01 DKK van 7,08
+uitkomt. De regressietests dekken ook de melding bij een ontbrekende splitsingsregel en het
+koersbereik over de splitsing. Voor GOOGL 2021 koppelen ze de ruwe koers van 2.897,04 USD
+aan de SEC-stand van 662.121.000, toetsen ze de splitsingsreden bij P0 en controleren ze de
+reden voor de jaarmultiple als SEC ontbreekt of op de splitsingsdag indient, ook met een
+gekozen documentstand zonder publicatiedatum. Het live-proefscript controleert het
+GOOGL-koerspunt via dezelfde API als Overzicht.
+
+De GOOGL-testlevering miste `totalAssets`. Daardoor leidde de kalender geen boekjaar
+af en bereikten de drie testvarianten de standselectie en multipleberekening niet. De
+testlevering bevat nu het vereiste balanstotaal voor 2021.
+
+De eerste analyse verloor bij ontbrekende peildatumaandelen de splitsingsreden uit de
+volledigheidscontrole. De analyse-invoer geeft de vastgelegde reden nu door aan de
+marktinvoerweigering. De regressietest in `backend/tests/test_eerste_analyse.py` controleert
+dat de mislukte opdracht op peildatum 15 juni 2026 de splitsing van 8 juni noemt.
+
+De OpenAPI-export nam de aangepaste beschrijving van `ClosingPrice` over, terwijl de
+gegenereerde bestanden nog alleen ruwe slotkoersen beschreven. De OpenAPI-export en de
+TypeScript-typen zijn opnieuw gegenereerd. `sh scripts/api-types.sh --check` vergelijkt
+de opgeslagen bestanden met een verse export.
+
+De gedeelde verify-bibliotheek verwijderde de EODHD-sleutel uit de omgeving voordat
+Compose de API startte. De GOOGL-proef bewaart de sleutel nu vóór het laden van de
+bibliotheek en exporteert hem daarna, volgens het bestaande patroon van de live-proeven.
+De bestaande proef vereist twee geslaagde EODHD-imports vóór de koerscontrole van
+111,35 USD op 13 juli 2022.
