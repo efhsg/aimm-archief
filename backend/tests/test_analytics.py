@@ -7,7 +7,7 @@ from typing import Literal, cast
 import pytest
 
 from aimm.analytics._run_input import document_van, rekeninvoer
-from aimm.analytics.api import bereken, historische_multiples
+from aimm.analytics.api import CALCULATION_VERSION, bereken, historische_multiples
 from aimm.analytics.contracts import (
     Aandelentransactie,
     Beloningsbudget,
@@ -434,7 +434,7 @@ def test_marge_en_indexvergelijking() -> None:
     capaciteit = bereken(replace(invoer, markt=replace(invoer.markt, indexrendement=eerder)))
     assert capaciteit.waarderingslabel == "capaciteitswaardering"
     assert capaciteit.contractversie == "3.0"
-    assert capaciteit.calculation_version == 16
+    assert capaciteit.calculation_version == CALCULATION_VERSION
     assert capaciteit.methode == capaciteit.scenarios[0].methode == invoer.methode
     _bijna(".10", capaciteit.scenarios[0].langetermijnrendement.waarde)
     vergelijking = capaciteit.scenarios[0].indexvergelijking

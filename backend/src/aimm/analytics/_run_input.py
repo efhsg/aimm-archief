@@ -484,6 +484,13 @@ def _vul_opening_in(
     return {"datum": dag, "soort": start.soort, "posten": gevuld}
 
 
+def _voeg_voorbehoud_toe(waarden: Document, voorbehoud: Document) -> None:
+    lacunes = waarden.get("beslissende_lacunes")
+    lijst = lacunes if isinstance(lacunes, list) else []
+    if voorbehoud not in lijst:
+        waarden["beslissende_lacunes"] = [voorbehoud, *lijst]
+
+
 def _terugvalvoorbehoud(
     waarden: Document, start: Openingsdatum, gevuld: list[Json], herkomst: Document
 ) -> None:
@@ -506,14 +513,13 @@ def _terugvalvoorbehoud(
     ):
         verwijzing = json_tekst(werkkapitaal["verwijzing"])
         vervolg += f"; werkkapitaal is daar onberekenbaar en behoudt de verwijzing {verwijzing}"
-    voorbehoud: Json = {
-        "tekst": f"Geen kwartaalopening ({start.reden}); {vervolg}.",
-        "bron": "Snapshot, laatste boekjaareinde",
-    }
-    lacunes = waarden.get("beslissende_lacunes")
-    lijst = lacunes if isinstance(lacunes, list) else []
-    if voorbehoud not in lijst:
-        waarden["beslissende_lacunes"] = [voorbehoud, *lijst]
+    _voeg_voorbehoud_toe(
+        waarden,
+        {
+            "tekst": f"Geen kwartaalopening ({start.reden}); {vervolg}.",
+            "bron": "Snapshot, laatste boekjaareinde",
+        },
+    )
 
 
 def _vul_in(
@@ -580,8 +586,16 @@ def _vul_basislijn_in(waarden: Document, snapshot: SnapshotInvoer, herkomst: Doc
                 "bron": "basislijn",
                 "boekjaar": item["boekjaar"],
                 "regel": item["regel"],
-                **{k: item[k] for k in ("periode", "mediaan", "bronjaren") if k in item},
+                **{k: item[k] for k in ("periode", "mediaan", "bronjaren", "reden") if k in item},
             }
+            if veld == "overige_nietkas" and "reden" in item:
+                _voeg_voorbehoud_toe(
+                    waarden,
+                    {
+                        "tekst": f"Overige niet-kasposten op 0 gezet. {item['reden']}",
+                        "bron": "Basislijn uit het snapshot",
+                    },
+                )
 
     vul(opening, "werkkapitaal", "opening.werkkapitaal", "opening.werkkapitaal")
     scenarios = waarden.get("scenarios")

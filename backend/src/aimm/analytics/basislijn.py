@@ -176,20 +176,9 @@ _OVERIGE_POSTEN = (
     "aandelengebaseerde_beloning",
     "afschrijvingen_amortisatie",
     "betaalde_rente_buiten_cfo",
-    "bedrijfsresultaat_ifrs",
-    "rentelasten_totaal",
     "resultaat_voor_belasting",
     "belastinglast",
 )
-_RENTE_CFO = "ontvangen_rente_in_cfo"
-_BELASTINGBEWIJS = "belastinggrondslag_cfo_bevestigd"
-
-
-def _heeft_documentbewijs(post: SnapshotGetal) -> bool:
-    return any(
-        isinstance(bron, dict) and bron.get("bron") == "document" and bron.get("vindplaats")
-        for bron in cast(list[Json], post.herkomst.get("bronnen") or [])
-    )
 
 
 def _rentedeel_leasebetalingen(
@@ -206,21 +195,12 @@ def _rentedeel_leasebetalingen(
 
 
 def _overige_ratio(jaar: dict[str, SnapshotGetal]) -> Decimal | None:
-    rente, belastingbewijs = jaar.get(_RENTE_CFO), jaar.get(_BELASTINGBEWIJS)
-    if (
-        rente is None
-        or not _heeft_documentbewijs(rente)
-        or belastingbewijs is None
-        or belastingbewijs.waarde != 1
-        or not _heeft_documentbewijs(belastingbewijs)
-    ):
-        return None
     if any(k not in jaar for k in _OVERIGE_POSTEN):
         return None
-    omzet, cfo, wc, sbc, da, rente_buiten, ebit, rentelasten, jaar_ebt, belasting = (
+    omzet, cfo, wc, sbc, da, rente_buiten, ebt, belasting = (
         jaar[k].waarde for k in _OVERIGE_POSTEN
     )
-    if omzet <= 0 or jaar_ebt <= 0 or not 0 <= belasting <= jaar_ebt:
+    if omzet <= 0:
         return None
     aflossingen, betalingen, leaserente = (
         jaar[k].waarde if k in jaar else None
@@ -229,8 +209,7 @@ def _overige_ratio(jaar: dict[str, SnapshotGetal]) -> Decimal | None:
     rentedeel = _rentedeel_leasebetalingen(aflossingen, betalingen, leaserente)
     if rentedeel is None:
         return None
-    ebt = ebit - rentelasten + rente.waarde
-    ni = ebt - max(ebt, Decimal(0)) * (belasting / jaar_ebt)
+    ni = ebt - belasting
     return (cfo - wc - sbc - da - rente_buiten - rentedeel - ni) / omzet
 
 
@@ -240,22 +219,18 @@ def _overige_nietkas(snapshot: SnapshotInvoer, omzet: Decimal | None, label: str
         "regel": "mediaan(r) * opening.omzet; r = (operationele_kasstroom - mutatie_werkkapitaal "
         "- aandelengebaseerde_beloning - afschrijvingen_amortisatie - betaalde_rente_buiten_cfo "
         "- leaserente in leasebetalingen - NI) / netto_omzet; "
-        "NI = EBT - max(EBT, 0) * jaarbelastingtarief; "
-        "EBT = bedrijfsresultaat_ifrs - rentelasten_totaal + ontvangen_rente_in_cfo",
+        "NI = resultaat_voor_belasting - belastinglast",
     }
     jaren: dict[tuple[str, str, str], list[SnapshotGetal]] = {}
     for begrip in (
         *_OVERIGE_POSTEN,
-        _RENTE_CFO,
-        _BELASTINGBEWIJS,
         "leasebetalingen",
         "leaseaflossingen",
         "leaserente",
     ):
         for waarde in _zoek(snapshot, begrip, "alle_boekjaren"):
             periode = waarde.periode
-            eenheid = "aantal" if begrip == _BELASTINGBEWIJS else "bedrag"
-            if periode is None or periode.get("kind") != "boekjaar" or waarde.eenheid != eenheid:
+            if periode is None or periode.get("kind") != "boekjaar" or waarde.eenheid != "bedrag":
                 continue
             einde = str(periode.get("end"))
             if snapshot.laatste_boekjaareinde is None or not "0001-01-01" <= einde <= str(
@@ -270,12 +245,9 @@ def _overige_nietkas(snapshot: SnapshotInvoer, omzet: Decimal | None, label: str
         if len(posten) == len(waarden) and (ratio := _overige_ratio(posten)) is not None:
             ratios[jaar] = ratio
     if not ratios:
-        item["reden"] = (
-            "Geen bruikbaar boekjaar met alle posten en snapshotbewijs voor gelijke rente- "
-            "en belastinggrondslag in CFO en modelwinst."
-        )
+        item.update(waarde=Decimal(0), reden="Geen bruikbaar boekjaar met alle residuposten.")
     elif omzet is None or omzet <= 0:
-        item["reden"] = "Een positieve openingsomzet ontbreekt."
+        item.update(waarde=Decimal(0), reden="Een positieve openingsomzet ontbreekt.")
     else:
         midden = median(ratios.values())
         item.update(waarde=midden * omzet, mediaan=midden, bronjaren=list(ratios))
@@ -288,7 +260,8 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
     """Voor de prompt geldt de snapshotopening; bij oplossen geldt de eigen runopening.
 
     Een onbruikbaar veld houdt alleen een reden over: geen nul, terugval op een ouder
-    boekjaar of weigering. De grenzen volgen de bestaande jaarvalidatie van de kern.
+    boekjaar of weigering. Overige niet-kasposten vallen terug op nul met een reden.
+    De grenzen volgen de bestaande jaarvalidatie van de kern.
     """
     einde = snapshot.laatste_boekjaareinde
     label = next(

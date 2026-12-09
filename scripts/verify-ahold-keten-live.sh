@@ -37,7 +37,7 @@ export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,overige-nietkas-zonder-documentbewijs marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop                             actualiteit
@@ -550,6 +550,48 @@ print("AI-LOGIN VOOR MARKTAANVULLING BESCHIKBAAR; EODHD AFGESLOTEN")
 }
 
 stap_eersteanalyse() {
+    if [ "$taak" = overige-nietkas-zonder-documentbewijs ]; then
+        begin "Ahold: analyse met overige niet-kasposten uit het snapshot"
+        must python_stdin "$aannames" '
+import sys
+from decimal import Context, Decimal, localcontext
+from uuid import UUID
+
+from aimm.analytics.runs import lees_document
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+
+effect, snapshot_id = map(UUID, sys.argv[1:])
+aannames = lees_document(sys.stdin.read())
+for scenario in aannames["scenarios"]:
+    for jaar in scenario["jaren"]:
+        jaar.pop("overige_nietkas")
+runtime = Runtime(load_settings())
+try:
+    run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
+                               snapshot_id=snapshot_id).run
+    with runtime.dossier() as dossier:
+        opgelost = dossier.analytics.toon(run.id).opgeloste_invoer
+    overige = opgelost["basislijn"]["overige_nietkas"]
+    waarden = opgelost["waarden"]
+    assert abs(overige["mediaan"] - Decimal(".00287")) <= Decimal(".0001"), overige
+    assert overige["bronjaren"] == [str(jaar) for jaar in range(2020, 2026)], overige
+    omzet = waarden["opening"]["omzet"]
+    with localcontext(Context(prec=34)):
+        assert overige["waarde"] == overige["mediaan"] * omzet, overige
+    assert all("Overige niet-kasposten" not in v["tekst"]
+               for v in waarden["beslissende_lacunes"]), waarden["beslissende_lacunes"]
+    print("AHOLD-RUN", run.id)
+    print("overige_nietkas", overige["waarde"], "mediaan", overige["mediaan"] * 100,
+          "%", "bronjaren", overige["bronjaren"], "opening.omzet", omzet)
+finally:
+    runtime.dispose()
+' "$security_id" "$snapshot_id"
+        run_url "Ahold met overige niet-kasposten uit de basislijn" \
+            "$security_id" "$(awk '/^AHOLD-RUN / {print $2}' "$out")"
+        return
+    fi
     begin "Ahold met nieuwste snapshot en zonder analyse voor de eerste analyse"
     # Na de controles met afgesloten toegang krijgt alleen deze acceptatie-API de
     # bestaande Claude-configuratie terug. De eigenaar start de analyse via de browser.
@@ -607,7 +649,7 @@ try:
     assert abs(beleggingen.value - 407000000) <= Decimal(".005") * 407000000
     assert "Balance_Sheet.quarterly.2026-09-30" in beleggingen.sources[0].source_path
     print("KWARTAALBELEGGINGEN", beleggingen.value, beleggingen.sources[0].source_path)
-    if "waarde" in overige:
+    if "mediaan" in overige:
         print("overige_nietkas", overige["waarde"], "mediaan", overige["mediaan"],
               "bronjaren", overige["bronjaren"])
     else:
@@ -734,6 +776,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
+from aimm.analytics.api import CALCULATION_VERSION
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
@@ -800,7 +843,7 @@ assert len(verklaring) == 163
 aannames["kasbrugafwijking"] = {"waarde": True, "reden": verklaring}
 run = use_cases.analyse_run(runtime.dossier, aannames, effect_id=effect,
                            snapshot_id=snapshot.id).run
-assert run.calculation_version == 16
+assert run.calculation_version == CALCULATION_VERSION
 toets = run.uitvoer["kasbrugtoets"]
 assert toets["gerealiseerd"]["status"] == "bruikbaar", toets
 assert toets["gerealiseerd"]["waarde"] == 2220000000, toets
@@ -1478,7 +1521,7 @@ from aimm.application.rapport_schema import maat, statusmaat
 api = json.loads(sys.stdin.readline(), parse_float=Decimal)
 samenvatting = api["samenvatting"]
 assert samenvatting["id"] == sys.argv[1], samenvatting["id"]
-assert api["rekenversie"] == 16, api["rekenversie"]
+assert api["rekenversie"] == 17, api["rekenversie"]
 raster = api.get("gevoeligheidsraster")
 assert isinstance(raster, dict), "Gevoeligheidsraster ontbreekt in het HTTP-analysedetail."
 cellen = raster.get("cellen")
@@ -1596,7 +1639,7 @@ from aimm.application.rapport_schema import statusmaat
 
 api = json.loads(sys.stdin.readline(), parse_float=Decimal)
 paginas = [" ".join(p.split()) for p in sys.stdin.read().split("\f")[:-1]]
-assert api["rekenversie"] == 16, api["rekenversie"]
+assert api["rekenversie"] == 17, api["rekenversie"]
 controle = api["broncontrole"]
 posten = controle["posten"]
 slot = paginas[-1]
@@ -2213,7 +2256,7 @@ assert {veld: Decimal(waarde) for veld, waarde in profiel.items()} == {
 }, profiel
 with open(sys.argv[2]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 16, analyse["rekenversie"]
+assert analyse["rekenversie"] == 17, analyse["rekenversie"]
 assert Decimal(analyse["samenvatting"]["q"]) == Decimal(profiel["q"])
 assert Decimal(analyse["houdgrens"]["waarde"]) == Decimal(profiel["houdgrens"])
 for veld in ("houdgrens", "houdprijs", "modelzone"):
@@ -2330,7 +2373,7 @@ import json, sys
 from decimal import ROUND_HALF_UP, Decimal
 with open(sys.argv[1]) as bestand:
     analyse = json.load(bestand)
-assert analyse["rekenversie"] == 16, analyse["rekenversie"]
+assert analyse["rekenversie"] == 17, analyse["rekenversie"]
 assert analyse["modelzone"]["waarde"] == "KOPEN", analyse["modelzone"]
 p0 = Decimal(analyse["samenvatting"]["p0"])
 uitkering = analyse["uitkeringsrendement"]
@@ -3539,7 +3582,7 @@ def staat(tekst, waar=p1, wat="p. 1"):
     assert tekst in waar, (wat, tekst, waar[:3000])
     print("P1 GETOETST" if waar is p1 else "GETOETST", tekst)
 
-assert run["versie"] == 16, ("rekenversie", run["versie"])
+assert run["versie"] == 17, ("rekenversie", run["versie"])
 # Spec 1 en Ahold: de opgeslagen underlying marge 2025 is 4,0% ± 0,1 pp (Q4 2025 Summary Report, p. 3).
 jaren = {j["jaar"]: j["m"] for j in run["jaren"]}
 marge = jaren["2025"]["underlying_marge"]
@@ -3736,8 +3779,8 @@ else:
     print("OMSLAG GETOETST", model[1], kopen and kopen[1], houden and houden[1])
 staat("F feit · M model · O oordeel · verdieping en bronnen p. 2–5")
 # Voetnoten p. 2 en p. 3: de rekenversie van de run.
-staat("M = run (rekenversie 16)", p2, "p. 2")
-staat("uit de run (rekenversie 16)", p3, "p. 3")
+staat(f"M = run (rekenversie {run['versie']})", p2, "p. 2")
+staat(f"uit de run (rekenversie {run['versie']})", p3, "p. 3")
 
 # Spec 5 en palet: lettergrootte van p. 1 en de Negatief-kleur, uit de paginastromen.
 pdf = open(pdfpad, "rb").read()

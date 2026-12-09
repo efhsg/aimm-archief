@@ -67,3 +67,22 @@ zonder die documentposten.
   rentebaten). Een tegenhanger van `betaalde_rente_buiten_cfo` pas bij een concreet geval.
 - Het basislijnvoorstel `cashrentevoet` = rentebaten / kas bij een afwijkend EODHD-`rentebaten` (GOOGL 2025: 28,1 mrd
   tegen 4,3 mrd in de 10-K); de agent corrigeert het.
+
+## Reparatie
+
+`_overige_ratio` sloeg boekjaren over zodra het documentbewijs voor rente of belasting ontbrak.
+Daardoor had `_vul_basislijn_in` geen bedrag om in te vullen en strandde de invoervalidatie op
+`overige_nietkas`.
+
+Het residu gebruikt het gerapporteerde resultaat vóór belasting minus de belastinglast. De
+documentposten zijn uit de leesbehoefte en catalogus gehaald. De rekenversie is 17 en de
+catalogusversie 24. Bij onvoldoende historie of openingsomzet levert de basislijn nul met reden.
+Wanneer die nul een ontbrekende aanname invult, bewaart de run de reden bij het veld en krijgt
+de lijst met beslissende lacunes één voorbehoud vooraan.
+
+De regressieproef in `test_basislijn.py` liep vóór de wijziging vast op de ontbrekende mediaan
+en het ontbrekende scenariojaarveld. Na de wijziging geeft de proef mediaan 0,002 over
+2021–2025 en bedrag 4 bij openingsomzet 2.000. Zonder resultaat vóór belasting controleert
+de proef nul met reden en voorbehoud, en behoud van expliciete aannames. De Ahold-ketenstap
+maakt een proefrun vanuit aannames zonder dit veld, toetst de opgeslagen basislijn en logt de
+link naar die run.

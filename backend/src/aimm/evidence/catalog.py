@@ -111,7 +111,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 23
+CATALOG_VERSION = 24
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -252,27 +252,6 @@ CATALOG: tuple[Concept, ...] = (
         "D",
     ),
     # Kasstroom
-    _amount(
-        "ontvangen_rente_in_cfo",
-        "Ontvangen rente in CFO",
-        "Bruto ontvangen rente die in de gerapporteerde operationele kasstroom (CFO) zit, "
-        "of 0 als de rapportage toont dat er geen ontvangen rente in CFO zit. "
-        "Rentebaten in de resultatenrekening dienen niet als bewijs.",
-        _P,
-        "D",
-        sign=_NN,
-    ),
-    Concept(
-        "belastinggrondslag_cfo_bevestigd",
-        "Aansluiting belastinggrondslag CFO",
-        "Leg 1 vast als een vindplaats in de rapportage aantoont dat de winstbelasting in CFO "
-        "en de belastinglast in het model dezelfde activiteiten en belastinggrondslag dekken. "
-        "Een belastingbedrag op zichzelf bewijst die aansluiting niet.",
-        "aantal",
-        _P,
-        "D",
-        sign=_NN,
-    ),
     _amount(
         "betaalde_rente_buiten_cfo",
         "Betaalde rente buiten CFO",

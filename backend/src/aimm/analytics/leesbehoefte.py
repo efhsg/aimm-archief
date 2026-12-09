@@ -107,8 +107,6 @@ LEESBEHOEFTE: tuple[Leesregel, ...] = (
         "leaseaflossingen",
         "leaserente",
         "rentelasten_totaal",
-        "ontvangen_rente_in_cfo",
-        "belastinggrondslag_cfo_bevestigd",
         "resultaat_voor_belasting",
         "belastinglast",
     ),
