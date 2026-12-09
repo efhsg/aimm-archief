@@ -58,7 +58,7 @@ open_toegang
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,overige-nietkas-zonder-documentbewijs marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,ttm-zonder-documentbewijs,overige-nietkas-zonder-documentbewijs marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop                             actualiteit
@@ -72,7 +72,7 @@ raster          nee gevoeligheidsraster,49-rekenpunten-alleen-wat-ze-lezen      
 broncontrole    nee data-eisen-naar-gevoeligheid,49-rekenpunten-alleen-wat-ze-lezen          verkoop
 terugvullen     ja  09-verkoop-omslag                                                      verkoop
 verkoopcontrole ja  09-verkoop-omslag                                                      marge,verkoop,terugvullen
-apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart ouderrun,marge,verkoop
+apitoon         ja  18-analysescherm,analysescherm-ruwe-weergave,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,ttm-zonder-documentbewijs ouderrun,marge,verkoop
 nieuweanalyse   ja  nieuwe-analyse,variant-nieuwe-rekenversie,gevoeligheidsraster,begrippen-voor-het-oordeel,53-normen-per-analyse apitoon
 verwijderen     ja  snapshot-analyse-verwijderen                                           nieuweanalyse
 profiel         nee r1-rekenregels-skill                                                   -
@@ -642,7 +642,7 @@ print("AI-LOGIN VOOR EERSTE ANALYSE BESCHIKBAAR; EODHD AFGESLOTEN")
     fi
     must call_api "$security_id" eersteanalyse
     expect "EERSTE ANALYSE KLAARGEZET"
-    if [ "$taak" = 57-laatste-twaalf-maanden ] || [ "$taak" = ttm-zonder-periodestart ]; then
+    if [ "$taak" = 57-laatste-twaalf-maanden ] || [ "$taak" = ttm-zonder-periodestart ] || [ "$taak" = ttm-zonder-documentbewijs ]; then
         begin "Ahold: TTM-grondslag en kwartaalbeleggingen in het snapshot"
         must dc exec -T api python -c '
 import sys
@@ -1918,7 +1918,7 @@ print("ANALYSE BOEKJAAR 2025", analyse["opening"]["omzet"], "EV/EBITDA bij P0", 
     dc exec -T api pdftotext -f 4 -l 4 -layout - - <"$scratch/ttm-rapport.pdf" >"$scratch/ttm-p4.txt"
     grep -F 'Basis: boekjaar 2025.' "$scratch/ttm-p4.txt" || fail "Omzetbasis ontbreekt op p. 4"
     say "RAPPORT P. 4 GETOETST: Basis: boekjaar 2025."
-elif [ "$taak" = ttm-zonder-periodestart ]; then
+elif [ "$taak" = ttm-zonder-periodestart ] || [ "$taak" = ttm-zonder-documentbewijs ]; then
     must python_stdin "$scratch/api-$ev_id.json" '
 import json, sys
 analyse = json.load(sys.stdin)

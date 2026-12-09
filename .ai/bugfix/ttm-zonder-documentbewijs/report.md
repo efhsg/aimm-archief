@@ -47,3 +47,19 @@ zelf toevoegde.
 
 - Cumulatieve kwartaalrijen na het laatste boekjaar en cumulatieve rijen die binnen dat jaar toevallig optellen tot
   het jaarcijfer. Pas aanpakken bij een concreet geval.
+
+## Reparatie
+
+- **Oorzaak:** `_ttm_quarters` liet elke kwartaalrij zonder begindatum via `_quarter_document_sources` alleen tellen
+  met een handmatige documentwaarneming. EODHD levert geen begindatum, dus zonder handwerk viel TTM altijd terug.
+- **Wijziging:** `_quarter_document_sources` vervalt, net als de parameter `manual` van `ttm_values` en de doorgifte
+  `manual=state.manual` in `evidence/api.py`. TTM-waarden dragen alleen de EODHD-bron. Keten, 350–380 dagen, overlap
+  via een opgeslagen begindatum en de jaarsomtoets (0,5%) zijn ongewijzigd. `verify-ahold-keten-live.sh` zet deze
+  map bij `eersteanalyse` en `apitoon` en drukt per maat TTM of de terugvalreden af, zoals bij run 407.
+- **Bewijs:** `test_ttm_van_levering_tot_opgeslagen_analyse` in `backend/tests/test_opening_peildatum.py` draait
+  zonder handmatige waarnemingen. Geval `ttm` (kwartaalrijen zonder periodevelden) geeft TTM-omzet 471.098 mln met
+  alleen bron `eodhd`; geval `afwijking` (nu ook zonder periodevelden) valt terug op boekjaar 2025 met voorbehoud
+  "0,5%". De gevallen `onbewezen` en `ytd` vervallen: die toetsten het documentbewijs, en een cumulatieve rij na het
+  laatste boekjaar valt buiten deze opdracht. Zonder de fix falen `ttm`, `52-weken` en `afwijking` (3 failed). De
+  integratietest `test_ttm_van_eodhd_tot_bewaard_snapshot_en_run` legt geen kwartaalwaarnemingen meer vast en geeft
+  TTM-omzet en EV/EBITDA op TTM: 1 passed. Ruff en mypy op `src` slagen.
