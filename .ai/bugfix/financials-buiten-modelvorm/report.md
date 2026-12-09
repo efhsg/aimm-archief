@@ -129,3 +129,27 @@ slaagden (112 passed). `verify-invoerbehoud.sh` en het live-script zijn niet ged
 Het live-script is niet gedraaid; de Python-code erin compileert en `sh -n` slaagt. `sh scripts/check.sh main`
 slaagde (exit 0, 492 unit-tests), net als `test_bevestiging_http_integration.py` en
 `test_keuze_snapshot_integration.py` (3 passed).
+
+### Herstel R2-F1
+
+- **Regel:** Erwin moet op de proefdata een snapshot van NN Group kunnen analyseren (Acceptatie: "Na analyse
+  van dat snapshot ziet hij de beperking boven het advies"); daarvoor moet het snapshot alle vier marktbegrippen
+  hebben (`eerste_analyse.py`).
+- **Oorzaak:** de proef liet de stap Marktgegevens de marktbegrippen zoeken. Dat is een live AI-zoekbeurt, en
+  die leverde in de acceptatieomgeving geen bron voor risicovrije rente, aandelenrisicopremie en sectorbèta
+  (status "deels mislukt"). Het rapport vraagt geen marktimport; de beperking buiten de modelvorm raakt de
+  marktstap niet.
+- **Wijziging:** het live-script legt de vier marktbegrippen vast met het bestaande mechanisme van aangeleverde
+  bronnotities: een tekstdocument en een waarneming per begrip, zoals `scripts/marktbegrippen-proef.py` in de
+  Ahold-keten. Rente (ECB, 19 november 2026), aandelenrisicopremie (Damodaran, 1 november 2026) en wettelijk
+  tarief (Ministerie van Financiën, 17 december 2025) komen uit `backend/tests/fixtures/market-observations.json`.
+  Ze passen bij NN: EUR, vestigingsland Nederland, binnen de maximale ouderdom. De sectorbèta komt uit dezelfde
+  Damodaran-editie als die in de fixture, maar uit de rij voor een levensverzekeraar. `betaEurope.xls`, blad
+  Industry Averages, rij Insurance (Life), kolom Unlevered beta geeft 0,4758; de waarde wordt 0,48 zonder
+  kascorrectie (kasgecorrigeerd 0,649). Ter controle geeft de rij Retail (Grocery and Food) in hetzelfde bestand
+  0,6999, gelijk aan de 0,70 van de fixture.
+- **Gevolg:** de proef toetst daarna, zoals eerder, dat het snapshot alle marktbegrippen bevat, en verwijdert
+  het. De Claude-sleutel is alleen nog nodig met `--acceptatie`, voor de analyse van de eigenaar.
+- **Bewijs:** `sh -n` slaagt, de Python-code compileert en `sh scripts/check.sh main` slaagt. De vastlegging
+  via document en waarneming volgt dezelfde API-aanroepen als `test_market_integration.py`. Het live-script
+  is niet gedraaid.

@@ -1,11 +1,13 @@
 #!/bin/sh
 # Proef banken en verzekeraars buiten de modelvorm met NN Group (NN.AS, XAMS, EUR): EODHD op
-# abonnement, ESEF en Claude (stap Marktgegevens). Maakt NN Group aan, stelt de
-# rapportage-identiteit vast, importeert EODHD en ESEF en draait Marktgegevens. Toetst dat
-# Bevestiging de reden met "Insurance" geeft zonder `attention` voor ontbrekende waarden, en
-# dat een nieuw snapshot de reden en alle marktwaarden bevat zonder verplicht tekort. Daarna
-# verwijdert de proef dat snapshot: Inrichten staat dan op stap 4 en de eigenaar maakt zelf
-# het snapshot dat hij analyseert. Met --acceptatie blijft Claude aan voor die analyse.
+# abonnement en ESEF. Maakt NN Group aan, stelt de rapportage-identiteit vast, importeert
+# EODHD en ESEF en legt de vier marktbegrippen vast uit aangeleverde bronnotities (rente, ERP
+# en tarief uit backend/tests/fixtures/market-observations.json, zoals de Ahold-keten; de
+# sectorbèta uit de rij Insurance (Life) van dezelfde Damodaran-editie). Toetst dat Bevestiging
+# de reden met "Insurance" geeft zonder `attention` voor ontbrekende waarden, en dat een nieuw
+# snapshot de reden en alle marktwaarden bevat zonder verplicht tekort. Daarna verwijdert de
+# proef dat snapshot: Inrichten staat dan op stap 4 en de eigenaar maakt zelf het snapshot dat
+# hij analyseert. Met --acceptatie blijft Claude in de API aan voor die analyse.
 # Gebruik: sh scripts/verify-financials-buiten-modelvorm-live.sh [--acceptatie]
 set -eu
 acceptatie=
@@ -16,23 +18,24 @@ case $#:${1:-} in
 esac
 worktree_env=$(dirname "$0")/../.env
 eodhd_key=${EODHD_API_KEY:-$(sed -n 's/^EODHD_API_KEY=//p' "$worktree_env" 2>/dev/null | tail -n 1)}
-claude_token=${CLAUDE_CODE_OAUTH_TOKEN:-$(sed -n 's/^CLAUDE_CODE_OAUTH_TOKEN=//p' "$worktree_env" 2>/dev/null | tail -n 1)}
-[ -n "$eodhd_key" ] && [ -n "$claude_token" ] || {
-    echo 'EODHD_API_KEY of CLAUDE_CODE_OAUTH_TOKEN ontbreekt (omgeving of worktree-.env).' >&2
-    exit 2
-}
+[ -n "$eodhd_key" ] || { echo 'EODHD_API_KEY ontbreekt (omgeving of worktree-.env).' >&2; exit 2; }
+claude_token=
+if [ -n "$acceptatie" ]; then
+    claude_token=${CLAUDE_CODE_OAUTH_TOKEN:-$(sed -n 's/^CLAUDE_CODE_OAUTH_TOKEN=//p' "$worktree_env" 2>/dev/null | tail -n 1)}
+    [ -n "$claude_token" ] || { echo 'CLAUDE_CODE_OAUTH_TOKEN ontbreekt voor de analyse van de eigenaar.' >&2; exit 2; }
+fi
 
 verify_name=verify-financials-buiten-modelvorm-live
 . "$(dirname "$0")/verify-live-lib.sh"
 EODHD_API_KEY=$eodhd_key
-CLAUDE_CODE_OAUTH_TOKEN=$claude_token
-AIMM_AI_PROVIDER=claude
-export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+export EODHD_API_KEY
 
 api_code='
 import json
 import os
+import sys
 import time
+import urllib.parse
 import urllib.request
 
 from aimm.evidence.catalog import MARKET_CONCEPTS
@@ -74,13 +77,37 @@ imported = [o for o in reports if o["error"] is None and o["record"] and o["reco
 assert imported, reports
 print("OK EODHD en ESEF geïmporteerd:", len(imported), "van", len(reports), "jaarverslagen", flush=True)
 
-call("POST", base + "/marktimports", {})
-deadline = time.monotonic() + 1200
-while (task := call("GET", base + "/marktimports")["taak"])["status"] == "bezig":
-    assert time.monotonic() < deadline, "Marktgegevens overschrijden 1200 seconden"
-    time.sleep(3)
-assert task["status"] in ("geslaagd", "actueel"), task
-print("OK Marktgegevens", task["status"], flush=True)
+# Aangeleverde bronnotities via document en waarneming (zoals scripts/marktbegrippen-proef.py);
+# de zoekbeurt van Marktgegevens is een live AI-beurt en geen onderdeel van deze proef.
+sources = [s for s in json.loads(sys.argv[1]) if s["concept"] != "ongeleverde_sectorbeta"]
+sources.append({
+    "concept": "ongeleverde_sectorbeta", "period": "2026-01-09", "value": "0.48",
+    "source_url": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/betaEurope.xls",
+    "text": "Aangeleverde bronnotitie: Damodaran Europa, volledige gegevensupdate 9 januari 2026 "
+            "(https://pages.stern.nyu.edu/adamodar/New_Home_Page/datacurrent.html). betaEurope.xls, "
+            "rij Insurance (Life), kolom Unlevered beta: 15 ondernemingen, 0,48 zonder kascorrectie; "
+            "kasgecorrigeerd 0,65.",
+    "reason": "Damodaran Europa, volledige gegevensupdate 9 januari 2026: betaEurope.xls, rij "
+              "Insurance (Life), kolom Unlevered beta: ongeleverde sectorbèta 0,48 zonder kascorrectie.",
+})
+for source in sources:
+    query = urllib.parse.urlencode({"filename": source["concept"] + ".txt",
+                                    "source_type": "statistiek", "source_url": source["source_url"]})
+    request = urllib.request.Request(root + base + "/documents?" + query, data=source["text"].encode(),
+                                     headers=headers | {"Content-Type": "text/plain"}, method="POST")
+    with urllib.request.urlopen(request, timeout=180) as response:
+        added = json.load(response)
+    deadline = time.monotonic() + 60
+    while True:
+        document = next(d for d in call("GET", base + "/documents") if d["id"] == added["id"])
+        extraction = document["extraction"]
+        if extraction and extraction["status"] == "gereed":
+            break
+        assert time.monotonic() < deadline and (not extraction or extraction["status"] == "bezig"), document
+        time.sleep(0.25)
+    call("POST", base + "/observations", {key: source[key] for key in ("concept", "period", "value", "reason")}
+         | {"document_id": added["id"], "position": 1})
+print("OK marktbegrippen vastgelegd:", ", ".join(s["concept"] for s in sources), flush=True)
 
 confirmation = call("GET", base + "/confirmation")
 reason = confirmation["model_scope_reason"]
@@ -108,7 +135,7 @@ print("NN", security["id"], flush=True)
 '
 
 source_commit start
-begin "Database en API van de proef, met EODHD en Claude"
+begin "Database en API van de proef, met EODHD"
 live_project
 must dc build db api
 [ -z "$acceptatie" ] || must dc build web
@@ -116,13 +143,16 @@ must dc up -d --wait db
 must dc run --rm -T migrate
 must dc up -d --wait api
 
-begin "NN Group aanmaken, importeren, Marktgegevens, Bevestiging en snapshot toetsen"
-must dc exec -T api python -c "$api_code"
+begin "NN Group aanmaken, importeren, marktbegrippen, Bevestiging en snapshot toetsen"
+must dc exec -T api python -c "$api_code" "$(cat "$root/backend/tests/fixtures/market-observations.json")"
 nn=$(sed -n 's/^NN \([0-9a-f-]*\)$/\1/p' "$out")
 [ -n "$nn" ] || fail "NN-ID ontbreekt"
 if [ -n "$acceptatie" ]; then
     begin "EODHD-toegang sluiten; API met Claude en web voor de eigenaar"
     unset EODHD_API_KEY
+    CLAUDE_CODE_OAUTH_TOKEN=$claude_token
+    AIMM_AI_PROVIDER=claude
+    export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
     must dc up -d --wait --no-deps --force-recreate api web
     say "Open NN Group in Overzicht: $origin/aandelen/$nn"
     say "Inrichten staat op stap 4; stap 3 noemt ‘buiten de modelvorm’ met de reden."
