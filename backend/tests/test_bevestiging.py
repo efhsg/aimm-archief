@@ -22,6 +22,7 @@ from aimm.evidence.completeness import (
     overview,
     single_source_requirements,
     snapshot_values,
+    with_choices,
 )
 from aimm.evidence.contracts import (
     FinancialObservation,
@@ -318,3 +319,40 @@ def test_automatisch_nalezen_vraagt_alleen_vereiste_combinaties_met_een_gestruct
     assert gevraagd({date(2024, 12, 29)}) == []
     # Buiten de leesbehoefte vraagt de run niets.
     assert single_source_requirements(CALENDAR, rows, _NOW.date(), {"brutomarge"}, None) == ()
+
+
+@pytest.mark.parametrize(
+    ("documentwaarden", "status"),
+    [(("32667251000", "32667000000"), "bevestigd"), (("32471000000",), "conflict")],
+)
+def test_een_keuze_blijft_tellen_bij_documentwaarden_binnen_een_half_procent(
+    documentwaarden: tuple[str, ...], status: str
+) -> None:
+    """ASML: gekozen EODHD 32.667,3 mln; jaarverslag en persbericht binnen 0,5% geven geen
+    conflict en de keuze telt. Een documentwaarde op 0,6% geeft een conflict."""
+    manual = [
+        document("netto_omzet", waarde, number=nummer)
+        for nummer, waarde in enumerate(documentwaarden, 1)
+    ]
+    result = confirm(CALENDAR, [eodhd("netto_omzet", "32667300000")], manual)
+    gekozen = choice("netto_omzet", "eodhd", "32667300000", "levering-1", period=YEAR)
+    current = current_choices([gekozen], manual, CALENDAR)
+
+    (item,) = with_choices(result, current).confirmations
+
+    assert item.status == status
+    if status == "bevestigd":
+        (waarde,) = snapshot_values((item,), current)
+        assert (waarde.value, waarde.choice_id) == (Decimal(32667300000), gekozen.id)
+
+
+def test_een_stand_op_een_datum_vergelijkt_exact() -> None:
+    """Liquide middelen 996 in het document tegen 1000 bij EODHD blijven een conflict."""
+    stand = YEAR.end
+    manual = [document("liquide_middelen", "996", span=(None, stand))]
+
+    result = confirm(CALENDAR, [eodhd("liquide_middelen", "1000")], manual)
+
+    (item,) = result.confirmations
+    assert (item.on_date, item.status) == (stand, "conflict")
+    assert snapshot_values(result.confirmations, {}) == ()

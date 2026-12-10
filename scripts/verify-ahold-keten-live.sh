@@ -2827,9 +2827,11 @@ run_urls="${run_urls}Bevestiging van Ahold (netto-omzet $omzetlabel, documentwaa
 
 stap_automatischnalezen() {
 begin "Automatisch nalezen: de gewone cijferrun leest een omzet met één bron na en bevestigt binnen 0,5%"
-# Ahold-omzet over het laatste vereiste boekjaar zonder documentwaarde. Draagt ESEF haar mee, dan
-# zet de proef die ESEF-rijen tijdelijk buiten de import (normalisatieversie + 1000), zodat
-# alleen EODHD haar draagt; aan het eind van de stap, of bij een fout, staan ze terug. Een
+# Ahold-omzet over het laatste vereiste boekjaar met een EODHD-waarde. Draagt ESEF haar mee, dan
+# zet de proef die ESEF-rijen tijdelijk buiten de import (normalisatieversie + 1000); de
+# documentwaarden en de keuze van eerdere stappen (een volledige ketenproef) trekt zij tijdelijk
+# in met een eigen reden. Zo draagt alleen EODHD haar; aan het eind van de stap, of bij een
+# fout, staat alles terug. Een
 # synthetisch jaarverslag noemt de omzet 0,3% lager; de gewone cijferrun (zonder knop en zonder
 # extra vraag) leest het met een vaste lezer in plaats van het model.
 cat >"$scratch/automatisch-nalezen.py" <<'PYTHON'
@@ -2869,9 +2871,9 @@ def bronnen(r):
     return sorted(v.value.source for v in r.values)
 
 if modus == "kies":
-    kandidaten = [r for r in rijen() if "eodhd" in bronnen(r) and "document" not in bronnen(r)]
+    kandidaten = [r for r in rijen() if "eodhd" in bronnen(r)]
     if not kandidaten:
-        raise SystemExit("Geen vereiste boekjaaromzet met EODHD en zonder documentwaarde: "
+        raise SystemExit("Geen vereiste boekjaaromzet met EODHD: "
                          + "; ".join(f"{r.calendar_label} {r.status} {bronnen(r)}" for r in rijen()))
     gekozen = max(kandidaten, key=lambda r: r.period.end)
     (eodhd,) = [v.value for v in gekozen.values if v.value.source == "eodhd"]
@@ -2885,7 +2887,8 @@ if modus == "na":
     gevonden = rij(label)
     print("NA TERUGZETTEN omzet", label, "status", gevonden.status, "bronnen", *bronnen(gevonden),
           flush=True)
-    assert gevonden.status == "bevestigd", gevonden.status
+    # Met teruggezette waarden of een keuze van eerdere stappen beslissen die weer.
+    assert sys.argv[4] != "streng" or gevonden.status == "bevestigd", gevonden.status
     runtime.dispose()
     sys.exit(0)
 
@@ -2964,39 +2967,62 @@ esef_omzet() {
             JOIN securities.listings l ON l.id = d.listing_id
             WHERE d.dataset = 'esef' AND l.security_id = '$security_id')"
 }
+# De actieve documentwaarden en keuzes van Ahold voor deze omzet; $1 is de tabel (o of c).
+nalezen_eigen() {
+    printf "%s" "$1.concept = 'netto_omzet' AND $1.period_kind = 'boekjaar'
+        AND $1.period_label = '$nalezenlabel'
+        AND $1.company_id = (SELECT company_id FROM securities.securities WHERE id = '$security_id')"
+}
+nalezen_reden="proef automatisch nalezen: tijdelijk ingetrokken"
 verborgen=
-esef_terug() {
+nalezen_terug() {
     [ -n "$verborgen" ] || return 0
     teruggezet=$(dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh \
         "UPDATE evidence.financial_observations SET normalization_version = normalization_version - 1000
-         WHERE normalization_version >= 1000 AND $(esef_omzet)" 2>&1) ||
+         WHERE normalization_version >= 1000 AND $(esef_omzet);
+         DELETE FROM evidence.observation_withdrawals WHERE reason = '$nalezen_reden';
+         DELETE FROM evidence.choice_withdrawals WHERE reason = '$nalezen_reden'" 2>&1) ||
         teruggezet="mislukt: $teruggezet"
-    say "ESEF-omzet $nalezenlabel teruggezet: $teruggezet"
+    say "Omzet $nalezenlabel teruggezet (ESEF, documentwaarden, keuze): $teruggezet"
     verborgen=
 }
+verborgen=ja
+trap 'proefstatus=$?; set +e; nalezen_terug; (exit "$proefstatus"); cleanup' EXIT
 case " $nalezenbronnen " in
 *" esef "*)
-    verborgen=ja
-    trap 'proefstatus=$?; set +e; esef_terug; (exit "$proefstatus"); cleanup' EXIT
     db_sql "UPDATE evidence.financial_observations SET normalization_version = normalization_version + 1000
             WHERE normalization_version < 1000 AND $(esef_omzet)"
     expect_not "UPDATE 0"
     ;;
 esac
+db_sql "INSERT INTO evidence.observation_withdrawals (observation_id, reason)
+        SELECT o.id, '$nalezen_reden' FROM evidence.manual_observations o
+        WHERE $(nalezen_eigen o) AND NOT EXISTS (
+            SELECT 1 FROM evidence.observation_withdrawals w WHERE w.observation_id = o.id);
+        INSERT INTO evidence.choice_withdrawals (choice_id, reason)
+        SELECT c.id, '$nalezen_reden' FROM evidence.choices c
+        WHERE $(nalezen_eigen c) AND NOT EXISTS (
+            SELECT 1 FROM evidence.choice_withdrawals w WHERE w.choice_id = c.id);
+        SELECT 'TIJDELIJK INGETROKKEN ' || (SELECT count(*) FROM evidence.observation_withdrawals
+            WHERE reason = '$nalezen_reden') + (SELECT count(*) FROM evidence.choice_withdrawals
+            WHERE reason = '$nalezen_reden')"
+nalezen_ingetrokken=$(sed -n 's/^TIJDELIJK INGETROKKEN //p' "$out")
+say "Omzet $nalezenlabel: $nalezen_ingetrokken documentwaarde(n) en keuze(s) van eerdere stappen tijdelijk ingetrokken"
 must nalezen_py lezen "$security_id" "$nalezenlabel"
 expect "ALLEEN EODHD"
 expect "EXTRA VRAAG netto_omzet $nalezenlabel"
 expect "DOCUMENTWAARDE IN BEVESTIGING"
 expect "STATUS bevestigd"
-if [ -n "$verborgen" ]; then
-    esef_terug
-    trap cleanup EXIT
-    db_sql "SELECT 'ESEF-OMZET VERBORGEN ' || count(*) FROM evidence.financial_observations
-            WHERE normalization_version >= 1000 AND $(esef_omzet)"
-    expect "ESEF-OMZET VERBORGEN 0"
-    must nalezen_py na "$security_id" "$nalezenlabel"
-    expect "status bevestigd"
-fi
+nalezen_terug
+trap cleanup EXIT
+db_sql "SELECT 'NOG VERBORGEN ' || (SELECT count(*) FROM evidence.financial_observations
+            WHERE normalization_version >= 1000 AND $(esef_omzet))
+        + (SELECT count(*) FROM evidence.observation_withdrawals WHERE reason = '$nalezen_reden')
+        + (SELECT count(*) FROM evidence.choice_withdrawals WHERE reason = '$nalezen_reden')"
+expect "NOG VERBORGEN 0"
+streng=streng
+[ "${nalezen_ingetrokken:-0}" = 0 ] || streng=los
+must nalezen_py na "$security_id" "$nalezenlabel" "$streng"
 say "Bevestiging voor Erwin (netto-omzet $nalezenlabel, documentwaarde uit Proef automatisch nalezen.txt, ‘bevestigd’): $origin/aandelen/$security_id#bevestiging"
 }
 

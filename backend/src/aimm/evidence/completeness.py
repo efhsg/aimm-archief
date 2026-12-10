@@ -561,8 +561,8 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     de periode met dezelfde soort, begin en einde, een stand aan het einde van een boekjaar;
     een ingetrokken waarneming telt niet mee. Een waarde zonder passende periode telt niet
     mee en staat in `uncoupled`. Gelijk is numeriek gelijk met dezelfde eenheid en valuta,
-    zonder afrondingsmarge; alleen een documentwaarde bevestigt een ESEF-, SEC- of
-    EODHD-waarde ook binnen 0,5% (`_confirms`), en die bronwaarde blijft tellen.
+    zonder afrondingsmarge; alleen een documentwaarde over een periode bevestigt een ESEF-,
+    SEC- of EODHD-waarde ook binnen 0,5% (`_confirms`), en die bronwaarde blijft tellen.
 
     Met een ESEF-waarde geldt esef-leidend-2 (zie de module); `checks` zijn de
     rekencontroles van de geselecteerde filings, gekoppeld op begin en einde, en
@@ -756,17 +756,24 @@ def _key(value: SourceValue) -> tuple[Decimal, str, str | None]:
 
 
 def _confirms(value: SourceValue, lead: SourceValue) -> bool:
-    """Of `value` de waarde van `lead` draagt: gelijk, of een documentwaarde die hooguit 0,5%
-    afwijkt van de waarde van een gestructureerde bron (ESEF, SEC of EODHD) met dezelfde
-    eenheid en valuta (bronregel esef-leidend-7, canonieke validatie)."""
-    if _key(value) == _key(lead):
-        return True
-    found, carried = value.observation, lead.observation
+    """Of `value` de waarde van `lead` draagt: gelijk, of bij een periodecombinatie een
+    documentwaarde die hooguit 0,5% afwijkt van de waarde van een gestructureerde bron (ESEF,
+    SEC of EODHD; bronregel esef-leidend-7, canonieke validatie). Een stand op een datum
+    vergelijkt exact."""
+    return _key(value) == _key(lead) or (
+        value.source == "document" and lead.source != "document" and _near(value, _key(lead))
+    )
+
+
+def _near(value: SourceValue, reference: tuple[Decimal, str, str | None]) -> bool:
+    """Hooguit 0,5% van `reference` met dezelfde eenheid en valuta, alleen bij een
+    periodecombinatie (geen stand op een datum)."""
+    amount, unit, currency = reference
+    found = value.observation
     return (
-        value.source == "document"
-        and lead.source != "document"
-        and (found.unit, found.currency) == (carried.unit, carried.currency)
-        and _within_tolerance(found.value, carried.value)
+        not is_stock(found.concept)
+        and (found.unit, found.currency) == (unit, currency)
+        and _within_tolerance(found.value, amount)
     )
 
 
@@ -1009,8 +1016,9 @@ def current_choices(
 def with_choices(
     result: ConfirmationResult, current: Mapping[CombinationKey, CurrentChoice]
 ) -> ConfirmationResult:
-    """De bevestiging naast de actuele keuzes: wijkt een bronwaarde nu af van de gekozen
-    waarde, dan is de combinatie een conflict. Een import verandert de keuze niet; een
+    """De bevestiging naast de actuele keuzes: wijkt een bronwaarde nu meer dan 0,5% af van
+    de gekozen waarde (bij een stand op een datum: wijkt zij af), dan is de combinatie een
+    conflict. Een import verandert de keuze niet; een
     vervallen keuze telt niet. Naast een ESEF-waarde is EODHD informatief: alleen ESEF en
     documentwaarden tellen voor die vergelijking."""
 
@@ -1025,7 +1033,8 @@ def with_choices(
             continue
         choice = found.choice
         chosen = (choice.value, choice.unit, choice.currency)
-        if all(_key(v) == chosen for v in _decisive(item)):
+        # Binnen 0,5% van de gekozen waarde geen conflict; de keuze telt (esef-leidend-7).
+        if all(_key(v) == chosen or _near(v, chosen) for v in _decisive(item)):
             confirmations.append(item)
             continue
         now = ", ".join(
