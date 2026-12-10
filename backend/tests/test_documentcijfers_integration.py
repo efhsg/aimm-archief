@@ -893,6 +893,24 @@ def test_documentketen_2b_een_notitiebron_houdt_het_verwijderen_van_haar_documen
     left = f"SELECT count(*) FROM evidence.citations WHERE document_id = '{document_id}'"  # noqa: S608 — testdata
     assert _scalar(test_database_url, left) == 0
 
+    # Faalgeval: een bron op een lege pagina van een deels leesbaar document krijgt geen
+    # (leeg) citaat; Notities meldt "citaat ontbreekt" en verwijderen wordt niet tegengehouden.
+    reader.script.append(_values(_sales()))
+    document_id = _upload(client, security_id, _TEXT + b"\nlege pagina")
+    _extract(runtime, security_id, document_id, ExtractedText("vast", "1", ("Omzet", " \n ")))
+    reference = {"type": "sourceReference", "attrs": {"documentId": document_id, "position": 2}}
+    content = {"type": "doc", "content": [{"type": "paragraph", "content": [reference]}]}
+    created = client.post(
+        f"/api/v1/securities/{security_id}/notes",
+        json={"title": "Leeg", "content": content},
+        headers=_HEADERS,
+    )
+    assert created.status_code == 201, created.text
+    left = f"SELECT count(*) FROM evidence.citations WHERE document_id = '{document_id}'"  # noqa: S608 — testdata
+    assert _scalar(test_database_url, left) == 0
+    assert _note_found(client, security_id, created.json()["id"]) is None
+    assert _use(client, security_id, document_id)["tegenhouders"] == []
+
 
 _PDF = b"%PDF-1.7\nsynthetisch jaarverslag\n%%EOF\n"
 

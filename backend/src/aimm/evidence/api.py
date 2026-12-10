@@ -1458,7 +1458,9 @@ def _cell_value(cell: FigureEvidenceCell, concept: str) -> Decimal:
 
 def _ran_at_text(document: Document) -> bool:
     """De laatste figure-run loopt nog, of liep toen de laatste ronde haar tekst vastlegde:
-    gestart vóór en niet geëindigd vóór dat moment (documentketen 2b)."""
+    zijn rondecontrole na die ronde gaf REREAD_REASON (documentketen 2b). Die run nam zijn
+    eindtijd onder de lock van de rondecontrole, dus na het vastleggen van de tekst; een
+    run die eindigde vóór een latere ronde houdt die niet tegen."""
     run, extraction = document.figures, document.extraction
     if run is None:
         return False
@@ -1467,8 +1469,9 @@ def _ran_at_text(document: Document) -> bool:
     committed = None if extraction is None else extraction.finished_at
     return (
         committed is not None
-        and run.started_at < committed
-        and (run.finished_at is None or run.finished_at >= committed)
+        and run.reason == REREAD_REASON
+        and run.finished_at is not None
+        and run.finished_at >= committed
     )
 
 
@@ -4387,7 +4390,7 @@ class Evidence:
         run_id: UUID,
         request: FigureRequest | None,
         reading: FigureReading,
-        now: datetime,
+        clock: Callable[[], datetime],
     ) -> FigureRun | None:
         """Leg de uitkomst van een run vast in de transactie van de aanroeper; None als
         intussen een nieuwere run startte of het document weg is: die run schrijft niets.
@@ -4410,12 +4413,18 @@ class Evidence:
         kiest, blijft bewaard en is daarmee vervallen (`current_choices`). Een identiek
         opnieuw geleverde waarneming blijft staan en telt daarna als gelezen onder de versie
         van deze run (`redeliver_figure`). Het document blijft exclusief vergrendeld tot de
-        commit, zodat runs na elkaar schrijven.
+        commit, zodat runs na elkaar schrijven. De eindtijd komt van `clock` na de rondecontrole,
+        onder haar lock (`_ran_at_text`).
         """
         document = self._store.lock_document(security_id, document_id, exclusive=True)
         running = None if document is None else self._store.open_figure_run(document_id, run_id)
         if document is None or running is None:
             return None
+        # De rondecontrole: de run las een andere uitleesronde dan nu geldt (documentketen
+        # 2b). De rij van de uitleesronde blijft vergrendeld tot de commit, zodat geen ronde
+        # ertussen afrondt; daarom komt de eindtijd pas hierna.
+        reread = running.text_run_id != self._store.lock_text_run(document_id)
+        now = clock()
         # Start en provider blijven zoals bij de start vastgelegd.
         base = replace(
             running,
@@ -4426,10 +4435,7 @@ class Evidence:
             items=reading.items,
         )
         reason = reading.reason
-        if running.text_run_id != self._store.lock_text_run(document_id):
-            # De run las een andere uitleesronde dan nu geldt (documentketen 2b). De rij van
-            # de uitleesronde blijft vergrendeld tot de commit, zodat geen ronde ertussen
-            # afrondt.
+        if reread:
             reason = REREAD_REASON
         if reason is None and request is None:
             reason = "geen vraag aan het model"
@@ -4789,8 +4795,12 @@ class Evidence:
         return self._cite_quietly(document_id, position, now)
 
     def _cite_quietly(self, document_id: UUID, position: int, now: datetime) -> UUID | None:
-        """Leg de tekst op deze plek vast als citaat; None zonder tekst. De aanroeper houdt de
-        documentlock."""
+        """Leg de tekst op deze plek vast als citaat; None als de pagina of passage zelf geen
+        tekst heeft (zoals `find_quote`: een lege tekst wordt nergens gevonden), dan is het een
+        melding "citaat ontbreekt". De aanroeper houdt de documentlock."""
+        here = self._store.passage_texts({(document_id, position)}).get((document_id, position))
+        if here is None or not squash(here):
+            return None
         citation = self._store.add_citation(uuid4(), document_id, position, now)
         return None if citation is None else citation.id
 

@@ -1131,7 +1131,7 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
                 reading = read_in_parts(request, lambda part: _read_figures(reader, part))
             with open_evidence() as evidence:
                 return evidence.record_figure_run(
-                    security.company_id, security_id, document_id, run_id, request, reading, clock()
+                    security.company_id, security_id, document_id, run_id, request, reading, clock
                 )
         except Exception as error:
             failure = FigureReading(
@@ -1142,7 +1142,7 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
                     company_id = securities.get_security(security_id).company_id
                 with open_evidence() as evidence:
                     return evidence.record_figure_run(
-                        company_id, security_id, document_id, run_id, None, failure, clock()
+                        company_id, security_id, document_id, run_id, None, failure, clock
                     )
             except Exception:
                 recovery.abandon(run_id)

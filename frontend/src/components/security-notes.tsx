@@ -39,7 +39,7 @@ function newest(notes: NoteSummary[]): NoteSummary | null {
 // bij elke (her)geladen inhoud, zodat de editor opnieuw begint.
 type Opened = {
   key: number; id: string | null; revision: number; savedTitle: string;
-  content: JSONContent; labels: SourceLabels;
+  content: JSONContent; labels: SourceLabels | null;
 };
 
 type SaveState =
@@ -326,15 +326,19 @@ export function SecurityNotes({ securityId, locked, onLocked, open = null, onRep
         : await updateNote(securityId, opened.id, { ...body, revision: opened.revision }, signal);
       setReload((value) => value + 1);
       if (keys.current !== key) return;
-      setOpened((current) => current && { ...current, id: saved.id, revision: saved.revision, savedTitle: saved.title });
+      // Tot de server de vindplaatsen na het opslaan bevestigt, staan de bronnen zonder link
+      // (labels null); 'Opgeslagen' verschijnt samen met die vindplaatsen of 'citaat
+      // ontbreekt'. Mislukt die opvraag, dan blijven ze zonder link tot het heropenen
+      // (documentketen 2b).
+      setOpened((current) => current && {
+        ...current, id: saved.id, revision: saved.revision, savedTitle: saved.title, labels: null,
+      });
       setDirty(edits.current !== at);
+      const labels = await getNote(securityId, saved.id, signal).then(
+        (note) => sourceLabels(note.sources), () => null);
+      if (keys.current !== key) return;
+      if (labels) setOpened((current) => current && current.id === saved.id ? { ...current, labels } : current);
       setSave({ status: "saved" });
-      // De vindplaats of 'citaat ontbreekt' van elke bron zoals de server die na het opslaan
-      // kent (documentketen 2b); lukt dat niet, dan blijven de labels staan.
-      getNote(securityId, saved.id, signal).then((note) => {
-        if (keys.current !== key) return;
-        setOpened((current) => current && current.id === note.id ? { ...current, labels: sourceLabels(note.sources) } : current);
-      }, () => undefined);
     } catch (error) {
       if (isUnauthorized(error)) { setSave({ status: "idle" }); lock.current(); return; }
       if (keys.current !== key) return;

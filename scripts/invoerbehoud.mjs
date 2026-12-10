@@ -13,8 +13,9 @@
 //    vóór het aanmaken. Inrichten stelt de identiteit vast en importeert de bijbehorende bronnen.
 // 5. Opnieuw uitlezen vanuit de open lezer (documentketen 2a): bewaarde tekst tijdens en na
 //    een mislukte poging, nieuwe tekst na een geslaagde ronde.
-// 6. Bronverwijzingen in een notitie (documentketen 2b): direct na het opslaan toont de editor
-//    per bron de vindplaats of 'citaat ontbreekt' zonder link, zoals de server die dan kent.
+// 6. Bronverwijzingen in een notitie (documentketen 2b): na het opslaan geen link tot de server
+//    de vindplaats bevestigt; 'Opgeslagen' verschijnt samen met de vindplaats of 'citaat
+//    ontbreekt'. Mislukt die opvraag, dan blijven de bronnen zonder link.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -1091,7 +1092,8 @@ async function listingChoice(page) {
 }
 
 // 6. Bronnen in een open notitie: voor het opslaan p. 2 en p. 5 als link; de server vindt na
-// het opslaan het eerste citaat op p. 3 en het tweede niet meer.
+// het opslaan het eerste citaat op p. 3 en het tweede niet meer. Het tweede opslaan krijgt bij
+// de opvraag een 503.
 async function noteSources(page) {
   const securityId = "77777777-7777-4777-8777-777777777777";
   const noteId = "88888888-8888-4888-8888-888888888888";
@@ -1099,6 +1101,8 @@ async function noteSources(page) {
   const path0 = `/api/v1/securities/${securityId}`;
   let revision = 1;
   let after = false;
+  const confirm = Promise.withResolvers();
+  let unavailable = false;
   const ref = (position) => ({ type: "sourceReference", attrs: { documentId, position } });
   const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Omzet " }, ref(2), { type: "text", text: " marge " }, ref(5)] }] };
   const source = (position, found) => ({
@@ -1118,6 +1122,8 @@ async function noteSources(page) {
       return route.fulfill({ json: [{ id: noteId, title: "Bronnen", revision, updated_at: now }] });
     }
     if (path === `${path0}/notes/${noteId}` && method === "GET") {
+      if (after) await confirm.promise;
+      if (unavailable) return route.fulfill({ status: 503, json: { detail: "Database niet beschikbaar" } });
       return route.fulfill({ json: { ...note(), sources: after ? [source(2, 3), source(5, null)] : [source(2, 2), source(5, 5)] } });
     }
     if (path === `${path0}/notes/${noteId}` && method === "PUT") {
@@ -1140,11 +1146,32 @@ async function noteSources(page) {
   await editor.getByText("marge").click();
   await page.keyboard.press("End");
   await page.keyboard.type(" bijgewerkt");
-  await region.getByRole("button", { name: "Opslaan" }).click();
+  const save = region.getByRole("button", { name: "Opslaan" });
+  const done = region.getByText("Opgeslagen", { exact: true });
+  await save.click();
+  // Opgeslagen, maar de vindplaats nog niet bevestigd: geen link en nog geen 'Opgeslagen'.
+  await expect.poll(() => revision, timeout).toBe(2);
+  await expect(editor.getByRole("link")).toHaveCount(0, timeout);
+  await expect(editor.getByText("jaar.pdf p. 2", { exact: true })).toBeVisible();
+  await expect(done).toHaveCount(0);
+  confirm.resolve();
   // Zonder de notitie opnieuw te openen: p. 3 als link, het tweede citaat zonder link.
-  await expect(editor.getByRole("link", { name: "jaar.pdf p. 3" })).toBeVisible(timeout);
-  await expect(editor.getByText("citaat ontbreekt", { exact: true })).toBeVisible(timeout);
+  await expect(done).toBeVisible(timeout);
+  await expect(editor.getByRole("link", { name: "jaar.pdf p. 3" })).toBeVisible();
+  await expect(editor.getByText("citaat ontbreekt", { exact: true })).toBeVisible();
   await expect(editor.getByRole("link")).toHaveCount(1);
+
+  // Faalgeval: de opvraag na het opslaan mislukt; de bronnen blijven zonder link.
+  unavailable = true;
+  await editor.getByText("marge").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" opnieuw");
+  await save.click();
+  await expect(done).toBeVisible(timeout);
+  expect(revision).toBe(3);
+  await expect(editor.getByRole("link")).toHaveCount(0);
+  await expect(editor.getByText("jaar.pdf p. 3", { exact: true })).toBeVisible();
+  await expect(editor.getByText("citaat ontbreekt", { exact: true })).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
@@ -1160,7 +1187,7 @@ try {
   await rereadText(page);
   console.log("GESLAAGD lezer: bewaarde tekst bij een mislukte poging, nieuwe tekst na een geslaagde ronde");
   await noteSources(page);
-  console.log("GESLAAGD notitiebronnen: vindplaats en 'citaat ontbreekt' direct na het opslaan");
+  console.log("GESLAAGD notitiebronnen: geen link tot de server de vindplaats na het opslaan bevestigt");
   await listingChoice(page);
   console.log("GESLAAGD nieuw aandeel en inrichten: beursfilter, gekozen notering, MIC, automatisch vaststellen en bronnen importeren");
 } catch (error) {

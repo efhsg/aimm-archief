@@ -37,20 +37,28 @@ export const NEW_NOTE: JSONContent = { type: "doc", content: [{ type: "paragraph
 // Een bronverwijzing: alleen document-ID en positie; het label komt bij het lezen van Evidence.
 // De link opent de lezer van het dossier in een nieuw tabblad; deze editor blijft staan.
 // Het label van een bron: wat de API bij het openen of na het opslaan gaf, anders het document
-// uit Bron invoegen. Nieuwe labels tekenen elke getoonde bron opnieuw (documentketen 2b).
+// uit Bron invoegen. Nieuwe labels tekenen elke getoonde bron opnieuw. Zonder labels (null) heeft
+// de server de vindplaatsen na het opslaan nog niet bevestigd: dan de laatste labels als tekst,
+// zonder link (documentketen 2b).
 class SourceRegistry {
   private documents: SourceDocument[] = [];
   private readonly views = new Set<() => void>();
+  private labels: SourceLabels;
+  confirmed: boolean;
 
-  constructor(private labels: SourceLabels) {}
+  constructor(labels: SourceLabels | null) {
+    this.labels = labels ?? new Map();
+    this.confirmed = labels !== null;
+  }
 
   update(documents: SourceDocument[]) {
     this.documents = documents;
   }
 
-  setLabels(labels: SourceLabels) {
-    if (labels === this.labels) return;
-    this.labels = labels;
+  setLabels(labels: SourceLabels | null) {
+    if (labels === this.labels || (labels === null && !this.confirmed)) return;
+    this.confirmed = labels !== null;
+    this.labels = labels ?? this.labels;
     for (const render of this.views) render();
   }
 
@@ -103,7 +111,7 @@ function sourceReference(securityId: string, registry: SourceRegistry) {
           const position = label?.found ?? Number(node.attrs.position);
           dom.className = "source-reference";
           dom.replaceChildren();
-          if (label && (!label.available || label.found === null)) {
+          if (!registry.confirmed || (label && (!label.available || label.found === null))) {
             dom.textContent = labelText(label, position);
             dom.classList.add("unavailable");
             return;
@@ -203,7 +211,7 @@ const EDITOR_PROPS = { attributes: { "aria-label": "Notitie", class: "note-conte
 // Eén editor per geopende notitie: de ouder geeft een nieuwe `key` bij een andere notitie of
 // een geladen nieuwe versie. `onChange` krijgt bij elke wijziging de actuele inhoud.
 export function NoteEditor({ securityId, content, labels, documents, onChange }: {
-  securityId: string; content: JSONContent; labels: SourceLabels; documents: SourceDocument[];
+  securityId: string; content: JSONContent; labels: SourceLabels | null; documents: SourceDocument[];
   onChange: (content: JSONContent) => void;
 }) {
   const [registry] = useState(() => new SourceRegistry(labels));
