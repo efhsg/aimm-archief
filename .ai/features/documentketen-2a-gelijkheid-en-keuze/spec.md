@@ -57,7 +57,8 @@ Wie de vindplaats van een documentwaarde zoekt, vindt één plek die de laatste 
 
 - Geen UPDATE of DELETE op waarnemingen; oude snapshots houden inhoud en vingerafdruk.
 - Alleen de laatst gestarte uitleesronde schrijft, zoals nu. Geen HTTP of LLM binnen een open transactie.
-- Het scherm verandert niet.
+- Het scherm verandert niet, behalve dat de leesweergave de bewaarde tekst ook tijdens en na een mislukte poging
+  toont, zodat links blijven werken.
 
 ## Acceptatietest eigenaar
 
