@@ -37,7 +37,8 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
      `return_kind` `cashflow_expected`, vóór kosten en belasting. Het label noemt de vergelijking met de scenario-IRR **beperkt
      vergelijkbaar** ([MVP A.8](../../../project/aimm_mvp.md)).
 
-   Open met reden blijft: een onderdeel zonder bronwaarde; dividend of kasbasis zonder bewezen beschikbaarheid
+   Open met reden blijft in wat AIMM vult (een agentwaarde volgt de bestaande toetsen): een onderdeel zonder
+   bronwaarde; dividend of kasbasis zonder bewezen beschikbaarheid
    uiterlijk op de koersdatum van P0; een kasbasis zonder classificatie (zoals bij EODHD); een indexrij met peildatum
    na P0 of een rekenvaluta die afwijkt van de noteringsvaluta; bruto-inkoop en uitgifte zolang het snapshot alleen
    netto-inkoop draagt.
