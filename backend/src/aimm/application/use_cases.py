@@ -12,7 +12,7 @@ de notering (`SourceListings`); Evidence leest zelf de waarden en leidt de beves
 
 import logging
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
@@ -1915,7 +1915,7 @@ def analyse_run(  # noqa: PLR0913 — effect, snapshot en herkomst blijven expli
     ouder_id: UUID | None = None,
     eerste_analyse_id: UUID | None = None,
 ) -> RunMade:
-    """Lees identiteit en snapshot en bewaar de run in één transactie."""
+    """Lees identiteit en snapshot en bewaar de run via `maak_run` in één transactie."""
     with open_dossier() as dossier:
         ouder = None if ouder_id is None else dossier.analytics.toon(ouder_id)
         if ouder is not None:
@@ -1925,10 +1925,40 @@ def analyse_run(  # noqa: PLR0913 — effect, snapshot en herkomst blijven expli
             raise ValueError("Een run vereist een effect en snapshot")
         security = dossier.securities.get_security(effect_id)
         bron = dossier.evidence.snapshot(security.company_id, snapshot_id)
-        invoer = snapshot_invoer(dossier, bron)
-        return dossier.analytics.maak(
-            security.id, invoer, aannames, ouder, eerste_analyse_id=eerste_analyse_id
+        return maak_run(
+            dossier, security, bron, ouder, aannames, eerste_analyse_id=eerste_analyse_id
         )
+
+
+def maak_run(  # noqa: PLR0913 — de aanvraag blijft expliciet
+    dossier: Dossier,
+    security: Security,
+    bron: Snapshot,
+    ouder: Run | None,
+    aannames: AnalyseDocument | None = None,
+    *,
+    eerste_analyse_id: UUID | None = None,
+    kansen: Mapping[str, Decimal] | None = None,
+    normen: Mapping[str, Decimal | None] | None = None,
+    reden: str | None = None,
+) -> RunMade:
+    """De ene route naar een run, voor CLI, Eerste analyse en het Analyse-formulier: toets de
+    slotkoers, lees het snapshot als invoer en laat Analytics de run bewaren. Zonder aannames
+    is de run de snapshotvariant van `ouder`, met eventueel eigen kansen, normen en reden.
+    Een weigering is een ValueError en slaat niets op; de aanroeper houdt de transactie."""
+    weigering = slotkoersweigering(dossier, security, bron)
+    if weigering is not None:
+        raise ValueError(weigering)
+    invoer = snapshot_invoer(dossier, bron)
+    if aannames is None:
+        if ouder is None:
+            raise ValueError("Een variant vereist een ouderrun")
+        return dossier.analytics.nieuwe_analyse(
+            security.id, invoer, ouder, kansen=kansen, normen=normen, reden=reden
+        )
+    return dossier.analytics.maak(
+        security.id, invoer, aannames, ouder, eerste_analyse_id=eerste_analyse_id
+    )
 
 
 WISSELKOERS_ONTBREEKT = "Wisselkoers ontbreekt. Importeer Marktgegevens en maak een nieuw snapshot."

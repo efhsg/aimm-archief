@@ -281,6 +281,12 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
         respons = post(ouder, snapshot)
         assert respons.status_code == 422, respons.text
         assert respons.json()["detail"].startswith(reden), respons.text
+    # Spec 01: de route van CLI en Eerste analyse kent dezelfde slotkoerscontrole.
+    for snapshot in (*weigeringen.values(), onherleidbaar, zusterkoers):
+        with pytest.raises(ValueError, match=r"^slotkoers: "):
+            use_cases.analyse_run(
+                runtime.dossier, _aannames("2026-11-21"), effect_id=effect, snapshot_id=snapshot
+            )
     assert _runs(url) == aantal
 
     # Precies factor 2 slaagt; herhaling geeft dezelfde run.

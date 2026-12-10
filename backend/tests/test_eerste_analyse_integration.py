@@ -5,6 +5,7 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 from typing import cast
 from unittest.mock import patch
@@ -39,7 +40,13 @@ from aimm.application.config import Settings
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import is_market_concept
-from aimm.evidence.contracts import HeadlessReading, ObservationInput, Snapshot, SourceListings
+from aimm.evidence.contracts import (
+    HeadlessReading,
+    ImportTarget,
+    ObservationInput,
+    Snapshot,
+    SourceListings,
+)
 from aimm.securities.contracts import CreateSecurity, ProviderIdentifierInput
 
 __all__ = ("app_runtime",)
@@ -103,12 +110,26 @@ def voorbereid(
     _calendar(runtime, effect, lei)
     listings = SourceListings(security.listings[0].id, None, "EUR")
     snapshot = replace(bron(), company_id=company)
+    # De slotkoers op de peildatum wijst naar een EODHD-levering van deze notering
+    # (`slotkoersweigering`); een levering zonder koersen laat de rest van de invoer gelijk.
+    levering = uuid4()
     snapshot = replace(
         snapshot,
         values=tuple(
             replace(
                 v,
-                sources=tuple(replace(b, source="eodhd", origin=str(uuid4())) for b in v.sources),
+                sources=tuple(
+                    replace(
+                        b,
+                        source="eodhd",
+                        origin=str(
+                            levering
+                            if v.concept == "slotkoers" and v.on_date == snapshot.reference_date
+                            else uuid4()
+                        ),
+                    )
+                    for b in v.sources
+                ),
             )
             for v in snapshot.values
         ),
@@ -117,7 +138,17 @@ def voorbereid(
     engine = create_engine(url)
     try:
         with Session(engine) as session, session.begin():
-            snapshot = PostgresEvidenceStore(session).add_snapshot(snapshot).snapshot
+            opslag = PostgresEvidenceStore(session)
+            opslag.add_delivery(
+                levering,
+                ImportTarget(security.listings[0].id, security.symbol + ".AS", "EUR"),
+                "eod",
+                provider="eodhd",
+                content_hash=sha256(levering.bytes).hexdigest(),
+                payload_json="[]",
+                fetched_at=datetime.now().astimezone(),
+            )
+            snapshot = opslag.add_snapshot(snapshot).snapshot
     finally:
         engine.dispose()
     # Het bestaande scenario heeft volledige lokale marktdekking, ook buiten het
@@ -401,14 +432,18 @@ def test_opslagfout_rolt_run_terug(app_runtime: Runtime, test_database_url: str)
     path = f"/api/v1/securities/{effect}/eerste-analyse"
 
     origineel = PostgresEersteAnalyses.bewaar
+    gefaald: list[UUID] = []
 
     def faal(self: PostgresEersteAnalyses, opdracht: EersteAnalyseOpdracht) -> None:
         if opdracht.status == "gereed":
+            gefaald.append(opdracht.id)
             raise RuntimeError("Opslagfout")
         origineel(self, opdracht)
 
     with patch.object(PostgresEersteAnalyses, "bewaar", faal):
         assert client.post(path, headers=_HEADERS).status_code == 202
+    # De run bestond al toen de opslag van de gereed-status faalde.
+    assert gefaald
     assert client.get(path, headers=_HEADERS).json()["opdracht"]["status"] == "mislukt"
     with app_runtime.dossier() as dossier:
         assert dossier.analytics.voor_effect(effect) == ()

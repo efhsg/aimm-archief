@@ -16,6 +16,7 @@ from legacy_advies_fixture import vooraf_vullen, vooraf_vullen_cli
 from legacy_run_fixture import versie9
 from sqlalchemy.exc import ProgrammingError
 from test_analytics import JAAR, _invoer, _met_verkoop, _verkoop
+from test_evidence_integration import FakeEodhd
 from test_keuze_snapshot_integration import (
     _NOW,
     client,
@@ -23,7 +24,15 @@ from test_keuze_snapshot_integration import (
 )
 from test_security_delete_integration import _execute
 from test_security_identity import ASML
-from test_waarneming_integration import _HEADERS, _app_url, _cli, _client, _scalar, _security
+from test_waarneming_integration import (
+    _HEADERS,
+    _app_url,
+    _calendar,
+    _cli,
+    _client,
+    _scalar,
+    _security,
+)
 
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
 from aimm.analytics.run_contracts import Document, Json
@@ -32,7 +41,9 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.equity_intelligence.contracts import AanbevelingInput
+from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.contracts import Snapshot
+from aimm.securities.contracts import ProviderIdentifierInput
 
 __all__ = ("client", "runtime")
 
@@ -65,6 +76,30 @@ def _aannames() -> Document:
 
 
 def _snapshot(runtime: Runtime, effect: UUID, dag: date = date(2026, 11, 3)) -> Snapshot:
+    """Een snapshot met een slotkoers op de peildatum uit een EODHD-levering van dit effect,
+    in de rekenvaluta uit ESEF, zoals elke run die vraagt (`slotkoersweigering`)."""
+    security = use_cases.get_security(runtime.securities, effect)
+    _calendar(runtime, effect, ("724500" + (security.isin or "")).ljust(20, "0"))
+    listing = security.listings[0]
+    if not any(i.provider == "eodhd" for i in listing.provider_identifiers):
+        with runtime.securities() as securities:
+            securities.add_provider_identifier(
+                effect,
+                listing.id,
+                ProviderIdentifierInput("eodhd", security.symbol + ".AS", date(2020, 1, 1)),
+            )
+    fake = FakeEodhd()
+    fake.answers["eod"] = (200, f'[{{"date":"{dag}","close":"50","volume":1}}]'.encode())
+    use_cases.import_eodhd(
+        runtime.securities,
+        runtime.evidence,
+        runtime.import_lock,
+        EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake),
+        security_id=effect,
+        dataset="eod",
+        force=True,
+        now=_NOW,
+    )
     return use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, dag, _NOW).snapshot
 
 
