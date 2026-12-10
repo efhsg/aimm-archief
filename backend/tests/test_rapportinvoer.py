@@ -59,7 +59,10 @@ def waarde(  # noqa: PLR0913 — begrip, bedrag en vindplaats van één proefwaa
 
 
 def ahold(
-    *, beschikbaar: date | None = date(2026, 3, 1), lease: str = ESEF_LEASE
+    *,
+    beschikbaar: date | None = date(2026, 3, 1),
+    lease: str = ESEF_LEASE,
+    lease_beschikbaar: date | None = date(2026, 3, 1),
 ) -> SnapshotInvoer:
     """€ 1,070 mrd betaald dividend over 2025, 881 mln aandelen bij P0 en een afwijkende
     jaarultimostand (900 mln); P0 € 35,99."""
@@ -78,7 +81,7 @@ def ahold(
             ),
             waarde("betaald_dividend", "1070000000", beschikbaar=beschikbaar),
             waarde("aandelen_uitstaand", "900000000", periode=None, datum=EINDE),
-            waarde("leasebetalingen", "1944000000", pad=lease),
+            waarde("leasebetalingen", "1944000000", pad=lease, beschikbaar=lease_beschikbaar),
         ),
     )
 
@@ -154,13 +157,16 @@ def test_aimm_vult_weggelaten_velden_en_laat_agentwaarden_staan() -> None:
     agent: Document = {**basis(), "uitkeringen": {"dividend": {"bedrag": 1}}}
     assert "uitkeringen" not in aanvulling(agent, snapshot)
 
-    # Zonder classificatie (EODHD) blijft de kasbasis open; bij een andere rekenvaluta de
-    # indexrij.
+    # Zonder classificatie (EODHD) of zonder bewijs uiterlijk op de koersdatum van P0
+    # (27 november) blijft de kasbasis open.
     assert "historische_kasbasis" not in aanvulling(basis(), ahold(lease=EODHD_LEASE))
+    laat = ahold(lease_beschikbaar=date(2026, 12, 1))
+    assert "historische_kasbasis" not in aanvulling(basis(), laat)
+    # Een GBP-notering met P0 omgerekend naar de rekenvaluta: de indexrij blijft open.
     andere = replace(
         snapshot,
         waarden=tuple(
-            replace(v, herkomst={**v.herkomst, "koersvaluta": "USD"})
+            replace(v, herkomst={**v.herkomst, "omrekening": {"koersvaluta": "GBP"}})
             if v.begrip == "slotkoers"
             else v
             for v in snapshot.waarden
@@ -186,3 +192,36 @@ def test_aanvraag_gelijk_aan_run_zonder_aanvulling_geeft_een_nieuwe_run() -> Non
     ).hexdigest()
     assert nieuw.invoerhash != oud
     assert {"uitkeringen", "alternatieven", "historische_kasbasis"} <= set(nieuw.aannames)
+
+
+def test_nieuwe_analyse_vult_uit_het_eigen_snapshot() -> None:
+    """Een run op een ander snapshot erft geen aanvulling van de ouder: het dividend deelt
+    door de aandelen bij P0 van het eigen snapshot (890 mln) en verwijst daarnaar."""
+    store = MagicMock(spec=RunStore)
+    store.profiel.return_value = PROFIEL
+    store.add.side_effect = lambda gemaakt: RunMade(gemaakt, True)
+    runs = Runs(store)
+    invoer = basis()
+    cast(Document, invoer["opening"])["aandelen"] = {
+        "snapshot": "aandelen_uitstaand",
+        "datum": P.isoformat(),
+    }
+    ouder = runs.maak(uuid4(), ahold(), invoer, None).run
+    eerder = ahold()
+    nieuw = replace(
+        eerder,
+        id=uuid4(),
+        waarden=tuple(
+            replace(v, waarde=D(890000000))
+            if v.begrip == "aandelen_uitstaand" and v.periode is None and v.datum == P
+            else v
+            for v in eerder.waarden
+        ),
+    )
+    variant = runs.nieuwe_analyse(ouder.effect_id, nieuw, ouder).run
+    dividend = cast(Document, cast(Document, variant.aannames["uitkeringen"])["dividend"])
+    assert dividend["bedrag"] == D(1070000000) / D(890000000)
+    assert abs(cast(Decimal, dividend["bedrag"]) / D("1.2022") - 1) <= D(".005")
+    bron = cast(Document, cast(Document, variant.opgeloste_invoer["aanvullend"])["uitkeringen"])
+    assert cast(Document, bron["dividend"])["bedrag"] == dividend["bedrag"]
+    assert variant.snapshot_id == nieuw.id != ouder.snapshot_id

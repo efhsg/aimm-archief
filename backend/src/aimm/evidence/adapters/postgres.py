@@ -1645,16 +1645,19 @@ class PostgresEvidenceStore:
         ).one_or_none()
         return None if row is None else (_to_document(row), row.storage_ref)
 
-    def document_dates(self, document_ids: set[UUID]) -> dict[UUID, tuple[datetime, date | None]]:
-        if not document_ids:
+    def document_dates(self, ids: set[UUID]) -> dict[UUID, tuple[datetime, date | None]]:
+        if not ids:
             return {}
         rows = self._session.execute(
             text(
-                "SELECT d.id, d.added_at, (SELECT min(o.published_on) "
+                "SELECT k.id, d.added_at, (SELECT min(o.published_on) "
                 "FROM evidence.document_origins o WHERE o.document_id = d.id) AS published_on "
-                "FROM evidence.documents d WHERE d.id = ANY(:ids)"
+                "FROM (SELECT d.id AS id, d.id AS document_id FROM evidence.documents d "
+                "WHERE d.id = ANY(:ids) UNION SELECT m.id, m.document_id "
+                "FROM evidence.manual_observations m WHERE m.id = ANY(:ids)) k "
+                "JOIN evidence.documents d ON d.id = k.document_id"
             ),
-            {"ids": list(document_ids)},
+            {"ids": list(ids)},
         )
         return {row.id: (row.added_at, row.published_on) for row in rows}
 

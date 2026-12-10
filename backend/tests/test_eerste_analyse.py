@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, localcontext
 from itertools import pairwise
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -47,7 +47,8 @@ from aimm.evidence.contracts import (
     SnapshotSource,
     SnapshotValue,
 )
-from aimm.report import render
+from aimm.report import canvas, render
+from aimm.report.cover import Pen
 
 P = date(2026, 11, 28)
 DRAGENDE_REDEN = (
@@ -1612,7 +1613,7 @@ def test_geldig_financieringstekort_blijft_zichtbaar() -> None:
     assert jaar["dividendvloer"] == {"waarde": "7", "reden": "Expliciet uitkeringsbeleid."}
 
 
-def test_kern_vult_rapportinvoer_tot_in_het_rapport() -> None:
+def test_kern_vult_rapportinvoer_tot_in_het_rapport(monkeypatch: pytest.MonkeyPatch) -> None:
     """Spec 34: de agent laat dividend, kasbasis en alternatieven weg; AIMM vult ze uit het
     snapshot en het rapport noemt hun snapshotwaarden, niet het aannamebestand."""
     env, data = rapportproef(alleen_netto=False)
@@ -1653,3 +1654,32 @@ def test_kern_vult_rapportinvoer_tot_in_het_rapport() -> None:
     assert INDEXLABEL in str(rapport)
     analist = " ".join(str(r["title"]) for r in bronnen.values() if r["kind"] == "analist")
     assert not any(w in analist for w in ("betaald_dividend", "leasebetalingen", "index"))
+
+    # P. 1 toont het dividendrendement op twee decimalen: bij Ahold € 1,070 mrd / 881 mln
+    # aandelen / € 35,99 = 3,37%, niet 3,4%. P. 5 toont de indexrij met 'beperkt
+    # vergelijkbaar', route, bronnen en peildatum, zonder afkapping.
+    rapport["cover"]["payout"]["dividend"] = 1070000000 / 881000000 / 35.99
+    getekend: list[str] = []
+    passen = canvas.fit_paragraph
+
+    def opnemen(paragraaf: Any, *a: Any, **k: Any) -> tuple[Any, float]:
+        uitkomst = passen(paragraaf, *a, **k)
+        getekend.append(uitkomst[0].getPlainText())
+        return uitkomst
+
+    omslag: list[str] = []
+    omslagtekst = Pen.text
+
+    def omslag_opnemen(self: Pen, content: Any, *a: Any, **k: Any) -> float:
+        omslag.append(str(content))
+        return omslagtekst(self, content, *a, **k)
+
+    monkeypatch.setattr(canvas, "fit_paragraph", opnemen)
+    monkeypatch.setattr(Pen, "text", omslag_opnemen)
+    render(rapport)
+    monkeypatch.undo()
+    assert any("dividendrendement +3,37%" in t for t in omslag), omslag
+    index = next(t for t in getekend if INDEXLABEL in t)
+    assert "impliciet indexrendement [" in index and "peildatum 10 mrt 2026" in index
+    assert any(t.startswith("beperkt vergelijkbaar [") for t in getekend)
+    assert not any("…" in t for t in getekend if "beperkt" in t or "peildatum" in t)

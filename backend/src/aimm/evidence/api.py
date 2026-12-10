@@ -536,8 +536,9 @@ class _EvidenceStore(Protocol):
         """Het document met zijn opslagverwijzing, alleen als het bij dit aandeel hoort."""
         ...
 
-    def document_dates(self, document_ids: set[UUID]) -> dict[UUID, tuple[datetime, date | None]]:
-        """Per document de toevoegtijd en de vroegste `published_on` van zijn herkomst."""
+    def document_dates(self, ids: set[UUID]) -> dict[UUID, tuple[datetime, date | None]]:
+        """Per document- of waarnemings-ID de toevoegtijd en de vroegste `published_on` van
+        het document."""
         ...
 
     def set_document_source(
@@ -3714,15 +3715,11 @@ class Evidence:
             )
         }
         filed: dict[str, dict[str, date]] = {}
+        sleutels = {_document_key(s) for v in values for s in v.sources if s.source == "document"}
         documents = {
             document_id: published or added.astimezone(LOKALE_ZONE).date()
             for document_id, (added, published) in self._store.document_dates(
-                {
-                    s.document_id
-                    for v in values
-                    for s in v.sources
-                    if s.source == "document" and s.document_id is not None
-                }
+                {k for k in sleutels if k is not None}
             ).items()
         }
 
@@ -3730,7 +3727,8 @@ class Evidence:
             if source.source == "esef":
                 return esef.get(source.origin)
             if source.source == "document":
-                return None if source.document_id is None else documents.get(source.document_id)
+                sleutel = _document_key(source)
+                return None if sleutel is None else documents.get(sleutel)
             if source.source != "sec":
                 return None
             if source.origin not in filed:
@@ -5120,3 +5118,14 @@ def _last_success(records: Iterable[ReportImport], source_id: str) -> ReportImpo
         if record.report.source_id == source_id and record.outcome != "failed":
             last = record
     return last
+
+
+def _document_key(source: SnapshotSource) -> UUID | None:
+    """Het document van een documentbron, of de waarneming die ernaar verwijst: een gekozen
+    documentcijfer bewaart alleen het waarnemings-ID als oorsprong (spec 34)."""
+    if source.document_id is not None:
+        return source.document_id
+    try:
+        return UUID(source.origin)
+    except ValueError:
+        return None

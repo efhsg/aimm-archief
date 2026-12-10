@@ -745,7 +745,7 @@ def _payout(r: Data, p: Pen) -> None:
         dividend = r.get("dividend")
         betaald = r.get("dividend_paid_label")
         if dividend is not None or betaald:
-            label = "dividendrendement " + _one_decimal(dividend) if dividend is not None else ""
+            label = "dividendrendement " + _two_decimals(dividend) if dividend is not None else ""
             if betaald:
                 label += (" · " if label else "") + "dividend betaald " + betaald
                 label += " over " + r["dividend_paid_period"]
@@ -776,7 +776,7 @@ def _payout(r: Data, p: Pen) -> None:
     parts = [
         (
             "dividend "
-            + (_one_decimal(dividend) if dividend is not None else str(r["dividend_reason"]))
+            + (_two_decimals(dividend) if dividend is not None else str(r["dividend_reason"]))
             + (
                 " · betaald " + r["dividend_paid_label"] + " over " + r["dividend_paid_period"]
                 if r.get("dividend_paid_label")
@@ -802,6 +802,12 @@ def _payout(r: Data, p: Pen) -> None:
         label, color = parts[1]
         p.box(left, 660, 10, 10, color, 2)
         p.text(label, left + 14, 658, 356, MIN_SIZE, color=TEXT2, maxh=70)
+
+
+def _two_decimals(value: float) -> str:
+    """Het dividendrendement met twee decimalen (spec 34: 3,37% bij Ahold, niet 3,4%)."""
+    tekst = f"{value * 100:+.2f}".replace(".", ",").replace("-", "\N{MINUS SIGN}")
+    return tekst + "%"
 
 
 def _one_decimal(value: float) -> str:

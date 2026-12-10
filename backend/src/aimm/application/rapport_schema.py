@@ -2371,6 +2371,13 @@ def _ticks(laag: float, hoog: float) -> list[float]:
     ]
 
 
+_INDEXROUTE = {
+    "impliciet_indexrendement": "impliciet indexrendement",
+    "risicovrije_rente": "risicovrije rente",
+    "erp": "aandelenrisicopremie",
+}
+
+
 def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
     rijen: list[Any] = []
     notities: list[str] = []
@@ -2420,6 +2427,24 @@ def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
             else ctx.bronnen.analist(gegevens.get("source_refs"), volledig=True)
         )
         basis = " ".join(f"[{n}]" for n in refs)
+        indexrij = gegevens.get("role") == "index" and "snapshotwaarden" in gegevens
+        if indexrij:
+            # Spec 34: de rij is smal; label, route en peildatum staan voluit in het onderschrift.
+            route = " + ".join(
+                _INDEXROUTE.get(str(_object(v, "snapshotwaarden[]").get("snapshot")), "?")
+                for v in _lijst(gegevens["snapshotwaarden"], "snapshotwaarden")
+            )
+            dag = gegevens.get("as_of")
+            notities.append(
+                f"{label}: {route} {basis}"
+                + (
+                    f", peildatum {datum_kort(date.fromisoformat(dag))}"
+                    if isinstance(dag, str)
+                    else ""
+                )
+                + "."
+            )
+            label = "Index"
         if gegevens.get("status") != "bruikbaar":
             rijen.append(
                 {
@@ -2464,12 +2489,16 @@ def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
                 {
                     "provenance": "F",
                     "label": label,
-                    "basis_label": {
-                        "capm_required": "Vereist rendement",
-                        "ytm": "Rendement tot aflossing",
-                        "cashflow_expected": "Verwacht kasrendement",
-                        "scenario_irr": "Scenariorendement",
-                    }.get(str(gegevens.get("return_kind")), str(gegevens.get("return_kind")))
+                    "basis_label": (
+                        "beperkt vergelijkbaar"
+                        if indexrij
+                        else {
+                            "capm_required": "Vereist rendement",
+                            "ytm": "Rendement tot aflossing",
+                            "cashflow_expected": "Verwacht kasrendement",
+                            "scenario_irr": "Scenariorendement",
+                        }.get(str(gegevens.get("return_kind")), str(gegevens.get("return_kind")))
+                    )
                     + f" {basis}",
                     "kind": "capm_required"
                     if gegevens.get("return_kind") == "capm_required"

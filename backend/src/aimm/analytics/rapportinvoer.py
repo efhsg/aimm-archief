@@ -80,9 +80,18 @@ def dividend(snapshot: SnapshotInvoer) -> Document | None:
     }
 
 
+def _slotkoers(snapshot: SnapshotInvoer) -> SnapshotGetal | None:
+    leest("slotkoers", "peildatum")
+    koers = snapshot.zoek("slotkoers", datum=str(snapshot.peildatum))
+    return koers[0] if len(koers) == 1 else None
+
+
 def kasbasis(snapshot: SnapshotInvoer) -> Document:
     """Per boekjaar: leasebetalingen buiten CFO als hun bron de financieringsclassificatie
-    draagt, met die vindplaats. Zonder classificatie (zoals bij EODHD) blijft het jaar open."""
+    draagt, met die vindplaats, en bewezen beschikbaar is uiterlijk op de koersdatum van P0.
+    Zonder classificatie (zoals bij EODHD) of tijdig bewijs blijft het jaar open."""
+    koers = _slotkoers(snapshot)
+    koersdatum = None if koers is None else str(koers.handelsdatum or koers.datum)
     uitkomst: Document = {}
     for post in _boekjaren(snapshot, "leasebetalingen"):
         bron = next(
@@ -90,6 +99,9 @@ def kasbasis(snapshot: SnapshotInvoer) -> Document:
                 b
                 for b in _bronnen(post)
                 if any(tag in str(b.get("vindplaats")) for tag in FINANCIERINGSTAGS)
+                and isinstance(dag := b.get("beschikbaar"), str)
+                and koersdatum is not None
+                and dag <= koersdatum
             ),
             None,
         )
@@ -105,12 +117,13 @@ def kasbasis(snapshot: SnapshotInvoer) -> Document:
 def indexrij(snapshot: SnapshotInvoer, horizon: Json) -> Document | None:
     """Beleggersvaluta en de rij uit `markt.indexrendement`, met de route van het snapshot;
     None als de marktinvoer ontbreekt of de rekenvaluta afwijkt van de noteringsvaluta."""
-    leest("slotkoers", "peildatum")
-    koers = snapshot.zoek("slotkoers", datum=str(snapshot.peildatum))
-    if len(koers) != 1:
+    koers = _slotkoers(snapshot)
+    if koers is None:
         return None
-    rekenvaluta = koers[0].herkomst.get("valuta")
-    noteringsvaluta = koers[0].herkomst.get("koersvaluta") or rekenvaluta
+    rekenvaluta = koers.herkomst.get("valuta")
+    # Een omgerekende P0 bewaart de noteringsvaluta in `omrekening.koersvaluta`.
+    omrekening = koers.herkomst.get("omrekening")
+    noteringsvaluta = omrekening.get("koersvaluta") if isinstance(omrekening, dict) else rekenvaluta
     if not isinstance(noteringsvaluta, str) or noteringsvaluta != rekenvaluta:
         return None
     try:
@@ -167,13 +180,28 @@ def aanvulling(aannames: Document, snapshot: SnapshotInvoer) -> Document:
     return extra
 
 
-def van_ouder(ouder: Document, aannames: Document) -> Document:
-    """Een variant die een door AIMM gevuld veld van haar ouder weglaat, erft dat veld; een
-    agentwaarde of een veld van een oudere run erft niet."""
-    return {
-        veld: waarde
-        for veld, waarde in ouder.items()
-        if veld in ("uitkeringen", "historische_kasbasis", "alternatieven")
-        and veld not in aannames
-        and "snapshotwaarden" in str(waarde)
-    }
+def aangevuld(aannames: Document) -> list[str]:
+    """De paden in `aannames` die AIMM uit een snapshot vulde: ze dragen `snapshotwaarden`."""
+    uitkeringen = aannames.get("uitkeringen")
+    velden: list[tuple[str, Json]] = [
+        ("historische_kasbasis", aannames.get("historische_kasbasis")),
+        ("alternatieven", aannames.get("alternatieven")),
+        (
+            "uitkeringen.dividend",
+            uitkeringen.get("dividend") if isinstance(uitkeringen, dict) else None,
+        ),
+    ]
+    return [pad for pad, waarde in velden if "snapshotwaarden" in str(waarde)]
+
+
+def zonder_aanvulling(aannames: Document) -> Document:
+    """De aannames zonder wat AIMM uit een (ander) snapshot vulde."""
+    zonder = dict(aannames)
+    for pad in aangevuld(aannames):
+        if pad == "uitkeringen.dividend":
+            zonder["uitkeringen"] = {
+                k: v for k, v in cast(Document, aannames["uitkeringen"]).items() if k != "dividend"
+            }
+        else:
+            zonder.pop(pad)
+    return zonder
