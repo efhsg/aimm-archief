@@ -20,7 +20,9 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
    documenten; EODHD blijft zonder bewijs leeg. Beschikbaarheid staat los van de bronpeildatum `on_date`. Oudere
    snapshots blijven zoals ze zijn.
 2. **Rapportinvoer uit de kern.** AIMM vult weggelaten velden in `aannames` vóór de invoerhash, zodat de aanvulling
-   meetelt in de identiteit van de run. Agentwaarden en expliciet lege velden blijven staan. Een gevuld veld
+   meetelt in de identiteit van de run. Agentwaarden en expliciet lege velden blijven staan; expliciet leeg is het
+   veld zelf met een lege waarde (`"dividend": null`, `"historische_kasbasis": {}`), een `uitkeringen` zonder
+   `dividend` laat dat veld weg. Een gevuld veld
    verwijst naar de snapshotwaarden waaruit het komt; het rapport noemt die via de bestaande `Bronnen.snapshotwaarde`
    met hun ESEF-, SEC-, EODHD- of documentherkomst, niet als analistinvoer.
    - `uitkeringen.dividend`: betaald dividend / beurswaarde bij P0, als bedrag per aandeel (`betaald_dividend` van
