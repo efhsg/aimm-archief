@@ -244,7 +244,7 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
     )
     assert automatic.status_code == 422 and "de SEC-waarde telt automatisch" in automatic.text
 
-    for amount, expected in ((345_000_000, "bevestigd"), (344_000_000, "conflict")):
+    for amount, expected in ((345_000_000, "bevestigd"), (340_000_000, "conflict")):
         document = http.post(
             f"{base}/documents",
             params={"filename": "bron.txt", "source_type": "jaarverslag"},
@@ -276,10 +276,10 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
 
     sec = _value(lease, "sec")
     assert sec["choosable"] and Decimal(sec["value"]) == Decimal(345_000_000)
-    assert Decimal(_value(lease, "document")["value"]) == Decimal(344_000_000)
+    assert Decimal(_value(lease, "document")["value"]) == Decimal(340_000_000)
     choices = f"{base}/choices"
     choice = _choice(sec, "leasebetalingen")
-    stale = http.post(choices, json=choice | {"value": "344000000"})
+    stale = http.post(choices, json=choice | {"value": "340000000"})
     assert stale.status_code == 422 and "De SEC-waarde" in stale.text
     chosen = http.post(choices, json=choice)
     assert chosen.status_code == 201, chosen.text

@@ -6,6 +6,7 @@ uit ESEF, een ingetrokken waarneming die toch meetelt, en een stille nul.
 Naast ESEF is EODHD informatief (esef-leidend-2): geen conflict, wel een melding.
 """
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -15,7 +16,13 @@ import pytest
 from test_esef_leidend import choice
 
 from aimm.application.http import ConfirmationRowResponse
-from aimm.evidence.completeness import confirm, current_choices, overview, snapshot_values
+from aimm.evidence.completeness import (
+    confirm,
+    current_choices,
+    overview,
+    single_source_requirements,
+    snapshot_values,
+)
 from aimm.evidence.contracts import (
     FinancialObservation,
     FinancialPeriodKind,
@@ -246,3 +253,68 @@ def test_keuzes_van_vervallen_begrip_blijven_intrekbaar(
     ]
     assert not (response.usable or response.choice_needed) and response.attention is None
     assert snapshot_values(result.confirmations, current) == ()
+
+
+# --- Automatisch nalezen ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("bron", [eodhd, esef])
+@pytest.mark.parametrize(
+    ("documentwaarde", "status"),
+    [("99.6", "bevestigd"), ("100.4", "bevestigd"), ("99.4", "conflict")],
+)
+def test_een_documentwaarde_binnen_een_half_procent_bevestigt_de_bronwaarde(
+    bron: Callable[[str, str], SourceValue], documentwaarde: str, status: str
+) -> None:
+    """Op 0,4% bevestigt de documentwaarde de ESEF- of EODHD-waarde, die blijft tellen; op
+    0,6% blijft het een conflict."""
+    result = confirm(
+        CALENDAR, [bron("netto_omzet", "100")], [document("netto_omzet", documentwaarde)]
+    )
+
+    (item,) = result.confirmations
+    assert item.status == status
+    opgenomen = snapshot_values(result.confirmations, {})
+    if status == "conflict":
+        assert opgenomen == ()
+        return
+    (waarde,) = opgenomen
+    assert waarde.value == Decimal(100) and waarde.document_confirmed
+    assert [(s.source, s.value) for s in waarde.sources] == [
+        (item.values[0].source, Decimal(100)),
+        ("document", Decimal(documentwaarde)),
+    ]
+
+
+def test_automatisch_nalezen_vraagt_alleen_vereiste_combinaties_met_een_gestructureerde_bron() -> (
+    None
+):
+    """Een leidende EODHD-omzet over een periode van het document komt in de vraag; een
+    andere periode, een begrip met bron E (een stand) en een waarde alleen uit een ander
+    document niet."""
+    manual = [document("brutomarge", "40")]
+    result = confirm(
+        CALENDAR,
+        [eodhd("netto_omzet", "100"), esef("contractverplichtingen", "5", start=None)],
+        manual,
+    )
+    rows = overview(
+        CALENDAR, result, manual, (), {}, reference_date=_NOW.date(), obligations={}
+    ).rows
+    gelezen = {"netto_omzet", "brutomarge", "contractverplichtingen"}
+
+    def gevraagd(ends: set[date] | None) -> list[tuple[str, str | None, str]]:
+        return [
+            (r.concept, r.calendar_label, r.status)
+            for r in single_source_requirements(CALENDAR, rows, _NOW.date(), gelezen, ends)
+        ]
+
+    assert {(r.concept, r.status) for r in rows if r.period is not None or r.on_date} >= {
+        ("netto_omzet", "leidend"),
+        ("brutomarge", "leidend"),
+        ("contractverplichtingen", "leidend"),
+    }
+    assert gevraagd(None) == gevraagd({YEAR.end}) == [("netto_omzet", "2025", "leidend")]
+    assert gevraagd({date(2024, 12, 29)}) == []
+    # Buiten de leesbehoefte vraagt de run niets.
+    assert single_source_requirements(CALENDAR, rows, _NOW.date(), {"brutomarge"}, None) == ()

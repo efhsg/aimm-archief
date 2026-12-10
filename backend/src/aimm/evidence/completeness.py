@@ -561,7 +561,8 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     de periode met dezelfde soort, begin en einde, een stand aan het einde van een boekjaar;
     een ingetrokken waarneming telt niet mee. Een waarde zonder passende periode telt niet
     mee en staat in `uncoupled`. Gelijk is numeriek gelijk met dezelfde eenheid en valuta,
-    zonder afrondingsmarge.
+    zonder afrondingsmarge; alleen een documentwaarde bevestigt een ESEF-, SEC- of
+    EODHD-waarde ook binnen 0,5% (`_confirms`), en die bronwaarde blijft tellen.
 
     Met een ESEF-waarde geldt esef-leidend-2 (zie de module); `checks` zijn de
     rekencontroles van de geselecteerde filings, gekoppeld op begin en einde, en
@@ -754,6 +755,21 @@ def _key(value: SourceValue) -> tuple[Decimal, str, str | None]:
     return observation.value, observation.unit, observation.currency
 
 
+def _confirms(value: SourceValue, lead: SourceValue) -> bool:
+    """Of `value` de waarde van `lead` draagt: gelijk, of een documentwaarde die hooguit 0,5%
+    afwijkt van de waarde van een gestructureerde bron (ESEF, SEC of EODHD) met dezelfde
+    eenheid en valuta (bronregel esef-leidend-7, canonieke validatie)."""
+    if _key(value) == _key(lead):
+        return True
+    found, carried = value.observation, lead.observation
+    return (
+        value.source == "document"
+        and lead.source != "document"
+        and (found.unit, found.currency) == (carried.unit, carried.currency)
+        and _within_tolerance(found.value, carried.value)
+    )
+
+
 def _confirmation(
     concept: str,
     target: _Target,
@@ -778,14 +794,14 @@ def _confirmation(
     on_date = None if isinstance(target, ReportingPeriod) else target
     if not any(v.source == "esef" for v in values):  # zonder ESEF: de regels van F2.9
         sec = next((v for v in values if v.source == "sec"), None)
-        others = [] if sec is None else [v for v in values if _key(v) != _key(sec)]
+        others = [] if sec is None else [v for v in values if not _confirms(v, sec)]
         if (
             sec is not None
             and concept in SEC_PRECEDES_EODHD
             and others
             and all(v.source == "eodhd" for v in others)
         ):  # De 10-K telt; een afwijkende EODHD-waarde is informatief, zoals bij ESEF.
-            second = any(v.source != "sec" and _key(v) == _key(sec) for v in values)
+            second = any(v.source != "sec" and _confirms(v, sec) for v in values)
             return Confirmation(
                 concept,
                 period,
@@ -794,7 +810,7 @@ def _confirmation(
                 tuple(values),
                 notice=_informative(others, "SEC", sec),
             )
-        if len({_key(v) for v in values}) > 1:
+        if any(not _confirms(v, values[0]) for v in values):  # de eerste bron draagt
             return Confirmation(
                 concept, period, on_date, "conflict", tuple(values), _conflict_reason(values)
             )
@@ -811,10 +827,10 @@ def _confirmation(
     relevant = _period_checks(concept, target, checks)
     blocking = [c for c in relevant if c.blocks and c.report_id in origins]
     lead = (counted or esef)[0]
-    supported = any(_key(v) == _key(lead) for v in documents)
+    supported = any(_confirms(v, lead) for v in documents)
     blocked = "; ".join(c.describe() for c in blocking) if blocking and not supported else None
     restated = _restatement(esef, lead, filing_ends) if counted is not None else None
-    if counted is None or any(_key(v) != _key(lead) for v in documents):
+    if counted is None or any(not _confirms(v, lead) for v in documents):
         return Confirmation(
             concept,
             period,
@@ -830,7 +846,7 @@ def _confirmation(
     others = [v for v in values if v.source == "eodhd" and _key(v) != _key(lead)]
     informative = _informative(others, "ESEF", lead) if others else None
     notice = "; ".join(n for n in (restated, informative) if n is not None) or None
-    second = any(v.source != "esef" and _key(v) == _key(lead) for v in values)
+    second = any(v.source != "esef" and _confirms(v, lead) for v in values)
     return Confirmation(
         concept,
         period,
@@ -1166,7 +1182,7 @@ def _compared_debt_total(
 ) -> Confirmation:
     amount, facts = reported
     original = total.observation.value
-    if _within_debt_tolerance(original, amount):
+    if _within_tolerance(original, amount):
         return confirmation
     filing = facts[0].origin
     parts = debt.get((total.origin, total.observation.provider_key), (None, None, None))
@@ -1174,7 +1190,7 @@ def _compared_debt_total(
     if long_term is not None and short_term is not None:
         amounts = (long_term, short_term, lease if lease is not None else Decimal(0))
         combined = sum(amounts, Decimal(0))
-        if _within_debt_tolerance(combined, amount):
+        if _within_tolerance(combined, amount):
             esef_facts = " + ".join(f"{fact.source_path} {fact.value}" for fact in facts)
             eodhd_parts = " + ".join(
                 f"{tag} {value}" for tag, value in zip(DEBT_PARTS, amounts, strict=True)
@@ -1359,11 +1375,11 @@ def _gross_debt_sources(  # noqa: PLR0913, PLR0917 — de invoer blijft explicie
     return same_date[0], None
 
 
-_DEBT_TOLERANCE = Decimal("0.005")  # 0,5% tussen bronnen (canonieke validatie)
+_TOLERANCE = Decimal("0.005")  # 0,5% tussen bronnen (canonieke validatie)
 
 
-def _within_debt_tolerance(value: Decimal, reference: Decimal) -> bool:
-    return abs(value - reference) <= _DEBT_TOLERANCE * abs(reference)
+def _within_tolerance(value: Decimal, reference: Decimal) -> bool:
+    return abs(value - reference) <= _TOLERANCE * abs(reference)
 
 
 def _debt_mismatch(
@@ -1384,7 +1400,7 @@ def _debt_mismatch(
             f"capitalLeaseObligations {lease}: som onbekend"
         )
     expected = long_term + short_term + lease
-    if _within_debt_tolerance(total.observation.value, expected):
+    if _within_tolerance(total.observation.value, expected):
         return None
     return (
         f"shortLongTermDebtTotal {total.observation.value} ligt meer dan 0,5% van "
@@ -1799,11 +1815,11 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
             sources=confirmation.derived,
             document_confirmed=False,
         )
-    selected = _key(confirmation.values[0])  # de getelde ESEF-waarde staat vooraan
+    lead = confirmation.values[0]  # de getelde ESEF-waarde staat vooraan
     carrying = [
         v
         for v in confirmation.values
-        if _key(v) == selected and (v.source != "esef" or v.origin in confirmation.counted)
+        if _confirms(v, lead) and (v.source != "esef" or v.origin in confirmation.counted)
     ]
     first = carrying[0].observation
     return SnapshotValue(
@@ -1967,15 +1983,7 @@ def open_requirements(
     leesbehoefte van rekenkern, rapport en modelvragen, met de perioden uit de catalogus. Een
     begrip met bron E komt alleen van de leverancier en wordt nooit in een document gezocht
     (bruto-schuld-grote-jaarverslagen)."""
-    periods = tuple(p.period for p in calendar)
-    required = {
-        (concept.key, requirement)
-        for concept in CATALOG
-        if concept.key in read
-        and concept.unit in ("bedrag", "aantal")
-        and concept.expected_source != "E"
-        for requirement in _expand(concept.periods, periods, reference_date)[0]
-    }
+    required = _readable_requirements(calendar, reference_date, read)
     return tuple(
         row
         for row in rows
@@ -1983,6 +1991,48 @@ def open_requirements(
         and not row.usable
         and (row.concept, row.period if row.period is not None else row.on_date) in required
     )
+
+
+def single_source_requirements(
+    calendar: Iterable[FiscalPeriod],
+    rows: Iterable[OverviewRow],
+    reference_date: date,
+    read: Collection[str],
+    ends: Collection[date] | None,
+) -> tuple[OverviewRow, ...]:
+    """De vereiste combinaties uit `open_requirements` over een periode (geen stand op een
+    datum) met status `leidend` of `één bron` die op ESEF, SEC of EODHD rusten: een
+    documentwaarde kan ze bevestigen (`_confirms`), dus ook een gewone cijferrun vraagt ze
+    (automatisch-nalezen). Alleen perioden met een einde in `ends`, de periode-einden van het
+    document; None bij een document zonder bekende periode: niets sluit het uit. Een
+    combinatie die alleen op een document rust valt erbuiten."""
+    required = _readable_requirements(calendar, reference_date, read)
+    return tuple(
+        row
+        for row in rows
+        if row.calendar_label is not None
+        and row.period is not None
+        and (ends is None or row.period.end in ends)
+        and row.status in ("leidend", "één bron")
+        and any(v.value.source != "document" for v in row.values)
+        and (row.concept, row.period) in required
+    )
+
+
+def _readable_requirements(
+    calendar: Iterable[FiscalPeriod], reference_date: date, read: Collection[str]
+) -> set[tuple[str, Requirement]]:
+    """De vereiste combinaties van een bedrag of aantal in `read` die een document kan
+    leveren: zonder bron E, met de perioden uit de catalogus."""
+    periods = tuple(p.period for p in calendar)
+    return {
+        (concept.key, requirement)
+        for concept in CATALOG
+        if concept.key in read
+        and concept.unit in ("bedrag", "aantal")
+        and concept.expected_source != "E"
+        for requirement in _expand(concept.periods, periods, reference_date)[0]
+    }
 
 
 def row_waits(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
