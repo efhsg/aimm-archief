@@ -1055,19 +1055,6 @@ def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_
         (q.concept, q.period) for q in reader.requests[-1].questions
     }
     company_id = use_cases.get_security(runtime.securities, security_id).company_id
-    # Het document draagt een andere waarde over 2025 (zoals de pensioenpost op het Ahold
-    # Q4-bericht, dat zonder zoekrun via een URL binnenkwam): het hoort bij boekjaar 2025.
-    use_cases.record_observation(
-        runtime.securities,
-        runtime.evidence,
-        security_id,
-        ObservationInput(
-            "pensioenverplichtingen", "2025", "504000000", "EUR", UUID(document_id), 2, "proef"
-        ),
-        datetime.now(UTC),
-        marktbegrip_lock=runtime.marktbegrip_lock,
-    )
-
     run = SimpleNamespace(
         effect_id=security_id,
         calculation_version=18,
@@ -1091,6 +1078,23 @@ def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_
     monkeypatch.setattr(Runs, "toon", lambda _self, _run_id: run)
     path = f"/api/v1/securities/{security_id}/analyses/{uuid4()}/broncontrole"
     origin = _HEADERS | {"Origin": "http://aimm-test.localhost"}
+    # R1-F2: een rechtstreeks toegevoegd en uitgelezen jaarverslag zonder waarneming telt.
+    with runtime.dossier() as dossier:
+        assert broncontrole_opdracht.opdracht(dossier, cast(Any, run)) == (
+            broncontrole_opdracht.BroncontroleOpdracht("opening.omzet", "2025", 1)
+        )
+    # Het document draagt een andere waarde over 2025 (zoals de pensioenpost op het Ahold
+    # Q4-bericht, dat zonder zoekrun via een URL binnenkwam): het hoort bij boekjaar 2025.
+    use_cases.record_observation(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ObservationInput(
+            "pensioenverplichtingen", "2025", "504000000", "EUR", UUID(document_id), 2, "proef"
+        ),
+        datetime.now(UTC),
+        marktbegrip_lock=runtime.marktbegrip_lock,
+    )
     with runtime.dossier() as dossier:
         assert broncontrole_opdracht.opdracht(dossier, cast(Any, run)) == (
             broncontrole_opdracht.BroncontroleOpdracht("opening.omzet", "2025", 1)

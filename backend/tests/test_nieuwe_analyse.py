@@ -125,6 +125,16 @@ def test_p0_en_aandelen_verwijzen_naar_het_snapshot_met_reden() -> None:
     assert cast(Document, aannames["uitkeringen"])["reden"] == "Proef"
 
 
+def test_gelijke_omzet_in_het_nieuwe_snapshot_houdt_de_verwijzing() -> None:
+    """Broncontrole-opdracht: hetzelfde cijfer voor dezelfde periode blijft een verwijzing, zodat
+    de zekerheid de bronnen van het nieuwe snapshot volgt; een ander cijfer blijft vast."""
+    opening = cast(Document, snapshotvariant(_ouder(), _snapshot())["opening"])
+    assert opening["omzet"] == {
+        "waarde": {"snapshot": "netto_omzet", "periode": "2025"},
+        "reden": "Eigen reden",
+    }
+
+
 @pytest.mark.parametrize(
     ("snapshot", "fout"),
     [

@@ -4285,9 +4285,11 @@ class Evidence:
         """Broncontrole-opdracht (`SourceCheckTarget`) voor de post met snapshotverwijzing
         `concept` en periodelabel `label`, of een standgrootheid op `on_date`. Een document
         hoort bij een periode als een zoekrun het vond voor een periode met hetzelfde einde
-        (`document_periods`) of als het een actieve waarneming met dat periode-einde draagt.
-        Leeg bij een begrip dat geen document leest (bron E of buiten de leesbehoefte) of een
-        periode buiten de kalender, zoals TTM. Alleen lokaal lezen."""
+        (`document_periods`) of als het een actieve waarneming met dat periode-einde draagt;
+        een document zonder bekende periode (geen zoekrun, geen waarneming, zoals een net
+        toegevoegd jaarverslag) telt ook, want niets sluit het uit. Leeg bij een begrip dat
+        geen document leest (bron E of buiten de leesbehoefte) of een periode buiten de
+        kalender, zoals TTM. Alleen lokaal lezen."""
         known = _CONCEPTS.get(concept)
         if known is None or known.expected_source == "E" or concept not in self._gelezen:
             return SourceCheckTarget((), ())
@@ -4306,6 +4308,7 @@ class Evidence:
         }
         reported = {o.document_id for o in active if o.period_end in ends}
         found = self.document_periods(security_id)
+        dated = set(found) | {o.document_id for o in active}
         documents = tuple(
             d.id
             for d in self.documents(security_id)
@@ -4314,7 +4317,11 @@ class Evidence:
             and d.extraction is not None
             and d.extraction.has_text
             and d.id not in underpinned
-            and (d.id in reported or any(p.end in ends for p in found.get(d.id, ())))
+            and (
+                d.id in reported
+                or d.id not in dated
+                or any(p.end in ends for p in found.get(d.id, ()))
+            )
         )
         return SourceCheckTarget(tuple((concept, p.label) for p in periods), documents)
 
