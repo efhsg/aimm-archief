@@ -20,8 +20,9 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
    documenten; EODHD blijft zonder bewijs leeg. Beschikbaarheid staat los van de bronpeildatum `on_date`. Oudere
    snapshots blijven zoals ze zijn.
 2. **Rapportinvoer uit de kern.** AIMM vult weggelaten velden in `aannames` vóór de invoerhash, zodat de aanvulling
-   meetelt in de identiteit van de run. Agentwaarden en expliciet lege velden blijven staan; een gevuld veld noemt
-   AIMM als bron.
+   meetelt in de identiteit van de run. Agentwaarden en expliciet lege velden blijven staan. Een gevuld veld
+   verwijst naar de snapshotwaarden waaruit het komt; het rapport noemt die via de bestaande `Bronnen.snapshotwaarde`
+   met hun ESEF-, SEC-, EODHD- of documentherkomst, niet als analistinvoer.
    - `uitkeringen.dividend`: betaald dividend / beurswaarde bij P0, als bedrag per aandeel (`betaald_dividend` van
      het laatste boekjaar / de aandelen bij P0 van de beurswaarde), dezelfde basis als inkoop. Grondslag gerealiseerd,
      gedateerd op de vroegste bewezen beschikbaarheid van `betaald_dividend`.
@@ -79,7 +80,8 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
   2026 (EODHD); bij € 35,99 is dat 3,37%.
 - De kasbasis 2025 draagt de aftrek op `PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities`; de kasbrug
   sluit aan of is verklaard. De indexrij toont de route van het snapshot met bronnen en peildatum, als beperkt
-  vergelijkbaar. Dividend, kasbasis en indexrij noemen AIMM als bron.
+  vergelijkbaar. De bronnenlijst noemt voor dividend, kasbasis en indexrij
+  de snapshotwaarden met herkomst, niet ‘Aannamebestand’.
 - Kwaliteit, Kans en Risico noemen elk een andere maatstaf of bron en beginnen niet met dezelfde vergelijking;
   Kwaliteit noemt over hoeveel jaren. Het advies noemt de dragende aanname met tegenbewijs.
 
@@ -96,5 +98,5 @@ snapshotbegrip, en de keuze van model en redeneerniveau.
 ## Acceptatietest eigenaar
 
 `sh scripts/verify-ahold-keten-live.sh --acceptatie` zet Ahold klaar (`eersteanalyse`).
-Erwin opent *Beheer → Prompts*, klikt in Ahold **Eerste analyse opstellen** en daarna **Rapport maken**, en ziet
-resultaat 6.
+Erwin klikt in Ahold **Eerste analyse opstellen**, opent onder *Meer gegevens* **Gebruikte prompts**, keert terug,
+klikt **Rapport maken** en ziet resultaat 6.
