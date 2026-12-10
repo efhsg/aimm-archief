@@ -36,4 +36,5 @@ Het aantal testmethoden groeit niet.
 
 ## Acceptatietest eigenaar
 
+Voorbereiding: `sh scripts/verify-ahold-keten-live.sh --acceptatie` zet Ahold met snapshot en een bestaande analyse klaar.
 Erwin maakt een nieuwe analyse voor Ahold en ziet dezelfde marktinvoer en peildatum als bij de vorige.
