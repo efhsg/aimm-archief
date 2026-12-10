@@ -36,3 +36,5 @@ Opgeslagen runs en hun uitkomsten veranderen niet; het aantal testmethoden groei
 ## Acceptatietest eigenaar
 
 Erwin maakt voor Ahold een analyse via het Analyse-formulier en een via `aimm analyse` en ziet beide in tabblad Analyse.
+
+Voorbereiding: `sh scripts/verify-ahold-keten-live.sh --acceptatie` zet Ahold met snapshot en ouderrun klaar.
