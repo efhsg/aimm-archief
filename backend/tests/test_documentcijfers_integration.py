@@ -42,8 +42,12 @@ from aimm.application import cli, use_cases
 from aimm.application.bootstrap import GELEZEN, Runtime
 from aimm.application.config import Settings
 from aimm.application.use_cases import FigureRunRecovery
-from aimm.evidence.api import Evidence
+from aimm.evidence.api import DocumentReader, Evidence
 from aimm.evidence.contracts import (
+    ChoiceInput,
+    Document,
+    ExtractedText,
+    FigureCell,
     FigureProposal,
     FigureProvider,
     FigureReading,
@@ -496,3 +500,136 @@ def test_cijfers_bijwerken_met_een_ongeldige_ai_provider_start_niets(
     assert "onbekend" not in error
     assert len(reader.requests) == 1
     assert _scalar(test_database_url, runs) == before
+
+
+class _FixedText(DocumentReader):
+    """Een uitlezer met vaste uitkomst in plaats van het bestand (documentketen 2a)."""
+
+    def __init__(self, result: ExtractedText) -> None:
+        self.result = result
+
+    def extract(self, document: Document, storage_ref: str) -> ExtractedText:
+        return self.result
+
+
+def _extract(runtime: Runtime, security_id: UUID, document_id: str, result: ExtractedText) -> None:
+    started = use_cases.start_extraction(
+        runtime.evidence, security_id, UUID(document_id), datetime.now(UTC)
+    )
+    use_cases.run_extraction(
+        runtime.evidence,
+        _FixedText(result),
+        security_id,
+        UUID(document_id),
+        started.run_id,
+        lambda: datetime.now(UTC),
+    )
+
+
+_SUM_TEXT = (
+    "Koninklijke Ahold Delhaize N.V., jaarverslag, synthetisch.\n\n"
+    "€ million            2025\nNet sales Europe    600\n\n"
+    "€ million            2025\nNet sales US        634\n"
+).encode()
+
+
+def _sum(position: int) -> FigureProposal:
+    """Netto-omzet 1.234 mln als som van de cellen op `position` en de passage erna."""
+    return FigureProposal(
+        "netto_omzet",
+        "2025",
+        position,
+        "Net sales Europe",
+        "2025",
+        "600",
+        1_000_000,
+        "EUR",
+        added=(FigureCell(position + 1, "Net sales US", "2025", "634", 1_000_000),),
+    )
+
+
+def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documentbron(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # De netto-omzet is een som van twee cellen op passage 2 en 3.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_sum(2)))
+    document_id = _upload(client, security_id, _SUM_TEXT)
+    (first,) = _automatic(runtime, security_id)
+    assert first.position == 2
+    # Een tweede, afwijkende documentwaarde maakt de netto-omzet een conflict: dan is te kiezen.
+    use_cases.record_observation(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ObservationInput("netto_omzet", "2025", "1000", "EUR", UUID(document_id), 1, "proef"),
+        datetime.now(UTC),
+        marktbegrip_lock=runtime.marktbegrip_lock,
+    )
+    choice = use_cases.record_choice(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ChoiceInput("netto_omzet", "2025", "document", "proef", str(first.id)),
+        datetime.now(UTC),
+    )
+
+    # Opnieuw uitlezen met een passage extra vooraan; de cellen staan nu op passage 3 en 4.
+    passages = tuple(_SUM_TEXT.decode().split("\n\n"))
+    _extract(runtime, security_id, document_id, ExtractedText("vast", "1", ("Extra", *passages)))
+    # Stap 3 leest opnieuw onder een nieuwe leesversie: de gekozen waarde wordt weer gevraagd.
+    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    reader.script.append(_values(_sum(3)))
+    run = use_cases.start_figure_run(
+        runtime.evidence, security_id, UUID(document_id), reader.provider, datetime.now(UTC)
+    )
+    assert _run(runtime, security_id, document_id, run.id) is not None
+    assert "netto_omzet" in {q.concept for q in reader.requests[-1].questions}
+    (kept,) = _automatic(runtime, security_id)
+    assert (kept.id, kept.withdrawn_at, kept.position) == (first.id, None, 3)
+    assert kept.figure is not None
+    assert [c.position for c in kept.figure.cells] == [3, 4]
+    # De toelichting naast de link noemt de celposities van de laatste levering.
+    assert kept.reason.endswith(": som van p. 3 Net sales Europe 600 + p. 4 Net sales US 634")
+
+    # Bevestiging: de keuze en de documentwaarde noemen dezelfde, laatste vindplaats.
+    response = client.get(f"/api/v1/securities/{security_id}/confirmation", headers=_HEADERS)
+    assert response.status_code == 200, response.text
+    (row,) = [
+        r
+        for r in response.json()["rows"]
+        if r["concept"] == "netto_omzet" and r["period_label"] == "2025"
+    ]
+    assert row["current_choice"]["id"] == str(choice.id)
+    assert row["current_choice"]["source_path"] == kept.location
+    (shown,) = [v for v in row["values"] if v["origin"] == str(first.id)]
+    assert (shown["source_path"], shown["observation"]["reason"]) == (kept.location, kept.reason)
+
+    made = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, None, datetime.now(UTC)
+    )
+    (value,) = [v for v in made.snapshot.values if v.concept == "netto_omzet"]
+    assert value.choice_id == choice.id
+    (source,) = [s for s in value.sources if s.source == "document"]
+    assert (source.origin, source.source_path) == (str(first.id), kept.location)
+    assert kept.location.endswith("passage 3")
+
+    # Een mislukte ronde laat tekst en uitkomst van de vorige geslaagde ronde staan.
+    with runtime.evidence() as evidence:
+        (before,) = [d for d in evidence.documents(security_id) if d.id == UUID(document_id)]
+    _extract(runtime, security_id, document_id, ExtractedText("vast", "2", (), "kapot"))
+    with runtime.evidence() as evidence:
+        (after,) = [d for d in evidence.documents(security_id) if d.id == UUID(document_id)]
+        text = evidence.passage(security_id, UUID(document_id), 3).text
+        hits = evidence.search_passages(security_id, "Europe").hits
+    assert before.extraction is not None
+    assert after.extraction is not None
+    assert (after.extraction.status, after.extraction.reason) == ("mislukt", "kapot")
+    kept_fields = ("extractor", "extractor_version", "item_count", "text_run_id", "has_text")
+    assert [getattr(after.extraction, f) for f in kept_fields] == [
+        getattr(before.extraction, f) for f in kept_fields
+    ]
+    assert after.extraction.item_count == len(passages) + 1
+    assert text == passages[1]
+    assert [h.position for h in hits] == [3]

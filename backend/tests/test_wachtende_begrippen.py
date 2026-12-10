@@ -104,7 +104,7 @@ def test_open_periode_geeft_ontbreekt_gedekt_niet() -> None:
 
 def _pages(document: Document, count: int | None) -> Document:
     extraction = DocumentExtraction(
-        document.id, uuid4(), "gereed", "pdf", "1", count, 0, None, _NOW, _NOW
+        document.id, uuid4(), "gereed", "pdf", "1", count, 0, None, _NOW, _NOW, has_text=True
     )
     return replace(document, extraction=extraction)
 

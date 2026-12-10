@@ -281,7 +281,11 @@ def _lezen(
     uitkomst = doc.filename
     if isinstance(run, FigureRun) and run.accepted is not None:
         uitkomst = f"{run.accepted} cijfers vastgelegd ({doc.filename})"
-    elif isinstance(run, DocumentExtraction) and run.item_count is not None:
+    elif (
+        isinstance(run, DocumentExtraction)
+        and run.status in ("gereed", "geen_tekst")
+        and run.item_count is not None
+    ):
         uitkomst = (
             f"{doc.filename} · {run.item_count - (run.empty_count or 0)} tekstonderdelen gelezen"
         )

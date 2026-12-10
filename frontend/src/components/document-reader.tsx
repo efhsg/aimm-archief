@@ -12,9 +12,10 @@ type State = { status: "loading" } | { status: "ready"; text: string } |
 // `start` is de beginpositie, bijvoorbeeld de vindplaats van een waarneming. Met `reveal`
 // komt de lezer in beeld zodra de eerste passage geladen of mislukt is: pas dan ligt de
 // indeling vast. De tekst scrolt in een eigen vlak, zodat de balk met Vorige en Volgende
-// in beeld blijft; een te lange regel breekt af.
-export function DocumentReader({ securityId, documentId, filename, pdf, total, snapshotId, start = 1, reveal = false, onLocked, onClose }: {
-  securityId: string; documentId: string; filename: string; pdf: boolean; total: number;
+// in beeld blijft; een te lange regel breekt af. `revision` is de geslaagde uitleesronde van de
+// tekst: na een nieuwe ronde laadt de lezer de tekst op dezelfde positie opnieuw.
+export function DocumentReader({ securityId, documentId, filename, pdf, total, revision, snapshotId, start = 1, reveal = false, onLocked, onClose }: {
+  securityId: string; documentId: string; filename: string; pdf: boolean; total: number; revision?: string | null;
   snapshotId?: string; start?: number; reveal?: boolean; onLocked: () => void; onClose: () => void;
 }) {
   const [position, setPosition] = useState(() => Math.max(1, Math.min(total, start)));
@@ -41,7 +42,7 @@ export function DocumentReader({ securityId, documentId, filename, pdf, total, s
       },
     );
     return () => controller.abort();
-  }, [securityId, documentId, position, retry, snapshotId]);
+  }, [securityId, documentId, position, retry, snapshotId, revision]);
 
   // Eenmalig, direct (niet vloeiend): een latere verschuiving van de pagina breekt het niet af.
   useEffect(() => {

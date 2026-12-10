@@ -2398,9 +2398,12 @@ export interface components {
         };
         /**
          * ExtractionResponse
-         * @description De laatste tekstextractie, zonder tekst. `item_count` telt fysieke PDF-pagina's of
-         *     tekstpassages, `empty_count` daarvan die zonder tekst; beide leeg tijdens `bezig` en
-         *     bij `mislukt`.
+         * @description De laatste tekstextractie, zonder tekst. Status, reden, start en einde zijn van de
+         *     laatste poging; uitlezer, versie, `item_count` (fysieke PDF-pagina's of tekstpassages) en
+         *     `empty_count` (daarvan die zonder tekst) van de laatste geslaagde ronde, ook tijdens
+         *     `bezig` en na `mislukt`; leeg als er nooit een slaagde. `has_text`: die ronde vond tekst
+         *     die de leesweergave toont; `text_run_id` is die ronde, zodat een open lezer na een nieuwe
+         *     geslaagde ronde de nieuwe tekst laadt.
          */
         ExtractionResponse: {
             /**
@@ -2425,6 +2428,10 @@ export interface components {
             started_at: string;
             /** Finished At */
             finished_at: string | null;
+            /** Has Text */
+            has_text: boolean;
+            /** Text Run Id */
+            text_run_id: string | null;
         };
         /**
          * FigureCellResponse

@@ -101,6 +101,7 @@ from aimm.evidence.completeness import (
     opening_values,
     overview,
     row_waits,
+    same_source,
     snapshot_observations,
     snapshot_rulings,
     snapshot_values,
@@ -738,9 +739,18 @@ class _EvidenceStore(Protocol):
         catalogusversie, van vóór de vastlegging, telt als 0)."""
         ...
 
-    def redeliver_figure(self, observation_id: UUID, run_id: UUID) -> None:
-        """Leg vast dat run `run_id` deze actieve automatische waarneming identiek opnieuw
-        leverde; de waarneming zelf verandert niet."""
+    def redeliver_figure(
+        self,
+        observation_id: UUID,
+        run_id: UUID,
+        position: int,
+        cells: tuple[FigureEvidenceCell, ...],
+        reason: str,
+    ) -> None:
+        """Leg vast dat run `run_id` deze actieve automatische waarneming gelijk opnieuw
+        leverde, met de positie (en bij een som de cellen) waar hij haar vond en de
+        toelichting van die levering, die de celposities noemt; de waarneming zelf verandert
+        niet. De nieuwste herlevering met positie bepaalt haar vindplaats en toelichting."""
         ...
 
     def finish_figure_run(self, run: FigureRun) -> FigureRun:
@@ -1155,12 +1165,23 @@ def report_refusal(reference: ReportReference) -> str | None:
     return None
 
 
+_SUM = ": som van "
+
+
+def _redelivered(old: ManualObservation, new: ManualObservation) -> str:
+    """De toelichting bij een herlevering: die van de waarneming, met bij een som de cellen
+    van de nieuwe levering (documentketen 2a); een gelijke levering laat haar ongewijzigd."""
+    _, sep, cells = new.reason.partition(_SUM)
+    return old.reason.partition(_SUM)[0] + sep + cells
+
+
 def _same_figure(old: ManualObservation, new: ManualObservation) -> bool:
-    """Is een nieuwe automatische waarde gelijk aan de actieve: zelfde waarde, valuta,
-    vindplaats en periodedatums?"""
+    """Is een nieuwe automatische waarde gelijk aan de actieve van hetzelfde document en
+    begrip: zelfde waarde, valuta en periodedatums? De positie telt niet mee (documentketen
+    2a): een verschoven regel is dezelfde documentwaarde op een nieuwe plek."""
 
     def identity(o: ManualObservation) -> tuple[object, ...]:
-        return (o.value, o.currency, o.position, o.period_start, o.period_end)
+        return (o.document_id, o.concept, o.value, o.currency, o.period_start, o.period_end)
 
     return identity(old) == identity(new)
 
@@ -2186,9 +2207,7 @@ def _p0_shares_reason(
         else next(
             s
             for s in value.sources
-            if s.source == choice.choice.source
-            and s.origin == choice.choice.origin
-            and s.source_path == choice.choice.source_path
+            if same_source(s, choice.choice.source, choice.choice.origin, choice.choice.source_path)
         )
     )
     split = blocking_split(source.on_date or year.end, reference_date, splits)
@@ -2317,12 +2336,14 @@ class Evidence:
         for document_id in documents:
             document, _ = self.extraction_source(security_id, document_id)
             extraction = document.extraction
-            if extraction is None or extraction.status != "gereed":
+            if extraction is None or not extraction.has_text or extraction.text_run_id is None:
                 continue
             for position, text in enumerate(self._store.passages(document_id), 1):
                 if len(text) > remaining:
                     return tuple(result)
-                result.append((DocumentPassage(document_id, position, text), extraction.run_id))
+                result.append(
+                    (DocumentPassage(document_id, position, text), extraction.text_run_id)
+                )
                 remaining -= len(text)
         return tuple(result)
 
@@ -4044,7 +4065,9 @@ class Evidence:
     def record_extraction(
         self, document_id: UUID, run_id: UUID, result: ExtractedText, now: datetime
     ) -> DocumentExtraction | None:
-        """Vervang in de transactie van de aanroeper de vorige uitkomst en tekst.
+        """Leg in de transactie van de aanroeper de uitkomst vast: een geslaagde ronde
+        vervangt tekst en uitkomst, een mislukte zet alleen status en reden van de poging en
+        laat de tekst van de vorige geslaagde ronde staan.
 
         None als intussen een nieuwere run is gestart; die legt dan zelf vast.
         """
@@ -4159,7 +4182,7 @@ class Evidence:
             # Alleen de versieregel (`record_figure_run`); geen vraag, dus geen modelbeurt.
             return FigureRequest(run_id, (), (), document.media_type != "application/pdf")
         extraction = document.extraction
-        if extraction is None or extraction.status != "gereed":
+        if extraction is None or not extraction.has_text:
             status = "geen" if extraction is None else extraction.status
             return f"de tekst van het document is niet uitgelezen (extractie {status})"
         pages = self._store.passages(document_id)
@@ -4221,9 +4244,10 @@ class Evidence:
         hieronder trekt in (lease-definitie).
         Anders toetst Evidence elk voorstel (`check_figure` en het waarnemingscontract) en
         houdt per begrip en periode hooguit één waarde. Een geaccepteerde waarde wordt een
-        documentwaarneming met bewijs: een identieke actieve automatische waarneming van
-        dit document blijft staan (zelfde waarde, valuta, vindplaats en periodedatums), een
-        andere wordt ingetrokken met reden "vervangen" en vervangen; zo ook een waarneming
+        documentwaarneming met bewijs: een gelijke actieve automatische waarneming van
+        dit document blijft staan met haar ID (zelfde waarde, valuta en periodedatums; de
+        herlevering legt de nieuwe positie vast), een andere wordt ingetrokken met reden
+        "vervangen" en vervangen; zo ook een waarneming
         met datums van vóór een kalendercorrectie. Een combinatie zonder geaccepteerde
         waarde blijft ongewijzigd, behalve een actieve automatische waarneming die alleen
         onder een oudere catalogusversie (of zonder versie) gelezen is: die wordt ingetrokken
@@ -4269,7 +4293,10 @@ class Evidence:
                 (observation.concept, observation.period_kind, observation.period_label)
             )
             if old is not None and _same_figure(old, observation):
-                self._store.redeliver_figure(old.id, run_id)
+                cells = () if observation.figure is None else observation.figure.cells
+                self._store.redeliver_figure(
+                    old.id, run_id, observation.position, cells, _redelivered(old, observation)
+                )
                 continue
             if old is not None:
                 self._store.withdraw_observation(old.id, "vervangen")
@@ -4348,7 +4375,7 @@ class Evidence:
             currency = proposal.currency if concept.unit == "bedrag" else None
             reason = f"Automatisch uit document (figure-run {request.run_id})"
             if len(checked) > 1:
-                reason += ": som van " + " + ".join(
+                reason += _SUM + " + ".join(
                     f"p. {cell.position} {cell.label} {cell.shown}" for cell, _ in checked
                 )
             try:
@@ -4575,7 +4602,7 @@ class Evidence:
             raise DocumentNotFoundError
         if document.withdrawn_at is not None:
             raise InvalidCitationError(f"Document {document.filename} is ingetrokken")
-        if document.extraction is None or document.extraction.status != "gereed":
+        if document.extraction is None or not document.extraction.has_text:
             raise InvalidCitationError(f"Document {document.filename} is niet uitgelezen")
         citation = self._store.add_citation(uuid4(), document_id, position, now)
         if citation is None:

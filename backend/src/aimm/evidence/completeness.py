@@ -950,9 +950,13 @@ def current_choices(
     met hetzelfde einde en, bij een stroom, hetzelfde begin, of als zij een bedrag in een
     andere valuta dan de bekende rekenvaluta `currency` kiest (besluit valuta, punt 2); dan
     beslissen de bronwaarden weer. Ook een EODHD-keuze waar ESEF voorrang krijgt vervalt.
-    Een eerdere keuze neemt haar plaats niet in.
+    Een eerdere keuze neemt haar plaats niet in. Een documentkeuze toont als bronpad de
+    actuele vindplaats van haar waarneming: na een herlevering de laatst geleverde positie
+    (documentketen 2a).
     """
+    manual = tuple(manual)
     withdrawn = {str(o.id) for o in manual if o.withdrawn_at is not None}
+    located = {str(o.id): o.location for o in manual}
     periods = {(p.kind, p.label): p for p in calendar}
     confirmations = tuple(confirmations)
     esef_priority = {(c.concept, _target(c)) for c in confirmations if c.esef_precedes_eodhd}
@@ -962,7 +966,10 @@ def current_choices(
     current: dict[CombinationKey, Choice] = {}
     for choice in choices:
         if choice.withdrawn_at is None:
-            current[choice.concept, choice.target] = choice
+            path = located.get(choice.origin or "") if choice.source == "document" else None
+            current[choice.concept, choice.target] = (
+                choice if path is None else replace(choice, source_path=path)
+            )
 
     def expired(choice: Choice) -> bool:
         if choice.source == "document" and choice.origin in withdrawn:
@@ -1725,6 +1732,17 @@ def _snapshot_source(value: SourceValue) -> SnapshotSource:
     )
 
 
+def same_source(
+    source: SnapshotSource, kind: SourceKind, origin: str | None, path: str | None
+) -> bool:
+    """Is `source` de bronwaarde `kind`/`origin`/`path`? Een documentwaarde is één bron per
+    waarneming-ID, ook als haar bronpad intussen een nieuwe positie noemt (documentketen 2a);
+    een andere bron telt ook op het bronpad."""
+    if (source.source, source.origin) != (kind, origin):
+        return False
+    return kind == "document" or source.source_path == path
+
+
 def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> SnapshotValue:
     """De gekozen waarde met alle bronwaarden die haar dragen: de gekozen bron en de gelijke
     actieve bronwaarden, in de volgorde van automatische opname. Een filing die niet telt
@@ -1741,8 +1759,7 @@ def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> Snapshot
         for v in values
         if _key(v) == chosen and (v.source != "esef" or v.origin in counted)
     ]
-    same = [(s.source, s.origin, s.source_path) for s in carrying]
-    if (own.source, own.origin, own.source_path) not in same:
+    if not any(same_source(s, own.source, own.origin, own.source_path) for s in carrying):
         carrying.append(own)
     sources = sorted(carrying, key=lambda s: _SOURCE_ORDER[s.source])  # stabiel: bronvolgorde
     return SnapshotValue(
@@ -2052,13 +2069,13 @@ def _row_wait(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
 
 
 def _readable(document: Document, position: int | None) -> int | None:
-    """`position` als de lezer haar kan openen: binnen de pagina's of passages van een gereed
-    extractie met bekend aantal (1 tot en met dat aantal); anders None."""
+    """`position` als de lezer haar kan openen: binnen de pagina's of passages van de laatste
+    geslaagde extractie met tekst (1 tot en met haar aantal); anders None."""
     extraction = document.extraction
     if (
         position is None
         or extraction is None
-        or extraction.status != "gereed"
+        or not extraction.has_text
         or extraction.item_count is None
     ):
         return None

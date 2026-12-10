@@ -859,8 +859,8 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
     if (action.status === "busy") return;
     run(`Uitlezen van ${document.filename} starten…`,
       (signal) => startExtraction(securityId, document.id, signal), (extraction) => {
-        // De nieuwe extractie geldt meteen: de lezer met de oude tekst sluit, ook vóór de
-        // verversing van de lijst.
+        // De nieuwe poging geldt meteen; de lezer houdt de bewaarde tekst tot een nieuwe ronde
+        // slaagt en laadt dan de nieuwe tekst (`text_run_id`).
         setList((current) => current.status === "ready" ? { ...current, documents: current.documents.map(
           (item) => item.id === document.id ? { ...item, extraction } : item) } : current);
         setReload((value) => value + 1);
@@ -1200,12 +1200,12 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
                 onCancel={() => setConfirming(null)} />
             )}
           </div>
-          {reader.extraction?.status === "gereed" && (
+          {reader.extraction?.has_text && (
             <DocumentReader key={`${reader.id}-${opened}`}
               securityId={securityId} documentId={reader.id}
               snapshotId={start?.documentId === reader.id ? start.snapshotId : undefined}
               filename={reader.filename} pdf={reader.media_type === "application/pdf"}
-              total={reader.extraction.item_count ?? 1}
+              total={reader.extraction.item_count ?? 1} revision={reader.extraction.text_run_id}
               start={start?.documentId === reader.id ? start.position : 1}
               reveal={start?.documentId === reader.id} onLocked={onLocked} onClose={closeReader} />
           )}
