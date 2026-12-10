@@ -14,8 +14,8 @@ Een eerdere poging (spec 49) liep vast op het verschuiven van posities; dat loss
 
 ## Resultaat
 
-1. **Voorbewerking.** `html_passages` laat de inhoud van `ix:header` weg en voegt opeenvolgende tekst samen tot
-   passages van hooguit 3.000 tekens. Het tekstblok direct boven een tabel blijft een eigen passage, zodat de
+1. **Voorbewerking.** `html_passages` laat de inhoud van `ix:header` weg en voegt opeenvolgende tekstblokken samen tot
+   passages van hooguit 3.000 tekens; een enkel langer blok blijft één passage. Het tekstblok direct boven een tabel blijft een eigen passage, zodat de
    tabelcontext van cijfers lezen gelijk blijft. Elke tabel wordt één passage met één rij per regel, cellen
    gescheiden door ` | `, ook een rij met één cel. Nieuwe extractorversie. *Erwin ziet in Documenten bij het
    20-F van ASML ongeveer 2.000 passages in plaats van 23.585.*
@@ -32,8 +32,8 @@ stap 4), de catalogusvragen over de twee ASML-verschillen uit de meting.
 
 ## Meetbare acceptatie
 
-- Pure tests: `ix:header` valt weg; tekst wordt samengevoegd tot ≤ 3.000
-  tekens en het blok boven een tabel blijft apart; een tabel in duizendtallen onder proza met "million" wijst een
+- Pure tests: `ix:header` valt weg; tekstblokken worden samengevoegd tot ≤ 3.000
+  tekens (een enkel langer blok blijft heel) en het blok boven een tabel blijft apart; een tabel in duizendtallen onder proza met "million" wijst een
   voorstel in miljoenen af.
 - Eén integratietest met testlezer. Bij alleen een hogere extractorversie herleest `aimm cijfers bijwerken` HTML
   eenmaal met de nieuwe versie en start daarna één cijferrun. Herhaling start niets. PDF blijft ongemoeid.
