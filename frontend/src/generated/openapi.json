@@ -8374,6 +8374,18 @@
           "has_text": {
             "type": "boolean",
             "title": "Has Text"
+          },
+          "text_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Run Id"
           }
         },
         "type": "object",
@@ -8386,10 +8398,11 @@
           "reason",
           "started_at",
           "finished_at",
-          "has_text"
+          "has_text",
+          "text_run_id"
         ],
         "title": "ExtractionResponse",
-        "description": "De laatste tekstextractie, zonder tekst. Status, reden, start en einde zijn van de\nlaatste poging; uitlezer, versie, `item_count` (fysieke PDF-pagina's of tekstpassages) en\n`empty_count` (daarvan die zonder tekst) van de laatste geslaagde ronde, ook tijdens\n`bezig` en na `mislukt`; leeg als er nooit een slaagde. `has_text`: die ronde vond tekst\ndie de leesweergave toont."
+        "description": "De laatste tekstextractie, zonder tekst. Status, reden, start en einde zijn van de\nlaatste poging; uitlezer, versie, `item_count` (fysieke PDF-pagina's of tekstpassages) en\n`empty_count` (daarvan die zonder tekst) van de laatste geslaagde ronde, ook tijdens\n`bezig` en na `mislukt`; leeg als er nooit een slaagde. `has_text`: die ronde vond tekst\ndie de leesweergave toont; `text_run_id` is die ronde, zodat een open lezer na een nieuwe\ngeslaagde ronde de nieuwe tekst laadt."
       },
       "FigureCellResponse": {
         "properties": {

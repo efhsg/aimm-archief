@@ -3,7 +3,8 @@
 
 Een figure-run die een gelijke documentwaarde (zelfde document, begrip, periode, waarde en
 valuta) op een andere plek vindt, legt bij de herlevering de nieuwe positie vast, bij een som
-de cellen; de waarneming zelf blijft append-only. Oudere herleveringen houden geen positie: de
+de cellen, met de toelichting van die levering (die noemt de celposities); de waarneming zelf
+blijft append-only. Oudere herleveringen houden geen positie: de
 waarneming houdt dan haar eigen positie.
 
 Een uitleesronde laat bij start en mislukking passages, uitlezer, versie en aantallen van de
@@ -31,8 +32,11 @@ def upgrade() -> None:
             ADD COLUMN position integer CONSTRAINT ck_figure_redeliveries_position
                 CHECK (position >= 1),
             ADD COLUMN cells jsonb,
+            ADD COLUMN reason text,
             ADD CONSTRAINT ck_figure_redeliveries_cells
-                CHECK (cells IS NULL OR position IS NOT NULL)
+                CHECK (cells IS NULL OR position IS NOT NULL),
+            ADD CONSTRAINT ck_figure_redeliveries_reason
+                CHECK ((reason IS NULL) = (position IS NULL))
         """
     )
     op.execute("ALTER TABLE evidence.document_extractions ADD COLUMN text_run_id uuid")

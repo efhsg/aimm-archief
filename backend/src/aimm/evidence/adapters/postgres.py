@@ -420,12 +420,12 @@ def _report_search_params(search: ReportSearch) -> dict[str, Any]:
 
 
 # De vindplaats is die van de laatste levering: de nieuwste herlevering met positie (0047)
-# geeft positie en cellen, anders die van de waarneming zelf.
+# geeft positie, cellen en toelichting (met de celposities), anders die van de waarneming zelf.
 _OBSERVATION_COLUMNS = (
     "o.id, o.company_id, o.concept, o.period_kind, o.period_label, o.period_start, "
     "o.period_end, o.value, o.unit, o.currency, o.document_id, "
     "d.security_id AS document_security_id, d.filename, d.media_type, "
-    "coalesce(r.position, o.position) AS position, o.reason, "
+    "coalesce(r.position, o.position) AS position, coalesce(r.reason, o.reason) AS reason, "
     "o.recorded_at, o.disputed_source, o.disputed_origin, o.disputed_path, o.disputed_value, "
     "w.withdrawn_at, w.reason AS withdrawal_reason, o.figure_run_id, o.figure_line, "
     "o.figure_column, o.figure_shown, o.figure_scale, "
@@ -435,7 +435,7 @@ _OBSERVATION_COLUMNS = (
 _OBSERVATIONS = (
     "evidence.manual_observations o JOIN evidence.documents d ON d.id = o.document_id "
     "LEFT JOIN evidence.observation_withdrawals w ON w.observation_id = o.id "
-    "LEFT JOIN LATERAL (SELECT x.position, x.cells FROM evidence.figure_redeliveries x "
+    "LEFT JOIN LATERAL (SELECT x.position, x.cells, x.reason FROM evidence.figure_redeliveries x "
     "JOIN evidence.figure_runs f ON f.id = x.run_id "
     "WHERE x.observation_id = o.id AND x.position IS NOT NULL "
     "ORDER BY f.started_at DESC, f.id DESC LIMIT 1) r ON true"
@@ -2198,18 +2198,20 @@ class PostgresEvidenceStore:
         run_id: UUID,
         position: int,
         cells: tuple[FigureEvidenceCell, ...],
+        reason: str,
     ) -> None:
         self._session.execute(
             text(
                 "INSERT INTO evidence.figure_redeliveries (observation_id, run_id, position, "
-                "cells) VALUES (:observation_id, :run_id, :position, CAST(:cells AS jsonb)) "
-                "ON CONFLICT DO NOTHING"
+                "cells, reason) VALUES (:observation_id, :run_id, :position, "
+                "CAST(:cells AS jsonb), :reason) ON CONFLICT DO NOTHING"
             ),
             {
                 "observation_id": observation_id,
                 "run_id": run_id,
                 "position": position,
                 "cells": _cells_json(cells),
+                "reason": reason,
             },
         )
 

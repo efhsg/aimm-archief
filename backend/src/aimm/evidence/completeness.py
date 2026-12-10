@@ -950,9 +950,13 @@ def current_choices(
     met hetzelfde einde en, bij een stroom, hetzelfde begin, of als zij een bedrag in een
     andere valuta dan de bekende rekenvaluta `currency` kiest (besluit valuta, punt 2); dan
     beslissen de bronwaarden weer. Ook een EODHD-keuze waar ESEF voorrang krijgt vervalt.
-    Een eerdere keuze neemt haar plaats niet in.
+    Een eerdere keuze neemt haar plaats niet in. Een documentkeuze toont als bronpad de
+    actuele vindplaats van haar waarneming: na een herlevering de laatst geleverde positie
+    (documentketen 2a).
     """
+    manual = tuple(manual)
     withdrawn = {str(o.id) for o in manual if o.withdrawn_at is not None}
+    located = {str(o.id): o.location for o in manual}
     periods = {(p.kind, p.label): p for p in calendar}
     confirmations = tuple(confirmations)
     esef_priority = {(c.concept, _target(c)) for c in confirmations if c.esef_precedes_eodhd}
@@ -962,7 +966,10 @@ def current_choices(
     current: dict[CombinationKey, Choice] = {}
     for choice in choices:
         if choice.withdrawn_at is None:
-            current[choice.concept, choice.target] = choice
+            path = located.get(choice.origin or "") if choice.source == "document" else None
+            current[choice.concept, choice.target] = (
+                choice if path is None else replace(choice, source_path=path)
+            )
 
     def expired(choice: Choice) -> bool:
         if choice.source == "document" and choice.origin in withdrawn:

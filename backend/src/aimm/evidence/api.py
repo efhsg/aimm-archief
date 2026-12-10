@@ -745,10 +745,12 @@ class _EvidenceStore(Protocol):
         run_id: UUID,
         position: int,
         cells: tuple[FigureEvidenceCell, ...],
+        reason: str,
     ) -> None:
         """Leg vast dat run `run_id` deze actieve automatische waarneming gelijk opnieuw
-        leverde, met de positie (en bij een som de cellen) waar hij haar vond; de waarneming
-        zelf verandert niet. De nieuwste herlevering met positie bepaalt haar vindplaats."""
+        leverde, met de positie (en bij een som de cellen) waar hij haar vond en de
+        toelichting van die levering, die de celposities noemt; de waarneming zelf verandert
+        niet. De nieuwste herlevering met positie bepaalt haar vindplaats en toelichting."""
         ...
 
     def finish_figure_run(self, run: FigureRun) -> FigureRun:
@@ -1161,6 +1163,16 @@ def report_refusal(reference: ReportReference) -> str | None:
     if reference.error_count:
         return f"het register meldt {reference.error_count} fout(en) in deze rapportage"
     return None
+
+
+_SUM = ": som van "
+
+
+def _redelivered(old: ManualObservation, new: ManualObservation) -> str:
+    """De toelichting bij een herlevering: die van de waarneming, met bij een som de cellen
+    van de nieuwe levering (documentketen 2a); een gelijke levering laat haar ongewijzigd."""
+    _, sep, cells = new.reason.partition(_SUM)
+    return old.reason.partition(_SUM)[0] + sep + cells
 
 
 def _same_figure(old: ManualObservation, new: ManualObservation) -> bool:
@@ -4282,7 +4294,9 @@ class Evidence:
             )
             if old is not None and _same_figure(old, observation):
                 cells = () if observation.figure is None else observation.figure.cells
-                self._store.redeliver_figure(old.id, run_id, observation.position, cells)
+                self._store.redeliver_figure(
+                    old.id, run_id, observation.position, cells, _redelivered(old, observation)
+                )
                 continue
             if old is not None:
                 self._store.withdraw_observation(old.id, "vervangen")
@@ -4361,7 +4375,7 @@ class Evidence:
             currency = proposal.currency if concept.unit == "bedrag" else None
             reason = f"Automatisch uit document (figure-run {request.run_id})"
             if len(checked) > 1:
-                reason += ": som van " + " + ".join(
+                reason += _SUM + " + ".join(
                     f"p. {cell.position} {cell.label} {cell.shown}" for cell, _ in checked
                 )
             try:

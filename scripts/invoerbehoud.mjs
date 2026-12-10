@@ -11,6 +11,8 @@
 //    notering uit synthetische zoekdata kiezen en aanmaken; de aanmaakaanvraag heeft alleen die
 //    notering met haar EODHD-code, geldig vanaf vandaag. Een US-notering vraagt haar MIC op
 //    vóór het aanmaken. Inrichten stelt de identiteit vast en importeert de bijbehorende bronnen.
+// 5. Opnieuw uitlezen vanuit de open lezer (documentketen 2a): bewaarde tekst tijdens en na
+//    een mislukte poging, nieuwe tekst na een geslaagde ronde.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -45,7 +47,7 @@ async function notes(page) {
     media_type: "application/pdf", size_bytes: 1, sha256: "b".repeat(64), added_at: now,
     source_type: "jaarverslag", source_description: null, withdrawn_at: null, origins: [], figures: null,
     periods: [], gevolgen: unused, extraction: { status: "bezig", extractor: "fixture", extractor_version: "1", item_count: null,
-      empty_count: null, reason: null, started_at: now, finished_at: null, has_text: false },
+      empty_count: null, reason: null, started_at: now, finished_at: null, has_text: false, text_run_id: null },
   };
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -250,7 +252,8 @@ async function rereading(page) {
     source_description: null, withdrawn_at: null, origins: [], gevolgen: unused, figures,
     periods: [{ kind: "boekjaar", label: year, start: `${year}-01-01`, end: `${year}-12-31` }],
     extraction: { status: "gereed", extractor: "fixture", extractor_version: "1", item_count: 2,
-      empty_count: 0, reason: null, started_at: now, finished_at: now, has_text: true },
+      empty_count: 0, reason: null, started_at: now, finished_at: now, has_text: true,
+      text_run_id: "a0000000-0000-4000-8000-000000000001" },
   });
   const first = "88888888-8888-4888-8888-888888888881";
   const second = "88888888-8888-4888-8888-888888888882";
@@ -296,6 +299,80 @@ async function rereading(page) {
   expect(busyCalls).toBeGreaterThanOrEqual(3);  // stille meting, de 503 en de nieuwe poging
   phase = 3;
   await expect(part.getByText("6 waarnemingen in Bevestiging")).toBeVisible(timeout);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+}
+
+// 5. Opnieuw uitlezen vanuit de open lezer (documentketen 2a): tijdens de poging en na een
+// mislukte poging blijft de bewaarde tekst staan; na een geslaagde ronde met één passage extra
+// vooraan toont de lezer op dezelfde positie de nieuwe tekst.
+async function rereadText(page) {
+  const securityId = "abababab-abab-4bab-8bab-abababababab";
+  const documentId = "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd";
+  const path0 = `/api/v1/securities/${securityId}`;
+  const runs = { oud: "a0000000-0000-4000-8000-0000000000a1", nieuw: "a0000000-0000-4000-8000-0000000000a2" };
+  const extraction = (status, text, count) => ({
+    status, extractor: "fixture", extractor_version: "1", item_count: count, empty_count: 0,
+    reason: status === "mislukt" ? "proef" : null, started_at: now, finished_at: status === "bezig" ? null : now,
+    has_text: true, text_run_id: runs[text],
+  });
+  let state = extraction("gereed", "oud", 2);
+  let next = [];
+  const report = () => ({
+    id: documentId, security_id: securityId, filename: "tekst.txt", media_type: "text/plain",
+    size_bytes: 1, sha256: "c".repeat(64), added_at: now, source_type: "presentatie",
+    source_description: null, withdrawn_at: null, origins: [], gevolgen: unused, figures: null,
+    periods: [], extraction: state,
+  });
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const method = route.request().method();
+    if (path === `${path0}/activiteit`) return route.fulfill({ json: idleActivity });
+    if (path === path0) return route.fulfill({ json: security(securityId, "Lezertest") });
+    if (path === `${path0}/documents/${documentId}/extraction` && method === "POST") {
+      state = next.shift();
+      return route.fulfill({ status: 202, json: state });
+    }
+    if (path === `${path0}/documents`) {
+      // Na de poll die de poging op `bezig` zag, volgt haar uitkomst.
+      const shown = report();
+      if (state.status === "bezig" && next.length) state = next.shift();
+      return route.fulfill({ json: [shown] });
+    }
+    const passage = path.match(new RegExp(`^${path0}/documents/${documentId}/passages/(\\d+)$`));
+    if (passage) {
+      const position = Number(passage[1]);
+      const text = state.text_run_id === runs.nieuw ? `NIEUW passage ${position}` : `OUD passage ${position}`;
+      return route.fulfill({ json: { document_id: documentId, position, text } });
+    }
+    if (path === `${path0}/report-searches/latest`) return route.fulfill({ json: {
+      id: "efefefef-efef-4fef-8fef-efefefefefef", status: "gereed", provider: "claude", started_at: now,
+      finished_at: now, reason: null, cli_version: null, model: null, periods: [], candidates: [] } });
+    if (path === `${path0}/report-searches/actualiteit`) {
+      return route.fulfill({ json: { status: "onbekend", reason: "geen periodedekking", period: null, missing: [] } });
+    }
+    if (path === `${path0}/notes` || path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
+    if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
+
+  await page.goto(`${base}/aandelen/${securityId}?document=${documentId}&positie=2#documenten`);
+  const reader = page.getByRole("region", { name: "Tekst van tekst.txt", exact: true });
+  const slow = { timeout: 20_000 };
+  await expect(reader).toContainText("OUD passage 2", timeout);
+  const reread = page.getByRole("button", { name: "Opnieuw uitlezen", exact: true }).first();
+
+  // Een mislukte poging: tijdens en na de poging blijft de bewaarde tekst leesbaar.
+  next = [extraction("bezig", "oud", 2), extraction("mislukt", "oud", 2)];
+  await reread.click();
+  await expect(reader).toContainText("OUD passage 2", timeout);
+  await expect(page.getByText("Uitlezen mislukt: proef").first()).toBeVisible(slow);
+  await expect(reader).toContainText("OUD passage 2", timeout);
+
+  // Een geslaagde ronde met één passage extra: de open lezer laadt de nieuwe tekst.
+  next = [extraction("bezig", "oud", 2), extraction("gereed", "nieuw", 3)];
+  await reread.click();
+  await expect(reader).toContainText("NIEUW passage 2", slow);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
@@ -1020,6 +1097,8 @@ try {
   console.log("GESLAAGD bevestiging: open blok houdt invoer bij mislukte herlezing en Opnieuw proberen");
   await rereading(page);
   console.log("GESLAAGD documenten: tweede herlezing en nieuwe cijfers na een meting zonder bezig");
+  await rereadText(page);
+  console.log("GESLAAGD lezer: bewaarde tekst bij een mislukte poging, nieuwe tekst na een geslaagde ronde");
   await listingChoice(page);
   console.log("GESLAAGD nieuw aandeel en inrichten: beursfilter, gekozen notering, MIC, automatisch vaststellen en bronnen importeren");
 } catch (error) {

@@ -47,6 +47,7 @@ from aimm.evidence.contracts import (
     ChoiceInput,
     Document,
     ExtractedText,
+    FigureCell,
     FigureProposal,
     FigureProvider,
     FigureReading,
@@ -525,13 +526,36 @@ def _extract(runtime: Runtime, security_id: UUID, document_id: str, result: Extr
     )
 
 
+_SUM_TEXT = (
+    "Koninklijke Ahold Delhaize N.V., jaarverslag, synthetisch.\n\n"
+    "€ million            2025\nNet sales Europe    600\n\n"
+    "€ million            2025\nNet sales US        634\n"
+).encode()
+
+
+def _sum(position: int) -> FigureProposal:
+    """Netto-omzet 1.234 mln als som van de cellen op `position` en de passage erna."""
+    return FigureProposal(
+        "netto_omzet",
+        "2025",
+        position,
+        "Net sales Europe",
+        "2025",
+        "600",
+        1_000_000,
+        "EUR",
+        added=(FigureCell(position + 1, "Net sales US", "2025", "634", 1_000_000),),
+    )
+
+
 def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documentbron(
     runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # De netto-omzet is een som van twee cellen op passage 2 en 3.
     security_id = _security(runtime)
     _calendar(runtime, security_id)
-    reader.script.append(_values(_sales()))
-    document_id = _upload(client, security_id, _TEXT)
+    reader.script.append(_values(_sum(2)))
+    document_id = _upload(client, security_id, _SUM_TEXT)
     (first,) = _automatic(runtime, security_id)
     assert first.position == 2
     # Een tweede, afwijkende documentwaarde maakt de netto-omzet een conflict: dan is te kiezen.
@@ -551,12 +575,12 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documen
         datetime.now(UTC),
     )
 
-    # Opnieuw uitlezen met een passage extra vooraan; dezelfde waarde staat nu op passage 3.
-    passages = tuple(_TEXT.decode().split("\n\n"))
+    # Opnieuw uitlezen met een passage extra vooraan; de cellen staan nu op passage 3 en 4.
+    passages = tuple(_SUM_TEXT.decode().split("\n\n"))
     _extract(runtime, security_id, document_id, ExtractedText("vast", "1", ("Extra", *passages)))
     # Stap 3 leest opnieuw onder een nieuwe leesversie: de gekozen waarde wordt weer gevraagd.
     monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
-    reader.script.append(_values(replace(_sales(), position=3)))
+    reader.script.append(_values(_sum(3)))
     run = use_cases.start_figure_run(
         runtime.evidence, security_id, UUID(document_id), reader.provider, datetime.now(UTC)
     )
@@ -564,6 +588,23 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documen
     assert "netto_omzet" in {q.concept for q in reader.requests[-1].questions}
     (kept,) = _automatic(runtime, security_id)
     assert (kept.id, kept.withdrawn_at, kept.position) == (first.id, None, 3)
+    assert kept.figure is not None
+    assert [c.position for c in kept.figure.cells] == [3, 4]
+    # De toelichting naast de link noemt de celposities van de laatste levering.
+    assert kept.reason.endswith(": som van p. 3 Net sales Europe 600 + p. 4 Net sales US 634")
+
+    # Bevestiging: de keuze en de documentwaarde noemen dezelfde, laatste vindplaats.
+    response = client.get(f"/api/v1/securities/{security_id}/confirmation", headers=_HEADERS)
+    assert response.status_code == 200, response.text
+    (row,) = [
+        r
+        for r in response.json()["rows"]
+        if r["concept"] == "netto_omzet" and r["period_label"] == "2025"
+    ]
+    assert row["current_choice"]["id"] == str(choice.id)
+    assert row["current_choice"]["source_path"] == kept.location
+    (shown,) = [v for v in row["values"] if v["origin"] == str(first.id)]
+    assert (shown["source_path"], shown["observation"]["reason"]) == (kept.location, kept.reason)
 
     made = use_cases.make_snapshot(
         runtime.securities, runtime.evidence, security_id, None, datetime.now(UTC)
@@ -581,7 +622,7 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documen
     with runtime.evidence() as evidence:
         (after,) = [d for d in evidence.documents(security_id) if d.id == UUID(document_id)]
         text = evidence.passage(security_id, UUID(document_id), 3).text
-        hits = evidence.search_passages(security_id, "restated").hits
+        hits = evidence.search_passages(security_id, "Europe").hits
     assert before.extraction is not None
     assert after.extraction is not None
     assert (after.extraction.status, after.extraction.reason) == ("mislukt", "kapot")

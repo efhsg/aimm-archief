@@ -2402,7 +2402,8 @@ export interface components {
          *     laatste poging; uitlezer, versie, `item_count` (fysieke PDF-pagina's of tekstpassages) en
          *     `empty_count` (daarvan die zonder tekst) van de laatste geslaagde ronde, ook tijdens
          *     `bezig` en na `mislukt`; leeg als er nooit een slaagde. `has_text`: die ronde vond tekst
-         *     die de leesweergave toont.
+         *     die de leesweergave toont; `text_run_id` is die ronde, zodat een open lezer na een nieuwe
+         *     geslaagde ronde de nieuwe tekst laadt.
          */
         ExtractionResponse: {
             /**
@@ -2429,6 +2430,8 @@ export interface components {
             finished_at: string | null;
             /** Has Text */
             has_text: boolean;
+            /** Text Run Id */
+            text_run_id: string | null;
         };
         /**
          * FigureCellResponse
