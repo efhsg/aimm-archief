@@ -170,11 +170,16 @@ def _herlaad_opening(
             opening[veld] = {"waarde": dict(OPENINGSVERWIJZING), "reden": reden}
 
 
-def _behoud_omzet(ouder: Run, opening: Document) -> None:
-    """Een expliciet gekozen snapshotcijfer behoudt de oorspronkelijke waarde en periode."""
+def _behoud_omzet(ouder: Run, opening: Document, snapshot: SnapshotInvoer) -> None:
+    """Een expliciet gekozen snapshotcijfer behoudt de oorspronkelijke waarde en periode.
+    Heeft het nieuwe snapshot dat cijfer voor die periode, dan blijft de verwijzing staan:
+    haar herkomst volgt dan de bronnen van dit snapshot (broncontrole-opdracht)."""
     aanname = opening.get("omzet")
     waarde = aanname.get("waarde", aanname) if isinstance(aanname, dict) else aanname
     if not is_verwijzing(waarde):
+        return
+    item = _vind(snapshot, _object(waarde))
+    if item is not None and item.waarde == _getal(_ouderwaarde(ouder, "opening.omzet")):
         return
     herkomst = _ouderherkomst(ouder, "opening.omzet")
     verwijzing = _object(herkomst.get("verwijzing"))
@@ -215,7 +220,7 @@ def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
     operationeel = _kern(_object(_kern(aannames.get("methode"))).get("leases")) == "operationeel"
     _herlaad_opening(opening, snapshot, operationeel=operationeel, reden=reden)
     if snapshot.id != ouder.snapshot_id:
-        _behoud_omzet(ouder, opening)
+        _behoud_omzet(ouder, opening, snapshot)
     for pad in _HERLADEN:
         gevonden = _houder(aannames, pad)
         if gevonden is None:

@@ -1400,6 +1400,13 @@ export async function startRecommendation(securityId: string, runId: string, sig
   return item as components["schemas"]["Aanbevelingsopdracht"];
 }
 
+// Broncontrole-opdracht: de cijferruns op `bezig`; de uitkomst verschijnt in Bevestiging.
+export async function startSourceCheck(securityId: string, runId: string, signal: AbortSignal): Promise<FigureRun[]> {
+  const runs = await requestJson(`${analysisPath(securityId, runId)}/broncontrole`, signal, { method: "POST" });
+  if (!Array.isArray(runs)) throw new Error("Onverwacht antwoord van de API");
+  return runs.map(parseFigureRun);
+}
+
 export async function getAnalysis(securityId: string, runId: string, signal: AbortSignal): Promise<Analysis> {
   const detail = record(await requestJson(analysisPath(securityId, runId), signal));
   parseAnalysisSummary(detail.samenvatting);

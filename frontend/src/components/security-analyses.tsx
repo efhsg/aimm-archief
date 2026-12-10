@@ -6,7 +6,7 @@ import { Badge, Fold, LoadError, Loading, StatusLine, formatAmount, formatDate, 
 import type { components } from "@/generated/api";
 import { HistoryDelete, numbers } from "@/components/history-delete";
 import { FirstAnalysisNorms, fraction, holdAboveQ, invalidNorm, normDiffers, normsLine, normValue, normVelden, percentText, shiftDecimal, useDecisionProfile, type Norm } from "@/components/decision-profile";
-import { ApiError, horizons, type Horizon, getFirstAnalysis, startFirstAnalysis, type FirstAnalysisState, type FirstAnalysisStep, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DeletedAnalysis, type DecisionInput, type NewAnalysisInput } from "@/lib/api-client";
+import { ApiError, horizons, type Horizon, getFirstAnalysis, startFirstAnalysis, type FirstAnalysisState, type FirstAnalysisStep, createAnalysis, errorMessage, getAnalysis, getAnalysisReport, isUnauthorized, listAnalyses, listAnalysisSnapshots, saveDecision, startRecommendation, startSourceCheck, type Analysis, type AnalysisSnapshot, type AnalysisSummary, type Decision, type DeletedAnalysis, type DecisionInput, type NewAnalysisInput } from "@/lib/api-client";
 
 type Value = components["schemas"]["JsonValue"];
 type Path = components["schemas"]["Aannamepad"];
@@ -466,7 +466,40 @@ function openingDate(run: Analysis, path: string): string | null {
 const distance = (post: Record<string, Value>) => `${formatPercent(String(post.afstand))} ${String(post.richting)}`;
 const zoneThen = (value?: Value) => zoneOf(value) ?? String(doc(value).status ?? missing);
 
-function SourceCheck({ run }: { run: Analysis }) {
+// Resultaat 1 en 2 van de broncontrole-opdracht: de knop, of waarom er geen document is.
+function SourceCheckOrder({ run, securityId, onLocked }: { run: Analysis; securityId: string; onLocked: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const order = run.broncontrole_opdracht;
+  if (order == null) return null;
+  const period = /^\d{4}-\d{2}-\d{2}$/.test(order.periode) ? formatDate(order.periode) : order.periode;
+  if (order.documenten === 0) return <p className="muted">Geen extra jaarverslag of kwartaalbericht voor {period} in het dossier.</p>;
+  if (started) return <StatusLine>Cijfers worden gelezen; de uitkomst verschijnt in Bevestiging. <a href="#bevestiging">Naar Bevestiging</a></StatusLine>;
+  async function start() {
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true); setFailure(null);
+    try {
+      await startSourceCheck(securityId, run.samenvatting.id, controller.signal);
+      if (!controller.signal.aborted) setStarted(true);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (isUnauthorized(error)) onLocked();
+      else setFailure(errorMessage(error));
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  return <>
+    <button type="button" disabled={busy} onClick={start}>Laat {postName(order.post)} controleren</button>
+    {failure && <p role="alert">{failure}</p>}
+  </>;
+}
+
+function SourceCheck({ run, securityId, onLocked }: { run: Analysis; securityId: string; onLocked: () => void }) {
   if (run.broncontrole == null) return null;
   const check = doc(run.broncontrole);
   const currency = run.samenvatting.valuta;
@@ -489,6 +522,7 @@ function SourceCheck({ run }: { run: Analysis }) {
     <h3>Eerste broncontrole</h3>
     <p><strong>{heading}</strong></p>
     {lines.map((line) => <p key={line}>{line}</p>)}
+    {first && <SourceCheckOrder run={run} securityId={securityId} onLocked={onLocked} />}
     <details>
       <summary>Alle posten ({posts.length})</summary>
       <Table label="Alle posten" kind="broncontrole" columns={["Post", "Waarde", "Zekerheid", "Herkomst", "Afstand", "Modelzone dan"]}
@@ -780,7 +814,7 @@ function endMultipleLine(run: Analysis): string {
   return prefix + text + history;
 }
 
-function Why({ run, money }: { run: Analysis; money: Formatter }) {
+function Why({ run, money, securityId, onLocked }: { run: Analysis; money: Formatter; securityId: string; onLocked: () => void }) {
   const head = run.samenvatting;
   const weight = doc(run.omslaggewicht);
   const points = numberText(weight.waarde);
@@ -798,7 +832,7 @@ function Why({ run, money }: { run: Analysis; money: Formatter }) {
         points !== null ? <span className="mono">{formatAmount(points, 1)} pp</span> : <span className="muted">{statusText(run.omslaggewicht)}</span>}
         line={points !== null && typeof weight.scenario === "string" ? `naar ${role(weight.scenario)} → ${zoneThen(weight.modelzone)}` : "gewicht dat de zone omslaat"} />
     </div>
-    <SourceCheck run={run} />
+    <SourceCheck run={run} securityId={securityId} onLocked={onLocked} />
     <Scenarios run={run} money={money} />
     <Table label="Normen" kind="normherkomst" stack={false} fit columns={["Norm", { label: "Waarde (%)", numeric: true }, "Herkomst"]}
       rows={normVelden.map(([key, label]) => {
@@ -1733,7 +1767,7 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
             setAttempt((value) => value + 1);
           }} />
       </Fold>
-      <Fold title="Waarom deze uitkomst" line={whyLine(run)} reset={visit}><Why run={run} money={amount(head.valuta)} /></Fold>
+      <Fold title="Waarom deze uitkomst" line={whyLine(run)} reset={visit}><Why run={run} money={amount(head.valuta)} securityId={securityId} onLocked={onLocked} /></Fold>
       <Fold title="Onderbouwing" line={basisLine(run)} badge={bridgeDeviates(run) ? "kasbrug wijkt af" : null}
         auto={bridgeDeviates(run)} reset={visit}>
         <Basis key={visit} run={run} parent={runs.find((item) => item.id === run.ouder_id)} money={amount(head.valuta)} />

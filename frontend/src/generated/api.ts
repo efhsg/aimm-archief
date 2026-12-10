@@ -899,6 +899,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/analyses/{run_id}/broncontrole": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Broncontrole
+         * @description Broncontrole-opdracht: start de bestaande cijferrun op elk geschikt document met de
+         *     combinaties van de eerste bronpost als extra vraag. Antwoordt met de runs op `bezig`;
+         *     de uitkomst verschijnt in Bevestiging. 422 zonder run buiten de voorwaarden.
+         */
+        post: operations["start_broncontrole_api_v1_securities__security_id__analyses__run_id__broncontrole_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/analyses/snapshots": {
         parameters: {
             query?: never;
@@ -1344,6 +1366,7 @@ export interface components {
             gevoeligheidsraster: components["schemas"]["AnalyseDocument"] | null;
             omslaggewicht: components["schemas"]["AnalyseDocument"] | null;
             broncontrole: components["schemas"]["AnalyseDocument"] | null;
+            broncontrole_opdracht: components["schemas"]["BroncontroleOpdracht"] | null;
             gevoeligheden: components["schemas"]["AnalyseWaarde"];
             /** Scenarios */
             scenarios: components["schemas"]["AnalyseScenario"][];
@@ -1583,6 +1606,19 @@ export interface components {
              * Format: date-time
              */
             tijdstip: string;
+        };
+        /**
+         * BroncontroleOpdracht
+         * @description De eerste bronpost binnen de opdracht: pad, periode (kalenderlabel of datum) en het
+         *     aantal documenten dat haar kan nalezen; nul geeft de melding zonder knop.
+         */
+        BroncontroleOpdracht: {
+            /** Post */
+            post: string;
+            /** Periode */
+            periode: string;
+            /** Documenten */
+            documenten: number;
         };
         /**
          * Bronvermelding
@@ -7190,6 +7226,57 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    start_broncontrole_api_v1_securities__security_id__analyses__run_id__broncontrole_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FigureRunResponse"][];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend effect of analyse */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Eerste bronpost niet na te lezen, met reden */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

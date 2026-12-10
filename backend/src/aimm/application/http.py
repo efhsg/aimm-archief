@@ -50,6 +50,7 @@ from aimm.application import (
     activiteit,
     analysis_decisions,
     analysis_read,
+    broncontrole_opdracht,
     eerste_analyse,
     marktgegevens,
     nieuwe_analyse,
@@ -2193,6 +2194,33 @@ def _figures_in_background(
         logger.error("Cijfers niet vastgelegd (document %s): %s", document_id, type(error).__name__)
 
 
+def _source_check_in_background(
+    runtime: Runtime,
+    security_id: UUID,
+    runs: tuple[tuple[UUID, UUID], ...],
+    extra: tuple[tuple[str, str], ...],
+) -> None:
+    """Broncontrole-opdracht: de gestarte cijferruns na elkaar, elk zoals
+    `_figures_in_background`, met de extra vraag."""
+    for document_id, run_id in runs:
+        try:
+            use_cases.run_figure_run(
+                runtime.securities,
+                runtime.evidence,
+                runtime.figure_reader,
+                security_id,
+                document_id,
+                run_id,
+                lambda: datetime.now(UTC),
+                recovery=runtime.figure_run_recovery,
+                extra=extra,
+            )
+        except Exception as error:
+            logger.error(
+                "Cijfers niet vastgelegd (document %s): %s", document_id, type(error).__name__
+            )
+
+
 def _report_search_in_background(runtime: Runtime, security_id: UUID, run_id: UUID) -> None:
     """Achtergrondtaak na het antwoord: zoeken, kandidaten verwerken, daarna per nieuw
     document de extractie en figure-run zoals bij een handmatig toegevoegd document. Alleen
@@ -3176,6 +3204,38 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: P
             raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
         background_tasks.add_task(_aanbeveling_achtergrond, runtime, security_id, opdracht)
         return opdracht
+
+    @router.post(
+        "/{run_id}/broncontrole",
+        status_code=202,
+        responses={422: {"description": "Eerste bronpost niet na te lezen, met reden"}},
+    )
+    def start_broncontrole(
+        security_id: UUID, run_id: UUID, background_tasks: BackgroundTasks
+    ) -> list[FigureRunResponse]:
+        """Broncontrole-opdracht: start de bestaande cijferrun op elk geschikt document met de
+        combinaties van de eerste bronpost als extra vraag. Antwoordt met de runs op `bezig`;
+        de uitkomst verschijnt in Bevestiging. 422 zonder run buiten de voorwaarden."""
+        try:
+            runs, extra = broncontrole_opdracht.start(
+                runtime.dossier,
+                security_id,
+                run_id,
+                runtime.figure_reader.provider,
+                datetime.now(UTC),
+            )
+        except SecurityNotFoundError, ValueError:
+            raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
+        except broncontrole_opdracht.BroncontroleNietMogelijkError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        background_tasks.add_task(
+            _source_check_in_background,
+            runtime,
+            security_id,
+            tuple((r.document_id, r.id) for r in runs),
+            extra,
+        )
+        return [FigureRunResponse.model_validate(asdict(r)) for r in runs]
 
     @router.get("/snapshots")
     def list_analysis_snapshots(

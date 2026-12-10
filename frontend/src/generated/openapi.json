@@ -3485,6 +3485,71 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/analyses/{run_id}/broncontrole": {
+      "post": {
+        "summary": "Start Broncontrole",
+        "description": "Broncontrole-opdracht: start de bestaande cijferrun op elk geschikt document met de\ncombinaties van de eerste bronpost als extra vraag. Antwoordt met de runs op `bezig`;\nde uitkomst verschijnt in Bevestiging. 422 zonder run buiten de voorwaarden.",
+        "operationId": "start_broncontrole_api_v1_securities__security_id__analyses__run_id__broncontrole_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FigureRunResponse"
+                  },
+                  "title": "Response Start Broncontrole Api V1 Securities  Security Id  Analyses  Run Id  Broncontrole Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend effect of analyse"
+          },
+          "422": {
+            "description": "Eerste bronpost niet na te lezen, met reden"
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}/analyses/snapshots": {
       "get": {
         "summary": "List Analysis Snapshots",
@@ -5197,6 +5262,16 @@
               }
             ]
           },
+          "broncontrole_opdracht": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BroncontroleOpdracht"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "gevoeligheden": {
             "$ref": "#/components/schemas/AnalyseWaarde"
           },
@@ -5373,6 +5448,7 @@
           "gevoeligheidsraster",
           "omslaggewicht",
           "broncontrole",
+          "broncontrole_opdracht",
           "gevoeligheden",
           "scenarios",
           "multiples",
@@ -6081,6 +6157,30 @@
           "tijdstip"
         ],
         "title": "Beslissing"
+      },
+      "BroncontroleOpdracht": {
+        "properties": {
+          "post": {
+            "type": "string",
+            "title": "Post"
+          },
+          "periode": {
+            "type": "string",
+            "title": "Periode"
+          },
+          "documenten": {
+            "type": "integer",
+            "title": "Documenten"
+          }
+        },
+        "type": "object",
+        "required": [
+          "post",
+          "periode",
+          "documenten"
+        ],
+        "title": "BroncontroleOpdracht",
+        "description": "De eerste bronpost binnen de opdracht: pad, periode (kalenderlabel of datum) en het\naantal documenten dat haar kan nalezen; nul geeft de melding zonder knop."
       },
       "Bronvermelding": {
         "properties": {

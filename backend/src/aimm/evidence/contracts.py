@@ -754,6 +754,16 @@ class FigureQuestion:
 
 
 @dataclass(frozen=True, slots=True)
+class SourceCheckTarget:
+    """Broncontrole-opdracht: de combinaties (begrip, kalenderlabel) waaruit het snapshot één
+    post opbouwt, en de actieve, uitgelezen jaarverslagen en kwartaalberichten voor die
+    perioden zonder waarneming van die combinaties. Leeg als de post niet te vragen is."""
+
+    questions: tuple[tuple[str, str], ...]
+    documents: tuple[UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class FigureRequest:
     """De vraag aan het model: de open vereiste combinaties en de tekst per pagina of
     passage, genummerd zoals in het document (`pages[0]` is positie `first`). `passages` bij
@@ -766,6 +776,9 @@ class FigureRequest:
     passages: bool = False
     company: str = ""
     first: int = 1
+    # De combinaties van de broncontrole-opdracht (begrip, kalenderlabel) die deze vraag stelt;
+    # zonder waarde wordt elk een afwijzing met reden.
+    extra: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

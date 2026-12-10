@@ -63,7 +63,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -251,6 +251,7 @@ from aimm.evidence.contracts import (
     SnapshotMade,
     SnapshotSource,
     SnapshotValue,
+    SourceCheckTarget,
     SourceKind,
     SourceListings,
     SourceRule,
@@ -2326,6 +2327,9 @@ def report_periods(
     )
 
 
+_NOT_FOUND = "broncontrole: geen waarde voor deze post en periode in dit document"
+
+
 def without_active_figures(
     manual: Iterable[ManualObservation], document_id: UUID
 ) -> tuple[ManualObservation, ...]:
@@ -4273,6 +4277,57 @@ class Evidence:
             _text_run(document),
         )
 
+    def source_check_target(
+        self,
+        company_id: UUID,
+        security_id: UUID,
+        concept: str,
+        label: str | None,
+        on_date: date | None,
+    ) -> SourceCheckTarget:
+        """Broncontrole-opdracht (`SourceCheckTarget`) voor de post met snapshotverwijzing
+        `concept` en periodelabel `label`, of een standgrootheid op `on_date`. Een document
+        hoort bij een periode als een zoekrun het vond voor een periode met hetzelfde einde
+        (`document_periods`) of als het een actieve waarneming met dat periode-einde draagt;
+        een document zonder bekende periode (geen zoekrun, geen waarneming, zoals een net
+        toegevoegd jaarverslag) telt ook, want niets sluit het uit. Leeg bij een begrip dat
+        geen document leest (bron E of buiten de leesbehoefte) of een periode buiten de
+        kalender, zoals TTM. Alleen lokaal lezen."""
+        known = _CONCEPTS.get(concept)
+        if known is None or known.expected_source == "E" or concept not in self._gelezen:
+            return SourceCheckTarget((), ())
+        periods = tuple(
+            p
+            for p in self.fiscal_years(security_id)
+            if (p.label == label if label is not None else is_stock(concept) and p.end == on_date)
+        )
+        if not periods:
+            return SourceCheckTarget((), ())
+        labels = {p.label for p in periods}
+        ends = {p.end for p in periods}
+        active = [o for o in self._store.manual_observations(company_id) if o.withdrawn_at is None]
+        underpinned = {
+            o.document_id for o in active if o.concept == concept and o.period_label in labels
+        }
+        reported = {o.document_id for o in active if o.period_end in ends}
+        found = self.document_periods(security_id)
+        dated = set(found) | {o.document_id for o in active}
+        documents = tuple(
+            d.id
+            for d in self.documents(security_id)
+            if d.withdrawn_at is None
+            and d.source_type in FIGURE_SOURCE_TYPES
+            and d.extraction is not None
+            and d.extraction.has_text
+            and d.id not in underpinned
+            and (
+                d.id in reported
+                or d.id not in dated
+                or any(p.end in ends for p in found.get(d.id, ()))
+            )
+        )
+        return SourceCheckTarget(tuple((concept, p.label) for p in periods), documents)
+
     def outdated_figure_documents(self, security_id: UUID) -> tuple[UUID, ...]:
         """De verouderde documenten van dit aandeel (`outdated_figure_documents`); leest alleen."""
         return outdated_figure_documents(
@@ -4333,6 +4388,7 @@ class Evidence:
         listings: SourceListings,
         now: datetime,
         company_name: str,
+        extra: Collection[tuple[str, str]] = (),
     ) -> FigureRequest | str:
         """De vraag aan het model: de vereiste combinaties die nu niet bruikbaar zijn (uit de
         catalogus en de actuele kalender), met de tekst per pagina of passage. De eigen
@@ -4343,7 +4399,9 @@ class Evidence:
         het model zegt of de tekst over een andere onderneming gaat; een groot document leest
         de run in delen (`read_in_parts`). Een intussen ingehaalde run en een document dat
         intussen geen jaarverslag of kwartaalbericht meer is, krijgen ook een reden, zodat ze
-        het model niet aanroepen.
+        het model niet aanroepen. `extra` (begrip, kalenderlabel) vraagt de
+        broncontrole-opdracht daarbij, ook als die combinatie al bruikbaar is
+        (`source_check_target`).
         Een ingetrokken document krijgt een vraag zonder combinaties: geen modelbeurt, alleen
         de versieregel bij het vastleggen (lease-definitie)."""
         found = self._store.document(security_id, document_id)
@@ -4391,14 +4449,26 @@ class Evidence:
             ):
                 start = None if is_stock(observation.concept) else period.start
                 dates.setdefault((observation.concept, period.label), (start, period.end))
+        by_label = {p.label: p for p in state.calendar}
+        for concept, label in extra:
+            found_period = by_label.get(label)
+            if found_period is not None and concept in _CONCEPTS and concept in self._gelezen:
+                start = None if is_stock(concept) else found_period.start
+                dates.setdefault((concept, label), (start, found_period.end))
         questions = tuple(
             FigureQuestion(
                 concept, _question_definition(concept), _CONCEPTS[concept].sign, label, start, end
             )
             for (concept, label), (start, end) in dates.items()
         )
+        asked = tuple(pair for pair in dict.fromkeys(extra) if pair in dates)
         return FigureRequest(
-            run_id, questions, pages, document.media_type != "application/pdf", company_name
+            run_id,
+            questions,
+            pages,
+            document.media_type != "application/pdf",
+            company_name,
+            extra=asked,
         )
 
     def record_figure_run(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
@@ -4467,6 +4537,16 @@ class Evidence:
         if document.withdrawn_at is not None:
             # Een ingetrokken rapport levert geen nieuwe actieve waarde (lease-definitie).
             accepted = []
+        else:
+            # Broncontrole-opdracht: een extra gevraagde combinatie zonder waarde en zonder
+            # afwijzing wordt een afwijzing met reden, zodat Documenten de uitkomst toont.
+            done = {(o.concept, o.period_label) for o in accepted}
+            done |= {(r.concept, r.period) for r in rejections}
+            rejections += [
+                FigureRejection(concept, label, None, _NOT_FOUND)
+                for concept, label in request.extra
+                if (concept, label) not in done
+            ]
         active = {
             (o.concept, o.period_kind, o.period_label): o
             for o in self._store.manual_observations(company_id)

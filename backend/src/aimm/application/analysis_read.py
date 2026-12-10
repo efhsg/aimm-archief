@@ -13,6 +13,8 @@ from aimm.analytics.contracts import Voorbehoud
 from aimm.analytics.run_contracts import Document, Json, Run, Verschil
 from aimm.analytics.runs import NORMEN, invoerverschillen, json_waarde, lijstpad
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
+from aimm.application.broncontrole_opdracht import BroncontroleOpdracht
+from aimm.application.broncontrole_opdracht import opdracht as bronopdracht
 from aimm.application.use_cases import Dossier, OpenDossier, analyse_multiples, bronkoers
 from aimm.equity_intelligence.contracts import Aanbeveling, Beslissing, Keuze, Uitkomst
 
@@ -166,6 +168,8 @@ class Analyse:
     gevoeligheidsraster: AnalyseDocument | None
     omslaggewicht: AnalyseDocument | None
     broncontrole: AnalyseDocument | None
+    # Resultaat 1 van de broncontrole-opdracht; None buiten haar voorwaarden.
+    broncontrole_opdracht: BroncontroleOpdracht | None
     gevoeligheden: AnalyseWaarde
     scenarios: tuple[AnalyseScenario, ...]
     multiples: AnalyseMultiples
@@ -693,6 +697,7 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
             _optioneel(uitvoer.get("omslaggewicht")) if run.calculation_version >= 8 else None
         ),
         broncontrole=_broncontrole_voor_analyse(run, basislijnpaden),
+        broncontrole_opdracht=bronopdracht(dossier, run),
         gevoeligheden=(
             uitvoer["gevoeligheden"]
             if run.calculation_version >= 4
