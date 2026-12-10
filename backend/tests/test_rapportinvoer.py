@@ -270,6 +270,12 @@ def test_omhulde_uitkeringen_zonder_dividend_krijgen_het_dividend_in_waarde() ->
         uitkering = cast(Document, run(invoer, ahold())["uitkeringsrendement"])
         dividend = cast(Document, uitkering["dividend"])
         assert abs(cast(Decimal, dividend["waarde"]) / D(".0337") - 1) <= D(".005")
+        # Het pad van `aimm analyse run`: de runopslag accepteert het bestand.
+        store = MagicMock(spec=RunStore)
+        store.profiel.return_value = PROFIEL
+        store.add.side_effect = lambda gemaakt: RunMade(gemaakt, True)
+        bewaard = Runs(store).maak(uuid4(), ahold(), invoer, None).run
+        assert bewaard.aannames["uitkeringen"] == gevuld
 
 
 def test_open_indexrij_door_valutaverschil_noemt_de_oorzaak() -> None:
