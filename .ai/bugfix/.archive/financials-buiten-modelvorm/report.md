@@ -3,13 +3,13 @@
 **Status:** open
 **Methode met bron:** de eerste modelvorm ondersteunt gewone niet-financiële ondernemingen; banken en verzekeraars
 vallen erbuiten, en een berekening buiten de ondersteunde modelvorm krijgt een duidelijke beperking
-([MVP, Eén financieel contract](../../../project/aimm_mvp.md#één-financieel-contract)). Herkenning volgt de
+([MVP, Eén financieel contract](../../../../project/aimm_mvp.md#één-financieel-contract)). Herkenning volgt de
 GICS-indeling (MSCI en S&P Dow Jones Indices, *Global Industry Classification Standard*, herziening 2023):
 industriegroepen **Banks** (4010) en **Insurance** (4030) binnen Financials. Financial Services (4020, onder meer
 betaalverwerkers en vermogensbeheerders) blijft binnen de modelvorm.
 **Doel:** een bank of verzekeraar staat niet als "data incompleet" met open punten die geen document kan vullen,
 maar als aandeel buiten de modelvorm, met die beperking zichtbaar tot in de analyse.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); geen poort: import, Bevestiging, snapshot en
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); geen poort: import, Bevestiging, snapshot en
 analyse lopen door. Bestaande mechanismen: de lokale EODHD-fundamentals (`General`, zoals
 `market_company_context` in `evidence/api.py` al leest), de verplichting uit `analytics/leesbehoefte.py` via
 `obligations` in Evidence, het snapshot en de aanbevelingsprompt. Geen tweede bron, geen nieuw scherm.
@@ -153,3 +153,61 @@ slaagde (exit 0, 492 unit-tests), net als `test_bevestiging_http_integration.py`
 - **Bewijs:** `sh -n` slaagt, de Python-code compileert en `sh scripts/check.sh main` slaagt. De vastlegging
   via document en waarneming volgt dezelfde API-aanroepen als `test_market_integration.py`. Het live-script
   is niet gedraaid.
+
+<!-- promptmanager-loop-run-trace run=426 -->
+### Runspoor looprun #426
+
+Dit runspoor vat het opgeslagen bewijs van looprun #426 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 426
+- Keten: `Bugfix`
+- Branch: `delivery/run-426-financials-buiten-modelvorm` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `0c26b2b273ac`, spec `3bb423583a15`
+
+#### Release
+
+- Releasecommit: `48ccddb3369c`
+- Mergecommit: `cca0b8209ade`
+- Gedeployde commit: `cca0b8209ade`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-release.sh`
+- Testdienst hergebruikt van item #7805 (basis `aefdb9d2197f`): `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_bevestiging_http_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_herstel.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`, `sh scripts/verify-invoerbehoud.sh`
+- Opdracht `sh scripts/check.sh aefdb9d2197f553738ef75206d8c4fa03183bc5d`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `0c26b2b273ac`, spec `3bb423583a15`
+- Opdracht `sh scripts/verify-release.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `0c26b2b273ac`, spec `3bb423583a15`
+- Eerdere controlerondes: 2
+
+#### Hoofdbranch
+
+- Hoofdbranch `c192893b970a` samengevoegd vóór de review: merge `48ccddb3369c`
+- Controles op het samengevoegde resultaat (item #7815): uitkomst green
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `112f24a1c64c`, spec `3bb423583a15`, bevindingen: 5
+  - hoog: Ontbrekende voorraden blijven bij een bank of verzekeraar onder ‘Aandacht nodig’ verschijnen, hoewel het rapport ze alleen als aanvullende gegevens wil tonen, want 'row\_waits' gaf voor boekjaar 2025 na het lezen van het jaarverslag nog 'geen\_waarde' bij 'required=False' en 'attention=None', en de f…
+  - middel: Na intrekking van een gekozen documentwaarneming bleef stap 3 bij een verzekeraar met 119 tellende waarden open en bleef de modelbeperking daar verborgen, doordat 'done' ook nul aandachtspunten eist terwijl het rapport stap 3 vanaf de eerste tellende waarde klaar wil hebben.
+  - hoog: De acceptatieproef laat voor NN Group al een snapshot achter, waardoor 'dossier-overview.tsx:549' Kerncijfers toont en Erwin stap 4 en de modelbeperking bij stap 3 niet kan controleren in het dossier dat de proef opent.
+  - hoog: Het NN Group-snapshot uit de lege acceptatieomgeving mist alle vier marktwaarnemingen, omdat de proef alleen EODHD en ESEF importeert, waardoor 'eerste\_analyse.py:371' de analyse van precies dat snapshot afbreekt voordat Erwin de beperking boven het advies kan controleren.
+  - hoog: De proef meldt een geslaagde ESEF-import voor NN Group zodra 'message' leeg is, terwijl 'http.py:1973' die waarde ook teruggeeft als alle geselecteerde jaarverslagen afzonderlijk mislukken, waardoor de proef kan slagen zonder de vereiste ESEF-import.
+  - Tegelijk met de controles (item #7798): controles green in 138 s, review in 218 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `0b1cd9c77232`, spec `3bb423583a15`, bevindingen: 1
+  - hoog: De reparatie moet voor NN Group een analyseerbaar snapshot mogelijk maken, maar de liveproef stopte vóór de snapshottoets doordat Marktgegevens geen bronwaarden leverde voor de risicovrije rente, de aandelenrisicopremie en de ongeleverde sectorbèta (artifacts/acceptatie/verify-financials-buiten-mod…
+  - Tegelijk met de controles (item #7805): controles green in 101 s, review in 494 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `0c26b2b273ac`, spec `3bb423583a15`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #7815): controles green in 142 s, review in 144 s
+
+#### Acceptatieproeven
+
+- Versie `48ccddb3369c`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-10 01:08:04: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

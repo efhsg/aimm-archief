@@ -1,7 +1,7 @@
 # Design Buiten de modelvorm
 
 Eén melding op drie bestaande plekken. Er komt geen nieuw scherm bij.
-[ui.md](../../../.claude/rules/ui.md) geldt voor tokens en tekst.
+[ui.md](../../../../.claude/rules/ui.md) geldt voor tokens en tekst.
 
 | Plek | Inhoud en bron | Opmaak |
 |---|---|---|
