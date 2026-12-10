@@ -17,8 +17,8 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
 
 1. **Beschikbaarheid in het snapshot.** ESEF en SEC dragen al `SnapshotSource.available_on`, die als `beschikbaar`
    in de herkomst doorgaat. Alleen documenten krijgen haar erbij: hun bewezen publicatiedatum voor de waarde of anders
-   de toevoegdatum. Bij EODHD blijft beschikbaarheid zonder bewijs leeg. De bestaande doorgifte neemt ook `reason`
-   mee. Oudere snapshots blijven zoals ze zijn.
+   de toevoegdatum. Bij EODHD blijft beschikbaarheid zonder bewijs leeg. De bestaande doorgifte neemt ook
+   `SnapshotSource.reason` mee. Oudere snapshots blijven zoals ze zijn.
 2. **Rapportinvoer uit de kern.** AIMM vult de volgende velden bij weglating en laat agentwaarden en expliciet lege
    velden staan:
    - `uitkeringen.dividend`: betaald dividend gedeeld door de beurswaarde bij P0, als bedrag per aandeel:
@@ -34,8 +34,8 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
      rente plus ERP, of een opgeslagen `impliciet_indexrendement`), met de herkomst van beide bronnen en de laatste
      bronpeildatum als `as_of`: role `index`, `return_kind` `cashflow_expected`, vóór kosten en belasting over H
      jaar. Wijkt de rekenvaluta af van de noteringsvaluta, dan blijft de rij open met reden.
-   Zonder bronwaarde of bewezen beschikbaarheid uiterlijk op de koersdatum van P0 blijft het onderdeel open met de
-   bestaande reden. Bruto-inkoop en uitgifte blijven open zolang het snapshot alleen netto-inkoop draagt.
+   Zonder bronwaarde of bewezen beschikbaarheid uiterlijk op de koersdatum van P0 blijft het onderdeel open met
+   reden. Bruto-inkoop en uitgifte blijven open zolang het snapshot alleen netto-inkoop draagt.
 3. **Prompts als documenten.** `backend/src/aimm/application/prompts/{aanname,herstel,advies}.md`, elk met een metakop
    (versienummer en ‘Wijzig via doel of invoer; een nieuwe zin vervangt een oude.’) en daaronder *Rol · Doel · Invoer
    · Uitvoer · Grenzen*. De code stript de metakop, voegt alleen JSON toe en bevat geen promptproza meer. `herstel.md`
@@ -48,17 +48,21 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
    1–40 tekens gevolgd door ‘: ’, hooguit 300 tekens, afwijking met bron bij een andere uitkomst dan de modelzone,
    KOPEN alleen bij q gehaald — en de rol en invoer van spec 29. Het *Doel* van `advies.md` houdt de inhoudelijke
    toets: Kwaliteit duidt een bedrijfsmaatstaf over de beschikbare jaren, het advies toetst de dragende aanname met
-   tegenbewijs, en een opgeslagen beperking B werkt door in these en tegenbewijs (die zin verhuist uit de code). Omvang van de modeltekst zonder metakop en JSON:
-   aanname hooguit 7.000, herstel hooguit 1.500, advies hooguit 5.000 tekens.
+   tegenbewijs, en een opgeslagen beperking B werkt door in these en tegenbewijs (die zin verhuist uit de code).
+   Omvang van de modeltekst zonder metakop en JSON: aanname hooguit 7.000, herstel hooguit 1.500, advies hooguit
+   5.000 tekens.
 5. **Beheer.** *Beheer → Prompts* toont de drie actuele prompts met naam, versie en tekst, alleen lezen.
 6. **Wat Erwin ziet.** In Beheer de drie prompts; na **Eerste analyse opstellen** en **Rapport maken** een
-   dividendrendement op p. 1 (betaald dividend / beurswaarde bij P0) en een advies waarvan kwaliteit, kans en risico elk een eigen afweging maken.
+   dividendrendement op p. 1 (betaald dividend / beurswaarde bij P0) en een advies waarvan kwaliteit, kans en risico
+   elk een eigen afweging maken.
 
 ## Meetbare acceptatie
 
 - **Kern.** Eén eenheidstest toetst de P0-deler bij een afwijkende jaarultimostand en de datering op `betaald_dividend`.
   Zonder tijdig bewijs blijft het dividend open met reden. Eén test toetst dat AIMM
-  weggelaten velden vult en een expliciet lege `historische_kasbasis` en een agentwaarde laat staan.
+  weggelaten velden vult en een expliciet lege `historische_kasbasis` en een agentwaarde laat staan. Dezelfde test
+  toetst de leaseclassificatie (financieringstag: buiten CFO; geen classificatie: open) en de indexrij (gevuld bij
+  gelijke valuta; open bij afwijkende rekenvaluta).
 - `stap_kasbrug` toetst de onbewezen kasbrug met een expliciet lege `historische_kasbasis`. Prompttests in
   `test_eerste_analyse.py` en `test_aanbevelingsopdracht.py` volgen de nieuwe bestanden.
 - `wc -m` op de modeltekst zonder metakop: hooguit 7.000, 1.500 en 5.000.
