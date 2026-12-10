@@ -14,7 +14,8 @@ met een nieuwe tekstextractie verandert, een mislukte run die waarnemingen wijzi
 en een waarde voor een niet-gevraagde combinatie die toch wordt opgeslagen. Bij cijfers bijwerken
 (bugfix 01): een run voor een document dat al onder de huidige catalogusversie is gelezen; een
 lege `AIMM_AI_PROVIDER` die niets start in plaats van de standaardprovider, of een ongeldige die
-toch iets start.
+toch iets start. Bij documentketen 3: HTML met een oudere extractorversie die niet of steeds
+opnieuw wordt uitgelezen, of een PDF die mee wordt uitgelezen.
 """
 
 from collections.abc import Callable, Iterator
@@ -956,3 +957,74 @@ def test_documentketen_2b_alleen_een_waarneming_van_voor_2b_houdt_zonder_tekst_h
         engine.dispose()
     # Faalgeval: de nieuwe toont 'citaat ontbreekt'; normaal: de oude houdt haar pagina.
     assert _found(client, security_id) == {str(new.id): None, str(old): 1}
+
+
+_HTML = (
+    b"<html><body><p>Koninklijke Ahold Delhaize N.V., jaarverslag, synthetisch.</p>"
+    b"<p>(\xe2\x82\xac million)</p><table><tr><td></td><td>2025</td></tr>"
+    b"<tr><td>Net sales</td><td>1,234</td></tr></table></body></html>"
+)
+
+
+def test_documentketen_3_cijfers_bijwerken_herleest_html_eenmaal_en_laat_pdf_staan(
+    runtime: Runtime,
+    client: TestClient,
+    reader: ScriptedReader,
+    monkeypatch: pytest.MonkeyPatch,
+    test_database_url: str,
+) -> None:
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values())
+    response = client.post(
+        _documents(security_id),
+        params={"filename": "jaarverslag.html", "source_type": "jaarverslag"},
+        content=_HTML,
+        headers=_HEADERS | {"Content-Type": "text/html"},
+    )
+    assert response.status_code in {200, 201}, response.text
+    html = UUID(response.json()["id"])
+    response = client.post(
+        _documents(security_id),
+        params={"filename": "scan.pdf", "source_type": "presentatie"},
+        content=_PDF,
+        headers=_HEADERS | {"Content-Type": "application/pdf"},
+    )
+    assert response.status_code in {200, 201}, response.text
+    pdf = UUID(response.json()["id"])
+
+    def extractions() -> dict[UUID, tuple[UUID, str | None]]:
+        found = use_cases.list_documents(runtime.securities, runtime.evidence, security_id)
+        return {
+            d.id: (d.extraction.run_id, d.extraction.extractor_version)
+            for d in found
+            if d.extraction is not None
+        }
+
+    runs = (
+        "SELECT count(*) FROM evidence.figure_runs "  # noqa: S608 — testwaarde
+        f"WHERE document_id = '{html}'"
+    )
+    before = extractions()
+    assert _scalar(test_database_url, runs) == 1
+    assert len(reader.requests) == 1
+
+    # Alleen een hogere extractorversie: de catalogus- en leesversie blijven gelijk.
+    monkeypatch.setattr("aimm.evidence.api.HTML_EXTRACTOR_VERSION", "99")
+    monkeypatch.setenv("AIMM_AI_PROVIDER", reader.provider)
+    reader.script.append(_values())
+    assert cli.update_figures(runtime) == 0
+
+    after = extractions()
+    assert after[html][0] != before[html][0]
+    assert after[html][1] == "99"
+    assert after[pdf] == before[pdf]
+    assert _scalar(test_database_url, runs) == 2
+    assert len(reader.requests) == 2
+    assert _figures(client, security_id, str(html))["status"] == "gereed"
+
+    # Herhaling start niets.
+    assert cli.update_figures(runtime) == 0
+    assert extractions() == after
+    assert _scalar(test_database_url, runs) == 2
+    assert len(reader.requests) == 2

@@ -4,13 +4,17 @@ Pure functies over de bewaarde bytes en de bewaarde charset; ze kennen geen aand
 document of database, en geven bij herextractie dezelfde uitkomst. Elke HTML-bron
 (upload of URL) loopt hierlangs.
 
-Passages: een nieuwe passage begint bij elk blokelement; een tabelrij is één passage met
-de cellen gescheiden door ` | `, en blokelementen binnen een cel beginnen geen nieuwe
-passage. Een lege cel houdt haar plaats, zodat een waarde onder haar eigen kolom blijft;
-inline-elementen (`strong`, `span`) voegen nergens witruimte toe. `script`, `style`,
-`noscript`, `template`, `svg` en `iframe` tellen niet mee, net als `title` (metadata,
-geen paginatekst). Witruimte wordt samengevoegd, entiteiten gedecodeerd en lege passages
-weggelaten.
+Passages (documentketen 3): elk blokelement is een tekstblok; opeenvolgende blokken worden
+samengevoegd tot passages van hooguit `PASSAGE_MAX_CHARS` tekens, één blok per regel. Een
+langer blok blijft één passage. Het blok direct boven een tabel blijft een eigen passage,
+zodat de tabelcontext van cijfers lezen (`figures._table`) alleen dat blok is. Elke tabel is
+één passage met één rij per regel, ook een rij met één cel, de cellen gescheiden door ` | `;
+blokelementen binnen een cel beginnen geen nieuwe regel. Een lege cel houdt haar plaats,
+zodat een waarde onder haar eigen kolom blijft; inline-elementen (`strong`, `span`) voegen
+nergens witruimte toe. `script`, `style`, `noscript`, `template`, `svg`, `iframe` en de
+verborgen XBRL-kop `ix:header` tellen niet mee, net als `title` (metadata, geen
+paginatekst). Witruimte binnen een regel wordt samengevoegd, entiteiten gedecodeerd en lege
+regels weggelaten.
 """
 
 import codecs
@@ -22,11 +26,15 @@ from html.parser import HTMLParser
 
 HTML_EXTRACTOR = "aimm-html"
 # Verhoog bij een inhoudelijke wijziging van `html_passages`.
-HTML_EXTRACTOR_VERSION = "1"
+HTML_EXTRACTOR_VERSION = "2"
+# Samengevoegde tekstblokken; een tabel of een enkel langer blok blijft één passage.
+PASSAGE_MAX_CHARS = 3_000
 TITLE_MAX_LENGTH = 500
 _CHARSET_MAX_LENGTH = 40
 
-_SKIPPED = frozenset({"script", "style", "noscript", "template", "svg", "iframe", "title"})
+_SKIPPED = frozenset(
+    {"script", "style", "noscript", "template", "svg", "iframe", "title", "ix:header"}
+)
 _BLOCKS = frozenset(
     {"p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre"}
     | {"section", "article", "br"}
@@ -150,6 +158,11 @@ class _Parser(HTMLParser):
         self.published: list[str] = []
         self.title: str | None = None
         self._text: list[str] = []
+        # Tekstblokken die nog een passage worden, en de regels van de open tabel (None
+        # buiten een tabel); `_table_open` alleen na `<table>`, niet bij een losse rij.
+        self._blocks: list[str] = []
+        self._rows: list[str] | None = None
+        self._table_open = False
         self._skip_tag: str | None = None
         self._skip_depth = 0
         self._title: list[str] | None = None
@@ -162,10 +175,45 @@ class _Parser(HTMLParser):
         self._table: list[tuple[int, tuple[str, ...]]] | None = None
 
     def _break(self) -> None:
-        passage = _collapse("".join(self._text))
-        if passage:
-            self.passages.append(passage)
+        """Sluit het tekstblok af: in een tabel een eigen regel, anders een blok."""
+        block = _collapse("".join(self._text))
         self._text = []
+        if not block:
+            return
+        (self._blocks if self._rows is None else self._rows).append(block)
+
+    def _flush_blocks(self, *, before_table: bool) -> None:
+        """Voeg de blokken samen tot passages; vóór een tabel blijft het laatste blok apart."""
+        blocks, self._blocks = self._blocks, []
+        last = blocks.pop() if before_table and blocks else None
+        current = ""
+        for block in blocks:
+            if current and len(current) + 1 + len(block) > PASSAGE_MAX_CHARS:
+                self.passages.append(current)
+                current = ""
+            current = f"{current}\n{block}" if current else block
+        if current:
+            self.passages.append(current)
+        if last is not None:
+            self.passages.append(last)
+
+    def _start_table(self, *, element: bool) -> None:
+        """Een nieuwe tabel: eerst de tekst erboven, dan de regels van deze tabel."""
+        self._break()
+        self._end_table()
+        self._flush_blocks(before_table=True)
+        self._rows = []
+        self._table_open = element
+        if element and self._collect_tables:
+            self._table = []
+            self.tables.append(self._table)
+
+    def _end_table(self) -> None:
+        if self._rows:
+            self.passages.append("\n".join(self._rows))
+        self._rows = None
+        self._table_open = False
+        self._table = None
 
     def _close_cell(self) -> None:
         if self._row is not None and self._cell is not None:
@@ -175,10 +223,11 @@ class _Parser(HTMLParser):
     def _close_row(self) -> None:
         self._close_cell()
         # Lege cellen houden hun plaats; een rij met alleen lege cellen vervalt.
-        if self._row is not None and any(self._row):
-            self.passages.append(" | ".join(self._row).strip())
+        if self._row is not None and any(self._row) and self._rows is not None:
+            self._rows.append(" | ".join(self._row).strip())
             if self._table is not None:
-                self._table.append((len(self.passages), tuple(self._row)))
+                # De tabel wordt de eerstvolgende passage.
+                self._table.append((len(self.passages) + 1, tuple(self._row)))
         self._row = None
 
     def _skip(self, tag: str, *, start: bool) -> bool:
@@ -223,23 +272,33 @@ class _Parser(HTMLParser):
         if self._cell is not None or self._nested:
             self._in_cell(tag, start=start)
             return
-        if tag == "tr" or (tag == "table" and not start):
+        if tag == "table":
             self._close_row()
-            if tag == "table":
-                self._table = None
-            elif start:
-                self._break()
-                self._row = []
+            self._break()
+            self._end_table()
+            if start:
+                self._start_table(element=True)
+        elif tag == "tr":
+            self._close_row()
+            if start:
+                self._open_row()
         elif tag in _CELLS and start:
             if self._row is None:
-                self._break()
-                self._row = []
+                self._open_row()
             self._cell = []
-        elif tag in _BLOCKS or tag == "table":
+        elif tag in _BLOCKS:
             self._break()
-            if tag == "table" and self._collect_tables:
-                self._table = []
-                self.tables.append(self._table)
+            # Een losse rij buiten `<table>` eindigt bij het volgende blok.
+            if not self._table_open and self._row is None:
+                self._end_table()
+
+    def _open_row(self) -> None:
+        """Een rij; buiten `<table>` begint een losse rij haar eigen tabel."""
+        if self._rows is None:
+            self._start_table(element=False)
+        else:
+            self._break()
+        self._row = []
 
     def _in_cell(self, tag: str, *, start: bool) -> None:
         """Binnen een cel: een geneste tabel en blokelementen zijn alleen een spatie;
@@ -257,6 +316,8 @@ class _Parser(HTMLParser):
             self._close_row()
             if tag == "tr" and start:
                 self._row = []
+            elif tag == "table":
+                self._end_table()
             return
         if self._cell is not None and (tag in _BLOCKS or tag in _TABLE_PARTS):
             self._cell.append(" ")
@@ -275,6 +336,8 @@ class _Parser(HTMLParser):
         super().close()
         self._close_row()
         self._break()
+        self._end_table()
+        self._flush_blocks(before_table=False)
 
 
 @dataclass(frozen=True, slots=True)

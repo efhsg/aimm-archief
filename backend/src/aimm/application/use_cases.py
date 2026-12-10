@@ -1042,6 +1042,13 @@ def outdated_figure_documents(open_evidence: OpenEvidence, security_id: UUID) ->
         return evidence.outdated_figure_documents(security_id)
 
 
+def outdated_html_documents(open_evidence: OpenEvidence, security_id: UUID) -> tuple[UUID, ...]:
+    """Cijfers bijwerken: de HTML-documenten van dit aandeel met een oudere uitleesversie, in
+    een korte leestransactie (documentketen 3)."""
+    with open_evidence() as evidence:
+        return evidence.outdated_html_documents(security_id)
+
+
 def start_outdated_figure_run(
     open_evidence: OpenEvidence,
     security_id: UUID,
