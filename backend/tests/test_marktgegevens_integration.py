@@ -314,9 +314,9 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
             passage = dossier.evidence.passage(document.security_id, document.id, source.position)
             assert BRONGETAL[value.concept] in passage.text and value.on_date <= day
             if value.concept == "ongeleverde_sectorbeta":
-                assert passage.position == 3 and passage.text.startswith(
-                    "Retail (Grocery and Food)"
-                )
+                # De tabel is één passage, één rij per regel (documentketen 3).
+                assert passage.position == 1
+                assert "\nRetail (Grocery and Food) | 215 |" in passage.text
             if value.concept == "wettelijk_belastingtarief":
                 assert "Vpb-tarief 2e schijf" in passage.text and "200.000" in passage.text
             if value.concept in {"risicovrije_rente", "erp"}:

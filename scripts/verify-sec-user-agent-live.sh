@@ -9,7 +9,9 @@
 # geldigheid toetst de api bij de start (unittest configuratie).
 #
 # Maakt ASML aan en voegt via de URL-route het jaarverslag 2022 van sec.gov toe: het document
-# staat erin (10.203.057 bytes, tolerantie 1%) met extractie `gereed`.
+# staat erin (10.203.057 bytes, tolerantie 1%) met extractie `gereed`, gelezen met de huidige
+# HTML-uitleesversie in 1.000 tot en met 2.500 passages, en passage 1 begint niet met de
+# verborgen XBRL-kop (`0000937966`) (documentketen 3).
 # Met --acceptatie (of --keep) blijft de omgeving draaien: ASML → Documenten.
 #
 # Gebruik: [AIMM_CONTACT=…] sh scripts/verify-sec-user-agent-live.sh [--keep | --acceptatie]
@@ -37,7 +39,9 @@ size=10203057
 
 # argv: de effect-JSON en de URL. Maakt het effect aan, voegt de URL toe als jaarverslag en
 # wacht op de extractie: "STATUS <http>", "DOCUMENT <id>", "GROOTTE <bytes>",
-# "EXTRACTIE <status>"; bij een fout "MELDING <detail>".
+# "EXTRACTIE <status>", "PASSAGES <aantal>", "VERSIE actueel|oud", "PASSAGE1-HTTP <http>" en
+# bij 200 "PASSAGE1 <begin>";
+# bij een fout "MELDING <detail>".
 api_code='
 import json, os, sys, time, urllib.error, urllib.request
 root = "http://127.0.0.1:8000/api/v1/securities"
@@ -71,6 +75,15 @@ while True:
         break
     time.sleep(5)
 print("EXTRACTIE", extraction and extraction["status"])
+if extraction and extraction["status"] == "gereed":
+    from aimm.evidence.html_text import HTML_EXTRACTOR_VERSION
+    current = extraction["extractor_version"] == HTML_EXTRACTOR_VERSION
+    print("PASSAGES", extraction["item_count"])
+    print("VERSIE", "actueel" if current else "oud")
+    status, passage = call("GET", base + "/" + document["id"] + "/passages/1")
+    print("PASSAGE1-HTTP", status)
+    if status == 200:
+        print("PASSAGE1", " ".join(passage["text"].split())[:80])
 '
 expect_line() { grep -qxF -- "$1" "$out" || fail "verwacht als regel in uitvoer: $1"; }
 
@@ -103,11 +116,21 @@ got=$(sed -n 's/^GROOTTE \([0-9][0-9]*\)$/\1/p' "$out")
 diff=$((got - size))
 [ "$diff" -ge 0 ] || diff=$((-diff))
 [ $((diff * 100)) -le "$size" ] || fail "grootte $got bytes wijkt meer dan 1% af van $size"
+expect_line "VERSIE actueel"
+passages=$(sed -n 's/^PASSAGES \([0-9][0-9]*\)$/\1/p' "$out")
+[ -n "$passages" ] || fail "geen aantal passages"
+[ "$passages" -ge 1000 ] && [ "$passages" -le 2500 ] ||
+    fail "$passages passages, verwacht 1.000 tot en met 2.500"
+say "Passages: $passages"
+expect_line "PASSAGE1-HTTP 200"
+grep -q '^PASSAGE1 ' "$out" || fail "passage 1 niet gelezen"
+! grep -q '^PASSAGE1 0000937966' "$out" || fail "passage 1 begint met de XBRL-kop"
+say "$(grep '^PASSAGE1 ' "$out")"
 security_id=$(sed -n 's/^EFFECT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$security_id" ] || fail "geen effect-ID"
 
 source_commit end
-say "VERIFICATIE GESLAAGD: jaarverslag 2022 van sec.gov toegevoegd ($got bytes, extractie gereed)"
+say "VERIFICATIE GESLAAGD: jaarverslag 2022 van sec.gov toegevoegd ($got bytes, extractie gereed, $passages passages)"
 if [ "$mode" = keep ]; then
     must dc up -d --wait web
     say "Dossier: $origin/aandelen/$security_id (Documenten)"

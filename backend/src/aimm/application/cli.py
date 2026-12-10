@@ -10,8 +10,9 @@ dezelfde waarde geven, met de ESEF-controles en wat automatisch telt (bronregel 
 documentvindplaats, `aimm keuze vastleggen|intrekken` de keuze per begrip en periode en
 `aimm snapshot maken|toon` de onveranderlijke snapshots. `aimm notities herbouw` leidt de
 zoektekst van alle notities opnieuw af, nodig na een wijziging van de extractor. Ze gebruiken
-alleen lokale gegevens. `aimm cijfers bijwerken` leest verouderde documenten opnieuw met de
-provider uit `load_ai_settings`, net als de API (scripts/release.sh start dit na een deploy)."""
+alleen lokale gegevens. `aimm cijfers bijwerken` leest HTML met een oudere uitleesversie
+opnieuw uit en leest verouderde documenten opnieuw met de provider uit `load_ai_settings`, net
+als de API (scripts/release.sh start dit na een deploy)."""
 
 import argparse
 import json
@@ -168,8 +169,9 @@ def _parser() -> argparse.ArgumentParser:
     figures = commands.add_parser("cijfers", help="cijfers uit documenten")
     figures.add_subparsers(dest="action", required=True).add_parser(
         "bijwerken",
-        help="lees elk jaarverslag en kwartaalbericht zonder geslaagde run onder de "
-        "huidige catalogusversie opnieuw (AIMM_AI_PROVIDER)",
+        help="lees HTML met een oudere uitleesversie opnieuw uit, en elk jaarverslag en "
+        "kwartaalbericht zonder geslaagde run onder de huidige catalogusversie opnieuw "
+        "(AIMM_AI_PROVIDER)",
     )
     notes = commands.add_parser("notities", help="onderzoeksnotities (alleen lokaal)")
     notes_commands = notes.add_subparsers(dest="action", required=True)
@@ -370,7 +372,9 @@ _RECOVERY_PAUSE_SECONDS = 10.0
 
 
 def update_figures(runtime: Runtime) -> int:
-    """`aimm cijfers bijwerken`: per aandeel een figure-run voor elk verouderd document, na
+    """`aimm cijfers bijwerken`: per aandeel eerst elk HTML-document met een oudere
+    uitleesversie opnieuw uitlezen uit de bewaarde bytes, met daarna zijn figure-run zoals na
+    elke uitleesronde (documentketen 3); dan een figure-run voor elk verouderd document, na
     elkaar: een document gaat pas op `bezig` als de run van het vorige is afgehandeld. De
     lezer is die van de runtime: de provider uit `load_ai_settings`, net als de API.
 
@@ -382,6 +386,18 @@ def update_figures(runtime: Runtime) -> int:
     failed = False
     try:
         for security in use_cases.list_securities(runtime.securities):
+            for document_id in use_cases.outdated_html_documents(runtime.evidence, security.id):
+                try:
+                    _reread_html(runtime, security.id, document_id)
+                except Exception as error:
+                    failed = True
+                    print(
+                        f"Cijfers bijwerken {security.symbol}: document {document_id} niet "
+                        f"opnieuw uitgelezen ({type(error).__name__})",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    _close_abandoned_figure_runs(runtime)
             outdated = use_cases.outdated_figure_documents(runtime.evidence, security.id)
             print(
                 f"Cijfers bijwerken {security.symbol}: {len(outdated)} document(en) verouderd",
@@ -423,6 +439,32 @@ def update_figures(runtime: Runtime) -> int:
     finally:
         _close_abandoned_figure_runs(runtime)
     return 1 if failed else 0
+
+
+def _reread_html(runtime: Runtime, security_id: UUID, document_id: UUID) -> None:
+    """De bestaande uitleesroute (`_extract_in_background` in de API): een nieuwe ronde uit
+    de bewaarde bytes, daarna de figure-run van een jaarverslag of kwartaalbericht."""
+    started = use_cases.start_extraction(
+        runtime.evidence, security_id, document_id, datetime.now(UTC)
+    )
+    extraction = use_cases.run_extraction(
+        runtime.evidence,
+        runtime.document_reader,
+        security_id,
+        document_id,
+        started.run_id,
+        lambda: datetime.now(UTC),
+    )
+    use_cases.read_figures_after_extraction(
+        runtime.securities,
+        runtime.evidence,
+        runtime.figure_reader,
+        security_id,
+        document_id,
+        extraction,
+        lambda: datetime.now(UTC),
+        recovery=runtime.figure_run_recovery,
+    )
 
 
 def _close_abandoned_figure_runs(runtime: Runtime) -> None:

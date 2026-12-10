@@ -1103,6 +1103,20 @@ def outdated_figure_documents(
     )
 
 
+def outdated_html_documents(documents: Iterable[Document]) -> tuple[UUID, ...]:
+    """De actieve HTML-documenten waarvan de laatste geslaagde uitleesronde een andere
+    `HTML_EXTRACTOR_VERSION` heeft (documentketen 3); nooit uitgelezen telt niet mee."""
+    return tuple(
+        d.id
+        for d in documents
+        if d.withdrawn_at is None
+        and d.media_type == "text/html"
+        and d.extraction is not None
+        and d.extraction.extractor == HTML_EXTRACTOR
+        and d.extraction.extractor_version != HTML_EXTRACTOR_VERSION
+    )
+
+
 def report_window(today: date) -> tuple[date, date]:
     """Het bereik voor "rapportages vinden": ruim de laatste vijf afgesloten boekjaren."""
     return _years_back(today, _REPORT_YEARS + 1), today - timedelta(days=1)
@@ -4264,6 +4278,11 @@ class Evidence:
         return outdated_figure_documents(
             self._store.documents(security_id), self._store.figure_run_versions(security_id)
         )
+
+    def outdated_html_documents(self, security_id: UUID) -> tuple[UUID, ...]:
+        """De HTML-documenten van dit aandeel met een oudere uitleesversie
+        (`outdated_html_documents`); leest alleen."""
+        return outdated_html_documents(self._store.documents(security_id))
 
     def start_outdated_figure_run(
         self, security_id: UUID, document_id: UUID, provider: FigureProvider, now: datetime

@@ -129,7 +129,8 @@ def test_dagrente_hoort_bij_datumkolom_in_dezelfde_tabel() -> None:
     """
     tables = html_table_rows(html, None)
     proof = MarketProof("5.01", "10-year", "2026 Dec 4", "procent_naar_fractie", date(2026, 12, 4))
-    assert dated_market_table_positions(tables, proof) == {4}
+    # Passage 1 is de releasedatum, passage 2 de eerste tabel (documentketen 3).
+    assert dated_market_table_positions(tables, proof) == {2}
     assert not dated_market_table_positions(
         tables, replace(proof, observation_date=date(2026, 12, 7))
     )
