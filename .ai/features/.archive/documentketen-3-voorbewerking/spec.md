@@ -2,14 +2,14 @@
 
 **Doel** — Een HTML-jaarverslag wordt uitgelezen als leesbare passages in plaats van tienduizenden snippers, zodat de
 eerste analyse van ASML weer start, zonder dat keuzes of snapshots veranderen. Stap 3 van de
-[documentketen](../../../ARCHITECTURE.md#documentketen); 2a en 2b zorgen dat keuzes, waarden en citaten het opnieuw
+[documentketen](../../../../ARCHITECTURE.md#documentketen); 2a en 2b zorgen dat keuzes, waarden en citaten het opnieuw
 uitlezen overleven.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 Alleen `html_text.py` en de bestaande uitlees- en cijferroute; PDF en platte tekst blijven gelijk.
 
 **Aanleiding.** Het ASML 20-F 2025 maakt de analysevraag te groot voor Codex (1.174.634 tekens, limiet 1.048.576).
-Voorbewerking verhielp dit op een [kopie van aimm-dev](../../../project/evaluaties/documentketen.md#meting-6-december-kopie-van-aimm-dev).
+Voorbewerking verhielp dit op een [kopie van aimm-dev](../../../../project/evaluaties/documentketen.md#meting-6-december-kopie-van-aimm-dev).
 Een eerdere poging (spec 49) liep vast op het verschuiven van posities; dat lossen 2a en 2b nu op.
 
 ## Resultaat
