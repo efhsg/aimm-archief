@@ -4,11 +4,11 @@
 jaarverslag of kwartaalbericht ook vereiste waarden die op een gestructureerde bron rusten.
 Een documentwaarde binnen 0,5% bevestigt de bronwaarde.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
-Verzamelen gebeurt vóór het snapshot ([documentketen](../../../ARCHITECTURE.md#documentketen)); de bestaande cijferrun
-en haar extra vraag uit [02](../.archive/02-broncontrole-opdracht/spec.md), geen tweede route. Bronregel: tussen bronnen
-mag een waarde 0,5% afwijken ([werkwijze](../../../.claude/rules/workflow.md#ontwikkelcyclus),
-[canonieke validatie](../../../project/aimm_canonical_validatie.md#datatypes-en-precisie)).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
+Verzamelen gebeurt vóór het snapshot ([documentketen](../../../../ARCHITECTURE.md#documentketen)); de bestaande cijferrun
+en haar extra vraag uit [02](../02-broncontrole-opdracht/spec.md), geen tweede route. Bronregel: tussen bronnen
+mag een waarde 0,5% afwijken ([werkwijze](../../../../.claude/rules/workflow.md#ontwikkelcyclus),
+[canonieke validatie](../../../../project/aimm_canonical_validatie.md#datatypes-en-precisie)).
 
 **Aanleiding.** ASML, 10 december 2026: de omzet 2025 rustte op EODHD alleen (`€32.667,3 mln`, status `leidend`),
 terwijl het jaarverslag 2025 al in het dossier zat. De cijferrun vraagt alleen combinaties die niet bruikbaar zijn
