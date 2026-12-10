@@ -1,10 +1,10 @@
 # Documentketen 2a — gelijkheid en keuze
 
 **Doel** — Opnieuw uitlezen van een document laat keuzes, documentwaarden en tekst staan. Stap 2a van de
-[documentketen](../../../ARCHITECTURE.md#documentketen) (B2, B3.1–2); stap 3 leest straks elk document
+[documentketen](../../../../ARCHITECTURE.md#documentketen) (B2, B3.1–2); stap 3 leest straks elk document
 opnieuw uit en mag dan niets laten vervallen.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 Waarnemingen blijven append-only; bestaande mechanismen in plaats van een tweede route; geen nieuwe weigering.
 
 **Aanleiding.** Een figure-run vindt een waarde gelijk aan de actieve als waarde, valuta, periode **en positie**
