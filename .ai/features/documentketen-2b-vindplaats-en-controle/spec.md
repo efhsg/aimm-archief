@@ -12,7 +12,7 @@ geen weigering.
 **Aanleiding.** Een automatische documentwaarde bewaart haar regel al (`FigureEvidence.line` per cel,
 `evidence/contracts.py:1509`); een handmatige waarneming, een snapshotbron (`SnapshotSource`, `contracts.py:1806`)
 en een notitiebron (`SourceReference`, `equity_intelligence/contracts.py:26`) alleen document en positie. Het
-citeer (`Evidence.cite`, `evidence/api.py:4566`) bewaart al passagetekst en uitleesronde. De link in Bevestiging
+citaat (`Evidence.cite`, `evidence/api.py:4566`) bewaart al passagetekst en uitleesronde. De link in Bevestiging
 opent de positie (`security-confirmation.tsx:126`); notities toetsen alleen of de positie bestaat
 (`application/use_cases.py:2326`). Een cijferrun legt waarden vast zonder te weten of het document intussen opnieuw
 is uitgelezen (`use_cases.py:1089`).
@@ -57,7 +57,9 @@ bronbestand te openen.
 
 ## Beschermde invarianten
 
-- Geen UPDATE of DELETE op waarnemingen of citaten; oude snapshots houden inhoud en vingerafdruk.
+- Geen UPDATE of DELETE op waarnemingen of citaten; oude snapshots houden inhoud en vingerafdruk. Alleen het
+  bestaande definitief verwijderen van een document, dat zijn waarnemingen al wist, neemt ook zijn citaten mee; een
+  citaat dat een aanbeveling of een bestaande notitiebron gebruikt, houdt het document tegen.
 - Een link wijst nooit naar een passage zonder de bewaarde tekst.
 - Geen HTTP of LLM binnen een open transactie.
 
