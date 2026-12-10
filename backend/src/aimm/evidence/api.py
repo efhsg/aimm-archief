@@ -2327,6 +2327,9 @@ def report_periods(
     )
 
 
+_NOT_FOUND = "broncontrole: geen waarde voor deze post en periode in dit document"
+
+
 def without_active_figures(
     manual: Iterable[ManualObservation], document_id: UUID
 ) -> tuple[ManualObservation, ...]:
@@ -4458,8 +4461,14 @@ class Evidence:
             )
             for (concept, label), (start, end) in dates.items()
         )
+        asked = tuple(pair for pair in dict.fromkeys(extra) if pair in dates)
         return FigureRequest(
-            run_id, questions, pages, document.media_type != "application/pdf", company_name
+            run_id,
+            questions,
+            pages,
+            document.media_type != "application/pdf",
+            company_name,
+            extra=asked,
         )
 
     def record_figure_run(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
@@ -4528,6 +4537,16 @@ class Evidence:
         if document.withdrawn_at is not None:
             # Een ingetrokken rapport levert geen nieuwe actieve waarde (lease-definitie).
             accepted = []
+        else:
+            # Broncontrole-opdracht: een extra gevraagde combinatie zonder waarde en zonder
+            # afwijzing wordt een afwijzing met reden, zodat Documenten de uitkomst toont.
+            done = {(o.concept, o.period_label) for o in accepted}
+            done |= {(r.concept, r.period) for r in rejections}
+            rejections += [
+                FigureRejection(concept, label, None, _NOT_FOUND)
+                for concept, label in request.extra
+                if (concept, label) not in done
+            ]
         active = {
             (o.concept, o.period_kind, o.period_label): o
             for o in self._store.manual_observations(company_id)

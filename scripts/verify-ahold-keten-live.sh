@@ -2722,23 +2722,43 @@ print("KNOP VOOR ERWIN: Proef broncontrole-opdracht B.txt", flush=True)
 runtime.dispose()
 PYTHON
 opdracht_py() { dc exec -T api python - "$@" <"$scratch/broncontrole-opdracht.py"; }
+# De boekjaaromzet van Ahold in ESEF en EODHD (beide in evidence.financial_observations);
+# $1 is de bron: 'esef' of 'fundamentals' (EODHD).
+omzetrijen() {
+    printf "%s" "concept = 'netto_omzet' AND period_kind = 'boekjaar'
+        AND provider_key BETWEEN DATE '2025-12-28' - 40 AND DATE '2025-12-28' + 40
+        AND delivery_id IN (SELECT d.id FROM evidence.deliveries d
+            JOIN securities.listings l ON l.id = d.listing_id
+            WHERE d.dataset = '$1' AND l.security_id = '$security_id')"
+}
+# Herkennen en herstellen: een eerdere proef verschoof ESEF én EODHD met 1 mln en zette niet
+# terug (92.353 mln in beide). De opgegeven omzet 2025 is 92.352 mln.
+for bron in esef fundamentals; do
+    db_sql "UPDATE evidence.financial_observations SET value = 92352000000
+            WHERE value = 92353000000 AND $(omzetrijen "$bron")"
+done
 must opdracht_py omzet "$security_id" "$snapshot_id"
 bronsnapshot=$snapshot_id
 read -r _ omzetlabel omzeteinde omzetwaarde _ omzetbronnen _ <<EOF_OMZET
 $(grep '^OMZET ' "$out")
 EOF_OMZET
-# De EODHD-jaarwaarde van de boekjaaromzet; $1 is de verschuiving en $2 de waarde vooraf.
-eodhd_omzet() {
-    db_sql "UPDATE evidence.financial_observations SET value = value + $1
-            WHERE concept = 'netto_omzet' AND period_kind = 'boekjaar' AND value = $2
-              AND provider_key BETWEEN DATE '$omzeteinde' - 40 AND DATE '$omzeteinde' + 40
-              AND listing_id IN (SELECT id FROM securities.listings WHERE security_id = '$security_id')"
+# Klaarzetten: de EODHD-jaarwaarde wijkt 2% af, buiten de tolerantie van 0,5% waarmee bronnen
+# als gelijk tellen, zodat alleen ESEF de omzet draagt. De EXIT-trap zet haar altijd terug,
+# ook als de proef halverwege faalt, en houdt de exitstatus van de proef.
+verschuiving=
+eodhd_terug() {
+    [ -n "$verschuiving" ] || return 0
+    dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh \
+        "UPDATE evidence.financial_observations SET value = value - $verschuiving
+         WHERE value = $omzetwaarde + $verschuiving AND $(omzetrijen fundamentals)" >>"$log" 2>&1
+    verschuiving=
 }
-eodhd_terug=
 if [ "${omzetbronnen:-0}" -ge 2 ]; then
-    # Klaarzetten: alleen ESEF draagt de boekjaaromzet.
-    eodhd_terug=1
-    eodhd_omzet 1000000 "$omzetwaarde"
+    verschuiving=$(awk -v w="$omzetwaarde" 'BEGIN { printf "%d", w / 50 }')
+    trap 'proefstatus=$?; set +e; eodhd_terug; (exit "$proefstatus"); cleanup' EXIT
+    db_sql "UPDATE evidence.financial_observations SET value = value + $verschuiving
+            WHERE value = $omzetwaarde AND $(omzetrijen fundamentals)"
+    expect_not "UPDATE 0"
     must call_api "$security_id" snapshot
     bronsnapshot=$(cat "$out")
     must opdracht_py omzet "$security_id" "$bronsnapshot"
@@ -2753,6 +2773,7 @@ print(json.dumps(aannames))
 PY
 must analyse_stdin "$scratch/broncontrole-opdracht.json" run --effect "$security_id" --snapshot "$bronsnapshot"
 bron_run=$(awk '/^Run / {print $2}' "$out")
+say "Run voor Erwin (knop bij Eerste broncontrole): $origin/aandelen/$security_id#analyse/$bron_run"
 must opdracht_py lezen "$security_id" "$bron_run" "$omzetlabel"
 expect "EERSTE BRONPOST opening.omzet"
 expect "CIJFERRUN GESTART"
@@ -2764,8 +2785,13 @@ nieuw_snapshot=$(cat "$out")
 must opdracht_py nieuw "$security_id" "$bron_run" "$nieuw_snapshot"
 expect "omzet zekerheid bevestigd"
 nieuw_run=$(awk '/^NIEUWE ANALYSE / {print $3}' "$out")
-if [ -n "$eodhd_terug" ]; then
-    eodhd_omzet -1000000 "$omzetwaarde + 1000000"
+geschoven=$verschuiving
+eodhd_terug
+trap cleanup EXIT
+if [ -n "$geschoven" ]; then
+    db_sql "SELECT 'EODHD-OMZET TERUGGEZET ' || count(*) FROM evidence.financial_observations
+            WHERE value = $omzetwaarde AND $(omzetrijen fundamentals)"
+    expect_not "TERUGGEZET 0"
 fi
 run_url "Ahold broncontrole-opdracht: knop ‘Laat omzet controleren’ bij Eerste broncontrole (Waarom deze uitkomst)" "$security_id" "$bron_run"
 run_url "Ahold broncontrole-opdracht: nieuwe analyse, omzet ‘bevestigd’ (klap Alle posten uit)" "$security_id" "$nieuw_run"

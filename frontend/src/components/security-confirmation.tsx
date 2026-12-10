@@ -223,6 +223,9 @@ function checkLine(check: FilingCheck): string {
 // van precies die keuze, ook als zij in Geschiedenis staat; `seq` telt de klikken.
 // `visit` telt terugkeren naar Bevestiging: de wachtredenen kunnen intussen op Documenten
 // veranderd zijn, dus de bevestiging wordt dan opnieuw gelezen.
+// Zolang een cijferrun van dit aandeel loopt, kijkt Bevestiging zo vaak of ze klaar is.
+const FIGURE_POLL_MS = 3_000;
+
 export function SecurityConfirmation({ security, identity = "", visit = 0, withdraw = null, onLocked, onReport }: {
   security: Security; identity?: string; visit?: number; withdraw?: { id: string; seq: number } | null;
   onLocked: () => void; onReport?: (report: PartReport) => void;
@@ -289,6 +292,28 @@ export function SecurityConfirmation({ security, identity = "", visit = 0, withd
     );
     return () => controller.abort();
   }, [securityId, identity, reload, visit]);
+
+  // Zolang een cijferrun van dit aandeel loopt, ververst Bevestiging zichzelf (zoals Documenten):
+  // eindigt een run, dan volgt een nieuwe lezing, zodat haar documentwaarde verschijnt.
+  const busyRuns = useRef("");
+  const [runTick, setRunTick] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    listDocuments(securityId, controller.signal).then(
+      (documents) => {
+        if (controller.signal.aborted) return;
+        const busy = documents.flatMap((item) => item.figures?.status === "bezig" ? [item.figures.id] : []).join("|");
+        if (busyRuns.current && busy !== busyRuns.current) setReload((value) => value + 1);
+        busyRuns.current = busy;
+        if (busy) timer = setTimeout(() => setRunTick((value) => value + 1), FIGURE_POLL_MS);
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted && isUnauthorized(error)) locked.current();
+      },
+    );
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [securityId, visit, runTick]);
 
   // Sluiten of herladen van het browsertabblad met onopgeslagen invoer: de waarschuwing van de browser.
   useEffect(() => {

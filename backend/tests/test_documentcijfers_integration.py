@@ -20,7 +20,7 @@ opnieuw wordt uitgelezen, of een PDF die mee wordt uitgelezen.
 
 from collections.abc import Callable, Iterator
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -1036,7 +1036,7 @@ def test_documentketen_3_cijfers_bijwerken_herleest_html_eenmaal_en_laat_pdf_sta
     assert len(reader.requests) == 2
 
 
-def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_is(
+def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_is(  # noqa: PLR0915 — één tijdlijn
     runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Broncontrole-opdracht: de knop start via de API de bestaande cijferrun met de omzet 2025
@@ -1100,6 +1100,22 @@ def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_
             broncontrole_opdracht.BroncontroleOpdracht("opening.omzet", "2025", 1)
         )
 
+    # R1-F4: zonder extra vraag geen afwijzing voor de omzet (de run bij het toevoegen); met
+    # extra vraag en zonder gevonden waarde een afwijzing met reden in Documenten.
+    assert _figures(client, security_id, document_id)["rejections"] == []
+    reader.script.append(_values())
+    assert client.post(path, headers=origin).status_code == 202
+    figures = _figures(client, security_id, document_id)
+    assert (figures["status"], figures["rejected"]) == ("gereed", 1)
+    assert figures["rejections"] == [
+        {
+            "concept": "netto_omzet",
+            "period": "2025",
+            "position": None,
+            "reason": "broncontrole: geen waarde voor deze post en periode in dit document",
+        }
+    ]
+
     reader.script.append(_values(_sales()))
     response = client.post(path, headers=origin)
     assert response.status_code == 202, response.text
@@ -1128,3 +1144,23 @@ def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_
     assert client.post(path, headers=origin).status_code == 422
     assert len(reader.requests) == asked
     assert _figures(client, security_id, document_id)["status"] == "gereed"
+
+    # R1-F3: een standgrootheid op een boekjaareinde kan de cijferrun vragen; op een datum die
+    # geen kalenderperiode afsluit (een kwartaal) niet: geen knop, geen melding, en de
+    # start-API weigert zonder run.
+    with runtime.evidence() as evidence:
+        (year,) = [p for p in evidence.fiscal_years(security_id) if p.label == "2025"]
+    run.uitvoer["broncontrole"]["posten"] = [
+        {"post": "opening.cash", "afstand": "0.01", "zekerheid": "één bron"}
+    ]
+    for datum, verwacht in (
+        (year.end, broncontrole_opdracht.BroncontroleOpdracht("opening.cash", str(year.end), 1)),
+        (date(2025, 9, 28), None),
+    ):
+        run.opgeloste_invoer["herkomst"]["opening.cash"] = {
+            "verwijzing": {"snapshot": "liquide_middelen", "datum": datum.isoformat()}
+        }
+        with runtime.dossier() as dossier:
+            assert broncontrole_opdracht.opdracht(dossier, cast(Any, run)) == verwacht
+    assert client.post(path, headers=origin).status_code == 422
+    assert len(reader.requests) == asked

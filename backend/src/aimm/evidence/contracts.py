@@ -776,6 +776,9 @@ class FigureRequest:
     passages: bool = False
     company: str = ""
     first: int = 1
+    # De combinaties van de broncontrole-opdracht (begrip, kalenderlabel) die deze vraag stelt;
+    # zonder waarde wordt elk een afwijzing met reden.
+    extra: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
