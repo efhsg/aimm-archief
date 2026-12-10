@@ -196,7 +196,7 @@ Analytics leest alleen het snapshot. Rapport leest daarnaast run, aanbeveling en
 | # | Stap | Wat Erwin daarna ziet |
 |---|---|---|
 | 1 | Doelbeeld in `ARCHITECTURE.md` (sectie Documentketen, met B5) en de MVP-zin gelijk aan de architectuurregel (route A, B4) | niets op het scherm |
-| 2a | **Gelijkheid en keuze (B2, B3.1–2):** vorige tekst blijft tot de nieuwe slaagt; gelijkheid zonder positie, nieuwe vindplaats in een bijtabel; keuze aan het waarneming-ID, bestaande keuzes gekoppeld via hun bronpad. Acceptatie: de omzetregel schuift van passage 40 naar 12, en op 40 komt een andere regel met hetzelfde bedrag. De keuze blijft geldig en een nieuw snapshot telt één documentbron. | dezelfde keuzes na opnieuw uitlezen; een keuze die niet te koppelen was, vervalt zichtbaar met reden |
+| 2a | **Gelijkheid en keuze (B2, B3.1–2):** vorige tekst blijft tot de nieuwe slaagt; gelijkheid zonder positie, nieuwe vindplaats in een bijtabel; keuze aan het waarneming-ID, ook in het snapshot. Acceptatie: de omzetregel schuift van passage 40 naar 12, en op 40 komt een andere regel met hetzelfde bedrag. De keuze blijft geldig en een nieuw snapshot telt één documentbron. | dezelfde keuzes na opnieuw uitlezen |
 | 2b | **Vindplaats en controle (B3.3–5):** tekst en anker per regel en cel; notities, links en aanbevelingsbronnen getoetst aan tekst en anker; de cijferrun legt vast welke uitleesronde hij las; oude snapshots ongewijzigd. Acceptatie: na dezelfde verschuiving opent de link de omzetregel in de juiste jaarkolom, bij een som voor elke cel. | dezelfde vindplaatsen na opnieuw uitlezen; "citaat ontbreekt" bij waarden zonder bewaarde tekst |
 | 3 | **Documenttekst met voorbewerking en tabelopbouw**, en daarna bestaande documenten opnieuw uitgelezen | het 20-F van ASML in ongeveer 2.000 in plaats van 23.585 passages; de eerste analyse van ASML start weer; keuzes blijven staan |
 | 4 | **Tekstbegrippen (B4, route A):** per begrip wat, vanaf welke publicatiedatum en wanneer het telt; `aanbevelingspassages`, de 300.000-grens en de extra zoekbeurt vervallen | guidance en dividendbeleid met citaat in Bevestiging, en de analyse noemt ze als bron |
@@ -212,9 +212,9 @@ of strijdig bedrag later in het document missen.
 
 - **De ASML-analyse wacht tot stap 3,** en stap 3 wacht op stap 2. Een tussenoplossing laat P2 staan: heruitlezen
   zou nu keuzes laten vervallen.
-- **Stap 2a en 2b vragen elk een migratie.** 2a: een waarneming-ID bij keuzes en een bijtabel voor vindplaatsen.
-  Bestaande keuzes worden gekoppeld via hun huidige bronpad. De migratie toont aan dat elk pad naar precies één
-  waarneming wijst; een keuze waarbij dat niet lukt, vervalt zichtbaar met reden. 2b: kolommen voor tekst en anker
+- **Stap 2a en 2b vragen elk een migratie.** 2a: de positie in de bijtabel van herleveringen en aparte velden
+  voor de lopende uitleespoging. Een documentkeuze hangt al aan het waarneming-ID (`origin`), dus bestaande
+  keuzes hoeven niet om (nagekeken 10 december). 2b: kolommen voor tekst en anker
   op append-only tabellen, alleen gevuld voor nieuwe waarden. Oude waarden krijgen geen citaat (B3).
 - **Stap 2 raakt veel.** Evidence, Bevestiging, Notities en de cijferrun. Daarom is ze gesplitst in 2a en 2b, elk
   een spec van één pagina.
