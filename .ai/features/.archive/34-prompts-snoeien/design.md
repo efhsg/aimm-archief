@@ -1,6 +1,6 @@
 # Design Beheer → Prompts
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, kaarten, tekst,
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, kaarten, tekst,
 toestanden en bediening.
 
 ## Plaats

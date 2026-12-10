@@ -31,7 +31,7 @@ rij per aandeel zonder stappen, eindtijden of herstelredenen. `application.aanbe
    (‘22:53’) voor vandaag, naast `formatDateTime` in [ui.md](../../../../.claude/rules/ui.md). De mislukte staat blijft gelijk.
    *Hoe werkt dit?* toont het model, de poging en bij `overig` de herstelreden. Voor de link geldt Erwins besluit
    van 4 december 2026: toon *Beheer → Prompts* alleen als die sectie daadwerkelijk bestaat. De sectie valt onder
-   [spec 34](../../34-prompts-snoeien/spec.md).
+   [spec 34](../34-prompts-snoeien/spec.md).
 5. **Wat Erwin ziet.** Na **Eerste analyse opstellen** ziet Erwin lopende en afgeronde analysestappen met tijden en
    beschikbare schattingen. Advies is een verwachte mijlpaal tot de advieskaart overneemt. Bij kasbrugherstel noemt
    de uitleg beide vrije kasstromen, het boekjaar van de gerealiseerde en de procentuele afwijking en richting.

@@ -3,7 +3,7 @@
 ## Wat nog niet vaststaat
 
 - **R2-F2 is een opleverblokkade.** *Beheer → Prompts* bestaat pas met spec 34, en spec 34 staat niet op `main`
-  (`git ls-tree -r main` noemt alleen `.ai/features/34-prompts-snoeien/{spec,design}.md`). De link in
+  (`git ls-tree -r main` noemt alleen `.ai/features/.archive/34-prompts-snoeien/{spec,design}.md`). De link in
   *Hoe werkt dit?* gaat naar `/beheer#prompts`, het adres uit het ontwerp van spec 34. Zodra spec 34 op `main`
   staat: die versie op de runbranch overnemen en controleren dat de link de echte sectie opent. Spec 34 is niet
   in dit herstel gebouwd.
