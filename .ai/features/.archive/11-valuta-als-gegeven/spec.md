@@ -36,8 +36,8 @@ Erwin ziet bij Shell in Bevestiging geen valuta-afkeuringen en in Snapshots reke
 ## Buiten deze opdracht
 
 Jaarcijfers omrekenen, segmentcijfers in vreemde valuta, een rendementseis per valuta (de eis van het beslisprofiel
-geldt in de rekenvaluta), de valutabescherming bij intrekken ([10](../../10-verwijderen-zonder-tegenhouders/spec.md)) en
-de bron van marktwaarden ([12](../../12-marktwaarde-met-url/spec.md)).
+geldt in de rekenvaluta), de valutabescherming bij intrekken ([10](../10-verwijderen-zonder-tegenhouders/spec.md)) en
+de bron van marktwaarden ([12](../12-marktwaarde-met-url/spec.md)).
 
 ## Meetbare acceptatie
 

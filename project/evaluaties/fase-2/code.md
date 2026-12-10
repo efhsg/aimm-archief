@@ -24,7 +24,7 @@ dat de frontend laat raden. De releasescripts zijn het meest gewijzigde stuk cod
 
 Twee voorbehouden bij "past in de refactorloop":
 
-- De [refactorloop](../../../.ai/features/99-refactor-loop/spec.md) is nog een ontwerp, niet
+- De [refactorloop](../../../.ai/features/.archive/99-refactor-loop/spec.md) is nog een ontwerp, niet
   gebouwd. Zo'n kandidaat kan nu ook als gewone loopspec voor die ene module.
 - Volgens die spec volstaat "stijlvoorkeur of bestandsgrootte" niet als
   vereenvoudigingsvoorstel. Een bestand opsplitsen is daarom een eigen opdracht.

@@ -1,12 +1,14 @@
 # Lichte opdracht
 
+**Vervallen op 10 december 2026 (besluit Erwin).** De werkwijze ging de andere kant op: specreview 293 geldt ook voor bugfixes, en de live acceptatieregel en de proef op de branch blijven.
+
 **Doel** — Een opdracht voor de lus is kort: doel, resultaat en hoe Erwin het ziet. Geen verplichte specreview en
 geen live ketenproef per feature. De lus start sneller en een herstelronde hangt niet aan externe bronnen.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes). Kwaliteit komt uit het doel van de agents, niet
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes). Kwaliteit komt uit het doel van de agents, niet
 uit vaste koppen of extra controles. Regels plus één script; een kleine branch volstaat.
 
-**Aanleiding.** [workflow.md](../../../.claude/rules/workflow.md) (`:20–38`) eist vijf vaste koppen, een live regel
+**Aanleiding.** [workflow.md](../../../../.claude/rules/workflow.md) (`:20–38`) eist vijf vaste koppen, een live regel
 `sh scripts/verify-<naam>-live.sh --acceptatie` voor live data, en specreview 293 vóór de commit. Run 275 liep vier
 keer vast op de live keten (HTTP 429 en andere externe fouten). De hook (`.promptmanager/acceptance-start.sh:95–118`)
 start zonder live regel al gewoon de acceptatieomgeving.

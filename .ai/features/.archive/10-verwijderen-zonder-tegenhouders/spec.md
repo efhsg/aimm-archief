@@ -1,9 +1,11 @@
 # Verwijderen zonder tegenhouders
 
+**Vervallen op 10 december 2026 (besluit Erwin).** Er is geen concrete hinder door intrekken, en verwijderen zonder tegenhouders maakt bestaande analyses en citaten minder herleidbaar.
+
 **Doel** — Verwijderen is bevestigen en weg. Wat ernaar verwijst, staat in de bevestiging als melding en houdt
 niets tegen. Intrekken verdwijnt; verwijderen vervangt het.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 Eén gebruiker; geen bescherming tegen gelijktijdige wijzigingen.
 
 **Aanleiding (inventaris A5).** `application/verwijderen.py` (282 regels) zet een document met een tegenhouder
@@ -31,7 +33,7 @@ Het verwijderen van een heel aandeel blijft gelijk: naam typen, en 409 bij een l
 
 ## Buiten deze opdracht
 
-Keuzes ([09](../09-bronvolgorde-zonder-keuzes/spec.md)) en valutaregels bij vastleggen ([11](../.archive/11-valuta-als-gegeven/spec.md)).
+Keuzes ([09](../../09-bronvolgorde-zonder-keuzes/spec.md)) en valutaregels bij vastleggen ([11](../11-valuta-als-gegeven/spec.md)).
 
 ## Meetbare acceptatie
 

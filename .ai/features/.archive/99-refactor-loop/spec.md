@@ -1,5 +1,7 @@
 # Refactorloop — code vanuit de actuele specificatie
 
+**Vervallen op 10 december 2026 (besluit Erwin).** Een lusstap hoort in PromptManager, niet als AIMM-commando, en het ontwerp voegt de controles en administratie toe die AIMM wil vermijden. Het opsplitsen van Evidence loopt via specs 13–17.
+
 **Sluit:** geen productacceptatie-ID; onderhoud van de ontwikkelwerkwijze.
 **Status:** ontwerp, bijgewerkt met de interviewbesluiten; nog niet geïmplementeerd.
 **Bronversie oorspronkelijke ontwerp:** `edfb6a4443cb068d86514d3549027b34b08fb573`.
@@ -46,24 +48,24 @@ Besloten in het interview:
 
 ## Bronnen en eigenaarschap
 
-- [Definitie §23–24](../../../project/aimm_definition.md#23-eén-consistente-feitenbasis)
-  en [§27–29](../../../project/aimm_definition.md#27-modulaire-architectuur): tijdcontext,
+- [Definitie §23–24](../../../../project/aimm_definition.md#23-eén-consistente-feitenbasis)
+  en [§27–29](../../../../project/aimm_definition.md#27-modulaire-architectuur): tijdcontext,
   module-eigenaarschap en doelarchitectuur.
-- [ARCHITECTURE.md](../../../ARCHITECTURE.md#modules-in-de-eerste-implementatie):
+- [ARCHITECTURE.md](../../../../ARCHITECTURE.md#modules-in-de-eerste-implementatie):
   gebouwde modules. Bij de onderzochte versie: Application, Securities, Backups,
   Evidence en Equity Intelligence. Toekomstige modules zijn geen bevinding.
-- [Codestandaard](../../../.claude/rules/coding-standards.md),
-  [architectuurregels](../../../.claude/rules/architecture.md),
-  [techstack §5 en §7–9](../../../project/aimm_techstack.md#5-publieke-contracten-en-afhankelijkheden)
-  en [projectschaal](../../../CLAUDE.md#projectschaal): grenzen en kleinste oplossing.
-- [Module-review](../../../.claude/skills/module-review.md): eigenaar van analyse,
+- [Codestandaard](../../../../.claude/rules/coding-standards.md),
+  [architectuurregels](../../../../.claude/rules/architecture.md),
+  [techstack §5 en §7–9](../../../../project/aimm_techstack.md#5-publieke-contracten-en-afhankelijkheden)
+  en [projectschaal](../../../../CLAUDE.md#projectschaal): grenzen en kleinste oplossing.
+- [Module-review](../../../../.claude/skills/module-review.md): eigenaar van analyse,
   classificatie, scan en moduleverslag. Geen tweede analyse-algoritme.
-- [Workflow](../../../.claude/rules/workflow.md),
-  [testbeleid](../../../.claude/rules/testing.md) en
-  [uitvoeringsbewijs](../../../.claude/rules/execution-evidence.md): eigenaar van
+- [Workflow](../../../../.claude/rules/workflow.md),
+  [testbeleid](../../../../.claude/rules/testing.md) en
+  [uitvoeringsbewijs](../../../../.claude/rules/execution-evidence.md): eigenaar van
   uitvoering, verificatie, review en release. Geen concurrerende uitvoeringsregels.
-- [Plan van aanpak](../../../project/aimm_plan_van_aanpak.md): fasevolgorde en acceptatie.
-  [Todo](../../../project/aimm_todo.md): enige afvinkbare voortgangslijst.
+- [Plan van aanpak](../../../../project/aimm_plan_van_aanpak.md): fasevolgorde en acceptatie.
+  [Todo](../../../../project/aimm_todo.md): enige afvinkbare voortgangslijst.
 
 ## Resultaat
 

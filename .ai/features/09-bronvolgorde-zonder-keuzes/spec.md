@@ -34,8 +34,8 @@ bevestigingsscherm (`security-confirmation.tsx`, 764 regels) bestaat alleen voor
 
 ## Buiten deze opdracht
 
-Verwijderen en intrekken van documenten en waarnemingen ([10](../10-verwijderen-zonder-tegenhouders/spec.md)),
-valuta ([11](../.archive/11-valuta-als-gegeven/spec.md)), marktbegrippen ([12](../12-marktwaarde-met-url/spec.md)) en het
+Verwijderen en intrekken van documenten en waarnemingen ([10](../.archive/10-verwijderen-zonder-tegenhouders/spec.md)),
+valuta ([11](../.archive/11-valuta-als-gegeven/spec.md)), marktbegrippen ([12](../.archive/12-marktwaarde-met-url/spec.md)) en het
 opsplitsen van `evidence`.
 
 ## Meetbare acceptatie

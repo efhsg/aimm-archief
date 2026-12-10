@@ -1,10 +1,12 @@
 # Marktwaarde met URL
 
+**Vervallen op 10 december 2026 (besluit Erwin).** De automatische route voor marktgegevens werkt sinds de fixes van 8 december, en een URL zonder vindplaats maakt een marktwaarde minder herleidbaar. Heropenen alleen als het aanvullen opnieuw mislukt.
+
 **Doel** — Een marktwaarde (rente, ERP, bèta, belastingtarief) mag rusten op een URL met publicatiedatum en reden.
 Een uitgelezen document met vindplaats is welkom, maar geen eis.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
-De bestaande route van [05-marktgegevens-aanvullen](../.archive/05-marktgegevens-aanvullen/spec.md) blijft de
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
+De bestaande route van [05-marktgegevens-aanvullen](../05-marktgegevens-aanvullen/spec.md) blijft de
 standaard; dit maakt alleen haar eis lichter.
 
 **Besluit D3 (open, Erwin)** — Volstaat een URL met reden? Zonder dat besluit vervalt deze spec. Sinds 05 haalt AIMM
@@ -29,7 +31,7 @@ Een ontbrekend marktbegrip na het aanvullen blijft een mislukte opdracht: zonder
 
 ## Buiten deze opdracht
 
-Ondernemingsbegrippen, valutaregels ([11](../.archive/11-valuta-als-gegeven/spec.md)) en de zoekbeurt zelf.
+Ondernemingsbegrippen, valutaregels ([11](../11-valuta-als-gegeven/spec.md)) en de zoekbeurt zelf.
 
 ## Meetbare acceptatie
 

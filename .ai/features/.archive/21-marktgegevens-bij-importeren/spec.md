@@ -40,7 +40,7 @@ bewijslogica uit `application/marktgegevens.py` zonder nieuwe bron, bewijscontro
 ## Buiten deze opdracht
 
 Actualiseren van bestaande marktwaarden, een stappenlijst in Analyse, een markttelling in de snapshotlijst en
-[een URL zonder document](../../12-marktwaarde-met-url/spec.md).
+[een URL zonder document](../12-marktwaarde-met-url/spec.md).
 
 ## Meetbare acceptatie
 
