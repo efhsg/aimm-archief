@@ -10,8 +10,17 @@ import type { PartReport } from "@/components/dossier-overview";
 import { Empty, Loading, Question, formatDateTime, type Ask } from "@/components/ui";
 import {
   ApiError, createNote, deleteNote, errorMessage, getNote, isUnauthorized, listDocuments, listNotes,
-  searchNotes, updateNote, type NoteSearch as NoteSearchResult, type NoteSummary,
+  searchNotes, updateNote, type NoteSearch as NoteSearchResult, type NoteSource, type NoteSummary,
 } from "@/lib/api-client";
+
+// Per bron wat de API weet: label, of hij bestaat en zijn vindplaats (documentketen 2b).
+function sourceLabels(sources: NoteSource[]): SourceLabels {
+  return new Map(sources.map((source) => [
+    sourceKey(source.document_id, source.position),
+    { filename: source.filename, pdf: source.media_type === "application/pdf", available: source.available,
+      found: source.found_position ?? null },
+  ]));
+}
 
 // `read`: de lezing waaruit de lijst komt; wijkt die af van de lopende, dan leest het
 // onderdeel opnieuw en geldt de lijst voor het overzicht niet.
@@ -30,7 +39,7 @@ function newest(notes: NoteSummary[]): NoteSummary | null {
 // bij elke (her)geladen inhoud, zodat de editor opnieuw begint.
 type Opened = {
   key: number; id: string | null; revision: number; savedTitle: string;
-  content: JSONContent; labels: SourceLabels;
+  content: JSONContent; labels: SourceLabels | null;
 };
 
 type SaveState =
@@ -286,10 +295,7 @@ export function SecurityNotes({ securityId, locked, onLocked, open = null, onRep
     setMessage(null);
     getNote(securityId, noteId, controller.signal).then((note) => {
       if (controller.signal.aborted) return;
-      const labels: SourceLabels = new Map(note.sources.map((source) => [
-        sourceKey(source.document_id, source.position),
-        { filename: source.filename, pdf: source.media_type === "application/pdf", available: source.available },
-      ]));
+      const labels = sourceLabels(note.sources);
       const show = () => start(
         { id: note.id, revision: note.revision, savedTitle: note.title, content: note.content, labels }, note.title);
       // Is er tijdens het laden in de open editor getypt, dan vervangt de notitie die tekst
@@ -320,8 +326,18 @@ export function SecurityNotes({ securityId, locked, onLocked, open = null, onRep
         : await updateNote(securityId, opened.id, { ...body, revision: opened.revision }, signal);
       setReload((value) => value + 1);
       if (keys.current !== key) return;
-      setOpened((current) => current && { ...current, id: saved.id, revision: saved.revision, savedTitle: saved.title });
+      // Tot de server de vindplaatsen na het opslaan bevestigt, staan de bronnen zonder link
+      // (labels null); 'Opgeslagen' verschijnt samen met die vindplaatsen of 'citaat
+      // ontbreekt'. Mislukt die opvraag, dan blijven ze zonder link tot het heropenen
+      // (documentketen 2b).
+      setOpened((current) => current && {
+        ...current, id: saved.id, revision: saved.revision, savedTitle: saved.title, labels: null,
+      });
       setDirty(edits.current !== at);
+      const labels = await getNote(securityId, saved.id, signal).then(
+        (note) => sourceLabels(note.sources), () => null);
+      if (keys.current !== key) return;
+      if (labels) setOpened((current) => current && current.id === saved.id ? { ...current, labels } : current);
       setSave({ status: "saved" });
     } catch (error) {
       if (isUnauthorized(error)) { setSave({ status: "idle" }); lock.current(); return; }

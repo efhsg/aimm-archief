@@ -9,8 +9,10 @@ import { EditorContent, Node, useEditor, useEditorState, type Editor, type JSONC
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useRef, useState } from "react";
 
-// Wat de dossierpagina over een bron weet: label en of hij nog bestaat.
-export type SourceLabel = { filename: string | null; pdf: boolean; available: boolean };
+// Wat de dossierpagina over een bron weet: label, of hij nog bestaat en waar zijn bewaarde tekst
+// nu staat (`found`, documentketen 2b): null is "citaat ontbreekt", zonder waarde (een net
+// ingevoegde bron) de eigen positie.
+export type SourceLabel = { filename: string | null; pdf: boolean; available: boolean; found?: number | null };
 export type SourceLabels = Map<string, SourceLabel>;
 // Een document waaruit een bron kan worden ingevoegd: extractie gereed, `count` pagina's of passages.
 export type SourceDocument = { id: string; filename: string; pdf: boolean; count: number };
@@ -20,9 +22,11 @@ export function sourceKey(documentId: string, position: number): string {
 }
 
 export const UNAVAILABLE = "bron niet meer beschikbaar";
+export const NO_QUOTE = "citaat ontbreekt";
 
 function labelText(label: SourceLabel | undefined, position: number): string {
   if (label && !label.available) return UNAVAILABLE;
+  if (label?.found === null) return NO_QUOTE;
   const name = label?.filename ?? "bron";
   return label?.pdf ? `${name} p. ${position}` : `${name} passage ${position}`;
 }
@@ -32,14 +36,35 @@ export const NEW_NOTE: JSONContent = { type: "doc", content: [{ type: "paragraph
 
 // Een bronverwijzing: alleen document-ID en positie; het label komt bij het lezen van Evidence.
 // De link opent de lezer van het dossier in een nieuw tabblad; deze editor blijft staan.
-// Het label van een bron: wat de API bij het openen gaf, anders het document uit Bron invoegen.
+// Het label van een bron: wat de API bij het openen of na het opslaan gaf, anders het document
+// uit Bron invoegen. Nieuwe labels tekenen elke getoonde bron opnieuw. Zonder labels (null) heeft
+// de server de vindplaatsen na het opslaan nog niet bevestigd: dan de laatste labels als tekst,
+// zonder link (documentketen 2b).
 class SourceRegistry {
   private documents: SourceDocument[] = [];
+  private readonly views = new Set<() => void>();
+  private labels: SourceLabels;
+  confirmed: boolean;
 
-  constructor(private readonly labels: SourceLabels) {}
+  constructor(labels: SourceLabels | null) {
+    this.labels = labels ?? new Map();
+    this.confirmed = labels !== null;
+  }
 
   update(documents: SourceDocument[]) {
     this.documents = documents;
+  }
+
+  setLabels(labels: SourceLabels | null) {
+    if (labels === this.labels || (labels === null && !this.confirmed)) return;
+    this.confirmed = labels !== null;
+    this.labels = labels ?? this.labels;
+    for (const render of this.views) render();
+  }
+
+  watch(render: () => void): () => void {
+    this.views.add(render);
+    return () => this.views.delete(render);
   }
 
   resolve(documentId: string, position: number): SourceLabel | undefined {
@@ -80,28 +105,32 @@ function sourceReference(securityId: string, registry: SourceRegistry) {
     addNodeView() {
       return ({ node }) => {
         const documentId = String(node.attrs.documentId);
-        const position = Number(node.attrs.position);
-        const label = registry.resolve(documentId, position);
         const dom = document.createElement("span");
-        dom.className = "source-reference";
-        if (label && !label.available) {
-          dom.textContent = UNAVAILABLE;
-          dom.classList.add("unavailable");
-          return { dom };
-        }
-        const link = document.createElement("a");
-        const query = new URLSearchParams({ document: documentId, positie: String(position) });
-        link.href = `/aandelen/${encodeURIComponent(securityId)}?${query.toString()}`;
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = labelText(label, position);
-        // In een bewerkbaar veld volgt een browser een link niet vanzelf.
-        link.addEventListener("click", (event) => {
-          event.preventDefault();
-          window.open(link.href, "_blank", "noopener");
-        });
-        dom.append(link);
-        return { dom };
+        const render = () => {
+          const label = registry.resolve(documentId, Number(node.attrs.position));
+          const position = label?.found ?? Number(node.attrs.position);
+          dom.className = "source-reference";
+          dom.replaceChildren();
+          if (!registry.confirmed || (label && (!label.available || label.found === null))) {
+            dom.textContent = labelText(label, position);
+            dom.classList.add("unavailable");
+            return;
+          }
+          const link = document.createElement("a");
+          const query = new URLSearchParams({ document: documentId, positie: String(position) });
+          link.href = `/aandelen/${encodeURIComponent(securityId)}?${query.toString()}`;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.textContent = labelText(label, position);
+          // In een bewerkbaar veld volgt een browser een link niet vanzelf.
+          link.addEventListener("click", (event) => {
+            event.preventDefault();
+            window.open(link.href, "_blank", "noopener");
+          });
+          dom.append(link);
+        };
+        render();
+        return { dom, destroy: registry.watch(render) };
       };
     },
   });
@@ -182,13 +211,14 @@ const EDITOR_PROPS = { attributes: { "aria-label": "Notitie", class: "note-conte
 // Eén editor per geopende notitie: de ouder geeft een nieuwe `key` bij een andere notitie of
 // een geladen nieuwe versie. `onChange` krijgt bij elke wijziging de actuele inhoud.
 export function NoteEditor({ securityId, content, labels, documents, onChange }: {
-  securityId: string; content: JSONContent; labels: SourceLabels; documents: SourceDocument[];
+  securityId: string; content: JSONContent; labels: SourceLabels | null; documents: SourceDocument[];
   onChange: (content: JSONContent) => void;
 }) {
   const [registry] = useState(() => new SourceRegistry(labels));
   const changed = useRef(onChange);
   useEffect(() => { changed.current = onChange; }, [onChange]);
   useEffect(() => { registry.update(documents); }, [registry, documents]);
+  useEffect(() => { registry.setLabels(labels); }, [registry, labels]);
   // Stabiele opties: een nieuwe extensielijst bij een rerender laat Tiptap de editor
   // opnieuw instellen, en dan gaan tijdens snel typen toetsaanslagen verloren.
   const [extensions] = useState(() => [

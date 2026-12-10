@@ -25,15 +25,25 @@ from codex_samples import bundled
 from aimm.evidence.adapters.claude import ClaudeFigureReader
 from aimm.evidence.adapters.codex import CodexFigureReader, reading
 from aimm.evidence.adapters.figure_prompt import SCHEMA, prompt
-from aimm.evidence.api import outdated_figure_documents, read_in_parts
+from aimm.evidence.api import (
+    REREAD_REASON,
+    _cell_value,
+    _ran_at_text,
+    outdated_figure_documents,
+    read_in_parts,
+)
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.contracts import (
     Document,
+    DocumentExtraction,
     FigureCell,
+    FigureEvidenceCell,
     FigureProposal,
     FigureQuestion,
     FigureReading,
     FigureRequest,
+    FigureRun,
+    FigureRunStatus,
 )
 from aimm.evidence.figures import (
     FIGURE_READ_VERSION,
@@ -194,6 +204,52 @@ def test_ma2_schaal_en_teken_bepalen_de_waarde() -> None:
     assert plain.value == Decimal(56_000_000)
     assert not isinstance(signed, str)
     assert signed.value == Decimal(-56_000_000)
+
+
+def test_som_bronnen_volgen_de_tekenregel_van_de_cijferrun() -> None:
+    """Documentketen 2b: de cellen van een som tellen op tot de vastgelegde waarde."""
+    cells = [
+        FigureEvidenceCell(p, f"Net sales {s}", "2025", s, 1_000_000)
+        for p, s in [(3, "(600)"), (4, "(634)")]
+    ]
+
+    omzet = [_cell_value(cell, "netto_omzet") for cell in cells]
+    vrij = [_cell_value(cell, _FREE.key) for cell in cells]
+
+    assert omzet == [Decimal(600_000_000), Decimal(634_000_000)]
+    assert sum(omzet) == Decimal(1_234_000_000)
+    assert vrij == [Decimal(-600_000_000), Decimal(-634_000_000)]
+
+
+def test_automatische_start_volgt_de_uitkomst_van_de_rondecontrole() -> None:
+    """Documentketen 2b: alleen een run die de rondecontrole na de laatste uitleesronde liet
+    mislukken (eindtijd onder haar lock, dus na de tekst) houdt de automatische start tegen."""
+    t = datetime(2026, 12, 10, 12, tzinfo=UTC)
+    document = Document(
+        uuid4(), uuid4(), "q4.pdf", "application/pdf", 1, "0" * 64, t, "kwartaalbericht", None
+    )
+    text = DocumentExtraction(
+        document.id, uuid4(), "gereed", "vast", "1", 2, 0, None, t, t.replace(minute=5), uuid4()
+    )
+
+    def after(status: FigureRunStatus, reason: str | None, minute: int) -> bool:
+        run = FigureRun(
+            uuid4(),
+            document.id,
+            status,
+            t,
+            "claude",
+            t.replace(minute=minute),
+            reason,
+        )
+        return _ran_at_text(replace(document, extraction=text, figures=run))
+
+    # Faalgeval: de rondecontrole na de nieuwe tekst liet de run mislukken.
+    assert after("mislukt", REREAD_REASON, 6)
+    # Normaal: die run eindigde vóór een latere ronde, of las nog zijn eigen ronde en eindigde
+    # (na zijn controle) ná de eindtijd die de nieuwe ronde vóór haar lock nam.
+    assert not after("mislukt", REREAD_REASON, 4)
+    assert not after("gereed", None, 6)
 
 
 # --- De CLI: omgeving, rechten en uitvoer (Meetbare acceptatie 6 en 8) --------------------

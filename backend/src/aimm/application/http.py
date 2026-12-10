@@ -3,7 +3,7 @@
 import json
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict
@@ -150,6 +150,7 @@ from aimm.evidence.contracts import (
     OverviewStatus,
     PassageNotFoundError,
     PriceObservation,
+    Quote,
     ReportCandidateOutcome,
     ReportingIdentifier,
     ReportingPeriod,
@@ -586,10 +587,11 @@ class DocumentResponse(BaseModel):
 
 class TegenhouderResponse(BaseModel):
     """Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met
-    `peildatum` of een citaat met `analysenummer` (leeg als de run niet gevonden is); `id` is
-    dat van de keuze, het snapshot of het citaat. De frontend maakt er tekst van."""
+    `peildatum`, een citaat met `analysenummer` (leeg als de run niet gevonden is) of een
+    notitie die het document citeert; `id` is dat van de keuze, het snapshot, het citaat of de
+    notitie. De frontend maakt er tekst van."""
 
-    soort: Literal["keuze", "snapshot", "citaat"]
+    soort: Literal["keuze", "snapshot", "citaat", "notitie"]
     id: UUID
     begrip: str | None
     periode: str | None
@@ -755,10 +757,23 @@ class ObservationResponse(BaseModel):
     withdrawn_at: datetime | None
     withdrawal_reason: str | None
     figure: FigureEvidenceResponse | None
+    quote: str | None = Field(
+        default=None, description="De bewaarde tekst waarop de waarde rust (documentketen 2b)"
+    )
+    found_position: int | None = Field(
+        default=None,
+        description="De positie die de link opent: waar de bewaarde tekst nu staat; None is "
+        "'citaat ontbreekt'",
+    )
 
     @classmethod
-    def from_contract(cls, observation: ManualObservation) -> ObservationResponse:
-        return cls.model_validate(asdict(observation) | {"location": observation.location})
+    def from_contract(
+        cls, observation: ManualObservation, found_position: int | None
+    ) -> ObservationResponse:
+        return cls.model_validate(
+            asdict(observation)
+            | {"location": observation.location, "found_position": found_position}
+        )
 
 
 class ChoiceResponse(BaseModel):
@@ -866,8 +881,14 @@ class ConfirmationRowResponse(BaseModel):
     wait: RowWaitResponse | None
 
     @classmethod
-    def from_contract(cls, row: OverviewRow, wait: RowWait | None) -> ConfirmationRowResponse:
+    def from_contract(
+        cls,
+        row: OverviewRow,
+        wait: RowWait | None,
+        locations: Mapping[UUID, int | None] | None = None,
+    ) -> ConfirmationRowResponse:
         current = row.current
+        found = locations or {}
         return cls(
             concept=row.concept,
             required=row.required,
@@ -889,12 +910,16 @@ class ConfirmationRowResponse(BaseModel):
                     disputed=item.value.disputed,
                     observation=None
                     if item.observation is None
-                    else ObservationResponse.from_contract(item.observation),
+                    else ObservationResponse.from_contract(
+                        item.observation, found.get(item.observation.id)
+                    ),
                     choosable=item.choosable,
                 )
                 for item in row.values
             ],
-            withdrawn=[ObservationResponse.from_contract(o) for o in row.withdrawn],
+            withdrawn=[
+                ObservationResponse.from_contract(o, found.get(o.id)) for o in row.withdrawn
+            ],
             current_choice=None
             if current is None
             else ChoiceResponse.from_contract(current.choice, expired=current.expired),
@@ -1019,6 +1044,24 @@ class SnapshotSummaryResponse(BaseModel):
         )
 
 
+class SnapshotSourceResponse(BaseModel):
+    """Eén bronwaarde zoals opgeslagen (`SnapshotSource`), met bij een documentbron met
+    bewaarde tekst de positie die de link opent (`found_position`): waar die tekst nu staat;
+    None is 'citaat ontbreekt', ook zonder bewaarde tekst (documentketen 2b)."""
+
+    source: SourceKind
+    origin: str
+    source_path: str
+    value: Decimal
+    on_date: date | None = None
+    document_id: UUID | None = None
+    position: int | None = None
+    reason: str | None = None
+    available_on: date | None = None
+    quote: str | None = None
+    found_position: int | None = None
+
+
 class SnapshotValueResponse(BaseModel):
     """Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende
     bronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. Bij `afgeleid` een nul met
@@ -1034,7 +1077,7 @@ class SnapshotValueResponse(BaseModel):
     unit: Literal["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding"]
     currency: str | None
     origin: SnapshotOrigin
-    sources: list[SnapshotSource]
+    sources: list[SnapshotSourceResponse]
     document_confirmed: bool
     choice_id: UUID | None
     choice_reason: str | None
@@ -1065,12 +1108,27 @@ class SnapshotResponse(SnapshotSummaryResponse):
     model_scope_reason: str | None = None
 
     @classmethod
-    def from_contract(cls, snapshot: Snapshot) -> SnapshotResponse:
+    def with_locations(
+        cls, snapshot: Snapshot, locations: Mapping[Quote, int | None]
+    ) -> SnapshotResponse:
+        """Het snapshot met per documentbron met tekst haar vindplaats (documentketen 2b)."""
         summary = SnapshotSummaryResponse.from_contract(snapshot)
         currency = snapshot.currency
+
+        def source(s: SnapshotSource) -> dict[str, object]:
+            found = None
+            if s.document_id is not None and s.position is not None and s.quote is not None:
+                found = locations.get((s.document_id, s.position, s.quote))
+            return asdict(s) | {"found_position": found}
+
         return cls(
             **summary.model_dump(),
-            values=[SnapshotValueResponse.model_validate(asdict(v)) for v in snapshot.values],
+            values=[
+                SnapshotValueResponse.model_validate(
+                    asdict(v) | {"sources": [source(s) for s in v.sources]}
+                )
+                for v in snapshot.values
+            ],
             source_rule=snapshot.rule,
             calculation_currency=None
             if currency is None
@@ -1125,7 +1183,9 @@ class NoteResponse(BaseModel):
 
 class NoteSourceResponse(BaseModel):
     """Een bronverwijzing met de actuele stand; `available` is false als het document of de
-    positie niet meer bestaat."""
+    positie niet meer bestaat (bij een bron met citaat alleen het document). `found_position`
+    is de positie die de link opent; None bij een beschikbare bron is 'citaat ontbreekt'
+    (documentketen 2b)."""
 
     document_id: UUID
     position: int
@@ -1133,6 +1193,7 @@ class NoteSourceResponse(BaseModel):
     media_type: DocumentMediaType | None
     withdrawn_at: datetime | None
     available: bool
+    found_position: int | None = None
 
 
 class NoteDetailResponse(NoteResponse):
@@ -2682,6 +2743,7 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
                     None
                     if row.calendar_label is None
                     else view.waits.get((row.concept, row.calendar_label)),
+                    view.locations,
                 )
                 for row in view.overview.rows
             ],
@@ -2717,7 +2779,9 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         except (InvalidObservationError, MissingProviderIdentifierError) as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
-        return ObservationResponse.from_contract(recorded)
+        return ObservationResponse.from_contract(
+            recorded, *use_cases.observation_locations(runtime.evidence, (recorded,))
+        )
 
     @router.post("/observations/{observation_id}/withdrawal", responses=refused)
     def withdraw_observation(
@@ -2732,7 +2796,9 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         except InvalidObservationError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
-        return ObservationResponse.from_contract(withdrawn)
+        return ObservationResponse.from_contract(
+            withdrawn, *use_cases.observation_locations(runtime.evidence, (withdrawn,))
+        )
 
     @router.post("/choices", status_code=201, responses=refused)
     def record_choice(security_id: UUID, body: ChoiceRequest) -> ChoiceResponse:
@@ -2816,7 +2882,9 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
             raise HTTPException(status_code=422, detail=str(error)) from None
         if not made.created:
             response.status_code = 200
-        return SnapshotResponse.from_contract(made.snapshot)
+        return SnapshotResponse.with_locations(
+            made.snapshot, use_cases.snapshot_locations(runtime.evidence, made.snapshot)
+        )
 
     @router.get("")
     def list_snapshots(security_id: UUID) -> list[SnapshotSummaryResponse]:
@@ -2838,7 +2906,9 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
         except InvalidSnapshotError as error:
             raise HTTPException(status_code=404, detail=str(error)) from None
-        return SnapshotResponse.from_contract(found)
+        return SnapshotResponse.with_locations(
+            found, use_cases.snapshot_locations(runtime.evidence, found)
+        )
 
     @router.delete(
         "/{snapshot_id}", status_code=204, response_model=None, responses=_DELETE_RESPONSES

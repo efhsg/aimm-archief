@@ -209,11 +209,16 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
         return f"geen schaalwoord voor schaal {proposal.scale} op die pagina"
     if concept.unit == "bedrag" and not _currency_on_page(proposal.currency or "", flat):
         return f"valuta {proposal.currency!r} staat niet op die pagina"
-    value = number.magnitude * proposal.scale
-    if number.negative and concept.sign != "niet-negatief":
-        value = -value
+    value = signed_value(number, proposal.scale, concept)
     rounding = Decimal(5).scaleb(-number.decimals - 1) * proposal.scale
     return CheckedFigure(value, line, rounding, cells)
+
+
+def signed_value(number: ShownNumber, scale: int, concept: Concept) -> Decimal:
+    """Het getoonde getal maal de schaal, met de tekenregel: bij een niet-negatief begrip telt
+    de absolute waarde, anders maken een min-teken of haakjes het negatief."""
+    value = number.magnitude * scale
+    return -value if number.negative and concept.sign != "niet-negatief" else value
 
 
 def check_cells(

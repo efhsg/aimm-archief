@@ -52,11 +52,14 @@ voorbewerking en opnieuw uitlezen van bestaande documenten (stap 3).
 
 ## Beoordeelbare acceptatie
 
-Wie wil weten waar een documentwaarde op rust, leest de tekst zonder het document te openen.
+Wie wil weten waar een documentwaarde op rust, leest de tekst via de bestaande link in de leesweergave, zonder het
+bronbestand te openen.
 
 ## Beschermde invarianten
 
-- Geen UPDATE of DELETE op waarnemingen of citaten; oude snapshots houden inhoud en vingerafdruk.
+- Geen UPDATE of DELETE op waarnemingen of citaten; oude snapshots houden inhoud en vingerafdruk. Alleen het
+  bestaande definitief verwijderen van een document, dat zijn waarnemingen al wist, neemt ook zijn citaten mee; een
+  citaat dat een aanbeveling of een bestaande notitiebron gebruikt, houdt het document tegen.
 - Een link wijst nooit naar een passage zonder de bewaarde tekst.
 - Geen HTTP of LLM binnen een open transactie.
 

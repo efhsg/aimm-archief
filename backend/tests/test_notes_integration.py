@@ -136,6 +136,7 @@ def test_opslaan_teruglezen_en_wijzigen_met_revisie(
             "media_type": "text/plain",
             "withdrawn_at": None,
             "available": True,
+            "found_position": 2,
         }
     ]
     assert _stored(test_database_url, note_id) == ("Vraag", 1, "Eerste", content)

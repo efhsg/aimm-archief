@@ -91,6 +91,18 @@ function provenance(value: SnapshotValueInfo, rule: string | null): string {
   return label;
 }
 
+// Een documentbron opent de positie waar haar bewaarde tekst nu staat; zonder vindplaats (ook
+// zonder bewaarde tekst, bij PDF) 'citaat ontbreekt' zonder link (documentketen 2b, design.md).
+function SourceLink({ source, securityId, snapshotId }: {
+  source: SnapshotValueInfo["sources"][number]; securityId: string; snapshotId: string;
+}) {
+  if (source.found_position == null || !source.document_id) {
+    return <>{source.source_path} <span className="muted">citaat ontbreekt</span></>;
+  }
+  const query = new URLSearchParams({ document: source.document_id, positie: String(source.found_position), snapshot: snapshotId });
+  return <Link href={`/aandelen/${securityId}?${query.toString()}`}>{source.source_path}</Link>;
+}
+
 function deviations(count: number): string {
   return count === 1 ? "1 afwijking" : `${count} afwijkingen`;
 }
@@ -319,9 +331,9 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
                 : <>{amount.text}{unit === null && amount.unit && ` ${amount.unit}`}</>}</td>
               <td>{value.concept === "wisselkoers" ? exchange(value, valuta?.listing_currency ?? null)
                 : provenance(value, rule?.version ?? null)}
-                {value.sources.filter((source) => source.document_id).map((source) => <div key={source.origin}>
-                  <Link href={`/aandelen/${securityId}?document=${source.document_id}&positie=${source.position}&snapshot=${snapshot.id}`}>
-                    {source.source_path}</Link>{source.reason && <> · {source.reason}</>}
+                {value.sources.filter((source) => source.document_id).map((source) => <div key={`${source.origin}|${source.position ?? ""}`}>
+                  <SourceLink source={source} securityId={securityId} snapshotId={snapshot.id} />
+                  {source.reason && <> · {source.reason}</>}
                 </div>)}
               </td>
             </tr>;
@@ -336,8 +348,8 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
             <td>{value.on_date ? formatDate(value.on_date) : "—"}</td>
             <td className="num">{value.concept === "ongeleverde_sectorbeta" ? formatMultiple(value.value) : formatPercent(value.value)}</td>
             <td>{value.sources.map((source) => <div key={source.origin}>
-              {source.document_id && <Link href={`/aandelen/${securityId}?document=${source.document_id}&positie=${source.position}&snapshot=${snapshot.id}`}>
-                {source.source_path}</Link>}{source.reason && <p>{source.reason}</p>}
+              {source.document_id && <SourceLink source={source} securityId={securityId} snapshotId={snapshot.id} />}
+              {source.reason && <p>{source.reason}</p>}
             </div>)}{marketWarnings.has(value.concept) && <p>{marketWarnings.get(value.concept)}</p>}</td>
           </tr>)}{missingMarket.map((item) => <tr key={item.concept}>
             <td>{name(item.concept)} <Badge>ontbrekend</Badge></td>

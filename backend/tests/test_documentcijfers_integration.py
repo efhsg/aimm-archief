@@ -20,13 +20,14 @@ toch iets start.
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import make_url
+from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 from test_waarneming_integration import (
     _HEADERS,
@@ -46,6 +47,7 @@ from aimm.evidence.api import DocumentReader, Evidence
 from aimm.evidence.contracts import (
     ChoiceInput,
     Document,
+    DocumentExtraction,
     ExtractedText,
     FigureCell,
     FigureProposal,
@@ -512,11 +514,13 @@ class _FixedText(DocumentReader):
         return self.result
 
 
-def _extract(runtime: Runtime, security_id: UUID, document_id: str, result: ExtractedText) -> None:
+def _extract(
+    runtime: Runtime, security_id: UUID, document_id: str, result: ExtractedText
+) -> DocumentExtraction | None:
     started = use_cases.start_extraction(
         runtime.evidence, security_id, UUID(document_id), datetime.now(UTC)
     )
-    use_cases.run_extraction(
+    return use_cases.run_extraction(
         runtime.evidence,
         _FixedText(result),
         security_id,
@@ -548,7 +552,7 @@ def _sum(position: int) -> FigureProposal:
     )
 
 
-def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documentbron(
+def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documentbron(  # noqa: PLR0915 — één tijdlijn
     runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # De netto-omzet is een som van twee cellen op passage 2 en 3.
@@ -611,9 +615,25 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documen
     )
     (value,) = [v for v in made.snapshot.values if v.concept == "netto_omzet"]
     assert value.choice_id == choice.id
-    (source,) = [s for s in value.sources if s.source == "document"]
-    assert (source.origin, source.source_path) == (str(first.id), kept.location)
+    # De som rust op twee regels: het snapshot noemt elke regel als documentbron (2b).
+    cells = [s for s in value.sources if s.source == "document"]
+    assert [(s.origin, s.position, s.value, s.quote) for s in cells] == [
+        (str(first.id), 3, Decimal(600_000_000), "Net sales Europe 600"),
+        (str(first.id), 4, Decimal(634_000_000), "Net sales US 634"),
+    ]
+    assert cells[0].source_path == kept.location
     assert kept.location.endswith("passage 3")
+    response = client.get(
+        f"/api/v1/securities/{security_id}/snapshots/{made.snapshot.id}", headers=_HEADERS
+    )
+    assert response.status_code == 200, response.text
+    assert [
+        s["found_position"]
+        for v in response.json()["values"]
+        if v["concept"] == "netto_omzet"
+        for s in v["sources"]
+        if s["source"] == "document"
+    ] == [3, 4]
 
     # Een mislukte ronde laat tekst en uitkomst van de vorige geslaagde ronde staan.
     with runtime.evidence() as evidence:
@@ -633,3 +653,306 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documen
     assert after.extraction.item_count == len(passages) + 1
     assert text == passages[1]
     assert [h.position for h in hits] == [3]
+
+
+def _found(client: TestClient, security_id: UUID) -> dict[str, int | None]:
+    """Per waarneming van de netto-omzet 2025 in Bevestiging de positie die haar link opent."""
+    response = client.get(f"/api/v1/securities/{security_id}/confirmation", headers=_HEADERS)
+    assert response.status_code == 200, response.text
+    (row,) = [
+        r
+        for r in response.json()["rows"]
+        if r["concept"] == "netto_omzet" and r["period_label"] == "2025"
+    ]
+    return {
+        v["observation"]["id"]: v["observation"]["found_position"]
+        for v in row["values"]
+        if v["observation"]
+    }
+
+
+def _note_found(client: TestClient, security_id: UUID, note_id: str) -> int | None:
+    response = client.get(f"/api/v1/securities/{security_id}/notes/{note_id}", headers=_HEADERS)
+    assert response.status_code == 200, response.text
+    (source,) = response.json()["sources"]
+    assert source["available"] is True
+    found: int | None = source["found_position"]
+    return found
+
+
+def test_documentketen_2b_een_link_vindt_de_bewaarde_tekst_of_meldt_dat_het_citaat_ontbreekt(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader
+) -> None:
+    # Een automatische (regel) en een handmatige waarde (citaat) en een notitie op passage 2.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_sales()))
+    document_id = _upload(client, security_id, _TEXT)
+    (figure,) = _automatic(runtime, security_id)
+    manual = use_cases.record_observation(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ObservationInput("netto_omzet", "2025", "1000", "EUR", UUID(document_id), 2, "proef"),
+        datetime.now(UTC),
+        marktbegrip_lock=runtime.marktbegrip_lock,
+    )
+    passages = tuple(_TEXT.decode().split("\n\n"))
+    assert manual.quote is not None
+    assert manual.quote.strip() == passages[1].strip()
+    content = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [
+                    {"type": "sourceReference", "attrs": {"documentId": document_id, "position": 2}}
+                ],
+            }
+        ],
+    }
+    created = client.post(
+        f"/api/v1/securities/{security_id}/notes",
+        json={"title": "Omzet", "content": content},
+        headers=_HEADERS,
+    )
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+    assert _found(client, security_id) == {str(figure.id): 2, str(manual.id): 2}
+    assert _note_found(client, security_id, note_id) == 2
+
+    # Normaal: de passage schuift één plek op zonder nieuwe cijferrun; elke link vindt haar.
+    _extract(runtime, security_id, document_id, ExtractedText("vast", "1", ("Extra", *passages)))
+    assert _found(client, security_id) == {str(figure.id): 3, str(manual.id): 3}
+    assert _note_found(client, security_id, note_id) == 3
+    use_cases.record_choice(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ChoiceInput("netto_omzet", "2025", "document", "proef", str(figure.id)),
+        datetime.now(UTC),
+    )
+    made = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, None, datetime.now(UTC)
+    )
+    response = client.get(
+        f"/api/v1/securities/{security_id}/snapshots/{made.snapshot.id}", headers=_HEADERS
+    )
+    assert response.status_code == 200, response.text
+    sources = [
+        s
+        for v in response.json()["values"]
+        if v["concept"] == "netto_omzet"
+        for s in v["sources"]
+        if s["source"] == "document"
+    ]
+    assert sources
+    assert {s["found_position"] for s in sources} == {3}
+    assert all(s["quote"] for s in sources)
+
+    # Faalgeval: de tekst is weg; geen link wijst naar een passage zonder die tekst.
+    _extract(runtime, security_id, document_id, ExtractedText("vast", "2", ("Extra", "Anders")))
+    assert _found(client, security_id) == {str(figure.id): None, str(manual.id): None}
+    assert _note_found(client, security_id, note_id) is None
+    response = client.get(
+        f"/api/v1/securities/{security_id}/snapshots/{made.snapshot.id}", headers=_HEADERS
+    )
+    assert {
+        s["found_position"]
+        for v in response.json()["values"]
+        for s in v["sources"]
+        if s["source"] == "document"
+    } == {None}
+
+
+def test_documentketen_2b_een_cijferrun_legt_alleen_vast_op_de_uitleesronde_die_hij_las(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader
+) -> None:
+    # Normaal: de run bij het uploaden leest en schrijft op dezelfde uitleesronde.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_sales()))
+    document_id = _upload(client, security_id, _TEXT)
+    with runtime.evidence() as evidence:
+        (document,) = [d for d in evidence.documents(security_id) if d.id == UUID(document_id)]
+    assert document.figures is not None
+    assert document.extraction is not None
+    assert document.figures.status == "gereed"
+    assert document.figures.text_run_id == document.extraction.text_run_id
+    before = _automatic(runtime, security_id)
+    assert len(before) == 1
+
+    # Faalgeval: terwijl een run loopt, wordt het document opnieuw uitgelezen; de run eindigt
+    # nog vóór de automatische start. Die start verdringt hem niet: de keuze volgt de
+    # toestand bij het vastleggen van de tekst.
+    passages = tuple(_TEXT.decode().split("\n\n"))
+    run = use_cases.start_figure_run(
+        runtime.evidence, security_id, UUID(document_id), reader.provider, datetime.now(UTC)
+    )
+
+    def reread(extra: str) -> DocumentExtraction:
+        extraction = _extract(
+            runtime, security_id, document_id, ExtractedText("vast", "1", (extra, *passages))
+        )
+        assert extraction is not None
+        assert extraction.status == "gereed"
+        return extraction
+
+    extraction = reread("Extra")
+    reader.script.append(_values(_sales(shown="1,235", label="Net sales restated")))
+    done = _run(runtime, security_id, document_id, run.id)
+    assert done is not None
+    assert (done.status, done.reason) == ("mislukt", "document intussen opnieuw uitgelezen")
+    assert _after(runtime, reader, security_id, document_id, extraction) is None
+    assert _automatic(runtime, security_id) == before
+    # Documenten toont die run als laatste, met de reden.
+    shown = _figures(client, security_id, document_id)
+    assert (shown["id"], shown["status"], shown["reason"]) == (
+        str(run.id),
+        "mislukt",
+        "document intussen opnieuw uitgelezen",
+    )
+
+    # Normaal: liep er bij de volgende uitleesronde geen run, dan start die vanzelf.
+    reader.script.append(_values(_sales()))
+    again = _after(runtime, reader, security_id, document_id, reread("Nog meer"))
+    assert again is not None
+    assert again.status == "gereed"
+
+
+def _after(
+    runtime: Runtime,
+    reader: ScriptedReader,
+    security_id: UUID,
+    document_id: str,
+    extraction: DocumentExtraction | None,
+) -> FigureRun | None:
+    return use_cases.read_figures_after_extraction(
+        runtime.securities,
+        runtime.evidence,
+        reader,
+        security_id,
+        UUID(document_id),
+        extraction,
+        lambda: datetime.now(UTC),
+        recovery=runtime.figure_run_recovery,
+    )
+
+
+def _use(client: TestClient, security_id: UUID, document_id: str) -> dict[str, Any]:
+    response = client.get(_documents(security_id), headers=_HEADERS)
+    assert response.status_code == 200, response.text
+    (document,) = [d for d in response.json() if d["id"] == document_id]
+    gevolgen: dict[str, Any] = document["gevolgen"]
+    return gevolgen
+
+
+def test_documentketen_2b_een_notitiebron_houdt_het_verwijderen_van_haar_document_tegen(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, test_database_url: str
+) -> None:
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_sales()))
+    document_id = _upload(client, security_id, _TEXT)
+    reference = {"type": "sourceReference", "attrs": {"documentId": document_id, "position": 2}}
+    content = {"type": "doc", "content": [{"type": "paragraph", "content": [reference]}]}
+    created = client.post(
+        f"/api/v1/securities/{security_id}/notes",
+        json={"title": "Omzet", "content": content},
+        headers=_HEADERS,
+    )
+    assert created.status_code == 201, created.text
+    note = created.json()
+    citations = (
+        "SELECT count(*) FROM evidence.citations c JOIN equity_intelligence.note_citations n "  # noqa: S608 — testdata
+        f"ON n.citation_id = c.id WHERE c.document_id = '{document_id}'"
+    )
+    assert _scalar(test_database_url, citations) == 1
+
+    # Faalgeval: de notitie citeert het document; verwijderen trekt alleen in.
+    gevolgen = _use(client, security_id, document_id)
+    assert [(t["soort"], t["id"]) for t in gevolgen["tegenhouders"]] == [("notitie", note["id"])]
+    params = {k: gevolgen[k] for k in ("uitkomst", "waarnemingen", "ingetrokken_keuzes")}
+    refused = client.delete(_documents(security_id, document_id), params=params, headers=_HEADERS)
+    assert refused.status_code != 204, refused.text
+    assert _scalar(test_database_url, citations) == 1
+
+    # Normaal: zonder de bronverwijzing gaat het document weg, met zijn citaten.
+    empty = {"type": "doc", "content": [{"type": "paragraph"}]}
+    updated = client.put(
+        f"/api/v1/securities/{security_id}/notes/{note['id']}",
+        json={"title": "Omzet", "content": empty, "revision": note["revision"]},
+        headers=_HEADERS,
+    )
+    assert updated.status_code == 200, updated.text
+    gevolgen = _use(client, security_id, document_id)
+    assert gevolgen["tegenhouders"] == []
+    params = {k: gevolgen[k] for k in ("uitkomst", "waarnemingen", "ingetrokken_keuzes")}
+    deleted = client.delete(_documents(security_id, document_id), params=params, headers=_HEADERS)
+    assert deleted.status_code == 204, deleted.text
+    left = f"SELECT count(*) FROM evidence.citations WHERE document_id = '{document_id}'"  # noqa: S608 — testdata
+    assert _scalar(test_database_url, left) == 0
+
+    # Faalgeval: een bron op een lege pagina van een deels leesbaar document krijgt geen
+    # (leeg) citaat; Notities meldt "citaat ontbreekt" en verwijderen wordt niet tegengehouden.
+    reader.script.append(_values(_sales()))
+    document_id = _upload(client, security_id, _TEXT + b"\nlege pagina")
+    _extract(runtime, security_id, document_id, ExtractedText("vast", "1", ("Omzet", " \n ")))
+    reference = {"type": "sourceReference", "attrs": {"documentId": document_id, "position": 2}}
+    content = {"type": "doc", "content": [{"type": "paragraph", "content": [reference]}]}
+    created = client.post(
+        f"/api/v1/securities/{security_id}/notes",
+        json={"title": "Leeg", "content": content},
+        headers=_HEADERS,
+    )
+    assert created.status_code == 201, created.text
+    left = f"SELECT count(*) FROM evidence.citations WHERE document_id = '{document_id}'"  # noqa: S608 — testdata
+    assert _scalar(test_database_url, left) == 0
+    assert _note_found(client, security_id, created.json()["id"]) is None
+    assert _use(client, security_id, document_id)["tegenhouders"] == []
+
+
+_PDF = b"%PDF-1.7\nsynthetisch jaarverslag\n%%EOF\n"
+
+
+def test_documentketen_2b_alleen_een_waarneming_van_voor_2b_houdt_zonder_tekst_haar_pagina(
+    runtime: Runtime, client: TestClient, test_database_url: str
+) -> None:
+    # Een PDF zonder uitgelezen tekst: een nieuwe waarneming krijgt geen citaat.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    response = client.post(
+        _documents(security_id),
+        params={"filename": "scan.pdf", "source_type": "presentatie"},
+        content=_PDF,
+        headers=_HEADERS | {"Content-Type": "application/pdf"},
+    )
+    assert response.status_code in {200, 201}, response.text
+    document_id = response.json()["id"]
+    new = use_cases.record_observation(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ObservationInput("netto_omzet", "2025", "1000", "EUR", UUID(document_id), 1, "scan"),
+        datetime.now(UTC),
+        marktbegrip_lock=runtime.marktbegrip_lock,
+    )
+    assert (new.quote, new.before_2b) == (None, False)
+    # Dezelfde waarneming zoals van vóór 2b vastgelegd (alleen `before_2b` anders).
+    old = UUID("00000000-0000-4000-8000-0000000002b0")
+    engine = create_engine(test_database_url, hide_parameters=True)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "WITH t AS (SELECT * FROM evidence.manual_observations WHERE id = :new) "
+                    "INSERT INTO evidence.manual_observations SELECT (jsonb_populate_record("
+                    "NULL::evidence.manual_observations, to_jsonb(t) || jsonb_build_object("
+                    "'id', CAST(:old AS text), 'before_2b', true, 'value', 999))).* FROM t"
+                ),
+                {"new": new.id, "old": old},
+            )
+    finally:
+        engine.dispose()
+    # Faalgeval: de nieuwe toont 'citaat ontbreekt'; normaal: de oude houdt haar pagina.
+    assert _found(client, security_id) == {str(new.id): None, str(old): 1}

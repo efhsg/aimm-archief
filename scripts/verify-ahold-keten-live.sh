@@ -92,7 +92,7 @@ usdadvies ja 19-beslissen,aanbeveling-opdracht usd
 web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
 documentverwijderen ja document-volledig-verwijderen,05-tegenhouderlabels                 -
 documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten,37-bevestiging-waarop-een-begrip-wacht,38-leesversie-documentcijfers,12-documenten-lijst-en-cijfers -
-documentketen2a ja documentketen-2a-gelijkheid-en-keuze                                    -
+documentketen2a ja documentketen-2a-gelijkheid-en-keuze,documentketen-2b-vindplaats-en-controle -
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
@@ -2506,6 +2506,70 @@ assert (na.item_count, na.extractor, na.extractor_version) == (
     voor.item_count, voor.extractor, voor.extractor_version), (voor, na)
 assert tekst_na == tekst_voor
 print("MISLUKTE RONDE: AANTAL", na.item_count, "EN", len(tekst_na), "PASSAGES GELIJK", flush=True)
+
+# Documentketen 2b: een handmatige waarneming en een notitie op de verschoven omzetpassage
+# (passage 3) en een tweede waarneming op de kop (passage 2), zonder nieuwe cijferrun.
+from aimm.equity_intelligence.contracts import NoteInput
+
+omzet, kop = daarna.position, daarna.position - 1
+handmatig = use_cases.record_observation(runtime.securities, runtime.evidence, security_id,
+    ObservationInput("netto_omzet", jaar, "1234000000", "EUR", document_id, omzet, "proef 2b"),
+    now(), marktbegrip_lock=runtime.marktbegrip_lock)
+weg = use_cases.record_observation(runtime.securities, runtime.evidence, security_id,
+    ObservationInput("netto_omzet", jaar, "1000000000", "EUR", document_id, kop,
+                     "proef 2b: tekst verdwijnt"), now(), marktbegrip_lock=runtime.marktbegrip_lock)
+assert handmatig.quote and weg.quote, (handmatig.quote, weg.quote)
+inhoud = {"type": "doc", "content": [{"type": "paragraph", "content": [
+    {"type": "text", "text": "Omzet (documentketen 2b): "},
+    {"type": "sourceReference", "attrs": {"documentId": str(document_id), "position": omzet}}]}]}
+notitie = use_cases.create_note(runtime.securities, runtime.equity_intelligence, runtime.evidence,
+    security_id, NoteInput("Proef documentketen 2b", inhoud), now())
+waarden = {"AUTOMATISCH": daarna.id, "HANDMATIG": handmatig.id, "ZONDER TEKST": weg.id}
+
+def vindplaatsen(fase):
+    view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, now())
+    gevonden = {naam: view.locations.get(i) for naam, i in waarden.items()}
+    (bron,) = use_cases.get_note(runtime.equity_intelligence, runtime.evidence, security_id,
+                                 notitie.id).sources
+    gevonden["NOTITIE"] = bron.found_position
+    snapshot = use_cases.snapshot(runtime.securities, runtime.evidence, security_id,
+                                  made.snapshot.id)
+    plekken = use_cases.snapshot_locations(runtime.evidence, snapshot)
+    gevonden["SNAPSHOT"] = next(plekken.get((s.document_id, s.position, s.quote))
+        for v in snapshot.values for s in v.sources
+        if s.source == "document" and s.origin == str(daarna.id) and s.quote is not None)
+    for naam, plek in gevonden.items():
+        tekst = "citaat ontbreekt" if plek is None else f"passage {plek}"
+        print(f"VINDPLAATS {fase} · {naam}:", tekst, flush=True)
+    return gevonden
+
+assert set(vindplaatsen("VOOR SAMENVOEGEN").values()) == {omzet, kop}
+_, passages = extractie()
+samen = (*passages[: kop - 1], passages[kop - 1] + "\n\n" + passages[omzet - 1], *passages[omzet:])
+uitlezen(ExtractedText("vast", "3", samen))
+na_samen = vindplaatsen("NA SAMENVOEGEN")
+assert set(na_samen.values()) == {kop}, na_samen
+zonder_kop = (*samen[: kop - 1], passages[omzet - 1], *samen[kop:])
+uitlezen(ExtractedText("vast", "4", zonder_kop))
+na_weg = vindplaatsen("NA WEGHALEN KOP")
+assert na_weg.pop("ZONDER TEKST") is None and set(na_weg.values()) == {kop}, na_weg
+print("OMZETPASSAGE", kop, "·", " ".join(daarna.quote.split()) if daarna.quote else "", flush=True)
+
+# Een cijferrun die vóór een nieuwe uitleesronde start, legt niets vast.
+class LosseLezer(VasteLezer):
+    def read(self, request):
+        return FigureReading("vast", "vaste lezer", (FigureProposal(
+            "netto_omzet", jaar, self.position, "Net sales", jaar, "1,234", 1_000_000, "EUR"),),
+            ("agent_message",))
+
+voor_run = automatisch()
+run = use_cases.start_figure_run(runtime.evidence, security_id, document_id, "claude", now())
+uitlezen(ExtractedText("vast", "5", zonder_kop))
+klaar = use_cases.run_figure_run(runtime.securities, runtime.evidence, LosseLezer(kop),
+    security_id, document_id, run.id, now, recovery=runtime.figure_run_recovery)
+assert klaar is not None and klaar.status == "mislukt", klaar
+assert automatisch() == voor_run
+print("CIJFERRUN", klaar.status, "·", klaar.reason, "· WAARDEN GELIJK", flush=True)
 runtime.dispose()
 PYTHON
 documentketen2a() { dc exec -T api python - "$security_id" <"$scratch/documentketen2a.py"; }
@@ -2513,7 +2577,12 @@ must documentketen2a
 expect "POSITIE"
 expect "DOCUMENTBRON 1"
 expect "PASSAGES GELIJK"
+expect "VINDPLAATS NA WEGHALEN KOP · ZONDER TEKST: citaat ontbreekt"
+expect "CIJFERRUN mislukt · document intussen opnieuw uitgelezen"
 run_urls="${run_urls}Bevestiging van Ahold (netto-omzet, keuze uit documentketen 2a): $origin/aandelen/$security_id#bevestiging
+Notities van Ahold (Proef documentketen 2b): $origin/aandelen/$security_id#notities
+Snapshots van Ahold (snapshot uit documentketen 2a): $origin/aandelen/$security_id#snapshots
+Documenten van Ahold (mislukte cijferrun, Proef documentketen 2a.txt): $origin/aandelen/$security_id#documenten
 "
 }
 

@@ -169,7 +169,7 @@ _FIGURE_RUN_JSON = (
     "'reason', f.reason, "
     "'cli_version', f.cli_version, 'model', f.model, 'accepted', f.accepted, "
     "'rejected', f.rejected, 'rejections', f.rejections, 'items', f.items, "
-    "'redelivered_observation_ids', ARRAY(SELECT r.observation_id "
+    "'text_run_id', f.text_run_id, 'redelivered_observation_ids', ARRAY(SELECT r.observation_id "
     "FROM evidence.figure_redeliveries r WHERE r.run_id = f.id ORDER BY r.observation_id))"
 )
 _LATEST_FIGURE_RUN = (
@@ -317,6 +317,7 @@ def _to_figure_run(value: Mapping[str, Any]) -> FigureRun:
         ),
         items=tuple(value["items"]),
         redelivered_observation_ids=tuple(UUID(i) for i in value["redelivered_observation_ids"]),
+        text_run_id=None if value["text_run_id"] is None else UUID(value["text_run_id"]),
     )
 
 
@@ -420,22 +421,27 @@ def _report_search_params(search: ReportSearch) -> dict[str, Any]:
 
 
 # De vindplaats is die van de laatste levering: de nieuwste herlevering met positie (0047)
-# geeft positie, cellen en toelichting (met de celposities), anders die van de waarneming zelf.
+# geeft positie, cellen en toelichting (met de celposities), anders die van de waarneming zelf;
+# haar regel (0048) geldt ook, anders de oorspronkelijke. De bewaarde tekst (`quote`) is bij een
+# automatische waarde die regel, bij een handmatige de tekst van haar citaat (documentketen 2b).
 _OBSERVATION_COLUMNS = (
     "o.id, o.company_id, o.concept, o.period_kind, o.period_label, o.period_start, "
     "o.period_end, o.value, o.unit, o.currency, o.document_id, "
     "d.security_id AS document_security_id, d.filename, d.media_type, "
     "coalesce(r.position, o.position) AS position, coalesce(r.reason, o.reason) AS reason, "
     "o.recorded_at, o.disputed_source, o.disputed_origin, o.disputed_path, o.disputed_value, "
-    "w.withdrawn_at, w.reason AS withdrawal_reason, o.figure_run_id, o.figure_line, "
+    "w.withdrawn_at, w.reason AS withdrawal_reason, o.figure_run_id, "
+    "coalesce(r.line, o.figure_line) AS figure_line, "
     "o.figure_column, o.figure_shown, o.figure_scale, "
     "CASE WHEN r.position IS NULL THEN o.figure_cells ELSE r.cells END AS figure_cells, "
-    "o.validity"
+    "o.validity, o.citation_id, coalesce(r.line, o.figure_line, c.text) AS quote, o.before_2b"
 )
 _OBSERVATIONS = (
     "evidence.manual_observations o JOIN evidence.documents d ON d.id = o.document_id "
     "LEFT JOIN evidence.observation_withdrawals w ON w.observation_id = o.id "
-    "LEFT JOIN LATERAL (SELECT x.position, x.cells, x.reason FROM evidence.figure_redeliveries x "
+    "LEFT JOIN evidence.citations c ON c.id = o.citation_id "
+    "LEFT JOIN LATERAL (SELECT x.position, x.cells, x.reason, x.line "
+    "FROM evidence.figure_redeliveries x "
     "JOIN evidence.figure_runs f ON f.id = x.run_id "
     "WHERE x.observation_id = o.id AND x.position IS NOT NULL "
     "ORDER BY f.started_at DESC, f.id DESC LIMIT 1) r ON true"
@@ -502,6 +508,9 @@ def _to_observation(row: Row[*tuple[Any, ...]]) -> ManualObservation:
         withdrawn_at=row.withdrawn_at,
         withdrawal_reason=row.withdrawal_reason,
         validity=row.validity,
+        citation_id=row.citation_id,
+        quote=row.quote,
+        before_2b=row.before_2b,
         figure=None
         if row.figure_run_id is None
         else FigureEvidence(
@@ -611,6 +620,7 @@ def _value_json(value: SnapshotValue) -> dict[str, object]:
                     if source.document_id
                     else {}
                 ),
+                **({"quote": source.quote} if source.quote is not None else {}),
             }
             for source in value.sources
         ],
@@ -778,6 +788,7 @@ def _snapshot_value_from(value: Any) -> SnapshotValue:
                 source.get("position"),
                 source.get("reason"),
                 _date_or_none(source.get("available_on")),
+                source.get("quote"),
             )
             for source in value["sources"]
         ),
@@ -1765,6 +1776,8 @@ class PostgresEvidenceStore:
             DocumentBlocker("keuze", row.id, begrip=row.concept, periode=row.period_label)
             if row.kind == "keuze"
             else DocumentBlocker("snapshot", row.id, peildatum=row.reference_date)
+            if row.kind == "snapshot"
+            else DocumentBlocker("notitie", row.id)
             for row in rows
             if row.kind != "citaat"
         )
@@ -2079,6 +2092,33 @@ class PostgresEvidenceStore:
         ).scalars()
         return tuple(rows)
 
+    def lock_text_run(self, document_id: UUID) -> UUID | None:
+        return self._session.execute(
+            text(
+                "SELECT text_run_id FROM evidence.document_extractions "
+                "WHERE document_id = :id FOR SHARE"
+            ),
+            {"id": document_id},
+        ).scalar_one_or_none()
+
+    def passage_texts(self, keys: set[tuple[UUID, int]]) -> dict[tuple[UUID, int], str]:
+        if not keys:
+            return {}
+        pairs = list(keys)
+        rows = self._session.execute(
+            text(
+                "SELECT p.document_id, p.position, p.text FROM evidence.document_passages p "
+                "JOIN unnest(CAST(:documents AS uuid[]), CAST(:positions AS integer[])) "
+                "AS k(document_id, position) "
+                "ON k.document_id = p.document_id AND k.position = p.position"
+            ),
+            {
+                "documents": [d for d, _ in pairs],
+                "positions": [p for _, p in pairs],
+            },
+        ).all()
+        return {(row.document_id, row.position): row.text for row in rows}
+
     def start_figure_run(  # noqa: PLR0913, PLR0917 — elke versie is een argument
         self,
         document_id: UUID,
@@ -2087,6 +2127,7 @@ class PostgresEvidenceStore:
         catalog_version: int,
         read_version: int,
         now: datetime,
+        text_run_id: UUID | None,
     ) -> FigureRun:
         # De aanroeper houdt de exclusieve documentlock, net als bij het vastleggen van een
         # run: een run die daarna afrondt, ziet dat hij is ingehaald.
@@ -2101,9 +2142,9 @@ class PostgresEvidenceStore:
         row = self._session.execute(
             text(
                 "INSERT INTO evidence.figure_runs AS f "  # noqa: S608 — vaste tekst
-                "(id, document_id, status, started_at, provider, catalog_version, read_version) "
-                "VALUES (:run_id, :id, 'bezig', :now, :provider, :catalog_version, "
-                ":read_version) "
+                "(id, document_id, status, started_at, provider, catalog_version, read_version, "
+                "text_run_id) VALUES (:run_id, :id, 'bezig', :now, :provider, :catalog_version, "
+                ":read_version, :text_run_id) "
                 f"RETURNING {_FIGURE_RUN_JSON}"
             ),
             {
@@ -2113,6 +2154,7 @@ class PostgresEvidenceStore:
                 "provider": provider,
                 "catalog_version": catalog_version,
                 "read_version": read_version,
+                "text_run_id": text_run_id,
             },
         ).scalar_one()
         return _to_figure_run(row)
@@ -2192,24 +2234,26 @@ class PostgresEvidenceStore:
         ).scalars()
         return frozenset(rows)
 
-    def redeliver_figure(
+    def redeliver_figure(  # noqa: PLR0913, PLR0917 — de levering blijft expliciet
         self,
         observation_id: UUID,
         run_id: UUID,
         position: int,
         cells: tuple[FigureEvidenceCell, ...],
         reason: str,
+        line: str,
     ) -> None:
         self._session.execute(
             text(
                 "INSERT INTO evidence.figure_redeliveries (observation_id, run_id, position, "
-                "cells, reason) VALUES (:observation_id, :run_id, :position, "
-                "CAST(:cells AS jsonb), :reason) ON CONFLICT DO NOTHING"
+                "cells, reason, line) VALUES (:observation_id, :run_id, :position, "
+                "CAST(:cells AS jsonb), :reason, :line) ON CONFLICT DO NOTHING"
             ),
             {
                 "observation_id": observation_id,
                 "run_id": run_id,
                 "position": position,
+                "line": line,
                 "cells": _cells_json(cells),
                 "reason": reason,
             },
@@ -2371,16 +2415,17 @@ class PostgresEvidenceStore:
                 "period_kind, period_label, period_start, period_end, value, unit, currency, "
                 "document_id, position, reason, disputed_source, disputed_origin, "
                 "disputed_path, disputed_value, recorded_at, figure_run_id, figure_line, "
-                "figure_column, figure_shown, figure_scale, figure_cells, validity) VALUES "
-                "(:id, :company_id, "
+                "figure_column, figure_shown, figure_scale, figure_cells, validity, citation_id) "
+                "VALUES (:id, :company_id, "
                 ":concept, :period_kind, :period_label, :period_start, :period_end, :value, "
                 ":unit, :currency, :document_id, :position, :reason, :disputed_source, "
                 ":disputed_origin, :disputed_path, :disputed_value, :recorded_at, "
                 ":figure_run_id, :figure_line, :figure_column, :figure_shown, "
-                ":figure_scale, CAST(:figure_cells AS jsonb), :validity)"
+                ":figure_scale, CAST(:figure_cells AS jsonb), :validity, :citation_id)"
             ),
             {
                 "id": observation.id,
+                "citation_id": observation.citation_id,
                 "validity": observation.validity,
                 "company_id": observation.company_id,
                 "concept": observation.concept,

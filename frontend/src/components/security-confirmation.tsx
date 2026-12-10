@@ -128,6 +128,16 @@ function readerHref(observation: Pick<ObservationInfo, "document_id" | "position
   return `/aandelen/${encodeURIComponent(securityId)}?${query.toString()}`;
 }
 
+// De vindplaats van een documentwaarde (documentketen 2b): een link naar de positie waar haar
+// bewaarde tekst nu staat, of zonder vindplaats 'citaat ontbreekt' zonder link (design.md).
+function Vindplaats({ observation, securityId }: { observation: ObservationInfo; securityId: string }) {
+  const found = observation.found_position;
+  if (found == null) return <span className="muted">citaat ontbreekt</span>;
+  const where = observation.media_type === "application/pdf" ? "p." : "passage";
+  return <Link href={readerHref({ document_id: observation.document_id, position: found }, securityId)}
+    title="Openen in de leesweergave">{`${observation.filename} ${where} ${found}`}</Link>;
+}
+
 // Het document van een wacht zoals Documenten het noemt: soort en periode, of de bestandsnaam.
 function waitDocument(wait: RowWait): string {
   const label = wait.document_label ?? "";
@@ -665,10 +675,8 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
                   <input type="radio" name={`${id}-bron`} checked={picked === valueKey(value)} disabled={busy}
                     onChange={() => setPicked(valueKey(value))} />
                   <span>{COLUMN[value.source]} <span className="mono">{show(value)}</span> ·{" "}
-                    {value.observation ? (
-                      <Link href={readerHref(value.observation, securityId)} title="Openen in de leesweergave">
-                        {value.observation.location}</Link>
-                    ) : <span className="muted">{value.source_path}</span>}
+                    {value.observation ? <Vindplaats observation={value.observation} securityId={securityId} />
+                      : <span className="muted">{value.source_path}</span>}
                     {value.disputed && (
                       <span className="muted"> · corrigeert {SOURCE_LABEL[value.disputed.source]} {groupDigits(value.disputed.value)}</span>
                     )}
@@ -769,7 +777,7 @@ function RowFacts({ row, form, show, canObserve, onForm, securityId }: {
         <ul>{observed.map(({ value, observation }) => (
           <li key={observation.id}>
             Waarneming: document <span className="mono">{show(value)}</span> —{" "}
-            <Link href={readerHref(observation, securityId)} title="Openen in de leesweergave">{observation.location}</Link>
+            <Vindplaats observation={observation} securityId={securityId} />
             <span className="muted"> · {observation.reason}</span>
             {value.disputed && (
               <span className="muted"> · corrigeert {SOURCE_LABEL[value.disputed.source]} {groupDigits(value.disputed.value)}</span>

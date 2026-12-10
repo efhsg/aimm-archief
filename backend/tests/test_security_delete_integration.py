@@ -69,6 +69,9 @@ _OF_DOSSIER = {
     "equity_intelligence.recommendations": f"run_id IN ({_RUNS})",
     "equity_intelligence.decisions": f"run_id IN ({_RUNS})",
     "equity_intelligence.notes": "security_id = :s",
+    "equity_intelligence.note_citations": (
+        "note_id IN (SELECT id FROM equity_intelligence.notes WHERE security_id = :s)"
+    ),
     "securities.dossier_deletions": "security_id = :s",  # na elke commit leeg
 }
 _GLOBAL = {"analytics.beslisprofiel"}
@@ -210,6 +213,10 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
              created_at, updated_at)
         VALUES (gen_random_uuid(), :security, 'Proef', '{"type": "doc"}', 1, 1, 'proef',
                 :now, :now);
+        INSERT INTO equity_intelligence.note_citations
+            (note_id, document_id, position, citation_id)
+        SELECT id, :shared, 1, gen_random_uuid() FROM equity_intelligence.notes
+            WHERE security_id = :security;
         INSERT INTO evidence.report_searches (id, security_id, status, started_at, finished_at,
             provider, candidates)
         VALUES (gen_random_uuid(), :security, 'gereed', :now, :now, 'codex',

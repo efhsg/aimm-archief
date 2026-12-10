@@ -10345,6 +10345,17 @@
           "available": {
             "type": "boolean",
             "title": "Available"
+          },
+          "found_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found Position"
           }
         },
         "type": "object",
@@ -10357,7 +10368,7 @@
           "available"
         ],
         "title": "NoteSourceResponse",
-        "description": "Een bronverwijzing met de actuele stand; `available` is false als het document of de\npositie niet meer bestaat."
+        "description": "Een bronverwijzing met de actuele stand; `available` is false als het document of de\npositie niet meer bestaat (bij een bron met citaat alleen het document). `found_position`\nis de positie die de link opent; None bij een beschikbare bron is 'citaat ontbreekt'\n(documentketen 2b)."
       },
       "NoteSummaryResponse": {
         "properties": {
@@ -10648,6 +10659,30 @@
                 "type": "null"
               }
             ]
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote",
+            "description": "De bewaarde tekst waarop de waarde rust (documentketen 2b)"
+          },
+          "found_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found Position",
+            "description": "De positie die de link opent: waar de bewaarde tekst nu staat; None is 'citaat ontbreekt'"
           }
         },
         "type": "object",
@@ -12335,7 +12370,7 @@
         "title": "SnapshotResponse",
         "description": "Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None\nbij een snapshot van vóór esef-leidend-1), de valuta (None bij een snapshot van vóór\nspec 11), de volledigheidscontrole per vereiste combinatie en waarom het aandeel buiten de\nmodelvorm viel (`model_scope_reason`)."
       },
-      "SnapshotSource": {
+      "SnapshotSourceResponse": {
         "properties": {
           "source": {
             "type": "string",
@@ -12416,6 +12451,28 @@
               }
             ],
             "title": "Available On"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "found_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found Position"
           }
         },
         "type": "object",
@@ -12425,8 +12482,8 @@
           "source_path",
           "value"
         ],
-        "title": "SnapshotSource",
-        "description": "Eén bronwaarde in een snapshot, met haar vindplaats zoals bij het vastleggen.\n`on_date` is de werkelijke bronpeildatum van lokale EODHD-marktdata; `available_on` de\nbewezen dag van openbaarmaking (ESEF-registratie of SEC-indiening), anders None."
+        "title": "SnapshotSourceResponse",
+        "description": "Eén bronwaarde zoals opgeslagen (`SnapshotSource`), met bij een documentbron met\nbewaarde tekst de positie die de link opent (`found_position`): waar die tekst nu staat;\nNone is 'citaat ontbreekt', ook zonder bewaarde tekst (documentketen 2b)."
       },
       "SnapshotSummaryResponse": {
         "properties": {
@@ -12539,7 +12596,7 @@
           },
           "sources": {
             "items": {
-              "$ref": "#/components/schemas/SnapshotSource"
+              "$ref": "#/components/schemas/SnapshotSourceResponse"
             },
             "type": "array",
             "title": "Sources"
@@ -12722,7 +12779,8 @@
             "enum": [
               "keuze",
               "snapshot",
-              "citaat"
+              "citaat",
+              "notitie"
             ],
             "title": "Soort"
           },
@@ -12787,7 +12845,7 @@
           "analysenummer"
         ],
         "title": "TegenhouderResponse",
-        "description": "Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met\n`peildatum` of een citaat met `analysenummer` (leeg als de run niet gevonden is); `id` is\ndat van de keuze, het snapshot of het citaat. De frontend maakt er tekst van."
+        "description": "Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met\n`peildatum`, een citaat met `analysenummer` (leeg als de run niet gevonden is) of een\nnotitie die het document citeert; `id` is dat van de keuze, het snapshot, het citaat of de\nnotitie. De frontend maakt er tekst van."
       },
       "Uitkomst": {
         "type": "string",
