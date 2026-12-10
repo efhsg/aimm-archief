@@ -56,6 +56,7 @@ vóór stap 2, omdat de todo de volgorde van B6 niet volgde.
 | Een historisch citaat vraagt bewijs dat niemand nodig heeft | Vervallen: bij oude snapshots altijd "citaat ontbreekt" (B3). |
 | Stap 1 werkt specs 08 en 09 bij voordat hun spoor start | Vervallen uit stap 1; ze worden bijgewerkt als hun spoor start (B5). |
 | B5 en de specs 07–11 splitsen Evidence elk op hun eigen manier | B5 is het doelbeeld; het opsplitsen zelf is een eigen besluit (B5). |
+| Een anker uit het bestand vraagt een parser met bronposities per regel en cel | Vervallen: de vindplaats is de passage met de bewaarde tekst; bij een PDF de pagina (B3.3, KISS en YAGNI). |
 
 ## Aanleiding
 
@@ -141,19 +142,19 @@ een lopende of mislukte poging staat apart.
 2. **Een keuze hangt aan de waarneming.** Een keuze voor een documentwaarde bindt aan het waarneming-ID en de getoonde
    waarde, niet aan het bronpad. Een nieuw snapshot herkent dubbele bronnen aan diezelfde verwijzing, zodat één
    documentbron één keer telt.
-3. **Vindplaats.** Elke nieuwe waarde uit een document bewaart de letterlijke tekst waarop ze rust en een anker per
-   regel of cel. Het anker komt uit het onveranderlijke bestand, niet uit de index: bij HTML het elementpad, bij PDF
-   de pagina, bij platte tekst een bereik in het bestand. Een volgnummer in de bronvolgorde houdt gelijkluidende
-   regels uit elkaar. Dat geldt voor cijferwaarden (elke cel van een som), handmatige waarnemingen, nieuwe
-   snapshotbronnen en notities. Een notitie legt bij het schrijven het fragment vast dat Erwin zag.
-4. **Controle en weergave.** Een notitie of aanbeveling toetst haar bron aan de bewaarde tekst en het anker, niet aan
-   het positienummer. Een link (ook bij een afgewezen cijfer) opent de bewaarde vindplaats. Ontbreekt die, of klopt de
+3. **Vindplaats.** Elke nieuwe waarde uit een document bewaart de letterlijke tekst waarop ze rust: een cijferwaarde
+   haar regel (elke cel van een som), een handmatige waarneming en een notitiebron een citaat van de passage, een
+   nieuwe snapshotbron die tekst. De vindplaats is de passage waarin die tekst nu staat, eerst op de bewaarde
+   positie; bij een PDF de pagina. Een anker uit het bestand zelf (elementpad, volgnummer) bouwt AIMM pas als
+   tekst zoeken tekortschiet (KISS en YAGNI, Erwin 10 december).
+4. **Controle en weergave.** Een notitie of aanbeveling toetst haar bron aan de bewaarde tekst, niet aan het
+   positienummer. Een link (ook bij een afgewezen cijfer) opent de bewaarde vindplaats. Ontbreekt die, of klopt de
    tekst niet meer, dan zegt het scherm dat, zonder link; het wijst nooit stil naar andere tekst.
 5. **Wat gelezen is, wordt vastgelegd.** Een cijferrun legt vast welke uitleesronde hij las. Is het document intussen
    opnieuw uitgelezen, dan legt hij geen waarden vast; een nieuwe run leest de nieuwe tekst.
 
 **Oude snapshots blijven onaangeroerd.** Hun inhoud en vingerafdruk veranderen niet. Bij een waarde zonder bewaarde
-tekst en anker meldt het scherm altijd "citaat ontbreekt"; AIMM reconstrueert geen historisch citaat.
+tekst meldt het scherm altijd "citaat ontbreekt"; AIMM reconstrueert geen historisch citaat.
 
 **B4 — Tekst in de analyse: route A, alleen het snapshot.** Besloten door Erwin op 7 december 2026. De twee routes
 die voorlagen:
@@ -167,7 +168,7 @@ die voorlagen:
 
 In beide routes geldt hetzelfde:
 - **Verzamelen gebeurt vóór het snapshot, nooit in de analyse.** De extra zoekbeurt in de aanbeveling vervalt.
-- **Een aanbevelingsbron wordt getoetst** tegen haar tekst en anker (B3.4). Bij route A komt ze in stap 4 uit
+- **Een aanbevelingsbron wordt getoetst** tegen haar tekst (B3.4). Bij route A komt ze in stap 4 uit
   het snapshot en de tekstbegrippen.
 - **De architectuurregel en het MVP** krijgen dezelfde zin.
 
@@ -182,7 +183,7 @@ van B6.
 | Module | Taak | Onderdelen (nu in `evidence`) | Spec |
 |---|---|---|---|
 | **Bronnen** (`aimm.sources`) | Ophalen en onveranderlijk bewaren, ook rapporten zoeken om op te halen | adapters `eodhd`, `esef` (ruwe feiten), `web`, `files`; `ReportFinder` met `report_prompt` en zijn Codex- en Claude-adapter | 08, zonder `pdf_text` en de cijferlezer |
-| **Documenttekst** | Van bron naar tekst: voorbewerking, tabelopbouw (rij, cel, kolomkop), anker, versie; deterministisch, zonder model | `html_text.py`, adapter `pdf_text`, `text_passages` | nieuw; `html_text` gaat uit 09 |
+| **Documenttekst** | Van bron naar tekst: voorbewerking, tabelopbouw (rij, cel, kolomkop), versie; deterministisch, zonder model | `html_text.py`, adapter `pdf_text`, `text_passages` | nieuw; `html_text` gaat uit 09 |
 | **Documentextractie** | Van tekst en leesbehoefte naar voorstellen met citaat: past deze cel bij begrip, periode, valuta en schaal? Het model zit achter een poort. | `figures.py`, `FigureReader` met `figure_prompt` en zijn Codex- en Claude-adapter | nieuw; `figures` gaat uit 09, de cijferlezer uit 08 |
 | **Normalisatie** (`aimm.normalization`) | Ruw naar genormaliseerd, catalogus en bevestigingsregels; zuiver | `normalization.py`, `catalog.py`, `completeness.py`, `market.py`, `actualiteit.py` | 09, zonder `html_text` en `figures` |
 | **Evidence** | Opslaan: documenten, waarnemingen (append-only), keuzes, snapshots, citaten | adapter `postgres`, de facades | 07, 10 en 11 |
@@ -197,7 +198,7 @@ Analytics leest alleen het snapshot. Rapport leest daarnaast run, aanbeveling en
 |---|---|---|
 | 1 | Doelbeeld in `ARCHITECTURE.md` (sectie Documentketen, met B5) en de MVP-zin gelijk aan de architectuurregel (route A, B4) | niets op het scherm |
 | 2a | **Gelijkheid en keuze (B2, B3.1–2):** vorige tekst blijft tot de nieuwe slaagt; gelijkheid zonder positie, nieuwe vindplaats in een bijtabel; keuze aan het waarneming-ID, ook in het snapshot. Acceptatie: de omzetregel schuift van passage 40 naar 12, en op 40 komt een andere regel met hetzelfde bedrag. De keuze blijft geldig en een nieuw snapshot telt één documentbron. | dezelfde keuzes na opnieuw uitlezen |
-| 2b | **Vindplaats en controle (B3.3–5):** tekst en anker per regel en cel; notities, links en aanbevelingsbronnen getoetst aan tekst en anker; de cijferrun legt vast welke uitleesronde hij las; oude snapshots ongewijzigd. Acceptatie: na dezelfde verschuiving opent de link de omzetregel in de juiste jaarkolom, bij een som voor elke cel. | dezelfde vindplaatsen na opnieuw uitlezen; "citaat ontbreekt" bij waarden zonder bewaarde tekst |
+| 2b | **Vindplaats en controle (B3.3–5):** tekst per regel en cel; notities en links vinden hun tekst terug; de cijferrun legt vast welke uitleesronde hij las; oude snapshots ongewijzigd. Acceptatie: na dezelfde verschuiving opent de link de omzetregel in de juiste jaarkolom, bij een som voor elke cel. | dezelfde vindplaatsen na opnieuw uitlezen; "citaat ontbreekt" bij waarden zonder bewaarde tekst |
 | 3 | **Documenttekst met voorbewerking en tabelopbouw**, en daarna bestaande documenten opnieuw uitgelezen | het 20-F van ASML in ongeveer 2.000 in plaats van 23.585 passages; de eerste analyse van ASML start weer; keuzes blijven staan |
 | 4 | **Tekstbegrippen (B4, route A):** per begrip wat, vanaf welke publicatiedatum en wanneer het telt; `aanbevelingspassages`, de 300.000-grens en de extra zoekbeurt vervallen | guidance en dividendbeleid met citaat in Bevestiging, en de analyse noemt ze als bron |
 
@@ -214,11 +215,11 @@ of strijdig bedrag later in het document missen.
   zou nu keuzes laten vervallen.
 - **Stap 2a en 2b vragen elk een migratie.** 2a: de positie in de bijtabel van herleveringen en aparte velden
   voor de lopende uitleespoging. Een documentkeuze hangt al aan het waarneming-ID (`origin`), dus bestaande
-  keuzes hoeven niet om (nagekeken 10 december). 2b: kolommen voor tekst en anker
-  op append-only tabellen, alleen gevuld voor nieuwe waarden. Oude waarden krijgen geen citaat (B3).
+  keuzes hoeven niet om (nagekeken 10 december). 2b: een citaat bij nieuwe handmatige
+  waarnemingen en notitiebronnen, de nieuwe regel bij een herlevering en de uitleesronde van een cijferrun. Oude waarden krijgen geen citaat (B3).
 - **Stap 2 raakt veel.** Evidence, Bevestiging, Notities en de cijferrun. Daarom is ze gesplitst in 2a en 2b, elk
   een spec van één pagina.
-- **Een tekstbegrip heeft geen tweede bron.** De controle is het letterlijke citaat met anker. Daarom moet
+- **Een tekstbegrip heeft geen tweede bron.** De controle is het letterlijke citaat. Daarom moet
   "één bron" voor zulke begrippen zonder keuze kunnen tellen. Dat is een nieuwe bronregel en hoort bij stap 4.
 - **Meer modules betekent meer grenzen.** Daar staat tegenover dat een wijziging aan het uitlezen dan alleen
   Documenttekst raakt.

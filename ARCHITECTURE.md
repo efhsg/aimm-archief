@@ -163,8 +163,8 @@ nieuwe spec plaatst haar code volgens dit doelbeeld en noemt welke stap ze zet.
   De laatste geslaagde ronde blijft bruikbaar tot een nieuwe ronde slaagt.
 - **Een positie is nooit identiteit (B3).** Een documentwaarde is dezelfde bij gelijk document, begrip,
   periode, waarde en valuta; een keuze hangt aan het waarneming-ID. Een nieuwe waarde bewaart haar
-  letterlijke tekst en een anker in het bestand; links, notities en aanbevelingsbronnen worden daaraan
-  getoetst. Zonder bewaarde tekst meldt het scherm "citaat ontbreekt".
+  letterlijke tekst; een link opent de passage waarin die tekst nu staat (bij een PDF de pagina). Zonder
+  vindplaats meldt het scherm "citaat ontbreekt".
 - **Tekst in de analyse via het snapshot (B4, route A).** Wat een analyse uit tekst nodig heeft, wordt
   een catalogusbegrip met citaat; een analyse leest geen passages.
 
@@ -173,7 +173,7 @@ Modules (B5). Ze importeren elkaar niet, behalve de contracten; Application stel
 | Module | Taak | Onderdelen, nu in `evidence` |
 |---|---|---|
 | Bronnen | Ophalen en onveranderlijk bewaren, ook rapporten zoeken | adapters `eodhd`, `esef`, `web`, `files`; `ReportFinder` |
-| Documenttekst | Van bron naar tekst met tabelopbouw, anker en versie; deterministisch, zonder model | `html_text.py`, `pdf_text`, de passages |
+| Documenttekst | Van bron naar tekst met tabelopbouw en versie; deterministisch, zonder model | `html_text.py`, `pdf_text`, de passages |
 | Documentextractie | Van tekst naar voorstellen met citaat; het model zit achter een poort | `figures.py`, `FigureReader` |
 | Normalisatie | Ruw naar genormaliseerd, catalogus en bevestigingsregels; zuiver | `normalization.py`, `catalog.py`, `completeness.py`, `market.py`, `actualiteit.py` |
 | Evidence | Opslaan: documenten, waarnemingen (append-only), keuzes, snapshots, citaten | adapter `postgres`, de facades |
