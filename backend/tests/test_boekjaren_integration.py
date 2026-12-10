@@ -352,13 +352,13 @@ def test_latere_esef_filing_neemt_voorrang_bij_bruikbare_omzet(
     payload["Financials"]["Income_Statement"]["yearly"][end]["totalRevenue"] = "26940200000"
     eodhd.answers["fundamentals"] = (200, json.dumps(payload).encode())
     _import_fundamentals(runtime, eodhd, security_id)
-    document = _upload(_client(runtime), security_id, b"Omzet 26900000000 EUR.")
+    document = _upload(_client(runtime), security_id, b"Omzet 26700000000 EUR.")
     concept = "netto_omzet"
     observation = use_cases.record_observation(
         runtime.securities,
         runtime.evidence,
         security_id,
-        ObservationInput(concept, "2025", "26900000000", "EUR", UUID(document), 1, "Jaarverslag"),
+        ObservationInput(concept, "2025", "26700000000", "EUR", UUID(document), 1, "Jaarverslag"),
         _NOW,
         marktbegrip_lock=runtime.marktbegrip_lock,
     )

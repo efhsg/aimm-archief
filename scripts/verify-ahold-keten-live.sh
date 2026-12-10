@@ -94,6 +94,7 @@ documentverwijderen ja document-volledig-verwijderen,05-tegenhouderlabels       
 documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten,37-bevestiging-waarop-een-begrip-wacht,38-leesversie-documentcijfers,12-documenten-lijst-en-cijfers -
 documentketen2a ja documentketen-2a-gelijkheid-en-keuze,documentketen-2b-vindplaats-en-controle -
 broncontroleopdracht nee 02-broncontrole-opdracht verkoop
+automatischnalezen nee automatisch-nalezen -
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
@@ -2822,6 +2823,207 @@ run_url "Ahold broncontrole-opdracht: knop ‘Laat omzet controleren’ bij Eers
 run_url "Ahold broncontrole-opdracht: nieuwe analyse, omzet ‘bevestigd’ (klap Alle posten uit)" "$security_id" "$nieuw_run"
 run_urls="${run_urls}Bevestiging van Ahold (netto-omzet $omzetlabel, documentwaarde uit Proef broncontrole-opdracht A): $origin/aandelen/$security_id#bevestiging
 "
+}
+
+stap_automatischnalezen() {
+begin "Automatisch nalezen: de gewone cijferrun leest een omzet met één bron na en bevestigt binnen 0,5%"
+# Ahold-omzet over het laatste vereiste boekjaar met een EODHD-waarde. Draagt ESEF haar mee, dan
+# zet de proef die ESEF-rijen tijdelijk buiten de import (normalisatieversie + 1000); de
+# documentwaarden en de keuze van eerdere stappen (een volledige ketenproef) trekt zij tijdelijk
+# in met een eigen reden. Zo draagt alleen EODHD haar; aan het eind van de stap, of bij een
+# fout, staat alles terug. Een
+# synthetisch jaarverslag noemt de omzet 0,3% lager; de gewone cijferrun (zonder knop en zonder
+# extra vraag) leest het met een vaste lezer in plaats van het model.
+cat >"$scratch/automatisch-nalezen.py" <<'PYTHON'
+import json, os, sys, time, urllib.parse, urllib.request
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.evidence.contracts import FigureProposal, FigureReading
+
+modus, security_id = sys.argv[1], UUID(sys.argv[2])
+runtime = Runtime(load_settings())
+now = lambda: datetime.now(UTC)
+base = "http://127.0.0.1:8000/api/v1/securities/" + sys.argv[2]
+def request(path, data=None, raw=None, ctype="application/json"):
+    headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+    body = raw if raw is not None else None if data is None else json.dumps(data).encode()
+    if body is not None:
+        headers["Content-Type"] = ctype
+    with urllib.request.urlopen(urllib.request.Request(base + path, data=body, headers=headers),
+                                timeout=180) as answer:
+        return json.loads(answer.read())
+
+def rijen():
+    view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, now())
+    return [r for r in view.overview.rows if r.concept == "netto_omzet" and r.required
+            and r.period is not None and r.period.kind == "boekjaar" and r.calendar_label]
+
+def rij(label):
+    (gevonden,) = [r for r in rijen() if r.calendar_label == label]
+    return gevonden
+
+def bronnen(r):
+    return sorted(v.value.source for v in r.values)
+
+if modus == "kies":
+    kandidaten = [r for r in rijen() if "eodhd" in bronnen(r)]
+    if not kandidaten:
+        raise SystemExit("Geen vereiste boekjaaromzet met EODHD: "
+                         + "; ".join(f"{r.calendar_label} {r.status} {bronnen(r)}" for r in rijen()))
+    gekozen = max(kandidaten, key=lambda r: r.period.end)
+    (eodhd,) = [v.value for v in gekozen.values if v.value.source == "eodhd"]
+    print("OMZET", gekozen.calendar_label, gekozen.period.end, eodhd.observation.value,
+          "BRONNEN", *bronnen(gekozen), flush=True)
+    runtime.dispose()
+    sys.exit(0)
+
+label = sys.argv[3]
+if modus == "na":
+    gevonden = rij(label)
+    print("NA TERUGZETTEN omzet", label, "status", gevonden.status, "bronnen", *bronnen(gevonden),
+          flush=True)
+    # Met teruggezette waarden of een keuze van eerdere stappen beslissen die weer.
+    assert sys.argv[4] != "streng" or gevonden.status == "bevestigd", gevonden.status
+    runtime.dispose()
+    sys.exit(0)
+
+gevonden = rij(label)
+assert (gevonden.status, bronnen(gevonden)) == ("leidend", ["eodhd"]), (gevonden.status,
+                                                                       bronnen(gevonden))
+(eodhd,) = [v.value for v in gevonden.values]
+waarde = eodhd.observation.value
+documentmln = (waarde / 1_000_000 * Decimal("0.997")).quantize(Decimal(1))
+afwijking = (waarde - documentmln * 1_000_000) / waarde
+assert Decimal("0.0025") < afwijking < Decimal("0.005"), afwijking
+getoond = f"{int(documentmln):,}"
+print("OMZET", label, "ALLEEN EODHD", waarde, "· status", gevonden.status, "· document", getoond,
+      f"mln ({afwijking:.4%} lager)", flush=True)
+
+tekst = (f"Koninklijke Ahold Delhaize N.V., jaarverslag, synthetisch (automatisch nalezen).\n\n"
+         f"€ million            {label}\nNet sales           {getoond}\n")
+query = urllib.parse.urlencode({"filename": "Proef automatisch nalezen.txt",
+                                "source_type": "presentatie"})
+document = request("/documents?" + query, raw=tekst.encode(), ctype="text/plain")
+for _ in range(60):
+    gelezen = next(d for d in request("/documents") if d["id"] == document["id"])
+    if (gelezen.get("extraction") or {}).get("status") == "gereed":
+        break
+    time.sleep(1)
+else:
+    raise SystemExit("uitlezen niet gereed")
+document_id = UUID(document["id"])
+use_cases.set_document_source(runtime.evidence, security_id, document_id, "jaarverslag", None)
+
+class VasteLezer:
+    provider = "claude"
+    vragen = set()
+    extra = ()
+    def read(self, request):
+        self.vragen |= {(q.concept, q.period) for q in request.questions}
+        self.extra += request.extra
+        for i, pagina in enumerate(request.pages):
+            if any("Net sales" in regel and getoond in regel for regel in pagina.splitlines()):
+                return FigureReading("vast", "vaste lezer", (FigureProposal(
+                    "netto_omzet", label, request.first + i, "Net sales", label, getoond,
+                    1_000_000, "EUR"),), ("agent_message",))
+        return FigureReading("vast", "vaste lezer", (), ("agent_message",))
+
+# De gewone cijferrun, zoals na het toevoegen van een jaarverslag: zonder extra vraag.
+lezer = VasteLezer()
+run = use_cases.start_figure_run(runtime.evidence, security_id, document_id, "claude", now())
+klaar = use_cases.run_figure_run(runtime.securities, runtime.evidence, lezer, security_id,
+    document_id, run.id, now, recovery=runtime.figure_run_recovery)
+assert klaar is not None and klaar.status == "gereed", klaar
+assert ("netto_omzet", label) in lezer.vragen and lezer.extra == (), (lezer.vragen, lezer.extra)
+print("GEWONE CIJFERRUN", run.id, "· EXTRA VRAAG netto_omzet", label, "(leidend, alleen EODHD) ·",
+      len(lezer.vragen), "combinaties gevraagd", flush=True)
+gevonden = rij(label)
+(documentwaarde,) = [v for v in gevonden.values if v.value.source == "document"
+                     and v.observation is not None and v.observation.document_id == document_id]
+citaat = " ".join((documentwaarde.observation.quote or "").split())
+assert documentwaarde.observation.value == documentmln * 1_000_000 and getoond in citaat, (
+    documentwaarde, citaat)
+print("DOCUMENTWAARDE IN BEVESTIGING", documentwaarde.observation.value, "· CITAAT", citaat,
+      flush=True)
+assert gevonden.status == "bevestigd" and gevonden.usable, gevonden.status
+print("STATUS bevestigd · omzet", label, "· bronnen", *bronnen(gevonden), flush=True)
+runtime.dispose()
+PYTHON
+nalezen_py() { dc exec -T api python - "$@" <"$scratch/automatisch-nalezen.py"; }
+must nalezen_py kies "$security_id"
+read -r _ nalezenlabel nalezeneinde _ _ nalezenbronnen <<EOF_NALEZEN
+$(grep '^OMZET ' "$out")
+EOF_NALEZEN
+# De ESEF-boekjaaromzet van Ahold rond het gekozen boekjaareinde, ook als vergelijkend cijfer.
+esef_omzet() {
+    printf "%s" "concept = 'netto_omzet' AND period_kind = 'boekjaar'
+        AND provider_key BETWEEN DATE '$nalezeneinde' - 40 AND DATE '$nalezeneinde' + 40
+        AND delivery_id IN (SELECT d.id FROM evidence.deliveries d
+            JOIN securities.listings l ON l.id = d.listing_id
+            WHERE d.dataset = 'esef' AND l.security_id = '$security_id')"
+}
+# De actieve documentwaarden en keuzes van Ahold voor deze omzet; $1 is de tabel (o of c).
+nalezen_eigen() {
+    printf "%s" "$1.concept = 'netto_omzet' AND $1.period_kind = 'boekjaar'
+        AND $1.period_label = '$nalezenlabel'
+        AND $1.company_id = (SELECT company_id FROM securities.securities WHERE id = '$security_id')"
+}
+nalezen_reden="proef automatisch nalezen: tijdelijk ingetrokken"
+verborgen=
+nalezen_terug() {
+    [ -n "$verborgen" ] || return 0
+    teruggezet=$(dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh \
+        "UPDATE evidence.financial_observations SET normalization_version = normalization_version - 1000
+         WHERE normalization_version >= 1000 AND $(esef_omzet);
+         DELETE FROM evidence.observation_withdrawals WHERE reason = '$nalezen_reden';
+         DELETE FROM evidence.choice_withdrawals WHERE reason = '$nalezen_reden'" 2>&1) ||
+        teruggezet="mislukt: $teruggezet"
+    say "Omzet $nalezenlabel teruggezet (ESEF, documentwaarden, keuze): $teruggezet"
+    verborgen=
+}
+verborgen=ja
+trap 'proefstatus=$?; set +e; nalezen_terug; (exit "$proefstatus"); cleanup' EXIT
+case " $nalezenbronnen " in
+*" esef "*)
+    db_sql "UPDATE evidence.financial_observations SET normalization_version = normalization_version + 1000
+            WHERE normalization_version < 1000 AND $(esef_omzet)"
+    expect_not "UPDATE 0"
+    ;;
+esac
+db_sql "INSERT INTO evidence.observation_withdrawals (observation_id, reason)
+        SELECT o.id, '$nalezen_reden' FROM evidence.manual_observations o
+        WHERE $(nalezen_eigen o) AND NOT EXISTS (
+            SELECT 1 FROM evidence.observation_withdrawals w WHERE w.observation_id = o.id);
+        INSERT INTO evidence.choice_withdrawals (choice_id, reason)
+        SELECT c.id, '$nalezen_reden' FROM evidence.choices c
+        WHERE $(nalezen_eigen c) AND NOT EXISTS (
+            SELECT 1 FROM evidence.choice_withdrawals w WHERE w.choice_id = c.id);
+        SELECT 'TIJDELIJK INGETROKKEN ' || (SELECT count(*) FROM evidence.observation_withdrawals
+            WHERE reason = '$nalezen_reden') + (SELECT count(*) FROM evidence.choice_withdrawals
+            WHERE reason = '$nalezen_reden')"
+nalezen_ingetrokken=$(sed -n 's/^TIJDELIJK INGETROKKEN //p' "$out")
+say "Omzet $nalezenlabel: $nalezen_ingetrokken documentwaarde(n) en keuze(s) van eerdere stappen tijdelijk ingetrokken"
+must nalezen_py lezen "$security_id" "$nalezenlabel"
+expect "ALLEEN EODHD"
+expect "EXTRA VRAAG netto_omzet $nalezenlabel"
+expect "DOCUMENTWAARDE IN BEVESTIGING"
+expect "STATUS bevestigd"
+nalezen_terug
+trap cleanup EXIT
+db_sql "SELECT 'NOG VERBORGEN ' || (SELECT count(*) FROM evidence.financial_observations
+            WHERE normalization_version >= 1000 AND $(esef_omzet))
+        + (SELECT count(*) FROM evidence.observation_withdrawals WHERE reason = '$nalezen_reden')
+        + (SELECT count(*) FROM evidence.choice_withdrawals WHERE reason = '$nalezen_reden')"
+expect "NOG VERBORGEN 0"
+streng=streng
+[ "${nalezen_ingetrokken:-0}" = 0 ] || streng=los
+must nalezen_py na "$security_id" "$nalezenlabel" "$streng"
+say "Bevestiging voor Erwin (netto-omzet $nalezenlabel, documentwaarde uit Proef automatisch nalezen.txt, ‘bevestigd’): $origin/aandelen/$security_id#bevestiging"
 }
 
 maak_profielrun() {

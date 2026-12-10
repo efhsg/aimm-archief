@@ -103,6 +103,7 @@ from aimm.evidence.completeness import (
     overview,
     row_waits,
     same_source,
+    single_source_requirements,
     snapshot_observations,
     snapshot_rulings,
     snapshot_values,
@@ -4309,9 +4310,7 @@ class Evidence:
         underpinned = {
             o.document_id for o in active if o.concept == concept and o.period_label in labels
         }
-        reported = {o.document_id for o in active if o.period_end in ends}
-        found = self.document_periods(security_id)
-        dated = set(found) | {o.document_id for o in active}
+        dated = self._document_ends(security_id, active)
         documents = tuple(
             d.id
             for d in self.documents(security_id)
@@ -4320,13 +4319,23 @@ class Evidence:
             and d.extraction is not None
             and d.extraction.has_text
             and d.id not in underpinned
-            and (
-                d.id in reported
-                or d.id not in dated
-                or any(p.end in ends for p in found.get(d.id, ()))
-            )
+            and (d.id not in dated or not dated[d.id].isdisjoint(ends))
         )
         return SourceCheckTarget(tuple((concept, p.label) for p in periods), documents)
+
+    def _document_ends(
+        self, security_id: UUID, active: Iterable[ManualObservation]
+    ) -> dict[UUID, set[date]]:
+        """Per document de periode-einden waarbij het hoort (`source_check_target`): van de
+        perioden waarvoor een zoekrun het vond (`document_periods`) en van zijn actieve
+        waarnemingen. Een document zonder bekende periode staat er niet in."""
+        known: dict[UUID, set[date]] = {
+            document_id: {p.end for p in periods}
+            for document_id, periods in self.document_periods(security_id).items()
+        }
+        for observation in active:
+            known.setdefault(observation.document_id, set()).add(observation.period_end)
+        return known
 
     def outdated_figure_documents(self, security_id: UUID) -> tuple[UUID, ...]:
         """De verouderde documenten van dit aandeel (`outdated_figure_documents`); leest alleen."""
@@ -4391,7 +4400,9 @@ class Evidence:
         extra: Collection[tuple[str, str]] = (),
     ) -> FigureRequest | str:
         """De vraag aan het model: de vereiste combinaties die nu niet bruikbaar zijn (uit de
-        catalogus en de actuele kalender), met de tekst per pagina of passage. De eigen
+        catalogus en de actuele kalender), en die met één gestructureerde bron
+        (`single_source_requirements`) over een periode waarbij het document hoort, met de
+        tekst per pagina of passage. De eigen
         automatische waarden van dit document tellen daarbij niet mee, zodat opnieuw lezen
         ze kan vervangen. Combinaties van oudere versies worden ook bij een bruikbare waarde
         opnieuw gevraagd, zolang hun periode nog in de kalender staat. Alleen lokaal lezen.
@@ -4449,6 +4460,16 @@ class Evidence:
             ):
                 start = None if is_stock(observation.concept) else period.start
                 dates.setdefault((observation.concept, period.label), (start, period.end))
+        # Automatisch nalezen: ook een vereiste combinatie die op één gestructureerde bron
+        # rust, over een periode waarbij dit document hoort zoals bij `source_check_target`.
+        ends = self._document_ends(security_id, (o for o in manual if o.withdrawn_at is None))
+        for row in single_source_requirements(
+            state.calendar, state.overview.rows, now.date(), self._gelezen, ends.get(document_id)
+        ):
+            if row.period is not None:
+                dates.setdefault(
+                    (row.concept, row.calendar_label or ""), (row.period.start, row.period.end)
+                )
         by_label = {p.label: p for p in state.calendar}
         for concept, label in extra:
             found_period = by_label.get(label)

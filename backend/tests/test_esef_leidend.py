@@ -426,14 +426,17 @@ def test_lev2_ac1_bij_een_herpresentatie_telt_de_laatste_filing() -> None:
 
 
 def test_lev2_ac2_afwijkend_document_of_gelijk_periode_einde_blijft_een_conflict() -> None:
-    _, other = snapshot(_restated(), [document("netto_omzet", _OLD)], ends=_ENDS)
+    # Meer dan 0,5% van de getelde waarde; de oude waarde ligt binnen 0,5% en bevestigt
+    # (bronregel esef-leidend-7).
+    _, other = snapshot(_restated(), [document("netto_omzet", "88200000000")], ends=_ENDS)
+    _, old = snapshot(_restated(), [document("netto_omzet", _OLD)], ends=_ENDS)
     _, equal = snapshot(_restated(), [document("netto_omzet", _NEW)], ends=_ENDS)
     (tie,) = confirm(
         CALENDAR, _restated(), filing_ends={"F1": _ENDS["F2"], "F2": _ENDS["F2"]}
     ).confirmations
 
     assert other["netto_omzet", "2024"].status == "conflicterend"
-    assert equal["netto_omzet", "2024"].status == "beschikbaar"
+    assert equal["netto_omzet", "2024"].status == old["netto_omzet", "2024"].status == "beschikbaar"
     assert tie.status == "conflict"
 
 

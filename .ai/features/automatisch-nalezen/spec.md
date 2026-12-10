@@ -26,8 +26,12 @@ terwijl het jaarverslag 2025 al in het dossier zat. De cijferrun vraagt alleen c
    documentwaarde met citaat.*
 2. **Gelijk binnen 0,5%.** Een documentwaarde die hooguit 0,5% afwijkt van de waarde die de combinatie draagt
    (leverancier, SEC of ESEF), bevestigt haar: status `bevestigd`, en de waarde die telt blijft dezelfde. Een
-   grotere afwijking blijft een conflict, zoals nu. *Erwin ziet bij de ASML-omzet 2025 ‘bevestigd’ in plaats van een
-   conflict; een nieuwe analyse toont de omzet als bevestigd.*
+   grotere afwijking blijft een conflict, zoals nu. Een actuele keuze maakt een combinatie niet opnieuw een
+   conflict zolang de bronwaarden hooguit 0,5% van de gekozen waarde afwijken: de keuze telt, ook in een nieuw
+   snapshot, en documentwaarden binnen die 0,5% bevestigen haar. Wijkt een bronwaarde meer af, dan is het een
+   conflict zoals nu. Een conflict tussen de bronwaarden zelf blijft een conflict, ook met een keuze, zoals nu.
+   *Erwin ziet bij de ASML-omzet 2025 ‘bevestigd’ in plaats van een conflict; een nieuwe analyse toont de omzet
+   als bevestigd.*
 
 ## Buiten deze opdracht
 
@@ -39,6 +43,8 @@ documenten; standen op een datum en TTM-omzet; andere toleranties per begrip.
 - Per regel één normaal en één faalgeval: een `leidend` combinatie uit resultaat 1 komt in de extra vraag.
   Combinaties van een andere periode, met bron E of alleen uit een ander document vallen erbuiten.
   Een documentwaarde op 0,4% geeft `bevestigd` met de oorspronkelijke waarde, op 0,6% een conflict.
+  Met een actuele keuze geeft een documentwaarde op 0,4% van de gekozen waarde geen conflict, en telt de keuze
+  in een nieuw snapshot met die documentwaarde als bevestiging; op 0,6% is het een conflict.
 - Een cijferrun op een document zonder zulke combinaties vraagt dezelfde combinaties als nu.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 - Ketenstap en map `automatisch-nalezen`, naar het patroon van de ketenstap van 02 maar zonder knop: bij Ahold een

@@ -560,7 +560,9 @@ docker compose run --rm api aimm bevestiging <effect-id>
 - `bevestiging` geeft per begrip (catalogusvolgorde) en periode (chronologisch) één status,
   met de waarde en vindplaats per bron. De bronsoorten zijn `esef`, `eodhd` en `document`
   (de niet-ingetrokken handmatige waarnemingen). Gelijk is numeriek gelijk met dezelfde
-  eenheid en valuta, zonder afrondingsmarge. EODHD koppelt aan het boekjaar dat hooguit 7
+  eenheid en valuta, zonder afrondingsmarge; over een periode bevestigt een documentwaarde een
+  ESEF-, SEC- of EODHD-waarde ook als ze hooguit 0,5% afwijkt, en die bronwaarde blijft tellen;
+  binnen die 0,5% van een gekozen waarde blijft de keuze tellen (bronregel `esef-leidend-7`). EODHD koppelt aan het boekjaar dat hooguit 7
   dagen van zijn sleutel eindigt, als precies één sleutel zo dichtbij ligt. ESEF en
   documenten koppelen op de echte datums: een stroom aan het boekjaar met dezelfde begin- en
   einddatum, een stand aan het einde van een boekjaar. Niets wordt gekozen of opgeslagen.

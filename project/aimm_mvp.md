@@ -139,7 +139,8 @@ getoonde cijfer maal de schaal; een handmatige documentwaarde heeft geen marge (
 per kwartaal de beste waarde (bevestigd, anders document, anders EODHD), mits minstens één
 uit een document komt; dan mag ook een leidend EODHD-jaar het anker zijn en is een afwijkende
 EODHD-waarde informatief (bronregel `esef-leidend-6`). De gebruiker kiest expliciet bij een inhoudelijk conflict of
-correctie. Een afwijkende documentwaarde blijft een conflict totdat die is afgehandeld.
+correctie. Een documentwaarde binnen 0,5% bevestigt de ESEF-, SEC- of EODHD-waarde, die blijft
+tellen (bronregel `esef-leidend-7`); een grotere afwijking blijft een conflict totdat die is afgehandeld.
 Een mislukte inhoudelijke controle blokkeert alleen afhankelijke berekeningen; een geldige
 documentwaarde gelijk aan eenduidig ESEF, of een expliciete documentcorrectie, houdt die
 combinatie bruikbaar. Een bestaande keuze

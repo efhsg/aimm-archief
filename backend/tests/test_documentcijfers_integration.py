@@ -1048,12 +1048,11 @@ def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_
             security_id, listings[0].id, ProviderIdentifierInput("esef", LEI, _FROM)
         )
     _esef(runtime, security_id, Revenue="1234000000")
-    # Zonder extra vraag: de bruikbare ESEF-omzet wordt niet gevraagd, zoals nu.
+    # Automatisch nalezen: de gewone cijferrun vraagt de ESEF-omzet al (zonder extra vraag).
     reader.script.append(_values())
     document_id = _upload(client, security_id, _TEXT)
-    assert ("netto_omzet", "2025") not in {
-        (q.concept, q.period) for q in reader.requests[-1].questions
-    }
+    assert ("netto_omzet", "2025") in {(q.concept, q.period) for q in reader.requests[-1].questions}
+    assert reader.requests[-1].extra == ()
     company_id = use_cases.get_security(runtime.securities, security_id).company_id
     run = SimpleNamespace(
         effect_id=security_id,
@@ -1164,3 +1163,53 @@ def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_
             assert broncontrole_opdracht.opdracht(dossier, cast(Any, run)) == verwacht
     assert client.post(path, headers=origin).status_code == 422
     assert len(reader.requests) == asked
+
+
+def test_automatisch_nalezen_vraagt_een_omzet_met_een_bron_en_bevestigt_binnen_een_half_procent(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader
+) -> None:
+    """De gewone cijferrun vraagt de omzet 2025 die alleen ESEF draagt; een documentwaarde 0,3%
+    lager bevestigt haar en de ESEF-waarde blijft tellen. Daarna rust de omzet op twee
+    bronnen: een volgend document krijgt dezelfde vraag als voorheen, zonder de omzet."""
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    _esef(runtime, security_id, Revenue="1234000000")
+
+    reader.script.append(_values(_sales(shown="1,230")))
+    document_id = _upload(client, security_id, _TEXT.replace(b"1,234", b"1,230"))
+
+    (request,) = reader.requests
+    assert ("netto_omzet", "2025") in {(q.concept, q.period) for q in request.questions}
+    before = {(q.concept, q.period) for q in request.questions}
+    now = datetime.now(UTC)
+    view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, now)
+    (row,) = [
+        r
+        for r in view.overview.rows
+        if r.concept == "netto_omzet" and r.period is not None and r.period.label == "2025"
+    ]
+    assert row.status == "bevestigd" and row.usable
+    (documentwaarde,) = [v for v in row.values if v.observation is not None]
+    assert documentwaarde.observation is not None
+    assert documentwaarde.observation.document_id == UUID(document_id)
+    assert documentwaarde.observation.value == Decimal(1_230_000_000)
+    assert documentwaarde.observation.quote and "1,230" in documentwaarde.observation.quote
+    snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, now.date(), now
+    ).snapshot
+    (omzet,) = [
+        v
+        for v in snapshot.values
+        if v.concept == "netto_omzet" and v.period is not None and v.period.label == "2025"
+    ]
+    assert omzet.value == Decimal(1_234_000_000) and omzet.document_confirmed
+    assert [s.source for s in omzet.sources] == ["esef", "document"]
+
+    reader.script.append(_values())
+    _upload(client, security_id, _TEXT)
+    assert ("netto_omzet", "2025") not in {
+        (q.concept, q.period) for q in reader.requests[-1].questions
+    }
+    assert {(q.concept, q.period) for q in reader.requests[-1].questions} == before - {
+        ("netto_omzet", "2025")
+    }

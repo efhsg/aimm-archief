@@ -106,7 +106,7 @@ def _setup(
 ) -> tuple[UUID, FakeEodhd, dict[str, UUID]]:
     """EODHD (alles 1000.00) en documentwaarden voor boekjaar 2025:
 
-    - netto_omzet: document 999 (conflict);
+    - netto_omzet: document 990 (conflict, meer dan 0,5%);
     - operationele_kasstroom: document 10 en 11 (conflict, twee documentwaarden);
     - liquide_middelen: document 1000 (bevestigd);
     - capex_totaal: alleen EODHD (leidend, telt zonder keuze; esef-leidend-2).
@@ -117,7 +117,7 @@ def _setup(
     _calendar(runtime, security_id)
     document_id = _upload(client, security_id)
     names = {
-        ("netto_omzet", Decimal(999)): "omzet",
+        ("netto_omzet", Decimal(990)): "omzet",
         ("operationele_kasstroom", Decimal(10)): "kas10",
         ("operationele_kasstroom", Decimal(11)): "kas11",
         ("liquide_middelen", Decimal(1000)): "liquide",
@@ -251,7 +251,7 @@ def test_snapshot_neemt_keuzes_en_bevestigd_op_en_blijft_onveranderd_na_herimpor
     debt = values["bruto_schuld_zonder_leases", _STAND]
     assert (debt.value, debt.origin) == (Decimal("0.00"), "afgeleid")
     revenue = values["netto_omzet", "2025"]
-    assert (revenue.value, revenue.origin, revenue.choice_id) == (Decimal(999), "keuze", choice_id)
+    assert (revenue.value, revenue.origin, revenue.choice_id) == (Decimal(990), "keuze", choice_id)
     assert [(s.source, s.origin) for s in revenue.sources] == [
         ("document", str(observations["omzet"]))
     ]
