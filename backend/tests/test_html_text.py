@@ -97,3 +97,41 @@ def test_a_table_in_thousands_under_prose_in_millions_keeps_its_own_scale(
     else:
         assert not isinstance(checked, str)
         assert checked[0][1].value == expected
+
+
+@pytest.mark.parametrize(
+    "unit",
+    [
+        "<tr><td>EUR thousands</td></tr>",
+        "<caption>EUR thousands</caption>",
+    ],
+)
+@pytest.mark.parametrize(
+    ("scale", "expected"),
+    [
+        (1_000, Decimal(1_234_000)),
+        (1_000_000, "geen schaalwoord voor schaal 1000000 op die pagina"),
+    ],
+)
+def test_a_unit_inside_the_table_bounds_its_context_like_before(
+    unit: str, scale: int, expected: Decimal | str
+) -> None:
+    # R1-F1: de eenheid staat in de tabel zelf; de proza met "million" erboven telt niet.
+    page = (
+        "<p>Net sales grew to EUR 1,234 million.</p>"
+        f"<table>{unit}<tr><td>Year</td><td>2025</td></tr>"
+        "<tr><td>Net sales</td><td>1,234</td></tr></table>"
+    ).encode()
+    passages = html_passages(page, None)
+    concept = next(c for c in CATALOG if c.key == "netto_omzet")
+    proposal = FigureProposal(
+        "netto_omzet", "2025", len(passages), "Net sales", "2025", "1,234", scale, "EUR"
+    )
+
+    checked = check_cells(proposal, passages, concept, html=True)
+
+    if isinstance(expected, str):
+        assert checked == expected
+    else:
+        assert not isinstance(checked, str)
+        assert checked[0][1].value == expected

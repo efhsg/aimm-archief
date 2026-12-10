@@ -248,7 +248,11 @@ def check_cells(
             added=(),
         )
         index = cell.position - 1
-        context = _table(pages, index) if html and " | " in pages[index] else None
+        context = (
+            _table(pages, index, _row(pages[index], one.label, one.shown))
+            if html and " | " in pages[index]
+            else None
+        )
         found = check_figure(one, pages[index], concept, context)
         if isinstance(found, str):
             return where + found
@@ -375,13 +379,44 @@ def _line_with(
     return None
 
 
-def _table(passages: Sequence[str], index: int) -> str:
-    """De tabel van een HTML-rij: de passage op `index`, de aaneengesloten passages met ` | `
-    direct erboven en de eerste passage daarboven zonder ` | `."""
-    start = index
-    while start > 0 and " | " in passages[start - 1]:
-        start -= 1
-    return "\n".join(passages[max(start - 1, 0) : index + 1])
+def _row(page: str, label: str, shown: str) -> int:
+    """De regel van de tabelpassage waaraan label en getal binden, zoals `_line_with`; anders
+    de laatste regel."""
+    lines = page.splitlines()
+    label, shown = normalize(label), normalize(shown)
+    return next(
+        (
+            number
+            for number, line in enumerate(lines)
+            if label and _line_with(line, label, shown, _HTML_CELL_BOUNDARY) is not None
+        ),
+        len(lines) - 1,
+    )
+
+
+def _table(passages: Sequence[str], index: int, row: int) -> str:
+    """De tabel van een HTML-rij (regel `row` van de tabelpassage op `index`): de regels met
+    ` | ` direct erboven, ook uit aaneengesloten tabelpassages, tot en met de eerste regel
+    zonder ` | `, zoals een eencellige rij of bijschrift (`EUR thousands`); heeft de tabel
+    die niet, dan de passage direct boven de tabel. Zo is de context dezelfde als toen elke
+    tabelrij een eigen passage was (documentketen 3)."""
+    lines = passages[index].splitlines()[: row + 1]
+    context = lines[-1:]
+    pending = lines[:-1]
+    position = index
+    while True:
+        while pending:
+            line = pending.pop()
+            context.append(line)
+            if " | " not in line:
+                return "\n".join(reversed(context))
+        if position == 0:
+            return "\n".join(reversed(context))
+        position -= 1
+        if " | " not in passages[position]:
+            context.append(passages[position])
+            return "\n".join(reversed(context))
+        pending = passages[position].splitlines()
 
 
 def _signed(text: str) -> str:

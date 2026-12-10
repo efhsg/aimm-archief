@@ -39,7 +39,8 @@ size=10203057
 
 # argv: de effect-JSON en de URL. Maakt het effect aan, voegt de URL toe als jaarverslag en
 # wacht op de extractie: "STATUS <http>", "DOCUMENT <id>", "GROOTTE <bytes>",
-# "EXTRACTIE <status>", "PASSAGES <aantal>", "VERSIE actueel|oud" en "PASSAGE1 <begin>";
+# "EXTRACTIE <status>", "PASSAGES <aantal>", "VERSIE actueel|oud", "PASSAGE1-HTTP <http>" en
+# bij 200 "PASSAGE1 <begin>";
 # bij een fout "MELDING <detail>".
 api_code='
 import json, os, sys, time, urllib.error, urllib.request
@@ -80,7 +81,9 @@ if extraction and extraction["status"] == "gereed":
     print("PASSAGES", extraction["item_count"])
     print("VERSIE", "actueel" if current else "oud")
     status, passage = call("GET", base + "/" + document["id"] + "/passages/1")
-    print("PASSAGE1", " ".join(passage["text"].split())[:80] if status == 200 else status)
+    print("PASSAGE1-HTTP", status)
+    if status == 200:
+        print("PASSAGE1", " ".join(passage["text"].split())[:80])
 '
 expect_line() { grep -qxF -- "$1" "$out" || fail "verwacht als regel in uitvoer: $1"; }
 
@@ -119,6 +122,7 @@ passages=$(sed -n 's/^PASSAGES \([0-9][0-9]*\)$/\1/p' "$out")
 [ "$passages" -ge 1000 ] && [ "$passages" -le 2500 ] ||
     fail "$passages passages, verwacht 1.000 tot en met 2.500"
 say "Passages: $passages"
+expect_line "PASSAGE1-HTTP 200"
 grep -q '^PASSAGE1 ' "$out" || fail "passage 1 niet gelezen"
 ! grep -q '^PASSAGE1 0000937966' "$out" || fail "passage 1 begint met de XBRL-kop"
 say "$(grep '^PASSAGE1 ' "$out")"
