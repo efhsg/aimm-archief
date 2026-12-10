@@ -2051,7 +2051,11 @@ def _row_wait(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
                     label,
                     document,
                     periods,
-                    position=_readable(document, rejection.position),
+                    # Alleen een positie uit de huidige uitleesronde (documentketen 2b).
+                    position=_readable(document, rejection.position)
+                    if document.extraction is not None
+                    and run.text_run_id == document.extraction.text_run_id
+                    else None,
                     reason=rejection.reason,
                 )
     covering = [d for d in documents if any(p.label == label for p in periods.get(d.id, ()))]

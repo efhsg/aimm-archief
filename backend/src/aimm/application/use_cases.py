@@ -132,6 +132,7 @@ from aimm.evidence.contracts import (
     PreparedDocument,
     ProviderRequest,
     ProviderResponse,
+    Quote,
     ReportCandidate,
     ReportCandidateOutcome,
     ReportCandidateResult,
@@ -1634,7 +1635,9 @@ def _source_target(security: Security, now: datetime, provider: str) -> ImportTa
 class ConfirmationView:
     """`choices` is per combinatie de actuele keuze, ook als die is vervallen. `overview` is
     het overzicht voor het dossier, met de vereiste combinaties op de datum van vandaag.
-    `waits` zegt per (begrip, kalenderlabel) waarop een regel zonder documentwaarde wacht."""
+    `waits` zegt per (begrip, kalenderlabel) waarop een regel zonder documentwaarde wacht.
+    `locations` geeft per waarneming de positie die haar link opent, of None als haar tekst
+    niet meer te vinden is (documentketen 2b)."""
 
     security: Security
     calendar: tuple[FiscalPeriod, ...]
@@ -1643,6 +1646,7 @@ class ConfirmationView:
     choices: dict[CombinationKey, CurrentChoice]
     overview: ConfirmationOverview
     waits: dict[tuple[str, str], RowWait]
+    locations: dict[UUID, int | None]
 
 
 def _source_listings(
@@ -1686,14 +1690,37 @@ def confirmation(
     with open_evidence() as evidence:
         state = evidence.confirmation(security.company_id, listings, now)
         waits = evidence.row_waits(security_id, state.overview, state.calendar, now.date())
+        locations = evidence.observation_locations(
+            [
+                *(v.observation for r in state.overview.rows for v in r.values if v.observation),
+                *(o for r in state.overview.rows for o in r.withdrawn),
+            ]
+        )
     missing = tuple(
         source
         for source, listing in ((_REPORT_DATASET, listings.esef), (PROVIDER, listings.eodhd))
         if listing is None
     )
     return ConfirmationView(
-        security, state.calendar, state.result, missing, state.choices, state.overview, waits
+        security,
+        state.calendar,
+        state.result,
+        missing,
+        state.choices,
+        state.overview,
+        waits,
+        locations,
     )
+
+
+def observation_locations(
+    open_evidence: OpenEvidence, observations: tuple[ManualObservation, ...]
+) -> tuple[int | None, ...]:
+    """Per waarneming, op volgorde, de positie die haar link opent (documentketen 2b), in een
+    korte leestransactie."""
+    with open_evidence() as evidence:
+        found = evidence.observation_locations(observations)
+    return tuple(found[o.id] for o in observations)
 
 
 # --- Handmatige waarneming met documentvindplaats (F2.9): alleen lokaal -----------------
@@ -1861,6 +1888,13 @@ def snapshot(
         company_id = securities.get_security(security_id).company_id
     with open_evidence() as evidence:
         return evidence.snapshot(company_id, snapshot_id)
+
+
+def snapshot_locations(open_evidence: OpenEvidence, snapshot: Snapshot) -> dict[Quote, int | None]:
+    """De vindplaats van elke documentbron met tekst (documentketen 2b), in een korte
+    leestransactie."""
+    with open_evidence() as evidence:
+        return evidence.source_locations(snapshot)
 
 
 def _analysewaarde(waarde: SnapshotValue) -> SnapshotGetal:
@@ -2296,7 +2330,9 @@ class NoteSource:
     """Een bronverwijzing met wat Evidence er nu van weet.
 
     `available` is False als het document of de positie niet meer bestaat; dan zijn
-    bestandsnaam en mediatype alleen bekend als het document nog bestaat.
+    bestandsnaam en mediatype alleen bekend als het document nog bestaat. `found_position`
+    is de positie die de link opent: waar de tekst van het citaat nu staat, bij een bron
+    zonder citaat (van vóór documentketen 2b) in een PDF de pagina; None is "citaat ontbreekt".
     """
 
     document_id: UUID
@@ -2305,6 +2341,7 @@ class NoteSource:
     media_type: DocumentMediaType | None
     withdrawn_at: datetime | None
     available: bool
+    found_position: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -2313,13 +2350,19 @@ class NoteView:
     sources: tuple[NoteSource, ...]
 
 
-def _check_new_references(
-    open_evidence: OpenEvidence, security_id: UUID, references: tuple[SourceReference, ...]
-) -> None:
+def _cite_new_references(
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    references: tuple[SourceReference, ...],
+    now: datetime,
+) -> dict[SourceReference, UUID]:
     """Elke nieuwe verwijzing wijst naar een bestaande pagina of passage van een document van
-    dit effect (ook een ingetrokken document); anders InvalidNoteError."""
+    dit effect (ook een ingetrokken document); anders InvalidNoteError en niets vastgelegd.
+    Elke nieuwe verwijzing krijgt in dezelfde transactie een citaat (documentketen 2b), als
+    er tekst staat; geeft de citaat-ID's per verwijzing."""
     if not references:
-        return
+        return {}
+    citations: dict[SourceReference, UUID] = {}
     with open_evidence() as evidence:
         for reference in references:
             try:
@@ -2329,6 +2372,12 @@ def _check_new_references(
                     f"Bron {reference.document_id} positie {reference.position} bestaat niet "
                     "bij dit aandeel"
                 ) from None
+            cited = evidence.cite_quietly(
+                security_id, reference.document_id, reference.position, now
+            )
+            if cited is not None:
+                citations[reference] = cited
+    return citations
 
 
 def list_notes(
@@ -2353,9 +2402,9 @@ def create_note(  # noqa: PLR0913, PLR0917 — transacties en invoer blijven exp
     prepared = prepare_note(note)
     with open_securities() as securities:
         securities.get_security(security_id)
-    _check_new_references(open_evidence, security_id, prepared.references)
+    citations = _cite_new_references(open_evidence, security_id, prepared.references, now)
     with open_notes() as notes:
-        return notes.create_note(security_id, prepared, now)
+        return notes.create_note(security_id, prepared, now, citations)
 
 
 def get_note(
@@ -2367,20 +2416,40 @@ def get_note(
     """De notitie met per bronverwijzing de actuele stand van het document; alleen lezen."""
     with open_notes() as notes:
         note = notes.note(security_id, note_id)
+        cited = notes.note_citations(security_id, note_id)
     references = note_references(note)
     if not references:
         return NoteView(note, ())
     sources: list[NoteSource] = []
     with open_evidence() as evidence:
         documents = {d.id: d for d in evidence.documents(security_id)}
+        citations = evidence.citations(tuple(cited.values()))
+        quotes = {
+            r: (r.document_id, r.position, citations[c].text)
+            for r, c in cited.items()
+            if c in citations
+        }
+        found = evidence.locate(quotes.values())
         for reference in references:
             document = documents.get(reference.document_id)
-            available = document is not None
-            if available:
+            # Met citaat telt de bron zolang het document bestaat: haar tekst kan verschoven
+            # zijn (documentketen 2b); zonder citaat zolang de positie bestaat.
+            available = document is not None and reference in quotes
+            if document is not None and not available:
                 try:
                     evidence.passage(security_id, reference.document_id, reference.position)
+                    available = True
                 except DocumentNotFoundError, PassageNotFoundError:
-                    available = False
+                    pass
+            location = None
+            if available and document is not None:
+                location = (
+                    found[quotes[reference]]
+                    if reference in quotes
+                    else reference.position
+                    if document.media_type == "application/pdf"
+                    else None
+                )
             sources.append(
                 NoteSource(
                     reference.document_id,
@@ -2389,6 +2458,7 @@ def get_note(
                     None if document is None else document.media_type,
                     None if document is None else document.withdrawn_at,
                     available,
+                    location,
                 )
             )
     return NoteView(note, tuple(sources))
@@ -2412,9 +2482,9 @@ def update_note(  # noqa: PLR0913, PLR0917 — transacties, revisie en invoer bl
     prepared = prepare_note(note)
     with open_notes() as notes:
         new = notes.new_references(security_id, note_id, expected_revision, prepared)
-    _check_new_references(open_evidence, security_id, new)
+    citations = _cite_new_references(open_evidence, security_id, new, now)
     with open_notes() as notes:
-        return notes.update_note(security_id, note_id, expected_revision, prepared, now)
+        return notes.update_note(security_id, note_id, expected_revision, prepared, now, citations)
 
 
 def delete_note(

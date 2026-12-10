@@ -654,6 +654,10 @@ class DocumentPassage:
     text: str
 
 
+# Een bewaarde tekst met haar document en bewaarde positie (documentketen 2b).
+type Quote = tuple[UUID, int, str]
+
+
 @dataclass(frozen=True, slots=True)
 class Citation:
     """Een geciteerde pagina of passage, onveranderlijk vastgelegd: de tekst en vindplaats
@@ -732,6 +736,8 @@ class FigureRun:
     rejections: tuple[FigureRejection, ...] = ()
     items: tuple[str, ...] = ()
     redelivered_observation_ids: tuple[UUID, ...] = ()
+    # De uitleesronde waarvan de run de tekst las (documentketen 2b); None van vóór 2b.
+    text_run_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1558,6 +1564,11 @@ class ManualObservation:
     withdrawal_reason: str | None = None
     figure: FigureEvidence | None = None
     validity: Literal["onderneming", "valuta"] = "onderneming"
+    # De tekst waarop de waarde rust (documentketen 2b): bij een automatische waarde haar
+    # regel (van de laatste levering), bij een handmatige de tekst van haar citaat; None bij
+    # een handmatige waarneming van vóór 2b of zonder tekst op die plek.
+    citation_id: UUID | None = None
+    quote: str | None = None
 
     @property
     def location(self) -> str:
@@ -1821,6 +1832,8 @@ class SnapshotSource:
     position: int | None = None
     reason: str | None = None
     available_on: date | None = None
+    # De tekst waarop een documentbron rust (documentketen 2b); None in een ouder snapshot.
+    quote: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

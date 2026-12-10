@@ -159,7 +159,7 @@ async function confirmation(page) {
     currency: "EUR", document_id: documentId, document_security_id: securityId, filename: "gereed.pdf",
     media_type: "application/pdf", position: 2, location: "gereed.pdf, pagina 2", reason: "Proef",
     recorded_at: "2026-11-07T10:00:00Z", disputed: null, withdrawn_at: null, withdrawal_reason: null,
-    figure: null,
+    figure: null, quote: null, found_position: 2,
   };
   const value = (source, amount, origin, found) => ({
     source, value: amount, unit: "bedrag", currency: "EUR", origin, source_path: `${origin} pad`, disputed: null,

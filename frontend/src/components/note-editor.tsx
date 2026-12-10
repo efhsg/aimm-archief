@@ -9,8 +9,10 @@ import { EditorContent, Node, useEditor, useEditorState, type Editor, type JSONC
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useRef, useState } from "react";
 
-// Wat de dossierpagina over een bron weet: label en of hij nog bestaat.
-export type SourceLabel = { filename: string | null; pdf: boolean; available: boolean };
+// Wat de dossierpagina over een bron weet: label, of hij nog bestaat en waar zijn bewaarde tekst
+// nu staat (`found`, documentketen 2b): null is "citaat ontbreekt", zonder waarde (een net
+// ingevoegde bron) de eigen positie.
+export type SourceLabel = { filename: string | null; pdf: boolean; available: boolean; found?: number | null };
 export type SourceLabels = Map<string, SourceLabel>;
 // Een document waaruit een bron kan worden ingevoegd: extractie gereed, `count` pagina's of passages.
 export type SourceDocument = { id: string; filename: string; pdf: boolean; count: number };
@@ -20,9 +22,11 @@ export function sourceKey(documentId: string, position: number): string {
 }
 
 export const UNAVAILABLE = "bron niet meer beschikbaar";
+export const NO_QUOTE = "citaat ontbreekt";
 
 function labelText(label: SourceLabel | undefined, position: number): string {
   if (label && !label.available) return UNAVAILABLE;
+  if (label?.found === null) return NO_QUOTE;
   const name = label?.filename ?? "bron";
   return label?.pdf ? `${name} p. ${position}` : `${name} passage ${position}`;
 }
@@ -80,12 +84,12 @@ function sourceReference(securityId: string, registry: SourceRegistry) {
     addNodeView() {
       return ({ node }) => {
         const documentId = String(node.attrs.documentId);
-        const position = Number(node.attrs.position);
-        const label = registry.resolve(documentId, position);
+        const label = registry.resolve(documentId, Number(node.attrs.position));
+        const position = label?.found ?? Number(node.attrs.position);
         const dom = document.createElement("span");
         dom.className = "source-reference";
-        if (label && !label.available) {
-          dom.textContent = UNAVAILABLE;
+        if (label && (!label.available || label.found === null)) {
+          dom.textContent = labelText(label, position);
           dom.classList.add("unavailable");
           return { dom };
         }

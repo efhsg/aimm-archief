@@ -67,6 +67,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from functools import partial
 from itertools import pairwise
 from pathlib import Path
 from typing import BinaryIO, Literal, Protocol
@@ -228,6 +229,7 @@ from aimm.evidence.contracts import (
     PriceSummary,
     ProviderRequest,
     ProviderResponse,
+    Quote,
     ReportCandidateResult,
     ReportDataset,
     ReportDelivery,
@@ -264,6 +266,7 @@ from aimm.evidence.figures import (
     merge_readings,
     most_precise,
 )
+from aimm.evidence.figures import normalize as squash
 from aimm.evidence.html_text import (
     HTML_EXTRACTOR,
     HTML_EXTRACTOR_VERSION,
@@ -693,6 +696,10 @@ class _EvidenceStore(Protocol):
         """De tekst per pagina of passage van de laatste extractie, op volgorde."""
         ...
 
+    def passage_texts(self, keys: set[tuple[UUID, int]]) -> dict[tuple[UUID, int], str]:
+        """De tekst van deze pagina's of passages (document, positie) die bestaan."""
+        ...
+
     def start_figure_run(  # noqa: PLR0913, PLR0917 — elke versie is een argument
         self,
         document_id: UUID,
@@ -701,8 +708,10 @@ class _EvidenceStore(Protocol):
         catalog_version: int,
         read_version: int,
         now: datetime,
+        text_run_id: UUID | None,
     ) -> FigureRun:
-        """Een nieuwe run op `bezig` met zijn provider, catalogusversie en leesversie; een
+        """Een nieuwe run op `bezig` met zijn provider, catalogusversie, leesversie en de
+        uitleesronde (`text_run_id`) waarvan hij de tekst leest; een
         andere lopende run van dit document wordt `mislukt` (ingehaald). De aanroeper houdt de
         exclusieve documentlock (`lock_document`)."""
         ...
@@ -739,18 +748,20 @@ class _EvidenceStore(Protocol):
         catalogusversie, van vóór de vastlegging, telt als 0)."""
         ...
 
-    def redeliver_figure(
+    def redeliver_figure(  # noqa: PLR0913, PLR0917 — de levering blijft expliciet
         self,
         observation_id: UUID,
         run_id: UUID,
         position: int,
         cells: tuple[FigureEvidenceCell, ...],
         reason: str,
+        line: str,
     ) -> None:
         """Leg vast dat run `run_id` deze actieve automatische waarneming gelijk opnieuw
-        leverde, met de positie (en bij een som de cellen) waar hij haar vond en de
+        leverde, met de positie (en bij een som de cellen) waar hij haar vond, de regel en de
         toelichting van die levering, die de celposities noemt; de waarneming zelf verandert
-        niet. De nieuwste herlevering met positie bepaalt haar vindplaats en toelichting."""
+        niet. De nieuwste herlevering met positie bepaalt haar vindplaats, regel en
+        toelichting."""
         ...
 
     def finish_figure_run(self, run: FigureRun) -> FigureRun:
@@ -1424,6 +1435,32 @@ def _year_label(start: date, end: date) -> str:
 
 _CONCEPTS = {concept.key: concept for concept in CATALOG}
 _NO_FIGURE_SOURCE = "het document is geen jaarverslag of kwartaalbericht meer"
+# De reden van een cijferrun die een andere uitleesronde las dan bij het vastleggen geldt.
+REREAD_REASON = "document intussen opnieuw uitgelezen"
+
+
+def _text_run(document: Document) -> UUID | None:
+    """De laatste geslaagde uitleesronde van het document, of None."""
+    return None if document.extraction is None else document.extraction.text_run_id
+
+
+def find_quote(
+    quote: str, position: int, here: str | None, texts: Callable[[], Iterable[str]]
+) -> int | None:
+    """De vindplaats van de bewaarde tekst in de huidige passages (documentketen 2b): de
+    bewaarde positie als haar passage (`here`) de tekst bevat, anders de enige passage die
+    haar bevat; anders None. Witruimte telt niet mee (`figures.normalize`); een lege tekst wordt
+    nergens gevonden. `texts` geeft alle passages op volgorde en wordt alleen gelezen als de
+    bewaarde positie de tekst niet meer heeft."""
+    wanted = squash(quote)
+    if not wanted:
+        return None
+    if here is not None and wanted in squash(here):
+        return position
+    found = [i for i, text in enumerate(texts(), start=1) if wanted in squash(text)]
+    return found[0] if len(found) == 1 else None
+
+
 _CURRENCY = re.compile(r"[A-Z]{3}")
 _CONCEPT_REFERENCE = re.compile(r"`([a-z0-9_]+)`")
 
@@ -2618,6 +2655,7 @@ class Evidence:
                 reason=checked.reason,
                 recorded_at=now,
                 disputed=disputed,
+                citation_id=self._cite_quietly(document.id, observation.position, now),
             )
         )
 
@@ -2739,6 +2777,7 @@ class Evidence:
                 reason=checked.reason,
                 recorded_at=now,
                 validity=concept.validity,
+                citation_id=self._cite_quietly(document.id, observation.position, now),
             )
         )
 
@@ -3670,10 +3709,12 @@ class Evidence:
                 reference_date=reference_date,
                 catalog_version=completeness.catalog_version,
                 recorded_at=now,
-                values=tuple(
-                    value
-                    for value, observation in zip(values, observations, strict=True)
-                    if not unconfirmed_supplier_zero(observation)
+                values=self._with_quotes(
+                    tuple(
+                        value
+                        for value, observation in zip(values, observations, strict=True)
+                        if not unconfirmed_supplier_zero(observation)
+                    )
                 ),
                 completeness=completeness,
                 rule=SourceRule(SOURCE_RULE, state.checks),
@@ -3721,6 +3762,28 @@ class Evidence:
                 continue
             keys += quarter_balance_keys(self._store.delivery_payload(delivery_id))
         return tuple(keys)
+
+    def _with_quotes(self, values: tuple[SnapshotValue, ...]) -> tuple[SnapshotValue, ...]:
+        """Elke documentbron draagt document, positie en de tekst waarop haar waarneming rust
+        (documentketen 2b), zodat de link haar vindplaats zoekt. Alleen lokaal."""
+
+        def quoted(source: SnapshotSource) -> SnapshotSource:
+            if source.source != "document":
+                return source
+            try:
+                observation = self._store.manual_observation(UUID(source.origin))
+            except ValueError:
+                return source
+            if observation is None:
+                return source
+            return replace(
+                source,
+                document_id=observation.document_id,
+                position=observation.position,
+                quote=observation.quote,
+            )
+
+        return tuple(replace(v, sources=tuple(quoted(s) for s in v.sources)) for v in values)
 
     def _with_availability(
         self, values: tuple[SnapshotValue, ...], listings: SourceListings
@@ -4105,7 +4168,13 @@ class Evidence:
                 "Cijfers lezen kan alleen bij een jaarverslag of kwartaalbericht"
             )
         return self._store.start_figure_run(
-            document_id, uuid4(), provider, CATALOG_VERSION, FIGURE_READ_VERSION, now
+            document_id,
+            uuid4(),
+            provider,
+            CATALOG_VERSION,
+            FIGURE_READ_VERSION,
+            now,
+            _text_run(document),
         )
 
     def outdated_figure_documents(self, security_id: UUID) -> tuple[UUID, ...]:
@@ -4126,7 +4195,13 @@ class Evidence:
         ):
             return None
         return self._store.start_figure_run(
-            document.id, uuid4(), provider, CATALOG_VERSION, FIGURE_READ_VERSION, now
+            document.id,
+            uuid4(),
+            provider,
+            CATALOG_VERSION,
+            FIGURE_READ_VERSION,
+            now,
+            _text_run(document),
         )
 
     def interrupt_figure_runs(self, started_before: datetime, now: datetime) -> int:
@@ -4272,6 +4347,9 @@ class Evidence:
             items=reading.items,
         )
         reason = reading.reason
+        if running.text_run_id != _text_run(document):
+            # De run las een andere uitleesronde dan nu geldt (documentketen 2b).
+            reason = REREAD_REASON
         if reason is None and request is None:
             reason = "geen vraag aan het model"
         if reason is None and document.source_type not in FIGURE_SOURCE_TYPES:
@@ -4294,8 +4372,14 @@ class Evidence:
             )
             if old is not None and _same_figure(old, observation):
                 cells = () if observation.figure is None else observation.figure.cells
+                line = "" if observation.figure is None else observation.figure.line
                 self._store.redeliver_figure(
-                    old.id, run_id, observation.position, cells, _redelivered(old, observation)
+                    old.id,
+                    run_id,
+                    observation.position,
+                    cells,
+                    _redelivered(old, observation),
+                    line,
                 )
                 continue
             if old is not None:
@@ -4612,6 +4696,66 @@ class Evidence:
     def citations(self, citation_ids: tuple[UUID, ...]) -> dict[UUID, Citation]:
         """De vastgelegde citaten per ID; alleen lezen."""
         return {c.id: c for c in self._store.citations(citation_ids)}
+
+    def cite_quietly(
+        self, security_id: UUID, document_id: UUID, position: int, now: datetime
+    ) -> UUID | None:
+        """Het citaat van een nieuwe notitiebron (documentketen 2b), in de transactie van de
+        aanroeper; None als er (nog) geen tekst op die plek staat: een ontbrekend citaat is
+        een melding, geen weigering. Een document van een ander aandeel geeft niet-gevonden."""
+        if self._store.lock_document(security_id, document_id, exclusive=False) is None:
+            raise DocumentNotFoundError
+        return self._cite_quietly(document_id, position, now)
+
+    def _cite_quietly(self, document_id: UUID, position: int, now: datetime) -> UUID | None:
+        """Leg de tekst op deze plek vast als citaat; None zonder tekst. De aanroeper houdt de
+        documentlock."""
+        citation = self._store.add_citation(uuid4(), document_id, position, now)
+        return None if citation is None else citation.id
+
+    def locate(self, quotes: Iterable[Quote]) -> dict[Quote, int | None]:
+        """Per bewaarde tekst waar zij nu staat (`find_quote`), of None ("citaat ontbreekt").
+        Eén query voor de bewaarde posities; alleen bij een tekst die daar niet meer staat,
+        leest Evidence alle passages van dat document, één keer. Alleen lezen."""
+        wanted = set(quotes)
+        here = self._store.passage_texts({(d, p) for d, p, _ in wanted})
+        documents: dict[UUID, tuple[str, ...]] = {}
+
+        def texts(document_id: UUID) -> tuple[str, ...]:
+            if document_id not in documents:
+                documents[document_id] = self._store.passages(document_id)
+            return documents[document_id]
+
+        return {
+            (d, p, q): find_quote(q, p, here.get((d, p)), partial(texts, d)) for d, p, q in wanted
+        }
+
+    def observation_locations(
+        self, observations: Iterable[ManualObservation]
+    ) -> dict[UUID, int | None]:
+        """Per waarneming de positie die haar link opent (documentketen 2b): waar haar bewaarde
+        tekst nu staat, of None ("citaat ontbreekt"). Een waarneming zonder tekst (van vóór
+        2b) houdt bij een PDF haar pagina. Alleen lezen."""
+        unique = {o.id: o for o in observations}
+        found = self.locate(
+            (o.document_id, o.position, o.quote) for o in unique.values() if o.quote is not None
+        )
+        return {
+            o.id: (o.position if o.media_type == "application/pdf" else None)
+            if o.quote is None
+            else found[o.document_id, o.position, o.quote]
+            for o in unique.values()
+        }
+
+    def source_locations(self, snapshot: Snapshot) -> dict[Quote, int | None]:
+        """De vindplaats van elke documentbron met tekst in dit snapshot (`locate`); een bron
+        zonder tekst heeft er geen, ook bij een PDF. Alleen lezen."""
+        return self.locate(
+            (s.document_id, s.position, s.quote)
+            for v in snapshot.values
+            for s in v.sources
+            if s.document_id is not None and s.position is not None and s.quote is not None
+        )
 
     def search_passages(
         self,

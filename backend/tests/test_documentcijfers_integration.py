@@ -633,3 +633,145 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documen
     assert after.extraction.item_count == len(passages) + 1
     assert text == passages[1]
     assert [h.position for h in hits] == [3]
+
+
+def _found(client: TestClient, security_id: UUID) -> dict[str, int | None]:
+    """Per waarneming van de netto-omzet 2025 in Bevestiging de positie die haar link opent."""
+    response = client.get(f"/api/v1/securities/{security_id}/confirmation", headers=_HEADERS)
+    assert response.status_code == 200, response.text
+    (row,) = [
+        r
+        for r in response.json()["rows"]
+        if r["concept"] == "netto_omzet" and r["period_label"] == "2025"
+    ]
+    return {
+        v["observation"]["id"]: v["observation"]["found_position"]
+        for v in row["values"]
+        if v["observation"]
+    }
+
+
+def _note_found(client: TestClient, security_id: UUID, note_id: str) -> int | None:
+    response = client.get(f"/api/v1/securities/{security_id}/notes/{note_id}", headers=_HEADERS)
+    assert response.status_code == 200, response.text
+    (source,) = response.json()["sources"]
+    assert source["available"] is True
+    found: int | None = source["found_position"]
+    return found
+
+
+def test_documentketen_2b_een_link_vindt_de_bewaarde_tekst_of_meldt_dat_het_citaat_ontbreekt(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader
+) -> None:
+    # Een automatische (regel) en een handmatige waarde (citaat) en een notitie op passage 2.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_sales()))
+    document_id = _upload(client, security_id, _TEXT)
+    (figure,) = _automatic(runtime, security_id)
+    manual = use_cases.record_observation(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ObservationInput("netto_omzet", "2025", "1000", "EUR", UUID(document_id), 2, "proef"),
+        datetime.now(UTC),
+        marktbegrip_lock=runtime.marktbegrip_lock,
+    )
+    passages = tuple(_TEXT.decode().split("\n\n"))
+    assert manual.quote is not None
+    assert manual.quote.strip() == passages[1].strip()
+    content = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [
+                    {"type": "sourceReference", "attrs": {"documentId": document_id, "position": 2}}
+                ],
+            }
+        ],
+    }
+    created = client.post(
+        f"/api/v1/securities/{security_id}/notes",
+        json={"title": "Omzet", "content": content},
+        headers=_HEADERS,
+    )
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+    assert _found(client, security_id) == {str(figure.id): 2, str(manual.id): 2}
+    assert _note_found(client, security_id, note_id) == 2
+
+    # Normaal: de passage schuift één plek op zonder nieuwe cijferrun; elke link vindt haar.
+    _extract(runtime, security_id, document_id, ExtractedText("vast", "1", ("Extra", *passages)))
+    assert _found(client, security_id) == {str(figure.id): 3, str(manual.id): 3}
+    assert _note_found(client, security_id, note_id) == 3
+    use_cases.record_choice(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ChoiceInput("netto_omzet", "2025", "document", "proef", str(figure.id)),
+        datetime.now(UTC),
+    )
+    made = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, security_id, None, datetime.now(UTC)
+    )
+    response = client.get(
+        f"/api/v1/securities/{security_id}/snapshots/{made.snapshot.id}", headers=_HEADERS
+    )
+    assert response.status_code == 200, response.text
+    sources = [
+        s
+        for v in response.json()["values"]
+        if v["concept"] == "netto_omzet"
+        for s in v["sources"]
+        if s["source"] == "document"
+    ]
+    assert sources
+    assert {s["found_position"] for s in sources} == {3}
+    assert all(s["quote"] for s in sources)
+
+    # Faalgeval: de tekst is weg; geen link wijst naar een passage zonder die tekst.
+    _extract(runtime, security_id, document_id, ExtractedText("vast", "2", ("Extra", "Anders")))
+    assert _found(client, security_id) == {str(figure.id): None, str(manual.id): None}
+    assert _note_found(client, security_id, note_id) is None
+    response = client.get(
+        f"/api/v1/securities/{security_id}/snapshots/{made.snapshot.id}", headers=_HEADERS
+    )
+    assert {
+        s["found_position"]
+        for v in response.json()["values"]
+        for s in v["sources"]
+        if s["source"] == "document"
+    } == {None}
+
+
+def test_documentketen_2b_een_cijferrun_legt_alleen_vast_op_de_uitleesronde_die_hij_las(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader
+) -> None:
+    # Normaal: de run bij het uploaden leest en schrijft op dezelfde uitleesronde.
+    security_id = _security(runtime)
+    _calendar(runtime, security_id)
+    reader.script.append(_values(_sales()))
+    document_id = _upload(client, security_id, _TEXT)
+    with runtime.evidence() as evidence:
+        (document,) = [d for d in evidence.documents(security_id) if d.id == UUID(document_id)]
+    assert document.figures is not None
+    assert document.extraction is not None
+    assert document.figures.status == "gereed"
+    assert document.figures.text_run_id == document.extraction.text_run_id
+    before = _automatic(runtime, security_id)
+    assert len(before) == 1
+
+    # Faalgeval: tijdens de modelbeurt wordt het document opnieuw uitgelezen.
+    passages = tuple(_TEXT.decode().split("\n\n"))
+    reader.on_read = lambda: _extract(
+        runtime, security_id, document_id, ExtractedText("vast", "1", ("Extra", *passages))
+    )
+    reader.script.append(_values(_sales(shown="1,235", label="Net sales restated")))
+    run = use_cases.start_figure_run(
+        runtime.evidence, security_id, UUID(document_id), reader.provider, datetime.now(UTC)
+    )
+    done = _run(runtime, security_id, document_id, run.id)
+    assert done is not None
+    assert (done.status, done.reason) == ("mislukt", "document intussen opnieuw uitgelezen")
+    assert _automatic(runtime, security_id) == before

@@ -67,7 +67,7 @@ export type SnapshotSummary = components["schemas"]["SnapshotSummaryResponse"];
 export type SnapshotInfo = components["schemas"]["SnapshotResponse"];
 export type SnapshotValueInfo = components["schemas"]["SnapshotValueResponse"];
 export type CombinationInfo = components["schemas"]["CombinationResult"];
-type SnapshotSource = components["schemas"]["SnapshotSource"];
+type SnapshotSource = components["schemas"]["SnapshotSourceResponse"];
 export type NoteSummary = components["schemas"]["NoteSummaryResponse"];
 export type NoteInfo = components["schemas"]["NoteDetailResponse"];
 export type NoteSource = components["schemas"]["NoteSourceResponse"];
@@ -1023,6 +1023,11 @@ function text(value: unknown): string {
   return value;
 }
 
+// Een positie die een link opent (documentketen 2b): een geheel getal vanaf 1, anders null.
+function foundPosition(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : null;
+}
+
 function nullableText(value: unknown): string | null {
   if (!isNullableString(value)) throw unexpected();
   return value;
@@ -1060,6 +1065,7 @@ function parseObservation(value: unknown): ObservationInfo {
     disputed: parseDisputed(item.disputed), withdrawn_at: nullableText(item.withdrawn_at),
     withdrawal_reason: nullableText(item.withdrawal_reason),
     figure: item.figure === null ? null : parseFigureEvidence(item.figure),
+    quote: nullableText(item.quote ?? null), found_position: foundPosition(item.found_position),
   };
 }
 
@@ -1230,7 +1236,8 @@ function parseSnapshotSource(value: unknown): SnapshotSource {
   return { source: pick(SOURCES, item.source), origin: text(item.origin), source_path: text(item.source_path),
     value: text(item.value), on_date: nullableText(item.on_date),
     document_id: nullableText(item.document_id), position: item.position == null ? null : Number(item.position),
-    reason: nullableText(item.reason) };
+    reason: nullableText(item.reason), quote: nullableText(item.quote ?? null),
+    found_position: foundPosition(item.found_position) };
 }
 
 function parseSnapshotValue(value: unknown): SnapshotValueInfo {
@@ -1484,7 +1491,8 @@ function parseNoteSource(value: unknown): NoteSource {
   const media_type = value.media_type === null ? null : MEDIA_TYPES.find((item) => item === value.media_type);
   if (typeof document_id === "string" && typeof position === "number" && isNullableString(filename) &&
       media_type !== undefined && isNullableString(withdrawn_at) && typeof available === "boolean") {
-    return { document_id, position, filename, media_type, withdrawn_at, available };
+    return { document_id, position, filename, media_type, withdrawn_at, available,
+      found_position: foundPosition(value.found_position) };
   }
   throw unexpected();
 }

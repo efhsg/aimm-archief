@@ -3194,7 +3194,9 @@ export interface components {
         /**
          * NoteSourceResponse
          * @description Een bronverwijzing met de actuele stand; `available` is false als het document of de
-         *     positie niet meer bestaat.
+         *     positie niet meer bestaat (bij een bron met citaat alleen het document). `found_position`
+         *     is de positie die de link opent; None bij een beschikbare bron is 'citaat ontbreekt'
+         *     (documentketen 2b).
          */
         NoteSourceResponse: {
             /**
@@ -3212,6 +3214,8 @@ export interface components {
             withdrawn_at: string | null;
             /** Available */
             available: boolean;
+            /** Found Position */
+            found_position?: number | null;
         };
         /** NoteSummaryResponse */
         NoteSummaryResponse: {
@@ -3343,6 +3347,16 @@ export interface components {
             /** Withdrawal Reason */
             withdrawal_reason: string | null;
             figure: components["schemas"]["FigureEvidenceResponse"] | null;
+            /**
+             * Quote
+             * @description De bewaarde tekst waarop de waarde rust (documentketen 2b)
+             */
+            quote?: string | null;
+            /**
+             * Found Position
+             * @description De positie die de link opent: waar de bewaarde tekst nu staat; None is 'citaat ontbreekt'
+             */
+            found_position?: number | null;
         };
         /**
          * Onderbouwingsregel
@@ -3996,12 +4010,12 @@ export interface components {
             model_scope_reason?: string | null;
         };
         /**
-         * SnapshotSource
-         * @description Eén bronwaarde in een snapshot, met haar vindplaats zoals bij het vastleggen.
-         *     `on_date` is de werkelijke bronpeildatum van lokale EODHD-marktdata; `available_on` de
-         *     bewezen dag van openbaarmaking (ESEF-registratie of SEC-indiening), anders None.
+         * SnapshotSourceResponse
+         * @description Eén bronwaarde zoals opgeslagen (`SnapshotSource`), met bij een documentbron met
+         *     bewaarde tekst de positie die de link opent (`found_position`): waar die tekst nu staat;
+         *     None is 'citaat ontbreekt', ook zonder bewaarde tekst (documentketen 2b).
          */
-        SnapshotSource: {
+        SnapshotSourceResponse: {
             /**
              * Source
              * @enum {string}
@@ -4023,6 +4037,10 @@ export interface components {
             reason?: string | null;
             /** Available On */
             available_on?: string | null;
+            /** Quote */
+            quote?: string | null;
+            /** Found Position */
+            found_position?: number | null;
         };
         /**
          * SnapshotSummaryResponse
@@ -4085,7 +4103,7 @@ export interface components {
              */
             origin: "bevestigd" | "keuze" | "afgeleid";
             /** Sources */
-            sources: components["schemas"]["SnapshotSource"][];
+            sources: components["schemas"]["SnapshotSourceResponse"][];
             /** Document Confirmed */
             document_confirmed: boolean;
             /** Choice Id */

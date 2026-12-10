@@ -237,6 +237,8 @@ def test_zonder_tegenhouder_weigert_te_weinig_bevestiging_en_wist_daarna_alles_e
         "evidence.observation_withdrawals": 1,
         "evidence.choices": gevolgen["ingetrokken_keuzes"],
         "evidence.choice_withdrawals": 1,
+        # Het citaat van de handmatige waarneming gaat mee (documentketen 2b).
+        "evidence.citations": 1,
     }
     # Het andere aandeel houdt zijn document met cijferruns, waarnemingen en het gedeelde bestand.
     assert _gevolgen(app, opzet.asml, opzet.ander) == ander

@@ -31,6 +31,7 @@ from aimm.equity_intelligence.contracts import (
     NoteSummary,
     Onderbouwingsregel,
     PreparedNote,
+    SourceReference,
     Uitkomst,
 )
 
@@ -114,6 +115,40 @@ class PostgresEquityIntelligenceStore:
                 "search_text": search_text,
             },
         )
+
+    def add_note_citations(
+        self, note_id: UUID, citations: tuple[tuple[SourceReference, UUID], ...]
+    ) -> None:
+        if not citations:
+            return
+        self._session.execute(
+            text(
+                "INSERT INTO equity_intelligence.note_citations "
+                "(note_id, document_id, position, citation_id) "
+                "VALUES (:note_id, :document_id, :position, :citation_id) "
+                "ON CONFLICT (note_id, document_id, position) "
+                "DO UPDATE SET citation_id = EXCLUDED.citation_id"
+            ),
+            [
+                {
+                    "note_id": note_id,
+                    "document_id": reference.document_id,
+                    "position": reference.position,
+                    "citation_id": citation_id,
+                }
+                for reference, citation_id in citations
+            ],
+        )
+
+    def note_citations(self, note_id: UUID) -> dict[SourceReference, UUID]:
+        rows = self._session.execute(
+            text(
+                "SELECT document_id, position, citation_id "
+                "FROM equity_intelligence.note_citations WHERE note_id = :note_id"
+            ),
+            {"note_id": note_id},
+        ).all()
+        return {SourceReference(r.document_id, r.position): r.citation_id for r in rows}
 
     def update_note(
         self,

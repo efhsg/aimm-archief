@@ -288,7 +288,8 @@ export function SecurityNotes({ securityId, locked, onLocked, open = null, onRep
       if (controller.signal.aborted) return;
       const labels: SourceLabels = new Map(note.sources.map((source) => [
         sourceKey(source.document_id, source.position),
-        { filename: source.filename, pdf: source.media_type === "application/pdf", available: source.available },
+        { filename: source.filename, pdf: source.media_type === "application/pdf", available: source.available,
+          found: source.found_position ?? null },
       ]));
       const show = () => start(
         { id: note.id, revision: note.revision, savedTitle: note.title, content: note.content, labels }, note.title);
