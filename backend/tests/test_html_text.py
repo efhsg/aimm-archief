@@ -135,3 +135,45 @@ def test_a_unit_inside_the_table_bounds_its_context_like_before(
     else:
         assert not isinstance(checked, str)
         assert checked[0][1].value == expected
+
+
+def test_a_single_block_longer_than_the_limit_stays_one_whole_passage() -> None:
+    block = "Lange alinea " * 300
+
+    passages = html_passages(f"<p>{block}</p>".encode(), None)
+
+    assert passages == (block.strip(),)
+    assert len(passages[0]) > PASSAGE_MAX_CHARS
+
+
+@pytest.mark.parametrize(
+    ("scale", "expected"),
+    [
+        (1_000, Decimal(1_234_000)),
+        (1_000_000, "geen schaalwoord voor schaal 1000000 op die pagina"),
+    ],
+)
+def test_a_layout_table_above_bounds_the_context_at_its_last_row(
+    scale: int, expected: Decimal | str
+) -> None:
+    # R2-F1: de proza met "million" staat in een opmaaktabel boven de titelrij.
+    page = (
+        b"<table><tr><td>Net sales grew to EUR 1,234 million.</td></tr>"
+        b"<tr><td>Consolidated statement of operations</td></tr></table>"
+        b"<table><tr><td>EUR thousands</td><td>2025</td></tr>"
+        b"<tr><td>Net sales</td><td>1,234</td></tr></table>"
+    )
+    passages = html_passages(page, None)
+    assert passages[-1] == "EUR thousands | 2025\nNet sales | 1,234"
+    concept = next(c for c in CATALOG if c.key == "netto_omzet")
+    proposal = FigureProposal(
+        "netto_omzet", "2025", len(passages), "Net sales", "2025", "1,234", scale, "EUR"
+    )
+
+    checked = check_cells(proposal, passages, concept, html=True)
+
+    if isinstance(expected, str):
+        assert checked == expected
+    else:
+        assert not isinstance(checked, str)
+        assert checked[0][1].value == expected

@@ -396,10 +396,10 @@ def _row(page: str, label: str, shown: str) -> int:
 
 def _table(passages: Sequence[str], index: int, row: int) -> str:
     """De tabel van een HTML-rij (regel `row` van de tabelpassage op `index`): de regels met
-    ` | ` direct erboven, ook uit aaneengesloten tabelpassages, tot en met de eerste regel
-    zonder ` | `, zoals een eencellige rij of bijschrift (`EUR thousands`); heeft de tabel
-    die niet, dan de passage direct boven de tabel. Zo is de context dezelfde als toen elke
-    tabelrij een eigen passage was (documentketen 3)."""
+    ` | ` direct erboven, ook uit eerdere passages, elk van onder naar boven gelezen, tot en
+    met de eerste regel zonder ` | `, zoals een eencellige rij, een bijschrift
+    (`EUR thousands`) of het blok direct boven de tabel. Zo is de context dezelfde als toen
+    elke tabelrij een eigen passage was (documentketen 3)."""
     lines = passages[index].splitlines()[: row + 1]
     context = lines[-1:]
     pending = lines[:-1]
@@ -413,9 +413,6 @@ def _table(passages: Sequence[str], index: int, row: int) -> str:
         if position == 0:
             return "\n".join(reversed(context))
         position -= 1
-        if " | " not in passages[position]:
-            context.append(passages[position])
-            return "\n".join(reversed(context))
         pending = passages[position].splitlines()
 
 
