@@ -378,6 +378,7 @@ review, herstelrondes en proef.
 - [x] Bugfix — aanbeveling op doel (run 422, merge `ba339f53`). [Verslag](../.ai/bugfix/.archive/aanbeveling-op-doel/report.md)
 - [x] Release zet main te ver terug (run 425, merge `fac689b9`). [Verslag](../.ai/bugfix/.archive/release-terugzet-lokale-commit/report.md)
 - [x] Banken en verzekeraars buiten de modelvorm (run 426, merge `cca0b820`). [Verslag](../.ai/bugfix/.archive/financials-buiten-modelvorm/report.md)
+- [x] **34 · Prompts snoeien** (run 428, merge `2b6f5bfb`), gereleased op 10 december (`artifacts/release-20261210T031729Z.log`). [Verslag](../.ai/features/.archive/34-prompts-snoeien/implementation/report.md)
 
 ### Buiten de lus of zonder bouw
 

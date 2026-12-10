@@ -6,10 +6,10 @@
 is het MVP de centrale vraag voor één aandeel ([besluit](evaluaties/mvp-versnellen.md)); fase 4
 en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm_na_mvp.md).
 
-**Volgende feature:** 34 · Prompts snoeien. De [featureprioriteiten](#featureprioriteiten) geven de volgorde na de MVP.
+**Volgende feature:** 01 · Eén route naar een analyse. De [featureprioriteiten](#featureprioriteiten) geven de volgorde na de MVP.
 
-**Stand op `main` (`a04e1149`, 10 december):** aimm-dev draait op `cca0b820` (bugfix
-financials-buiten-modelvorm, `artifacts/release-20261210T000808Z.log`). Migratie 0046, catalogusversie 25,
+**Stand op `main` (`78d443aa`, 10 december):** aimm-dev draait op `2b6f5bfb` (feature
+34-prompts-snoeien, `artifacts/release-20261210T031729Z.log`). Migratie 0046, catalogusversie 25,
 normalisatieversie 7, rekenversie 22, contractversie 3.0. Modules: Securities, Evidence,
 Equity Intelligence, Backups en Analytics. Analyses en rapport staan in de CLI (`aimm analyse`) en in
 tabblad Analyse van het dossier; een nieuwe analyse stelt de aanbeveling op als achtergrondbeurt
@@ -26,20 +26,19 @@ cyclus. Afgeronde fasen en de volledige tekst van oudere items staan in het
 
 ## Featureprioriteiten
 
-Gerangschikt op belang voor de fundamentele analyse van één aandeel. Bij een afhankelijkheid staat vermeld wanneer de bouw kan beginnen.
+Gerangschikt op belang voor de fundamentele analyse van één aandeel; het featurenummer is de volgorde. Bij een afhankelijkheid staat vermeld wanneer de bouw kan beginnen.
 
-1. [ ] **34 · Prompts snoeien.** Laat de kern dividend, beurswaarde en andere rapportinvoer uit het snapshot vullen. Stem de gereviewde spec af op de huidige kasstroomregels en de bugfix voor de aanbeveling. Maak de drie prompts leesbaar in Beheer. [Spec](../.ai/features/.archive/34-prompts-snoeien/spec.md)
-2. [ ] **01 · Eén route naar een analyse.** Laat CLI, eerste analyse en formulier dezelfde controle op de slotkoers en de bijbehorende notering gebruiken. [Spec](../.ai/features/01-een-route-naar-analyse/spec.md)
-3. [ ] **02 · Broncontrole-opdracht.** Controleer de bronpost die het oordeel het snelst doet omslaan en neem een onderbouwde correctie over als variant. Herschrijf eerst: de spec leunt op `aanbevelingspassages`, die volgens route A van het documentketenplan vervalt; de controle krijgt haar bewijs uit het snapshot. [Spec](../.ai/features/02-broncontrole-opdracht/spec.md)
-4. [ ] **03 · Eén snapshotopzoeking.** Leg per begrip vast welke periode, datum en eenheid tellen en gebruik die selectie bij elke opzoeking. [Spec](../.ai/features/03-een-snapshotopzoeking/spec.md)
-5. [ ] **04 · Bronvolgorde zonder keuzes.** Elk aandeel zonder keuzestap tot de analyse. Herschrijf eerst: bronvolgorde voor ESEF én SEC, en in lijn met B3 van het documentketenplan, dat keuzes aan het waarneming-ID koppelt. Besluit D2 is open en bepaalt welke bron telt en wanneer een conflict als melding mag doorgaan. [Spec](../.ai/features/04-bronvolgorde-zonder-keuzes/spec.md)
-6. [ ] **05 · Overzicht rond kwaliteit en prijs.** Toon kwaliteit, prijs en persoonlijke beslissing uit de nieuwste analyse, met een link naar het beslisblok in Analyse. Versmal de spec en schrap de extra afkeurregel voor de kwaliteitskop. [Spec](../.ai/features/05-overzicht-kwaliteit-prijs/spec.md)
-7. [ ] **06 · Analistenvisie.** Los van 13 te bouwen; alleen de tabbladvolgorde hangt eraan. Toon de winstverwachting, herzieningen en verwacht tegenover werkelijk uit opgeslagen fundamentals. Deze externe verwachtingen staan los van de fundamentele analyse. [Spec](../.ai/features/06-analistenvisie/spec.md) · [Ontwerp](../.ai/features/06-analistenvisie/design.md)
-8. [ ] **07–11 · Evidence opsplitsen.** Na het besluit over de modulegrenzen en stap 1 van het documentketenplan. Werk specs 08 en 09 daarop bij. Bouw in volgorde, elk op een eigen branch. [Documentketenplan](evaluaties/documentketen.md) · [07](../.ai/features/07-evidence-opslag-interfaces/spec.md) · [08](../.ai/features/08-bronnen-module/spec.md) · [09](../.ai/features/09-normalisatie-module/spec.md) · [10](../.ai/features/10-analyse-uit-evidence/spec.md) · [11](../.ai/features/11-evidence-facades/spec.md)
-9. [ ] **12 · Verify-scripts snoeien.** Herschrijf op de huidige 45 verify-scripts (33 live). Schrap aantoonbare overlap en behoud controles die als enige een risico afdekken. Herzie het vaste aantal scripts als acceptatie-eis. [Spec](../.ai/features/12-verify-scripts-snoeien/spec.md)
-10. [ ] **13 · Technisch.** Voeg een tabblad toe met momentum, 52-weeksbereik, SMA200 en ATR uit opgeslagen koersen. Het tabblad Analyse krijgt de naam Fundamenteel. [Spec](../.ai/features/13-technisch/spec.md) · [Ontwerp](../.ai/features/13-technisch/design.md) · [Onderzoek](../.ai/features/13-technisch/onderzoek.md)
-11. [ ] **14 · Application dun.** Verplaats bij de volgende wijziging aan rapport of koopstatus het rapportschema naar `report` en de financiële berekeningen naar `analytics`. [Spec](../.ai/features/14-application-dun/spec.md)
-12. [ ] **Herstel van een oudere dump.** Maak na hostverlies een dump van de direct voorafgaande uitgerolde schemaversie herstelbaar. De bestaande herstelroute eist dezelfde schemaversie. Specreview 293 staat open. [Spec](../.ai/features/.backlog/herstel-oudere-dump/spec.md)
+- [ ] **01 · Eén route naar een analyse.** Laat CLI, eerste analyse en formulier dezelfde controle op de slotkoers en de bijbehorende notering gebruiken. [Spec](../.ai/features/01-een-route-naar-analyse/spec.md)
+- [ ] **02 · Broncontrole-opdracht.** Controleer de bronpost die het oordeel het snelst doet omslaan en neem een onderbouwde correctie over als variant. Herschrijf eerst: de spec leunt op `aanbevelingspassages`, die volgens route A van het documentketenplan vervalt; de controle krijgt haar bewijs uit het snapshot. [Spec](../.ai/features/02-broncontrole-opdracht/spec.md)
+- [ ] **03 · Eén snapshotopzoeking.** Leg per begrip vast welke periode, datum en eenheid tellen en gebruik die selectie bij elke opzoeking. [Spec](../.ai/features/03-een-snapshotopzoeking/spec.md)
+- [ ] **04 · Bronvolgorde zonder keuzes.** Elk aandeel zonder keuzestap tot de analyse. Herschrijf eerst: bronvolgorde voor ESEF én SEC, en in lijn met B3 van het documentketenplan, dat keuzes aan het waarneming-ID koppelt. Besluit D2 is open en bepaalt welke bron telt en wanneer een conflict als melding mag doorgaan. [Spec](../.ai/features/04-bronvolgorde-zonder-keuzes/spec.md)
+- [ ] **05 · Overzicht rond kwaliteit en prijs.** Toon kwaliteit, prijs en persoonlijke beslissing uit de nieuwste analyse, met een link naar het beslisblok in Analyse. Versmal de spec en schrap de extra afkeurregel voor de kwaliteitskop. [Spec](../.ai/features/05-overzicht-kwaliteit-prijs/spec.md)
+- [ ] **06 · Analistenvisie.** Los van 13 te bouwen; alleen de tabbladvolgorde hangt eraan. Toon de winstverwachting, herzieningen en verwacht tegenover werkelijk uit opgeslagen fundamentals. Deze externe verwachtingen staan los van de fundamentele analyse. [Spec](../.ai/features/06-analistenvisie/spec.md) · [Ontwerp](../.ai/features/06-analistenvisie/design.md)
+- [ ] **07–11 · Evidence opsplitsen.** Na het besluit over de modulegrenzen en stap 1 van het documentketenplan. Werk specs 08 en 09 daarop bij. Bouw in volgorde, elk op een eigen branch. [Documentketenplan](evaluaties/documentketen.md) · [07](../.ai/features/07-evidence-opslag-interfaces/spec.md) · [08](../.ai/features/08-bronnen-module/spec.md) · [09](../.ai/features/09-normalisatie-module/spec.md) · [10](../.ai/features/10-analyse-uit-evidence/spec.md) · [11](../.ai/features/11-evidence-facades/spec.md)
+- [ ] **12 · Verify-scripts snoeien.** Herschrijf op de huidige 45 verify-scripts (33 live). Schrap aantoonbare overlap en behoud controles die als enige een risico afdekken. Herzie het vaste aantal scripts als acceptatie-eis. [Spec](../.ai/features/12-verify-scripts-snoeien/spec.md)
+- [ ] **13 · Technisch.** Voeg een tabblad toe met momentum, 52-weeksbereik, SMA200 en ATR uit opgeslagen koersen. Het tabblad Analyse krijgt de naam Fundamenteel. [Spec](../.ai/features/13-technisch/spec.md) · [Ontwerp](../.ai/features/13-technisch/design.md) · [Onderzoek](../.ai/features/13-technisch/onderzoek.md)
+- [ ] **14 · Application dun.** Verplaats bij de volgende wijziging aan rapport of koopstatus het rapportschema naar `report` en de financiële berekeningen naar `analytics`. [Spec](../.ai/features/14-application-dun/spec.md)
+- [ ] **Herstel van een oudere dump.** Maak na hostverlies een dump van de direct voorafgaande uitgerolde schemaversie herstelbaar. De bestaande herstelroute eist dezelfde schemaversie. Specreview 293 staat open. [Spec](../.ai/features/.backlog/herstel-oudere-dump/spec.md)
 
 ## Fase 1 — Werkend fundament
 
