@@ -257,15 +257,19 @@ def test_omhulde_uitkeringen_zonder_dividend_krijgen_het_dividend_in_waarde() ->
         "grondslag": "gerealiseerd",
         "bron": "Jaarverslag 2025, p. 10",
     }
-    omhuld: Document = {"waarde": cast(Document, {"inkoop": inkoop}), "reden": "Eigen inkoop"}
-    invoer = {**basis(), "uitkeringen": omhuld}
-    gevuld = cast(Document, aanvulling(invoer, ahold())["uitkeringen"])
-    assert gevuld["reden"] == "Eigen inkoop"
-    inhoud = cast(Document, gevuld["waarde"])
-    assert inhoud["inkoop"] == inkoop and "snapshotwaarden" in str(inhoud["dividend"])
-    uitkering = cast(Document, run(invoer, ahold())["uitkeringsrendement"])
-    dividend = cast(Document, uitkering["dividend"])
-    assert abs(cast(Decimal, dividend["waarde"]) / D(".0337") - 1) <= D(".005")
+    kern: Document = {"waarde": cast(Document, {"inkoop": inkoop}), "reden": "Eigen inkoop"}
+    # R3-F1: ook de eigenaarvorm met "bron": "eigenaar" is een omhulling.
+    for omhuld in (kern, {**kern, "bron": "eigenaar"}):
+        invoer = {**basis(), "uitkeringen": omhuld}
+        gevuld = cast(Document, aanvulling(invoer, ahold())["uitkeringen"])
+        assert {k: v for k, v in gevuld.items() if k != "waarde"} == {
+            k: v for k, v in omhuld.items() if k != "waarde"
+        }
+        inhoud = cast(Document, gevuld["waarde"])
+        assert inhoud["inkoop"] == inkoop and "snapshotwaarden" in str(inhoud["dividend"])
+        uitkering = cast(Document, run(invoer, ahold())["uitkeringsrendement"])
+        dividend = cast(Document, uitkering["dividend"])
+        assert abs(cast(Decimal, dividend["waarde"]) / D(".0337") - 1) <= D(".005")
 
 
 def test_open_indexrij_door_valutaverschil_noemt_de_oorzaak() -> None:

@@ -10,7 +10,13 @@ from typing import cast
 
 from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.marktinvoer import markt_uit_snapshot
-from aimm.analytics.run_contracts import Document, Json, SnapshotGetal, SnapshotInvoer
+from aimm.analytics.run_contracts import (
+    Document,
+    Json,
+    SnapshotGetal,
+    SnapshotInvoer,
+    omhulling,
+)
 
 # De bronclassificatie die leasebetalingen buiten CFO plaatst: de financieringsregel van het
 # kasstroomoverzicht (ESEF) of de aflossing van financieringsleases (SEC).
@@ -170,7 +176,7 @@ def indexrij(snapshot: SnapshotInvoer, horizon: Json) -> Document | None:
 
 
 def _omhuld(waarde: Json) -> bool:
-    return isinstance(waarde, dict) and set(waarde) == {"waarde", "reden"}
+    return isinstance(waarde, dict) and omhulling(waarde, set(waarde))
 
 
 def _uitkeringen(aannames: Document) -> Json:
