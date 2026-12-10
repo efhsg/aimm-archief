@@ -6,17 +6,15 @@ Analyse-formulier komt.
 **Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
 DRY; geen nieuwe poort.
 
-**Aanleiding.** `use_cases.analyse_run` (`application/use_cases.py:1630`, aangeroepen uit `cli.py:1048` en
-`eerste_analyse.py:222`) roept `analytics.maak` aan. `nieuwe_analyse` (`application/nieuwe_analyse.py:52`,
-aangeroepen uit `http.py:2692`) roept `slotkoersweigering` en dan `analytics.nieuwe_analyse` aan. Beide delen
-`snapshot_invoer`; de slotkoerscontrole zit alleen op de tweede route.
+**Aanleiding.** `use_cases.analyse_run` (`application/use_cases.py:1909`, aangeroepen uit `cli.py:1090` en
+`eerste_analyse.py:397`) roept `analytics.maak` aan. `nieuwe_analyse` (`application/nieuwe_analyse.py:63`,
+aangeroepen uit `http.py:3065`) roept `slotkoersweigering` en dan `analytics.nieuwe_analyse` aan. Beide delen
+`snapshot_invoer`; de volledige slotkoerscontrole zit alleen op de tweede route.
 
 ## Resultaat
 
-1. Eén functie in `application` voor alle drie de ingangen; de andere verdwijnt.
-2. De slotkoerscontrole (`slotkoersweigering`, `use_cases.py:1683`) geldt voor elke ingang. Ze weigert alleen als de
-   slotkoers ontbreekt of bij een ander aandeel hoort; een niet-herleidbare notering wordt een opmerking, zoals in
-   [02a](../.archive/02a-marktinvoer-uit-snapshot/spec.md).
+1. Alle drie de ingangen maken de run via dezelfde functie in `application`.
+2. De bestaande slotkoerscontrole (`slotkoersweigering`, `use_cases.py:2118`) geldt voor elke ingang.
 
 ## Buiten deze opdracht
 
@@ -25,7 +23,7 @@ Rekenregels in `analytics` en de AI-opstelling van Eerste analyse.
 ## Meetbare acceptatie
 
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
-- `grep -rn "def nieuwe_analyse\|def analyse_run" backend/src/aimm/application` vindt één functie.
+- De aanroeppaden vanuit `cli.py`, `eerste_analyse.py` en `http.py` komen vóór Analytics samen in de functie die de run maakt.
 
 ## Beoordeelbare acceptatie
 
