@@ -70,15 +70,18 @@ def openingsdatum(snapshot: SnapshotInvoer) -> Openingsdatum:
         gevonden = {}
         for begrip in OPENINGSPOSTEN:
             leest(begrip, "peildatum" if kwartaal else "laatste_jaareinde")
-            items = [
-                v
-                for v in snapshot.zoek(begrip, datum=dag.isoformat())
-                if v.periode is None
-                and v.eenheid == "bedrag"
-                and (not kwartaal or v.handelsdatum is not None)
-            ]
-            if len(items) == 1:
-                gevonden[begrip] = items[0]
+            item, aantal = opzoeking(
+                snapshot,
+                begrip,
+                datum=dag.isoformat(),
+                filter_=lambda v: (
+                    v.periode is None
+                    and v.eenheid == "bedrag"
+                    and (not kwartaal or v.handelsdatum is not None)
+                ),
+            )
+            if item is not None and aantal == 1:
+                gevonden[begrip] = item
         return gevonden
 
     # Elke opening op een bekend boekjaareinde draagt haar reden (spec 33, resultaat 3).
