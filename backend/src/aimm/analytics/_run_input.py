@@ -25,6 +25,7 @@ from aimm.analytics.basislijn import (
 from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
 from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.marktinvoer import markt_uit_snapshot
+from aimm.analytics.rapportinvoer import valutaverschil
 from aimm.analytics.run_contracts import (
     Beslisprofiel,
     Document,
@@ -524,6 +525,12 @@ def _voeg_voorbehoud_toe(waarden: Document, voorbehoud: Document) -> None:
         waarden["beslissende_lacunes"] = [voorbehoud, *lijst]
 
 
+def _indexvoorbehoud(waarden: Document, aanvullend: Document, snapshot: SnapshotInvoer) -> None:
+    """Spec 34: een open indexrij door een valutaverschil krijgt haar oorzaak als voorbehoud."""
+    if "alternatieven" not in aanvullend and (reden := valutaverschil(snapshot)):
+        _voeg_voorbehoud_toe(waarden, {"tekst": reden, "bron": "Snapshot, slotkoers"})
+
+
 def _terugvalvoorbehoud(
     waarden: Document, start: Openingsdatum, gevuld: list[Json], herkomst: Document
 ) -> None:
@@ -914,6 +921,7 @@ def los_op(
         )
         if pad in waarden
     }
+    _indexvoorbehoud(waarden, aanvullend, snapshot)
     if "kasbrugafwijking" in aanvullend and "kasbrugafwijking" not in redenen:
         raise ValueError("kasbrugafwijking vereist een waarde met een reden")
     if "uitkeringen" in aanvullend:

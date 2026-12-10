@@ -17,6 +17,7 @@ from aimm.analytics.run_contracts import Document, RunMade, SnapshotGetal, Snaps
 from aimm.analytics.run_output import alle_normen, bereken_run
 from aimm.analytics.runs import Runs, RunStore, json_tekst, los_op
 from aimm.application import use_cases
+from aimm.application.analysis_read import voorbehouden
 from aimm.evidence.contracts import ReportingPeriod, SnapshotSource, SnapshotValue
 
 D = Decimal
@@ -225,3 +226,68 @@ def test_nieuwe_analyse_vult_uit_het_eigen_snapshot() -> None:
     bron = cast(Document, cast(Document, variant.opgeloste_invoer["aanvullend"])["uitkeringen"])
     assert cast(Document, bron["dividend"])["bedrag"] == dividend["bedrag"]
     assert variant.snapshot_id == nieuw.id != ouder.snapshot_id
+
+
+def test_eigen_dividend_in_variant_vereist_een_reden() -> None:
+    """R2-F2: een eigen dividend dat afwijkt van wat AIMM in de ouderrun vulde, vraagt
+    een reden zoals elk ander veld."""
+    store = MagicMock(spec=RunStore)
+    store.profiel.return_value = PROFIEL
+    store.add.side_effect = lambda gemaakt: RunMade(gemaakt, True)
+    runs, snapshot = Runs(store), ahold()
+    ouder = runs.maak(uuid4(), snapshot, basis(), None).run
+    gevuld = cast(Document, cast(Document, ouder.aannames["uitkeringen"])["dividend"])
+    eigen = {k: v for k, v in gevuld.items() if k != "snapshotwaarden"} | {"bedrag": 2}
+    with pytest.raises(ValueError, match="vereisen een reden"):
+        runs.maak(ouder.effect_id, snapshot, {**basis(), "uitkeringen": {"dividend": eigen}}, ouder)
+    verklaard: Document = {
+        "waarde": cast(Document, {"dividend": eigen}),
+        "reden": "Eigen dividendraming",
+    }
+    variant = runs.maak(ouder.effect_id, snapshot, {**basis(), "uitkeringen": verklaard}, ouder)
+    assert variant.run.aannames["uitkeringen"] == verklaard
+
+
+def test_omhulde_uitkeringen_zonder_dividend_krijgen_het_dividend_in_waarde() -> None:
+    """R2-F3: AIMM vult het dividend in `waarde` en laat reden en inkoop staan."""
+    inkoop: Document = {
+        "bedrag": 60,
+        "valuta": "EUR",
+        "periode": "2025",
+        "grondslag": "gerealiseerd",
+        "bron": "Jaarverslag 2025, p. 10",
+    }
+    omhuld: Document = {"waarde": cast(Document, {"inkoop": inkoop}), "reden": "Eigen inkoop"}
+    invoer = {**basis(), "uitkeringen": omhuld}
+    gevuld = cast(Document, aanvulling(invoer, ahold())["uitkeringen"])
+    assert gevuld["reden"] == "Eigen inkoop"
+    inhoud = cast(Document, gevuld["waarde"])
+    assert inhoud["inkoop"] == inkoop and "snapshotwaarden" in str(inhoud["dividend"])
+    uitkering = cast(Document, run(invoer, ahold())["uitkeringsrendement"])
+    dividend = cast(Document, uitkering["dividend"])
+    assert abs(cast(Decimal, dividend["waarde"]) / D(".0337") - 1) <= D(".005")
+
+
+def test_open_indexrij_door_valutaverschil_noemt_de_oorzaak() -> None:
+    """R2-F4: een GBP-notering met P0 in EUR laat de indexrij open; het voorbehoud dat het
+    rapport toont, noemt de oorzaak. Zonder verschil komt er geen voorbehoud."""
+    snapshot = ahold()
+    andere = replace(
+        snapshot,
+        waarden=tuple(
+            replace(v, herkomst={**v.herkomst, "omrekening": {"koersvaluta": "GBP"}})
+            if v.begrip == "slotkoers"
+            else v
+            for v in snapshot.waarden
+        ),
+    )
+    teksten = []
+    for bron in (snapshot, andere):
+        _, opgelost = los_op({**basis(), **aanvulling(basis(), bron)}, bron, PROFIEL)
+        lacunes = voorbehouden(cast(Document, opgelost["waarden"])) or ()
+        teksten.append([v.tekst for v in lacunes if "Indexrij" in v.tekst])
+    assert teksten[0] == []
+    assert teksten[1] == [
+        "Indexrij ontbreekt: de rekenvaluta EUR wijkt af van de noteringsvaluta GBP, "
+        "waarin het impliciete indexrendement geldt."
+    ]

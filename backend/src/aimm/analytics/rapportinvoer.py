@@ -114,9 +114,8 @@ def kasbasis(snapshot: SnapshotInvoer) -> Document:
     return uitkomst
 
 
-def indexrij(snapshot: SnapshotInvoer, horizon: Json) -> Document | None:
-    """Beleggersvaluta en de rij uit `markt.indexrendement`, met de route van het snapshot;
-    None als de marktinvoer ontbreekt of de rekenvaluta afwijkt van de noteringsvaluta."""
+def valutaverschil(snapshot: SnapshotInvoer) -> str | None:
+    """Waarom AIMM de indexrij niet vult als de rekenvaluta afwijkt van de noteringsvaluta."""
     koers = _slotkoers(snapshot)
     if koers is None:
         return None
@@ -124,7 +123,20 @@ def indexrij(snapshot: SnapshotInvoer, horizon: Json) -> Document | None:
     # Een omgerekende P0 bewaart de noteringsvaluta in `omrekening.koersvaluta`.
     omrekening = koers.herkomst.get("omrekening")
     noteringsvaluta = omrekening.get("koersvaluta") if isinstance(omrekening, dict) else rekenvaluta
-    if not isinstance(noteringsvaluta, str) or noteringsvaluta != rekenvaluta:
+    if noteringsvaluta == rekenvaluta:
+        return None
+    return (
+        f"Indexrij ontbreekt: de rekenvaluta {rekenvaluta} wijkt af van de noteringsvaluta "
+        f"{noteringsvaluta}, waarin het impliciete indexrendement geldt."
+    )
+
+
+def indexrij(snapshot: SnapshotInvoer, horizon: Json) -> Document | None:
+    """Beleggersvaluta en de rij uit `markt.indexrendement`, met de route van het snapshot;
+    None als de marktinvoer ontbreekt of de rekenvaluta afwijkt van de noteringsvaluta."""
+    koers = _slotkoers(snapshot)
+    valuta = None if koers is None else koers.herkomst.get("valuta")
+    if not isinstance(valuta, str) or valutaverschil(snapshot) is not None:
         return None
     try:
         markt, _ = markt_uit_snapshot(snapshot)
@@ -139,12 +151,12 @@ def indexrij(snapshot: SnapshotInvoer, horizon: Json) -> Document | None:
     if isinstance(horizon, int) and not isinstance(horizon, bool):
         vergelijking["horizon_years"] = horizon
     return {
-        "beleggersvaluta": noteringsvaluta,
+        "beleggersvaluta": valuta,
         "rijen": [
             {
                 "label": INDEXLABEL,
                 "role": "index",
-                "currency": noteringsvaluta,
+                "currency": valuta,
                 "as_of": f"{index.peildatum.jaar:04d}-{index.peildatum.maand:02d}-"
                 f"{index.peildatum.dag:02d}",
                 "source_refs": index.bron,
@@ -157,20 +169,33 @@ def indexrij(snapshot: SnapshotInvoer, horizon: Json) -> Document | None:
     }
 
 
+def _omhuld(waarde: Json) -> bool:
+    return isinstance(waarde, dict) and set(waarde) == {"waarde", "reden"}
+
+
+def _uitkeringen(aannames: Document) -> Json:
+    """De uitkeringen zonder een eventuele omhulling ({"waarde", "reden"})."""
+    uitkeringen = aannames.get("uitkeringen", {})
+    return cast(Document, uitkeringen)["waarde"] if _omhuld(uitkeringen) else uitkeringen
+
+
+def _met_uitkeringen(aannames: Document, inhoud: Document) -> Json:
+    """`uitkeringen` met nieuwe inhoud; een omhulling houdt haar reden."""
+    uitkeringen = aannames.get("uitkeringen")
+    if _omhuld(uitkeringen):
+        return {**cast(Document, uitkeringen), "waarde": inhoud}
+    return inhoud
+
+
 def aanvulling(aannames: Document, snapshot: SnapshotInvoer) -> Document:
     """De velden die AIMM aan `aannames` toevoegt: alleen weggelaten velden, nooit een
     agentwaarde of een expliciet leeg veld."""
     extra: Document = {}
-    uitkeringen = aannames.get("uitkeringen", {})
-    # Een omhulde agentwaarde ({"waarde", "reden"}) blijft in haar geheel staan.
-    if (
-        isinstance(uitkeringen, dict)
-        and set(uitkeringen) != {"waarde", "reden"}
-        and "dividend" not in uitkeringen
-    ):
+    uitkeringen = _uitkeringen(aannames)
+    if isinstance(uitkeringen, dict) and "dividend" not in uitkeringen:
         gevuld = dividend(snapshot)
         if gevuld is not None:
-            extra["uitkeringen"] = {**uitkeringen, "dividend": gevuld}
+            extra["uitkeringen"] = _met_uitkeringen(aannames, {**uitkeringen, "dividend": gevuld})
     if "historische_kasbasis" not in aannames and (basis := kasbasis(snapshot)):
         extra["historische_kasbasis"] = basis
     if "alternatieven" not in aannames:
@@ -182,7 +207,7 @@ def aanvulling(aannames: Document, snapshot: SnapshotInvoer) -> Document:
 
 def aangevuld(aannames: Document) -> list[str]:
     """De paden in `aannames` die AIMM uit een snapshot vulde: ze dragen `snapshotwaarden`."""
-    uitkeringen = aannames.get("uitkeringen")
+    uitkeringen = _uitkeringen(aannames)
     velden: list[tuple[str, Json]] = [
         ("historische_kasbasis", aannames.get("historische_kasbasis")),
         ("alternatieven", aannames.get("alternatieven")),
@@ -199,9 +224,10 @@ def zonder_aanvulling(aannames: Document) -> Document:
     zonder = dict(aannames)
     for pad in aangevuld(aannames):
         if pad == "uitkeringen.dividend":
-            zonder["uitkeringen"] = {
-                k: v for k, v in cast(Document, aannames["uitkeringen"]).items() if k != "dividend"
-            }
+            inhoud = cast(Document, _uitkeringen(aannames))
+            zonder["uitkeringen"] = _met_uitkeringen(
+                aannames, {k: v for k, v in inhoud.items() if k != "dividend"}
+            )
         else:
             zonder.pop(pad)
     return zonder

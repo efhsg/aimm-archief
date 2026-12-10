@@ -115,7 +115,18 @@ def variant_invoer(aannames: Document, opgelost: Document) -> Document:
     }
 
 
-def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document, normen: Document) -> None:
+def _heeft(waarden: Document, pad: str) -> bool:
+    waarde: Json = waarden
+    for sleutel in pad.split("."):
+        if not isinstance(waarde, dict) or sleutel not in waarde:
+            return False
+        waarde = waarde[sleutel]
+    return True
+
+
+def _valideer_variant(
+    ouder: Run, snapshot_id: UUID, aannames: Document, normen: Document, gevuld: list[str]
+) -> None:
     if (
         snapshot_id == ouder.snapshot_id
         and json_tekst(_overige_aannames(aannames)) == json_tekst(_overige_aannames(ouder.aannames))
@@ -134,7 +145,10 @@ def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document, normen:
     oude_redenen, redenen = _veldherkomst(oude_redenen), _veldherkomst(redenen)
     if "markt" not in nieuw:
         redenen["markt"] = "Marktinvoer uit het eigen snapshot"
-    for pad in aangevuld(ouder.aannames) + aangevuld(aannames):
+    # Alleen wat AIMM nu uit het eigen snapshot vult, of wat het daar niet vindt, is
+    # automatisch verklaard; een eigen waarde vraagt een reden zoals elk veld.
+    open_ = [pad for pad in aangevuld(ouder.aannames) if not _heeft(nieuw, pad)]
+    for pad in gevuld + open_:
         redenen[pad] = "Rapportinvoer uit het eigen snapshot"
     gebundeld = _bundels(oude_redenen.keys() | redenen.keys())
     oude_velden = _velden(oud, gebundeld)
@@ -300,12 +314,13 @@ class Runs:
             # Een aanvulling uit het snapshot van de ouder geldt niet voor dit snapshot.
             aannames = zonder_aanvulling(aannames)
         # Spec 34: de aanvulling uit het snapshot telt mee in de identiteit van de run.
-        aannames = {**aannames, **aanvulling(aannames, snapshot)}
+        extra = aanvulling(aannames, snapshot)
+        aannames = {**aannames, **extra}
         invoer, opgelost = los_op(aannames, snapshot, self.profiel() if ouder is None else ouder)
         normen = alle_normen(_waarden(opgelost))
         identiteit: Document = {"aannames": aannames, "normen": normen}
         if ouder is not None:
-            _valideer_variant(ouder, snapshot.id, aannames, normen)
+            _valideer_variant(ouder, snapshot.id, aannames, normen, aangevuld(extra))
             opgelost["oudernormen"] = alle_normen(_waarden(ouder.opgeloste_invoer))
             identiteit = variant_invoer(aannames, opgelost)
         uitvoer = bereken_run(invoer, opgelost)
