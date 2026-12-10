@@ -963,6 +963,7 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
         <h5>Jaar-H-brug</h5>{s.horizonbrug == null ? missing : <Facts value={s.horizonbrug} field="horizonbrug" money={money} />}
       </section>)}
     </section>
+    <p><a href="/beheer#prompts">Gebruikte prompts</a></p>
   </>;
 }
 

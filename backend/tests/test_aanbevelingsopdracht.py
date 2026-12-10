@@ -17,6 +17,7 @@ from rapport_fixture import rapportinvoer
 from aimm.application import aanbevelingsopdracht
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.aanbeveling_validatie import geldigheid
+from aimm.application.prompts import prompt
 from aimm.equity_intelligence.api import EquityIntelligence
 from aimm.equity_intelligence.contracts import AanbevelingInput
 from aimm.evidence.contracts import (
@@ -184,8 +185,8 @@ def test_schrijver_ontvangt_verkoop_en_eindmultiple_met_vergelijkbare_band_per_r
     env.uitvoer()
 
     assert env.opdracht is not None and env.opdracht.status == "gereed"
-    instructie, gegevens = env.schrijver.read_json.call_args.args[1].split("\n", 1)
-    assert "vergelijk omslag_k_e met eigenvermogenskosten en weeg per scenario" in instructie
+    instructie, gegevens = env.schrijver.read_json.call_args.args[1].rsplit("\n", 1)
+    assert instructie == prompt("advies").tekst
     ontvangen = {s["rol"]: s for s in json.loads(gegevens)["M"]["scenarios"]}
     assert ontvangen.keys() == aannames.keys()
     waarden = {
@@ -363,8 +364,8 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     env.schrijver.read_json.assert_called_once()
     vraag = env.schrijver.read_json.call_args.args[1]
-    instructie, gegevens = vraag.split("\n", 1)
-    assert "Kwaliteitsoordeel: is dit een goed bedrijf? Onderbouw met M.kwaliteit" in instructie
+    instructie, gegevens = vraag.rsplit("\n", 1)
+    assert instructie == prompt("advies").tekst
     assert "als enige noemer" not in instructie
     assert "dezelfde gerealiseerde kasstroom" not in instructie
     assert "af tegen F.vrije_kasstroom_onderneming" not in instructie
@@ -449,7 +450,7 @@ def test_adviesbeurt_krijgt_de_kwaliteitsmaatstaven_uit_de_historie() -> None:
     env.run = replace(env.run, uitvoer=uitvoer)
     env.dossier.analytics.toon.return_value = env.run
     env.uitvoer()
-    kwaliteit = json.loads(env.schrijver.read_json.call_args.args[1].split("\n", 1)[1])["M"][
+    kwaliteit = json.loads(env.schrijver.read_json.call_args.args[1].rsplit("\n", 1)[1])["M"][
         "kwaliteit"
     ]
     assert kwaliteit["jaarmaatstaven"] == [
@@ -491,8 +492,8 @@ def test_adviesbeurt_gaat_door_met_ontbrekende_beoordelingsinvoer(kasbrug_aanwez
     env.uitvoer()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     env.schrijver.read_json.assert_called_once()
-    instructie, gegevens = env.schrijver.read_json.call_args.args[1].split("\n", 1)
-    assert "Ontbreekt M.kwaliteit of een maatstaf, noem de opgeslagen reden" in instructie
+    instructie, gegevens = env.schrijver.read_json.call_args.args[1].rsplit("\n", 1)
+    assert instructie == prompt("advies").tekst
     invoer = json.loads(gegevens)
     model = invoer["M"]
     assert model["kasbrugtoets"]["status"] == (

@@ -4047,6 +4047,40 @@
         ]
       }
     },
+    "/api/v1/prompts": {
+      "get": {
+        "summary": "Get Prompts",
+        "description": "De actuele prompts van de AI-beurten, alleen lezen (spec 34).",
+        "operationId": "get_prompts_api_v1_prompts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Prompt"
+                  },
+                  "type": "array",
+                  "title": "Response Get Prompts Api V1 Prompts Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/securities/{security_id}/notes/search": {
       "get": {
         "summary": "Search Notes",
@@ -10990,6 +11024,41 @@
         ],
         "title": "PriceSummary",
         "description": "Koersen voor het overzicht: `closes` zijn de vijf jaar tot en met `last`, oplopend."
+      },
+      "Prompt": {
+        "properties": {
+          "naam": {
+            "$ref": "#/components/schemas/Promptnaam"
+          },
+          "titel": {
+            "type": "string",
+            "title": "Titel"
+          },
+          "versie": {
+            "type": "integer",
+            "title": "Versie"
+          },
+          "tekst": {
+            "type": "string",
+            "title": "Tekst"
+          }
+        },
+        "type": "object",
+        "required": [
+          "naam",
+          "titel",
+          "versie",
+          "tekst"
+        ],
+        "title": "Prompt"
+      },
+      "Promptnaam": {
+        "type": "string",
+        "enum": [
+          "aanname",
+          "herstel",
+          "advies"
+        ]
       },
       "ProviderIdentifier": {
         "properties": {

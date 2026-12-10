@@ -1645,6 +1645,19 @@ class PostgresEvidenceStore:
         ).one_or_none()
         return None if row is None else (_to_document(row), row.storage_ref)
 
+    def document_dates(self, document_ids: set[UUID]) -> dict[UUID, tuple[datetime, date | None]]:
+        if not document_ids:
+            return {}
+        rows = self._session.execute(
+            text(
+                "SELECT d.id, d.added_at, (SELECT min(o.published_on) "
+                "FROM evidence.document_origins o WHERE o.document_id = d.id) AS published_on "
+                "FROM evidence.documents d WHERE d.id = ANY(:ids)"
+            ),
+            {"ids": list(document_ids)},
+        )
+        return {row.id: (row.added_at, row.published_on) for row in rows}
+
     def set_document_source(
         self,
         security_id: UUID,

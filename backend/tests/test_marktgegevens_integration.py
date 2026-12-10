@@ -28,6 +28,7 @@ from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.api import Evidence
 from aimm.evidence.catalog import MARKET_CONCEPTS
 from aimm.evidence.contracts import HeadlessReading
+from aimm.lokale_tijd import LOKALE_ZONE
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
 
 __all__ = ("runtime",)
@@ -298,6 +299,14 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
             )
             assert document.extraction is not None
             assert document.extraction.status == "gereed"
+            # Spec 34: een documentbron is beschikbaar op published_on, anders op haar
+            # lokale toevoegdatum.
+            gepubliceerd = min(
+                (o.published_on for o in document.origins if o.published_on), default=None
+            )
+            assert source.available_on == (
+                gepubliceerd or document.added_at.astimezone(LOKALE_ZONE).date()
+            )
             if not lokaal or value.concept not in {c.key for c in MARKET_CONCEPTS[:2]}:
                 assert document.source_type == "statistiek"
                 assert document.origins[0].requested_url.startswith("https://")

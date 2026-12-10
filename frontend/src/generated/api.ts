@@ -1018,6 +1018,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Prompts
+         * @description De actuele prompts van de AI-beurten, alleen lezen (spec 34).
+         */
+        get: operations["get_prompts_api_v1_prompts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}/notes/search": {
         parameters: {
             query?: never;
@@ -3464,6 +3484,18 @@ export interface components {
             /** Closes */
             closes: components["schemas"]["ClosingPrice"][];
         };
+        /** Prompt */
+        Prompt: {
+            naam: components["schemas"]["Promptnaam"];
+            /** Titel */
+            titel: string;
+            /** Versie */
+            versie: number;
+            /** Tekst */
+            tekst: string;
+        };
+        /** @enum {string} */
+        Promptnaam: "aanname" | "herstel" | "advies";
         /** ProviderIdentifier */
         ProviderIdentifier: {
             /**
@@ -7577,6 +7609,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    get_prompts_api_v1_prompts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Prompt"][];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

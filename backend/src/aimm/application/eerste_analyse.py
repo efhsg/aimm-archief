@@ -10,6 +10,7 @@ from typing import cast
 from uuid import UUID, uuid4
 
 from aimm.analytics.contracts import Invoer
+from aimm.analytics.rapportinvoer import aanvulling
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, SnapshotInvoer
 from aimm.analytics.run_output import bereken_kasbrug
 from aimm.analytics.runs import json_tekst, los_op
@@ -24,7 +25,7 @@ from aimm.application.eerste_analyse_contracts import (
     Kasbrugreden,
     Overigereden,
 )
-from aimm.application.eerste_analyse_prompt import K_E_ZOEKINTERVAL_INSTRUCTIE, SCHEMA, vraag
+from aimm.application.eerste_analyse_prompt import SCHEMA, vraag
 from aimm.application.eerste_analyse_voortgang import (
     METINGEN,
     Stappen,
@@ -32,6 +33,7 @@ from aimm.application.eerste_analyse_voortgang import (
     medianen,
     verwachting,
 )
+from aimm.application.prompts import prompt as promptdocument
 from aimm.application.use_cases import Dossier, OpenDossier
 from aimm.evidence.api import concepts
 from aimm.evidence.contracts import Snapshot
@@ -268,33 +270,24 @@ def _kasbrugherstel(run: Run) -> str | None:
     rijen = cast(list[Document], toets.get("rijen", []))
     posten = sorted(rijen, key=lambda r: abs(cast(Decimal, r["verschil"])), reverse=True)
     herkomst = cast(Document, run.opgeloste_invoer["herkomst"])
-    return (
-        "Kasbrug groter dan 10%: onderstaande bedragen zijn ongerond berekend door AIMM "
-        "op de huidige aannames. De toetsstatus komt uit deze berekening, niet uit je tekst. "
-        "Stel de aannames gericht bij of geef een nieuwe kasbrugafwijking met waarde true "
-        "en een brongebonden reden die de berekende verschilposten verklaart. "
-        "Bij gewijzigde kasbrugcijfers beoordeel je eerst de nieuwe berekening; een eerdere "
-        "verklaring wordt dan niet overgenomen. Zonder verklaring komt de analyse gereed "
-        "met de duiding onverklaard.\nBerekende kasbrug voor herstel:\n"
-        + json_tekst(
-            {
-                "boekjaar": toets.get("boekjaar"),
-                "status": toets.get("status"),
-                "gerealiseerd": toets.get("gerealiseerd"),
-                "basis_j1": toets.get("basis_j1"),
-                "verschil": toets.get("verschil"),
-                "verschilposten": cast(list[Json], posten),
-                "vindplaatsen": {
-                    "boekjaar": toets.get("herkomst"),
-                    "modelaannames": {
-                        pad: bron
-                        for pad, bron in herkomst.items()
-                        if pad.startswith("scenarios[basis].jaren[1]")
-                    },
+    # De uitleg staat in `prompts/herstel.md`; hier alleen de berekening als JSON.
+    return "Kasbrug groter dan 10%: " + json_tekst(
+        {
+            "boekjaar": toets.get("boekjaar"),
+            "status": toets.get("status"),
+            "gerealiseerd": toets.get("gerealiseerd"),
+            "basis_j1": toets.get("basis_j1"),
+            "verschil": toets.get("verschil"),
+            "verschilposten": cast(list[Json], posten),
+            "vindplaatsen": {
+                "boekjaar": toets.get("herkomst"),
+                "modelaannames": {
+                    pad: bron
+                    for pad, bron in herkomst.items()
+                    if pad.startswith("scenarios[basis].jaren[1]")
                 },
-            }
-        )
-        + "\nEinde berekende kasbrug."
+            },
+        }
     )
 
 
@@ -313,6 +306,8 @@ class _KasbrugContext:
         self, aannames: Document, vorige: Json, snapshot: SnapshotInvoer, profiel: Beslisprofiel
     ) -> None:
         verklaring = aannames.pop("kasbrugafwijking", None)
+        # Dezelfde aanvulling als de runopslag, zodat de kasbrug hier dezelfde basis toetst.
+        aannames.update(aanvulling(aannames, snapshot))
         invoer, opgelost = _dividendschaal(aannames, snapshot, profiel)
         if self.feedback is None:
             self.vooraf = verklaring.get("reden") if isinstance(verklaring, dict) else None
@@ -464,9 +459,7 @@ def uitvoer(
                         aanbeveling = _afronden(dossier, bijgewerkt, laatste_run.id)
                 if herstel and poging < 2:
                     laatste_tussenrun = laatste_run
-                    raise ValueError(
-                        herstel + ". Werk naar een bruikbare uitkomst met onderbouwde aannames."
-                    )
+                    raise ValueError(herstel)
                 stappen.einde("klaar" if aanbeveling is not None else "mislukt")
                 return aanbeveling
             except ValueError as error:
@@ -478,20 +471,15 @@ def uitvoer(
                     poging + 2,
                     stapreden or Overigereden("overig", str(error)),
                 )
+                # Herstel volgt de aannamecontext: `prompts/herstel.md` en alleen JSON.
                 prompt += (
-                    "\nVorige uitvoer:\n"
-                    + json.dumps(beurt.output, default=str)
-                    + "\nAlle weigeringen van deze poging:\n"
-                    + str(error)
-                    + (
-                        "\n" + K_E_ZOEKINTERVAL_INSTRUCTIE
-                        if "k_e_zoekinterval" in str(error)
-                        else ""
-                    )
-                    + (
-                        "\nLever het volledige verbeterde aannamebestand opnieuw."
-                        if basis is None
-                        else eerste_analyse_herstel.INSTRUCTIE
+                    "\n"
+                    + promptdocument("herstel").tekst
+                    + "\n"
+                    + json.dumps(
+                        {"vorige_uitvoer": beurt.output, "weigeringen": str(error)},
+                        default=str,
+                        ensure_ascii=False,
                     )
                 )
     except Exception as error:

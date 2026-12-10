@@ -536,6 +536,10 @@ class _EvidenceStore(Protocol):
         """Het document met zijn opslagverwijzing, alleen als het bij dit aandeel hoort."""
         ...
 
+    def document_dates(self, document_ids: set[UUID]) -> dict[UUID, tuple[datetime, date | None]]:
+        """Per document de toevoegtijd en de vroegste `published_on` van zijn herkomst."""
+        ...
+
     def set_document_source(
         self,
         security_id: UUID,
@@ -3581,7 +3585,8 @@ class Evidence:
             market_day(values + market, reference_date),
         )
         currency = self._snapshot_currency(listings, calculation, reference_date)
-        values += market + selected + _exchange_value(currency, market)
+        values += market + self._with_availability(selected, listings)
+        values += _exchange_value(currency, market)
         missing += market_missing
         # De openingsdatum (spec 33) vult de vijf balansposten alleen samen op de peildatum.
         extra_on_date: set[str] = set()
@@ -3698,9 +3703,10 @@ class Evidence:
     def _with_availability(
         self, values: tuple[SnapshotValue, ...], listings: SourceListings
     ) -> tuple[SnapshotValue, ...]:
-        """Elke ESEF- en SEC-bron krijgt haar bewezen dag van openbaarmaking: de lokale
-        registratiedag van het ESEF-rapport of de indieningsdag van de 10-K. EODHD en
-        documenten blijven zonder. Alleen lokaal."""
+        """Elke ESEF-, SEC- en documentbron krijgt haar bewezen dag van openbaarmaking: de
+        lokale registratiedag van het ESEF-rapport, de indieningsdag van de 10-K, of bij een
+        document `DocumentOrigin.published_on`, anders zijn lokale toevoegdatum (spec 34).
+        EODHD blijft zonder. Alleen lokaal."""
         esef = {
             r.report.source_id: r.report.registered_at.astimezone(LOKALE_ZONE).date()
             for r in (
@@ -3708,10 +3714,23 @@ class Evidence:
             )
         }
         filed: dict[str, dict[str, date]] = {}
+        documents = {
+            document_id: published or added.astimezone(LOKALE_ZONE).date()
+            for document_id, (added, published) in self._store.document_dates(
+                {
+                    s.document_id
+                    for v in values
+                    for s in v.sources
+                    if s.source == "document" and s.document_id is not None
+                }
+            ).items()
+        }
 
         def day(source: SnapshotSource) -> date | None:
             if source.source == "esef":
                 return esef.get(source.origin)
+            if source.source == "document":
+                return None if source.document_id is None else documents.get(source.document_id)
             if source.source != "sec":
                 return None
             if source.origin not in filed:

@@ -58,7 +58,7 @@ open_toegang
 stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
-eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,ttm-zonder-documentbewijs,overige-nietkas-zonder-documentbewijs,ev-brug-en-multiples-op-opening,rentevoeten-en-nettoschuld,peildatum-uitkeringsrendement-en-index,aanbeveling-op-doel marktbegrippen
+eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,ttm-zonder-documentbewijs,overige-nietkas-zonder-documentbewijs,ev-brug-en-multiples-op-opening,rentevoeten-en-nettoschuld,peildatum-uitkeringsrendement-en-index,aanbeveling-op-doel,34-prompts-snoeien marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop,aanbeveling-op-doel                             actualiteit
@@ -925,9 +925,10 @@ with runtime.dossier() as dossier:
     assert dossier.analytics.herhaal(run.id) == ()
     assert dossier.evidence.snapshot(security.company_id, oud_id) == oud
 Path("/tmp/kasbrug.pdf").write_bytes(rapport_pdf(runtime.dossier, effect, run.id))
-# Ontbrekende historische onderbouwing verbergt geen scenariopunten op H.
+# Ontbrekende historische onderbouwing verbergt geen scenariopunten op H. Een expliciet lege
+# kasbasis blijft staan; weggelaten zou AIMM haar uit het snapshot vullen (spec 34).
 onbewezen = copy.deepcopy(aannames)
-onbewezen.pop("historische_kasbasis")
+onbewezen["historische_kasbasis"] = {}
 zonder = use_cases.analyse_run(runtime.dossier, onbewezen, effect_id=effect,
                              snapshot_id=snapshot.id).run
 assert not zonder.uitvoer["kasbrugtoets"]["rijen"]

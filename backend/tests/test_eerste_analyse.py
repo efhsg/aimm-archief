@@ -1,5 +1,7 @@
 """Echte analysevalidatie achter de testprovider, inclusief herstel en transactiegrens."""
 
+import json
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
@@ -20,6 +22,7 @@ from test_marktinvoer import PROFIEL, aannames
 from test_marktinvoer import snapshot as markt_snapshot
 
 from aimm.analytics.basislijn import JAARVELDEN
+from aimm.analytics.rapportinvoer import INDEXLABEL
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, RunMade
 from aimm.analytics.runs import Runs, RunStore, json_tekst, lees_document
 from aimm.application import eerste_analyse
@@ -30,6 +33,7 @@ from aimm.application.eerste_analyse_contracts import (
     EersteAnalyseStap,
     Kasbrugreden,
 )
+from aimm.application.prompts import prompt
 from aimm.application.rapport_schema import schema8
 from aimm.application.use_cases import Dossier, snapshot_invoer
 from aimm.evidence.api import Evidence
@@ -65,6 +69,24 @@ ALTERNATIEFBRON = (
     "STOXX Europe 600, impliciet rendement 7,8%; runsnapshot, impliciet_indexrendement, "
     "bronnotitie impliciet_indexrendement.txt, passage 1, rendement vóór kosten en belasting."
 )
+
+
+def weigeringen(vraag: str) -> str:
+    """De weigeringen uit de JSON die de herstelbeurt na `prompts/herstel.md` toevoegt."""
+    return str(json.loads(vraag.rsplit("\n", 1)[1])["weigeringen"])
+
+
+HERSTEL = prompt("herstel").tekst
+
+
+def eigen(aannames: Document) -> Document:
+    """De aannames zonder de rapportinvoer die AIMM uit het snapshot vulde (spec 34); die
+    draagt `snapshotwaarden` en heeft een eigen test."""
+    return {
+        k: v
+        for k, v in aannames.items()
+        if k not in ("alternatieven", "historische_kasbasis") or "snapshotwaarden" not in str(v)
+    }
 
 
 def invoer() -> Document:
@@ -355,7 +377,7 @@ def test_een_run_of_laatste_weigering_zonder_run(weigeringen: int) -> None:
     for scenario in cast(list[Document], verwacht["scenarios"]):
         for jaar in cast(list[Document], cast(Document, scenario["waarde"])["jaren"]):
             jaar["dividendvloer"] = cast(Document, jaar["dividendvloer"])["waarde"]
-    assert run.aannames == verwacht
+    assert eigen(run.aannames) == verwacht
     assert env.opdracht.cli_versie == "test-cli" and env.opdracht.model == "testmodel"
     if weigeringen:
         assert all("opening.cash" in v and "opening.omzet" in v for v in env.vragen[1:])
@@ -382,14 +404,10 @@ def test_gerichte_herstelbeurten_bouwen_voort_op_samengestelde_basis(laatste_pay
     assert len(env.vragen) == 3
     assert env.opdracht is not None
     assert "opening.cash" in env.vragen[1]
-    assert (
-        "scenarios[basis].jaren[1].payout moet tussen 0 en 1 liggen"
-        in env.vragen[2].rsplit("Alle weigeringen van deze poging:\n", 1)[1]
+    assert "scenarios[basis].jaren[1].payout moet tussen 0 en 1 liggen" in weigeringen(
+        env.vragen[2]
     )
-    assert all(
-        "alleen wijzigingen_json" in v.rsplit("Alle weigeringen van deze poging:\n", 1)[1]
-        for v in env.vragen[1:]
-    )
+    assert all(HERSTEL in v for v in env.vragen[1:])
     assert [call.args[0]["required"] for call in env.schrijver.read_json.call_args_list] == [
         ["aannames_json"],
         ["wijzigingen_json"],
@@ -402,7 +420,9 @@ def test_gerichte_herstelbeurten_bouwen_voort_op_samengestelde_basis(laatste_pay
         return
     assert env.opdracht.status == "gereed" and len(env.runs) == 1
     verwacht = eerste_analyse._aannames(geldig, P.isoformat())
-    assert env.runs[0].aannames == verwacht  # Alle overige jaarwaarden en bronredenen behouden.
+    assert (
+        eigen(env.runs[0].aannames) == verwacht
+    )  # Alle overige jaarwaarden en bronredenen behouden.
     assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
 
 
@@ -423,7 +443,7 @@ def test_null_jaarpad_krijgt_een_gerichte_providerherstelbeurt() -> None:
     assert len(env.vragen) == 2 and len(env.runs) == 1
     assert "scenarios[basis].jaren heeft een ongeldige waarde: None" in env.vragen[1]
     assert env.schrijver.read_json.call_args_list[1].args[0]["required"] == ["wijzigingen_json"]
-    assert env.runs[0].aannames == eerste_analyse._aannames(geldig, P.isoformat())
+    assert eigen(env.runs[0].aannames) == eerste_analyse._aannames(geldig, P.isoformat())
     assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
 
 
@@ -436,7 +456,7 @@ def test_h_van_de_agent_wijkt_voor_de_horizon_van_de_opdracht() -> None:
     env.uitvoer = [{"aannames_json": json_tekst(data, behoud_schaal=True)}]
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "gereed", env.opdracht
-    assert "H is 5 jaar" in env.vragen[0]
+    assert json.loads(env.vragen[0].rsplit("\n", 1)[1])["horizon"] == 5
     assert cast(Document, env.runs[-1].opgeloste_invoer["waarden"])["h"] == 5
 
 
@@ -451,7 +471,7 @@ def test_onbruikbare_modelzone_gaat_naar_bestaande_herstelbeurt(hersteld: bool) 
     env.voer_uit()
     assert len(env.vragen) == (2 if hersteld else 3)
     assert "Modelzone" in env.vragen[1] and "buffertekort" in env.vragen[1]
-    assert "alleen wijzigingen_json" in env.vragen[1]
+    assert HERSTEL in env.vragen[1]
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     assert env.opdracht.run_id == env.runs[-1].id
     zone = cast(Document, env.runs[-1].uitvoer["modelzone"])
@@ -485,7 +505,7 @@ def test_ontbrekend_basisscenario_aanvullen_met_een_rolpad() -> None:
     assert len(env.vragen) == 2
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     assert len(env.runs) == 1 and env.opdracht.run_id == env.runs[0].id
-    assert env.runs[0].aannames == eerste_analyse._aannames(geldig, P.isoformat())
+    assert eigen(env.runs[0].aannames) == eerste_analyse._aannames(geldig, P.isoformat())
     assert fout["scenarios"] == scenarios[:-1]  # Ook de providerbasis blijft intact.
     assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
 
@@ -515,7 +535,7 @@ def test_ontbrekend_vijfde_jaar_aanvullen_met_een_veldpad(onbekend_pad: bool) ->
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     assert len(env.runs) == 1
     verwacht = eerste_analyse._aannames(geldig, P.isoformat())
-    assert env.runs[0].aannames == verwacht
+    assert eigen(env.runs[0].aannames) == verwacht
     # De providerinvoer en haar eenheden zijn ook na validatie niet gemuteerd.
     assert jaren == eerste_vier and len(jaren) == 4
     assert env.dossier.analytics.herhaal(env.runs[0].id) == ()
@@ -556,9 +576,7 @@ def test_zonder_leesbare_basis_blijft_het_volledige_bestand_nodig(onleesbaar: st
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     assert len(env.vragen) == 3 and len(env.runs) == 1
-    herstel = env.vragen[1].rsplit("Alle weigeringen van deze poging:\n", 1)[1]
-    assert "volledige verbeterde aannamebestand" in herstel
-    assert "alleen wijzigingen_json" not in herstel
+    assert HERSTEL in env.vragen[1] and weigeringen(env.vragen[1])
     assert env.schrijver.read_json.call_args_list[1].args[0]["required"] == ["aannames_json"]
 
 
@@ -654,7 +672,7 @@ def test_prompt_toont_gemotiveerd_interval_vanaf_eerste_poging() -> None:
     }
     env.uitvoer = [data]
     env.voer_uit()
-    context = lees_document(env.vragen[0].split("\n", 1)[1])
+    context = lees_document(env.vragen[0].rsplit("\n", 1)[1])
     vorm = cast(Document, context["aannamevorm"])
     assert "k_e_zoekinterval" in cast(list[str], vorm["required"])
     interval = cast(Document, cast(Document, vorm["properties"])["k_e_zoekinterval"])
@@ -806,8 +824,7 @@ def test_nulopening_laat_rentevoet_op_boekjaar_en_eigen_waarde_staan(
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     assert len(env.vragen) == len(env.runs) == 1
     prompt = env.vragen[0]
-    assert "los van je runopening" in prompt
-    context = lees_document(prompt.split("\n", 1)[1])
+    context = lees_document(prompt.rsplit("\n", 1)[1])
     voorbeeld = cast(Document, cast(Document, context["basislijn"])[renteveld])
     assert Decimal(str(voorbeeld["waarde"])) > 0
     run = env.runs[0]
@@ -900,7 +917,7 @@ def test_basislijn_van_eerste_analyse_naar_nieuwer_snapshot() -> None:
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     assert len(env.vragen) == len(env.runs) == 1
-    context = lees_document(env.vragen[0].split("\n", 1)[1])
+    context = lees_document(env.vragen[0].rsplit("\n", 1)[1])
     basis = cast(Document, context["basislijn"])
     assert (
         cast(Document, basis["schuldrentevoet"])["regel"]
@@ -1160,9 +1177,8 @@ def ahold_rapportproef() -> tuple[Omgeving, Document]:
 
 def _controleer_rapportopdracht(vraag: str) -> None:
     # De provider krijgt de opdracht én de vorm van de echte Analytics-lezers.
-    assert all(woord in vraag for woord in ("koopwaardering", "kasbrug", "aandeelhoudersrendement"))
-    assert "10%" in vraag and "€ 4,79 mrd" in vraag and "ongeronde betaald_dividend" in vraag
-    context = lees_document(vraag.split("\n", 1)[1])
+    assert vraag.startswith(prompt("aanname").tekst + "\n")
+    context = lees_document(vraag.rsplit("\n", 1)[1])
     vorm = cast(Document, context["aannamevorm"])
     definities = cast(Document, vorm["$defs"])
 
@@ -1318,7 +1334,7 @@ def test_leasegrondslag_herstelt_tot_bruikbare_verkoop_per_scenario() -> None:
     assert "Verkoopwaardering basis niet bruikbaar" in env.vragen[1]
     assert "historie met leaseschuld" in env.vragen[1]
     run = env.runs[-1]
-    context = lees_document(env.vragen[0].split("\n", 1)[1])
+    context = lees_document(env.vragen[0].rsplit("\n", 1)[1])
     band = cast(Document, cast(Document, context["historische_waardering"])["ev_band"])
     opgeslagen = cast(Document, cast(Document, run.uitvoer["historie"])["ev_band"])
     assert [Decimal(str(band[k])) for k in ("laag", "hoog")] == [
@@ -1344,8 +1360,7 @@ def kasbrug5045() -> tuple[Omgeving, Document]:
 
 
 def kasbrugfeedback(vraag: str) -> Document:
-    tekst = vraag.rsplit("Berekende kasbrug voor herstel:\n", 1)[1]
-    return lees_document(tekst.split("\nEinde berekende kasbrug.", 1)[0])
+    return lees_document(weigeringen(vraag).rsplit("Kasbrug groter dan 10%: ", 1)[1])
 
 
 @pytest.mark.parametrize("variant", ["verklaren", "aansluiten", "ontbreekt", "achterhaald"])
@@ -1485,7 +1500,7 @@ def test_replay_4635_met_dividend_en_bufferherstel_tot_rapport(tmp_path: Path) -
     assert len(env.vragen) == 3 and len(env.runs) == 2
     assert "totaaldividend=881000000000000000" in env.vragen[1]
     assert "buffertekort" in env.vragen[2]
-    assert env.runs[0].aannames == eerste_analyse._aannames(verbeterd, P.isoformat())
+    assert eigen(env.runs[0].aannames) == eerste_analyse._aannames(verbeterd, P.isoformat())
     run = env.runs[-1]
     assert env.opdracht.run_id == run.id
     zone = cast(Document, run.uitvoer["modelzone"])
@@ -1595,3 +1610,46 @@ def test_geldig_financieringstekort_blijft_zichtbaar() -> None:
     opgeslagen = cast(list[Document], env.runs[0].aannames["scenarios"])[0]
     jaar = cast(list[Document], cast(Document, opgeslagen["waarde"])["jaren"])[0]
     assert jaar["dividendvloer"] == {"waarde": "7", "reden": "Expliciet uitkeringsbeleid."}
+
+
+def test_kern_vult_rapportinvoer_tot_in_het_rapport() -> None:
+    """Spec 34: de agent laat dividend, kasbasis en alternatieven weg; AIMM vult ze uit het
+    snapshot en het rapport noemt hun snapshotwaarden, niet het aannamebestand."""
+    env, data = rapportproef(alleen_netto=False)
+    tag = "R1 ifrs-full:PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities 2025"
+    env.snapshot = replace(
+        env.snapshot,
+        values=tuple(
+            replace(v, sources=tuple(replace(s, source_path=tag) for s in v.sources))
+            if v.concept == "leasebetalingen"
+            else v
+            for v in env.snapshot.values
+        ),
+    )
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    for veld in ("uitkeringen", "historische_kasbasis", "alternatieven"):
+        data.pop(veld)
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed", env.opdracht
+    run = env.runs[-1]
+    assert {"uitkeringen", "historische_kasbasis", "alternatieven"} <= set(run.aannames)
+    kasbrug = cast(Document, run.uitvoer["kasbrugtoets"])
+    assert (kasbrug["status"], kasbrug["boekjaar"]) == ("aansluitend", "2025")
+    dividend = cast(Document, cast(Document, run.uitvoer["uitkeringsrendement"])["dividend"])
+    assert dividend["status"] == "bruikbaar" and dividend["peildatum"] == "2026-03-01"
+    rapport = schema8(replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None))
+    bronnen = {rij["id"]: rij for rij in rapport["sources7"]}
+    payout = rapport["cover"]["payout"]
+    assert payout["source_refs"]
+    # De beurswaarde (P0 maal aandelen) blijft haar eigen regel; het dividend is een
+    # snapshotwaarde.
+    assert {bronnen[n]["kind"] for n in payout["source_refs"]} <= {"snapshot", "analist"}
+    assert any(bronnen[n]["kind"] == "snapshot" for n in payout["source_refs"])
+    definitie = rapport["company_page"]["cash_bridge"]["definition"]
+    nummers = [int(n) for n in re.findall(r"\[(\d+)\]", definitie)]
+    assert nummers and all(bronnen[n]["kind"] == "snapshot" for n in nummers)
+    assert INDEXLABEL in str(rapport)
+    analist = " ".join(str(r["title"]) for r in bronnen.values() if r["kind"] == "analist")
+    assert not any(w in analist for w in ("betaald_dividend", "leasebetalingen", "index"))

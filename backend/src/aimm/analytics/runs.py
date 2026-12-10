@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from aimm.analytics._run_input import (
     NORMEN,
+    _los_ev_posten_op,
     _verwijder_kasbasis,
     is_verwijzing,
     json_tekst,
@@ -22,8 +23,9 @@ from aimm.analytics._run_input import (
     veldpad,
 )
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
-from aimm.analytics.basislijn import JAARVELDEN, basislijn, ttm_kolom
+from aimm.analytics.basislijn import JAARVELDEN, basislijn, openingsdatum, ttm_kolom
 from aimm.analytics.projection import controle
+from aimm.analytics.rapportinvoer import aanvulling, van_ouder
 from aimm.analytics.run_contracts import (
     Beslisprofiel,
     Document,
@@ -42,6 +44,7 @@ __all__ = (
     "RunStore",
     "Runs",
     "basislijn",
+    "ev_posten_ontbreken",
     "invoerverschillen",
     "json_tekst",
     "json_waarde",
@@ -257,6 +260,11 @@ def _uitvoerverschillen(oud: Json, nieuw: Json, pad: str = "") -> Iterator[Versc
         yield Verschil(pad, oud, nieuw)
 
 
+def ev_posten_ontbreken(snapshot: SnapshotInvoer) -> list[str]:
+    """De EV-posten die het snapshot voor een EV/EBITDA-verkoop niet draagt (spec 34)."""
+    return _los_ev_posten_op({}, snapshot, openingsdatum(snapshot), {})
+
+
 class Runs:
     def __init__(self, store: RunStore) -> None:
         self._store = store
@@ -286,6 +294,11 @@ class Runs:
     ) -> RunMade:
         if ouder is not None and ouder.effect_id != effect_id:
             raise ValueError("Een variant hoort bij het effect van de ouderrun")
+        if ouder is None:
+            # Spec 34: de aanvulling uit het snapshot telt mee in de identiteit van de run.
+            aannames = {**aannames, **aanvulling(aannames, snapshot)}
+        else:
+            aannames = {**aannames, **van_ouder(ouder.aannames, aannames)}
         invoer, opgelost = los_op(aannames, snapshot, self.profiel() if ouder is None else ouder)
         normen = alle_normen(_waarden(opgelost))
         identiteit: Document = {"aannames": aannames, "normen": normen}

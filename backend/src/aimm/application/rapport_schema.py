@@ -554,6 +554,25 @@ def p0_waarde(run: Run, snapshot: Snapshot) -> SnapshotValue | None:
     raise ValueError(f"herkomst.p0 verwijst naar {verwezen} buiten het runsnapshot")
 
 
+def _invoerbronnen(ctx: _Context, invoer: Document, bron: Json) -> list[int]:
+    """De bronnen van een rapportinvoer: de snapshotwaarden waarnaar een door AIMM gevuld
+    veld verwijst (spec 34), anders de analistinvoer van `bron`."""
+    verwijzingen = invoer.get("snapshotwaarden")
+    if not isinstance(verwijzingen, list):
+        return ctx.bronnen.analist(bron)
+    nummers: list[int] = []
+    for verwijzing in verwijzingen:
+        verwezen = _object(verwijzing, "snapshotwaarden[]")
+        for waarde in ctx.invoer.snapshot.values:
+            if waarde.concept == verwezen.get("snapshot") and (
+                str(waarde.on_date) == verwezen.get("datum")
+                if "datum" in verwezen
+                else waarde.period is not None and waarde.period.label == verwezen.get("periode")
+            ):
+                nummers += ctx.bronnen.snapshotwaarde(waarde)
+    return sorted(set(nummers))
+
+
 def _p0_bronnen(ctx: _Context) -> list[int]:
     """De bron van P0 volgens de vastgelegde herkomst: de snapshotwaarde waarnaar de run
     verwijst, anders de analistinvoer, ook als een slotkoers toevallig hetzelfde bedrag heeft."""
@@ -627,7 +646,7 @@ def _uitkering(ctx: _Context) -> Data:
     for veld in ("dividend", "inkoop", "uitgifte", "beurswaarde"):
         onderdeel = gegevens.get(veld)
         if isinstance(onderdeel, dict):
-            refs += ctx.bronnen.analist(onderdeel.get("bron"))
+            refs += _invoerbronnen(ctx, onderdeel, onderdeel.get("bron"))
     dividendbron = _object(gegevens.get("dividend"), "dividend")
     betaald = _betaald_dividend(ctx)
     refs += betaald["source_refs"]
@@ -2200,9 +2219,18 @@ def _kasbrugtoets(ctx: _Context) -> Data:
     ):
         if toets.get(sleutel) is not None:
             extra.append(naam + " " + bedrag(toets[sleutel]))
+    aanvullend = _object(ctx.invoer.run.opgeloste_invoer.get("aanvullend", {}), "aanvullend")
+    kasbasis = aanvullend.get("historische_kasbasis")
+    jaarbasis = kasbasis.get(str(toets.get("boekjaar"))) if isinstance(kasbasis, dict) else None
+    # Een door AIMM gevulde kasbasis (spec 34) noemt de snapshotwaarde van haar classificatie.
+    basisrefs = (
+        _invoerbronnen(ctx, jaarbasis, None)
+        if isinstance(jaarbasis, dict) and "snapshotwaarden" in jaarbasis
+        else []
+    )
     return {
         "title": {"label": "F/M", "text": "Kasbrugtoets"},
-        "definition": _kasdefinitie(toets),
+        "definition": _kasdefinitie(toets) + "".join(f" [{n}]" for n in basisrefs),
         "period": f"{schaal} {ctx.valuta} · {toets.get('boekjaar', 'boekjaar')} "
         "/ Basis J1 / verschil",
         "rows": [],
@@ -2386,7 +2414,11 @@ def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
     for rij in alternatiefrijen if isinstance(alternatiefrijen, list) else []:
         gegevens = _object(rij, "alternatieven.rijen[]")
         label = str(gegevens.get("label") or gegevens.get("name") or gegevens.get("role") or "")
-        refs = ctx.bronnen.analist(gegevens.get("source_refs"), volledig=True)
+        refs = (
+            _invoerbronnen(ctx, gegevens, None)
+            if "snapshotwaarden" in gegevens
+            else ctx.bronnen.analist(gegevens.get("source_refs"), volledig=True)
+        )
         basis = " ".join(f"[{n}]" for n in refs)
         if gegevens.get("status") != "bruikbaar":
             rijen.append(

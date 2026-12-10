@@ -3664,3 +3664,23 @@ button.link-quiet:hover {
     content: "AIMM ";
   }
 }
+
+/* Beheer → Prompts: kop en titelregel in de summary (met pijltje); op smal scherm zakt de
+   titelregel onder de kop. */
+.prompt > summary h3 {
+  display: inline;
+  margin: 0 var(--s3) 0 0;
+  font-size: var(--fs-3);
+}
+
+.prompt > summary > span {
+  display: inline-block;
+}
+
+.prompt-text h4 {
+  margin: var(--s4) 0 var(--s2);
+}
+
+.prompt-text p {
+  white-space: pre-line;
+}
