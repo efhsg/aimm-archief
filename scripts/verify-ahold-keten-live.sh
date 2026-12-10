@@ -93,7 +93,7 @@ web             ja  18-analysescherm,analysescherm-ruwe-weergave                
 documentverwijderen ja document-volledig-verwijderen,05-tegenhouderlabels                 -
 documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten,37-bevestiging-waarop-een-begrip-wacht,38-leesversie-documentcijfers,12-documenten-lijst-en-cijfers -
 documentketen2a ja documentketen-2a-gelijkheid-en-keuze,documentketen-2b-vindplaats-en-controle -
-broncontroleopdracht nee 02-broncontrole-opdracht -
+broncontroleopdracht nee 02-broncontrole-opdracht verkoop
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
@@ -2590,8 +2590,8 @@ Documenten van Ahold (mislukte cijferrun, Proef documentketen 2a.txt): $origin/a
 stap_broncontroleopdracht() {
 begin "Broncontrole-opdracht: eerste bronpost omzet met één bron nalezen in een extra document"
 # Ahold met de boekjaaromzet uit het snapshot. Heeft die al twee bronnen, dan zet de proef haar
-# klaar: de EODHD-jaarwaarde wijkt 1 mln af (binnen 0,5%), zodat alleen ESEF haar draagt; aan
-# het eind van de stap staat EODHD terug. Een vaste lezer leest een synthetisch jaarverslag via
+# klaar: de EODHD-jaarwaarde wijkt 2% af (buiten 0,5%), zodat alleen ESEF haar draagt; aan
+# het eind van de stap, of bij een fout, staat EODHD terug. Een vaste lezer leest een synthetisch jaarverslag via
 # de use-case achter de knop; daarna een nieuwe analyse. Proef B laat de knop voor Erwin staan.
 cat >"$scratch/broncontrole-opdracht.py" <<'PYTHON'
 import json, os, sys, time, urllib.parse, urllib.request
@@ -2624,9 +2624,16 @@ def jaaromzet(snapshot_id):
     return snapshot, max(jaren, key=lambda v: v.period.end)
 
 def eerste(run_id):
+    """De eerste bronpost; stopt met status en redenen als de broncontrole er geen heeft."""
     analyse = analysis_read.analyse(runtime.dossier, run_id, effect_id=security_id)
-    posten = analyse.broncontrole["posten"]
-    return analyse, next(p for p in posten if p["afstand"] is not None)
+    controle = analyse.broncontrole or {}
+    post = next((p for p in controle.get("posten", []) if p["afstand"] is not None), None)
+    print("BRONCONTROLE", run_id, controle.get("status"), "· eerste post",
+          None if post is None else f'{post["post"]} {post["zekerheid"]}', flush=True)
+    if controle.get("status") != "bruikbaar" or post is None:
+        raise SystemExit(f"Geen eerste bronpost: broncontrole {controle.get('status')}, "
+                         f"redenen {controle.get('redenen')}")
+    return analyse, post
 
 if modus == "omzet":
     _, omzet = jaaromzet(UUID(sys.argv[3]))
@@ -2748,9 +2755,11 @@ EOF_OMZET
 verschuiving=
 eodhd_terug() {
     [ -n "$verschuiving" ] || return 0
-    dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh \
+    teruggezet=$(dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh \
         "UPDATE evidence.financial_observations SET value = value - $verschuiving
-         WHERE value = $omzetwaarde + $verschuiving AND $(omzetrijen fundamentals)" >>"$log" 2>&1
+         WHERE value = $omzetwaarde + $verschuiving AND $(omzetrijen fundamentals)" 2>&1) ||
+        teruggezet="mislukt: $teruggezet"
+    say "EODHD-omzet teruggezet ($verschuiving eraf): $teruggezet"
     verschuiving=
 }
 if [ "${omzetbronnen:-0}" -ge 2 ]; then
@@ -2764,12 +2773,28 @@ if [ "${omzetbronnen:-0}" -ge 2 ]; then
     must opdracht_py omzet "$security_id" "$bronsnapshot"
     expect "BRONNEN 1 esef"
 fi
-python3 - "$aannames" "$omzetlabel" <<'PY' >"$scratch/broncontrole-opdracht.json"
+# De EV/EBITDA-variant van de keten (maak_verkoopvariant ev) met de omzet als verwijzing naar het
+# boekjaar. Met de basisaannames en met die variant is de broncontrole op deze data
+# 'geblokkeerd': in 'negatief' zakt de kas in jaar 2-4 onder de buffer van 2,5 mld (buffertekort),
+# zodat geen post een afstand heeft. Een lagere buffer geeft een financieringstekort, omdat de kas
+# zelf opraakt. De kleinste aanpassing die de broncontrole bruikbaar maakt: in 'negatief' 1 mld
+# extra nieuwe schuld per jaar vanaf jaar 2. Op de Ahold-data is omzet dan de eerste bronpost.
+{ tr -d '\n' <"$aannames"; printf '\n'; } | maak_verkoopvariant ev >"$scratch/broncontrole-ev.json"
+python3 - "$scratch/broncontrole-ev.json" "$omzetlabel" <<'PY' >"$scratch/broncontrole-opdracht.json"
 import json, sys
+from decimal import Decimal
 with open(sys.argv[1]) as bestand:
-    aannames = json.load(bestand)
+    aannames = json.load(bestand, parse_float=Decimal)
 aannames["opening"]["omzet"] = {"snapshot": "netto_omzet", "periode": sys.argv[2]}
-print(json.dumps(aannames))
+(negatief,) = [s for s in aannames["scenarios"] if s["rol"] == "negatief"]
+for jaar in negatief["jaren"][1:]:
+    schuld = jaar["nieuwe_schuld"]
+    waarde = schuld["waarde"] if isinstance(schuld, dict) else schuld
+    jaar["nieuwe_schuld"] = {
+        "waarde": str(Decimal(str(waarde)) + 1_000_000_000),
+        "reden": "Proef broncontrole-opdracht: 1 mld extra schuld houdt negatief boven de buffer.",
+    }
+print(json.dumps(aannames, default=str))
 PY
 must analyse_stdin "$scratch/broncontrole-opdracht.json" run --effect "$security_id" --snapshot "$bronsnapshot"
 bron_run=$(awk '/^Run / {print $2}' "$out")
