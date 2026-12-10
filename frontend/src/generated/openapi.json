@@ -8370,6 +8370,10 @@
               }
             ],
             "title": "Finished At"
+          },
+          "has_text": {
+            "type": "boolean",
+            "title": "Has Text"
           }
         },
         "type": "object",
@@ -8381,10 +8385,11 @@
           "empty_count",
           "reason",
           "started_at",
-          "finished_at"
+          "finished_at",
+          "has_text"
         ],
         "title": "ExtractionResponse",
-        "description": "De laatste tekstextractie, zonder tekst. `item_count` telt fysieke PDF-pagina's of\ntekstpassages, `empty_count` daarvan die zonder tekst; beide leeg tijdens `bezig` en\nbij `mislukt`."
+        "description": "De laatste tekstextractie, zonder tekst. Status, reden, start en einde zijn van de\nlaatste poging; uitlezer, versie, `item_count` (fysieke PDF-pagina's of tekstpassages) en\n`empty_count` (daarvan die zonder tekst) van de laatste geslaagde ronde, ook tijdens\n`bezig` en na `mislukt`; leeg als er nooit een slaagde. `has_text`: die ronde vond tekst\ndie de leesweergave toont."
       },
       "FigureCellResponse": {
         "properties": {

@@ -414,9 +414,11 @@ class DatasetContentResponse(BaseModel):
 
 
 class ExtractionResponse(BaseModel):
-    """De laatste tekstextractie, zonder tekst. `item_count` telt fysieke PDF-pagina's of
-    tekstpassages, `empty_count` daarvan die zonder tekst; beide leeg tijdens `bezig` en
-    bij `mislukt`."""
+    """De laatste tekstextractie, zonder tekst. Status, reden, start en einde zijn van de
+    laatste poging; uitlezer, versie, `item_count` (fysieke PDF-pagina's of tekstpassages) en
+    `empty_count` (daarvan die zonder tekst) van de laatste geslaagde ronde, ook tijdens
+    `bezig` en na `mislukt`; leeg als er nooit een slaagde. `has_text`: die ronde vond tekst
+    die de leesweergave toont."""
 
     status: ExtractionStatus
     extractor: str | None
@@ -426,6 +428,7 @@ class ExtractionResponse(BaseModel):
     reason: str | None
     started_at: datetime
     finished_at: datetime | None
+    has_text: bool
 
 
 class FigureRejectionResponse(BaseModel):

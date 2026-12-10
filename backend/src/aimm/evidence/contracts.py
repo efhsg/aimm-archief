@@ -624,9 +624,11 @@ EXTRACTION_REASON_MAX_LENGTH = 200
 class DocumentExtraction:
     """De laatste extractie van een document, zonder tekst.
 
-    `item_count` telt de fysieke pagina's van een PDF of de passages van een tekstbestand,
-    `empty_count` daarvan die zonder tekst. `run_id` hoort bij de laatste start: alleen die
-    run legt zijn uitkomst vast.
+    `run_id`, `status`, `reason`, `started_at` en `finished_at` horen bij de laatste poging:
+    alleen die run legt zijn uitkomst vast. Uitlezer, versie, `item_count` (de fysieke
+    pagina's van een PDF of de passages van een tekstbestand), `empty_count` (daarvan die
+    zonder tekst) en de passages zijn van de laatste geslaagde ronde `text_run_id`; een
+    lopende of mislukte poging laat ze staan. `has_text`: die ronde vond tekst.
     """
 
     document_id: UUID
@@ -639,6 +641,8 @@ class DocumentExtraction:
     reason: str | None
     started_at: datetime
     finished_at: datetime | None
+    text_run_id: UUID | None = None
+    has_text: bool = False
 
 
 @dataclass(frozen=True, slots=True)

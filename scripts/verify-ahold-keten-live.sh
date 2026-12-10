@@ -92,6 +92,7 @@ usdadvies ja 19-beslissen,aanbeveling-opdracht usd
 web             ja  18-analysescherm,analysescherm-ruwe-weergave                           usd
 documentverwijderen ja document-volledig-verwijderen,05-tegenhouderlabels                 -
 documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten,37-bevestiging-waarop-een-begrip-wacht,38-leesversie-documentcijfers,12-documenten-lijst-en-cijfers -
+documentketen2a ja documentketen-2a-gelijkheid-en-keuze                                    -
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
@@ -2380,6 +2381,139 @@ db_sql "SELECT 'ACHTERGEBLEVEN ' || ((SELECT count(*) FROM evidence.manual_obser
             WHERE id = '$weg_keuze') + (SELECT count(*) FROM evidence.documents WHERE id = '$weg'))"
 expect "ACHTERGEBLEVEN 0"
 run_urls="${run_urls}Dossier met Proef verwijderen B (Documenten): $origin/aandelen/$security_id#documenten
+"
+}
+
+stap_documentketen2a() {
+begin "Documentketen 2a: verschoven regel houdt keuze, mislukte ronde houdt tekst"
+# Synthetisch jaarverslag met een afwijkende netto-omzet. Een handmatige waarde (1.000 mln) en
+# de figure-run van een vaste lezer (1.234 mln) staan tegenover ESEF; de keuze valt op de
+# figure-waarde. Opnieuw uitlezen zet één passage vooraan; dezelfde figure-run vindt de regel
+# één passage verder. Zoals stap 3 straks leest die run onder een nieuwe leesversie (+1, alleen
+# in dit proces), zodat de gekozen waarde opnieuw wordt gevraagd. Draait na `documententaak`,
+# omdat die alle runs op de huidige leesversie toetst.
+cat >"$scratch/documentketen2a.py" <<'PYTHON'
+import json, os, sys, time, urllib.error, urllib.parse, urllib.request
+from dataclasses import replace
+from datetime import UTC, datetime
+from uuid import UUID
+
+import aimm.evidence.api as evidence_api
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.evidence.api import DocumentReader
+from aimm.evidence.contracts import (
+    ChoiceInput, ExtractedText, FigureProposal, FigureReading, ObservationInput,
+)
+
+security_id = UUID(sys.argv[1])
+base = "http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1]
+def request(path, raw=None, ctype="application/json"):
+    headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+    if raw is not None:
+        headers["Content-Type"] = ctype
+    req = urllib.request.Request(base + path, data=raw, headers=headers)
+    with urllib.request.urlopen(req, timeout=60) as answer:
+        return json.loads(answer.read())
+bevestiging = request("/confirmation")
+jaar = max((r for r in bevestiging["rows"] if r["concept"] == "netto_omzet" and r["period"]
+            and r["period"]["kind"] == "boekjaar" and any(v["source"] == "esef" for v in r["values"])),
+           key=lambda r: r["period"]["end"])["period_label"]
+tekst = (f"Koninklijke Ahold Delhaize N.V., jaarverslag, synthetisch (documentketen 2a).\n\n"
+         f"€ million            {jaar}\nNet sales           1,234\n")
+query = urllib.parse.urlencode({"filename": "Proef documentketen 2a.txt", "source_type": "presentatie"})
+document = request("/documents?" + query, raw=tekst.encode(), ctype="text/plain")
+document_id = UUID(document["id"])
+for _ in range(60):  # de tekst wordt op de achtergrond uitgelezen
+    gelezen = next(d for d in request("/documents") if d["id"] == document["id"])
+    if (gelezen.get("extraction") or {}).get("status") == "gereed":
+        break
+    time.sleep(1)
+else:
+    raise SystemExit("uitlezen niet gereed")
+
+class VasteTekst(DocumentReader):
+    def __init__(self, result):
+        self.result = result
+    def extract(self, document, storage_ref):
+        return self.result
+
+class VasteLezer:
+    provider = "claude"
+    def __init__(self, position):
+        self.position = position
+    def read(self, request):
+        assert "netto_omzet" in {q.concept for q in request.questions}, request.questions
+        return FigureReading("vast", "vaste lezer", (FigureProposal(
+            "netto_omzet", jaar, self.position, "Net sales", jaar, "1,234", 1_000_000, "EUR"),),
+            ("agent_message",))
+
+runtime = Runtime(load_settings())
+now = lambda: datetime.now(UTC)
+def figure_run(position):
+    run = use_cases.start_figure_run(runtime.evidence, security_id, document_id, "claude", now())
+    done = use_cases.run_figure_run(runtime.securities, runtime.evidence, VasteLezer(position),
+        security_id, document_id, run.id, now, recovery=runtime.figure_run_recovery)
+    assert done is not None and done.status == "gereed", done
+def uitlezen(result):
+    started = use_cases.start_extraction(runtime.evidence, security_id, document_id, now())
+    return use_cases.run_extraction(runtime.evidence, VasteTekst(result), security_id,
+        document_id, started.run_id, now)
+def automatisch():
+    company_id = use_cases.get_security(runtime.securities, security_id).company_id
+    with runtime.evidence() as evidence:
+        return [o for o in evidence.manual_observations(company_id)
+                if o.document_id == document_id and o.figure is not None]
+def extractie():
+    with runtime.evidence() as evidence:
+        found = next(d for d in evidence.documents(security_id) if d.id == document_id)
+        teksten = [evidence.passage(security_id, document_id, p).text
+                   for p in range(1, found.extraction.item_count + 1)]
+    return found.extraction, teksten
+
+use_cases.record_observation(runtime.securities, runtime.evidence, security_id,
+    ObservationInput("netto_omzet", jaar, "1000000000", "EUR", document_id, 1, "proef 2a"), now(),
+    marktbegrip_lock=runtime.marktbegrip_lock)
+use_cases.set_document_source(runtime.evidence, security_id, document_id, "jaarverslag", None)
+figure_run(2)
+(eerst,) = automatisch()
+keuze = use_cases.record_choice(runtime.securities, runtime.evidence, security_id,
+    ChoiceInput("netto_omzet", jaar, "document", "proef documentketen 2a", str(eerst.id)), now())
+
+_, passages = extractie()
+uitlezen(ExtractedText("vast", "1", ("Extra passage vooraan (documentketen 2a).", *passages)))
+evidence_api.FIGURE_READ_VERSION += 1
+figure_run(3)
+(daarna,) = [o for o in automatisch() if o.withdrawn_at is None]
+assert daarna.id == eerst.id, (daarna.id, eerst.id)
+made = use_cases.make_snapshot(runtime.securities, runtime.evidence, security_id, None, now())
+(waarde,) = [v for v in made.snapshot.values if v.concept == "netto_omzet"
+             and v.period is not None and v.period.label == jaar]
+assert waarde.choice_id == keuze.id, (waarde.choice_id, keuze.id)
+bronnen = [s for s in waarde.sources if s.source == "document" and s.origin == str(eerst.id)]
+assert len(bronnen) == 1, waarde.sources
+assert daarna.position == eerst.position + 1, (eerst.position, daarna.position)
+print("KEUZE", keuze.id, "GELIJK · WAARNEMING", eerst.id, "GELIJK · POSITIE",
+      eerst.position, "->", daarna.position, flush=True)
+print("SNAPSHOT", made.snapshot.id, "DOCUMENTBRON", len(bronnen), bronnen[0].source_path, flush=True)
+
+voor, tekst_voor = extractie()
+mislukt = uitlezen(ExtractedText("vast", "2", (), "proef: uitlezen mislukt"))
+na, tekst_na = extractie()
+assert mislukt is not None and mislukt.status == "mislukt", mislukt
+assert (na.item_count, na.extractor, na.extractor_version) == (
+    voor.item_count, voor.extractor, voor.extractor_version), (voor, na)
+assert tekst_na == tekst_voor
+print("MISLUKTE RONDE: AANTAL", na.item_count, "EN", len(tekst_na), "PASSAGES GELIJK", flush=True)
+runtime.dispose()
+PYTHON
+documentketen2a() { dc exec -T api python - "$security_id" <"$scratch/documentketen2a.py"; }
+must documentketen2a
+expect "POSITIE"
+expect "DOCUMENTBRON 1"
+expect "PASSAGES GELIJK"
+run_urls="${run_urls}Bevestiging van Ahold (netto-omzet, keuze uit documentketen 2a): $origin/aandelen/$security_id#bevestiging
 "
 }
 

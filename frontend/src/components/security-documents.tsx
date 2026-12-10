@@ -1200,7 +1200,7 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
                 onCancel={() => setConfirming(null)} />
             )}
           </div>
-          {reader.extraction?.status === "gereed" && (
+          {reader.extraction?.has_text && (
             <DocumentReader key={`${reader.id}-${opened}`}
               securityId={securityId} documentId={reader.id}
               snapshotId={start?.documentId === reader.id ? start.snapshotId : undefined}

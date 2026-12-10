@@ -45,7 +45,7 @@ async function notes(page) {
     media_type: "application/pdf", size_bytes: 1, sha256: "b".repeat(64), added_at: now,
     source_type: "jaarverslag", source_description: null, withdrawn_at: null, origins: [], figures: null,
     periods: [], gevolgen: unused, extraction: { status: "bezig", extractor: "fixture", extractor_version: "1", item_count: null,
-      empty_count: null, reason: null, started_at: now, finished_at: null },
+      empty_count: null, reason: null, started_at: now, finished_at: null, has_text: false },
   };
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -250,7 +250,7 @@ async function rereading(page) {
     source_description: null, withdrawn_at: null, origins: [], gevolgen: unused, figures,
     periods: [{ kind: "boekjaar", label: year, start: `${year}-01-01`, end: `${year}-12-31` }],
     extraction: { status: "gereed", extractor: "fixture", extractor_version: "1", item_count: 2,
-      empty_count: 0, reason: null, started_at: now, finished_at: now },
+      empty_count: 0, reason: null, started_at: now, finished_at: now, has_text: true },
   });
   const first = "88888888-8888-4888-8888-888888888881";
   const second = "88888888-8888-4888-8888-888888888882";

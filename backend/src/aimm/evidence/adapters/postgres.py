@@ -151,8 +151,10 @@ def _is_extraction_status(value: object) -> TypeIs[ExtractionStatus]:
 
 _EXTRACTION_COLUMNS = (
     "x.document_id, x.run_id, x.status, x.extractor, x.extractor_version, x.item_count, "
-    "x.empty_count, x.reason, x.started_at, x.finished_at"
+    "x.empty_count, x.reason, x.started_at, x.finished_at, x.text_run_id"
 )
+# Er staat tekst van een geslaagde ronde: niet alle pagina's of passages zijn leeg (0047).
+_HAS_TEXT = "(x.text_run_id IS NOT NULL AND x.item_count > x.empty_count)"
 # De herkomst per URL als JSON-lijst, oudste eerst.
 _ORIGINS = (
     "(SELECT coalesce(json_agg(json_build_object('requested_url', o.requested_url, "
@@ -200,6 +202,7 @@ def _to_extraction(values: tuple[Any, ...]) -> DocumentExtraction | None:
         reason,
         started_at,
         finished_at,
+        text_run_id,
     ) = values
     if document_id is None:
         return None
@@ -216,6 +219,10 @@ def _to_extraction(values: tuple[Any, ...]) -> DocumentExtraction | None:
         reason=reason,
         started_at=started_at,
         finished_at=finished_at,
+        text_run_id=text_run_id,
+        has_text=text_run_id is not None
+        and item_count is not None
+        and (empty_count or 0) < item_count,
     )
 
 
@@ -261,11 +268,11 @@ def _to_document(row: Row[*tuple[Any, ...]]) -> Document:
         added_at=added_at,
         source_type=source_type,
         source_description=source_description,
-        extraction=_to_extraction(tuple(row[9:19])),
-        withdrawn_at=row[19],
-        charset=row[20],
-        origins=tuple(_to_origin(origin) for origin in row[21]),
-        figures=None if row[22] is None else _to_figure_run(row[22]),
+        extraction=_to_extraction(tuple(row[9:20])),
+        withdrawn_at=row[20],
+        charset=row[21],
+        origins=tuple(_to_origin(origin) for origin in row[22]),
+        figures=None if row[23] is None else _to_figure_run(row[23]),
         validity_currency=row.validity_currency,
     )
 
@@ -412,22 +419,50 @@ def _report_search_params(search: ReportSearch) -> dict[str, Any]:
     }
 
 
+# De vindplaats is die van de laatste levering: de nieuwste herlevering met positie (0047)
+# geeft positie en cellen, anders die van de waarneming zelf.
 _OBSERVATION_COLUMNS = (
     "o.id, o.company_id, o.concept, o.period_kind, o.period_label, o.period_start, "
     "o.period_end, o.value, o.unit, o.currency, o.document_id, "
-    "d.security_id AS document_security_id, d.filename, d.media_type, o.position, o.reason, "
+    "d.security_id AS document_security_id, d.filename, d.media_type, "
+    "coalesce(r.position, o.position) AS position, o.reason, "
     "o.recorded_at, o.disputed_source, o.disputed_origin, o.disputed_path, o.disputed_value, "
     "w.withdrawn_at, w.reason AS withdrawal_reason, o.figure_run_id, o.figure_line, "
-    "o.figure_column, o.figure_shown, o.figure_scale, o.figure_cells, o.validity"
+    "o.figure_column, o.figure_shown, o.figure_scale, "
+    "CASE WHEN r.position IS NULL THEN o.figure_cells ELSE r.cells END AS figure_cells, "
+    "o.validity"
 )
 _OBSERVATIONS = (
     "evidence.manual_observations o JOIN evidence.documents d ON d.id = o.document_id "
-    "LEFT JOIN evidence.observation_withdrawals w ON w.observation_id = o.id"
+    "LEFT JOIN evidence.observation_withdrawals w ON w.observation_id = o.id "
+    "LEFT JOIN LATERAL (SELECT x.position, x.cells FROM evidence.figure_redeliveries x "
+    "JOIN evidence.figure_runs f ON f.id = x.run_id "
+    "WHERE x.observation_id = o.id AND x.position IS NOT NULL "
+    "ORDER BY f.started_at DESC, f.id DESC LIMIT 1) r ON true"
 )
 
 
 def _is_disputable(value: object) -> TypeIs[Literal["esef", "eodhd"]]:
     return value in ("esef", "eodhd")
+
+
+def _cells_json(cells: tuple[FigureEvidenceCell, ...]) -> str | None:
+    """De cellen van een som als JSON-tekst voor een CAST; zonder cellen SQL NULL, geen
+    JSON-null."""
+    if not cells:
+        return None
+    return json.dumps(
+        [
+            {
+                "position": c.position,
+                "line": c.line,
+                "column": c.column,
+                "shown": c.shown,
+                "scale": c.scale,
+            }
+            for c in cells
+        ]
+    )
 
 
 def _to_observation(row: Row[*tuple[Any, ...]]) -> ManualObservation:
@@ -1771,14 +1806,14 @@ class PostgresEvidenceStore:
             text(
                 "INSERT INTO evidence.citations (id, document_id, position, extraction_run, "  # noqa: S608 — vaste tekst
                 "location, text, cited_at) "
-                "SELECT :id, p.document_id, p.position, x.run_id, "
+                "SELECT :id, p.document_id, p.position, x.text_run_id, "
                 "CASE WHEN d.media_type = 'application/pdf' THEN 'pagina ' ELSE 'passage ' END "
                 "|| p.position, p.text, :now "
                 "FROM evidence.document_passages p "
                 "JOIN evidence.document_extractions x ON x.document_id = p.document_id "
                 "JOIN evidence.documents d ON d.id = p.document_id "
                 "WHERE p.document_id = :document_id AND p.position = :position "
-                "AND x.status = 'gereed' "
+                f"AND {_HAS_TEXT} "
                 f"RETURNING {_CITATION_COLUMNS}"
             ),
             {"id": citation_id, "document_id": document_id, "position": position, "now": now},
@@ -1856,15 +1891,15 @@ class PostgresEvidenceStore:
     def start_extraction(
         self, security_id: UUID, document_id: UUID, run_id: UUID, now: datetime
     ) -> DocumentExtraction | None:
-        # Alleen een document van dit aandeel; een nieuwe start neemt de rij over.
+        # Alleen een document van dit aandeel; een nieuwe start neemt de poging over. Tekst en
+        # uitkomst van de laatste geslaagde ronde blijven staan (documentketen 2a).
         row = self._session.execute(
             text(
                 "INSERT INTO evidence.document_extractions AS x (document_id, run_id, status, "  # noqa: S608 — vaste tekst
                 "started_at) SELECT id, :run_id, 'bezig', :now FROM evidence.documents "
                 "WHERE id = :id AND security_id = :security_id "
                 "ON CONFLICT (document_id) DO UPDATE SET run_id = excluded.run_id, "
-                "status = 'bezig', extractor = NULL, extractor_version = NULL, "
-                "item_count = NULL, empty_count = NULL, reason = NULL, "
+                "status = 'bezig', reason = NULL, "
                 "started_at = excluded.started_at, finished_at = NULL "
                 f"RETURNING {_EXTRACTION_COLUMNS}"
             ),
@@ -1897,6 +1932,17 @@ class PostgresEvidenceStore:
         ).scalar_one_or_none()
         if current != run_id:
             return None
+        if status == "mislukt":
+            # Een mislukte poging laat tekst en uitkomst van de vorige geslaagde ronde staan.
+            row = self._session.execute(
+                text(
+                    "UPDATE evidence.document_extractions AS x SET status = 'mislukt', "  # noqa: S608 — vaste tekst
+                    "reason = :reason, finished_at = :finished_at WHERE document_id = :id "
+                    f"RETURNING {_EXTRACTION_COLUMNS}"
+                ),
+                {"id": document_id, "reason": reason, "finished_at": finished_at},
+            ).one()
+            return _to_extraction(tuple(row))
         self._session.execute(
             text("DELETE FROM evidence.document_passages WHERE document_id = :id"),
             {"id": document_id},
@@ -1917,7 +1963,7 @@ class PostgresEvidenceStore:
                 "UPDATE evidence.document_extractions AS x SET status = :status, "  # noqa: S608 — vaste tekst
                 "extractor = :extractor, extractor_version = :extractor_version, "
                 "item_count = :item_count, empty_count = :empty_count, reason = :reason, "
-                "finished_at = :finished_at WHERE document_id = :id "
+                "finished_at = :finished_at, text_run_id = run_id WHERE document_id = :id "
                 f"RETURNING {_EXTRACTION_COLUMNS}"
             ),
             {
@@ -1977,7 +2023,7 @@ class PostgresEvidenceStore:
                 "JOIN evidence.documents d ON d.id = p.document_id "
                 "JOIN evidence.document_extractions x ON x.document_id = p.document_id "
                 "WHERE ((CAST(:document_ids AS uuid[]) IS NULL AND d.security_id = :security_id) "
-                "OR d.id = ANY(CAST(:document_ids AS uuid[]))) AND x.status = 'gereed' "
+                f"OR d.id = ANY(CAST(:document_ids AS uuid[]))) AND {_HAS_TEXT} "
                 "AND p.search_vector @@ q.query "
                 "ORDER BY rank DESC, d.added_at DESC, p.position, p.document_id "
                 "LIMIT :limit + 1), "
@@ -2146,13 +2192,25 @@ class PostgresEvidenceStore:
         ).scalars()
         return frozenset(rows)
 
-    def redeliver_figure(self, observation_id: UUID, run_id: UUID) -> None:
+    def redeliver_figure(
+        self,
+        observation_id: UUID,
+        run_id: UUID,
+        position: int,
+        cells: tuple[FigureEvidenceCell, ...],
+    ) -> None:
         self._session.execute(
             text(
-                "INSERT INTO evidence.figure_redeliveries (observation_id, run_id) "
-                "VALUES (:observation_id, :run_id) ON CONFLICT DO NOTHING"
+                "INSERT INTO evidence.figure_redeliveries (observation_id, run_id, position, "
+                "cells) VALUES (:observation_id, :run_id, :position, CAST(:cells AS jsonb)) "
+                "ON CONFLICT DO NOTHING"
             ),
-            {"observation_id": observation_id, "run_id": run_id},
+            {
+                "observation_id": observation_id,
+                "run_id": run_id,
+                "position": position,
+                "cells": _cells_json(cells),
+            },
         )
 
     def figure_run_versions(
@@ -2344,21 +2402,7 @@ class PostgresEvidenceStore:
                 "figure_column": None if figure is None else figure.column,
                 "figure_shown": None if figure is None else figure.shown,
                 "figure_scale": None if figure is None else figure.scale,
-                # Tekst en CAST: zonder cellen SQL NULL, geen JSON-null.
-                "figure_cells": None
-                if figure is None or not figure.cells
-                else json.dumps(
-                    [
-                        {
-                            "position": c.position,
-                            "line": c.line,
-                            "column": c.column,
-                            "shown": c.shown,
-                            "scale": c.scale,
-                        }
-                        for c in figure.cells
-                    ]
-                ),
+                "figure_cells": None if figure is None else _cells_json(figure.cells),
             },
         )
         stored = self.manual_observation(observation.id)

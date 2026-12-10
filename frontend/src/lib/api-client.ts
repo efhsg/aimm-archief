@@ -685,12 +685,12 @@ const EXTRACTION_STATUSES: readonly DocumentExtraction["status"][] = [
 function parseExtraction(value: unknown): DocumentExtraction {
   if (!isRecord(value)) throw unexpected();
   const status = EXTRACTION_STATUSES.find((item) => item === value.status);
-  const { extractor, extractor_version, item_count, empty_count, reason, started_at, finished_at } = value;
+  const { extractor, extractor_version, item_count, empty_count, reason, started_at, finished_at, has_text } = value;
   if (status && isNullableString(extractor) && isNullableString(extractor_version) &&
       isNullableNumber(item_count) && isNullableNumber(empty_count) && isNullableString(reason) &&
-      typeof started_at === "string" && isNullableString(finished_at)) {
+      typeof started_at === "string" && isNullableString(finished_at) && typeof has_text === "boolean") {
     return { status, extractor, extractor_version, item_count, empty_count, reason, started_at,
-      finished_at };
+      finished_at, has_text };
   }
   throw unexpected();
 }
