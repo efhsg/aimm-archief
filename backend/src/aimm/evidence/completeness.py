@@ -1769,10 +1769,12 @@ def same_source(
 
 
 def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> SnapshotValue:
-    """De gekozen waarde met alle bronwaarden die haar dragen: de gekozen bron en de gelijke
-    actieve bronwaarden, in de volgorde van automatische opname. Een filing die niet telt
-    (`Confirmation.counted`) draagt haar niet, ook met dezelfde waarde, tenzij ze de gekozen
-    bron is. `document_confirmed` alleen als een documentwaarde bij die bronnen staat."""
+    """De gekozen waarde met alle bronwaarden die haar dragen: de gekozen bron en de actieve
+    bronwaarden die gelijk zijn of bij een periodecombinatie hooguit 0,5% afwijken
+    (esef-leidend-7, zoals `with_choices`), in de volgorde van automatische opname. Een
+    filing die niet telt (`Confirmation.counted`) draagt haar niet, ook met dezelfde waarde,
+    tenzij ze de gekozen bron is. `document_confirmed` alleen als een documentwaarde bij die
+    bronnen staat."""
     target = choice.target
     chosen = (choice.value, choice.unit, choice.currency)
     own = SnapshotSource(choice.source, choice.origin, choice.source_path, choice.value)
@@ -1782,7 +1784,7 @@ def _chosen_value(choice: Choice, confirmation: Confirmation | None) -> Snapshot
     carrying = [
         _snapshot_source(v)
         for v in values
-        if _key(v) == chosen and (v.source != "esef" or v.origin in counted)
+        if (_key(v) == chosen or _near(v, chosen)) and (v.source != "esef" or v.origin in counted)
     ]
     if not any(same_source(s, own.source, own.origin, own.source_path) for s in carrying):
         carrying.append(own)

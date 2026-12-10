@@ -335,7 +335,10 @@ def test_een_keuze_blijft_tellen_bij_documentwaarden_binnen_een_half_procent(
         for nummer, waarde in enumerate(documentwaarden, 1)
     ]
     result = confirm(CALENDAR, [eodhd("netto_omzet", "32667300000")], manual)
-    gekozen = choice("netto_omzet", "eodhd", "32667300000", "levering-1", period=YEAR)
+    gekozen = replace(
+        choice("netto_omzet", "eodhd", "32667300000", "levering-1", period=YEAR),
+        source_path=f"Financials.boekjaar.{_KEY}",
+    )
     current = current_choices([gekozen], manual, CALENDAR)
 
     (item,) = with_choices(result, current).confirmations
@@ -344,6 +347,24 @@ def test_een_keuze_blijft_tellen_bij_documentwaarden_binnen_een_half_procent(
     if status == "bevestigd":
         (waarde,) = snapshot_values((item,), current)
         assert (waarde.value, waarde.choice_id) == (Decimal(32667300000), gekozen.id)
+        # De documentwaarden dragen de keuze: de E→D-omzet telt als bevestigd en geldig.
+        assert waarde.document_confirmed
+        assert [(s.source, s.value) for s in waarde.sources] == [
+            ("eodhd", Decimal(32667300000)),
+            *(("document", Decimal(w)) for w in documentwaarden),
+        ]
+        rijen = overview(
+            CALENDAR,
+            with_choices(result, current),
+            manual,
+            [gekozen],
+            current,
+            reference_date=_NOW.date(),
+            obligations={"netto_omzet": PeriodRequirement("proef", fiscal_years=1)},
+            currency="EUR",
+        ).rows
+        (rij,) = [r for r in rijen if r.concept == "netto_omzet" and r.period == YEAR.period]
+        assert (rij.status, rij.usable, rij.attention) == ("bevestigd", True, None)
 
 
 def test_een_stand_op_een_datum_vergelijkt_exact() -> None:
