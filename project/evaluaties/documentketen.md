@@ -3,9 +3,10 @@
 Opgesteld op 6 december 2026 door Claude Code (Claude Opus 5.5), op verzoek van Erwin: "Ik heb het gevoel dat we
 dweilen met de kraan open." Herzien op 7 december na twee externe reviews en een meting. Getoetste versie: `main`
 op `a1f3fa1d`. Gelezen: code, migraties, specs en reviews in `artifacts/spec-review/`; aimm-dev alleen gelezen. De meting
-liep op een kopie van de aimm-dev-database, die daarna is verwijderd.
+liep op een kopie van de aimm-dev-database, die daarna is verwijderd. Versie 4 (10 december) is getoetst op correct,
+consistent, DRY, YAGNI en KISS tegen `main` op `cc45be30`.
 
-**Status:** voorstel, versie 3. B4 is besloten: route A (Erwin, 7 december 2026). De andere besluiten gelden pas na
+**Status:** voorstel, versie 4. B4 is besloten: route A (Erwin, 7 december 2026). De andere besluiten gelden pas na
 zijn akkoord.
 
 ## Samenvatting
@@ -44,6 +45,17 @@ Versie 3, na de tweede review (van B1–B3, B5 en B6):
 | B2: de start van een uitleesronde wist al status, versie en aantal | Klopt. B2 is aangescherpt. |
 | B5: Documenttekst legt de tabelopbouw vast; de rapportzoeker hoort bij Bronnen | Klopt. B5 is aangepast. |
 | De twee ASML-verschillen | Nagekeken in het 20-F; ze komen niet door de voorbewerking (Meting). |
+
+Versie 4, na toetsing aan de principes (Erwin, 10 december). Aanleiding: run 435 startte de broncontrole-opdracht
+vóór stap 2, omdat de todo de volgorde van B6 niet volgde.
+
+| Bevinding | Uitkomst |
+|---|---|
+| B3.1 werkt de vindplaats van een append-only waarneming bij; "posities omzetten" is afgewezen | De nieuwe vindplaats komt in een bijtabel, zoals `figure_redeliveries` nu een herlevering vastlegt (B3.1). |
+| Stap 2 bundelt vijf regels, een migratie en vier schermen | Gesplitst in 2a en 2b (B6). |
+| Een historisch citaat vraagt bewijs dat niemand nodig heeft | Vervallen: bij oude snapshots altijd "citaat ontbreekt" (B3). |
+| Stap 1 werkt specs 08 en 09 bij voordat hun spoor start | Vervallen uit stap 1; ze worden bijgewerkt als hun spoor start (B5). |
+| B5 en de specs 07–11 splitsen Evidence elk op hun eigen manier | B5 is het doelbeeld; het opsplitsen zelf is een eigen besluit (B5). |
 
 ## Aanleiding
 
@@ -124,7 +136,8 @@ een lopende of mislukte poging staat apart.
 **B3 — Een positie is nooit identiteit.** Vijf regels:
 1. **Gelijkheid.** Een documentwaarde is dezelfde als document, begrip, periode, waarde en valuta gelijk zijn.
    `_same_figure` laat de positie los. Verschuift alleen de vindplaats, dan blijft dezelfde waarneming (met hetzelfde
-   ID) actief; alleen haar vindplaats wordt bijgewerkt.
+   ID) actief. De waarneming blijft append-only: de nieuwe vindplaats komt in een bijtabel, zoals
+   `figure_redeliveries` nu een herlevering vastlegt.
 2. **Een keuze hangt aan de waarneming.** Een keuze voor een documentwaarde bindt aan het waarneming-ID en de getoonde
    waarde, niet aan het bronpad. Een nieuw snapshot herkent dubbele bronnen aan diezelfde verwijzing, zodat één
    documentbron één keer telt.
@@ -139,10 +152,8 @@ een lopende of mislukte poging staat apart.
 5. **Wat gelezen is, wordt vastgelegd.** Een cijferrun legt vast welke uitleesronde hij las. Is het document intussen
    opnieuw uitgelezen, dan legt hij geen waarden vast; een nieuwe run leest de nieuwe tekst.
 
-**Oude snapshots blijven onaangeroerd.** Hun inhoud en vingerafdruk veranderen niet. Aanvullend bewijs voor oude
-waarden staat erbuiten. Een historisch citaat verschijnt alleen als aantoonbaar is dat het de destijds gelezen tekst
-is. Bij twijfel meldt het scherm "citaat ontbreekt". Een datumvergelijking alleen is niet genoeg: een cijferrun kan
-oude tekst na een heruitlezing hebben vastgelegd.
+**Oude snapshots blijven onaangeroerd.** Hun inhoud en vingerafdruk veranderen niet. Bij een waarde zonder bewaarde
+tekst en anker meldt het scherm altijd "citaat ontbreekt"; AIMM reconstrueert geen historisch citaat.
 
 **B4 — Tekst in de analyse: route A, alleen het snapshot.** Besloten door Erwin op 7 december 2026. De twee routes
 die voorlagen:
@@ -164,7 +175,9 @@ In beide routes geldt hetzelfde:
 over. Route B blijft een selectie die niemand bevestigt. In het MVP vervalt "en de opgeslagen passages".
 
 **B5 — Vijf modules, elk onderdeel één eigenaar.** De modules volgen de stappen uit [CLAUDE.md](../../CLAUDE.md#principes).
-Application stelt samen; de modules importeren elkaar niet, behalve de contracten.
+Application stelt samen; de modules importeren elkaar niet, behalve de contracten. B5 is het doelbeeld: een nieuwe
+spec plaatst zijn code volgens deze tabel. Het opsplitsen van Evidence zelf (specs 07–11) is een eigen besluit, los
+van B6.
 
 | Module | Taak | Onderdelen (nu in `evidence`) | Spec |
 |---|---|---|---|
@@ -182,12 +195,14 @@ Analytics leest alleen het snapshot. Rapport leest daarnaast run, aanbeveling en
 
 | # | Stap | Wat Erwin daarna ziet |
 |---|---|---|
-| 1 | Doelbeeld in `ARCHITECTURE.md` (sectie Documentketen), MVP en architectuurregel gelijk op route A (B4), specs 08 en 09 bijgewerkt (B5) | niets op het scherm |
-| 2 | **Bescherming (B2 en B3):** vorige tekst blijft tot de nieuwe slaagt; gelijkheid zonder positie; keuze aan het waarneming-ID; tekst en anker per regel en cel; notities, links en cijferrun op tekst en anker; oude snapshots ongewijzigd. Acceptatie: de omzetregel schuift van passage 40 naar 12, en op 40 komt een andere regel met hetzelfde bedrag. De keuze blijft geldig, een nieuw snapshot telt één documentbron, en de link opent de omzetregel in de juiste jaarkolom, bij een som voor elke cel. | dezelfde vindplaatsen en keuzes na opnieuw uitlezen; "citaat ontbreekt" waar de herkomst niet vaststaat |
+| 1 | Doelbeeld in `ARCHITECTURE.md` (sectie Documentketen, met B5) en de MVP-zin gelijk aan de architectuurregel (route A, B4) | niets op het scherm |
+| 2a | **Gelijkheid en keuze (B2, B3.1–2):** vorige tekst blijft tot de nieuwe slaagt; gelijkheid zonder positie, nieuwe vindplaats in een bijtabel; keuze aan het waarneming-ID, bestaande keuzes gekoppeld via hun bronpad. Acceptatie: de omzetregel schuift van passage 40 naar 12, en op 40 komt een andere regel met hetzelfde bedrag. De keuze blijft geldig en een nieuw snapshot telt één documentbron. | dezelfde keuzes na opnieuw uitlezen; een keuze die niet te koppelen was, vervalt zichtbaar met reden |
+| 2b | **Vindplaats en controle (B3.3–5):** tekst en anker per regel en cel; notities, links en aanbevelingsbronnen getoetst aan tekst en anker; de cijferrun legt vast welke uitleesronde hij las; oude snapshots ongewijzigd. Acceptatie: na dezelfde verschuiving opent de link de omzetregel in de juiste jaarkolom, bij een som voor elke cel. | dezelfde vindplaatsen na opnieuw uitlezen; "citaat ontbreekt" bij waarden zonder bewaarde tekst |
 | 3 | **Documenttekst met voorbewerking en tabelopbouw**, en daarna bestaande documenten opnieuw uitgelezen | het 20-F van ASML in ongeveer 2.000 in plaats van 23.585 passages; de eerste analyse van ASML start weer; keuzes blijven staan |
 | 4 | **Tekstbegrippen (B4, route A):** per begrip wat, vanaf welke publicatiedatum en wanneer het telt; `aanbevelingspassages`, de 300.000-grens en de extra zoekbeurt vervallen | guidance en dividendbeleid met citaat in Bevestiging, en de analyse noemt ze als bron |
 
-Het splitsingsplan 07–11 loopt als eigen spoor mee, alleen structuur, na stap 1.
+Stap 3 wacht op 2a en 2b; een opdracht die citaten toetst (zoals de broncontrole) wacht op 2b. Het splitsingsplan
+07–11 is een eigen spoor, alleen structuur; specs 08 en 09 worden op B5 bijgewerkt als dat spoor start.
 
 Versie 1 had nog een stap "Documentextractie met secties en leesvolgorde". Die vervalt. De meting laat zien dat
 cijfers lezen zonder secties dezelfde cijfers geeft. Een leesvolgorde die vroeg stopt, kan bovendien een preciezer
@@ -197,12 +212,12 @@ of strijdig bedrag later in het document missen.
 
 - **De ASML-analyse wacht tot stap 3,** en stap 3 wacht op stap 2. Een tussenoplossing laat P2 staan: heruitlezen
   zou nu keuzes laten vervallen.
-- **Stap 2 vraagt een migratie.** Er komen kolommen voor tekst en anker op append-only tabellen, en een
-  waarneming-ID bij keuzes. Bestaande keuzes worden gekoppeld via hun huidige bronpad. De migratie toont aan dat
-  elk pad naar precies één waarneming wijst; een keuze waarbij dat niet lukt, vervalt zichtbaar met reden. Oude waarden krijgen alleen een citaat als de herkomst aantoonbaar is (B3).
-- **Stap 2 is groter dan versie 2 suggereerde.** Ze raakt Evidence, Bevestiging, Notities en de cijferrun. Wordt de
-  spec te groot voor één pagina, dan splitst ze in gelijkheid en keuze (B3.1–2) en vindplaats en controle (B3.3–5).
-  Heruitlezen (stap 3) wacht op beide.
+- **Stap 2a en 2b vragen elk een migratie.** 2a: een waarneming-ID bij keuzes en een bijtabel voor vindplaatsen.
+  Bestaande keuzes worden gekoppeld via hun huidige bronpad. De migratie toont aan dat elk pad naar precies één
+  waarneming wijst; een keuze waarbij dat niet lukt, vervalt zichtbaar met reden. 2b: kolommen voor tekst en anker
+  op append-only tabellen, alleen gevuld voor nieuwe waarden. Oude waarden krijgen geen citaat (B3).
+- **Stap 2 raakt veel.** Evidence, Bevestiging, Notities en de cijferrun. Daarom is ze gesplitst in 2a en 2b, elk
+  een spec van één pagina.
 - **Een tekstbegrip heeft geen tweede bron.** De controle is het letterlijke citaat met anker. Daarom moet
   "één bron" voor zulke begrippen zonder keuze kunnen tellen. Dat is een nieuwe bronregel en hoort bij stap 4.
 - **Meer modules betekent meer grenzen.** Daar staat tegenover dat een wijziging aan het uitlezen dan alleen
@@ -211,7 +226,7 @@ of strijdig bedrag later in het document missen.
 ## Besluiten voor Erwin
 
 1. ~~B4: route A of route B?~~ Route A (7 december 2026).
-2. Akkoord met B1–B3, B5 en B6, zodat stap 1 kan beginnen?
+2. Akkoord met B1–B3, B5 (als doelbeeld) en B6, zodat stap 1 kan beginnen?
 
 ## Bronnen
 
