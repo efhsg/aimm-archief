@@ -36,14 +36,27 @@ export const NEW_NOTE: JSONContent = { type: "doc", content: [{ type: "paragraph
 
 // Een bronverwijzing: alleen document-ID en positie; het label komt bij het lezen van Evidence.
 // De link opent de lezer van het dossier in een nieuw tabblad; deze editor blijft staan.
-// Het label van een bron: wat de API bij het openen gaf, anders het document uit Bron invoegen.
+// Het label van een bron: wat de API bij het openen of na het opslaan gaf, anders het document
+// uit Bron invoegen. Nieuwe labels tekenen elke getoonde bron opnieuw (documentketen 2b).
 class SourceRegistry {
   private documents: SourceDocument[] = [];
+  private readonly views = new Set<() => void>();
 
-  constructor(private readonly labels: SourceLabels) {}
+  constructor(private labels: SourceLabels) {}
 
   update(documents: SourceDocument[]) {
     this.documents = documents;
+  }
+
+  setLabels(labels: SourceLabels) {
+    if (labels === this.labels) return;
+    this.labels = labels;
+    for (const render of this.views) render();
+  }
+
+  watch(render: () => void): () => void {
+    this.views.add(render);
+    return () => this.views.delete(render);
   }
 
   resolve(documentId: string, position: number): SourceLabel | undefined {
@@ -84,28 +97,32 @@ function sourceReference(securityId: string, registry: SourceRegistry) {
     addNodeView() {
       return ({ node }) => {
         const documentId = String(node.attrs.documentId);
-        const label = registry.resolve(documentId, Number(node.attrs.position));
-        const position = label?.found ?? Number(node.attrs.position);
         const dom = document.createElement("span");
-        dom.className = "source-reference";
-        if (label && (!label.available || label.found === null)) {
-          dom.textContent = labelText(label, position);
-          dom.classList.add("unavailable");
-          return { dom };
-        }
-        const link = document.createElement("a");
-        const query = new URLSearchParams({ document: documentId, positie: String(position) });
-        link.href = `/aandelen/${encodeURIComponent(securityId)}?${query.toString()}`;
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = labelText(label, position);
-        // In een bewerkbaar veld volgt een browser een link niet vanzelf.
-        link.addEventListener("click", (event) => {
-          event.preventDefault();
-          window.open(link.href, "_blank", "noopener");
-        });
-        dom.append(link);
-        return { dom };
+        const render = () => {
+          const label = registry.resolve(documentId, Number(node.attrs.position));
+          const position = label?.found ?? Number(node.attrs.position);
+          dom.className = "source-reference";
+          dom.replaceChildren();
+          if (label && (!label.available || label.found === null)) {
+            dom.textContent = labelText(label, position);
+            dom.classList.add("unavailable");
+            return;
+          }
+          const link = document.createElement("a");
+          const query = new URLSearchParams({ document: documentId, positie: String(position) });
+          link.href = `/aandelen/${encodeURIComponent(securityId)}?${query.toString()}`;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.textContent = labelText(label, position);
+          // In een bewerkbaar veld volgt een browser een link niet vanzelf.
+          link.addEventListener("click", (event) => {
+            event.preventDefault();
+            window.open(link.href, "_blank", "noopener");
+          });
+          dom.append(link);
+        };
+        render();
+        return { dom, destroy: registry.watch(render) };
       };
     },
   });
@@ -193,6 +210,7 @@ export function NoteEditor({ securityId, content, labels, documents, onChange }:
   const changed = useRef(onChange);
   useEffect(() => { changed.current = onChange; }, [onChange]);
   useEffect(() => { registry.update(documents); }, [registry, documents]);
+  useEffect(() => { registry.setLabels(labels); }, [registry, labels]);
   // Stabiele opties: een nieuwe extensielijst bij een rerender laat Tiptap de editor
   // opnieuw instellen, en dan gaan tijdens snel typen toetsaanslagen verloren.
   const [extensions] = useState(() => [

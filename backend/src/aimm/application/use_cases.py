@@ -1161,9 +1161,9 @@ def read_figures_after_extraction(  # noqa: PLR0913, PLR0917 — transacties en 
     recovery: FigureRunRecovery,
 ) -> FigureRun | None:
     """Na een geslaagde tekstextractie van een jaarverslag of kwartaalbericht start en draait
-    een figure-run vanzelf; anders gebeurt niets en komt None terug. Loopt er nog een run, dan
-    start er geen: die eindigt `mislukt` met "document intussen opnieuw uitgelezen" en een
-    nieuwe run start via Cijfers lezen (documentketen 2b)."""
+    een figure-run vanzelf; anders gebeurt niets en komt None terug. Liep er een run toen de
+    tekst werd vastgelegd, dan start er geen: die eindigt `mislukt` met "document intussen
+    opnieuw uitgelezen" en een nieuwe run start via Cijfers lezen (documentketen 2b)."""
     if extraction is None or extraction.status != "gereed":
         return None
     with open_evidence() as evidence:

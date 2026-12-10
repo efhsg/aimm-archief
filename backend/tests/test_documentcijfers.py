@@ -25,11 +25,12 @@ from codex_samples import bundled
 from aimm.evidence.adapters.claude import ClaudeFigureReader
 from aimm.evidence.adapters.codex import CodexFigureReader, reading
 from aimm.evidence.adapters.figure_prompt import SCHEMA, prompt
-from aimm.evidence.api import outdated_figure_documents, read_in_parts
+from aimm.evidence.api import _cell_value, outdated_figure_documents, read_in_parts
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.contracts import (
     Document,
     FigureCell,
+    FigureEvidenceCell,
     FigureProposal,
     FigureQuestion,
     FigureReading,
@@ -194,6 +195,21 @@ def test_ma2_schaal_en_teken_bepalen_de_waarde() -> None:
     assert plain.value == Decimal(56_000_000)
     assert not isinstance(signed, str)
     assert signed.value == Decimal(-56_000_000)
+
+
+def test_som_bronnen_volgen_de_tekenregel_van_de_cijferrun() -> None:
+    """Documentketen 2b: de cellen van een som tellen op tot de vastgelegde waarde."""
+    cells = [
+        FigureEvidenceCell(p, f"Net sales {s}", "2025", s, 1_000_000)
+        for p, s in [(3, "(600)"), (4, "(634)")]
+    ]
+
+    omzet = [_cell_value(cell, "netto_omzet") for cell in cells]
+    vrij = [_cell_value(cell, _FREE.key) for cell in cells]
+
+    assert omzet == [Decimal(600_000_000), Decimal(634_000_000)]
+    assert sum(omzet) == Decimal(1_234_000_000)
+    assert vrij == [Decimal(-600_000_000), Decimal(-634_000_000)]
 
 
 # --- De CLI: omgeving, rechten en uitvoer (Meetbare acceptatie 6 en 8) --------------------

@@ -13,6 +13,8 @@
 //    vóór het aanmaken. Inrichten stelt de identiteit vast en importeert de bijbehorende bronnen.
 // 5. Opnieuw uitlezen vanuit de open lezer (documentketen 2a): bewaarde tekst tijdens en na
 //    een mislukte poging, nieuwe tekst na een geslaagde ronde.
+// 6. Bronverwijzingen in een notitie (documentketen 2b): direct na het opslaan toont de editor
+//    per bron de vindplaats of 'citaat ontbreekt' zonder link, zoals de server die dan kent.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -1088,6 +1090,64 @@ async function listingChoice(page) {
   }
 }
 
+// 6. Bronnen in een open notitie: voor het opslaan p. 2 en p. 5 als link; de server vindt na
+// het opslaan het eerste citaat op p. 3 en het tweede niet meer.
+async function noteSources(page) {
+  const securityId = "77777777-7777-4777-8777-777777777777";
+  const noteId = "88888888-8888-4888-8888-888888888888";
+  const documentId = "99999999-9999-4999-8999-999999999999";
+  const path0 = `/api/v1/securities/${securityId}`;
+  let revision = 1;
+  let after = false;
+  const ref = (position) => ({ type: "sourceReference", attrs: { documentId, position } });
+  const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Omzet " }, ref(2), { type: "text", text: " marge " }, ref(5)] }] };
+  const source = (position, found) => ({
+    document_id: documentId, position, filename: "jaar.pdf", media_type: "application/pdf", withdrawn_at: null,
+    available: true, found_position: found,
+  });
+  const note = () => ({
+    id: noteId, security_id: securityId, title: "Bronnen", content, schema_version: 1, revision,
+    created_at: now, updated_at: now,
+  });
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const method = route.request().method();
+    if (path === `${path0}/activiteit`) return route.fulfill({ json: idleActivity });
+    if (path === path0) return route.fulfill({ json: security(securityId, "Bronnentest") });
+    if (path === `${path0}/notes` && method === "GET") {
+      return route.fulfill({ json: [{ id: noteId, title: "Bronnen", revision, updated_at: now }] });
+    }
+    if (path === `${path0}/notes/${noteId}` && method === "GET") {
+      return route.fulfill({ json: { ...note(), sources: after ? [source(2, 3), source(5, null)] : [source(2, 2), source(5, 5)] } });
+    }
+    if (path === `${path0}/notes/${noteId}` && method === "PUT") {
+      revision++;
+      after = true;
+      return route.fulfill({ json: note() });
+    }
+    if (path === `${path0}/documents` || path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
+    if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
+  });
+
+  await page.goto(`${base}/aandelen/${securityId}#notities`);
+  const region = page.getByRole("region", { name: "Notities", exact: true });
+  await region.getByRole("list", { name: "Notitielijst" }).getByRole("button", { name: "Bronnen" }).click();
+  const editor = region.getByLabel("Notitie", { exact: true });
+  await expect(editor.getByRole("link", { name: "jaar.pdf p. 2" })).toBeVisible(timeout);
+  await expect(editor.getByRole("link", { name: "jaar.pdf p. 5" })).toBeVisible();
+  await editor.getByText("marge").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" bijgewerkt");
+  await region.getByRole("button", { name: "Opslaan" }).click();
+  // Zonder de notitie opnieuw te openen: p. 3 als link, het tweede citaat zonder link.
+  await expect(editor.getByRole("link", { name: "jaar.pdf p. 3" })).toBeVisible(timeout);
+  await expect(editor.getByText("citaat ontbreekt", { exact: true })).toBeVisible(timeout);
+  await expect(editor.getByRole("link")).toHaveCount(1);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+}
+
 const browser = await chromium.launch({ args });
 const page = await (await browser.newContext()).newPage();
 try {
@@ -1099,6 +1159,8 @@ try {
   console.log("GESLAAGD documenten: tweede herlezing en nieuwe cijfers na een meting zonder bezig");
   await rereadText(page);
   console.log("GESLAAGD lezer: bewaarde tekst bij een mislukte poging, nieuwe tekst na een geslaagde ronde");
+  await noteSources(page);
+  console.log("GESLAAGD notitiebronnen: vindplaats en 'citaat ontbreekt' direct na het opslaan");
   await listingChoice(page);
   console.log("GESLAAGD nieuw aandeel en inrichten: beursfilter, gekozen notering, MIC, automatisch vaststellen en bronnen importeren");
 } catch (error) {

@@ -266,6 +266,7 @@ from aimm.evidence.figures import (
     merge_readings,
     most_precise,
     shown_number,
+    signed_value,
 )
 from aimm.evidence.figures import normalize as squash
 from aimm.evidence.html_text import (
@@ -1446,12 +1447,29 @@ _NO_FIGURE_SOURCE = "het document is geen jaarverslag of kwartaalbericht meer"
 REREAD_REASON = "document intussen opnieuw uitgelezen"
 
 
-def _cell_value(cell: FigureEvidenceCell) -> Decimal:
-    """De waarde van één cel van een som: het getoonde getal maal de schaal, met teken."""
+def _cell_value(cell: FigureEvidenceCell, concept: str) -> Decimal:
+    """De waarde van één cel van een som met dezelfde tekenregel als de cijferrun
+    (`signed_value`), zodat de cellen optellen tot de vastgelegde waarde."""
     shown = shown_number(cell.shown)
     if shown is None:
         raise ValueError(f"Cel zonder getal: {cell.shown!r}")
-    return (-shown.magnitude if shown.negative else shown.magnitude) * cell.scale
+    return signed_value(shown, cell.scale, _CONCEPTS[concept])
+
+
+def _ran_at_text(document: Document) -> bool:
+    """De laatste figure-run loopt nog, of liep toen de laatste ronde haar tekst vastlegde:
+    gestart vóór en niet geëindigd vóór dat moment (documentketen 2b)."""
+    run, extraction = document.figures, document.extraction
+    if run is None:
+        return False
+    if run.status == "bezig":
+        return True
+    committed = None if extraction is None else extraction.finished_at
+    return (
+        committed is not None
+        and run.started_at < committed
+        and (run.finished_at is None or run.finished_at >= committed)
+    )
 
 
 def _text_run(document: Document) -> UUID | None:
@@ -3800,7 +3818,7 @@ class Evidence:
                     replace(
                         source,
                         source_path=f"{observation.filename} {where} {cell.position}",
-                        value=_cell_value(cell),
+                        value=_cell_value(cell, observation.concept),
                         document_id=observation.document_id,
                         position=cell.position,
                         quote=cell.line,
@@ -4216,8 +4234,9 @@ class Evidence:
         niets meer. Alleen bij een jaarverslag of kwartaalbericht van dit aandeel, beslist onder
         de exclusieve documentlock; een ander aandeel geeft niet-gevonden, een ander brontype
         InvalidDocumentError. Met `unless_running` (de run na een uitleesronde) start niets
-        zolang een run loopt (None): die eindigt dan zelf `mislukt` met REREAD_REASON en
-        blijft zo in Documenten staan (documentketen 2b)."""
+        (None) als een run loopt of liep toen de tekst werd vastgelegd: die eindigt `mislukt`
+        met REREAD_REASON en blijft zo in Documenten staan (documentketen 2b), ook als hij
+        eindigde vóór deze start."""
         document = self._store.lock_document(security_id, document_id, exclusive=True)
         if document is None:
             raise DocumentNotFoundError
@@ -4225,7 +4244,7 @@ class Evidence:
             raise InvalidDocumentError(
                 "Cijfers lezen kan alleen bij een jaarverslag of kwartaalbericht"
             )
-        if unless_running and document.figures is not None and document.figures.status == "bezig":
+        if unless_running and _ran_at_text(document):
             return None
         return self._store.start_figure_run(
             document_id,

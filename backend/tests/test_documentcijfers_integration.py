@@ -782,18 +782,52 @@ def test_documentketen_2b_een_cijferrun_legt_alleen_vast_op_de_uitleesronde_die_
     before = _automatic(runtime, security_id)
     assert len(before) == 1
 
-    # Faalgeval: terwijl een run loopt, wordt het document opnieuw uitgelezen. Zoals na
-    # Opnieuw uitlezen start de uitleesronde geen tweede run naast de lopende.
+    # Faalgeval: terwijl een run loopt, wordt het document opnieuw uitgelezen; de run eindigt
+    # nog vóór de automatische start. Die start verdringt hem niet: de keuze volgt de
+    # toestand bij het vastleggen van de tekst.
     passages = tuple(_TEXT.decode().split("\n\n"))
     run = use_cases.start_figure_run(
         runtime.evidence, security_id, UUID(document_id), reader.provider, datetime.now(UTC)
     )
-    extraction = _extract(
-        runtime, security_id, document_id, ExtractedText("vast", "1", ("Extra", *passages))
+
+    def reread(extra: str) -> DocumentExtraction:
+        extraction = _extract(
+            runtime, security_id, document_id, ExtractedText("vast", "1", (extra, *passages))
+        )
+        assert extraction is not None
+        assert extraction.status == "gereed"
+        return extraction
+
+    extraction = reread("Extra")
+    reader.script.append(_values(_sales(shown="1,235", label="Net sales restated")))
+    done = _run(runtime, security_id, document_id, run.id)
+    assert done is not None
+    assert (done.status, done.reason) == ("mislukt", "document intussen opnieuw uitgelezen")
+    assert _after(runtime, reader, security_id, document_id, extraction) is None
+    assert _automatic(runtime, security_id) == before
+    # Documenten toont die run als laatste, met de reden.
+    shown = _figures(client, security_id, document_id)
+    assert (shown["id"], shown["status"], shown["reason"]) == (
+        str(run.id),
+        "mislukt",
+        "document intussen opnieuw uitgelezen",
     )
-    assert extraction is not None
-    assert extraction.status == "gereed"
-    after = use_cases.read_figures_after_extraction(
+
+    # Normaal: liep er bij de volgende uitleesronde geen run, dan start die vanzelf.
+    reader.script.append(_values(_sales()))
+    again = _after(runtime, reader, security_id, document_id, reread("Nog meer"))
+    assert again is not None
+    assert again.status == "gereed"
+
+
+def _after(
+    runtime: Runtime,
+    reader: ScriptedReader,
+    security_id: UUID,
+    document_id: str,
+    extraction: DocumentExtraction | None,
+) -> FigureRun | None:
+    return use_cases.read_figures_after_extraction(
         runtime.securities,
         runtime.evidence,
         reader,
@@ -802,19 +836,6 @@ def test_documentketen_2b_een_cijferrun_legt_alleen_vast_op_de_uitleesronde_die_
         extraction,
         lambda: datetime.now(UTC),
         recovery=runtime.figure_run_recovery,
-    )
-    assert after is None
-    reader.script.append(_values(_sales(shown="1,235", label="Net sales restated")))
-    done = _run(runtime, security_id, document_id, run.id)
-    assert done is not None
-    assert (done.status, done.reason) == ("mislukt", "document intussen opnieuw uitgelezen")
-    assert _automatic(runtime, security_id) == before
-    # Documenten toont die run als laatste, met de reden.
-    shown = _figures(client, security_id, document_id)
-    assert (shown["id"], shown["status"], shown["reason"]) == (
-        str(run.id),
-        "mislukt",
-        "document intussen opnieuw uitgelezen",
     )
 
 
