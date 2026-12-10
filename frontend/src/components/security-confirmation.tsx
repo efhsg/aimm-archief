@@ -194,7 +194,7 @@ function report(confirmation: Confirmation): PartReport {
       usable: row.usable, choiceNeeded: row.choice_needed,
     }] : []),
   };
-  return { points, coverage, usable: { count, total, attention } };
+  return { points, coverage, usable: { count, total, attention }, modelScope: confirmation.model_scope_reason ?? null };
 }
 
 function checkLine(check: FilingCheck): string {
@@ -382,7 +382,9 @@ export function SecurityConfirmation({ security, identity = "", visit = 0, withd
     : [...fiscalYears.map((period) => `jaar|${period.label}`), "aandacht", "alles"];
   const currentKeys = new Set(confirmation.rows.map(rowKey));
   const activeRow = form ? confirmation.rows.find((row) => rowKey(row) === form.key) ?? formRow : null;
-  const groups = CONFIRMATION_GROUPS.map((group) => {
+  // Zonder verplichte regel (buiten de modelvorm) staat alles onder Aanvullende gegevens.
+  const groups = CONFIRMATION_GROUPS.filter((group) => !group.required
+    || confirmation.rows.some((row) => row.required)).map((group) => {
     const filter = filters[group.id];
     const shown = filter && options.includes(filter) ? filter : options[0] ?? "aandacht";
     const rows = confirmation.rows.filter((row) => row.required === group.required);
@@ -446,6 +448,8 @@ export function SecurityConfirmation({ security, identity = "", visit = 0, withd
             </details>
           )}
         </div>
+        {confirmation.model_scope_reason && <p role="note">{confirmation.model_scope_reason} Geen waarde is
+          verplicht; ontbrekende posten zijn geen open punt.</p>}
         {notice && <p role="status" className="card-status">{notice}</p>}
         {groups.map(({ id, title, shown, items, visibleKeys }) => {
           const titleId = `confirmation-${securityId}-${id}`;

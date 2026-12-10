@@ -68,3 +68,88 @@ Erwin controleert punt 4. Na analyse van dat snapshot ziet hij de beperking bove
 
 - Een analysemodel voor banken of verzekeraars (solvabiliteit, kapitaalgeneratie, dividendcapaciteit).
 - Ontbrekende Q1- en Q3-documenten van NN Group (NN publiceert daar alleen korte trading updates).
+
+## Reparatie
+
+**Oorzaak.** Evidence gaf elk aandeel dezelfde `obligations` uit de leesbehoefte, zowel in het overzicht
+van Bevestiging (`Evidence._state`) als in de volledigheidscontrole van het snapshot (`make_snapshot`).
+Niets las de GICS-industriegroep, dus een bank of verzekeraar kreeg verplichte regels die geen document
+kan vullen.
+
+**Wijziging.**
+- `evidence/api.py`: `model_scope_reason(fundamentals)` leest `General.GicGroup`; `Banks` en
+  `Insurance` geven de reden uit het rapport, al het andere None. `_read` leest haar uit de laatst
+  geslaagde fundamentalsimport (`_Inputs.out_of_scope`). `_obligations_for` geeft buiten de modelvorm
+  een lege verplichting, in Bevestiging en in het snapshot; binnen de modelvorm blijft alles gelijk.
+- De reden staat op `ConfirmationOverview.model_scope_reason` en in de Bevestiging-API, op
+  `Snapshot.model_scope_reason`, alleen bij een reden opgeslagen in `completeness` (zoals
+  `p0_shares_reason`). Daardoor blijven vingerafdruk en opslag van snapshots binnen de modelvorm gelijk.
+  De snapshot-API en `Analyse.modelvorm_reden` lezen haar uit het snapshot.
+- De aanbevelingsopdracht leest de reden uit het snapshot van de run en geeft haar als feit `B` aan de
+  prompt, met de opdracht de beperking in these en tegenbewijs te benoemen. Runs veranderen niet.
+- Frontend volgens [design.md](design.md): de notitie in Bevestiging, de sectie "Nodig" verdwijnt zonder
+  verplichte regel, stap 3 van Inrichten zegt "· buiten de modelvorm" met de reden, en Analyse toont
+  "Beperking: …" boven het advies. OpenAPI-typen zijn opnieuw gegenereerd.
+- `scripts/verify-financials-buiten-modelvorm-live.sh` maakt NN Group aan en toetst Bevestiging en een
+  nieuw snapshot.
+
+**Bewijs.** `backend/tests/test_modelvorm.py` toetst de herkenning (Insurance en Banks buiten, Financial
+Services en een ontbrekende `General` binnen). Het toetst ook dat Evidence op dezelfde EODHD-levering
+zonder `voorraden` op 2025-12-31 binnen de modelvorm `attention` "geen bruikbare waarde" geeft, en buiten
+de modelvorm None. In dat geval draagt het snapshot de reden en heeft het geen verplicht tekort voor
+`voorraden`. Met `_obligations_for` teruggezet op de oude verplichting faalt het geval Insurance.
+`test_aanbevelingsopdracht.py::test_adviesbeurt_krijgt_de_beperking_uit_het_snapshot` toetst dat de
+prompt de reden uit het snapshot bevat, en zonder reden geen `B`. `sh scripts/check.sh main` slaagde
+(exit 0, 492 unit-tests). De integratietests die `sh scripts/verify-select.sh main` noemt,
+slaagden (112 passed). `verify-invoerbehoud.sh` en het live-script zijn niet gedraaid.
+
+### Herstel R1-F1, R1-F3, R1-F4 en R1-F5
+
+- **R1-F1 (regel: buiten de modelvorm vraagt niets aandacht omdat het ontbreekt).** `row_waits` leidt
+  wachtmeldingen af uit `open_requirements`, dus uit de catalogus en niet uit de verplichting. Daardoor bleef
+  een ontbrekende waarde buiten de modelvorm een wachtmelding houden (`niet_gezocht`, `geen_waarde`), en de
+  frontend toont zulke regels onder Aandacht nodig. `Evidence.row_waits` krijgt nu het overzicht en geeft
+  buiten de modelvorm geen wachtmelding (`evidence/api.py`; de aanroep in `use_cases.confirmation` geeft
+  `state.overview` door). Binnen de modelvorm blijft het gedrag gelijk. Dit geldt voor alle soorten
+  wachtmelding. Het zoeken en lezen van documenten verandert niet. Bewijs: de bestaande test in
+  `test_modelvorm.py` toetst nu ook dat de ontbrekende `voorraden` 2025 binnen de modelvorm een
+  wachtmelding heeft en erbuiten niet. Met de nieuwe voorwaarde uitgeschakeld faalt het geval Insurance.
+- **R1-F5 (regel: de proef importeert ESEF).** Het live-script eist nu minstens één ESEF-jaarverslag zonder
+  fout met een niet-mislukte importregel. Het eist ook een ESEF-waarde in Bevestiging, in plaats van alleen
+  een leeg `message`.
+- **R1-F4 (regel: Erwin analyseert het snapshot en ziet de beperking).** Het live-script draait de stap
+  Marktgegevens (`/marktimports`, met Claude, zoals `verify-valuta-live.sh`). Het eist dat het
+  proefsnapshot alle marktbegrippen uit `MARKET_CONCEPTS` bevat. Met `--acceptatie` blijft Claude in de API
+  aan voor de analyse van de eigenaar; alleen de EODHD-sleutel gaat dicht.
+- **R1-F3 (regel: Erwin ziet Inrichten op stap 4).** Het live-script verwijdert het proefsnapshot na de
+  toets en controleert dat er geen snapshot over is. Inrichten staat dan op stap 4. Erwin maakt daar zelf het
+  snapshot dat hij analyseert; de marktwaarden blijven als waarnemingen staan. De aanwijzingen van het script
+  noemen die volgorde. Het script toetst ook dat Bevestiging geen wachtmelding meer heeft.
+
+Het live-script is niet gedraaid; de Python-code erin compileert en `sh -n` slaagt. `sh scripts/check.sh main`
+slaagde (exit 0, 492 unit-tests), net als `test_bevestiging_http_integration.py` en
+`test_keuze_snapshot_integration.py` (3 passed).
+
+### Herstel R2-F1
+
+- **Regel:** Erwin moet op de proefdata een snapshot van NN Group kunnen analyseren (Acceptatie: "Na analyse
+  van dat snapshot ziet hij de beperking boven het advies"); daarvoor moet het snapshot alle vier marktbegrippen
+  hebben (`eerste_analyse.py`).
+- **Oorzaak:** de proef liet de stap Marktgegevens de marktbegrippen zoeken. Dat is een live AI-zoekbeurt, en
+  die leverde in de acceptatieomgeving geen bron voor risicovrije rente, aandelenrisicopremie en sectorbèta
+  (status "deels mislukt"). Het rapport vraagt geen marktimport; de beperking buiten de modelvorm raakt de
+  marktstap niet.
+- **Wijziging:** het live-script legt de vier marktbegrippen vast met het bestaande mechanisme van aangeleverde
+  bronnotities: een tekstdocument en een waarneming per begrip, zoals `scripts/marktbegrippen-proef.py` in de
+  Ahold-keten. Rente (ECB, 19 november 2026), aandelenrisicopremie (Damodaran, 1 november 2026) en wettelijk
+  tarief (Ministerie van Financiën, 17 december 2025) komen uit `backend/tests/fixtures/market-observations.json`.
+  Ze passen bij NN: EUR, vestigingsland Nederland, binnen de maximale ouderdom. De sectorbèta komt uit dezelfde
+  Damodaran-editie als die in de fixture, maar uit de rij voor een levensverzekeraar. `betaEurope.xls`, blad
+  Industry Averages, rij Insurance (Life), kolom Unlevered beta geeft 0,4758; de waarde wordt 0,48 zonder
+  kascorrectie (kasgecorrigeerd 0,649). Ter controle geeft de rij Retail (Grocery and Food) in hetzelfde bestand
+  0,6999, gelijk aan de 0,70 van de fixture.
+- **Gevolg:** de proef toetst daarna, zoals eerder, dat het snapshot alle marktbegrippen bevat, en verwijdert
+  het. De Claude-sleutel is alleen nog nodig met `--acceptatie`, voor de analyse van de eigenaar.
+- **Bewijs:** `sh -n` slaagt, de Python-code compileert en `sh scripts/check.sh main` slaagt. De vastlegging
+  via document en waarneming volgt dezelfde API-aanroepen als `test_market_integration.py`. Het live-script
+  is niet gedraaid.

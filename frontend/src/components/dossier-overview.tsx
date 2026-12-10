@@ -52,6 +52,8 @@ export type CoverageFacts = {
 export type PartReport = {
   points: TodoPoint[]; failed?: boolean; loading?: boolean;
   usable?: { count: number; total: number; attention: number };
+  // Waarom het aandeel buiten de modelvorm valt (Bevestiging); null daarbinnen.
+  modelScope?: string | null;
   data?: CompanyFacts; coverage?: CoverageFacts;
   coverageError?: { message: string; onRetry: () => void };
   refreshPoint?: TodoPoint;

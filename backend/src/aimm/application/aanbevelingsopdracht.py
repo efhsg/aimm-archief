@@ -60,6 +60,8 @@ def uitvoer(
             run = dossier_run(dossier, opdracht.run_id)
             peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))
             actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
+            onderneming = dossier.securities.get_security(run.effect_id).company_id
+            beperking = dossier.evidence.snapshot(onderneming, run.snapshot_id).model_scope_reason
         if actueel.status != "actueel":
             actualiseren(False)
             with open_dossier() as dossier:
@@ -69,7 +71,7 @@ def uitvoer(
         passages = _wacht_op_passages(open_dossier, opdracht, run, peildatum)
         if passages is None:
             return
-        beurt = schrijver.read_json(SCHEMA, vraag(run, passages))
+        beurt = schrijver.read_json(SCHEMA, vraag(run, passages, beperking))
         versie, model = beurt.cli_version, beurt.model
         if beurt.reason:
             raise ValueError(beurt.reason)

@@ -187,6 +187,8 @@ class Analyse:
     # Spec 36: de opgeslagen gewogen koopgrens met haar status en valuta, ook als die status
     # niet bruikbaar is; `samenvatting.koopgrens` houdt haar betekenis voor de q-toets.
     opgeslagen_koopgrens: AnalyseDocument | None = None
+    # Waarom het aandeel van het snapshot buiten de modelvorm valt; None daarbinnen.
+    modelvorm_reden: str | None = None
 
 
 def _object(waarde: Json) -> Document:
@@ -720,4 +722,5 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
             **_object(_object(uitvoer["gewogen"])["koopgrens"]),
             "valuta": _valuta(run),
         },
+        modelvorm_reden=snapshot.model_scope_reason,
     )

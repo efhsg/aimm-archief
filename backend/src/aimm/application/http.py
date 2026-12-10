@@ -928,7 +928,7 @@ class ConfirmationResponse(BaseModel):
     """De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de
     bronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist;
     `source_rule` de toegepaste bronregel en `checks` alle controles van de geselecteerde
-    ESEF-filings."""
+    ESEF-filings. `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt."""
 
     calendar: list[FiscalPeriodResponse]
     missing_sources: list[str]
@@ -936,6 +936,7 @@ class ConfirmationResponse(BaseModel):
     rows: list[ConfirmationRowResponse]
     source_rule: str
     checks: list[FilingCheck]
+    model_scope_reason: str | None = None
 
 
 class ObservationRequest(BaseModel):
@@ -1048,12 +1049,14 @@ class SnapshotCurrencyResponse(BaseModel):
 class SnapshotResponse(SnapshotSummaryResponse):
     """Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None
     bij een snapshot van vóór esef-leidend-1), de valuta (None bij een snapshot van vóór
-    spec 11) en de volledigheidscontrole per vereiste combinatie."""
+    spec 11), de volledigheidscontrole per vereiste combinatie en waarom het aandeel buiten de
+    modelvorm viel (`model_scope_reason`)."""
 
     values: list[SnapshotValueResponse]
     source_rule: SourceRule | None
     calculation_currency: SnapshotCurrencyResponse | None
     completeness: list[CombinationResult]
+    model_scope_reason: str | None = None
 
     @classmethod
     def from_contract(cls, snapshot: Snapshot) -> SnapshotResponse:
@@ -1073,6 +1076,7 @@ class SnapshotResponse(SnapshotSummaryResponse):
                 quote_unit=currency.quote_unit,
             ),
             completeness=list(snapshot.completeness.combinations),
+            model_scope_reason=snapshot.model_scope_reason,
         )
 
 
@@ -2676,6 +2680,7 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
             ],
             source_rule=SOURCE_RULE,
             checks=list(view.overview.checks),
+            model_scope_reason=view.overview.model_scope_reason,
         )
 
     @router.post("/observations", status_code=201, responses=refused)

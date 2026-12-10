@@ -1350,6 +1350,8 @@ export interface components {
             normen?: components["schemas"]["AnalyseDocument"] | null;
             normherkomst?: components["schemas"]["AnalyseDocument"] | null;
             opgeslagen_koopgrens?: components["schemas"]["AnalyseDocument"] | null;
+            /** Modelvorm Reden */
+            modelvorm_reden?: string | null;
         };
         AnalyseDocument: {
             [key: string]: components["schemas"]["JsonValue"];
@@ -1787,7 +1789,7 @@ export interface components {
          * @description De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de
          *     bronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist;
          *     `source_rule` de toegepaste bronregel en `checks` alle controles van de geselecteerde
-         *     ESEF-filings.
+         *     ESEF-filings. `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt.
          */
         ConfirmationResponse: {
             /** Calendar */
@@ -1802,6 +1804,8 @@ export interface components {
             source_rule: string;
             /** Checks */
             checks: components["schemas"]["FilingCheck"][];
+            /** Model Scope Reason */
+            model_scope_reason?: string | null;
         };
         /**
          * ConfirmationRowResponse
@@ -3915,7 +3919,8 @@ export interface components {
          * SnapshotResponse
          * @description Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None
          *     bij een snapshot van vóór esef-leidend-1), de valuta (None bij een snapshot van vóór
-         *     spec 11) en de volledigheidscontrole per vereiste combinatie.
+         *     spec 11), de volledigheidscontrole per vereiste combinatie en waarom het aandeel buiten de
+         *     modelvorm viel (`model_scope_reason`).
          */
         SnapshotResponse: {
             /**
@@ -3948,6 +3953,8 @@ export interface components {
             calculation_currency: components["schemas"]["SnapshotCurrencyResponse"] | null;
             /** Completeness */
             completeness: components["schemas"]["CombinationResult"][];
+            /** Model Scope Reason */
+            model_scope_reason?: string | null;
         };
         /**
          * SnapshotSource

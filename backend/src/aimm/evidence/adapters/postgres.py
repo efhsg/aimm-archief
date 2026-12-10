@@ -821,6 +821,7 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
         rule=_rule_from(completeness.get(_RULE_KEY)),
         currency=_currency_from(completeness.get(_CURRENCY_KEY)),
         p0_shares_reason=completeness.get("p0_shares_reason"),
+        model_scope_reason=completeness.get("model_scope_reason"),
     )
 
 
@@ -2490,6 +2491,8 @@ class PostgresEvidenceStore:
         completeness = _completeness_json(snapshot.completeness, snapshot.rule, snapshot.currency)
         if snapshot.p0_shares_reason is not None:
             completeness["p0_shares_reason"] = snapshot.p0_shares_reason
+        if snapshot.model_scope_reason is not None:
+            completeness["model_scope_reason"] = snapshot.model_scope_reason
         fingerprint = _fingerprint(snapshot, values, completeness)
         # De unieke sleutel op (onderneming, vingerafdruk) maakt ook gelijktijdig één snapshot.
         with _document_source(InvalidSnapshotError):

@@ -100,6 +100,7 @@ class Omgeving:
         self.dossier.analytics.toon.return_value = self.run
         self.dossier.evidence.document_actualiteit.return_value = ACTUEEL
         self.dossier.evidence.aanbevelingspassages.return_value = ((PASSAGE, REV),)
+        self.dossier.evidence.snapshot.return_value.model_scope_reason = None
         self.dossier.evidence.cite.return_value = Citation(
             uuid4(), DOC, 1, REV, "passage 1", PASSAGE.text, datetime.now(UTC)
         )
@@ -148,6 +149,16 @@ def test_geslaagde_provider_auteur_citaten_en_status() -> None:
     assert args[4][0].bronnen[0].citaat_id == env.dossier.evidence.cite.return_value.id
     assert env.opdracht.cli_versie == "0.169.0" and env.opdracht.model == "testmodel"
     env.schrijver.read_json.assert_called_once()
+
+
+@pytest.mark.parametrize("reden", [None, "Verzekeraar (GICS Insurance): buiten de modelvorm."])
+def test_adviesbeurt_krijgt_de_beperking_uit_het_snapshot(reden: str | None) -> None:
+    env = Omgeving()
+    env.dossier.evidence.snapshot.return_value.model_scope_reason = reden
+    env.uitvoer()
+    vraag = env.schrijver.read_json.call_args.args[1]
+    assert ('"B": ' in vraag) is (reden is not None)
+    assert reden is None or f'"B": "{reden}"' in vraag
 
 
 def test_schrijver_ontvangt_verkoop_en_eindmultiple_met_vergelijkbare_band_per_rol() -> None:
