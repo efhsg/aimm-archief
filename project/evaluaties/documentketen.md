@@ -6,8 +6,8 @@ op `a1f3fa1d`. Gelezen: code, migraties, specs en reviews in `artifacts/spec-rev
 liep op een kopie van de aimm-dev-database, die daarna is verwijderd. Versie 4 (10 december) is getoetst op correct,
 consistent, DRY, YAGNI en KISS tegen `main` op `cc45be30`.
 
-**Status:** voorstel, versie 4. B4 is besloten: route A (Erwin, 7 december 2026). De andere besluiten gelden pas na
-zijn akkoord.
+**Status:** besloten, versie 4. B4 (route A) op 7 december 2026, B1–B3, B5 (als doelbeeld) en B6 op 10 december 2026,
+beide door Erwin. Het doelbeeld staat in [ARCHITECTURE.md](../../ARCHITECTURE.md#documentketen).
 
 ## Samenvatting
 
@@ -226,7 +226,7 @@ of strijdig bedrag later in het document missen.
 ## Besluiten voor Erwin
 
 1. ~~B4: route A of route B?~~ Route A (7 december 2026).
-2. Akkoord met B1–B3, B5 (als doelbeeld) en B6, zodat stap 1 kan beginnen?
+2. ~~Akkoord met B1–B3, B5 (als doelbeeld) en B6?~~ Akkoord (10 december 2026).
 
 ## Bronnen
 

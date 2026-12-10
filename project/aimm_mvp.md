@@ -77,7 +77,7 @@ analysetools lezen opgeslagen gegevens; ze roepen de leverancier niet rechtstree
 verborgen fallback aan.** Dit geldt ook voor in analyses gebruikte koerswaarnemingen:
 actualiseren is een afzonderlijke handeling, met een opgeslagen peildatum.
 De pure rekenkern ontvangt een expliciet snapshot via Application.
-Een analyse leest alleen het snapshot en de opgeslagen passages; verzamelen is een eigen
+Een analyse leest alleen het snapshot; verzamelen is een eigen
 Evidence-handeling vóór het snapshot. Elke informatiebehoefte is een begrip in de catalogus,
 met geldigheid (onderneming of valuta) en verwachte bron. Een nieuwe behoefte wordt een
 nieuw begrip, nooit een zoekbeurt in de analyse.
