@@ -21,7 +21,7 @@ behalve `adapters/esef.py:34`, dat `esef_mapped`, `esef_retained_block` en `esef
 
 ## Buiten deze opdracht
 
-Normalisatie als module ([15](../15-normalisatie-module/spec.md)); volgorde in [13](../13-evidence-opslag-interfaces/spec.md#volgorde).
+Normalisatie als module ([09](../09-normalisatie-module/spec.md)); volgorde in [07](../07-evidence-opslag-interfaces/spec.md#volgorde).
 
 ## Meetbare acceptatie
 

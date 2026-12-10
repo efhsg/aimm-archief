@@ -10,7 +10,7 @@ koopgrens niet.
 normaliseert en slaat op bij de import, `consensus` rekent, Application coördineert, het scherm toont), nul
 leveranciersaanroepen bij openen; de consensus is een gegeven (externe verwachting met herkomst), nooit een
 AIMM-aanname. Besluit Erwin, 4 december 2026: fundamenteel, technisch en analistenvisie bestaan naast elkaar, nooit
-vermengd. Bouw na [spec 39](../39-technisch/spec.md) (tabbladvolgorde). Ontwerp: [design.md](design.md).
+vermengd. Bouw na [spec 13](../13-technisch/spec.md) (tabbladvolgorde). Ontwerp: [design.md](design.md).
 
 **Aanleiding.** De opgeslagen `fundamentals`-levering bevat `Earnings.Trend.Annual` en `Earnings.History`. Evidence
 normaliseert ze niet. EODHD geeft de consensus alleen nu en tot 90 dagen terug. `Trend.Annual` houdt oude boekjaren
@@ -59,7 +59,7 @@ met het label `0y` en nulwaarden.
   bij een verwachting van nul of minder.
 - **API.** Eén integratietest: `GET …/analistenvisie` doet geen leveranciersaanroep en schrijft niets.
 - `sh scripts/check.sh` (met import-linter) en `sh scripts/api-types.sh` (zonder verschil) slagen.
-- Registreer `40-analistenvisie` bij ketenstap `analistenvisie` zonder afhankelijkheid. Vergelijk Aholds consensus en
+- Registreer `06-analistenvisie` bij ketenstap `analistenvisie` zonder afhankelijkheid. Vergelijk Aholds consensus en
   kwartalen uit de API met `Earnings.Trend` en `Earnings.History` uit de opgeslagen levering bij de import-ID uit het antwoord.
 
 ## Beoordeelbare acceptatie

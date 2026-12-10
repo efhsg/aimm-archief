@@ -18,7 +18,7 @@ de koopstatus in `analysis_read.py` (`_koopgrens` `:198`, `q_status` `:303`, `ko
 
 ## Buiten deze opdracht
 
-Het opsplitsen van `evidence` ([13](../13-evidence-opslag-interfaces/spec.md#volgorde)).
+Het opsplitsen van `evidence` ([07](../07-evidence-opslag-interfaces/spec.md#volgorde)).
 
 ## Meetbare acceptatie
 

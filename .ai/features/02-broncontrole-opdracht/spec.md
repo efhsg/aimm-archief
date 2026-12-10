@@ -44,7 +44,7 @@ Snapshot- of bronkeuzewijzigingen, meerdere posten tegelijk, zoeken naar documen
   Na profielwijziging verschilt alleen de overgenomen post in effectieve invoer. Overname na afwijzing maakt
   geen variant. Een ingehaalde opdracht wijzigt status noch voorstel van haar opvolger.
 - `sh scripts/check.sh` slaagt. Frontendtypen uit OpenAPI.
-- Ketenstap en map `04-broncontrole-opdracht`. Meld na overname URL’s van variant en geldig omzetvoorstel.
+- Ketenstap en map `02-broncontrole-opdracht`. Meld na overname URL’s van variant en geldig omzetvoorstel.
   Toets het voorstel aan bronpassages volgens 2.
 
 ## Beoordeelbare acceptatie

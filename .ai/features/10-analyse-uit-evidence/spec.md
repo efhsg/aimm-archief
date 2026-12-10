@@ -19,7 +19,7 @@ Alleen structuur; geen nieuwe test.
 
 ## Buiten deze opdracht
 
-Facades ([17](../17-evidence-facades/spec.md)); volgorde in [13](../13-evidence-opslag-interfaces/spec.md#volgorde).
+Facades ([11](../11-evidence-facades/spec.md)); volgorde in [07](../07-evidence-opslag-interfaces/spec.md#volgorde).
 
 ## Meetbare acceptatie
 

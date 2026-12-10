@@ -19,7 +19,7 @@ eenheidscontrole), `_vind` in `snapshotvariant.py:64` (precies één treffer) en
 
 ## Buiten deze opdracht
 
-Selectie tussen bronnen ([09](../09-bronvolgorde-zonder-keuzes/spec.md)).
+Selectie tussen bronnen ([04](../04-bronvolgorde-zonder-keuzes/spec.md)).
 
 ## Meetbare acceptatie
 

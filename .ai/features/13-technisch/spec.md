@@ -9,7 +9,7 @@ De belegger beslist zelf wat hij ermee doet.
 leveranciersaanroepen bij openen, een pure rekenkern in een eigen module, geen bibliotheek voor indicatoren; gegevens,
 methodekeuzes en uitkomsten herkenbaar gescheiden. Besluit Erwin, 4 december 2026: fundamentele en technische analyse
 bestaan naast elkaar, nooit vermengd; de visie van analisten krijgt een eigen tabblad
-([spec 40](../40-analistenvisie/spec.md)). Keuze van de maten: [onderzoek](onderzoek.md). Ontwerp:
+([spec 06](../06-analistenvisie/spec.md)). Keuze van de maten: [onderzoek](onderzoek.md). Ontwerp:
 [design.md](design.md).
 
 ## Resultaat
@@ -52,7 +52,7 @@ bestaan naast elkaar, nooit vermengd; de visie van analisten krijgt een eigen ta
 - **API.** Eén integratietest: `GET …/technisch` doet geen leveranciersaanroep, schrijft niets en geeft vier maten
   met herkomst en methodeversie.
 - `sh scripts/check.sh` (met import-linter) en `sh scripts/api-types.sh` (zonder verschil) slagen.
-- Ketenstap `technisch` (`39-technisch`, geen afhankelijkheden) opent de Technisch-API voor Ahold.
+- Ketenstap `technisch` (`13-technisch`, geen afhankelijkheden) opent de Technisch-API voor Ahold.
 
 ## Beoordeelbare acceptatie
 
@@ -67,7 +67,7 @@ Geen samenvatting, koersvoorspelling of verwijzing naar koopgrens of modelzone.
 
 ## Buiten deze opdracht
 
-Visie van analisten ([spec 40](../40-analistenvisie/spec.md)), een overzicht over alle aandelen, RSI, Fibonacci,
+Visie van analisten ([spec 06](../06-analistenvisie/spec.md)), een overzicht over alle aandelen, RSI, Fibonacci,
 forward PE en PEG, vergelijking met sector of index (relatief momentum), een neutrale band rond SMA200, een
 schakelaar voor 5 jaar koers, instelbare parameters en maten bewaren bij een beslissing.
 

@@ -23,9 +23,9 @@ heeft een parameter `normalizer` (`api.py:3392`, doorgegeven op `:3465`) die gee
 
 ## Volgorde
 
-Elke stap is een eigen branch: 13 (deze), [14](../14-bronnen-module/spec.md), [15](../15-normalisatie-module/spec.md),
-[16](../16-analyse-uit-evidence/spec.md), [17](../17-evidence-facades/spec.md). Liefst na
-[09](../09-bronvolgorde-zonder-keuzes/spec.md) en [10](../.archive/10-verwijderen-zonder-tegenhouders/spec.md), die code
+Elke stap is een eigen branch: 07 (deze), [08](../08-bronnen-module/spec.md), [09](../09-normalisatie-module/spec.md),
+[10](../10-analyse-uit-evidence/spec.md), [11](../11-evidence-facades/spec.md). Liefst na
+[04](../04-bronvolgorde-zonder-keuzes/spec.md) en [10](../.archive/10-verwijderen-zonder-tegenhouders/spec.md), die code
 weghalen.
 
 ## Meetbare acceptatie

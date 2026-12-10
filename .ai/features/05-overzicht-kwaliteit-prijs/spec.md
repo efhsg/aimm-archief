@@ -44,7 +44,7 @@ aanname en positie (stap 2, nieuwe velden). Donkere variant van het canvas. Wijz
 - **Browserproef.** Klik **Eerste analyse opstellen** in Overzicht met startsnapshot en testprovider.
   Toets één gestarte opdracht, ‘bezig’ en daarna de opgeslagen analyse in de drie kaarten.
 - `sh scripts/check.sh` slaagt. Frontendtypen uit OpenAPI.
-- **Ahold-ketenstap `overzicht`** (map `03-overzicht-kwaliteit-prijs`, na `advies`). Maak een nieuwer toegelaten
+- **Ahold-ketenstap `overzicht`** (map `05-overzicht-kwaliteit-prijs`, na `advies`). Maak een nieuwer toegelaten
   snapshot met een zichtbaar afwijkend jaarcijfer. Open Overzicht met e2e op 1280 en 375 px bij het hoogste analysenummer.
   Vergelijk op weergaveprecisie gewogen IRR, omgekeerde omzetgroei, vier koopgrenzen, volgdatum en drempel met
   `GET …/analyses/{run_id}`, en jaarcijfers met het runsnapshot. Toets de melding met link naar Analyse,

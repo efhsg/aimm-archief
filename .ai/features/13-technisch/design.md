@@ -8,7 +8,7 @@ tekst. Het scherm rekent niets uit: het toont waarden en lezingen uit de API. Ca
 
 ## Tabbladen
 
-- Volgorde: … Snapshots, **Fundamenteel**, **Technisch**, **Analistenvisie** (spec 40), Bedrijfsdata, Gegevens.
+- Volgorde: … Snapshots, **Fundamenteel**, **Technisch**, **Analistenvisie** (spec 06), Bedrijfsdata, Gegevens.
 - **Fundamenteel** (adres `#analyse`, inhoud ongewijzigd) krijgt bovenaan als `.lead`: ‘Wat het aandeel waard is bij
   deze koers, uit je eigen scenario's.’
 - **Technisch** (adres `#technisch`) krijgt bovenaan als `.lead`: ‘Wat de koers doet, los van je fundamentele analyse.

@@ -19,7 +19,7 @@ voordeurregel voor `application` evenmin. `application/rapport_schema.py:25` imp
 
 ## Buiten deze opdracht
 
-Analyselogica in `Evidence` ([16](../16-analyse-uit-evidence/spec.md)); volgorde in [13](../13-evidence-opslag-interfaces/spec.md#volgorde).
+Analyselogica in `Evidence` ([10](../10-analyse-uit-evidence/spec.md)); volgorde in [07](../07-evidence-opslag-interfaces/spec.md#volgorde).
 
 ## Meetbare acceptatie
 

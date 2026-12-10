@@ -30,7 +30,7 @@ Versie 2, na de eerste review:
 | 3. "193 regels terug te vinden" bewijst de uitkomst niet | Klopt. Nu gemeten met de echte cijferroute en de volledige vraag (Meting). |
 | 4. B4 mist de route naar het snapshot | Klopt. B4 is nu een open productbesluit, met de eisen per tekstbegrip. |
 | 5. Passages schrappen is een productbesluit; Rapport leest meer dan het snapshot | Klopt. Zie P3 en B4. |
-| 6. Specs 14–15 en B5 delen dezelfde code anders in | Klopt. B5 wijst nu per onderdeel één eigenaar aan, passend op 14–15. |
+| 6. Specs 08–09 en B5 delen dezelfde code anders in | Klopt. B5 wijst nu per onderdeel één eigenaar aan, passend op 08–09. |
 
 Versie 3, na de tweede review (van B1–B3, B5 en B6):
 
@@ -90,10 +90,10 @@ gemeten; het prototype raakt alleen HTML.
 
 | # | Probleem | Bewijs | Gevolg |
 |---|---|---|---|
-| P1 | **Evidence doet te veel.** Eén module haalt, normaliseert, leest tekst uit, laat een model cijfers lezen, bevestigt, kiest, maakt snapshots en beheert marktgegevens. | `evidence/api.py` 4.049 regels; de klasse `Evidence` heeft 74 publieke methoden. Het splitsingsplan (specs 13–17) staat open. | Elke wijziging raakt onvoorziene plekken; de review ontdekt ze. |
+| P1 | **Evidence doet te veel.** Eén module haalt, normaliseert, leest tekst uit, laat een model cijfers lezen, bevestigt, kiest, maakt snapshots en beheert marktgegevens. | `evidence/api.py` 4.049 regels; de klasse `Evidence` heeft 74 publieke methoden. Het splitsingsplan (specs 07–11) staat open. | Elke wijziging raakt onvoorziene plekken; de review ontdekt ze. |
 | P2 | **Een passagenummer is identiteit.** Een vindplaats is "positie N in de laatste uitleesronde". Dat nummer bepaalt zes dingen. | (a) Gelijkheid: `_same_figure` vergelijkt waarde, valuta, **positie** en periode ([api.py:1073](../../backend/src/aimm/evidence/api.py)). Schuift dezelfde regel van passage 40 naar 12, dan trekt de volgende figure-run de oude waarde in als "vervangen", en vervalt de keuze erop ([completeness.py:863](../../backend/src/aimm/evidence/completeness.py)). (b) Bewijs: handmatige waarnemingen en snapshotbronnen bewaren alleen document en positie. (c) Notities: de lezer toetst alleen of het nummer nog bestaat ([use_cases.py:2175](../../backend/src/aimm/application/use_cases.py)). (d) Aanbeveling: elke bron wordt bij opslaan getoetst tegen de actuele extractie ([analysis_decisions.py:65](../../backend/src/aimm/application/analysis_decisions.py)). (e) Keuze en snapshot: een keuze controleert het bronpad "bestand passage 40" ([api.py:1401](../../backend/src/aimm/evidence/api.py)), en het snapshot herkent dubbele bronnen op dat pad ([completeness.py:1462](../../backend/src/aimm/evidence/completeness.py)). (f) Cijferrun: de run leest de tekst, laat het model buiten de transactie werken en legt vast zonder te toetsen of het document intussen opnieuw is uitgelezen ([use_cases.py:1048](../../backend/src/aimm/application/use_cases.py)). | Elke verbetering van het uitlezen laat keuzes vervallen, telt een bron dubbel, verschuift bewijs en laat notities en links stil naar andere tekst wijzen. De start van een ronde wist bovendien status, versie en aantal, en een mislukte ronde wist alle passages ([postgres.py:1747](../../backend/src/aimm/evidence/adapters/postgres.py)). |
 | P3 | **Er is geen vaste afspraak over tekst in de analyse.** | Het [MVP](../aimm_mvp.md) zegt "een analyse leest alleen het snapshot en de opgeslagen passages"; de [architectuurregel](../../.claude/rules/architecture.md) noemt alleen het snapshot. `aanbevelingspassages` stuurt tot 300.000 tekens mee, gekozen op volgorde. De aanbeveling laat zo nodig zelf rapporten zoeken ([aanbevelingsopdracht.py:62](../../backend/src/aimm/application/aanbevelingsopdracht.py)), terwijl het MVP "nooit een zoekbeurt in de analyse" zegt. | De vraag wordt te groot en de keuze van tekst is willekeurig en niet te controleren. |
-| P4 | **Geen doelbeeld voor de keten.** | `ARCHITECTURE.md` beschrijft Evidence als één geheel. Spec 14 zet de PDF- en modeladapters in `sources`; spec 15 zet `html_text` en `figures` in `normalization`. | Elke spec is een losse reparatie, en twee sporen delen dezelfde code verschillend in. |
+| P4 | **Geen doelbeeld voor de keten.** | `ARCHITECTURE.md` beschrijft Evidence als één geheel. Spec 08 zet de PDF- en modeladapters in `sources`; spec 09 zet `html_text` en `figures` in `normalization`. | Elke spec is een losse reparatie, en twee sporen delen dezelfde code verschillend in. |
 
 Rapport is geen probleem. Het leest naast het snapshot ook de run, de aanbeveling en haar citaten
 ([rapport.py:44](../../backend/src/aimm/application/rapport.py)). Citaten bewaren hun eigen tekst, dus heruitlezen
@@ -168,26 +168,26 @@ Application stelt samen; de modules importeren elkaar niet, behalve de contracte
 
 | Module | Taak | Onderdelen (nu in `evidence`) | Spec |
 |---|---|---|---|
-| **Bronnen** (`aimm.sources`) | Ophalen en onveranderlijk bewaren, ook rapporten zoeken om op te halen | adapters `eodhd`, `esef` (ruwe feiten), `web`, `files`; `ReportFinder` met `report_prompt` en zijn Codex- en Claude-adapter | 14, zonder `pdf_text` en de cijferlezer |
-| **Documenttekst** | Van bron naar tekst: voorbewerking, tabelopbouw (rij, cel, kolomkop), anker, versie; deterministisch, zonder model | `html_text.py`, adapter `pdf_text`, `text_passages` | nieuw; `html_text` gaat uit 15 |
-| **Documentextractie** | Van tekst en leesbehoefte naar voorstellen met citaat: past deze cel bij begrip, periode, valuta en schaal? Het model zit achter een poort. | `figures.py`, `FigureReader` met `figure_prompt` en zijn Codex- en Claude-adapter | nieuw; `figures` gaat uit 15, de cijferlezer uit 14 |
-| **Normalisatie** (`aimm.normalization`) | Ruw naar genormaliseerd, catalogus en bevestigingsregels; zuiver | `normalization.py`, `catalog.py`, `completeness.py`, `market.py`, `actualiteit.py` | 15, zonder `html_text` en `figures` |
-| **Evidence** | Opslaan: documenten, waarnemingen (append-only), keuzes, snapshots, citaten | adapter `postgres`, de facades | 13, 16 en 17 |
+| **Bronnen** (`aimm.sources`) | Ophalen en onveranderlijk bewaren, ook rapporten zoeken om op te halen | adapters `eodhd`, `esef` (ruwe feiten), `web`, `files`; `ReportFinder` met `report_prompt` en zijn Codex- en Claude-adapter | 08, zonder `pdf_text` en de cijferlezer |
+| **Documenttekst** | Van bron naar tekst: voorbewerking, tabelopbouw (rij, cel, kolomkop), anker, versie; deterministisch, zonder model | `html_text.py`, adapter `pdf_text`, `text_passages` | nieuw; `html_text` gaat uit 09 |
+| **Documentextractie** | Van tekst en leesbehoefte naar voorstellen met citaat: past deze cel bij begrip, periode, valuta en schaal? Het model zit achter een poort. | `figures.py`, `FigureReader` met `figure_prompt` en zijn Codex- en Claude-adapter | nieuw; `figures` gaat uit 09, de cijferlezer uit 08 |
+| **Normalisatie** (`aimm.normalization`) | Ruw naar genormaliseerd, catalogus en bevestigingsregels; zuiver | `normalization.py`, `catalog.py`, `completeness.py`, `market.py`, `actualiteit.py` | 09, zonder `html_text` en `figures` |
+| **Evidence** | Opslaan: documenten, waarnemingen (append-only), keuzes, snapshots, citaten | adapter `postgres`, de facades | 07, 10 en 11 |
 
 De Codex- en Claude-adapters krijgen per taak een eigenaar: zoeken bij Bronnen, cijfers lezen bij Documentextractie.
 Documentextractie leest de tabelopbouw uit Documenttekst en raadt de tabelcontext niet meer uit naburige passages.
-Analytics leest alleen het snapshot. Rapport leest daarnaast run, aanbeveling en citaten. Specs 14 en 15 worden op deze tabel bijgewerkt voordat een van beide sporen begint.
+Analytics leest alleen het snapshot. Rapport leest daarnaast run, aanbeveling en citaten. Specs 08 en 09 worden op deze tabel bijgewerkt voordat een van beide sporen begint.
 
 **B6 — Volgorde.** Elke spec noemt welke stap hij zet en wordt daarop getoetst.
 
 | # | Stap | Wat Erwin daarna ziet |
 |---|---|---|
-| 1 | Doelbeeld in `ARCHITECTURE.md` (sectie Documentketen), MVP en architectuurregel gelijk op route A (B4), specs 14 en 15 bijgewerkt (B5) | niets op het scherm |
+| 1 | Doelbeeld in `ARCHITECTURE.md` (sectie Documentketen), MVP en architectuurregel gelijk op route A (B4), specs 08 en 09 bijgewerkt (B5) | niets op het scherm |
 | 2 | **Bescherming (B2 en B3):** vorige tekst blijft tot de nieuwe slaagt; gelijkheid zonder positie; keuze aan het waarneming-ID; tekst en anker per regel en cel; notities, links en cijferrun op tekst en anker; oude snapshots ongewijzigd. Acceptatie: de omzetregel schuift van passage 40 naar 12, en op 40 komt een andere regel met hetzelfde bedrag. De keuze blijft geldig, een nieuw snapshot telt één documentbron, en de link opent de omzetregel in de juiste jaarkolom, bij een som voor elke cel. | dezelfde vindplaatsen en keuzes na opnieuw uitlezen; "citaat ontbreekt" waar de herkomst niet vaststaat |
 | 3 | **Documenttekst met voorbewerking en tabelopbouw**, en daarna bestaande documenten opnieuw uitgelezen | het 20-F van ASML in ongeveer 2.000 in plaats van 23.585 passages; de eerste analyse van ASML start weer; keuzes blijven staan |
 | 4 | **Tekstbegrippen (B4, route A):** per begrip wat, vanaf welke publicatiedatum en wanneer het telt; `aanbevelingspassages`, de 300.000-grens en de extra zoekbeurt vervallen | guidance en dividendbeleid met citaat in Bevestiging, en de analyse noemt ze als bron |
 
-Het splitsingsplan 13–17 loopt als eigen spoor mee, alleen structuur, na stap 1.
+Het splitsingsplan 07–11 loopt als eigen spoor mee, alleen structuur, na stap 1.
 
 Versie 1 had nog een stap "Documentextractie met secties en leesvolgorde". Die vervalt. De meting laat zien dat
 cijfers lezen zonder secties dezelfde cijfers geeft. Een leesvolgorde die vroeg stopt, kan bovendien een preciezer
@@ -224,7 +224,7 @@ of strijdig bedrag later in het document missen.
   met Erwin.
 - **ASML 20-F 2023** op sec.gov: toelichtingen langlopende schuld (R27), leases (R25), afstotingen (R21) en het
   kasstroomoverzicht (R10).
-- **Splitsingsplan:** [13](../../.ai/features/13-evidence-opslag-interfaces/spec.md),
-  [14](../../.ai/features/14-bronnen-module/spec.md), [15](../../.ai/features/15-normalisatie-module/spec.md),
-  [16](../../.ai/features/16-analyse-uit-evidence/spec.md), [17](../../.ai/features/17-evidence-facades/spec.md).
+- **Splitsingsplan:** [07](../../.ai/features/07-evidence-opslag-interfaces/spec.md),
+  [08](../../.ai/features/08-bronnen-module/spec.md), [09](../../.ai/features/09-normalisatie-module/spec.md),
+  [10](../../.ai/features/10-analyse-uit-evidence/spec.md), [11](../../.ai/features/11-evidence-facades/spec.md).
 - **Meting:** prototype en uitkomsten in de scratchpad van de sessie, niet bewaard; de getallen staan hierboven.
