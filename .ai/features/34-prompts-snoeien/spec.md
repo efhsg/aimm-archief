@@ -15,19 +15,25 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
 
 ## Resultaat
 
-1. **Beschikbaarheid in het snapshot.** Evidence bewaart de bewezen beschikbaarheidsdatum naast
-   `SnapshotSource.on_date`. Documenten gebruiken hun bewezen publicatiedatum voor de waarde of anders de
-   toevoegdatum. Bij EODHD blijft beschikbaarheid zonder bewijs leeg.
-   `SnapshotInvoer` neemt beschikbaarheid en `reason` mee. Oudere snapshots blijven zoals ze zijn.
+1. **Beschikbaarheid in het snapshot.** ESEF en SEC dragen al `SnapshotSource.available_on`, die als `beschikbaar`
+   in de herkomst doorgaat. Alleen documenten krijgen haar erbij: hun bewezen publicatiedatum voor de waarde of anders
+   de toevoegdatum. Bij EODHD blijft beschikbaarheid zonder bewijs leeg. De bestaande doorgifte neemt ook `reason`
+   mee. Oudere snapshots blijven zoals ze zijn.
 2. **Rapportinvoer uit de kern.** AIMM vult de volgende velden bij weglating en laat agentwaarden en expliciet lege
    velden staan:
-   - `uitkeringen.dividend`: `betaald_dividend` van het laatste boekjaar / dezelfde aandelen bij P0 als voor de
-     beurswaarde, grondslag gerealiseerd, gedateerd op de vroegste bewezen beschikbaarheid van `betaald_dividend`;
-   - `historische_kasbasis` per boekjaar: uit snapshotherkomst die de plaats van leasebetalingen ten opzichte van CFO
-     bewijst, met vindplaats;
-   - `alternatieven`: beleggersvaluta van de notering en één rij met `impliciet_indexrendement`: role `index`,
-     `return_kind` `cashflow_expected`, bronlabel, vindplaats en bronpeildatum als `as_of`, vóór kosten en belasting
-     over H jaar.
+   - `uitkeringen.dividend`: betaald dividend gedeeld door de beurswaarde bij P0, als bedrag per aandeel:
+     `betaald_dividend` van het laatste boekjaar / dezelfde aandelen bij P0 als voor de beurswaarde. Zo deelt het
+     dividend de basis van inkoop en uitgifte in het uitkeringsrendement; bij inkoop ligt het onder het per aandeel
+     ontvangen dividend. Grondslag gerealiseerd, gedateerd op de vroegste bewezen beschikbaarheid van
+     `betaald_dividend`;
+   - `historische_kasbasis` per boekjaar: `leasebetalingen_buiten_cfo` volgt uit de bronclassificatie van precies de
+     post `leasebetalingen` die de kasbrug aftrekt (ESEF `PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities`,
+     SEC `FinanceLeasePrincipalPayments`), met die vindplaats. Zonder classificatie, zoals bij EODHD, blijft de
+     kasbasis open;
+   - `alternatieven`: beleggersvaluta van de notering en één rij met het bestaande `markt.indexrendement` (risicovrije
+     rente plus ERP, of een opgeslagen `impliciet_indexrendement`), met de herkomst van beide bronnen en de laatste
+     bronpeildatum als `as_of`: role `index`, `return_kind` `cashflow_expected`, vóór kosten en belasting over H
+     jaar. Wijkt de rekenvaluta af van de noteringsvaluta, dan blijft de rij open met reden.
    Zonder bronwaarde of bewezen beschikbaarheid uiterlijk op de koersdatum van P0 blijft het onderdeel open met de
    bestaande reden. Bruto-inkoop en uitgifte blijven open zolang het snapshot alleen netto-inkoop draagt.
 3. **Prompts als documenten.** `backend/src/aimm/application/prompts/{aanname,herstel,advies}.md`, elk met een metakop
@@ -40,11 +46,13 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
    vergelijking per kaart). De aanname-invoer biedt EV/EBITDA alleen met beide bruikbare posten. Anders kiest het model
    een bestaande verkoopgrondslag. Blijft, onder *Uitvoer* en *Grenzen*: het afgedwongen uitvoercontract — kop van
    1–40 tekens gevolgd door ‘: ’, hooguit 300 tekens, afwijking met bron bij een andere uitkomst dan de modelzone,
-   KOPEN alleen bij q gehaald — en de rol en invoer van spec 29. Omvang van de modeltekst zonder metakop en JSON:
+   KOPEN alleen bij q gehaald — en de rol en invoer van spec 29. Het *Doel* van `advies.md` houdt de inhoudelijke
+   toets: Kwaliteit duidt een bedrijfsmaatstaf over de beschikbare jaren, het advies toetst de dragende aanname met
+   tegenbewijs, en een opgeslagen beperking B werkt door in these en tegenbewijs (die zin verhuist uit de code). Omvang van de modeltekst zonder metakop en JSON:
    aanname hooguit 7.000, herstel hooguit 1.500, advies hooguit 5.000 tekens.
 5. **Beheer.** *Beheer → Prompts* toont de drie actuele prompts met naam, versie en tekst, alleen lezen.
 6. **Wat Erwin ziet.** In Beheer de drie prompts; na **Eerste analyse opstellen** en **Rapport maken** een
-   dividendrendement op p. 1 en een advies waarvan kwaliteit, kans en risico elk een eigen afweging maken.
+   dividendrendement op p. 1 (betaald dividend / beurswaarde bij P0) en een advies waarvan kwaliteit, kans en risico elk een eigen afweging maken.
 
 ## Meetbare acceptatie
 
@@ -62,8 +70,11 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
 € 1,070 mrd `betaald_dividend` (boekjaar 2025) / 881 mln aandelen bij P0
 (`project/aimm_canonical_validatie.md:342–350`) = € 1,2145 per aandeel (±0,5%).
 Aholds runsnapshot staaft de beschikbaarheid van `betaald_dividend` uiterlijk op de koersdatum van P0.
-P. 1 toont 3,4% dividendrendement bij € 35,30. De kasbrug sluit aan of is verklaard. Kwaliteit duidt bedrijfskwaliteit,
-Kans opwaarts potentieel en Risico blootstelling. Elk trekt een eigen economische conclusie, ook bij dezelfde bron.
+P. 1 toont 3,4% dividendrendement (betaald dividend / beurswaarde) bij € 35,30. De kasbasis 2025 draagt de aftrek op
+de ESEF-classificatie `PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities`; de kasbrug sluit aan of is
+verklaard. De indexrij toont risicovrije rente plus ERP met beide bronnen en peildatum. Kwaliteit duidt een
+bedrijfsmaatstaf over de beschikbare jaren, Kans opwaarts potentieel en Risico blootstelling; elk trekt een eigen
+economische conclusie, ook bij dezelfde bron. Het advies noemt de dragende aanname met tegenbewijs.
 
 ## Beschermde invarianten
 
