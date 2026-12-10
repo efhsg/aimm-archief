@@ -1,11 +1,11 @@
 # Broncontrole-opdracht
 
 **Doel** — De bronpost die het oordeel het snelst doet omslaan, rust op sterk bewijs. Erwin kan een geschikte
-[eerste bronpost](../.archive/data-eisen-naar-gevoeligheid/spec.md) met één bron in één klik laten nalezen in een extra
+[eerste bronpost](../data-eisen-naar-gevoeligheid/spec.md) met één bron in één klik laten nalezen in een extra
 document. De waarde komt met citaat in Bevestiging en telt in volgende analyses volgens de bestaande bronregels.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes), [testing.md](../../../.claude/rules/testing.md) en
-de [documentketen](../../../ARCHITECTURE.md#documentketen): verzamelen gebeurt vóór het snapshot, met de bestaande
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes), [testing.md](../../../../.claude/rules/testing.md) en
+de [documentketen](../../../../ARCHITECTURE.md#documentketen): verzamelen gebeurt vóór het snapshot, met de bestaande
 cijferrun; geen tweede AI-route en geen variantpad. Ontwerp: [design.md](design.md).
 
 **Aanleiding.** De verwijzing van een post noemt haar snapshotbegrip en periode (`analytics/_run_input.py:393`); de
