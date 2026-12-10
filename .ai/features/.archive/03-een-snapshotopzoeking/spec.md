@@ -2,7 +2,7 @@
 
 **Doel** — De vijf snapshotopzoekingen in `analytics` delen één functie. De frontend krijgt de peildatum als ISO-tekst.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 DRY; geen nieuwe weigering.
 
 **Aanleiding (toets van 02a).** `vind` in `analytics/marktinvoer.py:53`, `_vind` in `_run_input.py:316`, `_op_peildatum`
@@ -18,7 +18,7 @@ en `_vind` in `snapshotvariant.py:60` en `:70`, en `vind` in `basislijn.py:314`.
 
 ## Buiten deze opdracht
 
-Selectie tussen bronnen ([04](../04-bronvolgorde-zonder-keuzes/spec.md)).
+Selectie tussen bronnen ([04](../../04-bronvolgorde-zonder-keuzes/spec.md)).
 
 ## Meetbare acceptatie
 
