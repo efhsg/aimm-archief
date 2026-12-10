@@ -1,6 +1,6 @@
 # Design documentketen 2b
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en
 tekst. Geen nieuw onderdeel, geen nieuwe kleur: alleen wat een bestaande link toont.
 
 ## Bevestiging en Snapshots

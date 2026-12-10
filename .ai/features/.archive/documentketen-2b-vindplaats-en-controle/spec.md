@@ -2,10 +2,10 @@
 
 **Doel** — Elke nieuwe documentwaarde en notitiebron bewaart de tekst waarop ze rust. Een link wijst daarna naar
 die tekst of zegt "citaat ontbreekt", nooit stil naar andere tekst. Stap 2b van de
-[documentketen](../../../ARCHITECTURE.md#documentketen) (B3.3–5), na [2a](../.archive/documentketen-2a-gelijkheid-en-keuze/spec.md);
+[documentketen](../../../../ARCHITECTURE.md#documentketen) (B3.3–5), na [2a](../documentketen-2a-gelijkheid-en-keuze/spec.md);
 de broncontrole (02) citeert hiermee uit het snapshot.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 KISS en YAGNI: bestaande opslag hergebruiken, geen anker uit het bestand; een ontbrekend citaat is een melding,
 geen weigering.
 
