@@ -31,6 +31,7 @@ from aimm.evidence.contracts import (
     ChoiceInput,
     ObservationInput,
 )
+from aimm.lokale_tijd import LOKALE_ZONE
 from aimm.securities.contracts import Security
 
 pytestmark = pytest.mark.integration
@@ -255,6 +256,18 @@ def _tegenhouder(
         snapshot = use_cases.make_snapshot(
             runtime.securities, runtime.evidence, ahold.id, _NOW.date(), _NOW
         ).snapshot
+        # Spec 34: de gekozen documentwaarde (oorsprong is de waarneming) is beschikbaar op
+        # de toevoegdatum van haar document, dat geen publicatiedatum heeft.
+        with runtime.evidence() as evidence:
+            (document,) = (d for d in evidence.documents(ahold.id) if d.id == opzet.document)
+        (lease,) = (
+            v
+            for v in snapshot.values
+            if v.concept == "leasebetalingen" and v.period is not None and v.period.label == "2025"
+        )
+        assert [s.available_on for s in lease.sources if s.source == "document"] == [
+            document.added_at.astimezone(LOKALE_ZONE).date()
+        ], lease
         use_cases.withdraw_choice(runtime.securities, runtime.evidence, ahold.id, keuze, "p")
 
         def snapshot_weg() -> None:

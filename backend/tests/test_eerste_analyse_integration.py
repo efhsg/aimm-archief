@@ -1,5 +1,6 @@
 """POST met echte PostgreSQL-opslag en de normale API-toegang."""
 
+import json
 from copy import deepcopy
 from dataclasses import replace
 from datetime import date, datetime
@@ -69,7 +70,7 @@ def test_gekozen_horizon_via_api_en_opslag(app_runtime: Runtime, test_database_u
     assert respons.status_code == 202 and respons.json()["horizon"] == 3, respons.text
     opdracht = client.get(pad, headers=_HEADERS).json()["opdracht"]
     assert opdracht["status"] == "gereed" and opdracht["horizon"] == 3, opdracht
-    assert "H is 3 jaar" in schrijver.vragen[0]
+    assert json.loads(schrijver.vragen[0].rsplit("\n", 1)[1])["horizon"] == 3
     with app_runtime.dossier() as dossier:
         (run,) = dossier.analytics.voor_effect(effect)
     basis = cast(Document, run.opgeloste_invoer["basislijn"])

@@ -16,18 +16,6 @@ SCHEMA: dict[str, object] = {
     "additionalProperties": False,
 }
 
-INSTRUCTIE = (
-    "\nGebruik het samengestelde aannamebestand als basis. Lever alleen wijzigingen_json: "
-    "een string met een JSON-lijst van wijzigingen, geen volledig aannamebestand. "
-    'Vervang of vul aan met {"pad": "opening.cash", "waarde": '
-    '{"waarde": 0, "reden": "Motiveer de aanname waar vereist."}}. '
-    'Verwijder met {"pad": "veld", "verwijderen": true}. '
-    "Gebruik de bestaande veldpaden: scenarios[basis].jaren[1].payout; "
-    "scenario's via hun rol, jaren vanaf 1, andere lijsten vanaf 0. "
-    "Waarden volgen dezelfde aannamevorm en eenheden als in de eerste beurt. "
-    "Niet genoemde velden blijven behouden. Een niet-toepasbare lijst verandert de basis niet."
-)
-
 
 def lees_basis(output: object) -> Document:
     if not isinstance(output, dict) or not isinstance(output.get("aannames_json"), str):

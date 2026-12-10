@@ -25,13 +25,16 @@ from aimm.analytics.basislijn import (
 from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
 from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.marktinvoer import markt_uit_snapshot
+from aimm.analytics.rapportinvoer import valutaverschil
 from aimm.analytics.run_contracts import (
+    EIGENAAR,
     Beslisprofiel,
     Document,
     Json,
     Run,
     SnapshotGetal,
     SnapshotInvoer,
+    omhulling,
 )
 
 _EENHEDEN = {
@@ -235,7 +238,6 @@ def is_verwijzing(waarde: Json) -> bool:
 
 
 # Spec 36: een waarde die de belegger zelf gaf, draagt naast haar reden `"bron": "eigenaar"`.
-EIGENAAR = "eigenaar"
 # Vanaf deze rekenversie volgt de FCFE-referentie de terugkerende FCFE zonder SBC-terugtelling.
 REFERENTIEVERSIE = 21
 
@@ -256,9 +258,7 @@ def _aanname(waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str]
         if pad == "opening.omzet" and "periode" in velden:
             _omzetperiode(waarde["periode"])
             velden.remove("periode")
-        vorm = velden == {"waarde", "reden"} or (
-            velden == {"waarde", "reden", "bron"} and waarde["bron"] == EIGENAAR
-        )
+        vorm = omhulling(waarde, velden)
         if not vorm or not isinstance(reden, str) or not reden.strip():
             raise ValueError(f"{pad or 'aannamebestand'} vereist een waarde met een reden")
         redenen[pad] = reden
@@ -522,6 +522,12 @@ def _voeg_voorbehoud_toe(waarden: Document, voorbehoud: Document) -> None:
     lijst = lacunes if isinstance(lacunes, list) else []
     if voorbehoud not in lijst:
         waarden["beslissende_lacunes"] = [voorbehoud, *lijst]
+
+
+def _indexvoorbehoud(waarden: Document, aanvullend: Document, snapshot: SnapshotInvoer) -> None:
+    """Spec 34: een open indexrij door een valutaverschil krijgt haar oorzaak als voorbehoud."""
+    if "alternatieven" not in aanvullend and (reden := valutaverschil(snapshot)):
+        _voeg_voorbehoud_toe(waarden, {"tekst": reden, "bron": "Snapshot, slotkoers"})
 
 
 def _terugvalvoorbehoud(
@@ -914,6 +920,7 @@ def los_op(
         )
         if pad in waarden
     }
+    _indexvoorbehoud(waarden, aanvullend, snapshot)
     if "kasbrugafwijking" in aanvullend and "kasbrugafwijking" not in redenen:
         raise ValueError("kasbrugafwijking vereist een waarde met een reden")
     if "uitkeringen" in aanvullend:

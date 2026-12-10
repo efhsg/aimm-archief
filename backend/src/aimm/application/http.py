@@ -79,6 +79,7 @@ from aimm.application.eerste_analyse_contracts import (
     Horizon,
 )
 from aimm.application.marktimport_contracts import MarktImportStand, MarktImportTaak
+from aimm.application.prompts import Prompt, prompts
 from aimm.backups.contracts import (
     BACKUP_NAME_PATTERN,
     BackupBusyError,
@@ -1428,6 +1429,7 @@ def build_app(runtime: Runtime, auth: AuthSettings) -> FastAPI:
     app.include_router(_analyses_router(runtime, access), dependencies=herstel)
     app.include_router(_eerste_analyse_router(runtime, access), dependencies=herstel)
     app.include_router(_beslisprofiel_router(runtime, access))
+    app.include_router(_prompts_router(access))
     app.include_router(_note_search_router(runtime, access))
     app.include_router(_notes_router(runtime, access))
     app.include_router(_health_router(runtime))
@@ -2885,6 +2887,21 @@ def _beslisprofiel_router(runtime: Runtime, access: _Access) -> APIRouter:
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
+
+    return router
+
+
+def _prompts_router(access: _Access) -> APIRouter:
+    router = APIRouter(
+        prefix=f"{_API_PREFIX}/prompts",
+        dependencies=[Depends(access.require)],
+        responses={401: {"description": "Niet ontgrendeld"}},
+    )
+
+    @router.get("")
+    def get_prompts() -> list[Prompt]:
+        """De actuele prompts van de AI-beurten, alleen lezen (spec 34)."""
+        return list(prompts())
 
     return router
 

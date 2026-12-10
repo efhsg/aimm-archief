@@ -20,7 +20,9 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
    documenten; EODHD blijft zonder bewijs leeg. Beschikbaarheid staat los van de bronpeildatum `on_date`. Oudere
    snapshots blijven zoals ze zijn.
 2. **Rapportinvoer uit de kern.** AIMM vult weggelaten velden in `aannames` vóór de invoerhash, zodat de aanvulling
-   meetelt in de identiteit van de run. Agentwaarden en expliciet lege velden blijven staan. Een gevuld veld
+   meetelt in de identiteit van de run. Agentwaarden en expliciet lege velden blijven staan; expliciet leeg is het
+   veld zelf met een lege waarde (`"dividend": null`, `"historische_kasbasis": {}`), een `uitkeringen` zonder
+   `dividend` laat dat veld weg. Een gevuld veld
    verwijst naar de snapshotwaarden waaruit het komt; het rapport noemt die via de bestaande `Bronnen.snapshotwaarde`
    met hun ESEF-, SEC-, EODHD- of documentherkomst, niet als analistinvoer.
    - `uitkeringen.dividend`: betaald dividend / beurswaarde bij P0, als bedrag per aandeel (`betaald_dividend` van
@@ -35,7 +37,8 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
      `return_kind` `cashflow_expected`, vóór kosten en belasting. Het label noemt de vergelijking met de scenario-IRR **beperkt
      vergelijkbaar** ([MVP A.8](../../../project/aimm_mvp.md)).
 
-   Open met reden blijft: een onderdeel zonder bronwaarde; dividend of kasbasis zonder bewezen beschikbaarheid
+   Open met reden blijft in wat AIMM vult (een agentwaarde volgt de bestaande toetsen): een onderdeel zonder
+   bronwaarde; dividend of kasbasis zonder bewezen beschikbaarheid
    uiterlijk op de koersdatum van P0; een kasbasis zonder classificatie (zoals bij EODHD); een indexrij met peildatum
    na P0 of een rekenvaluta die afwijkt van de noteringsvaluta; bruto-inkoop en uitgifte zolang het snapshot alleen
    netto-inkoop draagt.

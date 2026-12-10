@@ -16,7 +16,6 @@ from collections.abc import Mapping
 from decimal import Context, Decimal, localcontext
 
 from aimm.analytics._run_input import (
-    EIGENAAR,
     NORMEN,
     OPENINGSVERWIJZING,
     REFERENTIEVERSIE,
@@ -25,7 +24,14 @@ from aimm.analytics._run_input import (
 from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.returns import OUDE_REFERENTIE_REDEN
-from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
+from aimm.analytics.run_contracts import (
+    EIGENAAR,
+    Document,
+    Json,
+    Run,
+    SnapshotGetal,
+    SnapshotInvoer,
+)
 
 _HERLADEN = ("opening.cash", "opening.bruto_schuld", "opening.werkkapitaal")
 

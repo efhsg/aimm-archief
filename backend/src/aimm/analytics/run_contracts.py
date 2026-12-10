@@ -207,3 +207,13 @@ class Verschil:
     pad: str
     oud: Json
     nieuw: Json
+
+
+EIGENAAR = "eigenaar"
+
+
+def omhulling(waarde: Document, velden: set[str]) -> bool:
+    """Een agentwaarde met reden: {"waarde", "reden"}, eventueel met "bron": EIGENAAR."""
+    return velden == {"waarde", "reden"} or (
+        velden == {"waarde", "reden", "bron"} and waarde["bron"] == EIGENAAR
+    )

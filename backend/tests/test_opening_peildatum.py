@@ -724,7 +724,7 @@ def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:
 
     if geval == "ttm":
         vraag = analyse_prompt(env.snapshot, PROFIEL, (), {}, bron)
-        context = lees_document(vraag.split("\n", 1)[1])
+        context = lees_document(vraag.rsplit("\n", 1)[1])
         kolom = cast(Document, context[f"twaalf maanden t/m {KWARTAAL}"])
         assert D(str(cast(Document, kolom["netto_omzet"])["waarde"])) == D(471098000000)
         assert (

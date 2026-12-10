@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from aimm.analytics._run_input import (
     NORMEN,
+    _los_ev_posten_op,
     _verwijder_kasbasis,
     is_verwijzing,
     json_tekst,
@@ -22,8 +23,9 @@ from aimm.analytics._run_input import (
     veldpad,
 )
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
-from aimm.analytics.basislijn import JAARVELDEN, basislijn, ttm_kolom
+from aimm.analytics.basislijn import JAARVELDEN, basislijn, openingsdatum, ttm_kolom
 from aimm.analytics.projection import controle
+from aimm.analytics.rapportinvoer import aangevuld, aanvulling, zonder_aanvulling
 from aimm.analytics.run_contracts import (
     Beslisprofiel,
     Document,
@@ -42,6 +44,7 @@ __all__ = (
     "RunStore",
     "Runs",
     "basislijn",
+    "ev_posten_ontbreken",
     "invoerverschillen",
     "json_tekst",
     "json_waarde",
@@ -112,7 +115,18 @@ def variant_invoer(aannames: Document, opgelost: Document) -> Document:
     }
 
 
-def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document, normen: Document) -> None:
+def _heeft(waarden: Document, pad: str) -> bool:
+    waarde: Json = waarden
+    for sleutel in pad.split("."):
+        if not isinstance(waarde, dict) or sleutel not in waarde:
+            return False
+        waarde = waarde[sleutel]
+    return True
+
+
+def _valideer_variant(
+    ouder: Run, snapshot_id: UUID, aannames: Document, normen: Document, gevuld: list[str]
+) -> None:
     if (
         snapshot_id == ouder.snapshot_id
         and json_tekst(_overige_aannames(aannames)) == json_tekst(_overige_aannames(ouder.aannames))
@@ -131,6 +145,11 @@ def _valideer_variant(ouder: Run, snapshot_id: UUID, aannames: Document, normen:
     oude_redenen, redenen = _veldherkomst(oude_redenen), _veldherkomst(redenen)
     if "markt" not in nieuw:
         redenen["markt"] = "Marktinvoer uit het eigen snapshot"
+    # Alleen wat AIMM nu uit het eigen snapshot vult, of wat het daar niet vindt, is
+    # automatisch verklaard; een eigen waarde vraagt een reden zoals elk veld.
+    open_ = [pad for pad in aangevuld(ouder.aannames) if not _heeft(nieuw, pad)]
+    for pad in gevuld + open_:
+        redenen[pad] = "Rapportinvoer uit het eigen snapshot"
     gebundeld = _bundels(oude_redenen.keys() | redenen.keys())
     oude_velden = _velden(oud, gebundeld)
     nieuwe_velden = _velden(nieuw, gebundeld)
@@ -257,6 +276,11 @@ def _uitvoerverschillen(oud: Json, nieuw: Json, pad: str = "") -> Iterator[Versc
         yield Verschil(pad, oud, nieuw)
 
 
+def ev_posten_ontbreken(snapshot: SnapshotInvoer) -> list[str]:
+    """De EV-posten die het snapshot voor een EV/EBITDA-verkoop niet draagt (spec 34)."""
+    return _los_ev_posten_op({}, snapshot, openingsdatum(snapshot), {})
+
+
 class Runs:
     def __init__(self, store: RunStore) -> None:
         self._store = store
@@ -286,11 +310,17 @@ class Runs:
     ) -> RunMade:
         if ouder is not None and ouder.effect_id != effect_id:
             raise ValueError("Een variant hoort bij het effect van de ouderrun")
+        if ouder is not None and ouder.snapshot_id != snapshot.id:
+            # Een aanvulling uit het snapshot van de ouder geldt niet voor dit snapshot.
+            aannames = zonder_aanvulling(aannames)
+        # Spec 34: de aanvulling uit het snapshot telt mee in de identiteit van de run.
+        extra = aanvulling(aannames, snapshot)
+        aannames = {**aannames, **extra}
         invoer, opgelost = los_op(aannames, snapshot, self.profiel() if ouder is None else ouder)
         normen = alle_normen(_waarden(opgelost))
         identiteit: Document = {"aannames": aannames, "normen": normen}
         if ouder is not None:
-            _valideer_variant(ouder, snapshot.id, aannames, normen)
+            _valideer_variant(ouder, snapshot.id, aannames, normen, aangevuld(extra))
             opgelost["oudernormen"] = alle_normen(_waarden(ouder.opgeloste_invoer))
             identiteit = variant_invoer(aannames, opgelost)
         uitvoer = bereken_run(invoer, opgelost)

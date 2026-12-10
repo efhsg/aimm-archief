@@ -482,21 +482,41 @@ def _sources(
     t = p.text
     t(title, 30, top, 535, 10.5, True, maxh=16)
     y = top + 20
-    # Volledige bronnen staan onverkort in twee kolommen; een losse laatste bron krijgt de
-    # volle breedte. Elke rij schuift door met haar hoogste titel.
-    full = [_source_label(row) for row in rows if row.get("volledig")]
-    for index in range(0, len(full), 2):
-        pair = full[index : index + 2]
-        width = 262 if len(pair) == 2 else 535
-        heights = [
-            t(label, 30 + col * 273, y, width, SOURCE_SIZE, color=MUTED, maxh=10000)
-            for col, label in enumerate(pair)
-        ]
-        y += max(heights) + 3
     single = [
         (row, _source_label(row)) for row in rows if "items" in row and not row.get("volledig")
     ]
     count = (len(single) + 1) // 2
+    # Losse bronnen en bronsoorten houden hun eigen hoogte; een lange volledige bron mag ze
+    # niet wegdrukken en wordt zo nodig ingekort tot de ruimte die erboven overblijft.
+    reserve = sum(
+        max(
+            text_height(p, single[col * count + index][1], 262, size=SOURCE_SIZE)
+            for col in range(2)
+            if col * count + index < len(single)
+        )
+        + 3
+        for index in range(count)
+    ) + sum(
+        t(_kind_label(row), 30, 0, 535, SOURCE_SIZE, maxh=1000, markup=True, measure=True) + 3
+        for row in rows
+        if "groups" in row
+    )
+    # Volledige bronnen staan onverkort in twee kolommen; een losse laatste bron krijgt de
+    # volle breedte. Elke rij schuift door met haar hoogste titel. Alleen een rij die zelf
+    # niet meer in de overgebleven ruimte past, wordt daartoe ingekort.
+    full = [_source_label(row) for row in rows if row.get("volledig")]
+    line = text_height(p, "x", 535, size=SOURCE_SIZE)
+    for index in range(0, len(full), 2):
+        pair = full[index : index + 2]
+        width = 262 if len(pair) == 2 else 535
+        room = limit - y - reserve - 3
+        natural = max(text_height(p, label, width, size=SOURCE_SIZE) for label in pair)
+        cap = max(line, room) if natural > room else 10000
+        heights = [
+            t(label, 30 + col * 273, y, width, SOURCE_SIZE, color=MUTED, maxh=cap)
+            for col, label in enumerate(pair)
+        ]
+        y += max(heights) + 3
     # Bronnen delen de resterende ruimte; onder `limit` (p. 5: 680) blijven begrippen en
     # voetregel vrij.
     remaining = count + sum("groups" in row for row in rows)

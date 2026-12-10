@@ -537,6 +537,55 @@ def test_lange_kasbrugverklaring_gaat_naar_vervolg_en_broncontrole_dateert_openi
     assert paginas(render(data)) > paginas(render(rapportdata(kort)))
 
 
+def test_lange_aannamebestandbron_drukt_snapshotbronnen_niet_weg_op_p5(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Acceptatietest #7877: een lange volledige bron uit het aannamebestand (de
+    kasbrugverklaring) gaf de losse snapshotbronnen op p. 5 hoogte 0. Nu staan dividend,
+    kasbasis en indexrij met hun herkomst op p. 5; de lange bron wordt ingekort."""
+    data = schema8(replace(rapportinvoer(), aanbeveling=None))
+    view = data["audit_page"]["prepared"]
+    titels = [
+        "ESEF · ifrs-full:DividendsPaid 2025 · 25 feb 2026",
+        "ESEF · ifrs-full:PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities 2025",
+        "EODHD · SharesStats.SharesOutstanding · 27 nov 2026",
+        "Document 3f2a · impliciet_indexrendement.txt passage 1 · 10 mrt 2026",
+    ]
+    losse = [
+        {"badge": "F", "url": None, "items": [{"id": 20 + i, "title": titel}]}
+        for i, titel in enumerate(titels)
+    ]
+    # Drie keer de kasbrugverklaring: korter dan p. 5, maar langer dan de ruimte eronder.
+    verklaring = "Aannamebestand · " + LANGE_KASBRUGVERKLARING * 3
+    lang = {
+        "badge": "F",
+        "url": None,
+        "volledig": True,
+        "items": [{"id": 30, "title": verklaring}],
+    }
+    view["sources_view"] = [lang, *view["sources_view"], *losse]
+    getekend: list[tuple[int, int, str, float, float]] = []
+    tekenen = Drawing.text
+
+    def opnemen(self: Drawing, content: Any, left: float, top: float, *a: Any, **k: Any) -> float:
+        hoogte = tekenen(self, content, left, top, *a, **k)
+        if not k.get("measure"):
+            pagina = self.canvas.getPageNumber()
+            getekend.append((id(self.canvas), pagina, str(content), hoogte, top + hoogte))
+        return hoogte
+
+    monkeypatch.setattr(Drawing, "text", opnemen)
+    render(data)
+    monkeypatch.undo()
+    echt = max({c for c, *_ in getekend}, key=lambda c: max(p for cc, p, *_ in getekend if cc == c))
+    p5 = {tekst: (hoogte, onder) for c, p, tekst, hoogte, onder in getekend if c == echt and p == 5}
+    labels = [f"F [{20 + i}] {titel}" for i, titel in enumerate(titels)]
+    for label in [*labels, f"F [30] {verklaring}"]:
+        hoogte, onder = p5.get(label, (0, 0))
+        # Getekend en boven de grens (680) die begrippen en voetregel vrijhoudt.
+        assert hoogte > 0 and onder <= 680, label
+
+
 @pytest.mark.parametrize(
     ("status", "reden", "verwacht"),
     [

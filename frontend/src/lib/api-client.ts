@@ -10,6 +10,7 @@ import type { components } from "@/generated/api";
 export type Security = components["schemas"]["SecurityResponse"];
 export type BackupFile = components["schemas"]["BackupFileResponse"];
 export type BackupJob = components["schemas"]["BackupJobResponse"];
+export type Prompt = components["schemas"]["Prompt"];
 export type BackupOverview = components["schemas"]["BackupOverviewResponse"];
 export type DecisionProfile = components["schemas"]["Beslisprofiel"];
 type DecisionProfileInput = components["schemas"]["BeslisprofielRequest"];
@@ -204,6 +205,15 @@ function parseDecisionProfile(value: unknown): DecisionProfile {
 
 export async function getDecisionProfile(signal: AbortSignal): Promise<DecisionProfile> {
   return parseDecisionProfile(await requestJson("/api/v1/beslisprofiel", signal));
+}
+
+export async function listPrompts(signal: AbortSignal): Promise<Prompt[]> {
+  return list(await requestJson("/api/v1/prompts", signal), (value) => {
+    const item = record(value);
+    if (typeof item.versie !== "number") throw unexpected();
+    return { naam: pick(["aanname", "herstel", "advies"] as const, item.naam), titel: text(item.titel),
+      versie: item.versie, tekst: text(item.tekst) };
+  });
 }
 
 export async function putDecisionProfile(body: DecisionProfileInput, signal: AbortSignal): Promise<DecisionProfile> {
