@@ -15,12 +15,14 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
 
 ## Resultaat
 
-1. **Beschikbaarheid in het snapshot.** ESEF en SEC dragen al `SnapshotSource.available_on`, die als `beschikbaar`
-   in de herkomst doorgaat. Alleen documenten krijgen haar erbij: hun bewezen publicatiedatum voor de waarde of anders
-   de toevoegdatum. Bij EODHD blijft beschikbaarheid zonder bewijs leeg. De bestaande doorgifte neemt ook
-   `SnapshotSource.reason` mee. Oudere snapshots blijven zoals ze zijn.
-2. **Rapportinvoer uit de kern.** AIMM vult de volgende velden bij weglating en laat agentwaarden en expliciet lege
-   velden staan:
+1. **Beschikbaarheid in het snapshot.** Per bron telt één opgeslagen bewijs: bij ESEF en SEC het bestaande
+   `SnapshotSource.available_on` (doorgegeven als `beschikbaar`), bij een document `DocumentOrigin.published_on` en
+   anders zijn toevoegdatum. Evidence vult `available_on` daarom ook voor documenten; EODHD blijft zonder bewijs leeg.
+   Beschikbaarheid staat los van de bronpeildatum `on_date`. De bestaande doorgifte neemt ook `SnapshotSource.reason`
+   mee. Oudere snapshots blijven zoals ze zijn.
+2. **Rapportinvoer uit de kern.** AIMM vult de volgende velden bij weglating in `aannames`, vóór de invoerhash, zodat
+   de aanvulling meetelt in de identiteit van de run. Agentwaarden en expliciet lege velden blijven staan. Een gevuld
+   veld noemt AIMM in zijn bronverwijzing:
    - `uitkeringen.dividend`: betaald dividend gedeeld door de beurswaarde bij P0, als bedrag per aandeel:
      `betaald_dividend` van het laatste boekjaar / dezelfde aandelen bij P0 als voor de beurswaarde. Zo deelt het
      dividend de basis van inkoop en uitgifte in het uitkeringsrendement; bij inkoop ligt het onder het per aandeel
@@ -30,12 +32,15 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
      post `leasebetalingen` die de kasbrug aftrekt (ESEF `PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities`,
      SEC `FinanceLeasePrincipalPayments`), met die vindplaats. Zonder classificatie, zoals bij EODHD, blijft de
      kasbasis open;
-   - `alternatieven`: beleggersvaluta van de notering en één rij met het bestaande `markt.indexrendement` (risicovrije
-     rente plus ERP, of een opgeslagen `impliciet_indexrendement`), met de herkomst van beide bronnen en de laatste
-     bronpeildatum als `as_of`: role `index`, `return_kind` `cashflow_expected`, vóór kosten en belasting over H
-     jaar. Wijkt de rekenvaluta af van de noteringsvaluta, dan blijft de rij open met reden.
-   Zonder bronwaarde of bewezen beschikbaarheid uiterlijk op de koersdatum van P0 blijft het onderdeel open met
-   reden. Bruto-inkoop en uitgifte blijven open zolang het snapshot alleen netto-inkoop draagt.
+   - `alternatieven`: beleggersvaluta van de notering en één rij ‘impliciet langetermijnrendement van de index’ uit
+     het bestaande `markt.indexrendement`: bij een opgeslagen `impliciet_indexrendement` diens bron en peildatum,
+     anders risicovrije rente plus ERP met beide bronnen en de laatste peildatum als `as_of`; role `index`,
+     `return_kind` `cashflow_expected`, vóór kosten en belasting. Het rijlabel noemt de vergelijking met de
+     scenario-IRR **beperkt vergelijkbaar** ([MVP A.8](../../../project/aimm_mvp.md)); `horizon_years` blijft alleen
+     als contractveld. Wijkt de rekenvaluta af van de noteringsvaluta, dan blijft de rij open met reden.
+   Zonder bronwaarde blijft een onderdeel open met reden. Dividend en kasbasis vragen bovendien bewezen
+   beschikbaarheid uiterlijk op de koersdatum van P0; de indexrij volgt de A.8-regel van een peildatum uiterlijk op
+   P0. Bruto-inkoop en uitgifte blijven open zolang het snapshot alleen netto-inkoop draagt.
 3. **Prompts als documenten.** `backend/src/aimm/application/prompts/{aanname,herstel,advies}.md`, elk met een metakop
    (versienummer en ‘Wijzig via doel of invoer; een nieuwe zin vervangt een oude.’) en daaronder *Rol · Doel · Invoer
    · Uitvoer · Grenzen*. De code stript de metakop, voegt alleen JSON toe en bevat geen promptproza meer. `herstel.md`
@@ -62,7 +67,8 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
   Zonder tijdig bewijs blijft het dividend open met reden. Eén test toetst dat AIMM
   weggelaten velden vult en een expliciet lege `historische_kasbasis` en een agentwaarde laat staan. Dezelfde test
   toetst de leaseclassificatie (financieringstag: buiten CFO; geen classificatie: open) en de indexrij (gevuld bij
-  gelijke valuta; open bij afwijkende rekenvaluta).
+  gelijke valuta; open bij afwijkende rekenvaluta), en dat een aanvraag gelijk aan een bestaande run zonder die
+  velden een nieuwe run geeft.
 - `stap_kasbrug` toetst de onbewezen kasbrug met een expliciet lege `historische_kasbasis`. Prompttests in
   `test_eerste_analyse.py` en `test_aanbevelingsopdracht.py` volgen de nieuwe bestanden.
 - `wc -m` op de modeltekst zonder metakop: hooguit 7.000, 1.500 en 5.000.
@@ -74,11 +80,13 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
 € 1,070 mrd `betaald_dividend` (boekjaar 2025) / 881 mln aandelen bij P0
 (`project/aimm_canonical_validatie.md:342–350`) = € 1,2145 per aandeel (±0,5%).
 Aholds runsnapshot staaft de beschikbaarheid van `betaald_dividend` uiterlijk op de koersdatum van P0.
-P. 1 toont 3,4% dividendrendement (betaald dividend / beurswaarde) bij € 35,30. De kasbasis 2025 draagt de aftrek op
-de ESEF-classificatie `PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities`; de kasbrug sluit aan of is
-verklaard. De indexrij toont risicovrije rente plus ERP met beide bronnen en peildatum. Kwaliteit duidt een
-bedrijfsmaatstaf over de beschikbare jaren, Kans opwaarts potentieel en Risico blootstelling; elk trekt een eigen
-economische conclusie, ook bij dezelfde bron. Het advies noemt de dragende aanname met tegenbewijs.
+P. 1 toont als dividendrendement (betaald dividend / beurswaarde) € 1,2145 / P0 (±0,5%), met P0 de `slotkoers` van
+het proefsnapshot op 28 november 2026 (EODHD); bij € 35,99 is dat 3,37%. De kasbasis 2025 draagt de aftrek op de
+ESEF-classificatie `PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities`; de kasbrug sluit aan of is
+verklaard. De indexrij toont de route die het snapshot draagt, met haar bronnen en peildatum, als beperkt
+vergelijkbaar. Dividend, kasbasis en indexrij noemen AIMM als bron, zodat de kern ze aantoonbaar vulde. Kwaliteit
+duidt een bedrijfsmaatstaf over de beschikbare jaren, Kans opwaarts potentieel en Risico blootstelling; elk trekt een
+eigen economische conclusie, ook bij dezelfde bron. Het advies noemt de dragende aanname met tegenbewijs.
 
 ## Beschermde invarianten
 
