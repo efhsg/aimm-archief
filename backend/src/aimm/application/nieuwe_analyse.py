@@ -1,8 +1,8 @@
 """Nieuwe analyse vanuit Analyse: een variant van een ouderrun op een toegelaten snapshot.
 
-Eén transactie leest aandeel, ouder en snapshot, toetst de slotkoers en laat Analytics de
-variant via de bestaande variantroute bewaren (`Runs.nieuwe_analyse` → `Runs.maak`), samen
-met haar automatische aanbevelingsopdracht. Een
+Eén transactie leest aandeel, ouder en snapshot en maakt de variant langs de ene route
+`use_cases.maak_run` (slotkoerscontrole, `Runs.nieuwe_analyse` → `Runs.maak`), samen met haar
+automatische aanbevelingsopdracht. Een
 weigering is een ValueError met begrip en reden en slaat niets op. Geen webrequest.
 """
 
@@ -17,7 +17,7 @@ from aimm.application import analysis_read
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.aanbevelingsopdracht import start_in_dossier
 from aimm.application.analysis_read import AnalyseSamenvatting, dossier_run
-from aimm.application.use_cases import Dossier, OpenDossier, slotkoersweigering, snapshot_invoer
+from aimm.application.use_cases import Dossier, OpenDossier, maak_run, slotkoersweigering
 from aimm.evidence.contracts import InvalidSnapshotError
 from aimm.securities.contracts import Security
 
@@ -82,15 +82,7 @@ def nieuwe_analyse(  # noqa: PLR0913, PLR0917 — de aanvraag blijft expliciet
             bron = dossier.evidence.snapshot(security.company_id, snapshot_id)
         except InvalidSnapshotError as error:
             raise SnapshotNotFoundError(str(error)) from None
-        weigering = slotkoersweigering(dossier, security, bron)
-        if weigering is not None:
-            raise ValueError(weigering)
-        made = dossier.analytics.nieuwe_analyse(
-            security.id,
-            snapshot_invoer(dossier, bron),
-            ouder,
-            **({} if eigen is None else asdict(eigen)),
-        )
+        made = maak_run(dossier, security, bron, ouder, **({} if eigen is None else asdict(eigen)))
         opdracht = start_in_dossier(dossier, made.run.id, provider) if made.created else None
         try:
             # Een gelijktijdig gewist snapshot of ouder is ook hier niet-gevonden.
