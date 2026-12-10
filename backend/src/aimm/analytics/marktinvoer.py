@@ -7,7 +7,7 @@ from aimm.analytics.api import herlever_beta
 from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.contracts import Bronwaarde, Datum, Markt
 from aimm.analytics.leesbehoefte import leest
-from aimm.analytics.run_contracts import Document, SnapshotGetal, SnapshotInvoer
+from aimm.analytics.run_contracts import Document, SnapshotGetal, SnapshotInvoer, opzoeking
 
 
 def _datum(item: SnapshotGetal) -> date:
@@ -50,38 +50,41 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
 
     opmerkingen: list[str] = []
 
+    def op_jaareinde(v: SnapshotGetal) -> bool:
+        return einde is not None and (
+            v.datum == einde
+            if v.periode is None
+            else v.periode.get("kind") == "boekjaar" and v.periode.get("end") == einde.isoformat()
+        )
+
     def vind(begrip: str) -> SnapshotGetal:
+        datum = None
         if begrip in ("slotkoers", "aandelen_uitstaand"):
             leest(begrip, "peildatum")
-            gevonden = snapshot.zoek(begrip, datum=snapshot.peildatum.isoformat())
-        else:
-            gevonden = snapshot.zoek(begrip)
+            datum = snapshot.peildatum.isoformat()
+        item: SnapshotGetal | None
         if (
             begrip == "bruto_schuld_totaal"
             and (start := openingsdatum(snapshot)).soort == "kwartaal"
         ):
             # AF-08: de schuld van de kwartaalbalans naast de beurswaarde op de peildatum.
-            gevonden = [start.posten[begrip]]
-        elif begrip == "bruto_schuld_totaal":
-            leest(begrip, "laatste_jaareinde")
-            gevonden = [
-                v
-                for v in gevonden
-                if einde is not None
-                and (
-                    v.datum == einde
-                    if v.periode is None
-                    else v.periode.get("kind") == "boekjaar"
-                    and v.periode.get("end") == einde.isoformat()
-                )
-            ]
-        if not gevonden or (gevonden[0].datum is None and gevonden[0].periode is None):
+            item = start.posten[begrip]
+        else:
+            if begrip == "bruto_schuld_totaal":
+                leest(begrip, "laatste_jaareinde")
+            item, _ = opzoeking(
+                snapshot,
+                begrip,
+                datum=datum,
+                filter_=op_jaareinde if begrip == "bruto_schuld_totaal" else None,
+            )
+        if item is None or (item.datum is None and item.periode is None):
             if begrip == "aandelen_uitstaand" and snapshot.peildatum_aandelen_reden is not None:
                 raise weiger(snapshot.peildatum_aandelen_reden)
             if begrip in ("slotkoers", "aandelen_uitstaand"):
                 raise weiger(f"{begrip} ontbreekt op de peildatum {snapshot.peildatum}")
             raise weiger(f"{begrip} ontbreekt voor het laatste afgesloten boekjaar")
-        return gevonden[0]
+        return item
 
     rf, beta, erp, tarief, schuld, koers, aandelen = (
         vind(begrip)

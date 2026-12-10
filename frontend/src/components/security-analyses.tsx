@@ -135,9 +135,7 @@ function MarketInputs({ value, money }: { value: Value; money: Formatter }) {
   return <section className="analysis-section"><h3>Marktinvoer</h3>
     <dl className="analysis-fields">{["rf", "beta", "erp", "indexrendement"].map((key) => {
       const source = doc(market[key]);
-      const day = doc(source.peildatum);
-      const date = day.jaar == null ? null
-        : `${day.jaar}-${String(day.maand).padStart(2, "0")}-${String(day.dag).padStart(2, "0")}`;
+      const date = typeof source.peildatum === "string" ? source.peildatum : null;
       return <div key={key}>
         <dt>{nameOf(key === "indexrendement" ? "impliciet_indexrendement" : key)}</dt>
         <dd><span className="mono">{numeric(source.waarde, assumptionFormat(key, money))}</span>

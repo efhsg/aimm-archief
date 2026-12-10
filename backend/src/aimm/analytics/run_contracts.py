@@ -1,5 +1,6 @@
 """Waarden die Application aan de runopslag doorgeeft of ervan terugkrijgt."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -170,6 +171,23 @@ class SnapshotInvoer:
             )
             and (datum is None or (item.datum is not None and item.datum.isoformat() == datum))
         ]
+
+
+def opzoeking(
+    snapshot: SnapshotInvoer,
+    begrip: str,
+    *,
+    periode: Json = None,
+    datum: str | None = None,
+    filter_: Callable[[SnapshotGetal], bool] | None = None,
+) -> tuple[SnapshotGetal | None, int]:
+    """De eerste treffer van een begrip en het aantal treffers; nul of meer weegt de aanroeper."""
+    gevonden = [
+        item
+        for item in snapshot.zoek(begrip, periode=periode, datum=datum)
+        if filter_ is None or filter_(item)
+    ]
+    return (gevonden[0] if gevonden else None), len(gevonden)
 
 
 @dataclass(frozen=True, slots=True)

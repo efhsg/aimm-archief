@@ -211,6 +211,25 @@ def _optioneel(waarde: Json) -> Document | None:
     return None if waarde is None else _object(waarde)
 
 
+def _iso_peildatums(toets: Document) -> Document:
+    """De peildatums van marktinvoer als ISO-tekst, ook bij bestaande runs; de opgeslagen
+    uitvoer blijft gelijk."""
+    vast = toets.get("vaste_invoer")
+    markt = vast.get("markt") if isinstance(vast, dict) else None
+    if not isinstance(vast, dict) or not isinstance(markt, dict):
+        return toets
+
+    def iso(bron: Json) -> Json:
+        dag = bron.get("peildatum") if isinstance(bron, dict) else None
+        if not isinstance(bron, dict) or not isinstance(dag, dict):
+            return bron
+        peildatum = date(*(int(_getal(dag[veld])) for veld in ("jaar", "maand", "dag")))
+        return {**bron, "peildatum": peildatum.isoformat()}
+
+    markt_iso: Document = {veld: iso(bron) for veld, bron in markt.items()}
+    return {**toets, "vaste_invoer": {**vast, "markt": markt_iso}}
+
+
 def _vanaf(run: Run, veld: str, versie: int) -> Document | None:
     """Een opgeslagen uitvoerdocument; een oudere run kent het veld niet."""
     return _optioneel(run.uitvoer.get(veld)) if run.calculation_version >= versie else None
@@ -671,7 +690,7 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
             }
             for veld in _object(waarden["opening"])
         },
-        omgekeerde_toets=_object(uitvoer["omgekeerde_toets"]),
+        omgekeerde_toets=_iso_peildatums(_object(uitvoer["omgekeerde_toets"])),
         gewogen_omslagmultiple=gewogen,
         gewogen_multiplemaat=(
             next(iter(maten))

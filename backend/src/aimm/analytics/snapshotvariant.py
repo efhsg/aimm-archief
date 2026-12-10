@@ -31,6 +31,7 @@ from aimm.analytics.run_contracts import (
     Run,
     SnapshotGetal,
     SnapshotInvoer,
+    opzoeking,
 )
 
 _HERLADEN = ("opening.cash", "opening.bruto_schuld", "opening.werkkapitaal")
@@ -59,23 +60,24 @@ def _kern(waarde: Json) -> Json:
 
 def _op_peildatum(snapshot: SnapshotInvoer, begrip: str) -> SnapshotGetal | None:
     leest(begrip, "peildatum")
-    gevonden = [
-        item
-        for item in snapshot.waarden
-        if item.begrip == begrip and item.datum == snapshot.peildatum and item.periode is None
-    ]
-    return gevonden[0] if len(gevonden) == 1 else None
+    item, aantal = opzoeking(
+        snapshot,
+        begrip,
+        datum=snapshot.peildatum.isoformat(),
+        filter_=lambda v: v.periode is None,
+    )
+    return item if aantal == 1 else None
 
 
 def _vind(snapshot: SnapshotInvoer, verwijzing: Document) -> SnapshotGetal | None:
     begrip, datum = str(verwijzing.get("snapshot")), verwijzing.get("datum")
     if "periode" in verwijzing:
-        gevonden = snapshot.zoek(begrip, periode=verwijzing["periode"])
+        item, aantal = opzoeking(snapshot, begrip, periode=verwijzing["periode"])
     elif isinstance(datum, str):
-        gevonden = snapshot.zoek(begrip, datum=datum)
+        item, aantal = opzoeking(snapshot, begrip, datum=datum)
     else:
         return None
-    return gevonden[0] if len(gevonden) == 1 else None
+    return item if aantal == 1 else None
 
 
 def _ouderwaarde(ouder: Run, pad: str) -> Json:
