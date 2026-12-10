@@ -93,6 +93,7 @@ web             ja  18-analysescherm,analysescherm-ruwe-weergave                
 documentverwijderen ja document-volledig-verwijderen,05-tegenhouderlabels                 -
 documententaak  ja  09-documenten-taakgericht,10-documenten-gaten-dichten,37-bevestiging-waarop-een-begrip-wacht,38-leesversie-documentcijfers,12-documenten-lijst-en-cijfers -
 documentketen2a ja documentketen-2a-gelijkheid-en-keuze,documentketen-2b-vindplaats-en-controle -
+broncontroleopdracht nee 02-broncontrole-opdracht -
 '
 if [ -n "$acceptatie" ]; then
     selectie_modus=acceptatie
@@ -2583,6 +2584,192 @@ run_urls="${run_urls}Bevestiging van Ahold (netto-omzet, keuze uit documentketen
 Notities van Ahold (Proef documentketen 2b): $origin/aandelen/$security_id#notities
 Snapshots van Ahold (snapshot uit documentketen 2a): $origin/aandelen/$security_id#snapshots
 Documenten van Ahold (mislukte cijferrun, Proef documentketen 2a.txt): $origin/aandelen/$security_id#documenten
+"
+}
+
+stap_broncontroleopdracht() {
+begin "Broncontrole-opdracht: eerste bronpost omzet met één bron nalezen in een extra document"
+# Ahold met de boekjaaromzet uit het snapshot. Heeft die al twee bronnen, dan zet de proef haar
+# klaar: de EODHD-jaarwaarde wijkt 1 mln af (binnen 0,5%), zodat alleen ESEF haar draagt; aan
+# het eind van de stap staat EODHD terug. Een vaste lezer leest een synthetisch jaarverslag via
+# de use-case achter de knop; daarna een nieuwe analyse. Proef B laat de knop voor Erwin staan.
+cat >"$scratch/broncontrole-opdracht.py" <<'PYTHON'
+import json, os, sys, time, urllib.parse, urllib.request
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from aimm.application import analysis_read, broncontrole_opdracht, use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.evidence.contracts import FigureProposal, FigureReading, ObservationInput
+
+modus, security_id = sys.argv[1], UUID(sys.argv[2])
+runtime = Runtime(load_settings())
+now = lambda: datetime.now(UTC)
+base = "http://127.0.0.1:8000/api/v1/securities/" + sys.argv[2]
+def request(path, data=None, raw=None, ctype="application/json"):
+    headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+    body = raw if raw is not None else None if data is None else json.dumps(data).encode()
+    if body is not None:
+        headers["Content-Type"] = ctype
+    with urllib.request.urlopen(urllib.request.Request(base + path, data=body, headers=headers),
+                                timeout=180) as answer:
+        return json.loads(answer.read())
+
+def jaaromzet(snapshot_id):
+    snapshot = use_cases.snapshot(runtime.securities, runtime.evidence, security_id, snapshot_id)
+    jaren = [v for v in snapshot.values if v.concept == "netto_omzet" and v.period is not None
+             and v.period.kind == "boekjaar"]
+    return snapshot, max(jaren, key=lambda v: v.period.end)
+
+def eerste(run_id):
+    analyse = analysis_read.analyse(runtime.dossier, run_id, effect_id=security_id)
+    posten = analyse.broncontrole["posten"]
+    return analyse, next(p for p in posten if p["afstand"] is not None)
+
+if modus == "omzet":
+    _, omzet = jaaromzet(UUID(sys.argv[3]))
+    print("OMZET", omzet.period.label, omzet.period.end, omzet.value, "BRONNEN",
+          len(omzet.sources), *(s.source for s in omzet.sources), flush=True)
+    runtime.dispose()
+    sys.exit(0)
+
+run_id = UUID(sys.argv[3])
+if modus == "nieuw":
+    nieuw = request("/analyses", {"ouder_id": str(run_id), "snapshot_id": sys.argv[4]})
+    _, post = eerste(UUID(nieuw["id"]))
+    assert post["post"] == "opening.omzet" and post["zekerheid"] == "bevestigd", post
+    print("NIEUWE ANALYSE", nieuw["id"], "· omzet zekerheid", post["zekerheid"], "·", post["herkomst"],
+          flush=True)
+    runtime.dispose()
+    sys.exit(0)
+
+label = sys.argv[4]
+analyse, post = eerste(run_id)
+assert post["post"] == "opening.omzet" and post["zekerheid"] == "één bron", post
+snapshot, omzet = jaaromzet(analyse.snapshot_id)
+waarde = Decimal(str(post["waarde"]))
+assert waarde == omzet.value and waarde % 1_000_000 == 0, (waarde, omzet.value)
+getoond = f"{int(waarde / 1_000_000):,}"
+print("EERSTE BRONPOST opening.omzet", label, waarde, "· zekerheid", post["zekerheid"], flush=True)
+# Een gelijke waarde van een ander begrip over hetzelfde boekjaar laat het proefdocument bij
+# dat boekjaar horen, zoals de pensioenpost bij het Q4-bericht.
+ander = next(v for v in snapshot.values if v.period is not None and v.period.label == label
+             and v.unit == "bedrag" and v.currency and v.concept != "netto_omzet"
+             and any(s.source == "esef" for s in v.sources))
+
+def proefdocument(naam):
+    tekst = (f"Koninklijke Ahold Delhaize N.V., jaarverslag, synthetisch ({naam}).\n\n"
+             f"€ million            {label}\nNet sales           {getoond}\n")
+    query = urllib.parse.urlencode({"filename": f"Proef {naam}.txt", "source_type": "presentatie"})
+    document = request("/documents?" + query, raw=tekst.encode(), ctype="text/plain")
+    for _ in range(60):
+        gelezen = next(d for d in request("/documents") if d["id"] == document["id"])
+        if (gelezen.get("extraction") or {}).get("status") == "gereed":
+            break
+        time.sleep(1)
+    else:
+        raise SystemExit("uitlezen niet gereed")
+    document_id = UUID(document["id"])
+    use_cases.set_document_source(runtime.evidence, security_id, document_id, "jaarverslag", None)
+    use_cases.record_observation(runtime.securities, runtime.evidence, security_id,
+        ObservationInput(ander.concept, label, str(ander.value), ander.currency, document_id, 1,
+                         "proef broncontrole-opdracht: document over dit boekjaar"), now(),
+        marktbegrip_lock=runtime.marktbegrip_lock)
+    return document_id
+
+class VasteLezer:
+    provider = "claude"
+    gevraagd = set()
+    def read(self, request):
+        vragen = {(q.concept, q.period) for q in request.questions}
+        assert ("netto_omzet", label) in vragen, vragen
+        self.gevraagd |= vragen
+        for i, pagina in enumerate(request.pages):
+            if any("Net sales" in regel and getoond in regel for regel in pagina.splitlines()):
+                return FigureReading("vast", "vaste lezer", (FigureProposal(
+                    "netto_omzet", label, request.first + i, "Net sales", label, getoond,
+                    1_000_000, "EUR"),), ("agent_message",))
+        return FigureReading("vast", "vaste lezer", (), ("agent_message",))
+
+proef_a = proefdocument("broncontrole-opdracht A")
+opdracht = analysis_read.analyse(runtime.dossier, run_id, effect_id=security_id).broncontrole_opdracht
+assert opdracht is not None and opdracht.documenten >= 1, opdracht
+print("KNOP Laat omzet controleren ·", opdracht.documenten, "document(en) voor", opdracht.periode,
+      flush=True)
+runs, extra = broncontrole_opdracht.start(runtime.dossier, security_id, run_id, "claude", now())
+print("CIJFERRUN GESTART", len(runs), "· EXTRA VRAAG", *(f"{c} {p}" for c, p in extra), flush=True)
+lezer = VasteLezer()
+for run in runs:
+    klaar = use_cases.run_figure_run(runtime.securities, runtime.evidence, lezer, security_id,
+        run.document_id, run.id, now, recovery=runtime.figure_run_recovery, extra=extra)
+    assert klaar is not None and klaar.status == "gereed", klaar
+assert ("netto_omzet", label) in lezer.gevraagd
+view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, now())
+(rij,) = [r for r in view.overview.rows if r.concept == "netto_omzet" and r.period is not None
+          and r.period.label == label]
+(documentwaarde,) = [v for v in rij.values if v.value.source == "document"
+                     and v.observation is not None and v.observation.document_id == proef_a]
+citaat = " ".join((documentwaarde.observation.quote or "").split())
+assert documentwaarde.observation.value == waarde and getoond in citaat, (documentwaarde, citaat)
+print("DOCUMENTWAARDE IN BEVESTIGING", documentwaarde.observation.value, "· CITAAT", citaat,
+      flush=True)
+proefdocument("broncontrole-opdracht B")
+opdracht = analysis_read.analyse(runtime.dossier, run_id, effect_id=security_id).broncontrole_opdracht
+assert opdracht is not None and opdracht.documenten >= 1, opdracht
+print("KNOP VOOR ERWIN: Proef broncontrole-opdracht B.txt", flush=True)
+runtime.dispose()
+PYTHON
+opdracht_py() { dc exec -T api python - "$@" <"$scratch/broncontrole-opdracht.py"; }
+must opdracht_py omzet "$security_id" "$snapshot_id"
+bronsnapshot=$snapshot_id
+read -r _ omzetlabel omzeteinde omzetwaarde _ omzetbronnen _ <<EOF_OMZET
+$(grep '^OMZET ' "$out")
+EOF_OMZET
+# De EODHD-jaarwaarde van de boekjaaromzet; $1 is de verschuiving en $2 de waarde vooraf.
+eodhd_omzet() {
+    db_sql "UPDATE evidence.financial_observations SET value = value + $1
+            WHERE concept = 'netto_omzet' AND period_kind = 'boekjaar' AND value = $2
+              AND provider_key BETWEEN DATE '$omzeteinde' - 40 AND DATE '$omzeteinde' + 40
+              AND listing_id IN (SELECT id FROM securities.listings WHERE security_id = '$security_id')"
+}
+eodhd_terug=
+if [ "${omzetbronnen:-0}" -ge 2 ]; then
+    # Klaarzetten: alleen ESEF draagt de boekjaaromzet.
+    eodhd_terug=1
+    eodhd_omzet 1000000 "$omzetwaarde"
+    must call_api "$security_id" snapshot
+    bronsnapshot=$(cat "$out")
+    must opdracht_py omzet "$security_id" "$bronsnapshot"
+    expect "BRONNEN 1 esef"
+fi
+python3 - "$aannames" "$omzetlabel" <<'PY' >"$scratch/broncontrole-opdracht.json"
+import json, sys
+with open(sys.argv[1]) as bestand:
+    aannames = json.load(bestand)
+aannames["opening"]["omzet"] = {"snapshot": "netto_omzet", "periode": sys.argv[2]}
+print(json.dumps(aannames))
+PY
+must analyse_stdin "$scratch/broncontrole-opdracht.json" run --effect "$security_id" --snapshot "$bronsnapshot"
+bron_run=$(awk '/^Run / {print $2}' "$out")
+must opdracht_py lezen "$security_id" "$bron_run" "$omzetlabel"
+expect "EERSTE BRONPOST opening.omzet"
+expect "CIJFERRUN GESTART"
+expect "EXTRA VRAAG netto_omzet $omzetlabel"
+expect "DOCUMENTWAARDE IN BEVESTIGING"
+expect "KNOP VOOR ERWIN"
+must call_api "$security_id" snapshot
+nieuw_snapshot=$(cat "$out")
+must opdracht_py nieuw "$security_id" "$bron_run" "$nieuw_snapshot"
+expect "omzet zekerheid bevestigd"
+nieuw_run=$(awk '/^NIEUWE ANALYSE / {print $3}' "$out")
+if [ -n "$eodhd_terug" ]; then
+    eodhd_omzet -1000000 "$omzetwaarde + 1000000"
+fi
+run_url "Ahold broncontrole-opdracht: knop ‘Laat omzet controleren’ bij Eerste broncontrole (Waarom deze uitkomst)" "$security_id" "$bron_run"
+run_url "Ahold broncontrole-opdracht: nieuwe analyse, omzet ‘bevestigd’ (klap Alle posten uit)" "$security_id" "$nieuw_run"
+run_urls="${run_urls}Bevestiging van Ahold (netto-omzet $omzetlabel, documentwaarde uit Proef broncontrole-opdracht A): $origin/aandelen/$security_id#bevestiging
 "
 }
 

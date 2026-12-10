@@ -3018,6 +3018,16 @@ button.link-quiet:hover {
   margin: 0 0 var(--s2);
 }
 
+.analysis-source-check > button {
+  margin: 0 0 var(--s2);
+}
+
+@media (max-width: 480px) {
+  .analysis-source-check > button {
+    width: 100%;
+  }
+}
+
 @media (max-width: 480px) {
   .analysis-older .phone-only {
     display: inline;

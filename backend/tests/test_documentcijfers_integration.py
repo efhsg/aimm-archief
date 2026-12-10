@@ -23,24 +23,29 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
+from test_esef_normalization import LEI
 from test_waarneming_integration import (
+    _FROM,
     _HEADERS,
     _calendar,
     _client,
     _documents,
+    _esef,
     _scalar,
     _security,
     _upload,
 )
 
-from aimm.application import cli, use_cases
+from aimm.analytics.runs import Runs
+from aimm.application import broncontrole_opdracht, cli, use_cases
 from aimm.application.bootstrap import GELEZEN, Runtime
 from aimm.application.config import Settings
 from aimm.application.use_cases import FigureRunRecovery
@@ -61,6 +66,7 @@ from aimm.evidence.contracts import (
     ObservationInput,
 )
 from aimm.evidence.figures import FIGURE_READ_VERSION
+from aimm.securities.contracts import ProviderIdentifierInput
 
 pytestmark = pytest.mark.integration
 
@@ -1028,3 +1034,93 @@ def test_documentketen_3_cijfers_bijwerken_herleest_html_eenmaal_en_laat_pdf_sta
     assert extractions() == after
     assert _scalar(test_database_url, runs) == 2
     assert len(reader.requests) == 2
+
+
+def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_is(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Broncontrole-opdracht: de knop start via de API de bestaande cijferrun met de omzet 2025
+    als extra vraag, al is die uit ESEF bruikbaar; buiten de voorwaarden start niets."""
+    security_id = _security(runtime)
+    listings = use_cases.get_security(runtime.securities, security_id).listings
+    with runtime.securities() as securities:
+        securities.add_provider_identifier(
+            security_id, listings[0].id, ProviderIdentifierInput("esef", LEI, _FROM)
+        )
+    _esef(runtime, security_id, Revenue="1234000000")
+    # Zonder extra vraag: de bruikbare ESEF-omzet wordt niet gevraagd, zoals nu.
+    reader.script.append(_values())
+    document_id = _upload(client, security_id, _TEXT)
+    assert ("netto_omzet", "2025") not in {
+        (q.concept, q.period) for q in reader.requests[-1].questions
+    }
+    company_id = use_cases.get_security(runtime.securities, security_id).company_id
+    # Het document draagt een andere waarde over 2025 (zoals de pensioenpost op het Ahold
+    # Q4-bericht, dat zonder zoekrun via een URL binnenkwam): het hoort bij boekjaar 2025.
+    use_cases.record_observation(
+        runtime.securities,
+        runtime.evidence,
+        security_id,
+        ObservationInput(
+            "pensioenverplichtingen", "2025", "504000000", "EUR", UUID(document_id), 2, "proef"
+        ),
+        datetime.now(UTC),
+        marktbegrip_lock=runtime.marktbegrip_lock,
+    )
+
+    run = SimpleNamespace(
+        effect_id=security_id,
+        calculation_version=18,
+        uitvoer={
+            "broncontrole": {
+                "status": "bruikbaar",
+                "posten": [
+                    {"post": "opening.cash", "afstand": None, "zekerheid": "één bron"},
+                    {"post": "opening.omzet", "afstand": "0.03", "zekerheid": "één bron"},
+                ],
+            }
+        },
+        opgeloste_invoer={
+            "herkomst": {
+                "opening.omzet": {
+                    "verwijzing": {"snapshot": "netto_omzet", "periode": {"label": "2025"}}
+                }
+            }
+        },
+    )
+    monkeypatch.setattr(Runs, "toon", lambda _self, _run_id: run)
+    path = f"/api/v1/securities/{security_id}/analyses/{uuid4()}/broncontrole"
+    origin = _HEADERS | {"Origin": "http://aimm-test.localhost"}
+    with runtime.dossier() as dossier:
+        assert broncontrole_opdracht.opdracht(dossier, cast(Any, run)) == (
+            broncontrole_opdracht.BroncontroleOpdracht("opening.omzet", "2025", 1)
+        )
+
+    reader.script.append(_values(_sales()))
+    response = client.post(path, headers=origin)
+    assert response.status_code == 202, response.text
+    assert [r["status"] for r in response.json()] == ["bezig"]
+    assert ("netto_omzet", "2025") in {(q.concept, q.period) for q in reader.requests[-1].questions}
+    (value,) = _automatic(runtime, security_id)
+    assert (value.value, value.document_id) == (Decimal(1_234_000_000), UUID(document_id))
+    assert value.quote and "1,234" in value.quote
+    assert _figures(client, security_id, document_id)["status"] == "gereed"
+
+    # Faalgevallen: het document onderbouwt de post nu, dus melding zonder knop en geen run;
+    # een post met zekerheid "bevestigd" valt buiten de opdracht.
+    with runtime.evidence() as evidence:
+        target = evidence.source_check_target(company_id, security_id, "netto_omzet", "2025", None)
+    assert target.questions == (("netto_omzet", "2025"),)
+    assert target.documents == ()
+    asked = len(reader.requests)
+    response = client.post(path, headers=origin)
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == (
+        "Geen extra jaarverslag of kwartaalbericht voor 2025 in het dossier."
+    )
+    run.uitvoer["broncontrole"]["posten"][1]["zekerheid"] = "bevestigd"
+    with runtime.dossier() as dossier:
+        assert broncontrole_opdracht.opdracht(dossier, cast(Any, run)) is None
+    assert client.post(path, headers=origin).status_code == 422
+    assert len(reader.requests) == asked
+    assert _figures(client, security_id, document_id)["status"] == "gereed"

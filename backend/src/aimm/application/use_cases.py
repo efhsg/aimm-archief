@@ -1104,8 +1104,10 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
     clock: Clock,
     *,
     recovery: FigureRunRecovery,
+    extra: tuple[tuple[str, str], ...] = (),
 ) -> FigureRun | None:
     """Lees de cijfers en leg de uitkomst vast; None als intussen een nieuwere run startte.
+    `extra` vraagt de combinaties van de broncontrole-opdracht ook als ze bruikbaar zijn.
 
     De vraag (open vereiste combinaties en paginatekst) komt uit een korte leestransactie;
     een groot document krijgt een modelbeurt per deel (`read_in_parts`);
@@ -1130,6 +1132,7 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
                     listings,
                     clock(),
                     security.company_name,
+                    extra,
                 )
             if isinstance(found, str):
                 reading = FigureReading(None, None, reason=found)
