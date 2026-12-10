@@ -8,7 +8,7 @@ from typing import Literal, cast
 
 from aimm.analytics.kasbrug import leaserente_in_leasebetalingen
 from aimm.analytics.leesbehoefte import Periode, leest
-from aimm.analytics.run_contracts import Document, Json, SnapshotGetal, SnapshotInvoer
+from aimm.analytics.run_contracts import Document, Json, SnapshotGetal, SnapshotInvoer, opzoeking
 
 JAARVELDEN = (
     "afschrijvingsratio",
@@ -312,21 +312,24 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
     begin = next((j.get("begin") for j in snapshot.historie if j.get("einde") == str(einde)), None)
 
     def vind(begrip: str, *, balans: bool = False) -> Decimal | None:
-        gevonden = [
-            v
-            for v in _zoek(snapshot, begrip, "laatste_jaareinde" if balans else "laatste_boekjaar")
-            if einde is not None
-            and v.eenheid == "bedrag"
-            and (
-                v.datum == einde
-                if balans and v.periode is None
-                else v.periode is not None
-                and v.periode.get("kind") == "boekjaar"
-                and v.periode.get("end") == einde.isoformat()
-                and (begin is None or v.periode.get("start") == begin)
-            )
-        ]
-        return gevonden[0].waarde if len(gevonden) == 1 else None
+        leest(begrip, "laatste_jaareinde" if balans else "laatste_boekjaar")
+        item, aantal = opzoeking(
+            snapshot,
+            begrip,
+            filter_=lambda v: (
+                einde is not None
+                and v.eenheid == "bedrag"
+                and (
+                    v.datum == einde
+                    if balans and v.periode is None
+                    else v.periode is not None
+                    and v.periode.get("kind") == "boekjaar"
+                    and v.periode.get("end") == einde.isoformat()
+                    and (begin is None or v.periode.get("start") == begin)
+                )
+            ),
+        )
+        return item.waarde if item is not None and aantal == 1 else None
 
     omzet = vind("netto_omzet")
     voorraad, vorderingen, leveranciers = (

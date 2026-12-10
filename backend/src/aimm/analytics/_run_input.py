@@ -35,6 +35,7 @@ from aimm.analytics.run_contracts import (
     SnapshotGetal,
     SnapshotInvoer,
     omhulling,
+    opzoeking,
 )
 
 _EENHEDEN = {
@@ -318,17 +319,16 @@ def _vind(
 ) -> SnapshotGetal | None:
     begrip = str(waarde["snapshot"])
     if set(waarde) == {"snapshot", "periode"}:
-        gevonden = snapshot.zoek(begrip, periode=waarde["periode"])
+        item, aantal = opzoeking(snapshot, begrip, periode=waarde["periode"])
     elif set(waarde) == {"snapshot", "datum"} and isinstance(waarde["datum"], str):
-        gevonden = snapshot.zoek(begrip, datum=waarde["datum"])
+        item, aantal = opzoeking(snapshot, begrip, datum=waarde["datum"])
     else:
         fouten.append(f"{pad} vereist een snapshotverwijzing met periode of datum")
         return None
-    if len(gevonden) != 1:
-        fout = "ontbreekt" if not gevonden else "is dubbelzinnig"
+    if item is None or aantal != 1:
+        fout = "ontbreekt" if not aantal else "is dubbelzinnig"
         fouten.append(f"{pad}: {json_tekst(waarde)} {fout} in het snapshot")
         return None
-    item = gevonden[0]
     eenheid = _EENHEDEN.get(pad, "bedrag")
     if item.eenheid != eenheid:
         fouten.append(f"{pad}: vereist {eenheid}, snapshot bevat {item.eenheid}")

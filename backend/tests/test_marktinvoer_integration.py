@@ -123,6 +123,10 @@ def test_cli_bewaart_markt_herhaalt_en_herlaadt_voor_opvolger(  # noqa: PLR0915 
     shown = detail.json()["omgekeerde_toets"]["vaste_invoer"]["markt"]
     assert Decimal(shown["beta"]["waarde"]) == beta
     assert "wettelijk_belastingtarief" in shown["beta"]["bron"]
+    for key in ("rf", "beta", "erp", "indexrendement"):
+        delen = cast(Document, cast(Document, markt[key])["peildatum"])
+        iso = f"{delen['jaar']:04}-{delen['maand']:02}-{delen['dag']:02}"
+        assert shown[key]["peildatum"] == iso
     # Een ander snapshot met latere ERP en sectorbèta levert eigen marktinvoer.
     doc = client.post(
         base(effect) + "/documents",
