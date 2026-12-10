@@ -28,7 +28,7 @@ cyclus. Afgeronde fasen en de volledige tekst van oudere items staan in het
 
 Gerangschikt op belang voor de fundamentele analyse van één aandeel; het featurenummer is de volgorde. Bij een afhankelijkheid staat vermeld wanneer de bouw kan beginnen.
 
-- [ ] **01 · Eén route naar een analyse.** Laat CLI, eerste analyse en formulier dezelfde controle op de slotkoers en de bijbehorende notering gebruiken. [Spec](../.ai/features/01-een-route-naar-analyse/spec.md)
+- [ ] **01 · Eén route naar een analyse.** Laat CLI, eerste analyse en formulier dezelfde controle op de slotkoers en de bijbehorende notering gebruiken. [Spec](../.ai/features/.archive/01-een-route-naar-analyse/spec.md)
 - [ ] **02 · Broncontrole-opdracht.** Controleer de bronpost die het oordeel het snelst doet omslaan en neem een onderbouwde correctie over als variant. Herschrijf eerst: de spec leunt op `aanbevelingspassages`, die volgens route A van het documentketenplan vervalt; de controle krijgt haar bewijs uit het snapshot. [Spec](../.ai/features/02-broncontrole-opdracht/spec.md)
 - [ ] **03 · Eén snapshotopzoeking.** Leg per begrip vast welke periode, datum en eenheid tellen en gebruik die selectie bij elke opzoeking. [Spec](../.ai/features/03-een-snapshotopzoeking/spec.md)
 - [ ] **04 · Bronvolgorde zonder keuzes.** Elk aandeel zonder keuzestap tot de analyse. Herschrijf eerst: bronvolgorde voor ESEF én SEC, en in lijn met B3 van het documentketenplan, dat keuzes aan het waarneming-ID koppelt. Besluit D2 is open en bepaalt welke bron telt en wanneer een conflict als melding mag doorgaan. [Spec](../.ai/features/04-bronvolgorde-zonder-keuzes/spec.md)

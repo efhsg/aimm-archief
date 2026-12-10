@@ -3,7 +3,7 @@
 **Doel** — Elke analyse ontstaat langs één route in `application`, of ze nu uit CLI, Eerste analyse of het
 Analyse-formulier komt.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 DRY; geen nieuwe poort.
 
 **Aanleiding.** `use_cases.analyse_run` (`application/use_cases.py:1909`, aangeroepen uit `cli.py:1090` en
