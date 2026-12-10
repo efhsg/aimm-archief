@@ -52,8 +52,9 @@ naar 14,5k tekens en de [adviesprompt](../../../backend/src/aimm/application/aan
    toets: Kwaliteit duidt een bedrijfsmaatstaf over de beschikbare jaren, het advies toetst de dragende aanname met
    tegenbewijs, en een opgeslagen beperking B werkt door in these en tegenbewijs. Modeltekst zonder metakop en JSON:
    aanname hooguit 7.000, herstel hooguit 1.500, advies hooguit 5.000 tekens.
-5. **Beheer.** *Beheer → Prompts* toont de drie actuele prompts met naam, versie en tekst, alleen lezen.
-6. **Wat Erwin ziet.** In Beheer de drie prompts; na **Eerste analyse opstellen** en **Rapport maken** een
+5. **Beheer.** *Beheer → Prompts* toont de drie actuele prompts met naam, versie en tekst, alleen lezen. Onder *Meer
+   gegevens* in het tabblad *Analyse* leidt de link **Gebruikte prompts** daarheen.
+6. **Wat Erwin ziet.** Via **Gebruikte prompts** de drie prompts in Beheer; na **Eerste analyse opstellen** en **Rapport maken** een
    dividendrendement op p. 1 (betaald dividend / beurswaarde bij P0) en een advies waarvan kwaliteit, kans en risico
    elk een eigen afweging maken.
 
