@@ -2,12 +2,17 @@
 de uitleesronde van een cijferrun (documentketen 2b).
 
 - Een nieuwe handmatige waarneming verwijst naar haar citaat (`citation_id`); een herlevering
-  legt ook haar regel vast (`line`). Oudere rijen blijven zonder.
+  legt ook haar regel vast (`line`). Oudere rijen blijven zonder. `before_2b` is waar voor elke
+  waarneming van vóór deze migratie (de standaardwaarde bij het toevoegen, zonder UPDATE) en
+  onwaar voor elke nieuwe: alleen een oude waarneming zonder tekst houdt bij een PDF haar
+  paginalink.
 - Een cijferrun legt vast welke uitleesronde hij las (`text_run_id`); oudere runs zonder.
 - `equity_intelligence.note_citations` legt per bronverwijzing van een notitie haar citaat
-  vast; de rij verdwijnt met de notitie.
-- Alleen een citaat van een aanbeveling houdt een document tegen; `delete_document` wist de
-  andere citaten van het document mee, na zijn waarnemingen.
+  vast, leeg als er geen tekst stond; een bronverwijzing zonder rij is van vóór 2b. De rij
+  verdwijnt met de notitie of met de bronverwijzing.
+- Een citaat van een aanbeveling en een geciteerde bronverwijzing van een notitie houden een
+  document tegen (soort `notitie`, met het notitie-ID); `delete_document` wist de citaten van
+  zijn waarnemingen mee.
 
 Uitsluitend vooruit migreren.
 
@@ -30,6 +35,11 @@ def upgrade() -> None:
         "ALTER TABLE evidence.manual_observations ADD COLUMN citation_id uuid "
         "CONSTRAINT fk_manual_observations_citation REFERENCES evidence.citations (id)"
     )
+    op.execute(
+        "ALTER TABLE evidence.manual_observations "
+        "ADD COLUMN before_2b boolean NOT NULL DEFAULT true"
+    )
+    op.execute("ALTER TABLE evidence.manual_observations ALTER COLUMN before_2b SET DEFAULT false")
     op.execute("ALTER TABLE evidence.figure_redeliveries ADD COLUMN line text")
     op.execute("ALTER TABLE evidence.figure_runs ADD COLUMN text_run_id uuid")
     op.execute(
@@ -40,12 +50,14 @@ def upgrade() -> None:
             document_id uuid NOT NULL,
             position integer NOT NULL CONSTRAINT ck_note_citations_position
                 CHECK (position >= 1),
-            citation_id uuid NOT NULL,
+            citation_id uuid,
             CONSTRAINT pk_note_citations PRIMARY KEY (note_id, document_id, position)
         )
         """
     )
-    op.execute("GRANT SELECT, INSERT, UPDATE ON equity_intelligence.note_citations TO aimm_app")
+    op.execute(
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON equity_intelligence.note_citations TO aimm_app"
+    )
     op.execute(
         """
         CREATE OR REPLACE FUNCTION evidence.document_blockers(p_document_id uuid)
@@ -80,6 +92,9 @@ def upgrade() -> None:
                 SELECT x.id FROM equity_intelligence.recommendations a,
                     equity_intelligence.citation_ids(a.onderbouwing, a.aannames) AS x(id)
             )
+            UNION ALL
+            SELECT DISTINCT 'notitie', n.note_id FROM equity_intelligence.note_citations n
+            WHERE n.document_id = p_document_id AND n.citation_id IS NOT NULL
         $$
         """
     )
@@ -127,8 +142,9 @@ def upgrade() -> None:
             DELETE FROM evidence.observation_withdrawals w USING evidence.manual_observations o
                 WHERE w.observation_id = o.id AND o.document_id = p_document_id;
             DELETE FROM evidence.manual_observations o WHERE o.document_id = p_document_id;
-            -- Geen aanbeveling citeert het document nog (de toets hierboven): de citaten van
-            -- waarnemingen en notitiebronnen gaan mee (documentketen 2b).
+            -- Geen aanbeveling of notitie citeert het document nog (de toets hierboven): de
+            -- citaten van zijn waarnemingen gaan mee, net als een citaat dat geen notitie meer
+            -- gebruikt (documentketen 2b).
             DELETE FROM evidence.citations c WHERE c.document_id = p_document_id;
             DELETE FROM evidence.figure_runs f WHERE f.document_id = p_document_id;
             DELETE FROM evidence.document_passages p WHERE p.document_id = p_document_id;

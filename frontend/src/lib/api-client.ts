@@ -758,7 +758,7 @@ function documentsPath(securityId: string): string {
   return `/api/v1/securities/${encodeURIComponent(securityId)}/documents`;
 }
 
-const BLOCKER_KINDS = ["keuze", "snapshot", "citaat"] as const;
+const BLOCKER_KINDS = ["keuze", "snapshot", "citaat", "notitie"] as const;
 
 function parseBlockers(value: unknown): DeleteBlocker[] {
   if (!Array.isArray(value)) throw unexpected();

@@ -23,6 +23,7 @@ function blockerText(blocker: DeleteBlocker): string {
     return `keuze voor ${conceptName(begrip) ?? begrip} ${blocker.periode ?? ""}`.trim();
   }
   if (blocker.soort === "snapshot") return blocker.peildatum ? `snapshot van ${formatDate(blocker.peildatum)}` : "snapshot";
+  if (blocker.soort === "notitie") return "notitie";
   return blocker.analysenummer === null ? "citaat" : `citaat in analyse nr. ${blocker.analysenummer}`;
 }
 
@@ -39,10 +40,11 @@ function losses(gevolgen: DeleteConsequences): string {
     `${count(gevolgen.ingetrokken_keuzes, "ingetrokken keuze", "ingetrokken keuzes")}`;
 }
 
-// Een keuze trek je in Bevestiging in, een snapshot verwijder je in Snapshots en een citaat
-// met zijn analyse in Analyse.
+// Een keuze trek je in Bevestiging in, een snapshot verwijder je in Snapshots, een notitie
+// pas je aan in Notities en een citaat gaat met zijn analyse in Analyse.
 function blockerHref(blocker: DeleteBlocker): string {
   if (blocker.soort === "keuze") return `#bevestiging/keuze/${encodeURIComponent(blocker.id)}`;
+  if (blocker.soort === "notitie") return "#notities";
   return blocker.soort === "snapshot" ? "#snapshots" : "#analyse";
 }
 

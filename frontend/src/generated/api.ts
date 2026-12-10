@@ -4164,15 +4164,16 @@ export interface components {
         /**
          * TegenhouderResponse
          * @description Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met
-         *     `peildatum` of een citaat met `analysenummer` (leeg als de run niet gevonden is); `id` is
-         *     dat van de keuze, het snapshot of het citaat. De frontend maakt er tekst van.
+         *     `peildatum`, een citaat met `analysenummer` (leeg als de run niet gevonden is) of een
+         *     notitie die het document citeert; `id` is dat van de keuze, het snapshot, het citaat of de
+         *     notitie. De frontend maakt er tekst van.
          */
         TegenhouderResponse: {
             /**
              * Soort
              * @enum {string}
              */
-            soort: "keuze" | "snapshot" | "citaat";
+            soort: "keuze" | "snapshot" | "citaat" | "notitie";
             /**
              * Id
              * Format: uuid

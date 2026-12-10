@@ -12779,7 +12779,8 @@
             "enum": [
               "keuze",
               "snapshot",
-              "citaat"
+              "citaat",
+              "notitie"
             ],
             "title": "Soort"
           },
@@ -12844,7 +12845,7 @@
           "analysenummer"
         ],
         "title": "TegenhouderResponse",
-        "description": "Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met\n`peildatum` of een citaat met `analysenummer` (leeg als de run niet gevonden is); `id` is\ndat van de keuze, het snapshot of het citaat. De frontend maakt er tekst van."
+        "description": "Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met\n`peildatum`, een citaat met `analysenummer` (leeg als de run niet gevonden is) of een\nnotitie die het document citeert; `id` is dat van de keuze, het snapshot, het citaat of de\nnotitie. De frontend maakt er tekst van."
       },
       "Uitkomst": {
         "type": "string",

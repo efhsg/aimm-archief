@@ -587,10 +587,11 @@ class DocumentResponse(BaseModel):
 
 class TegenhouderResponse(BaseModel):
     """Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met
-    `peildatum` of een citaat met `analysenummer` (leeg als de run niet gevonden is); `id` is
-    dat van de keuze, het snapshot of het citaat. De frontend maakt er tekst van."""
+    `peildatum`, een citaat met `analysenummer` (leeg als de run niet gevonden is) of een
+    notitie die het document citeert; `id` is dat van de keuze, het snapshot, het citaat of de
+    notitie. De frontend maakt er tekst van."""
 
-    soort: Literal["keuze", "snapshot", "citaat"]
+    soort: Literal["keuze", "snapshot", "citaat", "notitie"]
     id: UUID
     begrip: str | None
     periode: str | None

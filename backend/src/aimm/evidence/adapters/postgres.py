@@ -434,7 +434,7 @@ _OBSERVATION_COLUMNS = (
     "coalesce(r.line, o.figure_line) AS figure_line, "
     "o.figure_column, o.figure_shown, o.figure_scale, "
     "CASE WHEN r.position IS NULL THEN o.figure_cells ELSE r.cells END AS figure_cells, "
-    "o.validity, o.citation_id, coalesce(r.line, o.figure_line, c.text) AS quote"
+    "o.validity, o.citation_id, coalesce(r.line, o.figure_line, c.text) AS quote, o.before_2b"
 )
 _OBSERVATIONS = (
     "evidence.manual_observations o JOIN evidence.documents d ON d.id = o.document_id "
@@ -510,6 +510,7 @@ def _to_observation(row: Row[*tuple[Any, ...]]) -> ManualObservation:
         validity=row.validity,
         citation_id=row.citation_id,
         quote=row.quote,
+        before_2b=row.before_2b,
         figure=None
         if row.figure_run_id is None
         else FigureEvidence(
@@ -1775,6 +1776,8 @@ class PostgresEvidenceStore:
             DocumentBlocker("keuze", row.id, begrip=row.concept, periode=row.period_label)
             if row.kind == "keuze"
             else DocumentBlocker("snapshot", row.id, peildatum=row.reference_date)
+            if row.kind == "snapshot"
+            else DocumentBlocker("notitie", row.id)
             for row in rows
             if row.kind != "citaat"
         )
@@ -2088,6 +2091,15 @@ class PostgresEvidenceStore:
             {"id": document_id},
         ).scalars()
         return tuple(rows)
+
+    def lock_text_run(self, document_id: UUID) -> UUID | None:
+        return self._session.execute(
+            text(
+                "SELECT text_run_id FROM evidence.document_extractions "
+                "WHERE document_id = :id FOR SHARE"
+            ),
+            {"id": document_id},
+        ).scalar_one_or_none()
 
     def passage_texts(self, keys: set[tuple[UUID, int]]) -> dict[tuple[UUID, int], str]:
         if not keys:

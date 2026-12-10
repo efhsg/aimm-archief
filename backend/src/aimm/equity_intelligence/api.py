@@ -218,13 +218,17 @@ class _EquityIntelligenceStore(Protocol):
     def add_note(self, note: Note, search_text: str) -> None: ...
 
     def add_note_citations(
-        self, note_id: UUID, citations: tuple[tuple[SourceReference, UUID], ...]
+        self, note_id: UUID, citations: tuple[tuple[SourceReference, UUID | None], ...]
     ) -> None:
-        """Leg per bronverwijzing het citaat vast; een nieuw citaat vervangt dat van een
-        eerder verwijderde en opnieuw toegevoegde verwijzing."""
+        """Leg per bronverwijzing het citaat vast (None: geen tekst); een nieuw citaat vervangt
+        dat van een eerder verwijderde en opnieuw toegevoegde verwijzing."""
         ...
 
-    def note_citations(self, note_id: UUID) -> dict[SourceReference, UUID]: ...
+    def keep_note_citations(self, note_id: UUID, references: tuple[SourceReference, ...]) -> None:
+        """Vergeet het citaat van elke bronverwijzing die niet meer in de notitie staat."""
+        ...
+
+    def note_citations(self, note_id: UUID) -> dict[SourceReference, UUID | None]: ...
 
     def update_note(
         self,
@@ -277,7 +281,7 @@ class EquityIntelligence:
         security_id: UUID,
         note: PreparedNote,
         now: datetime,
-        citations: Mapping[SourceReference, UUID] | None = None,
+        citations: Mapping[SourceReference, UUID | None] | None = None,
     ) -> Note:
         """Leg de notitie vast met revisie 1, in de transactie van de aanroeper, met per
         bronverwijzing het citaat dat Application bij Evidence vastlegde (documentketen 2b)."""
@@ -295,9 +299,11 @@ class EquityIntelligence:
         self._store.add_note_citations(created.id, tuple((citations or {}).items()))
         return created
 
-    def note_citations(self, security_id: UUID, note_id: UUID) -> dict[SourceReference, UUID]:
-        """Per bronverwijzing van deze notitie het citaat-ID; een verwijzing van vóór
-        documentketen 2b of zonder tekst heeft er geen."""
+    def note_citations(
+        self, security_id: UUID, note_id: UUID
+    ) -> dict[SourceReference, UUID | None]:
+        """Per bronverwijzing van deze notitie sinds documentketen 2b het citaat-ID, None als
+        er geen tekst stond; een verwijzing van vóór 2b staat er niet in."""
         self.note(security_id, note_id)
         return self._store.note_citations(note_id)
 
@@ -322,7 +328,7 @@ class EquityIntelligence:
         expected_revision: int,
         note: PreparedNote,
         now: datetime,
-        citations: Mapping[SourceReference, UUID] | None = None,
+        citations: Mapping[SourceReference, UUID | None] | None = None,
     ) -> Note:
         """Vervang de inhoud en verhoog de revisie met 1, ook bij ongewijzigde inhoud; een
         nieuwe bronverwijzing krijgt haar citaat (`create_note`).
@@ -333,6 +339,7 @@ class EquityIntelligence:
         updated = self._store.update_note(security_id, note_id, expected_revision, note, now)
         if updated is None:
             self._refuse(security_id, note_id)
+        self._store.keep_note_citations(note_id, note.references)
         self._store.add_note_citations(note_id, tuple((citations or {}).items()))
         return updated
 

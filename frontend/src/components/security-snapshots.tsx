@@ -331,7 +331,7 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
                 : <>{amount.text}{unit === null && amount.unit && ` ${amount.unit}`}</>}</td>
               <td>{value.concept === "wisselkoers" ? exchange(value, valuta?.listing_currency ?? null)
                 : provenance(value, rule?.version ?? null)}
-                {value.sources.filter((source) => source.document_id).map((source) => <div key={source.origin}>
+                {value.sources.filter((source) => source.document_id).map((source) => <div key={`${source.origin}|${source.position ?? ""}`}>
                   <SourceLink source={source} securityId={securityId} snapshotId={snapshot.id} />
                   {source.reason && <> · {source.reason}</>}
                 </div>)}

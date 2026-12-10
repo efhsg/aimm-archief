@@ -1569,6 +1569,9 @@ class ManualObservation:
     # een handmatige waarneming van vóór 2b of zonder tekst op die plek.
     citation_id: UUID | None = None
     quote: str | None = None
+    # Vastgelegd vóór documentketen 2b: alleen dan houdt een waarneming zonder tekst bij een
+    # PDF haar paginalink.
+    before_2b: bool = False
 
     @property
     def location(self) -> str:
@@ -1948,10 +1951,11 @@ class SnapshotInUseError(Exception):
 @dataclass(frozen=True, slots=True)
 class DocumentBlocker:
     """Wat verwijderen van een document tegenhoudt: een niet-ingetrokken keuze op een
-    waarneming van het document (met `begrip` en `periode`) of een snapshot met zo'n bron
-    (met `peildatum`). De frontend maakt er tekst van."""
+    waarneming van het document (met `begrip` en `periode`), een snapshot met zo'n bron
+    (met `peildatum`) of een notitie met een geciteerde bronverwijzing naar het document
+    (documentketen 2b; `id` is de notitie). De frontend maakt er tekst van."""
 
-    kind: Literal["keuze", "snapshot"]
+    kind: Literal["keuze", "snapshot", "notitie"]
     id: UUID
     begrip: str | None = None
     periode: str | None = None

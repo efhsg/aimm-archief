@@ -117,7 +117,7 @@ class PostgresEquityIntelligenceStore:
         )
 
     def add_note_citations(
-        self, note_id: UUID, citations: tuple[tuple[SourceReference, UUID], ...]
+        self, note_id: UUID, citations: tuple[tuple[SourceReference, UUID | None], ...]
     ) -> None:
         if not citations:
             return
@@ -140,7 +140,21 @@ class PostgresEquityIntelligenceStore:
             ],
         )
 
-    def note_citations(self, note_id: UUID) -> dict[SourceReference, UUID]:
+    def keep_note_citations(self, note_id: UUID, references: tuple[SourceReference, ...]) -> None:
+        self._session.execute(
+            text(
+                "DELETE FROM equity_intelligence.note_citations n WHERE n.note_id = :note_id "
+                "AND (n.document_id, n.position) NOT IN (SELECT * FROM unnest("
+                "CAST(:documents AS uuid[]), CAST(:positions AS integer[])))"
+            ),
+            {
+                "note_id": note_id,
+                "documents": [r.document_id for r in references],
+                "positions": [r.position for r in references],
+            },
+        )
+
+    def note_citations(self, note_id: UUID) -> dict[SourceReference, UUID | None]:
         rows = self._session.execute(
             text(
                 "SELECT document_id, position, citation_id "

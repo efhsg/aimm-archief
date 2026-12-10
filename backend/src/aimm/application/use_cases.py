@@ -1161,14 +1161,21 @@ def read_figures_after_extraction(  # noqa: PLR0913, PLR0917 — transacties en 
     recovery: FigureRunRecovery,
 ) -> FigureRun | None:
     """Na een geslaagde tekstextractie van een jaarverslag of kwartaalbericht start en draait
-    een figure-run vanzelf; anders gebeurt niets en komt None terug."""
+    een figure-run vanzelf; anders gebeurt niets en komt None terug. Loopt er nog een run, dan
+    start er geen: die eindigt `mislukt` met "document intussen opnieuw uitgelezen" en een
+    nieuwe run start via Cijfers lezen (documentketen 2b)."""
     if extraction is None or extraction.status != "gereed":
         return None
     with open_evidence() as evidence:
         document, _ = evidence.extraction_source(security_id, document_id)
     if document.source_type not in FIGURE_SOURCE_TYPES:
         return None
-    started = start_figure_run(open_evidence, security_id, document_id, reader.provider, clock())
+    with open_evidence() as evidence:
+        started = evidence.start_figure_run_unless_running(
+            security_id, document_id, reader.provider, clock()
+        )
+    if started is None:
+        return None
     return run_figure_run(
         open_securities,
         open_evidence,
@@ -2355,14 +2362,14 @@ def _cite_new_references(
     security_id: UUID,
     references: tuple[SourceReference, ...],
     now: datetime,
-) -> dict[SourceReference, UUID]:
+) -> dict[SourceReference, UUID | None]:
     """Elke nieuwe verwijzing wijst naar een bestaande pagina of passage van een document van
     dit effect (ook een ingetrokken document); anders InvalidNoteError en niets vastgelegd.
-    Elke nieuwe verwijzing krijgt in dezelfde transactie een citaat (documentketen 2b), als
-    er tekst staat; geeft de citaat-ID's per verwijzing."""
+    Elke nieuwe verwijzing krijgt in dezelfde transactie een citaat (documentketen 2b), None
+    als er geen tekst staat; geeft per verwijzing het citaat-ID."""
     if not references:
         return {}
-    citations: dict[SourceReference, UUID] = {}
+    citations: dict[SourceReference, UUID | None] = {}
     with open_evidence() as evidence:
         for reference in references:
             try:
@@ -2372,11 +2379,9 @@ def _cite_new_references(
                     f"Bron {reference.document_id} positie {reference.position} bestaat niet "
                     "bij dit aandeel"
                 ) from None
-            cited = evidence.cite_quietly(
+            citations[reference] = evidence.cite_quietly(
                 security_id, reference.document_id, reference.position, now
             )
-            if cited is not None:
-                citations[reference] = cited
     return citations
 
 
@@ -2423,7 +2428,7 @@ def get_note(
     sources: list[NoteSource] = []
     with open_evidence() as evidence:
         documents = {d.id: d for d in evidence.documents(security_id)}
-        citations = evidence.citations(tuple(cited.values()))
+        citations = evidence.citations(tuple(c for c in cited.values() if c is not None))
         quotes = {
             r: (r.document_id, r.position, citations[c].text)
             for r, c in cited.items()
@@ -2441,13 +2446,15 @@ def get_note(
                     available = True
                 except DocumentNotFoundError, PassageNotFoundError:
                     pass
+            # Zonder tekst houdt alleen een bron van vóór 2b (zonder rij in `cited`) bij een
+            # PDF haar pagina.
             location = None
             if available and document is not None:
                 location = (
                     found[quotes[reference]]
                     if reference in quotes
                     else reference.position
-                    if document.media_type == "application/pdf"
+                    if document.media_type == "application/pdf" and reference not in cited
                     else None
                 )
             sources.append(
