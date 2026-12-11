@@ -1,6 +1,6 @@
 # Design aannames in beeld
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en tekst.
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en tekst.
 Canvas: [AIMM-canvas](https://claude.ai/artifact/AsvuQuQctxWdqC2rELB8B7), pagina Aannames, borden ‘Aannames in beeld ·
 widgets · ASML 11 dec’ (1280 px) en ‘Aannames in beeld · telefoon’ (375 px). De getallen daar zijn ASML van 11 december.
 

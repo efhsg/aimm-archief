@@ -5,8 +5,8 @@ oordeel het dichtst bij een omslag brengt, waar het model van het anker afwijkt 
 Overzicht eerst: de kern staat open, onderbouwing en verdieping komen met één klik. Alleen bestaande aannames, ankers
 en gevoeligheden; geen nieuw rekenwerk aan het oordeel. Ontwerp: [design.md](design.md).
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes), [testing.md](../../../.claude/rules/testing.md) en
-[ui.md](../../../.claude/rules/ui.md). Het scherm rekent niets; elke waarde komt uit de API. Groei is
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes), [testing.md](../../../../.claude/rules/testing.md) en
+[ui.md](../../../../.claude/rules/ui.md). Het scherm rekent niets; elke waarde komt uit de API. Groei is
 omzet(t) / omzet(t−1) − 1 over gelijke perioden. Middel verkoopmultiples naar kans × kasstroombasis per aandeel,
 met selectie, maat en afwijsreden van `gewogen_omslagmultiple` (`analytics/returns.py:464`).
 Bronnen: aannames met reden (`aannameredenen`, `application/analysis_read.py:181`), basislijn,
