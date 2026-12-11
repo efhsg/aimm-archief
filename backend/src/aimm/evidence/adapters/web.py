@@ -176,6 +176,8 @@ def _media_type(headers: Message) -> tuple[DocumentMediaType, str | None]:
     found = str(headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
     if not found:
         raise WebSourceRefusedError("de bron noemt geen mediatype")
+    if found == "application/xhtml+xml":  # zoals het ESEF-jaarverslag van filings.xbrl.org
+        found = "text/html"
     media_type = next((item for item in DOCUMENT_MEDIA_TYPES if item == found), None)
     if media_type is None:
         shown = "".join(ch for ch in found if ch.isprintable())[:100]

@@ -1,0 +1,192 @@
+"""Tekstbegrippen in het snapshot (documentketen 4a): guidance, kapitaalbeleid en hoofdrisico's
+als letterlijke citaten met vindplaats.
+
+Risico's: een citaat dat niet in zijn passage staat en toch telt, een ouder document dat het
+nieuwere verdringt, hoofdrisico's uit een kwartaalbericht, en een tekstbegrip dat zonder keuze
+niet in het snapshot komt.
+"""
+
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+import pytest
+from test_documentcijfers_integration import ScriptedReader, reader, runtime
+from test_evidence_integration import FakeEodhd, _import
+from test_opening_peildatum import _ttm_levering
+from test_security_identity import AHOLD
+from test_waarneming_integration import _HEADERS, _client, _documents, _security
+
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.evidence.completeness import confirm, document_value, snapshot_values
+from aimm.evidence.contracts import FigureQuote, FigureReading, ManualObservation
+from aimm.evidence.figures import check_quote
+
+__all__ = ("reader", "runtime")
+
+PEILDATUM = date(2026, 12, 1)
+
+
+def test_citaat_telt_alleen_als_het_letterlijk_in_zijn_passage_staat() -> None:
+    passage = "Outlook\n\nWe expect 2026 sales between\u00a0EUR 43 billion  and EUR 45 billion."
+
+    assert (
+        check_quote("We expect 2026 sales between EUR 43 billion and EUR 45 billion.", passage)
+        is None
+    )
+    assert check_quote("We expect 2026 sales of EUR 44 billion.", passage) is not None
+
+
+def _citaat(document: str, einde: date, kind: str = "boekjaar") -> ManualObservation:
+    return ManualObservation(
+        id=uuid4(),
+        company_id=uuid4(),
+        concept="guidance",
+        period_kind="boekjaar" if kind == "boekjaar" else "kwartaal",
+        period_label=str(einde),
+        period_start=None,
+        period_end=einde,
+        value=Decimal(1),
+        unit="tekst",
+        currency=None,
+        document_id=uuid4(),
+        document_security_id=uuid4(),
+        filename=document,
+        media_type="text/plain",
+        position=1,
+        reason="Automatisch uit document",
+        recorded_at=datetime(2026, 11, 1, tzinfo=UTC),
+    )
+
+
+def test_het_document_met_de_laatste_verslagperiode_telt_zonder_keuze() -> None:
+    jaar = _citaat("jaarverslag.txt", date(2025, 12, 31))
+    kwartaal = _citaat("q3.txt", date(2026, 9, 30), "kwartaal")
+    later = _citaat("q4.txt", date(2026, 12, 31), "kwartaal")  # na de peildatum
+
+    (item,) = confirm((), (), (jaar, kwartaal, later), reference_date=PEILDATUM).confirmations
+
+    assert (item.concept, item.on_date, item.status) == ("guidance", PEILDATUM, "leidend")
+    assert [v.origin for v in item.values] == [str(kwartaal.id), str(jaar.id)]
+    (waarde,) = snapshot_values((item,), {})
+    assert [s.origin for s in waarde.sources] == [str(kwartaal.id)]
+    assert document_value(later).observation.provider_key > PEILDATUM
+
+
+_JAARVERSLAG = (
+    b"Annual report 2025, synthetisch.\n\n"
+    b"Outlook. We target sales of EUR 44-60 billion in 2030.\n\n"
+    b"For 2026 we expect sales of around EUR 40 billion.\n\n"
+    b"Capital return. We intend to pay a growing dividend and run a buyback of EUR 12 billion.\n\n"
+    b"Principal risks: geopolitics, supply chain and export controls.\n"
+)
+_KWARTAALBERICHT = (
+    b"Quarterly report Q3 2026, synthetisch.\n\n"
+    b"Outlook. We now expect 2026 sales between EUR 43 billion and EUR 45 billion.\n\n"
+    b"Risks remain: export controls.\n"
+)
+
+
+def _citaten(*quotes: FigureQuote) -> FigureReading:
+    return FigureReading("0.169.0", "testmodel", (), ("agent_message",), quotes=quotes)
+
+
+@pytest.mark.integration
+def test_cijferrun_leest_tekstbegrippen_en_het_snapshot_neemt_het_nieuwste_document(
+    runtime: Runtime, reader: ScriptedReader
+) -> None:
+    """Een jaarverslag levert guidance uit twee passages, kapitaalbeleid (een tweede citaat staat
+    niet in zijn passage en wordt geweigerd) en hoofdrisico's. Een later kwartaalbericht levert
+    nieuwere guidance; zijn hoofdrisico's worden geweigerd. Bevestiging toont beide documenten
+    bij guidance, het snapshot alleen het kwartaalbericht, en de drie begrippen tellen."""
+    effect = _security(runtime, AHOLD, ("eodhd", "AD.AS"))
+    levering, _ = _ttm_levering("ttm")
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (200, levering.encode())
+    _import(runtime, fake, effect, "fundamentals")
+    client = _client(runtime)
+
+    def upload(name: str, soort: str, tekst: bytes) -> UUID:
+        response = client.post(
+            _documents(effect),
+            params={"filename": name, "source_type": soort},
+            content=tekst,
+            headers=_HEADERS | {"Content-Type": "text/plain"},
+        )
+        assert response.status_code in {200, 201}, response.text
+        return UUID(response.json()["id"])
+
+    reader.script.append(
+        _citaten(
+            FigureQuote("guidance", 2, "We target sales of EUR 44-60 billion in 2030."),
+            FigureQuote("guidance", 3, "For 2026 we expect sales of around EUR 40 billion."),
+            FigureQuote("kapitaalbeleid", 4, "We intend to pay a growing dividend"),
+            FigureQuote("kapitaalbeleid", 4, "We will cut the dividend."),
+            FigureQuote("hoofdrisicos", 5, "Principal risks: geopolitics, supply chain"),
+        )
+    )
+    jaarverslag = upload("jaarverslag.txt", "jaarverslag", _JAARVERSLAG)
+    jaar = next(
+        d
+        for d in use_cases.list_documents(runtime.securities, runtime.evidence, effect)
+        if d.id == jaarverslag
+    )
+    assert jaar.figures is not None and jaar.figures.status == "gereed", jaar.figures
+    assert {c for c, _ in reader.requests[0].texts} == {
+        "guidance",
+        "kapitaalbeleid",
+        "hoofdrisicos",
+    }
+    (geweigerd,) = jaar.figures.rejections
+    assert (geweigerd.concept, geweigerd.position) == ("kapitaalbeleid", 4)
+    assert "niet letterlijk" in geweigerd.reason
+
+    reader.script.append(
+        _citaten(
+            FigureQuote(
+                "guidance", 2, "We now expect 2026 sales between EUR 43 billion and EUR 45 billion."
+            ),
+            FigureQuote("hoofdrisicos", 3, "Risks remain: export controls."),
+        )
+    )
+    kwartaalbericht = upload("q3.txt", "kwartaalbericht", _KWARTAALBERICHT)
+    q3 = next(
+        d
+        for d in use_cases.list_documents(runtime.securities, runtime.evidence, effect)
+        if d.id == kwartaalbericht
+    )
+    assert {c for c, _ in reader.requests[1].texts} == {"guidance", "kapitaalbeleid"}
+    assert q3.figures is not None and q3.figures.status == "gereed", q3.figures
+    (risico,) = q3.figures.rejections
+    assert risico.concept == "hoofdrisicos" and "alleen uit het jaarverslag" in risico.reason
+
+    now = datetime.now(UTC)
+    view = use_cases.confirmation(runtime.securities, runtime.evidence, effect, now)
+    regels = {r.concept: r for r in view.overview.rows if r.unit == "tekst"}
+    guidance = regels["guidance"]
+    assert guidance.status == "leidend" and guidance.automatic and guidance.usable
+    assert [v.observation.document_id for v in guidance.values if v.observation] == [
+        kwartaalbericht,
+        jaarverslag,
+    ]
+    ouder = guidance.values[1].observation
+    assert ouder is not None and ouder.figure is not None
+    assert [c.position for c in ouder.figure.cells] == [2, 3]
+
+    snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, effect, now.date(), now
+    ).snapshot
+    waarden = {v.concept: v for v in snapshot.values if v.unit == "tekst"}
+    assert set(waarden) == {"guidance", "kapitaalbeleid", "hoofdrisicos"}
+    assert [(s.document_id, s.position, s.quote) for s in waarden["guidance"].sources] == [
+        (kwartaalbericht, 2, "We now expect 2026 sales between EUR 43 billion and EUR 45 billion.")
+    ]
+    assert [s.quote for s in waarden["kapitaalbeleid"].sources] == [
+        "We intend to pay a growing dividend"
+    ]
+    assert waarden["hoofdrisicos"].sources[0].document_id == jaarverslag
+    beschikbaar = {
+        c.concept for c in snapshot.completeness.combinations if c.status == "beschikbaar"
+    }
+    assert {"guidance", "kapitaalbeleid", "hoofdrisicos"} <= beschikbaar

@@ -1003,7 +1003,7 @@ export async function downloadDocument(
 // leverancier of register.
 
 const SOURCES: readonly SourceValueInfo["source"][] = ["esef", "sec", "eodhd", "document"];
-const UNITS: readonly SourceValueInfo["unit"][] = ["bedrag", "aantal", "fractie", "verhouding"];
+const UNITS: readonly SourceValueInfo["unit"][] = ["bedrag", "aantal", "fractie", "verhouding", "tekst"];
 const PERIOD_KINDS: readonly ReportingPeriod["kind"][] = ["boekjaar", "kwartaal", "reeks"];
 const OVERVIEW_STATUSES: readonly ConfirmationRow["status"][] = [
   "bevestigd", "conflict", "leidend", "één bron", "afgeleid", "ontbrekend",
@@ -1245,7 +1245,7 @@ function parseSnapshotValue(value: unknown): SnapshotValueInfo {
   if (typeof item.document_confirmed !== "boolean") throw unexpected();
   return {
     concept: text(item.concept), period: parsePeriod(item.period), on_date: nullableText(item.on_date),
-    value: text(item.value), unit: pick(["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding"] as const, item.unit), currency: nullableText(item.currency),
+    value: text(item.value), unit: pick(["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding", "tekst"] as const, item.unit), currency: nullableText(item.currency),
     origin: pick(["bevestigd", "keuze", "afgeleid"] as const, item.origin), sources: list(item.sources, parseSnapshotSource),
     document_confirmed: item.document_confirmed, choice_id: nullableText(item.choice_id),
     choice_reason: nullableText(item.choice_reason),

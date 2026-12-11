@@ -63,7 +63,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -85,7 +85,13 @@ from aimm.evidence.actualiteit import (
     search_labels,
     with_open_periods,
 )
-from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_CONCEPTS, MARKET_KEYS
+from aimm.evidence.catalog import (
+    ANNUAL_REPORT_ONLY,
+    CATALOG,
+    CATALOG_VERSION,
+    MARKET_CONCEPTS,
+    MARKET_KEYS,
+)
 from aimm.evidence.completeness import (
     EODHD_KEY_DAYS,
     OPENING_CONCEPTS,
@@ -99,6 +105,7 @@ from aimm.evidence.completeness import (
     eodhd_value_links,
     in_calculation_currency,
     is_stock,
+    is_text,
     open_requirements,
     opening_gaps,
     opening_values,
@@ -190,6 +197,7 @@ from aimm.evidence.contracts import (
     FigureProposal,
     FigureProvider,
     FigureQuestion,
+    FigureQuote,
     FigureReading,
     FigureRejection,
     FigureRequest,
@@ -266,6 +274,7 @@ from aimm.evidence.contracts import (
 from aimm.evidence.figures import (
     FIGURE_READ_VERSION,
     check_cells,
+    check_quote,
     column_dates,
     figure_parts,
     merge_readings,
@@ -1214,13 +1223,28 @@ def _redelivered(old: ManualObservation, new: ManualObservation) -> str:
     return old.reason.partition(_SUM)[0] + sep + cells
 
 
+def _figure_key(observation: ManualObservation) -> tuple[str, str, str]:
+    """De sleutel van een automatische waarde binnen haar document: begrip en periode; een
+    tekstbegrip heeft er één per document, ongeacht de verslagperiode (documentketen 4a)."""
+    if is_text(observation.concept):
+        return observation.concept, "", ""
+    return observation.concept, observation.period_kind, observation.period_label
+
+
 def _same_figure(old: ManualObservation, new: ManualObservation) -> bool:
     """Is een nieuwe automatische waarde gelijk aan de actieve van hetzelfde document en
-    begrip: zelfde waarde, valuta en periodedatums? De positie telt niet mee (documentketen
-    2a): een verschoven regel is dezelfde documentwaarde op een nieuwe plek."""
+    begrip: zelfde waarde, valuta en periodedatums, en bij een tekstbegrip dezelfde citaten? De
+    positie telt niet mee (documentketen 2a): een verschoven regel is dezelfde documentwaarde op
+    een nieuwe plek."""
 
     def identity(o: ManualObservation) -> tuple[object, ...]:
-        return (o.document_id, o.concept, o.value, o.currency, o.period_start, o.period_end)
+        # Bij een tekstbegrip zijn de citaten de waarde (documentketen 4a).
+        quotes = (
+            tuple(c.line for c in o.figure.cells) or (o.figure.line,)
+            if is_text(o.concept) and o.figure is not None
+            else ()
+        )
+        return (o.document_id, o.concept, o.value, o.currency, o.period_start, o.period_end, quotes)
 
     return identity(old) == identity(new)
 
@@ -3259,6 +3283,7 @@ class Evidence:
             filing_ends,
             currency=calculation.currency,
             calculation_source=calculation.source,
+            reference_date=day,
         )
         confirmation = with_notices(
             confirmation, self._sec_debt_notices(listings, calendar, eodhd_years)
@@ -3865,8 +3890,9 @@ class Evidence:
     def _with_quotes(self, values: tuple[SnapshotValue, ...]) -> tuple[SnapshotValue, ...]:
         """Elke documentbron draagt document, positie en de tekst waarop haar waarneming rust
         (documentketen 2b), zodat de link haar vindplaats zoekt. Rust een automatische
-        documentwaarde op meer regels (een som), dan wordt zij één documentbron per regel, met
-        de vindplaats en de waarde van die cel. Alleen lokaal."""
+        documentwaarde op meer regels (een som, of meer citaten van een tekstbegrip), dan wordt
+        zij één documentbron per regel, met de vindplaats en de waarde van die cel (bij een
+        tekstbegrip het aantal citaten). Alleen lokaal."""
 
         def quoted(source: SnapshotSource) -> tuple[SnapshotSource, ...]:
             if source.source != "document":
@@ -3884,7 +3910,9 @@ class Evidence:
                     replace(
                         source,
                         source_path=f"{observation.filename} {where} {cell.position}",
-                        value=_cell_value(cell, observation.concept),
+                        value=source.value
+                        if is_text(observation.concept)
+                        else _cell_value(cell, observation.concept),
                         document_id=observation.document_id,
                         position=cell.position,
                         quote=cell.line,
@@ -4339,7 +4367,12 @@ class Evidence:
         geen document leest (bron E of buiten de leesbehoefte) of een periode buiten de
         kalender, zoals TTM. Alleen lokaal lezen."""
         known = _CONCEPTS.get(concept)
-        if known is None or known.expected_source == "E" or concept not in self._gelezen:
+        if (
+            known is None
+            or known.expected_source == "E"
+            or known.unit == "tekst"
+            or concept not in self._gelezen
+        ):
             return SourceCheckTarget((), ())
         periods = tuple(
             p
@@ -4500,6 +4533,7 @@ class Evidence:
                 period is not None
                 and known is not None
                 and known.expected_source != "E"
+                and known.unit != "tekst"
                 and observation.concept in self._gelezen
             ):
                 start = None if is_stock(observation.concept) else period.start
@@ -4528,6 +4562,9 @@ class Evidence:
             if found_period is not None and concept in _CONCEPTS and concept in self._gelezen:
                 start = None if is_stock(concept) else found_period.start
                 dates.setdefault((concept, label), (start, found_period.end))
+        # Een tekstbegrip vraagt geen periode: elk document wordt erom gevraagd, ook als een
+        # ander document het al levert, want het nieuwste document telt (documentketen 4a).
+        dates = {key: span for key, span in dates.items() if not is_text(key[0])}
         questions = tuple(
             FigureQuestion(
                 concept,
@@ -4548,6 +4585,18 @@ class Evidence:
             document.media_type != "application/pdf",
             company_name,
             extra=asked,
+            texts=self._text_questions(document),
+        )
+
+    def _text_questions(self, document: Document) -> tuple[tuple[str, str], ...]:
+        """De tekstbegrippen uit de leesbehoefte met hun definitie; `hoofdrisicos` alleen bij
+        een jaarverslag."""
+        return tuple(
+            (c.key, c.definition)
+            for c in CATALOG
+            if c.unit == "tekst"
+            and c.key in self._gelezen
+            and (c.key not in ANNUAL_REPORT_ONLY or document.source_type == "jaarverslag")
         )
 
     def _opening_questions(
@@ -4661,14 +4710,12 @@ class Evidence:
                 if (concept, label) not in done
             ]
         active = {
-            (o.concept, o.period_kind, o.period_label): o
+            _figure_key(o): o
             for o in self._store.manual_observations(company_id)
             if o.document_id == document_id and o.figure is not None and o.withdrawn_at is None
         }
         for observation in accepted:
-            old = active.get(
-                (observation.concept, observation.period_kind, observation.period_label)
-            )
+            old = active.get(_figure_key(observation))
             if old is not None and _same_figure(old, observation):
                 cells = () if observation.figure is None else observation.figure.cells
                 line = "" if observation.figure is None else observation.figure.line
@@ -4684,7 +4731,7 @@ class Evidence:
             if old is not None:
                 self._store.withdraw_observation(old.id, "vervangen")
             self._store.add_observation(observation)
-        delivered = {(o.concept, o.period_kind, o.period_label) for o in accepted}
+        delivered = {_figure_key(o) for o in accepted}
         outdated = self._store.outdated_figures(document_id, run_id)
         for key, old in active.items():
             # Een niet-gedeclareerd begrip is niet gevraagd: zijn waarde blijft staan, behalve
@@ -4823,7 +4870,124 @@ class Evidence:
                     reject(proposal, "meer dan één waarde voor dit begrip en deze periode")
                 continue
             accepted.append(candidates[best][1])
-        return accepted, rejections
+        texts, refused = self._text_values(
+            company_id, document, request, reading, now, (*calendar.values(),), accepted
+        )
+        return accepted + texts, rejections + refused
+
+    def _text_values(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
+        self,
+        company_id: UUID,
+        document: Document,
+        request: FigureRequest,
+        reading: FigureReading,
+        now: datetime,
+        calendar: tuple[FiscalPeriod, ...],
+        numbers: Sequence[ManualObservation],
+    ) -> tuple[list[ManualObservation], list[FigureRejection]]:
+        """De citaten als waarnemingen (documentketen 4a): per gevraagd tekstbegrip één
+        waarneming met elk geldig citaat als cel; een citaat dat niet letterlijk in zijn pagina
+        of passage staat (`check_quote`), een niet gevraagd begrip en `hoofdrisicos` buiten het
+        jaarverslag worden afgewezen. De waarde is het aantal citaten; de periode is de
+        verslagperiode van het document (`_report_period`)."""
+        asked = {concept for concept, _ in request.texts}
+        rejections: list[FigureRejection] = []
+        found: dict[str, dict[tuple[int, str], None]] = {}
+
+        def reject(quote: FigureQuote, reason: str) -> None:
+            rejections.append(
+                FigureRejection(
+                    quote.concept[:100], "", quote.position, reason[:FIGURE_REASON_MAX_LENGTH]
+                )
+            )
+
+        for quote in reading.quotes:
+            if quote.concept not in self._gelezen:
+                continue
+            if quote.concept in ANNUAL_REPORT_ONLY and document.source_type != "jaarverslag":
+                reject(quote, "dit begrip komt alleen uit het jaarverslag")
+                continue
+            if quote.concept not in asked:
+                reject(quote, "begrip is niet gevraagd")
+                continue
+            if not request.first <= quote.position < request.first + len(request.pages):
+                reject(quote, f"positie {quote.position} bestaat niet in het document")
+                continue
+            problem = check_quote(quote.text, request.pages[quote.position - request.first])
+            if problem is not None:
+                reject(quote, problem)
+                continue
+            found.setdefault(quote.concept, {})[quote.position, squash(quote.text)] = None
+        if not found:
+            return [], rejections
+        period = self._report_period(company_id, document, calendar, numbers)
+        if period is None:
+            for concept in found:
+                rejections.append(
+                    FigureRejection(
+                        concept, "", None, "de verslagperiode van het document is onbekend"
+                    )
+                )
+            return [], rejections
+        observations = []
+        for concept, quoted in found.items():
+            cells = tuple(
+                FigureEvidenceCell(position, text, "", "", 1) for position, text in quoted
+            )
+            first = cells[0]
+            observations.append(
+                ManualObservation(
+                    id=uuid4(),
+                    company_id=company_id,
+                    concept=concept,
+                    period_kind=period.kind,
+                    period_label=period.label,
+                    period_start=None,
+                    period_end=period.end,
+                    value=Decimal(len(cells)),
+                    unit="tekst",
+                    currency=None,
+                    document_id=document.id,
+                    document_security_id=document.security_id,
+                    filename=document.filename,
+                    media_type=document.media_type,
+                    position=first.position,
+                    reason=f"Automatisch uit document (figure-run {request.run_id})",
+                    recorded_at=now,
+                    figure=FigureEvidence(
+                        request.run_id, first.line, "", "", 1, () if len(cells) == 1 else cells
+                    ),
+                )
+            )
+        return observations, rejections
+
+    def _report_period(
+        self,
+        company_id: UUID,
+        document: Document,
+        calendar: tuple[FiscalPeriod, ...],
+        numbers: Sequence[ManualObservation],
+    ) -> FiscalPeriod | None:
+        """De verslagperiode van een jaarverslag (boekjaar) of kwartaalbericht (kwartaal): de
+        laatste periode van die soort waarvoor een zoekrun het document vond of waarvan het een
+        cijfer draagt (actief, of uit deze run); anders de laatste periode van die soort die
+        eindigt vóór het document werd toegevoegd. None zonder zo'n periode."""
+        kind = "boekjaar" if document.source_type == "jaarverslag" else "kwartaal"
+        periods = [p for p in calendar if p.kind == kind]
+        searched = self.document_periods(document.security_id).get(document.id, ())
+        carried = [
+            o
+            for o in self._store.manual_observations(company_id)
+            if o.document_id == document.id and o.withdrawn_at is None
+        ]
+        ends = {p.end for p in searched if p.kind == kind} | {
+            o.period_end for o in (*carried, *numbers) if not is_text(o.concept)
+        }
+        known = [p for p in periods if p.end in ends]
+        added = document.added_at.date()
+        return max(
+            known or [p for p in periods if p.end <= added], key=lambda p: p.end, default=None
+        )
 
     # --- Rapporten zoeken (rapporten-zoeken) ------------------------------------------------
 

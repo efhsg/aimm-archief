@@ -8,7 +8,7 @@ import {
   ConceptLabel, conceptName, figure, type CoverageFacts, type PartReport, type TodoPoint,
 } from "@/components/dossier-overview";
 import { openCause, slot } from "@/components/security-documents";
-import { Badge, Loading, Question, formatDate, formatDateTime, groupDigits, type Ask } from "@/components/ui";
+import { Badge, Clamp, Loading, Question, formatDate, formatDateTime, groupDigits, type Ask } from "@/components/ui";
 
 import {
   errorMessage,
@@ -91,6 +91,11 @@ function display(unit: string | null): Show {
   };
 }
 
+// De waarde van een tekstbegrip is het aantal citaten.
+function citations(value: string): string {
+  return Number(value) === 1 ? "1 citaat" : `${Number(value)} citaten`;
+}
+
 function amount(value: string, currency: string | null): string {
   return currency ? `${groupDigits(value)} ${currency}` : groupDigits(value);
 }
@@ -136,6 +141,37 @@ function Vindplaats({ observation, securityId }: { observation: ObservationInfo;
   const where = observation.media_type === "application/pdf" ? "p." : "passage";
   return <Link href={readerHref({ document_id: observation.document_id, position: found }, securityId)}
     title="Openen in de leesweergave">{`${observation.filename} ${where} ${found}`}</Link>;
+}
+
+// Een tekstbegrip (documentketen 4a, design.md): elk citaat van het document dat telt ingeklapt
+// tot drie regels met de vindplaats eronder; die van een ouder document ingeklapt als 'ouder
+// document'; zonder citaat 'ontbreekt' met de reden.
+function Quotes({ row, securityId }: { row: ConfirmationRow; securityId: string }) {
+  const [counted, ...older] = row.values.flatMap((value) => value.observation ? [value.observation] : []);
+  if (!counted) return <span className="muted">ontbreekt{row.reason ? ` — ${row.reason}` : ""}</span>;
+  return <>
+    <QuoteList observation={counted} securityId={securityId} />
+    {older.length > 0 && <details>
+      <summary>ouder document</summary>
+      {older.map((observation) => <QuoteList key={observation.id} observation={observation} securityId={securityId} />)}
+    </details>}
+  </>;
+}
+
+// De citaten van één waarneming; één citaat linkt naar waar zijn tekst nu staat (`Vindplaats`),
+// meer citaten elk naar hun eigen pagina of passage.
+function QuoteList({ observation, securityId }: { observation: ObservationInfo; securityId: string }) {
+  const cells = observation.figure?.cells ?? [];
+  const where = observation.media_type === "application/pdf" ? "p." : "passage";
+  if (cells.length < 2) return <div>
+    <Clamp lines={3} label="Volledig">{observation.quote ?? ""}</Clamp>
+    <Vindplaats observation={observation} securityId={securityId} />
+  </div>;
+  return <>{cells.map((cell) => <div key={`${cell.position}|${cell.line}`}>
+    <Clamp lines={3} label="Volledig">{cell.line}</Clamp>
+    <Link href={readerHref({ document_id: observation.document_id, position: cell.position }, securityId)}
+      title="Openen in de leesweergave">{`${observation.filename} ${where} ${cell.position}`}</Link>
+  </div>)}</>;
 }
 
 // Het document van een wacht zoals Documenten het noemt: soort en periode, of de bestandsnaam.
@@ -441,7 +477,8 @@ export function SecurityConfirmation({ security, identity = "", visit = 0, withd
   });
   const hasSec = confirmation.rows.some((row) => row.values.some((value) => value.source === "sec"));
   const columns = SOURCES.filter((source) => source !== "sec" || hasSec);
-  const units = new Set(groups.flatMap(({ items }) => items).filter((row) => currentKeys.has(rowKey(row)))
+  const units = new Set(groups.flatMap(({ items }) => items)
+    .filter((row) => currentKeys.has(rowKey(row)) && row.unit !== "tekst")
     .flatMap((row) => row.values.map((value) => figure(value).unit)));
   const unit = units.size === 1 ? [...units][0] ?? null : null;
   const oldest = fiscalYears.at(-1)?.label;
@@ -573,13 +610,15 @@ function ConfirmationItem({ row, columns, form, opened, show, withYear, visible,
         <span className="phone-only phone-badge"> <Badge>{status}</Badge></span>
       </td>
       <td className="phone-hide"><Badge>{status}</Badge></td>
-      {derived !== null ? <td colSpan={columns.length} className="phone-hide">{derived}</td> : columns.map((source) => {
-        const shown = row.values.filter((value) => value.source === source).map(show);
-        return <td key={source} className="num phone-hide" data-label={COLUMN[source]}>
-          {shown.length === 0 ? "—" : shown.join(" / ")}</td>;
-      })}
-      <td className="phone-only mono">
-        {derived ?? (values.length === 0 ? "Geen bron levert een waarde" : values.join(" · "))}</td>
+      {row.unit === "tekst" ? <td colSpan={columns.length}><Quotes row={row} securityId={rest.securityId} /></td> : <>
+        {derived !== null ? <td colSpan={columns.length} className="phone-hide">{derived}</td> : columns.map((source) => {
+          const shown = row.values.filter((value) => value.source === source).map(show);
+          return <td key={source} className="num phone-hide" data-label={COLUMN[source]}>
+            {shown.length === 0 ? "—" : shown.join(" / ")}</td>;
+        })}
+        <td className="phone-only mono">
+          {derived ?? (values.length === 0 ? "Geen bron levert een waarde" : values.join(" · "))}</td>
+      </>}
       <td className="counts">
         <span className="phone-hide">{row.usable ? "telt" : "telt niet"}</span>
         <span className="phone-only">{row.usable ? "telt in een nieuw snapshot" : "telt niet in een nieuw snapshot"}</span>
@@ -801,7 +840,7 @@ function RowFacts({ row, form, show, canObserve, onForm, securityId }: {
       {observed.length > 0 && (
         <ul>{observed.map(({ value, observation }) => (
           <li key={observation.id}>
-            Waarneming: document <span className="mono">{show(value)}</span> —{" "}
+            Waarneming: document <span className="mono">{row.unit === "tekst" ? citations(value.value) : show(value)}</span> —{" "}
             <Vindplaats observation={observation} securityId={securityId} />
             <span className="muted"> · {observation.reason}</span>
             {value.disputed && (
@@ -827,7 +866,8 @@ function RowFacts({ row, form, show, canObserve, onForm, securityId }: {
       {row.withdrawn.length > 0 && (
         <ul className="muted">{row.withdrawn.map((observation) => (
           <li key={observation.id}>
-            Ingetrokken: document {amount(observation.value, observation.currency)} — {observation.location}
+            Ingetrokken: document {row.unit === "tekst" ? citations(observation.value)
+              : amount(observation.value, observation.currency)} — {observation.location}
             {" "}({observation.withdrawn_at ? formatDateTime(observation.withdrawn_at) : ""}: {observation.withdrawal_reason})
           </li>
         ))}</ul>

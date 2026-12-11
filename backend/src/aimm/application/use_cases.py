@@ -1201,7 +1201,7 @@ def read_figures_after_extraction(  # noqa: PLR0913, PLR0917 — transacties en 
 def _read_figures(reader: FigureReader, request: FigureRequest) -> FigureReading:
     """De modelbeurt; zonder open combinatie geen beurt. Een onverwachte fout wordt een
     uitkomst met reden, zonder documenttekst."""
-    if not request.questions:
+    if not request.questions and not request.texts:
         return FigureReading(None, None)
     try:
         return reader.read(request)

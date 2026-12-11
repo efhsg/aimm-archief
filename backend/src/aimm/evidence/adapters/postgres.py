@@ -475,7 +475,7 @@ def _to_observation(row: Row[*tuple[Any, ...]]) -> ManualObservation:
     # De CHECK-constraints garanderen dit; een afwijking is een fout, geen stille cast.
     if not (
         _is_financial_kind(row.period_kind)
-        and row.unit in ("bedrag", "aantal", "fractie", "verhouding")
+        and row.unit in ("bedrag", "aantal", "fractie", "verhouding", "tekst")
         and _is_media_type(row.media_type)
     ):
         raise ValueError(f"Onbekende soort of eenheid in evidence.manual_observations {row.id}")
@@ -765,8 +765,12 @@ def _period_from(value: Any) -> ReportingPeriod | None:
 
 
 def _snapshot_value_from(value: Any) -> SnapshotValue:
-    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding"] = _literal(
-        value["unit"], ("bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding"), "unit"
+    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding", "tekst"] = (
+        _literal(
+            value["unit"],
+            ("bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding", "tekst"),
+            "unit",
+        )
     )
     origin: SnapshotOrigin = _literal(value["origin"], get_args(SnapshotOrigin), "origin")
     return SnapshotValue(

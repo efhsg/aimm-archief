@@ -103,7 +103,9 @@ beurt van een CLI in de backendimage: `evidence/adapters/codex.py` en
 `evidence/adapters/claude.py`, met de gedeelde vraag en het schema in
 `evidence/adapters/figure_prompt.py`. `bootstrap.py` kiest de adapter uit `AIMM_AI_PROVIDER`
 (`codex` of `claude`); er is geen fallback naar de andere. Elke run legt zijn provider vast. De pure controle staat in
-`evidence/figures.py`. Application vraagt de open combinaties in een korte leestransactie,
+`evidence/figures.py`. Dezelfde beurt levert letterlijke citaten voor de tekstbegrippen
+(`guidance`, `kapitaalbeleid`, `hoofdrisicos`); een citaat telt alleen als het in zijn pagina
+of passage staat (`check_quote`), en het document met de laatste verslagperiode telt zonder keuze. Application vraagt de open combinaties in een korte leestransactie,
 roept de lezer buiten elke transactie aan en laat Evidence de run in één transactie vastleggen.
 De extractie roept geen leverancier en geen `WebSource` aan.
 

@@ -32,9 +32,11 @@ Canonical-validatie §2 documenteert de bronbevindingen per begrip:
   afgewezen (§3, jaarverslagaansluiting 7 november): EODHD levert geen passende post,
   dus een leveranciers- of handmatige waarde telt alleen na documentbevestiging; bij D
   zou zo'n gekozen waarde zonder bevestiging wel tellen. Sinds versie 2.
-- Voor guidance noemt §2 de laatste en vorige versie; de controle vraagt één waarneming op de
-  peildatum, omdat de invoer van F2.7 geen publicatiedatum kent om versies per
-  publicatie (§4, besluit 7) te onderscheiden.
+- Tekstbegrippen (sinds versie 26, documentketen 4a): `guidance`, `kapitaalbeleid` (in plaats
+  van `dividend_inkoopbeleid`) en `hoofdrisicos` hebben eenheid tekst, bron D en de peildatum.
+  Hun waarde is een of meer letterlijke citaten met vindplaats, zonder velden of
+  publicatiedatum; telt het document met de laatste verslagperiode (bronregel in
+  `completeness`). `hoofdrisicos` komt alleen uit het jaarverslag.
 
 - Kwartalen (sinds versie 8, besluit Erwin 15 november 2026): een begrip met kwartalen vraagt
   de vier kwartalen van de laatste 2 afgesloten boekjaren, niet 8 afgesloten kwartalen; een
@@ -116,7 +118,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 25
+CATALOG_VERSION = 26
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -510,10 +512,11 @@ CATALOG: tuple[Concept, ...] = (
         "E+D",
     ),
     Concept(
-        "dividend_inkoopbeleid",
-        "Dividend- en inkoopbeleid",
-        "Dividend- en inkoopbeleid (uitkeringsgrondslag, bandbreedte), laatste versie met datum",
-        "fractie",
+        "kapitaalbeleid",
+        "Kapitaalbeleid",
+        "Het kapitaalbeleid van de onderneming: uitkeringsbeleid, lopend inkoopprogramma en norm "
+        "voor kas of schuld, als letterlijk citaat",
+        "tekst",
         _CURRENT,
         "D",
     ),
@@ -553,9 +556,19 @@ CATALOG: tuple[Concept, ...] = (
     Concept(
         "guidance",
         "Guidance",
-        "Guidance: maatstaf, definitie van de onderneming, doelperiode, waarde of bandbreedte, "
-        "publicatiedatum en bron; laatste en vorige versie",
-        "volgens_maatstaf",
+        "De laatste vooruitblik van de onderneming, met doelen voor de middellange termijn, als "
+        "letterlijk citaat",
+        "tekst",
+        _CURRENT,
+        "D",
+    ),
+    Concept(
+        "hoofdrisicos",
+        "Hoofdrisico's",
+        "De eigen samenvatting van de hoofdrisico's door de onderneming (EU: principal risks; "
+        "VS: de samenvatting van Item 1A, anders de koppen), alleen uit het jaarverslag, als "
+        "letterlijk citaat",
+        "tekst",
         _CURRENT,
         "D",
     ),
@@ -623,6 +636,8 @@ MARKET_CONCEPTS = (
 )
 CATALOG += MARKET_CONCEPTS
 MARKET_KEYS = frozenset(c.key for c in MARKET_CONCEPTS)
+# Tekstbegrippen die alleen uit het jaarverslag komen (documentketen 4a).
+ANNUAL_REPORT_ONLY = frozenset({"hoofdrisicos"})
 # Bedragen per aandeel in de valuta en koerseenheid van de notering; elk ander bedrag telt in
 # de rekenvaluta.
 LISTING_PRICES = frozenset({"slotkoers", "aangepaste_slotkoers", "dividend_per_aandeel"})

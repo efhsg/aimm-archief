@@ -283,3 +283,12 @@ export function Fold({ title, line, badge, auto = false, followAuto = false, res
     <div id={`${id}b`} className="card-b fold-b" hidden={!open}>{children}</div>
   </section>;
 }
+
+// Tekst ingeklapt tot drie of vier regels, met een knop voor de volledige tekst.
+export function Clamp({ lines, label, children }: { lines: 3 | 4; label: string; children: ReactNode }) {
+  const [full, setFull] = useState(false);
+  return <div className="clamp-box">
+    <div className={full ? undefined : `clamp-${lines}`}>{children}</div>
+    <button type="button" className="link" aria-expanded={full} onClick={() => setFull(!full)}>{full ? "Korter" : label}</button>
+  </div>;
+}

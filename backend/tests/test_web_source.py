@@ -168,12 +168,15 @@ def test_pdf_html_and_text_come_back_with_media_type_and_charset(server: str) ->
             _HTML.encode("windows-1252"),
         ),
         "/notulen.txt": (200, {"Content-Type": "text/plain; charset=utf-8"}, b"Notulen"),
+        # Het ESEF-jaarverslag van filings.xbrl.org is XHTML en telt als HTML.
+        "/jaarverslag.xhtml": (200, {"Content-Type": "application/xhtml+xml"}, b"<html/>"),
     }
     source = HttpWebSource(allowed=_only_local)
 
     pdf = source.fetch(f"{server}/verslag.pdf")
     html = source.fetch(f"{server}/pagina")
     text = source.fetch(f"{server}/notulen.txt")
+    assert source.fetch(f"{server}/jaarverslag.xhtml").media_type == "text/html"
 
     assert (pdf.media_type, pdf.charset, pdf.content) == ("application/pdf", None, _PDF)
     assert (html.media_type, html.charset) == ("text/html", "windows-1252")
