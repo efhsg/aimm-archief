@@ -15,11 +15,8 @@ import {
   getConfirmation,
   isUnauthorized,
   listDocuments,
-  recordChoice,
   recordObservation,
-  withdrawChoice,
   withdrawObservation,
-  type ChoiceInfo,
   type Confirmation,
   type ConfirmationRow,
   type DocumentInfo,
@@ -34,19 +31,15 @@ import {
 // dan is de getoonde bevestiging oud en laadt het onderdeel opnieuw.
 type Loaded = { confirmation: Confirmation; request: string };
 
-// Hooguit één open blok, direct onder zijn regel; `key` is de regel, `target` de waarneming of
-// keuze die wordt ingetrokken. `details` toont alleen de toelichting van de regel.
+// Hooguit één open blok, direct onder zijn regel; `key` is de regel, `target` de waarneming
+// die wordt ingetrokken. `details` toont alleen de toelichting van de regel.
 type Form =
-  | { kind: "choice"; key: string }
   | { kind: "observation"; key: string }
   | { kind: "details"; key: string }
-  | { kind: "withdraw-observation"; key: string; target: ObservationInfo }
-  | { kind: "withdraw-choice"; key: string; target: ChoiceInfo };
+  | { kind: "withdraw-observation"; key: string; target: ObservationInfo };
 
 // De invoer van het open blok. Zij staat bij de bevestiging, niet in het blok, zodat het blok
 // naar de andere tabel kan verhuizen als een herlezing de verplichting van zijn regel wijzigt.
-// `picked` is de gekozen bronwaarde op haar identiteit, niet op haar plaats: een herlezing kan
-// waarden toevoegen of weghalen, en dan mag de keuze niet naar een andere waarde verschuiven.
 // Een lopende of mislukte opslag van de opening `opened`. Zij staat bij de bevestiging, zodat
 // een blok dat tijdens het opslaan naar de andere tabel verhuist, het verzoek niet afbreekt en
 // geen tweede opslag toelaat: de server kan de eerste al hebben verwerkt.
@@ -54,29 +47,29 @@ type Saving = { opened: number; busy: boolean; error: string | null };
 type Run = <T>(work: (signal: AbortSignal) => Promise<T>, done: (result: T) => string) => void;
 
 type Draft = {
-  reason: string; picked: string | null;
+  reason: string;
   observation: { document: string; position: string; value: string; currency: string; corrects: string; published: string };
 };
 const EMPTY_DRAFT: Draft = {
-  reason: "", picked: null, observation: { document: "", position: "", value: "", currency: "", corrects: "", published: "" },
+  reason: "", observation: { document: "", position: "", value: "", currency: "", corrects: "", published: "" },
 };
 
 const SOURCE_LABEL: Record<SourceValueInfo["source"], string> = {
   esef: "ESEF", sec: "SEC", eodhd: "EODHD", document: "document",
 };
 
-// De bronnen als kolommen van de tabel, in deze volgorde.
 const CONFIRMATION_GROUPS = [
   { id: "needed", required: true, title: "Nodig voor fundamentele analyse", label: "Nodig" },
   { id: "additional", required: false, title: "Aanvullende gegevens", label: "Aanvullend" },
 ] as const;
 type GroupId = typeof CONFIRMATION_GROUPS[number]["id"];
 
-const SOURCES = ["esef", "sec", "eodhd", "document"] as const;
+// De bronnen als kolommen van de tabel, in de bronvolgorde (besluit D2).
+const SOURCES = ["esef", "sec", "document", "eodhd"] as const;
 const COLUMN: Record<SourceValueInfo["source"], string> = { ...SOURCE_LABEL, document: "Document" };
 
-// De actie van een regel zonder open blok.
-const ACTION = { choice: "Kiezen", observation: "Waarneming vastleggen", details: "Toelichting" } as const;
+// De handeling van een regel zonder open blok.
+const ACTION = { observation: "Waarneming vastleggen", details: "Toelichting" } as const;
 // De tekst bij een afgeleide nul: geen bron meldt haar, het jaar en de andere kwartalen bewijzen haar.
 const DERIVED_ZERO = "0 — niet gemeld; volgt uit het jaar en de andere kwartalen";
 
@@ -100,8 +93,8 @@ function amount(value: string, currency: string | null): string {
   return currency ? `${groupDigits(value)} ${currency}` : groupDigits(value);
 }
 
-// Een keuze uit een oudere ESEF-selectie kan hetzelfde label met andere datums hebben als het
-// actuele boekjaar; begin en einde houden hun sleutels en veld-ID's apart.
+// Een oudere ESEF-periode kan hetzelfde label met andere datums hebben als het actuele
+// boekjaar; begin en einde houden hun sleutels en veld-ID's apart.
 function rowKey(row: ConfirmationRow): string {
   const { period } = row;
   return `${row.concept}|${period ? `${period.kind}|${period.label}|${period.start}|${period.end}` : row.on_date ?? ""}`;
@@ -120,8 +113,7 @@ function when(row: ConfirmationRow): string {
   return row.on_date ? `op ${formatDate(row.on_date)}` : "";
 }
 
-// Een bronwaarde met wat de keuze vastlegt (bron, herkomst, pad en waarde): verandert een
-// daarvan na een herlezing, dan is de getoonde keuze vervallen in plaats van verschoven.
+// Een bronwaarde op haar identiteit: bron, herkomst, pad en waarde.
 function valueKey(value: SourceValueInfo): string {
   return `${value.source}|${value.origin}|${value.source_path}|${value.value}|${value.currency ?? ""}`;
 }
@@ -237,7 +229,7 @@ function report(confirmation: Confirmation): PartReport {
       .map(({ label, start, end }) => ({ label, start, end })),
     cells: confirmation.rows.flatMap((row) => row.period?.kind === "boekjaar" ? [{
       concept: row.concept, label: row.period.label, start: row.period.start, end: row.period.end,
-      usable: row.usable, choiceNeeded: row.choice_needed,
+      usable: row.usable,
     }] : []),
   };
   return { points, coverage, usable: { count, total, attention }, modelScope: confirmation.model_scope_reason ?? null };
@@ -247,23 +239,21 @@ function checkLine(check: FilingCheck): string {
   return `filing ${check.report_id} ${check.start} t/m ${check.end}: ${check.outcome} — ${check.reason}`;
 }
 
-// Het onderdeel Bevestiging: per groep een tabel met per begrip de status, de waarde van
-// elke bron en of de combinatie telt in een nieuw snapshot. Kiezen, waarneming vastleggen en
-// intrekken openen een blok direct onder de regel; er staat er hooguit één open, en
-// onopgeslagen invoer vraagt eerst bevestiging. Status, wat automatisch telt, controles,
-// aandacht, ontbrekend, vervallen en wat te kiezen is komen van de API (bronregel
-// esef-leidend-4); dit scherm rekent niets zelf.
+// Het onderdeel Bevestiging: per groep een overzicht met per begrip de status, de waarde van
+// elke bron, de waarde die telt (de eerste van de API, besluit D2) met eronder de melding, en
+// of de combinatie telt in een nieuw snapshot. Waarneming vastleggen en intrekken openen een
+// blok direct onder de regel; er staat er hooguit één open, en onopgeslagen invoer vraagt eerst
+// bevestiging. Status, wat telt, melding, controles en aandacht komen van de API; dit scherm
+// rekent niets zelf.
 // `identity` beschrijft de bronidentifiers van het effect; wijzigt die (rapportage-identiteit
 // bevestigd), dan laadt de bevestiging opnieuw, zodat ontbrekende bronnen actueel blijven.
-// `withdraw` (een keuzelabel bij Verwijderen van een document) opent het blok Keuze intrekken
-// van precies die keuze, ook als zij in Geschiedenis staat; `seq` telt de klikken.
 // `visit` telt terugkeren naar Bevestiging: de wachtredenen kunnen intussen op Documenten
 // veranderd zijn, dus de bevestiging wordt dan opnieuw gelezen.
 // Zolang een cijferrun van dit aandeel loopt, kijkt Bevestiging zo vaak of ze klaar is.
 const FIGURE_POLL_MS = 3_000;
 
-export function SecurityConfirmation({ security, identity = "", visit = 0, withdraw = null, onLocked, onReport }: {
-  security: Security; identity?: string; visit?: number; withdraw?: { id: string; seq: number } | null;
+export function SecurityConfirmation({ security, identity = "", visit = 0, onLocked, onReport }: {
+  security: Security; identity?: string; visit?: number;
   onLocked: () => void; onReport?: (report: PartReport) => void;
 }) {
   const securityId = security.id;
@@ -388,21 +378,6 @@ export function SecurityConfirmation({ security, identity = "", visit = 0, withd
       setOpened((value) => value + 1);
       setNotice(null);
     });
-  }
-
-  // Een nieuwe vraag om een keuze in te trekken, zodra de bevestiging er is.
-  const [withdrawn, setWithdrawn] = useState(0);
-  if (withdraw && loaded && withdraw.seq !== withdrawn) {
-    setWithdrawn(withdraw.seq);
-    const row = loaded.confirmation.rows.find((item) =>
-      [item.current_choice, ...item.history].some((choice) => choice?.id === withdraw.id));
-    const target = row && [row.current_choice, ...row.history].find((choice) => choice?.id === withdraw.id);
-    // Het open blok blijft in beeld, ook als zijn regel buiten Toon valt.
-    if (row && target && !target.withdrawn_at) {
-      show({ kind: "withdraw-choice", key: rowKey(row), target });
-    } else {
-      setNotice("Deze keuze staat niet meer open in Bevestiging; zij is al ingetrokken of bestaat niet meer.");
-    }
   }
 
   function saved(message: string) {
@@ -548,7 +523,7 @@ export function SecurityConfirmation({ security, identity = "", visit = 0, withd
                 <thead><tr>
                   <th scope="col">Begrip</th><th scope="col">Status</th>
                   {columns.map((source) => <th key={source} scope="col" className="num">{COLUMN[source]}</th>)}
-                  <th scope="col">In snapshot</th><th scope="col"><span className="visually-hidden">Actie</span></th>
+                  <th scope="col">In snapshot</th>
                 </tr></thead>
                 <tbody>
                   {items.map((row) => (
@@ -567,8 +542,9 @@ export function SecurityConfirmation({ security, identity = "", visit = 0, withd
             </div>
           </Fragment>;
         })}
-        <p className="card-note">Een eenduidige ESEF-waarde telt automatisch; bij een herpresentatie telt de filing over de laatste verslagperiode. EODHD is daarnaast informatief; zonder ESEF en document telt een EODHD-jaarwaarde automatisch. EODHD-kwartalen van een afgesloten boekjaar tellen automatisch als ze binnen de afronding optellen tot de getelde ESEF- of documentwaarde van het jaar; die jaarsom bewijst het totaal, niet elk kwartaal.
-          {hasSec && " Een SEC-jaarwaarde zonder andere bron telt automatisch."}</p>
+        <p className="card-note">Per begrip en periode telt de eerste geldige waarde in de bronvolgorde ESEF, SEC,
+          document, EODHD; bij een herpresentatie telt de filing over de laatste verslagperiode. Een verschil
+          tussen bronnen staat als melding onder de regel.</p>
       </>
       {ask && <Question ask={ask} onClose={() => setAsk(null)} />}
     </section>
@@ -584,39 +560,47 @@ type ItemProps = {
   onLocked: () => void;
 };
 
-// Eén regel van de tabel, met zijn blok eronder als dat open staat. Op een telefoon is de
-// regel een blok: begrip en status, de bronwaarden onder elkaar, telt en de actie.
+// Eén regel van het overzicht, met de melding en zijn blok eronder. Op een telefoon is de
+// regel een blok: begrip en status, de bronwaarden onder elkaar en telt.
 function ConfirmationItem({ row, columns, form, opened, show, withYear, visible, current, onForm, ...rest }: ItemProps) {
   const key = rowKey(row);
   const open = form?.key === key ? form : null;
-  const documentValue = row.values.some((value) => value.source === "document");
-  // De waarnemings- en correctieroute blijft ook bij leidend, bevestigd en conflict bereikbaar.
-  const canObserve = (row.unit === "fractie" || row.unit === "verhouding" || row.period_label !== null)
-    && !(row.status === "één bron" && documentValue);
-  const primary = row.choice_needed ? "choice" : canObserve ? "observation" : "details";
+  // Waarneming vastleggen voor een ontbrekende waarde of een correctie van ESEF, SEC of EODHD.
+  const canObserve = row.unit === "fractie" || row.unit === "verhouding" || row.period_label !== null;
+  const primary = canObserve ? "observation" : "details";
   // Alleen een regel met werk krijgt een knop; elke andere een rustige tekstlink.
-  const work = row.status === "ontbrekend" || row.choice_needed || row.attention !== null;
-  const status = row.choice_needed ? "keuze nodig" : row.status;
+  const work = row.status === "ontbrekend" || row.attention !== null;
   const block = `blok-${key.replace(/[^\w-]/g, "-")}`;
+  // De waarde die telt is de eerste van de API.
+  const counted = row.usable ? row.values[0] : undefined;
   const values = columns.flatMap((source) => row.values.filter((value) => value.source === source)
-    .map((value) => `${COLUMN[source]} ${show(value)}`));
-  // Een afgeleide waarde heeft geen eigen bronwaarde: een nul (esef-leidend-4) meldt geen bron,
-  // een afgeleide bruto schuld toont haar waarde met beide bronwaarden en de formule.
+    .map((value) => `${COLUMN[source]} ${show(value)}${value === counted && row.values.length > 1 ? " (telt)" : ""}`));
+  // Een afgeleide waarde heeft geen eigen bronwaarde: een nul meldt geen bron, een afgeleide
+  // bruto schuld toont haar waarde met de formule.
   const derived = row.status !== "afgeleid" ? null : row.derived_value === null ? DERIVED_ZERO
     : `${show({ value: row.derived_value, currency: row.derived_currency })} — ${row.notice ?? "afgeleid"}`;
+  const width = columns.length + 3;
   return <>
     <tr hidden={!visible} aria-label={`${row.concept} ${where(row)}`}>
       <td>
         <ConceptLabel concept={row.concept} />{withYear && when(row) && <span> {when(row)}</span>}
         {row.wait && <span className="cell-sub">{waitLine(row.wait)}</span>}
-        <span className="phone-only phone-badge"> <Badge>{status}</Badge></span>
+        <span className="phone-only phone-badge"> <Badge>{row.status}</Badge></span>
+        <span className="cell-sub">
+          <button type="button" className={open || work ? "btn-sm" : "link link-quiet"} aria-expanded={open !== null}
+            aria-controls={open ? block : undefined} onClick={() => onForm(open ? null : { kind: primary, key })}>
+            {open ? "Sluiten" : ACTION[primary]}</button>
+        </span>
       </td>
-      <td className="phone-hide"><Badge>{status}</Badge></td>
+      <td className="phone-hide"><Badge>{row.status}</Badge></td>
       {row.unit === "tekst" ? <td colSpan={columns.length}><Quotes row={row} securityId={rest.securityId} /></td> : <>
         {derived !== null ? <td colSpan={columns.length} className="phone-hide">{derived}</td> : columns.map((source) => {
-          const shown = row.values.filter((value) => value.source === source).map(show);
+          const shown = row.values.filter((value) => value.source === source);
           return <td key={source} className="num phone-hide" data-label={COLUMN[source]}>
-            {shown.length === 0 ? "—" : shown.join(" / ")}</td>;
+            {shown.length === 0 ? "—" : shown.map((value, index) => <Fragment key={valueKey(value)}>
+              {index > 0 && " / "}
+              {value === counted && row.values.length > 1 ? <strong>{show(value)}</strong> : show(value)}
+            </Fragment>)}</td>;
         })}
         <td className="phone-only mono">
           {derived ?? (values.length === 0 ? "Geen bron levert een waarde" : values.join(" · "))}</td>
@@ -625,14 +609,14 @@ function ConfirmationItem({ row, columns, form, opened, show, withYear, visible,
         <span className="phone-hide">{row.usable ? "telt" : "telt niet"}</span>
         <span className="phone-only">{row.usable ? "telt in een nieuw snapshot" : "telt niet in een nieuw snapshot"}</span>
       </td>
-      <td className="stack-action">
-        <button type="button" className={open || work ? "btn-sm" : "link link-quiet"} aria-expanded={open !== null}
-          aria-controls={open ? block : undefined} onClick={() => onForm(open ? null : { kind: primary, key })}>
-          {open ? "Sluiten" : ACTION[primary]}</button>
-      </td>
     </tr>
+    {row.notice && row.status !== "afgeleid" && (
+      <tr hidden={!visible} className="row-block"><td colSpan={width}>
+        <Badge tone="neutral">melding</Badge> {row.notice}
+      </td></tr>
+    )}
     {open && (
-      <tr className="row-block"><td colSpan={columns.length + 4} id={block}>
+      <tr className="row-block"><td colSpan={width} id={block}>
         {!visible && <p role="note">Open blok voor <ConceptLabel concept={row.concept} /> {when(row)}.
           {current ? " Deze regel valt buiten Toon." : " Deze combinatie staat niet meer in de actuele bevestiging. Opslaan kan zodra zij terugkomt."}
           {" "}De invoer blijft bewaard.{" "}
@@ -650,9 +634,8 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
   onForm: (form: Form | null) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
   onLocked: () => void;
 }) {
-  const { reason, picked, observation } = draft;
+  const { reason, observation } = draft;
   const setReason = (value: string) => onDraft({ ...draft, reason: value });
-  const setPicked = (value: string) => onDraft({ ...draft, picked: value });
   const setObservation = (value: Draft["observation"]) => onDraft({ ...draft, observation: value });
   const busy = saving?.busy ?? false;
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -660,7 +643,7 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
   const [documents, setDocuments] = useState<DocumentInfo[] | null>(null);
   const locked = useRef(onLocked);
   useEffect(() => { locked.current = onLocked; }, [onLocked]);
-  const changed = reason !== "" || picked !== null || Object.values(observation).some((value) => value !== "");
+  const changed = reason !== "" || Object.values(observation).some((value) => value !== "");
   const dirty = useRef(onDirty);
   useEffect(() => { dirty.current = onDirty; }, [onDirty]);
   useEffect(() => { dirty.current(changed); }, [changed]);
@@ -680,126 +663,68 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
     return () => controller.abort();
   }, [form.kind, securityId]);
 
-  const choosable = current ? row.values.filter((value) => value.choosable) : [];
-  const target = choosable.find((value) => valueKey(value) === picked);
-
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !current) return;
-    const period = row.unit === "fractie" || row.unit === "verhouding"
-      ? observation.published : row.period_label ?? "";
-    switch (form.kind) {
-      case "observation": {
-        const corrects = observation.corrects === "esef" || observation.corrects === "eodhd" ? observation.corrects : null;
-        run((signal) => recordObservation(securityId, {
-          concept: row.concept, period, value: observation.value.trim(),
-          currency: row.unit === "bedrag" ? observation.currency.trim() : null,
-          document_id: observation.document, position: Number(observation.position), reason, corrects,
-        }, signal), (saved) => `Waarneming vastgelegd: ${row.concept} ${amount(saved.value, saved.currency)}.`);
-        return;
-      }
-      case "choice": {
-        if (!target) return;
-        run((signal) => recordChoice(securityId, {
-          concept: row.concept, period, source: target.source, reason,
-          origin: target.origin, source_path: target.source_path, value: target.value,
-        }, signal), (saved) => `Gekozen: ${SOURCE_LABEL[saved.source]} ${amount(saved.value, saved.currency)}.`);
-        return;
-      }
-      case "withdraw-observation":
-        run((signal) => withdrawObservation(securityId, form.target.id, reason, signal),
-          () => "Waarneming ingetrokken.");
-        return;
-      case "withdraw-choice":
-        run((signal) => withdrawChoice(securityId, form.target.id, reason, signal), () => "Keuze ingetrokken.");
-        return;
-      case "details":
-        return;
+    if (form.kind === "observation") {
+      const period = row.unit === "fractie" || row.unit === "verhouding" ? observation.published : row.period_label ?? "";
+      const corrects = observation.corrects === "esef" || observation.corrects === "sec" || observation.corrects === "eodhd"
+        ? observation.corrects : null;
+      run((signal) => recordObservation(securityId, {
+        concept: row.concept, period, value: observation.value.trim(),
+        currency: row.unit === "bedrag" ? observation.currency.trim() : null,
+        document_id: observation.document, position: Number(observation.position), reason, corrects,
+      }, signal), (saved) => `Waarneming vastgelegd: ${row.concept} ${amount(saved.value, saved.currency)}.`);
+    } else if (form.kind === "withdraw-observation") {
+      run((signal) => withdrawObservation(securityId, form.target.id, reason, signal), () => "Waarneming ingetrokken.");
     }
   }
 
   const id = `form-${rowKey(row).replace(/[^\w-]/g, "-")}`;
   const selected = documents?.find((item) => item.id === observation.document);
-  const title = {
-    "choice": `Welke waarde telt voor ${conceptName(row.concept) ?? row.concept} ${when(row)}?`,
-    "observation": "Waarneming vastleggen",
-    "withdraw-observation": "Waarneming intrekken",
-    "withdraw-choice": "Keuze intrekken",
-    "details": "Toelichting",
-  }[form.kind];
+  const title = { "observation": "Waarneming vastleggen", "withdraw-observation": "Waarneming intrekken", "details": "Toelichting" }[form.kind];
   return (
     <div className="box row-box">
       {form.kind === "details" ? <p><strong>{title}</strong></p> : (
         <form className="row-form" aria-label={title} onSubmit={submit} noValidate>
           <p><strong>{title}</strong></p>
-          {form.kind === "choice" && <>
-            <fieldset className="choice-options">
-              <legend className="visually-hidden">{title}</legend>
-              {choosable.length === 0 && <p className="muted">Geen waarde is te kiezen.</p>}
-              {choosable.map((value) => (
-                <label key={valueKey(value)}>
-                  <input type="radio" name={`${id}-bron`} checked={picked === valueKey(value)} disabled={busy}
-                    onChange={() => setPicked(valueKey(value))} />
-                  <span>{COLUMN[value.source]} <span className="mono">{show(value)}</span> ·{" "}
-                    {value.observation ? <Vindplaats observation={value.observation} securityId={securityId} />
-                      : <span className="muted">{value.source_path}</span>}
-                    {value.disputed && (
-                      <span className="muted"> · corrigeert {SOURCE_LABEL[value.disputed.source]} {groupDigits(value.disputed.value)}</span>
-                    )}
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-            {(target?.source === "eodhd" || target?.source === "sec") && (
-              <p className="muted">Een gekozen {SOURCE_LABEL[target.source]}-waarde telt in een snapshot alleen als een documentwaarde gelijk is.</p>
-            )}
-            {target?.source === "esef" && (
-              <p className="muted">Een gekozen ESEF-waarde telt zonder document alleen als geen ESEF-controle in die
-                periode faalt.</p>
-            )}
-          </>}
-          {form.kind === "observation" && <>
-            {current && row.status === "één bron" && (
-              <p className="muted">Een waarde van alleen EODHD telt niet en is niet te kiezen; leg een documentwaarde vast.</p>
-            )}
-            <div className="field-grid">
-              {(row.unit === "fractie" || row.unit === "verhouding") && <div>
-                <label htmlFor={`${id}-published`}>Publicatiedag</label>
-                <input id={`${id}-published`} type="date" value={observation.published} disabled={busy}
-                  onChange={(event) => setObservation({ ...observation, published: event.target.value })} />
-              </div>}
-              <div><label htmlFor={`${id}-document`}>Document</label>
-                <select id={`${id}-document`} value={observation.document} disabled={busy}
-                  onChange={(event) => setObservation({ ...observation, document: event.target.value })}>
-                  <option value="">{documents === null ? "Documenten laden…" : "Kies een document…"}</option>
-                  {documents?.map((item) => <option key={item.id} value={item.id}>{item.filename}</option>)}
-                </select></div>
-              <div><label htmlFor={`${id}-position`}>{selected?.media_type === "application/pdf" || !selected ? "Pagina" : "Passage"}</label>
-                <input id={`${id}-position`} type="number" min={1} step={1} value={observation.position} disabled={busy}
-                  onChange={(event) => setObservation({ ...observation, position: event.target.value })} /></div>
-              <div><label htmlFor={`${id}-value`}>Waarde ({row.unit})</label>
-                <input id={`${id}-value`} inputMode="decimal" value={observation.value} disabled={busy}
-                  onChange={(event) => setObservation({ ...observation, value: event.target.value })} /></div>
-              {row.unit === "bedrag" && <div><label htmlFor={`${id}-currency`}>Valuta</label>
-                <input id={`${id}-currency`} maxLength={3} value={observation.currency} disabled={busy}
-                  onChange={(event) => setObservation({ ...observation, currency: event.target.value })} /></div>}
-              <div><label htmlFor={`${id}-corrects`}>Corrigeert</label>
-                <select id={`${id}-corrects`} value={observation.corrects} disabled={busy}
-                  onChange={(event) => setObservation({ ...observation, corrects: event.target.value })}>
-                  <option value="">niets</option>
-                  <option value="esef">ESEF</option>
-                  <option value="eodhd">EODHD</option>
-                </select></div>
-            </div>
-          </>}
+          {form.kind === "observation" && <div className="field-grid">
+            {(row.unit === "fractie" || row.unit === "verhouding") && <div>
+              <label htmlFor={`${id}-published`}>Publicatiedag</label>
+              <input id={`${id}-published`} type="date" value={observation.published} disabled={busy}
+                onChange={(event) => setObservation({ ...observation, published: event.target.value })} />
+            </div>}
+            <div><label htmlFor={`${id}-document`}>Document</label>
+              <select id={`${id}-document`} value={observation.document} disabled={busy}
+                onChange={(event) => setObservation({ ...observation, document: event.target.value })}>
+                <option value="">{documents === null ? "Documenten laden…" : "Kies een document…"}</option>
+                {documents?.map((item) => <option key={item.id} value={item.id}>{item.filename}</option>)}
+              </select></div>
+            <div><label htmlFor={`${id}-position`}>{selected?.media_type === "application/pdf" || !selected ? "Pagina" : "Passage"}</label>
+              <input id={`${id}-position`} type="number" min={1} step={1} value={observation.position} disabled={busy}
+                onChange={(event) => setObservation({ ...observation, position: event.target.value })} /></div>
+            <div><label htmlFor={`${id}-value`}>Waarde ({row.unit})</label>
+              <input id={`${id}-value`} inputMode="decimal" value={observation.value} disabled={busy}
+                onChange={(event) => setObservation({ ...observation, value: event.target.value })} /></div>
+            {row.unit === "bedrag" && <div><label htmlFor={`${id}-currency`}>Valuta</label>
+              <input id={`${id}-currency`} maxLength={3} value={observation.currency} disabled={busy}
+                onChange={(event) => setObservation({ ...observation, currency: event.target.value })} /></div>}
+            <div><label htmlFor={`${id}-corrects`}>Corrigeert</label>
+              <select id={`${id}-corrects`} value={observation.corrects} disabled={busy}
+                onChange={(event) => setObservation({ ...observation, corrects: event.target.value })}>
+                <option value="">niets</option>
+                <option value="esef">ESEF</option>
+                <option value="sec">SEC</option>
+                <option value="eodhd">EODHD</option>
+              </select></div>
+          </div>}
           <label htmlFor={`${id}-reason`}>{row.concept === "impliciet_indexrendement" ? "Reden, met brede index"
             : row.concept === "ongeleverde_sectorbeta" ? "Reden, met bronsector" : "Reden"}</label>
           <input id={`${id}-reason`} className="row-reason" value={reason} disabled={busy}
             onChange={(event) => setReason(event.target.value)} />
           <div className="actions">
-            <button type="submit" className="btn-primary" disabled={busy || !current || (form.kind === "observation" && !observation.document)
-              || (form.kind === "choice" && !target)}>
-              {busy ? "Bezig…" : form.kind === "choice" ? "Keuze opslaan" : "Opslaan"}</button>
+            <button type="submit" className="btn-primary" disabled={busy || !current || (form.kind === "observation" && !observation.document)}>
+              {busy ? "Bezig…" : "Opslaan"}</button>
             <button type="button" disabled={busy} onClick={onCancel}>Annuleren</button>
           </div>
           {error && <p role="alert">{error}</p>}
@@ -810,28 +735,19 @@ function RowBlock({ form, row, securityId, show, canObserve, current, draft, onD
   );
 }
 
-// De toelichting van een regel in zijn blok: reden, aandacht, controles, waarnemingen,
-// de keuze met haar geschiedenis en ingetrokken waarnemingen, met de andere handelingen.
+// De toelichting van een regel in zijn blok: reden, aandacht, controles, waarnemingen en
+// ingetrokken waarnemingen, met de andere handelingen.
 function RowFacts({ row, form, show, canObserve, onForm, securityId }: {
   securityId: string;
   row: ConfirmationRow; form: Form; show: Show; canObserve: boolean; onForm: (form: Form | null) => void;
 }) {
   const key = form.key;
-  const choice = row.current_choice;
   const observed = row.values.flatMap((value) => value.observation ? [{ value, observation: value.observation }] : []);
   return (
     <div className="row-facts">
-      {row.automatic && row.values[0] && (
-        <p className="muted">{SOURCE_LABEL[row.values[0].source]} telt automatisch, zonder keuze</p>
-      )}
       {row.reason && <p className="muted">{row.reason}</p>}
       {row.attention && <p role="note"><strong>Aandacht nodig:</strong> {row.attention}</p>}
       {row.wait && <WaitNote wait={row.wait} securityId={securityId} />}
-      {row.blocked && <p className="muted">Controleblokkade: {row.blocked}</p>}
-      {row.block_lifted && (
-        <p className="muted">Controleblokkade opgeheven door een documentwaarde: {row.block_lifted}</p>
-      )}
-      {row.notice && <p className="muted">{row.notice}</p>}
       {row.values.filter((value) => value.source === "sec").map((value) =>
         <p key={valueKey(value)} className="muted">SEC · {value.source_path}</p>)}
       {row.checks.length > 0 && (
@@ -857,14 +773,6 @@ function RowFacts({ row, form, show, canObserve, onForm, securityId }: {
           </li>
         ))}</ul>
       )}
-      {choice && (
-        <p>
-          {choice.expired ? "keuze vervallen" :
-            `gekozen: ${SOURCE_LABEL[choice.source]} ${amount(choice.value, choice.currency)} — ${choice.reason}`}{" "}
-          <button type="button" className="link" onClick={() => onForm({ kind: "withdraw-choice", key, target: choice })}>
-            Keuze intrekken</button>
-        </p>
-      )}
       {row.withdrawn.length > 0 && (
         <ul className="muted">{row.withdrawn.map((observation) => (
           <li key={observation.id}>
@@ -874,32 +782,9 @@ function RowFacts({ row, form, show, canObserve, onForm, securityId }: {
           </li>
         ))}</ul>
       )}
-      {row.history.length > 0 && (
-        <details>
-          <summary>Geschiedenis ({row.history.length})</summary>
-          <ul>{row.history.map((item) => (
-            <li key={item.id}>
-              {SOURCE_LABEL[item.source]} {amount(item.value, item.currency)} — {item.reason}
-              {" "}(gekozen {formatDateTime(item.recorded_at)}
-              {item.withdrawn_at && `; ingetrokken ${formatDateTime(item.withdrawn_at)}: ${item.withdrawal_reason ?? ""}`})
-              {!item.withdrawn_at && item.id !== choice?.id && (
-                <>{" "}<button type="button" className="link"
-                  onClick={() => onForm({ kind: "withdraw-choice", key, target: item })}>Keuze intrekken</button></>
-              )}
-            </li>
-          ))}</ul>
-        </details>
-      )}
-      {((row.choice_needed && form.kind !== "choice") || (canObserve && form.kind !== "observation")) && (
-        <p>
-          {row.choice_needed && form.kind !== "choice" && (
-            <button type="button" className="link" onClick={() => onForm({ kind: "choice", key })}>Kiezen</button>
-          )}
-          {canObserve && form.kind !== "observation" && (
-            <button type="button" className="link" onClick={() => onForm({ kind: "observation", key })}>
-              Waarneming vastleggen</button>
-          )}
-        </p>
+      {canObserve && form.kind !== "observation" && (
+        <p><button type="button" className="link" onClick={() => onForm({ kind: "observation", key })}>
+          Waarneming vastleggen</button></p>
       )}
     </div>
   );

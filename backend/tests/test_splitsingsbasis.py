@@ -19,7 +19,6 @@ from aimm.evidence.api import Evidence, dividend_years
 from aimm.evidence.contracts import (
     NORMALIZATION_VERSION,
     CapitalAction,
-    Choice,
     CloseRangeSplitError,
     ManualObservation,
     SnapshotMade,
@@ -135,25 +134,6 @@ def test_googl_jaarstand_en_multiples(
         _NOW,
     )
     store.manual_observations.return_value = (doc,)
-    store.choices.return_value = (
-        Choice(
-            uuid4(),
-            company,
-            doc.concept,
-            "boekjaar",
-            "2021",
-            None,
-            _END,
-            doc.value,
-            "aantal",
-            None,
-            "document",
-            str(doc.id),
-            doc.location,
-            "Gecontroleerd",
-            _NOW,
-        ),
-    )
     snapshot = evidence.make_snapshot(company, _DAY, _NOW, listings).snapshot
     shares = tuple(v for v in snapshot.values if v.concept == doc.concept and v.on_date == _END)
     store.last_import.side_effect = AssertionError("Analyse leest de vastgelegde P0-levering")

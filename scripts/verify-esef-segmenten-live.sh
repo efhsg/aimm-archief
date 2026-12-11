@@ -64,7 +64,7 @@ concept = "underlying_bedrijfsresultaat"
 rows = {r["period_label"]: r for r in request("/confirmation")["rows"] if r["concept"] == concept}
 for year, millions in (("2021", 3331), ("2022", 3728)):
     row = rows[year]
-    assert row["usable"] and row["automatic"], row
+    assert row["usable"], row
     sources = [s for s in row["values"] if s["source"] == "esef"]
     assert sources, row
     assert Decimal(sources[0]["value"]) == millions * 1000000, sources[0]

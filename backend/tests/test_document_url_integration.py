@@ -45,7 +45,6 @@ _B = "https://voorbeeld.test/b?bron=nieuws"
 _CONFIRMED: dict[str, str | int] = {
     "uitkomst": "verwijderen",
     "waarnemingen": 0,
-    "ingetrokken_keuzes": 0,
 }
 
 

@@ -6,7 +6,7 @@ publieke module-API (`Securities`, `Backups`, `Evidence`) levert binnen één tr
 Bij notities (F2.2) controleert Application een nieuwe bronverwijzing via Evidence, in een
 eigen korte transactie vóór het opslaan; de revisiecontrole bij het opslaan bewaakt de rest.
 
-Bij bevestiging, keuze en snapshot (F2.9) bepaalt Application via Securities per bronsoort
+Bij bevestiging en snapshot (F2.9) bepaalt Application via Securities per bronsoort
 de notering (`SourceListings`); Evidence leest zelf de waarden en leidt de bevestiging af.
 """
 
@@ -89,13 +89,9 @@ from aimm.evidence.contracts import (
     REPORT_SEARCH_MAX_CANDIDATES,
     REPORT_SEARCH_REASON_MAX_LENGTH,
     SEC_COMPANYFACTS_URL,
-    Choice,
-    ChoiceInput,
-    CombinationKey,
     CombinationResult,
     ConfirmationOverview,
     ConfirmationResult,
-    CurrentChoice,
     Dataset,
     DatasetContent,
     DatasetStatus,
@@ -1650,8 +1646,8 @@ def _source_target(security: Security, now: datetime, provider: str) -> ImportTa
 
 @dataclass(frozen=True, slots=True)
 class ConfirmationView:
-    """`choices` is per combinatie de actuele keuze, ook als die is vervallen. `overview` is
-    het overzicht voor het dossier, met de vereiste combinaties op de datum van vandaag.
+    """`overview` is het overzicht voor het dossier, met de vereiste combinaties op de datum
+    van vandaag.
     `waits` zegt per (begrip, kalenderlabel) waarop een regel zonder documentwaarde wacht.
     `locations` geeft per waarneming de positie die haar link opent, of None als haar tekst
     niet meer te vinden is (documentketen 2b)."""
@@ -1660,7 +1656,6 @@ class ConfirmationView:
     calendar: tuple[FiscalPeriod, ...]
     result: ConfirmationResult
     missing: tuple[str, ...]
-    choices: dict[CombinationKey, CurrentChoice]
     overview: ConfirmationOverview
     waits: dict[tuple[str, str], RowWait]
     locations: dict[UUID, int | None]
@@ -1695,11 +1690,11 @@ def _source_listings(
 def confirmation(
     open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID, now: datetime
 ) -> ConfirmationView:
-    """Per begrip en periode of ESEF, EODHD en documenten dezelfde waarde geven; alleen
+    """Per begrip en periode de bronwaarden en de waarde die telt (besluit D2); alleen
     lokaal lezen.
 
-    Evidence leidt de bevestiging af uit de noteringen per bronsoort; niets wordt gekozen of
-    opgeslagen. `missing` noemt de bronnen zonder geldige identifier.
+    Evidence leidt de bevestiging af uit de noteringen per bronsoort; niets wordt opgeslagen.
+    `missing` noemt de bronnen zonder geldige identifier.
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
@@ -1723,7 +1718,6 @@ def confirmation(
         state.calendar,
         state.result,
         missing,
-        state.choices,
         state.overview,
         waits,
         locations,
@@ -1807,46 +1801,7 @@ def withdraw_observation(
         )
 
 
-# --- Keuze en snapshot (F2.9): alleen lokaal ---------------------------------------------
-
-
-def record_choice(
-    open_securities: OpenSecurities,
-    open_evidence: OpenEvidence,
-    security_id: UUID,
-    choice: ChoiceInput,
-    now: datetime,
-) -> Choice:
-    """Leg een keuze vast voor de onderneming van het effect.
-
-    Eén transactie, waarin Evidence de actuele ESEF- en EODHD-waarden van de noteringen en
-    de handmatige waarnemingen leest; geen leverancier of register. Ongeldig geeft
-    InvalidChoiceError en legt niets vast.
-    """
-    with open_securities() as securities:
-        security = securities.get_security(security_id)
-    listings = (
-        SourceListings(None, None)
-        if is_market_concept(choice.concept)
-        else _source_listings(security, now)
-    )
-    with open_evidence() as evidence:
-        return evidence.record_choice(security.company_id, choice, now, listings)
-
-
-def withdraw_choice(
-    open_securities: OpenSecurities,
-    open_evidence: OpenEvidence,
-    security_id: UUID,
-    choice_id: UUID,
-    reason: str,
-) -> Choice:
-    """Trek een keuze van de onderneming van het effect in, met reden; niets wordt gewist.
-    Eén transactie; ongeldig geeft InvalidChoiceError."""
-    with open_securities() as securities:
-        company_id = securities.get_security(security_id).company_id
-    with open_evidence() as evidence:
-        return evidence.withdraw_choice(company_id, choice_id, reason)
+# --- Snapshot (F2.9): alleen lokaal -------------------------------------------------------
 
 
 def make_snapshot(  # noqa: PLR0913 — optionele notering uit de startsnapshotbron
@@ -1861,14 +1816,14 @@ def make_snapshot(  # noqa: PLR0913 — optionele notering uit de startsnapshotb
     """Maak een snapshot voor de onderneming van het effect; zonder peildatum vandaag.
 
     Eén transactie voor eventuele hernormalisatie van de opgeslagen fundamentals en het
-    snapshot uit keuzes en bevestiging. Dezelfde inhoud geeft het bestaande snapshot.
+    snapshot uit de bevestiging. Dezelfde inhoud geeft het bestaande snapshot.
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
     listings = _source_listings(security, now, strict=False)
     if market_listings is not None:
         # Een aanvulling blijft bij de notering die de slotkoersbron aanwees; de gewone
-        # snapshotroute leest haar actuele bedrijfswaarden en keuzes opnieuw.
+        # snapshotroute leest haar actuele bedrijfswaarden opnieuw.
         listings = SourceListings(
             listings.esef,
             market_listings.eodhd,

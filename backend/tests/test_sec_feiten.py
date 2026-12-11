@@ -285,24 +285,22 @@ def test_rentebaten_uit_de_10k_tellen_naast_afwijkend_eodhd(tag: str) -> None:
         ),
     )  # fmt: skip
 
-    result = confirm((YEAR,), [*sec, eodhd], currency="USD", calculation_source="EODHD")
+    result = confirm((YEAR,), [*sec, eodhd], currency="USD")
 
     (found,) = [c for c in result.confirmations if c.concept == "rentebaten"]
-    assert found.status == "leidend"
     if tag == "InterestIncomeOperating":  # geen passende tag: EODHD telt
-        assert not sec and found.values == (eodhd,) and found.notice is None
+        assert not sec and found.values == (eodhd,) and found.status == "leidend"
+        assert found.notice == "EODHD 28120000000 USD telt zonder document"
         return
-    assert found.values[0].source == "sec"
+    assert found.values[0].source == "sec" and found.status == "conflict"
     assert f"us-gaap:{tag}" in found.values[0].observation.source_path
-    assert found.notice == (
-        "EODHD wijkt af, informatief: boekjaar 28120000000 USD; SEC 4337000000 USD telt"
-    )
+    assert found.notice == "SEC 4337000000 USD telt; EODHD wijkt af: 28120000000 USD"
 
 
 @pytest.mark.parametrize("eodhd_bedrag", [15_234_000_000, 15_000_000_000])
 def test_betaald_dividend_uit_de_10k_staaft_of_telt_naast_eodhd(eodhd_bedrag: int) -> None:
     """AF-11: de 10-K levert betaald dividend met haar indieningsdatum; een gelijke
-    EODHD-waarde bevestigt, een afwijkende is informatief."""
+    EODHD-waarde bevestigt, een afwijkende is een melding."""
     filings = sec_filings(
         companyfacts(PaymentsOfDividends=[fact(15_234_000_000, start="2025-01-01")])
     )
@@ -320,11 +318,11 @@ def test_betaald_dividend_uit_de_10k_staaft_of_telt_naast_eodhd(eodhd_bedrag: in
         ),
     )  # fmt: skip
 
-    result = confirm((YEAR,), [*sec, eodhd], currency="USD", calculation_source="EODHD")
+    result = confirm((YEAR,), [*sec, eodhd], currency="USD")
 
     (found,) = [c for c in result.confirmations if c.concept == "betaald_dividend"]
     assert found.values[0].source == "sec" and found.values[0].observation.report_id == ACCESSION
     assert found.values[0].observation.value == Decimal(15_234_000_000)
     gelijk = eodhd_bedrag == 15_234_000_000
-    assert found.status == ("bevestigd" if gelijk else "leidend")
+    assert found.status == ("bevestigd" if gelijk else "conflict")
     assert (found.notice is None) is gelijk

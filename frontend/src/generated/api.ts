@@ -497,12 +497,12 @@ export interface paths {
         post?: never;
         /**
          * Delete Document
-         * @description Verwijdert het document met herkomst, tekst, cijferruns, alle waarnemingen erop en
-         *     hun ingetrokken keuzes; niet ongedaan te maken. Alleen met de bevestigde `uitkomst` en
+         * @description Verwijdert het document met herkomst, tekst, cijferruns en alle waarnemingen erop;
+         *     niet ongedaan te maken. Alleen met de bevestigde `uitkomst` en
          *     minstens de actuele aantallen (zie `gevolgen` in de lijst). Het bestand verdwijnt
          *     alleen als geen ander document dezelfde inhoud heeft.
          *
-         *     Houdt een keuze, snapshot of citaat het tegen, dan wordt het ingetrokken: het blijft
+         *     Houdt een snapshot of citaat het tegen, dan wordt het ingetrokken: het blijft
          *     met bestand en tekst bestaan en komt terug met zijn intrekmoment en tegenhouders.
          */
         delete: operations["delete_document_api_v1_securities__security_id__documents__document_id__delete"];
@@ -715,8 +715,8 @@ export interface paths {
         };
         /**
          * Confirmation
-         * @description Per begrip en periode wat de bronnen zeggen, met ontbrekende combinaties,
-         *     ingetrokken waarnemingen en keuzes; alleen lokaal lezen.
+         * @description Per begrip en periode wat de bronnen zeggen en welke waarde telt, met ontbrekende
+         *     combinaties en ingetrokken waarnemingen; alleen lokaal lezen.
          */
         get: operations["confirmation_api_v1_securities__security_id__confirmation_get"];
         put?: never;
@@ -761,47 +761,6 @@ export interface paths {
          * @description Trekt een waarneming in, met reden; zij blijft zichtbaar als ingetrokken.
          */
         post: operations["withdraw_observation_api_v1_securities__security_id__observations__observation_id__withdrawal_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/securities/{security_id}/choices": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Record Choice
-         * @description Kiest een bronwaarde, met reden; met oorsprong, bronpad en waarde alleen precies
-         *     die getoonde waarde.
-         */
-        post: operations["record_choice_api_v1_securities__security_id__choices_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/securities/{security_id}/choices/{choice_id}/withdrawal": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Withdraw Choice
-         * @description Trekt een keuze in, met reden; daarna geldt weer de vorige keuze, of geen.
-         */
-        post: operations["withdraw_choice_api_v1_securities__security_id__choices__choice_id__withdrawal_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1766,93 +1725,6 @@ export interface components {
             denominator?: string | null;
         };
         /**
-         * ChoiceRequest
-         * @description Een keuze met reden. Met `origin`, `source_path` en `value` (de getoonde waarde) kiest
-         *     Evidence alleen precies die bronwaarde.
-         */
-        ChoiceRequest: {
-            /** Concept */
-            concept: string;
-            /** Period */
-            period: string;
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "esef" | "sec" | "eodhd" | "document";
-            /** Reason */
-            reason: string;
-            /** Origin */
-            origin?: string | null;
-            /** Source Path */
-            source_path?: string | null;
-            /** Value */
-            value?: string | null;
-        };
-        /**
-         * ChoiceResponse
-         * @description Een keuze met de gekozen waarde en haar vindplaats; `expired` als zij een ingetrokken
-         *     waarneming kiest of haar periode in de kalender is gecorrigeerd (alleen zinvol bij de
-         *     actuele keuze).
-         */
-        ChoiceResponse: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Concept */
-            concept: string;
-            /**
-             * Period Kind
-             * @enum {string}
-             */
-            period_kind: "boekjaar" | "kwartaal";
-            /** Period Label */
-            period_label: string;
-            /** Period Start */
-            period_start: string | null;
-            /**
-             * Period End
-             * Format: date
-             */
-            period_end: string;
-            /** Value */
-            value: string;
-            /**
-             * Unit
-             * @enum {string}
-             */
-            unit: "bedrag" | "aantal" | "fractie" | "verhouding" | "tekst";
-            /** Currency */
-            currency: string | null;
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "esef" | "sec" | "eodhd" | "document";
-            /** Origin */
-            origin: string;
-            /** Source Path */
-            source_path: string;
-            /** Reason */
-            reason: string;
-            /**
-             * Recorded At
-             * Format: date-time
-             */
-            recorded_at: string;
-            /** Withdrawn At */
-            withdrawn_at: string | null;
-            /** Withdrawal Reason */
-            withdrawal_reason: string | null;
-            /**
-             * Expired
-             * @default false
-             */
-            expired: boolean;
-        };
-        /**
          * ClosingPrice
          * @description Slotkoers op één handelsdag.
          */
@@ -1953,16 +1825,15 @@ export interface components {
          *     label van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg
          *     als de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.
          *
-         *     Bronregel esef-leidend-4, zoals Evidence haar afleidt: `automatic` of de bronsoort van de
-         *     eerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een
-         *     informatief EODHD-verschil, een herpresentatie met de filing die telt, de jaarsom van
-         *     EODHD-kwartalen of de reden van een afgeleide nul. Status `afgeleid`: een kwartaal zonder
+         *     Besluit D2, zoals Evidence het afleidt: de eerste waarde in `values` telt; `notice` noemt
+         *     in gewone tekst elk verschil met de andere bronnen, een herpresentatie, één bron, een
+         *     EODHD-bedrag zonder document, een mislukte filingtoets of de reden van een afgeleide nul.
+         *     Status `afgeleid`: een kwartaal zonder
          *     waarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen, of een bruto schuld
          *     zonder leases als verschil (`derived_value` in `derived_currency`, met formule in `notice`);
          *     `values` is dan leeg en `usable` zegt of de waarde telt. `checks` de
-         *     ESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een
-         *     blokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare
-         *     waarde opneemt en `attention` waarom de combinatie aandacht nodig heeft.
+         *     ESEF-controles over deze periode, `usable` of een nieuw snapshot hier een geldige
+         *     waarde opneemt en `attention` waarom een benodigde waarde ontbreekt of ongeldig is.
          */
         ConfirmationRowResponse: {
             /** Concept */
@@ -1986,25 +1857,14 @@ export interface components {
             status: "bevestigd" | "conflict" | "leidend" | "één bron" | "afgeleid" | "ontbrekend";
             /** Reason */
             reason: string | null;
-            /** Choice Needed */
-            choice_needed: boolean;
             /** Values */
             values: components["schemas"]["SourceValueResponse"][];
             /** Withdrawn */
             withdrawn: components["schemas"]["ObservationResponse"][];
-            current_choice: components["schemas"]["ChoiceResponse"] | null;
-            /** History */
-            history: components["schemas"]["ChoiceResponse"][];
             /** Notice */
             notice: string | null;
             /** Checks */
             checks: components["schemas"]["FilingCheck"][];
-            /** Blocked */
-            blocked: string | null;
-            /** Block Lifted */
-            block_lifted: string | null;
-            /** Automatic */
-            automatic: boolean;
             /** Usable */
             usable: boolean;
             /** Attention */
@@ -2096,7 +1956,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "esef" | "eodhd";
+            source: "esef" | "sec" | "eodhd";
             /** Origin */
             origin: string;
             /** Source Path */
@@ -3403,7 +3263,7 @@ export interface components {
             /** Reason */
             reason: string;
             /** Corrects */
-            corrects?: ("esef" | "eodhd") | null;
+            corrects?: ("esef" | "sec" | "eodhd") | null;
             /** Validity */
             validity?: ("onderneming" | "valuta") | null;
         };
@@ -4236,7 +4096,7 @@ export interface components {
          *     als bronnen het jaaranker en de aanwezige EODHD-kwartalen, of bij
          *     `bruto_schuld_zonder_leases` het verschil `bruto_schuld_totaal` min `leaseverplichtingen`
          *     met hun EODHD-waarden als bronnen. `document_confirmed` zegt of een documentwaarde de
-         *     waarde draagt.
+         *     waarde draagt; `notice` is de melding van besluit D2 (elk verschil met bronnen en waarden).
          */
         SnapshotValueResponse: {
             /** Concept */
@@ -4266,6 +4126,8 @@ export interface components {
             choice_id: string | null;
             /** Choice Reason */
             choice_reason: string | null;
+            /** Notice */
+            notice?: string | null;
         };
         /**
          * SourceRule
@@ -4281,7 +4143,7 @@ export interface components {
         /**
          * SourceValueResponse
          * @description Eén bronwaarde met vindplaats: `origin` is het filing-, leverings- of waarneming-ID.
-         *     `observation` alleen bij een documentwaarde. `choosable` zegt of zij te kiezen is.
+         *     `observation` alleen bij een documentwaarde.
          */
         SourceValueResponse: {
             /**
@@ -4304,8 +4166,6 @@ export interface components {
             source_path: string;
             disputed: components["schemas"]["DisputedValue"] | null;
             observation: components["schemas"]["ObservationResponse"] | null;
-            /** Choosable */
-            choosable: boolean;
         };
         /** @enum {string} */
         Strookeenheid: "procent" | "multiple" | "bedrag";
@@ -4323,26 +4183,22 @@ export interface components {
         };
         /**
          * TegenhouderResponse
-         * @description Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met
-         *     `peildatum`, een citaat met `analysenummer` (leeg als de run niet gevonden is) of een
-         *     notitie die het document citeert; `id` is dat van de keuze, het snapshot, het citaat of de
-         *     notitie. De frontend maakt er tekst van.
+         * @description Wat verwijderen tegenhoudt: een snapshot met `peildatum`, een citaat met
+         *     `analysenummer` (leeg als de run niet gevonden is) of een notitie die het document
+         *     citeert; `id` is dat van het snapshot, het citaat of de notitie. De frontend maakt er
+         *     tekst van.
          */
         TegenhouderResponse: {
             /**
              * Soort
              * @enum {string}
              */
-            soort: "keuze" | "snapshot" | "citaat" | "notitie";
+            soort: "snapshot" | "citaat" | "notitie";
             /**
              * Id
              * Format: uuid
              */
             id: string;
-            /** Begrip */
-            begrip: string | null;
-            /** Periode */
-            periode: string | null;
             /** Peildatum */
             peildatum: string | null;
             /** Analysenummer */
@@ -4393,7 +4249,7 @@ export interface components {
         /**
          * VerwijdergevolgenResponse
          * @description Wat verwijderen nu doet. `intrekken` bij een tegenhouder; anders `verwijderen`, met de
-         *     waarnemingen (ook ingetrokken) en ingetrokken keuzes die meegaan.
+         *     waarnemingen (ook ingetrokken) die meegaan.
          */
         VerwijdergevolgenResponse: {
             /**
@@ -4403,8 +4259,6 @@ export interface components {
             uitkomst: "verwijderen" | "intrekken";
             /** Waarnemingen */
             waarnemingen: number;
-            /** Ingetrokken Keuzes */
-            ingetrokken_keuzes: number;
             /** Tegenhouders */
             tegenhouders: components["schemas"]["TegenhouderResponse"][];
         };
@@ -6018,7 +5872,6 @@ export interface operations {
             query?: {
                 uitkomst?: ("verwijderen" | "intrekken") | null;
                 waarnemingen?: number;
-                ingetrokken_keuzes?: number;
             };
             header?: never;
             path: {
@@ -6029,7 +5882,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Ingetrokken: een keuze, snapshot of citaat gebruikt het document */
+            /** @description Ingetrokken: een snapshot of citaat gebruikt het document */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6781,129 +6634,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ObservationResponse"];
-                };
-            };
-            /** @description Niet ontgrendeld */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Origin */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Onbekend effect */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Geen JSON */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Ongeldige invoer of geweigerd, met de reden */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    record_choice_api_v1_securities__security_id__choices_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                security_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChoiceRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChoiceResponse"];
-                };
-            };
-            /** @description Niet ontgrendeld */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Origin */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Onbekend effect */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Geen JSON */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Ongeldige invoer of geweigerd, met de reden */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    withdraw_choice_api_v1_securities__security_id__choices__choice_id__withdrawal_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                security_id: string;
-                choice_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WithdrawalRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChoiceResponse"];
                 };
             };
             /** @description Niet ontgrendeld */

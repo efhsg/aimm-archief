@@ -1,9 +1,9 @@
 """Een document volledig verwijderen tegen PostgreSQL, als `aimm_app`.
 
-Risico's: een document dat verdwijnt terwijl een keuze, snapshot of citaat het nog gebruikt;
+Risico's: een document dat verdwijnt terwijl een snapshot of citaat het nog gebruikt;
 meer verlies dan bevestigd of een bevestigd intrekken dat stil verwijderen wordt; rijen die
-achterblijven of bij het andere aandeel of gedeelde bestand verdwijnen; een lopende cijferrun,
-keuze of snapshot die na het verwijderen toch iets vastlegt; en een rechtstreekse aanroep of
+achterblijven of bij het andere aandeel of gedeelde bestand verdwijnen; een lopende cijferrun
+of snapshot die na het verwijderen toch iets vastlegt; en een rechtstreekse aanroep of
 `DELETE` die een onvolledige verwijdering commit.
 """
 
@@ -21,16 +21,13 @@ from sqlalchemy import create_engine, text
 from test_documentcijfers_integration import _LEASE_TEXT, ScriptedReader, _lease, _values
 from test_security_delete_integration import _HEADERS, _KEY, _app_url, _dump
 from test_security_identity import AHOLD, ASML
-from test_waarneming_integration import _calendar, _esef
+from test_waarneming_integration import _calendar
 
 from aimm.application import use_cases, verwijderen
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
-from aimm.evidence.contracts import (
-    ChoiceInput,
-    ObservationInput,
-)
+from aimm.evidence.contracts import ObservationInput
 from aimm.lokale_tijd import LOKALE_ZONE
 from aimm.securities.contracts import Security
 
@@ -42,14 +39,12 @@ _NOW = datetime(2026, 11, 30, 12, tzinfo=UTC)
 @dataclass(frozen=True, slots=True)
 class _Opzet:
     """Per aandeel een document met een cijferrun (leasewaarde, opnieuw geleverd) en een
-    handmatige, ingetrokken waarneming; bij Ahold ook een ingetrokken keuze op de leasewaarde.
-    ASML heeft hetzelfde bestand."""
+    handmatige, ingetrokken waarneming. ASML heeft hetzelfde bestand."""
 
     ahold: Security
     asml: Security
     document: UUID
     ander: UUID
-    lease: UUID
 
 
 @pytest.fixture
@@ -125,26 +120,6 @@ def _document(runtime: Runtime, reader: ScriptedReader, security: Security) -> U
     return document
 
 
-def _lease_id(runtime: Runtime, security: Security) -> UUID:
-    with runtime.evidence() as evidence:
-        (lease,) = (
-            o
-            for o in evidence.manual_observations(security.company_id)
-            if o.concept == "leasebetalingen"
-        )
-        return lease.id
-
-
-def _kies(runtime: Runtime, security: Security, lease: UUID) -> UUID:
-    return use_cases.record_choice(
-        runtime.securities,
-        runtime.evidence,
-        security.id,
-        ChoiceInput("leasebetalingen", "2025", "document", "proef", str(lease)),
-        _NOW,
-    ).id
-
-
 @pytest.fixture
 def opzet(runtime: Runtime, reader: ScriptedReader) -> _Opzet:
     ahold = use_cases.create_security(runtime.securities, AHOLD)
@@ -153,15 +128,7 @@ def opzet(runtime: Runtime, reader: ScriptedReader) -> _Opzet:
     _calendar(runtime, asml.id, "724500TEST0000000001")
     document = _document(runtime, reader, ahold)
     ander = _document(runtime, reader, asml)
-    # Een latere filing wijkt af van de leasewaarde uit het document: een conflict, te kiezen.
-    _esef(
-        runtime, ahold.id, filing=("26", "2026-04-01 10:00:00"),
-        PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities="1000",
-    )  # fmt: skip
-    lease = _lease_id(runtime, ahold)
-    keuze = _kies(runtime, ahold, lease)
-    use_cases.withdraw_choice(runtime.securities, runtime.evidence, ahold.id, keuze, "proef")
-    return _Opzet(ahold, asml, document, ander, lease)
+    return _Opzet(ahold, asml, document, ander)
 
 
 def _gevolgen(client: TestClient, security: Security, document: UUID) -> dict[str, Any]:
@@ -175,11 +142,7 @@ def _gevolgen(client: TestClient, security: Security, document: UUID) -> dict[st
 def _verwijder(
     client: TestClient, security: Security, document: UUID, gevolgen: dict[str, Any] | None
 ) -> Any:
-    params = (
-        {}
-        if gevolgen is None
-        else {k: gevolgen[k] for k in ("uitkomst", "waarnemingen", "ingetrokken_keuzes")}
-    )
+    params = {} if gevolgen is None else {k: gevolgen[k] for k in ("uitkomst", "waarnemingen")}
     return client.delete(_pad(security, document), params=params, headers=_HEADERS)
 
 
@@ -211,7 +174,6 @@ def test_zonder_tegenhouder_weigert_te_weinig_bevestiging_en_wist_daarna_alles_e
     assert gevolgen == {
         "uitkomst": "verwijderen",
         "waarnemingen": 2,
-        "ingetrokken_keuzes": 1,
         "tegenhouders": [],
     }
     voor = _dump(url)
@@ -235,8 +197,6 @@ def test_zonder_tegenhouder_weigert_te_weinig_bevestiging_en_wist_daarna_alles_e
         "evidence.figure_redeliveries": 1,
         "evidence.manual_observations": gevolgen["waarnemingen"],
         "evidence.observation_withdrawals": 1,
-        "evidence.choices": gevolgen["ingetrokken_keuzes"],
-        "evidence.choice_withdrawals": 1,
         # Het citaat van de handmatige waarneming gaat mee (documentketen 2b).
         "evidence.citations": 1,
     }
@@ -253,12 +213,11 @@ def _tegenhouder(
     """Maak een tegenhouder van deze soort; geeft de verwachte velden en het wegnemen."""
     ahold = opzet.ahold
     if soort == "snapshot":
-        # Het snapshot neemt de gekozen leasewaarde op; na intrekken van de keuze blijft het.
-        keuze = _kies(runtime, ahold, opzet.lease)
+        # Het snapshot neemt de leasewaarde uit het document op.
         snapshot = use_cases.make_snapshot(
             runtime.securities, runtime.evidence, ahold.id, _NOW.date(), _NOW
         ).snapshot
-        # Spec 34: de gekozen documentwaarde (oorsprong is de waarneming) is beschikbaar op
+        # Spec 34: de documentwaarde (oorsprong is de waarneming) is beschikbaar op
         # de toevoegdatum van haar document, dat geen publicatiedatum heeft.
         with runtime.evidence() as evidence:
             (document,) = (d for d in evidence.documents(ahold.id) if d.id == opzet.document)
@@ -270,7 +229,6 @@ def _tegenhouder(
         assert [s.available_on for s in lease.sources if s.source == "document"] == [
             document.added_at.astimezone(LOKALE_ZONE).date()
         ], lease
-        use_cases.withdraw_choice(runtime.securities, runtime.evidence, ahold.id, keuze, "p")
 
         def snapshot_weg() -> None:
             verwijderen.snapshot_verwijderen(runtime.dossier, ahold.id, snapshot.id, frozenset())
@@ -287,7 +245,7 @@ def test_een_tegenhouder_trekt_in_en_na_wegnemen_volgt_verwijderen(
     velden, wegnemen = _tegenhouder(soort, opzet, runtime, url)
     gevolgen = _gevolgen(app, opzet.ahold, opzet.document)
     assert gevolgen["uitkomst"] == "intrekken"
-    leeg = {"begrip": None, "periode": None, "peildatum": None, "analysenummer": None}
+    leeg = {"peildatum": None, "analysenummer": None}
     assert [{k: v for k, v in t.items() if k != "id"} for t in gevolgen["tegenhouders"]] == [
         {"soort": soort, **leeg, **veld} for veld in velden
     ]

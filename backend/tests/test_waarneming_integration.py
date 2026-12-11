@@ -196,7 +196,7 @@ def _withdraw_document(url: str, document_id: str) -> None:
 
 
 def _confirmed(observations: int) -> dict[str, str | int]:
-    return {"uitkomst": "verwijderen", "waarnemingen": observations, "ingetrokken_keuzes": 0}
+    return {"uitkomst": "verwijderen", "waarnemingen": observations}
 
 
 def _counts(url: str) -> object:

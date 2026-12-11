@@ -49,7 +49,7 @@ for concept, (amount, parts) in expected.items():
         assert Decimal(value["value"]) == Decimal(amount) and value["currency"] == currency, value
         for part in parts:
             assert part in value["source_path"], (part, value)
-    assert start == "-" or row["blocked"] is None, row
+    assert start == "-" or (row["usable"] and "filingtoets" not in (row["notice"] or "")), row
     print(f"OK {name} {concept} tot {end}: {amount} {currency}, vindplaats {esef[0]["source_path"]}", flush=True)
 if start == "-":  # alleen omzet en vindplaats; de controle hoort bij Diageo
     sys.exit()

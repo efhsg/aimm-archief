@@ -76,7 +76,6 @@ def _upload(
 _CONFIRMED: dict[str, str | int] = {
     "uitkomst": "verwijderen",
     "waarnemingen": 0,
-    "ingetrokken_keuzes": 0,
 }
 
 

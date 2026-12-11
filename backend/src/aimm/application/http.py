@@ -112,8 +112,6 @@ from aimm.evidence.contracts import (
     WEB_URL_MAX_LENGTH,
     CalendarGap,
     CapitalAction,
-    Choice,
-    ChoiceInput,
     CombinationResult,
     CompletenessOutcome,
     Dataset,
@@ -136,7 +134,6 @@ from aimm.evidence.contracts import (
     IdentityCandidate,
     ImportBusyError,
     InstrumentMatch,
-    InvalidChoiceError,
     InvalidDocumentError,
     InvalidObservationError,
     InvalidPassageTermError,
@@ -587,26 +584,23 @@ class DocumentResponse(BaseModel):
 
 
 class TegenhouderResponse(BaseModel):
-    """Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met
-    `peildatum`, een citaat met `analysenummer` (leeg als de run niet gevonden is) of een
-    notitie die het document citeert; `id` is dat van de keuze, het snapshot, het citaat of de
-    notitie. De frontend maakt er tekst van."""
+    """Wat verwijderen tegenhoudt: een snapshot met `peildatum`, een citaat met
+    `analysenummer` (leeg als de run niet gevonden is) of een notitie die het document
+    citeert; `id` is dat van het snapshot, het citaat of de notitie. De frontend maakt er
+    tekst van."""
 
-    soort: Literal["keuze", "snapshot", "citaat", "notitie"]
+    soort: Literal["snapshot", "citaat", "notitie"]
     id: UUID
-    begrip: str | None
-    periode: str | None
     peildatum: date | None
     analysenummer: int | None
 
 
 class VerwijdergevolgenResponse(BaseModel):
     """Wat verwijderen nu doet. `intrekken` bij een tegenhouder; anders `verwijderen`, met de
-    waarnemingen (ook ingetrokken) en ingetrokken keuzes die meegaan."""
+    waarnemingen (ook ingetrokken) die meegaan."""
 
     uitkomst: Literal["verwijderen", "intrekken"]
     waarnemingen: int
-    ingetrokken_keuzes: int
     tegenhouders: list[TegenhouderResponse]
 
     @classmethod
@@ -614,7 +608,6 @@ class VerwijdergevolgenResponse(BaseModel):
         return cls(
             uitkomst=gevolgen.uitkomst,
             waarnemingen=gevolgen.waarnemingen,
-            ingetrokken_keuzes=gevolgen.ingetrokken_keuzes,
             tegenhouders=[_tegenhouder(t) for t in gevolgen.tegenhouders],
         )
 
@@ -705,8 +698,8 @@ class DocumentSourceRequest(BaseModel):
 
 
 # --- Bevestiging in het dossier (F2.9) ---------------------------------------------------
-# Waarden gaan als decimale tekst over de grens; status, ontbrekend, vervallen en wat te
-# kiezen is komen uit Evidence. Deze modellen vertalen alleen.
+# Waarden gaan als decimale tekst over de grens; status, melding en ontbrekend komen
+# uit Evidence. Deze modellen vertalen alleen.
 
 
 class FigureCellResponse(BaseModel):
@@ -777,37 +770,9 @@ class ObservationResponse(BaseModel):
         )
 
 
-class ChoiceResponse(BaseModel):
-    """Een keuze met de gekozen waarde en haar vindplaats; `expired` als zij een ingetrokken
-    waarneming kiest of haar periode in de kalender is gecorrigeerd (alleen zinvol bij de
-    actuele keuze)."""
-
-    id: UUID
-    concept: str
-    period_kind: FinancialPeriodKind
-    period_label: str
-    period_start: date | None
-    period_end: date
-    value: Decimal
-    unit: Literal["bedrag", "aantal", "fractie", "verhouding", "tekst"]
-    currency: str | None
-    source: SourceKind
-    origin: str
-    source_path: str
-    reason: str
-    recorded_at: datetime
-    withdrawn_at: datetime | None
-    withdrawal_reason: str | None
-    expired: bool = False
-
-    @classmethod
-    def from_contract(cls, choice: Choice, *, expired: bool = False) -> ChoiceResponse:
-        return cls.model_validate(asdict(choice) | {"expired": expired})
-
-
 class SourceValueResponse(BaseModel):
     """Eén bronwaarde met vindplaats: `origin` is het filing-, leverings- of waarneming-ID.
-    `observation` alleen bij een documentwaarde. `choosable` zegt of zij te kiezen is."""
+    `observation` alleen bij een documentwaarde."""
 
     source: SourceKind
     value: Decimal
@@ -817,7 +782,6 @@ class SourceValueResponse(BaseModel):
     source_path: str
     disputed: DisputedValue | None
     observation: ObservationResponse | None
-    choosable: bool
 
 
 class RowWaitResponse(BaseModel):
@@ -846,16 +810,15 @@ class ConfirmationRowResponse(BaseModel):
     label van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg
     als de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.
 
-    Bronregel esef-leidend-4, zoals Evidence haar afleidt: `automatic` of de bronsoort van de
-    eerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een
-    informatief EODHD-verschil, een herpresentatie met de filing die telt, de jaarsom van
-    EODHD-kwartalen of de reden van een afgeleide nul. Status `afgeleid`: een kwartaal zonder
+    Besluit D2, zoals Evidence het afleidt: de eerste waarde in `values` telt; `notice` noemt
+    in gewone tekst elk verschil met de andere bronnen, een herpresentatie, één bron, een
+    EODHD-bedrag zonder document, een mislukte filingtoets of de reden van een afgeleide nul.
+    Status `afgeleid`: een kwartaal zonder
     waarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen, of een bruto schuld
     zonder leases als verschil (`derived_value` in `derived_currency`, met formule in `notice`);
     `values` is dan leeg en `usable` zegt of de waarde telt. `checks` de
-    ESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een
-    blokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare
-    waarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."""
+    ESEF-controles over deze periode, `usable` of een nieuw snapshot hier een geldige
+    waarde opneemt en `attention` waarom een benodigde waarde ontbreekt of ongeldig is."""
 
     concept: str
     required: bool
@@ -865,16 +828,10 @@ class ConfirmationRowResponse(BaseModel):
     period_label: str | None
     status: OverviewStatus
     reason: str | None
-    choice_needed: bool
     values: list[SourceValueResponse]
     withdrawn: list[ObservationResponse]
-    current_choice: ChoiceResponse | None
-    history: list[ChoiceResponse]
     notice: str | None
     checks: list[FilingCheck]
-    blocked: str | None
-    block_lifted: str | None
-    automatic: bool
     usable: bool
     attention: str | None
     derived_value: Decimal | None
@@ -888,7 +845,6 @@ class ConfirmationRowResponse(BaseModel):
         wait: RowWait | None,
         locations: Mapping[UUID, int | None] | None = None,
     ) -> ConfirmationRowResponse:
-        current = row.current
         found = locations or {}
         return cls(
             concept=row.concept,
@@ -899,7 +855,6 @@ class ConfirmationRowResponse(BaseModel):
             period_label=row.calendar_label,
             status=row.status,
             reason=row.reason,
-            choice_needed=row.choice_needed,
             values=[
                 SourceValueResponse(
                     source=item.value.source,
@@ -914,22 +869,14 @@ class ConfirmationRowResponse(BaseModel):
                     else ObservationResponse.from_contract(
                         item.observation, found.get(item.observation.id)
                     ),
-                    choosable=item.choosable,
                 )
                 for item in row.values
             ],
             withdrawn=[
                 ObservationResponse.from_contract(o, found.get(o.id)) for o in row.withdrawn
             ],
-            current_choice=None
-            if current is None
-            else ChoiceResponse.from_contract(current.choice, expired=current.expired),
-            history=[ChoiceResponse.from_contract(choice) for choice in row.history],
             notice=row.notice,
             checks=list(row.checks),
-            blocked=row.blocked,
-            block_lifted=row.block_lifted,
-            automatic=row.automatic,
             usable=row.usable,
             attention=row.attention,
             derived_value=row.derived_value,
@@ -986,21 +933,6 @@ class ObservationRequest(BaseModel):
     reason: StrictStr
     corrects: DisputableSource | None = None
     validity: Literal["onderneming", "valuta"] | None = None
-
-
-class ChoiceRequest(BaseModel):
-    """Een keuze met reden. Met `origin`, `source_path` en `value` (de getoonde waarde) kiest
-    Evidence alleen precies die bronwaarde."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    concept: StrictStr
-    period: StrictStr
-    source: SourceKind
-    reason: StrictStr
-    origin: StrictStr | None = None
-    source_path: StrictStr | None = None
-    value: StrictStr | None = None
 
 
 class WithdrawalRequest(BaseModel):
@@ -1069,7 +1001,7 @@ class SnapshotValueResponse(BaseModel):
     als bronnen het jaaranker en de aanwezige EODHD-kwartalen, of bij
     `bruto_schuld_zonder_leases` het verschil `bruto_schuld_totaal` min `leaseverplichtingen`
     met hun EODHD-waarden als bronnen. `document_confirmed` zegt of een documentwaarde de
-    waarde draagt."""
+    waarde draagt; `notice` is de melding van besluit D2 (elk verschil met bronnen en waarden)."""
 
     concept: str
     period: ReportingPeriod | None
@@ -1082,6 +1014,7 @@ class SnapshotValueResponse(BaseModel):
     document_confirmed: bool
     choice_id: UUID | None
     choice_reason: str | None
+    notice: str | None = None
 
 
 class SnapshotCurrencyResponse(BaseModel):
@@ -1357,7 +1290,6 @@ class _Access:
                         "/reporting-identity",
                         "/documents/url",
                         "/observations",
-                        "/choices",
                         "/withdrawal",
                         "/snapshots",
                         "/decisions",
@@ -2451,7 +2383,7 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: 
             204: {"description": "Verwijderd met alles erop"},
             200: {
                 "model": DocumentIngetrokkenResponse,
-                "description": "Ingetrokken: een keuze, snapshot of citaat gebruikt het document",
+                "description": "Ingetrokken: een snapshot of citaat gebruikt het document",
             },
             409: {
                 "model": DocumentDeleteConflictResponse,
@@ -2464,20 +2396,15 @@ def _documents_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: 
         document_id: UUID,
         uitkomst: Annotated[Literal["verwijderen", "intrekken"] | None, Query()] = None,
         waarnemingen: Annotated[int, Query(ge=0)] = 0,
-        ingetrokken_keuzes: Annotated[int, Query(ge=0)] = 0,
     ) -> Response:
-        """Verwijdert het document met herkomst, tekst, cijferruns, alle waarnemingen erop en
-        hun ingetrokken keuzes; niet ongedaan te maken. Alleen met de bevestigde `uitkomst` en
+        """Verwijdert het document met herkomst, tekst, cijferruns en alle waarnemingen erop;
+        niet ongedaan te maken. Alleen met de bevestigde `uitkomst` en
         minstens de actuele aantallen (zie `gevolgen` in de lijst). Het bestand verdwijnt
         alleen als geen ander document dezelfde inhoud heeft.
 
-        Houdt een keuze, snapshot of citaat het tegen, dan wordt het ingetrokken: het blijft
+        Houdt een snapshot of citaat het tegen, dan wordt het ingetrokken: het blijft
         met bestand en tekst bestaan en komt terug met zijn intrekmoment en tegenhouders."""
-        bevestiging = (
-            None
-            if uitkomst is None
-            else verwijderen.Bevestiging(uitkomst, waarnemingen, ingetrokken_keuzes)
-        )
+        bevestiging = None if uitkomst is None else verwijderen.Bevestiging(uitkomst, waarnemingen)
         try:
             ingetrokken = verwijderen.document_verwijderen(
                 runtime.dossier,
@@ -2733,7 +2660,7 @@ def _passage_search_router(runtime: Runtime, access: _Access) -> APIRouter:
 
 
 def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
-    """Bevestiging, waarnemingen en keuzes (F2.9): alleen lokaal, geen leverancier of register.
+    """Bevestiging en waarnemingen (F2.9): alleen lokaal, geen leverancier of register.
     Een weigering van Evidence wordt 422 met de melding; er is dan niets opgeslagen."""
     router = APIRouter(
         prefix=f"{_API_PREFIX}/securities/{{security_id}}",
@@ -2751,8 +2678,8 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
 
     @router.get("/confirmation")
     def confirmation(security_id: UUID) -> ConfirmationResponse:
-        """Per begrip en periode wat de bronnen zeggen, met ontbrekende combinaties,
-        ingetrokken waarnemingen en keuzes; alleen lokaal lezen."""
+        """Per begrip en periode wat de bronnen zeggen en welke waarde telt, met ontbrekende
+        combinaties en ingetrokken waarnemingen; alleen lokaal lezen."""
         try:
             view = use_cases.confirmation(
                 runtime.securities, runtime.evidence, security_id, datetime.now(UTC)
@@ -2827,44 +2754,6 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
         return ObservationResponse.from_contract(
             withdrawn, *use_cases.observation_locations(runtime.evidence, (withdrawn,))
         )
-
-    @router.post("/choices", status_code=201, responses=refused)
-    def record_choice(security_id: UUID, body: ChoiceRequest) -> ChoiceResponse:
-        """Kiest een bronwaarde, met reden; met oorsprong, bronpad en waarde alleen precies
-        die getoonde waarde."""
-        choice = ChoiceInput(
-            body.concept,
-            body.period,
-            body.source,
-            body.reason,
-            body.origin,
-            body.source_path,
-            body.value,
-        )
-        try:
-            recorded = use_cases.record_choice(
-                runtime.securities, runtime.evidence, security_id, choice, datetime.now(UTC)
-            )
-        except SecurityNotFoundError:
-            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
-        except (InvalidChoiceError, MissingProviderIdentifierError) as error:
-            raise HTTPException(status_code=422, detail=str(error)) from None
-        return ChoiceResponse.from_contract(recorded)
-
-    @router.post("/choices/{choice_id}/withdrawal", responses=refused)
-    def withdraw_choice(
-        security_id: UUID, choice_id: UUID, body: WithdrawalRequest
-    ) -> ChoiceResponse:
-        """Trekt een keuze in, met reden; daarna geldt weer de vorige keuze, of geen."""
-        try:
-            withdrawn = use_cases.withdraw_choice(
-                runtime.securities, runtime.evidence, security_id, choice_id, body.reason
-            )
-        except SecurityNotFoundError:
-            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
-        except InvalidChoiceError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from None
-        return ChoiceResponse.from_contract(withdrawn)
 
     return router
 

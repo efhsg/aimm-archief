@@ -2,7 +2,7 @@
 // (page.route). Proef 1 tot en met 3 zijn overgenomen uit de verwijderde Playwright-tests notes-lock.ts en document-reader.ts, beperkt tot:
 // 1. onopgeslagen notitietekst overleeft een 401 (poll en opslag) en het opnieuw
 //    ontgrendelen, ook als het herlezen daarna mislukt en bij Opnieuw proberen;
-// 2. een open blok in Bevestiging met een documentwaarde houdt zijn invoer bij een mislukte
+// 2. een open blok Waarneming vastleggen in Bevestiging houdt zijn invoer bij een mislukte
 //    herlezing en bij Opnieuw proberen, en verstuurt daarna precies die invoer;
 // 3. een open Documenten-pagina pikt na een release (spec 38) de herlezing van een tweede
 //    jaarverslag en zijn nieuwe cijfers op, ook na een meting zonder run op `bezig` en een
@@ -26,7 +26,7 @@ const target = process.env.E2E_WEB_TARGET;
 const args = target ? [`--host-resolver-rules=MAP ${new URL(base).host} ${target}`] : [];
 const timeout = { timeout: 10_000 };
 const now = "2026-11-12T10:00:00Z";
-const unused = { uitkomst: "verwijderen", waarnemingen: 0, ingetrokken_keuzes: 0, tegenhouders: [] };
+const unused = { uitkomst: "verwijderen", waarnemingen: 0, tegenhouders: [] };
 
 const security = (id, name) => ({
   id, name, symbol: "TEST", exchange: "XAMS", currency: "EUR", is_fictitious: true, company_id: id,
@@ -149,8 +149,8 @@ async function notes(page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
-// 2. Open blok in Bevestiging: keuze voor de documentwaarde met een reden; de herlezing
-// van de bevestiging mislukt, ook bij Opnieuw proberen, en slaagt daarna.
+// 2. Open blok in Bevestiging: een waarneming voor een ontbrekende waarde met een reden; de
+// herlezing van de bevestiging mislukt, ook bij Opnieuw proberen, en slaagt daarna.
 async function confirmation(page) {
   const securityId = "11111111-1111-4111-8111-111111111111";
   const path0 = `/api/v1/securities/${securityId}`;
@@ -164,18 +164,17 @@ async function confirmation(page) {
     recorded_at: "2026-11-07T10:00:00Z", disputed: null, withdrawn_at: null, withdrawal_reason: null,
     figure: null, quote: null, found_position: 2,
   };
-  const value = (source, amount, origin, found) => ({
-    source, value: amount, unit: "bedrag", currency: "EUR", origin, source_path: `${origin} pad`, disputed: null,
-    observation: found, choosable: true,
-  });
+  const document = {
+    id: documentId, security_id: securityId, filename: "gereed.pdf", media_type: "application/pdf", size_bytes: 1,
+    sha256: "a".repeat(64), added_at: now, source_type: "jaarverslag", source_description: null, withdrawn_at: null,
+    origins: [], gevolgen: unused, figures: null, periods: [], extraction: null,
+  };
   const data = {
     calendar: [{ ...period, source: "esef" }], missing_sources: [], gaps: [], source_rule: "esef-leidend-1", checks: [],
     rows: [{
       concept: "resultaat_voor_belasting", required: true, unit: "bedrag", period, on_date: null, period_label: "2025",
-      status: "conflict", reason: null, choice_needed: true,
-      values: [value("esef", "2895000000", "23719", null), value("document", "2889000000", observation.id, observation)],
-      withdrawn: [], current_choice: null, history: [], notice: null, checks: [], blocked: null, block_lifted: null,
-      automatic: false, usable: false, attention: "Het jaarverslag wijkt af van ESEF. Kies welke waarde telt.", derived_value: null, derived_currency: null,
+      status: "ontbrekend", reason: null, values: [], withdrawn: [], notice: null, checks: [], usable: false,
+      attention: "Geen bron levert een waarde.", derived_value: null, derived_currency: null,
     }],
   };
   let failing = false;
@@ -184,8 +183,9 @@ async function confirmation(page) {
     if (path === `${path0}/activiteit`) return route.fulfill({ json: idleActivity });
     if (path === path0) return route.fulfill({ json: security(securityId, "Leestest") });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
-    if (path === `${path0}/notes` || path === `${path0}/documents` ||
-        path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
+    if (path === `${path0}/documents`) return route.fulfill({ json: [document] });
+    if (path === `${path0}/notes` || path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
+    if (path === `${path0}/observations`) return route.fulfill({ status: 201, json: observation });
     if (path === `${path0}/confirmation`) return failing
       ? route.fulfill({ status: 503, json: { detail: "Niet beschikbaar" } })
       : route.fulfill({ json: data });
@@ -197,9 +197,9 @@ async function confirmation(page) {
   const tabs = page.getByRole("navigation", { name: "Onderdelen van het dossier", exact: true });
   const tab = (name) => tabs.getByRole("link", { name: new RegExp(`^${name}`) });
   const part = page.getByRole("region", { name: "Bevestiging", exact: true });
-  const block = part.getByRole("form", { name: "Welke waarde telt voor Resultaat voor belasting 2025?" });
+  const block = part.getByRole("form", { name: "Waarneming vastleggen" });
   const reason = block.getByLabel("Reden", { exact: true });
-  const documentChoice = block.getByRole("radio", { name: /^Document / });
+  const amount = block.getByLabel("Waarde (bedrag)", { exact: true });
   const alert = part.getByRole("alert");
   const retry = alert.getByRole("button", { name: "Opnieuw proberen", exact: true });
   const reread = async () => {
@@ -210,12 +210,15 @@ async function confirmation(page) {
   const kept = async () => {
     await expect(block).toBeVisible(timeout);
     await expect(reason).toHaveValue("Proef", timeout);
-    await expect(documentChoice).toBeChecked(timeout);
+    await expect(amount).toHaveValue("2889000000", timeout);
   };
 
   await part.getByRole("row", { name: /^resultaat_voor_belasting boekjaar 2025/ })
-    .getByRole("button", { name: "Kiezen", exact: true }).click();
-  await documentChoice.check();
+    .getByRole("button", { name: "Waarneming vastleggen", exact: true }).click();
+  await block.getByLabel("Document", { exact: true }).selectOption(documentId);
+  await block.getByLabel("Pagina", { exact: true }).fill("2");
+  await amount.fill("2889000000");
+  await block.getByLabel("Valuta", { exact: true }).fill("EUR");
   await reason.fill("Proef");
 
   failing = true;
@@ -231,10 +234,10 @@ async function confirmation(page) {
   await kept();
 
   // De behouden invoer gaat ongewijzigd naar de API.
-  const posted = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith(`${path0}/choices`));
-  await block.getByRole("button", { name: "Keuze opslaan", exact: true }).click();
+  const posted = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith(`${path0}/observations`));
+  await block.getByRole("button", { name: "Opslaan", exact: true }).click();
   expect((await posted).postDataJSON()).toMatchObject({
-    source: "document", origin: observation.id, value: "2889000000", reason: "Proef",
+    document_id: documentId, position: 2, value: "2889000000", currency: "EUR", reason: "Proef",
   });
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
@@ -607,12 +610,11 @@ async function listingChoice(page) {
         : ["netto_omzet", "bedrijfsresultaat_ifrs"];
       const rows = fundamentals ? concepts.map((concept, index) => ({
         concept, required: true, unit: "bedrag", period, on_date: null, period_label: period.label,
-        status: index === 1 ? "ontbrekend" : "één bron", reason: null, choice_needed: false,
+        status: index === 1 ? "ontbrekend" : "één bron", reason: null,
         values: index === 1 ? [] : [{ source: index === 0 ? "eodhd" : "esef", value: index === 0 ? "12500000" : "5200000",
           unit: "bedrag", currency: "USD", origin: index === 0 ? "fundamentals" : "1", source_path: concept,
-          disputed: null, observation: null, choosable: true }],
-        withdrawn: [], current_choice: null, history: [], notice: null, checks: [], blocked: null, block_lifted: null,
-        automatic: index !== 1, usable: index !== 1, attention: index === 1 ? "Leg een waarneming vast." : null,
+          disputed: null, observation: null }],
+        withdrawn: [], notice: null, checks: [], usable: index !== 1, attention: index === 1 ? "Leg een waarneming vast." : null,
         derived_value: null, derived_currency: null,
       })) : [];
       return route.fulfill({ json: { calendar: fundamentals ? [{ ...period, source: "eodhd" }] : [],

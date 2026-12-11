@@ -55,9 +55,7 @@ export type ConfirmationRow = components["schemas"]["ConfirmationRowResponse"];
 export type RowWait = components["schemas"]["RowWaitResponse"];
 export type SourceValueInfo = components["schemas"]["SourceValueResponse"];
 export type ObservationInfo = components["schemas"]["ObservationResponse"];
-export type ChoiceInfo = components["schemas"]["ChoiceResponse"];
 export type ObservationRequest = components["schemas"]["ObservationRequest"];
-export type ChoiceRequest = components["schemas"]["ChoiceRequest"];
 type DisputedValue = components["schemas"]["DisputedValue"];
 type ReportingPeriod = components["schemas"]["ReportingPeriod"];
 type FiscalPeriodInfo = components["schemas"]["FiscalPeriodResponse"];
@@ -758,26 +756,23 @@ function documentsPath(securityId: string): string {
   return `/api/v1/securities/${encodeURIComponent(securityId)}/documents`;
 }
 
-const BLOCKER_KINDS = ["keuze", "snapshot", "citaat", "notitie"] as const;
+const BLOCKER_KINDS = ["snapshot", "citaat", "notitie"] as const;
 
 function parseBlockers(value: unknown): DeleteBlocker[] {
   if (!Array.isArray(value)) throw unexpected();
   return value.map((item: unknown) => {
-    if (!isRecord(item) || typeof item.id !== "string" || !isNullableString(item.begrip) ||
-        !isNullableString(item.periode) || !isNullableString(item.peildatum) ||
+    if (!isRecord(item) || typeof item.id !== "string" || !isNullableString(item.peildatum) ||
         (item.analysenummer !== null && typeof item.analysenummer !== "number")) throw unexpected();
     const soort = BLOCKER_KINDS.find((kind) => kind === item.soort);
     if (!soort) throw unexpected();
-    return { soort, id: item.id, begrip: item.begrip, periode: item.periode, peildatum: item.peildatum,
-      analysenummer: item.analysenummer };
+    return { soort, id: item.id, peildatum: item.peildatum, analysenummer: item.analysenummer };
   });
 }
 
 function parseConsequences(value: unknown): DeleteConsequences {
   if (!isRecord(value) || (value.uitkomst !== "verwijderen" && value.uitkomst !== "intrekken") ||
-      typeof value.waarnemingen !== "number" || typeof value.ingetrokken_keuzes !== "number") throw unexpected();
-  return { uitkomst: value.uitkomst, waarnemingen: value.waarnemingen,
-    ingetrokken_keuzes: value.ingetrokken_keuzes, tegenhouders: parseBlockers(value.tegenhouders) };
+      typeof value.waarnemingen !== "number") throw unexpected();
+  return { uitkomst: value.uitkomst, waarnemingen: value.waarnemingen, tegenhouders: parseBlockers(value.tegenhouders) };
 }
 
 // Elk document met wat Verwijderen nu zou doen (`gevolgen`).
@@ -833,8 +828,7 @@ export type DocumentDeletion =
 export async function deleteDocument(
   securityId: string, documentId: string, confirmed: DeleteConsequences, signal: AbortSignal,
 ): Promise<DocumentDeletion> {
-  const query = new URLSearchParams({ uitkomst: confirmed.uitkomst,
-    waarnemingen: String(confirmed.waarnemingen), ingetrokken_keuzes: String(confirmed.ingetrokken_keuzes) });
+  const query = new URLSearchParams({ uitkomst: confirmed.uitkomst, waarnemingen: String(confirmed.waarnemingen) });
   const path = `${documentsPath(securityId)}/${encodeURIComponent(documentId)}?${query}`;
   let response: Response;
   try {
@@ -1046,7 +1040,7 @@ function record(value: unknown): Record<string, unknown> {
 function parseDisputed(value: unknown): DisputedValue | null {
   if (value === null) return null;
   const item = record(value);
-  return { source: pick(["esef", "eodhd"] as const, item.source), origin: text(item.origin),
+  return { source: pick(["esef", "sec", "eodhd"] as const, item.source), origin: text(item.origin),
     source_path: text(item.source_path), value: text(item.value) };
 }
 
@@ -1085,30 +1079,13 @@ function parseFigureCell(value: unknown): NonNullable<ObservationInfo["figure"]>
     shown: text(item.shown), scale: item.scale };
 }
 
-function parseChoice(value: unknown): ChoiceInfo {
-  const item = record(value);
-  if (typeof item.expired !== "boolean") throw unexpected();
-  return {
-    id: text(item.id), concept: text(item.concept),
-    period_kind: pick(["boekjaar", "kwartaal"] as const, item.period_kind),
-    period_label: text(item.period_label), period_start: nullableText(item.period_start),
-    period_end: text(item.period_end), value: text(item.value), unit: pick(UNITS, item.unit),
-    currency: nullableText(item.currency), source: pick(SOURCES, item.source),
-    origin: text(item.origin), source_path: text(item.source_path), reason: text(item.reason),
-    recorded_at: text(item.recorded_at), withdrawn_at: nullableText(item.withdrawn_at),
-    withdrawal_reason: nullableText(item.withdrawal_reason), expired: item.expired,
-  };
-}
-
 function parseSourceValue(value: unknown): SourceValueInfo {
   const item = record(value);
-  if (typeof item.choosable !== "boolean") throw unexpected();
   return {
     source: pick(SOURCES, item.source), value: text(item.value), unit: pick(UNITS, item.unit),
     currency: nullableText(item.currency), origin: text(item.origin),
     source_path: text(item.source_path), disputed: parseDisputed(item.disputed),
     observation: item.observation === null ? null : parseObservation(item.observation),
-    choosable: item.choosable,
   };
 }
 
@@ -1131,19 +1108,13 @@ function parseCheck(value: unknown): FilingCheck {
 
 function parseRow(value: unknown): ConfirmationRow {
   const item = record(value);
-  if (typeof item.choice_needed !== "boolean" || typeof item.usable !== "boolean" ||
-    typeof item.automatic !== "boolean" || typeof item.required !== "boolean") throw unexpected();
+  if (typeof item.usable !== "boolean" || typeof item.required !== "boolean") throw unexpected();
   return {
     required: item.required, concept: text(item.concept), unit: pick(UNITS, item.unit), period: parsePeriod(item.period),
     on_date: nullableText(item.on_date), period_label: nullableText(item.period_label),
     status: pick(OVERVIEW_STATUSES, item.status), reason: nullableText(item.reason),
-    choice_needed: item.choice_needed, values: list(item.values, parseSourceValue),
-    withdrawn: list(item.withdrawn, parseObservation),
-    current_choice: item.current_choice === null ? null : parseChoice(item.current_choice),
-    history: list(item.history, parseChoice),
-    notice: nullableText(item.notice), checks: list(item.checks, parseCheck),
-    blocked: nullableText(item.blocked), block_lifted: nullableText(item.block_lifted),
-    automatic: item.automatic, usable: item.usable, attention: nullableText(item.attention),
+    values: list(item.values, parseSourceValue), withdrawn: list(item.withdrawn, parseObservation),
+    notice: nullableText(item.notice), checks: list(item.checks, parseCheck), usable: item.usable, attention: nullableText(item.attention),
     derived_value: nullableText(item.derived_value), derived_currency: nullableText(item.derived_currency),
     wait: item.wait === null || item.wait === undefined ? null : parseRowWait(item.wait),
   };
@@ -1200,21 +1171,6 @@ export async function withdrawObservation(
   return parseObservation(await requestJson(path, signal, { method: "POST", body: { reason } }));
 }
 
-// Met oorsprong, bronpad en de getoonde waarde: de API kiest alleen precies die bronwaarde.
-export async function recordChoice(
-  securityId: string, body: ChoiceRequest, signal: AbortSignal,
-): Promise<ChoiceInfo> {
-  return parseChoice(await requestJson(`${securityPath(securityId)}/choices`, signal,
-    { method: "POST", body }));
-}
-
-export async function withdrawChoice(
-  securityId: string, choiceId: string, reason: string, signal: AbortSignal,
-): Promise<ChoiceInfo> {
-  const path = `${securityPath(securityId)}/choices/${encodeURIComponent(choiceId)}/withdrawal`;
-  return parseChoice(await requestJson(path, signal, { method: "POST", body: { reason } }));
-}
-
 // --- Snapshots (F2.9) --------------------------------------------------------------------
 // Inhoud, herkomst, controles en volledigheid komen zoals opgeslagen van de API; waarden
 // blijven decimale tekst. Een snapshot verandert nooit: geen wijzig- of wisroute.
@@ -1248,7 +1204,7 @@ function parseSnapshotValue(value: unknown): SnapshotValueInfo {
     value: text(item.value), unit: pick(["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding", "tekst"] as const, item.unit), currency: nullableText(item.currency),
     origin: pick(["bevestigd", "keuze", "afgeleid"] as const, item.origin), sources: list(item.sources, parseSnapshotSource),
     document_confirmed: item.document_confirmed, choice_id: nullableText(item.choice_id),
-    choice_reason: nullableText(item.choice_reason),
+    choice_reason: nullableText(item.choice_reason), notice: nullableText(item.notice ?? null),
   };
 }
 

@@ -81,8 +81,6 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
   const [noteRequest, setNoteRequest] = useState<{ id: string; seq: number } | null>(null);
   const [hash, setHash] = useState("");
   const [analysisReselection, setAnalysisReselection] = useState(0);
-  // Een keuzelabel bij Verwijderen van een document: Bevestiging opent Keuze intrekken.
-  const [choiceRequest, setChoiceRequest] = useState<{ id: string; seq: number } | null>(null);
   // Snapshot bekijken uit Analyse: Snapshots opent dat snapshot.
   const [snapshotRequest, setSnapshotRequest] = useState<{ id: string; seq: number } | null>(null);
   const openSnapshot = (href: string) => {
@@ -102,8 +100,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     setHash("");
   }
   const active: Part = partOf(hash) ?? (open ? "documenten" : "overzicht");
-  // Telt terugkeren naar Documenten: een open verwijderblok leest dan zijn gevolgen opnieuw,
-  // bijvoorbeeld na intrekken van een keuze via haar label in Bevestiging.
+  // Telt terugkeren naar Documenten: een open verwijderblok leest dan zijn gevolgen opnieuw.
   const [shownPart, setShownPart] = useState(active);
   const [documentsVisit, setDocumentsVisit] = useState(0);
   // Terugkeren naar Bevestiging leest de wachtredenen opnieuw, bijvoorbeeld na een zoekrun op Documenten.
@@ -210,10 +207,6 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     event.preventDefault();
     if (window.location.hash !== href) window.history.pushState(null, "", href);
     else if (href.startsWith("#analyse/")) setAnalysisReselection((current) => current + 1);
-    if (href.startsWith("#bevestiging/keuze/")) {
-      const choiceId = decodeURIComponent(href.split("/")[2] ?? "");
-      setChoiceRequest((current) => ({ id: choiceId, seq: (current?.seq ?? 0) + 1 }));
-    }
     if (href.startsWith("#snapshots/")) openSnapshot(href);
     setHash(href);
     if (href === ACTIVITY_HREF) {
@@ -310,7 +303,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
         securityId={security.id} open={documentOpen} visit={documentsVisit} activityRevision={documentsActivity} onLocked={lock} onReport={report.documenten} />)}
       {notes}
       {part("bevestiging", <SecurityConfirmation key={`confirmation-${security.id}`} security={security}
-        identity={identityOf(security) + dataRevision} visit={confirmationVisit} withdraw={choiceRequest} onLocked={lock}
+        identity={identityOf(security) + dataRevision} visit={confirmationVisit} onLocked={lock}
         onReport={report.bevestiging} />)}
       {part("snapshots", <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
         revision={analysisRevision} open={snapshotRequest} onLocked={lock} onLatest={setLatest} onSaved={() => setSnapshotRevision((value) => value + 1)} />)}

@@ -1858,7 +1858,7 @@
       },
       "delete": {
         "summary": "Delete Document",
-        "description": "Verwijdert het document met herkomst, tekst, cijferruns, alle waarnemingen erop en\nhun ingetrokken keuzes; niet ongedaan te maken. Alleen met de bevestigde `uitkomst` en\nminstens de actuele aantallen (zie `gevolgen` in de lijst). Het bestand verdwijnt\nalleen als geen ander document dezelfde inhoud heeft.\n\nHoudt een keuze, snapshot of citaat het tegen, dan wordt het ingetrokken: het blijft\nmet bestand en tekst bestaan en komt terug met zijn intrekmoment en tegenhouders.",
+        "description": "Verwijdert het document met herkomst, tekst, cijferruns en alle waarnemingen erop;\nniet ongedaan te maken. Alleen met de bevestigde `uitkomst` en\nminstens de actuele aantallen (zie `gevolgen` in de lijst). Het bestand verdwijnt\nalleen als geen ander document dezelfde inhoud heeft.\n\nHoudt een snapshot of citaat het tegen, dan wordt het ingetrokken: het blijft\nmet bestand en tekst bestaan en komt terug met zijn intrekmoment en tegenhouders.",
         "operationId": "delete_document_api_v1_securities__security_id__documents__document_id__delete",
         "security": [
           {
@@ -1919,17 +1919,6 @@
               "default": 0,
               "title": "Waarnemingen"
             }
-          },
-          {
-            "name": "ingetrokken_keuzes",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "default": 0,
-              "title": "Ingetrokken Keuzes"
-            }
           }
         ],
         "responses": {
@@ -1946,7 +1935,7 @@
             "description": "Onbekend"
           },
           "200": {
-            "description": "Ingetrokken: een keuze, snapshot of citaat gebruikt het document",
+            "description": "Ingetrokken: een snapshot of citaat gebruikt het document",
             "content": {
               "application/json": {
                 "schema": {
@@ -2670,7 +2659,7 @@
     "/api/v1/securities/{security_id}/confirmation": {
       "get": {
         "summary": "Confirmation",
-        "description": "Per begrip en periode wat de bronnen zeggen, met ontbrekende combinaties,\ningetrokken waarnemingen en keuzes; alleen lokaal lezen.",
+        "description": "Per begrip en periode wat de bronnen zeggen en welke waarde telt, met ontbrekende\ncombinaties en ingetrokken waarnemingen; alleen lokaal lezen.",
         "operationId": "confirmation_api_v1_securities__security_id__confirmation_get",
         "security": [
           {
@@ -2841,144 +2830,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ObservationResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Niet ontgrendeld"
-          },
-          "403": {
-            "description": "Origin"
-          },
-          "404": {
-            "description": "Onbekend effect"
-          },
-          "415": {
-            "description": "Geen JSON"
-          },
-          "422": {
-            "description": "Ongeldige invoer of geweigerd, met de reden"
-          }
-        }
-      }
-    },
-    "/api/v1/securities/{security_id}/choices": {
-      "post": {
-        "summary": "Record Choice",
-        "description": "Kiest een bronwaarde, met reden; met oorsprong, bronpad en waarde alleen precies\ndie getoonde waarde.",
-        "operationId": "record_choice_api_v1_securities__security_id__choices_post",
-        "security": [
-          {
-            "HTTPBearer": []
-          },
-          {
-            "APIKeyCookie": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "security_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Security Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChoiceRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChoiceResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Niet ontgrendeld"
-          },
-          "403": {
-            "description": "Origin"
-          },
-          "404": {
-            "description": "Onbekend effect"
-          },
-          "415": {
-            "description": "Geen JSON"
-          },
-          "422": {
-            "description": "Ongeldige invoer of geweigerd, met de reden"
-          }
-        }
-      }
-    },
-    "/api/v1/securities/{security_id}/choices/{choice_id}/withdrawal": {
-      "post": {
-        "summary": "Withdraw Choice",
-        "description": "Trekt een keuze in, met reden; daarna geldt weer de vorige keuze, of geen.",
-        "operationId": "withdraw_choice_api_v1_securities__security_id__choices__choice_id__withdrawal_post",
-        "security": [
-          {
-            "HTTPBearer": []
-          },
-          {
-            "APIKeyCookie": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "security_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Security Id"
-            }
-          },
-          {
-            "name": "choice_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Choice Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WithdrawalRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChoiceResponse"
                 }
               }
             }
@@ -6738,219 +6589,6 @@
         "title": "CapitalAction",
         "description": "Dividend (onaangepast bedrag) of splitsing (teller/noemer); `ex_date` is de EODHD-`date`."
       },
-      "ChoiceRequest": {
-        "properties": {
-          "concept": {
-            "type": "string",
-            "title": "Concept"
-          },
-          "period": {
-            "type": "string",
-            "title": "Period"
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "esef",
-              "sec",
-              "eodhd",
-              "document"
-            ],
-            "title": "Source"
-          },
-          "reason": {
-            "type": "string",
-            "title": "Reason"
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Origin"
-          },
-          "source_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Path"
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "concept",
-          "period",
-          "source",
-          "reason"
-        ],
-        "title": "ChoiceRequest",
-        "description": "Een keuze met reden. Met `origin`, `source_path` en `value` (de getoonde waarde) kiest\nEvidence alleen precies die bronwaarde."
-      },
-      "ChoiceResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "concept": {
-            "type": "string",
-            "title": "Concept"
-          },
-          "period_kind": {
-            "type": "string",
-            "enum": [
-              "boekjaar",
-              "kwartaal"
-            ],
-            "title": "Period Kind"
-          },
-          "period_label": {
-            "type": "string",
-            "title": "Period Label"
-          },
-          "period_start": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Period Start"
-          },
-          "period_end": {
-            "type": "string",
-            "format": "date",
-            "title": "Period End"
-          },
-          "value": {
-            "type": "string",
-            "title": "Value"
-          },
-          "unit": {
-            "type": "string",
-            "enum": [
-              "bedrag",
-              "aantal",
-              "fractie",
-              "verhouding",
-              "tekst"
-            ],
-            "title": "Unit"
-          },
-          "currency": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Currency"
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "esef",
-              "sec",
-              "eodhd",
-              "document"
-            ],
-            "title": "Source"
-          },
-          "origin": {
-            "type": "string",
-            "title": "Origin"
-          },
-          "source_path": {
-            "type": "string",
-            "title": "Source Path"
-          },
-          "reason": {
-            "type": "string",
-            "title": "Reason"
-          },
-          "recorded_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Recorded At"
-          },
-          "withdrawn_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Withdrawn At"
-          },
-          "withdrawal_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Withdrawal Reason"
-          },
-          "expired": {
-            "type": "boolean",
-            "title": "Expired",
-            "default": false
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "concept",
-          "period_kind",
-          "period_label",
-          "period_start",
-          "period_end",
-          "value",
-          "unit",
-          "currency",
-          "source",
-          "origin",
-          "source_path",
-          "reason",
-          "recorded_at",
-          "withdrawn_at",
-          "withdrawal_reason"
-        ],
-        "title": "ChoiceResponse",
-        "description": "Een keuze met de gekozen waarde en haar vindplaats; `expired` als zij een ingetrokken\nwaarneming kiest of haar periode in de kalender is gecorrigeerd (alleen zinvol bij de\nactuele keuze)."
-      },
       "ClosingPrice": {
         "properties": {
           "trade_date": {
@@ -7251,10 +6889,6 @@
             ],
             "title": "Reason"
           },
-          "choice_needed": {
-            "type": "boolean",
-            "title": "Choice Needed"
-          },
           "values": {
             "items": {
               "$ref": "#/components/schemas/SourceValueResponse"
@@ -7268,23 +6902,6 @@
             },
             "type": "array",
             "title": "Withdrawn"
-          },
-          "current_choice": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ChoiceResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "history": {
-            "items": {
-              "$ref": "#/components/schemas/ChoiceResponse"
-            },
-            "type": "array",
-            "title": "History"
           },
           "notice": {
             "anyOf": [
@@ -7303,32 +6920,6 @@
             },
             "type": "array",
             "title": "Checks"
-          },
-          "blocked": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Blocked"
-          },
-          "block_lifted": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Block Lifted"
-          },
-          "automatic": {
-            "type": "boolean",
-            "title": "Automatic"
           },
           "usable": {
             "type": "boolean",
@@ -7388,16 +6979,10 @@
           "period_label",
           "status",
           "reason",
-          "choice_needed",
           "values",
           "withdrawn",
-          "current_choice",
-          "history",
           "notice",
           "checks",
-          "blocked",
-          "block_lifted",
-          "automatic",
           "usable",
           "attention",
           "derived_value",
@@ -7405,7 +6990,7 @@
           "wait"
         ],
         "title": "ConfirmationRowResponse",
-        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBronregel esef-leidend-4, zoals Evidence haar afleidt: `automatic` of de bronsoort van de\neerste waarde hier automatisch telt, zonder keuze (leidend zonder blokkade), `notice` een\ninformatief EODHD-verschil, een herpresentatie met de filing die telt, de jaarsom van\nEODHD-kwartalen of de reden van een afgeleide nul. Status `afgeleid`: een kwartaal zonder\nwaarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen, of een bruto schuld\nzonder leases als verschil (`derived_value` in `derived_currency`, met formule in `notice`);\n`values` is dan leeg en `usable` zegt of de waarde telt. `checks` de\nESEF-controles over deze periode, `blocked` een open controleblokkade, `block_lifted` een\nblokkade die een documentwaarde opheft, `usable` of een nieuw snapshot hier een bruikbare\nwaarde opneemt en `attention` waarom de combinatie aandacht nodig heeft."
+        "description": "Eén begrip over een periode (stroom) of op een datum (stand). `period_label` is het\nlabel van de actuele kalenderperiode (bij een datum de periode die daar eindigt); leeg\nals de combinatie niet in de kalender staat, en dan is vastleggen niet mogelijk.\n\nBesluit D2, zoals Evidence het afleidt: de eerste waarde in `values` telt; `notice` noemt\nin gewone tekst elk verschil met de andere bronnen, een herpresentatie, één bron, een\nEODHD-bedrag zonder document, een mislukte filingtoets of de reden van een afgeleide nul.\nStatus `afgeleid`: een kwartaal zonder\nwaarde dat nul is, omdat het jaar en de andere kwartalen dat bewijzen, of een bruto schuld\nzonder leases als verschil (`derived_value` in `derived_currency`, met formule in `notice`);\n`values` is dan leeg en `usable` zegt of de waarde telt. `checks` de\nESEF-controles over deze periode, `usable` of een nieuw snapshot hier een geldige\nwaarde opneemt en `attention` waarom een benodigde waarde ontbreekt of ongeldig is."
       },
       "CreateSecurityRequest": {
         "properties": {
@@ -7633,6 +7218,7 @@
             "type": "string",
             "enum": [
               "esef",
+              "sec",
               "eodhd"
             ],
             "title": "Source"
@@ -11022,6 +10608,7 @@
                 "type": "string",
                 "enum": [
                   "esef",
+                  "sec",
                   "eodhd"
                 ]
               },
@@ -13284,6 +12871,17 @@
               }
             ],
             "title": "Choice Reason"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
           }
         },
         "type": "object",
@@ -13301,7 +12899,7 @@
           "choice_reason"
         ],
         "title": "SnapshotValueResponse",
-        "description": "Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende\nbronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. Bij `afgeleid` een nul met\nals bronnen het jaaranker en de aanwezige EODHD-kwartalen, of bij\n`bruto_schuld_zonder_leases` het verschil `bruto_schuld_totaal` min `leaseverplichtingen`\nmet hun EODHD-waarden als bronnen. `document_confirmed` zegt of een documentwaarde de\nwaarde draagt."
+        "description": "Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende\nbronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. Bij `afgeleid` een nul met\nals bronnen het jaaranker en de aanwezige EODHD-kwartalen, of bij\n`bruto_schuld_zonder_leases` het verschil `bruto_schuld_totaal` min `leaseverplichtingen`\nmet hun EODHD-waarden als bronnen. `document_confirmed` zegt of een documentwaarde de\nwaarde draagt; `notice` is de melding van besluit D2 (elk verschil met bronnen en waarden)."
       },
       "SourceRule": {
         "properties": {
@@ -13390,10 +12988,6 @@
                 "type": "null"
               }
             ]
-          },
-          "choosable": {
-            "type": "boolean",
-            "title": "Choosable"
           }
         },
         "type": "object",
@@ -13405,11 +12999,10 @@
           "origin",
           "source_path",
           "disputed",
-          "observation",
-          "choosable"
+          "observation"
         ],
         "title": "SourceValueResponse",
-        "description": "Eén bronwaarde met vindplaats: `origin` is het filing-, leverings- of waarneming-ID.\n`observation` alleen bij een documentwaarde. `choosable` zegt of zij te kiezen is."
+        "description": "Eén bronwaarde met vindplaats: `origin` is het filing-, leverings- of waarneming-ID.\n`observation` alleen bij een documentwaarde."
       },
       "Strookeenheid": {
         "type": "string",
@@ -13454,7 +13047,6 @@
           "soort": {
             "type": "string",
             "enum": [
-              "keuze",
               "snapshot",
               "citaat",
               "notitie"
@@ -13465,28 +13057,6 @@
             "type": "string",
             "format": "uuid",
             "title": "Id"
-          },
-          "begrip": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Begrip"
-          },
-          "periode": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Periode"
           },
           "peildatum": {
             "anyOf": [
@@ -13516,13 +13086,11 @@
         "required": [
           "soort",
           "id",
-          "begrip",
-          "periode",
           "peildatum",
           "analysenummer"
         ],
         "title": "TegenhouderResponse",
-        "description": "Wat verwijderen tegenhoudt: een keuze met `begrip` en `periode`, een snapshot met\n`peildatum`, een citaat met `analysenummer` (leeg als de run niet gevonden is) of een\nnotitie die het document citeert; `id` is dat van de keuze, het snapshot, het citaat of de\nnotitie. De frontend maakt er tekst van."
+        "description": "Wat verwijderen tegenhoudt: een snapshot met `peildatum`, een citaat met\n`analysenummer` (leeg als de run niet gevonden is) of een notitie die het document\nciteert; `id` is dat van het snapshot, het citaat of de notitie. De frontend maakt er\ntekst van."
       },
       "Uitkomst": {
         "type": "string",
@@ -13687,10 +13255,6 @@
             "type": "integer",
             "title": "Waarnemingen"
           },
-          "ingetrokken_keuzes": {
-            "type": "integer",
-            "title": "Ingetrokken Keuzes"
-          },
           "tegenhouders": {
             "items": {
               "$ref": "#/components/schemas/TegenhouderResponse"
@@ -13703,11 +13267,10 @@
         "required": [
           "uitkomst",
           "waarnemingen",
-          "ingetrokken_keuzes",
           "tegenhouders"
         ],
         "title": "VerwijdergevolgenResponse",
-        "description": "Wat verwijderen nu doet. `intrekken` bij een tegenhouder; anders `verwijderen`, met de\nwaarnemingen (ook ingetrokken) en ingetrokken keuzes die meegaan."
+        "description": "Wat verwijderen nu doet. `intrekken` bij een tegenhouder; anders `verwijderen`, met de\nwaarnemingen (ook ingetrokken) die meegaan."
       },
       "Voorbehoud": {
         "properties": {

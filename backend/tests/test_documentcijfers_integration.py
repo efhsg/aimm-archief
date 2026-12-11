@@ -3,7 +3,7 @@ Codex CLI.
 
 Risico's: een herleesrun die een waarde intrekt die ze niet vervangt (onder dezelfde
 catalogusversie), een oude automatische waarde die na een nieuwe catalogusversie blijft tellen of
-door een keuze blijft staan, een keuze die mee wordt ingetrokken, een handmatige waarneming of een
+blijft staan, een handmatige waarneming of een
 identiek opnieuw geleverde waarde die mee wordt ingetrokken, een automatische waarneming die met de
 hand wordt ingetrokken, een niet opnieuw geleverde waarde die na een hogere leesversie blijft tellen
 (spec 38), een ongeldige start of een teruggedraaide start bij een gelijktijdige documentwijziging,
@@ -51,7 +51,6 @@ from aimm.application.config import Settings
 from aimm.application.use_cases import FigureRunRecovery
 from aimm.evidence.api import DocumentReader, Evidence
 from aimm.evidence.contracts import (
-    ChoiceInput,
     Document,
     DocumentExtraction,
     ExtractedText,
@@ -559,7 +558,7 @@ def _sum(position: int) -> FigureProposal:
     )
 
 
-def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documentbron(  # noqa: PLR0915 — één tijdlijn
+def test_documentketen_2a_verschoven_regel_houdt_waarneming_en_een_documentbron(
     runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # De netto-omzet is een som van twee cellen op passage 2 en 3.
@@ -569,27 +568,11 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documen
     document_id = _upload(client, security_id, _SUM_TEXT)
     (first,) = _automatic(runtime, security_id)
     assert first.position == 2
-    # Een tweede, afwijkende documentwaarde maakt de netto-omzet een conflict: dan is te kiezen.
-    use_cases.record_observation(
-        runtime.securities,
-        runtime.evidence,
-        security_id,
-        ObservationInput("netto_omzet", "2025", "1000", "EUR", UUID(document_id), 1, "proef"),
-        datetime.now(UTC),
-        marktbegrip_lock=runtime.marktbegrip_lock,
-    )
-    choice = use_cases.record_choice(
-        runtime.securities,
-        runtime.evidence,
-        security_id,
-        ChoiceInput("netto_omzet", "2025", "document", "proef", str(first.id)),
-        datetime.now(UTC),
-    )
 
     # Opnieuw uitlezen met een passage extra vooraan; de cellen staan nu op passage 3 en 4.
     passages = tuple(_SUM_TEXT.decode().split("\n\n"))
     _extract(runtime, security_id, document_id, ExtractedText("vast", "1", ("Extra", *passages)))
-    # Stap 3 leest opnieuw onder een nieuwe leesversie: de gekozen waarde wordt weer gevraagd.
+    # Stap 3 leest opnieuw onder een nieuwe leesversie: de waarde wordt weer gevraagd.
     monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
     reader.script.append(_values(_sum(3)))
     run = use_cases.start_figure_run(
@@ -604,7 +587,7 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documen
     # De toelichting naast de link noemt de celposities van de laatste levering.
     assert kept.reason.endswith(": som van p. 3 Net sales Europe 600 + p. 4 Net sales US 634")
 
-    # Bevestiging: de keuze en de documentwaarde noemen dezelfde, laatste vindplaats.
+    # Bevestiging: de documentwaarde noemt de laatste vindplaats.
     response = client.get(f"/api/v1/securities/{security_id}/confirmation", headers=_HEADERS)
     assert response.status_code == 200, response.text
     (row,) = [
@@ -612,8 +595,6 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documen
         for r in response.json()["rows"]
         if r["concept"] == "netto_omzet" and r["period_label"] == "2025"
     ]
-    assert row["current_choice"]["id"] == str(choice.id)
-    assert row["current_choice"]["source_path"] == kept.location
     (shown,) = [v for v in row["values"] if v["origin"] == str(first.id)]
     assert (shown["source_path"], shown["observation"]["reason"]) == (kept.location, kept.reason)
 
@@ -621,7 +602,7 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_keuze_en_een_documen
         runtime.securities, runtime.evidence, security_id, None, datetime.now(UTC)
     )
     (value,) = [v for v in made.snapshot.values if v.concept == "netto_omzet"]
-    assert value.choice_id == choice.id
+    assert value.origin == "bevestigd"
     # De som rust op twee regels: het snapshot noemt elke regel als documentbron (2b).
     cells = [s for s in value.sources if s.source == "document"]
     assert [(s.origin, s.position, s.value, s.quote) for s in cells] == [
@@ -732,13 +713,6 @@ def test_documentketen_2b_een_link_vindt_de_bewaarde_tekst_of_meldt_dat_het_cita
     _extract(runtime, security_id, document_id, ExtractedText("vast", "1", ("Extra", *passages)))
     assert _found(client, security_id) == {str(figure.id): 3, str(manual.id): 3}
     assert _note_found(client, security_id, note_id) == 3
-    use_cases.record_choice(
-        runtime.securities,
-        runtime.evidence,
-        security_id,
-        ChoiceInput("netto_omzet", "2025", "document", "proef", str(figure.id)),
-        datetime.now(UTC),
-    )
     made = use_cases.make_snapshot(
         runtime.securities, runtime.evidence, security_id, None, datetime.now(UTC)
     )
@@ -879,7 +853,7 @@ def test_documentketen_2b_een_notitiebron_houdt_het_verwijderen_van_haar_documen
     # Faalgeval: de notitie citeert het document; verwijderen trekt alleen in.
     gevolgen = _use(client, security_id, document_id)
     assert [(t["soort"], t["id"]) for t in gevolgen["tegenhouders"]] == [("notitie", note["id"])]
-    params = {k: gevolgen[k] for k in ("uitkomst", "waarnemingen", "ingetrokken_keuzes")}
+    params = {k: gevolgen[k] for k in ("uitkomst", "waarnemingen")}
     refused = client.delete(_documents(security_id, document_id), params=params, headers=_HEADERS)
     assert refused.status_code != 204, refused.text
     assert _scalar(test_database_url, citations) == 1
@@ -894,7 +868,7 @@ def test_documentketen_2b_een_notitiebron_houdt_het_verwijderen_van_haar_documen
     assert updated.status_code == 200, updated.text
     gevolgen = _use(client, security_id, document_id)
     assert gevolgen["tegenhouders"] == []
-    params = {k: gevolgen[k] for k in ("uitkomst", "waarnemingen", "ingetrokken_keuzes")}
+    params = {k: gevolgen[k] for k in ("uitkomst", "waarnemingen")}
     deleted = client.delete(_documents(security_id, document_id), params=params, headers=_HEADERS)
     assert deleted.status_code == 204, deleted.text
     left = f"SELECT count(*) FROM evidence.citations WHERE document_id = '{document_id}'"  # noqa: S608 — testdata

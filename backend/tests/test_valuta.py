@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
-from test_esef_leidend import choice, rows, value
+from test_esef_leidend import rows, value
 from test_esef_leidend import snapshot as snapshot_uit_bronnen
 from test_esef_normalization import END, YEAR, fact, xbrl
 
@@ -133,34 +133,13 @@ def test_een_geldige_bron_in_de_rekenvaluta_telt_boven_esef_in_een_andere_valuta
     assert (omzet.value, omzet.currency) == (Decimal(110), "USD")
     assert [s.source for s in omzet.sources] == ["eodhd"]
     assert volledigheid["netto_omzet", "2024"].status == "beschikbaar"
-    # Alleen een EUR-bron: niets valt terug, de volledigheid meldt de valuta.
-    # Een eerdere keuze voor de EUR-waarde vervalt: de geldige USD-bron telt weer.
-    gekozen, _ = snapshot_uit_bronnen(
-        bronnen, choices=[choice("netto_omzet", "esef", "100")], currency="USD"
-    )
-    assert [(v.value, v.currency, v.origin) for v in gekozen if v.concept == "netto_omzet"] == [
-        (Decimal(110), "USD", "bevestigd")
-    ]
-    # Bevestiging houdt de keuze zichtbaar met haar valutamelding: naast de geldige 110 USD,
-    # na het wegvallen van de EUR-bron, en zonder geldige bron met de ontbreekreden.
-    melding = "keuze 100 EUR telt niet: valuta EUR, rekenvaluta USD"
-    keuze = [choice("netto_omzet", "esef", "100")]
+    # Alleen een EUR-bron: niets valt terug; de volledigheid meldt bron, waarde en valuta.
     eur = [value("netto_omzet", "100")]
-    usd = [value("netto_omzet", "110", "eodhd", currency="USD")]
-    for bron, bruikbaar, aandacht in [
-        (bronnen, True, None),
-        (usd, True, None),
-        ([], False, melding),
-        (eur, False, "ongeldige waarde: valuta EUR, rekenvaluta USD"),
-    ]:
-        rij = rows(bron, choices=keuze, currency="USD")["netto_omzet", "2024"]
-        assert not rij.required
-        assert rij.notice is not None and melding in rij.notice
-        assert (rij.usable, rij.attention) == (bruikbaar, aandacht)
-        assert rij.current is not None and rij.current.choice.value == Decimal(100)
     assert rows(eur, currency="USD")["netto_omzet", "2024"].attention is None
     _, alleen_eur = snapshot_uit_bronnen(eur, currency="USD")
-    assert alleen_eur["netto_omzet", "2024"].reasons == ("valuta EUR, rekenvaluta USD",)
+    assert alleen_eur["netto_omzet", "2024"].reasons == (
+        "ESEF 100 EUR: valuta EUR, rekenvaluta USD",
+    )
 
 
 def test_ongelijke_valuta_of_ontbrekend_bewijs_geeft_rekenvaluta_onbekend() -> None:

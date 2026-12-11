@@ -44,8 +44,6 @@ def _rows() -> tuple[OverviewRow, ...]:
         _CALENDAR,
         ConfirmationResult((), ()),
         (),
-        (),
-        {},
         reference_date=_REFERENCE,
         obligations=VERPLICHTING,
     ).rows
@@ -158,9 +156,9 @@ def test_documentwaarde_en_bron_e_krijgen_geen_wacht() -> None:
     observation = FinancialObservation(
         "netto_omzet", "boekjaar", date(2023, 12, 31), Decimal(1), "bedrag", "EUR", "ar23.pdf p. 1"
     )
-    value = OverviewValue(SourceValue("document", str(uuid4()), observation), None, choosable=True)
+    value = OverviewValue(SourceValue("document", str(uuid4()), observation), None)
     waiting = tuple(
-        replace(row, status="één bron", values=(value,), choice_needed=True)
+        replace(row, status="één bron", values=(value,))
         if (row.concept, row.calendar_label) == _KEY
         else row
         for row in rows

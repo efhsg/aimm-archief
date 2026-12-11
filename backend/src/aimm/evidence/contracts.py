@@ -50,9 +50,6 @@ NORMALIZATION_VERSION = 7
 # Versie 3 (bugfix eodhd-sec-schuld-en-rentebaten): rentebaten en bruto schuld met leases.
 # Versie 4 (bugfix peildatum-uitkeringsrendement-en-index): betaald dividend uit de 10-K.
 SEC_NORMALIZATION_VERSION = 4
-# Voor deze begrippen telt de 10-K-jaarwaarde ook naast een afwijkende EODHD-jaarwaarde
-# (bugfix eodhd-sec-schuld-en-rentebaten).
-SEC_PRECEDES_EODHD = frozenset({"rentebaten", "bruto_schuld_totaal", "betaald_dividend"})
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
 # Versie 8 (spec 41): betaalde rente buiten CFO uit ESEF.
 # Versie 9 (bugfix valuta-als-woord-en-omzet-zonder-accijns): netto-omzet zonder accijns.
@@ -353,7 +350,9 @@ class MissingProviderIdentifierError(ValueError):
 # rekenkern zonder opslag of netwerk. Bron: canonical-validatie §2 en §5.
 
 # Verwachte bron: E = leverancier (EODHD), D = document, H = handmatig. "E→D": de
-# leverancier levert een waarde, maar die telt pas na bevestiging tegen het document.
+# leverancier levert een waarde en een cijferrun leest het document; volgens de bronvolgorde
+# (besluit D2) gaat het document voor en telt een leveranciersbedrag zonder document met een
+# melding. Bij E wordt het document niet gelezen.
 # "E+D": de leverancier levert een deel, het document de rest; "D/H": document of handmatig.
 ExpectedSource = Literal["E", "D", "H", "E→D", "E+D", "D/H"]
 # V = verplicht, O = optioneel. Catalogusversies tot en met 12 bewaarden ook V*.
@@ -435,18 +434,11 @@ class Observation:
 
     `document_confirmed` zegt dat een waarde tegen het document is bevestigd;
     een waarneming uit een document is dat vanzelf. `quarterly` zegt dat de waarde uit een
-    kwartaalrij komt, ook als het een stand op een boekjaareinde is. `conflicting` zegt dat
-    de bronnen verschilden en een leverancierswaarde is gekozen (F2.9): die telt, ongeacht de
-    verwachte bron, alleen met `document_confirmed`. `esef` zegt dat een ESEF-waarde de
-    waarde draagt (esef-leidend-2): die telt via haar eigen bronregel, ook bij verwachte bron
-    D of E→D, en een ESEF-nul is geen leveranciersnul. `leading` zegt dat een EODHD-jaarwaarde
-    zonder andere bron automatisch telt: ook bij verwachte bron E→D, maar een leveranciersnul
-    blijft onbevestigd.
-    Een SEC-jaarwaarde telt ook als `leading`. Een SEC-nul heeft een vindplaats in de 10-K
-    en valt buiten de validatie van onbevestigde EODHD-nullen.
-    `blocked` noemt een mislukte of foute controle; zonder `document_confirmed` maakt die de
-    waarde ongeldig. `derived` zegt dat de waarde is afgeleid (zoals de bruto schuld zonder
-    leases): geen leveranciersnul.
+    kwartaalrij komt, ook als het een stand op een boekjaareinde is. `esef` zegt dat een
+    ESEF-waarde de waarde draagt: een ESEF-nul is geen leveranciersnul. Een SEC-nul heeft een
+    vindplaats in de 10-K en valt buiten de validatie van onbevestigde EODHD-nullen.
+    `derived` zegt dat de waarde is afgeleid (zoals de bruto schuld zonder leases): geen
+    leveranciersnul.
     Bij een reeks (koersen, dividenden) staat de waarneming voor de hele reeks; `value`
     verwijst dan naar die reeks.
     """
@@ -461,10 +453,7 @@ class Observation:
     on_date: date | None = None
     document_confirmed: bool = False
     quarterly: bool = False
-    conflicting: bool = False
     esef: bool = False
-    blocked: tuple[str, ...] = ()
-    leading: bool = False
     derived: bool = False
 
     def __post_init__(self) -> None:
@@ -583,10 +572,6 @@ class PeriodLink:
     period_kind: FinancialPeriodKind
     provider_key: date
     period: ReportingPeriod
-
-
-class IncompleteCalendarError(ValueError):
-    """De boekjaarkalender bevat niet genoeg afgesloten perioden voor de peildatum."""
 
 
 # --- Documenten per aandeel (F2.4) ------------------------------------------------------
@@ -1375,25 +1360,18 @@ SOURCE_NAMES: Mapping[SourceKind, str] = {
     "document": "document",
 }
 # De bronsoorten waarvan een handmatige waarneming een waarde kan betwisten.
-DisputableSource = Literal["esef", "eodhd"]
-# `leidend` (bronregel esef-leidend-3): één bronsoort telt automatisch, zonder keuze: een
-# eenduidige ESEF-waarde (bij een herpresentatie die van de laatste verslagperiode) zonder
-# gelijke tweede bron, een EODHD-jaarwaarde zonder andere bron, of een EODHD-kwartaalwaarde
-# van een afgesloten boekjaar waarvan de vier kwartalen binnen de afrondingsmarge optellen
-# tot een getelde jaarwaarde van ESEF of een document (de jaarsom). Bronregel esef-leidend-5:
-# ook een documentjaar zonder ESEF- of EODHD-waarde, en documentkwartalen via dezelfde
-# jaarsom, ook boven afwijkende EODHD-kwartalen. Bronregel esef-leidend-6: per kwartaal de
-# beste waarde (bevestigd, document of EODHD) via dezelfde jaarsom, minstens één uit een
-# document; dan mag ook een leidend EODHD-jaar het anker zijn. `afgeleid` (bronregel
-# esef-leidend-4): een kwartaal zonder waarde van een niet-negatief begrip is nul, omdat de
-# aanwezige kwartalen binnen de marge al optellen tot zo'n jaarwaarde. Bronregel
-# esef-leidend-7: een documentwaarde over een periode die hooguit 0,5% afwijkt van de ESEF-,
-# SEC- of EODHD-waarde bevestigt haar; die bronwaarde blijft tellen, en binnen 0,5% van een
-# gekozen waarde blijft de keuze tellen. Niet opgeslagen: de
-# status wordt bij elk lezen afgeleid.
+DisputableSource = Literal["esef", "sec", "eodhd"]
+# Besluit D2: elke status telt; de eerste geldige waarde in de bronvolgorde staat vooraan.
+# `bevestigd`: een tweede bronsoort geeft dezelfde waarde; `leidend`: één bronsoort met een
+# jaarwaarde; `één bron`: één bronsoort met een kwartaalwaarde, met melding; `conflict`: een
+# andere bronwaarde wijkt af, met melding. `afgeleid` (bronregel esef-leidend-4): een
+# kwartaal zonder waarde van een niet-negatief begrip is nul, omdat de aanwezige kwartalen
+# binnen de marge al optellen tot de jaarwaarde; ook een afgeleide schuld. Een documentwaarde
+# over een periode die hooguit 0,5% afwijkt van de ESEF-, SEC- of EODHD-waarde bevestigt haar
+# (esef-leidend-7). Niet opgeslagen: de status wordt bij elk lezen afgeleid.
 ConfirmationStatus = Literal["conflict", "bevestigd", "leidend", "één bron", "afgeleid"]
 # De versie van de bronregel; staat bij elk nieuw snapshot in de volledigheids-JSON.
-SOURCE_RULE = "esef-leidend-7"
+SOURCE_RULE = "bronvolgorde-d2"
 # De ene rekenrelatie op opgeslagen ESEF-filings, en de begrippen die zij blokkeert.
 CHECK_RELATION = "omzet_kostprijs_brutomarge"
 CHECKED_CONCEPTS = ("netto_omzet", "brutomarge")
@@ -1460,24 +1438,20 @@ class SourceValue:
 
 @dataclass(frozen=True, slots=True)
 class Confirmation:
-    """Bevestigingsstatus van één begrip over een periode (stroom) of op een datum (stand).
+    """De bronwaarden van één begrip over een periode (stroom) of op een datum (stand).
 
-    `reason` staat er alleen bij een conflict. Met een ESEF-waarde (esef-leidend-2) is een
-    afwijkende EODHD-waarde informatief: `notice` noemt haar, zonder conflict, net als een
-    herpresentatie met de filing die telt. `checks` zijn
-    de controles van de geselecteerde filings over deze periode; `blocked` noemt een
-    mislukte of foute controle die de automatische opname tegenhoudt, omdat geen actieve
-    documentwaarde gelijk is aan de ESEF-waarde. `counted` zijn de filing-ID's waarvan de
-    ESEF-waarde telt: bij een herpresentatie alleen die over de laatste verslagperiode. Bij
-    een conflict met een afwijkende documentwaarde staan ze er ook, voor een latere keuze;
-    zijn ze niet eenduidig, dan is `counted` leeg.
-    `esef_precedes_eodhd` geeft aan wanneer een EODHD-keuze door ESEF vervalt.
+    Besluit D2: de waarde vooraan in `values` telt. `notice` noemt in gewone tekst elk verschil
+    met de andere bronwaarden, een herpresentatie, één bron, een EODHD-bedrag zonder document
+    en een mislukte filingtoets. `checks` zijn de controles van de geselecteerde filings over
+    deze periode. `counted` zijn de filing-ID's waarvan de ESEF-waarde telt: bij een
+    herpresentatie alleen die over de laatste verslagperiode.
 
     Bij `afgeleid` (esef-leidend-4) is `values` leeg: de waarde is nul, en `derived` zijn de
     bronwaarden waaruit die nul volgt: het jaaranker en de aanwezige EODHD-kwartalen. Bij een
     afgeleide bruto schuld zonder leases (bruto-schuld-grote-jaarverslagen) is `value` het
     verschil en zijn `derived` de getelde bronwaarden van `bruto_schuld_totaal` en
-    `leaseverplichtingen`; `notice` noemt beide en de formule.
+    `leaseverplichtingen`; `notice` noemt beide en de formule. Zonder geldige bronwaarde noemt
+    `invalid` waarom en telt niets (besluit D2).
     """
 
     concept: str
@@ -1485,21 +1459,15 @@ class Confirmation:
     on_date: date | None
     status: ConfirmationStatus
     values: tuple[SourceValue, ...]
-    reason: str | None = None
     notice: str | None = None
     checks: tuple[FilingCheck, ...] = ()
-    blocked: str | None = None
     counted: tuple[str, ...] = ()
     derived: tuple[SnapshotSource, ...] = ()
     value: Decimal | None = None
     # De valuta van een afgeleide waarde: de rekenvaluta waarin haar bronnen tellen.
     currency: str | None = None
-    esef_precedes_eodhd: bool = False
-
-    @property
-    def automatic(self) -> bool:
-        """Zonder keuze bruikbaar: leidend, bevestigd of afgeleid, zonder controleblokkade."""
-        return self.status in ("leidend", "bevestigd", "afgeleid") and self.blocked is None
+    # Waarom niets telt: geen bronwaarde is geldig (per bronwaarde de reden); None telt.
+    invalid: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1619,82 +1587,8 @@ class InvalidObservationError(ValueError):
     vastgelegd."""
 
 
-# --- Keuze en snapshot (F2.9) -----------------------------------------------------------
-# De eigenaar kiest bij een conflict of één documentwaarde welke waarde een snapshot
-# gebruikt; een keuze bewaart de gekozen waarde zelf. Een snapshot is onveranderlijk.
-
-
-@dataclass(frozen=True, slots=True)
-class ChoiceInput:
-    """Een vast te leggen keuze; nog ongecontroleerd.
-
-    `period` is het label van een actuele kalenderperiode; bij een stand is de combinatie het
-    einde van die periode. `origin` (filing-, leverings- of waarneming-ID) is nodig als de
-    bronsoort meer dan één verschillende waarde heeft.
-
-    Met `source_path` en `value` (de getoonde waarde als tekst) naast `origin` bindt de keuze
-    aan precies die bronwaarde: is die er niet meer of heeft zij een andere waarde, dan
-    volgt een weigering.
-    """
-
-    concept: str
-    period: str
-    source: SourceKind
-    reason: str
-    origin: str | None = None
-    source_path: str | None = None
-    value: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Choice:
-    """Een vastgelegde keuze met de gekozen waarde en haar vindplaats.
-
-    De periode staat vast zoals in de kalender bij het kiezen: label, soort, begin (alleen bij
-    een stroom) en einde. `withdrawn_at` en `withdrawal_reason` alleen na intrekken.
-    """
-
-    id: UUID
-    company_id: UUID
-    concept: str
-    period_kind: FinancialPeriodKind
-    period_label: str
-    period_start: date | None
-    period_end: date
-    value: Decimal
-    unit: Literal["bedrag", "aantal", "fractie", "verhouding", "tekst"]
-    currency: str | None
-    source: SourceKind
-    origin: str
-    source_path: str
-    reason: str
-    recorded_at: datetime
-    withdrawn_at: datetime | None = None
-    withdrawal_reason: str | None = None
-
-    @property
-    def target(self) -> ReportingPeriod | date:
-        """De combinatie: de periode bij een stroom, het periode-einde bij een stand."""
-        if self.period_start is None:
-            return self.period_end
-        return ReportingPeriod(
-            self.period_kind, self.period_label, self.period_start, self.period_end
-        )
-
-
-@dataclass(frozen=True, slots=True)
-class CurrentChoice:
-    """De actuele keuze van één combinatie: de laatste niet-ingetrokken. `expired` als zij een
-    inmiddels ingetrokken handmatige waarneming kiest, als haar periode niet meer gelijk is
-    aan de actuele kalenderperiode met dezelfde soort en hetzelfde label, of als zij een bedrag
-    buiten de rekenvaluta kiest. Een EODHD-keuze vervalt ook als ESEF voorrang krijgt."""
-
-    choice: Choice
-    expired: bool
-
-
-class InvalidChoiceError(ValueError):
-    """De keuze of intrekking is ongeldig; de melding zegt waarom. Er is niets vastgelegd."""
+# --- Snapshot (F2.9) ----------------------------------------------------------------------
+# Een snapshot neemt per combinatie de waarde volgens besluit D2 op en is onveranderlijk.
 
 
 # Het overzicht in het dossier: de bevestiging, plus `ontbrekend` voor een vereiste combinatie
@@ -1704,14 +1598,10 @@ OverviewStatus = Literal["bevestigd", "conflict", "leidend", "één bron", "afge
 
 @dataclass(frozen=True, slots=True)
 class OverviewValue:
-    """Eén actieve bronwaarde; `observation` alleen bij een documentwaarde. `choosable` zegt
-    of Evidence een keuze van haar accepteert. Bij een conflict is EODHD te kiezen zolang
-    ESEF geen voorrang heeft. Bij één bron of een controleblokkade is alleen een
-    documentwaarde te kiezen."""
+    """Eén actieve bronwaarde; `observation` alleen bij een documentwaarde."""
 
     value: SourceValue
     observation: ManualObservation | None
-    choosable: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -1721,17 +1611,11 @@ class OverviewRow:
     `calendar_label` is het label van de actuele kalenderperiode (bij een datum de periode
     die daar eindigt, het boekjaar vóór het kwartaal); None als de combinatie niet in de
     kalender staat; dan is vastleggen niet mogelijk. `withdrawn` zijn de ingetrokken
-    waarnemingen, `current` de actuele keuze (ook als die is vervallen) en `history` de
-    overige keuzes, ook ingetrokken, nieuwste eerst. `choice_needed`: conflict of één bron
-    met een documentwaarde, zonder actuele keuze of met een vervallen keuze.
+    waarnemingen. De eerste waarde in `values` telt (besluit D2).
 
-    `notice` en `checks` komen uit de bevestiging; `blocked` is een open controleblokkade,
-    `block_lifted` een blokkade die een documentwaarde in de opgenomen waarde opheft (geen
-    aandachtspunt). `automatic`: leidend zonder blokkade, dus die bronsoort telt automatisch, zonder
-    keuze. `usable`: een nieuw snapshot neemt hier een bruikbare waarde op (automatisch of
-    door de actuele keuze). `attention` noemt waarom de combinatie aandacht nodig heeft: een
-    onopgelost conflict, een controleblokkade, een vervallen keuze of een ontbrekende waarde
-    die een berekening blokkeert; None als dat niet zo is. `derived_value` is bij `afgeleid`
+    `notice` en `checks` komen uit de bevestiging. `usable`: een nieuw snapshot neemt hier een
+    geldige waarde op. `attention` noemt waarom een benodigde waarde aandacht nodig heeft:
+    zij ontbreekt of is ongeldig; None als dat niet zo is. `derived_value` is bij `afgeleid`
     de afgeleide waarde; None bij een afgeleide nul. `derived_currency` is haar valuta.
     """
 
@@ -1745,16 +1629,10 @@ class OverviewRow:
     reason: str | None
     values: tuple[OverviewValue, ...]
     withdrawn: tuple[ManualObservation, ...]
-    current: CurrentChoice | None
-    history: tuple[Choice, ...]
-    choice_needed: bool
     notice: str | None = None
     checks: tuple[FilingCheck, ...] = ()
-    blocked: str | None = None
     usable: bool = False
     attention: str | None = None
-    automatic: bool = False
-    block_lifted: str | None = None
     derived_value: Decimal | None = None
     derived_currency: str | None = None
 
@@ -1841,13 +1719,11 @@ class SourceListings:
 
 @dataclass(frozen=True, slots=True)
 class ConfirmationState:
-    """De bevestiging zoals Evidence haar afleidt: de actuele kalender, de bevestiging naast
-    de actuele keuzes, per combinatie de actuele keuze (ook vervallen) en het overzicht voor
-    het dossier. Niets is gekozen of opgeslagen."""
+    """De bevestiging zoals Evidence haar afleidt: de actuele kalender, de bevestiging en het
+    overzicht voor het dossier. Niets is opgeslagen."""
 
     calendar: tuple[FiscalPeriod, ...]
     result: ConfirmationResult
-    choices: dict[CombinationKey, CurrentChoice]
     overview: ConfirmationOverview
 
 
@@ -1877,11 +1753,11 @@ class SnapshotSource:
 class SnapshotValue:
     """Eén opgenomen combinatie: de waarde zelf, met herkomst.
 
-    Bij `bevestigd` staan alle bronwaarden in `sources`; bij `keuze` de gekozen waarde met
-    keuze-ID en reden; bij `afgeleid` (esef-leidend-4) een nul met als bronnen het jaaranker
-    en de aanwezige EODHD-kwartalen. `document_confirmed` zegt of een documentwaarde (of de
-    bevestiging) de waarde draagt; een gekozen ESEF- of EODHD-waarde zonder gelijke
-    documentwaarde niet.
+    Bij `bevestigd` staan alle bronwaarden in `sources`; bij `afgeleid` (esef-leidend-4) een
+    nul met als bronnen het jaaranker en de aanwezige EODHD-kwartalen. `keuze` met keuze-ID
+    en reden staat alleen in een snapshot van vóór besluit D2; dat blijft zo leesbaar.
+    `document_confirmed` zegt of een documentwaarde de waarde draagt. `notice` is de melding
+    uit de bevestiging (besluit D2): elk verschil met bronnen en waarden.
     """
 
     concept: str
@@ -1895,6 +1771,7 @@ class SnapshotValue:
     document_confirmed: bool
     choice_id: UUID | None = None
     choice_reason: str | None = None
+    notice: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1984,15 +1861,13 @@ class SnapshotInUseError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class DocumentBlocker:
-    """Wat verwijderen van een document tegenhoudt: een niet-ingetrokken keuze op een
-    waarneming van het document (met `begrip` en `periode`), een snapshot met zo'n bron
-    (met `peildatum`) of een notitie met een geciteerde bronverwijzing naar het document
-    (documentketen 2b; `id` is de notitie). De frontend maakt er tekst van."""
+    """Wat verwijderen van een document tegenhoudt: een snapshot met een bron op een
+    waarneming van het document (met `peildatum`) of een notitie met een geciteerde
+    bronverwijzing naar het document (documentketen 2b; `id` is de notitie). De frontend
+    maakt er tekst van."""
 
-    kind: Literal["keuze", "snapshot", "notitie"]
+    kind: Literal["snapshot", "notitie"]
     id: UUID
-    begrip: str | None = None
-    periode: str | None = None
     peildatum: date | None = None
 
 
@@ -2000,13 +1875,12 @@ class DocumentBlocker:
 class DocumentUse:
     """Wat verwijderen van een document meeneemt en wat het tegenhoudt.
 
-    `observations` telt alle waarnemingen op het document (ook ingetrokken), `withdrawn_choices`
-    de ingetrokken keuzes erop. `blockers` zijn keuzes en snapshots (oudste eerst), `citations`
-    de citaten naar het document; Application geeft die hun analysenummer.
+    `observations` telt alle waarnemingen op het document (ook ingetrokken). `blockers` zijn
+    snapshots en notities (oudste eerst), `citations` de citaten naar het document;
+    Application geeft die hun analysenummer.
     """
 
     observations: int
-    withdrawn_choices: int
     blockers: tuple[DocumentBlocker, ...]
     citations: tuple[UUID, ...]
 

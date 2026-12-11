@@ -93,7 +93,7 @@ def test_het_document_met_de_laatste_verslagperiode_telt_zonder_keuze() -> None:
 
     assert (item.concept, item.on_date, item.status) == ("guidance", PEILDATUM, "leidend")
     assert [v.origin for v in item.values] == [str(kwartaal.id), str(jaar.id)]
-    (waarde,) = snapshot_values((item,), {})
+    (waarde,) = snapshot_values((item,))
     assert [s.origin for s in waarde.sources] == [str(kwartaal.id)]
     assert document_value(later).observation.provider_key > PEILDATUM
 
@@ -189,7 +189,7 @@ def test_cijferrun_leest_tekstbegrippen_en_het_snapshot_neemt_het_nieuwste_docum
     view = use_cases.confirmation(runtime.securities, runtime.evidence, effect, now)
     regels = {r.concept: r for r in view.overview.rows if r.unit == "tekst"}
     guidance = regels["guidance"]
-    assert guidance.status == "leidend" and guidance.automatic and guidance.usable
+    assert guidance.status == "leidend" and guidance.usable
     assert [v.observation.document_id for v in guidance.values if v.observation] == [
         kwartaalbericht,
         jaarverslag,
@@ -218,58 +218,6 @@ def test_cijferrun_leest_tekstbegrippen_en_het_snapshot_neemt_het_nieuwste_docum
     _periode_uit_de_tekst_van_het_document(runtime, effect, kwartaalbericht)
     _broncontrole_zonder_citaten(runtime, effect, jaarverslag, regels)
     _hoofdrisicos_na_brontypewijziging(runtime, effect, jaarverslag)
-
-
-@pytest.mark.integration
-def test_guidance_uit_een_ouder_bericht_naast_een_nieuwer_bericht_zonder_vooruitblik_telt_niet(
-    runtime: Runtime, reader: ScriptedReader
-) -> None:
-    """Een kwartaalbericht zonder vooruitblik na het jaarverslag: guidance ontbreekt in het
-    snapshot met de reden; kapitaalbeleid en hoofdrisico's blijven gelden (proef run 460)."""
-    effect = _security(runtime, AHOLD, ("eodhd", "AD.AS"))
-    levering, _ = _ttm_levering("ttm")
-    fake = FakeEodhd()
-    fake.answers["fundamentals"] = (200, levering.encode())
-    _import(runtime, fake, effect, "fundamentals")
-    client = _client(runtime)
-    reader.script.append(
-        _citaten(
-            FigureQuote("guidance", 3, "For 2026 we expect sales of around EUR 40 billion."),
-            FigureQuote("kapitaalbeleid", 4, "We intend to pay a growing dividend"),
-            FigureQuote("hoofdrisicos", 5, "Principal risks: geopolitics, supply chain"),
-        )
-    )
-    reader.script.append(_citaten())
-    for name, soort, tekst in (
-        ("jaarverslag.txt", "jaarverslag", _JAARVERSLAG),
-        (
-            "q3.txt",
-            "kwartaalbericht",
-            b"Quarterly report for the quarter ended September 30, 2026.",
-        ),
-    ):
-        response = client.post(
-            _documents(effect),
-            params={"filename": name, "source_type": soort},
-            content=tekst,
-            headers=_HEADERS | {"Content-Type": "text/plain"},
-        )
-        assert response.status_code in {200, 201}, response.text
-
-    now = datetime.now(UTC)
-    snapshot = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, effect, now.date(), now
-    ).snapshot
-    assert {v.concept for v in snapshot.values if v.unit == "tekst"} == {
-        "kapitaalbeleid",
-        "hoofdrisicos",
-    }
-    (guidance,) = [c for c in snapshot.completeness.combinations if c.concept == "guidance"]
-    assert guidance.status == "ontbrekend"
-    assert guidance.reasons == (
-        "laatste vooruitblik uit verslagperiode 2025-12-31; nieuwer bericht 2026-09-30 "
-        "zonder vooruitblik",
-    )
 
 
 def _periode_uit_de_tekst_van_het_document(

@@ -43,20 +43,20 @@ documentvindplaats en legt haar vast onder een gedeelde lock op het document;
 `Evidence.withdraw_observation` trekt haar in met reden. Niets wordt gewist.
 
 Bevestiging (F2.9): Application geeft per bronsoort de notering (`SourceListings`); Evidence
-leest zelf de ESEF- en EODHD-waarden, handmatige waarnemingen en keuzes, en leidt de
-bevestiging op één plek af (`Evidence.confirmation`). Keuze en snapshot gebruiken dezelfde
+leest zelf de ESEF-, SEC- en EODHD-waarden en handmatige waarnemingen, en leidt de
+bevestiging op één plek af (`Evidence.confirmation`). Overzicht en snapshot gebruiken dezelfde
 gelezen invoer.
 
-Keuze en snapshot (F2.9): `Evidence.record_choice` is de enige plek waar gekozen wordt; de
-keuze bewaart de gekozen waarde zelf. `Evidence.make_snapshot` leest keuzes en bevestiging,
-draait de volledigheidscontrole en schrijft het snapshot. Het normaliseert verouderde
+Snapshot (F2.9, besluit D2): de vaste bronvolgorde ESEF > SEC > document > EODHD bepaalt de
+waarde; niemand kiest. `Evidence.make_snapshot` leest de bevestiging, draait de
+volledigheidscontrole en schrijft het snapshot. Het normaliseert verouderde
 EODHD-fundamentals eerst opnieuw uit de opgeslagen levering. Dezelfde inhoud geeft het
 bestaande snapshot terug.
 
 ESEF leidend (bronregel esef-leidend-4): bij het lezen draait Evidence op de opgeslagen
 leveringen van de geselecteerde filings de rekencontrole `gross_profit_checks`, zonder
-netwerk en zonder de normalisatie te veranderen. Bevestiging, keuze, overzicht en snapshot
-gebruiken dezelfde controles; automatische selectie schrijft geen keuze.
+netwerk en zonder de normalisatie te veranderen. Bevestiging, overzicht en snapshot
+gebruiken dezelfde controles; een mislukte controle is een melding.
 """
 
 import hashlib
@@ -98,12 +98,11 @@ from aimm.evidence.completeness import (
     Q4_MARGE,
     UNKNOWN_CURRENCY,
     check_completeness,
-    choosable,
     confirm,
-    current_choices,
     eodhd_period_links,
     eodhd_value_links,
     in_calculation_currency,
+    invalid_rulings,
     is_stock,
     is_text,
     open_requirements,
@@ -111,14 +110,11 @@ from aimm.evidence.completeness import (
     opening_values,
     overview,
     row_waits,
-    same_source,
     single_source_requirements,
     snapshot_observations,
-    snapshot_rulings,
     snapshot_values,
     ttm_values,
     unconfirmed_supplier_zero,
-    with_choices,
     with_esef_debt_total,
     with_gross_debt,
     with_notices,
@@ -148,13 +144,9 @@ from aimm.evidence.contracts import (
     SEARCH_QUERY_MAX_LENGTH,
     SEARCH_QUERY_MIN_LENGTH,
     SEC_NORMALIZATION_VERSION,
-    SEC_PRECEDES_EODHD,
-    SOURCE_NAMES,
     SOURCE_RULE,
     CalculationCurrency,
     CapitalAction,
-    Choice,
-    ChoiceInput,
     Citation,
     CloseRange,
     CloseRangeSplitError,
@@ -163,11 +155,9 @@ from aimm.evidence.contracts import (
     CompanyDataset,
     CompletenessInput,
     Concept,
-    Confirmation,
     ConfirmationOverview,
     ConfirmationResult,
     ConfirmationState,
-    CurrentChoice,
     Dataset,
     DatasetContent,
     DatasetStatus,
@@ -213,7 +203,6 @@ from aimm.evidence.contracts import (
     ImportRecord,
     ImportTarget,
     InstrumentMatch,
-    InvalidChoiceError,
     InvalidCitationError,
     InvalidDeliveryError,
     InvalidDocumentError,
@@ -263,7 +252,6 @@ from aimm.evidence.contracts import (
     SnapshotSource,
     SnapshotValue,
     SourceCheckTarget,
-    SourceKind,
     SourceListings,
     SourceRule,
     SourceValue,
@@ -307,7 +295,6 @@ from aimm.evidence.normalization import (
     EsefDebt,
     calculation_currencies,
     debt_parts,
-    eodhd_amount_currency,
     eodhd_year_currencies,
     esef_contract_signals,
     esef_debt_parts,
@@ -574,10 +561,10 @@ class _EvidenceStore(Protocol):
         ...
 
     def delete_document(
-        self, security_id: UUID, document_id: UUID, observations: int, choices: int
+        self, security_id: UUID, document_id: UUID, observations: int
     ) -> tuple[str, str] | None:
         """Wis het document met alles erop via de databasefunctie; None (en niets gewijzigd) als
-        het niet bij dit aandeel hoort of meer dan zoveel waarnemingen of keuzes zou wissen.
+        het niet bij dit aandeel hoort of meer dan zoveel waarnemingen zou wissen.
         Geeft inhoudshash en opslagverwijzing."""
         ...
 
@@ -645,20 +632,6 @@ class _EvidenceStore(Protocol):
         ...
 
     def withdraw_observation(self, observation_id: UUID, reason: str) -> bool:
-        """Leg de intrekking vast; False (en niets gewijzigd) als die er al is."""
-        ...
-
-    def add_choice(self, choice: Choice) -> Choice:
-        """Voeg toe; geeft de keuze zoals opgeslagen."""
-        ...
-
-    def choice(self, choice_id: UUID) -> Choice | None: ...
-
-    def choices(self, company_id: UUID) -> list[Choice]:
-        """Alle keuzes van de onderneming, ook ingetrokken, oudste eerst."""
-        ...
-
-    def withdraw_choice(self, choice_id: UUID, reason: str) -> bool:
         """Leg de intrekking vast; False (en niets gewijzigd) als die er al is."""
         ...
 
@@ -1339,9 +1312,9 @@ def _period_mismatch(
     return None
 
 
-def _with_current_fiscal_dates[T: (ManualObservation, Choice)](
-    records: Iterable[T], calendar: tuple[FiscalPeriod, ...]
-) -> tuple[T, ...]:
+def _with_current_fiscal_dates(
+    records: Iterable[ManualObservation], calendar: tuple[FiscalPeriod, ...]
+) -> tuple[ManualObservation, ...]:
     """Koppel de vastgelegde EODHD-periode aan hetzelfde boekjaar met een SEC-balansdatum."""
     aliases: dict[tuple[str, str, date | None, date], FiscalPeriod] = {}
     previous_end: date | None = None
@@ -1355,7 +1328,7 @@ def _with_current_fiscal_dates[T: (ManualObservation, Choice)](
                 aliases[year.kind, year.label, None, end] = year
         previous_end = end
 
-    linked: list[T] = []
+    linked: list[ManualObservation] = []
     for record in records:
         key = (record.period_kind, record.period_label, record.period_start, record.period_end)
         period = aliases.get(key)
@@ -1685,18 +1658,20 @@ def _check_observation(observation: ObservationInput) -> _CheckedValue:  # noqa:
     return _CheckedValue(concept.key, unit, value, currency, reason)
 
 
-def _disputed(
+def _disputed(  # noqa: PLR0913, PLR0917 — de bevestigingsinvoer plus de betwiste combinatie
     calendar: tuple[FiscalPeriod, ...],
     values: Iterable[SourceValue],
     concept: str,
     period: FiscalPeriod,
     source: DisputableSource,
+    filing_ends: Mapping[str, date],
 ) -> DisputedValue:
-    """De waarde van `source` voor dit begrip en deze periode of datum in de bevestiging."""
+    """De waarde van `source` voor dit begrip en deze periode of datum die in de bevestiging
+    telt (besluit D2): bij meer waarden van die bron de filing over de laatste verslagperiode."""
     target = period.end if is_stock(concept) else period.period
     found = [
         value
-        for item in confirm(calendar, values).confirmations
+        for item in confirm(calendar, values, filing_ends=filing_ends).confirmations
         if item.concept == concept and (item.on_date or item.period) == target
         for value in item.values
         if value.source == source
@@ -1706,110 +1681,10 @@ def _disputed(
         raise InvalidObservationError(
             f"Geen {source}-waarde voor {where} in de bevestiging; er is niets te corrigeren"
         )
-    if len({value.observation.value for value in found}) > 1:
-        shown = ", ".join(str(value.observation.value) for value in found)
-        raise InvalidObservationError(
-            f"Meer dan één verschillende {source}-waarde voor {where} ({shown}); "
-            "kies eerst welke je corrigeert"
-        )
     first = found[0]
     return DisputedValue(
         source, first.origin, first.observation.source_path, first.observation.value
     )
-
-
-def _chosen(
-    confirmations: Iterable[Confirmation], choice: ChoiceInput, period: FiscalPeriod
-) -> SourceValue:
-    """De te kiezen waarde uit de actuele bevestiging (naast de actuele keuzes); anders
-    InvalidChoiceError.
-
-    De oorsprong is het filing-, leverings- of waarneming-ID, of het bronpad van de waarde:
-    één EODHD-levering kan op dezelfde datum een jaar- en een kwartaalstand geven.
-    """
-    target = period.end if is_stock(choice.concept) else period.period
-    where = f"{choice.concept} {period.kind} {period.label}"
-    name = SOURCE_NAMES[choice.source]
-    confirmation = next(
-        (
-            item
-            for item in confirmations
-            if item.concept == choice.concept and (item.on_date or item.period) == target
-        ),
-        None,
-    )
-    found = (
-        []
-        if confirmation is None
-        else [v for v in confirmation.values if v.source == choice.source]
-    )
-    if confirmation is None or not found:
-        raise InvalidChoiceError(
-            f"Geen {name}-waarde voor {where} in de bevestiging; er is niets te kiezen"
-        )
-    if not choosable(confirmation, choice.source):
-        raise InvalidChoiceError(_refusal(confirmation, choice.source, where))
-    if choice.source_path is not None or choice.value is not None:
-        return _bound(found, choice, f"De {name}-waarde voor {where}")
-    if choice.origin is not None:
-        found = [v for v in found if choice.origin in (v.origin, v.observation.source_path)]
-        if not found:
-            raise InvalidChoiceError(
-                f"Geen {name}-waarde met oorsprong {choice.origin} voor {where}"
-            )
-    keys = {(v.observation.value, v.observation.unit, v.observation.currency) for v in found}
-    if len(keys) > 1:
-        shown = ", ".join(
-            f"{v.origin} {v.observation.source_path} {v.observation.value}" for v in found
-        )
-        raise InvalidChoiceError(
-            f"{name} heeft meer dan één waarde voor {where} ({shown}); noem de oorsprong "
-            "(filing-, leverings- of waarneming-ID, of het bronpad)"
-        )
-    return found[0]
-
-
-def _refusal(confirmation: Confirmation, source: SourceKind, where: str) -> str:
-    """Waarom `choosable` een keuze van `source` weigert."""
-    if confirmation.blocked is not None and source != "document":
-        return (
-            f"{where} is geblokkeerd door een ESEF-controle ({confirmation.blocked}); opnieuw "
-            "kiezen omzeilt dat niet. Leg een waarneming met documentvindplaats vast"
-        )
-    if confirmation.status == "bevestigd":
-        return f"{where} is bevestigd; geen keuze nodig"
-    if confirmation.status == "leidend":
-        name = SOURCE_NAMES[confirmation.values[0].source]
-        return f"{where} is leidend: de {name}-waarde telt automatisch; geen keuze nodig"
-    if confirmation.esef_precedes_eodhd and source == "eodhd":
-        return f"ESEF heeft voorrang voor {where}; kies tussen ESEF en het document"
-    return (
-        f"Een waarde van alleen {SOURCE_NAMES[source]} is niet te kiezen ({where}: één bron); "
-        "leg eerst een waarneming met documentvindplaats vast"
-    )
-
-
-def _bound(found: list[SourceValue], choice: ChoiceInput, what: str) -> SourceValue:
-    """Precies de getoonde bronwaarde: dezelfde oorsprong, hetzelfde bronpad en dezelfde
-    waarde; anders InvalidChoiceError, omdat een import haar intussen kan hebben veranderd."""
-    if choice.origin is None or choice.source_path is None or choice.value is None:
-        raise InvalidChoiceError("Oorsprong, bronpad en waarde horen samen; noem alle drie")
-    try:
-        shown = Decimal(choice.value.strip())
-    except InvalidOperation:
-        shown = Decimal("NaN")
-    if not shown.is_finite():
-        raise InvalidChoiceError(f"Waarde {choice.value!r} is geen getal")
-    same = [
-        v
-        for v in found
-        if v.origin == choice.origin and v.observation.source_path == choice.source_path
-    ]
-    if not same or any(v.observation.value != shown for v in same):
-        raise InvalidChoiceError(
-            f"{what} is gewijzigd sinds het laden; laad het overzicht opnieuw en kies dan"
-        )
-    return same[0]
 
 
 def _in_report(observation: FinancialObservation, source_id: str) -> FinancialObservation:
@@ -2281,8 +2156,6 @@ class _Inputs:
     values: tuple[SourceValue, ...]
     checks: tuple[FilingCheck, ...]
     manual: tuple[ManualObservation, ...]
-    choices: tuple[Choice, ...]
-    current: dict[CombinationKey, CurrentChoice]
     confirmation: ConfirmationResult
     calculation: CalculationCurrency
     debt: dict[tuple[str, date], tuple[Decimal | None, ...]]
@@ -2292,30 +2165,19 @@ class _Inputs:
     # Waarom het aandeel buiten de modelvorm valt (`model_scope_reason`); None daarbinnen.
     out_of_scope: str | None = None
 
-    def sources(self) -> ConfirmationResult:
+    def confirmed(self) -> ConfirmationResult:
         """De bevestiging uit de bronnen, met de toets van het schuldtotaal en de afleiding
         van bruto schuld zonder leases."""
         confirmed = with_esef_debt_total(
             self.confirmation,
-            self.current,
             self.calendar,
             debt=self.debt,
             esef_debt=self.esef_debt,
-            checks=self.checks,
             currency=self.calculation.currency,
         )
         return with_gross_debt(
-            confirmed,
-            self.current,
-            self.calendar,
-            debt=self.debt,
-            checks=self.checks,
-            currency=self.calculation.currency,
+            confirmed, self.calendar, debt=self.debt, currency=self.calculation.currency
         )
-
-    def confirmed(self) -> ConfirmationResult:
-        """De bevestiging naast de actuele keuzes."""
-        return with_choices(self.sources(), self.current)
 
 
 _OUT_OF_SCOPE = {"Banks": "Bank", "Insurance": "Verzekeraar"}
@@ -2349,17 +2211,7 @@ def _p0_shares_reason(
     value = next((v for v in values if (v.concept, v.on_date) == key), None)
     if value is None:
         return None
-    choice = state.current.get(key)
-    source = (
-        value.sources[0]
-        if choice is None or choice.expired
-        else next(
-            s
-            for s in value.sources
-            if same_source(s, choice.choice.source, choice.choice.origin, choice.choice.source_path)
-        )
-    )
-    split = blocking_split(source.on_date or year.end, reference_date, splits)
+    split = blocking_split(value.sources[0].on_date or year.end, reference_date, splits)
     return None if split is None else _shares_split_reason(split)
 
 
@@ -2395,8 +2247,8 @@ def without_active_figures(
     manual: Iterable[ManualObservation], document_id: UUID
 ) -> tuple[ManualObservation, ...]:
     """De waarnemingen zonder de actieve automatische waarden van `document_id`: de invoer
-    van de vraag van een figure-run. Een ingetrokken waarneming blijft, zodat een keuze
-    ervoor vervallen blijft (`current_choices`)."""
+    van de vraag van een figure-run. Een ingetrokken waarneming blijft zichtbaar in het
+    overzicht."""
     return tuple(
         o
         for o in manual
@@ -2571,22 +2423,19 @@ class Evidence:
         return self._store.documents(security_id)
 
     def delete_document(
-        self, security_id: UUID, document_id: UUID, observations: int, withdrawn_choices: int
+        self, security_id: UUID, document_id: UUID, observations: int
     ) -> tuple[str, str] | None:
-        """Wis het document met herkomst, extractie, passages, intrekking, cijferruns, alle
-        waarnemingen erop en hun ingetrokken keuzes, in de transactie van de aanroeper; het
-        bestand blijft staan. Geeft inhoudshash en opslagverwijzing.
+        """Wis het document met herkomst, extractie, passages, intrekking, cijferruns en alle
+        waarnemingen erop, in de transactie van de aanroeper; het bestand blijft staan. Geeft
+        inhoudshash en opslagverwijzing.
 
         De databasefunctie weigert bij een tegenhouder (`document_use`) en wist dan niets.
-        Zou zij meer waarnemingen of keuzes wissen dan bevestigd (bijvoorbeeld een keuze die
-        na de telling werd ingetrokken), dan wist zij niets en geeft dit None. Een document van
-        een ander aandeel, of een al verwijderd document, geeft niet-gevonden.
+        Zou zij meer waarnemingen wissen dan bevestigd, dan wist zij niets en geeft dit None.
+        Een document van een ander aandeel, of een al verwijderd document, geeft niet-gevonden.
         """
         if self._store.lock_document(security_id, document_id, exclusive=True) is None:
             raise DocumentNotFoundError
-        return self._store.delete_document(
-            security_id, document_id, observations, withdrawn_choices
-        )
+        return self._store.delete_document(security_id, document_id, observations)
 
     def delete_dossier(
         self, company_id: UUID, security_id: UUID, listing_ids: tuple[UUID, ...]
@@ -2595,8 +2444,8 @@ class Evidence:
 
         Van de noteringen: imports, leveringen en alle feiten (ook ESEF). Van het aandeel:
         documenten met extractie, passages, herkomst en intrekking. Van de onderneming:
-        boekjaren, handmatige waarnemingen, keuzes en snapshots met hun intrekkingen. De enige
-        uitzondering op blijvend bronbehoud; een losse waarneming, keuze of snapshot blijft
+        boekjaren, handmatige waarnemingen en snapshots met hun intrekkingen. De enige
+        uitzondering op blijvend bronbehoud; een losse waarneming of snapshot blijft
         onverwijderbaar. Geeft (inhoudshash, opslagverwijzing) van elk verwijderd document,
         zodat de aanroeper na de commit ongebruikte bestanden kan opruimen.
         """
@@ -2695,7 +2544,7 @@ class Evidence:
         soort, begin (alleen bij een stroom) en einde van die periode. Het document hoort
         bij het effect en is niet ingetrokken; het blijft gedeeld vergrendeld tot de commit,
         zodat een gelijktijdige verwijdering de verwijzing ziet. Bij een correctie komt de
-        betwiste waarde uit de ESEF- en EODHD-waarden die Evidence van `listings` leest;
+        betwiste waarde uit de ESEF-, SEC- en EODHD-waarden die Evidence van `listings` leest;
         `listings` is dan verplicht. Ongeldig geeft InvalidObservationError en legt niets vast.
         Bij marktbegrippen houdt de aanroeper de sessielock voor `market_observation_scope`
         al vóór deze transactie vast, tot na commit of rollback.
@@ -2705,7 +2554,7 @@ class Evidence:
         checked = _check_observation(observation)
         if checked.concept in MARKET_KEYS:
             return self._record_market(company_id, security_id, observation, checked, now, listings)
-        _, _, calendar, values = self._fiscal_inputs(
+        esef, _, calendar, values = self._fiscal_inputs(
             listings if listings is not None else self._listings_for(security_id),
             with_values=observation.corrects is not None,
         )
@@ -2749,10 +2598,11 @@ class Evidence:
             if observation.corrects is None or listings is None
             else _disputed(
                 calendar,
-                (value for value in values if value.source != "sec"),
+                values,
                 checked.concept,
                 period,
                 observation.corrects,
+                {} if esef is None else _filing_ends(esef),
             )
         )
         return self._store.add_observation(
@@ -3066,7 +2916,6 @@ class Evidence:
                             ),
                         ),
                         observation,
-                        False,
                     ),
                 )
             )
@@ -3086,11 +2935,7 @@ class Evidence:
                         for o in observations
                         if o.concept == concept.key and o.withdrawn_at is not None
                     ),
-                    None,
-                    (),
-                    False,
                     usable=value is not None,
-                    automatic=value is not None,
                 )
             )
         return tuple(rows)
@@ -3147,68 +2992,14 @@ class Evidence:
             raise InvalidObservationError(f"Waarneming {observation_id} bestaat niet")
         return withdrawn
 
-    def record_choice(
-        self,
-        company_id: UUID,
-        choice: ChoiceInput,
-        now: datetime,
-        listings: SourceListings,
-    ) -> Choice:
-        """Leg een keuze vast in de transactie van de aanroeper; de enige plek van kiezen.
-
-        Te kiezen is een waarde die de actuele bevestiging voor deze combinatie toont, bij
-        een conflict, of bij één bron alleen een documentwaarde. Een bronwaarde die afwijkt
-        van de actuele keuze maakt de combinatie een conflict, zoals in de bevestiging.
-        Evidence leest de ESEF- en EODHD-waarden van `listings` en de documentwaarden zelf,
-        met dezelfde afleiding als `confirmation`. De keuze bewaart waarde, eenheid, valuta
-        en vindplaats zelf, en de periode zoals in de kalender. Met bronpad en waarde kiest
-        zij alleen precies die getoonde bronwaarde, uit diezelfde gelezen waarden. Ongeldig
-        geeft InvalidChoiceError en legt niets vast.
-        """
-        reason = choice.reason.strip()
-        if not reason:
-            raise InvalidChoiceError("Reden is verplicht: zeg waarom je deze waarde kiest")
-        if choice.concept in MARKET_KEYS:
-            raise InvalidChoiceError("Marktbegrippen worden automatisch op publicatiedag gekozen")
-        if choice.concept not in _CONCEPTS:
-            raise InvalidChoiceError(f"Onbekend begrip {choice.concept!r}")
-        state = self._read(company_id, listings, now)
-        period = next((p for p in state.calendar if p.label == choice.period), None)
-        if period is None:
-            raise InvalidChoiceError(
-                f"Periode {choice.period!r} is geen boekjaar uit ESEF of EODHD"
-            )
-        chosen = _chosen(state.confirmed().confirmations, choice, period)
-        observation = chosen.observation
-        return self._store.add_choice(
-            Choice(
-                id=uuid4(),
-                company_id=company_id,
-                concept=choice.concept,
-                period_kind=period.kind,
-                period_label=period.label,
-                period_start=None if is_stock(choice.concept) else period.start,
-                period_end=period.end,
-                value=observation.value,
-                unit=observation.unit,
-                currency=observation.currency,
-                source=choice.source,
-                origin=chosen.origin,
-                source_path=observation.source_path,
-                reason=reason,
-                recorded_at=now,
-            )
-        )
-
     def confirmation(
         self, company_id: UUID, listings: SourceListings, now: datetime
     ) -> ConfirmationState:
-        """De bevestiging van de onderneming, alleen lokaal lezen; niets wordt gekozen of
-        opgeslagen.
+        """De bevestiging van de onderneming, alleen lokaal lezen; niets wordt opgeslagen.
 
-        Evidence leest de ESEF- en EODHD-waarden van `listings`, de niet-ingetrokken
-        handmatige waarnemingen en de keuzes zelf; `record_choice` toetst tegen dezelfde
-        afleiding. Het overzicht toont de vereiste combinaties op de datum van `now`.
+        Evidence leest de ESEF-, SEC- en EODHD-waarden van `listings` en de niet-ingetrokken
+        handmatige waarnemingen zelf. Het overzicht toont de vereiste combinaties op de datum
+        van `now`.
         """
         inputs = self._read(company_id, listings, now)
         state = self._state(inputs, now)
@@ -3221,18 +3012,13 @@ class Evidence:
             state.calendar,
             result,
             state.manual,
-            state.choices,
-            state.current,
             reference_date=now.date(),
             obligations=self._obligations_for(state),
             checks=state.checks,
             currency=state.calculation.currency,
         )
         return ConfirmationState(
-            state.calendar,
-            result,
-            state.current,
-            replace(found, model_scope_reason=state.out_of_scope),
+            state.calendar, result, replace(found, model_scope_reason=state.out_of_scope)
         )
 
     def _read(
@@ -3244,10 +3030,10 @@ class Evidence:
         *,
         snapshot_splits: _SnapshotSplits | None = None,
     ) -> _Inputs:
-        """Kalender, bronwaarden, handmatige waarnemingen, keuzes en de rekenvaluta op de
-        peildatum (anders vandaag): de ene gelezen invoer van bevestiging, keuze en
-        snapshot. Een figure-run biedt zelf de waarnemingen aan zonder de actieve
-        automatische waarden van het eigen document."""
+        """Kalender, bronwaarden, handmatige waarnemingen en de rekenvaluta op de peildatum
+        (anders vandaag): de ene gelezen invoer van bevestiging en snapshot. Een figure-run
+        biedt zelf de waarnemingen aan zonder de actieve automatische waarden van het eigen
+        document."""
         day = now.date() if snapshot_splits is None else snapshot_splits.reference_date
         if snapshot_splits is not None and not snapshot_splits.actions:
             snapshot_splits = None
@@ -3271,7 +3057,6 @@ class Evidence:
                     o.period_end, snapshot_splits.reference_date, o.period_end
                 )
             )
-        choices = _with_current_fiscal_dates(self._store.choices(company_id), calendar)
         filing_ends = {} if esef is None else _filing_ends(esef)
         calculation = self._calculation(esef, calendar, eodhd_years, day)
         checks, esef_debt, esef_contracts = self._filing_evidence(esef)
@@ -3282,30 +3067,17 @@ class Evidence:
             checks,
             filing_ends,
             currency=calculation.currency,
-            calculation_source=calculation.source,
             reference_date=day,
-            report_end=self._report_end(company_id, manual, day),
+            document_ends=self._report_ends(manual),
         )
         confirmation = with_notices(
             confirmation, self._sec_debt_notices(listings, calendar, eodhd_years)
         )
-        current = current_choices(
-            choices,
-            manual,
-            calendar,
-            currency=calculation.currency,
-            confirmations=confirmation.confirmations,
-        )
-        self._expire_wrong_eodhd_currencies(current)
-        if snapshot_splits is not None:
-            self._expire_split_shares(current, listings, snapshot_splits)
         return _Inputs(
             calendar,
             values,
             checks,
             manual,
-            choices,
-            current,
             confirmation,
             calculation,
             self._debt_parts(values),
@@ -3314,30 +3086,16 @@ class Evidence:
             self._model_scope_reason(listings),
         )
 
-    def _report_end(
-        self, company_id: UUID, manual: tuple[ManualObservation, ...], day: date
-    ) -> date | None:
-        """Het einde van de laatste verslagperiode (`_report_period`), uiterlijk `day`, van een
-        actief jaarverslag of kwartaalbericht van een effect met guidance; None zonder."""
-        ends: list[date] = []
-        for security_id in {
-            o.document_security_id
-            for o in manual
-            if o.concept == "guidance" and o.withdrawn_at is None
-        }:
-            calendar = self._reading_calendar(security_id, day)
-            for document in self.documents(security_id):
-                if document.withdrawn_at is None and document.source_type in FIGURE_SOURCE_TYPES:
-                    period = self._report_period(
-                        company_id,
-                        document,
-                        calendar,
-                        (),
-                        partial(self._store.passages, document.id),
-                    )
-                    if period is not None and period.end <= day:
-                        ends.append(period.end)
-        return max(ends, default=None)
+    def _report_ends(self, manual: Iterable[ManualObservation]) -> dict[UUID, date]:
+        """Per document het laatste periode-einde waarvoor een zoekrun het vond
+        (`document_periods`): de verslagperiode, ook als alleen een vergelijkend cijfer over
+        een eerder jaar is vastgelegd (besluit D2)."""
+        return {
+            document_id: max(p.end for p in periods)
+            for security_id in {o.document_security_id for o in manual}
+            for document_id, periods in self.document_periods(security_id).items()
+            if periods
+        }
 
     def _annual_only(self, manual: tuple[ManualObservation, ...]) -> tuple[ManualObservation, ...]:
         """Zonder de actieve citaten van `ANNUAL_REPORT_ONLY` uit een document dat nu geen
@@ -3364,65 +3122,6 @@ class Evidence:
     def _obligations_for(self, state: _Inputs) -> Mapping[str, PeriodRequirement]:
         """Buiten de modelvorm is geen begrip verplicht."""
         return {} if state.out_of_scope else self._obligations
-
-    def _expire_wrong_eodhd_currencies(self, current: dict[CombinationKey, CurrentChoice]) -> None:
-        """Een eerder gekozen EODHD-bedrag met de verkeerde rijvaluta telt niet meer.
-        Vergelijk met de levering van de keuze zelf, zodat een herimport haar niet wijzigt."""
-        deliveries: dict[str, object] = {}
-        for key, item in current.items():
-            choice = item.choice
-            if item.expired or choice.source != "eodhd" or choice.unit != "bedrag":
-                continue
-            if choice.origin not in deliveries:
-                deliveries[choice.origin] = parse_payload(
-                    self._store.delivery_payload(UUID(choice.origin))
-                )
-            currency = eodhd_amount_currency(deliveries[choice.origin], choice.source_path)
-            if currency is None or currency != choice.currency:
-                current[key] = replace(item, expired=True)
-
-    def _expire_split_shares(
-        self,
-        current: dict[CombinationKey, CurrentChoice],
-        listings: SourceListings,
-        splits: _SnapshotSplits,
-    ) -> None:
-        """Toets ook vastgelegde keuzes tegen de publicatiedag van hun eigen bron."""
-        for key, item in current.items():
-            choice = item.choice
-            if item.expired or choice.concept != "aandelen_uitstaand":
-                continue
-            stand = choice.period_end
-            published = splits.reference_date
-            if choice.source == "eodhd":
-                delivery_id = UUID(choice.origin)
-                row = self._store.delivered_shares(delivery_id, choice.source_path)
-                if row is not None:
-                    stand = row.provider_key
-                record = self._fundamentals_import(listings)
-                fetched = (
-                    record.fetched_at
-                    if record is not None and record.delivery_id == delivery_id
-                    else self._store.delivery_fetched_at(delivery_id)
-                )
-                if fetched is not None:
-                    published = fetched.astimezone(LOKALE_ZONE).date()
-            elif choice.source == "sec":
-                accession = choice.source_path.split(" · ", 1)[0].removeprefix("10-K ")
-                filings = sec_filings(self._store.delivery_payload(UUID(choice.origin)))
-                published = next((day for day, acc in filings if acc == accession), published)
-            elif choice.source == "esef" and listings.esef is not None:
-                reports = self._store.report_imports(listings.esef, "esef")
-                published = next(
-                    (
-                        r.report.registered_at.date()
-                        for r in reports
-                        if r.report.source_id == choice.origin
-                    ),
-                    published,
-                )
-            if splits.blocks(stand, published, choice.period_end):
-                current[key] = replace(item, expired=True)
 
     def calculation_currency(self, listings: SourceListings, day: date) -> CalculationCurrency:
         """De rekenvaluta van het dossier op `day` (besluit valuta), uit de bewaarde
@@ -3643,13 +3342,6 @@ class Evidence:
             link.period: link.provider_key
             for link in eodhd_period_links(calendar, {("boekjaar", end) for end in eodhd_years})
         }
-        eodhd = {
-            (v.observation.provider_key, v.observation.concept)
-            for v in available
-            if v.source == "eodhd"
-            and v.observation.period_kind == "boekjaar"
-            and v.observation.concept != "aandelen_uitstaand"
-        }
         _, shares = eodhd_value_links(calendar, available)
         years_with_shares = set(shares.values())
         esef = {
@@ -3662,16 +3354,20 @@ class Evidence:
         for year in calendar:
             end = links.get(year.period)
             currency = None if end is None else eodhd_years[end]
-            # Selecteer de overige SEC-posten op de oorspronkelijke EODHD-sleutel.
+            # Selecteer de SEC-posten op de oorspronkelijke EODHD-sleutel; ESEF gaat voor. Een
+            # SEC-aandelenstand telt ook naast een EODHD-jaarstand (besluit D2: SEC vóór EODHD);
+            # alleen zonder EODHD-jaarstand bepaalt haar datum het einde van het boekjaar.
             facts = [
                 fact
                 for fact in sec_financials(filings, year, end, currency)
-                if ((end, fact.concept) not in eodhd or fact.concept in SEC_PRECEDES_EODHD)
-                and (fact.concept != "aandelen_uitstaand" or year.period not in years_with_shares)
-                and (fact.period_start, fact.provider_key, fact.concept) not in esef
+                if (fact.period_start, fact.provider_key, fact.concept) not in esef
             ]
             balance_date = next(
-                (fact.provider_key for fact in facts if fact.concept == "aandelen_uitstaand"),
+                (
+                    fact.provider_key
+                    for fact in facts
+                    if fact.concept == "aandelen_uitstaand" and year.period not in years_with_shares
+                ),
                 year.end,
             )
             if snapshot_splits is not None:
@@ -3707,33 +3403,6 @@ class Evidence:
                 for fact in facts
             )
         return tuple(periods), values
-
-    def choices(self, company_id: UUID) -> tuple[Choice, ...]:
-        """Alle keuzes van de onderneming, ook ingetrokken, oudste eerst."""
-        return tuple(self._store.choices(company_id))
-
-    def withdraw_choice(self, company_id: UUID, choice_id: UUID, reason: str) -> Choice:
-        """Trek een keuze van deze onderneming in, met reden; de keuze blijft bewaard.
-
-        Een onbekende keuze, een van een andere onderneming of een al ingetrokken keuze geeft
-        InvalidChoiceError en wijzigt niets.
-        """
-        reason = reason.strip()
-        if not reason:
-            raise InvalidChoiceError("Reden is verplicht: zeg waarom je intrekt")
-        found = self._store.choice(choice_id)
-        if found is None:
-            raise InvalidChoiceError(f"Keuze {choice_id} bestaat niet")
-        if found.company_id != company_id:
-            raise InvalidChoiceError(
-                f"Keuze {choice_id} hoort bij een andere onderneming dan dit effect"
-            )
-        if not self._store.withdraw_choice(choice_id, reason):
-            raise InvalidChoiceError(f"Keuze {choice_id} is al ingetrokken")
-        withdrawn = self._store.choice(choice_id)
-        if withdrawn is None:
-            raise InvalidChoiceError(f"Keuze {choice_id} bestaat niet")
-        return withdrawn
 
     def make_snapshot(
         self,
@@ -3779,23 +3448,17 @@ class Evidence:
         calculation = state.calculation
         # Op de peildatum geldt voor de automatische aandelenstand `_snapshot_market`,
         # ook als de peildatum samenvalt met een boekjaareinde met een EODHD- of SEC-stand.
-        # Een actuele keuze op die combinatie houdt haar bronrijen, met de kwartaaldatum.
-        chosen = state.current.get(("aandelen_uitstaand", reference_date))
         confirmations = tuple(
             item
-            for item in state.sources().confirmations
+            for item in state.confirmed().confirmations
             if not (
                 item.concept == "aandelen_uitstaand"
                 and item.on_date == reference_date
                 and item.values
                 and all(v.source in ("eodhd", "sec") for v in item.values)
-                and (chosen is None or chosen.expired)
             )
         )
-        values = self._with_availability(
-            tuple(self._dated_choice(v) for v in snapshot_values(confirmations, state.current)),
-            listings,
-        )
+        values = self._with_availability(snapshot_values(confirmations), listings)
         occupied = {item.concept for item in confirmations if item.on_date == reference_date}
         occupied.update(item.concept for item in values if item.on_date == reference_date)
         market, missing = self._snapshot_market(
@@ -3837,20 +3500,21 @@ class Evidence:
             extra_on_date.update(ruling.concept for ruling in ttm_missing)
             values += opening + ttm
             missing += opening_missing + ttm_missing
-        observations = snapshot_observations(values, state.current, state.checks)
+        observations = snapshot_observations(values)
         split_rulings = tuple(
             Ruling("aandelen_uitstaand", end, "ontbrekend", _shares_split_reason(split))
             for end, split in snapshot_splits.blocked.items()
             if end < reference_date
         )
         missing += self._contract_rulings(state, fundamentals)
+        missing += invalid_rulings(confirmations)
         completeness = check_completeness(
             CompletenessInput(
                 company_id,
                 reference_date,
                 tuple(p.period for p in state.calendar),
                 observations,
-                snapshot_rulings(confirmations, state.current) + missing + split_rulings,
+                missing + split_rulings,
                 calculation.currency,
             ),
             self._obligations_for(state),
@@ -4013,29 +3677,6 @@ class Evidence:
             replace(v, sources=tuple(replace(s, available_on=day(s)) for s in v.sources))
             for v in values
         )
-
-    def _dated_choice(self, value: SnapshotValue) -> SnapshotValue:
-        """Een gekozen EODHD-aandelenstand zonder kwartaaldatum (de nieuwste levering laat haar
-        weg) krijgt de datum uit de levering die de keuze aanwijst. Alleen lokaal."""
-        if value.origin != "keuze" or value.concept != "aandelen_uitstaand":
-            return value
-        sources = []
-        for source in value.sources:
-            dated = source
-            if source.source == "eodhd" and source.on_date is None:
-                try:
-                    delivery_id = UUID(source.origin)
-                except ValueError:
-                    delivery_id = None
-                row = (
-                    None
-                    if delivery_id is None
-                    else self._store.delivered_shares(delivery_id, source.source_path)
-                )
-                if row is not None and row.value == source.value:
-                    dated = replace(source, on_date=row.provider_key)
-            sources.append(dated)
-        return replace(value, sources=tuple(sources))
 
     def _snapshot_market(  # noqa: PLR0913, PLR0917 — gebruik dezelfde splitsingen als de jaarstanden
         self,
@@ -4702,8 +4343,7 @@ class Evidence:
         waarde blijft ongewijzigd, behalve een actieve automatische waarneming die alleen
         onder een oudere catalogusversie (of zonder versie) gelezen is: die wordt ingetrokken
         met reden "vervangen na nieuwe catalogusversie" (lease-definitie), tenzij haar begrip
-        buiten de leesbehoefte valt en het document niet ingetrokken is; een keuze die haar
-        kiest, blijft bewaard en is daarmee vervallen (`current_choices`). Een identiek
+        buiten de leesbehoefte valt en het document niet ingetrokken is. Een identiek
         opnieuw geleverde waarneming blijft staan en telt daarna als gelezen onder de versie
         van deze run (`redeliver_figure`). Het document blijft exclusief vergrendeld tot de
         commit, zodat runs na elkaar schrijven. De eindtijd komt van `clock` na de rondecontrole,
