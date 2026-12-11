@@ -7,8 +7,8 @@ oordeel bij wat vastligt en maak het wisselende deel zichtbaar zonder dat het de
 **Doel:** Een live-ketenproef keurt alleen af op uitkomsten die bij dezelfde invoer vastliggen. Een uitkomst die van een
 modelbeurt afhangt en die het product niet nodig heeft, meldt de proef in het log; de proef gaat dan door. Dat geldt
 voor elke live-proef en elk aandeel.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) ("geen knellende poorten") en
-[testing.md](../../../.claude/rules/testing.md). De bestaande helpers in `scripts/verify-lib.sh` worden gebruikt. Er
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) ("geen knellende poorten") en
+[testing.md](../../../../.claude/rules/testing.md). De bestaande helpers in `scripts/verify-lib.sh` worden gebruikt. Er
 verandert niets aan de productcode, de lezer of de UI.
 **Vastgelegd:** 11 december 2026, uit de acceptatieproef van Loop-run 472 (`analysescherm-oordeel-eerst`).
 
@@ -161,3 +161,60 @@ ASML-analyse, ook als een tekstbegrip geen citaat krijgt. Het log noemt dan `MEL
 - **Bewijs.** `sh scripts/verify-backup.sh` gaf exit 0 ("ALLE CONTROLES GESLAAGD"). `sh scripts/verify-f2.6.sh` gaf
   eerst exit 1 op de feitentelling (`fundamentals:published:200:1:1`). Na de aangepaste verwachting gaf ze exit 0
   ("F2.6 VERIFICATIE GESLAAGD", `artifacts/verify-f2.6-20261211T222122Z.log`).
+
+<!-- promptmanager-loop-run-trace run=474 -->
+### Runspoor looprun #474
+
+Dit runspoor vat het opgeslagen bewijs van looprun #474 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 474
+- Keten: `Bugfix`
+- Branch: `delivery/run-474-ketenproef-stopt-op-modelcitaat` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `cd89e7f386f7`, spec `88f67ebcf776`
+
+#### Release
+
+- Releasecommit: `a1e289d3764f`
+- Mergecommit: `d249e44b8af9`
+- Gedeployde commit: `d249e44b8af9`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-backup.sh`, `sh scripts/verify-f2.6.sh`
+- Testdienst hergebruikt van item #8501 (basis `21ad9658e2f9`): `sh scripts/verify-1b.sh`, `sh scripts/verify-test-databases.sh`, `sh scripts/verify-deploy.sh`, `sh scripts/verify-release.sh`, `sh scripts/verify-compose-setup.sh`, `sh scripts/verify-acceptance-start.sh`, `sh scripts/verify-invoerbehoud.sh`, `sh scripts/verify-cleanup.sh`
+- Opdracht `sh scripts/check.sh 21ad9658e2f9b539a2a3f72e5de652ee19436723`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `cd89e7f386f7`, spec `88f67ebcf776`
+- Opdracht `sh scripts/verify-backup.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `cd89e7f386f7`, spec `88f67ebcf776`
+- Opdracht `sh scripts/verify-f2.6.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `cd89e7f386f7`, spec `88f67ebcf776`
+- Eerdere controlerondes: 5
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 8, gecontroleerde versie inhoud `46f7fa1aef7a`, spec `88f67ebcf776`, bevindingen: 1
+  - middel: Een zelfstandige aanroep van 'report\_regex' met het ontbrekende ASML-hoofdrisicocitaat uit run 472 logde onder 'sh -eu' wel 'MELDING ontbreekt', maar beëindigde de shell met exitcode 1 vóór de volgende stap, terwijl de gedeelde helper ook moet doorgaan in live-proeven die 'set -eu' gebruiken, zoals…
+  - Tegelijk met de controles (item #8472): controles red in 198 s, review in 150 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `a459f1a8d338`, spec `88f67ebcf776`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #8479): controles red in 176 s, review in 77 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `65975e631d53`, spec `88f67ebcf776`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #8486): controles red in 101 s, review in 104 s
+- Reviewronde 4: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `8c05ee3efeef`, spec `88f67ebcf776`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #8493): controles red in 90 s, review in 102 s
+- Reviewronde 5: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `cafce5b1fbfa`, spec `88f67ebcf776`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #8501): controles red in 86 s, review in 122 s
+- Reviewronde 6: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `cd89e7f386f7`, spec `88f67ebcf776`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #8509): controles green in 227 s, review in 93 s
+
+#### Acceptatieproeven
+
+- Versie `a1e289d3764f`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-11 23:12:12: herstelbudget verhoogd naar 4; instructie voor de bouwer: Herstel de rode controle scripts/verify-backup.sh; de rest van de bugfix is goed (Review PASS, overige controles groen). Oorzaak: stap 12 maakt het snapshot op vandaag, maar de nep-EODHD-koersen (scripts/eodhd-fake.mjs) lopen tot en met 2026-10-30. Het snapshot heeft daardoor geen slotkoers op de p…
+- 2026-12-11 23:16:58: herstelbudget verhoogd naar 5; instructie voor de bouwer: Pas de nepdata aan: geef de nepfundamentals in scripts/eodhd-fake.mjs een rapportagevaluta (EUR), zodat het snapshot een rekenvaluta heeft. Draai verify-backup en verify-f2.6; beide moeten groen zijn. Leg het vast onder Reparatie.
+- 2026-12-11 23:56:12: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
