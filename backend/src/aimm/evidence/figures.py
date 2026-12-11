@@ -15,6 +15,7 @@ andere vorm wordt afgewezen.
 """
 
 import calendar as months
+import itertools
 import re
 from collections import Counter
 from collections.abc import Sequence
@@ -371,14 +372,44 @@ def _line_with(
         label_at = head.search(raw)
         if label_at is None:
             continue
+        tail = raw[label_at.end() :]
         matches = [
             number
-            for cell in boundary.split(raw[label_at.end() :])
+            for cell in boundary.split(tail)
             if (number := shown_number(cell)) is not None and _signed(cell) == wanted
-        ]
+        ] or _single_spaced(tail, wanted)
         if matches:
             return normalize(raw), matches[0], len(matches)
     return None
+
+
+# Een lege cel in een tekstregel: een streep in plaats van een getal.
+_EMPTY_CELL = frozenset({"\u2014", "\u2013", "-"})
+_GROUP_HEAD = re.compile("\\(?[-\u2212\u2013]?\\d{1,3}")
+_GROUP_TAIL = re.compile(r"\d{3}(?:[.,]\d+)?\)?")
+
+
+def _single_spaced(tail: str, wanted: str) -> list[ShownNumber]:
+    """Cellen die de extractie met één spatie scheidt (een HTML-passage zonder tabel): de
+    reeks getallen direct na het label, tot het eerste woord, telt als cellen. Kan één spatie
+    ook een duizendtalscheiding zijn (`1 234`), dan bindt de regel niet."""
+    if " " in wanted:
+        return []
+    run: list[str] = []
+    for token in tail.split():
+        if shown_number(token) is None and token not in _EMPTY_CELL:
+            break
+        run.append(token)
+    if any(
+        _GROUP_HEAD.fullmatch(left) and _GROUP_TAIL.fullmatch(right)
+        for left, right in itertools.pairwise(run)
+    ):
+        return []
+    return [
+        number
+        for token in run
+        if (number := shown_number(token)) is not None and _signed(token) == wanted
+    ]
 
 
 def _row(page: str, label: str, shown: str) -> int:

@@ -30,7 +30,7 @@ from test_waarneming_integration import _HEADERS, _client, _documents, _record, 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.evidence.api import _period_mismatch
-from aimm.evidence.completeness import opening_gaps, opening_values
+from aimm.evidence.completeness import _CONCEPTS, opening_gaps, opening_values
 from aimm.evidence.contracts import (
     FigureProposal,
     FigureQuestion,
@@ -38,7 +38,7 @@ from aimm.evidence.contracts import (
     ManualObservation,
     SourceValue,
 )
-from aimm.evidence.figures import column_dates
+from aimm.evidence.figures import check_cells, column_dates
 
 __all__ = ("reader", "runtime")
 
@@ -163,10 +163,30 @@ def test_asml_balanskolom_van_27_september_telt_voor_2026_q3(
         "liquide_middelen", "2026-Q3", 1, "Cash and cash equivalents", kop, getoond,
         1_000_000, "EUR",
     )  # fmt: skip
-    # Elk woord van de kop staat op de pagina, zoals `check_figure` de kolomkop toetst.
-    assert all(woord in ASML_BALANS for woord in kop.split())
+    # De extractie scheidt de cellen met één spatie; label en getal binden toch (R2-F2).
+    gecontroleerd = check_cells(voorstel, (ASML_BALANS,), _CONCEPTS["liquide_middelen"])
+    assert not isinstance(gecontroleerd, str), gecontroleerd
+    assert gecontroleerd[0][1].value == D(getoond.replace(",", "")) * 1_000_000
     afwijking = _period_mismatch(vraag, periode, voorstel)
     assert afwijking is None if reden is None else reden in (afwijking or "")
+
+
+@pytest.mark.parametrize(
+    ("label", "getoond", "regel"),
+    [
+        ("Cash and cash equivalents", "405.9", ASML_BALANS),  # getal van de volgende regel
+        ("Cash and cash equivalents", "916.0", ASML_BALANS),  # deel van een cel
+        ("Total assets", "234", "Total assets 1 234 5 678 Equity 9"),  # duizendtalspatie
+    ],
+)
+def test_enkele_spatie_bindt_alleen_een_hele_cel_na_het_label(
+    label: str, getoond: str, regel: str
+) -> None:
+    voorstel = FigureProposal(
+        "liquide_middelen", "2026-Q3", 1, label, "Sep 27, 2026", getoond, 1_000_000, "EUR"
+    )
+    pagina = "Sep 27, (Unaudited, €, in millions) 2026 " + regel
+    assert isinstance(check_cells(voorstel, (pagina,), _CONCEPTS["liquide_middelen"]), str)
 
 
 @pytest.mark.parametrize(
