@@ -42,12 +42,14 @@ de post per kwartaal.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 - `verify-kwartaalopening-uit-kwartaalbericht-live.sh` (ASML, echte bronnen) verwacht nu bij nul voorstellen van de
   lezer de opening op 2026-09-30, met kas 8.030,9 mln (EODHD-kwartaalbalans 2026-09-30, 0,5%), schulden aan leveranciers
-  3.521,8 mln per 2025-12-31 (jaarbalans, 0,5%) en een TTM-omzet. Levert EODHD de post inmiddels, dan meldt het log dat
-  de bron veranderde.
+  3.521,8 mln per 2025-12-31 (jaarbalans, 0,5%) en een TTM-omzet. Daarna start het een eerste analyse op dat snapshot,
+  langs de route van de stap `eersteanalyse` in `verify-ahold-keten-live.sh`, en logt de link. Levert EODHD de post
+  inmiddels, dan meldt het log dat de bron veranderde.
 
 ## Beoordeelbare acceptatie
 
-Erwin ziet in een analyse dat opening, aandelen en koers bij hetzelfde moment horen, en welke post daarvan afwijkt.
+Erwin ziet in een analyse dat opening en aandelen bij hetzelfde kwartaal horen, de koers van daarna is, en welke
+werkkapitaalpost van de jaarbalans komt.
 
 ## Beschermde invarianten
 
