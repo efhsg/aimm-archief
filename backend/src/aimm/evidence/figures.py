@@ -14,10 +14,12 @@ precies drie cijfers, dan is het een duizendtalscheiding, anders een decimaaltek
 andere vorm wordt afgewezen.
 """
 
+import calendar as months
 import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from decimal import Decimal
 
 from aimm.evidence.contracts import (
@@ -445,3 +447,59 @@ def _currency_on_page(currency: str, text: str) -> bool:
         symbol in text if symbol in "€£$" else _word(symbol, text)
         for symbol in CURRENCY_SYMBOLS.get(currency, ())
     ) or any(_word(name, text, ignore_case=True) for name in CURRENCY_NAMES.get(currency, ()))
+
+
+# Maandnamen in kolomkoppen, Engels en Nederlands, op hun eerste drie letters.
+_MONTHS = {
+    name: number
+    for number, names in enumerate(
+        (
+            ("jan",),
+            ("feb",),
+            ("mar", "mrt", "maa"),
+            ("apr",),
+            ("may", "mei"),
+            ("jun",),
+            ("jul",),
+            ("aug",),
+            ("sep",),
+            ("oct", "okt"),
+            ("nov",),
+            ("dec",),
+        ),
+        1,
+    )
+    for name in names
+}
+_DAY_MONTH_YEAR = re.compile(r"\b(\d{1,2})\.?\s+([A-Za-z]{3,})\.?,?\s+(\d{4})\b")
+_MONTH_DAY_YEAR = re.compile(r"\b([A-Za-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})\b")
+_ISO_DAY = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+_MONTH_YEAR = re.compile(r"\b([A-Za-z]{3,})\.?\s+(\d{4})\b")
+
+
+def column_dates(column: str) -> tuple[date, ...]:
+    """De balansdatums die een kolomkop noemt: dag, maand en jaar (`Sep 27, 2026`,
+    `27 september 2026`, `2026-09-27`), of maand en jaar als het einde van die maand. Leeg als
+    de kop geen datum noemt, zoals `Q3 2026`."""
+    found: list[date] = []
+
+    def add(year: str, month: int | None, day: int | None) -> None:
+        if month is None:
+            return
+        last = months.monthrange(int(year), month)[1]
+        if day is None or 1 <= day <= last:
+            found.append(date(int(year), month, last if day is None else day))
+
+    def month(name: str) -> int | None:
+        return _MONTHS.get(name[:3].lower())
+
+    for d, m, y in _DAY_MONTH_YEAR.findall(column):
+        add(y, month(m), int(d))
+    for m, d, y in _MONTH_DAY_YEAR.findall(column):
+        add(y, month(m), int(d))
+    for y, m, d in _ISO_DAY.findall(column):
+        add(y, int(m) if 1 <= int(m) <= 12 else None, int(d))
+    if not found:
+        for m, y in _MONTH_YEAR.findall(column):
+            add(y, month(m), None)
+    return tuple(found)

@@ -74,6 +74,7 @@ from aimm.evidence.contracts import (
     ManualObservation,
     Obligation,
     Observation,
+    ObservationSource,
     OpenPeriod,
     OverviewRow,
     OverviewStatus,
@@ -1670,7 +1671,7 @@ def _opening_document(
     )
     for observation in candidates:
         row = document_value(observation).observation
-        if _opening_value_problem(row, reference_date, currency) is not None:
+        if _opening_value_problem(row, reference_date, currency, "document") is not None:
             continue
         return SnapshotValue(
             concept,
@@ -1687,10 +1688,15 @@ def _opening_document(
 
 
 def _opening_value_problem(
-    row: FinancialObservation, reference_date: date, currency: str | None
+    row: FinancialObservation,
+    reference_date: date,
+    currency: str | None,
+    source: ObservationSource = "leverancier",
 ) -> str | None:
+    """De eerste reden waarom een openingspost niet telt; een documentwaarde (ook een nul met
+    citaat) is geen onbevestigde leveranciersnul."""
     observation = Observation(
-        row.concept, row.value, row.unit, row.currency, "leverancier", True, on_date=reference_date
+        row.concept, row.value, row.unit, row.currency, source, True, on_date=reference_date
     )
     return next(
         iter(_problems(_CONCEPTS[row.concept], reference_date, observation, currency)), None

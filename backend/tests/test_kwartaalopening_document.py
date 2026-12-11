@@ -10,7 +10,7 @@ import json
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from test_documentcijfers_integration import ScriptedReader, _values, reader, runtime
@@ -25,12 +25,13 @@ from test_opening_peildatum import (
     _ttm_levering,
 )
 from test_security_identity import AHOLD
-from test_waarneming_integration import _HEADERS, _client, _documents, _security
+from test_waarneming_integration import _HEADERS, _client, _documents, _record, _security
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.evidence.completeness import opening_gaps, opening_values
 from aimm.evidence.contracts import FigureProposal, ManualObservation, SourceValue
+from aimm.evidence.figures import column_dates
 
 __all__ = ("reader", "runtime")
 
@@ -92,13 +93,45 @@ def test_documentwaarde_binnen_31_dagen_vult_de_opening_aan(einde: date) -> None
     assert all(v.document_confirmed == (v.concept in ONTBREKEND) for v in waarden)
 
 
+def test_een_nul_in_het_document_vult_de_opening_aan() -> None:
+    """Een expliciet gedrukte nul (met citaat) is geen onbevestigde leveranciersnul; een
+    EODHD-nul op een openingspost blijft ongeldig."""
+    documenten = [_documentstand(c, KWARTAAL, D(0)) for c in ONTBREKEND]
+    waarden, uitspraken = opening_values((Y2025,), _deels(), P, currency="EUR", manual=documenten)
+    assert uitspraken == ()
+    assert {v.concept: v.value for v in waarden if v.concept in ONTBREKEND} == {
+        c: D(0) for c in ONTBREKEND
+    }
+    rijen = [*_deels(), _kwartaalrij("schulden_aan_leveranciers", KWARTAAL, D(0))]
+    alleen_kas = documenten[:1]
+    waarden, uitspraken = opening_values((Y2025,), rijen, P, currency="EUR", manual=alleen_kas)
+    assert waarden == ()
+    assert "leveranciersnul" in uitspraken[0].reason
+
+
+@pytest.mark.parametrize(
+    ("kop", "datums"),
+    [
+        ("Sep 27, 2026", (date(2026, 9, 27),)),
+        ("27 september 2026", (date(2026, 9, 27),)),
+        ("2026-09-27", (date(2026, 9, 27),)),
+        ("September 2026", (date(2026, 9, 30),)),
+        ("Q3 2026", ()),
+    ],
+)
+def test_kolomkop_noemt_haar_balansdatum(kop: str, datums: tuple[date, ...]) -> None:
+    assert column_dates(kop) == datums
+
+
 @pytest.mark.integration
 def test_cijferrun_vraagt_ontbrekende_posten_en_snapshot_opent_op_het_kwartaal(
-    runtime: Runtime, reader: ScriptedReader
+    runtime: Runtime, reader: ScriptedReader, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """De EODHD-balans van 30 september mist kas en schulden aan leveranciers: de cijferrun op
-    een kwartaalbericht vraagt beide per 2026-Q3; Bevestiging toont ze met citaat en een nieuw
-    snapshot opent op 30 september met TTM-omzet uit EODHD."""
+    """De EODHD-balans van 30 september mist kas en schulden aan leveranciers. De cijferrun op
+    een kwartaalbericht vraagt beide per 2026-Q3, ook bij opnieuw lezen nadat er alleen een
+    jaarstand per 31 december 2025 uit kwam. De kolom van 27 september telt voor 2026-Q3, de
+    vergelijkende kolom van 31 december 2025 niet. Een gedrukte nul telt; Bevestiging toont de
+    posten met citaat en een nieuw snapshot opent op 30 september met TTM-omzet uit EODHD."""
     aandeel = replace(AHOLD, listings=(replace(AHOLD.listings[0], currency="USD"),))
     effect = _security(runtime, aandeel, ("eodhd", "VRZN.AS"))
     levering, _ = _ttm_levering("ttm")
@@ -112,21 +145,11 @@ def test_cijferrun_vraagt_ontbrekende_posten_en_snapshot_opent_op_het_kwartaal(
 
     tekst = (
         b"Quarterly report Q3 2026, synthetisch.\n\n"
-        b"US$ million            Sep 27, 2026\n"
-        b"Cash and cash equivalents   56,334\nAccounts payable   2,500\n"
+        b"US$ million            Sep 27, 2026     Dec 31, 2025\n"
+        b"Cash and cash equivalents   56,334   50,000\nInventories   10   12\n"
+        b"Accounts payable   0   2,400\n"
     )
-    reader.script.append(
-        _values(
-            FigureProposal(
-                "liquide_middelen", "2026-Q3", 2, "Cash and cash equivalents",
-                "Sep 27, 2026", "56,334", 1_000_000, "USD",
-            ),
-            FigureProposal(
-                "schulden_aan_leveranciers", "2026-Q3", 2, "Accounts payable",
-                "Sep 27, 2026", "2,500", 1_000_000, "USD",
-            ),
-        )
-    )  # fmt: skip
+    reader.script.append(_values())
     client = _client(runtime)
     response = client.post(
         _documents(effect),
@@ -135,20 +158,59 @@ def test_cijferrun_vraagt_ontbrekende_posten_en_snapshot_opent_op_het_kwartaal(
         headers=_HEADERS | {"Content-Type": "text/plain"},
     )
     assert response.status_code in {200, 201}, response.text
+    document_id = response.json()["id"]
 
-    (vraag,) = reader.requests
-    gevraagd = {(q.concept, q.period, q.start, q.end) for q in vraag.questions}
-    assert {(c, "2026-Q3", None, KWARTAAL) for c in ONTBREKEND} <= gevraagd
-    assert not any(q.period == "2026-Q3" and q.concept == "voorraden" for q in vraag.questions)
+    def gevraagd(index: int) -> set[tuple[str, str, date | None, date, int]]:
+        return {
+            (q.concept, q.period, q.start, q.end, q.margin_days)
+            for q in reader.requests[index].questions
+            if q.period == "2026-Q3"
+        }
 
+    verwacht = {(c, "2026-Q3", None, KWARTAAL, 31) for c in ONTBREKEND}
+    assert gevraagd(0) == verwacht  # voorraden is geldig en wordt niet gevraagd
+
+    # Alleen een jaarstand per 31 december 2025 uit dit bericht sluit het niet uit (R1-F3).
+    status, _, fout = _record(
+        runtime, capsys, effect, document_id, "--valuta", "USD",
+        concept="voorraden", period="2025", value="12000000",
+    )  # fmt: skip
+    assert status == 0, fout
+    reader.script.append(
+        _values(
+            FigureProposal(
+                "liquide_middelen", "2026-Q3", 2, "Cash and cash equivalents",
+                "Dec 31, 2025", "50,000", 1_000_000, "USD",
+            ),
+            FigureProposal(
+                "liquide_middelen", "2026-Q3", 2, "Cash and cash equivalents",
+                "Sep 27, 2026", "56,334", 1_000_000, "USD",
+            ),
+            FigureProposal(
+                "schulden_aan_leveranciers", "2026-Q3", 2, "Accounts payable",
+                "Sep 27, 2026", "0", 1_000_000, "USD",
+            ),
+        )
+    )  # fmt: skip
     now = datetime.now(UTC)
+    run = use_cases.start_figure_run(runtime.evidence, effect, UUID(document_id), "claude", now)
+    klaar = use_cases.run_figure_run(
+        runtime.securities, runtime.evidence, reader, effect, UUID(document_id), run.id,
+        lambda: datetime.now(UTC), recovery=runtime.figure_run_recovery,
+    )  # fmt: skip
+    assert gevraagd(1) == verwacht
+    assert klaar is not None and klaar.status == "gereed", klaar
+    (afgewezen,) = [r for r in klaar.rejections if r.period == "2026-Q3"]
+    assert afgewezen.concept == "liquide_middelen"
+    assert "geen balansdatum binnen 31 dagen van 2026-09-30" in afgewezen.reason
+
     view = use_cases.confirmation(runtime.securities, runtime.evidence, effect, now)
     regels = {r.concept: r for r in view.overview.rows if r.on_date == KWARTAAL}
     for concept in ONTBREKEND:
         (waarde,) = regels[concept].values
         assert waarde.observation is not None and waarde.observation.quote
         assert regels[concept].calendar_label == "2026-Q3"
-    assert regels["schulden_aan_leveranciers"].values[0].value.observation.value == D(2500000000)
+    assert regels["liquide_middelen"].values[0].value.observation.value == D(56334000000)
 
     snapshot = use_cases.make_snapshot(
         runtime.securities, runtime.evidence, effect, now.date(), now
@@ -159,7 +221,7 @@ def test_cijferrun_vraagt_ontbrekende_posten_en_snapshot_opent_op_het_kwartaal(
         if v.on_date == now.date() and v.period is None and v.sources[0].on_date == KWARTAAL
     }
     leveranciers = opening["schulden_aan_leveranciers"]
-    assert leveranciers.value == D(2500000000) and leveranciers.sources[0].source == "document"
-    assert leveranciers.sources[0].quote and "2,500" in leveranciers.sources[0].quote
+    assert leveranciers.value == D(0) and leveranciers.sources[0].source == "document"
+    assert leveranciers.sources[0].quote and "Accounts payable" in leveranciers.sources[0].quote
     assert opening["liquide_middelen"].value == D(56334000000)
     assert opening["netto_omzet"].sources[0].source == "eodhd"

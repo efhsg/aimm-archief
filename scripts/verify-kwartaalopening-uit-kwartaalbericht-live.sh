@@ -1,9 +1,9 @@
 #!/bin/sh
 # Live-proef van kwartaalopening-uit-kwartaalbericht, alleen op aanvraag of bij de acceptatie,
-# met de code van deze werkboom; nooit aimm-dev. Eén betaalde EODHD-request (fundamentals);
-# Claude leest met CLAUDE_CODE_OAUTH_TOKEN uit de omgeving (het token gaat alleen naar de api).
+# met de code van deze werkboom; nooit aimm-dev. Twee betaalde EODHD-requests (fundamentals en
+# slotkoersen); Claude leest met CLAUDE_CODE_OAUTH_TOKEN uit de omgeving (het token gaat alleen naar de api).
 #
-# 1. Maakt ASML aan (EODHD ASML.AS) en importeert de EODHD-fundamentals. Levert EODHD
+# 1. Maakt ASML aan (EODHD ASML.AS) en importeert fundamentals en slotkoersen. Levert EODHD
 #    `accountsPayable` per 2026-09-30, dan stopt de proef met de bronafwijking.
 # 2. Voegt via de URL-route de ASML Financial Statements US GAAP Q3 2026 (EX-99.3 bij de 6-K
 #    van 14 oktober 2026, sec.gov) toe en laat de cijferrun het als kwartaalbericht lezen. Het
@@ -40,6 +40,7 @@ unset AIMM_CLAUDE_MODEL AIMM_CODEX_VERSION AIMM_CLAUDE_VERSION AIMM_CODEX_VOLUME
 body='{"company_name":"ASML Holding N.V.","name":"ASML","isin":"NL0010273215","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"ASML","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"eodhd","code":"ASML.AS","valid_from":"2020-01-01"}]}]}'
 # De 6-K van 14 oktober 2026 met de kwartaalstukken over Q3 2026.
 filing=https://www.sec.gov/Archives/edgar/data/937966/000162828026065813
+filing_index=$filing/0001628280-26-065813-index.htm
 
 scratch=$(mktemp -d "$root/artifacts/.$verify_name-XXXXXX")
 cat >"$scratch/proef.py" <<'PYTHON'
@@ -67,16 +68,33 @@ if modus == "effect":
     print("EFFECT", call("", json.loads(args[0]))["id"], flush=True)
     sys.exit()
 
-if modus == "exhibit":
-    # De EX-99.3 uit de index van de filing, met het contactadres van de api als User-Agent.
-    agent = {"User-Agent": "AIMM " + os.environ["AIMM_CONTACT"]}
-    with urllib.request.urlopen(urllib.request.Request(args[0] + "/index.json", headers=agent),
-                                timeout=60) as answer:
-        names = [i["name"] for i in json.load(answer)["directory"]["item"]]
-    found = [n for n in names if re.search(r"ex-?99[._-]?3\D", n.lower()) and n.endswith(".htm")]
+def exhibit(index_html, base):
+    """De EX-99.3 uit de filingindex: de rij met documenttype EX-99.3, anders de rij met
+    omschrijving Financial Statements US GAAP; nooit op de bestandsnaam."""
+    rows = []
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", index_html, re.S | re.I):
+        cells = [re.sub(r"<[^>]+>|&nbsp;", " ", c).strip()
+                 for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S | re.I)]
+        link = re.search(r'href="([^"]+\.htm)"', row, re.I)
+        if link and len(cells) >= 4:
+            rows.append((cells[1], cells[3], link.group(1)))
+    by_type = [href for description, kind, href in rows if kind.upper() == "EX-99.3"]
+    by_text = [href for description, kind, href in rows
+               if re.search(r"financial statements.*us\W*gaap", description, re.I)]
+    found = by_type or by_text
     if len(found) != 1:
-        raise SystemExit("geen eenduidige EX-99.3 in de filing: " + ", ".join(names))
-    print("EXHIBIT", args[0] + "/" + found[0], flush=True)
+        raise SystemExit("geen eenduidige EX-99.3 in de filingindex: "
+                         + "; ".join(f"{d} | {k} | {h}" for d, k, h in rows))
+    href = found[0]
+    return "https://www.sec.gov" + href if href.startswith("/") else base + "/" + href
+
+if modus == "exhibit":
+    # De filingindex (HTML) met documenttype en omschrijving per bestand; het contactadres
+    # van de api is de User-Agent.
+    agent = {"User-Agent": "AIMM " + os.environ["AIMM_CONTACT"]}
+    with urllib.request.urlopen(urllib.request.Request(args[1], headers=agent),
+                                timeout=60) as answer:
+        print("EXHIBIT", exhibit(answer.read().decode("utf-8", "replace"), args[0]), flush=True)
     sys.exit()
 
 security_id = UUID(args[0])
@@ -133,6 +151,8 @@ if modus == "snapshot":
     snapshot = call(base + "/snapshots/" + made["id"])
     print("SNAPSHOT", snapshot["id"], "peildatum", dag, flush=True)
     for v in snapshot["values"]:
+        if v["concept"] == "slotkoers":
+            print("SLOTKOERS", v["sources"][0]["on_date"], v["value"], v["currency"], flush=True)
         if v["on_date"] != dag or v["period"] is not None:
             continue
         datums = {s["on_date"] for s in v["sources"]}
@@ -165,11 +185,14 @@ if ! dc exec -T api sh -c 'test -n "${AIMM_CONTACT:-}"' >/dev/null 2>&1; then
 fi
 say "AIMM_CONTACT is gezet"
 
-begin "ASML aanmaken en EODHD-fundamentals importeren (één betaalde request)"
+begin "ASML aanmaken en EODHD-fundamentals en slotkoersen importeren"
 must proef effect "$body"
 security_id=$(sed -n 's/^EFFECT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$security_id" ] || fail "geen effect-ID"
-must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset fundamentals
+# De slotkoersen via de bestaande marktimport, zodat het snapshot een latere koers heeft.
+for dataset in fundamentals eod; do
+    must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset "$dataset"
+done
 
 begin "EODHD-kwartaalbalans 2026-09-30: accountsPayable hoort te ontbreken"
 must dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh "
@@ -184,7 +207,7 @@ if ! grep -qE 'accountsPayable=(null|NA|N/A|None)? ' "$out"; then
 fi
 
 begin "EX-99.3 (Financial Statements US GAAP Q3 2026) in de 6-K van 14 oktober 2026"
-must proef exhibit "$filing"
+must proef exhibit "$filing" "$filing_index"
 exhibit=$(sed -n 's/^EXHIBIT \(https:[^ ]*\)$/\1/p' "$out")
 [ -n "$exhibit" ] || fail "geen EX-99.3-URL"
 
@@ -201,6 +224,8 @@ expect_regex '^OPENING 2026-09-30 netto_omzet [0-9.]+ EUR bron eodhd '
 for begrip in liquide_middelen bruto_schuld_totaal voorraden handelsvorderingen; do
     expect_regex "^OPENING 2026-09-30 $begrip [0-9.-]+ EUR bron "
 done
+# Een slotkoers na het kwartaaleinde: opening en aandelen per kwartaaleinde, met de latere koers.
+expect_regex '^SLOTKOERS (2026-(1[0-2])-[0-9]{2}|202[7-9]-[0-9]{2}-[0-9]{2}) [0-9.]+ EUR$'
 snapshot_id=$(sed -n 's/^SNAPSHOT \([0-9a-f-]\{36\}\) .*/\1/p' "$out")
 
 begin "Token nergens in log of containerlogs"

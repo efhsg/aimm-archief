@@ -266,6 +266,7 @@ from aimm.evidence.contracts import (
 from aimm.evidence.figures import (
     FIGURE_READ_VERSION,
     check_cells,
+    column_dates,
     figure_parts,
     merge_readings,
     most_precise,
@@ -1292,6 +1293,25 @@ def _append_eodhd_years(years: list[FiscalPeriod], year_ends: Iterable[date]) ->
             label = str(int(previous.label) + 1)
         years.append(FiscalPeriod("boekjaar", label, start, end, f"EODHD: {end}"))
         labels.add(label)
+
+
+def _period_mismatch(
+    question: FigureQuestion, period: FiscalPeriod | None, proposal: FigureProposal
+) -> str | None:
+    """Waarom een voorstel niet bij de gevraagde periode hoort; None als het past. Met
+    `margin_days` noemt elke kolomkop een balansdatum binnen die marge van het einde, zodat
+    een vergelijkende kolom (zoals het vorige boekjaareinde) nooit het kwartaal draagt."""
+    if period is None or period.end != question.end or question.start not in (None, period.start):
+        return "de periode staat niet meer zo in ESEF"
+    if question.margin_days and not all(
+        any(abs((d - question.end).days) <= question.margin_days for d in column_dates(c.column))
+        for c in proposal.cells
+    ):
+        return (
+            f"de kolomkop noemt geen balansdatum binnen {question.margin_days} dagen "
+            f"van {question.end}"
+        )
+    return None
 
 
 def _with_current_fiscal_dates[T: (ManualObservation, Choice)](
@@ -4481,8 +4501,12 @@ class Evidence:
                 )
         # Kwartaalopening: de ontbrekende posten van een deels geldige EODHD-kwartaalbalans,
         # per kwartaaleinde, aan een kwartaalbericht van dat kwartaal.
-        opening = self._opening_questions(inputs, now.date(), document, ends)
-        dates.update({(c, q.label): (None, q.end) for c, q in opening if (c, q.label) not in dates})
+        opening = {
+            (c, q.label): (None, q.end)
+            for c, q in self._opening_questions(inputs, now.date(), document)
+            if (c, q.label) not in dates
+        }
+        dates.update(opening)
         by_label = {p.label: p for p in state.calendar}
         for concept, label in extra:
             found_period = by_label.get(label)
@@ -4491,7 +4515,13 @@ class Evidence:
                 dates.setdefault((concept, label), (start, found_period.end))
         questions = tuple(
             FigureQuestion(
-                concept, _question_definition(concept), _CONCEPTS[concept].sign, label, start, end
+                concept,
+                _question_definition(concept),
+                _CONCEPTS[concept].sign,
+                label,
+                start,
+                end,
+                Q4_MARGE.days if (concept, label) in opening else 0,
             )
             for (concept, label), (start, end) in dates.items()
         )
@@ -4506,13 +4536,14 @@ class Evidence:
         )
 
     def _opening_questions(
-        self, inputs: _Inputs, day: date, document: Document, ends: Mapping[UUID, set[date]]
+        self, inputs: _Inputs, day: date, document: Document
     ) -> tuple[tuple[str, ReportPeriod], ...]:
         """De ontbrekende openingsposten (`opening_gaps`) met het afgesloten kwartaal dat
         hooguit `Q4_MARGE` van de EODHD-balansdatum eindigt, het dichtstbijzijnde; alleen bij
-        een kwartaalbericht dat bij dat kwartaal hoort (zoals `source_check_target`; zonder
-        bekende periode sluit niets het uit). Leeg als de balans volledig of zonder geldige
-        post is. Alleen lokaal."""
+        een kwartaalbericht dat bij dat kwartaal hoort. Alleen een zoekrun sluit een
+        kwartaalbericht uit (`document_periods`): een eerder gelezen jaarstand, zoals de
+        vergelijkende kolom van het boekjaareinde, doet dat niet. Leeg als de balans volledig
+        of zonder geldige post is. Alleen lokaal."""
         if document.source_type != "kwartaalbericht":
             return ()
         gaps = opening_gaps(
@@ -4533,8 +4564,8 @@ class Evidence:
             ),
             key=lambda p: abs(p.end - key),
         )
-        known = ends.get(document.id)
-        if not quarters or (known is not None and quarters[0].end not in known):
+        known = self.document_periods(document.security_id).get(document.id)
+        if not quarters or (known and quarters[0].end not in {p.end for p in known}):
             return ()
         return tuple((c, quarters[0]) for c in concepts if c in self._gelezen)
 
@@ -4703,12 +4734,9 @@ class Evidence:
             if question is None:
                 reject(proposal, "begrip of periode is niet gevraagd")
                 continue
-            if (
-                period is None
-                or period.end != question.end
-                or question.start not in (None, period.start)
-            ):
-                reject(proposal, "de periode staat niet meer zo in ESEF")
+            mismatch = _period_mismatch(question, period, proposal)
+            if mismatch is not None or period is None:
+                reject(proposal, mismatch or "de periode staat niet meer zo in ESEF")
                 continue
             concept = _CONCEPTS[proposal.concept]
             html = document.media_type == "text/html"
