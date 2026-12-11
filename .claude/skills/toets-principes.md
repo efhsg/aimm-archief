@@ -18,6 +18,9 @@ skill met zijn command en indexregel.
 
 1. **Kijken.** Lees het doel en alleen de code of tekst die het raakt.
 2. **Oordeel per principe**, met vindplaats als bewijs; zonder bewijs is het oordeel onbekend:
+   - **Prime directive.** Is de oplossing permanent, generiek (elk EU- en VS-aandeel) en robuust
+     (een vaste regel in de data, geen hint aan het model)?
+   - **Bewezen methoden.** Volgt elke berekening een methode met bron, op herleidbare data?
    - **Vijf stappen.** Blijft elke stap los uit te voeren op opgeslagen data? Haalt een analyse of
      rapport iets live op, of wacht een stap op een andere?
    - **Modules en interfaces.** Eén taak per module. Hangt iets af van de binnenkant of de adapter

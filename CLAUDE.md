@@ -4,6 +4,16 @@ AIMM ondersteunt fundamentele analyse van aandelen. Erwin bouwt het alleen, met 
 
 ## Principes
 
+Twee dingen gaan voor, bij elke agent, loop en AI-run in AIMM:
+
+1. **Soepel en licht.** Alleen structurele oplossingen. Geen zware contracten, poorten of
+   rigide regels: de agents laten Erwins doelen slagen met eigen inzicht. Los een probleem op
+   in doel en intentie; een regel alleen als dat de enige oplossing is.
+2. **Prime directive.** Toets elk feature- of bugfixvoorstel: is de oplossing permanent,
+   generiek en robuust, en niet groter dan nodig? Generiek is elk EU- en VS-aandeel; een
+   concreet aandeel is proefgeval. Robuust is een vaste regel in de data, geen hint die een
+   model moet oppikken.
+
 AIMM doet vijf onafhankelijke stappen, elk los uit te voeren op wat de vorige opsloeg:
 gegevens uit publieke bronnen **halen**, **normaliseren**, lokaal **opslaan**, **analyseren** en
 **rapporteren**.
@@ -12,17 +22,13 @@ gegevens uit publieke bronnen **halen**, **normaliseren**, lokaal **opslaan**, *
   herleidbare data; een eigen constructie alleen met reden.
 - **Modules volgen de stappen.** Elke module heeft één taak en één publieke API. Afhankelijkheden
   lopen via interfaces; een module is los vervangbaar.
-- **Permanent, generiek, robuust, niet groter dan nodig:** elk EU- en VS-aandeel, een vaste regel in de
-  data, geen hint aan het model. KISS, YAGNI, DRY: eerst wat kan weg.
-- **Geen knellende poorten, contracten of regels.** Een stap meldt wat ontbreekt en gaat door waar
-  hij kan. Kwaliteit komt uit het doel van de agent, niet uit nog een controle.
+- **KISS, YAGNI, DRY:** eerst wat kan weg.
+- **Geen knellende poorten.** Ook een stap in AIMM meldt wat ontbreekt en gaat door waar hij kan.
 - **Kijken, denken, doen:** eerst nagaan wat er is, dan de kleinste stap, dan uitvoeren.
-- **Alleen essentiële tests**, alleen de geraakte draaien ([testing.md](.claude/rules/testing.md)).
 
-Toetsen: `/toets-principes`; dit geldt voor elke agent, loop en AI-run in AIMM.
+Toetsen: `/toets-principes`.
 
 ## Project
 
-Python/FastAPI/SQLAlchemy en Next.js/TypeScript. Alle bestanden in `.claude/rules/` gelden.
-Voortgang: [project/aimm_todo.md](project/aimm_todo.md); commando's:
-[project.md](.claude/config/project.md); skills: [skills/index.md](.claude/skills/index.md).
+Alle bestanden in `.claude/rules/` gelden. Voortgang: [project/aimm_todo.md](project/aimm_todo.md);
+commando's: [project.md](.claude/config/project.md); skills: [skills/index.md](.claude/skills/index.md).
