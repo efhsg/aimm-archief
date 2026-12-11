@@ -42,10 +42,12 @@ jaarbalans (`_run_input.py:501-507`). Die uitzondering gaf ASML de sprong.
 1. **Eén regel voor elke kwartaalopening.** `opening.werkkapitaal` is bij een kwartaalopening altijd
    `werkkapitaalratio * opening.omzet`, met of zonder contractpost en ongeacht waar de werkkapitaalposten vandaan
    komen. De herkomst noemt die regel en het boekjaareinde van de ratio; met extra aftrek blijft het voorbehoud
-   "contractverplichtingen alleen per boekjaar". De takken voor de kwartaalstand en voor de jaarposten vervallen. Een
-   opening op het boekjaareinde en een eigen waarde van de agent blijven zoals nu. Een echte kwartaalstand die van de
-   ratio afwijkt telt niet meer mee; dat is de prijs van één definitie. *Erwin ziet bij ASML onder Openingswaarden
-   een werkkapitaal van ongeveer −€0,50 mrd en een kasrendement jaar 1 zonder de eenmalige vrijval.*
+   "contractverplichtingen alleen per boekjaar". De tak voor de jaarposten vervalt. Een opening op het boekjaareinde
+   en een eigen waarde van de agent blijven zoals nu. Een echte kwartaalstand die van de ratio afwijkt telt niet
+   meer mee; dat is de prijs van één definitie. Alleen als de ratio onbruikbaar is (een jaarpost ontbreekt of de
+   omzet is niet positief) blijft de opening de stand uit de posten van het kwartaal, met die reden in de herkomst.
+   *Erwin ziet bij ASML onder Openingswaarden een werkkapitaal van ongeveer −€0,50 mrd en een kasrendement jaar 1
+   zonder de eenmalige vrijval.*
 2. **Rekenversie.** Verhoog `CALCULATION_VERSION` één stap.
 
 ## Acceptatie
@@ -55,9 +57,9 @@ jaarbalans (`_run_input.py:501-507`). Die uitzondering gaf ASML de sprong.
   (tolerantie 0,5%). Verwacht het script nog een stand uit de posten, pas het dan aan.
 - `backend/tests/test_basislijn.py` en `backend/tests/test_werkkapitaal_jaarbalans.py`, door bestaande tests aan te
   passen, per regel één normaal en één faalgeval: een kwartaalopening geeft `werkkapitaalratio * opening.omzet` met
-  en zonder contractpost, ook met schulden aan leveranciers uit de jaarbalans; een opening op het boekjaareinde houdt
-  de stand uit de posten. Een test die alleen een vervallen tak dekt, gaat weg.
-- Bij vlakke omzet is de werkkapitaalmutatie in jaar 1 nul bij elke kwartaalopening.
+  en zonder contractpost, ook met schulden aan leveranciers uit de jaarbalans; een kwartaalopening met een onbruikbare
+  ratio en een opening op het boekjaareinde houden de stand uit de posten. Een test die alleen een vervallen tak
+  dekt, gaat weg.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 
 ## Beschermde invarianten

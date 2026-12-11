@@ -1,6 +1,6 @@
 # AIMM — Todo
 
-**Datum:** 10 december 2026
+**Datum:** 11 december 2026
 
 **Status:** MVP afgerond: fase 1, 2, 3 en 6 geaccepteerd (fase 6 op 25 november). Sinds 22 november
 is het MVP de centrale vraag voor één aandeel ([besluit](evaluaties/mvp-versnellen.md)); fase 4
@@ -41,6 +41,8 @@ Gerangschikt op belang voor de fundamentele analyse van één aandeel; het featu
 - [x] **Werkkapitaalpost uit de jaarbalans.** Een werkkapitaalpost zonder kwartaalwaarde komt uit de laatste jaarbalans; ASML opent nu op 30 sep 2026 (run 452, fe136e46). [Spec](../.ai/features/.archive/werkkapitaalpost-uit-jaarbalans/spec.md)
 - [x] **Aannames in beeld.** Uitkomstschaal met scenario’s en één strook per kernaanname, dichtst bij omslag eerst; onderbouwing op klik (run 456, dcd1c78c). [Spec](../.ai/features/.archive/aannames-in-beeld/spec.md)
 - [ ] **Kansstrook zonder KOPEN-omslag.** Wijst het omslaggewicht alleen naar VERKOPEN, dan zegt de kansstrook nu ‘omslag nog niet gerekend’; toon ‘geen omslag naar KOPEN · VERKOPEN bij +x pp <scenario>’ (proef run 456: +19,2 pp Negatief).
+- [ ] **Openingswerkkapitaal volgt de ratio.** Bij elke kwartaalopening is het openingswerkkapitaal ratio × openingsomzet. Nu krijgt jaar 1 een kasstroom uit het verschil tussen kwartaalstand en jaarratio: op aimm-dev 0,4–3,5% van de beurswaarde bij alle vier de kwartaalopeningen (ASML 1,59%, Lululemon −3,47%; uitgelezen 11 december). [Rapport](../.ai/bugfix/opening-werkkapitaal-volgt-ratio/report.md)
+- [ ] **Kwartaalopening zonder werkkapitaalposten.** Na ‘Openingswerkkapitaal volgt de ratio’: laat de eis van vijf posten, de terugval op de jaarbalans en de lezersvraag voor werkkapitaalposten vervallen; kas en schuld volstaan voor een kwartaalopening. Wijzigt welke snapshots op een kwartaal openen.
 - [x] **Eerste analyse wisselvallig.** De vormcontrole meldt nu alle vormfouten in één keer (run 454, 1544f3f3). [Spec](../.ai/features/.archive/eerste-analyse-alle-weigeringen/spec.md)
 - [ ] **EV/EBITDA-verkoop zonder minderheidsbelangen.** Alleen bij een aandeel zonder ESEF of SEC: EODHD zet `minorityInterest` structureel op nul en laat de NCI-velden leeg. De normale import haalt ESEF/SEC zelf op; run 454 faalde omdat het proefscript geen jaarverslag importeerde. Oplossing: het feit ‘EV/EBITDA niet beschikbaar’ in de invoer en een weigering die scenario’s en open verkoopvormen noemt. Afdwingen via een JSON-schema pas als dit terugkomt.
 - [ ] **04 · Bronvolgorde zonder keuzes.** Elk aandeel zonder keuzestap tot de analyse. Besluit D2 (Erwin, 11 december 2026): ESEF > SEC > document > EODHD, elk verschil als melding; de guidance-regel van run 462 vervalt. Specreview 293 volgt. [Spec](../.ai/features/.archive/04-bronvolgorde-zonder-keuzes/spec.md)
