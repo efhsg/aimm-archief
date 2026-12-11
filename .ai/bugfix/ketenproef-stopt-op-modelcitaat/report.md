@@ -106,3 +106,15 @@ ASML-analyse, ook als een tekstbegrip geen citaat krijgt. Het log noemt dan `MEL
   `slotkoers: Wisselkoers ontbreekt` (`p0_weigering`, valuta van het snapshot). De nepleverancier levert geen
   wisselkoers of rekenvaluta. Die deelwijziging heb ik teruggedraaid. Een groen verify-backup vraagt proefdata met een
   vaste peildatum en een omrekening in het snapshot. Dat is een eigen bugfix buiten dit rapport.
+
+### Herstelronde 2 (verify-backup)
+
+- In deze ronde faalt `verify-backup` in stap 12 op dezelfde oorzaak als hiervoor: `slotkoers: het snapshot heeft geen
+  slotkoers op de peildatum`. Ik heb geen code gewijzigd. De verdere oorzaak heb ik nagezocht: met een vaste peildatum
+  geeft `koers_in_rekenvaluta` (`backend/src/aimm/analytics/api.py:148`) `REKENVALUTA_ONBEKEND`, omdat de
+  nepfundamentals in `scripts/eodhd-fake.mjs` geen financiële staten hebben. Daaruit volgt geen rekenvaluta.
+- **Conflict.** Een groen `verify-backup` vraagt nieuwe proefdata: een vaste peildatum en fundamentals met een
+  rapportagevaluta. Die proefdata delen `verify-f2.6` en `verify-backup`. Zo'n wijziging valt buiten dit rapport, en
+  het rapport laat de andere proeven ongewijzigd. Wat volgens mij het kleinst is: een eigen bugfixrapport
+  "verify-backup hangt van de datum af", dat de peildatum van het backupsnapshot vastzet op de laatste nepkoers en de
+  nepfundamentals een rapportagevaluta geeft. Deze bugfix laat `verify-backup` ongemoeid.
