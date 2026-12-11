@@ -167,6 +167,9 @@ def test_de_eerste_geldige_bron_telt_en_elk_verschil_is_een_melding() -> None:  
         after = _revenue(sources, (correction,), extra=(restated,))
         assert _counted(after) == ("esef", Decimal(105))
         assert "correctie op ESEF wijkt af: 99 EUR" in (after.notice or "")
+    # Herhaalt de nieuwere filing de betwiste waarde, dan blijft de correctie tellen.
+    repeated = _revenue({}, (correction,), extra=(_source("esef", "100", "F2"),))
+    assert _counted(repeated) == ("document", Decimal(99))
 
     # R1-F3: bij een herpresentatie corrigeert een waarneming de ESEF-waarde die telt, zonder
     # eerdere keuze.
@@ -206,6 +209,12 @@ def test_de_eerste_geldige_bron_telt_en_elk_verschil_is_een_melding() -> None:  
     )
     assert _counted(spread) == ("esef", Decimal(1000))
     assert "document verschilt onderling: " in (spread.notice or "")
+    # R2-F3: een correctie hoort bij de documentwaarden; ook dat verschil is een melding.
+    mixed = _revenue(
+        {"esef": "1000", "eodhd": "1000"},
+        (_document("996"), _document("1004", corrects="eodhd", disputed="1000")),
+    )
+    assert "document verschilt onderling: " in (mixed.notice or "")
 
     # Een mislukte filingtoets houdt een geldige ESEF-waarde niet tegen.
     failed = FilingCheck("F1", _YEAR.start, _YEAR.end, "EUR", "mislukt", "synthetisch")

@@ -866,14 +866,15 @@ def _within_source(
 ) -> str | None:
     """Een verschil binnen één bron die niet telt, ook als elke waarde apart de getelde waarde
     binnen 0,5% bevestigt (resultaat 1). ESEF meldt een herpresentatie apart; een bron waarvan
-    elke afwijkende waarde al als verschil met de getelde waarde staat, ook niet."""
-    groups: dict[str, list[SourceValue]] = {}
+    elke afwijkende waarde al als verschil met de getelde waarde staat, ook niet. Een correctie
+    hoort bij de documentwaarden (resultaat 4)."""
+    groups: dict[SourceKind, list[SourceValue]] = {}
     for v in values:
-        if v.source != "esef" or v.disputed is not None:
-            groups.setdefault(_label(v), []).append(v)
+        if v.source != "esef":
+            groups.setdefault(v.source, []).append(v)
     found = [
-        f"{label} verschilt onderling: " + ", ".join(_show(v) for v in group)
-        for label, group in groups.items()
+        f"{SOURCE_NAMES[source]} verschilt onderling: " + ", ".join(_show(v) for v in group)
+        for source, group in groups.items()
         if lead not in group
         and len({_key(v) for v in group}) > 1
         and not all(v in differing for v in group)
