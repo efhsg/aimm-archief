@@ -564,6 +564,7 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     currency: str | None = None,
     calculation_source: str = "ESEF",
     reference_date: date | None = None,
+    report_end: date | None = None,
 ) -> ConfirmationResult:
     """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
 
@@ -585,7 +586,9 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
 
     Een tekstbegrip (documentketen 4a) koppelt aan de peildatum `reference_date`: elke
     documentwaarde met een verslagperiode die uiterlijk dan eindigt; een latere of zonder
-    peildatum telt niet en staat nergens (`_text_confirmation`).
+    peildatum telt niet en staat nergens (`_text_confirmation`). Guidance van vóór `report_end`,
+    het einde van de laatste verslagperiode van een jaarverslag of kwartaalbericht in het
+    dossier, telt niet (`_outdated_guidance`).
 
     Een bedrag in een andere valuta dan de rekenvaluta `currency` telt niet zolang een
     andere bronwaarde in de rekenvaluta er is (besluit valuta, punt 2): die bronwaarden
@@ -635,8 +638,11 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
             groups.setdefault((observation.concept, target), []).append(value)
     order = sorted(groups, key=_combination_order)
     confirmations = [
-        _in_currency(
-            concept, target, groups[concept, target], checks, ends, currency, calculation_source
+        _outdated_guidance(
+            _in_currency(
+                concept, target, groups[concept, target], checks, ends, currency, calculation_source
+            ),
+            report_end,
         )
         for concept, target in order
     ]
@@ -896,6 +902,22 @@ def _text_confirmation(concept: str, on_date: date, values: list[SourceValue]) -
     verslagperiode staat vooraan en telt (`leidend`); de andere blijven zichtbaar."""
     values = sorted(values, key=lambda v: (-v.observation.provider_key.toordinal(), v.origin))
     return Confirmation(concept, None, on_date, "leidend", tuple(values))
+
+
+def _outdated_guidance(confirmation: Confirmation, report_end: date | None) -> Confirmation:
+    """Guidance telt niet als een nieuwer periodiek bericht er geen vooruitblik in geeft: de
+    laatste verslagperiode met een citaat eindigt vóór `report_end`. Kapitaalbeleid en
+    hoofdrisico's blijven gelden tot een nieuwer document ze vervangt (documentketen 4a)."""
+    if confirmation.concept != "guidance" or report_end is None:
+        return confirmation
+    quoted = confirmation.values[0].observation.provider_key
+    if quoted >= report_end:
+        return confirmation
+    return replace(
+        confirmation,
+        blocked=f"laatste vooruitblik uit verslagperiode {quoted}; nieuwer bericht {report_end} "
+        "zonder vooruitblik",
+    )
 
 
 def _informative(others: list[SourceValue], name: str, lead: SourceValue) -> str:
@@ -1511,7 +1533,8 @@ def snapshot_rulings(
     confirmations: Iterable[Confirmation], current: Mapping[CombinationKey, CurrentChoice]
 ) -> tuple[Ruling, ...]:
     """Combinaties zonder keuze die niet ontbreken: een conflict wordt conflicterend, een
-    controleblokkade zonder documentonderbouwing ongeldig, met reden."""
+    controleblokkade zonder documentonderbouwing ongeldig, met reden. Een geblokkeerd
+    tekstbegrip (`_outdated_guidance`) ontbreekt, met reden."""
     rulings: list[Ruling] = []
     for item in confirmations:
         key = (item.concept, _target(item))
@@ -1520,7 +1543,10 @@ def snapshot_rulings(
         if item.status == "conflict":
             rulings.append(Ruling(item.concept, key[1], "conflicterend", item.reason or "conflict"))
         elif item.blocked is not None and item.status in ("leidend", "bevestigd"):
-            rulings.append(Ruling(item.concept, key[1], "ongeldig", item.blocked))
+            missing = is_text(item.concept)
+            rulings.append(
+                Ruling(item.concept, key[1], "ontbrekend" if missing else "ongeldig", item.blocked)
+            )
     return tuple(rulings)
 
 

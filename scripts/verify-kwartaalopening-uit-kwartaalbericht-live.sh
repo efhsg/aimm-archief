@@ -17,8 +17,9 @@
 #    antwoord van de lezer (aantal voorstellen en reden).
 # 3. Legt de vier verplichte marktbegrippen vast (scripts/marktbegrippen-proef.py, zoals de
 #    Ahold-keten) en maakt een snapshot op vandaag. Met een documentwaarde noemt het log die met citaat, de
-#    opening op 2026-09-30, de TTM-omzet, een latere slotkoers en per tekstbegrip zijn citaten
-#    met vindplaats (TEKST). Zonder documentwaarde logt de
+#    opening op 2026-09-30, de TTM-omzet, een latere slotkoers, kapitaalbeleid en hoofdrisico's
+#    met citaat en vindplaats (TEKST) en guidance als ontbrekend met reden (GUIDANCE): het
+#    kwartaalbericht is nieuwer en geeft geen vooruitblik. Zonder documentwaarde logt de
 #    proef de BRONBEPERKING en opent het snapshot toch op 2026-09-30 (werkkapitaalpost-uit-
 #    jaarbalans): kas 8.030,9 mln van de EODHD-kwartaalbalans en schulden aan leveranciers
 #    3.521,8 mln per 2025-12-31 uit de jaarbalans (elk 0,5%), met TTM-omzet.
@@ -223,6 +224,11 @@ if modus == "snapshot":
         for c in snapshot["completeness"]:
             if c["concept"] == "schulden_aan_leveranciers" and c["on_date"] == dag:
                 print("OPENINGSREDEN", "; ".join(c.get("reasons") or []) or "-", flush=True)
+    # Guidance uit het jaarverslag telt niet naast het nieuwere kwartaalbericht zonder
+    # vooruitblik (bugfix guidance-verslagperiode): de status en reden uit het snapshot.
+    for c in snapshot["completeness"]:
+        if c["concept"] == "guidance":
+            print("GUIDANCE", c["status"], "; ".join(c.get("reasons") or []) or "-", flush=True)
     runtime.dispose()
     sys.exit()
 
@@ -370,11 +376,13 @@ else
     fi
 fi
 expect_regex '^SLOTKOERS (2026-(1[0-2])-[0-9]{2}|202[7-9]-[0-9]{2}-[0-9]{2}) [0-9.]+ EUR$'
-# De drie tekstbegrippen staan met citaat en vindplaats in het snapshot (documentketen 4a).
-for begrip in guidance kapitaalbeleid hoofdrisicos; do
+# Kapitaalbeleid en hoofdrisico's staan met citaat en vindplaats in het snapshot (documentketen
+# 4a); guidance uit het jaarverslag ontbreekt naast het nieuwere kwartaalbericht, met de reden.
+for begrip in kapitaalbeleid hoofdrisicos; do
     expect_regex "^TEKST $begrip .+ · CITAAT .+"
 done
-uitkomst="$uitkomst; guidance, kapitaalbeleid en hoofdrisico's staan met citaat in het snapshot"
+expect_regex '^GUIDANCE ontbrekend laatste vooruitblik uit verslagperiode 2025-12-31; nieuwer bericht 2026-09-30 zonder vooruitblik$'
+uitkomst="$uitkomst; kapitaalbeleid en hoofdrisico's staan met citaat in het snapshot, guidance ontbreekt met reden (nieuwer kwartaalbericht zonder vooruitblik)"
 snapshot_id=$(sed -n 's/^SNAPSHOT \([0-9a-f-]\{36\}\) .*/\1/p' "$out")
 [ -n "$snapshot_id" ] || fail "geen snapshot-ID"
 
@@ -404,6 +412,6 @@ source_commit end
 say "VERIFICATIE GESLAAGD: $uitkomst"
 if [ -n "$acceptatie" ]; then
     say "Snapshot $snapshot_id: $origin/aandelen/$security_id#analyses"
-    say "Bevestiging (guidance, kapitaalbeleid en hoofdrisico's met citaat): $origin/aandelen/$security_id#bevestiging"
+    say "Bevestiging (kapitaalbeleid en hoofdrisico's met citaat, guidance geblokkeerd met reden): $origin/aandelen/$security_id#bevestiging"
     keep_project
 fi

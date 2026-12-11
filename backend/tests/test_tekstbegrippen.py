@@ -220,6 +220,58 @@ def test_cijferrun_leest_tekstbegrippen_en_het_snapshot_neemt_het_nieuwste_docum
     _hoofdrisicos_na_brontypewijziging(runtime, effect, jaarverslag)
 
 
+@pytest.mark.integration
+def test_guidance_uit_een_ouder_bericht_naast_een_nieuwer_bericht_zonder_vooruitblik_telt_niet(
+    runtime: Runtime, reader: ScriptedReader
+) -> None:
+    """Een kwartaalbericht zonder vooruitblik na het jaarverslag: guidance ontbreekt in het
+    snapshot met de reden; kapitaalbeleid en hoofdrisico's blijven gelden (proef run 460)."""
+    effect = _security(runtime, AHOLD, ("eodhd", "AD.AS"))
+    levering, _ = _ttm_levering("ttm")
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (200, levering.encode())
+    _import(runtime, fake, effect, "fundamentals")
+    client = _client(runtime)
+    reader.script.append(
+        _citaten(
+            FigureQuote("guidance", 3, "For 2026 we expect sales of around EUR 40 billion."),
+            FigureQuote("kapitaalbeleid", 4, "We intend to pay a growing dividend"),
+            FigureQuote("hoofdrisicos", 5, "Principal risks: geopolitics, supply chain"),
+        )
+    )
+    reader.script.append(_citaten())
+    for name, soort, tekst in (
+        ("jaarverslag.txt", "jaarverslag", _JAARVERSLAG),
+        (
+            "q3.txt",
+            "kwartaalbericht",
+            b"Quarterly report for the quarter ended September 30, 2026.",
+        ),
+    ):
+        response = client.post(
+            _documents(effect),
+            params={"filename": name, "source_type": soort},
+            content=tekst,
+            headers=_HEADERS | {"Content-Type": "text/plain"},
+        )
+        assert response.status_code in {200, 201}, response.text
+
+    now = datetime.now(UTC)
+    snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, effect, now.date(), now
+    ).snapshot
+    assert {v.concept for v in snapshot.values if v.unit == "tekst"} == {
+        "kapitaalbeleid",
+        "hoofdrisicos",
+    }
+    (guidance,) = [c for c in snapshot.completeness.combinations if c.concept == "guidance"]
+    assert guidance.status == "ontbrekend"
+    assert guidance.reasons == (
+        "laatste vooruitblik uit verslagperiode 2025-12-31; nieuwer bericht 2026-09-30 "
+        "zonder vooruitblik",
+    )
+
+
 def _periode_uit_de_tekst_van_het_document(
     runtime: Runtime, effect: UUID, kwartaalbericht: UUID
 ) -> None:
@@ -235,7 +287,7 @@ def _periode_uit_de_tekst_van_het_document(
         later = replace(document, added_at=datetime(2027, 1, 20, tzinfo=UTC))
 
         def periode(tekst: str, toegevoegd: Document = later) -> FiscalPeriod | None:
-            return evidence._report_period(bedrijf, toegevoegd, (q3, q4), (), (tekst,))
+            return evidence._report_period(bedrijf, toegevoegd, (q3, q4), (), lambda: (tekst,))
 
         assert periode("Quarter ended September 30, 2026.") == q3
         assert periode("Results for the quarter ended 31 December 2026.") == q4
