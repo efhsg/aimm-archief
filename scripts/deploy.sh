@@ -175,7 +175,7 @@ stamp() {
     done | tee -a "$log"
 }
 
-dc() { docker compose -f "$root/compose.yaml" --project-directory "$root" -p "$project" --env-file "$root/.env" "$@"; }
+dc() { ${dc_limit-} docker compose -f "$root/compose.yaml" --project-directory "$root" -p "$project" --env-file "$root/.env" "$@"; }
 
 fail() {
     say "DEPLOY MISLUKT in stap $step: $*"
@@ -206,6 +206,7 @@ run() {
 must() { run "$@" || fail "exitstatus $rc voor: $*"; }
 
 # SQL als migratierol in de db-container, zonder opmaak; alleen voor korte waarden.
+# Met dc_limit="timeout 5" stopt een hangende vraag na 5 s met exit 124.
 sql() { dc exec -T db sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "$1"; }
 
 say "AIMM deploy van $project; log: $log"
@@ -239,15 +240,16 @@ else
             say "Back-up aangevraagd (backup.jobs $id)"
             deadline=$(($(date +%s) + 600))
             while :; do
-                job=$(sql "SELECT status, coalesce(file, ''), coalesce(message, '') FROM backup.jobs WHERE id = $id") ||
-                    fail "status van de back-up niet leesbaar"
+                # Een vraag die niet op tijd antwoordt, telt als nog niet klaar.
+                job=$(dc_limit="timeout 5" sql "SELECT status, coalesce(file, ''), coalesce(message, '') FROM backup.jobs WHERE id = $id") ||
+                    [ $? -eq 124 ] || fail "status van de back-up niet leesbaar"
                 case $job in
                     "succeeded|"*) break ;;
                     "failed|"*) fail "back-up mislukt: ${job#failed|}" ;;
                 esac
                 if [ "$(date +%s)" -ge "$deadline" ]; then
                     # Een blijvend open aanvraag zou het beheermenu blokkeren.
-                    sql "UPDATE backup.jobs SET status = 'failed', finished_at = now(),
+                    dc_limit="timeout 5" sql "UPDATE backup.jobs SET status = 'failed', finished_at = now(),
                         message = 'Deploy: niet op tijd verwerkt' WHERE id = $id AND status = 'requested'" >/dev/null 2>&1
                     fail "back-up niet klaar binnen 600 s; draait de dienst backup? (docker compose logs backup)"
                 fi
