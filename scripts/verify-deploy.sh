@@ -5,7 +5,8 @@
 # bare repository als origin en het env-bestand van het wegwerpproject als .env.
 # Doorloop: weigering bij AIMM_BACKUP_DIR zonder databasevolume (verkeerde Engine);
 # eerste deploy op een leeg project, zonder een lokale compose.override.yaml te lezen;
-# testdata; tweede deploy zonder nieuwe commits, met gewijzigde en niet-gevolgde Markdown
+# testdata; tweede deploy zonder nieuwe commits, met een eenmaal hangende statusvraag van de
+# back-up en met gewijzigde en niet-gevolgde Markdown
 # buiten de buildcontext (de voorcontrole --check wijzigt niets; data intact, één
 # back-up erbij, schema op head, containers en images ongewijzigd, de Markdown
 # onaangeroerd); weigeringen zonder enige wijziging (gewijzigde deploy-invoer, een
@@ -31,7 +32,8 @@ verify_name=verify-deploy
 origin_repo="$root/artifacts/.verify-deploy-$started.origin.git"
 repo="$root/artifacts/.verify-deploy-$started.repo"
 linked="$root/artifacts/.verify-deploy-$started.worktree"
-scratch="$origin_repo $repo $linked"
+shim="$root/artifacts/.verify-deploy-$started.shim"
+scratch="$origin_repo $repo $linked $shim"
 deploys=0
 
 # Een deploy in de wegwerp-hoofdmap; het log van de deploy komt naast dat van verify.
@@ -192,8 +194,20 @@ deploy "$repo" --check
 [ "$deploy_rc" -eq 0 ] || fail "voorcontrole met Markdown buiten de buildcontext faalde (exit $deploy_rc)"
 unchanged "de voorcontrole"
 say "Voorcontrole geslaagd zonder build, start, migratie, back-up of log"
-deploy "$repo"
-[ "$deploy_rc" -eq 0 ] || fail "tweede deploy faalde (exit $deploy_rc)"
+# De eerste statusvraag van de back-up blijft 60 s hangen en faalt dan; de deploy moet
+# haar na haar time-out als nog niet klaar tellen en opnieuw vragen.
+must mkdir -p "$shim"
+cat >"$shim/docker" <<SH
+#!/bin/sh
+case "\$*" in *"SELECT status"*) mkdir "$shim/gehangen" 2>/dev/null && { sleep 60; exit 1; } ;; esac
+exec $(command -v docker) "\$@"
+SH
+must chmod +x "$shim/docker"
+PATH="$shim:$PATH" deploy "$repo"
+[ "$deploy_rc" -eq 0 ] || fail "tweede deploy faalde na een hangende statusvraag (exit $deploy_rc)"
+[ -d "$shim/gehangen" ] || fail "de statusvraag van de back-up is niet blijven hangen"
+grep -q 'Back-up gemaakt' "$last_deploy_log" || fail "geen 'Back-up gemaakt' in het deploylog"
+say "Een hangende statusvraag telde als nog niet klaar; de volgende vraag zag de back-up"
 backups
 made=$(new_backups)
 case $made in
