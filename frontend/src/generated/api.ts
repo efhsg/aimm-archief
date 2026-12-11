@@ -1266,6 +1266,75 @@ export interface components {
             /** Jaar */
             jaar: number | null;
         };
+        /** AannamesInBeeld */
+        AannamesInBeeld: {
+            /** Irr */
+            irr: string | null;
+            /** Q */
+            q: string;
+            /** Houdgrens */
+            houdgrens: string | null;
+            /** Verschil Met Eis */
+            verschil_met_eis: string | null;
+            /** Stroken */
+            stroken: components["schemas"]["Aannamestrook"][];
+            /** Groei */
+            groei: components["schemas"]["Groeireeks"][];
+            /** Omzet Nu */
+            omzet_nu: string | null;
+            /** Ttm Groei */
+            ttm_groei: string | null;
+            /** Ttm Reden */
+            ttm_reden: string | null;
+            /** Boekjaargroei */
+            boekjaargroei: string | null;
+            /** Boekjaar */
+            boekjaar: string | null;
+            /** Overige */
+            overige: components["schemas"]["OverigeAanname"][];
+            /** Overige Waarschuwingen */
+            overige_waarschuwingen: string[];
+            /** Horizon */
+            horizon: number;
+        };
+        /** Aannamestip */
+        Aannamestip: {
+            /** Rol */
+            rol: string;
+            /** Waarde */
+            waarde: string | null;
+            /** Reden */
+            reden: string | null;
+            /** Onder */
+            onder?: string | null;
+        };
+        /** Aannamestrook */
+        Aannamestrook: {
+            sleutel: components["schemas"]["Strooksleutel"];
+            /** Naam */
+            naam: string;
+            eenheid: components["schemas"]["Strookeenheid"];
+            /** Maat */
+            maat: string | null;
+            /** Stippen */
+            stippen: components["schemas"]["Aannamestip"][];
+            /** Gewogen */
+            gewogen: string | null;
+            /** Gewogen Reden */
+            gewogen_reden: string | null;
+            /** Anker */
+            anker: string | null;
+            /** Anker Label */
+            anker_label: string | null;
+            /** Anker Reden */
+            anker_reden: string | null;
+            historie: components["schemas"]["Bandbreedte"] | null;
+            /** Historie Reden */
+            historie_reden: string | null;
+            omslag: components["schemas"]["Omslag"];
+            /** Waarschuwingen */
+            waarschuwingen: string[];
+        };
         /** Activiteit */
         Activiteit: {
             /** Taken */
@@ -1396,6 +1465,7 @@ export interface components {
             opgeslagen_koopgrens?: components["schemas"]["AnalyseDocument"] | null;
             /** Modelvorm Reden */
             modelvorm_reden?: string | null;
+            aannames?: components["schemas"]["AannamesInBeeld"] | null;
         };
         AnalyseDocument: {
             [key: string]: components["schemas"]["JsonValue"];
@@ -1567,6 +1637,17 @@ export interface components {
             files: components["schemas"]["BackupFileResponse"][];
             /** Jobs */
             jobs: components["schemas"]["BackupJobResponse"][];
+        };
+        /** Bandbreedte */
+        Bandbreedte: {
+            /** Laag */
+            laag: string;
+            /** Hoog */
+            hoog: string;
+            /** Van */
+            van: string | null;
+            /** Tot */
+            tot: string | null;
         };
         /** Beslisprofiel */
         Beslisprofiel: {
@@ -2702,6 +2783,15 @@ export interface components {
             /** Hit */
             hit: boolean;
         };
+        /** Groeireeks */
+        Groeireeks: {
+            /** Rol */
+            rol: string;
+            /** Groei */
+            groei: (string | null)[];
+            /** Omzet H */
+            omzet_h: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -3398,6 +3488,20 @@ export interface components {
             found_position?: number | null;
         };
         /**
+         * Omslag
+         * @description De ruit voor KOPEN: waarde op de as, relatieve afstand en wat ze aanneemt.
+         */
+        Omslag: {
+            /** Waarde */
+            waarde: string | null;
+            /** Afstand */
+            afstand: string | null;
+            /** Label */
+            label: string | null;
+            /** Reden */
+            reden: string | null;
+        };
+        /**
          * Onderbouwingsregel
          * @description Eén vastgelegd veld van de onderbouwing van een aanbeveling.
          */
@@ -3440,6 +3544,17 @@ export interface components {
              */
             end: string;
             candidate: components["schemas"]["ReportCandidateResponse"] | null;
+        };
+        /** OverigeAanname */
+        OverigeAanname: {
+            /** Rol */
+            rol: string;
+            /** Kasbuffer */
+            kasbuffer: string | null;
+            /** Uitkering */
+            uitkering: string | null;
+            /** Inkoop */
+            inkoop: string | null;
         };
         /** Overigereden */
         Overigereden: {
@@ -4190,6 +4305,10 @@ export interface components {
             /** Choosable */
             choosable: boolean;
         };
+        /** @enum {string} */
+        Strookeenheid: "procent" | "multiple" | "bedrag";
+        /** @enum {string} */
+        Strooksleutel: "verkoopmultiple" | "ebitmarge" | "kans" | "omzet" | "investeringen" | "k_e";
         /** TeWissenAnalyseResponse */
         TeWissenAnalyseResponse: {
             /**

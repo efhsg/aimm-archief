@@ -271,6 +271,9 @@ TTM_CONCEPTS = (
     "capex_totaal",
     "aandelengebaseerde_beloning",
 )
+# De TTM-omzet een jaar eerder (aannames in beeld): de groei over de laatste twaalf maanden.
+# Ze staat op de einddatum van haar vier kwartalen en telt in geen analyse (`is_prior_ttm`).
+PRIOR_TTM_CONCEPT = "netto_omzet"
 _QUARTER_OPTIONAL = frozenset({"bruto_schuld_totaal", "kortlopende_beleggingen", *TTM_CONCEPTS})
 _FINANCIAL_PERIODS: tuple[tuple[str, FinancialPeriodKind], ...] = (
     ("yearly", "boekjaar"),

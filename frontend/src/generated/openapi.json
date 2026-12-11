@@ -4863,6 +4863,336 @@
         ],
         "title": "Aannamepad"
       },
+      "AannamesInBeeld": {
+        "properties": {
+          "irr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irr"
+          },
+          "q": {
+            "type": "string",
+            "title": "Q"
+          },
+          "houdgrens": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Houdgrens"
+          },
+          "verschil_met_eis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verschil Met Eis"
+          },
+          "stroken": {
+            "items": {
+              "$ref": "#/components/schemas/Aannamestrook"
+            },
+            "type": "array",
+            "title": "Stroken"
+          },
+          "groei": {
+            "items": {
+              "$ref": "#/components/schemas/Groeireeks"
+            },
+            "type": "array",
+            "title": "Groei"
+          },
+          "omzet_nu": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Omzet Nu"
+          },
+          "ttm_groei": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttm Groei"
+          },
+          "ttm_reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttm Reden"
+          },
+          "boekjaargroei": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boekjaargroei"
+          },
+          "boekjaar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boekjaar"
+          },
+          "overige": {
+            "items": {
+              "$ref": "#/components/schemas/OverigeAanname"
+            },
+            "type": "array",
+            "title": "Overige"
+          },
+          "overige_waarschuwingen": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Overige Waarschuwingen"
+          },
+          "horizon": {
+            "type": "integer",
+            "title": "Horizon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "irr",
+          "q",
+          "houdgrens",
+          "verschil_met_eis",
+          "stroken",
+          "groei",
+          "omzet_nu",
+          "ttm_groei",
+          "ttm_reden",
+          "boekjaargroei",
+          "boekjaar",
+          "overige",
+          "overige_waarschuwingen",
+          "horizon"
+        ],
+        "title": "AannamesInBeeld"
+      },
+      "Aannamestip": {
+        "properties": {
+          "rol": {
+            "type": "string",
+            "title": "Rol"
+          },
+          "waarde": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waarde"
+          },
+          "reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reden"
+          },
+          "onder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onder"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rol",
+          "waarde",
+          "reden"
+        ],
+        "title": "Aannamestip"
+      },
+      "Aannamestrook": {
+        "properties": {
+          "sleutel": {
+            "$ref": "#/components/schemas/Strooksleutel"
+          },
+          "naam": {
+            "type": "string",
+            "title": "Naam"
+          },
+          "eenheid": {
+            "$ref": "#/components/schemas/Strookeenheid"
+          },
+          "maat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maat"
+          },
+          "stippen": {
+            "items": {
+              "$ref": "#/components/schemas/Aannamestip"
+            },
+            "type": "array",
+            "title": "Stippen"
+          },
+          "gewogen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gewogen"
+          },
+          "gewogen_reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gewogen Reden"
+          },
+          "anker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anker"
+          },
+          "anker_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anker Label"
+          },
+          "anker_reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anker Reden"
+          },
+          "historie": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Bandbreedte"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "historie_reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Historie Reden"
+          },
+          "omslag": {
+            "$ref": "#/components/schemas/Omslag"
+          },
+          "waarschuwingen": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Waarschuwingen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sleutel",
+          "naam",
+          "eenheid",
+          "maat",
+          "stippen",
+          "gewogen",
+          "gewogen_reden",
+          "anker",
+          "anker_label",
+          "anker_reden",
+          "historie",
+          "historie_reden",
+          "omslag",
+          "waarschuwingen"
+        ],
+        "title": "Aannamestrook"
+      },
       "Activiteit": {
         "properties": {
           "taken": {
@@ -5415,6 +5745,16 @@
               }
             ],
             "title": "Modelvorm Reden"
+          },
+          "aannames": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AannamesInBeeld"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6020,6 +6360,48 @@
           "jobs"
         ],
         "title": "BackupOverviewResponse"
+      },
+      "Bandbreedte": {
+        "properties": {
+          "laag": {
+            "type": "string",
+            "title": "Laag"
+          },
+          "hoog": {
+            "type": "string",
+            "title": "Hoog"
+          },
+          "van": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Van"
+          },
+          "tot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "laag",
+          "hoog",
+          "van",
+          "tot"
+        ],
+        "title": "Bandbreedte"
       },
       "Beslisprofiel": {
         "properties": {
@@ -9005,6 +9387,46 @@
         "title": "FragmentPartResponse",
         "description": "Een stuk tekst uit het fragment; `hit` als het een treffer is. Altijd platte tekst."
       },
+      "Groeireeks": {
+        "properties": {
+          "rol": {
+            "type": "string",
+            "title": "Rol"
+          },
+          "groei": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Groei"
+          },
+          "omzet_h": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Omzet H"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rol",
+          "groei",
+          "omzet_h"
+        ],
+        "title": "Groeireeks"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -10824,6 +11246,63 @@
         "title": "ObservationResponse",
         "description": "Een waarneming met haar vindplaats; `document_security_id` is het effect van het\ndocument. `withdrawn_at` en `withdrawal_reason` alleen na intrekken; `figure` alleen bij\neen automatische waarde uit een figure-run."
       },
+      "Omslag": {
+        "properties": {
+          "waarde": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waarde"
+          },
+          "afstand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Afstand"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reden"
+          }
+        },
+        "type": "object",
+        "required": [
+          "waarde",
+          "afstand",
+          "label",
+          "reden"
+        ],
+        "title": "Omslag",
+        "description": "De ruit voor KOPEN: waarde op de as, relatieve afstand en wat ze aanneemt."
+      },
       "Onderbouwingsregel": {
         "properties": {
           "veld": {
@@ -10932,6 +11411,55 @@
         ],
         "title": "OpenPeriodResponse",
         "description": "Een gevraagde periode zonder actief document; `candidate` is de laatste kandidaat voor\nhaar label over alle zoekruns, of leeg."
+      },
+      "OverigeAanname": {
+        "properties": {
+          "rol": {
+            "type": "string",
+            "title": "Rol"
+          },
+          "kasbuffer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kasbuffer"
+          },
+          "uitkering": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uitkering"
+          },
+          "inkoop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inkoop"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rol",
+          "kasbuffer",
+          "uitkering",
+          "inkoop"
+        ],
+        "title": "OverigeAanname"
       },
       "Overigereden": {
         "properties": {
@@ -12865,6 +13393,25 @@
         ],
         "title": "SourceValueResponse",
         "description": "Eén bronwaarde met vindplaats: `origin` is het filing-, leverings- of waarneming-ID.\n`observation` alleen bij een documentwaarde. `choosable` zegt of zij te kiezen is."
+      },
+      "Strookeenheid": {
+        "type": "string",
+        "enum": [
+          "procent",
+          "multiple",
+          "bedrag"
+        ]
+      },
+      "Strooksleutel": {
+        "type": "string",
+        "enum": [
+          "verkoopmultiple",
+          "ebitmarge",
+          "kans",
+          "omzet",
+          "investeringen",
+          "k_e"
+        ]
       },
       "TeWissenAnalyseResponse": {
         "properties": {

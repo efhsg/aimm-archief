@@ -121,7 +121,7 @@ def test_winst_per_aandeel_telt_alleen_in_de_rekenvaluta() -> None:
     assert not counts_for_analysis(snapshot, waarde("EUR"))
     assert counts_for_analysis(snapshot, waarde("USD"))
     assert counts_for_analysis(snapshot, slotkoers)  # GBP-koers, omgerekend bij P0
-    oud = cast(Snapshot, type("S", (), {"currency": None}))
+    oud = cast(Snapshot, type("S", (), {"currency": None, "reference_date": HANDELSDAG}))
     assert counts_for_analysis(oud, waarde("EUR"))
 
 

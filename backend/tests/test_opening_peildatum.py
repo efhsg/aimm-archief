@@ -952,3 +952,61 @@ def test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot(
     else:
         assert uitkomst["status"] == "niet van toepassing"
         assert reden in str(uitkomst["redenen"])
+
+
+def _vorige_ttm_levering(
+    jaar_2024: str,
+) -> tuple[tuple[FiscalPeriod, ...], tuple[SourceValue, ...]]:
+    """Elf EODHD-kwartalen t/m het openingskwartaal: 100 per kwartaal in 2024, 110 in 2025 en
+    125 in 2026; boekjaar 2025 is 440, boekjaar 2024 `jaar_2024`."""
+    kwartalen = [
+        f"{j}-{md}" for j in (2024, 2025, 2026) for md in ("03-31", "06-30", "09-30", "12-31")
+    ]
+    payload = fundamentals_payload(["2024-12-31", "2025-12-31"], kwartalen[:-1])
+    for velden in payload["Financials"].values():
+        for soort in ("quarterly", "yearly"):
+            for rij in velden[soort].values():
+                rij["currency_symbol"] = "USD"
+    omzet = payload["Financials"]["Income_Statement"]
+    for dag in kwartalen[:-1]:
+        omzet["quarterly"][dag]["totalRevenue"] = {"2024": "100", "2025": "110", "2026": "125"}[
+            dag[:4]
+        ]
+    omzet["yearly"]["2024-12-31"]["totalRevenue"] = jaar_2024
+    omzet["yearly"]["2025-12-31"]["totalRevenue"] = "440"
+    feiten = normalize("fundamentals", json.dumps(payload), "USD").financials
+    jaren = tuple(
+        FiscalPeriod("boekjaar", str(j), date(j, 1, 1), date(j, 12, 31), "EODHD:proef")
+        for j in (2024, 2025)
+    )
+    return jaren, tuple(SourceValue("eodhd", "L1", f) for f in feiten)
+
+
+_KWARTAALKAS = SnapshotValue(
+    "liquide_middelen", None, P, D(1), "bedrag", "USD", "bevestigd",
+    (SnapshotSource("eodhd", "L1", "cash", D(1), KWARTAAL),), False,
+)  # fmt: skip
+
+
+@pytest.mark.parametrize(("jaar_2024", "vorige"), [("400", D(430)), ("500", None)])
+def test_ttm_omzet_een_jaar_eerder_uit_dezelfde_kwartalen(
+    jaar_2024: str, vorige: Decimal | None
+) -> None:
+    """Aannames in beeld: de vier kwartalen tot 2025-09-30 (100 + 3 x 110) naast de TTM op de
+    peildatum (110 + 3 x 125); zonder sluitende jaarsom over 2024 geen eerdere TTM."""
+    jaren, bronnen = _vorige_ttm_levering(jaar_2024)
+    ttm, ontbrekend = ttm_values(jaren, bronnen, P, (_KWARTAALKAS,), "USD")
+    omzet = {v.on_date: v.value for v in ttm if v.concept == "netto_omzet"}
+    verwacht = {P: D(485)} | ({date(2025, 9, 30): vorige} if vorige is not None else {})
+    assert omzet == verwacht
+    assert "netto_omzet" not in {r.concept for r in ontbrekend}
+
+
+def test_ttm_omzet_een_jaar_eerder_telt_niet_in_de_analyse() -> None:
+    """Beschermde invariant: met de eerdere TTM-omzet leest de analyse hetzelfde snapshot."""
+    env = Omgeving()
+    zonder = _ttm_snapshot(env, "ttm")
+    huidig = next(v for v in env.snapshot.values if v.concept == "netto_omzet" and v.on_date == P)
+    vorig = replace(huidig, on_date=date(2025, 9, 30), value=D(400000000000))
+    env.snapshot = replace(env.snapshot, values=(*env.snapshot.values, vorig))
+    assert snapshot_invoer(env.dossier, env.snapshot) == zonder

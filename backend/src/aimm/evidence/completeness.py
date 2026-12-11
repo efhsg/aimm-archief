@@ -93,7 +93,7 @@ from aimm.evidence.contracts import (
     SourceKind,
     SourceValue,
 )
-from aimm.evidence.normalization import DEBT_PARTS, TTM_CONCEPTS, EsefDebt
+from aimm.evidence.normalization import DEBT_PARTS, PRIOR_TTM_CONCEPT, TTM_CONCEPTS, EsefDebt
 
 # Eén vereiste combinatie: een verslagperiode (ook een reeks) óf een datum.
 type Requirement = ReportingPeriod | date
@@ -1827,7 +1827,9 @@ def ttm_values(
     opening: tuple[SnapshotValue, ...],
     currency: str | None,
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
-    """Vier EODHD-kwartalen per stroom op de peildatum; de jaarsomtoets bewijst de kwartalen."""
+    """Vier EODHD-kwartalen per stroom op de peildatum; de jaarsomtoets bewijst de kwartalen.
+    Bij de omzet ook dezelfde vier kwartalen een jaar eerder, als die de toetsen doorstaan."""
+    calendar = tuple(calendar)
     # De nieuwste EODHD-bron: een werkkapitaalpost uit de jaarbalans draagt het boekjaareinde.
     dated = [
         (s.on_date, s) for v in opening for s in v.sources if s.source == "eodhd" and s.on_date
@@ -1861,23 +1863,57 @@ def ttm_values(
                     )
                 )
                 continue
-            source = SnapshotSource(
-                "eodhd", balance.origin, "; ".join(r.source_path for r in quarters), total, key
-            )
-            found.append(
-                SnapshotValue(
-                    concept,
-                    None,
-                    reference_date,
-                    total,
-                    "bedrag",
-                    currency,
-                    "bevestigd",
-                    (source,),
-                    document_confirmed=False,
-                )
-            )
+            found.append(_ttm_value(concept, reference_date, quarters, balance.origin, currency))
+            if concept == PRIOR_TTM_CONCEPT:
+                found.extend(_prior_ttm(calendar, rows, quarters, balance.origin, currency))
     return tuple(found), tuple(missing)
+
+
+def _ttm_value(
+    concept: str,
+    on_date: date,
+    quarters: list[FinancialObservation],
+    origin: str,
+    currency: str | None,
+) -> SnapshotValue:
+    total = sum((r.value for r in quarters), Decimal(0))
+    key = quarters[-1].provider_key
+    source = SnapshotSource("eodhd", origin, "; ".join(r.source_path for r in quarters), total, key)
+    return SnapshotValue(
+        concept,
+        None,
+        on_date,
+        total,
+        "bedrag",
+        currency,
+        "bevestigd",
+        (source,),
+        document_confirmed=False,
+    )
+
+
+def _prior_ttm(
+    calendar: Iterable[FiscalPeriod],
+    rows: list[FinancialObservation],
+    ttm: list[FinancialObservation],
+    origin: str,
+    currency: str | None,
+) -> tuple[SnapshotValue, ...]:
+    """Dezelfde EODHD-kwartalen een jaar eerder, met dezelfde toetsen; anders niets."""
+    own = [r for r in rows if r.concept == PRIOR_TTM_CONCEPT]
+    earlier = [
+        r.provider_key
+        for r in own
+        if r.period_kind == "kwartaal" and r.provider_key < ttm[0].provider_key
+    ]
+    years = [p for p in calendar if p.kind == "boekjaar" and earlier and p.end < max(earlier)]
+    if not years:
+        return ()
+    key = max(earlier)
+    quarters = _ttm_quarters(own, max(years, key=lambda p: p.end), key, currency)
+    if isinstance(quarters, str) or not sum((r.value for r in quarters), Decimal(0)):
+        return ()
+    return (_ttm_value(PRIOR_TTM_CONCEPT, key, quarters, origin, currency),)
 
 
 def _on_date(item: Confirmation | SnapshotValue) -> date:

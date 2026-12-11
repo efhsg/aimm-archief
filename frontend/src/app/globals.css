@@ -2906,45 +2906,515 @@ button.link-quiet:hover {
   text-align: center;
 }
 
-/* Rendement per scenario tegen houdgrens en eis */
-.returns {
-  margin: 0 0 var(--s5);
+/* Aannames in beeld: uitkomstschaal, stroken en ingeklapte delen. Alleen weergave. */
+.assume-outcome {
+  margin: 0 0 var(--s6);
 }
 
-.returns-bar {
+.assume-outcome-head {
+  margin: 0 0 var(--s3);
+  font-size: var(--fs-5);
+  font-weight: 600;
+}
+
+.assume-outcome-chart {
   position: relative;
-  height: 32px;
-  overflow: hidden;
+  padding: 0 var(--s4);
+}
+
+.assume-outcome-values,
+.assume-zone-names,
+.assume-axis {
+  position: relative;
+  height: 20px;
+  font-size: var(--fs-1);
+  color: var(--text-2);
+}
+
+.assume-outcome-values > span,
+.assume-zone-names > span,
+.assume-axis > span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.assume-outcome-bar {
+  position: relative;
+  height: 44px;
   border-radius: var(--radius);
   background: var(--muted);
 }
 
-.returns-dot,
-.returns-weighted {
+.assume-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.assume-zone-verkopen {
+  background: var(--err-bg);
+}
+
+.assume-zone-houden {
+  background: var(--warn-bg);
+}
+
+.assume-zone-kopen {
+  background: var(--ok-bg);
+}
+
+.assume-zone-name {
+  font-weight: 600;
+}
+
+.assume-zone-name-verkopen {
+  color: var(--err);
+}
+
+.assume-zone-name-houden {
+  color: var(--warn);
+}
+
+.assume-zone-name-kopen {
+  color: var(--ok);
+}
+
+.assume-zone-names .assume-tick {
+  top: 18px;
+}
+
+.assume-zone-names {
+  height: 38px;
+}
+
+.assume-line,
+.assume-anchor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px solid var(--border-strong);
+}
+
+.assume-dot {
   position: absolute;
   top: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  min-height: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  line-height: 1;
   transform: translate(-50%, -50%);
 }
 
-.returns-dot {
-  border: 1px solid var(--surface);
-  border-radius: 50%;
-  background: var(--text);
-  opacity: 0.75;
-}
-
-.returns-weighted {
+/* Scenario's in één toon, licht naar donker; Basis donkerst. */
+.assume-tone-N {
+  background: var(--surface);
   color: var(--text);
-  font-size: var(--fs-4);
 }
 
-.returns figcaption {
+.assume-tone-T {
+  background: var(--muted);
+  color: var(--text);
+}
+
+.assume-tone-P {
+  background: var(--border-strong);
+  color: var(--surface);
+}
+
+.assume-tone-B,
+.assume-tone-x {
+  background: var(--text);
+  color: var(--surface);
+}
+
+.assume-outcome-arrow {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translate(-50%, -4px);
+}
+
+.assume-outcome-arrow {
+  top: 64px;
+}
+
+.assume-outcome-chart .assume-zone-names {
+  margin-top: 30px;
+}
+
+.assume-legend {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s1) var(--s4);
-  margin-top: var(--s2);
+  margin: 0 0 var(--s3);
   color: var(--text-2);
+  font-size: var(--fs-1);
+}
+
+.assume-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.assume-legend-dot,
+.assume-legend-weighted {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.assume-legend-weighted {
+  border: 2px solid var(--text);
+  background: none;
+}
+
+.assume-legend-anchor {
+  display: inline-block;
+  width: 0;
+  height: 12px;
+  border-left: 2px dashed var(--text-2);
+}
+
+.assume-legend-history {
+  display: inline-block;
+  width: 16px;
+  height: 10px;
+  background: var(--muted);
+}
+
+.assume-strips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assume-strip {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, 3fr) minmax(8rem, 1.2fr);
+  gap: var(--s2) var(--s4);
+  align-items: start;
+  padding: var(--s4) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.assume-strip-name h4 {
+  margin: 0;
+  font-size: var(--fs-3);
+}
+
+.assume-strip-name p {
+  margin: var(--s1) 0;
   font-size: var(--fs-2);
+}
+
+.assume-strip-note {
+  margin: 0;
+  font-size: var(--fs-2);
+}
+
+.assume-warn {
+  color: var(--warn);
+}
+
+.assume-chart {
+  min-width: 0;
+  padding: 0 var(--s4);
+}
+
+.assume-track {
+  position: relative;
+  height: 64px;
+  margin-top: var(--s1);
+  border-bottom: 1px solid var(--border);
+}
+
+.assume-history {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  background: var(--muted);
+}
+
+.assume-labels {
+  position: relative;
+  font-size: var(--fs-1);
+  color: var(--text-2);
+}
+
+.assume-labels > span {
+  position: absolute;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.assume-labels > span.assume-label-start,
+.assume-dot-value.assume-label-start {
+  transform: none;
+}
+
+.assume-labels > span.assume-label-end,
+.assume-dot-value.assume-label-end {
+  transform: translateX(-100%);
+}
+
+.assume-labels-top {
+  margin-top: var(--s1);
+}
+
+.assume-label-turn {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.assume-labels-below {
+  color: var(--text);
+}
+
+.assume-below-title {
+  margin: var(--s1) 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-1);
+}
+
+.assume-anchor {
+  border-left: 2px dashed var(--text-2);
+}
+
+.assume-turn {
+  position: absolute;
+  top: 50%;
+  color: var(--text);
+  font-size: var(--fs-4);
+  line-height: 1;
+  transform: translate(-50%, -50%);
+}
+
+.assume-weighted {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* Een stip is een knop met een klikvlak van minstens 32 px. */
+button.assume-pick {
+  position: absolute;
+  top: 50%;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  transform: translate(-50%, -50%);
+}
+
+button.assume-pick .assume-dot {
+  left: 50%;
+}
+
+button.assume-pick-basis .assume-dot {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+button.assume-pick[aria-pressed="true"] {
+  outline: 3px solid var(--focus);
+}
+
+.assume-dot-value {
+  position: absolute;
+  top: 28px;
+  left: 50%;
+  display: none;
+  font-size: var(--fs-1);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.assume-pick-basis .assume-dot-value,
+.assume-pick:hover .assume-dot-value,
+.assume-pick:focus-visible .assume-dot-value,
+.assume-pick[aria-pressed="true"] .assume-dot-value {
+  display: block;
+}
+
+.assume-axis {
+  margin-top: var(--s1);
+}
+
+.assume-share {
+  position: relative;
+  height: 44px;
+  margin-top: 18px;
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+
+button.assume-share-part {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-height: 32px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--surface);
+  border-radius: 0;
+  font-size: var(--fs-1);
+  white-space: nowrap;
+}
+
+button.assume-share-part[aria-pressed="true"] {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.assume-share-turn {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  /* Het accent van het logo is in licht en donker zichtbaar op elke scenariotoon. */
+  border: 2px dashed var(--logo-accent);
+  pointer-events: none;
+}
+
+.assume-share-note {
+  margin: var(--s1) 0 0;
+  font-size: var(--fs-2);
+}
+
+.assume-support {
+  grid-column: 1 / -1;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius);
+  background: var(--elevated);
+}
+
+.assume-fold > summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s3);
+}
+
+.assume-fold-line {
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.assume-growth {
+  margin: 0 0 var(--s4);
+  padding: var(--s2) 13rem var(--s2) var(--s4);
+}
+
+.assume-growth-plot {
+  position: relative;
+  height: 180px;
+}
+
+.assume-growth-plot svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.assume-growth-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.assume-growth-line.assume-tone-N,
+.assume-growth-line.assume-tone-T,
+.assume-growth-line.assume-tone-P,
+.assume-growth-line.assume-tone-B {
+  background: none;
+}
+
+.assume-growth-line.assume-tone-N {
+  color: var(--border);
+}
+
+.assume-growth-line.assume-tone-T {
+  color: var(--border-strong);
+}
+
+.assume-growth-line.assume-tone-P {
+  color: var(--text-2);
+}
+
+.assume-growth-line.assume-tone-B {
+  color: var(--text);
+}
+
+.assume-growth-ref {
+  stroke: var(--text-2);
+  stroke-dasharray: 4 4;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.assume-growth-name {
+  position: absolute;
+  left: 100%;
+  padding-left: var(--s2);
+  font-size: var(--fs-1);
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.assume-growth-ref-label {
+  color: var(--text-2);
+}
+
+.assume-short {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .assume-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .assume-zone-narrow {
+    display: none;
+  }
+
+  .assume-growth {
+    padding-right: 5.5rem;
+  }
+
+  .assume-long {
+    display: none;
+  }
+
+  .assume-short {
+    display: inline;
+  }
+
+  .assume-axis > span:nth-child(even) {
+    display: none;
+  }
 }
 
 .analysis-tiles {

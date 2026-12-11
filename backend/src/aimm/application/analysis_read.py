@@ -13,6 +13,7 @@ from aimm.analytics.contracts import Voorbehoud
 from aimm.analytics.run_contracts import Document, Json, Run, Verschil
 from aimm.analytics.runs import NORMEN, invoerverschillen, json_waarde, lijstpad
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
+from aimm.application.aannames_beeld import AannamesInBeeld, aannames_in_beeld
 from aimm.application.broncontrole_opdracht import BroncontroleOpdracht
 from aimm.application.broncontrole_opdracht import opdracht as bronopdracht
 from aimm.application.use_cases import Dossier, OpenDossier, analyse_multiples, bronkoers
@@ -193,6 +194,8 @@ class Analyse:
     opgeslagen_koopgrens: AnalyseDocument | None = None
     # Waarom het aandeel van het snapshot buiten de modelvorm valt; None daarbinnen.
     modelvorm_reden: str | None = None
+    # Aannames in beeld: kernaannames naast anker, historie en omslag; None vóór versie 4.
+    aannames: AannamesInBeeld | None = None
 
 
 def _object(waarde: Json) -> Document:
@@ -747,4 +750,9 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
             "valuta": _valuta(run),
         },
         modelvorm_reden=snapshot.model_scope_reason,
+        aannames=(
+            aannames_in_beeld(run, snapshot, basislijnpaden)
+            if run.calculation_version >= 4
+            else None
+        ),
     )
