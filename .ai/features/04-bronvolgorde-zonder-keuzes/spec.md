@@ -19,7 +19,8 @@ bevestigingsscherm (`security-confirmation.tsx`, 764 regels) bestaat alleen voor
 ## Resultaat
 
 1. **Vaste selectie (D2).** `snapshot_values` neemt de eerste geldige waarde op volgens `_SOURCE_ORDER` (`completeness.py`).
-   Bij verschil binnen één bron telt het cijfer uit het document of de filing over de laatste verslagperiode.
+   Bij verschil binnen één bron telt het cijfer uit het document of de filing met de laatste verslagperiode, ook voor
+   vergelijkende cijfers over een eerder jaar.
    Een conflict, "één bron", een EODHD-bedrag zonder document en een mislukte filingtoets worden een melding met
    bronnen en waarden.
    Schrap de EODHD-bevestigingsplicht uit Besluit 8 (`_unconfirmed`) en stem `evidence/catalog.py`
@@ -32,7 +33,8 @@ bevestigingsscherm (`security-confirmation.tsx`, 764 regels) bestaat alleen voor
 3. **Overzicht in plaats van bevestigen.** `security-confirmation.tsx` toont per begrip waarde, bron en melding, zonder
    formulier. "Keuze nodig" verdwijnt uit `dossier-overview.tsx`.
 4. **Handmatige waarneming blijft** voor ontbrekende waarden, correcties, marktbegrippen en cijferruns.
-   Ze telt als document. Correcties vervangen betwiste ESEF-, SEC- of EODHD-waarden in de rangorde.
+   Ze telt als document. Een correctie vervangt de betwiste ESEF-, SEC- of EODHD-waarde in de rangorde, tot een
+   nieuwere filing van die bron het cijfer herpresenteert.
 5. **Tekstbegrippen.** Een tekstbegrip met een geldig citaat telt; bij meer documenten telt het laatste document met
    een citaat. De regel ‘guidance vóór een nieuwer periodiek bericht telt niet’ (run 462) vervalt.
 6. **Dode code weg (A4).** `expand()` (`completeness.py`) en `IncompleteCalendarError` (`contracts.py`), met de
