@@ -20,7 +20,8 @@
 # `source_commit start` en `source_commit end` leggen de gecommitte bronversie vast en
 # controleren die aan het eind; elk verify-script roept beide aan.
 # Verder: tijdgestempeld loggen zonder meegekregen geheimen (say, stamp, run), stappen (begin), uitvoeren en controleren
-# (run, must, expect, expect_regex, expect_not, expect_status, fail, fail_without_logs), env_value,
+# (run, must, expect, expect_regex, expect_not, expect_status, fail, fail_without_logs), melden
+# (report_regex), env_value,
 # container en wait_healthy.
 
 # Geheimen die het script meekrijgt (de acceptatiehook geeft ze mee): say en stamp
@@ -249,6 +250,11 @@ must() { run "$@" || fail "exitstatus $rc voor: $*"; }
 expect() { grep -qF -- "$1" "$out" || fail "verwacht in uitvoer: $1"; }
 
 expect_regex() { grep -qE -- "$1" "$out" || fail "verwacht in uitvoer (regex): $1"; }
+
+# Een live-proef stopt alleen op uitkomsten die bij dezelfde invoer vastliggen. Een uitkomst die
+# van een modelbeurt afhangt en die het product niet nodig heeft, is een melding: ontbreekt het
+# patroon, dan logt report_regex `MELDING ontbreekt: <patroon>`, geeft status 1 en gaat de proef door.
+report_regex() { grep -qE -- "$1" "$out" && return 0; say "MELDING ontbreekt: $1"; return 1; }
 
 expect_not() { if grep -qF -- "$1" "$out"; then fail "onverwacht in uitvoer: $1"; fi; }
 

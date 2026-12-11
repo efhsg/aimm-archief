@@ -75,3 +75,20 @@ ASML-analyse, ook als een tekstbegrip geen citaat krijgt. Het log noemt dan `MEL
   ontbrekend anker het oordeel over kwaliteit of prijs schaadt.
 - De PromptManager-lus kon na deze afkeuring op verzoek van de eigenaar geen nieuwe proef starten. Dat staat in het
   PromptManager-bugfixrapport `nieuwe-acceptatieproef-door-eigenaar`.
+
+## Reparatie
+
+- **Oorzaak.** `scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh` eiste per tekstbegrip een citaat met
+  `expect_regex`, na het lezen van het jaarverslag en opnieuw in het snapshot. Of de lezer dat citaat vindt, hangt van
+  één modelbeurt af; `scripts/verify-lib.sh` had geen controle die meldt en doorgaat.
+- **Wijziging.** `scripts/verify-lib.sh` krijgt `report_regex`: ontbreekt het patroon, dan logt hij
+  `MELDING ontbreekt: <patroon>`, geeft status 1 en gaat de proef door. Het commentaar legt de regel vast. In de
+  ketenproef wordt de citaatcontrole na het lezen een `report_regex`; de proef onthoudt welke begrippen een citaat
+  kregen. Voor die begrippen blijven `TEKST <begrip>` en, bij guidance, de jaarverslagbron en `GUIDANCE beschikbaar`
+  een `expect_regex`. Voor de begrippen zonder citaat worden dezelfde controles `report_regex`. De slotregel noemt de
+  tekstbegrippen met citaat en de begrippen die als melding ontbreken. Alle andere controles en de andere live-proeven
+  blijven ongewijzigd.
+- **Bewijs.** `sh -n` slaagt voor beide scripts. Een losse proef met de helpers uit `verify-lib.sh` op de uitvoer van
+  run 472 (citaten voor guidance en kapitaalbeleid, geen voor hoofdrisicos) logt `MELDING ontbreekt` voor hoofdrisicos,
+  gaat door met `met: guidance kapitaalbeleid zonder: hoofdrisicos`, en de oude `expect_regex` stopt op dezelfde
+  uitvoer met exit 1. De live-proef zelf is niet gedraaid.
