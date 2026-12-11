@@ -256,13 +256,13 @@ requests() {
     docker exec "$fake_container" node -e "fetch('http://127.0.0.1:8080/__count').then((r) => r.json()).then((b) => console.log(b.requests))" 2>&1
 }
 
-# Import van dataset eod via de CLI; sleutel en adres van de nepleverancier staan alleen
+# Import van dataset $1 via de CLI; sleutel en adres van de nepleverancier staan alleen
 # tijdens deze aanroep in de omgeving.
 eodhd_import() {
     EODHD_API_KEY=$fake_key
     EODHD_BASE_URL="http://$fake_container:8080/api"
     export EODHD_API_KEY EODHD_BASE_URL
-    run dc run --rm -T -e EODHD_API_KEY -e EODHD_BASE_URL api aimm import eodhd "$eodhd_id" --dataset eod "$@"
+    run dc run --rm -T -e EODHD_API_KEY -e EODHD_BASE_URL api aimm import eodhd "$eodhd_id" --dataset "$@"
     unset EODHD_API_KEY EODHD_BASE_URL
     [ "$rc" -eq 0 ] || fail "EODHD-import exit $rc"
 }
@@ -443,7 +443,9 @@ api /api/v1/securities --method POST --json '{"company_name":"Verzonnen Voorbeel
 expect_status 201
 eodhd_id=$(sed -n 's/^FIELD \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$eodhd_id" ] || fail "geen effect-ID voor EODHD"
-eodhd_import
+eodhd_import eod
+# De fundamentals geven het boekjaar en daarmee de rekenvaluta van het snapshot.
+eodhd_import fundamentals
 read_data
 expect "DATASET eod current prijzen 3 "
 eodhd_reference=$reading
@@ -472,7 +474,7 @@ request_job ""
 chosen=$(printf '%s' "$job" | cut -d'|' -f3)
 # Na de back-up: een nieuwe EODHD-revisie met vier prijswaarnemingen en een andere naam.
 fake /__mode/changed POST
-eodhd_import --force
+eodhd_import eod --force
 fake /__mode/blocked POST
 read_data
 expect "DATASET eod current prijzen 4 "
