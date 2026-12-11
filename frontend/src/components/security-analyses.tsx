@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Assumptions, role, ticks } from "@/components/analysis-assumptions";
+import { Assumptions, nearestStrip, role, ticks, turnSummary } from "@/components/analysis-assumptions";
 import { conceptName } from "@/components/dossier-overview";
 import { Badge, Clamp, Fold, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMeasurementPeriod, formatMultiple, formatPercent, formatTime } from "@/components/ui";
 import type { components } from "@/generated/api";
@@ -22,6 +22,7 @@ const percentFields = new Set([
   "cashrentevoet", "belasting", "belastingtarief", "werkkapitaalratio", "capexratio", "payout",
   "groei", "rendement_nieuw_eigen_vermogen", "eigenvermogenskosten", "cashbeloningsratio",
   "rf", "erp", "houdgrens", "verliesbudget", "concentratiegrens", "irr", "indexrendement",
+  "leaseaflossingsratio", "ondergrens", "bovengrens", "marges",
 ]);
 const runLink = (id: string) => `#analyse/${id}`;
 const nameOf = (key: string) => conceptName(key) ?? key;
@@ -29,6 +30,8 @@ const doc = (value?: Value): Record<string, Value> =>
   value != null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, Value> : {};
 const numberText = (value?: Value) =>
   typeof value === "number" || typeof value === "string" ? String(value) : null;
+const omit = (value: Record<string, Value>, keys: string[]) =>
+  Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
 const strings = (value?: Value) => Array.isArray(value) ? value.filter((v) => typeof v === "string") : [];
 const amount = (currency: string | null, min = 2, max = min): Formatter => (value) =>
   [formatAmount(value, min, max), currency].filter(Boolean).join(" ");
@@ -86,17 +89,30 @@ function chanceFormat(value: string): string {
   return Number(value) > 0 && shown === formatPercent("0") ? `< ${formatPercent("0.0001")}` : shown;
 }
 
+// Bedragen per aandeel en totaalbedragen; tabellen tonen totalen in miljoenen.
+const perShareFields = new Set(["p0", "bedrag_per_aandeel", "slotkoers", "referentie", "core_fcfe_referentie", "verkoopprijs",
+  "economische_prijs", "compensatie_inkoopprijs", "dividendvloer", "prijs", "referentieprijs"]);
+const totalFields = new Set(["omzet", "cash", "bruto_schuld", "werkkapitaal", "cashcorrectie", "bufferpad",
+  "fcfe_h", "overtollige_cash_p0", "overtollige_cash_h", "ebit", "afschrijvingen", "kortlopende_beleggingen",
+  "minderheidsbelangen", "nettowinst", "pensioenverplichtingen", "leaseverplichtingen", "fcfe", "overtollige_cash",
+  "aflossing", "nieuwe_schuld", "overige_nietkas", "bedrag", "afwikkelingswaarde"]);
+
 function assumptionFormat(key: string, money: Formatter): Formatter {
   if (key === "gewicht") return chanceFormat;
   if (percentFields.has(key)) return formatPercent;
   if (key === "ev_ebitda" || key === "multiple") return formatMultiple;
-  if (["omzet", "cash", "bruto_schuld", "werkkapitaal", "p0", "bedrag_per_aandeel", "cashcorrectie",
-    "bufferpad", "slotkoers", "fcfe_h", "referentie", "overtollige_cash_p0", "overtollige_cash_h",
-    "verkoopprijs", "economische_prijs", "ebit", "afschrijvingen", "kortlopende_beleggingen", "minderheidsbelangen",
-    "nettowinst", "pensioenverplichtingen", "leaseverplichtingen", "fcfe", "overtollige_cash",
-    "aflossing", "nieuwe_schuld", "overige_nietkas", "compensatie_inkoopprijs", "dividendvloer",
-    "bedrag", "prijs", "afwikkelingswaarde", "referentieprijs"].includes(key)) return money;
+  if (perShareFields.has(key) || totalFields.has(key)) return money;
   return (value) => formatAmount(value, 0, 4);
+}
+
+// Een opgeslagen datum als {jaar, maand, dag}, of null.
+function storedDate(value: Value | undefined): string | null {
+  const day = doc(value);
+  const keys = Object.keys(day).sort().join();
+  if (keys !== "dag,jaar,maand") return null;
+  const [y, m, d] = [day.jaar, day.maand, day.dag].map(Number);
+  if (![y, m, d].every(Number.isInteger)) return null;
+  return formatDate(`${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
 }
 
 function Facts({ value, field, money }: { value: Value; field: string; money: Formatter }) {
@@ -116,11 +132,14 @@ function Facts({ value, field, money }: { value: Value; field: string; money: Fo
       <li key={i}><Facts value={item} field={field} money={money} /></li>)}</ul>;
   }
   const data = doc(value);
+  const date = storedDate(value);
+  if (date !== null) return date;
   if ("status" in data && "redenen" in data && "waarde" in data) {
     return <Measure value={value} format={assumptionFormat(field, money)} />;
   }
+  // Alleen de peildatum van de vaste invoer is de koersdatum van P0; elke andere heet peildatum.
   return <dl className="analysis-fields">{Object.entries(data).map(([key, item]) =>
-    <div key={key}><dt>{nameOf(key)}</dt><dd>
+    <div key={key}><dt>{key === "peildatum" && field !== "vaste_invoer" ? "Peildatum" : nameOf(key)}</dt><dd>
       {field === "indexvergelijking" && key === "verschil" && item != null ?
         <span className="mono">{numeric(item, (v) => formatPercent(v, 2, 2, "pp"))}</span> :
         <Facts value={item} field={field === "indexrendement" && key === "waarde" ? field : key} money={money} />}
@@ -136,31 +155,79 @@ function MarketInputs({ value, money }: { value: Value; money: Formatter }) {
       return <div key={key}>
         <dt>{nameOf(key === "indexrendement" ? "impliciet_indexrendement" : key)}</dt>
         <dd><span className="mono">{numeric(source.waarde, assumptionFormat(key, money))}</span>
-          {date && <span> · Peildatum {formatDate(date)}</span>}
+          {date && <span> · peildatum {formatDate(date)}</span>}
           {typeof source.bron === "string" && <p className="analysis-reasons">{source.bron}</p>}
         </dd>
       </div>;
-    })}</dl>
+    })}
+    {typeof market.indexbeperking === "string" && <div><dt>Indexbeperking</dt><dd>{reasonText(market.indexbeperking)}</dd></div>}</dl>
   </section>;
 }
 
-function Provenance({ value, money }: { value: Record<string, Value>; money: Formatter }) {
+// De herkomst van één waarde: per bron één regel, dan verwijzing, reden en wat verder bewaard is.
+// Eenheid en valuta staan al bij het bedrag zelf; `withPeriod` staat uit waar de periode al bij de naam staat.
+function Provenance({ value, money, field = "", withPeriod = true }: {
+  value: Record<string, Value>; money: Formatter; field?: string; withPeriod?: boolean;
+}) {
   if (value.bron === "basislijn") {
     return <span className="muted">Afgeleid uit boekjaar {String(value.boekjaar)}</span>;
   }
-  const { bronnen, reden, ...rest } = value;
+  const { bronnen, reden, verwijzing, periode, handelsdatum, oorsprong, omrekening } = value;
+  const rest = omit(value, ["bronnen", "reden", "verwijzing", "periode", "handelsdatum", "oorsprong", "eenheid", "valuta", "omrekening"]);
+  // De verwijzing: het snapshotbegrip of de rekenregel (zoals de werkkapitaalformule), met datum of periode.
+  const link = doc(verwijzing);
+  const linkText = [typeof link.snapshot === "string" ? `snapshot: ${nameOf(link.snapshot)}` : null,
+    typeof link.regel === "string" ? `regel: ${link.regel}` : null,
+    typeof link.datum === "string" ? formatDate(link.datum) : typeof link.periode === "string" ? link.periode : null]
+    .filter(Boolean).join(" · ") || null;
+  const linkRest = omit(link, ["snapshot", "regel", "datum", "periode"]);
+  // Een omgerekende koers: de bronwaarde staat in haar eigen valuta, niet in de rekenvaluta.
+  const conversion = omrekening == null ? null : doc(omrekening);
+  const sourceFormat = conversion && typeof conversion.koersvaluta === "string" ?
+    amount(conversion.koersvaluta) : assumptionFormat(field, money);
+  const period = withPeriod && periode != null ? formatMeasurementPeriod(doc(periode)) : null;
+  const meta = [typeof oorsprong === "string" ? oorsprong : null, linkText, period,
+    typeof handelsdatum === "string" ? `handelsdatum ${formatDate(handelsdatum)}` : null].filter(Boolean);
   return <div className="analysis-reasons">
     {Array.isArray(bronnen) && bronnen.map((item, i) => {
       const source = doc(item);
-      const { bron, datum, vindplaats, ...details } = source;
-      delete details.oorsprong;
+      const { bron, datum, vindplaats, waarde } = source;
+      const details = omit(source, ["bron", "datum", "vindplaats", "waarde", "oorsprong"]);
+      const shown = numberText(waarde);
       return <div key={i}>
         {[bron, proseDate(datum), sourceLocation(vindplaats)].filter((item) => typeof item === "string").join(" · ")}
-        <Facts value={details} field="bron" money={money} />
+        {shown !== null && <> · <span className="mono">{sourceFormat(shown)}</span></>}
+        {Object.keys(details).length > 0 && <Facts value={details} field="bron" money={money} />}
       </div>;
     })}
+    {meta.length > 0 && <div>{meta.join(" · ")}</div>}
+    {Object.keys(linkRest).length > 0 && <Facts value={linkRest} field="herkomst" money={money} />}
+    {conversion && <Conversion value={conversion} />}
     {typeof reden === "string" && <span className="mono">{reasonText(reden)}</span>}
     {Object.keys(rest).length > 0 && <Facts value={rest} field="herkomst" money={money} />}
+  </div>;
+}
+
+// De omrekening van een slotkoers naar de rekenvaluta, in woorden; onbekende velden via Facts.
+function Conversion({ value }: { value: Record<string, Value> }) {
+  const currency = typeof value.koersvaluta === "string" ? value.koersvaluta : null;
+  const price = numberText(value.oorspronkelijke_koers);
+  const rate = numberText(value.wisselkoers);
+  const date = (key: string) => typeof value[key] === "string" ? formatDate(String(value[key])) : null;
+  const parts = [
+    price !== null ? `oorspronkelijke koers ${amount(currency)(price)}` : null,
+    typeof value.koerseenheid === "string" ? `koerseenheid ${value.koerseenheid}` : null,
+    date("koersdatum") && `koersdatum ${date("koersdatum")}`,
+    typeof value.valutapaar === "string" ? value.valutapaar : null,
+    rate !== null ? `wisselkoers ${formatAmount(rate, 0, 6)}` : null,
+    date("fx_datum") && `wisselkoersdatum ${date("fx_datum")}`,
+  ].filter(Boolean);
+  const rest = omit(value, ["oorspronkelijke_koers", "koersvaluta", "koerseenheid", "koersdatum", "valutapaar",
+    "wisselkoers", "fx_datum", "oorzaak"]);
+  return <div>
+    {parts.length > 0 && <div>Omrekening: {parts.join(" · ")}</div>}
+    {typeof value.oorzaak === "string" && <div>Oorzaak: {reasonText(value.oorzaak)}</div>}
+    {Object.keys(rest).length > 0 && <Facts value={rest} field="herkomst" money={amount(currency)} />}
   </div>;
 }
 
@@ -300,7 +367,7 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
         <Measure key="v0" value={s.v0} format={money} />,
         <Measure key="p_h" value={s.p_h} format={money} />,
         <div key="sale"><Measure value={s.gekozen_verkoop} format={money} />
-          {s.verkoopaanname != null && <small>{sale.ev_ebitda != null ? `${numeric(sale.ev_ebitda, formatMultiple)} EV/EBITDA` :
+          {s.verkoopaanname != null && <small>{sale.ev_ebitda != null ? `${multipleOrText(sale.ev_ebitda)} EV/EBITDA` :
             sale.bedrag_per_aandeel != null ? `${numeric(sale.bedrag_per_aandeel, money)} vast` :
             sale.p_fcfe != null ? `P/FCFE ${String(sale.p_fcfe)}` : s.verkoopsoort}</small>}
         </div>,
@@ -396,9 +463,18 @@ function Blocked({ run, onNew }: { run: Analysis; onNew: () => void }) {
   </>;
 }
 
-function Outcome({ run, onNew }: { run: Analysis; onNew: () => void }) {
+// Resultaat 1 van ‘oordeel eerst’: de afwijkingstekst van het nieuwste advies als het afwijkt.
+function deviation(run: Analysis): string | null {
+  const advice = run.aanbevelingen[0];
+  if (!advice || advice.uitkomst === zoneOf(run.modelzone)) return null;
+  return advice.onderbouwing.find((regel) => regel.veld === "afwijking")?.tekst ?? "";
+}
+
+function Outcome({ run, onNew, onAdvice }: { run: Analysis; onNew: () => void; onAdvice: () => void }) {
   const head = run.samenvatting;
   const zone = zoneOf(run.modelzone);
+  const advice = run.aanbevelingen[0];
+  const reason = deviation(run);
   const blocked = blockedZone(run);
   const irr = usable(head.irr);
   const hold = usable(run.houdgrens);
@@ -421,11 +497,21 @@ function Outcome({ run, onNew }: { run: Analysis; onNew: () => void }) {
       <Badge>{String(doc(run.modelzone).status)}</Badge></p>
     <Blocked run={run} onNew={onNew} />
   </div>;
+  const qBadge = ["q gehaald", "q niet gehaald"].includes(head.q_bij_p0) && <Badge>{head.q_bij_p0}</Badge>;
   return <div className="analysis-outcome">
-    <p className="analysis-zone"><span className="muted">Modelzone</span>
-      {zone || typeof doc(run.modelzone).status !== "string" ? <strong>{zoneName(run.modelzone)}</strong> :
-        <Badge>{zoneName(run.modelzone)}</Badge>}
-      {["q gehaald", "q niet gehaald"].includes(head.q_bij_p0) && <Badge>{head.q_bij_p0}</Badge>}</p>
+    {advice ? <p className="analysis-zone"><strong>{advice.uitkomst}</strong>
+      {reason !== null && <span className="muted">model: {zoneName(run.modelzone)}</span>}{qBadge}</p> :
+      <p className="analysis-zone"><span className="muted">Modelzone</span>
+        {zone || typeof doc(run.modelzone).status !== "string" ? <strong>{zoneName(run.modelzone)}</strong> :
+          <Badge>{zoneName(run.modelzone)}</Badge>}
+        {qBadge}
+        {run.aanbevelingsopdracht?.status === "bezig" && <span className="muted">advies volgt</span>}</p>}
+    {advice && <div className="analysis-deviation">
+      <p className="clamp-3">{advice.these}</p>
+      {reason !== null && (reason ? <p className="clamp-3"><span className="muted">Waarom afwijkend:</span> {reason}</p> :
+        <p className="muted">Het advies wijkt af van de modelzone, zonder afwijkingsreden.</p>)}
+      <button type="button" className="link" onClick={onAdvice}>volledig advies</button>
+    </div>}
     <p className="analysis-sentence">
       {irr === null ? <>{price} is het gewogen rendement niet vastgesteld: {statusText(head.irr)}.</> :
         <>{price} levert het aandeel gewogen <span className="mono">{formatPercent(irr)}</span> per jaar over {run.h} jaar op: {norms}.</>}
@@ -641,93 +727,94 @@ function bridgeWords(run: Analysis): string {
 
 const bridgeDeviates = (run: Analysis) => run.kasbrugtoets != null && doc(run.kasbrugtoets).status === "afwijkend";
 
-function Figure({ name, value, rest }: { name: string; value: Value | null | undefined; rest?: string }) {
-  const shown = stored(value);
-  return <p className="analysis-figure">
-    {shown !== null ? <><span className="mono">{formatPercent(shown)}</span> {name}{rest}<Duiding value={value} /></> :
-      <span className="muted">— {name}: {value == null ? "niet berekend in deze versie" : firstReason(value) ?? statusText(value)}</span>}
-  </p>;
+function Figure({ name, children }: { name: string; children: ReactNode }) {
+  return <div className="analysis-figure"><p className="analysis-figure-value">{children}</p>
+    <p className="analysis-figure-name">{name}</p></div>;
 }
 
+// Een opgeslagen maat als percentage met status, of de reden waarom ze ontbreekt.
+function percentOrReason(value: Value | null | undefined, words: (shown: ReactNode) => ReactNode, decimals = 2): ReactNode {
+  const shown = stored(value);
+  if (shown !== null) return <>{words(<span className="mono">{formatPercent(shown, decimals, 2)}</span>)}<Duiding value={value} /></>;
+  return <span className="muted">{value == null ? "niet berekend in deze versie" : firstReason(value) ?? statusText(value)}</span>;
+}
+
+// De kasbrug als statusbadge naast het kasrendement; de volledige toets staat onder Onderbouwing.
+function bridgeBadge(run: Analysis): ReactNode {
+  if (run.kasbrugtoets == null) return null;
+  const test = doc(run.kasbrugtoets);
+  if (test.status === "aansluitend" || (test.status === "afwijkend" && test.duiding === "verklaard")) return null;
+  return <> <span title={bridgeWords(run)}><Badge tone="warn">{test.status === "afwijkend" ? "kasbrug wijkt af" : "kasbasis onbewezen"}</Badge></span></>;
+}
+
+// Resultaat 3 van ‘oordeel eerst’: hoeveel en hoe zeker, alleen opgeslagen waarden.
 function KeyFigures({ run }: { run: Analysis }) {
-  const stress = run.stress == null ? null : doc(run.stress).verlies_p0;
+  const stress = run.stress == null ? null : doc(run.stress);
+  const limit = numberText(stress?.positielimiet);
+  const path = typeof stress?.rol === "string" ? role(stress.rol) : null;
   return <div className="analysis-figures">
-    <Figure name="kasrendement jaar 1" value={run.kasrendement_j1}
-      rest={`, ${run.kasbrugtoets == null ? "kasbrug niet berekend in deze versie" : bridgeWords(run)}`} />
-    <Figure name="verlies in het stresspad" value={stress} />
+    <Figure name="positielimiet">{stress === null ? <span className="muted">niet in deze versie</span> :
+      limit === null ? <span className="muted">niet vastgesteld</span> :
+        <>hooguit <span className="mono">{formatPercent(limit)}</span> van je portefeuille</>}</Figure>
+    <Figure name="stressverlies">{percentOrReason(stress?.verlies_p0, (shown) =>
+      <>{shown} verlies{path && ` in ${path}`} over {run.h} jaar</>)}</Figure>
+    <Figure name="kans onder de eis">{percentOrReason(run.kans_onder_eis, (shown) => <>{shown} kans onder je eis</>, 0)}</Figure>
+    <Figure name="kasrendement jaar 1">{percentOrReason(run.kasrendement_j1, (shown) => shown)}{bridgeBadge(run)}</Figure>
   </div>;
 }
 
-function nearestTurn(run: Analysis): Record<string, Value> | null {
-  const check = doc(run.broncontrole);
-  const posts = Array.isArray(check.posten) ? check.posten.map(doc) : [];
-  return posts.find((post) => post.afstand != null) ?? null;
+// Resultaat 2: wat de koper in jaar H moet betalen, in twee zinnen met opgeslagen waarden.
+function BuyerAtHorizon({ run }: { run: Analysis }) {
+  const head = run.samenvatting;
+  const measure = run.gewogen_multiplemaat;
+  const multiple = stored(run.gewogen_omslagmultiple);
+  const now = measure === "EV/EBITDA" ? stored(run.multiples.bij_p0.ev_ebitda) :
+    measure === "P/FCFE" ? numberText(doc(run.p_fcfe_toets).multiple) : null;
+  const band = doc(run.multiples.ev_band);
+  const low = numberText(band.laag), high = numberText(band.hoog);
+  const ke = stored(run.omslag_k_e);
+  const index = numberText(doc(doc(doc(run.omgekeerde_toets.vaste_invoer).markt).indexrendement).waarde);
+  const one = (value: string) => formatMultiple(value, 1);
+  return <div className="analysis-buyer">
+    {multiple !== null ? <p>Voor {formatPercent(head.q, 0, 2)} moet de koper over {run.h} jaar{" "}
+      <span className="mono">{formatMultiple(multiple)}</span>{measure && ` ${measure}`} betalen
+      {now !== null || (measure === "EV/EBITDA" && low !== null && high !== null) ? "; " : ""}
+      {now !== null && <>nu <span className="mono">{one(now)}</span></>}
+      {now !== null && measure === "EV/EBITDA" && low !== null && high !== null && ", "}
+      {measure === "EV/EBITDA" && low !== null && high !== null && <>eigen band <span className="mono">{formatAmount(low, 1)}–{one(high)}</span></>}.
+      <Duiding value={run.gewogen_omslagmultiple} /></p> :
+      <p className="muted">Verkoopmultiple voor {formatPercent(head.q, 0, 2)}: {run.gewogen_omslagmultiple == null ? missing :
+        firstReason(run.gewogen_omslagmultiple) ?? statusText(run.gewogen_omslagmultiple)}</p>}
+    {ke !== null ? <p>Op kasstromen gewaardeerd krijgt die koper <span className="mono">{formatPercent(ke)}</span>, tegen{" "}
+      <span className="mono">{formatPercent(run.eigenvermogenskosten)}</span> kapitaalkosten
+      {index !== null && <> en <span className="mono">{formatPercent(index)}</span> voor de index</>}.
+      <Duiding value={run.omslag_k_e} /></p> :
+      <p className="muted">Omslag-kₑ: {run.omslag_k_e == null ? missing : firstReason(run.omslag_k_e) ?? statusText(run.omslag_k_e)}</p>}
+  </div>;
 }
 
-// Eén regel: de eerste broncontrolepost met afstand, of waarom er geen is.
-function turnText(run: Analysis, direction: boolean): string | null {
-  if (run.broncontrole == null) return null;
-  if (doc(run.broncontrole).status !== "bruikbaar") return statusText(run.broncontrole);
-  const first = nearestTurn(run);
-  if (!first) return "Geen bronpost verandert de zone binnen 50%";
-  const away = direction ? distance(first) : formatPercent(String(first.afstand));
-  return `${postName(String(first.post))} ${away} → ${zoneThen(first.modelzone)}`;
+// Resultaat 4: de omslag die ‘Aannames’ als dichtst bij omslag markeert; zonder die strook niets.
+function turnText(run: Analysis): string | null {
+  const strip = run.aannames == null ? null : nearestStrip(run.aannames);
+  return strip ? turnSummary(strip) : null;
 }
 
 function TurnLine({ run }: { run: Analysis }) {
-  const text = turnText(run, true);
-  if (text === null) return null;
-  const first = nearestTurn(run);
-  return <p className="analysis-turn">{first ? <><span className="muted">Dichtst bij omslag:</span> {text}</> : text}</p>;
-}
-
-function observed(run: Analysis, measure: string | null): string {
-  if (measure !== "EV/EBITDA") return `geen eigen waarnemingen in ${measure ?? "deze maatstaf"}`;
-  const band = doc(run.multiples.ev_band);
-  const years = strings(band.jaren);
-  const top = numberText(band.hoog);
-  if (top === null || years.length === 0) return reasonText(String(band.reden ?? "geen eigen waarnemingen in EV/EBITDA"));
-  return `de hoogste eigen waarneming (${years[0]}–${years.at(-1)}) is ${formatMultiple(top)}`;
-}
-
-function MustBeTrue({ run }: { run: Analysis }) {
-  const head = run.samenvatting;
-  const multiple = run.gewogen_omslagmultiple;
-  return <section className="analysis-section">
-    <h3>Wat moet waar zijn?</h3>
-    <dl className="analysis-truths">
-      <div><dt>Gewogen verkoopmultiple voor {formatPercent(head.q, 0, 2)}</dt>
-        <dd><Measure value={multiple ?? undefined} format={formatMultiple} suffix={run.gewogen_multiplemaat} /></dd>
-        <dd className="muted">{observed(run, run.gewogen_multiplemaat)}.</dd></div>
-      <div><dt>Omzetgroei waarbij de waarde in Basis gelijk is aan de koers</dt>
-        <dd><Measure value={run.omgekeerde_toets.omzetgroei} format={formatPercent} /></dd>
-        <dd className="muted">Per jaar, bij vaste marges, investeringen en financiering.</dd></div>
-      <div><dt>Kapitaalkosten waarbij de zone omslaat</dt>
-        <dd><Measure value={run.omslag_k_e ?? undefined} format={formatPercent} /></dd>
-        <dd className="muted">Tegen kₑ {formatPercent(run.eigenvermogenskosten)} in deze analyse.</dd></div>
-    </dl>
-  </section>;
+  const text = turnText(run);
+  return text === null ? null : <p className="analysis-turn"><span className="muted">Dichtst bij omslag:</span> {text}</p>;
 }
 
 // --- Waarom en wanneer omslaan ---------------------------------------------------------------
 
 function whyLine(run: Analysis): string {
-  const parts: string[] = [];
-  const turn = turnText(run, false);
-  if (turn !== null) parts.push(nearestTurn(run) ? `Dichtst bij omslag: ${turn}` : turn);
-  const multiple = stored(run.gewogen_omslagmultiple);
-  if (multiple !== null) {
-    const top = numberText(doc(run.multiples.ev_band).hoog);
-    const band = run.gewogen_multiplemaat === "EV/EBITDA" && top !== null ? `, eigen band tot ${formatMultiple(top)}` : "";
-    parts.push(`je eis vraagt ${formatMultiple(multiple)} ${run.gewogen_multiplemaat ?? ""}`.trim() + band);
-  }
-  const ke = stored(run.omslag_k_e);
-  if (ke !== null) parts.push(`omslag-kₑ ${formatPercent(ke)} tegen kₑ ${formatPercent(run.eigenvermogenskosten)}`);
-  return parts.join(" · ");
+  const turn = turnText(run);
+  const growth = stored(run.omgekeerde_toets.omzetgroei);
+  return [turn && `Dichtst bij omslag: ${turn}`,
+    growth !== null && `omzetgroei tot de koers ${formatPercent(growth)} per jaar`].filter(Boolean).join(" · ");
 }
 
-function Tile({ title, value, line, measure, detail }: {
-  title: string; value: ReactNode; line: string; measure?: Value | null; detail?: string;
+function Tile({ title, value, line, measure }: {
+  title: string; value: ReactNode; line: string; measure?: Value | null;
 }) {
   // Een waarde met een andere status dan bruikbaar toont status en reden; de reden gaat vóór de vaste regel.
   const status = doc(measure).status;
@@ -735,8 +822,7 @@ function Tile({ title, value, line, measure, detail }: {
   const shown = reason ? `${reason} · ${line}` : line;
   return <div className="analysis-tile"><h4>{title}</h4>
     <p className="analysis-tile-value">{value}{reason !== null && typeof status === "string" && <> <Badge>{status}</Badge></>}</p>
-    <p className="analysis-tile-line" title={shown}>{shown}</p>
-    {detail && <p className="analysis-tile-detail">{detail}</p>}</div>;
+    <p className="analysis-tile-line" title={shown}>{shown}</p></div>;
 }
 
 function tileValue(value: Value | null | undefined, format: Formatter, suffix?: string | null): ReactNode {
@@ -746,33 +832,11 @@ function tileValue(value: Value | null | undefined, format: Formatter, suffix?: 
     <span className="mono">{format(shown)}{suffix ? ` ${suffix}` : ""}</span>;
 }
 
-function endMultipleLine(run: Analysis): string {
-  const basis = run.scenarios.find((scenario) => scenario.rol === "basis");
-  const end = basis?.eindmultiple;
-  const prefix = `${endMultipleLabel} · Basis `;
-  if (end == null) return `${prefix}—`;
-  const value = stored(end);
-  const status = doc(end).status;
-  const text = value === null ? (typeof status === "string" ? status : missing) : formatEndMultiple(value) +
-    (typeof status === "string" && status !== "bruikbaar" ? ` (${status})` : "");
-  const band = doc(run.multiples.ev_band);
-  const low = numberText(band.laag), high = numberText(band.hoog);
-  const history = basis?.multiplemaat === "EV/EBITDA" && low !== null && high !== null ?
-    ` · historie ${formatAmount(low, 1)}–${formatEndMultiple(high)}` : "";
-  return prefix + text + history;
-}
-
 function Why({ run, money, securityId, onLocked }: { run: Analysis; money: Formatter; securityId: string; onLocked: () => void }) {
-  const head = run.samenvatting;
   const weight = doc(run.omslaggewicht);
   const points = numberText(weight.waarde);
   return <>
-    <div className="analysis-tiles">
-      <Tile title={`Verkoopmultiple voor ${formatPercent(head.q, 0, 2)}`}
-        value={tileValue(run.gewogen_omslagmultiple, formatMultiple, run.gewogen_multiplemaat)} line={observed(run, run.gewogen_multiplemaat)}
-        measure={run.gewogen_omslagmultiple} />
-      <Tile title="Omslag-kₑ" value={tileValue(run.omslag_k_e, formatPercent)} line={`tegen kₑ ${formatPercent(run.eigenvermogenskosten)}`}
-        measure={run.omslag_k_e} detail={endMultipleLine(run)} />
+    <div className="analysis-tiles analysis-tiles-2">
       <Tile title="Omzetgroei tot de koers" value={tileValue(run.omgekeerde_toets.omzetgroei, formatPercent)}
         line="per jaar in Basis, bij vaste marges" measure={run.omgekeerde_toets.omzetgroei} />
       <Tile title="Omslaggewicht" value={run.omslaggewicht == null ? <span className="muted">{missing}</span> :
@@ -855,6 +919,146 @@ function p0Basis(value: Value | undefined): string | null {
   return [formatMeasurementPeriod(doc(maat.periode)), date].filter(Boolean).join(" · ") || null;
 }
 
+// --- Scenario-aannames en herkomst per scenario: leesbaar en één keer ------------------------
+
+const same = (a: Value | undefined, b: Value | undefined) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+// Eenheid in de rijnaam: percentages in %, totalen in miljoenen van de valuta, bedragen per aandeel in de valuta.
+function unitOf(key: string, currency: string | null): string | null {
+  if (percentFields.has(key)) return "%";
+  if (totalFields.has(key)) return `${currency ?? ""} mln`.trim();
+  if (perShareFields.has(key)) return currency;
+  return null;
+}
+
+function cellText(key: string, value: Value | undefined, currency: string | null, withUnit = false): string {
+  if (value == null) return "—";
+  if (typeof value === "boolean") return value ? "ja" : "nee";
+  const shown = numberText(value);
+  if (shown !== null && /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(shown)) {
+    if (percentFields.has(key)) return withUnit ? formatPercent(shown) : formatPercent(shown, 2, 2, "").trim();
+    const text = totalFields.has(key) ? formatAmount(String(Number(shown) / 1e6), 1) :
+      perShareFields.has(key) ? formatAmount(shown) : formatAmount(shown, 0, 4);
+    const unit = unitOf(key, currency);
+    return withUnit && unit ? `${text} ${unit}` : text;
+  }
+  if (typeof value === "string") return reasonText(value);
+  if (Array.isArray(value)) return value.map((item) => cellText(key, item, currency, withUnit)).join(", ");
+  const parts = Object.entries(doc(value)).map(([k, v]) => `${nameOf(k).toLowerCase()} ${cellText(k, v, currency, true)}`);
+  // Een lege aandelenbeloning is de cash-equivalente variant.
+  return parts.length > 0 ? parts.join(", ") : key === "sbc" ? "cashbeloning" : "—";
+}
+
+// Een verkoopmultiple als getal, of de opgeslagen keuze als tekst (P/FCFE ‘zonder herwaardering’).
+function multipleOrText(value: Value | undefined): string {
+  const shown = numberText(value);
+  if (shown === null) return value == null ? "—" : cellText("", value, null);
+  return Number.isFinite(Number(shown)) ? formatMultiple(shown) : shown;
+}
+
+const rowName = (key: string, currency: string | null) => {
+  const unit = unitOf(key, currency);
+  return `${nameOf(key)}${unit ? ` (${unit})` : ""}`;
+};
+
+function ScenarioInputs({ scenario, currency }: { scenario: Record<string, Value>; currency: string | null }) {
+  const years = Array.isArray(scenario.jaren) ? scenario.jaren.map(doc) : [];
+  const buffer = Array.isArray(scenario.bufferpad) ? scenario.bufferpad : null;
+  const series: [string, Value[]][] = [...new Set(years.flatMap((year) => Object.keys(year)))]
+    .map((key) => [key, years.map((year) => year[key] ?? null)]);
+  if (buffer) series.push(["bufferpad", buffer.slice(1, years.length + 1)]);
+  // Een aanname die in alle jaren gelijk is, staat één keer onder de tabel.
+  const constant = (values: Value[]) => years.length > 1 && values.every((value) => same(value, values[0]));
+  const varying = series.filter(([, values]) => !constant(values));
+  const fixed = series.filter(([, values]) => constant(values));
+  const { rol, gewicht, terminaal, verkoopaanname } = scenario;
+  const other = omit(scenario, ["rol", "jaren", "bufferpad", "gewicht", "terminaal", "verkoopaanname"]);
+  const sale = doc(verkoopaanname);
+  const terminal = Object.entries(doc(terminaal)).map(([key, value]) => `${nameOf(key).toLowerCase()} ${cellText(key, value, currency, true)}`);
+  const name = typeof rol === "string" ? role(rol) : missing;
+  return <section className="analysis-section">
+    <h4>{name}{gewicht != null && <span className="muted"> · kans <span className="mono">{numeric(gewicht, chanceFormat)}</span></span>}</h4>
+    {varying.length > 0 && <Table label={`Aannames ${name}`} kind="aannames-jaar" stack={false}
+      columns={["Aanname", ...years.map((_, i) => `Jaar ${i + 1}`)]}
+      rows={varying.map(([key, values]) => ({ key, cells: [rowName(key, currency),
+        ...years.map((_, i) => <span key={i} className="mono">{cellText(key, values[i], currency)}</span>)] }))} />}
+    <ul className="analysis-values">
+      {fixed.length > 0 && <li>In elk jaar: {fixed.map(([key, values]) => `${nameOf(key).toLowerCase()} ${cellText(key, values[0], currency, true)}`).join(", ")}</li>}
+      {buffer && buffer.length > 0 && <li>Kasbuffer bij opening <span className="mono">{cellText("bufferpad", buffer[0], currency, true)}</span></li>}
+      {terminal.length > 0 && <li>Terminaal: {terminal.join(", ")}</li>}
+      {verkoopaanname != null && <li>Verkoop op H: {typeof sale.naam === "string" ? sale.naam : missing}
+        {Object.entries(sale).filter(([key]) => key !== "naam").map(([key, value]) =>
+          ` · ${nameOf(key)} ${key === "ev_ebitda" || key === "p_fcfe" ? multipleOrText(value) : cellText(key, value, currency, true)}`).join("")}</li>}
+      {Object.entries(other).map(([key, value]) => <li key={key}>{nameOf(key)}: {cellText(key, value, currency, true)}</li>)}
+    </ul>
+  </section>;
+}
+
+// De vaste invoer zonder scenario's en marktinvoer, en zonder wat elders gelijk al staat.
+function FixedRest({ run, fixed, money }: { run: Analysis; fixed: Record<string, Value>; money: Formatter }) {
+  const elsewhere: Record<string, Value | undefined> = {
+    opening: run.opening, methode: run.methode, k_e_zoekinterval: run.k_e_zoekinterval ?? null,
+  };
+  const equalNumber = (a: Value | undefined, b: number | string) => numberText(a) !== null && Number(numberText(a)) === Number(b);
+  const rest = Object.fromEntries(Object.entries(fixed).filter(([key, value]) =>
+    !["scenarios", "markt", "beslissende_lacunes"].includes(key) && !(Object.hasOwn(elsewhere, key) && same(value, elsewhere[key])) &&
+    !(key === "h" && equalNumber(value, run.h)) && !(key === "n" && equalNumber(value, run.n)) &&
+    !(key === "p0" && equalNumber(value, run.samenvatting.p0))));
+  return <>
+    <p className="muted">Scenario-aannames staan onder Scenario-aannames, de marktinvoer onder Marktinvoer en de
+      beslissende lacunes onder Voorbehouden.</p>
+    {Object.keys(rest).length > 0 && <Facts value={rest} field="vaste_invoer" money={money} />}
+  </>;
+}
+
+// Eén regel als een uitkomst in alle scenario's dezelfde reden heeft en geen waarde.
+function sharedReason(values: Value[]): string | null {
+  const shown = values.map(doc);
+  const first = shown[0];
+  if (!first || shown.some((item) => item.waarde != null || item.verschil != null)) return null;
+  const key = (item: Record<string, Value>) => JSON.stringify([item.status, item.redenen]);
+  if (!shown.every((item) => key(item) === key(first))) return null;
+  return [typeof first.status === "string" ? first.status : null, ...strings(first.redenen).map(reasonText)].filter(Boolean).join(": ");
+}
+
+// `withSale`: alleen als ‘Scenario-aannames’ de verkoopaanname niet al toont (oudere runs).
+function PerScenario({ run, withSale }: { run: Analysis; withSale: boolean }) {
+  const currency = run.samenvatting.valuta;
+  const longTerm = sharedReason(run.scenarios.map((s) => s.langetermijnrendement));
+  const index = sharedReason(run.scenarios.map((s) => s.indexvergelijking));
+  const bridges = run.scenarios.filter((s) => s.horizonbrug != null);
+  const keys = [...new Set(bridges.flatMap((s) => Object.keys(doc(s.horizonbrug))))];
+  const columns: string[] = ["Scenario"];
+  if (withSale) columns.push("Verkoopaanname");
+  if (longTerm === null) columns.push("Impliciet LT-rendement");
+  if (index === null) columns.push("Indexvergelijking");
+  return <>
+    {columns.length > 1 && <Table label="Per scenario" kind="herkomst" stack={false} columns={columns} rows={run.scenarios.map((s) => {
+      const cells: ReactNode[] = [role(s.rol)];
+      if (withSale) cells.push(typeof s.verkoopaanname?.naam === "string" ? s.verkoopaanname.naam : "—");
+      if (longTerm === null) cells.push(<Measure key="lt" value={s.langetermijnrendement} format={formatPercent} />);
+      if (index === null) {
+        const compare = doc(s.indexvergelijking);
+        cells.push(<Fragment key="index">{compare.verschil != null && <span className="mono">{numeric(compare.verschil, (v) => formatPercent(v, 2, 2, "pp"))}</span>}
+          {typeof compare.status === "string" && compare.status !== "bruikbaar" && <> <Badge>{compare.status}</Badge></>}
+          {strings(compare.redenen).map((reason, i) => <span key={i} className="analysis-reasons">{reasonText(reason)}</span>)}</Fragment>);
+      }
+      return { key: s.rol, cells };
+    })} />}
+    {longTerm !== null && <p>Impliciet LT-rendement, alle scenario&apos;s: {longTerm}</p>}
+    {index !== null && <p>Indexvergelijking, alle scenario&apos;s: {index.replace(/\.$/, "")}. Het indexrendement staat onder Marktinvoer.</p>}
+    <h4>Jaar-H-brug</h4>
+    {bridges.length === 0 ? <p className="muted">{missing}</p> :
+      <Table label="Jaar-H-brug" kind="horizonbrug" stack={false} columns={["Post", ...bridges.map((s) => ({ label: role(s.rol), numeric: true }))]}
+        rows={keys.map((key) => ({ key, cells: [key === "aandelen" ? `${nameOf(key)} (mln)` : rowName(key, currency),
+          ...bridges.map((s) => {
+            const value = doc(s.horizonbrug)[key];
+            return <span key={s.rol} className="mono">{key === "aandelen" && numberText(value) !== null ?
+              formatAmount(String(Number(numberText(value)) / 1e6), 1) : cellText(key, value, currency)}</span>;
+          })] }))} />}
+  </>;
+}
+
 function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSummary; money: Formatter }) {
   const head = run.samenvatting;
   const stress = doc(run.stress);
@@ -874,7 +1078,8 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
   const evText = perMultiple ? p0Basis(p0.ev_ebitda) : evPeriod;
   return <>
     {run.ouder_id && <Variant run={run} parentId={run.ouder_id} money={money} oldMoney={amount(parent?.valuta ?? null)} />}
-    <section className="analysis-section"><h3>Gevoeligheden</h3><Sensitivities run={run} /></section>
+    {Array.isArray(run.gevoeligheden) ? <section className="analysis-section"><h3>Gevoeligheden</h3><Sensitivities run={run} /></section> :
+      <p className="analysis-section">Gevoeligheden: {firstReason(run.gevoeligheden) ?? statusText(run.gevoeligheden)}</p>}
     <section className="analysis-section">
       <h3>Historische multiples</h3>
       <Table label="Historische multiples"
@@ -920,18 +1125,21 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
         {test.vaste_invoer == null ? <p>Vaste aannames · {missing}</p> : <>
           <p>De opgeslagen openingswaarden, EBIT-marge, investeringen, financiering, kapitaalkosten en overige aannames
             bleven vast tijdens het zoeken.</p>
-          <details><summary>Vaste aannames</summary><Facts value={fixed} field="vaste_invoer" money={money} /></details>
+          <details><summary>Vaste aannames</summary><FixedRest run={run} fixed={fixed} money={money} /></details>
         </>}
       </section>
     </div>
+    {Array.isArray(fixed.scenarios) && <section className="analysis-section">
+      <h3>Scenario-aannames</h3>
+      {fixed.scenarios.map((item, i) => <ScenarioInputs key={i} scenario={doc(item)} currency={head.valuta} />)}
+    </section>}
     <Payout run={run} />
-    <MustBeTrue run={run} />
     <section className="analysis-section">
       <h3>Rekenversie en herkomst</h3>
       <p>Rekenversie {run.rekenversie} · contractversie {run.contractversie} · H {run.h} jaar · N {run.n} jaar
         · verkoopmethode {head.verkoopmethode ?? missing}</p>
-      <h4>Methode</h4><Facts value={run.methode} field="methode" money={money} />
-      <h4>Herkomst P0 · {formatDate(head.koersdatum)}</h4><Provenance value={run.p0_bron} money={money} />
+      <h4>Methode</h4><p>{Object.entries(run.methode).map(([key, value]) => `${nameOf(key).toLowerCase()} ${cellText(key, value, head.valuta)}`).join(" · ")}</p>
+      <h4>Herkomst P0 · {formatDate(head.koersdatum)}</h4><Provenance value={run.p0_bron} money={money} field="p0" />
       <h4>kₑ-zoekinterval</h4>
       {run.k_e_zoekinterval == null ? missing : <p>{numeric(run.k_e_zoekinterval.ondergrens, formatPercent)}
         {" – "}{numeric(run.k_e_zoekinterval.bovengrens, formatPercent)}</p>}
@@ -944,18 +1152,12 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
           date && `per ${date}${doc(run.openingsdatum).soort === "boekjaareinde" ? ", laatste boekjaareinde" : ""}`;
         return <div key={key}>
           <dt>{nameOf(key)}{period && <small className="analysis-post-date muted">{period}</small>}</dt>
-          <dd><Facts value={value} field={key} money={money} /><Provenance value={source} money={money} /></dd>
+          <dd><Facts value={value} field={key} money={money} /><Provenance value={source} money={money} field={key} withPeriod={key !== "omzet"} /></dd>
         </div>;
       })}</dl>
       <h4>Multiples van P[H] in Basis</h4>
       <p>K/W <Measure value={history.op_h.kw} format={formatMultiple} /> · EV/EBITDA <Measure value={history.op_h.ev_ebitda} format={formatMultiple} /></p>
-      {run.scenarios.map((s) => <section key={s.rol}>
-        <h4>{role(s.rol)}</h4>
-        {typeof s.verkoopaanname?.naam === "string" && <p>Verkoopaanname {s.verkoopaanname.naam}</p>}
-        <p>Impliciet LT-rendement <Measure value={s.langetermijnrendement} format={formatPercent} /></p>
-        <h5>Indexvergelijking</h5><Facts value={s.indexvergelijking} field="indexvergelijking" money={money} />
-        <h5>Jaar-H-brug</h5>{s.horizonbrug == null ? missing : <Facts value={s.horizonbrug} field="horizonbrug" money={money} />}
-      </section>)}
+      <PerScenario run={run} withSale={!Array.isArray(fixed.scenarios)} />
     </section>
     <p><a href="/beheer#prompts">Gebruikte prompts</a></p>
   </>;
@@ -1342,10 +1544,11 @@ function DecisionPanel({ run, securityId, primary, onLocked, onSaved }: {
   </section>;
 }
 
-function AnalysisCard({ run, runs, snapshots, newer, created, reselection, securityId, panel, show, onLocked, onCreated, onSaved, onRevise }: {
+function AnalysisCard({ run, runs, snapshots, newer, created, reselection, securityId, panel, show, onLocked, onCreated, onSaved, onRevise, onAdvice }: {
   run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; newer: AnalysisSnapshot | undefined;
   created: Created | null; reselection: number; securityId: string; panel: boolean; show: (open: boolean) => void;
   onLocked: () => void; onCreated: (made: Created) => void; onSaved: (decision: Decision) => void; onRevise: (runId: string) => void;
+  onAdvice: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -1400,13 +1603,14 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
       {run.modelvorm_reden && <p role="note">Beperking: {run.modelvorm_reden}</p>}
       <div className="analysis-answer">
         <div className="analysis-answer-main">
-          <Outcome run={run} onNew={() => show(true)} />
+          <Outcome run={run} onNew={() => show(true)} onAdvice={onAdvice} />
+          {!blocked && <BuyerAtHorizon run={run} />}
+          <KeyFigures run={run} />
           {!blocked && <TurnLine run={run} />}
           {!blocked && <PriceLadder run={run} />}
         </div>
         <DecisionPanel run={run} securityId={securityId} primary={!blocked && !panel} onLocked={onLocked} onSaved={onSaved} />
       </div>
-      <KeyFigures run={run} />
     </div>
   </article>;
 }
@@ -1670,6 +1874,14 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
   const [attempt, setAttempt] = useState(0);
   const [panel, setPanel] = useState(false);
   const show = (open: boolean) => { setPanel(open); onPanel(open); };
+  // ‘volledig advies’ in de kop opent het ingeklapte Advies en scrolt ernaartoe.
+  const [adviceAsked, setAdviceAsked] = useState(0);
+  const adviceId = useId();
+  useEffect(() => {
+    if (adviceAsked === 0) return;
+    const frame = requestAnimationFrame(() => document.getElementById(adviceId)?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [adviceAsked, adviceId]);
   // Schuift het nummer in de herlezen lijst op (na verwijderen), dan leest het detail opnieuw,
   // zodat lijst, detail en verwijderkop hetzelfde nummer tonen.
   const listed = runs.find((item) => item.id === runId)?.nummer;
@@ -1700,6 +1912,7 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
     return <>
       <AnalysisCard run={run} runs={runs} snapshots={snapshots} newer={newer} created={created} reselection={reselection}
         securityId={securityId} panel={panel} show={show} onLocked={onLocked} onCreated={onCreated} onRevise={onRevise}
+        onAdvice={() => setAdviceAsked((value) => value + 1)}
         onSaved={(decision) => {
           setDetail((current) => current && "data" in current ? { data: {
             ...current.data, beslissingen: [decision, ...current.data.beslissingen],
@@ -1708,7 +1921,8 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
           setAttempt((value) => value + 1);
           onChanged();
         }} />
-      <Fold title="Advies" line={advice.line} badge={advice.badge} auto={order === "bezig" || order === "mislukt"} reset={visit}>
+      <Fold id={adviceId} title="Advies" line={advice.line} badge={advice.badge} auto={order === "bezig" || order === "mislukt"} reset={visit}
+        openOn={adviceAsked}>
         <AdviceBody run={run} securityId={securityId} visit={visit} onLocked={onLocked}
           onStarted={(started) => {
             setDetail((current) => current && "data" in current ?

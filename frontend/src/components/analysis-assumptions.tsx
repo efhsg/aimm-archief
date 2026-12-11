@@ -69,6 +69,19 @@ function turnLabel(strip: Strip): string | null {
   return `KOPEN ${shown(strip, turn.waarde)}${where}`;
 }
 
+// De strook die het dichtst bij een omslag ligt: de eerste met een omslagafstand. Kop, titelregel
+// en de badge ‘dichtst bij omslag’ lezen alle drie deze functie.
+export function nearestStrip(picture: Picture): Strip | null {
+  return picture.stroken.find((s) => s.omslag.afstand != null) ?? null;
+}
+
+// Bijvoorbeeld ‘Verkoopmultiple → KOPEN 22,4× (≈ −8%)’; zonder waarde de afstand in woorden.
+export function turnSummary(strip: Strip): string {
+  const label = turnLabel(strip);
+  const away = strip.omslag.afstand;
+  return `${strip.naam}${label && away != null ? " →" : ":"} ${label && away != null ? `${label} (≈ ${signed(away, formatPercent(away, 0, 0))})` : distanceText(strip)}`;
+}
+
 // --- Uitkomstschaal -------------------------------------------------------------------------
 
 function outcomeHead(picture: Picture): string {
@@ -308,7 +321,7 @@ function Support({ strip, roles, onClose }: { strip: Strip; roles: string[]; onC
 
 function Strips({ picture, onNew }: { picture: Picture; onNew: () => void }) {
   const [choice, setChoice] = useState<Choice | null>(null);
-  const first = picture.stroken.find((s) => s.omslag.afstand != null)?.sleutel;
+  const first = nearestStrip(picture)?.sleutel;
   return <>
     <p className="assume-legend" aria-hidden="true">
       <span><span className="assume-legend-dot" /> scenario</span>

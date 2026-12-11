@@ -1427,6 +1427,7 @@ export interface components {
             /** Modelvorm Reden */
             modelvorm_reden?: string | null;
             aannames?: components["schemas"]["AannamesInBeeld"] | null;
+            kans_onder_eis?: components["schemas"]["AnalyseDocument"] | null;
         };
         AnalyseDocument: {
             [key: string]: components["schemas"]["JsonValue"];

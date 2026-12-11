@@ -258,20 +258,22 @@ export function Question({ ask, onClose }: { ask: Ask; onClose: () => void }) {
 
 // Een sectie opent bij het laden als `auto` geldt en ook als `auto` later gaat gelden; wat Erwin
 // zelf klapt, blijft tot `reset` verandert (hij verliet het tabblad).
-export function Fold({ title, line, badge, auto = false, followAuto = false, reset, children }: {
-  title: string; line: string; badge?: string | null; auto?: boolean; followAuto?: boolean;
-  reset: number; children: ReactNode;
+// `openOn`: elke verhoging opent de sectie, bijvoorbeeld vanuit een link elders op de pagina.
+export function Fold({ id: anchor, title, line, badge, auto = false, followAuto = false, reset, openOn = 0, children }: {
+  id?: string; title: string; line: string; badge?: string | null; auto?: boolean; followAuto?: boolean;
+  reset: number; openOn?: number; children: ReactNode;
 }) {
   const id = useId();
   const [opened, setOpen] = useState<boolean | null>(followAuto ? null : auto);
   const open = opened ?? auto;
-  const [seen, setSeen] = useState({ auto, reset });
-  if (seen.auto !== auto || seen.reset !== reset) {
-    setSeen({ auto, reset });
+  const [seen, setSeen] = useState({ auto, reset, openOn });
+  if (seen.auto !== auto || seen.reset !== reset || seen.openOn !== openOn) {
+    setSeen({ auto, reset, openOn });
     if (seen.reset !== reset) setOpen(followAuto ? null : auto);
+    else if (seen.openOn !== openOn) setOpen(true);
     else if (auto && !followAuto) setOpen(true);
   }
-  return <section className="card fold" aria-labelledby={`${id}t`}>
+  return <section id={anchor} className="card fold" aria-labelledby={`${id}t`}>
     <h2 className="fold-h">
       <button type="button" className="fold-toggle" aria-expanded={open} aria-controls={`${id}b`} onClick={() => setOpen(!open)}>
         <span id={`${id}t`} className="fold-title">{title}</span>

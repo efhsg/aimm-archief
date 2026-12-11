@@ -407,14 +407,15 @@ def _verkoopstrook(bron: _Bron, tekort: bool) -> Aannamestrook:
         bron.waarden.get("stresspad"),
         fcfe_nu,
     )
-    # Dezelfde selectie als gewogen_omslagmultiple: multipleverkoop buiten het stresspad, in
-    # één maat. Het stresspad en een andere maat staan niet op deze as.
+    # Dezelfde maat als gewogen_omslagmultiple: multipleverkoop buiten het stresspad, in één
+    # maat. Het stresspad staat als stip op de as als het in die maat verkoopt; het telt niet
+    # mee in het gewogen gemiddelde. Een andere maat staat niet op deze as.
     stresspad = bron.waarden.get("stresspad")
     maten = {verkoopmaat(s) for s in invoer if s.get("rol") != stresspad} - {None}
     maat = next(iter(maten)) if len(maten) == 1 else None
 
     def multiple(scenario: Document, _uit: Document) -> Decimal | None:
-        if scenario.get("rol") == stresspad or maat is None or verkoopmaat(scenario) != maat:
+        if maat is None or verkoopmaat(scenario) != maat:
             return None
         return verkoopmultiple(scenario, fcfe_nu)
 
