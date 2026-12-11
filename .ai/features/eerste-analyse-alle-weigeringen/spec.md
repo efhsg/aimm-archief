@@ -28,19 +28,20 @@ ziet steeds één gebrek; met drie of meer weglatingen mislukt de analyse altijd
 
 De andere controles in `los_op` en `_vul_in`, die hun eigen volgorde houden; de prompt (welke velden het model zelf
 levert); het aantal beurten; een JSON-schema voor de modeluitvoer; een voortgangsweergave voor afgeronde analyses (de
-voortgang bestaat alleen tijdens de uitvoering).
+voortgang bestaat alleen tijdens de uitvoering); de proefopzet van het live-script.
 
 ## Meetbare acceptatie
 
 - Per regel één normaal en één faalgeval: een aannamebestand zonder `capexratio` en `ebitmarge` in twee scenariojaren
   en met één onbekend veld in een van die jaren geeft één fout die elk van die paden noemt. Een geldig bestand geeft
   dezelfde `Invoer` als nu.
-- De bestaande tests van analyses, varianten en herzieningen slagen ongewijzigd.
+- De bestaande tests van analyses, varianten en herzieningen slagen ongewijzigd, waaronder die waarin de herstelbeurt
+  de vormfout als `weigeringen` krijgt (`backend/tests/test_eerste_analyse.py`).
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 
 ## Beoordeelbare acceptatie
 
-Erwin ziet een eerste analyse die klaar is, en tijdens een bijstelbeurt in de voortgang de volledige lijst gebreken.
+Erwin ziet een eerste analyse die klaar is.
 
 ## Beschermde invarianten
 
@@ -50,5 +51,5 @@ Erwin ziet een eerste analyse die klaar is, en tijdens een bijstelbeurt in de vo
 ## Acceptatietest eigenaar
 
 `sh scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh --acceptatie`. Erwin opent de eerste analyse van ASML
-uit het log en ziet een afgeronde analyse; komt er tijdens de uitvoering een bijstelbeurt, dan noemt de voortgang bij
-die beurt alle gebreken van de controle.
+uit het log en ziet een afgeronde analyse. De voortgang tijdens een bijstelbeurt is in deze proef niet te zien, want de
+analyse loopt af voordat de webcontainer start; de meetbare acceptatie dekt die.
