@@ -13,7 +13,7 @@ snapshots en cijferruns. Kleine voorbeelden bestaan al: `DocumentStorage` (`api.
 ## Resultaat
 
 1. **Facades** `Imports`, `Documents`, `Snapshots` en `Runs` (cijferruns en rapporten zoeken), elk over de
-   deel-interface uit [07](../07-evidence-opslag-interfaces/spec.md). Na [04](../04-bronvolgorde-zonder-keuzes/spec.md)
+   deel-interface uit [07](../07-evidence-opslag-interfaces/spec.md). Na [04](../.archive/04-bronvolgorde-zonder-keuzes/spec.md)
    is er geen facade voor bevestigen nodig.
 2. **`application`** krijgt per gebruik alleen de facade die het nodig heeft; `bootstrap` bouwt ze.
 3. `Evidence` verdwijnt.

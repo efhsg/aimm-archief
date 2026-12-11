@@ -33,7 +33,7 @@ Het verwijderen van een heel aandeel blijft gelijk: naam typen, en 409 bij een l
 
 ## Buiten deze opdracht
 
-Keuzes ([04](../../04-bronvolgorde-zonder-keuzes/spec.md)) en valutaregels bij vastleggen ([11](../11-valuta-als-gegeven/spec.md)).
+Keuzes ([04](../04-bronvolgorde-zonder-keuzes/spec.md)) en valutaregels bij vastleggen ([11](../11-valuta-als-gegeven/spec.md)).
 
 ## Meetbare acceptatie
 

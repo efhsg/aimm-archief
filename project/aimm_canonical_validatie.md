@@ -573,7 +573,7 @@ Securities-model mag na deze validatie worden vervangen
    bronregel.
 
    **Besluit D2: bronvolgorde zonder keuzes** (besluit Erwin, 11 december 2026; spec
-   [bronvolgorde zonder keuzes](../.ai/features/04-bronvolgorde-zonder-keuzes/spec.md);
+   [bronvolgorde zonder keuzes](../.ai/features/.archive/04-bronvolgorde-zonder-keuzes/spec.md);
    bronregel `bronvolgorde-d2`). Per begrip en periode telt de eerste geldige waarde in de
    vaste volgorde **ESEF > SEC > document > EODHD**; geldig is zoals de
    volledigheidscontrole toetst (eenheid, valuta, teken, leveranciersnul). Een correctie

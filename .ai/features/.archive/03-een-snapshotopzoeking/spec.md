@@ -18,7 +18,7 @@ en `_vind` in `snapshotvariant.py:60` en `:70`, en `vind` in `basislijn.py:314`.
 
 ## Buiten deze opdracht
 
-Selectie tussen bronnen ([04](../../04-bronvolgorde-zonder-keuzes/spec.md)).
+Selectie tussen bronnen ([04](../04-bronvolgorde-zonder-keuzes/spec.md)).
 
 ## Meetbare acceptatie
 

@@ -8,7 +8,7 @@ verandert het kwaliteits- of prijsoordeel niet.
 **Besluit D2 (Erwin, 11 december 2026):** de bronvolgorde is **ESEF > SEC > document > EODHD**; elk verschil gaat als
 melding door.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 De bestaande selectie in `evidence/completeness.py` wordt eenvoudiger; er komt geen tweede route bij.
 
 **Aanleiding (inventaris A3).** Bij ASML vroegen afschrijvingen en belastinglast 2025 een keuze. Het Q3-bericht zonder
@@ -25,8 +25,8 @@ bevestigingsscherm (`security-confirmation.tsx`, 764 regels) bestaat alleen voor
    Een conflict, "één bron", een EODHD-bedrag zonder document en een mislukte filingtoets worden een melding met
    bronnen en waarden.
    Schrap de EODHD-bevestigingsplicht uit Besluit 8 (`_unconfirmed`) en stem `evidence/catalog.py`
-   (E→D), [canonieke validatie §4](../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
-   en [workflow.md](../../../.claude/rules/workflow.md) af op D2.
+   (E→D), [canonieke validatie §4](../../../../project/aimm_canonical_validatie.md#4-voorgestelde-eigen-getypeerde-structuur)
+   en [workflow.md](../../../../.claude/rules/workflow.md) af op D2.
 2. **Keuzes weg.** De tabellen `evidence.choices` en `evidence.choice_withdrawals` (nieuwe migratie, alleen
    vooruit), `record_choice`, `withdraw_choice`, `choosable`, `current_choices`, `with_choices` en `_chosen`, de routes
    `POST .../choices` en `.../choices/{id}/withdrawal`, de CLI `aimm keuze` en `getConfirmation`-keuzevelden in de
@@ -45,8 +45,8 @@ bevestigingsscherm (`security-confirmation.tsx`, 764 regels) bestaat alleen voor
 ## Buiten deze opdracht
 
 Verwijderen en intrekken van documenten en waarnemingen buiten het keuzedeel
-([10](../.archive/10-verwijderen-zonder-tegenhouders/spec.md)), valuta ([11](../.archive/11-valuta-als-gegeven/spec.md)),
-marktbegrippen ([12](../.archive/12-marktwaarde-met-url/spec.md)) en het opsplitsen van `evidence`.
+([10](../10-verwijderen-zonder-tegenhouders/spec.md)), valuta ([11](../11-valuta-als-gegeven/spec.md)),
+marktbegrippen ([12](../12-marktwaarde-met-url/spec.md)) en het opsplitsen van `evidence`.
 
 ## Meetbare acceptatie
 

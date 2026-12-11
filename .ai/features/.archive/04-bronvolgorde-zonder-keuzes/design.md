@@ -1,6 +1,6 @@
 # Design bronvolgorde zonder keuzes
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en tekst.
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en tekst.
 Geen nieuw onderdeel; het bevestigingsscherm wordt kleiner.
 
 ## Bevestiging
