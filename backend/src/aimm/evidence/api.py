@@ -3741,6 +3741,7 @@ class Evidence:
                 self._balance_keys(state.values),
                 calculation.currency,
                 manual=state.manual,
+                year_values=values,
             )
             opening = self._with_availability(opening, listings)
             ttm, ttm_missing = ttm_values(
