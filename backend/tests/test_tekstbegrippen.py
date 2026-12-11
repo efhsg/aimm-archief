@@ -6,6 +6,7 @@ nieuwere verdringt, hoofdrisico's uit een kwartaalbericht, en een tekstbegrip da
 niet in het snapshot komt.
 """
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -20,7 +21,7 @@ from test_waarneming_integration import _HEADERS, _client, _documents, _security
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.evidence.completeness import confirm, document_value, snapshot_values
-from aimm.evidence.contracts import FigureQuote, FigureReading, ManualObservation
+from aimm.evidence.contracts import FigureQuote, FigureReading, ManualObservation, OverviewRow
 from aimm.evidence.figures import check_quote
 
 __all__ = ("reader", "runtime")
@@ -190,3 +191,33 @@ def test_cijferrun_leest_tekstbegrippen_en_het_snapshot_neemt_het_nieuwste_docum
         c.concept for c in snapshot.completeness.combinations if c.status == "beschikbaar"
     }
     assert {"guidance", "kapitaalbeleid", "hoofdrisicos"} <= beschikbaar
+
+    _broncontrole_zonder_citaten(runtime, effect, jaarverslag, regels)
+    _hoofdrisicos_na_brontypewijziging(runtime, effect, jaarverslag)
+
+
+def _broncontrole_zonder_citaten(
+    runtime: Runtime, effect: UUID, jaarverslag: UUID, regels: dict[str, OverviewRow]
+) -> None:
+    # R1-F3: een citaat geeft het jaarverslag geen periode-einde in de broncontrole; een
+    # cijfer van hetzelfde document wel.
+    with runtime.evidence() as evidence:
+        actief = [o for r in regels.values() for v in r.values if (o := v.observation) is not None]
+        assert jaarverslag not in evidence._document_ends(effect, actief)
+        cijfer = replace(actief[-1], concept="netto_omzet", unit="bedrag", currency="EUR")
+        assert evidence._document_ends(effect, [cijfer])[cijfer.document_id] == {cijfer.period_end}
+
+
+def _hoofdrisicos_na_brontypewijziging(runtime: Runtime, effect: UUID, jaarverslag: UUID) -> None:
+    # R1-F2: na 'Brontype wijzigen' naar kwartaalbericht telt het citaat voor hoofdrisico's
+    # niet meer, in Bevestiging noch in een nieuw snapshot; guidance blijft tellen.
+    use_cases.set_document_source(runtime.evidence, effect, jaarverslag, "kwartaalbericht", None)
+    later = datetime.now(UTC)
+    view = use_cases.confirmation(runtime.securities, runtime.evidence, effect, later)
+    regels = {r.concept: r for r in view.overview.rows if r.unit == "tekst"}
+    assert regels["hoofdrisicos"].values == () and not regels["hoofdrisicos"].usable
+    assert regels["guidance"].usable
+    snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, effect, later.date(), later
+    ).snapshot
+    assert "hoofdrisicos" not in {v.concept for v in snapshot.values}

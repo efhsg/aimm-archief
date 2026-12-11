@@ -3260,7 +3260,7 @@ class Evidence:
         esef, eodhd_years, calendar, values = self._fiscal_inputs(
             listings, with_values=True, snapshot_splits=snapshot_splits
         )
-        manual = _with_current_fiscal_dates(manual, calendar)
+        manual = _with_current_fiscal_dates(self._annual_only(manual), calendar)
         if snapshot_splits is not None:
             manual = tuple(
                 o
@@ -3311,6 +3311,21 @@ class Evidence:
             esef_debt,
             esef_contracts,
             self._model_scope_reason(listings),
+        )
+
+    def _annual_only(self, manual: tuple[ManualObservation, ...]) -> tuple[ManualObservation, ...]:
+        """Zonder de actieve citaten van `ANNUAL_REPORT_ONLY` uit een document dat nu geen
+        jaarverslag meer is (brontype gewijzigd): die tellen niet (documentketen 4a)."""
+        types: dict[UUID, str | None] = {}
+        for o in manual:
+            if o.concept in ANNUAL_REPORT_ONLY and o.withdrawn_at is None:
+                found = self._store.document(o.document_security_id, o.document_id)
+                types[o.document_id] = None if found is None else found[0].source_type
+        return tuple(
+            o
+            for o in manual
+            if types.get(o.document_id, "jaarverslag") == "jaarverslag"
+            or o.concept not in ANNUAL_REPORT_ONLY
         )
 
     def _model_scope_reason(self, listings: SourceListings) -> str | None:
@@ -4411,7 +4426,8 @@ class Evidence:
             for document_id, periods in self.document_periods(security_id).items()
         }
         for observation in active:
-            known.setdefault(observation.document_id, set()).add(observation.period_end)
+            if not is_text(observation.concept):  # een citaat noemt geen periode (4a)
+                known.setdefault(observation.document_id, set()).add(observation.period_end)
         return known
 
     def outdated_figure_documents(self, security_id: UUID) -> tuple[UUID, ...]:

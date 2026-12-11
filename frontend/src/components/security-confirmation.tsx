@@ -464,6 +464,8 @@ export function SecurityConfirmation({ security, identity = "", visit = 0, withd
       if (shown === "alles") return true;
       // Ook een regel die alleen een wachtreden heeft (`wait`): die zegt waarom het begrip wacht.
       if (shown === "aandacht") return row.attention !== null || row.wait !== null;
+      // Een tekstbegrip staat op de peildatum, niet in een boekjaar: elk boekjaar toont het.
+      if (row.unit === "tekst") return true;
       // Een boekjaar toont zijn stromen en de standen op zijn einddatum (`period_label`).
       if (row.period) return row.period.kind === "boekjaar" && `jaar|${row.period.label}` === shown;
       return row.on_date !== null && row.period_label !== null && `jaar|${row.period_label}` === shown;
