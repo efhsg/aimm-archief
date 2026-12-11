@@ -623,27 +623,37 @@ def zone(run):
 assert not request("/analyses"), "Ahold heeft al een analyse"
 eerste = wacht(request("/eerste-analyse", {"horizon": 5}), "EERSTE ANALYSE")
 assert eerste["status"] == "gereed" and eerste["run_id"], eerste
-vertrekpunt = request("/analyses/" + eerste["run_id"])
-print("VERTREKPUNT", vertrekpunt["id"], "snapshot", vertrekpunt["snapshot_id"], flush=True)
+# Herstelbeurten van de eerste analyse; een bewaarde tussenrun staat dan ook in de lijst.
+herstel = [s for s in request("/eerste-analyse")["stappen"]
+           if s["opdracht_id"] == eerste["id"] and s["soort"] == "bijstellen"]
+print("EERSTE ANALYSE HERSTELBEURTEN", len(herstel), "analyses", len(request("/analyses")),
+      flush=True)
+# GET /analyses/{id} draagt de id in samenvatting.id.
+vertrekpunt_id = eerste["run_id"]
+vertrekpunt = request("/analyses/" + vertrekpunt_id)
+assert vertrekpunt["samenvatting"]["id"] == vertrekpunt_id, vertrekpunt["samenvatting"]
+print("VERTREKPUNT", vertrekpunt_id, "snapshot", vertrekpunt["snapshot_id"], flush=True)
 print("MODELZONE OUD", zone(vertrekpunt), flush=True)
 
-start = request("/eerste-analyse", {"horizon": 5, "vertrekpunt_id": vertrekpunt["id"]})
+start = request("/eerste-analyse", {"horizon": 5, "vertrekpunt_id": vertrekpunt_id})
 assert start["snapshot_id"] == vertrekpunt["snapshot_id"], "niet hetzelfde snapshot"
 herzien = wacht(start, "HERZIENING")
 assert herzien["status"] == "gereed", herzien
 if herzien["reden"] == "Geen aanname gewijzigd":
     # De analyse die de opdracht als uitkomst meldt; een tussenrun van de eerste analyse
     # mag bestaan, maar het tabblad toont standaard het vertrekpunt.
-    assert herzien["run_id"] == vertrekpunt["id"], herzien
+    assert herzien["run_id"] == vertrekpunt_id, herzien
     analyses = [r["id"] for r in request("/analyses")]
-    assert analyses[0] == vertrekpunt["id"], analyses
+    assert analyses[0] == vertrekpunt_id, analyses
     print("MODELZONE NIEUW", zone(vertrekpunt), "(geen nieuwe analyse)")
-    print("UITKOMST Geen aanname gewijzigd; de getoonde analyse blijft", vertrekpunt["id"])
+    print("UITKOMST Geen aanname gewijzigd; de getoonde analyse blijft", vertrekpunt_id)
 else:
-    nieuw = request("/analyses/" + herzien["run_id"])
-    assert nieuw["ouder_id"] == vertrekpunt["id"], nieuw["ouder_id"]
+    nieuw_id = herzien["run_id"]
+    nieuw = request("/analyses/" + nieuw_id)
+    assert nieuw["samenvatting"]["id"] == nieuw_id, nieuw["samenvatting"]
+    assert nieuw["ouder_id"] == vertrekpunt_id, nieuw["ouder_id"]
     print("MODELZONE NIEUW", zone(nieuw), flush=True)
-    print("UITKOMST NIEUWE ANALYSE", nieuw["id"], "herbeoordeling van", vertrekpunt["id"],
+    print("UITKOMST NIEUWE ANALYSE", nieuw_id, "herbeoordeling van", vertrekpunt_id,
           "met", len(nieuw["invoerverschillen"]), "gewijzigde aannames")
     for verschil in nieuw["invoerverschillen"]:
         oud, nieuwe = verschil["oud"] or {}, verschil["nieuw"] or {}
@@ -651,7 +661,7 @@ else:
               "| oud", json.dumps(oud.get("waarde"), ensure_ascii=False, default=str),
               "| nieuw", json.dumps(nieuwe.get("waarde"), ensure_ascii=False, default=str),
               "| feit", nieuwe.get("reden") or "GEEN REDEN")
-    print("NIEUWE-ANALYSE", nieuw["id"])
+    print("NIEUWE-ANALYSE", nieuw_id)
 print("AANNAMES HERZIEN GETOETST")
 ' "$security_id"
     expect "AANNAMES HERZIEN GETOETST"
