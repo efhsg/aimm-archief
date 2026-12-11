@@ -293,6 +293,7 @@ from aimm.evidence.market import (
     supports_market_number,
 )
 from aimm.evidence.normalization import (
+    PRIOR_TTM_CONCEPT,
     TTM_CONCEPTS,
     EsefDebt,
     calculation_currencies,
@@ -1571,10 +1572,23 @@ def is_market_concept(key: str) -> bool:
     return key in MARKET_KEYS
 
 
+def is_prior_ttm(value: SnapshotValue, reference_date: date) -> bool:
+    """De TTM-omzet een jaar eerder: geen periode, een datum vóór de peildatum."""
+    return (
+        value.concept == PRIOR_TTM_CONCEPT
+        and value.period is None
+        and value.on_date is not None
+        and value.on_date < reference_date
+    )
+
+
 def counts_for_analysis(snapshot: Snapshot, value: SnapshotValue) -> bool:
     """Telt een opgenomen waarde in een analyse (besluit valuta, punt 2): een bedrag of winst
     per aandeel alleen in de rekenvaluta van het snapshot, zodat geen analyse een koers naast
-    een waarde in een andere valuta zet. Een snapshot van vóór spec 11 houdt al zijn waarden."""
+    een waarde in een andere valuta zet. Een snapshot van vóór spec 11 houdt al zijn waarden.
+    De TTM-omzet een jaar eerder telt nooit: ze dient alleen de weergave van de groei."""
+    if is_prior_ttm(value, snapshot.reference_date):
+        return False
     if snapshot.currency is None:
         return True
     concept = _CONCEPTS.get(value.concept)

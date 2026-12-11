@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Assumptions, role, ticks } from "@/components/analysis-assumptions";
 import { conceptName } from "@/components/dossier-overview";
 import { Badge, Fold, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMeasurementPeriod, formatMultiple, formatPercent, formatTime } from "@/components/ui";
 import type { components } from "@/generated/api";
@@ -16,9 +17,6 @@ type Formatter = (value: string) => string;
 const missing = "niet in deze versie";
 const endMultipleLabel = "Impliciete economische multiple op H";
 const formatEndMultiple: Formatter = (value) => formatMultiple(value, 1);
-const roleNames: Record<string, string> = {
-  negatief: "Negatief", "bescheiden tegenvaller": "Bescheiden tegenvaller", basis: "Basis", positief: "Positief",
-};
 const percentFields = new Set([
   "q", "gewicht", "omzetgroei", "ebitmarge", "afschrijvingsratio", "sbc_ratio", "schuldrentevoet",
   "cashrentevoet", "belasting", "belastingtarief", "werkkapitaalratio", "capexratio", "payout",
@@ -26,7 +24,6 @@ const percentFields = new Set([
   "rf", "erp", "houdgrens", "verliesbudget", "concentratiegrens", "irr", "indexrendement",
 ]);
 const runLink = (id: string) => `#analyse/${id}`;
-const role = (name: string) => (Object.hasOwn(roleNames, name) ? roleNames[name] : undefined) ?? name;
 const nameOf = (key: string) => conceptName(key) ?? key;
 const doc = (value?: Value): Record<string, Value> =>
   value != null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, Value> : {};
@@ -544,15 +541,6 @@ function SourceCheck({ run, securityId, onLocked }: { run: Analysis; securityId:
   </section>;
 }
 
-function ticks(low: number, high: number): number[] {
-  const raw = (high - low) / 5;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((f) => f * power).find((s) => s >= raw) ?? raw;
-  const values: number[] = [];
-  for (let v = Math.ceil(low / step) * step; v <= high + step / 1000; v += step) values.push(Number(v.toPrecision(12)));
-  return values;
-}
-
 // De prijsladder: alleen opgeslagen waarden; het scherm kiest alleen schaal en plaats.
 function PriceLadder({ run }: { run: Analysis }) {
   const head = run.samenvatting;
@@ -738,44 +726,6 @@ function whyLine(run: Analysis): string {
   return parts.join(" · ");
 }
 
-// Rendement per scenario tegen houdgrens en eis; het scherm kiest alleen schaal en plaats.
-function ReturnBar({ run }: { run: Analysis }) {
-  const head = run.samenvatting;
-  const hold = stored(run.houdgrens);
-  const weighted = stored(head.irr);
-  const points = run.scenarios.map((s) => ({ rol: s.rol, gewicht: s.gewicht, irr: stored(s.irr),
-    status: doc(s.irr).status }));
-  const values = [head.q, hold, weighted, ...points.map((p) => p.irr)].filter((v): v is string => v !== null).map(Number);
-  const spread = Math.max(...values) - Math.min(...values) || 0.02;
-  const low = Math.min(...values) - spread * 0.1;
-  const high = Math.max(...values) + spread * 0.1;
-  const at = (value: string | number) => `${((Number(value) - low) / (high - low)) * 100}%`;
-  const labelOf = (p: typeof points[number]) => p.irr === null ? `${role(p.rol)} ontbreekt` :
-    `${role(p.rol)} ${numeric(p.gewicht, (v) => formatPercent(v, 0, 2))} · ${formatPercent(p.irr)}` +
-    (typeof p.status === "string" && p.status !== "bruikbaar" ? ` (${p.status})` : "");
-  const label = ["Rendement per scenario naar gewicht:", points.map(labelOf).join(", ") + ";",
-    weighted !== null ? `gewogen ${formatPercent(weighted)};` : "",
-    hold !== null ? `houdgrens ${formatPercent(hold)};` : "", `eis ${formatPercent(head.q)}.`].filter(Boolean).join(" ");
-  return <figure className="returns" role="img" aria-label={label}>
-    <div className="returns-bar">
-      {hold !== null && <span className="ladder-zone ladder-verkopen" style={{ left: 0, width: at(hold) }} />}
-      {hold !== null && <span className="ladder-zone ladder-houden" style={{ left: at(hold), width: `calc(${at(head.q)} - ${at(hold)})` }} />}
-      <span className="ladder-zone ladder-kopen" style={{ left: at(head.q), right: 0 }} />
-      {hold !== null && <span className="ladder-line" style={{ left: at(hold) }} />}
-      <span className="ladder-line" style={{ left: at(head.q) }} />
-      {points.map((p) => p.irr !== null && <span key={p.rol} className="returns-dot"
-        style={{ left: at(p.irr), width: `${8 + 20 * Math.sqrt(Number(p.gewicht ?? 0))}px`, height: `${8 + 20 * Math.sqrt(Number(p.gewicht ?? 0))}px` }} />)}
-      {weighted !== null && <span className="returns-weighted" style={{ left: at(weighted) }}>◆</span>}
-    </div>
-    <figcaption>
-      {points.map((p) => <span key={p.rol}>● {labelOf(p)}</span>)}
-      {weighted !== null && <span>◆ gewogen {formatPercent(weighted)}</span>}
-      {hold !== null && <span>houdgrens {formatPercent(hold)}</span>}
-      <span>eis {formatPercent(head.q)}</span>
-    </figcaption>
-  </figure>;
-}
-
 function Tile({ title, value, line, measure, detail }: {
   title: string; value: ReactNode; line: string; measure?: Value | null; detail?: string;
 }) {
@@ -817,7 +767,6 @@ function Why({ run, money, securityId, onLocked }: { run: Analysis; money: Forma
   const weight = doc(run.omslaggewicht);
   const points = numberText(weight.waarde);
   return <>
-    <ReturnBar run={run} />
     <div className="analysis-tiles">
       <Tile title={`Verkoopmultiple voor ${formatPercent(head.q, 0, 2)}`}
         value={tileValue(run.gewogen_omslagmultiple, formatMultiple, run.gewogen_multiplemaat)} line={observed(run, run.gewogen_multiplemaat)}
@@ -832,6 +781,12 @@ function Why({ run, money, securityId, onLocked }: { run: Analysis; money: Forma
     </div>
     <SourceCheck run={run} securityId={securityId} onLocked={onLocked} />
     <Scenarios run={run} money={money} />
+  </>;
+}
+
+// De normen waarmee deze analyse rekende, met hun herkomst; onder Jouw beslissing.
+function Norms({ run }: { run: Analysis }) {
+  return <>
     <Table label="Normen" kind="normherkomst" stack={false} fit columns={["Norm", { label: "Waarde (%)", numeric: true }, "Herkomst"]}
       rows={normVelden.map(([key, label]) => {
         const value = numberText(doc(run.normen)[key]);
@@ -843,6 +798,13 @@ function Why({ run, money, securityId, onLocked }: { run: Analysis; money: Forma
           <span key={key} className="clamp-2">{origin}</span>] };
       })} />
   </>;
+}
+
+function normsSummary(run: Analysis): string {
+  const norms = doc(run.normen);
+  const q = numberText(norms.q) ?? run.samenvatting.q;
+  const hold = numberText(norms.houdgrens);
+  return `q ${formatPercent(q, 0, 2)} · houdgrens ${hold === null ? "uit" : formatPercent(hold, 0, 2)}`;
 }
 
 // --- Onderbouwing ----------------------------------------------------------------------------
@@ -1000,16 +962,9 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
 }
 
 function Basis({ run, parent, money }: { run: Analysis; parent?: AnalysisSummary; money: Formatter }) {
-  const reasons = run.aannameredenen ?? [];
   return <>
     <details className="analysis-sub" open={bridgeDeviates(run) || undefined}>
       <summary>Kasbrugtoets</summary><Bridge run={run} /></details>
-    <details className="analysis-sub"><summary>Afwijkingen van de basislijn</summary>
-      {reasons.length === 0 ? <p className="muted">Geen afwijkingen van de basislijn.</p> :
-        <dl className="analysis-fields">{reasons.map((item, index) => <div key={index}>
-          <dt>{pathName(item.aannamepad)}</dt><dd>{reasonText(item.reden)}</dd>
-        </div>)}</dl>}
-    </details>
     <details className="analysis-sub"><summary>Voorbehouden</summary>
       {run.beslissende_lacunes == null ? <p className="muted">{missing}</p> :
         run.beslissende_lacunes.length === 0 ? <p className="muted">Geen voorbehouden.</p> :
@@ -1770,6 +1725,8 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
           }} />
       </Fold>
       <Fold title="Waarom deze uitkomst" line={whyLine(run)} reset={visit}><Why run={run} money={amount(head.valuta)} securityId={securityId} onLocked={onLocked} /></Fold>
+      <Assumptions key={visit} run={run} decision={<Norms run={run} />} decisionLine={normsSummary(run)}
+        onNew={() => { show(true); window.scrollTo({ top: 0 }); }} />
       <Fold title="Onderbouwing" line={basisLine(run)} badge={bridgeDeviates(run) ? "kasbrug wijkt af" : null}
         auto={bridgeDeviates(run)} reset={visit}>
         <Basis key={visit} run={run} parent={runs.find((item) => item.id === run.ouder_id)} money={amount(head.valuta)} />
